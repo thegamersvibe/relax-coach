@@ -2,7 +2,18 @@
 
 A leveling coach for **World of Warcraft: Forever**, with a Windows application for reports and addon updates.
 
-This is a **legacy Coach-only archive**, not the current combined guild download. For Coach, Journey and guide content together, use `RelaxCoach-RaidBundle-1.9.1.zip` on [release v1.9.1](https://github.com/thegamersvibe/relax-coach/releases/tag/v1.9.1). A current release need not contain a Coach-only ZIP.
+This is a **legacy Coach-only archive**, not the current combined guild download. For Coach, Journey and guide content together, use `RelaxCoach-RaidBundle-1.9.2.zip` on [release v1.9.2](https://github.com/thegamersvibe/relax-coach/releases/tag/v1.9.2). A current release need not contain a Coach-only ZIP.
+
+## What's new in v1.9.2
+
+- **Raid reports use the group seen in each fight.** An unlisted instance can qualify when more than five group members are observed in that fight, even if the encounter reports a group size of five. The reported size remains a floor; outsiders and pets do not inflate the observed count. A qualifying fight labels its run as a raid, but does not make smaller, non-qualifying fights scoreable. The same rule applies to bosses and trash; scoring thresholds and instance rules are unchanged.
+- **AH Profit future-file recovery:** a local generated file dated more than one day ahead is treated as missing when checking for updates. A valid download can replace it; a failed download leaves its bytes untouched. Exactly one day ahead is still accepted. The write-time recheck uses the same bound.
+- **Update from 1.9.1 or 1.8.x:** use **Updates → Update everything**, or **Check App Update → Update App** first, then **Updates → Check → Update**. On **1.9.0**, use **Check App Update → Update App**; it replaces only the app, then the new app restores verified quarantined entries at startup. Close WoW and restart the app if saves are deferred, then update the bundle. Apps before 1.8.0 still need the app update first.
+- Coach and the Windows app are **1.9.2**. Relax Raid stays **0.3.0**, byte-for-byte unchanged; Relax Journey (`4.00.04`), guide content (`4.00.12`) and Relax Quest Planner (`0.4.0`) are unchanged.
+- Scoring a full raid night can still use several GB of RAM; close the game first. This release does not add a streaming memory ceiling or harden the deferred restore folder-swap race.
+- **Not tested in game: alpha, owner's decision.** Offline tests and cross-builds do not establish native Windows or game acceptance.
+
+- **AH Profit prices:** the Windows app checks the installed addon’s three generated data files at startup, hourly and after game-folder changes. Only valid newer data replaces usable local files; no addon code or SavedVariables is changed. `/reload` after an update; `-no-update` disables the checks.
 
 ## What's new in v1.9.1
 
@@ -56,6 +67,10 @@ This is a **legacy Coach-only archive**, not the current combined guild download
 - **On app 1.7.0:** use **Updates → Update everything**, or **Check App Update → Update App** first and then **Updates → Check → Update**; app 1.7.0 updates itself before it installs the newer addons. On older apps, use **Check App Update → Update App** first as before. Follow the app's restart advice for the new planner files.
 - Coach and the app are **1.7.1**; Relax Journey (`4.00.04`) and guide content (`4.00.08`) are unchanged. The flight sound already shipped in 1.7.0.
 - **Not tested in game: alpha, owner's decision.** Offline tests do not validate native Forever behavior or the Windows update flow.
+
+## Known restore limit
+
+- A process running with your own Windows rights that swaps folders inside your game folder during the restore could redirect a move; existing links are refused. Hardening remains deferred; this release does not fix that race.
 
 ## Install
 

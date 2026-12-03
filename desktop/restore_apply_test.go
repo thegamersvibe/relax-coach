@@ -15,7 +15,7 @@ import (
 
 // Run by test/test_restore_release.py with the real archive and a quarantine
 // produced by the frozen published 1.9.0 mover. No user/game files are used.
-func TestRestorePublished190ThenApply191(t *testing.T) {
+func TestRestorePublished190ThenApply192(t *testing.T) {
 	source, assets := os.Getenv("RC_PUBLISHED_GAME"), os.Getenv("RC_ASSETS")
 	if source == "" || assets == "" {
 		t.Skip("run test/test_restore_release.py for the published restore + actual bundle apply")
@@ -25,7 +25,7 @@ func TestRestorePublished190ThenApply191(t *testing.T) {
 	if err := os.CopyFS(game, os.DirFS(source)); err != nil {
 		t.Fatal(err)
 	}
-	payload, err := os.ReadFile(filepath.Join(assets, "RelaxCoach-RaidBundle-1.9.1.zip"))
+	payload, err := os.ReadFile(filepath.Join(assets, "RelaxCoach-RaidBundle-1.9.2.zip"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +37,7 @@ func TestRestorePublished190ThenApply191(t *testing.T) {
 		}
 	}
 	savesBefore := addonTreeHashes(t, filepath.Join(game, "WTF"))
-	u := guildUpdaterForVersion(t, payload, "1.9.1")
+	u := guildUpdaterForVersion(t, payload, "1.9.2")
 	a := &App{raidNow: raidTestClock}
 	a.setGame(game)
 	applies := 0
@@ -47,7 +47,7 @@ func TestRestorePublished190ThenApply191(t *testing.T) {
 			if current != "1.8.2" {
 				t.Fatalf("check did not see the restored version: %q", current)
 			}
-			return guildInfoForVersion("1.9.1"), nil
+			return guildInfoForVersion("1.9.2"), nil
 		},
 		apply: func(ctx context.Context, path string, info AddonReleaseInfo) (AddonUpdateResult, error) {
 			applies++
@@ -82,12 +82,12 @@ func TestRestorePublished190ThenApply191(t *testing.T) {
 	if _, err = b.Call("checkAddon", nil); err != nil {
 		t.Fatal(err)
 	}
-	value, err := b.Call("applyAddon", nativeArgs("1.9.1"))
+	value, err := b.Call("applyAddon", nativeArgs("1.9.2"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	result := value.(AddonUpdateResult)
-	if applies != 1 || result.Version != "1.9.1" || InstalledCoachVersion(game) != "1.9.1" || result.BackupPath == "" {
+	if applies != 1 || result.Version != "1.9.2" || InstalledCoachVersion(game) != "1.9.2" || result.BackupPath == "" {
 		t.Fatalf("real apply failed: count=%d result=%+v", applies, result)
 	}
 	// The normal installer swaps whole folders at their canonical paths, not
@@ -145,5 +145,5 @@ func TestRestorePublished190ThenApply191(t *testing.T) {
 		}
 		restoreBytes(t, game, path, want)
 	}
-	t.Logf("restored 1.8.2 -> real apply 1.9.1 once: %d active bundle files verified; four original trees including unbundled files retained in backup; no duplicate active folders; saved settings/journals unchanged", files)
+	t.Logf("restored 1.8.2 -> real apply 1.9.2 once: %d active bundle files verified; four original trees including unbundled files retained in backup; no duplicate active folders; saved settings/journals unchanged", files)
 }
