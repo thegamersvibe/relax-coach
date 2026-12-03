@@ -36,7 +36,7 @@ type nativeServices struct {
 	gameOpen   func(context.Context) (bool, error)
 	selfUpdate func() bool
 	// syncPrices brings AH Profit's price files up to date (startPriceSync).
-	syncPrices func(context.Context, string) ahpSyncStatus
+	syncPrices func(context.Context, string, ahpClaim) ahpSyncStatus
 }
 
 type nativeBridge struct {

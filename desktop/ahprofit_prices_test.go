@@ -176,7 +176,7 @@ func TestAHPSyncWritesOnlyNewerValidDataFiles(t *testing.T) {
 	fs, f := newFeedServer(t, feed)
 	now := time.Unix(cur+600, 0)
 
-	st := syncAHProfitPrices(context.Background(), f, game, now)
+	st := syncAHProfitPrices(context.Background(), f, game, now, nil)
 	if st.Err != "" || st.Missing || len(st.Written) != 3 || !st.Updated.Equal(now) || !st.LastGood.Equal(now) || st.Feed.Unix() != cur {
 		t.Fatalf("first sync: %+v", st)
 	}
@@ -197,7 +197,7 @@ func TestAHPSyncWritesOnlyNewerValidDataFiles(t *testing.T) {
 	}
 
 	// Unchanged feed: 304, nothing written.
-	st = syncAHProfitPrices(context.Background(), f, game, now)
+	st = syncAHProfitPrices(context.Background(), f, game, now, nil)
 	if st.Err != "" || len(st.Written) != 0 || !st.Updated.IsZero() || fs.inm["History.lua"] != `"1796311086"` {
 		t.Fatalf("second sync: %+v %v", st, fs.inm)
 	}
@@ -206,7 +206,7 @@ func TestAHPSyncWritesOnlyNewerValidDataFiles(t *testing.T) {
 	fs.mu.Lock()
 	fs.body = map[string]string{"Data.lua": seedFixture(old), "FarmData.lua": "<html>oops</html>", "History.lua": historyFixture[:len(historyFixture)/2]}
 	fs.mu.Unlock()
-	st = syncAHProfitPrices(context.Background(), f, game, now)
+	st = syncAHProfitPrices(context.Background(), f, game, now, nil)
 	if len(st.Written) != 0 || !strings.HasPrefix(st.Err, "farm data: the download is not a valid data file") || !st.LastGood.IsZero() || st.Feed.Unix() != cur {
 		t.Fatalf("bad feed: %+v", st)
 	}
@@ -221,10 +221,32 @@ func TestAHPSyncWritesOnlyNewerValidDataFiles(t *testing.T) {
 		fs.mu.Lock()
 		fs.status = code
 		fs.mu.Unlock()
-		st = syncAHProfitPrices(context.Background(), f, game, now)
+		st = syncAHProfitPrices(context.Background(), f, game, now, nil)
 		if !strings.Contains(st.Err, want) || len(st.Written) != 0 {
 			t.Fatalf("%d: %+v", code, st)
 		}
+	}
+}
+
+func TestAHPSyncClaimsOnlyToWrite(t *testing.T) {
+	const old, cur = 1794385517, 1796311086
+	game, dir := ahpGame(t, map[string]string{"AHProfit.toc": ahpTestTOC, "Data.lua": seedFixture(old)})
+	_, f := newFeedServer(t, map[string]string{"Data.lua": seedFixture(cur)})
+	claims, released := 0, 0
+	busy := func() (func(), error) { claims++; return nil, errAHPBusy }
+	st := syncAHProfitPrices(context.Background(), f, game, time.Now(), busy)
+	if !st.Busy || claims != 1 || len(st.Written) != 0 || readText(t, filepath.Join(dir, "Data.lua")) != seedFixture(old) {
+		t.Fatalf("busy: %+v claims=%d", st, claims)
+	}
+	ok := func() (func(), error) { claims++; return func() { released++ }, nil }
+	st = syncAHProfitPrices(context.Background(), f, game, time.Now(), ok)
+	if st.Busy || claims != 2 || released != 1 || len(st.Written) != 1 || readText(t, filepath.Join(dir, "Data.lua")) != seedFixture(cur) {
+		t.Fatalf("claimed: %+v claims=%d released=%d", st, claims, released)
+	}
+	// Nothing newer (304 and missing files): no claim at all.
+	st = syncAHProfitPrices(context.Background(), f, game, time.Now(), busy)
+	if st.Busy || claims != 2 {
+		t.Fatalf("claimed without new data: %+v claims=%d", st, claims)
 	}
 }
 
@@ -235,7 +257,7 @@ func TestAHPSyncNeedsInstalledAHProfit(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(game, "Interface", "AddOns"), 0755); err != nil {
 		t.Fatal(err)
 	}
-	if st := syncAHProfitPrices(context.Background(), f, game, time.Now()); !st.Missing || st.Text() != "" {
+	if st := syncAHProfitPrices(context.Background(), f, game, time.Now(), nil); !st.Missing || st.Text() != "" {
 		t.Fatalf("missing addon: %+v", st)
 	}
 	if _, err := os.Lstat(filepath.Join(game, "Interface", "AddOns", "AHProfit")); !os.IsNotExist(err) {
@@ -248,14 +270,14 @@ func TestAHPSyncNeedsInstalledAHProfit(t *testing.T) {
 			files["AHProfit.toc"] = toc
 		}
 		game, dir := ahpGame(t, files)
-		if st := syncAHProfitPrices(context.Background(), f, game, time.Now()); !st.Missing {
+		if st := syncAHProfitPrices(context.Background(), f, game, time.Now(), nil); !st.Missing {
 			t.Fatalf("foreign folder synced: %+v", st)
 		}
 		if readText(t, filepath.Join(dir, "Data.lua")) != "-- mine" {
 			t.Fatal("foreign folder written")
 		}
 	}
-	if st := syncAHProfitPrices(context.Background(), f, "", time.Now()); !st.Missing {
+	if st := syncAHProfitPrices(context.Background(), f, "", time.Now(), nil); !st.Missing {
 		t.Fatal("no game folder synced")
 	}
 	if fs.hits != 0 {
@@ -276,7 +298,7 @@ func TestAHPSyncNeverWritesThroughLinks(t *testing.T) {
 	if err := os.Symlink(outside, filepath.Join(dir, "Data.lua")); err != nil {
 		t.Fatal(err)
 	}
-	st := syncAHProfitPrices(context.Background(), f, game, time.Now())
+	st := syncAHProfitPrices(context.Background(), f, game, time.Now(), nil)
 	if readText(t, outside) != "keep" || st.Err == "" || len(st.Written) != 0 {
 		t.Fatalf("wrote through a link: %+v", st)
 	}
@@ -288,7 +310,7 @@ func TestAHPSyncNeverWritesThroughLinks(t *testing.T) {
 	if err := os.Symlink(dir, filepath.Join(game2, "Interface", "AddOns", "AHProfit")); err != nil {
 		t.Fatal(err)
 	}
-	if st := syncAHProfitPrices(context.Background(), f, game2, time.Now()); !st.Missing {
+	if st := syncAHProfitPrices(context.Background(), f, game2, time.Now(), nil); !st.Missing {
 		t.Fatalf("linked folder synced: %+v", st)
 	}
 }
@@ -338,13 +360,31 @@ func TestNativeBridgePriceSyncLifecycle(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "AHProfit.toc"), []byte(ahpTestTOC), 0644); err != nil {
 		t.Fatal(err)
 	}
+	oldRetry := ahpRetryEvery
+	ahpRetryEvery = 20 * time.Millisecond
+	t.Cleanup(func() { ahpRetryEvery = oldRetry })
 	calls := make(chan string, 8)
-	b := newNativeBridge(a, false, nativeServices{syncPrices: func(ctx context.Context, g string) ahpSyncStatus {
+	b := newNativeBridge(a, false, nativeServices{syncPrices: func(ctx context.Context, g string, claim ahpClaim) ahpSyncStatus {
+		release, err := claim()
+		if err != nil {
+			t.Errorf("claim: %v", err)
+			return ahpSyncStatus{Busy: true}
+		}
+		release()
 		calls <- g
 		return ahpSyncStatus{Game: g, Checked: time.Now(), Feed: time.Now(), Written: []string{"Data.lua"}, Updated: time.Now(), LastGood: time.Now()}
 	}})
 	b.startPriceSync()
 	b.startPriceSync() // idempotent: one loop
+	// Nothing runs before the startup health/restore step is done.
+	select {
+	case g := <-calls:
+		t.Fatalf("synced %s during startup restore", g)
+	case <-time.After(100 * time.Millisecond):
+	}
+	b.mu.Lock()
+	b.healthSent = true
+	b.mu.Unlock()
 	wait := func() string {
 		select {
 		case g := <-calls:
@@ -388,12 +428,39 @@ func TestNativeBridgePriceSyncLifecycle(t *testing.T) {
 		t.Fatalf("extra sync for %s", g)
 	case <-time.After(100 * time.Millisecond):
 	}
+	// Another addon operation holds the folder: the write phase is refused and
+	// the user's operation is not blocked by a finished claim.
+	b.mu.Lock()
+	b.busy = true
+	b.mu.Unlock()
+	if _, err := b.claimPriceWrite(); err != errAHPBusy {
+		t.Fatalf("claim while busy: %v", err)
+	}
+	b.mu.Lock()
+	b.busy = false
+	b.mu.Unlock()
+	release, err := b.claimPriceWrite()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.mu.Lock()
+	held := b.busy
+	b.mu.Unlock()
+	release()
+	b.mu.Lock()
+	if !held || b.busy {
+		t.Fatalf("claim did not hold/release busy: %v %v", held, b.busy)
+	}
+	b.mu.Unlock()
 	b.Close()
 	b.startPriceSync() // after Close: nothing starts
+	if _, err := b.claimPriceWrite(); err == nil {
+		t.Fatal("claim after Close")
+	}
 
 	// -no-update: nothing runs, the status says so when AH Profit is there.
 	a2, _ := nativeTestApp(t)
-	b2 := newNativeBridge(a2, true, nativeServices{syncPrices: func(context.Context, string) ahpSyncStatus {
+	b2 := newNativeBridge(a2, true, nativeServices{syncPrices: func(context.Context, string, ahpClaim) ahpSyncStatus {
 		t.Error("sync ran with -no-update")
 		return ahpSyncStatus{}
 	}})

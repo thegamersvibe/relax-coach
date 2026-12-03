@@ -2,12 +2,17 @@ package main
 
 import (
 	"context"
+	"errors"
 	"time"
 )
 
-// startPriceSync runs the AH Profit price sync in the background: once now,
-// then every ahpSyncEvery, and again right after the game folder changes.
-// It is off with -no-update. Close cancels and joins it.
+// ahpRetryEvery: next try while startup restore or another addon operation
+// owns the AddOns folder (at most 3 small requests per try).
+var ahpRetryEvery = 2 * time.Minute
+
+// startPriceSync runs the AH Profit price sync in the background: after the
+// startup health/restore step, then every ahpSyncEvery, and again right after
+// the game folder changes. It is off with -no-update. Close cancels and joins it.
 func (b *nativeBridge) startPriceSync() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -19,8 +24,8 @@ func (b *nativeBridge) startPriceSync() {
 		return
 	}
 	if b.services.syncPrices == nil {
-		b.services.syncPrices = func(ctx context.Context, game string) ahpSyncStatus {
-			return syncAHProfitPrices(ctx, newAHPFetcher(), game, time.Now())
+		b.services.syncPrices = func(ctx context.Context, game string, claim ahpClaim) ahpSyncStatus {
+			return syncAHProfitPrices(ctx, newAHPFetcher(), game, time.Now(), claim)
 		}
 	}
 	b.pricesKick = make(chan struct{}, 1)
@@ -40,23 +45,53 @@ func (b *nativeBridge) kickPriceSyncLocked() {
 	}
 }
 
-func (b *nativeBridge) priceLoop(sync func(context.Context, string) ahpSyncStatus, kick chan struct{}) {
+// claimPriceWrite admits the price write phase under the same rule as every
+// other addon operation, and only after the startup health/restore step.
+func (b *nativeBridge) claimPriceWrite() (func(), error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.closed {
+		return nil, errors.New("application is closing")
+	}
+	if !b.healthSent || b.busy || b.appBusy || b.appRestarting || b.healthPending {
+		return nil, errAHPBusy
+	}
+	b.busy = true
+	return b.finishUpdate, nil
+}
+
+func (b *nativeBridge) priceLoop(sync func(context.Context, string, ahpClaim) ahpSyncStatus, kick chan struct{}) {
 	defer b.workers.Done()
 	tick := time.NewTicker(ahpSyncEvery)
 	defer tick.Stop()
+	retry := time.NewTimer(time.Hour)
+	retry.Stop()
+	defer retry.Stop()
 	for {
 		select {
 		case <-b.ctx.Done():
 			return
 		case <-tick.C:
 		case <-kick:
+		case <-retry.C:
+		}
+		b.mu.Lock()
+		started := b.healthSent
+		b.mu.Unlock()
+		if !started { // the startup restore may still move addon folders
+			retry.Reset(ahpRetryEvery)
+			continue
 		}
 		b.app.mu.Lock()
 		game := b.app.game
 		b.app.mu.Unlock()
-		st := sync(b.ctx, game)
+		st := sync(b.ctx, game, b.claimPriceWrite)
 		if b.ctx.Err() != nil {
 			return
+		}
+		if st.Busy {
+			retry.Reset(ahpRetryEvery)
+			continue
 		}
 		b.mu.Lock()
 		// Keep the last write time and last success for the same folder.

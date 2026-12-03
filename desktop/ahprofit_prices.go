@@ -74,6 +74,7 @@ type ahpSyncStatus struct {
 	Feed     time.Time // newest feed time on disk after the attempt
 	Written  []string  // files written by the last attempt
 	Err      string    // last attempt's first error; other files were still tried
+	Busy     bool      // newer data waits for another addon operation; retried soon, not shown
 	LastGood time.Time // last attempt without an error
 }
 
@@ -158,26 +159,93 @@ func ahpTarget(game string) string {
 	return extraTarget(game, ahprofitAddon)
 }
 
+// errAHPBusy: another addon operation (or startup restore) owns the AddOns
+// folder; the caller retries soon.
+var errAHPBusy = errors.New("another addon operation is running")
+
+// ahpClaim admits the write phase like every other addon operation and
+// returns its release. nil: no admission needed (tests).
+type ahpClaim func() (func(), error)
+
+type ahpDownload struct {
+	file ahpFeedFile
+	body []byte
+	t    int64
+}
+
 // syncAHProfitPrices brings the three data files of game's AH Profit up to
-// date. Every file is tried; the first error is reported.
-func syncAHProfitPrices(ctx context.Context, f ahpFetcher, game string, now time.Time) ahpSyncStatus {
+// date. Downloads happen first and unclaimed; only when a file is newer is
+// the write phase claimed, so an unchanged feed never blocks the user's own
+// addon operations. Every file is tried; the first error is reported.
+func syncAHProfitPrices(ctx context.Context, f ahpFetcher, game string, now time.Time, claim ahpClaim) ahpSyncStatus {
 	st := ahpSyncStatus{Game: game, Checked: now}
 	if ahpTarget(game) == "" {
 		st.Missing = true
 		return st
 	}
 	var newest int64
-	for _, file := range ahpFeedFiles {
-		t, wrote, err := syncAHPFile(ctx, f, game, file)
-		newest = max(newest, t)
-		if wrote {
-			st.Written = append(st.Written, file.Name)
-		}
-		if err != nil && st.Err == "" {
+	var newer []ahpDownload
+	fail := func(file ahpFeedFile, err error) {
+		if st.Err == "" {
 			st.Err = file.What + ": " + err.Error()
 		}
+	}
+	for _, file := range ahpFeedFiles {
 		if ctx.Err() != nil {
 			break
+		}
+		have := ahpLocalTime(game, file)
+		newest = max(newest, have)
+		b, err := f.get(ctx, file.Name, have)
+		if errors.Is(err, errAHPNotNewer) {
+			continue
+		}
+		if err != nil {
+			fail(file, err)
+			continue
+		}
+		t := file.feedTime(b)
+		if t == 0 {
+			fail(file, errors.New("the download is not a valid data file; kept the old one"))
+			continue
+		}
+		if t > have {
+			newer = append(newer, ahpDownload{file, b, t})
+		}
+	}
+	if len(newer) > 0 && ctx.Err() == nil {
+		if claim != nil {
+			release, err := claim()
+			if errors.Is(err, errAHPBusy) {
+				st.Busy = true
+				return st
+			}
+			if err != nil {
+				st.Err = err.Error()
+				return st
+			}
+			defer release()
+		}
+		// Serialized with the AH Profit installer; the folder is checked again
+		// because an install may have replaced or removed it meanwhile.
+		extraInstallMutex.Lock()
+		defer extraInstallMutex.Unlock()
+		dir := ahpTarget(game)
+		if dir == "" {
+			st.Err = "AH Profit is no longer installed"
+			return st
+		}
+		for _, d := range newer {
+			if cur := ahpLocalTime(game, d.file); d.t <= cur {
+				newest = max(newest, cur)
+				continue
+			}
+			if err := ahpWriteAtomic(filepath.Join(dir, d.file.Name), d.body); err != nil {
+				fail(d.file, err)
+				continue
+			}
+			newest = max(newest, d.t)
+			st.Written = append(st.Written, d.file.Name)
 		}
 	}
 	if newest > 0 {
@@ -190,40 +258,6 @@ func syncAHProfitPrices(ctx context.Context, f ahpFetcher, game string, now time
 		st.LastGood = now
 	}
 	return st
-}
-
-// syncAHPFile returns the feed time on disk afterwards and whether it wrote.
-func syncAHPFile(ctx context.Context, f ahpFetcher, game string, file ahpFeedFile) (int64, bool, error) {
-	have := ahpLocalTime(game, file)
-	b, err := f.get(ctx, file.Name, have)
-	if errors.Is(err, errAHPNotNewer) {
-		return have, false, nil
-	}
-	if err != nil {
-		return have, false, err
-	}
-	t := file.feedTime(b)
-	if t == 0 {
-		return have, false, errors.New("the download is not a valid data file; kept the old one")
-	}
-	if t <= have {
-		return have, false, nil
-	}
-	// Serialized with the AH Profit installer, and the folder is checked
-	// again: an install may have replaced or removed it meanwhile.
-	extraInstallMutex.Lock()
-	defer extraInstallMutex.Unlock()
-	dir := ahpTarget(game)
-	if dir == "" {
-		return have, false, errors.New("AH Profit is no longer installed")
-	}
-	if cur := ahpLocalTime(game, file); t <= cur {
-		return cur, false, nil
-	}
-	if err := ahpWriteAtomic(filepath.Join(dir, file.Name), b); err != nil {
-		return have, false, err
-	}
-	return t, true, nil
 }
 
 // ahpLocalTime is the feed time of the copy on disk (0: missing or not valid).
