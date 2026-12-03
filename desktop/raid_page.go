@@ -134,7 +134,9 @@ func buildRaidPageWithOfficer(run fights.Run, parsed logfmt.ParseReport, save []
 		if run.InstanceID != 0 {
 			instance = model.Some(run.InstanceID)
 		}
-		p.NightFile, err = result.Encode(result.Input{Kind: run.Kind, ConfigVersion: c.Scoring.Version, Build: run.Build, InstanceID: instance, Partial: run.Partial, Fights: run.Fights, Roster: run.Roster, Loggers: loggers, Scores: prep.Scores, Deaths: deaths, Wipes: nightWipes, Source: run.Source})
+		p.NightFile, err = result.Encode(result.Input{Kind: run.Kind, ConfigVersion: c.Scoring.Version, Build: run.Build, InstanceID: instance, Partial: run.Partial, Fights: run.Fights, Roster: run.Roster, Loggers: loggers, Scores: prep.Scores, Deaths: deaths, Wipes: nightWipes, Source: run.Source,
+			InstanceName: run.InstanceName,
+		})
 		if err != nil {
 			return raidPageModel{}, err
 		}

@@ -126,8 +126,8 @@ func TestDeathMappingRelativeEvidenceAndWipes(t *testing.T) {
 			t.Fatal(d)
 		}
 		e := obj(d["evidence"])
-		if !reflect.DeepEqual(e["atMs"], []any{float64(10), float64(20)}) || e["text"] != nil || e["counts"] != nil {
-			t.Fatal("do not invent death evidence text/counts", e)
+		if len(e) != 3 || !reflect.DeepEqual(e["atMs"], []any{float64(10), float64(20)}) || e["text"] != nil || !reflect.DeepEqual(e["counts"], map[string]any{}) {
+			t.Fatal("phase-one death evidence must have null text and empty counts", e)
 		}
 		if i != 6 {
 			if _, ok := d["suggestedCause"]; ok {

@@ -74,10 +74,9 @@ func deathObject(d model.Death, f model.Fight) (object, error) {
 	for _, at := range d.Evidence {
 		times = append(times, at-f.StartMs)
 	}
-	// R6 carries timestamp references but no sentence/count summary. Preserve the
-	// references, and use the contract's unknown-null rule rather than inventing
-	// the missing explanation or silently passing through raw combat events.
-	row := object{"fightId": d.FightID, "atMs": d.TimeMs - f.StartMs, "cause": cause, "confidence": d.Confidence, "ownerKind": d.OwnerKind, "owners": stringsArray(d.Owners), "evidence": object{"text": nil, "counts": nil, "atMs": times}}
+	// Phase one retains R6's timestamp references, writes no composed sentence,
+	// and has no summary counts. The required counts object is empty, not null.
+	row := object{"fightId": d.FightID, "atMs": d.TimeMs - f.StartMs, "cause": cause, "confidence": d.Confidence, "ownerKind": d.OwnerKind, "owners": stringsArray(d.Owners), "evidence": object{"text": nil, "counts": object{}, "atMs": times}}
 	if d.Cause == model.CauseUnresolved {
 		row["suggestedCause"] = nil
 		if d.SuggestedCause != "" {

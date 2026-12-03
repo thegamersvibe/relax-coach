@@ -79,7 +79,7 @@ func syntheticNight(t *testing.T) Input {
 	if err := score.Validate(scores); err != nil {
 		t.Fatal(err)
 	}
-	return Input{Kind: run.Kind, ConfigVersion: c.Scoring.Version, Build: run.Build, InstanceID: model.Some(run.InstanceID), InstanceName: "Training Instance", Fights: run.Fights, Roster: run.Roster, Loggers: []string{}, Scores: scores, Deaths: deaths, Wipes: wipes}
+	return Input{Kind: run.Kind, ConfigVersion: c.Scoring.Version, Build: run.Build, InstanceID: model.Some(run.InstanceID), InstanceName: run.InstanceName, Fights: run.Fights, Roster: run.Roster, Loggers: []string{}, Scores: scores, Deaths: deaths, Wipes: wipes}
 }
 
 func TestSyntheticNightGolden(t *testing.T) {
@@ -88,6 +88,27 @@ func TestSyntheticNightGolden(t *testing.T) {
 	v := decodeFile(t, file, err)
 	if len(v["players"].(map[string]any)) != 4 || len(v["fights"].([]any)) != 2 || len(v["wipes"].([]any)) != 1 {
 		t.Fatal("fixture lost its coverage cases")
+	}
+	if v["formatVersion"] != float64(1) || obj(v["raid"])["name"] != "Training Instance" {
+		t.Fatal("opening zone name or format version changed")
+	}
+	warned := 0
+	for _, row := range obj(v["players"]) {
+		player := obj(row)
+		flags := player["flags"].([]any)
+		if obj(player["night"])["score"] == nil {
+			if len(flags) != 0 {
+				t.Fatal("non-counting player's fight flags promoted")
+			}
+		} else {
+			if len(flags) != 1 || flags[0] != "uncalibratedSpec" {
+				t.Fatal("counting fights must yield one night warning", flags)
+			}
+			warned++
+		}
+	}
+	if warned != 3 {
+		t.Fatal("fixture lost counting flag coverage")
 	}
 	scored, unmeasured := 0, 0
 	for _, n := range in.Scores {

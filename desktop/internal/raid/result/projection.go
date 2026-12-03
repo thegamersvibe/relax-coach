@@ -131,7 +131,28 @@ func playerObject(p model.Actor, in Input, fights []model.Fight) object {
 	} else {
 		key = "run"
 	}
-	// No night-level flag attribution is carried by NightScore. Do not promote a
-	// per-fight flag into a different scope or invent new-at-level/history data.
-	return object{"class": class, "flags": []any{}, key: total, "fights": rows, "deaths": []any{}}
+	return object{"class": class, "flags": nightFlags(s), key: total, "fights": rows, "deaths": []any{}}
+}
+
+func nightFlags(s model.NightScore) []any {
+	present := map[string]bool{}
+	for _, f := range s.Fights {
+		// A missing fight score contributes no points to the night score. Read
+		// the scorer's decision; do not infer eligibility from coverage or rank.
+		if !f.Tenths.Present {
+			continue
+		}
+		for _, flag := range f.Flags {
+			present[flag] = true
+		}
+	}
+	flags := []any{}
+	// Flags-table order. newAt60 is unmeasured in phase one; the remaining
+	// flags are fight-only. Never promote them or change the per-fight rows.
+	for _, flag := range []string{"uncalibratedSpec", "differentBuild"} {
+		if present[flag] {
+			flags = append(flags, flag)
+		}
+	}
+	return flags
 }

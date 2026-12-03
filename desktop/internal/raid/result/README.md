@@ -27,23 +27,26 @@ Each file is staged, synced and renamed; the two-file pair is not a transaction.
 A save failure is shown, never reported as success. Nothing is uploaded and the
 raw log is not changed. Officer comparison input remains ephemeral.
 
-## Unavailable model metadata
+## Phase-one metadata
 
-The format's general unknown-null rule is used rather than inventing data:
+- Pass `InstanceName` from the zone-change line that opened the segmented run.
+  Preserve it exactly, including across an accepted re-entry. Missing logged
+  names yield `raid.name: null` (or dungeon `name: null`); never substitute a
+  configured instance label.
+- R6 provides death evidence timestamps, but no sentence/count summary. The
+  file keeps relative `atMs` (at most 20), writes `text: null` and `counts: {}`.
+  Part evidence still requires its existing string text and counts object.
+- Player flags contain `uncalibratedSpec`, then `differentBuild`, without
+  duplicates, when any of that player's counting fights carries the flag.
+  Counting reads the scorer's present fight score, including measured zero;
+  an unscored fight does not promote flags. Per-fight flags are unchanged.
+  `lowConfidenceFight` and `partialFight` are fight-only, and no `newAt60` or
+  history state is inferred in phase one.
+- Assignments are empty; `dataVersion` and `softReserve` are absent. Source
+  provenance/count and overall coverage are site concerns, not extra fields.
 
-- The app's segmented run does not retain the instance's logged name. It sends
-  no `InstanceName`, yielding `raid.name: null` (or dungeon `name: null`). A caller
-  that retained that string can supply it without normalization. Configured
-  instance labels are not substituted for logged names.
-- R6 provides death evidence timestamps, but not `text` or `counts`. The file
-  keeps relative `atMs` and emits null for those two missing children. Their
-  required-type table entries need clarification against the general null rule
-  before a stricter site schema can assume these children are always non-null.
-- No night-level flag aggregation rule is supplied by `NightScore`; player
-  flags stay empty while per-fight flags are retained. No `newAt60` or history
-  flags are guessed. Assignments are empty; `dataVersion` and `softReserve` are
-  absent. Source provenance/count and overall coverage are site concerns, not
-  additional fields in this file.
+These pre-first-use rulings amend format version 1, without changing scores or
+admission.
 
 `testdata/night-golden-v1.json` is generated only from invented modeltest events
 through the real fight, death and scoring engines. It intentionally has no raw

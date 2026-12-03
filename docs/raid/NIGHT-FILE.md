@@ -4,6 +4,8 @@ The one file the Relax Coach app gives the Guild Logs site per raid night (REQ-W
 Sources: DESIGN.md 10.2; PLAN.md section 4, items 4, 6, 7 and 8; PLAN.md section 4A (rows 1 to 19),
 which settles the open field points. The site's upload route (W2) and pages are written against this document. Changing
 a field's meaning, or adding a field or a flag, raises `formatVersion`.
+The logged-name, death-evidence and night-flag rulings below amend version 1 before
+its first use; `formatVersion` stays 1. They change neither admission nor scores.
 
 ## General rules
 
@@ -96,7 +98,7 @@ and does not write `87.0`), so the writer is its own small one, with a test per 
 | `dataVersion` | string | optional | Shared item database release tag, present only when a measure read it; otherwise absent (4A row 18). |
 | `sourceLog` | object | optional | `{sha256, bytes}` of the entire unchanged raw log, including lines outside runs. No path or PC identifier (4A row 19). |
 | `gameBuild` | string or null | yes | Game build from the log header, as written; `null` if the log has none. |
-| `raid` | object | yes | `{"name": string, "instanceId": integer or null}`: the instance as the log names it. |
+| `raid` | object | yes | `{"name": string or null, "instanceId": integer or null}`: the name from the zone-change line that opened this run. |
 | `start` | time pair | yes | Start of the first fight. |
 | `loggers` | array of strings | yes | Characters whose logs this file was built from, names as logged. |
 | `fights` | array of fight | yes | In start order. |
@@ -104,6 +106,13 @@ and does not write `87.0`), so the writer is its own small one, with a test per 
 | `wipes` | array of wipe summary | yes | One per wiped boss fight; empty when there were none. |
 | `assignments` | array of assignment | yes | Empty when none were set. |
 | `softReserve` | | absent | Does not exist in format version 1. |
+
+`raid.name` retains the exact name from the zone-change line that opened the run,
+without normalization. It is `null` only when there is no such line carrying a
+name (for example, the log begins inside the instance). Repeated zone lines and
+an accepted re-entry do not replace that opening name. Never substitute the
+configured instance label. The engine retains this metadata without changing
+run or fight admission.
 
 `dataVersion` and `sourceLog` are optional additive fields: `formatVersion` remains 1.
 
@@ -171,7 +180,7 @@ Build and streaming Read, including index-only reads. They are not copied into
 | Field | Type | Required | Meaning |
 |---|---|---|---|
 | `class` | string or null | yes | Class token as the game gives it, e.g. `WARRIOR`. |
-| `flags` | array of flag | yes | Night-level flags for this player (`newAt60`, `differentBuild`, `uncalibratedSpec`). |
+| `flags` | array of flag | yes | Night-level warnings derived from counting fights: `uncalibratedSpec`, then `differentBuild`. No `newAt60` in phase 1; see Flags. |
 | `night` | object | yes | `{"score": number or null, "coverage": number, "rank": integer or null}`. |
 | `fights` | object: fight id → player fight | yes | Only fights the player took part in. |
 | `deaths` | array of death | yes | This player's deaths, in time order. |
@@ -347,8 +356,8 @@ rows retain a provisional night score without a rank.
 
 | Field | Type | Required | Meaning |
 |---|---|---|---|
-| `text` | string | yes | One plain English sentence, at most 200 characters, e.g. "No cast for 38 seconds from 2:10 in the add phase." |
-| `counts` | object: string → integer | yes | Short name to count, e.g. `{"interrupts": 3}`. May be empty. |
+| `text` | string for a part; string or null for a death | yes | For a part, one plain English sentence, at most 200 characters, e.g. "No cast for 38 seconds from 2:10 in the add phase." Death evidence writes `null` in phase 1; no sentence is composed. |
+| `counts` | object: string → integer | yes | Short name to count, e.g. `{"interrupts": 3}`. May be empty, never null; death evidence writes `{}` in phase 1. |
 | `atMs` | array of integers | yes | At most 20 times, milliseconds from the fight start. May be empty. |
 
 ### Score evidence count keys
@@ -414,7 +423,7 @@ including unavailable-measure markers, for the officer page before file formatti
 | `confidence` | string | yes | `high`, `medium` or `low`. |
 | `ownerKind` | string | yes | `player`, `healers`, `nobody` or `undecided` (always `undecided` for `unresolved`). |
 | `owners` | array of strings | yes | Names as logged: the one player for `player`; every healer charged for `healers`; empty for `nobody` and `undecided`. A name and a keyword never share a field. |
-| `evidence` | evidence | yes | Why this cause. |
+| `evidence` | evidence | yes | Phase 1: `text: null`, `counts: {}`, and the retained relative `atMs` (at most 20). Part/score evidence is unchanged. |
 
 ## R6 engine contract (phase 1)
 
@@ -586,8 +595,18 @@ A closed list. A reader refuses a flag it does not know; adding one raises `form
 | `lowConfidenceFight` | player fight | The fight lasted under 45 seconds. |
 | `partialFight` | player fight | The fight is `partial`. |
 | `uncalibratedSpec` | player, player fight | The spec has no calibrated output baseline (REQ-SCO-13). |
-| `newAt60` | player | New at level 60. |
+| `newAt60` | player | New at level 60. Never written or inferred in phase 1: nothing measures it. |
 | `differentBuild` | player, player fight | The fight's game build differs from the baselines' (REQ-PAR-07). |
+
+Night-level player flags are derived **only** from that player's per-fight flags.
+`uncalibratedSpec` and `differentBuild` are present if at least one fight that
+counts toward the player's night score carries the flag: any occurrence is a
+warning. The writer reads the scorer's present fight score (`Tenths.Present`),
+including a measured zero, rather than re-deciding admission or using night
+rank/coverage as a gate. A flag only on a non-counting (unscored) fight is not
+promoted. `lowConfidenceFight` and `partialFight` remain fight-level only.
+Night flags follow the table order with no duplicates: in phase 1,
+`uncalibratedSpec` before `differentBuild`.
 
 ## Dungeon file
 
@@ -598,7 +617,7 @@ built the same way, from the run's sorted complete boss fight ids, excluding tra
 |---|---|
 | File name | `dungeon-YYYYMMDD-<first 8 of the run's id>.json`, same date rule |
 | `kind` | `dungeon` |
-| `raid` | Absent; replaced by `instanceId` (integer) and `name` (string, the instance as logged) |
+| `raid` | Absent; replaced by `instanceId` (integer) and `name` (string or null, with the same opening-zone name rule as `raid.name`) |
 | `partial` | Boolean at top level: the log starts mid-fight; an EOF/header cut affects the open fight, not this flag |
 | Fight `type` | `boss` or `pull`, as in the night file |
 | Player `night` | Replaced by `run`: `{"score": number or null, "coverage": number}`, no rank |
