@@ -15,7 +15,7 @@ func (b *nativeBridge) startAppUpdate() error {
 	if b.disabled {
 		return errors.New("updates are disabled by -no-update")
 	}
-	if b.busy || b.appBusy || b.appRestarting {
+	if b.busy || b.appBusy || b.appRestarting || b.healthPending {
 		return errors.New("another update operation is already running")
 	}
 	b.appBusy = true
@@ -117,6 +117,9 @@ func (b *nativeBridge) ready() error {
 	b.healthPending = true
 	b.mu.Unlock()
 	err := b.services.ready(b.ctx)
+	if err == nil {
+		b.restoreAtStartup()
+	}
 	b.mu.Lock()
 	b.healthPending = false
 	b.healthSent = err == nil

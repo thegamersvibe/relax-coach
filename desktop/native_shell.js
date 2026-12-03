@@ -67,7 +67,7 @@ function acknowledgeRenderedShell() {
   if (healthPending || healthSent) return;
   healthPending = true;
   requestAnimationFrame(()=>requestAnimationFrame(async()=>{
-    try { await rc.appReady(); healthSent = true; }
+    try { const note = await rc.appReady(); healthSent = true; restoreNotice(note); }
     catch(err) { $('app-update-status').textContent = 'Startup verification failed: '+err.message; }
     finally { healthPending = false; }
   }));
@@ -87,6 +87,13 @@ function message(text, short = false) {
   clearTimeout(messageTimer);
   $('global-status').textContent = text;
   if (short) messageTimer = setTimeout(()=>{ $('global-status').textContent = ''; }, 6000);
+}
+function restoreNotice(text) {
+  if (typeof text !== 'string') return;
+  // Startup runs once. An earlier report can arrive after its receipt; it must
+  // not erase the startup result with its pre-restore empty snapshot.
+  if (!text && healthSent) return;
+  $('restore-notice').textContent = text; $('restore-notice').hidden = !text;
 }
 function updateNotice(text) { $('update-notice').textContent = text; $('update-notice').hidden = !text; }
 // Release notes are Markdown on GitHub; show them as plain text (still inert).
@@ -430,6 +437,7 @@ function displayReport(result,folderChanged = false,preferenceRevision = wowhead
   // A report already in flight can predate the successful app-wide write.
   if (preferenceRevision !== wowheadRevision && lastReport) result = {...result,WowheadNames:lastReport.WowheadNames};
   lastReport = result;
+  restoreNotice(result.RestoreNotice);
   if (!wowheadSaving && typeof result.WowheadNames === 'boolean') $('wowhead-names').checked = result.WowheadNames;
   if (result.AppVersion) $('installed-app-version').textContent = result.AppVersion;
   if (typeof result.AppUpdateStatus === 'string') $('app-last-result').textContent = result.AppUpdateStatus;
@@ -1074,6 +1082,18 @@ async function autoUpdate() {
   const version = (lastReport && lastReport.AppVersion) || $('installed-app-version').textContent;
   const why = text => { markUpdateAll('Relax Coach was updated to '+version+'. '+text); message('Relax Coach was updated to '+version+'. '+text); };
   if (busy) { why('Open Updates and click Update everything to update your addons.'); return; }
+  // afterAppUpdate admits this only once startup restoration has finished.
+  // Do not reuse the initial render (or coalesce with an older refresh): the
+  // retired folders may have been absent when that snapshot was taken.
+  busy = true; updateButtons();
+  const generation = reportGeneration, preferenceRevision = wowheadRevision;
+  try {
+    const restoredReport = await rc.refresh();
+    if (generation !== reportGeneration) { why('The game folder or account changed. Click Update everything to update your addons.'); return; }
+    displayReport(restoredReport,false,preferenceRevision);
+  } catch(err) {
+    why('Could not refresh the restored installation ('+err.message+'). Click Update everything to try again.'); return;
+  } finally { busy = false; updateButtons(); }
   if (!lastReport || !lastReport.Game) { why('Choose your game folder, then click Update everything.'); return; }
   if (lastReport.InstalledVersion === '0.0.0') { why('Relax Coach addons are not installed: use Get started to install them.'); return; }
   busy = true; updateButtons();

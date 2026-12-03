@@ -135,7 +135,13 @@ func (b *nativeBridge) afterAppUpdate() (AfterAppUpdate, error) {
 	for {
 		lastID, state, err := b.services.appLast()
 		if err == nil && lastID == id {
-			if state == "committed" {
+			// The worker commits after its health acknowledgement, before the
+			// child's restore finishes. Do not admit the one-shot addon follow-up
+			// while startup still owns the filesystem mutation window.
+			b.mu.Lock()
+			restoring := b.healthPending
+			b.mu.Unlock()
+			if state == "committed" && !restoring {
 				return AfterAppUpdate{Updated: true, From: from, Game: b.app.snapshot().Game}, nil
 			}
 			if state == "rolled-back" || state == "failed" || state == "recovery" {
