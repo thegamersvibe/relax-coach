@@ -35,6 +35,8 @@ type nativeServices struct {
 	startup    func() (id, from string, ok bool)
 	gameOpen   func(context.Context) (bool, error)
 	selfUpdate func() bool
+	// syncPrices brings AH Profit's price files up to date (startPriceSync).
+	syncPrices func(context.Context, string, ahpClaim) ahpSyncStatus
 }
 
 type nativeBridge struct {
@@ -58,6 +60,9 @@ type nativeBridge struct {
 	raidRulesErr                                                      error
 	// reportSeq orders every report reply; assigned under mu.
 	reportSeq uint64
+	// AH Profit price sync (native_prices.go): last outcome and the wake-up channel.
+	prices     ahpSyncStatus
+	pricesKick chan struct{}
 }
 
 type nativeReport struct {
@@ -74,6 +79,8 @@ type nativeReport struct {
 	FarmHTML     string
 	HasRaids     bool
 	RaidHTML     string
+	// PriceSync is the AH Profit price sync status line ("": nothing to show).
+	PriceSync string
 	// Seq is assigned under the bridge lock: a larger Seq saw later app state.
 	Seq uint64
 }
@@ -336,7 +343,7 @@ func (b *nativeBridge) reportLocked() (nativeReport, error) {
 		AppVersion: Version, AppUpdateStatus: currentAppUpdateStatus(),
 		Account: v.Account, Accounts: v.Accounts, SVPath: v.SVPath, SaveTime: saveTime,
 		Stale: v.Warning != "", ConfigWarning: v.ConfigWarning, Bundle: InstalledBundleState(v.Game),
-		HasFarm: v.Farm.Present, FarmHTML: farmHTML, WowheadNames: enabled, HasRaids: v.HasRaids, RaidHTML: raidHTML, Seq: seq}, err
+		HasFarm: v.Farm.Present, FarmHTML: farmHTML, WowheadNames: enabled, HasRaids: v.HasRaids, RaidHTML: raidHTML, PriceSync: b.priceSyncTextLocked(v.Game), Seq: seq}, err
 }
 
 func (b *nativeBridge) selectAccount(id string) (nativeReport, error) {
@@ -373,6 +380,7 @@ func (b *nativeBridge) setGame(input string) (nativeReport, error) {
 	b.release = nil
 	b.extra = nil
 	b.app.setGame(game)
+	b.kickPriceSyncLocked()
 	return b.reportLocked()
 }
 
