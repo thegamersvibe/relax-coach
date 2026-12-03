@@ -110,10 +110,11 @@ func restoreGame(ctx context.Context, game string, running func(context.Context)
 	return result
 }
 func (q *restoreRun) restore(ctx context.Context, running func(context.Context) (bool, error), result *restoreResult) error {
-	if err := q.tree(q.run); err != nil {
+	marker := filepath.Join(q.run, "restored.json")
+	if err := q.plain(marker); err != nil {
 		return err
 	}
-	absent, err := q.absent(filepath.ToSlash(filepath.Join(q.run, "restored.json")))
+	absent, err := q.absent(filepath.ToSlash(marker))
 	if err != nil {
 		return err
 	}

@@ -11,7 +11,7 @@ test('startup restore notice is immediate, inert, and survives refresh', async t
     let receive;
     w.chrome={webview:{addEventListener(_,fn){receive=fn},postMessage(raw){
       const req=JSON.parse(raw);
-      let result={HTML:'<p>Report</p>',Game:'C:\\_forever_',InstalledVersion:'1.9.1',RestoreNotice:ready?note:''};
+      let result={HTML:'<p>Report</p>',Game:'C:\\_forever_',InstalledVersion:'1.9.1',RestoreNotice:''};
       if(req.method==='appReady'){ready++;result=note;}
       queueMicrotask(()=>receive({data:{kind:'native-response',id:req.id,result}}));
     }}};

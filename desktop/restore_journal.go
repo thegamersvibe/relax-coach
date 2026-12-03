@@ -9,7 +9,7 @@ import (
 )
 
 // Metadata is append-only too: no replacing renames and no cleanup deletes.
-// Interrupted temporary files are inert; names are never reused or truncated.
+// Interrupted temporary files are inert; existing names are never truncated.
 func (q *restoreRun) publish(name string, value any) error {
 	data, err := json.MarshalIndent(value, "", "  ")
 	if err != nil {

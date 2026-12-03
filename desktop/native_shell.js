@@ -90,6 +90,9 @@ function message(text, short = false) {
 }
 function restoreNotice(text) {
   if (typeof text !== 'string') return;
+  // Startup runs once. An earlier report can arrive after its receipt; it must
+  // not erase the startup result with its pre-restore empty snapshot.
+  if (!text && healthSent) return;
   $('restore-notice').textContent = text; $('restore-notice').hidden = !text;
 }
 function updateNotice(text) { $('update-notice').textContent = text; $('update-notice').hidden = !text; }

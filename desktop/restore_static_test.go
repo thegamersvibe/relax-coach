@@ -95,6 +95,20 @@ func TestRestoreLinkedAncestorAndWholeRunPreflight(t *testing.T) {
 	restoreBytes(t, game, dst+"/Core.lua", "original")
 	restoreMissing(t, game, "Interface/AddOns/ForeverCoach")
 }
+func TestRestoreHardlinkRunUntouched(t *testing.T) {
+	game, run, dst := restoreOne(t)
+	outside := filepath.Join(t.TempDir(), "outside.lua")
+	if e := os.Link(filepath.Join(game, dst, "Core.lua"), outside); e != nil {
+		t.Fatal(e)
+	}
+	r := restoreGame(context.Background(), game, restoreClosed)
+	if len(r.Blocked) == 0 {
+		t.Fatalf("hardlink moved: %+v", r)
+	}
+	restoreBytes(t, game, dst+"/Core.lua", "original")
+	restoreMissing(t, game, "Interface/AddOns/ForeverCoach")
+	restoreMissing(t, game, "RelaxCoachRetired/"+run+"/restored.json")
+}
 func TestRestoreStartupAdmission(t *testing.T) {
 	game, _, _ := restoreOne(t)
 	a := &App{}

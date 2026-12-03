@@ -166,6 +166,24 @@ func (q *restoreRun) tree(rel string) error {
 		if d.Type()&os.ModeSymlink != 0 || (!d.IsDir() && !d.Type().IsRegular()) {
 			return fmt.Errorf("linked or special restore tree")
 		}
+		if !d.IsDir() {
+			rel, err := filepath.Rel(q.game, p)
+			if err != nil {
+				return err
+			}
+			f, err := q.root.Open(rel)
+			if err != nil {
+				return err
+			}
+			linkErr := appSingleLink(f)
+			closeErr := f.Close()
+			if linkErr != nil {
+				return linkErr
+			}
+			if closeErr != nil {
+				return closeErr
+			}
+		}
 		return appRejectReparse(p)
 	})
 }
