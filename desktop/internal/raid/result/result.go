@@ -1,0 +1,97 @@
+package result
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+)
+
+// Input is the scored run plus logged metadata. The caller retains score.Validate
+// before publication; result imports model only and does not run scoring.
+type Input struct {
+	Kind                               model.RunKind
+	ConfigVersion, Build, InstanceName string
+	InstanceID                         model.Opt
+	Partial                            bool
+	Fights                             []model.Fight
+	Roster                             []model.Actor
+	Loggers                            []string
+	Scores                             []model.NightScore
+	Deaths                             []model.Death
+	Wipes                              []model.Wipe
+	Source                             model.Source
+}
+
+// File contains the canonical bytes and the contract's deterministic base name.
+type File struct {
+	Name  string
+	Bytes []byte
+}
+
+// Encode returns a detached, deterministic file. It never changes scores, ranks,
+// names or source metadata and never writes to disk.
+func Encode(in Input) (File, error) {
+	if err := validate(in); err != nil {
+		return File{}, err
+	}
+	if len(in.Fights) == 0 {
+		return File{}, fmt.Errorf("result: empty run has no file")
+	}
+	if in.Kind != model.RunRaid && in.Kind != model.RunDungeon {
+		return File{}, fmt.Errorf("result: unknown run kind")
+	}
+	fights := append([]model.Fight{}, in.Fights...)
+	sort.SliceStable(fights, func(i, j int) bool { return fights[i].StartMs < fights[j].StartMs })
+	ids := []string{}
+	fightRows := []any{}
+	for _, f := range fights {
+		if f.Boss && !f.Partial {
+			ids = append(ids, f.ID)
+		}
+		fightRows = append(fightRows, fightObject(f))
+	}
+	sort.Strings(ids)
+	idSum := sha256.Sum256([]byte(strings.Join(ids, "\n")))
+	nightID := hex.EncodeToString(idSum[:])
+	players := object{}
+	for _, p := range in.Roster {
+		players[p.Name] = playerObject(p, in, fights)
+	}
+	kind, prefix := "raid", "night"
+	root := object{"formatVersion": 1, "nightId": nightID, "contentHash": strings.Repeat("0", 64), "configVersion": in.ConfigVersion, "gameBuild": text(in.Build), "start": timePair(fights[0]), "loggers": stringsArray(in.Loggers), "fights": fightRows, "players": players}
+	if in.Kind == model.RunRaid {
+		root["raid"] = object{"name": text(in.InstanceName), "instanceId": optional(in.InstanceID)}
+		root["wipes"] = []any{}
+		root["assignments"] = []any{}
+	} else {
+		kind, prefix = "dungeon", "dungeon"
+		root["instanceId"] = optional(in.InstanceID)
+		root["name"] = text(in.InstanceName)
+		root["partial"] = in.Partial
+	}
+	root["kind"] = kind
+	if in.Source.SHA256 != "" && in.Source.Bytes > 0 {
+		root["sourceLog"] = object{"sha256": in.Source.SHA256, "bytes": in.Source.Bytes}
+	}
+	if err := attachDeaths(root, in, fights); err != nil {
+		return File{}, err
+	}
+	raw, err := canonical(root)
+	if err != nil {
+		return File{}, err
+	}
+	sum := sha256.Sum256(raw)
+	// Replace only the root value's 64 characters, not another occurrence of the
+	// hash/zeros in a logged string. Keys and strings have already been encoded.
+	marker := []byte(`"contentHash":"`)
+	at := bytes.Index(raw, marker) + len(marker)
+	copy(raw[at:at+64], hex.EncodeToString(sum[:]))
+	date := time.UnixMilli(fights[0].StartMs).UTC().Format("20060102")
+	return File{Name: prefix + "-" + date + "-" + nightID[:8] + ".json", Bytes: raw}, nil
+}

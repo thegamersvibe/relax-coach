@@ -1,0 +1,189 @@
+package result
+
+import (
+	"fmt"
+	"sort"
+
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+)
+
+func validateDeath(d model.Death) error {
+	switch d.Confidence {
+	case "high", "medium", "low":
+	default:
+		return fmt.Errorf("result: unknown death confidence")
+	}
+	switch d.OwnerKind {
+	case model.OwnerPlayer:
+		if len(d.Owners) != 1 {
+			return fmt.Errorf("result: player death owner requires one name")
+		}
+	case model.OwnerHealers:
+		if len(d.Owners) == 0 {
+			return fmt.Errorf("result: healers death owner requires names")
+		}
+	case model.OwnerNobody, model.OwnerUndecided:
+		if len(d.Owners) != 0 {
+			return fmt.Errorf("result: unowned death carries owners")
+		}
+	default:
+		return fmt.Errorf("result: unknown death owner kind")
+	}
+	if d.Cause == model.CauseUnresolved {
+		if d.OwnerKind != model.OwnerUndecided || d.SuggestedCause == model.CauseUnresolved {
+			return fmt.Errorf("result: invalid unresolved death")
+		}
+	} else if d.SuggestedCause != "" {
+		return fmt.Errorf("result: resolved death carries a suggestion")
+	}
+	if len(d.Evidence) > 20 {
+		return fmt.Errorf("result: too many death evidence times")
+	}
+	return nil
+}
+
+func causeKey(cause string) (string, error) {
+	switch cause {
+	case model.CauseAvoidable:
+		return "avoidable", nil
+	case model.CauseUnhealed:
+		return "unhealed", nil
+	case model.CausePulledAggro:
+		return "pulledAggro", nil
+	case model.CauseLostBoss:
+		return "tankLostBoss", nil
+	case model.CauseUnavoidable:
+		return "unavoidable", nil
+	case model.CauseAfterWipe:
+		return "afterWipeCall", nil
+	case model.CauseUnresolved:
+		return "unresolved", nil
+	default:
+		return "", fmt.Errorf("result: unknown death cause")
+	}
+}
+func deathObject(d model.Death, f model.Fight) (object, error) {
+	if err := validateDeath(d); err != nil {
+		return nil, err
+	}
+	cause, err := causeKey(d.Cause)
+	if err != nil {
+		return nil, err
+	}
+	times := make([]any, 0, len(d.Evidence))
+	for _, at := range d.Evidence {
+		times = append(times, at-f.StartMs)
+	}
+	// R6 carries timestamp references but no sentence/count summary. Preserve the
+	// references, and use the contract's unknown-null rule rather than inventing
+	// the missing explanation or silently passing through raw combat events.
+	row := object{"fightId": d.FightID, "atMs": d.TimeMs - f.StartMs, "cause": cause, "confidence": d.Confidence, "ownerKind": d.OwnerKind, "owners": stringsArray(d.Owners), "evidence": object{"text": nil, "counts": nil, "atMs": times}}
+	if d.Cause == model.CauseUnresolved {
+		row["suggestedCause"] = nil
+		if d.SuggestedCause != "" {
+			key, err := causeKey(d.SuggestedCause)
+			if err != nil {
+				return nil, err
+			}
+			row["suggestedCause"] = key
+		}
+	}
+	return row, nil
+}
+func deathBrief(d model.Death, f model.Fight) (object, error) {
+	cause, err := causeKey(d.Cause)
+	if err != nil {
+		return nil, err
+	}
+	return object{"player": d.Player.Name, "atMs": d.TimeMs - f.StartMs, "cause": cause}, nil
+}
+func attachDeaths(root object, in Input, fights []model.Fight) error {
+	byFight := map[string]model.Fight{}
+	for _, f := range fights {
+		byFight[f.ID] = f
+	}
+	// Wipe indices are local to each fight's ORIGINAL returned death slice. Never
+	// sort that slice before resolving them, including equal-time deaths.
+	grouped := map[string][]model.Death{}
+	for _, d := range in.Deaths {
+		grouped[d.FightID] = append(grouped[d.FightID], d)
+	}
+	sorted := append([]model.Death{}, in.Deaths...)
+	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].TimeMs < sorted[j].TimeMs })
+	players := root["players"].(object)
+	for _, d := range sorted {
+		matched := false
+		for _, p := range in.Roster {
+			if p.ID == d.Player.ID && p.Name == d.Player.Name {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			return fmt.Errorf("result: death player identity differs from roster")
+		}
+		f, ok := byFight[d.FightID]
+		if !ok {
+			return fmt.Errorf("result: death references missing fight")
+		}
+		p, ok := players[d.Player.Name].(object)
+		if !ok {
+			return fmt.Errorf("result: death references missing player")
+		}
+		row, err := deathObject(d, f)
+		if err != nil {
+			return err
+		}
+		p["deaths"] = append(p["deaths"].([]any), row)
+	}
+	if in.Kind != model.RunRaid {
+		return nil
+	}
+	summaries := map[string]model.Wipe{}
+	for _, w := range in.Wipes {
+		if w.FirstDeath < -1 {
+			return fmt.Errorf("result: invalid first death index")
+		}
+		if _, ok := summaries[w.FightID]; ok {
+			return fmt.Errorf("result: duplicate wipe summary")
+		}
+		f, ok := byFight[w.FightID]
+		if !ok || !f.Boss || !f.Success.Present || f.Success.V != 0 {
+			return fmt.Errorf("result: summary references non-wipe")
+		}
+		summaries[w.FightID] = w
+	}
+	wipes := []any{}
+	for _, f := range fights {
+		if !f.Boss || !f.Success.Present || f.Success.V != 0 {
+			continue
+		}
+		row := object{"fightId": f.ID, "firstDeath": nil, "following": []any{}}
+		if w, ok := summaries[f.ID]; ok && w.FirstDeath >= 0 {
+			ds := grouped[f.ID]
+			if w.FirstDeath >= len(ds) {
+				return fmt.Errorf("result: invalid first death index")
+			}
+			first, err := deathBrief(ds[w.FirstDeath], f)
+			if err != nil {
+				return err
+			}
+			row["firstDeath"] = first
+			following := []any{}
+			for _, i := range w.Following {
+				if i < 0 || i >= len(ds) || i == w.FirstDeath {
+					return fmt.Errorf("result: invalid following death index")
+				}
+				d, err := deathBrief(ds[i], f)
+				if err != nil {
+					return err
+				}
+				following = append(following, d)
+			}
+			row["following"] = following
+		}
+		wipes = append(wipes, row)
+	}
+	root["wipes"] = wipes
+	return nil
+}

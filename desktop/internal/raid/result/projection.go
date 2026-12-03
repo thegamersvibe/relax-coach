@@ -1,0 +1,137 @@
+package result
+
+import "github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+
+func optional(v model.Opt) any {
+	if !v.Present {
+		return nil
+	}
+	return v.V
+}
+func text(v string) any {
+	if v == "" {
+		return nil
+	}
+	return v
+}
+func points(v model.Opt) any {
+	if !v.Present {
+		return nil
+	}
+	return decimal{v.V, 10}
+}
+func stringsArray(values []string) []any {
+	out := make([]any, 0, len(values))
+	for _, v := range values {
+		out = append(out, v)
+	}
+	return out
+}
+func timePair(f model.Fight) object {
+	var offset any
+	if len(f.Events) > 0 {
+		offset = int(f.Events[0].OffsetH)
+	}
+	return object{"timeMs": f.StartMs, "offsetH": offset}
+}
+func fightObject(f model.Fight) object {
+	kind := "pull"
+	var encounter, duration, outcome any
+	if f.Boss {
+		kind = "boss"
+		if f.EncounterID != 0 {
+			encounter = f.EncounterID
+		}
+		duration = optional(f.DurationMs)
+		if f.Success.Present {
+			if f.Success.V == 1 {
+				outcome = "kill"
+			} else if f.Success.V == 0 {
+				outcome = "wipe"
+			}
+		}
+	} else {
+		duration = f.EndMs - f.StartMs
+	}
+	return object{"id": f.ID, "type": kind, "name": text(f.Name), "encounterId": encounter, "start": timePair(f), "durationMs": duration, "outcome": outcome, "partial": f.Partial}
+}
+func evidenceObject(e model.Evidence) object {
+	counts := object{}
+	for k, v := range e.Counts {
+		counts[k] = v
+	}
+	times := make([]any, 0, len(e.AtMs))
+	for _, v := range e.AtMs {
+		times = append(times, v)
+	}
+	return object{"text": e.Text, "counts": counts, "atMs": times}
+}
+func partObject(p model.Part) any {
+	if !p.Tenths.Present {
+		return nil
+	}
+	return object{"score": points(p.Tenths), "coverage": decimal{int64(p.Coverage), 100}, "baseline": text(p.Baseline), "provisional": p.Provisional, "evidence": evidenceObject(p.Evidence)}
+}
+func playerFight(f model.Fight, p model.Actor, s model.FightScore) object {
+	parts := object{"output": nil, "activity": nil, "mechanics": nil, "utility": nil, "preparation": nil}
+	for _, part := range s.Parts {
+		parts[part.Name] = partObject(part)
+	}
+	role := s.Role
+	if role == "" {
+		role = f.Roles[p.ID]
+	}
+	flags := append([]string{}, s.Flags...)
+	if f.Partial {
+		found := false
+		for _, flag := range flags {
+			if flag == "partialFight" {
+				found = true
+			}
+		}
+		if !found {
+			flags = append(flags, "partialFight")
+		}
+	}
+	return object{"specId": text(f.Specs[p.ID]), "role": text(role), "score": points(s.Tenths), "coverage": decimal{int64(s.Coverage), 100}, "flags": stringsArray(flags), "parts": parts}
+}
+func playerObject(p model.Actor, in Input, fights []model.Fight) object {
+	var s model.NightScore
+	for _, n := range in.Scores {
+		if n.PlayerID == p.ID {
+			s = n
+			break
+		}
+	}
+	var class any
+	rows := object{}
+	for _, f := range fights {
+		if c := f.Classes[p.ID]; c != "" {
+			class = c
+		}
+		for _, member := range f.Players {
+			if member.ID != p.ID {
+				continue
+			}
+			var fs model.FightScore
+			for _, v := range s.Fights {
+				if v.FightID == f.ID {
+					fs = v
+					break
+				}
+			}
+			rows[f.ID] = playerFight(f, p, fs)
+			break
+		}
+	}
+	total := object{"score": points(s.Tenths), "coverage": decimal{int64(s.Coverage), 100}}
+	key := "night"
+	if in.Kind == model.RunRaid {
+		total["rank"] = optional(s.Rank)
+	} else {
+		key = "run"
+	}
+	// No night-level flag attribution is carried by NightScore. Do not promote a
+	// per-fight flag into a different scope or invent new-at-level/history data.
+	return object{"class": class, "flags": []any{}, key: total, "fights": rows, "deaths": []any{}}
+}

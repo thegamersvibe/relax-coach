@@ -11,11 +11,15 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/fights"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/logfmt"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/result"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
 )
 
-// Page-only projection. Never written as a night file or used as score input.
+// Page projection plus separately encoded canonical bytes. Display values never
+// become night-file fields or score input.
 type raidPageModel struct {
+	NightFile                                               result.File
+	SavedNight                                              string
 	Parsed                                                  logfmt.ParseReport
 	PrepSkipped                                             map[string]int
 	Comparison                                              *compare.Report
@@ -73,6 +77,7 @@ func buildRaidPageWithOfficer(run fights.Run, parsed logfmt.ParseReport, save []
 		}
 	}
 	var deaths []model.Death
+	var nightWipes []model.Wipe
 	for _, f := range run.Fights {
 		if f.Boss {
 			p.Bosses++
@@ -90,6 +95,7 @@ func buildRaidPageWithOfficer(run fights.Run, parsed logfmt.ParseReport, save []
 			return raidPageModel{}, err
 		}
 		deaths = append(deaths, ds...)
+		nightWipes = append(nightWipes, wipes...)
 		rows := raidDeathRows(f, ds, c)
 		p.Deaths = append(p.Deaths, rows...)
 		p.Excluded += excluded
@@ -114,6 +120,24 @@ func buildRaidPageWithOfficer(run fights.Run, parsed logfmt.ParseReport, save []
 	prep, err := raidPrepScores(save, run.Fights, deaths, c)
 	if err != nil {
 		return raidPageModel{}, err
+	}
+	if run.Kind != model.RunUnknown {
+		// Retain the scorer's publication guard at the application/writer boundary.
+		if err := score.Validate(prep.Scores); err != nil {
+			return raidPageModel{}, err
+		}
+		loggers := []string{}
+		if run.Logger.Name != "" {
+			loggers = append(loggers, run.Logger.Name)
+		}
+		instance := model.Opt{}
+		if run.InstanceID != 0 {
+			instance = model.Some(run.InstanceID)
+		}
+		p.NightFile, err = result.Encode(result.Input{Kind: run.Kind, ConfigVersion: c.Scoring.Version, Build: run.Build, InstanceID: instance, Partial: run.Partial, Fights: run.Fights, Roster: run.Roster, Loggers: loggers, Scores: prep.Scores, Deaths: deaths, Wipes: nightWipes, Source: run.Source})
+		if err != nil {
+			return raidPageModel{}, err
+		}
 	}
 	if officerPath != "" {
 		report, err := raidComparisonFile(officerPath, prep.Scores, run, c)

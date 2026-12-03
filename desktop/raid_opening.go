@@ -88,6 +88,9 @@ func (b *nativeBridge) raidActionLocked(method, arg string, save []byte) (any, e
 	if selection.Night >= len(pages) {
 		return renderRaidScreen(raidScreen{Error: "invalid night selection"})
 	}
+	if err := saveRaidPages(pages); err != nil {
+		return renderRaidScreen(raidScreen{Error: "could not save raid results: " + err.Error()})
+	}
 	selection.Path = file.Name()
 	if method == "raidOpen" || method == "raidNight" {
 		a.raidSelection = &selection
