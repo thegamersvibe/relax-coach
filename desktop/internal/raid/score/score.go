@@ -41,7 +41,9 @@ func Score(fights []model.Fight, deaths []model.Death, reports []model.PrepRepor
 		out[i].PlayerID = id
 	}
 	for _, f := range fights {
-		if len(f.Events) == 0 || kind == model.RunUnknown {
+		// The run's label controls ranking, not another fight's admission.
+		fightKind, _ := c.InstanceKind(f.InstanceID, f.AdmissionGroupSize())
+		if len(f.Events) == 0 || fightKind == model.RunUnknown {
 			continue
 		}
 		all := views(f, c)

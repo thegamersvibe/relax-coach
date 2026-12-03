@@ -62,11 +62,13 @@ func TestInterruptDispelStartCombat(t *testing.T) {
 }
 func TestClassifierGetsMaximumGroup(t *testing.T) {
 	p := params()
-	var size int64
-	p.InstanceKind = func(_ int64, n int64) (model.RunKind, bool) { size = n; return model.RunRaid, true }
+	var sizes []int64
+	p.InstanceKind = func(_ int64, n int64) (model.RunKind, bool) { sizes = append(sizes, n); return model.RunRaid, true }
 	build(t, append(instanceBoss(7, 1000, 99, 40), instanceBoss(8, 100000, 99, 10)...), p)
-	if size != 40 {
-		t.Fatal("classifier did not get maximum group size")
+	// The run summary still gets the maximum; detail admission also classifies
+	// each fight separately rather than inheriting that summary.
+	if len(sizes) != 3 || sizes[0] != 40 || sizes[1] != 40 || sizes[2] != 10 {
+		t.Fatalf("classifier sizes=%v; want run maximum 40 then fights 40,10", sizes)
 	}
 }
 func TestPartialBossExcludedFromNight(t *testing.T) {

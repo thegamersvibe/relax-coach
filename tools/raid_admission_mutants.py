@@ -15,7 +15,9 @@ MUTANTS = [
     ("player-guid", FIGHTS + "admission.go", "player(a.ID) && a.Flags&0x7 != 0", "a.Flags&0x7 != 0", "./internal/raid/fights", "TestObservedAdmissionExcludesOutsidersAndPets"),
     ("run-roster", FIGHTS + "fights.go", "r.Kind, r.Listed = p.InstanceKind(instance, size)", "roster := map[string]bool{}\n\t\tfor _, fight := range r.Fights { for _, a := range fight.Players { roster[a.ID] = true } }\n\t\tr.Kind, r.Listed = p.InstanceKind(instance, max(size, int64(len(roster))))", "./internal/raid/fights", "TestObservedAdmissionPerFight"),
     ("segmentation-raw-size", FIGHTS + "fights.go", "if f.AdmissionGroupSize() > size {\n\t\t\t\tsize = f.AdmissionGroupSize()", "if int64(f.GroupSize) > size {\n\t\t\t\tsize = int64(f.GroupSize)", ".", "TestRaidObservedTenPlayersDespiteFiveMetadata"),
-    ("scoring-raw-size", "internal/raid/score/score.go", "c.InstanceKind(f.InstanceID, f.AdmissionGroupSize())", "c.InstanceKind(f.InstanceID, int64(f.GroupSize))", ".", "TestRaidObservedTenPlayersDespiteFiveMetadata"),
+    ("scoring-raw-size", "internal/raid/score/score.go", "fightKind, _ := c.InstanceKind(f.InstanceID, f.AdmissionGroupSize())", "fightKind, _ := c.InstanceKind(f.InstanceID, int64(f.GroupSize))", ".", "TestRaidObservedTenPlayersDespiteFiveMetadata"),
+    ("scoring-run-label", "internal/raid/score/score.go", "fightKind, _ := c.InstanceKind(f.InstanceID, f.AdmissionGroupSize())", "fightKind := kind", ".", "TestRaidMixedRunAdmissionPerFight"),
+    ("segmentation-run-label", FIGHTS + "actors.go", "kind, _ := p.InstanceKind(f.InstanceID, f.AdmissionGroupSize())", "kind := r.Kind", ".", "TestRaidMixedRunAdmissionPerFight"),
     ("reported-floor", "internal/raid/model/admission.go", "max(f.GroupSize, f.ObservedGroupSize)", "f.ObservedGroupSize", "./internal/raid/fights", "TestObservedAdmissionPreservesReportedSize"),
 ]
 

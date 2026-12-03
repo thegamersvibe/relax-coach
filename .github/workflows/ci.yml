@@ -95,7 +95,7 @@ jobs:
         run: go test -race -count=1 -timeout 20m ./...
       - name: Observed raid admission and mutation guards
         run: |
-          go -C desktop test -count=1 -run '^(TestObservedAdmission.*|TestRaidObservedTenPlayersDespiteFiveMetadata)$' ./internal/raid/fights .
+          go -C desktop test -count=1 -run '^(TestObservedAdmission.*|TestRaidObservedTenPlayersDespiteFiveMetadata|TestRaidMixedRunAdmissionPerFight)$' ./internal/raid/fights .
           python3 -I -B tools/raid_admission_mutants.py
       - name: AH Profit local future-feed guards
         run: |

@@ -154,7 +154,9 @@ func (s *actorIndex) finish(r *Run, facts []fightFacts, p Params) {
 		if f.Partial {
 			d.UnscoredReason = "partialFight"
 		}
-		if r.Kind == model.RunUnknown {
+		// A qualifying neighbour may label the run, but cannot admit this fight.
+		kind, _ := p.InstanceKind(f.InstanceID, f.AdmissionGroupSize())
+		if kind == model.RunUnknown {
 			d.UnscoredReason = "unknownInstance"
 		}
 	}
