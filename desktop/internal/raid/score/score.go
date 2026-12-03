@@ -18,7 +18,7 @@ func Score(fights []model.Fight, deaths []model.Death, reports []model.PrepRepor
 	players := map[string]model.Actor{}
 	kind := model.RunUnknown
 	for _, f := range fights {
-		k, _ := c.InstanceKind(f.InstanceID, f.AdmissionGroupSize())
+		k, _ := c.InstanceKind(f.AdmissionInstanceID(), f.AdmissionGroupSize())
 		if k != model.RunUnknown {
 			kind = k
 		}
@@ -42,7 +42,7 @@ func Score(fights []model.Fight, deaths []model.Death, reports []model.PrepRepor
 	}
 	for _, f := range fights {
 		// The run's label controls ranking, not another fight's admission.
-		fightKind, _ := c.InstanceKind(f.InstanceID, f.AdmissionGroupSize())
+		fightKind, _ := c.InstanceKind(f.AdmissionInstanceID(), f.AdmissionGroupSize())
 		if len(f.Events) == 0 || fightKind == model.RunUnknown {
 			continue
 		}

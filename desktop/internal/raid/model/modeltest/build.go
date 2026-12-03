@@ -155,6 +155,12 @@ func NewFight(id string, enc model.Encounter, events ...model.Event) *FightBuild
 	return &FightBuilder{f: Fight(id, enc, events...)}
 }
 
+// RunInstance sets the run context without replacing the encounter instance.
+func (b *FightBuilder) RunInstance(id int64) *FightBuilder {
+	b.f.RunInstanceID = id
+	return b
+}
+
 // ObservedGroupSize sets the per-fight membership evidence from segmentation.
 func (b *FightBuilder) ObservedGroupSize(n int) *FightBuilder {
 	b.f.ObservedGroupSize = n

@@ -132,6 +132,7 @@ func (s *actorIndex) finish(r *Run, facts []fightFacts, p Params) {
 	resolved, roster := s.resolved(), map[string]bool{}
 	for i := range r.Fights {
 		f, fact, d := &r.Fights[i], facts[i], &r.Details[i]
+		f.RunInstanceID = r.InstanceID
 		old := f.Owners
 		s.project(f, fact.touched, resolved)
 		if !maps.Equal(old, f.Owners) {
@@ -155,7 +156,7 @@ func (s *actorIndex) finish(r *Run, facts []fightFacts, p Params) {
 			d.UnscoredReason = "partialFight"
 		}
 		// A qualifying neighbour may label the run, but cannot admit this fight.
-		kind, _ := p.InstanceKind(f.InstanceID, f.AdmissionGroupSize())
+		kind, _ := p.InstanceKind(f.AdmissionInstanceID(), f.AdmissionGroupSize())
 		if kind == model.RunUnknown {
 			d.UnscoredReason = "unknownInstance"
 		}
