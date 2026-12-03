@@ -122,10 +122,10 @@ func buildRaidPageWithOfficer(run fights.Run, parsed logfmt.ParseReport, save []
 	p.Unmatched = prep.Unmatched
 	p.Warnings = prep.Diagnostics.Warnings
 	byID := map[string]model.NightScore{}
-	if run.Kind != model.RunUnknown {
-		for _, s := range prep.Scores {
-			byID[s.PlayerID] = s
-		}
+	// Score has already admitted each fight; a non-raid label must not hide
+	// eligible trash evidence. Ranking remains governed by the run kind below.
+	for _, s := range prep.Scores {
+		byID[s.PlayerID] = s
 	}
 	for i, a := range run.Roster {
 		s := byID[a.ID]

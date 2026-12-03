@@ -83,6 +83,18 @@ func TestRaidLabelRequiresAdmittedBoss(t *testing.T) {
 						if err != nil {
 							t.Fatal(err)
 						}
+						pageRows, wantRows := 0, 0
+						for _, n := range rows {
+							wantRows += n
+						}
+						for _, group := range [][]raidPlayerView{page.Ranked, page.Provisional, page.Unscored} {
+							for _, p := range group {
+								pageRows += len(p.Fights)
+							}
+						}
+						if pageRows != wantRows {
+							t.Errorf("page rows=%d want admitted rows=%d", pageRows, wantRows)
+						}
 						if page.Dungeon != (want == model.RunDungeon) {
 							t.Errorf("page dungeon=%v", page.Dungeon)
 						}

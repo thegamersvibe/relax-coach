@@ -10,11 +10,12 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 FIGHTS = "internal/raid/fights/"
 MUTANTS = [
+    ("page-run-label", "raid_page.go", "byID[s.PlayerID] = s", "if run.Kind != model.RunUnknown { byID[s.PlayerID] = s }", ".", "TestRaidLabelRequiresAdmittedBoss"),
     ('affiliation', 'internal/raid/fights/admission.go', 'player(a.ID) && a.Flags&0x7 != 0', 'player(a.ID)', './internal/raid/fights', 'TestObservedAdmissionExcludesOutsidersAndPets'),
     ('combatant-union', 'internal/raid/fights/admission.go', 'if player(c.PlayerID) {', 'if false && player(c.PlayerID) {', './internal/raid/fights', 'TestObservedAdmissionCombatants'),
     ('player-guid', 'internal/raid/fights/admission.go', 'player(a.ID) && a.Flags&0x7 != 0', 'a.Flags&0x7 != 0', './internal/raid/fights', 'TestObservedAdmissionExcludesOutsidersAndPets'),
     ('run-roster', 'internal/raid/fights/fights.go', 'f.RunInstanceID = instance', 'f.RunInstanceID = instance\n\t\t\troster := map[string]bool{}\n\t\t\tfor _, neighbour := range r.Fights { for _, a := range neighbour.Players { roster[a.ID] = true } }\n\t\t\tf.ObservedGroupSize = len(roster)', './internal/raid/fights', 'TestObservedAdmissionPerFight'),
-    ('segmentation-raw-size', 'internal/raid/fights/fights.go', 'if f.AdmissionGroupSize() > size {\n\t\t\t\tsize = f.AdmissionGroupSize()', 'if int64(f.GroupSize) > size {\n\t\t\t\tsize = int64(f.GroupSize)', '.', 'TestRaidObservedTenPlayersDespiteFiveMetadata'),
+    ('segmentation-raw-size', 'internal/raid/fights/fights.go', 'if f.AdmissionGroupSize() > size {\n\t\t\t\tsize = f.AdmissionGroupSize()', 'if int64(f.GroupSize) > size {\n\t\t\t\tsize = int64(f.GroupSize)', '.', 'TestRaidLabelRequiresAdmittedBoss'),
     ('scoring-raw-size', 'internal/raid/score/score.go', 'fightKind, _ := f.AdmissionKind(c.InstanceKind)', 'fightKind, _ := c.InstanceKind(f.AdmissionInstanceID(), int64(f.GroupSize))', '.', 'TestRaidObservedTenPlayersDespiteFiveMetadata'),
     ('scoring-run-label', 'internal/raid/score/score.go', 'fightKind, _ := f.AdmissionKind(c.InstanceKind)', 'fightKind := kind', '.', 'TestRaidMixedRunAdmissionPerFight'),
     ('segmentation-run-label', 'internal/raid/fights/actors.go', 'kind, _ := f.AdmissionKind(p.InstanceKind)', 'kind := r.Kind', '.', 'TestRaidMixedRunAdmissionPerFight'),
