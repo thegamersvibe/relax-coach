@@ -1082,6 +1082,18 @@ async function autoUpdate() {
   const version = (lastReport && lastReport.AppVersion) || $('installed-app-version').textContent;
   const why = text => { markUpdateAll('Relax Coach was updated to '+version+'. '+text); message('Relax Coach was updated to '+version+'. '+text); };
   if (busy) { why('Open Updates and click Update everything to update your addons.'); return; }
+  // afterAppUpdate admits this only once startup restoration has finished.
+  // Do not reuse the initial render (or coalesce with an older refresh): the
+  // retired folders may have been absent when that snapshot was taken.
+  busy = true; updateButtons();
+  const generation = reportGeneration, preferenceRevision = wowheadRevision;
+  try {
+    const restoredReport = await rc.refresh();
+    if (generation !== reportGeneration) { why('The game folder or account changed. Click Update everything to update your addons.'); return; }
+    displayReport(restoredReport,false,preferenceRevision);
+  } catch(err) {
+    why('Could not refresh the restored installation ('+err.message+'). Click Update everything to try again.'); return;
+  } finally { busy = false; updateButtons(); }
   if (!lastReport || !lastReport.Game) { why('Choose your game folder, then click Update everything.'); return; }
   if (lastReport.InstalledVersion === '0.0.0') { why('Relax Coach addons are not installed: use Get started to install them.'); return; }
   busy = true; updateButtons();
