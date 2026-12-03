@@ -117,6 +117,9 @@ func (b *nativeBridge) ready() error {
 	b.healthPending = true
 	b.mu.Unlock()
 	err := b.services.ready(b.ctx)
+	if err == nil {
+		b.restoreAtStartup()
+	}
 	b.mu.Lock()
 	b.healthPending = false
 	b.healthSent = err == nil

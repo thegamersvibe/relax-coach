@@ -38,6 +38,7 @@ type nativeServices struct {
 }
 
 type nativeBridge struct {
+	restoreNotice                                                     string
 	appRelease                                                        *AppReleaseInfo
 	checkedAppVersion                                                 string
 	appBusy, appRestarting, reportRendered, healthPending, healthSent bool
@@ -60,6 +61,7 @@ type nativeBridge struct {
 }
 
 type nativeReport struct {
+	RestoreNotice                            string
 	AppVersion, AppUpdateStatus              string
 	HTML, Game, InstalledVersion             string
 	Account, SVPath, SaveTime, ConfigWarning string
@@ -324,7 +326,7 @@ func (b *nativeBridge) reportLocked() (nativeReport, error) {
 	if !v.SaveTime.IsZero() {
 		saveTime = v.SaveTime.Format(time.RFC3339)
 	}
-	return nativeReport{HTML: html, Game: v.Game, InstalledVersion: InstalledCoachVersion(v.Game),
+	return nativeReport{RestoreNotice: b.restoreNotice, HTML: html, Game: v.Game, InstalledVersion: InstalledCoachVersion(v.Game),
 		AppVersion: Version, AppUpdateStatus: currentAppUpdateStatus(),
 		Account: v.Account, Accounts: v.Accounts, SVPath: v.SVPath, SaveTime: saveTime,
 		Stale: v.Warning != "", ConfigWarning: v.ConfigWarning, Bundle: InstalledBundleState(v.Game),
