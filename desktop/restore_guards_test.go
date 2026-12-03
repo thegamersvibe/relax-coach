@@ -7,7 +7,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 func TestRestoreIntentDurableBeforeRename(t *testing.T) {
@@ -182,6 +184,61 @@ func TestRestoreRealStartupHealthTransaction(t *testing.T) {
 	}
 	if !acked || !appStartup.acked {
 		t.Fatal("restore before updater acknowledgement")
+	}
+	restoreBytes(t, game, "Interface/AddOns/ForeverCoach/Core.lua", "original")
+}
+
+func TestRestoreAfterAppUpdateWaits(t *testing.T) {
+	game, _, dst := restoreOne(t)
+	a := &App{}
+	a.setGame(game)
+	b := newNativeBridge(a, false, nativeServices{
+		ready: func(context.Context) error { return nil }, gameOpen: restoreClosed,
+		startup: func() (string, string, bool) { return "synthetic-tx", "1.9.0", true },
+		appLast: func() (string, string, error) { return "synthetic-tx", "committed", nil },
+	})
+	defer b.Close()
+	if _, err := b.Call("reportRefresh", nil); err != nil {
+		t.Fatal(err)
+	}
+	entered, release, readyDone := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+	var once sync.Once
+	unblock := func() { once.Do(func() { close(release) }) }
+	oldMove, oldWait, oldPoll := restoreMoveNoReplace, nativeAfterAppWait, nativeAfterAppPoll
+	nativeAfterAppWait, nativeAfterAppPoll = time.Second, 5*time.Millisecond
+	restoreMoveNoReplace = func(from, to string) error {
+		if from == filepath.Join(game, filepath.FromSlash(dst)) {
+			close(entered)
+			<-release
+		}
+		return oldMove(from, to)
+	}
+	defer func() {
+		unblock()
+		<-readyDone
+		restoreMoveNoReplace, nativeAfterAppWait, nativeAfterAppPoll = oldMove, oldWait, oldPoll
+	}()
+	go func() { _, err := b.Call("appReady", nil); readyDone <- err }()
+	select {
+	case <-entered:
+	case <-time.After(time.Second):
+		t.Fatal("restore rename not reached")
+	}
+	after := make(chan AfterAppUpdate, 1)
+	go func() { value, _ := b.afterAppUpdate(); after <- value }()
+	select {
+	case value := <-after:
+		t.Fatalf("automatic addon follow-up admitted during restore: %+v", value)
+	case <-time.After(30 * time.Millisecond):
+	}
+	unblock()
+	select {
+	case value := <-after:
+		if !value.Updated {
+			t.Fatalf("follow-up lost after restore: %+v", value)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("follow-up did not resume")
 	}
 	restoreBytes(t, game, "Interface/AddOns/ForeverCoach/Core.lua", "original")
 }

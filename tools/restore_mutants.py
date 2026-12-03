@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Named restore guard mutants, in a disposable copy (never the working tree).
-A compile error is ERROR, not a kill. Each kill needs its named Go FAIL line.
+A compile/fixture error is ERROR, not a kill. Each kill needs its named failure.
 """
 import json
 import os
@@ -47,8 +47,14 @@ MUTANTS = [
  ("linux-flags", "restore_move_linux.go", "const renameNoReplace = 1", "const renameNoReplace = 0", "TestRestoreStaticNoDeleteOrReplacingRename"),
  ("windows-flags", "restore_move_windows.go", "uintptr(unsafe.Pointer(to)), 0)", "uintptr(unsafe.Pointer(to)), 1)", "TestRestoreStaticNoDeleteOrReplacingRename"),
  ("delete-api", "restore_move.go", "return restoreMoveNoReplace(oldAbs, newAbs)", "_ = os.Remove(newAbs); return restoreMoveNoReplace(oldAbs, newAbs)", "TestRestoreStaticNoDeleteOrReplacingRename"),
+ ("followup-order", "native_update_all.go", 'if state == "committed" && !restoring {', 'if state == "committed" && (restoring || !restoring) {', "TestRestoreAfterAppUpdateWaits"),
  ("health-order", "native_app_update.go", "err := b.services.ready(b.ctx)", "b.restoreAtStartup(); err := b.services.ready(b.ctx)", "TestRestoreHealthBeforeMoveAndOnce"),
  ("startup-admission", "native_bridge.go", " || b.healthPending", "", "TestRestoreStartupAdmission", 0),
+]
+UI_MUTANTS = [
+ ("ui-inert-notice", "$('restore-notice').textContent = text;", "$('restore-notice').innerHTML = text;", "startup restore notice is immediate, inert, and survives refresh"),
+ ("ui-stale-notice", "if (!text && healthSent) return;", "if (false) return;", "startup restore notice is immediate, inert, and survives refresh"),
+ ("ui-ready-notice", "healthSent = true; restoreNotice(note);", "healthSent = true;", "startup restore notice is immediate, inert, and survives refresh"),
 ]
 
 def main():
@@ -77,6 +83,28 @@ def main():
                     rows.append(dict(name=name, file=file, test=test, status=status, rc=p.returncode))
                 finally:
                     path.write_text(original)
+            (out / "summary.json").write_text(json.dumps(rows, indent=2)+"\n")
+            print(json.dumps(rows[-1]), flush=True)
+        fixture = Path(tmp) / "native.html"
+        env = dict(os.environ, NATIVE_HTML_OUT=str(fixture), NODE_PATH=str(ROOT / ".github/node_modules"))
+        rendered = subprocess.run(["go", "test", "-count=1", "-run", "^TestNativeShellIsSelfContainedAndLockedDown$", "."], cwd=copy / "desktop", env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=180)
+        (out / "ui-fixture.log").write_text(rendered.stdout)
+        (out / "ui-fixture.rc").write_text(str(rendered.returncode)+"\n")
+        if rendered.returncode:
+            raise RuntimeError("Go-rendered UI fixture failed; not a mutant kill")
+        original_html = fixture.read_text()
+        original_js = (ROOT / "desktop/native_shell.js").read_text()
+        for name, before, after, test in UI_MUTANTS:
+            if original_js.count(before) != 1 or original_html.count(before) != 1:
+                rows.append(dict(name=name, test=test, status="ERROR", reason="UI anchor is not unique"))
+            else:
+                fixture.write_text(original_html.replace(before, after, 1))
+                p = subprocess.run(["node", "--test", "--test-reporter=tap", "--test-name-pattern", "^"+re.escape(test)+"$", "restore_ui_test.cjs"], cwd=copy / "desktop", env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=60)
+                (out / f"{name}.log").write_text(p.stdout)
+                (out / f"{name}.rc").write_text(str(p.returncode)+"\n")
+                killed = re.search(rf"^not ok \d+ - {re.escape(test)}$", p.stdout, re.M)
+                status = "KILLED" if p.returncode != 0 and killed else "SURVIVED" if p.returncode == 0 else "ERROR"
+                rows.append(dict(name=name, file="native_shell.js", test=test, status=status, rc=p.returncode))
             (out / "summary.json").write_text(json.dumps(rows, indent=2)+"\n")
             print(json.dumps(rows[-1]), flush=True)
     return int(any(row["status"] != "KILLED" for row in rows))
