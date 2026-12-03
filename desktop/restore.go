@@ -26,7 +26,7 @@ func (r restoreResult) notice() string {
 		text += " Close WoW and start Relax Coach again to restore saved settings (running or unknown process state)."
 	}
 	if r.Conflict > 0 || r.Mismatch > 0 {
-		text += " Existing files were not overwritten; retained copies remain in RelaxCoachRetired."
+		text += " Existing files were not overwritten. Inspect the affected paths and RelaxCoachRetired."
 	}
 	if len(r.Blocked) > 0 {
 		text += " A previous move could not be verified; the affected run needs manual inspection. " + strings.Join(r.Blocked, "; ")
