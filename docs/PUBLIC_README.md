@@ -2,7 +2,17 @@
 
 A leveling coach for **World of Warcraft: Forever**, with a Windows application for reports and addon updates.
 
-This is a **legacy Coach-only archive**, not the current combined guild download. For Coach, Journey and guide content together, use `RelaxCoach-RaidBundle-1.8.2.zip` on [release v1.8.2](https://github.com/thegamersvibe/relax-coach/releases/tag/v1.8.2). A current release need not contain a Coach-only ZIP.
+This is a **legacy Coach-only archive**, not the current combined guild download. For Coach, Journey and guide content together, use `RelaxCoach-RaidBundle-1.9.1.zip` on [release v1.9.1](https://github.com/thegamersvibe/relax-coach/releases/tag/v1.9.1). A current release need not contain a Coach-only ZIP.
+
+## What's new in v1.9.1
+
+- **Relax Coach is back.** The full app and the four-addon bundle return after the app-only 1.9.0 retirement release.
+- **Automatic restore on native app startup:** verified entries in `RelaxCoachRetired` return to their recorded paths. Existing files are never overwritten; changed copies stay in quarantine for manual inspection. Nothing in quarantine is deleted. A notice shows restored, deferred, conflict and mismatch counts.
+- Addon folders can return while WoW is running. Any quarantined saved-variable files wait until WoW is confirmed closed; close WoW and start Relax Coach again if the notice says deferred. Interrupted moves are recovered only from verified inventory and hashes.
+- **Saved settings:** 1.9.0 used Lua-global names as save filenames, not the addon filenames WoW writes. Real saves such as `RelaxRaid.lua` normally stayed in place. This release restores exactly the recorded paths; it does not migrate save names or change the officer lock.
+- **On 1.9.0:** use **Check App Update → Update App**. That updater replaces only the app, not a bundle. The new app restores verified quarantined entries at startup; use **Updates → Check → Update** afterward for the current bundle. **On 1.8.x:** use **Updates → Update everything**, or update the app first, then the bundle. No quarantine is required if you never ran 1.9.0. Apps before 1.8.0 still need the app update before the raid bundle.
+- Coach and the Windows app are **1.9.1**. Relax Raid is unchanged at **0.3.0**, as are Relax Journey (`4.00.04`), guide content (`4.00.12`) and Relax Quest Planner (`0.4.0`). Restart WoW after restoring addon folders so the client discovers them.
+- **Not tested in game: alpha, owner's decision.** Offline restore, mutation, updater and bundle tests do not establish native Windows or game acceptance.
 
 ## What's new in v1.8.2 (combined bundle)
 

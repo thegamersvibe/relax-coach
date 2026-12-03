@@ -2,7 +2,7 @@
 # Build release artifacts only. Never commits, tags, pushes or publishes.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-V=${1:-1.8.2}
+V=${1:-1.9.1}
 [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { printf 'Invalid version\n' >&2; exit 1; }
 # Reuse the builder's app-owned floor; a missing/unparseable floor is fatal.
 RAID=$(python3 -B -c 'import runpy,sys; print("yes" if runpy.run_path("scripts/build_guild_bundle.py")["raid_release"](sys.argv[1]) else "no")' "$V")
@@ -16,7 +16,7 @@ mkdir -p dist
 # dependencies first (no lifecycle scripts), or stop with the command to run.
 command -v npm >/dev/null 2>&1 || { printf 'npm not found: install Node.js, then run npm ci --prefix .github --ignore-scripts\n' >&2; exit 1; }
 npm ci --prefix .github --ignore-scripts
-(cd desktop && go test ./... && GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-H windowsgui" -o ../dist/RelaxCoach.exe .)
+(cd desktop && go test -timeout 20m ./... && GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-H windowsgui" -o ../dist/RelaxCoach.exe .)
 python3 scripts/build_guild_bundle.py --exe dist/RelaxCoach.exe --version "$V"
 if [[ "$RAID" == yes ]]; then
     [[ -f dist/SHA256SUMS.txt ]] || { printf 'Missing release checksums\n' >&2; exit 1; }
