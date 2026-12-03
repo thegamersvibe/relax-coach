@@ -64,11 +64,11 @@ func TestInterruptDispelStartCombat(t *testing.T) {
 func TestClassifierGetsMaximumGroup(t *testing.T) {
 	p := params()
 	var sizes []int64
-	p.InstanceKind = func(_ int64, n int64) (model.RunKind, bool) { sizes = append(sizes, n); return model.RunRaid, true }
+	p.InstanceKind = func(_ int64, n int64) (model.RunKind, bool) { sizes = append(sizes, n); return model.RunRaid, false }
 	build(t, append(instanceBoss(7, 1000, 99, 40), instanceBoss(8, 100000, 99, 10)...), p)
 	// Boss admission, run maximum, and per-fight detail admission are separate.
-	if !reflect.DeepEqual(sizes, []int64{40, 10, 40, 40, 10}) {
-		t.Fatalf("classifier sizes=%v; want boss sizes 40,10 then run maximum 40 then fights 40,10", sizes)
+	if !reflect.DeepEqual(sizes, []int64{0, 40, 0, 10, 40, 0, 40, 0, 10}) {
+		t.Fatalf("classifier sizes=%v; want listing probes, boss sizes 40,10, run maximum 40 and fights 40,10", sizes)
 	}
 }
 func TestPartialBossExcludedFromNight(t *testing.T) {

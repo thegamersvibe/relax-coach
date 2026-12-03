@@ -14,3 +14,15 @@ func (f Fight) AdmissionInstanceID() int64 {
 	}
 	return f.RunInstanceID
 }
+
+// AdmissionKind preserves cfg-listed raid admission for every fight in that run.
+// In dungeons and unlisted instances only this fight supplies membership evidence.
+func (f Fight) AdmissionKind(classify func(int64, int64) (RunKind, bool)) (RunKind, bool) {
+	if f.RunInstanceID != 0 {
+		kind, listed := classify(f.RunInstanceID, 0)
+		if listed && kind == RunRaid {
+			return kind, listed
+		}
+	}
+	return classify(f.AdmissionInstanceID(), f.AdmissionGroupSize())
+}

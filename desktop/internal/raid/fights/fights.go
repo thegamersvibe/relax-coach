@@ -146,7 +146,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		for _, f := range r.Fights {
 			f.RunInstanceID = instance
 			if f.Boss {
-				kind, _ := p.InstanceKind(f.AdmissionInstanceID(), f.AdmissionGroupSize())
+				kind, _ := f.AdmissionKind(p.InstanceKind)
 				admittedBoss = admittedBoss || kind != model.RunUnknown
 			}
 			if f.AdmissionGroupSize() > size {
