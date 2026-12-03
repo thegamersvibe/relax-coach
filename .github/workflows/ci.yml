@@ -97,6 +97,10 @@ jobs:
         run: |
           go -C desktop test -count=1 -run '^(TestObservedAdmission.*|TestRaidObservedTenPlayersDespiteFiveMetadata)$' ./internal/raid/fights .
           python3 -I -B tools/raid_admission_mutants.py
+      - name: AH Profit local future-feed guards
+        run: |
+          go -C desktop test -count=1 -run '^TestAHPLocalFuture' .
+          python3 -I -B tools/ahp_local_future_mutants.py
       - name: Restore safety and mutation guards
         run: |
           go -C desktop test -count=1 -timeout 3m -run '^TestRestore' .
