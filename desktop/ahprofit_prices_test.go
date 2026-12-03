@@ -58,18 +58,21 @@ func TestAHPFeedShapes(t *testing.T) {
 			strings.Replace(seedFixture(1794385517), `label = "`, `label = "x" .. evil() .. "`, 1),
 			strings.Replace(seedFixture(1794385517), "local _, ns = ...", "local _, ns = ...\nRunScript('x')", 1),
 			strings.Replace(seedFixture(1794385517), "-- Generated", "--[[ Generated", 1),
-			"-- a\n-- b\n" + seedFixture(1794385517)},
+			"-- a\n-- b\n" + seedFixture(1794385517),
+			crInject(seedFixture(1794385517))},
 		"FarmData.lua": {farmFeedFixture + "os.exit()\n",
 			strings.Replace(farmFeedFixture, "ns.farmData = {", "ns.farmData = {print(1),", 1),
 			strings.Replace(farmFeedFixture, `"Iron Ore"`, `"Iron Ore"..RunScript("x")`, 1),
 			strings.Replace(farmFeedFixture, `"Iron Ore"`, `"Iron\\"..x.."Ore"`, 1),
 			strings.Replace(farmFeedFixture, `"Iron Ore"`, `[[Iron Ore]]`, 1),
-			strings.Replace(farmFeedFixture, "ns.farmData = {", "ns.farmData = {a=", 1)},
+			strings.Replace(farmFeedFixture, "ns.farmData = {", "ns.farmData = {a=", 1),
+			crInject(farmFeedFixture)},
 		"History.lua": {historyFixture + "os.exit()\n",
 			strings.Replace(historyFixture, "ns.hist = {", "ns.hist = {print(1),", 1),
 			strings.Replace(historyFixture, `"Iron Ore"`, `[[Iron Ore]]`, 1),
 			strings.Replace(historyFixture, "ns.hist = {", "ns.hist = {1.5,", 1),
-			strings.Replace(historyFixture, "}}}\n", "}},{t=1}}\n", 1)},
+			strings.Replace(historyFixture, "}}}\n", "}},{t=1}}\n", 1),
+			crInject(historyFixture)},
 	}
 	for name, samples := range bad {
 		f := ahpFile(t, name)
@@ -480,4 +483,20 @@ func TestNativeBridgePriceSyncLifecycle(t *testing.T) {
 	if r2, _ = b2.report(); !strings.Contains(r2.PriceSync, "off (-no-update)") {
 		t.Fatalf("-no-update status: %q", r2.PriceSync)
 	}
+}
+
+func TestAHPSyncRejectsFutureFeedTime(t *testing.T) {
+	const old, cur = 1794385517, 1796311086
+	game, dir := ahpGame(t, map[string]string{"AHProfit.toc": ahpTestTOC, "Data.lua": seedFixture(old)})
+	_, f := newFeedServer(t, map[string]string{"Data.lua": seedFixture(99999999999)})
+	st := syncAHProfitPrices(context.Background(), f, game, time.Unix(cur, 0), nil)
+	if st.Err == "" || len(st.Written) != 0 || readText(t, filepath.Join(dir, "Data.lua")) != seedFixture(old) {
+		t.Fatalf("future feed accepted: %+v", st)
+	}
+}
+
+// crInject turns the first comment line into "-- x\rprint(...)": Lua 5.1 ends a short comment at \r, so the code would run.
+func crInject(body string) string {
+	_, rest, _ := strings.Cut(body, "\n")
+	return "-- x\rprint('CODE RAN')\n" + rest
 }

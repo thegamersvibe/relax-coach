@@ -41,9 +41,9 @@ type ahpFeedFile struct {
 // The exact shapes AH Profit's generator writes (same as the retired updater):
 // a comment line, the addon namespace line and one table carrying the feed time.
 var ahpFeedFiles = []ahpFeedFile{
-	{"Data.lua", "prices", regexp.MustCompile(`\A-- [^\n]{0,200}\nlocal _, ns = \.\.\.\nns\.seed = \{ t = (\d{9,11}), label = "[A-Za-z0-9 ]{1,40}", faction = "(?:Alliance|Horde)", n = (\d{1,6}), flat = \{ [0-9,]+ \} \}\n\z`)},
-	{"FarmData.lua", "farm data", regexp.MustCompile(`\A-- [^\n]{0,200}\nlocal _, ns = \.\.\.\nns\.farmData = \{(\d{9,11}),(?:[0-9{},.\-]|"[A-Za-z0-9 '():%.,\-]*")*\}\n\z`)},
-	{"History.lua", "price history", regexp.MustCompile(`\A-- [^\n]{0,200}\nlocal _, ns = \.\.\.\nns\.hist = \{(\d{9,11}),(?:[0-9{},]|"[A-Za-z0-9 '():%.,\-]*")*\}\n\z`)},
+	{"Data.lua", "prices", regexp.MustCompile(`\A-- [ -~]{0,200}\nlocal _, ns = \.\.\.\nns\.seed = \{ t = (\d{9,11}), label = "[A-Za-z0-9 ]{1,40}", faction = "(?:Alliance|Horde)", n = (\d{1,6}), flat = \{ [0-9,]+ \} \}\n\z`)},
+	{"FarmData.lua", "farm data", regexp.MustCompile(`\A-- [ -~]{0,200}\nlocal _, ns = \.\.\.\nns\.farmData = \{(\d{9,11}),(?:[0-9{},.\-]|"[A-Za-z0-9 '():%.,\-]*")*\}\n\z`)},
+	{"History.lua", "price history", regexp.MustCompile(`\A-- [ -~]{0,200}\nlocal _, ns = \.\.\.\nns\.hist = \{(\d{9,11}),(?:[0-9{},]|"[A-Za-z0-9 '():%.,\-]*")*\}\n\z`)},
 }
 
 // feedTime is the feed time inside a data file, or 0 when the content is not
@@ -207,6 +207,10 @@ func syncAHProfitPrices(ctx context.Context, f ahpFetcher, game string, now time
 		t := file.feedTime(b)
 		if t == 0 {
 			fail(file, errors.New("the download is not a valid data file; kept the old one"))
+			continue
+		}
+		if t > now.Unix()+86400 {
+			fail(file, errors.New("the download has a feed time in the future; kept the old one"))
 			continue
 		}
 		if t > have {

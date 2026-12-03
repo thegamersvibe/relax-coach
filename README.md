@@ -338,7 +338,7 @@ No files are uploaded or modified by this view. See the
 
 ## Privacy and credits
 
-Release bundles contain addon/program/guide files, **not player WTF saves, account credentials, local reports or private test evidence**. Reading and rendering your saves happens locally. Version checks and explicit updates contact GitHub.
+Release bundles contain addon/program/guide files, **not player WTF saves, account credentials, local reports or private test evidence**. Reading and rendering your saves happens locally. Version checks and explicit updates contact GitHub. When AH Profit is installed, the app also checks `alsubaie.io` hourly for AH Profit's price files; that request carries the feed time of your copy as `If-None-Match`, a User-Agent with the app version, and your IP address as any web request does.
 
 Relax branding and Coach are maintained by **TheGamersVibe**. Coach is MIT-licensed (`LICENSE`). Journey and its guide content retain their original authorship, upstream credits and separate license; see [`addon/Journey/license.txt`](addon/Journey/license.txt) and [Journey](https://www.getjourney.gg/). The root MIT license does not relicense Journey or its content.
 
