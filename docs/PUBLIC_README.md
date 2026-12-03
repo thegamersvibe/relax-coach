@@ -7,6 +7,7 @@ This is a **legacy Coach-only archive**, not the current combined guild download
 ## What's new in v1.9.1
 
 - **Relax Coach is back.** The full app and the four-addon bundle return after the app-only 1.9.0 retirement release.
+- Scoring a full raid night can use several GB of RAM; close the game first.
 - **Automatic restore on native app startup:** verified entries in `RelaxCoachRetired` return to their recorded paths. Existing files are never overwritten; changed copies stay in quarantine for manual inspection. Nothing in quarantine is deleted. A notice shows restored, deferred, conflict and mismatch counts.
 - Addon folders can return while WoW is running. Any quarantined saved-variable files wait until WoW is confirmed closed; close WoW and start Relax Coach again if the notice says deferred. Interrupted moves are recovered only from verified inventory and hashes.
 - **Saved settings:** 1.9.0 used Lua-global names as save filenames, not the addon filenames WoW writes. Real saves such as `RelaxRaid.lua` normally stayed in place. This release restores exactly the recorded paths; it does not migrate save names or change the officer lock.

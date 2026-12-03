@@ -33,6 +33,7 @@ There is deliberately no Coach-only `RelaxCoach-1.9.1.zip`: older apps must not 
 ## What's new in v1.9.1
 
 - **Relax Coach is back.** The full app and the four-addon bundle return after the app-only 1.9.0 retirement release.
+- Scoring a full raid night can use several GB of RAM; close the game first.
 - **Automatic restore on native app startup:** verified entries in `RelaxCoachRetired` return to their recorded paths. Existing files are never overwritten; changed copies stay in quarantine for manual inspection. Nothing in quarantine is deleted. A notice shows restored, deferred, conflict and mismatch counts.
 - Addon folders can return while WoW is running. Any quarantined saved-variable files wait until WoW is confirmed closed; close WoW and start Relax Coach again if the notice says deferred. Interrupted moves are recovered only from verified inventory and hashes.
 - **Saved settings:** 1.9.0 used Lua-global names as save filenames, not the addon filenames WoW writes. Real saves such as `RelaxRaid.lua` normally stayed in place. This release restores exactly the recorded paths; it does not migrate save names or change the officer lock.
@@ -319,6 +320,8 @@ No files are uploaded or modified by this view. See the
 [resolved R8 rulings and test boundaries](docs/raid/R8-OPEN-QUESTIONS.md).
 
 ## Coverage and known limits
+
+- A process running with your own Windows rights that swaps folders inside your game folder during the restore could redirect a move; existing links are refused. Hardening is planned for 1.9.2.
 
 - Optional installed providers: GearQuest Forever for comparable item scores, ForeverDungeonJournal for dungeon information. Unknown or incomparable gear is shown as unscored, not assigned an invented score.
 - Included Journey code: `4.00.04`; Relax package/Coach version: `1.9.1`; guide-content version: `4.00.12`. The original signed catalog and guide bytes are retained. The content's existing validity date is **18 December 2026**; this release does not remove expiry checks.
