@@ -132,7 +132,9 @@ func TestPublished190ProducesRealisticQuarantine(t *testing.T) {
 	addonPut(t, game, "Wow.exe", "synthetic")
 	for _, name := range []string{"ForeverCoach", "RelaxRaid", "RelaxQuestPlanner", "Journey"} {
 		addonPut(t, game, "Interface/AddOns/"+name+"/Core.lua", name)
+		addonPut(t, game, "Interface/AddOns/"+name+"/unbundled/keep.txt", "restored extra: "+name)
 	}
+	addonPut(t, game, "Interface/AddOns/ForeverCoach/ForeverCoach.toc", "## Title: Relax Coach\n## Version: 1.8.2\nCore.lua\n")
 	addonPut(t, game, "Interface/AddOns/Journey/Journey.toc", "## Title: Relax Journey\n## Version: 4.00.04\nCore.lua\n")
 	accountSave(t, game, "A#1", "Alpha")
 	addonPut(t, game, "WTF/Account/A#1/SavedVariables/RelaxRaid.lua", `RelaxRaidDB={version=1,ranks={["Alia-Stone-PvP-EU"]={result="officer",guild="Invented Guild",readAt=1800000000}}}`)

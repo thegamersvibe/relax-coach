@@ -47,7 +47,7 @@ def main():
         shutil.copyfile(ROOT / "test/restore/published_190_probe_test.go", tmp / "desktop/zz_restore_published_probe_test.go")
         env = dict(os.environ, RC_ASSETS=str(assets), RC_PUBLISHED_GAME=str(tmp / "fixture/_forever_"))
         run(["go", "test", "-count=1", "-timeout", "3m", "-run", "^TestPublished190", "-v", "."], cwd=tmp / "desktop", env=env)
-        run(["go", "test", "-count=1", "-timeout", "3m", "-run", "^TestRestore(Published190Fixture|ReleaseBundleAllowlist)$", "-v", "."], cwd=ROOT / "desktop", env=env)
+        run(["go", "test", "-count=1", "-timeout", "3m", "-run", "^TestRestore(Published190Fixture|ReleaseBundleAllowlist|Published190ThenApply191)$", "-v", "."], cwd=ROOT / "desktop", env=env)
     for tag in ["v1.8.0", "v1.8.1", "v1.8.2"]:
         run(["bash", "scripts/check_old_app_accepts_bundle.sh", tag, str(assets / names[2]), "1.9.1"])
     print(json.dumps(dict(published=PUBLISHED, base=BASE, asset_sha256=hashes, raid_files=len(actual), result="PASS"), indent=2))
