@@ -319,8 +319,8 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "if int64(f.GroupSize) > size {",
-    "new": "if int64(f.GroupSize) < size {",
+    "old": "if f.AdmissionGroupSize() > size {",
+    "new": "if f.AdmissionGroupSize() < size {",
     "killed_by": "TestClassifierGetsMaximumGroup"
   },
   {

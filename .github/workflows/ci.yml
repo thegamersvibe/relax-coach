@@ -93,6 +93,10 @@ jobs:
           FARM_HTML_OUT: ${{ runner.temp }}/relax-coach-farm.html
         working-directory: desktop
         run: go test -race -count=1 -timeout 20m ./...
+      - name: Observed raid admission and mutation guards
+        run: |
+          go -C desktop test -count=1 -run '^(TestObservedAdmission.*|TestRaidObservedTenPlayersDespiteFiveMetadata)$' ./internal/raid/fights .
+          python3 -I -B tools/raid_admission_mutants.py
       - name: Restore safety and mutation guards
         run: |
           go -C desktop test -count=1 -timeout 3m -run '^TestRestore' .

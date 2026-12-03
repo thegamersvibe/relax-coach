@@ -18,7 +18,7 @@ func Score(fights []model.Fight, deaths []model.Death, reports []model.PrepRepor
 	players := map[string]model.Actor{}
 	kind := model.RunUnknown
 	for _, f := range fights {
-		k, _ := c.InstanceKind(f.InstanceID, int64(f.GroupSize))
+		k, _ := c.InstanceKind(f.InstanceID, f.AdmissionGroupSize())
 		if k != model.RunUnknown {
 			kind = k
 		}

@@ -108,6 +108,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			position++
 			f.ID = anchor + ":" + strconv.Itoa(position)
 		}
+		f.ObservedGroupSize = observedGroupSize(*f)
 		fact := collectFightFacts(*f)
 		actors.project(f, fact.touched, actors.resolved())
 		selectBosses(f, p)
@@ -142,8 +143,8 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		r.InstanceID, r.EndMs = instance, max(r.StartMs, end)
 		var size int64
 		for _, f := range r.Fights {
-			if int64(f.GroupSize) > size {
-				size = int64(f.GroupSize)
+			if f.AdmissionGroupSize() > size {
+				size = f.AdmissionGroupSize()
 			}
 		}
 		r.Kind, r.Listed = p.InstanceKind(instance, size)
