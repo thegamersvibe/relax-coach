@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/fights"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/logfmt"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
@@ -16,10 +17,12 @@ func TestRaidLabelRequiresAdmittedBoss(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	c = c.Snapshot()
+	c.Instances.Instances = append(c.Instances.Instances, cfg.Instance{ID: 8888, Name: "Synthetic Listed Raid", Kind: "raid"})
 	for _, tc := range []struct {
 		instance int64
 		count    int
-	}{{529, 10}, {0, 7}, {329, 10}} {
+	}{{529, 10}, {0, 7}, {329, 10}, {8888, 10}} {
 		for _, boss := range []string{"none", "unadmitted", "start-end", "end-only"} {
 			for _, detail := range []bool{false, true} {
 				t.Run(fmt.Sprintf("instance=%d/boss=%s/detail=%v", tc.instance, boss, detail), func(t *testing.T) {
@@ -56,10 +59,13 @@ func TestRaidLabelRequiresAdmittedBoss(t *testing.T) {
 					if tc.instance == 329 {
 						want = model.RunDungeon
 					}
+					if tc.instance == 8888 && boss != "none" {
+						want = model.RunRaid
+					}
 					if r.Kind != want {
 						t.Errorf("run kind=%v want=%v", r.Kind, want)
 					}
-					if r.Listed != (tc.instance == 329) {
+					if r.Listed != (tc.instance == 329 || tc.instance == 8888) {
 						t.Errorf("listed=%v", r.Listed)
 					}
 					if detail {

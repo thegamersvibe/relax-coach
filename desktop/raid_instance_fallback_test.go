@@ -75,6 +75,14 @@ func TestRaidListedInstanceFallback(t *testing.T) {
 					es = append(es, admissionReviewDamage(110000, 5)...)
 					es = append(es, end)
 				}
+				if mode == "missing-start-instance" || mode == "end-only" {
+					// A later encounter supplies the run's known instance, as on the
+					// pre-regression scorer; the earlier fight keeps its raw zero ID.
+					knownStart, knownEnd := modeltest.Encounter(model.Encounter{ID: 424243, GroupSize: 5, InstanceID: model.Some(329), Success: model.Some(1), FightMs: model.Some(60000)}, 200000, 260000)
+					es = append(es, knownStart)
+					es = append(es, admissionReviewDamage(210000, 5)...)
+					es = append(es, knownEnd)
+				}
 				es = append(es, model.Event{Kind: model.ZoneChange, TimeMs: 400000, Zone: &model.Zone{InstanceID: 0}})
 				result, err := fights.Build(es, admissionReviewParams(c, detail))
 				if err != nil || len(result.Runs) != 1 {

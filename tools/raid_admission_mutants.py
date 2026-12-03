@@ -10,15 +10,29 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 FIGHTS = "internal/raid/fights/"
 MUTANTS = [
-    ("affiliation", FIGHTS + "admission.go", "player(a.ID) && a.Flags&0x7 != 0", "player(a.ID)", "./internal/raid/fights", "TestObservedAdmissionExcludesOutsidersAndPets"),
-    ("combatant-union", FIGHTS + "admission.go", "if player(c.PlayerID) {", "if false && player(c.PlayerID) {", "./internal/raid/fights", "TestObservedAdmissionCombatants"),
-    ("player-guid", FIGHTS + "admission.go", "player(a.ID) && a.Flags&0x7 != 0", "a.Flags&0x7 != 0", "./internal/raid/fights", "TestObservedAdmissionExcludesOutsidersAndPets"),
-    ("run-roster", FIGHTS + "fights.go", "r.Kind, r.Listed = p.InstanceKind(instance, size)", "roster := map[string]bool{}\n\t\tfor _, fight := range r.Fights { for _, a := range fight.Players { roster[a.ID] = true } }\n\t\tr.Kind, r.Listed = p.InstanceKind(instance, max(size, int64(len(roster))))", "./internal/raid/fights", "TestObservedAdmissionPerFight"),
-    ("segmentation-raw-size", FIGHTS + "fights.go", "if f.AdmissionGroupSize() > size {\n\t\t\t\tsize = f.AdmissionGroupSize()", "if int64(f.GroupSize) > size {\n\t\t\t\tsize = int64(f.GroupSize)", ".", "TestRaidObservedTenPlayersDespiteFiveMetadata"),
-    ("scoring-raw-size", "internal/raid/score/score.go", "fightKind, _ := c.InstanceKind(f.AdmissionInstanceID(), f.AdmissionGroupSize())", "fightKind, _ := c.InstanceKind(f.AdmissionInstanceID(), int64(f.GroupSize))", ".", "TestRaidObservedTenPlayersDespiteFiveMetadata"),
-    ("scoring-run-label", "internal/raid/score/score.go", "fightKind, _ := c.InstanceKind(f.AdmissionInstanceID(), f.AdmissionGroupSize())", "fightKind := kind", ".", "TestRaidMixedRunAdmissionPerFight"),
-    ("segmentation-run-label", FIGHTS + "actors.go", "kind, _ := p.InstanceKind(f.AdmissionInstanceID(), f.AdmissionGroupSize())", "kind := r.Kind", ".", "TestRaidMixedRunAdmissionPerFight"),
-    ("reported-floor", "internal/raid/model/admission.go", "max(f.GroupSize, f.ObservedGroupSize)", "f.ObservedGroupSize", "./internal/raid/fights", "TestObservedAdmissionPreservesReportedSize"),
+    ('affiliation', 'internal/raid/fights/admission.go', 'player(a.ID) && a.Flags&0x7 != 0', 'player(a.ID)', './internal/raid/fights', 'TestObservedAdmissionExcludesOutsidersAndPets'),
+    ('combatant-union', 'internal/raid/fights/admission.go', 'if player(c.PlayerID) {', 'if false && player(c.PlayerID) {', './internal/raid/fights', 'TestObservedAdmissionCombatants'),
+    ('player-guid', 'internal/raid/fights/admission.go', 'player(a.ID) && a.Flags&0x7 != 0', 'a.Flags&0x7 != 0', './internal/raid/fights', 'TestObservedAdmissionExcludesOutsidersAndPets'),
+    ('run-roster', 'internal/raid/fights/fights.go', 'f.RunInstanceID = instance', 'f.RunInstanceID = instance\n\t\t\troster := map[string]bool{}\n\t\t\tfor _, neighbour := range r.Fights { for _, a := range neighbour.Players { roster[a.ID] = true } }\n\t\t\tf.ObservedGroupSize = len(roster)', './internal/raid/fights', 'TestObservedAdmissionPerFight'),
+    ('segmentation-raw-size', 'internal/raid/fights/fights.go', 'if f.AdmissionGroupSize() > size {\n\t\t\t\tsize = f.AdmissionGroupSize()', 'if int64(f.GroupSize) > size {\n\t\t\t\tsize = int64(f.GroupSize)', '.', 'TestRaidObservedTenPlayersDespiteFiveMetadata'),
+    ('scoring-raw-size', 'internal/raid/score/score.go', 'fightKind, _ := f.AdmissionKind(c.InstanceKind)', 'fightKind, _ := c.InstanceKind(f.AdmissionInstanceID(), int64(f.GroupSize))', '.', 'TestRaidObservedTenPlayersDespiteFiveMetadata'),
+    ('scoring-run-label', 'internal/raid/score/score.go', 'fightKind, _ := f.AdmissionKind(c.InstanceKind)', 'fightKind := kind', '.', 'TestRaidMixedRunAdmissionPerFight'),
+    ('segmentation-run-label', 'internal/raid/fights/actors.go', 'kind, _ := f.AdmissionKind(p.InstanceKind)', 'kind := r.Kind', '.', 'TestRaidMixedRunAdmissionPerFight'),
+    ('reported-floor', 'internal/raid/model/admission.go', 'max(f.GroupSize, f.ObservedGroupSize)', 'f.ObservedGroupSize', './internal/raid/fights', 'TestObservedAdmissionPreservesReportedSize'),
+    ('absorb-caster', 'internal/raid/fights/admission.go', '[]model.Actor{e.Src, e.Dst, e.Caster}', '[]model.Actor{e.Src, e.Dst}', '.', 'TestRaidDecodedAbsorbCasterAdmission'),
+    ('any-source-kind', 'internal/raid/fights/admission.go', 'for _, e := range f.Events {', 'for _, e := range f.Events {\n\t\tif e.Kind != model.Damage && e.Kind != model.Absorb { continue }', '.', 'TestRaidObservedActingKinds'),
+    ('destination-preserved', 'internal/raid/fights/admission.go', '[]model.Actor{e.Src, e.Dst, e.Caster}', '[]model.Actor{e.Src, e.Caster}', './internal/raid/fights', 'TestObservedAdmissionActors'),
+    ('caster-dedup', 'internal/raid/fights/admission.go', 'members[a.ID] = true', 'members[a.ID+string(rune(len(members)))] = true', '.', 'TestRaidObservedActingKinds'),
+    ('charmed-player', 'internal/raid/fights/admission.go', 'player(a.ID) && a.Flags&0x7 != 0', 'player(a.ID) && a.Flags&0x7 != 0 && a.Flags&0x3000 == 0', './internal/raid/fights', 'TestObservedAdmissionMindControlledPlayer'),
+    ('segmentation-instance-fallback', 'internal/raid/fights/actors.go', 'kind, _ := f.AdmissionKind(p.InstanceKind)', 'kind, _ := p.InstanceKind(f.InstanceID, f.AdmissionGroupSize())', '.', 'TestRaidListedInstanceFallback'),
+    ('scoring-instance-fallback', 'internal/raid/score/score.go', 'fightKind, _ := f.AdmissionKind(c.InstanceKind)', 'fightKind, _ := c.InstanceKind(f.InstanceID, f.AdmissionGroupSize())', '.', 'TestRaidListedInstanceFallback'),
+    ('run-instance-context', 'internal/raid/fights/actors.go', 'f.RunInstanceID = r.InstanceID', 'f.RunInstanceID = 0', '.', 'TestRaidListedInstanceFallback'),
+    ('real-instance-priority', 'internal/raid/model/admission.go', 'if f.InstanceID != 0 {', 'if false && f.InstanceID != 0 {', '.', 'TestRaidListedInstanceFallback'),
+    ('boss-required', 'internal/raid/fights/fights.go', 'r.Kind == model.RunRaid && !admittedBoss', 'false && r.Kind == model.RunRaid && !admittedBoss', '.', 'TestRaidLabelRequiresAdmittedBoss'),
+    ('boss-must-be-admitted', 'internal/raid/fights/fights.go', 'admittedBoss = admittedBoss || kind != model.RunUnknown', 'admittedBoss = admittedBoss || true || kind != model.RunUnknown', '.', 'TestRaidLabelRequiresAdmittedBoss'),
+    ('rank-boss-required', 'internal/raid/score/score.go', 'kind == model.RunRaid && !admittedBoss', 'false && kind == model.RunRaid && !admittedBoss', './internal/raid/score', 'TestRaidRankingRequiresAdmittedBoss'),
+    ('listed-raid-run', 'internal/raid/model/admission.go', 'if listed && kind == RunRaid {', 'if false && listed && kind == RunRaid {', '.', 'TestRaidListedRunAdmitsEveryFight'),
+    ('listed-dungeon-not-raid', 'internal/raid/model/admission.go', 'if listed && kind == RunRaid {', 'if listed {', '.', 'TestRaidListedRunAdmitsEveryFight'),
 ]
 
 

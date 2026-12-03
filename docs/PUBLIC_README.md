@@ -6,8 +6,9 @@ This is a **legacy Coach-only archive**, not the current combined guild download
 
 ## What's new in v1.9.2
 
-- **Raid reports use the group seen in each fight.** An unlisted instance can qualify when more than five group members are observed in that fight, even if the encounter reports a group size of five. The reported size remains a floor; outsiders and pets do not inflate the observed count. A qualifying fight labels its run as a raid, but does not make smaller, non-qualifying fights scoreable. The same rule applies to bosses and trash; scoring thresholds and instance rules are unchanged.
+- **Raid reports use the group seen in each fight.** All group-player actions count, including healing, buffs and shield absorbs; existing target sightings and combatant records still count. The reported size remains a floor; outsiders and pets do not inflate the count. An unlisted instance needs more than five members in a fight to admit it, and at least one admitted boss encounter before the run is labelled a raid. Qualifying trash alone cannot create a raid page or admit smaller neighbouring fights. Config-listed raids keep every fight admitted, including small trash pulls; listed dungeons keep their existing kind. A missing fight instance inherits the run instance without changing the logged fight identity. No size threshold changed.
 - **AH Profit future-file recovery:** a local generated file dated more than one day ahead is treated as missing when checking for updates. A valid download can replace it; a failed download leaves its bytes untouched. Exactly one day ahead is still accepted. The write-time recheck uses the same bound.
+- If the PC clock is more than a day behind, local AH Profit price files are treated as absent and downloads are refused as "in the future" until the clock is corrected; files are left untouched.
 - **Update from 1.9.1 or 1.8.x:** use **Updates → Update everything**, or **Check App Update → Update App** first, then **Updates → Check → Update**. On **1.9.0**, use **Check App Update → Update App**; it replaces only the app, then the new app restores verified quarantined entries at startup. Close WoW and restart the app if saves are deferred, then update the bundle. Apps before 1.8.0 still need the app update first.
 - Coach and the Windows app are **1.9.2**. Relax Raid stays **0.3.0**, byte-for-byte unchanged; Relax Journey (`4.00.04`), guide content (`4.00.12`) and Relax Quest Planner (`0.4.0`) are unchanged.
 - Scoring a full raid night can still use several GB of RAM; close the game first. This release does not add a streaming memory ceiling or harden the deferred restore folder-swap race.
@@ -68,7 +69,9 @@ This is a **legacy Coach-only archive**, not the current combined guild download
 - Coach and the app are **1.7.1**; Relax Journey (`4.00.04`) and guide content (`4.00.08`) are unchanged. The flight sound already shipped in 1.7.0.
 - **Not tested in game: alpha, owner's decision.** Offline tests do not validate native Forever behavior or the Windows update flow.
 
-## Known restore limit
+## Known limits
+
+- If the PC clock is more than a day behind, local AH Profit price files are treated as absent and downloads are refused as "in the future" until the clock is corrected; files are left untouched.
 
 - A process running with your own Windows rights that swaps folders inside your game folder during the restore could redirect a move; existing links are refused. Hardening remains deferred; this release does not fix that race.
 
