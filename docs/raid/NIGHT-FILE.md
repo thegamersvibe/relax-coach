@@ -106,6 +106,30 @@ and does not write `87.0`), so the writer is its own small one, with a test per 
 | `softReserve` | | absent | Does not exist in format version 1. |
 
 `dataVersion` and `sourceLog` are optional additive fields: `formatVersion` remains 1.
+
+### Source and duplicate ordering (W1/W2 rulings)
+
+When `sourceLog` is present it has exactly two required keys, and no others:
+
+- `sha256`: a string of exactly 64 lowercase hexadecimal characters.
+- `bytes`: an integer from 1 through 9007199254740991, written without a fraction or exponent.
+
+An empty object or `null` is invalid. The writer includes it only when both the
+whole unchanged raw log's hash and byte length are known; otherwise it is absent.
+
+The site's "overall coverage" for duplicate ordering is the arithmetic mean of
+`players[*].night.coverage` over every player entry in the file. Missing players
+are not counted; no players means overall coverage 0. Compare exact integer
+hundredths, not floats: for nonempty files compare `sumA * countB` with
+`sumB * countA`; an empty file's mean is zero. Equal coverage leaves the earlier
+upload first. This comparison needs no additional field in the night file.
+
+Single/merged provenance and source-log count are **not** night-file fields and
+must never be inferred from `loggers`. The site sets them from the upload route:
+an officer session/device upload is `single`, count 1; only the worker route may
+set `merged`, with the count of originals the site supplied (at least 2). The
+night file carries only `sourceLog`, when known, and `loggers` for this purpose.
+
 The parser retains each fight's raw byte range from its first line's `Offset` through
 its last line's `Offset + Len`, including the final line ending. Those ranges are
 local indexing metadata, not raw events added to the night file.
