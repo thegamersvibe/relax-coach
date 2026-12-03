@@ -42,7 +42,7 @@ button:disabled{opacity:.5;cursor:default;box-shadow:none}
 .sidebar .smallprint .fine{display:block}
 .nb{white-space:nowrap}
 .workspace{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;padding:18px 0 0;max-width:none;margin:0;--gx:36px;--sb:10px;--mw:1340px;--edge:max(var(--gx),calc((100% - var(--sb) - var(--mw))/2))}
-.workspace>.folder,.workspace>#global-status,.workspace>#update-notice,.workspace>section>.pagehead,.workspace>section>.account-panel{flex:none;max-width:none;margin-left:var(--edge);margin-right:calc(var(--edge) + var(--sb))}
+.workspace>.folder,.workspace>#global-status,.workspace>#update-notice,.workspace>#restore-notice,.workspace>section>.pagehead,.workspace>section>.account-panel{flex:none;max-width:none;margin-left:var(--edge);margin-right:calc(var(--edge) + var(--sb))}
 .workspace>section{flex:1;min-height:0;display:flex;flex-direction:column}
 #report-body,#farm-body,.pane{flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;scrollbar-gutter:stable;padding:14px var(--gx) 36px;border-top:1px solid var(--line)}
 #report-body>*,#farm-body>*,.pane>*{max-width:var(--mw);margin-left:auto;margin-right:auto}
@@ -208,6 +208,7 @@ button:focus-visible,a:focus-visible,.smallprint:focus-visible,input:focus-visib
 <form id="game-form"><input id="game-path" aria-label="WoW Forever game folder" value="{{.View.Game}}" placeholder="D:\World of Warcraft\_forever_"><button id="browse-folder" class="secondary" type="button">Browse…</button><button id="use-folder" class="secondary" type="submit">Use this folder</button></form>
 <p>Choose or paste your _forever_ folder. This selection is remembered for the next launch.</p></details>
 <div id="global-status" class="note status" role="status" aria-live="polite"></div>
+<div id="restore-notice" class="note status" role="status" aria-live="polite" hidden></div>
 <div id="update-notice" class="note status" role="status" aria-live="polite" hidden></div>
 <section id="setup-view" hidden><header class="pagehead"><div><h2>Get started</h2><p class="subtle">Install the app on this PC, choose the game folder, click Install, then start (or restart) WoW. Nothing is installed until you click.</p></div></header>
 <div class="pane"><ol class="steps">

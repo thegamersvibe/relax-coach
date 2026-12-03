@@ -67,7 +67,7 @@ function acknowledgeRenderedShell() {
   if (healthPending || healthSent) return;
   healthPending = true;
   requestAnimationFrame(()=>requestAnimationFrame(async()=>{
-    try { await rc.appReady(); healthSent = true; }
+    try { const note = await rc.appReady(); healthSent = true; restoreNotice(note); }
     catch(err) { $('app-update-status').textContent = 'Startup verification failed: '+err.message; }
     finally { healthPending = false; }
   }));
@@ -87,6 +87,10 @@ function message(text, short = false) {
   clearTimeout(messageTimer);
   $('global-status').textContent = text;
   if (short) messageTimer = setTimeout(()=>{ $('global-status').textContent = ''; }, 6000);
+}
+function restoreNotice(text) {
+  if (typeof text !== 'string') return;
+  $('restore-notice').textContent = text; $('restore-notice').hidden = !text;
 }
 function updateNotice(text) { $('update-notice').textContent = text; $('update-notice').hidden = !text; }
 // Release notes are Markdown on GitHub; show them as plain text (still inert).
@@ -430,6 +434,7 @@ function displayReport(result,folderChanged = false,preferenceRevision = wowhead
   // A report already in flight can predate the successful app-wide write.
   if (preferenceRevision !== wowheadRevision && lastReport) result = {...result,WowheadNames:lastReport.WowheadNames};
   lastReport = result;
+  restoreNotice(result.RestoreNotice);
   if (!wowheadSaving && typeof result.WowheadNames === 'boolean') $('wowhead-names').checked = result.WowheadNames;
   if (result.AppVersion) $('installed-app-version').textContent = result.AppVersion;
   if (typeof result.AppUpdateStatus === 'string') $('app-last-result').textContent = result.AppUpdateStatus;

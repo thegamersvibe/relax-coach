@@ -251,7 +251,13 @@ func (b *nativeBridge) Call(method string, args []json.RawMessage) (any, error) 
 	case "applyApp":
 		return b.applyApp(arg)
 	case "appReady":
-		return nil, b.ready()
+		if err := b.ready(); err != nil {
+			return nil, err
+		}
+		b.mu.Lock()
+		note := b.restoreNotice
+		b.mu.Unlock()
+		return note, nil
 	case "checkAddon":
 		return b.check()
 	case "applyAddon":
@@ -339,7 +345,7 @@ func (b *nativeBridge) selectAccount(id string) (nativeReport, error) {
 	if b.closed {
 		return nativeReport{}, errors.New("application is closing")
 	}
-	if b.busy || b.appBusy || b.appRestarting {
+	if b.busy || b.appBusy || b.appRestarting || b.healthPending {
 		return nativeReport{}, errors.New("wait for the addon operation before changing accounts")
 	}
 	if err := b.app.selectAccount(id); err != nil {
@@ -354,7 +360,7 @@ func (b *nativeBridge) setGame(input string) (nativeReport, error) {
 	if b.closed {
 		return nativeReport{}, errors.New("application is closing")
 	}
-	if b.busy || b.appBusy || b.appRestarting {
+	if b.busy || b.appBusy || b.appRestarting || b.healthPending {
 		return nativeReport{}, errors.New("wait for the addon operation before changing folders")
 	}
 	game := NormalizeGame(input)
@@ -379,7 +385,7 @@ func (b *nativeBridge) startUpdate() (string, string, error) {
 	if b.disabled {
 		return "", "", errors.New("updates are disabled by -no-update")
 	}
-	if b.busy || b.appBusy || b.appRestarting {
+	if b.busy || b.appBusy || b.appRestarting || b.healthPending {
 		return "", "", errors.New("another addon operation is already running")
 	}
 	game := b.app.snapshot().Game

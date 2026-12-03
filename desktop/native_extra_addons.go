@@ -29,7 +29,7 @@ func (b *nativeBridge) startExtra() (string, error) {
 	if b.disabled {
 		return "", errors.New("updates are disabled by -no-update")
 	}
-	if b.busy || b.appBusy || b.appRestarting {
+	if b.busy || b.appBusy || b.appRestarting || b.healthPending {
 		return "", errors.New("another addon operation is already running")
 	}
 	game := b.app.snapshot().Game
