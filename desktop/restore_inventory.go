@@ -58,12 +58,18 @@ func (q *restoreRun) validEntry(e restoreEntry) bool {
 		}
 		mirror = strings.Join(parts[1:], "/")
 	} else {
-		// The recorded path is authoritative. TOC globals are NOT save filenames.
+		// Restore only the exact variable-named files the 1.9.0 mover could
+		// record, not the addon filenames WoW actually writes. Never rename them.
 		if (len(parts) != 5 && len(parts) != 7) || parts[0] != "WTF" || parts[1] != "Account" || parts[len(parts)-2] != "SavedVariables" || e.Type != "file" {
 			return false
 		}
 		name := parts[len(parts)-1]
 		if !strings.HasSuffix(name, ".lua") && !strings.HasSuffix(name, ".lua.bak") {
+			return false
+		}
+		switch strings.TrimSuffix(strings.TrimSuffix(name, ".bak"), ".lua") {
+		case "ForeverCoachDB", "RelaxRaidDB", "RelaxRaidCharDB", "RelaxQuestPlannerDB", "Journey_Account", "Journey_Character":
+		default:
 			return false
 		}
 	}
@@ -92,7 +98,7 @@ func (q *restoreRun) groups(m restoreManifest) ([][]restoreEntry, error) {
 	for _, e := range m.Entries {
 		key := strings.ToLower(e.Source)
 		if !q.validEntry(e) || fold[key] {
-			return nil, fmt.Errorf("invalid or duplicate restore entry")
+			return nil, fmt.Errorf("unexpected entry or duplicate restore entry")
 		}
 		fold[key] = true
 		seen[e.Source] = e

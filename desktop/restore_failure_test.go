@@ -69,7 +69,7 @@ func TestRestoreLateSourceNoReplace(t *testing.T) {
 			src := "Interface/AddOns/ForeverCoach"
 			if kind == "file" {
 				game = restoreFixture(t)
-				src = "WTF/Account/A#1/SavedVariables/RelaxRaid.lua"
+				src = "WTF/Account/A#1/SavedVariables/RelaxRaidDB.lua"
 				dst = "RelaxCoachRetired/" + run + "/" + src
 				addonPut(t, game, dst, "original")
 				restoreDocument(t, game, run, "manifest.json", src)
@@ -125,7 +125,7 @@ func TestRestorePostMoveVerification(t *testing.T) {
 	}
 }
 func TestRestoreProcessRecheckAndExactSaveNames(t *testing.T) {
-	for _, name := range []string{"RelaxRaid.lua", "RelaxRaidDB.lua.bak", "Journey.lua", "Journey_Character.lua.bak"} {
+	for _, name := range []string{"RelaxRaidCharDB.lua", "RelaxRaidDB.lua.bak", "Journey_Account.lua", "Journey_Character.lua.bak"} {
 		t.Run(name, func(t *testing.T) {
 			game := restoreFixture(t)
 			run := "20261201T120000Z"
