@@ -8,7 +8,7 @@ import "github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 func observedGroupSize(f model.Fight) int {
 	members := map[string]bool{}
 	for _, e := range f.Events {
-		for _, a := range []model.Actor{e.Src, e.Dst} {
+		for _, a := range []model.Actor{e.Src, e.Dst, e.Caster} {
 			if player(a.ID) && a.Flags&0x7 != 0 {
 				members[a.ID] = true
 			}
