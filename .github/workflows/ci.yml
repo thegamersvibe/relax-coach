@@ -93,6 +93,10 @@ jobs:
           FARM_HTML_OUT: ${{ runner.temp }}/relax-coach-farm.html
         working-directory: desktop
         run: go test -race -count=1 -timeout 20m ./...
+      - name: Restore safety and mutation guards
+        run: |
+          go -C desktop test -count=1 -timeout 3m -run '^TestRestore' .
+          python3 -I -B tools/restore_mutants.py
       - name: Go vet
         working-directory: desktop
         run: go vet ./...
@@ -154,6 +158,8 @@ jobs:
         run: python -I -B test/test_release_gate.py
       - name: Rank save and bundle accepted by apps 1.8.0 and 1.8.1
         run: python -I -B test/raid/rank/test_old_apps.py
+      - name: Published retirement updater and real restore bundle contracts
+        run: python -I -B test/test_restore_release.py
 
   required-ci:
     # Keep this check name stable: the main ruleset requires its GitHub Actions result.

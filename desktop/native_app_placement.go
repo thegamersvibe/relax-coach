@@ -48,7 +48,7 @@ func (b *nativeBridge) placementWork(work func(appPlacementEnv) (AppPlacement, e
 		b.mu.Unlock()
 		return AppPlacement{}, errors.New("application is closing")
 	}
-	if b.busy || b.appBusy || b.appRestarting {
+	if b.busy || b.appBusy || b.appRestarting || b.healthPending {
 		b.mu.Unlock()
 		return AppPlacement{}, errors.New("another operation is already running")
 	}
