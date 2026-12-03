@@ -12,6 +12,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 MUTANTS = [
+ ("saved-variable-names", "restore_inventory.go", 'case "ForeverCoachDB", "RelaxRaidDB", "RelaxRaidCharDB", "RelaxQuestPlannerDB", "Journey_Account", "Journey_Character":\n\t\tdefault:\n\t\t\treturn false', 'case "ForeverCoachDB", "RelaxRaidDB", "RelaxRaidCharDB", "RelaxQuestPlannerDB", "Journey_Account", "Journey_Character":\n\t\tdefault:\n\t\t\t// Mutant admits unrelated SavedVariables names.', "TestSO3RestoreForeignSaveName"),
  ("hardlinks", "restore_inventory.go", "if linkErr != nil {", "if false && linkErr != nil {", "TestRestoreHardlinkRunUntouched"),
  ("run-bound", "restore_inventory.go", "if e.Destination != filepath.ToSlash(filepath.Join(q.run, filepath.FromSlash(mirror))) {", "if false && e.Destination != filepath.ToSlash(filepath.Join(q.run, filepath.FromSlash(mirror))) {", "TestRestoreUnsafeRunNoChanges"),
  ("links-preflight", "restore_inventory.go", "func (q *restoreRun) tree(rel string) error {", "func (q *restoreRun) tree(rel string) error { return nil;", "TestRestoreUnsafeRunNoChanges"),
@@ -52,6 +53,7 @@ MUTANTS = [
  ("startup-admission", "native_bridge.go", " || b.healthPending", "", "TestRestoreStartupAdmission", 0),
 ]
 UI_MUTANTS = [
+ ("ui-post-restore-report", "const restoredReport = await rc.refresh();", "const restoredReport = lastReport;", "SO2 automatic follow-up just-restored", "restore_followup_ui_test.cjs"),
  ("ui-inert-notice", "$('restore-notice').textContent = text;", "$('restore-notice').innerHTML = text;", "startup restore notice is immediate, inert, and survives refresh"),
  ("ui-stale-notice", "if (!text && healthSent) return;", "if (false) return;", "startup restore notice is immediate, inert, and survives refresh"),
  ("ui-ready-notice", "healthSent = true; restoreNotice(note);", "healthSent = true;", "startup restore notice is immediate, inert, and survives refresh"),
@@ -94,12 +96,12 @@ def main():
             raise RuntimeError("Go-rendered UI fixture failed; not a mutant kill")
         original_html = fixture.read_text()
         original_js = (ROOT / "desktop/native_shell.js").read_text()
-        for name, before, after, test in UI_MUTANTS:
+        for name, before, after, test, *test_file in UI_MUTANTS:
             if original_js.count(before) != 1 or original_html.count(before) != 1:
                 rows.append(dict(name=name, test=test, status="ERROR", reason="UI anchor is not unique"))
             else:
                 fixture.write_text(original_html.replace(before, after, 1))
-                p = subprocess.run(["node", "--test", "--test-reporter=tap", "--test-name-pattern", "^"+re.escape(test)+"$", "restore_ui_test.cjs"], cwd=copy / "desktop", env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=60)
+                p = subprocess.run(["node", "--test", "--test-reporter=tap", "--test-name-pattern", "^"+re.escape(test)+"$", test_file[0] if test_file else "restore_ui_test.cjs"], cwd=copy / "desktop", env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=60)
                 (out / f"{name}.log").write_text(p.stdout)
                 (out / f"{name}.rc").write_text(str(p.returncode)+"\n")
                 killed = re.search(rf"^not ok \d+ - {re.escape(test)}$", p.stdout, re.M)
