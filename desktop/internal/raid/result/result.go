@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -34,14 +35,19 @@ type File struct {
 	Bytes []byte
 }
 
+// ErrNoBossFight means no complete boss fight can identify this run.
+// A complete wipe counts; trash and partial bosses do not.
+var ErrNoBossFight = errors.New("result: no complete boss fight")
+
 // Encode returns a detached, deterministic file. It never changes scores, ranks,
-// names or source metadata and never writes to disk.
+// names or source metadata and never writes to disk. With no complete boss fight
+// it returns an empty File and ErrNoBossFight, never the empty-set night identity.
 func Encode(in Input) (File, error) {
 	if err := validate(in); err != nil {
 		return File{}, err
 	}
 	if len(in.Fights) == 0 {
-		return File{}, fmt.Errorf("result: empty run has no file")
+		return File{}, ErrNoBossFight
 	}
 	if in.Kind != model.RunRaid && in.Kind != model.RunDungeon {
 		return File{}, fmt.Errorf("result: unknown run kind")
@@ -55,6 +61,9 @@ func Encode(in Input) (File, error) {
 			ids = append(ids, f.ID)
 		}
 		fightRows = append(fightRows, fightObject(f))
+	}
+	if len(ids) == 0 {
+		return File{}, ErrNoBossFight
 	}
 	sort.Strings(ids)
 	idSum := sha256.Sum256([]byte(strings.Join(ids, "\n")))

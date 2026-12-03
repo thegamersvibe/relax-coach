@@ -19,7 +19,8 @@ its first use; `formatVersion` stays 1. They change neither admission nor scores
   different non-zero instance was entered in between. A header starts a new run. Outside lines
   belong to no fight; each exit closes the current fight/tail. The run's end boundary remains its
   final zone-out timestamp (the first zone-out if it never returns), not a later outside line or
-  repeated outside-zone change. Empty instance visits produce no run file; visits with fights do.
+  repeated outside-zone change. Empty instance visits produce no run file; a visit needs at least
+  one complete boss fight to produce one.
   All complete boss fights on both sides of an accepted return contribute to the same `nightId`.
 - Players are keyed by the character name **exactly as the log wrote it**, the whole string. The file
   has **no `siteCharacterId` and no `siteName` field**: the site links names when a file is uploaded
@@ -36,6 +37,15 @@ its first use; `formatVersion` stays 1. They change neither admission nor scores
   arithmetic, so the same input gives the same bytes. Counts and times are integers.
 
 ## Identity and revision
+
+A night file exists only when the night has at least one complete boss fight;
+`nightId` derivation assumes >=1. Complete means a boss with both encounter lines
+(`type: "boss"`, `partial: false`), including a **wipe**. Trash-only nights and
+nights whose every boss is partial have no file. They still show locally, with
+"no completed boss fight: not uploaded". Readers refuse files with no complete
+boss fight, and also refuse `nightId` equal to SHA-256 of the empty string
+(`e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`),
+whatever the fights say. This pre-first-use ruling keeps `formatVersion` at 1.
 
 | Field | Type | Meaning |
 |---|---|---|

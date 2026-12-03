@@ -19,10 +19,21 @@ format-version-1 JSON, with no final newline. The application owns file I/O.
   Incomplete source metadata is omitted; supplied invalid hashes/lengths fail.
 - Dungeon output uses `run` without rank, `instanceId`/`name` instead of `raid`,
   and no wipes or assignments. Unknown runs and empty visits have no file.
+- `Encode` returns an empty `File` and exported sentinel `ErrNoBossFight` when
+  no boss is complete (`Boss && !Partial`). Callers use `errors.Is`; complete
+  wipes count just like kills. No fallback identity or JSON is emitted.
 
 The app encodes the same snapshot used by its officer page and saves both a
 `.json` file and a standalone `.html` page in `raids/` beside its configuration
-file, on every successful scoring action. Re-scoring replaces the same names.
+file, on every successful scoring action with a complete boss. Re-scoring
+replaces the same names. Without a complete boss only the officer page is saved,
+with "no completed boss fight: not uploaded"; no file is available for upload.
+The old writer could leave `night-YYYYMMDD-e3b0c442.json` (or `dungeon-...`)
+there: the app removes only that exact regular sidecar for the first fight's
+local date in its own `raids/` directory, and keeps the matching HTML name.
+It never sweeps other dates, hashes, kinds or directories, and refuses cleanup
+of directories or symlinks. A prior complete-boss file has a different identity
+and is not removed just because a later log is cut off.
 Each file is staged, synced and renamed; the two-file pair is not a transaction.
 A save failure is shown, never reported as success. Nothing is uploaded and the
 raw log is not changed. Officer comparison input remains ephemeral.

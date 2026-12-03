@@ -1,13 +1,19 @@
 package main
 
 import (
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
+
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/fights"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 )
 
-// The embedded officer view had no disk copy. Save both projections together in
+// Save the officer page and, only with a complete boss, its night file in
 // the app's own configuration area, never beside/over the selected raw log.
 // Each replacement is a complete synced file; the pair is not a transaction.
 func saveRaidPages(pages []raidPageModel) error {
@@ -17,7 +23,12 @@ func saveRaidPages(pages []raidPageModel) error {
 	}
 	dir := filepath.Join(filepath.Dir(path), "raids")
 	for i, p := range pages {
-		if p.NightFile.Name == "" {
+		pages[i].SavedNight = ""
+		name := p.NightFile.Name
+		if p.NoBossNight != "" {
+			name = p.NoBossNight
+		}
+		if name == "" {
 			continue
 		} // unknown runs remain display-only
 		if err := os.MkdirAll(dir, 0700); err != nil {
@@ -32,16 +43,53 @@ func saveRaidPages(pages []raidPageModel) error {
 			return err
 		}
 		html := `<!doctype html><html lang="en"><meta charset="utf-8"><title>Relax Coach officer page</title><style>body{font-family:system-ui,sans-serif;max-width:100em;margin:2em auto;padding:1em}table{border-collapse:collapse}td,th{padding:.4em;border:1px solid #aaa;text-align:left}.card{margin:1.5em 0}.raid-player-detail[hidden]{display:block}button,input,#raid-comparison,.actions{display:none}</style><body>` + body + `</body></html>`
-		nightPath := filepath.Join(dir, p.NightFile.Name)
-		if err := writeRaidArtifact(nightPath, p.NightFile.Bytes); err != nil {
+		nightPath := filepath.Join(dir, name)
+		if p.NoBossNight != "" {
+			// Remove only the old writer's exact sidecar in the app-owned directory.
+			// Never glob by date: complete-boss files have different identities.
+			info, err := os.Lstat(nightPath)
+			if err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+			if err == nil {
+				if !info.Mode().IsRegular() {
+					return errors.New("refusing to remove non-regular night file")
+				}
+				if err := os.Remove(nightPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+					return err
+				}
+			}
+		} else if err := writeRaidArtifact(nightPath, p.NightFile.Bytes); err != nil {
 			return err
 		}
 		if err := writeRaidArtifact(strings.TrimSuffix(nightPath, ".json")+".html", []byte(html)); err != nil {
 			return err
 		}
-		pages[i].SavedNight = nightPath
+		if p.NoBossNight == "" {
+			pages[i].SavedNight = nightPath
+		}
 	}
 	return nil
+}
+
+// raidNoBossNightName retains the pre-rule page name without creating a night
+// identity or uploadable File. Its matching JSON may exist from an older app.
+func raidNoBossNightName(run fights.Run) string {
+	if len(run.Fights) == 0 {
+		return ""
+	}
+	start := run.Fights[0].StartMs
+	for _, f := range run.Fights[1:] {
+		if f.StartMs < start {
+			start = f.StartMs
+		}
+	}
+	prefix := "night"
+	if run.Kind == model.RunDungeon {
+		prefix = "dungeon"
+	}
+	empty := sha256.Sum256(nil)
+	return fmt.Sprintf("%s-%s-%x.json", prefix, time.UnixMilli(start).UTC().Format("20060102"), empty[:4])
 }
 
 func writeRaidArtifact(path string, data []byte) error {

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 	"time"
@@ -19,6 +20,7 @@ import (
 // become night-file fields or score input.
 type raidPageModel struct {
 	NightFile                                               result.File
+	NoBossNight                                             string // legacy basename, only for page saving and exact sidecar cleanup
 	SavedNight                                              string
 	Parsed                                                  logfmt.ParseReport
 	PrepSkipped                                             map[string]int
@@ -137,7 +139,9 @@ func buildRaidPageWithOfficer(run fights.Run, parsed logfmt.ParseReport, save []
 		p.NightFile, err = result.Encode(result.Input{Kind: run.Kind, ConfigVersion: c.Scoring.Version, Build: run.Build, InstanceID: instance, Partial: run.Partial, Fights: run.Fights, Roster: run.Roster, Loggers: loggers, Scores: prep.Scores, Deaths: deaths, Wipes: nightWipes, Source: run.Source,
 			InstanceName: run.InstanceName,
 		})
-		if err != nil {
+		if errors.Is(err, result.ErrNoBossFight) {
+			p.NoBossNight = raidNoBossNightName(run)
+		} else if err != nil {
 			return raidPageModel{}, err
 		}
 	}

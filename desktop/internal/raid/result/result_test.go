@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"reflect"
 	"strings"
@@ -171,15 +172,19 @@ func TestNightIDCompleteBossesOnlyAndStartOrder(t *testing.T) {
 	in.Fights = []model.Fight{pull}
 	in.Scores = nil
 	trash, err := Encode(in)
-	v3 := decodeFile(t, trash, err)
-	if v3["nightId"] != fmt.Sprintf("%x", sha256.Sum256(nil)) {
-		t.Fatal("empty boss set")
+	if !errors.Is(err, ErrNoBossFight) || trash.Name != "" || trash.Bytes != nil {
+		t.Fatal("empty boss set must not produce a file", trash.Name, err)
 	}
 }
 
 func TestFightUnknownsAndDungeonShape(t *testing.T) {
 	in := example()
 	in.Build = "1.2.3.456"
+	// Unknown/partial fields are still published alongside a complete boss.
+	complete := in.Fights[0]
+	complete.ID = strings.Repeat("c", 64)
+	complete.StartMs += 120000
+	in.Fights = append(in.Fights, complete)
 	in.Fights[0].DurationMs = model.Opt{}
 	in.Fights[0].Success = model.Opt{}
 	in.Fights[0].Partial = true

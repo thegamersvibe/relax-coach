@@ -3,7 +3,7 @@
 <div class="card raid-head"><h3>{{if .NonRaidLabel}}{{.NonRaidLabel}}</h3><p>{{template "raid-name" .Title}}, {{.Date}}</p>{{else}}Raids &gt; {{template "raid-name" .Title}}, {{.Date}}</h3>{{end}}
 <p>Logged by {{if .Logger}}{{template "raid-name" .Logger}}{{else}}unknown{{end}} · {{.Bosses}} boss pulls · {{.WipePulls}} wipes · {{.Kills}} kills · {{.Trash}} trash pulls · {{.Duration}}</p>
 {{if not .NonRaidLabel}}<p>Scoring {{.ConfigVersion}} · Baseline: same role, same fight (first raid, no history)</p>
-{{end}}{{if .SavedNight}}<p>Night file saved: {{template "raid-name" .SavedNight}}</p>{{end}}
+{{end}}{{if .NoBossNight}}<p>no completed boss fight: not uploaded</p>{{else if .SavedNight}}<p>Night file saved: {{template "raid-name" .SavedNight}}</p>{{end}}
 <p>Log: {{.LogStatus}} · Prep reports: {{.PrepPlayers}} of {{.Players}} players</p>
 {{if .Dungeon}}<p>Dungeon run: no ranks</p>{{end}}</div>
 <section id="raid-ranked" class="card"><h3>{{if .NonRaidLabel}}Scored — no ranks{{else}}Ranked ({{len .Ranked}}){{end}}</h3><p>Score = how well each did their own job, 0 to 100</p>{{template "raid-players" .Ranked}}</section>
