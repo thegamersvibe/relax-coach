@@ -280,6 +280,11 @@ function filterFarmHouse() {
     empty.hidden = !own.length || own.some(row=>!row.hidden);
   }
 }
+// AH Profit price sync status (Go: ahpSyncStatus.Text), shown on Farming and Updates.
+function displayPriceSync(result) {
+  const text = typeof result.PriceSync === 'string' ? result.PriceSync : '';
+  for (const id of ['farm-prices','extra-prices']) { $(id).textContent = text; $(id).hidden = !text; }
+}
 function displayFarm(result) {
   const has = result.HasFarm === true;
   $('nav-farm').hidden = !has;
@@ -433,6 +438,7 @@ function displayReport(result,folderChanged = false,preferenceRevision = wowhead
   if (!wowheadSaving && typeof result.WowheadNames === 'boolean') $('wowhead-names').checked = result.WowheadNames;
   if (result.AppVersion) $('installed-app-version').textContent = result.AppVersion;
   if (typeof result.AppUpdateStatus === 'string') $('app-last-result').textContent = result.AppUpdateStatus;
+  displayPriceSync(result);
   displayAccount(result);
   // Compare server snapshots, not the DOM mutated by filters and expanded slots.
   const sameContext = renderedReport && renderedReport.Game === result.Game && renderedReport.Account === result.Account;

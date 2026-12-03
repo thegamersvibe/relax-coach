@@ -362,3 +362,19 @@ test('account switch clears the Farming page before the new account answers',asy
   release();await settle();await settle();
   assert.equal($('nav-farm').hidden,true);
 });
+
+test('AH Profit price sync status shows on Farming and Updates, hidden when empty',async t=>{
+  const state={...report('B#2',true,farm),PriceSync:''};
+  const {$}=await setup(t,{reportRefresh:()=>state});
+  for (const id of ['farm-prices','extra-prices']) assert.equal($(id).hidden,true,id+' hidden without a status');
+  state.PriceSync='AH Profit prices checked just now. Prices on disk are from 12 min ago.';
+  $('refresh').click();await settle();await settle();
+  for (const id of ['farm-prices','extra-prices']) {
+    assert.equal($(id).hidden,false,id+' shown');
+    assert.equal($(id).textContent,state.PriceSync);
+  }
+  assert.match($('update-view').textContent,/keeps its price data current/,'the automatic download is described on Updates');
+  state.PriceSync='';
+  $('refresh').click();await settle();await settle();
+  for (const id of ['farm-prices','extra-prices']) assert.equal($(id).hidden,true,id+' hidden again');
+});

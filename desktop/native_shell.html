@@ -226,7 +226,7 @@ button:focus-visible,a:focus-visible,.smallprint:focus-visible,input:focus-visib
 <p>Save time: <time id="account-save-time">Not loaded</time></p>
 <p id="account-status" class="status" role="status" aria-live="polite">{{.View.ConfigWarning}}</p></div></div>
 <div id="report-body" data-game="{{.View.Game}}" data-account="{{.View.Account}}">{{template "report-body" .View}}</div></section>
-<section id="farm-view" hidden><header class="pagehead"><div><h2>Farming</h2><p class="subtle">From the AH Profit addon's save for the selected account. Updates when the game saves: /reload or logout.</p></div></header>
+<section id="farm-view" hidden><header class="pagehead"><div><h2>Farming</h2><p class="subtle">From the AH Profit addon's save for the selected account. Updates when the game saves: /reload or logout.</p><p id="farm-prices" class="status" role="status" aria-live="polite" hidden></p></div></header>
 <div id="farm-body">{{template "farm-body" .View.Farm}}</div></section>
 {{if .View.HasRaids}}{{template "raid-shell" .}}{{end}}
 <section id="update-view" hidden><header class="pagehead"><div><h2>Updates</h2><p class="subtle">Stable releases from thegamersvibe/relax-coach on GitHub.</p></div></header>
@@ -254,6 +254,8 @@ button:focus-visible,a:focus-visible,.smallprint:focus-visible,input:focus-visib
 </div>
 <div class="card updatecard"><h3>More addons</h3><p class="subtle">Optional addons made for WoW Forever. Each one installs into its own folder and updates separately from Coach.</p>
 <div id="extra-list"></div>
+<p id="extra-prices" class="status" role="status" aria-live="polite" hidden></p>
+<p class="scope">When AH Profit is installed, Relax Coach keeps its price data current (Data.lua, FarmData.lua and History.lua from alsubaie.io/ahprofit, at start and hourly, only newer valid files) and never changes AH Profit's code or creates its folder.</p>
 <p class="scope">Each addon comes from its own stable GitHub release, verified, with the previous version kept in RelaxCoachBackups; settings, saves and other addons are not touched.</p>
 </div></div></section>
 <section id="settings-view" hidden><header class="pagehead"><div><h2>Settings</h2><p class="subtle">App preferences, installation and shortcuts.</p></div></header>
