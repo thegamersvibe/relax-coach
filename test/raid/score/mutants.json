@@ -1,15 +1,15 @@
 [
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "len(f.Events) == 0 || kind == model.RunUnknown",
-    "new": "kind == model.RunUnknown",
+    "old": "len(f.Events) == 0 || fightKind == model.RunUnknown",
+    "new": "fightKind == model.RunUnknown",
     "killed_by": "TestGatesPurityAndDungeon",
     "rule": "index-only fights"
   },
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "len(f.Events) == 0 || kind == model.RunUnknown",
-    "new": "len(f.Events) == 0",
+    "old": "len(f.Events) == 0 || fightKind == model.RunUnknown",
+    "new": "len(f.Events) == 0 || false && fightKind == model.RunUnknown",
     "killed_by": "TestGatesPurityAndDungeon",
     "rule": "unknown runs"
   },
