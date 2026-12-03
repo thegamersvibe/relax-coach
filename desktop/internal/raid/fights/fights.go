@@ -142,12 +142,21 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		finish()
 		r.InstanceID, r.EndMs = instance, max(r.StartMs, end)
 		var size int64
+		admittedBoss := false
 		for _, f := range r.Fights {
+			f.RunInstanceID = instance
+			if f.Boss {
+				kind, _ := p.InstanceKind(f.AdmissionInstanceID(), f.AdmissionGroupSize())
+				admittedBoss = admittedBoss || kind != model.RunUnknown
+			}
 			if f.AdmissionGroupSize() > size {
 				size = f.AdmissionGroupSize()
 			}
 		}
 		r.Kind, r.Listed = p.InstanceKind(instance, size)
+		if r.Kind == model.RunRaid && !admittedBoss {
+			r.Kind = model.RunUnknown
+		}
 		r.NightID = nightID(r.Fights)
 		readHeader(&r, header)
 		actors.finish(&r, facts, p)

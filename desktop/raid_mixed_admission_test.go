@@ -50,7 +50,8 @@ func TestRaidMixedRunAdmissionPerFight(t *testing.T) {
 					t.Fatalf("segmentation: runs=%d err=%v", len(result.Runs), err)
 				}
 				r := result.Runs[0]
-				if r.Kind != model.RunRaid || r.Listed || len(r.Fights) != 3 {
+				// Neither boss is admitted: qualifying trash cannot create a raid page.
+				if r.Kind != model.RunUnknown || r.Listed || len(r.Fights) != 3 {
 					t.Fatalf("mixed run: kind=%v listed=%v fights=%d", r.Kind, r.Listed, len(r.Fights))
 				}
 				rows := func(fs []model.Fight) map[string]int {
