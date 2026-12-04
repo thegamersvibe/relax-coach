@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
 	"time"
 )
 
@@ -74,6 +75,26 @@ func validManifest(m Manifest) bool {
 	return rawBytes == m.RawBytes && m.PartsDigest == orderedPartsDigest(m.Parts)
 }
 func (c *Client) record(s rawSummary) error {
+	// A speculative start (or pending reply) cannot erase a verified receipt.
+	if s.Status != "complete" {
+		path := filepath.Join(c.dir, "raw-"+s.RawHash+".json")
+		st, err := os.Lstat(path)
+		if err == nil {
+			if !st.Mode().IsRegular() || st.Size() > int64(limits.Response) {
+				return errors.New("Could not read upload confirmation.")
+			}
+			data, e := os.ReadFile(path)
+			var previous rawSummary
+			if e != nil || json.Unmarshal(data, &previous) != nil || previous.RawHash != s.RawHash {
+				return errors.New("Could not read upload confirmation.")
+			}
+			if previous.Status == "complete" {
+				return nil
+			}
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return errors.New("Could not read upload confirmation.")
+		}
+	}
 	data, _ := json.Marshal(s)
 	if err := privateWrite(c.dir, "raw-"+s.RawHash+".json", data); err != nil {
 		return errors.New("Could not record upload confirmation. The local log is kept.")
