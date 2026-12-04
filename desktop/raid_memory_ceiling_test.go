@@ -2,7 +2,10 @@ package main
 
 import (
 	"bufio"
+	"bytes"
+	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"runtime"
 	"runtime/debug"
@@ -15,6 +18,7 @@ import (
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/fights"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/fixture"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/logfmt"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 )
 
@@ -165,7 +169,7 @@ func TestRaidRefusesLogAboveBudget(t *testing.T) {
 // writeDensePull writes one boss pull of about size bytes made of the shortest
 // rows that still decode (a plain swing without advanced info), the worst case
 // for memory per log byte.
-func writeDensePull(t testing.TB, size int64) (string, int64) {
+func writeDensePull(t testing.TB, size int64, heals bool) (string, int64) {
 	t.Helper()
 	path := t.TempDir() + "/WoWCombatLog-dense.txt"
 	f, err := os.Create(path)
@@ -202,7 +206,16 @@ func writeDensePull(t testing.TB, size int64) (string, int64) {
 			fs = append(fs, fixture.Number(v))
 		}
 		before := w.Buffered()
-		put(time.Millisecond, "SWING_DAMAGE", fs...)
+		if heals { // dense heals between two players, the heaviest shape per log byte
+			hf := append(fixture.Actor(p), fixture.Actor(q)...)
+			hf = append(hf, fixture.Number(900100), fixture.Text("Synthetic Mend"), fixture.Field("0x4"))
+			for _, v := range []int64{900, 100, 0, 0, 0} {
+				hf = append(hf, fixture.Number(v))
+			}
+			put(time.Millisecond, "SPELL_HEAL", hf...)
+		} else {
+			put(time.Millisecond, "SWING_DAMAGE", fs...)
+		}
 		if w.Buffered() < before { // flushed to the file
 			n += int64(before)
 		}
@@ -223,10 +236,19 @@ func writeDensePull(t testing.TB, size int64) (string, int64) {
 // short rows just under raidMaxFightBytes (the worst case per log byte) and
 // fails above the stated ceiling.
 func TestRaidMemoryCeilingDensePull(t *testing.T) {
+	for _, shape := range []struct {
+		name  string
+		heals bool
+	}{{"swings", false}, {"heals", true}} {
+		t.Run(shape.name, func(t *testing.T) { denseCeiling(t, shape.heals) })
+	}
+}
+
+func denseCeiling(t *testing.T, heals bool) {
 	if raceEnabled {
 		t.Skip("memory is not measurable under the race detector")
 	}
-	path, size := writeDensePull(t, raidMaxFightBytes-(1<<20))
+	path, size := writeDensePull(t, raidMaxFightBytes-(1<<20), heals)
 	c, err := raidConfig()
 	if err != nil {
 		t.Fatal(err)
@@ -248,5 +270,104 @@ func TestRaidMemoryCeilingDensePull(t *testing.T) {
 	t.Logf("%d MiB dense pull (%d rows): peak %d MiB", size>>20, pages[0].Parsed.Parsed, peak>>20)
 	if peak > raidMemoryCeiling {
 		t.Fatalf("peak %d MiB above the %d MiB ceiling for a %d MiB dense pull", peak>>20, raidMemoryCeiling>>20, size>>20)
+	}
+}
+
+// TestRaidStreamReleasesFinishedFights guards the core property: once a fight is
+// handed to the builder, neither its events nor its timelines stay reachable
+// through the run.
+func TestRaidStreamReleasesFinishedFights(t *testing.T) {
+	path, _ := syntheticNightFile(t, 6<<20, 60, 0)
+	c, err := raidConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	params := raidFightParams(c)
+	params.DetailsFor = func(model.Fight) bool { return true }
+	params.MaxFightBytes = raidMaxFightBytes
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	var parsed logfmt.ParseReport
+	seen := 0
+	res, err := fights.Stream(f, func(r io.Reader, emit func(model.Event)) error {
+		for e := range logfmt.Decode(r, &parsed) {
+			emit(e)
+		}
+		return parsed.ReadError
+	}, params, func(s fights.StreamedFight) error {
+		if len(s.Fight.Events) == 0 {
+			t.Error("callback got a fight without events")
+		}
+		seen++
+		return nil
+	})
+	if err != nil || seen == 0 {
+		t.Fatalf("seen=%d err=%v", seen, err)
+	}
+	for _, r := range res.Runs {
+		for i, fi := range r.Fights {
+			if len(fi.Events) != 0 {
+				t.Fatalf("fight %d keeps %d events after being streamed", i, len(fi.Events))
+			}
+		}
+		for i, d := range r.Details {
+			if d.Timelines != nil {
+				t.Fatalf("detail %d keeps its timelines after being streamed", i)
+			}
+		}
+	}
+}
+
+// TestRaidStreamNightFileDeathsWipesOffsets checks the night file against counts
+// taken from the page's own death rows and the log's clock offset (+3), so a
+// builder that drops deaths, wipes or offsets fails here.
+func TestRaidStreamNightFileDeathsWipesOffsets(t *testing.T) {
+	path, _ := syntheticNightFile(t, 6<<20, 60, 0)
+	c, err := raidConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages, err := readRaidPages(bytes.NewReader(readFile(t, path)), nil, c)
+	if err != nil || len(pages) != 1 {
+		t.Fatalf("pages=%d err=%v", len(pages), err)
+	}
+	p := pages[0]
+	if len(p.Deaths) == 0 || len(p.Wipes) == 0 {
+		t.Fatalf("fixture has deaths=%d wipes=%d; need both", len(p.Deaths), len(p.Wipes))
+	}
+	var v struct {
+		Wipes  []json.RawMessage `json:"wipes"`
+		Fights []struct {
+			Start struct {
+				OffsetH int `json:"offsetH"`
+			} `json:"start"`
+		} `json:"fights"`
+		Players map[string]struct {
+			Deaths []json.RawMessage `json:"deaths"`
+		} `json:"players"`
+	}
+	if err := json.Unmarshal(p.NightFile.Bytes, &v); err != nil {
+		t.Fatal(err)
+	}
+	deaths := 0
+	for _, pl := range v.Players {
+		deaths += len(pl.Deaths)
+	}
+	if deaths != len(p.Deaths) {
+		t.Errorf("night file has %d deaths, page lists %d", deaths, len(p.Deaths))
+	}
+	if len(v.Wipes) != len(p.Wipes) {
+		t.Errorf("night file has %d wipes, page lists %d", len(v.Wipes), len(p.Wipes))
+	}
+	if len(v.Fights) == 0 {
+		t.Fatal("night file has no fights")
+	}
+	for i, fi := range v.Fights {
+		if fi.Start.OffsetH != 3 {
+			t.Errorf("fight %d offsetH=%d, log is +3", i, fi.Start.OffsetH)
+		}
 	}
 }
