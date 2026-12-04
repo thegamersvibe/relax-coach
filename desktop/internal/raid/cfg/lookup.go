@@ -9,9 +9,10 @@ import (
 // Matches compares an observed NPC id. Name is only a label, including on localized logs.
 func (s CreatureSelector) Matches(npcID int64) bool { return s.ID > 0 && s.ID == npcID }
 
-// InstanceKind uses the listed kind first, then only the encounter's group
-// size. listed=false MUST be reported by the caller, including for inferred
-// raids; a five-player group does not establish an unknown instance as dungeon.
+// InstanceKind uses the listed kind first, then the caller's admission group
+// size (max reported and observed members within any one fight). listed=false
+// MUST be reported, including for inferred raids; a five-player group does not
+// establish an unknown instance as dungeon.
 func (c *Config) InstanceKind(instanceID, groupSize int64) (kind model.RunKind, listed bool) {
 	c = c.readOnly()
 	for _, i := range c.Instances.Instances {

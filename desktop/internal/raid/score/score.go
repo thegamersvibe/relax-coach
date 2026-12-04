@@ -17,15 +17,20 @@ func Score(fights []model.Fight, deaths []model.Death, reports []model.PrepRepor
 	names := []string{}
 	players := map[string]model.Actor{}
 	kind := model.RunUnknown
+	admittedBoss := false
 	for _, f := range fights {
-		k, _ := c.InstanceKind(f.InstanceID, int64(f.GroupSize))
+		k, _ := f.AdmissionKind(c.InstanceKind)
 		if k != model.RunUnknown {
 			kind = k
+			admittedBoss = admittedBoss || f.Boss
 		}
 		for _, p := range f.Players {
 			names = append(names, p.Name)
 			players[p.ID] = p
 		}
+	}
+	if kind == model.RunRaid && !admittedBoss {
+		kind = model.RunUnknown
 	}
 	matched, _ := MatchPrep(reports, names)
 	ids := []string{}
@@ -41,7 +46,9 @@ func Score(fights []model.Fight, deaths []model.Death, reports []model.PrepRepor
 		out[i].PlayerID = id
 	}
 	for _, f := range fights {
-		if len(f.Events) == 0 || kind == model.RunUnknown {
+		// The run's label controls ranking, not another fight's admission.
+		fightKind, _ := f.AdmissionKind(c.InstanceKind)
+		if len(f.Events) == 0 || fightKind == model.RunUnknown {
 			continue
 		}
 		all := views(f, c)

@@ -2,7 +2,22 @@
 
 A leveling coach for **World of Warcraft: Forever**, with a Windows application for reports and addon updates.
 
-This is a **legacy Coach-only archive**, not the current combined guild download. For Coach, Journey and guide content together, use `RelaxCoach-RaidBundle-1.9.1.zip` on [release v1.9.1](https://github.com/thegamersvibe/relax-coach/releases/tag/v1.9.1). A current release need not contain a Coach-only ZIP.
+This is a **legacy Coach-only archive**, not the current combined guild download. For Coach, Journey and guide content together, use `RelaxCoach-RaidBundle-1.9.2.zip` on [release v1.9.2](https://github.com/thegamersvibe/relax-coach/releases/tag/v1.9.2). A current release need not contain a Coach-only ZIP.
+
+## What's new in v1.9.2
+
+- **Raid reports use the group seen in each fight.** Group size is the larger of the reported size and distinct observed members. Membership counts decoded source/target Player GUIDs with MINE, PARTY or RAID affiliation, plus the shield caster in `SPELL_ABSORBED`, and unions that fight's `COMBATANT_INFO` Player GUIDs without duplicates. Environmental damage contributes only its target. Pets, NPCs and unaffiliated outsiders do not count; an outside player charmed into your party (party-affiliated) counts as a member.
+  - **Counted actor event types:** `SWING_MISSED`, `SPELL_MISSED`, `SPELL_PERIODIC_MISSED`, `RANGE_MISSED`, `DAMAGE_SHIELD_MISSED`, `SPELL_HEAL`, `SPELL_PERIODIC_HEAL`, `SPELL_ABSORBED`, `SPELL_ENERGIZE`, `SPELL_PERIODIC_ENERGIZE`, `SPELL_PERIODIC_LEECH`, `SPELL_DRAIN`, `SPELL_PERIODIC_DRAIN`, `SPELL_CAST_START`, `SPELL_CAST_SUCCESS`, `SPELL_CAST_FAILED`, `SPELL_AURA_APPLIED`, `SPELL_AURA_REMOVED`, `SPELL_AURA_REFRESH`, `SPELL_AURA_APPLIED_DOSE`, `SPELL_AURA_REMOVED_DOSE`, `SPELL_AURA_BROKEN`, `SPELL_AURA_BROKEN_SPELL`, `SPELL_INTERRUPT`, `SPELL_DISPEL`, `SPELL_SUMMON`, `SPELL_RESURRECT`, `UNIT_DIED`, `PARTY_KILL`, `SWING_DAMAGE`, `SWING_DAMAGE_LANDED`, `SPELL_DAMAGE`, `SPELL_PERIODIC_DAMAGE`, `RANGE_DAMAGE`, `DAMAGE_SHIELD`, `DAMAGE_SPLIT`, `ENVIRONMENTAL_DAMAGE`.
+  - **Not counted:** `SPELL_CREATE`, `SPELL_EXTRA_ATTACKS`, `SPELL_INSTAKILL` and `ENCHANT_*` (`ENCHANT_APPLIED`, `ENCHANT_REMOVED`): their actors are not decoded into the event model. Unknown event types, `MAP_CHANGE`, headers and encounter/zone metadata do not add actor membership.
+- **Run labels follow the run's kind.** A trash-only run is never a raid (no raid label, no ranks); it is shown under its own kind: **Dungeon run** for a listed dungeon, or **Unlisted instance run** for an unknown/unlisted instance, including no zone. Admitted fight rows stay visible. An unlisted instance needs more than five members in a fight to admit it, and at least one admitted boss encounter before the run is labelled a raid. Qualifying trash does not admit smaller neighbouring fights. Config-listed raids keep every fight admitted, including small trash pulls; listed dungeons keep their existing kind. No raid instance is listed yet; current admission uses the larger of reported and observed membership. A missing fight instance inherits the run instance without changing the logged fight identity. No size threshold changed.
+- **AH Profit future-file recovery:** a local generated file dated more than one day ahead is treated as missing when checking for updates. A valid download can replace it; a failed download leaves its bytes untouched. Exactly one day ahead is still accepted. The write-time recheck uses the same bound.
+- If the PC clock is more than a day behind, local AH Profit price files are treated as absent and downloads are refused as "in the future" until the clock is corrected; files are left untouched.
+- **Update from 1.9.1 or 1.8.x:** use **Updates → Update everything**, or **Check App Update → Update App** first, then **Updates → Check → Update**. On **1.9.0**, use **Check App Update → Update App**; it replaces only the app, then the new app restores verified quarantined entries at startup. Close WoW and restart the app if saves are deferred, then update the bundle. Apps before 1.8.0 still need the app update first.
+- Coach and the Windows app are **1.9.2**. Relax Raid stays **0.3.0**, byte-for-byte unchanged; Relax Journey (`4.00.04`), guide content (`4.00.12`) and Relax Quest Planner (`0.4.0`) are unchanged.
+- Scoring a full raid night can still use several GB of RAM; close the game first. This release does not add a streaming memory ceiling or harden the deferred restore folder-swap race.
+- **Not tested in game: alpha, owner's decision.** Offline tests and cross-builds do not establish native Windows or game acceptance.
+
+- **AH Profit prices:** the Windows app checks the installed addon’s three generated data files at startup, hourly and after game-folder changes. Only valid newer data replaces usable local files; no addon code or SavedVariables is changed. `/reload` after an update; `-no-update` disables the checks.
 
 ## What's new in v1.9.1
 
@@ -56,6 +71,12 @@ This is a **legacy Coach-only archive**, not the current combined guild download
 - **On app 1.7.0:** use **Updates → Update everything**, or **Check App Update → Update App** first and then **Updates → Check → Update**; app 1.7.0 updates itself before it installs the newer addons. On older apps, use **Check App Update → Update App** first as before. Follow the app's restart advice for the new planner files.
 - Coach and the app are **1.7.1**; Relax Journey (`4.00.04`) and guide content (`4.00.08`) are unchanged. The flight sound already shipped in 1.7.0.
 - **Not tested in game: alpha, owner's decision.** Offline tests do not validate native Forever behavior or the Windows update flow.
+
+## Known limits
+
+- If the PC clock is more than a day behind, local AH Profit price files are treated as absent and downloads are refused as "in the future" until the clock is corrected; files are left untouched.
+
+- A process running with your own Windows rights that swaps folders inside your game folder during the restore could redirect a move; existing links are refused. Hardening remains deferred; this release does not fix that race.
 
 ## Install
 

@@ -1,11 +1,11 @@
 {{define "raid-name"}}<bdi>{{raidName .}}</bdi>{{end}}
 {{define "raid-body"}}
-<div class="card raid-head"><h3>Raids &gt; {{template "raid-name" .Title}}, {{.Date}}</h3>
+<div class="card raid-head"><h3>{{if .NonRaidLabel}}{{.NonRaidLabel}}</h3><p>{{template "raid-name" .Title}}, {{.Date}}</p>{{else}}Raids &gt; {{template "raid-name" .Title}}, {{.Date}}</h3>{{end}}
 <p>Logged by {{if .Logger}}{{template "raid-name" .Logger}}{{else}}unknown{{end}} · {{.Bosses}} boss pulls · {{.WipePulls}} wipes · {{.Kills}} kills · {{.Trash}} trash pulls · {{.Duration}}</p>
-<p>Scoring {{.ConfigVersion}} · Baseline: same role, same fight (first raid, no history)</p>
-<p>Log: {{.LogStatus}} · Prep reports: {{.PrepPlayers}} of {{.Players}} players</p>
+{{if not .NonRaidLabel}}<p>Scoring {{.ConfigVersion}} · Baseline: same role, same fight (first raid, no history)</p>
+{{end}}<p>Log: {{.LogStatus}} · Prep reports: {{.PrepPlayers}} of {{.Players}} players</p>
 {{if .Dungeon}}<p>Dungeon run: no ranks</p>{{end}}</div>
-<section id="raid-ranked" class="card"><h3>{{if .Dungeon}}Scored — no ranks{{else}}Ranked ({{len .Ranked}}){{end}}</h3><p>Score = how well each did their own job, 0 to 100</p>{{template "raid-players" .Ranked}}</section>
+<section id="raid-ranked" class="card"><h3>{{if .NonRaidLabel}}Scored — no ranks{{else}}Ranked ({{len .Ranked}}){{end}}</h3><p>Score = how well each did their own job, 0 to 100</p>{{template "raid-players" .Ranked}}</section>
 <section id="raid-provisional" class="card"><h3>Provisional ({{len .Provisional}})</h3><p>Too little measured to rank; shown, never ranked</p>{{template "raid-players" .Provisional}}</section>
 <section id="raid-unscored" class="card"><h3>Not enough data ({{len .Unscored}})</h3>{{template "raid-players" .Unscored}}</section>
 {{template "raid-player-detail" .Ranked}}{{template "raid-player-detail" .Provisional}}{{template "raid-player-detail" .Unscored}}
@@ -64,7 +64,7 @@
 {{range .}}<tr data-raid-player="{{.Key}}"><td>{{.Rank}}</td><td><button class="secondary" type="button" aria-controls="raid-player-{{.Key}}">{{template "raid-name" .Name}}</button></td><td>{{.Role}}</td><td>{{.Score}}</td><td>{{.Coverage}}% measured</td><td>{{range .Flags}}{{.}} {{end}}</td></tr>{{else}}<tr><td colspan="5">None</td></tr>{{end}}</tbody></table>{{end}}
 {{define "raid-shell"}}{{template "raid-screen"}}{{end}}
 {{define "raid-screen"}}
-<section id="raids-view" hidden><header class="pagehead"><div><h2>Raids</h2><p class="subtle">Officer tool · local only · selected account</p></div></header>
+<section id="raids-view" hidden><header class="pagehead"><div><h2>{{if and .Page .Page.NonRaidLabel}}{{.Page.NonRaidLabel}}{{else}}Raids{{end}}</h2><p class="subtle">Officer tool · local only · selected account</p></div></header>
 {{if not .ConfigError}}<div class="actions">
 <label>Combat log path <input id="raid-log-path" type="text" autocomplete="off" value="{{if .LogPath}}{{raidName .LogPath}}{{end}}" data-raid-original-path="{{.LogPath}}"></label>
 <button id="raid-open" class="secondary" type="button">Open path</button><button data-raid-log class="secondary" type="button">Choose combat log…</button><button data-raid-newest class="secondary" type="button">Open newest log</button>

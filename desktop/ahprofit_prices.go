@@ -194,7 +194,7 @@ func syncAHProfitPrices(ctx context.Context, f ahpFetcher, game string, now time
 		if ctx.Err() != nil {
 			break
 		}
-		have := ahpLocalTime(game, file)
+		have := ahpLocalTime(game, file, now)
 		newest = max(newest, have)
 		b, err := f.get(ctx, file.Name, have)
 		if errors.Is(err, errAHPNotNewer) {
@@ -240,7 +240,7 @@ func syncAHProfitPrices(ctx context.Context, f ahpFetcher, game string, now time
 			return st
 		}
 		for _, d := range newer {
-			if cur := ahpLocalTime(game, d.file); d.t <= cur {
+			if cur := ahpLocalTime(game, d.file, now); d.t <= cur {
 				newest = max(newest, cur)
 				continue
 			}
@@ -264,13 +264,20 @@ func syncAHProfitPrices(ctx context.Context, f ahpFetcher, game string, now time
 	return st
 }
 
-// ahpLocalTime is the feed time of the copy on disk (0: missing or not valid).
-func ahpLocalTime(game string, file ahpFeedFile) int64 {
+// ahpLocalTime is the usable feed time on disk (0: missing or not valid).
+// Apply the download's one-day clock margin here too: an already-poisoned local
+// time must neither freeze replacement nor advertise misleading freshness.
+// The file itself stays untouched until a valid download takes the write path.
+func ahpLocalTime(game string, file ahpFeedFile, now time.Time) int64 {
 	s, _, err := readAddonFile(game, "AHProfit", file.Name)
 	if err != nil {
 		return 0
 	}
-	return file.feedTime([]byte(s))
+	t := file.feedTime([]byte(s))
+	if t > now.Unix()+86400 {
+		return 0
+	}
+	return t
 }
 
 // ahpWriteAtomic replaces path with b through a temporary file in the same

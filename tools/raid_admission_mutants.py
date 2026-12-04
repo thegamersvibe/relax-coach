@@ -1,0 +1,71 @@
+#!/usr/bin/env python3
+"""Compile-valid raid admission mutants; never edit production files in place."""
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+FIGHTS = "internal/raid/fights/"
+MUTANTS = [
+    ("page-kind-header", "raid.html", '{{if .NonRaidLabel}}{{.NonRaidLabel}}</h3><p>{{template "raid-name" .Title}}, {{.Date}}</p>{{else}}Raids &gt; {{template "raid-name" .Title}}, {{.Date}}</h3>{{end}}', 'Raids &gt; {{template "raid-name" .Title}}, {{.Date}}</h3>', ".", "TestRaidPageUsesRunKind"),
+    ("page-first-raid", "raid.html", '{{if not .NonRaidLabel}}<p>Scoring', '{{if true}}<p>Scoring', ".", "TestRaidPageUsesRunKind"),
+    ("page-screen-kind", "raid.html", '{{if and .Page .Page.NonRaidLabel}}{{.Page.NonRaidLabel}}{{else}}Raids{{end}}', 'Raids', ".", "TestRaidPageUsesRunKind"),
+    ("page-run-label", "raid_page.go", "byID[s.PlayerID] = s", "if run.Kind != model.RunUnknown { byID[s.PlayerID] = s }", ".", "TestRaidLabelRequiresAdmittedBoss"),
+    ('affiliation', 'internal/raid/fights/admission.go', 'player(a.ID) && a.Flags&0x7 != 0', 'player(a.ID)', './internal/raid/fights', 'TestObservedAdmissionExcludesOutsidersAndPets'),
+    ('combatant-union', 'internal/raid/fights/admission.go', 'if player(c.PlayerID) {', 'if false && player(c.PlayerID) {', './internal/raid/fights', 'TestObservedAdmissionCombatants'),
+    ('player-guid', 'internal/raid/fights/admission.go', 'player(a.ID) && a.Flags&0x7 != 0', 'a.Flags&0x7 != 0', './internal/raid/fights', 'TestObservedAdmissionExcludesOutsidersAndPets'),
+    ('run-roster', 'internal/raid/fights/fights.go', 'f.RunInstanceID = instance', 'f.RunInstanceID = instance\n\t\t\troster := map[string]bool{}\n\t\t\tfor _, neighbour := range r.Fights { for _, a := range neighbour.Players { roster[a.ID] = true } }\n\t\t\tf.ObservedGroupSize = len(roster)', './internal/raid/fights', 'TestObservedAdmissionPerFight'),
+    ('segmentation-raw-size', 'internal/raid/fights/fights.go', 'if f.AdmissionGroupSize() > size {\n\t\t\t\tsize = f.AdmissionGroupSize()', 'if int64(f.GroupSize) > size {\n\t\t\t\tsize = int64(f.GroupSize)', '.', 'TestRaidLabelRequiresAdmittedBoss'),
+    ('scoring-raw-size', 'internal/raid/score/score.go', 'fightKind, _ := f.AdmissionKind(c.InstanceKind)', 'fightKind, _ := c.InstanceKind(f.AdmissionInstanceID(), int64(f.GroupSize))', '.', 'TestRaidObservedTenPlayersDespiteFiveMetadata'),
+    ('scoring-run-label', 'internal/raid/score/score.go', 'fightKind, _ := f.AdmissionKind(c.InstanceKind)', 'fightKind := kind', '.', 'TestRaidMixedRunAdmissionPerFight'),
+    ('segmentation-run-label', 'internal/raid/fights/actors.go', 'kind, _ := f.AdmissionKind(p.InstanceKind)', 'kind := r.Kind', '.', 'TestRaidMixedRunAdmissionPerFight'),
+    ('reported-floor', 'internal/raid/model/admission.go', 'max(f.GroupSize, f.ObservedGroupSize)', 'f.ObservedGroupSize', './internal/raid/fights', 'TestObservedAdmissionPreservesReportedSize'),
+    ('absorb-caster', 'internal/raid/fights/admission.go', '[]model.Actor{e.Src, e.Dst, e.Caster}', '[]model.Actor{e.Src, e.Dst}', '.', 'TestRaidDecodedAbsorbCasterAdmission'),
+    ('any-source-kind', 'internal/raid/fights/admission.go', 'for _, e := range f.Events {', 'for _, e := range f.Events {\n\t\tif e.Kind != model.Damage && e.Kind != model.Absorb { continue }', '.', 'TestRaidObservedActingKinds'),
+    ('destination-preserved', 'internal/raid/fights/admission.go', '[]model.Actor{e.Src, e.Dst, e.Caster}', '[]model.Actor{e.Src, e.Caster}', './internal/raid/fights', 'TestObservedAdmissionActors'),
+    ('caster-dedup', 'internal/raid/fights/admission.go', 'members[a.ID] = true', 'members[a.ID+string(rune(len(members)))] = true', '.', 'TestRaidObservedActingKinds'),
+    ('charmed-player', 'internal/raid/fights/admission.go', 'player(a.ID) && a.Flags&0x7 != 0', 'player(a.ID) && a.Flags&0x7 != 0 && a.Flags&0x3000 == 0', './internal/raid/fights', 'TestObservedAdmissionMindControlledPlayer'),
+    ('segmentation-instance-fallback', 'internal/raid/fights/actors.go', 'kind, _ := f.AdmissionKind(p.InstanceKind)', 'kind, _ := p.InstanceKind(f.InstanceID, f.AdmissionGroupSize())', '.', 'TestRaidListedInstanceFallback'),
+    ('scoring-instance-fallback', 'internal/raid/score/score.go', 'fightKind, _ := f.AdmissionKind(c.InstanceKind)', 'fightKind, _ := c.InstanceKind(f.InstanceID, f.AdmissionGroupSize())', '.', 'TestRaidListedInstanceFallback'),
+    ('run-instance-context', 'internal/raid/fights/actors.go', 'f.RunInstanceID = r.InstanceID', 'f.RunInstanceID = 0', '.', 'TestRaidListedInstanceFallback'),
+    ('real-instance-priority', 'internal/raid/model/admission.go', 'if f.InstanceID != 0 {', 'if false && f.InstanceID != 0 {', '.', 'TestRaidListedInstanceFallback'),
+    ('boss-required', 'internal/raid/fights/fights.go', 'r.Kind == model.RunRaid && !admittedBoss', 'false && r.Kind == model.RunRaid && !admittedBoss', '.', 'TestRaidLabelRequiresAdmittedBoss'),
+    ('boss-must-be-admitted', 'internal/raid/fights/fights.go', 'admittedBoss = admittedBoss || kind != model.RunUnknown', 'admittedBoss = admittedBoss || true || kind != model.RunUnknown', '.', 'TestRaidLabelRequiresAdmittedBoss'),
+    ('rank-boss-required', 'internal/raid/score/score.go', 'kind == model.RunRaid && !admittedBoss', 'false && kind == model.RunRaid && !admittedBoss', './internal/raid/score', 'TestRaidRankingRequiresAdmittedBoss'),
+    ('listed-raid-run', 'internal/raid/model/admission.go', 'if listed && kind == RunRaid {', 'if false && listed && kind == RunRaid {', '.', 'TestRaidListedRunAdmitsEveryFight'),
+    ('listed-dungeon-not-raid', 'internal/raid/model/admission.go', 'if listed && kind == RunRaid {', 'if listed {', '.', 'TestRaidListedRunAdmitsEveryFight'),
+]
+
+
+def main():
+    out = Path(os.environ.get("RAID_ADMISSION_MUTANTS_OUT", ROOT / "dist" / "raid-admission-mutants"))
+    out.mkdir(parents=True, exist_ok=True)
+    rows = []
+    with tempfile.TemporaryDirectory(prefix="raid-admission-", dir=os.environ.get("GOTMPDIR")) as temp:
+        temp = Path(temp)
+        for name, file, old, new, package, test in MUTANTS:
+            path = ROOT / "desktop" / file
+            text = path.read_text()
+            if text.count(old) != 1:
+                raise RuntimeError(f"{name}: anchor count {text.count(old)}")
+            replacement = temp / path.name
+            replacement.write_text(text.replace(old, new, 1))
+            overlay = temp / "overlay.json"
+            overlay.write_text(json.dumps({"Replace": {str(path): str(replacement)}}))
+            args = ["go", "test", "-count=1", "-timeout", "3m", "-overlay", str(overlay), "-run", f"^{test}$", "-v", package]
+            p = subprocess.run(args, cwd=ROOT / "desktop", text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=240)
+            (out / (name + ".log")).write_text(p.stdout)
+            (out / (name + ".rc")).write_text(str(p.returncode) + "\n")
+            killed = p.returncode != 0 and re.search(rf"^--- FAIL: {test}\b", p.stdout, re.M)
+            row = dict(name=name, file=file, test=test, rc=p.returncode, status="KILLED" if killed else "SURVIVED" if p.returncode == 0 else "ERROR")
+            rows.append(row)
+            (out / "summary.json").write_text(json.dumps(rows, indent=2) + "\n")
+            print(json.dumps(row), flush=True)
+    return int(any(row["status"] != "KILLED" for row in rows))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

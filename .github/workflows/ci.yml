@@ -93,6 +93,14 @@ jobs:
           FARM_HTML_OUT: ${{ runner.temp }}/relax-coach-farm.html
         working-directory: desktop
         run: go test -race -count=1 -timeout 20m ./...
+      - name: Observed raid admission and mutation guards
+        run: |
+          go -C desktop test -count=1 -run '^(TestObservedAdmission.*|TestRaidObservedTenPlayersDespiteFiveMetadata|TestRaidMixedRunAdmissionPerFight)$' ./internal/raid/fights .
+          python3 -I -B tools/raid_admission_mutants.py
+      - name: AH Profit local future-feed guards
+        run: |
+          go -C desktop test -count=1 -run '^TestAHPLocalFuture' .
+          python3 -I -B tools/ahp_local_future_mutants.py
       - name: Restore safety and mutation guards
         run: |
           go -C desktop test -count=1 -timeout 3m -run '^TestRestore' .
@@ -113,6 +121,8 @@ jobs:
           python3 -I -B tools/raidtest.py --mutants cfgembed
       - name: Relax Raid fights mutants
         run: python3 -I -B tools/raidtest.py --mutants fights
+      - name: Relax Raid scoring mutants
+        run: python3 -I -B tools/raidtest.py --mutants score
       - name: Relax Raid log discovery glue
         run: |
           go -C desktop test -count=1 -run '^TestRaidLog' .

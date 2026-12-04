@@ -164,10 +164,11 @@ type Fight struct {
 	StartMs, EndMs int64
 	Success        Opt // from ENCOUNTER_END only
 	Partial        bool
-	GroupSize      int
+	GroupSize      int // raw encounter metadata; also used for stable fight identity
 	Events         []Event
 	Boss           bool
 	InstanceID     int64 // from ENCOUNTER_START; 0 means open world or no start line
+	RunInstanceID  int64 `json:"-"` // segmentation context; never part of fight identity
 	DifficultyID   int64
 	DurationMs     Opt // the server's fight length; never EndMs minus StartMs
 	Players        []Actor
@@ -179,6 +180,8 @@ type Fight struct {
 	Specs          map[string]string // player id -> spec id "<CLASS>.<spec>" (PLAN 4A row 16); missing means unknown
 	Classes        map[string]string // player id -> class token, e.g. "PALADIN"; missing means unknown. Same for every fight of a run
 	Offset, Len    int64             // the fight's byte range in the source log: first line's Offset to last line's end
+
+	ObservedGroupSize int // distinct group-affiliated Player GUIDs plus this fight's combatants
 }
 
 // Combatant is a decoded COMBATANT_INFO line; fields not understood are kept raw.

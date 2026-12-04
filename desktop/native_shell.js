@@ -362,6 +362,11 @@ function clearRaids() {
   if ($('raids-view')) $('raids-view').remove();
   if ($('nav-raids')) $('nav-raids').remove();
 }
+function syncRaidNavigation() {
+  const label=document.querySelector('#nav-raids span');
+  const heading=document.querySelector('#raids-view .pagehead h2');
+  if (label && heading) label.textContent=heading.textContent;
+}
 function displayRaids(result) {
   if (raidLocked(result)) { clearRaids();message(raidLocked(result));return; }
   if (result.HasRaids !== true) { clearRaids(); return; }
@@ -374,6 +379,7 @@ function displayRaids(result) {
     const text=document.createElement('span');text.textContent='Raids';button.append(text);
     $('nav-update').before(button);
   }
+  syncRaidNavigation();
 }
 document.addEventListener('click',event=>{
   const page=$('raids-view');
@@ -404,6 +410,7 @@ async function requestRaid(action) {
     if (generation!==raidGeneration || context!==reportGeneration || !$('nav-raids')) return;
     if (typeof html!=='string') return; // Native picker cancellation leaves the current night intact.
     $('raids-view').outerHTML=html;
+    syncRaidNavigation();
     userNavigated=true;show('raids');
   } catch(err) {
     // A refusal owns its account's lock even when newer work superseded its HTML.

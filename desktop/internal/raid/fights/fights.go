@@ -108,6 +108,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			position++
 			f.ID = anchor + ":" + strconv.Itoa(position)
 		}
+		f.ObservedGroupSize = observedGroupSize(*f)
 		fact := collectFightFacts(*f)
 		actors.project(f, fact.touched, actors.resolved())
 		selectBosses(f, p)
@@ -141,12 +142,21 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		finish()
 		r.InstanceID, r.EndMs = instance, max(r.StartMs, end)
 		var size int64
+		admittedBoss := false
 		for _, f := range r.Fights {
-			if int64(f.GroupSize) > size {
-				size = int64(f.GroupSize)
+			f.RunInstanceID = instance
+			if f.Boss {
+				kind, _ := f.AdmissionKind(p.InstanceKind)
+				admittedBoss = admittedBoss || kind != model.RunUnknown
+			}
+			if f.AdmissionGroupSize() > size {
+				size = f.AdmissionGroupSize()
 			}
 		}
 		r.Kind, r.Listed = p.InstanceKind(instance, size)
+		if r.Kind == model.RunRaid && !admittedBoss {
+			r.Kind = model.RunUnknown
+		}
 		r.NightID = nightID(r.Fights)
 		readHeader(&r, header)
 		actors.finish(&r, facts, p)

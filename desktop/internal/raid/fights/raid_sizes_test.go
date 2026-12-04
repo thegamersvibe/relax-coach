@@ -11,8 +11,8 @@ import (
 func TestUnlistedInstanceGroupSize(t *testing.T) {
 	for _, size := range []int64{1, 5, 6, 10, 20, 40} {
 		t.Run(fmt.Sprintf("players-%d", size), func(t *testing.T) {
-			// Only two players are observed: classification must use the encounter
-			// group size, not the observed roster, and retain the unlisted id.
+			// Only two players are observed: the reported encounter size must
+			// remain the admission floor, and the unlisted id must be retained.
 			es := instanceBoss(7, 1000, 99, size)
 			r := only(t, build(t, es, params()))
 			wantKind, wantReason := model.RunUnknown, "unknownInstance"
