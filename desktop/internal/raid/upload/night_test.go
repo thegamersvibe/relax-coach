@@ -124,6 +124,16 @@ func TestNightPermissionRefusalWaitsForRoleChangeOrRelink(t *testing.T) {
 			if calls != 1 {
 				t.Fatalf("permission refusal hammered %d times", calls)
 			}
+			fresh, err := NewClient(c.base, c.dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			c = fresh
+			_, _ = c.Me(context.Background())
+			_, _ = c.UploadNight(context.Background(), night)
+			if calls != 1 {
+				t.Fatal("restart forgot permission refusal")
+			}
 			if change == "role" {
 				role = "officer"
 				_, _ = c.Me(context.Background())
