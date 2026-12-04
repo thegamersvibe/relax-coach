@@ -117,8 +117,8 @@ func (b *nativeBridge) uploadAction(method, arg string) (any, error) {
 	return b.uploadStatus(), nil
 }
 
-// R10 calls this after successfully writing its night file. The seam accepts
-// bytes and filename, not result/scorer types; it never sends from the UI thread.
+// The scoring adapter calls this after successfully writing raid-kind night files.
+// The seam accepts bytes and filename, not result/scorer types; HTTP is asynchronous.
 // Existing saved files use the same seam through the Settings action above.
 func (b *nativeBridge) queueRaidUpload(in upload.RawInput) error {
 	if b.services.uploads == nil {
