@@ -40,6 +40,14 @@ func (c *Client) UploadNight(ctx context.Context, file NightFile) (NightResult, 
 	if !c.Linked() {
 		return result, errors.New("Link this app before uploading.")
 	}
+	c.mu.RLock()
+	denied := c.nightDenied
+	token := c.token
+	c.mu.RUnlock()
+	if denied != nil {
+		return result, denied
+	}
+	ctx = context.WithValue(ctx, nightTokenKey{}, token)
 	var compressed bytes.Buffer
 	z := gzip.NewWriter(&compressed)
 	if _, err := z.Write(file.Bytes); err != nil {
@@ -53,22 +61,24 @@ func (c *Client) UploadNight(ctx context.Context, file NightFile) (NightResult, 
 	}
 	var issued struct {
 		Path                 string `json:"path"`
+		Ticket               string `json:"ticket"`
 		SignedURL            string `json:"signedUrl"`
 		MaxBytes             int    `json:"maxBytes"`
 		MaxDecompressedBytes int    `json:"maxDecompressedBytes"`
 	}
-	// PR #2 requires a session and a receipt cookie; W6 must add device admission.
-	// Do not invent a token receipt field or silently claim the 401 is a success.
+	// Device receipts are opaque, in-memory only, and belong to this linked token.
 	if err := c.request(ctx, "POST", "/api/raid-nights/upload-url", nil, &issued, true, false); err != nil {
+		c.rememberNightDenial(token, err)
 		return result, err
 	}
-	if !strings.HasPrefix(issued.Path, "night-files/") || strings.Contains(issued.Path, "..") || !strings.HasSuffix(issued.Path, ".json.gz") || issued.MaxBytes != NightMaxBytes || issued.MaxDecompressedBytes != NightMaxRawBytes {
+	if !validToken(issued.Ticket) || len(issued.Path) > 200 || !strings.HasPrefix(issued.Path, "night-files/") || strings.Contains(issued.Path, "..") || !strings.HasSuffix(issued.Path, ".json.gz") || issued.MaxBytes != NightMaxBytes || issued.MaxDecompressedBytes != NightMaxRawBytes {
 		return result, &Refusal{Code: "unexpected_response"}
 	}
 	if err := c.put(ctx, issued.SignedURL, bytes.NewReader(compressed.Bytes()), int64(compressed.Len())); err != nil {
 		return result, err
 	}
-	err := c.request(ctx, "POST", "/api/raid-nights/confirm", map[string]string{"path": issued.Path}, &result, true, false)
+	err := c.request(ctx, "POST", "/api/raid-nights/confirm", map[string]string{"path": issued.Path, "ticket": issued.Ticket}, &result, true, false)
+	c.rememberNightDenial(token, err)
 	if err == nil && (!result.OK || result.ID == "" || (result.Action != "insert" && result.Action != "replace" && result.Action != "unchanged")) {
 		err = &Refusal{Code: "unexpected_response"}
 	}

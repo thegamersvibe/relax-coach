@@ -6,14 +6,14 @@ import (
 	"context"
 	"io"
 	"net/http"
-	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
 
-// These transport tests deliberately supply an admitted browser-session fixture.
-// PR #2 does NOT admit a device token; the device-only test below pins that gap.
-func TestNightTransportWithAdmittedSession(t *testing.T) {
+// Device contract pinned to site PR #8: no browser session or receipt cookies.
+func TestNightTransportWithDeviceTicket(t *testing.T) {
 	raw := []byte(`{"kind":"raid","synthetic":"original UTF-8 bytes <>& with fixed 87.0"}`)
 	var origin string
 	calls := []string{}
@@ -36,12 +36,12 @@ func TestNightTransportWithAdmittedSession(t *testing.T) {
 			reply(w, 200, map[string]string{"Key": "night"})
 			return
 		}
-		if _, err := r.Cookie("test-session"); err != nil {
+		if r.Header.Get("Authorization") != "Bearer "+testToken {
 			reply(w, 401, map[string]any{"error": "unauthorized", "refusals": []string{"unauthorized"}})
 			return
 		}
-		if r.Header.Get("Origin") != origin {
-			t.Error("Origin required by PR #2")
+		if r.Header.Get("Cookie") != "" {
+			t.Error("device request used cookies")
 		}
 		switch r.URL.Path {
 		case "/api/raid-nights/upload-url":
@@ -49,14 +49,9 @@ func TestNightTransportWithAdmittedSession(t *testing.T) {
 			if len(b) != 0 {
 				t.Error("URL route must have empty body, no filename")
 			}
-			http.SetCookie(w, &http.Cookie{Name: "night_ticket_synthetic", Value: "synthetic-receipt", Path: "/api/raid-nights", HttpOnly: true})
-			reply(w, 200, map[string]any{"path": "night-files/12345678-1234-4234-9234-123456789abc.json.gz", "signedUrl": origin + "/storage/night", "maxBytes": 8 << 20, "maxDecompressedBytes": 32 << 20})
+			reply(w, 200, map[string]any{"path": "night-files/12345678-1234-4234-9234-123456789abc.json.gz", "signedUrl": origin + "/storage/night", "maxBytes": 8 << 20, "maxDecompressedBytes": 32 << 20, "ticket": "1234567890." + strings.Repeat("c", 64)})
 		case "/api/raid-nights/confirm":
-			decodeBody(t, r, map[string]string{"path": "night-files/12345678-1234-4234-9234-123456789abc.json.gz"})
-			receipt, err := r.Cookie("night_ticket_synthetic")
-			if err != nil || receipt.Value != "synthetic-receipt" {
-				t.Error("receipt cookie missing")
-			}
+			decodeBody(t, r, map[string]string{"path": "night-files/12345678-1234-4234-9234-123456789abc.json.gz", "ticket": "1234567890." + strings.Repeat("c", 64)})
 			reply(w, 200, map[string]any{"ok": true, "action": "insert", "id": "synthetic-night-row", "duplicateOf": nil})
 		default:
 			t.Errorf("unexpected route %s", r.URL.Path)
@@ -64,8 +59,7 @@ func TestNightTransportWithAdmittedSession(t *testing.T) {
 	})
 	origin = s.URL
 	_ = c.saveToken(testToken)
-	u, _ := url.Parse(s.URL)
-	c.api.Jar.SetCookies(u, []*http.Cookie{{Name: "test-session", Value: "synthetic", Path: "/"}})
+
 	result, err := c.UploadNight(context.Background(), NightFile{Name: "raid-20260101-aaaaaaaa.json", Bytes: raw})
 	if err != nil || result.Action != "insert" {
 		t.Fatalf("night: %+v %v", result, err)
@@ -73,8 +67,15 @@ func TestNightTransportWithAdmittedSession(t *testing.T) {
 	if strings.Join(calls, "|") != "POST /api/raid-nights/upload-url|PUT /storage/night|POST /api/raid-nights/confirm" {
 		t.Fatal(calls)
 	}
+	entries, _ := os.ReadDir(c.dir)
+	for _, entry := range entries {
+		data, _ := os.ReadFile(filepath.Join(c.dir, entry.Name()))
+		if strings.Contains(string(data), "1234567890."+strings.Repeat("c", 64)) {
+			t.Fatal("ticket persisted")
+		}
+	}
 }
-func TestNightDeviceOnlyIsRefusedByCurrentSite(t *testing.T) {
+func TestNightRevokedDeviceRequiresRelink(t *testing.T) {
 	calls := 0
 	c, _ := testClient(t, func(w http.ResponseWriter, r *http.Request) {
 		calls++
@@ -87,9 +88,87 @@ func TestNightDeviceOnlyIsRefusedByCurrentSite(t *testing.T) {
 	_, err := c.UploadNight(context.Background(), NightFile{Name: "raid-synthetic.json", Bytes: []byte(`{"kind":"raid"}`)})
 	var refusal *Refusal
 	if !AsRefusal(err, &refusal) || refusal.Status != 401 || calls != 1 {
-		t.Fatalf("must not invent W6: %v %d", err, calls)
+		t.Fatalf("revoked device: %v %d", err, calls)
+	}
+	for range 3 {
+		_, _ = c.UploadNight(context.Background(), NightFile{Name: "night-example.json", Bytes: []byte(`{"kind":"raid"}`)})
+	}
+	if c.Linked() || calls != 1 {
+		t.Fatal("401 did not require relinking")
+	}
+	fresh, e := NewClient(c.base, c.dir)
+	if e != nil || fresh.Linked() {
+		t.Fatal("revoked token restored after restart")
+	}
+
+}
+func TestNightPermissionRefusalWaitsForRoleChangeOrRelink(t *testing.T) {
+	for _, change := range []string{"role", "relink"} {
+		t.Run(change, func(t *testing.T) {
+			role := "member"
+			calls := 0
+			c, _ := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/api/companion/me" {
+					reply(w, 200, Identity{Role: role, IsOfficer: role == "officer"})
+					return
+				}
+				calls++
+				reply(w, 403, map[string]string{"error": "forbidden"})
+			})
+			_ = c.saveToken(testToken)
+			_, _ = c.Me(context.Background())
+			night := NightFile{Name: "night-example.json", Bytes: []byte(`{"kind":"raid"}`)}
+			for range 3 {
+				_, _ = c.UploadNight(context.Background(), night)
+			}
+			if calls != 1 {
+				t.Fatalf("permission refusal hammered %d times", calls)
+			}
+			if change == "role" {
+				role = "officer"
+				_, _ = c.Me(context.Background())
+			} else {
+				_ = c.saveToken("another-synthetic-device")
+			}
+			_, _ = c.UploadNight(context.Background(), night)
+			if calls != 2 {
+				t.Fatal("permission was not rechecked")
+			}
+		})
 	}
 }
+
+func TestNightTicketCannotCrossRelink(t *testing.T) {
+	var c *Client
+	var origin string
+	confirms := 0
+	client, s := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/raid-nights/upload-url":
+			reply(w, 200, map[string]any{"path": "night-files/example.json.gz", "signedUrl": origin + "/storage/night", "ticket": "opaque-device-ticket", "maxBytes": NightMaxBytes, "maxDecompressedBytes": NightMaxRawBytes})
+		case "/storage/night":
+			_, _ = io.Copy(io.Discard, r.Body)
+			if err := c.saveToken("new-synthetic-device"); err != nil {
+				t.Error(err)
+			}
+			reply(w, 200, map[string]any{})
+		case "/api/raid-nights/confirm":
+			confirms++
+			reply(w, 200, map[string]any{"ok": true, "action": "insert", "id": "example"})
+		}
+	})
+	c = client
+	origin = s.URL
+	_ = c.saveToken(testToken)
+	_, err := c.UploadNight(context.Background(), NightFile{Name: "night-example.json", Bytes: []byte(`{"kind":"raid"}`)})
+	if err == nil || confirms != 0 {
+		t.Fatal("old-device ticket sent after relinking")
+	}
+	if !c.Linked() || c.token != "new-synthetic-device" {
+		t.Fatal("new device link was discarded")
+	}
+}
+
 func TestNightAllRefusalCodes(t *testing.T) {
 	groups := map[int][]string{
 		400: {"unexpected_body", "invalid_json", "invalid_confirm", "not_gzip", "invalid_gzip", "object_size_mismatch", "invalid_utf8", "invalid_schema", "noncanonical_json", "content_hash_mismatch", "no_boss_fight", "night_id_mismatch"},

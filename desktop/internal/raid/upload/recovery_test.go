@@ -134,8 +134,8 @@ func TestSameRawNightUpdateKeepsInflightUpload(t *testing.T) {
 					n++
 				}
 			}
-			if n < 2 {
-				t.Fatal("updated night never submitted")
+			if n != 1 {
+				t.Fatal("member permission refusal was hammered by updated night work")
 			}
 		})
 	}

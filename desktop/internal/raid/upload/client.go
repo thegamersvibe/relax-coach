@@ -11,7 +11,7 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"net/http/cookiejar"
+
 	"net/url"
 	"os"
 	"path/filepath"
@@ -158,6 +158,8 @@ type Client struct {
 	abandonMu    sync.Mutex
 	token        string
 	tokenCodec   tokenCodec
+	identity     Identity
+	nightDenied  *Refusal
 	backoff      time.Duration
 }
 
@@ -169,9 +171,9 @@ func newClientWithTokenCodec(base, dir string, codec tokenCodec) (*Client, error
 	if err != nil || !safeURL(u) || u.Path != "" || u.RawQuery != "" || dir == "" {
 		return nil, errors.New("invalid site or data directory")
 	}
-	jar, _ := cookiejar.New(nil)
+
 	rejectRedirect := func(*http.Request, []*http.Request) error { return errors.New("redirect refused") }
-	c := &Client{base: base, dir: dir, backoff: time.Second, api: &http.Client{Timeout: 90 * time.Second, Jar: jar, CheckRedirect: rejectRedirect}, storage: &http.Client{Timeout: 30 * time.Minute, CheckRedirect: rejectRedirect}}
+	c := &Client{base: base, dir: dir, backoff: time.Second, api: &http.Client{Timeout: 90 * time.Second, CheckRedirect: rejectRedirect}, storage: &http.Client{Timeout: 30 * time.Minute, CheckRedirect: rejectRedirect}}
 	c.setStorageTimeouts(60*time.Second, 30*time.Minute)
 	c.tokenCodec = codec
 	token, err := c.readTokenFile()
@@ -179,6 +181,7 @@ func newClientWithTokenCodec(base, dir string, codec tokenCodec) (*Client, error
 		return nil, err
 	}
 	c.token = token
+	c.loadNightDenial()
 	return c, nil
 }
 func safeURL(u *url.URL) bool {
@@ -204,6 +207,8 @@ func (c *Client) saveToken(token string) error {
 	}
 	c.mu.Lock()
 	c.token = token
+	c.nightDenied = nil
+	_ = os.Remove(filepath.Join(c.dir, "night-permission.json"))
 	c.mu.Unlock()
 	return nil
 }
@@ -289,12 +294,16 @@ func (c *Client) request(ctx context.Context, method, path string, body any, out
 		if body != nil {
 			req.Header.Set("Content-Type", "application/json")
 		}
+		token := ""
 		if auth {
 			c.mu.RLock()
-			token := c.token
+			token = c.token
 			c.mu.RUnlock()
 			if token == "" {
 				return errors.New("Link this app before uploading.")
+			}
+			if expected, ok := ctx.Value(nightTokenKey{}).(string); ok && expected != token {
+				return errors.New("The site link changed. Retry the night upload with the new link.")
 			}
 			req.Header.Set("Authorization", "Bearer "+token)
 		}
@@ -303,6 +312,12 @@ func (c *Client) request(ctx context.Context, method, path string, body any, out
 			err = &Refusal{Code: "network"}
 		} else {
 			err = decodeResponse(res, out)
+		}
+		if auth {
+			var refusal *Refusal
+			if errors.As(err, &refusal) && refusal.Status == 401 {
+				c.rejectToken(token)
+			}
 		}
 		if err == nil {
 			return nil
@@ -409,5 +424,14 @@ type Identity struct {
 func (c *Client) Me(ctx context.Context) (Identity, error) {
 	var v Identity
 	err := c.request(ctx, "GET", "/api/companion/me", nil, &v, true, true)
+	if err == nil {
+		c.mu.Lock()
+		if c.identity != v {
+			c.nightDenied = nil
+			_ = os.Remove(filepath.Join(c.dir, "night-permission.json"))
+		}
+		c.identity = v
+		c.mu.Unlock()
+	}
 	return v, err
 }
