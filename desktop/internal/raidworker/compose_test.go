@@ -10,6 +10,29 @@ import (
 	"time"
 )
 
+func TestBaselineCriticalEventsCannotBeLostForHigherCoverage(t *testing.T) {
+	dir := t.TempDir()
+	raw := syntheticLog(t, true, false)
+	modified := bytes.ReplaceAll(raw, []byte(",87,87,"), []byte(",88,88,"))
+	if bytes.Equal(raw, modified) {
+		t.Fatal("inactive fixture mutation")
+	}
+	base, a := analysisFile(t, dir, "base.log", raw)
+	incoming, b := analysisFile(t, dir, "incoming.log", modified)
+	b.spans[0].CoverageSum = a.spans[0].CoverageSum + 100
+	x, e := newFightAssembler(dir, base, a)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = x.consider(context.Background(), incoming, b); e != nil {
+		t.Fatal(e)
+	}
+	_, changed, e := x.compose(context.Background())
+	if e != nil || changed {
+		t.Fatalf("old critical event lost for higher coverage: changed=%t err=%v", changed, e)
+	}
+}
+
 func shiftedLog(t *testing.T, raw []byte, d time.Duration) []byte {
 	t.Helper()
 	lines := strings.Split(string(raw), "\r\n")

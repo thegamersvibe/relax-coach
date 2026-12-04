@@ -117,6 +117,7 @@ func Analyze(ctx context.Context, raw io.Reader, c cfg.Config) ([]Analysis, erro
 				continue
 			}
 			safety := sha256.New()
+			critical := map[[32]byte]int{}
 			for _, event := range f.Events {
 				if event.Kind != model.Damage && event.Kind != model.Heal && !event.IsDeath() {
 					continue
@@ -126,9 +127,15 @@ func Analyze(ctx context.Context, raw io.Reader, c cfg.Config) ([]Analysis, erro
 				event.Offset = 0
 				event.Len = 0
 				event.Line = 0
-				_ = json.NewEncoder(safety).Encode(event)
+				b, err := json.Marshal(event)
+				if err != nil {
+					return nil, ErrProtocol
+				}
+				safety.Write(b)
+				safety.Write([]byte{'\n'})
+				critical[sha256.Sum256(b)]++
 			}
-			span := fightSpan{Safety: hex.EncodeToString(safety.Sum(nil)), ID: f.ID, Offset: f.Offset, Length: f.Len, Start: f.StartMs, End: f.EndMs, Zone: run.OffsetH, CoverageCount: int64(len(f.Players))}
+			span := fightSpan{Critical: critical, Safety: hex.EncodeToString(safety.Sum(nil)), ID: f.ID, Offset: f.Offset, Length: f.Len, Start: f.StartMs, End: f.EndMs, Zone: run.OffsetH, CoverageCount: int64(len(f.Players))}
 			for _, ns := range scores {
 				for _, fs := range ns.Fights {
 					if fs.FightID == f.ID {

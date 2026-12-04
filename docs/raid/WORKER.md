@@ -17,7 +17,10 @@ most complete boss fights, highest mean coverage, then lowest raw SHA-256.
 Growth replies additionally carry `role: "baseline"` and original-root `coverage`.
 That baseline must verify and contain the night; it cannot be dropped. Its bytes
 form the output frame. For each matching complete boss fight, strictly higher
-mean per-fight coverage selects a replacement segment. Equal/weaker fights and
+mean per-fight coverage selects a replacement segment only if every prior decoded
+damage/healing/death event (ignoring clock/offset fields) is still represented with
+at least its old multiplicity. Changed logger-specific fields conservatively keep
+the baseline rather than assume equivalence. Equal/weaker fights and
 all bytes outside replaced boss segments stay unchanged from the baseline.
 Replacement timestamps interpolate between the source and baseline encounter
 endpoints. Reparse the result and require each selected fight's decoded damage,
