@@ -17,6 +17,9 @@ type observation struct {
 // digests. CRC/truncation and transport failures never become mismatch reports.
 // A sink, when supplied, receives the exact decompressed bytes, never text.
 func (c *client) observe(ctx context.Context, s Source, sink io.Writer) (observation, error) {
+	return c.observeRefreshing(ctx, s, sink, nil)
+}
+func (c *client) observeRefreshing(ctx context.Context, s Source, sink io.Writer, refresh func() (Source, error)) (observation, error) {
 	if e := s.Manifest.validate(); e != nil {
 		return observation{}, e
 	}
@@ -29,6 +32,16 @@ func (c *client) observe(ctx context.Context, s Source, sink io.Writer) (observa
 	for i, p := range s.Manifest.Parts {
 		if e := ctx.Err(); e != nil {
 			return observation{}, ErrBudget
+		}
+		if i > 0 && refresh != nil {
+			fresh, e := refresh()
+			if e != nil {
+				return observation{}, e
+			}
+			if !sameSnapshot(originals{Sources: []Source{s}}, originals{Sources: []Source{fresh}}) {
+				return observation{}, ErrChanged
+			}
+			s = fresh
 		}
 		d := s.Parts[i]
 		if d.Object != p.Object {
@@ -80,7 +93,17 @@ func (c *client) verify(ctx context.Context, j Job) (bool, error) {
 	if s.Manifest.RawHash != j.RawHash || s.Receipt == "" {
 		return false, ErrProtocol
 	}
-	o, e := c.observe(ctx, s, nil)
+	o, e := c.observeRefreshing(ctx, s, nil, func() (Source, error) {
+		var fresh Source
+		e := c.call(ctx, "upload", map[string]any{"action": "verify_source", "rawHash": j.RawHash, "source": j.Source}, &fresh)
+		if e == nil {
+			if fresh.Receipt == "" {
+				return fresh, ErrProtocol
+			}
+			s.Receipt = fresh.Receipt
+		}
+		return fresh, e
+	})
 	if e != nil {
 		return false, e
 	}

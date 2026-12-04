@@ -1,0 +1,270 @@
+package raidworker
+
+import (
+	"bytes"
+	"compress/gzip"
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"sort"
+
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
+)
+
+type originals struct {
+	Sources []Source `json:"originals"`
+	Receipt string   `json:"receipt"`
+}
+
+func (c *client) sources(ctx context.Context, id string) (originals, error) {
+	var o originals
+	e := c.call(ctx, "originals", map[string]any{"nightId": id}, &o)
+	if e != nil {
+		return o, e
+	}
+	if len(o.Sources) < 2 || len(o.Sources) > 200 || o.Receipt == "" {
+		return o, ErrProtocol
+	}
+	seen := map[string]bool{}
+	for _, s := range o.Sources {
+		if s.Manifest.validate() != nil || seen[s.Manifest.RawHash] {
+			return o, ErrProtocol
+		}
+		seen[s.Manifest.RawHash] = true
+	}
+	sort.Slice(o.Sources, func(i, j int) bool { return o.Sources[i].Manifest.RawHash < o.Sources[j].Manifest.RawHash })
+	return o, nil
+}
+func sameSnapshot(a, b originals) bool {
+	if len(a.Sources) != len(b.Sources) {
+		return false
+	}
+	for i, s := range a.Sources {
+		other := b.Sources[i]
+		if !reflect.DeepEqual(s.Manifest, other.Manifest) || len(s.Parts) != len(other.Parts) {
+			return false
+		}
+		for j, p := range s.Parts {
+			if p.Path != other.Parts[j].Path || p.Object != other.Parts[j].Object {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// mergeReference intentionally keeps reference bytes unchanged. It does not
+// claim the DEC-40 event-union algorithm or union provenance in the raw file.
+func (c *client) mergeReference(ctx context.Context, conf Config, st *state, id string, s *Summary) error {
+	if !validHash(id) {
+		return ErrProtocol
+	}
+	rules, e := cfg.Load(conf.RulesDir)
+	if e != nil {
+		return ErrConfig
+	}
+	issued, e := c.sources(ctx, id)
+	if e != nil {
+		return e
+	}
+	work, e := os.MkdirTemp(st.dir, "work-")
+	if e != nil {
+		return ErrLocal
+	}
+	defer os.RemoveAll(work)
+	reports := []SourceResult{}
+	var best Analysis
+	var chosen Source
+	verified := 0
+	mismatch := false
+	for i, source := range issued.Sources {
+		// Refresh expiring capabilities before each source, but never cross attempts.
+		fresh, e := c.sources(ctx, id)
+		if e != nil {
+			return e
+		}
+		if !sameSnapshot(issued, fresh) {
+			return ErrChanged
+		}
+		issued.Receipt = fresh.Receipt
+		source = fresh.Sources[i]
+		path := filepath.Join(work, "input.log")
+		f, e := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_RDWR, 0600)
+		if e != nil {
+			return ErrLocal
+		}
+		observed, e := c.observeRefreshing(ctx, source, f, func() (Source, error) {
+			fresh, e := c.sources(ctx, id)
+			if e != nil {
+				return Source{}, e
+			}
+			if !sameSnapshot(issued, fresh) {
+				return Source{}, ErrChanged
+			}
+			issued.Receipt = fresh.Receipt
+			return fresh.Sources[i], nil
+		})
+		if e != nil {
+			f.Close()
+			return e
+		}
+		if observed.Hash != source.Manifest.RawHash || observed.Bytes != source.Manifest.RawBytes {
+			reports = append(reports, SourceResult{source.Manifest.RawHash, "raw_hash_mismatch"})
+			mismatch = true
+			f.Close()
+			continue
+		}
+		if _, e = f.Seek(0, 0); e != nil {
+			f.Close()
+			return ErrLocal
+		}
+		runs, e := Analyze(ctx, f, *rules)
+		f.Close()
+		if e != nil {
+			return e
+		}
+		var candidate *Analysis
+		for _, a := range runs {
+			if a.matches(id) {
+				if candidate != nil {
+					return ErrProtocol
+				}
+				copy := a
+				candidate = &copy
+			}
+		}
+		status := "dropped"
+		if candidate != nil {
+			status = "verified"
+			verified++
+			if chosen.Manifest.RawHash == "" || candidate.better(best) {
+				best = *candidate
+				chosen = source
+			}
+		} else {
+			s.Dropped++
+		}
+		reports = append(reports, SourceResult{source.Manifest.RawHash, status})
+	}
+	if mismatch {
+		// start validates its envelope before processing source_mismatch. These
+		// report-only descriptors describe actual synthetic bytes, and are NEVER
+		// uploaded: any response except the required persisted 409 is refused.
+		m := issued.Sources[0].Manifest
+		m.NightIDs = []string{id}
+		blob := gzipBytes([]byte("{}"))
+		p := PackManifest{FormatVersion: 1, Revision: digest([]byte("report-only")), Browse: Object{SHA256: digest(blob), Bytes: int64(len(blob))}, Fights: []FightObject{}, TotalBytes: int64(len(blob))}
+		e = c.call(ctx, "upload", map[string]any{"action": "start", "receipt": issued.Receipt, "manifest": m, "pack": p, "sourceResults": reports}, nil)
+		if e == ErrMismatch {
+			s.Mismatched++
+			return nil
+		}
+		if e == nil {
+			return ErrProtocol
+		}
+		return e
+	}
+	if verified < 2 {
+		return ErrMembership
+	}
+	pack, e := (DirectoryPacks{Dir: conf.PackDir}).Load(best)
+	if e != nil {
+		return e
+	}
+	fresh, e := c.sources(ctx, id)
+	if e != nil {
+		return e
+	}
+	if !sameSnapshot(issued, fresh) {
+		return ErrChanged
+	}
+	issued = fresh
+	for _, source := range issued.Sources {
+		if source.Manifest.RawHash == chosen.Manifest.RawHash {
+			chosen = source
+		}
+	}
+	rawFiles := []string{}
+	rawObjects := []Object{}
+	count := chosen.Manifest.PartCount
+	if chosen.Manifest.Index != nil {
+		count++
+	}
+	if len(chosen.Parts) != count {
+		return ErrProtocol
+	}
+	for i, d := range chosen.Parts {
+		path := filepath.Join(work, fmt.Sprintf("part-%d.gz", i))
+		if e = c.downloadFile(ctx, d, path); e != nil {
+			return e
+		}
+		rawFiles = append(rawFiles, path)
+		rawObjects = append(rawObjects, d.Object)
+	}
+	draftPath := filepath.Join(work, "night.json.gz")
+	if os.WriteFile(draftPath, gzipBytes(best.Night.Bytes), 0600) != nil {
+		return ErrLocal
+	}
+	manifest := chosen.Manifest
+	manifest.NightIDs = []string{id}
+	// Journal before the first allocating call. A lost reply is resumed from the
+	// site's exact immutable descriptors, not by replaying saved signed URLs.
+	st.pending[manifest.RawHash] = true
+	if e = st.save(); e != nil {
+		return e
+	}
+	var started Started
+	e = c.call(ctx, "upload", map[string]any{"action": "start", "receipt": issued.Receipt, "manifest": manifest, "pack": pack.Manifest, "sourceResults": reports}, &started)
+	if e != nil {
+		return e
+	}
+	if started.RawHash != manifest.RawHash {
+		return ErrProtocol
+	}
+	if started.Status != "complete" {
+		if e = c.uploadParts(ctx, manifest.RawHash, "raw", started.Uploads, rawFiles, rawObjects); e != nil {
+			return e
+		}
+		objects := []Object{pack.Manifest.Browse}
+		for _, o := range pack.Manifest.Fights {
+			objects = append(objects, o.Object)
+		}
+		if e = c.uploadParts(ctx, manifest.RawHash, "pack", started.PackUploads, pack.Files, objects); e != nil {
+			return e
+		}
+		if started.NightUpload == nil {
+			return ErrRetry
+		}
+		d := started.NightUpload
+		switch d.State {
+		case "missing":
+			if e = c.put(ctx, d.SignedURL, draftPath); e != nil {
+				return e
+			}
+		case "uploaded":
+			if d.SignedURL != "" {
+				return ErrProtocol
+			}
+		default:
+			return ErrProtocol
+		}
+		if e = c.finish(ctx, manifest.RawHash); e != nil {
+			return e
+		}
+	}
+	delete(st.pending, manifest.RawHash)
+	if e = st.save(); e != nil {
+		return e
+	}
+	s.Merged++
+	return nil
+}
+func gzipBytes(b []byte) []byte {
+	var out bytes.Buffer
+	w := gzip.NewWriter(&out)
+	_, _ = w.Write(b)
+	_ = w.Close()
+	return out.Bytes()
+}

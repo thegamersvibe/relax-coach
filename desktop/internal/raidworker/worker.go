@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net/url"
+	"sort"
 )
 
 type Summary struct {
@@ -12,6 +14,7 @@ type Summary struct {
 	Mismatched int  `json:"mismatched"`
 	Merged     int  `json:"merged"`
 	Deferred   int  `json:"deferred"`
+	Dropped    int  `json:"dropped"`
 }
 
 func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
@@ -25,6 +28,22 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 	}
 	token, e := readToken(c.TokenFile)
 	if e != nil {
+		return s, e
+	}
+	st, e := openState(c.StateDir)
+	if e != nil {
+		return s, e
+	}
+	unlock, e := lockState(c.StateDir)
+	if e != nil {
+		return s, e
+	}
+	defer unlock()
+	st, e = openState(c.StateDir) // reread only after exclusive admission
+	if e != nil {
+		return s, e
+	}
+	if e = st.clean(); e != nil {
 		return s, e
 	}
 	ctx, cancel := context.WithTimeout(ctx, c.Budget)
@@ -73,13 +92,61 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 		}
 		after = *page.Next
 	}
-	var waiting struct {
-		Nights []string `json:"nights"`
-		Next   *string  `json:"next"`
+	// Settlement can outlive queue eligibility, so retry our own durable hashes.
+	hashes := []string{}
+	for h := range st.pending {
+		hashes = append(hashes, h)
 	}
-	if e = cl.call(ctx, "waiting", nil, &waiting); e != nil {
-		return s, e
+	sort.Strings(hashes)
+	for _, h := range hashes {
+		if jobs >= c.MaxJobs {
+			return s, nil
+		}
+		jobs++
+		if e = cl.finish(ctx, h); e == nil {
+			delete(st.pending, h)
+			if e = st.save(); e != nil {
+				return s, e
+			}
+			s.Merged++
+		} else if e == ErrAuth {
+			return s, e
+		}
 	}
-	s.Deferred = len(waiting.Nights)
+	after = ""
+	for {
+		path := "waiting"
+		if after != "" {
+			path += "?after=" + url.QueryEscape(after)
+		}
+		var waiting struct {
+			Nights []string `json:"nights"`
+			Next   *string  `json:"next"`
+		}
+		if e = cl.call(ctx, path, nil, &waiting); e != nil {
+			return s, e
+		}
+		if len(waiting.Nights) > 100 {
+			return s, ErrProtocol
+		}
+		for _, id := range waiting.Nights {
+			if jobs >= c.MaxJobs {
+				s.Deferred++
+				return s, nil
+			}
+			jobs++
+			if e = cl.mergeReference(ctx, c, st, id, &s); e != nil {
+				s.Deferred++
+				return s, e
+			}
+		}
+		if waiting.Next == nil {
+			break
+		}
+		if *waiting.Next <= after || !validHash(*waiting.Next) {
+			return s, ErrProtocol
+		}
+		after = *waiting.Next
+	}
 	return s, nil
 }
