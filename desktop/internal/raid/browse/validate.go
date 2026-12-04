@@ -11,7 +11,21 @@ import (
 const maxSafe = math.MaxInt64 >> 10
 
 func validText(s string) bool {
-	return utf8.ValidString(s) && utf8.RuneCountInString(s) > 0 && utf8.RuneCountInString(s) <= 256
+	if !utf8.ValidString(s) || s == "" {
+		return false
+	}
+	// Zod string limits use JavaScript's UTF-16 length, not rune count.
+	units := 0
+	for _, r := range s {
+		units++
+		if r > '\uffff' {
+			units++
+		}
+		if units > 256 {
+			return false
+		}
+	}
+	return true
 }
 func validateInput(in Input, doc document) error {
 	if !validText(in.Engine) || in.DeathWindowMs > maxSafe {
