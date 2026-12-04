@@ -20,7 +20,7 @@ MUTANTS = [
     ('run-roster', 'internal/raid/fights/fights.go', 'f.RunInstanceID = instance', 'f.RunInstanceID = instance\n\t\t\troster := map[string]bool{}\n\t\t\tfor _, neighbour := range r.Fights { for _, a := range neighbour.Players { roster[a.ID] = true } }\n\t\t\tf.ObservedGroupSize = len(roster)', './internal/raid/fights', 'TestObservedAdmissionPerFight'),
     ('segmentation-raw-size', 'internal/raid/fights/fights.go', 'if f.AdmissionGroupSize() > size {\n\t\t\t\tsize = f.AdmissionGroupSize()', 'if int64(f.GroupSize) > size {\n\t\t\t\tsize = int64(f.GroupSize)', '.', 'TestRaidLabelRequiresAdmittedBoss'),
     ('scoring-raw-size', 'internal/raid/score/score.go', 'fightKind, _ := f.AdmissionKind(c.InstanceKind)', 'fightKind, _ := c.InstanceKind(f.AdmissionInstanceID(), int64(f.GroupSize))', '.', 'TestRaidObservedTenPlayersDespiteFiveMetadata'),
-    ('scoring-run-label', 'internal/raid/score/score.go', 'fightKind, _ := f.AdmissionKind(c.InstanceKind)', 'fightKind := kind', '.', 'TestRaidMixedRunAdmissionPerFight'),
+    ('scoring-run-label', 'internal/raid/score/score.go', 'fightKind, _ := f.AdmissionKind(c.InstanceKind)', 'fightKind := n.kind', '.', 'TestRaidMixedRunAdmissionPerFight'),
     ('segmentation-run-label', 'internal/raid/fights/actors.go', 'kind, _ := f.AdmissionKind(p.InstanceKind)', 'kind := r.Kind', '.', 'TestRaidMixedRunAdmissionPerFight'),
     ('reported-floor', 'internal/raid/model/admission.go', 'max(f.GroupSize, f.ObservedGroupSize)', 'f.ObservedGroupSize', './internal/raid/fights', 'TestObservedAdmissionPreservesReportedSize'),
     ('absorb-caster', 'internal/raid/fights/admission.go', '[]model.Actor{e.Src, e.Dst, e.Caster}', '[]model.Actor{e.Src, e.Dst}', '.', 'TestRaidDecodedAbsorbCasterAdmission'),
