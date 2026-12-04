@@ -10,6 +10,9 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 FIGHTS = "internal/raid/fights/"
 MUTANTS = [
+    ("page-kind-header", "raid.html", '{{if .NonRaidLabel}}{{.NonRaidLabel}}</h3><p>{{template "raid-name" .Title}}, {{.Date}}</p>{{else}}Raids &gt; {{template "raid-name" .Title}}, {{.Date}}</h3>{{end}}', 'Raids &gt; {{template "raid-name" .Title}}, {{.Date}}</h3>', ".", "TestRaidPageUsesRunKind"),
+    ("page-first-raid", "raid.html", '{{if not .NonRaidLabel}}<p>Scoring', '{{if true}}<p>Scoring', ".", "TestRaidPageUsesRunKind"),
+    ("page-screen-kind", "raid.html", '{{if and .Page .Page.NonRaidLabel}}{{.Page.NonRaidLabel}}{{else}}Raids{{end}}', 'Raids', ".", "TestRaidPageUsesRunKind"),
     ("page-run-label", "raid_page.go", "byID[s.PlayerID] = s", "if run.Kind != model.RunUnknown { byID[s.PlayerID] = s }", ".", "TestRaidLabelRequiresAdmittedBoss"),
     ('affiliation', 'internal/raid/fights/admission.go', 'player(a.ID) && a.Flags&0x7 != 0', 'player(a.ID)', './internal/raid/fights', 'TestObservedAdmissionExcludesOutsidersAndPets'),
     ('combatant-union', 'internal/raid/fights/admission.go', 'if player(c.PlayerID) {', 'if false && player(c.PlayerID) {', './internal/raid/fights', 'TestObservedAdmissionCombatants'),

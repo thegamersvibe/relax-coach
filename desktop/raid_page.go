@@ -27,6 +27,7 @@ type raidPageModel struct {
 	Unmatched                                               []model.PrepReport
 	Warnings                                                []string
 	Title, Date, Logger, Duration, ConfigVersion, LogStatus string
+	NonRaidLabel                                            string
 	Dungeon                                                 bool
 	Bosses, WipePulls, Kills, Trash, PrepPlayers, Players   int
 	Ranked, Provisional, Unscored                           []raidPlayerView
@@ -53,6 +54,11 @@ func buildRaidPage(run fights.Run, parsed logfmt.ParseReport, save []byte, c cfg
 
 func buildRaidPageWithOfficer(run fights.Run, parsed logfmt.ParseReport, save []byte, c cfg.Config, officerPath string) (raidPageModel, error) {
 	p := raidPageModel{Parsed: parsed, Title: fmt.Sprintf("Unlisted instance %d", run.InstanceID), Date: time.UnixMilli(run.StartMs).UTC().Format("2 Jan 2006"), Logger: run.Logger.Name, Duration: (time.Duration(run.EndMs-run.StartMs) * time.Millisecond).String(), ConfigVersion: c.Scoring.Version, LogStatus: "complete", Dungeon: run.Kind == model.RunDungeon, Players: len(run.Roster)}
+	if run.Kind == model.RunDungeon {
+		p.NonRaidLabel = "Dungeon run"
+	} else if run.Kind != model.RunRaid {
+		p.NonRaidLabel = "Unlisted instance run"
+	}
 	for _, i := range c.Instances.Instances {
 		if i.ID == run.InstanceID {
 			p.Title = i.Name
