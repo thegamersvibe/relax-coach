@@ -27,6 +27,8 @@ const QuotaBackoff = 6 * time.Hour
 
 var errFinishExhausted = errors.New("The guild site could not finish verifying this combat log within the retry limit.")
 
+var errSourceChanged = errors.New("Combat log changed. Score it again before uploading.")
+
 var errSourceUnavailable = errors.New("Combat log is unavailable. This upload has stopped; local files are kept.")
 
 // Refusal retains machine codes, never provider text, URLs or credentials.
@@ -231,7 +233,7 @@ func pause(ctx context.Context, d time.Duration) error {
 	}
 }
 func terminalRawFailure(err error) bool {
-	if errors.Is(err, ErrRawAbandoned) || errors.Is(err, errSourceUnavailable) || errors.Is(err, errFinishExhausted) {
+	if errors.Is(err, ErrRawAbandoned) || errors.Is(err, errSourceUnavailable) || errors.Is(err, errSourceChanged) || errors.Is(err, errFinishExhausted) {
 		return true
 	}
 	var r *Refusal

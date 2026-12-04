@@ -253,8 +253,22 @@ func (m *Manager) Enqueue(in RawInput) error {
 		}
 		s.Jobs = append(s.Jobs, j)
 	}
-	if len(s.Jobs) >= 20 {
+	active := 0
+	for _, j := range s.Jobs {
+		if !j.Stopped {
+			active++
+		}
+	}
+	if active >= 20 {
 		return errors.New("Upload queue is full. Keep the local files and retry later.")
+	}
+	// Evict oldest retired snapshots only as needed; active work owns capacity.
+	for i := 0; len(s.Jobs) >= 20 && i < len(s.Jobs); {
+		if s.Jobs[i].Stopped {
+			s.Jobs = append(s.Jobs[:i], s.Jobs[i+1:]...)
+		} else {
+			i++
+		}
 	}
 	s.Jobs = append(s.Jobs, queued{ID: id, Input: copyInput})
 	if err = m.saveLocked(s); err != nil {
@@ -301,7 +315,7 @@ func quietInput(in RawInput) error {
 		return errors.New("Combat log is still being written. Wait until it has been quiet for five minutes.")
 	}
 	if st.Size() != source.Bytes {
-		return errors.New("Combat log changed. Score it again before uploading.")
+		return errSourceChanged
 	}
 	return nil
 }
@@ -455,7 +469,7 @@ func (m *Manager) loop() {
 				m.mu.Unlock()
 				continue
 			}
-			if job != nil && (errors.Is(err, errSourceUnavailable) || rawErr != nil) {
+			if job != nil && (errors.Is(err, errSourceUnavailable) || errors.Is(err, errSourceChanged) || rawErr != nil) {
 				if m.failedJobLocked(*job, err) {
 					timer.Stop()
 					m.wakeLocked()
