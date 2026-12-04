@@ -4,7 +4,6 @@ import (
 	"errors"
 	"time"
 
-	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/prepread"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
@@ -19,25 +18,7 @@ type raidPrepResult struct {
 	Scores                   []model.NightScore
 }
 
-// raidPrepScores is app glue over caller-selected SavedVariables bytes and one
-// run's detailed fights. It performs no I/O, stores nothing and never shifts
-// Stamped. File selection and page handlers remain outside this function.
-// Fights must come from one run and retain their first decoded event.
-func raidPrepScores(data []byte, fights []model.Fight, deaths []model.Death, c cfg.Config) (raidPrepResult, error) {
-	prep, err := raidPrep(data, fights, func(i int) (int8, bool) {
-		if len(fights[i].Events) == 0 {
-			return 0, false
-		}
-		return fights[i].Events[0].OffsetH, true
-	})
-	if err != nil {
-		return raidPrepResult{}, err
-	}
-	prep.Scores = score.Score(fights, deaths, prep.Reports, c)
-	return prep, nil
-}
-
-// raidPrep is raidPrepScores without the scores. offsetH reports fight i's
+// raidPrep matches the prep store to a run's night window. offsetH reports fight i's
 // first decoded event's clock offset, so index-only fights can be used.
 func raidPrep(data []byte, fights []model.Fight, offsetH func(int) (int8, bool)) (raidPrepResult, error) {
 	const msPerSecond = int64(time.Second / time.Millisecond)

@@ -19,8 +19,10 @@ import (
 // text) plus the page rows the night keeps. Logs or fights past these limits
 // are refused with a message instead of being read toward exhaustion.
 var (
-	// A real 40-player boss pull is a few MiB per minute; 64 MiB is about an hour.
-	raidMaxFightBytes int64 = 64 << 20
+	// A real 40-player boss pull is a few MiB per minute and the largest real pull
+	// seen is 4.1 MiB, so 32 MiB keeps an 8x margin. A dense pull of short rows at
+	// this size is what TestRaidMemoryCeilingDensePull measures against the ceiling.
+	raidMaxFightBytes int64 = 32 << 20
 	// A real three-hour 40-player night is about 430 MB.
 	raidMaxLogBytes int64 = 2 << 30
 )

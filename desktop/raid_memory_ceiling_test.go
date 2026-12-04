@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"errors"
 	"os"
 	"runtime"
@@ -13,6 +14,8 @@ import (
 	"time"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/fights"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/fixture"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 )
 
 // raidMemoryCeiling is the stated budget: any accepted log (up to
@@ -81,7 +84,7 @@ func TestRaidMemoryCeiling(t *testing.T) {
 			t.Fatalf("RELAX_RAID_CEILING_MIB=%q: want 160..2000", v)
 		}
 	}
-	// 3300 seconds of the generator's 40-player pull is about 57 MiB.
+	// The longest pull is the generator's 3300-second 40-player pull, under the cap.
 	path, n := syntheticNightFile(t, int64(mib)<<20, 300, 3300)
 	c, err := raidConfig()
 	if err != nil {
@@ -102,7 +105,7 @@ func TestRaidMemoryCeiling(t *testing.T) {
 	if len(pages) != 1 || pages[0].Players != 40 || len(pages[0].Ranked) == 0 || pages[0].Bosses < 20 {
 		t.Fatalf("generated night not scored as a 40-player raid: pages=%d", len(pages))
 	}
-	t.Logf("%d MiB night with a ~57 MiB pull: peak %d MiB (%.2fx the log) in %s", n>>20, peak>>20, float64(peak)/float64(n), time.Since(start).Round(time.Second))
+	t.Logf("%d MiB night with its longest pull: peak %d MiB (%.2fx the log) in %s", n>>20, peak>>20, float64(peak)/float64(n), time.Since(start).Round(time.Second))
 	if peak > raidMemoryCeiling {
 		t.Fatalf("peak %d MiB above the %d MiB ceiling for a %d MiB log", peak>>20, raidMemoryCeiling>>20, n>>20)
 	}
@@ -156,5 +159,94 @@ func TestRaidRefusesLogAboveBudget(t *testing.T) {
 	}
 	if at, _ := f.Seek(0, 1); at != 0 {
 		t.Fatalf("size check moved the read position to %d", at)
+	}
+}
+
+// writeDensePull writes one boss pull of about size bytes made of the shortest
+// rows that still decode (a plain swing without advanced info), the worst case
+// for memory per log byte.
+func writeDensePull(t testing.TB, size int64) (string, int64) {
+	t.Helper()
+	path := t.TempDir() + "/WoWCombatLog-dense.txt"
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	w := bufio.NewWriterSize(f, 1<<20)
+	at := time.Date(2026, 12, 9, 19, 0, 0, 0, time.UTC)
+	p := model.Actor{ID: "Player-9999-00000001", Name: "Synthetic01-Example", Flags: 0x511}
+	q := model.Actor{ID: "Player-9999-00000002", Name: "Synthetic02-Example", Flags: 0x514}
+	boss := model.Actor{ID: "Creature-0-1-99-1-424200-00000001", Name: "Dense Boss", Flags: 0xa48}
+	put := func(after time.Duration, event string, fields ...fixture.Field) {
+		at = at.Add(after)
+		if err := fixture.Write(w, at, 3, event, fields...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put(0, "ZONE_CHANGE", fixture.Number(99), fixture.Text("Synthetic Instance"), fixture.Number(1))
+	at = at.Add(2 * time.Minute)
+	put(30*time.Second, "ENCOUNTER_START", fixture.Number(424200), fixture.Text("Dense Boss"), fixture.Number(1), fixture.Number(40), fixture.Number(99))
+	for _, a := range []model.Actor{p, q} {
+		put(0, "COMBATANT_INFO", fixture.Combatant(model.Combatant{PlayerID: a.ID})...)
+	}
+	var n int64
+	counted := func() int64 { return n + int64(w.Buffered()) }
+	for i := 0; ; i++ {
+		src, dst := p, boss
+		if i%2 == 1 {
+			src, dst = boss, q
+		}
+		fs := append(fixture.Actor(src), fixture.Actor(dst)...)
+		for _, v := range []int64{1, 1, -1, 1, 0, 0, 0, 0, 0, 0} {
+			fs = append(fs, fixture.Number(v))
+		}
+		before := w.Buffered()
+		put(time.Millisecond, "SWING_DAMAGE", fs...)
+		if w.Buffered() < before { // flushed to the file
+			n += int64(before)
+		}
+		if counted() >= size {
+			break
+		}
+	}
+	put(time.Second, "ENCOUNTER_END", fixture.Number(424200), fixture.Text("Dense Boss"), fixture.Number(1), fixture.Number(40), fixture.Number(1), fixture.Number(300000))
+	put(time.Minute, "ZONE_CHANGE", fixture.Number(0), fixture.Text("Synthetic Outside"), fixture.Number(0))
+	if err := w.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	st, _ := f.Stat()
+	return path, st.Size()
+}
+
+// TestRaidMemoryCeilingDensePull reads a night whose one pull is a dense run of
+// short rows just under raidMaxFightBytes (the worst case per log byte) and
+// fails above the stated ceiling.
+func TestRaidMemoryCeilingDensePull(t *testing.T) {
+	if raceEnabled {
+		t.Skip("memory is not measurable under the race detector")
+	}
+	path, size := writeDensePull(t, raidMaxFightBytes-(1<<20))
+	c, err := raidConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	p := startPeak()
+	pages, err := readRaidPages(f, nil, c)
+	peak := p.Stop()
+	if err != nil {
+		t.Fatalf("dense pull of %d MiB under the %d MiB cap refused: %v", size>>20, raidMaxFightBytes>>20, err)
+	}
+	if len(pages) != 1 || pages[0].Bosses != 1 || pages[0].Parsed.Parsed < 100000 {
+		t.Fatalf("dense pull not read as one boss fight: pages=%d", len(pages))
+	}
+	t.Logf("%d MiB dense pull (%d rows): peak %d MiB", size>>20, pages[0].Parsed.Parsed, peak>>20)
+	if peak > raidMemoryCeiling {
+		t.Fatalf("peak %d MiB above the %d MiB ceiling for a %d MiB dense pull", peak>>20, raidMemoryCeiling>>20, size>>20)
 	}
 }
