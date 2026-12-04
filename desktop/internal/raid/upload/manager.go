@@ -20,6 +20,7 @@ type Transport interface {
 	Me(context.Context) (Identity, error)
 	UploadNight(context.Context, NightFile) (NightResult, error)
 	UploadRaw(context.Context, RawInput) error
+	AbandonRaw(context.Context, string) error
 }
 type Status struct {
 	Linked, Enabled, Busy, IsOfficer bool
@@ -28,13 +29,17 @@ type Status struct {
 	Revision                         uint64
 }
 type queued struct {
-	ID    string
-	Input RawInput
+	ID       string
+	Input    RawInput
+	Started  bool `json:"started,omitempty"`
+	Stopped  bool `json:"stopped,omitempty"`
+	Failures int  `json:"failures,omitempty"`
 }
 type uploadState struct {
 	Enabled    *bool    `json:"enabled,omitempty"`
 	NoticeSeen bool     `json:"noticeSeen"`
 	Jobs       []queued `json:"jobs"`
+	Abandon    []string `json:"abandon,omitempty"`
 }
 type Manager struct {
 	mu              sync.Mutex
@@ -45,6 +50,7 @@ type Manager struct {
 	ctx             context.Context
 	cancel          context.CancelFunc
 	active          context.CancelFunc
+	activeID        string
 	kick            chan struct{}
 	started, closed bool
 	wg              sync.WaitGroup
@@ -137,6 +143,13 @@ func (m *Manager) SetEnabled(enabled bool) error {
 	}
 	s := m.state
 	s.Enabled = &enabled
+	if !enabled {
+		for _, job := range m.state.Jobs {
+			if job.Started && !job.Stopped {
+				retireJob(&s, job)
+			}
+		}
+	}
 	if err := m.saveLocked(s); err != nil {
 		return err
 	}
@@ -145,6 +158,7 @@ func (m *Manager) SetEnabled(enabled bool) error {
 			m.active()
 		}
 		m.status.Message = "Uploads are off. Local combat logs are kept."
+		m.wakeLocked() // only pending abandon controls may run while off
 	} else {
 		m.wakeLocked()
 	}
@@ -199,9 +213,12 @@ func (m *Manager) Enqueue(in RawInput) error {
 	s := m.state
 	s.Jobs = make([]queued, 0, len(m.state.Jobs)+1)
 	cancelActive := false
-	for i, j := range m.state.Jobs {
+	for _, j := range m.state.Jobs {
 		if j.Input.Path == copyInput.Path {
-			cancelActive = cancelActive || i == 0
+			if j.Started && !j.Stopped {
+				retireJob(&s, j)
+			}
+			cancelActive = cancelActive || j.ID == m.activeID
 			continue
 		}
 		s.Jobs = append(s.Jobs, j)
@@ -209,7 +226,7 @@ func (m *Manager) Enqueue(in RawInput) error {
 	if len(s.Jobs) >= 20 {
 		return errors.New("Upload queue is full. Keep the local files and retry later.")
 	}
-	s.Jobs = append(s.Jobs, queued{id, copyInput})
+	s.Jobs = append(s.Jobs, queued{ID: id, Input: copyInput})
 	if err = m.saveLocked(s); err != nil {
 		return err
 	}
@@ -228,8 +245,8 @@ func (m *Manager) Start() {
 	}
 	m.started = true
 	m.wg.Add(1)
-	go m.loop()
 	m.wakeLocked()
+	go m.loop()
 }
 func (m *Manager) Close() {
 	m.mu.Lock()
@@ -247,7 +264,10 @@ func quietInput(in RawInput) error {
 		return err
 	}
 	st, err := os.Lstat(in.Path)
-	if err != nil || !st.Mode().IsRegular() || time.Since(st.ModTime()) < QuietPeriod {
+	if err != nil || !st.Mode().IsRegular() {
+		return errSourceUnavailable
+	}
+	if time.Since(st.ModTime()) < QuietPeriod {
 		return errors.New("Combat log is still being written. Wait until it has been quiet for five minutes.")
 	}
 	if st.Size() != source.Bytes {
@@ -269,9 +289,10 @@ func (m *Manager) loop() {
 		case <-m.kick:
 		case <-timer.C:
 		}
-		// An opt-out cancels and gates all future site requests, including /me.
+		m.abandonPending()
+		// An opt-out gates uploads and /me; only explicit retirement runs while off.
 		m.mu.Lock()
-		if m.closed || !m.enabledLocked() || !m.transport.Linked() || (len(m.state.Jobs) == 0 && m.status.Role != "") {
+		if m.closed || !m.enabledLocked() || !m.transport.Linked() || (m.nextJobLocked() == nil && m.status.Role != "") {
 			m.mu.Unlock()
 			continue
 		}
@@ -279,15 +300,14 @@ func (m *Manager) loop() {
 		m.active = cancel
 		m.status.Busy = true
 		m.status.Revision++
-		var job *queued
-		if len(m.state.Jobs) > 0 {
-			j := m.state.Jobs[0]
-			job = &j
+		job := m.nextJobLocked()
+		if job != nil {
+			m.activeID = job.ID
 		}
 		m.mu.Unlock()
 		identity, meErr := m.transport.Me(ctx)
 		err := meErr
-		var nightErr error
+		var nightErr, rawErr error
 		if err == nil && job != nil {
 			err = quietInput(job.Input)
 		}
@@ -305,7 +325,11 @@ func (m *Manager) loop() {
 			// The site alone decides night-file permission. A member's 403 must not
 			// discard a permitted raw upload or turn the local log into a cleanup target.
 			if err == nil {
-				err = m.transport.UploadRaw(ctx, job.Input)
+				err = m.markStarted(job)
+				if err == nil {
+					err = m.transport.UploadRaw(ctx, job.Input)
+					rawErr = err
+				}
 			}
 			// A temporary night failure still needs a retry after raw completion.
 			// Next start skips the already-complete raw objects; a permanent night
@@ -317,6 +341,7 @@ func (m *Manager) loop() {
 		cancel()
 		m.mu.Lock()
 		m.active = nil
+		m.activeID = ""
 		m.status.Busy = false
 		m.status.Revision++
 		if m.closed {
@@ -354,6 +379,14 @@ func (m *Manager) loop() {
 		}
 		if err != nil {
 			m.status.Message = err.Error()
+			if job != nil && (errors.Is(err, errSourceUnavailable) || rawErr != nil) {
+				if m.failedJobLocked(*job, err) {
+					timer.Stop()
+					m.wakeLocked()
+					m.mu.Unlock()
+					continue
+				}
+			}
 			var r *Refusal
 			// Permission/format refusals require user action. Transient failures and
 			// files that are still changing retry with a bounded, non-busy backoff.
@@ -366,7 +399,7 @@ func (m *Manager) loop() {
 			}
 		} else {
 			delay = time.Minute
-			if len(m.state.Jobs) > 0 {
+			if m.nextJobLocked() != nil {
 				m.wakeLocked()
 			}
 		}

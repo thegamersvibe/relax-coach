@@ -82,6 +82,13 @@ func (c *Client) UploadRaw(ctx context.Context, in RawInput) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	_, source, _, err := metadata(in.Nights)
+	if err != nil {
+		return err
+	}
+	if err = c.rawAllowed(source.SHA256); err != nil {
+		return err
+	}
 	p, err := Prepare(ctx, filepath.Join(c.dir, "staging"), in, time.Now())
 	if err != nil {
 		return err

@@ -47,6 +47,7 @@ func (f *testTransport) UploadRaw(ctx context.Context, in RawInput) error {
 	}
 	return nil
 }
+func (f *testTransport) AbandonRaw(context.Context, string) error { f.add("abandon"); return nil }
 func (f *testTransport) seen() string {
 	f.mu.Lock()
 	defer f.mu.Unlock()

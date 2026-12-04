@@ -89,6 +89,13 @@ func (c *Client) transfer(ctx context.Context, p *Prepared, remote rawRemote) er
 	if err := p.Unchanged(time.Now()); err != nil {
 		return err
 	}
+	if err := c.rawAllowed(m.RawHash); err != nil {
+		return err
+	}
+	// Persist before start: a lost response can still leave a pending site row.
+	if err := c.record(rawSummary{RawHash: m.RawHash, Status: "pending"}); err != nil {
+		return err
+	}
 	state, err := remote.start(ctx, m)
 	if err != nil {
 		return err

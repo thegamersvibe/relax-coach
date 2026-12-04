@@ -21,6 +21,8 @@ import (
 
 const SiteURL = "https://relaxbro.app"
 
+var errSourceUnavailable = errors.New("Combat log is unavailable. This upload has stopped; local files are kept.")
+
 // Refusal retains machine codes, never provider text, URLs or credentials.
 type Refusal struct {
 	Status int
@@ -92,6 +94,7 @@ type Client struct {
 	base, dir    string
 	api, storage *http.Client
 	mu           sync.RWMutex
+	abandonMu    sync.Mutex
 	token        string
 	backoff      time.Duration
 }
@@ -185,6 +188,14 @@ func pause(ctx context.Context, d time.Duration) error {
 		return nil
 	}
 }
+func terminalRawFailure(err error) bool {
+	if errors.Is(err, ErrRawAbandoned) || errors.Is(err, errSourceUnavailable) {
+		return true
+	}
+	var r *Refusal
+	return errors.As(err, &r) && !retryable(err)
+}
+
 func retryable(err error) bool {
 	var r *Refusal
 	return errors.As(err, &r) && (r.Status == 429 || r.Status >= 500 || r.Code == "network")

@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-// Wire fixture pinned to site raidLogRoutes/Services at 1539b85. Unlike the
+// Wire fixture pinned to site raidLogRoutes/Services at 5c46811. Unlike the
 // state-machine fake this accepts exactly the real control bodies. In particular
 // confirm does NOT accept an attemptId: path holds the server's attempt identity.
 type rawContractFake struct {
@@ -32,6 +32,9 @@ type rawContractFake struct {
 	objects                                     map[string][]byte
 	confirmed                                   []int
 	complete                                    bool
+	abandoned, abandonFailure                   bool
+	abandons                                    int
+	confirmError                                string
 	calls                                       []string
 	puts, confirms                              []int
 	starts                                      int
@@ -177,6 +180,10 @@ func (f *rawContractFake) serve(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		if f.abandoned {
+			refuse(409, "upload_conflict")
+			return
+		}
 		if f.starts == 0 {
 			f.manifest = m
 			f.generation = make([]int, m.PartCount)
@@ -191,10 +198,31 @@ func (f *rawContractFake) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		f.starts++
 		reply(w, 200, f.startReply())
+	case "/api/raid-logs/upload/abandon":
+		var hash string
+		if len(body) != 1 || json.Unmarshal(body["rawHash"], &hash) != nil || !validHash(hash) {
+			refuse(400, "invalid_control")
+			return
+		}
+		f.abandons++
+		if f.abandonFailure {
+			refuse(503, "unavailable")
+			return
+		}
+		if hash != f.manifest.RawHash {
+			refuse(404, "not_found")
+			return
+		}
+		if f.complete {
+			refuse(409, "upload_conflict")
+			return
+		}
+		f.abandoned = true
+		reply(w, 200, map[string]string{"rawHash": hash, "status": "abandoned"})
 	case "/api/raid-logs/upload/confirm", "/api/raid-logs/upload/finish":
 		var hash string
 		_ = json.Unmarshal(body["rawHash"], &hash)
-		if hash != f.manifest.RawHash {
+		if hash != f.manifest.RawHash || f.abandoned {
 			refuse(404, "not_found")
 			return
 		}
@@ -209,6 +237,10 @@ func (f *rawContractFake) serve(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			f.confirms = append(f.confirms, part)
+			if f.confirmError != "" {
+				refuse(503, f.confirmError)
+				return
+			}
 			if contains(f.confirmed, part) {
 				reply(w, 200, f.summary())
 				return

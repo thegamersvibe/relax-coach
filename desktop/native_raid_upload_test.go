@@ -109,6 +109,7 @@ func (nativeUploadFake) UploadNight(context.Context, upload.NightFile) (upload.N
 	return upload.NightResult{}, nil
 }
 func (nativeUploadFake) UploadRaw(context.Context, upload.RawInput) error { return nil }
+func (nativeUploadFake) AbandonRaw(context.Context, string) error         { return nil }
 
 func TestNativeUploadPreferenceNoticeAndNoPageSecret(t *testing.T) {
 	m, err := upload.NewManager(t.TempDir(), nativeUploadFake{})

@@ -1,0 +1,115 @@
+package upload
+
+import (
+	"context"
+	"errors"
+	"log"
+	"time"
+)
+
+func (m *Manager) nextJobLocked() *queued {
+	for _, job := range m.state.Jobs {
+		if !job.Stopped {
+			return &job
+		}
+	}
+	return nil
+}
+
+// Save before network admission so an interrupted attempt remains retireable.
+func (m *Manager) markStarted(job *queued) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.closed || !m.enabledLocked() {
+		return context.Canceled
+	}
+	s := m.state
+	s.Jobs = append([]queued(nil), s.Jobs...)
+	for i := range s.Jobs {
+		if s.Jobs[i].ID == job.ID && !s.Jobs[i].Stopped {
+			job.Started = true
+			if s.Jobs[i].Started {
+				return nil
+			}
+			s.Jobs[i].Started = true
+			return m.saveLocked(s)
+		}
+	}
+	return context.Canceled
+}
+
+// Raw retries are bounded across worker wakes and restarts, not just HTTP calls.
+func (m *Manager) failedJobLocked(job queued, failure error) bool {
+	if errors.Is(failure, context.Canceled) {
+		return false
+	}
+	s := m.state
+	s.Jobs = append([]queued(nil), s.Jobs...)
+	for i := range s.Jobs {
+		if s.Jobs[i].ID != job.ID || s.Jobs[i].Stopped {
+			continue
+		}
+		s.Jobs[i].Failures++
+		stop := terminalRawFailure(failure) || s.Jobs[i].Failures >= 3
+		if stop {
+			retireJob(&s, s.Jobs[i])
+		}
+		if err := m.saveLocked(s); err != nil {
+			m.status.Message = err.Error()
+			return false
+		}
+		if stop {
+			m.status.Message += " This upload has stopped; local files are kept."
+		}
+		return stop
+	}
+	return false
+}
+
+func retireJob(s *uploadState, job queued) {
+	s.Jobs = append([]queued(nil), s.Jobs...)
+	for i := range s.Jobs {
+		if s.Jobs[i].ID == job.ID {
+			s.Jobs[i].Stopped = true
+		}
+	}
+	_, source, _, err := metadata(job.Input.Nights)
+	if err == nil && job.Started && !containsStringValue(s.Abandon, source.SHA256) {
+		s.Abandon = append(append([]string(nil), s.Abandon...), source.SHA256)
+	}
+}
+
+func containsStringValue(values []string, value string) bool {
+	for _, v := range values {
+		if v == value {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *Manager) abandonPending() {
+	for {
+		m.mu.Lock()
+		if m.closed || !m.transport.Linked() || len(m.state.Abandon) == 0 {
+			m.mu.Unlock()
+			return
+		}
+		s := m.state
+		hash := s.Abandon[0]
+		s.Abandon = append([]string(nil), s.Abandon[1:]...)
+		// At most one automatic attempt, even after restart. Abandon is best effort.
+		err := m.saveLocked(s)
+		m.mu.Unlock()
+		if err != nil {
+			log.Print("Guild upload abandon could not save its retirement.")
+			return
+		}
+		ctx, cancel := context.WithTimeout(m.ctx, 10*time.Second)
+		err = m.transport.AbandonRaw(ctx, hash)
+		cancel()
+		if err != nil {
+			log.Print("Guild upload abandon did not complete; no automatic retry.")
+		}
+	}
+}
