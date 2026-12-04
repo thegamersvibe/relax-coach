@@ -39,6 +39,43 @@ func raidLegacyNightBytes(t *testing.T, kind string) []byte {
 	return bytes.Replace(raw, []byte(`"contentHash":"`+strings.Repeat("0", 64)), []byte(`"contentHash":"`+sum), 1)
 }
 
+func TestRaidNoBossCleanupProtectsSelectedArtifact(t *testing.T) {
+	for _, alias := range []bool{false, true} {
+		t.Run(fmt.Sprint(alias), func(t *testing.T) {
+			accountConfigEnv(t)
+			dir := filepath.Join(filepath.Dir(configPath()), "raids")
+			if err := os.MkdirAll(dir, 0700); err != nil {
+				t.Fatal(err)
+			}
+			name := "night-20261209-e3b0c442.json"
+			target := filepath.Join(dir, name)
+			data := raidLegacyNightBytes(t, "raid")
+			if err := os.WriteFile(target, data, 0600); err != nil {
+				t.Fatal(err)
+			}
+			selected := target
+			if alias {
+				selected = filepath.Join(t.TempDir(), "selected.log")
+				if err := os.Link(target, selected); err != nil {
+					t.Fatal(err)
+				}
+			}
+			file, err := os.Open(selected)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer file.Close()
+			err = saveRaidPages([]raidPageModel{{NoBossNight: name}}, file)
+			if err == nil || !strings.Contains(err.Error(), "selected combat log") {
+				t.Errorf("source guard: %v", err)
+			}
+			if after, err := os.ReadFile(target); err != nil || !bytes.Equal(after, data) {
+				t.Errorf("selected artifact changed: %v", err)
+			}
+		})
+	}
+}
+
 func TestRaidNoBossCleanupProtectsPaths(t *testing.T) {
 	for _, mode := range []string{"linked_folder", "linked_file", "foreign_regular", "tampered_sidecar", "selected_log", "selected_log_hardlink"} {
 		t.Run(mode, func(t *testing.T) {
