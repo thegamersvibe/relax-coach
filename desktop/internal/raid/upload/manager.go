@@ -1,0 +1,326 @@
+package upload
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+)
+
+const NoticeText = "Relax Coach uploads your raid combat log to the guild site so officers can review the night. Only officers can see it. Turn off in Settings."
+
+// Transport keeps the worker independent of the writer and the native window.
+type Transport interface {
+	Linked() bool
+	Me(context.Context) (Identity, error)
+	UploadNight(context.Context, NightFile) (NightResult, error)
+	UploadRaw(context.Context, RawInput) error
+}
+type Status struct {
+	Linked, Enabled, Busy, IsOfficer bool
+	Role, Message                    string
+	Pending                          int
+	Revision                         uint64
+}
+type queued struct {
+	ID    string
+	Input RawInput
+}
+type uploadState struct {
+	Enabled    *bool    `json:"enabled,omitempty"`
+	NoticeSeen bool     `json:"noticeSeen"`
+	Jobs       []queued `json:"jobs"`
+}
+type Manager struct {
+	mu              sync.Mutex
+	dir             string
+	transport       Transport
+	state           uploadState
+	status          Status
+	ctx             context.Context
+	cancel          context.CancelFunc
+	active          context.CancelFunc
+	kick            chan struct{}
+	started, closed bool
+	wg              sync.WaitGroup
+}
+
+const maxQueueBytes = 64 << 20
+
+func NewManager(dir string, t Transport) (*Manager, error) {
+	ctx, cancel := context.WithCancel(context.Background())
+	m := &Manager{dir: dir, transport: t, ctx: ctx, cancel: cancel, kick: make(chan struct{}, 1)}
+	p := filepath.Join(dir, "upload-state.json")
+	st, err := os.Lstat(p)
+	if err == nil {
+		if !st.Mode().IsRegular() || st.Size() > maxQueueBytes {
+			cancel()
+			return nil, errors.New("Upload state cannot be read safely; uploads are paused.")
+		}
+		b, e := os.ReadFile(p)
+		if e != nil || json.Unmarshal(b, &m.state) != nil || len(m.state.Jobs) > 20 {
+			cancel()
+			return nil, errors.New("Upload state cannot be read; uploads are paused.")
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		cancel()
+		return nil, errors.New("Upload state cannot be read; uploads are paused.")
+	}
+	m.status.Message = "Link to relaxbro.app to upload finished combat logs."
+	return m, nil
+}
+func (m *Manager) enabledLocked() bool { return m.state.Enabled == nil || *m.state.Enabled }
+func (m *Manager) saveLocked(s uploadState) error {
+	b, err := json.Marshal(s)
+	if err != nil || len(b) > maxQueueBytes {
+		return errors.New("Upload queue is full. Keep the local files and retry later.")
+	}
+	if err = privateWrite(m.dir, "upload-state.json", b); err != nil {
+		return errors.New("Could not save upload settings. Local files are kept.")
+	}
+	m.state = s
+	m.status.Revision++
+	return nil
+}
+func (m *Manager) Status() Status {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s := m.status
+	s.Linked = m.transport.Linked()
+	s.Enabled = m.enabledLocked()
+	s.Pending = len(m.state.Jobs)
+	return s
+}
+func (m *Manager) TakeNotice() (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.transport.Linked() || m.state.NoticeSeen {
+		return "", nil
+	}
+	s := m.state
+	s.NoticeSeen = true
+	if err := m.saveLocked(s); err != nil {
+		return "", err
+	}
+	return NoticeText, nil
+}
+func (m *Manager) SetEnabled(enabled bool) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.closed {
+		return errors.New("Application is closing.")
+	}
+	s := m.state
+	s.Enabled = &enabled
+	if err := m.saveLocked(s); err != nil {
+		return err
+	}
+	if !enabled {
+		if m.active != nil {
+			m.active()
+		}
+		m.status.Message = "Uploads are off. Local combat logs are kept."
+	} else {
+		m.wakeLocked()
+	}
+	return nil
+}
+
+// Wake is an explicit retry or a successful link. It performs no I/O itself.
+func (m *Manager) Wake() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.closed {
+		m.wakeLocked()
+	}
+}
+func (m *Manager) wakeLocked() {
+	select {
+	case m.kick <- struct{}{}:
+	default:
+	}
+}
+func (m *Manager) Enqueue(in RawInput) error {
+	if _, _, _, err := metadata(in.Nights); err != nil {
+		return err
+	}
+	data, err := json.Marshal(in)
+	if err != nil {
+		return errors.New("Could not prepare upload queue.")
+	}
+	var copyInput RawInput
+	_ = json.Unmarshal(data, &copyInput)
+	h := sha256.Sum256(data)
+	id := hex.EncodeToString(h[:])
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.closed {
+		return errors.New("Application is closing.")
+	}
+	if !m.transport.Linked() {
+		return errors.New("Link this app before uploading.")
+	}
+	if !m.enabledLocked() {
+		return errors.New("Uploads are off in Settings.")
+	}
+	for _, j := range m.state.Jobs {
+		if j.ID == id {
+			return nil
+		}
+	}
+	if len(m.state.Jobs) >= 20 {
+		return errors.New("Upload queue is full. Keep the local files and retry later.")
+	}
+	s := m.state
+	s.Jobs = append(append([]queued(nil), s.Jobs...), queued{id, copyInput})
+	if err = m.saveLocked(s); err != nil {
+		return err
+	}
+	m.status.Message = "Waiting for the combat log to be quiet for five minutes."
+	m.wakeLocked()
+	return nil
+}
+func (m *Manager) Start() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.closed || m.started {
+		return
+	}
+	m.started = true
+	m.wg.Add(1)
+	go m.loop()
+	m.wakeLocked()
+}
+func (m *Manager) Close() {
+	m.mu.Lock()
+	m.closed = true
+	m.cancel()
+	if m.active != nil {
+		m.active()
+	}
+	m.mu.Unlock()
+	m.wg.Wait()
+}
+func quietInput(in RawInput) error {
+	_, source, _, err := metadata(in.Nights)
+	if err != nil {
+		return err
+	}
+	st, err := os.Lstat(in.Path)
+	if err != nil || !st.Mode().IsRegular() || time.Since(st.ModTime()) < QuietPeriod {
+		return errors.New("Combat log is still being written. Wait until it has been quiet for five minutes.")
+	}
+	if st.Size() != source.Bytes {
+		return errors.New("Combat log changed. Score it again before uploading.")
+	}
+	return nil
+}
+
+func (m *Manager) loop() {
+	defer m.wg.Done()
+	timer := time.NewTimer(time.Hour)
+	timer.Stop()
+	defer timer.Stop()
+	delay := time.Minute
+	for {
+		select {
+		case <-m.ctx.Done():
+			return
+		case <-m.kick:
+		case <-timer.C:
+		}
+		// An opt-out cancels and gates all future site requests, including /me.
+		m.mu.Lock()
+		if m.closed || !m.enabledLocked() || !m.transport.Linked() || (len(m.state.Jobs) == 0 && m.status.Role != "") {
+			m.mu.Unlock()
+			continue
+		}
+		ctx, cancel := context.WithCancel(m.ctx)
+		m.active = cancel
+		m.status.Busy = true
+		m.status.Revision++
+		var job *queued
+		if len(m.state.Jobs) > 0 {
+			j := m.state.Jobs[0]
+			job = &j
+		}
+		m.mu.Unlock()
+		identity, err := m.transport.Me(ctx)
+		var nightErr error
+		if err == nil && job != nil {
+			err = quietInput(job.Input)
+		}
+		if err == nil && job != nil {
+			for _, night := range job.Input.Nights {
+				if ctx.Err() != nil {
+					err = ctx.Err()
+					break
+				}
+				_, e := m.transport.UploadNight(ctx, night)
+				if e != nil {
+					nightErr = e
+				}
+			}
+			// The site alone decides night-file permission. A member's 403 must not
+			// discard a permitted raw upload or turn the local log into a cleanup target.
+			if err == nil {
+				err = m.transport.UploadRaw(ctx, job.Input)
+			}
+		}
+		cancel()
+		m.mu.Lock()
+		m.active = nil
+		m.status.Busy = false
+		m.status.Revision++
+		if m.closed {
+			m.mu.Unlock()
+			return
+		}
+		if !m.enabledLocked() {
+			m.mu.Unlock()
+			continue
+		}
+		if err == nil {
+			m.status.Role = identity.Role
+			m.status.IsOfficer = identity.IsOfficer
+			if job != nil {
+				s := m.state
+				s.Jobs = append([]queued(nil), s.Jobs[1:]...)
+				if e := m.saveLocked(s); e != nil {
+					err = e
+				} else {
+					m.status.Message = "Raw combat log uploaded and confirmed. The local file is kept."
+					if nightErr != nil {
+						m.status.Message += " Night file: " + nightErr.Error()
+					}
+				}
+			} else {
+				m.status.Message = "Linked to relaxbro.app. Finished logs upload when a written night file is available."
+			}
+		}
+		if err != nil {
+			m.status.Message = err.Error()
+			var r *Refusal
+			// Permission/format refusals require user action. Transient failures and
+			// files that are still changing retry with a bounded, non-busy backoff.
+			if !errors.As(err, &r) || retryable(err) {
+				timer.Reset(delay)
+				delay *= 2
+				if delay > 30*time.Minute {
+					delay = 30 * time.Minute
+				}
+			}
+		} else {
+			delay = time.Minute
+			if len(m.state.Jobs) > 0 {
+				m.wakeLocked()
+			}
+		}
+		m.mu.Unlock()
+	}
+}
