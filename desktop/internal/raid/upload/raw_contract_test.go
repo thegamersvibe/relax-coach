@@ -35,6 +35,7 @@ type rawContractFake struct {
 	abandoned, abandonFailure                   bool
 	abandons                                    int
 	confirmError                                string
+	quota                                       bool
 	calls                                       []string
 	puts, confirms                              []int
 	starts                                      int
@@ -179,6 +180,10 @@ func (f *rawContractFake) serve(w http.ResponseWriter, r *http.Request) {
 				refuse(400, "invalid_manifest")
 				return
 			}
+		}
+		if f.quota {
+			refuse(429, "quota_exceeded")
+			return
 		}
 		if f.abandoned {
 			refuse(409, "upload_conflict")

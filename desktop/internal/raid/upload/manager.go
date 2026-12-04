@@ -36,10 +36,11 @@ type queued struct {
 	Failures int  `json:"failures,omitempty"`
 }
 type uploadState struct {
-	Enabled    *bool    `json:"enabled,omitempty"`
-	NoticeSeen bool     `json:"noticeSeen"`
-	Jobs       []queued `json:"jobs"`
-	Abandon    []string `json:"abandon,omitempty"`
+	Enabled    *bool     `json:"enabled,omitempty"`
+	NoticeSeen bool      `json:"noticeSeen"`
+	Jobs       []queued  `json:"jobs"`
+	Abandon    []string  `json:"abandon,omitempty"`
+	QuotaUntil time.Time `json:"quotaUntil,omitempty"`
 }
 type Manager struct {
 	mu              sync.Mutex
@@ -54,11 +55,12 @@ type Manager struct {
 	kick            chan struct{}
 	started, closed bool
 	wg              sync.WaitGroup
+	now             func() time.Time
 }
 
 func NewManager(dir string, t Transport) (*Manager, error) {
 	ctx, cancel := context.WithCancel(context.Background())
-	m := &Manager{dir: dir, transport: t, ctx: ctx, cancel: cancel, kick: make(chan struct{}, 1)}
+	m := &Manager{dir: dir, transport: t, ctx: ctx, cancel: cancel, kick: make(chan struct{}, 1), now: time.Now}
 	p := filepath.Join(dir, "upload-state.json")
 	st, err := os.Lstat(p)
 	if err == nil {
@@ -120,6 +122,9 @@ func (m *Manager) Status() Status {
 	s.Linked = m.transport.Linked()
 	s.Enabled = m.enabledLocked()
 	s.Pending = len(m.state.Jobs)
+	if s.Enabled && m.now().Before(m.state.QuotaUntil) {
+		s.Message = QuotaNotice
+	}
 	return s
 }
 func (m *Manager) TakeNotice() (string, error) {
@@ -296,6 +301,12 @@ func (m *Manager) loop() {
 			m.mu.Unlock()
 			continue
 		}
+		if remaining := m.state.QuotaUntil.Sub(m.now()); remaining > 0 {
+			m.status.Message = QuotaNotice
+			timer.Reset(remaining)
+			m.mu.Unlock()
+			continue
+		}
 		ctx, cancel := context.WithCancel(m.ctx)
 		m.active = cancel
 		m.status.Busy = true
@@ -318,6 +329,10 @@ func (m *Manager) loop() {
 					break
 				}
 				_, e := m.transport.UploadNight(ctx, night)
+				if quotaExceeded(e) {
+					err = e
+					break
+				}
 				if e != nil && !retryable(nightErr) {
 					nightErr = e
 				}
@@ -379,6 +394,18 @@ func (m *Manager) loop() {
 		}
 		if err != nil {
 			m.status.Message = err.Error()
+			if quotaExceeded(err) {
+				s := m.state
+				s.QuotaUntil = m.now().Add(QuotaBackoff)
+				if e := m.saveLocked(s); e != nil {
+					// Retain the in-memory gate even if persistence fails.
+					m.state.QuotaUntil = s.QuotaUntil
+					m.status.Message = QuotaNotice + " " + e.Error()
+				}
+				timer.Reset(QuotaBackoff)
+				m.mu.Unlock()
+				continue
+			}
 			if job != nil && (errors.Is(err, errSourceUnavailable) || rawErr != nil) {
 				if m.failedJobLocked(*job, err) {
 					timer.Stop()

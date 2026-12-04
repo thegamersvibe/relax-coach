@@ -21,6 +21,9 @@ import (
 
 const SiteURL = "https://relaxbro.app"
 
+const QuotaNotice = "The guild site's upload limit is reached for today; Relax Coach will try again later."
+const QuotaBackoff = 6 * time.Hour
+
 var errSourceUnavailable = errors.New("Combat log is unavailable. This upload has stopped; local files are kept.")
 
 // Refusal retains machine codes, never provider text, URLs or credentials.
@@ -47,6 +50,8 @@ func (r *Refusal) Error() string {
 func AsRefusal(err error, target **Refusal) bool { return errors.As(err, target) }
 func refusalText(code string) string {
 	switch code {
+	case "quota_exceeded":
+		return QuotaNotice
 	case "unauthorized", "revoked":
 		return "The site link is not accepted. Link this app again."
 	case "not_member":
@@ -80,7 +85,7 @@ var knownCodes = map[string]bool{
 	"content_hash_mismatch": true, "night_id_mismatch": true, "invalid_manifest": true, "invalid_control": true,
 	"part_hash_mismatch": true, "raw_size_mismatch": true, "raw_hash_mismatch": true, "parts_pending": true,
 	"upload_conflict": true, "invalid_part": true, "object_missing": true, "not_ready": true, "sources_changed": true,
-	"revision_mismatch": true, "invalid_action": true,
+	"revision_mismatch": true, "invalid_action": true, "quota_exceeded": true, "invalid_checkpoint": true,
 }
 
 func safeCode(s string) string {
@@ -196,9 +201,14 @@ func terminalRawFailure(err error) bool {
 	return errors.As(err, &r) && !retryable(err)
 }
 
+func quotaExceeded(err error) bool {
+	var r *Refusal
+	return errors.As(err, &r) && r.Status == 429 && r.Code == "quota_exceeded"
+}
+
 func retryable(err error) bool {
 	var r *Refusal
-	return errors.As(err, &r) && (r.Status == 429 || r.Status >= 500 || r.Code == "network")
+	return !quotaExceeded(err) && errors.As(err, &r) && (r.Status == 429 || r.Status >= 500 || r.Code == "network")
 }
 
 // request retries only idempotent control requests when requested. Link poll
