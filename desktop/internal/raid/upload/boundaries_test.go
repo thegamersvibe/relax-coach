@@ -13,8 +13,10 @@ import (
 func TestManifestLimitsAndEmptyIdentity(t *testing.T) {
 	m := Manifest{FormatVersion: 1, RawHash: strings.Repeat("a", 64), RawBytes: RawMaxBytes, PartCount: 60, Logger: "Synthetic-Realm", NightIDs: []string{strings.Repeat("b", 64)}}
 	for i := 0; i < 60; i++ {
-		m.Parts = append(m.Parts, Digest{strings.Repeat("c", 64), PartMaxBytes})
+		m.Parts = append(m.Parts, PartDigest{Digest: Digest{strings.Repeat("c", 64), PartMaxBytes}, RawSHA256: strings.Repeat("d", 64), RawBytes: RawMaxBytes / 60})
 	}
+	m.Parts[len(m.Parts)-1].RawBytes += RawMaxBytes % 60
+	m.PartsDigest = orderedPartsDigest(m.Parts)
 	if !validManifest(m) {
 		t.Fatal("exact caps refused")
 	}
@@ -24,7 +26,7 @@ func TestManifestLimitsAndEmptyIdentity(t *testing.T) {
 	}{
 		{"raw over cap", func(m *Manifest) { m.RawBytes++ }},
 		{"61 parts", func(m *Manifest) { m.PartCount++; m.Parts = append(m.Parts, m.Parts[0]) }},
-		{"oversize part", func(m *Manifest) { m.Parts = append([]Digest(nil), m.Parts...); m.Parts[0].Bytes++ }},
+		{"oversize part", func(m *Manifest) { m.Parts = append([]PartDigest(nil), m.Parts...); m.Parts[0].Bytes++ }},
 		{"no night", func(m *Manifest) { m.NightIDs = nil }},
 		{"empty night hash", func(m *Manifest) { m.NightIDs = []string{EmptyHash} }},
 		{"empty raw hash", func(m *Manifest) { m.RawHash = EmptyHash }},

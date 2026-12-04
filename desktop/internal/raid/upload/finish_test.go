@@ -81,9 +81,10 @@ func manyPreparedParts(t *testing.T, n int) (RawInput, *Prepared) {
 			t.Fatal(err)
 		}
 		p.parts = append(p.parts, path)
-		p.Manifest.Parts = append(p.Manifest.Parts, Digest{sum(gz), int64(len(gz))})
+		p.Manifest.Parts = append(p.Manifest.Parts, fixturePartDigest(chunk, gz))
 	}
 	p.Manifest.PartCount = n
+	p.Manifest.PartsDigest = orderedPartsDigest(p.Manifest.Parts)
 	return in, p
 }
 

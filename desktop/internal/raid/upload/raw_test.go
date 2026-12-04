@@ -141,9 +141,10 @@ func TestRawResumeAndFreshAttemptOnMismatch(t *testing.T) {
 			t.Fatal(err)
 		}
 		p.parts = append(p.parts, path)
-		p.Manifest.Parts = append(p.Manifest.Parts, Digest{sum(compressed), int64(len(compressed))})
+		p.Manifest.Parts = append(p.Manifest.Parts, fixturePartDigest(b, compressed))
 	}
 	p.Manifest.PartCount = 2
+	p.Manifest.PartsDigest = orderedPartsDigest(p.Manifest.Parts)
 	c, _ := testClient(t, func(http.ResponseWriter, *http.Request) { t.Error("unexpected site route") })
 	_ = c.saveToken(testToken)
 	fake := newAttemptFake(t, p.Manifest)

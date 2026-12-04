@@ -119,6 +119,7 @@ var knownCodes = map[string]bool{
 	"object_size_mismatch": true, "invalid_utf8": true, "invalid_schema": true, "noncanonical_json": true,
 	"content_hash_mismatch": true, "night_id_mismatch": true, "invalid_manifest": true, "invalid_control": true,
 	"part_hash_mismatch": true, "raw_size_mismatch": true, "raw_hash_mismatch": true, "parts_pending": true,
+	"raw_part_size_mismatch": true, "raw_part_hash_mismatch": true,
 	"upload_conflict": true, "invalid_part": true, "object_missing": true, "not_ready": true, "sources_changed": true,
 	"revision_mismatch": true, "invalid_action": true, "quota_exceeded": true, "invalid_checkpoint": true,
 }

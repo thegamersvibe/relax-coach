@@ -34,14 +34,24 @@ type Digest struct {
 	SHA256 string `json:"sha256"`
 	Bytes  int64  `json:"bytes"`
 }
+
+// PartDigest binds both the immutable compressed object and its raw bytes.
+// Keep Digest separate: night sourceLog still has only sha256 and bytes.
+type PartDigest struct {
+	Digest
+	RawSHA256 string `json:"rawSha256"`
+	RawBytes  int64  `json:"rawBytes"`
+}
+
 type Manifest struct {
-	FormatVersion int      `json:"formatVersion"`
-	RawHash       string   `json:"rawHash"`
-	RawBytes      int64    `json:"rawBytes"`
-	PartCount     int      `json:"partCount"`
-	Parts         []Digest `json:"parts"`
-	NightIDs      []string `json:"nightIds"`
-	Logger        string   `json:"logger"`
+	FormatVersion int          `json:"formatVersion"`
+	RawHash       string       `json:"rawHash"`
+	RawBytes      int64        `json:"rawBytes"`
+	PartCount     int          `json:"partCount"`
+	Parts         []PartDigest `json:"parts"`
+	PartsDigest   string       `json:"partsDigest"`
+	NightIDs      []string     `json:"nightIds"`
+	Logger        string       `json:"logger"`
 }
 
 // Boundaries are optional raw line-boundary offsets from the existing parser.
@@ -209,8 +219,8 @@ func Prepare(ctx context.Context, dir string, in RawInput, now time.Time) (p *Pr
 	rawHash := sha256.New()
 	rawBytes := int64(0)
 	var part *os.File
-	var partHash hash.Hash
-	var partBytes int64
+	var partHash, partRawHash hash.Hash
+	var partBytes, partRawBytes int64
 	defer func() {
 		if part != nil {
 			_ = part.Close()
@@ -224,7 +234,10 @@ func Prepare(ctx context.Context, dir string, in RawInput, now time.Time) (p *Pr
 			return e
 		}
 		part = nil
-		p.Manifest.Parts = append(p.Manifest.Parts, Digest{hex.EncodeToString(partHash.Sum(nil)), partBytes})
+		p.Manifest.Parts = append(p.Manifest.Parts, PartDigest{
+			Digest:    Digest{hex.EncodeToString(partHash.Sum(nil)), partBytes},
+			RawSHA256: hex.EncodeToString(partRawHash.Sum(nil)), RawBytes: partRawBytes,
+		})
 		return nil
 	}
 	writeMember := func(raw []byte) error {
@@ -255,11 +268,15 @@ func Prepare(ctx context.Context, dir string, in RawInput, now time.Time) (p *Pr
 				return e
 			}
 			p.parts = append(p.parts, name)
-			partHash = sha256.New()
-			partBytes = 0
+			partHash, partRawHash = sha256.New(), sha256.New()
+			partBytes, partRawBytes = 0, 0
 		}
 		n, e := io.Copy(io.MultiWriter(part, partHash), &buf)
 		partBytes += n
+		if e == nil {
+			_, _ = partRawHash.Write(raw)
+			partRawBytes += int64(len(raw))
+		}
 		return e
 	}
 	r := bufio.NewReaderSize(contextReader{ctx, io.LimitReader(f, RawMaxBytes+1)}, limits.Reader)
@@ -309,6 +326,7 @@ func Prepare(ctx context.Context, dir string, in RawInput, now time.Time) (p *Pr
 	p.Manifest.RawHash = hex.EncodeToString(rawHash.Sum(nil))
 	p.Manifest.RawBytes = rawBytes
 	p.Manifest.PartCount = len(p.parts)
+	p.Manifest.PartsDigest = orderedPartsDigest(p.Manifest.Parts)
 	if p.Manifest.RawHash != source.SHA256 || rawBytes != source.Bytes {
 		return p, errors.New("Night file does not match this unchanged combat log. Score it again before uploading.")
 	}
@@ -320,6 +338,18 @@ func Prepare(ctx context.Context, dir string, in RawInput, now time.Time) (p *Pr
 	}
 	return p, nil
 }
+
+// Hash lowercase ASCII hex in part order, separated by LF, never a trailing LF.
+// This is not the whole-file rawHash; that identity is retained independently.
+func orderedPartsDigest(parts []PartDigest) string {
+	hashes := make([]string, len(parts))
+	for i, part := range parts {
+		hashes[i] = part.RawSHA256
+	}
+	h := sha256.Sum256([]byte(strings.Join(hashes, "\n")))
+	return hex.EncodeToString(h[:])
+}
+
 func (p *Prepared) verify(ctx context.Context) error {
 	h := sha256.New()
 	var count int64

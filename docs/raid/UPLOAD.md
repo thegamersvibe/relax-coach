@@ -64,7 +64,15 @@ not add automatic writer invocation; composition with R10 owns that call.
   parts are verified against the byte-exact whole raw log before any start call.
   No optional index or browse pack is produced here.
 - Start sends the manifest first: format version, raw SHA-256/length, part count,
-  each compressed part's SHA-256/length, nonempty night identities and logger.
+  each compressed part's `sha256`/`bytes` plus its decompressed `rawSha256`/
+  `rawBytes`, nonempty night identities and logger. Raw part identity is hashed
+  and counted while assigning complete gzip members to their 40 MiB parts.
+  The raw part lengths must sum to the whole-file `rawBytes`.
+- `partsDigest` is SHA-256 of the lowercase ASCII raw-part hashes in part order,
+  joined by `\n` with **no trailing newline**. It is not the whole-file hash.
+  The byte-exact `rawHash` stays the row key; the site merge worker must verify
+  that whole-file identity later. Finish checks each part's raw hash and length
+  before advancing its checkpoint. Neither digest replaces compressed hashes.
 - The site start response is authoritative on every restart. All parts appear
   with `state`: `confirmed` is skipped; `uploaded` is confirmed without a PUT or
   URL; `missing` is PUT with `Content-Type: application/gzip`, then confirmed.
@@ -85,7 +93,9 @@ not add automatic writer invocation; composition with R10 owns that call.
 
 ## Current site boundary and acceptance
 
-Raw transport is pinned to PR #4 plus PR #7 (W11), site commit `5c46811`.
+Raw transport follows PR #4 plus PR #7 (W11), starting from site commit
+`5c46811` and the approved subsequent per-part raw identity amendment. The
+updated site PR must be merged before this amended manifest is used.
 Night transport uses PR #2's empty `upload-url` POST, gzip PUT, receipt cookie
 and `{path}` confirmation. **That site's night routes still require a browser
 session, not a device token. W6 must add device admission before a linked app can
@@ -111,8 +121,9 @@ race tests and jsdom are not that proof.
   cleanup deadline, and safe failure logging without a retry loop. A local
   per-hash tombstone is written before sending. Repeated clicks/restarts cannot
   re-upload an abandoned hash. A locally confirmed complete raw is not abandoned.
-  A failed abandon can leave the site's pending row until its stale-input policy
-  applies; it does not delete objects or refund quota reservations.
+  Failed cleanup can leave a pending row and an occupied open-upload slot.
+  The site's six-hour stale-input readiness exclusion does not release that
+  slot. Abandon does not delete objects or refund daily quota reservations.
 - **Abandonment is terminal on W11.** An abandoned raw hash cannot be restarted,
   even after re-enabling uploads or re-scoring identical raw bytes. Stopped queue
   snapshots remain local but are not scheduled and do not block other ready
@@ -139,7 +150,7 @@ race tests and jsdom are not that proof.
   non-advancing responses**, **63 total finish calls**, or **one hour**, whichever
   comes first; advancing part checkpoints reset only the non-advancing counter.
   Exhaustion stops the job and schedules abandon. The queue remains durable
-  during verification, and the site owns the durable hash checkpoint.
+  during verification, and the site owns the durable part checkpoint.
 - `invalid_checkpoint` and other backend 5xx errors remain retryable without
   discarding immutable attempt keys. Raw start/confirm/success response shapes
   are otherwise unchanged. Worker `sourceResults`, receipt signing and worker

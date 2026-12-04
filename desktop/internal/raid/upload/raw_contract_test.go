@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-// Wire fixture pinned to site raidLogRoutes/Services at 5c46811. Unlike the
+// Wire fixture: site 5c46811 plus the approved raw-part-hash amendment. Unlike the
 // state-machine fake this accepts exactly the real control bodies. In particular
 // confirm does NOT accept an attemptId: path holds the server's attempt identity.
 type rawContractFake struct {
@@ -175,15 +175,23 @@ func (f *rawContractFake) serve(w http.ResponseWriter, r *http.Request) {
 			refuse(400, "no_boss_fight")
 			return
 		}
-		if len(body) != 7 || m.FormatVersion != 1 || m.RawHash == EmptyHash || len(m.RawHash) != 64 || m.RawBytes < 1 || m.RawBytes > 2147483648 || m.PartCount < 1 || m.PartCount > 60 || len(m.Parts) != m.PartCount {
+		if len(body) != 8 || m.FormatVersion != 1 || m.RawHash == EmptyHash || len(m.RawHash) != 64 || m.RawBytes < 1 || m.RawBytes > 2147483648 || m.PartCount < 1 || m.PartCount > 60 || len(m.Parts) != m.PartCount {
 			refuse(400, "invalid_manifest")
 			return
 		}
+		var rawBytes int64
+		rawHashes := make([]string, 0, len(m.Parts))
 		for _, d := range m.Parts {
-			if d.Bytes < 1 || d.Bytes > 41943040 || len(d.SHA256) != 64 {
+			if d.Bytes < 1 || d.Bytes > 41943040 || !hashPattern.MatchString(d.SHA256) || d.RawBytes < 1 || d.RawBytes > 2147483648 || !hashPattern.MatchString(d.RawSHA256) {
 				refuse(400, "invalid_manifest")
 				return
 			}
+			rawBytes += d.RawBytes
+			rawHashes = append(rawHashes, d.RawSHA256)
+		}
+		if rawBytes != m.RawBytes || m.PartsDigest != sum([]byte(strings.Join(rawHashes, "\n"))) {
+			refuse(400, "invalid_manifest")
+			return
 		}
 		if f.quota {
 			refuse(429, "quota_exceeded")
@@ -292,48 +300,60 @@ func (f *rawContractFake) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		f.finishes++
 		f.finishTimes = append(f.finishTimes, time.Now())
-		if f.finishPartBudget > 0 {
-			f.finishVerified += f.finishPartBudget
+		if f.finishes > f.finishYields {
+			end := f.manifest.PartCount
+			if f.finishPartBudget > 0 && f.finishVerified+f.finishPartBudget < end {
+				end = f.finishVerified + f.finishPartBudget
+			}
+			for f.finishVerified < end {
+				i := f.finishVerified
+				d := f.manifest.Parts[i]
+				z, err := gzip.NewReader(bytes.NewReader(f.objects[f.keys[i]]))
+				if err != nil {
+					refuse(400, "invalid_gzip")
+					return
+				}
+				raw, err := io.ReadAll(io.LimitReader(z, d.RawBytes+1))
+				_ = z.Close()
+				code := ""
+				if err != nil {
+					code = "invalid_gzip"
+				} else if int64(len(raw)) != d.RawBytes {
+					code = "raw_part_size_mismatch"
+				} else if sum(raw) != d.RawSHA256 {
+					code = "raw_part_hash_mismatch"
+				}
+				if code != "" {
+					// Retire only the rejected attempt; keep Storage and checkpoints.
+					f.generation[i]++
+					f.keys[i] = f.key(i)
+					kept := f.confirmed[:0]
+					for _, part := range f.confirmed {
+						if part != i {
+							kept = append(kept, part)
+						}
+					}
+					f.confirmed = kept
+					refuse(400, code)
+					return
+				}
+				f.finishVerified++
+			}
 		}
-		if f.finishes <= f.finishYields || f.finishPartBudget > 0 && f.finishVerified < f.manifest.PartCount {
+		if f.finishes <= f.finishYields || f.finishVerified < f.manifest.PartCount {
 			v := map[string]any{"error": "try_again", "retry": true, "message": "try again"}
 			if !f.omitProgress {
 				var verifiedBytes int64
-				for _, key := range f.keys[:f.finishVerified] {
-					z, e := gzip.NewReader(bytes.NewReader(f.objects[key]))
-					if e != nil {
-						f.t.Fatal(e)
-					}
-					n, e := io.Copy(io.Discard, z)
-					_ = z.Close()
-					if e != nil {
-						f.t.Fatal(e)
-					}
-					verifiedBytes += n
+				for _, d := range f.manifest.Parts[:f.finishVerified] {
+					verifiedBytes += d.RawBytes
 				}
 				v["progress"] = map[string]any{"verifiedParts": f.finishVerified, "totalParts": f.manifest.PartCount, "verifiedRawBytes": verifiedBytes}
 			}
 			reply(w, 503, v)
 			return
 		}
-		var raw bytes.Buffer
-		for _, key := range f.keys {
-			z, err := gzip.NewReader(bytes.NewReader(f.objects[key]))
-			if err != nil {
-				f.t.Error(err)
-				return
-			}
-			_, err = io.Copy(&raw, z)
-			_ = z.Close()
-			if err != nil {
-				f.t.Error(err)
-				return
-			}
-		}
-		if sum(raw.Bytes()) != hash || int64(raw.Len()) != f.manifest.RawBytes {
-			refuse(400, "raw_hash_mismatch")
-			return
-		}
+		// Whole-file rawHash remains the row identity, checked by the merge worker.
+		// Finish verifies only the declared ordered part identities and lengths.
 		f.complete = true
 		reply(w, 200, f.summary())
 	default:
@@ -366,9 +386,10 @@ func twoParts(t *testing.T) (RawInput, *Prepared) {
 			t.Fatal(err)
 		}
 		p.parts = append(p.parts, name)
-		p.Manifest.Parts = append(p.Manifest.Parts, Digest{sum(gz), int64(len(gz))})
+		p.Manifest.Parts = append(p.Manifest.Parts, fixturePartDigest(b, gz))
 	}
 	p.Manifest.PartCount = 2
+	p.Manifest.PartsDigest = orderedPartsDigest(p.Manifest.Parts)
 	return in, p
 }
 func TestRawHTTPResumeAndMismatchExactContract(t *testing.T) {
@@ -480,9 +501,10 @@ func TestRawMixedStateResumeAndCompleteStart(t *testing.T) {
 			t.Fatal(err)
 		}
 		p.parts = append(p.parts, name)
-		p.Manifest.Parts = append(p.Manifest.Parts, Digest{sum(gz), int64(len(gz))})
+		p.Manifest.Parts = append(p.Manifest.Parts, fixturePartDigest(raw, gz))
 	}
 	p.Manifest.PartCount = len(chunks)
+	p.Manifest.PartsDigest = orderedPartsDigest(p.Manifest.Parts)
 	c, f := newRawContract(t)
 	_ = c.saveToken(testToken)
 	f.interrupt = 1

@@ -86,7 +86,7 @@ func TestPrepareManifestAndIndependentMembers(t *testing.T) {
 	wire, _ := json.Marshal(m)
 	var keys map[string]any
 	_ = json.Unmarshal(wire, &keys)
-	if len(keys) != 7 {
+	if len(keys) != 8 {
 		t.Fatalf("unexpected manifest fields %s", wire)
 	}
 }

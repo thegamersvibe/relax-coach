@@ -64,12 +64,14 @@ func validManifest(m Manifest) bool {
 		}
 		ids[id] = true
 	}
+	var rawBytes int64
 	for _, p := range m.Parts {
-		if !hashPattern.MatchString(p.SHA256) || p.Bytes < 1 || p.Bytes > PartMaxBytes {
+		if !hashPattern.MatchString(p.SHA256) || p.Bytes < 1 || p.Bytes > PartMaxBytes || !hashPattern.MatchString(p.RawSHA256) || p.RawBytes < 1 || p.RawBytes > RawMaxBytes {
 			return false
 		}
+		rawBytes += p.RawBytes
 	}
-	return true
+	return rawBytes == m.RawBytes && m.PartsDigest == orderedPartsDigest(m.Parts)
 }
 func (c *Client) record(s rawSummary) error {
 	data, _ := json.Marshal(s)
