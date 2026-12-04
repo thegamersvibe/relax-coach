@@ -314,6 +314,7 @@ func (m *Manager) loop() {
 		job := m.nextJobLocked()
 		if job != nil {
 			m.activeID = job.ID
+			ctx = m.progressContext(ctx, job.ID)
 		}
 		m.mu.Unlock()
 		identity, meErr := m.transport.Me(ctx)

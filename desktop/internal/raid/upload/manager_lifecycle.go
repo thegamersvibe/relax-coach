@@ -7,6 +7,17 @@ import (
 	"time"
 )
 
+func (m *Manager) progressContext(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, finishProgressKey{}, func(progress FinishProgress) {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		if !m.closed && m.enabledLocked() && m.activeID == id && ctx.Err() == nil {
+			m.status.Message = progress.text()
+			m.status.Revision++
+		}
+	})
+}
+
 func (m *Manager) nextJobLocked() *queued {
 	for _, job := range m.state.Jobs {
 		if !job.Stopped {

@@ -180,7 +180,7 @@ func (c *Client) transfer(ctx context.Context, p *Prepared, remote rawRemote) er
 	if err = p.Unchanged(time.Now()); err != nil {
 		return err
 	}
-	done, err := remote.finish(ctx, m.RawHash)
+	done, err := c.finishRaw(ctx, p, remote)
 	if err != nil {
 		return err
 	}

@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -24,13 +25,31 @@ const SiteURL = "https://relaxbro.app"
 const QuotaNotice = "The guild site's upload limit is reached for today; Relax Coach will try again later."
 const QuotaBackoff = 6 * time.Hour
 
+var errFinishExhausted = errors.New("The guild site could not finish verifying this combat log within the retry limit.")
+
 var errSourceUnavailable = errors.New("Combat log is unavailable. This upload has stopped; local files are kept.")
 
 // Refusal retains machine codes, never provider text, URLs or credentials.
 type Refusal struct {
-	Status int
-	Code   string
-	Codes  []string
+	Status   int
+	Code     string
+	Codes    []string
+	Retry    bool
+	Progress *FinishProgress
+}
+
+// FinishProgress contains only the site's bounded raw-part checkpoint counters.
+type FinishProgress struct {
+	VerifiedParts    int   `json:"verifiedParts"`
+	TotalParts       int   `json:"totalParts"`
+	VerifiedRawBytes int64 `json:"verifiedRawBytes"`
+}
+
+func (p FinishProgress) valid() bool {
+	return p.TotalParts > 0 && p.TotalParts <= MaxParts && p.VerifiedParts >= 0 && p.VerifiedParts <= p.TotalParts && p.VerifiedRawBytes >= 0 && p.VerifiedRawBytes <= RawMaxBytes
+}
+func (p FinishProgress) text() string {
+	return fmt.Sprintf("Verifying combat log: %d of %d parts (%d bytes).", p.VerifiedParts, p.TotalParts, p.VerifiedRawBytes)
 }
 
 func (r *Refusal) Error() string {
@@ -194,7 +213,7 @@ func pause(ctx context.Context, d time.Duration) error {
 	}
 }
 func terminalRawFailure(err error) bool {
-	if errors.Is(err, ErrRawAbandoned) || errors.Is(err, errSourceUnavailable) {
+	if errors.Is(err, ErrRawAbandoned) || errors.Is(err, errSourceUnavailable) || errors.Is(err, errFinishExhausted) {
 		return true
 	}
 	var r *Refusal
@@ -279,15 +298,21 @@ func decodeResponse(res *http.Response, out any) error {
 	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		var v struct {
-			Error    string   `json:"error"`
-			Refusals []string `json:"refusals"`
+			Error    string          `json:"error"`
+			Refusals []string        `json:"refusals"`
+			Retry    bool            `json:"retry"`
+			Progress *FinishProgress `json:"progress"`
 		}
 		_ = json.Unmarshal(b, &v)
 		codes := []string{}
 		for _, s := range v.Refusals {
 			codes = append(codes, safeCode(s))
 		}
-		return &Refusal{Status: res.StatusCode, Code: safeCode(v.Error), Codes: codes}
+		r := &Refusal{Status: res.StatusCode, Code: safeCode(v.Error), Codes: codes, Retry: v.Retry}
+		if r.Status == 503 && r.Code == "try_again" && r.Retry && v.Progress != nil && v.Progress.valid() {
+			r.Progress = v.Progress
+		}
+		return r
 	}
 	if out != nil && json.Unmarshal(b, out) != nil {
 		return &Refusal{Code: "unexpected_response"}

@@ -36,6 +36,9 @@ type rawContractFake struct {
 	abandons                                    int
 	confirmError                                string
 	quota                                       bool
+	finishYields, finishes                      int
+	omitProgress                                bool
+	finishPartBudget, finishVerified            int
 	calls                                       []string
 	puts, confirms                              []int
 	starts                                      int
@@ -284,6 +287,31 @@ func (f *rawContractFake) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		if len(f.confirmed) != len(f.keys) {
 			refuse(409, "parts_pending")
+			return
+		}
+		f.finishes++
+		if f.finishPartBudget > 0 {
+			f.finishVerified += f.finishPartBudget
+		}
+		if f.finishes <= f.finishYields || f.finishPartBudget > 0 && f.finishVerified < f.manifest.PartCount {
+			v := map[string]any{"error": "try_again", "retry": true, "message": "try again"}
+			if !f.omitProgress {
+				var verifiedBytes int64
+				for _, key := range f.keys[:f.finishVerified] {
+					z, e := gzip.NewReader(bytes.NewReader(f.objects[key]))
+					if e != nil {
+						f.t.Fatal(e)
+					}
+					n, e := io.Copy(io.Discard, z)
+					_ = z.Close()
+					if e != nil {
+						f.t.Fatal(e)
+					}
+					verifiedBytes += n
+				}
+				v["progress"] = map[string]any{"verifiedParts": f.finishVerified, "totalParts": f.manifest.PartCount, "verifiedRawBytes": verifiedBytes}
+			}
+			reply(w, 503, v)
 			return
 		}
 		var raw bytes.Buffer
