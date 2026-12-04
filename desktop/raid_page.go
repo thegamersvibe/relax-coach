@@ -53,7 +53,93 @@ func buildRaidPage(run fights.Run, parsed logfmt.ParseReport, save []byte, c cfg
 }
 
 func buildRaidPageWithOfficer(run fights.Run, parsed logfmt.ParseReport, save []byte, c cfg.Config, officerPath string) (raidPageModel, error) {
-	p := raidPageModel{Parsed: parsed, Title: fmt.Sprintf("Unlisted instance %d", run.InstanceID), Date: time.UnixMilli(run.StartMs).UTC().Format("2 Jan 2006"), Logger: run.Logger.Name, Duration: (time.Duration(run.EndMs-run.StartMs) * time.Millisecond).String(), ConfigVersion: c.Scoring.Version, LogStatus: "complete", Dungeon: run.Kind == model.RunDungeon, Players: len(run.Roster)}
+	b := newRaidPageBuilder(run, func(i int) (int8, bool) {
+		if len(run.Fights[i].Events) == 0 {
+			return 0, false
+		}
+		return run.Fights[i].Events[0].OffsetH, true
+	}, save, c)
+	for _, f := range run.Fights {
+		if err := b.fight(f, run.EndMs); err != nil {
+			return raidPageModel{}, err
+		}
+	}
+	return b.page(run, parsed, officerPath)
+}
+
+// raidPageBuilder builds one run's page a fight at a time, so a streamed read
+// can drop each fight's events once its deaths and scores are taken. It is
+// seeded with the run's final fight metadata; fight must then see each fight
+// with its events in run order, and page takes the run's final Result.
+type raidPageBuilder struct {
+	p       raidPageModel
+	c       cfg.Config
+	prep    raidPrepResult
+	prepErr error // reported by page, after every fight's deaths, as before
+	night   *score.Night
+}
+
+func newRaidPageBuilder(run fights.Run, offsetH func(int) (int8, bool), save []byte, c cfg.Config) *raidPageBuilder {
+	b := &raidPageBuilder{c: c}
+	b.prep, b.prepErr = raidPrep(save, run.Fights, offsetH)
+	if b.prepErr == nil {
+		b.night = score.NewNight(run.Fights, b.prep.Reports, c)
+	}
+	return b
+}
+
+func (b *raidPageBuilder) fight(f model.Fight, runEndMs int64) error {
+	p, c := &b.p, b.c
+	if f.Boss {
+		p.Bosses++
+		if f.Success.Present && f.Success.V == 1 {
+			p.Kills++
+		}
+		if f.Success.Present && f.Success.V == 0 {
+			p.WipePulls++
+		}
+	} else {
+		p.Trash++
+	}
+	ds, wipes, excluded, err := death.Review(f, runEndMs, c)
+	if err != nil {
+		return err
+	}
+	rows := raidDeathRows(f, ds, c)
+	p.Deaths = append(p.Deaths, rows...)
+	p.Excluded += excluded
+	for _, wipe := range wipes {
+		v := raidWipeView{Number: len(p.Wipes) + 1, Fight: f.Name, Duration: "unknown duration"}
+		if f.DurationMs.Present {
+			v.Duration = (time.Duration(f.DurationMs.V) * time.Millisecond).String()
+		}
+		if wipe.FirstDeath >= 0 && wipe.FirstDeath < len(rows) {
+			v.First = rows[wipe.FirstDeath]
+			v.HasFirst = true
+		}
+		if c.Scoring.Death.SummaryWindowMs != nil {
+			v.Window = (time.Duration(*c.Scoring.Death.SummaryWindowMs) * time.Millisecond).String()
+		}
+		for _, i := range wipe.Following {
+			v.Following = append(v.Following, rows[i])
+		}
+		p.Wipes = append(p.Wipes, v)
+	}
+	if b.night != nil {
+		// Scoring counts only deaths carrying this fight's ID.
+		b.night.Fight(f, ds)
+	}
+	return nil
+}
+
+func (b *raidPageBuilder) page(run fights.Run, parsed logfmt.ParseReport, officerPath string) (raidPageModel, error) {
+	if b.prepErr != nil {
+		return raidPageModel{}, b.prepErr
+	}
+	c, p := b.c, b.p
+	p.Parsed, p.Title, p.Date, p.Logger = parsed, fmt.Sprintf("Unlisted instance %d", run.InstanceID), time.UnixMilli(run.StartMs).UTC().Format("2 Jan 2006"), run.Logger.Name
+	p.Duration, p.ConfigVersion, p.LogStatus = (time.Duration(run.EndMs-run.StartMs) * time.Millisecond).String(), c.Scoring.Version, "complete"
+	p.Dungeon, p.Players = run.Kind == model.RunDungeon, len(run.Roster)
 	if run.Kind == model.RunDungeon {
 		p.NonRaidLabel = "Dungeon run"
 	} else if run.Kind != model.RunRaid {
@@ -72,49 +158,8 @@ func buildRaidPageWithOfficer(run fights.Run, parsed logfmt.ParseReport, save []
 			p.LogStatus = "incomplete: skipped log lines"
 		}
 	}
-	var deaths []model.Death
-	for _, f := range run.Fights {
-		if f.Boss {
-			p.Bosses++
-			if f.Success.Present && f.Success.V == 1 {
-				p.Kills++
-			}
-			if f.Success.Present && f.Success.V == 0 {
-				p.WipePulls++
-			}
-		} else {
-			p.Trash++
-		}
-		ds, wipes, excluded, err := death.Review(f, run.EndMs, c)
-		if err != nil {
-			return raidPageModel{}, err
-		}
-		deaths = append(deaths, ds...)
-		rows := raidDeathRows(f, ds, c)
-		p.Deaths = append(p.Deaths, rows...)
-		p.Excluded += excluded
-		for _, wipe := range wipes {
-			v := raidWipeView{Number: len(p.Wipes) + 1, Fight: f.Name, Duration: "unknown duration"}
-			if f.DurationMs.Present {
-				v.Duration = (time.Duration(f.DurationMs.V) * time.Millisecond).String()
-			}
-			if wipe.FirstDeath >= 0 && wipe.FirstDeath < len(rows) {
-				v.First = rows[wipe.FirstDeath]
-				v.HasFirst = true
-			}
-			if c.Scoring.Death.SummaryWindowMs != nil {
-				v.Window = (time.Duration(*c.Scoring.Death.SummaryWindowMs) * time.Millisecond).String()
-			}
-			for _, i := range wipe.Following {
-				v.Following = append(v.Following, rows[i])
-			}
-			p.Wipes = append(p.Wipes, v)
-		}
-	}
-	prep, err := raidPrepScores(save, run.Fights, deaths, c)
-	if err != nil {
-		return raidPageModel{}, err
-	}
+	prep := b.prep
+	prep.Scores = b.night.Result()
 	if officerPath != "" {
 		report, err := raidComparisonFile(officerPath, prep.Scores, run, c)
 		if err != nil {

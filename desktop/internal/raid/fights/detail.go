@@ -29,6 +29,7 @@ type Detail struct {
 	// means inference ran but evidence was insufficient; no role is guessed.
 	RolesComputed          bool
 	Offset, Len            int64
+	OffsetH                int8 // first event's clock offset, kept in index mode
 	LowConfidence          bool
 	UnscoredReason         string
 	Specs                  map[string]string

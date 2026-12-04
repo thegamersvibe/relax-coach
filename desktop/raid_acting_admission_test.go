@@ -141,7 +141,7 @@ func TestRaidDecodedAbsorbCasterAdmission(t *testing.T) {
 			if len(report.Skipped) != 0 || casters != 1 {
 				t.Fatalf("fixture skipped=%v casterEvents=%d", report.Skipped, casters)
 			}
-			pages, err := readRaidPages(bytes.NewReader(raw.Bytes()), nil, c)
+			pages, err := readRaidPagesChecked(t, raw.Bytes(), nil, c)
 			if err != nil || len(pages) != 1 {
 				t.Fatalf("pages=%d err=%v", len(pages), err)
 			}

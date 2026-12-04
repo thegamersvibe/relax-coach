@@ -137,7 +137,10 @@ func (s *actorIndex) finish(r *Run, facts []fightFacts, p Params) {
 		s.project(f, fact.touched, resolved)
 		if !maps.Equal(old, f.Owners) {
 			f.BossUnits = nil
-			if fact.selected {
+			if fact.selected && p.stream.streaming() {
+				// Stream projected this fight with the first pass's final owners.
+				p.stream.fail(errChangedBetweenPasses)
+			} else if fact.selected {
 				selectBosses(f, p)
 				f.Roles = map[string]string{}
 				*d = makeDetail(*f, p)

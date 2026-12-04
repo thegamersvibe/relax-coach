@@ -32,7 +32,13 @@ func Read(raw io.Reader, decode Decoder, p Params) (Result, error) {
 	counted := &countReader{r: io.TeeReader(raw, hash)}
 	var decodeErr error
 	seq := func(yield func(model.Event) bool) {
-		decodeErr = decode(counted, func(e model.Event) { yield(e) })
+		decodeErr = decode(counted, func(e model.Event) {
+			// collect may stop early (refusal or a Stream callback error);
+			// starve the decoder instead of yielding past the stop.
+			if !counted.stopped && !yield(e) {
+				counted.stopped = true
+			}
+		})
 	}
 	result, err := collect(seq, p)
 	if err != nil {
@@ -55,12 +61,18 @@ func Read(raw io.Reader, decode Decoder, p Params) (Result, error) {
 }
 
 type countReader struct {
-	r   io.Reader
-	n   int64
-	err error
+	r       io.Reader
+	n       int64
+	err     error
+	stopped bool
 }
 
+var errStopped = errors.New("fights: read stopped")
+
 func (c *countReader) Read(b []byte) (int, error) {
+	if c.stopped {
+		return 0, errStopped
+	}
 	n, err := c.r.Read(b)
 	c.n += int64(n)
 	if err != nil && err != io.EOF && c.err == nil {

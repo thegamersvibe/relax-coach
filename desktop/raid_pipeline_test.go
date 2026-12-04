@@ -19,7 +19,7 @@ func TestRaidPageReadStream(t *testing.T) {
 	at := time.Date(2026, 12, 9, 20, 0, 0, 0, time.UTC)
 	fixture.Write(&raw, at, 3, "ENCOUNTER_START", fixture.Number(42), fixture.Text("Training Colossus"), fixture.Number(1), fixture.Number(10), fixture.Number(99))
 	fixture.Write(&raw, at.Add(time.Minute), 3, "ENCOUNTER_END", fixture.Number(42), fixture.Text("Training Colossus"), fixture.Number(1), fixture.Number(10), fixture.Number(1), fixture.Number(60000))
-	pages, err := readRaidPages(bytes.NewReader(raw.Bytes()), nil, raidPrepConfig(t))
+	pages, err := readRaidPagesChecked(t, raw.Bytes(), nil, raidPrepConfig(t))
 	if err != nil || len(pages) != 1 || pages[0].Bosses != 1 {
 		t.Fatalf("stream not rendered: %v", err)
 	}
@@ -34,7 +34,8 @@ func TestRaidPageReadStream(t *testing.T) {
 
 type raidBrokenReader struct{}
 
-func (raidBrokenReader) Read([]byte) (int, error) { return 0, errors.New("synthetic I/O failure") }
+func (raidBrokenReader) Read([]byte) (int, error)       { return 0, errors.New("synthetic I/O failure") }
+func (raidBrokenReader) Seek(int64, int) (int64, error) { return 0, nil }
 
 func TestRaidPageComparisonRereads(t *testing.T) {
 	r := raidPageFixture()
@@ -106,6 +107,9 @@ func TestRaidPageRealLogs(t *testing.T) {
 		closeErr := f.Close()
 		if readErr != nil || closeErr != nil {
 			t.Fatal("private page pipeline failed")
+		}
+		if !raidPagesMatchOnePass(t, filepath.Join(folder, entry.Name()), pages) {
+			t.Fatal("private streamed pages differ from the one-pass read") // no log content in output
 		}
 		logs++
 		bosses, trash, ranked, provisional, unscored, deaths, wipes, rendered := 0, 0, 0, 0, 0, 0, 0, 0

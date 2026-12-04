@@ -79,7 +79,7 @@ func TestRaidObservedTenPlayersDespiteFiveMetadata(t *testing.T) {
 			if skipped != 0 || len(acting) != 10 || len(affiliation[1]) != 1 || len(affiliation[2]) != 4 || len(affiliation[4]) != 5 {
 				t.Fatalf("invalid synthetic setup: refused=%d acting=%d", skipped, len(acting))
 			}
-			pages, err := readRaidPages(bytes.NewReader(raw.Bytes()), nil, c)
+			pages, err := readRaidPagesChecked(t, raw.Bytes(), nil, c)
 			if err != nil || len(pages) != 1 {
 				t.Fatalf("pipeline failure: pages=%d err=%v", len(pages), err)
 			}

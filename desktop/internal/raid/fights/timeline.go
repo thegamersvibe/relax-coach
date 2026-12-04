@@ -8,6 +8,7 @@ func indexDetail(f model.Fight, p Params) Detail {
 		first, last := f.Events[0], f.Events[len(f.Events)-1]
 		d.Offset = first.Offset
 		d.Len = last.Offset + last.Len - first.Offset
+		d.OffsetH = first.OffsetH
 	}
 	duration := f.DurationMs
 	if !f.Boss {
