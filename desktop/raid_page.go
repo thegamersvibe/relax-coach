@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 	"time"
@@ -11,11 +12,17 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/fights"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/logfmt"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/result"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
 )
 
-// Page-only projection. Never written as a night file or used as score input.
+// Page projection plus separately encoded canonical bytes. Display values never
+// become night-file fields or score input.
 type raidPageModel struct {
+	NightFile                                               result.File
+	NoBossNight                                             string // legacy basename, only for page saving and exact sidecar cleanup
+	SavedNight, SavedPage, SaveError                        string
+	LocalPageName, NightFileError                           string
 	Parsed                                                  logfmt.ParseReport
 	PrepSkipped                                             map[string]int
 	Comparison                                              *compare.Report
@@ -77,10 +84,14 @@ type raidPageBuilder struct {
 	prep    raidPrepResult
 	prepErr error // reported by page, after every fight's deaths, as before
 	night   *score.Night
+	offsetH func(int) (int8, bool)
+	// The night file needs every fight's deaths and wipes for the whole run.
+	deaths     []model.Death
+	nightWipes []model.Wipe
 }
 
 func newRaidPageBuilder(run fights.Run, offsetH func(int) (int8, bool), save []byte, c cfg.Config) *raidPageBuilder {
-	b := &raidPageBuilder{c: c}
+	b := &raidPageBuilder{c: c, offsetH: offsetH}
 	b.prep, b.prepErr = raidPrep(save, run.Fights, offsetH)
 	if b.prepErr == nil {
 		b.night = score.NewNight(run.Fights, b.prep.Reports, c)
@@ -105,6 +116,8 @@ func (b *raidPageBuilder) fight(f model.Fight, runEndMs int64) error {
 	if err != nil {
 		return err
 	}
+	b.deaths = append(b.deaths, ds...)
+	b.nightWipes = append(b.nightWipes, wipes...)
 	rows := raidDeathRows(f, ds, c)
 	p.Deaths = append(p.Deaths, rows...)
 	p.Excluded += excluded
@@ -160,6 +173,42 @@ func (b *raidPageBuilder) page(run fights.Run, parsed logfmt.ParseReport, office
 	}
 	prep := b.prep
 	prep.Scores = b.night.Result()
+	var err error
+	if run.Kind != model.RunUnknown {
+		// Retain the scorer's publication guard at the application/writer boundary.
+		if err := score.Validate(prep.Scores); err != nil {
+			return raidPageModel{}, err
+		}
+		loggers := []string{}
+		if run.Logger.Name != "" {
+			loggers = append(loggers, run.Logger.Name)
+		}
+		instance := model.Opt{}
+		if run.InstanceID != 0 {
+			instance = model.Some(run.InstanceID)
+		}
+		p.NightFile, err = result.Encode(result.Input{Kind: run.Kind, ConfigVersion: c.Scoring.Version, Build: run.Build, InstanceID: instance, Partial: run.Partial, Fights: b.encodeFights(run.Fights), Roster: run.Roster, Loggers: loggers, Scores: prep.Scores, Deaths: b.deaths, Wipes: b.nightWipes, Source: run.Source,
+			InstanceName: run.InstanceName, OffsetH: run.OffsetH,
+		})
+		if errors.Is(err, result.ErrNoBossFight) {
+			p.NoBossNight = raidNoBossNightName(run)
+		} else if err != nil {
+			// Publication metadata is stricter than local viewing. Keep the
+			// scored page, but neither publish nor clean up a night file.
+			p.LocalPageName = raidNoBossNightName(run)
+			p.NightFileError = "Night file not saved: " + err.Error()
+		}
+	} else if kind, listed := c.InstanceKind(run.InstanceID, 0); listed && kind == model.RunRaid {
+		// A listed raid without an admitted boss stays unknown in 1.9.2.
+		// Saving its local notice must not change that admission or its scores.
+		complete := false
+		for _, f := range run.Fights {
+			complete = complete || f.Boss && !f.Partial
+		}
+		if !complete {
+			p.NoBossNight = raidNoBossNightName(run)
+		}
+	}
 	if officerPath != "" {
 		report, err := raidComparisonFile(officerPath, prep.Scores, run, c)
 		if err != nil {
@@ -215,4 +264,21 @@ func (b *raidPageBuilder) page(run fights.Run, parsed logfmt.ParseReport, office
 		return a.Name < b.Name
 	})
 	return p, nil
+}
+
+// encodeFights gives each fight its own clock offset for the night file. A
+// streamed run drops fight events, and the encoder reads a fight's offset from
+// its first event, so a one-event stub carries the offset kept at index time.
+func (b *raidPageBuilder) encodeFights(fs []model.Fight) []model.Fight {
+	out := make([]model.Fight, len(fs))
+	copy(out, fs)
+	for i := range out {
+		if len(out[i].Events) > 0 || b.offsetH == nil {
+			continue
+		}
+		if h, ok := b.offsetH(i); ok {
+			out[i].Events = []model.Event{{OffsetH: h}}
+		}
+	}
+	return out
 }

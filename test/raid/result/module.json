@@ -1,0 +1,7 @@
+{
+  "kind": "go",
+  "source": "desktop/internal/raid/result/",
+  "test": ["go", "-C", "desktop", "test", "-race", "-count=1", "./internal/raid/result/..."],
+  "depends": ["model", "cfg", "fights", "death", "score"],
+  "inputs": ["rules/raid/", "docs/raid/NIGHT-FILE.md"]
+}

@@ -62,6 +62,7 @@ func TestRaidPageWipeWithoutDeath(t *testing.T) {
 	r := raidPageFixture()
 	r.Fights[0].Success = model.Some(0)
 	r.Fights[0].DurationMs = model.Opt{}
+	r.Fights[0].Partial = true // Missing server duration cannot identify a complete boss.
 	p, err := buildRaidPage(r, logfmt.ParseReport{}, nil, raidPrepConfig(t))
 	if err != nil {
 		t.Fatal(err)

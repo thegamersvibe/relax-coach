@@ -3,7 +3,11 @@
 <div class="card raid-head"><h3>{{if .NonRaidLabel}}{{.NonRaidLabel}}</h3><p>{{template "raid-name" .Title}}, {{.Date}}</p>{{else}}Raids &gt; {{template "raid-name" .Title}}, {{.Date}}</h3>{{end}}
 <p>Logged by {{if .Logger}}{{template "raid-name" .Logger}}{{else}}unknown{{end}} · {{.Bosses}} boss pulls · {{.WipePulls}} wipes · {{.Kills}} kills · {{.Trash}} trash pulls · {{.Duration}}</p>
 {{if not .NonRaidLabel}}<p>Scoring {{.ConfigVersion}} · Baseline: same role, same fight (first raid, no history)</p>
-{{end}}<p>Log: {{.LogStatus}} · Prep reports: {{.PrepPlayers}} of {{.Players}} players</p>
+{{end}}{{if .NoBossNight}}<p>no completed boss fight: not uploaded</p>{{else if .SavedNight}}<p>Night file saved: {{template "raid-name" .SavedNight}}</p>{{end}}
+{{if .NightFileError}}<p>{{.NightFileError}}</p>{{end}}
+{{if .SaveError}}<p role="alert">{{.SaveError}}</p>{{end}}
+{{if .SavedPage}}<p>Officer page saved: {{template "raid-name" .SavedPage}}</p>{{end}}
+<p>Log: {{.LogStatus}} · Prep reports: {{.PrepPlayers}} of {{.Players}} players</p>
 {{if .Dungeon}}<p>Dungeon run: no ranks</p>{{end}}</div>
 <section id="raid-ranked" class="card"><h3>{{if .NonRaidLabel}}Scored — no ranks{{else}}Ranked ({{len .Ranked}}){{end}}</h3><p>Score = how well each did their own job, 0 to 100</p>{{template "raid-players" .Ranked}}</section>
 <section id="raid-provisional" class="card"><h3>Provisional ({{len .Provisional}})</h3><p>Too little measured to rank; shown, never ranked</p>{{template "raid-players" .Provisional}}</section>
@@ -70,5 +74,5 @@
 <button id="raid-open" class="secondary" type="button">Open path</button><button data-raid-log class="secondary" type="button">Choose combat log…</button><button data-raid-newest class="secondary" type="button">Open newest log</button>
 {{if .Nights}}<label>Night <select id="raid-night-select">{{range .Nights}}<option value="{{.Index}}"{{if eq $.Selected .Index}} selected{{end}}>{{raidName .Label}}</option>{{end}}</select></label>{{end}}
 </div>{{end}}
-<div id="raids-body" class="pane">{{if .Error}}<p class="note" role="alert">{{template "raid-name" .Error}}</p>{{else if .Page}}{{template "raid-body" .Page}}{{else}}<p>Open a combat log from this installation, or choose a file by path. Nothing is uploaded or written.</p>{{end}}</div></section>
+<div id="raids-body" class="pane">{{if .Error}}<p class="note" role="alert">{{template "raid-name" .Error}}</p>{{end}}{{if .Page}}{{template "raid-body" .Page}}{{else if not .Error}}<p>Open a combat log from this installation, or choose a file by path. Scoring saves a night file and officer page locally; nothing is uploaded. The source log is never changed.</p>{{end}}</div></section>
 {{end}}
