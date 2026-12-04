@@ -123,8 +123,19 @@ func appendExtras(out *Pack, in Input, doc document, roster []model.Actor, byID 
 			if id, ok := x.Value["fightId"]; ok && id != x.FightID && !(id == nil && x.FightID == "") {
 				return ErrBinding
 			}
-			if seq, ok := x.Value["seq"]; ok && seq != x.Seq {
-				return ErrBinding
+			if seq, ok := x.Value["seq"]; ok {
+				n, integer := wireInteger(seq)
+				if !integer || n != int64(x.Seq) {
+					return ErrBinding
+				}
+				// Normalize only the envelope field, without mutating the writer's
+				// map or expanding result.Canonical's supported payload types.
+				value := make(object, len(x.Value))
+				for k, v := range x.Value {
+					value[k] = v
+				}
+				value["seq"] = n
+				x.Value = value
 			}
 			target := x.FightID
 			var id *string

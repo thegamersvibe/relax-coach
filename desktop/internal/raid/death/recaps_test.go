@@ -3,8 +3,24 @@ package death
 import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 	mt "github.com/thegamersvibe/relax-coach/desktop/internal/raid/model/modeltest"
+	"reflect"
 	"testing"
 )
+
+func TestRecapsKeepAbsorbRows(t *testing.T) {
+	p := mt.Player("Sample-One")
+	absorb := model.Event{TimeMs: 20, Kind: model.Absorb, Dst: p, Amount: model.Some(7)}
+	f := model.Fight{ID: "synthetic", Players: []model.Actor{p}, Events: []model.Event{
+		mt.At(10).Dst(p).Damage(3, -1).Build(), absorb, mt.At(30).Dst(p).Died(0).Build(),
+	}}
+	got := Recaps(f, 100)
+	if len(got) != 1 || len(got[0].Events) != 2 || !reflect.DeepEqual(got[0].Events[1], absorb) {
+		t.Fatalf("absorb row lost or relabeled: %+v", got)
+	}
+	if times := recap(f.Events[:2], p.ID); !reflect.DeepEqual(times, []int64{10, 20}) {
+		t.Fatal("Review evidence no longer includes absorb", times)
+	}
+}
 
 func TestRecapsReuseLifeWindowAndLastTen(t *testing.T) {
 	p := mt.Player("Sample-One")

@@ -120,6 +120,12 @@ func encode(in Input, bounds budgets, extras ...registeredExtra) (Pack, error) {
 		if err != nil {
 			return Pack{}, err
 		}
+		if err := validateWire("summary", summary); err != nil {
+			return Pack{}, err
+		}
+		if err := validateWire("fight", slice); err != nil {
+			return Pack{}, err
+		}
 		summary["hasSlice"] = selected[f.ID]
 		summaries = append(summaries, summary)
 		if !selected[f.ID] {
@@ -141,6 +147,9 @@ func encode(in Input, bounds budgets, extras ...registeredExtra) (Pack, error) {
 	b := object{"formatVersion": 2, "kind": "browseNight", "nightId": doc.NightID, "revision": doc.ContentHash, "engine": in.Engine,
 		"raid":  object{"name": ptr(doc.Raid.Name), "instanceId": ptr(doc.Raid.InstanceID), "size": size},
 		"start": object{"timeMs": doc.Start.TimeMs, "offsetH": doc.Start.OffsetH}, "advancedLogging": in.AdvancedLogging, "players": players, "fights": summaries}
+	if err := validateWire("browse", b); err != nil {
+		return Pack{}, err
+	}
 	part, digest, err := boundedPart(doc, "browse.json.gz", b, false, bounds)
 	if err != nil {
 		return Pack{}, err
@@ -167,6 +176,9 @@ func encode(in Input, bounds budgets, extras ...registeredExtra) (Pack, error) {
 			xs = append(xs, object{"kind": x.Kind, "fightId": ptr(x.FightID), "seq": x.Seq, "sha256": x.SHA256, "bytes": x.Bytes})
 		}
 		manifest["extras"] = xs
+	}
+	if err := validateWire("manifest", manifest); err != nil {
+		return Pack{}, err
 	}
 	out.ManifestJSON, err = result.Canonical(manifest)
 	if err != nil {

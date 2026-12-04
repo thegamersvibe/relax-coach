@@ -34,6 +34,43 @@ There is no filesystem, network, UI, upload queue or registration side effect.
 - Activity is copied only from measured `activity` part `active_ms` evidence.
   It is null when not measured, including the unowned-pet row.
 
+## Reader-schema validation
+
+Before canonical encoding, `schema.go` checks each base summary, fight slice,
+browse index and manifest against `schema.json`. This field-by-field mirror is
+pinned to site PR #10 commit `0b19d155f203d9b1397f46d2192febbcb621f586`
+(`browsePack.ts`, `raidLogManifest.ts`, `nightVocabulary.ts`). Input checks also
+bound clocks before subtraction and amounts before aggregation. Any violation
+returns a zero pack and `ErrSchema` naming the field; no invalid number is clamped
+into the reader's range. Existing combat-log sentinel interpretation (for example
+`overkill = -1` means no overkill) and missing/foreign-unit HP semantics are unchanged.
+
+All wire integers are within JavaScript's safe-integer range. Durations, relative
+times, IDs, counts and totals are nonnegative; the start's absolute clock/offset
+are signed, and recap `dMs` is nonpositive. Raid size follows the pinned site's
+actual `[0, 2^53-1]` integer bound, **not** an invented 40-player schema ceiling;
+zero logged group size still means unknown/null. Negative or unsafe logged group
+sizes refuse even when a different fight supplied the displayed raid size.
+
+`TestWireNumericLimits` inventories all 65 numeric paths independently of the
+mirror. With `BROWSE_SITE_ROOT` set, `TestSiteSchemaMirror` checks every numeric
+boundary, field set and enum against the real Zod schemas; it does not replace
+those schemas with a test copy. `TestRandomizedWriterSiteContract` generates 64
+seeded valid workloads and validates their actual packs with the real reader.
+Six small reproducible packs (four boundary cases, two randomized cases) live in
+`testdata/schema-packs`; `TestSchemaPackFixtures` checks every JSON/gzip byte and
+validates them with the same reader. Regeneration, only when intended:
+
+```sh
+go test ./internal/raid/browse -run '^TestSchemaPackFixtures$' -update-browse-schema-fixtures
+```
+
+The site root may be a read-only snapshot made with `git show` at the pinned
+commit, using its existing locked Zod dependency. No new dependency is required.
+Extra payload semantics remain the individual extension writer's responsibility;
+the shared mirror covers the base objects and extra descriptors, not lane-owned
+payload schemas.
+
 ## Death selection and current format limitations
 
 The base revision has a private death recap selector, not an exported app recap
@@ -96,6 +133,10 @@ Parts append after fights. Paths are
 `nights/<nightId>/<revision>/x/<kind>/<fightId-or-night>/<seq-3-digits>.json.gz`.
 Descriptors contain exactly `kind`, nullable `fightId`, `seq`, `sha256`, `bytes`.
 Payload `kind` is required; optional payload `fightId` and `seq` must agree.
+Payload `seq` accepts every Go integer kind (including named integer types),
+compares numerically, then encodes a normalized integer in a detached map.
+Floats, strings, decimals and unsafe/negative sequences refuse with `ErrBinding`.
+`Extra`, `Night` and `ExtraObject` signatures are unchanged.
 For exact fractional coordinates use `result.FixedDecimal{Value: 5, Scale: 10}`
 for `0.5`, or signed hundredths with `Scale: 100`. Ordinary floats are rejected;
 no second float-rounding algorithm is introduced.

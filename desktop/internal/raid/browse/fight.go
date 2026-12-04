@@ -16,8 +16,8 @@ func fight(in Input, doc document, p publishedFight, f model.Fight, roster []mod
 	// Use the latest timestamp even if the local clock moved backwards later.
 	var span int64
 	for _, e := range f.Events {
-		if e.TimeMs < -maxSafe || e.TimeMs > maxSafe || e.TimeMs-f.StartMs > maxSafe {
-			return nil, nil, fmt.Errorf("browse: invalid event clock")
+		if err := schemaNumber("event.offsetMs", e.TimeMs-f.StartMs, -maxSafe, maxSafe); err != nil {
+			return nil, nil, err
 		}
 		span = max(span, e.TimeMs-f.StartMs)
 	}
