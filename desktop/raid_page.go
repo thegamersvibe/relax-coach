@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 	"time"
@@ -11,11 +12,17 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/fights"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/logfmt"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/result"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
 )
 
-// Page-only projection. Never written as a night file or used as score input.
+// Page projection plus separately encoded canonical bytes. Display values never
+// become night-file fields or score input.
 type raidPageModel struct {
+	NightFile                                               result.File
+	NoBossNight                                             string // legacy basename, only for page saving and exact sidecar cleanup
+	SavedNight, SavedPage, SaveError                        string
+	LocalPageName, NightFileError                           string
 	Parsed                                                  logfmt.ParseReport
 	PrepSkipped                                             map[string]int
 	Comparison                                              *compare.Report
@@ -73,6 +80,7 @@ func buildRaidPageWithOfficer(run fights.Run, parsed logfmt.ParseReport, save []
 		}
 	}
 	var deaths []model.Death
+	var nightWipes []model.Wipe
 	for _, f := range run.Fights {
 		if f.Boss {
 			p.Bosses++
@@ -90,6 +98,7 @@ func buildRaidPageWithOfficer(run fights.Run, parsed logfmt.ParseReport, save []
 			return raidPageModel{}, err
 		}
 		deaths = append(deaths, ds...)
+		nightWipes = append(nightWipes, wipes...)
 		rows := raidDeathRows(f, ds, c)
 		p.Deaths = append(p.Deaths, rows...)
 		p.Excluded += excluded
@@ -114,6 +123,41 @@ func buildRaidPageWithOfficer(run fights.Run, parsed logfmt.ParseReport, save []
 	prep, err := raidPrepScores(save, run.Fights, deaths, c)
 	if err != nil {
 		return raidPageModel{}, err
+	}
+	if run.Kind != model.RunUnknown {
+		// Retain the scorer's publication guard at the application/writer boundary.
+		if err := score.Validate(prep.Scores); err != nil {
+			return raidPageModel{}, err
+		}
+		loggers := []string{}
+		if run.Logger.Name != "" {
+			loggers = append(loggers, run.Logger.Name)
+		}
+		instance := model.Opt{}
+		if run.InstanceID != 0 {
+			instance = model.Some(run.InstanceID)
+		}
+		p.NightFile, err = result.Encode(result.Input{Kind: run.Kind, ConfigVersion: c.Scoring.Version, Build: run.Build, InstanceID: instance, Partial: run.Partial, Fights: run.Fights, Roster: run.Roster, Loggers: loggers, Scores: prep.Scores, Deaths: deaths, Wipes: nightWipes, Source: run.Source,
+			InstanceName: run.InstanceName, OffsetH: run.OffsetH,
+		})
+		if errors.Is(err, result.ErrNoBossFight) {
+			p.NoBossNight = raidNoBossNightName(run)
+		} else if err != nil {
+			// Publication metadata is stricter than local viewing. Keep the
+			// scored page, but neither publish nor clean up a night file.
+			p.LocalPageName = raidNoBossNightName(run)
+			p.NightFileError = "Night file not saved: " + err.Error()
+		}
+	} else if kind, listed := c.InstanceKind(run.InstanceID, 0); listed && kind == model.RunRaid {
+		// A listed raid without an admitted boss stays unknown in 1.9.2.
+		// Saving its local notice must not change that admission or its scores.
+		complete := false
+		for _, f := range run.Fights {
+			complete = complete || f.Boss && !f.Partial
+		}
+		if !complete {
+			p.NoBossNight = raidNoBossNightName(run)
+		}
 	}
 	if officerPath != "" {
 		report, err := raidComparisonFile(officerPath, prep.Scores, run, c)

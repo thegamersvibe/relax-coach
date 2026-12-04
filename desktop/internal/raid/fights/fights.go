@@ -48,6 +48,7 @@ type Result struct {
 type Run struct {
 	Kind                   model.RunKind
 	InstanceID             int64
+	InstanceName           string // Name on the opening zone-change line; empty when absent.
 	Listed                 bool
 	NightID                string
 	StartMs, EndMs         int64
@@ -177,6 +178,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		if e.Kind == model.Header {
 			flush(e.TimeMs, true)
 			header = e.Raw
+			r.InstanceName = ""
 			inferred = false
 			instance, difficulty, enabled, knownZone = 0, 0, true, false
 			continue
@@ -199,6 +201,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			} else {
 				flush(e.TimeMs, false)
 				instance, difficulty = next, e.Zone.Difficulty
+				r.InstanceName = e.Zone.Name
 			}
 			knownZone = true
 			enabled = next != 0

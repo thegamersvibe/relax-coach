@@ -16,6 +16,7 @@ import (
 func raidPageFixture() fights.Run {
 	f := raidPrepFixture(1800000000000, 1800000060000, 0)
 	f.Name = "Training Colossus"
+	f.EncounterID = 42
 	for _, name := range []string{"Bram-Oak-Hill-PvP-EU", "Cato-PvP-EU", "Dara-PvP-EU", "Elen-PvP-EU"} {
 		a := mt.Player(name)
 		f.Players = append(f.Players, a)
