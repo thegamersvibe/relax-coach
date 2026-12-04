@@ -8,6 +8,16 @@ import (
 
 type finishProgressKey struct{}
 
+// Managed uploads yield between whole-file polls; direct callers retain their
+// cancellable wait. The boolean also carries the durable verified-prefix state.
+type verificationKey struct{}
+type verificationWait struct {
+	progress FinishProgress
+	unit     time.Duration
+}
+
+func (w *verificationWait) Error() string { return w.progress.text() }
+
 func validCheckpoint(progress FinishProgress, manifest Manifest) bool {
 	if !progress.valid() || progress.TotalParts != manifest.PartCount || len(manifest.Parts) != manifest.PartCount {
 		return false
@@ -75,6 +85,12 @@ func (c *Client) finishRaw(ctx context.Context, p *Prepared, remote rawRemote, v
 			}
 		}
 		if verifying {
+			if _, managed := ctx.Value(verificationKey{}).(bool); managed {
+				return rawSummary{}, &verificationWait{
+					progress: FinishProgress{VerifiedParts: p.Manifest.PartCount, TotalParts: p.Manifest.PartCount, VerifiedRawBytes: p.Manifest.RawBytes, WholeFile: "pending"},
+					unit:     c.backoff,
+				}
+			}
 			// The worker has its own lifetime. Neither unchanged counters nor
 			// progress-free backend replies exhaust the ordinary finish batch.
 			// Keep request timeouts and caller cancellation, with a 30-minute cap.

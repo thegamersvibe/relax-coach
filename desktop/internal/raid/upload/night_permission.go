@@ -60,6 +60,7 @@ func (c *Client) rejectToken(token string) {
 		return
 	}
 	c.token = ""
+	c.linkNotice = "Link this PC again in Settings"
 	c.nightDenied = nil
 	_ = os.Remove(filepath.Join(c.dir, "device-token"))
 	_ = os.Remove(filepath.Join(c.dir, "night-permission.json"))

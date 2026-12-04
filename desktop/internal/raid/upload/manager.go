@@ -30,14 +30,16 @@ type Status struct {
 	Revision                         uint64
 }
 type queued struct {
-	ID         string
-	Input      RawInput
-	Started    bool      `json:"started,omitempty"`
-	Stopped    bool      `json:"stopped,omitempty"`
-	Failures   int       `json:"failures,omitempty"`
-	RawInput   *RawInput `json:"rawInput,omitempty"` // frozen manifest inputs once started
-	RawDone    bool      `json:"rawDone,omitempty"`
-	RetryAfter time.Time `json:"retryAfter,omitempty"`
+	ID          string
+	Input       RawInput
+	Started     bool      `json:"started,omitempty"`
+	Stopped     bool      `json:"stopped,omitempty"`
+	Failures    int       `json:"failures,omitempty"`
+	RawInput    *RawInput `json:"rawInput,omitempty"` // frozen manifest inputs once started
+	RawDone     bool      `json:"rawDone,omitempty"`
+	RetryAfter  time.Time `json:"retryAfter,omitempty"`
+	Verifying   bool      `json:"verifying,omitempty"`
+	VerifyPolls int       `json:"verifyPolls,omitempty"`
 }
 type uploadState struct {
 	Enabled    *bool     `json:"enabled,omitempty"`
@@ -379,6 +381,7 @@ func (m *Manager) loop() {
 		job := m.nextJobLocked()
 		if job != nil {
 			m.activeID = job.ID
+			ctx = context.WithValue(ctx, verificationKey{}, job.Verifying)
 			ctx = m.progressContext(ctx, job.ID)
 		}
 		m.mu.Unlock()
@@ -476,15 +479,25 @@ func (m *Manager) loop() {
 				m.mu.Unlock()
 				continue
 			}
-			if job != nil && errors.Is(err, errSourceBusy) {
+			var waiting *verificationWait
+			if job != nil && (errors.Is(err, errSourceBusy) || errors.As(err, &waiting)) {
 				s := m.state
 				s.Jobs = append([]queued(nil), s.Jobs...)
+				wait := time.Minute
 				for i := range s.Jobs {
 					if s.Jobs[i].ID == job.ID {
-						s.Jobs[i].RetryAfter = m.now().Add(time.Minute)
+						if waiting != nil {
+							s.Jobs[i].Verifying = true
+							// Saturate the counter at the capped interval.
+							if s.Jobs[i].VerifyPolls < 6 {
+								s.Jobs[i].VerifyPolls++
+							}
+							wait = recoveryDelay(s.Jobs[i].VerifyPolls) / time.Second * waiting.unit
+						}
+						s.Jobs[i].RetryAfter = m.now().Add(wait)
 					}
 				}
-				timer.Reset(time.Minute)
+				timer.Reset(wait)
 				if e := m.saveLocked(s); e != nil {
 					m.status.Message = e.Error()
 				} else if m.nextJobLocked() != nil {

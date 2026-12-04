@@ -50,6 +50,7 @@ publish night files, but a distinct ID added after raw start is not associated
 with that raw upload: the site refuses manifest changes on resume and finish
 accepts only the raw hash. A site-supported association update is follow-up work;
 this client does not abandon/re-upload parts or invent a control field for it.
+The required site contract change is tracked in [FOLLOWUPS-R15.md](FOLLOWUPS-R15.md).
 The saved-file action is implemented here. Automatic scoring-to-queue invocation
 belongs to the separate writer composition lane; this branch does not add it.
 
@@ -148,12 +149,15 @@ A verifying start, or valid `progress.wholeFile: "pending"` with **all parts
 verified**, enters a distinct worker wait. Keep the queued upload durable and
 show **Waiting for whole-file verification**; neither full counters nor pending
 verification mean success. Poll finish with **one, two, four, eight, sixteen,
-then thirty-minute backoff** (capped at thirty minutes). This wait does not
-exhaust the ordinary stall/call/hour limits, including if later lease/backend
+then thirty-minute backoff** (capped at thirty minutes). Persist each poll's
+`RetryAfter` and capped poll count on the job, then yield the single worker so
+later ready night/raw jobs can finish. Wakes and restart cannot poll early.
+This wait does not exhaust the ordinary stall/call/hour limits, including if later lease/backend
 replies omit progress. Caller cancellation, per-request timeouts, source checks
-and nonretryable refusals still apply. Shutdown preserves the queue; reopening
-reconciles through start and skips every confirmed part. No waiting 5xx causes
-re-PUT, re-confirm or abandon.
+and nonretryable refusals still apply. Shutdown preserves the queue and its
+validated whole-file phase; reopening polls finish when due, without start,
+re-PUT or re-confirm. Ordinary incomplete transfers still reconcile through start.
+No waiting 5xx causes abandon.
 
 HTTP **400 `raw_hash_mismatch`** from finish maps through the central refusal map
 to **this attempt rejected; the owner may re-upload**. It is neither success nor
@@ -174,8 +178,11 @@ Pinned to site `42524674e20191c98b16b55dfa4ec04bfe84a852`:
    linked device. Tickets are opaque, bounded to 128 characters, local to this
    in-flight call, never persisted/logged, and discarded on relink/failure.
 
-The site rechecks live member/blocked/officer-or-admin admission. A device **401**
-clears the rejected link and requires relinking, without an automatic auth loop.
+The site rechecks live member/blocked/officer-or-admin admission. Only a device
+**401** in the site's decoded JSON error shape with `unauthorized` or `revoked`
+clears the rejected link, without an automatic auth loop. The exact message is
+**Link this PC again in Settings**. HTML, malformed JSON and foreign-shaped 401s
+retain the token and retry with backoff.
 Admission **403** (`forbidden`, `not_member`, `blocked`) suppresses repeated night
 attempts until `/me` observes a changed role/identity or a relink occurs; the
 permission memo survives restart and is scoped to the credential's hash, not
@@ -188,10 +195,18 @@ Night confirmation's content-fixed 400/413 refusals (`invalid_utf8`,
 `invalid_json`, `invalid_schema`, `noncanonical_json`, `content_hash_mismatch`,
 `night_id_mismatch`, `no_boss_fight`, `file_too_large`, `decompressed_too_large`)
 are remembered by SHA-256 of the **original night bytes**, not the filename.
-The same refused bytes are not resent after rename or restart; re-scoring to
-different bytes permits another attempt. Records contain only safe status/code,
-not night bytes, paths, tickets or credentials. Permissions, receipt failures,
-quota, 5xx and recoverable raw hash mismatches are not content-memoized.
+The same refused bytes are not resent after rename or restart, but this memory
+expires after **seven days** (`NightRefusalTTL`). Each entry stores refusal time,
+app version and site-schema contract version alongside safe status/code; a
+version mismatch clears it on read. The native factory supplies the actual app
+version and the pinned night-schema version (`NightSchemaVersion`, currently 1).
+Settings **Retry uploads** clears content refusal memory, without clearing site
+permissions or the whole-queue quota deadline. Unreadable/damaged entries are
+logged without private details and treated as absent; a fresh refusal replaces
+them. Legacy entries without expiry/version metadata are absent too. Re-scoring
+to different bytes permits another attempt. No night bytes, paths, tickets or
+credentials are stored. Permissions, receipt failures, quota, 5xx and recoverable
+raw hash mismatches are not content-memoized.
 
 ## Dependencies and acceptance
 

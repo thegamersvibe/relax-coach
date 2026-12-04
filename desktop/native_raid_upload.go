@@ -16,7 +16,7 @@ import (
 // Construction is local-only. Start is called explicitly by the native host;
 // the manager then gates every site request on the persisted switch and link.
 func newGuildUploads(base, dir string) (*upload.Manager, companionLinker, error) {
-	c, err := upload.NewClient(base, dir)
+	c, err := upload.NewClientWithVersions(base, dir, Version, upload.NightSchemaVersion)
 	if err != nil {
 		return nil, nil, err
 	}

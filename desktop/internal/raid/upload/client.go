@@ -105,7 +105,7 @@ func refusalText(code string) string {
 	case "quota_exceeded":
 		return QuotaNotice
 	case "unauthorized", "revoked":
-		return "The site link is not accepted. Link this app again."
+		return "Link this PC again in Settings"
 	case "not_member":
 		return "The site account is not a guild member."
 	case "blocked":
@@ -158,20 +158,33 @@ func safeCode(s string) string {
 }
 
 type Client struct {
-	base, dir    string
-	api, storage *http.Client
-	mu           sync.RWMutex
-	abandonMu    sync.Mutex
-	token        string
-	tokenCodec   tokenCodec
-	identity     Identity
-	nightDenied  *Refusal
-	linkNotice   string
-	backoff      time.Duration
+	base, dir         string
+	api, storage      *http.Client
+	mu                sync.RWMutex
+	abandonMu         sync.Mutex
+	nightMemoMu       sync.Mutex
+	token             string
+	tokenCodec        tokenCodec
+	identity          Identity
+	nightDenied       *Refusal
+	linkNotice        string
+	backoff           time.Duration
+	appVersion        string
+	siteSchemaVersion int
 }
 
 func NewClient(base, dir string) (*Client, error) {
-	return newClientWithTokenCodec(base, dir, platformTokenCodec())
+	return NewClientWithVersions(base, dir, "", NightSchemaVersion)
+}
+
+// NewClientWithVersions scopes refusal memory to this app and site contract.
+func NewClientWithVersions(base, dir, appVersion string, siteSchemaVersion int) (*Client, error) {
+	c, err := newClientWithTokenCodec(base, dir, platformTokenCodec())
+	if err != nil {
+		return nil, err
+	}
+	c.appVersion, c.siteSchemaVersion = appVersion, siteSchemaVersion
+	return c, nil
 }
 func newClientWithTokenCodec(base, dir string, codec tokenCodec) (*Client, error) {
 	u, err := url.Parse(base)
@@ -183,6 +196,7 @@ func newClientWithTokenCodec(base, dir string, codec tokenCodec) (*Client, error
 	c := &Client{base: base, dir: dir, backoff: time.Second, api: &http.Client{Timeout: 90 * time.Second, CheckRedirect: rejectRedirect}, storage: &http.Client{Timeout: 30 * time.Minute, CheckRedirect: rejectRedirect}}
 	c.setStorageTimeouts(60*time.Second, 30*time.Minute)
 	c.tokenCodec = codec
+	c.siteSchemaVersion = NightSchemaVersion
 	token, err := c.readTokenFile()
 	if err != nil {
 		return nil, err
@@ -273,9 +287,13 @@ func quotaExceeded(err error) bool {
 	return errors.As(err, &r) && r.Status == 429 && r.Code == "quota_exceeded"
 }
 
+func siteAuthRefusal(r *Refusal) bool {
+	return r.Status == 401 && (r.Code == "unauthorized" || r.Code == "revoked")
+}
+
 func retryable(err error) bool {
 	var r *Refusal
-	return !quotaExceeded(err) && errors.As(err, &r) && (r.Status == 429 || r.Status >= 500 || r.Code == "network")
+	return !quotaExceeded(err) && errors.As(err, &r) && (r.Status == 429 || r.Status >= 500 || r.Code == "network" || r.Status == 401 && !siteAuthRefusal(r))
 }
 
 // request retries only idempotent control requests when requested. Link poll
@@ -332,7 +350,7 @@ func (c *Client) request(ctx context.Context, method, path string, body any, out
 		}
 		if auth {
 			var refusal *Refusal
-			if errors.As(err, &refusal) && refusal.Status == 401 {
+			if errors.As(err, &refusal) && siteAuthRefusal(refusal) {
 				c.rejectToken(token)
 			}
 		}
@@ -358,7 +376,7 @@ func decodeResponse(res *http.Response, out any) error {
 		return &Refusal{Code: "network"}
 	}
 	if len(b) > limits.Response {
-		return &Refusal{Code: "unexpected_response"}
+		return &Refusal{Status: res.StatusCode, Code: "unexpected_response"}
 	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		var v struct {
@@ -367,7 +385,9 @@ func decodeResponse(res *http.Response, out any) error {
 			Retry    bool            `json:"retry"`
 			Progress json.RawMessage `json:"progress"`
 		}
-		_ = json.Unmarshal(b, &v)
+		if json.Unmarshal(b, &v) != nil {
+			return &Refusal{Status: res.StatusCode, Code: "unexpected_response"}
+		}
 		codes := []string{}
 		for _, s := range v.Refusals {
 			codes = append(codes, safeCode(s))

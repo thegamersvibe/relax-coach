@@ -39,6 +39,11 @@ func (m *Manager) Retry() error {
 	if !m.enabledLocked() || !m.transport.Linked() {
 		return errors.New("Enable uploads and link this app before retrying.")
 	}
+	if reset, ok := m.transport.(interface{ ClearNightRefusals() error }); ok {
+		if err := reset.ClearNightRefusals(); err != nil {
+			return err
+		}
+	}
 	s := m.state
 	resumeJobs(&s, time.Time{})
 	if err := m.saveLocked(s); err != nil {
@@ -55,6 +60,8 @@ func resumeJobs(s *uploadState, now time.Time) bool {
 		j := &s.Jobs[i]
 		if j.Stopped && (now.IsZero() || !j.RetryAfter.IsZero() && !now.Before(j.RetryAfter)) {
 			j.Stopped = false
+			j.Verifying = false
+			j.VerifyPolls = 0
 			j.RetryAfter = time.Time{}
 			if now.IsZero() {
 				j.Failures = 0

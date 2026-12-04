@@ -77,7 +77,8 @@ func (w rawWire) finish(ctx context.Context, hash string) (rawSummary, error) {
 }
 
 // UploadRaw stages only app-owned gzip parts, then reconciles with site state.
-// Every retry/restart begins with the manifest, not local progress guesses.
+// Ordinary retries reconcile through start. A durable whole-file wait instead
+// polls finish; its all-parts-verified phase was validated before being saved.
 func (c *Client) UploadRaw(ctx context.Context, in RawInput) error {
 	if !c.Linked() {
 		return errors.New("Link this app before uploading.")

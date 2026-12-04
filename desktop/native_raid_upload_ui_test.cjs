@@ -70,6 +70,14 @@ test('writer night filenames reach the bridge; random JSON does not',async t=>{
  assert.equal(queued[0].nightPath,'night-example.json');
 });
 
+test('Settings Retry uploads invokes the existing retry bridge',async t=>{
+ let retries=0;
+ const {$}=await setup(t,{guildUploadStatus:status,guildUploadNotice:()=>'',retryRaidUpload:()=>{retries++;return {...status(),Seq:2}}});
+ assert.equal($('raid-upload-retry').textContent.trim(),'Retry uploads');
+ assert.equal($('raid-upload-retry').disabled,false);
+ $('raid-upload-retry').click();await settle();assert.equal(retries,1);
+});
+
 test('off save failure restores the last backend preference',async t=>{
  const {$,dom}=await setup(t,{guildUploadStatus:()=>status(),guildUploadNotice:()=>'',setRaidUpload:()=>{throw new Error('Could not save upload settings.')}});
  $('raid-upload-enabled').checked=false;$('raid-upload-enabled').dispatchEvent(new dom.window.Event('change'));

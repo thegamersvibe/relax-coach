@@ -124,9 +124,20 @@ func (c *Client) transfer(ctx context.Context, p *Prepared, remote rawRemote) er
 	if err := c.record(rawSummary{RawHash: m.RawHash, Status: "pending"}); err != nil {
 		return err
 	}
-	state, err := remote.start(ctx, m)
-	if err != nil {
-		return err
+	var state rawStart
+	var err error
+	if verifying, _ := ctx.Value(verificationKey{}).(bool); verifying {
+		// Only a validated verifying start or complete verified prefix sets this
+		// durable flag. Poll finish directly; never reissue immutable uploads.
+		state.rawSummary = rawSummary{RawHash: m.RawHash, Status: "verifying"}
+		for i := 0; i < m.PartCount; i++ {
+			state.Confirmed = append(state.Confirmed, i)
+		}
+	} else {
+		state, err = remote.start(ctx, m)
+		if err != nil {
+			return err
+		}
 	}
 	if err = validateSummary(state.rawSummary, m); err != nil {
 		return err
