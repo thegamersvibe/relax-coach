@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net"
 	"net/http"
 
@@ -181,6 +182,9 @@ func newClientWithTokenCodec(base, dir string, codec tokenCodec) (*Client, error
 		return nil, err
 	}
 	c.token = token
+	if err := cleanCrashStaging(dir); err != nil {
+		return nil, err
+	}
 	c.loadNightDenial()
 	return c, nil
 }
@@ -311,7 +315,13 @@ func (c *Client) request(ctx context.Context, method, path string, body any, out
 		if e != nil {
 			err = &Refusal{Code: "network"}
 		} else {
-			err = decodeResponse(res, out)
+			media, _, mimeErr := mime.ParseMediaType(res.Header.Get("Content-Type"))
+			if mimeErr != nil || media != "application/json" {
+				_ = res.Body.Close()
+				err = &Refusal{Code: "unexpected_response"}
+			} else {
+				err = decodeResponse(res, out)
+			}
 		}
 		if auth {
 			var refusal *Refusal
