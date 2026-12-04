@@ -101,7 +101,13 @@ func TestRaidNoBossNightStaysLocal(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			game, _, bridge := raidOpeningFixture(t)
-			bridge.raidRules.Instances.Instances = []cfg.Instance{{ID: 99, Name: "Training Instance", Kind: "raid"}}
+			kind, prefix, otherPrefix, pageMarker := "raid", "night", "dungeon", "Scoring "
+			if !tc.boss {
+				// A boss-less listed raid is unknown and display-only. Use a
+				// listed dungeon to reach the writer's trash-only refusal.
+				kind, prefix, otherPrefix, pageMarker = "dungeon", "dungeon", "night", "Dungeon run"
+			}
+			bridge.raidRules.Instances.Instances = []cfg.Instance{{ID: 99, Name: "Training Instance", Kind: kind}}
 			raw := raidBossBoundaryLog(t, tc.trash, tc.boss, tc.partial, tc.success)
 			path := filepath.Join(game, "Logs", "WoWCombatLog-synthetic.txt")
 			if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
@@ -124,13 +130,13 @@ func TestRaidNoBossNightStaysLocal(t *testing.T) {
 			if err := os.MkdirAll(dir, 0700); err != nil {
 				t.Fatal(err)
 			}
-			name := "night-20261209-e3b0c442.json" // exact pre-rule app filename
+			name := prefix + "-20261209-e3b0c442.json" // exact pre-rule app filename
 			if tc.wantFile {
 				name = pages[0].NightFile.Name
 			}
 			jsonPath := filepath.Join(dir, name)
 			htmlPath := strings.TrimSuffix(jsonPath, ".json") + ".html"
-			neighbors := []string{"night-20261208-e3b0c442.json", "night-20261209-12345678.json", "dungeon-20261209-e3b0c442.json", "notes.json"}
+			neighbors := []string{prefix + "-20261208-e3b0c442.json", prefix + "-20261209-12345678.json", otherPrefix + "-20261209-e3b0c442.json", "notes.json"}
 			for _, neighbor := range neighbors {
 				if err := os.WriteFile(filepath.Join(dir, neighbor), []byte("unrelated"), 0600); err != nil {
 					t.Fatal(err)
@@ -171,8 +177,11 @@ func TestRaidNoBossNightStaysLocal(t *testing.T) {
 					t.Fatalf("%s no-boss sidecar/notice: file err=%v; page=%s", method, err, html)
 				}
 				officer, err := os.ReadFile(htmlPath)
-				if err != nil || !bytes.Contains(officer, []byte("<!doctype html>")) || !bytes.Contains(officer, []byte("Scoring ")) {
+				if err != nil || !bytes.Contains(officer, []byte("<!doctype html>")) || !bytes.Contains(officer, []byte(pageMarker)) {
 					t.Fatalf("%s officer page not replaced: %v", method, err)
+				}
+				if kind == "dungeon" && (bytes.Contains(officer, []byte("Scoring ")) || bytes.Contains(officer, []byte("first raid"))) {
+					t.Fatal("dungeon officer page gained raid history")
 				}
 				if !tc.wantFile && !bytes.Contains(officer, []byte(notice)) {
 					t.Fatal("saved officer page omitted the no-boss notice")
