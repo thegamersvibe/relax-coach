@@ -23,22 +23,29 @@ format-version-1 JSON, with no final newline. The application owns file I/O.
   no boss is complete (`Boss && !Partial`). Callers use `errors.Is`; complete
   wipes count just like kills. No fallback identity or JSON is emitted.
 
-The app encodes the same snapshot used by its officer page and saves both a
-`.json` file and a standalone `.html` page in `raids/` beside its configuration
-file, on every successful scoring action with a complete boss. Re-scoring
-replaces the same names. Without a complete boss only the officer page is saved,
-with "no completed boss fight: not uploaded"; no file is available for upload.
+The app encodes the same snapshot used by its officer page. Eligible complete
+boss runs save canonical `.json` and standalone `.html` files in `raids/` beside
+its configuration file. Re-scoring replaces the same names. A listed raid or
+dungeon without a complete boss saves only its officer page, with "no completed
+boss fight: not uploaded". Truly unlisted runs remain display-only; empty visits
+have no page. A night-file validation or cleanup refusal keeps the local page
+and saves its HTML with a plain notice, without publishing the refused JSON.
 The old writer could leave `night-YYYYMMDD-e3b0c442.json` (or `dungeon-...`)
 there: the app removes only that exact regular sidecar for the first fight's
 local date, recognized by its version, kind, empty boss identity and intact raw
 content hash, in its own `raids/` directory. It keeps the matching HTML name.
 It never sweeps other dates, hashes, kinds or directories, and refuses cleanup
-of linked/reparse directories or files, and any target that is the selected
-combat log (by path or file identity). A prior complete-boss file has a different identity
-and is not removed just because a later log is cut off.
+of linked/reparse artifact directories or files, and any target that is the
+selected combat log (by file identity, including hardlinks). Linked profile
+ancestors and alternate spellings of the same directory are allowed. A prior
+complete-boss file has a different identity and is not removed just because a
+later log is cut off. If the HTML target or `raids/` directory is unsafe or
+unavailable, only the HTML is saved in the separately checked `raid-pages/`
+sibling directory and its location is shown. No refused path is followed.
 Each file is staged, synced and renamed; the two-file pair is not a transaction.
-A save failure is shown, never reported as success. Nothing is uploaded and the
-raw log is not changed. Officer comparison input remains ephemeral.
+If neither page location can be written, viewing still works and the failure is
+shown, never reported as a successful save. Nothing is uploaded and the raw log
+is not changed. Officer comparison input remains ephemeral.
 
 ## Phase-one metadata
 

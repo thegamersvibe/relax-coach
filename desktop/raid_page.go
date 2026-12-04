@@ -21,7 +21,7 @@ import (
 type raidPageModel struct {
 	NightFile                                               result.File
 	NoBossNight                                             string // legacy basename, only for page saving and exact sidecar cleanup
-	SavedNight                                              string
+	SavedNight, SavedPage, SaveError                        string
 	LocalPageName, NightFileError                           string
 	Parsed                                                  logfmt.ParseReport
 	PrepSkipped                                             map[string]int

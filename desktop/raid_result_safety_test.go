@@ -142,8 +142,18 @@ func TestRaidNoBossCleanupProtectsPaths(t *testing.T) {
 			if after, err := os.ReadFile(log); err != nil || !bytes.Equal(after, raw) {
 				t.Errorf("selected log changed: %v", err)
 			}
-			if _, err := os.Stat(strings.TrimSuffix(target, ".json") + ".html"); !os.IsNotExist(err) {
-				t.Errorf("unsafe save wrote officer page: %v", err)
+			if !strings.Contains(html, `id="raid-ranked"`) {
+				t.Error("cleanup refusal dropped raid page")
+			}
+			pagePath := strings.TrimSuffix(target, ".json") + ".html"
+			if mode == "linked_folder" {
+				if _, err := os.Stat(pagePath); !os.IsNotExist(err) {
+					t.Errorf("unsafe save followed linked raids directory: %v", err)
+				}
+				pagePath = filepath.Join(filepath.Dir(dir), "raid-pages", filepath.Base(pagePath))
+			}
+			if data, err := os.ReadFile(pagePath); err != nil || !bytes.Contains(data, []byte(`id="raid-ranked"`)) || !bytes.Contains(data, []byte(want)) {
+				t.Errorf("cleanup refusal did not save officer page/notice: %v", err)
 			}
 		})
 	}

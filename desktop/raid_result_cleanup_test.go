@@ -42,6 +42,12 @@ func TestRaidNoBossCleanupRefusesNonRegularSidecar(t *testing.T) {
 			if !strings.Contains(html, "could not save raid results") || strings.Contains(html, "Night file saved:") {
 				t.Fatal("unsafe cleanup was not visibly refused")
 			}
+			if !strings.Contains(html, `id="raid-ranked"`) {
+				t.Error("nonregular sidecar dropped raid page")
+			}
+			if data, err := os.ReadFile(strings.TrimSuffix(legacy, ".json") + ".html"); err != nil || !bytes.Contains(data, []byte(`id="raid-ranked"`)) {
+				t.Errorf("nonregular sidecar prevented page save: %v", err)
+			}
 			if _, err := os.Lstat(legacy); err != nil {
 				t.Fatalf("removed non-regular sidecar: %v", err)
 			}

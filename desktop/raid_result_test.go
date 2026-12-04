@@ -92,6 +92,13 @@ func TestRaidSaveFailureIsVisible(t *testing.T) {
 	if !strings.Contains(html, "could not save raid results") || strings.Contains(html, "Night file saved:") {
 		t.Fatal("write failure hidden", html)
 	}
+	if !strings.Contains(html, `id="raid-ranked"`) {
+		t.Fatal("write failure dropped raid page")
+	}
+	files, err := filepath.Glob(filepath.Join(filepath.Dir(dir), "raid-pages", "*.html"))
+	if err != nil || len(files) != 1 {
+		t.Fatalf("blocked raids folder prevented independent page save: %v %v", files, err)
+	}
 }
 
 func TestRaidNightFileUsesExactScoredSnapshot(t *testing.T) {
