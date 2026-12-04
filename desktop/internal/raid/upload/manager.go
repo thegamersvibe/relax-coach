@@ -171,13 +171,27 @@ func (m *Manager) Enqueue(in RawInput) error {
 			return nil
 		}
 	}
-	if len(m.state.Jobs) >= 20 {
+	// A newly written result supersedes older queued snapshots of this source.
+	// Persist first; cancellation and completion must not discard the replacement.
+	s := m.state
+	s.Jobs = make([]queued, 0, len(m.state.Jobs)+1)
+	cancelActive := false
+	for i, j := range m.state.Jobs {
+		if j.Input.Path == copyInput.Path {
+			cancelActive = cancelActive || i == 0
+			continue
+		}
+		s.Jobs = append(s.Jobs, j)
+	}
+	if len(s.Jobs) >= 20 {
 		return errors.New("Upload queue is full. Keep the local files and retry later.")
 	}
-	s := m.state
-	s.Jobs = append(append([]queued(nil), s.Jobs...), queued{id, copyInput})
+	s.Jobs = append(s.Jobs, queued{id, copyInput})
 	if err = m.saveLocked(s); err != nil {
 		return err
+	}
+	if cancelActive && m.active != nil {
+		m.active()
 	}
 	m.status.Message = "Waiting for the combat log to be quiet for five minutes."
 	m.wakeLocked()
@@ -297,7 +311,12 @@ func (m *Manager) loop() {
 		if err == nil {
 			if job != nil {
 				s := m.state
-				s.Jobs = append([]queued(nil), s.Jobs[1:]...)
+				s.Jobs = make([]queued, 0, len(m.state.Jobs))
+				for _, current := range m.state.Jobs {
+					if current.ID != job.ID {
+						s.Jobs = append(s.Jobs, current)
+					}
+				}
 				if e := m.saveLocked(s); e != nil {
 					err = e
 				} else {
