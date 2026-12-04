@@ -65,7 +65,10 @@ func Stream(raw io.ReadSeeker, decode Decoder, p Params, each func(StreamedFight
 	}
 	st.first, st.each = first, each
 	p.stream = st
-	second, err := Read(raw, decode, p)
+	// Bound the detail pass to exactly the bytes the index pass read: a log WoW
+	// is still appending to must not fail the read; truncation or rewriting of
+	// the bytes already read still changes the hash and is refused below.
+	second, err := Read(io.LimitReader(raw, first.Source.Bytes), decode, p)
 	if err != nil {
 		return Result{}, err
 	}
