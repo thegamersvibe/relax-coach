@@ -49,11 +49,14 @@ the advanced block actually describes the victim, with a valid HP pair. Otherwis
 both HP fields are null. Missing actor/spell names use `Unknown` / `Spell <id>`;
 melee is always spell 0, `Melee`. Existing published fight-name fallbacks are kept.
 
-A published death after the reported duration cannot satisfy the site's format-1
-`atMs <= durationMs` check. This writer **refuses that pack** instead of moving the
-death or changing the night-file duration. Ordinary event tails retain their totals
-in the final bucket. A format ruling is needed before post-duration deaths can be
-published. Raw event expansion and absorb-specific recap rows belong to later lanes.
+Every fight summary and slice carries `spanMs`: the greatest nonnegative offset
+of a retained event from the fight start, including all event kinds and the tail.
+It is independent of the published server `durationMs`; neither R10 nor the night
+file changes. Deaths must lie within the retained span. When duration is known,
+`maxTailMs` (60,000 ms) caps span growth; this is a clock sanity cap, not grace added
+to a death's time bound. Invalid packs refuse atomically, never move/drop a death.
+Tail totals stay in the existing final bucket. The site draws an extended axis
+with an encounter-end mark. Raw expansion and absorb recap rows remain later work.
 
 ## Extras interface (W10c app groundwork)
 
@@ -81,9 +84,11 @@ Registration is synchronized and Encode takes a fixed registration snapshot.
 Writers must be deterministic, read-only and concurrency-safe. The events are
 borrowed, not deep-copied; the writer must not retain/mutate them.
 
-**No emitted extras means format 1**, including registered writers returning no
-objects. Any emitted extra changes only the envelope to format 2. Browse and
-fight payloads remain format 1 and byte-identical to the no-extras pack.
+**All newly written packs use format 2**, including the browse/fight payloads.
+No emitted extras produces `extras: []`, including registered writers returning no
+objects. Adding extras leaves base JSON and gzip byte-identical to the no-extras
+format-2 pack. Site format 2 must be deployed before any new pack is uploaded;
+legacy format-1 packs remain readable under their original duration rule.
 
 Writers receive all fights in night-file order, even omitted base pull slices.
 Objects sort by kind (UTF-8), then night-level before fight-file order, then Seq.
@@ -121,7 +126,7 @@ and gzip hashes. `BROWSE_SITE_V2=1` also checks the extra envelope.
 is set. No npm install, new dependency or copied schema is needed.
 
 `BROWSE_PACK_OUT` optionally exports test packs under `r10`, `r10-v2` and
-`forty-player`. Physical fixture names use numeric parts for Windows portability;
+`forty-player`; `TestTailDeathSitePack` exports `tail-death`. Physical fixture names use numeric parts for Windows portability;
 `paths.json` carries the real logical keys. The forty-player test reports exact
 JSON/gzip sizes and fixture counts. It is synthetic shape coverage, not a
 production-size forecast or a real combat-log benchmark.

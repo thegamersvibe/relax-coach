@@ -21,6 +21,7 @@ var limitData []byte
 type budgets struct {
 	SliceBytes, PackBytes, ExtraJSONBytes, Format2Bytes, MaxExtras, MaxObjects int
 	BucketMs, PlayerBucketMs                                                   int64
+	MaxTailMs                                                                  int64 `json:"maxTailMs"`
 }
 
 var limits = func() (v budgets) {
@@ -66,8 +67,8 @@ type document struct {
 	Players map[string]publishedPlayer
 }
 
-// Encode produces a format-1 pack. Any refusal returns the zero Pack, never a
-// partially usable manifest. The caller retains score.Validate before publication.
+// Encode produces a format-2 pack even without extras. Any refusal returns the
+// zero Pack, never a partial manifest. The caller retains score.Validate before publication.
 func Encode(in Input) (Pack, error) {
 	return encode(in, limits)
 }
@@ -106,7 +107,7 @@ func encode(in Input, bounds budgets, extras ...registeredExtra) (Pack, error) {
 	for _, f := range in.Result.Fights {
 		byID[f.ID] = f
 	}
-	out := Pack{Manifest: Manifest{FormatVersion: 1, Revision: doc.ContentHash, Fights: []FightDigest{}}, Parts: []Part{{}}}
+	out := Pack{Manifest: Manifest{FormatVersion: 2, Revision: doc.ContentHash, Fights: []FightDigest{}, Extras: []ExtraDigest{}}, Parts: []Part{{}}}
 	summaries := []any{}
 	var size any
 	jsonTotal, gzipTotal := 0, 0
@@ -137,7 +138,7 @@ func encode(in Input, bounds budgets, extras ...registeredExtra) (Pack, error) {
 		out.Parts = append(out.Parts, part)
 		out.Manifest.Fights = append(out.Manifest.Fights, FightDigest{ID: f.ID, Digest: digest})
 	}
-	b := object{"formatVersion": 1, "kind": "browseNight", "nightId": doc.NightID, "revision": doc.ContentHash, "engine": in.Engine,
+	b := object{"formatVersion": 2, "kind": "browseNight", "nightId": doc.NightID, "revision": doc.ContentHash, "engine": in.Engine,
 		"raid":  object{"name": ptr(doc.Raid.Name), "instanceId": ptr(doc.Raid.InstanceID), "size": size},
 		"start": object{"timeMs": doc.Start.TimeMs, "offsetH": doc.Start.OffsetH}, "advancedLogging": in.AdvancedLogging, "players": players, "fights": summaries}
 	part, digest, err := boundedPart(doc, "browse.json.gz", b, false, bounds)

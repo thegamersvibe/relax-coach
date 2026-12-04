@@ -77,8 +77,8 @@ func (r *Registry) Register(extra Extra) error {
 	return nil
 }
 
-// Encode keeps format 1 if every writer emits no objects; otherwise only the
-// envelope becomes format 2. Base browse/fight JSON and gzip bytes never change.
+// Encode always emits format 2. Adding extras leaves base browse/fight JSON
+// and gzip bytes unchanged; an empty registry emits an empty extras list.
 func (r *Registry) Encode(in Input) (Pack, error) {
 	r.mu.RLock()
 	extras := make([]registeredExtra, 0, len(r.writers))
@@ -145,7 +145,6 @@ func appendExtras(out *Pack, in Input, doc document, roster []model.Actor, byID 
 			out.Parts = append(out.Parts, part)
 			out.Manifest.Extras = append(out.Manifest.Extras, ExtraDigest{Kind: writer.kind, FightID: id, Seq: x.Seq, Digest: digest})
 			out.Manifest.TotalBytes += len(part.Gzip)
-			out.Manifest.FormatVersion = 2
 		}
 	}
 	return nil

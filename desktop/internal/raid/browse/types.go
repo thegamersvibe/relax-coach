@@ -26,7 +26,7 @@ type Manifest struct {
 	Revision      string        `json:"revision"`
 	Browse        Digest        `json:"browse"`
 	Fights        []FightDigest `json:"fights"`
-	Extras        []ExtraDigest `json:"extras,omitempty"`
+	Extras        []ExtraDigest `json:"extras"`
 	TotalBytes    int           `json:"totalBytes"`
 }
 

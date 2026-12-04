@@ -12,6 +12,18 @@ func fight(in Input, doc document, p publishedFight, f model.Fight, roster []mod
 	if p.DurationMs != nil {
 		duration = *p.DurationMs
 	}
+	// Retained events own the span; encounter duration and scoring stay unchanged.
+	// Use the latest timestamp even if the local clock moved backwards later.
+	var span int64
+	for _, e := range f.Events {
+		if e.TimeMs < -maxSafe || e.TimeMs > maxSafe || e.TimeMs-f.StartMs > maxSafe {
+			return nil, nil, fmt.Errorf("browse: invalid event clock")
+		}
+		span = max(span, e.TimeMs-f.StartMs)
+	}
+	if p.DurationMs != nil && span-*p.DurationMs > limits.MaxTailMs {
+		return nil, nil, fmt.Errorf("browse: fight span exceeds tail limit")
+	}
 	raidMs, playerMs := resolution(duration, limits.BucketMs, 300), resolution(duration, limits.PlayerBucketMs, 120)
 	buckets, playerBuckets := bucketCount(duration, raidMs), bucketCount(duration, playerMs)
 	raid := [3][]int64{make([]int64, buckets), make([]int64, buckets), make([]int64, buckets)}
@@ -101,7 +113,7 @@ func fight(in Input, doc document, p publishedFight, f model.Fight, roster []mod
 			}
 		}
 	}
-	deaths, err := deathRows(in, doc, f, roster, index, rows, duration)
+	deaths, err := deathRows(in, doc, f, roster, index, rows, span)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -116,7 +128,7 @@ func fight(in Input, doc document, p publishedFight, f model.Fight, roster []mod
 		players = append(players, playerObject(row))
 	}
 	raidObj := object{}
-	summary := object{"id": p.ID, "type": p.Type, "name": p.Name, "encounterId": ptr(p.EncounterID), "startMs": p.Start.TimeMs - doc.Start.TimeMs, "durationMs": ptr(p.DurationMs), "outcome": ptr(p.Outcome), "partial": p.Partial, "players": playerCount, "deaths": len(deaths), "hasSlice": true}
+	summary := object{"id": p.ID, "type": p.Type, "name": p.Name, "encounterId": ptr(p.EncounterID), "startMs": p.Start.TimeMs - doc.Start.TimeMs, "durationMs": ptr(p.DurationMs), "spanMs": span, "outcome": ptr(p.Outcome), "partial": p.Partial, "players": playerCount, "deaths": len(deaths), "hasSlice": true}
 	for k, name := range metricNames {
 		raidObj[name] = ints(raid[k])
 		var total int64
@@ -125,7 +137,7 @@ func fight(in Input, doc document, p publishedFight, f model.Fight, roster []mod
 		}
 		summary[name] = total
 	}
-	return object{"formatVersion": 1, "kind": "browseFight", "nightId": doc.NightID, "revision": doc.ContentHash, "fightId": p.ID, "bucketMs": raidMs, "buckets": buckets, "playerBucketMs": playerMs, "raid": raidObj, "players": players, "enemies": enemyRows(enemies), "deaths": deaths}, summary, nil
+	return object{"formatVersion": 2, "spanMs": span, "kind": "browseFight", "nightId": doc.NightID, "revision": doc.ContentHash, "fightId": p.ID, "bucketMs": raidMs, "buckets": buckets, "playerBucketMs": playerMs, "raid": raidObj, "players": players, "enemies": enemyRows(enemies), "deaths": deaths}, summary, nil
 }
 func bucketCount(duration, step int64) int {
 	if duration <= 0 {

@@ -7,7 +7,7 @@ import (
 	"sort"
 )
 
-func deathRows(in Input, doc document, f model.Fight, roster []model.Actor, index map[string]int, rows map[string]*playerTotals, duration int64) ([]any, error) {
+func deathRows(in Input, doc document, f model.Fight, roster []model.Actor, index map[string]int, rows map[string]*playerTotals, span int64) ([]any, error) {
 	type key struct {
 		id string
 		at int64
@@ -28,7 +28,7 @@ func deathRows(in Input, doc document, f model.Fight, roster []model.Actor, inde
 				continue
 			}
 			row := rows[p.ID]
-			if row == nil || d.AtMs < 0 || d.AtMs > duration {
+			if row == nil || d.AtMs < 0 || d.AtMs > span {
 				return nil, fmt.Errorf("browse: death outside fight slice")
 			}
 			row.deaths++

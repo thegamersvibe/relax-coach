@@ -47,7 +47,7 @@ func TestPackBoundToNightAndDeterministic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(p.Parts) != 2 || p.Manifest.FormatVersion != 1 {
+	if len(p.Parts) != 2 || p.Manifest.FormatVersion != 2 {
 		t.Fatalf("shape %+v", p.Manifest)
 	}
 	n := obj(t, in.NightFile.Bytes)
