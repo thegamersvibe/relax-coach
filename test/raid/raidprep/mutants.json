@@ -1,14 +1,14 @@
 [
   {
     "file": "desktop/raid_prep.go",
-    "old": "f.Events[0].OffsetH",
-    "new": "f.Events[len(f.Events)-1].OffsetH",
+    "old": "fights[i].Events[0].OffsetH",
+    "new": "fights[i].Events[len(fights[i].Events)-1].OffsetH",
     "killed_by": "TestRaidPrepUTCUnorderedFights"
   },
   {
     "file": "desktop/raid_prep.go",
-    "old": "int64(f.Events[0].OffsetH) * msPerHour",
-    "new": "int64(f.Events[0].OffsetH) * 0 * msPerHour",
+    "old": "int64(hours) * msPerHour",
+    "new": "int64(hours) * 0 * msPerHour",
     "killed_by": "TestRaidPrepUTCWindowAndScore"
   },
   {
@@ -55,8 +55,8 @@
   },
   {
     "file": "desktop/raid_prep.go",
-    "old": "if len(f.Events) == 0 {",
-    "new": "if false && len(f.Events) == 0 {",
+    "old": "if len(fights[i].Events) == 0 {",
+    "new": "if false && len(fights[i].Events) == 0 {",
     "killed_by": "TestRaidPrepRejectsUnusableFights"
   },
   {
@@ -73,7 +73,7 @@
   },
   {
     "file": "desktop/raid_prep.go",
-    "old": "score.Score(fights, deaths, reports, c)",
+    "old": "score.Score(fights, deaths, prep.Reports, c)",
     "new": "score.Score(fights, deaths, nil, c)",
     "killed_by": "TestRaidPrepUTCWindowAndScore"
   },
@@ -85,8 +85,8 @@
   },
   {
     "file": "desktop/raid_prep.go",
-    "old": "score.Score(fights, deaths, reports, c)",
-    "new": "score.Score(fights, nil, reports, c)",
+    "old": "score.Score(fights, deaths, prep.Reports, c)",
+    "new": "score.Score(fights, nil, prep.Reports, c)",
     "killed_by": "TestRaidPrepDiagnosticsDeathsAndPurity"
   },
   {

@@ -67,8 +67,8 @@
   },
   {
     "file": "desktop/raid_pipeline.go",
-    "old": "DetailsFor: func(model.Fight) bool { return true }",
-    "new": "DetailsFor: func(model.Fight) bool { return false }",
+    "old": "params.DetailsFor = func(model.Fight) bool { return true }",
+    "new": "params.DetailsFor = func(model.Fight) bool { return false }",
     "killed_by": "TestRaidPageReadStream"
   },
   {
