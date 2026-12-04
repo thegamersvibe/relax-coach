@@ -58,6 +58,7 @@ func TestPositionsSamplingUsesInfoUnitAndMarksGaps(t *testing.T) {
 		positionEvent(100, enemy, p, p.ID, 10025, -2075),
 		positionEvent(900, enemy, p, p.ID, 10100, -2100),
 		positionEvent(2100, enemy, p, p.ID, 9950, -2000),
+		{TimeMs: 4000, Kind: model.Other}, // retained span
 	}}
 	got, _ := readPositions(t, Night{Players: f.Players}, f)
 	if got.Kind != "positions" || got.Steps != 4 || got.StepMs != 1000 || got.Unit != 0.5 || got.Origin != [2]float64{100.25, -20.75} {

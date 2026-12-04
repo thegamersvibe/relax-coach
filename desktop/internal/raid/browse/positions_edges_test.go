@@ -101,7 +101,10 @@ func TestPositionsRefuseUnsafeClockCoordinatesAndAllocation(t *testing.T) {
 	for _, change := range []func(*model.Fight){
 		func(f *model.Fight) { f.EndMs = math.MaxInt64 },
 		func(f *model.Fight) { f.Events[0].X = model.Some(math.MinInt64) },
-		func(f *model.Fight) { f.DurationMs = model.Some(int64(limits.ExtraJSONBytes) * 1000) },
+		func(f *model.Fight) {
+			f.EndMs = int64(limits.ExtraJSONBytes) * 1000
+			f.Events = append(f.Events, model.Event{TimeMs: f.EndMs})
+		},
 	} {
 		f := base
 		f.Events = append([]model.Event(nil), base.Events...)

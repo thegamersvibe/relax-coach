@@ -56,17 +56,22 @@ func positionFight(night Night, f model.Fight) (object, error) {
 	if f.StartMs < -maxSafe || f.EndMs > maxSafe || f.EndMs < f.StartMs || f.EndMs-f.StartMs > maxSafe {
 		return nil, fmt.Errorf("browse: invalid positions clock")
 	}
-	duration := f.EndMs - f.StartMs
-	if f.DurationMs.Present {
-		duration = f.DurationMs.V
-	}
-	if duration < 0 || duration > maxSafe {
+	if f.DurationMs.Present && (f.DurationMs.V < 0 || f.DurationMs.V > maxSafe) {
 		return nil, fmt.Errorf("browse: invalid positions duration")
 	}
-	steps := bucketCount(duration, limits.BucketMs)
-	if steps == 0 {
-		return nil, nil
+	// Match the base slice's retained span, including tail events and backward
+	// file clocks. EndMs and server duration are not event-time cutoffs.
+	var span int64
+	for _, e := range f.Events {
+		if e.TimeMs < -maxSafe || e.TimeMs > maxSafe || e.TimeMs-f.StartMs > maxSafe {
+			return nil, fmt.Errorf("browse: invalid positions event clock")
+		}
+		span = max(span, e.TimeMs-f.StartMs)
 	}
+	if f.DurationMs.Present && span-f.DurationMs.V > limits.MaxTailMs {
+		return nil, fmt.Errorf("browse: positions span exceeds tail limit")
+	}
+	steps := max(1, bucketCount(span, limits.BucketMs))
 	players, members := map[string]int{}, map[string]bool{}
 	for _, p := range f.Players {
 		members[p.ID] = true
@@ -99,7 +104,7 @@ func positionFight(night Night, f model.Fight) (object, error) {
 		if e.InfoOwnerID != "" {
 			pets[e.InfoUnit] = true
 		}
-		if e.TimeMs >= f.StartMs && e.TimeMs <= f.StartMs+duration && (positionValid(e) || e.IsDeath()) {
+		if e.TimeMs >= f.StartMs && (positionValid(e) || e.IsDeath()) {
 			ordered = append(ordered, i)
 		}
 	}

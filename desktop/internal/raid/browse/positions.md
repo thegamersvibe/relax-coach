@@ -13,15 +13,19 @@ synthetic 60-track movement on that fixture (40 players and 20 foes).
 - Each second keeps its last positioned event. `from` is the first observed
   second; `gaps` contains absolute step indexes. Unobserved seconds after `from`
   repeat the last value. No sample is invented before the first observation.
-- Use the published duration when present, otherwise the fight clock. An event
-  exactly at the endpoint goes in the last second; events outside that window
-  do not enter replay. Death age uses the precise prior event, not the final
-  sample in the death's second. Only real `IsDeath()` events produce markers.
+- Use the latest retained event offset (`spanMs`), including the tail and
+  backward file clocks. Server duration still labels encounter length, not an
+  event cutoff. The known-duration tail cap is 60 seconds, matching the base
+  writer. An event exactly at the span endpoint goes in the last second; a
+  zero span with a real position keeps one step. Gaps stop at the retained span.
+  Death age uses the precise prior event, not the final sample in the death's
+  second. Only real `IsDeath()` events produce markers.
 - Bosses and pets are retained; other enemies are the top 30 by **observed
   one-second samples**, with ID ties deterministic. Unknown player IDs are not
   mislabeled enemies. Missing coordinates, blank InfoUnit and (0,0) are absent.
-- No-position fights emit no object and do not force format 2. The registry
-  enforces the existing per-object/night caps; oversized data is refused,
+- No-position fights emit no object; A always emits a format-2 envelope, even
+  without extras. The registry enforces the existing per-object/night caps;
+  oversized data is refused,
   never silently thinned. A lower-bound check prevents impossible repetition
   allocations before encoding.
 

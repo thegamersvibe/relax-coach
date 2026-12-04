@@ -86,6 +86,7 @@ func positionsSmallFixture() (Night, model.Fight) {
 		positionEvent(500, foe, p, foe.ID, 11025, -2075),
 		positionEvent(2100, q, p, q.ID, 9950, -2000),
 		mt.At(6901).Dst(p).Died(0).Build(),
+		{TimeMs: 8000, Kind: model.Other}, // retained span, not just EndMs
 	}}
 	return Night{Players: f.Players}, f
 }
@@ -130,7 +131,7 @@ func TestPositionsGoldenAndConcurrentReadOnlyWriter(t *testing.T) {
 	}
 }
 
-func TestPositionsRegistryKeepsFormatOneWithoutCoordinates(t *testing.T) {
+func TestPositionsRegistryKeepsBaseBytesWithoutCoordinates(t *testing.T) {
 	in := fortyPlayerNight(t)
 	var r Registry
 	if err := r.Register(Positions{}); err != nil {
@@ -144,8 +145,8 @@ func TestPositionsRegistryKeepsFormatOneWithoutCoordinates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if with.Manifest.FormatVersion != 1 || len(with.Parts) != len(without.Parts) {
-		t.Fatal("empty extra upgraded manifest")
+	if with.Manifest.FormatVersion != 2 || len(with.Manifest.Extras) != 0 || len(with.Parts) != len(without.Parts) {
+		t.Fatal("empty extra changed base manifest")
 	}
 	for i, p := range with.Parts {
 		if !bytes.Equal(p.JSON, without.Parts[i].JSON) || !bytes.Equal(p.Gzip, without.Parts[i].Gzip) {
