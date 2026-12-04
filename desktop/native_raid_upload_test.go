@@ -155,6 +155,34 @@ func TestNativeSiteApprovalURLScope(t *testing.T) {
 		}
 	}
 }
+func TestNativeRetryResumesStoppedUpload(t *testing.T) {
+	dir := t.TempDir()
+	night := []byte(`{"kind":"raid","nightId":"` + strings.Repeat("a", 64) + `","loggers":["Example"],"sourceLog":{"sha256":"` + strings.Repeat("b", 64) + `","bytes":1},"fights":[{"type":"boss","partial":false}]}`)
+	state := map[string]any{"jobs": []any{map[string]any{"ID": "stopped", "stopped": true, "Input": upload.RawInput{Path: "synthetic.log", Nights: []upload.NightFile{{Name: "raid-example.json", Bytes: night}}}}}}
+	data, _ := json.Marshal(state)
+	path := filepath.Join(dir, "upload-state.json")
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	m, err := upload.NewManager(dir, nativeUploadFake{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := newNativeBridge(&App{}, true, nativeServices{uploads: m})
+	defer b.Close()
+	if _, err = b.Call("retryRaidUpload", nil); err != nil {
+		t.Fatal(err)
+	}
+	data, err = os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved struct{ Jobs []struct{ Stopped bool } }
+	if json.Unmarshal(data, &saved) != nil || len(saved.Jobs) != 1 || saved.Jobs[0].Stopped {
+		t.Fatal("retry did not resume stopped work")
+	}
+}
+
 func TestNativeUploadControlsRendered(t *testing.T) {
 	html, err := renderNativeShell(View{}, true, "synthetic-bridge")
 	if err != nil {

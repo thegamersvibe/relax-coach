@@ -9,8 +9,22 @@ import (
 	"path/filepath"
 )
 
-// ErrRawAbandoned is terminal: W11 does not permit restarting the same raw hash.
-var ErrRawAbandoned = errors.New("This raw upload was stopped. The local combat log is kept; the site cannot restart an abandoned upload.")
+// A per-attempt pause suppresses duplicate abandonment, not owner restart.
+var ErrRawAbandoned = errors.New("This upload attempt was stopped. Retry upload or score again to restart it; the local combat log is kept.")
+
+type ownerRestartKey struct{}
+
+func (c *Client) resumeRaw(hash string) error {
+	if !validHash(hash) {
+		return &Refusal{Code: "invalid_control"}
+	}
+	c.abandonMu.Lock()
+	defer c.abandonMu.Unlock()
+	if err := os.Remove(filepath.Join(c.dir, "abandoned-"+hash)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return errors.New("Could not resume upload state.")
+	}
+	return nil
+}
 
 func (c *Client) rawAllowed(hash string) error {
 	if !validHash(hash) {
@@ -27,8 +41,8 @@ func (c *Client) rawAllowed(hash string) error {
 }
 
 // AbandonRaw sends at most one best-effort control request. A durable local
-// tombstone precedes the request, so failure, restart and repeated clicks cannot
-// restart the upload or create an abandon retry loop. No Storage DELETE occurs.
+// per-attempt marker precedes the request to suppress duplicate cleanup. The
+// manager clears it on owner action or after a durable cooldown. No DELETE occurs.
 func (c *Client) AbandonRaw(ctx context.Context, hash string) (err error) {
 	c.abandonMu.Lock()
 	defer c.abandonMu.Unlock()

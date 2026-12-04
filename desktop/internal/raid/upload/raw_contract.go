@@ -86,6 +86,11 @@ func (c *Client) UploadRaw(ctx context.Context, in RawInput) error {
 	if err != nil {
 		return err
 	}
+	if restart, _ := ctx.Value(ownerRestartKey{}).(bool); restart {
+		if err = c.resumeRaw(source.SHA256); err != nil {
+			return err
+		}
+	}
 	if err = c.rawAllowed(source.SHA256); err != nil {
 		return err
 	}

@@ -5,7 +5,100 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
+
+func TestAbandonedRawRecoversAfterOwnerAction(t *testing.T) {
+	for _, action := range []string{"off-on", "rescore-after-reopen", "retry-after-reopen"} {
+		t.Run(action, func(t *testing.T) {
+			m, c, f, in, release := heldRawUpload(t)
+			if err := m.SetEnabled(false); err != nil {
+				t.Fatal(err)
+			}
+			release()
+			waitAbandoned(t, f)
+			waitStatus(t, m, func(s Status) bool { return !s.Busy })
+			if action != "off-on" {
+				m.Close()
+				fresh, err := NewClient(c.base, c.dir)
+				if err != nil {
+					t.Fatal(err)
+				}
+				m, err = NewManager(c.dir, fresh)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer m.Close()
+			}
+			if err := m.SetEnabled(true); err != nil {
+				t.Fatal(err)
+			}
+			if action == "rescore-after-reopen" {
+				if err := m.Enqueue(in); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if action == "retry-after-reopen" {
+				retry, ok := any(m).(interface{ Retry() error })
+				if !ok {
+					t.Fatal("no owner retry operation")
+				}
+				if err := retry.Retry(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			m.Start()
+			waitStatus(t, m, func(s Status) bool { return !s.Busy && s.Pending == 0 })
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			if !f.complete || f.starts != 2 || f.abandons != 1 || len(f.puts) != 2 {
+				t.Fatalf("restart failed: %v", f.calls)
+			}
+		})
+	}
+}
+
+func TestRecoverableFailureRestartsOnlyAfterCooldown(t *testing.T) {
+	c, f := newRawContract(t)
+	_ = c.saveToken(testToken)
+	f.finishYields = 100
+	m, err := NewManager(c.dir, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	if err = m.Enqueue(rawInput(t, []byte("cooldown synthetic\n"))); err != nil {
+		t.Fatal(err)
+	}
+	m.Start()
+	waitAbandoned(t, f)
+	waitStatus(t, m, func(s Status) bool { return !s.Busy })
+	f.mu.Lock()
+	calls := len(f.calls)
+	f.finishYields = 0
+	f.mu.Unlock()
+	for range 3 {
+		m.Wake()
+		time.Sleep(10 * time.Millisecond)
+	}
+	f.mu.Lock()
+	changed := len(f.calls) != calls
+	f.mu.Unlock()
+	if changed {
+		t.Fatal("tight recovery loop")
+	}
+	m.mu.Lock()
+	future := time.Now().Add(24 * time.Hour)
+	m.now = func() time.Time { return future }
+	m.mu.Unlock()
+	m.Wake()
+	waitStatus(t, m, func(s Status) bool { return !s.Busy && s.Pending == 0 })
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.complete || f.starts != 2 {
+		t.Fatal("cooldown did not recover")
+	}
+}
 
 func TestSameRawNightUpdateKeepsInflightUpload(t *testing.T) {
 	for _, secondNight := range []bool{false, true} {

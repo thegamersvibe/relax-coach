@@ -30,13 +30,14 @@ type Status struct {
 	Revision                         uint64
 }
 type queued struct {
-	ID       string
-	Input    RawInput
-	Started  bool      `json:"started,omitempty"`
-	Stopped  bool      `json:"stopped,omitempty"`
-	Failures int       `json:"failures,omitempty"`
-	RawInput *RawInput `json:"rawInput,omitempty"` // frozen manifest inputs once started
-	RawDone  bool      `json:"rawDone,omitempty"`
+	ID         string
+	Input      RawInput
+	Started    bool      `json:"started,omitempty"`
+	Stopped    bool      `json:"stopped,omitempty"`
+	Failures   int       `json:"failures,omitempty"`
+	RawInput   *RawInput `json:"rawInput,omitempty"` // frozen manifest inputs once started
+	RawDone    bool      `json:"rawDone,omitempty"`
+	RetryAfter time.Time `json:"retryAfter,omitempty"`
 }
 type uploadState struct {
 	Enabled    *bool     `json:"enabled,omitempty"`
@@ -151,6 +152,9 @@ func (m *Manager) SetEnabled(enabled bool) error {
 	}
 	s := m.state
 	s.Enabled = &enabled
+	if enabled && !m.enabledLocked() {
+		resumeJobs(&s, time.Time{})
+	}
 	if !enabled {
 		for _, job := range m.state.Jobs {
 			if job.Started && !job.Stopped {
@@ -173,7 +177,7 @@ func (m *Manager) SetEnabled(enabled bool) error {
 	return nil
 }
 
-// Wake is an explicit retry or a successful link. It performs no I/O itself.
+// Wake nudges ordinary work or a successful link; it does not bypass cooldowns.
 func (m *Manager) Wake() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -212,7 +216,7 @@ func (m *Manager) Enqueue(in RawInput) error {
 		return errors.New("Uploads are off in Settings.")
 	}
 	for _, j := range m.state.Jobs {
-		if j.ID == id {
+		if j.ID == id && !j.Stopped {
 			return nil
 		}
 	}
@@ -318,6 +322,25 @@ func (m *Manager) loop() {
 		m.abandonPending()
 		// An opt-out gates uploads and /me; only explicit retirement runs while off.
 		m.mu.Lock()
+		// Persisted cooldowns survive restart; ordinary wakes cannot revive early.
+		if m.enabledLocked() {
+			s := m.state
+			if resumeJobs(&s, m.now()) {
+				if e := m.saveLocked(s); e != nil {
+					m.status.Message = e.Error()
+				}
+			}
+			for _, j := range m.state.Jobs {
+				if j.Stopped && !j.RetryAfter.IsZero() {
+					wait := j.RetryAfter.Sub(m.now())
+					if wait > 0 && wait < time.Minute {
+						timer.Reset(wait)
+					} else {
+						timer.Reset(time.Minute)
+					}
+				}
+			}
+		}
 		if m.closed || !m.enabledLocked() || !m.transport.Linked() || (m.nextJobLocked() == nil && m.status.Role != "") {
 			m.mu.Unlock()
 			continue
@@ -364,7 +387,7 @@ func (m *Manager) loop() {
 			if err == nil && !job.RawDone {
 				err = m.markStarted(job)
 				if err == nil {
-					err = m.transport.UploadRaw(ctx, *job.RawInput)
+					err = m.transport.UploadRaw(context.WithValue(ctx, ownerRestartKey{}, true), *job.RawInput)
 					rawErr = err
 				}
 			}

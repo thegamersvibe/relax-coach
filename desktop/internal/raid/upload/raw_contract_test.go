@@ -198,8 +198,16 @@ func (f *rawContractFake) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if f.abandoned {
-			refuse(409, "upload_conflict")
-			return
+			// Site owner restart is a new admission with fresh immutable keys.
+			f.abandoned = false
+			f.complete = false
+			f.confirmed = nil
+			f.finishVerified = 0
+			f.manifest = m
+			for i := range f.generation {
+				f.generation[i]++
+				f.keys[i] = f.key(i)
+			}
 		}
 		if f.starts == 0 {
 			f.manifest = m

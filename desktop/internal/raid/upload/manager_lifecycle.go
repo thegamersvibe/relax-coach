@@ -66,6 +66,7 @@ func (m *Manager) failedJobLocked(job queued, failure error) bool {
 		stop := terminalRawFailure(failure) || s.Jobs[i].Failures >= 3
 		if stop {
 			retireJob(&s, s.Jobs[i])
+			s.Jobs[i].RetryAfter = m.now().Add(recoveryDelay(s.Jobs[i].Failures))
 		}
 		if err := m.saveLocked(s); err != nil {
 			m.status.Message = err.Error()
