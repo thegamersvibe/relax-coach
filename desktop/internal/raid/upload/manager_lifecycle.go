@@ -39,9 +39,11 @@ func (m *Manager) markStarted(job *queued) error {
 	for i := range s.Jobs {
 		if s.Jobs[i].ID == job.ID && !s.Jobs[i].Stopped {
 			job.Started = true
-			if s.Jobs[i].Started {
-				return nil
+			if s.Jobs[i].RawInput == nil {
+				frozen := job.Input
+				s.Jobs[i].RawInput = &frozen
 			}
+			job.RawInput = s.Jobs[i].RawInput
 			s.Jobs[i].Started = true
 			return m.saveLocked(s)
 		}

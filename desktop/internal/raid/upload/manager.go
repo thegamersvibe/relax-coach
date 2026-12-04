@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sync"
 	"time"
 )
@@ -31,9 +32,11 @@ type Status struct {
 type queued struct {
 	ID       string
 	Input    RawInput
-	Started  bool `json:"started,omitempty"`
-	Stopped  bool `json:"stopped,omitempty"`
-	Failures int  `json:"failures,omitempty"`
+	Started  bool      `json:"started,omitempty"`
+	Stopped  bool      `json:"stopped,omitempty"`
+	Failures int       `json:"failures,omitempty"`
+	RawInput *RawInput `json:"rawInput,omitempty"` // frozen manifest inputs once started
+	RawDone  bool      `json:"rawDone,omitempty"`
 }
 type uploadState struct {
 	Enabled    *bool     `json:"enabled,omitempty"`
@@ -213,6 +216,24 @@ func (m *Manager) Enqueue(in RawInput) error {
 			return nil
 		}
 	}
+	// Same raw identity keeps its job and in-flight transfer. Only night work
+	// changes; the original manifest inputs remain frozen across restart.
+	for i, j := range m.state.Jobs {
+		if !j.Stopped && j.Input.Path == copyInput.Path && sameRaw(j.Input, copyInput) {
+			copyInput.Nights = mergeNights(j.Input.Nights, copyInput.Nights)
+			if _, _, _, err := metadata(copyInput.Nights); err != nil {
+				return err
+			}
+			s := m.state
+			s.Jobs = append([]queued(nil), s.Jobs...)
+			s.Jobs[i].Input = copyInput
+			if err := m.saveLocked(s); err != nil {
+				return err
+			}
+			m.wakeLocked()
+			return nil
+		}
+	}
 	// A newly written result supersedes older queued snapshots of this source.
 	// Persist first; cancellation and completion must not discard the replacement.
 	s := m.state
@@ -340,10 +361,10 @@ func (m *Manager) loop() {
 			}
 			// The site alone decides night-file permission. A member's 403 must not
 			// discard a permitted raw upload or turn the local log into a cleanup target.
-			if err == nil {
+			if err == nil && !job.RawDone {
 				err = m.markStarted(job)
 				if err == nil {
-					err = m.transport.UploadRaw(ctx, job.Input)
+					err = m.transport.UploadRaw(ctx, *job.RawInput)
 					rawErr = err
 				}
 			}
@@ -378,6 +399,10 @@ func (m *Manager) loop() {
 				s.Jobs = make([]queued, 0, len(m.state.Jobs))
 				for _, current := range m.state.Jobs {
 					if current.ID != job.ID {
+						s.Jobs = append(s.Jobs, current)
+					} else if !reflect.DeepEqual(current.Input, job.Input) {
+						// A new score arrived during this transfer; finish its night files next.
+						current.RawDone = true
 						s.Jobs = append(s.Jobs, current)
 					}
 				}
