@@ -21,6 +21,8 @@ import (
 // state-machine fake this accepts exactly the real control bodies. In particular
 // confirm does NOT accept an attemptId: path holds the server's attempt identity.
 type rawContractFake struct {
+	// Adversarial response mutation only; nil follows the real site contract.
+	patchStart                                  func(map[string]any)
 	mu                                          sync.Mutex
 	t                                           *testing.T
 	url                                         string
@@ -75,6 +77,9 @@ func (f *rawContractFake) startReply() map[string]any {
 	v["uploads"] = uploads
 	v["maxPartBytes"] = 40 * 1024 * 1024
 	v["maxRawBytes"] = int64(2 * 1024 * 1024 * 1024)
+	if f.patchStart != nil {
+		f.patchStart(v)
+	}
 	return v
 }
 func (f *rawContractFake) serve(w http.ResponseWriter, r *http.Request) {
@@ -356,6 +361,102 @@ func TestRawHTTPResumeAndMismatchExactContract(t *testing.T) {
 		})
 	}
 }
+func TestRawNeverResendsRejectedKey(t *testing.T) {
+	_, p := twoParts(t)
+	c, f := newRawContract(t)
+	_ = c.saveToken(testToken)
+	f.corrupt = 1
+	original := ""
+	f.patchStart = func(v map[string]any) {
+		parts := v["uploads"].([]map[string]any)
+		if f.starts == 1 {
+			original = parts[1]["path"].(string)
+			return
+		}
+		// Deliberately violate the server contract: a stale capability must not
+		// make the client upload to a key it just saw rejected.
+		parts[1]["path"] = original
+		parts[1]["state"] = "missing"
+		parts[1]["signedUrl"] = f.url + "/storage/" + original
+	}
+	err := c.transfer(context.Background(), p, rawWire{c})
+	var refusal *Refusal
+	if !AsRefusal(err, &refusal) || refusal.Code != "unexpected_response" {
+		t.Fatalf("reissued attempt not refused: %v", err)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	count := 0
+	for _, call := range f.calls {
+		if call == "PUT /storage/"+original {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Fatalf("rejected key received %d PUTs", count)
+	}
+}
+
+func TestRawMixedStateResumeAndCompleteStart(t *testing.T) {
+	chunks := [][]byte{[]byte("one\n"), []byte("two\n"), []byte("three\n")}
+	in := rawInput(t, bytes.Join(chunks, nil))
+	p, err := Prepare(context.Background(), t.TempDir(), in, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	p.parts, p.Manifest.Parts = nil, nil
+	for i, raw := range chunks {
+		gz := gzipBytes(t, raw)
+		name := filepath.Join(p.dir, fmt.Sprintf("mixed-%d.gz", i))
+		if err = os.WriteFile(name, gz, 0600); err != nil {
+			t.Fatal(err)
+		}
+		p.parts = append(p.parts, name)
+		p.Manifest.Parts = append(p.Manifest.Parts, Digest{sum(gz), int64(len(gz))})
+	}
+	p.Manifest.PartCount = len(chunks)
+	c, f := newRawContract(t)
+	_ = c.saveToken(testToken)
+	f.interrupt = 1
+	if err = c.transfer(context.Background(), p, rawWire{c}); err == nil {
+		t.Fatal("accepted interruption hidden")
+	}
+	state, err := (rawWire{c}).start(context.Background(), p.Manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	states := []string{}
+	for _, part := range state.Parts {
+		states = append(states, part.State)
+		if part.State != "missing" && part.URL != "" {
+			t.Fatal("URL on existing object")
+		}
+	}
+	if !reflect.DeepEqual(states, []string{"confirmed", "uploaded", "missing"}) {
+		t.Fatal(states)
+	}
+	if err = c.transfer(context.Background(), p, rawWire{c}); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(f.puts, []int{0, 1, 2}) || !reflect.DeepEqual(f.confirms, []int{0, 1, 2}) {
+		t.Fatalf("PUTs %v confirms %v", f.puts, f.confirms)
+	}
+	state, err = (rawWire{c}).start(context.Background(), p.Manifest)
+	if err != nil || state.Status != "complete" || len(state.Parts) != 3 {
+		t.Fatalf("completed start %+v %v", state, err)
+	}
+	for _, part := range state.Parts {
+		if part.State != "confirmed" || part.URL != "" {
+			t.Fatal(part)
+		}
+	}
+	after, err := os.ReadFile(in.Path)
+	if err != nil || sum(after) != p.Manifest.RawHash {
+		t.Fatal("source changed")
+	}
+}
+
 func TestUploadRawPublicSeamAndNoNightNoNetwork(t *testing.T) {
 	c, f := newRawContract(t)
 	_ = c.saveToken(testToken)

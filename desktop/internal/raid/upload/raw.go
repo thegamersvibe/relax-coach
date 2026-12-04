@@ -100,6 +100,7 @@ func (c *Client) transfer(ctx context.Context, p *Prepared, remote rawRemote) er
 		return c.record(state.rawSummary)
 	}
 	for i := 0; i < m.PartCount; i++ {
+		rejected := map[string]bool{}
 		if contains(state.Confirmed, i) {
 			continue
 		}
@@ -119,7 +120,7 @@ func (c *Client) transfer(ctx context.Context, p *Prepared, remote rawRemote) er
 					part = &state.Parts[n]
 				}
 			}
-			if part == nil || part.Attempt == "" || part.State != "missing" && part.State != "uploaded" || part.State == "uploaded" && part.URL != "" || part.State == "missing" && part.URL == "" {
+			if part == nil || part.Attempt == "" || rejected[part.Attempt] || part.State != "missing" && part.State != "uploaded" || part.State == "uploaded" && part.URL != "" || part.State == "missing" && part.URL == "" {
 				return &Refusal{Code: "unexpected_response"}
 			}
 			if part.State == "missing" {
@@ -153,6 +154,7 @@ func (c *Client) transfer(ctx context.Context, p *Prepared, remote rawRemote) er
 			if !errors.As(e, &refusal) || !partMismatch(refusal.Code) || attempt == 2 {
 				return e
 			}
+			rejected[part.Attempt] = true
 			if err = pause(ctx, c.backoff*time.Duration(1<<attempt)); err != nil {
 				return err
 			}
