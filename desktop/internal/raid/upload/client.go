@@ -147,7 +147,8 @@ func NewClient(base, dir string) (*Client, error) {
 	}
 	jar, _ := cookiejar.New(nil)
 	rejectRedirect := func(*http.Request, []*http.Request) error { return errors.New("redirect refused") }
-	c := &Client{base: base, dir: dir, backoff: time.Second, api: &http.Client{Timeout: 90 * time.Second, Jar: jar, CheckRedirect: rejectRedirect}, storage: &http.Client{Timeout: 90 * time.Second, CheckRedirect: rejectRedirect}}
+	c := &Client{base: base, dir: dir, backoff: time.Second, api: &http.Client{Timeout: 90 * time.Second, Jar: jar, CheckRedirect: rejectRedirect}, storage: &http.Client{Timeout: 30 * time.Minute, CheckRedirect: rejectRedirect}}
+	c.setStorageTimeouts(60*time.Second, 30*time.Minute)
 	p := filepath.Join(dir, "device-token")
 	st, err := os.Lstat(p)
 	if errors.Is(err, os.ErrNotExist) {
