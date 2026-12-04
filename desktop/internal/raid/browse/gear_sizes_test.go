@@ -54,6 +54,18 @@ func TestGearFortyPlayerSizes(t *testing.T) {
 		t.Fatalf("changes = %d, want 80", changes)
 	}
 	t.Logf("players=%d fights=%d snapshots=%d gear_entries_each=19 talent_triples_each=21 changes=%d extra_objects=1 JSON_bytes=%d gzip_bytes=%d", len(rows), len(in.Result.Fights), len(rows)*len(in.Result.Fights), changes, len(part.JSON), len(part.Gzip))
+	if len(part.JSON) > 4*1024*1024 || len(part.Gzip) > 1024*1024 || len(pack.Manifest.Extras) > 3000 || pack.Manifest.TotalBytes > 64*1024*1024 {
+		t.Fatal("gear/pack budget exceeded")
+	}
+	totalJSON, totalGzip := 0, 0
+	for _, p := range pack.Parts {
+		totalJSON += len(p.JSON)
+		totalGzip += len(p.Gzip)
+	}
+	if totalGzip != pack.Manifest.TotalBytes {
+		t.Fatal("manifest total differs from measured gzip bytes")
+	}
+	t.Logf("whole_pack_objects=%d JSON_bytes=%d gzip_bytes=%d", len(pack.Parts), totalJSON, totalGzip)
 	if len(part.JSON) >= 100000 {
 		t.Log("FINDING: gear JSON reaches/exceeds brief's under-100-KB estimate")
 	}

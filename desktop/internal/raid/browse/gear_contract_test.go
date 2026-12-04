@@ -21,7 +21,7 @@ func testGearJSON(t *testing.T, value any) []byte {
 	return raw
 }
 
-func TestGearAbsentPreservesFormatOne(t *testing.T) {
+func TestGearAbsentPreservesBasePack(t *testing.T) {
 	in := sample(t)
 	plain, err := Encode(in)
 	if err != nil {
@@ -35,8 +35,8 @@ func TestGearAbsentPreservesFormatOne(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(got, plain) {
-		t.Fatal("absent combatants changed format-1 pack")
+	if !reflect.DeepEqual(got, plain) || got.Manifest.FormatVersion != 2 || len(got.Manifest.Extras) != 0 {
+		t.Fatal("absent combatants changed base pack")
 	}
 }
 func TestGearRejectsInvalidPublishedNumbers(t *testing.T) {
@@ -131,11 +131,6 @@ func TestGearGoldenAndReadOnlyConcurrentEncoding(t *testing.T) {
 	if !bytes.Equal(golden, part.JSON) {
 		t.Fatal("gear golden drift")
 	}
-	if output := os.Getenv("GEAR_FIXTURE_OUT"); output != "" {
-		if err := os.WriteFile(output, part.JSON, 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
 	plain, err := Encode(in)
 	if err != nil {
 		t.Fatal(err)
@@ -168,5 +163,17 @@ func TestGearGoldenAndReadOnlyConcurrentEncoding(t *testing.T) {
 	wg.Wait()
 	if !bytes.Equal(before, testGearJSON(t, in)) {
 		t.Fatal("writer mutated borrowed input")
+	}
+	if t.Failed() {
+		return
+	}
+	// Export only after every assertion passed; a failed mutation cannot replace fixtures.
+	if output := os.Getenv("GEAR_PACK_OUT"); output != "" {
+		exportPack(t, output, pack)
+	}
+	if output := os.Getenv("GEAR_FIXTURE_OUT"); output != "" {
+		if err := os.WriteFile(output, part.JSON, 0600); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
