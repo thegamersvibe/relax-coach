@@ -105,7 +105,7 @@ func TestRaidNoBossCleanupProtectsPaths(t *testing.T) {
 				if err := os.Symlink(protected, target); err != nil {
 					t.Skipf("symlinks unavailable: %v", err)
 				}
-				want = "refusing to remove non-regular night file"
+				want = "refusing to save non-regular night file"
 			case "foreign_regular":
 				data = []byte("unrelated file")
 				want = "refusing to remove unrecognized night file"
@@ -157,8 +157,8 @@ func TestRaidNoBossCleanupProtectsPaths(t *testing.T) {
 				}
 				pagePath = filepath.Join(filepath.Dir(dir), "raid-pages", filepath.Base(pagePath))
 			}
-			if data, err := os.ReadFile(pagePath); err != nil || !bytes.Contains(data, []byte(`id="raid-ranked"`)) || !bytes.Contains(data, []byte(want)) {
-				t.Errorf("cleanup refusal did not save officer page/notice: %v", err)
+			if data, err := os.ReadFile(pagePath); err != nil || !bytes.Contains(data, []byte(`id="raid-ranked"`)) || bytes.Contains(data, []byte("could not save")) {
+				t.Errorf("cleanup refusal did not save officer page without local save errors: %v", err)
 			}
 		})
 	}

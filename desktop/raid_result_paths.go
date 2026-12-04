@@ -36,7 +36,7 @@ func raidArtifactTarget(dir, path string, source *os.File) (os.FileInfo, error) 
 		return nil, err
 	}
 	if !info.Mode().IsRegular() || appRejectReparse(path) != nil {
-		return nil, errors.New("refusing to remove non-regular night file")
+		return nil, errors.New("refusing to save non-regular night file")
 	}
 	if source != nil {
 		selected, err := source.Stat()

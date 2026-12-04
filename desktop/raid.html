@@ -5,7 +5,7 @@
 {{if not .NonRaidLabel}}<p>Scoring {{.ConfigVersion}} · Baseline: same role, same fight (first raid, no history)</p>
 {{end}}{{if .NoBossNight}}<p>no completed boss fight: not uploaded</p>{{else if .SavedNight}}<p>Night file saved: {{template "raid-name" .SavedNight}}</p>{{end}}
 {{if .NightFileError}}<p>{{.NightFileError}}</p>{{end}}
-{{if .SaveError}}<p>{{.SaveError}}</p>{{end}}
+{{if .SaveError}}<p role="alert">{{.SaveError}}</p>{{end}}
 {{if .SavedPage}}<p>Officer page saved: {{template "raid-name" .SavedPage}}</p>{{end}}
 <p>Log: {{.LogStatus}} · Prep reports: {{.PrepPlayers}} of {{.Players}} players</p>
 {{if .Dungeon}}<p>Dungeon run: no ranks</p>{{end}}</div>

@@ -90,14 +90,21 @@ func TestRaidArtifactRefusalKeepsPage(t *testing.T) {
 				if mode == "edited_stale" && !strings.Contains(html, "refusing to remove unrecognized night file") {
 					t.Error("edited legacy cleanup refusal missing")
 				}
+				if mode == "linked_folder" {
+					if strings.Count(html, "refusing linked raids directory") != 1 {
+						t.Error("on-screen report repeats the same save refusal")
+					}
+				} else if mode != "edited_stale" && !strings.Contains(html, "refusing to save non-regular night file") {
+					t.Error("save refusal uses removal wording")
+				}
 				if after, err := os.ReadFile(protected); err != nil || !bytes.Equal(after, data) {
 					t.Errorf("protected artifact changed: %v", err)
 				}
 				if after, err := os.ReadFile(log); err != nil || !bytes.Equal(after, raw) {
 					t.Errorf("source changed: %v", err)
 				}
-				if page, err := os.ReadFile(savedHTML); err != nil || !bytes.Contains(page, []byte(`id="raid-ranked"`)) || !bytes.Contains(page, []byte("could not save raid results:")) {
-					t.Errorf("%s did not save page with refusal: %v", method, err)
+				if page, err := os.ReadFile(savedHTML); err != nil || !bytes.Contains(page, []byte(`id="raid-ranked"`)) || bytes.Contains(page, []byte("could not save")) {
+					t.Errorf("%s did not save page without local save errors: %v", method, err)
 				} else if err := os.WriteFile(savedHTML, []byte("stale"), 0600); err != nil {
 					t.Fatal(err)
 				}

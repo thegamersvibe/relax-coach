@@ -88,7 +88,20 @@ func TestRaidSaveFailureIsVisible(t *testing.T) {
 	if err := os.WriteFile(dir, []byte("blocked"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	saveErr := os.MkdirAll(dir, 0700)
+	if saveErr == nil {
+		t.Fatal("fixture must produce an OS save error")
+	}
 	html := raidCallHTML(t, b, "raidOpen", path)
+	if !strings.Contains(html, saveErr.Error()) {
+		t.Error("on-screen report lost the OS save error")
+	}
+	if !strings.Contains(html, `<p role="alert">could not save raid results: `) {
+		t.Error("save refusal is not announced as an alert")
+	}
+	if strings.Count(html, saveErr.Error()) != 1 {
+		t.Error("on-screen report repeats the same OS save error")
+	}
 	if !strings.Contains(html, "could not save raid results") || strings.Contains(html, "Night file saved:") {
 		t.Fatal("write failure hidden", html)
 	}
@@ -98,6 +111,15 @@ func TestRaidSaveFailureIsVisible(t *testing.T) {
 	files, err := filepath.Glob(filepath.Join(filepath.Dir(dir), "raid-pages", "*.html"))
 	if err != nil || len(files) != 1 {
 		t.Fatalf("blocked raids folder prevented independent page save: %v %v", files, err)
+	}
+	officer, err := os.ReadFile(files[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, private := range []string{filepath.Dir(configPath()), "could not save"} {
+		if bytes.Contains(officer, []byte(private)) {
+			t.Errorf("standalone page contains local save details: %q", private)
+		}
 	}
 }
 

@@ -47,6 +47,10 @@ If neither page location can be written, viewing still works and the failure is
 shown, never reported as a successful save. Nothing is uploaded and the raw log
 is not changed. Officer comparison input remains ephemeral.
 
+## Known limits
+
+- Legacy cleanup accepts a crafted self-hashed file that passes its ownership projection; this is unchanged by the ruling, since anyone who can write into the user's own app folder already controls it.
+
 ## Phase-one metadata
 
 - Pass `InstanceName` from the zone-change line that opened the segmented run.

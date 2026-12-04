@@ -35,7 +35,12 @@ func saveRaidPages(pages []raidPageModel, source *os.File) error {
 		if name == "" {
 			continue // unlisted runs remain display-only
 		}
+		seenErrors := make(map[string]bool)
 		note := func(err error) {
+			if seenErrors[err.Error()] {
+				return
+			}
+			seenErrors[err.Error()] = true
 			failures = append(failures, err)
 			if p.SaveError == "" {
 				p.SaveError = "could not save raid results: " + err.Error()
@@ -111,7 +116,7 @@ func saveRaidOfficerPage(p raidPageModel, dir, name string, source *os.File) err
 	// Predictions and local save locations do not belong in the standalone page.
 	p.Comparison = nil
 	p.ComparisonError = ""
-	p.SavedNight, p.SavedPage = "", ""
+	p.SavedNight, p.SavedPage, p.SaveError = "", "", ""
 	body, err := renderRaidBody(p)
 	if err != nil {
 		return err
