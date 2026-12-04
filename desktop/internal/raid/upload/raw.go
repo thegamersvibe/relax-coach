@@ -39,6 +39,11 @@ func contains(values []int, n int) bool {
 	return false
 }
 func validateSummary(s rawSummary, m Manifest) error {
+	if s.RawHash == m.RawHash {
+		if err := rawStatusRefusal(s.Status); err != nil {
+			return err
+		}
+	}
 	if s.RawHash != m.RawHash || (s.Status != "pending" && s.Status != "complete") {
 		return &Refusal{Code: "unexpected_response"}
 	}

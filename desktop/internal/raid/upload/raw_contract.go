@@ -70,6 +70,9 @@ func (w rawWire) confirm(ctx context.Context, hash string, part int, _ string) (
 func (w rawWire) finish(ctx context.Context, hash string) (rawSummary, error) {
 	var v rawSummary
 	err := w.c.request(ctx, "POST", "/api/raid-logs/upload/finish", map[string]string{"rawHash": hash}, &v, true, false)
+	if err == nil {
+		err = rawStatusRefusal(v.Status)
+	}
 	return v, err
 }
 

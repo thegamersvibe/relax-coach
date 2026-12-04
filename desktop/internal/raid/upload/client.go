@@ -45,6 +45,7 @@ type FinishProgress struct {
 	VerifiedParts    int   `json:"verifiedParts"`
 	TotalParts       int   `json:"totalParts"`
 	VerifiedRawBytes int64 `json:"verifiedRawBytes"`
+	WholeFilePending bool  `json:"wholeFilePending,omitempty"`
 }
 
 func (p FinishProgress) valid() bool {
@@ -52,14 +53,16 @@ func (p FinishProgress) valid() bool {
 }
 func decodeFinishProgress(data json.RawMessage) *FinishProgress {
 	var wire struct {
-		VerifiedParts    *int   `json:"verifiedParts"`
-		TotalParts       *int   `json:"totalParts"`
-		VerifiedRawBytes *int64 `json:"verifiedRawBytes"`
+		VerifiedParts    *int            `json:"verifiedParts"`
+		TotalParts       *int            `json:"totalParts"`
+		VerifiedRawBytes *int64          `json:"verifiedRawBytes"`
+		WholeFilePending json.RawMessage `json:"wholeFilePending"`
 	}
 	if json.Unmarshal(data, &wire) != nil || wire.VerifiedParts == nil || wire.TotalParts == nil || wire.VerifiedRawBytes == nil {
 		return nil
 	}
-	p := FinishProgress{*wire.VerifiedParts, *wire.TotalParts, *wire.VerifiedRawBytes}
+	p := FinishProgress{VerifiedParts: *wire.VerifiedParts, TotalParts: *wire.TotalParts, VerifiedRawBytes: *wire.VerifiedRawBytes}
+	_ = json.Unmarshal(wire.WholeFilePending, &p.WholeFilePending)
 	if !p.valid() {
 		return nil
 	}
@@ -67,7 +70,11 @@ func decodeFinishProgress(data json.RawMessage) *FinishProgress {
 }
 
 func (p FinishProgress) text() string {
-	return fmt.Sprintf("Verifying combat log: %d of %d parts (%d bytes).", p.VerifiedParts, p.TotalParts, p.VerifiedRawBytes)
+	text := fmt.Sprintf("Verifying combat log: %d of %d parts (%d bytes).", p.VerifiedParts, p.TotalParts, p.VerifiedRawBytes)
+	if p.WholeFilePending {
+		text += " Waiting for whole-file verification."
+	}
+	return text
 }
 
 func (r *Refusal) Error() string {
@@ -87,6 +94,8 @@ func (r *Refusal) Error() string {
 func AsRefusal(err error, target **Refusal) bool { return errors.As(err, target) }
 func refusalText(code string) string {
 	switch code {
+	case "raw_hash_mismatch":
+		return "This upload attempt was rejected: the whole-file hash did not match. The owner may re-upload; local files are kept."
 	case "quota_exceeded":
 		return QuotaNotice
 	case "unauthorized", "revoked":
@@ -124,6 +133,15 @@ var knownCodes = map[string]bool{
 	"raw_part_size_mismatch": true, "raw_part_hash_mismatch": true,
 	"upload_conflict": true, "invalid_part": true, "object_missing": true, "not_ready": true, "sources_changed": true,
 	"revision_mismatch": true, "invalid_action": true, "quota_exceeded": true, "invalid_checkpoint": true,
+}
+
+// Persisted attempt-rejection statuses use the same allowlist/text as errors.
+// Unknown future fields remain ignorable; unknown statuses are never success.
+func rawStatusRefusal(status string) error {
+	if status == "raw_hash_mismatch" {
+		return &Refusal{Status: 409, Code: safeCode(status)}
+	}
+	return nil
 }
 
 func safeCode(s string) string {

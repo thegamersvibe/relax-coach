@@ -8,6 +8,17 @@ import (
 
 type finishProgressKey struct{}
 
+func validCheckpoint(progress FinishProgress, manifest Manifest) bool {
+	if !progress.valid() || progress.TotalParts != manifest.PartCount || len(manifest.Parts) != manifest.PartCount {
+		return false
+	}
+	var bytes int64
+	for _, part := range manifest.Parts[:progress.VerifiedParts] {
+		bytes += part.RawBytes
+	}
+	return progress.VerifiedRawBytes == bytes
+}
+
 // A retry of finish never reissues start or uploads a confirmed part. The site
 // owns its durable checkpoint; the client retains its queue until completion.
 func (c *Client) finishRaw(ctx context.Context, p *Prepared, remote rawRemote) (rawSummary, error) {
@@ -37,8 +48,8 @@ func (c *Client) finishRaw(ctx context.Context, p *Prepared, remote rawRemote) (
 		var refusal *Refusal
 		if errors.As(err, &refusal) && refusal.Progress != nil {
 			progress := *refusal.Progress
-			if progress.TotalParts == p.Manifest.PartCount && progress.VerifiedRawBytes <= p.Manifest.RawBytes && progress.VerifiedParts >= last.VerifiedParts && progress.VerifiedRawBytes >= last.VerifiedRawBytes {
-				if progress.VerifiedParts > last.VerifiedParts {
+			if validCheckpoint(progress, p.Manifest) && progress.VerifiedParts >= last.VerifiedParts && progress.VerifiedRawBytes >= last.VerifiedRawBytes {
+				if progress.VerifiedParts > last.VerifiedParts && progress.VerifiedRawBytes > last.VerifiedRawBytes {
 					stalled = 0
 				}
 				last = progress
