@@ -105,8 +105,8 @@ $('raid-upload-link').addEventListener('click',()=>uploadAction(rc.linkCompanion
 $('raid-upload-retry').addEventListener('click',()=>uploadAction(rc.retryRaidUpload));
 $('raid-upload-queue').addEventListener('click',()=>{
  const nightPath=$('night-upload-path').value;
- if (!/(?:^|[\\/])raid-[^\\/]+\.json$/.test(nightPath)) {
-  $('raid-upload-status').textContent='Only raid night files (raid-*.json) can be uploaded. Dungeon night files are skipped.';
+ if (!/(?:^|[\\/])(?:night|raid)-[^\\/]+\.json$/.test(nightPath)) {
+  $('raid-upload-status').textContent='Only raid night files (night-*.json or raid-*.json) can be uploaded. Dungeon night files are skipped.';
   return;
  }
  uploadAction(()=>rc.queueRaidUpload({nightPath,logPath:$('raw-upload-path').value}));

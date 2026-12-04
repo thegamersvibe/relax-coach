@@ -188,7 +188,7 @@ func TestNativeUploadControlsRendered(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, text := range []string{"Raid night JSON file (raid-*.json)", "Dungeon night files are not uploaded.", "Local report · optional guild uploads", "Link to relaxbro.app", "raid-upload-enabled", "raid-upload-notice", "raid-upload-status", "night-upload-path", "raw-upload-path", "Local combat logs are never moved or deleted"} {
+	for _, text := range []string{"Raid night JSON file (night-*.json or raid-*.json)", "Dungeon night files are not uploaded.", "Local report · optional guild uploads", "Link to relaxbro.app", "raid-upload-enabled", "raid-upload-notice", "raid-upload-status", "night-upload-path", "raw-upload-path", "Local combat logs are never moved or deleted"} {
 		if !strings.Contains(html, text) {
 			t.Error("missing", text)
 		}

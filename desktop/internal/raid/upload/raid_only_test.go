@@ -67,6 +67,42 @@ func TestNonRaidNightAndRawMakeNoNetworkCalls(t *testing.T) {
 	}
 }
 
+func TestWriterNightBasenameUsesJSONKind(t *testing.T) {
+	for _, tc := range []struct {
+		name, kind string
+		allowed    bool
+	}{
+		{"night-example.json", "raid", true}, {"raid-example.json", "raid", true},
+		{"night-example.json", "dungeon", false}, {"night-example.json", "other", false}, {"random.json", "raid", false},
+	} {
+		t.Run(tc.name+tc.kind, func(t *testing.T) {
+			f := &testTransport{linked: true}
+			m, err := NewManager(t.TempDir(), f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer m.Close()
+			in := rawInput(t, []byte("synthetic writer log\n"))
+			in.Nights[0] = nightKind(t, in.Nights[0], tc.name, tc.kind, strings.Repeat("a", 64))
+			err = m.Enqueue(in)
+			if (err == nil) != tc.allowed {
+				t.Fatalf("admission=%v allowed=%v", err, tc.allowed)
+			}
+			if !tc.allowed {
+				if m.Status().Pending != 0 || f.seen() != "" {
+					t.Fatal("refused file caused work")
+				}
+				return
+			}
+			m.Start()
+			waitStatus(t, m, func(s Status) bool { return s.Pending == 0 && !s.Busy })
+			if f.seen() != "me,night,raw" {
+				t.Fatal(f.seen())
+			}
+		})
+	}
+}
+
 func TestDungeonSkippedByRunningManager(t *testing.T) {
 	f := &testTransport{linked: true}
 	m, err := NewManager(t.TempDir(), f)

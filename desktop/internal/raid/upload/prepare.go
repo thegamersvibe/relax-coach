@@ -89,10 +89,10 @@ type nightMeta struct {
 }
 
 // ErrNoRaidNight is a local skip, not a refusal received from the site.
-var ErrNoRaidNight = errors.New("Only raid night files (raid-*.json) can be uploaded. Dungeon night files and their logs are skipped.")
+var ErrNoRaidNight = errors.New("Only raid night files (night-*.json or raid-*.json) can be uploaded. Dungeon night files and their logs are skipped.")
 
 func isRaidNight(file NightFile) bool {
-	if filepath.Base(file.Name) != file.Name || strings.ContainsAny(file.Name, `\/`) || !strings.HasPrefix(file.Name, "raid-") || !strings.HasSuffix(file.Name, ".json") || len(file.Bytes) == 0 || len(file.Bytes) > NightMaxRawBytes {
+	if filepath.Base(file.Name) != file.Name || strings.ContainsAny(file.Name, `\/`) || (!strings.HasPrefix(file.Name, "raid-") && !strings.HasPrefix(file.Name, "night-")) || !strings.HasSuffix(file.Name, ".json") || len(file.Bytes) == 0 || len(file.Bytes) > NightMaxRawBytes {
 		return false
 	}
 	var header struct {
