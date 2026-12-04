@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -77,9 +78,36 @@ type nightMeta struct {
 	} `json:"fights"`
 }
 
+// ErrNoRaidNight is a local skip, not a refusal received from the site.
+var ErrNoRaidNight = errors.New("Only raid night files (raid-*.json) can be uploaded. Dungeon night files and their logs are skipped.")
+
+func isRaidNight(file NightFile) bool {
+	if filepath.Base(file.Name) != file.Name || strings.ContainsAny(file.Name, `\/`) || !strings.HasPrefix(file.Name, "raid-") || !strings.HasSuffix(file.Name, ".json") || len(file.Bytes) == 0 || len(file.Bytes) > NightMaxRawBytes {
+		return false
+	}
+	var header struct {
+		Kind string `json:"kind"`
+	}
+	return json.Unmarshal(file.Bytes, &header) == nil && header.Kind == "raid"
+}
+
+func raidNightFiles(files []NightFile) []NightFile {
+	out := make([]NightFile, 0, len(files))
+	for _, file := range files {
+		if isRaidNight(file) {
+			out = append(out, file)
+		}
+	}
+	return out
+}
+
 func metadata(files []NightFile) ([]string, Digest, string, error) {
 	if len(files) == 0 {
 		return nil, Digest{}, "", &Refusal{Code: "no_boss_fight"}
+	}
+	files = raidNightFiles(files)
+	if len(files) == 0 {
+		return nil, Digest{}, "", ErrNoRaidNight
 	}
 	ids := map[string]bool{}
 	var source Digest

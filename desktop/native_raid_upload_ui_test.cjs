@@ -48,6 +48,19 @@ for (const initial of [true,false]) for (const order of ['read-first','save-firs
  });
 }
 
+test('saved upload offers raid filenames only before calling the bridge',async t=>{
+ const queued=[];
+ const {$}=await setup(t,{guildUploadStatus:status,guildUploadNotice:()=>'',queueRaidUpload:value=>{queued.push(JSON.parse(value));return {...status(),Seq:2}}});
+ $('raw-upload-path').value='C:\\Logs\\WoWCombatLog.txt';
+ $('night-upload-path').value='C:\\Logs\\dungeon-20260101-aaaaaaaa.json';
+ $('raid-upload-queue').click();await settle();
+ assert.equal(queued.length,0,'dungeon path reached queue bridge');
+ assert.match($('raid-upload-status').textContent,/Only raid night files/);
+ $('night-upload-path').value='C:\\Logs\\raid-20260101-aaaaaaaa.json';
+ $('raid-upload-queue').click();await settle();
+ assert.deepEqual(queued,[{nightPath:'C:\\Logs\\raid-20260101-aaaaaaaa.json',logPath:'C:\\Logs\\WoWCombatLog.txt'}]);
+});
+
 test('off save failure restores the last backend preference',async t=>{
  const {$,dom}=await setup(t,{guildUploadStatus:()=>status(),guildUploadNotice:()=>'',setRaidUpload:()=>{throw new Error('Could not save upload settings.')}});
  $('raid-upload-enabled').checked=false;$('raid-upload-enabled').dispatchEvent(new dom.window.Event('change'));

@@ -69,7 +69,29 @@ func NewManager(dir string, t Transport) (*Manager, error) {
 		cancel()
 		return nil, errors.New("Upload state cannot be read; uploads are paused.")
 	}
-	m.status.Message = "Link to relaxbro.app to upload finished combat logs."
+	// Reconcile snapshots saved before raid-only admission before any worker starts.
+	s := m.state
+	s.Jobs = make([]queued, 0, len(m.state.Jobs))
+	changed := false
+	for _, job := range m.state.Jobs {
+		nights := raidNightFiles(job.Input.Nights)
+		if len(nights) != len(job.Input.Nights) {
+			changed = true
+		}
+		if len(nights) == 0 {
+			changed = true
+			continue
+		}
+		job.Input.Nights = nights
+		s.Jobs = append(s.Jobs, job)
+	}
+	if changed {
+		if err := m.saveLocked(s); err != nil {
+			cancel()
+			return nil, err
+		}
+	}
+	m.status.Message = "Link to relaxbro.app to upload finished raid combat logs."
 	return m, nil
 }
 func (m *Manager) enabledLocked() bool { return m.state.Enabled == nil || *m.state.Enabled }
@@ -147,6 +169,7 @@ func (m *Manager) Enqueue(in RawInput) error {
 	if _, _, _, err := metadata(in.Nights); err != nil {
 		return err
 	}
+	in.Nights = raidNightFiles(in.Nights)
 	data, err := json.Marshal(in)
 	if err != nil {
 		return errors.New("Could not prepare upload queue.")

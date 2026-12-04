@@ -93,7 +93,7 @@ func (b *nativeBridge) uploadAction(method, arg string) (any, error) {
 		dec := json.NewDecoder(strings.NewReader(arg))
 		dec.DisallowUnknownFields()
 		if dec.Decode(&paths) != nil || dec.Decode(new(any)) != io.EOF || paths.NightPath == "" || paths.LogPath == "" {
-			return nil, errors.New("Choose a saved night JSON file and its combat log.")
+			return nil, errors.New("Choose a saved raid night JSON file (raid-*.json) and its combat log.")
 		}
 		st, err := os.Lstat(paths.NightPath)
 		if err != nil || !st.Mode().IsRegular() || st.Size() > int64(upload.NightMaxRawBytes) {

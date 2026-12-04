@@ -34,6 +34,9 @@ func (c *Client) UploadNight(ctx context.Context, file NightFile) (NightResult, 
 	if len(file.Bytes) > NightMaxRawBytes {
 		return result, &Refusal{Status: 413, Code: "decompressed_too_large"}
 	}
+	if !isRaidNight(file) {
+		return result, ErrNoRaidNight
+	}
 	if !c.Linked() {
 		return result, errors.New("Link this app before uploading.")
 	}

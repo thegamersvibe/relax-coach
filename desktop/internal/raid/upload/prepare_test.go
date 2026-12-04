@@ -27,8 +27,8 @@ func rawInput(t *testing.T, b []byte) RawInput {
 	if err := os.Chtimes(p, past, past); err != nil {
 		t.Fatal(err)
 	}
-	n, _ := json.Marshal(map[string]any{"formatVersion": 1, "nightId": strings.Repeat("a", 64), "loggers": []string{"Example-Logger-Realm"}, "sourceLog": map[string]any{"sha256": sum(b), "bytes": len(b)}, "fights": []any{map[string]any{"type": "boss", "partial": false, "id": strings.Repeat("b", 64)}}})
-	return RawInput{Path: p, Nights: []NightFile{{Name: "night-20260101-aaaaaaaa.json", Bytes: n}}}
+	n, _ := json.Marshal(map[string]any{"formatVersion": 1, "kind": "raid", "nightId": strings.Repeat("a", 64), "loggers": []string{"Example-Logger-Realm"}, "sourceLog": map[string]any{"sha256": sum(b), "bytes": len(b)}, "fights": []any{map[string]any{"type": "boss", "partial": false, "id": strings.Repeat("b", 64)}}})
+	return RawInput{Path: p, Nights: []NightFile{{Name: "raid-20260101-aaaaaaaa.json", Bytes: n}}}
 }
 func TestPrepareManifestAndIndependentMembers(t *testing.T) {
 	raw := bytes.Repeat([]byte("synthetic combat line\r\n"), 220000)

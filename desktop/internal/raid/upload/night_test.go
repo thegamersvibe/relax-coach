@@ -14,7 +14,7 @@ import (
 // These transport tests deliberately supply an admitted browser-session fixture.
 // PR #2 does NOT admit a device token; the device-only test below pins that gap.
 func TestNightTransportWithAdmittedSession(t *testing.T) {
-	raw := []byte(`{"synthetic":"original UTF-8 bytes <>& with fixed 87.0"}`)
+	raw := []byte(`{"kind":"raid","synthetic":"original UTF-8 bytes <>& with fixed 87.0"}`)
 	var origin string
 	calls := []string{}
 	c, s := testClient(t, func(w http.ResponseWriter, r *http.Request) {
@@ -66,7 +66,7 @@ func TestNightTransportWithAdmittedSession(t *testing.T) {
 	_ = c.saveToken(testToken)
 	u, _ := url.Parse(s.URL)
 	c.api.Jar.SetCookies(u, []*http.Cookie{{Name: "test-session", Value: "synthetic", Path: "/"}})
-	result, err := c.UploadNight(context.Background(), NightFile{Name: "night-20260101-aaaaaaaa.json", Bytes: raw})
+	result, err := c.UploadNight(context.Background(), NightFile{Name: "raid-20260101-aaaaaaaa.json", Bytes: raw})
 	if err != nil || result.Action != "insert" {
 		t.Fatalf("night: %+v %v", result, err)
 	}
@@ -84,7 +84,7 @@ func TestNightDeviceOnlyIsRefusedByCurrentSite(t *testing.T) {
 		reply(w, 401, map[string]any{"error": "unauthorized", "refusals": []string{"unauthorized"}})
 	})
 	_ = c.saveToken(testToken)
-	_, err := c.UploadNight(context.Background(), NightFile{Name: "night.json", Bytes: []byte(`{}`)})
+	_, err := c.UploadNight(context.Background(), NightFile{Name: "raid-synthetic.json", Bytes: []byte(`{"kind":"raid"}`)})
 	var refusal *Refusal
 	if !AsRefusal(err, &refusal) || refusal.Status != 401 || calls != 1 {
 		t.Fatalf("must not invent W6: %v %d", err, calls)
@@ -104,7 +104,7 @@ func TestNightAllRefusalCodes(t *testing.T) {
 					reply(w, status, map[string]any{"error": code, "refusals": []string{code}})
 				})
 				_ = c.saveToken(testToken)
-				_, err := c.UploadNight(context.Background(), NightFile{Name: "night.json", Bytes: []byte(`{}`)})
+				_, err := c.UploadNight(context.Background(), NightFile{Name: "raid-synthetic.json", Bytes: []byte(`{"kind":"raid"}`)})
 				var refusal *Refusal
 				if !AsRefusal(err, &refusal) || refusal.Status != status || refusal.Code != code {
 					t.Fatalf("lost refusal %v", err)

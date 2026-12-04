@@ -15,7 +15,11 @@ The persisted, once-only notice is:
 > Relax Coach uploads your raid combat log to the guild site so officers can review the night. Only officers can see it. Turn off in Settings.
 
 The Guild uploads section in Settings can link the app, turn uploads off,
-retry queued work, or queue an existing night JSON file with its source log.
+retry queued work, or queue an existing raid night JSON file with its source log.
+Only files whose JSON `kind` is `raid` and whose basename is `raid-*.json` are
+eligible. Dungeon night files are skipped locally, including restored queued
+snapshots. Their raw logs are not uploaded unless an eligible raid night file
+exists for the same source log; a mixed input sends only raid night identities.
 Off cancels active work and prevents subsequent upload/identity/link requests.
 An unlinked app performs no background site requests; linking is an explicit
 user action. Existing app/addon update behavior is unchanged.
@@ -31,7 +35,7 @@ use a separate HTTP client without app credentials or cookies.
 
 The scoring base for this branch has no night writer. Do not copy the R10
 writer into the uploader. After the composed app successfully writes one or
-more night files, submit their **original bytes and basenames** with the source
+more raid night files, submit their **original bytes and basenames** with the source
 log path to `nativeBridge.queueRaidUpload(upload.RawInput{...})` (or to
 `upload.Manager.Enqueue` outside the native adapter). Do not enqueue a failed
 write or a boss-less result. The saved-file Settings action already uses this

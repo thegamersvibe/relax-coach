@@ -44,7 +44,7 @@ func TestNightRefusalIncludesAllSafeReasons(t *testing.T) {
 		reply(w, 503, map[string]any{"error": "cleanup_failed", "refusals": []string{"no_boss_fight", "cleanup_failed"}})
 	})
 	_ = c.saveToken(testToken)
-	_, err := c.UploadNight(context.Background(), NightFile{Name: "night.json", Bytes: []byte(`{}`)})
+	_, err := c.UploadNight(context.Background(), NightFile{Name: "raid-synthetic.json", Bytes: []byte(`{"kind":"raid"}`)})
 	if err == nil || !strings.Contains(err.Error(), "No completed boss fight") || !strings.Contains(err.Error(), "cleanup failed") {
 		t.Fatalf("lost reasons: %v", err)
 	}

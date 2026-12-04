@@ -103,7 +103,14 @@ async function uploadAction(fn) {
 }
 $('raid-upload-link').addEventListener('click',()=>uploadAction(rc.linkCompanion));
 $('raid-upload-retry').addEventListener('click',()=>uploadAction(rc.retryRaidUpload));
-$('raid-upload-queue').addEventListener('click',()=>uploadAction(()=>rc.queueRaidUpload({nightPath:$('night-upload-path').value,logPath:$('raw-upload-path').value})));
+$('raid-upload-queue').addEventListener('click',()=>{
+ const nightPath=$('night-upload-path').value;
+ if (!/(?:^|[\\/])raid-[^\\/]+\.json$/.test(nightPath)) {
+  $('raid-upload-status').textContent='Only raid night files (raid-*.json) can be uploaded. Dungeon night files are skipped.';
+  return;
+ }
+ uploadAction(()=>rc.queueRaidUpload({nightPath,logPath:$('raw-upload-path').value}));
+});
 setInterval(readUploadStatus,5000); // Local status only; all networking stays in Go.
 
 // One vocabulary for every addon (Relax Coach bundle and More addons):
