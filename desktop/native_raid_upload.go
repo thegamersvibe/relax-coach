@@ -96,14 +96,14 @@ func (b *nativeBridge) uploadAction(method, arg string) (any, error) {
 			return nil, errors.New("Choose a saved night JSON file and its combat log.")
 		}
 		st, err := os.Lstat(paths.NightPath)
-		if err != nil || !st.Mode().IsRegular() || st.Size() > upload.NightMaxRawBytes {
+		if err != nil || !st.Mode().IsRegular() || st.Size() > int64(upload.NightMaxRawBytes) {
 			return nil, errors.New("Night file must be a readable JSON file no larger than 32 MiB.")
 		}
 		f, err := os.Open(paths.NightPath)
 		if err != nil {
 			return nil, errors.New("Could not read night file.")
 		}
-		data, err := io.ReadAll(io.LimitReader(f, upload.NightMaxRawBytes+1))
+		data, err := io.ReadAll(io.LimitReader(f, int64(upload.NightMaxRawBytes)+1))
 		_ = f.Close()
 		if err != nil || len(data) > upload.NightMaxRawBytes {
 			return nil, errors.New("Could not read night file within the size limit.")

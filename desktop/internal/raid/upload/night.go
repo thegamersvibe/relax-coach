@@ -12,9 +12,6 @@ import (
 	"strings"
 )
 
-const NightMaxBytes = 8 << 20
-const NightMaxRawBytes = 32 << 20
-
 // NightFile is the writer seam: already-written filename and original bytes.
 // Neither the filename nor a local path is transmitted to a control route.
 type NightFile struct {

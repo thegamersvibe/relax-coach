@@ -20,12 +20,9 @@ import (
 )
 
 const (
-	PartMaxBytes         = 40 * 1024 * 1024
-	RawMaxBytes    int64 = 2 * 1024 * 1024 * 1024
-	MemberRawBytes       = 4 * 1024 * 1024
-	MaxParts             = 60
-	QuietPeriod          = 5 * time.Minute
-	EmptyHash            = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+	MaxParts    = 60
+	QuietPeriod = 5 * time.Minute
+	EmptyHash   = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 )
 
 var hashPattern = regexp.MustCompile(`^[a-f0-9]{64}$`)
@@ -237,9 +234,9 @@ func Prepare(ctx context.Context, dir string, in RawInput, now time.Time) (p *Pr
 		partBytes += n
 		return e
 	}
-	r := bufio.NewReaderSize(contextReader{ctx, io.LimitReader(f, RawMaxBytes+1)}, 64*1024)
+	r := bufio.NewReaderSize(contextReader{ctx, io.LimitReader(f, RawMaxBytes+1)}, limits.Reader)
 	member := make([]byte, 0, MemberRawBytes)
-	line := make([]byte, 0, 4096)
+	line := make([]byte, 0, limits.Line)
 	for {
 		fragment, e := r.ReadSlice('\n')
 		line = append(line, fragment...)

@@ -49,7 +49,7 @@ func TestPrepareManifestAndIndependentMembers(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if m.Parts[i].Bytes != int64(len(b)) || m.Parts[i].SHA256 != sum(b) || len(b) > PartMaxBytes {
+		if m.Parts[i].Bytes != int64(len(b)) || m.Parts[i].SHA256 != sum(b) || int64(len(b)) > PartMaxBytes {
 			t.Fatal("part descriptor")
 		}
 		r := bytes.NewReader(b)

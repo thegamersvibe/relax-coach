@@ -50,8 +50,6 @@ type Manager struct {
 	wg              sync.WaitGroup
 }
 
-const maxQueueBytes = 64 << 20
-
 func NewManager(dir string, t Transport) (*Manager, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	m := &Manager{dir: dir, transport: t, ctx: ctx, cancel: cancel, kick: make(chan struct{}, 1)}
@@ -77,7 +75,7 @@ func NewManager(dir string, t Transport) (*Manager, error) {
 func (m *Manager) enabledLocked() bool { return m.state.Enabled == nil || *m.state.Enabled }
 func (m *Manager) saveLocked(s uploadState) error {
 	b, err := json.Marshal(s)
-	if err != nil || len(b) > maxQueueBytes {
+	if err != nil || int64(len(b)) > maxQueueBytes {
 		return errors.New("Upload queue is full. Keep the local files and retry later.")
 	}
 	if err = privateWrite(m.dir, "upload-state.json", b); err != nil {

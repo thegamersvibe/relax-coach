@@ -1,0 +1,11 @@
+{
+  "partBytes": 41943040,
+  "rawBytes": 2147483648,
+  "memberBytes": 4194304,
+  "nightBytes": 8388608,
+  "nightRawBytes": 33554432,
+  "queueBytes": 67108864,
+  "responseBytes": 262144,
+  "readerBytes": 65536,
+  "lineCapacity": 4096
+}

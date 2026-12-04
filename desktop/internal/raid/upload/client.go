@@ -249,11 +249,11 @@ func (c *Client) request(ctx context.Context, method, path string, body any, out
 }
 func decodeResponse(res *http.Response, out any) error {
 	defer res.Body.Close()
-	b, err := io.ReadAll(io.LimitReader(res.Body, 256*1024+1))
+	b, err := io.ReadAll(io.LimitReader(res.Body, int64(limits.Response)+1))
 	if err != nil {
 		return &Refusal{Code: "network"}
 	}
-	if len(b) > 256*1024 {
+	if len(b) > limits.Response {
 		return &Refusal{Code: "unexpected_response"}
 	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
