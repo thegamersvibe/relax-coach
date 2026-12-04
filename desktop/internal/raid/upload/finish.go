@@ -21,13 +21,23 @@ func validCheckpoint(progress FinishProgress, manifest Manifest) bool {
 
 // A retry of finish never reissues start or uploads a confirmed part. The site
 // owns its durable checkpoint; the client retains its queue until completion.
-func (c *Client) finishRaw(ctx context.Context, p *Prepared, remote rawRemote) (rawSummary, error) {
+func (c *Client) finishRaw(ctx context.Context, p *Prepared, remote rawRemote, verifying bool) (rawSummary, error) {
 	work, cancel := context.WithTimeout(ctx, time.Hour)
 	defer cancel()
+	report := func(progress FinishProgress) {
+		if show, ok := ctx.Value(finishProgressKey{}).(func(FinishProgress)); ok {
+			show(progress)
+		}
+	}
+	if verifying {
+		cancel()
+		work = ctx
+		report(FinishProgress{VerifiedParts: p.Manifest.PartCount, TotalParts: p.Manifest.PartCount, VerifiedRawBytes: p.Manifest.RawBytes, WholeFile: "pending"})
+	}
 	delay := 5 * c.backoff
-	stalled := 0
+	stalled, attempts, waits := 0, 0, 0
 	var last FinishProgress
-	for attempt := 0; attempt < MaxParts+3; attempt++ {
+	for {
 		if err := p.Unchanged(time.Now()); err != nil {
 			return rawSummary{}, err
 		}
@@ -53,13 +63,27 @@ func (c *Client) finishRaw(ctx context.Context, p *Prepared, remote rawRemote) (
 					stalled = 0
 				}
 				last = progress
-				if report, ok := ctx.Value(finishProgressKey{}).(func(FinishProgress)); ok {
-					report(progress)
+				report(progress)
+				if progress.WholeFile == "pending" && progress.VerifiedParts == progress.TotalParts {
+					verifying = true
+					cancel()
+					work = ctx
 				}
 			}
 		}
-		if stalled >= 8 || attempt+1 == MaxParts+3 {
-			break
+		if verifying {
+			// The worker has its own lifetime. Neither unchanged counters nor
+			// progress-free backend replies exhaust the ordinary finish batch.
+			// Keep request timeouts and caller cancellation, with a 30-minute cap.
+			waits++
+			if err := pause(ctx, recoveryDelay(waits)/time.Second*c.backoff); err != nil {
+				return rawSummary{}, err
+			}
+			continue
+		}
+		attempts++
+		if stalled >= 8 || attempts == MaxParts+3 {
+			return rawSummary{}, errFinishExhausted
 		}
 		if err := pause(work, delay); err != nil {
 			if ctx.Err() != nil {
@@ -72,5 +96,4 @@ func (c *Client) finishRaw(ctx context.Context, p *Prepared, remote rawRemote) (
 			delay = 30 * time.Second
 		}
 	}
-	return rawSummary{}, errFinishExhausted
 }

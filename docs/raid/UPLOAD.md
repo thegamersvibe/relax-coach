@@ -68,6 +68,8 @@ they are never rewritten, moved or deleted, including after upload completion.
   confirms without a signed URL, and `missing` PUTs the returned immutable path
   using `application/gzip` and `x-upsert:false`. Confirm is `{rawHash,part}`;
   there is no invented `attemptId`. Rejected part keys are never PUT again.
+  Start may return `status: "verifying"` with all parts confirmed: resume finish,
+  not Storage PUT or confirm, and do not report it as complete.
 - Controls have 90-second request ceilings, at most three idempotent attempts,
   and exponential backoff. A Storage PUT instead has a **60-second socket-stall
   timeout** and a generous **30-minute per-part ceiling**. Actual socket reads
@@ -104,6 +106,9 @@ they are never rewritten, moved or deleted, including after upload completion.
 
 ## Quota and finish
 
+The site counts both pending and verifying rows toward its **three-open-upload**
+quota. Waiting for the whole-file worker does not release a slot.
+
 Exact HTTP **429 `quota_exceeded`** has no immediate control retry. It pauses the
 whole linked queue, including `/me`, for **six hours**, persisted across restart.
 New enqueue, Settings retry and off/on do not bypass it. Explicit abandon cleanup
@@ -111,24 +116,35 @@ remains the exception. The exact notice is:
 
 > The guild site's upload limit is reached for today; Relax Coach will try again later.
 
+Pinned to site PR #7 round 2 at `3a560cbe2b759e22f35f902744b4b0ba99e4d589`.
 Finish remains `POST /api/raid-logs/upload/finish` with `{rawHash}`. Resumable 503
-`try_again` may include `retry:true` and numeric `verifiedParts`, `totalParts`,
-`verifiedRawBytes`. Displayed counters must match the manifest's **exact verified
-part-prefix raw length** and never regress. Rising part counts with zero/fake
-bytes are not progress. A valid advancing checkpoint resets only the stall count.
+`try_again` may include `retry:true` and `progress` containing numeric
+`verifiedParts`, `totalParts`, `verifiedRawBytes`, plus `wholeFile: "pending"`.
+Displayed counters must match the manifest's **exact verified part-prefix raw
+length** and never regress. Rising part counts with zero/fake bytes are not
+progress. Unknown optional fields/values are ignored, never treated as success.
 
-Retry **finish only**, with 5, 10, 20, then 30-second backoff. Keep the durable
-job and stop the attempt after **eight consecutive non-advancing responses**,
-**63 total finish calls**, or **one hour**. Backend 5xx does not re-PUT confirmed
-parts. Exhaustion enters the same bounded recovery/cooldown flow, not a permanent
-refusal. Optional `wholeFilePending` displays the whole-file phase but cannot
-reset the progress budget; absent/unknown optional fields are tolerated.
+Retry **finish only**. Ordinary part-verification/backend retries use 5, 10, 20,
+then 30-second backoff, bounded by **eight consecutive non-advancing responses**,
+**63 ordinary finish calls**, or **one hour**. Advancing checkpoints reset only
+the stall count. Exhaustion enters recoverable cooldown, not a permanent refusal.
 
-A persisted `status: "raw_hash_mismatch"` maps through the central refusal map
-to an attempt rejection: **the owner may re-upload**. It is neither success nor
-a permanent tombstone. The site owns whole-file verification; part hashes and
-`partsDigest` cannot substitute for it. Final round-2 site integration must match
-its confirmed wire names. Optional worker index/pack production is out of scope.
+A verifying start, or valid `progress.wholeFile: "pending"` with **all parts
+verified**, enters a distinct worker wait. Keep the queued upload durable and
+show **Waiting for whole-file verification**; neither full counters nor pending
+verification mean success. Poll finish with **one, two, four, eight, sixteen,
+then thirty-minute backoff** (capped at thirty minutes). This wait does not
+exhaust the ordinary stall/call/hour limits, including if later lease/backend
+replies omit progress. Caller cancellation, per-request timeouts, source checks
+and nonretryable refusals still apply. Shutdown preserves the queue; reopening
+reconciles through start and skips every confirmed part. No waiting 5xx causes
+re-PUT, re-confirm or abandon.
+
+HTTP **400 `raw_hash_mismatch`** from finish maps through the central refusal map
+to **this attempt rejected; the owner may re-upload**. It is neither success nor
+a permanent tombstone. Retry uses the site's restart/replace flow with fresh keys.
+The site owns whole-file verification; part hashes and `partsDigest` cannot
+substitute for it. Optional worker index/pack production is out of scope.
 
 ## Device night transport (site PR #8 / W6)
 
@@ -153,7 +169,9 @@ safe codes/text; response JSON from the site requires `application/json`.
 
 ## Dependencies and acceptance
 
-**Merge site PR #7 and apply 0026/0028 before real raw use. Deploy site PR #8 for
+**Merge site PR #7, apply 0026/0028 and deploy its verify-only worker before real
+raw use.** Without that worker, even single-log uploads remain safely pending.
+**Deploy site PR #8 for
 device night publication.** R10's writer has no direct code dependency here;
 automatic writer invocation needs the separate composition lane. No site code,
 production database, installer, release, or source log is changed by this branch.

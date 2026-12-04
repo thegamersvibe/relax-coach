@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-// Wire fixture: site 5c46811 plus the approved raw-part-hash amendment. Unlike the
+// Wire fixture: site PR #7, including the verify-only worker wait. Unlike the
 // state-machine fake this accepts exactly the real control bodies. In particular
 // confirm does NOT accept an attemptId: path holds the server's attempt identity.
 type rawContractFake struct {
@@ -38,6 +38,9 @@ type rawContractFake struct {
 	quota                                       bool
 	finishYields, finishes                      int
 	omitProgress                                bool
+	verifying                                   bool
+	wholeFileYields                             int
+	rejectWholeFile, mismatched                 bool
 	finishPartBudget, finishVerified            int
 	finishTimes                                 []time.Time
 	calls                                       []string
@@ -58,6 +61,9 @@ func (f *rawContractFake) key(i int) string {
 }
 func (f *rawContractFake) summary() map[string]any {
 	status := "pending"
+	if f.verifying {
+		status = "verifying"
+	}
 	if f.complete {
 		status = "complete"
 	}
@@ -197,9 +203,11 @@ func (f *rawContractFake) serve(w http.ResponseWriter, r *http.Request) {
 			refuse(429, "quota_exceeded")
 			return
 		}
-		if f.abandoned {
+		if f.abandoned || f.mismatched {
 			// Site owner restart is a new admission with fresh immutable keys.
 			f.abandoned = false
+			f.mismatched = false
+			f.verifying = false
 			f.complete = false
 			f.confirmed = nil
 			f.finishVerified = 0
@@ -360,8 +368,22 @@ func (f *rawContractFake) serve(w http.ResponseWriter, r *http.Request) {
 			reply(w, 503, v)
 			return
 		}
-		// Whole-file rawHash remains the row identity, checked by the merge worker.
-		// Finish verifies only the declared ordered part identities and lengths.
+		// The synthetic worker can hold completion after every part is verified.
+		if f.wholeFileYields > 0 {
+			f.wholeFileYields--
+			f.verifying = true
+			reply(w, 503, map[string]any{"error": "try_again", "retry": true, "message": "try again",
+				"progress": map[string]any{"verifiedParts": f.manifest.PartCount, "totalParts": f.manifest.PartCount, "verifiedRawBytes": f.manifest.RawBytes, "wholeFile": "pending"}})
+			return
+		}
+		f.verifying = false
+		if f.rejectWholeFile {
+			f.mismatched = true
+			f.confirmed = nil
+			f.finishVerified = 0
+			refuse(400, "raw_hash_mismatch")
+			return
+		}
 		f.complete = true
 		reply(w, 200, f.summary())
 	default:

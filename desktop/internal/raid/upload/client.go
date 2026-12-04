@@ -41,12 +41,12 @@ type Refusal struct {
 	Progress *FinishProgress
 }
 
-// FinishProgress contains only the site's bounded raw-part checkpoint counters.
+// FinishProgress contains bounded part counters and the optional worker phase.
 type FinishProgress struct {
-	VerifiedParts    int   `json:"verifiedParts"`
-	TotalParts       int   `json:"totalParts"`
-	VerifiedRawBytes int64 `json:"verifiedRawBytes"`
-	WholeFilePending bool  `json:"wholeFilePending,omitempty"`
+	VerifiedParts    int    `json:"verifiedParts"`
+	TotalParts       int    `json:"totalParts"`
+	VerifiedRawBytes int64  `json:"verifiedRawBytes"`
+	WholeFile        string `json:"wholeFile,omitempty"`
 }
 
 func (p FinishProgress) valid() bool {
@@ -57,13 +57,16 @@ func decodeFinishProgress(data json.RawMessage) *FinishProgress {
 		VerifiedParts    *int            `json:"verifiedParts"`
 		TotalParts       *int            `json:"totalParts"`
 		VerifiedRawBytes *int64          `json:"verifiedRawBytes"`
-		WholeFilePending json.RawMessage `json:"wholeFilePending"`
+		WholeFile        json.RawMessage `json:"wholeFile"`
 	}
 	if json.Unmarshal(data, &wire) != nil || wire.VerifiedParts == nil || wire.TotalParts == nil || wire.VerifiedRawBytes == nil {
 		return nil
 	}
 	p := FinishProgress{VerifiedParts: *wire.VerifiedParts, TotalParts: *wire.TotalParts, VerifiedRawBytes: *wire.VerifiedRawBytes}
-	_ = json.Unmarshal(wire.WholeFilePending, &p.WholeFilePending)
+	_ = json.Unmarshal(wire.WholeFile, &p.WholeFile)
+	if p.WholeFile != "pending" {
+		p.WholeFile = ""
+	}
 	if !p.valid() {
 		return nil
 	}
@@ -72,7 +75,7 @@ func decodeFinishProgress(data json.RawMessage) *FinishProgress {
 
 func (p FinishProgress) text() string {
 	text := fmt.Sprintf("Verifying combat log: %d of %d parts (%d bytes).", p.VerifiedParts, p.TotalParts, p.VerifiedRawBytes)
-	if p.WholeFilePending {
+	if p.WholeFile == "pending" {
 		text += " Waiting for whole-file verification."
 	}
 	return text

@@ -42,7 +42,7 @@ func TestFinishProgressRequiresExactRawPrefix(t *testing.T) {
 			remote := &checkpointRemote{p: p, invalid: invalid}
 			shown := 0
 			ctx := context.WithValue(context.Background(), finishProgressKey{}, func(FinishProgress) { shown++ })
-			_, err := c.finishRaw(ctx, p, remote)
+			_, err := c.finishRaw(ctx, p, remote, false)
 			expected := 8
 			if invalid == "" {
 				expected = 63
@@ -57,7 +57,7 @@ func TestFinishProgressRequiresExactRawPrefix(t *testing.T) {
 	}
 }
 func TestWholeFilePendingProgressIsTolerant(t *testing.T) {
-	p := decodeFinishProgress([]byte(`{"verifiedParts":1,"totalParts":1,"verifiedRawBytes":5,"wholeFilePending":true,"futureField":"ignored"}`))
+	p := decodeFinishProgress([]byte(`{"verifiedParts":1,"totalParts":1,"verifiedRawBytes":5,"wholeFile":"pending","futureField":"ignored"}`))
 	if p == nil || !strings.Contains(p.text(), "whole-file") {
 		t.Fatalf("whole-file phase not shown: %+v", p)
 	}
@@ -66,12 +66,13 @@ func TestWholeFilePendingProgressIsTolerant(t *testing.T) {
 func TestPersistedHashMismatchIsRecoverableRefusal(t *testing.T) {
 	hash := strings.Repeat("b", 64)
 	c, _ := testClient(t, func(w http.ResponseWriter, r *http.Request) {
-		reply(w, 200, map[string]any{"rawHash": hash, "status": "raw_hash_mismatch", "confirmed": []int{0}})
+		decodeBody(t, r, map[string]string{"rawHash": hash})
+		reply(w, 400, map[string]any{"error": "raw_hash_mismatch"})
 	})
 	_ = c.saveToken(testToken)
 	_, err := (rawWire{c}).finish(context.Background(), hash)
 	var refusal *Refusal
-	if !AsRefusal(err, &refusal) || refusal.Code != "raw_hash_mismatch" || !strings.Contains(err.Error(), "re-upload") {
+	if !AsRefusal(err, &refusal) || refusal.Status != 400 || refusal.Code != "raw_hash_mismatch" || retryable(err) || !strings.Contains(err.Error(), "re-upload") {
 		t.Fatalf("mismatch not mapped: %v", err)
 	}
 }

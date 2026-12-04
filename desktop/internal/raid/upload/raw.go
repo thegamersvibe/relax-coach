@@ -44,7 +44,7 @@ func validateSummary(s rawSummary, m Manifest) error {
 			return err
 		}
 	}
-	if s.RawHash != m.RawHash || (s.Status != "pending" && s.Status != "complete") {
+	if s.RawHash != m.RawHash || (s.Status != "pending" && s.Status != "verifying" && s.Status != "complete") {
 		return &Refusal{Code: "unexpected_response"}
 	}
 	seen := map[int]bool{}
@@ -54,7 +54,7 @@ func validateSummary(s rawSummary, m Manifest) error {
 		}
 		seen[part] = true
 	}
-	if s.Status == "complete" && len(s.Confirmed) != m.PartCount {
+	if (s.Status == "complete" || s.Status == "verifying") && len(s.Confirmed) != m.PartCount {
 		return &Refusal{Code: "unexpected_response"}
 	}
 	return nil
@@ -208,7 +208,7 @@ func (c *Client) transfer(ctx context.Context, p *Prepared, remote rawRemote) er
 	if err = p.Unchanged(time.Now()); err != nil {
 		return err
 	}
-	done, err := c.finishRaw(ctx, p, remote)
+	done, err := c.finishRaw(ctx, p, remote, state.Status == "verifying")
 	if err != nil {
 		return err
 	}
