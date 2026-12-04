@@ -5,7 +5,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
+	"os"
+	"unsafe"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/death"
@@ -15,12 +18,6 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/result"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
 )
-
-// The baseline engine retains detailed events until scoring. Until the reviewed
-// streamed-scoring API lands, refuse rather than pretending a reader alone
-// bounds retained memory. No engine package or admission policy is changed.
-const maxDecodedEvents = 32768
-const maxDecodedBytes int64 = 16 << 20
 
 type Analysis struct {
 	spans                              []fightSpan
@@ -51,114 +48,169 @@ func (r contextReader) Read(p []byte) (int, error) {
 	if r.ctx.Err() != nil {
 		return 0, ErrBudget
 	}
+	if e := checkMemory(r.ctx); e != nil {
+		return 0, e
+	}
 	return r.r.Read(p)
 }
 
-// Analyze calls the unchanged decoder, segmenter, death/scoring engine and R10
-// canonical writer. Prep evidence is absent, not invented or set to zero.
+type runProjection struct {
+	night  *score.Night
+	deaths []model.Death
+	wipes  []model.Wipe
+	spans  []fightSpan
+}
+
+// Analyze uses PR79's two-pass fights.Stream and exact score.Night accumulator.
+// Only the active pull has events. Source files, not event arrays, are replayed.
 func Analyze(ctx context.Context, raw io.Reader, c cfg.Config) ([]Analysis, error) {
-	p := c.Scoring.Fights
-	params := fights.Params{PullGapMs: p.PullGapMs, TailMs: p.TailMs, LowConfidenceFightMs: c.Scoring.Confidence.LowConfidenceFightMs, ReentryGapMs: p.ReentryGapMs, TankMinBossSwingShare: p.TankMinBossSwingShare, TankMinTopRatio: p.TankMinTopRatio, HealerRequiresNotTank: p.HealerRequiresNotTank, HealerMinHealingDamageRatio: p.HealerMinHealingDamageRatio, HealerStrictlyGreater: p.HealerStrictlyGreater, BossUnitSelection: p.BossUnitSelection, InstanceKind: c.InstanceKind, DetailsFor: func(model.Fight) bool { return true }, BossUnits: func(id int64) []fights.CreatureSelector {
-		rule, _ := c.Encounter(id)
-		out := []fights.CreatureSelector{}
-		for _, u := range rule.BossUnits {
-			out = append(out, fights.CreatureSelector{ID: u.ID, Name: u.Name, Source: u.Source})
+	return analyze(ctx, raw, c, defaultMemoryBytes)
+}
+func analyze(ctx context.Context, raw io.Reader, c cfg.Config, ceiling int64) ([]Analysis, error) {
+	ctx, m := withMemory(ctx, ceiling)
+	if e := m.check(0); e != nil {
+		return nil, e
+	}
+	seeker, ok := raw.(io.ReadSeeker)
+	if !ok {
+		f, e := os.CreateTemp("", "raid-worker-raw-")
+		if e != nil {
+			return nil, ErrLocal
 		}
-		return out
-	}}
-	var report logfmt.ParseReport
-	parsed, e := fights.Read(contextReader{ctx: ctx, r: raw}, func(r io.Reader, emit func(model.Event)) error {
-		count := 0
-		var n int64
-		for event := range logfmt.Decode(r, &report) {
+		defer os.Remove(f.Name())
+		defer f.Close()
+		n, e := io.Copy(f, io.LimitReader(contextReader{ctx, raw}, maxRawBytes+1))
+		if e != nil {
+			return nil, e
+		}
+		if n > maxRawBytes {
+			return nil, ErrParseBudget
+		}
+		if _, e = f.Seek(0, 0); e != nil {
+			return nil, ErrLocal
+		}
+		seeker = f
+	}
+	p := c.Scoring.Fights
+	params := fights.Params{PullGapMs: p.PullGapMs, TailMs: p.TailMs, LowConfidenceFightMs: c.Scoring.Confidence.LowConfidenceFightMs, ReentryGapMs: p.ReentryGapMs, TankMinBossSwingShare: p.TankMinBossSwingShare, TankMinTopRatio: p.TankMinTopRatio, HealerRequiresNotTank: p.HealerRequiresNotTank, HealerMinHealingDamageRatio: p.HealerMinHealingDamageRatio, HealerStrictlyGreater: p.HealerStrictlyGreater, BossUnitSelection: p.BossUnitSelection, InstanceKind: c.InstanceKind,
+		// A per-pull limit, not a whole-night byte/event cap. Leave room for copies
+		// used by timelines, death review and scoring inside the synchronous engine.
+		MaxFightBytes: memoryBytes(ceiling) / 32,
+		DetailsFor: func(f model.Fight) bool {
+			return m.check(uint64(len(f.Events))*uint64(unsafe.Sizeof(model.Event{}))*8) == nil
+		},
+		BossUnits: func(id int64) []fights.CreatureSelector {
+			rule, _ := c.Encounter(id)
+			out := []fights.CreatureSelector{}
+			for _, u := range rule.BossUnits {
+				out = append(out, fights.CreatureSelector{ID: u.ID, Name: u.Name, Source: u.Source})
+			}
+			return out
+		},
+	}
+	projections := map[int]*runProjection{}
+	parsed, e := fights.Stream(seeker, func(r io.Reader, emit func(model.Event)) error {
+		var report logfmt.ParseReport
+		for event := range logfmt.Decode(contextReader{ctx, r}, &report) {
 			if ctx.Err() != nil {
 				return ErrBudget
 			}
-			count++
-			n += event.Len
-			if count > maxDecodedEvents || n > maxDecodedBytes {
-				return ErrParseBudget
+			if m.err != nil {
+				return m.err
 			}
 			emit(event)
 		}
 		if ctx.Err() != nil {
 			return ErrBudget
 		}
+		if m.err != nil {
+			return m.err
+		}
 		if report.ReadError != nil {
 			return ErrTransfer
 		}
 		return nil
-	}, params)
+	}, params, func(s fights.StreamedFight) error {
+		if ctx.Err() != nil {
+			return ErrBudget
+		}
+		if e := m.check(0); e != nil {
+			return e
+		}
+		if s.RunIndex >= 100 || len(s.Run.Fights) > 400 || len(s.Run.Roster) > 100 {
+			return ErrParseBudget
+		}
+		if s.Run.Kind != model.RunRaid {
+			return nil
+		}
+		v := projections[s.RunIndex]
+		if v == nil {
+			v = &runProjection{night: score.NewNight(s.Run.Fights, nil, c)}
+			projections[s.RunIndex] = v
+		}
+		f := s.Fight
+		d, w, _, err := death.Review(f, s.Run.EndMs, c)
+		if err != nil {
+			return ErrProtocol
+		}
+		v.deaths = append(v.deaths, d...)
+		v.wipes = append(v.wipes, w...)
+		v.night.Fight(f, d)
+		if f.Boss && !f.Partial {
+			safety := sha256.New()
+			for _, event := range f.Events {
+				if b := criticalBytes(event); b != nil {
+					safety.Write(b)
+					safety.Write([]byte{'\n'})
+				}
+			}
+			v.spans = append(v.spans, fightSpan{Safety: hex.EncodeToString(safety.Sum(nil)), ID: f.ID, Offset: f.Offset, Length: f.Len, Start: f.StartMs, End: f.EndMs, Zone: s.Run.OffsetH, CoverageCount: int64(len(f.Players))})
+		}
+		return m.check(0)
+	})
+	if m.err != nil {
+		return nil, m.err
+	}
 	if e != nil {
+		var large *fights.FightTooLargeError
+		if errors.As(e, &large) {
+			return nil, ErrMemory
+		}
 		return nil, e
 	}
+	if len(parsed.Runs) > 100 {
+		return nil, ErrParseBudget
+	}
 	var out []Analysis
-	for _, run := range parsed.Runs {
+	for i, run := range parsed.Runs {
 		if ctx.Err() != nil {
 			return nil, ErrBudget
 		}
-		if run.Kind != model.RunRaid {
+		if e = m.check(0); e != nil {
+			return nil, e
+		}
+		v := projections[i]
+		if v == nil || len(v.spans) == 0 {
 			continue
 		}
-		if len(run.Fights) > 400 || len(run.Roster) > 100 {
-			return nil, ErrParseBudget
-		}
-		a := Analysis{NightID: run.NightID, RawHash: parsed.Source.SHA256, Advanced: run.Advanced, CoverageCount: int64(len(run.Roster))}
-		var deaths []model.Death
-		var wipes []model.Wipe
-		for _, f := range run.Fights {
-			if f.Boss && !f.Partial {
-				a.Bosses++
-			}
-			d, w, _, err := death.Review(f, run.EndMs, c)
-			if err != nil {
-				return nil, ErrProtocol
-			}
-			deaths = append(deaths, d...)
-			wipes = append(wipes, w...)
-		}
-		if a.Bosses == 0 {
-			continue
-		}
-		scores := score.Score(run.Fights, deaths, nil, c)
+		a := Analysis{NightID: run.NightID, RawHash: parsed.Source.SHA256, Advanced: run.Advanced, CoverageCount: int64(len(run.Roster)), Bosses: int64(len(v.spans)), spans: v.spans}
+		scores := v.night.Result()
 		if score.Validate(scores) != nil {
 			return nil, ErrProtocol
 		}
-		for _, s := range scores {
-			a.CoverageSum += int64(s.Coverage)
-		}
-		for _, f := range run.Fights {
-			if !f.Boss || f.Partial {
-				continue
-			}
-			safety := sha256.New()
-			critical := map[[32]byte]int{}
-			for _, event := range f.Events {
-				if event.Kind != model.Damage && event.Kind != model.Heal && !event.IsDeath() {
-					continue
-				}
-				event.TimeMs = 0
-				event.OffsetH = 0
-				event.Offset = 0
-				event.Len = 0
-				event.Line = 0
-				b, err := json.Marshal(event)
-				if err != nil {
-					return nil, ErrProtocol
-				}
-				safety.Write(b)
-				safety.Write([]byte{'\n'})
-				critical[sha256.Sum256(b)]++
-			}
-			span := fightSpan{Critical: critical, Safety: hex.EncodeToString(safety.Sum(nil)), ID: f.ID, Offset: f.Offset, Length: f.Len, Start: f.StartMs, End: f.EndMs, Zone: run.OffsetH, CoverageCount: int64(len(f.Players))}
-			for _, ns := range scores {
-				for _, fs := range ns.Fights {
-					if fs.FightID == f.ID {
-						span.CoverageSum += int64(fs.Coverage)
+		for _, ns := range scores {
+			a.CoverageSum += int64(ns.Coverage)
+			for _, fs := range ns.Fights {
+				for j := range a.spans {
+					if a.spans[j].ID == fs.FightID {
+						a.spans[j].CoverageSum += int64(fs.Coverage)
 					}
 				}
 			}
-			a.spans = append(a.spans, span)
+		}
+		// R10 reads only the first event's offset; keep that scalar, not the event.
+		for j := range run.Fights {
+			run.Fights[j].Events = []model.Event{{OffsetH: run.Details[j].OffsetH}}
 		}
 		loggers := []string{}
 		if run.Logger.Name != "" {
@@ -168,7 +220,7 @@ func Analyze(ctx context.Context, raw io.Reader, c cfg.Config) ([]Analysis, erro
 		if run.InstanceID != 0 {
 			instance = model.Some(run.InstanceID)
 		}
-		a.Night, e = result.Encode(result.Input{Kind: run.Kind, ConfigVersion: c.Scoring.Version, Build: run.Build, InstanceName: run.InstanceName, InstanceID: instance, OffsetH: run.OffsetH, Partial: run.Partial, Fights: run.Fights, Roster: run.Roster, Loggers: loggers, Scores: scores, Deaths: deaths, Wipes: wipes, Source: parsed.Source})
+		a.Night, e = result.Encode(result.Input{Kind: run.Kind, ConfigVersion: c.Scoring.Version, Build: run.Build, InstanceName: run.InstanceName, InstanceID: instance, OffsetH: run.OffsetH, Partial: run.Partial, Fights: run.Fights, Roster: run.Roster, Loggers: loggers, Scores: scores, Deaths: v.deaths, Wipes: v.wipes, Source: parsed.Source})
 		if e != nil {
 			return nil, ErrProtocol
 		}
@@ -181,5 +233,21 @@ func Analyze(ctx context.Context, raw io.Reader, c cfg.Config) ([]Analysis, erro
 		a.Revision = h.ContentHash
 		out = append(out, a)
 	}
+	if e = m.check(0); e != nil {
+		return nil, e
+	}
 	return out, nil
+}
+
+func criticalBytes(event model.Event) []byte {
+	if event.Kind != model.Damage && event.Kind != model.Heal && !event.IsDeath() {
+		return nil
+	}
+	event.TimeMs = 0
+	event.OffsetH = 0
+	event.Offset = 0
+	event.Len = 0
+	event.Line = 0
+	b, _ := json.Marshal(event) // Event has no unsupported JSON values.
+	return b
 }

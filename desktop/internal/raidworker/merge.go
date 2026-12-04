@@ -146,7 +146,7 @@ func (c *client) mergeReference(ctx context.Context, conf Config, st *state, id 
 			f.Close()
 			return ErrLocal
 		}
-		runs, e := Analyze(ctx, f, *rules)
+		runs, e := analyze(ctx, f, *rules, conf.MemoryBytes)
 		f.Close()
 		if e != nil {
 			return e
@@ -220,7 +220,7 @@ func (c *client) mergeReference(ctx context.Context, conf Config, st *state, id 
 			if ce != nil {
 				return ErrLocal
 			}
-			runs, ce := Analyze(ctx, f, *rules)
+			runs, ce := analyze(ctx, f, *rules, conf.MemoryBytes)
 			f.Close()
 			if ce != nil {
 				return ce

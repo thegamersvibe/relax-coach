@@ -13,6 +13,7 @@ import (
 type Config struct {
 	SiteURL, TokenFile, StateDir, RulesDir, PackDir string
 	Budget, RequestTimeout                          time.Duration
+	MemoryBytes                                     int64 // zero uses the 512 MiB default
 	MaxJobs                                         int
 	DryRun                                          bool
 }
@@ -38,6 +39,14 @@ func FromEnv(get func(string) string) (Config, error) {
 		}
 		c.MaxJobs = n
 	}
+	c.MemoryBytes = defaultMemoryBytes
+	if s := get("RAID_WORKER_MEMORY_MIB"); s != "" {
+		n, e := strconv.ParseInt(s, 10, 64)
+		if e != nil || n < 64 || n > 8192 {
+			return c, ErrConfig
+		}
+		c.MemoryBytes = n << 20
+	}
 	return c, c.validate()
 }
 func safeURL(s string) bool {
@@ -52,6 +61,9 @@ func safeURL(s string) bool {
 	return u.Scheme == "http" && ip != nil && ip.IsLoopback()
 }
 func (c Config) validate() error {
+	if n := memoryBytes(c.MemoryBytes); n < 64<<20 || n > 8192<<20 {
+		return ErrConfig
+	}
 	u, e := url.Parse(c.SiteURL)
 	if e != nil || !safeURL(c.SiteURL) || u.RawQuery != "" || (u.Path != "" && u.Path != "/") || c.TokenFile == "" || c.StateDir == "" || c.Budget <= 0 || c.RequestTimeout <= 0 || c.MaxJobs < 1 {
 		return ErrConfig

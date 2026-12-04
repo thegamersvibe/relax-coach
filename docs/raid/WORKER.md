@@ -2,8 +2,10 @@
 
 `desktop/cmd/raid-worker` is a standalone, static-capable Go client for the site's
 `/api/raid-logs/worker/*` contract. It shares the decoder, fight engine, scoring,
-and canonical night writer; it does not import the desktop UI. No new dependency
-or engine-package change is required.
+and canonical night writer; it does not import the desktop UI. This branch is
+based on PR #79 (`82e8e838183dee1d1b26c6765edf5b8b34b4cae4`) and uses its
+`fights.Stream` and `score.Night` APIs directly. No additional engine change or
+dependency is introduced by the worker.
 
 ## Scope and release gates
 
@@ -32,18 +34,33 @@ but nonidentical night identities are dropped. The site expands verified baselin
 coverage to its old original hashes and unions verified new inputs transactionally;
 the worker must report the baseline as verified, not as an extra original root.
 
-Two gates prevent treating this base as a production-complete merge service:
+The remaining gate prevents treating this base as a production-complete merge service:
 
 * The baseline has no `internal/raid/browse` writer. By default merge jobs return
   `pack_writer_unavailable` **before start/upload**, rather than invent browse data.
   `PackProvider`/`DirectoryPacks` is an explicit integration seam; a trusted producer
   may supply revision-bound packs. The site currently validates the pack envelope,
   not its browser semantics. Do not use test envelope fixtures in production.
-* The baseline fight engine retains detailed events. Semantic parsing fails closed
-  above 32,768 decoded events or 16 MiB of decoded event bytes, before producing any
-  partial result. Whole-file verification still supports the site's 2-GiB limit.
-  PR #79's stream/finalized-run design was inspected, but its code is not imported.
-  A reviewed bounded scoring adapter is needed for ordinary large raid merges.
+
+Pack generation pending lane A. The worker's old whole-log event/byte caps are
+removed. PR #79 indexes final ownership first, then scores each detailed pull in
+a second pass. The worker retains only canonical result projections, offsets,
+coverage and per-fight safety hashes. Critical-event containment re-reads just the
+two compared spans; no whole-night event multiset survives analysis.
+
+`RAID_WORKER_MEMORY_MIB` defaults to 512 (range 64–8192). The worker sets Go's soft
+GC limit to 75% and additionally checks runtime-committed memory (total less
+released heap) against 87.5%, freeing reclaimable pages before refusal. It reserves
+eight event-array sizes before synchronous detail/death/score work. PR #79's
+`MaxFightBytes` is set to 1/32 of the configured bytes: 16 MiB **per pull** at the
+default, not per night. Oversized pulls or memory pressure return
+`memory_ceiling_exceeded`, no partial analysis and no publication. Source metadata
+also stays bounded (100 runs, 400 fights/run, 100 roster members/run).
+
+This is a Go-runtime allocation/admission ceiling, not an OS-enforced RSS/cgroup
+limit. Native stacks, race instrumentation and the OS require extra host headroom.
+Do not configure it to all available RAM. Production/VPS resource isolation is not
+tested; ops should reserve headroom and configure a service/container hard limit.
 
 ## Build
 
@@ -69,6 +86,7 @@ ops; this change does not perform them.
 | `RAID_WORKER_BUDGET` | Overall run budget, Go duration, default `4m`. |
 | `RAID_WORKER_REQUEST_TIMEOUT` | Per-request/per-part timeout, default `55s`. |
 | `RAID_WORKER_MAX_JOBS` | Work limit per run, default `20`, range 1–1000. |
+| `RAID_WORKER_MEMORY_MIB` | Go-runtime memory ceiling, default `512`, range 64–8192; see per-pull admission and host headroom above. |
 
 Create/revoke the token using the site's worker-token admin. Install its plaintext
 in a new owner-readable file (`chmod 600`); never put the token itself in a cron
@@ -86,6 +104,7 @@ RAID_WORKER_RULES_DIR=/usr/local/share/raid-worker/rules/raid
 RAID_WORKER_BUDGET=4m
 RAID_WORKER_REQUEST_TIMEOUT=55s
 RAID_WORKER_MAX_JOBS=20
+RAID_WORKER_MEMORY_MIB=512
 ```
 
 Example cron entry under a dedicated unprivileged account:
@@ -118,7 +137,7 @@ It cannot predict actual queue contents.
 | 2 | Usage/configuration/token-file error. |
 | 3 | Site refused worker authentication/authorization. |
 | 4 | Retry: timeout/cancellation, stale sources, transfer failure, local lock/state problem, or unsettled publication. |
-| 5 | Integrity/protocol/membership/parse-budget refusal, or unavailable pack writer. Operator attention is required. |
+| 5 | Integrity/protocol/membership/parse-budget or memory-ceiling refusal, or unavailable pack writer. Operator attention is required. |
 
 ## Retry and contract boundaries
 

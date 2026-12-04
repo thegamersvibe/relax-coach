@@ -26,6 +26,7 @@ var ErrMismatch = errors.New("raw_hash_mismatch")
 var ErrBudget = errors.New("budget_exhausted")
 var ErrLocal = errors.New("local_state_failed")
 var ErrPackUnavailable = errors.New("pack_writer_unavailable")
+var ErrMemory = errors.New("memory_ceiling_exceeded")
 var ErrParseBudget = errors.New("engine_input_budget_exceeded")
 var ErrMembership = errors.New("insufficient_matching_sources")
 

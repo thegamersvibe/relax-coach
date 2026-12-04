@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/url"
+	"runtime/debug"
 	"sort"
 )
 
@@ -51,6 +52,12 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, c.Budget)
 	defer cancel()
+	ctx, mem := withMemory(ctx, c.MemoryBytes)
+	previousLimit := debug.SetMemoryLimit(memoryBytes(c.MemoryBytes) * 3 / 4)
+	defer debug.SetMemoryLimit(previousLimit)
+	if e = mem.check(0); e != nil {
+		return s, e
+	}
 	cl := newClient(c, token)
 	if e = cl.call(ctx, "ping", nil, nil); e != nil {
 		return s, e

@@ -16,7 +16,6 @@ import (
 // A fightSpan contains only the bounded segment index, never retained events.
 // Frame bytes outside replaced complete boss fights remain byte-for-byte baseline.
 type fightSpan struct {
-	Critical                   map[[32]byte]int
 	ID                         string
 	Safety                     string
 	Offset, Length, Start, End int64
@@ -24,16 +23,6 @@ type fightSpan struct {
 	CoverageSum, CoverageCount int64
 }
 
-// retainCritical is deliberately strict about decoded non-clock fields.
-// A different logger representation may keep the baseline rather than risk loss.
-func (a fightSpan) retainCritical(b fightSpan) bool {
-	for h, n := range b.Critical {
-		if a.Critical[h] < n {
-			return false
-		}
-	}
-	return true
-}
 func (a fightSpan) better(b fightSpan) bool {
 	return a.CoverageSum*max(b.CoverageCount, 1) > b.CoverageSum*max(a.CoverageCount, 1)
 }
@@ -85,11 +74,22 @@ func (x *fightAssembler) consider(ctx context.Context, path string, a Analysis) 
 	defer f.Close()
 	for i, p := range x.picks {
 		s, ok := spans[p.frame.ID]
-		if !ok || !s.better(p.selected) || !s.retainCritical(p.selected) {
+		if !ok || !s.better(p.selected) {
 			continue
 		}
-		if s.Offset < 0 || s.Length <= 0 || s.Length > maxDecodedBytes || s.End <= s.Start {
+		if s.Offset < 0 || s.Length <= 0 || s.Length > maxRawBytes || s.End <= s.Start {
 			return ErrParseBudget
+		}
+		oldPath, oldSpan := x.baseline, p.selected
+		if p.path != "" {
+			oldPath, oldSpan.Offset = p.path, 0
+		}
+		keeps, err := retainsCritical(ctx, oldPath, oldSpan, path, s)
+		if err != nil {
+			return err
+		}
+		if !keeps {
+			continue
 		}
 		previous := int64(0)
 		if p.path != "" {
