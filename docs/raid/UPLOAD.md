@@ -67,7 +67,9 @@ not add automatic writer invocation; composition with R10 owns that call.
   another start and a new attempt path/URL. Confirmation never deletes an object.
 - Completion is recorded only after a complete site summary. The persisted queue
   survives app restart; retries reconstruct the deterministic manifest, obtain
-  fresh capabilities and resume from the first unconfirmed part.
+  fresh capabilities and resume from the first unconfirmed part. Re-scoring the
+  same source replaces its stale queued snapshot and cancels superseded work;
+  a late completion removes only its own job, never the replacement.
 - Network requests have 90-second deadlines. Idempotent controls get at most
   three tries with exponential backoff; ambiguous PUTs return to start on the
   next worker attempt. Background retries back off from one to 30 minutes.
@@ -82,7 +84,14 @@ successfully publish a night file.** Tests separate the admitted-session
 transport path from the actual device-only `401` boundary; they do not pretend
 that W6 is implemented.
 
-Local tests use synthetic bytes and `httptest` routes. A real desktop upload to
-the test project waits for site PR #4 to merge and W6 admission to exist. Native
-Windows interaction and the composed R10 writer call need their own acceptance;
-Linux race tests and jsdom are not that proof.
+Local tests use synthetic bytes and `httptest` routes. Site PR #4 merged as
+`b1b0ff7`, so live raw-upload proof can now run against the test project; migration
+0026 is applied to the **test project only**, not production. No live desktop
+upload is claimed here. Device night publication still needs W6. Native Windows
+interaction and the composed R10 writer call need their own acceptance; Linux
+race tests and jsdom are not that proof.
+
+A later W11 site change is planned for abandon, quota refusal and resumable
+finish progress. It is not implemented here. Refusal decoding, safe-code
+allowlisting and user-facing messages stay together in `upload/client.go`; adapt
+that mapping when W11's final contract is available rather than guessing it now.
