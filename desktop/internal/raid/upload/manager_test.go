@@ -29,6 +29,8 @@ func (f *testTransport) Me(ctx context.Context) (Identity, error) {
 }
 func (f *testTransport) UploadNight(ctx context.Context, n NightFile) (NightResult, error) {
 	f.add("night")
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	return NightResult{OK: f.nightErr == nil, Action: "insert"}, f.nightErr
 }
 func (f *testTransport) UploadRaw(ctx context.Context, in RawInput) error {
@@ -63,6 +65,29 @@ func waitStatus(t *testing.T, m *Manager, check func(Status) bool) Status {
 	t.Fatalf("status did not settle: %+v", m.Status())
 	return Status{}
 }
+func TestTransientNightFailureKeepsQueueAfterRawConfirmation(t *testing.T) {
+	f := &testTransport{linked: true, nightErr: &Refusal{Status: 503, Code: "try_again"}}
+	m, err := NewManager(t.TempDir(), f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	if err = m.Enqueue(rawInput(t, []byte("synthetic\n"))); err != nil {
+		t.Fatal(err)
+	}
+	before := m.Status().Revision
+	m.Start()
+	s := waitStatus(t, m, func(s Status) bool { return s.Revision > before && !s.Busy })
+	if s.Pending != 1 || s.Role != "member" || !strings.Contains(f.seen(), "night,raw") {
+		t.Fatalf("night retry lost after raw confirmation: %+v %s", s, f.seen())
+	}
+	f.mu.Lock()
+	f.nightErr = nil
+	f.mu.Unlock()
+	m.Wake()
+	waitStatus(t, m, func(s Status) bool { return s.Pending == 0 && strings.Contains(s.Message, "Raw combat log uploaded") })
+}
+
 func TestMemberDefaultsNoticeOnceAndRefusedNightDoesNotBlockRaw(t *testing.T) {
 	dir := t.TempDir()
 	f := &testTransport{linked: true, nightErr: &Refusal{Status: 403, Code: "forbidden"}}

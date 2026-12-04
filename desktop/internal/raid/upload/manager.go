@@ -250,7 +250,8 @@ func (m *Manager) loop() {
 			job = &j
 		}
 		m.mu.Unlock()
-		identity, err := m.transport.Me(ctx)
+		identity, meErr := m.transport.Me(ctx)
+		err := meErr
 		var nightErr error
 		if err == nil && job != nil {
 			err = quietInput(job.Input)
@@ -262,7 +263,7 @@ func (m *Manager) loop() {
 					break
 				}
 				_, e := m.transport.UploadNight(ctx, night)
-				if e != nil {
+				if e != nil && !retryable(nightErr) {
 					nightErr = e
 				}
 			}
@@ -270,6 +271,12 @@ func (m *Manager) loop() {
 			// discard a permitted raw upload or turn the local log into a cleanup target.
 			if err == nil {
 				err = m.transport.UploadRaw(ctx, job.Input)
+			}
+			// A temporary night failure still needs a retry after raw completion.
+			// Next start skips the already-complete raw objects; a permanent night
+			// refusal (notably a member's 403) does not keep the queue alive forever.
+			if err == nil && retryable(nightErr) {
+				err = nightErr
 			}
 		}
 		cancel()
@@ -285,9 +292,11 @@ func (m *Manager) loop() {
 			m.mu.Unlock()
 			continue
 		}
-		if err == nil {
+		if meErr == nil {
 			m.status.Role = identity.Role
 			m.status.IsOfficer = identity.IsOfficer
+		}
+		if err == nil {
 			if job != nil {
 				s := m.state
 				s.Jobs = append([]queued(nil), s.Jobs[1:]...)

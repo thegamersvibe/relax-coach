@@ -13,6 +13,27 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/upload"
 )
 
+// Construction is local-only. Start is called explicitly by the native host;
+// the manager then gates every site request on the persisted switch and link.
+func newGuildUploads(base, dir string) (*upload.Manager, companionLinker, error) {
+	c, err := upload.NewClient(base, dir)
+	if err != nil {
+		return nil, nil, err
+	}
+	m, err := upload.NewManager(dir, c)
+	if err != nil {
+		return nil, nil, err
+	}
+	return m, c, nil
+}
+func newDefaultGuildUploads() (*upload.Manager, companionLinker, error) {
+	config := configPath()
+	if config == "" {
+		return nil, nil, errors.New("Could not locate the app data folder. Guild uploads are paused.")
+	}
+	return newGuildUploads(upload.SiteURL, filepath.Join(filepath.Dir(config), "guild-upload"))
+}
+
 type companionLinker interface {
 	StartLink(context.Context) (upload.Link, error)
 	PollLink(context.Context, upload.Link) (bool, error)
@@ -40,9 +61,9 @@ func (b *nativeBridge) uploadAction(method, arg string) (any, error) {
 		return nil, errors.New("Guild uploads are unavailable in this session.")
 	}
 	switch method {
-	case "raidUploadNotice":
+	case "guildUploadNotice":
 		return m.TakeNotice()
-	case "raidUploadStatus":
+	case "guildUploadStatus":
 		return b.uploadStatus(), nil
 	case "setRaidUpload":
 		if arg != "true" && arg != "false" {
@@ -111,6 +132,9 @@ func (b *nativeBridge) linkCompanion() error {
 	}
 	if b.uploadLinking {
 		return nil
+	}
+	if b.services.uploads == nil || !b.services.uploads.Status().Enabled {
+		return errors.New("Uploads are off in Settings. Turn them on before linking.")
 	}
 	if b.services.linker == nil || b.services.open == nil {
 		return errors.New("Site linking is unavailable.")

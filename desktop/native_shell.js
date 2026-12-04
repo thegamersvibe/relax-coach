@@ -21,8 +21,8 @@ window.chrome.webview.addEventListener('message', event => {
   msg.error ? p.reject(new Error(msg.error)) : p.resolve(msg.result);
 });
 const rc = Object.freeze({
-  raidUploadStatus: () => call('raidUploadStatus'),
-  raidUploadNotice: () => call('raidUploadNotice'),
+  guildUploadStatus: () => call('guildUploadStatus'),
+  guildUploadNotice: () => call('guildUploadNotice'),
   linkCompanion: () => call('linkCompanion'),
   setRaidUpload: enabled => call('setRaidUpload',String(enabled)),
   retryRaidUpload: () => call('retryRaidUpload'),
@@ -63,14 +63,14 @@ function displayUpload(s) {
   uploadSnapshot = s;
   if (!uploadSaving) $('raid-upload-enabled').checked = s.Enabled;
   $('raid-upload-enabled').disabled = uploadSaving;
-  $('raid-upload-link').disabled = uploadActionBusy || s.Linking;
+  $('raid-upload-link').disabled = uploadActionBusy || !s.Enabled || s.Linking;
   $('raid-upload-retry').disabled = uploadActionBusy || !s.Linked || !s.Enabled || s.Busy;
   $('raid-upload-queue').disabled = uploadActionBusy || !s.Linked || !s.Enabled;
   $('raid-upload-link-status').textContent = s.LinkMessage || '';
   if (!uploadSaving) $('raid-upload-status').textContent = s.Message || (s.Linked ? 'Linked.' : 'Not linked. No uploads.');
   if (s.Linked && !uploadNoticeAsked) {
     uploadNoticeAsked = true;
-    rc.raidUploadNotice().then(note=>{
+    rc.guildUploadNotice().then(note=>{
       if (typeof note === 'string' && note) {
         $('raid-upload-notice').textContent = note;
         $('raid-upload-notice').hidden = false;
@@ -81,7 +81,7 @@ function displayUpload(s) {
 async function readUploadStatus() {
   if (uploadReading) return;
   uploadReading = true;
-  try { displayUpload(await rc.raidUploadStatus()); }
+  try { displayUpload(await rc.guildUploadStatus()); }
   catch(err) { $('raid-upload-status').textContent = err.message; }
   finally { uploadReading = false; }
 }
@@ -104,7 +104,6 @@ async function uploadAction(fn) {
 $('raid-upload-link').addEventListener('click',()=>uploadAction(rc.linkCompanion));
 $('raid-upload-retry').addEventListener('click',()=>uploadAction(rc.retryRaidUpload));
 $('raid-upload-queue').addEventListener('click',()=>uploadAction(()=>rc.queueRaidUpload({nightPath:$('night-upload-path').value,logPath:$('raw-upload-path').value})));
-readUploadStatus();
 setInterval(readUploadStatus,5000); // Local status only; all networking stays in Go.
 
 // One vocabulary for every addon (Relax Coach bundle and More addons):
@@ -1219,4 +1218,5 @@ document.addEventListener('keydown',event=>{
 // A convenience refresh, not a heartbeat. No timer can close the native window.
 setInterval(()=>{if (!document.hidden && !busy) refresh();},5000);
 refresh().then(loadPlacement).then(launchChecks);
+readUploadStatus();
 })();
