@@ -157,10 +157,14 @@ type Client struct {
 	mu           sync.RWMutex
 	abandonMu    sync.Mutex
 	token        string
+	tokenCodec   tokenCodec
 	backoff      time.Duration
 }
 
 func NewClient(base, dir string) (*Client, error) {
+	return newClientWithTokenCodec(base, dir, platformTokenCodec())
+}
+func newClientWithTokenCodec(base, dir string, codec tokenCodec) (*Client, error) {
 	u, err := url.Parse(base)
 	if err != nil || !safeURL(u) || u.Path != "" || u.RawQuery != "" || dir == "" {
 		return nil, errors.New("invalid site or data directory")
@@ -169,22 +173,12 @@ func NewClient(base, dir string) (*Client, error) {
 	rejectRedirect := func(*http.Request, []*http.Request) error { return errors.New("redirect refused") }
 	c := &Client{base: base, dir: dir, backoff: time.Second, api: &http.Client{Timeout: 90 * time.Second, Jar: jar, CheckRedirect: rejectRedirect}, storage: &http.Client{Timeout: 30 * time.Minute, CheckRedirect: rejectRedirect}}
 	c.setStorageTimeouts(60*time.Second, 30*time.Minute)
-	p := filepath.Join(dir, "device-token")
-	st, err := os.Lstat(p)
-	if errors.Is(err, os.ErrNotExist) {
-		return c, nil
+	c.tokenCodec = codec
+	token, err := c.readTokenFile()
+	if err != nil {
+		return nil, err
 	}
-	if err != nil || !st.Mode().IsRegular() || st.Size() > 128 {
-		return nil, errors.New("cannot read private site link")
-	}
-	if err = os.Chmod(p, 0600); err != nil {
-		return nil, errors.New("cannot protect private site link")
-	}
-	b, err := os.ReadFile(p)
-	if err != nil || !validToken(string(b)) {
-		return nil, errors.New("cannot read private site link")
-	}
-	c.token = string(b)
+	c.token = token
 	return c, nil
 }
 func safeURL(u *url.URL) bool {
@@ -205,7 +199,7 @@ func (c *Client) saveToken(token string) error {
 	if !validToken(token) {
 		return errors.New("invalid private site link")
 	}
-	if err := privateWrite(c.dir, "device-token", []byte(token)); err != nil {
+	if err := c.writeTokenFile(token); err != nil {
 		return errors.New("could not save private site link")
 	}
 	c.mu.Lock()
