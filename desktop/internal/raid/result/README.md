@@ -30,9 +30,11 @@ replaces the same names. Without a complete boss only the officer page is saved,
 with "no completed boss fight: not uploaded"; no file is available for upload.
 The old writer could leave `night-YYYYMMDD-e3b0c442.json` (or `dungeon-...`)
 there: the app removes only that exact regular sidecar for the first fight's
-local date in its own `raids/` directory, and keeps the matching HTML name.
+local date, recognized by its version, kind, empty boss identity and intact raw
+content hash, in its own `raids/` directory. It keeps the matching HTML name.
 It never sweeps other dates, hashes, kinds or directories, and refuses cleanup
-of directories or symlinks. A prior complete-boss file has a different identity
+of linked/reparse directories or files, and any target that is the selected
+combat log (by path or file identity). A prior complete-boss file has a different identity
 and is not removed just because a later log is cut off.
 Each file is staged, synced and renamed; the two-file pair is not a transaction.
 A save failure is shown, never reported as success. Nothing is uploaded and the

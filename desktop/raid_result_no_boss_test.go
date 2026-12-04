@@ -77,7 +77,7 @@ func TestRaidNoBossUnknownRunRemainsDisplayOnly(t *testing.T) {
 	if err != nil || page.NightFile.Name != "" || page.NoBossNight != "" {
 		t.Fatalf("unknown run gained a file: %v", err)
 	}
-	if err := saveRaidPages([]raidPageModel{page}); err != nil {
+	if err := saveRaidPages([]raidPageModel{page}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(filepath.Dir(configPath()), "raids")); !errors.Is(err, os.ErrNotExist) {
@@ -145,7 +145,11 @@ func TestRaidNoBossNightStaysLocal(t *testing.T) {
 			for _, method := range []string{"raidOpen", "raidPage", "raidNight"} {
 				// Stage precisely the sidecar the app used to write, plus its page.
 				for _, target := range []string{jsonPath, htmlPath} {
-					if err := writeRaidArtifact(target, []byte("stale app output")); err != nil {
+					data := []byte("stale app output")
+					if target == jsonPath && !tc.wantFile {
+						data = raidLegacyNightBytes(t, kind)
+					}
+					if err := writeRaidArtifact(target, data); err != nil {
 						t.Fatal(err)
 					}
 				}

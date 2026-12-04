@@ -16,7 +16,7 @@ import (
 // Save the officer page and, only with a complete boss, its night file in
 // the app's own configuration area, never beside/over the selected raw log.
 // Each replacement is a complete synced file; the pair is not a transaction.
-func saveRaidPages(pages []raidPageModel) error {
+func saveRaidPages(pages []raidPageModel, source *os.File) error {
 	path := configPath()
 	if path == "" {
 		return errors.New("configuration directory is unavailable")
@@ -44,16 +44,27 @@ func saveRaidPages(pages []raidPageModel) error {
 		}
 		html := `<!doctype html><html lang="en"><meta charset="utf-8"><title>Relax Coach officer page</title><style>body{font-family:system-ui,sans-serif;max-width:100em;margin:2em auto;padding:1em}table{border-collapse:collapse}td,th{padding:.4em;border:1px solid #aaa;text-align:left}.card{margin:1.5em 0}.raid-player-detail[hidden]{display:block}button,input,#raid-comparison,.actions{display:none}</style><body>` + body + `</body></html>`
 		nightPath := filepath.Join(dir, name)
+		info, err := raidArtifactTarget(dir, nightPath, source)
+		if err != nil {
+			return err
+		}
+		htmlPath := strings.TrimSuffix(nightPath, ".json") + ".html"
+		if _, err := raidArtifactTarget(dir, htmlPath, source); err != nil {
+			return err
+		}
 		if p.NoBossNight != "" {
 			// Remove only the old writer's exact sidecar in the app-owned directory.
 			// Never glob by date: complete-boss files have different identities.
-			info, err := os.Lstat(nightPath)
-			if err != nil && !errors.Is(err, os.ErrNotExist) {
-				return err
-			}
-			if err == nil {
-				if !info.Mode().IsRegular() {
-					return errors.New("refusing to remove non-regular night file")
+			if info != nil {
+				if !raidOwnedNoBossFile(nightPath) {
+					return errors.New("refusing to remove unrecognized night file")
+				}
+				current, err := raidArtifactTarget(dir, nightPath, source)
+				if err != nil {
+					return err
+				}
+				if current == nil || !os.SameFile(info, current) {
+					return errors.New("night file changed before cleanup")
 				}
 				if err := os.Remove(nightPath); err != nil && !errors.Is(err, os.ErrNotExist) {
 					return err
@@ -62,7 +73,7 @@ func saveRaidPages(pages []raidPageModel) error {
 		} else if err := writeRaidArtifact(nightPath, p.NightFile.Bytes); err != nil {
 			return err
 		}
-		if err := writeRaidArtifact(strings.TrimSuffix(nightPath, ".json")+".html", []byte(html)); err != nil {
+		if err := writeRaidArtifact(htmlPath, []byte(html)); err != nil {
 			return err
 		}
 		if p.NoBossNight == "" {
