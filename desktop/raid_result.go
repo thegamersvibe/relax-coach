@@ -25,6 +25,9 @@ func saveRaidPages(pages []raidPageModel, source *os.File) error {
 	for i, p := range pages {
 		pages[i].SavedNight = ""
 		name := p.NightFile.Name
+		if name == "" {
+			name = p.LocalPageName
+		}
 		if p.NoBossNight != "" {
 			name = p.NoBossNight
 		}
@@ -70,13 +73,15 @@ func saveRaidPages(pages []raidPageModel, source *os.File) error {
 					return err
 				}
 			}
-		} else if err := writeRaidArtifact(nightPath, p.NightFile.Bytes); err != nil {
-			return err
+		} else if p.NightFile.Name != "" {
+			if err := writeRaidArtifact(nightPath, p.NightFile.Bytes); err != nil {
+				return err
+			}
 		}
 		if err := writeRaidArtifact(htmlPath, []byte(html)); err != nil {
 			return err
 		}
-		if p.NoBossNight == "" {
+		if p.NightFile.Name != "" {
 			pages[i].SavedNight = nightPath
 		}
 	}

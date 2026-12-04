@@ -64,8 +64,21 @@ func TestRaidNoBossDoesNotHideWriterErrors(t *testing.T) {
 	run := raidPageFixture()
 	run.Fights[0].Partial = true
 	run.Source = model.Source{SHA256: "invalid", Bytes: 10}
-	if _, err := buildRaidPage(run, logfmt.ParseReport{}, nil, raidPrepConfig(t)); err == nil || !strings.Contains(err.Error(), "sourceLog.sha256") {
-		t.Fatalf("no-boss handling swallowed an unrelated writer error: %v", err)
+	accountConfigEnv(t)
+	page, err := buildRaidPage(run, logfmt.ParseReport{}, nil, raidPrepConfig(t))
+	if err != nil {
+		t.Fatalf("writer refusal discarded page: %v", err)
+	}
+	html, err := renderRaidBody(page)
+	if err != nil || !strings.Contains(html, "sourceLog.sha256") || !strings.Contains(html, `id="raid-ranked"`) || page.NightFile.Bytes != nil {
+		t.Fatalf("no-boss handling hid writer refusal: %v; %s", err, html)
+	}
+	if err := saveRaidPages([]raidPageModel{page}, nil); err != nil {
+		t.Fatal(err)
+	}
+	files, err := filepath.Glob(filepath.Join(filepath.Dir(configPath()), "raids", "*.html"))
+	if err != nil || len(files) != 1 {
+		t.Fatalf("writer refusal did not save local page: %v %v", files, err)
 	}
 }
 

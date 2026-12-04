@@ -22,6 +22,7 @@ type raidPageModel struct {
 	NightFile                                               result.File
 	NoBossNight                                             string // legacy basename, only for page saving and exact sidecar cleanup
 	SavedNight                                              string
+	LocalPageName, NightFileError                           string
 	Parsed                                                  logfmt.ParseReport
 	PrepSkipped                                             map[string]int
 	Comparison                                              *compare.Report
@@ -142,7 +143,10 @@ func buildRaidPageWithOfficer(run fights.Run, parsed logfmt.ParseReport, save []
 		if errors.Is(err, result.ErrNoBossFight) {
 			p.NoBossNight = raidNoBossNightName(run)
 		} else if err != nil {
-			return raidPageModel{}, err
+			// Publication metadata is stricter than local viewing. Keep the
+			// scored page, but neither publish nor clean up a night file.
+			p.LocalPageName = raidNoBossNightName(run)
+			p.NightFileError = "Night file not saved: " + err.Error()
 		}
 	} else if kind, listed := c.InstanceKind(run.InstanceID, 0); listed && kind == model.RunRaid {
 		// A listed raid without an admitted boss stays unknown in 1.9.2.
