@@ -99,7 +99,7 @@ func TestRaidPageUsesRunKind(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			pages, err := readRaidPages(bytes.NewReader(raw), nil, c)
+			pages, err := readRaidPagesChecked(t, raw, nil, c)
 			if err != nil || len(pages) != 1 {
 				t.Fatalf("pages=%d err=%v", len(pages), err)
 			}

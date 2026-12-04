@@ -71,7 +71,7 @@ jobs:
   desktop-go:
     name: Desktop Go and UI
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -97,6 +97,10 @@ jobs:
         run: |
           go -C desktop test -count=1 -run '^(TestObservedAdmission.*|TestRaidObservedTenPlayersDespiteFiveMetadata|TestRaidMixedRunAdmissionPerFight)$' ./internal/raid/fights .
           python3 -I -B tools/raid_admission_mutants.py
+      - name: Raid memory ceiling on a generated 1 GiB night
+        env:
+          RELAX_RAID_CEILING_MIB: '1024'
+        run: go -C desktop test -count=1 -timeout 8m -run '^TestRaidMemoryCeiling$' .
       - name: AH Profit local future-feed guards
         run: |
           go -C desktop test -count=1 -run '^TestAHPLocalFuture' .

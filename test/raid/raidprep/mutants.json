@@ -1,14 +1,8 @@
 [
   {
     "file": "desktop/raid_prep.go",
-    "old": "f.Events[0].OffsetH",
-    "new": "f.Events[len(f.Events)-1].OffsetH",
-    "killed_by": "TestRaidPrepUTCUnorderedFights"
-  },
-  {
-    "file": "desktop/raid_prep.go",
-    "old": "int64(f.Events[0].OffsetH) * msPerHour",
-    "new": "int64(f.Events[0].OffsetH) * 0 * msPerHour",
+    "old": "int64(hours) * msPerHour",
+    "new": "int64(hours) * 0 * msPerHour",
     "killed_by": "TestRaidPrepUTCWindowAndScore"
   },
   {
@@ -55,12 +49,6 @@
   },
   {
     "file": "desktop/raid_prep.go",
-    "old": "if len(f.Events) == 0 {",
-    "new": "if false && len(f.Events) == 0 {",
-    "killed_by": "TestRaidPrepRejectsUnusableFights"
-  },
-  {
-    "file": "desktop/raid_prep.go",
     "old": "start < 0 || end < start",
     "new": "false",
     "killed_by": "TestRaidPrepRejectsUnusableFights"
@@ -73,20 +61,8 @@
   },
   {
     "file": "desktop/raid_prep.go",
-    "old": "score.Score(fights, deaths, reports, c)",
-    "new": "score.Score(fights, deaths, nil, c)",
-    "killed_by": "TestRaidPrepUTCWindowAndScore"
-  },
-  {
-    "file": "desktop/raid_prep.go",
     "old": "Diagnostics: diagnostics",
     "new": "Diagnostics: prepread.Report{Skipped:diagnostics.Skipped}",
-    "killed_by": "TestRaidPrepDiagnosticsDeathsAndPurity"
-  },
-  {
-    "file": "desktop/raid_prep.go",
-    "old": "score.Score(fights, deaths, reports, c)",
-    "new": "score.Score(fights, nil, reports, c)",
     "killed_by": "TestRaidPrepDiagnosticsDeathsAndPurity"
   },
   {
@@ -100,5 +76,17 @@
     "old": "WindowStartS: firstS - 2*int64(time.Hour/time.Second)",
     "new": "WindowStartS: firstS",
     "killed_by": "TestRaidPrepUTCWindowAndScore"
+  },
+  {
+    "file": "desktop/raid_page.go",
+    "old": "b.night.Fight(f, ds)",
+    "new": "b.night.Fight(f, nil)",
+    "killed_by": "TestRaidPrepStreamedDeathsReachScoring"
+  },
+  {
+    "file": "desktop/raid_pipeline.go",
+    "old": "details[i].OffsetH, true",
+    "new": "details[i].OffsetH*0, true",
+    "killed_by": "TestRaidPrepStreamedDeathsOffsetAndSave"
   }
 ]

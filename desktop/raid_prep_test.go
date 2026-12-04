@@ -8,8 +8,10 @@ import (
 	"time"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/logfmt"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 	mt "github.com/thegamersvibe/relax-coach/desktop/internal/raid/model/modeltest"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
 )
 
 func raidPrepConfig(t *testing.T) cfg.Config {
@@ -138,4 +140,77 @@ func TestRaidPrepUTCWindowAndScore(t *testing.T) {
 		}
 	}
 	t.Fatal("preparation missing")
+}
+
+// raidPrepScores is the test-only composition of raidPrep and score.Score the
+// glue tests exercise; production scores through raidPageBuilder (night.Fight).
+func raidPrepScores(data []byte, fights []model.Fight, deaths []model.Death, c cfg.Config) (raidPrepResult, error) {
+	prep, err := raidPrep(data, fights, func(i int) (int8, bool) {
+		if len(fights[i].Events) == 0 {
+			return 0, false
+		}
+		return fights[i].Events[0].OffsetH, true
+	})
+	if err != nil {
+		return raidPrepResult{}, err
+	}
+	prep.Scores = score.Score(fights, deaths, prep.Reports, c)
+	return prep, nil
+}
+
+// TestRaidPrepStreamedDeathsOffsetAndSave guards the streamed path's own
+// lines: deaths must reach scoring, the first event's clock offset must move
+// the prep window to UTC, and the save must be matched. The synthetic log is
+// written at clock offset +3 with deaths; the prep report sits inside the UTC
+// window only when the offset is applied.
+func TestRaidPrepStreamedDeathsOffsetAndSave(t *testing.T) {
+	path, _ := syntheticNightFile(t, 6<<20, 60, 0)
+	c, err := raidConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stamp := time.Date(2026, 12, 9, 15, 0, 0, 0, time.UTC).Unix() // log wall time 19:00 at +3 = 16:00 UTC
+	save := raidPrepStore([]int64{stamp}, []string{"Synthetic11-Example"})
+	pages, err := readRaidPagesChecked(t, readFile(t, path), save, c)
+	if err != nil || len(pages) != 1 {
+		t.Fatalf("pages=%d err=%v", len(pages), err)
+	}
+	p := pages[0]
+	if p.PrepPlayers != 1 {
+		t.Fatalf("prep matched %d players, want 1 (clock offset or save lost)", p.PrepPlayers)
+	}
+	if len(p.Deaths) == 0 {
+		t.Fatal("no deaths on the streamed page")
+	}
+}
+
+// TestRaidPrepStreamedDeathsReachScoring: a player's unresolved death must
+// reach the night score on the page builder (night.Fight gets the deaths).
+func TestRaidPrepStreamedDeathsReachScoring(t *testing.T) {
+	r := raidPageFixture()
+	f := r.Fights[0]
+	p := f.Players[1]
+	boss := f.Events[0].Dst
+	hit := model.Event{TimeMs: f.StartMs + 50000, Kind: model.Damage, Stream: model.SwingLanded, Src: boss, Dst: p, Amount: model.Some(100)}
+	end := model.Event{TimeMs: hit.TimeMs, Kind: model.UnitDied, DiedFlag: model.Some(0), Dst: p}
+	r.Fights[0].Events = append(append([]model.Event{}, f.Events...), hit, end)
+	page, err := buildRaidPage(r, logfmt.ParseReport{}, nil, raidPrepConfig(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var unresolved int64
+	for _, group := range [][]raidPlayerView{page.Ranked, page.Provisional, page.Unscored} {
+		for _, pl := range group {
+			for _, fv := range pl.Fights {
+				for _, part := range fv.Parts {
+					if part.Name == "mechanics" {
+						unresolved += part.Evidence.Counts["unresolved_deaths"]
+					}
+				}
+			}
+		}
+	}
+	if len(page.Deaths) != 1 || unresolved != 1 {
+		t.Fatalf("deaths on page=%d, unresolved deaths in scores=%d; want 1 and 1", len(page.Deaths), unresolved)
+	}
 }

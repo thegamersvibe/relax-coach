@@ -4,7 +4,6 @@ import (
 	"errors"
 	"time"
 
-	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/prepread"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
@@ -19,11 +18,9 @@ type raidPrepResult struct {
 	Scores                   []model.NightScore
 }
 
-// raidPrepScores is app glue over caller-selected SavedVariables bytes and one
-// run's detailed fights. It performs no I/O, stores nothing and never shifts
-// Stamped. File selection and page handlers remain outside this function.
-// Fights must come from one run and retain their first decoded event.
-func raidPrepScores(data []byte, fights []model.Fight, deaths []model.Death, c cfg.Config) (raidPrepResult, error) {
+// raidPrep matches the prep store to a run's night window. offsetH reports fight i's
+// first decoded event's clock offset, so index-only fights can be used.
+func raidPrep(data []byte, fights []model.Fight, offsetH func(int) (int8, bool)) (raidPrepResult, error) {
 	const msPerSecond = int64(time.Second / time.Millisecond)
 	const msPerHour = int64(time.Hour / time.Millisecond)
 	if len(fights) == 0 {
@@ -31,10 +28,11 @@ func raidPrepScores(data []byte, fights []model.Fight, deaths []model.Death, c c
 	}
 	var firstUTC, lastUTC int64
 	for i, f := range fights {
-		if len(f.Events) == 0 {
+		hours, ok := offsetH(i)
+		if !ok {
 			return raidPrepResult{}, errors.New("prep requires the first event's clock offset")
 		}
-		offset := int64(f.Events[0].OffsetH) * msPerHour
+		offset := int64(hours) * msPerHour
 		start, end := f.StartMs-offset, f.EndMs-offset
 		if start < 0 || end < start {
 			return raidPrepResult{}, errors.New("invalid prep fight bounds")
@@ -58,5 +56,5 @@ func raidPrepScores(data []byte, fights []model.Fight, deaths []model.Death, c c
 		}
 	}
 	matched, unmatched := score.MatchPrep(reports, names)
-	return raidPrepResult{WindowStartS: firstS - 2*int64(time.Hour/time.Second), WindowEndS: lastS, Reports: reports, Matched: matched, Unmatched: unmatched, Diagnostics: diagnostics, Scores: score.Score(fights, deaths, reports, c)}, nil
+	return raidPrepResult{WindowStartS: firstS - 2*int64(time.Hour/time.Second), WindowEndS: lastS, Reports: reports, Matched: matched, Unmatched: unmatched, Diagnostics: diagnostics}, nil
 }

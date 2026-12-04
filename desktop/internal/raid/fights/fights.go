@@ -32,6 +32,11 @@ type Params struct {
 	BossUnits                               func(encounterID int64) []CreatureSelector
 	Profiles                                []SpecProfile
 	InferSpecs                              func(casts []model.Event, profiles []SpecProfile) map[string]string
+	// MaxFightBytes refuses a log when one fight spans more decoded log bytes;
+	// zero means no limit. It bounds the events one fight holds in memory.
+	MaxFightBytes int64
+
+	stream *streamState // set only by Stream; nil keeps the one-pass behaviour
 }
 
 // Result retains per-file metadata beside runs; it never names a local path.
@@ -68,8 +73,15 @@ type Run struct {
 // Build consumes decoded events in file order. Wall time is used for windows,
 // never for complete boss identity or the server's duration.
 func Build(events []model.Event, p Params) (Result, error) {
-	return collect(slices.Values(events), p)
+	r, err := collect(slices.Values(events), p)
+	if buildObserver != nil {
+		buildObserver(events, p, r, err)
+	}
+	return r, err
 }
+
+// buildObserver lets tests check every Build against Stream; nil in builds.
+var buildObserver func(events []model.Event, p Params, r Result, err error)
 
 func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	if err := validate(p); err != nil {
@@ -90,6 +102,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	initialized, ended := false, false
 	seenEnds := map[int64]bool{}
 	anchor, position := "start", 0
+	runs := 0 // flushed runs, including empty ones; aligns the two Stream passes
 	finish := func() {
 		if f == nil {
 			return
@@ -111,7 +124,8 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		}
 		f.ObservedGroupSize = observedGroupSize(*f)
 		fact := collectFightFacts(*f)
-		actors.project(f, fact.touched, actors.resolved())
+		owners := p.stream.owners(runs, actors)
+		owners.project(f, fact.touched, owners.resolved())
 		selectBosses(f, p)
 		d := indexDetail(*f, p)
 		fact.selected = p.DetailsFor != nil && p.DetailsFor(*f)
@@ -123,6 +137,10 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			d.UnscoredReason = "detailNotSelected"
 		}
 		f.Offset, f.Len, f.Specs = d.Offset, d.Len, d.Specs
+		if fact.selected && p.stream.streaming() {
+			p.stream.emit(runs, len(r.Fights), *f)
+			f.Events, d.Timelines = nil, nil // the caller consumed them
+		}
 		r.Fights = append(r.Fights, *f)
 		r.Details = append(r.Details, d)
 		facts = append(facts, fact)
@@ -162,15 +180,22 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		readHeader(&r, header)
 		actors.finish(&r, facts, p)
 		result.DuplicateEncounterEnds += r.DuplicateEncounterEnds
+		kept := -1
 		if len(r.Fights) > 0 {
+			kept = len(result.Runs)
 			result.Runs = append(result.Runs, r)
 		}
+		p.stream.record(runs, kept, actors)
+		runs++
 		r, facts, actors = Run{}, nil, newActorIndex()
 		initialized, ended = false, false
 		seenEnds = map[int64]bool{}
 		anchor, position = "start", 0
 	}
 	for e := range events {
+		if err := p.stream.failed(); err != nil {
+			return Result{}, err
+		}
 		isPlayerDeath := e.IsDeath() && player(e.Dst.ID)
 		if isPlayerDeath {
 			playerDeaths = append(playerDeaths, playerDeathPosition{at: e.TimeMs})
@@ -260,6 +285,9 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		if f == nil {
 			continue
 		}
+		if p.MaxFightBytes > 0 && len(f.Events) > 0 && e.Offset+e.Len-f.Events[0].Offset > p.MaxFightBytes {
+			return Result{}, &FightTooLargeError{StartMs: f.StartMs, Name: f.Name, Limit: p.MaxFightBytes}
+		}
 		f.Events = append(f.Events, e)
 		if isPlayerDeath {
 			playerDeaths[len(playerDeaths)-1].inFight = true
@@ -283,6 +311,9 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		}
 	}
 	flush(lastMs, true)
+	if err := p.stream.failed(); err != nil {
+		return Result{}, err
+	}
 	result.countPlayerDeaths(playerDeaths)
 	return result, nil
 }
