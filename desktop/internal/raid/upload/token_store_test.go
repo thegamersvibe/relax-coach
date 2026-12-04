@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // This reversible fixture tests storage/migration plumbing, not cryptography.
@@ -27,6 +28,30 @@ func syntheticTokenCodec() tokenCodec {
 		},
 	}
 }
+func TestTokenReplacementSerializesDiskAndLinkIdentity(t *testing.T) {
+	c, err := NewClient("http://127.0.0.1:9", t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = c.saveToken(testToken); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(c.dir, "device-token")
+	before, _ := os.ReadFile(path)
+	c.mu.Lock()
+	done := make(chan error, 1)
+	go func() { done <- c.saveToken("new-synthetic-device") }()
+	time.Sleep(30 * time.Millisecond)
+	during, _ := os.ReadFile(path)
+	c.mu.Unlock()
+	if err = <-done; err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(before, during) {
+		t.Fatal("disk credential replaced before link-state lock")
+	}
+}
+
 func TestProtectedTokenMigratesAndReopens(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "device-token")

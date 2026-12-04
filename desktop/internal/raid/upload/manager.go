@@ -216,7 +216,7 @@ func (m *Manager) Enqueue(in RawInput) error {
 		return errors.New("Uploads are off in Settings.")
 	}
 	for _, j := range m.state.Jobs {
-		if j.ID == id && !j.Stopped {
+		if j.ID == id && !j.Stopped && reflect.DeepEqual(j.Input, copyInput) {
 			return nil
 		}
 	}

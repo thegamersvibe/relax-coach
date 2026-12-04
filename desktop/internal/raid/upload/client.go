@@ -206,14 +206,14 @@ func (c *Client) saveToken(token string) error {
 	if !validToken(token) {
 		return errors.New("invalid private site link")
 	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if err := c.writeTokenFile(token); err != nil {
 		return errors.New("could not save private site link")
 	}
-	c.mu.Lock()
 	c.token = token
 	c.nightDenied = nil
 	_ = os.Remove(filepath.Join(c.dir, "night-permission.json"))
-	c.mu.Unlock()
 	return nil
 }
 func privateWrite(dir, name string, data []byte) error {

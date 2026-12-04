@@ -100,6 +100,52 @@ func TestRecoverableFailureRestartsOnlyAfterCooldown(t *testing.T) {
 	}
 }
 
+func TestStoppedAttemptMarkerExpiresAndMigrates(t *testing.T) {
+	for _, marker := range []string{"abandoned\n", time.Now().Add(-time.Minute).Format(time.RFC3339Nano)} {
+		t.Run(marker, func(t *testing.T) {
+			c, f := newRawContract(t)
+			_ = c.saveToken(testToken)
+			f.interrupt = 0
+			in := rawInput(t, []byte("recoverable expired attempt\n"))
+			_, source, _, _ := metadata(in.Nights)
+			if err := c.UploadRaw(t.Context(), in); err == nil {
+				t.Fatal("expected interruption")
+			}
+			if err := c.AbandonRaw(t.Context(), source.SHA256); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(c.dir, "abandoned-"+source.SHA256), []byte(marker), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := c.UploadRaw(t.Context(), in); err != nil {
+				t.Fatal("expired/legacy marker blocks recovery:", err)
+			}
+			if !f.complete || f.starts != 2 {
+				t.Fatal("owner restart not completed")
+			}
+		})
+	}
+}
+
+func TestSameRawNightReversionKeepsLatestSnapshot(t *testing.T) {
+	m, _, _, in, release := heldRawUpload(t)
+	next := RawInput{Path: in.Path, Nights: append([]NightFile(nil), in.Nights...)}
+	next.Nights[0].Bytes = append(append([]byte(nil), next.Nights[0].Bytes...), '\n')
+	if err := m.Enqueue(next); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Enqueue(in); err != nil {
+		t.Fatal(err)
+	}
+	m.mu.Lock()
+	current := m.state.Jobs[0].Input.Nights[0]
+	m.mu.Unlock()
+	release()
+	if string(current.Bytes) != string(in.Nights[0].Bytes) {
+		t.Fatal("original job ID hid the latest night snapshot")
+	}
+}
+
 func TestSameRawNightUpdateKeepsInflightUpload(t *testing.T) {
 	for _, secondNight := range []bool{false, true} {
 		t.Run(map[bool]string{false: "rescore-whitespace", true: "second-night"}[secondNight], func(t *testing.T) {

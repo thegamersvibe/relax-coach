@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 // A per-attempt pause suppresses duplicate abandonment, not owner restart.
@@ -30,9 +31,27 @@ func (c *Client) rawAllowed(hash string) error {
 	if !validHash(hash) {
 		return &Refusal{Code: "invalid_control"}
 	}
-	_, err := os.Lstat(filepath.Join(c.dir, "abandoned-"+hash))
+	path := filepath.Join(c.dir, "abandoned-"+hash)
+	st, err := os.Lstat(path)
 	if err == nil {
-		return ErrRawAbandoned
+		if !st.Mode().IsRegular() || st.Size() > 128 {
+			return errors.New("Could not read stopped upload state.")
+		}
+		data, e := os.ReadFile(path)
+		if e != nil {
+			return errors.New("Could not read stopped upload state.")
+		}
+		if string(data) == "abandoned\n" {
+			return c.resumeRaw(hash)
+		} // migrate old permanent markers
+		until, e := time.Parse(time.RFC3339Nano, string(data))
+		if e != nil {
+			return errors.New("Could not read stopped upload state.")
+		}
+		if time.Now().Before(until) {
+			return ErrRawAbandoned
+		}
+		return c.resumeRaw(hash)
 	}
 	if !errors.Is(err, os.ErrNotExist) {
 		return errors.New("Could not read upload state; uploads are paused.")
@@ -51,10 +70,14 @@ func (c *Client) AbandonRaw(ctx context.Context, hash string) (err error) {
 			log.Printf("Guild upload abandon failed: %s", err)
 		}
 	}()
-	if err = c.rawAllowed(hash); errors.Is(err, ErrRawAbandoned) {
+	if !validHash(hash) {
+		return &Refusal{Code: "invalid_control"}
+	}
+	// Suppress duplicate cleanup until a new admitted attempt clears the marker.
+	if _, e := os.Lstat(filepath.Join(c.dir, "abandoned-"+hash)); e == nil {
 		return nil
-	} else if err != nil {
-		return err
+	} else if !errors.Is(e, os.ErrNotExist) {
+		return errors.New("Could not read stopped upload state.")
 	}
 	path := filepath.Join(c.dir, "raw-"+hash+".json")
 	st, e := os.Lstat(path)
@@ -72,7 +95,7 @@ func (c *Client) AbandonRaw(ctx context.Context, hash string) (err error) {
 	if state.Status == "complete" {
 		return nil
 	}
-	if e = privateWrite(c.dir, "abandoned-"+hash, []byte("abandoned\n")); e != nil {
+	if e = privateWrite(c.dir, "abandoned-"+hash, []byte(time.Now().Add(time.Minute).Format(time.RFC3339Nano))); e != nil {
 		return errors.New("Could not save stopped upload state.")
 	}
 	var result struct {
