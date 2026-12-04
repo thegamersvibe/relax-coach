@@ -37,6 +37,9 @@ type EventBuilder struct{ e model.Event }
 // At starts an event at the given local time in ms.
 func At(ms int64) *EventBuilder { return &EventBuilder{e: model.Event{TimeMs: ms, Kind: model.Other}} }
 
+// Sub sets the exact log subevent without changing the event family.
+func (b *EventBuilder) Sub(sub model.Sub) *EventBuilder { b.e.Sub = sub; return b }
+
 // Src sets the source actor.
 func (b *EventBuilder) Src(a model.Actor) *EventBuilder { b.e.Src = a; return b }
 
