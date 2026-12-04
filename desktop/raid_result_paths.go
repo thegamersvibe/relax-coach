@@ -11,42 +11,22 @@ import (
 	"strings"
 )
 
-// Check the directory as well as the final component. Lstat alone on the file
-// follows a linked parent; EvalSymlinks must keep the target in this directory.
+// Check only the artifact directory and final file, not linked profile
+// ancestors. Path spelling (including Windows case/short names) is not identity.
 func raidArtifactTarget(dir, path string, source *os.File) (os.FileInfo, error) {
 	folder, err := os.Lstat(dir)
 	if err != nil {
 		return nil, err
 	}
-	if !folder.IsDir() || folder.Mode()&os.ModeSymlink != 0 || appRejectReparse(dir) != nil {
+	if !folder.IsDir() || folder.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 || appRejectReparse(dir) != nil {
 		return nil, errors.New("refusing linked raids directory")
 	}
-	absDir, err := filepath.Abs(dir)
+	parent, err := os.Stat(filepath.Dir(path))
 	if err != nil {
 		return nil, err
 	}
-	resolvedDir, err := filepath.EvalSymlinks(absDir)
-	if err != nil {
-		return nil, err
-	}
-	if resolvedDir != absDir {
-		return nil, errors.New("refusing linked raids directory")
-	}
-	absPath, err := filepath.Abs(path)
-	if err != nil {
-		return nil, err
-	}
-	if filepath.Dir(absPath) != resolvedDir {
+	if !os.SameFile(folder, parent) {
 		return nil, errors.New("refusing night file outside raids directory")
-	}
-	if source != nil {
-		selected, err := filepath.Abs(source.Name())
-		if err != nil {
-			return nil, err
-		}
-		if selected == absPath {
-			return nil, errors.New("refusing to change selected combat log")
-		}
 	}
 	info, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -57,13 +37,6 @@ func raidArtifactTarget(dir, path string, source *os.File) (os.FileInfo, error) 
 	}
 	if !info.Mode().IsRegular() || appRejectReparse(path) != nil {
 		return nil, errors.New("refusing to remove non-regular night file")
-	}
-	resolved, err := filepath.EvalSymlinks(absPath)
-	if err != nil {
-		return nil, err
-	}
-	if filepath.Dir(resolved) != resolvedDir {
-		return nil, errors.New("refusing night file outside raids directory")
 	}
 	if source != nil {
 		selected, err := source.Stat()
