@@ -47,7 +47,10 @@ nights whose every boss is partial have no file. They still show locally, with
 "no completed boss fight: not uploaded". Readers refuse files with no complete
 boss fight, and also refuse `nightId` equal to SHA-256 of the empty string
 (`e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`),
-whatever the fights say. This pre-first-use ruling keeps `formatVersion` at 1.
+whatever the fights say. A cfg-listed raid with only trash also saves its local
+officer page with this notice, while retaining the existing "Unlisted instance
+run" label and unknown-run admission (no raid ranking or history). This
+pre-first-use ruling keeps `formatVersion` at 1.
 
 | Field | Type | Meaning |
 |---|---|---|

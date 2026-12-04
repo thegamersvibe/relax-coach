@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -68,20 +69,41 @@ func TestRaidNoBossDoesNotHideWriterErrors(t *testing.T) {
 	}
 }
 
-func TestRaidNoBossUnknownRunRemainsDisplayOnly(t *testing.T) {
-	accountConfigEnv(t)
-	run := raidPageFixture()
-	run.Kind = model.RunUnknown
-	run.Fights[0].Partial = true
-	page, err := buildRaidPage(run, logfmt.ParseReport{}, nil, raidPrepConfig(t))
-	if err != nil || page.NightFile.Name != "" || page.NoBossNight != "" {
-		t.Fatalf("unknown run gained a file: %v", err)
-	}
-	if err := saveRaidPages([]raidPageModel{page}, nil); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(filepath.Dir(configPath()), "raids")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("unknown run touched results directory: %v", err)
+func TestRaidNoBossUnknownRunLocalPage(t *testing.T) {
+	for _, listed := range []bool{false, true} {
+		t.Run(fmt.Sprint(listed), func(t *testing.T) {
+			accountConfigEnv(t)
+			run := raidPageFixture()
+			run.Kind = model.RunUnknown
+			run.Fights[0].Partial = true
+			c := raidPrepConfig(t)
+			c.Instances.Instances = nil
+			if listed {
+				c.Instances.Instances = []cfg.Instance{{ID: 99, Name: "Training Instance", Kind: "raid"}}
+			}
+			page, err := buildRaidPage(run, logfmt.ParseReport{}, nil, c)
+			if err != nil || page.NightFile.Name != "" || page.NightFile.Bytes != nil || page.NonRaidLabel != "Unlisted instance run" {
+				t.Fatalf("unknown run gained a file or admission: %v", err)
+			}
+			if (page.NoBossNight != "") != listed {
+				t.Fatalf("listed=%v no-boss page=%q", listed, page.NoBossNight)
+			}
+			if err := saveRaidPages([]raidPageModel{page}, nil); err != nil {
+				t.Fatal(err)
+			}
+			dir := filepath.Join(filepath.Dir(configPath()), "raids")
+			if listed {
+				html, err := os.ReadFile(filepath.Join(dir, strings.TrimSuffix(page.NoBossNight, ".json")+".html"))
+				if err != nil || !bytes.Contains(html, []byte("no completed boss fight: not uploaded")) {
+					t.Fatalf("missing local page: %v", err)
+				}
+				if _, err := os.Stat(filepath.Join(dir, page.NoBossNight)); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("no-boss JSON: %v", err)
+				}
+			} else if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("unlisted run touched results directory: %v", err)
+			}
+		})
 	}
 }
 
@@ -103,8 +125,8 @@ func TestRaidNoBossNightStaysLocal(t *testing.T) {
 			game, _, bridge := raidOpeningFixture(t)
 			kind, prefix, otherPrefix, pageMarker := "raid", "night", "dungeon", "Scoring "
 			if !tc.boss {
-				// A boss-less listed raid is unknown and display-only. Use a
-				// listed dungeon to reach the writer's trash-only refusal.
+				// Use a listed dungeon to retain the dungeon trash-only case.
+				// Listed-raid trash has its own local-page/admission regression.
 				kind, prefix, otherPrefix, pageMarker = "dungeon", "dungeon", "night", "Dungeon run"
 			}
 			bridge.raidRules.Instances.Instances = []cfg.Instance{{ID: 99, Name: "Training Instance", Kind: kind}}

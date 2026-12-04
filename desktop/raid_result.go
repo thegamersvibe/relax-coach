@@ -30,7 +30,7 @@ func saveRaidPages(pages []raidPageModel, source *os.File) error {
 		}
 		if name == "" {
 			continue
-		} // unknown runs remain display-only
+		} // unlisted runs remain display-only
 		if err := os.MkdirAll(dir, 0700); err != nil {
 			return err
 		}

@@ -144,6 +144,16 @@ func buildRaidPageWithOfficer(run fights.Run, parsed logfmt.ParseReport, save []
 		} else if err != nil {
 			return raidPageModel{}, err
 		}
+	} else if kind, listed := c.InstanceKind(run.InstanceID, 0); listed && kind == model.RunRaid {
+		// A listed raid without an admitted boss stays unknown in 1.9.2.
+		// Saving its local notice must not change that admission or its scores.
+		complete := false
+		for _, f := range run.Fights {
+			complete = complete || f.Boss && !f.Partial
+		}
+		if !complete {
+			p.NoBossNight = raidNoBossNightName(run)
+		}
 	}
 	if officerPath != "" {
 		report, err := raidComparisonFile(officerPath, prep.Scores, run, c)
