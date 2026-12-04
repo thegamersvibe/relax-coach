@@ -9,12 +9,13 @@ import (
 )
 
 type Summary struct {
-	DryRun     bool `json:"dry_run"`
-	Verified   int  `json:"verified"`
-	Mismatched int  `json:"mismatched"`
-	Merged     int  `json:"merged"`
-	Deferred   int  `json:"deferred"`
-	Dropped    int  `json:"dropped"`
+	Plan       []string `json:"plan,omitempty"`
+	DryRun     bool     `json:"dry_run"`
+	Verified   int      `json:"verified"`
+	Mismatched int      `json:"mismatched"`
+	Merged     int      `json:"merged"`
+	Deferred   int      `json:"deferred"`
+	Dropped    int      `json:"dropped"`
 }
 
 func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
@@ -24,6 +25,7 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 	}
 	if c.DryRun {
 		s.DryRun = true
+		s.Plan = []string{"authenticate worker", "verify queued whole files", "resume pending publications", "select most-complete matching reference for waiting nights"}
 		return s, nil
 	}
 	token, e := readToken(c.TokenFile)
@@ -147,6 +149,10 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 			return s, ErrProtocol
 		}
 		after = *waiting.Next
+	}
+	if len(st.pending) > 0 {
+		s.Deferred += len(st.pending)
+		return s, ErrRetry
 	}
 	return s, nil
 }
