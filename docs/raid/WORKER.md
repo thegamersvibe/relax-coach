@@ -62,6 +62,17 @@ limit. Native stacks, race instrumentation and the OS require extra host headroo
 Do not configure it to all available RAM. Production/VPS resource isolation is not
 tested; ops should reserve headroom and configure a service/container hard limit.
 
+The opt-in disk-backed scale test processed three 499,614,824-byte invented
+40-player sources (baseline plus two inputs) into a 607,914,824-byte composition.
+Worker wall time was 469.358 s, sampled peak heap 237,725,576 bytes, sampled peak
+runtime-committed memory 286,398,792 bytes. Whole test-child peak RSS was
+283,664 KiB (includes fixture preparation, excludes compilation). Raw output and
+canonical night matched an independently generated complete source byte-for-byte.
+Another lane started a race suite during this measurement; wall time is contended,
+not a dedicated-host latency claim. The test supplied a synthetic transport pack,
+not the pending browse writer. Its measured duration exceeds the former four-minute
+budget, so the default is now fifteen minutes. Production and the VPS are untested.
+
 ## Build
 
 From `desktop/`:
@@ -83,7 +94,7 @@ ops; this change does not perform them.
 | `RAID_WORKER_STATE_DIR` | Required dedicated private state/scratch directory; created with mode 0700. One process per state directory. |
 | `RAID_WORKER_RULES_DIR` | Matching `rules/raid` directory; required when a merge is offered. |
 | `RAID_WORKER_PACK_DIR` | Optional trusted pack root; absent means fail-closed merge deferral. |
-| `RAID_WORKER_BUDGET` | Overall run budget, Go duration, default `4m`. |
+| `RAID_WORKER_BUDGET` | Overall run budget, Go duration, default `15m`. Large merges can outlast the five-minute cron interval; the state lock excludes overlaps. |
 | `RAID_WORKER_REQUEST_TIMEOUT` | Per-request/per-part timeout, default `55s`. |
 | `RAID_WORKER_MAX_JOBS` | Work limit per run, default `20`, range 1–1000. |
 | `RAID_WORKER_MEMORY_MIB` | Go-runtime memory ceiling, default `512`, range 64–8192; see per-pull admission and host headroom above. |
@@ -101,7 +112,7 @@ RAID_WORKER_SITE_URL=https://guild.example
 RAID_WORKER_TOKEN_FILE=/etc/raid-worker/token
 RAID_WORKER_STATE_DIR=/var/lib/raid-worker
 RAID_WORKER_RULES_DIR=/usr/local/share/raid-worker/rules/raid
-RAID_WORKER_BUDGET=4m
+RAID_WORKER_BUDGET=15m
 RAID_WORKER_REQUEST_TIMEOUT=55s
 RAID_WORKER_MAX_JOBS=20
 RAID_WORKER_MEMORY_MIB=512

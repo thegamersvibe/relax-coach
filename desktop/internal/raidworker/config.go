@@ -19,7 +19,7 @@ type Config struct {
 }
 
 func FromEnv(get func(string) string) (Config, error) {
-	c := Config{SiteURL: get("RAID_WORKER_SITE_URL"), TokenFile: get("RAID_WORKER_TOKEN_FILE"), StateDir: get("RAID_WORKER_STATE_DIR"), RulesDir: get("RAID_WORKER_RULES_DIR"), PackDir: get("RAID_WORKER_PACK_DIR"), Budget: 4 * time.Minute, RequestTimeout: 55 * time.Second, MaxJobs: 20}
+	c := Config{SiteURL: get("RAID_WORKER_SITE_URL"), TokenFile: get("RAID_WORKER_TOKEN_FILE"), StateDir: get("RAID_WORKER_STATE_DIR"), RulesDir: get("RAID_WORKER_RULES_DIR"), PackDir: get("RAID_WORKER_PACK_DIR"), Budget: 15 * time.Minute, RequestTimeout: 55 * time.Second, MaxJobs: 20}
 	for _, v := range []struct {
 		name string
 		dst  *time.Duration
