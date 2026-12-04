@@ -29,8 +29,8 @@
   },
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "if kind == model.RunRaid {",
-    "new": "if kind != model.RunUnknown {",
+    "old": "if n.kind == model.RunRaid {",
+    "new": "if n.kind != model.RunUnknown {",
     "killed_by": "TestGatesPurityAndDungeon",
     "rule": "dungeon no rank"
   },
