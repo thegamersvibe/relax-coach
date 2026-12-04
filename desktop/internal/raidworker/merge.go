@@ -35,7 +35,7 @@ func (c *client) sources(ctx context.Context, id string) (originals, error) {
 		}
 		if s.Role == "baseline" {
 			baselines++
-			if baselines > 1 || len(s.Coverage) < 2 {
+			if baselines > 1 || len(s.Coverage) == 0 {
 				return o, ErrProtocol
 			}
 		} else if len(s.Coverage) != 1 || s.Coverage[0] != s.Manifest.RawHash {
