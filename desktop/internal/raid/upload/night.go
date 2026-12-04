@@ -47,6 +47,10 @@ func (c *Client) UploadNight(ctx context.Context, file NightFile) (NightResult, 
 	if denied != nil {
 		return result, denied
 	}
+	contentHash := nightContentHash(file.Bytes)
+	if err := c.nightContentRefusal(contentHash); err != nil {
+		return result, err
+	}
 	ctx = context.WithValue(ctx, nightTokenKey{}, token)
 	var compressed bytes.Buffer
 	z := gzip.NewWriter(&compressed)
@@ -79,6 +83,7 @@ func (c *Client) UploadNight(ctx context.Context, file NightFile) (NightResult, 
 	}
 	err := c.request(ctx, "POST", "/api/raid-nights/confirm", map[string]string{"path": issued.Path, "ticket": issued.Ticket}, &result, true, false)
 	c.rememberNightDenial(token, err)
+	err = c.rememberNightContentRefusal(contentHash, err)
 	if err == nil && (!result.OK || result.ID == "" || (result.Action != "insert" && result.Action != "replace" && result.Action != "unchanged")) {
 		err = &Refusal{Code: "unexpected_response"}
 	}

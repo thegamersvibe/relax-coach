@@ -31,9 +31,12 @@ The device credential stays in `ForeverCoach/guild-upload/device-token` under
 the app's user configuration folder. **Windows encrypts it with current-user
 DPAPI** (`CryptProtectData`/`CryptUnprotectData`, no machine-wide flag, no UI).
 An existing plaintext token is atomically replaced with an encrypted envelope
-on first read; migration/decryption failures fail closed. Other platforms retain
-the mode-0600 file. Credentials are separate from settings exports and never
-appear in page status, browser-open URLs, provider-derived errors or logs.
+on first read; migration failures fail closed. An unreadable protected token is
+removed and Settings says **This PC needs to be linked again**; the unlinked
+manager and linker remain available, retaining the upload setting and queue.
+Other platforms retain the mode-0600 file. Credentials are separate from settings
+exports and never appear in page status, browser-open URLs, provider-derived
+errors or logs.
 Storage uses a separate, cookie-free HTTP client with no app Authorization.
 
 ## Writer composition
@@ -41,8 +44,12 @@ Storage uses a separate, cookie-free HTTP client with no app Authorization.
 After a composed app successfully writes eligible R10 night files beside its
 local HTML, pass their **original bytes and basenames**, plus the source path,
 to `nativeBridge.queueRaidUpload(upload.RawInput{...})` or `Manager.Enqueue`.
-Do not queue failed writes, boss-less results, or dungeon-only inputs. Group
-nights for a source where possible; separate Settings selections also work.
+Do not queue failed writes, boss-less results, or dungeon-only inputs. **Group
+all night IDs for a source before its first raw start.** Separate selections can
+publish night files, but a distinct ID added after raw start is not associated
+with that raw upload: the site refuses manifest changes on resume and finish
+accepts only the raw hash. A site-supported association update is follow-up work;
+this client does not abandon/re-upload parts or invent a control field for it.
 The saved-file action is implemented here. Automatic scoring-to-queue invocation
 belongs to the separate writer composition lane; this branch does not add it.
 
@@ -51,7 +58,9 @@ regular, non-empty, at most 2 GiB, and quiet for **five minutes**. Preparation
 checks the full byte hash and size; identity, mtime and size are rechecked before
 each part and finish. This is a quiet-time heuristic, not a game-process lock.
 A changed/missing source is paused with a notice so other jobs can proceed;
-a new score supplies fresh metadata. Source files are only opened for reading:
+a new score supplies fresh metadata. A still-written source is deferred with a
+persisted one-minute retry time, without retirement or a failure increment, so
+ready jobs can run first. Source files are only opened for reading:
 they are never rewritten, moved or deleted, including after upload completion.
 
 ## Raw transfer and recovery
@@ -82,9 +91,9 @@ they are never rewritten, moved or deleted, including after upload completion.
 - Same-path work supersedes raw work **only when the raw hash changes**. A
   re-score/second night for the same raw keeps the in-flight transfer and updates
   the night job. Once started, raw manifest inputs stay frozen across restart;
-  later night snapshots do not mutate the site's immutable manifest. On raw
-  success, updated night work continues without another PUT/start. Late old
-  completion cannot remove a different-raw replacement.
+  later night snapshots do not mutate the site's immutable manifest or add new
+  raw associations. On raw success, updated night publication continues without
+  another PUT/start. Late old completion cannot remove a different-raw replacement.
 - Completed receipts are never downgraded by a speculative or lost start reply.
   The server is still re-queried on resume; a local receipt does not invent a
   remote completion. Ordinary shutdown leaves work resumable.
@@ -97,10 +106,13 @@ they are never rewritten, moved or deleted, including after upload completion.
   restart with fresh attempt keys. Off-then-on, Settings retry, and a new score
   can resume/restart. The duplicate-abandon marker is per attempt and expires
   after one minute; legacy permanent markers migrate on the next attempt.
-  Recoverable failures pause after three failed raw worker attempts (or an
-  attempt-ending refusal), then restart after persisted, growing cooldowns from
-  one to 30 minutes. Ordinary wakes do not bypass cooldowns. Explicit owner
-  action can resume sooner, but never bypasses the site quota pause.
+  Recoverable failures pause after three **consecutive** failed raw worker
+  attempts (or an attempt-ending refusal). A confirmed part, advancing valid
+  finish checkpoint, or completed start/finish resets the durable failure count;
+  successful membership checks alone do not. Paused work restarts after
+  persisted, growing cooldowns from one to 30 minutes. Ordinary wakes do not
+  bypass cooldowns. Explicit owner action can resume sooner, but never bypasses
+  the site quota pause.
 - The queue admits at most twenty active jobs. Old stopped snapshots are evicted
   when needed to admit new work; they cannot permanently fill capacity. The
   original source remains untouched even when its queue snapshot is evicted.
@@ -169,6 +181,17 @@ attempts until `/me` observes a changed role/identity or a relink occurs; the
 permission memo survives restart and is scoped to the credential's hash, not
 night content. Raw-member upload permissions are unchanged. Other refusals keep
 safe codes/text; response JSON from the site requires `application/json`.
+Wrong-MIME replies are not parsed, but retain their HTTP status: an HTML 5xx
+remains transient, preserving backoff and unfinished night work.
+
+Night confirmation's content-fixed 400/413 refusals (`invalid_utf8`,
+`invalid_json`, `invalid_schema`, `noncanonical_json`, `content_hash_mismatch`,
+`night_id_mismatch`, `no_boss_fight`, `file_too_large`, `decompressed_too_large`)
+are remembered by SHA-256 of the **original night bytes**, not the filename.
+The same refused bytes are not resent after rename or restart; re-scoring to
+different bytes permits another attempt. Records contain only safe status/code,
+not night bytes, paths, tickets or credentials. Permissions, receipt failures,
+quota, 5xx and recoverable raw hash mismatches are not content-memoized.
 
 ## Dependencies and acceptance
 

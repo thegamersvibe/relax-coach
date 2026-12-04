@@ -28,6 +28,8 @@ const QuotaBackoff = 6 * time.Hour
 
 var errFinishExhausted = errors.New("The guild site could not finish verifying this combat log within the retry limit.")
 
+var errSourceBusy = errors.New("Combat log is still being written. Wait until it has been quiet for five minutes.")
+
 var errSourceChanged = errors.New("Combat log changed. Score it again before uploading.")
 
 var errSourceUnavailable = errors.New("Combat log is unavailable. This upload has stopped; local files are kept.")
@@ -164,6 +166,7 @@ type Client struct {
 	tokenCodec   tokenCodec
 	identity     Identity
 	nightDenied  *Refusal
+	linkNotice   string
 	backoff      time.Duration
 }
 
@@ -215,6 +218,7 @@ func (c *Client) saveToken(token string) error {
 		return errors.New("could not save private site link")
 	}
 	c.token = token
+	c.linkNotice = ""
 	c.nightDenied = nil
 	_ = os.Remove(filepath.Join(c.dir, "night-permission.json"))
 	return nil
@@ -321,7 +325,7 @@ func (c *Client) request(ctx context.Context, method, path string, body any, out
 			media, _, mimeErr := mime.ParseMediaType(res.Header.Get("Content-Type"))
 			if mimeErr != nil || media != "application/json" {
 				_ = res.Body.Close()
-				err = &Refusal{Code: "unexpected_response"}
+				err = &Refusal{Status: res.StatusCode, Code: "unexpected_response"}
 			} else {
 				err = decodeResponse(res, out)
 			}

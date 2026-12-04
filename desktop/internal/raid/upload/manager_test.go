@@ -13,12 +13,13 @@ import (
 )
 
 type testTransport struct {
-	mu       sync.Mutex
-	linked   bool
-	calls    []string
-	nightErr error
-	hold     chan struct{}
-	entered  chan struct{}
+	mu        sync.Mutex
+	linked    bool
+	calls     []string
+	nightErr  error
+	hold      chan struct{}
+	entered   chan struct{}
+	abandoned chan struct{}
 }
 
 func (f *testTransport) Linked() bool { return f.linked }
@@ -47,7 +48,16 @@ func (f *testTransport) UploadRaw(ctx context.Context, in RawInput) error {
 	}
 	return nil
 }
-func (f *testTransport) AbandonRaw(context.Context, string) error { f.add("abandon"); return nil }
+func (f *testTransport) AbandonRaw(context.Context, string) error {
+	f.add("abandon")
+	if f.abandoned != nil {
+		select {
+		case f.abandoned <- struct{}{}:
+		default:
+		}
+	}
+	return nil
+}
 func (f *testTransport) seen() string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -151,7 +161,7 @@ func TestOffAndUnlinkedMakeNoCalls(t *testing.T) {
 	}
 }
 func TestOffCancelsActiveUploadAndKeepsQueue(t *testing.T) {
-	f := &testTransport{linked: true, hold: make(chan struct{}), entered: make(chan struct{})}
+	f := &testTransport{linked: true, hold: make(chan struct{}), entered: make(chan struct{}), abandoned: make(chan struct{}, 1)}
 	m, err := NewManager(t.TempDir(), f)
 	if err != nil {
 		t.Fatal(err)
@@ -166,10 +176,19 @@ func TestOffCancelsActiveUploadAndKeepsQueue(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("not uploading")
 	}
+	beforeOff := f.seen()
 	if err = m.SetEnabled(false); err != nil {
 		t.Fatal(err)
 	}
 	waitStatus(t, m, func(s Status) bool { return !s.Busy && !s.Enabled })
+	select {
+	case <-f.abandoned:
+	case <-time.After(3 * time.Second):
+		t.Fatal("opt-out cleanup did not finish")
+	}
+	if got := f.seen(); got != beforeOff+",abandon" {
+		t.Fatalf("off allowed more than its one cleanup: %s -> %s", beforeOff, got)
+	}
 	if m.Status().Pending != 1 {
 		t.Fatal("cancelled upload lost queue")
 	}

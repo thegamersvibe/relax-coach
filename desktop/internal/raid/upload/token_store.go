@@ -33,11 +33,11 @@ func (c *Client) readTokenFile() (string, error) {
 	encrypted := bytes.HasPrefix(data, tokenEnvelope)
 	if encrypted {
 		if !c.tokenCodec.encrypted {
-			return "", errors.New("protected site link is unavailable on this platform; link again")
+			return c.discardUnreadableToken(path)
 		}
 		data, err = c.tokenCodec.open(data[len(tokenEnvelope):])
-		if err != nil {
-			return "", errors.New("cannot decrypt private site link; link again")
+		if err != nil || !validToken(string(data)) {
+			return c.discardUnreadableToken(path)
 		}
 	}
 	if !validToken(string(data)) {
@@ -51,6 +51,23 @@ func (c *Client) readTokenFile() (string, error) {
 	}
 	return token, nil
 }
+
+// An unreadable protected credential cannot be reused, but must not disable
+// the manager/linker needed to replace it. Never fall back to plaintext bytes.
+func (c *Client) discardUnreadableToken(path string) (string, error) {
+	if err := os.Remove(path); err != nil {
+		return "", errors.New("cannot remove unreadable private site link")
+	}
+	c.linkNotice = "This PC needs to be linked again"
+	return "", nil
+}
+
+func (c *Client) LinkNotice() string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.linkNotice
+}
+
 func (c *Client) writeTokenFile(token string) error {
 	data := []byte(token)
 	if c.tokenCodec.encrypted {

@@ -101,7 +101,11 @@ func TestProtectedTokenFailsClosedWithoutPlainFallback(t *testing.T) {
 	_ = os.WriteFile(path, append(append([]byte(nil), tokenEnvelope...), []byte("corrupted")...), 0600)
 	codec = syntheticTokenCodec()
 	codec.open = func([]byte) ([]byte, error) { return nil, errors.New("provider secret") }
-	if _, err := newClientWithTokenCodec("http://127.0.0.1:9", dir, codec); err == nil || bytes.Contains([]byte(err.Error()), []byte("provider secret")) {
+	c, err := newClientWithTokenCodec("http://127.0.0.1:9", dir, codec)
+	if err != nil || c.Linked() || bytes.Contains([]byte(c.LinkNotice()), []byte("provider secret")) {
 		t.Fatal("decryption did not fail safely")
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("unreadable credential still blocks relinking")
 	}
 }

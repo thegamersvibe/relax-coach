@@ -132,7 +132,7 @@ func (c *Client) transfer(ctx context.Context, p *Prepared, remote rawRemote) er
 		return err
 	}
 	if state.Status == "complete" {
-		return c.record(state.rawSummary)
+		return c.recordStep(ctx, state.rawSummary)
 	}
 	for i := 0; i < m.PartCount; i++ {
 		rejected := map[string]bool{}
@@ -180,7 +180,7 @@ func (c *Client) transfer(ctx context.Context, p *Prepared, remote rawRemote) er
 					return &Refusal{Code: "unexpected_response"}
 				}
 				state.rawSummary = summary
-				if err = c.record(summary); err != nil {
+				if err = c.recordStep(ctx, summary); err != nil {
 					return err
 				}
 				break
@@ -218,7 +218,13 @@ func (c *Client) transfer(ctx context.Context, p *Prepared, remote rawRemote) er
 	if done.Status != "complete" {
 		return &Refusal{Status: 409, Code: "parts_pending"}
 	}
-	return c.record(done)
+	return c.recordStep(ctx, done)
+}
+func (c *Client) recordStep(ctx context.Context, summary rawSummary) error {
+	if err := c.record(summary); err != nil {
+		return err
+	}
+	return rawStepSucceeded(ctx)
 }
 func partMismatch(code string) bool {
 	switch code {

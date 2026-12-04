@@ -124,6 +124,13 @@ func (m *Manager) Status() Status {
 	defer m.mu.Unlock()
 	s := m.status
 	s.Linked = m.transport.Linked()
+	if !s.Linked {
+		if link, ok := m.transport.(interface{ LinkNotice() string }); ok {
+			if notice := link.LinkNotice(); notice != "" {
+				s.Message = notice
+			}
+		}
+	}
 	s.Enabled = m.enabledLocked()
 	s.Pending = len(m.state.Jobs)
 	if s.Enabled && m.now().Before(m.state.QuotaUntil) {
@@ -312,7 +319,7 @@ func quietInput(in RawInput) error {
 		return errSourceUnavailable
 	}
 	if time.Since(st.ModTime()) < QuietPeriod {
-		return errors.New("Combat log is still being written. Wait until it has been quiet for five minutes.")
+		return errSourceBusy
 	}
 	if st.Size() != source.Bytes {
 		return errSourceChanged
@@ -345,7 +352,7 @@ func (m *Manager) loop() {
 				}
 			}
 			for _, j := range m.state.Jobs {
-				if j.Stopped && !j.RetryAfter.IsZero() {
+				if !j.RetryAfter.IsZero() {
 					wait := j.RetryAfter.Sub(m.now())
 					if wait > 0 && wait < time.Minute {
 						timer.Reset(wait)
@@ -466,6 +473,23 @@ func (m *Manager) loop() {
 					m.status.Message = QuotaNotice + " " + e.Error()
 				}
 				timer.Reset(QuotaBackoff)
+				m.mu.Unlock()
+				continue
+			}
+			if job != nil && errors.Is(err, errSourceBusy) {
+				s := m.state
+				s.Jobs = append([]queued(nil), s.Jobs...)
+				for i := range s.Jobs {
+					if s.Jobs[i].ID == job.ID {
+						s.Jobs[i].RetryAfter = m.now().Add(time.Minute)
+					}
+				}
+				timer.Reset(time.Minute)
+				if e := m.saveLocked(s); e != nil {
+					m.status.Message = e.Error()
+				} else if m.nextJobLocked() != nil {
+					m.wakeLocked()
+				}
 				m.mu.Unlock()
 				continue
 			}

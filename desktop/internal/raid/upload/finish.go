@@ -61,6 +61,9 @@ func (c *Client) finishRaw(ctx context.Context, p *Prepared, remote rawRemote, v
 			if validCheckpoint(progress, p.Manifest) && progress.VerifiedParts >= last.VerifiedParts && progress.VerifiedRawBytes >= last.VerifiedRawBytes {
 				if progress.VerifiedParts > last.VerifiedParts && progress.VerifiedRawBytes > last.VerifiedRawBytes {
 					stalled = 0
+					if e := rawStepSucceeded(ctx); e != nil {
+						return rawSummary{}, e
+					}
 				}
 				last = progress
 				report(progress)

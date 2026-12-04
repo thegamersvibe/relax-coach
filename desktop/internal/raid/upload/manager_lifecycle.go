@@ -8,6 +8,14 @@ import (
 )
 
 func (m *Manager) progressContext(ctx context.Context, id string) context.Context {
+	ctx = context.WithValue(ctx, rawSuccessKey{}, func() error {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		if m.closed || !m.enabledLocked() || m.activeID != id || ctx.Err() != nil {
+			return context.Canceled
+		}
+		return m.resetFailuresLocked(id)
+	})
 	return context.WithValue(ctx, finishProgressKey{}, func(progress FinishProgress) {
 		m.mu.Lock()
 		defer m.mu.Unlock()
@@ -20,7 +28,7 @@ func (m *Manager) progressContext(ctx context.Context, id string) context.Contex
 
 func (m *Manager) nextJobLocked() *queued {
 	for _, job := range m.state.Jobs {
-		if !job.Stopped {
+		if !job.Stopped && !m.now().Before(job.RetryAfter) {
 			return &job
 		}
 	}
@@ -45,6 +53,7 @@ func (m *Manager) markStarted(job *queued) error {
 			}
 			job.RawInput = s.Jobs[i].RawInput
 			s.Jobs[i].Started = true
+			s.Jobs[i].RetryAfter = time.Time{}
 			return m.saveLocked(s)
 		}
 	}

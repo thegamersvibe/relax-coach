@@ -1,9 +1,33 @@
 package upload
 
 import (
+	"context"
 	"errors"
 	"time"
 )
+
+type rawSuccessKey struct{}
+
+func rawStepSucceeded(ctx context.Context) error {
+	if reset, ok := ctx.Value(rawSuccessKey{}).(func() error); ok {
+		return reset()
+	}
+	return nil
+}
+
+// Count consecutive failed raw attempts, not failures across successful steps.
+// This is persisted immediately so progress also survives a later restart.
+func (m *Manager) resetFailuresLocked(id string) error {
+	for i, job := range m.state.Jobs {
+		if job.ID == id && !job.Stopped && job.Failures != 0 {
+			s := m.state
+			s.Jobs = append([]queued(nil), s.Jobs...)
+			s.Jobs[i].Failures = 0
+			return m.saveLocked(s)
+		}
+	}
+	return nil
+}
 
 // Retry is an explicit owner action; the whole-queue quota gate still applies.
 func (m *Manager) Retry() error {
