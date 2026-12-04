@@ -61,7 +61,7 @@ func writeLargeProof(t *testing.T, dir, nonce, nightID string) {
 		}
 		rawHash := hex.EncodeToString(part.Sum(nil))
 		hashes = append(hashes, rawHash)
-		m.Parts = append(m.Parts, Part{SHA256: hex.EncodeToString(compressed.Sum(nil)), Bytes: st.Size(), RawSHA256: rawHash, RawBytes: n})
+		m.Parts = append(m.Parts, RawPart{Object: Object{SHA256: hex.EncodeToString(compressed.Sum(nil)), Bytes: st.Size()}, RawSHA256: rawHash, RawBytes: n})
 		m.RawBytes += n
 	}
 	m.RawHash = hex.EncodeToString(whole.Sum(nil))
