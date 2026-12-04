@@ -136,6 +136,11 @@ func TestRaidNoBossCleanupProtectsPaths(t *testing.T) {
 			if !strings.Contains(html, "could not save raid results: "+want) || strings.Contains(html, "Night file saved:") {
 				t.Errorf("missing plain refusal %q: %s", want, html)
 			}
+			if mode == "linked_file" {
+				if info, err := os.Lstat(target); err != nil || info.Mode()&os.ModeSymlink == 0 {
+					t.Errorf("cleanup removed or replaced linked file: %v", err)
+				}
+			}
 			if after, err := os.ReadFile(protected); err != nil || !bytes.Equal(after, data) {
 				t.Errorf("protected file changed: %v", err)
 			}
