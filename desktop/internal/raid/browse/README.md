@@ -91,6 +91,9 @@ Parts append after fights. Paths are
 `nights/<nightId>/<revision>/x/<kind>/<fightId-or-night>/<seq-3-digits>.json.gz`.
 Descriptors contain exactly `kind`, nullable `fightId`, `seq`, `sha256`, `bytes`.
 Payload `kind` is required; optional payload `fightId` and `seq` must agree.
+For exact fractional coordinates use `result.FixedDecimal{Value: 5, Scale: 10}`
+for `0.5`, or signed hundredths with `Scale: 100`. Ordinary floats are rejected;
+no second float-rounding algorithm is introduced.
 
 Each extra is capped at 4 MiB JSON and 1 MiB gzip; at most 3,000 extras and
 3,400 **total objects including browse**. Thus 400 base fights allow 2,999 extras.
