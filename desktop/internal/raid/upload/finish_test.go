@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -127,6 +128,38 @@ func TestFinishRetryBoundGivesUpAndAbandons(t *testing.T) {
 	defer f.mu.Unlock()
 	if len(f.calls) != count || f.finishes != 8 || f.abandons != 1 || f.starts != 1 || len(f.puts) != 1 {
 		t.Fatalf("unbounded finish: %v", f.calls)
+	}
+}
+
+func TestFinishRejectsMalformedProgressCounters(t *testing.T) {
+	for _, progress := range []string{
+		`{"verifiedParts":1,"totalParts":2}`,
+		`{"verifiedParts":1,"totalParts":2,"verifiedRawBytes":"secret-provider-text"}`,
+		`{"verifiedParts":-1,"totalParts":2,"verifiedRawBytes":0}`,
+		`{"verifiedParts":3,"totalParts":2,"verifiedRawBytes":0}`,
+		`{"verifiedParts":1,"totalParts":61,"verifiedRawBytes":0}`,
+	} {
+		recorder := httptest.NewRecorder()
+		recorder.WriteHeader(503)
+		_, _ = recorder.WriteString(`{"error":"try_again","retry":true,"message":"secret-provider-text","progress":` + progress + `}`)
+		err := decodeResponse(recorder.Result(), nil)
+		var refusal *Refusal
+		if !AsRefusal(err, &refusal) || refusal.Progress != nil || strings.Contains(err.Error(), "secret-provider-text") {
+			t.Fatalf("invalid progress retained: %+v", refusal)
+		}
+	}
+}
+
+func TestFinishRetryBackoff(t *testing.T) {
+	c, f := newRawContract(t)
+	_ = c.saveToken(testToken)
+	c.backoff = 3 * time.Millisecond
+	f.finishYields = 1
+	if err := c.UploadRaw(context.Background(), rawInput(t, []byte("backoff\n"))); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.finishTimes) != 2 || f.finishTimes[1].Sub(f.finishTimes[0]) < 5*c.backoff {
+		t.Fatal("finish had no backoff")
 	}
 }
 

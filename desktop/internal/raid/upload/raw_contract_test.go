@@ -39,6 +39,7 @@ type rawContractFake struct {
 	finishYields, finishes                      int
 	omitProgress                                bool
 	finishPartBudget, finishVerified            int
+	finishTimes                                 []time.Time
 	calls                                       []string
 	puts, confirms                              []int
 	starts                                      int
@@ -290,6 +291,7 @@ func (f *rawContractFake) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		f.finishes++
+		f.finishTimes = append(f.finishTimes, time.Now())
 		if f.finishPartBudget > 0 {
 			f.finishVerified += f.finishPartBudget
 		}

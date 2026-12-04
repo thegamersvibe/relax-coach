@@ -48,6 +48,22 @@ type FinishProgress struct {
 func (p FinishProgress) valid() bool {
 	return p.TotalParts > 0 && p.TotalParts <= MaxParts && p.VerifiedParts >= 0 && p.VerifiedParts <= p.TotalParts && p.VerifiedRawBytes >= 0 && p.VerifiedRawBytes <= RawMaxBytes
 }
+func decodeFinishProgress(data json.RawMessage) *FinishProgress {
+	var wire struct {
+		VerifiedParts    *int   `json:"verifiedParts"`
+		TotalParts       *int   `json:"totalParts"`
+		VerifiedRawBytes *int64 `json:"verifiedRawBytes"`
+	}
+	if json.Unmarshal(data, &wire) != nil || wire.VerifiedParts == nil || wire.TotalParts == nil || wire.VerifiedRawBytes == nil {
+		return nil
+	}
+	p := FinishProgress{*wire.VerifiedParts, *wire.TotalParts, *wire.VerifiedRawBytes}
+	if !p.valid() {
+		return nil
+	}
+	return &p
+}
+
 func (p FinishProgress) text() string {
 	return fmt.Sprintf("Verifying combat log: %d of %d parts (%d bytes).", p.VerifiedParts, p.TotalParts, p.VerifiedRawBytes)
 }
@@ -301,7 +317,7 @@ func decodeResponse(res *http.Response, out any) error {
 			Error    string          `json:"error"`
 			Refusals []string        `json:"refusals"`
 			Retry    bool            `json:"retry"`
-			Progress *FinishProgress `json:"progress"`
+			Progress json.RawMessage `json:"progress"`
 		}
 		_ = json.Unmarshal(b, &v)
 		codes := []string{}
@@ -309,8 +325,8 @@ func decodeResponse(res *http.Response, out any) error {
 			codes = append(codes, safeCode(s))
 		}
 		r := &Refusal{Status: res.StatusCode, Code: safeCode(v.Error), Codes: codes, Retry: v.Retry}
-		if r.Status == 503 && r.Code == "try_again" && r.Retry && v.Progress != nil && v.Progress.valid() {
-			r.Progress = v.Progress
+		if r.Status == 503 && r.Code == "try_again" && r.Retry {
+			r.Progress = decodeFinishProgress(v.Progress)
 		}
 		return r
 	}

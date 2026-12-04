@@ -21,6 +21,8 @@ eligible. Dungeon night files are skipped locally, including restored queued
 snapshots. Their raw logs are not uploaded unless an eligible raid night file
 exists for the same source log; a mixed input sends only raid night identities.
 Off cancels active work and prevents subsequent upload/identity/link requests.
+The one exception is a best-effort abandon control for a raw upload that had
+already started; no log bytes are sent by that control.
 An unlinked app performs no background site requests; linking is an explicit
 user action. Existing app/addon update behavior is unchanged.
 
@@ -76,11 +78,14 @@ not add automatic writer invocation; composition with R10 owns that call.
   a late completion removes only its own job, never the replacement.
 - Network requests have 90-second deadlines. Idempotent controls get at most
   three tries with exponential backoff; ambiguous PUTs return to start on the
-  next worker attempt. Background retries back off from one to 30 minutes.
+  next worker attempt. Background retries back off from one to 30 minutes,
+  with at most three failed raw attempts across wakes/restarts. Terminal raw
+  refusals and a missing source stop immediately. Night-only transient failures
+  do not count against that raw failure budget.
 
 ## Current site boundary and acceptance
 
-Raw transport is pinned to the fixed PR #4 contract at site commit `1539b85`.
+Raw transport is pinned to PR #4 plus PR #7 (W11), site commit `5c46811`.
 Night transport uses PR #2's empty `upload-url` POST, gzip PUT, receipt cookie
 and `{path}` confirmation. **That site's night routes still require a browser
 session, not a device token. W6 must add device admission before a linked app can
@@ -95,7 +100,53 @@ upload is claimed here. Device night publication still needs W6. Native Windows
 interaction and the composed R10 writer call need their own acceptance; Linux
 race tests and jsdom are not that proof.
 
-A later W11 site change is planned for abandon, quota refusal and resumable
-finish progress. It is not implemented here. Refusal decoding, safe-code
-allowlisting and user-facing messages stay together in `upload/client.go`; adapt
-that mapping when W11's final contract is available rather than guessing it now.
+## W11 lifecycle and retry contract
+
+- `POST /api/raid-logs/upload/abandon` sends exactly `{rawHash}` with the linked
+  device credential; success is `{rawHash,status:"abandoned"}`. Opt-out,
+  supersession and giving up on a pending raw upload schedule this control.
+  Retirement is persisted before cancellation; a late old completion cannot
+  remove its replacement. Normal app shutdown retains resumable work instead.
+- Abandon is idempotent and best-effort: one automatic request, a **10-second**
+  cleanup deadline, and safe failure logging without a retry loop. A local
+  per-hash tombstone is written before sending. Repeated clicks/restarts cannot
+  re-upload an abandoned hash. A locally confirmed complete raw is not abandoned.
+  A failed abandon can leave the site's pending row until its stale-input policy
+  applies; it does not delete objects or refund quota reservations.
+- **Abandonment is terminal on W11.** An abandoned raw hash cannot be restarted,
+  even after re-enabling uploads or re-scoring identical raw bytes. Stopped queue
+  snapshots remain local but are not scheduled and do not block other ready
+  jobs; re-scoring the source replaces its snapshot. Original log files remain
+  untouched.
+- HTTP **429 `{error:"quota_exceeded"}`** is not an upload capability and gets
+  no immediate control retry. The linked member's entire local queue pauses for
+  **six hours**. The deadline survives restart; explicit retry, new enqueue and
+  toggling uploads do not bypass it. Only explicit abandon cleanup can still run.
+  The exact notice is:
+
+  > The guild site's upload limit is reached for today; Relax Coach will try again later.
+
+  The site enforces three pending raw uploads per member and a 4 GiB/day
+  capacity-reservation ceiling (50 MiB per unconfirmed attempt key). Abandon does
+  not refund reservations; the next six-hour attempt may receive another quota
+  refusal and wait another six hours.
+- Finish remains `POST /api/raid-logs/upload/finish`, exactly `{rawHash}`. A
+  budgeted **503** is `{error:"try_again",retry:true,message:"try again",progress:
+  {verifiedParts,totalParts,verifiedRawBytes}}`; busy/backend replies can omit
+  progress. Only bounded numeric progress is displayed, not provider text.
+  Retry the same finish without another start, confirm or PUT. Backoff is
+  **5, 10, 20, then 30 seconds** (30-second cap). Stop after **eight consecutive
+  non-advancing responses**, **63 total finish calls**, or **one hour**, whichever
+  comes first; advancing part checkpoints reset only the non-advancing counter.
+  Exhaustion stops the job and schedules abandon. The queue remains durable
+  during verification, and the site owns the durable hash checkpoint.
+- `invalid_checkpoint` and other backend 5xx errors remain retryable without
+  discarding immutable attempt keys. Raw start/confirm/success response shapes
+  are otherwise unchanged. Worker `sourceResults`, receipt signing and worker
+  pack changes are deliberately not desktop features.
+
+Refusal decoding, safe-code allowlisting, retry classification and user-facing
+error text remain together in `upload/client.go`.
+
+**Depends on site PR #7 being merged and 0026/0028 applied before real use.**
+**Not tested: native Windows, a live upload to production.**

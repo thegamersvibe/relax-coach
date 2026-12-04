@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// PR #4 wire contract. Attempt identity is the returned UUID-suffixed path;
+// PR #4/#7 wire contract. Attempt identity is the returned UUID-suffixed path;
 // there is deliberately no attemptId field in the strict confirm control body.
 type rawWire struct{ c *Client }
 type rawWirePart struct {

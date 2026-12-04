@@ -12,6 +12,26 @@ type rawAbandoner interface {
 	AbandonRaw(context.Context, string) error
 }
 
+func TestAbandonNeverStartedOrCompletedRawMakesNoRequest(t *testing.T) {
+	c, f := newRawContract(t)
+	_ = c.saveToken(testToken)
+	in := rawInput(t, []byte("completed synthetic\n"))
+	_, source, _, err := metadata(in.Nights)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = c.AbandonRaw(context.Background(), source.SHA256); err != nil || len(f.calls) != 0 {
+		t.Fatal("abandoned an unstarted raw")
+	}
+	if err = c.UploadRaw(context.Background(), in); err != nil {
+		t.Fatal(err)
+	}
+	count := len(f.calls)
+	if err = c.AbandonRaw(context.Background(), source.SHA256); err != nil || len(f.calls) != count {
+		t.Fatal("abandoned a completed raw")
+	}
+}
+
 func TestAbandonHTTPIdempotentAndFailureDoesNotRetry(t *testing.T) {
 	for _, fail := range []bool{false, true} {
 		t.Run(map[bool]string{false: "success", true: "failure"}[fail], func(t *testing.T) {
