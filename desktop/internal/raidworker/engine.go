@@ -42,6 +42,18 @@ func (a Analysis) better(b Analysis) bool {
 	return a.RawHash < b.RawHash
 }
 
+type contextReader struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (r contextReader) Read(p []byte) (int, error) {
+	if r.ctx.Err() != nil {
+		return 0, ErrBudget
+	}
+	return r.r.Read(p)
+}
+
 // Analyze calls the unchanged decoder, segmenter, death/scoring engine and R10
 // canonical writer. Prep evidence is absent, not invented or set to zero.
 func Analyze(ctx context.Context, raw io.Reader, c cfg.Config) ([]Analysis, error) {
@@ -55,7 +67,7 @@ func Analyze(ctx context.Context, raw io.Reader, c cfg.Config) ([]Analysis, erro
 		return out
 	}}
 	var report logfmt.ParseReport
-	parsed, e := fights.Read(raw, func(r io.Reader, emit func(model.Event)) error {
+	parsed, e := fights.Read(contextReader{ctx: ctx, r: raw}, func(r io.Reader, emit func(model.Event)) error {
 		count := 0
 		var n int64
 		for event := range logfmt.Decode(r, &report) {
@@ -68,6 +80,9 @@ func Analyze(ctx context.Context, raw io.Reader, c cfg.Config) ([]Analysis, erro
 				return ErrParseBudget
 			}
 			emit(event)
+		}
+		if ctx.Err() != nil {
+			return ErrBudget
 		}
 		if report.ReadError != nil {
 			return ErrTransfer
