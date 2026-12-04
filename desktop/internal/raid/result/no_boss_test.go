@@ -32,7 +32,7 @@ func TestEncodeRequiresCompleteBossFight(t *testing.T) {
 			{"complete_with_trash_and_partial", []model.Fight{pull, partial, complete}, true},
 		} {
 			t.Run(fmt.Sprintf("kind_%d/%s", kind, tc.name), func(t *testing.T) {
-				file, err := result.Encode(result.Input{Kind: kind, ConfigVersion: "1.5.0", Partial: true, Fights: tc.fights})
+				file, err := result.Encode(result.Input{Kind: kind, ConfigVersion: "1.5.0", InstanceID: model.Some(99), Partial: true, Fights: tc.fights})
 				if tc.want {
 					if err != nil || file.Name == "" || len(file.Bytes) == 0 {
 						t.Fatalf("complete boss refused: file=%q, err=%v", file.Name, err)

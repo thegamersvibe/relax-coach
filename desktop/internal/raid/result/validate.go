@@ -25,6 +25,9 @@ func validate(in Input) error {
 		if _, ok := fights[f.ID]; ok || f.ID == "" {
 			return fmt.Errorf("result: missing or duplicate fight id")
 		}
+		if f.Boss && !f.Partial && (f.EncounterID == 0 || !f.DurationMs.Present || !f.Success.Present) {
+			return fmt.Errorf("result: complete boss missing encounterId, durationMs or outcome")
+		}
 		fights[f.ID] = f
 		if f.Success.Present && f.Success.V != 0 && f.Success.V != 1 {
 			return fmt.Errorf("result: unknown fight outcome")

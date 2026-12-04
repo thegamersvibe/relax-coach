@@ -19,6 +19,7 @@ type Input struct {
 	Kind                               model.RunKind
 	ConfigVersion, Build, InstanceName string
 	InstanceID                         model.Opt
+	OffsetH                            int8 // Run offset, also used for fights without retained events.
 	Partial                            bool
 	Fights                             []model.Fight
 	Roster                             []model.Actor
@@ -40,7 +41,7 @@ type File struct {
 var ErrNoBossFight = errors.New("result: no complete boss fight")
 
 // Encode returns a detached, deterministic file. It never changes scores, ranks,
-// names or source metadata and never writes to disk. With no complete boss fight
+// nonempty names or source metadata and never writes to disk. With no complete boss fight
 // it returns an empty File and ErrNoBossFight, never the empty-set night identity.
 func Encode(in Input) (File, error) {
 	if err := validate(in); err != nil {
@@ -60,7 +61,7 @@ func Encode(in Input) (File, error) {
 		if f.Boss && !f.Partial {
 			ids = append(ids, f.ID)
 		}
-		fightRows = append(fightRows, fightObject(f))
+		fightRows = append(fightRows, fightObject(f, in.OffsetH))
 	}
 	if len(ids) == 0 {
 		return File{}, ErrNoBossFight
@@ -73,14 +74,17 @@ func Encode(in Input) (File, error) {
 		players[p.Name] = playerObject(p, in, fights)
 	}
 	kind, prefix := "raid", "night"
-	root := object{"formatVersion": 1, "nightId": nightID, "contentHash": strings.Repeat("0", 64), "configVersion": in.ConfigVersion, "gameBuild": text(in.Build), "start": timePair(fights[0]), "loggers": stringsArray(in.Loggers), "fights": fightRows, "players": players}
+	root := object{"formatVersion": 1, "nightId": nightID, "contentHash": strings.Repeat("0", 64), "configVersion": in.ConfigVersion, "gameBuild": text(in.Build), "start": timePair(fights[0], in.OffsetH), "loggers": stringsArray(in.Loggers), "fights": fightRows, "players": players}
 	if in.Kind == model.RunRaid {
 		root["raid"] = object{"name": text(in.InstanceName), "instanceId": optional(in.InstanceID)}
 		root["wipes"] = []any{}
 		root["assignments"] = []any{}
 	} else {
 		kind, prefix = "dungeon", "dungeon"
-		root["instanceId"] = optional(in.InstanceID)
+		if !in.InstanceID.Present {
+			return File{}, fmt.Errorf("result: missing dungeon instanceId")
+		}
+		root["instanceId"] = in.InstanceID.V
 		root["name"] = text(in.InstanceName)
 		root["partial"] = in.Partial
 	}

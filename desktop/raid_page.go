@@ -137,7 +137,7 @@ func buildRaidPageWithOfficer(run fights.Run, parsed logfmt.ParseReport, save []
 			instance = model.Some(run.InstanceID)
 		}
 		p.NightFile, err = result.Encode(result.Input{Kind: run.Kind, ConfigVersion: c.Scoring.Version, Build: run.Build, InstanceID: instance, Partial: run.Partial, Fights: run.Fights, Roster: run.Roster, Loggers: loggers, Scores: prep.Scores, Deaths: deaths, Wipes: nightWipes, Source: run.Source,
-			InstanceName: run.InstanceName,
+			InstanceName: run.InstanceName, OffsetH: run.OffsetH,
 		})
 		if errors.Is(err, result.ErrNoBossFight) {
 			p.NoBossNight = raidNoBossNightName(run)

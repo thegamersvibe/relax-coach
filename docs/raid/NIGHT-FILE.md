@@ -31,7 +31,9 @@ its first use; `formatVersion` stays 1. They change neither admission nor scores
 - No raw events. Evidence is a summary (below); the full event lists stay in the app.
 - Times: the night start and each fight start are a **time pair** `{"timeMs": int, "offsetH": int}`:
   local wall time as the log wrote it, in milliseconds since the Unix epoch, and the writer's
-  whole-hour UTC offset. Every time inside a fight is milliseconds from that fight's start.
+  whole-hour UTC offset. When a fight has no retained events, its offset falls back to
+  the night/run offset; the first fight's time pair supplies the top-level start.
+  Every time inside a fight is milliseconds from that fight's start.
 - Numbers: part, fight and night scores are 0 to 100 with exactly one decimal place (`87.0`, not
   `87`). Coverage is 0 to 1 with exactly two (`0.75`). Rounding is half away from zero, in integer
   arithmetic, so the same input gives the same bytes. Counts and times are integers.
@@ -184,6 +186,10 @@ Build and streaming Read, including index-only reads. They are not copied into
 | `durationMs` | integer or null | yes | Boss: the end line's server fight length, never timestamp subtraction; `null` without that value. Pull: local end minus start. The configurable post-end tail belongs to the fight's events, not its server duration. |
 | `outcome` | string or null | yes | `kill` or `wipe` from the end line's success field; `null` for a pull or a fight without an end line. |
 | `partial` | boolean | yes | The log starts or ends inside the fight. |
+
+An empty fight name is written as `Encounter <id>` when an encounter id exists,
+otherwise `Unnamed fight`; it is never `null`. Complete bosses must have an
+encounter id, server duration and outcome, or the writer refuses publication.
 
 ## Player (`players[<name as logged>]`)
 
@@ -632,3 +638,6 @@ built the same way, from the run's sorted complete boss fight ids, excluding tra
 | Fight `type` | `boss` or `pull`, as in the night file |
 | Player `night` | Replaced by `run`: `{"score": number or null, "coverage": number}`, no rank |
 | `wipes`, `assignments` | Absent |
+
+A dungeon without its required instance id is refused, not written with `null`
+or an invented id. This does not change the nullable `raid.instanceId` rule.

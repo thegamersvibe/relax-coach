@@ -1,6 +1,10 @@
 package result
 
-import "github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+import (
+	"fmt"
+
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+)
 
 func optional(v model.Opt) any {
 	if !v.Present {
@@ -27,14 +31,14 @@ func stringsArray(values []string) []any {
 	}
 	return out
 }
-func timePair(f model.Fight) object {
-	var offset any
+func timePair(f model.Fight, runOffset int8) object {
+	offset := int(runOffset)
 	if len(f.Events) > 0 {
 		offset = int(f.Events[0].OffsetH)
 	}
 	return object{"timeMs": f.StartMs, "offsetH": offset}
 }
-func fightObject(f model.Fight) object {
+func fightObject(f model.Fight, runOffset int8) object {
 	kind := "pull"
 	var encounter, duration, outcome any
 	if f.Boss {
@@ -53,7 +57,14 @@ func fightObject(f model.Fight) object {
 	} else {
 		duration = f.EndMs - f.StartMs
 	}
-	return object{"id": f.ID, "type": kind, "name": text(f.Name), "encounterId": encounter, "start": timePair(f), "durationMs": duration, "outcome": outcome, "partial": f.Partial}
+	name := f.Name
+	if name == "" {
+		name = "Unnamed fight"
+		if f.EncounterID != 0 {
+			name = fmt.Sprintf("Encounter %d", f.EncounterID)
+		}
+	}
+	return object{"id": f.ID, "type": kind, "name": name, "encounterId": encounter, "start": timePair(f, runOffset), "durationMs": duration, "outcome": outcome, "partial": f.Partial}
 }
 func evidenceObject(e model.Evidence) object {
 	counts := object{}
