@@ -24,7 +24,7 @@ func TestFrozenLossDoesNothingNewVerifiedSourceRemergesOnce(t *testing.T) {
 	m.NightIDs = []string{f.night}
 	path := "/source/new"
 	f.blobs[path] = z[0]
-	f.sources = append(f.sources, Source{Manifest: m, Parts: []Download{{Object: m.Parts[0].Object, Path: path, SignedURL: f.server.URL + path}}})
+	f.sources = append(f.sources, Source{Role: "input", Coverage: []string{m.RawHash}, Manifest: m, Parts: []Download{{Object: m.Parts[0].Object, Path: path, SignedURL: f.server.URL + path}}})
 	f.ready = true
 	if s, e := Run(context.Background(), c, io.Discard); e != nil || s.Merged != 1 || f.finishes != 2 {
 		t.Fatalf("growth: %+v %v finishes=%d", s, e, f.finishes)

@@ -10,12 +10,16 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
 )
 
 type fakeSite struct {
+	reviseBaseline         bool
+	sourceCalls            int
+	coverage               []string
 	mu                     sync.Mutex
 	server                 *httptest.Server
 	sources                []Source
@@ -53,7 +57,7 @@ func newFakeSite(t *testing.T, raws ...[]byte) *fakeSite {
 		m.NightIDs = []string{f.night}
 		path := fmt.Sprintf("/source/%d", i)
 		f.blobs[path] = z[0]
-		f.sources = append(f.sources, Source{Manifest: m, Parts: []Download{{Object: m.Parts[0].Object, Path: path, SignedURL: f.server.URL + path}}})
+		f.sources = append(f.sources, Source{Role: "input", Coverage: []string{m.RawHash}, Manifest: m, Parts: []Download{{Object: m.Parts[0].Object, Path: path, SignedURL: f.server.URL + path}}})
 	}
 	return f
 }
@@ -104,7 +108,15 @@ func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 	var body map[string]json.RawMessage
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	if strings.HasSuffix(r.URL.Path, "originals") {
-		f.respond(w, "sources", map[string]any{"originals": f.sources, "receipt": "test-receipt"})
+		receipt := "test-receipt"
+		if f.reviseBaseline {
+			f.sourceCalls++
+			receipt = "original-snapshot"
+			if f.sourceCalls > 1 {
+				receipt = "new-snapshot"
+			}
+		}
+		f.respond(w, "sources", map[string]any{"originals": f.sources, "receipt": receipt})
 		return
 	}
 	var action string
@@ -123,6 +135,15 @@ func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 		f.whole = true
 		f.respond(w, "verify_result", map[string]any{"status": "pending", "wholeFile": "verified"})
 	case "start":
+		if f.reviseBaseline {
+			var receipt string
+			json.Unmarshal(body["receipt"], &receipt)
+			if receipt == "original-snapshot" {
+				w.WriteHeader(409)
+				io.WriteString(w, `{"error":"sources_changed"}`)
+				return
+			}
+		}
 		_ = json.Unmarshal(body["manifest"], &f.manifest)
 		_ = json.Unmarshal(body["sourceResults"], &f.reports)
 		if f.manifest.RawHash != f.expected {
@@ -135,6 +156,21 @@ func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 				io.WriteString(w, `{"error":"raw_hash_mismatch"}`)
 				f.ready = false
 				return
+			}
+		}
+		for _, source := range f.sources {
+			if source.Role == "baseline" {
+				found := false
+				for _, r := range f.reports {
+					if r.RawHash == source.Manifest.RawHash && r.Status == "verified" {
+						found = true
+					}
+				}
+				if !found {
+					w.WriteHeader(409)
+					io.WriteString(w, `{"error":"sources_unverified"}`)
+					return
+				}
 			}
 		}
 		if !f.started {
@@ -179,6 +215,24 @@ func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 			io.WriteString(w, `{"error":"try_again","progress":{"wholeFile":"pending"}}`)
 			return
 		}
+		roots := map[string]bool{}
+		for _, r := range f.reports {
+			if r.Status != "verified" {
+				continue
+			}
+			for _, source := range f.sources {
+				if source.Manifest.RawHash == r.RawHash {
+					for _, h := range source.Coverage {
+						roots[h] = true
+					}
+				}
+			}
+		}
+		f.coverage = nil
+		for h := range roots {
+			f.coverage = append(f.coverage, h)
+		}
+		sort.Strings(f.coverage)
 		if f.ready {
 			f.finishes++
 			f.ready = false

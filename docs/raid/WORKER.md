@@ -12,13 +12,22 @@ site owns inline-vs-worker eligibility: the current hybrid contract verifies one
 or two parts inline and queues more than two parts. There is no worker-side size
 threshold or attempt to steal the site's internal leases.
 
-The merge path is deliberately **reference-selection only**: exact night identity,
-advanced logging, most complete boss fights, then highest mean coverage, then
-lowest raw SHA-256 as a deterministic tie-break. Other matching inputs are checked
-and reported, not event-unioned. The reference raw bytes and its canonical R10
-night are preserved. This is DEC-40's reference-selection policy, **not** its
-clock-interpolated event union or per-boss union safety algorithm. Overlapping
-but nonidentical night identities are conservatively dropped.
+Initial merges select the reference by exact night identity, advanced logging,
+most complete boss fights, highest mean coverage, then lowest raw SHA-256.
+Growth replies additionally carry `role: "baseline"` and original-root `coverage`.
+That baseline must verify and contain the night; it cannot be dropped. Its bytes
+form the output frame. For each matching complete boss fight, strictly higher
+mean per-fight coverage selects a replacement segment. Equal/weaker fights and
+all bytes outside replaced boss segments stay unchanged from the baseline.
+Replacement timestamps interpolate between the source and baseline encounter
+endpoints. Reparse the result and require each selected fight's decoded damage,
+healing and death sequence to match; otherwise fall back to the baseline.
+
+This is conservative whole-fight selection, **not** an event-level union of trash,
+partial fights or unanchored events. No missing segment is invented. Overlapping
+but nonidentical night identities are dropped. The site expands verified baseline
+coverage to its old original hashes and unions verified new inputs transactionally;
+the worker must report the baseline as verified, not as an extra original root.
 
 Two gates prevent treating this base as a production-complete merge service:
 
@@ -83,9 +92,11 @@ Example cron entry under a dedicated unprivileged account:
 ```
 
 Ops must create/own the state and log locations, rotate logs, keep time synchronized,
-and ensure sufficient scratch space. Processing is serial: one source raw spool
-(up to 2 GiB) plus the chosen compressed parts (up to 60 × 40 MiB) and bounded pack/night
-outputs. Do not share the state directory with another service.
+and ensure sufficient scratch space. Processing is serial. Budget for an active
+raw spool, retained baseline, selected replacement segments, and composed output
+(each independently capped at 2 GiB), plus at most 60 × 40 MiB of compressed parts
+and bounded pack/night outputs. No whole raw file is retained in memory. Do not
+share the state directory with another service.
 
 ## Dry-run and status
 
@@ -119,7 +130,8 @@ It cannot predict actual queue contents.
   Transport failures never become content-mismatch reports.
 * Refresh signed sources between parts only after checking all immutable attempt
   keys/descriptors. Changed attempts restart on the next invocation.
-* Start reports every source. Nonmembers are `dropped`; a whole-file mismatch is
+* Start reports every source. Nonmember inputs are `dropped`; a nonmember baseline
+  refuses the whole job without publication. A whole-file mismatch is
   reported through the contract's mismatch branch and never published. If fewer
   than two matching sources remain, the contract has no drop-only report route:
   refuse locally rather than allocate an invalid merge.
@@ -127,7 +139,8 @@ It cannot predict actual queue contents.
   Resume using fresh start responses and `missing`/`uploaded`/`confirmed` states;
   uploads explicitly disable upsert. The worker never deletes Storage objects.
 * The site owns `MERGED_NIGHT_GROWS_ONLY`: no offered work means no merge call.
-  A new source is evaluated only when the site offers the grown set. No local
+  A new source is evaluated only when the site offers the grown set with its
+  mandatory marked baseline. No local
   source-set subtraction can force a frozen night to rerun.
 
 ## External pack layout

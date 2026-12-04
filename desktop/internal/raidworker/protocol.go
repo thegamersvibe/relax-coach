@@ -58,6 +58,8 @@ type Download struct {
 	SignedURL string `json:"signedUrl"`
 }
 type Source struct {
+	Role     string     `json:"role,omitempty"`
+	Coverage []string   `json:"coverage,omitempty"`
 	Manifest Manifest   `json:"manifest"`
 	Parts    []Download `json:"parts"`
 	Receipt  string     `json:"receipt,omitempty"`

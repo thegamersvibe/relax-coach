@@ -9,6 +9,7 @@ import (
 )
 
 type Summary struct {
+	Fallbacks  int      `json:"fallbacks,omitempty"`
 	Plan       []string `json:"plan,omitempty"`
 	DryRun     bool     `json:"dry_run"`
 	Verified   int      `json:"verified"`
@@ -25,7 +26,7 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 	}
 	if c.DryRun {
 		s.DryRun = true
-		s.Plan = []string{"authenticate worker", "verify queued whole files", "resume pending publications", "select most-complete matching reference for waiting nights"}
+		s.Plan = []string{"authenticate worker", "verify queued whole files", "resume pending publications", "select initial references or compose best complete boss fights over required baselines"}
 		return s, nil
 	}
 	token, e := readToken(c.TokenFile)
