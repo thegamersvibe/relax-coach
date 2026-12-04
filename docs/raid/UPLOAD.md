@@ -1,0 +1,224 @@
+# Guild uploads (R15 / R15b)
+
+The uploader lives in `desktop/internal/raid/upload`, independent of the scorer
+and night writer. It uses the standard library plus the desktop's existing
+`golang.org/x/sys/windows` dependency for Windows credential protection.
+
+## Defaults, admission and privacy
+
+Every **linked member** defaults to raw uploads enabled. The site remains the
+membership and permission authority. An ordinary member's night-publication
+refusal does not block an allowed raw upload. Officer-only reading stays on the
+site; the app adds no raw-download flow.
+
+The persisted, once-only notice is exactly:
+
+> Relax Coach uploads your raid combat log to the guild site so officers can review the night. Only officers can see it. Turn off in Settings.
+
+Settings can link the app, switch uploads off/on, retry stopped work, or queue a
+saved night JSON file with its source log. Accept **`night-*.json`** (the R10
+writer's basename) and legacy **`raid-*.json`**, but only JSON **`kind: "raid"`**
+is eligible. A filename alone does not classify a raid: dungeon/other kinds,
+random JSON filenames, and inputs without a complete boss are refused locally.
+Mixed inputs and restored queues keep only eligible raid nights.
+
+Off cancels active uploads and prevents subsequent upload, identity and linking
+requests. The sole exception is one best-effort abandon control for started raw
+work; it sends no log bytes. An unlinked app has no background site requests.
+Existing app/addon updating is unchanged.
+
+The device credential stays in `ForeverCoach/guild-upload/device-token` under
+the app's user configuration folder. **Windows encrypts it with current-user
+DPAPI** (`CryptProtectData`/`CryptUnprotectData`, no machine-wide flag, no UI).
+An existing plaintext token is atomically replaced with an encrypted envelope
+on first read; migration failures fail closed. An unreadable protected token is
+removed and Settings says **This PC needs to be linked again**; the unlinked
+manager and linker remain available, retaining the upload setting and queue.
+Other platforms retain the mode-0600 file. Credentials are separate from settings
+exports and never appear in page status, browser-open URLs, provider-derived
+errors or logs.
+Storage uses a separate, cookie-free HTTP client with no app Authorization.
+
+## Writer composition
+
+After a composed app successfully writes eligible R10 night files beside its
+local HTML, pass their **original bytes and basenames**, plus the source path,
+to `nativeBridge.queueRaidUpload(upload.RawInput{...})` or `Manager.Enqueue`.
+Do not queue failed writes, boss-less results, or dungeon-only inputs. **Group
+all night IDs for a source before its first raw start.** Separate selections can
+publish night files, but a distinct ID added after raw start is not associated
+with that raw upload: the site refuses manifest changes on resume and finish
+accepts only the raw hash. A site-supported association update is follow-up work;
+this client does not abandon/re-upload parts or invent a control field for it.
+The required site contract change is tracked in [FOLLOWUPS-R15.md](FOLLOWUPS-R15.md).
+The saved-file action is implemented here. Automatic scoring-to-queue invocation
+belongs to the separate writer composition lane; this branch does not add it.
+
+Each input describes one source hash/length and one logger. The source must be
+regular, non-empty, at most 2 GiB, and quiet for **five minutes**. Preparation
+checks the full byte hash and size; identity, mtime and size are rechecked before
+each part and finish. This is a quiet-time heuristic, not a game-process lock.
+A changed/missing source is paused with a notice so other jobs can proceed;
+a new score supplies fresh metadata. A still-written source is deferred with a
+persisted one-minute retry time, without retirement or a failure increment, so
+ready jobs can run first. Source files are only opened for reading:
+they are never rewritten, moved or deleted, including after upload completion.
+
+## Raw transfer and recovery
+
+- Gzip members end on line boundaries, at most 4 MiB raw per member. Whole
+  members form at most 60 parts, each at most **41,943,040 compressed bytes**.
+  Staged bytes are re-inflated and checked against the whole source before start.
+- Start includes format version, whole `rawHash`/`rawBytes`, part count, logger,
+  night identities, and each part's compressed `sha256`/`bytes` plus decompressed
+  `rawSha256`/`rawBytes`. Raw-part lengths sum to whole-file raw bytes.
+  `partsDigest` is SHA-256 of lowercase ASCII raw-part hashes in order, joined
+  by LF **without a trailing LF**. It is not a reconstruction of the whole hash.
+- Every start response supplies all ordinals: `confirmed` skips PUT, `uploaded`
+  confirms without a signed URL, and `missing` PUTs the returned immutable path
+  using `application/gzip` and `x-upsert:false`. Confirm is `{rawHash,part}`;
+  there is no invented `attemptId`. Rejected part keys are never PUT again.
+  Start may return `status: "verifying"` with all parts confirmed: resume finish,
+  not Storage PUT or confirm, and do not report it as complete.
+- Controls have 90-second request ceilings, at most three idempotent attempts,
+  and exponential backoff. A Storage PUT instead has a **60-second socket-stall
+  timeout while writing** and a **30-minute whole-part ceiling**. Actual socket
+  reads and writes refresh the write-phase stall budget; reading ahead into an
+  HTTP buffer does not count. After the request is fully written, buffered bytes
+  can still be draining to the server: response waiting uses the remaining
+  whole-part ceiling, with caller cancellation still active. Slow, progressing
+  transfers are allowed. Ambiguous PUTs return to start/confirm rather than
+  blindly overwriting a capability.
+- Same-path work supersedes raw work **only when the raw hash changes**. A
+  re-score/second night for the same raw keeps the in-flight transfer and updates
+  the night job. Once started, raw manifest inputs stay frozen across restart;
+  later night snapshots do not mutate the site's immutable manifest or add new
+  raw associations. On raw success, updated night publication continues without
+  another PUT/start. Late old completion cannot remove a different-raw replacement.
+- Completed receipts are never downgraded by a speculative or lost start reply.
+  The server is still re-queried on resume; a local receipt does not invent a
+  remote completion. Ordinary shutdown leaves work resumable.
+- Off, different-raw supersession, vanished/changed sources, rejected attempts
+  and exhausted retry batches can schedule abandon: exactly `{rawHash}`, one
+  automatic control attempt with a fresh **10-second** cleanup context. It does
+  not delete objects or refund daily capacity reservations. Failed cleanup can
+  leave a remote pending row/open-upload slot; remote cleanup is not guaranteed.
+- **Abandonment is not a permanent content ban.** Site PR #7 permits an owner
+  restart with fresh attempt keys. Off-then-on, Settings retry, and a new score
+  can resume/restart. The duplicate-abandon marker is per attempt and expires
+  after one minute; legacy permanent markers migrate on the next attempt.
+  Recoverable failures pause after three **consecutive** failed raw worker
+  attempts (or an attempt-ending refusal). A confirmed part, advancing valid
+  finish checkpoint, or completed start/finish resets the durable failure count;
+  successful membership checks alone do not. Paused work restarts after
+  persisted, growing cooldowns from one to 30 minutes. Ordinary wakes do not
+  bypass cooldowns. Explicit owner action can resume sooner, but never bypasses
+  the site quota pause.
+- The queue admits at most twenty active jobs. Old stopped snapshots are evicted
+  when needed to admit new work; they cannot permanently fill capacity. The
+  original source remains untouched even when its queue snapshot is evicted.
+- Startup cleans only app-owned `staging/raw-*` directories left by a crash,
+  using root-relative operations. Unrelated entries and symlink targets survive.
+
+## Quota and finish
+
+The site counts both pending and verifying rows toward its **three-open-upload**
+quota. Waiting for the whole-file worker does not release a slot.
+
+Exact HTTP **429 `quota_exceeded`** has no immediate control retry. It pauses the
+whole linked queue, including `/me`, for **six hours**, persisted across restart.
+New enqueue, Settings retry and off/on do not bypass it. Explicit abandon cleanup
+remains the exception. The exact notice is:
+
+> The guild site's upload limit is reached for today; Relax Coach will try again later.
+
+Pinned to site PR #7 round 2 at `3a560cbe2b759e22f35f902744b4b0ba99e4d589`.
+Finish remains `POST /api/raid-logs/upload/finish` with `{rawHash}`. Resumable 503
+`try_again` may include `retry:true` and `progress` containing numeric
+`verifiedParts`, `totalParts`, `verifiedRawBytes`, plus `wholeFile: "pending"`.
+Displayed counters must match the manifest's **exact verified part-prefix raw
+length** and never regress. Rising part counts with zero/fake bytes are not
+progress. Unknown optional fields/values are ignored, never treated as success.
+
+Retry **finish only**. Ordinary part-verification/backend retries use 5, 10, 20,
+then 30-second backoff, bounded by **eight consecutive non-advancing responses**,
+**63 ordinary finish calls**, or **one hour**. Advancing checkpoints reset only
+the stall count. Exhaustion enters recoverable cooldown, not a permanent refusal.
+
+A verifying start, or valid `progress.wholeFile: "pending"` with **all parts
+verified**, enters a distinct worker wait. Keep the queued upload durable and
+show **Waiting for whole-file verification**; neither full counters nor pending
+verification mean success. Poll finish with **one, two, four, eight, sixteen,
+then thirty-minute backoff** (capped at thirty minutes). Persist each poll's
+`RetryAfter` and capped poll count on the job, then yield the single worker so
+later ready night/raw jobs can finish. Wakes and restart cannot poll early.
+This wait does not exhaust the ordinary stall/call/hour limits, including if later lease/backend
+replies omit progress. Caller cancellation, per-request timeouts, source checks
+and nonretryable refusals still apply. Shutdown preserves the queue and its
+validated whole-file phase; reopening polls finish when due, without start,
+re-PUT or re-confirm. Ordinary incomplete transfers still reconcile through start.
+No waiting 5xx causes abandon.
+
+HTTP **400 `raw_hash_mismatch`** from finish maps through the central refusal map
+to **this attempt rejected; the owner may re-upload**. It is neither success nor
+a permanent tombstone. Retry uses the site's restart/replace flow with fresh keys.
+The site owns whole-file verification; part hashes and `partsDigest` cannot
+substitute for it. Optional worker index/pack production is out of scope.
+
+## Device night transport (site PR #8 / W6)
+
+Pinned to site `42524674e20191c98b16b55dfa4ec04bfe84a852`:
+
+1. POST `/api/raid-nights/upload-url` with Bearer device auth and an **empty body**.
+   Response: `{path,signedUrl,maxBytes,maxDecompressedBytes,ticket}`. No browser
+   session or receipt cookie is used.
+2. PUT gzip of the original night bytes directly to Storage, without device
+   credentials/cookies, Content-Encoding, or upsert.
+3. POST `/api/raid-nights/confirm` with exactly **`{path,ticket}`**, using the same
+   linked device. Tickets are opaque, bounded to 128 characters, local to this
+   in-flight call, never persisted/logged, and discarded on relink/failure.
+
+The site rechecks live member/blocked/officer-or-admin admission. Only a device
+**401** in the site's decoded JSON error shape with `unauthorized` or `revoked`
+clears the rejected link, without an automatic auth loop. The exact message is
+**Link this PC again in Settings**. HTML, malformed JSON and foreign-shaped 401s
+retain the token and retry with backoff.
+Admission **403** (`forbidden`, `not_member`, `blocked`) suppresses repeated night
+attempts until `/me` observes a changed role/identity or a relink occurs; the
+permission memo survives restart and is scoped to the credential's hash, not
+night content. Raw-member upload permissions are unchanged. Other refusals keep
+safe codes/text; response JSON from the site requires `application/json`.
+Wrong-MIME replies are not parsed, but retain their HTTP status: an HTML 5xx
+remains transient, preserving backoff and unfinished night work.
+
+Night confirmation's content-fixed 400/413 refusals (`invalid_utf8`,
+`invalid_json`, `invalid_schema`, `noncanonical_json`, `content_hash_mismatch`,
+`night_id_mismatch`, `no_boss_fight`, `file_too_large`, `decompressed_too_large`)
+are remembered by SHA-256 of the **original night bytes**, not the filename.
+The same refused bytes are not resent after rename or restart, but this memory
+expires after **seven days** (`NightRefusalTTL`). Each entry stores refusal time,
+app version and site-schema contract version alongside safe status/code; a
+version mismatch clears it on read. The native factory supplies the actual app
+version and the pinned night-schema version (`NightSchemaVersion`, currently 1).
+Settings **Retry uploads** clears content refusal memory, without clearing site
+permissions or the whole-queue quota deadline. Unreadable/damaged entries are
+logged without private details and treated as absent; a fresh refusal replaces
+them. Legacy entries without expiry/version metadata are absent too. Re-scoring
+to different bytes permits another attempt. No night bytes, paths, tickets or
+credentials are stored. Permissions, receipt failures, quota, 5xx and recoverable
+raw hash mismatches are not content-memoized.
+
+## Dependencies and acceptance
+
+**Merge site PR #7, apply 0026/0028 and deploy its verify-only worker before real
+raw use.** Without that worker, even single-log uploads remain safely pending.
+**Deploy site PR #8 for
+device night publication.** R10's writer has no direct code dependency here;
+automatic writer invocation needs the separate composition lane. No site code,
+production database, installer, release, or source log is changed by this branch.
+
+Synthetic Go/HTTP/jsdom tests and a Windows cross-build are not native acceptance.
+The Windows-tagged DPAPI round-trip/corruption test is included but cannot run on
+Linux. No live desktop upload, Windows/WebView2 run, or real maximum-size network
+upload is claimed. The slow-PUT regression transfers a real 40 MiB synthetic part
+with time/rate scaled proportionally from 160 KiB/s; it also proves stall failure.

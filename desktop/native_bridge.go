@@ -12,9 +12,12 @@ import (
 	"time"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/upload"
 )
 
 type nativeServices struct {
+	uploads    *upload.Manager
+	linker     companionLinker
 	checkApp   func(context.Context, string) (AppReleaseInfo, error)
 	applyApp   func(context.Context, AppReleaseInfo) (AppUpdateResult, error)
 	ready      func(context.Context) error
@@ -40,6 +43,10 @@ type nativeServices struct {
 }
 
 type nativeBridge struct {
+	uploadLinking                                                     bool
+	uploadLinkMessage                                                 string
+	uploadSeq                                                         uint64
+	uploadLinkCancel                                                  context.CancelFunc
 	restoreNotice                                                     string
 	appRelease                                                        *AppReleaseInfo
 	checkedAppVersion                                                 string
@@ -182,6 +189,9 @@ func (b *nativeBridge) Close() {
 	b.release = nil
 	b.cancel()
 	b.mu.Unlock()
+	if b.services.uploads != nil {
+		b.services.uploads.Close()
+	}
 	b.workers.Wait()
 }
 
@@ -199,12 +209,12 @@ func (b *nativeBridge) Call(method string, args []json.RawMessage) (any, error) 
 	}
 	var arg string
 	switch method {
-	case "raidOpen", "raidNight", "raidOfficerFile", "setWowheadNames", "setGame", "selectAccount", "applyAddon", "applyApp", "openExternal", "checkExtra", "applyExtra", "repairAppLinks":
+	case "setRaidUpload", "queueRaidUpload", "raidOpen", "raidNight", "raidOfficerFile", "setWowheadNames", "setGame", "selectAccount", "applyAddon", "applyApp", "openExternal", "checkExtra", "applyExtra", "repairAppLinks":
 		// A JSON string only: null would decode as "" (for repairAppLinks, "all").
 		if len(args) != 1 || !strings.HasPrefix(strings.TrimSpace(string(args[0])), `"`) || json.Unmarshal(args[0], &arg) != nil || len(arg) > 4096 || strings.IndexByte(arg, 0) >= 0 {
 			return nil, errors.New("expected one text argument")
 		}
-	case "raidChooseLog", "raidChooseOfficer", "raidPage", "reportRefresh", "chooseGame", "checkAddon", "checkApp", "checkAppStartup", "appReady", "extraList", "appPlacement", "installAppCopy", "openInstalledApp", "afterAppUpdate", "gameState":
+	case "guildUploadStatus", "guildUploadNotice", "linkCompanion", "retryRaidUpload", "raidChooseLog", "raidChooseOfficer", "raidPage", "reportRefresh", "chooseGame", "checkAddon", "checkApp", "checkAppStartup", "appReady", "extraList", "appPlacement", "installAppCopy", "openInstalledApp", "afterAppUpdate", "gameState":
 		if len(args) != 0 {
 			return nil, errors.New("this method takes no arguments")
 		}
@@ -212,6 +222,8 @@ func (b *nativeBridge) Call(method string, args []json.RawMessage) (any, error) 
 		return nil, errors.New("unknown native method")
 	}
 	switch method {
+	case "guildUploadStatus", "guildUploadNotice", "linkCompanion", "retryRaidUpload", "setRaidUpload", "queueRaidUpload":
+		return b.uploadAction(method, arg)
 	case "raidPage":
 		return b.raidPage()
 	case "raidOpen", "raidNight", "raidOfficerFile":

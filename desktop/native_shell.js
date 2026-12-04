@@ -21,6 +21,12 @@ window.chrome.webview.addEventListener('message', event => {
   msg.error ? p.reject(new Error(msg.error)) : p.resolve(msg.result);
 });
 const rc = Object.freeze({
+  guildUploadStatus: () => call('guildUploadStatus'),
+  guildUploadNotice: () => call('guildUploadNotice'),
+  linkCompanion: () => call('linkCompanion'),
+  setRaidUpload: enabled => call('setRaidUpload',String(enabled)),
+  retryRaidUpload: () => call('retryRaidUpload'),
+  queueRaidUpload: paths => call('queueRaidUpload',JSON.stringify(paths)),
   refresh: () => call('reportRefresh'),
   raidPage: () => call('raidPage'),
   raidOpen: path => call('raidOpen', path),
@@ -49,6 +55,64 @@ const rc = Object.freeze({
   afterAppUpdate: () => call('afterAppUpdate'),
   gameState: () => call('gameState')
 });
+// Guild-upload replies carry their own sequence; a slow read cannot undo an opt-out.
+let uploadSnapshot = null, uploadSaving = false, uploadActionBusy = false, uploadReading = false, uploadNoticeAsked = false;
+function displayUpload(s) {
+  if (!s || typeof s.Enabled !== 'boolean') return;
+  if (uploadSnapshot && typeof s.Seq === 'number' && s.Seq < uploadSnapshot.Seq) return;
+  uploadSnapshot = s;
+  if (!uploadSaving) $('raid-upload-enabled').checked = s.Enabled;
+  $('raid-upload-enabled').disabled = uploadSaving;
+  $('raid-upload-link').disabled = uploadActionBusy || !s.Enabled || s.Linking;
+  $('raid-upload-retry').disabled = uploadActionBusy || !s.Linked || !s.Enabled || s.Busy;
+  $('raid-upload-queue').disabled = uploadActionBusy || !s.Linked || !s.Enabled;
+  $('raid-upload-link-status').textContent = s.LinkMessage || '';
+  if (!uploadSaving) $('raid-upload-status').textContent = s.Message || (s.Linked ? 'Linked.' : 'Not linked. No uploads.');
+  if (s.Linked && !uploadNoticeAsked) {
+    uploadNoticeAsked = true;
+    rc.guildUploadNotice().then(note=>{
+      if (typeof note === 'string' && note) {
+        $('raid-upload-notice').textContent = note;
+        $('raid-upload-notice').hidden = false;
+      }
+    }).catch(err=>{ uploadNoticeAsked = false; $('raid-upload-status').textContent = err.message; });
+  }
+}
+async function readUploadStatus() {
+  if (uploadReading) return;
+  uploadReading = true;
+  try { displayUpload(await rc.guildUploadStatus()); }
+  catch(err) { $('raid-upload-status').textContent = err.message; }
+  finally { uploadReading = false; }
+}
+$('raid-upload-enabled').addEventListener('change',async()=>{
+  if (uploadSaving) return;
+  const enabled = $('raid-upload-enabled').checked;
+  uploadSaving = true; $('raid-upload-enabled').disabled = true;
+  try { const s = await rc.setRaidUpload(enabled); uploadSaving = false; displayUpload(s); }
+  catch(err) { uploadSaving = false; if (uploadSnapshot) displayUpload(uploadSnapshot); $('raid-upload-status').textContent = err.message; }
+  finally { uploadSaving = false; $('raid-upload-enabled').disabled = false; }
+});
+async function uploadAction(fn) {
+  if (uploadActionBusy) return;
+  uploadActionBusy = true;
+  if (uploadSnapshot) displayUpload(uploadSnapshot);
+  try { const s = await fn(); uploadActionBusy = false; displayUpload(s); }
+  catch(err) { uploadActionBusy = false; if (uploadSnapshot) displayUpload(uploadSnapshot); $('raid-upload-status').textContent = err.message; }
+  finally { uploadActionBusy = false; }
+}
+$('raid-upload-link').addEventListener('click',()=>uploadAction(rc.linkCompanion));
+$('raid-upload-retry').addEventListener('click',()=>uploadAction(rc.retryRaidUpload));
+$('raid-upload-queue').addEventListener('click',()=>{
+ const nightPath=$('night-upload-path').value;
+ if (!/(?:^|[\\/])(?:night|raid)-[^\\/]+\.json$/.test(nightPath)) {
+  $('raid-upload-status').textContent='Only raid night files (night-*.json or raid-*.json) can be uploaded. Dungeon night files are skipped.';
+  return;
+ }
+ uploadAction(()=>rc.queueRaidUpload({nightPath,logPath:$('raw-upload-path').value}));
+});
+setInterval(readUploadStatus,5000); // Local status only; all networking stays in Go.
+
 // One vocabulary for every addon (Relax Coach bundle and More addons):
 // Install when the addon is not there yet, otherwise Update.
 const verb = install => install ? 'Install' : 'Update';
@@ -1161,4 +1225,5 @@ document.addEventListener('keydown',event=>{
 // A convenience refresh, not a heartbeat. No timer can close the native window.
 setInterval(()=>{if (!document.hidden && !busy) refresh();},5000);
 refresh().then(loadPlacement).then(launchChecks);
+readUploadStatus();
 })();

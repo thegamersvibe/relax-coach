@@ -74,6 +74,12 @@ func validateExternalURL(raw string) error {
 		}
 	}
 	switch u.Hostname() {
+	case "relaxbro.app":
+		const prefix = "https://relaxbro.app/link?code="
+		code, ok := strings.CutPrefix(raw, prefix)
+		if !ok || len(code) != 8 || strings.Trim(code, "ABCDEFGHJKLMNPQRSTUVWXYZ23456789") != "" {
+			return denied
+		}
 	case "github.com":
 		if u.Path != "/"+Repo && !strings.HasPrefix(u.Path, "/"+Repo+"/") {
 			return denied

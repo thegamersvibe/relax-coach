@@ -202,12 +202,13 @@ button:focus-visible,a:focus-visible,.smallprint:focus-visible,input:focus-visib
 </style></head><body data-token="{{.Token}}" data-updates-disabled="{{.UpdatesDisabled}}">
 <aside class="sidebar"><div class="brand"><img class="crest" src="{{.Logo}}" alt="Relax Coach tea-glass emblem"><h1>Relax Coach</h1><small>WoW Forever companion</small></div>
 <nav aria-label="Main"><button id="nav-setup" class="navbtn"><span>Get started</span></button><button id="nav-report" class="navbtn active" aria-current="page"><span>Coach Report</span></button><button id="nav-farm" class="navbtn"{{if not .View.Farm.Present}} hidden{{end}}><span>Farming</span></button>{{if .View.HasRaids}}<button id="nav-raids" class="navbtn"><span>Raids</span></button>{{end}}<button id="nav-update" class="navbtn"><span>Updates</span></button><button id="nav-settings" class="navbtn"><span>Settings</span></button></nav>
-<div class="smallprint" tabindex="0" role="note"><span class="ver">App {{.View.AppVersion}}</span><span class="fine">Local report · no online sign-in<br><br>Reads Relax Coach and AH Profit saved data, and AH Profit's bundled data files <span class="nb">(read-only)</span>.<br>No game input or memory access.</span></div></aside>
+<div class="smallprint" tabindex="0" role="note"><span class="ver">App {{.View.AppVersion}}</span><span class="fine">Local report · optional guild uploads<br><br>Reads Relax Coach and AH Profit saved data, and AH Profit's bundled data files <span class="nb">(read-only)</span>.<br>No game input or memory access.</span></div></aside>
 <main class="workspace">
 <details class="folder card" id="folder-panel"{{if .View.NoGame}} open{{end}}><summary>Game folder <span id="folder-label">{{.View.Game}}</span></summary>
 <form id="game-form"><input id="game-path" aria-label="WoW Forever game folder" value="{{.View.Game}}" placeholder="D:\World of Warcraft\_forever_"><button id="browse-folder" class="secondary" type="button">Browse…</button><button id="use-folder" class="secondary" type="submit">Use this folder</button></form>
 <p>Choose or paste your _forever_ folder. This selection is remembered for the next launch.</p></details>
 <div id="global-status" class="note status" role="status" aria-live="polite"></div>
+<div id="raid-upload-notice" class="note status" role="status" aria-live="polite" hidden></div>
 <div id="restore-notice" class="note status" role="status" aria-live="polite" hidden></div>
 <div id="update-notice" class="note status" role="status" aria-live="polite" hidden></div>
 <section id="setup-view" hidden><header class="pagehead"><div><h2>Get started</h2><p class="subtle">Install the app on this PC, choose the game folder, click Install, then start (or restart) WoW. Nothing is installed until you click.</p></div></header>
@@ -260,7 +261,18 @@ button:focus-visible,a:focus-visible,.smallprint:focus-visible,input:focus-visib
 <p class="scope">Each addon comes from its own stable GitHub release, verified, with the previous version kept in RelaxCoachBackups; settings, saves and other addons are not touched.</p>
 </div></div></section>
 <section id="settings-view" hidden><header class="pagehead"><div><h2>Settings</h2><p class="subtle">App preferences, installation and shortcuts.</p></div></header>
-<div class="pane"><div class="card updatecard"><h3>Item names</h3>
+<div class="pane"><div class="card updatecard"><h3>Guild uploads</h3>
+<label><input id="raid-upload-enabled" type="checkbox" disabled> Upload finished raid combat logs to relaxbro.app</label>
+<p class="scope">Every linked member uploads by default. Only officers can read logs on the site. The whole combat log is sent, including activity outside the raid. Uploads wait until the file has been quiet for five minutes and a night file exists. Local combat logs are never moved or deleted.</p>
+<div class="actions"><button id="raid-upload-link" class="secondary">Link to relaxbro.app</button><button id="raid-upload-retry" class="secondary" disabled>Retry uploads</button></div>
+<p id="raid-upload-link-status" class="status" role="status" aria-live="polite"></p>
+<p id="raid-upload-status" class="status" role="status" aria-live="polite">Not linked. No uploads.</p>
+<details><summary>Upload existing saved files</summary><p class="scope">Choose the night JSON already written by Relax Coach and the unchanged combat log it was scored from. If no night file was written, the combat log is not uploaded.</p>
+<p>Dungeon night files are not uploaded. Raw logs upload only when a raid night file exists for that log.</p>
+<label>Raid night JSON file (night-*.json or raid-*.json) <input id="night-upload-path" type="text" spellcheck="false"></label>
+<label>Combat log <input id="raw-upload-path" type="text" spellcheck="false"></label>
+<div class="actions"><button id="raid-upload-queue" class="secondary" disabled>Queue saved raid night and log</button></div></details>
+</div><div class="card updatecard"><h3>Item names</h3>
 <label><input id="wowhead-names" type="checkbox" checked disabled> Look up missing item names online (Wowhead)</label>
 <p class="scope">Sends only unnamed history item IDs to Wowhead for Forever names and quality, in the background. Local names always win. No characters, accounts, prices or saves are sent. Names are cached on this PC for 30 days (not-found results for 24 hours); turning this off stops requests, but valid cached names can still display.</p>
 <p id="wowhead-names-status" class="status" role="status" aria-live="polite"></p>

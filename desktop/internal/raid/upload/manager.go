@@ -1,0 +1,535 @@
+package upload
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
+	"sync"
+	"time"
+)
+
+const NoticeText = "Relax Coach uploads your raid combat log to the guild site so officers can review the night. Only officers can see it. Turn off in Settings."
+
+// Transport keeps the worker independent of the writer and the native window.
+type Transport interface {
+	Linked() bool
+	Me(context.Context) (Identity, error)
+	UploadNight(context.Context, NightFile) (NightResult, error)
+	UploadRaw(context.Context, RawInput) error
+	AbandonRaw(context.Context, string) error
+}
+type Status struct {
+	Linked, Enabled, Busy, IsOfficer bool
+	Role, Message                    string
+	Pending                          int
+	Revision                         uint64
+}
+type queued struct {
+	ID          string
+	Input       RawInput
+	Started     bool      `json:"started,omitempty"`
+	Stopped     bool      `json:"stopped,omitempty"`
+	Failures    int       `json:"failures,omitempty"`
+	RawInput    *RawInput `json:"rawInput,omitempty"` // frozen manifest inputs once started
+	RawDone     bool      `json:"rawDone,omitempty"`
+	RetryAfter  time.Time `json:"retryAfter,omitempty"`
+	Verifying   bool      `json:"verifying,omitempty"`
+	VerifyPolls int       `json:"verifyPolls,omitempty"`
+}
+type uploadState struct {
+	Enabled    *bool     `json:"enabled,omitempty"`
+	NoticeSeen bool      `json:"noticeSeen"`
+	Jobs       []queued  `json:"jobs"`
+	Abandon    []string  `json:"abandon,omitempty"`
+	QuotaUntil time.Time `json:"quotaUntil,omitempty"`
+}
+type Manager struct {
+	mu              sync.Mutex
+	dir             string
+	transport       Transport
+	state           uploadState
+	status          Status
+	ctx             context.Context
+	cancel          context.CancelFunc
+	active          context.CancelFunc
+	activeID        string
+	kick            chan struct{}
+	started, closed bool
+	wg              sync.WaitGroup
+	now             func() time.Time
+}
+
+func NewManager(dir string, t Transport) (*Manager, error) {
+	ctx, cancel := context.WithCancel(context.Background())
+	m := &Manager{dir: dir, transport: t, ctx: ctx, cancel: cancel, kick: make(chan struct{}, 1), now: time.Now}
+	p := filepath.Join(dir, "upload-state.json")
+	st, err := os.Lstat(p)
+	if err == nil {
+		if !st.Mode().IsRegular() || st.Size() > maxQueueBytes {
+			cancel()
+			return nil, errors.New("Upload state cannot be read safely; uploads are paused.")
+		}
+		b, e := os.ReadFile(p)
+		if e != nil || json.Unmarshal(b, &m.state) != nil || len(m.state.Jobs) > 20 {
+			cancel()
+			return nil, errors.New("Upload state cannot be read; uploads are paused.")
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		cancel()
+		return nil, errors.New("Upload state cannot be read; uploads are paused.")
+	}
+	// Reconcile snapshots saved before raid-only admission before any worker starts.
+	s := m.state
+	s.Jobs = make([]queued, 0, len(m.state.Jobs))
+	changed := false
+	for _, job := range m.state.Jobs {
+		nights := raidNightFiles(job.Input.Nights)
+		if len(nights) != len(job.Input.Nights) {
+			changed = true
+		}
+		if len(nights) == 0 {
+			changed = true
+			continue
+		}
+		job.Input.Nights = nights
+		s.Jobs = append(s.Jobs, job)
+	}
+	if changed {
+		if err := m.saveLocked(s); err != nil {
+			cancel()
+			return nil, err
+		}
+	}
+	m.status.Message = "Link to relaxbro.app to upload finished raid combat logs."
+	return m, nil
+}
+func (m *Manager) enabledLocked() bool { return m.state.Enabled == nil || *m.state.Enabled }
+func (m *Manager) saveLocked(s uploadState) error {
+	b, err := json.Marshal(s)
+	if err != nil || int64(len(b)) > maxQueueBytes {
+		return errors.New("Upload queue is full. Keep the local files and retry later.")
+	}
+	if err = privateWrite(m.dir, "upload-state.json", b); err != nil {
+		return errors.New("Could not save upload settings. Local files are kept.")
+	}
+	m.state = s
+	m.status.Revision++
+	return nil
+}
+func (m *Manager) Status() Status {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s := m.status
+	s.Linked = m.transport.Linked()
+	if !s.Linked {
+		if link, ok := m.transport.(interface{ LinkNotice() string }); ok {
+			if notice := link.LinkNotice(); notice != "" {
+				s.Message = notice
+			}
+		}
+	}
+	s.Enabled = m.enabledLocked()
+	s.Pending = len(m.state.Jobs)
+	if s.Enabled && m.now().Before(m.state.QuotaUntil) {
+		s.Message = QuotaNotice
+	}
+	return s
+}
+func (m *Manager) TakeNotice() (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.transport.Linked() || m.state.NoticeSeen {
+		return "", nil
+	}
+	s := m.state
+	s.NoticeSeen = true
+	if err := m.saveLocked(s); err != nil {
+		return "", err
+	}
+	return NoticeText, nil
+}
+func (m *Manager) SetEnabled(enabled bool) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.closed {
+		return errors.New("Application is closing.")
+	}
+	s := m.state
+	s.Enabled = &enabled
+	if enabled && !m.enabledLocked() {
+		resumeJobs(&s, time.Time{})
+	}
+	if !enabled {
+		for _, job := range m.state.Jobs {
+			if job.Started && !job.Stopped {
+				retireJob(&s, job)
+			}
+		}
+	}
+	if err := m.saveLocked(s); err != nil {
+		return err
+	}
+	if !enabled {
+		if m.active != nil {
+			m.active()
+		}
+		m.status.Message = "Uploads are off. Local combat logs are kept."
+		m.wakeLocked() // only pending abandon controls may run while off
+	} else {
+		m.wakeLocked()
+	}
+	return nil
+}
+
+// Wake nudges ordinary work or a successful link; it does not bypass cooldowns.
+func (m *Manager) Wake() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.closed {
+		m.wakeLocked()
+	}
+}
+func (m *Manager) wakeLocked() {
+	select {
+	case m.kick <- struct{}{}:
+	default:
+	}
+}
+func (m *Manager) Enqueue(in RawInput) error {
+	if _, _, _, err := metadata(in.Nights); err != nil {
+		return err
+	}
+	in.Nights = raidNightFiles(in.Nights)
+	data, err := json.Marshal(in)
+	if err != nil {
+		return errors.New("Could not prepare upload queue.")
+	}
+	var copyInput RawInput
+	_ = json.Unmarshal(data, &copyInput)
+	h := sha256.Sum256(data)
+	id := hex.EncodeToString(h[:])
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.closed {
+		return errors.New("Application is closing.")
+	}
+	if !m.transport.Linked() {
+		return errors.New("Link this app before uploading.")
+	}
+	if !m.enabledLocked() {
+		return errors.New("Uploads are off in Settings.")
+	}
+	for _, j := range m.state.Jobs {
+		if j.ID == id && !j.Stopped && reflect.DeepEqual(j.Input, copyInput) {
+			return nil
+		}
+	}
+	// Same raw identity keeps its job and in-flight transfer. Only night work
+	// changes; the original manifest inputs remain frozen across restart.
+	for i, j := range m.state.Jobs {
+		if !j.Stopped && j.Input.Path == copyInput.Path && sameRaw(j.Input, copyInput) {
+			copyInput.Nights = mergeNights(j.Input.Nights, copyInput.Nights)
+			if _, _, _, err := metadata(copyInput.Nights); err != nil {
+				return err
+			}
+			s := m.state
+			s.Jobs = append([]queued(nil), s.Jobs...)
+			s.Jobs[i].Input = copyInput
+			if err := m.saveLocked(s); err != nil {
+				return err
+			}
+			m.wakeLocked()
+			return nil
+		}
+	}
+	// A newly written result supersedes older queued snapshots of this source.
+	// Persist first; cancellation and completion must not discard the replacement.
+	s := m.state
+	s.Jobs = make([]queued, 0, len(m.state.Jobs)+1)
+	cancelActive := false
+	for _, j := range m.state.Jobs {
+		if j.Input.Path == copyInput.Path {
+			if j.Started && !j.Stopped {
+				retireJob(&s, j)
+			}
+			cancelActive = cancelActive || j.ID == m.activeID
+			continue
+		}
+		s.Jobs = append(s.Jobs, j)
+	}
+	active := 0
+	for _, j := range s.Jobs {
+		if !j.Stopped {
+			active++
+		}
+	}
+	if active >= 20 {
+		return errors.New("Upload queue is full. Keep the local files and retry later.")
+	}
+	// Evict oldest retired snapshots only as needed; active work owns capacity.
+	for i := 0; len(s.Jobs) >= 20 && i < len(s.Jobs); {
+		if s.Jobs[i].Stopped {
+			s.Jobs = append(s.Jobs[:i], s.Jobs[i+1:]...)
+		} else {
+			i++
+		}
+	}
+	s.Jobs = append(s.Jobs, queued{ID: id, Input: copyInput})
+	if err = m.saveLocked(s); err != nil {
+		return err
+	}
+	if cancelActive && m.active != nil {
+		m.active()
+	}
+	m.status.Message = "Waiting for the combat log to be quiet for five minutes."
+	m.wakeLocked()
+	return nil
+}
+func (m *Manager) Start() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.closed || m.started {
+		return
+	}
+	m.started = true
+	m.wg.Add(1)
+	m.wakeLocked()
+	go m.loop()
+}
+func (m *Manager) Close() {
+	m.mu.Lock()
+	m.closed = true
+	m.cancel()
+	if m.active != nil {
+		m.active()
+	}
+	m.mu.Unlock()
+	m.wg.Wait()
+}
+func quietInput(in RawInput) error {
+	_, source, _, err := metadata(in.Nights)
+	if err != nil {
+		return err
+	}
+	st, err := os.Lstat(in.Path)
+	if err != nil || !st.Mode().IsRegular() {
+		return errSourceUnavailable
+	}
+	if time.Since(st.ModTime()) < QuietPeriod {
+		return errSourceBusy
+	}
+	if st.Size() != source.Bytes {
+		return errSourceChanged
+	}
+	return nil
+}
+
+func (m *Manager) loop() {
+	defer m.wg.Done()
+	timer := time.NewTimer(time.Hour)
+	timer.Stop()
+	defer timer.Stop()
+	delay := time.Minute
+	for {
+		select {
+		case <-m.ctx.Done():
+			return
+		case <-m.kick:
+		case <-timer.C:
+		}
+		m.abandonPending()
+		// An opt-out gates uploads and /me; only explicit retirement runs while off.
+		m.mu.Lock()
+		// Persisted cooldowns survive restart; ordinary wakes cannot revive early.
+		if m.enabledLocked() {
+			s := m.state
+			if resumeJobs(&s, m.now()) {
+				if e := m.saveLocked(s); e != nil {
+					m.status.Message = e.Error()
+				}
+			}
+			for _, j := range m.state.Jobs {
+				if !j.RetryAfter.IsZero() {
+					wait := j.RetryAfter.Sub(m.now())
+					if wait > 0 && wait < time.Minute {
+						timer.Reset(wait)
+					} else {
+						timer.Reset(time.Minute)
+					}
+				}
+			}
+		}
+		if m.closed || !m.enabledLocked() || !m.transport.Linked() || (m.nextJobLocked() == nil && m.status.Role != "") {
+			m.mu.Unlock()
+			continue
+		}
+		if remaining := m.state.QuotaUntil.Sub(m.now()); remaining > 0 {
+			m.status.Message = QuotaNotice
+			timer.Reset(remaining)
+			m.mu.Unlock()
+			continue
+		}
+		ctx, cancel := context.WithCancel(m.ctx)
+		m.active = cancel
+		m.status.Busy = true
+		m.status.Revision++
+		job := m.nextJobLocked()
+		if job != nil {
+			m.activeID = job.ID
+			ctx = context.WithValue(ctx, verificationKey{}, job.Verifying)
+			ctx = m.progressContext(ctx, job.ID)
+		}
+		m.mu.Unlock()
+		identity, meErr := m.transport.Me(ctx)
+		err := meErr
+		var nightErr, rawErr error
+		if err == nil && job != nil {
+			err = quietInput(job.Input)
+		}
+		if err == nil && job != nil {
+			for _, night := range job.Input.Nights {
+				if ctx.Err() != nil {
+					err = ctx.Err()
+					break
+				}
+				_, e := m.transport.UploadNight(ctx, night)
+				if quotaExceeded(e) {
+					err = e
+					break
+				}
+				if e != nil && !retryable(nightErr) {
+					nightErr = e
+				}
+			}
+			// The site alone decides night-file permission. A member's 403 must not
+			// discard a permitted raw upload or turn the local log into a cleanup target.
+			if err == nil && !job.RawDone {
+				err = m.markStarted(job)
+				if err == nil {
+					err = m.transport.UploadRaw(context.WithValue(ctx, ownerRestartKey{}, true), *job.RawInput)
+					rawErr = err
+				}
+			}
+			// A temporary night failure still needs a retry after raw completion.
+			// Next start skips the already-complete raw objects; a permanent night
+			// refusal (notably a member's 403) does not keep the queue alive forever.
+			if err == nil && retryable(nightErr) {
+				err = nightErr
+			}
+		}
+		cancel()
+		m.mu.Lock()
+		m.active = nil
+		m.activeID = ""
+		m.status.Busy = false
+		m.status.Revision++
+		if m.closed {
+			m.mu.Unlock()
+			return
+		}
+		if !m.enabledLocked() {
+			m.mu.Unlock()
+			continue
+		}
+		if meErr == nil {
+			m.status.Role = identity.Role
+			m.status.IsOfficer = identity.IsOfficer
+		}
+		if err == nil {
+			if job != nil {
+				s := m.state
+				s.Jobs = make([]queued, 0, len(m.state.Jobs))
+				for _, current := range m.state.Jobs {
+					if current.ID != job.ID {
+						s.Jobs = append(s.Jobs, current)
+					} else if !reflect.DeepEqual(current.Input, job.Input) {
+						// A new score arrived during this transfer; finish its night files next.
+						current.RawDone = true
+						s.Jobs = append(s.Jobs, current)
+					}
+				}
+				if e := m.saveLocked(s); e != nil {
+					err = e
+				} else {
+					m.status.Message = "Raw combat log uploaded and confirmed. The local file is kept."
+					if nightErr != nil {
+						m.status.Message += " Night file: " + nightErr.Error()
+					}
+				}
+			} else {
+				m.status.Message = "Linked to relaxbro.app. Finished logs upload when a written night file is available."
+			}
+		}
+		if err != nil {
+			m.status.Message = err.Error()
+			if quotaExceeded(err) {
+				s := m.state
+				s.QuotaUntil = m.now().Add(QuotaBackoff)
+				if e := m.saveLocked(s); e != nil {
+					// Retain the in-memory gate even if persistence fails.
+					m.state.QuotaUntil = s.QuotaUntil
+					m.status.Message = QuotaNotice + " " + e.Error()
+				}
+				timer.Reset(QuotaBackoff)
+				m.mu.Unlock()
+				continue
+			}
+			var waiting *verificationWait
+			if job != nil && (errors.Is(err, errSourceBusy) || errors.As(err, &waiting)) {
+				s := m.state
+				s.Jobs = append([]queued(nil), s.Jobs...)
+				wait := time.Minute
+				for i := range s.Jobs {
+					if s.Jobs[i].ID == job.ID {
+						if waiting != nil {
+							s.Jobs[i].Verifying = true
+							// Saturate the counter at the capped interval.
+							if s.Jobs[i].VerifyPolls < 6 {
+								s.Jobs[i].VerifyPolls++
+							}
+							wait = recoveryDelay(s.Jobs[i].VerifyPolls) / time.Second * waiting.unit
+						}
+						s.Jobs[i].RetryAfter = m.now().Add(wait)
+					}
+				}
+				timer.Reset(wait)
+				if e := m.saveLocked(s); e != nil {
+					m.status.Message = e.Error()
+				} else if m.nextJobLocked() != nil {
+					m.wakeLocked()
+				}
+				m.mu.Unlock()
+				continue
+			}
+			if job != nil && (errors.Is(err, errSourceUnavailable) || errors.Is(err, errSourceChanged) || rawErr != nil) {
+				if m.failedJobLocked(*job, err) {
+					timer.Stop()
+					m.wakeLocked()
+					m.mu.Unlock()
+					continue
+				}
+			}
+			var r *Refusal
+			// Permission/format refusals require user action. Transient failures and
+			// files that are still changing retry with a bounded, non-busy backoff.
+			if !errors.As(err, &r) || retryable(err) {
+				timer.Reset(delay)
+				delay *= 2
+				if delay > 30*time.Minute {
+					delay = 30 * time.Minute
+				}
+			}
+		} else {
+			delay = time.Minute
+			if m.nextJobLocked() != nil {
+				m.wakeLocked()
+			}
+		}
+		m.mu.Unlock()
+	}
+}

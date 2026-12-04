@@ -305,8 +305,16 @@ func runNative(app *App, disabled bool) error {
 		w.destroy()
 		return err
 	}
-	w.bridge = newNativeBridge(app, disabled, nativeServices{choose: w.chooseFolder, chooseFile: w.chooseFile, open: w.openExternal, place: w.placementEnv})
+	services := nativeServices{choose: w.chooseFolder, chooseFile: w.chooseFile, open: w.openExternal, place: w.placementEnv}
+	services.uploads, services.linker, err = newDefaultGuildUploads()
+	w.bridge = newNativeBridge(app, disabled, services)
+	if err != nil {
+		w.bridge.uploadLinkMessage = err.Error()
+	}
 	defer w.bridge.Close()
+	if services.uploads != nil {
+		services.uploads.Start()
+	}
 	w.bridge.startPriceSync()
 	// The native shell is a local string; no listener, browser process launcher or URL.
 	w.chromium.NavigateToString(html)
