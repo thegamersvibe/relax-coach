@@ -12,6 +12,7 @@
   "prep": ["model"],
   "prepread": ["model"],
   "result": ["model"],
+  "browse": ["model", "result", "death"],
   "sr": ["model", "cfg"],
   "upload": ["result"]
 }

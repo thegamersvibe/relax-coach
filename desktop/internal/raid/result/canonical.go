@@ -8,7 +8,12 @@ import (
 	"unicode/utf8"
 )
 
-type object map[string]any
+type object = map[string]any
+
+// Canonical encodes the night-file canonical form for sibling publication writers.
+// Values may be nil, bool, int, int64, string, []any or map[string]any. Floating
+// point is deliberately unsupported; fixed-point scores remain private to result.
+func Canonical(value any) ([]byte, error) { return canonical(value) }
 
 // Scores are already integer tenths; coverage is already floored hundredths.
 // No floating point or second rounding step belongs at the publication boundary.
