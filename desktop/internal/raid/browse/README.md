@@ -38,7 +38,7 @@ There is no filesystem, network, UI, upload queue or registration side effect.
 
 Before canonical encoding, `schema.go` checks each base summary, fight slice,
 browse index and manifest against `schema.json`. This field-by-field mirror is
-pinned to site PR #10 commit `0b19d155f203d9b1397f46d2192febbcb621f586`
+pinned to site PR #10 commit `dd00843bf53603cf18a1fe0af9dec5772ba0c8a8`
 (`browsePack.ts`, `raidLogManifest.ts`, `nightVocabulary.ts`). Input checks also
 bound clocks before subtraction and amounts before aggregation. Any violation
 returns a zero pack and `ErrSchema` naming the field; no invalid number is clamped
@@ -52,24 +52,42 @@ actual `[0, 2^53-1]` integer bound, **not** an invented 40-player schema ceiling
 zero logged group size still means unknown/null. Negative or unsafe logged group
 sizes refuse even when a different fight supplied the displayed raid size.
 
-`TestWireNumericLimits` inventories all 65 numeric paths independently of the
-mirror. With `BROWSE_SITE_ROOT` set, `TestSiteSchemaMirror` checks every numeric
-boundary, field set and enum against the real Zod schemas; it does not replace
-those schemas with a test copy. `TestRandomizedWriterSiteContract` generates 64
-seeded valid workloads and validates their actual packs with the real reader.
-Six small reproducible packs (four boundary cases, two randomized cases) live in
-`testdata/schema-packs`; `TestSchemaPackFixtures` checks every JSON/gzip byte and
-validates them with the same reader. Regeneration, only when intended:
+Default `go test` needs neither Node nor a site checkout. The checked-in
+`testdata/site-schema.snapshot.json` is generated from the pinned site's actual
+Zod schemas, independently of `schema.json`; it records the source commit, source
+SHA-256 hashes and locked Zod version. `TestSiteSchemaSnapshotMatchesEncoder` and
+`TestSiteSchemaMirror` compare all 143 schema nodes (65 numeric paths), exact
+fields, enums, text/array bounds, patterns and optional/nullable flags with the
+encoder. A disagreement fails, rather than silently skipping the reader check.
+
+`TestRandomizedWriterSiteContract` checks 64 seeded valid workloads against the
+snapshot using a separate Go checker over the actual serialized JSON (exact
+integers, no float conversion). `TestSchemaPackFixtures` does the same for six
+reproducible packs (four boundary cases, two randomized cases) in
+`testdata/schema-packs`, also checking every JSON/gzip byte. Regeneration of those
+pack fixtures, only when intended, from `desktop`:
 
 ```sh
 go test ./internal/raid/browse -run '^TestSchemaPackFixtures$' -update-browse-schema-fixtures
 ```
 
-The site root may be a read-only snapshot made with `git show` at the pinned
-commit, using its existing locked Zod dependency. No new dependency is required.
-Extra payload semantics remain the individual extension writer's responsibility;
-the shared mirror covers the base objects and extra descriptors, not lane-owned
-payload schemas.
+To regenerate the **site limits snapshot**, use Node 26 and a site checkout with
+its locked dependencies already installed. From `desktop`:
+
+```sh
+node internal/raid/browse/testdata/snapshot-site-schema.mjs "$SITE_CHECKOUT" dd00843bf53603cf18a1fe0af9dec5772ba0c8a8 > internal/raid/browse/testdata/site-schema.snapshot.json
+go test ./internal/raid/browse -run '^TestSiteSchemaSnapshotMatchesEncoder$'
+```
+
+The generator reads the pinned source only through `git show`, imports it from a
+temporary directory, verifies Zod's version against that revision's lockfile,
+and leaves the site checkout unchanged. It never reads the encoder's mirror.
+The snapshot captures field shape/limits, **not** custom Zod refinements or
+`parseBrowse`/`parseFight` cross-object semantic checks. Set `BROWSE_SITE_ROOT` to
+a read-only tree of the pinned source with its existing Zod dependency to run
+those real-reader checks as well. Without it, tests log the live-reader skip and
+still perform the snapshot checks. Extra payload semantics remain the individual
+extension writer's responsibility; base objects and extra descriptors are covered.
 
 ## Death selection and current format limitations
 
@@ -159,12 +177,13 @@ Run `go test ./internal/raid/browse ./internal/raid/result ./internal/raid` from
 this package then pins browse, both fights and compressed-byte manifest hashes.
 Intentional regeneration uses `-update-browse-goldens` only on `TestR10GoldenPack`.
 
-`BROWSE_SITE_ROOT` points to a **read-only** site checkout with its existing Node
-and zod installation. `TestSiteSchemas` dynamically imports the actual site
-validators and checks manifest, semantic slices, cross-references, paths, sizes
-and gzip hashes. `BROWSE_SITE_V2=1` also checks the extra envelope.
-`TestFortyPlayerSizes` validates its whole generated pack too when the site root
-is set. No npm install, new dependency or copied schema is needed.
+`BROWSE_SITE_ROOT` optionally points to a **read-only** site checkout with its
+existing Node and Zod installation. In addition to the always-on snapshot check,
+`TestSiteSchemas` dynamically imports the actual site validators and checks
+manifest, semantic slices, cross-references, paths, sizes and gzip hashes.
+`BROWSE_SITE_V2=1` also checks the extra envelope. `TestFortyPlayerSizes` checks
+its whole generated pack against the snapshot and, when configured, the real
+reader. No npm install or new dependency is needed for the default tests.
 
 `BROWSE_PACK_OUT` optionally exports test packs under `r10`, `r10-v2` and
 `forty-player`; `TestTailDeathSitePack` exports `tail-death`. Physical fixture names use numeric parts for Windows portability;

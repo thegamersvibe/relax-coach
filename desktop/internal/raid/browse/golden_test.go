@@ -163,8 +163,10 @@ func exportPack(t *testing.T, dir string, p Pack) {
 }
 func validateSite(t *testing.T, p Pack) {
 	t.Helper()
+	validateSnapshotPack(t, p)
 	root := os.Getenv("BROWSE_SITE_ROOT")
 	if root == "" {
+		t.Log("site snapshot checked; live Zod reader skipped: BROWSE_SITE_ROOT is unset")
 		return
 	}
 	dir := t.TempDir()
@@ -177,9 +179,6 @@ func validateSite(t *testing.T, p Pack) {
 	t.Log(string(out))
 }
 func TestSiteSchemas(t *testing.T) {
-	if os.Getenv("BROWSE_SITE_ROOT") == "" {
-		t.Skip("set BROWSE_SITE_ROOT to a read-only site checkout with installed dependencies")
-	}
 	in := goldenInput(t)
 	p, err := Encode(in)
 	if err != nil {

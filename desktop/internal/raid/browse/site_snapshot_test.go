@@ -1,0 +1,333 @@
+package browse
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"reflect"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"testing"
+	"unicode/utf16"
+)
+
+// These are independently generated Zod limits, not a second copy of wireRule.
+// The snapshot covers field shape/limits; custom reader callbacks require Node.
+type siteLimit struct {
+	Kind     string   `json:"kind"`
+	Nullable bool     `json:"nullable,omitempty"`
+	Optional bool     `json:"optional,omitempty"`
+	Min      *int64   `json:"min,omitempty"`
+	Max      *int64   `json:"max,omitempty"`
+	Enum     []string `json:"enum,omitempty"`
+	Pattern  string   `json:"pattern,omitempty"`
+	Fields   []string `json:"fields,omitempty"`
+}
+type siteSnapshot struct {
+	SourceCommit string               `json:"sourceCommit"`
+	ZodVersion   string               `json:"zodVersion"`
+	SourceSHA256 map[string]string    `json:"sourceSHA256"`
+	Rules        map[string]siteLimit `json:"rules"`
+}
+
+func readSiteSnapshot(t *testing.T) siteSnapshot {
+	t.Helper()
+	raw, err := os.ReadFile("testdata/site-schema.snapshot.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var snapshot siteSnapshot
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.DisallowUnknownFields()
+	if err := d.Decode(&snapshot); err != nil {
+		t.Fatal(err)
+	}
+	if snapshot.SourceCommit != "dd00843bf53603cf18a1fe0af9dec5772ba0c8a8" || snapshot.ZodVersion == "" || len(snapshot.SourceSHA256) != 4 {
+		t.Fatal("missing or unexpected site snapshot provenance")
+	}
+	return snapshot
+}
+
+// Expand the encoder's references to the same field paths as the independent
+// snapshot. Compare effective constraints, including optional/nullable flags.
+func encoderSiteLimits(rules map[string]wireRule) map[string]siteLimit {
+	out := map[string]siteLimit{}
+	var walk func(wireRule, string)
+	walk = func(r wireRule, path string) {
+		s := siteLimit{}
+		for {
+			s.Nullable = s.Nullable || r.Nullable
+			s.Optional = s.Optional || r.Optional
+			if r.Ref == "" {
+				break
+			}
+			r = rules[r.Ref]
+		}
+		s.Kind, s.Min, s.Max = r.Kind, r.Min, r.Max
+		lo, hi := int64(0), int64(9007199254740991)
+		switch r.Kind {
+		case "integer":
+			if s.Min == nil {
+				s.Min = &lo
+			}
+			if s.Max == nil {
+				s.Max = &hi
+			}
+		case "string":
+			if len(r.Enum) != 0 {
+				s.Enum = append([]string(nil), r.Enum...)
+				sort.Strings(s.Enum)
+			} else {
+				lo, hi = 1, 256 // validText's UTF-16 bounds
+				if s.Min == nil {
+					s.Min = &lo
+				}
+				if s.Max == nil {
+					s.Max = &hi
+				}
+			}
+		case "hash":
+			s.Kind, s.Pattern = "string", "^[a-f0-9]{64}$"
+		case "fightId":
+			s.Kind, s.Pattern = "string", fightIDPattern.String()
+		case "array":
+			if s.Min == nil {
+				s.Min = &lo
+			}
+			walk(*r.Items, path+"[]")
+		case "object":
+			for key, child := range r.Fields {
+				s.Fields = append(s.Fields, key)
+				walk(child, path+"."+key)
+			}
+			sort.Strings(s.Fields)
+		}
+		out[path] = s
+	}
+	for _, name := range []string{"browse", "fight", "manifest"} {
+		walk(rules[name], name)
+	}
+	return out
+}
+
+func TestSiteSchemaSnapshotMatchesEncoder(t *testing.T) {
+	checkSiteSchemaSnapshot(t)
+}
+
+func checkSiteSchemaSnapshot(t *testing.T) {
+	t.Helper()
+	snapshot := readSiteSnapshot(t)
+	var rules map[string]wireRule
+	if err := json.Unmarshal(schemaData, &rules); err != nil {
+		t.Fatal(err)
+	}
+	got := encoderSiteLimits(rules)
+	for path, want := range snapshot.Rules {
+		if !reflect.DeepEqual(got[path], want) {
+			gotJSON, _ := json.Marshal(got[path])
+			wantJSON, _ := json.Marshal(want)
+			t.Errorf("%s: encoder=%s site=%s", path, gotJSON, wantJSON)
+		}
+	}
+	for path := range got {
+		if _, ok := snapshot.Rules[path]; !ok {
+			t.Errorf("%s: encoder field absent from site snapshot", path)
+		}
+	}
+	t.Logf("compared %d site schema nodes at %s (no Node required)", len(snapshot.Rules), snapshot.SourceCommit)
+}
+
+func snapshotJSON(raw []byte) (any, error) {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.UseNumber() // No float conversion can round an unsafe integer into range.
+	var value any
+	if err := d.Decode(&value); err != nil {
+		return nil, err
+	}
+	if err := d.Decode(new(any)); err != io.EOF {
+		return nil, fmt.Errorf("expected exactly one JSON value")
+	}
+	return value, nil
+}
+
+// This test-only checker never calls validateWire, validateRule or wireInteger.
+func validateSnapshotValue(rules map[string]siteLimit, path string, value any) error {
+	r, exists := rules[path]
+	if !exists {
+		return fmt.Errorf("site snapshot missing %s", path)
+	}
+	bad := func() error { return fmt.Errorf("%s violates site snapshot %s rule", path, r.Kind) }
+	if value == nil && r.Nullable {
+		return nil
+	}
+	bounded := func(n int64) bool { return (r.Min == nil || n >= *r.Min) && (r.Max == nil || n <= *r.Max) }
+	switch r.Kind {
+	case "integer":
+		v, ok := value.(json.Number)
+		n, err := v.Int64()
+		if !ok || err != nil || !bounded(n) {
+			return bad()
+		}
+	case "string":
+		s, ok := value.(string)
+		if !ok || !bounded(int64(len(utf16.Encode([]rune(s))))) {
+			return bad()
+		}
+		if len(r.Enum) > 0 {
+			i := sort.SearchStrings(r.Enum, s)
+			if i == len(r.Enum) || r.Enum[i] != s {
+				return bad()
+			}
+		}
+		if r.Pattern != "" {
+			match, err := regexp.MatchString(r.Pattern, s)
+			if err != nil || !match {
+				return bad()
+			}
+		}
+	case "boolean":
+		if _, ok := value.(bool); !ok {
+			return bad()
+		}
+	case "array":
+		rows, ok := value.([]any)
+		if !ok || !bounded(int64(len(rows))) {
+			return bad()
+		}
+		for _, v := range rows {
+			if err := validateSnapshotValue(rules, path+"[]", v); err != nil {
+				return err
+			}
+		}
+	case "object":
+		fields, ok := value.(map[string]any)
+		if !ok {
+			return bad()
+		}
+		for key := range fields {
+			i := sort.SearchStrings(r.Fields, key)
+			if i == len(r.Fields) || r.Fields[i] != key {
+				return bad()
+			}
+		}
+		for _, key := range r.Fields {
+			v, present := fields[key]
+			if !present && rules[path+"."+key].Optional {
+				continue
+			}
+			if !present {
+				return fmt.Errorf("%s.%s is required by site snapshot", path, key)
+			}
+			if err := validateSnapshotValue(rules, path+"."+key, v); err != nil {
+				return err
+			}
+		}
+	default:
+		return fmt.Errorf("%s: unsupported site snapshot kind %q", path, r.Kind)
+	}
+	return nil
+}
+
+func validateSnapshotPack(t *testing.T, p Pack) {
+	t.Helper()
+	snapshot := readSiteSnapshot(t)
+	check := func(name string, raw []byte) any {
+		t.Helper()
+		value, err := snapshotJSON(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := validateSnapshotValue(snapshot.Rules, name, value); err != nil {
+			t.Fatal(err)
+		}
+		return value
+	}
+	m := check("manifest", p.ManifestJSON).(map[string]any)
+	fights := len(m["fights"].([]any))
+	if len(p.Parts) != 1+fights+len(m["extras"].([]any)) {
+		t.Fatal("snapshot check: manifest/part inventory differs")
+	}
+	check("browse", p.Parts[0].JSON)
+	for _, part := range p.Parts[1 : 1+fights] {
+		check("fight", part.JSON)
+	}
+}
+
+func TestSiteSnapshotWithoutNode(t *testing.T) {
+	t.Setenv("BROWSE_SITE_ROOT", "")
+	t.Setenv("PATH", t.TempDir())
+	p, err := Encode(sample(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	validateSite(t, p)
+}
+
+func TestSiteSnapshotShapeChecker(t *testing.T) {
+	rules := readSiteSnapshot(t).Rules
+	buckets := make([]any, 301)
+	for i := range buckets {
+		buckets[i] = json.Number("0")
+	}
+	for _, tc := range []struct {
+		name, path     string
+		valid, invalid any
+	}{
+		{"text", "browse.engine", strings.Repeat("x", 256), strings.Repeat("x", 257)},
+		{"UTF-16", "browse.engine", strings.Repeat("\U0001f600", 128), strings.Repeat("\U0001f600", 129)},
+		{"enum", "browse.players[].class", "MAGE", "UNKNOWN_CLASS"},
+		{"pattern", "browse.revision", strings.Repeat("a", 64), strings.Repeat("g", 64)},
+		{"boolean", "browse.advancedLogging", true, "true"},
+		{"array type", "fight.raid.damage", []any{}, "not an array"},
+		{"array item", "fight.raid.damage", []any{json.Number("0")}, []any{json.Number("-1")}},
+		{"array cap", "fight.raid.damage", buckets[:300], buckets},
+		{"required", "browse.start", map[string]any{"timeMs": json.Number("0"), "offsetH": json.Number("0")}, map[string]any{"timeMs": json.Number("0")}},
+		{"unknown", "browse.start", map[string]any{"timeMs": json.Number("0"), "offsetH": json.Number("0")}, map[string]any{"timeMs": json.Number("0"), "offsetH": json.Number("0"), "other": true}},
+		{"nullable", "browse.players[].class", nil, false},
+		{"non-nullable", "browse.engine", "synthetic", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := validateSnapshotValue(rules, tc.path, tc.valid); err != nil {
+				t.Fatal("valid control", err)
+			}
+			if validateSnapshotValue(rules, tc.path, tc.invalid) == nil {
+				t.Fatal("invalid value accepted")
+			}
+		})
+	}
+	for _, raw := range []string{`{"n":`, `{} {}`} {
+		if _, err := snapshotJSON([]byte(raw)); err == nil {
+			t.Fatal("malformed/multiple JSON values accepted")
+		}
+	}
+}
+
+func TestSiteSnapshotNumericChecker(t *testing.T) {
+	rules := readSiteSnapshot(t).Rules
+	count := 0
+	for path, r := range rules {
+		if r.Kind != "integer" {
+			continue
+		}
+		count++
+		t.Run(path, func(t *testing.T) {
+			for _, n := range []int64{*r.Min, *r.Max} {
+				if err := validateSnapshotValue(rules, path, json.Number(strconv.FormatInt(n, 10))); err != nil {
+					t.Fatal("valid boundary", err)
+				}
+			}
+			for _, v := range []any{json.Number(strconv.FormatInt(*r.Min-1, 10)), json.Number(strconv.FormatInt(*r.Max+1, 10)), json.Number("0.5"), "0", false} {
+				if validateSnapshotValue(rules, path, v) == nil {
+					t.Fatalf("invalid %T accepted", v)
+				}
+			}
+		})
+	}
+	if count != 65 {
+		t.Fatalf("numeric snapshot inventory = %d, want 65", count)
+	}
+}

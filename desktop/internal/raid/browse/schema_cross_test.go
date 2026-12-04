@@ -103,9 +103,11 @@ func boundarySchemaInput(t *testing.T, name string) Input {
 }
 
 func TestSiteSchemaMirror(t *testing.T) {
+	checkSiteSchemaSnapshot(t)
 	root := os.Getenv("BROWSE_SITE_ROOT")
 	if root == "" {
-		t.Skip("set BROWSE_SITE_ROOT to the pinned site checkout")
+		t.Log("live Zod mirror skipped: BROWSE_SITE_ROOT is unset; checked pinned snapshot instead")
+		return
 	}
 	out, err := exec.Command("node", "testdata/validate-schema.mjs", root).CombinedOutput()
 	if err != nil {
