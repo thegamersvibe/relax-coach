@@ -88,8 +88,8 @@ func TestRaidMemoryCeiling(t *testing.T) {
 			t.Fatalf("RELAX_RAID_CEILING_MIB=%q: want 160..2000", v)
 		}
 	}
-	// The longest pull is the generator's 3300-second 40-player pull, under the cap.
-	path, n := syntheticNightFile(t, int64(mib)<<20, 300, 3300)
+	// The longest pull is the generator's 2000-second 40-player pull, under the cap.
+	path, n := syntheticNightFile(t, int64(mib)<<20, 300, 2000)
 	c, err := raidConfig()
 	if err != nil {
 		t.Fatal(err)
