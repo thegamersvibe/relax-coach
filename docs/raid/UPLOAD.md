@@ -72,10 +72,13 @@ they are never rewritten, moved or deleted, including after upload completion.
   not Storage PUT or confirm, and do not report it as complete.
 - Controls have 90-second request ceilings, at most three idempotent attempts,
   and exponential backoff. A Storage PUT instead has a **60-second socket-stall
-  timeout** and a generous **30-minute per-part ceiling**. Actual socket reads
-  and writes refresh the stall budget; reading ahead into a send buffer does
-  not count. Slow, progressing transfers are allowed. Ambiguous PUTs return to
-  start/confirm rather than blindly overwriting a capability.
+  timeout while writing** and a **30-minute whole-part ceiling**. Actual socket
+  reads and writes refresh the write-phase stall budget; reading ahead into an
+  HTTP buffer does not count. After the request is fully written, buffered bytes
+  can still be draining to the server: response waiting uses the remaining
+  whole-part ceiling, with caller cancellation still active. Slow, progressing
+  transfers are allowed. Ambiguous PUTs return to start/confirm rather than
+  blindly overwriting a capability.
 - Same-path work supersedes raw work **only when the raw hash changes**. A
   re-score/second night for the same raw keeps the in-flight transfer and updates
   the night job. Once started, raw manifest inputs stay frozen across restart;

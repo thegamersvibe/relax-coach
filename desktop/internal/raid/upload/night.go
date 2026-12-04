@@ -92,7 +92,7 @@ func (c *Client) put(ctx context.Context, rawURL string, body io.Reader, size in
 	if err != nil || !safeURL(u) {
 		return &Refusal{Code: "unexpected_response"}
 	}
-	req, err := http.NewRequestWithContext(ctx, "PUT", rawURL, body)
+	req, err := http.NewRequestWithContext(storageRequestContext(ctx), "PUT", rawURL, body)
 	if err != nil {
 		return errors.New("invalid Storage request")
 	}
