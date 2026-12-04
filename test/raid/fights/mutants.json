@@ -331,8 +331,8 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "\t\tif len(r.Fights) > 0 {\n\t\t\tresult.Runs = append(result.Runs, r)\n\t\t}",
-    "new": "\t\tresult.Runs = append(result.Runs, r)",
+    "old": "\t\tif len(r.Fights) > 0 {\n\t\t\tkept = len(result.Runs)\n\t\t\tresult.Runs = append(result.Runs, r)\n\t\t}",
+    "new": "\t\tkept = len(result.Runs)\n\t\tresult.Runs = append(result.Runs, r)",
     "killed_by": "TestQuietOnlyRunNotEmitted"
   },
   {
