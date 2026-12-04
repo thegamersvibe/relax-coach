@@ -124,11 +124,6 @@ func TestRaidPageUsesRunKind(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if out := os.Getenv("NATIVE_HTML_OUT"); out != "" {
-					if err := os.WriteFile(out+".raid-kind-"+tc.name, []byte(screen), 0600); err != nil {
-						t.Fatal(err)
-					}
-				}
 				if tc.boss {
 					for _, want := range []string{"<h2>Raids</h2>", "<h3>Raids &gt; <bdi>Unlisted instance 99</bdi>, 1 Jan 2026</h3>", "Scoring " + c.Scoring.Version + " · Baseline: same role, same fight (first raid, no history)"} {
 						if !strings.Contains(screen, want) {
@@ -150,6 +145,13 @@ func TestRaidPageUsesRunKind(t *testing.T) {
 					}
 					if !strings.Contains(screen, "<h3>Scored — no ranks</h3>") {
 						t.Error("non-raid score section suggests a ranking")
+					}
+				}
+				// Mutants inherit the CI export path. Never replace the good UI
+				// fixture with a page this test just rejected.
+				if out := os.Getenv("NATIVE_HTML_OUT"); out != "" && !t.Failed() {
+					if err := os.WriteFile(out+".raid-kind-"+tc.name, []byte(screen), 0600); err != nil {
+						t.Fatal(err)
 					}
 				}
 			}
