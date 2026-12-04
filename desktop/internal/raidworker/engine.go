@@ -2,6 +2,8 @@ package raidworker
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 
@@ -21,6 +23,7 @@ const maxDecodedEvents = 32768
 const maxDecodedBytes int64 = 16 << 20
 
 type Analysis struct {
+	spans                              []fightSpan
 	NightID, RawHash, Revision         string
 	Bosses, CoverageSum, CoverageCount int64
 	Advanced                           bool
@@ -108,6 +111,32 @@ func Analyze(ctx context.Context, raw io.Reader, c cfg.Config) ([]Analysis, erro
 		}
 		for _, s := range scores {
 			a.CoverageSum += int64(s.Coverage)
+		}
+		for _, f := range run.Fights {
+			if !f.Boss || f.Partial {
+				continue
+			}
+			safety := sha256.New()
+			for _, event := range f.Events {
+				if event.Kind != model.Damage && event.Kind != model.Heal && !event.IsDeath() {
+					continue
+				}
+				event.TimeMs = 0
+				event.OffsetH = 0
+				event.Offset = 0
+				event.Len = 0
+				event.Line = 0
+				_ = json.NewEncoder(safety).Encode(event)
+			}
+			span := fightSpan{Safety: hex.EncodeToString(safety.Sum(nil)), ID: f.ID, Offset: f.Offset, Length: f.Len, Start: f.StartMs, End: f.EndMs, Zone: run.OffsetH, CoverageCount: int64(len(f.Players))}
+			for _, ns := range scores {
+				for _, fs := range ns.Fights {
+					if fs.FightID == f.ID {
+						span.CoverageSum += int64(fs.Coverage)
+					}
+				}
+			}
+			a.spans = append(a.spans, span)
 		}
 		loggers := []string{}
 		if run.Logger.Name != "" {

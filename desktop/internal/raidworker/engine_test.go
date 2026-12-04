@@ -16,7 +16,7 @@ import (
 )
 
 // Independently invented wire rows, never a captured or anonymized player log.
-func syntheticLog(t *testing.T, damage bool, extraBoss bool) []byte {
+func syntheticLog(t *testing.T, damage bool, extraBoss bool, laterDamage ...bool) []byte {
 	t.Helper()
 	var b bytes.Buffer
 	at := time.Date(2026, 1, 2, 19, 0, 0, 0, time.UTC)
@@ -36,7 +36,11 @@ func syntheticLog(t *testing.T, damage bool, extraBoss bool) []byte {
 		line(offset+1001, "COMBATANT_INFO", fixture.Combatant(model.Combatant{PlayerID: p.ID, Stats: make([]int64, 24)})...)
 		fields := append(fixture.Actor(p), fixture.Actor(boss)...)
 		fields = append(fields, "900001", fixture.Text("Practice Bolt"), "0x4")
-		if damage {
+		complete := damage
+		if i > 0 && len(laterDamage) > 0 {
+			complete = laterDamage[0]
+		}
+		if complete {
 			line(offset+29999, "SPELL_CAST_SUCCESS", fields...)
 			fields = append(fields, fixture.Advanced(model.Event{InfoUnit: boss.ID, HP: model.Some(9000), HPMax: model.Some(10000)})...)
 			fields = append(fields, "87", "87", "-1", "4", "0", "0", "0", "0", "0", "0", "ST")
