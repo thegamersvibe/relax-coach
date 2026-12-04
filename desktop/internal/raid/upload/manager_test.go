@@ -81,7 +81,7 @@ func TestMemberDefaultsNoticeOnceAndRefusedNightDoesNotBlockRaw(t *testing.T) {
 	if second, _ := m.TakeNotice(); second != "" {
 		t.Fatal("notice repeated")
 	}
-	other, err := NewManager(dir, &testTransport{})
+	other, err := NewManager(dir, &testTransport{linked: true})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,0 +1,416 @@
+package upload
+
+import (
+	"bytes"
+	"compress/gzip"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// Wire fixture pinned to site raidLogRoutes/Services at 1539b85. Unlike the
+// state-machine fake this accepts exactly the real control bodies. In particular
+// confirm does NOT accept an attemptId: path holds the server's attempt identity.
+type rawContractFake struct {
+	mu                                          sync.Mutex
+	t                                           *testing.T
+	url                                         string
+	manifest                                    Manifest
+	keys                                        []string
+	generation                                  []int
+	objects                                     map[string][]byte
+	confirmed                                   []int
+	complete                                    bool
+	calls                                       []string
+	puts, confirms                              []int
+	starts                                      int
+	interrupt, corrupt                          int
+	missingInterruption, interrupted, corrupted bool
+}
+
+func newRawContract(t *testing.T) (*Client, *rawContractFake) {
+	f := &rawContractFake{t: t, objects: map[string][]byte{}, interrupt: -1, corrupt: -1}
+	c, s := testClient(t, f.serve)
+	f.url = s.URL
+	return c, f
+}
+func (f *rawContractFake) key(i int) string {
+	return fmt.Sprintf("raw/%s/part-%03d-00000000-0000-4000-8000-%012x.gz", f.manifest.RawHash, i, f.generation[i]+1)
+}
+func (f *rawContractFake) summary() map[string]any {
+	status := "pending"
+	if f.complete {
+		status = "complete"
+	}
+	return map[string]any{"rawHash": f.manifest.RawHash, "status": status, "confirmed": append([]int{}, f.confirmed...)}
+}
+
+// Keep the entire start response in this one place for contract revisions.
+func (f *rawContractFake) startReply() map[string]any {
+	uploads := []map[string]any{}
+	for i, d := range f.manifest.Parts {
+		key := f.keys[i]
+		state := "missing"
+		if contains(f.confirmed, i) {
+			state = "confirmed"
+		} else if _, ok := f.objects[key]; ok {
+			state = "uploaded"
+		}
+		part := map[string]any{"part": i, "path": key, "sha256": d.SHA256, "bytes": d.Bytes, "state": state}
+		if state == "missing" {
+			part["signedUrl"] = f.url + "/storage/" + key
+		}
+		uploads = append(uploads, part)
+	}
+	v := f.summary()
+	v["uploads"] = uploads
+	v["maxPartBytes"] = 40 * 1024 * 1024
+	v["maxRawBytes"] = int64(2 * 1024 * 1024 * 1024)
+	return v
+}
+func (f *rawContractFake) serve(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, r.Method+" "+r.URL.Path)
+	refuse := func(status int, code string) { reply(w, status, map[string]string{"error": code}) }
+	if strings.HasPrefix(r.URL.Path, "/storage/") {
+		key := strings.TrimPrefix(r.URL.Path, "/storage/")
+		part := -1
+		for i, k := range f.keys {
+			if key == k {
+				part = i
+			}
+		}
+		if part < 0 {
+			refuse(404, "not_found")
+			return
+		}
+		if r.Method != "PUT" || r.Header.Get("Content-Type") != "application/gzip" || r.Header.Get("Authorization") != "" || r.Header.Get("Cookie") != "" || r.Header.Get("x-upsert") != "false" {
+			f.t.Error("storage request boundary")
+		}
+		if _, exists := f.objects[key]; exists {
+			f.t.Error("existing immutable attempt overwritten")
+			refuse(409, "KeyAlreadyExists")
+			return
+		}
+		b, err := io.ReadAll(r.Body)
+		if err != nil {
+			f.t.Error(err)
+		}
+		f.puts = append(f.puts, part)
+		interrupt := part == f.interrupt && !f.interrupted
+		if !interrupt || !f.missingInterruption {
+			f.objects[key] = b
+		}
+		if part == f.corrupt && !f.corrupted {
+			f.corrupted = true
+			f.objects[key] = []byte("corrupt")
+		}
+		if interrupt {
+			f.interrupted = true
+			refuse(503, "unavailable")
+			return
+		}
+		reply(w, 200, map[string]any{})
+		return
+	}
+	if r.Header.Get("Authorization") != "Bearer "+testToken {
+		refuse(401, "unauthorized")
+		return
+	}
+	if r.URL.Path == "/api/companion/me" {
+		if r.Method != "GET" {
+			f.t.Error("me method")
+		}
+		reply(w, 200, map[string]any{"role": "member", "isOfficer": false})
+		return
+	}
+	// This models admission after W6, separately from night_test's current-PR-2
+	// device-only 401 fixture. A member is refused, without blocking raw routes.
+	if r.URL.Path == "/api/raid-nights/upload-url" {
+		refuse(403, "forbidden")
+		return
+	}
+	if r.Method != "POST" || r.Header.Get("Content-Type") != "application/json" || r.Header.Get("Content-Encoding") != "" {
+		f.t.Error("raw control boundary")
+	}
+	b, _ := io.ReadAll(r.Body)
+	var body map[string]json.RawMessage
+	if json.Unmarshal(b, &body) != nil {
+		refuse(400, "invalid_json")
+		return
+	}
+	switch r.URL.Path {
+	case "/api/raid-logs/upload/start":
+		var m Manifest
+		dec := json.NewDecoder(bytes.NewReader(b))
+		dec.DisallowUnknownFields()
+		if dec.Decode(&m) != nil {
+			refuse(400, "invalid_manifest")
+			return
+		}
+		if len(m.NightIDs) == 0 || containsString(m.NightIDs, EmptyHash) {
+			refuse(400, "no_boss_fight")
+			return
+		}
+		if len(body) != 7 || m.FormatVersion != 1 || m.RawHash == EmptyHash || len(m.RawHash) != 64 || m.RawBytes < 1 || m.RawBytes > 2147483648 || m.PartCount < 1 || m.PartCount > 60 || len(m.Parts) != m.PartCount {
+			refuse(400, "invalid_manifest")
+			return
+		}
+		for _, d := range m.Parts {
+			if d.Bytes < 1 || d.Bytes > 41943040 || len(d.SHA256) != 64 {
+				refuse(400, "invalid_manifest")
+				return
+			}
+		}
+		if f.starts == 0 {
+			f.manifest = m
+			f.generation = make([]int, m.PartCount)
+			f.keys = make([]string, m.PartCount)
+			for i := range f.keys {
+				f.keys[i] = f.key(i)
+			}
+		} else if !reflect.DeepEqual(m, f.manifest) {
+			f.t.Error("resume manifest changed")
+			refuse(409, "upload_conflict")
+			return
+		}
+		f.starts++
+		reply(w, 200, f.startReply())
+	case "/api/raid-logs/upload/confirm", "/api/raid-logs/upload/finish":
+		var hash string
+		_ = json.Unmarshal(body["rawHash"], &hash)
+		if hash != f.manifest.RawHash {
+			refuse(404, "not_found")
+			return
+		}
+		if strings.HasSuffix(r.URL.Path, "confirm") {
+			var part int
+			if len(body) != 2 || json.Unmarshal(body["part"], &part) != nil {
+				refuse(400, "invalid_control")
+				return
+			}
+			if part < 0 || part >= len(f.keys) {
+				refuse(400, "invalid_part")
+				return
+			}
+			f.confirms = append(f.confirms, part)
+			if contains(f.confirmed, part) {
+				reply(w, 200, f.summary())
+				return
+			}
+			key := f.keys[part]
+			object, ok := f.objects[key]
+			if !ok {
+				refuse(409, "object_missing")
+				return
+			}
+			d := f.manifest.Parts[part]
+			if int64(len(object)) != d.Bytes || sum(object) != d.SHA256 {
+				f.generation[part]++
+				f.keys[part] = f.key(part)
+				refuse(400, "part_hash_mismatch")
+				return
+			}
+			z, err := gzip.NewReader(bytes.NewReader(object))
+			if err != nil {
+				refuse(400, "invalid_gzip")
+				return
+			}
+			_, err = io.Copy(io.Discard, z)
+			_ = z.Close()
+			if err != nil {
+				refuse(400, "invalid_gzip")
+				return
+			}
+			f.confirmed = append(f.confirmed, part)
+			reply(w, 200, f.summary())
+			return
+		}
+		if len(body) != 1 {
+			refuse(400, "invalid_control")
+			return
+		}
+		if len(f.confirmed) != len(f.keys) {
+			refuse(409, "parts_pending")
+			return
+		}
+		var raw bytes.Buffer
+		for _, key := range f.keys {
+			z, err := gzip.NewReader(bytes.NewReader(f.objects[key]))
+			if err != nil {
+				f.t.Error(err)
+				return
+			}
+			_, err = io.Copy(&raw, z)
+			_ = z.Close()
+			if err != nil {
+				f.t.Error(err)
+				return
+			}
+		}
+		if sum(raw.Bytes()) != hash || int64(raw.Len()) != f.manifest.RawBytes {
+			refuse(400, "raw_hash_mismatch")
+			return
+		}
+		f.complete = true
+		reply(w, 200, f.summary())
+	default:
+		f.t.Errorf("unexpected route %s", r.URL.Path)
+		refuse(404, "not_found")
+	}
+}
+func containsString(xs []string, want string) bool {
+	for _, x := range xs {
+		if x == want {
+			return true
+		}
+	}
+	return false
+}
+func twoParts(t *testing.T) (RawInput, *Prepared) {
+	t.Helper()
+	in := rawInput(t, []byte("one\ntwo\n"))
+	p, err := Prepare(context.Background(), t.TempDir(), in, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = p.Close() })
+	p.parts = nil
+	p.Manifest.Parts = nil
+	for i, b := range [][]byte{[]byte("one\n"), []byte("two\n")} {
+		gz := gzipBytes(t, b)
+		name := filepath.Join(p.dir, fmt.Sprintf("two-%d.gz", i))
+		if err = os.WriteFile(name, gz, 0600); err != nil {
+			t.Fatal(err)
+		}
+		p.parts = append(p.parts, name)
+		p.Manifest.Parts = append(p.Manifest.Parts, Digest{sum(gz), int64(len(gz))})
+	}
+	p.Manifest.PartCount = 2
+	return in, p
+}
+func TestRawHTTPResumeAndMismatchExactContract(t *testing.T) {
+	for _, mode := range []string{"uploaded", "missing", "mismatch"} {
+		t.Run(mode, func(t *testing.T) {
+			in, p := twoParts(t)
+			before, _ := os.ReadFile(in.Path)
+			c, f := newRawContract(t)
+			_ = c.saveToken(testToken)
+			if mode == "mismatch" {
+				f.corrupt = 1
+			} else {
+				f.interrupt = 1
+				f.missingInterruption = mode == "missing"
+			}
+			remote := rawWire{c}
+			err := c.transfer(context.Background(), p, remote)
+			if mode != "mismatch" {
+				if err == nil {
+					t.Fatal("interruption hidden")
+				}
+				fresh, e := NewClient(c.base, c.dir)
+				if e != nil {
+					t.Fatal(e)
+				}
+				fresh.backoff = time.Millisecond
+				if err = fresh.transfer(context.Background(), p, rawWire{fresh}); err != nil {
+					t.Fatal(err)
+				}
+			} else if err != nil {
+				t.Fatal(err)
+			}
+			want := []int{0, 1, 1}
+			if mode == "uploaded" {
+				want = []int{0, 1}
+			}
+			if !reflect.DeepEqual(f.puts, want) || !f.complete {
+				t.Fatalf("puts=%v complete=%v", f.puts, f.complete)
+			}
+			if mode == "mismatch" && len(f.objects) != 3 {
+				t.Fatal("old attempt deleted or reused")
+			}
+			after, _ := os.ReadFile(in.Path)
+			if sum(before) != sum(after) {
+				t.Fatal("source altered")
+			}
+			// Completed start still includes every confirmed object, and sends no PUT.
+			n := len(f.puts)
+			if err = c.transfer(context.Background(), p, remote); err != nil || len(f.puts) != n {
+				t.Fatalf("completed resume: %v", err)
+			}
+			_, err = remote.confirm(context.Background(), p.Manifest.RawHash, 99, "")
+			var r *Refusal
+			if !AsRefusal(err, &r) || r.Status != 400 || r.Code != "invalid_part" {
+				t.Fatalf("ordinal status: %v", err)
+			}
+		})
+	}
+}
+func TestUploadRawPublicSeamAndNoNightNoNetwork(t *testing.T) {
+	c, f := newRawContract(t)
+	_ = c.saveToken(testToken)
+	in := rawInput(t, []byte("synthetic whole log\r\n"))
+	no := in
+	no.Nights = nil
+	if err := c.UploadRaw(context.Background(), no); err == nil || len(f.calls) != 0 {
+		t.Fatal("missing night sent")
+	}
+	no.Nights = append([]NightFile(nil), in.Nights...)
+	no.Nights[0].Bytes = bytes.ReplaceAll(no.Nights[0].Bytes, []byte(strings.Repeat("a", 64)), []byte(EmptyHash))
+	if err := c.UploadRaw(context.Background(), no); err == nil || len(f.calls) != 0 {
+		t.Fatal("empty night identity sent")
+	}
+	if err := c.UploadRaw(context.Background(), in); err != nil {
+		t.Fatal(err)
+	}
+	if !f.complete || f.manifest.RawHash != sum([]byte("synthetic whole log\r\n")) {
+		t.Fatal("not completed")
+	}
+}
+func TestMemberHTTPDefaultAndQuietNoCallGates(t *testing.T) {
+	for _, mode := range []string{"member", "off", "unlinked"} {
+		t.Run(mode, func(t *testing.T) {
+			c, f := newRawContract(t)
+			if mode != "unlinked" {
+				_ = c.saveToken(testToken)
+			}
+			m, err := NewManager(c.dir, c)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer m.Close()
+			if mode == "off" {
+				if err = m.SetEnabled(false); err != nil {
+					t.Fatal(err)
+				}
+			}
+			in := rawInput(t, []byte("synthetic log\n"))
+			_ = m.Enqueue(in)
+			m.Start()
+			if mode == "member" {
+				s := waitStatus(t, m, func(s Status) bool { return s.Pending == 0 && strings.Contains(s.Message, "Raw combat log uploaded") })
+				if !s.Enabled || s.IsOfficer || !strings.Contains(s.Message, "does not allow") {
+					t.Fatal(s)
+				}
+			} else {
+				time.Sleep(40 * time.Millisecond)
+				f.mu.Lock()
+				calls := len(f.calls)
+				f.mu.Unlock()
+				if calls != 0 {
+					t.Fatal("network while " + mode)
+				}
+			}
+		})
+	}
+}

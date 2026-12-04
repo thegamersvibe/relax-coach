@@ -28,7 +28,20 @@ type Refusal struct {
 	Codes  []string
 }
 
-func (r *Refusal) Error() string                 { return refusalText(r.Code) }
+func (r *Refusal) Error() string {
+	texts := []string{refusalText(r.Code)}
+	for _, code := range r.Codes {
+		text := refusalText(code)
+		found := false
+		for _, previous := range texts {
+			found = found || previous == text
+		}
+		if !found {
+			texts = append(texts, text)
+		}
+	}
+	return strings.Join(texts, " ")
+}
 func AsRefusal(err error, target **Refusal) bool { return errors.As(err, target) }
 func refusalText(code string) string {
 	switch code {
