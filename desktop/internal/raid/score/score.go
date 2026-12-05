@@ -33,6 +33,7 @@ type Night struct {
 	index   map[string]int
 	out     []model.NightScore
 	sums    []nightTotals
+	roles   []nightRoleTotals
 }
 
 func NewNight(fights []model.Fight, reports []model.PrepReport, c cfg.Config) *Night {
@@ -61,10 +62,11 @@ func NewNight(fights []model.Fight, reports []model.PrepReport, c cfg.Config) *N
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
-	n := &Night{c: c, kind: kind, matched: matched, ids: ids, index: map[string]int{}, out: make([]model.NightScore, len(ids)), sums: make([]nightTotals, len(ids))}
+	n := &Night{c: c, kind: kind, matched: matched, ids: ids, index: map[string]int{}, out: make([]model.NightScore, len(ids)), sums: make([]nightTotals, len(ids)), roles: make([]nightRoleTotals, len(ids))}
 	for i, id := range ids {
 		n.index[id] = i
 		n.out[i].PlayerID = id
+		n.roles[i] = nightRoleTotals{bossCounts: map[string]int{}, allCounts: map[string]int{}, sums: map[string]*nightTotals{}}
 	}
 	return n
 }
@@ -130,6 +132,15 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 		i := index[id]
 		out[i].Fights = append(out[i].Fights, fs)
 		sums[i].include(f, fs, coverage, c)
+		roles := &n.roles[i]
+		roles.allCounts[fs.Role]++
+		if f.Boss {
+			roles.bossCounts[fs.Role]++
+		}
+		if roles.sums[fs.Role] == nil {
+			roles.sums[fs.Role] = &nightTotals{}
+		}
+		roles.sums[fs.Role].include(f, fs, coverage, c)
 		for _, p := range fs.Parts {
 			if p.Tenths.Present && p.Baseline != "" {
 				out[i].Baseline = p.Baseline
@@ -142,9 +153,17 @@ func (n *Night) Result() []model.NightScore {
 	out := n.out
 	coverage := make([]*big.Rat, len(out))
 	for i := range out {
-		out[i].Tenths, out[i].Coverage, coverage[i] = n.sums[i].result(n.c)
+		totals := &n.sums[i]
+		role, varies := MajorityNightRole(n.roles[i].bossCounts, n.roles[i].allCounts)
+		if role != "" {
+			totals = n.roles[i].sums[role]
+		}
+		out[i].Tenths, out[i].Coverage, coverage[i] = totals.result(n.c)
 		out[i].Rank = model.Opt{}
-		out[i].UnrankedReason = n.sums[i].rankReason(n.c)
+		out[i].UnrankedReason = totals.rankReason(n.c)
+		if varies {
+			out[i].UnrankedReason = "role varies"
+		}
 	}
 	if n.kind == model.RunRaid {
 		rank(out, coverage, n.c)

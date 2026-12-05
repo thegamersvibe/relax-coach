@@ -57,9 +57,12 @@ core-part, lone-tank or coverage guard. Core parts come from `core_parts` in
 scoring.json, never from a UI fallback. Part values stay null when unavailable;
 format version stays 1. See `docs/raid/NIGHT-FILE.md` for exact semantics.
 
-**Site dependency:** the current strict site reader does not accept these
-fields. Its schema, own-card projection and wording must be updated before this
-writer ships. Existing saved files are not rewritten automatically.
+**Reader gate:** `Input.IncludeCoverageDetail` defaults to false. The shared
+production switch `result.CoverageDetailReady` remains false until both site
+readers and their card/trend projections accept the additions. The default
+writer omits every new key; scoring and local detail remain enabled. Flipping
+the shared constant enables all production night/browse callers in one line.
+Existing saved files are not rewritten automatically.
 
 ## Known limits
 

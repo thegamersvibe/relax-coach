@@ -286,7 +286,7 @@ func (b *raidPageBuilder) resultInput(run fights.Run) result.Input {
 	if run.InstanceID != 0 {
 		instance = model.Some(run.InstanceID)
 	}
-	return result.Input{Kind: run.Kind, ConfigVersion: b.c.Scoring.Version, Build: run.Build, InstanceID: instance, Partial: run.Partial, Fights: b.encodeFights(run.Fights), Roster: run.Roster, Loggers: loggers, Scores: b.night.Result(), Deaths: b.deaths, Wipes: b.nightWipes, Source: run.Source, InstanceName: run.InstanceName, OffsetH: run.OffsetH}
+	return result.Input{IncludeCoverageDetail: result.CoverageDetailReady, Kind: run.Kind, ConfigVersion: b.c.Scoring.Version, Build: run.Build, InstanceID: instance, Partial: run.Partial, Fights: b.encodeFights(run.Fights), Roster: run.Roster, Loggers: loggers, Scores: b.night.Result(), Deaths: b.deaths, Wipes: b.nightWipes, Source: run.Source, InstanceName: run.InstanceName, OffsetH: run.OffsetH}
 }
 
 // encodeFights gives each fight its own clock offset for the night file. A

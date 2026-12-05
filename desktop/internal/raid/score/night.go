@@ -105,7 +105,7 @@ func rank(out []model.NightScore, coverage []*big.Rat, c cfg.Config) {
 		out[j].Rank = model.Some(r)
 	}
 	for i, n := range out {
-		if !n.Tenths.Present {
+		if !n.Tenths.Present && n.UnrankedReason == "" {
 			out[i].UnrankedReason = "not enough measured data"
 		} else if !n.Rank.Present && n.UnrankedReason == "" {
 			out[i].UnrankedReason = "coverage below ranking minimum"

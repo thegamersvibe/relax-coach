@@ -127,7 +127,6 @@ func encode(in Input, bounds budgets, extras ...registeredExtra) (Pack, error) {
 		index[p.ID] = i
 		row := doc.Players[p.Name]
 		player := object{"name": p.Name, "class": ptr(row.Class), "role": consensus(row, false), "spec": consensus(row, true)}
-		addCoverageMetadata(player, row)
 		players = append(players, player)
 	}
 	byID := map[string]model.Fight{}
@@ -215,6 +214,11 @@ func encode(in Input, bounds budgets, extras ...registeredExtra) (Pack, error) {
 	}
 	if version == 2 && in.IncludeSpecs {
 		if err := appendNightSpecs(b, doc, roster); err != nil {
+			return Pack{}, err
+		}
+	}
+	if in.IncludeCoverageDetail {
+		if err := appendCoverageDetail(b, in.Result.Scores, roster); err != nil {
 			return Pack{}, err
 		}
 	}

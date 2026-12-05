@@ -27,6 +27,7 @@ func TestNotBuiltPublicationGuard(t *testing.T) {
 
 func TestNotBuiltNightMetadata(t *testing.T) {
 	in := syntheticNight(t)
+	in.IncludeCoverageDetail = true
 	file, err := Encode(in)
 	doc := decodeFile(t, file, err)
 	if doc["formatVersion"] != float64(1) {

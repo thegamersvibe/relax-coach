@@ -14,7 +14,7 @@ func TestNotBuiltBrowseMetadata(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, version := range []int{1, 2} {
-		pack, err := Encode(Input{Result: n, NightFile: file, Engine: "test", AdvancedLogging: true, DeathWindowMs: 10000, FormatVersion: version})
+		pack, err := Encode(Input{IncludeCoverageDetail: true, Result: n, NightFile: file, Engine: "test", AdvancedLogging: true, DeathWindowMs: 10000, FormatVersion: version})
 		if err != nil {
 			t.Fatal(err)
 		}

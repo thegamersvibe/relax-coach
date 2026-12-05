@@ -87,7 +87,7 @@ func partObject(p model.Part, includeSpecs bool) any {
 	}
 	return out
 }
-func playerFight(f model.Fight, p model.Actor, s model.FightScore, includeSpecs bool) object {
+func playerFight(f model.Fight, p model.Actor, s model.FightScore, includeSpecs, includeCoverageDetail bool) object {
 	parts := object{"output": nil, "activity": nil, "mechanics": nil, "utility": nil, "preparation": nil}
 	for _, part := range s.Parts {
 		parts[part.Name] = partObject(part, includeSpecs)
@@ -109,7 +109,7 @@ func playerFight(f model.Fight, p model.Actor, s model.FightScore, includeSpecs 
 		}
 	}
 	row := object{"specId": text(f.Specs[p.ID]), "role": text(role), "score": points(s.Tenths), "coverage": decimal{int64(s.Coverage), 100}, "flags": stringsArray(flags), "parts": parts}
-	if excluded := s.ExcludedParts(); len(excluded) > 0 {
+	if excluded := s.ExcludedParts(); includeCoverageDetail && len(excluded) > 0 {
 		row["excludedParts"] = stringsArray(excluded)
 	}
 	return row
@@ -149,7 +149,7 @@ func playerObject(p model.Actor, in Input, fights []model.Fight) object {
 					break
 				}
 			}
-			rows[f.ID] = playerFight(f, p, fs, in.IncludeSpecs)
+			rows[f.ID] = playerFight(f, p, fs, in.IncludeSpecs, in.IncludeCoverageDetail)
 			break
 		}
 	}
@@ -160,14 +160,14 @@ func playerObject(p model.Actor, in Input, fights []model.Fight) object {
 	key := "night"
 	if in.Kind == model.RunRaid {
 		total["rank"] = optional(s.Rank)
-		if s.UnrankedReason != "" {
+		if in.IncludeCoverageDetail && s.UnrankedReason != "" {
 			total["unrankedReason"] = s.UnrankedReason
 		}
 	} else {
 		key = "run"
 	}
 	player := object{"class": class, "flags": nightFlags(s), key: total, "fights": rows, "deaths": []any{}}
-	if excluded := s.ExcludedParts(); len(excluded) > 0 {
+	if excluded := s.ExcludedParts(); in.IncludeCoverageDetail && len(excluded) > 0 {
 		player["excludedParts"] = stringsArray(excluded)
 	}
 	return player

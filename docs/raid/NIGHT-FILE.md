@@ -42,8 +42,11 @@ its first use; `formatVersion` stays 1. They change neither admission nor scores
 ## Coverage exclusions and core guards (1.9.4)
 
 The approved W-SCORE item 1 ruling keeps `formatVersion` at 1. This is an
-additive contract amendment, not permission to send it to an older strict
-reader: the companion site must accept these fields before this writer ships.
+additive contract amendment gated by `result.Input.IncludeCoverageDetail`,
+off by default. The shared production switch `result.CoverageDetailReady` is
+false until both strict site readers accept the fields. Changing that one
+constant enables the desktop night/browse and worker night writers together.
+Scoring and local cards are not gated; old readers receive only accepted keys.
 
 - A **non-core** part with zero configured measures is **not built**. Its entire
   role weight leaves the coverage denominator. A configured measure that has
@@ -62,12 +65,16 @@ reader: the companion site must accept these fields before this writer ships.
   **Core parts cannot be not built.** Missing core measures retain their weight
   and prevent ranking. Activity and peer-relative parts are not separately
   required; when absent they contribute neither points nor measured weight.
-- The guard uses each scored fight's role. A positive-weight scored fight in a
-  contributing boss/trash group with a missing configured core blocks the night
-  rank. An unscored/partial or zero-weight fight does not invent core evidence
-  or independently block ranking; it retains the existing coverage treatment.
-  A scored tank fight with no second observed, living tank blocks the night
-  rank with `no second tank to compare with`, even if its coverage is high.
+- The ranking role is the role held in the most boss fights, then the most
+  fights overall among tied roles. With no boss fights, use all fights. Counts
+  are not weighted by duration, outcome, coverage or score presence. A remaining
+  tie is unranked with `role varies`. Only fights matching this night role enter
+  its score, coverage and core/lone-tank guard; other roles keep per-fight
+  evidence but cannot dilute or block the night. Within that role, a positive-
+  weight scored fight in a contributing group with a missing core blocks rank.
+  Partial/unscored and zero-weight fights retain their coverage treatment, not
+  an independent core block. A lone tank for the night remains unranked with
+  `no second tank to compare with`, even above the coverage threshold.
 
 ### Additive fields
 
@@ -78,11 +85,11 @@ reader: the companion site must accept these fields before this writer ships.
 | `players[name].night` | `unrankedReason: string` | Name-free reason when the raid night is not ranked. |
 
 Part names are `output`, `activity`, `mechanics`, `utility`, `preparation`.
-Fields are omitted when their list/reason is empty. Parts themselves retain
+Fields are omitted while the reader flag is off or their list/reason is empty. Parts themselves retain
 `null` for both unavailable and not-built values; `excludedParts` distinguishes
 those states without pretending a missing part has measured coverage.
 `unrankedReason` is `core part not measured: <part>`,
-`no second tank to compare with`, `coverage below ranking minimum`, or
+`no second tank to compare with`, `role varies`, `coverage below ranking minimum`, or
 `not enough measured data`. Ranked rows have no reason. The new fields do not
 change the closed flags lists or admission.
 
