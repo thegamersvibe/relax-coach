@@ -91,7 +91,7 @@ func (b *raidPageBuilder) buildPacks(p *raidPageModel, run fights.Run) {
 		p.BrowseError = "Browse pack not built: temporary fight storage is unavailable. Night and raw uploads are kept."
 		return
 	}
-	in := browse.Input{Result: b.resultInput(run), NightFile: p.NightFile, Engine: Version, AdvancedLogging: run.Advanced, DeathWindowMs: b.c.Scoring.Death.WindowMs, LoadFight: b.pack.load}
+	in := browse.Input{Config: b.c, Result: b.resultInput(run), NightFile: p.NightFile, Engine: Version, AdvancedLogging: run.Advanced, DeathWindowMs: b.c.Scoring.Death.WindowMs, LoadFight: b.pack.load}
 	for _, version := range []int{1, 2} {
 		in.FormatVersion = version
 		pack, err := raidBrowseExtras.Encode(in)

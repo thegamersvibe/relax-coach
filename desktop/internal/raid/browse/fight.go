@@ -3,6 +3,7 @@ package browse
 import (
 	"fmt"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
 	"sort"
 	"strings"
 )
@@ -97,20 +98,13 @@ func fight(in Input, doc document, p publishedFight, f model.Fight, roster []mod
 			}
 		}
 	}
-	for _, n := range in.Result.Scores {
-		for _, s := range n.Fights {
-			if s.FightID != f.ID {
-				continue
-			}
-			if row := rows[n.PlayerID]; row != nil {
-				for _, part := range s.Parts {
-					if part.Name == "activity" && part.Tenths.Present {
-						if value, ok := part.Evidence.Counts["active_ms"]; ok {
-							row.active = value
-						}
-					}
-				}
-			}
+	active, err := score.ActiveTimes(f, in.Config)
+	if err != nil {
+		return nil, nil, fmt.Errorf("browse: %w", err)
+	}
+	for id, value := range active {
+		if value.Present {
+			rows[id].active = value.V
 		}
 	}
 	deaths, err := deathRows(in, doc, f, roster, index, rows, span)

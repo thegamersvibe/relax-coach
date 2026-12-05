@@ -3,6 +3,7 @@
 package browse
 
 import (
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/result"
 )
@@ -13,6 +14,7 @@ type Input struct {
 	// LoadFight replays detached details captured during scoring, one fight at a time.
 	// Nil uses Result.Fights directly. It must return the exact original fight.
 	LoadFight       func(id string) (model.Fight, error)
+	Config          cfg.Config // same snapshot used for scoring; supplies activity timing
 	Result          result.Input
 	NightFile       result.File // exact bytes returned by result.Encode for Result
 	Engine          string
