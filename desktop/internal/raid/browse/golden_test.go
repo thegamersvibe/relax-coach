@@ -98,7 +98,7 @@ func goldenInput(t *testing.T) Input {
 	if err != nil || !bytes.Equal(original, f.Bytes) {
 		t.Fatal("producer differs from R10 golden", err)
 	}
-	return Input{Result: n, NightFile: f, Engine: "1.9.3", AdvancedLogging: true, DeathWindowMs: 10000}
+	return Input{Config: activityConfig(t), Result: n, NightFile: f, Engine: "1.9.3", AdvancedLogging: true, DeathWindowMs: 10000}
 }
 func TestR10GoldenPack(t *testing.T) {
 	in := goldenInput(t)

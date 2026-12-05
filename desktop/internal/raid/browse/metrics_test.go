@@ -82,7 +82,7 @@ func TestMetricsPetsRollupsAndSums(t *testing.T) {
 	}
 }
 
-func TestLongBucketsAndActivityEvidence(t *testing.T) {
+func TestLongBucketsAndActivityFact(t *testing.T) {
 	in := sample(t)
 	f := &in.Result.Fights[0]
 	f.DurationMs = model.Some(1200000)
@@ -90,6 +90,7 @@ func TestLongBucketsAndActivityEvidence(t *testing.T) {
 	for i := int64(0); i <= 1200; i++ {
 		e := f.Events[0]
 		e.TimeMs = f.StartMs + i*1000
+		e.Stream = model.SwingLanded
 		f.Events = append(f.Events, e)
 	}
 	in.Result.Scores = []model.NightScore{{PlayerID: f.Players[0].ID, Fights: []model.FightScore{{FightID: f.ID, PlayerID: f.Players[0].ID, Parts: []model.Part{{Name: "activity", Tenths: model.Some(800), Coverage: 100, Baseline: "role", Evidence: model.Evidence{Text: "Synthetic activity", Counts: map[string]int64{"active_ms": 600000}}}}}}}}
@@ -98,8 +99,8 @@ func TestLongBucketsAndActivityEvidence(t *testing.T) {
 		t.Fatal("resolution", s["buckets"], s["bucketMs"], s["playerBucketMs"])
 	}
 	p := s["players"].([]any)[0].(map[string]any)
-	if p["activeMs"] != float64(600000) {
-		t.Fatal("activity not copied")
+	if p["activeMs"] != float64(1200000) {
+		t.Fatal("activity did not use the interval union independently of score evidence")
 	}
 	if len(p["series"].(map[string]any)["damage"].([]any)) > 240 {
 		t.Fatal("too many player buckets")

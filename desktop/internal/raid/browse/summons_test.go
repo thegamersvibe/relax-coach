@@ -29,7 +29,7 @@ func summonInput(t *testing.T, events []model.Event) (Input, cfg.Config) {
 		t.Fatalf("synthetic segmentation: %v", err)
 	}
 	run := r.Runs[0]
-	in := Input{Result: result.Input{Kind: run.Kind, ConfigVersion: c.Scoring.Version, InstanceID: model.Some(run.InstanceID), Fights: run.Fights, Roster: run.Roster}, Engine: "test-engine", DeathWindowMs: c.Scoring.Death.WindowMs}
+	in := Input{Config: c.Snapshot(), Result: result.Input{Kind: run.Kind, ConfigVersion: c.Scoring.Version, InstanceID: model.Some(run.InstanceID), Fights: run.Fights, Roster: run.Roster}, Engine: "test-engine", DeathWindowMs: c.Scoring.Death.WindowMs}
 	return in, *c
 }
 
