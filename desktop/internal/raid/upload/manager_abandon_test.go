@@ -134,6 +134,7 @@ func TestManagerAbandonsMissingSourceAfterInterruption(t *testing.T) {
 
 func TestManagerAbandonsSupersededRaw(t *testing.T) {
 	m, _, f, in, unblock := heldRawUpload(t)
+	f.interrupt = 0
 	next := rescoredInput(t, in)
 	now := time.Now() // replacement is deliberately not ready to upload yet
 	if err := os.Chtimes(next.Path, now, now); err != nil {
@@ -202,6 +203,7 @@ func TestSupersedeCancelsActiveBehindStoppedJob(t *testing.T) {
 
 func TestManagerAbandonsOnSwitchOff(t *testing.T) {
 	m, c, f, in, unblock := heldRawUpload(t)
+	f.interrupt = 0
 	if err := m.SetEnabled(false); err != nil {
 		t.Fatal(err)
 	}

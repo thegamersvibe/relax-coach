@@ -8,12 +8,14 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"sync"
 	"testing"
+	"testing/iotest"
 	"time"
 )
 
@@ -121,12 +123,20 @@ func (f *rawContractFake) serve(w http.ResponseWriter, r *http.Request) {
 			refuse(409, "KeyAlreadyExists")
 			return
 		}
-		b, err := io.ReadAll(r.Body)
-		if err != nil {
-			f.t.Error(err)
-		}
-		f.puts = append(f.puts, part)
 		interrupt := part == f.interrupt && !f.interrupted
+		b, err := io.ReadAll(r.Body)
+		f.puts = append(f.puts, part)
+		if err != nil {
+			// Cancelling a held PUT can close the connection before its body arrives.
+			// Only the armed interruption may do this; never store a partial body.
+			if interrupt {
+				f.interrupted = true
+			} else {
+				f.t.Error(err)
+			}
+			refuse(503, "unavailable")
+			return
+		}
 		if !interrupt || !f.missingInterruption {
 			f.objects[key] = b
 		}
@@ -391,6 +401,24 @@ func (f *rawContractFake) serve(w http.ResponseWriter, r *http.Request) {
 		refuse(404, "not_found")
 	}
 }
+func TestRawContractInterruptedBodyIsNotStored(t *testing.T) {
+	for _, missing := range []bool{false, true} {
+		t.Run(fmt.Sprintf("missing=%t", missing), func(t *testing.T) {
+			f := &rawContractFake{t: t, keys: []string{"part-0"}, objects: map[string][]byte{},
+				interrupt: 0, corrupt: -1, missingInterruption: missing}
+			body := io.MultiReader(strings.NewReader("partial"), iotest.ErrReader(io.ErrUnexpectedEOF))
+			r := httptest.NewRequest(http.MethodPut, "/storage/part-0", body)
+			r.Header.Set("Content-Type", "application/gzip")
+			r.Header.Set("x-upsert", "false")
+			w := httptest.NewRecorder()
+			f.serve(w, r)
+			if w.Code != http.StatusServiceUnavailable || !f.interrupted || len(f.objects) != 0 || !reflect.DeepEqual(f.puts, []int{0}) {
+				t.Fatalf("interrupted PUT: status=%d interrupted=%v objects=%v puts=%v", w.Code, f.interrupted, f.objects, f.puts)
+			}
+		})
+	}
+}
+
 func containsString(xs []string, want string) bool {
 	for _, x := range xs {
 		if x == want {
