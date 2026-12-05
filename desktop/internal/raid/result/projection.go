@@ -115,14 +115,16 @@ func playerObject(p model.Actor, in Input, fights []model.Fight) object {
 		}
 	}
 	var class any
+	classConflict := false
 	rows := object{}
 	for _, f := range fights {
-		if c := f.Classes[p.ID]; c != "" {
-			class = c
-		}
 		for _, member := range f.Players {
 			if member.ID != p.ID {
 				continue
+			}
+			if c := f.Classes[p.ID]; c != "" {
+				classConflict = classConflict || class != nil && class != c
+				class = c
 			}
 			var fs model.FightScore
 			for _, v := range s.Fights {
@@ -134,6 +136,9 @@ func playerObject(p model.Actor, in Input, fights []model.Fight) object {
 			rows[f.ID] = playerFight(f, p, fs)
 			break
 		}
+	}
+	if classConflict {
+		class = nil
 	}
 	total := object{"score": points(s.Tenths), "coverage": decimal{int64(s.Coverage), 100}}
 	key := "night"
