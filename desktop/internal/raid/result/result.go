@@ -53,7 +53,12 @@ func Encode(in Input) (File, error) {
 	if in.Kind != model.RunRaid && in.Kind != model.RunDungeon {
 		return File{}, fmt.Errorf("result: unknown run kind")
 	}
-	fights := append([]model.Fight{}, in.Fights...)
+	fights := []model.Fight{}
+	for _, f := range in.Fights {
+		if in.Kind != model.RunRaid || len(f.Players) > 0 {
+			fights = append(fights, f)
+		}
+	}
 	sort.SliceStable(fights, func(i, j int) bool { return fights[i].StartMs < fights[j].StartMs })
 	ids := []string{}
 	fightRows := []any{}
@@ -70,7 +75,7 @@ func Encode(in Input) (File, error) {
 	idSum := sha256.Sum256([]byte(strings.Join(ids, "\n")))
 	nightID := hex.EncodeToString(idSum[:])
 	players := object{}
-	for _, p := range in.Roster {
+	for _, p := range in.NightRoster() {
 		players[p.Name] = playerObject(p, in, fights)
 	}
 	kind, prefix := "raid", "night"

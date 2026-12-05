@@ -127,6 +127,11 @@ func attachDeaths(root object, in Input, fights []model.Fight) error {
 		}
 		p, ok := players[d.Player.Name].(object)
 		if !ok {
+			// A fight participant seen only on trash has no night row.
+			// The original roster identity and fight reference were checked above.
+			if in.Kind == model.RunRaid {
+				continue
+			}
 			return fmt.Errorf("result: death references missing player")
 		}
 		row, err := deathObject(d, f)
@@ -142,6 +147,15 @@ func attachDeaths(root object, in Input, fights []model.Fight) error {
 	for _, w := range in.Wipes {
 		if w.FirstDeath < -1 {
 			return fmt.Errorf("result: invalid first death index")
+		}
+		if _, kept := byFight[w.FightID]; !kept && w.FirstDeath == -1 && len(w.Following) == 0 {
+			dropped := false
+			for _, f := range in.Fights {
+				dropped = dropped || f.ID == w.FightID && f.Boss && len(f.Players) == 0
+			}
+			if dropped {
+				continue
+			}
 		}
 		if _, ok := summaries[w.FightID]; ok {
 			return fmt.Errorf("result: duplicate wipe summary")
