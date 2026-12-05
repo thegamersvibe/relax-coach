@@ -21,7 +21,7 @@ import (
 
 type Analysis struct {
 	spans                              []fightSpan
-	offset, length                     int64 // first through last fight line of this run
+	offset, length                     int64 // previous run's end through this run's last fight line
 	NightID, RawHash, Revision         string
 	Bosses, CoverageSum, CoverageCount int64
 	Advanced                           bool
@@ -183,7 +183,11 @@ func analyze(ctx context.Context, raw io.Reader, c cfg.Config, ceiling int64) ([
 		return nil, ErrParseBudget
 	}
 	var out []Analysis
+	var previousEnd int64
 	for i, run := range parsed.Runs {
+		first, length := nightRange(run.Fights)
+		start, end := previousEnd, first+length
+		previousEnd = end
 		if ctx.Err() != nil {
 			return nil, ErrBudget
 		}
@@ -195,7 +199,8 @@ func analyze(ctx context.Context, raw io.Reader, c cfg.Config, ceiling int64) ([
 			continue
 		}
 		a := Analysis{NightID: run.NightID, RawHash: parsed.Source.SHA256, Advanced: run.Advanced, CoverageCount: int64(len(run.Roster)), Bosses: int64(len(v.spans)), spans: v.spans}
-		a.offset, a.length = nightRange(run.Fights)
+		// The gap belongs to the later run, including its zone-in and prelude.
+		a.offset, a.length = start, end-start
 		scores := v.night.Result()
 		if score.Validate(scores) != nil {
 			return nil, ErrProtocol

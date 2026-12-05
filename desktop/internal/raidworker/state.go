@@ -53,7 +53,7 @@ func openState(dir string) (*state, error) {
 		return nil, ErrLocal
 	}
 	for id, f := range s.failures {
-		if !validHash(id) || f.NightID != id || !validFailureReason(f.Reason) || f.Attempts < 1 || f.NextRetry.IsZero() || len(f.DroppedHashes) > maxSources {
+		if !validHash(id) || f.NightID != id || !validFailureReason(f.Reason) || (f.Field != "" && !validDifferenceField(f.Field)) || (f.Reason == ErrTrimDifference.Error() && f.Field == "") || f.Attempts < 1 || f.NextRetry.IsZero() || len(f.DroppedHashes) > maxSources {
 			return nil, ErrLocal
 		}
 		for _, h := range f.DroppedHashes {

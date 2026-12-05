@@ -28,13 +28,13 @@ func (r *spacesReader) Read(p []byte) (int, error) {
 	return len(p), nil
 }
 func TestControlReplyLimitStopsAtOneOverflowByte(t *testing.T) {
-	for _, extra := range []int64{0, 1} {
+	for _, extra := range []int64{0, 1, 4096} {
 		spaces := &spacesReader{}
 		body := io.LimitReader(spaces, maxControlReplyBytes+extra)
 		cl := newClient(configFor(t, "http://127.0.0.1"), testToken)
 		cl.http.Transport = replyLimitTransport{body}
 		err := cl.call(context.Background(), "originals", nil, nil)
-		if (extra == 0 && err != nil) || (extra == 1 && err != ErrProtocol) || spaces.count != maxControlReplyBytes+extra {
+		if (extra == 0 && err != nil) || (extra > 0 && err != ErrProtocol) || spaces.count != maxControlReplyBytes+min(extra, 1) {
 			t.Fatalf("extra=%d read=%d limit=%d err=%v", extra, spaces.count, maxControlReplyBytes, err)
 		}
 	}

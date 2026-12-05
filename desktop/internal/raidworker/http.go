@@ -59,11 +59,18 @@ func (c *client) call(ctx context.Context, path string, body any, out any) error
 		var v struct {
 			Error string `json:"error"`
 		}
+		// The trusted site emits a single string error. encoding/json accepts
+		// duplicate keys (including a partially decoded error on malformed JSON);
+		// this inherited 404 behavior is documented, not hardened in this change.
 		_ = json.Unmarshal(b, &v)
 		switch v.Error {
 		case "not_found":
 			if resp.StatusCode == http.StatusNotFound {
 				return errNotFound
+			}
+		case "upload_conflict":
+			if resp.StatusCode == http.StatusConflict {
+				return errUploadConflict
 			}
 		case "source_limit":
 			if resp.StatusCode == http.StatusConflict {

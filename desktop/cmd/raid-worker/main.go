@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -35,6 +36,10 @@ func command(ctx context.Context, args []string, get func(string) string, out io
 	}
 	c.DryRun = dry
 	_, e = raidworker.Run(ctx, c, out)
+	if errors.Is(e, raidworker.ErrTrimDifference) {
+		fmt.Fprintln(out, e.Error())
+		return 5
+	}
 	switch e {
 	case nil:
 		return 0
@@ -44,7 +49,7 @@ func command(ctx context.Context, args []string, get func(string) string, out io
 	case raidworker.ErrAuth:
 		fmt.Fprintln(out, "worker_auth_refused")
 		return 3
-	case raidworker.ErrMemory, raidworker.ErrIntegrity, raidworker.ErrMismatch, raidworker.ErrMembership, raidworker.ErrProtocol, raidworker.ErrParseBudget, raidworker.ErrPackUnavailable:
+	case raidworker.ErrNightIdentity, raidworker.ErrMemory, raidworker.ErrIntegrity, raidworker.ErrMismatch, raidworker.ErrMembership, raidworker.ErrProtocol, raidworker.ErrParseBudget, raidworker.ErrPackUnavailable:
 		fmt.Fprintln(out, e.Error())
 		return 5
 	default:

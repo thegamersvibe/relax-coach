@@ -268,8 +268,8 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 	if e != nil {
 		return e
 	}
-	if len(runs) != 1 || !runs[0].matches(id) {
-		return ErrMembership
+	if e = trimmedNightEquivalent(best, runs); e != nil {
+		return e
 	}
 	best = runs[0]
 	pack, e := (DirectoryPacks{Dir: conf.PackDir}).Load(best)
@@ -311,6 +311,31 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 	}
 	var started Started
 	e = c.call(ctx, "upload", map[string]any{"action": "start", "receipt": issued.Receipt, "manifest": manifest, "pack": pack.Manifest, "sourceResults": reports}, &started)
+	if e == errUploadConflict {
+		// originals exposes only complete, whole-verified rows. Read it again
+		// after the collision; do not treat an arbitrary conflict as completion.
+		existing, err := c.sources(ctx, id)
+		if err != nil {
+			return err
+		}
+		if !sameSnapshot(issued, existing) {
+			return ErrChanged
+		}
+		for _, source := range existing.Sources {
+			if source.Manifest.RawHash == manifest.RawHash && source.Manifest.RawBytes == manifest.RawBytes {
+				for _, report := range reports {
+					if report.RawHash == manifest.RawHash && report.Status == "verified" {
+						delete(st.pending, manifest.RawHash)
+						if err := st.save(); err != nil {
+							return err
+						}
+						s.Merged++ // already published; no PUT/confirm/finish or manifest rewrite
+						return nil
+					}
+				}
+			}
+		}
+	}
 	if e != nil {
 		if e == ErrSourceLimit || e == ErrChanged {
 			// The site refused before allocation. Do not leave a terminal

@@ -37,14 +37,34 @@ coverage to its old original hashes and unions verified new inputs transactional
 the worker must report the baseline as verified, not as an extra original root.
 
 Every publication writes only the selected night's segment, even when an
-unchanged reference/baseline or a composition equals one input. The bounds are
-physical line offsets from **all** fights belonging to the engine's run: first
-fight line through last fight line, including trash, partial fights, tails and
-all intervening bytes. Source framing outside those bounds is not copied; there
-is no calendar-day heuristic and no whole-reference download fallback. The engine
-is unchanged. Reparse and score that exact segment before selecting its pack;
-require exactly one matching night and fail closed if slicing changes its identity
-(for example, a repeated boss identity numbered across earlier runs).
+unchanged reference/baseline or a composition equals one input. Cut at engine
+**night boundaries**: immediately after the previous run's last fight/tail line,
+or byte zero for the first run, through this run's last fight/tail line. The entire
+intervening gap belongs to the **later** night. Copy every byte in that range:
+zone changes, summons, advanced pet-owner evidence, aura/combatant rows, other
+pre-pull context, trash, partial fights, tails and between-fight bytes. Do not
+select an event allowlist or use a calendar-day heuristic. For later segments,
+prepend the latest governing `COMBAT_LOG_VERSION` header before the boundary,
+recognized by the engine's decoder and copied verbatim. With one file header,
+this is the original opening header. Headers already inside the gap also remain
+verbatim. No engine changes or synthetic context lines are used.
+
+Reparse and score the exact published bytes before selecting their pack. Require
+exactly one matching night and compare the **whole canonical night** with the same
+night scored from the whole reference/composed source. Ignore only top-level
+`contentHash` and `sourceLog`. Any other difference refuses publication **before
+allocation**, with reason `trimmed night differs from source` and the first
+lexicographically differing field in `field`. Dictionary keys use sorted ordinal
+positions, so diagnostics never include player names, fight IDs or field values.
+Name, build, partial flags, ownership, coverage, scores, deaths and all other
+fields are guarded, not a selected subset. The new byte identity still belongs
+to the re-scored segment, never the whole source.
+
+A changed night identity has its own reason, `night identity changes when trimmed`
+(for example, a repeated boss identity numbered across earlier runs). No relabel
+or whole-reference fallback is allowed. A summon outside the retained bounds or
+a final trash pull whose partial state changes at EOF can still fail the full
+comparison; this is an explicit fail-closed limitation, not score loss.
 
 `rawHash` is SHA-256 of the output bytes, `rawBytes` is their length, and
 `nightIds` contains only the published night. Deterministic gzip parts and their
@@ -56,6 +76,13 @@ provenance minimums (`381–383`, `0026_raid_log_store.sql:30–31`). No site ch
 needed for trimming. A later improved composition gets a new output hash; the
 site supersedes the current per-night log projection at `0028:739–742` rather than
 changing the old hash's immutable manifest.
+
+A 409 `upload_conflict` can mean an already-complete input has the exact output
+bytes under different gzip/part descriptors. Refresh the complete-source snapshot
+and require unchanged descriptors plus a locally verified matching output hash
+and raw byte count. Only then settle as already published: clear the journal,
+count one handled merge, and perform no PUT, confirm, finish or manifest rewrite.
+Other conflicts remain failures. This no-op does not rewrite existing provenance.
 
 The remaining gate prevents treating this base as a production-complete merge service:
 
@@ -219,7 +246,9 @@ It cannot predict actual queue contents.
   persist receipts or signed URLs. Reconcile using the existing public finish
   operation, not an invented status/lease route: validated `not_found`, terminal
   mismatch and invalidated source snapshots retire the local entry; transport
-  failures, malformed replies and foreign 404/5xx replies keep it. `retired`
+  failures, ordinary malformed replies and foreign 404/5xx replies keep it. The
+  inherited JSON decoder can accept duplicate `error` keys in a site-shaped 404;
+  that malformed-site-response limitation is documented, not changed here. `retired`
   reports the hash and fixed reason. Definitive `sources_changed`/`source_limit`
   start refusals clear the intent immediately.
   A live incomplete start rebuilds from its recorded night, independently of
@@ -232,12 +261,21 @@ It cannot predict actual queue contents.
   `overdue:true`. Old entries without night metadata can settle or retire but
   cannot rebuild missing uploads; unresolved ones require operator attention.
   Uploads explicitly disable upsert. The worker never deletes Storage objects.
+* Verify-job failures do not stop later verification jobs or independent nights.
+  `verifyFailures` reports the failed raw hash/source and fixed reason; the run
+  remains nonzero. Fatal authentication, local persistence failure and overall
+  cancellation still stop it. Each attempted job uses one job-budget slot.
 * Night failures do not stop independent nights. `failures.json` persists night
-  ID, fixed reason, attempts, dropped source hashes and `nextRetry` in UTC.
-  Backoff starts at one minute, doubles and caps at one hour. Cooling nights
-  spend no job slots; the summary repeats their failure/deadline. Successful
-  publication clears the failure. The first reconciliation may immediately
-  recover an ambiguous start; repeated failed rebuilds honor the same backoff.
+  ID, fixed reason, optional named difference `field`, attempts, dropped source
+  hashes and `nextRetry` in UTC. Backoff starts at one minute and doubles, capped
+  at **one day for changed trimmed identity**, **one hour for every other reason**
+  (including equivalence differences). Cooling nights spend no job slots; the
+  summary repeats their failure/deadline. Successful publication, including an
+  exact-byte no-op, clears the failure. After a complete successful waiting-page
+  traversal, prune failures for absent nights unless a live publication journal
+  still needs their retry deadline. Never infer absence from an incomplete page
+  traversal or a job-budget exit. The first reconciliation may immediately recover
+  an ambiguous start; repeated failed rebuilds honor the same backoff.
   Fatal authentication, local persistence failure or overall cancellation still
   stops the run. `droppedSources` reports nonmember source/night hashes even if
   too few matches remain for a site start; there is still no drop-only site API.

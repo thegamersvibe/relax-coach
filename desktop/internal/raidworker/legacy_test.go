@@ -55,7 +55,11 @@ func analyzeLegacy(ctx context.Context, raw io.Reader, c cfg.Config) ([]Analysis
 		return nil, e
 	}
 	var out []Analysis
+	var previousEnd int64
 	for _, run := range parsed.Runs {
+		first, length := nightRange(run.Fights)
+		start, end := previousEnd, first+length
+		previousEnd = end
 		if ctx.Err() != nil {
 			return nil, ErrBudget
 		}
@@ -66,7 +70,7 @@ func analyzeLegacy(ctx context.Context, raw io.Reader, c cfg.Config) ([]Analysis
 			return nil, ErrParseBudget
 		}
 		a := Analysis{NightID: run.NightID, RawHash: parsed.Source.SHA256, Advanced: run.Advanced, CoverageCount: int64(len(run.Roster))}
-		a.offset, a.length = nightRange(run.Fights)
+		a.offset, a.length = start, end-start
 		var deaths []model.Death
 		var wipes []model.Wipe
 		for _, f := range run.Fights {

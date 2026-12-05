@@ -25,7 +25,14 @@ type RetiredPublication struct {
 	Reason  string `json:"reason"`
 }
 
+type VerifyFailure struct {
+	RawHash string `json:"rawHash,omitempty"`
+	Source  string `json:"source,omitempty"`
+	Reason  string `json:"reason"`
+}
+
 type Summary struct {
+	VerifyFailures []VerifyFailure      `json:"verifyFailures,omitempty"`
 	Retired        []RetiredPublication `json:"retired,omitempty"`
 	Failures       []NightFailure       `json:"failures,omitempty"`
 	DroppedSources []DroppedSource      `json:"droppedSources,omitempty"`
@@ -202,7 +209,28 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 			jobs++
 			bad, e := cl.verify(ctx, j)
 			if e != nil {
-				return s, e
+				if e == ErrAuth || e == ErrLocal {
+					return s, e
+				}
+				if ctx.Err() != nil {
+					return s, ErrBudget
+				}
+				failure := VerifyFailure{Reason: ErrRetry.Error()}
+				if validFailureReason(e.Error()) {
+					failure.Reason = e.Error()
+				}
+				if validHash(j.RawHash) {
+					failure.RawHash = j.RawHash
+				}
+				if j.Source == "single" || j.Source == "merged" {
+					failure.Source = j.Source
+				}
+				s.VerifyFailures = append(s.VerifyFailures, failure)
+				s.Deferred++
+				if runErr == nil {
+					runErr = e
+				}
+				continue
 			}
 			if bad {
 				s.Mismatched++
@@ -219,6 +247,12 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 		after = *page.Next
 	}
 	after = ""
+	// Absence is authoritative only after every waiting page was read. Track
+	// existing failures, not an unbounded set of historical candidate IDs.
+	unseen := map[string]bool{}
+	for id := range st.failures {
+		unseen[id] = true
+	}
 	for {
 		path := "waiting"
 		if after != "" {
@@ -235,6 +269,10 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 			return s, ErrProtocol
 		}
 		for _, id := range waiting.Nights {
+			if !validHash(id) {
+				return s, ErrProtocol
+			}
+			delete(unseen, id)
 			if attempted[id] {
 				continue
 			}
@@ -280,6 +318,19 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 			return s, ErrProtocol
 		}
 		after = *waiting.Next
+	}
+	// Live journal recovery remains actionable even outside waiting, so retain
+	// its retry deadline. Retire only absent nights with no unfinished intent.
+	for _, entry := range st.pending {
+		delete(unseen, entry.NightID)
+	}
+	if len(unseen) > 0 {
+		for id := range unseen {
+			delete(st.failures, id)
+		}
+		if e := st.saveFailures(); e != nil {
+			return s, e
+		}
 	}
 	return s, runErr
 }

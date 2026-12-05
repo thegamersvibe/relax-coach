@@ -1,6 +1,9 @@
 package raidworker
 
-import "time"
+import (
+	"errors"
+	"time"
+)
 
 type DroppedSource struct {
 	NightID string `json:"nightId"`
@@ -10,12 +13,13 @@ type DroppedSource struct {
 type NightFailure struct {
 	NightID       string    `json:"nightId"`
 	Reason        string    `json:"reason"`
+	Field         string    `json:"field,omitempty"`
 	Attempts      int       `json:"attempts"`
 	NextRetry     time.Time `json:"nextRetry"`
 	DroppedHashes []string  `json:"droppedHashes,omitempty"`
 }
 
-var failureReasons = []error{ErrConfig, ErrProtocol, ErrTransfer, ErrIntegrity, ErrRetry, ErrChanged, ErrMismatch, ErrBudget, ErrPackUnavailable, ErrMemory, ErrParseBudget, ErrMembership, errPartsPending, errNotFound}
+var failureReasons = []error{ErrConfig, ErrProtocol, ErrTransfer, ErrIntegrity, ErrRetry, ErrChanged, ErrMismatch, ErrBudget, ErrPackUnavailable, ErrMemory, ErrParseBudget, ErrMembership, ErrNightIdentity, ErrTrimDifference, errUploadConflict, errPartsPending, errNotFound}
 
 func validFailureReason(reason string) bool {
 	for _, e := range failureReasons {
@@ -30,20 +34,29 @@ func (s *state) failNight(id string, err error, drops []DroppedSource) (NightFai
 	f := s.failures[id]
 	f.NightID, f.Reason = id, ErrRetry.Error()
 	for _, allowed := range failureReasons {
-		if err == allowed {
+		if errors.Is(err, allowed) {
 			f.Reason = allowed.Error()
 			break
 		}
 	}
+	f.Field = ""
+	var difference *trimDifference
+	if errors.As(err, &difference) {
+		f.Field = difference.Field
+	}
 	if f.Attempts < 1_000_000 {
 		f.Attempts++
 	}
+	cap := time.Hour
+	if f.Reason == ErrNightIdentity.Error() {
+		cap = 24 * time.Hour
+	}
 	delay := time.Minute
-	for i := 1; i < f.Attempts && delay < time.Hour; i++ {
+	for i := 1; i < f.Attempts && delay < cap; i++ {
 		delay *= 2
 	}
-	if delay > time.Hour {
-		delay = time.Hour
+	if delay > cap {
+		delay = cap
 	}
 	f.NextRetry = time.Now().UTC().Add(delay)
 	f.DroppedHashes = nil

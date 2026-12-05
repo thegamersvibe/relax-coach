@@ -14,9 +14,8 @@ import (
 	"time"
 )
 
-// Keep only the invented night's first through last fight line, independently
-// of the worker's range extraction. These fixtures have no surrounding trash.
-func syntheticNightSegment(t *testing.T, raw []byte) []byte {
+// Fight-only helper for independently composing the invented fixture body.
+func syntheticFightSegment(t *testing.T, raw []byte) []byte {
 	t.Helper()
 	start := bytes.Index(raw, []byte("  ENCOUNTER_START,"))
 	end := bytes.LastIndex(raw, []byte("  ENCOUNTER_END,"))
@@ -26,6 +25,28 @@ func syntheticNightSegment(t *testing.T, raw []byte) []byte {
 	start = bytes.LastIndexByte(raw[:start], '\n') + 1
 	end += bytes.IndexByte(raw[end:], '\n') + 1
 	return raw[start:end]
+}
+
+// R2 bounds include the file/gap prelude, not only the encounter body.
+func syntheticNightSegment(t *testing.T, raw []byte) []byte {
+	t.Helper()
+	end := bytes.LastIndex(raw, []byte("  ENCOUNTER_END,"))
+	if end < 0 {
+		t.Fatal("missing fixture end")
+	}
+	return raw[:end+bytes.IndexByte(raw[end:], '\n')+1]
+}
+func laterNightSegment(t *testing.T, previous, current []byte) []byte {
+	t.Helper()
+	header := previous[:bytes.IndexByte(previous, '\n')+1]
+	gap := previous[len(syntheticNightSegment(t, previous)):]
+	return bytes.Join([][]byte{header, gap, syntheticNightSegment(t, current)}, nil)
+}
+func outputWithFrame(t *testing.T, frame, complete []byte) []byte {
+	t.Helper()
+	body := syntheticFightSegment(t, frame)
+	start := bytes.Index(frame, body)
+	return append(append([]byte{}, frame[:start]...), syntheticFightSegment(t, complete)...)
 }
 
 // The store is shared across nights, just like the site's (raw_hash, source)
@@ -156,7 +177,10 @@ func TestTwoNightReferencePublishesTrimmedOutputsAndResumes(t *testing.T) {
 	for i, f := range []*fakeSite{firstSite, secondSite} {
 		t.Run([]string{"first", "second"}[i], func(t *testing.T) {
 			sharedNightSource(t, f, shared, ids)
-			want := syntheticNightSegment(t, [][]byte{first, second}[i])
+			want := syntheticNightSegment(t, first)
+			if i == 1 {
+				want = laterNightSegment(t, first, second)
+			}
 			c := outputConfig(t, f, store, want)
 			f.failAt = "put"
 			if _, err := Run(context.Background(), c, io.Discard); err == nil {
@@ -173,9 +197,9 @@ func TestTwoNightReferencePublishesTrimmedOutputsAndResumes(t *testing.T) {
 			if err != nil || s.Merged != 1 || f.starts != 1 || f.puts != 3 || !reflect.DeepEqual(firstManifest, f.manifest) {
 				t.Fatalf("non-deterministic or non-resumable trimmed publication: %+v %v starts=%d puts=%d", s, err, f.starts, f.puts)
 			}
-			foreign := []byte("1/3/2026")
+			foreign := []byte("Player-999-FA002ABC")
 			if i == 1 {
-				foreign = []byte("1/2/2026")
+				foreign = []byte("Player-999-FA001ABC")
 			}
 			assertNightOutput(t, f, want, foreign, []string{sum(shared), f.sources[1].Manifest.RawHash})
 			st, err = openState(c.StateDir)
@@ -201,7 +225,10 @@ func TestTwoNightOutputsGrowUnderNewHashesAndSupersede(t *testing.T) {
 	store := newNightOutputStore()
 	for i, f := range sites {
 		sharedNightSource(t, f, shared, ids)
-		want := syntheticNightSegment(t, [][]byte{first, second}[i])
+		want := syntheticNightSegment(t, first)
+		if i == 1 {
+			want = laterNightSegment(t, first, second)
+		}
 		c := outputConfig(t, f, store, want)
 		s, err := Run(context.Background(), c, io.Discard)
 		if err != nil || s.Merged != 1 {
@@ -216,23 +243,24 @@ func TestTwoNightOutputsGrowUnderNewHashesAndSupersede(t *testing.T) {
 		baseline := unzipForTest(t, previous.blobs["/put/raw/read"])
 		incoming := shiftedLog(t, syntheticLog(t, false, true, true), 2*time.Second)
 		want := syntheticLog(t, true, true, true)
-		foreign := []byte("1/3/2026")
+		foreign := []byte("Player-999-FA002ABC")
 		if i == 1 {
 			incoming, want = secondNightLog(t, incoming), secondNightLog(t, want)
-			foreign = []byte("1/2/2026")
+			foreign = []byte("Player-999-FA001ABC")
 		}
 		grown := newFakeSite(t, baseline, incoming)
 		// Retention has removed the original rows: the last published segment
 		// is now the required baseline, carrying both original roots.
 		grown.sources[0].Role = "baseline"
 		grown.sources[0].Coverage = append([]string{}, previous.coverage...)
-		c := outputConfig(t, grown, store, syntheticNightSegment(t, want))
+		want = outputWithFrame(t, baseline, want)
+		c := outputConfig(t, grown, store, want)
 		s, err := Run(context.Background(), c, io.Discard)
 		if err != nil || s.Merged != 1 || s.Fallbacks != 0 || grown.night != previous.night {
 			t.Fatalf("grown night %d: %+v %v", i, s, err)
 		}
 		roots := append(append([]string{}, previous.coverage...), sum(incoming))
-		assertNightOutput(t, grown, syntheticNightSegment(t, want), foreign, roots)
+		assertNightOutput(t, grown, want, foreign, roots)
 		newHash := grown.manifest.RawHash
 		if newHash == oldHash || store.current[grown.night] != newHash || !reflect.DeepEqual(store.superseded[grown.night], []string{oldHash}) {
 			t.Fatal("growth did not publish new bytes and supersede the previous night pointer")
@@ -264,16 +292,26 @@ func TestNightOutputKeepsTrashPartialAndTailLines(t *testing.T) {
 	leading := shiftedLog(t, swing, -30500*time.Millisecond)
 	tail := shiftedLog(t, swing, 31*time.Second)
 	trailing := shiftedLog(t, swing, 59*time.Second)
-	core := syntheticNightSegment(t, raw)
+	core := syntheticFightSegment(t, raw)
 	want := append(append(append(append([]byte{}, leading...), core...), tail...), trailing...)
 	raw = bytes.Replace(raw, core, want, 1)
+	want = append(append([]byte{}, raw[:bytes.Index(raw, leading)]...), want...)
 	f := newFakeSite(t, raw, syntheticLog(t, false, false))
-	c := outputConfig(t, f, newNightOutputStore(), want)
-	s, err := Run(context.Background(), c, io.Discard)
-	if err != nil || s.Merged != 1 {
-		t.Fatalf("night boundary dropped trash/partial/tail: %+v %v", s, err)
+	whole, err := Analyze(context.Background(), bytes.NewReader(raw), rules(t))
+	if err != nil || len(whole) != 1 {
+		t.Fatal(err)
 	}
-	assertNightOutput(t, f, want, []byte("Synthetic Town"), []string{sum(raw), f.sources[1].Manifest.RawHash})
+	got, _ := trimAndAnalyze(t, raw, whole[0])
+	if !bytes.Equal(got, want) {
+		t.Fatal("night boundary dropped trash/partial/tail bytes")
+	}
+	// EOF makes the final trash pull partial, unlike the whole source's later
+	// zone-out. Preserve the bytes, but never publish that changed score.
+	c := mergeConfig(t, f)
+	s, err := Run(context.Background(), c, io.Discard)
+	if s.Merged != 0 || f.starts != 0 || err == nil || err.Error() != "trimmed night differs from source: fights[2].partial" {
+		t.Fatalf("changed trailing partial state was published: %+v %v", s, err)
+	}
 }
 
 func TestUnchangedMultiNightBaselineStillTrims(t *testing.T) {
@@ -305,7 +343,7 @@ func TestCompositionEqualToInputStillPublishesOnlyNight(t *testing.T) {
 	if err != nil || s.Merged != 1 || s.Fallbacks != 0 || f.manifest.RawHash == sum(complete) {
 		t.Fatalf("input-equal composition fell back to whole input: %+v %v", s, err)
 	}
-	assertNightOutput(t, f, want, []byte("COMBAT_LOG_VERSION"), append(old, sum(complete)))
+	assertNightOutput(t, f, want, []byte("Synthetic Town"), append(old, sum(complete)))
 }
 
 func TestTrimmedOutputRefusesChangedNightIdentity(t *testing.T) {
@@ -325,7 +363,7 @@ func TestTrimmedOutputRefusesChangedNightIdentity(t *testing.T) {
 	f.blobs["/source/1"] = z[0]
 	f.sources[1] = Source{Role: "input", Coverage: []string{m.RawHash}, Manifest: m, Parts: []Download{{Object: m.Parts[0].Object, Path: "/source/1", SignedURL: f.server.URL + "/source/1"}}}
 	_, err = Run(context.Background(), mergeConfig(t, f), io.Discard)
-	if err != ErrMembership || f.starts != 0 {
+	if err != ErrNightIdentity || f.starts != 0 {
 		t.Fatalf("changed segment identity was published: %v starts=%d", err, f.starts)
 	}
 }
