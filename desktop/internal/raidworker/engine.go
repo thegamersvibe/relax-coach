@@ -150,6 +150,9 @@ func analyze(ctx context.Context, raw io.Reader, c cfg.Config, ceiling int64) ([
 			projections[s.RunIndex] = v
 		}
 		f := s.Fight
+		if len(f.Players) == 0 {
+			return nil
+		}
 		d, w, _, err := death.Review(f, s.Run.EndMs, c)
 		if err != nil {
 			return ErrProtocol
@@ -198,7 +201,7 @@ func analyze(ctx context.Context, raw io.Reader, c cfg.Config, ceiling int64) ([
 		if v == nil || len(v.spans) == 0 {
 			continue
 		}
-		a := Analysis{NightID: run.NightID, RawHash: parsed.Source.SHA256, Advanced: run.Advanced, CoverageCount: int64(len(run.Roster)), Bosses: int64(len(v.spans)), spans: v.spans}
+		a := Analysis{RawHash: parsed.Source.SHA256, Advanced: run.Advanced, Bosses: int64(len(v.spans)), spans: v.spans}
 		// The gap belongs to the later run, including its zone-in and prelude.
 		a.offset, a.length = start, end-start
 		scores := v.night.Result()
@@ -232,12 +235,15 @@ func analyze(ctx context.Context, raw io.Reader, c cfg.Config, ceiling int64) ([
 			return nil, ErrProtocol
 		}
 		var h struct {
-			ContentHash string `json:"contentHash"`
+			ContentHash string                     `json:"contentHash"`
+			NightID     string                     `json:"nightId"`
+			Players     map[string]json.RawMessage `json:"players"`
 		}
-		if json.Unmarshal(a.Night.Bytes, &h) != nil || !validHash(h.ContentHash) {
+		if json.Unmarshal(a.Night.Bytes, &h) != nil || !validHash(h.ContentHash) || !validHash(h.NightID) {
 			return nil, ErrProtocol
 		}
-		a.Revision = h.ContentHash
+		a.Revision, a.NightID = h.ContentHash, h.NightID
+		a.CoverageCount = int64(len(h.Players))
 		out = append(out, a)
 	}
 	if e = m.check(0); e != nil {

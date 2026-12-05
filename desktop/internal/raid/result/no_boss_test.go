@@ -11,6 +11,7 @@ import (
 
 func TestEncodeRequiresCompleteBossFight(t *testing.T) {
 	complete := model.Fight{ID: "complete", Boss: true, EncounterID: 42, StartMs: 1000, EndMs: 61000, DurationMs: model.Some(60000), Success: model.Some(1)}
+	complete.Players = []model.Actor{{ID: "Player-fixture-member", Name: "InventedMember-Example"}}
 	wipe := complete
 	wipe.Success = model.Some(0)
 	partial := complete

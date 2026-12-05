@@ -12,6 +12,7 @@ import (
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/fixture"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 )
 
 func raidOpeningFixture(t *testing.T) (string, *App, *nativeBridge) {
@@ -24,6 +25,14 @@ func raidOpeningFixture(t *testing.T) (string, *App, *nativeBridge) {
 	return game, a, b
 }
 
+// An unmeasured group member keeps publication fixtures about publication,
+// rather than accidentally modelling a fight with no participants or logger.
+func raidFixtureMemberCast() []fixture.Field {
+	member := model.Actor{ID: "Player-999-FA001ABC", Name: "Alia-PvP-EU", Flags: 0x514}
+	fields := append(fixture.Actor(member), fixture.Actor(model.Actor{})...)
+	return append(fields, "123", fixture.Text("Invented Group Cast"), "0x1")
+}
+
 func raidOpeningLog(t *testing.T, path string, instances ...int64) {
 	t.Helper()
 	var raw bytes.Buffer
@@ -31,6 +40,7 @@ func raidOpeningLog(t *testing.T, path string, instances ...int64) {
 	for _, instance := range instances {
 		fixture.Write(&raw, at, 3, "ZONE_CHANGE", fixture.Number(instance), fixture.Text("Training Instance"), fixture.Number(1))
 		fixture.Write(&raw, at, 3, "ENCOUNTER_START", fixture.Number(42), fixture.Text("Training Colossus"), fixture.Number(1), fixture.Number(10), fixture.Number(instance))
+		fixture.Write(&raw, at.Add(time.Second), 3, "SPELL_CAST_SUCCESS", raidFixtureMemberCast()...)
 		at = at.Add(time.Minute)
 		fixture.Write(&raw, at, 3, "ENCOUNTER_END", fixture.Number(42), fixture.Text("Training Colossus"), fixture.Number(1), fixture.Number(10), fixture.Number(1), fixture.Number(60000))
 		at = at.Add(time.Minute)

@@ -69,10 +69,20 @@ func TestRaidLabelRequiresAdmittedBoss(t *testing.T) {
 						t.Errorf("listed=%v", r.Listed)
 					}
 					if detail {
-						// Trash eligibility is independent of the page label. Do not drop its rows.
+						// Standalone trash eligibility is independent of the page label.
+						standalone := admissionReviewRows(r.Fights[:1], c)
+						if standalone[r.Fights[0].ID] != tc.count {
+							t.Fatal("standalone trash lost admitted members")
+						}
+						// A raid night publishes only its boss participants; non-raids
+						// still retain every eligible trash participant.
+						wantTrash := tc.count
+						if want == model.RunRaid && boss == "unadmitted" {
+							wantTrash = 5
+						}
 						rows := admissionReviewRows(r.Fights, c)
-						if rows[r.Fights[0].ID] != tc.count {
-							t.Errorf("trash rows=%d want=%d", rows[r.Fights[0].ID], tc.count)
+						if rows[r.Fights[0].ID] != wantTrash {
+							t.Errorf("trash rows=%d want=%d", rows[r.Fights[0].ID], wantTrash)
 						}
 						for _, p := range score.Score(r.Fights, nil, nil, c) {
 							if want != model.RunRaid && p.Rank.Present {
