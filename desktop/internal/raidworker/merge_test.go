@@ -2,6 +2,7 @@ package raidworker
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -14,35 +15,45 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
+// fakeSite mirrors the public version-1 worker surface at site #7, 3ab6f54.
+// Database-only proof and terminal fields stay server-side.
 type fakeSite struct {
-	reviseBaseline         bool
-	sourceCalls            int
-	coverage               []string
-	mu                     sync.Mutex
-	server                 *httptest.Server
-	sources                []Source
-	blobs                  map[string][]byte
-	night, expected        string
-	ready                  bool
-	starts, finishes, puts int
-	started                bool
-	confirmed              map[string]bool
-	uploaded               map[string]bool
-	reports                []SourceResult
-	failAt                 string
-	failed                 bool
-	requireVerify          bool
-	verifying              bool
-	whole                  bool
-	revision               string
-	manifest               Manifest
+	verifiedRawHash          string
+	terminalStatus           map[string]string
+	terminalAt               map[string]time.Time
+	evaluations              map[string]map[string]string
+	candidates, waitingAfter []string
+	sourceLimitAt            string
+	limitReplies             int
+	reviseBaseline           bool
+	sourceCalls              int
+	coverage                 []string
+	mu                       sync.Mutex
+	server                   *httptest.Server
+	sources                  []Source
+	blobs                    map[string][]byte
+	night, expected          string
+	ready                    bool
+	starts, finishes, puts   int
+	started                  bool
+	confirmed                map[string]bool
+	uploaded                 map[string]bool
+	reports                  []SourceResult
+	failAt                   string
+	failed                   bool
+	requireVerify            bool
+	verifying                bool
+	whole                    bool
+	revision                 string
+	manifest                 Manifest
 }
 
 func newFakeSite(t *testing.T, raws ...[]byte) *fakeSite {
 	t.Helper()
-	f := &fakeSite{blobs: map[string][]byte{}, ready: true, confirmed: map[string]bool{}, uploaded: map[string]bool{}}
+	f := &fakeSite{terminalStatus: map[string]string{}, terminalAt: map[string]time.Time{}, evaluations: map[string]map[string]string{}, blobs: map[string][]byte{}, ready: true, confirmed: map[string]bool{}, uploaded: map[string]bool{}}
 	analyses, e := Analyze(context.Background(), bytes.NewReader(raws[0]), rules(t))
 	if e != nil || len(analyses) != 1 {
 		t.Fatal(e)
@@ -98,16 +109,42 @@ func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.HasSuffix(r.URL.Path, "waiting") {
-		n := []string{}
-		if f.ready {
-			n = append(n, f.night)
+		after := r.URL.Query().Get("after")
+		f.waitingAfter = append(f.waitingAfter, after)
+		candidates := append([]string{}, f.candidates...)
+		if len(candidates) == 0 {
+			candidates = []string{f.night}
 		}
-		f.respond(w, "waiting", map[string]any{"nights": n, "next": nil})
+		sort.Strings(candidates)
+		page := []string{}
+		for _, id := range candidates {
+			if id > after {
+				page = append(page, id)
+				if len(page) == 101 {
+					break
+				}
+			}
+		}
+		var next *string
+		if len(page) > 100 {
+			next = &page[99]
+			page = page[:100]
+		}
+		n := []string{}
+		for _, id := range page {
+			if id == f.night && f.ready && len(f.sources) <= 201 {
+				n = append(n, id)
+			}
+		}
+		f.respond(w, "waiting", map[string]any{"nights": n, "next": next})
 		return
 	}
 	var body map[string]json.RawMessage
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	if strings.HasSuffix(r.URL.Path, "originals") {
+		if f.sourceLimit(w, "sources") {
+			return
+		}
 		receipt := "test-receipt"
 		if f.reviseBaseline {
 			f.sourceCalls++
@@ -121,6 +158,28 @@ func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	var action string
 	_ = json.Unmarshal(body["action"], &action)
+	fields := map[string][]string{
+		"verify_jobs":   {"action", "after"},
+		"verify_source": {"action", "rawHash", "source"},
+		"verify_result": {"action", "receipt", "observedRawHash", "observedRawBytes"},
+		"start":         {"action", "receipt", "manifest", "pack", "sourceResults"},
+		"confirm":       {"action", "rawHash", "target", "part"},
+		"finish":        {"action", "rawHash"},
+	}[action]
+	allowed := map[string]bool{}
+	for _, k := range fields {
+		allowed[k] = true
+	}
+	for k := range body {
+		if !allowed[k] {
+			w.WriteHeader(400)
+			return
+		}
+	}
+	if action != "verify_jobs" && len(body) != len(fields) {
+		w.WriteHeader(400)
+		return
+	}
 	switch action {
 	case "verify_jobs":
 		jobs := []Job{}
@@ -129,12 +188,36 @@ func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		f.respond(w, "verify_jobs", map[string]any{"jobs": jobs, "next": nil})
 	case "verify_source":
+		if !f.verifying {
+			w.WriteHeader(409)
+			_, _ = io.WriteString(w, `{"error":"not_ready"}`)
+			return
+		}
 		f.respond(w, "verify_source", Source{Manifest: f.manifest, Parts: []Download{{Object: f.manifest.Parts[0].Object, Path: "/put/raw", SignedURL: f.server.URL + "/put/raw/read"}}, Receipt: "verify-receipt"})
 	case "verify_result":
+		var hash, receipt string
+		var count int64
+		_ = json.Unmarshal(body["observedRawHash"], &hash)
+		_ = json.Unmarshal(body["observedRawBytes"], &count)
+		_ = json.Unmarshal(body["receipt"], &receipt)
+		if !f.verifying || receipt != "verify-receipt" {
+			w.WriteHeader(409)
+			_, _ = io.WriteString(w, `{"error":"sources_changed"}`)
+			return
+		}
 		f.verifying = false
+		if hash != f.manifest.RawHash || count != f.manifest.RawBytes {
+			f.terminal(f.manifest.RawHash, "raw_hash_mismatch")
+			w.WriteHeader(409)
+			_, _ = io.WriteString(w, `{"error":"raw_hash_mismatch"}`)
+			return
+		}
 		f.whole = true
-		f.respond(w, "verify_result", map[string]any{"status": "pending", "wholeFile": "verified"})
+		f.respond(w, "verify_result", map[string]any{"rawHash": f.manifest.RawHash, "status": "pending", "wholeFile": "verified"})
 	case "start":
+		if f.sourceLimit(w, "start") {
+			return
+		}
 		if f.reviseBaseline {
 			var receipt string
 			json.Unmarshal(body["receipt"], &receipt)
@@ -146,12 +229,13 @@ func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		_ = json.Unmarshal(body["manifest"], &f.manifest)
 		_ = json.Unmarshal(body["sourceResults"], &f.reports)
-		if f.manifest.RawHash != f.expected {
+		if f.manifest.validate() != nil || f.manifest.RawHash != f.expected || !f.validSourceResults() {
 			w.WriteHeader(400)
 			return
 		}
 		for _, report := range f.reports {
 			if report.Status == "raw_hash_mismatch" {
+				f.terminal(report.RawHash, "raw_hash_mismatch")
 				w.WriteHeader(409)
 				io.WriteString(w, `{"error":"raw_hash_mismatch"}`)
 				f.ready = false
@@ -204,6 +288,12 @@ func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 		f.confirmed[target] = true
 		f.respond(w, "confirm_"+target, map[string]any{"status": "pending"})
 	case "finish":
+		var hash string
+		_ = json.Unmarshal(body["rawHash"], &hash)
+		if hash != f.manifest.RawHash {
+			w.WriteHeader(404)
+			return
+		}
 		if !f.confirmed["raw"] || !f.confirmed["pack"] || !f.uploaded["/put/draft"] {
 			w.WriteHeader(409)
 			io.WriteString(w, `{"error":"parts_pending"}`)
@@ -214,6 +304,42 @@ func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(503)
 			io.WriteString(w, `{"error":"try_again","progress":{"wholeFile":"pending"}}`)
 			return
+		}
+		// Simulate server-side inline proof, then its internal finish RPC gate.
+		// These are deliberately not extra fields accepted from the HTTP caller.
+		if !f.whole {
+			b := f.blobs["/put/raw/read"]
+			z, err := gzip.NewReader(bytes.NewReader(b))
+			if err != nil {
+				w.WriteHeader(400)
+				return
+			}
+			raw, err := io.ReadAll(io.LimitReader(z, f.manifest.RawBytes+1))
+			_ = z.Close()
+			if err != nil || sum(raw) != f.manifest.RawHash || int64(len(raw)) != f.manifest.RawBytes {
+				w.WriteHeader(400)
+				_, _ = io.WriteString(w, `{"error":"raw_hash_mismatch"}`)
+				return
+			}
+			f.whole = true
+		}
+		f.verifiedRawHash = f.manifest.RawHash
+		if !f.whole || f.verifiedRawHash != f.expected {
+			w.WriteHeader(409)
+			return
+		}
+		f.evaluations[f.night] = map[string]string{}
+		for _, report := range f.reports {
+			f.evaluations[f.night][report.RawHash] = report.Status
+		}
+		for _, source := range f.sources {
+			allDropped := source.Role == "input"
+			for _, id := range source.Manifest.NightIDs {
+				allDropped = allDropped && f.evaluations[id][source.Manifest.RawHash] == "dropped"
+			}
+			if allDropped {
+				f.terminal(source.Manifest.RawHash, "dropped")
+			}
 		}
 		roots := map[string]bool{}
 		for _, r := range f.reports {
@@ -241,6 +367,50 @@ func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 	default:
 		w.WriteHeader(400)
 	}
+}
+func (f *fakeSite) terminal(hash, status string) {
+	f.terminalStatus[hash] = status
+	if f.terminalAt[hash].IsZero() {
+		f.terminalAt[hash] = time.Now()
+	}
+}
+func (f *fakeSite) validSourceResults() bool {
+	if len(f.reports) != len(f.sources) || len(f.reports) > 201 {
+		return false
+	}
+	seen := map[string]bool{}
+	verified, mismatch := 0, false
+	for _, r := range f.reports {
+		if seen[r.RawHash] {
+			return false
+		}
+		seen[r.RawHash] = true
+		switch r.Status {
+		case "verified":
+			verified++
+		case "raw_hash_mismatch":
+			mismatch = true
+		case "dropped":
+		default:
+			return false
+		}
+	}
+	for _, source := range f.sources {
+		if !seen[source.Manifest.RawHash] {
+			return false
+		}
+	}
+	return verified >= 2 || mismatch
+}
+func (f *fakeSite) sourceLimit(w http.ResponseWriter, stage string) bool {
+	if len(f.sources) <= 201 && f.sourceLimitAt != stage {
+		return false
+	}
+	f.limitReplies++
+	f.ready = false // subsequent waiting discovery omits the over-cap night
+	w.WriteHeader(409)
+	_, _ = io.WriteString(w, `{"error":"source_limit"}`)
+	return true
 }
 func (f *fakeSite) respond(w http.ResponseWriter, step string, v any) {
 	if !f.failed && f.failAt == step {

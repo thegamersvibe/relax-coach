@@ -126,7 +126,7 @@ func TestVerifyOnlyObservedMatchAndMismatch(t *testing.T) {
 						w.WriteHeader(409)
 						io.WriteString(w, `{"error":"raw_hash_mismatch"}`)
 					} else {
-						io.WriteString(w, `{"status":"pending","wholeFile":"verified"}`)
+						json.NewEncoder(w).Encode(map[string]any{"rawHash": m.RawHash, "status": "pending", "wholeFile": "verified"})
 					}
 				default:
 					t.Error("unexpected action")

@@ -20,7 +20,7 @@ func (c *client) observe(ctx context.Context, s Source, sink io.Writer) (observa
 	return c.observeRefreshing(ctx, s, sink, nil)
 }
 func (c *client) observeRefreshing(ctx context.Context, s Source, sink io.Writer, refresh func() (Source, error)) (observation, error) {
-	if e := s.Manifest.validate(); e != nil {
+	if e := s.Manifest.validateStored(); e != nil {
 		return observation{}, e
 	}
 	if len(s.Parts) < s.Manifest.PartCount {
@@ -66,7 +66,13 @@ func (c *client) observeRefreshing(ctx context.Context, s Source, sink io.Writer
 		if sink != nil {
 			writers = append(writers, sink)
 		}
-		n, e := io.CopyBuffer(io.MultiWriter(writers...), io.LimitReader(gz, p.RawBytes+1), buf)
+		// Missing legacy part lengths use only the remaining whole-file budget.
+		// Keep declared per-part checks wherever those fields actually exist.
+		cap := s.Manifest.RawBytes - total
+		if p.RawBytes > 0 {
+			cap = min(cap, p.RawBytes)
+		}
+		n, e := io.CopyBuffer(io.MultiWriter(writers...), io.LimitReader(gz, cap+1), buf)
 		// Reading through EOF validates every concatenated member and its CRC.
 		closeErr := gz.Close()
 		body.Close()
@@ -75,7 +81,7 @@ func (c *client) observeRefreshing(ctx context.Context, s Source, sink io.Writer
 		if e != nil || closeErr != nil {
 			return observation{}, ErrIntegrity
 		}
-		if n != p.RawBytes || consumed != p.Bytes || hex.EncodeToString(compressed.Sum(nil)) != p.SHA256 || hex.EncodeToString(raw.Sum(nil)) != p.RawSHA256 {
+		if n > cap || (p.RawBytes > 0 && n != p.RawBytes) || consumed != p.Bytes || hex.EncodeToString(compressed.Sum(nil)) != p.SHA256 || (p.RawSHA256 != "" && hex.EncodeToString(raw.Sum(nil)) != p.RawSHA256) {
 			return observation{}, ErrIntegrity
 		}
 		total += n
@@ -107,9 +113,17 @@ func (c *client) verify(ctx context.Context, j Job) (bool, error) {
 	if e != nil {
 		return false, e
 	}
-	e = c.call(ctx, "upload", map[string]any{"action": "verify_result", "receipt": s.Receipt, "observedRawHash": o.Hash, "observedRawBytes": o.Bytes}, nil)
+	var result struct {
+		RawHash   string `json:"rawHash"`
+		Status    string `json:"status"`
+		WholeFile string `json:"wholeFile"`
+	}
+	e = c.call(ctx, "upload", map[string]any{"action": "verify_result", "receipt": s.Receipt, "observedRawHash": o.Hash, "observedRawBytes": o.Bytes}, &result)
 	if e == ErrMismatch {
 		return true, nil
+	}
+	if e == nil && (result.RawHash != j.RawHash || result.Status != "pending" || result.WholeFile != "verified" || o.Hash != s.Manifest.RawHash || o.Bytes != s.Manifest.RawBytes) {
+		return false, ErrProtocol
 	}
 	return false, e
 }

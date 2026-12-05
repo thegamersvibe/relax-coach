@@ -61,6 +61,10 @@ func (c *client) call(ctx context.Context, path string, body any, out any) error
 		}
 		_ = json.Unmarshal(b, &v)
 		switch v.Error {
+		case "source_limit":
+			if resp.StatusCode == http.StatusConflict {
+				return ErrSourceLimit
+			}
 		case "raw_hash_mismatch":
 			return ErrMismatch
 		case "sources_changed":

@@ -3,7 +3,6 @@ package raidworker
 import (
 	"context"
 	"encoding/json"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -44,7 +43,7 @@ func TestVerifyRefreshesRemainingURLsWithoutCrossingAttempts(t *testing.T) {
 					json.NewEncoder(w).Encode(Source{Manifest: m, Parts: parts, Receipt: "opaque"})
 				} else {
 					reports++
-					io.WriteString(w, `{"status":"pending","wholeFile":"verified"}`)
+					json.NewEncoder(w).Encode(map[string]any{"rawHash": m.RawHash, "status": "pending", "wholeFile": "verified"})
 				}
 			}))
 			defer srv.Close()

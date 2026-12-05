@@ -10,14 +10,15 @@ import (
 )
 
 type Summary struct {
-	Fallbacks  int      `json:"fallbacks,omitempty"`
-	Plan       []string `json:"plan,omitempty"`
-	DryRun     bool     `json:"dry_run"`
-	Verified   int      `json:"verified"`
-	Mismatched int      `json:"mismatched"`
-	Merged     int      `json:"merged"`
-	Deferred   int      `json:"deferred"`
-	Dropped    int      `json:"dropped"`
+	SourceLimited int      `json:"source_limit,omitempty"`
+	Fallbacks     int      `json:"fallbacks,omitempty"`
+	Plan          []string `json:"plan,omitempty"`
+	DryRun        bool     `json:"dry_run"`
+	Verified      int      `json:"verified"`
+	Mismatched    int      `json:"mismatched"`
+	Merged        int      `json:"merged"`
+	Deferred      int      `json:"deferred"`
+	Dropped       int      `json:"dropped"`
 }
 
 func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
@@ -146,6 +147,10 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 			}
 			jobs++
 			if e = cl.mergeReference(ctx, c, st, id, &s); e != nil {
+				if e == ErrSourceLimit {
+					s.SourceLimited++
+					continue
+				}
 				s.Deferred++
 				return s, e
 			}

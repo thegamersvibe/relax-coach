@@ -101,11 +101,12 @@ func (c *client) uploadParts(ctx context.Context, hash, target string, ds []Uplo
 }
 func (c *client) finish(ctx context.Context, hash string) error {
 	var r struct {
-		Status string `json:"status"`
+		RawHash string `json:"rawHash"`
+		Status  string `json:"status"`
 	}
 	e := c.call(ctx, "upload", map[string]any{"action": "finish", "rawHash": hash}, &r)
 	if e == nil {
-		if r.Status != "complete" {
+		if r.RawHash != hash || r.Status != "complete" {
 			return ErrProtocol
 		}
 		return nil
@@ -128,7 +129,7 @@ func (c *client) finish(ctx context.Context, hash string) error {
 	if e = c.call(ctx, "upload", map[string]any{"action": "finish", "rawHash": hash}, &r); e != nil {
 		return e
 	}
-	if r.Status != "complete" {
+	if r.RawHash != hash || r.Status != "complete" {
 		return ErrProtocol
 	}
 	return nil

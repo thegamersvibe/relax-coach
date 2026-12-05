@@ -24,7 +24,7 @@ func (c *client) sources(ctx context.Context, id string) (originals, error) {
 	if e != nil {
 		return o, e
 	}
-	if len(o.Sources) < 2 || len(o.Sources) > 200 || o.Receipt == "" {
+	if len(o.Sources) < 2 || len(o.Sources) > maxSources || o.Receipt == "" {
 		return o, ErrProtocol
 	}
 	seen := map[string]bool{}
@@ -310,6 +310,14 @@ func (c *client) mergeReference(ctx context.Context, conf Config, st *state, id 
 	var started Started
 	e = c.call(ctx, "upload", map[string]any{"action": "start", "receipt": issued.Receipt, "manifest": manifest, "pack": pack.Manifest, "sourceResults": reports}, &started)
 	if e != nil {
+		if e == ErrSourceLimit {
+			// The site refused before allocation. Do not leave a terminal
+			// capacity refusal in the durable publication retry journal.
+			delete(st.pending, manifest.RawHash)
+			if err := st.save(); err != nil {
+				return err
+			}
+		}
 		return e
 	}
 	if started.RawHash != manifest.RawHash {

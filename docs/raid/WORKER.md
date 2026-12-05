@@ -3,15 +3,16 @@
 `desktop/cmd/raid-worker` is a standalone, static-capable Go client for the site's
 `/api/raid-logs/worker/*` contract. It shares the decoder, fight engine, scoring,
 and canonical night writer; it does not import the desktop UI. This branch is
-based on PR #79 (`82e8e838183dee1d1b26c6765edf5b8b34b4cae4`) and uses its
-`fights.Stream` and `score.Night` APIs directly. No additional engine change or
-dependency is introduced by the worker.
+based on main `7931528` (including #79 and #81) and uses `fights.Stream` and
+`score.Night` directly. Site contract: PR #7 at `3ab6f54`. No additional engine
+change or dependency is introduced by the worker.
 
 ## Scope and release gates
 
 Whole-file verification is streaming and usable independently of merging. The
 site owns inline-vs-worker eligibility: the current hybrid contract verifies one
-or two parts inline and queues more than two parts. There is no worker-side size
+or two current-manifest parts inline and queues more than two parts, plus legacy
+stored manifests that lack raw-part proof. There is no worker-side size
 threshold or attempt to steal the site's internal leases.
 
 Initial merges select the reference by exact night identity, advanced logging,
@@ -153,14 +154,34 @@ It cannot predict actual queue contents.
 ## Retry and contract boundaries
 
 * Authenticate through `ping`; page `verify_jobs`, then settle the private pending
-  journal, then page `waiting` and fetch `originals`.
+  journal, then page `waiting` and fetch `originals`. Waiting pages contain up to
+  100 candidate nights before readiness filtering: follow `next` even for an
+  empty `nights` page, stop at `next:null`, and restart at the first page on the
+  next invocation. A cursor is not persisted between polls.
+* Admit at most 201 byte sources, including the mandatory baseline (baseline +
+  200 originals). A 409 `source_limit` is a terminal skip, counted in the
+  `source_limit` summary field; continue to other nights without publication or
+  leaving an allocation refusal in the retry journal. Never truncate a source set.
 * There is **no HTTP worker claim/lease/renew route**. Confirm/finish own the site's
   internal 120-second leases. The local advisory lock only prevents overlapping
   cron invocations on this host; receipt fencing and immutable site keys handle
   remote concurrency.
-* Verify compressed hash/size, every gzip member/CRC, each raw-part hash/size, and
-  ONE SHA-256 over ordered decompressed bytes. Report actual length and hash.
-  Transport failures never become content-mismatch reports.
+* Verify compressed hash/size, every gzip member/CRC, each declared raw-part
+  hash/size, and ONE SHA-256 over ordered decompressed bytes. Verify-only jobs
+  accept legacy omissions without inventing `rawSha256`, `rawBytes` or
+  `partsDigest`. Missing raw-part caps use the remaining declared whole-file
+  budget (at most 2 GiB), plus one overflow byte. Fully populated current
+  manifests still require the exact ordered parts digest and raw-byte sum.
+  Report actual length and hash; transport failures and incomplete capped reads
+  never become whole-file mismatch reports.
+* A successful public verification reply must bind `rawHash`, `status:pending`
+  and `wholeFile:verified`. The public finish request remains `{action,rawHash}`;
+  `verifiedRawHash` is supplied by the site to its internal finish transaction,
+  and `whole_verified` is persisted proof, not a client assertion. Require the
+  matching raw identity and `status:complete` before clearing publication state.
+  Source membership reports still use `dropped`; the site alone sets terminal
+  status/`terminal_at` after every declared night has evaluated a source as
+  unusable. The worker neither supplies nor resets that retention timestamp.
 * Refresh signed sources between parts only after checking all immutable attempt
   keys/descriptors. Changed attempts restart on the next invocation.
 * Start reports every source. Nonmember inputs are `dropped`; a nonmember baseline
