@@ -49,8 +49,23 @@ Open, refresh, night selection and officer comparison share this boundary.
 
 Automatic enqueue requires a linked app with uploads enabled and this action's
 successful `SavedNight` marker. Boss-less, partial-only, dungeon and refused or
-failed publications do not enqueue. All eligible nights for one source enter
-one queue snapshot; one refused night does not block another successful one.
+failed publications do not enqueue. Among the successfully written raid nights,
+ones without an identified logger are skipped. The remaining nights are grouped
+by their exact logger name: only the largest same-logger group enters the single
+queue snapshot for this source. Ties go to the group containing the earliest
+night (by its recorded start time, not the selected page). A refused or skipped
+night does not block eligible nights in the chosen group, and every local save
+is retained.
+
+The site binds one logger and its night IDs to the whole file's raw hash; separate
+uploads for other characters in that same file would collide. Each skipped night
+has its own notice, using the page's existing night date format (`2 Jan 2006`):
+
+- `Night <date> not queued: no logger identified`
+- `Night <date> not queued: logged by a different character than the rest of this log`
+
+These are per-night skips, not a claim that the nights came from different combat
+logs. Queue errors and skip notices are added without replacing any save error.
 Queue persistence stays ordered under the scoring lock. Membership checks,
 quiet waiting, hashing, compression and HTTP remain in the asynchronous worker,
 so a held server cannot hold the page. Queue refusal preserves the saved night,

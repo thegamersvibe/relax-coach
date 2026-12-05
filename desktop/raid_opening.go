@@ -89,7 +89,7 @@ func (b *nativeBridge) raidActionLocked(method, arg string, save []byte) (any, e
 		return renderRaidScreen(raidScreen{Error: "invalid night selection"})
 	}
 	saveErr := saveRaidPages(pages, file)
-	uploadErr := b.queueSavedRaidPages(pages, file)
+	uploadNotices, uploadErr := b.queueSavedRaidPages(pages, file)
 	selection.Path = file.Name()
 	if method == "raidOpen" || method == "raidNight" {
 		a.raidSelection = &selection
@@ -104,6 +104,12 @@ func (b *nativeBridge) raidActionLocked(method, arg string, save []byte) (any, e
 			view.Error += "; "
 		}
 		view.Error += "Guild upload not queued: " + uploadErr.Error()
+	}
+	for _, notice := range uploadNotices {
+		if view.Error != "" {
+			view.Error += "; "
+		}
+		view.Error += notice
 	}
 	for index, p := range pages {
 		view.Nights = append(view.Nights, raidNightChoice{Index: index, Label: fmt.Sprintf("%s — %s", p.Title, p.Date)})
