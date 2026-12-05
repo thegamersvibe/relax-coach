@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const [checkout, revision = 'dd00843bf53603cf18a1fe0af9dec5772ba0c8a8'] = process.argv.slice(2);
+const [checkout, revision = 'HEAD'] = process.argv.slice(2);
 assert.ok(checkout, 'usage: node snapshot-site-schema.mjs SITE_CHECKOUT [COMMIT]');
 const root = resolve(checkout);
 const git = (...args) => execFileSync('git', ['-C', root, ...args]);
@@ -74,6 +74,18 @@ try {
     assert.ok(schema, `${name}: missing format 2`);
     // JSON Schema captures primitive limits/shape, not custom refinements or
     // parseBrowse/parseFight callbacks. The optional live tests retain those.
+    walk(z.toJSONSchema(schema), name);
+  }
+  // These small Zod schemas are the actual count/scalar projections used by
+  // the extra readers. No React or app-side mirror is imported by the generator.
+  const projections = git('ls-tree', '-r', '--name-only', commit, 'src/lib/companion/extras').toString().trim().split('\n').filter((p) => p.endsWith('Limits.ts'));
+  for (const path of projections) {
+    const raw = source(path), filename = path.split('/').at(-1), name = filename.slice(0, -3);
+    sourceSHA256[path] = createHash('sha256').update(raw).digest('hex');
+    writeFileSync(join(dir, filename), raw);
+    const module = await import(pathToFileURL(join(dir, filename)));
+    const schema = module[`${name[0].toUpperCase()}${name.slice(1)}Schema`];
+    assert.ok(schema, `${path}: missing count projection`);
     walk(z.toJSONSchema(schema), name);
   }
   const metadata = JSON.stringify({ sourceCommit: commit, zodVersion, sourceSHA256 }, null, 2);

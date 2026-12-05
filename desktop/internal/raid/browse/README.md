@@ -38,7 +38,7 @@ There is no filesystem, network, UI, upload queue or registration side effect.
 
 Before canonical encoding, `schema.go` checks each base summary, fight slice,
 browse index and manifest against `schema.json`. This field-by-field mirror is
-pinned to site PR #10 commit `dd00843bf53603cf18a1fe0af9dec5772ba0c8a8`
+pinned to the paired site extras commit `baebfaea3534ebcbf1feaaf91008c2519fe0ce3a`
 (`browsePack.ts`, `raidLogManifest.ts`, `nightVocabulary.ts`). Input checks also
 bound clocks before subtraction and amounts before aggregation. Any violation
 returns a zero pack and `ErrSchema` naming the field; no invalid number is clamped
@@ -56,7 +56,7 @@ Default `go test` needs neither Node nor a site checkout. The checked-in
 `testdata/site-schema.snapshot.json` is generated from the pinned site's actual
 Zod schemas, independently of `schema.json`; it records the source commit, source
 SHA-256 hashes and locked Zod version. `TestSiteSchemaSnapshotMatchesEncoder` and
-`TestSiteSchemaMirror` compare all 143 schema nodes (65 numeric paths), exact
+`TestSiteSchemaMirror` compare base schemas and the enabled extra count projections, exact
 fields, enums, text/array bounds, patterns and optional/nullable flags with the
 encoder. A disagreement fails, rather than silently skipping the reader check.
 
@@ -75,7 +75,7 @@ To regenerate the **site limits snapshot**, use Node 26 and a site checkout with
 its locked dependencies already installed. From `desktop`:
 
 ```sh
-node internal/raid/browse/testdata/snapshot-site-schema.mjs "$SITE_CHECKOUT" dd00843bf53603cf18a1fe0af9dec5772ba0c8a8 > internal/raid/browse/testdata/site-schema.snapshot.json
+node internal/raid/browse/testdata/snapshot-site-schema.mjs "$SITE_CHECKOUT" baebfaea3534ebcbf1feaaf91008c2519fe0ce3a > internal/raid/browse/testdata/site-schema.snapshot.json
 go test ./internal/raid/browse -run '^TestSiteSchemaSnapshotMatchesEncoder$'
 ```
 
@@ -87,7 +87,18 @@ The snapshot captures field shape/limits, **not** custom Zod refinements or
 a read-only tree of the pinned source with its existing Zod dependency to run
 those real-reader checks as well. Without it, tests log the live-reader skip and
 still perform the snapshot checks. Extra payload semantics remain the individual
-extension writer's responsibility; base objects and extra descriptors are covered.
+extension writer's responsibility; base objects, descriptors and the real Zod
+`*LimitsSchema` count/scalar projections are covered. The generator discovers
+those projections from the pinned commit. `validate.go` applies the mirrored
+`schema.json` limits to actual extra output; contextual relationships are tested
+separately from primitive caps.
+
+Auras allow at most 2,000 spells, 30 enemies, 40 players, 2,000 auras per player
+(and no more than the spell table), 320 consumable cells, 2,000 raid-buff rows and
+40 missing-player indices per row. Forty players is a per-fight render budget,
+not a new limit on the night roster or base pack. These new overflows refuse the
+whole extra; existing top-40 enemy-aura selection and omission of interval detail
+above 60 spans are unchanged.
 
 ## Death selection and current format limitations
 

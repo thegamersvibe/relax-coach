@@ -264,5 +264,8 @@ func (w Auras) fight(n Night, f model.Fight) (object, error) {
 		enemyRows = append(enemyRows, object{"name": enemies[id], "auras": rows(id, true)})
 	}
 	consumables, raidBuffs := w.coverage(f, n, players, spellIndex)
+	if err := validateAuraCounts(spells, players, enemyRows, consumables, raidBuffs); err != nil {
+		return nil, err
+	}
 	return object{"kind": "auras", "fightId": f.ID, "durationMs": duration, "spanMs": span, "spells": spells, "players": players, "enemies": enemyRows, "consumables": consumables, "raidBuffs": raidBuffs}, nil
 }

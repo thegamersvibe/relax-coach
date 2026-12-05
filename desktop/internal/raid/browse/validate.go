@@ -10,6 +10,23 @@ import (
 
 const maxSafe = math.MaxInt64 >> 10
 
+// Count the actual output, including derived coverage, before publishing it.
+func validateAuraCounts(spells, players, enemies, consumables, raidBuffs []any) error {
+	playerAuras, missing := 0, 0
+	for _, row := range players {
+		count := len(row.(object)["auras"].([]any))
+		if count > len(spells) {
+			return schemaError("auras.playerAuras", "exceeds spell table length")
+		}
+		playerAuras = max(playerAuras, count)
+	}
+	for _, row := range raidBuffs {
+		missing = max(missing, len(row.(object)["missing"].([]any)))
+	}
+	return validateWire("aurasLimits", object{"spells": len(spells), "players": len(players), "enemies": len(enemies),
+		"playerAuras": playerAuras, "consumables": len(consumables), "raidBuffs": len(raidBuffs), "missing": missing})
+}
+
 func validText(s string) bool {
 	if !utf8.ValidString(s) || s == "" {
 		return false
