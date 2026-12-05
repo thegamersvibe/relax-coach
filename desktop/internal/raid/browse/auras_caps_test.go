@@ -48,7 +48,7 @@ func TestAurasWriterCountCaps(t *testing.T) {
 }
 
 func TestAurasCoverageCaps(t *testing.T) {
-	for _, count := range []int{2000, 2001} {
+	for _, count := range []int{64, 65} {
 		config := AuraConfig{}
 		for i := 0; i < count; i++ {
 			config.RaidBuffs = append(config.RaidBuffs, AuraSpell{SpellID: int64(100000 + i), Name: "Synthetic buff", Category: "class", Evidence: "Synthetic", Ticked: true})
@@ -69,12 +69,12 @@ func TestAurasCoverageCaps(t *testing.T) {
 		if err != nil || len(out) != 1 {
 			t.Fatal("coverage clipping", err)
 		}
-		if (out[0].Value["truncated"] == true) != (count > 2000) {
+		if (out[0].Value["truncated"] == true) != (count > 64) {
 			t.Fatal("wrong coverage truncation flag")
 		}
 		{
 			v := out[0].Value
-			if len(v["consumables"].([]any)) != 320 || len(v["raidBuffs"].([]any)) != 2000 {
+			if len(v["consumables"].([]any)) != 320 || len(v["raidBuffs"].([]any)) != 64 {
 				t.Fatal("coverage lost rows")
 			}
 			if len(v["raidBuffs"].([]any)[0].(object)["missing"].([]any)) != 40 {
@@ -85,7 +85,7 @@ func TestAurasCoverageCaps(t *testing.T) {
 }
 
 func TestAurasProjectedCountCaps(t *testing.T) {
-	for key, cap := range map[string]int{"consumables": 320, "raidBuffs": 2000, "missing": 40} {
+	for key, cap := range map[string]int{"consumables": 320, "raidBuffs": 64, "missing": 40} {
 		for _, count := range []int{cap, cap + 1} {
 			cells, coverage := []any{}, []any{}
 			switch key {
@@ -118,7 +118,7 @@ func TestAurasSiteSnapshotIncludesCountProjection(t *testing.T) {
 }
 
 func TestAurasCountSchemaBoundaries(t *testing.T) {
-	caps := map[string]int{"spells": 2000, "enemies": 30, "players": 40, "playerAuras": 2000, "totalPlayerAuras": 8000, "totalIntervals": 20000, "consumables": 320, "raidBuffs": 2000, "missing": 40}
+	caps := map[string]int{"spells": 2000, "enemies": 30, "players": 40, "playerAuras": 2000, "enemyAuras": 2000, "auraIntervals": 1000, "totalAuras": 8000, "totalIntervals": 20000, "consumables": 320, "raidBuffs": 64, "missing": 40}
 	for key, cap := range caps {
 		value := object{}
 		for k := range caps {

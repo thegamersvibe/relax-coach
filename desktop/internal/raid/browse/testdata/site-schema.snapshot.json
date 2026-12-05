@@ -1,24 +1,26 @@
 {
-  "sourceCommit": "e1c5e310b826fafe01ef31428b5247181c3b877b",
+  "sourceCommit": "15cc19a0a8d454a5c1cd8297312a1ba47d3a48e3",
   "zodVersion": "4.6.7",
   "sourceSHA256": {
     "src/lib/companion/browsePack.ts": "68e41fe0f79323e3012c7eb198d3433c05a7386de613d91be7bb9d58b1e80225",
     "src/lib/companion/raidLogManifest.ts": "79c5c6791ca343fd8d353755041bf36d6204c70d6869e09bb0c78908a9575012",
     "src/lib/companion/nightVocabulary.ts": "db3b7da6b2dab3a684169019b2e8bbdde487df7c6c3e9c19db3d12f632dd64e6",
     "package-lock.json": "f4d59a574104115fadb575a6e6d511d397e5ce7f7aeaf7926ef3714a96ea9d9a",
-    "src/lib/companion/extras/aurasLimits.ts": "35726390a1256db204dcf736754b35b6a19f298c53597842d7f20d2b7f212a7c"
+    "src/lib/companion/extras/aurasLimits.ts": "d38af033b87b0505066b5210a7de7fe70002acff4a9ec74e8704b5a6407d204f"
   },
   "rules": {
-    "aurasLimits": {"kind":"object","fields":["consumables","enemies","missing","playerAuras","players","raidBuffs","spells","totalIntervals","totalPlayerAuras"]},
+    "aurasLimits": {"kind":"object","fields":["auraIntervals","consumables","enemies","enemyAuras","missing","playerAuras","players","raidBuffs","spells","totalAuras","totalIntervals"]},
+    "aurasLimits.auraIntervals": {"kind":"integer","min":0,"max":1000},
     "aurasLimits.consumables": {"kind":"integer","min":0,"max":320},
     "aurasLimits.enemies": {"kind":"integer","min":0,"max":30},
+    "aurasLimits.enemyAuras": {"kind":"integer","min":0,"max":2000},
     "aurasLimits.missing": {"kind":"integer","min":0,"max":40},
     "aurasLimits.playerAuras": {"kind":"integer","min":0,"max":2000},
     "aurasLimits.players": {"kind":"integer","min":0,"max":40},
-    "aurasLimits.raidBuffs": {"kind":"integer","min":0,"max":2000},
+    "aurasLimits.raidBuffs": {"kind":"integer","min":0,"max":64},
     "aurasLimits.spells": {"kind":"integer","min":0,"max":2000},
+    "aurasLimits.totalAuras": {"kind":"integer","min":0,"max":8000},
     "aurasLimits.totalIntervals": {"kind":"integer","min":0,"max":20000},
-    "aurasLimits.totalPlayerAuras": {"kind":"integer","min":0,"max":8000},
     "browse": {"kind":"object","fields":["advancedLogging","engine","fights","formatVersion","kind","nightId","players","raid","revision","start"]},
     "browse.advancedLogging": {"kind":"boolean"},
     "browse.engine": {"kind":"string","min":1,"max":256},

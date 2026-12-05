@@ -18,7 +18,15 @@
         "kind": "integer",
         "max": 2000
       },
-      "totalPlayerAuras": {
+      "enemyAuras": {
+        "kind": "integer",
+        "max": 2000
+      },
+      "auraIntervals": {
+        "kind": "integer",
+        "max": 1000
+      },
+      "totalAuras": {
         "kind": "integer",
         "max": 8000
       },
@@ -32,7 +40,7 @@
       },
       "raidBuffs": {
         "kind": "integer",
-        "max": 2000
+        "max": 64
       },
       "missing": {
         "kind": "integer",

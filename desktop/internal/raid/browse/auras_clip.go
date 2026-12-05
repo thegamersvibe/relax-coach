@@ -139,6 +139,7 @@ func clipAuraSpells(v object, cap int) bool {
 			if s, ok := remap[old]; ok {
 				cell["spell"] = s
 			} else {
+				cell["droppedSpellId"] = spells[old].([]any)[0]
 				cell["spell"], cell["state"] = nil, "unknown"
 			}
 		}
@@ -229,11 +230,11 @@ func clipAuras(v object) {
 		}
 	}
 	for _, e := range enemies {
-		if clipAuraRows([]any{e}, 40) {
+		if clipAuraRows([]any{e}, auraCap("enemyAuras")) {
 			clipped = true
 		}
 	}
-	if clipAuraRows(players, auraCap("totalPlayerAuras")) {
+	if clipAuraRows(auraGroups(v), auraCap("totalAuras")) {
 		clipped = true
 	}
 	if clipAuraSpells(v, auraCap("spells")) {
@@ -247,7 +248,7 @@ func clipAuras(v object) {
 	groups := auraGroups(v)
 	for _, g := range groups {
 		for _, a := range g.(object)["auras"].([]any) {
-			if clipAuraIntervals([]any{object{"auras": []any{a}}}, 60) {
+			if clipAuraIntervals([]any{object{"auras": []any{a}}}, auraCap("auraIntervals")) {
 				clipped = true
 			}
 		}

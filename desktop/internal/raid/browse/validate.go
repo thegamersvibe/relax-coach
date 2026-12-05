@@ -12,21 +12,25 @@ const maxSafe = math.MaxInt64 >> 10
 
 // Count the actual output, including derived coverage, before publishing it.
 func validateAuraCounts(spells, players, enemies, consumables, raidBuffs []any) error {
-	playerAuras, totalPlayerAuras, totalIntervals, missing := 0, 0, 0, 0
+	playerAuras, enemyAuras, auraIntervals, totalAuras, totalIntervals, missing := 0, 0, 0, 0, 0, 0
 	for _, row := range players {
 		count := len(row.(object)["auras"].([]any))
 		if count > len(spells) {
 			return schemaError("auras.playerAuras", "exceeds spell table length")
 		}
 		playerAuras = max(playerAuras, count)
-		totalPlayerAuras += count
+	}
+	for _, row := range enemies {
+		enemyAuras = max(enemyAuras, len(row.(object)["auras"].([]any)))
 	}
 	// Count final stored pairs after union and clipping. Legacy null detail
 	// contributes no rendered bars.
 	for _, group := range [][]any{players, enemies} {
 		for _, row := range group {
+			totalAuras += len(row.(object)["auras"].([]any))
 			for _, aura := range row.(object)["auras"].([]any) {
 				if intervals, ok := aura.(object)["intervals"].([]any); ok {
+					auraIntervals = max(auraIntervals, len(intervals)/2)
 					totalIntervals += len(intervals) / 2
 				}
 			}
@@ -36,7 +40,7 @@ func validateAuraCounts(spells, players, enemies, consumables, raidBuffs []any) 
 		missing = max(missing, len(row.(object)["missing"].([]any)))
 	}
 	return validateWire("aurasLimits", object{"spells": len(spells), "players": len(players), "enemies": len(enemies),
-		"playerAuras": playerAuras, "totalPlayerAuras": totalPlayerAuras, "totalIntervals": totalIntervals, "consumables": len(consumables), "raidBuffs": len(raidBuffs), "missing": missing})
+		"playerAuras": playerAuras, "enemyAuras": enemyAuras, "auraIntervals": auraIntervals, "totalAuras": totalAuras, "totalIntervals": totalIntervals, "consumables": len(consumables), "raidBuffs": len(raidBuffs), "missing": missing})
 }
 
 func validText(s string) bool {

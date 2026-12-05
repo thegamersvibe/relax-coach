@@ -12,14 +12,14 @@ import (
 )
 
 func TestAurasIntervalCapAndSourceUnion(t *testing.T) {
-	for _, count := range []int{60, 61} {
+	for _, count := range []int{61, 1000, 1001} {
 		n, f := auraFixture()
 		for i := 0; i < count; i++ {
 			f.Events = append(f.Events, auraEvent(f.StartMs+int64(i*2), model.AuraApplied, n.Players[0], 1), auraEvent(f.StartMs+int64(i*2+1), model.AuraRemoved, n.Players[0], 1))
 		}
 		d, _ := writeAuraTest(t, Auras{}, n, f)
 		a := d.Players[0].Auras[0]
-		if a.UptimeMs != int64(count) || a.Applications != count || len(a.Intervals) != 2*min(count, 60) {
+		if a.UptimeMs != int64(count) || a.Applications != count || len(a.Intervals) != 2*min(count, 1000) {
 			t.Fatalf("cap %d: %+v", count, a)
 		}
 	}
@@ -33,7 +33,7 @@ func TestAurasIntervalCapAndSourceUnion(t *testing.T) {
 		t.Fatal(a)
 	}
 }
-func TestAurasEnemyTopFortyAndPetExclusion(t *testing.T) {
+func TestAurasEnemyTrackedDebuffsAndPetExclusion(t *testing.T) {
 	n, f := auraFixture()
 	enemy := mt.Creature("Synthetic Sentinel", 1)
 	pet := mt.Creature("Synthetic Owned", 2)
@@ -48,7 +48,7 @@ func TestAurasEnemyTopFortyAndPetExclusion(t *testing.T) {
 	e.AuraType = "DEBUFF"
 	f.Events = append(f.Events, e)
 	d, _ := writeAuraTest(t, Auras{}, n, f)
-	if len(d.Enemies) != 1 || len(d.Enemies[0].Auras) != 40 {
+	if len(d.Enemies) != 1 || len(d.Enemies[0].Auras) != 42 {
 		t.Fatal(d.Enemies)
 	}
 	for i, a := range d.Enemies[0].Auras {

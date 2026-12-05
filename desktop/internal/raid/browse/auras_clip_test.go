@@ -53,8 +53,8 @@ func TestAurasClippingKeepsUsefulRowsAndEarliestTies(t *testing.T) {
 }
 
 func TestAurasClippingKeepsLongestIntervals(t *testing.T) {
-	n, f := auraBudgetFight([]int{1}, nil, 61)
-	f.Events[len(f.Events)-1].TimeMs = f.StartMs + 140
+	n, f := auraBudgetFight([]int{1}, nil, 1001)
+	f.Events[len(f.Events)-1].TimeMs = f.StartMs + 2020
 	out, err := (Auras{}).Write(n, []model.Fight{f})
 	if err != nil {
 		t.Fatal(err)
@@ -62,7 +62,7 @@ func TestAurasClippingKeepsLongestIntervals(t *testing.T) {
 	v := out[0].Value
 	row := v["players"].([]any)[0].(object)["auras"].([]any)[0].(object)
 	pairs := row["intervals"].([]any)
-	if v["truncated"] != true || len(pairs) != 120 || pairs[0] != int64(0) || pairs[len(pairs)-2] != int64(120) || pairs[len(pairs)-1] != int64(140) || row["uptimeMs"] != int64(80) {
+	if v["truncated"] != true || len(pairs) != 2000 || pairs[0] != int64(0) || pairs[len(pairs)-2] != int64(2000) || pairs[len(pairs)-1] != int64(2020) || row["uptimeMs"] != int64(1020) {
 		t.Fatal("interval selection or observed uptime lost", row)
 	}
 }
@@ -126,17 +126,34 @@ func TestAurasClippedSiteContract(t *testing.T) {
 	for _, tc := range []struct {
 		players, enemies []int
 		spans            int
+		truncated        bool
 	}{
-		{counts, nil, 0}, {many, nil, 1}, {[]int{2001}, nil, 1}, {[]int{1}, nil, 61},
-		{[]int{200, 100}, []int{40, 40, 21}, 50},
+		{counts, nil, 0, true}, {many, nil, 1, true}, {[]int{2001}, nil, 1, true},
+		{[]int{1}, nil, 61, false}, {[]int{0}, []int{41}, 1, false},
+		{[]int{1}, nil, 1000, false}, {[]int{1}, nil, 1001, true},
+		{[]int{0}, []int{2000}, 1, false}, {[]int{0}, []int{2001}, 1, true},
+		{[]int{200, 100}, []int{40, 40, 21}, 50, true},
 	} {
 		n, f := auraBudgetFight(tc.players, tc.enemies, tc.spans)
 		out, err := (Auras{}).Write(n, []model.Fight{f})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if out[0].Value["truncated"] != true {
-			t.Fatal("fixture not clipped")
+		if (out[0].Value["truncated"] == true) != tc.truncated {
+			t.Fatal("unexpected fixture truncation")
+		}
+		payloads = append(payloads, out[0].Value)
+	}
+	// A real spell-table drop changes exactly its configured cell, not its peers.
+	{
+		n, f := auraBudgetFight([]int{0}, []int{2001}, 1)
+		w, err := NewAuras(AuraConfig{Consumables: []AuraSpell{{SpellID: 9999, Name: "Synthetic flask", Category: "flask", Evidence: "Synthetic", Ticked: true}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := w.Write(n, []model.Fight{f})
+		if err != nil {
+			t.Fatal(err)
 		}
 		payloads = append(payloads, out[0].Value)
 	}
@@ -173,8 +190,11 @@ func TestAurasClippedSiteContract(t *testing.T) {
  const values=JSON.parse(readFileSync(0,'utf8'));
  for(const raw of values){const value=AurasSchema.parse(raw);const night={players:Array.from({length:41},(_,i)=>({name:'Synthetic player '+i}))};
  const html=renderToStaticMarkup(createElement(AurasContent,{value,night}));
- if(!html.includes('Some auras not shown')||html.includes('data-aura-interval'))throw Error('clipped note/lazy contract');}
- console.log('real reader and truncation note verified for '+values.length+' clipped Go payloads');`
+ if(html.includes('Some auras not shown')!==!!value.truncated||html.includes('data-aura-interval'))throw Error('clipped note/lazy contract');
+ const dropped=value.consumables.filter(c=>c.droppedSpellId!==undefined).length;
+ const unconfigured=value.consumables.filter(c=>c.spell===null&&c.droppedSpellId===undefined).length;
+ if((html.match(/\? unavailable/g)||[]).length!==dropped||(html.match(/\? not configured/g)||[]).length!==unconfigured)throw Error('cell labels');}
+ console.log('real reader, truncation note and cell labels verified for '+values.length+' Go payloads');`
 	cmd := exec.Command("node", "--disable-warning=MODULE_TYPELESS_PACKAGE_JSON", "--input-type=module", "-e", script, filepath.Clean(root))
 	cmd.Stdin = bytes.NewReader(raw)
 	text, err := cmd.CombinedOutput()
