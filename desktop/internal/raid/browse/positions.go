@@ -117,7 +117,7 @@ func positionFight(night Night, f model.Fight) (object, error) {
 	for _, i := range ordered {
 		e := f.Events[i]
 		// Never move a future observation into the retained prefix.
-		if e.TimeMs-f.StartMs > int64(steps)*limits.BucketMs {
+		if truncated && e.TimeMs-f.StartMs >= int64(steps)*limits.BucketMs {
 			continue
 		}
 		if positionValid(e) {

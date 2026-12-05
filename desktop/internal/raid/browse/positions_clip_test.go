@@ -51,12 +51,39 @@ func TestPositionsStepCapClipsWithoutMovingFutureSamples(t *testing.T) {
 			t.Fatalf("step clipping moved a future observation: steps=%d truncated=%v track=%+v", got.Steps, got.Truncated, got.Tracks[0])
 		}
 	}
+	t.Run("equality at clipped boundary", func(t *testing.T) {
+		f := model.Fight{ID: "start:1", Players: []model.Actor{p}, Events: []model.Event{
+			positionEvent(int64(cap)*1000-1, p, p, p.ID, 100, 100),
+			positionEvent(int64(cap)*1000, p, p, p.ID, 9999, 9999),
+			{TimeMs: int64(cap)*1000 + 1},
+		}}
+		got, _ := readPositions(t, Night{Players: f.Players}, f)
+		if got.Steps != cap || !got.Truncated || got.Tracks[0].From != cap-1 || got.Tracks[0].XY[0] != 0 {
+			t.Fatalf("boundary observation moved into retained prefix: %+v", got.Tracks[0])
+		}
+	})
 	// A late-only track has no valid point in the supported prefix. Return the
 	// clipping failure to the shared dispatcher; never invent an earlier point.
 	f := model.Fight{ID: "start:1", Players: []model.Actor{p}, Events: []model.Event{positionEvent(int64(cap)*1000+1, p, p, p.ID, 100, 100)}}
 	out, err := (Positions{}).Write(Night{Players: f.Players}, []model.Fight{f})
 	if err == nil || len(out) != 0 {
 		t.Fatal("unrepresentable late-only track escaped the step cap")
+	}
+}
+
+func TestPositionsDeathAfterLastKeptStep(t *testing.T) {
+	last := positionSample{at: 1000, x: 100, y: 100}
+	unit := &positionUnit{id: "synthetic", kind: "player", player: 0, first: last, samples: map[int]positionSample{1: last}}
+	value, err := positionValue("start:1", []*positionUnit{unit}, 2, []positionDeath{
+		{player: 0, at: 2000, last: last},
+		{player: 0, at: 2001, last: last},
+	}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deaths := value["deaths"].([]any)
+	if len(deaths) != 1 || deaths[0].(object)["atMs"] != int64(2000) {
+		t.Fatal("death outside clipped steps retained", deaths)
 	}
 }
 
