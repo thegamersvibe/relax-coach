@@ -3,6 +3,7 @@ package fights
 import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -29,6 +30,8 @@ type actorIndex struct {
 	logger   model.Actor
 	advanced bool
 	classes  map[string]map[string]bool
+	// Nil outside raid nights. Streaming reuses the index pass's final proof.
+	nightMembers map[string]bool
 }
 
 func newActorIndex() *actorIndex {
@@ -104,8 +107,27 @@ func collectFightFacts(f model.Fight) fightFacts {
 }
 func (s *actorIndex) project(f *model.Fight, touched []string, resolved map[string]string, participants map[string]bool) {
 	f.Owners, f.Players, f.Unowned = map[string]string{}, nil, nil
-	// Ownership is attribution, not membership. Never promote a touched
-	// player or a pet owner without this fight's own group evidence.
+	if s.nightMembers != nil {
+		// First prove membership across boss fights, then intersect it with
+		// this fight's snapshots, sightings and resolved pet owners.
+		present := map[string]bool{}
+		for id := range participants {
+			present[id] = true
+		}
+		for _, id := range touched {
+			present[id] = true
+			if owner := resolved[id]; owner != "" {
+				present[owner] = true
+			}
+		}
+		participants = map[string]bool{}
+		for id := range present {
+			if s.nightMembers[id] {
+				participants[id] = true
+			}
+		}
+	}
+	// Ownership remains attribution only: an unqualified owner gets no row.
 	for _, id := range touched {
 		if owner := resolved[id]; owner != "" {
 			f.Owners[id] = owner
@@ -128,15 +150,25 @@ func (s *actorIndex) finish(r *Run, facts []fightFacts, p Params) {
 	r.Logger, r.Advanced = s.logger, r.Advanced || s.advanced
 	resolved, roster := s.resolved(), map[string]bool{}
 	r.ClassCasts = s.classCasts()
+	if r.Kind == model.RunRaid {
+		s.nightMembers = map[string]bool{}
+		for i, f := range r.Fights {
+			if f.Boss {
+				for id := range facts[i].members {
+					s.nightMembers[id] = true
+				}
+			}
+		}
+	}
 	for i := range r.Fights {
 		f, fact, d := &r.Fights[i], facts[i], &r.Details[i]
 		f.RunInstanceID = r.InstanceID
-		old := f.Owners
+		old, oldPlayers := f.Owners, f.Players
 		s.project(f, fact.touched, resolved, fact.members)
-		if !maps.Equal(old, f.Owners) {
+		if !maps.Equal(old, f.Owners) || !slices.EqualFunc(oldPlayers, f.Players, func(a, b model.Actor) bool { return a.ID == b.ID }) {
 			f.BossUnits = nil
 			if fact.selected && p.stream.streaming() {
-				// Stream projected this fight with the first pass's final owners.
+				// Stream projected with the first pass's final owners and members.
 				p.stream.fail(errChangedBetweenPasses)
 			} else if fact.selected {
 				selectBosses(f, p)
@@ -222,10 +254,14 @@ func selectBosses(f *model.Fight, p Params) {
 	if !f.Boss {
 		return
 	}
+	participants := map[string]bool{}
+	for _, a := range f.Players {
+		participants[a.ID] = true
+	}
 	candidates := map[string]model.Actor{}
 	hp := map[string]int64{}
 	for _, e := range f.Events {
-		if e.Kind == model.Damage && creature(e.Dst.ID) && (player(e.Src.ID) || f.Owners[e.Src.ID] != "") {
+		if e.Kind == model.Damage && creature(e.Dst.ID) && (participants[e.Src.ID] || participants[f.Owners[e.Src.ID]]) {
 			candidates[e.Dst.ID] = e.Dst
 		}
 		if e.HPMax.Present && e.HPMax.V > hp[e.InfoUnit] {

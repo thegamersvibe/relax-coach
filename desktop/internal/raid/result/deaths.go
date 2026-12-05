@@ -125,6 +125,11 @@ func attachDeaths(root object, in Input, fights []model.Fight) error {
 		if !ok {
 			return fmt.Errorf("result: death references missing fight")
 		}
+		// Validate the original record even when its player will be projected out.
+		row, err := deathObject(d, f)
+		if err != nil {
+			return err
+		}
 		p, ok := players[d.Player.Name].(object)
 		if !ok {
 			// A fight participant seen only on trash has no night row.
@@ -134,9 +139,27 @@ func attachDeaths(root object, in Input, fights []model.Fight) error {
 			}
 			return fmt.Errorf("result: death references missing player")
 		}
-		row, err := deathObject(d, f)
-		if err != nil {
-			return err
+		if in.Kind == model.RunRaid {
+			for _, owner := range d.Owners {
+				present := false
+				for _, member := range f.Players {
+					if member.Name == owner {
+						_, present = players[owner]
+						break
+					}
+				}
+				if !present {
+					// Valid attribution can outlive the participant projection.
+					// Do not blame an excluded actor or invent a replacement owner.
+					d.Cause, d.Confidence, d.OwnerKind = model.CauseUnresolved, "low", model.OwnerUndecided
+					d.Owners, d.SuggestedCause = nil, ""
+					row, err = deathObject(d, f)
+					if err != nil {
+						return err
+					}
+					break
+				}
+			}
 		}
 		p["deaths"] = append(p["deaths"].([]any), row)
 	}
@@ -148,22 +171,24 @@ func attachDeaths(root object, in Input, fights []model.Fight) error {
 		if w.FirstDeath < -1 {
 			return fmt.Errorf("result: invalid first death index")
 		}
-		if _, kept := byFight[w.FightID]; !kept && w.FirstDeath == -1 && len(w.Following) == 0 {
-			dropped := false
-			for _, f := range in.Fights {
-				dropped = dropped || f.ID == w.FightID && f.Boss && len(f.Players) == 0
-			}
-			if dropped {
-				continue
-			}
-		}
 		if _, ok := summaries[w.FightID]; ok {
 			return fmt.Errorf("result: duplicate wipe summary")
 		}
 		f, ok := byFight[w.FightID]
+		if !ok {
+			// Dropped fights still validate against their original outcome.
+			for _, original := range in.Fights {
+				if original.ID == w.FightID && original.Boss && len(original.Players) == 0 && w.FirstDeath == -1 && len(w.Following) == 0 {
+					f, ok = original, true
+					break
+				}
+			}
+		}
 		if !ok || !f.Boss || !f.Success.Present || f.Success.V != 0 {
 			return fmt.Errorf("result: summary references non-wipe")
 		}
+		// Retain even an omitted summary here to detect duplicate input.
+		// Only the published fights below emit wipe rows.
 		summaries[w.FightID] = w
 	}
 	wipes := []any{}

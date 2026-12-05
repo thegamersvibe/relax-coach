@@ -9,6 +9,7 @@ import (
 )
 
 func TestWorkerDropsOutsiderOnlyBosses(t *testing.T) {
+	assertPublishedCoverageCount(t)
 	for _, allOutside := range []bool{false, true} {
 		var raw strings.Builder
 		boss := 0
@@ -21,6 +22,10 @@ func TestWorkerDropsOutsiderOnlyBosses(t *testing.T) {
 					continue
 				}
 				line = strings.ReplaceAll(line, "0x511", "0x518")
+				// Use a genuinely unproved player, not the first boss's member
+				// with only its local affiliation flags removed.
+				line = strings.ReplaceAll(line, "Player-999-FA001ABC", "Player-999-FA002ABC")
+				line = strings.ReplaceAll(line, "SampleA-TestRealm", "InventedWorkerVisitor-Example")
 			}
 			raw.WriteString(line)
 		}

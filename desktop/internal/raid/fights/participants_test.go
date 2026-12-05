@@ -25,14 +25,15 @@ func TestParticipantsRequireFightLocalMembership(t *testing.T) {
 			modeltest.At(1000).Src(visitor).Dst(member).Heal(1000, 0).Build(),
 			modeltest.At(1000).Src(companion).Dst(giant).Damage(1000, -1).Build(),
 			modeltest.At(1000).Dst(visitor).Died(0).Build(), es[len(es)-1])
-		// A later fight's snapshot cannot admit a pet owner into an earlier fight.
-		es = append(es, admissionEncounter(10000, 10, nil, []string{petOwner.ID}, false)...)
+		// A later boss's unrelated snapshot cannot admit an unqualified owner.
+		snapshotOnly := modeltest.Player("InventedSnapshotOnly-Example")
+		es = append(es, admissionEncounter(10000, 10, nil, []string{snapshotOnly.ID}, false)...)
 		r := only(t, build(t, es, p))
 		f := r.Fights[0]
 		if len(f.Players) != 1 || f.Players[0].ID != member.ID || f.ObservedGroupSize != 1 {
 			t.Fatalf("detail=%v: participants=%v observed=%d", detailed, f.Players, f.ObservedGroupSize)
 		}
-		if len(r.Fights[1].Players) != 1 || r.Fights[1].Players[0].ID != petOwner.ID {
+		if len(r.Fights[1].Players) != 1 || r.Fights[1].Players[0].ID != snapshotOnly.ID {
 			t.Fatal("snapshot-only participant lost")
 		}
 		if detailed && (r.Details[0].Timelines[visitor.ID] != nil || r.Details[0].Timelines[petOwner.ID] != nil) {
