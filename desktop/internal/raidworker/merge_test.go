@@ -1,0 +1,512 @@
+package raidworker
+
+import (
+	"bytes"
+	"compress/gzip"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// fakeSite mirrors the public version-1 worker surface at site #7, 3ab6f54.
+// Database-only proof and terminal fields stay server-side.
+type fakeSite struct {
+	verifiedRawHash          string
+	terminalStatus           map[string]string
+	terminalAt               map[string]time.Time
+	evaluations              map[string]map[string]string
+	candidates, waitingAfter []string
+	sourceLimitAt            string
+	limitReplies             int
+	reviseBaseline           bool
+	sourceCalls              int
+	coverage                 []string
+	mu                       sync.Mutex
+	server                   *httptest.Server
+	sources                  []Source
+	blobs                    map[string][]byte
+	night, expected          string
+	ready                    bool
+	starts, finishes, puts   int
+	started                  bool
+	confirmed                map[string]bool
+	uploaded                 map[string]bool
+	reports                  []SourceResult
+	failAt                   string
+	failed                   bool
+	requireVerify            bool
+	verifying                bool
+	whole                    bool
+	revision                 string
+	manifest                 Manifest
+}
+
+func newFakeSite(t *testing.T, raws ...[]byte) *fakeSite {
+	t.Helper()
+	f := &fakeSite{terminalStatus: map[string]string{}, terminalAt: map[string]time.Time{}, evaluations: map[string]map[string]string{}, blobs: map[string][]byte{}, ready: true, confirmed: map[string]bool{}, uploaded: map[string]bool{}}
+	analyses, e := Analyze(context.Background(), bytes.NewReader(syntheticNightSegment(t, raws[0])), rules(t))
+	if e != nil || len(analyses) != 1 {
+		t.Fatal(e)
+	}
+	f.night = analyses[0].NightID
+	f.expected = sum(syntheticNightSegment(t, raws[0]))
+	f.revision = analyses[0].Revision
+	f.server = httptest.NewServer(http.HandlerFunc(f.serve))
+	t.Cleanup(f.server.Close)
+	for i, r := range raws {
+		m, z := fixtureManifest(r)
+		m.NightIDs = []string{f.night}
+		path := fmt.Sprintf("/source/%d", i)
+		f.blobs[path] = z[0]
+		f.sources = append(f.sources, Source{Role: "input", Coverage: []string{m.RawHash}, Manifest: m, Parts: []Download{{Object: m.Parts[0].Object, Path: path, SignedURL: f.server.URL + path}}})
+	}
+	return f
+}
+func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	w.Header().Set("Content-Type", "application/json")
+	if b, ok := f.blobs[r.URL.Path]; ok {
+		if r.Header.Get("Authorization") != "" {
+			w.WriteHeader(403)
+			return
+		}
+		w.Write(b)
+		return
+	}
+	if strings.HasPrefix(r.URL.Path, "/put/") {
+		if r.Method != "PUT" || r.Header.Get("Authorization") != "" || r.Header.Get("Content-Type") != "application/gzip" {
+			w.WriteHeader(403)
+			return
+		}
+		if f.uploaded[r.URL.Path] {
+			w.WriteHeader(409)
+			return
+		}
+		b, _ := io.ReadAll(r.Body)
+		f.blobs[r.URL.Path+"/read"] = b
+		f.uploaded[r.URL.Path] = true
+		f.puts++
+		f.respond(w, "put", map[string]any{"ok": true})
+		return
+	}
+	if r.Header.Get("Authorization") != "Bearer "+testToken {
+		w.WriteHeader(401)
+		return
+	}
+	if strings.HasSuffix(r.URL.Path, "ping") {
+		json.NewEncoder(w).Encode(map[string]bool{"ok": true})
+		return
+	}
+	if strings.HasSuffix(r.URL.Path, "waiting") {
+		after := r.URL.Query().Get("after")
+		f.waitingAfter = append(f.waitingAfter, after)
+		candidates := append([]string{}, f.candidates...)
+		if len(candidates) == 0 {
+			candidates = []string{f.night}
+		}
+		sort.Strings(candidates)
+		page := []string{}
+		for _, id := range candidates {
+			if id > after {
+				page = append(page, id)
+				if len(page) == 101 {
+					break
+				}
+			}
+		}
+		var next *string
+		if len(page) > 100 {
+			next = &page[99]
+			page = page[:100]
+		}
+		n := []string{}
+		for _, id := range page {
+			if id == f.night && f.ready && len(f.sources) <= 201 {
+				n = append(n, id)
+			}
+		}
+		f.respond(w, "waiting", map[string]any{"nights": n, "next": next})
+		return
+	}
+	var body map[string]json.RawMessage
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	if strings.HasSuffix(r.URL.Path, "originals") {
+		if f.sourceLimit(w, "sources") {
+			return
+		}
+		receipt := "test-receipt"
+		if f.reviseBaseline {
+			f.sourceCalls++
+			receipt = "original-snapshot"
+			if f.sourceCalls > 1 {
+				receipt = "new-snapshot"
+			}
+		}
+		f.respond(w, "sources", map[string]any{"originals": f.sources, "receipt": receipt})
+		return
+	}
+	var action string
+	_ = json.Unmarshal(body["action"], &action)
+	fields := map[string][]string{
+		"verify_jobs":   {"action", "after"},
+		"verify_source": {"action", "rawHash", "source"},
+		"verify_result": {"action", "receipt", "observedRawHash", "observedRawBytes"},
+		"start":         {"action", "receipt", "manifest", "pack", "sourceResults"},
+		"confirm":       {"action", "rawHash", "target", "part"},
+		"finish":        {"action", "rawHash"},
+	}[action]
+	allowed := map[string]bool{}
+	for _, k := range fields {
+		allowed[k] = true
+	}
+	for k := range body {
+		if !allowed[k] {
+			w.WriteHeader(400)
+			return
+		}
+	}
+	if action != "verify_jobs" && len(body) != len(fields) {
+		w.WriteHeader(400)
+		return
+	}
+	switch action {
+	case "verify_jobs":
+		jobs := []Job{}
+		if f.verifying {
+			jobs = append(jobs, Job{RawHash: f.expected, Source: "merged"})
+		}
+		f.respond(w, "verify_jobs", map[string]any{"jobs": jobs, "next": nil})
+	case "verify_source":
+		if !f.verifying {
+			w.WriteHeader(409)
+			_, _ = io.WriteString(w, `{"error":"not_ready"}`)
+			return
+		}
+		f.respond(w, "verify_source", Source{Manifest: f.manifest, Parts: []Download{{Object: f.manifest.Parts[0].Object, Path: "/put/raw", SignedURL: f.server.URL + "/put/raw/read"}}, Receipt: "verify-receipt"})
+	case "verify_result":
+		var hash, receipt string
+		var count int64
+		_ = json.Unmarshal(body["observedRawHash"], &hash)
+		_ = json.Unmarshal(body["observedRawBytes"], &count)
+		_ = json.Unmarshal(body["receipt"], &receipt)
+		if !f.verifying || receipt != "verify-receipt" {
+			w.WriteHeader(409)
+			_, _ = io.WriteString(w, `{"error":"sources_changed"}`)
+			return
+		}
+		f.verifying = false
+		if hash != f.manifest.RawHash || count != f.manifest.RawBytes {
+			f.terminal(f.manifest.RawHash, "raw_hash_mismatch")
+			w.WriteHeader(409)
+			_, _ = io.WriteString(w, `{"error":"raw_hash_mismatch"}`)
+			return
+		}
+		f.whole = true
+		f.respond(w, "verify_result", map[string]any{"rawHash": f.manifest.RawHash, "status": "pending", "wholeFile": "verified"})
+	case "start":
+		if f.sourceLimit(w, "start") {
+			return
+		}
+		if f.reviseBaseline {
+			var receipt string
+			json.Unmarshal(body["receipt"], &receipt)
+			if receipt == "original-snapshot" {
+				w.WriteHeader(409)
+				io.WriteString(w, `{"error":"sources_changed"}`)
+				return
+			}
+		}
+		_ = json.Unmarshal(body["manifest"], &f.manifest)
+		_ = json.Unmarshal(body["sourceResults"], &f.reports)
+		if f.manifest.validate() != nil || f.manifest.RawHash != f.expected || !f.validSourceResults() {
+			w.WriteHeader(400)
+			return
+		}
+		for _, report := range f.reports {
+			if report.Status == "raw_hash_mismatch" {
+				f.terminal(report.RawHash, "raw_hash_mismatch")
+				w.WriteHeader(409)
+				io.WriteString(w, `{"error":"raw_hash_mismatch"}`)
+				f.ready = false
+				return
+			}
+		}
+		for _, source := range f.sources {
+			if source.Role == "baseline" {
+				found := false
+				for _, r := range f.reports {
+					if r.RawHash == source.Manifest.RawHash && r.Status == "verified" {
+						found = true
+					}
+				}
+				if !found {
+					w.WriteHeader(409)
+					io.WriteString(w, `{"error":"sources_unverified"}`)
+					return
+				}
+			}
+		}
+		if !f.started {
+			f.starts++
+			f.started = true
+		}
+		var pack PackManifest
+		_ = json.Unmarshal(body["pack"], &pack)
+		descriptor := func(target string, o Object) Upload {
+			state := "missing"
+			url := f.server.URL + "/put/" + target
+			if f.uploaded["/put/"+target] {
+				state = "uploaded"
+				url = ""
+			}
+			if f.confirmed[target] {
+				state = "confirmed"
+				url = ""
+			}
+			return Upload{Object: o, Part: 0, Path: "/put/" + target, State: state, SignedURL: url}
+		}
+		draft := &DraftUpload{Path: "/put/draft", State: "missing", SignedURL: f.server.URL + "/put/draft", MaxBytes: 8 << 20}
+		if f.uploaded["/put/draft"] {
+			draft.State = "uploaded"
+			draft.SignedURL = ""
+		}
+		f.respond(w, "start", Started{RawHash: f.expected, Status: "pending", Uploads: []Upload{descriptor("raw", f.manifest.Parts[0].Object)}, PackUploads: []Upload{descriptor("pack", pack.Browse)}, NightUpload: draft})
+	case "confirm":
+		var target string
+		_ = json.Unmarshal(body["target"], &target)
+		f.confirmed[target] = true
+		f.respond(w, "confirm_"+target, map[string]any{"status": "pending"})
+	case "finish":
+		var hash string
+		_ = json.Unmarshal(body["rawHash"], &hash)
+		if hash != f.manifest.RawHash {
+			w.WriteHeader(404)
+			return
+		}
+		if !f.confirmed["raw"] || !f.confirmed["pack"] || !f.uploaded["/put/draft"] {
+			w.WriteHeader(409)
+			io.WriteString(w, `{"error":"parts_pending"}`)
+			return
+		}
+		if f.requireVerify && !f.whole {
+			f.verifying = true
+			w.WriteHeader(503)
+			io.WriteString(w, `{"error":"try_again","progress":{"wholeFile":"pending"}}`)
+			return
+		}
+		// Simulate server-side inline proof, then its internal finish RPC gate.
+		// These are deliberately not extra fields accepted from the HTTP caller.
+		if !f.whole {
+			b := f.blobs["/put/raw/read"]
+			z, err := gzip.NewReader(bytes.NewReader(b))
+			if err != nil {
+				w.WriteHeader(400)
+				return
+			}
+			raw, err := io.ReadAll(io.LimitReader(z, f.manifest.RawBytes+1))
+			_ = z.Close()
+			if err != nil || sum(raw) != f.manifest.RawHash || int64(len(raw)) != f.manifest.RawBytes {
+				w.WriteHeader(400)
+				_, _ = io.WriteString(w, `{"error":"raw_hash_mismatch"}`)
+				return
+			}
+			f.whole = true
+		}
+		f.verifiedRawHash = f.manifest.RawHash
+		if !f.whole || f.verifiedRawHash != f.expected {
+			w.WriteHeader(409)
+			return
+		}
+		f.evaluations[f.night] = map[string]string{}
+		for _, report := range f.reports {
+			f.evaluations[f.night][report.RawHash] = report.Status
+		}
+		for _, source := range f.sources {
+			allDropped := source.Role == "input"
+			for _, id := range source.Manifest.NightIDs {
+				allDropped = allDropped && f.evaluations[id][source.Manifest.RawHash] == "dropped"
+			}
+			if allDropped {
+				f.terminal(source.Manifest.RawHash, "dropped")
+			}
+		}
+		roots := map[string]bool{}
+		for _, r := range f.reports {
+			if r.Status != "verified" {
+				continue
+			}
+			for _, source := range f.sources {
+				if source.Manifest.RawHash == r.RawHash {
+					for _, h := range source.Coverage {
+						roots[h] = true
+					}
+				}
+			}
+		}
+		f.coverage = nil
+		for h := range roots {
+			f.coverage = append(f.coverage, h)
+		}
+		sort.Strings(f.coverage)
+		if f.ready {
+			f.finishes++
+			f.ready = false
+		}
+		f.respond(w, "finish", map[string]any{"rawHash": f.expected, "status": "complete"})
+	default:
+		w.WriteHeader(400)
+	}
+}
+func (f *fakeSite) terminal(hash, status string) {
+	f.terminalStatus[hash] = status
+	if f.terminalAt[hash].IsZero() {
+		f.terminalAt[hash] = time.Now()
+	}
+}
+func (f *fakeSite) validSourceResults() bool {
+	if len(f.reports) != len(f.sources) || len(f.reports) > 201 {
+		return false
+	}
+	seen := map[string]bool{}
+	verified, mismatch := 0, false
+	for _, r := range f.reports {
+		if seen[r.RawHash] {
+			return false
+		}
+		seen[r.RawHash] = true
+		switch r.Status {
+		case "verified":
+			verified++
+		case "raw_hash_mismatch":
+			mismatch = true
+		case "dropped":
+		default:
+			return false
+		}
+	}
+	for _, source := range f.sources {
+		if !seen[source.Manifest.RawHash] {
+			return false
+		}
+	}
+	return verified >= 2 || mismatch
+}
+func (f *fakeSite) sourceLimit(w http.ResponseWriter, stage string) bool {
+	if len(f.sources) <= 201 && f.sourceLimitAt != stage {
+		return false
+	}
+	f.limitReplies++
+	f.ready = false // subsequent waiting discovery omits the over-cap night
+	w.WriteHeader(409)
+	_, _ = io.WriteString(w, `{"error":"source_limit"}`)
+	return true
+}
+func (f *fakeSite) respond(w http.ResponseWriter, step string, v any) {
+	if !f.failed && f.failAt == step {
+		f.failed = true
+		w.WriteHeader(503)
+		io.WriteString(w, `{"error":"try_again"}`)
+		return
+	}
+	json.NewEncoder(w).Encode(v)
+}
+
+// Only this test supplies an explicit synthetic transport pack. No fake browse
+// writer is built into the shipped worker; the baseline lacks W10.
+func packFixture(t *testing.T, c *Config, revision string) {
+	t.Helper()
+	c.PackDir = t.TempDir()
+	dir := filepath.Join(c.PackDir, revision)
+	if e := os.Mkdir(dir, 0700); e != nil {
+		t.Fatal(e)
+	}
+	b := zip([]byte(`{"syntheticTransportProbe":true}`))
+	p := PackManifest{FormatVersion: 1, Revision: revision, Browse: Object{SHA256: sum(b), Bytes: int64(len(b))}, Fights: []FightObject{}, TotalBytes: int64(len(b))}
+	j, _ := json.Marshal(p)
+	for name, data := range map[string][]byte{"manifest.json": j, "browse.json.gz": b} {
+		if e := os.WriteFile(filepath.Join(dir, name), data, 0600); e != nil {
+			t.Fatal(e)
+		}
+	}
+}
+func mergeConfig(t *testing.T, f *fakeSite) Config {
+	c := configFor(t, f.server.URL)
+	c.RulesDir = "../../../rules/raid"
+	packFixture(t, &c, f.revision)
+	return c
+}
+func TestTwoSourceReferenceMergeAndDrop(t *testing.T) {
+	full, thin := syntheticLog(t, true, false), syntheticLog(t, false, false)
+	wrong := syntheticLog(t, true, true)
+	f := newFakeSite(t, full, thin, wrong)
+	var out bytes.Buffer
+	s, e := Run(context.Background(), mergeConfig(t, f), &out)
+	if e != nil || s.Merged != 1 || s.Dropped != 1 {
+		t.Fatalf("%+v %v", s, e)
+	}
+	status := map[string]string{}
+	for _, r := range f.reports {
+		status[r.RawHash] = r.Status
+	}
+	if f.starts != 1 || f.finishes != 1 || len(f.reports) != 3 || status[sum(wrong)] != "dropped" || status[sum(full)] != "verified" || status[sum(thin)] != "verified" {
+		t.Fatalf("starts=%d finishes=%d reports=%v", f.starts, f.finishes, f.reports)
+	}
+}
+func TestCrashRetryEveryBoundaryIsIdempotent(t *testing.T) {
+	for _, step := range []string{"waiting", "sources", "start", "put", "confirm_raw", "confirm_pack", "finish", "verify_source", "verify_result"} {
+		t.Run(step, func(t *testing.T) {
+			f := newFakeSite(t, syntheticLog(t, true, false), syntheticLog(t, false, false))
+			f.failAt = step
+			f.requireVerify = strings.HasPrefix(step, "verify_")
+			c := mergeConfig(t, f)
+			var out bytes.Buffer
+			_, _ = Run(context.Background(), c, &out)
+			for i := 0; i < 5 && f.ready; i++ {
+				// A pre-allocation failure now waits for durable night backoff.
+				// Advance only that deadline; keep all boundary/idempotency checks.
+				st, err := openState(c.StateDir)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for id, failure := range st.failures {
+					failure.NextRetry = time.Now().Add(-time.Second)
+					st.failures[id] = failure
+				}
+				if err := st.saveFailures(); err != nil {
+					t.Fatal(err)
+				}
+				_, _ = Run(context.Background(), c, &out)
+			}
+			if f.ready || f.starts != 1 || f.finishes != 1 || f.puts != 3 {
+				t.Fatalf("ready=%t starts=%d finishes=%d puts=%d", f.ready, f.starts, f.finishes, f.puts)
+			}
+			if strings.Contains(out.String(), testToken) {
+				t.Fatal("token in output")
+			}
+		})
+	}
+}
+func TestMissingPackFailsClosedAndFrozenDoesNothing(t *testing.T) {
+	f := newFakeSite(t, syntheticLog(t, true, false), syntheticLog(t, false, false))
+	c := mergeConfig(t, f)
+	c.PackDir = ""
+	_, e := Run(context.Background(), c, io.Discard)
+	if e != ErrPackUnavailable || f.starts != 0 {
+		t.Fatalf("%v starts=%d", e, f.starts)
+	}
+	f.ready = false
+	if _, e = Run(context.Background(), c, io.Discard); e != nil || f.starts != 0 {
+		t.Fatalf("%v starts=%d", e, f.starts)
+	}
+}

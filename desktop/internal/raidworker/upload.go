@@ -1,0 +1,136 @@
+package raidworker
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
+	"net/http"
+	"os"
+)
+
+func (c *client) downloadFile(ctx context.Context, d Download, path string) error {
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+	if d.Bytes < 1 || d.Bytes > maxPartBytes {
+		return ErrProtocol
+	}
+	body, e := c.download(ctx, d)
+	if e != nil {
+		return e
+	}
+	defer body.Close()
+	f, e := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if e != nil {
+		return ErrLocal
+	}
+	h := sha256.New()
+	n, e := io.CopyBuffer(io.MultiWriter(f, h), io.LimitReader(body, d.Bytes+1), make([]byte, 256<<10))
+	ce := f.Close()
+	if e != nil || ce != nil {
+		return ErrTransfer
+	}
+	if n != d.Bytes || hex.EncodeToString(h.Sum(nil)) != d.SHA256 {
+		return ErrIntegrity
+	}
+	return nil
+}
+func (c *client) put(ctx context.Context, url, path string) error {
+	if !safeURL(url) {
+		return ErrProtocol
+	}
+	f, e := os.Open(path)
+	if e != nil {
+		return ErrLocal
+	}
+	defer f.Close()
+	st, e := f.Stat()
+	if e != nil {
+		return ErrLocal
+	}
+	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+	r, e := http.NewRequestWithContext(ctx, "PUT", url, f)
+	if e != nil {
+		return ErrProtocol
+	}
+	r.ContentLength = st.Size()
+	r.Header.Set("Content-Type", "application/gzip")
+	r.Header.Set("x-upsert", "false")
+	resp, e := c.http.Do(r)
+	if e != nil {
+		return ErrTransfer
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return ErrRetry
+	}
+	return nil
+}
+func (c *client) uploadParts(ctx context.Context, hash, target string, ds []Upload, files []string, objects []Object) error {
+	if len(ds) != len(files) || len(ds) != len(objects) {
+		return ErrProtocol
+	}
+	for i, d := range ds {
+		if d.Part != i || d.Object != objects[i] || d.Path == "" {
+			return ErrProtocol
+		}
+		switch d.State {
+		case "confirmed":
+			if d.SignedURL != "" {
+				return ErrProtocol
+			}
+			continue
+		case "uploaded":
+			if d.SignedURL != "" {
+				return ErrProtocol
+			}
+		case "missing":
+			if e := c.put(ctx, d.SignedURL, files[i]); e != nil {
+				return e
+			}
+		default:
+			return ErrProtocol
+		}
+		if e := c.call(ctx, "upload", map[string]any{"action": "confirm", "rawHash": hash, "target": target, "part": i}, nil); e != nil {
+			return e
+		}
+	}
+	return nil
+}
+func (c *client) finish(ctx context.Context, hash string) error {
+	var r struct {
+		RawHash string `json:"rawHash"`
+		Status  string `json:"status"`
+	}
+	e := c.call(ctx, "upload", map[string]any{"action": "finish", "rawHash": hash}, &r)
+	if e == nil {
+		if r.RawHash != hash || r.Status != "complete" {
+			return ErrProtocol
+		}
+		return nil
+	}
+	if e != ErrRetry {
+		return e
+	}
+	// Large merged output may itself be queued for verification. The worker owns
+	// this upload, so after reporting actual bytes it also retries its finish.
+	bad, ve := c.verify(ctx, Job{hash, "merged"})
+	if ve != nil {
+		if ve == ErrAuth {
+			return ve
+		}
+		return e
+	}
+	if bad {
+		return ErrMismatch
+	}
+	if e = c.call(ctx, "upload", map[string]any{"action": "finish", "rawHash": hash}, &r); e != nil {
+		return e
+	}
+	if r.RawHash != hash || r.Status != "complete" {
+		return ErrProtocol
+	}
+	return nil
+}

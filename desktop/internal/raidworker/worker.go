@@ -1,0 +1,336 @@
+package raidworker
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/url"
+	"runtime/debug"
+	"sort"
+	"time"
+)
+
+// Three unfinished reconciliation runs trigger the explicit overdue marker.
+const pendingWarningRuns = 3
+
+type PendingIssue struct {
+	RawHash string `json:"rawHash"`
+	NightID string `json:"nightId,omitempty"`
+	Runs    int    `json:"runs"`
+	Overdue bool   `json:"overdue"`
+}
+
+type RetiredPublication struct {
+	RawHash string `json:"rawHash"`
+	Reason  string `json:"reason"`
+}
+
+type VerifyFailure struct {
+	RawHash string `json:"rawHash,omitempty"`
+	Source  string `json:"source,omitempty"`
+	Reason  string `json:"reason"`
+}
+
+type Summary struct {
+	VerifyFailures []VerifyFailure      `json:"verifyFailures,omitempty"`
+	Retired        []RetiredPublication `json:"retired,omitempty"`
+	Failures       []NightFailure       `json:"failures,omitempty"`
+	DroppedSources []DroppedSource      `json:"droppedSources,omitempty"`
+	Pending        []PendingIssue       `json:"pending,omitempty"`
+	SourceLimited  int                  `json:"source_limit,omitempty"`
+	Fallbacks      int                  `json:"fallbacks,omitempty"`
+	Plan           []string             `json:"plan,omitempty"`
+	DryRun         bool                 `json:"dry_run"`
+	Verified       int                  `json:"verified"`
+	Mismatched     int                  `json:"mismatched"`
+	Merged         int                  `json:"merged"`
+	Deferred       int                  `json:"deferred"`
+	Dropped        int                  `json:"dropped"`
+}
+
+func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
+	defer func() { _ = json.NewEncoder(out).Encode(s) }()
+	if e := c.validate(); e != nil {
+		return s, e
+	}
+	if c.DryRun {
+		s.DryRun = true
+		s.Plan = []string{"authenticate worker", "verify queued whole files", "resume pending publications", "select initial references or compose best complete boss fights over required baselines"}
+		return s, nil
+	}
+	token, e := readToken(c.TokenFile)
+	if e != nil {
+		return s, e
+	}
+	st, e := openState(c.StateDir)
+	if e != nil {
+		return s, e
+	}
+	unlock, e := lockState(c.StateDir)
+	if e != nil {
+		return s, e
+	}
+	defer unlock()
+	st, e = openState(c.StateDir) // reread only after exclusive admission
+	if e != nil {
+		return s, e
+	}
+	defer func() {
+		for h, entry := range st.pending {
+			s.Pending = append(s.Pending, PendingIssue{h, entry.NightID, entry.Runs, entry.Runs >= pendingWarningRuns})
+		}
+		sort.Slice(s.Pending, func(i, j int) bool { return s.Pending[i].RawHash < s.Pending[j].RawHash })
+		if len(st.pending) > 0 {
+			s.Deferred += len(st.pending)
+			if err == nil {
+				err = ErrRetry
+			}
+		}
+	}()
+	for h, entry := range st.pending {
+		// Saturate before overflow, retaining a loud age rather than wrapping.
+		if entry.Runs < 1_000_000 {
+			entry.Runs++
+		}
+		st.pending[h] = entry
+	}
+	if len(st.pending) > 0 {
+		if e = st.save(); e != nil {
+			return s, e
+		}
+	}
+	if e = st.clean(); e != nil {
+		return s, e
+	}
+	ctx, cancel := context.WithTimeout(ctx, c.Budget)
+	defer cancel()
+	ctx, mem := withMemory(ctx, c.MemoryBytes)
+	previousLimit := debug.SetMemoryLimit(memoryBytes(c.MemoryBytes) * 3 / 4)
+	defer debug.SetMemoryLimit(previousLimit)
+	if e = mem.check(0); e != nil {
+		return s, e
+	}
+	cl := newClient(c, token)
+	if e = cl.call(ctx, "ping", nil, nil); e != nil {
+		return s, e
+	}
+	after := ""
+	jobs := 0
+	var runErr error
+	recordFailure := func(id string, cause error) error {
+		if !validHash(id) {
+			return ErrProtocol
+		}
+		f, e := st.failNight(id, cause, s.DroppedSources)
+		if e != nil {
+			return e
+		}
+		s.Failures = append(s.Failures, f)
+		if runErr == nil {
+			runErr = cause
+		}
+		return nil
+	}
+	attempted := map[string]bool{}
+	// Finish is the public contract's reconciliation operation (no status or
+	// lease route exists). Unknown/terminal entries spend no job slots. A live
+	// incomplete start is rebuilt with fresh capabilities as ONE job, even if
+	// waiting no longer offers its night. Control-only settlement is exempt.
+	hashes := []string{}
+	for h := range st.pending {
+		hashes = append(hashes, h)
+	}
+	sort.Strings(hashes)
+	for _, h := range hashes {
+		entry := st.pending[h]
+		e = cl.finish(ctx, h)
+		if e == nil {
+			s.Merged++
+		}
+		resumed := false
+		if e == errPartsPending && entry.NightID != "" {
+			f, failed := st.failures[entry.NightID]
+			// Allow the first reconciliation to recover a lost start reply.
+			// Repeated failed rebuilds honor backoff and yield the job slot.
+			if failed && entry.Runs > 1 && time.Now().Before(f.NextRetry) {
+				s.Failures = append(s.Failures, f)
+				attempted[entry.NightID] = true
+				if runErr == nil {
+					runErr = ErrRetry
+				}
+			} else if jobs < c.MaxJobs {
+				jobs++
+				resumed = true
+				attempted[entry.NightID] = true
+				e = cl.mergePublication(ctx, c, st, entry.NightID, &s, h)
+			}
+		}
+		if e == ErrAuth || e == ErrLocal {
+			return s, e
+		}
+		if e == nil {
+			if ce := st.clearFailure(entry.NightID); ce != nil {
+				return s, ce
+			}
+		} else if resumed && e != ErrSourceLimit {
+			if ce := recordFailure(entry.NightID, e); ce != nil {
+				return s, ce
+			}
+		}
+		if e == nil || e == errNotFound || e == ErrMismatch || e == ErrChanged || e == ErrSourceLimit {
+			if e != nil {
+				s.Retired = append(s.Retired, RetiredPublication{h, e.Error()})
+			}
+			delete(st.pending, h)
+			if e = st.save(); e != nil {
+				return s, e
+			}
+		}
+	}
+	for {
+		body := map[string]any{"action": "verify_jobs"}
+		if after != "" {
+			body["after"] = after
+		}
+		var page struct {
+			Jobs []Job   `json:"jobs"`
+			Next *string `json:"next"`
+		}
+		if e = cl.call(ctx, "upload", body, &page); e != nil {
+			return s, e
+		}
+		if len(page.Jobs) > 100 {
+			return s, ErrProtocol
+		}
+		for _, j := range page.Jobs {
+			if jobs >= c.MaxJobs {
+				return s, runErr
+			}
+			jobs++
+			bad, e := cl.verify(ctx, j)
+			if e != nil {
+				if e == ErrAuth || e == ErrLocal {
+					return s, e
+				}
+				if ctx.Err() != nil {
+					return s, ErrBudget
+				}
+				failure := VerifyFailure{Reason: ErrRetry.Error()}
+				if validFailureReason(e.Error()) {
+					failure.Reason = e.Error()
+				}
+				if validHash(j.RawHash) {
+					failure.RawHash = j.RawHash
+				}
+				if j.Source == "single" || j.Source == "merged" {
+					failure.Source = j.Source
+				}
+				s.VerifyFailures = append(s.VerifyFailures, failure)
+				s.Deferred++
+				if runErr == nil {
+					runErr = e
+				}
+				continue
+			}
+			if bad {
+				s.Mismatched++
+			} else {
+				s.Verified++
+			}
+		}
+		if page.Next == nil {
+			break
+		}
+		if *page.Next <= after {
+			return s, ErrProtocol
+		}
+		after = *page.Next
+	}
+	after = ""
+	// Absence is authoritative only after every waiting page was read. Track
+	// existing failures, not an unbounded set of historical candidate IDs.
+	unseen := map[string]bool{}
+	for id := range st.failures {
+		unseen[id] = true
+	}
+	for {
+		path := "waiting"
+		if after != "" {
+			path += "?after=" + url.QueryEscape(after)
+		}
+		var waiting struct {
+			Nights []string `json:"nights"`
+			Next   *string  `json:"next"`
+		}
+		if e = cl.call(ctx, path, nil, &waiting); e != nil {
+			return s, e
+		}
+		if len(waiting.Nights) > 100 {
+			return s, ErrProtocol
+		}
+		for _, id := range waiting.Nights {
+			if !validHash(id) {
+				return s, ErrProtocol
+			}
+			delete(unseen, id)
+			if attempted[id] {
+				continue
+			}
+			if f, ok := st.failures[id]; ok && time.Now().Before(f.NextRetry) {
+				s.Failures = append(s.Failures, f)
+				s.Deferred++
+				if runErr == nil {
+					runErr = ErrRetry
+				}
+				continue // cooling down is not an actionable job
+			}
+			if jobs >= c.MaxJobs {
+				s.Deferred++
+				return s, runErr
+			}
+			attempted[id] = true
+			jobs++
+			if e = cl.mergeReference(ctx, c, st, id, &s); e != nil {
+				if e == ErrSourceLimit {
+					s.SourceLimited++
+					continue
+				}
+				if e == ErrAuth || e == ErrLocal {
+					return s, e
+				}
+				s.Deferred++
+				if ce := recordFailure(id, e); ce != nil {
+					return s, ce
+				}
+				if ctx.Err() != nil {
+					return s, ErrBudget
+				}
+				continue
+			}
+			if e = st.clearFailure(id); e != nil {
+				return s, e
+			}
+		}
+		if waiting.Next == nil {
+			break
+		}
+		if *waiting.Next <= after || !validHash(*waiting.Next) {
+			return s, ErrProtocol
+		}
+		after = *waiting.Next
+	}
+	// Live journal recovery remains actionable even outside waiting, so retain
+	// its retry deadline. Retire only absent nights with no unfinished intent.
+	for _, entry := range st.pending {
+		delete(unseen, entry.NightID)
+	}
+	if len(unseen) > 0 {
+		for id := range unseen {
+			delete(st.failures, id)
+		}
+		if e := st.saveFailures(); e != nil {
+			return s, e
+		}
+	}
+	return s, runErr
+}

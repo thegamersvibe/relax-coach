@@ -1,0 +1,313 @@
+# Raid worker (one-shot, Linux)
+
+`desktop/cmd/raid-worker` is a standalone, static-capable Go client for the site's
+`/api/raid-logs/worker/*` contract. It shares the decoder, fight engine, scoring,
+and canonical night writer; it does not import the desktop UI. This branch is
+based on main `7931528` (including #79 and #81) and uses `fights.Stream` and
+`score.Night` directly. Site contract: PR #7 at `3ab6f54`. No additional engine
+change or dependency is introduced by the worker.
+
+## Scope and release gates
+
+Whole-file verification is streaming and usable independently of merging. The
+site owns inline-vs-worker eligibility: the current hybrid contract verifies one
+or two current-manifest parts inline and queues more than two parts, plus legacy
+stored manifests that lack raw-part proof. There is no worker-side size
+threshold or attempt to steal the site's internal leases.
+
+Initial merges select the reference by exact night identity, advanced logging,
+most complete boss fights, highest mean coverage, then lowest raw SHA-256.
+Growth replies additionally carry `role: "baseline"` and original-root `coverage`.
+That baseline must verify and contain the night; it cannot be dropped. Its bytes
+form the output frame. For each matching complete boss fight, strictly higher
+mean per-fight coverage selects a replacement segment only if every prior decoded
+damage/healing/death event (ignoring clock/offset fields) is still represented with
+at least its old multiplicity. Changed logger-specific fields conservatively keep
+the baseline rather than assume equivalence. Equal/weaker fights and
+all bytes inside the retained night range but outside replaced boss segments
+stay unchanged from the baseline.
+Replacement timestamps interpolate between the source and baseline encounter
+endpoints. Reparse the result and require each selected fight's decoded damage,
+healing and death sequence to match; otherwise fall back to the baseline.
+
+This is conservative whole-fight selection, **not** an event-level union of trash,
+partial fights or unanchored events. No missing segment is invented. Overlapping
+but nonidentical night identities are dropped. The site expands verified baseline
+coverage to its old original hashes and unions verified new inputs transactionally;
+the worker must report the baseline as verified, not as an extra original root.
+
+Every publication writes only the selected night's segment, even when an
+unchanged reference/baseline or a composition equals one input. Cut at engine
+**night boundaries**: immediately after the previous run's last fight/tail line,
+or byte zero for the first run, through this run's last fight/tail line. The entire
+intervening gap belongs to the **later** night. Copy every byte in that range:
+zone changes, summons, advanced pet-owner evidence, aura/combatant rows, other
+pre-pull context, trash, partial fights, tails and between-fight bytes. Do not
+select an event allowlist or use a calendar-day heuristic. For later segments,
+prepend the latest governing `COMBAT_LOG_VERSION` header before the boundary,
+recognized by the engine's decoder and copied verbatim. With one file header,
+this is the original opening header. Headers already inside the gap also remain
+verbatim. No engine changes or synthetic context lines are used.
+
+Reparse and score the exact published bytes before selecting their pack. Require
+exactly one matching night and compare the **whole canonical night** with the same
+night scored from the whole reference/composed source. Ignore only top-level
+`contentHash` and `sourceLog`. Any other difference refuses publication **before
+allocation**, with reason `trimmed night differs from source` and the first
+lexicographically differing field in `field`. Dictionary keys use sorted ordinal
+positions, so diagnostics never include player names, fight IDs or field values.
+Name, build, partial flags, ownership, coverage, scores, deaths and all other
+fields are guarded, not a selected subset. The new byte identity still belongs
+to the re-scored segment, never the whole source.
+
+A changed night identity has its own reason, `night identity changes when trimmed`
+(for example, a repeated boss identity numbered across earlier runs). No relabel
+or whole-reference fallback is allowed. A summon outside the retained bounds or
+a final trash pull whose partial state changes at EOF can still fail the full
+comparison; this is an explicit fail-closed limitation, not score loss.
+
+`rawHash` is SHA-256 of the output bytes, `rawBytes` is their length, and
+`nightIds` contains only the published night. Deterministic gzip parts and their
+raw/compressed digests are rebuilt from the same output file. Every issued input
+still receives a verified/dropped result; at least two verified sources remain
+mandatory. Output identity is not an extra original root. The pinned site accepts
+new derived hashes (`0028_raid_log_hardening.sql:473–478`) while preserving those
+provenance minimums (`381–383`, `0026_raid_log_store.sql:30–31`). No site change is
+needed for trimming. A later improved composition gets a new output hash; the
+site supersedes the current per-night log projection at `0028:739–742` rather than
+changing the old hash's immutable manifest.
+
+A 409 `upload_conflict` can mean an already-complete input has the exact output
+bytes under different gzip/part descriptors. Refresh the complete-source snapshot
+and require unchanged descriptors plus a locally verified matching output hash
+and raw byte count. Only then settle as already published: clear the journal,
+count one handled merge, and perform no PUT, confirm, finish or manifest rewrite.
+Other conflicts remain failures. This no-op does not rewrite existing provenance.
+
+The remaining gate prevents treating this base as a production-complete merge service:
+
+* The baseline has no `internal/raid/browse` writer. By default merge jobs return
+  `pack_writer_unavailable` **before start/upload**, rather than invent browse data.
+  `PackProvider`/`DirectoryPacks` is an explicit integration seam; a trusted producer
+  may supply revision-bound packs. The site currently validates the pack envelope,
+  not its browser semantics. Do not use test envelope fixtures in production.
+
+Pack generation pending lane A. The worker's old whole-log event/byte caps are
+removed. PR #79 indexes final ownership first, then scores each detailed pull in
+a second pass. The worker retains only canonical result projections, offsets,
+coverage and per-fight safety hashes. Critical-event containment re-reads just the
+two compared spans; no whole-night event multiset survives analysis.
+
+`RAID_WORKER_MEMORY_MIB` defaults to 512 (range 64–8192). The worker sets Go's soft
+GC limit to 75% and additionally checks runtime-committed memory (total less
+released heap) against 87.5%, freeing reclaimable pages before refusal. It reserves
+eight event-array sizes before synchronous detail/death/score work. PR #79's
+`MaxFightBytes` is set to 1/32 of the configured bytes: 16 MiB **per pull** at the
+default, not per night. Oversized pulls or memory pressure return
+`memory_ceiling_exceeded`, no partial analysis and no publication. Source metadata
+also stays bounded (100 runs, 400 fights/run, 100 roster members/run).
+
+This is a Go-runtime allocation/admission ceiling, not an OS-enforced RSS/cgroup
+limit. Native stacks, race instrumentation and the OS require extra host headroom.
+Do not configure it to all available RAM. Production/VPS resource isolation is not
+tested; ops should reserve headroom and configure a service/container hard limit.
+
+The opt-in disk-backed scale test processed three 499,614,824-byte invented
+40-player sources (baseline plus two inputs) into a 607,914,824-byte composition.
+Worker wall time was 469.358 s, sampled peak heap 237,725,576 bytes, sampled peak
+runtime-committed memory 286,398,792 bytes. Whole test-child peak RSS was
+283,664 KiB (includes fixture preparation, excludes compilation). Raw output and
+canonical night matched an independently generated complete source byte-for-byte.
+Another lane started a race suite during this measurement; wall time is contended,
+not a dedicated-host latency claim. The test supplied a synthetic transport pack,
+not the pending browse writer. Its measured duration exceeds the former four-minute
+budget, so the default is now fifteen minutes. Production and the VPS are untested.
+
+## Build
+
+From `desktop/`:
+
+```sh
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o raid-worker ./cmd/raid-worker
+```
+
+Install the binary and a matching copy of `rules/raid/`. Keep TLS CA certificates
+on the host. Deployment, service provisioning, and production execution belong to
+ops; this change does not perform them.
+
+## Configuration
+
+| Variable | Meaning/default |
+|---|---|
+| `RAID_WORKER_SITE_URL` | Required HTTPS site origin; HTTP is accepted only for literal loopback test addresses. No userinfo, query, or nonroot path. |
+| `RAID_WORKER_TOKEN_FILE` | Required path to a regular, owner-private file containing the `raid_logs` service token and optional trailing newline. Symlinks and group/world permissions are refused. |
+| `RAID_WORKER_STATE_DIR` | Required dedicated private state/scratch directory; created with mode 0700. One process per state directory. |
+| `RAID_WORKER_RULES_DIR` | Matching `rules/raid` directory; required when a merge is offered. |
+| `RAID_WORKER_PACK_DIR` | Optional trusted pack root; absent means fail-closed merge deferral. |
+| `RAID_WORKER_BUDGET` | Overall run budget, Go duration, default `15m`. Large merges can outlast the five-minute cron interval; the state lock excludes overlaps. |
+| `RAID_WORKER_REQUEST_TIMEOUT` | Per-request/per-part timeout, default `55s`. |
+| `RAID_WORKER_MAX_JOBS` | Work limit per run, default `20`, range 1–1000. |
+| `RAID_WORKER_MEMORY_MIB` | Go-runtime memory ceiling, default `512`, range 64–8192; see per-pull admission and host headroom above. |
+
+Create/revoke the token using the site's worker-token admin. Install its plaintext
+in a new owner-readable file (`chmod 600`); never put the token itself in a cron
+line, argument, URL, repository, or environment value. Environment configuration
+contains **only the file path**. Logs contain counters, fixed error codes,
+content hashes/night IDs and retry deadlines, not player identities, signed
+capabilities, provider errors, or credentials.
+
+Example `/etc/raid-worker/env` (mode 0600, contains no token plaintext):
+
+```sh
+RAID_WORKER_SITE_URL=https://guild.example
+RAID_WORKER_TOKEN_FILE=/etc/raid-worker/token
+RAID_WORKER_STATE_DIR=/var/lib/raid-worker
+RAID_WORKER_RULES_DIR=/usr/local/share/raid-worker/rules/raid
+RAID_WORKER_BUDGET=15m
+RAID_WORKER_REQUEST_TIMEOUT=55s
+RAID_WORKER_MAX_JOBS=20
+RAID_WORKER_MEMORY_MIB=512
+```
+
+Example cron entry under a dedicated unprivileged account:
+
+```cron
+*/5 * * * * umask 077; set -a; . /etc/raid-worker/env; set +a; /usr/local/bin/raid-worker run-once >> /var/log/raid-worker.log 2>&1
+```
+
+Ops must create/own the state and log locations, rotate logs, keep time synchronized,
+and ensure sufficient scratch space. Processing is serial. Budget for an active
+raw spool, retained reference or baseline, selected replacement segments,
+composed output and trimmed night output (each independently capped at 2 GiB),
+plus at most 60 × 40 MiB of compressed parts
+and bounded pack/night outputs. No whole raw file is retained in memory. Do not
+share the state directory with another service.
+
+## Dry-run and status
+
+```sh
+raid-worker run-once --dry-run
+# Also accepted: raid-worker --dry-run
+```
+
+Dry-run validates configuration and prints the unexecuted actions. It does not
+read the token, create state, contact the site, list/claim work, or mutate anything.
+It cannot predict actual queue contents.
+
+| Exit | Meaning |
+|---|---|
+| 0 | Budgeted batch completed, empty queue, or dry-run. Check counters: successfully persisted mismatches count as handled jobs, not process failures. A max-jobs stop is successful only without an unresolved journal or reported failure. |
+| 2 | Usage/configuration/token-file error. |
+| 3 | Site refused worker authentication/authorization. |
+| 4 | Retry: timeout/cancellation, stale sources, transfer failure, local lock/state problem, or unsettled publication. |
+| 5 | Integrity/protocol/membership/parse-budget or memory-ceiling refusal, or unavailable pack writer. Operator attention is required. |
+
+## Retry and contract boundaries
+
+* Authenticate through `ping`; reconcile the private pending journal first,
+  then page `verify_jobs`, then page `waiting` and fetch `originals`. Waiting pages contain up to
+  100 candidate nights before readiness filtering: follow `next` even for an
+  empty `nights` page, stop at `next:null`, and restart at the first page on the
+  next invocation. A cursor is not persisted between polls.
+* Admit at most 201 byte sources, including the mandatory baseline (baseline +
+  200 originals). A 409 `source_limit` is a terminal skip, counted in the
+  `source_limit` summary field; continue to other nights without publication or
+  leaving an allocation refusal in the retry journal. Never truncate a source set.
+* There is **no HTTP worker claim/lease/renew route**. Confirm/finish own the site's
+  internal 120-second leases. The local advisory lock only prevents overlapping
+  cron invocations on this host; receipt fencing and immutable site keys handle
+  remote concurrency.
+* Verify compressed hash/size, every gzip member/CRC, each declared raw-part
+  hash/size, and ONE SHA-256 over ordered decompressed bytes. Verify-only jobs
+  and merge-source intake accept whole-verified stored legacy omissions without
+  inventing `rawSha256`, `rawBytes` or `partsDigest`. Missing raw-part caps use the remaining declared whole-file
+  budget (at most 2 GiB), plus one overflow byte. Fully populated current
+  manifests still require the exact ordered parts digest and raw-byte sum.
+  Report actual length and hash; transport failures and incomplete capped reads
+  never become whole-file mismatch reports.
+* A successful public verification reply must bind `rawHash`, `status:pending`
+  and `wholeFile:verified`. The public finish request remains `{action,rawHash}`;
+  `verifiedRawHash` is supplied by the site to its internal finish transaction,
+  and `whole_verified` is persisted proof, not a client assertion. Require the
+  matching raw identity and `status:complete` before clearing publication state.
+  Source membership reports still use `dropped`; the site alone sets terminal
+  status/`terminal_at` after every declared night has evaluated a source as
+  unusable. The worker neither supplies nor resets that retention timestamp.
+* Refresh signed sources between parts only after checking all immutable attempt
+  keys/descriptors. Changed attempts restart on the next invocation.
+* Start reports every source. Nonmember inputs are `dropped`; a nonmember baseline
+  refuses the whole job without publication. A whole-file mismatch is
+  reported through the contract's mismatch branch and never published. If fewer
+  than two matching sources remain, the contract has no drop-only report route:
+  refuse locally rather than allocate an invalid merge.
+* Keep `pending.json` private and atomically fsync/rename the output hash, night
+  ID and retry age before allocation. The pre-allocation intent is deliberate:
+  it survives a lost start reply. The old boolean journal is readable. Never
+  persist receipts or signed URLs. Reconcile using the existing public finish
+  operation, not an invented status/lease route: validated `not_found`, terminal
+  mismatch and invalidated source snapshots retire the local entry; transport
+  failures, ordinary malformed replies and foreign 404/5xx replies keep it. The
+  inherited JSON decoder can accept duplicate `error` keys in a site-shaped 404;
+  that malformed-site-response limitation is documented, not changed here. `retired`
+  reports the hash and fixed reason. Definitive `sources_changed`/`source_limit`
+  start refusals clear the intent immediately.
+  A live incomplete start rebuilds from its recorded night, independently of
+  `waiting`, and obtains fresh `missing`/`uploaded`/`confirmed` descriptors.
+  The rebuilt output must match the journal's hash. Resumed transfers consume
+  one job, not a finish slot plus a separate merge slot. Reconciliation-only
+  settlement and unknown/terminal removals do not consume the job budget.
+  Every unresolved entry is reported in `pending`, including on budget exits,
+  and makes the run nonzero; after three reconciliation runs it is explicitly
+  `overdue:true`. Old entries without night metadata can settle or retire but
+  cannot rebuild missing uploads; unresolved ones require operator attention.
+  Uploads explicitly disable upsert. The worker never deletes Storage objects.
+* Verify-job failures do not stop later verification jobs or independent nights.
+  `verifyFailures` reports the failed raw hash/source and fixed reason; the run
+  remains nonzero. Fatal authentication, local persistence failure and overall
+  cancellation still stop it. Each attempted job uses one job-budget slot.
+* Night failures do not stop independent nights. `failures.json` persists night
+  ID, fixed reason, optional named difference `field`, attempts, dropped source
+  hashes and `nextRetry` in UTC. Backoff starts at one minute and doubles, capped
+  at **one day for changed trimmed identity**, **one hour for every other reason**
+  (including equivalence differences). Cooling nights spend no job slots; the
+  summary repeats their failure/deadline. Successful publication, including an
+  exact-byte no-op, clears the failure. After a complete successful waiting-page
+  traversal, prune failures for absent nights unless a live publication journal
+  still needs their retry deadline. Never infer absence from an incomplete page
+  traversal or a job-budget exit. The first reconciliation may immediately recover
+  an ambiguous start; repeated failed rebuilds honor the same backoff.
+  Fatal authentication, local persistence failure or overall cancellation still
+  stops the run. `droppedSources` reports nonmember source/night hashes even if
+  too few matches remain for a site start; there is still no drop-only site API.
+  Both private state files are bounded to 1 MiB and use fsync/rename. R1 reads
+  old boolean journals, but an older binary cannot read the enriched records;
+  preserve state and explicitly migrate it before a rollback, never silently
+  delete unfinished publication intent.
+* Control reply capacity is computed from the serialized maximum source shape:
+  201 sources × (60 raw parts + optional index), both manifest and download
+  descriptors, 100 night IDs, maximum escaped text fields, receipt/framing, and
+  25% margin. The resulting budget is 52,117,176 bytes, with one overflow byte.
+  Signed URLs and cumulative baseline coverage have no explicit site schema
+  maximum; the sizing uses documented allowances of 2048 URL bytes, 256 path
+  bytes and 201 coverage hashes per source, not fabricated server limits.
+  The maximum-shape HTTP regression admits 37,065,460 bytes and checks exact
+  budget/one-byte-overflow behavior. Larger unbounded capability/coverage replies
+  can still fail closed and require a contract or paging change.
+* The site owns `MERGED_NIGHT_GROWS_ONLY`: no offered work means no merge call.
+  A new source is evaluated only when the site offers the grown set with its
+  mandatory marked baseline. No local
+  source-set subtraction can force a frozen night to rerun.
+
+## External pack layout
+
+```text
+<pack-root>/<R10-contentHash>/manifest.json
+<pack-root>/<R10-contentHash>/browse.json.gz
+<pack-root>/<R10-contentHash>/fight-<fight-id>.json.gz
+```
+
+The manifest is the site's version-1 pack envelope (`revision`, `browse`, `fights`,
+`totalBytes`). Every regular file must match its compressed hash and byte count;
+per-slice compressed/decompressed limits and total 20-MiB limits are enforced.
+A pack must be generated from exactly the selected R10 content revision. Missing,
+wrong-revision, oversized, or mismatching files do not initiate publication.
