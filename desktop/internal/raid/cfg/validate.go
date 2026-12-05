@@ -209,6 +209,9 @@ func (c *Config) validate() error {
 	if len(expected) == 0 {
 		return fmt.Errorf("spec-ids.json: classes: no ids")
 	}
+	if err := c.validateTalentNodes(expected); err != nil {
+		return err
+	}
 	effects := map[string]bool{}
 	effectIDs := map[string]bool{}
 	if c.Support.Overlap != "split_equally" {
