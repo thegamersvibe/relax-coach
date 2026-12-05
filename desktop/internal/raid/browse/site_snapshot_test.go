@@ -46,7 +46,7 @@ func readSiteSnapshot(t *testing.T) siteSnapshot {
 	if err := d.Decode(&snapshot); err != nil {
 		t.Fatal(err)
 	}
-	if snapshot.SourceCommit != "95e0d6c8d43d20589a9af0fd9e23d3da6c0a9518" || snapshot.ZodVersion == "" || len(snapshot.SourceSHA256) < 4 {
+	if snapshot.SourceCommit != "19c8722e051dfb0b94b3e3a18b93a245f9fb963b" || snapshot.ZodVersion == "" || len(snapshot.SourceSHA256) < 4 {
 		t.Fatal("missing or unexpected site snapshot provenance")
 	}
 	return snapshot

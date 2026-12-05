@@ -5,7 +5,8 @@ its exact `result.File`. It re-encodes and compares that file before doing any
 work. The caller retains `score.Validate`, a validated scoring configuration,
 and the fights' detailed events. A no-complete-boss night is refused by R10;
 index-only fights are refused rather than publishing fabricated zero totals.
-There is no filesystem, network, UI, upload queue or registration side effect.
+There is no filesystem, network, UI, upload queue or registration side effect,
+apart from a sanitized log line when an optional extra batch is omitted.
 
 ## Output contract
 
@@ -38,7 +39,7 @@ There is no filesystem, network, UI, upload queue or registration side effect.
 
 Before canonical encoding, `schema.go` checks each base summary, fight slice,
 browse index and manifest against `schema.json`. This field-by-field mirror is
-pinned to the paired site extras commit `95e0d6c8d43d20589a9af0fd9e23d3da6c0a9518`
+pinned to the paired site extras commit `19c8722e051dfb0b94b3e3a18b93a245f9fb963b`
 (`browsePack.ts`, `raidLogManifest.ts`, `nightVocabulary.ts`). Input checks also
 bound clocks before subtraction and amounts before aggregation. Any violation
 returns a zero pack and `ErrSchema` naming the field; no invalid number is clamped
@@ -72,10 +73,14 @@ go test ./internal/raid/browse -run '^TestSchemaPackFixtures$' -update-browse-sc
 ```
 
 To regenerate the **site limits snapshot**, use Node 26 and a site checkout with
-its locked dependencies already installed. From `desktop`:
+its locked dependencies already installed. The current source commit is a
+**temporary review pin** so the sourceCommit assertion and regenerated rules
+agree. At squash merge, repin the snapshot, provenance test and command below to
+the site main commit containing #13; do not retain this branch-only pin.
+From `desktop`:
 
 ```sh
-node internal/raid/browse/testdata/snapshot-site-schema.mjs "$SITE_CHECKOUT" 95e0d6c8d43d20589a9af0fd9e23d3da6c0a9518 > internal/raid/browse/testdata/site-schema.snapshot.json
+node internal/raid/browse/testdata/snapshot-site-schema.mjs "$SITE_CHECKOUT" 19c8722e051dfb0b94b3e3a18b93a245f9fb963b > internal/raid/browse/testdata/site-schema.snapshot.json
 go test ./internal/raid/browse -run '^TestSiteSchemaSnapshotMatchesEncoder$'
 ```
 
@@ -93,10 +98,13 @@ those projections from the pinned commit. `validate.go` applies the mirrored
 `schema.json` limits to actual extra output; dynamic limits (such as change-slot
 count versus first gear length) are separately checked and boundary-tested.
 
-Positions permit at most 200 pet tracks and 30 boss tracks per fight. These are
-render budgets with room for summons and councils, not game-engine maxima. Any
-excess refuses the extra atomically before repeated samples are allocated; the
-existing deterministic top-30 non-boss enemy selection is unchanged.
+Positions permit at most 200 pet tracks, 30 boss tracks, 30 other enemy tracks,
+2,000 deaths, 1,048,576 steps and 1,048,576 total points per fight. These are
+render budgets, not game-engine maxima. Excess tracks are clipped by observed
+sample count, earliest observation and ID; deaths retain earliest timestamps.
+Exact raw/gzip limits further clip the least useful tracks, then the earliest
+prefix of a remaining track. Clipping sets `truncated: true`; the site shows a
+short note. Future observations are never moved earlier to fit a step cap.
 
 ## Death selection and current format limitations
 
@@ -146,7 +154,11 @@ enabled lane, then `registry.Encode(input)`. Kinds are `events`, `auras`,
 can live in its own Go file; no shared dispatch switch needs editing.
 Registration is synchronized and Encode takes a fixed registration snapshot.
 Writers must be deterministic, read-only and concurrency-safe. The events are
-borrowed, not deep-copied; the writer must not retain/mutate them.
+borrowed, not deep-copied; the writer must not retain/mutate them. Writers clip
+supported overflows first. If a writer or its output still fails, `extras.go`
+drops that writer's entire optional batch (including any built prefix) and logs
+only the kind and a fixed reason. Base parts and other writers remain uploadable;
+no raw error, identity or payload is logged.
 
 **All newly written packs use format 2**, including the browse/fight payloads.
 No emitted extras produces `extras: []`, including registered writers returning no

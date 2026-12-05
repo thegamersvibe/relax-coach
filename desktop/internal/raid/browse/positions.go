@@ -72,6 +72,8 @@ func positionFight(night Night, f model.Fight) (object, error) {
 		return nil, fmt.Errorf("browse: positions span exceeds tail limit")
 	}
 	steps := max(1, bucketCount(span, limits.BucketMs))
+	truncated := steps > positionLimit("steps")
+	steps = min(steps, positionLimit("steps"))
 	players, members := map[string]int{}, map[string]bool{}
 	for _, p := range f.Players {
 		members[p.ID] = true
@@ -112,9 +114,12 @@ func positionFight(night Night, f model.Fight) (object, error) {
 	// Stable equal-time order retains the source line's observation/death order.
 	sort.SliceStable(ordered, func(i, j int) bool { return f.Events[ordered[i]].TimeMs < f.Events[ordered[j]].TimeMs })
 	units, deaths := map[string]*positionUnit{}, []positionDeath{}
-	petCount, bossCount := 0, 0
 	for _, i := range ordered {
 		e := f.Events[i]
+		// Never move a future observation into the retained prefix.
+		if e.TimeMs-f.StartMs > int64(steps)*limits.BucketMs {
+			continue
+		}
 		if positionValid(e) {
 			if e.X.V < -maxSafe/2 || e.X.V > maxSafe/2 || e.Y.V < -maxSafe/2 || e.Y.V > maxSafe/2 {
 				return nil, fmt.Errorf("browse: invalid positions coordinate")
@@ -134,15 +139,6 @@ func positionFight(night Night, f model.Fight) (object, error) {
 					u.kind = "enemy"
 				default:
 					continue
-				}
-				if u.kind == "pet" {
-					petCount++
-				}
-				if u.kind == "boss" {
-					bossCount++
-				}
-				if err := validatePositionCounts(petCount, bossCount); err != nil {
-					return nil, err
 				}
 				u.name = actors[u.id].Name
 				if u.name == "" {
@@ -164,41 +160,81 @@ func positionFight(night Night, f model.Fight) (object, error) {
 			}
 		}
 	}
-	list, enemies := []*positionUnit{}, []*positionUnit{}
+	ranked := make([]*positionUnit, 0, len(units))
 	for _, u := range units {
-		if u.kind == "enemy" {
-			enemies = append(enemies, u)
-		} else {
-			list = append(list, u)
-		}
+		ranked = append(ranked, u)
 	}
-	// Rank by observed one-second samples, not event spam or repeated gaps.
-	sort.Slice(enemies, func(i, j int) bool {
-		if len(enemies[i].samples) != len(enemies[j].samples) {
-			return len(enemies[i].samples) > len(enemies[j].samples)
+	// Prefer observed one-second samples, then earliest observation, then ID.
+	// Event spam and repeated gaps do not improve a track's rank.
+	sort.Slice(ranked, func(i, j int) bool {
+		if len(ranked[i].samples) != len(ranked[j].samples) {
+			return len(ranked[i].samples) > len(ranked[j].samples)
 		}
-		return enemies[i].id < enemies[j].id
+		if ranked[i].first.at != ranked[j].first.at {
+			return ranked[i].first.at < ranked[j].first.at
+		}
+		return ranked[i].id < ranked[j].id
 	})
-	list = append(list, enemies[:min(30, len(enemies))]...)
+	list := []*positionUnit{}
+	counts := map[string]int{}
+	remaining := positionLimit("points")
+	for _, u := range ranked {
+		key := map[string]string{"pet": "pets", "boss": "bosses", "enemy": "enemies"}[u.kind]
+		if key != "" && counts[u.kind] >= positionLimit(key) {
+			truncated = true
+			continue
+		}
+		n := steps - min(int(u.first.at/limits.BucketMs), steps-1)
+		if n > remaining {
+			truncated = true
+			continue
+		}
+		remaining -= n
+		counts[u.kind]++
+		list = append(list, u)
+	}
 	if len(list) == 0 {
+		if truncated {
+			return nil, ErrLimit
+		}
 		return nil, nil
 	}
+	// Exact raw/gzip checks follow the cheap point budget. Keep the highest
+	// ranked tracks first; if one still cannot fit, retain its earliest prefix.
+	// Halving bounds retries, including pathological coordinates/gap arrays.
+	for {
+		value, err := positionValue(f.ID, list, steps, deaths, truncated)
+		if err != nil {
+			return nil, err
+		}
+		part, _, err := makePart(document{}, "", value)
+		if err != nil {
+			return nil, err
+		}
+		if len(part.JSON) <= limits.ExtraJSONBytes && len(part.Gzip) <= limits.SliceBytes {
+			return value, nil
+		}
+		truncated = true
+		if len(list) > 1 {
+			list = list[:max(1, len(list)/2)]
+		} else {
+			from := min(int(list[0].first.at/limits.BucketMs), steps-1)
+			if steps-from <= 1 {
+				return nil, ErrLimit
+			}
+			steps = from + (steps-from)/2
+		}
+	}
+}
+
+func positionValue(fightID string, ranked []*positionUnit, steps int, deaths []positionDeath, truncated bool) (object, error) {
+	list := append([]*positionUnit(nil), ranked...)
 	sort.Slice(list, func(i, j int) bool { return list[i].id < list[j].id })
 	origin := list[0].first
 	for _, u := range list {
 		if u.first.at < origin.at {
 			origin = u.first
 		}
-	}
-	// Each xy pair needs at least four JSON bytes. Refuse impossible slices
-	// before allocating repeated samples; the registry enforces exact wire caps.
-	remaining := limits.ExtraJSONBytes / 4
-	for _, u := range list {
-		n := steps - min(int(u.first.at/limits.BucketMs), steps-1)
-		if n > remaining {
-			return nil, ErrLimit
-		}
-		remaining -= n
 	}
 	bounds := []int64{0, 0, 0, 0}
 	quantize := func(s positionSample) (int64, int64) {
@@ -208,7 +244,12 @@ func positionFight(night Night, f model.Fight) (object, error) {
 		return x, y
 	}
 	tracks := []any{}
+	players, counts, points := map[int]bool{}, map[string]int{}, 0
 	for _, u := range list {
+		counts[u.kind]++
+		if p, ok := u.player.(int); ok {
+			players[p] = true
+		}
 		from := min(int(u.first.at/limits.BucketMs), steps-1)
 		xy, gaps, facing := []any{}, []any{}, []any{}
 		last := u.first
@@ -235,13 +276,29 @@ func positionFight(night Night, f model.Fight) (object, error) {
 			track["facing"] = facing
 		}
 		tracks = append(tracks, track)
+		points += len(xy) / 2
 	}
 	deathRows := []any{}
 	for _, d := range deaths {
+		if !players[d.player] || d.at > int64(steps)*limits.BucketMs || len(deathRows) >= positionLimit("deaths") {
+			truncated = true
+			continue
+		}
 		x, y := quantize(d.last)
 		deathRows = append(deathRows, object{"player": d.player, "atMs": d.at, "x": x, "y": y, "ageMs": d.at - d.last.at})
 	}
-	return object{"kind": "positions", "fightId": f.ID, "stepMs": limits.BucketMs, "steps": steps,
+	if err := validatePositionCounts(counts["pet"], counts["boss"], counts["enemy"], len(deathRows), steps, points); err != nil {
+		return nil, err
+	}
+	value := object{"kind": "positions", "fightId": fightID, "stepMs": limits.BucketMs, "steps": steps,
 		"origin": []any{result.FixedDecimal{Value: origin.x, Scale: 100}, result.FixedDecimal{Value: origin.y, Scale: 100}},
-		"unit":   result.FixedDecimal{Value: 5, Scale: 10}, "bounds": ints(bounds), "tracks": tracks, "deaths": deathRows}, nil
+		"unit":   result.FixedDecimal{Value: 5, Scale: 10}, "bounds": ints(bounds), "tracks": tracks, "deaths": deathRows}
+	if truncated {
+		value["truncated"] = true
+	}
+	return value, nil
+}
+
+func positionLimit(name string) int {
+	return int(*wireSchema["positionsLimits"].Fields[name].Max)
 }

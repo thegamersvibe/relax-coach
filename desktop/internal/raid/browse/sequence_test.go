@@ -2,7 +2,6 @@ package browse
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
 	"math"
 	"reflect"
@@ -41,9 +40,7 @@ func TestExtraPayloadSequenceBinding(t *testing.T) {
 	for _, seq := range []any{int(8), int64(8), uint32(8), int64(-1), uint64(math.MaxUint64), int64(maxSafe + 1), 7.0, "7", nil, result.FixedDecimal{Value: 70, Scale: 10}} {
 		t.Run(fmt.Sprintf("%T-%v", seq, seq), func(t *testing.T) {
 			p, err := encode(in, limits, registeredExtra{"events", extension("events", ExtraObject{Seq: 7, Value: object{"kind": "events", "seq": seq}})})
-			if !errors.Is(err, ErrBinding) || !reflect.DeepEqual(p, Pack{}) {
-				t.Fatalf("want binding refusal and zero pack, got %v / %d parts", err, len(p.Parts))
-			}
+			assertExtraDropped(t, in, p, err)
 		})
 	}
 }
@@ -64,8 +61,8 @@ func TestExtraPayloadFightBinding(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-		} else if !errors.Is(err, ErrBinding) || !reflect.DeepEqual(p, Pack{}) {
-			t.Fatalf("payload fightId disagreement escaped: %v / %d parts", err, len(p.Parts))
+		} else {
+			assertExtraDropped(t, in, p, err)
 		}
 	}
 }

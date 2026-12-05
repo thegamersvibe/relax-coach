@@ -12,6 +12,7 @@ import (
 
 type positionsWire struct {
 	Kind, FightID string
+	Truncated     bool
 	StepMs, Steps int
 	Origin        [2]float64
 	Unit          float64

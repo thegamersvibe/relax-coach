@@ -2,7 +2,6 @@ package browse
 
 import (
 	"bytes"
-	"errors"
 	"math/rand"
 	"reflect"
 	"testing"
@@ -73,8 +72,6 @@ func TestPositionsRegistryCapsDeterminismAndLoggingOff(t *testing.T) {
 		b := cap
 		mutate(&b)
 		got, err := encode(in, b, x)
-		if !errors.Is(err, ErrLimit) || len(got.Parts) != 0 || len(got.ManifestJSON) != 0 {
-			t.Fatal("cap escaped or partial output", err)
-		}
+		assertExtraDropped(t, in, got, err)
 	}
 }

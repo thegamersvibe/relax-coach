@@ -10,10 +10,9 @@ import (
 
 const maxSafe = math.MaxInt64 >> 10
 
-// validatePositionCounts mirrors the site's count projection before allocating
-// repeated samples. A refusal must never publish a partially retained track set.
-func validatePositionCounts(pets, bosses int) error {
-	return validateWire("positionsLimits", object{"pets": pets, "bosses": bosses})
+// validatePositionCounts checks the retained output against the site's projection.
+func validatePositionCounts(pets, bosses, enemies, deaths, steps, points int) error {
+	return validateWire("positionsLimits", object{"pets": pets, "bosses": bosses, "enemies": enemies, "deaths": deaths, "steps": steps, "points": points})
 }
 
 func validText(s string) bool {

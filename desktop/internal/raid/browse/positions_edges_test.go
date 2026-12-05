@@ -95,16 +95,12 @@ func TestPositionsQuantisationAndMissingData(t *testing.T) {
 	}
 }
 
-func TestPositionsRefuseUnsafeClockCoordinatesAndAllocation(t *testing.T) {
+func TestPositionsRefuseUnsafeClockCoordinates(t *testing.T) {
 	p := mt.Player("Synthetic Scout")
 	base := model.Fight{ID: "start:1", EndMs: 1000, Players: []model.Actor{p}, Events: []model.Event{positionEvent(100, p, p, p.ID, 50, 100)}}
 	for _, change := range []func(*model.Fight){
 		func(f *model.Fight) { f.EndMs = math.MaxInt64 },
 		func(f *model.Fight) { f.Events[0].X = model.Some(math.MinInt64) },
-		func(f *model.Fight) {
-			f.EndMs = int64(limits.ExtraJSONBytes) * 1000
-			f.Events = append(f.Events, model.Event{TimeMs: f.EndMs})
-		},
 	} {
 		f := base
 		f.Events = append([]model.Event(nil), base.Events...)
