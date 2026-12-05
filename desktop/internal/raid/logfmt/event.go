@@ -79,13 +79,16 @@ func eventPower(f []string) (model.Event, SkipReason, bool, bool) {
 		if !number(f[1]).Present || f[2] != "ADVANCED_LOG_ENABLED" || f[4] != "BUILD_VERSION" || f[6] != "PROJECT_ID" {
 			return model.Event{}, InvalidValue, true, multi
 		}
-		return model.Event{Kind: model.Header, Raw: f[1:]}, "", true, multi // version, then key/value pairs
+		return model.Event{Kind: model.Header, Sub: schema.sub, Raw: f[1:]}, "", true, multi // version, then key/value pairs
 	}
 	if schema.kind == model.Other && f[0] == "MAP_CHANGE" {
-		return model.Event{Kind: model.Other, Raw: f}, "", true, multi
+		return model.Event{Kind: model.Other, Sub: schema.sub, Raw: f}, "", true, multi
 	}
 	if schema.kind == model.EncounterStart || schema.kind == model.EncounterEnd || schema.kind == model.ZoneChange || schema.kind == model.CombatantInfo {
 		e, reason := structural(schema.kind, f)
+		if reason == "" {
+			e.Sub = schema.sub
+		}
 		return e, reason, true, multi
 	}
 	src, srcOK := actor(f[1:5])
@@ -94,9 +97,9 @@ func eventPower(f []string) (model.Event, SkipReason, bool, bool) {
 		return model.Event{}, InvalidFlags, true, multi
 	}
 	if schema.kind == model.Other {
-		return model.Event{Kind: model.Other, Raw: f}, "", true, multi
+		return model.Event{Kind: model.Other, Sub: schema.sub, Raw: f}, "", true, multi
 	}
-	e := model.Event{Kind: schema.kind, Stream: schema.stream, Src: src, Dst: dst}
+	e := model.Event{Kind: schema.kind, Sub: schema.sub, Stream: schema.stream, Src: src, Dst: dst}
 	p := 9
 	if schema.spell || (schema.kind == model.Absorb && len(f) == 22) {
 		id := number(f[p])

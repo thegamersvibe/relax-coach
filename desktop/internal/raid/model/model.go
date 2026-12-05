@@ -99,6 +99,7 @@ type Event struct {
 	OffsetH                    int8  // the writer's UTC offset in whole hours
 	Line                       int64 // line number in the source file
 	Kind                       Kind
+	Sub                        Sub // exact log subevent; zero when unknown
 	Stream                     Stream
 	Src, Dst                   Actor
 	SpellID                    int64
