@@ -1,0 +1,702 @@
+{
+  "integer": {
+    "kind": "integer"
+  },
+  "signed": {
+    "kind": "integer",
+    "min": -9007199254740991
+  },
+  "text": {
+    "kind": "string"
+  },
+  "hash": {
+    "kind": "hash"
+  },
+  "fightId": {
+    "kind": "fightId"
+  },
+  "version": {
+    "kind": "integer",
+    "min": 2,
+    "max": 2
+  },
+  "boolean": {
+    "kind": "boolean"
+  },
+  "class": {
+    "kind": "string",
+    "enum": [
+      "WARRIOR",
+      "PALADIN",
+      "HUNTER",
+      "ROGUE",
+      "PRIEST",
+      "SHAMAN",
+      "MAGE",
+      "WARLOCK",
+      "DRUID"
+    ]
+  },
+  "spec": {
+    "kind": "string",
+    "enum": [
+      "WARRIOR.arms",
+      "WARRIOR.fury",
+      "WARRIOR.protection",
+      "PALADIN.retribution",
+      "PALADIN.holy",
+      "PALADIN.protection",
+      "PALADIN.shockadin",
+      "HUNTER.beast_mastery",
+      "HUNTER.marksmanship",
+      "HUNTER.survival",
+      "ROGUE.combat",
+      "ROGUE.assassination",
+      "ROGUE.subtlety",
+      "PRIEST.shadow",
+      "PRIEST.discipline",
+      "PRIEST.holy",
+      "SHAMAN.elemental",
+      "SHAMAN.enhancement",
+      "SHAMAN.enhancement_tank",
+      "SHAMAN.restoration",
+      "MAGE.frost",
+      "MAGE.arcane",
+      "MAGE.fire",
+      "MAGE.battlemage_frost",
+      "MAGE.battlemage_fire",
+      "MAGE.battlemage_arcane",
+      "WARLOCK.affliction",
+      "WARLOCK.demonology",
+      "WARLOCK.destruction",
+      "DRUID.feral",
+      "DRUID.bear",
+      "DRUID.balance",
+      "DRUID.restoration"
+    ]
+  },
+  "role": {
+    "kind": "string",
+    "enum": [
+      "tank",
+      "healer",
+      "dps"
+    ]
+  },
+  "outcome": {
+    "kind": "string",
+    "enum": [
+      "kill",
+      "wipe"
+    ]
+  },
+  "cause": {
+    "kind": "string",
+    "enum": [
+      "avoidable",
+      "unhealed",
+      "pulledAggro",
+      "tankLostBoss",
+      "unavoidable",
+      "afterWipeCall",
+      "unresolved"
+    ]
+  },
+  "suggestedCause": {
+    "kind": "string",
+    "enum": [
+      "avoidable",
+      "unhealed",
+      "pulledAggro",
+      "tankLostBoss",
+      "unavoidable",
+      "afterWipeCall"
+    ]
+  },
+  "extraKind": {
+    "kind": "string",
+    "enum": [
+      "events",
+      "auras",
+      "positions",
+      "gear"
+    ]
+  },
+  "player": {
+    "kind": "object",
+    "fields": {
+      "name": {
+        "ref": "text"
+      },
+      "class": {
+        "ref": "class",
+        "nullable": true
+      },
+      "spec": {
+        "ref": "spec",
+        "nullable": true
+      },
+      "role": {
+        "ref": "role",
+        "nullable": true
+      }
+    }
+  },
+  "summary": {
+    "kind": "object",
+    "fields": {
+      "id": {
+        "ref": "fightId"
+      },
+      "type": {
+        "kind": "string",
+        "enum": [
+          "boss",
+          "pull"
+        ]
+      },
+      "name": {
+        "ref": "text"
+      },
+      "encounterId": {
+        "ref": "integer",
+        "nullable": true
+      },
+      "startMs": {
+        "ref": "integer"
+      },
+      "durationMs": {
+        "ref": "integer",
+        "nullable": true
+      },
+      "spanMs": {
+        "ref": "integer",
+        "optional": true
+      },
+      "outcome": {
+        "ref": "outcome",
+        "nullable": true
+      },
+      "partial": {
+        "ref": "boolean"
+      },
+      "players": {
+        "ref": "integer"
+      },
+      "deaths": {
+        "ref": "integer"
+      },
+      "hasSlice": {
+        "ref": "boolean"
+      },
+      "damage": {
+        "ref": "integer"
+      },
+      "healing": {
+        "ref": "integer"
+      },
+      "damageTaken": {
+        "ref": "integer"
+      }
+    }
+  },
+  "browse": {
+    "kind": "object",
+    "fields": {
+      "formatVersion": {
+        "ref": "version"
+      },
+      "kind": {
+        "kind": "string",
+        "enum": [
+          "browseNight"
+        ]
+      },
+      "nightId": {
+        "ref": "hash"
+      },
+      "revision": {
+        "ref": "hash"
+      },
+      "engine": {
+        "ref": "text"
+      },
+      "raid": {
+        "kind": "object",
+        "fields": {
+          "name": {
+            "ref": "text",
+            "nullable": true
+          },
+          "instanceId": {
+            "ref": "integer",
+            "nullable": true
+          },
+          "size": {
+            "ref": "integer",
+            "nullable": true
+          }
+        }
+      },
+      "start": {
+        "kind": "object",
+        "fields": {
+          "timeMs": {
+            "ref": "signed"
+          },
+          "offsetH": {
+            "ref": "signed"
+          }
+        }
+      },
+      "advancedLogging": {
+        "ref": "boolean"
+      },
+      "players": {
+        "kind": "array",
+        "items": {
+          "ref": "player"
+        }
+      },
+      "fights": {
+        "kind": "array",
+        "items": {
+          "ref": "summary"
+        }
+      }
+    }
+  },
+  "ability": {
+    "kind": "object",
+    "fields": {
+      "spellId": {
+        "ref": "integer",
+        "nullable": true
+      },
+      "name": {
+        "ref": "text"
+      },
+      "total": {
+        "ref": "integer"
+      },
+      "hits": {
+        "ref": "integer"
+      },
+      "crits": {
+        "ref": "integer"
+      },
+      "max": {
+        "ref": "integer"
+      }
+    }
+  },
+  "healAbility": {
+    "kind": "object",
+    "fields": {
+      "spellId": {
+        "ref": "integer",
+        "nullable": true
+      },
+      "name": {
+        "ref": "text"
+      },
+      "total": {
+        "ref": "integer"
+      },
+      "hits": {
+        "ref": "integer"
+      },
+      "crits": {
+        "ref": "integer"
+      },
+      "max": {
+        "ref": "integer"
+      },
+      "overheal": {
+        "ref": "integer",
+        "nullable": true
+      }
+    }
+  },
+  "takenAbility": {
+    "kind": "object",
+    "fields": {
+      "spellId": {
+        "ref": "integer",
+        "nullable": true
+      },
+      "name": {
+        "ref": "text"
+      },
+      "total": {
+        "ref": "integer"
+      },
+      "hits": {
+        "ref": "integer"
+      },
+      "crits": {
+        "ref": "integer"
+      },
+      "max": {
+        "ref": "integer"
+      },
+      "source": {
+        "ref": "text"
+      }
+    }
+  },
+  "series": {
+    "kind": "array",
+    "items": {
+      "ref": "integer"
+    },
+    "max": 240,
+    "nullable": true
+  },
+  "playerRow": {
+    "kind": "object",
+    "fields": {
+      "player": {
+        "ref": "integer",
+        "nullable": true
+      },
+      "damage": {
+        "ref": "integer"
+      },
+      "healing": {
+        "ref": "integer"
+      },
+      "damageTaken": {
+        "ref": "integer"
+      },
+      "overheal": {
+        "ref": "integer",
+        "nullable": true
+      },
+      "deaths": {
+        "ref": "integer"
+      },
+      "activeMs": {
+        "ref": "integer",
+        "nullable": true
+      },
+      "series": {
+        "kind": "object",
+        "fields": {
+          "damage": {
+            "ref": "series"
+          },
+          "healing": {
+            "ref": "series"
+          },
+          "damageTaken": {
+            "ref": "series"
+          }
+        }
+      },
+      "abilities": {
+        "kind": "object",
+        "fields": {
+          "damage": {
+            "kind": "array",
+            "items": {
+              "ref": "ability"
+            },
+            "max": 21
+          },
+          "healing": {
+            "kind": "array",
+            "items": {
+              "ref": "healAbility"
+            },
+            "max": 21
+          },
+          "damageTaken": {
+            "kind": "array",
+            "items": {
+              "ref": "takenAbility"
+            },
+            "max": 11
+          }
+        }
+      }
+    }
+  },
+  "recap": {
+    "kind": "object",
+    "fields": {
+      "dMs": {
+        "kind": "integer",
+        "min": -9007199254740991,
+        "max": 0
+      },
+      "kind": {
+        "kind": "string",
+        "enum": [
+          "damage",
+          "heal"
+        ]
+      },
+      "source": {
+        "ref": "text"
+      },
+      "spellId": {
+        "ref": "integer"
+      },
+      "spell": {
+        "ref": "text"
+      },
+      "amount": {
+        "ref": "integer"
+      },
+      "overkill": {
+        "ref": "integer",
+        "nullable": true
+      },
+      "crit": {
+        "ref": "boolean"
+      },
+      "hp": {
+        "ref": "integer",
+        "nullable": true
+      },
+      "hpMax": {
+        "ref": "integer",
+        "nullable": true
+      }
+    }
+  },
+  "death": {
+    "kind": "object",
+    "fields": {
+      "player": {
+        "ref": "integer"
+      },
+      "atMs": {
+        "ref": "integer"
+      },
+      "cause": {
+        "ref": "cause"
+      },
+      "suggestedCause": {
+        "ref": "suggestedCause",
+        "nullable": true,
+        "optional": true
+      },
+      "confidence": {
+        "kind": "string",
+        "enum": [
+          "high",
+          "medium",
+          "low"
+        ]
+      },
+      "ownerKind": {
+        "kind": "string",
+        "enum": [
+          "player",
+          "healers",
+          "nobody",
+          "undecided"
+        ]
+      },
+      "owners": {
+        "kind": "array",
+        "items": {
+          "ref": "integer"
+        }
+      },
+      "recap": {
+        "kind": "array",
+        "items": {
+          "ref": "recap"
+        },
+        "max": 25
+      }
+    }
+  },
+  "enemy": {
+    "kind": "object",
+    "fields": {
+      "name": {
+        "ref": "text"
+      },
+      "damageTaken": {
+        "ref": "integer"
+      },
+      "damageDone": {
+        "ref": "integer"
+      }
+    }
+  },
+  "fight": {
+    "kind": "object",
+    "fields": {
+      "formatVersion": {
+        "ref": "version"
+      },
+      "kind": {
+        "kind": "string",
+        "enum": [
+          "browseFight"
+        ]
+      },
+      "nightId": {
+        "ref": "hash"
+      },
+      "revision": {
+        "ref": "hash"
+      },
+      "fightId": {
+        "ref": "fightId"
+      },
+      "spanMs": {
+        "ref": "integer",
+        "optional": true
+      },
+      "bucketMs": {
+        "kind": "integer",
+        "min": 1000
+      },
+      "buckets": {
+        "kind": "integer",
+        "max": 300
+      },
+      "playerBucketMs": {
+        "kind": "integer",
+        "min": 5000
+      },
+      "raid": {
+        "kind": "object",
+        "fields": {
+          "damage": {
+            "kind": "array",
+            "items": {
+              "ref": "integer"
+            },
+            "max": 300
+          },
+          "healing": {
+            "kind": "array",
+            "items": {
+              "ref": "integer"
+            },
+            "max": 300
+          },
+          "damageTaken": {
+            "kind": "array",
+            "items": {
+              "ref": "integer"
+            },
+            "max": 300
+          }
+        }
+      },
+      "players": {
+        "kind": "array",
+        "items": {
+          "ref": "playerRow"
+        }
+      },
+      "enemies": {
+        "kind": "array",
+        "items": {
+          "ref": "enemy"
+        },
+        "max": 30
+      },
+      "deaths": {
+        "kind": "array",
+        "items": {
+          "ref": "death"
+        }
+      }
+    }
+  },
+  "digest": {
+    "kind": "object",
+    "fields": {
+      "sha256": {
+        "ref": "hash"
+      },
+      "bytes": {
+        "kind": "integer",
+        "min": 1,
+        "max": 1048576
+      }
+    }
+  },
+  "fightDigest": {
+    "kind": "object",
+    "fields": {
+      "id": {
+        "ref": "fightId"
+      },
+      "sha256": {
+        "ref": "hash"
+      },
+      "bytes": {
+        "kind": "integer",
+        "min": 1,
+        "max": 1048576
+      }
+    }
+  },
+  "extraDigest": {
+    "kind": "object",
+    "fields": {
+      "kind": {
+        "ref": "extraKind"
+      },
+      "fightId": {
+        "ref": "fightId",
+        "nullable": true
+      },
+      "seq": {
+        "kind": "integer",
+        "max": 999
+      },
+      "sha256": {
+        "ref": "hash"
+      },
+      "bytes": {
+        "kind": "integer",
+        "min": 1,
+        "max": 1048576
+      }
+    }
+  },
+  "manifest": {
+    "kind": "object",
+    "fields": {
+      "formatVersion": {
+        "ref": "version"
+      },
+      "revision": {
+        "ref": "hash"
+      },
+      "browse": {
+        "ref": "digest"
+      },
+      "fights": {
+        "kind": "array",
+        "items": {
+          "ref": "fightDigest"
+        },
+        "max": 400
+      },
+      "extras": {
+        "kind": "array",
+        "items": {
+          "ref": "extraDigest"
+        },
+        "max": 3000
+      },
+      "totalBytes": {
+        "kind": "integer",
+        "min": 1,
+        "max": 67108864
+      }
+    }
+  }
+}

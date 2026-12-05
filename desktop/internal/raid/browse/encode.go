@@ -1,0 +1,231 @@
+package browse
+
+import (
+	"bytes"
+	"compress/gzip"
+	"crypto/sha256"
+	_ "embed"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"sort"
+
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/result"
+)
+
+//go:embed limits.json
+var limitData []byte
+
+type budgets struct {
+	SliceBytes, PackBytes, ExtraJSONBytes, Format2Bytes, MaxExtras, MaxObjects int
+	BucketMs, PlayerBucketMs                                                   int64
+	MaxTailMs                                                                  int64 `json:"maxTailMs"`
+}
+
+var limits = func() (v budgets) {
+	if err := json.Unmarshal(limitData, &v); err != nil {
+		panic(err)
+	}
+	return
+}()
+var ErrLimit = errors.New("browse: pack limit exceeded")
+var ErrBinding = errors.New("browse: input differs from night file")
+
+type timePair struct {
+	TimeMs  int64 `json:"timeMs"`
+	OffsetH int   `json:"offsetH"`
+}
+type publishedFight struct {
+	ID, Type, Name string
+	EncounterID    *int64 `json:"encounterId"`
+	Start          timePair
+	DurationMs     *int64 `json:"durationMs"`
+	Outcome        *string
+	Partial        bool
+}
+type publishedPlayer struct {
+	Class  *string
+	Fights map[string]struct{ SpecID, Role *string }
+	Deaths []struct {
+		FightID                      string
+		AtMs                         int64
+		Cause, Confidence, OwnerKind string
+		Owners                       []string
+		SuggestedCause               *string
+	}
+}
+type document struct {
+	NightID, ContentHash string
+	Raid                 struct {
+		Name       *string
+		InstanceID *int64
+	}
+	Start   timePair
+	Fights  []publishedFight
+	Players map[string]publishedPlayer
+}
+
+// Encode produces a format-2 pack even without extras. Any refusal returns the
+// zero Pack, never a partial manifest. The caller retains score.Validate before publication.
+func Encode(in Input) (Pack, error) {
+	return encode(in, limits)
+}
+func encode(in Input, bounds budgets, extras ...registeredExtra) (Pack, error) {
+	expected, err := result.Encode(in.Result)
+	if err != nil {
+		return Pack{}, err
+	}
+	if in.Result.Kind != model.RunRaid || !bytes.Equal(expected.Bytes, in.NightFile.Bytes) {
+		return Pack{}, ErrBinding
+	}
+	if in.Engine == "" || in.DeathWindowMs <= 0 {
+		return Pack{}, fmt.Errorf("browse: missing engine or death window")
+	}
+	var doc document
+	if err := json.Unmarshal(in.NightFile.Bytes, &doc); err != nil {
+		return Pack{}, ErrBinding
+	}
+	if err := validateInput(in, doc); err != nil {
+		return Pack{}, err
+	}
+	selected, err := selectFights(doc.Fights)
+	if err != nil {
+		return Pack{}, err
+	}
+	roster := append([]model.Actor{}, in.Result.Roster...)
+	sort.Slice(roster, func(i, j int) bool { return roster[i].Name < roster[j].Name })
+	index := map[string]int{}
+	players := []any{}
+	for i, p := range roster {
+		index[p.ID] = i
+		row := doc.Players[p.Name]
+		players = append(players, object{"name": p.Name, "class": ptr(row.Class), "role": consensus(row, false), "spec": consensus(row, true)})
+	}
+	byID := map[string]model.Fight{}
+	for _, f := range in.Result.Fights {
+		byID[f.ID] = f
+	}
+	out := Pack{Manifest: Manifest{FormatVersion: 2, Revision: doc.ContentHash, Fights: []FightDigest{}, Extras: []ExtraDigest{}}, Parts: []Part{{}}}
+	summaries := []any{}
+	var size any
+	jsonTotal, gzipTotal := 0, 0
+	for _, f := range doc.Fights {
+		original := byID[f.ID]
+		if size == nil && original.Boss && !original.Partial && original.GroupSize > 0 {
+			size = original.GroupSize
+		}
+		slice, summary, err := fight(in, doc, f, original, roster, index)
+		if err != nil {
+			return Pack{}, err
+		}
+		if err := validateWire("summary", summary); err != nil {
+			return Pack{}, err
+		}
+		if err := validateWire("fight", slice); err != nil {
+			return Pack{}, err
+		}
+		summary["hasSlice"] = selected[f.ID]
+		summaries = append(summaries, summary)
+		if !selected[f.ID] {
+			continue
+		}
+		part, digest, err := boundedPart(doc, "fight-"+f.ID+".json.gz", slice, true, bounds)
+		if err != nil {
+			return Pack{}, err
+		}
+		jsonTotal += len(part.JSON)
+		gzipTotal += len(part.Gzip)
+		if jsonTotal > bounds.PackBytes || gzipTotal > bounds.PackBytes {
+			return Pack{}, ErrLimit
+		}
+		part.Number = len(out.Parts)
+		out.Parts = append(out.Parts, part)
+		out.Manifest.Fights = append(out.Manifest.Fights, FightDigest{ID: f.ID, Digest: digest})
+	}
+	b := object{"formatVersion": 2, "kind": "browseNight", "nightId": doc.NightID, "revision": doc.ContentHash, "engine": in.Engine,
+		"raid":  object{"name": ptr(doc.Raid.Name), "instanceId": ptr(doc.Raid.InstanceID), "size": size},
+		"start": object{"timeMs": doc.Start.TimeMs, "offsetH": doc.Start.OffsetH}, "advancedLogging": in.AdvancedLogging, "players": players, "fights": summaries}
+	if err := validateWire("browse", b); err != nil {
+		return Pack{}, err
+	}
+	part, digest, err := boundedPart(doc, "browse.json.gz", b, false, bounds)
+	if err != nil {
+		return Pack{}, err
+	}
+	if jsonTotal+len(part.JSON) > bounds.PackBytes || gzipTotal+len(part.Gzip) > bounds.PackBytes {
+		return Pack{}, ErrLimit
+	}
+	out.Parts[0] = part
+	out.Manifest.Browse = digest
+	fights := []any{}
+	for _, f := range out.Manifest.Fights {
+		fights = append(fights, object{"id": f.ID, "sha256": f.SHA256, "bytes": f.Bytes})
+	}
+	for _, p := range out.Parts {
+		out.Manifest.TotalBytes += len(p.Gzip)
+	}
+	if err := appendExtras(&out, in, doc, roster, byID, extras, bounds); err != nil {
+		return Pack{}, err
+	}
+	manifest := object{"formatVersion": out.Manifest.FormatVersion, "revision": doc.ContentHash, "browse": object{"sha256": digest.SHA256, "bytes": digest.Bytes}, "fights": fights, "totalBytes": out.Manifest.TotalBytes}
+	if out.Manifest.FormatVersion == 2 {
+		xs := []any{}
+		for _, x := range out.Manifest.Extras {
+			xs = append(xs, object{"kind": x.Kind, "fightId": ptr(x.FightID), "seq": x.Seq, "sha256": x.SHA256, "bytes": x.Bytes})
+		}
+		manifest["extras"] = xs
+	}
+	if err := validateWire("manifest", manifest); err != nil {
+		return Pack{}, err
+	}
+	out.ManifestJSON, err = result.Canonical(manifest)
+	if err != nil {
+		return Pack{}, err
+	}
+	return out, nil
+}
+func makePart(doc document, name string, value any) (Part, Digest, error) {
+	raw, err := result.Canonical(value)
+	if err != nil {
+		return Part{}, Digest{}, err
+	}
+	var buf bytes.Buffer
+	z, err := gzip.NewWriterLevel(&buf, gzip.BestCompression)
+	if err != nil {
+		return Part{}, Digest{}, err
+	}
+	if _, err = z.Write(raw); err != nil {
+		return Part{}, Digest{}, err
+	}
+	if err = z.Close(); err != nil {
+		return Part{}, Digest{}, err
+	}
+	compressed := buf.Bytes()
+	sum := sha256.Sum256(compressed)
+	return Part{Path: "nights/" + doc.NightID + "/" + doc.ContentHash + "/" + name, JSON: raw, Gzip: compressed}, Digest{SHA256: hex.EncodeToString(sum[:]), Bytes: len(compressed)}, nil
+}
+func ptr[T any](p *T) any {
+	if p == nil {
+		return nil
+	}
+	return *p
+}
+func consensus(p publishedPlayer, spec bool) any {
+	var value *string
+	for _, f := range p.Fights {
+		next := f.Role
+		if spec {
+			next = f.SpecID
+		}
+		if next == nil {
+			continue
+		}
+		if value != nil && *next != *value {
+			return nil
+		}
+		value = next
+	}
+	return ptr(value)
+}

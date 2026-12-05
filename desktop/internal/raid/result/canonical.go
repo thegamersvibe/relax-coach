@@ -8,7 +8,12 @@ import (
 	"unicode/utf8"
 )
 
-type object map[string]any
+type object = map[string]any
+
+// Canonical encodes the night-file canonical form for sibling publication writers.
+// Values may be nil, bool, int, int64, string, []any, map[string]any or
+// FixedDecimal. Floating point is deliberately unsupported.
+func Canonical(value any) ([]byte, error) { return canonical(value) }
 
 // Scores are already integer tenths; coverage is already floored hundredths.
 // No floating point or second rounding step belongs at the publication boundary.
@@ -34,6 +39,8 @@ func appendValue(out []byte, value any) ([]byte, error) {
 		return strconv.AppendInt(out, v, 10), nil
 	case string:
 		return appendString(out, v)
+	case FixedDecimal:
+		return appendFixed(out, v)
 	case decimal:
 		if (v.scale != 10 && v.scale != 100) || v.value < 0 {
 			return nil, fmt.Errorf("result: invalid fixed decimal")

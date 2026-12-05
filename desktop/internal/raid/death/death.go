@@ -148,13 +148,21 @@ func classify(c *context) model.Death {
 
 func recap(window []model.Event, victimID string) []int64 {
 	var times []int64
+	for _, e := range recapEvents(window, victimID) {
+		times = append(times, e.TimeMs)
+	}
+	return times
+}
+
+func recapEvents(window []model.Event, victimID string) []model.Event {
+	var events []model.Event
 	for _, e := range window {
 		if e.Dst.ID == victimID && (damage(e) || e.Kind == model.Heal || e.Kind == model.Absorb) {
-			times = append(times, e.TimeMs)
-			if len(times) > 10 {
-				times = times[1:]
+			events = append(events, e)
+			if len(events) > 10 {
+				events = events[1:]
 			}
 		}
 	}
-	return times
+	return events
 }
