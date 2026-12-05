@@ -1,4 +1,4 @@
-# Guild uploads (R15 / R15b)
+# Guild uploads (R15 / R15b / R16)
 
 The uploader lives in `desktop/internal/raid/upload`, independent of the scorer
 and night writer. It uses the standard library plus the desktop's existing
@@ -41,18 +41,43 @@ Storage uses a separate, cookie-free HTTP client with no app Authorization.
 
 ## Writer composition
 
-After a composed app successfully writes eligible R10 night files beside its
-local HTML, pass their **original bytes and basenames**, plus the source path,
-to `nativeBridge.queueRaidUpload(upload.RawInput{...})` or `Manager.Enqueue`.
-Do not queue failed writes, boss-less results, or dungeon-only inputs. **Group
-all night IDs for a source before its first raw start.** Separate selections can
-publish night files, but a distinct ID added after raw start is not associated
-with that raw upload: the site refuses manifest changes on resume and finish
-accepts only the raw hash. A site-supported association update is follow-up work;
-this client does not abandon/re-upload parts or invent a control field for it.
+After scoring successfully writes eligible night files beside the local HTML,
+`nativeBridge.queueSavedRaidPages` submits their **original `night-*.json`
+basenames and bytes**, plus the source log path, to the existing typed queue.
+This is **queue wiring only, no extra files**: no `raid-*.json` copy is made.
+Open, refresh, night selection and officer comparison share this boundary.
+
+Automatic enqueue requires a linked app with uploads enabled and this action's
+successful `SavedNight` marker. Boss-less, partial-only, dungeon and refused or
+failed publications do not enqueue. Among the successfully written raid nights,
+ones without an identified logger are skipped. The remaining nights are grouped
+by their exact logger name: only the largest same-logger group enters the single
+queue snapshot for this source. Ties go to the group containing the earliest
+night (by its recorded start time, not the selected page). A refused or skipped
+night does not block eligible nights in the chosen group, and every local save
+is retained.
+
+The site binds one logger and its night IDs to the whole file's raw hash; separate
+uploads for other characters in that same file would collide. Each skipped night
+has its own notice, using the page's existing night date format (`2 Jan 2006`):
+
+- `Night <date> not queued: no logger identified`
+- `Night <date> not queued: logged by a different character than the rest of this log`
+
+These are per-night skips, not a claim that the nights came from different combat
+logs. Queue errors and skip notices are added without replacing any save error.
+Queue persistence stays ordered under the scoring lock. Membership checks,
+quiet waiting, hashing, compression and HTTP remain in the asynchronous worker,
+so a held server cannot hold the page. Queue refusal preserves the saved night,
+local officer HTML and rendered page, with a visible notice. Settings can still
+queue the same written file through `nativeBridge.queueRaidUpload` without
+duplicating its snapshot. Same-raw re-scores update night bytes while retaining
+the in-flight raw job; different-raw re-scores use the queue's supersession rules.
+
+All night IDs for a source must be grouped before its first raw start. A
+distinct ID added after raw start is not associated with that raw upload: the
+site refuses manifest changes on resume and finish accepts only the raw hash.
 The required site contract change is tracked in [FOLLOWUPS-R15.md](FOLLOWUPS-R15.md).
-The saved-file action is implemented here. Automatic scoring-to-queue invocation
-belongs to the separate writer composition lane; this branch does not add it.
 
 Each input describes one source hash/length and one logger. The source must be
 regular, non-empty, at most 2 GiB, and quiet for **five minutes**. Preparation
@@ -212,10 +237,10 @@ raw hash mismatches are not content-memoized.
 
 **Merge site PR #7, apply 0026/0028 and deploy its verify-only worker before real
 raw use.** Without that worker, even single-log uploads remain safely pending.
-**Deploy site PR #8 for
-device night publication.** R10's writer has no direct code dependency here;
-automatic writer invocation needs the separate composition lane. No site code,
-production database, installer, release, or source log is changed by this branch.
+**Deploy site PR #8 for device night publication.** Automatic invocation composes
+#80's merged writer with #81's uploader. This wiring depends on #81 and rebases
+onto main after it lands. No site code, production database, installer, release,
+or source log is changed by this branch.
 
 Synthetic Go/HTTP/jsdom tests and a Windows cross-build are not native acceptance.
 The Windows-tagged DPAPI round-trip/corruption test is included but cannot run on

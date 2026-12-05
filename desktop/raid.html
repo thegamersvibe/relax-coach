@@ -68,11 +68,11 @@
 {{range .}}<tr data-raid-player="{{.Key}}"><td>{{.Rank}}</td><td><button class="secondary" type="button" aria-controls="raid-player-{{.Key}}">{{template "raid-name" .Name}}</button></td><td>{{.Role}}</td><td>{{.Score}}</td><td>{{.Coverage}}% measured</td><td>{{range .Flags}}{{.}} {{end}}</td></tr>{{else}}<tr><td colspan="5">None</td></tr>{{end}}</tbody></table>{{end}}
 {{define "raid-shell"}}{{template "raid-screen"}}{{end}}
 {{define "raid-screen"}}
-<section id="raids-view" hidden><header class="pagehead"><div><h2>{{if and .Page .Page.NonRaidLabel}}{{.Page.NonRaidLabel}}{{else}}Raids{{end}}</h2><p class="subtle">Officer tool · local only · selected account</p></div></header>
+<section id="raids-view" hidden><header class="pagehead"><div><h2>{{if and .Page .Page.NonRaidLabel}}{{.Page.NonRaidLabel}}{{else}}Raids{{end}}</h2><p class="subtle">Officer tool · saved locally · queued for guild upload when eligible · selected account</p></div></header>
 {{if not .ConfigError}}<div class="actions">
 <label>Combat log path <input id="raid-log-path" type="text" autocomplete="off" value="{{if .LogPath}}{{raidName .LogPath}}{{end}}" data-raid-original-path="{{.LogPath}}"></label>
 <button id="raid-open" class="secondary" type="button">Open path</button><button data-raid-log class="secondary" type="button">Choose combat log…</button><button data-raid-newest class="secondary" type="button">Open newest log</button>
 {{if .Nights}}<label>Night <select id="raid-night-select">{{range .Nights}}<option value="{{.Index}}"{{if eq $.Selected .Index}} selected{{end}}>{{raidName .Label}}</option>{{end}}</select></label>{{end}}
 </div>{{end}}
-<div id="raids-body" class="pane">{{if .Error}}<p class="note" role="alert">{{template "raid-name" .Error}}</p>{{end}}{{if .Page}}{{template "raid-body" .Page}}{{else if not .Error}}<p>Open a combat log from this installation, or choose a file by path. Scoring saves a night file and officer page locally; nothing is uploaded. The source log is never changed.</p>{{end}}</div></section>
+<div id="raids-body" class="pane">{{if .Error}}<p class="note" role="alert">{{template "raid-name" .Error}}</p>{{end}}{{if .Page}}{{template "raid-body" .Page}}{{else if not .Error}}<p>Open a combat log from this installation, or choose a file by path. Scoring saves a night file and officer page locally, and queues eligible raids for guild upload. The source log is never changed.</p>{{end}}</div></section>
 {{end}}
