@@ -73,6 +73,10 @@ func TestExtrasRegistryOrderingAndUnchangedBase(t *testing.T) {
 }
 func TestExtraRefusalsAreAtomic(t *testing.T) {
 	in := sample(t)
+	base, err := Encode(in)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, extra := range []Extra{
 		extension("events", ExtraObject{FightID: "../escape", Value: map[string]any{"kind": "events"}}),
 		extension("events", ExtraObject{FightID: strings.Repeat("b", 64), Value: map[string]any{"kind": "events"}}),
@@ -87,8 +91,13 @@ func TestExtraRefusalsAreAtomic(t *testing.T) {
 			t.Fatal(err)
 		}
 		p, err := r.Encode(in)
-		if err == nil || len(p.Parts) != 0 || len(p.ManifestJSON) != 0 {
-			t.Fatal("partial/invalid pack accepted")
+		if err != nil || !bytes.Equal(p.ManifestJSON, base.ManifestJSON) || len(p.Parts) != len(base.Parts) {
+			t.Fatal("invalid optional extra damaged base", err)
+		}
+		for i := range base.Parts {
+			if !bytes.Equal(p.Parts[i].Gzip, base.Parts[i].Gzip) {
+				t.Fatal("base bytes changed")
+			}
 		}
 	}
 	var r Registry

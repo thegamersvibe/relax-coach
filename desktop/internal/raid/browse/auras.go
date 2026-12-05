@@ -1,0 +1,269 @@
+package browse
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+)
+
+// Auras is the read-only Buffs extra writer. Its zero value has no configured
+// consumables or raid buffs. Register it on the caller-owned browse.Registry.
+// This projection never supplies evidence to the score engine.
+type Auras struct{ consumables, raidBuffs []AuraSpell }
+
+func (Auras) Kind() string { return "auras" }
+func (w Auras) Write(night Night, fights []model.Fight) ([]ExtraObject, error) {
+	out := make([]ExtraObject, 0, len(fights))
+	for _, f := range fights {
+		v, err := w.fight(night, f)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, ExtraObject{FightID: f.ID, Seq: 0, Value: v})
+	}
+	return out, nil
+}
+
+type auraKey struct {
+	id   int64
+	kind string
+}
+type auraSpan struct{ from, to int64 }
+type auraSource struct {
+	seen, on bool
+	from     int64
+}
+type auraTrack struct {
+	sources      map[string]*auraSource
+	spans        []auraSpan
+	applications int
+	maxStacks    int64
+	openAtStart  bool
+}
+
+func (a *auraTrack) observe(e model.Event, at int64) {
+	if a.sources == nil {
+		a.sources = map[string]*auraSource{}
+	}
+	s := a.sources[e.Src.ID]
+	if s == nil {
+		s = &auraSource{}
+		a.sources[e.Src.ID] = s
+	}
+	// Refresh and dose also prove pre-existing presence; a removal without an
+	// earlier application proves presence from the observed window's start.
+	if !s.seen && e.Kind != model.AuraApplied {
+		s.on = true
+		s.from = 0
+		a.openAtStart = true
+	}
+	s.seen = true
+	a.maxStacks = max(a.maxStacks, 1, e.Amount.V)
+	switch e.Kind {
+	case model.AuraApplied:
+		a.applications++
+		if !s.on {
+			s.on = true
+			s.from = at
+		}
+	case model.AuraRefresh, model.AuraDose:
+		if e.Kind == model.AuraDose && e.Amount.Present && e.Amount.V == 0 {
+			a.close(s, at)
+		} else if !s.on {
+			s.on = true
+			s.from = at
+		}
+	case model.AuraRemoved, model.AuraBroken:
+		a.close(s, at)
+	}
+}
+func (a *auraTrack) close(s *auraSource, at int64) {
+	if s.on && at > s.from {
+		a.spans = append(a.spans, auraSpan{s.from, at})
+	}
+	s.on = false
+}
+func (a *auraTrack) finish(duration int64, spell int) object {
+	for _, s := range a.sources {
+		a.close(s, duration)
+	}
+	sort.Slice(a.spans, func(i, j int) bool {
+		if a.spans[i].from != a.spans[j].from {
+			return a.spans[i].from < a.spans[j].from
+		}
+		return a.spans[i].to < a.spans[j].to
+	})
+	merged := []auraSpan{}
+	for _, s := range a.spans {
+		if len(merged) > 0 && s.from <= merged[len(merged)-1].to {
+			merged[len(merged)-1].to = max(merged[len(merged)-1].to, s.to)
+		} else {
+			merged = append(merged, s)
+		}
+	}
+	var uptime int64
+	pairs := []any{}
+	for _, s := range merged {
+		uptime += s.to - s.from
+		pairs = append(pairs, s.from, s.to)
+	}
+	return object{"spell": spell, "uptimeMs": uptime, "applications": a.applications, "maxStacks": a.maxStacks, "openAtStart": a.openAtStart, "intervals": pairs}
+}
+func auraKind(k model.Kind) bool {
+	return k == model.AuraApplied || k == model.AuraRemoved || k == model.AuraRefresh || k == model.AuraDose || k == model.AuraBroken
+}
+func (w Auras) fight(n Night, f model.Fight) (object, error) {
+	if !fightIDPattern.MatchString(f.ID) || f.StartMs < -maxSafe || f.EndMs > maxSafe || f.EndMs < f.StartMs {
+		return nil, fmt.Errorf("auras: invalid fight bounds")
+	}
+	index := map[string]int{}
+	for i, p := range n.Players {
+		if p.ID == "" {
+			return nil, fmt.Errorf("auras: missing player identity")
+		}
+		if _, ok := index[p.ID]; ok {
+			return nil, fmt.Errorf("auras: duplicate player")
+		}
+		index[p.ID] = i
+	}
+	members := map[string]bool{}
+	for _, p := range f.Players {
+		if _, ok := index[p.ID]; !ok || members[p.ID] {
+			return nil, fmt.Errorf("auras: invalid fight roster")
+		}
+		members[p.ID] = true
+	}
+	// Duration is server metadata, never the observed clock extent. Only retained
+	// events establish the span; an unobserved EndMs cannot extend an aura.
+	var duration any
+	if f.DurationMs.Present {
+		if f.DurationMs.V < 0 || f.DurationMs.V > maxSafe {
+			return nil, fmt.Errorf("auras: invalid duration")
+		}
+		duration = f.DurationMs.V
+	}
+	var span int64
+	events := []model.Event{}
+	for _, e := range f.Events {
+		if e.TimeMs < -maxSafe || e.TimeMs > maxSafe || e.TimeMs-f.StartMs > maxSafe {
+			return nil, fmt.Errorf("auras: invalid event clock")
+		}
+		span = max(span, e.TimeMs-f.StartMs)
+		if auraKind(e.Kind) && e.TimeMs >= f.StartMs {
+			events = append(events, e)
+		}
+	}
+	if f.DurationMs.Present && span-f.DurationMs.V > limits.MaxTailMs {
+		return nil, fmt.Errorf("auras: fight span exceeds tail limit")
+	}
+	sort.SliceStable(events, func(i, j int) bool { return events[i].TimeMs < events[j].TimeMs })
+	unowned := map[string]bool{}
+	for _, id := range f.Unowned {
+		unowned[id] = true
+	}
+	tracks := map[string]map[auraKey]*auraTrack{}
+	enemies := map[string]string{}
+	names := map[auraKey]string{}
+	for _, e := range events {
+		enemy := !members[e.Dst.ID] && !unowned[e.Dst.ID] && f.Owners[e.Dst.ID] == "" && e.Dst.OwnerID == "" && (strings.HasPrefix(e.Dst.ID, "Creature-") || strings.HasPrefix(e.Dst.ID, "Vehicle-"))
+		if !members[e.Dst.ID] && !(enemy && e.AuraType == "DEBUFF") {
+			continue
+		}
+		if e.SpellID <= 0 || e.SpellID > maxSafe || !validText(e.SpellName) || (e.AuraType != "BUFF" && e.AuraType != "DEBUFF") || (e.Amount.Present && (e.Amount.V < 0 || e.Amount.V > maxSafe)) {
+			return nil, fmt.Errorf("auras: invalid aura metadata")
+		}
+		if enemy {
+			if !validText(e.Dst.Name) {
+				return nil, fmt.Errorf("auras: invalid enemy name")
+			}
+			enemies[e.Dst.ID] = e.Dst.Name
+		}
+		key := auraKey{e.SpellID, e.AuraType}
+		if old, ok := names[key]; !ok || e.SpellName < old {
+			names[key] = e.SpellName
+		}
+		if tracks[e.Dst.ID] == nil {
+			tracks[e.Dst.ID] = map[auraKey]*auraTrack{}
+		}
+		if tracks[e.Dst.ID][key] == nil {
+			tracks[e.Dst.ID][key] = &auraTrack{}
+		}
+		tracks[e.Dst.ID][key].observe(e, e.TimeMs-f.StartMs)
+	}
+	for _, group := range [][]AuraSpell{w.consumables, w.raidBuffs} {
+		for _, r := range group {
+			if r.Ticked {
+				key := auraKey{r.SpellID, "BUFF"}
+				if _, ok := names[key]; !ok {
+					names[key] = r.Name
+				}
+			}
+		}
+	}
+	keys := make([]auraKey, 0, len(names))
+	for k := range names {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		if keys[i].id != keys[j].id {
+			return keys[i].id < keys[j].id
+		}
+		return keys[i].kind < keys[j].kind
+	})
+	spells := []any{}
+	spellIndex := map[auraKey]int{}
+	for _, k := range keys {
+		spellIndex[k] = len(spells)
+		spells = append(spells, []any{k.id, names[k], k.kind})
+	}
+	rows := func(id string, enemy bool) []any {
+		list := []object{}
+		for k, a := range tracks[id] {
+			list = append(list, a.finish(span, spellIndex[k]))
+		}
+		sort.Slice(list, func(i, j int) bool {
+			if enemy && list[i]["uptimeMs"] != list[j]["uptimeMs"] {
+				return list[i]["uptimeMs"].(int64) > list[j]["uptimeMs"].(int64)
+			}
+			return list[i]["spell"].(int) < list[j]["spell"].(int)
+		})
+		result := []any{}
+		for _, r := range list {
+			result = append(result, r)
+		}
+		return result
+	}
+	players := []any{}
+	for i, p := range n.Players {
+		if members[p.ID] {
+			players = append(players, object{"player": i, "auras": rows(p.ID, false)})
+		}
+	}
+	enemyIDs := []string{}
+	for id := range enemies {
+		enemyIDs = append(enemyIDs, id)
+	}
+	sort.Slice(enemyIDs, func(i, j int) bool {
+		a, b := enemyIDs[i], enemyIDs[j]
+		if enemies[a] != enemies[b] {
+			return enemies[a] < enemies[b]
+		}
+		return a < b
+	})
+	enemyRows := []any{}
+	for _, id := range enemyIDs {
+		enemyRows = append(enemyRows, object{"name": enemies[id], "auras": rows(id, true)})
+	}
+	consumables, raidBuffs := w.coverage(f, n, players, spellIndex)
+	value := object{"kind": "auras", "fightId": f.ID, "durationMs": duration, "spanMs": span, "spells": spells, "players": players, "enemies": enemyRows, "consumables": consumables, "raidBuffs": raidBuffs}
+	clipAuras(value)
+	if err := fitAuraBytes(value, limits.ExtraJSONBytes, limits.SliceBytes); err != nil {
+		return nil, err
+	}
+	if err := validateAuraCounts(value["spells"].([]any), value["players"].([]any), value["enemies"].([]any), value["consumables"].([]any), value["raidBuffs"].([]any)); err != nil {
+		return nil, err
+	}
+	return value, nil
+}

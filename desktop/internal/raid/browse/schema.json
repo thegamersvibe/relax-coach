@@ -1,4 +1,53 @@
 {
+  "aurasLimits": {
+    "kind": "object",
+    "fields": {
+      "spells": {
+        "kind": "integer",
+        "max": 2000
+      },
+      "enemies": {
+        "kind": "integer",
+        "max": 30
+      },
+      "players": {
+        "kind": "integer",
+        "max": 40
+      },
+      "playerAuras": {
+        "kind": "integer",
+        "max": 2000
+      },
+      "enemyAuras": {
+        "kind": "integer",
+        "max": 2000
+      },
+      "auraIntervals": {
+        "kind": "integer",
+        "max": 1000
+      },
+      "totalAuras": {
+        "kind": "integer",
+        "max": 8000
+      },
+      "totalIntervals": {
+        "kind": "integer",
+        "max": 20000
+      },
+      "consumables": {
+        "kind": "integer",
+        "max": 320
+      },
+      "raidBuffs": {
+        "kind": "integer",
+        "max": 64
+      },
+      "missing": {
+        "kind": "integer",
+        "max": 40
+      }
+    }
+  },
   "integer": {
     "kind": "integer"
   },
