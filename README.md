@@ -328,15 +328,27 @@ Relax Raid keeps each character's latest settled guild-rank reading, readable gu
 
 ## Raids officer view
 
-The local Raids menu and page exist only when the **selected account's**
-Relax Raid save contains a validated, current `officer` reading. Its server
-stamp must be no more than 14 days old or one day ahead of the PC's UTC clock;
-missing/invalid times never admit. More than 50 raw rank entries, malformed
-`Name-Realm` string keys or repeated save keys lock the whole page. Invalid row
-values cannot unlock it. Without an eligible officer, both menu and page stay
-absent, and every native route also refuses access. A stale refresh cannot undo
-a newer lock verdict. This is a **convenience lock, not security**: local saves
-can be edited or stale. Guild uploads separately require a linked device and the site's membership and officer checks.
+The local Raids menu and page unlock in either of two ways:
+- The **selected account's** Relax Raid save contains a validated, current
+  `officer` reading. Its server stamp must be no more than 14 days old or one
+  day ahead of the PC's UTC clock. Missing/invalid times, more than 50 raw rank
+  entries, malformed `Name-Realm` string keys or repeated save keys cannot
+  supply this unlock. Invalid row values cannot supply it either.
+- The app is linked to relaxbro.app and the site's latest identity reply in
+  this app run says `isOfficer: true` with role `officer` or `admin`.
+
+The site unlock is held only in memory for the current link and app run; it is
+never restored from disk. A failed identity check (including offline), a later
+non-officer reply, unlinking or relinking removes it. Until the current link
+receives an officer reply again, the saved-rank rule alone applies. Upload
+preferences do not themselves grant officer status, and this lock makes no
+extra network requests.
+
+Without either unlock, both menu and page stay absent, and every native route
+also refuses access. A stale refresh cannot undo a newer lock verdict. This is
+a **convenience lock, not security**: local saves can be edited or stale. Guild
+uploads separately require a linked device and the site's membership and
+officer checks. No addon or SavedVariables changes are needed.
 
 Admitted officers can open the newest combat log, choose a log file or paste a
 path, select a night, and inspect score groups, the five-part night table,

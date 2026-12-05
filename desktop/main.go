@@ -119,6 +119,7 @@ type App struct {
 	raidNow                func() time.Time // nil uses the PC UTC clock; tests inject it
 	raidSelection          *raidSelection   // log path/index only, never an officer prediction
 	raidRevision           uint64
+	raidSiteOfficer        func() bool // current linked identity only; never persisted
 	gearNames              gearNameCache
 	wowhead                *wowheadNames  // initialized by the app entrypoint; tests inject only fake servers
 	farmRef                farmRefCache   // AH Profit's bundled names, reparsed only when the files change

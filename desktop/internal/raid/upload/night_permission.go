@@ -60,6 +60,8 @@ func (c *Client) rejectToken(token string) {
 		return
 	}
 	c.token = ""
+	c.linkGeneration++
+	c.sessionIdentity = Identity{}
 	c.linkNotice = "Link this PC again in Settings"
 	c.nightDenied = nil
 	_ = os.Remove(filepath.Join(c.dir, "device-token"))

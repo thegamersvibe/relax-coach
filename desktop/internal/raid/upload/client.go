@@ -166,7 +166,9 @@ type Client struct {
 	nightMemoMu       sync.Mutex
 	token             string
 	tokenCodec        tokenCodec
-	identity          Identity
+	identity          Identity // persisted denial comparison only, never local admission
+	sessionIdentity   Identity // latest /me reply in this run; never written to disk
+	linkGeneration    uint64
 	nightDenied       *Refusal
 	linkNotice        string
 	backoff           time.Duration
@@ -233,6 +235,8 @@ func (c *Client) saveToken(token string) error {
 		return errors.New("could not save private site link")
 	}
 	c.token = token
+	c.linkGeneration++
+	c.sessionIdentity = Identity{}
 	c.linkNotice = ""
 	c.nightDenied = nil
 	_ = os.Remove(filepath.Join(c.dir, "night-permission.json"))
@@ -467,17 +471,38 @@ type Identity struct {
 	IsOfficer bool   `json:"isOfficer"`
 }
 
+// SessionIdentity is only the last reply received for this link in this run.
+// Unlike identity (the denial memo), it is never restored from or saved to disk.
+func (c *Client) SessionIdentity() (Identity, bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.sessionIdentity, c.token != ""
+}
+
 func (c *Client) Me(ctx context.Context) (Identity, error) {
+	c.mu.RLock()
+	token, generation := c.token, c.linkGeneration
+	c.mu.RUnlock()
 	var v Identity
+	ctx = context.WithValue(ctx, nightTokenKey{}, token)
 	err := c.request(ctx, "GET", "/api/companion/me", nil, &v, true, true)
-	if err == nil {
-		c.mu.Lock()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.linkGeneration != generation {
+		if err != nil {
+			return Identity{}, err
+		}
+		return Identity{}, &Refusal{Code: "try_again"}
+	}
+	// An unavailable identity is not offline evidence of officer status.
+	c.sessionIdentity = Identity{}
+	if err == nil && c.token != "" {
 		if c.identity != v {
 			c.nightDenied = nil
 			_ = os.Remove(filepath.Join(c.dir, "night-permission.json"))
 		}
 		c.identity = v
-		c.mu.Unlock()
+		c.sessionIdentity = v
 	}
 	return v, err
 }

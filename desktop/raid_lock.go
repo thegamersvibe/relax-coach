@@ -20,8 +20,10 @@ const raidRankMaxCharacters = 50
 const raidOfficerMaxAge = 14 * 24 * time.Hour
 const raidOfficerFutureAllowance = 24 * time.Hour
 
-var errRaidRankLocked = errors.New("Raids locked: no validated officer reading in the selected account's save")
-var errRaidTimeLocked = errors.New("Raids locked: the officer reading is too old or its time is invalid")
+const raidUnlockHint = "Use a current officer reading in the selected account's save, or link an officer/admin account on relaxbro.app and verify its identity."
+
+var errRaidRankLocked = errors.New("Raids locked: " + raidUnlockHint)
+var errRaidTimeLocked = errors.New("Raids locked: the officer reading is too old or its time is invalid. " + raidUnlockHint)
 
 func raidRankText(s string, limit int) bool {
 	return s != "" && len(s) <= limit && utf8.ValidString(s) && strings.TrimSpace(s) == s && strings.IndexFunc(s, func(r rune) bool { return r < 32 || r == 127 }) < 0
@@ -89,8 +91,29 @@ func raidAdmission(data []byte, now time.Time) error {
 	return errRaidRankLocked
 }
 
-// Called under App.mu. Never consult another account or a last-good save.
+// Called under App.mu. The save policy is unchanged; a current linked site
+// officer is an independent convenience unlock. Missing prep remains unknown.
 func (a *App) raidSaveLocked() ([]byte, error) {
+	data, err := a.readRaidSaveLocked()
+	if a.raidSiteOfficer != nil && a.raidSiteOfficer() {
+		return data, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	if a.raidNow != nil {
+		now = a.raidNow()
+	}
+	if err := raidAdmission(data, now); err != nil {
+		return nil, err
+	}
+	return data, nil
+}
+
+// Never consult another account or a last-good save. Keep bounded prep bytes
+// even when this account's rank does not supply the unlock.
+func (a *App) readRaidSaveLocked() ([]byte, error) {
 	available := false
 	for _, account := range a.accounts {
 		if account.ID == a.account {
@@ -98,7 +121,7 @@ func (a *App) raidSaveLocked() ([]byte, error) {
 		}
 	}
 	if a.game == "" || !available {
-		return nil, errors.New("Raids locked: choose an available account")
+		return nil, errors.New("Raids locked: choose an available account. " + raidUnlockHint)
 	}
 	root, err := openAccountsRoot(a.game)
 	if err != nil {
@@ -111,15 +134,8 @@ func (a *App) raidSaveLocked() ([]byte, error) {
 	}
 	defer f.Close()
 	data, err := io.ReadAll(io.LimitReader(f, raidSaveMaxBytes+1))
-	if err != nil {
+	if err != nil || len(data) > raidSaveMaxBytes {
 		return nil, errRaidRankLocked
-	}
-	now := time.Now()
-	if a.raidNow != nil {
-		now = a.raidNow()
-	}
-	if err := raidAdmission(data, now); err != nil {
-		return nil, err
 	}
 	return data, nil
 }

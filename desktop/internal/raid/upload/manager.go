@@ -135,12 +135,27 @@ func (m *Manager) saveLocked(s uploadState) error {
 	m.status.Revision++
 	return nil
 }
+
+// Refresh the run-only reply before every consumer. The concrete client also
+// binds it to the current link, independently of persisted denial metadata.
+func (m *Manager) syncIdentityLocked() {
+	if source, ok := m.transport.(interface{ SessionIdentity() (Identity, bool) }); ok {
+		identity, linked := source.SessionIdentity()
+		m.status.Role, m.status.IsOfficer, m.status.Linked = identity.Role, identity.IsOfficer, linked
+	} else {
+		m.status.Linked = m.transport.Linked()
+	}
+	if !m.status.Linked {
+		m.status.Role, m.status.IsOfficer = "", false
+	}
+}
+
 func (m *Manager) Status() Status {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.syncIdentityLocked()
 	s := m.status
 	s.PackMessage = m.state.PackNotice
-	s.Linked = m.transport.Linked()
 	if !s.Linked {
 		if link, ok := m.transport.(interface{ LinkNotice() string }); ok {
 			if notice := link.LinkNotice(); notice != "" {
@@ -232,7 +247,8 @@ func (m *Manager) Enqueue(in RawInput) error {
 	if m.closed {
 		return errors.New("Application is closing.")
 	}
-	if !m.transport.Linked() {
+	m.syncIdentityLocked()
+	if !m.status.Linked {
 		return errors.New("Link this app before uploading.")
 	}
 	if !m.enabledLocked() {
@@ -400,7 +416,8 @@ func (m *Manager) loop() {
 				}
 			}
 		}
-		if m.closed || !m.enabledLocked() || !m.transport.Linked() || (m.nextJobLocked() == nil && m.status.Role != "") {
+		m.syncIdentityLocked()
+		if m.closed || !m.enabledLocked() || !m.status.Linked || (m.nextJobLocked() == nil && m.status.Role != "") {
 			m.mu.Unlock()
 			continue
 		}
