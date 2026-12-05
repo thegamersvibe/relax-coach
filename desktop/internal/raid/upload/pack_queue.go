@@ -145,60 +145,69 @@ func (m *Manager) uploadPacks(ctx context.Context, job *queued, identity Identit
 			m.packNotice("Browse pack not uploaded: only a linked officer can upload browse packs. Night and raw uploads are kept.")
 			continue
 		}
-		format := job.PackFormat
-		if format == 0 {
-			format = 1 // No capability advertisement on the original site: fail closed.
-			if err := m.updateJob(job, func(j *queued) { j.PackFormat = format }); err != nil {
-				return err
+		for {
+			format := m.packFormat(job, n)
+			if job.PackFormats[key] == 0 {
+				if err := m.updateJob(job, func(j *queued) { setPackFormat(j, key, format) }); err != nil {
+					return err
+				}
 			}
-		}
-		var ref PackRef
-		for _, r := range n.PackRefs {
-			if r.Format == format {
-				ref = r
+			var ref PackRef
+			for _, r := range n.PackRefs {
+				if r.Format == format {
+					ref = r
+					break
+				}
+			}
+			if ref.ID == "" {
+				text := n.PackError
+				if text == "" {
+					text = "this site does not accept the available pack format."
+				}
+				m.packNotice("Browse pack not uploaded: " + text)
 				break
 			}
-		}
-		if ref.ID == "" {
-			text := n.PackError
-			if text == "" {
-				text = "this site does not accept the available pack format."
+			if containsStringValue(job.PacksDone, ref.ID) {
+				break
 			}
-			m.packNotice("Browse pack not uploaded: " + text)
-			continue
-		}
-		if containsStringValue(job.PacksDone, ref.ID) {
-			continue
-		}
-		p, err := m.readPack(ref)
-		if err == nil {
-			var manifest packManifest
-			manifest, err = validatePack(p)
-			if err == nil && (manifest.FormatVersion != format || !packBinding(n, p, manifest)) {
-				err = errPackInvalid
+			p, err := m.readPack(ref)
+			if err == nil {
+				var manifest packManifest
+				manifest, err = validatePack(p)
+				if err == nil && (manifest.FormatVersion != format || !packBinding(n, p, manifest)) {
+					err = errPackInvalid
+				}
 			}
-		}
-		if err == nil {
-			err = transport.UploadPack(ctx, p)
-		}
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		if err == nil {
-			if err = m.updateJob(job, func(j *queued) {
-				j.PacksDone = append(append([]string(nil), j.PacksDone...), ref.ID)
-				j.PackFailures = 0
-			}); err != nil {
-				return err
+			if err == nil {
+				err = transport.UploadPack(ctx, p)
 			}
-			m.packNotice("Browse pack uploaded and confirmed.")
-		} else {
-			m.packNotice("Browse pack not uploaded: " + packFailureText(err) + " Night and raw uploads are kept.")
-			if packRetry(err) {
-				pending = err
-			} else if err = m.updateJob(job, func(j *queued) { j.PacksDone = append(append([]string(nil), j.PacksDone...), ref.ID) }); err != nil {
-				return err
+			if ctx.Err() != nil {
+				return ctx.Err()
 			}
+			var unavailable *packFormatRefusal
+			if format == 2 && errors.As(err, &unavailable) {
+				if err := m.rememberPackFormatOne(job, key); err != nil {
+					return err
+				}
+				continue // Retry this same night immediately, without a fallback notice.
+			}
+			if err == nil {
+				if err = m.updateJob(job, func(j *queued) {
+					j.PacksDone = append(append([]string(nil), j.PacksDone...), ref.ID)
+					j.PackFailures = 0
+				}); err != nil {
+					return err
+				}
+				m.packNotice("Browse pack uploaded and confirmed.")
+			} else {
+				m.packNotice("Browse pack not uploaded: " + packFailureText(err) + " Night and raw uploads are kept.")
+				if packRetry(err) {
+					pending = err
+				} else if err = m.updateJob(job, func(j *queued) { j.PacksDone = append(append([]string(nil), j.PacksDone...), ref.ID) }); err != nil {
+					return err
+				}
+			}
+			break
 		}
 	}
 	if pending != nil {

@@ -59,12 +59,12 @@ func TestRaidPackAutoUploadEndToEnd(t *testing.T) {
 			for _, p := range pages[0].BrowsePacks {
 				var h struct{ FormatVersion int }
 				_ = json.Unmarshal(p.Manifest, &h)
-				if h.FormatVersion == 1 {
+				if h.FormatVersion == 2 {
 					want = p
 				}
 			}
 			if len(want.Parts) == 0 {
-				t.Fatal("fixture produced no legacy pack")
+				t.Fatal("fixture produced no format-2 pack")
 			}
 			confirmed := []int{}
 			uploaded := map[int][]byte{}

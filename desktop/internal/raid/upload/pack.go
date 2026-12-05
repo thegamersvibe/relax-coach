@@ -185,6 +185,9 @@ func (c *Client) startPack(ctx context.Context, p PackInput, m packManifest) (pa
 	var s packStartReply
 	err := c.request(ctx, "POST", "/api/raid-nights/"+p.NightID+"/pack/start", p.Manifest, &s, true, true)
 	if err != nil {
+		if packFormatUnavailable(err) {
+			return s, &packFormatRefusal{err}
+		}
 		return s, err
 	}
 	if err = s.validate(m, len(p.Parts)); err != nil {

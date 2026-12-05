@@ -151,7 +151,7 @@ func TestPackQueueWaitsForAcceptedNightAndYields(t *testing.T) {
 	}
 }
 
-func TestPackQueueUnknownStoreUsesFormatOne(t *testing.T) {
+func TestPackQueueUnknownStoreProbesFormatTwo(t *testing.T) {
 	in := queuedPackInput(t)
 	in.Nights[0].Packs = []PackInput{syntheticPack(t, 2), syntheticPack(t, 1)}
 	f := &packTransport{testTransport: testTransport{linked: true}, officer: true, packErr: &Refusal{Status: 503, Code: "unavailable"}}
@@ -167,12 +167,12 @@ func TestPackQueueUnknownStoreUsesFormatOne(t *testing.T) {
 	waitStatus(t, m, func(s Status) bool { return !s.Busy && strings.Contains(s.PackMessage, "not uploaded") })
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if len(m.state.Jobs) != 1 || m.state.Jobs[0].PackFormat != 1 {
-		t.Fatal("unknown store did not pin format 1")
+	if len(m.state.Jobs) != 1 || m.state.Jobs[0].PackFormats[nightKey(in.Nights[0])] != 2 {
+		t.Fatal("unknown store did not pin format 2")
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.lastFormat != 1 {
-		t.Fatal("unknown store received a format-2 manifest")
+	if f.lastFormat != 2 {
+		t.Fatal("unknown store did not receive a format-2 manifest")
 	}
 }

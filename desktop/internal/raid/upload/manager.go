@@ -31,10 +31,11 @@ type Status struct {
 	Revision                         uint64
 }
 type queued struct {
-	NightsDone   []string `json:"nightsDone,omitempty"`
-	PacksDone    []string `json:"packsDone,omitempty"`
-	PackFormat   int      `json:"packFormat,omitempty"`
-	PackFailures int      `json:"packFailures,omitempty"`
+	NightsDone   []string       `json:"nightsDone,omitempty"`
+	PacksDone    []string       `json:"packsDone,omitempty"`
+	PackFormat   int            `json:"packFormat,omitempty"` // legacy job-wide selection
+	PackFormats  map[string]int `json:"packFormats,omitempty"`
+	PackFailures int            `json:"packFailures,omitempty"`
 	ID           string
 	Input        RawInput
 	Started      bool      `json:"started,omitempty"`
@@ -47,12 +48,13 @@ type queued struct {
 	VerifyPolls  int       `json:"verifyPolls,omitempty"`
 }
 type uploadState struct {
-	PackNotice string    `json:"packNotice,omitempty"`
-	Enabled    *bool     `json:"enabled,omitempty"`
-	NoticeSeen bool      `json:"noticeSeen"`
-	Jobs       []queued  `json:"jobs"`
-	Abandon    []string  `json:"abandon,omitempty"`
-	QuotaUntil time.Time `json:"quotaUntil,omitempty"`
+	PackFormatOneUntil map[string]time.Time `json:"packFormatOneUntil,omitempty"`
+	PackNotice         string               `json:"packNotice,omitempty"`
+	Enabled            *bool                `json:"enabled,omitempty"`
+	NoticeSeen         bool                 `json:"noticeSeen"`
+	Jobs               []queued             `json:"jobs"`
+	Abandon            []string             `json:"abandon,omitempty"`
+	QuotaUntil         time.Time            `json:"quotaUntil,omitempty"`
 }
 type Manager struct {
 	mu              sync.Mutex

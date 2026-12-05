@@ -361,6 +361,10 @@ func (c *Client) request(ctx context.Context, method, path string, body any, out
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		// A refused pack format is an admission signal, not a transient outage.
+		if _, packStart := out.(*packStartReply); packStart && packFormatUnavailable(err) {
+			return err
+		}
 		if !retryable(err) || attempt+1 == attempts {
 			return err
 		}

@@ -254,20 +254,28 @@ never modified or deleted.
 
 ### Format choice and the current deployment boundary
 
-Site main `81e81d9` accepts format 1. The committed site PR #10 gate at `b31fea3`
-checks service-only RPC `raid_log_pack_format()` before accepting format 2;
-0029 publishes `2` atomically with its store changes. **Neither revision exposes
-that capability to a device client**: `/api/companion/me` returns only `role` and
-`isOfficer`. The desktop therefore pins **format 1**, not a guessed format-2
-capability. Format 1 omits extras and retained spans; a tail death that cannot be
-represented faithfully is refused rather than truncated. The original format-2
-writer remains the default for direct callers, with extras supported/tested.
+Automatic uploads try **format 2 first**, with the extras registered in this
+build. A decoded `pack/start` refusal whose error code is exactly
+`pack_format_unavailable` immediately retries **the same night as format 1 in
+the same run**, regardless of HTTP status (including site main's 409 and site
+PR #10's 503). The queue persists a **per-site base-URL** format-1 memo for
+**24 hours**, including across restarts. New pack attempts use format 1 directly
+until that deadline; at the deadline they probe format 2 again. A cache hit does
+not extend the deadline. Already-attempted manifests remain pinned per night
+snapshot so retries cannot conflict with an allocated revision.
 
-Coordinator question: **which authenticated device response will advertise the
-store-backed accepted pack format, including missing/error fallback to 1?**
-Until that public contract lands, automatic format-2 selection is deliberately
-not enabled. Do not infer it from an app/site version or probe by allocating a
-different manifest for the same revision: the store refuses such conflicts.
+No other error code is a format signal: ordinary 503 failures retain the existing
+retry/backoff behavior, with no downgrade or memo. Nor can a finish refusal
+trigger a downgrade after allocation. Fallback itself adds no user-facing
+notice; it writes only a fixed, path-free log line. Normal upload success/failure
+notices remain unchanged.
+
+Format 1 works with site main and needs no site #10 migration. Format 2 acceptance
+requires the site #10 deployment and migration 0029's store capability; no device
+capability field is assumed. Format 1 omits extras and retained spans; a tail
+death that cannot be represented faithfully is refused rather than truncated.
+If a queued snapshot only has a format-1 pack, it remains uploadable. Direct
+format-2 writer callers and the registered extras are unchanged.
 
 ### Officer device protocol and recovery
 
