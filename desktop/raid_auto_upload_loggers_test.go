@@ -180,3 +180,55 @@ func TestRaidAutoUploadSelectsLoggerGroup(t *testing.T) {
 		})
 	}
 }
+
+func TestRaidAutoUploadNightWithTwoLoggersIsNotQueued(t *testing.T) {
+	game, _, b := raidOpeningFixture(t)
+	path, first := raidAutoLog(t, game)
+	second := bytes.ReplaceAll(first, []byte("12/9/2026"), []byte("12/10/2026"))
+	raw := append(append([]byte{}, first...), second...)
+	if err := os.WriteFile(path, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	pages, err := readRaidPages(bytes.NewReader(raw), nil, b.raidRules)
+	if err != nil || len(pages) != 2 {
+		t.Fatal("fixture needs two nights", err)
+	}
+	source, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer source.Close()
+	if err := saveRaidPages(pages, source); err != nil {
+		t.Fatal(err)
+	}
+	// The later night names two loggers: it has no single identified logger, so it is skipped
+	// even though its first logger matches the earlier night's.
+	var night map[string]any
+	if err := json.Unmarshal(pages[1].NightFile.Bytes, &night); err != nil {
+		t.Fatal(err)
+	}
+	key := ""
+	for k := range night {
+		if strings.EqualFold(k, "loggers") {
+			key = k
+		}
+	}
+	loggers, _ := night[key].([]any)
+	if key == "" || len(loggers) != 1 {
+		t.Fatal("fixture night needs exactly one logger", night[key])
+	}
+	night[key] = []any{loggers[0], "Other-PvP-EU"}
+	if pages[1].NightFile.Bytes, err = json.Marshal(night); err != nil {
+		t.Fatal(err)
+	}
+	m, _, stateDir := raidAutoUploads(t, b, true, true)
+	notices, err := b.queueSavedRaidPages(pages, source)
+	want := []string{"Night " + pages[1].Date + " not queued: no logger identified"}
+	if err != nil || !reflect.DeepEqual(notices, want) || m.Status().Pending != 1 {
+		t.Fatal("a night listing two loggers must be skipped as unidentified", notices, err)
+	}
+	_, in := raidAutoQueued(t, stateDir)
+	if len(in.Nights) != 1 || in.Nights[0].Name != pages[0].NightFile.Name {
+		t.Fatal("only the single-logger night may be queued", len(in.Nights))
+	}
+}
