@@ -36,12 +36,11 @@ func TestAurasWriterCountCaps(t *testing.T) {
 					}
 				}
 				out, err := (Auras{}).Write(n, []model.Fight{f})
-				if count == tc.cap {
-					if err != nil || len(out) != 1 {
-						t.Fatalf("at cap: %v", err)
-					}
-				} else if err == nil || len(out) != 0 {
-					t.Fatalf("over cap emitted %d objects: %v", len(out), err)
+				if err != nil || len(out) != 1 {
+					t.Fatalf("writer: %v", err)
+				}
+				if len(out[0].Value[tc.kind].([]any)) != tc.cap || (out[0].Value["truncated"] == true) != (count > tc.cap) {
+					t.Fatal("wrong clipping boundary", tc.kind, count)
 				}
 			})
 		}
@@ -67,10 +66,13 @@ func TestAurasCoverageCaps(t *testing.T) {
 			f.Players = append(f.Players, p)
 		}
 		out, err := w.Write(n, []model.Fight{f})
-		if count == 2000 {
-			if err != nil || len(out) != 1 {
-				t.Fatal("at coverage cap", err)
-			}
+		if err != nil || len(out) != 1 {
+			t.Fatal("coverage clipping", err)
+		}
+		if (out[0].Value["truncated"] == true) != (count > 2000) {
+			t.Fatal("wrong coverage truncation flag")
+		}
+		{
 			v := out[0].Value
 			if len(v["consumables"].([]any)) != 320 || len(v["raidBuffs"].([]any)) != 2000 {
 				t.Fatal("coverage lost rows")
@@ -78,8 +80,6 @@ func TestAurasCoverageCaps(t *testing.T) {
 			if len(v["raidBuffs"].([]any)[0].(object)["missing"].([]any)) != 40 {
 				t.Fatal("missing-player cap not exercised")
 			}
-		} else if err == nil || len(out) != 0 {
-			t.Fatal("coverage overflow emitted", err)
 		}
 	}
 }
@@ -118,7 +118,7 @@ func TestAurasSiteSnapshotIncludesCountProjection(t *testing.T) {
 }
 
 func TestAurasCountSchemaBoundaries(t *testing.T) {
-	caps := map[string]int{"spells": 2000, "enemies": 30, "players": 40, "playerAuras": 2000, "consumables": 320, "raidBuffs": 2000, "missing": 40}
+	caps := map[string]int{"spells": 2000, "enemies": 30, "players": 40, "playerAuras": 2000, "totalPlayerAuras": 8000, "totalIntervals": 20000, "consumables": 320, "raidBuffs": 2000, "missing": 40}
 	for key, cap := range caps {
 		value := object{}
 		for k := range caps {

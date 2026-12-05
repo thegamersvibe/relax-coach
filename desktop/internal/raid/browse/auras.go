@@ -109,11 +109,7 @@ func (a *auraTrack) finish(duration int64, spell int) object {
 		uptime += s.to - s.from
 		pairs = append(pairs, s.from, s.to)
 	}
-	var intervals any = pairs
-	if len(merged) > 60 {
-		intervals = nil
-	}
-	return object{"spell": spell, "uptimeMs": uptime, "applications": a.applications, "maxStacks": a.maxStacks, "openAtStart": a.openAtStart, "intervals": intervals}
+	return object{"spell": spell, "uptimeMs": uptime, "applications": a.applications, "maxStacks": a.maxStacks, "openAtStart": a.openAtStart, "intervals": pairs}
 }
 func auraKind(k model.Kind) bool {
 	return k == model.AuraApplied || k == model.AuraRemoved || k == model.AuraRefresh || k == model.AuraDose || k == model.AuraBroken
@@ -233,9 +229,6 @@ func (w Auras) fight(n Night, f model.Fight) (object, error) {
 			}
 			return list[i]["spell"].(int) < list[j]["spell"].(int)
 		})
-		if enemy && len(list) > 40 {
-			list = list[:40]
-		}
 		result := []any{}
 		for _, r := range list {
 			result = append(result, r)
@@ -264,8 +257,13 @@ func (w Auras) fight(n Night, f model.Fight) (object, error) {
 		enemyRows = append(enemyRows, object{"name": enemies[id], "auras": rows(id, true)})
 	}
 	consumables, raidBuffs := w.coverage(f, n, players, spellIndex)
-	if err := validateAuraCounts(spells, players, enemyRows, consumables, raidBuffs); err != nil {
+	value := object{"kind": "auras", "fightId": f.ID, "durationMs": duration, "spanMs": span, "spells": spells, "players": players, "enemies": enemyRows, "consumables": consumables, "raidBuffs": raidBuffs}
+	clipAuras(value)
+	if err := fitAuraBytes(value, limits.ExtraJSONBytes, limits.SliceBytes); err != nil {
 		return nil, err
 	}
-	return object{"kind": "auras", "fightId": f.ID, "durationMs": duration, "spanMs": span, "spells": spells, "players": players, "enemies": enemyRows, "consumables": consumables, "raidBuffs": raidBuffs}, nil
+	if err := validateAuraCounts(value["spells"].([]any), value["players"].([]any), value["enemies"].([]any), value["consumables"].([]any), value["raidBuffs"].([]any)); err != nil {
+		return nil, err
+	}
+	return value, nil
 }

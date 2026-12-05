@@ -1,15 +1,15 @@
 {
-  "sourceCommit": "baebfaea3534ebcbf1feaaf91008c2519fe0ce3a",
+  "sourceCommit": "e1c5e310b826fafe01ef31428b5247181c3b877b",
   "zodVersion": "4.6.7",
   "sourceSHA256": {
     "src/lib/companion/browsePack.ts": "68e41fe0f79323e3012c7eb198d3433c05a7386de613d91be7bb9d58b1e80225",
-    "src/lib/companion/raidLogManifest.ts": "057eab512c587f9d40bdce5bb38f8e31b88200e48a49431d411750303cf16bbc",
+    "src/lib/companion/raidLogManifest.ts": "79c5c6791ca343fd8d353755041bf36d6204c70d6869e09bb0c78908a9575012",
     "src/lib/companion/nightVocabulary.ts": "db3b7da6b2dab3a684169019b2e8bbdde487df7c6c3e9c19db3d12f632dd64e6",
     "package-lock.json": "f4d59a574104115fadb575a6e6d511d397e5ce7f7aeaf7926ef3714a96ea9d9a",
-    "src/lib/companion/extras/aurasLimits.ts": "e61d45373746674f557cc0e63e3b33e041e677bb9198141dc96ef4c9bbe126dd"
+    "src/lib/companion/extras/aurasLimits.ts": "35726390a1256db204dcf736754b35b6a19f298c53597842d7f20d2b7f212a7c"
   },
   "rules": {
-    "aurasLimits": {"kind":"object","fields":["consumables","enemies","missing","playerAuras","players","raidBuffs","spells"]},
+    "aurasLimits": {"kind":"object","fields":["consumables","enemies","missing","playerAuras","players","raidBuffs","spells","totalIntervals","totalPlayerAuras"]},
     "aurasLimits.consumables": {"kind":"integer","min":0,"max":320},
     "aurasLimits.enemies": {"kind":"integer","min":0,"max":30},
     "aurasLimits.missing": {"kind":"integer","min":0,"max":40},
@@ -17,6 +17,8 @@
     "aurasLimits.players": {"kind":"integer","min":0,"max":40},
     "aurasLimits.raidBuffs": {"kind":"integer","min":0,"max":2000},
     "aurasLimits.spells": {"kind":"integer","min":0,"max":2000},
+    "aurasLimits.totalIntervals": {"kind":"integer","min":0,"max":20000},
+    "aurasLimits.totalPlayerAuras": {"kind":"integer","min":0,"max":8000},
     "browse": {"kind":"object","fields":["advancedLogging","engine","fights","formatVersion","kind","nightId","players","raid","revision","start"]},
     "browse.advancedLogging": {"kind":"boolean"},
     "browse.engine": {"kind":"string","min":1,"max":256},

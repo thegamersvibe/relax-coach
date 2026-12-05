@@ -46,7 +46,8 @@ func readSiteSnapshot(t *testing.T) siteSnapshot {
 	if err := d.Decode(&snapshot); err != nil {
 		t.Fatal(err)
 	}
-	if snapshot.SourceCommit != "baebfaea3534ebcbf1feaaf91008c2519fe0ce3a" || snapshot.ZodVersion == "" || len(snapshot.SourceSHA256) < 4 {
+	// Temporary feature pin: regenerate and repin to site main after squash merge.
+	if snapshot.SourceCommit != "e1c5e310b826fafe01ef31428b5247181c3b877b" || snapshot.ZodVersion == "" || len(snapshot.SourceSHA256) < 4 {
 		t.Fatal("missing or unexpected site snapshot provenance")
 	}
 	return snapshot

@@ -6,6 +6,7 @@ work. The caller retains `score.Validate`, a validated scoring configuration,
 and the fights' detailed events. A no-complete-boss night is refused by R10;
 index-only fights are refused rather than publishing fabricated zero totals.
 There is no filesystem, network, UI, upload queue or registration side effect.
+Optional-extra failures log the kind only; diagnostic payloads are not logged.
 
 ## Output contract
 
@@ -38,7 +39,7 @@ There is no filesystem, network, UI, upload queue or registration side effect.
 
 Before canonical encoding, `schema.go` checks each base summary, fight slice,
 browse index and manifest against `schema.json`. This field-by-field mirror is
-pinned to the paired site extras commit `baebfaea3534ebcbf1feaaf91008c2519fe0ce3a`
+pinned to the paired site extras commit `e1c5e310b826fafe01ef31428b5247181c3b877b`
 (`browsePack.ts`, `raidLogManifest.ts`, `nightVocabulary.ts`). Input checks also
 bound clocks before subtraction and amounts before aggregation. Any violation
 returns a zero pack and `ErrSchema` naming the field; no invalid number is clamped
@@ -75,9 +76,13 @@ To regenerate the **site limits snapshot**, use Node 26 and a site checkout with
 its locked dependencies already installed. From `desktop`:
 
 ```sh
-node internal/raid/browse/testdata/snapshot-site-schema.mjs "$SITE_CHECKOUT" baebfaea3534ebcbf1feaaf91008c2519fe0ce3a > internal/raid/browse/testdata/site-schema.snapshot.json
+node internal/raid/browse/testdata/snapshot-site-schema.mjs "$SITE_CHECKOUT" e1c5e310b826fafe01ef31428b5247181c3b877b > internal/raid/browse/testdata/site-schema.snapshot.json
 go test ./internal/raid/browse -run '^TestSiteSchemaSnapshotMatchesEncoder$'
 ```
+
+The source pin is temporary on this feature branch because the test explicitly
+checks it. After the site squash merge, regenerate against site main and repin
+the snapshot and test together; a feature-branch head is not the release pin.
 
 The generator reads the pinned source only through `git show`, imports it from a
 temporary directory, verifies Zod's version against that revision's lockfile,
@@ -96,9 +101,47 @@ separately from primitive caps.
 Auras allow at most 2,000 spells, 30 enemies, 40 players, 2,000 auras per player
 (and no more than the spell table), 320 consumable cells, 2,000 raid-buff rows and
 40 missing-player indices per row. Forty players is a per-fight render budget,
-not a new limit on the night roster or base pack. These new overflows refuse the
-whole extra; existing top-40 enemy-aura selection and omission of interval detail
-above 60 spans are unchanged.
+not a new limit on the night roster or base pack. Enemy rows retain at most 40
+auras, and each aura at most 60 stored intervals. Old nullable interval detail
+remains readable; newly overfull interval lists retain useful spans instead.
+
+Each auras payload also allows at most **8,000 total player aura rows** and
+**20,000 stored interval pairs across all players and enemies combined**. The
+row budget allows a 40-player raid to average 200 distinct auras per player;
+the existing 2,000 per-player maximum still allows uneven distributions. The
+interval budget allows two spans per average player aura (16,000), with another
+4,000 for enemies, repeated applications and retained tails. These are generous
+synthetic capacity budgets, not measured production raid distributions. They
+bound the fully expanded view rather than relying on the 4 MiB byte ceiling.
+The site only builds a section's rows/bars while it is open, and removes them
+on close (including enemy sections).
+
+Overfull aura output is **clipped before any omission**, with optional
+`truncated: true`. Rows/groups/spells rank by observed uptime, application count,
+then earliest interval; stable wire order breaks exact ties. Intervals rank by
+length, then earliest time, and retained spans return to chronological order.
+Measured uptime/application totals are preserved even when detail is partial.
+Spell references, consumable cells and raid coverage are rebound to the retained
+spell/player sets. The site permits roster subsets and partial interval sums
+only with the flag; foreign references, overlap and all count caps still fail.
+Its notice reads "Some auras not shown"; omitted observations are not called absent.
+
+The raw/gzip byte ceilings remain additional caps: if needed, halve retained
+rows by the same usefulness order, then spell/coverage metadata, then empty
+player/enemy groups until the payload fits. `validateAuraCounts` checks the final
+stored output against `schema.json`; null detail contributes zero bars. Exact
+caps retain every eligible item without a flag; cap+1 retains bounded data and
+the flag. Tests cover player-only, enemy-only and mixed totals, deterministic
+priority, coverage rebinding and independent byte ceilings. A separate live-site
+check validates and renders the actual clipped Go output.
+
+Only irreparable output errors reach the shared `extras.go` dispatcher. It drops
+that writer's optional extras atomically, logs the kind without private error
+text, and continues with unchanged base bytes and all other successful writers.
+Descriptor, canonicalization and transport-budget failures follow this same
+single path. Base-pack failures still return a zero pack and an error. The local
+HTTP seam test receives the surviving manifest and numbered parts byte-for-byte;
+this is not authenticated Storage or new production upload wiring.
 
 ## Death selection and current format limitations
 
@@ -164,7 +207,8 @@ Descriptors contain exactly `kind`, nullable `fightId`, `seq`, `sha256`, `bytes`
 Payload `kind` is required; optional payload `fightId` and `seq` must agree.
 Payload `seq` accepts every Go integer kind (including named integer types),
 compares numerically, then encodes a normalized integer in a detached map.
-Floats, strings, decimals and unsafe/negative sequences refuse with `ErrBinding`.
+Floats, strings, decimals and unsafe/negative sequences fail the internal binding
+check with `ErrBinding`; the dispatcher omits that writer rather than the base.
 `Extra`, `Night` and `ExtraObject` signatures are unchanged.
 For exact fractional coordinates use `result.FixedDecimal{Value: 5, Scale: 10}`
 for `0.5`, or signed hundredths with `Scale: 100`. Ordinary floats are rejected;

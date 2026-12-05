@@ -19,7 +19,7 @@ func TestAurasIntervalCapAndSourceUnion(t *testing.T) {
 		}
 		d, _ := writeAuraTest(t, Auras{}, n, f)
 		a := d.Players[0].Auras[0]
-		if a.UptimeMs != int64(count) || a.Applications != count || (a.Intervals == nil) != (count > 60) {
+		if a.UptimeMs != int64(count) || a.Applications != count || len(a.Intervals) != 2*min(count, 60) {
 			t.Fatalf("cap %d: %+v", count, a)
 		}
 	}

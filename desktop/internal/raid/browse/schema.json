@@ -18,6 +18,14 @@
         "kind": "integer",
         "max": 2000
       },
+      "totalPlayerAuras": {
+        "kind": "integer",
+        "max": 8000
+      },
+      "totalIntervals": {
+        "kind": "integer",
+        "max": 20000
+      },
       "consumables": {
         "kind": "integer",
         "max": 320
