@@ -112,6 +112,7 @@ func positionFight(night Night, f model.Fight) (object, error) {
 	// Stable equal-time order retains the source line's observation/death order.
 	sort.SliceStable(ordered, func(i, j int) bool { return f.Events[ordered[i]].TimeMs < f.Events[ordered[j]].TimeMs })
 	units, deaths := map[string]*positionUnit{}, []positionDeath{}
+	petCount, bossCount := 0, 0
 	for _, i := range ordered {
 		e := f.Events[i]
 		if positionValid(e) {
@@ -133,6 +134,15 @@ func positionFight(night Night, f model.Fight) (object, error) {
 					u.kind = "enemy"
 				default:
 					continue
+				}
+				if u.kind == "pet" {
+					petCount++
+				}
+				if u.kind == "boss" {
+					bossCount++
+				}
+				if err := validatePositionCounts(petCount, bossCount); err != nil {
+					return nil, err
 				}
 				u.name = actors[u.id].Name
 				if u.name == "" {

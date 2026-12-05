@@ -1,4 +1,11 @@
 {
+  "positionsLimits": {
+    "kind": "object",
+    "fields": {
+      "pets": { "kind": "integer", "max": 200 },
+      "bosses": { "kind": "integer", "max": 30 }
+    }
+  },
   "integer": {
     "kind": "integer"
   },
