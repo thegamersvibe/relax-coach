@@ -38,6 +38,7 @@ func NewNight(fights []model.Fight, reports []model.PrepReport, c cfg.Config) *N
 	c = c.Snapshot()
 	names := []string{}
 	players := map[string]model.Actor{}
+	bossPlayers := map[string]bool{}
 	kind := model.RunUnknown
 	admittedBoss := false
 	for _, f := range fights {
@@ -49,6 +50,9 @@ func NewNight(fights []model.Fight, reports []model.PrepReport, c cfg.Config) *N
 		for _, p := range f.Players {
 			names = append(names, p.Name)
 			players[p.ID] = p
+			if f.Boss {
+				bossPlayers[p.ID] = true
+			}
 		}
 	}
 	if kind == model.RunRaid && !admittedBoss {
@@ -57,7 +61,9 @@ func NewNight(fights []model.Fight, reports []model.PrepReport, c cfg.Config) *N
 	matched, _ := MatchPrep(reports, names)
 	ids := []string{}
 	for id := range players {
-		ids = append(ids, id)
+		if kind != model.RunRaid || bossPlayers[id] {
+			ids = append(ids, id)
+		}
 	}
 	sort.Strings(ids)
 	n := &Night{c: c, kind: kind, matched: matched, ids: ids, index: map[string]int{}, out: make([]model.NightScore, len(ids)), sums: make([]nightTotals, len(ids))}

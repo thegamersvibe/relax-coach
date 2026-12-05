@@ -31,7 +31,7 @@ func fight(in Input, doc document, p publishedFight, f model.Fight, roster []mod
 	for _, a := range f.Players {
 		i, ok := index[a.ID]
 		if !ok {
-			return nil, nil, fmt.Errorf("browse: fight player absent from roster")
+			continue // A valid trash-only participant has no night player index.
 		}
 		rows[a.ID] = newPlayer(i, playerBuckets)
 	}

@@ -94,8 +94,8 @@ func validateInput(in Input, doc document) error {
 			members[p.ID] = true
 		}
 		for _, owner := range f.Owners {
-			if !members[owner] {
-				return fmt.Errorf("browse: pet owner absent from fight")
+			if !strings.HasPrefix(owner, "Player-") {
+				return fmt.Errorf("browse: pet owner is not a player")
 			}
 		}
 		// A conservative sum guard prevents integer overflow in every metric and

@@ -86,6 +86,7 @@ func (s *actorIndex) resolved() map[string]string {
 
 type fightFacts struct {
 	touched      []string
+	members      map[string]bool // fight-local evidence, retained after events are released
 	selected     bool
 	bossEvidence []model.Event // distinct creature/source pairs and max HP only
 }
@@ -99,23 +100,15 @@ func collectFightFacts(f model.Fight) fightFacts {
 			}
 		}
 	}
-	return fightFacts{touched: keys(touched)}
+	return fightFacts{touched: keys(touched), members: observedMembers(f)}
 }
-func (s *actorIndex) project(f *model.Fight, touched []string, resolved map[string]string) {
+func (s *actorIndex) project(f *model.Fight, touched []string, resolved map[string]string, participants map[string]bool) {
 	f.Owners, f.Players, f.Unowned = map[string]string{}, nil, nil
-	participants := map[string]bool{}
-	for _, c := range f.Combatants {
-		if player(c.PlayerID) {
-			participants[c.PlayerID] = true
-		}
-	}
+	// Ownership is attribution, not membership. Never promote a touched
+	// player or a pet owner without this fight's own group evidence.
 	for _, id := range touched {
-		if player(id) {
-			participants[id] = true
-		}
 		if owner := resolved[id]; owner != "" {
 			f.Owners[id] = owner
-			participants[owner] = true
 		}
 		if s.pets[id] && resolved[id] == "" {
 			f.Unowned = append(f.Unowned, id)
@@ -139,7 +132,7 @@ func (s *actorIndex) finish(r *Run, facts []fightFacts, p Params) {
 		f, fact, d := &r.Fights[i], facts[i], &r.Details[i]
 		f.RunInstanceID = r.InstanceID
 		old := f.Owners
-		s.project(f, fact.touched, resolved)
+		s.project(f, fact.touched, resolved, fact.members)
 		if !maps.Equal(old, f.Owners) {
 			f.BossUnits = nil
 			if fact.selected && p.stream.streaming() {
