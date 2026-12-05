@@ -3,6 +3,7 @@ package browse
 import (
 	"fmt"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+	"log"
 	"reflect"
 	"sort"
 	"sync"
@@ -18,6 +19,7 @@ type Night struct {
 // Extra is implemented by the events, auras, positions and gear lanes. Write must
 // be deterministic and read-only, and safe for concurrent Encode calls. Fights
 // are in night-file order, including pulls whose base slice was not selected.
+// A Write error omits this lane (including partial results), not the whole pack.
 type Extra interface {
 	Kind() string
 	Write(night Night, fights []model.Fight) ([]ExtraObject, error)
@@ -99,7 +101,10 @@ func appendExtras(out *Pack, in Input, doc document, roster []model.Actor, byID 
 	for _, writer := range extras {
 		objects, err := writer.writer.Write(Night{ID: doc.NightID, Revision: doc.ContentHash, Players: roster}, fights)
 		if err != nil {
-			return fmt.Errorf("browse: %s writer failed: %w", writer.kind, err)
+			// Optional writer failures must not lose the base pack or other lanes.
+			// Discard even partial objects and never log raw provider/input errors.
+			log.Printf("browse: %s extra omitted after writer failure", writer.kind)
+			continue
 		}
 		if len(out.Manifest.Extras)+len(objects) > bounds.MaxExtras || len(out.Parts)+len(objects) > bounds.MaxObjects {
 			return ErrLimit

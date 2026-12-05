@@ -74,12 +74,19 @@ func TestGearRegistryBudgetsRefuseAtomically(t *testing.T) {
 	}
 	// Header flags never override actual retained snapshots.
 	in.AdvancedLogging = false
-	if got, err := encode(in, limits, writer); err != nil || len(got.Manifest.Extras) != 1 {
+	pack, err := encode(in, limits, writer)
+	if err != nil || len(pack.Manifest.Extras) != 1 {
 		t.Fatal("header hid recorded gear", err)
 	}
-	// A valid first snapshot must not conceal invalid later input through Encode.
+	// An invalid later item is dropped, without losing the gear extra or base.
 	in.Result.Fights[1].Combatants[0].Gear[0].ItemLevel = -1
-	if got, err := encode(in, limits, writer); err == nil || len(got.Parts) != 0 {
-		t.Fatal("invalid later snapshot published partial pack")
+	got, err := encode(in, limits, writer)
+	if err != nil || len(got.Manifest.Extras) != 1 || len(got.Parts) != len(pack.Parts) {
+		t.Fatal("invalid later item lost pack or gear extra", err)
+	}
+	for i := 0; i < len(pack.Parts)-1; i++ {
+		if !reflect.DeepEqual(got.Parts[i], pack.Parts[i]) {
+			t.Fatal("invalid later item changed base part")
+		}
 	}
 }

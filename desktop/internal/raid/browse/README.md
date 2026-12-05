@@ -71,11 +71,16 @@ pack fixtures, only when intended, from `desktop`:
 go test ./internal/raid/browse -run '^TestSchemaPackFixtures$' -update-browse-schema-fixtures
 ```
 
-To regenerate the **site limits snapshot**, use Node 26 and a site checkout with
-its locked dependencies already installed. From `desktop`:
+Snapshot provenance is intentionally not repinned during the r1 fix. Its rules
+match site #15 at `e5c4e39d09c7bc437a779d741f07a8b958d0b7b7`; the historical
+source commit above may not exist in a fresh clone after the site's restack.
+At merge time, regenerate from the **site main commit containing #15's squash
+merge**, not the superseded branch hash. Use Node 26 and a read-only site checkout
+with its locked dependencies installed. From `desktop`, set `SITE_COMMIT` to that
+full main commit, then update the expected provenance in `site_snapshot_test.go`:
 
 ```sh
-node internal/raid/browse/testdata/snapshot-site-schema.mjs "$SITE_CHECKOUT" f5aae178e50ecc393089e398425fbeee3f60a99c > internal/raid/browse/testdata/site-schema.snapshot.json
+node internal/raid/browse/testdata/snapshot-site-schema.mjs "$SITE_CHECKOUT" "${SITE_COMMIT:?Set the merged site main commit}" > internal/raid/browse/testdata/site-schema.snapshot.json
 go test ./internal/raid/browse -run '^TestSiteSchemaSnapshotMatchesEncoder$'
 ```
 
@@ -89,18 +94,22 @@ those real-reader checks as well. Without it, tests log the live-reader skip and
 still perform the snapshot checks. Extra payload semantics remain the individual
 extension writer's responsibility; base objects, descriptors and the real Zod
 `*LimitsSchema` count/scalar projections are covered. The generator discovers
-those projections from the pinned commit. `validate.go` applies the mirrored
-`schema.json` limits to actual extra output; dynamic limits are checked separately.
+those projections from the pinned commit. The gear writer uses the mirrored
+`schema.json` limits when projecting snapshots; dynamic limits are applied separately.
 
 Gear allows 200 talent triples, 40 gear entries, at most 40 changed slots and no
 more changed slots than the first snapshot's gear-list length. Item IDs must be
 0..1,000,000 and item levels 0..1,000. These are defensive format ceilings with
 headroom for custom items, not claims about equipped slots or talent meanings.
-Every retained snapshot is checked, including later snapshots omitted from the
-payload. Overflow returns no extra, rather than clipping evidence. A later
-addition/removal whose combined changed-slot count outgrows the first list now
-refuses; the regression fixture uses two initial positions to keep its in-bound
-level/reversion/talent assertions, with the former overflow covered separately.
+Every snapshot is clipped before comparison, including later snapshots omitted
+from the payload. Keep the earliest 200 talent triples and earliest 40 valid gear
+entries; drop out-of-range items individually, without clamping their values.
+Retained gear positions are compacted to the site's contiguous list contract.
+Changed slots are sorted and clipped to the first retained gear-list length,
+prioritizing its slots; this also bounds them to 40. Empty changes are omitted
+unless talents changed. Site #15 rejects a `truncated` field, so clipped extras
+omit that field and emit one payload-free log line instead. A tiny site follow-up
+must admit the optional flag and add a display note before the app can emit it.
 
 ## Death selection and current format limitations
 
@@ -151,6 +160,10 @@ can live in its own Go file; no shared dispatch switch needs editing.
 Registration is synchronized and Encode takes a fixed registration snapshot.
 Writers must be deterministic, read-only and concurrency-safe. The events are
 borrowed, not deep-copied; the writer must not retain/mutate them.
+A writer error drops only that writer's extra, including any partial objects it
+returned; the base pack and other writers continue unchanged. This is handled
+once in `appendExtras`. Invalid returned descriptors and pack budget violations
+still fail atomically rather than publishing an invalid pack.
 
 **All newly written packs use format 2**, including the browse/fight payloads.
 No emitted extras produces `extras: []`, including registered writers returning no
@@ -197,6 +210,8 @@ manifest, semantic slices, cross-references, paths, sizes and gzip hashes.
 `BROWSE_SITE_V2=1` also checks the extra envelope. `TestFortyPlayerSizes` checks
 its whole generated pack against the snapshot and, when configured, the real
 reader. No npm install or new dependency is needed for the default tests.
+`TestGearClippedPackReviewRegressions` also checks the three r1 boundary packs
+against the real gear schema when `BROWSE_SITE_ROOT` points to site #15.
 
 `BROWSE_PACK_OUT` optionally exports test packs under `r10`, `r10-v2` and
 `forty-player`; `TestTailDeathSitePack` exports `tail-death`. Physical fixture names use numeric parts for Windows portability;

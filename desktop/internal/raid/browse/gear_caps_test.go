@@ -1,10 +1,15 @@
 package browse
 
 import (
+	"bytes"
 	"fmt"
+	"log"
+	"reflect"
+	"strings"
+	"testing"
+
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 	mt "github.com/thegamersvibe/relax-coach/desktop/internal/raid/model/modeltest"
-	"testing"
 )
 
 func TestGearWriterCapsFirstAndLaterSnapshots(t *testing.T) {
@@ -20,12 +25,30 @@ func TestGearWriterCapsFirstAndLaterSnapshots(t *testing.T) {
 					switch tc.field {
 					case "talents":
 						c.Talents = make([][3]int64, count)
+						for i := range c.Talents {
+							c.Talents[i] = [3]int64{int64(i), 1, 2}
+						}
 					case "gear":
 						c.Gear = make([]model.GearSlot, count)
+						for i := range c.Gear {
+							c.Gear[i].ItemID = int64(i + 1)
+						}
 					case "itemId":
 						c.Gear[0].ItemID = int64(count)
 					case "itemLevel":
 						c.Gear[0].ItemLevel = int64(count)
+					}
+					// Independent expected projection: keep earliest entries, drop invalid items.
+					want := c
+					if count > tc.cap {
+						switch tc.field {
+						case "talents":
+							want.Talents = c.Talents[:200]
+						case "gear":
+							want.Gear = c.Gear[:40]
+						default:
+							want.Gear = nil
+						}
 					}
 					f := model.Fight{ID: "start:1", Combatants: []model.Combatant{c}}
 					if later {
@@ -33,35 +56,70 @@ func TestGearWriterCapsFirstAndLaterSnapshots(t *testing.T) {
 						first.Talents = nil
 						first.Gear = make([]model.GearSlot, 40)
 						f.Combatants = append([]model.Combatant{first}, f.Combatants...)
+						want = first
 					}
+					before := testGearJSON(t, f)
+					var logs bytes.Buffer
+					old := log.Writer()
+					log.SetOutput(&logs)
+					defer log.SetOutput(old)
 					out, err := (GearExtra{}).Write(Night{Players: []model.Actor{p}}, []model.Fight{f})
-					if count == tc.cap {
-						if err != nil || len(out) != 1 {
-							t.Fatalf("at cap: %v", err)
-						}
-					} else if err == nil || len(out) != 0 {
-						t.Fatalf("over cap emitted %d: %v", len(out), err)
+					if err != nil || len(out) != 1 {
+						t.Fatalf("snapshot lost instead of clipped: %v", err)
+					}
+					row := out[0].Value["players"].([]any)[0].(map[string]any)
+					first := gearFirst(0, f.ID, want)
+					if !reflect.DeepEqual(row["gear"], first["gear"]) || !reflect.DeepEqual(row["talents"], first["talents"]) {
+						t.Fatal("clipping did not retain the first valid entries")
+					}
+					if !bytes.Equal(before, testGearJSON(t, f)) {
+						t.Fatal("clipping mutated borrowed snapshot")
+					}
+					if _, ok := out[0].Value["truncated"]; ok {
+						t.Fatal("site #15 rejects the truncated field")
+					}
+					if clipped := strings.Count(logs.String(), "gear extra clipped"); (count > tc.cap && clipped != 1) || (count == tc.cap && clipped != 0) {
+						t.Fatalf("clipping diagnostic count = %d", clipped)
 					}
 				})
 			}
 		}
 	}
 }
+
 func TestGearChangedSlotCountUsesFirstList(t *testing.T) {
 	p := mt.Player("Synthetic gear")
-	for _, size := range []int{1, 2} {
-		first := model.Combatant{PlayerID: p.ID, Gear: make([]model.GearSlot, size)}
-		later := model.Combatant{PlayerID: p.ID, Gear: []model.GearSlot{{ItemID: 1}, {ItemID: 2}}}
-		out, err := (GearExtra{}).Write(Night{Players: []model.Actor{p}}, []model.Fight{{ID: "start:1", Combatants: []model.Combatant{first, later}}})
-		if size == 2 {
-			if err != nil || len(out) != 1 {
-				t.Fatal("at length", err)
+	for _, size := range []int{0, 1, 17, 18, 40} {
+		t.Run(fmt.Sprint(size), func(t *testing.T) {
+			first := model.Combatant{PlayerID: p.ID, Gear: make([]model.GearSlot, size)}
+			later := model.Combatant{PlayerID: p.ID, Gear: make([]model.GearSlot, 18)}
+			for i := range later.Gear {
+				later.Gear[i].ItemID = int64(i + 1)
 			}
-		} else if err == nil || len(out) != 0 {
-			t.Fatal("too many changed slots emitted", err)
-		}
+			out, err := (GearExtra{}).Write(Night{Players: []model.Actor{p}}, []model.Fight{{ID: "start:1", Combatants: []model.Combatant{first, later}}})
+			if err != nil || len(out) != 1 {
+				t.Fatalf("longer later list lost extra: %v", err)
+			}
+			row := out[0].Value["players"].([]any)[0].(map[string]any)
+			changes := row["changes"].([]any)
+			if size == 0 {
+				if len(changes) != 0 {
+					t.Fatal("empty clipped change must not be published")
+				}
+				return
+			}
+			wantSlots := []any{}
+			for i := 0; i < size; i++ {
+				wantSlots = append(wantSlots, i)
+			}
+			want := []any{map[string]any{"fightId": "start:1", "slots": wantSlots, "talentsChanged": false}}
+			if !reflect.DeepEqual(changes, want) {
+				t.Fatalf("first snapshot positions not retained: %#v", changes)
+			}
+		})
 	}
 }
+
 func TestGearSiteSnapshotIncludesCountProjection(t *testing.T) {
 	snapshot := readSiteSnapshot(t)
 	if _, ok := snapshot.Rules["gearLimits"]; !ok {

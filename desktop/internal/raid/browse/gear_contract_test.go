@@ -42,10 +42,6 @@ func TestGearAbsentPreservesBasePack(t *testing.T) {
 func TestGearRejectsInvalidPublishedNumbers(t *testing.T) {
 	p := mt.Player("Synthetic-Gear")
 	for _, c := range []model.Combatant{
-		{PlayerID: p.ID, Gear: []model.GearSlot{{ItemID: -1}}},
-		{PlayerID: p.ID, Gear: []model.GearSlot{{ItemLevel: -1}}},
-		{PlayerID: p.ID, Gear: []model.GearSlot{{ItemID: maxSafe + 1}}},
-		{PlayerID: p.ID, Gear: []model.GearSlot{{ItemLevel: maxSafe + 1}}},
 		{PlayerID: p.ID, Talents: [][3]int64{{0, maxSafe + 1, 0}}},
 		{PlayerID: p.ID, Talents: [][3]int64{{-maxSafe - 1, 0, 0}}},
 	} {
@@ -56,6 +52,33 @@ func TestGearRejectsInvalidPublishedNumbers(t *testing.T) {
 		}
 	}
 }
+
+func TestGearDropsOutOfRangeItemsOnly(t *testing.T) {
+	p := mt.Player("Synthetic-Gear")
+	for _, bad := range []model.GearSlot{
+		{ItemID: -1}, {ItemLevel: -1}, {ItemID: 1000001}, {ItemLevel: 1001},
+		{ItemID: maxSafe + 1}, {ItemLevel: maxSafe + 1},
+	} {
+		valid := []model.GearSlot{{}, {ItemID: 1000000, ItemLevel: 1000}, {ItemID: 7, ItemLevel: 9}}
+		c := model.Combatant{PlayerID: p.ID, Gear: []model.GearSlot{bad, valid[0], bad, valid[1], valid[2]}}
+		for _, later := range []bool{false, true} {
+			combatants := []model.Combatant{c}
+			if later {
+				combatants = append([]model.Combatant{{PlayerID: p.ID, Gear: valid}}, combatants...)
+			}
+			out, err := (GearExtra{}).Write(Night{Players: []model.Actor{p}}, []model.Fight{{ID: "start:1", Combatants: combatants}})
+			if err != nil || len(out) != 1 {
+				t.Fatalf("invalid item refused whole snapshot: %v", err)
+			}
+			row := out[0].Value["players"].([]any)[0].(map[string]any)
+			want := gearFirst(0, "start:1", model.Combatant{Gear: valid})
+			if !reflect.DeepEqual(row["gear"], want["gear"]) || len(row["changes"].([]any)) != 0 {
+				t.Fatal("invalid items lost valid neighbors or changed an identical retained projection")
+			}
+		}
+	}
+}
+
 func TestGearPartialRosterEmptySnapshotAndPositionRemoval(t *testing.T) {
 	a, b := mt.Player("Synthetic-A"), mt.Player("Synthetic-B")
 	c := model.Combatant{PlayerID: b.ID, Gear: []model.GearSlot{{ItemID: 1}, {ItemID: 2}}}

@@ -2,6 +2,7 @@ package browse
 
 import (
 	"fmt"
+	"log"
 	"slices"
 	"sort"
 
@@ -23,6 +24,7 @@ func (GearExtra) Kind() string { return "gear" }
 // never changes. Fight.Combatants preserves the engine's source-line order.
 func (GearExtra) Write(night Night, fights []model.Fight) ([]ExtraObject, error) {
 	players := []any{}
+	truncated := false
 	for index, player := range night.Players {
 		var first map[string]any
 		var previous model.Combatant
@@ -34,9 +36,9 @@ func (GearExtra) Write(night Night, fights []model.Fight) ([]ExtraObject, error)
 				if c.PlayerID != player.ID {
 					continue
 				}
-				if err := validateGearSnapshot(c); err != nil {
-					return nil, err
-				}
+				var clipped bool
+				c, clipped = clipGearSnapshot(c)
+				truncated = truncated || clipped
 				for _, tuple := range c.Talents {
 					for _, value := range tuple {
 						if value < -maxSafe || value > maxSafe {
@@ -57,14 +59,20 @@ func (GearExtra) Write(night Night, fights []model.Fight) ([]ExtraObject, error)
 				previous = c
 			}
 			if len(slots) > 0 || talentsChanged {
-				if err := validateGearChangedSlots(len(slots), len(first["gear"].([]any))); err != nil {
-					return nil, err
-				}
 				ordered := make([]int, 0, len(slots))
 				for slot := range slots {
 					ordered = append(ordered, slot)
 				}
 				sort.Ints(ordered)
+				// Earliest positions prioritize the first snapshot's slots. Its
+				// clipped list is already <= 40, so a second 40-slot check is dead.
+				if limit := len(first["gear"].([]any)); len(ordered) > limit {
+					ordered = ordered[:limit]
+					truncated = true
+				}
+				if len(ordered) == 0 && !talentsChanged {
+					continue // The site rejects empty, talent-unchanged change rows.
+				}
 				changed := []any{}
 				for _, slot := range ordered {
 					changed = append(changed, slot)
@@ -80,7 +88,36 @@ func (GearExtra) Write(night Night, fights []model.Fight) ([]ExtraObject, error)
 	if len(players) == 0 {
 		return nil, nil
 	}
+	if truncated {
+		// Site #15 uses a strict object without a truncated field. Keep the
+		// payload compatible until the site explicitly admits that flag.
+		log.Print("browse: gear extra clipped to site limits")
+	}
 	return []ExtraObject{{Value: map[string]any{"kind": "gear", "players": players}}}, nil
+}
+
+// clipGearSnapshot projects borrowed data without mutating it. Invalid items
+// do not consume capacity; retain the earliest valid entries and compact their
+// positions to satisfy the site's contiguous-list contract.
+func clipGearSnapshot(c model.Combatant) (model.Combatant, bool) {
+	caps := wireSchema["gearLimits"].Fields
+	talentCount := min(len(c.Talents), int(*caps["talents"].Max))
+	clipped := talentCount < len(c.Talents)
+	c.Talents = c.Talents[:talentCount]
+	gearLimit := int(*caps["gear"].Max)
+	gear := make([]model.GearSlot, 0, min(len(c.Gear), gearLimit))
+	for _, g := range c.Gear {
+		if len(gear) == gearLimit {
+			break
+		}
+		if validateRule(caps["itemId"], g.ItemID, "gear.itemId") != nil || validateRule(caps["itemLevel"], g.ItemLevel, "gear.itemLevel") != nil {
+			continue
+		}
+		gear = append(gear, g)
+	}
+	clipped = clipped || len(gear) < len(c.Gear)
+	c.Gear = gear
+	return c, clipped
 }
 
 func gearFirst(index int, fightID string, c model.Combatant) map[string]any {
