@@ -22,6 +22,15 @@ Each generated block names the data file, file hash and build. The archive,
 verdict logic and English reason strings are not bundled. Regenerate/check with
 `python -I -B tools/gen_cleanup_uses.py /path/KeepOrToss-1.7.0.zip --check`.
 
+## Raid class-only cast identities
+
+`rules/raid/class-spells.json` contains a conservative subset of class-exclusive
+spell IDs observed as successful player casts in the permitted combat logs.
+Each ID's class was checked against its linked public Wowhead Forever entry.
+Only IDs, class tokens and source URLs are shipped, not spell descriptions or
+player identities. Racials, item/profession spells, shared spells and unverified
+custom ranks are excluded. This is not an exhaustive class spell catalogue.
+
 ## Relax Quest Planner runtime adapters
 
 RQP reads installed QuestieDB and ForeverDungeonJournal at runtime only. No quest,

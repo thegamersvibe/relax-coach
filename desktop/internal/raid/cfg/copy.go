@@ -87,6 +87,7 @@ func (c *Config) clone() Config {
 		}
 		out.TalentNodes.Trees[id] = tree
 	}
+	out.ClassSpells = out.ClassSpells.clone()
 	out.Support.Effects = slices.Clone(out.Support.Effects)
 	for i := range out.Support.Effects {
 		e := &out.Support.Effects[i]

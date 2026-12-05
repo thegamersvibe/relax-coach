@@ -32,6 +32,8 @@ type Params struct {
 	BossUnits                               func(encounterID int64) []CreatureSelector
 	TalentNode                              func(int64) (tree, class, spec string, ok bool)
 	TalentMinPoints                         int64
+	ClassSpell                              func(int64) string
+	PrepClass                               func(name string) string // pre-matched readable prep class; optional
 	Profiles                                []SpecProfile
 	InferSpecs                              func(casts []model.Event, profiles []SpecProfile) map[string]string
 	// MaxFightBytes refuses a log when one fight spans more decoded log bytes;
@@ -70,6 +72,9 @@ type Run struct {
 	Advanced               bool
 	Source                 model.Source
 	DuplicateEncounterEnds int64
+	ClassCasts             map[string][]string // complete run; distinct classes per Player GUID
+	ClassAmbiguousPlayers  int                 // participants with at least two cast classes
+	ClassDisagreements     int                 // player-fights with conflicting evidence
 }
 
 // Build consumes decoded events in file order. Wall time is used for windows,
@@ -139,6 +144,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			d.UnscoredReason = "detailNotSelected"
 		}
 		applyTalents(f, &d, p)
+		ResolveClasses(f, owners.classCasts(), p)
 		f.Offset, f.Len, f.Specs = d.Offset, d.Len, d.Specs
 		if fact.selected && p.stream.streaming() {
 			p.stream.emit(runs, len(r.Fights), *f)
@@ -259,6 +265,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		}
 		lastMs = e.TimeMs
 		actors.observe(e)
+		actors.observeClass(e, p)
 		if start {
 			finish()
 		}

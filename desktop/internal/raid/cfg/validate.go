@@ -212,6 +212,9 @@ func (c *Config) validate() error {
 	if err := c.validateTalentNodes(expected); err != nil {
 		return err
 	}
+	if err := c.validateClassSpells(); err != nil {
+		return err
+	}
 	effects := map[string]bool{}
 	effectIDs := map[string]bool{}
 	if c.Support.Overlap != "split_equally" {
