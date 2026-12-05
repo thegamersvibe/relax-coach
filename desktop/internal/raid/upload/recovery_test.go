@@ -12,6 +12,7 @@ func TestAbandonedRawRecoversAfterOwnerAction(t *testing.T) {
 	for _, action := range []string{"off-on", "rescore-after-reopen", "retry-after-reopen"} {
 		t.Run(action, func(t *testing.T) {
 			m, c, f, in, release := heldRawUpload(t)
+			f.interrupt = 0
 			if err := m.SetEnabled(false); err != nil {
 				t.Fatal(err)
 			}
