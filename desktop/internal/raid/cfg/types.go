@@ -17,6 +17,7 @@ type Config struct {
 	Specs       Specs
 	SpecIDs     SpecIDs
 	TalentNodes TalentNodes
+	ClassSpells ClassSpells
 	Support     Support
 	Candidates  Candidates
 	Encounters  Encounters
