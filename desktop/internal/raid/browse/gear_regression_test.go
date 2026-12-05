@@ -11,9 +11,10 @@ import (
 
 func TestGearLevelAdditionTalentOnlyAndSameFightReversion(t *testing.T) {
 	p := mt.Player("Synthetic-Gear")
-	first := model.Combatant{PlayerID: p.ID, Gear: []model.GearSlot{{ItemID: 7, ItemLevel: 9}}}
+	first := model.Combatant{PlayerID: p.ID, Gear: []model.GearSlot{{ItemID: 7, ItemLevel: 9}, {}}}
 	level := first
-	level.Gear = []model.GearSlot{{ItemID: 7, ItemLevel: 10}}
+	// Keep two recorded positions: changes may not outgrow the first list.
+	level.Gear = []model.GearSlot{{ItemID: 7, ItemLevel: 10}, {}}
 	added := level
 	added.Gear = []model.GearSlot{{ItemID: 7, ItemLevel: 10}, {ItemID: 8, ItemLevel: 11}}
 	talent := added

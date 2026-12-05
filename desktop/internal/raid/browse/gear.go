@@ -34,10 +34,8 @@ func (GearExtra) Write(night Night, fights []model.Fight) ([]ExtraObject, error)
 				if c.PlayerID != player.ID {
 					continue
 				}
-				for _, g := range c.Gear {
-					if g.ItemID < 0 || g.ItemID > maxSafe || g.ItemLevel < 0 || g.ItemLevel > maxSafe {
-						return nil, fmt.Errorf("browse: invalid gear item measurement")
-					}
+				if err := validateGearSnapshot(c); err != nil {
+					return nil, err
 				}
 				for _, tuple := range c.Talents {
 					for _, value := range tuple {
@@ -59,6 +57,9 @@ func (GearExtra) Write(night Night, fights []model.Fight) ([]ExtraObject, error)
 				previous = c
 			}
 			if len(slots) > 0 || talentsChanged {
+				if err := validateGearChangedSlots(len(slots), len(first["gear"].([]any))); err != nil {
+					return nil, err
+				}
 				ordered := make([]int, 0, len(slots))
 				for slot := range slots {
 					ordered = append(ordered, slot)

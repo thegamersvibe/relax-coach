@@ -10,6 +10,30 @@ import (
 
 const maxSafe = math.MaxInt64 >> 10
 
+func validateGearSnapshot(c model.Combatant) error {
+	if err := validateWire("gearLimits", object{"talents": len(c.Talents), "gear": len(c.Gear), "slots": 0, "itemId": 0, "itemLevel": 0}); err != nil {
+		return err
+	}
+	for _, g := range c.Gear {
+		if err := validateRule(wireSchema["gearLimits"].Fields["itemId"], g.ItemID, "gear.itemId"); err != nil {
+			return err
+		}
+		if err := validateRule(wireSchema["gearLimits"].Fields["itemLevel"], g.ItemLevel, "gear.itemLevel"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+func validateGearChangedSlots(count, firstLength int) error {
+	if err := validateRule(wireSchema["gearLimits"].Fields["slots"], count, "gear.slots"); err != nil {
+		return err
+	}
+	if count > firstLength {
+		return schemaError("gear.slots", "count exceeds first recorded gear length")
+	}
+	return nil
+}
+
 func validText(s string) bool {
 	if !utf8.ValidString(s) || s == "" {
 		return false

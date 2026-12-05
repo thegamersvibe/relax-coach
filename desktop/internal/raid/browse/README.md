@@ -38,7 +38,7 @@ There is no filesystem, network, UI, upload queue or registration side effect.
 
 Before canonical encoding, `schema.go` checks each base summary, fight slice,
 browse index and manifest against `schema.json`. This field-by-field mirror is
-pinned to site PR #10 commit `dd00843bf53603cf18a1fe0af9dec5772ba0c8a8`
+pinned to the paired site extras commit `f5aae178e50ecc393089e398425fbeee3f60a99c`
 (`browsePack.ts`, `raidLogManifest.ts`, `nightVocabulary.ts`). Input checks also
 bound clocks before subtraction and amounts before aggregation. Any violation
 returns a zero pack and `ErrSchema` naming the field; no invalid number is clamped
@@ -56,7 +56,7 @@ Default `go test` needs neither Node nor a site checkout. The checked-in
 `testdata/site-schema.snapshot.json` is generated from the pinned site's actual
 Zod schemas, independently of `schema.json`; it records the source commit, source
 SHA-256 hashes and locked Zod version. `TestSiteSchemaSnapshotMatchesEncoder` and
-`TestSiteSchemaMirror` compare all 143 schema nodes (65 numeric paths), exact
+`TestSiteSchemaMirror` compare base schemas and the enabled extra count projections, exact
 fields, enums, text/array bounds, patterns and optional/nullable flags with the
 encoder. A disagreement fails, rather than silently skipping the reader check.
 
@@ -75,7 +75,7 @@ To regenerate the **site limits snapshot**, use Node 26 and a site checkout with
 its locked dependencies already installed. From `desktop`:
 
 ```sh
-node internal/raid/browse/testdata/snapshot-site-schema.mjs "$SITE_CHECKOUT" dd00843bf53603cf18a1fe0af9dec5772ba0c8a8 > internal/raid/browse/testdata/site-schema.snapshot.json
+node internal/raid/browse/testdata/snapshot-site-schema.mjs "$SITE_CHECKOUT" f5aae178e50ecc393089e398425fbeee3f60a99c > internal/raid/browse/testdata/site-schema.snapshot.json
 go test ./internal/raid/browse -run '^TestSiteSchemaSnapshotMatchesEncoder$'
 ```
 
@@ -87,7 +87,20 @@ The snapshot captures field shape/limits, **not** custom Zod refinements or
 a read-only tree of the pinned source with its existing Zod dependency to run
 those real-reader checks as well. Without it, tests log the live-reader skip and
 still perform the snapshot checks. Extra payload semantics remain the individual
-extension writer's responsibility; base objects and extra descriptors are covered.
+extension writer's responsibility; base objects, descriptors and the real Zod
+`*LimitsSchema` count/scalar projections are covered. The generator discovers
+those projections from the pinned commit. `validate.go` applies the mirrored
+`schema.json` limits to actual extra output; dynamic limits are checked separately.
+
+Gear allows 200 talent triples, 40 gear entries, at most 40 changed slots and no
+more changed slots than the first snapshot's gear-list length. Item IDs must be
+0..1,000,000 and item levels 0..1,000. These are defensive format ceilings with
+headroom for custom items, not claims about equipped slots or talent meanings.
+Every retained snapshot is checked, including later snapshots omitted from the
+payload. Overflow returns no extra, rather than clipping evidence. A later
+addition/removal whose combined changed-slot count outgrows the first list now
+refuses; the regression fixture uses two initial positions to keep its in-bound
+level/reversion/talent assertions, with the former overflow covered separately.
 
 ## Death selection and current format limitations
 
