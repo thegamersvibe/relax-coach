@@ -21,6 +21,7 @@ import (
 
 type Analysis struct {
 	spans                              []fightSpan
+	offset, length                     int64 // first through last fight line of this run
 	NightID, RawHash, Revision         string
 	Bosses, CoverageSum, CoverageCount int64
 	Advanced                           bool
@@ -194,6 +195,7 @@ func analyze(ctx context.Context, raw io.Reader, c cfg.Config, ceiling int64) ([
 			continue
 		}
 		a := Analysis{NightID: run.NightID, RawHash: parsed.Source.SHA256, Advanced: run.Advanced, CoverageCount: int64(len(run.Roster)), Bosses: int64(len(v.spans)), spans: v.spans}
+		a.offset, a.length = nightRange(run.Fights)
 		scores := v.night.Result()
 		if score.Validate(scores) != nil {
 			return nil, ErrProtocol

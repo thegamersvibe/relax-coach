@@ -36,7 +36,7 @@ func encodeRawFile(ctx context.Context, dir, path, nightID, logger string) (Mani
 		if ctx.Err() != nil {
 			return m, nil, nil, ErrBudget
 		}
-		if i >= 60 {
+		if i >= maxRawParts {
 			return m, nil, nil, ErrParseBudget
 		}
 		n := min(remaining, outputRawPartBytes)

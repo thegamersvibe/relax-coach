@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
-	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -48,7 +47,7 @@ func (c *client) sources(ctx context.Context, id string) (originals, error) {
 			}
 			roots[h] = true
 		}
-		if s.Manifest.validate() != nil || seen[s.Manifest.RawHash] {
+		if s.Manifest.validateStored() != nil || seen[s.Manifest.RawHash] {
 			return o, ErrProtocol
 		}
 		seen[s.Manifest.RawHash] = true
@@ -82,6 +81,10 @@ func sameSnapshot(a, b originals) bool {
 // mergeReference selects an initial reference, or preserves the issued baseline
 // and replaces only strictly more complete matched boss segments on growth.
 func (c *client) mergeReference(ctx context.Context, conf Config, st *state, id string, s *Summary) error {
+	return c.mergePublication(ctx, conf, st, id, s, "")
+}
+
+func (c *client) mergePublication(ctx context.Context, conf Config, st *state, id string, s *Summary, resumeHash string) error {
 	if !validHash(id) {
 		return ErrProtocol
 	}
@@ -101,6 +104,7 @@ func (c *client) mergeReference(ctx context.Context, conf Config, st *state, id 
 	reports := []SourceResult{}
 	var best Analysis
 	var chosen Source
+	var reference string
 	var assembler *fightAssembler
 	verified := 0
 	mismatch := false
@@ -172,6 +176,7 @@ func (c *client) mergeReference(ctx context.Context, conf Config, st *state, id 
 				}
 				best = *candidate
 				chosen = source
+				reference = path
 			} else if assembler != nil {
 				if e = assembler.consider(ctx, path, *candidate); e != nil {
 					return e
@@ -179,12 +184,20 @@ func (c *client) mergeReference(ctx context.Context, conf Config, st *state, id 
 			} else if chosen.Manifest.RawHash == "" || candidate.better(best) {
 				best = *candidate
 				chosen = source
+				if reference != "" && os.Remove(reference) != nil {
+					return ErrLocal
+				}
+				reference = filepath.Join(work, "reference.log")
+				if os.Rename(path, reference) != nil {
+					return ErrLocal
+				}
 			}
 		} else {
 			if source.Role == "baseline" {
 				return ErrMembership
 			}
 			s.Dropped++
+			s.DroppedSources = append(s.DroppedSources, DroppedSource{id, source.Manifest.RawHash})
 		}
 		reports = append(reports, SourceResult{source.Manifest.RawHash, status})
 	}
@@ -209,7 +222,6 @@ func (c *client) mergeReference(ctx context.Context, conf Config, st *state, id 
 	if verified < 2 {
 		return ErrMembership
 	}
-	composed := ""
 	if assembler != nil {
 		path, changed, ce := assembler.compose(ctx)
 		if ce != nil {
@@ -237,17 +249,29 @@ func (c *client) mergeReference(ctx context.Context, conf Config, st *state, id 
 				s.Fallbacks++
 			} else {
 				best = *derived
-				composed = path
-				for _, source := range issued.Sources {
-					if source.Manifest.RawHash == best.RawHash {
-						chosen = source
-						composed = ""
-						break
-					}
-				}
+				reference = path
 			}
 		}
 	}
+	// Output identity and scores belong to these exact night bytes, not the
+	// input file. Even a byte-identical composition takes this trimming path.
+	output, e := trimNight(ctx, work, reference, best)
+	if e != nil {
+		return e
+	}
+	f, e := os.Open(output)
+	if e != nil {
+		return ErrLocal
+	}
+	runs, e := analyze(ctx, f, *rules, conf.MemoryBytes)
+	f.Close()
+	if e != nil {
+		return e
+	}
+	if len(runs) != 1 || !runs[0].matches(id) {
+		return ErrMembership
+	}
+	best = runs[0]
 	pack, e := (DirectoryPacks{Dir: conf.PackDir}).Load(best)
 	if e != nil {
 		return e
@@ -263,39 +287,12 @@ func (c *client) mergeReference(ctx context.Context, conf Config, st *state, id 
 	// that a byte-identical refreshed source descriptor cannot expose.
 	fresh.Receipt = issued.Receipt
 	issued = fresh
-	for _, source := range issued.Sources {
-		if source.Manifest.RawHash == chosen.Manifest.RawHash {
-			chosen = source
-		}
+	manifest, rawFiles, rawObjects, e := encodeRawFile(ctx, work, output, id, chosen.Manifest.Logger)
+	if e != nil {
+		return e
 	}
-	rawFiles := []string{}
-	rawObjects := []Object{}
-	manifest := chosen.Manifest
-	manifest.NightIDs = []string{id}
-	if composed != "" {
-		manifest, rawFiles, rawObjects, e = encodeRawFile(ctx, work, composed, id, chosen.Manifest.Logger)
-		if e != nil {
-			return e
-		}
-		if manifest.RawHash != best.RawHash {
-			return ErrIntegrity
-		}
-	} else {
-		count := chosen.Manifest.PartCount
-		if chosen.Manifest.Index != nil {
-			count++
-		}
-		if len(chosen.Parts) != count {
-			return ErrProtocol
-		}
-		for i, d := range chosen.Parts {
-			path := filepath.Join(work, fmt.Sprintf("part-%d.gz", i))
-			if e = c.downloadFile(ctx, d, path); e != nil {
-				return e
-			}
-			rawFiles = append(rawFiles, path)
-			rawObjects = append(rawObjects, d.Object)
-		}
+	if manifest.RawHash != best.RawHash {
+		return ErrIntegrity
 	}
 	draftPath := filepath.Join(work, "night.json.gz")
 	if os.WriteFile(draftPath, gzipBytes(best.Night.Bytes), 0600) != nil {
@@ -303,14 +300,19 @@ func (c *client) mergeReference(ctx context.Context, conf Config, st *state, id 
 	}
 	// Journal before the first allocating call. A lost reply is resumed from the
 	// site's exact immutable descriptors, not by replaying saved signed URLs.
-	st.pending[manifest.RawHash] = true
+	if resumeHash != "" && manifest.RawHash != resumeHash {
+		return ErrChanged
+	}
+	entry := st.pending[manifest.RawHash]
+	entry.NightID = id
+	st.pending[manifest.RawHash] = entry
 	if e = st.save(); e != nil {
 		return e
 	}
 	var started Started
 	e = c.call(ctx, "upload", map[string]any{"action": "start", "receipt": issued.Receipt, "manifest": manifest, "pack": pack.Manifest, "sourceResults": reports}, &started)
 	if e != nil {
-		if e == ErrSourceLimit {
+		if e == ErrSourceLimit || e == ErrChanged {
 			// The site refused before allocation. Do not leave a terminal
 			// capacity refusal in the durable publication retry journal.
 			delete(st.pending, manifest.RawHash)

@@ -43,7 +43,7 @@ func TestPendingSettlementRetryIsNotSilentSuccess(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	st.pending[strings.Repeat("a", 64)] = true
+	st.pending[strings.Repeat("a", 64)] = publication{}
 	if e = st.save(); e != nil {
 		t.Fatal(e)
 	}

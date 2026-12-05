@@ -50,6 +50,7 @@ func TestBaselineSourcePreservesLostCoverageAndBestFights(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
+	raw = syntheticNightSegment(t, raw)
 	_, selected := analysisFile(t, dir, "selected.log", raw)
 	f.expected = selected.RawHash
 	f.revision = selected.Revision

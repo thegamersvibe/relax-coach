@@ -189,7 +189,8 @@ func TestScaleFullMerge(t *testing.T) {
 			t.Fatal(e)
 		}
 		w := bufio.NewWriterSize(f, 256<<10)
-		writeScaleNight(t, w, count, cycles, source)
+		// The independent complete-output oracle omits only the source framing.
+		writeScaleNight(t, w, count, cycles, source, source == 3)
 		if e = w.Flush(); e != nil {
 			t.Fatal(e)
 		}

@@ -7,18 +7,38 @@ import (
 	"net/url"
 	"runtime/debug"
 	"sort"
+	"time"
 )
 
+// Three unfinished reconciliation runs trigger the explicit overdue marker.
+const pendingWarningRuns = 3
+
+type PendingIssue struct {
+	RawHash string `json:"rawHash"`
+	NightID string `json:"nightId,omitempty"`
+	Runs    int    `json:"runs"`
+	Overdue bool   `json:"overdue"`
+}
+
+type RetiredPublication struct {
+	RawHash string `json:"rawHash"`
+	Reason  string `json:"reason"`
+}
+
 type Summary struct {
-	SourceLimited int      `json:"source_limit,omitempty"`
-	Fallbacks     int      `json:"fallbacks,omitempty"`
-	Plan          []string `json:"plan,omitempty"`
-	DryRun        bool     `json:"dry_run"`
-	Verified      int      `json:"verified"`
-	Mismatched    int      `json:"mismatched"`
-	Merged        int      `json:"merged"`
-	Deferred      int      `json:"deferred"`
-	Dropped       int      `json:"dropped"`
+	Retired        []RetiredPublication `json:"retired,omitempty"`
+	Failures       []NightFailure       `json:"failures,omitempty"`
+	DroppedSources []DroppedSource      `json:"droppedSources,omitempty"`
+	Pending        []PendingIssue       `json:"pending,omitempty"`
+	SourceLimited  int                  `json:"source_limit,omitempty"`
+	Fallbacks      int                  `json:"fallbacks,omitempty"`
+	Plan           []string             `json:"plan,omitempty"`
+	DryRun         bool                 `json:"dry_run"`
+	Verified       int                  `json:"verified"`
+	Mismatched     int                  `json:"mismatched"`
+	Merged         int                  `json:"merged"`
+	Deferred       int                  `json:"deferred"`
+	Dropped        int                  `json:"dropped"`
 }
 
 func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
@@ -48,6 +68,30 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 	if e != nil {
 		return s, e
 	}
+	defer func() {
+		for h, entry := range st.pending {
+			s.Pending = append(s.Pending, PendingIssue{h, entry.NightID, entry.Runs, entry.Runs >= pendingWarningRuns})
+		}
+		sort.Slice(s.Pending, func(i, j int) bool { return s.Pending[i].RawHash < s.Pending[j].RawHash })
+		if len(st.pending) > 0 {
+			s.Deferred += len(st.pending)
+			if err == nil {
+				err = ErrRetry
+			}
+		}
+	}()
+	for h, entry := range st.pending {
+		// Saturate before overflow, retaining a loud age rather than wrapping.
+		if entry.Runs < 1_000_000 {
+			entry.Runs++
+		}
+		st.pending[h] = entry
+	}
+	if len(st.pending) > 0 {
+		if e = st.save(); e != nil {
+			return s, e
+		}
+	}
 	if e = st.clean(); e != nil {
 		return s, e
 	}
@@ -65,6 +109,77 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 	}
 	after := ""
 	jobs := 0
+	var runErr error
+	recordFailure := func(id string, cause error) error {
+		if !validHash(id) {
+			return ErrProtocol
+		}
+		f, e := st.failNight(id, cause, s.DroppedSources)
+		if e != nil {
+			return e
+		}
+		s.Failures = append(s.Failures, f)
+		if runErr == nil {
+			runErr = cause
+		}
+		return nil
+	}
+	attempted := map[string]bool{}
+	// Finish is the public contract's reconciliation operation (no status or
+	// lease route exists). Unknown/terminal entries spend no job slots. A live
+	// incomplete start is rebuilt with fresh capabilities as ONE job, even if
+	// waiting no longer offers its night. Control-only settlement is exempt.
+	hashes := []string{}
+	for h := range st.pending {
+		hashes = append(hashes, h)
+	}
+	sort.Strings(hashes)
+	for _, h := range hashes {
+		entry := st.pending[h]
+		e = cl.finish(ctx, h)
+		if e == nil {
+			s.Merged++
+		}
+		resumed := false
+		if e == errPartsPending && entry.NightID != "" {
+			f, failed := st.failures[entry.NightID]
+			// Allow the first reconciliation to recover a lost start reply.
+			// Repeated failed rebuilds honor backoff and yield the job slot.
+			if failed && entry.Runs > 1 && time.Now().Before(f.NextRetry) {
+				s.Failures = append(s.Failures, f)
+				attempted[entry.NightID] = true
+				if runErr == nil {
+					runErr = ErrRetry
+				}
+			} else if jobs < c.MaxJobs {
+				jobs++
+				resumed = true
+				attempted[entry.NightID] = true
+				e = cl.mergePublication(ctx, c, st, entry.NightID, &s, h)
+			}
+		}
+		if e == ErrAuth || e == ErrLocal {
+			return s, e
+		}
+		if e == nil {
+			if ce := st.clearFailure(entry.NightID); ce != nil {
+				return s, ce
+			}
+		} else if resumed && e != ErrSourceLimit {
+			if ce := recordFailure(entry.NightID, e); ce != nil {
+				return s, ce
+			}
+		}
+		if e == nil || e == errNotFound || e == ErrMismatch || e == ErrChanged || e == ErrSourceLimit {
+			if e != nil {
+				s.Retired = append(s.Retired, RetiredPublication{h, e.Error()})
+			}
+			delete(st.pending, h)
+			if e = st.save(); e != nil {
+				return s, e
+			}
+		}
+	}
 	for {
 		body := map[string]any{"action": "verify_jobs"}
 		if after != "" {
@@ -82,7 +197,7 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 		}
 		for _, j := range page.Jobs {
 			if jobs >= c.MaxJobs {
-				return s, nil
+				return s, runErr
 			}
 			jobs++
 			bad, e := cl.verify(ctx, j)
@@ -103,27 +218,6 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 		}
 		after = *page.Next
 	}
-	// Settlement can outlive queue eligibility, so retry our own durable hashes.
-	hashes := []string{}
-	for h := range st.pending {
-		hashes = append(hashes, h)
-	}
-	sort.Strings(hashes)
-	for _, h := range hashes {
-		if jobs >= c.MaxJobs {
-			return s, nil
-		}
-		jobs++
-		if e = cl.finish(ctx, h); e == nil {
-			delete(st.pending, h)
-			if e = st.save(); e != nil {
-				return s, e
-			}
-			s.Merged++
-		} else if e == ErrAuth {
-			return s, e
-		}
-	}
 	after = ""
 	for {
 		path := "waiting"
@@ -141,17 +235,41 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 			return s, ErrProtocol
 		}
 		for _, id := range waiting.Nights {
+			if attempted[id] {
+				continue
+			}
+			if f, ok := st.failures[id]; ok && time.Now().Before(f.NextRetry) {
+				s.Failures = append(s.Failures, f)
+				s.Deferred++
+				if runErr == nil {
+					runErr = ErrRetry
+				}
+				continue // cooling down is not an actionable job
+			}
 			if jobs >= c.MaxJobs {
 				s.Deferred++
-				return s, nil
+				return s, runErr
 			}
+			attempted[id] = true
 			jobs++
 			if e = cl.mergeReference(ctx, c, st, id, &s); e != nil {
 				if e == ErrSourceLimit {
 					s.SourceLimited++
 					continue
 				}
+				if e == ErrAuth || e == ErrLocal {
+					return s, e
+				}
 				s.Deferred++
+				if ce := recordFailure(id, e); ce != nil {
+					return s, ce
+				}
+				if ctx.Err() != nil {
+					return s, ErrBudget
+				}
+				continue
+			}
+			if e = st.clearFailure(id); e != nil {
 				return s, e
 			}
 		}
@@ -163,9 +281,5 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 		}
 		after = *waiting.Next
 	}
-	if len(st.pending) > 0 {
-		s.Deferred += len(st.pending)
-		return s, ErrRetry
-	}
-	return s, nil
+	return s, runErr
 }

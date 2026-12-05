@@ -7,9 +7,31 @@ import (
 	"strings"
 )
 
+// Pending publications contain identities only, never expiring capabilities.
+type publication struct {
+	NightID string `json:"nightId,omitempty"`
+	Runs    int    `json:"runs"`
+}
+
+func (p *publication) UnmarshalJSON(b []byte) error {
+	// Read the pre-r1 hash-only journal. Such entries can still settle, but
+	// cannot reconstruct missing uploads without a recorded night identity.
+	if string(b) == "true" {
+		return nil
+	}
+	type plain publication
+	var v plain
+	if json.Unmarshal(b, &v) != nil || v.NightID != "" && !validHash(v.NightID) || v.Runs < 0 {
+		return ErrLocal
+	}
+	*p = publication(v)
+	return nil
+}
+
 type state struct {
-	dir     string
-	pending map[string]bool
+	dir      string
+	pending  map[string]publication
+	failures map[string]NightFailure
 }
 
 func openState(dir string) (*state, error) {
@@ -20,13 +42,25 @@ func openState(dir string) (*state, error) {
 	if e != nil || !st.IsDir() || st.Mode().Perm()&0077 != 0 {
 		return nil, ErrLocal
 	}
-	s := &state{dir: dir, pending: map[string]bool{}}
-	b, e := readRegular(filepath.Join(dir, "pending.json"), 128<<10)
-	if os.IsNotExist(e) {
-		return s, nil
+	s := &state{dir: dir, pending: map[string]publication{}, failures: map[string]NightFailure{}}
+	if e := readState(dir, "pending.json", &s.pending); e != nil {
+		return nil, e
 	}
-	if e != nil || len(b) > 128<<10 || json.Unmarshal(b, &s.pending) != nil {
+	if e := readState(dir, "failures.json", &s.failures); e != nil {
+		return nil, e
+	}
+	if s.pending == nil || s.failures == nil {
 		return nil, ErrLocal
+	}
+	for id, f := range s.failures {
+		if !validHash(id) || f.NightID != id || !validFailureReason(f.Reason) || f.Attempts < 1 || f.NextRetry.IsZero() || len(f.DroppedHashes) > maxSources {
+			return nil, ErrLocal
+		}
+		for _, h := range f.DroppedHashes {
+			if !validHash(h) {
+				return nil, ErrLocal
+			}
+		}
 	}
 	for h := range s.pending {
 		if !validHash(h) {
@@ -35,9 +69,24 @@ func openState(dir string) (*state, error) {
 	}
 	return s, nil
 }
-func (s *state) save() error {
-	b, e := json.Marshal(s.pending)
-	if e != nil {
+
+const maxStateBytes = 1 << 20
+
+func readState(dir, name string, out any) error {
+	b, e := readRegular(filepath.Join(dir, name), maxStateBytes)
+	if os.IsNotExist(e) {
+		return nil
+	}
+	if e != nil || len(b) > maxStateBytes || json.Unmarshal(b, out) != nil {
+		return ErrLocal
+	}
+	return nil
+}
+func (s *state) save() error         { return s.saveJSON("pending.json", s.pending) }
+func (s *state) saveFailures() error { return s.saveJSON("failures.json", s.failures) }
+func (s *state) saveJSON(target string, value any) error {
+	b, e := json.Marshal(value)
+	if e != nil || len(b) > maxStateBytes {
 		return ErrLocal
 	}
 	f, e := os.CreateTemp(s.dir, ".journal-")
@@ -53,7 +102,7 @@ func (s *state) save() error {
 	if e != nil || ce != nil {
 		return ErrLocal
 	}
-	if os.Rename(name, filepath.Join(s.dir, "pending.json")) != nil {
+	if os.Rename(name, filepath.Join(s.dir, target)) != nil {
 		return ErrLocal
 	}
 	d, e := os.Open(s.dir)

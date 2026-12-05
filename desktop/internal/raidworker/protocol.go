@@ -23,6 +23,8 @@ var ErrTransfer = errors.New("transfer_incomplete")
 var ErrIntegrity = errors.New("part_integrity_failed")
 var ErrAuth = errors.New("worker_auth_refused")
 var ErrRetry = errors.New("retry_required")
+var errNotFound = errors.New("publication_not_found")
+var errPartsPending = errors.New("publication_parts_pending")
 var ErrChanged = errors.New("sources_changed")
 var ErrMismatch = errors.New("raw_hash_mismatch")
 var ErrBudget = errors.New("budget_exhausted")
@@ -149,7 +151,7 @@ func validHash(h string) bool { return hashPattern.MatchString(h) }
 func (m Manifest) validate() error       { return m.validateRaw(false) }
 func (m Manifest) validateStored() error { return m.validateRaw(true) }
 func (m Manifest) validateRaw(stored bool) error {
-	if m.FormatVersion != 1 || !validHash(m.RawHash) || m.RawHash == digest(nil) || m.RawBytes < 1 || m.RawBytes > maxRawBytes || m.PartCount != len(m.Parts) || m.PartCount < 1 || m.PartCount > 60 || len(m.NightIDs) < 1 || len(m.NightIDs) > 100 || len(m.Logger) == 0 || len(m.Logger) > 1024 {
+	if m.FormatVersion != 1 || !validHash(m.RawHash) || m.RawHash == digest(nil) || m.RawBytes < 1 || m.RawBytes > maxRawBytes || m.PartCount != len(m.Parts) || m.PartCount < 1 || m.PartCount > maxRawParts || len(m.NightIDs) < 1 || len(m.NightIDs) > 100 || len(m.Logger) == 0 || len(m.Logger) > 1024 {
 		return ErrProtocol
 	}
 	legacy := m.PartsDigest == ""

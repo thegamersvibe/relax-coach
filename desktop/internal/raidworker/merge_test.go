@@ -54,12 +54,12 @@ type fakeSite struct {
 func newFakeSite(t *testing.T, raws ...[]byte) *fakeSite {
 	t.Helper()
 	f := &fakeSite{terminalStatus: map[string]string{}, terminalAt: map[string]time.Time{}, evaluations: map[string]map[string]string{}, blobs: map[string][]byte{}, ready: true, confirmed: map[string]bool{}, uploaded: map[string]bool{}}
-	analyses, e := Analyze(context.Background(), bytes.NewReader(raws[0]), rules(t))
+	analyses, e := Analyze(context.Background(), bytes.NewReader(syntheticNightSegment(t, raws[0])), rules(t))
 	if e != nil || len(analyses) != 1 {
 		t.Fatal(e)
 	}
 	f.night = analyses[0].NightID
-	f.expected = sum(raws[0])
+	f.expected = sum(syntheticNightSegment(t, raws[0]))
 	f.revision = analyses[0].Revision
 	f.server = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.server.Close)
@@ -473,6 +473,19 @@ func TestCrashRetryEveryBoundaryIsIdempotent(t *testing.T) {
 			var out bytes.Buffer
 			_, _ = Run(context.Background(), c, &out)
 			for i := 0; i < 5 && f.ready; i++ {
+				// A pre-allocation failure now waits for durable night backoff.
+				// Advance only that deadline; keep all boundary/idempotency checks.
+				st, err := openState(c.StateDir)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for id, failure := range st.failures {
+					failure.NextRetry = time.Now().Add(-time.Second)
+					st.failures[id] = failure
+				}
+				if err := st.saveFailures(); err != nil {
+					t.Fatal(err)
+				}
 				_, _ = Run(context.Background(), c, &out)
 			}
 			if f.ready || f.starts != 1 || f.finishes != 1 || f.puts != 3 {

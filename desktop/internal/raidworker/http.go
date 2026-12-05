@@ -48,11 +48,11 @@ func (c *client) call(ctx context.Context, path string, body any, out any) error
 	if resp.StatusCode == 401 || resp.StatusCode == 403 {
 		return ErrAuth
 	}
-	b, e := io.ReadAll(io.LimitReader(resp.Body, 4<<20+1))
+	b, e := io.ReadAll(io.LimitReader(resp.Body, maxControlReplyBytes+1))
 	if e != nil {
 		return ErrTransfer
 	}
-	if len(b) > 4<<20 {
+	if int64(len(b)) > maxControlReplyBytes {
 		return ErrProtocol
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
@@ -61,15 +61,27 @@ func (c *client) call(ctx context.Context, path string, body any, out any) error
 		}
 		_ = json.Unmarshal(b, &v)
 		switch v.Error {
+		case "not_found":
+			if resp.StatusCode == http.StatusNotFound {
+				return errNotFound
+			}
 		case "source_limit":
 			if resp.StatusCode == http.StatusConflict {
 				return ErrSourceLimit
 			}
 		case "raw_hash_mismatch":
-			return ErrMismatch
+			if resp.StatusCode == 400 || resp.StatusCode == 409 {
+				return ErrMismatch
+			}
 		case "sources_changed":
-			return ErrChanged
-		case "try_again", "not_ready", "parts_pending":
+			if resp.StatusCode == http.StatusConflict {
+				return ErrChanged
+			}
+		case "parts_pending", "object_missing":
+			if resp.StatusCode == http.StatusConflict {
+				return errPartsPending
+			}
+		case "try_again", "not_ready":
 			return ErrRetry
 		}
 		if resp.StatusCode >= 500 || resp.StatusCode == 429 {

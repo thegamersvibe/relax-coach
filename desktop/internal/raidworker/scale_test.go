@@ -15,7 +15,7 @@ import (
 
 // Invented 40-player, three-hour night. cycles controls density, never padding.
 // Every source has identical damage; full thirds add casts and landed swings.
-func writeScaleNight(t *testing.T, w io.Writer, count, cycles, source int) {
+func writeScaleNight(t *testing.T, w io.Writer, count, cycles, source int, segment ...bool) {
 	t.Helper()
 	at := time.Date(2026, 1, 2, 19, 0, 0, 0, time.UTC)
 	line := func(ms int64, event string, fields ...fixture.Field) {
@@ -23,8 +23,11 @@ func writeScaleNight(t *testing.T, w io.Writer, count, cycles, source int) {
 			t.Fatal(err)
 		}
 	}
-	line(0, "COMBAT_LOG_VERSION", "20", "ADVANCED_LOG_ENABLED", "1", "BUILD_VERSION", fixture.Text("1.15.8"), "PROJECT_ID", "2")
-	line(1, "ZONE_CHANGE", "555", fixture.Text("Synthetic Hall"), "1")
+	trimmed := len(segment) != 0 && segment[0]
+	if !trimmed {
+		line(0, "COMBAT_LOG_VERSION", "20", "ADVANCED_LOG_ENABLED", "1", "BUILD_VERSION", fixture.Text("1.15.8"), "PROJECT_ID", "2")
+		line(1, "ZONE_CHANGE", "555", fixture.Text("Synthetic Hall"), "1")
+	}
 	players := make([]model.Actor, 40)
 	for i := range players {
 		players[i] = model.Actor{ID: fmt.Sprintf("Player-999-%08X", i+1), Name: fmt.Sprintf("Sample%02d-TestRealm", i+1), Flags: 0x512}
@@ -61,7 +64,9 @@ func writeScaleNight(t *testing.T, w io.Writer, count, cycles, source int) {
 		}
 		line(start+61000, "ENCOUNTER_END", fixture.Number(700001+int64(fight)), fixture.Text("Practice Keeper"), "1", "40", "1", "60000")
 	}
-	line(int64(count*180000), "ZONE_CHANGE", "0", fixture.Text("Synthetic Town"), "0")
+	if !trimmed {
+		line(int64(count*180000), "ZONE_CHANGE", "0", fixture.Text("Synthetic Town"), "0")
+	}
 }
 
 func TestAnalyzeBeyondOldWholeLogEventCap(t *testing.T) {

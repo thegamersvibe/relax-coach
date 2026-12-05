@@ -24,7 +24,8 @@ mean per-fight coverage selects a replacement segment only if every prior decode
 damage/healing/death event (ignoring clock/offset fields) is still represented with
 at least its old multiplicity. Changed logger-specific fields conservatively keep
 the baseline rather than assume equivalence. Equal/weaker fights and
-all bytes outside replaced boss segments stay unchanged from the baseline.
+all bytes inside the retained night range but outside replaced boss segments
+stay unchanged from the baseline.
 Replacement timestamps interpolate between the source and baseline encounter
 endpoints. Reparse the result and require each selected fight's decoded damage,
 healing and death sequence to match; otherwise fall back to the baseline.
@@ -34,6 +35,27 @@ partial fights or unanchored events. No missing segment is invented. Overlapping
 but nonidentical night identities are dropped. The site expands verified baseline
 coverage to its old original hashes and unions verified new inputs transactionally;
 the worker must report the baseline as verified, not as an extra original root.
+
+Every publication writes only the selected night's segment, even when an
+unchanged reference/baseline or a composition equals one input. The bounds are
+physical line offsets from **all** fights belonging to the engine's run: first
+fight line through last fight line, including trash, partial fights, tails and
+all intervening bytes. Source framing outside those bounds is not copied; there
+is no calendar-day heuristic and no whole-reference download fallback. The engine
+is unchanged. Reparse and score that exact segment before selecting its pack;
+require exactly one matching night and fail closed if slicing changes its identity
+(for example, a repeated boss identity numbered across earlier runs).
+
+`rawHash` is SHA-256 of the output bytes, `rawBytes` is their length, and
+`nightIds` contains only the published night. Deterministic gzip parts and their
+raw/compressed digests are rebuilt from the same output file. Every issued input
+still receives a verified/dropped result; at least two verified sources remain
+mandatory. Output identity is not an extra original root. The pinned site accepts
+new derived hashes (`0028_raid_log_hardening.sql:473–478`) while preserving those
+provenance minimums (`381–383`, `0026_raid_log_store.sql:30–31`). No site change is
+needed for trimming. A later improved composition gets a new output hash; the
+site supersedes the current per-night log projection at `0028:739–742` rather than
+changing the old hash's immutable manifest.
 
 The remaining gate prevents treating this base as a production-complete merge service:
 
@@ -103,8 +125,9 @@ ops; this change does not perform them.
 Create/revoke the token using the site's worker-token admin. Install its plaintext
 in a new owner-readable file (`chmod 600`); never put the token itself in a cron
 line, argument, URL, repository, or environment value. Environment configuration
-contains **only the file path**. Logs contain counters and fixed error codes, not
-identities, signed capabilities, provider errors, or credentials.
+contains **only the file path**. Logs contain counters, fixed error codes,
+content hashes/night IDs and retry deadlines, not player identities, signed
+capabilities, provider errors, or credentials.
 
 Example `/etc/raid-worker/env` (mode 0600, contains no token plaintext):
 
@@ -127,8 +150,9 @@ Example cron entry under a dedicated unprivileged account:
 
 Ops must create/own the state and log locations, rotate logs, keep time synchronized,
 and ensure sufficient scratch space. Processing is serial. Budget for an active
-raw spool, retained baseline, selected replacement segments, and composed output
-(each independently capped at 2 GiB), plus at most 60 × 40 MiB of compressed parts
+raw spool, retained reference or baseline, selected replacement segments,
+composed output and trimmed night output (each independently capped at 2 GiB),
+plus at most 60 × 40 MiB of compressed parts
 and bounded pack/night outputs. No whole raw file is retained in memory. Do not
 share the state directory with another service.
 
@@ -145,7 +169,7 @@ It cannot predict actual queue contents.
 
 | Exit | Meaning |
 |---|---|
-| 0 | Budgeted batch completed, empty queue, or dry-run. Check counters: successfully persisted mismatches count as handled jobs, not process failures. A max-jobs stop is also successful. |
+| 0 | Budgeted batch completed, empty queue, or dry-run. Check counters: successfully persisted mismatches count as handled jobs, not process failures. A max-jobs stop is successful only without an unresolved journal or reported failure. |
 | 2 | Usage/configuration/token-file error. |
 | 3 | Site refused worker authentication/authorization. |
 | 4 | Retry: timeout/cancellation, stale sources, transfer failure, local lock/state problem, or unsettled publication. |
@@ -153,8 +177,8 @@ It cannot predict actual queue contents.
 
 ## Retry and contract boundaries
 
-* Authenticate through `ping`; page `verify_jobs`, then settle the private pending
-  journal, then page `waiting` and fetch `originals`. Waiting pages contain up to
+* Authenticate through `ping`; reconcile the private pending journal first,
+  then page `verify_jobs`, then page `waiting` and fetch `originals`. Waiting pages contain up to
   100 candidate nights before readiness filtering: follow `next` even for an
   empty `nights` page, stop at `next:null`, and restart at the first page on the
   next invocation. A cursor is not persisted between polls.
@@ -168,8 +192,8 @@ It cannot predict actual queue contents.
   remote concurrency.
 * Verify compressed hash/size, every gzip member/CRC, each declared raw-part
   hash/size, and ONE SHA-256 over ordered decompressed bytes. Verify-only jobs
-  accept legacy omissions without inventing `rawSha256`, `rawBytes` or
-  `partsDigest`. Missing raw-part caps use the remaining declared whole-file
+  and merge-source intake accept whole-verified stored legacy omissions without
+  inventing `rawSha256`, `rawBytes` or `partsDigest`. Missing raw-part caps use the remaining declared whole-file
   budget (at most 2 GiB), plus one overflow byte. Fully populated current
   manifests still require the exact ordered parts digest and raw-byte sum.
   Report actual length and hash; transport failures and incomplete capped reads
@@ -189,9 +213,48 @@ It cannot predict actual queue contents.
   reported through the contract's mismatch branch and never published. If fewer
   than two matching sources remain, the contract has no drop-only report route:
   refuse locally rather than allocate an invalid merge.
-* Keep `pending.json` private and atomically fsync/rename it before allocation. Never persist receipts or signed URLs.
-  Resume using fresh start responses and `missing`/`uploaded`/`confirmed` states;
-  uploads explicitly disable upsert. The worker never deletes Storage objects.
+* Keep `pending.json` private and atomically fsync/rename the output hash, night
+  ID and retry age before allocation. The pre-allocation intent is deliberate:
+  it survives a lost start reply. The old boolean journal is readable. Never
+  persist receipts or signed URLs. Reconcile using the existing public finish
+  operation, not an invented status/lease route: validated `not_found`, terminal
+  mismatch and invalidated source snapshots retire the local entry; transport
+  failures, malformed replies and foreign 404/5xx replies keep it. `retired`
+  reports the hash and fixed reason. Definitive `sources_changed`/`source_limit`
+  start refusals clear the intent immediately.
+  A live incomplete start rebuilds from its recorded night, independently of
+  `waiting`, and obtains fresh `missing`/`uploaded`/`confirmed` descriptors.
+  The rebuilt output must match the journal's hash. Resumed transfers consume
+  one job, not a finish slot plus a separate merge slot. Reconciliation-only
+  settlement and unknown/terminal removals do not consume the job budget.
+  Every unresolved entry is reported in `pending`, including on budget exits,
+  and makes the run nonzero; after three reconciliation runs it is explicitly
+  `overdue:true`. Old entries without night metadata can settle or retire but
+  cannot rebuild missing uploads; unresolved ones require operator attention.
+  Uploads explicitly disable upsert. The worker never deletes Storage objects.
+* Night failures do not stop independent nights. `failures.json` persists night
+  ID, fixed reason, attempts, dropped source hashes and `nextRetry` in UTC.
+  Backoff starts at one minute, doubles and caps at one hour. Cooling nights
+  spend no job slots; the summary repeats their failure/deadline. Successful
+  publication clears the failure. The first reconciliation may immediately
+  recover an ambiguous start; repeated failed rebuilds honor the same backoff.
+  Fatal authentication, local persistence failure or overall cancellation still
+  stops the run. `droppedSources` reports nonmember source/night hashes even if
+  too few matches remain for a site start; there is still no drop-only site API.
+  Both private state files are bounded to 1 MiB and use fsync/rename. R1 reads
+  old boolean journals, but an older binary cannot read the enriched records;
+  preserve state and explicitly migrate it before a rollback, never silently
+  delete unfinished publication intent.
+* Control reply capacity is computed from the serialized maximum source shape:
+  201 sources × (60 raw parts + optional index), both manifest and download
+  descriptors, 100 night IDs, maximum escaped text fields, receipt/framing, and
+  25% margin. The resulting budget is 52,117,176 bytes, with one overflow byte.
+  Signed URLs and cumulative baseline coverage have no explicit site schema
+  maximum; the sizing uses documented allowances of 2048 URL bytes, 256 path
+  bytes and 201 coverage hashes per source, not fabricated server limits.
+  The maximum-shape HTTP regression admits 37,065,460 bytes and checks exact
+  budget/one-byte-overflow behavior. Larger unbounded capability/coverage replies
+  can still fail closed and require a contract or paging change.
 * The site owns `MERGED_NIGHT_GROWS_ONLY`: no offered work means no merge call.
   A new source is evaluated only when the site offers the grown set with its
   mandatory marked baseline. No local
