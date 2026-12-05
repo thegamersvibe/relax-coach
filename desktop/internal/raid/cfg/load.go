@@ -38,6 +38,7 @@ func LoadFS(fsys fs.FS) (*Config, error) {
 		{"scoring.json", &c.Scoring},
 		{"specs.json", &c.Specs},
 		{"spec-ids.json", &c.SpecIDs},
+		{"talent-nodes.json", &c.TalentNodes},
 		{"support.json", &c.Support},
 		{"encounters-candidate.json", &c.Candidates},
 		{"encounters-enabled.json", &c.Encounters},

@@ -23,12 +23,14 @@ var validationSample = sync.OnceValues(func() (map[string][]byte, error) {
 			return nil, err
 		}
 		switch name {
-		case "specs.json", "spec-ids.json", "support.json", "encounters-candidate.json":
+		case "specs.json", "spec-ids.json", "support.json", "encounters-candidate.json", "talent-nodes.json":
 			var d map[string]any
 			if err := json.Unmarshal(b, &d); err != nil {
 				return nil, err
 			}
 			switch name {
+			case "talent-nodes.json":
+				d["trees"] = map[string]any{}
 			case "specs.json":
 				d["profiles"] = d["profiles"].([]any)[:3]
 			case "spec-ids.json":

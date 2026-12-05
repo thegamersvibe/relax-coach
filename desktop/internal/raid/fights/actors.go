@@ -155,6 +155,8 @@ func (s *actorIndex) finish(r *Run, facts []fightFacts, p Params) {
 				f.Events = nil
 			}
 		}
+		applyTalents(f, d, p)
+		f.Specs = d.Specs
 		for _, a := range f.Players {
 			roster[a.ID] = true
 		}

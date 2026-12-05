@@ -1,5 +1,18 @@
 # Third-party media and data
 
+## Raid talent-node identities
+
+`rules/raid/talent-nodes.json` is an IDs-only derivation of Blizzard client data
+from [wago.tools DB2 exports](https://wago.tools/db2), build `1.60.1.71139`.
+TraitNode, TraitNodeGroup, TraitNodeGroupXTraitNode and SkillLineXTraitTree map
+nodes to class trees and tabs; TraitNodeEntry, TraitDefinition, Talent and
+TalentTab were used to cross-check tab identity. The supplied derivation is
+recorded in the table; class tokens are uppercased to match spec-ids.json.
+No client code, descriptions, icons or third-party site spell tables are copied.
+The combat-log header does not establish this exact build: unknown nodes fail
+closed. The 31-point threshold is policy, not a claim about calibration.
+
+
 | Component | Author | Imported material | Licence / source |
 |---|---|---|---|
 | Keep or Toss: Forever 1.7.0 | Aquary | data tables only, no code; positive KEEP evidence in `addon/RelaxQuestPlanner/Core/CleanupUses.lua` | No licence file in the package; included under the owner's ruling. [Pinned package](https://www.curseforge.com/wow/addons/keep-or-toss-forever/files/9575258). |

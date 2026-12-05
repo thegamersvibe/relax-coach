@@ -30,6 +30,8 @@ type Params struct {
 	InstanceKind                            func(instanceID, groupSize int64) (model.RunKind, bool)
 	DetailsFor                              func(model.Fight) bool // nil keeps index only; explicitly select fights for detail
 	BossUnits                               func(encounterID int64) []CreatureSelector
+	TalentNode                              func(int64) (tree, class, spec string, ok bool)
+	TalentMinPoints                         int64
 	Profiles                                []SpecProfile
 	InferSpecs                              func(casts []model.Event, profiles []SpecProfile) map[string]string
 	// MaxFightBytes refuses a log when one fight spans more decoded log bytes;
@@ -136,6 +138,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			f.Events = nil
 			d.UnscoredReason = "detailNotSelected"
 		}
+		applyTalents(f, &d, p)
 		f.Offset, f.Len, f.Specs = d.Offset, d.Len, d.Specs
 		if fact.selected && p.stream.streaming() {
 			p.stream.emit(runs, len(r.Fights), *f)
