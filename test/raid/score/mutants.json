@@ -560,13 +560,6 @@
     "rule": "required baseline refused"
   },
   {
-    "file": "desktop/internal/raid/score/numbers.go",
-    "old": "!enough(measured, c.Scoring.Confidence.ProvisionalMinCoverage)",
-    "new": "measured.Cmp(integer(round(mul(decimal(c.Scoring.Confidence.ProvisionalMinCoverage), integer(100))))) < 0",
-    "killed_by": "TestFractionalCoverageThreshold",
-    "rule": "same exact threshold at fight and night"
-  },
-  {
     "file": "desktop/internal/raid/score/measure_healer.go",
     "old": "d.Cause == model.CauseUnhealed",
     "new": "d.Cause == model.CauseUnresolved",
@@ -616,21 +609,9 @@
   },
   {
     "file": "desktop/internal/raid/score/numbers.go",
-    "old": "coverage := floor(measured)",
-    "new": "coverage := int(round(measured))",
-    "killed_by": "TestExactCoverageEdges"
-  },
-  {
-    "file": "desktop/internal/raid/score/numbers.go",
     "old": "p.coverage = total",
     "new": "p.coverage = integer(int64(floor(total)))",
     "killed_by": "TestExactFractionalThresholdSurvivesStoredFloor"
-  },
-  {
-    "file": "desktop/internal/raid/score/numbers.go",
-    "old": "!enough(measured, c.Scoring.Confidence.ProvisionalMinCoverage)",
-    "new": "!enough(integer(round(measured)), c.Scoring.Confidence.ProvisionalMinCoverage)",
-    "killed_by": "TestExactCoverageEdges"
   },
   {
     "file": "desktop/internal/raid/score/night.go",
@@ -1183,5 +1164,73 @@
     "new": "if e.TimeMs > end || root(e.Src.ID) != id {",
     "killed_by": "TestForeverDeathSearchLowerBound",
     "rule": "Forever: compared_total_lower_bound_removed"
+  },
+  {
+    "file": "desktop/internal/raid/score/numbers.go",
+    "old": "!enough(exact, c.Scoring.Confidence.ProvisionalMinCoverage)",
+    "new": "exact.Cmp(integer(round(mul(decimal(c.Scoring.Confidence.ProvisionalMinCoverage), integer(100))))) < 0",
+    "killed_by": "TestFractionalCoverageThreshold",
+    "rule": "same exact threshold at fight and night"
+  },
+  {
+    "file": "desktop/internal/raid/score/numbers.go",
+    "old": "coverage := floor(exact)",
+    "new": "coverage := int(round(exact))",
+    "killed_by": "TestExactCoverageEdges"
+  },
+  {
+    "file": "desktop/internal/raid/score/numbers.go",
+    "old": "!enough(exact, c.Scoring.Confidence.ProvisionalMinCoverage)",
+    "new": "!enough(integer(round(exact)), c.Scoring.Confidence.ProvisionalMinCoverage)",
+    "killed_by": "TestExactCoverageEdges"
+  },
+  {
+    "file": "desktop/internal/raid/score/numbers.go",
+    "old": "NotBuilt: len(weights) == 0",
+    "new": "NotBuilt: false && len(weights) == 0",
+    "killed_by": "TestNotBuiltUtilityAutoReturn",
+    "rule": "zero configured measures automatically leave and rejoin coverage"
+  },
+  {
+    "file": "desktop/internal/raid/score/numbers.go",
+    "old": "if p.NotBuilt {",
+    "new": "if false && p.NotBuilt {",
+    "killed_by": "TestNotBuiltExactMaxima",
+    "rule": "unbuilt parts leave role denominator"
+  },
+  {
+    "file": "desktop/internal/raid/score/numbers.go",
+    "old": "mul(div(measured, available), integer(100))",
+    "new": "mul(div(measured, integer(100)), integer(100))",
+    "killed_by": "TestNotBuiltCoverageMaxima",
+    "rule": "coverage normalized by available role weight"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "parts[i].NotBuilt = false",
+    "new": "",
+    "killed_by": "TestNotBuiltCoreKeepsItsWeight",
+    "rule": "core parts cannot be excluded"
+  },
+  {
+    "file": "desktop/internal/raid/score/core_parts.go",
+    "old": "if !measured {",
+    "new": "if false && !measured {",
+    "killed_by": "TestCorePartsRequiredToRank",
+    "rule": "unmeasured role core blocks rank"
+  },
+  {
+    "file": "desktop/internal/raid/score/core_parts.go",
+    "old": "range c.Scoring.CoreParts[fs.Role]",
+    "new": "range []string{\"output\"}",
+    "killed_by": "TestCorePartsConfigControlsRanking",
+    "rule": "core list is configured, not hard-coded"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if tanks <= 1 {",
+    "new": "if false && tanks <= 1 {",
+    "killed_by": "TestLoneTankReasonEvenAboveCoverageCut",
+    "rule": "lone tank cannot rank at any coverage"
   }
 ]

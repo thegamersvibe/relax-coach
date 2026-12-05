@@ -125,6 +125,9 @@ func validateTotal(points model.Opt, coverage int) error {
 // Repeat the model-only publication contract, not the scoring algorithm. The
 // application also calls score.Validate; this guards direct result consumers.
 func validatePart(p model.Part) error {
+	if p.NotBuilt && (p.Tenths.Present || p.Coverage != 0 || p.Provisional || p.Baseline != "") {
+		return fmt.Errorf("result: not-built part has measured metadata")
+	}
 	switch p.Name {
 	case "output", "activity", "mechanics", "utility", "preparation":
 	default:

@@ -9,7 +9,10 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 )
 
-type groupTotal struct{ weight, coverage, scored, points big.Rat }
+type groupTotal struct {
+	weight, coverage, scored, points big.Rat
+	rankReason                       string
+}
 type nightTotals struct{ boss, trash groupTotal }
 
 func (n *nightTotals) include(f model.Fight, fs model.FightScore, coverage *big.Rat, c cfg.Config) {
@@ -22,6 +25,9 @@ func (n *nightTotals) include(f model.Fight, fs model.FightScore, coverage *big.
 	covered := mul(w, coverage)
 	g.coverage.Add(&g.coverage, covered)
 	if fs.Tenths.Present {
+		if w.Sign() > 0 && g.rankReason == "" {
+			g.rankReason = fs.UnrankedReason
+		}
 		g.scored.Add(&g.scored, covered)
 		g.points.Add(&g.points, mul(covered, div(integer(fs.Tenths.V), integer(10))))
 	}
@@ -86,7 +92,7 @@ func enough(coverage *big.Rat, threshold float64) bool {
 func rank(out []model.NightScore, coverage []*big.Rat, c cfg.Config) {
 	var eligible []int
 	for i, n := range out {
-		if n.Tenths.Present && enough(coverage[i], c.Scoring.Confidence.MinCoverage) {
+		if n.Tenths.Present && enough(coverage[i], c.Scoring.Confidence.MinCoverage) && out[i].UnrankedReason == "" {
 			eligible = append(eligible, i)
 		}
 	}
@@ -97,5 +103,12 @@ func rank(out []model.NightScore, coverage []*big.Rat, c cfg.Config) {
 			r = int64(i + 1)
 		}
 		out[j].Rank = model.Some(r)
+	}
+	for i, n := range out {
+		if !n.Tenths.Present {
+			out[i].UnrankedReason = "not enough measured data"
+		} else if !n.Rank.Present && n.UnrankedReason == "" {
+			out[i].UnrankedReason = "coverage below ranking minimum"
+		}
 	}
 }

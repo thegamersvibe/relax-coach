@@ -28,9 +28,11 @@ func TestTrimEquivalenceRefusesLostLateOwnership(t *testing.T) {
 		raw = append(raw, line...)
 	}
 	runs, err := Analyze(context.Background(), bytes.NewReader(raw), rules(t))
-	if err != nil || len(runs) != 1 || runs[0].CoverageSum != 17 {
+	if err != nil || len(runs) != 1 || runs[0].CoverageSum != 23 {
 		t.Fatal("late-owner fixture invalid", err)
 	}
+	// Missing score rows also remove their explicit exclusions, which is now
+	// the first canonical difference; the score difference remains mandatory.
 	trimmed, actual := trimAndAnalyze(t, raw, runs[0])
 	if actual.CoverageSum != 0 {
 		t.Fatal("fixture does not force a scoring difference")
@@ -53,14 +55,14 @@ func TestTrimEquivalenceRefusesLostLateOwnership(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &report); err != nil {
 		t.Fatal(err)
 	}
-	if len(report.Failures) != 1 || report.Failures[0].Reason != "trimmed night differs from source" || report.Failures[0].Field != "players[0].fights[0].coverage" || report.Failures[0].NextRetry.Before(before.Add(time.Minute)) {
+	if len(report.Failures) != 1 || report.Failures[0].Reason != "trimmed night differs from source" || report.Failures[0].Field != "players[0].excludedParts" || report.Failures[0].NextRetry.Before(before.Add(time.Minute)) {
 		t.Fatalf("missing named difference/backoff: %s", out.String())
 	}
 	if strings.Contains(out.String(), "SampleA-TestRealm") {
 		t.Fatal("field diagnostic leaked a player key")
 	}
 	b, err := os.ReadFile(filepath.Join(c.StateDir, "failures.json"))
-	if err != nil || !bytes.Contains(b, []byte(`"field":"players[0].fights[0].coverage"`)) {
+	if err != nil || !bytes.Contains(b, []byte(`"field":"players[0].excludedParts"`)) {
 		t.Fatal("difference not persisted", err)
 	}
 	st, err := openState(c.StateDir)

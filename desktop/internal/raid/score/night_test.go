@@ -14,7 +14,7 @@ func TestCorrectedCoverageTable(t *testing.T) {
 	for _, tc := range []struct {
 		roles         []string
 		with, without int
-	}{{[]string{"dps", "dps"}, 80, 74}, {[]string{"healer", "healer"}, 70, 64}, {[]string{"healer"}, 32, 26}, {[]string{"tank", "tank"}, 53, 47}, {[]string{"tank"}, 23, 17}} {
+	}{{[]string{"dps", "dps"}, 88, 82}, {[]string{"healer", "healer"}, 87, 80}, {[]string{"healer"}, 40, 33}, {[]string{"tank", "tank"}, 71, 63}, {[]string{"tank"}, 31, 23}} {
 		f := fixture(tc.roles...)
 		var reports []model.PrepReport
 		for _, a := range f.Players {
@@ -39,13 +39,16 @@ func TestCorrectedCoverageTable(t *testing.T) {
 	}
 }
 func TestRanksAndThresholds(t *testing.T) {
+	// Configured-but-unavailable utility retains these original edge cases.
+	c := config(t)
+	c.Scoring.MeasureWeights["utility"] = map[string]float64{"future": 100}
 	f := fixture("tank", "tank", "dps", "dps", "dps")
 	var reports []model.PrepReport
 	for _, a := range f.Players {
 		reports = append(reports, stock(a))
 	}
 	ds := []model.Death{mt.DeathOf(f.Players[4], f.ID, 100000, model.CauseAvoidable).Owner(model.OwnerPlayer, f.Players[4].Name).Build()}
-	ns := score.Score([]model.Fight{f}, ds, reports, config(t))
+	ns := score.Score([]model.Fight{f}, ds, reports, c)
 	for i, a := range f.Players {
 		n := playerScore(t, ns, a)
 		if i < 2 {
@@ -62,7 +65,6 @@ func TestRanksAndThresholds(t *testing.T) {
 			}
 		}
 	}
-	c := config(t)
 	c.Scoring.Weights.Tank.Mechanics = 28
 	c.Scoring.Weights.Tank.Utility = 32
 	lone := fixture("tank")
@@ -77,6 +79,7 @@ func TestRanksAndThresholds(t *testing.T) {
 		t.Fatalf("at .15 %+v", n)
 	}
 	c = config(t)
+	c.Scoring.MeasureWeights["utility"] = map[string]float64{"future": 100}
 	c.Scoring.Confidence.MinCoverage = .535
 	ns = score.Score([]model.Fight{f}, nil, reports, c)
 	if !playerScore(t, ns, f.Players[0]).Rank.Present {
@@ -122,6 +125,7 @@ func TestNightWeightsAndConfidence(t *testing.T) {
 }
 func TestFractionalCoverageThreshold(t *testing.T) {
 	c := config(t)
+	c.Scoring.MeasureWeights["utility"] = map[string]float64{"future": 100}
 	c.Scoring.Weights.Tank.Mechanics = 30
 	c.Scoring.Weights.Tank.Utility = 30
 	c.Scoring.Confidence.ProvisionalMinCoverage = .151

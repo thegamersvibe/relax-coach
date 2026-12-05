@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
@@ -45,13 +46,14 @@ type raidPageModel struct {
 	Ranked, Provisional, Unscored                           []raidPlayerView
 }
 type raidPlayerView struct {
-	Key                     int
-	Name, Role, Score, Rank string
-	Coverage                int
-	Fights                  []raidFightView
-	NightParts              []raidNightPartView
-	NightReason             string
-	Flags                   []string
+	Key                           int
+	Name, Role, Score, Rank       string
+	Coverage                      int
+	Fights                        []raidFightView
+	NightParts                    []raidNightPartView
+	NightReason                   string
+	ExcludedParts, UnrankedReason string
+	Flags                         []string
 }
 
 func raidTenths(v model.Opt, absent string) string {
@@ -249,6 +251,7 @@ func (b *raidPageBuilder) page(run fights.Run, parsed logfmt.ParseReport, office
 			role = "split evenly"
 		}
 		row := raidPlayerView{Key: i, Name: a.Name, Role: role, Score: raidTenths(s.Tenths, "not enough data"), Coverage: s.Coverage}
+		row.ExcludedParts, row.UnrankedReason = strings.Join(s.ExcludedParts(), ", "), s.UnrankedReason
 		row.NightParts, row.NightReason = raidNightParts(summary, c)
 		row.Fights, row.Flags = raidPlayerEvidence(s, run.Fights, c)
 		if !s.Tenths.Present {

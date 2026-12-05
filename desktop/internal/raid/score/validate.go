@@ -13,6 +13,9 @@ const tenthsPerPoint = 10
 // ValidatePart refuses missing or invalid metadata on a measured part. A file
 // writer must not turn a forgotten coverage/baseline into a valid-looking zero.
 func ValidatePart(p model.Part) error {
+	if p.NotBuilt && (p.Tenths.Present || p.Coverage != 0 || p.Provisional || p.Baseline != "") {
+		return fmt.Errorf("score: not-built part has measured metadata")
+	}
 	if !p.Tenths.Present {
 		return nil
 	}

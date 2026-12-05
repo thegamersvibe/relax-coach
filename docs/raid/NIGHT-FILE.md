@@ -38,6 +38,60 @@ its first use; `formatVersion` stays 1. They change neither admission nor scores
   `87`). Coverage is 0 to 1 with exactly two (`0.75`). Rounding is half away from zero, in integer
   arithmetic, so the same input gives the same bytes. Counts and times are integers.
 
+
+## Coverage exclusions and core guards (1.9.4)
+
+The approved W-SCORE item 1 ruling keeps `formatVersion` at 1. This is an
+additive contract amendment, not permission to send it to an older strict
+reader: the companion site must accept these fields before this writer ships.
+
+- A **non-core** part with zero configured measures is **not built**. Its entire
+  role weight leaves the coverage denominator. A configured measure that has
+  no usable evidence remains **not measured**, and its weight stays in the
+  denominator. An unconfigured individual measure inside a built part is not
+  excluded. Today utility is not built; preparation is built but may be not
+  measured. Neither state invents a zero score.
+- Coverage is measured role weight divided by the total weight of built/core
+  parts. Exact rational arithmetic reaches both thresholds before the displayed
+  hundredths are floored. Scored part values and their relative weighting are
+  unchanged. Configuring a utility measure automatically restores its role
+  weight, even if that newly configured measure cannot yet produce a score.
+- `scoring.json` has a required `core_parts` map: `dps: ["output"]`,
+  `healer: ["output"]`, `tank: ["mechanics"]`. The loader requires exactly the
+  known roles, nonempty lists of known part names, and no duplicate parts.
+  **Core parts cannot be not built.** Missing core measures retain their weight
+  and prevent ranking. Activity and peer-relative parts are not separately
+  required; when absent they contribute neither points nor measured weight.
+- The guard uses each scored fight's role. A positive-weight scored fight in a
+  contributing boss/trash group with a missing configured core blocks the night
+  rank. An unscored/partial or zero-weight fight does not invent core evidence
+  or independently block ranking; it retains the existing coverage treatment.
+  A scored tank fight with no second observed, living tank blocks the night
+  rank with `no second tank to compare with`, even if its coverage is high.
+
+### Additive fields
+
+| Location | Optional field | Meaning |
+|---|---|---|
+| `players[name]` | `excludedParts: string[]` | Sorted unique union of that player's fight exclusions. |
+| `players[name].fights[id]` | `excludedParts: string[]` | Sorted unique part names excluded from this fight's denominator. |
+| `players[name].night` | `unrankedReason: string` | Name-free reason when the raid night is not ranked. |
+
+Part names are `output`, `activity`, `mechanics`, `utility`, `preparation`.
+Fields are omitted when their list/reason is empty. Parts themselves retain
+`null` for both unavailable and not-built values; `excludedParts` distinguishes
+those states without pretending a missing part has measured coverage.
+`unrankedReason` is `core part not measured: <part>`,
+`no second tank to compare with`, `coverage below ranking minimum`, or
+`not enough measured data`. Ranked rows have no reason. The new fields do not
+change the closed flags lists or admission.
+
+Display **not built: utility** (or the named excluded parts) beside the score,
+and **not measured** for a configured part with no usable evidence. The local
+card and evidence tables do this. The site's own card/trends require a separate
+projection/wording PR; do not infer exclusions for older stored files. Old
+files keep their old coverage and omissions until explicitly re-scored.
+
 ## Identity and revision
 
 A night file exists only when the night has at least one complete boss fight;
@@ -212,7 +266,8 @@ page cannot disagree.
 measured number, never `null`; nothing measurable is `0.00`.
 
 - Coverage at or above `confidence.min_coverage` (0.60): normal score and, in a
-  raid, a rank. A provisional *part* does not by itself exclude a normal night.
+  raid, a rank only if the core/solo-tank guards below also pass. A provisional
+  *part* does not by itself exclude a normal night.
 - At or above `confidence.provisional_min_coverage` (0.15), but below 0.60:
   `score` is set and `rank` is null. Show "provisional, NN% measured" separately
   from ranked players. These players do not consume a rank position.

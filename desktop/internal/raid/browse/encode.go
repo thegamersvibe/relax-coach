@@ -46,8 +46,10 @@ type publishedFight struct {
 	Partial        bool
 }
 type publishedPlayer struct {
-	Class  *string
-	Fights map[string]struct {
+	Class         *string
+	ExcludedParts []string
+	Night         struct{ UnrankedReason string }
+	Fights        map[string]struct {
 		SpecID, Role *string
 		Parts        struct {
 			Output *struct {
@@ -124,7 +126,9 @@ func encode(in Input, bounds budgets, extras ...registeredExtra) (Pack, error) {
 	for i, p := range roster {
 		index[p.ID] = i
 		row := doc.Players[p.Name]
-		players = append(players, object{"name": p.Name, "class": ptr(row.Class), "role": consensus(row, false), "spec": consensus(row, true)})
+		player := object{"name": p.Name, "class": ptr(row.Class), "role": consensus(row, false), "spec": consensus(row, true)}
+		addCoverageMetadata(player, row)
+		players = append(players, player)
 	}
 	byID := map[string]model.Fight{}
 	for _, f := range in.Result.Fights {

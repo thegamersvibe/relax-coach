@@ -2,6 +2,7 @@ package score
 
 import (
 	"math/big"
+	"slices"
 	"sort"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
@@ -95,6 +96,11 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 		specBaselineApplied := false
 		if !f.Partial && d.Present && d.V > 0 && v.observed {
 			parts := []partResult{output(f, v, all, deaths, c), activity(v, all, c), mechanics(f, v, deaths, c), utility(f, v, c), preparation(f, matched[v.actor.Name], c)}
+			for i := range parts {
+				if slices.Contains(c.Scoring.CoreParts[v.role], parts[i].Name) {
+					parts[i].NotBuilt = false
+				}
+			}
 			fs.Tenths, fs.Coverage, coverage = combine(parts, partWeights(v.role, c), c)
 			for _, p := range parts {
 				specBaselineApplied = specBaselineApplied || p.specBaselineApplied
@@ -102,7 +108,20 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 			}
 		} else {
 			for _, name := range []string{"output", "activity", "mechanics", "utility", "preparation"} {
-				fs.Parts = append(fs.Parts, model.Part{Name: name})
+				notBuilt := len(c.Scoring.MeasureWeights[name]) == 0 && !slices.Contains(c.Scoring.CoreParts[v.role], name) && !(v.role == "healer" && name == "output")
+				fs.Parts = append(fs.Parts, model.Part{Name: name, NotBuilt: notBuilt})
+			}
+		}
+		fs.UnrankedReason = coreReason(fs, c)
+		if fs.UnrankedReason == "" && v.role == "tank" {
+			tanks := 0
+			for _, peer := range all {
+				if peer.role == "tank" && peer.observed && peer.aliveMs > 0 {
+					tanks++
+				}
+			}
+			if tanks <= 1 {
+				fs.UnrankedReason = "no second tank to compare with"
 			}
 		}
 		if !specBaselineApplied {
@@ -124,6 +143,8 @@ func (n *Night) Result() []model.NightScore {
 	coverage := make([]*big.Rat, len(out))
 	for i := range out {
 		out[i].Tenths, out[i].Coverage, coverage[i] = n.sums[i].result(n.c)
+		out[i].Rank = model.Opt{}
+		out[i].UnrankedReason = n.sums[i].rankReason(n.c)
 	}
 	if n.kind == model.RunRaid {
 		rank(out, coverage, n.c)

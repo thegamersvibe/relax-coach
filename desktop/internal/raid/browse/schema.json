@@ -139,7 +139,14 @@
       "role": {
         "ref": "role",
         "nullable": true
-      }
+      },
+      "excludedParts": {
+        "kind": "array",
+        "optional": true,
+        "max": 5,
+        "items": {"kind": "string", "enum": ["output", "activity", "mechanics", "utility", "preparation"]}
+      },
+      "unrankedReason": {"ref": "text", "optional": true}
     }
   },
   "summary": {

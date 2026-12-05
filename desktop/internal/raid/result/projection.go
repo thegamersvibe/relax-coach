@@ -108,7 +108,11 @@ func playerFight(f model.Fight, p model.Actor, s model.FightScore, includeSpecs 
 			flags = append(flags, "partialFight")
 		}
 	}
-	return object{"specId": text(f.Specs[p.ID]), "role": text(role), "score": points(s.Tenths), "coverage": decimal{int64(s.Coverage), 100}, "flags": stringsArray(flags), "parts": parts}
+	row := object{"specId": text(f.Specs[p.ID]), "role": text(role), "score": points(s.Tenths), "coverage": decimal{int64(s.Coverage), 100}, "flags": stringsArray(flags), "parts": parts}
+	if excluded := s.ExcludedParts(); len(excluded) > 0 {
+		row["excludedParts"] = stringsArray(excluded)
+	}
+	return row
 }
 func playerObject(p model.Actor, in Input, fights []model.Fight) object {
 	var s model.NightScore
@@ -156,10 +160,17 @@ func playerObject(p model.Actor, in Input, fights []model.Fight) object {
 	key := "night"
 	if in.Kind == model.RunRaid {
 		total["rank"] = optional(s.Rank)
+		if s.UnrankedReason != "" {
+			total["unrankedReason"] = s.UnrankedReason
+		}
 	} else {
 		key = "run"
 	}
-	return object{"class": class, "flags": nightFlags(s), key: total, "fights": rows, "deaths": []any{}}
+	player := object{"class": class, "flags": nightFlags(s), key: total, "fights": rows, "deaths": []any{}}
+	if excluded := s.ExcludedParts(); len(excluded) > 0 {
+		player["excludedParts"] = stringsArray(excluded)
+	}
+	return player
 }
 
 func nightFlags(s model.NightScore) []any {

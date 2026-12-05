@@ -3,6 +3,7 @@ package score
 import (
 	"errors"
 	"math/big"
+	"slices"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
@@ -12,9 +13,10 @@ import (
 // are exact points (not tenths), owned by the caller; absent means unmeasured.
 // Split means equal positive leading role weights; no positive weight is no data.
 type NightSummary struct {
-	Role  string
-	Split bool
-	Parts map[string]*big.Rat
+	Role          string
+	Split         bool
+	Parts         map[string]*big.Rat
+	ExcludedParts []string
 }
 
 // NightRoleParts summarizes one player's fight scores using the original fight
@@ -64,6 +66,7 @@ func NightRoleParts(fights []model.Fight, night model.NightScore, c cfg.Config) 
 		if fs.Role != out.Role {
 			continue
 		}
+		out.ExcludedParts = append(out.ExcludedParts, fs.ExcludedParts()...)
 		f := byID[fs.FightID]
 		w := fightWeight(f, fs, c)
 		for _, p := range fs.Parts {
@@ -81,6 +84,8 @@ func NightRoleParts(fights []model.Fight, night model.NightScore, c cfg.Config) 
 			g.points.Add(&g.points, mul(w, div(integer(p.Tenths.V), integer(10))))
 		}
 	}
+	slices.Sort(out.ExcludedParts)
+	out.ExcludedParts = slices.Compact(out.ExcludedParts)
 	for name, sum := range sums {
 		boss, trash := nightShares(sum.trash.weight.Sign() > 0, c)
 		total, weight := integer(0), integer(0)

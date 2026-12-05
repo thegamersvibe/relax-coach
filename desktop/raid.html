@@ -48,6 +48,8 @@
 {{define "raid-player-detail"}}
 {{range .}}<section class="card raid-player-detail" id="raid-player-{{.Key}}" hidden tabindex="-1">
 <h3>{{template "raid-name" .Name}} · {{.Role}} · {{.Score}}{{if .Rank}} · rank {{.Rank}}{{end}} · {{.Coverage}}% measured</h3>
+{{if .ExcludedParts}}<p>not built: {{.ExcludedParts}}</p>{{end}}
+{{if .UnrankedReason}}<p>Unranked: {{.UnrankedReason}}</p>{{end}}
 <button class="secondary" type="button" data-raid-close>Close player</button>
 {{if .NightReason}}<p class="raid-night-reason">{{.NightReason}}</p>{{else}}
 <h4>THE NIGHT, by part (weighted over his fights as {{.Role}})</h4>
@@ -66,7 +68,7 @@
 </details></td></tr>{{end}}</tbody></table>{{else}}<p>No scored fights.</p>{{end}}</section>{{end}}
 {{end}}
 {{define "raid-players"}}<table class="farm-table"><thead><tr><th>#</th><th>Player</th><th>Role</th><th>Score</th><th>Measured</th><th>Flags</th></tr></thead><tbody>
-{{range .}}<tr data-raid-player="{{.Key}}"><td>{{.Rank}}</td><td><button class="secondary" type="button" aria-controls="raid-player-{{.Key}}">{{template "raid-name" .Name}}</button></td><td>{{.Role}}</td><td>{{.Score}}</td><td>{{.Coverage}}% measured</td><td>{{range .Flags}}{{.}} {{end}}</td></tr>{{else}}<tr><td colspan="5">None</td></tr>{{end}}</tbody></table>{{end}}
+{{range .}}<tr data-raid-player="{{.Key}}"><td>{{.Rank}}</td><td><button class="secondary" type="button" aria-controls="raid-player-{{.Key}}">{{template "raid-name" .Name}}</button></td><td>{{.Role}}</td><td>{{.Score}}{{if .ExcludedParts}}<br>not built: {{.ExcludedParts}}{{end}}{{if .UnrankedReason}}<br>Unranked: {{.UnrankedReason}}{{end}}</td><td>{{.Coverage}}% measured</td><td>{{range .Flags}}{{.}} {{end}}</td></tr>{{else}}<tr><td colspan="5">None</td></tr>{{end}}</tbody></table>{{end}}
 {{define "raid-shell"}}{{template "raid-screen"}}{{end}}
 {{define "raid-screen"}}
 <section id="raids-view" hidden><header class="pagehead"><div><h2>{{if and .Page .Page.NonRaidLabel}}{{.Page.NonRaidLabel}}{{else}}Raids{{end}}</h2><p class="subtle">Officer tool · saved locally · queued for guild upload when eligible · selected account</p></div></header>

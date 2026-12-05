@@ -229,8 +229,8 @@
   },
   {
     "file": "desktop/internal/raid/model/model.go",
-    "old": "\tBaselineEntries Opt    // sample count only when an external cell applied\n}",
-    "new": "\tBaselineEntries Opt    // sample count only when an external cell applied\n\tUnexpected int\n}",
+    "old": "\tNotBuilt        bool   // no configured measures; excluded from the role weight total\n}",
+    "new": "\tNotBuilt        bool   // no configured measures; excluded from the role weight total\n\tUnexpected int\n}",
     "killed_by": "TestPartFieldsPinned"
   },
   {

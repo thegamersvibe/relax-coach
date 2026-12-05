@@ -7,6 +7,24 @@ and the fights' detailed events. A no-complete-boss night is refused by R10;
 index-only fights are refused rather than publishing fabricated zero totals.
 There is no filesystem, network, UI, upload queue or registration side effect.
 
+## Coverage metadata and reader dependency
+
+The player row now optionally copies `excludedParts` (sorted unique part names)
+and `unrankedReason` from the bound night file. No scoring is recomputed. These
+fields are emitted for both existing pack versions; formatVersion is unchanged.
+Display **not built: utility** beside the score, not the generic **not measured**
+used for configured parts with missing evidence.
+
+Reader checked read-only: `Echo3326/wow-forever-hub` main
+`499355f3e4469b38c705b15120804de43b05718c`. `nightFile.ts` and `browsePack.ts`
+use strict objects and reject these additive fields. A companion site PR must
+accept the night/player/fight exclusions and reason, preserve them through
+`ownCard.ts` and trends, and add the wording before this producer ships.
+`schema.json` describes the proposed writer contract; the independent pinned
+site snapshot remains untouched, and its compatibility tests intentionally
+expose this unresolved dependency. Do not regenerate a fake site snapshot or
+claim live reader compatibility. No site changes are included in this branch.
+
 ## Output contract
 
 - `Pack.Parts[0]` is browse; the remaining base parts are selected fights in the
