@@ -1,7 +1,6 @@
 package browse
 
 import (
-	"errors"
 	"math"
 	"math/rand"
 	"strings"
@@ -54,9 +53,8 @@ func TestExtraBudgetsAndConcurrentRegistry(t *testing.T) {
 	for _, mutate := range []func(*budgets){func(b *budgets) { b.Format2Bytes-- }, func(b *budgets) { b.ExtraJSONBytes-- }, func(b *budgets) { b.MaxObjects-- }, func(b *budgets) { b.MaxExtras-- }} {
 		cap := exact
 		mutate(&cap)
-		if p, err := encode(in, cap, x); !errors.Is(err, ErrLimit) || len(p.Parts) != 0 {
-			t.Fatal("extra cap not enforced", err)
-		}
+		p, err := encode(in, cap, x)
+		assertExtraDropped(t, in, p, err)
 	}
 	rng := rand.New(rand.NewSource(72))
 	alphabet := "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
@@ -65,9 +63,8 @@ func TestExtraBudgetsAndConcurrentRegistry(t *testing.T) {
 		noise[i] = alphabet[rng.Intn(len(alphabet))]
 	}
 	large := registeredExtra{"gear", extension("gear", ExtraObject{Value: object{"kind": "gear", "data": string(noise)}})}
-	if p, err := encode(in, limits, large); !errors.Is(err, ErrLimit) || len(p.Parts) != 0 {
-		t.Fatal("compressed cap escaped", err)
-	}
+	p, err = encode(in, limits, large)
+	assertExtraDropped(t, in, p, err)
 	var r Registry
 	if err := r.Register(x.writer); err != nil {
 		t.Fatal(err)

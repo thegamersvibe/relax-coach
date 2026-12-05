@@ -10,6 +10,11 @@ import (
 
 const maxSafe = math.MaxInt64 >> 10
 
+// validatePositionCounts checks the retained output against the site's projection.
+func validatePositionCounts(pets, bosses, enemies, deaths, steps, points int) error {
+	return validateWire("positionsLimits", object{"pets": pets, "bosses": bosses, "enemies": enemies, "deaths": deaths, "steps": steps, "points": points})
+}
+
 func validText(s string) bool {
 	if !utf8.ValidString(s) || s == "" {
 		return false
