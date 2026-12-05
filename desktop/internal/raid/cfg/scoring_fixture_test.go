@@ -39,11 +39,12 @@ var scoringFixture = sync.OnceValues(func() (map[string][]byte, error) {
 		}
 	}
 	c.Support.Effects = effects
+	c.TalentNodes.Trees = map[string]cfg.TalentTree{}
 	docs := map[string]any{
 		"scoring.json": c.Scoring, "specs.json": c.Specs, "spec-ids.json": c.SpecIDs,
 		"support.json": c.Support, "encounters-candidate.json": c.Candidates,
 		"encounters-enabled.json": c.Encounters, "consumables.json": c.Consumables,
-		"realm-labels.json": c.Realms, "instances.json": c.Instances,
+		"realm-labels.json": c.Realms, "instances.json": c.Instances, "talent-nodes.json": c.TalentNodes, "class-spells.json": c.ClassSpells,
 	}
 	files := map[string][]byte{}
 	for name, doc := range docs {
@@ -113,6 +114,7 @@ func TestScoringFixture(t *testing.T) {
 	full.Specs.Profiles = small.Specs.Profiles
 	full.SpecIDs.Classes = small.SpecIDs.Classes
 	full.Support.Effects = small.Support.Effects
+	full.TalentNodes.Trees = small.TalentNodes.Trees
 	if !reflect.DeepEqual(full, small) {
 		t.Fatal("compact fixture changed unrelated configuration")
 	}

@@ -1,5 +1,18 @@
 # Third-party media and data
 
+## Raid talent-node identities
+
+`rules/raid/talent-nodes.json` is an IDs-only derivation of Blizzard client data
+from [wago.tools DB2 exports](https://wago.tools/db2), build `1.60.1.71139`.
+TraitNode, TraitNodeGroup, TraitNodeGroupXTraitNode and SkillLineXTraitTree map
+nodes to class trees and tabs; TraitNodeEntry, TraitDefinition, Talent and
+TalentTab were used to cross-check tab identity. The supplied derivation is
+recorded in the table; class tokens are uppercased to match spec-ids.json.
+No client code, descriptions, icons or third-party site spell tables are copied.
+The combat-log header does not establish this exact build: unknown nodes fail
+closed. The 31-point threshold is policy, not a claim about calibration.
+
+
 | Component | Author | Imported material | Licence / source |
 |---|---|---|---|
 | Keep or Toss: Forever 1.7.0 | Aquary | data tables only, no code; positive KEEP evidence in `addon/RelaxQuestPlanner/Core/CleanupUses.lua` | No licence file in the package; included under the owner's ruling. [Pinned package](https://www.curseforge.com/wow/addons/keep-or-toss-forever/files/9575258). |
@@ -8,6 +21,15 @@ Keep or Toss archive SHA-256: `03910d502a00f6912cb372f946873908ed7c9ed6f6261c5c6
 Each generated block names the data file, file hash and build. The archive,
 verdict logic and English reason strings are not bundled. Regenerate/check with
 `python -I -B tools/gen_cleanup_uses.py /path/KeepOrToss-1.7.0.zip --check`.
+
+## Raid class-only cast identities
+
+`rules/raid/class-spells.json` contains a conservative subset of class-exclusive
+spell IDs observed as successful player casts in the permitted combat logs.
+Each ID's class was checked against its linked public Wowhead Forever entry.
+Only IDs, class tokens and source URLs are shipped, not spell descriptions or
+player identities. Racials, item/profession spells, shared spells and unverified
+custom ranks are excluded. This is not an exhaustive class spell catalogue.
 
 ## Relax Quest Planner runtime adapters
 

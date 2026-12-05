@@ -159,6 +159,11 @@ func encode(in Input, bounds budgets, extras ...registeredExtra) (Pack, error) {
 		if err := validateWire("fight", slice); err != nil {
 			return Pack{}, err
 		}
+		if version == 2 && in.IncludeSpecs {
+			if err := appendFightSpecs(slice, doc, f.ID, roster); err != nil {
+				return Pack{}, err
+			}
+		}
 		if version == 1 {
 			duration := original.EndMs - original.StartMs
 			if f.DurationMs != nil {
@@ -195,6 +200,11 @@ func encode(in Input, bounds budgets, extras ...registeredExtra) (Pack, error) {
 		"start": object{"timeMs": doc.Start.TimeMs, "offsetH": doc.Start.OffsetH}, "advancedLogging": in.AdvancedLogging, "players": players, "fights": summaries}
 	if err := validateWire("browse", b); err != nil {
 		return Pack{}, err
+	}
+	if version == 2 && in.IncludeSpecs {
+		if err := appendNightSpecs(b, doc, roster); err != nil {
+			return Pack{}, err
+		}
 	}
 	if version == 1 {
 		b["formatVersion"] = 1
