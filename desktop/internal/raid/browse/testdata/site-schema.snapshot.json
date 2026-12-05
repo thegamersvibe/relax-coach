@@ -1,11 +1,12 @@
 {
-  "sourceCommit": "dd00843bf53603cf18a1fe0af9dec5772ba0c8a8",
+  "sourceCommit": "f5aae178e50ecc393089e398425fbeee3f60a99c",
   "zodVersion": "4.6.7",
   "sourceSHA256": {
     "src/lib/companion/browsePack.ts": "68e41fe0f79323e3012c7eb198d3433c05a7386de613d91be7bb9d58b1e80225",
     "src/lib/companion/raidLogManifest.ts": "057eab512c587f9d40bdce5bb38f8e31b88200e48a49431d411750303cf16bbc",
     "src/lib/companion/nightVocabulary.ts": "db3b7da6b2dab3a684169019b2e8bbdde487df7c6c3e9c19db3d12f632dd64e6",
-    "package-lock.json": "f4d59a574104115fadb575a6e6d511d397e5ce7f7aeaf7926ef3714a96ea9d9a"
+    "package-lock.json": "f4d59a574104115fadb575a6e6d511d397e5ce7f7aeaf7926ef3714a96ea9d9a",
+    "src/lib/companion/extras/gearLimits.ts": "ae949696a7ff1e7bef36889f40f25365627b56cd63182d2aa0fce60772d51f73"
   },
   "rules": {
     "browse": {"kind":"object","fields":["advancedLogging","engine","fights","formatVersion","kind","nightId","players","raid","revision","start"]},
@@ -132,6 +133,12 @@
     "fight.raid.healing[]": {"kind":"integer","min":0,"max":9007199254740991},
     "fight.revision": {"kind":"string","pattern":"^[a-f0-9]{64}$"},
     "fight.spanMs": {"optional":true,"kind":"integer","min":0,"max":9007199254740991},
+    "gearLimits": {"kind":"object","fields":["gear","itemId","itemLevel","slots","talents"]},
+    "gearLimits.gear": {"kind":"integer","min":0,"max":40},
+    "gearLimits.itemId": {"kind":"integer","min":0,"max":1000000},
+    "gearLimits.itemLevel": {"kind":"integer","min":0,"max":1000},
+    "gearLimits.slots": {"kind":"integer","min":0,"max":40},
+    "gearLimits.talents": {"kind":"integer","min":0,"max":200},
     "manifest": {"kind":"object","fields":["browse","extras","fights","formatVersion","revision","totalBytes"]},
     "manifest.browse": {"kind":"object","fields":["bytes","sha256"]},
     "manifest.browse.bytes": {"kind":"integer","min":1,"max":1048576},
