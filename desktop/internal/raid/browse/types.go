@@ -1,12 +1,18 @@
 // Package browse builds revision-bound log-browser objects in memory. It performs
-// no I/O, segmentation, classification, scoring, or upload.
+// no direct I/O, segmentation, classification, scoring, or upload.
 package browse
 
 import (
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/result"
 )
 
 type Input struct {
+	// FormatVersion defaults to 2. Version 1 omits extensions and retained spans.
+	FormatVersion int
+	// LoadFight replays detached details captured during scoring, one fight at a time.
+	// Nil uses Result.Fights directly. It must return the exact original fight.
+	LoadFight       func(id string) (model.Fight, error)
 	Result          result.Input
 	NightFile       result.File // exact bytes returned by result.Encode for Result
 	Engine          string

@@ -5,6 +5,7 @@
 {{if not .NonRaidLabel}}<p>Scoring {{.ConfigVersion}} · Baseline: same role, same fight (first raid, no history)</p>
 {{end}}{{if .NoBossNight}}<p>no completed boss fight: not uploaded</p>{{else if .SavedNight}}<p>Night file saved: {{template "raid-name" .SavedNight}}</p>{{end}}
 {{if .NightFileError}}<p>{{.NightFileError}}</p>{{end}}
+{{if .BrowseError}}<p class="note" role="alert">{{.BrowseError}}</p>{{end}}
 {{if .SaveError}}<p role="alert">{{.SaveError}}</p>{{end}}
 {{if .SavedPage}}<p>Officer page saved: {{template "raid-name" .SavedPage}}</p>{{end}}
 <p>Log: {{.LogStatus}} · Prep reports: {{.PrepPlayers}} of {{.Players}} players</p>
@@ -69,6 +70,7 @@
 {{define "raid-shell"}}{{template "raid-screen"}}{{end}}
 {{define "raid-screen"}}
 <section id="raids-view" hidden><header class="pagehead"><div><h2>{{if and .Page .Page.NonRaidLabel}}{{.Page.NonRaidLabel}}{{else}}Raids{{end}}</h2><p class="subtle">Officer tool · saved locally · queued for guild upload when eligible · selected account</p></div></header>
+<p id="raid-pack-status" class="note status" role="status" aria-live="polite" hidden></p>
 {{if not .ConfigError}}<div class="actions">
 <label>Combat log path <input id="raid-log-path" type="text" autocomplete="off" value="{{if .LogPath}}{{raidName .LogPath}}{{end}}" data-raid-original-path="{{.LogPath}}"></label>
 <button id="raid-open" class="secondary" type="button">Open path</button><button data-raid-log class="secondary" type="button">Choose combat log…</button><button data-raid-newest class="secondary" type="button">Open newest log</button>

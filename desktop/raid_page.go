@@ -14,11 +14,14 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/result"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/upload"
 )
 
 // Page projection plus separately encoded canonical bytes. Display values never
 // become night-file fields or score input.
 type raidPageModel struct {
+	BrowsePacks                                             []upload.PackInput `json:"-"`
+	BrowseError                                             string
 	NightFile                                               result.File
 	NoBossNight                                             string // legacy basename, only for page saving and exact sidecar cleanup
 	SavedNight, SavedPage, SaveError                        string
@@ -79,6 +82,7 @@ func buildRaidPageWithOfficer(run fights.Run, parsed logfmt.ParseReport, save []
 // seeded with the run's final fight metadata; fight must then see each fight
 // with its events in run order, and page takes the run's final Result.
 type raidPageBuilder struct {
+	pack    *raidPackCapture
 	p       raidPageModel
 	c       cfg.Config
 	prep    raidPrepResult
@@ -142,6 +146,7 @@ func (b *raidPageBuilder) fight(f model.Fight, runEndMs int64) error {
 		// Scoring counts only deaths carrying this fight's ID.
 		b.night.Fight(f, ds)
 	}
+	b.pack.add(f)
 	return nil
 }
 
@@ -179,17 +184,7 @@ func (b *raidPageBuilder) page(run fights.Run, parsed logfmt.ParseReport, office
 		if err := score.Validate(prep.Scores); err != nil {
 			return raidPageModel{}, err
 		}
-		loggers := []string{}
-		if run.Logger.Name != "" {
-			loggers = append(loggers, run.Logger.Name)
-		}
-		instance := model.Opt{}
-		if run.InstanceID != 0 {
-			instance = model.Some(run.InstanceID)
-		}
-		p.NightFile, err = result.Encode(result.Input{Kind: run.Kind, ConfigVersion: c.Scoring.Version, Build: run.Build, InstanceID: instance, Partial: run.Partial, Fights: b.encodeFights(run.Fights), Roster: run.Roster, Loggers: loggers, Scores: prep.Scores, Deaths: b.deaths, Wipes: b.nightWipes, Source: run.Source,
-			InstanceName: run.InstanceName, OffsetH: run.OffsetH,
-		})
+		p.NightFile, err = result.Encode(b.resultInput(run))
 		if errors.Is(err, result.ErrNoBossFight) {
 			p.NoBossNight = raidNoBossNightName(run)
 		} else if err != nil {
@@ -209,6 +204,7 @@ func (b *raidPageBuilder) page(run fights.Run, parsed logfmt.ParseReport, office
 			p.NoBossNight = raidNoBossNightName(run)
 		}
 	}
+	b.buildPacks(&p, run)
 	if officerPath != "" {
 		report, err := raidComparisonFile(officerPath, prep.Scores, run, c)
 		if err != nil {
@@ -264,6 +260,18 @@ func (b *raidPageBuilder) page(run fights.Run, parsed logfmt.ParseReport, office
 		return a.Name < b.Name
 	})
 	return p, nil
+}
+
+func (b *raidPageBuilder) resultInput(run fights.Run) result.Input {
+	loggers := []string{}
+	if run.Logger.Name != "" {
+		loggers = append(loggers, run.Logger.Name)
+	}
+	instance := model.Opt{}
+	if run.InstanceID != 0 {
+		instance = model.Some(run.InstanceID)
+	}
+	return result.Input{Kind: run.Kind, ConfigVersion: b.c.Scoring.Version, Build: run.Build, InstanceID: instance, Partial: run.Partial, Fights: b.encodeFights(run.Fights), Roster: run.Roster, Loggers: loggers, Scores: b.night.Result(), Deaths: b.deaths, Wipes: b.nightWipes, Source: run.Source, InstanceName: run.InstanceName, OffsetH: run.OffsetH}
 }
 
 // encodeFights gives each fight its own clock offset for the night file. A

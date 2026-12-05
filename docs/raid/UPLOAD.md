@@ -233,6 +233,73 @@ to different bytes permits another attempt. No night bytes, paths, tickets or
 credentials are stored. Permissions, receipt failures, quota, 5xx and recoverable
 raw hash mismatches are not content-memoized.
 
+## Browse packs after scoring
+
+Opening, refreshing or selecting a saved raid night now captures the detailed
+fights from the **same scoring parse**, before the streaming scorer discards
+those events. A private temporary gzip/gob spool replays one fight at a time into
+`internal/raid/browse`; it is removed when scoring returns, and is never sent to
+the site. No additional raw-log parse is performed. Scoring and night-file bytes
+are unchanged. Optional providers register in `raidBrowseExtras`; the base branch
+has none. Their existing whole-night extension API can retain detailed fights
+while an extension runs; base-only replay remains one fight at a time.
+
+Pack building is skipped while unlinked or disabled. Only this action's
+successfully saved raid night files enter the existing upload queue. Both
+format-1 and format-2 writer outputs can be staged as private, content-addressed
+snapshots, separately from the bounded queue JSON. Pack staging/build refusal
+leaves the night and raw work intact. Superseded/unreferenced snapshots are
+removed; referenced pending snapshots survive restart. Local source logs are
+never modified or deleted.
+
+### Format choice and the current deployment boundary
+
+Site main `81e81d9` accepts format 1. The committed site PR #10 gate at `b31fea3`
+checks service-only RPC `raid_log_pack_format()` before accepting format 2;
+0029 publishes `2` atomically with its store changes. **Neither revision exposes
+that capability to a device client**: `/api/companion/me` returns only `role` and
+`isOfficer`. The desktop therefore pins **format 1**, not a guessed format-2
+capability. Format 1 omits extras and retained spans; a tail death that cannot be
+represented faithfully is refused rather than truncated. The original format-2
+writer remains the default for direct callers, with extras supported/tested.
+
+Coordinator question: **which authenticated device response will advertise the
+store-backed accepted pack format, including missing/error fallback to 1?**
+Until that public contract lands, automatic format-2 selection is deliberately
+not enabled. Do not infer it from an app/site version or probe by allocating a
+different manifest for the same revision: the store refuses such conflicts.
+
+### Officer device protocol and recovery
+
+- The night must first receive a successful night-file confirmation. Its exact
+  `nightId` and `contentHash` bind the pack identity and `revision`; the store
+  rechecks that revision on every pack operation. Night/raw acceptance is
+  checkpointed independently, so a pack retry does not re-upload either.
+- A currently linked `officer` or `admin` posts the writer's manifest unchanged
+  to `/api/raid-nights/{nightId}/pack/start`. The site returns
+  `{revision,status,confirmed,uploads}`; descriptors contain
+  `{part,path,sha256,bytes,state,signedUrl?}` with UUID-suffixed attempt keys.
+- `confirmed` objects are skipped, `uploaded` objects are confirmed without a
+  PUT, and `missing` objects use their signed URL. Storage PUT uses
+  `application/gzip`, `x-upsert: false`, and no device token or cookies. Paths,
+  ordinals, hashes, sizes, revision and completion are checked before acceptance.
+- Each `/api/raid-nights/{nightId}/pack/finish` request contains exactly
+  `{revision,part}`. The last confirmed part completes the pack; there is **no**
+  separate final request. Lost replies reconcile through start after restart.
+- Retryable pack failures use the existing capped backoff and a persisted
+  `RetryAfter`, yielding to other ready jobs. They never retire or abandon raw
+  work. Device-shaped JSON 401 retains the existing relink behavior; revision
+  mismatch and other permanent pack refusals are displayed without blocking raw.
+
+Before any pack request, enforce the site's 1 MiB compressed-object and base
+raw-object limits, 20 MiB aggregate base compressed/raw limits, and (format 2)
+64 MiB total compressed, 4 MiB raw per extra, 3,000 extras and 3,400 total objects
+(including browse). Format 2 has no invented aggregate extra raw-byte limit.
+Local persistence/control/reply reads also have explicit bounds. A refusal
+appears as an English notice in the raid page; build notices also survive in the
+saved officer page. No live site or native Windows acceptance is implied by the
+synthetic end-to-end tests.
+
 ## Dependencies and acceptance
 
 **Merge site PR #7, apply 0026/0028 and deploy its verify-only worker before real

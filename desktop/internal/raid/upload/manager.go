@@ -26,22 +26,28 @@ type Transport interface {
 type Status struct {
 	Linked, Enabled, Busy, IsOfficer bool
 	Role, Message                    string
+	PackMessage                      string
 	Pending                          int
 	Revision                         uint64
 }
 type queued struct {
-	ID          string
-	Input       RawInput
-	Started     bool      `json:"started,omitempty"`
-	Stopped     bool      `json:"stopped,omitempty"`
-	Failures    int       `json:"failures,omitempty"`
-	RawInput    *RawInput `json:"rawInput,omitempty"` // frozen manifest inputs once started
-	RawDone     bool      `json:"rawDone,omitempty"`
-	RetryAfter  time.Time `json:"retryAfter,omitempty"`
-	Verifying   bool      `json:"verifying,omitempty"`
-	VerifyPolls int       `json:"verifyPolls,omitempty"`
+	NightsDone   []string `json:"nightsDone,omitempty"`
+	PacksDone    []string `json:"packsDone,omitempty"`
+	PackFormat   int      `json:"packFormat,omitempty"`
+	PackFailures int      `json:"packFailures,omitempty"`
+	ID           string
+	Input        RawInput
+	Started      bool      `json:"started,omitempty"`
+	Stopped      bool      `json:"stopped,omitempty"`
+	Failures     int       `json:"failures,omitempty"`
+	RawInput     *RawInput `json:"rawInput,omitempty"` // frozen manifest inputs once started
+	RawDone      bool      `json:"rawDone,omitempty"`
+	RetryAfter   time.Time `json:"retryAfter,omitempty"`
+	Verifying    bool      `json:"verifying,omitempty"`
+	VerifyPolls  int       `json:"verifyPolls,omitempty"`
 }
 type uploadState struct {
+	PackNotice string    `json:"packNotice,omitempty"`
 	Enabled    *bool     `json:"enabled,omitempty"`
 	NoticeSeen bool      `json:"noticeSeen"`
 	Jobs       []queued  `json:"jobs"`
@@ -125,6 +131,7 @@ func (m *Manager) Status() Status {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	s := m.status
+	s.PackMessage = m.state.PackNotice
 	s.Linked = m.transport.Linked()
 	if !s.Linked {
 		if link, ok := m.transport.(interface{ LinkNotice() string }); ok {
@@ -211,8 +218,7 @@ func (m *Manager) Enqueue(in RawInput) error {
 	}
 	var copyInput RawInput
 	_ = json.Unmarshal(data, &copyInput)
-	h := sha256.Sum256(data)
-	id := hex.EncodeToString(h[:])
+
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.closed {
@@ -224,6 +230,11 @@ func (m *Manager) Enqueue(in RawInput) error {
 	if !m.enabledLocked() {
 		return errors.New("Uploads are off in Settings.")
 	}
+	defer m.cleanPacksLocked()
+	m.stagePacks(in, &copyInput)
+	data, _ = json.Marshal(copyInput)
+	h := sha256.Sum256(data)
+	id := hex.EncodeToString(h[:])
 	for _, j := range m.state.Jobs {
 		if j.ID == id && !j.Stopped && reflect.DeepEqual(j.Input, copyInput) {
 			return nil
@@ -388,7 +399,7 @@ func (m *Manager) loop() {
 		identity, meErr := m.transport.Me(ctx)
 		err := meErr
 		var nightErr, rawErr error
-		if err == nil && job != nil {
+		if err == nil && job != nil && !job.RawDone {
 			err = quietInput(job.Input)
 		}
 		if err == nil && job != nil {
@@ -397,7 +408,13 @@ func (m *Manager) loop() {
 					err = ctx.Err()
 					break
 				}
+				if containsStringValue(job.NightsDone, nightKey(night)) {
+					continue
+				}
 				_, e := m.transport.UploadNight(ctx, night)
+				if e == nil {
+					e = m.updateJob(job, func(j *queued) { j.NightsDone = append(append([]string(nil), j.NightsDone...), nightKey(night)) })
+				}
 				if quotaExceeded(e) {
 					err = e
 					break
@@ -413,6 +430,9 @@ func (m *Manager) loop() {
 				if err == nil {
 					err = m.transport.UploadRaw(context.WithValue(ctx, ownerRestartKey{}, true), *job.RawInput)
 					rawErr = err
+					if err == nil {
+						err = m.updateJob(job, func(j *queued) { j.RawDone = true })
+					}
 				}
 			}
 			// A temporary night failure still needs a retry after raw completion.
@@ -420,6 +440,13 @@ func (m *Manager) loop() {
 			// refusal (notably a member's 403) does not keep the queue alive forever.
 			if err == nil && retryable(nightErr) {
 				err = nightErr
+			}
+		}
+		var packErr error
+		if meErr == nil && job != nil && ctx.Err() == nil {
+			packErr = m.uploadPacks(ctx, job, identity)
+			if err == nil {
+				err = packErr
 			}
 		}
 		cancel()
@@ -456,6 +483,7 @@ func (m *Manager) loop() {
 				if e := m.saveLocked(s); e != nil {
 					err = e
 				} else {
+					m.cleanPacksLocked()
 					m.status.Message = "Raw combat log uploaded and confirmed. The local file is kept."
 					if nightErr != nil {
 						m.status.Message += " Night file: " + nightErr.Error()
@@ -476,6 +504,14 @@ func (m *Manager) loop() {
 					m.status.Message = QuotaNotice + " " + e.Error()
 				}
 				timer.Reset(QuotaBackoff)
+				m.mu.Unlock()
+				continue
+			}
+			if packErr != nil && err == packErr && !job.RetryAfter.IsZero() {
+				timer.Reset(max(time.Millisecond, job.RetryAfter.Sub(m.now())))
+				if m.nextJobLocked() != nil {
+					m.wakeLocked()
+				}
 				m.mu.Unlock()
 				continue
 			}

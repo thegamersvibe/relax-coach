@@ -78,6 +78,16 @@ test('Settings Retry uploads invokes the existing retry bridge',async t=>{
  $('raid-upload-retry').click();await settle();assert.equal(retries,1);
 });
 
+test('browse pack failures stay visible in the raid page while raw succeeds',async t=>{
+ const note='Browse pack not uploaded: revision mismatch. <b>Night and raw uploads are kept.</b>';
+ const {$,timers}=await setup(t,{reportRefresh:()=>({HTML:'',HasRaids:true,RaidHTML:readFileSync(process.env.NATIVE_HTML_OUT+'.raid-shell','utf8'),Seq:1}),guildUploadStatus:()=>({...status(),PackMessage:note,Message:'Raw combat log uploaded.'}),guildUploadNotice:()=>''});
+ timers.forEach(fn=>fn());await settle();
+ const element=$('raid-pack-status');assert.ok(element,'raid notice exists');
+ assert.equal(element.closest('#raids-view').id,'raids-view');
+ assert.equal(element.textContent,note);assert.equal(element.hidden,false);
+ assert.equal(element.querySelector('b'),null,'notice must be plain text');
+});
+
 test('off save failure restores the last backend preference',async t=>{
  const {$,dom}=await setup(t,{guildUploadStatus:()=>status(),guildUploadNotice:()=>'',setRaidUpload:()=>{throw new Error('Could not save upload settings.')}});
  $('raid-upload-enabled').checked=false;$('raid-upload-enabled').dispatchEvent(new dom.window.Event('change'));
