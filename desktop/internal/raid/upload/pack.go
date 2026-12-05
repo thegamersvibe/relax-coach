@@ -186,7 +186,11 @@ func (c *Client) startPack(ctx context.Context, p PackInput, m packManifest) (pa
 	err := c.request(ctx, "POST", "/api/raid-nights/"+p.NightID+"/pack/start", p.Manifest, &s, true, true)
 	if err != nil {
 		if packFormatUnavailable(err) {
-			return s, &packFormatRefusal{err}
+			return s, &packFormatRefusal{error: err}
+		}
+		var refusal *Refusal
+		if m.FormatVersion == 2 && errors.As(err, &refusal) && refusal.Status == 400 && refusal.Code == "invalid_pack" {
+			return s, &packFormatRefusal{error: err, legacyProbe: true}
 		}
 		return s, err
 	}

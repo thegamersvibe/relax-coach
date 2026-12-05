@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"maps"
+	"reflect"
 	"time"
 )
 
@@ -12,7 +13,10 @@ const packFormatMemoTTL = 24 * time.Hour
 
 // Only a decoded start refusal permits a different manifest for this revision.
 // A finish refusal may follow allocation and must never trigger format fallback.
-type packFormatRefusal struct{ error }
+type packFormatRefusal struct {
+	error
+	legacyProbe bool
+}
 
 func (r *packFormatRefusal) Unwrap() error { return r.error }
 func packFormatUnavailable(err error) bool {
@@ -67,6 +71,9 @@ func (m *Manager) rememberPackFormatOne(job *queued, key string) error {
 	for i := range s.Jobs {
 		if s.Jobs[i].ID != job.ID {
 			continue
+		}
+		if !reflect.DeepEqual(s.Jobs[i].Input, job.Input) {
+			return errPackSuperseded
 		}
 		setPackFormat(&s.Jobs[i], key, 1)
 		if site := m.packSite(); site != "" {

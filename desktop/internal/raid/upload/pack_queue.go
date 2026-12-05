@@ -8,10 +8,42 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 )
 
 func nightKey(n NightFile) string { return fmt.Sprintf("%x", sha256.Sum256(n.Bytes)) }
+func nightIdentity(n NightFile) string {
+	var header struct{ NightID string }
+	_ = json.Unmarshal(n.Bytes, &header)
+	return header.NightID
+}
+func packOnly(j queued) bool {
+	if !j.RawDone {
+		return false
+	}
+	for _, n := range j.Input.Nights {
+		if !nightAccepted(j, n) {
+			return false
+		}
+	}
+	return true
+}
+func nightAccepted(j queued, n NightFile) bool {
+	return j.NightsAccepted[nightIdentity(n)] == nightKey(n)
+}
+func acceptNight(j *queued, n NightFile) {
+	accepted := make(map[string]string, len(j.NightsAccepted)+1)
+	for id, key := range j.NightsAccepted {
+		accepted[id] = key
+	}
+	accepted[nightIdentity(n)] = nightKey(n)
+	j.NightsAccepted = accepted
+	j.NightsDone = nil
+	for _, key := range accepted {
+		j.NightsDone = append(j.NightsDone, key)
+	}
+}
 func packBinding(n NightFile, p PackInput, m packManifest) bool {
 	var header struct {
 		NightID  string `json:"nightId"`
@@ -65,6 +97,12 @@ func (m *Manager) readPack(ref PackRef) (PackInput, error) {
 	return p, nil
 }
 func (m *Manager) updateJob(job *queued, change func(*queued)) error {
+	return m.updateJobIf(job, false, change)
+}
+func (m *Manager) updatePackJob(job *queued, change func(*queued)) error {
+	return m.updateJobIf(job, true, change)
+}
+func (m *Manager) updateJobIf(job *queued, currentOnly bool, change func(*queued)) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.closed || !m.enabledLocked() || m.activeID != job.ID {
@@ -74,6 +112,9 @@ func (m *Manager) updateJob(job *queued, change func(*queued)) error {
 	s.Jobs = append([]queued(nil), s.Jobs...)
 	for i := range s.Jobs {
 		if s.Jobs[i].ID == job.ID {
+			if currentOnly && !reflect.DeepEqual(s.Jobs[i].Input, job.Input) {
+				return errPackSuperseded
+			}
 			change(&s.Jobs[i])
 			if err := m.saveLocked(s); err != nil {
 				return err
@@ -105,7 +146,7 @@ func packFailureText(err error) string {
 		case "not_found":
 			return "the pack is no longer available on the site; score the night again."
 		case "forbidden":
-			return "the site requires officer permission for this pack."
+			return "the site refused this pack; another uploader may own this revision. Its completion is not confirmed."
 		case "revision_mismatch":
 			return "revision mismatch: the site's night changed; score the night again."
 		case "upload_conflict":
@@ -116,7 +157,7 @@ func packFailureText(err error) string {
 }
 func packRetry(err error) bool {
 	var r *Refusal
-	return retryable(err) || errors.As(err, &r) && (siteAuthRefusal(r) || r.Code == "object_missing" || partMismatch(r.Code))
+	return !packContentRefusal(err) && (retryable(err) || errors.As(err, &r) && (siteAuthRefusal(r) || r.Code == "object_missing"))
 }
 
 // Pack work is downstream of accepted night bytes but independent of raw success.
@@ -125,30 +166,39 @@ func (m *Manager) uploadPacks(ctx context.Context, job *queued, identity Identit
 	transport, ok := m.transport.(interface {
 		UploadPack(context.Context, PackInput) error
 	})
-	if !ok {
+	if !ok || !identity.IsOfficer || identity.Role != "officer" && identity.Role != "admin" {
 		return nil
 	}
 	var pending error
 	for _, n := range job.Input.Nights {
+		key := nightKey(n)
+		if !nightAccepted(*job, n) || containsStringValue(job.PacksFailed, key) {
+			continue
+		}
+		if n.PackPending {
+			built, err := m.buildPackSnapshot(ctx, job, n)
+			if errors.Is(err, errPackSuperseded) || errors.Is(err, context.Canceled) {
+				return err
+			}
+			if err != nil {
+				if e := m.updatePackJob(job, func(j *queued) { j.PacksFailed = append(append([]string(nil), j.PacksFailed...), key) }); e != nil {
+					return e
+				}
+				m.packNotice("Browse pack not uploaded: " + err.Error() + " Night and raw uploads are kept.")
+				continue
+			}
+			n = built
+		}
 		if len(n.PackRefs) == 0 {
 			if n.PackError != "" {
 				m.packNotice("Browse pack not uploaded: " + n.PackError)
 			}
 			continue
 		}
-		key := nightKey(n)
-		if !containsStringValue(job.NightsDone, key) {
-			m.packNotice("Browse pack not uploaded: the site must accept the night file first. Night and raw uploads are kept.")
-			continue
-		}
-		if !identity.IsOfficer || identity.Role != "officer" && identity.Role != "admin" {
-			m.packNotice("Browse pack not uploaded: only a linked officer can upload browse packs. Night and raw uploads are kept.")
-			continue
-		}
 		for {
 			format := m.packFormat(job, n)
 			if job.PackFormats[key] == 0 {
-				if err := m.updateJob(job, func(j *queued) { setPackFormat(j, key, format) }); err != nil {
+				if err := m.updatePackJob(job, func(j *queued) { setPackFormat(j, key, format) }); err != nil {
 					return err
 				}
 			}
@@ -167,7 +217,17 @@ func (m *Manager) uploadPacks(ctx context.Context, job *queued, identity Identit
 				m.packNotice("Browse pack not uploaded: " + text)
 				break
 			}
-			if containsStringValue(job.PacksDone, ref.ID) {
+			if containsStringValue(job.PacksDone, ref.ID) || containsStringValue(job.PacksFailed, key) {
+				break
+			}
+			if !m.currentPackJob(job) {
+				return errPackSuperseded
+			}
+			if m.packExpired(job) {
+				if err := m.updatePackJob(job, func(j *queued) { j.PacksFailed = append(append([]string(nil), j.PacksFailed...), key) }); err != nil {
+					return err
+				}
+				m.packNotice("Browse pack upload stopped after 24 hours of retries. Score the night again to retry. Night and raw uploads are kept.")
 				break
 			}
 			p, err := m.readPack(ref)
@@ -184,15 +244,46 @@ func (m *Manager) uploadPacks(ctx context.Context, job *queued, identity Identit
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
+			if !m.currentPackJob(job) {
+				return errPackSuperseded
+			}
+			if packContentRefusal(err) && !containsStringValue(job.PackRebuilt, key) {
+				if e := m.updatePackJob(job, func(j *queued) { j.PackRebuilt = append(append([]string(nil), j.PackRebuilt...), key) }); e != nil {
+					return e
+				}
+				rebuilt, buildErr := m.buildPackSnapshot(ctx, job, n)
+				if buildErr == nil {
+					n = rebuilt
+					continue
+				}
+				if errors.Is(buildErr, errPackSuperseded) || errors.Is(buildErr, context.Canceled) {
+					return buildErr
+				}
+				err = fmt.Errorf("%s Rebuild failed: %s", packFailureText(err), buildErr)
+			}
 			var unavailable *packFormatRefusal
 			if format == 2 && errors.As(err, &unavailable) {
+				if unavailable.legacyProbe {
+					if err := m.updatePackJob(job, func(j *queued) {
+						setPackFormat(j, key, 1)
+						j.PackLegacyProbe = append(append([]string(nil), j.PackLegacyProbe...), key)
+					}); err != nil {
+						return err
+					}
+					continue // Old schema: memoize only if format 1 actually succeeds.
+				}
 				if err := m.rememberPackFormatOne(job, key); err != nil {
 					return err
 				}
 				continue // Retry this same night immediately, without a fallback notice.
 			}
 			if err == nil {
-				if err = m.updateJob(job, func(j *queued) {
+				if format == 1 && containsStringValue(job.PackLegacyProbe, key) {
+					if err = m.rememberPackFormatOne(job, key); err != nil {
+						return err
+					}
+				}
+				if err = m.updatePackJob(job, func(j *queued) {
 					j.PacksDone = append(append([]string(nil), j.PacksDone...), ref.ID)
 					j.PackFailures = 0
 				}); err != nil {
@@ -200,10 +291,19 @@ func (m *Manager) uploadPacks(ctx context.Context, job *queued, identity Identit
 				}
 				m.packNotice("Browse pack uploaded and confirmed.")
 			} else {
-				m.packNotice("Browse pack not uploaded: " + packFailureText(err) + " Night and raw uploads are kept.")
-				if packRetry(err) {
+				text := packFailureText(err)
+				if packContentRefusal(err) {
+					var r *Refusal
+					_ = errors.As(err, &r)
+					text = "stopped after rebuilding: " + r.Code + ". Score the night again to retry."
+				}
+				m.packNotice("Browse pack not uploaded: " + text + " Night and raw uploads are kept.")
+				var refusal *Refusal
+				legacyRefused := containsStringValue(job.PackLegacyProbe, key) && errors.As(err, &refusal)
+				formatRefused := format == 1 && errors.As(err, &unavailable)
+				if packRetry(err) && !legacyRefused && !formatRefused {
 					pending = err
-				} else if err = m.updateJob(job, func(j *queued) { j.PacksDone = append(append([]string(nil), j.PacksDone...), ref.ID) }); err != nil {
+				} else if err = m.updatePackJob(job, func(j *queued) { j.PacksFailed = append(append([]string(nil), j.PacksFailed...), key) }); err != nil {
 					return err
 				}
 			}
@@ -211,11 +311,18 @@ func (m *Manager) uploadPacks(ctx context.Context, job *queued, identity Identit
 		}
 	}
 	if pending != nil {
-		err := m.updateJob(job, func(j *queued) {
+		err := m.updatePackJob(job, func(j *queued) {
 			if j.PackFailures < 6 {
 				j.PackFailures++
 			}
-			j.RetryAfter = m.now().Add(recoveryDelay(j.PackFailures))
+			now := m.now()
+			if j.PackRetryStarted.IsZero() {
+				j.PackRetryStarted = now
+			}
+			j.RetryAfter = now.Add(recoveryDelay(j.PackFailures))
+			if deadline := j.PackRetryStarted.Add(packRetryLifetime); j.RetryAfter.After(deadline) {
+				j.RetryAfter = deadline
+			}
 		})
 		if err != nil {
 			return err

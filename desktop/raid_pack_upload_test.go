@@ -16,14 +16,22 @@ func TestRaidPackBuildFailureKeepsSavedNightAndRaw(t *testing.T) {
 	game, _, b := raidOpeningFixture(t)
 	path, raw := raidAutoLog(t, game)
 	m, f, _ := raidAutoUploads(t, b, true, true)
+	f.extension = func(w http.ResponseWriter, r *http.Request, body []byte) bool {
+		if r.URL.Path != "/api/companion/me" {
+			return false
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"role": "officer", "isOfficer": true})
+		return true
+	}
 	// A regular file cannot contain temporary fight captures; no source parser or
 	// scoring error is involved, and the uploader has its own state directory.
 	t.Setenv("TMPDIR", path)
 	t.Setenv("TMP", path)
 	t.Setenv("TEMP", path)
 	html := raidCallHTML(t, b, "raidOpen", path)
-	if !strings.Contains(html, "Night file saved:") || !strings.Contains(html, "Browse pack not built: temporary fight storage is unavailable") {
-		t.Fatal("pack build failure hid local result")
+	if !strings.Contains(html, "Night file saved:") || strings.Contains(html, "Browse pack not built:") {
+		t.Fatal("unknown role built a pack before night admission")
 	}
 	if m.Status().Pending != 1 {
 		t.Fatal("pack build failure discarded uploads")

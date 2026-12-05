@@ -34,15 +34,16 @@ func (f *formatTransport) AbandonRaw(ctx context.Context, hash string) error {
 }
 
 type formatSite struct {
-	mu          sync.Mutex
-	client      *Client
-	packs       map[int]PackInput
-	starts      []int
-	current     int
-	stored      map[int][]byte
-	confirmed   []int
-	status      int
-	code, stage string
+	mu           sync.Mutex
+	client       *Client
+	packs        map[int]PackInput
+	starts       []int
+	current      int
+	stored       map[int][]byte
+	confirmed    []int
+	status       int
+	code, stage  string
+	refuseLegacy bool
 }
 
 func newFormatSite(t *testing.T, status int, code, stage string) *formatSite {
@@ -81,7 +82,7 @@ func newFormatSite(t *testing.T, status int, code, stage string) *formatSite {
 			if !ok || !bytes.Equal(data, p.Manifest) || r.URL.Path != "/api/raid-nights/"+p.NightID+"/pack/start" {
 				t.Error("start changed exact selected pack")
 			}
-			if format == 2 && f.stage == "start" && f.code != "" {
+			if (format == 2 || f.refuseLegacy) && f.stage == "start" && f.code != "" {
 				reply(w, f.status, map[string]any{"error": f.code})
 				return
 			}
@@ -261,6 +262,111 @@ func TestPackQueueFormatMemoClockRestartAndSite(t *testing.T) {
 			_, memo = readFormatState(t, dir)
 			if len(memo) != 1 || !memo[f.client.base].Equal(start.Add(24*time.Hour)) {
 				t.Fatal("accepted format 2 changed memo", memo)
+			}
+		})
+	}
+}
+
+func TestPackFormatOneUnavailableIsTerminal(t *testing.T) {
+	for _, status := range []int{400, 409, 503} {
+		t.Run(fmt.Sprint(status), func(t *testing.T) {
+			f := newFormatSite(t, status, "pack_format_unavailable", "start")
+			f.refuseLegacy = true
+			m, err := NewManager(t.TempDir(), f.transport())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer m.Close()
+			if err = m.Enqueue(queuedPackInput(t)); err != nil {
+				t.Fatal(err)
+			}
+			m.Start()
+			waitStatus(t, m, func(s Status) bool { return !s.Busy && s.PackMessage != "" })
+			if m.Status().Pending != 0 {
+				t.Fatal("format-1 refusal scheduled another retry", m.Status())
+			}
+			m.Close()
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			if !reflect.DeepEqual(f.starts, []int{1}) {
+				t.Fatal("format-1 start retried", f.starts)
+			}
+		})
+	}
+}
+
+func TestPackLegacySchemaFallbackIsStart400Only(t *testing.T) {
+	for _, tc := range []struct {
+		stage  string
+		status int
+	}{{"start", 409}, {"finish", 400}} {
+		t.Run(fmt.Sprintf("%s-%d", tc.stage, tc.status), func(t *testing.T) {
+			f := newFormatSite(t, tc.status, "invalid_pack", tc.stage)
+			dir := t.TempDir()
+			m, err := NewManager(dir, f.transport())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer m.Close()
+			if err = m.Enqueue(formatInput(t)); err != nil {
+				t.Fatal(err)
+			}
+			m.Start()
+			waitStatus(t, m, func(s Status) bool { return !s.Busy && s.Pending == 0 })
+			m.Close()
+			_, memo := readFormatState(t, dir)
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			if !reflect.DeepEqual(f.starts, []int{2}) || len(memo) != 0 {
+				t.Fatal("non-admission refusal downgraded format", f.starts, memo)
+			}
+		})
+	}
+}
+
+func TestPackQueueLegacySchemaFallback(t *testing.T) {
+	for _, tc := range []struct {
+		name                           string
+		onlyLegacy, refuseLegacy, memo bool
+		want                           []int
+	}{
+		{"legacy-accepted", false, false, true, []int{2, 1}},
+		{"both-refused", false, true, false, []int{2, 1}},
+		{"legacy-only-refused", true, true, false, []int{1}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFormatSite(t, 400, "invalid_pack", "start")
+			f.refuseLegacy = tc.refuseLegacy
+			dir := t.TempDir()
+			m, err := NewManager(dir, f.transport())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer m.Close()
+			now := time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)
+			m.now = func() time.Time { return now }
+			in := formatInput(t)
+			if tc.onlyLegacy {
+				in.Nights[0].Packs = []PackInput{syntheticPack(t, 1)}
+			}
+			if err = m.Enqueue(in); err != nil {
+				t.Fatal(err)
+			}
+			m.Start()
+			waitStatus(t, m, func(s Status) bool { return !s.Busy && s.Pending == 0 })
+			m.Close()
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			if !reflect.DeepEqual(f.starts, tc.want) {
+				t.Fatalf("starts=%v want=%v", f.starts, tc.want)
+			}
+			_, memo := readFormatState(t, dir)
+			if tc.memo {
+				if !memo[f.client.base].Equal(now.Add(24*time.Hour)) || f.current != 1 || len(f.confirmed) != len(f.packs[1].Parts) {
+					t.Fatal("legacy acceptance did not memoize", memo)
+				}
+			} else if len(memo) != 0 {
+				t.Fatal("refused legacy pack poisoned format memo", memo)
 			}
 		})
 	}
