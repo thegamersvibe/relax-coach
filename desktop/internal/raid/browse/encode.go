@@ -116,7 +116,7 @@ func encode(in Input, bounds budgets, extras ...registeredExtra) (Pack, error) {
 	for i, p := range roster {
 		index[p.ID] = i
 		row := doc.Players[p.Name]
-		players = append(players, object{"name": p.Name, "class": ptr(row.Class), "role": consensus(row, false), "spec": consensus(row, true)})
+		players = append(players, object{"name": p.Name, "class": ptr(row.Class), "role": majorityRole(row, doc.Fights), "spec": consensus(row, true)})
 	}
 	byID := map[string]model.Fight{}
 	for _, f := range in.Result.Fights {

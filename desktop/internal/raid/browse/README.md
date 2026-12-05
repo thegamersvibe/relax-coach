@@ -23,9 +23,13 @@ There is no filesystem, network, UI, upload queue or registration side effect.
   JSON and gzip. Overlarge fight slices first double the player bucket width
   once, then omit the player damage-taken series, then refuse. Summaries and
   ability totals never change. Errors return a zero `Pack`, not partial output.
-- Players use UTF-8 name order. Class is the published class; role/spec are the
-  consensus of non-null published fight values, null when they differ. Raid size
-  is the first complete boss's positive logged group size, otherwise null.
+- Players use UTF-8 name order. Class is the published class. Role is the most
+  frequent non-null published role in the player's boss fights; ties are null.
+  Only players with no boss rows fall back to all their fights. Per-fight roles
+  are unchanged. Spec remains the consensus of non-null published fight values,
+  null when they differ. The site's strict player schema does not yet accept
+  `roleVaries`, so it is not emitted in either pack format. Raid size is the first
+  complete boss's positive logged group size, otherwise null.
 - Effective amounts subtract nonnegative overkill/overheal; only the landed swing
   stream counts. Owned pets fold into their owner, unowned pets into one null
   player row. Pets never become enemies. Enemy rows group by logged name.
