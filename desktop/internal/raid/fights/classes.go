@@ -28,7 +28,7 @@ func (s *actorIndex) classCasts() map[string][]string {
 
 // ResolveRunClasses retains fight-local provenance for the night writer and
 // counts local disagreements plus one contradiction per player whose talent
-// classes differ between fights (including lower-priority pull evidence).
+// classes differ between fights (regardless of boss/pull status).
 func ResolveRunClasses(fs []model.Fight, casts map[string][]string, p Params) int {
 	disagreements := 0
 	first, conflicts := map[string]string{}, map[string]bool{}

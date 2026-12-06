@@ -83,10 +83,27 @@ func TestClassCastsRequirePlayerSuccess(t *testing.T) {
 }
 func TestTalentTotalCap(t *testing.T) {
 	p := identityGuardParams()
-	ts := identityGuardBuild(1)
-	ts = append(ts, identityGuardBuild(20)...)
-	class, spec := talentIdentity(ts, p)
-	if class != "" || spec != "" {
-		t.Fatal("over-cap build accepted despite legal per-node ranks")
+	for _, tc := range []struct {
+		name         string
+		secondPoints int64
+		class, spec  string
+	}{
+		{"51_accepted", 20, "WARRIOR", "WARRIOR.arms"},
+		{"52_unknown", 21, "", ""},
+		{"62_unknown", 31, "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ts := identityGuardBuild(1) // 31 points in the first tab.
+			remaining := tc.secondPoints
+			for node := int64(20); remaining > 0; node++ {
+				rank := min(remaining, 5)
+				ts = append(ts, [3]int64{node, 1, rank})
+				remaining -= rank
+			}
+			class, spec := talentIdentity(ts, p)
+			if class != tc.class || spec != tc.spec {
+				t.Fatalf("class/spec=%q/%q want=%q/%q", class, spec, tc.class, tc.spec)
+			}
+		})
 	}
 }

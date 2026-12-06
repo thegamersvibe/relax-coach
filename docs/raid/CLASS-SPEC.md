@@ -25,9 +25,9 @@ Previously stored nights are not rewritten and keep their old null values.
   class contradicted by another source, once per player-fight, not per cast.
   It also counts one cross-fight talent-class contradiction per player.
   These counters are retained on the engine run / desktop diagnostic model.
-  Night class prefers boss talents, then other fights' talents, then prep,
-  then casts. Lower-priority contradictions never erase stronger evidence.
-  Conflicting classes at the selected talent priority remain unknown.
+  Night class prefers talents from any fight, then prep, then casts.
+  Lower-priority contradictions never erase stronger evidence. Conflicting
+  talent classes remain unknown, regardless of boss/pull status or fight order.
 - Spec never sets role. Profile `uncalibrated` still controls output eligibility
   for unsupported archetypes; it is not evidence of an applied baseline.
   `uncalibratedSpec` means no spec+boss baseline was applied to that score row.

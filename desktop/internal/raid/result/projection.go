@@ -126,9 +126,6 @@ func playerObject(p model.Actor, in Input, fights []model.Fight) object {
 			c, priority := f.Classes[p.ID], 0
 			if talent := f.TalentClasses[p.ID]; talent != "" {
 				c, priority = talent, 1
-				if f.Boss {
-					priority = 2
-				}
 			}
 			if c != "" && priority >= classPriority {
 				if priority > classPriority {
