@@ -1,6 +1,7 @@
 package score_test
 
 import (
+	"fmt"
 	"reflect"
 	"testing"
 
@@ -9,15 +10,44 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
 )
 
-// Never drop a score: a night whose core part was measured only in fights too
-// thin to carry a night score (here one trash pull, 5% share) keeps the score
-// from every fight's measured parts, exactly as if no core rule applied, and
-// is shown unranked with the core reason. Before the fix, the core-less boss
-// kept its weight with no coverage and the night fell to 0.04, no score.
+// scoreNight scores a run in streaming order and checks the batch form agrees.
+func scoreNight(t *testing.T, kind model.RunKind, fights []model.Fight, deaths []model.Death) []model.NightScore {
+	t.Helper()
+	c := config(t)
+	night := score.NewNight(kind, fights, nil, c)
+	for _, f := range fights {
+		night.Fight(f, deaths)
+		night.Result()
+	}
+	got := night.Result()
+	if kind == model.RunRaid && !reflect.DeepEqual(got, score.Score(fights, deaths, nil, c)) {
+		t.Fatal("streaming night diverged from batch")
+	}
+	return got
+}
+
+// rowsOf returns the night's rows of the given fights.
+func rowsOf(n model.NightScore, ids ...string) []model.FightScore {
+	var out []model.FightScore
+	for _, fs := range n.Fights {
+		for _, id := range ids {
+			if fs.FightID == id {
+				out = append(out, fs)
+			}
+		}
+	}
+	return out
+}
+
+// Never drop a score, and never let a core-less fight carry it: a night whose
+// core part was measured only in a trash pull beside a boss fight lacking that
+// part (a lone DPS's output had no peer there) is scored from the pull alone.
+// The core-less boss adds no weight, coverage or points, so its 95% boss share
+// is not kept as missing evidence. Before 3bd46fe the night fell to 0.04
+// coverage and no score; 3bd46fe instead scored every fight (45% coverage,
+// 73.2, unranked), letting the core-less boss dominate.
 func TestThinCoreNightKeepsMeasuredPartsScore(t *testing.T) {
 	c := config(t)
-	noCore := config(t)
-	noCore.Scoring.CoreParts["dps"] = nil
 	measured := fixture("dps", "dps")
 	trash := measured
 	trash.ID, trash.Boss = "trash-pull", false
@@ -25,49 +55,127 @@ func TestThinCoreNightKeepsMeasuredPartsScore(t *testing.T) {
 	// A death in the core-less boss makes its mechanics differ from the pull's,
 	// so the table check below sees whether that fight is read.
 	deaths := []model.Death{mt.DeathOf(boss.Players[0], boss.ID, 130000, model.CauseAvoidable).Owner(model.OwnerPlayer, boss.Players[0].Name).Build()}
+	p := measured.Players[0]
 	for _, kind := range []model.RunKind{model.RunRaid, model.RunDungeon} {
 		for _, fights := range [][]model.Fight{{boss, trash}, {trash, boss}} {
-			night := score.NewNight(kind, fights, nil, c)
-			ruleless := score.NewNight(kind, fights, nil, noCore)
-			for _, f := range fights {
-				night.Fight(f, deaths)
-				ruleless.Fight(f, deaths)
+			n := playerScore(t, scoreNight(t, kind, fights, deaths), p)
+			pull, core := rowsOf(n, trash.ID), rowsOf(n, boss.ID)
+			if len(pull) != 1 || len(core) != 1 || pull[0].UnrankedReason != "" || core[0].UnrankedReason != model.CorePartReason("output") || !core[0].Tenths.Present || core[0].Tenths == pull[0].Tenths {
+				t.Fatalf("fixture: pull %+v, core-less boss %+v", pull, core)
 			}
-			p := measured.Players[0]
-			n, want := playerScore(t, night.Result(), p), playerScore(t, ruleless.Result(), p)
-			var coreRows int
-			for _, fs := range n.Fights {
-				if fs.UnrankedReason != "" {
-					coreRows++
-				}
-			}
-			if coreRows != 1 || !want.Tenths.Present || want.Coverage < 15 {
-				t.Fatalf("fixture: core-less rows=%d control score=%v coverage=%d", coreRows, want.Tenths, want.Coverage)
-			}
-			if n.Tenths != want.Tenths || n.Coverage != want.Coverage || n.Rank.Present || n.UnrankedReason != model.CorePartReason("output") {
-				t.Fatalf("kind %v: score=%v coverage=%d rank=%v reason=%q, want score=%v coverage=%d unranked with the core reason", kind, n.Tenths, n.Coverage, n.Rank, n.UnrankedReason, want.Tenths, want.Coverage)
+			// One pull: the night is exactly that pull's score and coverage (the
+			// fixture admits as a raid, so both run labels rank it).
+			if n.Tenths != pull[0].Tenths || n.Coverage != pull[0].Coverage || n.Coverage < 60 || n.UnrankedReason != "" || !n.Rank.Present {
+				t.Fatalf("kind %v: score=%v coverage=%d rank=%v reason=%q, want the pull's score=%v coverage=%d", kind, n.Tenths, n.Coverage, n.Rank, n.UnrankedReason, pull[0].Tenths, pull[0].Coverage)
 			}
 			// The officer table reads the same fights as the score.
 			got, err := score.NightRoleParts(fights, n, c)
 			if err != nil {
 				t.Fatal(err)
 			}
-			ref, err := score.NightRoleParts(fights, want, noCore)
+			want, err := score.NightRoleParts(fights, model.NightScore{Fights: pull}, c)
 			if err != nil {
 				t.Fatal(err)
 			}
-			var trashRows []model.FightScore
-			for _, fs := range n.Fights {
-				if fs.FightID == trash.ID {
-					trashRows = append(trashRows, fs)
+			if len(want.Parts) == 0 || !reflect.DeepEqual(got.Parts, want.Parts) {
+				t.Fatalf("table parts %v, want the pull's %v", got.Parts, want.Parts)
+			}
+		}
+	}
+}
+
+// A core-less boss fight has zero influence on a night whose core part other
+// fights measured: whatever its outcome, deaths or activity, the night equals
+// the core-measured pulls' night exactly. Contrast: the same pulls with no boss
+// fight at all keep the boss share as missing evidence (no score).
+func TestCorelessBossHasNoInfluence(t *testing.T) {
+	measured := fixture("dps", "dps")
+	p := measured.Players[0]
+	var pulls []model.Fight
+	var pullIDs []string
+	for i := 0; i < 2; i++ {
+		f := measured
+		f.ID, f.Boss = fmt.Sprintf("pull-%d", i), false
+		pulls = append(pulls, f)
+		pullIDs = append(pullIDs, f.ID)
+	}
+	// A death in the second pull gives the pulls different scores.
+	pullDeath := mt.DeathOf(p, pulls[1].ID, 130000, model.CauseAvoidable).Owner(model.OwnerPlayer, p.Name).Build()
+	base := coreless(measured, "boss-coreless")
+	variants := map[string]func(f *model.Fight) []model.Death{
+		"kill": func(*model.Fight) []model.Death { return nil },
+		"wipe": func(f *model.Fight) []model.Death { f.Success = model.Some(0); return nil },
+		"death": func(f *model.Fight) []model.Death {
+			return []model.Death{mt.DeathOf(p, f.ID, 120000, model.CauseAvoidable).Owner(model.OwnerPlayer, p.Name).Build()}
+		},
+		"busier": func(f *model.Fight) []model.Death {
+			for ms := int64(101000); ms < 160000; ms += 1500 {
+				f.Events = append(f.Events, model.Event{TimeMs: ms, Kind: model.CastSuccess, Src: p})
+			}
+			return nil
+		},
+	}
+	var first *model.NightScore
+	coreScores := map[model.Opt]bool{}
+	for name, edit := range variants {
+		boss := base
+		boss.Events = append([]model.Event{}, base.Events...)
+		deaths := append([]model.Death{pullDeath}, edit(&boss)...)
+		for _, kind := range []model.RunKind{model.RunRaid, model.RunDungeon} {
+			for _, fights := range [][]model.Fight{{boss, pulls[0], pulls[1]}, {pulls[0], pulls[1], boss}} {
+				n := playerScore(t, scoreNight(t, kind, fights, deaths), p)
+				rows, core := rowsOf(n, pullIDs...), rowsOf(n, boss.ID)
+				if len(rows) != 2 || rows[0].Tenths == rows[1].Tenths || rows[0].Coverage != rows[1].Coverage || len(core) != 1 || core[0].UnrankedReason != model.CorePartReason("output") || !core[0].Tenths.Present {
+					t.Fatalf("%s fixture: pulls %+v, boss %+v", name, rows, core)
+				}
+				coreScores[core[0].Tenths] = true
+				// Equal pull weights and coverage: the night is the mean of
+				// the pulls' tenths, rounded half away from zero.
+				sum := rows[0].Tenths.V + rows[1].Tenths.V
+				if n.Tenths != model.Some((sum+1)/2) || n.Coverage != rows[0].Coverage || n.UnrankedReason != "" || !n.Rank.Present {
+					t.Fatalf("%s kind %v: score=%v coverage=%d rank=%v reason=%q, want %d coverage=%d", name, kind, n.Tenths, n.Coverage, n.Rank, n.UnrankedReason, (sum+1)/2, rows[0].Coverage)
+				}
+				if first == nil {
+					first = &n
+				} else if n.Tenths != first.Tenths || n.Coverage != first.Coverage {
+					t.Fatalf("%s kind %v: night %v@%d differs from %v@%d", name, kind, n.Tenths, n.Coverage, first.Tenths, first.Coverage)
 				}
 			}
-			if pull, _ := score.NightRoleParts(fights, model.NightScore{Fights: trashRows}, c); reflect.DeepEqual(pull.Parts, ref.Parts) {
-				t.Fatal("fixture: the core-less boss does not change the table")
-			}
-			if !reflect.DeepEqual(got.Parts, ref.Parts) {
-				t.Fatalf("table parts %v, want the score's fights %v", got.Parts, ref.Parts)
-			}
+		}
+	}
+	if len(coreScores) < 2 {
+		t.Fatalf("fixture: the core-less boss variants all score %v", coreScores)
+	}
+	// No boss fight at all: a dungeon player seen only in pulls keeps the boss
+	// share as missing evidence, so 5% of the pulls' coverage gives no score.
+	n := playerScore(t, scoreNight(t, model.RunDungeon, pulls, []model.Death{pullDeath}), p)
+	if n.Tenths.Present || n.Coverage != first.Coverage*5/100 {
+		t.Fatalf("pulls without a boss: score=%v coverage=%d, want no score at 5%% of %d", n.Tenths, n.Coverage, first.Coverage)
+	}
+}
+
+// When no fight of the role measured the core part, the night keeps the score
+// of every fight's measured parts (the same night with no core list), boss
+// share included, and is unranked with the core reason.
+func TestAllCoreMissingNightFallsBack(t *testing.T) {
+	c := config(t)
+	free := config(t)
+	free.Scoring.CoreParts["dps"] = nil
+	c.Scoring.Confidence.MinCoverage, free.Scoring.Confidence.MinCoverage = .1, .1
+	measured := fixture("dps", "dps")
+	boss := coreless(measured, "boss-coreless")
+	pull := coreless(measured, "pull-coreless")
+	pull.Boss = false
+	p := measured.Players[0]
+	deaths := []model.Death{mt.DeathOf(p, boss.ID, 130000, model.CauseAvoidable).Owner(model.OwnerPlayer, p.Name).Build()}
+	for _, fights := range [][]model.Fight{{boss, pull}, {pull, boss}} {
+		n := playerScore(t, score.Score(fights, deaths, nil, c), p)
+		w := playerScore(t, score.Score(fights, deaths, nil, free), p)
+		if !w.Tenths.Present || !w.Rank.Present {
+			t.Fatalf("oracle: score=%v rank=%v", w.Tenths, w.Rank)
+		}
+		if n.Tenths != w.Tenths || n.Coverage != w.Coverage || n.Rank.Present || n.UnrankedReason != model.CorePartReason("output") {
+			t.Fatalf("all core missing: score=%v/%v coverage=%d/%d rank=%v reason=%q", n.Tenths, w.Tenths, n.Coverage, w.Coverage, n.Rank, n.UnrankedReason)
 		}
 	}
 }

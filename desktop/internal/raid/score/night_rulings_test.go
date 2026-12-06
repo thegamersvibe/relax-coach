@@ -48,8 +48,8 @@ func TestCorelessNightKeepsMeasuredScore(t *testing.T) {
 		}
 		checkStream(t, model.RunRaid, order, c)
 	}
-	// Mixed control: one fight measures the core, so the coreless fights add
-	// nothing and the night ranks on the measured fight alone.
+	// Mixed control: other fights measure the core, so the coreless fight adds
+	// nothing (no weight either) and the night is the measured fights' night.
 	mixed := []model.Fight{fights[0]}
 	for i := 0; i < 3; i++ {
 		f := fixture("dps", "dps")
@@ -58,7 +58,7 @@ func TestCorelessNightKeepsMeasuredScore(t *testing.T) {
 	}
 	n := score.Score(mixed, nil, nil, c)[0]
 	alone := score.Score(mixed[1:], nil, nil, c)[0]
-	if !n.Rank.Present || n.UnrankedReason != "" || n.Tenths != alone.Tenths || n.Coverage != 75 {
+	if !n.Rank.Present || n.UnrankedReason != "" || n.Tenths != alone.Tenths || n.Coverage != alone.Coverage || n.Coverage != 100 {
 		t.Fatalf("mixed night: score=%v/%v coverage=%d rank=%v reason=%q", n.Tenths, alone.Tenths, n.Coverage, n.Rank, n.UnrankedReason)
 	}
 	checkStream(t, model.RunRaid, mixed, c)

@@ -14,14 +14,11 @@ type groupTotal struct{ weight, coverage, scored, points big.Rat }
 // nightTotals also records which parts any of its fights measured, so the core
 // guard is judged over the whole night rather than by one fight. boss and trash
 // hold only fights with every core part measured; allBoss and allTrash hold
-// every fight and score a night whose core part no fight measured, or whose
-// core-measured fights alone give no score. gap is the first core-less
-// fight's reason.
+// every fight and score only a night whose core part no fight measured.
 type nightTotals struct {
 	boss, trash       groupTotal
 	allBoss, allTrash groupTotal
 	measured          map[string]bool
-	gap               string
 }
 
 func (g *groupTotal) add(w, coverage *big.Rat, fs model.FightScore) {
@@ -42,33 +39,40 @@ func (n *nightTotals) include(f model.Fight, fs model.FightScore, coverage *big.
 	if n.measured == nil {
 		n.measured = map[string]bool{}
 	}
+	measuredAny := false
 	for _, p := range fs.Parts {
 		if p.Tenths.Present {
 			n.measured[p.Name] = true
+			measuredAny = true
 		}
 	}
 	w := fightWeight(f, fs, c)
 	all.add(w, coverage, fs)
-	// A fight without its role's core part adds no coverage or points, like an
-	// unmeasured fight; it cannot unrank the night by itself.
-	if fs.UnrankedReason != "" {
-		coverage = integer(0)
-		if n.gap == "" {
-			n.gap = fs.UnrankedReason
-		}
+	// A fight that measured parts but not its role's core part drops out of
+	// the core-measured totals: no weight, coverage or points. It cannot
+	// unrank the night by itself, nor carry the night's score. A fight that
+	// measured nothing (partial, unobserved) keeps its weight at zero
+	// coverage, as before the core rule.
+	if fs.UnrankedReason == "" || !measuredAny {
+		g.add(w, coverage, fs)
 	}
-	g.add(w, coverage, fs)
 }
 
-// result scores the core-measured fights. When a core part was measured in no
-// fight (coreless), the night keeps a score from every fight's measured parts
-// and is shown unranked with the core reason.
+// result scores the core-measured fights only. When a core part was measured
+// in no fight (coreless), the night keeps a score from every fight's measured
+// parts and is shown unranked with the core reason.
 func (n *nightTotals) result(c cfg.Config, coreless bool) (model.Opt, int, *big.Rat) {
 	b, t := &n.boss, &n.trash
 	if coreless {
 		b, t = &n.allBoss, &n.allTrash
 	}
 	boss, trash := nightShares(t.weight.Sign() > 0, c)
+	// Boss fights that all dropped out for a missing core part leave the
+	// night to the core-measured trash: their share is not kept as missing
+	// evidence. A night with no boss fight at all keeps the boss share.
+	if b.weight.Sign() == 0 && n.allBoss.weight.Sign() > 0 {
+		boss, trash = integer(0), integer(1)
+	}
 	coverage := add(mul(boss, div(&b.coverage, &b.weight)), mul(trash, div(&t.coverage, &t.weight)))
 	cov := floor(coverage)
 	if !enough(coverage, c.Scoring.Confidence.ProvisionalMinCoverage) || (b.scored.Sign() == 0 && t.scored.Sign() == 0) {

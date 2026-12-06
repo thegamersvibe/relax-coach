@@ -5,9 +5,9 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 )
 
-// coreReason marks one fight that lacks a core part of its role. Such a fight
-// keeps its night weight but adds no coverage or points; it never unranks the
-// night by itself.
+// coreReason marks one fight that lacks a core part of its role. When another
+// fight of the role measured that part, such a fight adds no weight, coverage
+// or points to the night; it never unranks the night by itself.
 func coreReason(fs model.FightScore, c cfg.Config) string {
 	for _, required := range c.Scoring.CoreParts[fs.Role] {
 		measured := false

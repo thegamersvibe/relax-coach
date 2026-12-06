@@ -148,8 +148,8 @@ func TestCoreGuardIsJudgedOverTheNight(t *testing.T) {
 	}
 	night.Fight(boss, nil)
 	n = night.Result()[0]
-	// 95% boss share measured; the pull keeps its 5% weight with no coverage.
-	if !n.Rank.Present || n.UnrankedReason != "" || n.Coverage != 95 {
+	// The core-less pull adds no weight: the measured boss is the whole night.
+	if !n.Rank.Present || n.UnrankedReason != "" || n.Coverage != 100 {
 		t.Fatalf("later core-measured fight: coverage=%d rank=%v reason=%q", n.Coverage, n.Rank, n.UnrankedReason)
 	}
 }
@@ -179,11 +179,12 @@ func TestCoreMissingInOneFightOnlyDropsThatFight(t *testing.T) {
 			}
 		}
 		// The core-less fight still scores its activity as evidence, but adds
-		// no points: the night score equals the four measured fights' score.
+		// no weight, coverage or points: the night equals the four measured
+		// fights' night.
 		if !row.Tenths.Present || row.UnrankedReason != "core part not measured: output" {
 			t.Fatalf("core-less row: score=%v reason=%q", row.Tenths, row.UnrankedReason)
 		}
-		if !n.Rank.Present || n.UnrankedReason != "" || n.Tenths != want.Tenths || n.Coverage != 80 {
+		if !n.Rank.Present || n.UnrankedReason != "" || n.Tenths != want.Tenths || n.Coverage != want.Coverage {
 			t.Fatalf("one core-less fight: score=%v/%v coverage=%d rank=%v reason=%q", n.Tenths, want.Tenths, n.Coverage, n.Rank, n.UnrankedReason)
 		}
 	}

@@ -1323,17 +1323,17 @@
   },
   {
     "file": "desktop/internal/raid/score/night.go",
-    "old": "if fs.UnrankedReason != \"\" {\n\t\tcoverage = integer(0)",
-    "new": "if false {\n\t\tcoverage = integer(0)",
-    "killed_by": "TestCoreMissingInOneFightOnlyDropsThatFight",
-    "rule": "core-less fight adds no coverage or points"
+    "old": "if fs.UnrankedReason == \"\" || !measuredAny {\n\t\tg.add(w, coverage, fs)\n\t}",
+    "new": "if true || fs.UnrankedReason == \"\" || !measuredAny {\n\t\tg.add(w, coverage, fs)\n\t}",
+    "killed_by": "TestThinCoreNightKeepsMeasuredPartsScore",
+    "rule": "a core-less fight beside core-measured fights adds no weight, coverage or points"
   },
   {
     "file": "desktop/internal/raid/score/night.go",
-    "old": "if fs.UnrankedReason != \"\" {\n\t\tcoverage = integer(0)\n\t\tif n.gap == \"\" {\n\t\t\tn.gap = fs.UnrankedReason\n\t\t}\n\t}\n\tg.add(w, coverage, fs)",
-    "new": "if fs.UnrankedReason != \"\" && fs.Tenths.Present {\n\t\tcovered := mul(w, coverage)\n\t\tg.scored.Add(&g.scored, covered)\n\t\tg.points.Add(&g.points, mul(covered, div(integer(fs.Tenths.V), integer(10))))\n\t\tcoverage = integer(0)\n\t\tif n.gap == \"\" {\n\t\t\tn.gap = fs.UnrankedReason\n\t\t}\n\t} else if fs.UnrankedReason != \"\" {\n\t\tcoverage = integer(0)\n\t\tif n.gap == \"\" {\n\t\t\tn.gap = fs.UnrankedReason\n\t\t}\n\t}\n\tg.add(w, coverage, fs)",
+    "old": "if fs.UnrankedReason == \"\" || !measuredAny {\n\t\tg.add(w, coverage, fs)\n\t}",
+    "new": "if fs.UnrankedReason == \"\" || !measuredAny {\n\t\tg.add(w, coverage, fs)\n\t} else if fs.Tenths.Present {\n\t\tcovered := mul(w, coverage)\n\t\tg.scored.Add(&g.scored, covered)\n\t\tg.points.Add(&g.points, mul(covered, div(integer(fs.Tenths.V), integer(10))))\n\t}",
     "killed_by": "TestCorelessFightAddsNoPoints",
-    "rule": "core-less fight adds no points (coverage kept right, points leaked)"
+    "rule": "core-less fight adds no points (weight dropped, points leaked)"
   },
   {
     "file": "desktop/internal/raid/score/night.go",
@@ -1402,7 +1402,7 @@
     "file": "desktop/internal/raid/score/night.go",
     "old": "b, t = &n.allBoss, &n.allTrash",
     "new": "b = &n.allBoss",
-    "killed_by": "TestCorelessNightKeepsMeasuredScore",
+    "killed_by": "TestAllCoreMissingNightFallsBack",
     "rule": "coreless night totals include trash fights"
   },
   {
@@ -1455,38 +1455,73 @@
     "rule": "night table judges the core over the role fights"
   },
   {
-    "file": "desktop/internal/raid/score/score.go",
-    "old": "if core == \"\" && !out[i].Tenths.Present {",
-    "new": "if false && core == \"\" && !out[i].Tenths.Present {",
-    "killed_by": "TestThinCoreNightKeepsMeasuredPartsScore",
-    "rule": "never drop a score: thin core-measured fights fall back to every fight"
-  },
-  {
-    "file": "desktop/internal/raid/score/score.go",
-    "old": "out[i].Tenths, out[i].Coverage, coverage[i], core = s, cov, exact, totals.gap",
-    "new": "out[i].Tenths, out[i].Coverage, coverage[i] = s, cov, exact",
-    "killed_by": "TestThinCoreNightKeepsMeasuredPartsScore",
-    "rule": "a fallback night is unranked with the core reason"
-  },
-  {
-    "file": "desktop/internal/raid/score/night.go",
-    "old": "\t\tif n.gap == \"\" {\n\t\t\tn.gap = fs.UnrankedReason\n\t\t}",
-    "new": "\t\t_ = n.gap",
-    "killed_by": "TestThinCoreNightKeepsMeasuredPartsScore",
-    "rule": "the fallback reason is the core-less fight's reason"
-  },
-  {
-    "file": "desktop/internal/raid/score/night_parts.go",
-    "old": "coreless := role.rankReason(out.Role, c) != \"\" || strings.HasPrefix(night.UnrankedReason, model.CorePartReason(\"\"))",
-    "new": "coreless := role.rankReason(out.Role, c) != \"\" || strings.HasPrefix(night.UnrankedReason, \"\") && false",
-    "killed_by": "TestThinCoreNightKeepsMeasuredPartsScore",
-    "rule": "night table follows the score's fallback fights"
-  },
-  {
     "file": "desktop/internal/raid/score/night_parts.go",
     "old": "out.ExcludedParts = slices.DeleteFunc(out.ExcludedParts, func(name string) bool { return out.Parts[name] != nil })",
     "new": "out.ExcludedParts = slices.DeleteFunc(out.ExcludedParts, func(name string) bool { return false && out.Parts[name] != nil })",
     "killed_by": "TestNightTableExclusionKeepsMeasuredValue",
     "rule": "an exclusion in one fight never hides a measured value"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "if fs.UnrankedReason == \"\" || !measuredAny {\n\t\tg.add(w, coverage, fs)\n\t}",
+    "new": "if fs.UnrankedReason == \"\" || !measuredAny {\n\t\tg.add(w, coverage, fs)\n\t} else {\n\t\tg.add(w, integer(0), fs)\n\t}",
+    "killed_by": "TestCoreMissingInOneFightOnlyDropsThatFight",
+    "rule": "a core-less fight keeps no weight at zero coverage (pre-ruling behaviour)"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "if fs.UnrankedReason == \"\" || !measuredAny {",
+    "new": "if fs.UnrankedReason == \"\" || !measuredAny && false {",
+    "killed_by": "TestExactNightCoverageBeforeFloor",
+    "rule": "a fight that measured nothing keeps its weight at zero coverage"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "measuredAny := false",
+    "new": "measuredAny := true",
+    "killed_by": "TestExactNightCoverageBeforeFloor",
+    "rule": "measuredAny starts false"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\t\t\tmeasuredAny = true\n",
+    "new": "\t\t\t_ = measuredAny\n",
+    "killed_by": "TestThinCoreNightKeepsMeasuredPartsScore",
+    "rule": "a measured part marks the fight as measured"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "if b.weight.Sign() == 0 && n.allBoss.weight.Sign() > 0 {",
+    "new": "if false && b.weight.Sign() == 0 && n.allBoss.weight.Sign() > 0 {",
+    "killed_by": "TestThinCoreNightKeepsMeasuredPartsScore",
+    "rule": "dropped core-less boss fights leave no boss share as missing evidence"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "if b.weight.Sign() == 0 && n.allBoss.weight.Sign() > 0 {",
+    "new": "if b.weight.Sign() == 0 {",
+    "killed_by": "TestCorelessBossHasNoInfluence",
+    "rule": "a night with no boss fight at all keeps the boss share"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "if b.weight.Sign() == 0 && n.allBoss.weight.Sign() > 0 {",
+    "new": "if b.weight.Sign() == 0 && n.allTrash.weight.Sign() > 0 {",
+    "killed_by": "TestCorelessBossHasNoInfluence",
+    "rule": "the boss share is dropped only when boss fights were dropped"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "boss, trash = integer(0), integer(1)",
+    "new": "boss = integer(0)",
+    "killed_by": "TestThinCoreNightKeepsMeasuredPartsScore",
+    "rule": "the trash share becomes the whole night"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "boss, trash = integer(0), integer(1)",
+    "new": "boss, trash = integer(1), integer(0)",
+    "killed_by": "TestThinCoreNightKeepsMeasuredPartsScore",
+    "rule": "the dropped boss share goes to trash, not back to boss"
   }
 ]

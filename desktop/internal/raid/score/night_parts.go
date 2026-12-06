@@ -4,7 +4,6 @@ import (
 	"errors"
 	"math/big"
 	"slices"
-	"strings"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
@@ -42,15 +41,14 @@ func NightRoleParts(fights []model.Fight, night model.NightScore, c cfg.Config) 
 		return out, nil
 	}
 	// The table reads the same fights as the score: a fight lacking a core
-	// part is left out unless no fight of the role measured that part, or the
-	// score fell back to every fight (its core reason says so).
+	// part is left out unless no fight of the role measured that part.
 	var role nightTotals
 	for _, fs := range night.Fights {
 		if fs.Role == out.Role {
 			role.include(byID[fs.FightID], fs, integer(0), c)
 		}
 	}
-	coreless := role.rankReason(out.Role, c) != "" || strings.HasPrefix(night.UnrankedReason, model.CorePartReason(""))
+	coreless := role.rankReason(out.Role, c) != ""
 	sums := map[string]*nightTotals{}
 	for _, fs := range night.Fights {
 		if fs.Role != out.Role {

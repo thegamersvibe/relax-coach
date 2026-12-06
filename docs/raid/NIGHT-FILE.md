@@ -62,8 +62,8 @@ Scoring and local cards are not gated; old readers receive only accepted keys.
 - `scoring.json` has a required `core_parts` map: `dps: ["output"]`,
   `healer: ["output"]`, `tank: ["mechanics"]`. The loader requires exactly the
   known roles, nonempty lists of known part names, and no duplicate parts.
-  **Core parts cannot be not built.** A fight missing a core measure keeps its
-  night weight but drops out: it adds no coverage and no points. Only a core
+  **Core parts cannot be not built.** A fight missing a core measure drops
+  out of the night: it adds no weight, no coverage and no points. Only a core
   part unmeasured in every fight of the night role leaves the night unranked
   with `core part not measured: <part>` (below). Activity and peer-relative
   parts are not separately required; when absent they contribute neither
@@ -74,16 +74,18 @@ Scoring and local cards are not gated; old readers receive only accepted keys.
   tie is unranked with `role varies`. Only fights matching this night role enter
   its score, coverage and core/lone-tank guard; other roles keep per-fight
   evidence but cannot dilute or block the night. Within that role, a fight
-  missing a core part drops out (keeps its night weight, adds no coverage or
-  points) when another fight measured that part; the night ranks on the
-  measured fights. When no fight of the role measured a core part, the night
-  keeps the score of every fight's measured parts and is unranked with
-  `core part not measured: <part>`. A score is never dropped: when the fights
-  that measured the core part are too thin to give the night a score (for
-  example one trash pull at its 5% share beside a boss where a lone DPS's
-  output had no peer), the night likewise keeps the score of every fight's
-  measured parts and is unranked with the core-less fight's reason.
-  Partial/unscored fights retain their coverage treatment.
+  that measured parts but missed a core part drops out (adds no weight,
+  coverage or points) when another fight measured that part: the night's
+  score, coverage and rank come from the core-measured fights alone, so a
+  core-less fight never carries or dominates it. When every boss fight of the
+  role dropped out this way, the core-measured trash makes up the whole night
+  (the boss share is not kept as missing evidence); for example a lone DPS
+  whose output had no peer in the boss keeps his trash pulls' score and
+  coverage. A night with no boss fight at all still keeps the boss share.
+  When no fight of the role measured a core part, the night keeps the score
+  of every fight's measured parts and is unranked with
+  `core part not measured: <part>`. Partial/unscored fights (nothing
+  measured) keep their weight at zero coverage.
 - **Lone tank (night level, raids only).** A player whose night role is tank
   is a lone tank when no OTHER player whose night role is also tank tanked one
   of the night's boss fights, that is, held the tank role in that boss fight,
