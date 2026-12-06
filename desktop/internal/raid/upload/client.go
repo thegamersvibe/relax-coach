@@ -329,9 +329,10 @@ func (c *Client) request(ctx context.Context, method, path string, body any, out
 			req.Header.Set("Content-Type", "application/json")
 		}
 		token := ""
+		var generation uint64
 		if auth {
 			c.mu.RLock()
-			token = c.token
+			token, generation = c.token, c.linkGeneration
 			c.mu.RUnlock()
 			if token == "" {
 				return errors.New("Link this app before uploading.")
@@ -356,7 +357,7 @@ func (c *Client) request(ctx context.Context, method, path string, body any, out
 		if auth {
 			var refusal *Refusal
 			if errors.As(err, &refusal) && siteAuthRefusal(refusal) {
-				c.rejectToken(token)
+				c.rejectToken(token, generation)
 			}
 		}
 		if err == nil {

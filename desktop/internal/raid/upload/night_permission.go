@@ -52,11 +52,12 @@ func (c *Client) rememberNightDenial(token string, err error) {
 	data, _ := json.Marshal(nightPermission{tokenHash(token), c.identity, refusal.Code})
 	_ = privateWrite(c.dir, "night-permission.json", data)
 }
-func (c *Client) rejectToken(token string) {
+func (c *Client) rejectToken(token string, generation uint64) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	// A late reply for an old device must not revoke a newly linked credential.
-	if c.token != token {
+	// Bind rejection to the link used at send time, even when a new link
+	// reuses the same credential. Both checks and deletion share this lock.
+	if c.token != token || c.linkGeneration != generation {
 		return
 	}
 	c.token = ""

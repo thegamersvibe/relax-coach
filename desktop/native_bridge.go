@@ -183,13 +183,17 @@ func newNativeBridge(a *App, disabled bool, s nativeServices) *nativeBridge {
 	a.raidSiteOfficer = nil
 	if s.uploads != nil {
 		a.raidSiteOfficer = func() bool {
-			status := s.uploads.Status()
-			return status.Linked && status.IsOfficer && (status.Role == "officer" || status.Role == "admin")
+			s.uploads.RequestIdentity()
+			return raidSiteOfficerStatus(s.uploads.Status())
 		}
 	}
 	a.mu.Unlock()
 	ctx, cancel := context.WithCancel(context.Background())
 	return &nativeBridge{app: a, services: s, ctx: ctx, cancel: cancel, disabled: disabled, raidRules: rules, raidRulesErr: rulesErr}
+}
+
+func raidSiteOfficerStatus(status upload.Status) bool {
+	return status.Linked && status.IsOfficer && (status.Role == "officer" || status.Role == "admin")
 }
 
 // Admission and Close share one lock, so Wait cannot race a late Add. Close

@@ -43,7 +43,7 @@ func TestManagerSessionIdentityLatestReply(t *testing.T) {
 			changed.Store(true)
 			switch next {
 			case "unlink":
-				c.rejectToken(testToken)
+				c.rejectToken(testToken, c.linkGeneration)
 			case "relink":
 				// No intervening Status call: Linked alone cannot detect A -> B.
 				if err := c.saveToken("synthetic-other-account"); err != nil {

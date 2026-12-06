@@ -18,12 +18,15 @@ import (
 )
 
 // A local site exercises the real token and identity lifecycle without uploads.
-func raidIdentityApp(t *testing.T, save bool) (*App, *nativeBridge, *upload.Client, *atomic.Int32, func()) {
+func raidIdentityApp(t *testing.T, save bool, observe ...func(*http.Request)) (*App, *nativeBridge, *upload.Client, *atomic.Int32, func()) {
 	t.Helper()
 	accountConfigEnv(t)
 	var response, device atomic.Int32
 	var base string
 	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		for _, f := range observe {
+			f(r)
+		}
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/api/companion/link/start":
@@ -143,6 +146,12 @@ func TestRaidSiteOfficerPreservesBoundedSelectedPrep(t *testing.T) {
 			t.Fatal(err)
 		}
 		assertRaidAdmission(t, a, b, true, false)
+		a.mu.Lock()
+		data, err := a.raidSaveLocked()
+		a.mu.Unlock()
+		if err != nil || (len(body) > raidSaveMaxBytes && data != nil) {
+			t.Fatal("site admission retained oversized preparation bytes")
+		}
 	}
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
