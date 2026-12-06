@@ -73,9 +73,9 @@
   },
   {
     "file": "desktop/internal/raid/fights/timeline.go",
-    "old": "/float64(total) >= p.TankMinBossSwingShare",
-    "new": "/float64(total) > p.TankMinBossSwingShare",
-    "killed_by": "TestTankLandedShareAndTopRatio"
+    "old": "/float64(total) >= p.TankMinMeleeDamageShare",
+    "new": "/float64(total) > p.TankMinMeleeDamageShare",
+    "killed_by": "TestTankMeleeShareBoundary"
   },
   {
     "file": "desktop/internal/raid/fights/timeline.go",
@@ -193,15 +193,15 @@
   },
   {
     "file": "desktop/internal/raid/fights/timeline.go",
-    "old": "float64(swings[a.ID]) >= float64(top)*p.TankMinTopRatio",
-    "new": "float64(swings[a.ID]) > float64(top)*p.TankMinTopRatio",
-    "killed_by": "TestTankLandedShareAndTopRatio"
+    "old": "total += amount\n\t\t\t\tmelee[e.Dst.ID] += amount",
+    "new": "total++\n\t\t\t\tmelee[e.Dst.ID]++",
+    "killed_by": "TestTrashTankRequiresMeleeDamageShare"
   },
   {
     "file": "desktop/internal/raid/fights/timeline.go",
-    "old": "float64(swings[a.ID]) >= float64(top)*p.TankMinTopRatio",
-    "new": "float64(swings[a.ID]) >= float64(top)*0",
-    "killed_by": "TestTankLandedShareAndTopRatio"
+    "old": "/float64(total) >= p.TankMinMeleeDamageShare",
+    "new": "/float64(total) >= p.TankMinMeleeDamageShare && melee[a.ID]*2 >= total",
+    "killed_by": "TestTankMeleeShareBoundary"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
@@ -237,19 +237,19 @@
     "file": "desktop/internal/raid/fights/fights.go",
     "old": "ratio <= 0 || ratio > 1",
     "new": "ratio < 0 || ratio > 1",
-    "killed_by": "TestTankTopRatioConfigAndValidation"
+    "killed_by": "TestTankShareConfigAndValidation"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
     "old": "math.IsNaN(ratio)",
     "new": "false",
-    "killed_by": "TestTankTopRatioConfigAndValidation"
+    "killed_by": "TestTankShareConfigAndValidation"
   },
   {
     "file": "desktop/internal/raid/fights/timeline.go",
-    "old": "top = max(top, swings[a.ID])",
-    "new": "top = min(top, swings[a.ID])",
-    "killed_by": "TestTankLandedShareAndTopRatio"
+    "old": "spec != \"\" && !slices.Contains(p.TankCapableSpecs, spec)",
+    "new": "spec != \"\" && false && !slices.Contains(p.TankCapableSpecs, spec)",
+    "killed_by": "TestTankSpecGatePerFight"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
@@ -265,9 +265,9 @@
   },
   {
     "file": "desktop/internal/raid/fights/timeline.go",
-    "old": "for _, a := range f.Players {\n\t\ttop = max(top, swings[a.ID])\n\t}",
-    "new": "for _, count := range swings {\n\t\ttop = max(top, count)\n\t}",
-    "killed_by": "TestTankTopTakerIsPlayerNotPet"
+    "old": "d.Timelines[e.Dst.ID] != nil &&",
+    "new": "true &&",
+    "killed_by": "TestTankMeleeEligibleDamageOnly"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
@@ -439,9 +439,9 @@
   },
   {
     "file": "desktop/internal/raid/fights/timeline.go",
-    "old": "!f.Boss && creature(e.Src.ID) && !pet(e.Src)",
-    "new": "false && creature(e.Src.ID) && !pet(e.Src)",
-    "killed_by": "TestTrashTankEvidence"
+    "old": "(!f.Boss || boss[e.Src.ID])",
+    "new": "boss[e.Src.ID]",
+    "killed_by": "TestTrashTankRequiresMeleeDamageShare"
   },
   {
     "file": "desktop/internal/raid/fights/timeline.go",
@@ -619,21 +619,21 @@
   },
   {
     "file": "desktop/internal/raid/fights/timeline.go",
-    "old": "!f.Boss && creature(e.Src.ID) && !pet(e.Src))",
-    "new": "!f.Boss && creature(e.Src.ID))",
-    "killed_by": "TestEnemyPetSwingsDoNotSupplyTrashTankEvidence"
+    "old": "&& !pet(e.Src) &&",
+    "new": "&& true &&",
+    "killed_by": "TestTankMeleeEligibleDamageOnly"
   },
   {
     "file": "desktop/internal/raid/fights/timeline.go",
-    "old": "if f.Boss && top == 0 {",
-    "new": "if false {",
-    "killed_by": "TestBossRolesRequireTankEvidence"
+    "old": "(!f.Boss || boss[e.Src.ID])",
+    "new": "true",
+    "killed_by": "TestTankBossMeleeOnly"
   },
   {
     "file": "desktop/internal/raid/fights/timeline.go",
-    "old": "if f.Boss && top == 0 {",
-    "new": "if f.Boss && len(f.BossUnits) == 0 {",
-    "killed_by": "TestBossRolesRequireTankEvidence"
+    "old": "tl := d.Timelines[a.ID]\n\t\ttank :=",
+    "new": "tl := d.Timelines[a.ID]\n\t\tif f.Boss && total == 0 { continue }\n\t\ttank :=",
+    "killed_by": "TestNoEligibleMeleeKeepsMeasuredRole"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
@@ -685,9 +685,9 @@
   },
   {
     "file": "desktop/internal/raid/fights/timeline.go",
-    "old": "if f.Boss && top == 0 {",
-    "new": "if f.Boss && total == 0 {",
-    "killed_by": "TestBossRolesRequirePlayerSwingEvidence"
+    "old": "d.Timelines[e.Dst.ID] != nil &&",
+    "new": "d.Timelines[owner(e.Dst.ID)] != nil &&",
+    "killed_by": "TestTankDenominatorExcludesPetTargets"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
@@ -796,5 +796,23 @@
     "old": "\t\t}\n\t\tif !inRun {",
     "new": "\t\t\tbreak // incorrectly consult only the first run\n\t\t}\n\t\tif !inRun {",
     "killed_by": "TestPlayerDeathsOutsideRuns"
+  },
+  {
+    "file": "desktop/internal/raid/fights/timeline.go",
+    "old": "e.Src.Flags&0x40 != 0",
+    "new": "true",
+    "killed_by": "TestTankMeleeEligibleDamageOnly"
+  },
+  {
+    "file": "desktop/internal/raid/fights/timeline.go",
+    "old": "f.Owners[e.Src.ID] == \"\"",
+    "new": "true",
+    "killed_by": "TestTankMeleeEligibleDamageOnly"
+  },
+  {
+    "file": "desktop/internal/raid/fights/timeline.go",
+    "old": "spec != \"\" && !slices.Contains",
+    "new": "!slices.Contains",
+    "killed_by": "TestTankSpecGatePerFight"
   }
 ]

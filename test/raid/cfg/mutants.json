@@ -121,9 +121,9 @@
   },
   {
     "file": "desktop/internal/raid/cfg/validate.go",
-    "old": "f.TankMinTopRatio <= 0 || !fraction(f.TankMinTopRatio)",
+    "old": "f.TankMinMeleeDamageShare <= 0 || !fraction(f.TankMinMeleeDamageShare)",
     "new": "false",
-    "killed_by": "TestValidateScoring",
+    "killed_by": "TestTankMeleeShareConfig",
     "reanchored_from": 20
   },
   {
@@ -1103,5 +1103,11 @@
     "old": "full.Path = filepath.Join(dir, pathErr.Path)",
     "new": "full.Path = pathErr.Path",
     "killed_by": "TestLoadDirReadError"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/lookup.go",
+    "old": "if slices.Contains(p.Roles, \"tank\") {",
+    "new": "if slices.Contains(p.Roles, \"tank\") || len(p.Roles) > 0 {",
+    "killed_by": "TestTankCapableSpecsFromProfiles"
   }
 ]

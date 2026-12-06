@@ -1,6 +1,7 @@
 package cfg
 
 import (
+	"slices"
 	"strconv"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
@@ -38,6 +39,19 @@ func (c *Config) Profile(id string) (Profile, bool) {
 		}
 	}
 	return Profile{}, false
+}
+
+// TankCapableSpecs returns the profile ids whose configured roles include tank.
+// The returned list is detached from the validated snapshot.
+func (c *Config) TankCapableSpecs() []string {
+	c = c.readOnly()
+	var ids []string
+	for _, p := range c.Specs.Profiles {
+		if slices.Contains(p.Roles, "tank") {
+			ids = append(ids, p.ID)
+		}
+	}
+	return ids
 }
 
 // Encounter consults enabled rules only, never research candidates.

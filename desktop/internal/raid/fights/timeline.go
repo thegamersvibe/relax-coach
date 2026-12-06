@@ -1,6 +1,10 @@
 package fights
 
-import "github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+import (
+	"slices"
+
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+)
 
 func indexDetail(f model.Fight, p Params) Detail {
 	d := Detail{Timelines: map[string]*Timeline{}, Specs: map[string]string{}}
@@ -36,7 +40,7 @@ func makeDetail(f model.Fight, p Params) Detail {
 	for _, id := range f.BossUnits {
 		boss[id] = true
 	}
-	swings := map[string]int64{}
+	melee := map[string]int64{}
 	var total int64
 	var casts []model.Event
 	for _, e := range f.Events {
@@ -84,6 +88,14 @@ func makeDetail(f model.Fight, p Params) Detail {
 			if tl := d.Timelines[e.Dst.ID]; tl != nil {
 				tl.DamageTaken += amount
 			}
+			// Tank exposure is effective hostile NPC melee to participants only.
+			// Never fold a pet target into its owner, or count source-side duplicates.
+			if e.Stream == model.SwingLanded && d.Timelines[e.Dst.ID] != nil &&
+				creature(e.Src.ID) && e.Src.Flags&0x40 != 0 && !pet(e.Src) &&
+				f.Owners[e.Src.ID] == "" && (!f.Boss || boss[e.Src.ID]) {
+				total += amount
+				melee[e.Dst.ID] += amount
+			}
 		}
 		if e.Kind == model.Heal && e.Amount.Present {
 			over := int64(0)
@@ -100,10 +112,6 @@ func makeDetail(f model.Fight, p Params) Detail {
 				tl.OverhealReceived += over
 			}
 		}
-		if e.Kind == model.Damage && e.Stream == model.SwingLanded && (boss[e.Src.ID] || !f.Boss && creature(e.Src.ID) && !pet(e.Src)) {
-			total++
-			swings[e.Dst.ID]++
-		}
 		if boss[e.InfoUnit] {
 			if e.HP.Present && !dead[e.InfoUnit] {
 				hp[e.InfoUnit] = e.HP
@@ -117,21 +125,15 @@ func makeDetail(f model.Fight, p Params) Detail {
 			dead[e.Dst.ID] = true
 		}
 	}
-	var top int64
-	for _, a := range f.Players {
-		top = max(top, swings[a.ID])
-	}
 	// f shares the map with its caller but never modifies any caller-owned event.
 	for _, a := range f.Players {
-		// A boss without landed boss swings on a player cannot distinguish tanks
-		// from DPS or healers: swings on pets, other NPCs or no target are not
-		// tank evidence. Positive output alone must not turn an unknown tank into DPS.
-		if f.Boss && top == 0 {
-			continue
-		}
 		tl := d.Timelines[a.ID]
-		tank := total > 0 && swings[a.ID] > 0 && float64(swings[a.ID])/float64(total) >= p.TankMinBossSwingShare &&
-			float64(swings[a.ID]) >= float64(top)*p.TankMinTopRatio
+		tank := total > 0 && melee[a.ID] > 0 && float64(melee[a.ID])/float64(total) >= p.TankMinMeleeDamageShare
+		if tank && p.SpecFor != nil {
+			if spec := p.SpecFor(f, a.ID); spec != "" && !slices.Contains(p.TankCapableSpecs, spec) {
+				tank = false
+			}
+		}
 		ratio := float64(tl.DamageDone) * p.HealerMinHealingDamageRatio
 		healer := float64(tl.HealingDone) > ratio
 		if !p.HealerStrictlyGreater {

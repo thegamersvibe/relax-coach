@@ -49,6 +49,34 @@ func TestActiveTimesClockAvailability(t *testing.T) {
 	}
 }
 
+func TestActiveTimesRejectsNonPositiveGCD(t *testing.T) {
+	for _, value := range []int64{0, -1} {
+		for _, energy := range []bool{false, true} {
+			gcd, energyGCD := int64(1500), int64(1000)
+			if energy {
+				energyGCD = value
+			} else {
+				gcd = value
+			}
+			// Hand-built config: no validated snapshot can mask the bad input.
+			c := cfg.Config{Scoring: cfg.Scoring{GCDMs: &gcd, GCDEnergyMs: &energyGCD, ActivityCastCapMs: 10000}}
+			got, err := score.ActiveTimes(fixture("dps"), c)
+			if err == nil || got != nil {
+				t.Fatalf("nonpositive GCD accepted: energy=%v value=%d", energy, value)
+			}
+		}
+	}
+}
+
+func TestActiveTimesRejectsNegativeBossDuration(t *testing.T) {
+	f := fixture("dps")
+	f.DurationMs = model.Some(-1)
+	got, err := score.ActiveTimes(f, config(t))
+	if err != nil || len(got) != 1 || got[f.Players[0].ID].Present {
+		t.Fatal("negative duration became measured zero", err)
+	}
+}
+
 func TestActiveTimesUsesValidatedSnapshot(t *testing.T) {
 	c, err := cfg.Load("../../../../rules/raid")
 	if err != nil {

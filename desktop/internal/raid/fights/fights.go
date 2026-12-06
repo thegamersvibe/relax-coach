@@ -21,17 +21,21 @@ import (
 type Params struct {
 	PullGapMs, TailMs, LowConfidenceFightMs int64
 	ReentryGapMs                            int64
-	TankMinBossSwingShare                   float64
-	TankMinTopRatio                         float64
-	HealerRequiresNotTank                   bool
-	HealerMinHealingDamageRatio             float64
-	HealerStrictlyGreater                   bool
-	BossUnitSelection                       string
-	InstanceKind                            func(instanceID, groupSize int64) (model.RunKind, bool)
-	DetailsFor                              func(model.Fight) bool // nil keeps index only; explicitly select fights for detail
-	BossUnits                               func(encounterID int64) []CreatureSelector
-	Profiles                                []SpecProfile
-	InferSpecs                              func(casts []model.Event, profiles []SpecProfile) map[string]string
+	TankMinMeleeDamageShare                 float64
+	// SpecFor returns a canonical spec id for this participant in this fight;
+	// nil or an empty result means unknown. Callers wire identity separately.
+	SpecFor func(fight model.Fight, playerID string) string
+	// TankCapableSpecs comes from the validated specs.json profile role lists.
+	TankCapableSpecs            []string
+	HealerRequiresNotTank       bool
+	HealerMinHealingDamageRatio float64
+	HealerStrictlyGreater       bool
+	BossUnitSelection           string
+	InstanceKind                func(instanceID, groupSize int64) (model.RunKind, bool)
+	DetailsFor                  func(model.Fight) bool // nil keeps index only; explicitly select fights for detail
+	BossUnits                   func(encounterID int64) []CreatureSelector
+	Profiles                    []SpecProfile
+	InferSpecs                  func(casts []model.Event, profiles []SpecProfile) map[string]string
 	// MaxFightBytes refuses a log when one fight spans more decoded log bytes;
 	// zero means no limit. It bounds the events one fight holds in memory.
 	MaxFightBytes int64
@@ -326,7 +330,7 @@ func validate(p Params) error {
 	if p.PullGapMs < 0 || p.TailMs < 0 || p.LowConfidenceFightMs < 0 || p.ReentryGapMs <= 0 || p.InstanceKind == nil || p.BossUnitSelection != "highest_max_health_damaged_creature" {
 		return errors.New("fights: invalid window, instance classifier or boss selection")
 	}
-	for _, ratio := range []float64{p.TankMinBossSwingShare, p.TankMinTopRatio} {
+	for _, ratio := range []float64{p.TankMinMeleeDamageShare} {
 		if math.IsNaN(ratio) || math.IsInf(ratio, 0) || ratio <= 0 || ratio > 1 {
 			return errors.New("fights: invalid tank ratio")
 		}

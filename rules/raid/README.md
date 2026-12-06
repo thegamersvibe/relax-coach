@@ -80,10 +80,19 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
 - `Scoring.Fights.PullGapMs int64` = 10000; `TailMs int64` = 2500.
 - `Scoring.Confidence.LowConfidenceFightMs int64` = 45000;
   `ShortFightWeight float64` = 0.5 (R7 applies the weight).
-- `Scoring.Fights.TankMinBossSwingShare float64` = 0.15 and
-  `TankMinTopRatio float64` = 0.5: a tank takes **at least** 15% of the boss
-  units' landed swings (not the source-side swing stream) **and** at least half
-  as many as the top taker, so four tanks sharing a boss are all tanks.
+- Scoring 1.6.0 replaces the swing-count and top-recipient rules with
+  `Scoring.Fights.TankMinMeleeDamageShare float64` = 0.20 (validated `0 < x <= 1`).
+  A tank takes **at least** 20% of effective hostile NPC melee damage to fight
+  participants: boss units only on bosses, all hostile NPCs on trash. Subtract
+  overkill; exclude source-side duplicates, spells, misses, pets/guardians,
+  player-owned NPCs and nonparticipant/pet targets. Unknown reaction is not
+  hostile evidence. Without tank evidence, measured DPS/healing still stands.
+- `c.TankCapableSpecs()` derives IDs from the existing sourced `specs.json`
+  profile `roles` lists; no guessed class/spec allowlist. `fights.Params.SpecFor`
+  optionally looks up a participant's spec for that fight. A known spec outside
+  the configured list cannot tank; nil/unknown spec changes nothing. Capability
+  alone never assigns tank. The native and worker adapters leave lookup nil
+  until the separate per-fight identity integration is wired.
 - `ReentryGapMs int64` = 1800000 (30 minutes, unproven: no log yet shows a
   return): a ZONE_CHANGE out of an instance and back into the same instance id
   within this gap, with no other instance in between, continues the run; lines

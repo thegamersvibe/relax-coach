@@ -25,7 +25,7 @@ func TestPartialBossWithoutEndIsExcludedFromNightID(t *testing.T) {
 	cut, _ := mt.Encounter(model.Encounter{ID: 43, Name: "Training Sentinel", InstanceID: model.Some(99), Difficulty: 1, GroupSize: 10}, 121000, 130000)
 	// The second boss has no ENCOUNTER_END: exercise the real producer boundary.
 	p := c.Scoring.Fights
-	built, err := fights.Build([]model.Event{start, end, cut}, fights.Params{PullGapMs: p.PullGapMs, TailMs: p.TailMs, LowConfidenceFightMs: c.Scoring.Confidence.LowConfidenceFightMs, ReentryGapMs: p.ReentryGapMs, TankMinBossSwingShare: p.TankMinBossSwingShare, TankMinTopRatio: p.TankMinTopRatio, HealerRequiresNotTank: p.HealerRequiresNotTank, HealerMinHealingDamageRatio: p.HealerMinHealingDamageRatio, HealerStrictlyGreater: p.HealerStrictlyGreater, BossUnitSelection: p.BossUnitSelection, InstanceKind: c.InstanceKind})
+	built, err := fights.Build([]model.Event{start, end, cut}, fights.Params{PullGapMs: p.PullGapMs, TailMs: p.TailMs, LowConfidenceFightMs: c.Scoring.Confidence.LowConfidenceFightMs, ReentryGapMs: p.ReentryGapMs, TankMinMeleeDamageShare: p.TankMinMeleeDamageShare, HealerRequiresNotTank: p.HealerRequiresNotTank, HealerMinHealingDamageRatio: p.HealerMinHealingDamageRatio, HealerStrictlyGreater: p.HealerStrictlyGreater, BossUnitSelection: p.BossUnitSelection, InstanceKind: c.InstanceKind})
 	if err != nil || len(built.Runs) != 1 || len(built.Runs[0].Fights) != 2 {
 		t.Fatalf("missing-end fixture: %v, runs=%d", err, len(built.Runs))
 	}
@@ -70,7 +70,7 @@ func TestCompleteBossFieldsPresentInGoldenAndWipeOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := fmt.Sprintf("%x", sha256.Sum256(golden)); got != "d6d448b1b6a9864c6956a9c22c56b7b4d09e215c248bff45e9263997fafafee7" {
+	if got := fmt.Sprintf("%x", sha256.Sum256(golden)); got != "86195bb2214031deb64e3d72728709cac9d29b45ed9eb6ece5693e47f5cb8fbc" {
 		t.Fatalf("reviewed golden bytes changed: %s", got)
 	}
 	wipe, err := result.Encode(result.Input{Kind: model.RunRaid, ConfigVersion: "1.5.0", Fights: []model.Fight{{ID: strings.Repeat("c", 64), Boss: true, EncounterID: 42, StartMs: 1000, EndMs: 61000, DurationMs: model.Some(60000), Success: model.Some(0)}}})

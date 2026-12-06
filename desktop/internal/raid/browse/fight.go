@@ -98,7 +98,7 @@ func fight(in Input, doc document, p publishedFight, f model.Fight, roster []mod
 			}
 		}
 	}
-	active, err := score.ActiveTimes(f, in.Config)
+	active, err := in.Activity.measure(f, in.Config, score.ActiveTimes)
 	if err != nil {
 		return nil, nil, fmt.Errorf("browse: %w", err)
 	}

@@ -13,7 +13,10 @@ type Input struct {
 	FormatVersion int
 	// LoadFight replays detached details captured during scoring, one fight at a time.
 	// Nil uses Result.Fights directly. It must return the exact original fight.
-	LoadFight       func(id string) (model.Fight, error)
+	LoadFight func(id string) (model.Fight, error)
+	// Activity shares measured facts between formats of the same immutable input.
+	// Nil measures directly; initialize a fresh cache for each serial build.
+	Activity        ActivityCache
 	Config          cfg.Config // same snapshot used for scoring; supplies activity timing
 	Result          result.Input
 	NightFile       result.File // exact bytes returned by result.Encode for Result

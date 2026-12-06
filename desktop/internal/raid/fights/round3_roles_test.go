@@ -10,7 +10,7 @@ import (
 )
 
 // Boss swings that land only on non-players (a pet, another NPC or an empty
-// target) are no tank evidence: no player may receive any role.
+// target) are no tank evidence: measured DPS/healing must stand.
 func TestBossRolesRequirePlayerSwingEvidence(t *testing.T) {
 	wolf := modeltest.Pet("Invented wolf", alia)
 	lateWolf := modeltest.Pet("Invented late wolf", alia)
@@ -58,7 +58,7 @@ func TestBossRolesRequirePlayerSwingEvidence(t *testing.T) {
 					t.Fatal("fixture lost boss selection, positive output or role evaluation")
 				}
 				if !tc.wantTank {
-					if len(f.Roles) != 0 {
+					if len(f.Roles) != 2 || f.Roles[alia.ID] != "dps" || f.Roles[bram.ID] != "healer" {
 						t.Fatalf("roles=%v: boss swings on no player are not tank evidence", f.Roles)
 					}
 					return

@@ -42,9 +42,9 @@ func TestLateBossSelectionClearsStaleRoles(t *testing.T) {
 	es[3].InfoUnit, es[3].HPMax = giant.ID, model.Some(100)
 	largerHit := modeltest.At(1011).Src(ward).Dst(larger).Damage(7, -1).Build()
 	largerHit.InfoUnit, largerHit.HPMax = larger.ID, model.Some(900)
-	es = append(es[:4], modeltest.At(1010).Src(giant).Dst(alia).Damage(10, -1).Landed().Build(), largerHit, es[4], model.Event{TimeMs: 60000})
+	es = append(es[:4], modeltest.At(1010).Src(giant).Dst(alia).Damage(10, -1).Landed().Build(), modeltest.At(1010).Src(giant).Dst(bram).Damage(10, -1).Landed().Build(), largerHit, es[4], model.Event{TimeMs: 60000})
 	before := only(t, build(t, es, params()))
-	if !reflect.DeepEqual(before.Fights[0].BossUnits, []string{giant.ID}) || before.Fights[0].Roles[alia.ID] != "tank" {
+	if !reflect.DeepEqual(before.Fights[0].BossUnits, []string{giant.ID}) || before.Fights[0].Roles[alia.ID] != "tank" || before.Fights[0].Roles[bram.ID] != "tank" {
 		t.Fatal("fixture did not first assign a tank from the smaller boss")
 	}
 	es = append(es, model.Event{TimeMs: 60001, InfoUnit: ward.ID, InfoOwnerID: cato.ID})
@@ -53,8 +53,8 @@ func TestLateBossSelectionClearsStaleRoles(t *testing.T) {
 	if !reflect.DeepEqual(f.BossUnits, []string{larger.ID}) || f.Owners[ward.ID] != cato.ID || d.Timelines[cato.ID].DamageDone != 7 || !d.RolesComputed {
 		t.Fatal("late ownership did not recompute selected detail")
 	}
-	if len(f.Roles) != 0 {
-		t.Fatal("late boss reselection retained stale roles without new tank evidence")
+	if len(f.Roles) != 2 || f.Roles[alia.ID] != "dps" || f.Roles[cato.ID] != "dps" || f.Roles[bram.ID] != "" {
+		t.Fatal("late boss reselection must clear stale tanks and retain measured DPS")
 	}
 }
 

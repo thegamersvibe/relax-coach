@@ -9,11 +9,14 @@ import (
 )
 
 func TestRolesComputedDistinguishesIndexFromNoEvidence(t *testing.T) {
-	for _, mode := range []string{"nil-index", "rejected-index", "selected-no-evidence", "selected-evidence"} {
+	for _, mode := range []string{"nil-index", "rejected-index", "selected-no-evidence", "selected-output", "selected-evidence"} {
 		t.Run(mode, func(t *testing.T) {
 			p := params()
 			es := boss(7, 1000)
 			selected := strings.HasPrefix(mode, "selected-")
+			if mode == "selected-no-evidence" {
+				es[3].Amount = model.Some(0)
+			}
 			if mode == "nil-index" {
 				p.DetailsFor = nil
 			} else {
@@ -27,7 +30,7 @@ func TestRolesComputedDistinguishesIndexFromNoEvidence(t *testing.T) {
 			if r.Details[0].RolesComputed != selected {
 				t.Fatalf("mode=%s: roles-computed must distinguish index from missing evidence", mode)
 			}
-			if (len(r.Fights[0].Roles) > 0) != (mode == "selected-evidence") {
+			if (len(r.Fights[0].Roles) > 0) != (mode == "selected-evidence" || mode == "selected-output") {
 				t.Fatal("computed status invented roles or suppressed known roles")
 			}
 		})
