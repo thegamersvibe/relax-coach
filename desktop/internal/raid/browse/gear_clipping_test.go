@@ -2,9 +2,11 @@ package browse
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
@@ -18,10 +20,12 @@ func TestGearClippedPackReviewRegressions(t *testing.T) {
 		badID      bool
 		wantGear   int
 		wantSlots  int
+		truncated  bool
 	}{
-		{"empty-then-18", 0, false, 0, 0},
-		{"17-then-18-all-differ", 17, false, 17, 17},
-		{"item-id-above-limit", 18, true, 17, 17},
+		{"empty-then-18", 0, false, 0, 0, true},
+		{"17-then-18-all-differ", 17, false, 17, 17, true},
+		{"item-id-above-limit", 18, true, 17, 17, true},
+		{"18-then-18-all-differ", 18, false, 18, 18, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			in := sample(t)
@@ -57,12 +61,16 @@ func TestGearClippedPackReviewRegressions(t *testing.T) {
 					Gear    []any
 					Changes []struct{ Slots []int }
 				}
+				Truncated *bool `json:"truncated"`
 			}
 			if err := json.Unmarshal(pack.Parts[len(pack.Parts)-1].JSON, &value); err != nil {
 				t.Fatal(err)
 			}
 			if len(value.Players) != 1 || len(value.Players[0].Gear) != tc.wantGear {
 				t.Fatal("wrong retained gear count")
+			}
+			if tc.truncated != (value.Truncated != nil) || (value.Truncated != nil && !*value.Truncated) {
+				t.Fatalf("truncated = %v, want present=%t", value.Truncated, tc.truncated)
 			}
 			changes := value.Players[0].Changes
 			if tc.wantSlots == 0 {
@@ -86,6 +94,9 @@ func TestGearClippedPackReviewRegressions(t *testing.T) {
 				out, err := exec.Command("node", "testdata/validate-site.mjs", root, dir, "gear").CombinedOutput()
 				if err != nil {
 					t.Fatalf("clipped gear site schema: %v\n%s", err, out)
+				}
+				if want := fmt.Sprintf("truncated=%t", tc.truncated); !strings.Contains(string(out), want) {
+					t.Fatalf("live reader did not report %s:\n%s", want, out)
 				}
 				t.Log(string(out))
 			} else {

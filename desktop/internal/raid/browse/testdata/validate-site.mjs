@@ -29,8 +29,9 @@ if (extraKind === 'gear') {
   const part = manifest.fights.length + 1 + manifest.extras.indexOf(extras[0]);
   const value = JSON.parse(read(String(part).padStart(3, '0') + '.json'));
   parseGear(value, night);
-  // The paired #15 schema is strict: a flag requires a separate site change.
-  assert.throws(() => GearSchema.parse({ ...value, truncated: true }));
-  console.log('validated clipped gear; truncated field rejected');
+  // Site #20 admits the optional flag; the schema stays strict for other keys.
+  GearSchema.parse({ ...value, truncated: true });
+  assert.throws(() => GearSchema.parse({ ...value, unexpected: true }));
+  console.log(`validated gear; truncated=${value.truncated === true}`);
 }
 console.log(`validated format=${manifest.formatVersion} objects=${objects.length} fights=${manifest.fights.length}`);

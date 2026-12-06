@@ -113,9 +113,9 @@ entries; drop out-of-range items individually, without clamping their values.
 Retained gear positions are compacted to the site's contiguous list contract.
 Changed slots are sorted and clipped to the first retained gear-list length,
 prioritizing its slots; this also bounds them to 40. Empty changes are omitted
-unless talents changed. Site #15 rejects a `truncated` field, so clipped extras
-omit that field and emit one payload-free log line instead. A tiny site follow-up
-must admit the optional flag and add a display note before the app can emit it.
+unless talents changed. Any clip sets the optional `truncated: true` flag that
+site #20 admits and discloses, and logs one payload-free line; unclipped output
+omits the flag.
 
 ## Death selection and current format limitations
 

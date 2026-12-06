@@ -88,12 +88,14 @@ func (GearExtra) Write(night Night, fights []model.Fight) ([]ExtraObject, error)
 	if len(players) == 0 {
 		return nil, nil
 	}
+	value := map[string]any{"kind": "gear", "players": players}
 	if truncated {
-		// Site #15 uses a strict object without a truncated field. Keep the
-		// payload compatible until the site explicitly admits that flag.
+		// Site #20 admits the optional flag and shows a note; set it only for a
+		// real clip so unclipped output keeps the original shape.
+		value["truncated"] = true
 		log.Print("browse: gear extra clipped to site limits")
 	}
-	return []ExtraObject{{Value: map[string]any{"kind": "gear", "players": players}}}, nil
+	return []ExtraObject{{Value: value}}, nil
 }
 
 // clipGearSnapshot projects borrowed data without mutating it. Invalid items

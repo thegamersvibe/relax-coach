@@ -75,8 +75,8 @@ func TestGearWriterCapsFirstAndLaterSnapshots(t *testing.T) {
 					if !bytes.Equal(before, testGearJSON(t, f)) {
 						t.Fatal("clipping mutated borrowed snapshot")
 					}
-					if _, ok := out[0].Value["truncated"]; ok {
-						t.Fatal("site #15 rejects the truncated field")
+					if flag, ok := out[0].Value["truncated"]; ok != (count > tc.cap) || (ok && flag != true) {
+						t.Fatalf("truncated = %v (present %t), want true only when clipped", flag, ok)
 					}
 					if clipped := strings.Count(logs.String(), "gear extra clipped"); (count > tc.cap && clipped != 1) || (count == tc.cap && clipped != 0) {
 						t.Fatalf("clipping diagnostic count = %d", clipped)
@@ -143,5 +143,52 @@ func TestGearCountSchemaBoundaries(t *testing.T) {
 		if err := validateWire("gearLimits", value); err == nil {
 			t.Fatalf("%s over cap accepted", key)
 		}
+	}
+}
+
+// A dropped gear extra logs only the fixed kind line, never the writer's error
+// text (which may echo provider or log input), and leaves the base pack intact.
+func TestGearWriterFailureLogsOnlyPayloadFreeLine(t *testing.T) {
+	const detail = "Synthetic raw detail 7341"
+	for _, tc := range []struct {
+		name   string
+		writer Extra
+		bad    bool
+		hidden string
+	}{
+		{"synthetic-error", extraFunc{kind: "gear", write: func(Night, []model.Fight) ([]ExtraObject, error) {
+			return []ExtraObject{{Value: map[string]any{"kind": "gear", "players": []any{}}}}, fmt.Errorf("provider said %s", detail)
+		}}, false, detail},
+		{"real-writer-error", GearExtra{}, true, "invalid gear talent value"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			in := sample(t)
+			if tc.bad {
+				in.Result.Fights[0].Combatants = []model.Combatant{{PlayerID: in.Result.Roster[0].ID, Talents: [][3]int64{{maxSafe + 1, 0, 0}}}}
+			}
+			base, err := Encode(in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := tc.writer.Write(Night{Players: in.Result.Roster}, in.Result.Fights); err == nil || !strings.Contains(err.Error(), tc.hidden) {
+				t.Fatalf("writer error %v does not carry the probed text", err)
+			}
+			var r Registry
+			if err := r.Register(tc.writer); err != nil {
+				t.Fatal(err)
+			}
+			var logs bytes.Buffer
+			oldOut, oldFlags := log.Writer(), log.Flags()
+			log.SetOutput(&logs)
+			log.SetFlags(0)
+			defer func() { log.SetOutput(oldOut); log.SetFlags(oldFlags) }()
+			pack, err := r.Encode(in)
+			if err != nil || !reflect.DeepEqual(pack, base) {
+				t.Fatalf("dropped gear extra changed the base pack: %v", err)
+			}
+			if got := logs.String(); got != "browse: gear extra omitted after writer failure\n" || strings.Contains(got, tc.hidden) {
+				t.Fatalf("writer failure log = %q, want only the payload-free line", got)
+			}
+		})
 	}
 }
