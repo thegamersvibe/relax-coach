@@ -1,4 +1,29 @@
 {
+  "gearLimits": {
+    "kind": "object",
+    "fields": {
+      "talents": {
+        "kind": "integer",
+        "max": 200
+      },
+      "gear": {
+        "kind": "integer",
+        "max": 40
+      },
+      "slots": {
+        "kind": "integer",
+        "max": 40
+      },
+      "itemId": {
+        "kind": "integer",
+        "max": 1000000
+      },
+      "itemLevel": {
+        "kind": "integer",
+        "max": 1000
+      }
+    }
+  },
   "integer": {
     "kind": "integer"
   },

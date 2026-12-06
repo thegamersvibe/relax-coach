@@ -38,7 +38,7 @@ There is no filesystem, network, UI, upload queue or registration side effect.
 
 Before canonical encoding, `schema.go` checks each base summary, fight slice,
 browse index and manifest against `schema.json`. This field-by-field mirror is
-pinned to site PR #10 commit `dd00843bf53603cf18a1fe0af9dec5772ba0c8a8`
+pinned to site main `499355f3e4469b38c705b15120804de43b05718c`
 (`browsePack.ts`, `raidLogManifest.ts`, `nightVocabulary.ts`). Input checks also
 bound clocks before subtraction and amounts before aggregation. Any violation
 returns a zero pack and `ErrSchema` naming the field; no invalid number is clamped
@@ -56,7 +56,7 @@ Default `go test` needs neither Node nor a site checkout. The checked-in
 `testdata/site-schema.snapshot.json` is generated from the pinned site's actual
 Zod schemas, independently of `schema.json`; it records the source commit, source
 SHA-256 hashes and locked Zod version. `TestSiteSchemaSnapshotMatchesEncoder` and
-`TestSiteSchemaMirror` compare all 143 schema nodes (65 numeric paths), exact
+`TestSiteSchemaMirror` compare base schemas and the enabled extra count projections, exact
 fields, enums, text/array bounds, patterns and optional/nullable flags with the
 encoder. A disagreement fails, rather than silently skipping the reader check.
 
@@ -71,11 +71,22 @@ pack fixtures, only when intended, from `desktop`:
 go test ./internal/raid/browse -run '^TestSchemaPackFixtures$' -update-browse-schema-fixtures
 ```
 
-To regenerate the **site limits snapshot**, use Node 26 and a site checkout with
-its locked dependencies already installed. From `desktop`:
+The snapshot is pinned to site main `499355f3e4469b38c705b15120804de43b05718c`
+(the squash merge of site #14), which contains the gear reader (#15), its
+optional `truncated` flag (#20), and the positions (#13) and auras (#14) readers.
+Later site main adds reader fields for the 1.9.4 identity/coverage extension
+(site #22) to the base browse schema; the app mirror does not carry them yet,
+so the pin stays before that change. The pinned commit carries the gear,
+positions and auras count projections; `siteExtraProjections` lists them, and a
+listed root is compared exactly once its writer's mirror is in `schema.json`
+(skipped and logged before then). Any other site root must match the encoder.
+To repin, regenerate from the **site main commit containing the paired squash
+merge**, never a superseded branch hash. Use Node 26 and a read-only site checkout
+with its locked dependencies installed. From `desktop`, set `SITE_COMMIT` to that
+full main commit, then update the expected provenance in `site_snapshot_test.go`:
 
 ```sh
-node internal/raid/browse/testdata/snapshot-site-schema.mjs "$SITE_CHECKOUT" dd00843bf53603cf18a1fe0af9dec5772ba0c8a8 > internal/raid/browse/testdata/site-schema.snapshot.json
+node internal/raid/browse/testdata/snapshot-site-schema.mjs "$SITE_CHECKOUT" "${SITE_COMMIT:?Set the merged site main commit}" > internal/raid/browse/testdata/site-schema.snapshot.json
 go test ./internal/raid/browse -run '^TestSiteSchemaSnapshotMatchesEncoder$'
 ```
 
@@ -87,7 +98,24 @@ The snapshot captures field shape/limits, **not** custom Zod refinements or
 a read-only tree of the pinned source with its existing Zod dependency to run
 those real-reader checks as well. Without it, tests log the live-reader skip and
 still perform the snapshot checks. Extra payload semantics remain the individual
-extension writer's responsibility; base objects and extra descriptors are covered.
+extension writer's responsibility; base objects, descriptors and the real Zod
+`*LimitsSchema` count/scalar projections are covered. The generator discovers
+those projections from the pinned commit. The gear writer uses the mirrored
+`schema.json` limits when projecting snapshots; dynamic limits are applied separately.
+
+Gear allows 200 talent triples, 40 gear entries, at most 40 changed slots and no
+more changed slots than the first snapshot's gear-list length. Item IDs must be
+0..1,000,000 and item levels 0..1,000. These are defensive format ceilings with
+headroom for custom items, not claims about equipped slots or talent meanings.
+Every snapshot is clipped before comparison, including later snapshots omitted
+from the payload. Keep the earliest 200 talent triples and earliest 40 valid gear
+entries; drop out-of-range items individually, without clamping their values.
+Retained gear positions are compacted to the site's contiguous list contract.
+Changed slots are sorted and clipped to the first retained gear-list length,
+prioritizing its slots; this also bounds them to 40. Empty changes are omitted
+unless talents changed. Any clip sets the optional `truncated: true` flag that
+site #20 admits and discloses, and logs one payload-free line; unclipped output
+omits the flag.
 
 ## Death selection and current format limitations
 
@@ -138,6 +166,10 @@ can live in its own Go file; no shared dispatch switch needs editing.
 Registration is synchronized and Encode takes a fixed registration snapshot.
 Writers must be deterministic, read-only and concurrency-safe. The events are
 borrowed, not deep-copied; the writer must not retain/mutate them.
+A writer error drops only that writer's extra, including any partial objects it
+returned; the base pack and other writers continue unchanged. This is handled
+once in `appendExtras`. Invalid returned descriptors and pack budget violations
+still fail atomically rather than publishing an invalid pack.
 
 **All newly written packs use format 2**, including the browse/fight payloads.
 No emitted extras produces `extras: []`, including registered writers returning no
@@ -184,6 +216,8 @@ manifest, semantic slices, cross-references, paths, sizes and gzip hashes.
 `BROWSE_SITE_V2=1` also checks the extra envelope. `TestFortyPlayerSizes` checks
 its whole generated pack against the snapshot and, when configured, the real
 reader. No npm install or new dependency is needed for the default tests.
+`TestGearClippedPackReviewRegressions` also checks the three r1 boundary packs
+against the real gear schema when `BROWSE_SITE_ROOT` points to site #15.
 
 `BROWSE_PACK_OUT` optionally exports test packs under `r10`, `r10-v2` and
 `forty-player`; `TestTailDeathSitePack` exports `tail-death`. Physical fixture names use numeric parts for Windows portability;
