@@ -26,7 +26,9 @@ try {
   mkdirSync(join(dir, 'node_modules'));
   symlinkSync(resolve(require.resolve('zod/package.json'), '..'), join(dir, 'node_modules/zod'), 'dir');
   const sourceSHA256 = {};
-  for (const name of ['browsePack.ts', 'raidLogManifest.ts', 'nightVocabulary.ts']) {
+  // Later site commits import scoreCoverage.ts from browsePack.ts; copy it when present.
+  const optional = git('ls-tree', '--name-only', commit, 'src/lib/companion/scoreCoverage.ts').toString().trim() ? ['scoreCoverage.ts'] : [];
+  for (const name of ['browsePack.ts', 'raidLogManifest.ts', 'nightVocabulary.ts', ...optional]) {
     const path = `src/lib/companion/${name}`, raw = source(path);
     sourceSHA256[path] = createHash('sha256').update(raw).digest('hex');
     writeFileSync(join(dir, name), raw);
