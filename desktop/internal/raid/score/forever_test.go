@@ -91,7 +91,7 @@ func TestForeverFallbacks(t *testing.T) {
 			case "zero median":
 				c.Forever.Cells[0].Median = 0
 			case "threshold":
-				c.Forever.MinEntries = 16
+				c.Scoring.ForeverBaseline.MinEntries = 16
 			}
 			got := score.Score([]model.Fight{f}, nil, nil, c)
 			c.Forever = nil

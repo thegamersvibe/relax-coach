@@ -1,6 +1,7 @@
 package score
 
 import (
+	"math"
 	"math/big"
 	"strconv"
 	"strings"
@@ -11,7 +12,8 @@ import (
 )
 
 func foreverOutput(f model.Fight, v *playerView, c cfg.Config) (partResult, bool) {
-	if !f.Boss {
+	// The snapshot's population is kills, never wipes or unknown outcomes.
+	if !f.Boss || f.Success != model.Some(1) {
 		return partResult{}, false
 	}
 	metric := "dps"
@@ -29,7 +31,17 @@ func foreverOutput(f model.Fight, v *playerView, c cfg.Config) (partResult, bool
 	rate := div(mul(integer(total), integer(int64(time.Second/time.Millisecond))), integer(ms))
 	base := decimal(cell.Median)
 	value := ratioPoints(div(rate, base), c)
-	counts := map[string]int64{"compared_total": total, "compared_ms": ms, "baseline_median_num": base.Num().Int64(), "baseline_median_den": base.Denom().Int64()}
+	counts := map[string]int64{"compared_total": total, "compared_ms": ms}
+	// The positive median remains exact for scoring. Evidence is int64-only;
+	// saturate oversized components and mark them rather than silently wrapping.
+	for key, component := range map[string]*big.Int{"baseline_median_num": base.Num(), "baseline_median_den": base.Denom()} {
+		if component.IsInt64() {
+			counts[key] = component.Int64()
+		} else {
+			counts[key] = math.MaxInt64
+			counts[key+"_saturated"] = 1
+		}
+	}
 	p := makePartExact("output", []measure{{"forever_" + metric, value}}, map[string]*big.Rat{"forever_" + metric: integer(100)}, counts, c)
 	if !p.Tenths.Present {
 		return partResult{}, false
@@ -43,13 +55,16 @@ func foreverOutput(f model.Fight, v *playerView, c cfg.Config) (partResult, bool
 // foreverCompared is deliberately separate from role scoring. Standard damage
 // includes adds; time is the whole fight, not alive/active time. End at the
 // mapped boss's real death LINE, retaining the opening event and killing hit.
-// Without a death line (e.g. a wipe), use the complete encounter's duration.
+// Search only this fight's retained lines, up to one second after ENCOUNTER_END
+// (EndMs), independently of the server duration. Without an eligible death line,
+// use the complete encounter's duration for both the numerator and denominator.
 func foreverCompared(f model.Fight, id string, bossID int64, metric string) (int64, int64) {
 	events := ordered(f.Events)
 	end := f.StartMs + f.DurationMs.V
+	deathLimit := f.EndMs + int64(time.Second/time.Millisecond)
 	last := len(events)
 	for i, e := range events {
-		if e.TimeMs < f.StartMs || e.TimeMs > end || !e.IsDeath() {
+		if e.TimeMs < f.StartMs || e.TimeMs > deathLimit || !e.IsDeath() {
 			continue
 		}
 		pieces := strings.Split(e.Dst.ID, "-")

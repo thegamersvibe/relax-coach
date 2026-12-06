@@ -25,18 +25,21 @@ type ForeverPolicy struct {
 // ErrForeverBaseline identifies a refused optional snapshot; only absence is benign.
 var ErrForeverBaseline = errors.New("baseline-forever.json")
 
+// ErrForeverSnapshotThreshold refuses a snapshot that tries to set the entry
+// threshold: scoring.json forever_baseline.min_entries alone owns it.
+var ErrForeverSnapshotThreshold = errors.New("min_entries: refused in the snapshot; scoring.json forever_baseline.min_entries owns the threshold")
+
 // ForeverBaseline is a private, dated Statistics snapshot, never an embedded rule.
 // Early manual exports carry their date in source.fetchedUtc and omit build.
 // An omitted build remains unknown; it is not inferred from the combat log.
 type ForeverBaseline struct {
-	Schema     int           `json:"schema"`
-	Version    string        `json:"version"`
-	Source     ForeverSource `json:"source"`
-	Date       string        `json:"date,omitempty"`
-	Build      string        `json:"build,omitempty"`
-	MinEntries int           `json:"min_entries,omitempty"`
-	Bosses     []ForeverBoss `json:"bosses"`
-	Cells      []ForeverCell `json:"cells"`
+	Schema  int           `json:"schema"`
+	Version string        `json:"version"`
+	Source  ForeverSource `json:"source"`
+	Date    string        `json:"date,omitempty"`
+	Build   string        `json:"build,omitempty"`
+	Bosses  []ForeverBoss `json:"bosses"`
+	Cells   []ForeverCell `json:"cells"`
 }
 type ForeverSource struct {
 	Name       string         `json:"name"`
@@ -111,6 +114,12 @@ func decodeForever(raw []byte, c *Config) (*ForeverBaseline, error) {
 	if _, err := d.Token(); err != io.EOF {
 		return nil, fmt.Errorf("$: expected exactly one JSON value")
 	}
+	var root map[string]json.RawMessage
+	if json.Unmarshal(raw, &root) == nil {
+		if _, ok := root["min_entries"]; ok {
+			return nil, ErrForeverSnapshotThreshold
+		}
+	}
 	if err := requiredShape(raw, reflect.TypeOf(ForeverBaseline{}), "$"); err != nil {
 		return nil, err
 	}
@@ -126,7 +135,7 @@ func decodeForever(raw []byte, c *Config) (*ForeverBaseline, error) {
 	if c.Scoring.ForeverBaseline == nil {
 		return nil, fmt.Errorf("forever_baseline: policy not configured")
 	}
-	b := ForeverBaseline{MinEntries: c.Scoring.ForeverBaseline.MinEntries}
+	var b ForeverBaseline
 	if err := json.Unmarshal(raw, &b); err != nil {
 		return nil, err
 	}
@@ -151,9 +160,6 @@ func decodeForever(raw []byte, c *Config) (*ForeverBaseline, error) {
 	}
 	if b.Build != "" && !regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$`).MatchString(b.Build) {
 		return nil, fmt.Errorf("build: expected client version.build")
-	}
-	if b.MinEntries < 1 {
-		return nil, fmt.Errorf("min_entries: must be positive")
 	}
 	if b.Source.Name != "Forever Logs" || (b.Source.URL != "https://foreverlogs.gg" && !strings.HasPrefix(b.Source.URL, "https://foreverlogs.gg/")) {
 		return nil, fmt.Errorf("source: expected Forever Logs attribution")
@@ -239,7 +245,7 @@ func (c *Config) ForeverCell(encounter int64, profile, metric string) (ForeverCe
 		return ForeverCell{}, "", false
 	}
 	for _, v := range b.Cells {
-		if v.BossID == boss && v.Metric == metric && v.Profile != nil && *v.Profile == profile && v.Entries >= int64(b.MinEntries) && v.Median > 0 {
+		if v.BossID == boss && v.Metric == metric && v.Profile != nil && *v.Profile == profile && v.Entries >= int64(c.Scoring.ForeverBaseline.MinEntries) && v.Median > 0 {
 			v.Profile = copyPointer(v.Profile)
 			return v, b.Date, true
 		}

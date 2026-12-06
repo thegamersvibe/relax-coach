@@ -33,7 +33,7 @@ func TestForeverLoadAndMissing(t *testing.T) {
 	if !ok || cell.Median != 200 || cell.Entries != 15 || date != "2026-01-02" {
 		t.Fatalf("cell=%+v date=%q ok=%v", cell, date, ok)
 	}
-	if c.Forever.MinEntries != 15 || c.Forever.Build != "1.2.3.45678" {
+	if c.Scoring.ForeverBaseline.MinEntries != 15 || c.Forever.Build != "1.2.3.45678" {
 		t.Fatal("default or build lost")
 	}
 	delete(files, "baseline-forever.json")
@@ -188,9 +188,13 @@ func TestForeverLookupOwnershipAndRawExport(t *testing.T) {
 	if _, _, ok := c.ForeverCell(3062, "WARRIOR.fury", "dps"); !ok {
 		t.Fatal("lookup alias")
 	}
-	v["min_entries"] = 16
-	b, _ = json.Marshal(v)
-	files["baseline-forever.json"].Data = b
+	var scoring map[string]any
+	if err := json.Unmarshal(files["scoring.json"].Data, &scoring); err != nil {
+		t.Fatal(err)
+	}
+	scoring["forever_baseline"].(map[string]any)["min_entries"] = 16
+	b, _ = json.Marshal(scoring)
+	files["scoring.json"].Data = b
 	next, err := cfg.LoadFS(files)
 	if err != nil {
 		t.Fatal(err)

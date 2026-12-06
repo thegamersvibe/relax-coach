@@ -1106,8 +1106,8 @@
   },
   {
     "file": "desktop/internal/raid/cfg/forever.go",
-    "old": "v.Entries >= int64(b.MinEntries)",
-    "new": "v.Entries > int64(b.MinEntries)",
+    "old": "v.Entries >= int64(c.Scoring.ForeverBaseline.MinEntries)",
+    "new": "v.Entries > int64(c.Scoring.ForeverBaseline.MinEntries)",
     "killed_by": "TestForeverLoadAndMissing"
   },
   {
@@ -1121,5 +1121,82 @@
     "old": "slices.Contains(c.Scoring.ForeverBaseline.ExcludedEncounters, encounter)",
     "new": "false",
     "killed_by": "TestForeverLookupOwnershipAndRawExport"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if c.Scoring.ForeverBaseline == nil {\n\t\treturn nil, fmt.Errorf",
+    "new": "if false {\n\t\treturn nil, fmt.Errorf",
+    "killed_by": "TestForeverSnapshotNeedsConfiguredPolicy",
+    "rule": "Forever r1: no_policy_ok"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if b.Schema != 1 {",
+    "new": "if false {",
+    "killed_by": "TestForeverLoaderRefusalGuards",
+    "rule": "Forever r1: schema_any"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if b.Source.Name != \"Forever Logs\" || (",
+    "new": "if false && (",
+    "killed_by": "TestForeverLoaderRefusalGuards",
+    "rule": "Forever r1: source_any"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if b.Source.Filters.DamageMode != \"standard\" {",
+    "new": "if false {",
+    "killed_by": "TestForeverLoaderRefusalGuards",
+    "rule": "Forever r1: damage_mode_any"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "v.BossID <= 0 || bosses[v.BossID] ||",
+    "new": "v.BossID <= 0 ||",
+    "killed_by": "TestForeverLoaderRefusalGuards",
+    "rule": "Forever r1: dup_boss_ok"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if id <= 0 || encounters[id] && !slices.Contains(c.Scoring.ForeverBaseline.ExcludedEncounters, id) {",
+    "new": "if id <= 0 {",
+    "killed_by": "TestForeverLoaderRefusalGuards",
+    "rule": "Forever r1: ambiguous_enc_ok"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if !bosses[v.BossID] {",
+    "new": "if false {",
+    "killed_by": "TestForeverLoaderRefusalGuards",
+    "rule": "Forever r1: unknown_boss_cell_ok"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "|| v.P75 < v.Median {",
+    "new": "|| false {",
+    "killed_by": "TestForeverLoaderRefusalGuards",
+    "rule": "Forever r1: p75_lt_median_ok"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "\t\tif seen[key] {\n\t\t\treturn nil, fmt.Errorf(\"cells[%d]: duplicate cell\", i)\n\t\t}\n",
+    "new": "",
+    "killed_by": "TestForeverLoaderRefusalGuards",
+    "rule": "Forever r1: dup_cell_ok"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "\t\t\tif seen[key] {\n\t\t\t\treturn nil, fmt.Errorf(\"cells[%d].profile: duplicate mapped cell\", i)\n\t\t\t}\n",
+    "new": "",
+    "killed_by": "TestForeverLoaderRefusalGuards",
+    "rule": "Forever r1: dup_profile_ok"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "\t\tif _, ok := root[\"min_entries\"]; ok {\n\t\t\treturn nil, ErrForeverSnapshotThreshold\n\t\t}\n",
+    "new": "\t\t_ = root\n",
+    "killed_by": "TestForeverSnapshotCannotSetThreshold",
+    "rule": "Forever r1: snapshot_threshold_generic_refusal"
   }
 ]

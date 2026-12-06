@@ -81,8 +81,9 @@ means unknown, never a guess from the log or talent catalogue. Explicit empty
 or null values are refused. Both forms use the same strict loader.
 
 `scoring.json.forever_baseline` holds the default `min_entries: 15` and
-`excluded_encounters: [3063]`. An optional positive snapshot `min_entries`
-overrides the default. Older rule sets without the policy still load when the
+`excluded_encounters: [3063]`. The configuration alone owns the threshold; a
+snapshot `min_entries` key is refused with a named error, even if its value
+matches or raises the configured minimum. Older rule sets without the policy still load when the
 snapshot is absent; they refuse a supplied external snapshot until configured.
 
 ## Scoring
@@ -90,6 +91,8 @@ snapshot is absent; they refuse a supplied external snapshot until configured.
 - Use the fight's resolved `Specs[playerID]`, never a night-wide consensus.
 - Map encounter ID through `bosses`, then profile through `cells`.
 - DPS and tank roles use `dps`; healers use `hps`.
+- External cells apply only to confirmed boss kills. Wipes and unknown outcomes
+  keep the role baseline, including short wipes.
 - A usable cell at the configured entry threshold replaces the **entire output
   part** with compared-per-second / cell median through the existing
   `ratio_points` curve and rounding. Healer output on this path is HPS, not the
@@ -108,10 +111,20 @@ boss's real death **line** (including the killing hit, excluding later lines at
 the same timestamp), removes overkill, credits pets to their player owner,
 excludes friendly targets, and counts standard damage to adds as well as the
 boss. Healing removes overheal and never adds absorbs. Only the landed swing
-stream contributes. The denominator is whole fight length, not alive time. If
-there is no boss death line, a complete encounter uses its logged duration.
+stream contributes. The search stays inside the fight's retained event lines
+and accepts a death no later than one second after the timestamped
+`ENCOUNTER_END` (inclusive); it also accepts deaths before that end. The server's
+reported duration does not limit this search. The denominator is whole fight
+length, not alive time. If there is no boss death in that window, the comparison
+uses the logged duration for both the damage/healing window and denominator.
 These rules do not change the existing role output, browsing totals or other
 parts. Counting the opening event intentionally differs from Forever Logs.
+
+The score uses the exact rational median. If its numerator or denominator
+exceeds the int64 evidence representation, that component saturates at int64
+maximum and a corresponding `baseline_median_num_saturated` or
+`baseline_median_den_saturated` counter is set to 1. Unmarked components remain
+exact; a marked pair must not be interpreted as the exact scoring median.
 
 ## Night/pack reader contract
 
