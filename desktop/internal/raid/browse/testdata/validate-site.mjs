@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
-const [root, dir] = process.argv.slice(2);
+const [root, dir, extraKind] = process.argv.slice(2);
 const load = (name) => import(pathToFileURL(resolve(root, 'src/lib/companion', name)).href);
 const { PackManifestSchema, packObjects } = await load('raidLogManifest.ts');
 const { parseBrowse, parseFight } = await load('browsePack.ts');
@@ -21,5 +21,17 @@ for (let i = 0; i < objects.length; i++) {
   assert.equal(compressed.length, objects[i].bytes);
   assert.equal(createHash('sha256').update(compressed).digest('hex'), objects[i].sha256);
   if (i > 0 && i <= manifest.fights.length) parseFight(JSON.parse(raw), night, manifest.fights[i - 1].id);
+}
+if (extraKind === 'gear') {
+  const { parseGear, GearSchema } = await load('extras/gear.ts');
+  const extras = manifest.extras.filter((e) => e.kind === 'gear');
+  assert.equal(extras.length, 1);
+  const part = manifest.fights.length + 1 + manifest.extras.indexOf(extras[0]);
+  const value = JSON.parse(read(String(part).padStart(3, '0') + '.json'));
+  parseGear(value, night);
+  // Site #20 admits the optional flag; the schema stays strict for other keys.
+  GearSchema.parse({ ...value, truncated: true });
+  assert.throws(() => GearSchema.parse({ ...value, unexpected: true }));
+  console.log(`validated gear; truncated=${value.truncated === true}`);
 }
 console.log(`validated format=${manifest.formatVersion} objects=${objects.length} fights=${manifest.fights.length}`);

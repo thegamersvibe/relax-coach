@@ -19,6 +19,7 @@ type Night struct {
 // Extra is implemented by the events, auras, positions and gear lanes. Write must
 // be deterministic and read-only, and safe for concurrent Encode calls. Fights
 // are in night-file order, including pulls whose base slice was not selected.
+// A Write error omits this lane (including partial results), not the whole pack.
 type Extra interface {
 	Kind() string
 	Write(night Night, fights []model.Fight) ([]ExtraObject, error)
@@ -97,14 +98,17 @@ func appendExtras(out *Pack, in Input, doc document, roster []model.Actor, byID 
 		fights = append(fights, byID[f.ID])
 		order[f.ID] = i + 1
 	}
+	night := Night{ID: doc.NightID, Revision: doc.ContentHash, Players: roster}
 	for _, writer := range extras {
+		// A writer is one optional transaction on a candidate copy. On failure the
+		// candidate, including any already-built prefix, is discarded: base and
+		// other-lane bytes stay unchanged, and no payload or error text is logged.
 		candidate := *out
 		candidate.Parts = append([]Part(nil), out.Parts...)
 		candidate.Manifest.Extras = append([]ExtraDigest{}, out.Manifest.Extras...)
-		if err := appendExtraWriter(&candidate, doc, roster, fights, order, writer, bounds); err != nil {
-			// Do not leak writer diagnostics or identifiers into logs. Failed kinds
-			// are optional: retain the base and every other successful writer.
-			log.Printf("browse: %s extras omitted (writer or payload invalid)", writer.kind)
+		if err := appendExtra(&candidate, night, fights, doc, order, writer, bounds); err != nil {
+			// One fixed wording for Write errors and contract refusals alike.
+			log.Printf("browse: %s extra omitted after writer failure", writer.kind)
 			continue
 		}
 		*out = candidate
@@ -112,8 +116,8 @@ func appendExtras(out *Pack, in Input, doc document, roster []model.Actor, byID 
 	return nil
 }
 
-func appendExtraWriter(out *Pack, doc document, roster []model.Actor, fights []model.Fight, order map[string]int, writer registeredExtra, bounds budgets) error {
-	objects, err := writer.writer.Write(Night{ID: doc.NightID, Revision: doc.ContentHash, Players: roster}, fights)
+func appendExtra(out *Pack, night Night, fights []model.Fight, doc document, order map[string]int, writer registeredExtra, bounds budgets) error {
+	objects, err := writer.writer.Write(night, fights)
 	if err != nil {
 		return fmt.Errorf("browse: %s writer failed: %w", writer.kind, err)
 	}

@@ -10,6 +10,11 @@ import (
 
 const maxSafe = math.MaxInt64 >> 10
 
+// validatePositionCounts checks the retained output against the site's projection.
+func validatePositionCounts(pets, bosses, enemies, deaths, steps, points int) error {
+	return validateWire("positionsLimits", object{"pets": pets, "bosses": bosses, "enemies": enemies, "deaths": deaths, "steps": steps, "points": points})
+}
+
 // Count the actual output, including derived coverage, before publishing it.
 func validateAuraCounts(spells, players, enemies, consumables, raidBuffs []any) error {
 	playerAuras, enemyAuras, auraIntervals, totalAuras, totalIntervals, missing := 0, 0, 0, 0, 0, 0
