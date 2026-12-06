@@ -106,10 +106,13 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   and `DRUID.bear` (feral tank). Arms, fury, retribution and DPS-first feral are
   not primary tanks. Sources: profile class-study references in
   `warrior-rogue.md`, `paladin-shaman.md` and `priest-druid.md`.
-- `fights.Params.SpecFor` optionally looks up a fight-local spec. A known spec
-  outside that primary-tank list forbids measured tank eligibility; nil/unknown
-  leaves it unchanged. Spec alone never assigns tank. Native and worker lookups
-  remain nil until the separate per-fight identity integration is wired.
+- `fights.Params.SpecFor` looks up a fight-local spec. A known spec outside
+  that primary-tank list forbids measured tank eligibility; nil/unknown leaves
+  it unchanged. Spec alone never assigns tank. Native and worker analysis wire
+  `fights.TalentSpecFor`: the spec that fight's own talent snapshots publish in
+  `Fight.Specs` (see `docs/raid/CLASS-SPEC.md`); no spec carries across fights.
+  The client writes talent snapshots only at encounter start, so on real logs
+  trash specs are unknown and the trash primary-tank branch rarely applies.
 - `ReentryGapMs int64` = 1800000 (30 minutes, unproven: no log yet shows a
   return): a ZONE_CHANGE out of an instance and back into the same instance id
   within this gap, with no other instance in between, continues the run; lines

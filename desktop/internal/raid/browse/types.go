@@ -11,6 +11,9 @@ import (
 type Input struct {
 	// FormatVersion defaults to 2. Version 1 omits extensions and retained spans.
 	FormatVersion int
+	// IncludeSpecs is an explicit reader-readiness gate, off in production until
+	// the site accepts the identity extension. Ignored for format 1.
+	IncludeSpecs bool
 	// LoadFight replays detached details captured during scoring, one fight at a time.
 	// Nil uses Result.Fights directly. It must return the exact original fight.
 	LoadFight func(id string) (model.Fight, error)

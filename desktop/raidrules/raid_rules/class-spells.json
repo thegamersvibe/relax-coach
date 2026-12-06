@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "version": "1.0.0",
+  "source": "Conservative class-exclusive successful casts observed in permitted private logs; identity/class checked against public Wowhead Forever spell data. IDs and class tokens only; no descriptions. Not an exhaustive spell catalogue.",
+  "spells": [
+    {
+      "id": 75,
+      "class": "HUNTER",
+      "source": "https://www.wowhead.com/forever/spell=75"
+    },
+    {
+      "id": 9841,
+      "class": "DRUID",
+      "source": "https://www.wowhead.com/forever/spell=9841"
+    },
+    {
+      "id": 10202,
+      "class": "MAGE",
+      "source": "https://www.wowhead.com/forever/spell=10202"
+    },
+    {
+      "id": 10917,
+      "class": "PRIEST",
+      "source": "https://www.wowhead.com/forever/spell=10917"
+    },
+    {
+      "id": 16511,
+      "class": "ROGUE",
+      "source": "https://www.wowhead.com/forever/spell=16511"
+    },
+    {
+      "id": 17364,
+      "class": "SHAMAN",
+      "source": "https://www.wowhead.com/forever/spell=17364"
+    },
+    {
+      "id": 17923,
+      "class": "WARLOCK",
+      "source": "https://www.wowhead.com/forever/spell=17923"
+    },
+    {
+      "id": 19943,
+      "class": "PALADIN",
+      "source": "https://www.wowhead.com/forever/spell=19943"
+    },
+    {
+      "id": 20271,
+      "class": "PALADIN",
+      "source": "https://www.wowhead.com/forever/spell=20271"
+    },
+    {
+      "id": 20569,
+      "class": "WARRIOR",
+      "source": "https://www.wowhead.com/forever/spell=20569"
+    }
+  ]
+}

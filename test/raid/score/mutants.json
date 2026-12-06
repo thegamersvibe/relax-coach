@@ -574,8 +574,8 @@
   },
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "if profile, ok := c.Profile(f.Specs[id]); !ok || profile.Uncalibrated {",
-    "new": "if profile, ok := c.Profile(f.Specs[id]); false && (!ok || profile.Uncalibrated) {",
+    "old": "if !specBaselineApplied {",
+    "new": "if false && !specBaselineApplied {",
     "killed_by": "TestUncalibratedOutputExcluded"
   },
   {

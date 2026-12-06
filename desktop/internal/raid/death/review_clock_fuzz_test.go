@@ -79,6 +79,10 @@ func TestClockPerturbation(t *testing.T) {
 	}
 	r := rand.New(rand.NewSource(20261120))
 	c := loaded.Snapshot()
+	// Review only reads death parameters and enabled encounter rules. Keep the
+	// complete shipped values for both, without cloning unrelated spec/support
+	// catalogues on each of the 80000 before/after reviews below.
+	c = cfg.Config{Scoring: cfg.Scoring{Death: c.Scoring.Death}, Encounters: c.Encounters}
 	before, after := map[string]int{}, map[string]int{}
 	for i := 0; i < 40000; i++ {
 		a, b := checkClockPerturbation(t, r, c)
