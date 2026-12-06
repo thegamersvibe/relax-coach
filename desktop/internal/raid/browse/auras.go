@@ -15,16 +15,25 @@ type Auras struct{ consumables, raidBuffs []AuraSpell }
 
 func (Auras) Kind() string { return "auras" }
 func (w Auras) Write(night Night, fights []model.Fight) ([]ExtraObject, error) {
-	out := make([]ExtraObject, 0, len(fights))
-	for _, f := range fights {
-		v, err := w.fight(night, f)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, ExtraObject{FightID: f.ID, Seq: 0, Value: v})
-	}
-	return out, nil
+	return writeStreamed(w, night, fights)
 }
+
+// Begin streams one object per fight; auras carry no cross-fight state.
+func (w Auras) Begin(night Night) FightStream { return auraStream{w, night} }
+
+type auraStream struct {
+	w     Auras
+	night Night
+}
+
+func (s auraStream) Fight(f model.Fight) ([]ExtraObject, error) {
+	v, err := s.w.fight(s.night, f)
+	if err != nil {
+		return nil, err
+	}
+	return []ExtraObject{{FightID: f.ID, Seq: 0, Value: v}}, nil
+}
+func (auraStream) Finish() ([]ExtraObject, error) { return nil, nil }
 
 type auraKey struct {
 	id   int64

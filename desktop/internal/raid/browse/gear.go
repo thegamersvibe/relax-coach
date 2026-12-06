@@ -22,80 +22,123 @@ func (GearExtra) Kind() string { return "gear" }
 // stats, enchant-like extras or auras. Multiple changes in a fight are combined;
 // a talent-only change has no slots and talentsChanged=true. The first snapshot
 // never changes. Fight.Combatants preserves the engine's source-line order.
-func (GearExtra) Write(night Night, fights []model.Fight) ([]ExtraObject, error) {
-	players := []any{}
-	truncated := false
-	for index, player := range night.Players {
-		var first map[string]any
-		var previous model.Combatant
-		changes := []any{}
-		for _, fight := range fights {
-			slots := map[int]bool{}
-			talentsChanged := false
-			for _, c := range fight.Combatants {
-				if c.PlayerID != player.ID {
-					continue
-				}
-				var clipped bool
-				c, clipped = clipGearSnapshot(c)
-				truncated = truncated || clipped
-				for _, tuple := range c.Talents {
-					for _, value := range tuple {
-						if value < -maxSafe || value > maxSafe {
-							return nil, fmt.Errorf("browse: invalid gear talent value")
-						}
+func (g GearExtra) Write(night Night, fights []model.Fight) ([]ExtraObject, error) {
+	out, err := writeStreamed(g, night, fights)
+	if len(out) == 0 {
+		return nil, err
+	}
+	return out, err
+}
+
+// Begin streams the night one fight at a time. Per player it keeps only the
+// first snapshot's projection, the previous snapshot's item IDs/levels and
+// talents (detached copies) and the change rows; Finish emits the one
+// night-level object.
+func (GearExtra) Begin(night Night) FightStream {
+	s := &gearStream{night: night, players: make([]gearPlayer, len(night.Players))}
+	for i := range s.players {
+		s.players[i].changes = []any{}
+	}
+	return s
+}
+
+type gearPlayer struct {
+	first    map[string]any
+	previous model.Combatant
+	changes  []any
+}
+type gearStream struct {
+	night     Night
+	players   []gearPlayer
+	truncated bool
+}
+
+func (s *gearStream) Fight(fight model.Fight) ([]ExtraObject, error) {
+	for index, player := range s.night.Players {
+		st := &s.players[index]
+		slots := map[int]bool{}
+		talentsChanged := false
+		for _, c := range fight.Combatants {
+			if c.PlayerID != player.ID {
+				continue
+			}
+			var clipped bool
+			c, clipped = clipGearSnapshot(c)
+			s.truncated = s.truncated || clipped
+			for _, tuple := range c.Talents {
+				for _, value := range tuple {
+					if value < -maxSafe || value > maxSafe {
+						return nil, fmt.Errorf("browse: invalid gear talent value")
 					}
 				}
-				if first == nil {
-					first = gearFirst(index, fight.ID, c)
-				} else {
-					for slot := 0; slot < max(len(previous.Gear), len(c.Gear)); slot++ {
-						if slot >= len(previous.Gear) || slot >= len(c.Gear) || previous.Gear[slot].ItemID != c.Gear[slot].ItemID || previous.Gear[slot].ItemLevel != c.Gear[slot].ItemLevel {
-							slots[slot] = true
-						}
+			}
+			if st.first == nil {
+				st.first = gearFirst(index, fight.ID, c)
+			} else {
+				previous := st.previous
+				for slot := 0; slot < max(len(previous.Gear), len(c.Gear)); slot++ {
+					if slot >= len(previous.Gear) || slot >= len(c.Gear) || previous.Gear[slot].ItemID != c.Gear[slot].ItemID || previous.Gear[slot].ItemLevel != c.Gear[slot].ItemLevel {
+						slots[slot] = true
 					}
-					talentsChanged = talentsChanged || !slices.Equal(previous.Talents, c.Talents)
 				}
-				previous = c
+				talentsChanged = talentsChanged || !slices.Equal(previous.Talents, c.Talents)
 			}
-			if len(slots) > 0 || talentsChanged {
-				ordered := make([]int, 0, len(slots))
-				for slot := range slots {
-					ordered = append(ordered, slot)
-				}
-				sort.Ints(ordered)
-				// Earliest positions prioritize the first snapshot's slots. Its
-				// clipped list is already <= 40, so a second 40-slot check is dead.
-				if limit := len(first["gear"].([]any)); len(ordered) > limit {
-					ordered = ordered[:limit]
-					truncated = true
-				}
-				if len(ordered) == 0 && !talentsChanged {
-					continue // The site rejects empty, talent-unchanged change rows.
-				}
-				changed := []any{}
-				for _, slot := range ordered {
-					changed = append(changed, slot)
-				}
-				changes = append(changes, map[string]any{"fightId": fight.ID, "slots": changed, "talentsChanged": talentsChanged})
-			}
+			st.previous = gearKeep(c)
 		}
-		if first != nil {
-			first["changes"] = changes
-			players = append(players, first)
+		if len(slots) > 0 || talentsChanged {
+			ordered := make([]int, 0, len(slots))
+			for slot := range slots {
+				ordered = append(ordered, slot)
+			}
+			sort.Ints(ordered)
+			// Earliest positions prioritize the first snapshot's slots. Its
+			// clipped list is already <= 40, so a second 40-slot check is dead.
+			if limit := len(st.first["gear"].([]any)); len(ordered) > limit {
+				ordered = ordered[:limit]
+				s.truncated = true
+			}
+			if len(ordered) == 0 && !talentsChanged {
+				continue // The site rejects empty, talent-unchanged change rows.
+			}
+			changed := []any{}
+			for _, slot := range ordered {
+				changed = append(changed, slot)
+			}
+			st.changes = append(st.changes, map[string]any{"fightId": fight.ID, "slots": changed, "talentsChanged": talentsChanged})
+		}
+	}
+	return nil, nil
+}
+
+func (s *gearStream) Finish() ([]ExtraObject, error) {
+	players := []any{}
+	for _, st := range s.players {
+		if st.first != nil {
+			st.first["changes"] = st.changes
+			players = append(players, st.first)
 		}
 	}
 	if len(players) == 0 {
 		return nil, nil
 	}
 	value := map[string]any{"kind": "gear", "players": players}
-	if truncated {
+	if s.truncated {
 		// Site #20 admits the optional flag and shows a note; set it only for a
 		// real clip so unclipped output keeps the original shape.
 		value["truncated"] = true
 		log.Print("browse: gear extra clipped to site limits")
 	}
 	return []ExtraObject{{Value: value}}, nil
+}
+
+// gearKeep detaches what the next comparison reads (item IDs/levels and
+// talents) so the stream never retains a slice of a borrowed fight.
+func gearKeep(c model.Combatant) model.Combatant {
+	keep := model.Combatant{Talents: slices.Clone(c.Talents), Gear: make([]model.GearSlot, len(c.Gear))}
+	for i, g := range c.Gear {
+		keep.Gear[i] = model.GearSlot{ItemID: g.ItemID, ItemLevel: g.ItemLevel}
+	}
+	return keep
 }
 
 // clipGearSnapshot projects borrowed data without mutating it. Invalid items
