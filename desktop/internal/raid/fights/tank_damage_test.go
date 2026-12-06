@@ -26,7 +26,7 @@ func TestTankSpecGateThroughBuildReadAndStream(t *testing.T) {
 	for _, mode := range []string{"Build", "Read", "Stream"} {
 		t.Run(mode, func(t *testing.T) {
 			p := params()
-			p.PrimaryTankSpecs = []string{"WARRIOR.protection"}
+			p.TankCapableSpecs = []string{"WARRIOR.protection"}
 			p.SpecFor = func(f model.Fight, id string) string {
 				if id == alia.ID && f.EncounterID == 7 {
 					return "MAGE.frost"
@@ -71,11 +71,14 @@ func TestTankSpecGatePerFight(t *testing.T) {
 		{"nil lookup", "", "tank", false, false},
 		{"unknown spec", "", "tank", false, true},
 		{"tank capable", "WARRIOR.protection", "tank", false, true},
+		// Ruling: tank-capable, not primary-role tank, still tanks on share.
+		{"tank capable non-primary", "WARRIOR.arms", "tank", false, true},
 		{"known dps spec", "MAGE.frost", "dps", false, true},
 		{"known healer spec", "PRIEST.holy", "healer", true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p := params()
+			p.TankCapableSpecs = []string{"WARRIOR.arms", "WARRIOR.protection"}
 			p.PrimaryTankSpecs = []string{"WARRIOR.protection"}
 			calls := 0
 			if tc.lookup {
@@ -122,6 +125,7 @@ func TestTankSpecGatePerFight(t *testing.T) {
 
 func TestPrimaryTankSpecStillNeedsMeleeShare(t *testing.T) {
 	p := params()
+	p.TankCapableSpecs = []string{"WARRIOR.protection"}
 	p.PrimaryTankSpecs = []string{"WARRIOR.protection"}
 	p.SpecFor = func(model.Fight, string) string { return "WARRIOR.protection" }
 	f := model.Fight{Players: []model.Actor{alia}, Roles: map[string]string{}, Events: []model.Event{

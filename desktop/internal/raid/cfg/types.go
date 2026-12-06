@@ -136,6 +136,9 @@ type Assignment struct {
 type Specs struct {
 	Metadata
 	Profiles []Profile `json:"profiles"`
+	// TankCapable lists the CLASS.spec profiles that can ever tank. A known
+	// fight spec outside this list is never a measured tank.
+	TankCapable []string `json:"tank_capable"`
 }
 type SpecIDs struct {
 	Metadata

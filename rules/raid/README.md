@@ -64,7 +64,7 @@ The full exported shapes and JSON tags are in
 | Field | Type | File |
 |---|---|---|
 | `Scoring` | `Scoring` | scoring.json |
-| `Specs` | `Specs` (`Profiles []Profile`) | specs.json |
+| `Specs` | `Specs` (`Profiles []Profile`, `TankCapable []string`) | specs.json |
 | `SpecIDs` | `SpecIDs` (`Classes map[string][]SpecID`) | spec-ids.json |
 | `Support` | `Support` (`Effects []SupportEffect`) | support.json |
 | `Candidates` | `Candidates` (`Encounters []Candidate`) | encounters-candidate.json |
@@ -106,13 +106,26 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   and `DRUID.bear` (feral tank). Arms, fury, retribution and DPS-first feral are
   not primary tanks. Sources: profile class-study references in
   `warrior-rogue.md`, `paladin-shaman.md` and `priest-druid.md`.
+- `specs.json` `tank_capable` (content 1.2.0) lists the `CLASS.spec` profiles
+  that can ever tank: `WARRIOR.arms`, `WARRIOR.fury`, `WARRIOR.protection`,
+  `PALADIN.protection`, `SHAMAN.enhancement`, `SHAMAN.enhancement_tank`,
+  `DRUID.feral` and `DRUID.bear`. Talent tabs can only publish arms, fury,
+  protection, feral and enhancement, so a bear tank reads as feral and a shaman
+  tank as enhancement. The loader refuses a missing, null or empty list, an
+  unknown or wrongly cased profile id and a duplicate. `c.TankCapableSpecs()`
+  returns a detached copy.
 - `fights.Params.SpecFor` looks up a fight-local spec. A known spec outside
-  that primary-tank list forbids measured tank eligibility; nil/unknown leaves
-  it unchanged. Spec alone never assigns tank. Native and worker analysis wire
-  `fights.TalentSpecFor`: the spec that fight's own talent snapshots publish in
-  `Fight.Specs` (see `docs/raid/CLASS-SPEC.md`); no spec carries across fights.
-  The client writes talent snapshots only at encounter start, so on real logs
-  trash specs are unknown and the trash primary-tank branch rarely applies.
+  `tank_capable` (it can never tank: mage, warlock, priest, rogue, hunter,
+  holy/retribution paladin, balance/restoration druid, elemental/restoration
+  shaman, ...) forbids measured tank eligibility; for a tank-capable spec the
+  20% melee share decides; nil/unknown leaves it unchanged. Spec alone never
+  assigns tank. Native and worker analysis wire `fights.TalentSpecFor`: the
+  spec that fight's own talent snapshots publish in `Fight.Specs` (see
+  `docs/raid/CLASS-SPEC.md`); no spec carries across fights.
+- The trash spec branch (a primary-tank spec keeps a measured trash tank over a
+  non-tank night role) is inert until the log carries talent snapshots on trash
+  pulls: the client writes them only at boss encounter start, so trash spec is
+  always unknown and the night role decides.
 - `ReentryGapMs int64` = 1800000 (30 minutes, unproven: no log yet shows a
   return): a ZONE_CHANGE out of an instance and back into the same instance id
   within this gap, with no other instance in between, continues the run; lines

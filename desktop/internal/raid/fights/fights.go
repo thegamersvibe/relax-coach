@@ -25,7 +25,11 @@ type Params struct {
 	// SpecFor returns a canonical spec id for this participant in this fight;
 	// nil or an empty result means unknown. Production wires TalentSpecFor.
 	SpecFor func(fight model.Fight, playerID string) string
-	// PrimaryTankSpecs comes from profiles whose first roles entry is tank.
+	// TankCapableSpecs is specs.json tank_capable: a known fight spec outside it
+	// is never a measured tank. Unknown spec leaves the melee share to decide.
+	TankCapableSpecs []string
+	// PrimaryTankSpecs comes from profiles whose first roles entry is tank; on
+	// trash it lets a measured tank keep tank over a non-tank night role.
 	PrimaryTankSpecs            []string
 	HealerRequiresNotTank       bool
 	HealerMinHealingDamageRatio float64

@@ -104,6 +104,7 @@ func checkTrashNightRole(t *testing.T, bossRoles []string, amount, total int64, 
 		for _, mode := range []string{"Build", "Read", "Stream"} {
 			p := params()
 			p.DetailsFor = func(f model.Fight) bool { return selection == "all" || !f.Boss }
+			p.TankCapableSpecs = []string{"WARRIOR.arms", "WARRIOR.fury", "WARRIOR.protection"}
 			p.PrimaryTankSpecs = []string{"WARRIOR.protection"}
 			if spec != "" {
 				p.SpecFor = func(f model.Fight, id string) string {

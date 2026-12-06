@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -33,6 +34,13 @@ var validationSample = sync.OnceValues(func() (map[string][]byte, error) {
 				d["trees"] = map[string]any{"1117": d["trees"].(map[string]any)["1117"]}
 			case "specs.json":
 				d["profiles"] = d["profiles"].([]any)[:3]
+				var capable []any // keep only ids of the retained warrior profiles
+				for _, id := range d["tank_capable"].([]any) {
+					if strings.HasPrefix(id.(string), "WARRIOR.") {
+						capable = append(capable, id)
+					}
+				}
+				d["tank_capable"] = capable
 			case "spec-ids.json":
 				d["classes"] = map[string]any{"WARRIOR": d["classes"].(map[string]any)["WARRIOR"]}
 			case "support.json":

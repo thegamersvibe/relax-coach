@@ -160,7 +160,7 @@ func assignMeasuredRoles(f model.Fight, p Params, timelines map[string]*Timeline
 		tl := timelines[a.ID]
 		tank := total > 0 && melee[a.ID] > 0 && float64(melee[a.ID])/float64(total) >= p.TankMinMeleeDamageShare
 		if tank && p.SpecFor != nil {
-			if spec := p.SpecFor(f, a.ID); spec != "" && !slices.Contains(p.PrimaryTankSpecs, spec) {
+			if spec := p.SpecFor(f, a.ID); spec != "" && !slices.Contains(p.TankCapableSpecs, spec) {
 				tank = false
 			}
 		}

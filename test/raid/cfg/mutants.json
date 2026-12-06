@@ -1109,5 +1109,47 @@
     "old": "if len(p.Roles) > 0 && p.Roles[0] == \"tank\" {",
     "new": "if len(p.Roles) > 0 {",
     "killed_by": "TestPrimaryTankSpecsFromProfiles"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "if len(c.Specs.TankCapable) == 0 {",
+    "new": "if false {",
+    "killed_by": "TestTankCapableSpecsFromConfig"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "if !expected[id] || tankCapable[id] {",
+    "new": "if tankCapable[id] {",
+    "killed_by": "TestTankCapableSpecsFromConfig"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "if !expected[id] || tankCapable[id] {",
+    "new": "if !expected[id] {",
+    "killed_by": "TestTankCapableSpecsFromConfig"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "tankCapable[id] = true",
+    "new": "tankCapable[id] = false",
+    "killed_by": "TestTankCapableSpecsFromConfig"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/lookup.go",
+    "old": "return slices.Clone(c.readOnly().Specs.TankCapable)",
+    "new": "return slices.Clip(c.readOnly().Specs.TankCapable)",
+    "killed_by": "TestTankCapableSpecsFromConfig"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/lookup.go",
+    "old": "return slices.Clone(c.readOnly().Specs.TankCapable)",
+    "new": "return slices.Clone(c.Specs.TankCapable)",
+    "killed_by": "TestTankCapableSpecsFromConfig"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/copy.go",
+    "old": "\tout.Specs.TankCapable = slices.Clone(out.Specs.TankCapable)\n",
+    "new": "",
+    "killed_by": "TestTankCapableSpecsFromConfig"
   }
 ]

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/fights"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model/modeltest"
@@ -94,19 +95,54 @@ func tankSpecRoles(t *testing.T, es []model.Event) []string {
 	return out
 }
 
+// tankSpecTalents spends synthetic points in the real tabs of one class tree
+// (talent-nodes.json key), like identityTalents does for the warrior tree.
+func tankSpecTalents(t *testing.T, c cfg.Config, tree string, totals ...int64) [][3]int64 {
+	t.Helper()
+	var out [][3]int64
+	for i, total := range totals {
+		for _, node := range c.TalentNodes.Trees[tree].Tabs[i].Nodes {
+			rank := min(total, c.TalentNodes.MaxRanks[node])
+			if rank > 0 {
+				out = append(out, [3]int64{node, 1, rank})
+				total -= rank
+			}
+		}
+		if total != 0 {
+			t.Fatal("synthetic tab cannot hold requested points")
+		}
+	}
+	return out
+}
+
+// Boss: tank needs >=20% of boss melee; a known spec refuses tank only when it
+// is outside specs.json tank_capable (it can never tank). Unknown spec: share.
 func TestRaidBossTankUsesFightTalentSpec(t *testing.T) {
 	c := identityConfig(t)
+	const warrior, paladin, shaman, mage, druid = "1117", "1100", "1082", "1112", "1089"
 	for _, tc := range []struct {
 		name    string
 		talents [][3]int64
 		share   int64
 		want    string
 	}{
-		{"known tank spec at share", identityTalents(t, c, 0, 0, 31), 20, "tank"},
-		{"known tank spec below share", identityTalents(t, c, 0, 0, 31), 19, "dps"},
-		{"known non-tank spec never tanks", identityTalents(t, c, 31, 0, 0), 40, "dps"},
+		{"protection warrior at share", tankSpecTalents(t, c, warrior, 0, 0, 31), 20, "tank"},
+		{"protection warrior below share", tankSpecTalents(t, c, warrior, 0, 0, 31), 19, "dps"},
+		// Ruling (b): arms is tank-capable, so the melee share decides (was dps).
+		{"arms warrior 40% tanks", tankSpecTalents(t, c, warrior, 31, 0, 0), 40, "tank"},
+		{"fury warrior 40% tanks", tankSpecTalents(t, c, warrior, 0, 31, 0), 40, "tank"},
+		{"arms warrior below share", tankSpecTalents(t, c, warrior, 31, 0, 0), 19, "dps"},
+		{"feral (bear) druid 30% tanks", tankSpecTalents(t, c, druid, 0, 31, 0), 30, "tank"},
+		{"feral druid below share", tankSpecTalents(t, c, druid, 0, 31, 0), 19, "dps"},
+		{"enhancement shaman 25% tanks", tankSpecTalents(t, c, shaman, 0, 31, 0), 25, "tank"},
+		{"protection paladin 30% tanks", tankSpecTalents(t, c, paladin, 0, 31, 0), 30, "tank"},
+		{"protection paladin below share", tankSpecTalents(t, c, paladin, 0, 31, 0), 19, "dps"},
+		{"frost mage 40% never tanks", tankSpecTalents(t, c, mage, 0, 0, 31), 40, "dps"},
+		{"retribution paladin 40% never tanks", tankSpecTalents(t, c, paladin, 0, 0, 31), 40, "dps"},
+		{"elemental shaman 40% never tanks", tankSpecTalents(t, c, shaman, 31, 0, 0), 40, "dps"},
+		{"balance druid 40% never tanks", tankSpecTalents(t, c, druid, 31, 0, 0), 40, "dps"},
 		{"unknown spec keeps measured tank", nil, 40, "tank"},
-		{"shallow build is unknown spec", identityTalents(t, c, 0, 0, 30), 40, "tank"},
+		{"shallow build is unknown spec", tankSpecTalents(t, c, warrior, 0, 0, 30), 40, "tank"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := tankSpecRoles(t, tankSpecFight(true, 100000, tc.share, tc.talents))
@@ -122,6 +158,7 @@ func TestRaidBossTankUsesFightTalentSpec(t *testing.T) {
 func TestRaidTrashTankUsesFightTalentSpec(t *testing.T) {
 	c := identityConfig(t)
 	prot, arms := identityTalents(t, c, 0, 0, 31), identityTalents(t, c, 31, 0, 0)
+	frost := tankSpecTalents(t, c, "1112", 0, 0, 31)
 	for _, tc := range []struct {
 		name    string
 		night   string
@@ -131,12 +168,14 @@ func TestRaidTrashTankUsesFightTalentSpec(t *testing.T) {
 	}{
 		{"known tank spec with share overrides night dps", "dps", prot, 40, "tank"},
 		{"known tank spec below share keeps night dps", "dps", prot, 19, "dps"},
-		{"known non-tank spec with share is not tank", "dps", arms, 40, "dps"},
+		{"known non-tank spec with share is not tank", "dps", frost, 40, "dps"},
+		// Tank-capable but not primary-tank: the night role still decides.
+		{"tank-capable arms with share keeps night dps", "dps", arms, 40, "dps"},
 		{"unknown spec: night dps decides", "dps", nil, 40, "dps"},
 		{"unknown spec: night tank decides", "tank", nil, 40, "tank"},
 		{"unknown spec: night tank decides below share", "tank", nil, 5, "tank"},
 		// Ruling (a): a measured trash role is replaced by the night role.
-		{"known non-tank spec: night tank still decides", "tank", arms, 40, "tank"},
+		{"known non-tank spec: night tank still decides", "tank", frost, 40, "tank"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			bossShare := int64(0)

@@ -271,6 +271,16 @@ func (c *Config) validate() error {
 			return fmt.Errorf("specs.json: profiles: missing profile %s from spec-ids.json", id)
 		}
 	}
+	if len(c.Specs.TankCapable) == 0 {
+		return fmt.Errorf("specs.json: tank_capable: empty")
+	}
+	tankCapable := map[string]bool{}
+	for i, id := range c.Specs.TankCapable {
+		if !expected[id] || tankCapable[id] {
+			return fmt.Errorf("specs.json: tank_capable[%d]: unknown/duplicate profile %q", i, id)
+		}
+		tankCapable[id] = true
+	}
 	if err := c.validateEncounters(); err != nil {
 		return err
 	}

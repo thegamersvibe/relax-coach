@@ -1,6 +1,7 @@
 package cfg
 
 import (
+	"slices"
 	"strconv"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
@@ -52,6 +53,12 @@ func (c *Config) PrimaryTankSpecs() []string {
 		}
 	}
 	return ids
+}
+
+// TankCapableSpecs returns the specs.json tank_capable profile ids: the specs
+// that can ever tank. The returned list is detached from the validated snapshot.
+func (c *Config) TankCapableSpecs() []string {
+	return slices.Clone(c.readOnly().Specs.TankCapable)
 }
 
 // Encounter consults enabled rules only, never research candidates.

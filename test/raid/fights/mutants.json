@@ -247,8 +247,8 @@
   },
   {
     "file": "desktop/internal/raid/fights/timeline.go",
-    "old": "spec != \"\" && !slices.Contains(p.PrimaryTankSpecs, spec)",
-    "new": "spec != \"\" && false && !slices.Contains(p.PrimaryTankSpecs, spec)",
+    "old": "spec != \"\" && !slices.Contains(p.TankCapableSpecs, spec)",
+    "new": "spec != \"\" && false && !slices.Contains(p.TankCapableSpecs, spec)",
     "killed_by": "TestTankSpecGatePerFight"
   },
   {
@@ -916,5 +916,11 @@
     "old": "melee[e.Dst.ID] += amount",
     "new": "melee[dst] += amount",
     "killed_by": "TestTankMeleeIncludesFriendlyRecipients"
+  },
+  {
+    "file": "desktop/internal/raid/fights/timeline.go",
+    "old": "!slices.Contains(p.TankCapableSpecs, spec)",
+    "new": "!slices.Contains(p.PrimaryTankSpecs, spec)",
+    "killed_by": "TestTankSpecGatePerFight"
   }
 ]

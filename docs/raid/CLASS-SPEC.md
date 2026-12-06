@@ -29,9 +29,14 @@ Previously stored nights are not rewritten and keep their old null values.
   Lower-priority contradictions never erase stronger evidence. Conflicting
   talent classes remain unknown, regardless of boss/pull status or fight order.
 - Spec never sets a role by itself. A known fight spec only gates the measured
-  tank rule (rules/raid/README.md): a known spec whose primary role is not tank
-  is never a measured tank, and a primary-tank spec lets a measured trash tank
-  keep tank over a non-tank night role. Profile `uncalibrated` still controls
+  tank rule (rules/raid/README.md): a known spec outside `specs.json`
+  `tank_capable` (one that can never tank) is never a measured tank, a
+  tank-capable spec (every warrior spec, protection paladin, enhancement
+  shaman, feral druid) is left to the 20% melee share, and a primary-tank spec
+  lets a measured trash tank keep tank over a non-tank night role. That trash
+  branch is inert until the log carries talent snapshots on trash pulls: they
+  are written only at boss encounter start, so trash spec is always unknown and
+  the night role decides. Profile `uncalibrated` still controls
   output eligibility for unsupported archetypes; it is not evidence of an
   applied baseline.
   `uncalibratedSpec` means no spec+boss baseline was applied to that score row.
