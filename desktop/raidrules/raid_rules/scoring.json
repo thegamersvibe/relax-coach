@@ -40,6 +40,10 @@
     "min_baseline_players": 3,
     "min_measurable_players": 2
   },
+  "forever_baseline": {
+    "min_entries": 15,
+    "excluded_encounters": [3063]
+  },
   "ratio_points": [
     {
       "ratio": 0.5,

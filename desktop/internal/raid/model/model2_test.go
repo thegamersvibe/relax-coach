@@ -128,7 +128,7 @@ func TestFightWithEveryNewField(t *testing.T) {
 // Part's full field inventory pins names, types and order, including the three additive metadata fields.
 func TestPartFieldsPinned(t *testing.T) {
 	want := []string{"Name string", "Tenths model.Opt", "Evidence model.Evidence",
-		"Coverage int", "Provisional bool", "Baseline string"}
+		"Coverage int", "Provisional bool", "Baseline string", "BaselineEntries model.Opt"}
 	typ := reflect.TypeOf(model.Part{})
 	var got []string
 	for i := 0; i < typ.NumField(); i++ {
@@ -194,13 +194,13 @@ func TestResultTypesThroughBuilders(t *testing.T) {
 	if ev.Counts["hits"] != 3 || ev.AtMs[1] != 3400 || ev.Text != "Stood in fire 3 times." {
 		t.Errorf("evidence: %+v", ev)
 	}
-	part := modeltest.NewPart("output", 873, ev).Coverage(70).Provisional().Baseline("role").Build()
+	part := modeltest.NewPart("output", 873, ev).Coverage(70).Provisional().Baseline("external:forever-logs:2026-01-02").BaselineEntries(15).Build()
 	allSet(t, part)
 	if !reflect.DeepEqual(part.Evidence, ev) {
 		t.Errorf("part keeps the whole evidence: %+v", part.Evidence)
 	}
 	if part.Tenths != model.Some(873) || part.Name != "output" || modeltest.Unmeasured("utility").Tenths.Present ||
-		part.Coverage != 70 || !part.Provisional || part.Baseline != "role" {
+		part.Coverage != 70 || !part.Provisional || part.Baseline != "external:forever-logs:2026-01-02" || part.BaselineEntries != model.Some(15) {
 		t.Errorf("parts: %+v", part)
 	}
 	fs := modeltest.FightScore("f1", p, "dps").Score(912).Coverage(85).Parts(part, modeltest.Unmeasured("utility")).

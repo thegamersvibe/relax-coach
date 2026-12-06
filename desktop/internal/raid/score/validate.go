@@ -31,7 +31,12 @@ func ValidatePart(p model.Part) error {
 	switch p.Baseline {
 	case "", "own", "guild", "role":
 	default:
-		return fmt.Errorf("score: unknown %s baseline", p.Name)
+		if p.Name != "output" || !model.IsForeverBaseline(p.Baseline) {
+			return fmt.Errorf("score: unknown %s baseline", p.Name)
+		}
+	}
+	if model.IsForeverBaseline(p.Baseline) != p.BaselineEntries.Present || p.BaselineEntries.Present && p.BaselineEntries.V < 1 {
+		return fmt.Errorf("score: invalid baseline entries")
 	}
 	if (p.Name == "output" || p.Name == "activity") && p.Baseline == "" {
 		return fmt.Errorf("score: measured %s requires a baseline", p.Name)

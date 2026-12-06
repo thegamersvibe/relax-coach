@@ -37,6 +37,15 @@ func appendFightSpecs(value object, doc document, id string, roster []model.Acto
 			return err
 		}
 		row["spec"] = spec
+		if index := row["player"]; index != nil {
+			output := doc.Players[roster[index.(int)].Name].Fights[id].Parts.Output
+			if output != nil {
+				row["outputBaseline"] = ptr(output.Baseline)
+				if output.BaselineEntries != nil {
+					row["baselineEntries"] = *output.BaselineEntries
+				}
+			}
+		}
 	}
 	return nil
 }

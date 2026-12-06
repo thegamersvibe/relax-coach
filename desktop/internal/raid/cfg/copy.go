@@ -57,6 +57,10 @@ func (c *Config) clone() Config {
 	out := *c
 	out.snapshot = nil
 	s := &out.Scoring
+	s.ForeverBaseline = copyPointer(s.ForeverBaseline)
+	if s.ForeverBaseline != nil {
+		s.ForeverBaseline.ExcludedEncounters = slices.Clone(s.ForeverBaseline.ExcludedEncounters)
+	}
 	s.RatioPoints = slices.Clone(s.RatioPoints)
 	s.Assignments = slices.Clone(s.Assignments)
 	s.NewAt60Seconds = copyPointer(s.NewAt60Seconds)
@@ -90,6 +94,7 @@ func (c *Config) clone() Config {
 		out.TalentNodes.Trees[id] = tree
 	}
 	out.ClassSpells = out.ClassSpells.clone()
+	out.Forever = out.Forever.clone()
 	out.Support.Effects = slices.Clone(out.Support.Effects)
 	for i := range out.Support.Effects {
 		e := &out.Support.Effects[i]
