@@ -430,5 +430,11 @@
     "old": "roster := (result.Input{Kind: run.Kind, Fights: run.Fights, Roster: run.Roster}).NightRoster()",
     "new": "roster := (result.Input{Kind: model.RunRaid, Fights: run.Fights, Roster: run.Roster}).NightRoster()",
     "killed_by": "TestRaidPageNonRaidRunsMatchMain"
+  },
+  {
+    "file": "desktop/raid_page.go",
+    "old": "score.NewNight(run.Kind, run.Fights, b.prep.Reports, c)",
+    "new": "score.NewNight(model.RunRaid, run.Fights, b.prep.Reports, c)",
+    "killed_by": "TestRaidPageNonRaidRunsMatchMain"
   }
 ]

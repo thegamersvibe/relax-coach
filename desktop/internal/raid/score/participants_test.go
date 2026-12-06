@@ -83,3 +83,41 @@ func TestRaidNightScoresRequireBossParticipation(t *testing.T) {
 		t.Fatalf("night scores=%d; trash-only player must not receive a night score or rank", len(got))
 	}
 }
+
+// The boss-member filter follows the run kind segmentation assigned, not the
+// boss fight's own admission: here the boss reports an unlisted raid-sized
+// instance, so only the run label decides whether trash-only players score.
+func TestNightMemberFilterUsesSegmentedRunKind(t *testing.T) {
+	c := config(t)
+	boss := fixture("dps", "dps")
+	trash := fixture("dps", "dps", "dps")
+	trash.ID, trash.Boss = "trash", false
+	if k, _ := boss.AdmissionKind(c.InstanceKind); k != model.RunRaid {
+		t.Fatalf("fixture boss admits as %v, want raid", k)
+	}
+	fs := []model.Fight{trash, boss}
+	night := func(kind model.RunKind) []model.NightScore {
+		n := score.NewNight(kind, fs, nil, c)
+		for _, f := range fs {
+			n.Fight(f, nil)
+		}
+		return n.Result()
+	}
+	trashOnly := trash.Players[2].ID
+	has := func(got []model.NightScore) bool {
+		for _, s := range got {
+			if s.PlayerID == trashOnly {
+				return len(s.Fights) == 1
+			}
+		}
+		return false
+	}
+	if got := night(model.RunRaid); len(got) != 2 || has(got) {
+		t.Fatalf("raid run: scores=%d trashOnly=%v; want the boss-proven pair only", len(got), has(got))
+	}
+	for _, kind := range []model.RunKind{model.RunDungeon, model.RunUnknown} {
+		if got := night(kind); len(got) != 3 || !has(got) {
+			t.Fatalf("%v run: scores=%d trashOnly=%v; want every participant scored", kind, len(got), has(got))
+		}
+	}
+}

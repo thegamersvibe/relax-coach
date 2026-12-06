@@ -146,7 +146,7 @@ func analyze(ctx context.Context, raw io.Reader, c cfg.Config, ceiling int64) ([
 		}
 		v := projections[s.RunIndex]
 		if v == nil {
-			v = &runProjection{night: score.NewNight(s.Run.Fights, nil, c)}
+			v = &runProjection{night: score.NewNight(s.Run.Kind, s.Run.Fights, nil, c)}
 			projections[s.RunIndex] = v
 		}
 		f := s.Fight

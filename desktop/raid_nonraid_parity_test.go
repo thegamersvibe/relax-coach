@@ -31,8 +31,11 @@ var (
 // A dungeon (instance 329, one boss) or a trash-only run in an unlisted
 // instance with a raid-sized group. The trash fight has a zero-flag player, an
 // explicit outsider (0x518), a pet whose owner acts only through it, a heal and
-// a death of the zero-flag player.
-func raidNonRaidLog(t *testing.T, dungeon bool) []byte {
+// a death of the zero-flag player. mixedBoss keeps the listed dungeon zone but
+// lets its boss report an unlisted instance (99) with a raid-sized group, so
+// the boss fight alone would admit as a raid while the run stays a dungeon;
+// that boss comes after the trash, so it is the run's last admitted fight.
+func raidNonRaidLog(t *testing.T, dungeon, mixedBoss bool) []byte {
 	t.Helper()
 	var raw bytes.Buffer
 	at := time.Date(2026, 2, 3, 20, 0, 0, 0, time.UTC)
@@ -59,13 +62,27 @@ func raidNonRaidLog(t *testing.T, dungeon bool) []byte {
 		}
 	}
 	write(0, "ZONE_CHANGE", fixture.Number(instance), fixture.Text("Synthetic Parity Instance"), fixture.Number(1))
-	if dungeon {
+	bossAt, end := time.Duration(0), 280*time.Second
+	if mixedBoss {
+		bossAt, end = 300*time.Second, 400*time.Second
+	}
+	bossFight := func() {
+		if !dungeon {
+			return
+		}
 		boss := model.Actor{ID: "Creature-0-1-329-1-424243-00000001", Name: "Synthetic Parity Warden", Flags: 0xa48}
-		write(time.Second, "ENCOUNTER_START", fixture.Number(424243), fixture.Text(boss.Name), fixture.Number(1), fixture.Number(5), fixture.Number(instance))
-		swing(2*time.Second, nonRaidMember, boss, 300)
-		swing(3*time.Second, nonRaidHunter, boss, 200)
-		swing(4*time.Second, boss, nonRaidMember, 400)
-		write(61*time.Second, "ENCOUNTER_END", fixture.Number(424243), fixture.Text(boss.Name), fixture.Number(1), fixture.Number(5), fixture.Number(1), fixture.Number(60000))
+		bossInstance, bossGroup := instance, int64(5)
+		if mixedBoss {
+			bossInstance, bossGroup = 99, 10
+		}
+		write(bossAt+time.Second, "ENCOUNTER_START", fixture.Number(424243), fixture.Text(boss.Name), fixture.Number(1), fixture.Number(bossGroup), fixture.Number(bossInstance))
+		swing(bossAt+2*time.Second, nonRaidMember, boss, 300)
+		swing(bossAt+3*time.Second, nonRaidHunter, boss, 200)
+		swing(bossAt+4*time.Second, boss, nonRaidMember, 400)
+		write(bossAt+61*time.Second, "ENCOUNTER_END", fixture.Number(424243), fixture.Text(boss.Name), fixture.Number(1), fixture.Number(bossGroup), fixture.Number(1), fixture.Number(60000))
+	}
+	if !mixedBoss {
+		bossFight()
 	}
 	npc := model.Actor{ID: "Creature-0-1-99-1-424244-00000002", Name: "Synthetic Parity Brute", Flags: 0xa48}
 	base := 200 * time.Second
@@ -81,7 +98,10 @@ func raidNonRaidLog(t *testing.T, dungeon bool) []byte {
 	write(base+5*time.Second, "SPELL_HEAL", append(heal, fixture.Number(500), fixture.Number(0), fixture.Number(0), fixture.Number(0), fixture.Number(0))...)
 	swing(base+6*time.Second, npc, nonRaidZero, 9000)
 	write(base+6*time.Second+time.Millisecond, "UNIT_DIED", append(pair(model.Actor{}, nonRaidZero), fixture.Number(0))...)
-	write(base+80*time.Second, "ZONE_CHANGE", fixture.Number(0), fixture.Text("Synthetic Outside"), fixture.Number(0))
+	if mixedBoss {
+		bossFight()
+	}
+	write(end, "ZONE_CHANGE", fixture.Number(0), fixture.Text("Synthetic Outside"), fixture.Number(0))
 	return raw.Bytes()
 }
 
@@ -126,13 +146,13 @@ func raidNonRaidPageJSON(t *testing.T, p raidPageModel) raidNonRaidPage {
 	return raidNonRaidPage{Page: b, NightFile: night}
 }
 
-func raidNonRaidOutput(t *testing.T, dungeon bool) raidNonRaidCase {
+func raidNonRaidOutput(t *testing.T, dungeon, mixedBoss bool) raidNonRaidCase {
 	t.Helper()
 	c, err := raidConfig()
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw := raidNonRaidLog(t, dungeon)
+	raw := raidNonRaidLog(t, dungeon, mixedBoss)
 	var out raidNonRaidCase
 	pages, err := readRaidPagesSelected(bytes.NewReader(raw), nil, c, "", -1, true)
 	if err != nil || len(pages) != 1 {
@@ -179,20 +199,27 @@ func raidNonRaidOutput(t *testing.T, dungeon bool) raidNonRaidCase {
 }
 
 func TestRaidPageNonRaidRunsMatchMain(t *testing.T) {
-	got := map[string]raidNonRaidCase{"dungeon": raidNonRaidOutput(t, true), "trashOnly": raidNonRaidOutput(t, false)}
-	if got["dungeon"].Kind != model.RunDungeon || got["trashOnly"].Kind != model.RunUnknown {
-		t.Fatalf("fixture kinds changed: %v %v", got["dungeon"].Kind, got["trashOnly"].Kind)
+	got := map[string]raidNonRaidCase{"dungeon": raidNonRaidOutput(t, true, false), "trashOnly": raidNonRaidOutput(t, false, false), "mixedInstanceDungeon": raidNonRaidOutput(t, true, true)}
+	if got["dungeon"].Kind != model.RunDungeon || got["trashOnly"].Kind != model.RunUnknown || got["mixedInstanceDungeon"].Kind != model.RunDungeon {
+		t.Fatalf("fixture kinds changed: %v %v %v", got["dungeon"].Kind, got["trashOnly"].Kind, got["mixedInstanceDungeon"].Kind)
 	}
 	// Coverage pins that keep the fixture meaningful (main's values).
-	if n := len(got["dungeon"].BuildRosters[0]); n != 4 {
-		t.Fatalf("dungeon roster %d, want member, hunter, zero-flag and outsider", n)
+	for _, name := range []string{"dungeon", "mixedInstanceDungeon"} {
+		if n := len(got[name].BuildRosters[0]); n != 4 {
+			t.Fatalf("%s roster %d, want member, hunter, zero-flag and outsider", name, n)
+		}
 	}
 	if n := len(got["trashOnly"].BuildRosters[0]); n != 10 {
 		t.Fatalf("trash-only roster %d, want 7 flagged, hunter, zero-flag and outsider", n)
 	}
 	for name, tc := range got {
-		trash := tc.BuildFights[len(tc.BuildFights)-1]
-		if trash.Boss || trash.Damage[nonRaidHunter.ID] != 140 || len(trash.Players) < 4 {
+		var trash raidNonRaidFight
+		for _, f := range tc.BuildFights {
+			if !f.Boss {
+				trash = f
+			}
+		}
+		if trash.ID == "" || trash.Damage[nonRaidHunter.ID] != 140 || len(trash.Players) < 4 {
 			t.Fatalf("%s: trash pet credit or participants lost: %+v", name, trash)
 		}
 	}
