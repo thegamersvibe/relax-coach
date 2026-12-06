@@ -872,24 +872,6 @@
   },
   {
     "file": "desktop/internal/raid/score/night_parts.go",
-    "old": "if !fs.Tenths.Present {",
-    "new": "if false && !fs.Tenths.Present {",
-    "killed_by": "TestNightRolePartsWeightAndSplit"
-  },
-  {
-    "file": "desktop/internal/raid/score/night_parts.go",
-    "old": "roles[fs.Role] = add(roles[fs.Role], w)",
-    "new": "roles[fs.Role] = add(roles[fs.Role], integer(int64(1+0*w.Sign())))",
-    "killed_by": "TestNightRolePartsWeightAndSplit"
-  },
-  {
-    "file": "desktop/internal/raid/score/night_parts.go",
-    "old": "out.Split = true",
-    "new": "out.Split = false",
-    "killed_by": "TestNightRolePartsWeightAndSplit"
-  },
-  {
-    "file": "desktop/internal/raid/score/night_parts.go",
     "old": "if fs.Role != out.Role {",
     "new": "if false && fs.Role != out.Role {",
     "killed_by": "TestNightRolePartsGroups"
@@ -929,19 +911,6 @@
     "old": "sub(integer(1), decimal(c.Scoring.Night.MinBossShare))",
     "new": "decimal(1-c.Scoring.Night.MinBossShare)",
     "killed_by": "TestNightRolePartsGroups"
-  },
-  {
-    "file": "desktop/internal/raid/score/night_parts.go",
-    "old": "roles[fs.Role] = add(roles[fs.Role], w)",
-    "new": "roles[fs.Role] = w",
-    "killed_by": "TestNightRolePartsSumAndPurity"
-  },
-  {
-    "file": "desktop/internal/raid/score/night_parts.go",
-    "old": "if w.Sign() <= 0 {",
-    "new": "if false && w.Sign() <= 0 {",
-    "killed_by": "TestNightRolePartsZeroWeightIsNoData",
-    "rule": "only positive summed role weights can lead or tie"
   },
   {
     "file": "desktop/internal/raid/score/night.go",
@@ -1223,14 +1192,161 @@
     "file": "desktop/internal/raid/score/core_parts.go",
     "old": "range c.Scoring.CoreParts[fs.Role]",
     "new": "range []string{\"output\"}",
-    "killed_by": "TestCorePartsConfigControlsRanking",
-    "rule": "core list is configured, not hard-coded"
+    "killed_by": "TestFightCoreFollowsConfiguredList",
+    "rule": "per-fight core list is configured, not hard-coded"
   },
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "if tanks <= 1 {",
-    "new": "if false && tanks <= 1 {",
+    "old": "if f.Boss && v.role == \"tank\" && v.observed && v.aliveMs > 0 {",
+    "new": "if v.role == \"tank\" && v.observed && v.aliveMs > 0 {",
+    "killed_by": "TestLoneTankJudgedPerNightTrueLoneTank",
+    "rule": "S1: only boss fights make a second tank"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if f.Boss && v.role == \"tank\" && v.observed && v.aliveMs > 0 {",
+    "new": "if f.Boss && v.role == \"tank\" && v.aliveMs > 0 {",
+    "killed_by": "TestLoneTankJudgedPerNightTrueLoneTank",
+    "rule": "S1: a second tank must act in the boss fight"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if f.Boss && v.role == \"tank\" && v.observed && v.aliveMs > 0 {",
+    "new": "if f.Boss && v.role == \"tank\" && v.observed {",
+    "killed_by": "TestLoneTankJudgedPerNightTrueLoneTank",
+    "rule": "r1 survivor: a second tank must be alive in the boss fight"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if roles[i] == \"tank\" && n.tankSeen[i] {",
+    "new": "if n.tankSeen[i] {",
+    "killed_by": "TestLoneTankJudgedPerNightTrueLoneTank",
+    "rule": "S1: only night-role tanks count as peers"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if roles[i] == \"tank\" && n.tankSeen[i] {",
+    "new": "if roles[i] == \"tank\" {",
+    "killed_by": "TestLoneTankJudgedPerNightTrueLoneTank",
+    "rule": "S1: a night-role tank must have tanked a boss"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if n.tankSeen[i] {\n\t\t\t\tothers--",
+    "new": "if true {\n\t\t\t\tothers--",
+    "killed_by": "TestLoneTankJudgedPerNightTrueLoneTank",
+    "rule": "S1: an unseen tank is not his own peer"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if n.tankSeen[i] {\n\t\t\t\tothers--",
+    "new": "if false {\n\t\t\t\tothers--",
+    "killed_by": "TestLoneTankJudgedPerNightTrueLoneTank",
+    "rule": "S1: a tank is not his own second tank"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if others == 0 {",
+    "new": "if false && others == 0 {",
     "killed_by": "TestLoneTankReasonEvenAboveCoverageCut",
     "rule": "lone tank cannot rank at any coverage"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "} else if out[i].UnrankedReason == \"\" && roles[i] == \"tank\" {",
+    "new": "} else if roles[i] == \"tank\" {",
+    "killed_by": "TestLoneTankCoreReasonFirst",
+    "rule": "core reason precedes the lone-tank reason"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "func(id string) bool { return n.boss[id] }",
+    "new": "func(id string) bool { return false }",
+    "killed_by": "TestNightRoleRankingAndTies",
+    "rule": "night election counts boss fights first"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "n.boss[f.ID] = f.Boss",
+    "new": "n.boss[f.ID] = false",
+    "killed_by": "TestNightRoleRankingAndTies",
+    "rule": "judged boss fights are recorded"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "&& !(v.role == \"healer\" && name == \"output\")",
+    "new": "",
+    "killed_by": "TestUnscoredHealerOutputMatchesScoredRow",
+    "rule": "r1 survivor: unscored healer output stays built like a scored row"
+  },
+  {
+    "file": "desktop/internal/raid/score/night_role.go",
+    "old": "if boss(fs.FightID) {",
+    "new": "if false {",
+    "killed_by": "TestNightRoleRankingAndTies",
+    "rule": "boss votes come first"
+  },
+  {
+    "file": "desktop/internal/raid/score/night_parts.go",
+    "old": "func(id string) bool { return byID[id].Boss }",
+    "new": "func(id string) bool { return false }",
+    "killed_by": "TestNightRolePartsProbeTankBossDpsTrash",
+    "rule": "S2: page uses the boss-first election"
+  },
+  {
+    "file": "desktop/internal/raid/score/night_parts.go",
+    "old": "out.Role, out.Split = electNightRole(",
+    "new": "out.Split, out.Role = false, \"dps\"\n\t_, _ = electNightRole(",
+    "killed_by": "TestNightRolePartsUsesElectedRole",
+    "rule": "S2: page role is the elected night role"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "if fs.UnrankedReason != \"\" {\n\t\treturn",
+    "new": "if false {\n\t\treturn",
+    "killed_by": "TestCoreMissingInOneFightOnlyDropsThatFight",
+    "rule": "core-less fight adds no coverage or points"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "n.measured[p.Name] = true",
+    "new": "n.measured[p.Name] = p.Name != \"output\"",
+    "killed_by": "TestCoreMissingInOneFightOnlyDropsThatFight",
+    "rule": "core measured anywhere in the night clears the guard"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "n.scored = n.scored || fs.Tenths.Present",
+    "new": "n.scored = true",
+    "killed_by": "TestUnscoredNightKeepsGenericReason",
+    "rule": "an unscored night keeps not-enough-data"
+  },
+  {
+    "file": "desktop/internal/raid/score/core_parts.go",
+    "old": "if !n.scored {",
+    "new": "if false {",
+    "killed_by": "TestUnscoredNightKeepsGenericReason",
+    "rule": "an unscored night keeps not-enough-data"
+  },
+  {
+    "file": "desktop/internal/raid/score/core_parts.go",
+    "old": "if !n.measured[required] {",
+    "new": "if false && !n.measured[required] {",
+    "killed_by": "TestCorePartsRequiredToRank",
+    "rule": "core never measured in the night blocks rank"
+  },
+  {
+    "file": "desktop/internal/raid/score/core_parts.go",
+    "old": "range c.Scoring.CoreParts[role]",
+    "new": "range []string{\"output\"}",
+    "killed_by": "TestCorePartsConfigControlsRanking",
+    "rule": "night core list is configured"
+  },
+  {
+    "file": "desktop/internal/raid/score/validate.go",
+    "old": "if n.UnrankedReason != \"\" && !model.KnownUnrankedReason(n.UnrankedReason) {",
+    "new": "if false {",
+    "killed_by": "TestScoreValidateClosedReasons",
+    "rule": "scorer emits only the closed reason list"
   }
 ]

@@ -9,25 +9,40 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 )
 
-type groupTotal struct {
-	weight, coverage, scored, points big.Rat
-	rankReason                       string
+type groupTotal struct{ weight, coverage, scored, points big.Rat }
+
+// nightTotals also records which parts any of its fights measured, so the core
+// guard is judged over the whole night rather than by one fight.
+type nightTotals struct {
+	boss, trash groupTotal
+	scored      bool
+	measured    map[string]bool
 }
-type nightTotals struct{ boss, trash groupTotal }
 
 func (n *nightTotals) include(f model.Fight, fs model.FightScore, coverage *big.Rat, c cfg.Config) {
 	g := &n.trash
 	if f.Boss {
 		g = &n.boss
 	}
+	if n.measured == nil {
+		n.measured = map[string]bool{}
+	}
+	for _, p := range fs.Parts {
+		if p.Tenths.Present {
+			n.measured[p.Name] = true
+		}
+	}
+	n.scored = n.scored || fs.Tenths.Present
 	w := fightWeight(f, fs, c)
 	g.weight.Add(&g.weight, w)
+	// A fight without its role's core part adds no coverage or points, like an
+	// unmeasured fight; it cannot unrank the night by itself.
+	if fs.UnrankedReason != "" {
+		return
+	}
 	covered := mul(w, coverage)
 	g.coverage.Add(&g.coverage, covered)
 	if fs.Tenths.Present {
-		if w.Sign() > 0 && g.rankReason == "" {
-			g.rankReason = fs.UnrankedReason
-		}
 		g.scored.Add(&g.scored, covered)
 		g.points.Add(&g.points, mul(covered, div(integer(fs.Tenths.V), integer(10))))
 	}
@@ -106,9 +121,9 @@ func rank(out []model.NightScore, coverage []*big.Rat, c cfg.Config) {
 	}
 	for i, n := range out {
 		if !n.Tenths.Present && n.UnrankedReason == "" {
-			out[i].UnrankedReason = "not enough measured data"
+			out[i].UnrankedReason = model.ReasonNotEnoughData
 		} else if !n.Rank.Present && n.UnrankedReason == "" {
-			out[i].UnrankedReason = "coverage below ranking minimum"
+			out[i].UnrankedReason = model.ReasonLowCoverage
 		}
 	}
 }

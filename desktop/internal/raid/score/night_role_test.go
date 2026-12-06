@@ -119,11 +119,12 @@ func TestNightRoleIgnoresLoneTankTrash(t *testing.T) {
 		found := false
 		for _, f := range n.Fights {
 			if f.FightID == pull.ID {
-				found = f.UnrankedReason == "no second tank to compare with"
+				// The pull is a tank row; the lone-tank guard is a night judgement.
+				found = f.Role == "tank" && f.UnrankedReason == ""
 			}
 		}
 		if !found {
-			t.Fatal("synthetic pull did not reproduce lone-tank inference")
+			t.Fatal("synthetic pull did not reproduce the tank row, or carried a night reason")
 		}
 	}
 }

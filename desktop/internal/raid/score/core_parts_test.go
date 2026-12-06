@@ -1,6 +1,7 @@
 package score_test
 
 import (
+	"fmt"
 	"reflect"
 	"testing"
 
@@ -55,7 +56,9 @@ func TestCorePartsRequiredToRank(t *testing.T) {
 					c.Scoring.Healer.TeamShare, c.Scoring.Healer.IndividualShare = 0, 1
 				}
 				n := score.Score([]model.Fight{f}, nil, nil, c)[0]
-				if n.Coverage != 100 || !n.Tenths.Present || n.Rank.Present || rankReason(n) != "core part not measured: "+core {
+				// The core is unmeasured in every fight: the fight keeps its own
+				// score as evidence but adds nothing to the night, which is unranked.
+				if n.Fights[0].Coverage != 100 || !n.Fights[0].Tenths.Present || n.Coverage != 0 || n.Tenths.Present || n.Rank.Present || rankReason(n) != "core part not measured: "+core {
 					t.Fatalf("coverage=%d rank=%v reason=%q", n.Coverage, n.Rank, rankReason(n))
 				}
 				if part(t, n, core).NotBuilt {
@@ -118,24 +121,79 @@ func TestCoreWithoutActivityOrPeerPartsRanks(t *testing.T) {
 		})
 	}
 }
-func TestCoreGuardClearsEarlierRank(t *testing.T) {
+
+// coreless copies f with only casts, so output (the DPS core) is unmeasured.
+func coreless(f model.Fight, id string) model.Fight {
+	f.ID, f.Events = id, nil
+	for _, p := range f.Players {
+		f.Events = append(f.Events, model.Event{TimeMs: 110000, Kind: model.CastSuccess, Src: p})
+	}
+	return f
+}
+
+// The core guard is judged over the night: a core-less fight first gives the
+// night its core reason, and a later fight that measures the core clears it.
+func TestCoreGuardIsJudgedOverTheNight(t *testing.T) {
 	c := config(t)
 	c.Scoring.Weights.DPS = cfg.PartWeights{Activity: 100}
-	first, second := fixture("dps", "dps"), fixture("dps", "dps")
-	first.ID, second.ID = "core-present", "core-absent"
-	second.Events = nil
-	for _, p := range second.Players {
-		second.Events = append(second.Events, model.Event{TimeMs: 110000, Kind: model.CastSuccess, Src: p})
-	}
-	night := score.NewNight([]model.Fight{first, second}, nil, c)
-	night.Fight(first, nil)
-	if !night.Result()[0].Rank.Present {
-		t.Fatal("initial core-measured fight did not rank")
-	}
-	night.Fight(second, nil)
+	boss := fixture("dps", "dps")
+	pull := coreless(boss, "core-absent-pull")
+	pull.Boss = false
+	night := score.NewNight([]model.Fight{pull, boss}, nil, c)
+	night.Fight(pull, nil)
 	n := night.Result()[0]
-	if n.Coverage != 100 || !n.Tenths.Present || n.Rank.Present || n.UnrankedReason != "core part not measured: output" {
-		t.Fatal("later missing core retained an earlier rank")
+	if n.Rank.Present || n.Tenths.Present || n.UnrankedReason != "core part not measured: output" {
+		t.Fatalf("core-less night: score=%v rank=%v reason=%q", n.Tenths, n.Rank, n.UnrankedReason)
+	}
+	night.Fight(boss, nil)
+	n = night.Result()[0]
+	// 95% boss share measured; the pull keeps its 5% weight with no coverage.
+	if !n.Rank.Present || n.UnrankedReason != "" || n.Coverage != 95 {
+		t.Fatalf("later core-measured fight: coverage=%d rank=%v reason=%q", n.Coverage, n.Rank, n.UnrankedReason)
+	}
+}
+
+// Ruling: a core part missing in ONE fight only removes that fight's
+// contribution; the night ranks when the core is measured elsewhere.
+func TestCoreMissingInOneFightOnlyDropsThatFight(t *testing.T) {
+	c := config(t)
+	c.Scoring.Weights.DPS = cfg.PartWeights{Output: 50, Activity: 50}
+	var measured []model.Fight
+	for i := 0; i < 4; i++ {
+		f := fixture("dps", "dps")
+		f.ID = fmt.Sprintf("boss-%d", i)
+		measured = append(measured, f)
+	}
+	want := score.Score(measured, nil, nil, c)[0]
+	if !want.Rank.Present || want.Coverage != 100 {
+		t.Fatalf("control: coverage=%d rank=%v", want.Coverage, want.Rank)
+	}
+	missing := coreless(measured[0], "boss-coreless")
+	for _, fights := range [][]model.Fight{append(append([]model.Fight{}, measured...), missing), append([]model.Fight{missing}, measured...)} {
+		n := score.Score(fights, nil, nil, c)[0]
+		var row model.FightScore
+		for _, fs := range n.Fights {
+			if fs.FightID == missing.ID {
+				row = fs
+			}
+		}
+		// The core-less fight still scores its activity as evidence, but adds
+		// no points: the night score equals the four measured fights' score.
+		if !row.Tenths.Present || row.UnrankedReason != "core part not measured: output" {
+			t.Fatalf("core-less row: score=%v reason=%q", row.Tenths, row.UnrankedReason)
+		}
+		if !n.Rank.Present || n.UnrankedReason != "" || n.Tenths != want.Tenths || n.Coverage != 80 {
+			t.Fatalf("one core-less fight: score=%v/%v coverage=%d rank=%v reason=%q", n.Tenths, want.Tenths, n.Coverage, n.Rank, n.UnrankedReason)
+		}
+	}
+	// Control: the core unmeasured in every fight keeps the existing reason.
+	var none []model.Fight
+	for i, f := range measured {
+		none = append(none, coreless(f, fmt.Sprintf("none-%d", i)))
+	}
+	n := score.Score(none, nil, nil, c)[0]
+	if n.Rank.Present || n.UnrankedReason != "core part not measured: output" {
+		t.Fatalf("core never measured: rank=%v reason=%q", n.Rank, n.UnrankedReason)
 	}
 }
 
@@ -146,5 +204,25 @@ func TestLoneTankReasonEvenAboveCoverageCut(t *testing.T) {
 	n := score.Score([]model.Fight{fixture("tank")}, nil, nil, c)[0]
 	if n.Coverage != 100 || !n.Tenths.Present || n.Rank.Present || rankReason(n) != "no second tank to compare with" {
 		t.Fatalf("coverage=%d rank=%v reason=%q", n.Coverage, n.Rank, rankReason(n))
+	}
+}
+
+// The per-fight core check reads the configured list: with DPS core set to
+// activity, a fight missing only output still counts toward the night.
+func TestFightCoreFollowsConfiguredList(t *testing.T) {
+	c := config(t)
+	c.Scoring.Weights.DPS = cfg.PartWeights{Output: 50, Activity: 50}
+	c.Scoring.CoreParts["dps"] = []string{"activity"}
+	var fights []model.Fight
+	for i := 0; i < 4; i++ {
+		f := fixture("dps", "dps")
+		f.ID = fmt.Sprintf("boss-%d", i)
+		fights = append(fights, f)
+	}
+	fights = append(fights, coreless(fights[0], "boss-no-output"))
+	n := score.Score(fights, nil, nil, c)[0]
+	// (4 x 100 + 50) / 5: the output-less fight keeps its activity half.
+	if !n.Rank.Present || n.Coverage != 90 || n.UnrankedReason != "" {
+		t.Fatalf("coverage=%d rank=%v reason=%q", n.Coverage, n.Rank, n.UnrankedReason)
 	}
 }

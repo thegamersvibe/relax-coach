@@ -51,6 +51,9 @@ func ValidatePart(p model.Part) error {
 // it before returning; future writers may use the same guard before publication.
 func Validate(scores []model.NightScore) error {
 	for _, n := range scores {
+		if n.UnrankedReason != "" && !model.KnownUnrankedReason(n.UnrankedReason) {
+			return fmt.Errorf("score: unknown unranked reason")
+		}
 		for _, f := range n.Fights {
 			for _, p := range f.Parts {
 				if err := ValidatePart(p); err != nil {

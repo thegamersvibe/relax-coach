@@ -1,5 +1,7 @@
 package score
 
+import "github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+
 // MajorityNightRole chooses the role held in the most boss fights, using total
 // fight count only to break a boss-count tie. With no bosses, total count alone
 // decides. An unresolved positive tie returns no role and varies=true. Counts
@@ -23,7 +25,16 @@ func MajorityNightRole(bossCounts, allCounts map[string]int) (role string, varie
 	return
 }
 
-type nightRoleTotals struct {
-	bossCounts, allCounts map[string]int
-	sums                  map[string]*nightTotals
+// electNightRole is the one night-role election, shared by the night score
+// and the officer page: it counts the player's fight rows by role, boss fights
+// separately, and applies MajorityNightRole.
+func electNightRole(rows []model.FightScore, boss func(fightID string) bool) (role string, varies bool) {
+	bossCounts, allCounts := map[string]int{}, map[string]int{}
+	for _, fs := range rows {
+		allCounts[fs.Role]++
+		if boss(fs.FightID) {
+			bossCounts[fs.Role]++
+		}
+	}
+	return MajorityNightRole(bossCounts, allCounts)
 }

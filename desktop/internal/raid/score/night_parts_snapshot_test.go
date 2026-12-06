@@ -24,7 +24,7 @@ func TestNightRolePartsConfigSnapshot(t *testing.T) {
 		t.Fatalf("snapshot fixture: %+v %v", want, err)
 	}
 	// After constructing the inputs, edit the caller's public config. Zeroing
-	// the kill weight would remove the role if the summary skipped Snapshot.
+	// the kill weight would remove the parts if the summary skipped Snapshot.
 	c.Scoring.Night.KillWeight = 0
 	c.Scoring.RatioPoints = nil
 	clear(c.Scoring.MeasureWeights)
@@ -36,7 +36,8 @@ func TestNightRolePartsConfigSnapshot(t *testing.T) {
 	detached := c.Snapshot()
 	detached.Scoring.Night.KillWeight = 0
 	got, err = score.NightRoleParts(fights, n, detached)
-	if err != nil || got.Role != "" || got.Split || len(got.Parts) != 0 {
+	// The role is a fight count, not a weight; the zero-weight kill adds no part.
+	if err != nil || got.Role != "dps" || got.Split || len(got.Parts) != 0 {
 		t.Fatalf("caller-constructed snapshot ignored: %+v %v", got, err)
 	}
 }

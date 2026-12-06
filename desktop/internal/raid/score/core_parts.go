@@ -5,6 +5,9 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 )
 
+// coreReason marks one fight that lacks a core part of its role. Such a fight
+// keeps its night weight but adds no coverage or points; it never unranks the
+// night by itself.
 func coreReason(fs model.FightScore, c cfg.Config) string {
 	for _, required := range c.Scoring.CoreParts[fs.Role] {
 		measured := false
@@ -14,21 +17,23 @@ func coreReason(fs model.FightScore, c cfg.Config) string {
 			}
 		}
 		if !measured {
-			return "core part not measured: " + required
+			return model.CorePartReason(required)
 		}
 	}
 	return ""
 }
 
-// Only positive-weight scored fights in a contributing group can block a rank.
-// Partial/unscored fights already reduce coverage; they invent no core evidence.
-func (n *nightTotals) rankReason(c cfg.Config) string {
-	boss, trash := nightShares(n.trash.weight.Sign() > 0, c)
-	if boss.Sign() > 0 && n.boss.rankReason != "" {
-		return n.boss.rankReason
+// rankReason blocks a rank only when a core part of the role was measured in
+// none of the night's fights for that role. A night with no scored fight keeps
+// the generic "not enough measured data" reason from rank.
+func (n *nightTotals) rankReason(role string, c cfg.Config) string {
+	if !n.scored {
+		return ""
 	}
-	if trash.Sign() > 0 {
-		return n.trash.rankReason
+	for _, required := range c.Scoring.CoreParts[role] {
+		if !n.measured[required] {
+			return model.CorePartReason(required)
+		}
 	}
 	return ""
 }

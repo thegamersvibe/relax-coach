@@ -263,7 +263,7 @@ type FightScore struct {
 	Coverage       int // hundredths, 0 to 100
 	Parts          []Part
 	Flags          []string // the closed list of 4A row 8
-	UnrankedReason string   // core/peer guard for counting this fight in a ranked night
+	UnrankedReason string   // core part missing: the fight adds no coverage or points to the night
 }
 
 // NightScore is R7's output for one player over a night or run.

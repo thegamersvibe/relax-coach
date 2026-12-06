@@ -74,7 +74,9 @@ func TestNotBuiltCoreKeepsItsWeight(t *testing.T) {
 	delete(c.Scoring.MeasureWeights, "output")
 	c.Scoring.Confidence.MinCoverage = .4
 	n := score.Score([]model.Fight{fixture("dps", "dps")}, nil, nil, c)[0]
-	if n.Coverage != 50 || n.Rank.Present || part(t, n, "output").NotBuilt || n.UnrankedReason != "core part not measured: output" {
+	// The fight keeps the unbuilt core in its denominator (50%); with the core
+	// unmeasured all night, that fight adds nothing and the night is unranked.
+	if n.Fights[0].Coverage != 50 || n.Coverage != 0 || n.Rank.Present || part(t, n, "output").NotBuilt || n.UnrankedReason != "core part not measured: output" {
 		t.Fatal("unconfigured core was removed from coverage or ranking")
 	}
 }

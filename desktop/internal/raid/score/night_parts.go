@@ -11,7 +11,8 @@ import (
 
 // NightSummary is a transient comparison input, not a new stored score. Parts
 // are exact points (not tenths), owned by the caller; absent means unmeasured.
-// Split means equal positive leading role weights; no positive weight is no data.
+// Role is the same elected night role the score uses; Split means that election
+// tied ("role varies"); no role rows at all is no data.
 type NightSummary struct {
 	Role          string
 	Split         bool
@@ -29,35 +30,13 @@ func NightRoleParts(fights []model.Fight, night model.NightScore, c cfg.Config) 
 	for _, f := range fights {
 		byID[f.ID] = f
 	}
-	roles := map[string]*big.Rat{}
 	for _, fs := range night.Fights {
 		if _, ok := byID[fs.FightID]; !ok {
 			return NightSummary{}, errors.New("score: night summary requires original fight metadata")
 		}
-		if !fs.Tenths.Present {
-			continue
-		}
-		w := fightWeight(byID[fs.FightID], fs, c)
-		if roles[fs.Role] == nil {
-			roles[fs.Role] = integer(0)
-		}
-		roles[fs.Role] = add(roles[fs.Role], w)
 	}
-	best := integer(0)
-	for role, w := range roles {
-		if w.Sign() <= 0 {
-			continue
-		}
-		switch w.Cmp(best) {
-		case 1:
-			out.Role, out.Split, best = role, false, w
-		case 0:
-			out.Split = true
-		}
-	}
-	if out.Split {
-		out.Role = ""
-	}
+	// The page shows the role the night was scored as, never a second election.
+	out.Role, out.Split = electNightRole(night.Fights, func(id string) bool { return byID[id].Boss })
 	if out.Role == "" {
 		return out, nil
 	}

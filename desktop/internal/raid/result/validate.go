@@ -50,6 +50,11 @@ func validate(in Input) error {
 		if n.Rank.Present && (n.Rank.V < 1 || !n.Tenths.Present) {
 			return fmt.Errorf("result: invalid rank")
 		}
+		// An opted-in raid night publishes unrankedReason: only the scorer's
+		// closed, name-free list may be written.
+		if in.IncludeCoverageDetail && in.Kind == model.RunRaid && n.UnrankedReason != "" && !model.KnownUnrankedReason(n.UnrankedReason) {
+			return fmt.Errorf("result: unknown unranked reason")
+		}
 		seenFights := map[string]bool{}
 		for _, f := range n.Fights {
 			original, ok := fights[f.FightID]

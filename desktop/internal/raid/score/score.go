@@ -33,7 +33,10 @@ type Night struct {
 	index   map[string]int
 	out     []model.NightScore
 	sums    []nightTotals
-	roles   []nightRoleTotals
+	roles   []map[string]*nightTotals
+	boss    map[string]bool // judged boss fight IDs
+	// tankSeen marks players who tanked (observed and alive) in a judged boss fight.
+	tankSeen []bool
 }
 
 func NewNight(fights []model.Fight, reports []model.PrepReport, c cfg.Config) *Night {
@@ -62,11 +65,11 @@ func NewNight(fights []model.Fight, reports []model.PrepReport, c cfg.Config) *N
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
-	n := &Night{c: c, kind: kind, matched: matched, ids: ids, index: map[string]int{}, out: make([]model.NightScore, len(ids)), sums: make([]nightTotals, len(ids)), roles: make([]nightRoleTotals, len(ids))}
+	n := &Night{c: c, kind: kind, matched: matched, ids: ids, index: map[string]int{}, out: make([]model.NightScore, len(ids)), sums: make([]nightTotals, len(ids)), roles: make([]map[string]*nightTotals, len(ids)), boss: map[string]bool{}, tankSeen: make([]bool, len(ids))}
 	for i, id := range ids {
 		n.index[id] = i
 		n.out[i].PlayerID = id
-		n.roles[i] = nightRoleTotals{bossCounts: map[string]int{}, allCounts: map[string]int{}, sums: map[string]*nightTotals{}}
+		n.roles[i] = map[string]*nightTotals{}
 	}
 	return n
 }
@@ -81,6 +84,7 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 		return
 	}
 	all := views(f, c)
+	n.boss[f.ID] = f.Boss
 	for _, id := range n.ids {
 		v := all[id]
 		if v == nil || (v.role != "tank" && v.role != "healer" && v.role != "dps") {
@@ -115,32 +119,22 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 			}
 		}
 		fs.UnrankedReason = coreReason(fs, c)
-		if fs.UnrankedReason == "" && v.role == "tank" {
-			tanks := 0
-			for _, peer := range all {
-				if peer.role == "tank" && peer.observed && peer.aliveMs > 0 {
-					tanks++
-				}
-			}
-			if tanks <= 1 {
-				fs.UnrankedReason = "no second tank to compare with"
-			}
-		}
 		if !specBaselineApplied {
 			fs.Flags = append(fs.Flags, "uncalibratedSpec")
 		}
 		i := index[id]
+		// The lone-tank guard is judged per night: only boss fights where this
+		// player really tanked (acted and was alive) make him a second tank.
+		if f.Boss && v.role == "tank" && v.observed && v.aliveMs > 0 {
+			n.tankSeen[i] = true
+		}
 		out[i].Fights = append(out[i].Fights, fs)
 		sums[i].include(f, fs, coverage, c)
-		roles := &n.roles[i]
-		roles.allCounts[fs.Role]++
-		if f.Boss {
-			roles.bossCounts[fs.Role]++
+		roles := n.roles[i]
+		if roles[fs.Role] == nil {
+			roles[fs.Role] = &nightTotals{}
 		}
-		if roles.sums[fs.Role] == nil {
-			roles.sums[fs.Role] = &nightTotals{}
-		}
-		roles.sums[fs.Role].include(f, fs, coverage, c)
+		roles[fs.Role].include(f, fs, coverage, c)
 		for _, p := range fs.Parts {
 			if p.Tenths.Present && p.Baseline != "" {
 				out[i].Baseline = p.Baseline
@@ -152,17 +146,33 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 func (n *Night) Result() []model.NightScore {
 	out := n.out
 	coverage := make([]*big.Rat, len(out))
+	roles, varies := make([]string, len(out)), make([]bool, len(out))
+	nightTanks := 0
+	for i := range out {
+		roles[i], varies[i] = electNightRole(out[i].Fights, func(id string) bool { return n.boss[id] })
+		if roles[i] == "tank" && n.tankSeen[i] {
+			nightTanks++
+		}
+	}
 	for i := range out {
 		totals := &n.sums[i]
-		role, varies := MajorityNightRole(n.roles[i].bossCounts, n.roles[i].allCounts)
-		if role != "" {
-			totals = n.roles[i].sums[role]
+		if roles[i] != "" {
+			totals = n.roles[i][roles[i]]
 		}
 		out[i].Tenths, out[i].Coverage, coverage[i] = totals.result(n.c)
 		out[i].Rank = model.Opt{}
-		out[i].UnrankedReason = totals.rankReason(n.c)
-		if varies {
-			out[i].UnrankedReason = "role varies"
+		out[i].UnrankedReason = totals.rankReason(roles[i], n.c)
+		if varies[i] {
+			out[i].UnrankedReason = model.ReasonRoleVaries
+		} else if out[i].UnrankedReason == "" && roles[i] == "tank" {
+			// A lone tank is one with no OTHER night-role tank who tanked a boss.
+			others := nightTanks
+			if n.tankSeen[i] {
+				others--
+			}
+			if others == 0 {
+				out[i].UnrankedReason = model.ReasonLoneTank
+			}
 		}
 	}
 	if n.kind == model.RunRaid {
