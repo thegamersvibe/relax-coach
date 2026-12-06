@@ -31,6 +31,7 @@ func TestRaidLabelRequiresAdmittedBoss(t *testing.T) {
 						es = append(es, model.Event{Kind: model.ZoneChange, TimeMs: 2000, Zone: &model.Zone{InstanceID: tc.instance}})
 					}
 					es = append(es, admissionReviewDamage(100000, tc.count)...)
+					trashEvents := append([]model.Event(nil), es...)
 					if boss != "none" {
 						count := tc.count
 						if boss == "unadmitted" {
@@ -69,10 +70,26 @@ func TestRaidLabelRequiresAdmittedBoss(t *testing.T) {
 						t.Errorf("listed=%v", r.Listed)
 					}
 					if detail {
-						// Trash eligibility is independent of the page label. Do not drop its rows.
+						// Build actual standalone trash: slicing an already projected
+						// raid night cannot restore its correctly excluded outsiders.
+						trashEvents = append(trashEvents, es[len(es)-1])
+						trashRun, err := fights.Build(trashEvents, admissionReviewParams(c, true))
+						if err != nil || len(trashRun.Runs) != 1 || len(trashRun.Runs[0].Fights) != 1 {
+							t.Fatal("standalone trash segmentation", err)
+						}
+						standalone := admissionReviewRows(trashRun.Runs[0].Fights, c)
+						if standalone[trashRun.Runs[0].Fights[0].ID] != tc.count {
+							t.Fatal("standalone trash lost admitted members")
+						}
+						// A raid night publishes only its boss participants; non-raids
+						// still retain every eligible trash participant.
+						wantTrash := tc.count
+						if want == model.RunRaid && boss == "unadmitted" {
+							wantTrash = 5
+						}
 						rows := admissionReviewRows(r.Fights, c)
-						if rows[r.Fights[0].ID] != tc.count {
-							t.Errorf("trash rows=%d want=%d", rows[r.Fights[0].ID], tc.count)
+						if rows[r.Fights[0].ID] != wantTrash {
+							t.Errorf("trash rows=%d want=%d", rows[r.Fights[0].ID], wantTrash)
 						}
 						for _, p := range score.Score(r.Fights, nil, nil, c) {
 							if want != model.RunRaid && p.Rank.Present {

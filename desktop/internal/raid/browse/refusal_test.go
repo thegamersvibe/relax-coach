@@ -21,7 +21,7 @@ func TestMalformedMeasurementsRefuseWithoutPartialPack(t *testing.T) {
 			in.Result.Fights[0].Events[0].SpellID = 1
 			in.Result.Fights[0].Events[0].SpellName = strings.Repeat("x", 257)
 		},
-		"missing pet owner":      func(in *Input) { in.Result.Fights[0].Owners = map[string]string{"Pet-one": "Player-absent"} },
+		"nonplayer pet owner":    func(in *Input) { in.Result.Fights[0].Owners = map[string]string{"Pet-one": "Creature-absent"} },
 		"duplicate fight player": func(in *Input) { f := &in.Result.Fights[0]; f.Players = append(f.Players, f.Players[0]) },
 		"complete boss suffix":   func(in *Input) { in.Result.Fights[0].ID += ":1" },
 	} {

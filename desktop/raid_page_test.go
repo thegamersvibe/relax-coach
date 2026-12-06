@@ -91,7 +91,9 @@ func TestRaidPageEvidence(t *testing.T) {
 }
 func TestRaidPageHeaderAndLists(t *testing.T) {
 	r := raidPageFixture()
-	r.Roster = append(r.Roster, mt.Player("Faye-PvP-EU"))
+	unmeasuredMember := mt.Player("Faye-PvP-EU")
+	r.Roster = append(r.Roster, unmeasuredMember)
+	r.Fights[0].Players = append(r.Fights[0].Players, unmeasuredMember)
 	c := raidPrepConfig(t)
 	page, err := buildRaidPage(r, logfmt.ParseReport{}, nil, c)
 	if err != nil {

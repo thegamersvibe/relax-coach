@@ -119,7 +119,7 @@ func encode(in Input, bounds budgets, extras ...registeredExtra) (Pack, error) {
 	if err != nil {
 		return Pack{}, err
 	}
-	roster := append([]model.Actor{}, in.Result.Roster...)
+	roster := in.Result.NightRoster()
 	sort.Slice(roster, func(i, j int) bool { return roster[i].Name < roster[j].Name })
 	index := map[string]int{}
 	players := []any{}

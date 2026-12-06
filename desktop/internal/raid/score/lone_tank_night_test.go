@@ -105,6 +105,27 @@ func TestLoneTankJudgedPerNightTrueLoneTank(t *testing.T) {
 			},
 		},
 		{
+			// A night member (on both boss rosters as tank, never acting there)
+			// who really tanks only trash pulls: trash never makes him a peer.
+			// Since #93 a trash-only player is not a raid night member, so
+			// this is the case that keeps trash out of the second-tank count.
+			name: "member-tank-tanks-trash-only", want: lone,
+			bosses: [][]string{{"tank", "tank", "dps"}, {"tank", "tank", "dps"}},
+			pulls:  [][]string{{"dps", "tank", "dps"}, {"dps", "tank", "dps"}},
+			edit: func(fights []model.Fight) {
+				for i := 0; i < 2; i++ {
+					p := fights[i].Players[1]
+					var kept []model.Event
+					for _, e := range fights[i].Events {
+						if e.Src.ID != p.ID {
+							kept = append(kept, e)
+						}
+					}
+					fights[i].Events = kept
+				}
+			},
+		},
+		{
 			// Present with the tank role but no own action in any boss fight.
 			name: "second-tank-never-observed", want: lone,
 			bosses: [][]string{{"tank", "tank", "dps"}, {"tank", "tank", "dps"}},
@@ -145,11 +166,13 @@ func TestLoneTankJudgedPerNightTrueLoneTank(t *testing.T) {
 				}
 			}
 			if tc.name == "night-role-tank-on-trash-only" {
-				// He is a night-role tank himself and tank 0 tanked the bosses,
-				// so he is not lone; his trash-only 5% share leaves him unscored.
-				other := playerScore(t, got, fights[2].Players[1])
-				if other.Rank.Present || other.UnrankedReason != "not enough measured data" {
-					t.Fatalf("trash-only tank: rank=%v reason=%q", other.Rank, other.UnrankedReason)
+				// In no boss fight, he is not a raid night member (#93's
+				// boss-proven membership), so he has no night row at all and
+				// cannot be tank 0's peer.
+				for _, n := range got {
+					if n.PlayerID == fights[2].Players[1].ID {
+						t.Fatalf("trash-only tank became a raid night member: %+v", n)
+					}
 				}
 			}
 			checkStream(t, model.RunRaid, fights, c)
