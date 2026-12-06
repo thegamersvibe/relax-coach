@@ -269,7 +269,7 @@ func TestEvidenceBuilderStrict(t *testing.T) {
 }
 
 // Event fields with no builder: the decoder fills them, and tests that need them set them by hand.
-var handOnly = map[string]bool{"OffsetH": true, "Line": true, "Absorbed": true, "Crit": true,
+var handOnly = map[string]bool{"OffsetH": true, "Line": true, "Absorbed": true, "Crit": true, "Periodic": true, "School": true,
 	"HP": true, "HPMax": true, "InfoUnit": true, "X": true, "Y": true, "ExtraSpellID": true, "Raw": true}
 
 // Each builder sets exactly what it names (pins the builders other lanes rely on).

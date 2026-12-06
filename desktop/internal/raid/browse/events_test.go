@@ -1,0 +1,462 @@
+package browse
+
+import (
+	"bytes"
+	"encoding/json"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+	mt "github.com/thegamersvibe/relax-coach/desktop/internal/raid/model/modeltest"
+)
+
+// eventFixture is one boss fight segmented by the real fights builder with every
+// kind in the closed list, a resolved pet, an unowned pet, an outsider, friendly
+// fire, both swing streams, a feign death and kinds the part drops. Invented names.
+func eventFixture(t *testing.T) (Input, map[string]model.Actor) {
+	t.Helper()
+	tank, healer := mt.Player("Practice-Tank"), mt.Player("Practice-Healer")
+	tank.Flags, healer.Flags = 0x511, 0x512
+	outsider := mt.Player("Practice-Visitor")
+	outsider.Flags = 0x518
+	boss := mt.Creature("Practice Sentinel", 42)
+	boss.Flags = 0xa48
+	pet := mt.Creature("Practice Wolf", 43)
+	pet.Flags = 0x1111
+	stray := model.Actor{ID: "Pet-0-0-0-0-44-0000STRAY", Name: "Practice Stray", Flags: 0x1111}
+	adv := func(b *mt.EventBuilder, unit string, hp, x, y int64) model.Event {
+		e := b.Build()
+		e.InfoUnit, e.HP, e.HPMax, e.X, e.Y = unit, model.Some(hp), model.Some(1000), model.Some(x), model.Some(y)
+		return e
+	}
+	crit := func(e model.Event) model.Event { e.Crit = true; return e }
+	periodic := func(e model.Event) model.Event { e.Periodic, e.School = true, 0x20; return e }
+	school := func(e model.Event, s uint8) model.Event { e.School = s; return e }
+	extra := func(e model.Event, id int64) model.Event { e.ExtraSpellID = model.Some(id); return e }
+	amount := func(e model.Event, n int64) model.Event { e.Amount = model.Some(n); return e }
+	kind := func(at int64, k model.Kind, src, dst model.Actor, id int64, name string) model.Event {
+		e := mt.At(at).Src(src).Dst(dst).Spell(id, name).Build()
+		e.Kind = k
+		return e
+	}
+	feign := mt.At(31000).Dst(healer).Died(1).Build()
+	death := mt.At(32000).Dst(healer).Died(0).Build()
+	swing := mt.At(12500).Src(boss).Dst(tank).Damage(40, -1).Build()
+	swing.Stream = model.SwingSource
+	env := mt.At(14000).Dst(tank).Spell(0, "Falling").Damage(25, -1).Build()
+	events := []model.Event{
+		summon(11000, tank, pet),
+		kind(11500, model.CastStart, tank, model.Actor{}, 900001, "Practice Bolt"),
+		kind(11600, model.CastSuccess, tank, boss, 900001, "Practice Bolt"),
+		adv(mt.At(12000).Src(tank).Dst(boss).Spell(900001, "Practice Bolt").Damage(100, -1), boss.ID, 900, 120, -340),
+		swing,
+		adv(mt.At(12500).Src(boss).Dst(tank).Damage(40, -1).Landed(), tank.ID, 960, 100, -300),
+		crit(school(mt.At(13000).Src(tank).Dst(boss).Spell(900001, "Practice Bolt").Damage(150, -1).Build(), 4)),
+		periodic(mt.At(13100).Src(tank).Dst(boss).Spell(900002, "Practice Burn").Damage(30, -1).Build()),
+		env,
+		mt.At(15000).Src(pet).Dst(boss).Damage(70, -1).Build(),
+		mt.At(15500).Src(stray).Dst(boss).Damage(11, -1).Build(),
+		mt.At(16000).Src(outsider).Dst(boss).Damage(500, -1).Build(),
+		mt.At(16500).Src(boss).Dst(outsider).Damage(33, -1).Landed().Build(),
+		mt.At(17000).Src(tank).Dst(healer).Spell(900003, "Practice Cleave").Damage(9, -1).Build(),
+		crit(mt.At(18000).Src(healer).Dst(tank).Spell(900010, "Practice Mend").Heal(300, 120).Build()),
+		periodic(mt.At(18500).Src(healer).Dst(pet).Spell(900011, "Practice Renew").Heal(50, 0).Build()),
+		mt.At(18600).Src(healer).Dst(tank).Spell(900010, "Practice Mend").Heal(40, -1).Build(),
+		mt.At(19000).Src(boss).Dst(tank).Miss("DODGE").Build(),
+		mt.At(19100).Src(boss).Dst(tank).Spell(900020, "Practice Slam").Miss("PARRY").Build(),
+		mt.At(19500).Src(boss).Dst(tank).Absorb(healer, 900012, 80).Build(),
+		mt.At(20000).Src(healer).Dst(tank).Spell(900012, "Practice Ward").Aura(model.AuraApplied, "BUFF").Build(),
+		mt.At(20100).Src(healer).Dst(tank).Spell(900012, "Practice Ward").Aura(model.AuraRefresh, "BUFF").Build(),
+		amount(mt.At(20200).Src(boss).Dst(tank).Spell(900021, "Practice Sunder").Aura(model.AuraDose, "DEBUFF").Build(), 3),
+		mt.At(20300).Src(healer).Dst(tank).Spell(900012, "Practice Ward").Aura(model.AuraRemoved, "BUFF").Build(),
+		extra(kind(21000, model.Interrupt, tank, boss, 900004, "Practice Kick"), 900030),
+		extra(kind(21500, model.Dispel, healer, tank, 900013, "Practice Cleanse"), 900021),
+		amount(kind(22000, model.Energize, tank, tank, 900005, "Practice Rage"), 10),
+		kind(22500, model.CastFailed, tank, model.Actor{}, 900001, "Practice Bolt"),
+		mt.At(30000).Src(boss).Dst(healer).Spell(900020, "Practice Slam").Damage(1200, 200).Build(),
+		feign,
+		death,
+		kind(40000, model.Resurrect, tank, healer, 900006, "Practice Revive"),
+		mt.At(41000).Src(tank).Dst(boss).Damage(400, 60).Landed().Build(),
+	}
+	in, _ := summonInput(t, events)
+	rebind(t, &in)
+	return in, map[string]model.Actor{"tank": tank, "healer": healer, "outsider": outsider, "boss": boss, "pet": pet, "stray": stray}
+}
+
+func encodeEvents(t *testing.T, in Input, w Events) (Pack, map[string]any, map[string]any) {
+	t.Helper()
+	var r Registry
+	if err := r.Register(w); err != nil {
+		t.Fatal(err)
+	}
+	p, err := r.Encode(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var slice, part map[string]any
+	for _, x := range p.Parts {
+		if strings.Contains(x.Path, "/fight-") {
+			slice = obj(t, x.JSON)
+		}
+		if strings.Contains(x.Path, "/x/events/") {
+			part = obj(t, x.JSON)
+		}
+	}
+	return p, slice, part
+}
+
+// eventCredit mirrors the documented site rule: a unit's own player number,
+// else its owner's player number, else an ownerless pet goes to the unknown
+// bucket (-1); anything else is not credited (-2).
+func eventCredit(units []any, u any) int {
+	if u == nil {
+		return -2
+	}
+	row := units[int(u.(float64))].(map[string]any)
+	if p, ok := row["player"].(float64); ok {
+		return int(p)
+	}
+	if o, ok := row["owner"].(float64); ok {
+		if p, ok := units[int(o)].(map[string]any)["player"].(float64); ok {
+			return int(p)
+		}
+		return -2
+	}
+	if row["kind"] == "pet" {
+		return -1
+	}
+	return -2
+}
+
+// eventTotals sums a part the way the site pivot will: damage and taken read
+// damage rows, healing reads heal rows; amount less overkill/overheal, floored at 0.
+func eventTotals(part map[string]any) map[int][3]int64 {
+	units := part["units"].([]any)
+	ev := part["events"].(map[string]any)
+	col := func(name string, i int) any { return ev[name].([]any)[i] }
+	out := map[int][3]int64{}
+	for i := range ev["t"].([]any) {
+		k := EventKinds[int(col("k", i).(float64))]
+		if k != "damage" && k != "heal" {
+			continue
+		}
+		var n int64
+		if a, ok := col("amount", i).(float64); ok {
+			n = max(0, int64(a))
+		}
+		over := col("overkill", i)
+		if k == "heal" {
+			over = col("overheal", i)
+		}
+		if o, ok := over.(float64); ok {
+			n = max(0, n-int64(o))
+		}
+		add := func(who, metric int) {
+			if who == -2 {
+				return
+			}
+			v := out[who]
+			v[metric] += n
+			out[who] = v
+		}
+		if k == "heal" {
+			add(eventCredit(units, col("src", i)), 1)
+			continue
+		}
+		add(eventCredit(units, col("src", i)), 0)
+		add(eventCredit(units, col("dst", i)), 2)
+	}
+	return out
+}
+
+func sliceTotals(slice map[string]any) map[int][3]int64 {
+	out := map[int][3]int64{}
+	for _, r := range slice["players"].([]any) {
+		row := r.(map[string]any)
+		who := -1
+		if p, ok := row["player"].(float64); ok {
+			who = int(p)
+		}
+		out[who] = [3]int64{int64(row["damage"].(float64)), int64(row["healing"].(float64)), int64(row["damageTaken"].(float64))}
+	}
+	return out
+}
+
+func TestEventPartTotalsEqualFightSummary(t *testing.T) {
+	in, _ := eventFixture(t)
+	_, slice, part := encodeEvents(t, in, Events{})
+	if slice == nil || part == nil {
+		t.Fatal("pack lacks the fight slice or the event part")
+	}
+	got, want := eventTotals(part), sliceTotals(slice)
+	// The summary omits rows with nothing credited; the part may not invent any.
+	for who, v := range got {
+		if _, ok := want[who]; !ok && v != ([3]int64{}) {
+			t.Fatalf("part credits %d with %v but the summary has no row", who, v)
+		}
+	}
+	for who, v := range want {
+		if got[who] != v {
+			t.Fatalf("player %d: part %v, summary %v", who, got[who], v)
+		}
+	}
+	if len(want) < 3 || want[-1] == ([3]int64{}) {
+		t.Fatalf("fixture must cover two players and the unknown-owner bucket: %v", want)
+	}
+}
+
+func TestEventPartShape(t *testing.T) {
+	in, actors := eventFixture(t)
+	_, _, part := encodeEvents(t, in, Events{})
+	ev := part["events"].(map[string]any)
+	n := len(ev["t"].([]any))
+	if part["count"] != float64(n) || part["kind"] != "events" || part["formatVersion"] != float64(1) || part["advanced"] != true || part["seq"] != float64(0) {
+		t.Fatalf("envelope: %v", part)
+	}
+	for _, c := range append(append([]string{}, EventColumns...), EventAdvancedColumns...) {
+		if len(ev[c].([]any)) != n {
+			t.Fatalf("column %s has %d rows, want %d", c, len(ev[c].([]any)), n)
+		}
+	}
+	if len(ev) != len(EventColumns)+len(EventAdvancedColumns) {
+		t.Fatalf("unexpected columns: %d", len(ev))
+	}
+	kinds := map[string]int{}
+	for _, k := range ev["k"].([]any) {
+		kinds[EventKinds[int(k.(float64))]]++
+	}
+	// Every closed-list kind is present; the swing source copy, the feign death,
+	// the aura refresh and the failed cast are not written.
+	for _, k := range EventKinds {
+		if kinds[k] == 0 {
+			t.Errorf("kind %s missing", k)
+		}
+	}
+	if kinds["death"] != 1 || kinds["damage"] != 12 || kinds["heal"] != 3 || n != 29 {
+		t.Fatalf("kinds %v (n=%d)", kinds, n)
+	}
+	units := part["units"].([]any)
+	byName := map[string]map[string]any{}
+	for _, u := range units {
+		row := u.(map[string]any)
+		if name, ok := row["name"].(string); ok {
+			byName[name] = row
+		}
+	}
+	check := func(a model.Actor, kind string, player bool, reaction any) map[string]any {
+		row := byName[a.Name]
+		if row == nil || row["kind"] != kind || (row["player"] != nil) != player || row["reaction"] != reaction {
+			t.Fatalf("unit %s: %v", a.Name, row)
+		}
+		return row
+	}
+	tank := check(actors["tank"], "player", true, "friendly")
+	check(actors["healer"], "player", true, "friendly")
+	check(actors["outsider"], "player", false, "friendly")
+	if boss := check(actors["boss"], "npc", false, "hostile"); boss["npcId"] != float64(42) {
+		t.Fatalf("boss npc id: %v", boss)
+	}
+	pet := check(actors["pet"], "pet", false, "friendly")
+	if units[int(pet["owner"].(float64))].(map[string]any)["name"] != actors["tank"].Name || tank["owner"] != nil {
+		t.Fatalf("pet owner: %v", pet)
+	}
+	if stray := check(actors["stray"], "pet", false, "friendly"); stray["owner"] != nil {
+		t.Fatalf("stray has an owner: %v", stray)
+	}
+	spells := part["spells"].([]any)
+	schools := map[string]any{}
+	for _, s := range spells {
+		row := s.(map[string]any)
+		if name, ok := row["name"].(string); ok {
+			schools[name] = row["school"]
+		}
+	}
+	if schools["Practice Bolt"] != float64(4) || schools["Practice Burn"] != float64(32) || schools["Practice Mend"] != nil {
+		t.Fatalf("schools: %v", schools)
+	}
+	if !reflect.DeepEqual(part["missTypes"], []any{"DODGE", "PARRY"}) || !reflect.DeepEqual(part["kinds"], toAny(EventKinds)) {
+		t.Fatalf("tables: %v %v", part["missTypes"], part["kinds"])
+	}
+	// Row-level checks: time is ms from the fight start, flags, overkill floored at 0.
+	at := func(ms float64) int {
+		for i, v := range ev["t"].([]any) {
+			if v == ms {
+				return i
+			}
+		}
+		t.Fatalf("no row at %v", ms)
+		return -1
+	}
+	start := float64(in.Result.Fights[0].StartMs)
+	if i := at(13000 - start); ev["f"].([]any)[i] != float64(EventFlagCrit) || ev["overkill"].([]any)[i] != float64(0) {
+		t.Fatalf("crit row flags %v", ev["f"].([]any)[i])
+	}
+	if i := at(13100 - start); ev["f"].([]any)[i] != float64(EventFlagPeriodic) {
+		t.Fatal("periodic flag lost")
+	}
+	if i := at(20200 - start); ev["f"].([]any)[i] != float64(EventFlagDebuff) || ev["amount"].([]any)[i] != float64(3) {
+		t.Fatal("aura stack row")
+	}
+	if i := at(18600 - start); ev["overheal"].([]any)[i] != float64(0) || ev["overkill"].([]any)[i] != nil {
+		t.Fatal("overheal must be floored at 0 and overkill absent on heals")
+	}
+	if i := at(30000 - start); ev["overkill"].([]any)[i] != float64(200) {
+		t.Fatal("overkill lost")
+	}
+	if i := at(19500 - start); ev["caster"].([]any)[i] == nil || ev["extra"].([]any)[i] == nil || ev["spell"].([]any)[i] != nil {
+		t.Fatal("absorb row must carry the shield caster and spell; the attack is a swing")
+	}
+	if i := at(12000 - start); ev["x"].([]any)[i] != float64(120) || ev["hp"].([]any)[i] != float64(900) || ev["unit"].([]any)[i] == nil {
+		t.Fatal("advanced columns lost")
+	}
+	if i := at(14000 - start); ev["src"].([]any)[i] != nil || ev["spell"].([]any)[i] == nil {
+		t.Fatal("environmental damage has no source and a named spell")
+	}
+}
+
+func toAny(xs []string) []any {
+	out := make([]any, len(xs))
+	for i, x := range xs {
+		out[i] = x
+	}
+	return out
+}
+
+func TestEventPartDeterministicAndBaseUnchanged(t *testing.T) {
+	in, _ := eventFixture(t)
+	base, err := Encode(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, _, _ := encodeEvents(t, in, Events{})
+	b, _, _ := encodeEvents(t, in, Events{})
+	if !bytes.Equal(a.ManifestJSON, b.ManifestJSON) || len(a.Parts) != len(base.Parts)+1 {
+		t.Fatal("event part not deterministic or missing")
+	}
+	for i := range base.Parts {
+		if !bytes.Equal(base.Parts[i].Gzip, a.Parts[i].Gzip) {
+			t.Fatal("base bytes changed")
+		}
+	}
+	x := a.Parts[len(a.Parts)-1]
+	if !strings.HasSuffix(x.Path, "/x/events/"+in.Result.Fights[0].ID+"/000.json.gz") || !bytes.Equal(x.Gzip, b.Parts[len(b.Parts)-1].Gzip) {
+		t.Fatalf("event part path/bytes: %s", x.Path)
+	}
+}
+
+func TestEventPartNoAdvancedColumnsWithoutAdvancedFields(t *testing.T) {
+	p := mt.Player("Practice-Plain")
+	boss := mt.Creature("Practice Sentinel", 42)
+	f := model.Fight{ID: strings.Repeat("c", 64), Boss: true, StartMs: 1000, EndMs: 5000, Players: []model.Actor{p},
+		Events: []model.Event{mt.At(2000).Src(p).Dst(boss).Damage(5, -1).Build()}}
+	v, err := EventPart(Night{Players: []model.Actor{p}}, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ev := v["events"].(object)
+	if v["advanced"] != false || len(ev) != len(EventColumns) || ev["hp"] != nil {
+		t.Fatalf("advanced columns written for a plain fight: %v", v)
+	}
+}
+
+// Over the per-part cap the part is omitted whole; the base pack still builds.
+func TestEventPartOverCapOmitted(t *testing.T) {
+	in, _ := eventFixture(t)
+	value, err := EventPart(Night{Players: in.Result.NightRoster()}, in.Result.Fights[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, size, err := EventPartSize(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		cap  int
+		kept bool
+	}{{size, true}, {size - 1, false}} {
+		p, slice, part := encodeEvents(t, in, Events{PartGzipBytes: c.cap})
+		if slice == nil || (part != nil) != c.kept || (len(p.Manifest.Extras) == 1) != c.kept {
+			t.Fatalf("cap %d (size %d): kept=%v", c.cap, size, part != nil)
+		}
+	}
+}
+
+// Bosses are kept whatever the trash total; trash parts are kept in night order
+// while the night's trash total stays within the budget.
+func TestEventTrashBudget(t *testing.T) {
+	p := mt.Player("Practice-Puller")
+	mob := mt.Creature("Practice Mob", 50)
+	fight := func(id string, boss bool, hits int) model.Fight {
+		f := model.Fight{ID: strings.Repeat(id, 64), Boss: boss, StartMs: 1000, EndMs: 100000, Players: []model.Actor{p}}
+		for i := 0; i < hits; i++ {
+			f.Events = append(f.Events, mt.At(int64(1000+i*37)).Src(p).Dst(mob).Spell(int64(900000+i%7), "Practice Hit").Damage(int64(100+i*13%97), -1).Build())
+		}
+		return f
+	}
+	night := Night{Players: []model.Actor{p}}
+	fs := []model.Fight{fight("1", false, 400), fight("2", true, 2000), fight("3", false, 900), fight("4", false, 50)}
+	sizes := []int{}
+	for _, f := range fs {
+		v, err := EventPart(night, f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, n, err := EventPartSize(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sizes = append(sizes, n)
+	}
+	kept := func(w Events) string {
+		objects, err := w.Write(night, fs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids := ""
+		for _, o := range objects {
+			ids += o.FightID[:1]
+		}
+		return ids
+	}
+	if got := kept(Events{}); got != "1234" {
+		t.Fatalf("default budget kept %q", got)
+	}
+	// Room for the first trash part and the small last one, not the middle one.
+	if got := kept(Events{TrashGzipBytes: sizes[0] + sizes[3]}); got != "124" {
+		t.Fatalf("budget kept %q (sizes %v)", got, sizes)
+	}
+	if got := kept(Events{TrashGzipBytes: 1}); got != "2" {
+		t.Fatalf("tiny budget kept %q", got)
+	}
+	if got := kept(Events{PartGzipBytes: sizes[1] - 1}); strings.Contains(got, "2") {
+		t.Fatalf("boss over the part cap kept: %q", got)
+	}
+}
+
+func TestEventPartJSONColumnsAreArrays(t *testing.T) {
+	in, _ := eventFixture(t)
+	_, _, part := encodeEvents(t, in, Events{})
+	raw, _ := json.Marshal(part["events"])
+	if bytes.Contains(raw, []byte("{\"t\":[{")) {
+		t.Fatal("events must be columnar arrays, not row objects")
+	}
+}
+
+// A night member acting in a fight that does not list them is not credited by
+// the base slice, so the part must not give them a player number either.
+func TestEventPartPlayerNumberOnlyForFightPlayers(t *testing.T) {
+	listed, unlisted := mt.Player("Practice-Listed"), mt.Player("Practice-Unlisted")
+	boss := mt.Creature("Practice Sentinel", 42)
+	f := model.Fight{ID: strings.Repeat("d", 64), Boss: true, StartMs: 1000, EndMs: 5000, Players: []model.Actor{listed},
+		Events: []model.Event{mt.At(2000).Src(listed).Dst(boss).Damage(5, -1).Build(), mt.At(2100).Src(unlisted).Dst(boss).Damage(7, -1).Build()}}
+	v, err := EventPart(Night{Players: []model.Actor{unlisted, listed}}, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	units := v["units"].([]any)
+	if units[0].(object)["player"] != 1 || units[2].(object)["player"] != nil || units[2].(object)["kind"] != "player" {
+		t.Fatalf("player numbers: %v", units)
+	}
+}

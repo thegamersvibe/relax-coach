@@ -105,6 +105,8 @@ type Event struct {
 	SpellName                  string
 	Amount, Overkill, Absorbed Opt
 	Crit                       bool
+	Periodic                   bool       // a SPELL_PERIODIC_* line
+	School                     uint8      // the spell's school mask as logged; 0 when the line has no spell school
 	HP, HPMax                  Opt        // of InfoUnit
 	InfoUnit                   string     // the unit id the advanced block describes
 	X, Y                       Opt        // fixed point, 1/100 yard
