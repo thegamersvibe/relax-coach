@@ -39,7 +39,7 @@ Optional-extra failures log the kind only; diagnostic payloads are not logged.
 
 Before canonical encoding, `schema.go` checks each base summary, fight slice,
 browse index and manifest against `schema.json`. This field-by-field mirror is
-pinned to the paired site extras commit `15cc19a0a8d454a5c1cd8297312a1ba47d3a48e3`
+pinned to site main `499355f3e4469b38c705b15120804de43b05718c`
 (`browsePack.ts`, `raidLogManifest.ts`, `nightVocabulary.ts`). Input checks also
 bound clocks before subtraction and amounts before aggregation. Any violation
 returns a zero pack and `ErrSchema` naming the field; no invalid number is clamped
@@ -72,17 +72,23 @@ pack fixtures, only when intended, from `desktop`:
 go test ./internal/raid/browse -run '^TestSchemaPackFixtures$' -update-browse-schema-fixtures
 ```
 
-To regenerate the **site limits snapshot**, use Node 26 and a site checkout with
-its locked dependencies already installed. From `desktop`:
+The snapshot is pinned to site main `499355f3e4469b38c705b15120804de43b05718c`
+(the squash merge of site #14), which contains the gear (#15, with its optional
+`truncated` flag from #20), positions (#13) and auras (#14) readers. Later site
+main adds reader fields for the 1.9.4 identity/coverage extension (site #22) to
+the base browse schema; the app mirror does not carry them yet, so the pin stays
+before that change. The pinned commit carries the gear, positions and auras count
+projections; `siteExtraProjections` lists them, and a listed root is compared
+exactly once its writer's mirror is in `schema.json` (skipped and logged before
+then). Any other site root must match the encoder. To repin, regenerate from the
+**site main commit containing the paired squash merge**, never a superseded
+branch hash, using Node 26 and a site checkout with its locked dependencies
+already installed. From `desktop`:
 
 ```sh
-node internal/raid/browse/testdata/snapshot-site-schema.mjs "$SITE_CHECKOUT" 15cc19a0a8d454a5c1cd8297312a1ba47d3a48e3 > internal/raid/browse/testdata/site-schema.snapshot.json
+node internal/raid/browse/testdata/snapshot-site-schema.mjs "$SITE_CHECKOUT" 499355f3e4469b38c705b15120804de43b05718c > internal/raid/browse/testdata/site-schema.snapshot.json
 go test ./internal/raid/browse -run '^TestSiteSchemaSnapshotMatchesEncoder$'
 ```
-
-The source pin is temporary on this feature branch because the test explicitly
-checks it. After the site squash merge, regenerate against site main and repin
-the snapshot and test together; a feature-branch head is not the release pin.
 
 The generator reads the pinned source only through `git show`, imports it from a
 temporary directory, verifies Zod's version against that revision's lockfile,
