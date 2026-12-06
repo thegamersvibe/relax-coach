@@ -475,9 +475,16 @@ type Identity struct {
 // SessionIdentity is only the last reply received for this link in this run.
 // Unlike identity (the denial memo), it is never restored from or saved to disk.
 func (c *Client) SessionIdentity() (Identity, bool) {
+	identity, linked, _ := c.sessionIdentityState()
+	return identity, linked
+}
+
+// Read the identity and its link generation together so worker cooldowns belong
+// to the same link as the admission evidence, not merely to a nonempty token.
+func (c *Client) sessionIdentityState() (Identity, bool, uint64) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	return c.sessionIdentity, c.token != ""
+	return c.sessionIdentity, c.token != "", c.linkGeneration
 }
 
 func (c *Client) Me(ctx context.Context) (Identity, error) {

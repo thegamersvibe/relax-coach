@@ -1,6 +1,7 @@
 package upload
 
 import (
+	"context"
 	"net/http"
 	"sync/atomic"
 	"testing"
@@ -71,6 +72,55 @@ func TestManagerIdentityFailureBackoff(t *testing.T) {
 			s := waitStatus(t, m, func(s Status) bool { return s.IsOfficer && !s.Busy })
 			if calls.Load() != 25 || writes.Load() != 0 || s.Enabled == off || (off && s.Pending != 1) {
 				t.Fatalf("recovery changed uploads: requests=%d writes=%d status=%+v", calls.Load(), writes.Load(), s)
+			}
+			m.mu.Lock()
+			requested, delay, deadline := m.identityRequested, m.identityRetryDelay, m.identityRetryAfter
+			m.mu.Unlock()
+			if requested || delay != 0 || !deadline.IsZero() {
+				t.Fatalf("successful identity retained pending request/backoff: requested=%t delay=%s deadline=%s", requested, delay, deadline)
+			}
+			if off && s.Message != "Uploads are off. Local combat logs are kept." {
+				t.Fatalf("read-only check entered upload completion: %q", s.Message)
+			}
+		})
+	}
+}
+
+func TestManagerIdentityRequestScheduling(t *testing.T) {
+	for _, state := range []string{"unlinked", "unknown", "officer", "member", "closed"} {
+		t.Run(state, func(t *testing.T) {
+			c, _ := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+				reply(w, 200, Identity{Role: state, IsOfficer: state == "officer"})
+			})
+			if state != "unlinked" {
+				if err := c.saveToken(testToken); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if state == "officer" || state == "member" {
+				if _, err := c.Me(context.Background()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			m, err := NewManager(c.dir, c)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(m.Close)
+			if state == "closed" {
+				m.Close()
+			}
+			// Inspect admission before starting the worker: its independent
+			// link/role gates must not mask an incorrectly latched request.
+			for range 5 {
+				m.RequestIdentity()
+			}
+			m.mu.Lock()
+			requested, wakes := m.identityRequested, len(m.kick)
+			m.mu.Unlock()
+			want := state == "unknown"
+			if requested != want || wakes != map[bool]int{false: 0, true: 1}[want] {
+				t.Fatalf("request admission: requested=%t wakes=%d want=%t", requested, wakes, want)
 			}
 		})
 	}

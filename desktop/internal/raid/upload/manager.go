@@ -74,6 +74,7 @@ type Manager struct {
 	kick               chan struct{}
 	started, closed    bool
 	identityRequested  bool // read-only admission check, independent of uploads
+	identityGeneration uint64
 	identityRetryAfter time.Time
 	identityRetryDelay time.Duration
 	wg                 sync.WaitGroup
@@ -142,7 +143,19 @@ func (m *Manager) saveLocked(s uploadState) error {
 // Refresh the run-only reply before every consumer. The concrete client also
 // binds it to the current link, independently of persisted denial metadata.
 func (m *Manager) syncIdentityLocked() {
-	if source, ok := m.transport.(interface{ SessionIdentity() (Identity, bool) }); ok {
+	if source, ok := m.transport.(interface {
+		sessionIdentityState() (Identity, bool, uint64)
+	}); ok {
+		identity, linked, generation := source.sessionIdentityState()
+		if generation != m.identityGeneration {
+			// Only a link transition resets backoff. An absent identity after a
+			// failed check is still the same link and must not create a storm.
+			m.identityGeneration = generation
+			m.identityRetryAfter = time.Time{}
+			m.identityRetryDelay = 0
+		}
+		m.status.Role, m.status.IsOfficer, m.status.Linked = identity.Role, identity.IsOfficer, linked
+	} else if source, ok := m.transport.(interface{ SessionIdentity() (Identity, bool) }); ok {
 		identity, linked := source.SessionIdentity()
 		m.status.Role, m.status.IsOfficer, m.status.Linked = identity.Role, identity.IsOfficer, linked
 	} else {
@@ -433,6 +446,7 @@ func (m *Manager) loop() {
 			}
 		}
 		m.syncIdentityLocked()
+		identityGeneration := m.identityGeneration
 		var job *queued
 		if m.enabledLocked() {
 			job = m.nextJobLocked()
@@ -535,6 +549,14 @@ func (m *Manager) loop() {
 		if m.closed {
 			m.mu.Unlock()
 			return
+		}
+		m.syncIdentityLocked()
+		if identityGeneration != m.identityGeneration {
+			// Neither success nor failure from the previous link may settle a
+			// new admission request or impose a retry deadline on the new link.
+			m.wakeLocked()
+			m.mu.Unlock()
+			continue
 		}
 		if meErr == nil {
 			m.status.Role = identity.Role
