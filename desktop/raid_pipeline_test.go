@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/fixture"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
 )
 
@@ -18,6 +19,9 @@ func TestRaidPageReadStream(t *testing.T) {
 	var raw bytes.Buffer
 	at := time.Date(2026, 12, 9, 20, 0, 0, 0, time.UTC)
 	fixture.Write(&raw, at, 3, "ENCOUNTER_START", fixture.Number(42), fixture.Text("Training Colossus"), fixture.Number(1), fixture.Number(10), fixture.Number(99))
+	cast := append(fixture.Actor(admissionReviewActor(0)), fixture.Actor(model.Actor{})...)
+	cast = append(cast, fixture.Number(123), fixture.Text("Invented Cast"), fixture.Number(1))
+	fixture.Write(&raw, at.Add(time.Second), 3, "SPELL_CAST_SUCCESS", cast...)
 	fixture.Write(&raw, at.Add(time.Minute), 3, "ENCOUNTER_END", fixture.Number(42), fixture.Text("Training Colossus"), fixture.Number(1), fixture.Number(10), fixture.Number(1), fixture.Number(60000))
 	pages, err := readRaidPagesChecked(t, raw.Bytes(), nil, raidPrepConfig(t))
 	if err != nil || len(pages) != 1 || pages[0].Bosses != 1 {

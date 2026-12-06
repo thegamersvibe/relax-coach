@@ -36,6 +36,27 @@
   },
   {
     "file": "desktop/internal/raid/score/score.go",
+    "old": "if runKind != model.RunRaid || bossPlayers[id] {",
+    "new": "if kind != model.RunRaid || bossPlayers[id] {",
+    "killed_by": "TestNightMemberFilterUsesSegmentedRunKind",
+    "rule": "member filter uses the segmented run kind"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if runKind != model.RunRaid || bossPlayers[id] {",
+    "new": "if true || bossPlayers[id] {",
+    "killed_by": "TestNightMemberFilterUsesSegmentedRunKind",
+    "rule": "raid runs keep boss-proven players only"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "n := NewNight(admittedKind(fights, c), fights, reports, c)",
+    "new": "n := NewNight(model.RunUnknown, fights, reports, c)",
+    "killed_by": "TestRaidNightScoresRequireBossParticipation",
+    "rule": "Score labels its run from fight admission"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
     "old": "if err := Validate(out); err != nil {",
     "new": "if err := Validate(out); false && err != nil {",
     "killed_by": "TestScoreOutputGuard",

@@ -22,6 +22,8 @@ func example() Input {
 	actor := model.Actor{ID: "Player-fixture-1", Name: name}
 	id := fmt.Sprintf("%x", sha256.Sum256([]byte("invented boss identity")))
 	f := model.Fight{ID: id, Boss: true, Name: "Training Colossus", EncounterID: 42, InstanceID: 99, StartMs: start, EndMs: start + 60001, DurationMs: model.Some(60000), Success: model.Some(1), Players: []model.Actor{actor}, Roles: map[string]string{actor.ID: "dps"}, Classes: map[string]string{actor.ID: "MAGE"}, Specs: map[string]string{actor.ID: "MAGE.frost"}, Events: []model.Event{{TimeMs: start, OffsetH: 3, Raw: []string{"raw-event-sentinel"}}}}
+	// The unmeasured roster member still has boss participation evidence.
+	f.Players = append(f.Players, model.Actor{ID: "Player-fixture-2", Name: "Bram-Oak-Hill-PvP-EU"})
 	part := model.Part{Name: "mechanics", Tenths: model.Some(870), Coverage: 75, Evidence: model.Evidence{Text: "One owned death was observed.", Counts: map[string]int64{"owned_deaths": 1}, AtMs: []int64{100}}}
 	fs := model.FightScore{PlayerID: actor.ID, FightID: id, Role: "dps", Tenths: model.Some(870), Coverage: 59, Parts: []model.Part{part, {Name: "utility"}}}
 	return Input{Kind: model.RunRaid, ConfigVersion: "1.5.0", InstanceID: model.Some(99), InstanceName: "Training Instance", Fights: []model.Fight{f}, Roster: []model.Actor{actor, {ID: "Player-fixture-2", Name: "Bram-Oak-Hill-PvP-EU"}}, Loggers: []string{name}, Scores: []model.NightScore{{PlayerID: actor.ID, Tenths: model.Some(870), Coverage: 59, Fights: []model.FightScore{fs}}}}

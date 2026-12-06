@@ -28,10 +28,23 @@ func fight(in Input, doc document, p publishedFight, f model.Fight, roster []mod
 	buckets, playerBuckets := bucketCount(duration, raidMs), bucketCount(duration, playerMs)
 	raid := [3][]int64{make([]int64, buckets), make([]int64, buckets), make([]int64, buckets)}
 	rows := map[string]*playerTotals{}
+	outsiders := map[string]bool{}
+	for _, a := range in.Result.Roster {
+		outsiders[a.ID] = true
+	}
+	for _, a := range in.Result.NightRoster() {
+		delete(outsiders, a.ID)
+	}
 	for _, a := range f.Players {
 		i, ok := index[a.ID]
 		if !ok {
-			return nil, nil, fmt.Errorf("browse: fight player absent from roster")
+			// Only a known run player outside the night roster (never in a boss
+			// fight) has no night index. A night member or an unknown player
+			// missing here is corrupt input.
+			if !outsiders[a.ID] {
+				return nil, nil, fmt.Errorf("browse: fight player absent from roster")
+			}
+			continue
 		}
 		rows[a.ID] = newPlayer(i, playerBuckets)
 	}

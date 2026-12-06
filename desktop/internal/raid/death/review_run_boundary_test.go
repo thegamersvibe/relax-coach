@@ -25,8 +25,10 @@ func clockSpikeRun(t *testing.T, runEnd int64) fights.Run {
 		HealerStrictlyGreater: p.HealerStrictlyGreater, BossUnitSelection: p.BossUnitSelection,
 		InstanceKind: c.InstanceKind, DetailsFor: func(model.Fight) bool { return true }}
 	start, end := modeltest.Encounter(model.Encounter{ID: 71, InstanceID: model.Some(42), GroupSize: 10, FightMs: model.Some(1000), Success: model.Some(1)}, 1000, 2000)
-	es := []model.Event{start, hit(1100, other, boss, 91, 1), hit(1200, victim, boss, 91, 1),
-		died(50000, victim), end, died(2050, other), {TimeMs: runEnd, Kind: model.ZoneChange, Zone: &model.Zone{InstanceID: 0}}}
+	memberVictim, memberOther := victim, other
+	memberVictim.Flags, memberOther.Flags = 0x514, 0x514
+	es := []model.Event{start, hit(1100, memberOther, boss, 91, 1), hit(1200, memberVictim, boss, 91, 1),
+		died(50000, memberVictim), end, died(2050, memberOther), {TimeMs: runEnd, Kind: model.ZoneChange, Zone: &model.Zone{InstanceID: 0}}}
 	r, err := fights.Build(es, params)
 	if err != nil {
 		t.Fatal(err)

@@ -71,7 +71,8 @@ func TestRaidPageNightTable(t *testing.T) {
 
 func TestRaidPageNightNoScoredRole(t *testing.T) {
 	r := raidPageFixture()
-	r.Roster = []model.Actor{{ID: "unscored", Name: "Faye-PvP-EU"}}
+	r.Roster = []model.Actor{{ID: "Player-fixture-unscored", Name: "Faye-PvP-EU"}}
+	r.Fights[0].Players = r.Roster
 	p, err := buildRaidPage(r, logfmt.ParseReport{}, nil, raidPrepConfig(t))
 	if err != nil {
 		t.Fatal(err)
