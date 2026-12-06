@@ -1330,8 +1330,8 @@
   },
   {
     "file": "desktop/internal/raid/score/night.go",
-    "old": "if fs.UnrankedReason != \"\" {\n\t\tcoverage = integer(0)\n\t}\n\tg.add(w, coverage, fs)",
-    "new": "if fs.UnrankedReason != \"\" && fs.Tenths.Present {\n\t\tcovered := mul(w, coverage)\n\t\tg.scored.Add(&g.scored, covered)\n\t\tg.points.Add(&g.points, mul(covered, div(integer(fs.Tenths.V), integer(10))))\n\t\tcoverage = integer(0)\n\t} else if fs.UnrankedReason != \"\" {\n\t\tcoverage = integer(0)\n\t}\n\tg.add(w, coverage, fs)",
+    "old": "if fs.UnrankedReason != \"\" {\n\t\tcoverage = integer(0)\n\t\tif n.gap == \"\" {\n\t\t\tn.gap = fs.UnrankedReason\n\t\t}\n\t}\n\tg.add(w, coverage, fs)",
+    "new": "if fs.UnrankedReason != \"\" && fs.Tenths.Present {\n\t\tcovered := mul(w, coverage)\n\t\tg.scored.Add(&g.scored, covered)\n\t\tg.points.Add(&g.points, mul(covered, div(integer(fs.Tenths.V), integer(10))))\n\t\tcoverage = integer(0)\n\t\tif n.gap == \"\" {\n\t\t\tn.gap = fs.UnrankedReason\n\t\t}\n\t} else if fs.UnrankedReason != \"\" {\n\t\tcoverage = integer(0)\n\t\tif n.gap == \"\" {\n\t\t\tn.gap = fs.UnrankedReason\n\t\t}\n\t}\n\tg.add(w, coverage, fs)",
     "killed_by": "TestCorelessFightAddsNoPoints",
     "rule": "core-less fight adds no points (coverage kept right, points leaked)"
   },
@@ -1346,14 +1346,14 @@
     "file": "desktop/internal/raid/score/core_parts.go",
     "old": "if !n.measured[required] {",
     "new": "if false && !n.measured[required] {",
-    "killed_by": "TestCorePartsRequiredToRank",
+    "killed_by": "TestFallbackReasonNamesPartUnmeasuredAllNight",
     "rule": "core never measured in the night blocks rank"
   },
   {
     "file": "desktop/internal/raid/score/core_parts.go",
     "old": "range c.Scoring.CoreParts[role]",
     "new": "range []string{\"output\"}",
-    "killed_by": "TestCorePartsConfigControlsRanking",
+    "killed_by": "TestFallbackReasonNamesPartUnmeasuredAllNight",
     "rule": "night core list is configured"
   },
   {
@@ -1453,5 +1453,40 @@
     "new": "_ = byID",
     "killed_by": "TestNightTableUsesScoredFights",
     "rule": "night table judges the core over the role fights"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if core == \"\" && !out[i].Tenths.Present {",
+    "new": "if false && core == \"\" && !out[i].Tenths.Present {",
+    "killed_by": "TestThinCoreNightKeepsMeasuredPartsScore",
+    "rule": "never drop a score: thin core-measured fights fall back to every fight"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "out[i].Tenths, out[i].Coverage, coverage[i], core = s, cov, exact, totals.gap",
+    "new": "out[i].Tenths, out[i].Coverage, coverage[i] = s, cov, exact",
+    "killed_by": "TestThinCoreNightKeepsMeasuredPartsScore",
+    "rule": "a fallback night is unranked with the core reason"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\t\tif n.gap == \"\" {\n\t\t\tn.gap = fs.UnrankedReason\n\t\t}",
+    "new": "\t\t_ = n.gap",
+    "killed_by": "TestThinCoreNightKeepsMeasuredPartsScore",
+    "rule": "the fallback reason is the core-less fight's reason"
+  },
+  {
+    "file": "desktop/internal/raid/score/night_parts.go",
+    "old": "coreless := role.rankReason(out.Role, c) != \"\" || strings.HasPrefix(night.UnrankedReason, model.CorePartReason(\"\"))",
+    "new": "coreless := role.rankReason(out.Role, c) != \"\" || strings.HasPrefix(night.UnrankedReason, \"\") && false",
+    "killed_by": "TestThinCoreNightKeepsMeasuredPartsScore",
+    "rule": "night table follows the score's fallback fights"
+  },
+  {
+    "file": "desktop/internal/raid/score/night_parts.go",
+    "old": "out.ExcludedParts = slices.DeleteFunc(out.ExcludedParts, func(name string) bool { return out.Parts[name] != nil })",
+    "new": "out.ExcludedParts = slices.DeleteFunc(out.ExcludedParts, func(name string) bool { return false && out.Parts[name] != nil })",
+    "killed_by": "TestNightTableExclusionKeepsMeasuredValue",
+    "rule": "an exclusion in one fight never hides a measured value"
   }
 ]

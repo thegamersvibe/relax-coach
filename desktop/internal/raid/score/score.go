@@ -187,6 +187,14 @@ func (n *Night) Result() []model.NightScore {
 		}
 		core := totals.rankReason(roles[i], n.c)
 		out[i].Tenths, out[i].Coverage, coverage[i] = totals.result(n.c, core != "")
+		if core == "" && !out[i].Tenths.Present {
+			// Never drop a score: when the core-measured fights alone give
+			// no score, the night keeps the score from every fight's measured
+			// parts, like a night whose core no fight measured, unranked.
+			if s, cov, exact := totals.result(n.c, true); s.Present {
+				out[i].Tenths, out[i].Coverage, coverage[i], core = s, cov, exact, totals.gap
+			}
+		}
 		out[i].Rank = model.Opt{}
 		// Reason order: not enough measured data (no night score; set by
 		// rank), then a core part missing all night, then lone tank.

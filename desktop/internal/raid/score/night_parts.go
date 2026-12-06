@@ -4,6 +4,7 @@ import (
 	"errors"
 	"math/big"
 	"slices"
+	"strings"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
@@ -41,14 +42,15 @@ func NightRoleParts(fights []model.Fight, night model.NightScore, c cfg.Config) 
 		return out, nil
 	}
 	// The table reads the same fights as the score: a fight lacking a core
-	// part is left out unless no fight of the role measured that part.
+	// part is left out unless no fight of the role measured that part, or the
+	// score fell back to every fight (its core reason says so).
 	var role nightTotals
 	for _, fs := range night.Fights {
 		if fs.Role == out.Role {
 			role.include(byID[fs.FightID], fs, integer(0), c)
 		}
 	}
-	coreless := role.rankReason(out.Role, c) != ""
+	coreless := role.rankReason(out.Role, c) != "" || strings.HasPrefix(night.UnrankedReason, model.CorePartReason(""))
 	sums := map[string]*nightTotals{}
 	for _, fs := range night.Fights {
 		if fs.Role != out.Role {
@@ -75,8 +77,6 @@ func NightRoleParts(fights []model.Fight, night model.NightScore, c cfg.Config) 
 			g.points.Add(&g.points, mul(w, div(integer(p.Tenths.V), integer(10))))
 		}
 	}
-	slices.Sort(out.ExcludedParts)
-	out.ExcludedParts = slices.Compact(out.ExcludedParts)
 	for name, sum := range sums {
 		boss, trash := nightShares(sum.trash.weight.Sign() > 0, c)
 		total, weight := integer(0), integer(0)
@@ -93,5 +93,9 @@ func NightRoleParts(fights []model.Fight, night model.NightScore, c cfg.Config) 
 			out.Parts[name] = div(total, weight)
 		}
 	}
+	// A part not built in one fight but measured in another shows its value.
+	out.ExcludedParts = slices.DeleteFunc(out.ExcludedParts, func(name string) bool { return out.Parts[name] != nil })
+	slices.Sort(out.ExcludedParts)
+	out.ExcludedParts = slices.Compact(out.ExcludedParts)
 	return out, nil
 }

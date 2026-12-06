@@ -14,11 +14,14 @@ type groupTotal struct{ weight, coverage, scored, points big.Rat }
 // nightTotals also records which parts any of its fights measured, so the core
 // guard is judged over the whole night rather than by one fight. boss and trash
 // hold only fights with every core part measured; allBoss and allTrash hold
-// every fight and score a night whose core part no fight measured.
+// every fight and score a night whose core part no fight measured, or whose
+// core-measured fights alone give no score. gap is the first core-less
+// fight's reason.
 type nightTotals struct {
 	boss, trash       groupTotal
 	allBoss, allTrash groupTotal
 	measured          map[string]bool
+	gap               string
 }
 
 func (g *groupTotal) add(w, coverage *big.Rat, fs model.FightScore) {
@@ -50,6 +53,9 @@ func (n *nightTotals) include(f model.Fight, fs model.FightScore, coverage *big.
 	// unmeasured fight; it cannot unrank the night by itself.
 	if fs.UnrankedReason != "" {
 		coverage = integer(0)
+		if n.gap == "" {
+			n.gap = fs.UnrankedReason
+		}
 	}
 	g.add(w, coverage, fs)
 }

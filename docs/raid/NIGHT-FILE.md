@@ -78,8 +78,12 @@ Scoring and local cards are not gated; old readers receive only accepted keys.
   points) when another fight measured that part; the night ranks on the
   measured fights. When no fight of the role measured a core part, the night
   keeps the score of every fight's measured parts and is unranked with
-  `core part not measured: <part>`. Partial/unscored fights retain their
-  coverage treatment.
+  `core part not measured: <part>`. A score is never dropped: when the fights
+  that measured the core part are too thin to give the night a score (for
+  example one trash pull at its 5% share beside a boss where a lone DPS's
+  output had no peer), the night likewise keeps the score of every fight's
+  measured parts and is unranked with the core-less fight's reason.
+  Partial/unscored fights retain their coverage treatment.
 - **Lone tank (night level, raids only).** A player whose night role is tank
   is a lone tank when no OTHER player whose night role is also tank tanked one
   of the night's boss fights, that is, held the tank role in that boss fight,
@@ -99,7 +103,9 @@ Scoring and local cards are not gated; old readers receive only accepted keys.
 - Reason order: `role varies`; then `not enough measured data` (no night
   score); then a core part missing all night; then the lone-tank reason; then
   `coverage below ranking minimum`. The officer page's night-by-part table
-  averages the same fights the score uses.
+  averages the same fights the score uses. It shows a part as not built only
+  when no counted fight measured it; a part not built in one fight shows the
+  value another fight measured.
 
 ### Additive fields
 
