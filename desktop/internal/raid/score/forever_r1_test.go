@@ -245,3 +245,84 @@ func TestForeverDeathIsFightLocal(t *testing.T) {
 		}
 	}
 }
+
+func TestForeverComparedTotalSaturates(t *testing.T) {
+	for _, tc := range []struct {
+		name, role, spec string
+		hits             []int64
+		saturated        bool
+	}{
+		// The fixture already credits the dps 6000 damage on the boss.
+		{"dps exact max", "dps", "WARRIOR.fury", []int64{math.MaxInt64 - 6000}, false},
+		{"dps one over max", "dps", "WARRIOR.fury", []int64{math.MaxInt64 - 6000, 1}, true},
+		{"dps two max hits", "dps", "WARRIOR.fury", []int64{math.MaxInt64, math.MaxInt64}, true},
+		{"hps exact max", "healer", "PRIEST.holy", []int64{math.MaxInt64}, false},
+		{"hps two max heals", "healer", "PRIEST.holy", []int64{math.MaxInt64, math.MaxInt64}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := foreverConfig(t)
+			f := fixture(tc.role, tc.role)
+			f.EncounterID = 3062
+			p := f.Players[0]
+			f.Specs = map[string]string{p.ID: tc.spec}
+			boss := mt.Creature("Training Colossus", 42)
+			for i, v := range tc.hits {
+				at := int64(120000 + i)
+				if tc.role == "healer" {
+					f.Events = append(f.Events, mt.At(at).Src(p).Dst(f.Players[1]).Heal(v, 0).Build())
+				} else {
+					f.Events = append(f.Events, mt.At(at).Src(p).Dst(boss).Damage(v, 0).Build())
+				}
+			}
+			var out model.Part
+			for _, n := range score.Score([]model.Fight{f}, nil, nil, c) {
+				if n.PlayerID == p.ID {
+					out = part(t, n, "output")
+				}
+			}
+			counts := out.Evidence.Counts
+			if out.Baseline != "external:forever-logs:2026-01-02" || !out.Tenths.Present || counts["compared_total"] != math.MaxInt64 || counts["compared_ms"] != 60000 {
+				t.Fatalf("compared total wrapped or lost the cell: %+v", out)
+			}
+			if v, ok := counts["compared_total_saturated"]; ok != tc.saturated || ok && v != 1 {
+				t.Fatalf("missing or false saturation marker: %+v", counts)
+			}
+		})
+	}
+}
+
+func TestForeverDeathSearchLowerBound(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		death     int64
+		wantMs    int64
+		wantTotal int64
+	}{
+		{"pre-start death only", 0, 40000, 6000},
+		{"pre-start death then real death", 150000, 50000, 6000},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := foreverConfig(t)
+			f := fixture("dps")
+			f.EncounterID, f.DurationMs = 3062, model.Some(40000)
+			p := f.Players[0]
+			f.Specs = map[string]string{p.ID: "WARRIOR.fury"}
+			boss := mt.Creature("Training Colossus", 42)
+			// Out-of-order lines before the pull: neither the death nor the hit is this fight's.
+			f.Events = append(f.Events,
+				mt.At(f.StartMs-1000).Src(p).Dst(boss).Damage(5000, 0).Build(),
+				mt.At(f.StartMs-500).Dst(boss).Died(0).Build())
+			if tc.death != 0 {
+				f.Events = append(f.Events, mt.At(tc.death).Dst(boss).Died(0).Build())
+			}
+			got := score.Score([]model.Fight{f}, nil, nil, c)
+			if len(got) != 1 || len(got[0].Fights) != 1 {
+				t.Fatalf("missing scored row: %+v", got)
+			}
+			out := part(t, got[0], "output")
+			if out.Baseline != "external:forever-logs:2026-01-02" || out.Evidence.Counts["compared_ms"] != tc.wantMs || out.Evidence.Counts["compared_total"] != tc.wantTotal {
+				t.Fatalf("death search accepted a line before the fight start: %+v", out)
+			}
+		})
+	}
+}

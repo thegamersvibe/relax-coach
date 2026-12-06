@@ -1030,14 +1030,14 @@
   },
   {
     "file": "desktop/internal/raid/score/forever.go",
-    "old": "total += effective(e.Amount, e.Overkill)",
-    "new": "total += effective(e.Amount, model.Opt{})",
+    "old": "add(effective(e.Amount, e.Overkill))",
+    "new": "add(effective(e.Amount, model.Opt{}))",
     "killed_by": "TestForeverComparedCountingRules"
   },
   {
     "file": "desktop/internal/raid/score/forever.go",
-    "old": "total += effective(e.Amount, e.Overheal)",
-    "new": "total += effective(e.Amount, model.Opt{})",
+    "old": "add(effective(e.Amount, e.Overheal))",
+    "new": "add(effective(e.Amount, model.Opt{}))",
     "killed_by": "TestForeverComparedCountingRules"
   },
   {
@@ -1141,5 +1141,47 @@
     "new": "deathLimit := f.EndMs + 0*int64(time.Second/time.Millisecond)",
     "killed_by": "TestForeverBossDeathWindow",
     "rule": "Forever r1: death_after_end_tail_dropped"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "if v > math.MaxInt64-total {",
+    "new": "if false && v > math.MaxInt64-total {",
+    "killed_by": "TestForeverComparedTotalSaturates",
+    "rule": "Forever N2: compared_total_wraps"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "if v > math.MaxInt64-total {",
+    "new": "if v >= math.MaxInt64-total {",
+    "killed_by": "TestForeverComparedTotalSaturates",
+    "rule": "Forever N2: compared_total_exact_max_marked"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "total, saturated = math.MaxInt64, true",
+    "new": "total, saturated = math.MaxInt64, false",
+    "killed_by": "TestForeverComparedTotalSaturates",
+    "rule": "Forever N2: compared_total_marker_dropped"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "\tif saturated {\n\t\tcounts[\"compared_total_saturated\"] = 1\n\t}\n",
+    "new": "\t_ = saturated\n",
+    "killed_by": "TestForeverComparedTotalSaturates",
+    "rule": "Forever N2: compared_total_marker_not_reported"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "if e.TimeMs < f.StartMs || e.TimeMs > deathLimit || !e.IsDeath() {",
+    "new": "if e.TimeMs > deathLimit || !e.IsDeath() {",
+    "killed_by": "TestForeverDeathSearchLowerBound",
+    "rule": "Forever: death_search_lower_bound_removed"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "if e.TimeMs < f.StartMs || e.TimeMs > end || root(e.Src.ID) != id {",
+    "new": "if e.TimeMs > end || root(e.Src.ID) != id {",
+    "killed_by": "TestForeverDeathSearchLowerBound",
+    "rule": "Forever: compared_total_lower_bound_removed"
   }
 ]

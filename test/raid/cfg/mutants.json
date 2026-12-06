@@ -1194,9 +1194,16 @@
   },
   {
     "file": "desktop/internal/raid/cfg/forever.go",
-    "old": "\t\tif _, ok := root[\"min_entries\"]; ok {\n\t\t\treturn nil, ErrForeverSnapshotThreshold\n\t\t}\n",
+    "old": "\t\tfor key := range root { // any letter case: the named refusal, not unknown-field\n\t\t\tif strings.EqualFold(key, \"min_entries\") {\n\t\t\t\treturn nil, ErrForeverSnapshotThreshold\n\t\t\t}\n\t\t}\n",
     "new": "\t\t_ = root\n",
     "killed_by": "TestForeverSnapshotCannotSetThreshold",
     "rule": "Forever r1: snapshot_threshold_generic_refusal"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "strings.EqualFold(key, \"min_entries\")",
+    "new": "key == \"min_entries\"",
+    "killed_by": "TestForeverSnapshotThresholdAnyCase",
+    "rule": "Forever N3: case_variant_threshold_generic_error"
   }
 ]

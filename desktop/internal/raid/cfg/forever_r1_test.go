@@ -32,6 +32,28 @@ func TestForeverSnapshotCannotSetThreshold(t *testing.T) {
 	}
 }
 
+func TestForeverSnapshotThresholdAnyCase(t *testing.T) {
+	for _, key := range []string{"min_entries", "MIN_ENTRIES", "Min_Entries", "min_Entries", "mIn_eNtRiEs"} {
+		t.Run(key, func(t *testing.T) {
+			files := foreverFiles(t)
+			var snapshot map[string]any
+			if err := json.Unmarshal(files["baseline-forever.json"].Data, &snapshot); err != nil {
+				t.Fatal(err)
+			}
+			snapshot[key] = 15
+			var err error
+			files["baseline-forever.json"].Data, err = json.Marshal(snapshot)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := cfg.LoadFS(files)
+			if got != nil || !errors.Is(err, cfg.ErrForeverBaseline) || !errors.Is(err, cfg.ErrForeverSnapshotThreshold) || strings.Contains(err.Error(), "unknown field") {
+				t.Fatalf("case variant of the snapshot threshold must be the named refusal: %v", err)
+			}
+		})
+	}
+}
+
 func TestForeverLoaderRefusalGuards(t *testing.T) {
 	for _, tc := range []struct {
 		name, field string

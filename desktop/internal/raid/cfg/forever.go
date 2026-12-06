@@ -116,8 +116,10 @@ func decodeForever(raw []byte, c *Config) (*ForeverBaseline, error) {
 	}
 	var root map[string]json.RawMessage
 	if json.Unmarshal(raw, &root) == nil {
-		if _, ok := root["min_entries"]; ok {
-			return nil, ErrForeverSnapshotThreshold
+		for key := range root { // any letter case: the named refusal, not unknown-field
+			if strings.EqualFold(key, "min_entries") {
+				return nil, ErrForeverSnapshotThreshold
+			}
 		}
 	}
 	if err := requiredShape(raw, reflect.TypeOf(ForeverBaseline{}), "$"); err != nil {

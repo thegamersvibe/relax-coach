@@ -82,7 +82,7 @@ or null values are refused. Both forms use the same strict loader.
 
 `scoring.json.forever_baseline` holds the default `min_entries: 15` and
 `excluded_encounters: [3063]`. The configuration alone owns the threshold; a
-snapshot `min_entries` key is refused with a named error, even if its value
+snapshot `min_entries` key, in any letter case, is refused with a named error, even if its value
 matches or raises the configured minimum. Older rule sets without the policy still load when the
 snapshot is absent; they refuse a supplied external snapshot until configured.
 
@@ -131,6 +131,11 @@ exceeds the int64 evidence representation, that component saturates at int64
 maximum and a corresponding `baseline_median_num_saturated` or
 `baseline_median_den_saturated` counter is set to 1. Unmarked components remain
 exact; a marked pair must not be interpreted as the exact scoring median.
+
+`compared_total` (the player's compared damage or healing) saturates the same
+way: a sum past int64 maximum stays at int64 maximum, sets
+`compared_total_saturated` to 1, and scores from the saturated total instead of
+wrapping. Only a crafted log can reach it.
 
 ## Night/pack reader contract
 
