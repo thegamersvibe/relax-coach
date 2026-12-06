@@ -10,15 +10,15 @@ Four **separate WoW Forever addons**, plus a native Windows report app:
 
 ## Download
 
-**[Download release v1.9.2](https://github.com/thegamersvibe/relax-coach/releases/tag/v1.9.2)**:
+**[Download release v1.9.3](https://github.com/thegamersvibe/relax-coach/releases/tag/v1.9.3)**:
 
-- `RelaxCoach-RaidBundle-1.9.2.zip` — the four independent addons (Coach, Journey, Relax Quest Planner 0.4.0, Relax Raid 0.3.0), Journey guide content **4.00.12**, the Windows app and optional installer/restore scripts. From v1.8.0 the combined download is named `RelaxCoach-RaidBundle-<version>.zip` because it adds the Relax Raid folder; v1.5.0 to v1.7.2 used `RelaxCoach-Bundle-<version>.zip`, and earlier releases `RelaxCoach-Guild-<version>.zip`.
+- `RelaxCoach-RaidBundle-1.9.3.zip` — the four independent addons (Coach, Journey, Relax Quest Planner 0.4.0, Relax Raid 0.3.0), Journey guide content **4.00.12**, the Windows app and optional installer/restore scripts. From v1.8.0 the combined download is named `RelaxCoach-RaidBundle-<version>.zip` because it adds the Relax Raid folder; v1.5.0 to v1.7.2 used `RelaxCoach-Bundle-<version>.zip`, and earlier releases `RelaxCoach-Guild-<version>.zip`.
 - `RelaxCoach.exe` — app-only download, for updating the application separately.
 - `SHA256SUMS.txt` — checksums for these release assets.
 
 **On app 1.9.0?** Use **Check App Update → Update App**; only the executable is updated by 1.9.0. The new app restores verified quarantined files at startup. Close WoW and restart the app if saved settings are deferred, then use **Updates → Check → Update** for the current bundle.
 
-**On app 1.9.1 or 1.8.x?** Use **Updates → Update everything**, or **Check App Update → Update App** first and then **Updates → Check → Update**. Because this release includes a new app, the app updates itself before it installs the newer addons. Restart WoW after adding or restoring addon folders so the client discovers them.
+**On app 1.9.2, 1.9.1 or 1.8.x?** Use **Updates → Update everything**, or **Check App Update → Update App** first and then **Updates → Check → Update**. Because this release includes a new app, the app updates itself before it installs the newer addons. Restart WoW after adding or restoring addon folders so the client discovers them.
 
 **On app 1.7.x?** Run **Check App Update → Update App** first, then **Updates → Check → Update** (or use **Updates → Update everything**). Apps before 1.8.0 do not know the new Relax Raid folder: they report this release as app-only and do not install it until the app has updated itself. After the addon update, exit WoW completely and start it again, because Relax Raid is a new addon folder.
 
@@ -28,7 +28,19 @@ Four **separate WoW Forever addons**, plus a native Windows report app:
 
 **On app 1.4.x?** Use **Check App Update → Update App** first, then close WoW and use **Check for updates → Update Addon**. Apps before 1.5.0 cannot install the bundle (from 1.5.0) and report it as an app-only release until the app is updated. App 1.4.0 needs one manual EXE replacement with Relax Coach closed before it can update itself.
 
-There is deliberately no Coach-only `RelaxCoach-1.9.2.zip`: older apps must not report a completed addon update while leaving the guide content behind. The previous app-only v1.4.1 release remains unchanged.
+There is deliberately no Coach-only `RelaxCoach-1.9.3.zip`: older apps must not report a completed addon update while leaving the guide content behind. The previous app-only v1.4.1 release remains unchanged.
+
+## What's new in v1.9.3
+
+- **Scored nights on the guild site.** Officers can upload a saved raid night file with its combat log from Settings, so the guild site can show the scored night.
+- **Automatic upload after scoring.** Link this PC to the guild site and leave uploads enabled; eligible saved raid nights are queued automatically after scoring. The queue is kept across app restarts and resumes unfinished uploads. Turn uploads off in Settings to stop them. Linked members also upload their raw combat logs for officer review; only officers can publish scored nights.
+- **Fight pages now fill in.** After the site accepts an officer's night, the app automatically uploads its browse pack with fight details. If the site does not support the newer pack format, the app falls back to the basic format automatically. A browse-pack failure does not discard the saved night or its raw upload.
+- **Server-side merging is not live yet.** The merge worker is in the source but has not been deployed; it makes no user-visible change in this release.
+- **Coming in 1.9.4:** positions, buffs/consumables, gear/talents and the event list are planned for **1.9.4**. None of these extras is included in 1.9.3.
+- **Update from 1.9.2, 1.9.1 or 1.8.x:** use **Updates → Update everything**, or **Check App Update → Update App** first, then **Updates → Check → Update**. On **1.9.0**, update the app first; it restores verified quarantined entries at startup. Close WoW and restart the app if saves are deferred, then update the bundle. Apps before 1.8.0 still need the app update first.
+- Coach and the Windows app are **1.9.3**. Relax Raid stays **0.3.0**, byte-for-byte unchanged; Relax Journey (`4.00.04`), guide content (`4.00.12`) and Relax Quest Planner (`0.4.0`) are unchanged. This release does not harden the deferred restore folder-swap race.
+- **AH Profit clock-limit clarification:** a file dated more than one day ahead of the PC clock is ignored locally or refused as a download; existing bytes are left untouched. A slow PC clock alone does not make every file invalid.
+- **Not tested in game: alpha, owner's decision.** Offline checks do not establish native Windows or game acceptance.
 
 ## What's new in v1.9.2
 
@@ -324,7 +336,7 @@ missing/invalid times never admit. More than 50 raw rank entries, malformed
 values cannot unlock it. Without an eligible officer, both menu and page stay
 absent, and every native route also refuses access. A stale refresh cannot undo
 a newer lock verdict. This is a **convenience lock, not security**: local saves
-can be edited or stale. The stage-2 `/api/companion/me` check is a later lane.
+can be edited or stale. Guild uploads separately require a linked device and the site's membership and officer checks.
 
 Admitted officers can open the newest combat log, choose a log file or paste a
 path, select a night, and inspect score groups, the five-part night table,
@@ -334,24 +346,28 @@ A startup config error is shown on the page instead of a night. Officer ranking
 files are chosen by path, read afresh and validated before comparison; they are
 never stored in a night file. Preparation shows reported stock and better items
 in bags, not unsupported claims about consumable use or being new at 60.
-No files are uploaded or modified by this view. See the
+Scoring saves local reports and eligible night files. With a linked device and
+uploads enabled, eligible nights and their source log enter the upload queue;
+officer browse packs follow only after the night is accepted. Original combat
+logs are never changed or deleted. Settings can disable uploads. See the
+[guild upload behavior and limits](docs/raid/UPLOAD.md) and the
 [resolved R8 rulings and test boundaries](docs/raid/R8-OPEN-QUESTIONS.md).
 
 ## Coverage and known limits
 
-- If the PC clock is more than a day behind, local AH Profit price files are treated as absent and downloads are refused as "in the future" until the clock is corrected; files are left untouched.
+- AH Profit files dated more than one day ahead of the PC clock are ignored locally or refused as downloads; existing files are left untouched. Correct the PC clock if it is wrong. A slow clock alone does not invalidate every file.
 
 - A process running with your own Windows rights that swaps folders inside your game folder during the restore could redirect a move; existing links are refused. Hardening remains deferred; this release does not fix that race.
 
 - Optional installed providers: GearQuest Forever for comparable item scores, ForeverDungeonJournal for dungeon information. Unknown or incomparable gear is shown as unscored, not assigned an invented score.
-- Included Journey code: `4.00.04`; Relax package/Coach version: `1.9.2`; guide-content version: `4.00.12`. The original signed catalog and guide bytes are retained. The content's existing validity date is **18 December 2026**; this release does not remove expiry checks.
+- Included Journey code: `4.00.04`; Relax package/Coach version: `1.9.3`; guide-content version: `4.00.12`. The original signed catalog and guide bytes are retained. The content's existing validity date is **18 December 2026**; this release does not remove expiry checks.
 - This is not a claim of complete coverage for every custom Forever class/spec/item or every leveling route. Some route entries are stubs.
-- The 1.9.2 offline gates cover per-fight admission, mixed-run scoring isolation, future-dated local feed recovery, verified restoration, interruption recovery, no-overwrite conflicts, WoW-closed save handling, guard mutants and the published updater/bundle paths. Native Windows restore/update behavior and in-game behavior remain untested.
-- An intermittent blank native window occurred during earlier development. That earlier candidate passed ten restart/Refresh cycles and a more-than-three-minute minimize/restore test, but the root cause was not conclusively identified. This is not native acceptance evidence for 1.9.2. If the window is blank, close and reopen it and report the issue.
+- The 1.9.3 offline suites exercise night-file writing, automatic upload queues, browse-pack upload and format fallback, per-fight admission, future-dated local feed recovery and restore safety. Real-asset updater/bundle checks run separately after release assets are built. Native Windows restore/update behavior and in-game behavior remain untested.
+- An intermittent blank native window occurred during earlier development. That earlier candidate passed ten restart/Refresh cycles and a more-than-three-minute minimize/restore test, but the root cause was not conclusively identified. This is not native acceptance evidence for 1.9.3. If the window is blank, close and reopen it and report the issue.
 
 ## Privacy and credits
 
-Release bundles contain addon/program/guide files, **not player WTF saves, account credentials, local reports or private test evidence**. Reading and rendering your saves happens locally. Version checks and explicit updates contact GitHub. When AH Profit is installed, the app also checks `alsubaie.io` hourly for AH Profit's price files; that request carries the feed time of your copy as `If-None-Match`, a User-Agent with the app version, and your IP address as any web request does.
+Release bundles contain addon/program/guide files, **not player WTF saves, account credentials, local reports or private test evidence**. Reading and rendering your saves happens locally. Linking the app to the guild site enables queued raid-log uploads by default; officers can also publish scored nights and fight details. Only officers can read uploaded logs. Turn uploads off in Settings; an unlinked app makes no background guild-site requests. Original logs stay on your PC. Version checks and explicit updates contact GitHub. When AH Profit is installed, the app also checks `alsubaie.io` hourly for AH Profit's price files; that request carries the feed time of your copy as `If-None-Match`, a User-Agent with the app version, and your IP address as any web request does.
 
 Relax branding and Coach are maintained by **TheGamersVibe**. Coach is MIT-licensed (`LICENSE`). Journey and its guide content retain their original authorship, upstream credits and separate license; see [`addon/Journey/license.txt`](addon/Journey/license.txt) and [Journey](https://www.getjourney.gg/). The root MIT license does not relicense Journey or its content.
 

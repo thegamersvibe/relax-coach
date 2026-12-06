@@ -16,6 +16,9 @@ type Config struct {
 	Scoring     Scoring
 	Specs       Specs
 	SpecIDs     SpecIDs
+	TalentNodes TalentNodes
+	ClassSpells ClassSpells
+	Forever     *ForeverBaseline
 	Support     Support
 	Candidates  Candidates
 	Encounters  Encounters
@@ -26,16 +29,17 @@ type Config struct {
 
 type Scoring struct {
 	Metadata
-	Weights         RoleWeights  `json:"weights"`
-	Night           NightWeights `json:"night"`
-	Confidence      Confidence   `json:"confidence"`
-	RatioPoints     []RatioPoint `json:"ratio_points"`
-	CountStartScore float64      `json:"count_start_score"`
-	Healer          Healer       `json:"healer"`
-	Fights          Fights       `json:"fights"`
-	Death           Death        `json:"death"`
-	Toggles         Toggles      `json:"toggles"`
-	Assignments     []Assignment `json:"assignments"`
+	ForeverBaseline *ForeverPolicy `json:"forever_baseline,omitempty"`
+	Weights         RoleWeights    `json:"weights"`
+	Night           NightWeights   `json:"night"`
+	Confidence      Confidence     `json:"confidence"`
+	RatioPoints     []RatioPoint   `json:"ratio_points"`
+	CountStartScore float64        `json:"count_start_score"`
+	Healer          Healer         `json:"healer"`
+	Fights          Fights         `json:"fights"`
+	Death           Death          `json:"death"`
+	Toggles         Toggles        `json:"toggles"`
+	Assignments     []Assignment   `json:"assignments"`
 	// Null means not specified, NOT zero or a compiled-in fallback. Leave the
 	// affected measure unmeasured until a sourced/tuned value is supplied.
 	NewAt60Seconds    *int64   `json:"new_at_60_seconds"`

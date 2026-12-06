@@ -79,7 +79,7 @@ func (r *Registry) Register(extra Extra) error {
 	return nil
 }
 
-// Encode always emits format 2. Adding extras leaves base browse/fight JSON
+// Encode defaults to format 2; explicit format 1 does not call extensions. Adding extras leaves base browse/fight JSON
 // and gzip bytes unchanged; an empty registry emits an empty extras list.
 func (r *Registry) Encode(in Input) (Pack, error) {
 	r.mu.RLock()

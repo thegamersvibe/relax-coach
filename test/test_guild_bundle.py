@@ -47,6 +47,30 @@ class GuildBuilderExeTests(unittest.TestCase):
             archive.name:hashlib.sha256(archive.read_bytes()).hexdigest(),
         })
 
+    def test_optional_private_forever_baseline(self):
+        with tempfile.TemporaryDirectory(prefix='private-baseline-') as directory:
+            baseline=Path(directory)/'snapshot.json'
+            data=(ROOT/'desktop/internal/raid/cfg/testdata/baseline-forever-synthetic.json').read_bytes()
+            baseline.write_bytes(data)
+            args=[sys.executable,str(self.root/'scripts/build_guild_bundle.py'),'--exe',str(self.exe),'--version','1.4.0','--forever-baseline',str(baseline)]
+            completed=subprocess.run(args,cwd=self.root,capture_output=True,text=True)
+            self.assertEqual(completed.returncode,0,completed.stdout+completed.stderr)
+            name='rules/raid/baseline-forever.json'
+            with zipfile.ZipFile(self.root/'dist/RelaxCoach-Guild-1.4.0.zip') as z:
+                self.assertEqual(z.read(name),data)
+                row=next(r for r in json.loads(z.read('manifest.json'))['files'] if r['path']==name)
+                self.assertEqual(row,{'path':name,'sha256':hashlib.sha256(data).hexdigest(),'bytes':len(data)})
+            self.assertFalse((self.root/name).exists())
+            # An ordinary rebuild must not retain an earlier private payload.
+            completed=self.run_builder(self.exe)
+            self.assertEqual(completed.returncode,0,completed.stderr)
+            with zipfile.ZipFile(self.root/'dist/RelaxCoach-Guild-1.4.0.zip') as z:
+                self.assertNotIn(name,z.namelist())
+            local=self.root/'local.json';local.write_bytes(data)
+            for bad in (local,baseline.parent/'missing.json'):
+                completed=subprocess.run(args[:-1]+[str(bad)],cwd=self.root,capture_output=True,text=True)
+                self.assertNotEqual(completed.returncode,0)
+
     def test_current_release_excludes_leftover_coach_only_asset(self):
         (self.root/'addon/ForeverCoach/ForeverCoach.toc').write_text('## Title: Relax Coach\n## Version: 1.4.2\n')
         legacy=self.root/'dist/public/RelaxCoach-1.4.2.zip'
@@ -448,6 +472,18 @@ class GuildBuilderExeTests(unittest.TestCase):
 
 class GuildInstallerScriptTests(unittest.TestCase):
     """Static contract only: PowerShell/Windows execution is a separate gate."""
+    def test_optional_baseline_installer_exact_slot(self):
+        script=(ROOT/'scripts/Install-RelaxCoach.ps1').read_text()
+        match=re.search(r"\$rel -notmatch '([^']+)'",script)
+        assert match is not None
+        pattern=re.compile(match.group(1),re.I)
+        self.assertIsNotNone(pattern.search('rules/raid/baseline-forever.json'))
+        for name in ('rules/raid/scoring.json','rules/raid/baseline-forever.json.exe','rules/other.json'):
+            self.assertIsNone(pattern.search(name))
+        self.assertIn("$seen.ContainsKey('rules/raid/baseline-forever.json')",script)
+        self.assertIn("target=(Join-Path $AppRoot 'rules\\raid\\baseline-forever.json')",script)
+        self.assertIn("elseif($rel -eq 'rules/raid/baseline-forever.json')",script)
+
     def test_installer_allowlist_accepts_only_the_raid_root(self):
         script=(ROOT/'scripts/Install-RelaxCoach.ps1').read_text()
         match=re.search(r"\$rel -notmatch '([^']+)'",script)

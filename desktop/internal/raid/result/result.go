@@ -16,6 +16,9 @@ import (
 // Input is the scored run plus logged metadata. The caller retains score.Validate
 // before publication; result imports model only and does not run scoring.
 type Input struct {
+	// IncludeSpecs is the same reader-readiness gate as browse.Input.IncludeSpecs.
+	// Only the new optional baselineEntries field is gated; baseline already exists.
+	IncludeSpecs                       bool
 	Kind                               model.RunKind
 	ConfigVersion, Build, InstanceName string
 	InstanceID                         model.Opt

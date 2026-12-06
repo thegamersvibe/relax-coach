@@ -2,7 +2,19 @@
 
 A leveling coach for **World of Warcraft: Forever**, with a Windows application for reports and addon updates.
 
-This is a **legacy Coach-only archive**, not the current combined guild download. For Coach, Journey and guide content together, use `RelaxCoach-RaidBundle-1.9.2.zip` on [release v1.9.2](https://github.com/thegamersvibe/relax-coach/releases/tag/v1.9.2). A current release need not contain a Coach-only ZIP.
+This is a **legacy Coach-only archive**, not the current combined guild download. For Coach, Journey and guide content together, use `RelaxCoach-RaidBundle-1.9.3.zip` on [release v1.9.3](https://github.com/thegamersvibe/relax-coach/releases/tag/v1.9.3). A current release need not contain a Coach-only ZIP.
+
+## What's new in v1.9.3
+
+- **Scored nights on the guild site.** Officers can upload a saved raid night file with its combat log from Settings, so the guild site can show the scored night.
+- **Automatic upload after scoring.** Link this PC to the guild site and leave uploads enabled; eligible saved raid nights are queued automatically after scoring. The queue is kept across app restarts and resumes unfinished uploads. Turn uploads off in Settings to stop them. Linked members also upload their raw combat logs for officer review; only officers can publish scored nights.
+- **Fight pages now fill in.** After the site accepts an officer's night, the app automatically uploads its browse pack with fight details. If the site does not support the newer pack format, the app falls back to the basic format automatically. A browse-pack failure does not discard the saved night or its raw upload.
+- **Server-side merging is not live yet.** The merge worker is in the source but has not been deployed; it makes no user-visible change in this release.
+- **Coming in 1.9.4:** positions, buffs/consumables, gear/talents and the event list are planned for **1.9.4**. None of these extras is included in 1.9.3.
+- **Update from 1.9.2, 1.9.1 or 1.8.x:** use **Updates → Update everything**, or **Check App Update → Update App** first, then **Updates → Check → Update**. On **1.9.0**, update the app first; it restores verified quarantined entries at startup. Close WoW and restart the app if saves are deferred, then update the bundle. Apps before 1.8.0 still need the app update first.
+- Coach and the Windows app are **1.9.3**. Relax Raid stays **0.3.0**, byte-for-byte unchanged; Relax Journey (`4.00.04`), guide content (`4.00.12`) and Relax Quest Planner (`0.4.0`) are unchanged. This release does not harden the deferred restore folder-swap race.
+- **AH Profit clock-limit clarification:** a file dated more than one day ahead of the PC clock is ignored locally or refused as a download; existing bytes are left untouched. A slow PC clock alone does not make every file invalid.
+- **Not tested in game: alpha, owner's decision.** Offline checks do not establish native Windows or game acceptance.
 
 ## What's new in v1.9.2
 
@@ -74,7 +86,7 @@ This is a **legacy Coach-only archive**, not the current combined guild download
 
 ## Known limits
 
-- If the PC clock is more than a day behind, local AH Profit price files are treated as absent and downloads are refused as "in the future" until the clock is corrected; files are left untouched.
+- AH Profit files dated more than one day ahead of the PC clock are ignored locally or refused as downloads; existing files are left untouched. Correct the PC clock if it is wrong. A slow clock alone does not invalidate every file.
 
 - A process running with your own Windows rights that swaps folders inside your game folder during the restore could redirect a move; existing links are refused. Hardening remains deferred; this release does not fix that race.
 

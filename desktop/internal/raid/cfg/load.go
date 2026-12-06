@@ -38,6 +38,8 @@ func LoadFS(fsys fs.FS) (*Config, error) {
 		{"scoring.json", &c.Scoring},
 		{"specs.json", &c.Specs},
 		{"spec-ids.json", &c.SpecIDs},
+		{"talent-nodes.json", &c.TalentNodes},
+		{"class-spells.json", &c.ClassSpells},
 		{"support.json", &c.Support},
 		{"encounters-candidate.json", &c.Candidates},
 		{"encounters-enabled.json", &c.Encounters},
@@ -55,6 +57,9 @@ func LoadFS(fsys fs.FS) (*Config, error) {
 		}
 	}
 	if err := c.validate(); err != nil {
+		return nil, err
+	}
+	if err := c.loadForever(fsys); err != nil {
 		return nil, err
 	}
 	view := c.clone()
