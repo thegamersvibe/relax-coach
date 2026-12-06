@@ -47,7 +47,15 @@ type publishedFight struct {
 }
 type publishedPlayer struct {
 	Class  *string
-	Fights map[string]struct{ SpecID, Role *string }
+	Fights map[string]struct {
+		SpecID, Role *string
+		Parts        struct {
+			Output *struct {
+				Baseline        *string
+				BaselineEntries *int64
+			}
+		}
+	}
 	Deaths []struct {
 		FightID                      string
 		AtMs                         int64
@@ -67,12 +75,23 @@ type document struct {
 	Players map[string]publishedPlayer
 }
 
-// Encode produces a format-2 pack even without extras. Any refusal returns the
+// Encode defaults to format 2; an explicit format 1 omits extras and spans. Any refusal returns the
 // zero Pack, never a partial manifest. The caller retains score.Validate before publication.
 func Encode(in Input) (Pack, error) {
 	return encode(in, limits)
 }
 func encode(in Input, bounds budgets, extras ...registeredExtra) (Pack, error) {
+	version := in.FormatVersion
+	if version == 0 {
+		version = 2
+	}
+	if version != 1 && version != 2 {
+		return Pack{}, fmt.Errorf("browse: unsupported pack format")
+	}
+	if version == 1 {
+		extras = nil
+	}
+
 	expected, err := result.Encode(in.Result)
 	if err != nil {
 		return Pack{}, err
@@ -87,7 +106,11 @@ func encode(in Input, bounds budgets, extras ...registeredExtra) (Pack, error) {
 	if err := json.Unmarshal(in.NightFile.Bytes, &doc); err != nil {
 		return Pack{}, ErrBinding
 	}
-	if err := validateInput(in, doc); err != nil {
+	validation := in
+	if in.LoadFight != nil {
+		validation.Result.Fights = nil
+	}
+	if err := validateInput(validation, doc); err != nil {
 		return Pack{}, err
 	}
 	selected, err := selectFights(doc.Fights)
@@ -113,6 +136,24 @@ func encode(in Input, bounds budgets, extras ...registeredExtra) (Pack, error) {
 	jsonTotal, gzipTotal := 0, 0
 	for _, f := range doc.Fights {
 		original := byID[f.ID]
+		if in.LoadFight != nil {
+			original, err = in.LoadFight(f.ID)
+			if err != nil {
+				return Pack{}, fmt.Errorf("browse: could not replay scored fight")
+			}
+			if original.ID != f.ID || original.StartMs != f.Start.TimeMs {
+				return Pack{}, ErrBinding
+			}
+			validation.Result.Fights = []model.Fight{original}
+			if err := validateInput(validation, doc); err != nil {
+				return Pack{}, err
+			}
+			// Base-only builds hold one detailed fight. Extensions still receive the
+			// complete original inputs required by their existing whole-night API.
+			if len(extras) != 0 {
+				byID[f.ID] = original
+			}
+		}
 		if size == nil && original.Boss && !original.Partial && original.GroupSize > 0 {
 			size = original.GroupSize
 		}
@@ -125,6 +166,24 @@ func encode(in Input, bounds budgets, extras ...registeredExtra) (Pack, error) {
 		}
 		if err := validateWire("fight", slice); err != nil {
 			return Pack{}, err
+		}
+		if version == 2 && in.IncludeSpecs {
+			if err := appendFightSpecs(slice, doc, f.ID, roster); err != nil {
+				return Pack{}, err
+			}
+		}
+		if version == 1 {
+			duration := original.EndMs - original.StartMs
+			if f.DurationMs != nil {
+				duration = *f.DurationMs
+			}
+			for _, d := range slice["deaths"].([]any) {
+				if d.(object)["atMs"].(int64) > duration {
+					return Pack{}, fmt.Errorf("browse: tail deaths require site pack format 2")
+				}
+			}
+			delete(slice, "spanMs")
+			slice["formatVersion"] = 1
 		}
 		summary["hasSlice"] = selected[f.ID]
 		summaries = append(summaries, summary)
@@ -149,6 +208,17 @@ func encode(in Input, bounds budgets, extras ...registeredExtra) (Pack, error) {
 		"start": object{"timeMs": doc.Start.TimeMs, "offsetH": doc.Start.OffsetH}, "advancedLogging": in.AdvancedLogging, "players": players, "fights": summaries}
 	if err := validateWire("browse", b); err != nil {
 		return Pack{}, err
+	}
+	if version == 2 && in.IncludeSpecs {
+		if err := appendNightSpecs(b, doc, roster); err != nil {
+			return Pack{}, err
+		}
+	}
+	if version == 1 {
+		b["formatVersion"] = 1
+		for _, s := range summaries {
+			delete(s.(object), "spanMs")
+		}
 	}
 	part, digest, err := boundedPart(doc, "browse.json.gz", b, false, bounds)
 	if err != nil {
@@ -179,6 +249,12 @@ func encode(in Input, bounds budgets, extras ...registeredExtra) (Pack, error) {
 	}
 	if err := validateWire("manifest", manifest); err != nil {
 		return Pack{}, err
+	}
+	if version == 1 {
+		out.Manifest.FormatVersion = 1
+		out.Manifest.Extras = nil
+		manifest["formatVersion"] = 1
+		delete(manifest, "extras")
 	}
 	out.ManifestJSON, err = result.Canonical(manifest)
 	if err != nil {

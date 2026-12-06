@@ -176,6 +176,9 @@ func newNativeBridge(a *App, disabled bool, s nativeServices) *nativeBridge {
 		s.raidConfig = raidConfig
 	}
 	rules, rulesErr := s.raidConfig()
+	if s.uploads != nil && rulesErr == nil {
+		s.uploads.SetPackBuilder(raidPackBuilder(rules))
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	return &nativeBridge{app: a, services: s, ctx: ctx, cancel: cancel, disabled: disabled, raidRules: rules, raidRulesErr: rulesErr}
 }

@@ -11,7 +11,8 @@ import shutil
 def generate(root):
     source = root / "rules" / "raid"
     destination = root / "desktop" / "raidrules" / "raid_rules"
-    files = sorted(source.glob("*.json"))
+    # External Statistics snapshots are private bundle inputs, never go:embed.
+    files = sorted(p for p in source.glob("*.json") if p.name != "baseline-forever.json")
     if not files:
         raise SystemExit("no canonical raid rules")
     # Read all inputs first; an unreadable source must not erase the old copy.

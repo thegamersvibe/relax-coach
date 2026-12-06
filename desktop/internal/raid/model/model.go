@@ -178,7 +178,8 @@ type Fight struct {
 	BossUnits      []string          // unit ids
 	Roles          map[string]string // player id -> "tank", "healer" or "dps"
 	Specs          map[string]string // player id -> spec id "<CLASS>.<spec>" (PLAN 4A row 16); missing means unknown
-	Classes        map[string]string // player id -> class token, e.g. "PALADIN"; missing means unknown. Same for every fight of a run
+	Classes        map[string]string // player id -> resolved fight class; missing means unknown
+	TalentClasses  map[string]string // retained provenance for night-level precedence; not a wire field
 	Offset, Len    int64             // the fight's byte range in the source log: first line's Offset to last line's end
 
 	ObservedGroupSize int // distinct group-affiliated Player GUIDs plus this fight's combatants
@@ -243,12 +244,13 @@ type Evidence struct {
 
 // Part is one scored part. Scores are integers so rounding happens once, in score.
 type Part struct {
-	Name        string
-	Tenths      Opt // score times 10; unset means not measured (4A row 7)
-	Evidence    Evidence
-	Coverage    int    // hundredths, 0 to 100; 0 when not set
-	Provisional bool   // fewer baseline samples than the configured minimum; false when not set
-	Baseline    string // "own", "guild", "role" or "" when not set
+	Name            string
+	Tenths          Opt // score times 10; unset means not measured (4A row 7)
+	Evidence        Evidence
+	Coverage        int    // hundredths, 0 to 100; 0 when not set
+	Provisional     bool   // fewer baseline samples than the configured minimum; false when not set
+	Baseline        string // "own", "guild", "role", dated external baseline or ""
+	BaselineEntries Opt    // sample count only when an external cell applied
 }
 
 // FightScore is R7's output for one player in one fight.

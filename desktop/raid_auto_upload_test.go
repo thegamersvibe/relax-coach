@@ -38,6 +38,7 @@ type raidUploadServer struct {
 	entered   chan struct{}
 	release   chan struct{}
 	holdOnce  sync.Once
+	extension func(http.ResponseWriter, *http.Request, []byte) bool
 }
 
 func newRaidUploadServer(t *testing.T) *raidUploadServer {
@@ -70,6 +71,9 @@ func (f *raidUploadServer) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.extension != nil && f.extension(w, r, body) {
+		return
+	}
 	reply := func(v any) {
 		w.Header().Set("Content-Type", "application/json")
 		if err := json.NewEncoder(w).Encode(v); err != nil {

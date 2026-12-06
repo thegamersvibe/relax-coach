@@ -229,8 +229,8 @@
   },
   {
     "file": "desktop/internal/raid/model/model.go",
-    "old": "\tBaseline    string // \"own\", \"guild\", \"role\" or \"\" when not set\n}",
-    "new": "\tBaseline    string // \"own\", \"guild\", \"role\" or \"\" when not set\n\tUnexpected int\n}",
+    "old": "\tBaselineEntries Opt    // sample count only when an external cell applied\n}",
+    "new": "\tBaselineEntries Opt    // sample count only when an external cell applied\n\tUnexpected int\n}",
     "killed_by": "TestPartFieldsPinned"
   },
   {

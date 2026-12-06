@@ -78,7 +78,13 @@ func (b *nativeBridge) raidActionLocked(method, arg string, save []byte) (any, e
 		return renderRaidScreen(raidScreen{Error: err.Error()})
 	}
 	defer file.Close()
-	pages, err := readRaidPagesSelected(file, save, b.raidRules, officerPath, selection.Night)
+	buildPacks := false
+	if m := b.services.uploads; m != nil {
+		m.SetPackBuilder(raidPackBuilder(b.raidRules))
+		status := m.Status()
+		buildPacks = status.Linked && status.Enabled && status.IsOfficer && (status.Role == "officer" || status.Role == "admin")
+	}
+	pages, err := readRaidPagesSelected(file, save, b.raidRules, officerPath, selection.Night, buildPacks)
 	if err != nil {
 		return renderRaidScreen(raidScreen{Error: err.Error()})
 	}

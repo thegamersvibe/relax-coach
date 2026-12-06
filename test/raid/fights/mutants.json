@@ -403,9 +403,15 @@
   },
   {
     "file": "desktop/internal/raid/fights/actors.go",
-    "old": "e.Kind == model.Summon && !player(e.Dst.ID)",
-    "new": "e.Kind == model.Summon",
-    "killed_by": "TestPlayerGUIDNeverOwnedOrUnowned"
+    "old": "s.owners[id], s.priority[id] = owner, rank",
+    "new": "s.owners[id], s.priority[id], s.pets[id] = owner, rank, true",
+    "killed_by": "TestOwnerEvidenceDoesNotInventPetType"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "s.putOwner(e.Dst.ID, e.Src.ID, 1)",
+    "new": "s.putOwner(e.Dst.ID, e.Src.ID, 1)\n\t\ts.pets[e.Dst.ID] = true",
+    "killed_by": "TestSummonOwnershipRequiresPlayerRoot"
   },
   {
     "file": "desktop/internal/raid/fights/timeline.go",

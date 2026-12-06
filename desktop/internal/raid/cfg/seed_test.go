@@ -14,7 +14,7 @@ const seedDir = "../../../../rules/raid"
 var dataFiles = []string{
 	"scoring.json", "specs.json", "spec-ids.json", "support.json",
 	"encounters-candidate.json", "encounters-enabled.json", "consumables.json",
-	"realm-labels.json", "instances.json",
+	"realm-labels.json", "instances.json", "talent-nodes.json", "class-spells.json",
 }
 
 func TestSeedFiles(t *testing.T) {

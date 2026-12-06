@@ -28,6 +28,7 @@ type actorIndex struct {
 	pets     map[string]bool
 	logger   model.Actor
 	advanced bool
+	classes  map[string]map[string]bool
 }
 
 func newActorIndex() *actorIndex {
@@ -35,7 +36,9 @@ func newActorIndex() *actorIndex {
 }
 func (s *actorIndex) putOwner(id, owner string, rank int) {
 	if !player(id) && id != "" && owner != "" && owner != "0" && id != owner && rank > s.priority[id] {
-		s.owners[id], s.priority[id], s.pets[id] = owner, rank, true
+		// Keep candidate links for late/chained evidence. Only resolved links
+		// reaching a player confer ownership; an NPC owner is not pet evidence.
+		s.owners[id], s.priority[id] = owner, rank
 	}
 }
 func (s *actorIndex) observe(e model.Event) {
@@ -58,9 +61,10 @@ func (s *actorIndex) observe(e model.Event) {
 			s.logger = a
 		}
 	}
-	if e.Kind == model.Summon && !player(e.Dst.ID) {
+	if e.Kind == model.Summon {
+		// A summon is an ownership link, not a pet/guardian type flag.
+		// NPC chains remain enemies unless later evidence reaches a player.
 		s.putOwner(e.Dst.ID, e.Src.ID, 1)
-		s.pets[e.Dst.ID] = true
 	}
 	s.putOwner(e.InfoUnit, e.InfoOwnerID, 3)
 }
@@ -130,6 +134,7 @@ func (s *actorIndex) project(f *model.Fight, touched []string, resolved map[stri
 func (s *actorIndex) finish(r *Run, facts []fightFacts, p Params) {
 	r.Logger, r.Advanced = s.logger, r.Advanced || s.advanced
 	resolved, roster := s.resolved(), map[string]bool{}
+	r.ClassCasts = s.classCasts()
 	for i := range r.Fights {
 		f, fact, d := &r.Fights[i], facts[i], &r.Details[i]
 		f.RunInstanceID = r.InstanceID
@@ -152,6 +157,8 @@ func (s *actorIndex) finish(r *Run, facts []fightFacts, p Params) {
 				f.Events = nil
 			}
 		}
+		r.TalentRejectedSnapshots += applyTalents(f, d, p)
+		f.Specs = d.Specs
 		for _, a := range f.Players {
 			roster[a.ID] = true
 		}
@@ -164,7 +171,11 @@ func (s *actorIndex) finish(r *Run, facts []fightFacts, p Params) {
 			d.UnscoredReason = "unknownInstance"
 		}
 	}
+	r.ClassDisagreements = ResolveRunClasses(r.Fights, r.ClassCasts, p)
 	for _, id := range keys(roster) {
+		if len(r.ClassCasts[id]) > 1 {
+			r.ClassAmbiguousPlayers++
+		}
 		a := s.actors[id]
 		a.ID = id
 		r.Roster = append(r.Roster, a)

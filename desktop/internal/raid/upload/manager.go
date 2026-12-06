@@ -26,27 +26,40 @@ type Transport interface {
 type Status struct {
 	Linked, Enabled, Busy, IsOfficer bool
 	Role, Message                    string
+	PackMessage                      string
 	Pending                          int
 	Revision                         uint64
 }
 type queued struct {
-	ID          string
-	Input       RawInput
-	Started     bool      `json:"started,omitempty"`
-	Stopped     bool      `json:"stopped,omitempty"`
-	Failures    int       `json:"failures,omitempty"`
-	RawInput    *RawInput `json:"rawInput,omitempty"` // frozen manifest inputs once started
-	RawDone     bool      `json:"rawDone,omitempty"`
-	RetryAfter  time.Time `json:"retryAfter,omitempty"`
-	Verifying   bool      `json:"verifying,omitempty"`
-	VerifyPolls int       `json:"verifyPolls,omitempty"`
+	NightsDone       []string          `json:"nightsDone,omitempty"` // current accepted keys for older readers
+	NightsAccepted   map[string]string `json:"nightsAccepted,omitempty"`
+	PacksDone        []string          `json:"packsDone,omitempty"`
+	PackFormat       int               `json:"packFormat,omitempty"` // legacy job-wide selection
+	PackFormats      map[string]int    `json:"packFormats,omitempty"`
+	PackFailures     int               `json:"packFailures,omitempty"`
+	PackRetryStarted time.Time         `json:"packRetryStarted,omitempty"`
+	PackRebuilt      []string          `json:"packRebuilt,omitempty"`
+	PackLegacyProbe  []string          `json:"packLegacyProbe,omitempty"`
+	PacksFailed      []string          `json:"packsFailed,omitempty"`
+	ID               string
+	Input            RawInput
+	Started          bool      `json:"started,omitempty"`
+	Stopped          bool      `json:"stopped,omitempty"`
+	Failures         int       `json:"failures,omitempty"`
+	RawInput         *RawInput `json:"rawInput,omitempty"` // frozen manifest inputs once started
+	RawDone          bool      `json:"rawDone,omitempty"`
+	RetryAfter       time.Time `json:"retryAfter,omitempty"`
+	Verifying        bool      `json:"verifying,omitempty"`
+	VerifyPolls      int       `json:"verifyPolls,omitempty"`
 }
 type uploadState struct {
-	Enabled    *bool     `json:"enabled,omitempty"`
-	NoticeSeen bool      `json:"noticeSeen"`
-	Jobs       []queued  `json:"jobs"`
-	Abandon    []string  `json:"abandon,omitempty"`
-	QuotaUntil time.Time `json:"quotaUntil,omitempty"`
+	PackFormatOneUntil map[string]time.Time `json:"packFormatOneUntil,omitempty"`
+	PackNotice         string               `json:"packNotice,omitempty"`
+	Enabled            *bool                `json:"enabled,omitempty"`
+	NoticeSeen         bool                 `json:"noticeSeen"`
+	Jobs               []queued             `json:"jobs"`
+	Abandon            []string             `json:"abandon,omitempty"`
+	QuotaUntil         time.Time            `json:"quotaUntil,omitempty"`
 }
 type Manager struct {
 	mu              sync.Mutex
@@ -62,6 +75,7 @@ type Manager struct {
 	started, closed bool
 	wg              sync.WaitGroup
 	now             func() time.Time
+	packBuilder     func(context.Context, RawInput, NightFile) ([]PackInput, error)
 }
 
 func NewManager(dir string, t Transport) (*Manager, error) {
@@ -125,6 +139,7 @@ func (m *Manager) Status() Status {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	s := m.status
+	s.PackMessage = m.state.PackNotice
 	s.Linked = m.transport.Linked()
 	if !s.Linked {
 		if link, ok := m.transport.(interface{ LinkNotice() string }); ok {
@@ -211,8 +226,7 @@ func (m *Manager) Enqueue(in RawInput) error {
 	}
 	var copyInput RawInput
 	_ = json.Unmarshal(data, &copyInput)
-	h := sha256.Sum256(data)
-	id := hex.EncodeToString(h[:])
+
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.closed {
@@ -224,6 +238,26 @@ func (m *Manager) Enqueue(in RawInput) error {
 	if !m.enabledLocked() {
 		return errors.New("Uploads are off in Settings.")
 	}
+	defer m.cleanPacksLocked()
+	officer := m.status.IsOfficer && (m.status.Role == "officer" || m.status.Role == "admin")
+	if m.status.Role != "" && !officer || m.status.Role == "" && m.packBuilder != nil {
+		for i := range copyInput.Nights {
+			copyInput.Nights[i].PackRefs = nil
+			copyInput.Nights[i].PackError = ""
+			copyInput.Nights[i].PackPending = m.status.Role == "" && m.packBuilder != nil
+		}
+	} else {
+		m.stagePacks(in, &copyInput)
+		for i := range copyInput.Nights {
+			n := &copyInput.Nights[i]
+			if officer && m.packBuilder != nil && len(n.PackRefs) == 0 && n.PackError == "" {
+				n.PackPending = true
+			}
+		}
+	}
+	data, _ = json.Marshal(copyInput)
+	h := sha256.Sum256(data)
+	id := hex.EncodeToString(h[:])
 	for _, j := range m.state.Jobs {
 		if j.ID == id && !j.Stopped && reflect.DeepEqual(j.Input, copyInput) {
 			return nil
@@ -239,6 +273,7 @@ func (m *Manager) Enqueue(in RawInput) error {
 			}
 			s := m.state
 			s.Jobs = append([]queued(nil), s.Jobs...)
+			resetChangedPacks(&s.Jobs[i], copyInput)
 			s.Jobs[i].Input = copyInput
 			if err := m.saveLocked(s); err != nil {
 				return err
@@ -264,16 +299,17 @@ func (m *Manager) Enqueue(in RawInput) error {
 	}
 	active := 0
 	for _, j := range s.Jobs {
-		if !j.Stopped {
+		if !j.Stopped && !packOnly(j) {
 			active++
 		}
 	}
 	if active >= 20 {
 		return errors.New("Upload queue is full. Keep the local files and retry later.")
 	}
-	// Evict oldest retired snapshots only as needed; active work owns capacity.
+	// Night/raw work owns capacity. Evict oldest retired or pack-only
+	// snapshots as needed; optional pack retries never block a new source.
 	for i := 0; len(s.Jobs) >= 20 && i < len(s.Jobs); {
-		if s.Jobs[i].Stopped {
+		if s.Jobs[i].Stopped || packOnly(s.Jobs[i]) {
 			s.Jobs = append(s.Jobs[:i], s.Jobs[i+1:]...)
 		} else {
 			i++
@@ -388,7 +424,7 @@ func (m *Manager) loop() {
 		identity, meErr := m.transport.Me(ctx)
 		err := meErr
 		var nightErr, rawErr error
-		if err == nil && job != nil {
+		if err == nil && job != nil && !job.RawDone {
 			err = quietInput(job.Input)
 		}
 		if err == nil && job != nil {
@@ -397,7 +433,13 @@ func (m *Manager) loop() {
 					err = ctx.Err()
 					break
 				}
+				if nightAccepted(*job, night) {
+					continue
+				}
 				_, e := m.transport.UploadNight(ctx, night)
+				if e == nil {
+					e = m.updateJob(job, func(j *queued) { acceptNight(j, night) })
+				}
 				if quotaExceeded(e) {
 					err = e
 					break
@@ -413,6 +455,9 @@ func (m *Manager) loop() {
 				if err == nil {
 					err = m.transport.UploadRaw(context.WithValue(ctx, ownerRestartKey{}, true), *job.RawInput)
 					rawErr = err
+					if err == nil {
+						err = m.updateJob(job, func(j *queued) { j.RawDone = true })
+					}
 				}
 			}
 			// A temporary night failure still needs a retry after raw completion.
@@ -420,6 +465,24 @@ func (m *Manager) loop() {
 			// refusal (notably a member's 403) does not keep the queue alive forever.
 			if err == nil && retryable(nightErr) {
 				err = nightErr
+			}
+		}
+		if nightErr != nil && identity.IsOfficer && (identity.Role == "officer" || identity.Role == "admin") {
+			for _, n := range job.Input.Nights {
+				if len(n.PackRefs) != 0 || n.PackPending {
+					m.packNotice("Browse pack not uploaded: night file: " + nightErr.Error() + " Night and raw uploads are kept.")
+					break
+				}
+			}
+		}
+		var packErr error
+		if meErr == nil && job != nil && ctx.Err() == nil {
+			packErr = m.uploadPacks(ctx, job, identity)
+			if errors.Is(packErr, errPackSuperseded) {
+				packErr = nil
+			}
+			if err == nil {
+				err = packErr
 			}
 		}
 		cancel()
@@ -456,6 +519,7 @@ func (m *Manager) loop() {
 				if e := m.saveLocked(s); e != nil {
 					err = e
 				} else {
+					m.cleanPacksLocked()
 					m.status.Message = "Raw combat log uploaded and confirmed. The local file is kept."
 					if nightErr != nil {
 						m.status.Message += " Night file: " + nightErr.Error()
@@ -476,6 +540,14 @@ func (m *Manager) loop() {
 					m.status.Message = QuotaNotice + " " + e.Error()
 				}
 				timer.Reset(QuotaBackoff)
+				m.mu.Unlock()
+				continue
+			}
+			if packErr != nil && err == packErr && !job.RetryAfter.IsZero() {
+				timer.Reset(max(time.Millisecond, job.RetryAfter.Sub(m.now())))
+				if m.nextJobLocked() != nil {
+					m.wakeLocked()
+				}
 				m.mu.Unlock()
 				continue
 			}
