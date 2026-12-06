@@ -418,5 +418,11 @@
     "old": "\tsave, err := a.raidSaveLocked()\n\tif err != nil {\n\t\ta.raidSelection = nil\n\t\ta.raidRevision++\n\t\treturn nil, err\n\t}\n\tif revision != a.raidRevision {\n\t\treturn nil, errRaidPickerStale\n\t}",
     "new": "\tif revision != a.raidRevision {\n\t\treturn nil, errRaidPickerStale\n\t}\n\tsave, err := a.raidSaveLocked()\n\tif err != nil {\n\t\ta.raidSelection = nil\n\t\ta.raidRevision++\n\t\treturn nil, err\n\t}",
     "killed_by": "TestRaidPagePickerOutcomeBinding"
+  },
+  {
+    "file": "desktop/raid_page.go",
+    "old": "score.NewNight(run.Kind, run.Fights, b.prep.Reports, c)",
+    "new": "score.NewNight(model.RunRaid, run.Fights, b.prep.Reports, c)",
+    "killed_by": "TestRaidPageLoneTankUsesSegmentedRunKind"
   }
 ]

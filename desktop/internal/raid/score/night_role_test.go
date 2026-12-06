@@ -88,7 +88,7 @@ func TestNightRoleRankingAndTies(t *testing.T) {
 				metadata[i].Roles = nil
 				metadata[i].Events = nil
 			}
-			stream := score.NewNight(metadata, nil, c)
+			stream := score.NewNight(model.RunRaid, metadata, nil, c)
 			for _, f := range fights {
 				stream.Fight(f, nil)
 				stream.Result()

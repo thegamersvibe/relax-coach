@@ -40,12 +40,24 @@ func NightRoleParts(fights []model.Fight, night model.NightScore, c cfg.Config) 
 	if out.Role == "" {
 		return out, nil
 	}
+	// The table reads the same fights as the score: a fight lacking a core
+	// part is left out unless no fight of the role measured that part.
+	var role nightTotals
+	for _, fs := range night.Fights {
+		if fs.Role == out.Role {
+			role.include(byID[fs.FightID], fs, integer(0), c)
+		}
+	}
+	coreless := role.rankReason(out.Role, c) != ""
 	sums := map[string]*nightTotals{}
 	for _, fs := range night.Fights {
 		if fs.Role != out.Role {
 			continue
 		}
 		out.ExcludedParts = append(out.ExcludedParts, fs.ExcludedParts()...)
+		if fs.UnrankedReason != "" && !coreless {
+			continue
+		}
 		f := byID[fs.FightID]
 		w := fightWeight(f, fs, c)
 		for _, p := range fs.Parts {

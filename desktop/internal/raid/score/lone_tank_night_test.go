@@ -29,10 +29,11 @@ func nightFights(t *testing.T, bosses, pulls [][]string) []model.Fight {
 	return out
 }
 
-// checkStream requires the streaming path to agree with batch scoring.
-func checkStream(t *testing.T, fights []model.Fight, c cfg.Config) {
+// checkStream requires the streaming path to agree with batch scoring. The
+// fixtures' segmentation label equals their admission label, passed as kind.
+func checkStream(t *testing.T, kind model.RunKind, fights []model.Fight, c cfg.Config) {
 	t.Helper()
-	stream := score.NewNight(fights, nil, c)
+	stream := score.NewNight(kind, fights, nil, c)
 	for _, f := range fights {
 		stream.Fight(f, nil)
 		stream.Result()
@@ -60,7 +61,7 @@ func TestLoneTankJudgedPerNightSoloPull(t *testing.T) {
 				t.Fatalf("%s tank %d: rank=%v reason=%q", order, i, n.Rank, n.UnrankedReason)
 			}
 		}
-		checkStream(t, fights, c)
+		checkStream(t, model.RunRaid, fights, c)
 	}
 }
 
@@ -135,6 +136,14 @@ func TestLoneTankJudgedPerNightTrueLoneTank(t *testing.T) {
 			if n.Coverage != 100 || n.Rank.Present != (tc.want == "") || n.UnrankedReason != tc.want {
 				t.Fatalf("tank 0: coverage=%d rank=%v reason=%q", n.Coverage, n.Rank, n.UnrankedReason)
 			}
+			if tc.name == "second-tank-never-alive" {
+				// Dead from the pull, he is not a peer for tank 0, but tank 0 is
+				// his: a scored night-role tank is never his own peer.
+				other := playerScore(t, got, fights[0].Players[1])
+				if !other.Tenths.Present || other.UnrankedReason == lone {
+					t.Fatalf("dead second tank: score=%v reason=%q", other.Tenths, other.UnrankedReason)
+				}
+			}
 			if tc.name == "night-role-tank-on-trash-only" {
 				// He is a night-role tank himself and tank 0 tanked the bosses,
 				// so he is not lone; his trash-only 5% share leaves him unscored.
@@ -143,7 +152,7 @@ func TestLoneTankJudgedPerNightTrueLoneTank(t *testing.T) {
 					t.Fatalf("trash-only tank: rank=%v reason=%q", other.Rank, other.UnrankedReason)
 				}
 			}
-			checkStream(t, fights, c)
+			checkStream(t, model.RunRaid, fights, c)
 		})
 	}
 }

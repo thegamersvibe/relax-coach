@@ -70,11 +70,19 @@ Scoring and local cards are not gated; old readers receive only accepted keys.
   are not weighted by duration, outcome, coverage or score presence. A remaining
   tie is unranked with `role varies`. Only fights matching this night role enter
   its score, coverage and core/lone-tank guard; other roles keep per-fight
-  evidence but cannot dilute or block the night. Within that role, a positive-
-  weight scored fight in a contributing group with a missing core blocks rank.
-  Partial/unscored and zero-weight fights retain their coverage treatment, not
-  an independent core block. A lone tank for the night remains unranked with
-  `no second tank to compare with`, even above the coverage threshold.
+  evidence but cannot dilute or block the night. Within that role, a fight
+  missing a core part keeps its night weight but adds no coverage or points
+  when another fight measured that part. When no fight of the role measured a
+  core part, the night keeps the score of every fight's measured parts and is
+  unranked with `core part not measured: <part>`. Partial/unscored fights
+  retain their coverage treatment. In a raid, a tank with no other night-role
+  tank who tanked a boss fight remains unranked with `no second tank to compare
+  with`, even above the coverage threshold. Dungeons, trash-only and unknown
+  runs never get that reason (one tank per dungeon by design); the run kind is
+  the one segmentation assigned, not a fight's own admission. Reason order:
+  a night with no score gets `not enough measured data`, then a core part
+  missing all night, then the lone-tank reason. The officer page's
+  night-by-part table averages the same fights the score uses.
 
 ### Additive fields
 

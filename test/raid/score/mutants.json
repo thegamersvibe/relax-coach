@@ -1253,8 +1253,8 @@
   },
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "} else if out[i].UnrankedReason == \"\" && roles[i] == \"tank\" {",
-    "new": "} else if roles[i] == \"tank\" {",
+    "old": "} else if out[i].UnrankedReason == \"\" && out[i].Tenths.Present && roles[i] == \"tank\" && n.runKind == model.RunRaid {",
+    "new": "} else if out[i].Tenths.Present && roles[i] == \"tank\" && n.runKind == model.RunRaid {",
     "killed_by": "TestLoneTankCoreReasonFirst",
     "rule": "core reason precedes the lone-tank reason"
   },
@@ -1302,8 +1302,8 @@
   },
   {
     "file": "desktop/internal/raid/score/night.go",
-    "old": "if fs.UnrankedReason != \"\" {\n\t\treturn",
-    "new": "if false {\n\t\treturn",
+    "old": "if fs.UnrankedReason != \"\" {\n\t\tcoverage = integer(0)",
+    "new": "if false {\n\t\tcoverage = integer(0)",
     "killed_by": "TestCoreMissingInOneFightOnlyDropsThatFight",
     "rule": "core-less fight adds no coverage or points"
   },
@@ -1313,20 +1313,6 @@
     "new": "n.measured[p.Name] = p.Name != \"output\"",
     "killed_by": "TestCoreMissingInOneFightOnlyDropsThatFight",
     "rule": "core measured anywhere in the night clears the guard"
-  },
-  {
-    "file": "desktop/internal/raid/score/night.go",
-    "old": "n.scored = n.scored || fs.Tenths.Present",
-    "new": "n.scored = true",
-    "killed_by": "TestUnscoredNightKeepsGenericReason",
-    "rule": "an unscored night keeps not-enough-data"
-  },
-  {
-    "file": "desktop/internal/raid/score/core_parts.go",
-    "old": "if !n.scored {",
-    "new": "if false {",
-    "killed_by": "TestUnscoredNightKeepsGenericReason",
-    "rule": "an unscored night keeps not-enough-data"
   },
   {
     "file": "desktop/internal/raid/score/core_parts.go",
@@ -1348,5 +1334,96 @@
     "new": "if false {",
     "killed_by": "TestScoreValidateClosedReasons",
     "rule": "scorer emits only the closed reason list"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "totals.result(n.c, core != \"\")",
+    "new": "totals.result(n.c, false)",
+    "killed_by": "TestCorelessNightKeepsMeasuredScore",
+    "rule": "a night whose core part no fight measured keeps its measured score"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "totals.result(n.c, core != \"\")",
+    "new": "totals.result(n.c, true)",
+    "killed_by": "TestCorelessNightKeepsMeasuredScore",
+    "rule": "a night with the core measured scores only core-measured fights"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "roles[i] == \"tank\" && n.runKind == model.RunRaid",
+    "new": "roles[i] == \"tank\"",
+    "killed_by": "TestLoneTankReasonOnlyInRaids",
+    "rule": "non-raid runs never get the lone-tank reason"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "roles[i] == \"tank\" && n.runKind == model.RunRaid",
+    "new": "roles[i] == \"tank\" && n.runKind != model.RunDungeon",
+    "killed_by": "TestLoneTankReasonOnlyInRaids",
+    "rule": "trash-only raid runs never get the lone-tank reason"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "all.add(w, coverage, fs)",
+    "new": "all.add(w, integer(0), fs)",
+    "killed_by": "TestCorelessNightKeepsMeasuredScore",
+    "rule": "coreless night totals keep every fight's coverage"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "b, t = &n.allBoss, &n.allTrash",
+    "new": "b = &n.allBoss",
+    "killed_by": "TestCorelessNightKeepsMeasuredScore",
+    "rule": "coreless night totals include trash fights"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "roles[i] == \"tank\" && n.runKind == model.RunRaid",
+    "new": "roles[i] == \"tank\" && n.kind == model.RunRaid",
+    "killed_by": "TestLoneTankReasonOnlyInRaids",
+    "rule": "lone-tank reason keys on segmentation's run kind, not fight admission"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "runKind: runKind, matched:",
+    "new": "runKind: kind, matched:",
+    "killed_by": "TestLoneTankReasonOnlyInRaids",
+    "rule": "NewNight keeps the caller's run kind"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "out[i].UnrankedReason == \"\" && out[i].Tenths.Present && roles[i] == \"tank\"",
+    "new": "out[i].UnrankedReason == \"\" && roles[i] == \"tank\"",
+    "killed_by": "TestUnrankedReasonPrecedenceLoneTank",
+    "rule": "no night score gives the generic reason before the lone-tank reason"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if out[i].Tenths.Present {\n\t\t\tout[i].UnrankedReason = core",
+    "new": "if true {\n\t\t\tout[i].UnrankedReason = core",
+    "killed_by": "TestCoreGuardIsJudgedOverTheNight",
+    "rule": "no night score gives the generic reason before the core reason"
+  },
+  {
+    "file": "desktop/internal/raid/score/night_parts.go",
+    "old": "if fs.UnrankedReason != \"\" && !coreless {",
+    "new": "if false && coreless {",
+    "killed_by": "TestNightTableUsesScoredFights",
+    "rule": "night table leaves out core-less fights when the core was measured"
+  },
+  {
+    "file": "desktop/internal/raid/score/night_parts.go",
+    "old": "if fs.UnrankedReason != \"\" && !coreless {",
+    "new": "if fs.UnrankedReason != \"\" && (true || coreless) {",
+    "killed_by": "TestNightTableUsesScoredFights",
+    "rule": "night table keeps core-less fights when no fight measured the core"
+  },
+  {
+    "file": "desktop/internal/raid/score/night_parts.go",
+    "old": "role.include(byID[fs.FightID], fs, integer(0), c)",
+    "new": "_ = byID",
+    "killed_by": "TestNightTableUsesScoredFights",
+    "rule": "night table judges the core over the role fights"
   }
 ]

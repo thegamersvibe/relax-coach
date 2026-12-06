@@ -24,12 +24,9 @@ func coreReason(fs model.FightScore, c cfg.Config) string {
 }
 
 // rankReason blocks a rank only when a core part of the role was measured in
-// none of the night's fights for that role. A night with no scored fight keeps
-// the generic "not enough measured data" reason from rank.
+// none of the night's fights for that role. Result applies it only to a night
+// with a score; a night without one keeps "not enough measured data".
 func (n *nightTotals) rankReason(role string, c cfg.Config) string {
-	if !n.scored {
-		return ""
-	}
 	for _, required := range c.Scoring.CoreParts[role] {
 		if !n.measured[required] {
 			return model.CorePartReason(required)

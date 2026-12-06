@@ -56,9 +56,9 @@ func TestCorePartsRequiredToRank(t *testing.T) {
 					c.Scoring.Healer.TeamShare, c.Scoring.Healer.IndividualShare = 0, 1
 				}
 				n := score.Score([]model.Fight{f}, nil, nil, c)[0]
-				// The core is unmeasured in every fight: the fight keeps its own
-				// score as evidence but adds nothing to the night, which is unranked.
-				if n.Fights[0].Coverage != 100 || !n.Fights[0].Tenths.Present || n.Coverage != 0 || n.Tenths.Present || n.Rank.Present || rankReason(n) != "core part not measured: "+core {
+				// The core is unmeasured in every fight: the night keeps the score
+				// of its measured parts and is unranked with the core reason.
+				if n.Fights[0].Coverage != 100 || !n.Fights[0].Tenths.Present || n.Fights[0].UnrankedReason != "core part not measured: "+core || n.Coverage != 100 || n.Tenths != n.Fights[0].Tenths || n.Rank.Present || rankReason(n) != "core part not measured: "+core {
 					t.Fatalf("coverage=%d rank=%v reason=%q", n.Coverage, n.Rank, rankReason(n))
 				}
 				if part(t, n, core).NotBuilt {
@@ -131,18 +131,19 @@ func coreless(f model.Fight, id string) model.Fight {
 	return f
 }
 
-// The core guard is judged over the night: a core-less fight first gives the
-// night its core reason, and a later fight that measures the core clears it.
+// The core guard is judged over the night. A core-less trash pull alone is
+// below the provisional cut, so the night has no score and the generic reason
+// comes first; a later fight that measures the core makes the night rank.
 func TestCoreGuardIsJudgedOverTheNight(t *testing.T) {
 	c := config(t)
 	c.Scoring.Weights.DPS = cfg.PartWeights{Activity: 100}
 	boss := fixture("dps", "dps")
 	pull := coreless(boss, "core-absent-pull")
 	pull.Boss = false
-	night := score.NewNight([]model.Fight{pull, boss}, nil, c)
+	night := score.NewNight(model.RunRaid, []model.Fight{pull, boss}, nil, c)
 	night.Fight(pull, nil)
 	n := night.Result()[0]
-	if n.Rank.Present || n.Tenths.Present || n.UnrankedReason != "core part not measured: output" {
+	if n.Rank.Present || n.Tenths.Present || n.UnrankedReason != "not enough measured data" {
 		t.Fatalf("core-less night: score=%v rank=%v reason=%q", n.Tenths, n.Rank, n.UnrankedReason)
 	}
 	night.Fight(boss, nil)

@@ -13,8 +13,12 @@ import (
 // players in ID order; Rank is a separate competition rank among normal scores.
 // The caller owns configVersion and lists unmatched reports through MatchPrep.
 // Unknown runs and index-only fights are not judged; dungeon scores have no rank.
+//
+// Score has no segmented run, so it labels the run from the fights' own
+// admission (the last admitted fight); producers holding a fights.Run use
+// NewNight with the kind segmentation assigned.
 func Score(fights []model.Fight, deaths []model.Death, reports []model.PrepReport, c cfg.Config) []model.NightScore {
-	n := NewNight(fights, reports, c)
+	n := NewNight(admittedKind(fights, c), fights, reports, c)
 	for _, f := range fights {
 		n.Fight(f, deaths)
 	}
@@ -27,7 +31,8 @@ func Score(fights []model.Fight, deaths []model.Death, reports []model.PrepRepor
 // in run order; Result equals Score over the same fights.
 type Night struct {
 	c       cfg.Config
-	kind    model.RunKind
+	kind    model.RunKind // main's ranking label, from fight admission
+	runKind model.RunKind // segmentation's run label (fights.Run.Kind)
 	matched map[string][]model.PrepReport
 	ids     []string
 	index   map[string]int
@@ -39,33 +44,27 @@ type Night struct {
 	tankSeen []bool
 }
 
-func NewNight(fights []model.Fight, reports []model.PrepReport, c cfg.Config) *Night {
+// NewNight starts a run's scores. runKind is the run's label from
+// segmentation (fights.Run.Kind): only a raid run can give the lone-tank
+// reason. Each fight's own admission still decides whether it is scored.
+func NewNight(runKind model.RunKind, fights []model.Fight, reports []model.PrepReport, c cfg.Config) *Night {
 	c = c.Snapshot()
 	names := []string{}
 	players := map[string]model.Actor{}
-	kind := model.RunUnknown
-	admittedBoss := false
 	for _, f := range fights {
-		k, _ := f.AdmissionKind(c.InstanceKind)
-		if k != model.RunUnknown {
-			kind = k
-			admittedBoss = admittedBoss || f.Boss
-		}
 		for _, p := range f.Players {
 			names = append(names, p.Name)
 			players[p.ID] = p
 		}
 	}
-	if kind == model.RunRaid && !admittedBoss {
-		kind = model.RunUnknown
-	}
+	kind := admittedKind(fights, c)
 	matched, _ := MatchPrep(reports, names)
 	ids := []string{}
 	for id := range players {
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
-	n := &Night{c: c, kind: kind, matched: matched, ids: ids, index: map[string]int{}, out: make([]model.NightScore, len(ids)), sums: make([]nightTotals, len(ids)), roles: make([]map[string]*nightTotals, len(ids)), boss: map[string]bool{}, tankSeen: make([]bool, len(ids))}
+	n := &Night{c: c, kind: kind, runKind: runKind, matched: matched, ids: ids, index: map[string]int{}, out: make([]model.NightScore, len(ids)), sums: make([]nightTotals, len(ids)), roles: make([]map[string]*nightTotals, len(ids)), boss: map[string]bool{}, tankSeen: make([]bool, len(ids))}
 	for i, id := range ids {
 		n.index[id] = i
 		n.out[i].PlayerID = id
@@ -159,13 +158,20 @@ func (n *Night) Result() []model.NightScore {
 		if roles[i] != "" {
 			totals = n.roles[i][roles[i]]
 		}
-		out[i].Tenths, out[i].Coverage, coverage[i] = totals.result(n.c)
+		core := totals.rankReason(roles[i], n.c)
+		out[i].Tenths, out[i].Coverage, coverage[i] = totals.result(n.c, core != "")
 		out[i].Rank = model.Opt{}
-		out[i].UnrankedReason = totals.rankReason(roles[i], n.c)
+		// Reason order: not enough measured data (no night score; set by
+		// rank), then a core part missing all night, then lone tank.
+		out[i].UnrankedReason = ""
+		if out[i].Tenths.Present {
+			out[i].UnrankedReason = core
+		}
 		if varies[i] {
 			out[i].UnrankedReason = model.ReasonRoleVaries
-		} else if out[i].UnrankedReason == "" && roles[i] == "tank" {
+		} else if out[i].UnrankedReason == "" && out[i].Tenths.Present && roles[i] == "tank" && n.runKind == model.RunRaid {
 			// A lone tank is one with no OTHER night-role tank who tanked a boss.
+			// Dungeons and other non-raid runs have one tank by design.
 			others := nightTanks
 			if n.tankSeen[i] {
 				others--
@@ -183,4 +189,22 @@ func (n *Night) Result() []model.NightScore {
 		panic(err)
 	}
 	return out
+}
+
+// admittedKind is main's ranking label: the last admitted fight's kind, and
+// unknown for a raid label without an admitted boss fight.
+func admittedKind(fights []model.Fight, c cfg.Config) model.RunKind {
+	kind := model.RunUnknown
+	admittedBoss := false
+	for _, f := range fights {
+		k, _ := f.AdmissionKind(c.InstanceKind)
+		if k != model.RunUnknown {
+			kind = k
+			admittedBoss = admittedBoss || f.Boss
+		}
+	}
+	if kind == model.RunRaid && !admittedBoss {
+		return model.RunUnknown
+	}
+	return kind
 }
