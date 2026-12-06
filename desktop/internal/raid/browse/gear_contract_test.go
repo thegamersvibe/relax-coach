@@ -21,6 +21,23 @@ func testGearJSON(t *testing.T, value any) []byte {
 	return raw
 }
 
+// testGearInputJSON snapshots every data field of Input. JSON cannot encode the
+// LoadFight replay callback, so the callers here keep it nil and it is skipped.
+func testGearInputJSON(t *testing.T, in Input) []byte {
+	t.Helper()
+	v, fields := reflect.ValueOf(in), map[string]any{}
+	for i := 0; i < v.NumField(); i++ {
+		if v.Field(i).Kind() == reflect.Func {
+			if !v.Field(i).IsNil() {
+				t.Fatal("input callback cannot be compared")
+			}
+			continue
+		}
+		fields[v.Type().Field(i).Name] = v.Field(i).Interface()
+	}
+	return testGearJSON(t, fields)
+}
+
 func TestGearAbsentPreservesBasePack(t *testing.T) {
 	in := sample(t)
 	plain, err := Encode(in)
@@ -167,7 +184,7 @@ func TestGearGoldenAndReadOnlyConcurrentEncoding(t *testing.T) {
 		t.Fatal("descriptor changed")
 	}
 	// Compare every input byte and output byte across concurrent calls.
-	before := testGearJSON(t, in)
+	before := testGearInputJSON(t, in)
 	var r Registry
 	if err := r.Register(GearExtra{}); err != nil {
 		t.Fatal(err)
@@ -184,7 +201,7 @@ func TestGearGoldenAndReadOnlyConcurrentEncoding(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	if !bytes.Equal(before, testGearJSON(t, in)) {
+	if !bytes.Equal(before, testGearInputJSON(t, in)) {
 		t.Fatal("writer mutated borrowed input")
 	}
 	if t.Failed() {
