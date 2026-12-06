@@ -1003,5 +1003,185 @@
     "new": "",
     "killed_by": "TestNightRolePartsConfigSnapshot",
     "rule": "night summary uses the same validated config snapshot as Score"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_output.go",
+    "old": "if p, ok := foreverOutput(f, v, c); ok {",
+    "new": "if p, ok := foreverOutput(f, v, c); false && ok {",
+    "killed_by": "TestForeverOutputMedian"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "p.specBaselineApplied = true",
+    "new": "p.specBaselineApplied = false",
+    "killed_by": "TestForeverOutputMedian"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "if v.role == \"healer\" {",
+    "new": "if false && v.role == \"healer\" {",
+    "killed_by": "TestForeverRoleMetricAndPerFightSpec"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "end, last = e.TimeMs, i+1",
+    "new": "end, last = e.TimeMs, len(events)\n _ = i",
+    "killed_by": "TestForeverComparedCountingRules"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "add(effective(e.Amount, e.Overkill))",
+    "new": "add(effective(e.Amount, model.Opt{}))",
+    "killed_by": "TestForeverComparedCountingRules"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "add(effective(e.Amount, e.Overheal))",
+    "new": "add(effective(e.Amount, model.Opt{}))",
+    "killed_by": "TestForeverComparedCountingRules"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "e.Dst.Flags&0x10 == 0 && !players[root(e.Dst.ID)]",
+    "new": "true",
+    "killed_by": "TestForeverComparedCountingRules"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "root(e.Src.ID) != id",
+    "new": "e.Src.ID != id",
+    "killed_by": "TestForeverComparedCountingRules"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "if e.TimeMs < f.StartMs || e.TimeMs > end || root(e.Src.ID) != id {",
+    "new": "if e.TimeMs <= f.StartMs || e.TimeMs > end || root(e.Src.ID) != id {",
+    "killed_by": "TestForeverComparedCountingRules"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "if ms <= 0 {",
+    "new": "if ms < 0 {",
+    "killed_by": "TestForeverEmptyComparedSpanFallsBack",
+    "rule": "Forever r1: ms_zero_ok"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "e.TimeMs > deathLimit",
+    "new": "false && e.TimeMs > deathLimit",
+    "killed_by": "TestForeverBossDeathWindow",
+    "rule": "Forever r1: death_after_end_ok"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "pieces[0] != \"Creature\" && pieces[0] != \"Vehicle\"",
+    "new": "pieces[0] != \"Creature\"",
+    "killed_by": "TestForeverBossDeathWindow",
+    "rule": "Forever r1: vehicle_dropped"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": " && e.Dst.ID != \"\"",
+    "new": "",
+    "killed_by": "TestForeverDamageNeedsTarget",
+    "rule": "Forever r1: empty_dst_counted"
+  },
+  {
+    "file": "desktop/internal/raid/score/validate.go",
+    "old": "if model.IsForeverBaseline(p.Baseline) != p.BaselineEntries.Present || p.BaselineEntries.Present && p.BaselineEntries.V < 1 {",
+    "new": "if false {",
+    "killed_by": "TestForeverScoreValidation",
+    "rule": "Forever r1: score_entries_unchecked"
+  },
+  {
+    "file": "desktop/internal/raid/score/validate.go",
+    "old": "if p.Name != \"output\" || !model.IsForeverBaseline(p.Baseline) {",
+    "new": "if !model.IsForeverBaseline(p.Baseline) {",
+    "killed_by": "TestForeverScoreValidation",
+    "rule": "Forever r1: score_ext_activity_ok"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": " || f.Success != model.Some(1)",
+    "new": "",
+    "killed_by": "TestForeverOnlyConfirmedKills",
+    "rule": "Forever r1: wipe_cell"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "deathLimit := f.EndMs + int64(time.Second/time.Millisecond)",
+    "new": "deathLimit := end",
+    "killed_by": "TestForeverBossDeathWindow",
+    "rule": "Forever r1: server_duration_ceiling"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "counts[key] = math.MaxInt64",
+    "new": "counts[key] = component.Int64() + 0*math.MaxInt64",
+    "killed_by": "TestForeverMedianEvidenceSaturates",
+    "rule": "Forever r1: median_evidence_wraps"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "f.Success != model.Some(1)",
+    "new": "f.Success == model.Some(0)",
+    "killed_by": "TestForeverOnlyConfirmedKills",
+    "rule": "Forever r1: unknown_outcome_cell"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "e.TimeMs > deathLimit",
+    "new": "e.TimeMs >= deathLimit",
+    "killed_by": "TestForeverBossDeathWindow",
+    "rule": "Forever r1: death_tail_limit_exclusive"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "deathLimit := f.EndMs + int64(time.Second/time.Millisecond)",
+    "new": "deathLimit := f.EndMs + 0*int64(time.Second/time.Millisecond)",
+    "killed_by": "TestForeverBossDeathWindow",
+    "rule": "Forever r1: death_after_end_tail_dropped"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "if v > math.MaxInt64-total {",
+    "new": "if false && v > math.MaxInt64-total {",
+    "killed_by": "TestForeverComparedTotalSaturates",
+    "rule": "Forever N2: compared_total_wraps"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "if v > math.MaxInt64-total {",
+    "new": "if v >= math.MaxInt64-total {",
+    "killed_by": "TestForeverComparedTotalSaturates",
+    "rule": "Forever N2: compared_total_exact_max_marked"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "total, saturated = math.MaxInt64, true",
+    "new": "total, saturated = math.MaxInt64, false",
+    "killed_by": "TestForeverComparedTotalSaturates",
+    "rule": "Forever N2: compared_total_marker_dropped"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "\tif saturated {\n\t\tcounts[\"compared_total_saturated\"] = 1\n\t}\n",
+    "new": "\t_ = saturated\n",
+    "killed_by": "TestForeverComparedTotalSaturates",
+    "rule": "Forever N2: compared_total_marker_not_reported"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "if e.TimeMs < f.StartMs || e.TimeMs > deathLimit || !e.IsDeath() {",
+    "new": "if e.TimeMs > deathLimit || !e.IsDeath() {",
+    "killed_by": "TestForeverDeathSearchLowerBound",
+    "rule": "Forever: death_search_lower_bound_removed"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "if e.TimeMs < f.StartMs || e.TimeMs > end || root(e.Src.ID) != id {",
+    "new": "if e.TimeMs > end || root(e.Src.ID) != id {",
+    "killed_by": "TestForeverDeathSearchLowerBound",
+    "rule": "Forever: compared_total_lower_bound_removed"
   }
 ]

@@ -1,5 +1,15 @@
 # Third-party media and data
 
+## Optional Forever Logs output baseline
+
+The optional private median snapshot comes from [foreverlogs.gg](https://foreverlogs.gg).
+Their terms require visible linked attribution and prohibit bulk redistribution.
+No real snapshot is redistributed in this repository or embedded executable;
+tests use invented values only. Authorized guild bundles may include a privately
+supplied file. See [deployment, schema and reader contract](docs/FOREVER_BASELINE.md).
+The card must show “Source: foreverlogs.gg, <date>” and the cell entry count.
+
+
 ## Raid talent-node identities
 
 `rules/raid/talent-nodes.json` is an IDs-only derivation of Blizzard client data

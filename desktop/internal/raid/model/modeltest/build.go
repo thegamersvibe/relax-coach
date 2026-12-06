@@ -399,6 +399,12 @@ func (b *PartBuilder) Coverage(h int) *PartBuilder { b.p.Coverage = h; return b 
 // Provisional marks the part as having fewer baseline samples than the configured minimum.
 func (b *PartBuilder) Provisional() *PartBuilder { b.p.Provisional = true; return b }
 
+// BaselineEntries sets the external cell sample count.
+func (b *PartBuilder) BaselineEntries(entries int64) *PartBuilder {
+	b.p.BaselineEntries = model.Some(entries)
+	return b
+}
+
 // Baseline sets which baseline was used.
 func (b *PartBuilder) Baseline(baseline string) *PartBuilder { b.p.Baseline = baseline; return b }
 

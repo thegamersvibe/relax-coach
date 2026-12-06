@@ -1,4 +1,6 @@
 dist/
+# Private optional statistics; fixtures use a different synthetic filename.
+baseline-forever.json
 *.zip
 __pycache__/
 *.pyc

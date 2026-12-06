@@ -59,6 +59,9 @@ func LoadFS(fsys fs.FS) (*Config, error) {
 	if err := c.validate(); err != nil {
 		return nil, err
 	}
+	if err := c.loadForever(fsys); err != nil {
+		return nil, err
+	}
 	view := c.clone()
 	view.snapshot = c
 	return &view, nil

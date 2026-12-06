@@ -47,7 +47,15 @@ type publishedFight struct {
 }
 type publishedPlayer struct {
 	Class  *string
-	Fights map[string]struct{ SpecID, Role *string }
+	Fights map[string]struct {
+		SpecID, Role *string
+		Parts        struct {
+			Output *struct {
+				Baseline        *string
+				BaselineEntries *int64
+			}
+		}
+	}
 	Deaths []struct {
 		FightID                      string
 		AtMs                         int64
