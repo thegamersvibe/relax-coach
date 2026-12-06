@@ -19,6 +19,7 @@ type Night struct {
 // Extra is implemented by the events, auras, positions and gear lanes. Write must
 // be deterministic and read-only, and safe for concurrent Encode calls. Fights
 // are in night-file order, including pulls whose base slice was not selected.
+// A Write error omits this lane (including partial results), not the whole pack.
 type Extra interface {
 	Kind() string
 	Write(night Night, fights []model.Fight) ([]ExtraObject, error)
@@ -106,7 +107,8 @@ func appendExtras(out *Pack, in Input, doc document, roster []model.Actor, byID 
 			out.Parts = out.Parts[:parts]
 			out.Manifest.Extras = out.Manifest.Extras[:descriptors]
 			out.Manifest.TotalBytes = total
-			log.Printf("browse: omitted %s extra (writer or contract failure)", writer.kind)
+			// One fixed wording for Write errors and contract refusals alike.
+			log.Printf("browse: %s extra omitted after writer failure", writer.kind)
 		}
 	}
 	return nil

@@ -73,20 +73,21 @@ go test ./internal/raid/browse -run '^TestSchemaPackFixtures$' -update-browse-sc
 ```
 
 The snapshot is pinned to site main `499355f3e4469b38c705b15120804de43b05718c`
-(the squash merge of site #14), which contains the gear (#15, with its optional
-`truncated` flag from #20), positions (#13) and auras (#14) readers. Later site
-main adds reader fields for the 1.9.4 identity/coverage extension (site #22) to
-the base browse schema; the app mirror does not carry them yet, so the pin stays
-before that change. The pinned commit carries the gear, positions and auras count
-projections; `siteExtraProjections` lists them, and a listed root is compared
-exactly once its writer's mirror is in `schema.json` (skipped and logged before
-then). Any other site root must match the encoder. To repin, regenerate from the
-**site main commit containing the paired squash merge**, never a superseded
-branch hash, using Node 26 and a site checkout with its locked dependencies
-already installed. From `desktop`:
+(the squash merge of site #14), which contains the gear reader (#15), its
+optional `truncated` flag (#20), and the positions (#13) and auras (#14) readers.
+Later site main adds reader fields for the 1.9.4 identity/coverage extension
+(site #22) to the base browse schema; the app mirror does not carry them yet,
+so the pin stays before that change. The pinned commit carries the gear,
+positions and auras count projections; `siteExtraProjections` lists them, and a
+listed root is compared exactly once its writer's mirror is in `schema.json`
+(skipped and logged before then). Any other site root must match the encoder.
+To repin, regenerate from the **site main commit containing the paired squash
+merge**, never a superseded branch hash. Use Node 26 and a read-only site checkout
+with its locked dependencies installed. From `desktop`, set `SITE_COMMIT` to that
+full main commit, then update the expected provenance in `site_snapshot_test.go`:
 
 ```sh
-node internal/raid/browse/testdata/snapshot-site-schema.mjs "$SITE_CHECKOUT" 499355f3e4469b38c705b15120804de43b05718c > internal/raid/browse/testdata/site-schema.snapshot.json
+node internal/raid/browse/testdata/snapshot-site-schema.mjs "$SITE_CHECKOUT" "${SITE_COMMIT:?Set the merged site main commit}" > internal/raid/browse/testdata/site-schema.snapshot.json
 go test ./internal/raid/browse -run '^TestSiteSchemaSnapshotMatchesEncoder$'
 ```
 
@@ -100,9 +101,24 @@ those real-reader checks as well. Without it, tests log the live-reader skip and
 still perform the snapshot checks. Extra payload semantics remain the individual
 extension writer's responsibility; base objects, descriptors and the real Zod
 `*LimitsSchema` count/scalar projections are covered. The generator discovers
-those projections from the pinned commit. `validate.go` applies the mirrored
-`schema.json` limits to actual extra output; dynamic limits (such as change-slot
+those projections from the pinned commit. The gear writer uses the mirrored
+`schema.json` limits when projecting snapshots, and `validate.go` applies them to
+the positions writer's retained output; dynamic limits (such as change-slot
 count versus first gear length) are separately checked and boundary-tested.
+
+Gear allows 200 talent triples, 40 gear entries, at most 40 changed slots and no
+more changed slots than the first snapshot's gear-list length. Item IDs must be
+0..1,000,000 and item levels 0..1,000. These are defensive format ceilings with
+headroom for custom items, not claims about equipped slots or talent meanings.
+Every snapshot is clipped before comparison, including later snapshots omitted
+from the payload. Keep the earliest 200 talent triples and earliest 40 valid gear
+entries; drop out-of-range items individually, without clamping their values.
+Retained gear positions are compacted to the site's contiguous list contract.
+Changed slots are sorted and clipped to the first retained gear-list length,
+prioritizing its slots; this also bounds them to 40. Empty changes are omitted
+unless talents changed. Any clip sets the optional `truncated: true` flag that
+site #20 admits and discloses, and logs one payload-free line; unclipped output
+omits the flag.
 
 Positions permit at most 200 pet tracks, 30 boss tracks, 30 other enemy tracks,
 2,000 deaths, 1,048,576 steps and 1,048,576 total points per fight. These are
@@ -211,6 +227,8 @@ manifest, semantic slices, cross-references, paths, sizes and gzip hashes.
 `BROWSE_SITE_V2=1` also checks the extra envelope. `TestFortyPlayerSizes` checks
 its whole generated pack against the snapshot and, when configured, the real
 reader. No npm install or new dependency is needed for the default tests.
+`TestGearClippedPackReviewRegressions` also checks the three r1 boundary packs
+against the real gear schema when `BROWSE_SITE_ROOT` points to site #15.
 
 `BROWSE_PACK_OUT` optionally exports test packs under `r10`, `r10-v2` and
 `forty-player`; `TestTailDeathSitePack` exports `tail-death`. Physical fixture names use numeric parts for Windows portability;

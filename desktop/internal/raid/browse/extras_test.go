@@ -73,6 +73,52 @@ func TestExtrasRegistryOrderingAndUnchangedBase(t *testing.T) {
 		t.Fatal("registration order leaked")
 	}
 }
+func TestExtrasWriterErrorDropsOnlyFailingExtra(t *testing.T) {
+	in := sample(t)
+	for _, failed := range []string{"auras", "events", "gear", "positions"} {
+		t.Run(failed, func(t *testing.T) {
+			var healthy, challenged, failedOnly Registry
+			for _, kind := range []string{"auras", "events", "gear", "positions"} {
+				part := ExtraObject{Value: map[string]any{"kind": kind}}
+				if kind == failed {
+					writer := extraFunc{kind: kind, write: func(Night, []model.Fight) ([]ExtraObject, error) {
+						// A partial result returned alongside an error must also be dropped.
+						return []ExtraObject{part}, errors.New("synthetic refusal")
+					}}
+					if err := challenged.Register(writer); err != nil {
+						t.Fatal(err)
+					}
+					if err := failedOnly.Register(writer); err != nil {
+						t.Fatal(err)
+					}
+					continue
+				}
+				for _, r := range []*Registry{&healthy, &challenged} {
+					if err := r.Register(extension(kind, part)); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			want, err := healthy.Encode(in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := challenged.Encode(in)
+			if err != nil || !reflect.DeepEqual(got, want) || len(got.Manifest.Extras) != 3 {
+				t.Fatalf("writer error changed base or other extras: %v", err)
+			}
+			base, err := Encode(in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err = failedOnly.Encode(in)
+			if err != nil || !reflect.DeepEqual(got, base) {
+				t.Fatalf("writer error lost base-only pack: %v", err)
+			}
+		})
+	}
+}
+
 func assertExtraDropped(t *testing.T, in Input, got Pack, err error) {
 	t.Helper()
 	want, baseErr := Encode(in)
