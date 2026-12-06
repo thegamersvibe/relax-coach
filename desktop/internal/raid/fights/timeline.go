@@ -88,9 +88,9 @@ func makeDetail(f model.Fight, p Params) Detail {
 			if tl := d.Timelines[e.Dst.ID]; tl != nil {
 				tl.DamageTaken += amount
 			}
-			// Tank exposure is effective hostile NPC melee to participants only.
-			// Never fold a pet target into its owner, or count source-side duplicates.
-			if e.Stream == model.SwingLanded && d.Timelines[e.Dst.ID] != nil &&
+			// All friendly recipients contribute to the denominator, including
+			// pets/guardians. Only the player's own damage enters their numerator.
+			if e.Stream == model.SwingLanded && (d.Timelines[dst] != nil || e.Dst.Flags&0x10 != 0) &&
 				creature(e.Src.ID) && e.Src.Flags&0x40 != 0 && !pet(e.Src) &&
 				f.Owners[e.Src.ID] == "" && (!f.Boss || boss[e.Src.ID]) {
 				total += amount

@@ -165,7 +165,6 @@ func TestTankMeleeEligibleDamageOnly(t *testing.T) {
 		event model.Event
 	}{
 		{"nonparticipant", modeltest.At(4).Src(hostile).Dst(outsider).Damage(10000, -1).Landed().Build()},
-		{"pet target", modeltest.At(4).Src(hostile).Dst(petTarget).Damage(10000, -1).Landed().Build()},
 		{"player source", modeltest.At(4).Src(alia).Dst(bram).Damage(10000, -1).Landed().Build()},
 		{"friendly npc", modeltest.At(4).Src(model.Actor{ID: hostile.ID, Flags: 0x10}).Dst(bram).Damage(10000, -1).Landed().Build()},
 		{"neutral npc", modeltest.At(4).Src(model.Actor{ID: hostile.ID, Flags: 0x20}).Dst(bram).Damage(10000, -1).Landed().Build()},

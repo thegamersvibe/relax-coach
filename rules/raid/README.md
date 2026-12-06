@@ -82,12 +82,17 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   `ShortFightWeight float64` = 0.5 (R7 applies the weight).
 - Scoring 1.6.0 replaces the swing-count and top-recipient rules with
   `Scoring.Fights.TankMinMeleeDamageShare float64` = 0.20 (validated `0 < x <= 1`).
-  A tank takes **at least** 20% of effective hostile NPC melee damage to fight
-  participants: boss units only on bosses, all hostile NPCs on trash. Subtract
-  overkill; exclude source-side duplicates, spells, misses, pets/guardians,
-  player-owned NPCs and nonparticipant/pet targets. Unknown reaction is not
-  hostile evidence. On bosses, absent tank evidence keeps measured DPS/healing.
-- On trash, retain the player's night role unless the measured tank predicate
+  A tank takes **at least** 20% of effective hostile NPC melee damage to all
+  friendly units, including pets/guardians: boss units only on bosses, all
+  hostile NPCs on trash. A friendly target is a participant, a participant-owned
+  unit, or explicitly friendly in that event; an otherwise unproved target is
+  excluded. Only the player's own melee taken enters their numerator, never
+  their pet's. Subtract overkill; exclude source-side duplicates, spells, misses,
+  pet/guardian sources and player-owned NPC sources. Unknown source reaction
+  is not hostile evidence. On bosses, absent tank evidence keeps measured
+  DPS/healing.
+- On trash, an empty measured role stays unknown and unscored, as on bosses.
+  Otherwise retain the player's night role unless the measured tank predicate
   passes AND either the night role is tank or the fight's spec has tank as its
   primary role. Thus night-DPS/healers do not become tanks from stray melee;
   a night-tank below 20% still stays tank by the explicit night-role fallback.

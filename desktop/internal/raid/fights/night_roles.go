@@ -11,10 +11,11 @@ import (
 type roleEvidence struct {
 	damage, healing map[string]int64
 	melee           map[[2]string]int64
+	friendlyMelee   map[[2]string]int64 // flagged-friendly recipients, even without a roster owner
 }
 
 func collectRoleEvidence(events []model.Event) roleEvidence {
-	r := roleEvidence{map[string]int64{}, map[string]int64{}, map[[2]string]int64{}}
+	r := roleEvidence{damage: map[string]int64{}, healing: map[string]int64{}, melee: map[[2]string]int64{}, friendlyMelee: map[[2]string]int64{}}
 	for _, e := range events {
 		if !e.Amount.Present {
 			continue
@@ -33,6 +34,9 @@ func collectRoleEvidence(events []model.Event) roleEvidence {
 			}
 			if e.Stream == model.SwingLanded && creature(e.Src.ID) && e.Src.Flags&0x40 != 0 && !pet(e.Src) {
 				r.melee[[2]string{e.Src.ID, e.Dst.ID}] += amount
+				if e.Dst.Flags&0x10 != 0 {
+					r.friendlyMelee[[2]string{e.Src.ID, e.Dst.ID}] += amount
+				}
 			}
 		case model.Heal:
 			// Healing clips after subtracting overheal, just as the detailed path does.
@@ -71,7 +75,12 @@ func (r roleEvidence) measured(f model.Fight, p Params) map[string]string {
 	}
 	melee, total := map[string]int64{}, int64(0)
 	for pair, n := range r.melee {
-		if timelines[pair[1]] != nil && f.Owners[pair[0]] == "" && (!f.Boss || slices.Contains(f.BossUnits, pair[0])) {
+		// Preserve event-local reaction evidence for targets outside the roster.
+		// Ownership is final here; pet damage counts only in the denominator.
+		if timelines[owner(pair[1])] == nil {
+			n = r.friendlyMelee[pair]
+		}
+		if f.Owners[pair[0]] == "" && (!f.Boss || slices.Contains(f.BossUnits, pair[0])) {
 			melee[pair[1]] += n
 			total += n
 		}
@@ -111,6 +120,10 @@ func applyTrashNightRole(f model.Fight, nightRoles map[string]string, p Params) 
 		return
 	}
 	for _, a := range f.Players {
+		// A night role only overrides a measured role; inactivity stays unknown.
+		if f.Roles[a.ID] == "" {
+			continue
+		}
 		night := nightRoles[a.ID]
 		if night == "" {
 			continue

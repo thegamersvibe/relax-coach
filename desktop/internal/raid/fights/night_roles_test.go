@@ -56,11 +56,13 @@ func TestNightRoleEvidenceMatchesDetail(t *testing.T) {
 
 func TestNightRoleEvidenceBoundedByActors(t *testing.T) {
 	es := []model.Event{}
+	friendly := alia
+	friendly.Flags = 0x10
 	for i := 0; i < 10000; i++ {
-		es = append(es, modeltest.At(int64(i)).Src(giant).Dst(alia).Damage(100, -1).Landed().Build())
+		es = append(es, modeltest.At(int64(i)).Src(giant).Dst(friendly).Damage(100, -1).Landed().Build())
 	}
 	got := collectRoleEvidence(es)
-	if len(got.damage) != 1 || len(got.melee) != 1 || len(got.healing) != 0 {
+	if len(got.damage) != 1 || len(got.melee) != 1 || len(got.friendlyMelee) != 1 || len(got.healing) != 0 {
 		t.Fatal("compact role evidence grew with event count")
 	}
 	if got.melee[[2]string{giant.ID, alia.ID}] != 1000000 {

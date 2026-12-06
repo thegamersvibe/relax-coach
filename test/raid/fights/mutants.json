@@ -265,7 +265,7 @@
   },
   {
     "file": "desktop/internal/raid/fights/timeline.go",
-    "old": "d.Timelines[e.Dst.ID] != nil &&",
+    "old": "(d.Timelines[dst] != nil || e.Dst.Flags&0x10 != 0) &&",
     "new": "true &&",
     "killed_by": "TestTankMeleeEligibleDamageOnly"
   },
@@ -685,9 +685,9 @@
   },
   {
     "file": "desktop/internal/raid/fights/timeline.go",
-    "old": "d.Timelines[e.Dst.ID] != nil &&",
-    "new": "d.Timelines[owner(e.Dst.ID)] != nil &&",
-    "killed_by": "TestTankDenominatorExcludesPetTargets"
+    "old": "(d.Timelines[dst] != nil || e.Dst.Flags&0x10 != 0) &&",
+    "new": "d.Timelines[e.Dst.ID] != nil &&",
+    "killed_by": "TestTankDenominatorIncludesPetTargets"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
@@ -868,5 +868,53 @@
     "old": "applyTrashNightRole(f, run.nightRoles, p)",
     "new": "// omit night-role projection before scoring",
     "killed_by": "TestTrashNightRoleFiveStrayMeleeRows"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "(!f.Boss || slices.Contains(f.BossUnits, pair[0]))",
+    "new": "true",
+    "killed_by": "TestNightRoleEvidenceFilters"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "if timelines[owner(pair[1])] == nil {",
+    "new": "if false {",
+    "killed_by": "TestNightRoleEvidenceFilters"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "&& !pet(e.Src) {",
+    "new": "{",
+    "killed_by": "TestNightRoleEvidenceFilters"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "e.Src.Flags&0x40 != 0",
+    "new": "true",
+    "killed_by": "TestNightRoleEvidenceFilters"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "e.Stream == model.SwingLanded &&",
+    "new": "true &&",
+    "killed_by": "TestNightRoleEvidenceFilters"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "if f.Roles[a.ID] == \"\" {",
+    "new": "if false {",
+    "killed_by": "TestTrashNightRoleRequiresMeasuredRole"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "timelines[owner(pair[1])]",
+    "new": "timelines[pair[1]]",
+    "killed_by": "TestTankMeleeIncludesFriendlyRecipients"
+  },
+  {
+    "file": "desktop/internal/raid/fights/timeline.go",
+    "old": "melee[e.Dst.ID] += amount",
+    "new": "melee[dst] += amount",
+    "killed_by": "TestTankMeleeIncludesFriendlyRecipients"
   }
 ]

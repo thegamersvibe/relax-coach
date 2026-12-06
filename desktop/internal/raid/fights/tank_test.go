@@ -92,7 +92,7 @@ func TestTankShareConfigAndValidation(t *testing.T) {
 	}
 }
 
-func TestTankDenominatorExcludesPetTargets(t *testing.T) {
+func TestTankDenominatorIncludesPetTargets(t *testing.T) {
 	es, players := tankFight([]int{20, 10})
 	end := es[len(es)-1]
 	es = es[:len(es)-1]
@@ -101,8 +101,8 @@ func TestTankDenominatorExcludesPetTargets(t *testing.T) {
 		es = append(es, modeltest.At(int64(3000+i)).Src(giant).Dst(pet).Damage(10, -1).Landed().Build())
 	}
 	f := only(t, build(t, append(es, end), params())).Fights[0]
-	if f.Roles[players[0].ID] != "tank" || f.Roles[players[1].ID] != "tank" {
-		t.Fatal("pet targets must not dilute participant melee shares")
+	if f.Roles[players[0].ID] != "tank" || f.Roles[players[1].ID] != "" {
+		t.Fatal("pet targets must enter the denominator but not the owner numerator")
 	}
 }
 
