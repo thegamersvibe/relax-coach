@@ -38,7 +38,7 @@ There is no filesystem, network, UI, upload queue or registration side effect.
 
 Before canonical encoding, `schema.go` checks each base summary, fight slice,
 browse index and manifest against `schema.json`. This field-by-field mirror is
-pinned to the paired site extras commit `f5aae178e50ecc393089e398425fbeee3f60a99c`
+pinned to site main `499355f3e4469b38c705b15120804de43b05718c`
 (`browsePack.ts`, `raidLogManifest.ts`, `nightVocabulary.ts`). Input checks also
 bound clocks before subtraction and amounts before aggregation. Any violation
 returns a zero pack and `ErrSchema` naming the field; no invalid number is clamped
@@ -71,11 +71,17 @@ pack fixtures, only when intended, from `desktop`:
 go test ./internal/raid/browse -run '^TestSchemaPackFixtures$' -update-browse-schema-fixtures
 ```
 
-Snapshot provenance is intentionally not repinned during the r1 fix. Its rules
-match site #15 at `e5c4e39d09c7bc437a779d741f07a8b958d0b7b7`; the historical
-source commit above may not exist in a fresh clone after the site's restack.
-At merge time, regenerate from the **site main commit containing #15's squash
-merge**, not the superseded branch hash. Use Node 26 and a read-only site checkout
+The snapshot is pinned to site main `499355f3e4469b38c705b15120804de43b05718c`
+(the squash merge of site #14), which contains the gear reader (#15), its
+optional `truncated` flag (#20), and the positions (#13) and auras (#14) readers.
+Later site main adds reader fields for the 1.9.4 identity/coverage extension
+(site #22) to the base browse schema; the app mirror does not carry them yet,
+so the pin stays before that change. The pinned commit carries the gear,
+positions and auras count projections; `siteExtraProjections` lists them, and a
+listed root is compared exactly once its writer's mirror is in `schema.json`
+(skipped and logged before then). Any other site root must match the encoder.
+To repin, regenerate from the **site main commit containing the paired squash
+merge**, never a superseded branch hash. Use Node 26 and a read-only site checkout
 with its locked dependencies installed. From `desktop`, set `SITE_COMMIT` to that
 full main commit, then update the expected provenance in `site_snapshot_test.go`:
 

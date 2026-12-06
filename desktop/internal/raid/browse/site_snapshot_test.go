@@ -46,7 +46,7 @@ func readSiteSnapshot(t *testing.T) siteSnapshot {
 	if err := d.Decode(&snapshot); err != nil {
 		t.Fatal(err)
 	}
-	if snapshot.SourceCommit != "f5aae178e50ecc393089e398425fbeee3f60a99c" || snapshot.ZodVersion == "" || len(snapshot.SourceSHA256) < 4 {
+	if snapshot.SourceCommit != "499355f3e4469b38c705b15120804de43b05718c" || snapshot.ZodVersion == "" || len(snapshot.SourceSHA256) < 4 {
 		t.Fatal("missing or unexpected site snapshot provenance")
 	}
 	return snapshot
@@ -119,6 +119,12 @@ func encoderSiteLimits(rules map[string]wireRule) map[string]siteLimit {
 	return out
 }
 
+// Count projections the pinned site commit carries for extra lanes. Each must
+// exist in the snapshot. A listed root is compared exactly once its writer's
+// mirror is in schema.json and skipped (logged) before then; any other site
+// root, including an unlisted projection, must match the encoder.
+var siteExtraProjections = map[string]bool{"aurasLimits": true, "gearLimits": true, "positionsLimits": true}
+
 func TestSiteSchemaSnapshotMatchesEncoder(t *testing.T) {
 	checkSiteSchemaSnapshot(t)
 }
@@ -131,7 +137,17 @@ func checkSiteSchemaSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := encoderSiteLimits(rules)
+	for root := range siteExtraProjections {
+		if _, ok := snapshot.Rules[root]; !ok {
+			t.Errorf("%s: listed extra projection absent from site snapshot", root)
+		} else if _, ok := rules[root]; !ok {
+			t.Logf("%s: no writer mirror in this tree; projection not compared", root)
+		}
+	}
 	for path, want := range snapshot.Rules {
+		if root := strings.SplitN(path, ".", 2)[0]; siteExtraProjections[root] && rules[root].Kind == "" {
+			continue
+		}
 		if !reflect.DeepEqual(got[path], want) {
 			gotJSON, _ := json.Marshal(got[path])
 			wantJSON, _ := json.Marshal(want)
