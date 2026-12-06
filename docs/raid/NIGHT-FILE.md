@@ -63,7 +63,8 @@ Scoring and local cards are not gated; old readers receive only accepted keys.
   `healer: ["output"]`, `tank: ["mechanics"]`. The loader requires exactly the
   known roles, nonempty lists of known part names, and no duplicate parts.
   **Core parts cannot be not built.** A fight missing a core measure drops
-  out of the night: it adds no weight, no coverage and no points. Only a core
+  out of the night's score (no weight, no points) but keeps its weight in the
+  night's coverage at zero coverage. Only a core
   part unmeasured in every fight of the night role leaves the night unranked
   with `core part not measured: <part>` (below). Activity and peer-relative
   parts are not separately required; when absent they contribute neither
@@ -74,18 +75,22 @@ Scoring and local cards are not gated; old readers receive only accepted keys.
   tie is unranked with `role varies`. Only fights matching this night role enter
   its score, coverage and core/lone-tank guard; other roles keep per-fight
   evidence but cannot dilute or block the night. Within that role, a fight
-  that measured parts but missed a core part drops out (adds no weight,
-  coverage or points) when another fight measured that part: the night's
-  score, coverage and rank come from the core-measured fights alone, so a
-  core-less fight never carries or dominates it. When every boss fight of the
-  role dropped out this way, the core-measured trash makes up the whole night
-  (the boss share is not kept as missing evidence); for example a lone DPS
-  whose output had no peer in the boss keeps his trash pulls' score and
-  coverage. A night with no boss fight at all still keeps the boss share.
-  When no fight of the role measured a core part, the night keeps the score
-  of every fight's measured parts and is unranked with
-  `core part not measured: <part>`. Partial/unscored fights (nothing
-  measured) keep their weight at zero coverage.
+  that measured parts but missed a core part drops out of the score (adds no
+  weight or points) when another fight measured that part: the night's score
+  comes from the core-measured fights alone, so a core-less fight never
+  carries or dominates it. When every boss fight of the role dropped out this
+  way, the core-measured trash makes up the whole score (the boss share is not
+  kept as missing evidence for the score, which is never dropped); a night
+  with no boss fight at all still keeps the boss share. The night's coverage
+  stays honest: the core-less fight keeps its weight there at zero coverage,
+  and ranking needs that coverage. For example a lone DPS whose output had no
+  peer in the boss keeps his trash pull's score, but his coverage is the
+  pull's trash share (about 0.04), so he is never ranked off one trash pull
+  (`coverage below ranking minimum`). When no fight of the role measured a
+  core part, the night keeps the score and coverage of every fight's measured
+  parts and is unranked with `core part not measured: <part>`.
+  Partial/unscored fights (nothing measured) keep their weight at zero
+  coverage in both.
 - **Lone tank (night level, raids only).** A player whose night role is tank
   is a lone tank when no OTHER player whose night role is also tank tanked one
   of the night's boss fights, that is, held the tank role in that boss fight,
@@ -314,7 +319,11 @@ measured number, never `null`; nothing measurable is `0.00`.
   `score` is set and `rank` is null. Show "provisional, NN% measured" separately
   from ranked players. These players do not consume a rank position.
 - Below 0.15, or with no scored fight: `score` and `rank` are null. A reader
-  recognises "not enough data" by `score` being null.
+  recognises "not enough data" by `score` being null. One exception: when a
+  fight lacking a core part drops out of the score (above), the score
+  threshold reads the core-measured fights, so such a night can keep its score
+  with a lower coverage (`rank` null, `coverage below ranking minimum` in a
+  raid).
 
 The same coverage thresholds apply to each fight, which has no rank. Scores
 are rounded half away from zero to the configured step inside `score`, not by

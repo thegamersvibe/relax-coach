@@ -114,9 +114,8 @@ func TestCorelessFightAddsNoPoints(t *testing.T) {
 		if row.Tenths != model.Some(1000) || row.Coverage != 50 || row.UnrankedReason != model.CorePartReason("output") {
 			t.Fatalf("core-less row: score=%v coverage=%d reason=%q", row.Tenths, row.Coverage, row.UnrankedReason)
 		}
-		// Its points would give 4*70*1 + 100*0.5 over 4.5 = 73.3; its weight
-		// at zero coverage would give 80% coverage.
-		if n.Tenths != control.Tenths || n.Coverage != control.Coverage || !n.Rank.Present || n.UnrankedReason != "" {
+		// Its points would give 4*70*1 + 100*0.5 over 4.5 = 73.3.
+		if n.Tenths != control.Tenths || n.Coverage != 80 || !n.Rank.Present || n.UnrankedReason != "" {
 			t.Fatalf("night with a core-less fight: score=%v (want %v) coverage=%d rank=%v reason=%q", n.Tenths, control.Tenths, n.Coverage, n.Rank, n.UnrankedReason)
 		}
 	}

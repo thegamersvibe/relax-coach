@@ -13,10 +13,13 @@ type groupTotal struct{ weight, coverage, scored, points big.Rat }
 
 // nightTotals also records which parts any of its fights measured, so the core
 // guard is judged over the whole night rather than by one fight. boss and trash
-// hold only fights with every core part measured; allBoss and allTrash hold
-// every fight and score only a night whose core part no fight measured.
+// hold only fights with every core part measured and give the score; covBoss
+// and covTrash hold every fight at its weight, a core-less fight at zero
+// coverage, and give the coverage; allBoss and allTrash hold every fight and
+// score only a night whose core part no fight measured.
 type nightTotals struct {
 	boss, trash       groupTotal
+	covBoss, covTrash groupTotal
 	allBoss, allTrash groupTotal
 	measured          map[string]bool
 }
@@ -32,9 +35,9 @@ func (g *groupTotal) add(w, coverage *big.Rat, fs model.FightScore) {
 }
 
 func (n *nightTotals) include(f model.Fight, fs model.FightScore, coverage *big.Rat, c cfg.Config) {
-	g, all := &n.trash, &n.allTrash
+	g, cov, all := &n.trash, &n.covTrash, &n.allTrash
 	if f.Boss {
-		g, all = &n.boss, &n.allBoss
+		g, cov, all = &n.boss, &n.covBoss, &n.allBoss
 	}
 	if n.measured == nil {
 		n.measured = map[string]bool{}
@@ -49,33 +52,47 @@ func (n *nightTotals) include(f model.Fight, fs model.FightScore, coverage *big.
 	w := fightWeight(f, fs, c)
 	all.add(w, coverage, fs)
 	// A fight that measured parts but not its role's core part drops out of
-	// the core-measured totals: no weight, coverage or points. It cannot
-	// unrank the night by itself, nor carry the night's score. A fight that
-	// measured nothing (partial, unobserved) keeps its weight at zero
-	// coverage, as before the core rule.
+	// the score: no weight or points there. It cannot unrank the night by
+	// itself, nor carry the night's score. Its weight stays in the coverage at
+	// zero coverage, so the night shows how little of it was measured. A
+	// fight that measured nothing (partial, unobserved) keeps its weight at
+	// zero coverage in both, as before the core rule.
 	if fs.UnrankedReason == "" || !measuredAny {
 		g.add(w, coverage, fs)
+		cov.add(w, coverage, fs)
+	} else {
+		cov.add(w, integer(0), fs)
 	}
 }
 
-// result scores the core-measured fights only. When a core part was measured
-// in no fight (coreless), the night keeps a score from every fight's measured
-// parts and is shown unranked with the core reason.
+// result scores the core-measured fights only; its coverage counts every
+// fight at its weight, a core-less fight at zero coverage, so a night scored
+// from thin core evidence shows that coverage and cannot rank on it. When a
+// core part was measured in no fight (coreless), the night keeps a score and
+// coverage from every fight's measured parts and is shown unranked with the
+// core reason.
 func (n *nightTotals) result(c cfg.Config, coreless bool) (model.Opt, int, *big.Rat) {
-	b, t := &n.boss, &n.trash
 	if coreless {
-		b, t = &n.allBoss, &n.allTrash
+		return n.score(&n.allBoss, &n.allTrash, &n.allBoss, &n.allTrash, c)
 	}
+	return n.score(&n.boss, &n.trash, &n.covBoss, &n.covTrash, c)
+}
+
+// score gives the night score of b and t, and the coverage of cb and ct.
+func (n *nightTotals) score(b, t, cb, ct *groupTotal, c cfg.Config) (model.Opt, int, *big.Rat) {
+	covBoss, covTrash := nightShares(ct.weight.Sign() > 0, c)
+	coverage := add(mul(covBoss, div(&cb.coverage, &cb.weight)), mul(covTrash, div(&ct.coverage, &ct.weight)))
+	cov := floor(coverage)
 	boss, trash := nightShares(t.weight.Sign() > 0, c)
 	// Boss fights that all dropped out for a missing core part leave the
-	// night to the core-measured trash: their share is not kept as missing
-	// evidence. A night with no boss fight at all keeps the boss share.
+	// score to the core-measured trash: their share is not kept as missing
+	// evidence, so the score is never dropped (the coverage still counts
+	// them). A night with no boss fight at all keeps the boss share.
 	if b.weight.Sign() == 0 && n.allBoss.weight.Sign() > 0 {
 		boss, trash = integer(0), integer(1)
 	}
-	coverage := add(mul(boss, div(&b.coverage, &b.weight)), mul(trash, div(&t.coverage, &t.weight)))
-	cov := floor(coverage)
-	if !enough(coverage, c.Scoring.Confidence.ProvisionalMinCoverage) || (b.scored.Sign() == 0 && t.scored.Sign() == 0) {
+	measured := add(mul(boss, div(&b.coverage, &b.weight)), mul(trash, div(&t.coverage, &t.weight)))
+	if !enough(measured, c.Scoring.Confidence.ProvisionalMinCoverage) || (b.scored.Sign() == 0 && t.scored.Sign() == 0) {
 		return model.Opt{}, cov, coverage
 	}
 	// An absent group contributes no invented zero score: normalize only its
