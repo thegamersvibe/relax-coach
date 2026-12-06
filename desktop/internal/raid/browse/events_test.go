@@ -420,6 +420,9 @@ func TestEventTrashBudget(t *testing.T) {
 		}
 		return ids
 	}
+	if limits.EventTrashBytes != 40<<20 {
+		t.Fatalf("trash budget %d, want the W10c 40 MiB", limits.EventTrashBytes)
+	}
 	if got := kept(Events{}); got != "1234" {
 		t.Fatalf("default budget kept %q", got)
 	}

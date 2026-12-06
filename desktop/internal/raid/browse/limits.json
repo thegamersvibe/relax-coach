@@ -1,1 +1,1 @@
-{"sliceBytes":1048576,"packBytes":20971520,"extraJSONBytes":4194304,"format2Bytes":67108864,"maxExtras":3000,"maxObjects":3400,"bucketMs":1000,"playerBucketMs":5000,"maxTailMs":60000}
+{"sliceBytes":1048576,"packBytes":20971520,"extraJSONBytes":4194304,"format2Bytes":67108864,"maxExtras":3000,"maxObjects":3400,"bucketMs":1000,"playerBucketMs":5000,"maxTailMs":60000,"eventTrashBytes":41943040}

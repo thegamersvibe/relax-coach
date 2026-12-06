@@ -129,6 +129,6 @@ measurement test (`desktop/raid_event_sizes_test.go`, run only with
   1 MiB gzip and 4 MiB JSON per part) it is omitted.
 - Bosses are always kept when within the per-part cap. Trash parts are kept in
   night order while the night's trash total stays within 40 MiB gzip
-  (`EventTrashBudget`, W10c); a trash part that does not fit is omitted and
+  (`eventTrashBytes` in `browse/limits.json`, W10c); a trash part that does not fit is omitted and
   later smaller ones may still fit.
 - Retention (60 days) is the site's job.

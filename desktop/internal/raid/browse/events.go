@@ -22,11 +22,8 @@ import (
 // site says "events not available for this fight".
 type Events struct {
 	PartGzipBytes  int // 0: the seam's per-part gzip limit
-	TrashGzipBytes int // 0: EventTrashBudget
+	TrashGzipBytes int // 0: limits.json eventTrashBytes (W10c: 40 MiB gzip per night)
 }
-
-// EventTrashBudget is the W10c ruling: trash parts until 40 MiB gzip per night.
-const EventTrashBudget = 40 << 20
 
 // EventKinds is the closed list of event kinds, indexed by the part's "k" column.
 var EventKinds = []string{"damage", "miss", "heal", "absorb", "castStart", "castSuccess", "auraApplied", "auraRemoved", "auraStack", "dispel", "interrupt", "energize", "summon", "death", "resurrect"}
@@ -60,7 +57,7 @@ func (w Events) Write(night Night, fights []model.Fight) ([]ExtraObject, error) 
 	}
 	trashCap := w.TrashGzipBytes
 	if trashCap <= 0 {
-		trashCap = EventTrashBudget
+		trashCap = limits.EventTrashBytes
 	}
 	out := []ExtraObject{}
 	trash := 0

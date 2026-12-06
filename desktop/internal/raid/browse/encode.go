@@ -22,6 +22,7 @@ type budgets struct {
 	SliceBytes, PackBytes, ExtraJSONBytes, Format2Bytes, MaxExtras, MaxObjects int
 	BucketMs, PlayerBucketMs                                                   int64
 	MaxTailMs                                                                  int64 `json:"maxTailMs"`
+	EventTrashBytes                                                            int   `json:"eventTrashBytes"` // W10c: trash event parts per night, gzip
 }
 
 var limits = func() (v budgets) {
