@@ -36,6 +36,18 @@ func checkFields(prefix string, checks ...fieldCheck) error {
 }
 
 func (s Scoring) validate() error {
+	if p := s.ForeverBaseline; p != nil {
+		if p.MinEntries < 1 {
+			return fmt.Errorf("forever_baseline.min_entries: must be positive")
+		}
+		seen := map[int64]bool{}
+		for _, id := range p.ExcludedEncounters {
+			if id <= 0 || seen[id] {
+				return fmt.Errorf("forever_baseline.excluded_encounters: invalid or duplicate id")
+			}
+			seen[id] = true
+		}
+	}
 	for role, w := range map[string]PartWeights{"dps": s.Weights.DPS, "healer": s.Weights.Healer, "tank": s.Weights.Tank} {
 		if err := checkFields("weights."+role+".",
 			fieldCheck{"output", !scoreValue(w.Output)}, fieldCheck{"activity", !scoreValue(w.Activity)},
@@ -208,6 +220,12 @@ func (c *Config) validate() error {
 	}
 	if len(expected) == 0 {
 		return fmt.Errorf("spec-ids.json: classes: no ids")
+	}
+	if err := c.validateTalentNodes(expected); err != nil {
+		return err
+	}
+	if err := c.validateClassSpells(); err != nil {
+		return err
 	}
 	effects := map[string]bool{}
 	effectIDs := map[string]bool{}

@@ -77,16 +77,20 @@ func evidenceObject(e model.Evidence) object {
 	}
 	return object{"text": e.Text, "counts": counts, "atMs": times}
 }
-func partObject(p model.Part) any {
+func partObject(p model.Part, includeSpecs bool) any {
 	if !p.Tenths.Present {
 		return nil
 	}
-	return object{"score": points(p.Tenths), "coverage": decimal{int64(p.Coverage), 100}, "baseline": text(p.Baseline), "provisional": p.Provisional, "evidence": evidenceObject(p.Evidence)}
+	out := object{"score": points(p.Tenths), "coverage": decimal{int64(p.Coverage), 100}, "baseline": text(p.Baseline), "provisional": p.Provisional, "evidence": evidenceObject(p.Evidence)}
+	if includeSpecs && p.BaselineEntries.Present {
+		out["baselineEntries"] = p.BaselineEntries.V
+	}
+	return out
 }
-func playerFight(f model.Fight, p model.Actor, s model.FightScore) object {
+func playerFight(f model.Fight, p model.Actor, s model.FightScore, includeSpecs bool) object {
 	parts := object{"output": nil, "activity": nil, "mechanics": nil, "utility": nil, "preparation": nil}
 	for _, part := range s.Parts {
-		parts[part.Name] = partObject(part)
+		parts[part.Name] = partObject(part, includeSpecs)
 	}
 	role := s.Role
 	if role == "" {
@@ -115,14 +119,24 @@ func playerObject(p model.Actor, in Input, fights []model.Fight) object {
 		}
 	}
 	var class any
+	classConflict := false
+	classPriority := 0
 	rows := object{}
 	for _, f := range fights {
-		if c := f.Classes[p.ID]; c != "" {
-			class = c
-		}
 		for _, member := range f.Players {
 			if member.ID != p.ID {
 				continue
+			}
+			c, priority := f.Classes[p.ID], 0
+			if talent := f.TalentClasses[p.ID]; talent != "" {
+				c, priority = talent, 1
+			}
+			if c != "" && priority >= classPriority {
+				if priority > classPriority {
+					class, classConflict = nil, false
+				}
+				classConflict = classConflict || class != nil && class != c
+				class, classPriority = c, priority
 			}
 			var fs model.FightScore
 			for _, v := range s.Fights {
@@ -131,9 +145,12 @@ func playerObject(p model.Actor, in Input, fights []model.Fight) object {
 					break
 				}
 			}
-			rows[f.ID] = playerFight(f, p, fs)
+			rows[f.ID] = playerFight(f, p, fs, in.IncludeSpecs)
 			break
 		}
+	}
+	if classConflict {
+		class = nil
 	}
 	total := object{"score": points(s.Tenths), "coverage": decimal{int64(s.Coverage), 100}}
 	key := "night"

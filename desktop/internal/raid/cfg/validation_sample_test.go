@@ -23,12 +23,14 @@ var validationSample = sync.OnceValues(func() (map[string][]byte, error) {
 			return nil, err
 		}
 		switch name {
-		case "specs.json", "spec-ids.json", "support.json", "encounters-candidate.json":
+		case "specs.json", "spec-ids.json", "support.json", "encounters-candidate.json", "talent-nodes.json":
 			var d map[string]any
 			if err := json.Unmarshal(b, &d); err != nil {
 				return nil, err
 			}
 			switch name {
+			case "talent-nodes.json":
+				d["trees"] = map[string]any{"1117": d["trees"].(map[string]any)["1117"]}
 			case "specs.json":
 				d["profiles"] = d["profiles"].([]any)[:3]
 			case "spec-ids.json":
@@ -70,7 +72,9 @@ func TestRound2ValidationSample(t *testing.T) {
 		t.Fatalf("validation fixture still repeats the full catalogues: profiles=%d classes=%d effects=%d candidates=%d",
 			len(small.Specs.Profiles), len(small.SpecIDs.Classes), len(small.Support.Effects), len(small.Candidates.Encounters))
 	}
-	if !reflect.DeepEqual(full.Specs.Profiles[:3], small.Specs.Profiles) ||
+	if len(small.TalentNodes.Trees) != 1 || !reflect.DeepEqual(full.TalentNodes.Trees["1117"], small.TalentNodes.Trees["1117"]) ||
+		!reflect.DeepEqual(full.TalentNodes.MaxRanks, small.TalentNodes.MaxRanks) ||
+		!reflect.DeepEqual(full.Specs.Profiles[:3], small.Specs.Profiles) ||
 		!reflect.DeepEqual(full.SpecIDs.Classes["WARRIOR"], small.SpecIDs.Classes["WARRIOR"]) ||
 		!reflect.DeepEqual(full.Support.Effects[:4], small.Support.Effects) ||
 		!reflect.DeepEqual(full.Candidates.Encounters[:2], small.Candidates.Encounters) {

@@ -68,6 +68,8 @@ function displayUpload(s) {
   $('raid-upload-queue').disabled = uploadActionBusy || !s.Linked || !s.Enabled;
   $('raid-upload-link-status').textContent = s.LinkMessage || '';
   if (!uploadSaving) $('raid-upload-status').textContent = s.Message || (s.Linked ? 'Linked.' : 'Not linked. No uploads.');
+  const packStatus = $('raid-pack-status');
+  if (packStatus) { packStatus.textContent = s.PackMessage || ''; packStatus.hidden = !s.PackMessage; }
   if (s.Linked && !uploadNoticeAsked) {
     uploadNoticeAsked = true;
     rc.guildUploadNotice().then(note=>{

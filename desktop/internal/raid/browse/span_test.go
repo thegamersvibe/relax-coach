@@ -83,6 +83,11 @@ func TestTailDeathSitePack(t *testing.T) {
 		t.Fatal("night bytes changed")
 	}
 	validateSite(t, pack)
+	legacy := in
+	legacy.FormatVersion = 1
+	if p, err := Encode(legacy); err == nil || len(p.Parts) != 0 || !bytes.Equal(before, in.NightFile.Bytes) {
+		t.Fatal("legacy pack truncated a format-2 tail death")
+	}
 	if output := os.Getenv("BROWSE_PACK_OUT"); output != "" {
 		exportPack(t, filepath.Join(output, "tail-death"), pack)
 	}

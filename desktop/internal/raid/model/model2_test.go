@@ -50,7 +50,7 @@ func TestFightWithEveryNewField(t *testing.T) {
 	}
 	f := modeltest.NewFight("f1", enc, events...).RunInstance(329).Partial().Players(tank, healer).Combatants(combatant).ObservedGroupSize(2).
 		Owner(pet, healer).Unowned("Pet-0-unknown").BossUnits(boss).Role(tank, "tank").Role(healer, "healer").
-		Spec(tank, "WARRIOR.protection").Class(tank, "WARRIOR").Class(healer, "PRIEST").Range().Build()
+		Spec(tank, "WARRIOR.protection").Class(tank, "WARRIOR").Class(healer, "PRIEST").TalentClass(tank, "WARRIOR").Range().Build()
 	allSet(t, f)
 	if !f.Boss || f.InstanceID != 329 || f.DifficultyID != 1 || f.DurationMs != model.Some(61000) || f.StartMs != 800 || f.EndMs != 62001 {
 		t.Errorf("fight from the encounter: %+v", f)
@@ -90,6 +90,9 @@ func TestFightWithEveryNewField(t *testing.T) {
 		ab.ExtraSpellID != model.Some(17) || ab.Amount != model.Some(250) || ab.SpellID != 0 {
 		t.Errorf("absorb: %+v", ab)
 	}
+	if f.TalentClasses[tank.ID] != "WARRIOR" || len(f.TalentClasses) != 1 {
+		t.Fatal("talent class provenance not carried by builder")
+	}
 	if f.Classes[tank.ID] != "WARRIOR" || f.Classes[healer.ID] != "PRIEST" || len(f.Classes) != 2 {
 		t.Errorf("classes: %v", f.Classes)
 	}
@@ -125,7 +128,7 @@ func TestFightWithEveryNewField(t *testing.T) {
 // Part's full field inventory pins names, types and order, including the three additive metadata fields.
 func TestPartFieldsPinned(t *testing.T) {
 	want := []string{"Name string", "Tenths model.Opt", "Evidence model.Evidence",
-		"Coverage int", "Provisional bool", "Baseline string"}
+		"Coverage int", "Provisional bool", "Baseline string", "BaselineEntries model.Opt"}
 	typ := reflect.TypeOf(model.Part{})
 	var got []string
 	for i := 0; i < typ.NumField(); i++ {
@@ -191,13 +194,13 @@ func TestResultTypesThroughBuilders(t *testing.T) {
 	if ev.Counts["hits"] != 3 || ev.AtMs[1] != 3400 || ev.Text != "Stood in fire 3 times." {
 		t.Errorf("evidence: %+v", ev)
 	}
-	part := modeltest.NewPart("output", 873, ev).Coverage(70).Provisional().Baseline("role").Build()
+	part := modeltest.NewPart("output", 873, ev).Coverage(70).Provisional().Baseline("external:forever-logs:2026-01-02").BaselineEntries(15).Build()
 	allSet(t, part)
 	if !reflect.DeepEqual(part.Evidence, ev) {
 		t.Errorf("part keeps the whole evidence: %+v", part.Evidence)
 	}
 	if part.Tenths != model.Some(873) || part.Name != "output" || modeltest.Unmeasured("utility").Tenths.Present ||
-		part.Coverage != 70 || !part.Provisional || part.Baseline != "role" {
+		part.Coverage != 70 || !part.Provisional || part.Baseline != "external:forever-logs:2026-01-02" || part.BaselineEntries != model.Some(15) {
 		t.Errorf("parts: %+v", part)
 	}
 	fs := modeltest.FightScore("f1", p, "dps").Score(912).Coverage(85).Parts(part, modeltest.Unmeasured("utility")).

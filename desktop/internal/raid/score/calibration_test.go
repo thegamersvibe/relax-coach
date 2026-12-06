@@ -42,7 +42,8 @@ func TestUncalibratedOutputExcluded(t *testing.T) {
 		}
 	}
 	n := playerScore(t, score.Score([]model.Fight{f}, nil, nil, c), f.Players[0])
-	if !part(t, n, "output").Tenths.Present || slices.Contains(n.Fights[0].Flags, "uncalibratedSpec") {
+	// Profile eligibility admits output; only an applied spec baseline clears the warning.
+	if !part(t, n, "output").Tenths.Present || !slices.Contains(n.Fights[0].Flags, "uncalibratedSpec") {
 		t.Fatal("calibrated profile was excluded by name rather than flag")
 	}
 }

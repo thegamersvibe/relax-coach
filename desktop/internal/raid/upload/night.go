@@ -15,8 +15,12 @@ import (
 // NightFile is the writer seam: already-written filename and original bytes.
 // Neither the filename nor a local path is transmitted to a control route.
 type NightFile struct {
-	Name  string
-	Bytes []byte
+	Packs       []PackInput `json:"-"` // transient writer outputs; staged independently
+	PackRefs    []PackRef   `json:"packRefs,omitempty"`
+	PackError   string      `json:"packError,omitempty"`
+	PackPending bool        `json:"packPending,omitempty"`
+	Name        string
+	Bytes       []byte
 }
 type NightResult struct {
 	OK             bool    `json:"ok"`
