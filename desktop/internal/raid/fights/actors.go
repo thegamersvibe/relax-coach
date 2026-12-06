@@ -107,7 +107,25 @@ func collectFightFacts(f model.Fight) fightFacts {
 }
 func (s *actorIndex) project(f *model.Fight, touched []string, resolved map[string]string, participants map[string]bool) {
 	f.Owners, f.Players, f.Unowned = map[string]string{}, nil, nil
-	if s.nightMembers != nil {
+	if s.nightMembers == nil {
+		// Outside raid nights (dungeons, trash-only runs, and the first
+		// projection before a run's kind is known) every combatant, touched
+		// player and resolved pet owner participates, as before night membership.
+		participants = map[string]bool{}
+		for _, c := range f.Combatants {
+			if player(c.PlayerID) {
+				participants[c.PlayerID] = true
+			}
+		}
+		for _, id := range touched {
+			if player(id) {
+				participants[id] = true
+			}
+			if owner := resolved[id]; owner != "" {
+				participants[owner] = true
+			}
+		}
+	} else {
 		// First prove membership across boss fights, then intersect it with
 		// this fight's snapshots, sightings and resolved pet owners.
 		present := map[string]bool{}
@@ -127,7 +145,7 @@ func (s *actorIndex) project(f *model.Fight, touched []string, resolved map[stri
 			}
 		}
 	}
-	// Ownership remains attribution only: an unqualified owner gets no row.
+	// In a raid night ownership is attribution only: an unqualified owner gets no row.
 	for _, id := range touched {
 		if owner := resolved[id]; owner != "" {
 			f.Owners[id] = owner

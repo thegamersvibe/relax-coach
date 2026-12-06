@@ -799,8 +799,8 @@
   },
   {
     "file": "desktop/internal/raid/fights/actors.go",
-    "old": "if s.nightMembers != nil {",
-    "new": "if s.nightMembers != nil && false {",
+    "old": "if s.nightMembers == nil {",
+    "new": "if s.nightMembers == nil || true {",
     "killed_by": "TestNightParticipantsFollowBossEvidence"
   },
   {
@@ -838,5 +838,29 @@
     "old": "(participants[e.Src.ID] || participants[f.Owners[e.Src.ID]])",
     "new": "(player(e.Src.ID) || f.Owners[e.Src.ID] != \"\")",
     "killed_by": "TestOutsiderHitCannotChangeBossUnitsOrRoles"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "if s.nightMembers == nil {",
+    "new": "if s.nightMembers == nil && false {",
+    "killed_by": "TestNonRaidRunsKeepEveryTouchedPlayer"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "participants[owner] = true",
+    "new": "_ = owner",
+    "killed_by": "TestNonRaidRunsKeepEveryTouchedPlayer"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "if player(c.PlayerID) {",
+    "new": "if false && player(c.PlayerID) {",
+    "killed_by": "TestNonRaidRunsKeepEveryTouchedPlayer"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "\t\t\tif player(id) {\n\t\t\t\tparticipants[id] = true\n",
+    "new": "\t\t\tif false && player(id) {\n\t\t\t\tparticipants[id] = true\n",
+    "killed_by": "TestNonRaidRunsKeepEveryTouchedPlayer"
   }
 ]

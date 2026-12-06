@@ -1,0 +1,5761 @@
+{
+ "dungeon": {
+  "Kind": 2,
+  "StreamPages": [
+   {
+    "Page": {
+     "BrowseError": "",
+     "NightFile": {
+      "Name": "dungeon-20260203-aa7db18d.json",
+      "Bytes": null
+     },
+     "NoBossNight": "",
+     "SavedNight": "",
+     "SavedPage": "",
+     "SaveError": "",
+     "LocalPageName": "",
+     "NightFileError": "",
+     "Parsed": {
+      "LinesRead": 15,
+      "Parsed": 15,
+      "HeadersSeen": 0,
+      "Skipped": {},
+      "SkippedLayouts": {},
+      "EventCounts": {
+       "ENCOUNTER_END": 1,
+       "ENCOUNTER_START": 1,
+       "SPELL_HEAL": 1,
+       "SPELL_SUMMON": 1,
+       "SWING_DAMAGE_LANDED": 8,
+       "UNIT_DIED": 1,
+       "ZONE_CHANGE": 2
+      },
+      "UnknownEvents": {},
+      "Header": null,
+      "First": {
+       "TimeMs": 1770148800000,
+       "OffsetH": 4
+      },
+      "Last": {
+       "TimeMs": 1770149080000,
+       "OffsetH": 4
+      },
+      "AdvancedOn": 9,
+      "AdvancedOff": 0,
+      "MultiPower": 0,
+      "NameNULBytes": 0,
+      "InvalidUTF8Names": 0,
+      "ReadError": null
+     },
+     "PrepSkipped": {},
+     "Comparison": null,
+     "ComparisonError": "",
+     "OutsideRuns": 0,
+     "MissingPulls": 0,
+     "ClassAmbiguousPlayers": 0,
+     "ClassDisagreements": 0,
+     "TalentRejectedSnapshots": 0,
+     "Deaths": [
+      {
+       "Time": "20:03:26.001",
+       "Fight": "trash",
+       "Player": "Nonraidzero-Example",
+       "KilledBy": "melee",
+       "Cause": "unknown",
+       "Filter": "unknown",
+       "Confidence": "low",
+       "Suggestion": "",
+       "OwnerKind": "undecided",
+       "Owners": null,
+       "Evidence": [
+        1770149005000,
+        1770149006000
+       ]
+      }
+     ],
+     "Wipes": null,
+     "Excluded": 0,
+     "Unmatched": null,
+     "Warnings": [
+      "literal assignment"
+     ],
+     "Title": "Stratholme",
+     "Date": "3 Feb 2026",
+     "Logger": "Nonraidmember-Example",
+     "Duration": "4m39s",
+     "ConfigVersion": "1.5.0",
+     "LogStatus": "complete",
+     "NonRaidLabel": "Dungeon run",
+     "Dungeon": true,
+     "Bosses": 1,
+     "WipePulls": 0,
+     "Kills": 1,
+     "Trash": 1,
+     "PrepPlayers": 0,
+     "Players": 4,
+     "Ranked": null,
+     "Provisional": [
+      {
+       "Key": 0,
+       "Name": "Nonraidmember-Example",
+       "Role": "tank",
+       "Score": "98.9",
+       "Rank": "",
+       "Coverage": 20,
+       "Fights": [
+        {
+         "Name": "Synthetic Parity Warden",
+         "Outcome": "kill",
+         "Duration": "1m0s",
+         "Role": "tank",
+         "Score": "100.0",
+         "Coverage": 17,
+         "Flags": [
+          "uncalibratedSpec"
+         ],
+         "Parts": [
+          {
+           "Name": "output",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "alive_ms": 60000,
+             "baseline_damage_den": 200,
+             "baseline_damage_num": 1,
+             "baseline_players": 1,
+             "boss_damage": 300,
+             "measured.boss_damage": 0
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "boss_damage",
+             "Score": "not measured"
+            }
+           ],
+           "Preparation": null
+          },
+          {
+           "Name": "activity",
+           "Weight": "20%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "active_ms": 1500,
+             "alive_ms": 60000,
+             "baseline_active_den": 40,
+             "baseline_active_num": 1,
+             "baseline_players": 1,
+             "measured.active_time": 0
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "active_time",
+             "Score": "not measured"
+            }
+           ],
+           "Preparation": null
+          },
+          {
+           "Name": "mechanics",
+           "Weight": "35%",
+           "Score": "100.0",
+           "Against": "no baseline",
+           "Coverage": 50,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "boss_swings_taken": 1,
+             "death_severity_den": 1,
+             "death_severity_num": 0,
+             "measured.avoidable": 0,
+             "measured.deaths": 1,
+             "owned_deaths": 0,
+             "points_tenths.deaths": 1000,
+             "unresolved_deaths": 0
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "avoidable",
+             "Score": "not measured"
+            },
+            {
+             "Name": "deaths",
+             "Score": "100.0"
+            }
+           ],
+           "Preparation": null
+          },
+          {
+           "Name": "utility",
+           "Weight": "25%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "dispels": 0,
+             "interrupts": 0
+            },
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "preparation",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "measured.bag_gear": 0,
+             "measured.stock": 0,
+             "measured.used": 0
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "bag_gear",
+             "Score": "not measured"
+            },
+            {
+             "Name": "stock",
+             "Score": "not measured"
+            },
+            {
+             "Name": "used",
+             "Score": "not measured"
+            }
+           ],
+           "Preparation": null
+          }
+         ]
+        },
+        {
+         "Name": "trash",
+         "Outcome": "unknown outcome",
+         "Duration": "6.001s",
+         "Role": "dps",
+         "Score": "77.9",
+         "Coverage": 74,
+         "Flags": [
+          "lowConfidenceFight",
+          "uncalibratedSpec"
+         ],
+         "Parts": [
+          {
+           "Name": "output",
+           "Weight": "35%",
+           "Score": "53.2",
+           "Against": "role median, this fight",
+           "Coverage": 100,
+           "Provisional": true,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "alive_ms": 6001,
+             "baseline_damage_den": 6001,
+             "baseline_damage_num": 125,
+             "baseline_players": 2,
+             "boss_damage": 110,
+             "measured.boss_damage": 1,
+             "points_tenths.boss_damage": 532
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "boss_damage",
+             "Score": "53.2"
+            }
+           ],
+           "Preparation": null
+          },
+          {
+           "Name": "activity",
+           "Weight": "25%",
+           "Score": "100.0",
+           "Against": "role median, this fight",
+           "Coverage": 100,
+           "Provisional": true,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "active_ms": 1500,
+             "alive_ms": 6001,
+             "baseline_active_den": 6001,
+             "baseline_active_num": 750,
+             "baseline_players": 2,
+             "measured.active_time": 1,
+             "points_tenths.active_time": 1000
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "active_time",
+             "Score": "100.0"
+            }
+           ],
+           "Preparation": null
+          },
+          {
+           "Name": "mechanics",
+           "Weight": "20%",
+           "Score": "100.0",
+           "Against": "no baseline",
+           "Coverage": 70,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "boss_swings_taken": 0,
+             "death_severity_den": 1,
+             "death_severity_num": 0,
+             "measured.avoidable": 0,
+             "measured.boss_swings": 1,
+             "measured.deaths": 1,
+             "owned_deaths": 0,
+             "points_tenths.boss_swings": 1000,
+             "points_tenths.deaths": 1000,
+             "unresolved_deaths": 0
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "avoidable",
+             "Score": "not measured"
+            },
+            {
+             "Name": "boss_swings",
+             "Score": "100.0"
+            },
+            {
+             "Name": "deaths",
+             "Score": "100.0"
+            }
+           ],
+           "Preparation": null
+          },
+          {
+           "Name": "utility",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "dispels": 0,
+             "interrupts": 0
+            },
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "preparation",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "measured.bag_gear": 0,
+             "measured.stock": 0,
+             "measured.used": 0
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "bag_gear",
+             "Score": "not measured"
+            },
+            {
+             "Name": "stock",
+             "Score": "not measured"
+            },
+            {
+             "Name": "used",
+             "Score": "not measured"
+            }
+           ],
+           "Preparation": null
+          }
+         ]
+        }
+       ],
+       "NightParts": [
+        {
+         "Name": "Output",
+         "Weight": "10%",
+         "Score": "not measured"
+        },
+        {
+         "Name": "Activity",
+         "Weight": "20%",
+         "Score": "not measured"
+        },
+        {
+         "Name": "Mechanics",
+         "Weight": "35%",
+         "Score": "100.0"
+        },
+        {
+         "Name": "Utility",
+         "Weight": "25%",
+         "Score": "not measured"
+        },
+        {
+         "Name": "Preparation",
+         "Weight": "10%",
+         "Score": "not measured"
+        }
+       ],
+       "NightReason": "",
+       "Flags": [
+        "lowConfidenceFight",
+        "uncalibratedSpec"
+       ]
+      },
+      {
+       "Key": 1,
+       "Name": "Nonraidhunter-Example",
+       "Role": "dps",
+       "Score": "57.7",
+       "Rank": "",
+       "Coverage": 17,
+       "Fights": [
+        {
+         "Name": "Synthetic Parity Warden",
+         "Outcome": "kill",
+         "Duration": "1m0s",
+         "Role": "dps",
+         "Score": "not enough data",
+         "Coverage": 14,
+         "Flags": [
+          "uncalibratedSpec"
+         ],
+         "Parts": [
+          {
+           "Name": "output",
+           "Weight": "35%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "alive_ms": 60000,
+             "baseline_damage_den": 300,
+             "baseline_damage_num": 1,
+             "baseline_players": 1,
+             "boss_damage": 200,
+             "measured.boss_damage": 0
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "boss_damage",
+             "Score": "not measured"
+            }
+           ],
+           "Preparation": null
+          },
+          {
+           "Name": "activity",
+           "Weight": "25%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "active_ms": 1500,
+             "alive_ms": 60000,
+             "baseline_active_den": 40,
+             "baseline_active_num": 1,
+             "baseline_players": 1,
+             "measured.active_time": 0
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "active_time",
+             "Score": "not measured"
+            }
+           ],
+           "Preparation": null
+          },
+          {
+           "Name": "mechanics",
+           "Weight": "20%",
+           "Score": "100.0",
+           "Against": "no baseline",
+           "Coverage": 70,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "boss_swings_taken": 0,
+             "death_severity_den": 1,
+             "death_severity_num": 0,
+             "measured.avoidable": 0,
+             "measured.boss_swings": 1,
+             "measured.deaths": 1,
+             "owned_deaths": 0,
+             "points_tenths.boss_swings": 1000,
+             "points_tenths.deaths": 1000,
+             "unresolved_deaths": 0
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "avoidable",
+             "Score": "not measured"
+            },
+            {
+             "Name": "boss_swings",
+             "Score": "100.0"
+            },
+            {
+             "Name": "deaths",
+             "Score": "100.0"
+            }
+           ],
+           "Preparation": null
+          },
+          {
+           "Name": "utility",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "dispels": 0,
+             "interrupts": 0
+            },
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "preparation",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "measured.bag_gear": 0,
+             "measured.stock": 0,
+             "measured.used": 0
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "bag_gear",
+             "Score": "not measured"
+            },
+            {
+             "Name": "stock",
+             "Score": "not measured"
+            },
+            {
+             "Name": "used",
+             "Score": "not measured"
+            }
+           ],
+           "Preparation": null
+          }
+         ]
+        },
+        {
+         "Name": "trash",
+         "Outcome": "unknown outcome",
+         "Duration": "6.001s",
+         "Role": "dps",
+         "Score": "57.7",
+         "Coverage": 74,
+         "Flags": [
+          "lowConfidenceFight",
+          "uncalibratedSpec"
+         ],
+         "Parts": [
+          {
+           "Name": "output",
+           "Weight": "35%",
+           "Score": "82.0",
+           "Against": "role median, this fight",
+           "Coverage": 100,
+           "Provisional": true,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "alive_ms": 6001,
+             "baseline_damage_den": 6001,
+             "baseline_damage_num": 125,
+             "baseline_players": 2,
+             "boss_damage": 140,
+             "measured.boss_damage": 1,
+             "points_tenths.boss_damage": 820
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "boss_damage",
+             "Score": "82.0"
+            }
+           ],
+           "Preparation": null
+          },
+          {
+           "Name": "activity",
+           "Weight": "25%",
+           "Score": "0.0",
+           "Against": "role median, this fight",
+           "Coverage": 100,
+           "Provisional": true,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "active_ms": 0,
+             "alive_ms": 6001,
+             "baseline_active_den": 6001,
+             "baseline_active_num": 750,
+             "baseline_players": 2,
+             "measured.active_time": 1,
+             "points_tenths.active_time": 0
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "active_time",
+             "Score": "0.0"
+            }
+           ],
+           "Preparation": null
+          },
+          {
+           "Name": "mechanics",
+           "Weight": "20%",
+           "Score": "100.0",
+           "Against": "no baseline",
+           "Coverage": 70,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "boss_swings_taken": 0,
+             "death_severity_den": 1,
+             "death_severity_num": 0,
+             "measured.avoidable": 0,
+             "measured.boss_swings": 1,
+             "measured.deaths": 1,
+             "owned_deaths": 0,
+             "points_tenths.boss_swings": 1000,
+             "points_tenths.deaths": 1000,
+             "unresolved_deaths": 0
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "avoidable",
+             "Score": "not measured"
+            },
+            {
+             "Name": "boss_swings",
+             "Score": "100.0"
+            },
+            {
+             "Name": "deaths",
+             "Score": "100.0"
+            }
+           ],
+           "Preparation": null
+          },
+          {
+           "Name": "utility",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "dispels": 0,
+             "interrupts": 0
+            },
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "preparation",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "measured.bag_gear": 0,
+             "measured.stock": 0,
+             "measured.used": 0
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "bag_gear",
+             "Score": "not measured"
+            },
+            {
+             "Name": "stock",
+             "Score": "not measured"
+            },
+            {
+             "Name": "used",
+             "Score": "not measured"
+            }
+           ],
+           "Preparation": null
+          }
+         ]
+        }
+       ],
+       "NightParts": [
+        {
+         "Name": "Output",
+         "Weight": "35%",
+         "Score": "82.0"
+        },
+        {
+         "Name": "Activity",
+         "Weight": "25%",
+         "Score": "0.0"
+        },
+        {
+         "Name": "Mechanics",
+         "Weight": "20%",
+         "Score": "100.0"
+        },
+        {
+         "Name": "Utility",
+         "Weight": "10%",
+         "Score": "not measured"
+        },
+        {
+         "Name": "Preparation",
+         "Weight": "10%",
+         "Score": "not measured"
+        }
+       ],
+       "NightReason": "",
+       "Flags": [
+        "lowConfidenceFight",
+        "uncalibratedSpec"
+       ]
+      }
+     ],
+     "Unscored": [
+      {
+       "Key": 2,
+       "Name": "Nonraidzero-Example",
+       "Role": "tank",
+       "Score": "not enough data",
+       "Rank": "",
+       "Coverage": 0,
+       "Fights": [
+        {
+         "Name": "trash",
+         "Outcome": "unknown outcome",
+         "Duration": "6.001s",
+         "Role": "tank",
+         "Score": "100.0",
+         "Coverage": 17,
+         "Flags": [
+          "lowConfidenceFight",
+          "uncalibratedSpec"
+         ],
+         "Parts": [
+          {
+           "Name": "output",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "alive_ms": 6001,
+             "baseline_damage_den": 6001,
+             "baseline_damage_num": 120,
+             "baseline_players": 1,
+             "boss_damage": 120,
+             "measured.boss_damage": 0
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "boss_damage",
+             "Score": "not measured"
+            }
+           ],
+           "Preparation": null
+          },
+          {
+           "Name": "activity",
+           "Weight": "20%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "active_ms": 1500,
+             "alive_ms": 6001,
+             "baseline_active_den": 6001,
+             "baseline_active_num": 1500,
+             "baseline_players": 1,
+             "measured.active_time": 0
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "active_time",
+             "Score": "not measured"
+            }
+           ],
+           "Preparation": null
+          },
+          {
+           "Name": "mechanics",
+           "Weight": "35%",
+           "Score": "100.0",
+           "Against": "no baseline",
+           "Coverage": 50,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "boss_swings_taken": 0,
+             "death_severity_den": 1,
+             "death_severity_num": 0,
+             "measured.avoidable": 0,
+             "measured.deaths": 1,
+             "owned_deaths": 0,
+             "points_tenths.deaths": 1000,
+             "unresolved_deaths": 1
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "avoidable",
+             "Score": "not measured"
+            },
+            {
+             "Name": "deaths",
+             "Score": "100.0"
+            }
+           ],
+           "Preparation": null
+          },
+          {
+           "Name": "utility",
+           "Weight": "25%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "dispels": 0,
+             "interrupts": 0
+            },
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "preparation",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "measured.bag_gear": 0,
+             "measured.stock": 0,
+             "measured.used": 0
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "bag_gear",
+             "Score": "not measured"
+            },
+            {
+             "Name": "stock",
+             "Score": "not measured"
+            },
+            {
+             "Name": "used",
+             "Score": "not measured"
+            }
+           ],
+           "Preparation": null
+          }
+         ]
+        }
+       ],
+       "NightParts": [
+        {
+         "Name": "Output",
+         "Weight": "10%",
+         "Score": "not measured"
+        },
+        {
+         "Name": "Activity",
+         "Weight": "20%",
+         "Score": "not measured"
+        },
+        {
+         "Name": "Mechanics",
+         "Weight": "35%",
+         "Score": "100.0"
+        },
+        {
+         "Name": "Utility",
+         "Weight": "25%",
+         "Score": "not measured"
+        },
+        {
+         "Name": "Preparation",
+         "Weight": "10%",
+         "Score": "not measured"
+        }
+       ],
+       "NightReason": "",
+       "Flags": [
+        "lowConfidenceFight",
+        "uncalibratedSpec"
+       ]
+      },
+      {
+       "Key": 3,
+       "Name": "Nonraidoutsider-Example",
+       "Role": "healer",
+       "Score": "not enough data",
+       "Rank": "",
+       "Coverage": 1,
+       "Fights": [
+        {
+         "Name": "trash",
+         "Outcome": "unknown outcome",
+         "Duration": "6.001s",
+         "Role": "healer",
+         "Score": "100.0",
+         "Coverage": 26,
+         "Flags": [
+          "lowConfidenceFight",
+          "uncalibratedSpec"
+         ],
+         "Parts": [
+          {
+           "Name": "output",
+           "Weight": "25%",
+           "Score": "100.0",
+           "Against": "role median, this fight",
+           "Coverage": 50,
+           "Provisional": true,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "alive_ms": 6001,
+             "baseline_players": 1,
+             "low_health_effective": 0,
+             "measured.healer_individual": 0,
+             "measured.healer_team": 1,
+             "points_tenths.healer_team": 1000,
+             "team_low_health_effective": 0,
+             "unhealed_deaths": 0
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "healer_individual",
+             "Score": "not measured"
+            },
+            {
+             "Name": "healer_team",
+             "Score": "100.0"
+            }
+           ],
+           "Preparation": null
+          },
+          {
+           "Name": "activity",
+           "Weight": "25%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "active_ms": 1500,
+             "alive_ms": 6001,
+             "baseline_active_den": 6001,
+             "baseline_active_num": 1500,
+             "baseline_players": 1,
+             "measured.active_time": 0
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "active_time",
+             "Score": "not measured"
+            }
+           ],
+           "Preparation": null
+          },
+          {
+           "Name": "mechanics",
+           "Weight": "20%",
+           "Score": "100.0",
+           "Against": "no baseline",
+           "Coverage": 70,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "boss_swings_taken": 0,
+             "death_severity_den": 1,
+             "death_severity_num": 0,
+             "measured.avoidable": 0,
+             "measured.boss_swings": 1,
+             "measured.deaths": 1,
+             "owned_deaths": 0,
+             "points_tenths.boss_swings": 1000,
+             "points_tenths.deaths": 1000,
+             "unresolved_deaths": 0
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "avoidable",
+             "Score": "not measured"
+            },
+            {
+             "Name": "boss_swings",
+             "Score": "100.0"
+            },
+            {
+             "Name": "deaths",
+             "Score": "100.0"
+            }
+           ],
+           "Preparation": null
+          },
+          {
+           "Name": "utility",
+           "Weight": "20%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "dispels": 0,
+             "interrupts": 0
+            },
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "preparation",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "measured.bag_gear": 0,
+             "measured.stock": 0,
+             "measured.used": 0
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "bag_gear",
+             "Score": "not measured"
+            },
+            {
+             "Name": "stock",
+             "Score": "not measured"
+            },
+            {
+             "Name": "used",
+             "Score": "not measured"
+            }
+           ],
+           "Preparation": null
+          }
+         ]
+        }
+       ],
+       "NightParts": [
+        {
+         "Name": "Output",
+         "Weight": "25%",
+         "Score": "100.0"
+        },
+        {
+         "Name": "Activity",
+         "Weight": "25%",
+         "Score": "not measured"
+        },
+        {
+         "Name": "Mechanics",
+         "Weight": "20%",
+         "Score": "100.0"
+        },
+        {
+         "Name": "Utility",
+         "Weight": "20%",
+         "Score": "not measured"
+        },
+        {
+         "Name": "Preparation",
+         "Weight": "10%",
+         "Score": "not measured"
+        }
+       ],
+       "NightReason": "",
+       "Flags": [
+        "lowConfidenceFight",
+        "uncalibratedSpec"
+       ]
+      }
+     ]
+    },
+    "NightFile": {
+     "configVersion": "1.5.0",
+     "contentHash": "abe632fccab4f7716beca30d38020c75a6b92c4a92d047f1e01ef6b09fe10502",
+     "fights": [
+      {
+       "durationMs": 60000,
+       "encounterId": 424243,
+       "id": "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862",
+       "name": "Synthetic Parity Warden",
+       "outcome": "kill",
+       "partial": false,
+       "start": {
+        "offsetH": 4,
+        "timeMs": 1770148801000
+       },
+       "type": "boss"
+      },
+      {
+       "durationMs": 6001,
+       "encounterId": null,
+       "id": "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1",
+       "name": "Synthetic Parity Brute",
+       "outcome": null,
+       "partial": false,
+       "start": {
+        "offsetH": 4,
+        "timeMs": 1770149000000
+       },
+       "type": "pull"
+      }
+     ],
+     "formatVersion": 1,
+     "gameBuild": null,
+     "instanceId": 329,
+     "kind": "dungeon",
+     "loggers": [
+      "Nonraidmember-Example"
+     ],
+     "name": "Synthetic Parity Instance",
+     "nightId": "aa7db18d58814eedb140b94a172bffd8c43c3dc29594509ff630ef0d154664b4",
+     "partial": false,
+     "players": {
+      "Nonraidhunter-Example": {
+       "class": null,
+       "deaths": [],
+       "fights": {
+        "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862": {
+         "coverage": 0.14,
+         "flags": [
+          "uncalibratedSpec"
+         ],
+         "parts": {
+          "activity": null,
+          "mechanics": {
+           "baseline": null,
+           "coverage": 0.70,
+           "evidence": {
+            "atMs": [],
+            "counts": {
+             "boss_swings_taken": 0,
+             "death_severity_den": 1,
+             "death_severity_num": 0,
+             "measured.avoidable": 0,
+             "measured.boss_swings": 1,
+             "measured.deaths": 1,
+             "owned_deaths": 0,
+             "points_tenths.boss_swings": 1000,
+             "points_tenths.deaths": 1000,
+             "unresolved_deaths": 0
+            },
+            "text": "Measured values only; unavailable measures are excluded."
+           },
+           "provisional": false,
+           "score": 100.0
+          },
+          "output": null,
+          "preparation": null,
+          "utility": null
+         },
+         "role": "dps",
+         "score": null,
+         "specId": null
+        },
+        "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1": {
+         "coverage": 0.74,
+         "flags": [
+          "lowConfidenceFight",
+          "uncalibratedSpec"
+         ],
+         "parts": {
+          "activity": {
+           "baseline": "role",
+           "coverage": 1.00,
+           "evidence": {
+            "atMs": [],
+            "counts": {
+             "active_ms": 0,
+             "alive_ms": 6001,
+             "baseline_active_den": 6001,
+             "baseline_active_num": 750,
+             "baseline_players": 2,
+             "measured.active_time": 1,
+             "points_tenths.active_time": 0
+            },
+            "text": "Measured values only; unavailable measures are excluded."
+           },
+           "provisional": true,
+           "score": 0.0
+          },
+          "mechanics": {
+           "baseline": null,
+           "coverage": 0.70,
+           "evidence": {
+            "atMs": [],
+            "counts": {
+             "boss_swings_taken": 0,
+             "death_severity_den": 1,
+             "death_severity_num": 0,
+             "measured.avoidable": 0,
+             "measured.boss_swings": 1,
+             "measured.deaths": 1,
+             "owned_deaths": 0,
+             "points_tenths.boss_swings": 1000,
+             "points_tenths.deaths": 1000,
+             "unresolved_deaths": 0
+            },
+            "text": "Measured values only; unavailable measures are excluded."
+           },
+           "provisional": false,
+           "score": 100.0
+          },
+          "output": {
+           "baseline": "role",
+           "coverage": 1.00,
+           "evidence": {
+            "atMs": [],
+            "counts": {
+             "alive_ms": 6001,
+             "baseline_damage_den": 6001,
+             "baseline_damage_num": 125,
+             "baseline_players": 2,
+             "boss_damage": 140,
+             "measured.boss_damage": 1,
+             "points_tenths.boss_damage": 820
+            },
+            "text": "Measured values only; unavailable measures are excluded."
+           },
+           "provisional": true,
+           "score": 82.0
+          },
+          "preparation": null,
+          "utility": null
+         },
+         "role": "dps",
+         "score": 57.7,
+         "specId": null
+        }
+       },
+       "flags": [
+        "uncalibratedSpec"
+       ],
+       "run": {
+        "coverage": 0.17,
+        "score": 57.7
+       }
+      },
+      "Nonraidmember-Example": {
+       "class": null,
+       "deaths": [],
+       "fights": {
+        "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862": {
+         "coverage": 0.17,
+         "flags": [
+          "uncalibratedSpec"
+         ],
+         "parts": {
+          "activity": null,
+          "mechanics": {
+           "baseline": null,
+           "coverage": 0.50,
+           "evidence": {
+            "atMs": [],
+            "counts": {
+             "boss_swings_taken": 1,
+             "death_severity_den": 1,
+             "death_severity_num": 0,
+             "measured.avoidable": 0,
+             "measured.deaths": 1,
+             "owned_deaths": 0,
+             "points_tenths.deaths": 1000,
+             "unresolved_deaths": 0
+            },
+            "text": "Measured values only; unavailable measures are excluded."
+           },
+           "provisional": false,
+           "score": 100.0
+          },
+          "output": null,
+          "preparation": null,
+          "utility": null
+         },
+         "role": "tank",
+         "score": 100.0,
+         "specId": null
+        },
+        "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1": {
+         "coverage": 0.74,
+         "flags": [
+          "lowConfidenceFight",
+          "uncalibratedSpec"
+         ],
+         "parts": {
+          "activity": {
+           "baseline": "role",
+           "coverage": 1.00,
+           "evidence": {
+            "atMs": [],
+            "counts": {
+             "active_ms": 1500,
+             "alive_ms": 6001,
+             "baseline_active_den": 6001,
+             "baseline_active_num": 750,
+             "baseline_players": 2,
+             "measured.active_time": 1,
+             "points_tenths.active_time": 1000
+            },
+            "text": "Measured values only; unavailable measures are excluded."
+           },
+           "provisional": true,
+           "score": 100.0
+          },
+          "mechanics": {
+           "baseline": null,
+           "coverage": 0.70,
+           "evidence": {
+            "atMs": [],
+            "counts": {
+             "boss_swings_taken": 0,
+             "death_severity_den": 1,
+             "death_severity_num": 0,
+             "measured.avoidable": 0,
+             "measured.boss_swings": 1,
+             "measured.deaths": 1,
+             "owned_deaths": 0,
+             "points_tenths.boss_swings": 1000,
+             "points_tenths.deaths": 1000,
+             "unresolved_deaths": 0
+            },
+            "text": "Measured values only; unavailable measures are excluded."
+           },
+           "provisional": false,
+           "score": 100.0
+          },
+          "output": {
+           "baseline": "role",
+           "coverage": 1.00,
+           "evidence": {
+            "atMs": [],
+            "counts": {
+             "alive_ms": 6001,
+             "baseline_damage_den": 6001,
+             "baseline_damage_num": 125,
+             "baseline_players": 2,
+             "boss_damage": 110,
+             "measured.boss_damage": 1,
+             "points_tenths.boss_damage": 532
+            },
+            "text": "Measured values only; unavailable measures are excluded."
+           },
+           "provisional": true,
+           "score": 53.2
+          },
+          "preparation": null,
+          "utility": null
+         },
+         "role": "dps",
+         "score": 77.9,
+         "specId": null
+        }
+       },
+       "flags": [
+        "uncalibratedSpec"
+       ],
+       "run": {
+        "coverage": 0.20,
+        "score": 98.9
+       }
+      },
+      "Nonraidoutsider-Example": {
+       "class": null,
+       "deaths": [],
+       "fights": {
+        "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1": {
+         "coverage": 0.26,
+         "flags": [
+          "lowConfidenceFight",
+          "uncalibratedSpec"
+         ],
+         "parts": {
+          "activity": null,
+          "mechanics": {
+           "baseline": null,
+           "coverage": 0.70,
+           "evidence": {
+            "atMs": [],
+            "counts": {
+             "boss_swings_taken": 0,
+             "death_severity_den": 1,
+             "death_severity_num": 0,
+             "measured.avoidable": 0,
+             "measured.boss_swings": 1,
+             "measured.deaths": 1,
+             "owned_deaths": 0,
+             "points_tenths.boss_swings": 1000,
+             "points_tenths.deaths": 1000,
+             "unresolved_deaths": 0
+            },
+            "text": "Measured values only; unavailable measures are excluded."
+           },
+           "provisional": false,
+           "score": 100.0
+          },
+          "output": {
+           "baseline": "role",
+           "coverage": 0.50,
+           "evidence": {
+            "atMs": [],
+            "counts": {
+             "alive_ms": 6001,
+             "baseline_players": 1,
+             "low_health_effective": 0,
+             "measured.healer_individual": 0,
+             "measured.healer_team": 1,
+             "points_tenths.healer_team": 1000,
+             "team_low_health_effective": 0,
+             "unhealed_deaths": 0
+            },
+            "text": "Measured values only; unavailable measures are excluded."
+           },
+           "provisional": true,
+           "score": 100.0
+          },
+          "preparation": null,
+          "utility": null
+         },
+         "role": "healer",
+         "score": 100.0,
+         "specId": null
+        }
+       },
+       "flags": [
+        "uncalibratedSpec"
+       ],
+       "run": {
+        "coverage": 0.01,
+        "score": null
+       }
+      },
+      "Nonraidzero-Example": {
+       "class": null,
+       "deaths": [
+        {
+         "atMs": 6001,
+         "cause": "unresolved",
+         "confidence": "low",
+         "evidence": {
+          "atMs": [
+           5000,
+           6000
+          ],
+          "counts": {},
+          "text": null
+         },
+         "fightId": "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1",
+         "ownerKind": "undecided",
+         "owners": [],
+         "suggestedCause": null
+        }
+       ],
+       "fights": {
+        "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1": {
+         "coverage": 0.17,
+         "flags": [
+          "lowConfidenceFight",
+          "uncalibratedSpec"
+         ],
+         "parts": {
+          "activity": null,
+          "mechanics": {
+           "baseline": null,
+           "coverage": 0.50,
+           "evidence": {
+            "atMs": [],
+            "counts": {
+             "boss_swings_taken": 0,
+             "death_severity_den": 1,
+             "death_severity_num": 0,
+             "measured.avoidable": 0,
+             "measured.deaths": 1,
+             "owned_deaths": 0,
+             "points_tenths.deaths": 1000,
+             "unresolved_deaths": 1
+            },
+            "text": "Measured values only; unavailable measures are excluded."
+           },
+           "provisional": false,
+           "score": 100.0
+          },
+          "output": null,
+          "preparation": null,
+          "utility": null
+         },
+         "role": "tank",
+         "score": 100.0,
+         "specId": null
+        }
+       },
+       "flags": [
+        "uncalibratedSpec"
+       ],
+       "run": {
+        "coverage": 0.00,
+        "score": null
+       }
+      }
+     },
+     "sourceLog": {
+      "bytes": 3332,
+      "sha256": "ffcf7eca3a7d63a48d8113680151993d088ce57fc129b113d04c84bdbc386524"
+     },
+     "start": {
+      "offsetH": 4,
+      "timeMs": 1770148801000
+     }
+    }
+   }
+  ],
+  "BuildPages": [
+   {
+    "Page": {
+     "BrowseError": "",
+     "NightFile": {
+      "Name": "dungeon-20260203-aa7db18d.json",
+      "Bytes": null
+     },
+     "NoBossNight": "",
+     "SavedNight": "",
+     "SavedPage": "",
+     "SaveError": "",
+     "LocalPageName": "",
+     "NightFileError": "",
+     "Parsed": {
+      "LinesRead": 15,
+      "Parsed": 15,
+      "HeadersSeen": 0,
+      "Skipped": {},
+      "SkippedLayouts": {},
+      "EventCounts": {
+       "ENCOUNTER_END": 1,
+       "ENCOUNTER_START": 1,
+       "SPELL_HEAL": 1,
+       "SPELL_SUMMON": 1,
+       "SWING_DAMAGE_LANDED": 8,
+       "UNIT_DIED": 1,
+       "ZONE_CHANGE": 2
+      },
+      "UnknownEvents": {},
+      "Header": null,
+      "First": {
+       "TimeMs": 1770148800000,
+       "OffsetH": 4
+      },
+      "Last": {
+       "TimeMs": 1770149080000,
+       "OffsetH": 4
+      },
+      "AdvancedOn": 9,
+      "AdvancedOff": 0,
+      "MultiPower": 0,
+      "NameNULBytes": 0,
+      "InvalidUTF8Names": 0,
+      "ReadError": null
+     },
+     "PrepSkipped": {},
+     "Comparison": null,
+     "ComparisonError": "",
+     "OutsideRuns": 0,
+     "MissingPulls": 0,
+     "ClassAmbiguousPlayers": 0,
+     "ClassDisagreements": 0,
+     "TalentRejectedSnapshots": 0,
+     "Deaths": [
+      {
+       "Time": "20:03:26.001",
+       "Fight": "trash",
+       "Player": "Nonraidzero-Example",
+       "KilledBy": "melee",
+       "Cause": "unknown",
+       "Filter": "unknown",
+       "Confidence": "low",
+       "Suggestion": "",
+       "OwnerKind": "undecided",
+       "Owners": null,
+       "Evidence": [
+        1770149005000,
+        1770149006000
+       ]
+      }
+     ],
+     "Wipes": null,
+     "Excluded": 0,
+     "Unmatched": null,
+     "Warnings": [
+      "literal assignment"
+     ],
+     "Title": "Stratholme",
+     "Date": "3 Feb 2026",
+     "Logger": "Nonraidmember-Example",
+     "Duration": "4m39s",
+     "ConfigVersion": "1.5.0",
+     "LogStatus": "complete",
+     "NonRaidLabel": "Dungeon run",
+     "Dungeon": true,
+     "Bosses": 1,
+     "WipePulls": 0,
+     "Kills": 1,
+     "Trash": 1,
+     "PrepPlayers": 0,
+     "Players": 4,
+     "Ranked": null,
+     "Provisional": [
+      {
+       "Key": 0,
+       "Name": "Nonraidmember-Example",
+       "Role": "tank",
+       "Score": "98.9",
+       "Rank": "",
+       "Coverage": 20,
+       "Fights": [
+        {
+         "Name": "Synthetic Parity Warden",
+         "Outcome": "kill",
+         "Duration": "1m0s",
+         "Role": "tank",
+         "Score": "100.0",
+         "Coverage": 17,
+         "Flags": [
+          "uncalibratedSpec"
+         ],
+         "Parts": [
+          {
+           "Name": "output",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "alive_ms": 60000,
+             "baseline_damage_den": 200,
+             "baseline_damage_num": 1,
+             "baseline_players": 1,
+             "boss_damage": 300,
+             "measured.boss_damage": 0
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "boss_damage",
+             "Score": "not measured"
+            }
+           ],
+           "Preparation": null
+          },
+          {
+           "Name": "activity",
+           "Weight": "20%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "active_ms": 1500,
+             "alive_ms": 60000,
+             "baseline_active_den": 40,
+             "baseline_active_num": 1,
+             "baseline_players": 1,
+             "measured.active_time": 0
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "active_time",
+             "Score": "not measured"
+            }
+           ],
+           "Preparation": null
+          },
+          {
+           "Name": "mechanics",
+           "Weight": "35%",
+           "Score": "100.0",
+           "Against": "no baseline",
+           "Coverage": 50,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "boss_swings_taken": 1,
+             "death_severity_den": 1,
+             "death_severity_num": 0,
+             "measured.avoidable": 0,
+             "measured.deaths": 1,
+             "owned_deaths": 0,
+             "points_tenths.deaths": 1000,
+             "unresolved_deaths": 0
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "avoidable",
+             "Score": "not measured"
+            },
+            {
+             "Name": "deaths",
+             "Score": "100.0"
+            }
+           ],
+           "Preparation": null
+          },
+          {
+           "Name": "utility",
+           "Weight": "25%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "dispels": 0,
+             "interrupts": 0
+            },
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "preparation",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "measured.bag_gear": 0,
+             "measured.stock": 0,
+             "measured.used": 0
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "bag_gear",
+             "Score": "not measured"
+            },
+            {
+             "Name": "stock",
+             "Score": "not measured"
+            },
+            {
+             "Name": "used",
+             "Score": "not measured"
+            }
+           ],
+           "Preparation": null
+          }
+         ]
+        },
+        {
+         "Name": "trash",
+         "Outcome": "unknown outcome",
+         "Duration": "6.001s",
+         "Role": "dps",
+         "Score": "77.9",
+         "Coverage": 74,
+         "Flags": [
+          "lowConfidenceFight",
+          "uncalibratedSpec"
+         ],
+         "Parts": [
+          {
+           "Name": "output",
+           "Weight": "35%",
+           "Score": "53.2",
+           "Against": "role median, this fight",
+           "Coverage": 100,
+           "Provisional": true,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "alive_ms": 6001,
+             "baseline_damage_den": 6001,
+             "baseline_damage_num": 125,
+             "baseline_players": 2,
+             "boss_damage": 110,
+             "measured.boss_damage": 1,
+             "points_tenths.boss_damage": 532
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "boss_damage",
+             "Score": "53.2"
+            }
+           ],
+           "Preparation": null
+          },
+          {
+           "Name": "activity",
+           "Weight": "25%",
+           "Score": "100.0",
+           "Against": "role median, this fight",
+           "Coverage": 100,
+           "Provisional": true,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "active_ms": 1500,
+             "alive_ms": 6001,
+             "baseline_active_den": 6001,
+             "baseline_active_num": 750,
+             "baseline_players": 2,
+             "measured.active_time": 1,
+             "points_tenths.active_time": 1000
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "active_time",
+             "Score": "100.0"
+            }
+           ],
+           "Preparation": null
+          },
+          {
+           "Name": "mechanics",
+           "Weight": "20%",
+           "Score": "100.0",
+           "Against": "no baseline",
+           "Coverage": 70,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "boss_swings_taken": 0,
+             "death_severity_den": 1,
+             "death_severity_num": 0,
+             "measured.avoidable": 0,
+             "measured.boss_swings": 1,
+             "measured.deaths": 1,
+             "owned_deaths": 0,
+             "points_tenths.boss_swings": 1000,
+             "points_tenths.deaths": 1000,
+             "unresolved_deaths": 0
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "avoidable",
+             "Score": "not measured"
+            },
+            {
+             "Name": "boss_swings",
+             "Score": "100.0"
+            },
+            {
+             "Name": "deaths",
+             "Score": "100.0"
+            }
+           ],
+           "Preparation": null
+          },
+          {
+           "Name": "utility",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "dispels": 0,
+             "interrupts": 0
+            },
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "preparation",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "measured.bag_gear": 0,
+             "measured.stock": 0,
+             "measured.used": 0
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "bag_gear",
+             "Score": "not measured"
+            },
+            {
+             "Name": "stock",
+             "Score": "not measured"
+            },
+            {
+             "Name": "used",
+             "Score": "not measured"
+            }
+           ],
+           "Preparation": null
+          }
+         ]
+        }
+       ],
+       "NightParts": [
+        {
+         "Name": "Output",
+         "Weight": "10%",
+         "Score": "not measured"
+        },
+        {
+         "Name": "Activity",
+         "Weight": "20%",
+         "Score": "not measured"
+        },
+        {
+         "Name": "Mechanics",
+         "Weight": "35%",
+         "Score": "100.0"
+        },
+        {
+         "Name": "Utility",
+         "Weight": "25%",
+         "Score": "not measured"
+        },
+        {
+         "Name": "Preparation",
+         "Weight": "10%",
+         "Score": "not measured"
+        }
+       ],
+       "NightReason": "",
+       "Flags": [
+        "lowConfidenceFight",
+        "uncalibratedSpec"
+       ]
+      },
+      {
+       "Key": 1,
+       "Name": "Nonraidhunter-Example",
+       "Role": "dps",
+       "Score": "57.7",
+       "Rank": "",
+       "Coverage": 17,
+       "Fights": [
+        {
+         "Name": "Synthetic Parity Warden",
+         "Outcome": "kill",
+         "Duration": "1m0s",
+         "Role": "dps",
+         "Score": "not enough data",
+         "Coverage": 14,
+         "Flags": [
+          "uncalibratedSpec"
+         ],
+         "Parts": [
+          {
+           "Name": "output",
+           "Weight": "35%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "alive_ms": 60000,
+             "baseline_damage_den": 300,
+             "baseline_damage_num": 1,
+             "baseline_players": 1,
+             "boss_damage": 200,
+             "measured.boss_damage": 0
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "boss_damage",
+             "Score": "not measured"
+            }
+           ],
+           "Preparation": null
+          },
+          {
+           "Name": "activity",
+           "Weight": "25%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "active_ms": 1500,
+             "alive_ms": 60000,
+             "baseline_active_den": 40,
+             "baseline_active_num": 1,
+             "baseline_players": 1,
+             "measured.active_time": 0
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "active_time",
+             "Score": "not measured"
+            }
+           ],
+           "Preparation": null
+          },
+          {
+           "Name": "mechanics",
+           "Weight": "20%",
+           "Score": "100.0",
+           "Against": "no baseline",
+           "Coverage": 70,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "boss_swings_taken": 0,
+             "death_severity_den": 1,
+             "death_severity_num": 0,
+             "measured.avoidable": 0,
+             "measured.boss_swings": 1,
+             "measured.deaths": 1,
+             "owned_deaths": 0,
+             "points_tenths.boss_swings": 1000,
+             "points_tenths.deaths": 1000,
+             "unresolved_deaths": 0
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "avoidable",
+             "Score": "not measured"
+            },
+            {
+             "Name": "boss_swings",
+             "Score": "100.0"
+            },
+            {
+             "Name": "deaths",
+             "Score": "100.0"
+            }
+           ],
+           "Preparation": null
+          },
+          {
+           "Name": "utility",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "dispels": 0,
+             "interrupts": 0
+            },
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "preparation",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "measured.bag_gear": 0,
+             "measured.stock": 0,
+             "measured.used": 0
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "bag_gear",
+             "Score": "not measured"
+            },
+            {
+             "Name": "stock",
+             "Score": "not measured"
+            },
+            {
+             "Name": "used",
+             "Score": "not measured"
+            }
+           ],
+           "Preparation": null
+          }
+         ]
+        },
+        {
+         "Name": "trash",
+         "Outcome": "unknown outcome",
+         "Duration": "6.001s",
+         "Role": "dps",
+         "Score": "57.7",
+         "Coverage": 74,
+         "Flags": [
+          "lowConfidenceFight",
+          "uncalibratedSpec"
+         ],
+         "Parts": [
+          {
+           "Name": "output",
+           "Weight": "35%",
+           "Score": "82.0",
+           "Against": "role median, this fight",
+           "Coverage": 100,
+           "Provisional": true,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "alive_ms": 6001,
+             "baseline_damage_den": 6001,
+             "baseline_damage_num": 125,
+             "baseline_players": 2,
+             "boss_damage": 140,
+             "measured.boss_damage": 1,
+             "points_tenths.boss_damage": 820
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "boss_damage",
+             "Score": "82.0"
+            }
+           ],
+           "Preparation": null
+          },
+          {
+           "Name": "activity",
+           "Weight": "25%",
+           "Score": "0.0",
+           "Against": "role median, this fight",
+           "Coverage": 100,
+           "Provisional": true,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "active_ms": 0,
+             "alive_ms": 6001,
+             "baseline_active_den": 6001,
+             "baseline_active_num": 750,
+             "baseline_players": 2,
+             "measured.active_time": 1,
+             "points_tenths.active_time": 0
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "active_time",
+             "Score": "0.0"
+            }
+           ],
+           "Preparation": null
+          },
+          {
+           "Name": "mechanics",
+           "Weight": "20%",
+           "Score": "100.0",
+           "Against": "no baseline",
+           "Coverage": 70,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "boss_swings_taken": 0,
+             "death_severity_den": 1,
+             "death_severity_num": 0,
+             "measured.avoidable": 0,
+             "measured.boss_swings": 1,
+             "measured.deaths": 1,
+             "owned_deaths": 0,
+             "points_tenths.boss_swings": 1000,
+             "points_tenths.deaths": 1000,
+             "unresolved_deaths": 0
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "avoidable",
+             "Score": "not measured"
+            },
+            {
+             "Name": "boss_swings",
+             "Score": "100.0"
+            },
+            {
+             "Name": "deaths",
+             "Score": "100.0"
+            }
+           ],
+           "Preparation": null
+          },
+          {
+           "Name": "utility",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "dispels": 0,
+             "interrupts": 0
+            },
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "preparation",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "measured.bag_gear": 0,
+             "measured.stock": 0,
+             "measured.used": 0
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "bag_gear",
+             "Score": "not measured"
+            },
+            {
+             "Name": "stock",
+             "Score": "not measured"
+            },
+            {
+             "Name": "used",
+             "Score": "not measured"
+            }
+           ],
+           "Preparation": null
+          }
+         ]
+        }
+       ],
+       "NightParts": [
+        {
+         "Name": "Output",
+         "Weight": "35%",
+         "Score": "82.0"
+        },
+        {
+         "Name": "Activity",
+         "Weight": "25%",
+         "Score": "0.0"
+        },
+        {
+         "Name": "Mechanics",
+         "Weight": "20%",
+         "Score": "100.0"
+        },
+        {
+         "Name": "Utility",
+         "Weight": "10%",
+         "Score": "not measured"
+        },
+        {
+         "Name": "Preparation",
+         "Weight": "10%",
+         "Score": "not measured"
+        }
+       ],
+       "NightReason": "",
+       "Flags": [
+        "lowConfidenceFight",
+        "uncalibratedSpec"
+       ]
+      }
+     ],
+     "Unscored": [
+      {
+       "Key": 2,
+       "Name": "Nonraidzero-Example",
+       "Role": "tank",
+       "Score": "not enough data",
+       "Rank": "",
+       "Coverage": 0,
+       "Fights": [
+        {
+         "Name": "trash",
+         "Outcome": "unknown outcome",
+         "Duration": "6.001s",
+         "Role": "tank",
+         "Score": "100.0",
+         "Coverage": 17,
+         "Flags": [
+          "lowConfidenceFight",
+          "uncalibratedSpec"
+         ],
+         "Parts": [
+          {
+           "Name": "output",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "alive_ms": 6001,
+             "baseline_damage_den": 6001,
+             "baseline_damage_num": 120,
+             "baseline_players": 1,
+             "boss_damage": 120,
+             "measured.boss_damage": 0
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "boss_damage",
+             "Score": "not measured"
+            }
+           ],
+           "Preparation": null
+          },
+          {
+           "Name": "activity",
+           "Weight": "20%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "active_ms": 1500,
+             "alive_ms": 6001,
+             "baseline_active_den": 6001,
+             "baseline_active_num": 1500,
+             "baseline_players": 1,
+             "measured.active_time": 0
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "active_time",
+             "Score": "not measured"
+            }
+           ],
+           "Preparation": null
+          },
+          {
+           "Name": "mechanics",
+           "Weight": "35%",
+           "Score": "100.0",
+           "Against": "no baseline",
+           "Coverage": 50,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "boss_swings_taken": 0,
+             "death_severity_den": 1,
+             "death_severity_num": 0,
+             "measured.avoidable": 0,
+             "measured.deaths": 1,
+             "owned_deaths": 0,
+             "points_tenths.deaths": 1000,
+             "unresolved_deaths": 1
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "avoidable",
+             "Score": "not measured"
+            },
+            {
+             "Name": "deaths",
+             "Score": "100.0"
+            }
+           ],
+           "Preparation": null
+          },
+          {
+           "Name": "utility",
+           "Weight": "25%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "dispels": 0,
+             "interrupts": 0
+            },
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "preparation",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "measured.bag_gear": 0,
+             "measured.stock": 0,
+             "measured.used": 0
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "bag_gear",
+             "Score": "not measured"
+            },
+            {
+             "Name": "stock",
+             "Score": "not measured"
+            },
+            {
+             "Name": "used",
+             "Score": "not measured"
+            }
+           ],
+           "Preparation": null
+          }
+         ]
+        }
+       ],
+       "NightParts": [
+        {
+         "Name": "Output",
+         "Weight": "10%",
+         "Score": "not measured"
+        },
+        {
+         "Name": "Activity",
+         "Weight": "20%",
+         "Score": "not measured"
+        },
+        {
+         "Name": "Mechanics",
+         "Weight": "35%",
+         "Score": "100.0"
+        },
+        {
+         "Name": "Utility",
+         "Weight": "25%",
+         "Score": "not measured"
+        },
+        {
+         "Name": "Preparation",
+         "Weight": "10%",
+         "Score": "not measured"
+        }
+       ],
+       "NightReason": "",
+       "Flags": [
+        "lowConfidenceFight",
+        "uncalibratedSpec"
+       ]
+      },
+      {
+       "Key": 3,
+       "Name": "Nonraidoutsider-Example",
+       "Role": "healer",
+       "Score": "not enough data",
+       "Rank": "",
+       "Coverage": 1,
+       "Fights": [
+        {
+         "Name": "trash",
+         "Outcome": "unknown outcome",
+         "Duration": "6.001s",
+         "Role": "healer",
+         "Score": "100.0",
+         "Coverage": 26,
+         "Flags": [
+          "lowConfidenceFight",
+          "uncalibratedSpec"
+         ],
+         "Parts": [
+          {
+           "Name": "output",
+           "Weight": "25%",
+           "Score": "100.0",
+           "Against": "role median, this fight",
+           "Coverage": 50,
+           "Provisional": true,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "alive_ms": 6001,
+             "baseline_players": 1,
+             "low_health_effective": 0,
+             "measured.healer_individual": 0,
+             "measured.healer_team": 1,
+             "points_tenths.healer_team": 1000,
+             "team_low_health_effective": 0,
+             "unhealed_deaths": 0
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "healer_individual",
+             "Score": "not measured"
+            },
+            {
+             "Name": "healer_team",
+             "Score": "100.0"
+            }
+           ],
+           "Preparation": null
+          },
+          {
+           "Name": "activity",
+           "Weight": "25%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "active_ms": 1500,
+             "alive_ms": 6001,
+             "baseline_active_den": 6001,
+             "baseline_active_num": 1500,
+             "baseline_players": 1,
+             "measured.active_time": 0
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "active_time",
+             "Score": "not measured"
+            }
+           ],
+           "Preparation": null
+          },
+          {
+           "Name": "mechanics",
+           "Weight": "20%",
+           "Score": "100.0",
+           "Against": "no baseline",
+           "Coverage": 70,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "boss_swings_taken": 0,
+             "death_severity_den": 1,
+             "death_severity_num": 0,
+             "measured.avoidable": 0,
+             "measured.boss_swings": 1,
+             "measured.deaths": 1,
+             "owned_deaths": 0,
+             "points_tenths.boss_swings": 1000,
+             "points_tenths.deaths": 1000,
+             "unresolved_deaths": 0
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "avoidable",
+             "Score": "not measured"
+            },
+            {
+             "Name": "boss_swings",
+             "Score": "100.0"
+            },
+            {
+             "Name": "deaths",
+             "Score": "100.0"
+            }
+           ],
+           "Preparation": null
+          },
+          {
+           "Name": "utility",
+           "Weight": "20%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "dispels": 0,
+             "interrupts": 0
+            },
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "preparation",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "measured.bag_gear": 0,
+             "measured.stock": 0,
+             "measured.used": 0
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "bag_gear",
+             "Score": "not measured"
+            },
+            {
+             "Name": "stock",
+             "Score": "not measured"
+            },
+            {
+             "Name": "used",
+             "Score": "not measured"
+            }
+           ],
+           "Preparation": null
+          }
+         ]
+        }
+       ],
+       "NightParts": [
+        {
+         "Name": "Output",
+         "Weight": "25%",
+         "Score": "100.0"
+        },
+        {
+         "Name": "Activity",
+         "Weight": "25%",
+         "Score": "not measured"
+        },
+        {
+         "Name": "Mechanics",
+         "Weight": "20%",
+         "Score": "100.0"
+        },
+        {
+         "Name": "Utility",
+         "Weight": "20%",
+         "Score": "not measured"
+        },
+        {
+         "Name": "Preparation",
+         "Weight": "10%",
+         "Score": "not measured"
+        }
+       ],
+       "NightReason": "",
+       "Flags": [
+        "lowConfidenceFight",
+        "uncalibratedSpec"
+       ]
+      }
+     ]
+    },
+    "NightFile": {
+     "configVersion": "1.5.0",
+     "contentHash": "2bc9c4bfcd4132ded33c9ea2c9198e9d659b86f02f8fe0a2d8442177cfd1cb4d",
+     "fights": [
+      {
+       "durationMs": 60000,
+       "encounterId": 424243,
+       "id": "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862",
+       "name": "Synthetic Parity Warden",
+       "outcome": "kill",
+       "partial": false,
+       "start": {
+        "offsetH": 4,
+        "timeMs": 1770148801000
+       },
+       "type": "boss"
+      },
+      {
+       "durationMs": 6001,
+       "encounterId": null,
+       "id": "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1",
+       "name": "Synthetic Parity Brute",
+       "outcome": null,
+       "partial": false,
+       "start": {
+        "offsetH": 4,
+        "timeMs": 1770149000000
+       },
+       "type": "pull"
+      }
+     ],
+     "formatVersion": 1,
+     "gameBuild": null,
+     "instanceId": 329,
+     "kind": "dungeon",
+     "loggers": [
+      "Nonraidmember-Example"
+     ],
+     "name": "Synthetic Parity Instance",
+     "nightId": "aa7db18d58814eedb140b94a172bffd8c43c3dc29594509ff630ef0d154664b4",
+     "partial": false,
+     "players": {
+      "Nonraidhunter-Example": {
+       "class": null,
+       "deaths": [],
+       "fights": {
+        "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862": {
+         "coverage": 0.14,
+         "flags": [
+          "uncalibratedSpec"
+         ],
+         "parts": {
+          "activity": null,
+          "mechanics": {
+           "baseline": null,
+           "coverage": 0.70,
+           "evidence": {
+            "atMs": [],
+            "counts": {
+             "boss_swings_taken": 0,
+             "death_severity_den": 1,
+             "death_severity_num": 0,
+             "measured.avoidable": 0,
+             "measured.boss_swings": 1,
+             "measured.deaths": 1,
+             "owned_deaths": 0,
+             "points_tenths.boss_swings": 1000,
+             "points_tenths.deaths": 1000,
+             "unresolved_deaths": 0
+            },
+            "text": "Measured values only; unavailable measures are excluded."
+           },
+           "provisional": false,
+           "score": 100.0
+          },
+          "output": null,
+          "preparation": null,
+          "utility": null
+         },
+         "role": "dps",
+         "score": null,
+         "specId": null
+        },
+        "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1": {
+         "coverage": 0.74,
+         "flags": [
+          "lowConfidenceFight",
+          "uncalibratedSpec"
+         ],
+         "parts": {
+          "activity": {
+           "baseline": "role",
+           "coverage": 1.00,
+           "evidence": {
+            "atMs": [],
+            "counts": {
+             "active_ms": 0,
+             "alive_ms": 6001,
+             "baseline_active_den": 6001,
+             "baseline_active_num": 750,
+             "baseline_players": 2,
+             "measured.active_time": 1,
+             "points_tenths.active_time": 0
+            },
+            "text": "Measured values only; unavailable measures are excluded."
+           },
+           "provisional": true,
+           "score": 0.0
+          },
+          "mechanics": {
+           "baseline": null,
+           "coverage": 0.70,
+           "evidence": {
+            "atMs": [],
+            "counts": {
+             "boss_swings_taken": 0,
+             "death_severity_den": 1,
+             "death_severity_num": 0,
+             "measured.avoidable": 0,
+             "measured.boss_swings": 1,
+             "measured.deaths": 1,
+             "owned_deaths": 0,
+             "points_tenths.boss_swings": 1000,
+             "points_tenths.deaths": 1000,
+             "unresolved_deaths": 0
+            },
+            "text": "Measured values only; unavailable measures are excluded."
+           },
+           "provisional": false,
+           "score": 100.0
+          },
+          "output": {
+           "baseline": "role",
+           "coverage": 1.00,
+           "evidence": {
+            "atMs": [],
+            "counts": {
+             "alive_ms": 6001,
+             "baseline_damage_den": 6001,
+             "baseline_damage_num": 125,
+             "baseline_players": 2,
+             "boss_damage": 140,
+             "measured.boss_damage": 1,
+             "points_tenths.boss_damage": 820
+            },
+            "text": "Measured values only; unavailable measures are excluded."
+           },
+           "provisional": true,
+           "score": 82.0
+          },
+          "preparation": null,
+          "utility": null
+         },
+         "role": "dps",
+         "score": 57.7,
+         "specId": null
+        }
+       },
+       "flags": [
+        "uncalibratedSpec"
+       ],
+       "run": {
+        "coverage": 0.17,
+        "score": 57.7
+       }
+      },
+      "Nonraidmember-Example": {
+       "class": null,
+       "deaths": [],
+       "fights": {
+        "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862": {
+         "coverage": 0.17,
+         "flags": [
+          "uncalibratedSpec"
+         ],
+         "parts": {
+          "activity": null,
+          "mechanics": {
+           "baseline": null,
+           "coverage": 0.50,
+           "evidence": {
+            "atMs": [],
+            "counts": {
+             "boss_swings_taken": 1,
+             "death_severity_den": 1,
+             "death_severity_num": 0,
+             "measured.avoidable": 0,
+             "measured.deaths": 1,
+             "owned_deaths": 0,
+             "points_tenths.deaths": 1000,
+             "unresolved_deaths": 0
+            },
+            "text": "Measured values only; unavailable measures are excluded."
+           },
+           "provisional": false,
+           "score": 100.0
+          },
+          "output": null,
+          "preparation": null,
+          "utility": null
+         },
+         "role": "tank",
+         "score": 100.0,
+         "specId": null
+        },
+        "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1": {
+         "coverage": 0.74,
+         "flags": [
+          "lowConfidenceFight",
+          "uncalibratedSpec"
+         ],
+         "parts": {
+          "activity": {
+           "baseline": "role",
+           "coverage": 1.00,
+           "evidence": {
+            "atMs": [],
+            "counts": {
+             "active_ms": 1500,
+             "alive_ms": 6001,
+             "baseline_active_den": 6001,
+             "baseline_active_num": 750,
+             "baseline_players": 2,
+             "measured.active_time": 1,
+             "points_tenths.active_time": 1000
+            },
+            "text": "Measured values only; unavailable measures are excluded."
+           },
+           "provisional": true,
+           "score": 100.0
+          },
+          "mechanics": {
+           "baseline": null,
+           "coverage": 0.70,
+           "evidence": {
+            "atMs": [],
+            "counts": {
+             "boss_swings_taken": 0,
+             "death_severity_den": 1,
+             "death_severity_num": 0,
+             "measured.avoidable": 0,
+             "measured.boss_swings": 1,
+             "measured.deaths": 1,
+             "owned_deaths": 0,
+             "points_tenths.boss_swings": 1000,
+             "points_tenths.deaths": 1000,
+             "unresolved_deaths": 0
+            },
+            "text": "Measured values only; unavailable measures are excluded."
+           },
+           "provisional": false,
+           "score": 100.0
+          },
+          "output": {
+           "baseline": "role",
+           "coverage": 1.00,
+           "evidence": {
+            "atMs": [],
+            "counts": {
+             "alive_ms": 6001,
+             "baseline_damage_den": 6001,
+             "baseline_damage_num": 125,
+             "baseline_players": 2,
+             "boss_damage": 110,
+             "measured.boss_damage": 1,
+             "points_tenths.boss_damage": 532
+            },
+            "text": "Measured values only; unavailable measures are excluded."
+           },
+           "provisional": true,
+           "score": 53.2
+          },
+          "preparation": null,
+          "utility": null
+         },
+         "role": "dps",
+         "score": 77.9,
+         "specId": null
+        }
+       },
+       "flags": [
+        "uncalibratedSpec"
+       ],
+       "run": {
+        "coverage": 0.20,
+        "score": 98.9
+       }
+      },
+      "Nonraidoutsider-Example": {
+       "class": null,
+       "deaths": [],
+       "fights": {
+        "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1": {
+         "coverage": 0.26,
+         "flags": [
+          "lowConfidenceFight",
+          "uncalibratedSpec"
+         ],
+         "parts": {
+          "activity": null,
+          "mechanics": {
+           "baseline": null,
+           "coverage": 0.70,
+           "evidence": {
+            "atMs": [],
+            "counts": {
+             "boss_swings_taken": 0,
+             "death_severity_den": 1,
+             "death_severity_num": 0,
+             "measured.avoidable": 0,
+             "measured.boss_swings": 1,
+             "measured.deaths": 1,
+             "owned_deaths": 0,
+             "points_tenths.boss_swings": 1000,
+             "points_tenths.deaths": 1000,
+             "unresolved_deaths": 0
+            },
+            "text": "Measured values only; unavailable measures are excluded."
+           },
+           "provisional": false,
+           "score": 100.0
+          },
+          "output": {
+           "baseline": "role",
+           "coverage": 0.50,
+           "evidence": {
+            "atMs": [],
+            "counts": {
+             "alive_ms": 6001,
+             "baseline_players": 1,
+             "low_health_effective": 0,
+             "measured.healer_individual": 0,
+             "measured.healer_team": 1,
+             "points_tenths.healer_team": 1000,
+             "team_low_health_effective": 0,
+             "unhealed_deaths": 0
+            },
+            "text": "Measured values only; unavailable measures are excluded."
+           },
+           "provisional": true,
+           "score": 100.0
+          },
+          "preparation": null,
+          "utility": null
+         },
+         "role": "healer",
+         "score": 100.0,
+         "specId": null
+        }
+       },
+       "flags": [
+        "uncalibratedSpec"
+       ],
+       "run": {
+        "coverage": 0.01,
+        "score": null
+       }
+      },
+      "Nonraidzero-Example": {
+       "class": null,
+       "deaths": [
+        {
+         "atMs": 6001,
+         "cause": "unresolved",
+         "confidence": "low",
+         "evidence": {
+          "atMs": [
+           5000,
+           6000
+          ],
+          "counts": {},
+          "text": null
+         },
+         "fightId": "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1",
+         "ownerKind": "undecided",
+         "owners": [],
+         "suggestedCause": null
+        }
+       ],
+       "fights": {
+        "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1": {
+         "coverage": 0.17,
+         "flags": [
+          "lowConfidenceFight",
+          "uncalibratedSpec"
+         ],
+         "parts": {
+          "activity": null,
+          "mechanics": {
+           "baseline": null,
+           "coverage": 0.50,
+           "evidence": {
+            "atMs": [],
+            "counts": {
+             "boss_swings_taken": 0,
+             "death_severity_den": 1,
+             "death_severity_num": 0,
+             "measured.avoidable": 0,
+             "measured.deaths": 1,
+             "owned_deaths": 0,
+             "points_tenths.deaths": 1000,
+             "unresolved_deaths": 1
+            },
+            "text": "Measured values only; unavailable measures are excluded."
+           },
+           "provisional": false,
+           "score": 100.0
+          },
+          "output": null,
+          "preparation": null,
+          "utility": null
+         },
+         "role": "tank",
+         "score": 100.0,
+         "specId": null
+        }
+       },
+       "flags": [
+        "uncalibratedSpec"
+       ],
+       "run": {
+        "coverage": 0.00,
+        "score": null
+       }
+      }
+     },
+     "start": {
+      "offsetH": 4,
+      "timeMs": 1770148801000
+     }
+    }
+   }
+  ],
+  "BuildFights": [
+   {
+    "ID": "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862",
+    "Name": "Synthetic Parity Warden",
+    "Boss": true,
+    "Players": [
+     "Player-9999-0AB00001 Nonraidmember-Example",
+     "Player-9999-0AB00002 Nonraidhunter-Example"
+    ],
+    "Owners": {},
+    "Unowned": null,
+    "Roles": {
+     "Player-9999-0AB00001": "tank",
+     "Player-9999-0AB00002": "dps"
+    },
+    "Damage": {
+     "Player-9999-0AB00001": 300,
+     "Player-9999-0AB00002": 200
+    },
+    "Healing": {
+     "Player-9999-0AB00001": 0,
+     "Player-9999-0AB00002": 0
+    }
+   },
+   {
+    "ID": "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1",
+    "Name": "Synthetic Parity Brute",
+    "Boss": false,
+    "Players": [
+     "Player-9999-0AB00001 Nonraidmember-Example",
+     "Player-9999-0AB00002 Nonraidhunter-Example",
+     "Player-9999-0AB00003 Nonraidzero-Example",
+     "Player-9999-0AB00004 Nonraidoutsider-Example"
+    ],
+    "Owners": {
+     "Pet-0-1-99-1-4242-00000AB001": "Player-9999-0AB00002"
+    },
+    "Unowned": null,
+    "Roles": {
+     "Player-9999-0AB00001": "dps",
+     "Player-9999-0AB00002": "dps",
+     "Player-9999-0AB00003": "tank",
+     "Player-9999-0AB00004": "healer"
+    },
+    "Damage": {
+     "Player-9999-0AB00001": 110,
+     "Player-9999-0AB00002": 140,
+     "Player-9999-0AB00003": 120,
+     "Player-9999-0AB00004": 130
+    },
+    "Healing": {
+     "Player-9999-0AB00001": 0,
+     "Player-9999-0AB00002": 0,
+     "Player-9999-0AB00003": 0,
+     "Player-9999-0AB00004": 500
+    }
+   }
+  ],
+  "BuildRosters": [
+   [
+    "Player-9999-0AB00001 Nonraidmember-Example",
+    "Player-9999-0AB00002 Nonraidhunter-Example",
+    "Player-9999-0AB00003 Nonraidzero-Example",
+    "Player-9999-0AB00004 Nonraidoutsider-Example"
+   ]
+  ]
+ },
+ "trashOnly": {
+  "Kind": 0,
+  "StreamPages": [
+   {
+    "Page": {
+     "BrowseError": "",
+     "NightFile": {
+      "Name": "",
+      "Bytes": null
+     },
+     "NoBossNight": "",
+     "SavedNight": "",
+     "SavedPage": "",
+     "SaveError": "",
+     "LocalPageName": "",
+     "NightFileError": "",
+     "Parsed": {
+      "LinesRead": 16,
+      "Parsed": 16,
+      "HeadersSeen": 0,
+      "Skipped": {},
+      "SkippedLayouts": {},
+      "EventCounts": {
+       "SPELL_HEAL": 1,
+       "SPELL_SUMMON": 1,
+       "SWING_DAMAGE_LANDED": 11,
+       "UNIT_DIED": 1,
+       "ZONE_CHANGE": 2
+      },
+      "UnknownEvents": {},
+      "Header": null,
+      "First": {
+       "TimeMs": 1770148800000,
+       "OffsetH": 4
+      },
+      "Last": {
+       "TimeMs": 1770149080000,
+       "OffsetH": 4
+      },
+      "AdvancedOn": 12,
+      "AdvancedOff": 0,
+      "MultiPower": 0,
+      "NameNULBytes": 0,
+      "InvalidUTF8Names": 0,
+      "ReadError": null
+     },
+     "PrepSkipped": {},
+     "Comparison": null,
+     "ComparisonError": "",
+     "OutsideRuns": 0,
+     "MissingPulls": 0,
+     "ClassAmbiguousPlayers": 0,
+     "ClassDisagreements": 0,
+     "TalentRejectedSnapshots": 0,
+     "Deaths": [
+      {
+       "Time": "20:03:26.001",
+       "Fight": "trash",
+       "Player": "Nonraidzero-Example",
+       "KilledBy": "melee",
+       "Cause": "unknown",
+       "Filter": "unknown",
+       "Confidence": "low",
+       "Suggestion": "",
+       "OwnerKind": "undecided",
+       "Owners": null,
+       "Evidence": [
+        1770149005000,
+        1770149006000
+       ]
+      }
+     ],
+     "Wipes": null,
+     "Excluded": 0,
+     "Unmatched": null,
+     "Warnings": [
+      "literal assignment"
+     ],
+     "Title": "Unlisted instance 99",
+     "Date": "3 Feb 2026",
+     "Logger": "Nonraidmember-Example",
+     "Duration": "1m20s",
+     "ConfigVersion": "1.5.0",
+     "LogStatus": "partial",
+     "NonRaidLabel": "Unlisted instance run",
+     "Dungeon": false,
+     "Bosses": 0,
+     "WipePulls": 0,
+     "Kills": 0,
+     "Trash": 1,
+     "PrepPlayers": 0,
+     "Players": 10,
+     "Ranked": null,
+     "Provisional": null,
+     "Unscored": [
+      {
+       "Key": 0,
+       "Name": "Nonraidmember-Example",
+       "Role": "see fights",
+       "Score": "not enough data",
+       "Rank": "",
+       "Coverage": 0,
+       "Fights": [
+        {
+         "Name": "trash",
+         "Outcome": "unknown outcome",
+         "Duration": "6.001s",
+         "Role": "dps",
+         "Score": "not enough data",
+         "Coverage": 0,
+         "Flags": [
+          "lowConfidenceFight",
+          "partialFight",
+          "uncalibratedSpec"
+         ],
+         "Parts": [
+          {
+           "Name": "output",
+           "Weight": "35%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "activity",
+           "Weight": "25%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "mechanics",
+           "Weight": "20%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "utility",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "preparation",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          }
+         ]
+        }
+       ],
+       "NightParts": null,
+       "NightReason": "no scored fights, no part comparison",
+       "Flags": [
+        "lowConfidenceFight",
+        "partialFight",
+        "uncalibratedSpec"
+       ]
+      },
+      {
+       "Key": 1,
+       "Name": "Nonraidhunter-Example",
+       "Role": "see fights",
+       "Score": "not enough data",
+       "Rank": "",
+       "Coverage": 0,
+       "Fights": [
+        {
+         "Name": "trash",
+         "Outcome": "unknown outcome",
+         "Duration": "6.001s",
+         "Role": "dps",
+         "Score": "not enough data",
+         "Coverage": 0,
+         "Flags": [
+          "lowConfidenceFight",
+          "partialFight",
+          "uncalibratedSpec"
+         ],
+         "Parts": [
+          {
+           "Name": "output",
+           "Weight": "35%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "activity",
+           "Weight": "25%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "mechanics",
+           "Weight": "20%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "utility",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "preparation",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          }
+         ]
+        }
+       ],
+       "NightParts": null,
+       "NightReason": "no scored fights, no part comparison",
+       "Flags": [
+        "lowConfidenceFight",
+        "partialFight",
+        "uncalibratedSpec"
+       ]
+      },
+      {
+       "Key": 2,
+       "Name": "Nonraidzero-Example",
+       "Role": "see fights",
+       "Score": "not enough data",
+       "Rank": "",
+       "Coverage": 0,
+       "Fights": [
+        {
+         "Name": "trash",
+         "Outcome": "unknown outcome",
+         "Duration": "6.001s",
+         "Role": "tank",
+         "Score": "not enough data",
+         "Coverage": 0,
+         "Flags": [
+          "lowConfidenceFight",
+          "partialFight",
+          "uncalibratedSpec"
+         ],
+         "Parts": [
+          {
+           "Name": "output",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "activity",
+           "Weight": "20%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "mechanics",
+           "Weight": "35%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "utility",
+           "Weight": "25%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "preparation",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          }
+         ]
+        }
+       ],
+       "NightParts": null,
+       "NightReason": "no scored fights, no part comparison",
+       "Flags": [
+        "lowConfidenceFight",
+        "partialFight",
+        "uncalibratedSpec"
+       ]
+      },
+      {
+       "Key": 3,
+       "Name": "Nonraidoutsider-Example",
+       "Role": "see fights",
+       "Score": "not enough data",
+       "Rank": "",
+       "Coverage": 0,
+       "Fights": [
+        {
+         "Name": "trash",
+         "Outcome": "unknown outcome",
+         "Duration": "6.001s",
+         "Role": "healer",
+         "Score": "not enough data",
+         "Coverage": 0,
+         "Flags": [
+          "lowConfidenceFight",
+          "partialFight",
+          "uncalibratedSpec"
+         ],
+         "Parts": [
+          {
+           "Name": "output",
+           "Weight": "25%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "activity",
+           "Weight": "25%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "mechanics",
+           "Weight": "20%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "utility",
+           "Weight": "20%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "preparation",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          }
+         ]
+        }
+       ],
+       "NightParts": null,
+       "NightReason": "no scored fights, no part comparison",
+       "Flags": [
+        "lowConfidenceFight",
+        "partialFight",
+        "uncalibratedSpec"
+       ]
+      },
+      {
+       "Key": 4,
+       "Name": "NonraidpartyA-Example",
+       "Role": "see fights",
+       "Score": "not enough data",
+       "Rank": "",
+       "Coverage": 0,
+       "Fights": [
+        {
+         "Name": "trash",
+         "Outcome": "unknown outcome",
+         "Duration": "6.001s",
+         "Role": "dps",
+         "Score": "not enough data",
+         "Coverage": 0,
+         "Flags": [
+          "lowConfidenceFight",
+          "partialFight",
+          "uncalibratedSpec"
+         ],
+         "Parts": [
+          {
+           "Name": "output",
+           "Weight": "35%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "activity",
+           "Weight": "25%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "mechanics",
+           "Weight": "20%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "utility",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "preparation",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          }
+         ]
+        }
+       ],
+       "NightParts": null,
+       "NightReason": "no scored fights, no part comparison",
+       "Flags": [
+        "lowConfidenceFight",
+        "partialFight",
+        "uncalibratedSpec"
+       ]
+      },
+      {
+       "Key": 5,
+       "Name": "NonraidpartyB-Example",
+       "Role": "see fights",
+       "Score": "not enough data",
+       "Rank": "",
+       "Coverage": 0,
+       "Fights": [
+        {
+         "Name": "trash",
+         "Outcome": "unknown outcome",
+         "Duration": "6.001s",
+         "Role": "dps",
+         "Score": "not enough data",
+         "Coverage": 0,
+         "Flags": [
+          "lowConfidenceFight",
+          "partialFight",
+          "uncalibratedSpec"
+         ],
+         "Parts": [
+          {
+           "Name": "output",
+           "Weight": "35%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "activity",
+           "Weight": "25%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "mechanics",
+           "Weight": "20%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "utility",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "preparation",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          }
+         ]
+        }
+       ],
+       "NightParts": null,
+       "NightReason": "no scored fights, no part comparison",
+       "Flags": [
+        "lowConfidenceFight",
+        "partialFight",
+        "uncalibratedSpec"
+       ]
+      },
+      {
+       "Key": 6,
+       "Name": "NonraidpartyC-Example",
+       "Role": "see fights",
+       "Score": "not enough data",
+       "Rank": "",
+       "Coverage": 0,
+       "Fights": [
+        {
+         "Name": "trash",
+         "Outcome": "unknown outcome",
+         "Duration": "6.001s",
+         "Role": "dps",
+         "Score": "not enough data",
+         "Coverage": 0,
+         "Flags": [
+          "lowConfidenceFight",
+          "partialFight",
+          "uncalibratedSpec"
+         ],
+         "Parts": [
+          {
+           "Name": "output",
+           "Weight": "35%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "activity",
+           "Weight": "25%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "mechanics",
+           "Weight": "20%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "utility",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "preparation",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          }
+         ]
+        }
+       ],
+       "NightParts": null,
+       "NightReason": "no scored fights, no part comparison",
+       "Flags": [
+        "lowConfidenceFight",
+        "partialFight",
+        "uncalibratedSpec"
+       ]
+      },
+      {
+       "Key": 7,
+       "Name": "NonraidpartyD-Example",
+       "Role": "see fights",
+       "Score": "not enough data",
+       "Rank": "",
+       "Coverage": 0,
+       "Fights": [
+        {
+         "Name": "trash",
+         "Outcome": "unknown outcome",
+         "Duration": "6.001s",
+         "Role": "dps",
+         "Score": "not enough data",
+         "Coverage": 0,
+         "Flags": [
+          "lowConfidenceFight",
+          "partialFight",
+          "uncalibratedSpec"
+         ],
+         "Parts": [
+          {
+           "Name": "output",
+           "Weight": "35%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "activity",
+           "Weight": "25%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "mechanics",
+           "Weight": "20%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "utility",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "preparation",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          }
+         ]
+        }
+       ],
+       "NightParts": null,
+       "NightReason": "no scored fights, no part comparison",
+       "Flags": [
+        "lowConfidenceFight",
+        "partialFight",
+        "uncalibratedSpec"
+       ]
+      },
+      {
+       "Key": 8,
+       "Name": "NonraidpartyE-Example",
+       "Role": "see fights",
+       "Score": "not enough data",
+       "Rank": "",
+       "Coverage": 0,
+       "Fights": [
+        {
+         "Name": "trash",
+         "Outcome": "unknown outcome",
+         "Duration": "6.001s",
+         "Role": "dps",
+         "Score": "not enough data",
+         "Coverage": 0,
+         "Flags": [
+          "lowConfidenceFight",
+          "partialFight",
+          "uncalibratedSpec"
+         ],
+         "Parts": [
+          {
+           "Name": "output",
+           "Weight": "35%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "activity",
+           "Weight": "25%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "mechanics",
+           "Weight": "20%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "utility",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "preparation",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          }
+         ]
+        }
+       ],
+       "NightParts": null,
+       "NightReason": "no scored fights, no part comparison",
+       "Flags": [
+        "lowConfidenceFight",
+        "partialFight",
+        "uncalibratedSpec"
+       ]
+      },
+      {
+       "Key": 9,
+       "Name": "NonraidpartyF-Example",
+       "Role": "see fights",
+       "Score": "not enough data",
+       "Rank": "",
+       "Coverage": 0,
+       "Fights": [
+        {
+         "Name": "trash",
+         "Outcome": "unknown outcome",
+         "Duration": "6.001s",
+         "Role": "dps",
+         "Score": "not enough data",
+         "Coverage": 0,
+         "Flags": [
+          "lowConfidenceFight",
+          "partialFight",
+          "uncalibratedSpec"
+         ],
+         "Parts": [
+          {
+           "Name": "output",
+           "Weight": "35%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "activity",
+           "Weight": "25%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "mechanics",
+           "Weight": "20%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "utility",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "preparation",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          }
+         ]
+        }
+       ],
+       "NightParts": null,
+       "NightReason": "no scored fights, no part comparison",
+       "Flags": [
+        "lowConfidenceFight",
+        "partialFight",
+        "uncalibratedSpec"
+       ]
+      }
+     ]
+    },
+    "NightFile": null
+   }
+  ],
+  "BuildPages": [
+   {
+    "Page": {
+     "BrowseError": "",
+     "NightFile": {
+      "Name": "",
+      "Bytes": null
+     },
+     "NoBossNight": "",
+     "SavedNight": "",
+     "SavedPage": "",
+     "SaveError": "",
+     "LocalPageName": "",
+     "NightFileError": "",
+     "Parsed": {
+      "LinesRead": 16,
+      "Parsed": 16,
+      "HeadersSeen": 0,
+      "Skipped": {},
+      "SkippedLayouts": {},
+      "EventCounts": {
+       "SPELL_HEAL": 1,
+       "SPELL_SUMMON": 1,
+       "SWING_DAMAGE_LANDED": 11,
+       "UNIT_DIED": 1,
+       "ZONE_CHANGE": 2
+      },
+      "UnknownEvents": {},
+      "Header": null,
+      "First": {
+       "TimeMs": 1770148800000,
+       "OffsetH": 4
+      },
+      "Last": {
+       "TimeMs": 1770149080000,
+       "OffsetH": 4
+      },
+      "AdvancedOn": 12,
+      "AdvancedOff": 0,
+      "MultiPower": 0,
+      "NameNULBytes": 0,
+      "InvalidUTF8Names": 0,
+      "ReadError": null
+     },
+     "PrepSkipped": {},
+     "Comparison": null,
+     "ComparisonError": "",
+     "OutsideRuns": 0,
+     "MissingPulls": 0,
+     "ClassAmbiguousPlayers": 0,
+     "ClassDisagreements": 0,
+     "TalentRejectedSnapshots": 0,
+     "Deaths": [
+      {
+       "Time": "20:03:26.001",
+       "Fight": "trash",
+       "Player": "Nonraidzero-Example",
+       "KilledBy": "melee",
+       "Cause": "unknown",
+       "Filter": "unknown",
+       "Confidence": "low",
+       "Suggestion": "",
+       "OwnerKind": "undecided",
+       "Owners": null,
+       "Evidence": [
+        1770149005000,
+        1770149006000
+       ]
+      }
+     ],
+     "Wipes": null,
+     "Excluded": 0,
+     "Unmatched": null,
+     "Warnings": [
+      "literal assignment"
+     ],
+     "Title": "Unlisted instance 99",
+     "Date": "3 Feb 2026",
+     "Logger": "Nonraidmember-Example",
+     "Duration": "1m20s",
+     "ConfigVersion": "1.5.0",
+     "LogStatus": "partial",
+     "NonRaidLabel": "Unlisted instance run",
+     "Dungeon": false,
+     "Bosses": 0,
+     "WipePulls": 0,
+     "Kills": 0,
+     "Trash": 1,
+     "PrepPlayers": 0,
+     "Players": 10,
+     "Ranked": null,
+     "Provisional": null,
+     "Unscored": [
+      {
+       "Key": 0,
+       "Name": "Nonraidmember-Example",
+       "Role": "see fights",
+       "Score": "not enough data",
+       "Rank": "",
+       "Coverage": 0,
+       "Fights": [
+        {
+         "Name": "trash",
+         "Outcome": "unknown outcome",
+         "Duration": "6.001s",
+         "Role": "dps",
+         "Score": "not enough data",
+         "Coverage": 0,
+         "Flags": [
+          "lowConfidenceFight",
+          "partialFight",
+          "uncalibratedSpec"
+         ],
+         "Parts": [
+          {
+           "Name": "output",
+           "Weight": "35%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "activity",
+           "Weight": "25%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "mechanics",
+           "Weight": "20%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "utility",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "preparation",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          }
+         ]
+        }
+       ],
+       "NightParts": null,
+       "NightReason": "no scored fights, no part comparison",
+       "Flags": [
+        "lowConfidenceFight",
+        "partialFight",
+        "uncalibratedSpec"
+       ]
+      },
+      {
+       "Key": 1,
+       "Name": "Nonraidhunter-Example",
+       "Role": "see fights",
+       "Score": "not enough data",
+       "Rank": "",
+       "Coverage": 0,
+       "Fights": [
+        {
+         "Name": "trash",
+         "Outcome": "unknown outcome",
+         "Duration": "6.001s",
+         "Role": "dps",
+         "Score": "not enough data",
+         "Coverage": 0,
+         "Flags": [
+          "lowConfidenceFight",
+          "partialFight",
+          "uncalibratedSpec"
+         ],
+         "Parts": [
+          {
+           "Name": "output",
+           "Weight": "35%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "activity",
+           "Weight": "25%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "mechanics",
+           "Weight": "20%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "utility",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "preparation",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          }
+         ]
+        }
+       ],
+       "NightParts": null,
+       "NightReason": "no scored fights, no part comparison",
+       "Flags": [
+        "lowConfidenceFight",
+        "partialFight",
+        "uncalibratedSpec"
+       ]
+      },
+      {
+       "Key": 2,
+       "Name": "Nonraidzero-Example",
+       "Role": "see fights",
+       "Score": "not enough data",
+       "Rank": "",
+       "Coverage": 0,
+       "Fights": [
+        {
+         "Name": "trash",
+         "Outcome": "unknown outcome",
+         "Duration": "6.001s",
+         "Role": "tank",
+         "Score": "not enough data",
+         "Coverage": 0,
+         "Flags": [
+          "lowConfidenceFight",
+          "partialFight",
+          "uncalibratedSpec"
+         ],
+         "Parts": [
+          {
+           "Name": "output",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "activity",
+           "Weight": "20%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "mechanics",
+           "Weight": "35%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "utility",
+           "Weight": "25%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "preparation",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          }
+         ]
+        }
+       ],
+       "NightParts": null,
+       "NightReason": "no scored fights, no part comparison",
+       "Flags": [
+        "lowConfidenceFight",
+        "partialFight",
+        "uncalibratedSpec"
+       ]
+      },
+      {
+       "Key": 3,
+       "Name": "Nonraidoutsider-Example",
+       "Role": "see fights",
+       "Score": "not enough data",
+       "Rank": "",
+       "Coverage": 0,
+       "Fights": [
+        {
+         "Name": "trash",
+         "Outcome": "unknown outcome",
+         "Duration": "6.001s",
+         "Role": "healer",
+         "Score": "not enough data",
+         "Coverage": 0,
+         "Flags": [
+          "lowConfidenceFight",
+          "partialFight",
+          "uncalibratedSpec"
+         ],
+         "Parts": [
+          {
+           "Name": "output",
+           "Weight": "25%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "activity",
+           "Weight": "25%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "mechanics",
+           "Weight": "20%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "utility",
+           "Weight": "20%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "preparation",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          }
+         ]
+        }
+       ],
+       "NightParts": null,
+       "NightReason": "no scored fights, no part comparison",
+       "Flags": [
+        "lowConfidenceFight",
+        "partialFight",
+        "uncalibratedSpec"
+       ]
+      },
+      {
+       "Key": 4,
+       "Name": "NonraidpartyA-Example",
+       "Role": "see fights",
+       "Score": "not enough data",
+       "Rank": "",
+       "Coverage": 0,
+       "Fights": [
+        {
+         "Name": "trash",
+         "Outcome": "unknown outcome",
+         "Duration": "6.001s",
+         "Role": "dps",
+         "Score": "not enough data",
+         "Coverage": 0,
+         "Flags": [
+          "lowConfidenceFight",
+          "partialFight",
+          "uncalibratedSpec"
+         ],
+         "Parts": [
+          {
+           "Name": "output",
+           "Weight": "35%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "activity",
+           "Weight": "25%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "mechanics",
+           "Weight": "20%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "utility",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "preparation",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          }
+         ]
+        }
+       ],
+       "NightParts": null,
+       "NightReason": "no scored fights, no part comparison",
+       "Flags": [
+        "lowConfidenceFight",
+        "partialFight",
+        "uncalibratedSpec"
+       ]
+      },
+      {
+       "Key": 5,
+       "Name": "NonraidpartyB-Example",
+       "Role": "see fights",
+       "Score": "not enough data",
+       "Rank": "",
+       "Coverage": 0,
+       "Fights": [
+        {
+         "Name": "trash",
+         "Outcome": "unknown outcome",
+         "Duration": "6.001s",
+         "Role": "dps",
+         "Score": "not enough data",
+         "Coverage": 0,
+         "Flags": [
+          "lowConfidenceFight",
+          "partialFight",
+          "uncalibratedSpec"
+         ],
+         "Parts": [
+          {
+           "Name": "output",
+           "Weight": "35%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "activity",
+           "Weight": "25%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "mechanics",
+           "Weight": "20%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "utility",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "preparation",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          }
+         ]
+        }
+       ],
+       "NightParts": null,
+       "NightReason": "no scored fights, no part comparison",
+       "Flags": [
+        "lowConfidenceFight",
+        "partialFight",
+        "uncalibratedSpec"
+       ]
+      },
+      {
+       "Key": 6,
+       "Name": "NonraidpartyC-Example",
+       "Role": "see fights",
+       "Score": "not enough data",
+       "Rank": "",
+       "Coverage": 0,
+       "Fights": [
+        {
+         "Name": "trash",
+         "Outcome": "unknown outcome",
+         "Duration": "6.001s",
+         "Role": "dps",
+         "Score": "not enough data",
+         "Coverage": 0,
+         "Flags": [
+          "lowConfidenceFight",
+          "partialFight",
+          "uncalibratedSpec"
+         ],
+         "Parts": [
+          {
+           "Name": "output",
+           "Weight": "35%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "activity",
+           "Weight": "25%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "mechanics",
+           "Weight": "20%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "utility",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "preparation",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          }
+         ]
+        }
+       ],
+       "NightParts": null,
+       "NightReason": "no scored fights, no part comparison",
+       "Flags": [
+        "lowConfidenceFight",
+        "partialFight",
+        "uncalibratedSpec"
+       ]
+      },
+      {
+       "Key": 7,
+       "Name": "NonraidpartyD-Example",
+       "Role": "see fights",
+       "Score": "not enough data",
+       "Rank": "",
+       "Coverage": 0,
+       "Fights": [
+        {
+         "Name": "trash",
+         "Outcome": "unknown outcome",
+         "Duration": "6.001s",
+         "Role": "dps",
+         "Score": "not enough data",
+         "Coverage": 0,
+         "Flags": [
+          "lowConfidenceFight",
+          "partialFight",
+          "uncalibratedSpec"
+         ],
+         "Parts": [
+          {
+           "Name": "output",
+           "Weight": "35%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "activity",
+           "Weight": "25%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "mechanics",
+           "Weight": "20%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "utility",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "preparation",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          }
+         ]
+        }
+       ],
+       "NightParts": null,
+       "NightReason": "no scored fights, no part comparison",
+       "Flags": [
+        "lowConfidenceFight",
+        "partialFight",
+        "uncalibratedSpec"
+       ]
+      },
+      {
+       "Key": 8,
+       "Name": "NonraidpartyE-Example",
+       "Role": "see fights",
+       "Score": "not enough data",
+       "Rank": "",
+       "Coverage": 0,
+       "Fights": [
+        {
+         "Name": "trash",
+         "Outcome": "unknown outcome",
+         "Duration": "6.001s",
+         "Role": "dps",
+         "Score": "not enough data",
+         "Coverage": 0,
+         "Flags": [
+          "lowConfidenceFight",
+          "partialFight",
+          "uncalibratedSpec"
+         ],
+         "Parts": [
+          {
+           "Name": "output",
+           "Weight": "35%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "activity",
+           "Weight": "25%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "mechanics",
+           "Weight": "20%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "utility",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "preparation",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          }
+         ]
+        }
+       ],
+       "NightParts": null,
+       "NightReason": "no scored fights, no part comparison",
+       "Flags": [
+        "lowConfidenceFight",
+        "partialFight",
+        "uncalibratedSpec"
+       ]
+      },
+      {
+       "Key": 9,
+       "Name": "NonraidpartyF-Example",
+       "Role": "see fights",
+       "Score": "not enough data",
+       "Rank": "",
+       "Coverage": 0,
+       "Fights": [
+        {
+         "Name": "trash",
+         "Outcome": "unknown outcome",
+         "Duration": "6.001s",
+         "Role": "dps",
+         "Score": "not enough data",
+         "Coverage": 0,
+         "Flags": [
+          "lowConfidenceFight",
+          "partialFight",
+          "uncalibratedSpec"
+         ],
+         "Parts": [
+          {
+           "Name": "output",
+           "Weight": "35%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "activity",
+           "Weight": "25%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "mechanics",
+           "Weight": "20%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "utility",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "preparation",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          }
+         ]
+        }
+       ],
+       "NightParts": null,
+       "NightReason": "no scored fights, no part comparison",
+       "Flags": [
+        "lowConfidenceFight",
+        "partialFight",
+        "uncalibratedSpec"
+       ]
+      }
+     ]
+    },
+    "NightFile": null
+   }
+  ],
+  "BuildFights": [
+   {
+    "ID": "start:1",
+    "Name": "Synthetic Parity Brute",
+    "Boss": false,
+    "Players": [
+     "Player-9999-0AB00001 Nonraidmember-Example",
+     "Player-9999-0AB00002 Nonraidhunter-Example",
+     "Player-9999-0AB00003 Nonraidzero-Example",
+     "Player-9999-0AB00004 Nonraidoutsider-Example",
+     "Player-9999-0AB00010 NonraidpartyA-Example",
+     "Player-9999-0AB00011 NonraidpartyB-Example",
+     "Player-9999-0AB00012 NonraidpartyC-Example",
+     "Player-9999-0AB00013 NonraidpartyD-Example",
+     "Player-9999-0AB00014 NonraidpartyE-Example",
+     "Player-9999-0AB00015 NonraidpartyF-Example"
+    ],
+    "Owners": {
+     "Pet-0-1-99-1-4242-00000AB001": "Player-9999-0AB00002"
+    },
+    "Unowned": null,
+    "Roles": {
+     "Player-9999-0AB00001": "dps",
+     "Player-9999-0AB00002": "dps",
+     "Player-9999-0AB00003": "tank",
+     "Player-9999-0AB00004": "healer",
+     "Player-9999-0AB00010": "dps",
+     "Player-9999-0AB00011": "dps",
+     "Player-9999-0AB00012": "dps",
+     "Player-9999-0AB00013": "dps",
+     "Player-9999-0AB00014": "dps",
+     "Player-9999-0AB00015": "dps"
+    },
+    "Damage": {
+     "Player-9999-0AB00001": 110,
+     "Player-9999-0AB00002": 140,
+     "Player-9999-0AB00003": 120,
+     "Player-9999-0AB00004": 130,
+     "Player-9999-0AB00010": 110,
+     "Player-9999-0AB00011": 110,
+     "Player-9999-0AB00012": 110,
+     "Player-9999-0AB00013": 110,
+     "Player-9999-0AB00014": 110,
+     "Player-9999-0AB00015": 110
+    },
+    "Healing": {
+     "Player-9999-0AB00001": 0,
+     "Player-9999-0AB00002": 0,
+     "Player-9999-0AB00003": 0,
+     "Player-9999-0AB00004": 500,
+     "Player-9999-0AB00010": 0,
+     "Player-9999-0AB00011": 0,
+     "Player-9999-0AB00012": 0,
+     "Player-9999-0AB00013": 0,
+     "Player-9999-0AB00014": 0,
+     "Player-9999-0AB00015": 0
+    }
+   }
+  ],
+  "BuildRosters": [
+   [
+    "Player-9999-0AB00001 Nonraidmember-Example",
+    "Player-9999-0AB00002 Nonraidhunter-Example",
+    "Player-9999-0AB00003 Nonraidzero-Example",
+    "Player-9999-0AB00004 Nonraidoutsider-Example",
+    "Player-9999-0AB00010 NonraidpartyA-Example",
+    "Player-9999-0AB00011 NonraidpartyB-Example",
+    "Player-9999-0AB00012 NonraidpartyC-Example",
+    "Player-9999-0AB00013 NonraidpartyD-Example",
+    "Player-9999-0AB00014 NonraidpartyE-Example",
+    "Player-9999-0AB00015 NonraidpartyF-Example"
+   ]
+  ]
+ }
+}
