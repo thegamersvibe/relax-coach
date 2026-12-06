@@ -187,7 +187,9 @@ slots are cleared so its buffers are not retained) and logs only the kind and a
 fixed reason. Base parts and other writers remain uploadable;
 no raw error, identity or payload is logged.
 
-**All newly written packs use format 2**, including the browse/fight payloads.
+**Format 2 is the default** (`Input.FormatVersion` 0 or 2), including the
+browse/fight payloads. An explicit `FormatVersion: 1` still writes a legacy
+format-1 pack; registered writers are then not called and no extra is emitted.
 No emitted extras produces `extras: []`, including registered writers returning no
 objects. Adding extras leaves base JSON and gzip byte-identical to the no-extras
 format-2 pack. Site format 2 must be deployed before any new pack is uploaded;
@@ -201,7 +203,12 @@ Descriptors contain exactly `kind`, nullable `fightId`, `seq`, `sha256`, `bytes`
 Payload `kind` is required; optional payload `fightId` and `seq` must agree.
 Payload `seq` accepts every Go integer kind (including named integer types),
 compares numerically, then encodes a normalized integer in a detached map.
-Floats, strings, decimals and unsafe/negative sequences refuse with `ErrBinding`.
+A payload `fightId` or `seq` that disagrees with its descriptor (including float,
+string, decimal and unsafe/negative sequences) drops that writer's whole batch,
+exactly like a Write error: one fixed log line, and `Registry.Encode` returns the
+base pack plus the other extras with `err == nil`. The binding error stays inside
+the dropped batch; `Encode` returns `ErrBinding` only for base input that does
+not match the night file (including a `LoadFight` replay of a different fight).
 `Extra`, `Night` and `ExtraObject` signatures are unchanged.
 For exact fractional coordinates use `result.FixedDecimal{Value: 5, Scale: 10}`
 for `0.5`, or signed hundredths with `Scale: 100`. Ordinary floats are rejected;

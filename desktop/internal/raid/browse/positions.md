@@ -8,8 +8,13 @@ One seq-0 object is written per fight with usable positions. The unchanged
 synthetic 60-track movement on that fixture (40 players and 20 foes).
 
 - `InfoUnit`, never source/target guessing, determines the coordinate owner.
-- Model coordinates and origin are hundredths of yards. `xy`, `bounds` and
-  death x/y are signed integer offsets from origin, at `unit: 0.5` yards.
+- Units. Model `X`/`Y` are signed integers in hundredths of a yard. The wire
+  `origin` is `[x, y]` in yards, written as an exact decimal: the model value
+  divided by 100 (model X=10025 is wire `100.25`). `xy`, `bounds` and death
+  x/y are signed integers counting half-yard steps from `origin`: yards =
+  value × `unit`, and `unit` is always `0.5`. Each offset is the model delta
+  divided by 50, rounded to nearest with ties away from zero (at most 0.25 yd
+  error per axis).
 - Each second keeps its last positioned event. `from` is the first observed
   second; `gaps` contains absolute step indexes. Unobserved seconds after `from`
   repeat the last value. No sample is invented before the first observation.
@@ -39,7 +44,9 @@ synthetic 60-track movement on that fixture (40 players and 20 foes).
   If eligible positions existed but clipping leaves none, the writer returns an
   error to the shared dispatcher in `extras.go`. Only that
   optional writer batch is omitted, with a fixed log line; the base pack and
-  other extras remain uploadable. Format 2 is emitted even without extras.
+  other extras remain uploadable. Format 2 is the default (`FormatVersion` 0
+  or 2) and is written even without extras. An explicit `FormatVersion: 1`
+  writes a legacy format-1 pack: no writer is called and no extra is emitted.
 
 ## Upstream limitation: facing
 
