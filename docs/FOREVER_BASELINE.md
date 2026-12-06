@@ -1,0 +1,151 @@
+# Optional Forever Logs output baseline (1.9.4)
+
+DEC-41 / W-BASELINE Version 2 authorizes a private, dated per-boss/per-profile
+median from [foreverlogs.gg](https://foreverlogs.gg). It supersedes the older
+`specs.json` calibration note's “only observed runtime baselines” restriction
+**only when a usable external cell is actually applied**. Profile identity
+alone still does not establish calibration. No live network requests, API key,
+weekly refresh or guild-history takeover are part of this release.
+
+## Deployment and privacy
+
+The public repository and executable contain **no real Statistics snapshot**.
+The only checked-in example is
+`desktop/internal/raid/cfg/testdata/baseline-forever-synthetic.json`; every value
+is invented. Never place the real snapshot in a tracked path. The basename
+`baseline-forever.json` is ignored, and the rule-copy generator excludes it.
+
+Normal rules remain embedded and immutable. At startup the desktop optionally
+loads exactly one file:
+
+1. `RELAX_RAID_BASELINE_PATH`, if set (an explicit private file path), otherwise
+2. `rules/raid/baseline-forever.json` next to `RelaxCoach.exe`, **not** relative
+   to the current working directory.
+
+Missing file means the previous scoring behavior. Other read errors or malformed
+content refuse the configuration with `cfg.ErrForeverBaseline`, naming the file.
+The first success/error is cached; replace the file and restart to change it.
+The override cannot replace scoring, talent, encounter or other embedded rules.
+The plain `cfg.Load`/`cfg.LoadFS` API also reads the optional basename at the
+root of the selected rules directory/filesystem.
+
+### Private guild bundle
+
+```sh
+python scripts/build_guild_bundle.py --exe dist/RelaxCoach.exe \
+  --forever-baseline "$PRIVATE_FOREVER_SNAPSHOT"
+```
+
+The argument is optional and defaults to absent. Its source must be an existing
+regular file **outside the repository**; symlinks are refused by the existing
+bundle input checks. The builder copies only this file to
+`rules/raid/baseline-forever.json` inside the private archive and includes its
+size and SHA-256 in the manifest. A rebuild without the argument removes any
+previous private payload from the generated package. It never copies a source
+snapshot into `rules/raid/` or the embedded rules directory.
+
+Use the supplied **manual** `Install-RelaxCoach.ps1` for this private archive.
+It accepts only that exact new payload name, installs it beside the application,
+and uses the existing backed-up, checksum-verified, rollback-aware file slot.
+Installing an ordinary bundle leaves an already installed optional snapshot
+alone. To disable it, remove that private file (and unset the path override)
+and restart. The normal in-app addon updater's allowlist is deliberately
+unchanged: it refuses the optional private archive; do not advertise that
+archive to the public updater/release feed. Public builds omit the argument.
+Native PowerShell installation/rollback still requires Windows acceptance.
+
+## Snapshot schema and policy
+
+The strict loader uses the existing duplicate-key, case-sensitive field,
+required-shape, UTF-8 and Unicode-escape guards, not a permissive JSON reader.
+Unknown fields at every depth, missing required fields, wrong scalar types,
+invalid dates, negative medians/counts, unknown non-null profile IDs, mismatched
+classes, duplicate mapped cells and unknown bosses are refused. Null profiles
+and null encounter IDs explicitly mean no mapping. p75 is retained/validated
+but does not affect scoring. Zero-median cells are valid data but unusable as a
+divisor and fall back to role scoring.
+
+The schema-1 manual export has `version` (`YYYY-MM-DD.N`), a `source` object,
+`bosses`, and `cells`. Source records `name`, `url`, `fetchedUtc`, `how`, `filters`,
+`terms`, and `unknown`; filters record phase, phaseName, location, difficulty,
+bracket and damageMode. Only standard damage mode is supported. Boss records
+hold bossId, name, kills and nullable encounterId. Cells hold bossId, metric,
+class, spec, nullable profile, median, p75 and entries. The fixture is the exact
+machine-readable example.
+
+**Raw export discrepancy:** the supplied manual export's `source.fetchedUtc`
+is a date, not a timestamp, and it has no build. Optional top-level `date` must
+be `YYYY-MM-DD` and equal that source date; if absent it is derived from the
+validated source date. Optional `build` is `major.minor.patch.build`; absent
+means unknown, never a guess from the log or talent catalogue. Explicit empty
+or null values are refused. Both forms use the same strict loader.
+
+`scoring.json.forever_baseline` holds the default `min_entries: 15` and
+`excluded_encounters: [3063]`. An optional positive snapshot `min_entries`
+overrides the default. Older rule sets without the policy still load when the
+snapshot is absent; they refuse a supplied external snapshot until configured.
+
+## Scoring
+
+- Use the fight's resolved `Specs[playerID]`, never a night-wide consensus.
+- Map encounter ID through `bosses`, then profile through `cells`.
+- DPS and tank roles use `dps`; healers use `hps`.
+- A usable cell at the configured entry threshold replaces the **entire output
+  part** with compared-per-second / cell median through the existing
+  `ratio_points` curve and rounding. Healer output on this path is HPS, not the
+  legacy low-health/team-share measure. Other parts/role inference are unchanged.
+- A cell applies only to a measured output. Only that row clears
+  `uncalibratedSpec`. The entry count is not a peer count.
+- Unknown specs, null profiles (including Justicar and Gladiator), missing/thin
+  cells, excluded combined encounter 3063, and Hyjal encounters absent from the
+  snapshot retain the existing role method. Gyth/Rend are not split here.
+- Partial/unobserved fights keep the existing unmeasured behavior. A tank can
+  receive an external output measure without acquiring a peer-based night rank;
+  the existing ranking/coverage rules remain unchanged.
+
+The separate external comparison includes the opening event, ends at the mapped
+boss's real death **line** (including the killing hit, excluding later lines at
+the same timestamp), removes overkill, credits pets to their player owner,
+excludes friendly targets, and counts standard damage to adds as well as the
+boss. Healing removes overheal and never adds absorbs. Only the landed swing
+stream contributes. The denominator is whole fight length, not alive time. If
+there is no boss death line, a complete encounter uses its logged duration.
+These rules do not change the existing role output, browsing totals or other
+parts. Counting the opening event intentionally differs from Forever Logs.
+
+## Night/pack reader contract
+
+`model.Part.Baseline` carries `external:forever-logs:YYYY-MM-DD` when applied,
+otherwise the existing role value (unmeasured parts remain null). The new model
+field is `BaselineEntries` (`model.Opt`); the JSON name is **`baselineEntries`**,
+a positive integer present only for an applied external cell.
+
+The existing night part `baseline` is always serialized. New night
+`baselineEntries` is gated by **`result.Input.IncludeSpecs`**. Format-2 browse
+fight player rows carry `outputBaseline` and optional `baselineEntries` behind
+**`browse.Input.IncludeSpecs`**, the same gate as #95's spec fields. Set both
+inputs consistently after reader readiness; no production caller enables them
+here. An unmeasured output stays null in the night file and has neither
+`outputBaseline` nor `baselineEntries` on its browse player row. Format 1 and
+flag-off browse output have no new fields. This branch has
+no `IncludeCoverageDetail`; that parallel lane's pattern is the precedent,
+not a separate baseline flag.
+
+The site reader/card lane must accept the dated baseline string and optional
+count, then display **“Source: foreverlogs.gg, <date>”** with a visible link to
+https://foreverlogs.gg and the entry count. Ship that reader before enabling the
+new fields or distributing an enabled private snapshot. This repository does
+not implement the site reader/UI.
+
+## Regression evidence
+
+Tests cover the 15/14 boundary, configurable threshold, unknown/null specs,
+missing cells/file, zero median, combined encounter exclusion, Hyjal fallback,
+healer HPS, tank DPS, per-fight respec, row-local warning, N0 counting and
+non-output invariance. Loader tests cover strict schema and detached snapshots;
+runtime tests cover exe-relative/private-path selection and cached errors.
+Night/pack tests cover attribution/count projection and reader gates. Existing
+R10/night/browse goldens are not regenerated: they prove absent-file behavior
+is byte-identical. Packaging tests use synthetic data outside their fixture
+repository and exercise the real CLI. Real-log evidence stays private and is
+reported only as counts, pseudonyms and score-delta ranges.

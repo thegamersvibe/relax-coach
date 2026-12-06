@@ -1,0 +1,248 @@
+package cfg
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"math"
+	"reflect"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+)
+
+// ForeverPolicy is optional for older rule sets; without it no external file
+// may be applied. Encounter exclusions are data, not compiled encounter IDs.
+type ForeverPolicy struct {
+	MinEntries         int     `json:"min_entries"`
+	ExcludedEncounters []int64 `json:"excluded_encounters"`
+}
+
+// ErrForeverBaseline identifies a refused optional snapshot; only absence is benign.
+var ErrForeverBaseline = errors.New("baseline-forever.json")
+
+// ForeverBaseline is a private, dated Statistics snapshot, never an embedded rule.
+// Early manual exports carry their date in source.fetchedUtc and omit build.
+// An omitted build remains unknown; it is not inferred from the combat log.
+type ForeverBaseline struct {
+	Schema     int           `json:"schema"`
+	Version    string        `json:"version"`
+	Source     ForeverSource `json:"source"`
+	Date       string        `json:"date,omitempty"`
+	Build      string        `json:"build,omitempty"`
+	MinEntries int           `json:"min_entries,omitempty"`
+	Bosses     []ForeverBoss `json:"bosses"`
+	Cells      []ForeverCell `json:"cells"`
+}
+type ForeverSource struct {
+	Name       string         `json:"name"`
+	URL        string         `json:"url"`
+	FetchedUTC string         `json:"fetchedUtc"`
+	How        string         `json:"how"`
+	Filters    ForeverFilters `json:"filters"`
+	Terms      string         `json:"terms"`
+	Unknown    []string       `json:"unknown"`
+}
+type ForeverFilters struct {
+	Phase      int    `json:"phase"`
+	PhaseName  string `json:"phaseName"`
+	Location   string `json:"location"`
+	Difficulty string `json:"difficulty"`
+	Bracket    string `json:"bracket"`
+	DamageMode string `json:"damageMode"`
+}
+type ForeverBoss struct {
+	BossID      int64  `json:"bossId"`
+	Name        string `json:"name"`
+	Kills       int64  `json:"kills"`
+	EncounterID *int64 `json:"encounterId"`
+}
+type ForeverCell struct {
+	BossID  int64   `json:"bossId"`
+	Metric  string  `json:"metric"`
+	Class   string  `json:"class"`
+	Spec    string  `json:"spec"`
+	Profile *string `json:"profile"`
+	Median  float64 `json:"median"`
+	P75     float64 `json:"p75"`
+	Entries int64   `json:"entries"`
+}
+
+func (b *ForeverBaseline) clone() *ForeverBaseline {
+	if b == nil {
+		return nil
+	}
+	out := *b
+	out.Source.Unknown = slices.Clone(b.Source.Unknown)
+	out.Bosses = slices.Clone(b.Bosses)
+	for i := range out.Bosses {
+		out.Bosses[i].EncounterID = copyPointer(out.Bosses[i].EncounterID)
+	}
+	out.Cells = slices.Clone(b.Cells)
+	for i := range out.Cells {
+		out.Cells[i].Profile = copyPointer(out.Cells[i].Profile)
+	}
+	return &out
+}
+func (c *Config) loadForever(files fs.FS) error {
+	raw, err := fs.ReadFile(files, "baseline-forever.json")
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrForeverBaseline, err)
+	}
+	b, err := decodeForever(raw, c)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrForeverBaseline, err)
+	}
+	c.Forever = b
+	return nil
+}
+func decodeForever(raw []byte, c *Config) (*ForeverBaseline, error) {
+	d := json.NewDecoder(bytes.NewReader(raw))
+	if err := uniqueKeys(d, raw, "$"); err != nil {
+		return nil, err
+	}
+	if _, err := d.Token(); err != io.EOF {
+		return nil, fmt.Errorf("$: expected exactly one JSON value")
+	}
+	if err := requiredShape(raw, reflect.TypeOf(ForeverBaseline{}), "$"); err != nil {
+		return nil, err
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return nil, err
+	}
+	for _, key := range []string{"date", "build"} {
+		if v, ok := fields[key]; ok && bytes.Equal(v, []byte(`""`)) {
+			return nil, fmt.Errorf("%s: cannot be empty", key)
+		}
+	}
+	if c.Scoring.ForeverBaseline == nil {
+		return nil, fmt.Errorf("forever_baseline: policy not configured")
+	}
+	b := ForeverBaseline{MinEntries: c.Scoring.ForeverBaseline.MinEntries}
+	if err := json.Unmarshal(raw, &b); err != nil {
+		return nil, err
+	}
+	if b.Schema != 1 {
+		return nil, fmt.Errorf("schema: unsupported baseline format")
+	}
+	if !regexp.MustCompile(`^\d{4}-\d{2}-\d{2}\.[1-9][0-9]*$`).MatchString(b.Version) {
+		return nil, fmt.Errorf("version: expected dated revision")
+	}
+	if _, err := time.Parse(time.DateOnly, strings.Split(b.Version, ".")[0]); err != nil {
+		return nil, fmt.Errorf("version: invalid date")
+	}
+	// fetchedUtc in the manual export is a calendar date, not a timestamp.
+	if _, err := time.Parse(time.DateOnly, b.Source.FetchedUTC); err != nil {
+		return nil, fmt.Errorf("source.fetchedUtc: invalid date")
+	}
+	if b.Date == "" {
+		b.Date = b.Source.FetchedUTC
+	}
+	if _, err := time.Parse(time.DateOnly, b.Date); err != nil || b.Date != b.Source.FetchedUTC {
+		return nil, fmt.Errorf("date: invalid or differs from source.fetchedUtc")
+	}
+	if b.Build != "" && !regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$`).MatchString(b.Build) {
+		return nil, fmt.Errorf("build: expected client version.build")
+	}
+	if b.MinEntries < 1 {
+		return nil, fmt.Errorf("min_entries: must be positive")
+	}
+	if b.Source.Name != "Forever Logs" || (b.Source.URL != "https://foreverlogs.gg" && !strings.HasPrefix(b.Source.URL, "https://foreverlogs.gg/")) {
+		return nil, fmt.Errorf("source: expected Forever Logs attribution")
+	}
+	if b.Source.Filters.DamageMode != "standard" {
+		return nil, fmt.Errorf("source.filters.damageMode: expected standard")
+	}
+	bosses := map[int64]bool{}
+	encounters := map[int64]bool{}
+	for i, v := range b.Bosses {
+		if v.BossID <= 0 || bosses[v.BossID] || v.Kills < 0 || strings.TrimSpace(v.Name) == "" {
+			return nil, fmt.Errorf("bosses[%d]: invalid or duplicate boss", i)
+		}
+		bosses[v.BossID] = true
+		if v.EncounterID != nil {
+			id := *v.EncounterID
+			// 3063 intentionally maps to two source bosses and is never calibrated.
+			if id <= 0 || encounters[id] && !slices.Contains(c.Scoring.ForeverBaseline.ExcludedEncounters, id) {
+				return nil, fmt.Errorf("bosses[%d].encounterId: ambiguous or invalid", i)
+			}
+			encounters[id] = true
+		}
+	}
+	seen := map[string]bool{}
+	for i, v := range b.Cells {
+		if !bosses[v.BossID] {
+			return nil, fmt.Errorf("cells[%d].bossId: unknown boss", i)
+		}
+		if v.Metric != "dps" && v.Metric != "hps" {
+			return nil, fmt.Errorf("cells[%d].metric: unknown metric", i)
+		}
+		if math.IsNaN(v.Median) || math.IsInf(v.Median, 0) || v.Median < 0 {
+			return nil, fmt.Errorf("cells[%d].median: must be finite and non-negative", i)
+		}
+		if math.IsNaN(v.P75) || math.IsInf(v.P75, 0) || v.P75 < v.Median {
+			return nil, fmt.Errorf("cells[%d].p75: must be finite and at least median", i)
+		}
+		if v.Entries < 0 {
+			return nil, fmt.Errorf("cells[%d].entries: must be non-negative", i)
+		}
+		if strings.TrimSpace(v.Class) == "" || strings.TrimSpace(v.Spec) == "" {
+			return nil, fmt.Errorf("cells[%d]: class and spec required", i)
+		}
+		key := fmt.Sprintf("%d/%s/%s/%s", v.BossID, v.Metric, v.Class, v.Spec)
+		if seen[key] {
+			return nil, fmt.Errorf("cells[%d]: duplicate cell", i)
+		}
+		seen[key] = true
+		if v.Profile != nil {
+			p, ok := c.Profile(*v.Profile)
+			if !ok || !strings.EqualFold(p.ClassName, v.Class) {
+				return nil, fmt.Errorf("cells[%d].profile: unknown or mismatched profile", i)
+			}
+			key = fmt.Sprintf("profile/%d/%s/%s", v.BossID, v.Metric, *v.Profile)
+			if seen[key] {
+				return nil, fmt.Errorf("cells[%d].profile: duplicate mapped cell", i)
+			}
+			seen[key] = true
+		}
+	}
+	return &b, nil
+}
+
+// ForeverCell returns only usable spec+boss cells. Thin, unmapped, split and
+// zero-median cells retain role scoring; a zero denominator cannot calibrate.
+func (c *Config) ForeverCell(encounter int64, profile, metric string) (ForeverCell, string, bool) {
+	c = c.readOnly()
+	b := c.Forever
+	if b == nil || c.Scoring.ForeverBaseline == nil || slices.Contains(c.Scoring.ForeverBaseline.ExcludedEncounters, encounter) || profile == "" {
+		return ForeverCell{}, "", false
+	}
+	if _, ok := c.Profile(profile); !ok {
+		return ForeverCell{}, "", false
+	}
+	var boss int64
+	for _, v := range b.Bosses {
+		if v.EncounterID != nil && *v.EncounterID == encounter {
+			boss = v.BossID
+			break
+		}
+	}
+	if boss == 0 {
+		return ForeverCell{}, "", false
+	}
+	for _, v := range b.Cells {
+		if v.BossID == boss && v.Metric == metric && v.Profile != nil && *v.Profile == profile && v.Entries >= int64(b.MinEntries) && v.Median > 0 {
+			v.Profile = copyPointer(v.Profile)
+			return v, b.Date, true
+		}
+	}
+	return ForeverCell{}, "", false
+}

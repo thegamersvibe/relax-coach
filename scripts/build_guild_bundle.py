@@ -66,6 +66,7 @@ def main():
     ap=argparse.ArgumentParser()
     ap.add_argument('--exe',type=Path,required=True)
     ap.add_argument('--version',default='1.9.3')
+    ap.add_argument('--forever-baseline',type=Path,help='Optional external private snapshot; never used by public builds')
     a=ap.parse_args()
     if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+',a.version):raise SystemExit('Invalid version')
     if not a.exe.is_file() or a.exe.read_bytes()[:2]!=b'MZ':raise SystemExit('Provide the verified Windows EXE')
@@ -86,6 +87,11 @@ def main():
         planner_version=found.group(1)
     if '## Version: '+a.version not in (ROOT/'addon/ForeverCoach/ForeverCoach.toc').read_text():raise SystemExit('Coach version mismatch')
     inputs=[]
+    if a.forever_baseline is not None:
+        baseline=a.forever_baseline
+        if baseline.resolve().is_relative_to(ROOT.resolve()):raise SystemExit('Forever baseline must be outside the repository')
+        if not baseline.is_file():raise SystemExit('Forever baseline must be an existing regular file')
+        inputs.append((baseline,'rules/raid/baseline-forever.json'))
     for folder,_ in addons:
         for p in sorted((ROOT/'addon'/folder).rglob('*')):
             if p.is_file():inputs.append((p,'Interface/AddOns/'+p.relative_to(ROOT/'addon').as_posix()))

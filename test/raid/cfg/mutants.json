@@ -1103,5 +1103,23 @@
     "old": "full.Path = filepath.Join(dir, pathErr.Path)",
     "new": "full.Path = pathErr.Path",
     "killed_by": "TestLoadDirReadError"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "v.Entries >= int64(b.MinEntries)",
+    "new": "v.Entries > int64(b.MinEntries)",
+    "killed_by": "TestForeverLoadAndMissing"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "v.Metric == metric &&",
+    "new": "true &&",
+    "killed_by": "TestForeverLookupOwnershipAndRawExport"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "slices.Contains(c.Scoring.ForeverBaseline.ExcludedEncounters, encounter)",
+    "new": "false",
+    "killed_by": "TestForeverLookupOwnershipAndRawExport"
   }
 ]
