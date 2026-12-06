@@ -104,6 +104,10 @@ func appendExtras(out *Pack, in Input, doc document, roster []model.Actor, byID 
 		if err := appendExtra(out, night, fights, doc, order, writer, bounds); err != nil {
 			// A writer is one optional transaction. Discard even an already-built
 			// prefix, keep all base/other-lane bytes, and never log payload/error text.
+			// Clear the dropped tail first: the backing arrays outlive the
+			// reslice, and would otherwise keep the batch's buffers alive.
+			clear(out.Parts[parts:])
+			clear(out.Manifest.Extras[descriptors:])
 			out.Parts = out.Parts[:parts]
 			out.Manifest.Extras = out.Manifest.Extras[:descriptors]
 			out.Manifest.TotalBytes = total

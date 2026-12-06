@@ -24,14 +24,20 @@ synthetic 60-track movement on that fixture (40 players and 20 foes).
   one-second samples**, then earliest observation, then ID. Unknown player IDs
   are not mislabeled enemies. Missing coordinates, blank InfoUnit and (0,0)
   are absent. Keep the earliest 2,000 deaths linked to retained player tracks.
+- A pet is a unit the engine resolved to a player owner (`Owners`), a unit with
+  pet-type evidence but no known owner (`Unowned`), or a `Pet-` GUID. A unit
+  owned or summoned by an NPC is an NPC: it is an enemy and uses the enemy cap.
 - Steps and total points are each capped at 1,048,576 before repeated sample
   allocation. Overlong timelines retain the earliest prefix: a late-only track
   beyond that prefix is unrepresentable, never shifted to an invented time.
+  Coordinates at or past the clipped endpoint are dropped; a death exactly at
+  the endpoint is kept with the last retained observation, a later one is not.
 - Exact 4 MiB raw / 1 MiB gzip checks clip lower-ranked tracks, then shorten the
   earliest prefix of a remaining track. Retry sizes halve to bound the work.
   Every clipped object sets `truncated: true`; the site displays a short note.
-- No-position fights emit no object. If clipping leaves no valid extra, the
-  writer returns an error to the shared dispatcher in `extras.go`. Only that
+- No-position fights emit no object, even when their span exceeds the step cap.
+  If eligible positions existed but clipping leaves none, the writer returns an
+  error to the shared dispatcher in `extras.go`. Only that
   optional writer batch is omitted, with a fixed log line; the base pack and
   other extras remain uploadable. Format 2 is emitted even without extras.
 

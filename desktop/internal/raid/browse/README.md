@@ -126,7 +126,11 @@ render budgets, not game-engine maxima. Excess tracks are clipped by observed
 sample count, earliest observation and ID; deaths retain earliest timestamps.
 Exact raw/gzip limits further clip the least useful tracks, then the earliest
 prefix of a remaining track. Clipping sets `truncated: true`; the site shows a
-short note. Future observations are never moved earlier to fit a step cap.
+short note. Future observations are never moved earlier to fit a step cap; a
+death exactly at the clipped endpoint is kept. A fight with no placeable
+position emits no object, even past the step cap, and never drops other fights.
+Pet tracks come only from the engine's resolved ownership (`Owners`, `Unowned`)
+or a `Pet-` GUID: a unit owned or summoned by an NPC is an enemy.
 
 ## Death selection and current format limitations
 
@@ -178,8 +182,9 @@ Registration is synchronized and Encode takes a fixed registration snapshot.
 Writers must be deterministic, read-only and concurrency-safe. The events are
 borrowed, not deep-copied; the writer must not retain/mutate them. Writers clip
 supported overflows first. If a writer or its output still fails, `extras.go`
-drops that writer's entire optional batch (including any built prefix) and logs
-only the kind and a fixed reason. Base parts and other writers remain uploadable;
+drops that writer's entire optional batch (including any built prefix, whose
+slots are cleared so its buffers are not retained) and logs only the kind and a
+fixed reason. Base parts and other writers remain uploadable;
 no raw error, identity or payload is logged.
 
 **All newly written packs use format 2**, including the browse/fight payloads.
