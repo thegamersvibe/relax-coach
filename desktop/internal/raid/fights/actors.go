@@ -28,6 +28,7 @@ type actorIndex struct {
 	pets     map[string]bool
 	logger   model.Actor
 	advanced bool
+	classes  map[string]map[string]bool
 }
 
 func newActorIndex() *actorIndex {
@@ -133,6 +134,7 @@ func (s *actorIndex) project(f *model.Fight, touched []string, resolved map[stri
 func (s *actorIndex) finish(r *Run, facts []fightFacts, p Params) {
 	r.Logger, r.Advanced = s.logger, r.Advanced || s.advanced
 	resolved, roster := s.resolved(), map[string]bool{}
+	r.ClassCasts = s.classCasts()
 	for i := range r.Fights {
 		f, fact, d := &r.Fights[i], facts[i], &r.Details[i]
 		f.RunInstanceID = r.InstanceID
@@ -155,6 +157,8 @@ func (s *actorIndex) finish(r *Run, facts []fightFacts, p Params) {
 				f.Events = nil
 			}
 		}
+		r.TalentRejectedSnapshots += applyTalents(f, d, p)
+		f.Specs = d.Specs
 		for _, a := range f.Players {
 			roster[a.ID] = true
 		}
@@ -167,7 +171,11 @@ func (s *actorIndex) finish(r *Run, facts []fightFacts, p Params) {
 			d.UnscoredReason = "unknownInstance"
 		}
 	}
+	r.ClassDisagreements = ResolveRunClasses(r.Fights, r.ClassCasts, p)
 	for _, id := range keys(roster) {
+		if len(r.ClassCasts[id]) > 1 {
+			r.ClassAmbiguousPlayers++
+		}
 		a := s.actors[id]
 		a.ID = id
 		r.Roster = append(r.Roster, a)

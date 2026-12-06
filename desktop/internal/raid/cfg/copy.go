@@ -79,6 +79,16 @@ func (c *Config) clone() Config {
 	for class, ids := range out.SpecIDs.Classes {
 		out.SpecIDs.Classes[class] = slices.Clone(ids)
 	}
+	out.TalentNodes.MaxRanks = maps.Clone(out.TalentNodes.MaxRanks)
+	out.TalentNodes.Trees = maps.Clone(out.TalentNodes.Trees)
+	for id, tree := range out.TalentNodes.Trees {
+		tree.Tabs = slices.Clone(tree.Tabs)
+		for i := range tree.Tabs {
+			tree.Tabs[i].Nodes = slices.Clone(tree.Tabs[i].Nodes)
+		}
+		out.TalentNodes.Trees[id] = tree
+	}
+	out.ClassSpells = out.ClassSpells.clone()
 	out.Support.Effects = slices.Clone(out.Support.Effects)
 	for i := range out.Support.Effects {
 		e := &out.Support.Effects[i]

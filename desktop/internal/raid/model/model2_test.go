@@ -50,7 +50,7 @@ func TestFightWithEveryNewField(t *testing.T) {
 	}
 	f := modeltest.NewFight("f1", enc, events...).RunInstance(329).Partial().Players(tank, healer).Combatants(combatant).ObservedGroupSize(2).
 		Owner(pet, healer).Unowned("Pet-0-unknown").BossUnits(boss).Role(tank, "tank").Role(healer, "healer").
-		Spec(tank, "WARRIOR.protection").Class(tank, "WARRIOR").Class(healer, "PRIEST").Range().Build()
+		Spec(tank, "WARRIOR.protection").Class(tank, "WARRIOR").Class(healer, "PRIEST").TalentClass(tank, "WARRIOR").Range().Build()
 	allSet(t, f)
 	if !f.Boss || f.InstanceID != 329 || f.DifficultyID != 1 || f.DurationMs != model.Some(61000) || f.StartMs != 800 || f.EndMs != 62001 {
 		t.Errorf("fight from the encounter: %+v", f)
@@ -89,6 +89,9 @@ func TestFightWithEveryNewField(t *testing.T) {
 	if ab := f.Events[12]; ab.Kind != model.Absorb || ab.Caster != healer || ab.Src != boss || ab.Dst != tank ||
 		ab.ExtraSpellID != model.Some(17) || ab.Amount != model.Some(250) || ab.SpellID != 0 {
 		t.Errorf("absorb: %+v", ab)
+	}
+	if f.TalentClasses[tank.ID] != "WARRIOR" || len(f.TalentClasses) != 1 {
+		t.Fatal("talent class provenance not carried by builder")
 	}
 	if f.Classes[tank.ID] != "WARRIOR" || f.Classes[healer.ID] != "PRIEST" || len(f.Classes) != 2 {
 		t.Errorf("classes: %v", f.Classes)

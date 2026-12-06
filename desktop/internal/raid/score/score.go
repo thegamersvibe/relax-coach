@@ -92,19 +92,21 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 		if f.Partial {
 			fs.Flags = append(fs.Flags, "partialFight")
 		}
-		if profile, ok := c.Profile(f.Specs[id]); !ok || profile.Uncalibrated {
-			fs.Flags = append(fs.Flags, "uncalibratedSpec")
-		}
+		specBaselineApplied := false
 		if !f.Partial && d.Present && d.V > 0 && v.observed {
 			parts := []partResult{output(f, v, all, deaths, c), activity(v, all, c), mechanics(f, v, deaths, c), utility(f, v, c), preparation(f, matched[v.actor.Name], c)}
 			fs.Tenths, fs.Coverage, coverage = combine(parts, partWeights(v.role, c), c)
 			for _, p := range parts {
+				specBaselineApplied = specBaselineApplied || p.specBaselineApplied
 				fs.Parts = append(fs.Parts, p.Part)
 			}
 		} else {
 			for _, name := range []string{"output", "activity", "mechanics", "utility", "preparation"} {
 				fs.Parts = append(fs.Parts, model.Part{Name: name})
 			}
+		}
+		if !specBaselineApplied {
+			fs.Flags = append(fs.Flags, "uncalibratedSpec")
 		}
 		i := index[id]
 		out[i].Fights = append(out[i].Fights, fs)
