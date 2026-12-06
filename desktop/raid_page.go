@@ -32,6 +32,7 @@ type raidPageModel struct {
 	ComparisonError                                         string
 	OutsideRuns, MissingPulls                               int64
 	ClassAmbiguousPlayers, ClassDisagreements               int
+	TalentRejectedSnapshots                                 int
 	Deaths                                                  []raidDeathView
 	Wipes                                                   []raidWipeView
 	Excluded                                                int
@@ -164,9 +165,8 @@ func (b *raidPageBuilder) page(run fights.Run, parsed logfmt.ParseReport, office
 	c, p := b.c, b.p
 	run.Fights = append([]model.Fight(nil), run.Fights...)
 	p.ClassAmbiguousPlayers = run.ClassAmbiguousPlayers
-	for i := range run.Fights {
-		p.ClassDisagreements += fights.ResolveClasses(&run.Fights[i], b.classCasts, b.identityParams)
-	}
+	p.TalentRejectedSnapshots = run.TalentRejectedSnapshots
+	p.ClassDisagreements = fights.ResolveRunClasses(run.Fights, b.classCasts, b.identityParams)
 	p.Parsed, p.Title, p.Date, p.Logger = parsed, fmt.Sprintf("Unlisted instance %d", run.InstanceID), time.UnixMilli(run.StartMs).UTC().Format("2 Jan 2006"), run.Logger.Name
 	p.Duration, p.ConfigVersion, p.LogStatus = (time.Duration(run.EndMs-run.StartMs) * time.Millisecond).String(), c.Scoring.Version, "complete"
 	p.Dungeon, p.Players = run.Kind == model.RunDungeon, len(run.Roster)

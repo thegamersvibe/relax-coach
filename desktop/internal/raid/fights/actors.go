@@ -157,9 +157,8 @@ func (s *actorIndex) finish(r *Run, facts []fightFacts, p Params) {
 				f.Events = nil
 			}
 		}
-		applyTalents(f, d, p)
+		r.TalentRejectedSnapshots += applyTalents(f, d, p)
 		f.Specs = d.Specs
-		r.ClassDisagreements += ResolveClasses(f, r.ClassCasts, p)
 		for _, a := range f.Players {
 			roster[a.ID] = true
 		}
@@ -172,6 +171,7 @@ func (s *actorIndex) finish(r *Run, facts []fightFacts, p Params) {
 			d.UnscoredReason = "unknownInstance"
 		}
 	}
+	r.ClassDisagreements = ResolveRunClasses(r.Fights, r.ClassCasts, p)
 	for _, id := range keys(roster) {
 		if len(r.ClassCasts[id]) > 1 {
 			r.ClassAmbiguousPlayers++

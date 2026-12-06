@@ -26,6 +26,27 @@ func (s *actorIndex) classCasts() map[string][]string {
 	return out
 }
 
+// ResolveRunClasses retains fight-local provenance for the night writer and
+// counts local disagreements plus one contradiction per player whose talent
+// classes differ between fights (including lower-priority pull evidence).
+func ResolveRunClasses(fs []model.Fight, casts map[string][]string, p Params) int {
+	disagreements := 0
+	first, conflicts := map[string]string{}, map[string]bool{}
+	for i := range fs {
+		disagreements += ResolveClasses(&fs[i], casts, p)
+		for id, class := range fs[i].TalentClasses {
+			if class == "" {
+				continue
+			}
+			if previous := first[id]; previous != "" && previous != class {
+				conflicts[id] = true
+			}
+			first[id] = class
+		}
+	}
+	return disagreements + len(conflicts)
+}
+
 // ResolveClasses sets only class, never spec or role. Casts are the complete
 // run's distinct class evidence. Returns disagreeing player-fight count, not
 // event count, so repeated casts do not inflate the diagnostic.
@@ -59,6 +80,7 @@ func ResolveClasses(f *model.Fight, casts map[string][]string, p Params) int {
 			out[a.ID] = class
 		}
 	}
+	f.TalentClasses = talents.Classes
 	f.Classes = out
 	return disagreements
 }

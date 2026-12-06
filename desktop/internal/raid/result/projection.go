@@ -116,15 +116,26 @@ func playerObject(p model.Actor, in Input, fights []model.Fight) object {
 	}
 	var class any
 	classConflict := false
+	classPriority := 0
 	rows := object{}
 	for _, f := range fights {
 		for _, member := range f.Players {
 			if member.ID != p.ID {
 				continue
 			}
-			if c := f.Classes[p.ID]; c != "" {
+			c, priority := f.Classes[p.ID], 0
+			if talent := f.TalentClasses[p.ID]; talent != "" {
+				c, priority = talent, 1
+				if f.Boss {
+					priority = 2
+				}
+			}
+			if c != "" && priority >= classPriority {
+				if priority > classPriority {
+					class, classConflict = nil, false
+				}
 				classConflict = classConflict || class != nil && class != c
-				class = c
+				class, classPriority = c, priority
 			}
 			var fs model.FightScore
 			for _, v := range s.Fights {

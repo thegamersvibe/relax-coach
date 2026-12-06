@@ -10,7 +10,7 @@ import (
 )
 
 func TestTalentNodesValidation(t *testing.T) {
-	const valid = `{"schema":1,"version":"1.0.0","source":"synthetic client data","build":"synthetic","derived":"synthetic","minimum_points":31,"trees":{"7":{"class":"WARRIOR","skillLineId":26,"tabs":[{"tab":"arms","groupId":1,"nodes":[11,12]},{"tab":"fury","groupId":2,"nodes":[13]}]}}}`
+	const valid = `{"schema":1,"version":"1.0.0","source":"synthetic client data","build":"synthetic","derived":"synthetic","minimum_points":31,"trees":{"7":{"class":"WARRIOR","skillLineId":26,"tabs":[{"tab":"arms","groupId":1,"nodes":[11,12]},{"tab":"fury","groupId":2,"nodes":[13]},{"tab":"protection","groupId":3,"nodes":[14]}]}},"maxRanks":{"11":5,"12":5,"13":5,"14":5}}`
 	for _, tc := range []struct{ name, old, replacement string }{
 		{"duplicate node", "[11,12]", "[11,11]"},
 		{"node in two tabs", "[13]", "[12]"},

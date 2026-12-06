@@ -63,6 +63,9 @@ func points(a *big.Rat, c cfg.Config) model.Opt {
 type partResult struct {
 	model.Part
 	coverage *big.Rat
+	// Set only when this row used an external spec+boss baseline cell
+	// with at least 15 entries; a profile or role-peer baseline is not one.
+	specBaselineApplied bool
 }
 
 func floor(a *big.Rat) int {

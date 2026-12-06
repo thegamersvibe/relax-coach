@@ -30,7 +30,7 @@ type Params struct {
 	InstanceKind                            func(instanceID, groupSize int64) (model.RunKind, bool)
 	DetailsFor                              func(model.Fight) bool // nil keeps index only; explicitly select fights for detail
 	BossUnits                               func(encounterID int64) []CreatureSelector
-	TalentNode                              func(int64) (tree, class, spec string, ok bool)
+	TalentNode                              func(int64) (tree, class, spec string, maxRanks int64, ok bool)
 	TalentMinPoints                         int64
 	ClassSpell                              func(int64) string
 	PrepClass                               func(name string) string // pre-matched readable prep class; optional
@@ -55,26 +55,27 @@ type Result struct {
 // Run is a segmentation result, not a night-score input. Conversion to the two
 // model types is checked by kind. Unknown runs remain visible but unscored.
 type Run struct {
-	Kind                   model.RunKind
-	InstanceID             int64
-	InstanceName           string // Name on the opening zone-change line; empty when absent.
-	Listed                 bool
-	NightID                string
-	StartMs, EndMs         int64
-	OffsetH                int8
-	Partial                bool
-	Logger                 model.Actor
-	Roster                 []model.Actor
-	Fights                 []model.Fight
-	Details                []Detail // same order as Fights; model intentionally unchanged
-	Build                  string
-	LogVersion             int64
-	Advanced               bool
-	Source                 model.Source
-	DuplicateEncounterEnds int64
-	ClassCasts             map[string][]string // complete run; distinct classes per Player GUID
-	ClassAmbiguousPlayers  int                 // participants with at least two cast classes
-	ClassDisagreements     int                 // player-fights with conflicting evidence
+	Kind                    model.RunKind
+	InstanceID              int64
+	InstanceName            string // Name on the opening zone-change line; empty when absent.
+	Listed                  bool
+	NightID                 string
+	StartMs, EndMs          int64
+	OffsetH                 int8
+	Partial                 bool
+	Logger                  model.Actor
+	Roster                  []model.Actor
+	Fights                  []model.Fight
+	Details                 []Detail // same order as Fights; model intentionally unchanged
+	Build                   string
+	LogVersion              int64
+	Advanced                bool
+	Source                  model.Source
+	DuplicateEncounterEnds  int64
+	ClassCasts              map[string][]string // complete run; distinct classes per Player GUID
+	ClassAmbiguousPlayers   int                 // participants with at least two cast classes
+	ClassDisagreements      int                 // local conflicts plus cross-fight talent contradictions
+	TalentRejectedSnapshots int                 // member talent snapshots rejected by identity validation
 }
 
 // Build consumes decoded events in file order. Wall time is used for windows,

@@ -229,6 +229,15 @@ func (b *FightBuilder) Class(p model.Actor, class string) *FightBuilder {
 	return b
 }
 
+// TalentClass records the talent provenance separately from fallback class.
+func (b *FightBuilder) TalentClass(p model.Actor, class string) *FightBuilder {
+	if b.f.TalentClasses == nil {
+		b.f.TalentClasses = map[string]string{}
+	}
+	b.f.TalentClasses[p.ID] = class
+	return b
+}
+
 // Range sets the fight's byte range from its first and last events (Offset to the last line's end).
 func (b *FightBuilder) Range() *FightBuilder {
 	if n := len(b.f.Events); n > 0 {

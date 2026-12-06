@@ -12,7 +12,9 @@ Previously stored nights are not rewritten and keep their old null values.
 - An unknown node, multiple trees, duplicate nodes or invalid ranks invalidate
   the talent identity. A tie or fewer than 31 points leaves spec unknown but
   preserves a uniquely established class tree. Empty/no snapshots are unknown.
-  No build or spec is carried forward across fights.
+  Each rank must be 1..maxRanks for its node; totals above the level-60
+  cap of 51 are rejected. `TalentRejectedSnapshots` counts nonempty member
+  snapshots rejected by identity validation. No spec carries across fights.
 - Class evidence order: that fight's talents, matched readable prep class, then
   successful class-only casts across the complete run, including between pulls.
   At least two cast classes give unknown unless higher-priority evidence exists.
@@ -21,9 +23,18 @@ Previously stored nights are not rewritten and keep their old null values.
 - `ClassAmbiguousPlayers` counts participating players with two or more cast
   classes once per run. `ClassDisagreements` counts player-fights with a selected
   class contradicted by another source, once per player-fight, not per cast.
-  Both are retained on the engine run / desktop diagnostic model. Night class
-  is null if known per-fight classes disagree, rather than choosing the last.
-- Spec never sets role. Role inference and profile calibration are unchanged.
+  It also counts one cross-fight talent-class contradiction per player.
+  These counters are retained on the engine run / desktop diagnostic model.
+  Night class prefers boss talents, then other fights' talents, then prep,
+  then casts. Lower-priority contradictions never erase stronger evidence.
+  Conflicting classes at the selected talent priority remain unknown.
+- Spec never sets role. Profile `uncalibrated` still controls output eligibility
+  for unsupported archetypes; it is not evidence of an applied baseline.
+  `uncalibratedSpec` means no spec+boss baseline was applied to that score row.
+  Every scored row retains the warning here. The private `partResult`
+  `specBaselineApplied` seam is reserved for a later baseline lane: only an
+  actually used external cell with at least 15 entries may set it.
+  Identity alone changes no score, part or night value.
 
 ## Reader-first format-2 browse extension
 
@@ -49,12 +60,9 @@ The existing site schema mirror is unchanged; opted-in fields are separately
 validated against the same spec enum before compression and size checks.
 No site files, storage schema or migrations are changed here.
 
-## Blocked sub-item: talent-only spell fallback (12a)
+## Out of scope: talent-only spell fallback (12a)
 
-The supplied derivation contains node-to-tree/tab IDs only. It does not contain
-TraitNodeEntry/TraitDefinition spell joins or grant/rank relationships that can
-prove a spell is granted by only one tab. The fallback is **not implemented**;
-no IDs are inferred from spell names or third-party signatures. It needs the
-same-build source exports and exclusive grant/rank mapping before the one-tab,
-two-tab and no-tab cases can be implemented and verified. Until then, fights
-without talent evidence have unknown spec even when class is known.
+The additional same-build derivation supplies per-node maximum ranks used
+above. Spell fallback is **not implemented in this lane**; the spell joins
+and rank chains are not copied here. Fights without talent evidence retain
+unknown spec even when class is known.

@@ -16,6 +16,9 @@ type ClassSpell struct {
 }
 
 func (c *Config) validateClassSpells() error {
+	if len(c.ClassSpells.Spells) == 0 {
+		return fmt.Errorf("class-spells.json: empty spells")
+	}
 	seen := map[int64]bool{}
 	for _, s := range c.ClassSpells.Spells {
 		if s.ID <= 0 || seen[s.ID] || !knownClass(s.Class) || !nonblank(s.Source) {

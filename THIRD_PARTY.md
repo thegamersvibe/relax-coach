@@ -10,7 +10,10 @@ TalentTab were used to cross-check tab identity. The supplied derivation is
 recorded in the table; class tokens are uppercased to match spec-ids.json.
 No client code, descriptions, icons or third-party site spell tables are copied.
 The combat-log header does not establish this exact build: unknown nodes fail
-closed. The 31-point threshold is policy, not a claim about calibration.
+closed. Per-node maximum ranks join TraitNodeXTraitNodeEntry to
+TraitNodeEntry.MaxRanks from that same build; only node IDs and integer caps
+are retained. Ranks outside 1..maxRanks or more than 51 total points (level 60)
+fail closed. The 31-point threshold is policy, not a claim about calibration.
 
 
 | Component | Author | Imported material | Licence / source |

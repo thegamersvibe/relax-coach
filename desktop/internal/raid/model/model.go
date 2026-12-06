@@ -178,7 +178,8 @@ type Fight struct {
 	BossUnits      []string          // unit ids
 	Roles          map[string]string // player id -> "tank", "healer" or "dps"
 	Specs          map[string]string // player id -> spec id "<CLASS>.<spec>" (PLAN 4A row 16); missing means unknown
-	Classes        map[string]string // player id -> class token, e.g. "PALADIN"; missing means unknown. Evidence is resolved for each fight
+	Classes        map[string]string // player id -> resolved fight class; missing means unknown
+	TalentClasses  map[string]string // retained provenance for night-level precedence; not a wire field
 	Offset, Len    int64             // the fight's byte range in the source log: first line's Offset to last line's end
 
 	ObservedGroupSize int // distinct group-affiliated Player GUIDs plus this fight's combatants
