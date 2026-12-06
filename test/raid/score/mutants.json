@@ -1309,6 +1309,13 @@
   },
   {
     "file": "desktop/internal/raid/score/night.go",
+    "old": "if fs.UnrankedReason != \"\" {\n\t\tcoverage = integer(0)\n\t}\n\tg.add(w, coverage, fs)",
+    "new": "if fs.UnrankedReason != \"\" && fs.Tenths.Present {\n\t\tcovered := mul(w, coverage)\n\t\tg.scored.Add(&g.scored, covered)\n\t\tg.points.Add(&g.points, mul(covered, div(integer(fs.Tenths.V), integer(10))))\n\t\tcoverage = integer(0)\n\t} else if fs.UnrankedReason != \"\" {\n\t\tcoverage = integer(0)\n\t}\n\tg.add(w, coverage, fs)",
+    "killed_by": "TestCorelessFightAddsNoPoints",
+    "rule": "core-less fight adds no points (coverage kept right, points leaked)"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
     "old": "n.measured[p.Name] = true",
     "new": "n.measured[p.Name] = p.Name != \"output\"",
     "killed_by": "TestCoreMissingInOneFightOnlyDropsThatFight",

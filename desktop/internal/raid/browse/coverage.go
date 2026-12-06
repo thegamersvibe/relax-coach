@@ -1,6 +1,10 @@
 package browse
 
-import "github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+import (
+	"fmt"
+
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+)
 
 // Validate the opt-in extension separately from the shipped strict base schema,
 // like IncludeSpecs. No site mirror changes are needed until its reader ships.
@@ -25,6 +29,14 @@ func appendCoverageDetail(value object, scores []model.NightScore, roster []mode
 			player["excludedParts"] = parts
 		}
 		if s.UnrankedReason != "" {
+			// The same closed, name-free list as the night writer, and only on
+			// an unranked row: a ranked row has no reason.
+			if !model.KnownUnrankedReason(s.UnrankedReason) {
+				return fmt.Errorf("browse: unknown unranked reason")
+			}
+			if s.Rank.Present {
+				return fmt.Errorf("browse: unranked reason on a ranked row")
+			}
 			if err := validateRule(wireRule{Ref: "text"}, s.UnrankedReason, "browse.players.unrankedReason"); err != nil {
 				return err
 			}

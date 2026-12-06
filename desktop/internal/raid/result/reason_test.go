@@ -44,3 +44,36 @@ func TestUnrankedReasonClosedListAtWriter(t *testing.T) {
 		}
 	}
 }
+
+// A ranked row has no reason: even a known reason on a ranked row is refused
+// by the opted-in night writer. The same row unranked is written.
+func TestUnrankedReasonRefusedOnRankedRowAtWriter(t *testing.T) {
+	for _, reason := range model.UnrankedReasons() {
+		in := syntheticNight(t)
+		i := -1
+		for j, s := range in.Scores {
+			if s.Rank.Present {
+				i = j
+				break
+			}
+		}
+		if i < 0 {
+			t.Fatal("fixture has no ranked row")
+		}
+		in.IncludeCoverageDetail = true
+		in.Scores[i].UnrankedReason = reason
+		if file, err := Encode(in); err == nil || len(file.Bytes) != 0 {
+			t.Fatalf("ranked row with reason %q published", reason)
+		}
+		// Not written with the flag off, so not judged there.
+		in.IncludeCoverageDetail = false
+		if file, err := Encode(in); err != nil || bytes.Contains(file.Bytes, []byte("unrankedReason")) {
+			t.Fatalf("flag off: %v", err)
+		}
+		in.IncludeCoverageDetail = true
+		in.Scores[i].Rank = model.Opt{}
+		if file, err := Encode(in); err != nil || !bytes.Contains(file.Bytes, []byte(`"unrankedReason":"`+reason+`"`)) {
+			t.Fatalf("unranked row with reason %q refused or dropped: %v", reason, err)
+		}
+	}
+}

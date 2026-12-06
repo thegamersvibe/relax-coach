@@ -2,19 +2,48 @@ package score_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 	mt "github.com/thegamersvibe/relax-coach/desktop/internal/raid/model/modeltest"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
+	"os"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 )
 
+// The coverage table in docs/raid/NIGHT-FILE.md must equal these computed
+// values, row for row.
 func TestCorrectedCoverageTable(t *testing.T) {
-	for _, tc := range []struct {
+	cases := []struct {
+		label         string
 		roles         []string
 		with, without int
-	}{{[]string{"dps", "dps"}, 88, 82}, {[]string{"healer", "healer"}, 87, 80}, {[]string{"healer"}, 40, 33}, {[]string{"tank", "tank"}, 71, 63}, {[]string{"tank"}, 31, 23}} {
+	}{{"Two or more DPS", []string{"dps", "dps"}, 88, 82}, {"Two or more healers", []string{"healer", "healer"}, 87, 80}, {"Lone healer", []string{"healer"}, 40, 33}, {"Two or more tanks", []string{"tank", "tank"}, 71, 63}, {"Lone tank", []string{"tank"}, 31, 23}}
+	raw, err := os.ReadFile("../../../../docs/raid/NIGHT-FILE.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := string(raw)
+	start, end := strings.Index(doc, "<!-- coverage-table:start -->"), strings.Index(doc, "<!-- coverage-table:end -->")
+	if start < 0 || end < start || strings.Count(doc, "<!-- coverage-table:start -->") != 1 {
+		t.Fatal("NIGHT-FILE.md coverage table markers missing")
+	}
+	var rows []string
+	for _, line := range strings.Split(doc[start:end], "\n")[1:] {
+		if line = strings.TrimRight(line, "\r"); strings.HasPrefix(line, "|") {
+			rows = append(rows, line)
+		}
+	}
+	want := []string{"| Night | With prep | Without prep |", "|---|---|---|"}
+	for _, tc := range cases {
+		want = append(want, fmt.Sprintf("| %s | 0.%02d | 0.%02d |", tc.label, tc.with, tc.without))
+	}
+	if !slices.Equal(rows, want) {
+		t.Fatalf("NIGHT-FILE.md coverage table differs from computed values:\n got %q\nwant %q", rows, want)
+	}
+	for _, tc := range cases {
 		f := fixture(tc.roles...)
 		var reports []model.PrepReport
 		for _, a := range f.Players {
