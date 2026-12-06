@@ -120,6 +120,12 @@ uses the logged duration for both the damage/healing window and denominator.
 These rules do not change the existing role output, browsing totals or other
 parts. Counting the opening event intentionally differs from Forever Logs.
 
+Known limit (1.9.4): the death search matches the snapshot's boss id against
+the dying creature's npc id. For encounter 3062 the snapshot's boss id (10311)
+differs from the npc that dies in the log (9816), so that encounter always
+falls back to the logged duration (about 42 ms in a 15.9 s kill). A per-boss npc
+id map is planned for 1.9.5.
+
 The score uses the exact rational median. If its numerator or denominator
 exceeds the int64 evidence representation, that component saturates at int64
 maximum and a corresponding `baseline_median_num_saturated` or
