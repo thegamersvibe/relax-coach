@@ -53,6 +53,11 @@ func fight(in Input, doc document, p publishedFight, f model.Fight, roster []mod
 		unowned[id] = true
 	}
 	credit := func(a model.Actor) *playerTotals {
+		if a.ID == "" {
+			// Source-less rows (environmental) belong to nobody; the
+			// unknown-owner pet row is keyed by "" and must not absorb them.
+			return nil
+		}
 		if row := rows[a.ID]; row != nil {
 			return row
 		}
