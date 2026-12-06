@@ -125,34 +125,7 @@ func makeDetail(f model.Fight, p Params) Detail {
 			dead[e.Dst.ID] = true
 		}
 	}
-	// f shares the map with its caller but never modifies any caller-owned event.
-	for _, a := range f.Players {
-		tl := d.Timelines[a.ID]
-		tank := total > 0 && melee[a.ID] > 0 && float64(melee[a.ID])/float64(total) >= p.TankMinMeleeDamageShare
-		if tank && p.SpecFor != nil {
-			if spec := p.SpecFor(f, a.ID); spec != "" && !slices.Contains(p.TankCapableSpecs, spec) {
-				tank = false
-			}
-		}
-		ratio := float64(tl.DamageDone) * p.HealerMinHealingDamageRatio
-		healer := float64(tl.HealingDone) > ratio
-		if !p.HealerStrictlyGreater {
-			healer = float64(tl.HealingDone) >= ratio
-		}
-		role := ""
-		if tl.DamageDone > 0 {
-			role = "dps"
-		}
-		if tank {
-			role = "tank"
-		}
-		if tl.HealingDone > 0 && healer && (!p.HealerRequiresNotTank || !tank) {
-			role = "healer"
-		}
-		if role != "" {
-			f.Roles[a.ID] = role
-		}
-	}
+	assignMeasuredRoles(f, p, d.Timelines, melee, total)
 	if p.InferSpecs != nil && len(p.Profiles) > 0 {
 		allowed := map[string]bool{}
 		for _, pr := range p.Profiles {
@@ -179,6 +152,37 @@ func makeDetail(f model.Fight, p Params) Detail {
 		}
 	}
 	return d
+}
+
+func assignMeasuredRoles(f model.Fight, p Params, timelines map[string]*Timeline, melee map[string]int64, total int64) {
+	// f shares the map with its caller but never modifies any caller-owned event.
+	for _, a := range f.Players {
+		tl := timelines[a.ID]
+		tank := total > 0 && melee[a.ID] > 0 && float64(melee[a.ID])/float64(total) >= p.TankMinMeleeDamageShare
+		if tank && p.SpecFor != nil {
+			if spec := p.SpecFor(f, a.ID); spec != "" && !slices.Contains(p.PrimaryTankSpecs, spec) {
+				tank = false
+			}
+		}
+		ratio := float64(tl.DamageDone) * p.HealerMinHealingDamageRatio
+		healer := float64(tl.HealingDone) > ratio
+		if !p.HealerStrictlyGreater {
+			healer = float64(tl.HealingDone) >= ratio
+		}
+		role := ""
+		if tl.DamageDone > 0 {
+			role = "dps"
+		}
+		if tank {
+			role = "tank"
+		}
+		if tl.HealingDone > 0 && healer && (!p.HealerRequiresNotTank || !tank) {
+			role = "healer"
+		}
+		if role != "" {
+			f.Roles[a.ID] = role
+		}
+	}
 }
 
 // healthCostPowerType is the type the log writes on a health-cost cast; its current and maximum repeat the

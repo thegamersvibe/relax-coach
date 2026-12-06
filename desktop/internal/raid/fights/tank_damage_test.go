@@ -26,7 +26,7 @@ func TestTankSpecGateThroughBuildReadAndStream(t *testing.T) {
 	for _, mode := range []string{"Build", "Read", "Stream"} {
 		t.Run(mode, func(t *testing.T) {
 			p := params()
-			p.TankCapableSpecs = []string{"WARRIOR.protection"}
+			p.PrimaryTankSpecs = []string{"WARRIOR.protection"}
 			p.SpecFor = func(f model.Fight, id string) string {
 				if id == alia.ID && f.EncounterID == 7 {
 					return "MAGE.frost"
@@ -76,7 +76,7 @@ func TestTankSpecGatePerFight(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p := params()
-			p.TankCapableSpecs = []string{"WARRIOR.protection"}
+			p.PrimaryTankSpecs = []string{"WARRIOR.protection"}
 			calls := 0
 			if tc.lookup {
 				p.SpecFor = func(f model.Fight, id string) string {
@@ -120,9 +120,9 @@ func TestTankSpecGatePerFight(t *testing.T) {
 	}
 }
 
-func TestTankCapableSpecStillNeedsMeleeShare(t *testing.T) {
+func TestPrimaryTankSpecStillNeedsMeleeShare(t *testing.T) {
 	p := params()
-	p.TankCapableSpecs = []string{"WARRIOR.protection"}
+	p.PrimaryTankSpecs = []string{"WARRIOR.protection"}
 	p.SpecFor = func(model.Fight, string) string { return "WARRIOR.protection" }
 	f := model.Fight{Players: []model.Actor{alia}, Roles: map[string]string{}, Events: []model.Event{
 		modeltest.At(1).Src(alia).Dst(giant).Damage(100, -1).Build(),
@@ -238,6 +238,13 @@ func TestTrashTankRequiresMeleeDamageShare(t *testing.T) {
 		modeltest.At(20001).Src(hostile).Dst(alia).Damage(10, -1).Landed().Build(),
 		modeltest.At(20002).Src(hostile).Dst(alia).Damage(10, -1).Landed().Build(),
 		modeltest.At(20003).Src(hostile).Dst(bram).Damage(980, -1).Landed().Build(),
+	}
+	// Night fallback can mask a broken detailed measurement. Pin the raw
+	// per-fight predicate independently before checking the projected result.
+	measured := model.Fight{Players: []model.Actor{alia, bram}, Roles: map[string]string{}, Events: es}
+	makeDetail(measured, params())
+	if measured.Roles[alia.ID] != "dps" || measured.Roles[bram.ID] != "tank" {
+		t.Fatalf("measured damage-share roles=%v", measured.Roles)
 	}
 	f := only(t, build(t, es, params())).Fights[0]
 	if f.Boss || len(f.BossUnits) != 0 {

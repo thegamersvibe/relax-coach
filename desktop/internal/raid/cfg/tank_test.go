@@ -8,21 +8,21 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 )
 
-func TestTankCapableSpecsFromProfiles(t *testing.T) {
+func TestPrimaryTankSpecsFromProfiles(t *testing.T) {
 	c := load(t, seedDir)
-	want := []string{"WARRIOR.arms", "WARRIOR.fury", "WARRIOR.protection", "PALADIN.retribution", "PALADIN.protection", "SHAMAN.enhancement_tank", "DRUID.feral", "DRUID.bear"}
-	got := c.TankCapableSpecs()
+	want := []string{"WARRIOR.protection", "PALADIN.protection", "SHAMAN.enhancement_tank", "DRUID.bear"}
+	got := c.PrimaryTankSpecs()
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("tank-capable profiles=%v want %v", got, want)
 	}
 	got[0] = "MAGE.frost"
-	c.Specs.Profiles[0].Roles = []string{"dps"}
-	if !reflect.DeepEqual(c.TankCapableSpecs(), want) {
+	c.Specs.Profiles[2].Roles = []string{"dps"}
+	if !reflect.DeepEqual(c.PrimaryTankSpecs(), want) {
 		t.Fatal("caller modified validated tank capabilities")
 	}
 	dir := copyData(t)
-	change(t, dir, "specs.json", func(d map[string]any) { d["profiles"].([]any)[0].(map[string]any)["roles"] = []any{"dps"} })
-	if got := load(t, dir).TankCapableSpecs(); !reflect.DeepEqual(got, want[1:]) {
+	change(t, dir, "specs.json", func(d map[string]any) { d["profiles"].([]any)[2].(map[string]any)["roles"] = []any{"dps", "tank"} })
+	if got := load(t, dir).PrimaryTankSpecs(); !reflect.DeepEqual(got, want[1:]) {
 		t.Fatalf("role config ignored: %v", got)
 	}
 }

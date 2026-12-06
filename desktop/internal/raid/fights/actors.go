@@ -84,6 +84,7 @@ func (s *actorIndex) resolved() map[string]string {
 }
 
 type fightFacts struct {
+	roles        roleEvidence
 	touched      []string
 	selected     bool
 	bossEvidence []model.Event // distinct creature/source pairs and max HP only
@@ -98,7 +99,7 @@ func collectFightFacts(f model.Fight) fightFacts {
 			}
 		}
 	}
-	return fightFacts{touched: keys(touched)}
+	return fightFacts{touched: keys(touched), roles: collectRoleEvidence(f.Events)}
 }
 func (s *actorIndex) project(f *model.Fight, touched []string, resolved map[string]string) {
 	f.Owners, f.Players, f.Unowned = map[string]string{}, nil, nil
@@ -167,6 +168,7 @@ func (s *actorIndex) finish(r *Run, facts []fightFacts, p Params) {
 			d.UnscoredReason = "unknownInstance"
 		}
 	}
+	finishNightRoles(r, facts, p)
 	for _, id := range keys(roster) {
 		a := s.actors[id]
 		a.ID = id

@@ -1,0 +1,128 @@
+package fights
+
+import (
+	"slices"
+
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+)
+
+// roleEvidence retains totals, never events/timelines. Raw source IDs allow late
+// player ownership and boss reselection to be applied before night voting.
+type roleEvidence struct {
+	damage, healing map[string]int64
+	melee           map[[2]string]int64
+}
+
+func collectRoleEvidence(events []model.Event) roleEvidence {
+	r := roleEvidence{map[string]int64{}, map[string]int64{}, map[[2]string]int64{}}
+	for _, e := range events {
+		if !e.Amount.Present {
+			continue
+		}
+		amount := max(int64(0), e.Amount.V)
+		switch e.Kind {
+		case model.Damage:
+			if e.Stream == model.SwingSource {
+				continue
+			}
+			if e.Overkill.Present && e.Overkill.V > 0 {
+				amount = max(int64(0), amount-e.Overkill.V)
+			}
+			if !charmedFriendly(e) {
+				r.damage[e.Src.ID] += amount
+			}
+			if e.Stream == model.SwingLanded && creature(e.Src.ID) && e.Src.Flags&0x40 != 0 && !pet(e.Src) {
+				r.melee[[2]string{e.Src.ID, e.Dst.ID}] += amount
+			}
+		case model.Heal:
+			// Healing clips after subtracting overheal, just as the detailed path does.
+			over := int64(0)
+			if e.Overheal.Present {
+				over = max(int64(0), e.Overheal.V)
+			}
+			r.healing[e.Src.ID] += max(int64(0), e.Amount.V-over)
+		case model.Absorb:
+			r.healing[e.Caster.ID] += amount
+		}
+	}
+	return r
+}
+
+func (r roleEvidence) measured(f model.Fight, p Params) map[string]string {
+	timelines := map[string]*Timeline{}
+	for _, a := range f.Players {
+		timelines[a.ID] = &Timeline{}
+	}
+	owner := func(id string) string {
+		if o := f.Owners[id]; o != "" {
+			return o
+		}
+		return id
+	}
+	for id, n := range r.damage {
+		if tl := timelines[owner(id)]; tl != nil {
+			tl.DamageDone += n
+		}
+	}
+	for id, n := range r.healing {
+		if tl := timelines[owner(id)]; tl != nil {
+			tl.HealingDone += n
+		}
+	}
+	melee, total := map[string]int64{}, int64(0)
+	for pair, n := range r.melee {
+		if timelines[pair[1]] != nil && f.Owners[pair[0]] == "" && (!f.Boss || slices.Contains(f.BossUnits, pair[0])) {
+			melee[pair[1]] += n
+			total += n
+		}
+	}
+	f.Roles = map[string]string{}
+	assignMeasuredRoles(f, p, timelines, melee, total)
+	return f.Roles
+}
+
+// Freeze the night vote from measured roles BEFORE any trash overrides. This
+// avoids feeding projected roles back into the no-boss fallback. Index mode
+// keeps this evidence private; unselected published roles remain uncomputed.
+func finishNightRoles(r *Run, facts []fightFacts, p Params) {
+	votes := map[string]*model.RoleMajority{}
+	for i, f := range r.Fights {
+		roles := facts[i].roles.measured(f, p)
+		for _, a := range f.Players {
+			if votes[a.ID] == nil {
+				votes[a.ID] = &model.RoleMajority{}
+			}
+			votes[a.ID].Add(f.Boss, roles[a.ID])
+		}
+	}
+	r.nightRoles = map[string]string{}
+	for id, v := range votes {
+		r.nightRoles[id] = v.Role()
+	}
+	for i, f := range r.Fights {
+		if facts[i].selected {
+			applyTrashNightRole(f, r.nightRoles, p)
+		}
+	}
+}
+
+func applyTrashNightRole(f model.Fight, nightRoles map[string]string, p Params) {
+	if f.Boss {
+		return
+	}
+	for _, a := range f.Players {
+		night := nightRoles[a.ID]
+		if night == "" {
+			continue
+		} // tie/unknown: keep the measured per-fight role
+		primaryTank := false
+		if p.SpecFor != nil {
+			primaryTank = slices.Contains(p.PrimaryTankSpecs, p.SpecFor(f, a.ID))
+		}
+		if f.Roles[a.ID] == "tank" && (night == "tank" || primaryTank) {
+			continue
+		}
+		// Explicit ruling: even a night-tank below the melee threshold stays tank.
+		f.Roles[a.ID] = night
+	}
+}

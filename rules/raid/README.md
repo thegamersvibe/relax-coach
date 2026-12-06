@@ -86,13 +86,25 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   participants: boss units only on bosses, all hostile NPCs on trash. Subtract
   overkill; exclude source-side duplicates, spells, misses, pets/guardians,
   player-owned NPCs and nonparticipant/pet targets. Unknown reaction is not
-  hostile evidence. Without tank evidence, measured DPS/healing still stands.
-- `c.TankCapableSpecs()` derives IDs from the existing sourced `specs.json`
-  profile `roles` lists; no guessed class/spec allowlist. `fights.Params.SpecFor`
-  optionally looks up a participant's spec for that fight. A known spec outside
-  the configured list cannot tank; nil/unknown spec changes nothing. Capability
-  alone never assigns tank. The native and worker adapters leave lookup nil
-  until the separate per-fight identity integration is wired.
+  hostile evidence. On bosses, absent tank evidence keeps measured DPS/healing.
+- On trash, retain the player's night role unless the measured tank predicate
+  passes AND either the night role is tank or the fight's spec has tank as its
+  primary role. Thus night-DPS/healers do not become tanks from stray melee;
+  a night-tank below 20% still stays tank by the explicit night-role fallback.
+  A null night role keeps the measured fight role. The shared boss-majority
+  helper ignores trash when the player has any boss row (even unknown); only
+  no-boss players use all measured rows. Tied leaders stay null. Votes are
+  frozen before trash projection, including for streaming and partial detail.
+- `c.PrimaryTankSpecs()` derives IDs from the FIRST role in the validated
+  `specs.json` profile `roles` list (there is no primary-role field). The current
+  IDs are `WARRIOR.protection`, `PALADIN.protection`, `SHAMAN.enhancement_tank`
+  and `DRUID.bear` (feral tank). Arms, fury, retribution and DPS-first feral are
+  not primary tanks. Sources: profile class-study references in
+  `warrior-rogue.md`, `paladin-shaman.md` and `priest-druid.md`.
+- `fights.Params.SpecFor` optionally looks up a fight-local spec. A known spec
+  outside that primary-tank list forbids measured tank eligibility; nil/unknown
+  leaves it unchanged. Spec alone never assigns tank. Native and worker lookups
+  remain nil until the separate per-fight identity integration is wired.
 - `ReentryGapMs int64` = 1800000 (30 minutes, unproven: no log yet shows a
   return): a ZONE_CHANGE out of an instance and back into the same instance id
   within this gap, with no other instance in between, continues the run; lines

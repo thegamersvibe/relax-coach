@@ -298,5 +298,29 @@
     "old": "\"undecided\"",
     "new": "\"undecided changed\"",
     "killed_by": "TestDeathValues"
+  },
+  {
+    "file": "desktop/internal/raid/model/role.go",
+    "old": "if m.hasBoss {",
+    "new": "if !m.hasBoss {",
+    "killed_by": "TestRoleMajorityBossPrecedence"
+  },
+  {
+    "file": "desktop/internal/raid/model/role.go",
+    "old": "m.hasBoss = m.hasBoss || boss",
+    "new": "m.hasBoss = m.hasBoss && boss",
+    "killed_by": "TestRoleMajorityBossPrecedence"
+  },
+  {
+    "file": "desktop/internal/raid/model/role.go",
+    "old": "if role == \"\" {",
+    "new": "if false {",
+    "killed_by": "TestRoleMajorityBossPrecedence"
+  },
+  {
+    "file": "desktop/internal/raid/model/role.go",
+    "old": "else if count == most {",
+    "new": "else if count < most {",
+    "killed_by": "TestRoleMajorityBossPrecedence"
   }
 ]

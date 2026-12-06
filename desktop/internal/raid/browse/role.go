@@ -1,37 +1,23 @@
 package browse
 
-// majorityRole projects only published per-fight roles. Boss participation takes
-// precedence even when every boss role is unknown; unknown is not a role vote.
-// With no boss row for this player, use all their fights. A tied lead is unknown.
+import "github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+
+// majorityRole uses the same boss-majority policy as fight role projection.
 func majorityRole(p publishedPlayer, fights []publishedFight) any {
-	all, bosses := map[string]int{}, map[string]int{}
-	hasBoss := false
+	var votes model.RoleMajority
 	for _, f := range fights {
 		row, present := p.Fights[f.ID]
 		if !present {
 			continue
 		}
-		hasBoss = hasBoss || f.Type == "boss"
-		if row.Role == nil {
-			continue
+		role := ""
+		if row.Role != nil {
+			role = *row.Role
 		}
-		all[*row.Role]++
-		if f.Type == "boss" {
-			bosses[*row.Role]++
-		}
+		votes.Add(f.Type == "boss", role)
 	}
-	counts := all
-	if hasBoss {
-		counts = bosses
+	if role := votes.Role(); role != "" {
+		return role
 	}
-	var role any
-	most := 0
-	for value, count := range counts {
-		if count > most {
-			role, most = value, count
-		} else if count == most {
-			role = nil
-		}
-	}
-	return role
+	return nil
 }

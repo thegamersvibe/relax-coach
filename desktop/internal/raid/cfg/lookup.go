@@ -1,7 +1,6 @@
 package cfg
 
 import (
-	"slices"
 	"strconv"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
@@ -41,13 +40,14 @@ func (c *Config) Profile(id string) (Profile, bool) {
 	return Profile{}, false
 }
 
-// TankCapableSpecs returns the profile ids whose configured roles include tank.
+// PrimaryTankSpecs returns profiles whose FIRST configured role is tank.
+// specs.json has no primary-role field: role order defines primary here.
 // The returned list is detached from the validated snapshot.
-func (c *Config) TankCapableSpecs() []string {
+func (c *Config) PrimaryTankSpecs() []string {
 	c = c.readOnly()
 	var ids []string
 	for _, p := range c.Specs.Profiles {
-		if slices.Contains(p.Roles, "tank") {
+		if len(p.Roles) > 0 && p.Roles[0] == "tank" {
 			ids = append(ids, p.ID)
 		}
 	}

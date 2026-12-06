@@ -25,8 +25,8 @@ type Params struct {
 	// SpecFor returns a canonical spec id for this participant in this fight;
 	// nil or an empty result means unknown. Callers wire identity separately.
 	SpecFor func(fight model.Fight, playerID string) string
-	// TankCapableSpecs comes from the validated specs.json profile role lists.
-	TankCapableSpecs            []string
+	// PrimaryTankSpecs comes from profiles whose first roles entry is tank.
+	PrimaryTankSpecs            []string
 	HealerRequiresNotTank       bool
 	HealerMinHealingDamageRatio float64
 	HealerStrictlyGreater       bool
@@ -55,6 +55,7 @@ type Result struct {
 // Run is a segmentation result, not a night-score input. Conversion to the two
 // model types is checked by kind. Unknown runs remain visible but unscored.
 type Run struct {
+	nightRoles             map[string]string // frozen measured votes; not published in index mode
 	Kind                   model.RunKind
 	InstanceID             int64
 	InstanceName           string // Name on the opening zone-change line; empty when absent.
@@ -142,7 +143,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		}
 		f.Offset, f.Len, f.Specs = d.Offset, d.Len, d.Specs
 		if fact.selected && p.stream.streaming() {
-			p.stream.emit(runs, len(r.Fights), *f)
+			p.stream.emit(runs, len(r.Fights), *f, p)
 			f.Events, d.Timelines = nil, nil // the caller consumed them
 		}
 		r.Fights = append(r.Fights, *f)

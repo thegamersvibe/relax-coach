@@ -247,8 +247,8 @@
   },
   {
     "file": "desktop/internal/raid/fights/timeline.go",
-    "old": "spec != \"\" && !slices.Contains(p.TankCapableSpecs, spec)",
-    "new": "spec != \"\" && false && !slices.Contains(p.TankCapableSpecs, spec)",
+    "old": "spec != \"\" && !slices.Contains(p.PrimaryTankSpecs, spec)",
+    "new": "spec != \"\" && false && !slices.Contains(p.PrimaryTankSpecs, spec)",
     "killed_by": "TestTankSpecGatePerFight"
   },
   {
@@ -631,8 +631,8 @@
   },
   {
     "file": "desktop/internal/raid/fights/timeline.go",
-    "old": "tl := d.Timelines[a.ID]\n\t\ttank :=",
-    "new": "tl := d.Timelines[a.ID]\n\t\tif f.Boss && total == 0 { continue }\n\t\ttank :=",
+    "old": "tl := timelines[a.ID]\n\t\ttank :=",
+    "new": "tl := timelines[a.ID]\n\t\tif f.Boss && total == 0 { continue }\n\t\ttank :=",
     "killed_by": "TestNoEligibleMeleeKeepsMeasuredRole"
   },
   {
@@ -814,5 +814,59 @@
     "old": "spec != \"\" && !slices.Contains",
     "new": "!slices.Contains",
     "killed_by": "TestTankSpecGatePerFight"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "if night == \"\" {",
+    "new": "if night != \"\" {",
+    "killed_by": "TestTrashNightRoleFallbacks"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "f.Roles[a.ID] = night",
+    "new": "if false { f.Roles[a.ID] = night }",
+    "killed_by": "TestTrashNightRoleFiveStrayMeleeRows"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "(night == \"tank\" || primaryTank)",
+    "new": "(night == \"tank\" || !primaryTank)",
+    "killed_by": "TestTrashNightRoleSpecGate"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "f.Roles[a.ID] == \"tank\" && (night == \"tank\" || primaryTank)",
+    "new": "primaryTank",
+    "killed_by": "TestTrashNightRoleSpecGate"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "if f.Boss {\n\t\treturn",
+    "new": "if !f.Boss {\n\t\treturn",
+    "killed_by": "TestTrashNightRoleFiveStrayMeleeRows"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "roles := facts[i].roles.measured(f, p)",
+    "new": "roles := f.Roles; _ = i",
+    "killed_by": "TestTrashNightRoleFiveStrayMeleeRows"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "r.healing[e.Caster.ID] += amount",
+    "new": "r.healing[e.Src.ID] += amount",
+    "killed_by": "TestNightRoleEvidenceMatchesDetail"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "r.melee[[2]string{e.Src.ID, e.Dst.ID}] += amount",
+    "new": "r.melee[[2]string{e.Src.ID, e.Dst.ID}] = amount",
+    "killed_by": "TestNightRoleEvidenceBoundedByActors"
+  },
+  {
+    "file": "desktop/internal/raid/fights/stream.go",
+    "old": "applyTrashNightRole(f, run.nightRoles, p)",
+    "new": "// omit night-role projection before scoring",
+    "killed_by": "TestTrashNightRoleFiveStrayMeleeRows"
   }
 ]
