@@ -21,7 +21,7 @@ func sample(t *testing.T) Input {
 	boss := mt.Creature("Practice Sentinel", 42)
 	f := model.Fight{ID: strings.Repeat("a", 64), Boss: true, Name: boss.Name, EncounterID: 42, GroupSize: 40, StartMs: 10000, EndMs: 20000, DurationMs: model.Some(10000), Success: model.Some(1), Players: []model.Actor{p}}
 	f.Events = []model.Event{mt.At(11000).Src(p).Dst(boss).Damage(100, -1).Build()}
-	in := Input{Result: result.Input{Kind: model.RunRaid, ConfigVersion: "synthetic", InstanceName: "Practice Hall", InstanceID: model.Some(99), Roster: []model.Actor{p}, Fights: []model.Fight{f}}, Engine: "test-engine", AdvancedLogging: true, DeathWindowMs: 10000}
+	in := Input{Config: activityConfig(t), Result: result.Input{Kind: model.RunRaid, ConfigVersion: "synthetic", InstanceName: "Practice Hall", InstanceID: model.Some(99), Roster: []model.Actor{p}, Fights: []model.Fight{f}}, Engine: "test-engine", AdvancedLogging: true, DeathWindowMs: 10000}
 	rebind(t, &in)
 	return in
 }

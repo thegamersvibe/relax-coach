@@ -46,16 +46,24 @@ follow `result.SpecsReaderReady` (on from 1.9.4) in the same way.
   JSON and gzip. Overlarge fight slices first double the player bucket width
   once, then omit the player damage-taken series, then refuse. Summaries and
   ability totals never change. Errors return a zero `Pack`, not partial output.
-- Players use UTF-8 name order. Class is the published class; role/spec are the
-  consensus of non-null published fight values, null when they differ. Raid size
-  is the first complete boss's positive logged group size, otherwise null.
+- Players use UTF-8 name order. Class is the published class. Role is the most
+  frequent non-null published role in the player's boss fights; ties are null.
+  Only players with no boss rows fall back to all their fights. Per-fight roles
+  are unchanged. Spec remains the consensus of non-null published fight values,
+  null when they differ. The site's strict player schema does not yet accept
+  `roleVaries`, so it is not emitted in either pack format. Raid size is the first
+  complete boss's positive logged group size, otherwise null.
 - Effective amounts subtract nonnegative overkill/overheal; only the landed swing
   stream counts. Owned pets fold into their owner, unowned pets into one null
   player row. Pets never become enemies. Enemy rows group by logged name.
 - Ability ties use spell ID, name, then source. Other rows retain total hits,
   crits, maximum hit and overheal, not just damage. Unknown overheal is null.
-- Activity is copied only from measured `activity` part `active_ms` evidence.
-  It is null when not measured, including the unowned-pet row.
+- Active time is an independent fact for every participant, including lone roles,
+  unknown roles and observed zero activity. `score.ActiveTimes` reuses the activity
+  measure's completed casts/GCDs/melee union and alive clipping with `Input.Config`,
+  the same config snapshot used for scoring. Unknown boss duration is null; a
+  known zero duration is zero. Missing timing configuration refuses the pack rather
+  than guessing. The unowned-pet aggregate is not a participant and stays null.
 
 ## Shield absorbs (opt-in, format 2)
 
@@ -179,8 +187,9 @@ extension writer's responsibility; base objects, descriptors and the real Zod
 `*LimitsSchema` count/scalar projections are covered. The generator discovers
 those projections from the pinned commit. The gear writer uses the mirrored
 `schema.json` limits when projecting snapshots, and `validate.go` applies them to
-the positions writer's retained output; dynamic limits (such as change-slot
-count versus first gear length) are separately checked and boundary-tested.
+the positions and auras writers' retained output; dynamic limits (such as
+change-slot count versus first gear length) and contextual relationships are
+separately checked and boundary-tested.
 
 Gear allows 200 talent triples, 40 gear entries, at most 40 changed slots and no
 more changed slots than the first snapshot's gear-list length. Item IDs must be
@@ -211,6 +220,82 @@ for the night (the base pack and other extras remain).
 Pet tracks come only from the engine's resolved ownership (`Owners`, `Unowned`)
 or a `Pet-` GUID. An NPC owner or summoner alone is no pet evidence: such a unit
 is an enemy unless `Unowned` pet-type evidence or boss precedence applies.
+
+Auras allow at most 2,000 spells, 30 enemies, 40 players, 2,000 auras per player
+(and no more than the spell table), 320 consumable cells, 64 raid-buff rows and
+40 missing-player indices per row. Forty players is a per-fight render budget,
+not a new limit on the night roster or base pack. Each enemy retains at most 2,000
+auras, and each aura at most 1,000 stored intervals. Old nullable interval detail
+remains readable; newly overfull interval lists retain useful spans instead.
+
+Aura evidence: a ticked consumable or raid buff listed in a fight member's
+`COMBATANT_INFO` pull snapshot is present from the snapshot's own timestamp on
+(open at start, logged stacks, no counted application), even with no later
+transition; a snapshot logged after `StartMs` starts there, not at 0.
+Consumable and raid-buff coverage need positive overlap with the combat window
+(`StartMs`..`EndMs`); a buff seen only in the retained tail stays in the
+timeline but is not fight evidence. Friendliness is decided once per unit
+("only friendly"): an unowned creature is excluded as `REACTION_FRIENDLY`
+(0x10), such as an escort, only when every eligible enemy-debuff event on it
+in the fight carries 0x10 (a DEBUFF with no event owner on a `Creature-` or
+`Vehicle-` unit that is not a member or resolved pet; owner-tagged and BUFF
+events never decide the side). One hostile or zero-flag eligible event keeps
+it an enemy for the whole fight, so a mind-controlled or charmed creature keeps
+one unsplit debuff uptime. Its friendly events carry TYPE_PET, so
+`fights.Build` lists it in `Unowned`; such a creature still keeps its row when
+one of its eligible events is hostile NPC evidence: all three of NPC type
+(`flags & 0xfc00 == 0x800`, no pet, guardian or object bit), NPC control
+(`flags & 0x300 == 0x200`, not player control) and hostile reaction
+(`flags & 0xf0 == 0x40`). TYPE_NPC alone says what the unit is, not who
+controls it, so a player-controlled, neutral or friendly observation is no
+evidence. Resolved pets, `Pet-` GUIDs and unresolved pet-only or guardian-only
+units stay excluded. When the spell table is clipped, a ticked consumable cell's
+`(id, BUFF)` entry is reserved: it ranks with the best entry sharing its ID and
+ahead of it on ties, so it survives whenever any entry with that ID survives.
+Only if none survives is the cell reset to `spell: null, state: unknown` with
+`droppedSpellId` (rendered "? unavailable"); a ticked cell is never left in the
+"? not configured" shape. Config keys are case-sensitive: `LoadAuraConfig` refuses any key that
+is not an exact field name (e.g. `TICKED`).
+
+Each auras payload also allows at most **8,000 total aura rows across all
+players and enemies combined** and **20,000 stored interval pairs across all
+players and enemies combined**. With no enemy rows, the row budget allows a
+40-player raid to average 200 distinct auras per player; the existing 2,000
+per-player and per-enemy maxima still allow uneven distributions. The
+interval budget allows two spans per average player aura (16,000), with another
+4,000 for enemies, repeated applications and retained tails. These are generous
+synthetic capacity budgets, not measured production raid distributions. They
+bound the fully expanded view rather than relying on the 4 MiB byte ceiling.
+The site only builds a section's rows/bars while it is open, and removes them
+on close (including enemy sections).
+
+Overfull aura output is **clipped before any omission**, with optional
+`truncated: true`. Rows/groups/spells rank by observed uptime, application count,
+then earliest interval. For equally ranked spells, referenced consumable BUFFs
+come first; stable wire order breaks remaining ties. Intervals rank by
+length, then earliest time, and retained spans return to chronological order.
+Measured uptime/application totals are preserved even when detail is partial.
+Spell references, consumable cells and raid coverage are rebound to the retained
+spell/player sets. The site permits roster subsets and partial interval sums
+only with the flag; foreign references, overlap and all count caps still fail.
+Its notice reads "Some auras not shown"; omitted observations are not called absent.
+
+The raw/gzip byte ceilings remain additional caps: if needed, halve retained
+rows by the same usefulness order, then spell/coverage metadata, then empty
+player/enemy groups until the payload fits. `validateAuraCounts` checks the final
+stored output against `schema.json`; null detail contributes zero bars. Exact
+caps retain every eligible item without a flag; cap+1 retains bounded data and
+the flag. Tests cover player-only, enemy-only and mixed totals, deterministic
+priority, coverage rebinding and independent byte ceilings. A separate live-site
+check validates and renders the actual clipped Go output.
+
+Only irreparable output errors reach the shared `extras.go` dispatcher. It drops
+that writer's optional extras atomically, logs the kind without private error
+text, and continues with unchanged base bytes and all other successful writers.
+Descriptor, canonicalization and transport-budget failures follow this same
+single path. Base-pack failures still return a zero pack and an error. The local
+HTTP seam test receives the surviving manifest and numbered parts byte-for-byte;
+this is not authenticated Storage or new production upload wiring.
 
 ## Death selection and current format limitations
 
@@ -262,9 +347,9 @@ Registration is synchronized and Encode takes a fixed registration snapshot.
 Writers must be deterministic, read-only and concurrency-safe. The events are
 borrowed, not deep-copied; the writer must not retain/mutate them. Writers clip
 supported overflows first. If a writer or its output still fails, `extras.go`
-drops that writer's entire optional batch (including any built prefix, whose
-slots are cleared so its buffers are not retained) and logs only the kind and a
-fixed reason. Base parts and other writers remain uploadable;
+drops that writer's entire optional batch (including any built prefix: the batch
+is built on a candidate copy with its own backing arrays, discarded whole, so its
+buffers are not retained) and logs only the kind and a fixed reason. Base parts and other writers remain uploadable;
 no raw error, identity or payload is logged.
 
 **Format 2 is the default** (`Input.FormatVersion` 0 or 2), including the
@@ -302,6 +387,18 @@ The entire format-2 gzip pack is capped at 64 MiB. Base JSON/gzip limits still
 apply. Extra payloads are not subjected to a 64 MiB *aggregate JSON* cap (the
 planned event lane exceeds that before compression). Numeric wire limits live
 in embedded `limits.json`, not exceptions to the package architecture tests.
+
+**Room left in the 64 MiB pack.** Each extra is charged against the room left
+in the format-2 pack: `format2Bytes` minus the gzip bytes already in it, that is
+the base parts plus every part of the extras committed before it. This is the
+same sum the manifest's `totalBytes` reports and the upload check compares with
+the site total. An extra whose parts would go over is dropped alone through the
+writer-failure path above (no part, no manifest entry, the one log line naming
+its kind); the pack is still written, and the room it would have used stays for
+later extras. Extras are committed in kind order (`auras`, `events`, `gear`,
+`positions`), not registration order, so an earlier kind gets room first. The
+base is not charged here: it stays bounded by `packBytes` and is refused whole
+above that, as before.
 
 The events lane (`events.go`, schema in `docs/raid/EVENT-PART.md`) splits each
 fight into parts of at most `eventPartRows` rows, caps a fight at

@@ -1,0 +1,238 @@
+{
+  "schema": 1,
+  "version": "1.0.0",
+  "source": "Five pre-raid logs summarized in the candidate census; all mappings unverified until officer review. Display only, never scoring.",
+  "entries": [
+    {
+      "spellId": 460939,
+      "name": "Might of Stormwind",
+      "category": "world",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 7317 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 16609,
+      "name": "Warchief's Blessing",
+      "category": "world",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 17 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 22817,
+      "name": "Fengus' Ferocity",
+      "category": "world",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 16 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 22818,
+      "name": "Mol'dar's Moxie",
+      "category": "world",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 14 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 22820,
+      "name": "Slip'kik's Savvy",
+      "category": "world",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 6 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 15366,
+      "name": "Songflower Serenade",
+      "category": "world",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 2 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 6998,
+      "name": "Echoes of Lordaeron",
+      "category": "world",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 55 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 1307068,
+      "name": "Terenas' Wisdom",
+      "category": "world",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 5 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 10670,
+      "name": "Rage of Ages",
+      "category": "world",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 6 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 10671,
+      "name": "Spirit of Boar",
+      "category": "world",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 3 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 10691,
+      "name": "Spiritual Domination",
+      "category": "world",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 2 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 21564,
+      "name": "Prayer of Fortitude",
+      "category": "class",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 225 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 10938,
+      "name": "Power Word: Fortitude",
+      "category": "class",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 441 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 27681,
+      "name": "Prayer of Spirit",
+      "category": "class",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 215 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 27841,
+      "name": "Divine Spirit",
+      "category": "class",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 336 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 23028,
+      "name": "Arcane Brilliance",
+      "category": "class",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 264 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 10157,
+      "name": "Arcane Intellect",
+      "category": "class",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 701 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 21850,
+      "name": "Gift of the Wild",
+      "category": "class",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 214 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 9885,
+      "name": "Mark of the Wild",
+      "category": "class",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 848 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 20217,
+      "name": "Blessing of Kings",
+      "category": "class",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 2117 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 25898,
+      "name": "Greater Blessing of Kings",
+      "category": "class",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 27 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 19838,
+      "name": "Blessing of Might",
+      "category": "class",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 374 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 25782,
+      "name": "Greater Blessing of Might",
+      "category": "class",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 16 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 19854,
+      "name": "Blessing of Wisdom",
+      "category": "class",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 915 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 25894,
+      "name": "Greater Blessing of Wisdom",
+      "category": "class",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 32 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 27683,
+      "name": "Prayer of Shadow Protection",
+      "category": "class",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 32 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 10958,
+      "name": "Shadow Protection",
+      "category": "class",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 74 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 11551,
+      "name": "Battle Shout",
+      "category": "class",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 940 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 20906,
+      "name": "Trueshot Aura",
+      "category": "class",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 765 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 1299346,
+      "name": "Trueshot Aura",
+      "category": "class",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 96 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 24932,
+      "name": "Leader of the Pack",
+      "category": "class",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 515 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 24907,
+      "name": "Moonkin Aura",
+      "category": "class",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 11 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 11767,
+      "name": "Blood Pact",
+      "category": "class",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 211 player buff applications; not checked in game.",
+      "ticked": false
+    }
+  ]
+}

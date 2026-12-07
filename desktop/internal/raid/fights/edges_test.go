@@ -42,7 +42,7 @@ func TestRoleStrictnessAndMissingDuration(t *testing.T) {
 	}
 }
 func TestInvalidParamsRejected(t *testing.T) {
-	for _, mutate := range []func(*Params){func(p *Params) { p.PullGapMs = -1 }, func(p *Params) { p.TailMs = -1 }, func(p *Params) { p.TankMinBossSwingShare = math.NaN() }, func(p *Params) { p.HealerMinHealingDamageRatio = -1 }, func(p *Params) { p.BossUnitSelection = "guessed" }, func(p *Params) { p.InstanceKind = nil }} {
+	for _, mutate := range []func(*Params){func(p *Params) { p.PullGapMs = -1 }, func(p *Params) { p.TailMs = -1 }, func(p *Params) { p.TankMinMeleeDamageShare = math.NaN() }, func(p *Params) { p.TankMinBossSwingShare = 0 }, func(p *Params) { p.TankMinTopRatio = 1.5 }, func(p *Params) { p.HealerMinHealingDamageRatio = -1 }, func(p *Params) { p.BossUnitSelection = "guessed" }, func(p *Params) { p.InstanceKind = nil }} {
 		p := params()
 		mutate(&p)
 		if _, err := Build(nil, p); err == nil {

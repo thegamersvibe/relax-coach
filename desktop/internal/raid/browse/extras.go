@@ -100,20 +100,18 @@ func appendExtras(out *Pack, in Input, doc document, roster []model.Actor, byID 
 	}
 	night := Night{ID: doc.NightID, Revision: doc.ContentHash, Players: roster}
 	for _, writer := range extras {
-		parts, descriptors, total := len(out.Parts), len(out.Manifest.Extras), out.Manifest.TotalBytes
-		if err := appendExtra(out, night, fights, doc, order, writer, bounds); err != nil {
-			// A writer is one optional transaction. Discard even an already-built
-			// prefix, keep all base/other-lane bytes, and never log payload/error text.
-			// Clear the dropped tail first: the backing arrays outlive the
-			// reslice, and would otherwise keep the batch's buffers alive.
-			clear(out.Parts[parts:])
-			clear(out.Manifest.Extras[descriptors:])
-			out.Parts = out.Parts[:parts]
-			out.Manifest.Extras = out.Manifest.Extras[:descriptors]
-			out.Manifest.TotalBytes = total
+		// A writer is one optional transaction on a candidate copy. On failure the
+		// candidate, including any already-built prefix, is discarded: base and
+		// other-lane bytes stay unchanged, and no payload or error text is logged.
+		candidate := *out
+		candidate.Parts = append([]Part(nil), out.Parts...)
+		candidate.Manifest.Extras = append([]ExtraDigest{}, out.Manifest.Extras...)
+		if err := appendExtra(&candidate, night, fights, doc, order, writer, bounds); err != nil {
 			// One fixed wording for Write errors and contract refusals alike.
 			log.Printf("browse: %s extra omitted after writer failure", writer.kind)
+			continue
 		}
+		*out = candidate
 	}
 	return nil
 }

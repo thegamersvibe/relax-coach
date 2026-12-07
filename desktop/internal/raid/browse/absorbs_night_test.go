@@ -73,7 +73,7 @@ func encodeNight(t *testing.T, c cfg.Config, f model.Fight, scores []model.Night
 	if err := score.Validate(scores); err != nil {
 		t.Fatal(err)
 	}
-	in := Input{Result: result.Input{Kind: model.RunRaid, ConfigVersion: c.Scoring.Version, InstanceName: "Training Instance", InstanceID: model.Some(99), Roster: f.Players, Loggers: []string{}, Fights: []model.Fight{f}, Scores: scores}, Engine: "test-engine", AdvancedLogging: true, DeathWindowMs: c.Scoring.Death.WindowMs}
+	in := Input{Config: c, Result: result.Input{Kind: model.RunRaid, ConfigVersion: c.Scoring.Version, InstanceName: "Training Instance", InstanceID: model.Some(99), Roster: f.Players, Loggers: []string{}, Fights: []model.Fight{f}, Scores: scores}, Engine: "test-engine", AdvancedLogging: true, DeathWindowMs: c.Scoring.Death.WindowMs}
 	night, err := result.Encode(in.Result)
 	if err != nil {
 		t.Fatal(err)
