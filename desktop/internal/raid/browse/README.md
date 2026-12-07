@@ -72,9 +72,13 @@ Producers set it from `score.AbsorbsReaderReady`, the single release switch
 that also turns on the night file's `compared_absorbs_excluded` evidence
 (`score.Night.IncludeAbsorbEvidence`); it stays false until the site reader
 accepting these fields is merged and deployed, and flipping that one constant
-is the release step. Flag-off and format-1 bytes are unchanged (night file,
+is the release step. With the switch off, every byte is unchanged (night file,
 revision and every pack file), so stored packs and current uploads never carry
-the new keys.
+the new keys. Format 1 never gains the absorb fields, but it has no separate
+night revision. Once the switch is on, a night file that gains the new
+evidence (`compared_absorbs_excluded`) gets a new content hash, and its
+format-1 pack keeps its schema but inherits that new revision and the new
+storage paths built from it.
 
 - Each `SPELL_ABSORBED` line credits its amount to the shield's **caster**
   (`Event.Caster`), never the attacker (`Src`) nor the shielded unit (`Dst`).
@@ -90,7 +94,9 @@ the new keys.
   skipped: it is credited nowhere (no player `absorbs`, `abilities.absorbs` or
   `unattributedAbsorbs`) and never refuses the fight. Fight `skippedAbsorbs` is
   the integer count of such lines (0 when none). Heals keep their refusal.
-  Skipped lines still count in the event amount sum guard.
+  Skipped lines still count in the event amount sum guard, so that normal
+  guard can still refuse the pack for a pre-start line whose amount overflows
+  the sum (`TestAbsorbsPreStartAmountStillGuarded`).
 - A `SPELL_ABSORBED` line with no logged amount is skipped the same way and
   counted in `skippedAbsorbs`: never a 0 hit, never a refusal, and it adds
   nothing to the sum guard. An explicit amount of 0 is a logged amount and is
@@ -102,7 +108,9 @@ the new keys.
   the first retained primary SpellName for this ID in the fight that is valid
   reader text (nonempty, at most 256 UTF-16 units), otherwise `Spell <id>`.
   A line without a shield id and one with shield id 0 share one row:
-  `spellId: 0`, name `Unknown`.
+  `spellId: 0`, name `Unknown`. So does a shield id outside the reader's
+  `spellId` range (negative, or above 2^53-1): its amount is credited to that
+  row and the pack is never refused for it. 2^53-1 keeps its own row.
 - Absorbs are never added to `healing`, its series or the raid totals
   (foreverlogs' default excludes them; the Healing tab's switch adds them).
 

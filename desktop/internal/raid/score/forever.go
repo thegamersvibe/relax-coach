@@ -123,7 +123,8 @@ func foreverCompared(f model.Fight, id string, bossID int64, metric string) (int
 	}
 	absorbs := int64(0)
 	for _, e := range events[:last] {
-		if metric == "hps" && e.Kind == model.Absorb && e.TimeMs >= f.StartMs && e.TimeMs <= end && root(e.Caster.ID) == id {
+		if metric == "hps" && e.Kind == model.Absorb && e.TimeMs >= f.StartMs && e.TimeMs <= end && root(e.Caster.ID) == id && e.Amount.Present {
+			// A line without a logged amount adds nothing (browse skips it too).
 			absorbs += min(max(int64(0), e.Amount.V), math.MaxInt64-absorbs)
 		}
 		if e.TimeMs < f.StartMs || e.TimeMs > end || root(e.Src.ID) != id {
