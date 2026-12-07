@@ -267,24 +267,33 @@ func encode(in Input, bounds budgets, extras ...registeredExtra) (Pack, error) {
 	return out, nil
 }
 func makePart(doc document, name string, value any) (Part, Digest, error) {
-	raw, err := result.Canonical(value)
+	raw, compressed, err := encodePart(value)
 	if err != nil {
 		return Part{}, Digest{}, err
+	}
+	sum := sha256.Sum256(compressed)
+	return Part{Path: "nights/" + doc.NightID + "/" + doc.ContentHash + "/" + name, JSON: raw, Gzip: compressed}, Digest{SHA256: hex.EncodeToString(sum[:]), Bytes: len(compressed)}, nil
+}
+
+// encodePart is the one canonical JSON + gzip encoder for every stored part
+// (makePart, and the events writer's size check via EventPartSize).
+func encodePart(value any) ([]byte, []byte, error) {
+	raw, err := result.Canonical(value)
+	if err != nil {
+		return nil, nil, err
 	}
 	var buf bytes.Buffer
 	z, err := gzip.NewWriterLevel(&buf, gzip.BestCompression)
 	if err != nil {
-		return Part{}, Digest{}, err
+		return nil, nil, err
 	}
 	if _, err = z.Write(raw); err != nil {
-		return Part{}, Digest{}, err
+		return nil, nil, err
 	}
 	if err = z.Close(); err != nil {
-		return Part{}, Digest{}, err
+		return nil, nil, err
 	}
-	compressed := buf.Bytes()
-	sum := sha256.Sum256(compressed)
-	return Part{Path: "nights/" + doc.NightID + "/" + doc.ContentHash + "/" + name, JSON: raw, Gzip: compressed}, Digest{SHA256: hex.EncodeToString(sum[:]), Bytes: len(compressed)}, nil
+	return raw, buf.Bytes(), nil
 }
 func ptr[T any](p *T) any {
 	if p == nil {

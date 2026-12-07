@@ -1,14 +1,11 @@
 package browse
 
 import (
-	"bytes"
-	"compress/gzip"
 	"fmt"
 	"strconv"
 	"strings"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
-	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/result"
 )
 
 // Events writes each fight's events as numbered columnar parts (W-PARITY P0,
@@ -227,24 +224,15 @@ func EventFightParts(night Night, f model.Fight, caps EventCaps) (EventFight, er
 	return out, nil
 }
 
-// EventPartSize returns the canonical JSON and gzip sizes the pack would store.
+// EventPartSize returns the canonical JSON and gzip sizes the pack would store:
+// it is the seam's own encoder (encodePart, shared with makePart), so the
+// budget is charged from exactly the bytes the pack writes.
 func EventPartSize(value map[string]any) (int, int, error) {
-	raw, err := result.Canonical(value)
+	raw, compressed, err := encodePart(value)
 	if err != nil {
 		return 0, 0, err
 	}
-	var buf bytes.Buffer
-	z, err := gzip.NewWriterLevel(&buf, gzip.BestCompression)
-	if err != nil {
-		return 0, 0, err
-	}
-	if _, err := z.Write(raw); err != nil {
-		return 0, 0, err
-	}
-	if err := z.Close(); err != nil {
-		return 0, 0, err
-	}
-	return len(raw), buf.Len(), nil
+	return len(raw), len(compressed), nil
 }
 
 // EventPart builds a fight's events as one part with no row limit (tools and
@@ -264,6 +252,7 @@ type eventUnit struct {
 	id, name string
 	flags    uint32
 	named    bool
+	flagged  bool // flags are from the first source/target/caster sighting
 }
 
 type eventSpell struct {
@@ -301,24 +290,52 @@ func (b *eventBuilder) written(e model.Event) (int, bool) {
 	return code, e.TimeMs >= b.f.StartMs
 }
 
+// unit indexes an event's source, target or caster; its flags are kept from
+// that unit's first such sighting, even when they are 0.
 func (b *eventBuilder) unit(a model.Actor) any {
-	if a.ID == "" {
+	i := b.unitID(a.ID)
+	if i == nil {
 		return nil
 	}
-	i, ok := b.unitIndex[a.ID]
-	if !ok {
-		i = len(b.units)
-		b.unitIndex[a.ID] = i
-		b.units = append(b.units, &eventUnit{id: a.ID})
-	}
-	u := b.units[i]
+	u := b.units[i.(int)]
 	if !u.named && a.Name != "" {
 		u.name, u.named = a.Name, true
 	}
-	if u.flags == 0 {
-		u.flags = a.Flags
+	if !u.flagged {
+		u.flags, u.flagged = a.Flags, true
 	}
 	return i
+}
+
+// unitID indexes a unit known only by id (the advanced block's unit, an
+// owner); it never sets name or flags.
+func (b *eventBuilder) unitID(id string) any {
+	if id == "" {
+		return nil
+	}
+	i, ok := b.unitIndex[id]
+	if !ok {
+		i = len(b.units)
+		b.unitIndex[id] = i
+		b.units = append(b.units, &eventUnit{id: id})
+	}
+	return i
+}
+
+// advancedBlock reports whether the decoder filled the event's advanced block
+// (a row may have one with a zero unit GUID).
+func advancedBlock(e model.Event) bool {
+	return e.InfoUnit != "" || e.InfoOwnerID != "" || e.HP.Present || e.HPMax.Present || e.X.Present || e.Y.Present ||
+		e.Power.Present || e.PowerMax.Present || e.PowerType.Present
+}
+
+// safeNumber is a written number, or null outside the reader's safe integer
+// range (the existing schemaNumber guard, +-(2^53-1)).
+func safeNumber(v int64) any {
+	if schemaNumber("event.number", v, -maxSafe, maxSafe) != nil {
+		return nil
+	}
+	return v
 }
 
 func (b *eventBuilder) spell(id int64, name string, school uint8) any {
@@ -404,9 +421,9 @@ func newEventBuilder(night Night, f model.Fight) (*eventBuilder, error) {
 		if e.Kind == model.Absorb {
 			b.unit(e.Caster)
 		}
-		if e.InfoUnit != "" {
+		if advancedBlock(e) {
 			b.advanced = true
-			b.unit(model.Actor{ID: e.InfoUnit})
+			b.unitID(e.InfoUnit)
 		}
 		// Each configured boss unit's first death; none on a wipe.
 		if e.IsDeath() && boss[e.Dst.ID] && !died[e.Dst.ID] && !wipe {
@@ -417,7 +434,7 @@ func newEventBuilder(night Night, f model.Fight) (*eventBuilder, error) {
 	// Owners join the table after every unit seen in an event, in owner order.
 	for i := 0; i < len(b.units); i++ {
 		if owner := f.Owners[b.units[i].id]; owner != "" {
-			b.unit(model.Actor{ID: owner})
+			b.unitID(owner)
 		}
 	}
 	// Event names are not checked by the base pack (only damage/heal names are),
@@ -497,7 +514,7 @@ func (b *eventBuilder) spellRows() []any {
 		if s.name != "" {
 			name = s.name
 		}
-		out = append(out, []any{s.id, name, int(s.school)})
+		out = append(out, []any{safeNumber(s.id), name, int(s.school)})
 	}
 	return out
 }
@@ -519,13 +536,13 @@ func (b *eventBuilder) part(seq, parts, rows int) object {
 		if !v.Present {
 			return nil
 		}
-		return v.V
+		return safeNumber(v.V)
 	}
 	nonNegative := func(v model.Opt) any {
 		if !v.Present {
 			return nil
 		}
-		return max(int64(0), v.V)
+		return safeNumber(max(int64(0), v.V))
 	}
 	index := -1
 	for _, e := range b.f.Events {
@@ -586,12 +603,10 @@ func (b *eventBuilder) part(seq, parts, rows int) object {
 		if !b.advanced {
 			continue
 		}
-		var info, x, y any
-		if e.InfoUnit != "" {
-			info = b.unit(model.Actor{ID: e.InfoUnit})
-			if e.X.Present && e.Y.Present && (e.X.V != 0 || e.Y.V != 0) {
-				x, y = e.X.V, e.Y.V
-			}
+		var x, y any
+		info := b.unitID(e.InfoUnit) // null for a zero GUID; the block's values stay
+		if e.X.Present && e.Y.Present && (e.X.V != 0 || e.Y.V != 0) {
+			x, y = safeNumber(e.X.V), safeNumber(e.Y.V)
 		}
 		cols["unit"] = append(cols["unit"], info)
 		cols["hp"] = append(cols["hp"], opt(e.HP))
@@ -638,5 +653,5 @@ func eventNPC(id string) any {
 	if err != nil || n <= 0 {
 		return nil
 	}
-	return n
+	return safeNumber(n)
 }

@@ -36,7 +36,7 @@ builder).
 | `durationMs` | as the fight summary: the encounter length for a boss (null when unknown), end minus start for a pull |
 | `spanMs` | as the fight slice: the latest event offset (retained tail included) |
 | `bossDeaths` | `[{unit, t}]`: each configured boss unit's first death, unit index and ms from the fight start, in log order; empty on a wipe and in a note |
-| `advanced` | `true` when any row of the fight carries an advanced-logging unit block |
+| `advanced` | `true` when any row of the fight carries an advanced-logging block (as decoded; the block may name a zero unit GUID) |
 | `kinds` | the closed kind list below, in code order |
 | `missTypes` | miss words as logged, numbered by first appearance in the fight |
 | `units` | unit table |
@@ -96,7 +96,7 @@ rows without an advanced block):
 
 | column | meaning |
 |---|---|
-| `unit` | the unit the advanced block describes (the target for damage, the source for swings and casts) |
+| `unit` | the unit the advanced block describes (the target for damage, the source for swings and casts); null when the block's GUID is zero, and the row's `hp`, `hpMax`, `x`, `y` still carry the block |
 | `hp`, `hpMax` | that unit's health and maximum health as logged |
 | `x`, `y` | that unit's position in 1/100 yard; null when absent or 0,0 |
 
@@ -111,7 +111,7 @@ advanced unit, row by row); owners not otherwise seen follow. Each row:
 | `kind` | `player`, `pet` or `npc` |
 | `roster` | index into `browse.players` when the unit is a credited player of this fight (a night member listed in the fight); else null (outsiders are null) |
 | `owner` | unit index of the resolved owner (pets and guardians), else null |
-| `hostile` | `true` when the unit flags' reaction bits say hostile at first sighting; else `false` |
+| `hostile` | `true` when the unit flags' reaction bits say hostile at the unit's first sighting as a source, target or caster (flags 0 there count: not hostile); else `false` |
 | `npcId` | creature id from a Creature/Vehicle GUID, else null |
 
 `pet` = owned by a player-rooted owner, or a known pet whose owner is not known
@@ -168,6 +168,11 @@ a note.
   `invalidText` note and is not charged; the night's other fights are written
   as usual. A part the canonical encoder refuses for any other reason is also
   an `invalidText` note for that fight, never an error for the night.
+- Numbers: every written integer (`amount`, `overkill`, `overheal`,
+  `absorbed`, `hp`, `hpMax`, `x`, `y`, spell ids in `spells`, `npcId`) outside
+  the reader's safe range +-(2^53 - 1) is written as null (the same bound as
+  the base pack's `schemaNumber`); the row stays. A row offset outside that
+  range is refused as in the base slice.
 - Writer overrides (`Events{...}` fields, and caps passed to
   `EventFightParts`) can only lower a limit, never raise it: rows per part,
   per-part gzip and JSON, per-fight gzip, and both night budgets are each
@@ -181,12 +186,18 @@ a note.
 - Pack arithmetic: the events lane stores at most 40 + 20 = 60 MiB gzip of
   parts, plus notes. A note is under 1 KiB gzip and the seam allows at most
   3,000 extras, so notes add under 3 MiB: the lane stays under 63 MiB, below
-  the 64 MiB format-2 pack cap (`format2Bytes`), by construction
-  (`TestEventBossBudgetAsRuled`). The base pack (browse plus fight slices) has
+  the 64 MiB format-2 pack cap (`format2Bytes`) as long as the object counts
+  fit (`TestEventBossBudgetAsRuled`). The base pack (browse plus fight slices) has
   its own 20 MiB cap (`packBytes`) and shares the 64 MiB cap with every extra,
   so a night that came close to all three limits at once would still be
   refused whole by the seam (`ErrLimit`). A real measured night is far below this:
   base 85 KB, events about 0.6 MiB.
+  Object count is not covered by that arithmetic: every fight gets at least
+  one events object, and the seam refuses the whole pack over 3,000 extras
+  (`maxExtras`) or 3,400 objects (`maxObjects`), roughly 1,700 fights with
+  the base pack. Pre-registration list: (1) dynamic byte budgets (below);
+  (2) the object count, so a night near the 1,700-fight ceiling drops events
+  per fight instead of losing the pack.
   This is accepted while the writer is unregistered. Before any extra is
   registered, the extras' budgets become dynamic: each extra is charged
   against the room left in the 64 MiB pack after the base pack and the extras
