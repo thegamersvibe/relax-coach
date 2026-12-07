@@ -1034,7 +1034,7 @@
   {
     "file": "desktop/internal/raid/fights/night_roles.go",
     "old": "return kind == model.RunRaid",
-    "new": "return true",
+    "new": "return kind != model.RunDungeon",
     "killed_by": "TestMeasuredTankRuleRaidRunsOnly"
   },
   {
