@@ -106,3 +106,37 @@ func TestPetGUIDBossUnitStaysFriendly(t *testing.T) {
 		t.Fatalf("Pet- boss unit: damage %v (want alia 50, the pet's hit on the add) taken %v (want none)", s.Damage, s.Taken)
 	}
 }
+
+// An owner chain stops at a boss unit: an add whose owner field names the
+// possessed boss (add -> boss -> Alia) is not friendly through the boss.
+// Alia's 200 on the add is Damage Done, its 70 on her is Damage Taken, its
+// 20 on another add is credited to nobody, and it keeps its enemy row.
+func TestOwnerChainStopsAtBossUnit(t *testing.T) {
+	boss := withFlags(mt.Creature("Practice Colossus", 44), 0xa48)
+	f, alia, imp := bossOwnerKill(boss)
+	spawn := withFlags(mt.Creature("Practice Spawn", 46), 0xa48)
+	spawn.OwnerID = boss.ID
+	died := f.Events[len(f.Events)-1]
+	f.Events = append(f.Events[:len(f.Events)-1:len(f.Events)-1],
+		mt.At(12100).Src(alia).Dst(spawn).Damage(200, -1).Build(),
+		mt.At(12200).Src(spawn).Dst(alia).Damage(70, -1).Landed().Build(),
+		mt.At(12300).Src(spawn).Dst(imp).Damage(20, -1).Build(),
+		died,
+	)
+	friendly, owner := friendlySide(f)
+	if friendly(spawn) || owner(spawn.ID) != "" {
+		t.Errorf("friendlySide(spawn) = %v, owner %q: an add turned friendly through a boss unit's owner", friendly(spawn), owner(spawn.ID))
+	}
+	s := Segments(f)
+	if len(s) != 1 || !equalTotals(s[0].Damage, map[string]int64{alia.ID: 3200}) || !equalTotals(s[0].Taken, map[string]int64{alia.ID: 370}) || len(s[0].Healing) != 0 {
+		t.Fatalf("segments: damage %v (want alia 3200) taken %v (want alia 370)", s[0].Damage, s[0].Taken)
+	}
+	in := sideInput(f)
+	slice := sliceFor(t, in, f.ID)
+	if rows := rowsByPlayer(t, slice); len(rows) != 1 {
+		t.Fatalf("rows (want alia only, no unknown-owner row): %v", slice["players"])
+	}
+	if g := enemyRow(t, slice, spawn.Name); g == nil || g["damageTaken"] != float64(200) || g["damageDone"] != float64(90) {
+		t.Fatalf("spawn enemy row: %v", slice["enemies"])
+	}
+}

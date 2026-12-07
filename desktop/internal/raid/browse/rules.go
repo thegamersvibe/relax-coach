@@ -123,22 +123,24 @@ func friendlySide(f model.Fight) (friendly func(model.Actor) bool, owner func(st
 		}
 		link(e.InfoUnit, e.InfoOwnerID, 3)
 	}
-	resolve := func(id string) string {
-		visited := map[string]bool{}
-		for owner := links[id]; owner != "" && !visited[owner]; owner = links[owner] {
-			if players[owner] {
-				return owner
-			}
-			visited[owner] = true
-		}
-		return ""
-	}
 	// A boss unit never turns friendly through owner evidence (e.g. a
 	// possession phase on one line would zero the whole kill); its flags
 	// still decide it like any unit's. Pet- GUIDs keep the Pet- rule.
 	boss := map[string]bool{}
 	for _, id := range f.BossUnits {
 		boss[id] = true
+	}
+	// An owner chain stops at a boss unit, so nothing is friendly through a
+	// boss's owner either (add -> possessed boss -> player).
+	resolve := func(id string) string {
+		visited := map[string]bool{}
+		for owner := links[id]; owner != "" && !visited[owner] && !boss[owner]; owner = links[owner] {
+			if players[owner] {
+				return owner
+			}
+			visited[owner] = true
+		}
+		return ""
 	}
 	side, owners := map[string]bool{}, map[string]string{}
 	for id := range seen {
