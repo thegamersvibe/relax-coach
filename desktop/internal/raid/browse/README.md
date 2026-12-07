@@ -141,15 +141,22 @@ auras, and each aura at most 1,000 stored intervals. Old nullable interval detai
 remains readable; newly overfull interval lists retain useful spans instead.
 
 Aura evidence: a ticked consumable or raid buff listed in a fight member's
-`COMBATANT_INFO` pull snapshot is present from the snapshot on (open at start,
-logged stacks, no counted application), even with no later transition.
+`COMBATANT_INFO` pull snapshot is present from the snapshot's own timestamp on
+(open at start, logged stacks, no counted application), even with no later
+transition; a snapshot logged after `StartMs` starts there, not at 0.
 Consumable and raid-buff coverage need positive overlap with the combat window
 (`StartMs`..`EndMs`); a buff seen only in the retained tail stays in the
-timeline but is not fight evidence. Unowned creatures flagged
-`REACTION_FRIENDLY` (0x10), such as escorts, are never enemy rows; zero flags
-keep the creature fallback. A clipped consumable cell carries `droppedSpellId`
-only when no retained spell entry has that ID (not when it survives as a
-`DEBUFF`). Config keys are case-sensitive: `LoadAuraConfig` refuses any key that
+timeline but is not fight evidence. Friendliness is decided once per unit
+("only friendly"): an unowned creature is excluded as `REACTION_FRIENDLY`
+(0x10), such as an escort, only when every one of its aura events in the fight
+carries 0x10. One hostile or zero-flag event keeps it an enemy for the whole
+fight, so a mind-controlled or charmed creature keeps one unsplit debuff
+uptime. When the spell table is clipped, a ticked consumable cell's
+`(id, BUFF)` entry is reserved: it ranks with the best entry sharing its ID and
+ahead of it on ties, so it survives whenever any entry with that ID survives.
+Only if none survives is the cell reset to `spell: null, state: unknown` with
+`droppedSpellId` (rendered "? unavailable"); a ticked cell is never left in the
+"? not configured" shape. Config keys are case-sensitive: `LoadAuraConfig` refuses any key that
 is not an exact field name (e.g. `TICKED`).
 
 Each auras payload also allows at most **8,000 total aura rows across all
