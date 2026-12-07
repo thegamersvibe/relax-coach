@@ -44,6 +44,15 @@ MUTANTS = [
     # after score.AbsorbsReaderReady is flipped for release.
     ("page-absorb-evidence-not-switch", "raid_page.go", [("b.night.IncludeAbsorbEvidence(score.AbsorbsReaderReady)", "b.night.IncludeAbsorbEvidence(!score.AbsorbsReaderReady)")], ".", "TestRaidPageAbsorbEvidenceFollowsReleaseSwitch"),
     ("worker-absorb-evidence-not-switch", "internal/raidworker/engine.go", [("v.night.IncludeAbsorbEvidence(score.AbsorbsReaderReady)", "v.night.IncludeAbsorbEvidence(!score.AbsorbsReaderReady)")], "./internal/raidworker", "TestEngineAbsorbEvidenceFollowsReleaseSwitch"),
+    # Dynamic extras room: each extra is charged against format2Bytes minus the
+    # pack's gzip bytes so far; an extra that does not fit is dropped alone.
+    ("extras-room-ignores-earlier-bytes", "internal/raid/browse/extras.go", [("out.Manifest.TotalBytes+len(part.Gzip) > bounds.Format2Bytes", "len(part.Gzip) > bounds.Format2Bytes")], "./internal/raid/browse", "TestExtraRoomExactFitKeptOneByteMoreDroppedAlone"),
+    ("extras-room-exact-fit-dropped", "internal/raid/browse/extras.go", [("out.Manifest.TotalBytes+len(part.Gzip) > bounds.Format2Bytes", "out.Manifest.TotalBytes+len(part.Gzip) >= bounds.Format2Bytes")], "./internal/raid/browse", "TestExtraRoomExactFitKeptOneByteMoreDroppedAlone"),
+    ("extras-room-drop-keeps-charge", "internal/raid/browse/extras.go", [("\t\t\tout.Manifest.TotalBytes = total\n", "\t\t\t_ = total\n")], "./internal/raid/browse", "TestExtraRoomFreedByDroppedExtraGoesToLaterOnes"),
+    ("extras-room-drop-keeps-prefix", "internal/raid/browse/extras.go", [("\t\t\tout.Parts = out.Parts[:parts]\n", "")], "./internal/raid/browse", "TestExtraRoomFreedByDroppedExtraGoesToLaterOnes"),
+    ("extras-room-refuses-pack", "internal/raid/browse/extras.go", [("\t\t\tlog.Printf(\"browse: %s extra omitted after writer failure\", writer.kind)\n", "\t\t\tlog.Printf(\"browse: %s extra omitted after writer failure\", writer.kind)\n\t\t\tif errors.Is(err, ErrLimit) {\n\t\t\t\treturn err\n\t\t\t}\n"), ("import (\n", "import (\n\t\"errors\"\n")], "./internal/raid/browse", "TestExtraRoomGoesToEarlierExtraFirst"),
+    ("extras-room-charges-base", "internal/raid/browse/encode.go", [("\tif jsonTotal+len(part.JSON) > bounds.PackBytes || gzipTotal+len(part.Gzip) > bounds.PackBytes {", "\tif jsonTotal+len(part.JSON) > bounds.PackBytes || gzipTotal+len(part.Gzip) > bounds.PackBytes || gzipTotal+len(part.Gzip) > bounds.Format2Bytes {")], "./internal/raid/browse", "TestExtraRoomLeavesBaseBehaviourUnchanged"),
+    ("upload-total-excludes-extras", "internal/raid/upload/pack.go", [("\t\tcompressed += desc.Bytes\n", "\t\tif i <= len(m.Fights) {\n\t\t\tcompressed += desc.Bytes\n\t\t}\n")], "./internal/raid/upload", "TestBrowsePackTotalIsTheWholePackMeasure"),
     # Review nit 2: a shield id outside the reader's spellId range joins the
     # Unknown absorb row; 2^53-1 keeps its own row.
     ("absorb-negative-shield-id-own-row", "internal/raid/browse/metrics.go", [("e.ExtraSpellID.V > 0 && e.ExtraSpellID.V <= maxSafe", "e.ExtraSpellID.V != 0 && e.ExtraSpellID.V <= maxSafe")], "./internal/raid/browse", "TestAbsorbsOutOfRangeShieldIDJoinsUnknownRow"),

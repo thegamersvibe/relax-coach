@@ -402,6 +402,18 @@ apply. Extra payloads are not subjected to a 64 MiB *aggregate JSON* cap (the
 planned event lane exceeds that before compression). Numeric wire limits live
 in embedded `limits.json`, not exceptions to the package architecture tests.
 
+**Room left in the 64 MiB pack.** Each extra is charged against the room left
+in the format-2 pack: `format2Bytes` minus the gzip bytes already in it, that is
+the base parts plus every part of the extras committed before it. This is the
+same sum the manifest's `totalBytes` reports and the upload check compares with
+the site total. An extra whose parts would go over is dropped alone through the
+writer-failure path above (no part, no manifest entry, the one log line naming
+its kind); the pack is still written, and the room it would have used stays for
+later extras. Extras are committed in kind order (`auras`, `events`, `gear`,
+`positions`), not registration order, so an earlier kind gets room first. The
+base is not charged here: it stays bounded by `packBytes` and is refused whole
+above that, as before.
+
 The events lane (`events.go`, schema in `docs/raid/EVENT-PART.md`) splits each
 fight into parts of at most `eventPartRows` rows, caps a fight at
 `eventFightBytes` gzip, and charges the night's bosses to `eventBossBytes` and
