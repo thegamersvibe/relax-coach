@@ -32,6 +32,7 @@ type budgets struct {
 	EventSpells                                                                int   `json:"eventSpells"`     // events: header spells per fight
 	EventMissTypes                                                             int   `json:"eventMissTypes"`  // events: header miss words per fight
 	EventBossDeaths                                                            int   `json:"eventBossDeaths"` // events: header boss deaths per fight
+	FightDeaths                                                                int   `json:"fightDeaths"`     // base: deaths per fight slice and index summary
 }
 
 var limits = func() (v budgets) {
@@ -173,6 +174,11 @@ func encode(in Input, bounds budgets, extras ...registeredExtra) (Pack, error) {
 		slice, summary, err := fight(in, doc, f, original, roster, index)
 		if err != nil {
 			return Pack{}, err
+		}
+		// The site refuses a slice or index summary over this many deaths whole;
+		// so does the writer (every fight has a summary, slice or not). Never trimmed.
+		if summary["deaths"].(int) > bounds.FightDeaths {
+			return Pack{}, fmt.Errorf("%w: more than %d deaths in one fight", ErrLimit, bounds.FightDeaths)
 		}
 		if err := validateWire("summary", summary); err != nil {
 			return Pack{}, err

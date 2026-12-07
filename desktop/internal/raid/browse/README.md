@@ -41,6 +41,13 @@ night writer; scoring itself is always enabled.
 - All bosses (including partial bosses) keep slices. Pulls are selected by
   descending duration, stable file order for ties, up to 400 total fight slices.
   Other pulls remain in browse with `hasSlice: false`. More than 400 bosses refuses.
+- A fight holds at most `fightDeaths` (500) deaths, the site's
+  `BROWSE_MAX_FIGHT_DEATHS` for both the fight slice and the browse index
+  summary. More deaths in any fight, with or without a stored slice, refuse the
+  whole pack with `ErrLimit` (night and raw uploads are kept); deaths are never
+  trimmed and scoring is unchanged. The cap lives in `limits.json`, not
+  `schema.json`: the pinned site snapshot predates it, and it moves into the
+  mirror with the next snapshot repin.
 - Base slices are at most 1 MiB JSON and gzip; the base pack is at most 20 MiB
   JSON and gzip. Overlarge fight slices first double the player bucket width
   once, then omit the player damage-taken series, then refuse. Summaries and
