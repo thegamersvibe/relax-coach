@@ -6,7 +6,14 @@ This is a **legacy Coach-only archive**, not the current combined guild download
 
 ## What's new in v1.9.4
 
-- **Gear advice for levels 1–9 (Coach).** Current GearQuest Forever ships its level 1–9 picks in the packed layout; Coach only read the old list, so those picks were not shown. Coach now reads the packed table and still accepts the old one.
+- **Gear advice for levels 1–9 (Coach).** Newer GearQuest Forever versions store their level 1–9 gear picks in a format Coach could not read, so those picks were not shown. Coach now shows them, and still works with older GearQuest versions.
+- **Parts the app cannot measure yet no longer count against you.** A raid score has five parts. A part the app has no way to measure yet (today: utility) no longer lowers your coverage, so it can no longer leave you unranked on its own. A part it can measure but found no data for (for example preparation without prep reports) still counts.
+- **Your night follows your main role.** Your role for the night is the one you played in the most boss fights, and only fights in that role count toward your score. If two roles are tied, the night is not ranked.
+- **A fight without your key part no longer drags your score.** That key part is output for DPS and healers, mechanics for tanks. A fight where it could not be measured adds nothing to your score, but still counts toward coverage, so one good trash pull alone cannot rank you. If it was not measured in any fight, the night is not ranked.
+- **One tank on a raid night.** A tank with no second tank to compare against keeps his score for the night but is not ranked. Dungeons are not affected.
+- **Only your raid is scored.** On a raid night, players outside your group who show up in the combat log no longer get a score or change anyone else's, and a player has to be in the group for at least one boss fight to get a night score. Dungeon runs are unchanged.
+- **Enemy adds stay enemies.** Creatures summoned by a boss or another enemy are no longer mistaken for a player's pet, and damage with no known source no longer shows up under an unknown pet on fight pages.
+- **Spec and score details on the guild site.** Nights the app uploads from 1.9.4 tell the guild site each player's spec in every fight, which parts of the score could not be counted, and why a night is not ranked (for example no second tank to compare with, or too little of the night measured). Nights uploaded before 1.9.4 are not changed.
 - **Update from 1.9.3, 1.9.2, 1.9.1 or 1.8.x:** use **Updates → Update everything**, or **Check App Update → Update App** first, then **Updates → Check → Update**. On **1.9.0**, update the app first; it restores verified quarantined entries at startup. Close WoW and restart the app if saves are deferred, then update the bundle. Apps before 1.8.0 still need the app update first.
 - Coach and the Windows app are **1.9.4**. Relax Raid stays **0.3.0**, byte-for-byte unchanged; Relax Journey (`4.00.04`), guide content (`4.00.12`) and Relax Quest Planner (`0.4.0`) are unchanged.
 - **Not tested in game: alpha, owner's decision.** Offline checks do not establish native Windows or game acceptance.
