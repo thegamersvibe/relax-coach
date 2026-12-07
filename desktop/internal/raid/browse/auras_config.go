@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"slices"
 	"sort"
 )
 
@@ -100,6 +101,9 @@ func LoadAuraConfig(root fs.FS) (AuraConfig, error) {
 		if err := auraUniqueJSON(b); err != nil {
 			return AuraConfig{}, err
 		}
+		if err := auraExactKeys(b); err != nil {
+			return AuraConfig{}, err
+		}
 		d := json.NewDecoder(bytes.NewReader(b))
 		d.DisallowUnknownFields()
 		if err := d.Decode(&doc); err != nil || doc.Schema != 1 || !validText(doc.Version) || !validText(doc.Source) || doc.Entries == nil {
@@ -122,6 +126,39 @@ func LoadAuraConfig(root fs.FS) (AuraConfig, error) {
 		return AuraConfig{}, err
 	}
 	return c, nil
+}
+
+// encoding/json matches struct fields case-insensitively, so a variant-case key
+// ("TICKED") could silently override an officer decision. Keys are
+// case-sensitive: refuse any key that is not an exact field name.
+func auraExactKeys(b []byte) error {
+	exact := func(raw json.RawMessage, allowed ...string) error {
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &fields); err != nil {
+			return fmt.Errorf("auras: invalid config document")
+		}
+		for key := range fields {
+			if !slices.Contains(allowed, key) {
+				return fmt.Errorf("auras: unknown config key")
+			}
+		}
+		return nil
+	}
+	if err := exact(b, "schema", "version", "source", "entries"); err != nil {
+		return err
+	}
+	var doc struct {
+		Entries []json.RawMessage `json:"entries"`
+	}
+	if err := json.Unmarshal(b, &doc); err != nil {
+		return fmt.Errorf("auras: invalid config document")
+	}
+	for _, entry := range doc.Entries {
+		if err := exact(entry, "spellId", "name", "category", "evidence", "ticked"); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // encoding/json accepts duplicate keys. Refuse them before decoding decisions.

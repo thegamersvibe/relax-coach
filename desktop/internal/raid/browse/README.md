@@ -127,19 +127,36 @@ render budgets, not game-engine maxima. Excess tracks are clipped by observed
 sample count, earliest observation and ID; deaths retain earliest timestamps.
 Exact raw/gzip limits further clip the least useful tracks, then the earliest
 prefix of a remaining track. Clipping sets `truncated: true`; the site shows a
-short note. Future observations are never moved earlier to fit a step cap.
+short note. Future observations are never moved earlier to fit a step cap; a
+death exactly at the clipped endpoint is kept. A fight with no placeable
+position emits no object, even past the step cap, and never drops other fights.
+Pet tracks come only from the engine's resolved ownership (`Owners`, `Unowned`)
+or a `Pet-` GUID: a unit owned or summoned by an NPC is an enemy.
 
 Auras allow at most 2,000 spells, 30 enemies, 40 players, 2,000 auras per player
-(and no more than the spell table), 320 consumable cells, 2,000 raid-buff rows and
+(and no more than the spell table), 320 consumable cells, 64 raid-buff rows and
 40 missing-player indices per row. Forty players is a per-fight render budget,
-not a new limit on the night roster or base pack. Enemy rows retain at most 40
-auras, and each aura at most 60 stored intervals. Old nullable interval detail
+not a new limit on the night roster or base pack. Each enemy retains at most 2,000
+auras, and each aura at most 1,000 stored intervals. Old nullable interval detail
 remains readable; newly overfull interval lists retain useful spans instead.
 
-Each auras payload also allows at most **8,000 total player aura rows** and
-**20,000 stored interval pairs across all players and enemies combined**. The
-row budget allows a 40-player raid to average 200 distinct auras per player;
-the existing 2,000 per-player maximum still allows uneven distributions. The
+Aura evidence: a ticked consumable or raid buff listed in a fight member's
+`COMBATANT_INFO` pull snapshot is present from the snapshot on (open at start,
+logged stacks, no counted application), even with no later transition.
+Consumable and raid-buff coverage need positive overlap with the combat window
+(`StartMs`..`EndMs`); a buff seen only in the retained tail stays in the
+timeline but is not fight evidence. Unowned creatures flagged
+`REACTION_FRIENDLY` (0x10), such as escorts, are never enemy rows; zero flags
+keep the creature fallback. A clipped consumable cell carries `droppedSpellId`
+only when no retained spell entry has that ID (not when it survives as a
+`DEBUFF`). Config keys are case-sensitive: `LoadAuraConfig` refuses any key that
+is not an exact field name (e.g. `TICKED`).
+
+Each auras payload also allows at most **8,000 total aura rows across all
+players and enemies combined** and **20,000 stored interval pairs across all
+players and enemies combined**. With no enemy rows, the row budget allows a
+40-player raid to average 200 distinct auras per player; the existing 2,000
+per-player and per-enemy maxima still allow uneven distributions. The
 interval budget allows two spans per average player aura (16,000), with another
 4,000 for enemies, repeated applications and retained tails. These are generous
 synthetic capacity budgets, not measured production raid distributions. They
@@ -247,11 +264,14 @@ Registration is synchronized and Encode takes a fixed registration snapshot.
 Writers must be deterministic, read-only and concurrency-safe. The events are
 borrowed, not deep-copied; the writer must not retain/mutate them. Writers clip
 supported overflows first. If a writer or its output still fails, `extras.go`
-drops that writer's entire optional batch (including any built prefix) and logs
-only the kind and a fixed reason. Base parts and other writers remain uploadable;
+drops that writer's entire optional batch (including any built prefix: the batch
+is built on a candidate copy with its own backing arrays, discarded whole, so its
+buffers are not retained) and logs only the kind and a fixed reason. Base parts and other writers remain uploadable;
 no raw error, identity or payload is logged.
 
-**All newly written packs use format 2**, including the browse/fight payloads.
+**Format 2 is the default** (`Input.FormatVersion` 0 or 2), including the
+browse/fight payloads. An explicit `FormatVersion: 1` still writes a legacy
+format-1 pack; registered writers are then not called and no extra is emitted.
 No emitted extras produces `extras: []`, including registered writers returning no
 objects. Adding extras leaves base JSON and gzip byte-identical to the no-extras
 format-2 pack. Site format 2 must be deployed before any new pack is uploaded;
@@ -265,8 +285,12 @@ Descriptors contain exactly `kind`, nullable `fightId`, `seq`, `sha256`, `bytes`
 Payload `kind` is required; optional payload `fightId` and `seq` must agree.
 Payload `seq` accepts every Go integer kind (including named integer types),
 compares numerically, then encodes a normalized integer in a detached map.
-Floats, strings, decimals and unsafe/negative sequences fail the internal binding
-check with `ErrBinding`; the dispatcher omits that writer rather than the base.
+A payload `fightId` or `seq` that disagrees with its descriptor (including float,
+string, decimal and unsafe/negative sequences) drops that writer's whole batch,
+exactly like a Write error: one fixed log line, and `Registry.Encode` returns the
+base pack plus the other extras with `err == nil`. The binding error stays inside
+the dropped batch; `Encode` returns `ErrBinding` only for base input that does
+not match the night file (including a `LoadFight` replay of a different fight).
 `Extra`, `Night` and `ExtraObject` signatures are unchanged.
 For exact fractional coordinates use `result.FixedDecimal{Value: 5, Scale: 10}`
 for `0.5`, or signed hundredths with `Scale: 100`. Ordinary floats are rejected;

@@ -48,16 +48,26 @@ func TestCensusDurationsAndPrivacy(t *testing.T) {
 	}
 }
 func TestCensusRefusesRepoOutputAndOverwrite(t *testing.T) {
+	// A valid input first, so only the repository guard can refuse the output.
+	log := filepath.Join(t.TempDir(), "synthetic.log")
+	if err := os.WriteFile(log, []byte(syntheticLog), 0600); err != nil {
+		t.Fatal(err)
+	}
 	dir := t.TempDir()
 	if err := os.Mkdir(filepath.Join(dir, ".git"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := run([]string{"missing", filepath.Join(dir, "private.json")}, &bytes.Buffer{}); err == nil {
-		t.Fatal("repository output accepted")
-	}
-	log := filepath.Join(t.TempDir(), "synthetic.log")
-	if err := os.WriteFile(log, []byte(syntheticLog), 0600); err != nil {
+	if err := os.Mkdir(filepath.Join(dir, "nested"), 0700); err != nil {
 		t.Fatal(err)
+	}
+	for _, repoOut := range []string{filepath.Join(dir, "private.json"), filepath.Join(dir, "nested", "private.json")} {
+		err := run([]string{log, repoOut}, &bytes.Buffer{})
+		if err == nil || err.Error() != "census: output must be outside a repository" {
+			t.Fatalf("repository output %s: err=%v; want the repository refusal", strings.TrimPrefix(repoOut, dir), err)
+		}
+		if _, statErr := os.Lstat(repoOut); !os.IsNotExist(statErr) {
+			t.Fatalf("repository output was written: %v", statErr)
+		}
 	}
 	out := filepath.Join(t.TempDir(), "census.json")
 	if err := run([]string{log, out}, &bytes.Buffer{}); err != nil {

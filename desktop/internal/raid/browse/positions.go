@@ -97,18 +97,28 @@ func positionFight(night Night, f model.Fight) (object, error) {
 	for id := range f.Owners {
 		pets[id] = true
 	}
+	// Pet kind follows the engine's resolved ownership only: Owners holds
+	// player-rooted links, Unowned pet-type evidence. A raw OwnerID/InfoOwnerID
+	// naming an NPC is no pet evidence; that unit stays an enemy.
+	kindOf := func(id string) (string, any, bool) {
+		switch p, ok := players[id]; {
+		case ok:
+			return "player", p, true
+		case bosses[id]:
+			return "boss", nil, true
+		case pets[id] || strings.HasPrefix(id, "Pet-"):
+			return "pet", nil, true
+		case strings.HasPrefix(id, "Creature-") || strings.HasPrefix(id, "Vehicle-"):
+			return "enemy", nil, true
+		}
+		return "", nil, false
+	}
 	ordered := []int{}
 	for i, e := range f.Events {
 		for _, a := range []model.Actor{e.Src, e.Dst, e.Caster} {
 			if a.ID != "" && a.Name != "" {
 				actors[a.ID] = a
 			}
-			if a.OwnerID != "" {
-				pets[a.ID] = true
-			}
-		}
-		if e.InfoOwnerID != "" {
-			pets[e.InfoUnit] = true
 		}
 		if e.TimeMs >= f.StartMs && (positionValid(e) || e.IsDeath()) {
 			ordered = append(ordered, i)
@@ -118,32 +128,28 @@ func positionFight(night Night, f model.Fight) (object, error) {
 	// Stable equal-time order retains the source line's observation/death order.
 	sort.SliceStable(ordered, func(i, j int) bool { return f.Events[ordered[i]].TimeMs < f.Events[ordered[j]].TimeMs })
 	units, deaths := map[string]*positionUnit{}, []positionDeath{}
+	clipped := false // an eligible coordinate lay at or past the clipped endpoint
 	for _, i := range ordered {
 		e := f.Events[i]
-		// Never move a future observation into the retained prefix.
-		if truncated && e.TimeMs-f.StartMs >= int64(steps)*limits.BucketMs {
-			continue
-		}
-		if positionValid(e) {
+		// Never move a future observation into the retained prefix. Deaths are
+		// not skipped here: one at the endpoint keeps the last retained
+		// observation, and positionValue drops any later one.
+		if positionValid(e) && truncated && e.TimeMs-f.StartMs >= int64(steps)*limits.BucketMs {
+			if _, _, ok := kindOf(e.InfoUnit); ok {
+				clipped = true
+			}
+		} else if positionValid(e) {
 			if e.X.V < -maxSafe/2 || e.X.V > maxSafe/2 || e.Y.V < -maxSafe/2 || e.Y.V > maxSafe/2 {
 				return nil, fmt.Errorf("browse: invalid positions coordinate")
 			}
 			u := units[e.InfoUnit]
 			s := positionSample{e.TimeMs - f.StartMs, e.X.V, e.Y.V}
 			if u == nil {
-				u = &positionUnit{id: e.InfoUnit, first: s, samples: map[int]positionSample{}}
-				switch p, ok := players[u.id]; {
-				case ok:
-					u.kind, u.player = "player", p
-				case bosses[u.id]:
-					u.kind = "boss"
-				case pets[u.id] || strings.HasPrefix(u.id, "Pet-"):
-					u.kind = "pet"
-				case strings.HasPrefix(u.id, "Creature-") || strings.HasPrefix(u.id, "Vehicle-"):
-					u.kind = "enemy"
-				default:
+				kind, player, ok := kindOf(e.InfoUnit)
+				if !ok {
 					continue
 				}
+				u = &positionUnit{id: e.InfoUnit, kind: kind, player: player, first: s, samples: map[int]positionSample{}}
 				u.name = actors[u.id].Name
 				if u.name == "" {
 					u.name = "Unknown"
@@ -198,7 +204,9 @@ func positionFight(night Night, f model.Fight) (object, error) {
 		list = append(list, u)
 	}
 	if len(list) == 0 {
-		if truncated {
+		// Refuse only when eligible positions existed but none fit. A fight
+		// with nothing to place is skipped, even if its span hit the step cap.
+		if len(units) > 0 || clipped {
 			return nil, ErrLimit
 		}
 		return nil, nil
