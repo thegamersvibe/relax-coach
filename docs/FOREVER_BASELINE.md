@@ -162,9 +162,10 @@ fight player rows carry `outputBaseline` and optional `baselineEntries` behind
 inputs consistently after reader readiness; no production caller enables them
 here. An unmeasured output stays null in the night file and has neither
 `outputBaseline` nor `baselineEntries` on its browse player row. Format 1 and
-flag-off browse output have no new fields. This branch has
-no `IncludeCoverageDetail`; that parallel lane's pattern is the precedent,
-not a separate baseline flag.
+flag-off browse output have no new fields. The coverage-detail fields have
+their own gate, `IncludeCoverageDetail` (production switch
+`result.CoverageDetailReady`); the baseline fields stay behind `IncludeSpecs`,
+with no separate baseline flag.
 
 The site reader/card lane must accept the dated baseline string and optional
 count, then display **“Source: foreverlogs.gg, <date>”** with a visible link to
