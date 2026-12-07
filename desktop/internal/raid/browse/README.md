@@ -82,6 +82,21 @@ SHA-256 hashes and locked Zod version. `TestSiteSchemaSnapshotMatchesEncoder` an
 fields, enums, text/array bounds, patterns and optional/nullable flags with the
 encoder. A disagreement fails, rather than silently skipping the reader check.
 
+The site's browse and fight readers ignore unknown keys, so a misspelt or
+undeclared key there would be dropped without an error. The app fails closed
+instead: `TestSiteSchemaKnowsEveryEmittedKey` walks every key path in the
+committed `testdata/r10` and `testdata/schema-packs` packs and in fresh writer
+output (sample, R10 and 64 randomized seeds), and fails on any path the pinned
+snapshot does not know. A new optional field the site has agreed to but not yet
+added to its schema is declared in `testdata/site-schema/new-optional-fields.json`
+as `{path, kind, sinceAppVersion, note}` (outermost unknown key only; `kind` is
+`browse` or `fight`). A declaration fails as stale once the snapshot knows the
+path or no fixture emits it, so remove it when the site schema catches up. The
+upload manifest and the night file stay strict on the site: their unknown keys
+always fail and cannot be declared. Extra parts are not key-checked here: the
+snapshot holds only their count projections, not their wire shape. The snapshot
+and the declaration file are required; either missing fails the package.
+
 `TestRandomizedWriterSiteContract` checks 64 seeded valid workloads against the
 snapshot using a separate Go checker over the actual serialized JSON (exact
 integers, no float conversion). `TestSchemaPackFixtures` does the same for six

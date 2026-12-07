@@ -34,20 +34,31 @@ type siteSnapshot struct {
 	Rules        map[string]siteLimit `json:"rules"`
 }
 
-func readSiteSnapshot(t *testing.T) siteSnapshot {
-	t.Helper()
-	raw, err := os.ReadFile("testdata/site-schema.snapshot.json")
-	if err != nil {
-		t.Fatal(err)
-	}
+const siteSnapshotPath = "testdata/site-schema.snapshot.json"
+
+// A missing or unreadable snapshot is an error, never a skipped check.
+func loadSiteSnapshot(path string) (siteSnapshot, error) {
 	var snapshot siteSnapshot
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return snapshot, err
+	}
 	d := json.NewDecoder(bytes.NewReader(raw))
 	d.DisallowUnknownFields()
 	if err := d.Decode(&snapshot); err != nil {
-		t.Fatal(err)
+		return snapshot, err
 	}
-	if snapshot.SourceCommit != "499355f3e4469b38c705b15120804de43b05718c" || snapshot.ZodVersion == "" || len(snapshot.SourceSHA256) < 4 {
-		t.Fatal("missing or unexpected site snapshot provenance")
+	if snapshot.SourceCommit != "499355f3e4469b38c705b15120804de43b05718c" || snapshot.ZodVersion == "" || len(snapshot.SourceSHA256) < 4 || len(snapshot.Rules) == 0 {
+		return snapshot, fmt.Errorf("missing or unexpected site snapshot provenance")
+	}
+	return snapshot, nil
+}
+
+func readSiteSnapshot(t *testing.T) siteSnapshot {
+	t.Helper()
+	snapshot, err := loadSiteSnapshot(siteSnapshotPath)
+	if err != nil {
+		t.Fatal(err)
 	}
 	return snapshot
 }
@@ -154,12 +165,23 @@ func checkSiteSchemaSnapshot(t *testing.T) {
 			t.Errorf("%s: encoder=%s site=%s", path, gotJSON, wantJSON)
 		}
 	}
-	for path := range got {
-		if _, ok := snapshot.Rules[path]; !ok {
-			t.Errorf("%s: encoder field absent from site snapshot", path)
-		}
+	for _, path := range encoderFieldsAbsentFromSite(snapshot.Rules, got, siteDeclaredPaths(readNewOptionalFields(t))) {
+		t.Errorf("%s: encoder field absent from site snapshot", path)
 	}
 	t.Logf("compared %d site schema nodes at %s (no Node required)", len(snapshot.Rules), snapshot.SourceCommit)
+}
+
+// Encoder paths the snapshot lacks, except fields declared in
+// new-optional-fields.json for a file the site reads leniently.
+func encoderFieldsAbsentFromSite(rules, got map[string]siteLimit, declared map[string]bool) []string {
+	var absent []string
+	for path := range got {
+		if _, ok := rules[path]; !ok && !siteDeclarationCovers(declared, path) {
+			absent = append(absent, path)
+		}
+	}
+	sort.Strings(absent)
+	return absent
 }
 
 func snapshotJSON(raw []byte) (any, error) {
@@ -177,6 +199,12 @@ func snapshotJSON(raw []byte) (any, error) {
 
 // This test-only checker never calls validateWire, validateRule or wireInteger.
 func validateSnapshotValue(rules map[string]siteLimit, path string, value any) error {
+	return validateSnapshotValueDeclared(rules, nil, path, value)
+}
+
+// declared holds paths a lenient site reader ignores (new-optional-fields.json);
+// pass nil for files the site reads strictly.
+func validateSnapshotValueDeclared(rules map[string]siteLimit, declared map[string]bool, path string, value any) error {
 	r, exists := rules[path]
 	if !exists {
 		return fmt.Errorf("site snapshot missing %s", path)
@@ -220,7 +248,7 @@ func validateSnapshotValue(rules map[string]siteLimit, path string, value any) e
 			return bad()
 		}
 		for _, v := range rows {
-			if err := validateSnapshotValue(rules, path+"[]", v); err != nil {
+			if err := validateSnapshotValueDeclared(rules, declared, path+"[]", v); err != nil {
 				return err
 			}
 		}
@@ -229,10 +257,15 @@ func validateSnapshotValue(rules map[string]siteLimit, path string, value any) e
 		if !ok {
 			return bad()
 		}
+		keys := make([]string, 0, len(fields))
 		for key := range fields {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys) // Stable diagnostics when more than one key is unknown.
+		for _, key := range keys {
 			i := sort.SearchStrings(r.Fields, key)
-			if i == len(r.Fields) || r.Fields[i] != key {
-				return bad()
+			if (i == len(r.Fields) || r.Fields[i] != key) && !declared[path+"."+key] {
+				return fmt.Errorf("%s.%s: key unknown to site snapshot %s object", path, key, path)
 			}
 		}
 		for _, key := range r.Fields {
@@ -243,7 +276,7 @@ func validateSnapshotValue(rules map[string]siteLimit, path string, value any) e
 			if !present {
 				return fmt.Errorf("%s.%s is required by site snapshot", path, key)
 			}
-			if err := validateSnapshotValue(rules, path+"."+key, v); err != nil {
+			if err := validateSnapshotValueDeclared(rules, declared, path+"."+key, v); err != nil {
 				return err
 			}
 		}
@@ -256,13 +289,15 @@ func validateSnapshotValue(rules map[string]siteLimit, path string, value any) e
 func validateSnapshotPack(t *testing.T, p Pack) {
 	t.Helper()
 	snapshot := readSiteSnapshot(t)
+	declared := siteDeclaredPaths(readNewOptionalFields(t))
 	check := func(name string, raw []byte) any {
 		t.Helper()
 		value, err := snapshotJSON(raw)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := validateSnapshotValue(snapshot.Rules, name, value); err != nil {
+		// declared holds browse/fight paths only: the manifest has no escape.
+		if err := validateSnapshotValueDeclared(snapshot.Rules, declared, name, value); err != nil {
 			t.Fatal(err)
 		}
 		return value

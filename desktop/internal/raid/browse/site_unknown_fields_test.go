@@ -1,0 +1,197 @@
+package browse
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"regexp"
+	"sort"
+	"strings"
+	"testing"
+)
+
+// The site's browse and fight readers ignore unknown keys, so a misspelt or
+// undeclared key in those files would be dropped without an error. The app
+// side therefore fails closed: every key path the writer emits must be known
+// to the pinned site snapshot, or be declared in newOptionalFieldsPath. The
+// upload manifest and the night file stay strict on the site; their unknown
+// keys always fail, with no allowlist escape.
+const newOptionalFieldsPath = "testdata/site-schema/new-optional-fields.json"
+
+type newOptionalField struct {
+	Path            string `json:"path"`
+	Kind            string `json:"kind"`
+	SinceAppVersion string `json:"sinceAppVersion"`
+	Note            string `json:"note"`
+}
+
+// File kinds whose site reader drops unknown keys. Every other kind,
+// including the upload manifest and the night file, is read strictly.
+var siteLenientKinds = map[string]bool{"browse": true, "fight": true}
+
+func siteReaderStrict(kind string) bool { return !siteLenientKinds[kind] }
+
+var appVersionPattern = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
+
+// A missing or malformed declaration file is an error, never an empty list.
+func loadNewOptionalFields(path string) ([]newOptionalField, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.DisallowUnknownFields()
+	var fields []newOptionalField
+	if err := d.Decode(&fields); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	if fields == nil {
+		return nil, fmt.Errorf("%s: want a JSON array", path)
+	}
+	if err := d.Decode(new(any)); err != io.EOF {
+		return nil, fmt.Errorf("%s: expected exactly one JSON value", path)
+	}
+	return fields, nil
+}
+
+func readNewOptionalFields(t testing.TB) []newOptionalField {
+	t.Helper()
+	fields, err := loadNewOptionalFields(newOptionalFieldsPath)
+	if err != nil {
+		t.Fatal("site schema declarations:", err)
+	}
+	return fields
+}
+
+func siteKeyRoot(path string) string { return strings.SplitN(path, ".", 2)[0] }
+
+// Paths a lenient site reader may receive although the snapshot omits them.
+// siteSchemaKeyProblems separately rejects stale or malformed declarations.
+func siteDeclaredPaths(fields []newOptionalField) map[string]bool {
+	out := map[string]bool{}
+	for _, f := range fields {
+		if !siteReaderStrict(f.Kind) && siteKeyRoot(f.Path) == f.Kind {
+			out[f.Path] = true
+		}
+	}
+	return out
+}
+
+// A declaration covers its key and everything nested below it.
+func siteDeclarationCovers(declared map[string]bool, path string) bool {
+	for p := path; ; {
+		if declared[p] {
+			return true
+		}
+		i := strings.LastIndex(p, ".")
+		if i < 0 {
+			return false
+		}
+		p = p[:i]
+		for strings.HasSuffix(p, "[]") {
+			p = strings.TrimSuffix(p, "[]")
+		}
+	}
+}
+
+// siteParentPath returns the object path holding the final key of path.
+func siteParentPath(path string) string {
+	i := strings.LastIndex(path, ".")
+	if i < 0 {
+		return ""
+	}
+	return path[:i]
+}
+
+// collectSiteKeyPaths records every object key path in an emitted JSON value,
+// using the snapshot's notation (".key" for fields, "[]" for array items).
+func collectSiteKeyPaths(out map[string]bool, path string, value any) {
+	switch v := value.(type) {
+	case map[string]any:
+		for key, child := range v {
+			out[path+"."+key] = true
+			collectSiteKeyPaths(out, path+"."+key, child)
+		}
+	case []any:
+		for _, child := range v {
+			collectSiteKeyPaths(out, path+"[]", child)
+		}
+	}
+}
+
+// siteSchemaKeyProblems returns one line per emitted key path the site
+// snapshot does not know (and no valid declaration covers), and one per
+// declaration that is stale, malformed, or names a strictly read file.
+func siteSchemaKeyProblems(rules map[string]siteLimit, declared []newOptionalField, emitted map[string]bool) []string {
+	var problems []string
+	allowed := map[string]bool{}
+	seen := map[string]bool{}
+	for _, d := range declared {
+		root := siteKeyRoot(d.Path)
+		_, known := rules[d.Path]
+		switch {
+		case seen[d.Path]:
+			problems = append(problems, fmt.Sprintf("%s: declared more than once in %s", d.Path, newOptionalFieldsPath))
+		case siteReaderStrict(d.Kind) && (d.Kind == "manifest" || d.Kind == "night"):
+			problems = append(problems, fmt.Sprintf("%s: kind %q is read strictly by the site (unknown keys are refused); no allowlist escape, remove the declaration and fix the writer", d.Path, d.Kind))
+		case siteReaderStrict(d.Kind):
+			problems = append(problems, fmt.Sprintf("%s: kind %q is not a file whose wire shape the site snapshot covers; only browse and fight fields can be declared", d.Path, d.Kind))
+		case root != d.Kind:
+			problems = append(problems, fmt.Sprintf("%s: kind %q does not match the path's file kind %q", d.Path, d.Kind, root))
+		case !appVersionPattern.MatchString(d.SinceAppVersion) || strings.TrimSpace(d.Note) == "":
+			problems = append(problems, fmt.Sprintf("%s: declaration needs sinceAppVersion (x.y.z) and a note", d.Path))
+		case known:
+			problems = append(problems, fmt.Sprintf("%s: stale declaration, the site snapshot already knows this field; remove it from %s", d.Path, newOptionalFieldsPath))
+		case !emitted[d.Path]:
+			problems = append(problems, fmt.Sprintf("%s: stale declaration, no synthetic fixture or golden emits this field; remove it from %s (or add a fixture that emits it)", d.Path, newOptionalFieldsPath))
+		case rules[siteParentPath(d.Path)].Kind != "object":
+			problems = append(problems, fmt.Sprintf("%s: parent %s is not a site snapshot object; declare the outermost unknown key only", d.Path, siteParentPath(d.Path)))
+		default:
+			allowed[d.Path] = true
+		}
+		seen[d.Path] = true
+	}
+	paths := make([]string, 0, len(emitted))
+	for path := range emitted {
+		paths = append(paths, path)
+	}
+	sort.Strings(paths)
+	for _, path := range paths {
+		if _, known := rules[path]; known || siteDeclarationCovers(allowed, path) {
+			continue
+		}
+		if siteReaderStrict(siteKeyRoot(path)) {
+			problems = append(problems, fmt.Sprintf("%s: emitted key unknown to the site snapshot; the site reads %s strictly and refuses unknown keys, no allowlist escape: fix the writer", path, siteKeyRoot(path)))
+		} else {
+			problems = append(problems, fmt.Sprintf("%s: emitted key unknown to the site snapshot; the site reader would silently drop it. Fix a misspelt key, or declare an agreed optional field in %s", path, newOptionalFieldsPath))
+		}
+	}
+	return problems
+}
+
+type siteFile struct {
+	kind string
+	raw  []byte
+}
+
+// sitePackFiles splits a pack into the file kinds the snapshot covers. Extra
+// parts are returned separately: the snapshot holds only their count
+// projections, not their wire shape.
+func sitePackFiles(manifest []byte, parts [][]byte) (files []siteFile, extras int, err error) {
+	var m struct {
+		Fights []json.RawMessage `json:"fights"`
+	}
+	if err := json.Unmarshal(manifest, &m); err != nil {
+		return nil, 0, err
+	}
+	if len(parts) < 1+len(m.Fights) {
+		return nil, 0, fmt.Errorf("pack has %d parts for %d fights", len(parts), len(m.Fights))
+	}
+	files = append(files, siteFile{"manifest", manifest}, siteFile{"browse", parts[0]})
+	for _, raw := range parts[1 : 1+len(m.Fights)] {
+		files = append(files, siteFile{"fight", raw})
+	}
+	return files, len(parts) - 1 - len(m.Fights), nil
+}
