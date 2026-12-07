@@ -209,10 +209,20 @@ func (w Auras) fight(n Night, f model.Fight) (object, error) {
 	// events in the fight carries 0x10. One hostile or zero (unknown) flag event
 	// keeps the creature fallback for the whole fight, so a charmed or
 	// mind-controlled creature's debuff uptime is not split by reaction flips.
-	unfriendly := map[string]bool{}
+	//
+	// fights.Build lists a creature in Unowned after any pet- or guardian-type
+	// observation without a player owner, which includes a side-switching
+	// creature's friendly (0x1118) events. Such a creature keeps its row when
+	// one of its aura events is hostile NPC evidence: TYPE_NPC (0x800), no
+	// pet/guardian type bits and no 0x10. Unresolved pet-only or guardian-only
+	// units have no such event and stay excluded.
+	unfriendly, npc := map[string]bool{}, map[string]bool{}
 	for _, e := range events {
 		if e.Kind != model.CombatantInfo && e.Dst.Flags&0x10 == 0 {
 			unfriendly[e.Dst.ID] = true
+			if e.Dst.Flags>>11&1 == 1 && e.Dst.Flags>>12&3 == 0 {
+				npc[e.Dst.ID] = true
+			}
 		}
 	}
 	for _, e := range events {
@@ -226,7 +236,7 @@ func (w Auras) fight(n Night, f model.Fight) (object, error) {
 			}
 			continue
 		}
-		enemy := !members[e.Dst.ID] && !unowned[e.Dst.ID] && f.Owners[e.Dst.ID] == "" && e.Dst.OwnerID == "" && unfriendly[e.Dst.ID] && (strings.HasPrefix(e.Dst.ID, "Creature-") || strings.HasPrefix(e.Dst.ID, "Vehicle-"))
+		enemy := !members[e.Dst.ID] && (!unowned[e.Dst.ID] || npc[e.Dst.ID]) && f.Owners[e.Dst.ID] == "" && e.Dst.OwnerID == "" && unfriendly[e.Dst.ID] && (strings.HasPrefix(e.Dst.ID, "Creature-") || strings.HasPrefix(e.Dst.ID, "Vehicle-"))
 		if !members[e.Dst.ID] && !(enemy && e.AuraType == "DEBUFF") {
 			continue
 		}

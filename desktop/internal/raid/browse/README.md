@@ -151,7 +151,11 @@ timeline but is not fight evidence. Friendliness is decided once per unit
 (0x10), such as an escort, only when every one of its aura events in the fight
 carries 0x10. One hostile or zero-flag event keeps it an enemy for the whole
 fight, so a mind-controlled or charmed creature keeps one unsplit debuff
-uptime. When the spell table is clipped, a ticked consumable cell's
+uptime. Its friendly events carry TYPE_PET, so `fights.Build` lists it in
+`Unowned`; such a creature still keeps its row when one of its aura events is
+hostile NPC evidence (TYPE_NPC 0x800, no pet or guardian type bits, no 0x10).
+Resolved pets, `Pet-` GUIDs and unresolved pet-only or guardian-only units stay
+excluded. When the spell table is clipped, a ticked consumable cell's
 `(id, BUFF)` entry is reserved: it ranks with the best entry sharing its ID and
 ahead of it on ties, so it survives whenever any entry with that ID survives.
 Only if none survives is the cell reset to `spell: null, state: unknown` with
