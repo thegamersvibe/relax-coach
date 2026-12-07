@@ -2,6 +2,7 @@ package score
 
 import (
 	"math/big"
+	"slices"
 	"sort"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
@@ -30,12 +31,17 @@ func Score(fights []model.Fight, deaths []model.Death, reports []model.PrepRepor
 // Fight must then see every fight with its events, in run order.
 type Night struct {
 	c       cfg.Config
-	kind    model.RunKind
+	kind    model.RunKind // main's ranking label, from fight admission
+	runKind model.RunKind // segmentation's run label (fights.Run.Kind)
 	matched map[string][]model.PrepReport
 	ids     []string
 	index   map[string]int
 	out     []model.NightScore
 	sums    []nightTotals
+	roles   []map[string]*nightTotals
+	boss    map[string]bool // judged boss fight IDs
+	// tankSeen marks players who tanked (observed and alive) in a judged boss fight.
+	tankSeen []bool
 	// absorbEvidence adds compared_absorbs_excluded to external hps outputs.
 	// Off by default; see IncludeAbsorbEvidence.
 	absorbEvidence bool
@@ -49,10 +55,11 @@ type Night struct {
 func (n *Night) IncludeAbsorbEvidence(on bool) { n.absorbEvidence = on }
 
 // NewNight starts a run's scores. runKind is the run's label from
-// segmentation: only a raid run limits night scores to boss-proven players,
-// so a dungeon whose boss reports a raid-sized unlisted instance keeps every
-// participant, as fights.Build kept them. Whether a single fight is judged
-// still comes from that fight's own admission (see Fight).
+// segmentation (fights.Run.Kind): only a raid run limits night scores to
+// boss-proven players, so a dungeon whose boss reports a raid-sized unlisted
+// instance keeps every participant, as fights.Build kept them, and only a raid
+// run can give the lone-tank reason. Whether a single fight is judged still
+// comes from that fight's own admission (see Fight).
 func NewNight(runKind model.RunKind, fights []model.Fight, reports []model.PrepReport, c cfg.Config) *Night {
 	c = c.Snapshot()
 	names := []string{}
@@ -76,10 +83,11 @@ func NewNight(runKind model.RunKind, fights []model.Fight, reports []model.PrepR
 		}
 	}
 	sort.Strings(ids)
-	n := &Night{c: c, kind: kind, matched: matched, ids: ids, index: map[string]int{}, out: make([]model.NightScore, len(ids)), sums: make([]nightTotals, len(ids))}
+	n := &Night{c: c, kind: kind, runKind: runKind, matched: matched, ids: ids, index: map[string]int{}, out: make([]model.NightScore, len(ids)), sums: make([]nightTotals, len(ids)), roles: make([]map[string]*nightTotals, len(ids)), boss: map[string]bool{}, tankSeen: make([]bool, len(ids))}
 	for i, id := range ids {
 		n.index[id] = i
 		n.out[i].PlayerID = id
+		n.roles[i] = map[string]*nightTotals{}
 	}
 	return n
 }
@@ -94,6 +102,7 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 		return
 	}
 	all := views(f, c)
+	n.boss[f.ID] = f.Boss
 	for _, id := range n.ids {
 		v := all[id]
 		if v == nil || (v.role != "tank" && v.role != "healer" && v.role != "dps") {
@@ -111,6 +120,11 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 		specBaselineApplied := false
 		if !f.Partial && d.Present && d.V > 0 && v.observed {
 			parts := []partResult{output(f, v, all, deaths, c, n.absorbEvidence), activity(v, all, c), mechanics(f, v, deaths, c), utility(f, v, c), preparation(f, matched[v.actor.Name], c)}
+			for i := range parts {
+				if slices.Contains(c.Scoring.CoreParts[v.role], parts[i].Name) {
+					parts[i].NotBuilt = false
+				}
+			}
 			fs.Tenths, fs.Coverage, coverage = combine(parts, partWeights(v.role, c), c)
 			for _, p := range parts {
 				specBaselineApplied = specBaselineApplied || p.specBaselineApplied
@@ -118,15 +132,27 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 			}
 		} else {
 			for _, name := range []string{"output", "activity", "mechanics", "utility", "preparation"} {
-				fs.Parts = append(fs.Parts, model.Part{Name: name})
+				notBuilt := len(c.Scoring.MeasureWeights[name]) == 0 && !slices.Contains(c.Scoring.CoreParts[v.role], name) && !(v.role == "healer" && name == "output")
+				fs.Parts = append(fs.Parts, model.Part{Name: name, NotBuilt: notBuilt})
 			}
 		}
+		fs.UnrankedReason = coreReason(fs, c)
 		if !specBaselineApplied {
 			fs.Flags = append(fs.Flags, "uncalibratedSpec")
 		}
 		i := index[id]
+		// The lone-tank guard is judged per night: only boss fights where this
+		// player really tanked (acted and was alive) make him a second tank.
+		if f.Boss && v.role == "tank" && v.observed && v.aliveMs > 0 {
+			n.tankSeen[i] = true
+		}
 		out[i].Fights = append(out[i].Fights, fs)
 		sums[i].include(f, fs, coverage, c)
+		roles := n.roles[i]
+		if roles[fs.Role] == nil {
+			roles[fs.Role] = &nightTotals{}
+		}
+		roles[fs.Role].include(f, fs, coverage, c)
 		for _, p := range fs.Parts {
 			if p.Tenths.Present && p.Baseline != "" {
 				out[i].Baseline = p.Baseline
@@ -156,8 +182,41 @@ func admittedKind(fights []model.Fight, c cfg.Config) model.RunKind {
 func (n *Night) Result() []model.NightScore {
 	out := n.out
 	coverage := make([]*big.Rat, len(out))
+	roles, varies := make([]string, len(out)), make([]bool, len(out))
+	nightTanks := 0
 	for i := range out {
-		out[i].Tenths, out[i].Coverage, coverage[i] = n.sums[i].result(n.c)
+		roles[i], varies[i] = electNightRole(out[i].Fights, func(id string) bool { return n.boss[id] })
+		if roles[i] == "tank" && n.tankSeen[i] {
+			nightTanks++
+		}
+	}
+	for i := range out {
+		totals := &n.sums[i]
+		if roles[i] != "" {
+			totals = n.roles[i][roles[i]]
+		}
+		core := totals.rankReason(roles[i], n.c)
+		out[i].Tenths, out[i].Coverage, coverage[i] = totals.result(n.c, core != "")
+		out[i].Rank = model.Opt{}
+		// Reason order: not enough measured data (no night score; set by
+		// rank), then a core part missing all night, then lone tank.
+		out[i].UnrankedReason = ""
+		if out[i].Tenths.Present {
+			out[i].UnrankedReason = core
+		}
+		if varies[i] {
+			out[i].UnrankedReason = model.ReasonRoleVaries
+		} else if out[i].UnrankedReason == "" && out[i].Tenths.Present && roles[i] == "tank" && n.runKind == model.RunRaid {
+			// A lone tank is one with no OTHER night-role tank who tanked a boss.
+			// Dungeons and other non-raid runs have one tank by design.
+			others := nightTanks
+			if n.tankSeen[i] {
+				others--
+			}
+			if others == 0 {
+				out[i].UnrankedReason = model.ReasonLoneTank
+			}
+		}
 	}
 	if n.kind == model.RunRaid {
 		rank(out, coverage, n.c)

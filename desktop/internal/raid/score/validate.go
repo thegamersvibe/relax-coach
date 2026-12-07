@@ -13,6 +13,9 @@ const tenthsPerPoint = 10
 // ValidatePart refuses missing or invalid metadata on a measured part. A file
 // writer must not turn a forgotten coverage/baseline into a valid-looking zero.
 func ValidatePart(p model.Part) error {
+	if p.NotBuilt && (p.Tenths.Present || p.Coverage != 0 || p.Provisional || p.Baseline != "") {
+		return fmt.Errorf("score: not-built part has measured metadata")
+	}
 	if !p.Tenths.Present {
 		return nil
 	}
@@ -48,6 +51,9 @@ func ValidatePart(p model.Part) error {
 // it before returning; future writers may use the same guard before publication.
 func Validate(scores []model.NightScore) error {
 	for _, n := range scores {
+		if n.UnrankedReason != "" && !model.KnownUnrankedReason(n.UnrankedReason) {
+			return fmt.Errorf("score: unknown unranked reason")
+		}
 		for _, f := range n.Fights {
 			for _, p := range f.Parts {
 				if err := ValidatePart(p); err != nil {

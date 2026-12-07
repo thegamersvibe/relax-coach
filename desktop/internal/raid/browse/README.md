@@ -5,7 +5,29 @@ its exact `result.File`. It re-encodes and compares that file before doing any
 work. The caller retains `score.Validate`, a validated scoring configuration,
 and the fights' detailed events. A no-complete-boss night is refused by R10;
 index-only fights are refused rather than publishing fabricated zero totals.
-There is no filesystem, network, UI, upload queue or registration side effect.
+There is no filesystem, network, UI, upload queue or registration side effect,
+apart from a sanitized log line when an optional extra batch is omitted.
+
+## Coverage metadata and reader dependency
+
+The player row optionally copies `excludedParts` (sorted unique part names)
+and `unrankedReason` from the bound scoring input, without recomputing scoring.
+`Input.IncludeCoverageDetail` gates them, off by default, independently of the
+night-file gate. Opt-in works for both pack versions; formatVersion is unchanged.
+Display **not built: utility** beside the score, not the generic **not measured**
+used for configured parts with missing evidence.
+
+Reader checked read-only: `Echo3326/wow-forever-hub` main
+`499355f3e4469b38c705b15120804de43b05718c`. `nightFile.ts` and `browsePack.ts`
+use strict objects and reject these additive fields. A companion site PR must
+accept the night/player/fight exclusions and reason, preserve them through
+`ownCard.ts` and trends, and add the wording before enabling the reader flag.
+`schema.json` remains the strict shipped base mirror. The opt-in extension is
+validated separately in `coverage.go`, following the IncludeSpecs pattern.
+Both Encode and Registry.Encode share this gate. The default pack passes the
+unchanged site-compatibility tests; no site snapshot or reader is modified.
+Production uses `result.CoverageDetailReady`, the same one-line switch as the
+night writer; scoring itself is always enabled.
 
 ## Output contract
 
@@ -147,7 +169,9 @@ still perform the snapshot checks. Extra payload semantics remain the individual
 extension writer's responsibility; base objects, descriptors and the real Zod
 `*LimitsSchema` count/scalar projections are covered. The generator discovers
 those projections from the pinned commit. The gear writer uses the mirrored
-`schema.json` limits when projecting snapshots; dynamic limits are applied separately.
+`schema.json` limits when projecting snapshots, and `validate.go` applies them to
+the positions writer's retained output; dynamic limits (such as change-slot
+count versus first gear length) are separately checked and boundary-tested.
 
 Gear allows 200 talent triples, 40 gear entries, at most 40 changed slots and no
 more changed slots than the first snapshot's gear-list length. Item IDs must be
@@ -162,6 +186,18 @@ prioritizing its slots; this also bounds them to 40. Empty changes are omitted
 unless talents changed. Any clip sets the optional `truncated: true` flag that
 site #20 admits and discloses, and logs one payload-free line; unclipped output
 omits the flag.
+
+Positions permit at most 200 pet tracks, 30 boss tracks, 30 other enemy tracks,
+2,000 deaths, 1,048,576 steps and 1,048,576 total points per fight. These are
+render budgets, not game-engine maxima. Excess tracks are clipped by observed
+sample count, earliest observation and ID; deaths retain earliest timestamps.
+Exact raw/gzip limits further clip the least useful tracks, then the earliest
+prefix of a remaining track. Clipping sets `truncated: true`; the site shows a
+short note. Future observations are never moved earlier to fit a step cap; a
+death exactly at the clipped endpoint is kept. A fight with no placeable
+position emits no object, even past the step cap, and never drops other fights.
+Pet tracks come only from the engine's resolved ownership (`Owners`, `Unowned`)
+or a `Pet-` GUID: a unit owned or summoned by an NPC is an enemy.
 
 ## Death selection and current format limitations
 
@@ -211,13 +247,16 @@ enabled lane, then `registry.Encode(input)`. Kinds are `events`, `auras`,
 can live in its own Go file; no shared dispatch switch needs editing.
 Registration is synchronized and Encode takes a fixed registration snapshot.
 Writers must be deterministic, read-only and concurrency-safe. The events are
-borrowed, not deep-copied; the writer must not retain/mutate them.
-A writer error drops only that writer's extra, including any partial objects it
-returned; the base pack and other writers continue unchanged. This is handled
-once in `appendExtras`. Invalid returned descriptors and pack budget violations
-still fail atomically rather than publishing an invalid pack.
+borrowed, not deep-copied; the writer must not retain/mutate them. Writers clip
+supported overflows first. If a writer or its output still fails, `extras.go`
+drops that writer's entire optional batch (including any built prefix, whose
+slots are cleared so its buffers are not retained) and logs only the kind and a
+fixed reason. Base parts and other writers remain uploadable;
+no raw error, identity or payload is logged.
 
-**All newly written packs use format 2**, including the browse/fight payloads.
+**Format 2 is the default** (`Input.FormatVersion` 0 or 2), including the
+browse/fight payloads. An explicit `FormatVersion: 1` still writes a legacy
+format-1 pack; registered writers are then not called and no extra is emitted.
 No emitted extras produces `extras: []`, including registered writers returning no
 objects. Adding extras leaves base JSON and gzip byte-identical to the no-extras
 format-2 pack. Site format 2 must be deployed before any new pack is uploaded;
@@ -231,7 +270,12 @@ Descriptors contain exactly `kind`, nullable `fightId`, `seq`, `sha256`, `bytes`
 Payload `kind` is required; optional payload `fightId` and `seq` must agree.
 Payload `seq` accepts every Go integer kind (including named integer types),
 compares numerically, then encodes a normalized integer in a detached map.
-Floats, strings, decimals and unsafe/negative sequences refuse with `ErrBinding`.
+A payload `fightId` or `seq` that disagrees with its descriptor (including float,
+string, decimal and unsafe/negative sequences) drops that writer's whole batch,
+exactly like a Write error: one fixed log line, and `Registry.Encode` returns the
+base pack plus the other extras with `err == nil`. The binding error stays inside
+the dropped batch; `Encode` returns `ErrBinding` only for base input that does
+not match the night file (including a `LoadFight` replay of a different fight).
 `Extra`, `Night` and `ExtraObject` signatures are unchanged.
 For exact fractional coordinates use `result.FixedDecimal{Value: 5, Scale: 10}`
 for `0.5`, or signed hundredths with `Scale: 100`. Ordinary floats are rejected;

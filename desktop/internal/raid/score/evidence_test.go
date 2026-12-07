@@ -7,6 +7,7 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
 	"math"
+	"slices"
 	"testing"
 )
 
@@ -42,7 +43,7 @@ func evidenceCheck(ns []model.NightScore, c cfg.Config) error {
 				fw = c.Scoring.Weights.Tank
 			}
 			weights := map[string]float64{"output": fw.Output, "activity": fw.Activity, "mechanics": fw.Mechanics, "utility": fw.Utility, "preparation": fw.Preparation}
-			fightSum, fightWeight := 0.0, 0.0
+			fightSum, fightWeight, available := 0.0, 0.0, 0.0
 			for _, p := range f.Parts {
 				x := p.Evidence.Counts
 				raw := map[string]float64{}
@@ -84,6 +85,9 @@ func evidenceCheck(ns []model.NightScore, c cfg.Config) error {
 				if p.Name == "output" && f.Role == "healer" {
 					inner = map[string]float64{"healer_team": c.Scoring.Healer.TeamShare * 100, "healer_individual": c.Scoring.Healer.IndividualShare * 100}
 				}
+				if len(inner) > 0 || slices.Contains(c.Scoring.CoreParts[f.Role], p.Name) {
+					available += weights[p.Name]
+				}
 				sum, w := 0.0, 0.0
 				for key, v := range raw {
 					expected := quantize(v)
@@ -112,7 +116,7 @@ func evidenceCheck(ns []model.NightScore, c cfg.Config) error {
 					return fmt.Errorf("evidence bound")
 				}
 			}
-			if f.Coverage != int(math.Floor(fightWeight)) {
+			if f.Coverage != int(math.Floor(fightWeight*100/available)) {
 				return fmt.Errorf("fight coverage")
 			}
 			if f.Tenths.Present && f.Tenths.V != quantize(fightSum/fightWeight) {
@@ -147,18 +151,31 @@ func TestEvidenceRecomputationAndAuraEdge(t *testing.T) {
 	}
 }
 func TestCoverageWeightedNight(t *testing.T) {
-	c := config(t)
-	a := fixture("tank", "tank")
-	a.ID = "high"
-	b := fixture("tank")
-	b.ID = "low"
-	ns := score.Score([]model.Fight{a, b}, nil, nil, c)
-	n := playerScore(t, ns, a.Players[0])
-	// Exact coverage is 47.5 and 17.5 before storage floors it to 47 and 17.
-	// Aggregation must not use those displayed integers as weights.
-	x, y := n.Fights[0], n.Fights[1]
-	want := int64(math.Round((float64(x.Tenths.V)*47.5 + float64(y.Tenths.V)*17.5) / 65))
-	if n.Tenths != model.Some(want) || n.Coverage != 32 {
-		t.Fatalf("night coverage weighting got %v/%d want %d/32", n.Tenths, n.Coverage, want)
+	for _, spread := range []bool{false, true} {
+		t.Run(fmt.Sprintf("wide_spread=%v", spread), func(t *testing.T) {
+			c := config(t)
+			if spread {
+				// The seed's scores round to the same tenth even with floored
+				// weights after normalization. A wider score spread distinguishes
+				// exact coverage from displayed 63/23 weights without a rank gate.
+				c = tunedScoring(t, func(m map[string]any) {
+					for _, point := range m["ratio_points"].([]any) {
+						point.(map[string]any)["score"] = 0
+					}
+				})
+			}
+			a := fixture("tank", "tank")
+			a.ID = "high"
+			b := fixture("tank")
+			b.ID = "low"
+			ns := score.Score([]model.Fight{a, b}, nil, nil, c)
+			n := playerScore(t, ns, a.Players[0])
+			// Exact coverage is 47.5/75 and 17.5/75; the denominator cancels.
+			x, y := n.Fights[0], n.Fights[1]
+			want := int64(math.Round((float64(x.Tenths.V)*47.5 + float64(y.Tenths.V)*17.5) / 65))
+			if n.Tenths != model.Some(want) || n.Coverage != 43 {
+				t.Fatalf("night coverage weighting got %v/%d want %d/43", n.Tenths, n.Coverage, want)
+			}
+		})
 	}
 }

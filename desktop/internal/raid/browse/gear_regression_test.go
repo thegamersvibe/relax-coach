@@ -1,7 +1,6 @@
 package browse
 
 import (
-	"errors"
 	"reflect"
 	"testing"
 
@@ -66,10 +65,10 @@ func TestGearRegistryBudgetsRefuseAtomically(t *testing.T) {
 			case "objects":
 				cap.MaxObjects--
 			}
+			// extras.go rolls back a failing batch: an over-budget gear batch
+			// is dropped whole and the base pack is still returned.
 			got, err := encode(in, cap, writer)
-			if !errors.Is(err, ErrLimit) || len(got.Parts) != 0 || len(got.ManifestJSON) != 0 {
-				t.Fatal("partial/over-budget pack returned", err)
-			}
+			assertExtraDropped(t, in, got, err)
 		})
 	}
 	// Header flags never override actual retained snapshots.

@@ -98,70 +98,86 @@ func appendExtras(out *Pack, in Input, doc document, roster []model.Actor, byID 
 		fights = append(fights, byID[f.ID])
 		order[f.ID] = i + 1
 	}
+	night := Night{ID: doc.NightID, Revision: doc.ContentHash, Players: roster}
 	for _, writer := range extras {
-		objects, err := writer.writer.Write(Night{ID: doc.NightID, Revision: doc.ContentHash, Players: roster}, fights)
-		if err != nil {
-			// Optional writer failures must not lose the base pack or other lanes.
-			// Discard even partial objects and never log raw provider/input errors.
+		parts, descriptors, total := len(out.Parts), len(out.Manifest.Extras), out.Manifest.TotalBytes
+		if err := appendExtra(out, night, fights, doc, order, writer, bounds); err != nil {
+			// A writer is one optional transaction. Discard even an already-built
+			// prefix, keep all base/other-lane bytes, and never log payload/error text.
+			// Clear the dropped tail first: the backing arrays outlive the
+			// reslice, and would otherwise keep the batch's buffers alive.
+			clear(out.Parts[parts:])
+			clear(out.Manifest.Extras[descriptors:])
+			out.Parts = out.Parts[:parts]
+			out.Manifest.Extras = out.Manifest.Extras[:descriptors]
+			out.Manifest.TotalBytes = total
+			// One fixed wording for Write errors and contract refusals alike.
 			log.Printf("browse: %s extra omitted after writer failure", writer.kind)
-			continue
 		}
-		if len(out.Manifest.Extras)+len(objects) > bounds.MaxExtras || len(out.Parts)+len(objects) > bounds.MaxObjects {
-			return ErrLimit
+	}
+	return nil
+}
+
+func appendExtra(out *Pack, night Night, fights []model.Fight, doc document, order map[string]int, writer registeredExtra, bounds budgets) error {
+	objects, err := writer.writer.Write(night, fights)
+	if err != nil {
+		return fmt.Errorf("browse: %s writer failed: %w", writer.kind, err)
+	}
+	if len(out.Manifest.Extras)+len(objects) > bounds.MaxExtras || len(out.Parts)+len(objects) > bounds.MaxObjects {
+		return ErrLimit
+	}
+	objects = append([]ExtraObject(nil), objects...)
+	sort.Slice(objects, func(i, j int) bool {
+		a, b := objects[i], objects[j]
+		if order[a.FightID] != order[b.FightID] {
+			return order[a.FightID] < order[b.FightID]
 		}
-		objects = append([]ExtraObject(nil), objects...)
-		sort.Slice(objects, func(i, j int) bool {
-			a, b := objects[i], objects[j]
-			if order[a.FightID] != order[b.FightID] {
-				return order[a.FightID] < order[b.FightID]
-			}
-			return a.Seq < b.Seq
-		})
-		seen := map[string]bool{}
-		for _, x := range objects {
-			_, known := order[x.FightID]
-			key := fmt.Sprintf("%s/%d", x.FightID, x.Seq)
-			if !known || x.Seq < 0 || x.Seq > 999 || seen[key] || x.Value["kind"] != writer.kind {
-				return fmt.Errorf("browse: invalid extra descriptor")
-			}
-			seen[key] = true
-			if id, ok := x.Value["fightId"]; ok && id != x.FightID && !(id == nil && x.FightID == "") {
+		return a.Seq < b.Seq
+	})
+	seen := map[string]bool{}
+	for _, x := range objects {
+		_, known := order[x.FightID]
+		key := fmt.Sprintf("%s/%d", x.FightID, x.Seq)
+		if !known || x.Seq < 0 || x.Seq > 999 || seen[key] || x.Value["kind"] != writer.kind {
+			return fmt.Errorf("browse: invalid extra descriptor")
+		}
+		seen[key] = true
+		if id, ok := x.Value["fightId"]; ok && id != x.FightID && !(id == nil && x.FightID == "") {
+			return ErrBinding
+		}
+		if seq, ok := x.Value["seq"]; ok {
+			n, integer := wireInteger(seq)
+			if !integer || n != int64(x.Seq) {
 				return ErrBinding
 			}
-			if seq, ok := x.Value["seq"]; ok {
-				n, integer := wireInteger(seq)
-				if !integer || n != int64(x.Seq) {
-					return ErrBinding
-				}
-				// Normalize only the envelope field, without mutating the writer's
-				// map or expanding result.Canonical's supported payload types.
-				value := make(object, len(x.Value))
-				for k, v := range x.Value {
-					value[k] = v
-				}
-				value["seq"] = n
-				x.Value = value
+			// Normalize only the envelope field, without mutating the writer's
+			// map or expanding result.Canonical's supported payload types.
+			value := make(object, len(x.Value))
+			for k, v := range x.Value {
+				value[k] = v
 			}
-			target := x.FightID
-			var id *string
-			if target == "" {
-				target = "night"
-			} else {
-				copyID := target
-				id = &copyID
-			}
-			part, digest, err := makePart(doc, fmt.Sprintf("x/%s/%s/%03d.json.gz", writer.kind, target, x.Seq), x.Value)
-			if err != nil {
-				return err
-			}
-			if len(part.JSON) > bounds.ExtraJSONBytes || len(part.Gzip) > bounds.SliceBytes || out.Manifest.TotalBytes+len(part.Gzip) > bounds.Format2Bytes {
-				return ErrLimit
-			}
-			part.Number = len(out.Parts)
-			out.Parts = append(out.Parts, part)
-			out.Manifest.Extras = append(out.Manifest.Extras, ExtraDigest{Kind: writer.kind, FightID: id, Seq: x.Seq, Digest: digest})
-			out.Manifest.TotalBytes += len(part.Gzip)
+			value["seq"] = n
+			x.Value = value
 		}
+		target := x.FightID
+		var id *string
+		if target == "" {
+			target = "night"
+		} else {
+			copyID := target
+			id = &copyID
+		}
+		part, digest, err := makePart(doc, fmt.Sprintf("x/%s/%s/%03d.json.gz", writer.kind, target, x.Seq), x.Value)
+		if err != nil {
+			return err
+		}
+		if len(part.JSON) > bounds.ExtraJSONBytes || len(part.Gzip) > bounds.SliceBytes || out.Manifest.TotalBytes+len(part.Gzip) > bounds.Format2Bytes {
+			return ErrLimit
+		}
+		part.Number = len(out.Parts)
+		out.Parts = append(out.Parts, part)
+		out.Manifest.Extras = append(out.Manifest.Extras, ExtraDigest{Kind: writer.kind, FightID: id, Seq: x.Seq, Digest: digest})
+		out.Manifest.TotalBytes += len(part.Gzip)
 	}
 	return nil
 }

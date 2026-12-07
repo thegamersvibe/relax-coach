@@ -32,6 +32,12 @@ MUTANTS = [
     ("follow-officer-fallback", "raid_result.go", [("if _, err := raidArtifactTarget(dir, path, source); err != nil {", "if _, err := raidArtifactTarget(dir, path, source); false && err != nil {")], ".", "TestRaidFallbackPageProtectsPaths"),
     ("drop-listed-no-boss-page", "raid_page.go", [("listed && kind == model.RunRaid {", "false && listed && kind == model.RunRaid {")], ".", "TestRaidNoBossListedTrashSavesLocalPage"),
     ("save-unlisted-page", "raid_page.go", [("listed && kind == model.RunRaid {", "listed && kind == model.RunRaid || run.Kind == model.RunUnknown {")], ".", "TestRaidNoBossUnknownRunLocalPage"),
+    ("unknown-unranked-reason", RESULT+"validate.go", [("!model.KnownUnrankedReason(n.UnrankedReason) {", "false {")], "./internal/raid/result", "TestUnrankedReasonClosedListAtWriter"),
+    ("reason-judged-flag-off", RESULT+"validate.go", [("if in.IncludeCoverageDetail && in.Kind == model.RunRaid && n.UnrankedReason", "if in.Kind == model.RunRaid && n.UnrankedReason")], "./internal/raid/result", "TestUnrankedReasonClosedListAtWriter"),
+    ("reason-judged-dungeon", RESULT+"validate.go", [("if in.IncludeCoverageDetail && in.Kind == model.RunRaid && n.UnrankedReason", "if in.IncludeCoverageDetail && n.UnrankedReason")], "./internal/raid/result", "TestUnrankedReasonClosedListAtWriter"),
+    ("reason-on-ranked-row", RESULT+"validate.go", [("if n.Rank.Present {\n\t\t\t\treturn fmt.Errorf(\"result: unranked reason on a ranked row\")", "if false {\n\t\t\t\treturn fmt.Errorf(\"result: unranked reason on a ranked row\")")], "./internal/raid/result", "TestUnrankedReasonRefusedOnRankedRowAtWriter"),
+    ("browse-unknown-reason", "internal/raid/browse/coverage.go", [("if !model.KnownUnrankedReason(s.UnrankedReason) {", "if false {")], "./internal/raid/browse", "TestCoverageDetailReasonClosedListAndUnranked"),
+    ("browse-reason-on-ranked-row", "internal/raid/browse/coverage.go", [("if s.Rank.Present {", "if false {")], "./internal/raid/browse", "TestCoverageDetailReasonClosedListAndUnranked"),
     ("promote-listed-trash", "internal/raid/fights/fights.go", [("r.Kind == model.RunRaid && !admittedBoss", "false && r.Kind == model.RunRaid && !admittedBoss")], ".", "TestRaidNoBossListedTrashSavesLocalPage"),
 ]
 
