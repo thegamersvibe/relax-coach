@@ -1,6 +1,7 @@
 package raidrules
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -43,5 +44,23 @@ func TestStoreHostedCacheIsPrivate(t *testing.T) {
 	st, err = os.Stat(dir)
 	if err != nil || st.Mode().Perm() != 0700 {
 		t.Fatalf("cache folder mode %v (%v); want 0700", st.Mode().Perm(), err)
+	}
+}
+
+func TestStoreHostedKeepsAnOlderSnapshotFromTheSite(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := StoreHosted(dir, dated(t, "2026-12-08", "1")); err != nil {
+		t.Fatal(err)
+	}
+	older := dated(t, "2026-11-24", "1")
+	// Intended: the site is the authority, so an older snapshot it serves replaces a newer cache.
+	if version, err := StoreHosted(dir, older); err != nil || version != "2026-11-24.1" {
+		t.Fatalf("older snapshot not stored: %q %v", version, err)
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, hostedName)); err != nil || !bytes.Equal(got, older) {
+		t.Fatalf("cache is not the older snapshot: %v", err)
+	}
+	if HostedETag(dir) != quotedSHA(older) {
+		t.Fatal("tag does not follow the older snapshot")
 	}
 }
