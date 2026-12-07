@@ -46,7 +46,7 @@ func TestRaidEmbeddedBytes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(want) != 11 || !reflect.DeepEqual(got, want) {
+	if len(want) != 13 || !reflect.DeepEqual(got, want) {
 		t.Fatal("embedded raid rules differ (bytes, missing or extra files); run go generate in desktop/raidrules")
 	}
 }
