@@ -2,7 +2,14 @@
 
 A leveling coach for **World of Warcraft: Forever**, with a Windows application for reports and addon updates.
 
-This is a **legacy Coach-only archive**, not the current combined guild download. For Coach, Journey and guide content together, use `RelaxCoach-RaidBundle-1.9.3.zip` on [release v1.9.3](https://github.com/thegamersvibe/relax-coach/releases/tag/v1.9.3). A current release need not contain a Coach-only ZIP.
+This is a **legacy Coach-only archive**, not the current combined guild download. For Coach, Journey and guide content together, use `RelaxCoach-RaidBundle-1.9.4.zip` on [release v1.9.4](https://github.com/thegamersvibe/relax-coach/releases/tag/v1.9.4). A current release need not contain a Coach-only ZIP.
+
+## What's new in v1.9.4
+
+- **Gear advice for levels 1–9 (Coach).** Current GearQuest Forever ships its level 1–9 picks in the packed layout; Coach only read the old list, so those picks were not shown. Coach now reads the packed table and still accepts the old one.
+- **Update from 1.9.3, 1.9.2, 1.9.1 or 1.8.x:** use **Updates → Update everything**, or **Check App Update → Update App** first, then **Updates → Check → Update**. On **1.9.0**, update the app first; it restores verified quarantined entries at startup. Close WoW and restart the app if saves are deferred, then update the bundle. Apps before 1.8.0 still need the app update first.
+- Coach and the Windows app are **1.9.4**. Relax Raid stays **0.3.0**, byte-for-byte unchanged; Relax Journey (`4.00.04`), guide content (`4.00.12`) and Relax Quest Planner (`0.4.0`) are unchanged.
+- **Not tested in game: alpha, owner's decision.** Offline checks do not establish native Windows or game acceptance.
 
 ## What's new in v1.9.3
 
