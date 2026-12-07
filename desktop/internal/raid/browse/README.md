@@ -86,16 +86,56 @@ The site's browse and fight readers ignore unknown keys, so a misspelt or
 undeclared key there would be dropped without an error. The app fails closed
 instead: `TestSiteSchemaKnowsEveryEmittedKey` walks every key path in the
 committed `testdata/r10` and `testdata/schema-packs` packs and in fresh writer
-output (sample, R10 and 64 randomized seeds), and fails on any path the pinned
-snapshot does not know. A new optional field the site has agreed to but not yet
-added to its schema is declared in `testdata/site-schema/new-optional-fields.json`
-as `{path, kind, sinceAppVersion, note}` (outermost unknown key only; `kind` is
-`browse` or `fight`). A declaration fails as stale once the snapshot knows the
-path or no fixture emits it, so remove it when the site schema catches up. The
+output (sample, R10, an external-baseline night, a multi-spec night and 64
+randomized seeds), and fails on any path the pinned snapshot does not know. The
 upload manifest and the night file stay strict on the site: their unknown keys
 always fail and cannot be declared. Extra parts are not key-checked here: the
 snapshot holds only their count projections, not their wire shape. The snapshot
 and the declaration file are required; either missing fails the package.
+
+Keys behind a reader-readiness gate are appended after `validateWire`, so
+`schema.json` never carries them. The walked corpus therefore encodes every
+input with gates off, with each gate on and with all gates on, in format 2, and
+every input but the seeds in format 1 too (the seeds carry tail deaths, which
+format 1 refuses); gate-on format-2 output is also value-checked against the
+snapshot. `writerReadinessGates` lists every gate (`IncludeSpecs`,
+`IncludeCoverageDetail`, each with its `result.Input` night flag) and exactly
+the key paths it adds. The package fails if a gate adds no key or
+other keys than its row records (`TestReadinessGatesAddWalkedKeys`), if an
+`Include*` switch of `browse.Input` or `result.Input` has no row
+(`TestEveryReadinessGateIsWalked`), or if a production switch such as
+`result.CoverageDetailReady` flips without updating the row's `shipped` value
+(`TestProductionReadinessGatesAreRecorded`; a gate on in production may only add
+keys the snapshot knows). Site fields that `schema.json` does not carry are
+listed in `siteFieldsBeyondMirror` with the gate that emits them, or as not
+emitted; each must be optional on the site, and the mirror comparison skips
+exactly those.
+
+A new optional browse or fight field that the site does not read yet follows
+this route, which `TestSiteSchemaDeclarationRouteEndToEnd` drives with a
+synthetic key:
+
+1. Add the key to the writer and to `schema.json` (`validateWire` refuses keys
+   it lacks). `TestSiteSchemaKnowsEveryEmittedKey`, the snapshot pack checker in
+   the writer tests, and the mirror comparison
+   (`TestSiteSchemaSnapshotMatchesEncoder`, `TestSiteSchemaMirror` and the
+   gear/positions count-projection tests) all fail, naming the path.
+2. Declare it in `testdata/site-schema/new-optional-fields.json` as
+   `{path, kind, sinceAppVersion, note}`: the outermost unknown key only, `kind`
+   `browse` or `fight`, `path` in snapshot notation (`browse.players[].key` for a
+   key of an array item). All of those checks pass: each ignores exactly the
+   declared paths the snapshot lacks, and everything below them, nothing else.
+3. Once the site ships the field, repin the snapshot (below) and remove the
+   declaration. While it stays, `TestSiteSchemaKnowsEveryEmittedKey` fails it as
+   stale; it also fails as stale when the writer stops emitting the key.
+
+A declaration accepts its whole subtree unchecked: any value type and any nested
+key, so a typo inside a declared field is not caught until the site snapshot
+knows that field. Keys beside the declared field are still checked. Only
+validated declarations relax anything: a duplicated, malformed (missing version
+or note, kind not matching the path, bare root), stale (known or not emitted),
+nested (parent not a snapshot object) or strict-file (manifest, night) entry
+relaxes no check, and `TestSiteSchemaKnowsEveryEmittedKey` reports it.
 
 `TestRandomizedWriterSiteContract` checks 64 seeded valid workloads against the
 snapshot using a separate Go checker over the actual serialized JSON (exact
