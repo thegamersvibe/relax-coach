@@ -10,14 +10,25 @@ import (
 )
 
 type groupTotal struct{ weight, coverage, scored, points big.Rat }
-type nightTotals struct{ boss, trash groupTotal }
 
-func (n *nightTotals) include(f model.Fight, fs model.FightScore, coverage *big.Rat, c cfg.Config) {
-	g := &n.trash
-	if f.Boss {
-		g = &n.boss
-	}
-	w := fightWeight(f, fs, c)
+// nightTotals also records which parts any of its fights measured, so the core
+// guard is judged over the whole night rather than by one fight. boss and trash
+// hold only fights with every core part measured and give the score; covBoss
+// and covTrash hold every fight at its weight, a core-less fight at zero
+// coverage, and give the coverage; allBoss and allTrash hold every fight and
+// score only a night whose core part no fight measured. droppedBoss counts the
+// boss fights that dropped out of the score for a missing core part; it is a
+// count, not a weight, so a dropped boss at zero weight (wipe_weight 0) still
+// shows the night had boss fights.
+type nightTotals struct {
+	boss, trash       groupTotal
+	covBoss, covTrash groupTotal
+	allBoss, allTrash groupTotal
+	measured          map[string]bool
+	droppedBoss       int
+}
+
+func (g *groupTotal) add(w, coverage *big.Rat, fs model.FightScore) {
 	g.weight.Add(&g.weight, w)
 	covered := mul(w, coverage)
 	g.coverage.Add(&g.coverage, covered)
@@ -26,22 +37,89 @@ func (n *nightTotals) include(f model.Fight, fs model.FightScore, coverage *big.
 		g.points.Add(&g.points, mul(covered, div(integer(fs.Tenths.V), integer(10))))
 	}
 }
-func (n *nightTotals) result(c cfg.Config) (model.Opt, int, *big.Rat) {
-	boss, trash := nightShares(n.trash.weight.Sign() > 0, c)
-	coverage := add(mul(boss, div(&n.boss.coverage, &n.boss.weight)), mul(trash, div(&n.trash.coverage, &n.trash.weight)))
+
+func (n *nightTotals) include(f model.Fight, fs model.FightScore, coverage *big.Rat, c cfg.Config) {
+	g, cov, all := &n.trash, &n.covTrash, &n.allTrash
+	if f.Boss {
+		g, cov, all = &n.boss, &n.covBoss, &n.allBoss
+	}
+	if n.measured == nil {
+		n.measured = map[string]bool{}
+	}
+	measuredAny := false
+	for _, p := range fs.Parts {
+		if p.Tenths.Present {
+			n.measured[p.Name] = true
+			measuredAny = true
+		}
+	}
+	w := fightWeight(f, fs, c)
+	all.add(w, coverage, fs)
+	// A fight that measured parts but not its role's core part drops out of
+	// the score: no weight or points there. It cannot unrank the night by
+	// itself, nor carry the night's score. Its weight stays in the coverage at
+	// zero coverage, so the night shows how little of it was measured. A
+	// fight that measured nothing (partial, unobserved) keeps its weight at
+	// zero coverage in both, as before the core rule.
+	if fs.UnrankedReason == "" || !measuredAny {
+		g.add(w, coverage, fs)
+		cov.add(w, coverage, fs)
+	} else {
+		cov.add(w, integer(0), fs)
+		if f.Boss {
+			n.droppedBoss++
+		}
+	}
+}
+
+// bossesDropped reports a night whose boss fights all dropped out of the score
+// for a missing core part: at least one boss fight dropped out (counted, so a
+// zero-weight wipe counts) and no boss fight with weight was kept. Such a night
+// gives its score share to the core-measured trash. A night with no boss fight
+// at all is not one, nor one whose kept bosses all weigh zero.
+func (n *nightTotals) bossesDropped() bool {
+	return n.droppedBoss > 0 && n.boss.weight.Sign() == 0
+}
+
+// result scores the core-measured fights only; its coverage counts every
+// fight at its weight, a core-less fight at zero coverage, so a night scored
+// from thin core evidence shows that coverage and cannot rank on it. When a
+// core part was measured in no fight (coreless), the night keeps a score and
+// coverage from every fight's measured parts and is shown unranked with the
+// core reason.
+func (n *nightTotals) result(c cfg.Config, coreless bool) (model.Opt, int, *big.Rat) {
+	if coreless {
+		return n.score(&n.allBoss, &n.allTrash, &n.allBoss, &n.allTrash, false, c)
+	}
+	return n.score(&n.boss, &n.trash, &n.covBoss, &n.covTrash, n.bossesDropped(), c)
+}
+
+// score gives the night score of b and t, and the coverage of cb and ct.
+func (n *nightTotals) score(b, t, cb, ct *groupTotal, dropped bool, c cfg.Config) (model.Opt, int, *big.Rat) {
+	covBoss, covTrash := nightShares(ct.weight.Sign() > 0, c)
+	coverage := add(mul(covBoss, div(&cb.coverage, &cb.weight)), mul(covTrash, div(&ct.coverage, &ct.weight)))
 	cov := floor(coverage)
-	if !enough(coverage, c.Scoring.Confidence.ProvisionalMinCoverage) || (n.boss.scored.Sign() == 0 && n.trash.scored.Sign() == 0) {
+	boss, trash := nightShares(t.weight.Sign() > 0, c)
+	// Boss fights that all dropped out for a missing core part leave the
+	// score to the core-measured trash: their share is not kept as missing
+	// evidence, so the score is never dropped (the coverage still counts
+	// them). A night with no boss fight at all keeps the boss share.
+	if dropped {
+		boss, trash = integer(0), integer(1)
+	}
+	measured := add(mul(boss, div(&b.coverage, &b.weight)), mul(trash, div(&t.coverage, &t.weight)))
+	if !enough(measured, c.Scoring.Confidence.ProvisionalMinCoverage) || (b.scored.Sign() == 0 && t.scored.Sign() == 0) {
 		return model.Opt{}, cov, coverage
 	}
 	// An absent group contributes no invented zero score: normalize only its
 	// score share, while coverage still exposes any missing boss evidence.
 	total, weight := integer(0), integer(0)
-	if n.boss.scored.Sign() > 0 {
-		total = add(total, mul(boss, div(&n.boss.points, &n.boss.scored)))
+	if b.scored.Sign() > 0 {
+		total = add(total, mul(boss, div(&b.points, &b.scored)))
 		weight = add(weight, boss)
 	}
-	if n.trash.scored.Sign() > 0 {
-		total = add(total, mul(trash, div(&n.trash.points, &n.trash.scored)))
+	if t.scored.Sign() > 0 {
+		total = add(total, mul(trash, div(&t.points, &t.scored)))
 		weight = add(weight, trash)
 	}
 	if weight.Sign() == 0 {
@@ -86,7 +164,7 @@ func enough(coverage *big.Rat, threshold float64) bool {
 func rank(out []model.NightScore, coverage []*big.Rat, c cfg.Config) {
 	var eligible []int
 	for i, n := range out {
-		if n.Tenths.Present && enough(coverage[i], c.Scoring.Confidence.MinCoverage) {
+		if n.Tenths.Present && enough(coverage[i], c.Scoring.Confidence.MinCoverage) && out[i].UnrankedReason == "" {
 			eligible = append(eligible, i)
 		}
 	}
@@ -97,5 +175,12 @@ func rank(out []model.NightScore, coverage []*big.Rat, c cfg.Config) {
 			r = int64(i + 1)
 		}
 		out[j].Rank = model.Some(r)
+	}
+	for i, n := range out {
+		if !n.Tenths.Present && n.UnrankedReason == "" {
+			out[i].UnrankedReason = model.ReasonNotEnoughData
+		} else if !n.Rank.Present && n.UnrankedReason == "" {
+			out[i].UnrankedReason = model.ReasonLowCoverage
+		}
 	}
 }

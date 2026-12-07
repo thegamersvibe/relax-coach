@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
@@ -45,13 +46,14 @@ type raidPageModel struct {
 	Ranked, Provisional, Unscored                           []raidPlayerView
 }
 type raidPlayerView struct {
-	Key                     int
-	Name, Role, Score, Rank string
-	Coverage                int
-	Fights                  []raidFightView
-	NightParts              []raidNightPartView
-	NightReason             string
-	Flags                   []string
+	Key                           int
+	Name, Role, Score, Rank       string
+	Coverage                      int
+	Fights                        []raidFightView
+	NightParts                    []raidNightPartView
+	NightReason                   string
+	ExcludedParts, UnrankedReason string
+	Flags                         []string
 }
 
 func raidTenths(v model.Opt, absent string) string {
@@ -266,6 +268,11 @@ func (b *raidPageBuilder) page(run fights.Run, parsed logfmt.ParseReport, office
 			role = "split evenly"
 		}
 		row := raidPlayerView{Key: i, Name: a.Name, Role: role, Score: raidTenths(s.Tenths, "not enough data"), Coverage: s.Coverage}
+		row.ExcludedParts, row.UnrankedReason = strings.Join(s.ExcludedParts(), ", "), s.UnrankedReason
+		// Only a raid ranks; a dungeon or unlisted run has no "Unranked" line.
+		if run.Kind != model.RunRaid {
+			row.UnrankedReason = ""
+		}
 		row.NightParts, row.NightReason = raidNightParts(summary, c)
 		row.Fights, row.Flags = raidPlayerEvidence(s, run.Fights, c)
 		if !s.Tenths.Present {
@@ -300,7 +307,7 @@ func (b *raidPageBuilder) resultInput(run fights.Run) result.Input {
 	if run.InstanceID != 0 {
 		instance = model.Some(run.InstanceID)
 	}
-	return result.Input{Kind: run.Kind, ConfigVersion: b.c.Scoring.Version, Build: run.Build, InstanceID: instance, Partial: run.Partial, Fights: b.encodeFights(run.Fights), Roster: run.Roster, Loggers: loggers, Scores: b.night.Result(), Deaths: b.deaths, Wipes: b.nightWipes, Source: run.Source, InstanceName: run.InstanceName, OffsetH: run.OffsetH}
+	return result.Input{IncludeCoverageDetail: result.CoverageDetailReady, Kind: run.Kind, ConfigVersion: b.c.Scoring.Version, Build: run.Build, InstanceID: instance, Partial: run.Partial, Fights: b.encodeFights(run.Fights), Roster: run.Roster, Loggers: loggers, Scores: b.night.Result(), Deaths: b.deaths, Wipes: b.nightWipes, Source: run.Source, InstanceName: run.InstanceName, OffsetH: run.OffsetH}
 }
 
 // encodeFights gives each fight its own clock offset for the night file. A

@@ -60,6 +60,9 @@ func TestRaidPageNightTable(t *testing.T) {
 						value = points.FloatString(1)
 					}
 					want := fmt.Sprintf("<bdi>%s</bdi></td><td>%g%%</td><td>%s</td>", strings.ToUpper(part[:1])+part[1:], w, value)
+					if part == "utility" {
+						want = "<bdi>Utility</bdi></td><td>excluded</td><td>not built</td>"
+					}
 					if !strings.Contains(html, want) {
 						t.Fatalf("missing engine night row %s", want)
 					}

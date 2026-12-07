@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -36,7 +37,11 @@ func raidNightParts(summary score.NightSummary, c cfg.Config) ([]raidNightPartVi
 		if points := summary.Parts[part.name]; points != nil {
 			value = raidDecimal(points)
 		}
-		rows = append(rows, raidNightPartView{Name: strings.ToUpper(part.name[:1]) + part.name[1:], Weight: strconv.FormatFloat(part.weight, 'f', -1, 64) + "%", Score: value})
+		weight := strconv.FormatFloat(part.weight, 'f', -1, 64) + "%"
+		if slices.Contains(summary.ExcludedParts, part.name) {
+			value, weight = "not built", "excluded"
+		}
+		rows = append(rows, raidNightPartView{Name: strings.ToUpper(part.name[:1]) + part.name[1:], Weight: weight, Score: value})
 	}
 	return rows, ""
 }

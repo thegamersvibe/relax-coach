@@ -65,5 +65,5 @@ func utility(f model.Fight, v *playerView, c cfg.Config) partResult {
 			}
 		}
 	}
-	return makePart("utility", nil, nil, counts, c)
+	return makePart("utility", nil, c.Scoring.MeasureWeights["utility"], counts, c)
 }

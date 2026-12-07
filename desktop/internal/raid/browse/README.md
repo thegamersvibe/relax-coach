@@ -7,6 +7,27 @@ and the fights' detailed events. A no-complete-boss night is refused by R10;
 index-only fights are refused rather than publishing fabricated zero totals.
 There is no filesystem, network, UI, upload queue or registration side effect.
 
+## Coverage metadata and reader dependency
+
+The player row optionally copies `excludedParts` (sorted unique part names)
+and `unrankedReason` from the bound scoring input, without recomputing scoring.
+`Input.IncludeCoverageDetail` gates them, off by default, independently of the
+night-file gate. Opt-in works for both pack versions; formatVersion is unchanged.
+Display **not built: utility** beside the score, not the generic **not measured**
+used for configured parts with missing evidence.
+
+Reader checked read-only: `Echo3326/wow-forever-hub` main
+`499355f3e4469b38c705b15120804de43b05718c`. `nightFile.ts` and `browsePack.ts`
+use strict objects and reject these additive fields. A companion site PR must
+accept the night/player/fight exclusions and reason, preserve them through
+`ownCard.ts` and trends, and add the wording before enabling the reader flag.
+`schema.json` remains the strict shipped base mirror. The opt-in extension is
+validated separately in `coverage.go`, following the IncludeSpecs pattern.
+Both Encode and Registry.Encode share this gate. The default pack passes the
+unchanged site-compatibility tests; no site snapshot or reader is modified.
+Production uses `result.CoverageDetailReady`, the same one-line switch as the
+night writer; scoring itself is always enabled.
+
 ## Output contract
 
 - `Pack.Parts[0]` is browse; the remaining base parts are selected fights in the

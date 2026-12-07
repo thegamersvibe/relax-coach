@@ -436,5 +436,25 @@
     "old": "score.NewNight(run.Kind, run.Fights, b.prep.Reports, c)",
     "new": "score.NewNight(model.RunRaid, run.Fights, b.prep.Reports, c)",
     "killed_by": "TestRaidPageNonRaidRunsMatchMain"
+  },
+  {
+    "file": "desktop/raid_page.go",
+    "old": "score.NewNight(run.Kind, run.Fights, b.prep.Reports, c)",
+    "new": "score.NewNight(model.RunRaid, run.Fights, b.prep.Reports, c)",
+    "killed_by": "TestRaidPageNonRaidRunsMatchMain"
+  },
+  {
+    "file": "desktop/raid_page.go",
+    "old": "\t\tif run.Kind != model.RunRaid {\n\t\t\trow.UnrankedReason = \"\"",
+    "new": "\t\tif run.Kind == model.RunUnknown {\n\t\t\trow.UnrankedReason = \"\"",
+    "killed_by": "TestRaidPageDungeonCardHasNoUnrankedLine",
+    "rule": "a dungeon card has no Unranked line"
+  },
+  {
+    "file": "desktop/raid_page.go",
+    "old": "\t\tif run.Kind != model.RunRaid {\n\t\t\trow.UnrankedReason = \"\"",
+    "new": "\t\tif true {\n\t\t\trow.UnrankedReason = \"\"",
+    "killed_by": "TestRaidPageDungeonCardHasNoUnrankedLine",
+    "rule": "a raid card keeps its Unranked line"
   }
 ]
