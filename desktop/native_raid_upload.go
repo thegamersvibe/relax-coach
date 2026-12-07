@@ -20,18 +20,32 @@ func newGuildUploads(base, dir string) (*upload.Manager, companionLinker, error)
 	if err != nil {
 		return nil, nil, err
 	}
+	return guildUploadsWith(c, dir)
+}
+func guildUploadsWith(c *upload.Client, dir string) (*upload.Manager, companionLinker, error) {
 	m, err := upload.NewManager(dir, c)
 	if err != nil {
 		return nil, nil, err
 	}
 	return m, c, nil
 }
-func newDefaultGuildUploads() (*upload.Manager, companionLinker, error) {
+
+// guildUploadDir is the private upload folder beside config.json ("" if unknown).
+func guildUploadDir() string {
 	config := configPath()
 	if config == "" {
-		return nil, nil, errors.New("Could not locate the app data folder. Guild uploads are paused.")
+		return ""
 	}
-	return newGuildUploads(upload.SiteURL, filepath.Join(filepath.Dir(config), "guild-upload"))
+	return filepath.Join(filepath.Dir(config), "guild-upload")
+}
+
+// The manager reuses the client the start-up baseline read already opened.
+func newDefaultGuildUploads() (*upload.Manager, companionLinker, error) {
+	c, err := defaultGuildClient()
+	if err != nil {
+		return nil, nil, err
+	}
+	return guildUploadsWith(c, guildUploadDir())
 }
 
 type companionLinker interface {

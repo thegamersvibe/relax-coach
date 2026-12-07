@@ -12,15 +12,11 @@ import (
 )
 
 // raidExtrasAtStart is what the app's own start-up registered, read in
-// TestMain before any test runs. resetRaidBrowseExtras registers the lanes
-// again, so a test that ran after another test's reset could not tell whether
-// start-up had registered anything; this copy can.
+// TestMain (config_isolation_test.go) before any test runs.
+// resetRaidBrowseExtras registers the lanes again, so a test that ran after
+// another test's reset could not tell whether start-up had registered
+// anything; this copy can.
 var raidExtrasAtStart []string
-
-func TestMain(m *testing.M) {
-	raidExtrasAtStart = raidBrowseExtras.Kinds()
-	os.Exit(m.Run())
-}
 
 // requireReleaseExtrasAtStart fails unless start-up registered exactly gear,
 // positions and auras (so not events).
