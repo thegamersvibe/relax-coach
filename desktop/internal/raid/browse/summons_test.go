@@ -24,12 +24,12 @@ func summonInput(t *testing.T, events []model.Event) (Input, cfg.Config) {
 	es := append([]model.Event{start}, events...)
 	es = append(es, end)
 	p := c.Scoring.Fights
-	r, err := fights.Build(es, fights.Params{PullGapMs: p.PullGapMs, TailMs: p.TailMs, ReentryGapMs: p.ReentryGapMs, LowConfidenceFightMs: c.Scoring.Confidence.LowConfidenceFightMs, TankMinBossSwingShare: p.TankMinBossSwingShare, TankMinTopRatio: p.TankMinTopRatio, HealerRequiresNotTank: p.HealerRequiresNotTank, HealerMinHealingDamageRatio: p.HealerMinHealingDamageRatio, HealerStrictlyGreater: p.HealerStrictlyGreater, BossUnitSelection: p.BossUnitSelection, InstanceKind: c.InstanceKind, DetailsFor: func(model.Fight) bool { return true }})
+	r, err := fights.Build(es, fights.Params{PullGapMs: p.PullGapMs, TailMs: p.TailMs, ReentryGapMs: p.ReentryGapMs, LowConfidenceFightMs: c.Scoring.Confidence.LowConfidenceFightMs, TankMinMeleeDamageShare: p.TankMinMeleeDamageShare, TankMinBossSwingShare: p.TankMinBossSwingShare, TankMinTopRatio: p.TankMinTopRatio, TankCapableClasses: c.TankCapableClasses(), HealerRequiresNotTank: p.HealerRequiresNotTank, HealerMinHealingDamageRatio: p.HealerMinHealingDamageRatio, HealerStrictlyGreater: p.HealerStrictlyGreater, BossUnitSelection: p.BossUnitSelection, InstanceKind: c.InstanceKind, ClassSpell: c.ClassSpellLookup(), DetailsFor: func(model.Fight) bool { return true }})
 	if err != nil || len(r.Runs) != 1 || len(r.Runs[0].Fights) != 1 {
 		t.Fatalf("synthetic segmentation: %v", err)
 	}
 	run := r.Runs[0]
-	in := Input{Result: result.Input{Kind: run.Kind, ConfigVersion: c.Scoring.Version, InstanceID: model.Some(run.InstanceID), Fights: run.Fights, Roster: run.Roster}, Engine: "test-engine", DeathWindowMs: c.Scoring.Death.WindowMs}
+	in := Input{Config: c.Snapshot(), Result: result.Input{Kind: run.Kind, ConfigVersion: c.Scoring.Version, InstanceID: model.Some(run.InstanceID), Fights: run.Fights, Roster: run.Roster}, Engine: "test-engine", DeathWindowMs: c.Scoring.Death.WindowMs}
 	return in, *c
 }
 
@@ -125,6 +125,7 @@ func TestSummonNPCBossDeathSource(t *testing.T) {
 	opening.InfoUnit, opening.HPMax = boss.ID, model.Some(10000)
 	in, c := summonInput(t, []model.Event{
 		summon(11000, mount, boss), opening,
+		{TimeMs: 12001, Kind: model.CastSuccess, Src: tank, SpellID: 20569}, // a warrior: the boss melee share decides
 		mt.At(13000).Src(boss).Dst(tank).Damage(10, -1).Landed().Build(),
 		mt.At(14000).Src(victim).Dst(boss).Damage(10, -1).Build(),
 		mt.At(15000).Src(other).Dst(boss).Damage(10, -1).Build(),

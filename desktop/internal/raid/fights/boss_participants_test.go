@@ -17,7 +17,7 @@ func TestOutsiderHitCannotChangeBossUnitsOrRoles(t *testing.T) {
 		modeltest.At(1003).Src(bram).Dst(giant).Damage(100, -1).Build(),
 		modeltest.At(1004).Src(cato).Dst(alia).Heal(100, 0).Build(),
 	}
-	clean := only(t, build(t, append(append([]model.Event{}, base...), end), params())).Fights[0]
+	clean := only(t, build(t, append(append([]model.Event{}, base...), end), shareRuleParams(params()))).Fights[0]
 	if !reflect.DeepEqual(clean.BossUnits, []string{giant.ID}) || clean.Roles[alia.ID] != "tank" || clean.Roles[bram.ID] != "dps" || clean.Roles[cato.ID] != "healer" {
 		t.Fatal("control did not establish boss and roles", clean.BossUnits, clean.Roles)
 	}
@@ -29,7 +29,7 @@ func TestOutsiderHitCannotChangeBossUnitsOrRoles(t *testing.T) {
 		extra.InfoUnit, extra.HPMax = decoy.ID, model.Some(1000000)
 		events := append(append([]model.Event{}, base...), extra, end)
 		for _, detailed := range []bool{false, true} {
-			p := params()
+			p := shareRuleParams(params())
 			if !detailed {
 				p.DetailsFor = nil
 			}

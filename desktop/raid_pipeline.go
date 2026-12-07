@@ -44,6 +44,8 @@ func readRaidPagesSelected(raw io.ReadSeeker, save []byte, c cfg.Config, officer
 	params := raidFightParams(c)
 	params.DetailsFor = func(model.Fight) bool { return true }
 	params.MaxFightBytes = raidMaxFightBytes
+	// The page builder's prep class, applied before roles and votes settle.
+	params.PrepClassFor = raidRunPrepClass(save, c)
 	var parsed logfmt.ParseReport // Decode resets it; the detail pass leaves the final report
 	builders := []*raidPageBuilder{}
 	defer func() {
@@ -134,7 +136,7 @@ func raidCheckLogSize(raw io.ReadSeeker) error {
 
 func raidFightParams(c cfg.Config) fights.Params {
 	p := c.Scoring.Fights
-	return fights.Params{PullGapMs: p.PullGapMs, TailMs: p.TailMs, LowConfidenceFightMs: c.Scoring.Confidence.LowConfidenceFightMs, ReentryGapMs: p.ReentryGapMs, TankMinBossSwingShare: p.TankMinBossSwingShare, TankMinTopRatio: p.TankMinTopRatio, HealerRequiresNotTank: p.HealerRequiresNotTank, HealerMinHealingDamageRatio: p.HealerMinHealingDamageRatio, HealerStrictlyGreater: p.HealerStrictlyGreater, BossUnitSelection: p.BossUnitSelection, InstanceKind: c.InstanceKind, ClassSpell: c.ClassSpellLookup(), TalentNode: c.TalentLookup(), TalentMinPoints: c.TalentNodes.MinimumPoints, BossUnits: func(id int64) []fights.CreatureSelector {
+	params := fights.Params{PullGapMs: p.PullGapMs, TailMs: p.TailMs, LowConfidenceFightMs: c.Scoring.Confidence.LowConfidenceFightMs, ReentryGapMs: p.ReentryGapMs, TankMinMeleeDamageShare: p.TankMinMeleeDamageShare, TankMinBossSwingShare: p.TankMinBossSwingShare, TankMinTopRatio: p.TankMinTopRatio, TankCapableSpecs: c.TankCapableSpecs(), TankCapableClasses: c.TankCapableClasses(), PrimaryTankSpecs: c.PrimaryTankSpecs(), HealerRequiresNotTank: p.HealerRequiresNotTank, HealerMinHealingDamageRatio: p.HealerMinHealingDamageRatio, HealerStrictlyGreater: p.HealerStrictlyGreater, BossUnitSelection: p.BossUnitSelection, InstanceKind: c.InstanceKind, ClassSpell: c.ClassSpellLookup(), TalentNode: c.TalentLookup(), TalentMinPoints: c.TalentNodes.MinimumPoints, BossUnits: func(id int64) []fights.CreatureSelector {
 		rule, _ := c.Encounter(id)
 		out := []fights.CreatureSelector{}
 		for _, u := range rule.BossUnits {
@@ -142,6 +144,8 @@ func raidFightParams(c cfg.Config) fights.Params {
 		}
 		return out
 	}}
+	params.SpecFor = fights.TalentSpecFor(params)
+	return params
 }
 
 // Always reads this exact chosen path again. Neither path nor prediction is

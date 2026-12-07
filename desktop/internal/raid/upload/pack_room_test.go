@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/browse"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 	mt "github.com/thegamersvibe/relax-coach/desktop/internal/raid/model/modeltest"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/result"
@@ -29,7 +30,12 @@ func TestBrowsePackTotalIsTheWholePackMeasure(t *testing.T) {
 	boss := mt.Creature("Practice Sentinel", 42)
 	f := model.Fight{ID: strings.Repeat("a", 64), Boss: true, Name: boss.Name, EncounterID: 42, GroupSize: 40, StartMs: 10000, EndMs: 20000, DurationMs: model.Some(10000), Success: model.Some(1), Players: []model.Actor{p}}
 	f.Events = []model.Event{mt.At(11000).Src(p).Dst(boss).Damage(100, -1).Build()}
-	in := browse.Input{Result: result.Input{Kind: model.RunRaid, ConfigVersion: "synthetic", InstanceName: "Practice Hall", InstanceID: model.Some(99), Roster: []model.Actor{p}, Fights: []model.Fight{f}}, Engine: "test-engine", AdvancedLogging: true, DeathWindowMs: 10000}
+	// The pack writer needs the shipped activity timing.
+	c, err := cfg.Load("../../../../rules/raid")
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := browse.Input{Config: c.Snapshot(), Result: result.Input{Kind: model.RunRaid, ConfigVersion: "synthetic", InstanceName: "Practice Hall", InstanceID: model.Some(99), Roster: []model.Actor{p}, Fights: []model.Fight{f}}, Engine: "test-engine", AdvancedLogging: true, DeathWindowMs: 10000}
 	night, err := result.Encode(in.Result)
 	if err != nil {
 		t.Fatal(err)

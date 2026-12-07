@@ -71,3 +71,19 @@ func applyTalents(f *model.Fight, d *Detail, p Params) int {
 	}
 	return rejected
 }
+
+// TalentSpecFor is the production Params.SpecFor: the participant's spec from
+// this fight's own talent snapshots, resolved exactly as Fight.Specs publishes
+// it. It reads only retained combatant snapshots, so measured roles (computed
+// before Specs is published), index-only fights and both Stream passes see the
+// same spec. Without a talent table every spec is unknown.
+func TalentSpecFor(p Params) func(model.Fight, string) string {
+	if p.TalentNode == nil {
+		return nil
+	}
+	return func(f model.Fight, playerID string) string {
+		d := Detail{Specs: map[string]string{}}
+		applyTalents(&f, &d, p) // f is a copy; applyTalents replaces, never edits, its Classes map
+		return d.Specs[playerID]
+	}
+}

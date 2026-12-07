@@ -54,6 +54,11 @@ func preludePetLog(t *testing.T) []byte {
 		if bytes.Contains(line, []byte("  ENCOUNTER_START,")) {
 			out.Write(summon.Bytes())
 		}
+		if bytes.Contains(line, []byte("  SPELL_CAST_SUCCESS,")) {
+			// The owner's cast is a warrior spell (class-spells.json): his class
+			// lets the boss melee share make him the tank on this raid.
+			line = bytes.Replace(line, []byte(",900001,"), []byte(",20569,"), 1)
+		}
 		if bytes.Contains(line, []byte("  SPELL_DAMAGE,")) {
 			line = bytes.Replace(line, []byte(owner.ID), []byte(pet.ID), 1)
 			line = bytes.Replace(line, []byte(owner.Name), []byte(pet.Name), 1)

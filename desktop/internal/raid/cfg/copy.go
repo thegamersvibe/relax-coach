@@ -80,6 +80,7 @@ func (c *Config) clone() Config {
 	}
 	s.CountPenalties = maps.Clone(s.CountPenalties)
 	out.Specs.Profiles = slices.Clone(out.Specs.Profiles)
+	out.Specs.TankCapable = slices.Clone(out.Specs.TankCapable)
 	for i, p := range out.Specs.Profiles {
 		out.Specs.Profiles[i] = copyProfile(p)
 	}
