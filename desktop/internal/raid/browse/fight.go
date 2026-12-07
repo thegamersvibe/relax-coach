@@ -95,7 +95,10 @@ func fightParts(in Input, doc document, p publishedFight, f model.Fight, roster 
 	// caster outside the fight's rows is unattributed. SWING/SPELL_MISSED
 	// ABSORB lines are the target's view of the same shield and carry no
 	// caster, so they are never credited. Only gated format-2 output computes
-	// this, so flag-off rows (including the unowned-pet row) never change.
+	// the absorb totals. Known limit: absorb lines feed the side decision
+	// (rules.go friendlySide) whatever the switch, so with it off a caster's
+	// flags or owner field on a SPELL_ABSORBED line can still change a unit's
+	// side, and with it that unit's credit and enemy row.
 	var absorbs *absorbView
 	var shieldNames map[int64]string
 	if in.IncludeAbsorbs && in.FormatVersion != 1 {
