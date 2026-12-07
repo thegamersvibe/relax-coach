@@ -213,15 +213,33 @@ func (w Auras) fight(n Night, f model.Fight) (object, error) {
 			pullBuffs[r.SpellID] = pullBuffs[r.SpellID] || r.Ticked
 		}
 	}
+	// eligible is the one enemy-debuff predicate both passes share: a DEBUFF
+	// on a non-member Creature-/Vehicle- unit with no resolved or event owner.
+	// Only the per-unit decisions below stay outside it.
+	eligible := func(e model.Event) bool {
+		id := e.Dst.ID
+		return e.Kind != model.CombatantInfo && e.AuraType == "DEBUFF" && !members[id] && f.Owners[id] == "" && e.Dst.OwnerID == "" && (strings.HasPrefix(id, "Creature-") || strings.HasPrefix(id, "Vehicle-"))
+	}
 	// Friendliness is decided once per unit, not per event: a unit is excluded
-	// as REACTION_FRIENDLY (0x10, e.g. an escort) only when every one of its aura
-	// events in the fight carries 0x10. One hostile or zero (unknown) flag event
-	// keeps the creature fallback for the whole fight, so a charmed or
-	// mind-controlled creature's debuff uptime is not split by reaction flips.
-	unfriendly := map[string]bool{}
+	// as REACTION_FRIENDLY (0x10, e.g. an escort) only when every one of its
+	// eligible enemy-debuff events in the fight carries 0x10. One hostile or
+	// zero (unknown) flag event keeps the creature fallback for the whole
+	// fight, so a charmed or mind-controlled creature's debuff uptime is not
+	// split by reaction flips.
+	//
+	// fights.Build lists a creature in Unowned after any pet- or guardian-type
+	// observation without a player owner, which includes a side-switching
+	// creature's friendly (0x1118) events. Such a creature keeps its row when
+	// one of its eligible events is hostile NPC evidence: TYPE_NPC (0x800), no
+	// pet/guardian type bits and no 0x10. Unresolved pet-only or guardian-only
+	// units have no such event and stay excluded.
+	unfriendly, npc := map[string]bool{}, map[string]bool{}
 	for _, e := range events {
-		if e.Kind != model.CombatantInfo && e.Dst.Flags&0x10 == 0 {
+		if eligible(e) && e.Dst.Flags&0x10 == 0 {
 			unfriendly[e.Dst.ID] = true
+			if e.Dst.Flags>>11&1 == 1 && e.Dst.Flags>>12&3 == 0 {
+				npc[e.Dst.ID] = true
+			}
 		}
 	}
 	for _, e := range events {
@@ -235,8 +253,8 @@ func (w Auras) fight(n Night, f model.Fight) (object, error) {
 			}
 			continue
 		}
-		enemy := !members[e.Dst.ID] && !unowned[e.Dst.ID] && f.Owners[e.Dst.ID] == "" && e.Dst.OwnerID == "" && unfriendly[e.Dst.ID] && (strings.HasPrefix(e.Dst.ID, "Creature-") || strings.HasPrefix(e.Dst.ID, "Vehicle-"))
-		if !members[e.Dst.ID] && !(enemy && e.AuraType == "DEBUFF") {
+		enemy := eligible(e) && unfriendly[e.Dst.ID] && (!unowned[e.Dst.ID] || npc[e.Dst.ID])
+		if !members[e.Dst.ID] && !enemy {
 			continue
 		}
 		if e.SpellID <= 0 || e.SpellID > maxSafe || !validText(e.SpellName) || (e.AuraType != "BUFF" && e.AuraType != "DEBUFF") || (e.Amount.Present && (e.Amount.V < 0 || e.Amount.V > maxSafe)) {
