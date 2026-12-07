@@ -59,6 +59,9 @@ func raidPlayerEvidence(n model.NightScore, fights []model.Fight, c cfg.Config) 
 		weights := map[string]float64{"output": w.Output, "activity": w.Activity, "mechanics": w.Mechanics, "utility": w.Utility, "preparation": w.Preparation}
 		for _, part := range s.Parts {
 			pv := raidPartView{Name: part.Name, Weight: strconv.FormatFloat(weights[part.Name], 'f', -1, 64) + "%", Score: raidTenths(part.Tenths, "not measured"), Coverage: part.Coverage, Provisional: part.Provisional, Evidence: part.Evidence}
+			if part.NotBuilt {
+				pv.Score, pv.Weight = "not built", "excluded"
+			}
 			if part.Name == "preparation" {
 				for _, category := range []string{"potion", "food", "flask", "elixir"} {
 					if count, ok := part.Evidence.Counts[category+"_count"]; ok {

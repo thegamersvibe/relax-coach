@@ -14,8 +14,10 @@ import (
 // identify the field, never include player names or silently clamp a value.
 var ErrSchema = errors.New("browse: site schema violation")
 
-// The field-by-field format-2 mirror is pinned in schema.json. Keep numeric
-// bounds here, not in result.Canonical: other publications have other schemas.
+// The field-by-field format-2 mirror is pinned in schema.json. Optional reader-
+// gated additions are validated separately, never added to this strict mirror.
+// Keep numeric bounds here, not in result.Canonical: other publications have
+// other schemas.
 //
 //go:embed schema.json
 var schemaData []byte

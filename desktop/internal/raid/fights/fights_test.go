@@ -12,10 +12,17 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model/modeltest"
 )
 
-var alia = modeltest.Player("Alia-Stone-PvP-EU")
-var bram = modeltest.Player("Bram-Oak-Hill-PvP-EU")
-var cato = modeltest.Player("Cato-PvP-EU")
+var alia = groupPlayer("Alia-Stone-PvP-EU")
+var bram = groupPlayer("Bram-Oak-Hill-PvP-EU")
+var cato = groupPlayer("Cato-PvP-EU")
 var giant = modeltest.Creature("Invented Granite Keeper", 81)
+
+// Shared fixtures model group members; outsider fixtures opt in to no flags.
+func groupPlayer(name string) model.Actor {
+	a := modeltest.Player(name)
+	a.Flags = 0x514
+	return a
+}
 
 func params() Params {
 	return Params{PullGapMs: 10000, TailMs: 2500, LowConfidenceFightMs: 45000, ReentryGapMs: 1800000,

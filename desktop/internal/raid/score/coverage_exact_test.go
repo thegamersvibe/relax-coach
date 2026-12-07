@@ -44,7 +44,7 @@ func TestExactNightCoverageBeforeFloor(t *testing.T) {
 		if tc.stored >= 59 {
 			coverage = 74
 		}
-		c.Scoring.Weights.DPS = cfg.PartWeights{Output: coverage, Utility: 100 - coverage}
+		c.Scoring.Weights.DPS = cfg.PartWeights{Output: coverage, Preparation: 100 - coverage}
 		var fs []model.Fight
 		for i := 0; i < tc.measured+tc.partial; i++ {
 			f := fixture("dps", "dps")
@@ -64,7 +64,7 @@ func TestExactFractionalThresholdSurvivesStoredFloor(t *testing.T) {
 	c.Scoring.Confidence.MinCoverage = .599
 	c.Scoring.Weights.DPS = cfg.PartWeights{Mechanics: 100}
 	c.Scoring.MeasureWeights["mechanics"] = map[string]float64{"deaths": 59.9, "avoidable": 40.1}
-	n := score.Score([]model.Fight{fixture("dps")}, nil, nil, c)[0]
+	n := score.Score([]model.Fight{fixture("dps", "dps")}, nil, nil, c)[0]
 	if n.Coverage != 59 || !n.Rank.Present {
 		t.Fatalf("exact threshold lost through stored coverage: coverage=%d rank=%v", n.Coverage, n.Rank)
 	}

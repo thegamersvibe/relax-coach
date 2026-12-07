@@ -42,7 +42,7 @@ func TestLateBossSelectionClearsStaleRoles(t *testing.T) {
 	es[3].InfoUnit, es[3].HPMax = giant.ID, model.Some(100)
 	largerHit := modeltest.At(1011).Src(ward).Dst(larger).Damage(7, -1).Build()
 	largerHit.InfoUnit, largerHit.HPMax = larger.ID, model.Some(900)
-	es = append(es[:4], modeltest.At(1010).Src(giant).Dst(alia).Damage(10, -1).Landed().Build(), largerHit, es[4], model.Event{TimeMs: 60000})
+	es = append(es[:4], modeltest.At(1004).Info(model.Combatant{PlayerID: cato.ID}).Build(), modeltest.At(1010).Src(giant).Dst(alia).Damage(10, -1).Landed().Build(), largerHit, es[4], model.Event{TimeMs: 60000})
 	before := only(t, build(t, es, params()))
 	if !reflect.DeepEqual(before.Fights[0].BossUnits, []string{giant.ID}) || before.Fights[0].Roles[alia.ID] != "tank" {
 		t.Fatal("fixture did not first assign a tank from the smaller boss")
@@ -123,7 +123,7 @@ func TestPetAbsorbCasterCreditsOwner(t *testing.T) {
 		}
 		es := boss(7, 1000)
 		absorb := modeltest.At(1010).Src(giant).Dst(alia).Absorb(ward, 55, 23).Build()
-		es = append(es[:4], absorb, es[4], model.Event{TimeMs: 60000})
+		es = append(es[:4], modeltest.At(1004).Info(model.Combatant{PlayerID: cato.ID}).Build(), absorb, es[4], model.Event{TimeMs: 60000})
 		if late {
 			es = append(es, model.Event{TimeMs: 60001, InfoUnit: ward.ID, InfoOwnerID: cato.ID})
 		}
@@ -152,7 +152,7 @@ func TestFriendlyDamageRequiresNPCControlToExclude(t *testing.T) {
 			src.Flags, want = 0x200, 0
 		}
 		es := boss(7, 1000)
-		es = append(es[:4], modeltest.At(1010).Src(src).Dst(dst).Damage(17, -1).Build(), es[4])
+		es = append(es[:4], modeltest.At(1004).Info(model.Combatant{PlayerID: cato.ID}).Build(), modeltest.At(1010).Src(src).Dst(dst).Damage(17, -1).Build(), es[4])
 		d := only(t, build(t, es, params())).Details[0]
 		if d.Timelines[cato.ID].DamageDone != want || d.Timelines[bram.ID].DamageTaken != 17 {
 			t.Fatal("friendly reaction alone excluded normal player damage or changed incoming")
@@ -166,7 +166,7 @@ func TestOwnedNPCFriendlyDamageIsNotCharmedPlayerDamage(t *testing.T) {
 	friendly := bram
 	friendly.Flags = 0x10
 	es := boss(7, 1000)
-	es = append(es[:4], modeltest.At(1010).Src(ward).Dst(friendly).Damage(17, -1).Build(), es[4])
+	es = append(es[:4], modeltest.At(1004).Info(model.Combatant{PlayerID: cato.ID}).Build(), modeltest.At(1010).Src(ward).Dst(friendly).Damage(17, -1).Build(), es[4])
 	r := only(t, build(t, es, params()))
 	d := r.Details[0]
 	if r.Fights[0].Owners[ward.ID] != cato.ID || d.Timelines[cato.ID].DamageDone != 17 || d.Timelines[bram.ID].DamageTaken != 17 {

@@ -54,7 +54,7 @@ func decimalHealerConfig(t *testing.T, team, individual, output float64) cfg.Con
 		h := m["healer"].(map[string]any)
 		h["team_share"] = team
 		h["individual_share"] = individual
-		m["weights"].(map[string]any)["healer"] = map[string]any{"output": output, "activity": 0, "mechanics": 0, "utility": 100 - output, "preparation": 0}
+		m["weights"].(map[string]any)["healer"] = map[string]any{"output": output, "activity": 0, "mechanics": 0, "utility": 0, "preparation": 100 - output}
 	})
 }
 

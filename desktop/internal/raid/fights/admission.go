@@ -6,6 +6,10 @@ import "github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 // GUID identity survives mind control; pet owners and passive outsider sightings
 // are not membership evidence. Flags use MINE/PARTY/RAID, not raid-target icons.
 func observedGroupSize(f model.Fight) int {
+	return len(observedMembers(f))
+}
+
+func observedMembers(f model.Fight) map[string]bool {
 	members := map[string]bool{}
 	for _, e := range f.Events {
 		for _, a := range []model.Actor{e.Src, e.Dst, e.Caster} {
@@ -19,5 +23,5 @@ func observedGroupSize(f model.Fight) int {
 			members[c.PlayerID] = true
 		}
 	}
-	return len(members)
+	return members
 }

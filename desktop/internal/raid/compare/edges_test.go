@@ -92,10 +92,15 @@ func TestCompareOriginalFightWeighting(t *testing.T) {
 	if err != nil || got.Top[0].Part == nil || got.Top[0].Part.Role != "dps" || got.Top[0].Part.Median.Cmp(big.NewRat(60, 1)) != 0 {
 		t.Fatal("kill weight did not select DPS night role")
 	}
+	// The night role is the score's boss-first count election, so a wipe or a
+	// trash pull never changes it; the original kill/wipe weights still shape
+	// the part means: (.5*40 + 2*0) / 2.5 = 8, not the unweighted 20.
 	fights[0].Success = model.Some(0)
+	fights = append(fights, model.Fight{ID: "kill2", Boss: true, Success: model.Some(1)})
+	ns[3].Fights = append(ns[3].Fights, model.FightScore{FightID: "kill2", Role: "dps", Tenths: model.Some(0), Parts: []model.Part{{Name: "output", Tenths: model.Some(0)}}})
 	got, err = Compare(ns, roster, c, f, fights)
-	if err != nil || got.Top[0].Part == nil || got.Top[0].Part.Role != "tank" || got.Top[0].Part.Score.Cmp(big.NewRat(90, 1)) != 0 || got.Top[0].Part.Median.Cmp(big.NewRat(95, 1)) != 0 {
-		t.Fatal("original wipe/trash weights did not reach night summary")
+	if err != nil || got.Top[0].Part == nil || got.Top[0].Part.Role != "dps" || got.Top[0].Part.Score.Cmp(big.NewRat(8, 1)) != 0 || got.Top[0].Part.Median.Cmp(big.NewRat(60, 1)) != 0 {
+		t.Fatalf("original wipe/kill weights did not reach night summary: %+v %v", got.Top[0].Part, err)
 	}
 }
 

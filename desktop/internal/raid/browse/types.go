@@ -14,6 +14,9 @@ type Input struct {
 	// the site accepts the identity/output-baseline extension. Also set
 	// Result.IncludeSpecs for optional night baselineEntries. Ignored for format 1.
 	IncludeSpecs bool
+	// IncludeCoverageDetail is the explicit coverage reader-readiness gate,
+	// off until the site accepts the optional fields.
+	IncludeCoverageDetail bool
 	// LoadFight replays detached details captured during scoring, one fight at a time.
 	// Nil uses Result.Fights directly. It must return the exact original fight.
 	LoadFight       func(id string) (model.Fight, error)

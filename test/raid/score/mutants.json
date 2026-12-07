@@ -36,6 +36,27 @@
   },
   {
     "file": "desktop/internal/raid/score/score.go",
+    "old": "if runKind != model.RunRaid || bossPlayers[id] {",
+    "new": "if kind != model.RunRaid || bossPlayers[id] {",
+    "killed_by": "TestNightMemberFilterUsesSegmentedRunKind",
+    "rule": "member filter uses the segmented run kind"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if runKind != model.RunRaid || bossPlayers[id] {",
+    "new": "if true || bossPlayers[id] {",
+    "killed_by": "TestNightMemberFilterUsesSegmentedRunKind",
+    "rule": "raid runs keep boss-proven players only"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "n := NewNight(admittedKind(fights, c), fights, reports, c)",
+    "new": "n := NewNight(model.RunUnknown, fights, reports, c)",
+    "killed_by": "TestRaidNightScoresRequireBossParticipation",
+    "rule": "Score labels its run from fight admission"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
     "old": "if err := Validate(out); err != nil {",
     "new": "if err := Validate(out); false && err != nil {",
     "killed_by": "TestScoreOutputGuard",
@@ -484,8 +505,8 @@
   },
   {
     "file": "desktop/internal/raid/score/night.go",
-    "old": "!enough(coverage, c.Scoring.Confidence.ProvisionalMinCoverage)",
-    "new": "!enough(coverage, c.Scoring.Confidence.MinCoverage)",
+    "old": "!enough(measured, c.Scoring.Confidence.ProvisionalMinCoverage)",
+    "new": "!enough(measured, c.Scoring.Confidence.MinCoverage)",
     "killed_by": "TestLoneTankCoverage",
     "rule": "night provisional threshold"
   },
@@ -560,13 +581,6 @@
     "rule": "required baseline refused"
   },
   {
-    "file": "desktop/internal/raid/score/numbers.go",
-    "old": "!enough(measured, c.Scoring.Confidence.ProvisionalMinCoverage)",
-    "new": "measured.Cmp(integer(round(mul(decimal(c.Scoring.Confidence.ProvisionalMinCoverage), integer(100))))) < 0",
-    "killed_by": "TestFractionalCoverageThreshold",
-    "rule": "same exact threshold at fight and night"
-  },
-  {
     "file": "desktop/internal/raid/score/measure_healer.go",
     "old": "d.Cause == model.CauseUnhealed",
     "new": "d.Cause == model.CauseUnresolved",
@@ -616,21 +630,9 @@
   },
   {
     "file": "desktop/internal/raid/score/numbers.go",
-    "old": "coverage := floor(measured)",
-    "new": "coverage := int(round(measured))",
-    "killed_by": "TestExactCoverageEdges"
-  },
-  {
-    "file": "desktop/internal/raid/score/numbers.go",
     "old": "p.coverage = total",
     "new": "p.coverage = integer(int64(floor(total)))",
     "killed_by": "TestExactFractionalThresholdSurvivesStoredFloor"
-  },
-  {
-    "file": "desktop/internal/raid/score/numbers.go",
-    "old": "!enough(measured, c.Scoring.Confidence.ProvisionalMinCoverage)",
-    "new": "!enough(integer(round(measured)), c.Scoring.Confidence.ProvisionalMinCoverage)",
-    "killed_by": "TestExactCoverageEdges"
   },
   {
     "file": "desktop/internal/raid/score/night.go",
@@ -640,8 +642,8 @@
   },
   {
     "file": "desktop/internal/raid/score/night.go",
-    "old": "!enough(coverage, c.Scoring.Confidence.ProvisionalMinCoverage)",
-    "new": "!enough(integer(round(coverage)), c.Scoring.Confidence.ProvisionalMinCoverage)",
+    "old": "!enough(measured, c.Scoring.Confidence.ProvisionalMinCoverage)",
+    "new": "!enough(integer(round(measured)), c.Scoring.Confidence.ProvisionalMinCoverage)",
     "killed_by": "TestExactNightCoverageBeforeFloor"
   },
   {
@@ -891,24 +893,6 @@
   },
   {
     "file": "desktop/internal/raid/score/night_parts.go",
-    "old": "if !fs.Tenths.Present {",
-    "new": "if false && !fs.Tenths.Present {",
-    "killed_by": "TestNightRolePartsWeightAndSplit"
-  },
-  {
-    "file": "desktop/internal/raid/score/night_parts.go",
-    "old": "roles[fs.Role] = add(roles[fs.Role], w)",
-    "new": "roles[fs.Role] = add(roles[fs.Role], integer(int64(1+0*w.Sign())))",
-    "killed_by": "TestNightRolePartsWeightAndSplit"
-  },
-  {
-    "file": "desktop/internal/raid/score/night_parts.go",
-    "old": "out.Split = true",
-    "new": "out.Split = false",
-    "killed_by": "TestNightRolePartsWeightAndSplit"
-  },
-  {
-    "file": "desktop/internal/raid/score/night_parts.go",
     "old": "if fs.Role != out.Role {",
     "new": "if false && fs.Role != out.Role {",
     "killed_by": "TestNightRolePartsGroups"
@@ -948,19 +932,6 @@
     "old": "sub(integer(1), decimal(c.Scoring.Night.MinBossShare))",
     "new": "decimal(1-c.Scoring.Night.MinBossShare)",
     "killed_by": "TestNightRolePartsGroups"
-  },
-  {
-    "file": "desktop/internal/raid/score/night_parts.go",
-    "old": "roles[fs.Role] = add(roles[fs.Role], w)",
-    "new": "roles[fs.Role] = w",
-    "killed_by": "TestNightRolePartsSumAndPurity"
-  },
-  {
-    "file": "desktop/internal/raid/score/night_parts.go",
-    "old": "if w.Sign() <= 0 {",
-    "new": "if false && w.Sign() <= 0 {",
-    "killed_by": "TestNightRolePartsZeroWeightIsNoData",
-    "rule": "only positive summed role weights can lead or tie"
   },
   {
     "file": "desktop/internal/raid/score/night.go",
@@ -1183,5 +1154,493 @@
     "new": "if e.TimeMs > end || root(e.Src.ID) != id {",
     "killed_by": "TestForeverDeathSearchLowerBound",
     "rule": "Forever: compared_total_lower_bound_removed"
+  },
+  {
+    "file": "desktop/internal/raid/score/numbers.go",
+    "old": "!enough(exact, c.Scoring.Confidence.ProvisionalMinCoverage)",
+    "new": "exact.Cmp(integer(round(mul(decimal(c.Scoring.Confidence.ProvisionalMinCoverage), integer(100))))) < 0",
+    "killed_by": "TestFractionalCoverageThreshold",
+    "rule": "same exact threshold at fight and night"
+  },
+  {
+    "file": "desktop/internal/raid/score/numbers.go",
+    "old": "coverage := floor(exact)",
+    "new": "coverage := int(round(exact))",
+    "killed_by": "TestExactCoverageEdges"
+  },
+  {
+    "file": "desktop/internal/raid/score/numbers.go",
+    "old": "!enough(exact, c.Scoring.Confidence.ProvisionalMinCoverage)",
+    "new": "!enough(integer(round(exact)), c.Scoring.Confidence.ProvisionalMinCoverage)",
+    "killed_by": "TestExactCoverageEdges"
+  },
+  {
+    "file": "desktop/internal/raid/score/numbers.go",
+    "old": "NotBuilt: len(weights) == 0",
+    "new": "NotBuilt: false && len(weights) == 0",
+    "killed_by": "TestNotBuiltUtilityAutoReturn",
+    "rule": "zero configured measures automatically leave and rejoin coverage"
+  },
+  {
+    "file": "desktop/internal/raid/score/numbers.go",
+    "old": "if p.NotBuilt {",
+    "new": "if false && p.NotBuilt {",
+    "killed_by": "TestNotBuiltExactMaxima",
+    "rule": "unbuilt parts leave role denominator"
+  },
+  {
+    "file": "desktop/internal/raid/score/numbers.go",
+    "old": "mul(div(measured, available), integer(100))",
+    "new": "mul(div(measured, integer(100)), integer(100))",
+    "killed_by": "TestNotBuiltCoverageMaxima",
+    "rule": "coverage normalized by available role weight"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "parts[i].NotBuilt = false",
+    "new": "",
+    "killed_by": "TestNotBuiltCoreKeepsItsWeight",
+    "rule": "core parts cannot be excluded"
+  },
+  {
+    "file": "desktop/internal/raid/score/core_parts.go",
+    "old": "if !measured {",
+    "new": "if false && !measured {",
+    "killed_by": "TestCorePartsRequiredToRank",
+    "rule": "unmeasured role core blocks rank"
+  },
+  {
+    "file": "desktop/internal/raid/score/core_parts.go",
+    "old": "range c.Scoring.CoreParts[fs.Role]",
+    "new": "range []string{\"output\"}",
+    "killed_by": "TestFightCoreFollowsConfiguredList",
+    "rule": "per-fight core list is configured, not hard-coded"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if f.Boss && v.role == \"tank\" && v.observed && v.aliveMs > 0 {",
+    "new": "if v.role == \"tank\" && v.observed && v.aliveMs > 0 {",
+    "killed_by": "TestLoneTankJudgedPerNightTrueLoneTank",
+    "rule": "S1: only boss fights make a second tank"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if f.Boss && v.role == \"tank\" && v.observed && v.aliveMs > 0 {",
+    "new": "if f.Boss && v.role == \"tank\" && v.aliveMs > 0 {",
+    "killed_by": "TestLoneTankJudgedPerNightTrueLoneTank",
+    "rule": "S1: a second tank must act in the boss fight"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if f.Boss && v.role == \"tank\" && v.observed && v.aliveMs > 0 {",
+    "new": "if f.Boss && v.role == \"tank\" && v.observed {",
+    "killed_by": "TestLoneTankJudgedPerNightTrueLoneTank",
+    "rule": "r1 survivor: a second tank must be alive in the boss fight"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if roles[i] == \"tank\" && n.tankSeen[i] {",
+    "new": "if n.tankSeen[i] {",
+    "killed_by": "TestLoneTankJudgedPerNightTrueLoneTank",
+    "rule": "S1: only night-role tanks count as peers"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if roles[i] == \"tank\" && n.tankSeen[i] {",
+    "new": "if roles[i] == \"tank\" {",
+    "killed_by": "TestLoneTankJudgedPerNightTrueLoneTank",
+    "rule": "S1: a night-role tank must have tanked a boss"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if n.tankSeen[i] {\n\t\t\t\tothers--",
+    "new": "if true {\n\t\t\t\tothers--",
+    "killed_by": "TestLoneTankJudgedPerNightTrueLoneTank",
+    "rule": "S1: an unseen tank is not his own peer"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if n.tankSeen[i] {\n\t\t\t\tothers--",
+    "new": "if false {\n\t\t\t\tothers--",
+    "killed_by": "TestLoneTankJudgedPerNightTrueLoneTank",
+    "rule": "S1: a tank is not his own second tank"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if others == 0 {",
+    "new": "if false && others == 0 {",
+    "killed_by": "TestLoneTankReasonEvenAboveCoverageCut",
+    "rule": "lone tank cannot rank at any coverage"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "} else if out[i].UnrankedReason == \"\" && out[i].Tenths.Present && roles[i] == \"tank\" && n.runKind == model.RunRaid {",
+    "new": "} else if out[i].Tenths.Present && roles[i] == \"tank\" && n.runKind == model.RunRaid {",
+    "killed_by": "TestLoneTankCoreReasonFirst",
+    "rule": "core reason precedes the lone-tank reason"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "func(id string) bool { return n.boss[id] }",
+    "new": "func(id string) bool { return false }",
+    "killed_by": "TestNightRoleRankingAndTies",
+    "rule": "night election counts boss fights first"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "n.boss[f.ID] = f.Boss",
+    "new": "n.boss[f.ID] = false",
+    "killed_by": "TestNightRoleRankingAndTies",
+    "rule": "judged boss fights are recorded"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "&& !(v.role == \"healer\" && name == \"output\")",
+    "new": "",
+    "killed_by": "TestUnscoredHealerOutputMatchesScoredRow",
+    "rule": "r1 survivor: unscored healer output stays built like a scored row"
+  },
+  {
+    "file": "desktop/internal/raid/score/night_role.go",
+    "old": "if boss(fs.FightID) {",
+    "new": "if false {",
+    "killed_by": "TestNightRoleRankingAndTies",
+    "rule": "boss votes come first"
+  },
+  {
+    "file": "desktop/internal/raid/score/night_parts.go",
+    "old": "func(id string) bool { return byID[id].Boss }",
+    "new": "func(id string) bool { return false }",
+    "killed_by": "TestNightRolePartsProbeTankBossDpsTrash",
+    "rule": "S2: page uses the boss-first election"
+  },
+  {
+    "file": "desktop/internal/raid/score/night_parts.go",
+    "old": "out.Role, out.Split = electNightRole(",
+    "new": "out.Split, out.Role = false, \"dps\"\n\t_, _ = electNightRole(",
+    "killed_by": "TestNightRolePartsUsesElectedRole",
+    "rule": "S2: page role is the elected night role"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "if fs.UnrankedReason == \"\" || !measuredAny {",
+    "new": "if true || fs.UnrankedReason == \"\" || !measuredAny {",
+    "killed_by": "TestThinCoreNightKeepsMeasuredPartsScore",
+    "rule": "a core-less fight beside core-measured fights adds no weight or points to the score"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\t} else {\n\t\tcov.add(w, integer(0), fs)\n\t\tif f.Boss {",
+    "new": "\t} else {\n\t\tcov.add(w, integer(0), fs)\n\t\tif fs.Tenths.Present {\n\t\t\tcovered := mul(w, coverage)\n\t\t\tg.scored.Add(&g.scored, covered)\n\t\t\tg.points.Add(&g.points, mul(covered, div(integer(fs.Tenths.V), integer(10))))\n\t\t}\n\t\tif f.Boss {",
+    "killed_by": "TestCorelessFightAddsNoPoints",
+    "rule": "core-less fight adds no points (weight dropped, points leaked)"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "n.measured[p.Name] = true",
+    "new": "n.measured[p.Name] = p.Name != \"output\"",
+    "killed_by": "TestCoreMissingInOneFightOnlyDropsThatFight",
+    "rule": "core measured anywhere in the night clears the guard"
+  },
+  {
+    "file": "desktop/internal/raid/score/core_parts.go",
+    "old": "if !n.measured[required] {",
+    "new": "if false && !n.measured[required] {",
+    "killed_by": "TestFallbackReasonNamesPartUnmeasuredAllNight",
+    "rule": "core never measured in the night blocks rank"
+  },
+  {
+    "file": "desktop/internal/raid/score/core_parts.go",
+    "old": "range c.Scoring.CoreParts[role]",
+    "new": "range []string{\"output\"}",
+    "killed_by": "TestFallbackReasonNamesPartUnmeasuredAllNight",
+    "rule": "night core list is configured"
+  },
+  {
+    "file": "desktop/internal/raid/score/validate.go",
+    "old": "if n.UnrankedReason != \"\" && !model.KnownUnrankedReason(n.UnrankedReason) {",
+    "new": "if false {",
+    "killed_by": "TestScoreValidateClosedReasons",
+    "rule": "scorer emits only the closed reason list"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "totals.result(n.c, core != \"\")",
+    "new": "totals.result(n.c, false)",
+    "killed_by": "TestCorelessNightKeepsMeasuredScore",
+    "rule": "a night whose core part no fight measured keeps its measured score"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "totals.result(n.c, core != \"\")",
+    "new": "totals.result(n.c, true)",
+    "killed_by": "TestCorelessNightKeepsMeasuredScore",
+    "rule": "a night with the core measured scores only core-measured fights"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "roles[i] == \"tank\" && n.runKind == model.RunRaid",
+    "new": "roles[i] == \"tank\"",
+    "killed_by": "TestLoneTankReasonOnlyInRaids",
+    "rule": "non-raid runs never get the lone-tank reason"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "roles[i] == \"tank\" && n.runKind == model.RunRaid",
+    "new": "roles[i] == \"tank\" && n.runKind != model.RunDungeon",
+    "killed_by": "TestLoneTankReasonOnlyInRaids",
+    "rule": "trash-only raid runs never get the lone-tank reason"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "all.add(w, coverage, fs)",
+    "new": "all.add(w, integer(0), fs)",
+    "killed_by": "TestCorelessNightKeepsMeasuredScore",
+    "rule": "coreless night totals keep every fight's coverage"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "return n.score(&n.allBoss, &n.allTrash, &n.allBoss, &n.allTrash, false, c)",
+    "new": "return n.score(&n.allBoss, &n.trash, &n.allBoss, &n.allTrash, false, c)",
+    "killed_by": "TestAllCoreMissingNightFallsBack",
+    "rule": "coreless night totals include trash fights"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "roles[i] == \"tank\" && n.runKind == model.RunRaid",
+    "new": "roles[i] == \"tank\" && n.kind == model.RunRaid",
+    "killed_by": "TestLoneTankReasonOnlyInRaids",
+    "rule": "lone-tank reason keys on segmentation's run kind, not fight admission"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "runKind: runKind, matched:",
+    "new": "runKind: kind, matched:",
+    "killed_by": "TestLoneTankReasonOnlyInRaids",
+    "rule": "NewNight keeps the caller's run kind"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "out[i].UnrankedReason == \"\" && out[i].Tenths.Present && roles[i] == \"tank\"",
+    "new": "out[i].UnrankedReason == \"\" && roles[i] == \"tank\"",
+    "killed_by": "TestUnrankedReasonPrecedenceLoneTank",
+    "rule": "no night score gives the generic reason before the lone-tank reason"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if out[i].Tenths.Present {\n\t\t\tout[i].UnrankedReason = core",
+    "new": "if true {\n\t\t\tout[i].UnrankedReason = core",
+    "killed_by": "TestCoreGuardIsJudgedOverTheNight",
+    "rule": "no night score gives the generic reason before the core reason"
+  },
+  {
+    "file": "desktop/internal/raid/score/night_parts.go",
+    "old": "if fs.UnrankedReason != \"\" && !coreless {",
+    "new": "if false && coreless {",
+    "killed_by": "TestNightTableUsesScoredFights",
+    "rule": "night table leaves out core-less fights when the core was measured"
+  },
+  {
+    "file": "desktop/internal/raid/score/night_parts.go",
+    "old": "if fs.UnrankedReason != \"\" && !coreless {",
+    "new": "if fs.UnrankedReason != \"\" && (true || coreless) {",
+    "killed_by": "TestNightTableUsesScoredFights",
+    "rule": "night table keeps core-less fights when no fight measured the core"
+  },
+  {
+    "file": "desktop/internal/raid/score/night_parts.go",
+    "old": "role.include(byID[fs.FightID], fs, integer(0), c)",
+    "new": "_ = byID",
+    "killed_by": "TestNightTableUsesScoredFights",
+    "rule": "night table judges the core over the role fights"
+  },
+  {
+    "file": "desktop/internal/raid/score/night_parts.go",
+    "old": "out.ExcludedParts = slices.DeleteFunc(out.ExcludedParts, func(name string) bool { return out.Parts[name] != nil })",
+    "new": "out.ExcludedParts = slices.DeleteFunc(out.ExcludedParts, func(name string) bool { return false && out.Parts[name] != nil })",
+    "killed_by": "TestNightTableExclusionKeepsMeasuredValue",
+    "rule": "an exclusion in one fight never hides a measured value"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\t} else {\n\t\tcov.add(w, integer(0), fs)\n\t\tif f.Boss {",
+    "new": "\t} else {\n\t\tcov.add(w, integer(0), fs)\n\t\tg.add(w, integer(0), fs)\n\t\tif f.Boss {",
+    "killed_by": "TestThinCoreNightKeepsMeasuredPartsScore",
+    "rule": "the score drops a core-less fight's weight, so a thin-core night keeps its score"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "if fs.UnrankedReason == \"\" || !measuredAny {",
+    "new": "if fs.UnrankedReason == \"\" || !measuredAny && false {",
+    "killed_by": "TestExactNightCoverageBeforeFloor",
+    "rule": "a fight that measured nothing keeps its weight at zero coverage"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "measuredAny := false",
+    "new": "measuredAny := true",
+    "killed_by": "TestExactNightCoverageBeforeFloor",
+    "rule": "measuredAny starts false"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\t\t\tmeasuredAny = true\n",
+    "new": "\t\t\t_ = measuredAny\n",
+    "killed_by": "TestThinCoreNightKeepsMeasuredPartsScore",
+    "rule": "a measured part marks the fight as measured"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "if dropped {",
+    "new": "if false && dropped {",
+    "killed_by": "TestThinCoreNightKeepsMeasuredPartsScore",
+    "rule": "dropped core-less boss fights leave no boss share as missing evidence"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "return n.droppedBoss > 0 && n.boss.weight.Sign() == 0",
+    "new": "return n.boss.weight.Sign() == 0",
+    "killed_by": "TestCorelessBossHasNoInfluence",
+    "rule": "a night with no boss fight at all keeps the boss share"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "return n.droppedBoss > 0 && n.boss.weight.Sign() == 0",
+    "new": "return n.allTrash.weight.Sign() > 0 && n.boss.weight.Sign() == 0",
+    "killed_by": "TestCorelessBossHasNoInfluence",
+    "rule": "the boss share is dropped only when boss fights were dropped"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "boss, trash = integer(0), integer(1)",
+    "new": "boss = integer(0)",
+    "killed_by": "TestThinCoreNightKeepsMeasuredPartsScore",
+    "rule": "the trash share becomes the whole night"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "boss, trash = integer(0), integer(1)",
+    "new": "boss, trash = integer(1), integer(0)",
+    "killed_by": "TestThinCoreNightKeepsMeasuredPartsScore",
+    "rule": "the dropped boss share goes to trash, not back to boss"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "return n.score(&n.allBoss, &n.allTrash, &n.allBoss, &n.allTrash, false, c)",
+    "new": "return n.score(&n.allBoss, &n.allTrash, &n.allBoss, &n.covTrash, false, c)",
+    "killed_by": "TestAllCoreMissingNightFallsBack",
+    "rule": "coreless night coverage keeps every fight's coverage"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "return n.score(&n.boss, &n.trash, &n.covBoss, &n.covTrash, n.bossesDropped(), c)",
+    "new": "return n.score(&n.boss, &n.trash, &n.boss, &n.trash, n.bossesDropped(), c)",
+    "killed_by": "TestCorelessFightAddsNoPoints",
+    "rule": "coverage keeps a core-less fight's weight"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "return n.score(&n.boss, &n.trash, &n.covBoss, &n.covTrash, n.bossesDropped(), c)",
+    "new": "return n.score(&n.allBoss, &n.allTrash, &n.covBoss, &n.covTrash, n.bossesDropped(), c)",
+    "killed_by": "TestCorelessFightAddsNoPoints",
+    "rule": "the score reads the core-measured fights only"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\t} else {\n\t\tcov.add(w, integer(0), fs)\n\t\tif f.Boss {",
+    "new": "\t} else {\n\t\tcov.add(w, coverage, fs)\n\t\tif f.Boss {",
+    "killed_by": "TestThinCoreNightKeepsMeasuredPartsScore",
+    "rule": "a core-less fight adds zero coverage"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\t} else {\n\t\tcov.add(w, integer(0), fs)\n\t\tif f.Boss {",
+    "new": "\t} else {\n\t\tif f.Boss {",
+    "killed_by": "TestCoreGuardIsJudgedOverTheNight",
+    "rule": "a core-less fight keeps its weight in the coverage"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\t\tg.add(w, coverage, fs)\n\t\tcov.add(w, coverage, fs)\n",
+    "new": "\t\tg.add(w, coverage, fs)\n",
+    "killed_by": "TestExactNightCoverageBeforeFloor",
+    "rule": "core-measured and partial fights count in the coverage"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "covBoss, covTrash := nightShares(ct.weight.Sign() > 0, c)",
+    "new": "covBoss, covTrash := nightShares(t.weight.Sign() > 0, c)",
+    "killed_by": "TestCoreGuardIsJudgedOverTheNight",
+    "rule": "coverage shares read every fight's trash"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "!enough(measured, c.Scoring.Confidence.ProvisionalMinCoverage)",
+    "new": "!enough(coverage, c.Scoring.Confidence.ProvisionalMinCoverage) && measured != nil",
+    "killed_by": "TestThinCoreNightKeepsMeasuredPartsScore",
+    "rule": "the score is gated on the core-measured fights, never dropped for honest coverage"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "measured := add(mul(boss, div(&b.coverage, &b.weight)), mul(trash, div(&t.coverage, &t.weight)))",
+    "new": "measured := add(mul(boss, div(&b.coverage, &b.weight)), mul(trash, div(&t.coverage, &t.weight)))\n\tcoverage, cov = measured, floor(measured)",
+    "killed_by": "TestThinCoreNightKeepsMeasuredPartsScore",
+    "rule": "coverage is not the core-measured fights' coverage (a90304c)"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "return n.droppedBoss > 0 && n.boss.weight.Sign() == 0",
+    "new": "return n.allBoss.weight.Sign() > 0 && n.boss.weight.Sign() == 0",
+    "killed_by": "TestZeroWeightCorelessBossWipeKeepsScore",
+    "rule": "boss presence is a count of dropped boss fights, not their summed weight"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\t\tcov.add(w, integer(0), fs)\n\t\tif f.Boss {\n\t\t\tn.droppedBoss++",
+    "new": "\t\tcov.add(w, integer(0), fs)\n\t\tif f.Boss && w.Sign() > 0 {\n\t\t\tn.droppedBoss++",
+    "killed_by": "TestZeroWeightCorelessBossWipeKeepsScore",
+    "rule": "a dropped zero-weight boss wipe is still counted"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\t\t\tn.droppedBoss++",
+    "new": "",
+    "killed_by": "TestThinCoreNightKeepsMeasuredPartsScore",
+    "rule": "dropped boss fights are counted"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\t\tcov.add(w, integer(0), fs)\n\t\tif f.Boss {\n\t\t\tn.droppedBoss++",
+    "new": "\t\tcov.add(w, integer(0), fs)\n\t\t{\n\t\t\tn.droppedBoss++",
+    "killed_by": "TestZeroWeightCorelessBossWipeKeepsScore",
+    "rule": "a dropped trash pull is not a boss fight"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "return n.droppedBoss > 0 && n.boss.weight.Sign() == 0",
+    "new": "return n.droppedBoss > 0",
+    "killed_by": "TestCoreMissingInOneFightOnlyDropsThatFight",
+    "rule": "a kept weighted boss keeps the boss share"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "return n.score(&n.allBoss, &n.allTrash, &n.allBoss, &n.allTrash, false, c)",
+    "new": "return n.score(&n.allBoss, &n.allTrash, &n.allBoss, &n.allTrash, n.bossesDropped(), c)",
+    "killed_by": "TestAllCoreMissingNightFallsBack",
+    "rule": "the all-core-missing fallback keeps the boss share"
+  },
+  {
+    "file": "desktop/internal/raid/score/night_parts.go",
+    "old": "dropped := !coreless && role.bossesDropped()",
+    "new": "dropped := false",
+    "killed_by": "TestNightTableAfterBossesDropWithZeroTrashShare",
+    "rule": "the table gives the trash the whole share when bosses all dropped out"
+  },
+  {
+    "file": "desktop/internal/raid/score/night_parts.go",
+    "old": "dropped := !coreless && role.bossesDropped()",
+    "new": "dropped := role.bossesDropped()",
+    "killed_by": "TestAllCoreMissingNightTableKeepsBossShare",
+    "rule": "the all-core-missing table keeps the boss share"
   }
 ]

@@ -132,8 +132,14 @@ func validateInput(in Input, doc document) error {
 			members[p.ID] = true
 		}
 		for _, owner := range f.Owners {
-			if !members[owner] {
+			// A run player who owns a pet here must be a participant of this
+			// fight. Only an owner outside the run roster (an outsider removed by
+			// night membership) may be absent, and it must still be a player.
+			if _, known := roster[owner]; known && !members[owner] {
 				return fmt.Errorf("browse: pet owner absent from fight")
+			}
+			if !strings.HasPrefix(owner, "Player-") {
+				return fmt.Errorf("browse: pet owner is not a player")
 			}
 		}
 		// A conservative sum guard prevents integer overflow in every metric and

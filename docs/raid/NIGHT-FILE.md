@@ -38,6 +38,109 @@ its first use; `formatVersion` stays 1. They change neither admission nor scores
   `87`). Coverage is 0 to 1 with exactly two (`0.75`). Rounding is half away from zero, in integer
   arithmetic, so the same input gives the same bytes. Counts and times are integers.
 
+
+## Coverage exclusions and core guards (1.9.4)
+
+The approved W-SCORE item 1 ruling keeps `formatVersion` at 1. This is an
+additive contract amendment gated by `result.Input.IncludeCoverageDetail`,
+off by default. The shared production switch `result.CoverageDetailReady` is
+false until both strict site readers accept the fields. Changing that one
+constant enables the desktop night/browse and worker night writers together.
+Scoring and local cards are not gated; old readers receive only accepted keys.
+
+- A **non-core** part with zero configured measures is **not built**. Its entire
+  role weight leaves the coverage denominator. A configured measure that has
+  no usable evidence remains **not measured**, and its weight stays in the
+  denominator. An unconfigured individual measure inside a built part is not
+  excluded. Today utility is not built; preparation is built but may be not
+  measured. Neither state invents a zero score.
+- Coverage is measured role weight divided by the total weight of built/core
+  parts. Exact rational arithmetic reaches both thresholds before the displayed
+  hundredths are floored. Scored part values and their relative weighting are
+  unchanged. Configuring a utility measure automatically restores its role
+  weight, even if that newly configured measure cannot yet produce a score.
+- `scoring.json` has a required `core_parts` map: `dps: ["output"]`,
+  `healer: ["output"]`, `tank: ["mechanics"]`. The loader requires exactly the
+  known roles, nonempty lists of known part names, and no duplicate parts.
+  **Core parts cannot be not built.** A fight missing a core measure drops
+  out of the night's score (no weight, no points) but keeps its weight in the
+  night's coverage at zero coverage. Only a core
+  part unmeasured in every fight of the night role leaves the night unranked
+  with `core part not measured: <part>` (below). Activity and peer-relative
+  parts are not separately required; when absent they contribute neither
+  points nor measured weight.
+- The ranking role is the role held in the most boss fights, then the most
+  fights overall among tied roles. With no boss fights, use all fights. Counts
+  are not weighted by duration, outcome, coverage or score presence. A remaining
+  tie is unranked with `role varies`. Only fights matching this night role enter
+  its score, coverage and core/lone-tank guard; other roles keep per-fight
+  evidence but cannot dilute or block the night. Within that role, a fight
+  that measured parts but missed a core part drops out of the score (adds no
+  weight or points) when another fight measured that part: the night's score
+  comes from the core-measured fights alone, so a core-less fight never
+  carries or dominates it. When every boss fight of the role dropped out this
+  way (boss fights are counted, not weighed, so a dropped wipe at
+  `wipe_weight: 0` counts), the core-measured trash makes up the whole score
+  and the whole night table (the boss share is not
+  kept as missing evidence for the score, which is never dropped); a night
+  with no boss fight at all still keeps the boss share. The night's coverage
+  stays honest: the core-less fight keeps its weight there at zero coverage,
+  and ranking needs that coverage. For example a lone DPS whose output had no
+  peer in the boss keeps his trash pull's score, but his coverage is the
+  pull's trash share (about 0.04), so he is never ranked off one trash pull
+  (`coverage below ranking minimum`). When no fight of the role measured a
+  core part, the night keeps the score and coverage of every fight's measured
+  parts and is unranked with `core part not measured: <part>`.
+  Partial/unscored fights (nothing measured) keep their weight at zero
+  coverage in both.
+- **Lone tank (night level, raids only).** A player whose night role is tank
+  is a lone tank when no OTHER player whose night role is also tank tanked one
+  of the night's boss fights, that is, held the tank role in that boss fight,
+  acted in it and was alive in it. Trash pulls never count. A lone tank is
+  unranked with `no second tank to compare with`, even above the coverage
+  threshold. On a two-tank night that guard never unranks a tank, whether he
+  solo-tanked a trash pull or a boss. **The 0.60 coverage floor still
+  applies:** in a single-tanked boss his peer-relative parts (output,
+  activity) have no peer and are unmeasured, so that boss lowers his night
+  coverage, and below 0.60 he is unranked with `coverage below ranking
+  minimum`. Stock rules, two tanks and three DPS, no prep reports, the second
+  tank absent from the last boss: 5 bosses give 0.55 (unranked), 8 give 0.58
+  (unranked), 12 give 0.60 (ranked); with prep reports 5 bosses give 0.63
+  (ranked). Dungeons, trash-only and unknown runs never get the lone-tank
+  reason (one tank per dungeon by design); the run kind is the one
+  segmentation assigned, not a fight's own admission.
+- Reason order: `role varies`; then `not enough measured data` (no night
+  score); then a core part missing all night; then the lone-tank reason; then
+  `coverage below ranking minimum`. The officer page's night-by-part table
+  averages the same fights the score uses. It shows a part as not built only
+  when no counted fight measured it; a part not built in one fight shows the
+  value another fight measured.
+
+### Additive fields
+
+| Location | Optional field | Meaning |
+|---|---|---|
+| `players[name]` | `excludedParts: string[]` | Sorted unique union of that player's fight exclusions. |
+| `players[name].fights[id]` | `excludedParts: string[]` | Sorted unique part names excluded from this fight's denominator. |
+| `players[name].night` | `unrankedReason: string` | Name-free reason when the raid night is not ranked. |
+
+Part names are `output`, `activity`, `mechanics`, `utility`, `preparation`.
+Fields are omitted while the reader flag is off or their list/reason is empty. Parts themselves retain
+`null` for both unavailable and not-built values; `excludedParts` distinguishes
+those states without pretending a missing part has measured coverage.
+`unrankedReason` is `core part not measured: <part>`,
+`no second tank to compare with`, `role varies`, `coverage below ranking minimum`, or
+`not enough measured data`. Ranked rows have no reason. Both opted-in writers
+(night file and browse pack) refuse any other reason, and any reason on a
+ranked row, before publication. The new fields do not change the closed flags
+lists or admission.
+
+Display **not built: utility** (or the named excluded parts) beside the score,
+and **not measured** for a configured part with no usable evidence. The local
+card and evidence tables do this. The site's own card/trends require a separate
+projection/wording PR; do not infer exclusions for older stored files. Old
+files keep their old coverage and omissions until explicitly re-scored.
+
 ## Identity and revision
 
 A night file exists only when the night has at least one complete boss fight;
@@ -212,12 +315,17 @@ page cannot disagree.
 measured number, never `null`; nothing measurable is `0.00`.
 
 - Coverage at or above `confidence.min_coverage` (0.60): normal score and, in a
-  raid, a rank. A provisional *part* does not by itself exclude a normal night.
+  raid, a rank only if the core/solo-tank guards below also pass. A provisional
+  *part* does not by itself exclude a normal night.
 - At or above `confidence.provisional_min_coverage` (0.15), but below 0.60:
   `score` is set and `rank` is null. Show "provisional, NN% measured" separately
   from ranked players. These players do not consume a rank position.
 - Below 0.15, or with no scored fight: `score` and `rank` are null. A reader
-  recognises "not enough data" by `score` being null.
+  recognises "not enough data" by `score` being null. One exception: when a
+  fight lacking a core part drops out of the score (above), the score
+  threshold reads the core-measured fights, so such a night can keep its score
+  with a lower coverage (`rank` null, `coverage below ranking minimum` in a
+  raid).
 
 The same coverage thresholds apply to each fight, which has no rank. Scores
 are rounded half away from zero to the configured step inside `score`, not by
@@ -365,11 +473,23 @@ unmeasured. Empty eligible readable bags are a measured zero stock, not missing
 data. Used consumables (40) are unmeasurable. No eligible report lowers coverage
 in the same way as no report; it does not invent a zero preparation score.
 
-The fixture-night coverage table (with / without readable stock and checked gear):
-DPS 0.80 / 0.74; two or more healers 0.70 / 0.64; lone healer 0.32 / 0.26;
-two or more tanks 0.53 / 0.47; lone tank 0.23 / 0.17. Measurable peer output and
-activity are prerequisites for the non-lone rows. All rows floor coverage; lone
-rows retain a provisional night score without a rank.
+The fixture-night coverage table under the 1.6.0 rules (one boss fight; with /
+without readable stock and checked gear). `TestCorrectedCoverageTable` computes
+every value and fails if this table differs:
+
+<!-- coverage-table:start -->
+| Night | With prep | Without prep |
+|---|---|---|
+| Two or more DPS | 0.88 | 0.82 |
+| Two or more healers | 0.87 | 0.80 |
+| Lone healer | 0.40 | 0.33 |
+| Two or more tanks | 0.71 | 0.63 |
+| Lone tank | 0.31 | 0.23 |
+<!-- coverage-table:end -->
+
+Measurable peer output and activity are prerequisites for the non-lone rows.
+All rows floor coverage. Rows at or above 0.60 rank; the lone rows retain a
+provisional night score without a rank.
 
 ## Evidence
 
