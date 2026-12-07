@@ -104,8 +104,8 @@ func TestImports(t *testing.T) {
 // Exempt number literals above 999, as "file:line": each entry needs a comment saying why.
 var literalExemptions = map[string]string{
 	// Combat-log unit flag bit fields, fixed by the log format: they are masks, not tunable numbers.
-	"browse/auras.go:138": "unit type mask 0xfc00",
-	"browse/auras.go:139": "unit type NPC 0x0800",
+	"browse/auras.go:147": "unit type mask 0xfc00",
+	"browse/auras.go:148": "unit type NPC 0x0800",
 }
 
 // literal evaluates an expression built only from number literals (1e3, 1000.0, 999+1, -(2*600)); ok is false
