@@ -592,28 +592,50 @@ func TestPetGUIDKeepsRunWideOwner(t *testing.T) {
 	}
 }
 
-// Pinned: a Pet- GUID whose run-wide owner is not a player of this fight is
-// still friendly (a player's pet) but credited to nobody: hits on it are not
-// Damage Done, its hits are on nobody's row, and there is no unknown-owner row.
-func TestPetGUIDOwnerOutsideFightCreditsNobody(t *testing.T) {
-	alia, cato := mt.Player("Alia-Stone"), mt.Player("Cato-Reed")
+// Through the real builder (fights.Build): a Pet- unit acts in a fight where
+// its run-wide owner has no other line (Cato fights encounter 1 with his pet;
+// in encounter 2 only the pet acts, with no owner field). The owner's row
+// carries exactly the pet's damage (40), healing (30) and damage taken (20),
+// and there is no unknown-owner row. A non-roster owner stays rowless
+// (TestPackExcludesPetOfNonparticipant) and a roster owner absent from the
+// fight is refused (TestPackRefusesRosterPetOwnerAbsentFromFight).
+func TestPetUnitWhoseOwnerHasNoLineCreditsOwnerRow(t *testing.T) {
+	alia, cato := withFlags(mt.Player("Alia-Stone"), 0x511), withFlags(mt.Player("Cato-Reed"), 0x512)
 	boss := withFlags(mt.Creature("Practice Golem", 43), 0xa48)
-	pet := withFlags(mt.Pet("Practice Lynx", cato), 0x1228)
-	pet.OwnerID = ""
-	f := sideFight("a", 10000, []model.Actor{alia},
-		mt.At(11000).Src(pet).Dst(boss).Damage(40, -1).Build(),
-		mt.At(11100).Src(boss).Dst(pet).Damage(20, -1).Landed().Build(),
-		mt.At(11200).Src(alia).Dst(pet).Damage(9, -1).Build(),
+	owned := withFlags(mt.Pet("Practice Lynx", cato), 0x1111)
+	bare := owned
+	bare.OwnerID, bare.Flags = "", 0x1228
+	in := runInput(t, []model.Event{
+		mt.At(11000).Src(cato).Dst(boss).Damage(5, -1).Build(),
+		mt.At(11100).Src(alia).Dst(boss).Damage(5, -1).Build(),
+		mt.At(11200).Src(owned).Dst(boss).Damage(3, -1).Build(),
+	}, []model.Event{
+		mt.At(11000).Src(bare).Dst(boss).Damage(40, -1).Build(),
+		mt.At(11100).Src(boss).Dst(bare).Damage(20, -1).Landed().Build(),
 		mt.At(11300).Src(alia).Dst(boss).Damage(70, -1).Build(),
-	)
-	f.Owners = map[string]string{pet.ID: cato.ID}
-	s := Segments(f)[0]
-	if !equalTotals(s.Damage, map[string]int64{alia.ID: 70}) || len(s.Taken) != 0 {
-		t.Fatalf("damage %v (want alia 70) taken %v (want none)", s.Damage, s.Taken)
+		mt.At(11400).Src(bare).Dst(alia).Heal(30, 0).Build(),
+	})
+	later := in.Result.Fights[1]
+	for _, e := range later.Events {
+		if e.Src.ID == cato.ID || e.Dst.ID == cato.ID {
+			t.Fatalf("premise: the owner has a line of his own in encounter 2: %+v", e)
+		}
 	}
-	_, slice := parsedFight(t, sideInput(f))
-	if rows := rowsByPlayer(t, slice); rows[nil] != nil || rows[float64(0)]["damage"] != float64(70) {
-		t.Fatalf("rows: %v", slice["players"])
+	slice := sliceFor(t, in, later.ID)
+	rows := rowsByPlayer(t, slice)
+	a, c := playerRow(t, in, slice, alia.ID), playerRow(t, in, slice, cato.ID)
+	if a == nil || a["damage"] != float64(70) || a["healing"] != float64(0) || a["damageTaken"] != float64(0) {
+		t.Fatalf("alia row: %v", a)
+	}
+	if c == nil || c["damage"] != float64(40) || c["healing"] != float64(30) || c["damageTaken"] != float64(20) {
+		t.Fatalf("owner row must carry exactly the pet's totals: %v", c)
+	}
+	if rows[nil] != nil || len(rows) != 2 {
+		t.Fatalf("rows (want alia and cato, no unknown-owner row): %v", slice["players"])
+	}
+	s := Segments(later)[0]
+	if !equalTotals(s.Damage, map[string]int64{alia.ID: 70, cato.ID: 40}) || !equalTotals(s.Healing, map[string]int64{cato.ID: 30}) || !equalTotals(s.Taken, map[string]int64{cato.ID: 20}) {
+		t.Fatalf("segments damage %v healing %v taken %v", s.Damage, s.Healing, s.Taken)
 	}
 }
 
