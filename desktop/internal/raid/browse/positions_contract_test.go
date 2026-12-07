@@ -59,9 +59,10 @@ func TestPositionsRegistryCapsDeterminismAndLoggingOff(t *testing.T) {
 		}
 	}
 	cap.SliceBytes = len(part.Gzip)
-	if _, err := encode(in, cap, x); err != nil {
-		t.Fatal("exact caps refused", err)
-	}
+	// At every exact cap the extra must still be emitted, byte-identical to the
+	// unlimited control; a nil error alone would also fit a dropped batch.
+	got, err := encode(in, cap, x)
+	assertExtraKept(t, p, got, err)
 	for _, mutate := range []func(*budgets){
 		func(b *budgets) { b.SliceBytes-- },
 		func(b *budgets) { b.ExtraJSONBytes-- },

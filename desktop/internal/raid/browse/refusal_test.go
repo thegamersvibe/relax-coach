@@ -47,9 +47,9 @@ func TestExtraBudgetsAndConcurrentRegistry(t *testing.T) {
 	exact.ExtraJSONBytes = len(p.Parts[2].JSON)
 	exact.MaxObjects = 3
 	exact.MaxExtras = 1
-	if _, err := encode(in, exact, x); err != nil {
-		t.Fatal("exact v2 cap", err)
-	}
+	// At the exact budgets the extra is emitted, identical to the unlimited control.
+	got, err := encode(in, exact, x)
+	assertExtraKept(t, p, got, err)
 	for _, mutate := range []func(*budgets){func(b *budgets) { b.Format2Bytes-- }, func(b *budgets) { b.ExtraJSONBytes-- }, func(b *budgets) { b.MaxObjects-- }, func(b *budgets) { b.MaxExtras-- }} {
 		cap := exact
 		mutate(&cap)
