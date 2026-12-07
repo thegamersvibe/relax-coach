@@ -134,6 +134,9 @@ the new keys.
   as heals do (with the gate on, an absorb alone can open that row).
 - A caster outside the fight's rows (an NPC, an outsider) adds to the fight's
   `unattributedAbsorbs` total.
+- On a kill, absorbs stop at the boss death line like every other total
+  (Counting rules): a `SPELL_ABSORBED` line after it is dropped, not credited,
+  not unattributed and not counted in `skippedAbsorbs`.
 - `SWING_MISSED`/`SPELL_MISSED` with miss type `ABSORB` are the target's view
   of the same shield and carry no caster; they are never credited.
 - A `SPELL_ABSORBED` line outside the usable fight clock (before the fight
