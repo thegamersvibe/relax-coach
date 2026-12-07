@@ -164,7 +164,7 @@ func encode(in Input, bounds budgets, extras ...registeredExtra) (Pack, error) {
 		if size == nil && original.Boss && !original.Partial && original.GroupSize > 0 {
 			size = original.GroupSize
 		}
-		slice, summary, err := fight(in, doc, f, original, roster, index)
+		slice, summary, absorbs, err := fightParts(in, doc, f, original, roster, index)
 		if err != nil {
 			return Pack{}, err
 		}
@@ -176,6 +176,11 @@ func encode(in Input, bounds budgets, extras ...registeredExtra) (Pack, error) {
 		}
 		if version == 2 && in.IncludeSpecs {
 			if err := appendFightSpecs(slice, doc, f.ID, roster); err != nil {
+				return Pack{}, err
+			}
+		}
+		if version == 2 && in.IncludeAbsorbs {
+			if err := appendFightAbsorbs(slice, absorbs); err != nil {
 				return Pack{}, err
 			}
 		}

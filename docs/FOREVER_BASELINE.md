@@ -137,6 +137,17 @@ way: a sum past int64 maximum stays at int64 maximum, sets
 `compared_total_saturated` to 1, and scores from the saturated total instead of
 wrapping. Only a crafted log can reach it.
 
+With the absorb release switch on (`score.AbsorbsReaderReady`, passed to
+`Night.IncludeAbsorbEvidence`), healer comparisons also record
+`compared_absorbs_excluded`: the shield absorbs credited to the player as the
+shield's caster (pets folded into owners) in the same window, which the
+comparison leaves out of `compared_total` (their rule). It is evidence only and
+saturates at int64 maximum. While the switch is off (the default, until the site
+absorbs reader ships) the key is omitted, not written as 0, so night files and
+their content hash stay byte-identical to the release before it. The role/peer healer
+measure is unchanged and keeps crediting consumed absorbs to the caster
+(`low_health_effective`).
+
 ## Night/pack reader contract
 
 `model.Part.Baseline` carries `external:forever-logs:YYYY-MM-DD` when applied,
@@ -151,9 +162,10 @@ fight player rows carry `outputBaseline` and optional `baselineEntries` behind
 inputs consistently after reader readiness; no production caller enables them
 here. An unmeasured output stays null in the night file and has neither
 `outputBaseline` nor `baselineEntries` on its browse player row. Format 1 and
-flag-off browse output have no new fields. This branch has
-no `IncludeCoverageDetail`; that parallel lane's pattern is the precedent,
-not a separate baseline flag.
+flag-off browse output have no new fields. The coverage-detail fields have
+their own gate, `IncludeCoverageDetail` (production switch
+`result.CoverageDetailReady`); the baseline fields stay behind `IncludeSpecs`,
+with no separate baseline flag.
 
 The site reader/card lane must accept the dated baseline string and optional
 count, then display **“Source: foreverlogs.gg, <date>”** with a visible link to
