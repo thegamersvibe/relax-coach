@@ -1,6 +1,7 @@
 package browse
 
 import (
+	"bytes"
 	"math"
 	"reflect"
 	"strings"
@@ -184,5 +185,58 @@ func TestAbsorbsFirstShieldNameWins(t *testing.T) {
 	_, rows := absorbFight(t, in)
 	if got := absorbRows(t, rows["Ward-Caster"]); !reflect.DeepEqual(got, []any{absorbRow(float64(17), "Practice Ward", 300, 1, 300)}) {
 		t.Fatalf("first name did not win: %v", got)
+	}
+}
+
+// Review nit 2: a shield id outside the reader's spellId range (negative, or
+// above 2^53-1) joins the Unknown row (spellId 0) that a missing or zero shield
+// id uses, instead of refusing the whole gated pack at the late schema check.
+// 2^53-1 itself is valid and keeps its own row. Totals are unchanged: the
+// slice is exactly the one built with those ids logged as 0.
+func TestAbsorbsOutOfRangeShieldIDJoinsUnknownRow(t *testing.T) {
+	a, b := mt.Player("Ward-Caster"), mt.Player("Ward-Target")
+	boss := mt.Creature("Practice Sentinel", 42)
+	events := func(negative, huge int64) []model.Event {
+		none := mt.At(12000).Src(boss).Dst(b).Absorb(a, 0, 20).Build()
+		none.ExtraSpellID = model.Opt{}
+		return []model.Event{
+			mt.At(11000).Src(a).Dst(boss).Damage(5, -1).Build(),
+			none,
+			mt.At(12500).Src(boss).Dst(b).Absorb(a, negative, 30).Build(),
+			mt.At(13000).Src(boss).Dst(b).Absorb(a, huge, 50).Build(),
+			mt.At(13500).Src(boss).Dst(b).Absorb(a, maxSafe, 70).Build(),
+		}
+	}
+	in := absorbInput(t, events(-5, maxSafe+1)...)
+	in.IncludeAbsorbs = true
+	slice, rows := absorbFight(t, in) // fails the test if Encode refuses
+	want := []any{absorbRow(float64(0), "Unknown", 100, 3, 50), absorbRow(float64(maxSafe), "Spell 9007199254740991", 70, 1, 70)}
+	if row := rows["Ward-Caster"]; row["absorbs"] != float64(170) || !reflect.DeepEqual(absorbRows(t, row), want) {
+		t.Fatalf("out-of-range shield ids: absorbs=%v rows=%v", row["absorbs"], absorbRows(t, row))
+	}
+	if slice["unattributedAbsorbs"] != float64(0) || slice["skippedAbsorbs"] != float64(0) {
+		t.Fatalf("out-of-range shield ids: unattributed=%v skipped=%v", slice["unattributedAbsorbs"], slice["skippedAbsorbs"])
+	}
+	zero := absorbInput(t, events(0, 0)...)
+	zero.IncludeAbsorbs = true
+	got, err := Encode(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref, err := Encode(zero)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got.Parts[1].JSON, ref.Parts[1].JSON) {
+		t.Fatalf("out-of-range ids changed more than the shield key:\n%s\n%s", got.Parts[1].JSON, ref.Parts[1].JSON)
+	}
+	// Gate off: the pack builds and carries no absorb keys, as before.
+	in.IncludeAbsorbs = false
+	off, err := Encode(in)
+	if err != nil {
+		t.Fatalf("gate off: %v", err)
+	}
+	if bytes.Contains(off.Parts[1].JSON, []byte("bsorbs")) {
+		t.Fatal("gate off wrote absorb keys")
 	}
 }

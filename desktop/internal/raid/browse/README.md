@@ -94,7 +94,9 @@ the new keys.
   the first retained primary SpellName for this ID in the fight that is valid
   reader text (nonempty, at most 256 UTF-16 units), otherwise `Spell <id>`.
   A line without a shield id and one with shield id 0 share one row:
-  `spellId: 0`, name `Unknown`.
+  `spellId: 0`, name `Unknown`. So does a shield id outside the reader's
+  `spellId` range (negative, or above 2^53-1): its amount is credited to that
+  row and the pack is never refused for it. 2^53-1 keeps its own row.
 - Absorbs are never added to `healing`, its series or the raid totals
   (foreverlogs' default excludes them; the Healing tab's switch adds them).
 
