@@ -853,7 +853,7 @@
   },
   {
     "file": "desktop/internal/raid/fights/stream.go",
-    "old": "applyTrashNightRole(f, run.nightRoles, p)",
+    "old": "applyTrashNightRole(f, run, p)",
     "new": "// omit night-role projection before scoring",
     "killed_by": "TestTrashNightRoleFiveStrayMeleeRows"
   },
@@ -988,5 +988,41 @@
     "old": "\t\t\tif player(id) {\n\t\t\t\tparticipants[id] = true\n",
     "new": "\t\t\tif false && player(id) {\n\t\t\t\tparticipants[id] = true\n",
     "killed_by": "TestNonRaidRunsKeepEveryTouchedPlayer"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "return kind == model.RunRaid",
+    "new": "return true",
+    "killed_by": "TestTrashNightRoleRaidRunsOnly"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "return kind == model.RunRaid",
+    "new": "return kind != model.RunRaid",
+    "killed_by": "TestTrashNightRoleRaidRunsOnly"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "if !trashFollowsNightRole(r.Kind) {\n\t\treturn // no vote",
+    "new": "if false {\n\t\treturn // no vote",
+    "killed_by": "TestTrashNightRoleRaidRunsOnly"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "if !trashFollowsNightRole(r.Kind) {\n\t\treturn // no vote",
+    "new": "if trashFollowsNightRole(r.Kind) {\n\t\treturn // no vote",
+    "killed_by": "TestTrashNightRoleRaidRunsOnly"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "if !trashFollowsNightRole(r.Kind) {\n\t\treturn // non-raid run",
+    "new": "if false {\n\t\treturn // non-raid run",
+    "killed_by": "TestApplyTrashNightRoleChecksRunKind"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "if !trashFollowsNightRole(r.Kind) {\n\t\treturn // non-raid run",
+    "new": "if trashFollowsNightRole(r.Kind) {\n\t\treturn // non-raid run",
+    "killed_by": "TestTrashNightRoleRaidRunsOnly"
   }
 ]

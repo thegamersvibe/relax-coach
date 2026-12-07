@@ -33,7 +33,8 @@ Previously stored nights are not rewritten and keep their old null values.
   `tank_capable` (one that can never tank) is never a measured tank, a
   tank-capable spec (every warrior spec, protection paladin, enhancement
   shaman, feral druid) is left to the 20% melee share, and a primary-tank spec
-  lets a measured trash tank keep tank over a non-tank night role. That trash
+  lets a measured trash tank keep tank over a non-tank night role (raid runs
+  only; non-raid runs keep measured trash roles). That trash
   branch is inert until the log carries talent snapshots on trash pulls: they
   are written only at boss encounter start, so trash spec is always unknown and
   the night role decides. Profile `uncalibrated` still controls

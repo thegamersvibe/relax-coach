@@ -45,12 +45,12 @@ func TestNightRoleEvidenceFilters(t *testing.T) {
 func TestTrashNightRoleRequiresMeasuredRole(t *testing.T) {
 	for _, night := range []string{"dps", "healer", "tank"} {
 		f := model.Fight{Players: []model.Actor{alia}, Roles: map[string]string{}}
-		applyTrashNightRole(f, map[string]string{alia.ID: night}, params())
+		applyTrashNightRole(f, &Run{Kind: model.RunRaid, nightRoles: map[string]string{alia.ID: night}}, params())
 		if f.Roles[alia.ID] != "" {
 			t.Errorf("empty measured role became %q", f.Roles[alia.ID])
 		}
 		f.Roles[alia.ID] = "dps"
-		applyTrashNightRole(f, map[string]string{alia.ID: night}, params())
+		applyTrashNightRole(f, &Run{Kind: model.RunRaid, nightRoles: map[string]string{alia.ID: night}}, params())
 		if f.Roles[alia.ID] != night {
 			t.Errorf("measured dps did not inherit %q", night)
 		}

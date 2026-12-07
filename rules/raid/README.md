@@ -100,6 +100,10 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   helper ignores trash when the player has any boss row (even unknown); only
   no-boss players use all measured rows. Tied leaders stay null. Votes are
   frozen before trash projection, including for streaming and partial detail.
+  Raid runs only: the night vote and the trash projection read the run kind
+  the fights layer assigned (`Run.Kind`, the same kind scoring receives).
+  Dungeons, mixed-instance dungeons and trash-only runs keep each fight's
+  measured role.
 - `c.PrimaryTankSpecs()` derives IDs from the FIRST role in the validated
   `specs.json` profile `roles` list (there is no primary-role field). The current
   IDs are `WARRIOR.protection`, `PALADIN.protection`, `SHAMAN.enhancement_tank`

@@ -90,10 +90,22 @@ func (r roleEvidence) measured(f model.Fight, p Params) map[string]string {
 	return f.Roles
 }
 
+// trashFollowsNightRole is the one run-kind check for the night role: raid
+// runs only, by the segmentation's run label (Run.Kind, the kind scoring's
+// NewNight also receives). Dungeons, mixed-instance dungeons and trash-only
+// runs keep each fight's measured role, as before the night role existed.
+func trashFollowsNightRole(kind model.RunKind) bool {
+	return kind == model.RunRaid
+}
+
 // Freeze the night vote from measured roles BEFORE any trash overrides. This
 // avoids feeding projected roles back into the no-boss fallback. Index mode
 // keeps this evidence private; unselected published roles remain uncomputed.
+// Non-raid runs get no night vote at all (r.nightRoles stays nil).
 func finishNightRoles(r *Run, facts []fightFacts, p Params) {
+	if !trashFollowsNightRole(r.Kind) {
+		return // no vote: non-raid runs keep measured roles
+	}
 	votes := map[string]*model.RoleMajority{}
 	for i, f := range r.Fights {
 		roles := facts[i].roles.measured(f, p)
@@ -110,15 +122,22 @@ func finishNightRoles(r *Run, facts []fightFacts, p Params) {
 	}
 	for i, f := range r.Fights {
 		if facts[i].selected {
-			applyTrashNightRole(f, r.nightRoles, p)
+			applyTrashNightRole(f, r, p)
 		}
 	}
 }
 
-func applyTrashNightRole(f model.Fight, nightRoles map[string]string, p Params) {
+// applyTrashNightRole projects the run's night role onto a trash fight. It is
+// gated on the run kind itself, so a non-raid run never projects a role even
+// if it carried night roles.
+func applyTrashNightRole(f model.Fight, r *Run, p Params) {
 	if f.Boss {
 		return
 	}
+	if !trashFollowsNightRole(r.Kind) {
+		return // non-raid run: keep the measured trash role
+	}
+	nightRoles := r.nightRoles
 	for _, a := range f.Players {
 		// A night role only overrides a measured role; inactivity stays unknown.
 		if f.Roles[a.ID] == "" {
