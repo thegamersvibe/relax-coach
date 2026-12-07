@@ -80,7 +80,7 @@ func credits(e model.Event, credit func(model.Actor) *playerTotals, friendly fun
 //     stop), never the run-wide owner map: a creature mind-controlled in an
 //     earlier fight is not friendly in a later one, or
 //   - REACTION_FRIENDLY (0x10) on every event that targets or is sourced by
-//     it in the fight (e.g. an escort). As in #87 (auras), one hostile or
+//     it in the fight, a shield it casts included (e.g. an escort). As in #87 (auras), one hostile or
 //     zero-flag event keeps the unit an enemy for the whole fight.
 //
 // Everything else, including a hostile pet or guardian that the type bits
@@ -103,7 +103,9 @@ func friendlySide(f model.Fight) func(model.Actor) bool {
 		if e.Kind == model.CombatantInfo {
 			continue
 		}
-		for _, a := range []model.Actor{e.Src, e.Dst} {
+		// A shield's caster (Caster, absorb lines only) is a source like any
+		// other: same flags evidence, same owner evidence.
+		for _, a := range []model.Actor{e.Src, e.Dst, e.Caster} {
 			if a.ID == "" {
 				continue
 			}

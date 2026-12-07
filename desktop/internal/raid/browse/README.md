@@ -75,7 +75,10 @@ night writer; scoring itself is always enabled.
   event keeps it an enemy for the whole fight). Everything else is an enemy,
   including a pet or guardian the type bits list as unowned: player hits on it
   are Damage Done, its hits on players are Damage Taken, and it is an enemy
-  row. Enemy rows use the same decision.
+  row. Enemy rows use the same decision. The shield caster of a
+  `SPELL_ABSORBED` line is a source like any other here (its flags and owner
+  field count the same way), so a unit seen only as an absorb caster has a
+  side too.
 - Credit asks the same decision first. A friendly unit is credited to its
   player row, its run-wide owner's row (nobody when that owner is not a player
   of the fight), or, for an unowned pet or guardian or an owner-less `Pet-`
