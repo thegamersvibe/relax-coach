@@ -18,7 +18,10 @@ func fight(in Input, doc document, p publishedFight, f model.Fight, roster []mod
 type absorbView struct {
 	lines        int
 	unattributed int64
-	rows         []absorbTotals
+	// skipped counts SPELL_ABSORBED lines outside the usable fight clock;
+	// they are never credited and never refuse the fight.
+	skipped int64
+	rows    []absorbTotals
 }
 
 func fightParts(in Input, doc document, p publishedFight, f model.Fight, roster []model.Actor, index map[string]int) (object, object, *absorbView, error) {
@@ -122,10 +125,12 @@ func fightParts(in Input, doc document, p publishedFight, f model.Fight, roster 
 	for _, e := range f.Events {
 		if e.Kind == model.Absorb {
 			if absorbs != nil {
-				// The same clock rule as heals: an absorb outside the usable
-				// fight clock refuses the build.
+				// An absorb outside the usable fight clock (e.g. an opening
+				// line logged just before the encounter start) is skipped:
+				// counted, never credited, never a refusal of the fight.
 				if e.TimeMs-f.StartMs < 0 || buckets == 0 || playerBuckets == 0 {
-					return nil, nil, nil, fmt.Errorf("browse: measured event outside usable fight clock")
+					absorbs.skipped++
+					continue
 				}
 				absorbs.lines++
 				amount := max(int64(0), e.Amount.V)
@@ -265,6 +270,7 @@ func enemyRows(m map[string]*enemyTotals) []any {
 
 var (
 	absorbAmountRule  = wireRule{Ref: "integer", Nullable: true}
+	absorbCountRule   = wireRule{Ref: "integer"}
 	absorbAbilityRule = wireRule{Kind: "object", Fields: map[string]wireRule{
 		"spellId": {Ref: "integer", Nullable: true}, "name": {Ref: "text"}, "total": {Ref: "integer"},
 		"hits": {Ref: "integer"}, "crits": {Ref: "integer"}, "max": {Ref: "integer"},
@@ -275,7 +281,9 @@ var (
 
 // appendFightAbsorbs writes the opted-in absorb fields after the unchanged base
 // mirror has validated the slice. absorbs and unattributedAbsorbs are null on a
-// fight without any SPELL_ABSORBED line, integers (possibly 0) otherwise.
+// fight without any credited SPELL_ABSORBED line, integers (possibly 0)
+// otherwise. skippedAbsorbs is always an integer: the count of lines skipped
+// outside the usable fight clock.
 func appendFightAbsorbs(slice object, v *absorbView) error {
 	rows := slice["players"].([]any)
 	if v == nil || len(v.rows) != len(rows) {
@@ -286,6 +294,9 @@ func appendFightAbsorbs(slice object, v *absorbView) error {
 		unattributed = v.unattributed
 	}
 	if err := validateRule(absorbAmountRule, unattributed, "fight.unattributedAbsorbs"); err != nil {
+		return err
+	}
+	if err := validateRule(absorbCountRule, v.skipped, "fight.skippedAbsorbs"); err != nil {
 		return err
 	}
 	for i, value := range rows {
@@ -305,5 +316,6 @@ func appendFightAbsorbs(slice object, v *absorbView) error {
 		row["abilities"].(object)["absorbs"] = list
 	}
 	slice["unattributedAbsorbs"] = unattributed
+	slice["skippedAbsorbs"] = v.skipped
 	return nil
 }

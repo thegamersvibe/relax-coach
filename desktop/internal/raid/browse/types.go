@@ -16,7 +16,8 @@ type Input struct {
 	IncludeSpecs bool
 	// IncludeAbsorbs is a second reader-readiness gate, off in production until
 	// the site reader accepts the shield-absorb fields: fight player-row
-	// `absorbs` and `abilities.absorbs`, and fight `unattributedAbsorbs`.
+	// `absorbs` and `abilities.absorbs`, and fight `unattributedAbsorbs` and
+	// `skippedAbsorbs`.
 	// Ignored for format 1. The release flips it after the reader is deployed.
 	IncludeAbsorbs bool
 	// LoadFight replays detached details captured during scoring, one fight at a time.

@@ -157,6 +157,10 @@ func TestAbsorbsReaderGateAndFormatOne(t *testing.T) {
 			got := obj(t, next.Parts[1].JSON)
 			old := obj(t, base.Parts[1].JSON)
 			delete(got, "unattributedAbsorbs")
+			if got["skippedAbsorbs"] != float64(0) {
+				t.Fatalf("skippedAbsorbs=%v", got["skippedAbsorbs"])
+			}
+			delete(got, "skippedAbsorbs")
 			for _, v := range got["players"].([]any) {
 				row := v.(map[string]any)
 				delete(row, "absorbs")
@@ -225,6 +229,10 @@ func TestAbsorbsOptInValidatedSeparately(t *testing.T) {
 	v = &absorbView{lines: 1, unattributed: maxSafe + 1, rows: []absorbTotals{{}}}
 	if err := appendFightAbsorbs(slice, v); err == nil || !strings.Contains(err.Error(), "unattributedAbsorbs") {
 		t.Fatalf("unsafe unattributed accepted: %v", err)
+	}
+	v = &absorbView{skipped: maxSafe + 1, rows: []absorbTotals{{}}}
+	if err := appendFightAbsorbs(slice, v); err == nil || !strings.Contains(err.Error(), "skippedAbsorbs") {
+		t.Fatalf("unsafe skipped count accepted: %v", err)
 	}
 }
 
@@ -299,28 +307,68 @@ func TestAbsorbsShareHealSumGuard(t *testing.T) {
 	}
 }
 
-func TestAbsorbsOutsideFightClockRefusedLikeHeals(t *testing.T) {
+// An absorb outside the usable fight clock is skipped, never a refusal: an
+// opening line logged just before the encounter start must not refuse a whole
+// boss fight. It is not credited anywhere and only counts in skippedAbsorbs.
+// Heals keep their refusal.
+func TestAbsorbsOutsideFightClockSkipped(t *testing.T) {
 	a, b := mt.Player("Ward-Caster"), mt.Player("Ward-Target")
 	boss := mt.Creature("Practice Sentinel", 42)
+	stray := mt.Pet("Stray Spirit", mt.Player("Elsewhere"))
+	outsider := mt.Creature("Visiting Warden", 77)
 	hit := mt.At(12000).Src(a).Dst(boss).Damage(5, -1).Build()
 	const want = "browse: measured event outside usable fight clock"
 	heal := absorbInput(t, mt.At(9999).Src(a).Dst(b).Heal(10, 0).Build(), hit)
 	if _, err := Encode(heal); err == nil || err.Error() != want {
 		t.Fatalf("heal control: %v", err)
 	}
+	// 1 ms before the fight start (sample fights start at 10000).
 	in := absorbInput(t, mt.At(9999).Src(boss).Dst(b).Absorb(a, 17, 300).Build(), hit)
 	in.IncludeAbsorbs = true
-	if _, err := Encode(in); err == nil || err.Error() != want {
-		t.Fatalf("pre-start absorb: %v", err)
+	slice, rows := absorbFight(t, in)
+	if slice["skippedAbsorbs"] != float64(1) {
+		t.Fatalf("skippedAbsorbs=%v", slice["skippedAbsorbs"])
 	}
-	in.IncludeAbsorbs = false
-	if _, err := Encode(in); err != nil {
-		t.Fatalf("flag off reads absorbs: %v", err)
+	// No credited line: null like a fight without absorbs, no ability rows.
+	if v, ok := slice["unattributedAbsorbs"]; !ok || v != nil {
+		t.Fatalf("unattributed=%v present=%v", v, ok)
 	}
-	in = absorbInput(t, mt.At(10000).Src(boss).Dst(b).Absorb(a, 17, 300).Build(), hit)
+	for name, row := range rows {
+		if v, ok := row["absorbs"]; !ok || v != nil {
+			t.Fatalf("%s absorbs=%v present=%v", name, v, ok)
+		}
+		if list := row["abilities"].(map[string]any)["absorbs"].([]any); len(list) != 0 {
+			t.Fatalf("%s absorb rows %v", name, list)
+		}
+	}
+	// Skipped lines from a pet, an unowned pet and an NPC credit nothing and
+	// open no row, while the in-clock line is credited as before.
+	in = absorbInput(t, mt.At(9999).Src(boss).Dst(b).Absorb(a, 17, 300).Build(),
+		mt.At(9000).Src(boss).Dst(b).Absorb(stray, 18, 25).Build(),
+		mt.At(9500).Src(boss).Dst(b).Absorb(outsider, 19, 40).Build(),
+		mt.At(10000).Src(boss).Dst(b).Absorb(a, 17, 120).Build(), hit)
 	in.IncludeAbsorbs = true
-	if _, rows := absorbFight(t, in); rows["Ward-Caster"]["absorbs"] != float64(300) {
-		t.Fatalf("absorb at fight start: %v", rows["Ward-Caster"]["absorbs"])
+	slice, rows = absorbFight(t, in)
+	wantRows := []any{map[string]any{"spellId": float64(17), "name": "Spell 17", "total": float64(120), "hits": float64(1), "crits": float64(0), "max": float64(120), "kind": "absorb"}}
+	if row := rows["Ward-Caster"]; row["absorbs"] != float64(120) || !reflect.DeepEqual(row["abilities"].(map[string]any)["absorbs"], wantRows) {
+		t.Fatalf("in-clock absorb: %v %v", row["absorbs"], row["abilities"])
+	}
+	if _, ok := rows[""]; ok {
+		t.Fatal("skipped unowned-pet absorb opened a row")
+	}
+	if slice["unattributedAbsorbs"] != float64(0) || slice["skippedAbsorbs"] != float64(3) {
+		t.Fatalf("unattributed=%v skipped=%v", slice["unattributedAbsorbs"], slice["skippedAbsorbs"])
+	}
+	// Flag off: never read, never written.
+	in.IncludeAbsorbs = false
+	p, err := Encode(in)
+	if err != nil {
+		t.Fatalf("flag off: %v", err)
+	}
+	for _, part := range p.Parts {
+		if bytes.Contains(part.JSON, []byte("bsorbs")) {
+			t.Fatal("flag off wrote absorb fields")
+		}
 	}
 }
 

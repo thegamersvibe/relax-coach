@@ -50,8 +50,15 @@ unchanged, so stored packs and current uploads never carry the new keys.
   `unattributedAbsorbs` total.
 - `SWING_MISSED`/`SPELL_MISSED` with miss type `ABSORB` are the target's view
   of the same shield and carry no caster; they are never credited.
-- Player row `absorbs` is an integer, or null when the fight has no
-  `SPELL_ABSORBED` line at all; `unattributedAbsorbs` follows the same rule.
+- A `SPELL_ABSORBED` line outside the usable fight clock (before the fight
+  start, e.g. an opening line logged just before `ENCOUNTER_START`, or any
+  line of a zero-length fight) is
+  skipped: it is credited nowhere (no player `absorbs`, `abilities.absorbs` or
+  `unattributedAbsorbs`) and never refuses the fight. Fight `skippedAbsorbs` is
+  the integer count of such lines (0 when none). Heals keep their refusal.
+  Skipped lines still count in the event amount sum guard.
+- Player row `absorbs` is an integer, or null when the fight has no credited
+  `SPELL_ABSORBED` line; `unattributedAbsorbs` follows the same rule.
 - Player row `abilities.absorbs` lists shield rows keyed by the shield spell
   (`ExtraSpellID`), top 20 plus `Other`, each with `kind: "absorb"`. The name is
   the first logged name for that spell id in the fight, else `Spell <id>`.
