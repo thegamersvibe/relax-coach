@@ -47,9 +47,10 @@ night writer; scoring itself is always enabled.
   whole pack with `ErrLimit` (night and raw uploads are kept); deaths are never
   trimmed and scoring is unchanged. Refusing the whole pack is accepted only
   because it is unreachable in practice: a 40-player raid needs every player
-  dead 12+ times in one fight (two private raid nights: at most 2 and 2 deaths
-  in one fight). A softer alternative is a per-fight omission note, never a
-  silent cut. The cap lives in `limits.json`, not
+  dead 12+ times in one fight. The only measurement at hand is small: two
+  private runs of a 5-to-10-player instance, at most 2 deaths in one fight; no
+  40-player log was measured. A softer alternative is a per-fight omission
+  note, never a silent cut. The cap lives in `limits.json`, not
   `schema.json`: the pinned site snapshot predates it, and it moves into the
   mirror with the next snapshot repin.
 - Base slices are at most 1 MiB JSON and gzip; the base pack is at most 20 MiB
