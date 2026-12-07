@@ -35,6 +35,10 @@ type Detail struct {
 	Specs                  map[string]string
 	Timelines              map[string]*Timeline
 	RemainingHP, MaximumHP model.Opt
+	// Measured-role drafts for settleMeasuredRoles (the run kind and classes
+	// are final only at run end): swingRoles is the non-raid rule's full role
+	// map, shareTanks the role each unknown-spec share tank has without tank.
+	swingRoles, shareTanks map[string]string
 }
 type Sample struct {
 	Power, PowerMax, PowerType model.Opt

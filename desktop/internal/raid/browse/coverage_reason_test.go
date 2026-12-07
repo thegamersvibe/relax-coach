@@ -18,7 +18,7 @@ func TestCoverageDetailReasonClosedListAndUnranked(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return Encode(Input{IncludeCoverageDetail: detail, Result: n, NightFile: file, Engine: "test", DeathWindowMs: 10000})
+		return Encode(Input{Config: activityConfig(t), IncludeCoverageDetail: detail, Result: n, NightFile: file, Engine: "test", DeathWindowMs: 10000})
 	}
 	ranked := func(t *testing.T, n result.Input) int {
 		t.Helper()

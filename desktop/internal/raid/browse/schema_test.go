@@ -15,6 +15,19 @@ func activity(in *Input, value int64) {
 	in.Result.Scores = []model.NightScore{{PlayerID: p.ID, Fights: []model.FightScore{{PlayerID: p.ID, FightID: f.ID, Parts: []model.Part{{Name: "activity", Tenths: model.Some(800), Coverage: 100, Baseline: "role", Evidence: model.Evidence{Text: "Synthetic activity", Counts: map[string]int64{"active_ms": value}}}}}}}}
 }
 
+// Activity is derived, so invalid score evidence no longer drives a wire field.
+// Keep the numeric refusal at the player-row publication boundary itself.
+func TestActivityNumericRefusals(t *testing.T) {
+	for _, value := range []int64{-1, maxSafe + 1} {
+		row := newPlayer(0, 0)
+		row.active = value
+		err := validateWire("playerRow", playerObject(row))
+		if !errors.Is(err, ErrSchema) || !strings.Contains(err.Error(), "activeMs") {
+			t.Fatalf("invalid activeMs escaped the player row: %v", err)
+		}
+	}
+}
+
 func TestEncodedNumericRefusals(t *testing.T) {
 	for _, tc := range []struct {
 		name, field string
@@ -41,8 +54,6 @@ func TestEncodedNumericRefusals(t *testing.T) {
 		}},
 		{"negative amount", "amount", func(in *Input) { in.Result.Fights[0].Events[0].Amount = model.Some(-1) }},
 		{"unsafe hp", "hp", func(in *Input) { in.Result.Fights[0].Events[0].HP = model.Some(maxSafe + 1) }},
-		{"negative activity", "activeMs", func(in *Input) { activity(in, -1) }},
-		{"unsafe activity", "activeMs", func(in *Input) { activity(in, maxSafe+1) }},
 		{"negative group", "raid.size", func(in *Input) { in.Result.Fights[0].GroupSize = -1 }},
 		{"unsafe group", "raid.size", func(in *Input) { in.Result.Fights[0].GroupSize = int(maxSafe + 1) }},
 		{"unsafe relative start", "startMs", func(in *Input) {

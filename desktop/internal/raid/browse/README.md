@@ -45,16 +45,24 @@ night writer; scoring itself is always enabled.
   JSON and gzip. Overlarge fight slices first double the player bucket width
   once, then omit the player damage-taken series, then refuse. Summaries and
   ability totals never change. Errors return a zero `Pack`, not partial output.
-- Players use UTF-8 name order. Class is the published class; role/spec are the
-  consensus of non-null published fight values, null when they differ. Raid size
-  is the first complete boss's positive logged group size, otherwise null.
+- Players use UTF-8 name order. Class is the published class. Role is the most
+  frequent non-null published role in the player's boss fights; ties are null.
+  Only players with no boss rows fall back to all their fights. Per-fight roles
+  are unchanged. Spec remains the consensus of non-null published fight values,
+  null when they differ. The site's strict player schema does not yet accept
+  `roleVaries`, so it is not emitted in either pack format. Raid size is the first
+  complete boss's positive logged group size, otherwise null.
 - Effective amounts subtract nonnegative overkill/overheal; only the landed swing
   stream counts. Owned pets fold into their owner, unowned pets into one null
   player row. Pets never become enemies. Enemy rows group by logged name.
 - Ability ties use spell ID, name, then source. Other rows retain total hits,
   crits, maximum hit and overheal, not just damage. Unknown overheal is null.
-- Activity is copied only from measured `activity` part `active_ms` evidence.
-  It is null when not measured, including the unowned-pet row.
+- Active time is an independent fact for every participant, including lone roles,
+  unknown roles and observed zero activity. `score.ActiveTimes` reuses the activity
+  measure's completed casts/GCDs/melee union and alive clipping with `Input.Config`,
+  the same config snapshot used for scoring. Unknown boss duration is null; a
+  known zero duration is zero. Missing timing configuration refuses the pack rather
+  than guessing. The unowned-pet aggregate is not a participant and stays null.
 
 ## Shield absorbs (opt-in, format 2)
 

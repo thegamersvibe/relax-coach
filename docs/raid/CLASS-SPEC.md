@@ -28,13 +28,26 @@ Previously stored nights are not rewritten and keep their old null values.
   Night class prefers talents from any fight, then prep, then casts.
   Lower-priority contradictions never erase stronger evidence. Conflicting
   talent classes remain unknown, regardless of boss/pull status or fight order.
-- Spec never sets role. Profile `uncalibrated` still controls output eligibility
-  for unsupported archetypes; it is not evidence of an applied baseline.
+- Spec never sets a role by itself. A known fight spec only gates the measured
+  tank rule (rules/raid/README.md): a known spec outside `specs.json`
+  `tank_capable` (one that can never tank) is never a measured tank, a
+  tank-capable spec (every warrior spec, protection paladin, enhancement
+  shaman, feral druid) is left to the 20% melee share (raid runs only; other
+  runs keep the landed-swing rule), an unknown spec lets the share decide only
+  for a class with a tank-capable spec (warrior, paladin, shaman, druid; an
+  unknown class never), and a primary-tank spec
+  lets a measured trash tank keep tank over a non-tank night role (raid runs
+  only; non-raid runs keep measured trash roles). That trash
+  branch is inert until the log carries talent snapshots on trash pulls: they
+  are written only at boss encounter start, so trash spec is always unknown and
+  the night role decides. Profile `uncalibrated` still controls
+  output eligibility for unsupported archetypes; it is not evidence of an
+  applied baseline.
   `uncalibratedSpec` means no spec+boss baseline was applied to that score row.
   Every scored row retains the warning here. The private `partResult`
   `specBaselineApplied` seam is reserved for a later baseline lane: only an
   actually used external cell with at least 15 entries may set it.
-  Identity alone changes no score, part or night value.
+  Apart from that tank gate, identity changes no score, part or night value.
 
 ## Reader-first format-2 browse extension
 

@@ -1,6 +1,7 @@
 package cfg
 
 import (
+	"slices"
 	"strconv"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
@@ -38,6 +39,41 @@ func (c *Config) Profile(id string) (Profile, bool) {
 		}
 	}
 	return Profile{}, false
+}
+
+// PrimaryTankSpecs returns profiles whose FIRST configured role is tank.
+// specs.json has no primary-role field: role order defines primary here.
+// The returned list is detached from the validated snapshot.
+func (c *Config) PrimaryTankSpecs() []string {
+	c = c.readOnly()
+	var ids []string
+	for _, p := range c.Specs.Profiles {
+		if len(p.Roles) > 0 && p.Roles[0] == "tank" {
+			ids = append(ids, p.ID)
+		}
+	}
+	return ids
+}
+
+// TankCapableSpecs returns the specs.json tank_capable profile ids: the specs
+// that can ever tank. The returned list is detached from the validated snapshot.
+func (c *Config) TankCapableSpecs() []string {
+	return slices.Clone(c.readOnly().Specs.TankCapable)
+}
+
+// TankCapableClasses returns the classes that have at least one tank_capable
+// spec (each profile's class_name, in tank_capable order). On raid runs a
+// player whose spec is unknown becomes a measured tank only when his class is
+// one of them. Derived from specs.json, so the class list stays data.
+func (c *Config) TankCapableClasses() []string {
+	c = c.readOnly()
+	var classes []string
+	for _, id := range c.Specs.TankCapable {
+		if p, ok := c.Profile(id); ok && !slices.Contains(classes, p.ClassName) {
+			classes = append(classes, p.ClassName)
+		}
+	}
+	return classes
 }
 
 // Encounter consults enabled rules only, never research candidates.

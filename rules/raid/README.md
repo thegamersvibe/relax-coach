@@ -64,7 +64,7 @@ The full exported shapes and JSON tags are in
 | Field | Type | File |
 |---|---|---|
 | `Scoring` | `Scoring` | scoring.json |
-| `Specs` | `Specs` (`Profiles []Profile`) | specs.json |
+| `Specs` | `Specs` (`Profiles []Profile`, `TankCapable []string`) | specs.json |
 | `SpecIDs` | `SpecIDs` (`Classes map[string][]SpecID`) | spec-ids.json |
 | `Support` | `Support` (`Effects []SupportEffect`) | support.json |
 | `Candidates` | `Candidates` (`Encounters []Candidate`) | encounters-candidate.json |
@@ -80,10 +80,70 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
 - `Scoring.Fights.PullGapMs int64` = 10000; `TailMs int64` = 2500.
 - `Scoring.Confidence.LowConfidenceFightMs int64` = 45000;
   `ShortFightWeight float64` = 0.5 (R7 applies the weight).
-- `Scoring.Fights.TankMinBossSwingShare float64` = 0.15 and
-  `TankMinTopRatio float64` = 0.5: a tank takes **at least** 15% of the boss
-  units' landed swings (not the source-side swing stream) **and** at least half
-  as many as the top taker, so four tanks sharing a boss are all tanks.
+- Scoring 1.6.0 adds, for **raid runs only**,
+  `Scoring.Fights.TankMinMeleeDamageShare float64` = 0.20 (validated `0 < x <= 1`).
+  Dungeons, mixed-instance dungeons, unknown-kind and trash-only runs keep the
+  earlier landed-swing rule unchanged: `TankMinBossSwingShare float64` = 0.15
+  of the landed swings (boss units on bosses, non-pet creatures on trash) and
+  `TankMinTopRatio float64` = 0.5 of the top taker's count, both validated
+  `0 < x <= 1`; a boss with no landed swing on a player gives no roles. The run
+  kind is the fights layer's `Run.Kind` (one check, `raidRoleRules`), decided
+  at run end (the Stream emit uses the index pass's kind). A 5-player dungeon
+  log showed second and third tanks beside the real one under the share rule.
+  On raids a tank takes **at least** 20% of effective hostile NPC melee damage to all
+  friendly units, including pets/guardians: boss units only on bosses, all
+  hostile NPCs on trash. A friendly target is a participant, a participant-owned
+  unit, or explicitly friendly in that event; an otherwise unproved target is
+  excluded. Only the player's own melee taken enters their numerator, never
+  their pet's. Subtract overkill; exclude source-side duplicates, spells, misses,
+  pet/guardian sources and player-owned NPC sources. Unknown source reaction
+  is not hostile evidence. On bosses, absent tank evidence keeps measured
+  DPS/healing.
+- On trash, an empty measured role stays unknown and unscored, as on bosses.
+  Otherwise retain the player's night role unless the measured tank predicate
+  passes AND either the night role is tank or the fight's spec has tank as its
+  primary role. Thus night-DPS/healers do not become tanks from stray melee;
+  a night-tank below 20% still stays tank by the explicit night-role fallback.
+  A null night role keeps the measured fight role. The shared boss-majority
+  helper ignores trash when the player has any boss row (even unknown); only
+  no-boss players use all measured rows. Tied leaders stay null. Votes are
+  frozen before trash projection, including for streaming and partial detail.
+  Raid runs only: the night vote and the trash projection read the run kind
+  the fights layer assigned (`Run.Kind`, the same kind scoring receives).
+  Dungeons, mixed-instance dungeons and trash-only runs keep each fight's
+  measured role.
+- `c.PrimaryTankSpecs()` derives IDs from the FIRST role in the validated
+  `specs.json` profile `roles` list (there is no primary-role field). The current
+  IDs are `WARRIOR.protection`, `PALADIN.protection`, `SHAMAN.enhancement_tank`
+  and `DRUID.bear` (feral tank). Arms, fury, retribution and DPS-first feral are
+  not primary tanks. Sources: profile class-study references in
+  `warrior-rogue.md`, `paladin-shaman.md` and `priest-druid.md`.
+- `specs.json` `tank_capable` (content 1.2.0) lists the `CLASS.spec` profiles
+  that can ever tank: `WARRIOR.arms`, `WARRIOR.fury`, `WARRIOR.protection`,
+  `PALADIN.protection`, `SHAMAN.enhancement`, `SHAMAN.enhancement_tank`,
+  `DRUID.feral` and `DRUID.bear`. Talent tabs can only publish arms, fury,
+  protection, feral and enhancement, so a bear tank reads as feral and a shaman
+  tank as enhancement. The loader refuses a missing, null or empty list, an
+  unknown or wrongly cased profile id and a duplicate. `c.TankCapableSpecs()`
+  returns a detached copy.
+- `fights.Params.SpecFor` looks up a fight-local spec. A known spec outside
+  `tank_capable` (it can never tank: mage, warlock, priest, rogue, hunter,
+  holy/retribution paladin, balance/restoration druid, elemental/restoration
+  shaman, ...) forbids measured tank eligibility; for a tank-capable spec the
+  20% melee share decides. With an unknown spec (no talent snapshot, a shallow
+  build, nil lookup) the share makes a tank only when the player's class has a
+  `tank_capable` spec (`c.TankCapableClasses()`: warrior, paladin, shaman and
+  druid, derived from `tank_capable`); hunters, rogues, mages, priests and
+  warlocks never become tanks from a melee share, and neither does a player
+  with no class evidence. Class comes from the fight's talents, prep or
+  run-wide class casts, final at run end. Spec alone never
+  assigns tank. Native and worker analysis wire `fights.TalentSpecFor`: the
+  spec that fight's own talent snapshots publish in `Fight.Specs` (see
+  `docs/raid/CLASS-SPEC.md`); no spec carries across fights.
+- The trash spec branch (a primary-tank spec keeps a measured trash tank over a
+  non-tank night role) is inert until the log carries talent snapshots on trash
+  pulls: the client writes them only at boss encounter start, so trash spec is
+  always unknown and the night role decides.
 - `ReentryGapMs int64` = 1800000 (30 minutes, unproven: no log yet shows a
   return): a ZONE_CHANGE out of an instance and back into the same instance id
   within this gap, with no other instance in between, continues the run; lines

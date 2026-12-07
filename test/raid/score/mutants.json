@@ -976,6 +976,20 @@
     "rule": "night summary uses the same validated config snapshot as Score"
   },
   {
+    "file": "desktop/internal/raid/score/active_times.go",
+    "old": "*c.Scoring.GCDMs <= 0 || *c.Scoring.GCDEnergyMs <= 0 || ",
+    "new": "",
+    "killed_by": "TestActiveTimesRejectsNonPositiveGCD",
+    "rule": "standalone activity facts nonpositive-gcd"
+  },
+  {
+    "file": "desktop/internal/raid/score/active_times.go",
+    "old": "!d.Present || d.V < 0 ||",
+    "new": "!d.Present ||",
+    "killed_by": "TestActiveTimesRejectsNegativeBossDuration",
+    "rule": "standalone activity facts negative-duration"
+  },
+  {
     "file": "desktop/internal/raid/score/measure_output.go",
     "old": "if p, ok := foreverOutput(f, v, c, absorbEvidence); ok {",
     "new": "if p, ok := foreverOutput(f, v, c, absorbEvidence); false && ok {",

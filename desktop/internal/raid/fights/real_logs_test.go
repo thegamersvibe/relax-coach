@@ -27,7 +27,7 @@ var realLogExpectedNightPrefix = os.Getenv("RELAX_RAID_NIGHT_PREFIX")
 
 func realLogParams() Params {
 	return Params{PullGapMs: 10000, TailMs: 2500, LowConfidenceFightMs: 45000, ReentryGapMs: 1800000,
-		TankMinBossSwingShare: .15, TankMinTopRatio: .5, HealerRequiresNotTank: true,
+		TankMinMeleeDamageShare: .20, TankMinBossSwingShare: .15, TankMinTopRatio: .5, HealerRequiresNotTank: true,
 		HealerMinHealingDamageRatio: 1, HealerStrictlyGreater: true,
 		BossUnitSelection: "highest_max_health_damaged_creature",
 		DetailsFor:        func(model.Fight) bool { return true }, // Explicit full-detail integration coverage.

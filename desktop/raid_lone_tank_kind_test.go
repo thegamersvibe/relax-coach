@@ -36,6 +36,9 @@ func loneTankZoneLog(t *testing.T, zone, bossInstance int64) []byte {
 		}
 		write(delta, "SWING_DAMAGE_LANDED", fields...)
 	}
+	// The lone tank is a warrior (class-spells.json cast): on a raid an unknown
+	// spec needs a tank-capable class before the melee share makes a tank.
+	write(1500*time.Millisecond, "SPELL_CAST_SUCCESS", append(append(fixture.Actor(admissionReviewActor(0)), fixture.Actor(model.Actor{})...), fixture.Number(20569), fixture.Text("Invented Class Cast"), "0x1")...)
 	for s := 0; s < 20; s++ {
 		for i := 0; i < 3; i++ {
 			swing(time.Duration(2+s*2)*time.Second+time.Duration(i)*time.Millisecond, admissionReviewActor(i), npc)
