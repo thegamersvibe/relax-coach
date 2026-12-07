@@ -115,11 +115,11 @@ func eventCredit(units []any, u any) int {
 		return -2
 	}
 	row := units[int(u.(float64))].(map[string]any)
-	if p, ok := row["player"].(float64); ok {
+	if p, ok := row["roster"].(float64); ok {
 		return int(p)
 	}
 	if o, ok := row["owner"].(float64); ok {
-		if p, ok := units[int(o)].(map[string]any)["player"].(float64); ok {
+		if p, ok := units[int(o)].(map[string]any)["roster"].(float64); ok {
 			return int(p)
 		}
 		return -2
@@ -212,8 +212,17 @@ func TestEventPartShape(t *testing.T) {
 	_, _, part := encodeEvents(t, in, Events{})
 	ev := part["events"].(map[string]any)
 	n := len(ev["t"].([]any))
-	if part["count"] != float64(n) || part["kind"] != "events" || part["formatVersion"] != float64(1) || part["advanced"] != true || part["seq"] != float64(0) {
+	if part["count"] != float64(n) || part["total"] != float64(n) || part["first"] != float64(0) || part["parts"] != float64(1) || part["kind"] != "events" ||
+		part["formatVersion"] != float64(1) || part["advanced"] != true || part["seq"] != float64(0) || part["omitted"] != nil {
 		t.Fatalf("envelope: %v", part)
+	}
+	for _, k := range []string{"durationMs", "spanMs", "bossDeaths", "omitted", "total", "parts", "first"} {
+		if _, ok := part[k]; !ok {
+			t.Fatalf("header lacks %s", k)
+		}
+	}
+	if !reflect.DeepEqual(part["bossDeaths"], []any{}) {
+		t.Fatalf("no boss died: %v", part["bossDeaths"])
 	}
 	for _, c := range append(append([]string{}, EventColumns...), EventAdvancedColumns...) {
 		if len(ev[c].([]any)) != n {
@@ -245,35 +254,40 @@ func TestEventPartShape(t *testing.T) {
 			byName[name] = row
 		}
 	}
-	check := func(a model.Actor, kind string, player bool, reaction any) map[string]any {
+	check := func(a model.Actor, kind string, player bool, hostile bool) map[string]any {
 		row := byName[a.Name]
-		if row == nil || row["kind"] != kind || (row["player"] != nil) != player || row["reaction"] != reaction {
+		if row == nil || row["kind"] != kind || (row["roster"] != nil) != player || row["hostile"] != hostile || len(row) != 6 {
 			t.Fatalf("unit %s: %v", a.Name, row)
 		}
 		return row
 	}
-	tank := check(actors["tank"], "player", true, "friendly")
-	check(actors["healer"], "player", true, "friendly")
-	check(actors["outsider"], "player", false, "friendly")
-	if boss := check(actors["boss"], "npc", false, "hostile"); boss["npcId"] != float64(42) {
+	tank := check(actors["tank"], "player", true, false)
+	check(actors["healer"], "player", true, false)
+	check(actors["outsider"], "player", false, false)
+	if boss := check(actors["boss"], "npc", false, true); boss["npcId"] != float64(42) {
 		t.Fatalf("boss npc id: %v", boss)
 	}
-	pet := check(actors["pet"], "pet", false, "friendly")
+	pet := check(actors["pet"], "pet", false, false)
 	if units[int(pet["owner"].(float64))].(map[string]any)["name"] != actors["tank"].Name || tank["owner"] != nil {
 		t.Fatalf("pet owner: %v", pet)
 	}
-	if stray := check(actors["stray"], "pet", false, "friendly"); stray["owner"] != nil {
+	if stray := check(actors["stray"], "pet", false, false); stray["owner"] != nil {
 		t.Fatalf("stray has an owner: %v", stray)
 	}
 	spells := part["spells"].([]any)
 	schools := map[string]any{}
 	for _, s := range spells {
-		row := s.(map[string]any)
-		if name, ok := row["name"].(string); ok {
-			schools[name] = row["school"]
+		row := s.([]any) // [id, name, school]
+		if len(row) != 3 {
+			t.Fatalf("spell row %v", row)
+		}
+		if name, ok := row[1].(string); ok {
+			schools[name] = row[2]
+		} else if row[1] != nil || row[2] != float64(0) {
+			t.Fatalf("an extra spell has name null and school 0: %v", row)
 		}
 	}
-	if schools["Practice Bolt"] != float64(4) || schools["Practice Burn"] != float64(32) || schools["Practice Mend"] != nil {
+	if schools["Practice Bolt"] != float64(4) || schools["Practice Burn"] != float64(32) || schools["Practice Mend"] != float64(0) {
 		t.Fatalf("schools: %v", schools)
 	}
 	if !reflect.DeepEqual(part["missTypes"], []any{"DODGE", "PARRY"}) || !reflect.DeepEqual(part["kinds"], toAny(EventKinds)) {
@@ -361,7 +375,8 @@ func TestEventPartNoAdvancedColumnsWithoutAdvancedFields(t *testing.T) {
 	}
 }
 
-// Over the per-part cap the part is omitted whole; the base pack still builds.
+// Over the per-part cap the fight's events are omitted whole: one note, no
+// rows; the base pack and the fight slice still build.
 func TestEventPartOverCapOmitted(t *testing.T) {
 	in, _ := eventFixture(t)
 	value, err := EventPart(Night{Players: in.Result.NightRoster()}, in.Result.Fights[0])
@@ -377,8 +392,11 @@ func TestEventPartOverCapOmitted(t *testing.T) {
 		kept bool
 	}{{size, true}, {size - 1, false}} {
 		p, slice, part := encodeEvents(t, in, Events{PartGzipBytes: c.cap})
-		if slice == nil || (part != nil) != c.kept || (len(p.Manifest.Extras) == 1) != c.kept {
-			t.Fatalf("cap %d (size %d): kept=%v", c.cap, size, part != nil)
+		if slice == nil || part == nil || len(p.Manifest.Extras) != 1 {
+			t.Fatalf("cap %d (size %d): slice or note missing", c.cap, size)
+		}
+		if c.kept != (part["omitted"] == nil) || !c.kept && (part["count"] != float64(0) || part["omitted"].(map[string]any)["reason"] != "partBytes") {
+			t.Fatalf("cap %d (size %d): %v", c.cap, size, part["omitted"])
 		}
 	}
 }
@@ -416,7 +434,9 @@ func TestEventTrashBudget(t *testing.T) {
 		}
 		ids := ""
 		for _, o := range objects {
-			ids += o.FightID[:1]
+			if o.Value["omitted"] == nil {
+				ids += o.FightID[:1]
+			}
 		}
 		return ids
 	}
@@ -459,7 +479,7 @@ func TestEventPartPlayerNumberOnlyForFightPlayers(t *testing.T) {
 		t.Fatal(err)
 	}
 	units := v["units"].([]any)
-	if units[0].(object)["player"] != 1 || units[2].(object)["player"] != nil || units[2].(object)["kind"] != "player" {
+	if units[0].(object)["roster"] != 1 || units[2].(object)["roster"] != nil || units[2].(object)["kind"] != "player" {
 		t.Fatalf("player numbers: %v", units)
 	}
 }

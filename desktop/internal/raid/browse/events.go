@@ -11,22 +11,36 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/result"
 )
 
-// Events writes one columnar event part per fight (W-PARITY P0, schema in
-// docs/raid/EVENT-PART.md). It is stateless and read-only. It is not registered
-// in production until the site's strict reader ships.
+// Events writes each fight's events as numbered columnar parts (W-PARITY P0,
+// schema in docs/raid/EVENT-PART.md). It is stateless and read-only. It is not
+// registered in production; registration is a release decision.
 //
-// A part is never truncated. A fight whose part is over PartGzipBytes (or over
-// the seam's per-part limits) is omitted; boss parts are otherwise always kept;
-// trash parts are kept in night order while the night's trash total stays
-// within TrashGzipBytes. An omitted fight simply has no events extra, and the
-// site says "events not available for this fight".
+// Events are never truncated. A fight's rows are split into parts of at most
+// PartEvents rows (x/events/<fightId>/000.json.gz, 001, ...). A fight whose
+// events cannot be stored whole (a part over the seam's per-part limits, the
+// fight over FightGzipBytes, or a trash fight over the night's trash budget)
+// gets one note object instead (seq 0, "omitted" set, no rows); the fight and
+// its base slice stay. Bosses are never charged to the trash budget, so a boss
+// is always kept when within the part and fight caps; trash is kept in night
+// order while the trash total stays within TrashGzipBytes.
+//
+// The per-fight work (EventFightParts) is a pure function of the night, the
+// fight and the caps. The only state across fights is the trash total, held by
+// EventStream, so the writer runs one fight at a time; Write is that stream
+// over the whole night.
 type Events struct {
-	PartGzipBytes  int // 0: the seam's per-part gzip limit
+	PartEvents     int // 0: limits.json eventPartRows (25,000 rows per part)
+	PartGzipBytes  int // 0: the seam's per-part gzip limit (limits.json sliceBytes); never above it
+	PartJSONBytes  int // 0: the seam's per-part JSON limit (limits.json extraJSONBytes); never above it
+	FightGzipBytes int // 0: limits.json eventFightBytes (4 MiB gzip per fight)
 	TrashGzipBytes int // 0: limits.json eventTrashBytes (W10c: 40 MiB gzip per night)
 }
 
 // EventKinds is the closed list of event kinds, indexed by the part's "k" column.
 var EventKinds = []string{"damage", "miss", "heal", "absorb", "castStart", "castSuccess", "auraApplied", "auraRemoved", "auraStack", "dispel", "interrupt", "energize", "summon", "death", "resurrect"}
+
+// EventOmitReasons is the closed list of a note's "omitted.reason" values.
+var EventOmitReasons = []string{"partBytes", "fightBytes", "trashBudget"}
 
 // Event flag bits in the "f" column.
 const (
@@ -45,38 +59,134 @@ var eventKindCode = map[model.Kind]int{
 // EventColumns lists the per-event columns every part carries, in documented order.
 var EventColumns = []string{"t", "k", "src", "dst", "spell", "amount", "overkill", "overheal", "absorbed", "f", "miss", "extra", "caster"}
 
-// EventAdvancedColumns are present only when the fight has advanced-logging fields.
+// EventAdvancedColumns are present on every row of every part of a fight when
+// any row of that fight has advanced-logging fields.
 var EventAdvancedColumns = []string{"unit", "hp", "hpMax", "x", "y"}
+
+// maxExtraSeq is the seam's highest object number per fight (000..999).
+const maxExtraSeq = 999
 
 func (Events) Kind() string { return "events" }
 
+// EventCaps are one writer's resolved limits.
+type EventCaps struct {
+	Rows, PartGzip, PartJSON, FightGzip, TrashGzip int
+}
+
+// Caps resolves the writer's limits: zero fields take limits.json, and the
+// per-part limits never exceed the seam's.
+func (w Events) Caps() EventCaps {
+	pick := func(v, def int) int {
+		if v > 0 {
+			return v
+		}
+		return def
+	}
+	return EventCaps{
+		Rows:      pick(w.PartEvents, limits.EventPartRows),
+		PartGzip:  min(limits.SliceBytes, pick(w.PartGzipBytes, limits.SliceBytes)),
+		PartJSON:  min(limits.ExtraJSONBytes, pick(w.PartJSONBytes, limits.ExtraJSONBytes)),
+		FightGzip: pick(w.FightGzipBytes, limits.EventFightBytes),
+		TrashGzip: pick(w.TrashGzipBytes, limits.EventTrashBytes),
+	}
+}
+
+// EventStream is one night's run of the events writer: Fight once per fight in
+// night-file order, then Finish. It keeps the night and the trash total only,
+// never a fight or any slice or map of one.
+type EventStream struct {
+	caps  EventCaps
+	night Night
+	trash int
+}
+
+// Stream starts one night's run. It is deliberately not named Begin: the
+// streaming pack builder (a separate change) detects streaming writers by a
+// Begin method with its own return type, and registration wires that up.
+func (w Events) Stream(night Night) *EventStream {
+	return &EventStream{caps: w.Caps(), night: night}
+}
+
+// Fight returns this fight's objects: its event parts, or one omission note.
+func (s *EventStream) Fight(f model.Fight) ([]ExtraObject, error) {
+	if f.ID == "" {
+		return nil, nil // no descriptor can name it
+	}
+	fp, err := EventFightParts(s.night, f, s.caps)
+	if err != nil {
+		return nil, err
+	}
+	if fp.Omitted == "" && !f.Boss {
+		if s.trash+fp.Gzip > s.caps.TrashGzip {
+			return []ExtraObject{eventNote(f, fp.Rows, "trashBudget")}, nil
+		}
+		s.trash += fp.Gzip
+	}
+	return fp.Objects, nil
+}
+
+// Finish ends the run. The events writer has no night-level object.
+func (s *EventStream) Finish() ([]ExtraObject, error) { return nil, nil }
+
+// Write is the stream over the whole night, so both give the same objects.
 func (w Events) Write(night Night, fights []model.Fight) ([]ExtraObject, error) {
-	partCap := limits.SliceBytes
-	if w.PartGzipBytes > 0 {
-		partCap = min(partCap, w.PartGzipBytes)
-	}
-	trashCap := w.TrashGzipBytes
-	if trashCap <= 0 {
-		trashCap = limits.EventTrashBytes
-	}
+	s := w.Stream(night)
 	out := []ExtraObject{}
-	trash := 0
 	for _, f := range fights {
-		value, err := EventPart(night, f)
+		objects, err := s.Fight(f)
 		if err != nil {
-			continue // unusable fight data: omit this fight, never the pack
+			return nil, err
 		}
+		out = append(out, objects...)
+	}
+	tail, err := s.Finish()
+	if err != nil {
+		return nil, err
+	}
+	return append(out, tail...), nil
+}
+
+// EventFight is one fight's result before the night's trash budget.
+type EventFight struct {
+	Objects []ExtraObject // the parts in seq order, or one note
+	Gzip    int           // the stored parts' gzip bytes; 0 for a note
+	Rows    int           // the fight's rows (stored or not)
+	Omitted string        // "" or one of EventOmitReasons
+}
+
+// EventFightParts is the per-fight core, a pure function of its arguments. It
+// applies the part and fight caps, never the trash budget (that depends on the
+// night's earlier fights; see EventStream).
+func EventFightParts(night Night, f model.Fight, caps EventCaps) (EventFight, error) {
+	if f.ID == "" {
+		return EventFight{}, fmt.Errorf("browse: events fight without id")
+	}
+	b, err := newEventBuilder(night, f)
+	if err != nil {
+		return EventFight{}, err
+	}
+	note := func(reason string) (EventFight, error) {
+		return EventFight{Objects: []ExtraObject{eventNote(f, b.total, reason)}, Rows: b.total, Omitted: reason}, nil
+	}
+	parts := max(1, (b.total+caps.Rows-1)/caps.Rows)
+	if parts > maxExtraSeq+1 {
+		return note("fightBytes") // unreachable at 25,000 rows: it would be far over 4 MiB
+	}
+	out := EventFight{Rows: b.total}
+	for seq := 0; seq < parts; seq++ {
+		value := b.part(seq, parts, caps.Rows)
 		raw, compressed, err := EventPartSize(value)
-		if err != nil || raw > limits.ExtraJSONBytes || compressed > partCap {
-			continue
+		if err != nil {
+			return EventFight{}, err
 		}
-		if !f.Boss {
-			if trash+compressed > trashCap {
-				continue
-			}
-			trash += compressed
+		if raw > caps.PartJSON || compressed > caps.PartGzip {
+			return note("partBytes")
 		}
-		out = append(out, ExtraObject{FightID: f.ID, Seq: 0, Value: value})
+		if out.Gzip+compressed > caps.FightGzip {
+			return note("fightBytes")
+		}
+		out.Gzip += compressed
+		out.Objects = append(out.Objects, ExtraObject{FightID: f.ID, Seq: seq, Value: value})
 	}
 	return out, nil
 }
@@ -101,18 +211,186 @@ func EventPartSize(value map[string]any) (int, int, error) {
 	return len(raw), buf.Len(), nil
 }
 
+// EventPart builds a fight's events as one part with no row limit (tools and
+// tests). The writer splits rows into parts.
+func EventPart(night Night, f model.Fight) (map[string]any, error) {
+	if f.ID == "" {
+		return nil, fmt.Errorf("browse: events fight without id")
+	}
+	b, err := newEventBuilder(night, f)
+	if err != nil {
+		return nil, err
+	}
+	return b.part(0, 1, max(1, b.total)), nil
+}
+
 type eventUnit struct {
 	id, name string
 	flags    uint32
 	named    bool
 }
 
-// EventPart builds one fight's part. Units and spells are numbered by first
-// appearance in log order, so the same fight always gives the same bytes.
-func EventPart(night Night, f model.Fight) (map[string]any, error) {
-	if f.ID == "" {
-		return nil, fmt.Errorf("browse: events fight without id")
+type eventSpell struct {
+	id     int64
+	name   string
+	school uint8
+}
+
+// eventBuilder holds one fight's tables. Units and spells are numbered by first
+// appearance in log order over the whole fight, so every part of a fight
+// carries the same tables and the same fight always gives the same bytes.
+type eventBuilder struct {
+	f          model.Fight
+	header     object
+	units      []*eventUnit
+	unitIndex  map[string]int
+	spells     []eventSpell
+	spellIndex map[eventSpell]int
+	missTypes  []any
+	missIndex  map[string]int
+	advanced   bool
+	total      int
+}
+
+// written reports whether an event becomes a row, and its kind code.
+func (b *eventBuilder) written(e model.Event) (int, bool) {
+	code, ok := eventKindCode[e.Kind]
+	// SWING_DAMAGE is the attacker-side copy of SWING_DAMAGE_LANDED; melee rows
+	// come from the landed stream, as in the base slice's totals.
+	if !ok || (e.Kind == model.Damage && e.Stream == model.SwingSource) || (e.Kind == model.UnitDied && !e.IsDeath()) {
+		return 0, false
 	}
+	// The window opens at the fight start and closes at spanMs.
+	return code, e.TimeMs >= b.f.StartMs
+}
+
+func (b *eventBuilder) unit(a model.Actor) any {
+	if a.ID == "" {
+		return nil
+	}
+	i, ok := b.unitIndex[a.ID]
+	if !ok {
+		i = len(b.units)
+		b.unitIndex[a.ID] = i
+		b.units = append(b.units, &eventUnit{id: a.ID})
+	}
+	u := b.units[i]
+	if !u.named && a.Name != "" {
+		u.name, u.named = a.Name, true
+	}
+	if u.flags == 0 {
+		u.flags = a.Flags
+	}
+	return i
+}
+
+func (b *eventBuilder) spell(id int64, name string, school uint8) any {
+	if id == 0 && name == "" {
+		return nil // a swing: the site shows melee
+	}
+	k := eventSpell{id, name, school}
+	i, ok := b.spellIndex[k]
+	if !ok {
+		i = len(b.spells)
+		b.spellIndex[k] = i
+		b.spells = append(b.spells, k)
+	}
+	return i
+}
+
+func (b *eventBuilder) miss(word string) any {
+	i, ok := b.missIndex[word]
+	if !ok {
+		i = len(b.missTypes)
+		b.missIndex[word] = i
+		b.missTypes = append(b.missTypes, word)
+	}
+	return i
+}
+
+// eventDuration is durationMs as the fight summary writes it.
+func eventDuration(f model.Fight) any {
+	if !f.Boss {
+		return f.EndMs - f.StartMs
+	}
+	if f.DurationMs.Present {
+		return f.DurationMs.V
+	}
+	return nil
+}
+
+// eventSpan is spanMs as the fight slice computes it.
+func eventSpan(f model.Fight) int64 {
+	var span int64
+	for _, e := range f.Events {
+		span = max(span, e.TimeMs-f.StartMs)
+	}
+	return span
+}
+
+func eventKindList() []any {
+	kinds := make([]any, len(EventKinds))
+	for i, k := range EventKinds {
+		kinds[i] = k
+	}
+	return kinds
+}
+
+// newEventBuilder is the fight-level pass: tables, row count, boss deaths and
+// the advanced flag. Rows are built per part by part.
+func newEventBuilder(night Night, f model.Fight) (*eventBuilder, error) {
+	b := &eventBuilder{f: f, unitIndex: map[string]int{}, spellIndex: map[eventSpell]int{}, missTypes: []any{}, missIndex: map[string]int{}}
+	boss := map[string]bool{}
+	for _, id := range f.BossUnits {
+		boss[id] = true
+	}
+	wipe := f.Success.Present && f.Success.V == 0
+	deaths, died := []any{}, map[string]bool{}
+	for _, e := range f.Events {
+		at := e.TimeMs - f.StartMs
+		if err := schemaNumber("event.offsetMs", at, -maxSafe, maxSafe); err != nil {
+			return nil, err
+		}
+		if _, ok := b.written(e); !ok {
+			continue
+		}
+		b.total++
+		b.unit(e.Src)
+		b.unit(e.Dst)
+		b.spell(e.SpellID, e.SpellName, e.School)
+		if e.Kind == model.Missed {
+			b.miss(e.MissType)
+		}
+		if e.ExtraSpellID.Present {
+			b.spell(e.ExtraSpellID.V, "", 0)
+		}
+		if e.Kind == model.Absorb {
+			b.unit(e.Caster)
+		}
+		if e.InfoUnit != "" {
+			b.advanced = true
+			b.unit(model.Actor{ID: e.InfoUnit})
+		}
+		// Each configured boss unit's first death; none on a wipe.
+		if e.IsDeath() && boss[e.Dst.ID] && !died[e.Dst.ID] && !wipe {
+			died[e.Dst.ID] = true
+			deaths = append(deaths, object{"unit": b.unitIndex[e.Dst.ID], "t": at})
+		}
+	}
+	// Owners join the table after every unit seen in an event, in owner order.
+	for i := 0; i < len(b.units); i++ {
+		if owner := f.Owners[b.units[i].id]; owner != "" {
+			b.unit(model.Actor{ID: owner})
+		}
+	}
+	b.header = object{"kind": "events", "formatVersion": 1, "fightId": f.ID, "durationMs": eventDuration(f), "spanMs": eventSpan(f),
+		"bossDeaths": deaths, "advanced": b.advanced, "kinds": eventKindList(), "missTypes": b.missTypes,
+		"units": b.unitRows(night), "spells": b.spellRows(), "total": b.total, "omitted": nil}
+	return b, nil
+}
+
+func (b *eventBuilder) unitRows(night Night) []any {
+	f := b.f
 	roster := map[string]int{}
 	for i, p := range night.Players {
 		roster[p.ID] = i
@@ -128,46 +406,67 @@ func EventPart(night Night, f model.Fight) (map[string]any, error) {
 	for _, id := range f.Unowned {
 		unowned[id] = true
 	}
-	units, unitIndex := []*eventUnit{}, map[string]int{}
-	unit := func(a model.Actor) any {
-		if a.ID == "" {
-			return nil
-		}
-		i, ok := unitIndex[a.ID]
-		if !ok {
-			i = len(units)
-			unitIndex[a.ID] = i
-			units = append(units, &eventUnit{id: a.ID})
-		}
-		u := units[i]
-		if !u.named && a.Name != "" {
-			u.name, u.named = a.Name, true
-		}
-		if u.flags == 0 {
-			u.flags = a.Flags
-		}
-		return i
+	names := map[string]string{}
+	for _, p := range f.Players {
+		names[p.ID] = p.Name
 	}
-	type spellKey struct {
-		id     int64
-		name   string
-		school uint8
+	for _, p := range night.Players {
+		names[p.ID] = p.Name
 	}
-	spells, spellIndex := []spellKey{}, map[spellKey]int{}
-	spell := func(id int64, name string, school uint8) any {
-		if id == 0 && name == "" {
-			return nil // a swing: the site shows melee
+	out := make([]any, 0, len(b.units))
+	for _, u := range b.units {
+		var name any
+		if u.named {
+			name = u.name
+		} else if n, ok := names[u.id]; ok && n != "" {
+			name = n
 		}
-		k := spellKey{id, name, school}
-		i, ok := spellIndex[k]
-		if !ok {
-			i = len(spells)
-			spellIndex[k] = i
-			spells = append(spells, k)
+		var roster, owner any
+		if i, ok := rows[u.id]; ok {
+			roster = i
 		}
-		return i
+		kind := "npc"
+		if o := f.Owners[u.id]; o != "" {
+			owner, kind = b.unitIndex[o], "pet"
+		} else if unowned[u.id] || strings.HasPrefix(u.id, "Pet-") {
+			kind = "pet"
+		} else if strings.HasPrefix(u.id, "Player-") {
+			kind = "player"
+		}
+		if roster != nil {
+			kind = "player"
+		}
+		// hostile: the reaction bits of the unit flags at first sighting.
+		out = append(out, object{"name": name, "kind": kind, "roster": roster, "owner": owner, "hostile": u.flags&0xF0 == 0x40, "npcId": eventNPC(u.id)})
 	}
-	missTypes, missIndex := []any{}, map[string]int{}
+	return out
+}
+
+func (b *eventBuilder) spellRows() []any {
+	out := make([]any, 0, len(b.spells))
+	for _, s := range b.spells {
+		var name any
+		if s.name != "" {
+			name = s.name
+		}
+		out = append(out, []any{s.id, name, int(s.school)})
+	}
+	return out
+}
+
+// part builds rows [seq*rows, seq*rows+rows) of the fight with the shared header.
+func (b *eventBuilder) part(seq, parts, rows int) object {
+	first := seq * rows
+	n := max(0, min(rows, b.total-first))
+	cols := map[string][]any{}
+	for _, c := range EventColumns {
+		cols[c] = make([]any, 0, n)
+	}
+	if b.advanced {
+		for _, c := range EventAdvancedColumns {
+			cols[c] = make([]any, 0, n)
+		}
+	}
 	opt := func(v model.Opt) any {
 		if !v.Present {
 			return nil
@@ -180,29 +479,24 @@ func EventPart(night Night, f model.Fight) (map[string]any, error) {
 		}
 		return max(int64(0), v.V)
 	}
-	cols := map[string][]any{}
-	for _, c := range EventColumns {
-		cols[c] = []any{}
-	}
-	adv := map[string][]any{}
-	for _, c := range EventAdvancedColumns {
-		adv[c] = []any{}
-	}
-	advanced := false
-	for _, e := range f.Events {
-		code, ok := eventKindCode[e.Kind]
-		if !ok || (e.Kind == model.Damage && e.Stream == model.SwingSource) || (e.Kind == model.UnitDied && !e.IsDeath()) {
+	index := -1
+	for _, e := range b.f.Events {
+		code, ok := b.written(e)
+		if !ok {
 			continue
 		}
-		at := e.TimeMs - f.StartMs
-		if err := schemaNumber("event.offsetMs", at, -maxSafe, maxSafe); err != nil {
-			return nil, err
+		index++
+		if index < first {
+			continue
 		}
-		cols["t"] = append(cols["t"], at)
+		if index >= first+n {
+			break
+		}
+		cols["t"] = append(cols["t"], e.TimeMs-b.f.StartMs)
 		cols["k"] = append(cols["k"], code)
-		cols["src"] = append(cols["src"], unit(e.Src))
-		cols["dst"] = append(cols["dst"], unit(e.Dst))
-		cols["spell"] = append(cols["spell"], spell(e.SpellID, e.SpellName, e.School))
+		cols["src"] = append(cols["src"], b.unit(e.Src))
+		cols["dst"] = append(cols["dst"], b.unit(e.Dst))
+		cols["spell"] = append(cols["spell"], b.spell(e.SpellID, e.SpellName, e.School))
 		cols["amount"] = append(cols["amount"], opt(e.Amount))
 		var overkill, overheal any
 		if e.Kind == model.Damage {
@@ -228,118 +522,59 @@ func EventPart(night Night, f model.Fight) (map[string]any, error) {
 			flags |= EventFlagDebuff
 		}
 		cols["f"] = append(cols["f"], flags)
-		var miss any
+		var miss, extra, caster any
 		if e.Kind == model.Missed {
-			i, ok := missIndex[e.MissType]
-			if !ok {
-				i = len(missTypes)
-				missIndex[e.MissType] = i
-				missTypes = append(missTypes, e.MissType)
-			}
-			miss = i
+			miss = b.miss(e.MissType)
 		}
-		cols["miss"] = append(cols["miss"], miss)
-		var extra, caster any
 		if e.ExtraSpellID.Present {
-			extra = spell(e.ExtraSpellID.V, "", 0)
+			extra = b.spell(e.ExtraSpellID.V, "", 0)
 		}
 		if e.Kind == model.Absorb {
-			caster = unit(e.Caster)
+			caster = b.unit(e.Caster)
 		}
+		cols["miss"] = append(cols["miss"], miss)
 		cols["extra"] = append(cols["extra"], extra)
 		cols["caster"] = append(cols["caster"], caster)
-		var info any
+		if !b.advanced {
+			continue
+		}
+		var info, x, y any
 		if e.InfoUnit != "" {
-			advanced = true
-			info = unit(model.Actor{ID: e.InfoUnit})
+			info = b.unit(model.Actor{ID: e.InfoUnit})
+			if e.X.Present && e.Y.Present && (e.X.V != 0 || e.Y.V != 0) {
+				x, y = e.X.V, e.Y.V
+			}
 		}
-		adv["unit"] = append(adv["unit"], info)
-		adv["hp"] = append(adv["hp"], opt(e.HP))
-		adv["hpMax"] = append(adv["hpMax"], opt(e.HPMax))
-		var x, y any
-		if e.InfoUnit != "" && e.X.Present && e.Y.Present && (e.X.V != 0 || e.Y.V != 0) {
-			x, y = e.X.V, e.Y.V
-		}
-		adv["x"] = append(adv["x"], x)
-		adv["y"] = append(adv["y"], y)
-	}
-	// Owners join the table after every unit seen in an event, in owner order.
-	for i := 0; i < len(units); i++ {
-		if owner := f.Owners[units[i].id]; owner != "" {
-			unit(model.Actor{ID: owner})
-		}
-	}
-	names := map[string]string{}
-	for _, p := range f.Players {
-		names[p.ID] = p.Name
-	}
-	for _, p := range night.Players {
-		names[p.ID] = p.Name
-	}
-	unitRows := make([]any, 0, len(units))
-	for _, u := range units {
-		var name any
-		if u.named {
-			name = u.name
-		} else if n, ok := names[u.id]; ok && n != "" {
-			name = n
-		}
-		var player, owner any
-		if i, ok := rows[u.id]; ok {
-			player = i
-		}
-		kind := "npc"
-		if o := f.Owners[u.id]; o != "" {
-			owner, kind = unitIndex[o], "pet"
-		} else if unowned[u.id] || strings.HasPrefix(u.id, "Pet-") {
-			kind = "pet"
-		} else if strings.HasPrefix(u.id, "Player-") {
-			kind = "player"
-		}
-		if player != nil {
-			kind = "player"
-		}
-		unitRows = append(unitRows, object{"kind": kind, "player": player, "owner": owner, "name": name, "reaction": eventReaction(u.flags), "npcId": eventNPC(u.id)})
-	}
-	spellRows := make([]any, 0, len(spells))
-	for _, s := range spells {
-		var name, school any
-		if s.name != "" {
-			name = s.name
-		}
-		if s.school != 0 {
-			school = int(s.school)
-		}
-		spellRows = append(spellRows, object{"id": s.id, "name": name, "school": school})
+		cols["unit"] = append(cols["unit"], info)
+		cols["hp"] = append(cols["hp"], opt(e.HP))
+		cols["hpMax"] = append(cols["hpMax"], opt(e.HPMax))
+		cols["x"] = append(cols["x"], x)
+		cols["y"] = append(cols["y"], y)
 	}
 	events := object{}
 	for c, v := range cols {
 		events[c] = v
 	}
-	if advanced {
-		for c, v := range adv {
-			events[c] = v
-		}
+	out := make(object, len(b.header)+5)
+	for k, v := range b.header {
+		out[k] = v
 	}
-	kinds := make([]any, len(EventKinds))
-	for i, k := range EventKinds {
-		kinds[i] = k
-	}
-	return object{"kind": "events", "formatVersion": 1, "fightId": f.ID, "seq": 0, "count": len(cols["t"]), "advanced": advanced,
-		"kinds": kinds, "missTypes": missTypes, "units": unitRows, "spells": spellRows, "events": events}, nil
+	out["seq"], out["parts"], out["first"], out["count"], out["events"] = seq, parts, first, n, events
+	return out
 }
 
-// eventReaction reads the unit flags' reaction bits at the unit's first sighting.
-func eventReaction(flags uint32) any {
-	switch flags & 0xF0 {
-	case 0x10:
-		return "friendly"
-	case 0x20:
-		return "neutral"
-	case 0x40:
-		return "hostile"
+// eventNote is the one object an omitted fight gets: the same envelope with no
+// rows and empty tables, "omitted" naming the reason and "total" the rows not
+// stored. The site shows "events not available for this fight".
+func eventNote(f model.Fight, total int, reason string) ExtraObject {
+	events := object{}
+	for _, c := range EventColumns {
+		events[c] = []any{}
 	}
-	return nil
+	return ExtraObject{FightID: f.ID, Seq: 0, Value: object{"kind": "events", "formatVersion": 1, "fightId": f.ID, "seq": 0, "parts": 1,
+		"first": 0, "count": 0, "total": total, "durationMs": eventDuration(f), "spanMs": eventSpan(f), "bossDeaths": []any{},
+		"advanced": false, "kinds": eventKindList(), "missTypes": []any{}, "units": []any{}, "spells": []any{}, "events": events,
+		"omitted": object{"reason": reason}}}
 }
 
 // eventNPC is the creature id of a Creature- or Vehicle- GUID, else null.

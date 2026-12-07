@@ -1,32 +1,53 @@
 # Event part (W-PARITY P0)
 
 One compact, columnar event list per fight, written by the engine through the
-format-2 extras seam (`desktop/internal/raid/browse/extras.go`). The site builds
-its tables (damage, healing, taken, casts, auras, deaths, compare, timeline)
-from it. The writer is `browse.Events`; it is registered only in tests until
-the site's strict reader ships (site first).
+format-2 extras seam (`desktop/internal/raid/browse/extras.go`) as one or more
+numbered parts. The site builds its tables (damage, healing, taken, casts,
+auras, deaths, compare, timeline) from it. The writer is `browse.Events`; it is
+not registered in production (registration is a release decision, after the
+site's strict reader ships and the per-fight stream is wired into the pack
+builder).
 
 ## Path and envelope
 
-- Path: `nights/<nightId>/<revision>/x/events/<fightId>/000.json.gz` (kind
-  `events`, seq 0). One part per fight; no night-level object.
-- A fight without a part has no events extra in the manifest. The site shows
-  "events not available for this fight".
-- Top-level keys (all always present):
+- Path: `nights/<nightId>/<revision>/x/events/<fightId>/<seq>.json.gz` (kind
+  `events`, seq `000`, `001`, ...). No night-level object.
+- A fight's rows are split in log order into parts of at most 25,000 rows
+  (`eventPartRows` in `browse/limits.json`). Every part of a fight carries the
+  same header and the same full `units`, `spells` and `missTypes` tables, so
+  indices mean the same thing in every part.
+- A fight whose events are not stored (see Caps) has exactly one object, a
+  **note**: seq 0, `omitted` set, `count` 0, empty tables and columns. The fight
+  and its base slice stay. The site shows "events not available for this
+  fight".
+- A fight with no events object at all is a fight the writer did not see
+  (the lane is off or failed); the site treats it like a note.
+- Top-level keys (all always present, in parts and notes):
 
 | key | value |
 |---|---|
 | `kind` | `"events"` |
 | `formatVersion` | `1` |
 | `fightId` | the fight id (as in the manifest descriptor) |
-| `seq` | `0` |
-| `count` | number of rows; every column has exactly this length |
-| `advanced` | `true` when any row carries an advanced-logging unit block |
+| `seq` | this part's number (0-based, as in the path) |
+| `parts` | number of objects for this fight (1 for a note) |
+| `first` | index of this part's first row within the fight (`seq * 25000`) |
+| `count` | rows in this part; every column has exactly this length |
+| `total` | rows of the whole fight (for a note: the rows not stored) |
+| `durationMs` | as the fight summary: the encounter length for a boss (null when unknown), end minus start for a pull |
+| `spanMs` | as the fight slice: the latest event offset (retained tail included) |
+| `bossDeaths` | `[{unit, t}]`: each configured boss unit's first death, unit index and ms from the fight start, in log order; empty on a wipe and in a note |
+| `advanced` | `true` when any row of the fight carries an advanced-logging unit block |
 | `kinds` | the closed kind list below, in code order |
-| `missTypes` | miss words as logged, numbered by first appearance |
+| `missTypes` | miss words as logged, numbered by first appearance in the fight |
 | `units` | unit table |
 | `spells` | spell table |
 | `events` | object of columns |
+| `omitted` | `null` in a part; `{"reason": r}` in a note, r one of `partBytes`, `fightBytes`, `trashBudget` |
+
+Window: rows run from the fight start (`t` = 0) to `spanMs`; a row logged
+before the fight start is not written. B can cut at the game's end line
+(`durationMs`) or at the boss death line (`bossDeaths`).
 
 ## Kinds (closed list, column `k`)
 
@@ -71,7 +92,8 @@ Rows are in log order. Absent values are `null`, never 0.
 | `extra` | interrupted, dispelled or absorbing spell index |
 | `caster` | `absorb` rows: the shield caster's unit index (src attacks dst) |
 
-Present only when `advanced` is true:
+Present, on every row of every part, only when `advanced` is true (null on
+rows without an advanced block):
 
 | column | meaning |
 |---|---|
@@ -81,16 +103,16 @@ Present only when `advanced` is true:
 
 ## Units
 
-Numbered by first appearance (source, target, caster, advanced unit, row by
-row); owners not otherwise seen follow. Each row:
+Numbered by first appearance over the whole fight (source, target, caster,
+advanced unit, row by row); owners not otherwise seen follow. Each row:
 
 | key | value |
 |---|---|
-| `kind` | `player`, `pet` or `npc` |
-| `player` | index into `browse.players` when the unit is a credited player of this fight (a night member listed in the fight); else null |
-| `owner` | unit index of the resolved owner (pets and guardians), else null |
 | `name` | as logged, whole; null if never seen |
-| `reaction` | `friendly`, `neutral`, `hostile` from the unit flags at first sighting; null when unknown |
+| `kind` | `player`, `pet` or `npc` |
+| `roster` | index into `browse.players` when the unit is a credited player of this fight (a night member listed in the fight); else null (outsiders are null) |
+| `owner` | unit index of the resolved owner (pets and guardians), else null |
+| `hostile` | `true` when the unit flags' reaction bits say hostile at first sighting; else `false` |
 | `npcId` | creature id from a Creature/Vehicle GUID, else null |
 
 `pet` = owned by a player-rooted owner, or a known pet whose owner is not known
@@ -99,10 +121,10 @@ row); owners not otherwise seen follow. Each row:
 
 ## Spells
 
-`{id, name, school}` numbered by first appearance; `school` is the spell
-school mask from the log (1 physical, 2 holy, 4 fire, ...; combined schools
-are masks), null when unknown. `extra` spells carry `name` and `school` null.
-Environmental damage has id 0 and its type as the name.
+`[id, name, school]` numbered by first appearance over the whole fight;
+`school` is the spell school mask from the log (1 physical, 2 holy, 4 fire,
+...; combined schools are masks), 0 when unknown. `extra` spells carry name
+null and school 0. Environmental damage has id 0 and its type as the name.
 
 ## Totals rule (the site pivot must reproduce the engine exactly)
 
@@ -110,8 +132,8 @@ For each row of kind `damage` or `heal`:
 
 - value = max(0, amount) - overkill (damage) or - overheal (heal), floored at 0;
   a null amount is 0, a null overkill/overheal subtracts nothing.
-- credit(unit) = its `player`; else, when it has an `owner`, the owner's
-  `player` (or nobody if that is null); else a `pet` with no owner goes to the
+- credit(unit) = its `roster`; else, when it has an `owner`, the owner's
+  `roster` (or nobody if that is null); else a `pet` with no owner goes to the
   "unknown owner" row; anything else is not credited.
 - damage done: credit(src) of every damage row (friendly fire included);
   damage taken: credit(dst) of every damage row; healing: credit(src) of every
@@ -119,16 +141,46 @@ For each row of kind `damage` or `heal`:
 
 These equal the fight slice's per-player `damage`, `healing` and
 `damageTaken` (and its null-player row) exactly. `browse/events_test.go`
-proves it on a synthetic fight segmented by the real engine; the private
-measurement test (`desktop/raid_event_sizes_test.go`, run only with
-`RELAX_EVENT_SIZES_LOG` and `RELAX_EVENT_SIZES_OUT`) proves it on real logs.
+proves it on a synthetic fight segmented by the real engine.
 
 ## Caps
 
-- A part is never truncated. Over the per-part cap (default: the seam's
-  1 MiB gzip and 4 MiB JSON per part) it is omitted.
-- Bosses are always kept when within the per-part cap. Trash parts are kept in
-  night order while the night's trash total stays within 40 MiB gzip
-  (`eventTrashBytes` in `browse/limits.json`, W10c); a trash part that does not fit is omitted and
-  later smaller ones may still fit.
-- Retention (60 days) is the site's job.
+Events are never truncated: a fight's events are stored whole or replaced by
+a note.
+
+- Per part: the seam's limits, 1 MiB gzip and 4 MiB JSON (`sliceBytes`,
+  `extraJSONBytes`). A part over either makes the fight a `partBytes` note.
+- Per fight: 4 MiB gzip over all its parts (`eventFightBytes`). Over it, the
+  fight is a `fightBytes` note. (A fight that would need more than 1,000 parts,
+  the seam's seq range, is also a `fightBytes` note; at 25,000 rows per part it
+  is far over 4 MiB first.)
+- Per night: bosses are never charged to the trash budget, so a boss within the
+  part and fight caps is always stored. Trash fights are charged in night order
+  while the night's trash total stays within 40 MiB gzip (`eventTrashBytes`,
+  W10c); a trash fight that does not fit is a `trashBudget` note, and later
+  smaller ones may still fit.
+- Retention (40 days) is the site's job.
+
+## Example (one part, invented names)
+
+```json
+{"advanced":false,"bossDeaths":[{"t":4200,"unit":1}],"count":3,"durationMs":5000,
+ "events":{"absorbed":[null,null,null],"amount":[120,null,null],"caster":[null,null,null],
+  "dst":[1,1,1],"extra":[null,null,null],"f":[1,0,0],"k":[0,5,13],"miss":[null,null,null],
+  "overheal":[null,null,null],"overkill":[0,null,null],"spell":[0,0,null],"src":[0,0,null],"t":[1000,1500,4200]},
+ "fightId":"<64 hex>","first":0,"formatVersion":1,"kind":"events","kinds":["damage","miss","heal","absorb",
+ "castStart","castSuccess","auraApplied","auraRemoved","auraStack","dispel","interrupt","energize","summon",
+ "death","resurrect"],"missTypes":[],"omitted":null,"parts":1,"seq":0,"spanMs":4200,
+ "spells":[[900001,"Practice Bolt",4]],"total":3,
+ "units":[{"hostile":false,"kind":"player","name":"Practice-Tank","npcId":null,"owner":null,"roster":0},
+  {"hostile":true,"kind":"npc","name":"Practice Sentinel","npcId":42,"owner":null,"roster":null}]}
+```
+
+A note for the same fight over the fight cap:
+
+```json
+{"advanced":false,"bossDeaths":[],"count":0,"durationMs":5000,"events":{"absorbed":[],"amount":[],
+ "caster":[],"dst":[],"extra":[],"f":[],"k":[],"miss":[],"overheal":[],"overkill":[],"spell":[],"src":[],"t":[]},
+ "fightId":"<64 hex>","first":0,"formatVersion":1,"kind":"events","kinds":["damage","..."],"missTypes":[],
+ "omitted":{"reason":"fightBytes"},"parts":1,"seq":0,"spanMs":4200,"spells":[],"total":3,"units":[]}
+```
