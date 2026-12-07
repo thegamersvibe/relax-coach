@@ -2,6 +2,7 @@ package browse
 
 import (
 	"bytes"
+	"fmt"
 	"reflect"
 	"testing"
 
@@ -43,6 +44,24 @@ func summaries(t *testing.T, pack Pack) []map[string]any {
 	return out
 }
 
+// fightTimeWithinSpan: whenever a summary carries fightTimeMs, it is at most
+// that fight's spanMs (the death line is a retained event). The site reader
+// refuses a summary that breaks this, so a writer bug must fail here first.
+func fightTimeWithinSpan(t *testing.T, name string, ss []map[string]any) {
+	t.Helper()
+	for i, s := range ss {
+		v, ok := s["fightTimeMs"]
+		if !ok {
+			continue
+		}
+		ft, ftOK := v.(float64)
+		span, spanOK := s["spanMs"].(float64)
+		if !ftOK || !spanOK || ft > span {
+			t.Fatalf("%s: fight %d fightTimeMs %v exceeds spanMs %v (or either is not a number)", name, i, v, s["spanMs"])
+		}
+	}
+}
+
 // withTrash adds a trash pull after the kill: a creature dies inside it, but a
 // pull has no encounter, outcome or boss units, so it has no death line.
 func withTrash(in Input) Input {
@@ -67,6 +86,7 @@ func TestFightTimeOnKill(t *testing.T) {
 		in, _ := killInput(t, death, 1)
 		pack := fightTimePack(t, in, 2, true)
 		s := summaries(t, pack)[0]
+		fightTimeWithinSpan(t, fmt.Sprintf("death %d", death), []map[string]any{s})
 		if s["fightTimeMs"] != float64(death-10000) {
 			t.Fatalf("death %d: fightTimeMs %v, want %d", death, s["fightTimeMs"], death-10000)
 		}
@@ -101,7 +121,9 @@ func TestFightTimeOmittedWithoutDeathLine(t *testing.T) {
 		"kill, no death line": {noLine, []any{nil}},
 	} {
 		got := []any{}
-		for _, s := range summaries(t, fightTimePack(t, tc.in, 2, true)) {
+		ss := summaries(t, fightTimePack(t, tc.in, 2, true))
+		fightTimeWithinSpan(t, name, ss)
+		for _, s := range ss {
 			v, ok := s["fightTimeMs"]
 			if ok && v == nil {
 				t.Fatalf("%s: fightTimeMs must be omitted, never null", name)
