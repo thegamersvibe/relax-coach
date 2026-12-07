@@ -68,11 +68,10 @@ func (c *Client) FetchBaseline(ctx context.Context, etag string) (BaselineReply,
 		if mimeErr != nil || media != "application/json" {
 			return BaselineReply{}, &Refusal{Status: res.StatusCode, Code: "unexpected_response"}
 		}
+		// This read is optional, so no answer to it unlinks the app: a 401 is
+		// a refusal like any other (a site-side scope or route bug must not
+		// unlink every member).
 		err = decodeResponse(res, nil)
-		var r *Refusal
-		if errors.As(err, &r) && siteAuthRefusal(r) {
-			c.rejectToken(token)
-		}
 		if err == nil {
 			err = &Refusal{Status: res.StatusCode, Code: "unexpected_response"}
 		}

@@ -118,7 +118,8 @@ func TestBaselineNoBaselineAndSiteRefusals(t *testing.T) {
 		{"server_error", `{"error":"server_error"}`, "application/json", "server_error", 500, false},
 		{"gateway html", `<html>bad gateway</html>`, "text/html", "unexpected_response", 502, false},
 		{"not member", `{"error":"not_member"}`, "application/json", "not_member", 403, false},
-		{"revoked link", `{"error":"revoked"}`, "application/json", "revoked", 401, true},
+		{"revoked link", `{"error":"revoked"}`, "application/json", "revoked", 401, false},
+		{"unauthorized", `{"error":"unauthorized"}`, "application/json", "unauthorized", 401, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var hits atomic.Int32
@@ -139,7 +140,8 @@ func TestBaselineNoBaselineAndSiteRefusals(t *testing.T) {
 			if hits.Load() != 1 {
 				t.Fatalf("%d requests; a start-up read is never retried", hits.Load())
 			}
-			// A revoked link is handled exactly as on every other device-linked call.
+			// This read is optional: no answer to it unlinks the app, a 401
+			// included (a site-side scope or route bug must not unlink members).
 			if c.Linked() == tc.unlink {
 				t.Fatalf("linked=%v after %s", c.Linked(), tc.name)
 			}

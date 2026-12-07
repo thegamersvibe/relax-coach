@@ -286,6 +286,34 @@ func TestHostedBaselineQuietOutcomesKeepTheCache(t *testing.T) {
 	}
 }
 
+// A 401 on the baseline read is a refusal like any other: the cache stays, the
+// app stays linked, nothing is retried, and there is no status line.
+func TestHostedBaselineAuthRefusalKeepsTheLinkAndTheCache(t *testing.T) {
+	logs := captureLog(t)
+	for _, code := range []string{"unauthorized", "revoked"} {
+		t.Run(code, func(t *testing.T) {
+			dir, good := goodCache(t)
+			site := newHostedSite(t, func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusUnauthorized)
+				_, _ = w.Write([]byte(`{"error":"` + code + `"}`))
+			})
+			client := hostedClient(t, site.URL, true)
+			status := refreshHostedBaseline(context.Background(), client, dir, time.Second)
+			if !client.Linked() {
+				t.Fatal("a 401 on the baseline read unlinked the app")
+			}
+			if status != "" || !bytes.Equal(cacheBytes(t, dir), good) || site.hits.Load() != 1 {
+				t.Fatalf("status %q, hits %d, cache kept=%v", status, site.hits.Load(), bytes.Equal(cacheBytes(t, dir), good))
+			}
+			assertNoSecrets(t, site.URL, logs.String())
+		})
+	}
+	if !strings.Contains(logs.String(), "unauthorized") || !strings.Contains(logs.String(), "revoked") {
+		t.Fatalf("no diagnostic line: %q", logs.String())
+	}
+}
+
 func TestHostedBaselineOfflineAndHangingSiteUseTheCache(t *testing.T) {
 	logs := captureLog(t)
 	dir, good := goodCache(t)
