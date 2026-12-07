@@ -59,3 +59,27 @@ func TestAbsorbOnlyCasterTakesSideLikeAnySource(t *testing.T) {
 		t.Fatalf("alia damage %v", a["damage"])
 	}
 }
+
+// The owner evidence of an absorb caster counts like any source's: a creature
+// seen only as the caster of one SPELL_ABSORBED line, with hostile flags and
+// its owner field naming Alia (no run-wide owner), is friendly through her, so
+// its 15 is Alia's absorbs and nothing is unattributed.
+func TestAbsorbCasterOwnerFieldDecidesSide(t *testing.T) {
+	alia := withFlags(mt.Player("Alia-Stone"), 0x511)
+	boss := withFlags(mt.Creature("Practice Golem", 43), 0xa48)
+	ward := withFlags(mt.Creature("Practice Ward", 51), 0xa48)
+	ward.OwnerID = alia.ID
+	f := sideFight("a", 10000, []model.Actor{alia},
+		mt.At(11000).Src(alia).Dst(boss).Damage(100, -1).Build(),
+		mt.At(11200).Src(boss).Dst(alia).Absorb(ward, 23, 15).Build(),
+	)
+	if friendly, _ := friendlySide(f); !friendly(ward) {
+		t.Error("the caster's owner field resolves to a fight player: friendly")
+	}
+	in := sideInput(f)
+	in.IncludeAbsorbs = true
+	slice := sliceFor(t, in, f.ID)
+	if a := playerRow(t, in, slice, alia.ID); a == nil || a["absorbs"] != float64(15) || slice["unattributedAbsorbs"] != float64(0) {
+		t.Fatalf("alia absorbs %v (want 15), unattributed %v (want 0)", a["absorbs"], slice["unattributedAbsorbs"])
+	}
+}
