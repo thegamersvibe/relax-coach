@@ -73,7 +73,7 @@ func siteKeyRoot(path string) string { return strings.SplitN(path, ".", 2)[0] }
 // reports it.
 func siteAllowedPaths(t *testing.T) map[string]bool {
 	t.Helper()
-	return siteAllowedPathsFrom(t, readSiteSnapshot(t).Rules, newOptionalFieldsPath, func() map[string]bool { emitted, _, _ := siteEmittedCorpus(t); return emitted })
+	return siteAllowedPathsFrom(t, readSiteSnapshot(t).Rules, newOptionalFieldsPath, func() map[string]bool { return siteEmittedCorpus(t).emitted })
 }
 
 // siteAllowedPathsFrom validates the declaration file at path against the

@@ -4,31 +4,120 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
+	"sort"
 	"strings"
 	"testing"
+
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/result"
 )
 
-// siteEmittedCorpus walks every committed synthetic golden/fixture pack and
-// fresh writer output (sample, R10 and 64 randomized seeds) and returns each
-// emitted key path, rooted at its file kind (manifest, browse, fight).
-func siteEmittedCorpus(t *testing.T) (emitted map[string]bool, files, extras int) {
+// writerGate is one reader-readiness gate of the writer. set turns it on the
+// way production would (browse and night flags together). adds is exactly the
+// key paths a format-2 gate-on encode of the corpus adds versus gate off.
+// production reads the gate's production switch; shipped records its value.
+type writerGate struct {
+	name       string
+	set        func(*Input)
+	adds       []string
+	production func() bool
+	shipped    bool
+}
+
+// writerReadinessGates lists every reader-readiness gate on this branch; the
+// guard corpus encodes each one on, and all of them on together. Keys behind a
+// gate are appended after validateWire, so schema.json never sees them.
+// TestEveryReadinessGateIsWalked fails on an Include* switch of browse.Input or
+// result.Input missing here, TestReadinessGatesAddWalkedKeys on a gate that
+// adds no key or other keys than adds, and TestProductionReadinessGatesAreRecorded
+// on a production switch flip that this table does not record.
+var writerReadinessGates = []writerGate{
+	{
+		name: "IncludeSpecs",
+		set:  func(in *Input) { in.IncludeSpecs, in.Result.IncludeSpecs = true, true },
+		adds: []string{"browse.players[].specs", "fight.players[].baselineEntries", "fight.players[].outputBaseline", "fight.players[].spec"},
+		// No production switch: the desktop pack builder never sets IncludeSpecs.
+		production: func() bool { return false },
+	},
+	{
+		name:       "IncludeCoverageDetail",
+		set:        func(in *Input) { in.IncludeCoverageDetail, in.Result.IncludeCoverageDetail = true, true },
+		adds:       []string{"browse.players[].excludedParts", "browse.players[].unrankedReason"},
+		production: func() bool { return result.CoverageDetailReady },
+	},
+}
+
+const gatesOff, allGates = "off", "all"
+
+// siteCorpusConfigs returns gate off, each gate alone, and every gate on.
+func siteCorpusConfigs() []writerGate {
+	configs := []writerGate{{name: gatesOff, set: func(*Input) {}}}
+	configs = append(configs, writerReadinessGates...)
+	return append(configs, writerGate{name: allGates, set: func(in *Input) {
+		for _, g := range writerReadinessGates {
+			g.set(in)
+		}
+	}})
+}
+
+// externalBaselineInput carries an external output baseline with an entry
+// count, the only source of fight.players[].baselineEntries.
+func externalBaselineInput(t *testing.T) Input {
 	t.Helper()
-	emitted = map[string]bool{}
-	add := func(label string, manifest []byte, parts [][]byte) {
+	in := sample(t)
+	f := in.Result.Fights[0]
+	p := f.Players[0]
+	part := model.Part{Name: "output", Tenths: model.Some(700), Coverage: 100, Baseline: "external:forever-logs:2026-01-02", BaselineEntries: model.Some(15), Evidence: model.Evidence{Text: "Synthetic measured output", Counts: map[string]int64{}}}
+	in.Result.Scores = []model.NightScore{{PlayerID: p.ID, Fights: []model.FightScore{{PlayerID: p.ID, FightID: f.ID, Role: "dps", Parts: []model.Part{part}}}}}
+	rebind(t, &in)
+	return in
+}
+
+type siteCorpus struct {
+	emitted map[string]bool            // every key path walked
+	config  map[string]map[string]bool // fresh writer output by "f<format>/<config>"
+	files   int
+	extras  int
+	// Site snapshot violations in gate-on format-2 output (gate-off output is
+	// checked by the writer tests).
+	valueProblems []string
+}
+
+var siteCorpusMemo *siteCorpus // set only after a complete walk
+
+// siteEmittedCorpus walks every committed synthetic golden/fixture pack and
+// fresh writer output (sample, R10, an external-baseline night, a multi-spec
+// night and 64 randomized seeds) under every siteCorpusConfigs entry, and
+// returns each emitted key path, rooted at its file kind (manifest, browse,
+// fight). Format 2 encodes every input; format 1 all but the seeds (they carry
+// tail deaths, which format 1 refuses).
+func siteEmittedCorpus(t *testing.T) *siteCorpus {
+	t.Helper()
+	if siteCorpusMemo != nil {
+		return siteCorpusMemo
+	}
+	c := &siteCorpus{emitted: map[string]bool{}, config: map[string]map[string]bool{}}
+	add := func(label string, manifest []byte, parts [][]byte, into map[string]bool) []siteFile {
 		t.Helper()
 		kinds, x, err := sitePackFiles(manifest, parts)
 		if err != nil {
 			t.Fatalf("%s: %v", label, err)
 		}
-		extras += x
+		c.extras += x
 		for _, f := range kinds {
 			value, err := snapshotJSON(f.raw)
 			if err != nil {
 				t.Fatalf("%s %s: %v", label, f.kind, err)
 			}
-			collectSiteKeyPaths(emitted, f.kind, value)
-			files++
+			collectSiteKeyPaths(c.emitted, f.kind, value)
+			if into != nil {
+				collectSiteKeyPaths(into, f.kind, value)
+			}
+			c.files++
 		}
+		return kinds
 	}
 	dirs, err := filepath.Glob(filepath.Join("testdata", "schema-packs", "*"))
 	if err != nil || len(dirs) == 0 {
@@ -49,40 +138,202 @@ func siteEmittedCorpus(t *testing.T) (emitted map[string]bool, files, extras int
 				t.Fatal(err)
 			}
 		}
-		add(dir, manifest, parts)
+		add(dir, manifest, parts, nil)
 	}
-	encode := func(label string, in Input) {
-		t.Helper()
-		p, err := Encode(in)
-		if err != nil {
-			t.Fatalf("%s: %v", label, err)
-		}
-		parts := make([][]byte, len(p.Parts))
-		for i, part := range p.Parts {
-			parts[i] = part.JSON
-		}
-		add(label, p.ManifestJSON, parts)
+	type corpusInput struct {
+		label   string
+		in      Input
+		format1 bool
 	}
-	encode("sample", sample(t))
-	encode("r10", goldenInput(t))
+	inputs := []corpusInput{{"sample", sample(t), true}, {"r10", goldenInput(t), true}, {"external-baseline", externalBaselineInput(t), true}, {"multi-spec", multiSpecInput(t), true}}
 	for seed := int64(1); seed <= 64; seed++ {
-		encode(fmt.Sprintf("seed-%d", seed), randomSchemaInput(t, seed))
+		inputs = append(inputs, corpusInput{fmt.Sprintf("seed-%d", seed), randomSchemaInput(t, seed), false})
 	}
-	return emitted, files, extras
+	type gatedFile struct {
+		label string
+		siteFile
+	}
+	var gated []gatedFile
+	for _, format := range []int{1, 2} {
+		for _, config := range siteCorpusConfigs() {
+			name := fmt.Sprintf("f%d/%s", format, config.name)
+			c.config[name] = map[string]bool{}
+			for _, x := range inputs {
+				if format == 1 && !x.format1 {
+					continue
+				}
+				in := x.in
+				in.FormatVersion = format
+				config.set(&in)
+				rebind(t, &in)
+				label := x.label + " " + name
+				p, err := Encode(in)
+				if err != nil {
+					t.Fatalf("%s: %v", label, err)
+				}
+				parts := make([][]byte, len(p.Parts))
+				for i, part := range p.Parts {
+					parts[i] = part.JSON
+				}
+				files := add(label, p.ManifestJSON, parts, c.config[name])
+				if format != 2 || config.name == gatesOff {
+					continue
+				}
+				for _, f := range files {
+					gated = append(gated, gatedFile{label, f})
+				}
+			}
+		}
+	}
+	// Declarations are validated against the complete walk before they may
+	// relax the value check.
+	rules := readSiteSnapshot(t).Rules
+	allowed, _ := siteDeclarationProblems(rules, readNewOptionalFields(t), c.emitted)
+	first, count := map[string]string{}, map[string]int{}
+	for _, f := range gated {
+		value, _ := snapshotJSON(f.raw)
+		if err := validateSnapshotValueDeclared(rules, allowed, f.kind, value); err != nil {
+			if count[err.Error()]++; first[err.Error()] == "" {
+				first[err.Error()] = f.label
+			}
+		}
+	}
+	for msg, label := range first {
+		c.valueProblems = append(c.valueProblems, fmt.Sprintf("%s (first in %s, %d files)", msg, label, count[msg]))
+	}
+	sort.Strings(c.valueProblems)
+	siteCorpusMemo = c
+	return c
 }
 
 func TestSiteSchemaKnowsEveryEmittedKey(t *testing.T) {
 	snapshot := readSiteSnapshot(t)
 	declared := readNewOptionalFields(t)
-	emitted, files, extras := siteEmittedCorpus(t)
-	for _, problem := range siteSchemaKeyProblems(snapshot.Rules, declared, emitted) {
+	c := siteEmittedCorpus(t)
+	for _, problem := range siteSchemaKeyProblems(snapshot.Rules, declared, c.emitted) {
 		t.Error(problem)
 	}
-	if len(emitted) == 0 || files == 0 {
+	for _, problem := range c.valueProblems {
+		t.Error("gate-on output violates the site snapshot:", problem)
+	}
+	if len(c.emitted) == 0 || c.files == 0 {
 		t.Fatal("no emitted key paths walked")
 	}
-	t.Logf("walked %d emitted key paths in %d manifest/browse/fight files against site %s; %d declared new optional fields", len(emitted), files, snapshot.SourceCommit, len(declared))
-	t.Logf("%d extra parts not key-checked: the snapshot holds only their count projections, not their wire shape", extras)
+	t.Logf("walked %d emitted key paths in %d manifest/browse/fight files (gates off, each of %d readiness gates on, all on; formats 1 and 2) against site %s; %d declared new optional fields", len(c.emitted), c.files, len(writerReadinessGates), snapshot.SourceCommit, len(declared))
+	t.Logf("%d extra parts not key-checked: the snapshot holds only their count projections, not their wire shape", c.extras)
+}
+
+// addedKeys returns the sorted paths in on that off lacks.
+func addedKeys(on, off map[string]bool) []string {
+	var added []string
+	for path := range on {
+		if !off[path] {
+			added = append(added, path)
+		}
+	}
+	sort.Strings(added)
+	return added
+}
+
+// Each readiness gate must add key paths to the walked corpus, exactly the
+// ones its row records; otherwise the guard silently stops seeing them.
+func TestReadinessGatesAddWalkedKeys(t *testing.T) {
+	c := siteEmittedCorpus(t)
+	var union []string
+	for _, g := range writerReadinessGates {
+		want := append([]string(nil), g.adds...)
+		sort.Strings(want)
+		union = append(union, want...)
+		added := addedKeys(c.config["f2/"+g.name], c.config["f2/"+gatesOff])
+		if len(added) == 0 {
+			t.Errorf("%s: gate-on encode adds zero key paths versus gate off; the guard corpus no longer exercises this gate", g.name)
+			continue
+		}
+		if !reflect.DeepEqual(added, want) {
+			t.Errorf("%s: gate-on encode adds %q, writerReadinessGates records %q", g.name, added, want)
+		}
+		for _, path := range addedKeys(c.config["f1/"+g.name], c.config["f1/"+gatesOff]) {
+			if !slices.Contains(want, path) {
+				t.Errorf("%s: format 1 gate-on encode adds %s, not recorded for the gate", g.name, path)
+			}
+		}
+		t.Logf("%s adds %q", g.name, added)
+	}
+	sort.Strings(union)
+	if all := addedKeys(c.config["f2/"+allGates], c.config["f2/"+gatesOff]); !reflect.DeepEqual(all, union) {
+		t.Errorf("all gates on adds %q, want the union %q", all, union)
+	}
+	for path, gate := range siteFieldsBeyondMirror {
+		if gate == siteFieldNotEmitted {
+			if c.emitted[path] {
+				t.Errorf("%s: listed as %s in siteFieldsBeyondMirror, but the corpus emits it", path, siteFieldNotEmitted)
+			}
+			continue
+		}
+		i := slices.IndexFunc(writerReadinessGates, func(g writerGate) bool { return g.name == gate })
+		if i < 0 || !slices.Contains(writerReadinessGates[i].adds, path) {
+			t.Errorf("%s: siteFieldsBeyondMirror names gate %q, which does not add this key", path, gate)
+		}
+	}
+}
+
+// Every Include* switch of the writer's inputs is a reader-readiness gate and
+// must have a writerReadinessGates row, so a new gate's keys are walked too.
+func TestEveryReadinessGateIsWalked(t *testing.T) {
+	switches := map[string]bool{}
+	for _, typ := range []reflect.Type{reflect.TypeFor[Input](), reflect.TypeFor[result.Input]()} {
+		for i := 0; i < typ.NumField(); i++ {
+			if f := typ.Field(i); f.Type.Kind() == reflect.Bool && strings.HasPrefix(f.Name, "Include") {
+				switches[typ.String()+"."+f.Name] = false
+			}
+		}
+	}
+	if len(switches) == 0 {
+		t.Fatal("no Include* readiness switch found")
+	}
+	for _, g := range writerReadinessGates {
+		var in Input
+		g.set(&in)
+		set := 0
+		for _, v := range []reflect.Value{reflect.ValueOf(in), reflect.ValueOf(in.Result)} {
+			for i := 0; i < v.NumField(); i++ {
+				name := v.Type().String() + "." + v.Type().Field(i).Name
+				if _, ok := switches[name]; ok && v.Field(i).Bool() {
+					switches[name] = true
+					set++
+				}
+			}
+		}
+		if set == 0 {
+			t.Errorf("%s: gate row sets no Include* switch", g.name)
+		}
+	}
+	for name, walked := range switches {
+		if !walked {
+			t.Errorf("%s: readiness switch has no writerReadinessGates row; the guard corpus never walks its keys", name)
+		}
+	}
+	t.Logf("%d readiness switches covered by %d gates", len(switches), len(writerReadinessGates))
+}
+
+// A production gate flip must update its row, so the change states what the
+// flip ships; a gate on in production may only add keys the site knows.
+func TestProductionReadinessGatesAreRecorded(t *testing.T) {
+	rules := readSiteSnapshot(t).Rules
+	for _, g := range writerReadinessGates {
+		on := g.production()
+		if on != g.shipped {
+			t.Errorf("%s: production switch is %v but writerReadinessGates records shipped=%v; the flip ships %q: update the row", g.name, on, g.shipped, g.adds)
+		}
+		if !on {
+			continue
+		}
+		for _, path := range g.adds {
+			if _, known := rules[path]; !known {
+				t.Errorf("%s: on in production, but the site snapshot does not know %s; the site would drop it", g.name, path)
+			}
+		}
+	}
 }
 
 // injectedFight returns the R10 golden's first fight with extra keys added
