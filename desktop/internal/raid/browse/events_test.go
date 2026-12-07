@@ -16,6 +16,13 @@ import (
 // fire, both swing streams, a feign death and kinds the part drops. Invented names.
 func eventFixture(t *testing.T) (Input, map[string]model.Actor) {
 	t.Helper()
+	return eventFixtureWith(t)
+}
+
+// eventFixtureWith is eventFixture with extra events inserted in time order
+// (after any event logged at the same time).
+func eventFixtureWith(t *testing.T, more ...model.Event) (Input, map[string]model.Actor) {
+	t.Helper()
 	tank, healer := mt.Player("Practice-Tank"), mt.Player("Practice-Healer")
 	tank.Flags, healer.Flags = 0x511, 0x512
 	outsider := mt.Player("Practice-Visitor")
@@ -80,6 +87,16 @@ func eventFixture(t *testing.T) (Input, map[string]model.Actor) {
 		kind(40000, model.Resurrect, tank, healer, 900006, "Practice Revive"),
 		mt.At(41000).Src(tank).Dst(boss).Damage(400, 60).Landed().Build(),
 	}
+	for _, x := range more {
+		at := len(events)
+		for i, e := range events {
+			if e.TimeMs > x.TimeMs {
+				at = i
+				break
+			}
+		}
+		events = append(events[:at], append([]model.Event{x}, events[at:]...)...)
+	}
 	in, _ := summonInput(t, events)
 	rebind(t, &in)
 	return in, map[string]model.Actor{"tank": tank, "healer": healer, "outsider": outsider, "boss": boss, "pet": pet, "stray": stray}
@@ -130,8 +147,28 @@ func eventCredit(units []any, u any) int {
 	return -2
 }
 
-// eventTotals sums a part the way the site pivot will: damage and taken read
-// damage rows, healing reads heal rows; amount less overkill/overheal, floored at 0.
+// eventRowValue is a damage or heal row's value: amount less overkill or
+// overheal, floored at 0 (a null amount is 0; a null overkill subtracts nothing).
+func eventRowValue(ev map[string]any, i int) int64 {
+	col := func(name string) any { return ev[name].([]any)[i] }
+	var n int64
+	if a, ok := col("amount").(float64); ok {
+		n = max(0, int64(a))
+	}
+	over := col("overkill")
+	if EventKinds[int(col("k").(float64))] == "heal" {
+		over = col("overheal")
+	}
+	if o, ok := over.(float64); ok {
+		n = max(0, n-int64(o))
+	}
+	return n
+}
+
+// eventTotals sums a part by the format's raw rule (docs/raid/EVENT-PART.md,
+// "Totals rule"): damage and taken read damage rows, healing reads heal rows,
+// every row of the part, friendly fire included. The fight slice applies the
+// counting rules on top (see eventTotalsCounted).
 func eventTotals(part map[string]any) map[int][3]int64 {
 	units := part["units"].([]any)
 	ev := part["events"].(map[string]any)
@@ -142,17 +179,7 @@ func eventTotals(part map[string]any) map[int][3]int64 {
 		if k != "damage" && k != "heal" {
 			continue
 		}
-		var n int64
-		if a, ok := col("amount", i).(float64); ok {
-			n = max(0, int64(a))
-		}
-		over := col("overkill", i)
-		if k == "heal" {
-			over = col("overheal", i)
-		}
-		if o, ok := over.(float64); ok {
-			n = max(0, n-int64(o))
-		}
+		n := eventRowValue(ev, i)
 		add := func(who, metric int) {
 			if who == -2 {
 				return
@@ -171,6 +198,119 @@ func eventTotals(part map[string]any) map[int][3]int64 {
 	return out
 }
 
+// engineSides is each part unit's side in the fight, taken from the engine's
+// one side decision (rules.go friendlySide) by the unit's id in the writer's
+// own unit table. The part has no per-unit side field (issue #109), so a
+// reader cannot derive this from the part alone.
+func engineSides(t *testing.T, in Input, part map[string]any) []bool {
+	t.Helper()
+	f := in.Result.Fights[0]
+	b, err := newEventBuilder(Night{Players: in.Result.NightRoster()}, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	units := part["units"].([]any)
+	if len(b.units) != len(units) {
+		t.Fatalf("writer has %d units, part %d", len(b.units), len(units))
+	}
+	friendly := friendlySide(f)
+	out := make([]bool, len(units))
+	for i, u := range b.units {
+		if name := units[i].(map[string]any)["name"]; u.named && name != u.name {
+			t.Fatalf("unit %d: writer %q, part %v", i, u.name, name)
+		}
+		out[i] = friendly(model.Actor{ID: u.id})
+	}
+	return out
+}
+
+// deathLineRow is the part row that ends the counted window: on a kill, the
+// death row of the last boss death in bossDeaths; else the last row.
+func deathLineRow(t *testing.T, part map[string]any) int {
+	t.Helper()
+	ev := part["events"].(map[string]any)
+	ts, ks, ds := ev["t"].([]any), ev["k"].([]any), ev["dst"].([]any)
+	deaths := part["bossDeaths"].([]any)
+	if len(deaths) == 0 {
+		return len(ts) - 1
+	}
+	cut := -1
+	for _, d := range deaths {
+		d := d.(map[string]any)
+		found := false
+		for i := range ts {
+			if EventKinds[int(ks[i].(float64))] == "death" && ds[i] == d["unit"] && ts[i] == d["t"] {
+				cut, found = max(cut, i), true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("boss death %v has no death row", d)
+		}
+	}
+	return cut
+}
+
+// countedSum is a part summed under the engine's counting rules, with the
+// number of credited rows each rule left out (fixture coverage).
+type countedSum struct {
+	totals                 map[int][3]int64
+	friendlyFire, afterEnd int
+}
+
+// eventTotalsCounted sums a part under the engine's counting rules (rules.go):
+// rows after the death line are not counted; a unit that is an enemy in this
+// fight (side) credits nobody; damage to a friendly target is never damage
+// done and is damage taken only from a non-friendly source (friendly fire
+// out); healing is the friendly source's.
+func eventTotalsCounted(part map[string]any, side []bool, cut int) countedSum {
+	units := part["units"].([]any)
+	ev := part["events"].(map[string]any)
+	col := func(name string, i int) any { return ev[name].([]any)[i] }
+	friendly := func(u any) bool { return u != nil && side[int(u.(float64))] }
+	credit := func(u any) int {
+		if !friendly(u) {
+			return -2
+		}
+		return eventCredit(units, u)
+	}
+	out := countedSum{totals: map[int][3]int64{}}
+	for i := range ev["t"].([]any) {
+		k := EventKinds[int(col("k", i).(float64))]
+		if k != "damage" && k != "heal" {
+			continue
+		}
+		n := eventRowValue(ev, i)
+		src, dst := col("src", i), col("dst", i)
+		raw := n > 0 && (eventCredit(units, src) != -2 || k == "damage" && eventCredit(units, dst) != -2)
+		add := func(who, metric int) {
+			if who == -2 {
+				return
+			}
+			v := out.totals[who]
+			v[metric] += n
+			out.totals[who] = v
+		}
+		switch {
+		case i > cut:
+			if raw {
+				out.afterEnd++
+			}
+		case k == "heal":
+			add(credit(src), 1)
+		case friendly(dst) && friendly(src):
+			if raw {
+				out.friendlyFire++
+			}
+		case friendly(dst):
+			add(credit(dst), 2)
+		default:
+			add(credit(src), 0)
+		}
+	}
+	return out
+}
+
 func sliceTotals(slice map[string]any) map[int][3]int64 {
 	out := map[int][3]int64{}
 	for _, r := range slice["players"].([]any) {
@@ -184,26 +324,46 @@ func sliceTotals(slice map[string]any) map[int][3]int64 {
 	return out
 }
 
+// The part summed under the engine's counting rules (friendly fire out, the
+// window ends at the boss death line, each unit's side as the engine decided
+// it) equals the fight slice. The raw sum of the format's totals rule does
+// not: it counts friendly fire and the tail after the death line.
 func TestEventPartTotalsEqualFightSummary(t *testing.T) {
-	in, _ := eventFixture(t)
-	_, slice, part := encodeEvents(t, in, Events{})
-	if slice == nil || part == nil {
-		t.Fatal("pack lacks the fight slice or the event part")
-	}
-	got, want := eventTotals(part), sliceTotals(slice)
-	// The summary omits rows with nothing credited; the part may not invent any.
-	for who, v := range got {
-		if _, ok := want[who]; !ok && v != ([3]int64{}) {
-			t.Fatalf("part credits %d with %v but the summary has no row", who, v)
-		}
-	}
-	for who, v := range want {
-		if got[who] != v {
-			t.Fatalf("player %d: part %v, summary %v", who, got[who], v)
-		}
-	}
-	if len(want) < 3 || want[-1] == ([3]int64{}) {
-		t.Fatalf("fixture must cover two players and the unknown-owner bucket: %v", want)
+	kill := mt.At(35000).Dst(mt.Creature("Practice Sentinel", 42)).Died(0).Build()
+	for _, c := range []struct {
+		name  string
+		extra []model.Event
+		cut   bool
+	}{{"no boss death", nil, false}, {"kill with rows after the death line", []model.Event{kill}, true}} {
+		t.Run(c.name, func(t *testing.T) {
+			in, _ := eventFixtureWith(t, c.extra...)
+			_, slice, part := encodeEvents(t, in, Events{})
+			if slice == nil || part == nil {
+				t.Fatal("pack lacks the fight slice or the event part")
+			}
+			if c.cut != (len(part["bossDeaths"].([]any)) == 1) {
+				t.Fatalf("bossDeaths %v", part["bossDeaths"])
+			}
+			sum := eventTotalsCounted(part, engineSides(t, in, part), deathLineRow(t, part))
+			got, want := sum.totals, sliceTotals(slice)
+			// The summary omits rows with nothing credited; the part may not invent any.
+			for who, v := range got {
+				if _, ok := want[who]; !ok && v != ([3]int64{}) {
+					t.Fatalf("part credits %d with %v but the summary has no row", who, v)
+				}
+			}
+			for who, v := range want {
+				if got[who] != v {
+					t.Fatalf("player %d: part %v, summary %v", who, got[who], v)
+				}
+			}
+			if len(want) < 3 || want[-1] == ([3]int64{}) {
+				t.Fatalf("fixture must cover two players and the unknown-owner bucket: %v", want)
+			}
+			if sum.friendlyFire == 0 || c.cut != (sum.afterEnd > 0) {
+				t.Fatalf("fixture must carry friendly fire (%d) and, on the kill, credited rows after the death line (%d)", sum.friendlyFire, sum.afterEnd)
+			}
+		})
 	}
 }
 
