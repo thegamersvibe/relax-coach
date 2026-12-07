@@ -44,6 +44,11 @@ func auraCap(name string) int { return int(*wireSchema["aurasLimits"].Fields[nam
 
 // Nil means unchanged. Selected indices retain their original wire ordering.
 func auraSelection(n, cap int, weight func(int) auraImportance) []bool {
+	return auraReservedSelection(n, cap, nil, weight)
+}
+
+// On equal weight a reserved index ranks first; nil reserves nothing.
+func auraReservedSelection(n, cap int, reserved []bool, weight func(int) auraImportance) []bool {
 	if n <= cap {
 		return nil
 	}
@@ -51,7 +56,13 @@ func auraSelection(n, cap int, weight func(int) auraImportance) []bool {
 	for i := range order {
 		order[i] = i
 	}
-	sort.SliceStable(order, func(i, j int) bool { return auraBetter(weight(order[i]), weight(order[j])) })
+	sort.SliceStable(order, func(i, j int) bool {
+		a, b := weight(order[i]), weight(order[j])
+		if a != b || reserved == nil {
+			return auraBetter(a, b)
+		}
+		return reserved[order[i]] && !reserved[order[j]]
+	})
 	keep := make([]bool, n)
 	for _, i := range order[:cap] {
 		keep[i] = true
@@ -108,7 +119,32 @@ func clipAuraSpells(v object, cap int) bool {
 			weights[s] = addAuraWeight(weights[s], auraWeight(row))
 		}
 	}
-	keep := auraSelection(len(spells), cap, func(i int) auraImportance { return weights[i] })
+	// Reserve a configured consumable cell's (id, BUFF) entry: it ranks with
+	// the best entry sharing its ID and ahead of it on ties, so whenever any
+	// entry with that ID survives, the BUFF survives too and the cell keeps its
+	// label. If none survives, the cell is marked with droppedSpellId below; a
+	// cell is never left in the "not configured" shape (null spell, no marker).
+	reserved := make([]bool, len(spells))
+	for _, c := range v["consumables"].([]any) {
+		if s, ok := c.(object)["spell"].(int); ok {
+			reserved[s] = true
+		}
+	}
+	best := map[any]auraImportance{}
+	for i, s := range spells {
+		id := s.([]any)[0]
+		if b, ok := best[id]; !ok || auraBetter(weights[i], b) {
+			best[id] = weights[i]
+		}
+	}
+	rank := make([]auraImportance, len(spells))
+	for i, s := range spells {
+		rank[i] = weights[i]
+		if reserved[i] {
+			rank[i] = best[s.([]any)[0]]
+		}
+	}
+	keep := auraReservedSelection(len(spells), cap, reserved, func(i int) auraImportance { return rank[i] })
 	if keep == nil {
 		return false
 	}
@@ -142,7 +178,8 @@ func clipAuraSpells(v object, cap int) bool {
 				cell["spell"] = s
 			} else {
 				// droppedSpellId names only a truly dropped ID, never one
-				// that survives as another aura type (e.g. a DEBUFF).
+				// that survives as another aura type (e.g. a DEBUFF). The
+				// reservation above makes that case unreachable for a cell.
 				if id := spells[old].([]any)[0]; !retainedIDs[id] {
 					cell["droppedSpellId"] = id
 				}

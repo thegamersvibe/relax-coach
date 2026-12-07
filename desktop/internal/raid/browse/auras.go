@@ -204,6 +204,17 @@ func (w Auras) fight(n Night, f model.Fight) (object, error) {
 			pullBuffs[r.SpellID] = pullBuffs[r.SpellID] || r.Ticked
 		}
 	}
+	// Friendliness is decided once per unit, not per event: a unit is excluded
+	// as REACTION_FRIENDLY (0x10, e.g. an escort) only when every one of its aura
+	// events in the fight carries 0x10. One hostile or zero (unknown) flag event
+	// keeps the creature fallback for the whole fight, so a charmed or
+	// mind-controlled creature's debuff uptime is not split by reaction flips.
+	unfriendly := map[string]bool{}
+	for _, e := range events {
+		if e.Kind != model.CombatantInfo && e.Dst.Flags&0x10 == 0 {
+			unfriendly[e.Dst.ID] = true
+		}
+	}
 	for _, e := range events {
 		if e.Kind == model.CombatantInfo {
 			if members[e.Info.PlayerID] {
@@ -215,9 +226,7 @@ func (w Auras) fight(n Night, f model.Fight) (object, error) {
 			}
 			continue
 		}
-		// REACTION_FRIENDLY (0x10) marks an escort or other friendly NPC; zero
-		// (unknown) flags keep the creature fallback.
-		enemy := !members[e.Dst.ID] && !unowned[e.Dst.ID] && f.Owners[e.Dst.ID] == "" && e.Dst.OwnerID == "" && e.Dst.Flags&0x10 == 0 && (strings.HasPrefix(e.Dst.ID, "Creature-") || strings.HasPrefix(e.Dst.ID, "Vehicle-"))
+		enemy := !members[e.Dst.ID] && !unowned[e.Dst.ID] && f.Owners[e.Dst.ID] == "" && e.Dst.OwnerID == "" && unfriendly[e.Dst.ID] && (strings.HasPrefix(e.Dst.ID, "Creature-") || strings.HasPrefix(e.Dst.ID, "Vehicle-"))
 		if !members[e.Dst.ID] && !(enemy && e.AuraType == "DEBUFF") {
 			continue
 		}

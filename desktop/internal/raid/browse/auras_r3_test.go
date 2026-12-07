@@ -126,62 +126,6 @@ func TestAurasPostFightBuffIsNotCoverage(t *testing.T) {
 	}
 }
 
-// droppedSpellId names only an ID with no retained spell entry. The writer
-// count clip and the byte fitter both go through clipAuraSpells.
-func TestAurasDroppedIDNotSetWhenIDSurvivesAsDebuff(t *testing.T) {
-	n, f := auraBudgetFight([]int{0}, []int{2000}, 1) // DEBUFF ids 1..2000
-	w, err := NewAuras(AuraConfig{Consumables: []AuraSpell{
-		{SpellID: 1, Name: "Synthetic shared-id flask", Category: "flask", Evidence: "Synthetic", Ticked: true},
-	}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, err := w.Write(n, []model.Fight{f})
-	if err != nil || len(out) != 1 {
-		t.Fatal("writer", err)
-	}
-	v := out[0].Value
-	retained := false
-	for _, s := range v["spells"].([]any) {
-		retained = retained || (s.([]any)[0] == int64(1) && s.([]any)[2] == "DEBUFF")
-	}
-	if v["truncated"] != true || !retained {
-		t.Fatalf("fixture: truncated=%v (1,DEBUFF) retained=%v", v["truncated"], retained)
-	}
-	for _, raw := range v["consumables"].([]any) {
-		cell := raw.(object)
-		if cell["droppedSpellId"] != nil {
-			t.Fatalf("droppedSpellId=%v while (1,DEBUFF) is retained: %v", cell["droppedSpellId"], cell)
-		}
-		if cell["category"] == "flask" && (cell["spell"] != nil || cell["state"] != "unknown") {
-			t.Fatal("dropped BUFF cell not reset", cell)
-		}
-	}
-
-	// Byte-fit path: the same function with a smaller cap.
-	row := object{"spell": 1, "uptimeMs": int64(5), "applications": 1, "maxStacks": int64(1), "openAtStart": false, "intervals": []any{int64(0), int64(5)}}
-	value := object{
-		"spells":  []any{[]any{int64(1), "Synthetic Flask", "BUFF"}, []any{int64(1), "Synthetic Sunder", "DEBUFF"}, []any{int64(2), "Synthetic Elixir", "BUFF"}},
-		"players": []any{object{"player": 0, "auras": []any{}}},
-		"enemies": []any{object{"name": "Synthetic Enemy", "auras": []any{row}}},
-		"consumables": []any{
-			object{"player": 0, "category": "flask", "spell": 0, "state": "none"},
-			object{"player": 0, "category": "elixir", "spell": 2, "state": "none"},
-		},
-		"raidBuffs": []any{},
-	}
-	if !clipAuraSpells(value, 1) {
-		t.Fatal("spell clip did not run")
-	}
-	cells := value["consumables"].([]any)
-	if got := cells[0].(object)["droppedSpellId"]; got != nil {
-		t.Fatalf("byte path: droppedSpellId=%v while (1,DEBUFF) is retained", got)
-	}
-	if got := cells[1].(object)["droppedSpellId"]; got != int64(2) {
-		t.Fatalf("byte path: truly dropped id 2 not marked: %v", cells[1])
-	}
-}
-
 // Config keys are case-sensitive: a variant-case key is refused, never folded
 // into a field where it could flip an officer's explicit tick.
 func TestAurasConfigVariantCaseKeysRefused(t *testing.T) {
