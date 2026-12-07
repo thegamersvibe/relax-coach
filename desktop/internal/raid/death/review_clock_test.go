@@ -12,14 +12,20 @@ import (
 )
 
 var (
-	secV     = modeltest.Player("Vela-Fern-PvP-EU")
-	secA     = modeltest.Player("Aster-Fern-PvP-EU")
-	secB     = modeltest.Player("Beryl-Fern-PvP-EU")
-	secH     = modeltest.Player("Hedra-Fern-PvP-EU")
-	secO     = modeltest.Player("Orin-Fern-PvP-EU")
+	secV     = secondReviewMember("Vela-Fern-PvP-EU")
+	secA     = secondReviewMember("Aster-Fern-PvP-EU")
+	secB     = secondReviewMember("Beryl-Fern-PvP-EU")
+	secH     = secondReviewMember("Hedra-Fern-PvP-EU")
+	secO     = secondReviewMember("Orin-Fern-PvP-EU")
 	secBoss  = modeltest.Creature("Synthetic second-review boss", 771)
 	secBoss2 = modeltest.Creature("Synthetic second-review boss two", 772)
 )
+
+func secondReviewMember(name string) model.Actor {
+	a := modeltest.Player(name)
+	a.Flags = 0x514
+	return a
+}
 
 func secHit(at int64, src, dst model.Actor) model.Event {
 	return modeltest.At(at).Src(src).Dst(dst).Spell(883, "Synthetic probe ability").Damage(1, -1).Build()
@@ -52,7 +58,7 @@ func secConfigs(t *testing.T) []struct {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if loaded.Scoring.Version != "1.5.0" || loaded.Scoring.Death.PulledAggroMs != 10000 {
+	if loaded.Scoring.Version != "1.6.0" || loaded.Scoring.Death.PulledAggroMs != 10000 {
 		t.Fatal("wrong shipped cfg")
 	}
 	gap, summary := int64(4000), int64(10000)

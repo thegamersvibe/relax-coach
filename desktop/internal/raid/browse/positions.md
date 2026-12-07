@@ -30,8 +30,9 @@ synthetic 60-track movement on that fixture (40 players and 20 foes).
   are not mislabeled enemies. Missing coordinates, blank InfoUnit and (0,0)
   are absent. Keep the earliest 2,000 deaths linked to retained player tracks.
 - A pet is a unit the engine resolved to a player owner (`Owners`), a unit with
-  pet-type evidence but no known owner (`Unowned`), or a `Pet-` GUID. A unit
-  owned or summoned by an NPC is an NPC: it is an enemy and uses the enemy cap.
+  pet-type evidence but no known owner (`Unowned`), or a `Pet-` GUID. An NPC
+  owner or summoner alone is no pet evidence: without `Unowned` evidence or boss
+  precedence, such a unit is an enemy and uses the enemy cap.
 - Steps and total points are each capped at 1,048,576 before repeated sample
   allocation. Overlong timelines retain the earliest prefix: a late-only track
   beyond that prefix is unrepresentable, never shifted to an invented time.

@@ -133,7 +133,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		f.ObservedGroupSize = observedGroupSize(*f)
 		fact := collectFightFacts(*f)
 		owners := p.stream.owners(runs, actors)
-		owners.project(f, fact.touched, owners.resolved())
+		owners.project(f, fact.touched, owners.resolved(), fact.members)
 		selectBosses(f, p)
 		d := indexDetail(*f, p)
 		fact.selected = p.DetailsFor != nil && p.DetailsFor(*f)

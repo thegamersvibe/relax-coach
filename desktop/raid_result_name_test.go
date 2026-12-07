@@ -58,6 +58,7 @@ func TestRaidNightFileRetainsOpeningZoneName(t *testing.T) {
 					fixture.Write(&raw, at, 3, "COMBAT_LOG_VERSION", fixture.Number(22), fixture.Field("ADVANCED_LOG_ENABLED"), fixture.Number(1), fixture.Field("BUILD_VERSION"), fixture.Text("1.2.3.456"), fixture.Field("PROJECT_ID"), fixture.Number(99))
 				case "boss":
 					fixture.Write(&raw, at, 3, "ENCOUNTER_START", fixture.Number(42), fixture.Text("Training Colossus"), fixture.Number(1), fixture.Number(10), fixture.Number(current))
+					fixture.Write(&raw, at.Add(time.Second), 3, "SPELL_CAST_SUCCESS", raidFixtureMemberCast()...)
 					at = at.Add(time.Minute)
 					fixture.Write(&raw, at, 3, "ENCOUNTER_END", fixture.Number(42), fixture.Text("Training Colossus"), fixture.Number(1), fixture.Number(10), fixture.Number(1), fixture.Number(60000))
 				}

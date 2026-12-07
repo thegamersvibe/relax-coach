@@ -25,6 +25,13 @@ type playerTotals struct {
 	metrics [3]metric
 	deaths  int
 	active  any
+	// Shield absorbs credited to this row as the shield's caster. Filled only
+	// behind Input.IncludeAbsorbs; never part of healing or the raid series.
+	absorbs absorbTotals
+}
+type absorbTotals struct {
+	total     int64
+	abilities map[abilityKey]*ability
 }
 
 var metricNames = []string{"damage", "healing", "damageTaken"}
@@ -77,6 +84,83 @@ func add(row *playerTotals, k int, e model.Event, amount, at, raidMs, playerMs i
 		a.over.V += max(int64(0), e.Overheal.V)
 	}
 }
+
+// addAbsorb credits one SPELL_ABSORBED line to the shield caster's row, keyed
+// by the shield spell (ExtraSpellID), not the attacking spell. A line without
+// a shield id and one with shield id 0 share one row: spellId 0, "Unknown".
+// So does a shield id the reader's spellId range cannot hold (negative or
+// above 2^53-1): the amount is still credited, the pack is never refused.
+func addAbsorb(row *playerTotals, e model.Event, amount int64, names map[int64]string) {
+	m := &row.absorbs
+	if m.abilities == nil {
+		m.abilities = map[abilityKey]*ability{}
+	}
+	m.total += amount
+	key := abilityKey{name: "Unknown"}
+	if e.ExtraSpellID.Present && e.ExtraSpellID.V > 0 && e.ExtraSpellID.V <= maxSafe {
+		key.id = e.ExtraSpellID.V
+		key.name = names[key.id]
+		if key.name == "" {
+			key.name = fmt.Sprintf("Spell %d", key.id)
+		}
+	}
+	a := m.abilities[key]
+	if a == nil {
+		a = &ability{key: key}
+		m.abilities[key] = a
+	}
+	a.total += amount
+	a.hits++
+	if e.Crit {
+		a.crits++
+	}
+	a.maximum = max(a.maximum, amount)
+}
+
+// absorbAbilityRows uses the same ordering and top-20-plus-Other folding as the
+// healing ability list. Every row carries kind "absorb".
+func absorbAbilityRows(m absorbTotals) []any {
+	ordered := []*ability{}
+	for _, a := range m.abilities {
+		ordered = append(ordered, a)
+	}
+	sortAbilities(ordered)
+	const limit = 20
+	if len(ordered) > limit {
+		other := &ability{key: abilityKey{name: "Other"}}
+		for _, a := range ordered[limit:] {
+			other.total += a.total
+			other.hits += a.hits
+			other.crits += a.crits
+			other.maximum = max(other.maximum, a.maximum)
+		}
+		ordered = append(ordered[:limit], other)
+	}
+	list := []any{}
+	for i, a := range ordered {
+		var id any = a.key.id
+		if i == limit {
+			id = nil
+		}
+		list = append(list, object{"spellId": id, "name": a.key.name, "total": a.total, "hits": a.hits, "crits": a.crits, "max": a.maximum, "kind": "absorb"})
+	}
+	return list
+}
+func sortAbilities(ordered []*ability) {
+	sort.Slice(ordered, func(i, j int) bool {
+		a, b := ordered[i], ordered[j]
+		if a.total != b.total {
+			return a.total > b.total
+		}
+		if a.key.id != b.key.id {
+			return a.key.id < b.key.id
+		}
+		if a.key.name != b.key.name {
+			return a.key.name < b.key.name
+		}
+		return a.key.source < b.key.source
+	})
+}
 func playerObject(p *playerTotals) object {
 	series, abilities := object{}, object{}
 	row := object{"player": p.player, "deaths": p.deaths, "activeMs": p.active, "series": series, "abilities": abilities}
@@ -99,19 +183,7 @@ func playerObject(p *playerTotals) object {
 				over.Present = over.Present && a.over.Present
 			}
 		}
-		sort.Slice(ordered, func(i, j int) bool {
-			a, b := ordered[i], ordered[j]
-			if a.total != b.total {
-				return a.total > b.total
-			}
-			if a.key.id != b.key.id {
-				return a.key.id < b.key.id
-			}
-			if a.key.name != b.key.name {
-				return a.key.name < b.key.name
-			}
-			return a.key.source < b.key.source
-		})
+		sortAbilities(ordered)
 		limit := 20
 		if k == 2 {
 			limit = 10

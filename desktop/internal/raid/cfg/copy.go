@@ -70,6 +70,10 @@ func (c *Config) clone() Config {
 	s.Healer.LowHealthFraction = copyPointer(s.Healer.LowHealthFraction)
 	s.Death.LostBossGapMs = copyPointer(s.Death.LostBossGapMs)
 	s.Death.SummaryWindowMs = copyPointer(s.Death.SummaryWindowMs)
+	s.CoreParts = maps.Clone(s.CoreParts)
+	for role, parts := range s.CoreParts {
+		s.CoreParts[role] = slices.Clone(parts)
+	}
 	s.MeasureWeights = maps.Clone(s.MeasureWeights)
 	for part, w := range s.MeasureWeights {
 		s.MeasureWeights[part] = maps.Clone(w)

@@ -26,7 +26,7 @@ func TestPlayerGUIDNeverOwnedOrUnowned(t *testing.T) {
 					e.Src = bram
 					e.Dst = a
 				}
-				es = append(es[:4], append([]model.Event{e}, es[4:]...)...)
+				es = append(es[:4], append([]model.Event{modeltest.At(1004).Info(model.Combatant{PlayerID: a.ID}).Build(), e}, es[4:]...)...)
 				f := only(t, build(t, es, params())).Fights[0]
 				for _, id := range f.Unowned {
 					if id == a.ID {
@@ -55,6 +55,7 @@ func TestCharmedFriendlyDamageExcluded(t *testing.T) {
 		friendly.Flags = 0x512
 		es := boss(7, 1000)
 		es = append(es[:4], append([]model.Event{
+			modeltest.At(1004).Info(model.Combatant{PlayerID: a.ID}).Build(),
 			modeltest.At(1010).Src(a).Dst(friendly).Damage(11, -1).Build(),
 			modeltest.At(1011).Src(a).Dst(giant).Damage(17, -1).Build(),
 		}, es[4:]...)...)
