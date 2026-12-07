@@ -319,6 +319,7 @@ func TestHostedBaselineOfflineAndHangingSiteUseTheCache(t *testing.T) {
 }
 
 func TestHostedBaselineNotLinkedMakesNoRequest(t *testing.T) {
+	logs := captureLog(t)
 	dir, good := goodCache(t)
 	site := newHostedSite(t, serveSnapshot(good, hostedTag(good)))
 	if status := refreshHostedBaseline(context.Background(), hostedClient(t, site.URL, false), dir, time.Second); status != "" {
@@ -326,6 +327,9 @@ func TestHostedBaselineNotLinkedMakesNoRequest(t *testing.T) {
 	}
 	if site.hits.Load() != 0 {
 		t.Fatalf("an unlinked app sent %d requests", site.hits.Load())
+	}
+	if logs.Len() != 0 {
+		t.Fatalf("an unlinked app has nothing to report: %q", logs.String())
 	}
 }
 
