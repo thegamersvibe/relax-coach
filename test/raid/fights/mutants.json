@@ -79,6 +79,12 @@
   },
   {
     "file": "desktop/internal/raid/fights/timeline.go",
+    "old": "/float64(total) >= p.TankMinBossSwingShare",
+    "new": "/float64(total) > p.TankMinBossSwingShare",
+    "killed_by": "TestTankLandedSwingShareBoundaryDungeon"
+  },
+  {
+    "file": "desktop/internal/raid/fights/timeline.go",
     "old": "e.Amount.V-over",
     "new": "e.Amount.V",
     "killed_by": "TestBossUnitsRolesAndEffectiveTotals"
