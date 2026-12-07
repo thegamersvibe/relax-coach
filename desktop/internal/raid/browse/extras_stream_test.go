@@ -34,7 +34,7 @@ func streamNight(t *testing.T, pad int) Input {
 	if err != nil {
 		t.Fatal(err)
 	}
-	in := Input{Result: result.Input{Kind: model.RunRaid, ConfigVersion: c.Scoring.Version, InstanceName: "Synthetic Practice Citadel", InstanceID: model.Some(99)}, Engine: "1.9.3", AdvancedLogging: true, DeathWindowMs: c.Scoring.Death.WindowMs}
+	in := Input{Config: c.Snapshot(), Result: result.Input{Kind: model.RunRaid, ConfigVersion: c.Scoring.Version, InstanceName: "Synthetic Practice Citadel", InstanceID: model.Some(99)}, Engine: "1.9.3", AdvancedLogging: true, DeathWindowMs: c.Scoring.Death.WindowMs}
 	for i := 0; i < 10; i++ {
 		in.Result.Roster = append(in.Result.Roster, mt.Player(fmt.Sprintf("Synthetic-%02d", i+1)))
 	}
@@ -232,9 +232,10 @@ func replayed(in Input) Input {
 // TestExtrasPackBytesPinned pins the exact pack bytes (manifest, every part's
 // JSON and gzip, and part order) for each extra alone and for all three
 // together, on the R10 golden night and the 16-fight stream night, from the
-// retained-fight and the replayed (LoadFight) paths. The digests were generated
-// on the whole-night writer API (7f6fd3b) and must stay identical when the
-// writers run one fight at a time. Regenerate only with
+// retained-fight and the replayed (LoadFight) paths. The extras parts are
+// byte-identical to the whole-night writer API's output (7f6fd3b); the base
+// pack parts were regenerated when main changed them (measured activeMs and
+// the raid tank rule's role). Regenerate only with
 // BROWSE_EXTRAS_STREAM_UPDATE=1 and a reviewed reason.
 func TestExtrasPackBytesPinned(t *testing.T) {
 	r10, night := goldenInput(t), streamNight(t, 0)
