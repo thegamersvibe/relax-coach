@@ -183,6 +183,27 @@ func TestTwoBossUnitsEndAtLastDeath(t *testing.T) {
 	}
 }
 
+// The same with the later-dying unit listed first (fights.Build sorts
+// BossUnits by id, so either order occurs): the kill still ends at the later
+// death line, 9100, never at the last-listed unit's earlier one.
+func TestTwoBossUnitsLaterDeathListedFirst(t *testing.T) {
+	in, p := killInput(t, 18000, 1)
+	f := &in.Result.Fights[0]
+	twin := mt.Creature("Practice Twin", 46)
+	f.BossUnits = append([]string{twin.ID}, f.BossUnits...)
+	f.Events = append(f.Events[:len(f.Events)-1],
+		mt.At(19000).Src(p).Dst(twin).Damage(70, -1).Build(),
+		mt.At(19100).Dst(twin).Died(0).Build(),
+		f.Events[len(f.Events)-1])
+	got := FightTimeMs(*f)
+	if got == nil {
+		t.Fatal("two-unit fight time missing, want 9100")
+	}
+	if *got != 9100 {
+		t.Fatalf("two-unit fight time %d, want 9100 (death lines %v)", *got, deathLines(*f))
+	}
+}
+
 // gythRend is a synthetic encounter 3063: Gyth (NPC 10339) dies first, then
 // Rend (NPC 10429). The boss-unit heuristic picked only the first boss.
 func gythRend(t *testing.T, rendDies bool) model.Fight {
@@ -241,6 +262,32 @@ func TestGythRendSplitAtGythDeathLine(t *testing.T) {
 	_, slice := parsedFight(t, in)
 	if row := rowsByPlayer(t, slice)[float64(0)]; row["damage"] != float64(373) {
 		t.Fatalf("fight slice must equal the two views: %v", row["damage"])
+	}
+}
+
+// A death line counts only after the previous configured boss's: with Rend's
+// death logged before Gyth's there is no Rend death line after Gyth's, so the
+// encounter is neither split nor cut (no backwards cut [3 1]).
+func TestGythRendOutOfOrderDeathsStayWhole(t *testing.T) {
+	p := mt.Player("Dara-Fen")
+	gyth, rend := mt.Creature("Practice Drake", 10339), mt.Creature("Practice Warchief", 10429)
+	f := model.Fight{ID: strings.Repeat("d", 64), Boss: true, Name: "Practice Warchief", EncounterID: 3063, GroupSize: 10, StartMs: 10000, EndMs: 40000, DurationMs: model.Some(30000), Success: model.Some(1), Players: []model.Actor{p}, BossUnits: []string{gyth.ID}}
+	f.Events = []model.Event{
+		mt.At(11000).Src(p).Dst(rend).Damage(100, -1).Build(),
+		mt.At(12000).Dst(rend).Died(0).Build(),
+		mt.At(13000).Src(p).Dst(gyth).Damage(50, -1).Build(),
+		mt.At(27000).Dst(gyth).Died(0).Build(),
+		mt.At(31000).Src(p).Dst(gyth).Damage(7, -1).Build(),
+	}
+	if cuts := deathLines(f); cuts != nil {
+		t.Fatalf("death lines %v, want none", cuts)
+	}
+	segs := Segments(f)
+	if len(segs) != 1 || segs[0].NPC != 0 || segs[0].Damage[p.ID] != 157 {
+		t.Fatalf("whole fight expected: %+v", segs)
+	}
+	if got := FightTimeMs(f); got == nil || *got != 30000 {
+		t.Fatalf("fight time %v, want 30000", got)
 	}
 }
 
