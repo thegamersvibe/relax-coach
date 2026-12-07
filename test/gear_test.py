@@ -84,7 +84,8 @@ def equipped_rows(level, fac='Alliance', spec='protection'):
     return [(iid, GQ_SLOT[inv], 1, 60, SCORE[inv], fac, spec) for inv, iid in SNAPSHOT.items()]
 
 
-def client(level, rows, facts, layout='packed', zone="Un'Goro Crater", equipped=SNAPSHOT, malformed=0, fdj=None):
+def client(level, rows, facts, layout='packed', zone="Un'Goro Crater", equipped=SNAPSHOT, malformed=0, fdj=None,
+           early=None, early_facts=None):
     L = lupa.LuaRuntime(unpack_returned_tuples=True)
     L.execute(MOCK)
     G = L.globals()
@@ -99,13 +100,17 @@ def client(level, rows, facts, layout='packed', zone="Un'Goro Crater", equipped=
         'warriorPicks = %s' % array(rows)
     if layout == 'neither':
         data = 'warriorSomethingNew = {}'
+    if early:  # (layout, rows): the class's level 1-9 table, packed (shipped) or the old row array
+        data += ', warriorEarly1to9Packed = %s' % packed(early[1]) if early[0] == 'packed' else \
+            ', warriorEarly1to9 = %s' % array(early[1])
+        data += ', warriorEarly1to9Facts = %s' % facts_lua(early_facts or {})
     L.execute('GearQuest = { Data = { %s, warriorItemFacts = %s } }' % (data, facts_lua(facts)))
     L.execute('SPEC_GQ = "protection"; GearQuest.Spec = { GetDisplaySpec = function() return SPEC_GQ end,'
               ' GetDefaultSpec = function() return "arms" end,'
               ' GetOptions = function() return {{id="arms"},{id="fury"},{id="protection"}} end }')
     for inv, iid in SNAPSHOT.items():
         G.LOCS[iid] = SLOT_LOC[inv]
-    for (iid, slot, *_rest) in rows:
+    for (iid, slot, *_rest) in rows + list(early[1] if early else []):
         if not G.LOCS[iid]:
             G.LOCS[iid] = SLOT_LOC[next(i for i, s in GQ_SLOT.items() if s == slot)]
     if fdj:
@@ -512,6 +517,31 @@ _, _, _, c = client(51, rows, FACTS, zone="Un'Goro Crater")
 for inv, iid, what in ((6, AW, 'Waist 2.06%'), (15, AB, 'Back 1.04%')):
     b = c.gear.slots[inv].best
     check(not (b and b.id == iid), f'Alcaz Prison {what} hidden under the dungeon bar ({b and b.name})')
+
+print('== level 1-9 picks: GearQuest ships <class>Early1to9Packed')
+# Synthetic level-5 warrior: the 10+ table only holds the equipped sword; the better level-1-9 sword is in the
+# early table, sold in the player's own zone. Both the shipped packed key and the old array key must be read.
+LOW = {16: 900601, 5: 900602}
+EARLY_SWORD, EARLY_OTHER = 900603, 900604
+EARLY_FACTS = {EARLY_SWORD: dict(name="Synthetic Early Blade", reqLevel=3, sourceType="vendor", npc="Synthetic Smith",
+                                 zone="Elwynn Forest", instructions="Bought from Synthetic Smith."),
+               EARLY_OTHER: dict(name="Synthetic Other Blade", reqLevel=3, sourceType="vendor", npc="Synthetic Smith",
+                                 zone="Elwynn Forest", instructions="Bought from Synthetic Smith.")}
+LOW_FACTS = dict(FACTS)
+for inv, iid in LOW.items():
+    LOW_FACTS[iid] = dict(name="Low equipped %d" % inv, reqLevel=1, sourceType="world_drop", zone="Elwynn Forest",
+                          instructions="Synthetic equipped item.")
+low_rows = [(iid, GQ_SLOT[inv], 1, 60, 10.0, 'Alliance', 'protection') for inv, iid in LOW.items()]
+early_rows = [(EARLY_SWORD, 'MainHand', 1, 9, 30.0, 'Alliance', 'protection'),
+              (EARLY_SWORD, 'MainHand', 1, 9, 30.0, 'Horde', 'protection'),
+              (EARLY_OTHER, 'MainHand', 1, 9, 90.0, 'Alliance', 'arms')]  # another spec: never this player's pick
+for lay in ('packed', 'array'):
+    _, _, _, c = client(5, low_rows, LOW_FACTS, zone='Elwynn Forest', equipped=LOW,
+                        early=(lay, early_rows), early_facts=EARLY_FACTS)
+    b = c.gear.slots[16].best
+    check(c.gear.status == 'ok' and b and b.id == EARLY_SWORD,
+          f'level 5: main-hand pick from the {lay} 1-9 table ({c.gear.status}, {b and b.name})')
+    check(c.gear.rows == len(LOW) + 1, f'{lay} 1-9 rows counted for this spec and faction only ({c.gear.rows})')
 
 print()
 print(f'{len(fails)} failed' if fails else 'ALL PASS')

@@ -56,6 +56,8 @@ MUTANTS = [
      '    -- packed first: an old or stub array beside it must not hide the real data\n', '    if type(D[p .. "Picks"]) == "table" then return { D[p .. "Picks"], D[p .. "Early1to9"] }, factTables, "array", 0 end\n'),
     ('extras index unchecked', 'addon/ForeverCoach/Gear.lua',
      'and (ex == 0 or (type(packed.extras) == "table" and packed.extras[ex] ~= nil))', 'and true'),
+    ('packed 1-9 picks ignored', 'addon/ForeverCoach/Gear.lua',
+     'G.Unpack(D[p .. "Early1to9Packed"], faction, spec)', 'nil'),
     ('display clamp removed', 'addon/ForeverCoach/Gear.lua',
      '    if n > 100 then return ">100%" end\n', ''),
     ('off-route dungeon uses the off-route bar', 'addon/ForeverCoach/Gear.lua',
