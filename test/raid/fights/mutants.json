@@ -919,8 +919,8 @@
   },
   {
     "file": "desktop/internal/raid/fights/actors.go",
-    "old": "if !maps.Equal(old, f.Owners) || !slices.EqualFunc(oldPlayers, f.Players, func(a, b model.Actor) bool { return a.ID == b.ID }) {",
-    "new": "if (!maps.Equal(old, f.Owners) || !slices.EqualFunc(oldPlayers, f.Players, func(a, b model.Actor) bool { return a.ID == b.ID })) && false {",
+    "old": "if unownedMoved || !maps.Equal(old, f.Owners) || !slices.EqualFunc(oldPlayers, f.Players, func(a, b model.Actor) bool { return a.ID == b.ID }) {",
+    "new": "if (unownedMoved || !maps.Equal(old, f.Owners) || !slices.EqualFunc(oldPlayers, f.Players, func(a, b model.Actor) bool { return a.ID == b.ID })) && false {",
     "killed_by": "TestLateOwnershipAcrossClosedFights"
   },
   {
@@ -1126,5 +1126,41 @@
     "old": "\trefuseShareTanks(f, d.shareTanks, p)\n}",
     "new": "\t_ = d.shareTanks\n}",
     "killed_by": "TestMeasuredTankUnknownSpecNeedsTankClass"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "ResolveClasses(f, owners.classCasts(), owners.prepParams(p))",
+    "new": "ResolveClasses(f, owners.classCasts(), p)",
+    "killed_by": "TestPrepClassForDecidesShareTank"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "s.prepClass = p.PrepClassFor(*r)",
+    "new": "_ = p.PrepClassFor(*r)",
+    "killed_by": "TestPrepClassForDecidesShareTank"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "r.ClassDisagreements = ResolveRunClasses(r.Fights, r.ClassCasts, s.prepParams(p))",
+    "new": "r.ClassDisagreements = ResolveRunClasses(r.Fights, r.ClassCasts, p)",
+    "killed_by": "TestPrepClassForDecidesNightVote"
+  },
+  {
+    "file": "desktop/internal/raid/fights/timeline.go",
+    "old": " && !unowned[e.Src.ID]",
+    "new": "",
+    "killed_by": "TestUnownedGuardianMeleeIsNotTankEvidence"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": " && !slices.Contains(f.Unowned, pair[0])",
+    "new": "",
+    "killed_by": "TestUnownedGuardianMeleeIsNotTankEvidence"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "unownedMoved := fact.selected && !slices.Equal(oldUnowned, f.Unowned)",
+    "new": "unownedMoved := false && !slices.Equal(oldUnowned, f.Unowned)",
+    "killed_by": "TestUnownedGuardianMeleeIsNotTankEvidence"
   }
 ]
