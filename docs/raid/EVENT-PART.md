@@ -150,9 +150,14 @@ a note.
 - Per part: the seam's limits, 1 MiB gzip and 4 MiB JSON (`sliceBytes`,
   `extraJSONBytes`). A part over either makes the fight a `partBytes` note.
 - Per fight: 4 MiB gzip over all its parts (`eventFightBytes`). Over it, the
-  fight is a `fightBytes` note. (A fight that would need more than 1,000 parts,
-  the seam's seq range, is also a `fightBytes` note; at 25,000 rows per part it
-  is far over 4 MiB first.)
+  fight is a `fightBytes` note.
+- Per fight, counts (the site reader, wow-forever-hub#26, refuses a fight over
+  any of these before it parses or renders it; the same numbers are in its
+  `eventsLimits.ts`): at most 400,000 rows (`eventFightRows`) in at most 16
+  parts (`eventFightParts`, 16 x 25,000), and header lists of at most 4,096
+  `units` (`eventUnits`), 4,096 `spells` (`eventSpells`), 16 `missTypes`
+  (`eventMissTypes`) and 64 `bossDeaths` (`eventBossDeaths`). A fight over one
+  is a `fightBytes` note (no new reason); its tables are never cut down.
 - Per night, two budgets charged the same way: bosses within 20 MiB gzip
   (`eventBossBytes`), trash within 40 MiB gzip (`eventTrashBytes`, W10c). Each
   kind is charged in night order with its own total; bosses never touch the

@@ -26,6 +26,12 @@ type budgets struct {
 	EventPartRows                                                              int   `json:"eventPartRows"`   // P0: rows per numbered event part
 	EventFightBytes                                                            int   `json:"eventFightBytes"` // P0: event parts per fight, gzip
 	EventBossBytes                                                             int   `json:"eventBossBytes"`  // P0: boss event parts per night, gzip
+	EventFightRows                                                             int   `json:"eventFightRows"`  // events: rows per fight, all parts
+	EventFightParts                                                            int   `json:"eventFightParts"` // events: numbered parts per fight
+	EventUnits                                                                 int   `json:"eventUnits"`      // events: header units per fight
+	EventSpells                                                                int   `json:"eventSpells"`     // events: header spells per fight
+	EventMissTypes                                                             int   `json:"eventMissTypes"`  // events: header miss words per fight
+	EventBossDeaths                                                            int   `json:"eventBossDeaths"` // events: header boss deaths per fight
 }
 
 var limits = func() (v budgets) {

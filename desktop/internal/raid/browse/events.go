@@ -15,7 +15,9 @@ import (
 // Events are never truncated. A fight's rows are split into parts of at most
 // PartEvents rows (x/events/<fightId>/000.json.gz, 001, ...). A fight whose
 // events cannot be stored whole (a part over the seam's per-part limits, the
-// fight over FightGzipBytes, or a fight over its night budget) gets one note
+// fight over FightGzipBytes or over a per-fight cap in limits.json: rows,
+// parts, units, spells, miss words, boss deaths; or a fight over its night
+// budget) gets one note
 // object instead (seq 0, "omitted" set, no rows); the fight and its base slice
 // stay. Bosses and trash have separate night budgets, charged the same way:
 // in night order, a fight is kept while its kind's total stays within the
@@ -200,8 +202,8 @@ func EventFightParts(night Night, f model.Fight, caps EventCaps) (EventFight, er
 		return note("invalidText")
 	}
 	parts := max(1, (b.total+caps.Rows-1)/caps.Rows)
-	if parts > maxExtraSeq+1 {
-		return note("fightBytes") // unreachable at 25,000 rows: it would be far over 4 MiB
+	if !b.withinFightCaps(parts) {
+		return note("fightBytes")
 	}
 	out := EventFight{Rows: b.total}
 	for seq := 0; seq < parts; seq++ {
@@ -222,6 +224,17 @@ func EventFightParts(night Night, f model.Fight, caps EventCaps) (EventFight, er
 		out.Objects = append(out.Objects, ExtraObject{FightID: f.ID, Seq: seq, Value: value})
 	}
 	return out, nil
+}
+
+// withinFightCaps applies the per-fight caps the site reader shares
+// (limits.json; the site's eventsLimits.ts): total rows and parts, and the
+// length of every header list. A fight over one is noted whole (fightBytes),
+// never cut down. TestEventFightCapsAsRuled keeps the parts cap within the
+// seam's 000..999.
+func (b *eventBuilder) withinFightCaps(parts int) bool {
+	return b.total <= limits.EventFightRows && parts <= limits.EventFightParts &&
+		len(b.units) <= limits.EventUnits && len(b.spells) <= limits.EventSpells &&
+		len(b.missTypes) <= limits.EventMissTypes && len(b.header["bossDeaths"].([]any)) <= limits.EventBossDeaths
 }
 
 // EventPartSize returns the canonical JSON and gzip sizes the pack would store:
