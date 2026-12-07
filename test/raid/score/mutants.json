@@ -1204,5 +1204,54 @@
     "new": "if e.TimeMs > end || root(e.Src.ID) != id {",
     "killed_by": "TestForeverDeathSearchLowerBound",
     "rule": "Forever: compared_total_lower_bound_removed"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "counts[\"compared_absorbs_excluded\"] = absorbs",
+    "new": "counts[\"compared_absorbs_excluded\"] = absorbs - absorbs",
+    "killed_by": "TestForeverHealerAbsorbsExcludedRoleIncluded",
+    "rule": "12c: external absorb evidence dropped"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "root(e.Caster.ID) == id",
+    "new": "root(e.Src.ID) == id",
+    "killed_by": "TestForeverHealerAbsorbsExcludedRoleIncluded",
+    "rule": "12c: absorb evidence credits the attacker, not the caster"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "root(e.Caster.ID) == id",
+    "new": "e.Caster.ID == id",
+    "killed_by": "TestForeverHealerAbsorbsExcludedRoleIncluded",
+    "rule": "12c: pet shield not folded into owner"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "e.Kind == model.Absorb && e.TimeMs >= f.StartMs",
+    "new": "e.Kind == model.Absorb",
+    "killed_by": "TestForeverHealerAbsorbsExcludedRoleIncluded",
+    "rule": "12c: absorb evidence ignores window start"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "absorbs += min(max(int64(0), e.Amount.V), math.MaxInt64-absorbs)",
+    "new": "absorbs += max(int64(0), e.Amount.V)",
+    "killed_by": "TestForeverHealerAbsorbsExcludedRoleIncluded",
+    "rule": "12c: absorb evidence wraps"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "\tif metric == \"hps\" {\n\t\t// The external",
+    "new": "\tif true {\n\t\t// The external",
+    "killed_by": "TestForeverHealerAbsorbsExcludedRoleIncluded",
+    "rule": "12c: dps comparison gains absorb evidence"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "absorbs += min(max(int64(0), e.Amount.V), math.MaxInt64-absorbs)",
+    "new": "add(max(int64(0), e.Amount.V))",
+    "killed_by": "TestForeverHealerAbsorbsExcludedRoleIncluded",
+    "rule": "12c: external hps adds absorbs"
   }
 ]

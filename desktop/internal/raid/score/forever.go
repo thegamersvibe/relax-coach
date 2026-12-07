@@ -24,7 +24,7 @@ func foreverOutput(f model.Fight, v *playerView, c cfg.Config) (partResult, bool
 	if !ok {
 		return partResult{}, false
 	}
-	total, ms, saturated := foreverCompared(f, v.actor.ID, cell.BossID, metric)
+	total, ms, saturated, absorbs := foreverCompared(f, v.actor.ID, cell.BossID, metric)
 	if ms <= 0 {
 		return partResult{}, false
 	}
@@ -34,6 +34,11 @@ func foreverOutput(f model.Fight, v *playerView, c cfg.Config) (partResult, bool
 	counts := map[string]int64{"compared_total": total, "compared_ms": ms}
 	if saturated {
 		counts["compared_total_saturated"] = 1
+	}
+	if metric == "hps" {
+		// The external comparison never adds shield absorbs (their rule). Say so:
+		// the caster's absorbs in the same window, left out of compared_total.
+		counts["compared_absorbs_excluded"] = absorbs
 	}
 	// The positive median remains exact for scoring. Evidence is int64-only;
 	// saturate oversized components and mark them rather than silently wrapping.
@@ -62,7 +67,9 @@ func foreverOutput(f model.Fight, v *playerView, c cfg.Config) (partResult, bool
 // (EndMs), independently of the server duration. Without an eligible death line,
 // use the complete encounter's duration for both the numerator and denominator.
 // The total saturates at int64 max (reported) instead of wrapping on crafted amounts.
-func foreverCompared(f model.Fight, id string, bossID int64, metric string) (int64, int64, bool) {
+// For hps it also returns the shield absorbs credited to id as the caster in the
+// same window: evidence only, never added to the compared total (saturating).
+func foreverCompared(f model.Fight, id string, bossID int64, metric string) (int64, int64, bool, int64) {
 	events := ordered(f.Events)
 	end := f.StartMs + f.DurationMs.V
 	deathLimit := f.EndMs + int64(time.Second/time.Millisecond)
@@ -104,7 +111,11 @@ func foreverCompared(f model.Fight, id string, bossID int64, metric string) (int
 			total += v
 		}
 	}
+	absorbs := int64(0)
 	for _, e := range events[:last] {
+		if metric == "hps" && e.Kind == model.Absorb && e.TimeMs >= f.StartMs && e.TimeMs <= end && root(e.Caster.ID) == id {
+			absorbs += min(max(int64(0), e.Amount.V), math.MaxInt64-absorbs)
+		}
 		if e.TimeMs < f.StartMs || e.TimeMs > end || root(e.Src.ID) != id {
 			continue
 		}
@@ -116,5 +127,5 @@ func foreverCompared(f model.Fight, id string, bossID int64, metric string) (int
 			add(effective(e.Amount, e.Overkill))
 		}
 	}
-	return total, end - f.StartMs, saturated
+	return total, end - f.StartMs, saturated, absorbs
 }

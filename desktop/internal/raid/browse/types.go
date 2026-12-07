@@ -14,6 +14,11 @@ type Input struct {
 	// the site accepts the identity/output-baseline extension. Also set
 	// Result.IncludeSpecs for optional night baselineEntries. Ignored for format 1.
 	IncludeSpecs bool
+	// IncludeAbsorbs is a second reader-readiness gate, off in production until
+	// the site reader accepts the shield-absorb fields: fight player-row
+	// `absorbs` and `abilities.absorbs`, and fight `unattributedAbsorbs`.
+	// Ignored for format 1. The release flips it after the reader is deployed.
+	IncludeAbsorbs bool
 	// LoadFight replays detached details captured during scoring, one fight at a time.
 	// Nil uses Result.Fights directly. It must return the exact original fight.
 	LoadFight       func(id string) (model.Fight, error)

@@ -137,6 +137,13 @@ way: a sum past int64 maximum stays at int64 maximum, sets
 `compared_total_saturated` to 1, and scores from the saturated total instead of
 wrapping. Only a crafted log can reach it.
 
+Healer comparisons also record `compared_absorbs_excluded`: the shield absorbs
+credited to the player as the shield's caster (pets folded into owners) in the
+same window, which the comparison leaves out of `compared_total` (their rule).
+It is evidence only and saturates at int64 maximum. The role/peer healer
+measure is unchanged and keeps crediting consumed absorbs to the caster
+(`low_health_effective`).
+
 ## Night/pack reader contract
 
 `model.Part.Baseline` carries `external:forever-logs:YYYY-MM-DD` when applied,

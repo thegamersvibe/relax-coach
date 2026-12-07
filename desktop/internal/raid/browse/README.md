@@ -34,6 +34,34 @@ There is no filesystem, network, UI, upload queue or registration side effect.
 - Activity is copied only from measured `activity` part `active_ms` evidence.
   It is null when not measured, including the unowned-pet row.
 
+## Shield absorbs (opt-in, format 2)
+
+`Input.IncludeAbsorbs` (default false, ignored for format 1) adds shield-absorb
+credit to each fight slice. It is a reader-readiness gate like `IncludeSpecs`:
+no production caller sets it until the site reader accepting these fields is
+merged and deployed; the release flips it. Flag-off and format-1 bytes are
+unchanged, so stored packs and current uploads never carry the new keys.
+
+- Each `SPELL_ABSORBED` line credits its amount to the shield's **caster**
+  (`Event.Caster`), never the attacker (`Src`) nor the shielded unit (`Dst`).
+  Owned pets fold into their owner and unowned pets into the null player row,
+  as heals do (with the gate on, an absorb alone can open that row).
+- A caster outside the fight's rows (an NPC, an outsider) adds to the fight's
+  `unattributedAbsorbs` total.
+- `SWING_MISSED`/`SPELL_MISSED` with miss type `ABSORB` are the target's view
+  of the same shield and carry no caster; they are never credited.
+- Player row `absorbs` is an integer, or null when the fight has no
+  `SPELL_ABSORBED` line at all; `unattributedAbsorbs` follows the same rule.
+- Player row `abilities.absorbs` lists shield rows keyed by the shield spell
+  (`ExtraSpellID`), top 20 plus `Other`, each with `kind: "absorb"`. The name is
+  the first logged name for that spell id in the fight, else `Spell <id>`.
+- Absorbs are never added to `healing`, its series or the raid totals
+  (foreverlogs' default excludes them; the Healing tab's switch adds them).
+
+The base schema mirror and site snapshot are unchanged; opted-in fields are
+validated separately before compression. Repin the snapshot and move these
+fields into `schema.json` once the site reader is on the pinned site main.
+
 ## Reader-schema validation
 
 Before canonical encoding, `schema.go` checks each base summary, fight slice,

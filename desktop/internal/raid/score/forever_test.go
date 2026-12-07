@@ -1,6 +1,8 @@
 package score_test
 
 import (
+	"math"
+
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 	mt "github.com/thegamersvibe/relax-coach/desktop/internal/raid/model/modeltest"
@@ -200,5 +202,65 @@ func TestForeverComparedCountingRules(t *testing.T) {
 	}
 	if !reflect.DeepEqual(f.Events, oldEvents) {
 		t.Fatal("comparison mutated events")
+	}
+}
+
+// Absorbs: the role/peer healer measure credits the shield caster; the external
+// foreverlogs comparison never adds them (their rule) and its evidence says so.
+func TestForeverHealerAbsorbsExcludedRoleIncluded(t *testing.T) {
+	c := foreverConfig(t)
+	f := fixture("healer", "healer", "dps")
+	f.EncounterID = 3062
+	p, q, target := f.Players[0], f.Players[1], f.Players[2]
+	boss := mt.Creature("Training Colossus", 42)
+	pet := mt.Pet("Synthetic Spirit", p)
+	f.Owners = map[string]string{pet.ID: p.ID}
+	f.Specs = map[string]string{p.ID: "PRIEST.holy"} // q has no cell: role baseline
+	f.Events = append(f.Events,
+		model.Event{TimeMs: 119000, InfoUnit: target.ID, HP: model.Some(50), HPMax: model.Some(100)},
+		mt.At(120000).Src(p).Dst(target).Heal(6000, 0).Build(),
+		mt.At(121000).Src(boss).Dst(target).Absorb(p, 17, 3000).Build(),
+		mt.At(121500).Src(boss).Dst(target).Absorb(q, 17, 400).Build(),
+		mt.At(122000).Src(boss).Dst(target).Absorb(pet, 18, 500).Build(),
+		mt.At(122500).Src(p).Dst(target).Miss("ABSORB").Build(),        // target's view; no caster
+		mt.At(99000).Src(boss).Dst(target).Absorb(p, 17, 7000).Build(), // before the comparison window
+	)
+	got := score.Score([]model.Fight{f}, nil, nil, c)
+	for _, n := range got {
+		out := part(t, n, "output")
+		counts := out.Evidence.Counts
+		switch n.PlayerID {
+		case p.ID:
+			if out.Baseline != "external:forever-logs:2026-01-02" || counts["compared_total"] != 6000 || counts["compared_absorbs_excluded"] != 3500 {
+				t.Fatalf("external healer must exclude absorbs and say so: %+v", out)
+			}
+		case q.ID:
+			if _, ok := counts["compared_absorbs_excluded"]; ok || out.Baseline != "role" || counts["low_health_effective"] != 400 {
+				t.Fatalf("role healer must include credited absorbs: %+v", out)
+			}
+		case target.ID:
+			if _, ok := counts["compared_absorbs_excluded"]; ok {
+				t.Fatalf("non-healer output gained absorb evidence: %+v", out)
+			}
+		}
+	}
+	// Crafted absorb amounts saturate instead of wrapping.
+	huge := f
+	huge.Events = append(append([]model.Event(nil), f.Events...),
+		mt.At(123000).Src(boss).Dst(target).Absorb(p, 17, math.MaxInt64).Build(),
+		mt.At(123500).Src(boss).Dst(target).Absorb(p, 17, math.MaxInt64).Build())
+	for _, n := range score.Score([]model.Fight{huge}, nil, nil, c) {
+		if n.PlayerID == p.ID && part(t, n, "output").Evidence.Counts["compared_absorbs_excluded"] != math.MaxInt64 {
+			t.Fatalf("absorb evidence wrapped: %+v", part(t, n, "output"))
+		}
+	}
+	// A dps external comparison carries no absorb key.
+	f.Roles[p.ID], f.Specs[p.ID] = "dps", "WARRIOR.fury"
+	for _, n := range score.Score([]model.Fight{f}, nil, nil, c) {
+		if n.PlayerID == p.ID {
+			if _, ok := part(t, n, "output").Evidence.Counts["compared_absorbs_excluded"]; ok {
+				t.Fatal("dps comparison gained absorb evidence")
+			}
+		}
 	}
 }
