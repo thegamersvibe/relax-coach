@@ -63,25 +63,25 @@ night writer; scoring itself is always enabled.
 - Friendly or enemy is the unit's side, decided once per unit per fight in one
   place (`friendlySide`), never from "credits a row" and never from the
   pet/guardian type bits alone. Friendly: a fight player (the night roster in
-  a raid night); a pet or guardian whose owner resolves to a fight player from
-  that fight's own ownership evidence (advanced-log owner, the unit's owner
-  field, a summon, chains included), not the run-wide owner map, so a creature
-  mind-controlled in an earlier fight is an enemy in later ones; or a unit
-  carrying `REACTION_FRIENDLY` (0x10) on every event that targets or is
-  sourced by it in the fight (e.g. an escort; as in the auras rule, one
-  hostile or zero-flag event keeps it an enemy for the whole fight).
-  Everything else is an enemy, including a hostile NPC pet or guardian with no
-  player owner: player hits on it are Damage Done, its hits on players are
-  Damage Taken, and it is an enemy row. Enemy rows use the same decision.
-- The unknown-owner pet row (an unowned pet or guardian by type bits, or a
-  `Pet-` GUID with no resolved owner) reads the same per-unit decision: a
-  `Creature-`/`Vehicle-` unit with hostile NPC evidence in the fight (an event
-  with TYPE_NPC 0x800, no pet or guardian type bits and no 0x10, as in the
-  auras rule) is never an unknown-owner pet, unless its owner resolves to a
-  fight player there. A side-switching creature whose friendly events carried
-  TYPE_PET (0x1118) is listed unowned by `fights.Build`, yet its damage is
-  credited to nobody. Units without such evidence (friendly unowned pets,
-  hostile guardians) keep the unknown-owner row as before.
+  a raid night); a `Pet-` GUID (always a player's pet: its owner is the
+  run-wide one, even with no ownership evidence or a neutral or hostile
+  sighting in the fight); a `Creature-`/`Vehicle-` pet or guardian whose owner
+  resolves to a fight player from that fight's own ownership evidence
+  (advanced-log owner > the unit's owner field > a summon, chains included,
+  cycles stop), not the run-wide owner map, so a creature mind-controlled in an
+  earlier fight is an enemy in later ones; or a unit carrying
+  `REACTION_FRIENDLY` (0x10) on every event that targets or is sourced by it
+  in the fight (e.g. an escort; as in the auras rule, one hostile or zero-flag
+  event keeps it an enemy for the whole fight). Everything else is an enemy,
+  including a pet or guardian the type bits list as unowned: player hits on it
+  are Damage Done, its hits on players are Damage Taken, and it is an enemy
+  row. Enemy rows use the same decision.
+- Credit asks the same decision first. A friendly unit is credited to its
+  player row, its run-wide owner's row (nobody when that owner is not a player
+  of the fight), or, for an unowned pet or guardian or an owner-less `Pet-`
+  GUID, the unknown-owner pet row. An enemy is credited to nobody, for damage
+  and healing alike (a side-switching creature, a hostile guardian, a
+  run-wide-owned creature hostile in this fight): it only has its enemy row.
 - Damage Done never counts damage to a friendly target: self-hits and hits on
   own pets, other players or escorts are left out.
 - Damage Taken counts damage from non-friendly sources only; environmental

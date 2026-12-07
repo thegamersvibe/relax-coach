@@ -90,8 +90,13 @@ func TestSummonPlayerChain(t *testing.T) {
 	}
 }
 
+// An unowned pet or guardian (type bits, no player owner) stays in Unowned.
+// Its credit follows its side (rules.go friendlySide): a Pet- GUID, or a
+// creature with 0x10 on every event, is friendly and keeps the null
+// (unknown-owner) row; a creature whose flags lack 0x10 (here no reaction bits
+// at all) is an enemy in the fight, credited to nobody, with an enemy row.
 func TestSummonUnknownPets(t *testing.T) {
-	for _, flag := range []uint32{0, 0x1000, 0x2000} {
+	for _, flag := range []uint32{0, 0x1010, 0x2010, 0x1000, 0x2000} {
 		p := mt.Player("Sample-One")
 		p.Flags = 1
 		pet := mt.Creature("Practice Unknown Guardian", 43)
@@ -100,6 +105,7 @@ func TestSummonUnknownPets(t *testing.T) {
 			pet = mt.Pet("Practice Unknown Pet", p)
 			pet.OwnerID = ""
 		}
+		friendly := flag == 0 || flag&0x10 != 0
 		enemy := mt.Creature("Practice Enemy", 45)
 		in, _ := summonInput(t, []model.Event{
 			mt.At(11000).Src(p).Dst(enemy).Damage(100, -1).Build(),
@@ -110,8 +116,11 @@ func TestSummonUnknownPets(t *testing.T) {
 		}
 		_, slice := parsedFight(t, in)
 		rows := slice["players"].([]any)
-		if len(rows) != 2 || rows[1].(map[string]any)["player"] != nil || rows[1].(map[string]any)["damage"] != float64(17) {
+		if friendly && (len(rows) != 2 || rows[1].(map[string]any)["player"] != nil || rows[1].(map[string]any)["damage"] != float64(17)) {
 			t.Fatalf("unknown pet has no null row: flags=%x rows=%v", flag, rows)
+		}
+		if !friendly && (len(rows) != 1 || rows[0].(map[string]any)["damage"] != float64(100) || enemyRow(t, slice, pet.Name)["damageDone"] != float64(17)) {
+			t.Fatalf("enemy-side unowned creature credited or not an enemy row: flags=%x rows=%v enemies=%v", flag, rows, slice["enemies"])
 		}
 	}
 }

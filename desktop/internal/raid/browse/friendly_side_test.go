@@ -3,7 +3,10 @@ package browse
 import (
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/fights"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 	mt "github.com/thegamersvibe/relax-coach/desktop/internal/raid/model/modeltest"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/result"
@@ -290,17 +293,18 @@ func TestNpcIDReadsVehicles(t *testing.T) {
 	}
 }
 
-// The unknown-owner pet credit reads friendlySide's per-unit decision. A
-// side-switching creature logs its friendly events with TYPE_PET (0x1118),
-// so fights.Build lists it in Unowned; with hostile NPC evidence (0xa48:
-// TYPE_NPC, no pet or guardian type bits, no 0x10) in the fight it is an
-// enemy and never an unknown-owner pet, whichever flag comes first. Controls
-// keep the existing rule: an unowned unit with pet or guardian type bits (or
-// a Pet- GUID) and no hostile NPC evidence is credited to the unknown-owner
-// row, a friendly one (0x10 and group affiliation on every event) also takes
-// its enemy hits there, and a hostile guardian (0x2a48) stays an enemy for
-// Done and Taken. Damage Taken is the same as before the rule in every case.
-// Built through fights.Build.
+// The credit asks friendlySide first: a unit that is an enemy in this fight
+// is credited to nobody (no player row, no unknown-owner row). A
+// side-switching creature logs its friendly events with TYPE_PET (0x1118), so
+// fights.Build lists it in Unowned; one 0xa48 event makes it an enemy, so its
+// 40 on another enemy is credited to nobody, whichever flag comes first. The
+// same holds for every unowned pet or guardian with a non-0x10 event (zero
+// flags, 0x1a48, 0x1248, a hostile guardian 0x2a48). An unowned friendly pet
+// or guardian (0x10 and group affiliation on every event) keeps the
+// unknown-owner row for its damage and its Damage Taken. A Pet- GUID is always
+// a player's pet: friendly whatever its flags, so an owner-less one keeps the
+// unknown-owner row and hits between it and players are friendly fire. Built
+// through fights.Build.
 func TestUnknownOwnerCreditFollowsSide(t *testing.T) {
 	p := mt.Player("Sample-One")
 	p.Flags = 0x511
@@ -353,13 +357,13 @@ func TestUnknownOwnerCreditFollowsSide(t *testing.T) {
 		{"friendly pet-type first, then hostile NPC", creature, switcher(creature, 0x1118, 0xa48, true), totals{p.ID: 110}, totals{p.ID: 30}, true},
 		{"hostile NPC first, then friendly pet-type", creature, switcher(creature, 0x1118, 0xa48, false), totals{p.ID: 110}, totals{p.ID: 30}, true},
 		{"Vehicle- switcher", vehicle, switcher(vehicle, 0x1118, 0xa48, true), totals{p.ID: 110}, totals{p.ID: 30}, true},
-		{"pet-type with zero-flag events: no NPC evidence", creature, switcher(creature, 0x1118, 0, true), totals{p.ID: 110, "": 40}, totals{p.ID: 30}, true},
-		{"Pet- GUID is never an NPC", stray, switcher(stray, 0x1118, 0xa48, true), totals{p.ID: 110, "": 40}, totals{p.ID: 30}, false},
+		{"pet-type with zero-flag events", creature, switcher(creature, 0x1118, 0, true), totals{p.ID: 110}, totals{p.ID: 30}, true},
+		{"owner-less Pet- GUID is friendly whatever its flags", stray, switcher(stray, 0x1118, 0xa48, true), totals{p.ID: 10, "": 40}, totals{}, false},
 		{"unowned friendly pet with group flags", creature, control(0x1114, 0x1114), totals{p.ID: 10, "": 40}, totals{p.ID: 30, "": 12}, false},
 		{"unowned friendly guardian with group flags", creature, control(0x2114, 0x2114), totals{p.ID: 10, "": 40}, totals{p.ID: 30, "": 12}, false},
-		{"unowned hostile pet-type beside the NPC bit", creature, control(0x1a48, 0x1a48), totals{p.ID: 10, "": 40}, totals{p.ID: 30}, true},
-		{"hostile pet-type and a friendly NPC event", creature, control(0x1248, 0xa18), totals{p.ID: 10, "": 40}, totals{p.ID: 30}, true},
-		{"hostile guardian stays an enemy", creature, hostileGuardian, totals{p.ID: 110, "": 5}, totals{p.ID: 30}, true},
+		{"unowned hostile pet-type beside the NPC bit", creature, control(0x1a48, 0x1a48), totals{p.ID: 10}, totals{p.ID: 30}, true},
+		{"hostile pet-type and a friendly NPC event", creature, control(0x1248, 0xa18), totals{p.ID: 10}, totals{p.ID: 30}, true},
+		{"hostile guardian stays an enemy, credited to nobody", creature, hostileGuardian, totals{p.ID: 110}, totals{p.ID: 30}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			in, _ := summonInput(t, tc.events)
@@ -406,4 +410,278 @@ func equalTotals(got, want map[string]int64) bool {
 		}
 	}
 	return true
+}
+
+// runInput segments boss encounters i = 0, 1, ... (ids 42+i) through
+// fights.Build, one run; each list's event times are offset by i*100000.
+func runInput(t *testing.T, encounters ...[]model.Event) Input {
+	t.Helper()
+	c, err := cfg.Load("../../../../rules/raid")
+	if err != nil {
+		t.Fatal(err)
+	}
+	es := []model.Event{}
+	for i, events := range encounters {
+		off := int64(i) * 100000
+		start, end := mt.Encounter(model.Encounter{ID: int64(42 + i), Name: "Practice Sentinel", InstanceID: model.Some(99), Difficulty: 1, GroupSize: 10, Success: model.Some(1), FightMs: model.Some(60000)}, 10000+off, 70000+off)
+		es = append(es, start)
+		for _, e := range events {
+			e.TimeMs += off
+			es = append(es, e)
+		}
+		es = append(es, end)
+	}
+	p := c.Scoring.Fights
+	r, err := fights.Build(es, fights.Params{PullGapMs: p.PullGapMs, TailMs: p.TailMs, ReentryGapMs: p.ReentryGapMs, LowConfidenceFightMs: c.Scoring.Confidence.LowConfidenceFightMs, TankMinBossSwingShare: p.TankMinBossSwingShare, TankMinTopRatio: p.TankMinTopRatio, HealerRequiresNotTank: p.HealerRequiresNotTank, HealerMinHealingDamageRatio: p.HealerMinHealingDamageRatio, HealerStrictlyGreater: p.HealerStrictlyGreater, BossUnitSelection: p.BossUnitSelection, InstanceKind: c.InstanceKind, DetailsFor: func(model.Fight) bool { return true }})
+	if err != nil || len(r.Runs) != 1 || len(r.Runs[0].Fights) != len(encounters) {
+		t.Fatalf("synthetic segmentation: %v", err)
+	}
+	run := r.Runs[0]
+	return Input{Result: result.Input{Kind: run.Kind, ConfigVersion: c.Scoring.Version, InstanceID: model.Some(run.InstanceID), Fights: run.Fights, Roster: run.Roster}, Engine: "test-engine", DeathWindowMs: c.Scoring.Death.WindowMs}
+}
+
+// playerRow returns the slice row of the fight player with the given id.
+func playerRow(t *testing.T, in Input, slice map[string]any, id string) map[string]any {
+	t.Helper()
+	for i, a := range in.Result.NightRoster() {
+		if a.ID == id {
+			return rowsByPlayer(t, slice)[float64(i)]
+		}
+	}
+	t.Fatalf("no roster index for %s", id)
+	return nil
+}
+
+// A hostile type-bit guardian (0x2a48), listed unowned by fights.Build, that
+// heals the boss and hits it is an enemy: its heal and damage are credited to
+// nobody (no unknown-owner row) and it keeps its own enemy row.
+func TestHostileGuardianHealAndDamageCreditNobody(t *testing.T) {
+	p := mt.Player("Alia-Stone")
+	p.Flags = 0x511
+	boss := withFlags(mt.Creature("Practice Golem", 43), 0xa48)
+	guard := withFlags(mt.Creature("Practice Sentry", 47), 0x2a48)
+	in, _ := summonInput(t, []model.Event{
+		mt.At(11000).Src(p).Dst(boss).Damage(100, -1).Build(),
+		mt.At(11100).Src(guard).Dst(boss).Heal(40, 0).Build(),
+		mt.At(11200).Src(guard).Dst(boss).Damage(30, -1).Build(),
+	})
+	f := in.Result.Fights[0]
+	if len(f.Unowned) != 1 || f.Unowned[0] != guard.ID {
+		t.Fatalf("premise: Unowned=%v", f.Unowned)
+	}
+	s := Segments(f)[0]
+	if !equalTotals(s.Damage, map[string]int64{p.ID: 100}) || len(s.Healing) != 0 {
+		t.Fatalf("Segments damage %v healing %v", s.Damage, s.Healing)
+	}
+	_, slice := parsedFight(t, in)
+	rows := rowsByPlayer(t, slice)
+	if rows[nil] != nil || rows[float64(0)]["damage"] != float64(100) || rows[float64(0)]["healing"] != float64(0) {
+		t.Fatalf("rows: %v", slice["players"])
+	}
+	if g := enemyRow(t, slice, guard.Name); g == nil || g["damageDone"] != float64(30) {
+		t.Fatalf("enemy row: %v", slice["enemies"])
+	}
+}
+
+// A Creature- guardian owned run-wide (summoned in an earlier fight) with no
+// ownership evidence in this fight and one hostile event is an enemy here: its
+// 200 on the boss is not its owner's Damage Done (100, not 300), its 8 on a
+// player is Damage Taken, and its enemy row keeps its own figures.
+func TestRunWideGuardianDecidedPerFight(t *testing.T) {
+	alia, bram := mt.Player("Alia-Stone"), mt.Player("Bram-Oak")
+	alia.Flags, bram.Flags = 0x511, 0x512
+	boss := withFlags(mt.Creature("Practice Golem", 43), 0xa48)
+	elem := mt.Creature("Practice Elemental", 78)
+	in := runInput(t, []model.Event{
+		summon(10500, alia, withFlags(elem, 0x2114)),
+		mt.At(11000).Src(withFlags(elem, 0x2114)).Dst(boss).Damage(10, -1).Build(),
+		mt.At(11100).Src(bram).Dst(boss).Damage(5, -1).Build(),
+	}, []model.Event{
+		mt.At(11000).Src(alia).Dst(boss).Damage(100, -1).Build(),
+		mt.At(12000).Src(withFlags(elem, 0x2114)).Dst(boss).Damage(200, -1).Build(),
+		mt.At(12100).Src(boss).Dst(withFlags(elem, 0x2114)).Damage(60, -1).Build(),
+		mt.At(12200).Src(withFlags(elem, 0x2148)).Dst(bram).Damage(8, -1).Build(),
+	})
+	first, later := in.Result.Fights[0], in.Result.Fights[1]
+	if later.Owners[elem.ID] != alia.ID {
+		t.Fatalf("premise: run-wide owner %v", later.Owners)
+	}
+	if s := Segments(first)[0]; s.Damage[alia.ID] != 10 {
+		t.Fatalf("summon fight: the guardian is the owner's: %+v", s)
+	}
+	s := Segments(later)[0]
+	if !equalTotals(s.Damage, map[string]int64{alia.ID: 100}) || !equalTotals(s.Taken, map[string]int64{bram.ID: 8}) {
+		t.Fatalf("later fight: damage %v (want alia 100) taken %v (want bram 8)", s.Damage, s.Taken)
+	}
+	slice := sliceFor(t, in, later.ID)
+	if r := playerRow(t, in, slice, alia.ID); r["damage"] != float64(100) {
+		t.Fatalf("slice owner damage %v, want 100", r["damage"])
+	}
+	if g := enemyRow(t, slice, elem.Name); g == nil || g["damageDone"] != float64(208) || g["damageTaken"] != float64(60) {
+		t.Fatalf("enemy row: %v", slice["enemies"])
+	}
+}
+
+// A creature charmed in an earlier fight (advanced-log owner) and hostile in
+// this one: its 40 heal on the boss is not the charmer's Healing and its 30 on
+// the boss not her Damage Done; the charmer's own hit on it is.
+func TestOnceCharmedCreatureHealNotCredited(t *testing.T) {
+	alia := mt.Player("Alia-Stone")
+	alia.Flags = 0x511
+	boss := withFlags(mt.Creature("Practice Golem", 43), 0xa48)
+	ogre := mt.Creature("Practice Ogre", 48)
+	charm := mt.At(11000).Src(withFlags(ogre, 0x1148)).Dst(boss).Damage(25, -1).Owner(alia.ID).Build()
+	charm.InfoUnit = ogre.ID
+	in := runInput(t, []model.Event{charm}, []model.Event{
+		mt.At(11000).Src(withFlags(ogre, 0xa48)).Dst(boss).Heal(40, 0).Build(),
+		mt.At(11100).Src(withFlags(ogre, 0xa48)).Dst(boss).Damage(30, -1).Build(),
+		mt.At(11200).Src(alia).Dst(withFlags(ogre, 0xa48)).Damage(10, -1).Build(),
+		mt.At(11300).Src(alia).Dst(boss).Damage(70, -1).Build(),
+	})
+	first, later := in.Result.Fights[0], in.Result.Fights[1]
+	if later.Owners[ogre.ID] != alia.ID {
+		t.Fatalf("premise: run-wide owner %v", later.Owners)
+	}
+	if s := Segments(first)[0]; s.Damage[alia.ID] != 25 {
+		t.Fatalf("charm fight: %+v", s)
+	}
+	s := Segments(later)[0]
+	if !equalTotals(s.Damage, map[string]int64{alia.ID: 80}) || len(s.Healing) != 0 {
+		t.Fatalf("later fight: damage %v (want 80) healing %v (want none)", s.Damage, s.Healing)
+	}
+	slice := sliceFor(t, in, later.ID)
+	if r := playerRow(t, in, slice, alia.ID); r["damage"] != float64(80) || r["healing"] != float64(0) {
+		t.Fatalf("slice: %v / %v", r["damage"], r["healing"])
+	}
+	if g := enemyRow(t, slice, ogre.Name); g == nil || g["damageDone"] != float64(30) {
+		t.Fatalf("enemy row: %v", slice["enemies"])
+	}
+}
+
+// A Pet- GUID is always a player's pet: its owner is the run-wide one. With no
+// ownership evidence in this fight and one neutral sighting (0x1228) it stays
+// friendly: its damage (101) is its owner's Damage Done and the boss's hit on
+// it is the owner's Damage Taken.
+func TestPetGUIDKeepsRunWideOwner(t *testing.T) {
+	alia := mt.Player("Alia-Stone")
+	alia.Flags = 0x511
+	boss := withFlags(mt.Creature("Practice Golem", 43), 0xa48)
+	owned := mt.Pet("Practice Hound", alia)
+	bare := owned
+	bare.OwnerID = ""
+	in := runInput(t, []model.Event{
+		mt.At(11000).Src(withFlags(owned, 0x1111)).Dst(boss).Damage(10, -1).Build(),
+		mt.At(11100).Src(alia).Dst(boss).Damage(5, -1).Build(),
+	}, []model.Event{
+		mt.At(10900).Src(alia).Dst(boss).Damage(5, -1).Build(),
+		mt.At(11000).Src(withFlags(bare, 0x1114)).Dst(boss).Damage(100, -1).Build(),
+		mt.At(11050).Src(withFlags(bare, 0x1228)).Dst(boss).Damage(1, -1).Build(),
+		mt.At(11100).Src(boss).Dst(withFlags(bare, 0x1114)).Damage(50, -1).Landed().Build(),
+	})
+	later := in.Result.Fights[1]
+	if later.Owners[owned.ID] != alia.ID {
+		t.Fatalf("premise: run-wide owner %v", later.Owners)
+	}
+	s := Segments(later)[0]
+	if !equalTotals(s.Damage, map[string]int64{alia.ID: 106}) || !equalTotals(s.Taken, map[string]int64{alia.ID: 50}) {
+		t.Fatalf("damage %v (want 5 + 101) taken %v (want 50)", s.Damage, s.Taken)
+	}
+	slice := sliceFor(t, in, later.ID)
+	if r := playerRow(t, in, slice, alia.ID); r["damage"] != float64(106) || r["damageTaken"] != float64(50) {
+		t.Fatalf("slice: %v / %v", r["damage"], r["damageTaken"])
+	}
+}
+
+// Pinned: a Pet- GUID whose run-wide owner is not a player of this fight is
+// still friendly (a player's pet) but credited to nobody: hits on it are not
+// Damage Done, its hits are on nobody's row, and there is no unknown-owner row.
+func TestPetGUIDOwnerOutsideFightCreditsNobody(t *testing.T) {
+	alia, cato := mt.Player("Alia-Stone"), mt.Player("Cato-Reed")
+	boss := withFlags(mt.Creature("Practice Golem", 43), 0xa48)
+	pet := withFlags(mt.Pet("Practice Lynx", cato), 0x1228)
+	pet.OwnerID = ""
+	f := sideFight("a", 10000, []model.Actor{alia},
+		mt.At(11000).Src(pet).Dst(boss).Damage(40, -1).Build(),
+		mt.At(11100).Src(boss).Dst(pet).Damage(20, -1).Landed().Build(),
+		mt.At(11200).Src(alia).Dst(pet).Damage(9, -1).Build(),
+		mt.At(11300).Src(alia).Dst(boss).Damage(70, -1).Build(),
+	)
+	f.Owners = map[string]string{pet.ID: cato.ID}
+	s := Segments(f)[0]
+	if !equalTotals(s.Damage, map[string]int64{alia.ID: 70}) || len(s.Taken) != 0 {
+		t.Fatalf("damage %v (want alia 70) taken %v (want none)", s.Damage, s.Taken)
+	}
+	_, slice := parsedFight(t, sideInput(f))
+	if rows := rowsByPlayer(t, slice); rows[nil] != nil || rows[float64(0)]["damage"] != float64(70) {
+		t.Fatalf("rows: %v", slice["players"])
+	}
+}
+
+// An ownership cycle (A owned by B, B by A) terminates: both are enemies.
+// Run under a deadline so a missing cycle guard fails instead of hanging.
+func TestOwnerCycleTerminates(t *testing.T) {
+	alia := mt.Player("Alia-Stone")
+	a := withFlags(mt.Creature("Practice A", 60), 0xa48)
+	b := withFlags(mt.Creature("Practice B", 61), 0xa48)
+	a.OwnerID, b.OwnerID = b.ID, a.ID
+	f := sideFight("a", 10000, []model.Actor{alia},
+		mt.At(11000).Src(alia).Dst(a).Damage(10, -1).Build(),
+		mt.At(11100).Src(b).Dst(alia).Damage(5, -1).Landed().Build(),
+	)
+	done := make(chan Segment, 1)
+	go func() { done <- Segments(f)[0] }()
+	select {
+	case s := <-done:
+		if s.Damage[alia.ID] != 10 || s.Taken[alia.ID] != 5 {
+			t.Fatalf("cycle members are enemies: %+v", s)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("owner cycle did not terminate")
+	}
+}
+
+// Ownership evidence ranks: advanced-log owner (3) > the actor's owner field
+// (2) > a summon (1), whatever the order. The unit carries a hostile event, so
+// only ownership can make it friendly; Alia's 10 on it is Damage Done exactly
+// when it is an enemy.
+func TestOwnerEvidencePrecedence(t *testing.T) {
+	alia := mt.Player("Alia-Stone")
+	boss := withFlags(mt.Creature("Practice Golem", 43), 0xa48)
+	g := mt.Creature("Practice Spirit", 62)
+	summonBy := func(at int64, owner model.Actor) model.Event { return summon(at, owner, withFlags(g, 0xa28)) }
+	advanced := func(at int64, owner string) model.Event {
+		e := mt.At(at).Src(withFlags(g, 0xa48)).Dst(boss).Damage(1, -1).Owner(owner).Build()
+		e.InfoUnit = g.ID
+		return e
+	}
+	field := func(at int64, owner string) model.Event {
+		a := withFlags(g, 0xa48)
+		a.OwnerID = owner
+		return mt.At(at).Src(a).Dst(boss).Damage(1, -1).Build()
+	}
+	for _, tc := range []struct {
+		name     string
+		evidence []model.Event
+		friendly bool
+	}{
+		{"advanced NPC beats summon by player", []model.Event{summonBy(10100, alia), advanced(10200, boss.ID)}, false},
+		{"advanced NPC beats later summon by player", []model.Event{advanced(10100, boss.ID), summonBy(10200, alia)}, false},
+		{"advanced player beats summon by NPC", []model.Event{advanced(10100, alia.ID), summonBy(10200, boss)}, true},
+		{"owner field NPC beats summon by player", []model.Event{field(10100, boss.ID), summonBy(10200, alia)}, false},
+		{"owner field player beats summon by NPC", []model.Event{summonBy(10100, boss), field(10200, alia.ID)}, true},
+		{"advanced player beats owner field NPC", []model.Event{advanced(10100, alia.ID), field(10200, boss.ID)}, true},
+		{"advanced NPC beats owner field player", []model.Event{field(10100, alia.ID), advanced(10200, boss.ID)}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			events := append(append([]model.Event{}, tc.evidence...), mt.At(11000).Src(alia).Dst(withFlags(g, 0xa48)).Damage(10, -1).Build())
+			s := Segments(sideFight("a", 10000, []model.Actor{alia}, events...))[0]
+			want := int64(10)
+			if tc.friendly {
+				want = 0
+			}
+			if s.Damage[alia.ID] != want {
+				t.Fatalf("Alia's hit on the unit: %d, want %d (friendly=%v)", s.Damage[alia.ID], want, tc.friendly)
+			}
+		})
+	}
 }

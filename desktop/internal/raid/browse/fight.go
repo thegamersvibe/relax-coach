@@ -53,10 +53,9 @@ func fight(in Input, doc document, p publishedFight, f model.Fight, roster []mod
 		unowned[id] = true
 	}
 	// One side decision per unit (rules.go friendlySide) feeds the totals, the
-	// enemy rows and the unknown-owner pet credit alike.
-	side := friendlySide(f)
-	credit := creditFunc(f, rows, unowned, side, func() *playerTotals { return newPlayer(nil, playerBuckets) })
-	friendly := side.friendly
+	// enemy rows and the credit alike.
+	friendly := friendlySide(f)
+	credit := creditFunc(f, rows, unowned, friendly, func() *playerTotals { return newPlayer(nil, playerBuckets) })
 	enemy := func(a model.Actor) bool {
 		return !friendly(a) && (strings.HasPrefix(a.ID, "Creature-") || strings.HasPrefix(a.ID, "Vehicle-"))
 	}
