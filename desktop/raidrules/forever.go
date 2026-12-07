@@ -19,6 +19,9 @@ func (f baselineFS) Open(name string) (fs.File, error) {
 	}
 	return f.FS.Open(name)
 }
+
+// baselinePath: RELAX_RAID_BASELINE_PATH (tests), else the newer of the hosted
+// cache and the file beside the exe (newerBaseline), else nothing on disk.
 func baselinePath() (string, error) {
 	if path := os.Getenv("RELAX_RAID_BASELINE_PATH"); path != "" {
 		return path, nil
@@ -27,5 +30,10 @@ func baselinePath() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(filepath.Dir(exe), "rules", "raid", "baseline-forever.json"), nil
+	beside := filepath.Join(filepath.Dir(exe), "rules", "raid", "baseline-forever.json")
+	dir, err := HostedDir()
+	if err != nil {
+		return beside, nil
+	}
+	return newerBaseline(filepath.Join(dir, hostedName), beside), nil
 }
