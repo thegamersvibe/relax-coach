@@ -76,11 +76,7 @@ func TestWholeFilePendingWaitKeepsDurableJobAndUIUntilComplete(t *testing.T) {
 				t.Fatal(err)
 			}
 			m.Start()
-			select {
-			case <-entered:
-			case <-time.After(3 * time.Second):
-				t.Fatalf("worker wait exhausted before completion: %+v", m.Status())
-			}
+			waitForHeldFinish(t, f, entered, func() Status { return m.Status() })
 			s := m.Status()
 			if !s.Busy || s.Pending != 1 || s.Message != "Verifying combat log: 2 of 2 parts (8 bytes). Waiting for whole-file verification." {
 				t.Fatalf("pending reported as success or lost: %+v", s)
@@ -163,5 +159,39 @@ func TestWholeFilePendingReleasesBatchDeadline(t *testing.T) {
 	r := &wholeFileDeadlineRemote{t: t}
 	if _, err := c.finishRaw(context.Background(), p, r, false); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// heldFinishStall bounds the gap between two consecutive finish polls, not the
+// whole wait. Every poll persists the durable job (an fsync), so the old fixed
+// three-second budget for all MaxParts+5 polls measured host I/O, not the
+// worker's retry policy, and failed under parallel load. A worker that gives
+// up stops polling, so a stalled poll count still fails, with its own message.
+const heldFinishStall = 10 * time.Second
+
+func waitForHeldFinish(t *testing.T, f *rawContractFake, entered <-chan struct{}, status func() Status) {
+	t.Helper()
+	tick := time.NewTicker(5 * time.Millisecond)
+	defer tick.Stop()
+	f.mu.Lock()
+	seen := f.finishes
+	f.mu.Unlock()
+	last := time.Now()
+	for {
+		select {
+		case <-entered:
+			return
+		case now := <-tick.C:
+			f.mu.Lock()
+			n := f.finishes
+			f.mu.Unlock()
+			if n != seen {
+				seen, last = n, now
+				continue
+			}
+			if now.Sub(last) > heldFinishStall {
+				t.Fatalf("worker wait exhausted before completion: no finish poll for %s after %d polls: %+v", heldFinishStall, seen, status())
+			}
+		}
 	}
 }
