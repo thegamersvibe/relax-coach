@@ -670,7 +670,8 @@ func TestOwnerCycleTerminates(t *testing.T) {
 // Ownership evidence ranks: advanced-log owner (3) > the actor's owner field
 // (2) > a summon (1), whatever the order. The unit carries a hostile event, so
 // only ownership can make it friendly; Alia's 10 on it is Damage Done exactly
-// when it is an enemy.
+// when it is an enemy. When it is friendly through Alia, its own 1-damage hits
+// on the boss are hers instead (credit pays the owner friendlySide resolved).
 func TestOwnerEvidencePrecedence(t *testing.T) {
 	alia := mt.Player("Alia-Stone")
 	boss := withFlags(mt.Creature("Practice Golem", 43), 0xa48)
@@ -705,6 +706,11 @@ func TestOwnerEvidencePrecedence(t *testing.T) {
 			want := int64(10)
 			if tc.friendly {
 				want = 0
+				for _, e := range tc.evidence {
+					if e.Kind == model.Damage {
+						want += e.Amount.V
+					}
+				}
 			}
 			if s.Damage[alia.ID] != want {
 				t.Fatalf("Alia's hit on the unit: %d, want %d (friendly=%v)", s.Damage[alia.ID], want, tc.friendly)

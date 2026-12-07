@@ -69,7 +69,9 @@ func credits(e model.Event, credit func(model.Actor) *playerTotals, friendly fun
 // friendlySide is the ONE decision point for a unit's side in a fight, decided
 // once per unit (never per event: a mind-controlled creature flips its flags
 // mid-fight). The totals, the enemy rows and the credit (creditFunc asks it
-// first) all read it. A unit is friendly when it is
+// first) all read it. It also hands back the fight owner it resolved for a
+// non-Pet- unit (owner, "" when none), which creditFunc pays, so side and
+// credit share one owner. A unit is friendly when it is
 //   - a fight player (the night roster in a raid night), or
 //   - a Pet- GUID: always a player's pet, so its owner is the run-wide one
 //     (f.Owners, used for its credit) even with no ownership evidence or a
@@ -88,7 +90,7 @@ func credits(e model.Event, credit func(model.Actor) *playerTotals, friendly fun
 // alone list as unowned, is an enemy: it is never credited to a player row
 // or the unknown-owner pet row (damage or healing) and only has its enemy
 // row. A source-less row (environmental damage) is not friendly.
-func friendlySide(f model.Fight) func(model.Actor) bool {
+func friendlySide(f model.Fight) (friendly func(model.Actor) bool, owner func(string) string) {
 	players := map[string]bool{}
 	for _, a := range f.Players {
 		players[a.ID] = true
@@ -121,15 +123,15 @@ func friendlySide(f model.Fight) func(model.Actor) bool {
 		}
 		link(e.InfoUnit, e.InfoOwnerID, 3)
 	}
-	owned := func(id string) bool {
+	resolve := func(id string) string {
 		visited := map[string]bool{}
 		for owner := links[id]; owner != "" && !visited[owner]; owner = links[owner] {
 			if players[owner] {
-				return true
+				return owner
 			}
 			visited[owner] = true
 		}
-		return false
+		return ""
 	}
 	// A boss unit never turns friendly through owner evidence (e.g. a
 	// possession phase on one line would zero the whole kill); its flags
@@ -138,11 +140,15 @@ func friendlySide(f model.Fight) func(model.Actor) bool {
 	for _, id := range f.BossUnits {
 		boss[id] = true
 	}
-	side := map[string]bool{}
+	side, owners := map[string]bool{}, map[string]string{}
 	for id := range seen {
-		side[id] = strings.HasPrefix(id, "Pet-") || !boss[id] && owned(id) || !unfriendly[id]
+		pet := strings.HasPrefix(id, "Pet-")
+		if !pet && !boss[id] {
+			owners[id] = resolve(id)
+		}
+		side[id] = pet || owners[id] != "" || !unfriendly[id]
 	}
-	return func(a model.Actor) bool { return players[a.ID] || side[a.ID] }
+	return func(a model.Actor) bool { return players[a.ID] || side[a.ID] }, func(id string) string { return owners[id] }
 }
 
 // deathLines returns the event indexes of the death lines that cut a kill:
@@ -275,8 +281,8 @@ func Segments(f model.Fight) []Segment {
 	for _, id := range f.Unowned {
 		unowned[id] = true
 	}
-	friendly := friendlySide(f)
-	credit := creditFunc(f, rows, unowned, friendly, func() *playerTotals {
+	friendly, owner := friendlySide(f)
+	credit := creditFunc(f, rows, unowned, friendly, owner, func() *playerTotals {
 		row := newPlayer(nil, 0)
 		ids[row] = ""
 		return row
@@ -334,11 +340,14 @@ func Segments(f model.Fight) []Segment {
 }
 
 // creditFunc resolves an actor to its player row: the player, an owned pet's
-// owner (run-wide f.Owners), or the shared unknown-owner pet row (made on
-// first use) for an unowned pet or guardian (type bits, f.Unowned) or a Pet-
-// GUID without an owner. It asks friendlySide first: a unit that is an enemy
-// in this fight is credited to nobody, for damage and healing alike.
-func creditFunc(f model.Fight, rows map[string]*playerTotals, unowned map[string]bool, friendly func(model.Actor) bool, unknown func() *playerTotals) func(model.Actor) *playerTotals {
+// owner, or the shared unknown-owner pet row (made on first use) for an
+// unowned pet or guardian (type bits, f.Unowned) or a Pet- GUID without an
+// owner. The owner of a non-Pet- unit is the one friendlySide resolved from
+// this fight's evidence (owner), else the run-wide f.Owners (a unit friendly
+// by its flags alone); a Pet- GUID's is the run-wide one. It asks friendlySide
+// first: a unit that is an enemy in this fight is credited to nobody, for
+// damage and healing alike.
+func creditFunc(f model.Fight, rows map[string]*playerTotals, unowned map[string]bool, friendly func(model.Actor) bool, fightOwner func(string) string, unknown func() *playerTotals) func(model.Actor) *playerTotals {
 	return func(a model.Actor) *playerTotals {
 		if a.ID == "" {
 			// Source-less rows (environmental) belong to nobody; the
@@ -350,6 +359,9 @@ func creditFunc(f model.Fight, rows map[string]*playerTotals, unowned map[string
 		}
 		if row := rows[a.ID]; row != nil {
 			return row
+		}
+		if owner := fightOwner(a.ID); owner != "" {
+			return rows[owner]
 		}
 		if owner := f.Owners[a.ID]; owner != "" {
 			return rows[owner]

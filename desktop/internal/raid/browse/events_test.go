@@ -213,7 +213,7 @@ func engineSides(t *testing.T, in Input, part map[string]any) []bool {
 	if len(b.units) != len(units) {
 		t.Fatalf("writer has %d units, part %d", len(b.units), len(units))
 	}
-	friendly := friendlySide(f)
+	friendly, _ := friendlySide(f)
 	out := make([]bool, len(units))
 	for i, u := range b.units {
 		if name := units[i].(map[string]any)["name"]; u.named && name != u.name {

@@ -65,7 +65,9 @@ night writer; scoring itself is always enabled.
   pet/guardian type bits alone. Friendly: a fight player (the night roster in
   a raid night); a `Pet-` GUID (always a player's pet: its owner is the
   run-wide one, even with no ownership evidence or a neutral or hostile
-  sighting in the fight); a `Creature-`/`Vehicle-` pet or guardian whose owner
+  sighting in the fight); a `Creature-`/`Vehicle-` pet or guardian, never one
+  of the fight's boss units (a boss with owner evidence, e.g. a possession
+  phase, stays an enemy unless its flags make it friendly), whose owner
   resolves to a fight player from that fight's own ownership evidence
   (advanced-log owner > the unit's owner field > a summon, chains included,
   cycles stop), not the run-wide owner map, so a creature mind-controlled in an
@@ -80,9 +82,13 @@ night writer; scoring itself is always enabled.
   field count the same way), so a unit seen only as an absorb caster has a
   side too.
 - Credit asks the same decision first. A friendly unit is credited to its
-  player row, its run-wide owner's row (nobody when that owner is not a player
-  of the fight), or, for an unowned pet or guardian or an owner-less `Pet-`
-  GUID, the unknown-owner pet row. An enemy is credited to nobody, for damage
+  player row; for a `Creature-`/`Vehicle-` unit, the owner the side decision
+  resolved from that fight's evidence (so a creature charmed by one player
+  earlier and by another now is credited to the second), else its run-wide
+  owner (a unit friendly by its flags alone); for a `Pet-` GUID, its run-wide
+  owner (nobody when that owner is not a player of the fight); or, for an
+  unowned pet or guardian or an owner-less `Pet-` GUID, the unknown-owner pet
+  row. An enemy is credited to nobody, for damage
   and healing alike (a side-switching creature, a hostile guardian, a
   run-wide-owned creature hostile in this fight): it only has its enemy row.
 - Damage Done never counts damage to a friendly target: self-hits and hits on

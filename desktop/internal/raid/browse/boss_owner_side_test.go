@@ -36,7 +36,7 @@ func bossOwnerKill(boss model.Actor) (model.Fight, model.Actor, model.Actor) {
 func TestBossUnitOwnerEvidenceStaysEnemy(t *testing.T) {
 	boss := withFlags(mt.Creature("Practice Colossus", 44), 0xa48)
 	f, alia, add := bossOwnerKill(boss)
-	if friendlySide(f)(boss) {
+	if friendly, _ := friendlySide(f); friendly(boss) {
 		t.Error("friendlySide(boss) = true: a boss unit turned friendly through owner evidence")
 	}
 	s := Segments(f)
@@ -98,7 +98,7 @@ func TestPetGUIDBossUnitStaysFriendly(t *testing.T) {
 	alia := withFlags(mt.Player("Alia-Stone"), 0x511)
 	pet := withFlags(mt.Pet("Practice Hound", alia), 0xa48)
 	f, _, _ := bossOwnerKill(pet)
-	if !friendlySide(f)(pet) {
+	if friendly, _ := friendlySide(f); !friendly(pet) {
 		t.Fatal("a Pet- boss unit is a player's pet: friendly")
 	}
 	s := Segments(f)[0]
