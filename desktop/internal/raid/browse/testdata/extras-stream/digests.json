@@ -1,0 +1,91 @@
+{
+  "r10/all": [
+    "manifest 9267208ecc1f4db4f3770d42a930b39424d4714908aac2b887a98f20662188a6",
+    "parts 555e637c90e1bfc3d88818f6ddfe84d065057497c59178b42ff48641d0ee4633",
+    "browse.json.gz 1",
+    "fight 2",
+    "x/auras 2",
+    "x/gear 1"
+  ],
+  "r10/all-configured": [
+    "manifest 297786a9245e94e98f4e8f1351af19085647bb2e63462866f7ee0c9494aa9e7d",
+    "parts 7368791e7cb16d5401b51a55af9dc3dd8bf3a31aad96ae95f746d66ebfeeac50",
+    "browse.json.gz 1",
+    "fight 2",
+    "x/auras 2",
+    "x/gear 1"
+  ],
+  "r10/auras": [
+    "manifest 8147a53dc7971270d599379b9ae77955788d33aae066d8dec3eb888e13016296",
+    "parts f5f8e81f5e6be7a3d43d2d58bb2190fc12213c85cf46f8abd52caaf10de8b63e",
+    "browse.json.gz 1",
+    "fight 2",
+    "x/auras 2"
+  ],
+  "r10/auras-configured": [
+    "manifest 7802489f30832ceeca3abb40436cf3982de017e184fb094c21c3e17275dbc994",
+    "parts 0f4fcca39a46daa5073573a0dac9d653fc1a5e20242a6dff4e279e3c6e7f0f5a",
+    "browse.json.gz 1",
+    "fight 2",
+    "x/auras 2"
+  ],
+  "r10/gear": [
+    "manifest 564e88f0d54dea6224d34e68c85f965d53720474efdc6b79fc7bcf290cfafd71",
+    "parts 1397e0de1521f065f734a67121c5a448e512556c7b3e1d4082ebf7fbf75bdaa9",
+    "browse.json.gz 1",
+    "fight 2",
+    "x/gear 1"
+  ],
+  "r10/positions": [
+    "manifest fecb0f221aa5b5f557f4b8a56f9a5ab708d17c269256814cb816a0925377898d",
+    "parts fb78cb146155376905c3454546907200b529060e5e8203f030ffceb70bf6273b",
+    "browse.json.gz 1",
+    "fight 2"
+  ],
+  "stream/all": [
+    "manifest 375add15829d1bba0395adf6d76fd1ef2aefb21d563d0cec088394251e7476da",
+    "parts 9a4ea379427cebd6738087cd5280f7ee51baa429ca6456662e9c04f3c605982a",
+    "browse.json.gz 1",
+    "fight 16",
+    "x/auras 16",
+    "x/gear 1",
+    "x/positions 14"
+  ],
+  "stream/all-configured": [
+    "manifest 9c9d1b9579e0958941f7fcd10095f6b2fed120e0dff2ba62bad4a44cf46d1c2d",
+    "parts bbfb3d82ff0987a539642c0b3e88fb1a342eab35f746664d96c5ba15964118b2",
+    "browse.json.gz 1",
+    "fight 16",
+    "x/auras 16",
+    "x/gear 1",
+    "x/positions 14"
+  ],
+  "stream/auras": [
+    "manifest 87c4f3f60563c96c9d478a67f0b936a925b495696ee10d8f3d4d3661e33e7acc",
+    "parts 5964506ff8ddb1476f45c2975ce69d7fb39aba094948acb7249f78d1fb287766",
+    "browse.json.gz 1",
+    "fight 16",
+    "x/auras 16"
+  ],
+  "stream/auras-configured": [
+    "manifest 8f14e094b898f41aa97b53702b14d3a0535dc8d3ada195bd575170259c708bdf",
+    "parts b338a509d747f37932d6d60477bfe7697c77279d8b723ebea82d16e3d7472e8a",
+    "browse.json.gz 1",
+    "fight 16",
+    "x/auras 16"
+  ],
+  "stream/gear": [
+    "manifest a70215689747c1512fe1728eab5fbe8a52c857655ef1f411a639f799c03541f7",
+    "parts 94732fd21fbab26a7c7cd2152f01d148df8ecd3d10673ee0522841fccce71b3f",
+    "browse.json.gz 1",
+    "fight 16",
+    "x/gear 1"
+  ],
+  "stream/positions": [
+    "manifest 7e2a85fb14df10d05802e3d1f2fc34b40fb5b686cbed0b97cd6e38bfab62d886",
+    "parts 3d61a8835df0c17d9d6a9d61260c66594c5c4a14bfbaed4605c5233032f8d45d",
+    "browse.json.gz 1",
+    "fight 16",
+    "x/positions 14"
+  ]
+}
