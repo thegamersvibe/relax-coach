@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-func TestPublished190UpdatesToActual193AppOnly(t *testing.T) {
+func TestPublished190UpdatesToActual194AppOnly(t *testing.T) {
 	if Version != "1.9.0" {
 		t.Fatalf("not the published app: %s", Version)
 	}
@@ -27,9 +27,9 @@ func TestPublished190UpdatesToActual193AppOnly(t *testing.T) {
 		t.Fatal(e)
 	}
 	requests := map[string]int{}
-	release := appTestRelease("v1.9.3")
+	release := appTestRelease("v1.9.4")
 	assets := release["assets"].([]map[string]any)
-	assets = append(assets, map[string]any{"name": "RelaxCoach-RaidBundle-1.9.3.zip", "browser_download_url": addonReleasePrefix + "download/v1.9.3/RelaxCoach-RaidBundle-1.9.3.zip"})
+	assets = append(assets, map[string]any{"name": "RelaxCoach-RaidBundle-1.9.4.zip", "browser_download_url": addonReleasePrefix + "download/v1.9.4/RelaxCoach-RaidBundle-1.9.4.zip"})
 	release["assets"] = assets
 	u := appTestUpdater(t, func(w http.ResponseWriter, r *http.Request) {
 		requests[r.URL.Path]++
@@ -70,7 +70,7 @@ func TestPublished190UpdatesToActual193AppOnly(t *testing.T) {
 		applyApp: func(ctx context.Context, r AppReleaseInfo) (AppUpdateResult, error) {
 			return u.apply(ctx, r, rt, func(ctx context.Context, tx appTransaction) error {
 				handoffs++
-				if tx.OldVersion != "1.9.0" || tx.Version != "1.9.3" || !reflect.DeepEqual(tx.Args, rt.Args) {
+				if tx.OldVersion != "1.9.0" || tx.Version != "1.9.4" || !reflect.DeepEqual(tx.Args, rt.Args) {
 					t.Fatalf("wrong transaction: %+v", tx)
 				}
 				assertAppBytes(t, tx.path("candidate.exe"), exe)
@@ -94,7 +94,7 @@ func TestPublished190UpdatesToActual193AppOnly(t *testing.T) {
 	for _, method := range []string{"checkAddon", "applyAddon", "afterAppUpdate", "extraList"} {
 		var args []json.RawMessage
 		if method == "applyAddon" {
-			args = nativeArgs("1.9.3")
+			args = nativeArgs("1.9.4")
 		}
 		if _, e = b.Call(method, args); e == nil {
 			t.Fatalf("retired bridge exposed %s", method)
@@ -111,10 +111,10 @@ func TestPublished190UpdatesToActual193AppOnly(t *testing.T) {
 		t.Fatal(e)
 	}
 	v := offer.(nativeOffer)
-	if !v.Available || v.Version != "1.9.3" {
+	if !v.Available || v.Version != "1.9.4" {
 		t.Fatalf("offer %+v", v)
 	}
-	result, e := b.Call("applyApp", nativeArgs("1.9.3"))
+	result, e := b.Call("applyApp", nativeArgs("1.9.4"))
 	if e != nil || !result.(AppUpdateResult).RestartReady || handoffs != 1 || moves != 2 {
 		t.Fatalf("apply %v %v handoffs=%d moves=%d", result, e, handoffs, moves)
 	}
@@ -122,7 +122,7 @@ func TestPublished190UpdatesToActual193AppOnly(t *testing.T) {
 	for _, p := range []string{"Interface/AddOns/RelaxRaid/Core.lua", "WTF/Account/A#1/SavedVariables/RelaxRaid.lua", "neighbour.txt"} {
 		assertAppBytes(t, filepath.Join(root, p), []byte("untouched"))
 	}
-	t.Logf("published 1.9.0 checked, downloaded, verified and swapped actual 1.9.3 EXE SHA256 %s; requests=%v; no bundle requested/installed", appDigest(exe), requests)
+	t.Logf("published 1.9.0 checked, downloaded, verified and swapped actual 1.9.4 EXE SHA256 %s; requests=%v; no bundle requested/installed", appDigest(exe), requests)
 }
 func TestPublished190ProducesRealisticQuarantine(t *testing.T) {
 	game := os.Getenv("RC_PUBLISHED_GAME")

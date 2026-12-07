@@ -77,14 +77,13 @@ func (p *peakSampler) Stop() int64 {
 // ceiling. The night holds one worst-case pull just under raidMaxFightBytes.
 // CI sets RELAX_RAID_CEILING_MIB=1024 for the full 1 GiB night; the default
 // is a quick 160 MiB night. The race detector's own memory makes it moot there.
-// The read builds the officer's browse packs with every pack extra registered
-// (test-only registration; production registers none yet), so an extra that
-// holds the whole night instead of one fight at a time fails here.
+// The read builds the officer's browse packs with the extras production
+// registers (gear, positions, auras), so an extra that holds the whole night
+// instead of one fight at a time fails here.
 func TestRaidMemoryCeiling(t *testing.T) {
 	if raceEnabled {
 		t.Skip("memory is not measurable under the race detector")
 	}
-	registerAllRaidBrowseExtras(t)
 	mib := 160
 	if v := os.Getenv("RELAX_RAID_CEILING_MIB"); v != "" {
 		var err error

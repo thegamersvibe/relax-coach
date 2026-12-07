@@ -44,8 +44,8 @@ its first use; `formatVersion` stays 1. They change neither admission nor scores
 The approved W-SCORE item 1 ruling keeps `formatVersion` at 1. This is an
 additive contract amendment gated by `result.Input.IncludeCoverageDetail`,
 off by default. The shared production switch `result.CoverageDetailReady` is
-false until both strict site readers accept the fields. Changing that one
-constant enables the desktop night/browse and worker night writers together.
+on from 1.9.4, after both strict site readers accepted the fields. That one
+constant drives the desktop night/browse and worker night writers together.
 Scoring and local cards are not gated; old readers receive only accepted keys.
 
 - A **non-core** part with zero configured measures is **not built**. Its entire

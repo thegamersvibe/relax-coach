@@ -65,10 +65,10 @@ packs. Format 1 must continue to reject the new fields. Existing browse player
 `spec` (single consensus or null) remains for compatibility.
 
 The writer is implemented behind explicit `browse.Input.IncludeSpecs`, default
-false, and the format-2 seam shared by Encode and Registry.Encode. No production
-caller enables it. Format 1 ignores it byte-for-byte. Thus current uploads do
-not contain new strict-schema keys, even when extras are registered. Enabling
-format 2 alone is not proof that the reader supports these identity fields.
+false, and the format-2 seam shared by Encode and Registry.Encode. From 1.9.4
+every production night and pack writer sets it from `result.SpecsReaderReady`.
+Format 1 ignores it byte-for-byte. Enabling format 2 alone is not proof that
+the reader supports these identity fields; the switch is.
 The existing site schema mirror is unchanged; opted-in fields are separately
 validated against the same spec enum before compression and size checks.
 No site files, storage schema or migrations are changed here.

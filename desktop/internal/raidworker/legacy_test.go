@@ -135,7 +135,7 @@ func analyzeLegacy(ctx context.Context, raw io.Reader, c cfg.Config) ([]Analysis
 		if run.InstanceID != 0 {
 			instance = model.Some(run.InstanceID)
 		}
-		a.Night, e = result.Encode(result.Input{Kind: run.Kind, ConfigVersion: c.Scoring.Version, Build: run.Build, InstanceName: run.InstanceName, InstanceID: instance, OffsetH: run.OffsetH, Partial: run.Partial, Fights: run.Fights, Roster: run.Roster, Loggers: loggers, Scores: scores, Deaths: deaths, Wipes: wipes, Source: parsed.Source})
+		a.Night, e = result.Encode(result.Input{IncludeSpecs: result.SpecsReaderReady, IncludeCoverageDetail: result.CoverageDetailReady, Kind: run.Kind, ConfigVersion: c.Scoring.Version, Build: run.Build, InstanceName: run.InstanceName, InstanceID: instance, OffsetH: run.OffsetH, Partial: run.Partial, Fights: run.Fights, Roster: run.Roster, Loggers: loggers, Scores: scores, Deaths: deaths, Wipes: wipes, Source: parsed.Source})
 		if e != nil {
 			return nil, ErrProtocol
 		}

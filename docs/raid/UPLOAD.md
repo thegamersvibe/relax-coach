@@ -244,11 +244,11 @@ those events. A private temporary gzip/gob spool replays one fight at a time int
 the site. For a known officer, normal scoring does not add a raw-log parse.
 Deferred admission or a content-refusal rebuild replays the source separately
 and requires byte-for-byte equality with the accepted night before staging a
-pack. Scoring and night-file bytes are unchanged. Optional providers register in `raidBrowseExtras`; the base branch
-has none. Streaming providers (`browse.StreamExtra`: gear, positions and auras)
+pack. Scoring and night-file bytes are unchanged. Optional providers register in `raidBrowseExtras`; from 1.9.4 the app
+registers gear, positions and auras, never events. Streaming providers (`browse.StreamExtra`: gear, positions and auras)
 receive the replay one fight at a time beside the base slices, so the read keeps
 its one-fight memory bound with them registered (`TestRaidMemoryCeiling` builds
-the packs with all three registered in the test). A provider with only the
+the packs with all three, as production registers them). A provider with only the
 whole-night `Write` API makes the replay retain every detailed fight until the
 end; such a provider needs a streaming form before it is registered.
 

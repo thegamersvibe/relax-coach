@@ -10,6 +10,7 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/fights"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/logfmt"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/result"
 )
 
 func raidPackLog(t *testing.T) []byte {
@@ -82,7 +83,7 @@ func TestRaidPackUsesScoringParseAndWriterBytes(t *testing.T) {
 	for _, got := range p.BrowsePacks {
 		var m struct{ FormatVersion int }
 		_ = json.Unmarshal(got.Manifest, &m)
-		want, err := browse.Encode(browse.Input{Config: c, Result: b.resultInput(run), NightFile: p.NightFile, Engine: Version, AdvancedLogging: run.Advanced, DeathWindowMs: c.Scoring.Death.WindowMs, FormatVersion: m.FormatVersion})
+		want, err := raidBrowseExtras.Encode(browse.Input{Config: c, IncludeSpecs: result.SpecsReaderReady, IncludeCoverageDetail: result.CoverageDetailReady, Result: b.resultInput(run), NightFile: p.NightFile, Engine: Version, AdvancedLogging: run.Advanced, DeathWindowMs: c.Scoring.Death.WindowMs, FormatVersion: m.FormatVersion})
 		if err != nil || !bytes.Equal(got.Manifest, want.ManifestJSON) || len(got.Parts) != len(want.Parts) {
 			t.Fatal("writer manifest differs", err)
 		}

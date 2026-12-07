@@ -1215,7 +1215,7 @@
     },
     "NightFile": {
      "configVersion": "1.6.0",
-     "contentHash": "dbf843eb2abe7878fe3e442fa9936958d0e98ce9c549f7f644fb5d180b2bff3f",
+     "contentHash": "d6f2532f7131116a8dcf4567d691fe5026ed458c28f2b8ca68cc16eeeb40067f",
      "fights": [
       {
        "durationMs": 60000,
@@ -1258,9 +1258,15 @@
       "Nonraidhunter-Example": {
        "class": null,
        "deaths": [],
+       "excludedParts": [
+        "utility"
+       ],
        "fights": {
         "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862": {
          "coverage": 0.15,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "uncalibratedSpec"
          ],
@@ -1298,6 +1304,9 @@
         },
         "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1": {
          "coverage": 0.82,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "lowConfidenceFight",
           "uncalibratedSpec"
@@ -1382,9 +1391,15 @@
       "Nonraidmember-Example": {
        "class": null,
        "deaths": [],
+       "excludedParts": [
+        "utility"
+       ],
        "fights": {
         "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862": {
          "coverage": 0.23,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "uncalibratedSpec"
          ],
@@ -1420,6 +1435,9 @@
         },
         "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1": {
          "coverage": 0.82,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "lowConfidenceFight",
           "uncalibratedSpec"
@@ -1504,9 +1522,15 @@
       "Nonraidoutsider-Example": {
        "class": null,
        "deaths": [],
+       "excludedParts": [
+        "utility"
+       ],
        "fights": {
         "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1": {
          "coverage": 0.33,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "lowConfidenceFight",
           "uncalibratedSpec"
@@ -1592,9 +1616,15 @@
          "suggestedCause": null
         }
        ],
+       "excludedParts": [
+        "utility"
+       ],
        "fights": {
         "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1": {
          "coverage": 0.23,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "lowConfidenceFight",
           "uncalibratedSpec"
@@ -2864,7 +2894,7 @@
     },
     "NightFile": {
      "configVersion": "1.6.0",
-     "contentHash": "3c21f9125ef21de3176aa3704fb20880c08b13b5b21923ba65edf52beb6a2caa",
+     "contentHash": "1905e1987b828eccf3553961b0bccf345af5d040f62cbc478e3361633d91d7dc",
      "fights": [
       {
        "durationMs": 60000,
@@ -2907,9 +2937,15 @@
       "Nonraidhunter-Example": {
        "class": null,
        "deaths": [],
+       "excludedParts": [
+        "utility"
+       ],
        "fights": {
         "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862": {
          "coverage": 0.15,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "uncalibratedSpec"
          ],
@@ -2947,6 +2983,9 @@
         },
         "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1": {
          "coverage": 0.82,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "lowConfidenceFight",
           "uncalibratedSpec"
@@ -3031,9 +3070,15 @@
       "Nonraidmember-Example": {
        "class": null,
        "deaths": [],
+       "excludedParts": [
+        "utility"
+       ],
        "fights": {
         "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862": {
          "coverage": 0.23,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "uncalibratedSpec"
          ],
@@ -3069,6 +3114,9 @@
         },
         "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1": {
          "coverage": 0.82,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "lowConfidenceFight",
           "uncalibratedSpec"
@@ -3153,9 +3201,15 @@
       "Nonraidoutsider-Example": {
        "class": null,
        "deaths": [],
+       "excludedParts": [
+        "utility"
+       ],
        "fights": {
         "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1": {
          "coverage": 0.33,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "lowConfidenceFight",
           "uncalibratedSpec"
@@ -3241,9 +3295,15 @@
          "suggestedCause": null
         }
        ],
+       "excludedParts": [
+        "utility"
+       ],
        "fights": {
         "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1": {
          "coverage": 0.23,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "lowConfidenceFight",
           "uncalibratedSpec"
@@ -4310,7 +4370,7 @@
     },
     "NightFile": {
      "configVersion": "1.6.0",
-     "contentHash": "b75dfb903c1c94c662a6a143971c8232f98d5ad5dbc3987ea2bda1fa61ca626e",
+     "contentHash": "8bb144b1783aa2c2411709005bcb625fd7866e2ff6ab96fdb53843984f2db058",
      "fights": [
       {
        "durationMs": 6001,
@@ -4353,9 +4413,15 @@
       "Nonraidhunter-Example": {
        "class": null,
        "deaths": [],
+       "excludedParts": [
+        "utility"
+       ],
        "fights": {
         "0976d3b868776e7ec68cd0b4010d128b375ed714430363ea084c6ab9dabcf2cf": {
          "coverage": 0.15,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "uncalibratedSpec"
          ],
@@ -4393,6 +4459,9 @@
         },
         "start:1": {
          "coverage": 0.00,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "lowConfidenceFight",
           "partialFight",
@@ -4421,9 +4490,15 @@
       "Nonraidmember-Example": {
        "class": null,
        "deaths": [],
+       "excludedParts": [
+        "utility"
+       ],
        "fights": {
         "0976d3b868776e7ec68cd0b4010d128b375ed714430363ea084c6ab9dabcf2cf": {
          "coverage": 0.23,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "uncalibratedSpec"
          ],
@@ -4459,6 +4534,9 @@
         },
         "start:1": {
          "coverage": 0.00,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "lowConfidenceFight",
           "partialFight",
@@ -4487,9 +4565,15 @@
       "Nonraidoutsider-Example": {
        "class": null,
        "deaths": [],
+       "excludedParts": [
+        "utility"
+       ],
        "fights": {
         "start:1": {
          "coverage": 0.00,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "lowConfidenceFight",
           "partialFight",
@@ -4534,9 +4618,15 @@
          "suggestedCause": null
         }
        ],
+       "excludedParts": [
+        "utility"
+       ],
        "fights": {
         "start:1": {
          "coverage": 0.00,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "lowConfidenceFight",
           "partialFight",
@@ -5518,7 +5608,7 @@
     },
     "NightFile": {
      "configVersion": "1.6.0",
-     "contentHash": "b861f3a53e079d217030711bf093d6a4fd7f0edebbb2abc4b352fb7f63c1035c",
+     "contentHash": "687cd46cc5cd6fdee513d13add94a840039b6fe2adfbf9a1dc0290c6032167f0",
      "fights": [
       {
        "durationMs": 6001,
@@ -5561,9 +5651,15 @@
       "Nonraidhunter-Example": {
        "class": null,
        "deaths": [],
+       "excludedParts": [
+        "utility"
+       ],
        "fights": {
         "0976d3b868776e7ec68cd0b4010d128b375ed714430363ea084c6ab9dabcf2cf": {
          "coverage": 0.15,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "uncalibratedSpec"
          ],
@@ -5601,6 +5697,9 @@
         },
         "start:1": {
          "coverage": 0.00,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "lowConfidenceFight",
           "partialFight",
@@ -5629,9 +5728,15 @@
       "Nonraidmember-Example": {
        "class": null,
        "deaths": [],
+       "excludedParts": [
+        "utility"
+       ],
        "fights": {
         "0976d3b868776e7ec68cd0b4010d128b375ed714430363ea084c6ab9dabcf2cf": {
          "coverage": 0.23,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "uncalibratedSpec"
          ],
@@ -5667,6 +5772,9 @@
         },
         "start:1": {
          "coverage": 0.00,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "lowConfidenceFight",
           "partialFight",
@@ -5695,9 +5803,15 @@
       "Nonraidoutsider-Example": {
        "class": null,
        "deaths": [],
+       "excludedParts": [
+        "utility"
+       ],
        "fights": {
         "start:1": {
          "coverage": 0.00,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "lowConfidenceFight",
           "partialFight",
@@ -5742,9 +5856,15 @@
          "suggestedCause": null
         }
        ],
+       "excludedParts": [
+        "utility"
+       ],
        "fights": {
         "start:1": {
          "coverage": 0.00,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "lowConfidenceFight",
           "partialFight",
