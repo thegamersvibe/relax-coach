@@ -269,6 +269,10 @@ func (b *raidPageBuilder) page(run fights.Run, parsed logfmt.ParseReport, office
 		}
 		row := raidPlayerView{Key: i, Name: a.Name, Role: role, Score: raidTenths(s.Tenths, "not enough data"), Coverage: s.Coverage}
 		row.ExcludedParts, row.UnrankedReason = strings.Join(s.ExcludedParts(), ", "), s.UnrankedReason
+		// Only a raid ranks; a dungeon or unlisted run has no "Unranked" line.
+		if run.Kind != model.RunRaid {
+			row.UnrankedReason = ""
+		}
 		row.NightParts, row.NightReason = raidNightParts(summary, c)
 		row.Fights, row.Flags = raidPlayerEvidence(s, run.Fights, c)
 		if !s.Tenths.Present {

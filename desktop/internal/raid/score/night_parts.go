@@ -75,8 +75,15 @@ func NightRoleParts(fights []model.Fight, night model.NightScore, c cfg.Config) 
 			g.points.Add(&g.points, mul(w, div(integer(p.Tenths.V), integer(10))))
 		}
 	}
+	// The shares follow the score: when the night's bosses all dropped out
+	// for a missing core part, the trash carries the whole table, as it
+	// carries the whole score, even under a zero trash share.
+	dropped := !coreless && role.bossesDropped()
 	for name, sum := range sums {
 		boss, trash := nightShares(sum.trash.weight.Sign() > 0, c)
+		if dropped {
+			boss, trash = integer(0), integer(1)
+		}
 		total, weight := integer(0), integer(0)
 		for _, group := range []struct {
 			g     *groupTotal

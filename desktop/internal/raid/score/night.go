@@ -16,12 +16,16 @@ type groupTotal struct{ weight, coverage, scored, points big.Rat }
 // hold only fights with every core part measured and give the score; covBoss
 // and covTrash hold every fight at its weight, a core-less fight at zero
 // coverage, and give the coverage; allBoss and allTrash hold every fight and
-// score only a night whose core part no fight measured.
+// score only a night whose core part no fight measured. droppedBoss counts the
+// boss fights that dropped out of the score for a missing core part; it is a
+// count, not a weight, so a dropped boss at zero weight (wipe_weight 0) still
+// shows the night had boss fights.
 type nightTotals struct {
 	boss, trash       groupTotal
 	covBoss, covTrash groupTotal
 	allBoss, allTrash groupTotal
 	measured          map[string]bool
+	droppedBoss       int
 }
 
 func (g *groupTotal) add(w, coverage *big.Rat, fs model.FightScore) {
@@ -62,7 +66,19 @@ func (n *nightTotals) include(f model.Fight, fs model.FightScore, coverage *big.
 		cov.add(w, coverage, fs)
 	} else {
 		cov.add(w, integer(0), fs)
+		if f.Boss {
+			n.droppedBoss++
+		}
 	}
+}
+
+// bossesDropped reports a night whose boss fights all dropped out of the score
+// for a missing core part: at least one boss fight dropped out (counted, so a
+// zero-weight wipe counts) and no boss fight with weight was kept. Such a night
+// gives its score share to the core-measured trash. A night with no boss fight
+// at all is not one, nor one whose kept bosses all weigh zero.
+func (n *nightTotals) bossesDropped() bool {
+	return n.droppedBoss > 0 && n.boss.weight.Sign() == 0
 }
 
 // result scores the core-measured fights only; its coverage counts every
@@ -73,13 +89,13 @@ func (n *nightTotals) include(f model.Fight, fs model.FightScore, coverage *big.
 // core reason.
 func (n *nightTotals) result(c cfg.Config, coreless bool) (model.Opt, int, *big.Rat) {
 	if coreless {
-		return n.score(&n.allBoss, &n.allTrash, &n.allBoss, &n.allTrash, c)
+		return n.score(&n.allBoss, &n.allTrash, &n.allBoss, &n.allTrash, false, c)
 	}
-	return n.score(&n.boss, &n.trash, &n.covBoss, &n.covTrash, c)
+	return n.score(&n.boss, &n.trash, &n.covBoss, &n.covTrash, n.bossesDropped(), c)
 }
 
 // score gives the night score of b and t, and the coverage of cb and ct.
-func (n *nightTotals) score(b, t, cb, ct *groupTotal, c cfg.Config) (model.Opt, int, *big.Rat) {
+func (n *nightTotals) score(b, t, cb, ct *groupTotal, dropped bool, c cfg.Config) (model.Opt, int, *big.Rat) {
 	covBoss, covTrash := nightShares(ct.weight.Sign() > 0, c)
 	coverage := add(mul(covBoss, div(&cb.coverage, &cb.weight)), mul(covTrash, div(&ct.coverage, &ct.weight)))
 	cov := floor(coverage)
@@ -88,7 +104,7 @@ func (n *nightTotals) score(b, t, cb, ct *groupTotal, c cfg.Config) (model.Opt, 
 	// score to the core-measured trash: their share is not kept as missing
 	// evidence, so the score is never dropped (the coverage still counts
 	// them). A night with no boss fight at all keeps the boss share.
-	if b.weight.Sign() == 0 && n.allBoss.weight.Sign() > 0 {
+	if dropped {
 		boss, trash = integer(0), integer(1)
 	}
 	measured := add(mul(boss, div(&b.coverage, &b.weight)), mul(trash, div(&t.coverage, &t.weight)))

@@ -79,7 +79,9 @@ Scoring and local cards are not gated; old readers receive only accepted keys.
   weight or points) when another fight measured that part: the night's score
   comes from the core-measured fights alone, so a core-less fight never
   carries or dominates it. When every boss fight of the role dropped out this
-  way, the core-measured trash makes up the whole score (the boss share is not
+  way (boss fights are counted, not weighed, so a dropped wipe at
+  `wipe_weight: 0` counts), the core-measured trash makes up the whole score
+  and the whole night table (the boss share is not
   kept as missing evidence for the score, which is never dropped); a night
   with no boss fight at all still keeps the boss share. The night's coverage
   stays honest: the core-less fight keeps its weight there at zero coverage,
