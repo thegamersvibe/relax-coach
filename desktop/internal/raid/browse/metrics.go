@@ -88,6 +88,8 @@ func add(row *playerTotals, k int, e model.Event, amount, at, raidMs, playerMs i
 // addAbsorb credits one SPELL_ABSORBED line to the shield caster's row, keyed
 // by the shield spell (ExtraSpellID), not the attacking spell. A line without
 // a shield id and one with shield id 0 share one row: spellId 0, "Unknown".
+// So does a shield id the reader's spellId range cannot hold (negative or
+// above 2^53-1): the amount is still credited, the pack is never refused.
 func addAbsorb(row *playerTotals, e model.Event, amount int64, names map[int64]string) {
 	m := &row.absorbs
 	if m.abilities == nil {
@@ -95,7 +97,7 @@ func addAbsorb(row *playerTotals, e model.Event, amount int64, names map[int64]s
 	}
 	m.total += amount
 	key := abilityKey{name: "Unknown"}
-	if e.ExtraSpellID.Present && e.ExtraSpellID.V != 0 {
+	if e.ExtraSpellID.Present && e.ExtraSpellID.V > 0 && e.ExtraSpellID.V <= maxSafe {
 		key.id = e.ExtraSpellID.V
 		key.name = names[key.id]
 		if key.name == "" {
