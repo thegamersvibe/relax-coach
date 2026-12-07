@@ -18,6 +18,14 @@ type Input struct {
 	// IncludeCoverageDetail is the explicit coverage reader-readiness gate,
 	// off until the site accepts the optional fields.
 	IncludeCoverageDetail bool
+	// IncludeAbsorbs is a second reader-readiness gate, off in production until
+	// the site reader accepts the shield-absorb fields: fight player-row
+	// `absorbs` and `abilities.absorbs`, and fight `unattributedAbsorbs` and
+	// `skippedAbsorbs`.
+	// Ignored for format 1. Producers pass score.AbsorbsReaderReady, the one
+	// release switch that also gates the night file's absorb evidence; the
+	// release flips that constant after the reader is deployed.
+	IncludeAbsorbs bool
 	// LoadFight replays detached details captured during scoring, one fight at a time.
 	// Nil uses Result.Fights directly. It must return the exact original fight.
 	LoadFight func(id string) (model.Fight, error)

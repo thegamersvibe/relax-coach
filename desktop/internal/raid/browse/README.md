@@ -64,6 +64,52 @@ night writer; scoring itself is always enabled.
   known zero duration is zero. Missing timing configuration refuses the pack rather
   than guessing. The unowned-pet aggregate is not a participant and stays null.
 
+## Shield absorbs (opt-in, format 2)
+
+`Input.IncludeAbsorbs` (default false, ignored for format 1) adds shield-absorb
+credit to each fight slice. It is a reader-readiness gate like `IncludeSpecs`.
+Producers set it from `score.AbsorbsReaderReady`, the single release switch
+that also turns on the night file's `compared_absorbs_excluded` evidence
+(`score.Night.IncludeAbsorbEvidence`); it stays false until the site reader
+accepting these fields is merged and deployed, and flipping that one constant
+is the release step. Flag-off and format-1 bytes are unchanged (night file,
+revision and every pack file), so stored packs and current uploads never carry
+the new keys.
+
+- Each `SPELL_ABSORBED` line credits its amount to the shield's **caster**
+  (`Event.Caster`), never the attacker (`Src`) nor the shielded unit (`Dst`).
+  Owned pets fold into their owner and unowned pets into the null player row,
+  as heals do (with the gate on, an absorb alone can open that row).
+- A caster outside the fight's rows (an NPC, an outsider) adds to the fight's
+  `unattributedAbsorbs` total.
+- `SWING_MISSED`/`SPELL_MISSED` with miss type `ABSORB` are the target's view
+  of the same shield and carry no caster; they are never credited.
+- A `SPELL_ABSORBED` line outside the usable fight clock (before the fight
+  start, e.g. an opening line logged just before `ENCOUNTER_START`, or any
+  line of a zero-length fight) is
+  skipped: it is credited nowhere (no player `absorbs`, `abilities.absorbs` or
+  `unattributedAbsorbs`) and never refuses the fight. Fight `skippedAbsorbs` is
+  the integer count of such lines (0 when none). Heals keep their refusal.
+  Skipped lines still count in the event amount sum guard.
+- A `SPELL_ABSORBED` line with no logged amount is skipped the same way and
+  counted in `skippedAbsorbs`: never a 0 hit, never a refusal, and it adds
+  nothing to the sum guard. An explicit amount of 0 is a logged amount and is
+  credited as a 0 hit; a negative amount is credited as 0 (a hit).
+- Player row `absorbs` is an integer, or null when the fight has no credited
+  `SPELL_ABSORBED` line; `unattributedAbsorbs` follows the same rule.
+- Player row `abilities.absorbs` lists shield rows keyed by the shield spell
+  (`ExtraSpellID`), top 20 plus `Other`, each with `kind: "absorb"`. The name is
+  the first retained primary SpellName for this ID in the fight that is valid
+  reader text (nonempty, at most 256 UTF-16 units), otherwise `Spell <id>`.
+  A line without a shield id and one with shield id 0 share one row:
+  `spellId: 0`, name `Unknown`.
+- Absorbs are never added to `healing`, its series or the raid totals
+  (foreverlogs' default excludes them; the Healing tab's switch adds them).
+
+The base schema mirror and site snapshot are unchanged; opted-in fields are
+validated separately before compression. Repin the snapshot and move these
+fields into `schema.json` once the site reader is on the pinned site main.
+
 ## Reader-schema validation
 
 Before canonical encoding, `schema.go` checks each base summary, fight slice,
@@ -156,10 +202,14 @@ sample count, earliest observation and ID; deaths retain earliest timestamps.
 Exact raw/gzip limits further clip the least useful tracks, then the earliest
 prefix of a remaining track. Clipping sets `truncated: true`; the site shows a
 short note. Future observations are never moved earlier to fit a step cap; a
-death exactly at the clipped endpoint is kept. A fight with no placeable
+death exactly at the clipped endpoint is kept. A fight with no eligible
 position emits no object, even past the step cap, and never drops other fights.
+A fight whose only eligible coordinates lie at or past the clipped endpoint is
+different: the writer refuses, and `extras.go` omits the whole positions batch
+for the night (the base pack and other extras remain).
 Pet tracks come only from the engine's resolved ownership (`Owners`, `Unowned`)
-or a `Pet-` GUID: a unit owned or summoned by an NPC is an enemy.
+or a `Pet-` GUID. An NPC owner or summoner alone is no pet evidence: such a unit
+is an enemy unless `Unowned` pet-type evidence or boss precedence applies.
 
 ## Death selection and current format limitations
 
@@ -219,10 +269,11 @@ no raw error, identity or payload is logged.
 **Format 2 is the default** (`Input.FormatVersion` 0 or 2), including the
 browse/fight payloads. An explicit `FormatVersion: 1` still writes a legacy
 format-1 pack; registered writers are then not called and no extra is emitted.
-No emitted extras produces `extras: []`, including registered writers returning no
-objects. Adding extras leaves base JSON and gzip byte-identical to the no-extras
-format-2 pack. Site format 2 must be deployed before any new pack is uploaded;
-legacy format-1 packs remain readable under their original duration rule.
+In format 2, no emitted extras produces `extras: []`, including registered
+writers returning no objects; a format-1 manifest omits the field. Adding
+extras leaves base JSON and gzip byte-identical to the no-extras format-2 pack.
+Site format 2 must be deployed before any new pack is uploaded; legacy format-1
+packs remain readable under their original duration rule.
 
 Writers receive all fights in night-file order, even omitted base pull slices.
 Objects sort by kind (UTF-8), then night-level before fight-file order, then Seq.
@@ -236,8 +287,9 @@ A payload `fightId` or `seq` that disagrees with its descriptor (including float
 string, decimal and unsafe/negative sequences) drops that writer's whole batch,
 exactly like a Write error: one fixed log line, and `Registry.Encode` returns the
 base pack plus the other extras with `err == nil`. The binding error stays inside
-the dropped batch; `Encode` returns `ErrBinding` only for base input that does
-not match the night file (including a `LoadFight` replay of a different fight).
+the dropped batch; `Encode` returns `ErrBinding` only for base input: a result
+that is not a raid, or one that does not match the night file (including a
+`LoadFight` replay of a different fight).
 `Extra`, `Night` and `ExtraObject` signatures are unchanged.
 For exact fractional coordinates use `result.FixedDecimal{Value: 5, Scale: 10}`
 for `0.5`, or signed hundredths with `Scale: 100`. Ordinary floats are rejected;

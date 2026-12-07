@@ -30,6 +30,10 @@ Four **separate WoW Forever addons**, plus a native Windows report app:
 
 There is deliberately no Coach-only `RelaxCoach-1.9.3.zip`: older apps must not report a completed addon update while leaving the guide content behind. The previous app-only v1.4.1 release remains unchanged.
 
+## What's new in v1.9.4 (not released yet)
+
+- **Gear advice for levels 1–9 (Coach).** Current GearQuest Forever ships its level 1–9 picks in the packed layout; Coach only read the old list, so those picks were not shown. Coach now reads the packed table and still accepts the old one.
+
 ## What's new in v1.9.3
 
 - **Scored nights on the guild site.** Officers can upload a saved raid night file with its combat log from Settings, so the guild site can show the scored night.

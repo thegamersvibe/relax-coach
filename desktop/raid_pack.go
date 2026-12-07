@@ -12,6 +12,7 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/fights"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/result"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/upload"
 )
 
@@ -92,7 +93,7 @@ func (b *raidPageBuilder) buildPacks(p *raidPageModel, run fights.Run) {
 		p.BrowseError = "Browse pack not built: temporary fight storage is unavailable. Night and raw uploads are kept."
 		return
 	}
-	in := browse.Input{Config: b.c, Activity: browse.ActivityCache{}, IncludeCoverageDetail: result.CoverageDetailReady, Result: b.resultInput(run), NightFile: p.NightFile, Engine: Version, AdvancedLogging: run.Advanced, DeathWindowMs: b.c.Scoring.Death.WindowMs, LoadFight: b.pack.load}
+	in := browse.Input{Config: b.c, Activity: browse.ActivityCache{}, IncludeCoverageDetail: result.CoverageDetailReady, Result: b.resultInput(run), NightFile: p.NightFile, Engine: Version, AdvancedLogging: run.Advanced, DeathWindowMs: b.c.Scoring.Death.WindowMs, LoadFight: b.pack.load, IncludeAbsorbs: score.AbsorbsReaderReady}
 	for _, version := range []int{1, 2} {
 		in.FormatVersion = version
 		pack, err := raidBrowseExtras.Encode(in)
