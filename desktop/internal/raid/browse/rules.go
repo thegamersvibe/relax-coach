@@ -74,7 +74,8 @@ func credits(e model.Event, credit func(model.Actor) *playerTotals, friendly fun
 //   - a Pet- GUID: always a player's pet, so its owner is the run-wide one
 //     (f.Owners, used for its credit) even with no ownership evidence or a
 //     neutral or hostile sighting in this fight, or
-//   - a Creature-/Vehicle- (any non-Pet-) pet or guardian whose owner resolves
+//   - a Creature-/Vehicle- (any non-Pet-) pet or guardian, never one of the
+//     fight's boss units, whose owner resolves
 //     to a fight player from THIS fight's own ownership evidence (advanced-log
 //     owner 3 > the actor's owner 2 > a summon 1; chains followed, cycles
 //     stop), never the run-wide owner map: a creature mind-controlled in an
@@ -130,9 +131,16 @@ func friendlySide(f model.Fight) func(model.Actor) bool {
 		}
 		return false
 	}
+	// A boss unit never turns friendly through owner evidence (e.g. a
+	// possession phase on one line would zero the whole kill); its flags
+	// still decide it like any unit's. Pet- GUIDs keep the Pet- rule.
+	boss := map[string]bool{}
+	for _, id := range f.BossUnits {
+		boss[id] = true
+	}
 	side := map[string]bool{}
 	for id := range seen {
-		side[id] = strings.HasPrefix(id, "Pet-") || owned(id) || !unfriendly[id]
+		side[id] = strings.HasPrefix(id, "Pet-") || !boss[id] && owned(id) || !unfriendly[id]
 	}
 	return func(a model.Actor) bool { return players[a.ID] || side[a.ID] }
 }
