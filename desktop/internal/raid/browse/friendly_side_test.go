@@ -1,6 +1,7 @@
 package browse
 
 import (
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -440,10 +441,14 @@ func runInput(t *testing.T, encounters ...[]model.Event) Input {
 	return Input{Result: result.Input{Kind: run.Kind, ConfigVersion: c.Scoring.Version, InstanceID: model.Some(run.InstanceID), Fights: run.Fights, Roster: run.Roster}, Engine: "test-engine", DeathWindowMs: c.Scoring.Death.WindowMs}
 }
 
-// playerRow returns the slice row of the fight player with the given id.
+// playerRow returns the slice row of the fight player with the given id. The
+// pack indexes players by the night roster sorted by name (encode.go), so the
+// lookup sorts the same way; sideInput builds its roster from a map.
 func playerRow(t *testing.T, in Input, slice map[string]any, id string) map[string]any {
 	t.Helper()
-	for i, a := range in.Result.NightRoster() {
+	roster := in.Result.NightRoster()
+	sort.Slice(roster, func(i, j int) bool { return roster[i].Name < roster[j].Name })
+	for i, a := range roster {
 		if a.ID == id {
 			return rowsByPlayer(t, slice)[float64(i)]
 		}
