@@ -246,3 +246,115 @@ func TestAbsorbAbilityRowsFoldOther(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// mintWrapInput is the crafted case from review: 2048 lines of maxSafe plus one
+// of 2053 would wrap int64 to 5 on one caster's row.
+func mintWrapInput(t *testing.T, heals bool) Input {
+	t.Helper()
+	in := sample(t)
+	f := &in.Result.Fights[0]
+	p := f.Players[0]
+	boss := mt.Creature("Practice Sentinel", 42)
+	line := func(at, amount int64) model.Event {
+		if heals {
+			return mt.At(at).Src(p).Dst(p).Spell(17, "Practice Ward").Heal(amount, 0).Build()
+		}
+		return mt.At(at).Src(boss).Dst(p).Absorb(p, 17, amount).Build()
+	}
+	for i := int64(0); i < 2048; i++ {
+		f.Events = append(f.Events, line(12000+i, maxSafe))
+	}
+	f.Events = append(f.Events, line(15000, 2053))
+	rebind(t, &in)
+	return in
+}
+
+func TestAbsorbsShareHealSumGuard(t *testing.T) {
+	const class = "browse: site schema violation: event.amount must be an integer in [0, "
+	heal := mintWrapInput(t, true)
+	heal.IncludeAbsorbs = true
+	if _, err := Encode(heal); err == nil || !strings.HasPrefix(err.Error(), class) {
+		t.Fatalf("heal control: %v", err)
+	}
+	in := mintWrapInput(t, false)
+	in.IncludeAbsorbs = true
+	if _, err := Encode(in); err == nil || !strings.HasPrefix(err.Error(), class) {
+		t.Fatalf("absorb wrap not refused like heals: %v", err)
+	}
+	// Flag off: absorbs are not read, so the same input still encodes unchanged.
+	in.IncludeAbsorbs = false
+	p, err := Encode(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, part := range p.Parts {
+		if bytes.Contains(part.JSON, []byte("bsorbs")) {
+			t.Fatal("flag off wrote absorb fields")
+		}
+	}
+	// Format 1 never reads absorbs either.
+	in.IncludeAbsorbs, in.FormatVersion = true, 1
+	if _, err := Encode(in); err != nil {
+		t.Fatalf("format 1: %v", err)
+	}
+}
+
+func TestAbsorbsOutsideFightClockRefusedLikeHeals(t *testing.T) {
+	a, b := mt.Player("Ward-Caster"), mt.Player("Ward-Target")
+	boss := mt.Creature("Practice Sentinel", 42)
+	hit := mt.At(12000).Src(a).Dst(boss).Damage(5, -1).Build()
+	const want = "browse: measured event outside usable fight clock"
+	heal := absorbInput(t, mt.At(9999).Src(a).Dst(b).Heal(10, 0).Build(), hit)
+	if _, err := Encode(heal); err == nil || err.Error() != want {
+		t.Fatalf("heal control: %v", err)
+	}
+	in := absorbInput(t, mt.At(9999).Src(boss).Dst(b).Absorb(a, 17, 300).Build(), hit)
+	in.IncludeAbsorbs = true
+	if _, err := Encode(in); err == nil || err.Error() != want {
+		t.Fatalf("pre-start absorb: %v", err)
+	}
+	in.IncludeAbsorbs = false
+	if _, err := Encode(in); err != nil {
+		t.Fatalf("flag off reads absorbs: %v", err)
+	}
+	in = absorbInput(t, mt.At(10000).Src(boss).Dst(b).Absorb(a, 17, 300).Build(), hit)
+	in.IncludeAbsorbs = true
+	if _, rows := absorbFight(t, in); rows["Ward-Caster"]["absorbs"] != float64(300) {
+		t.Fatalf("absorb at fight start: %v", rows["Ward-Caster"]["absorbs"])
+	}
+}
+
+func TestAbsorbsNegativeAmountClampedInGuard(t *testing.T) {
+	a, b := mt.Player("Ward-Caster"), mt.Player("Ward-Target")
+	boss := mt.Creature("Practice Sentinel", 42)
+	in := absorbInput(t, mt.At(12000).Src(boss).Dst(b).Absorb(a, 17, -500).Build(),
+		mt.At(13000).Src(boss).Dst(b).Absorb(a, 17, 300).Build())
+	in.IncludeAbsorbs = true
+	_, rows := absorbFight(t, in)
+	want := []any{map[string]any{"spellId": float64(17), "name": "Spell 17", "total": float64(300), "hits": float64(2), "crits": float64(0), "max": float64(300), "kind": "absorb"}}
+	if row := rows["Ward-Caster"]; row["absorbs"] != float64(300) || !reflect.DeepEqual(row["abilities"].(map[string]any)["absorbs"], want) {
+		t.Fatalf("negative absorb not clamped: %v %v", row["absorbs"], row["abilities"])
+	}
+	// A negative line counts as zero in the guard, so it cannot offset the sum.
+	in = absorbInput(t, mt.At(12000).Src(boss).Dst(b).Absorb(a, 17, -maxSafe).Build(),
+		mt.At(13000).Src(boss).Dst(b).Absorb(a, 17, maxSafe).Build(),
+		mt.At(14000).Src(boss).Dst(b).Absorb(a, 17, 1).Build())
+	in.IncludeAbsorbs = true
+	if _, err := Encode(in); err == nil || !strings.Contains(err.Error(), "event.amount must be an integer in [0, 0]") {
+		t.Fatalf("negative absorb offset the guard: %v", err)
+	}
+}
+
+func TestAbsorbsCritCreditedNormally(t *testing.T) {
+	a, b := mt.Player("Ward-Caster"), mt.Player("Ward-Target")
+	boss := mt.Creature("Practice Sentinel", 42)
+	crit := mt.At(12000).Src(boss).Dst(b).Absorb(a, 17, 300).Build()
+	crit.Crit = true
+	in := absorbInput(t, crit, mt.At(13000).Src(boss).Dst(b).Absorb(a, 17, 100).Build())
+	in.IncludeAbsorbs = true
+	_, rows := absorbFight(t, in)
+	want := []any{map[string]any{"spellId": float64(17), "name": "Spell 17", "total": float64(400), "hits": float64(2), "crits": float64(1), "max": float64(300), "kind": "absorb"}}
+	if row := rows["Ward-Caster"]; row["absorbs"] != float64(400) || !reflect.DeepEqual(row["abilities"].(map[string]any)["absorbs"], want) {
+		t.Fatalf("crit absorb: %v %v", row["absorbs"], row["abilities"])
+	}
+}

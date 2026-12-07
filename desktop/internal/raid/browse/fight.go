@@ -122,6 +122,11 @@ func fightParts(in Input, doc document, p publishedFight, f model.Fight, roster 
 	for _, e := range f.Events {
 		if e.Kind == model.Absorb {
 			if absorbs != nil {
+				// The same clock rule as heals: an absorb outside the usable
+				// fight clock refuses the build.
+				if e.TimeMs-f.StartMs < 0 || buckets == 0 || playerBuckets == 0 {
+					return nil, nil, nil, fmt.Errorf("browse: measured event outside usable fight clock")
+				}
 				absorbs.lines++
 				amount := max(int64(0), e.Amount.V)
 				if row := credit(e.Caster); row != nil {
