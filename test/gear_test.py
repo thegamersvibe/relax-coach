@@ -84,7 +84,8 @@ def equipped_rows(level, fac='Alliance', spec='protection'):
     return [(iid, GQ_SLOT[inv], 1, 60, SCORE[inv], fac, spec) for inv, iid in SNAPSHOT.items()]
 
 
-def client(level, rows, facts, layout='packed', zone="Un'Goro Crater", equipped=SNAPSHOT, malformed=0, fdj=None):
+def client(level, rows, facts, layout='packed', zone="Un'Goro Crater", equipped=SNAPSHOT, malformed=0, fdj=None,
+           early=None, early_facts=None, early_malformed=0, early_old=None):
     L = lupa.LuaRuntime(unpack_returned_tuples=True)
     L.execute(MOCK)
     G = L.globals()
@@ -99,13 +100,19 @@ def client(level, rows, facts, layout='packed', zone="Un'Goro Crater", equipped=
         'warriorPicks = %s' % array(rows)
     if layout == 'neither':
         data = 'warriorSomethingNew = {}'
+    if early:  # (layout, rows): the class's level 1-9 table, packed (shipped) or the old row array
+        data += ', warriorEarly1to9Packed = %s' % packed(early[1], early_malformed) if early[0] == 'packed' else \
+            ', warriorEarly1to9 = %s' % array(early[1])
+        data += ', warriorEarly1to9Facts = %s' % facts_lua(early_facts or {})
+    if early_old:  # rows for an old warriorEarly1to9 array beside the packed 1-9 table (both names present)
+        data += ', warriorEarly1to9 = %s' % array(early_old)
     L.execute('GearQuest = { Data = { %s, warriorItemFacts = %s } }' % (data, facts_lua(facts)))
     L.execute('SPEC_GQ = "protection"; GearQuest.Spec = { GetDisplaySpec = function() return SPEC_GQ end,'
               ' GetDefaultSpec = function() return "arms" end,'
               ' GetOptions = function() return {{id="arms"},{id="fury"},{id="protection"}} end }')
     for inv, iid in SNAPSHOT.items():
         G.LOCS[iid] = SLOT_LOC[inv]
-    for (iid, slot, *_rest) in rows:
+    for (iid, slot, *_rest) in rows + list(early[1] if early else []) + list(early_old or []):
         if not G.LOCS[iid]:
             G.LOCS[iid] = SLOT_LOC[next(i for i, s in GQ_SLOT.items() if s == slot)]
     if fdj:
@@ -512,6 +519,57 @@ _, _, _, c = client(51, rows, FACTS, zone="Un'Goro Crater")
 for inv, iid, what in ((6, AW, 'Waist 2.06%'), (15, AB, 'Back 1.04%')):
     b = c.gear.slots[inv].best
     check(not (b and b.id == iid), f'Alcaz Prison {what} hidden under the dungeon bar ({b and b.name})')
+
+print('== level 1-9 picks: GearQuest ships <class>Early1to9Packed')
+# Synthetic level-5 warrior: the 10+ table only holds the equipped sword; the better level-1-9 sword is in the
+# early table, sold in the player's own zone. Both the shipped packed key and the old array key must be read.
+LOW = {16: 900601, 5: 900602}
+EARLY_SWORD, EARLY_OTHER = 900603, 900604
+EARLY_FACTS = {EARLY_SWORD: dict(name="Synthetic Early Blade", reqLevel=3, sourceType="vendor", npc="Synthetic Smith",
+                                 zone="Elwynn Forest", instructions="Bought from Synthetic Smith."),
+               EARLY_OTHER: dict(name="Synthetic Other Blade", reqLevel=3, sourceType="vendor", npc="Synthetic Smith",
+                                 zone="Elwynn Forest", instructions="Bought from Synthetic Smith.")}
+LOW_FACTS = dict(FACTS)
+for inv, iid in LOW.items():
+    LOW_FACTS[iid] = dict(name="Low equipped %d" % inv, reqLevel=1, sourceType="world_drop", zone="Elwynn Forest",
+                          instructions="Synthetic equipped item.")
+low_rows = [(iid, GQ_SLOT[inv], 1, 60, 10.0, 'Alliance', 'protection') for inv, iid in LOW.items()]
+early_rows = [(EARLY_SWORD, 'MainHand', 1, 9, 30.0, 'Alliance', 'protection'),
+              (EARLY_SWORD, 'MainHand', 1, 9, 30.0, 'Horde', 'protection'),
+              (EARLY_OTHER, 'MainHand', 1, 9, 90.0, 'Alliance', 'arms')]  # another spec: never this player's pick
+for lay in ('packed', 'array'):
+    _, _, _, c = client(5, low_rows, LOW_FACTS, zone='Elwynn Forest', equipped=LOW,
+                        early=(lay, early_rows), early_facts=EARLY_FACTS)
+    b = c.gear.slots[16].best
+    check(c.gear.status == 'ok' and b and b.id == EARLY_SWORD,
+          f'level 5: main-hand pick from the {lay} 1-9 table ({c.gear.status}, {b and b.name})')
+    check(c.gear.rows == len(LOW) + 1, f'{lay} 1-9 rows counted for this spec and faction only ({c.gear.rows})')
+
+# The packed 1-9 table's malformed lines add to the count, with a packed and with an array main table.
+_, _, _, c = client(5, low_rows, LOW_FACTS, zone='Elwynn Forest', equipped=LOW, malformed=1,
+                    early=('packed', early_rows), early_facts=EARLY_FACTS, early_malformed=2)
+check(c.gear.layout == 'packed' and c.gear.malformed == 3,
+      f'packed main + packed 1-9: 1 + 2 malformed lines counted ({c.gear.layout}, {c.gear.malformed})')
+_, _, _, c = client(5, low_rows, LOW_FACTS, 'array', zone='Elwynn Forest', equipped=LOW,
+                    early=('packed', early_rows), early_facts=EARLY_FACTS, early_malformed=3)
+check(c.gear.layout == 'array' and c.gear.malformed == 3,
+      f'array main + packed 1-9: 3 malformed 1-9 lines counted ({c.gear.layout}, {c.gear.malformed})')
+# An array main table (older class file) beside the shipped packed 1-9 table still gets the 1-9 picks.
+_, _, _, c = client(5, low_rows, LOW_FACTS, 'array', zone='Elwynn Forest', equipped=LOW,
+                    early=('packed', early_rows), early_facts=EARLY_FACTS)
+b = c.gear.slots[16].best
+check(c.gear.layout == 'array' and b and b.id == EARLY_SWORD and c.gear.rows == len(LOW) + 1,
+      f'array main + packed 1-9: main-hand pick from the packed 1-9 table ({c.gear.layout}, {b and b.name}, {c.gear.rows})')
+# Both 1-9 names present with different picks: the packed table wins, the old array (a better sword) is ignored.
+EARLY_OLD = 900605
+both_facts = dict(EARLY_FACTS)
+both_facts[EARLY_OLD] = dict(name="Synthetic Stale Blade", reqLevel=3, sourceType="vendor", npc="Synthetic Smith",
+                             zone="Elwynn Forest", instructions="Bought from Synthetic Smith.")
+_, _, _, c = client(5, low_rows, LOW_FACTS, zone='Elwynn Forest', equipped=LOW, early=('packed', early_rows),
+                    early_facts=both_facts, early_old=[(EARLY_OLD, 'MainHand', 1, 9, 60.0, 'Alliance', 'protection')])
+b = c.gear.slots[16].best
+check(b and b.id == EARLY_SWORD and c.gear.rows == len(LOW) + 1,
+      f'both 1-9 names present: the packed picks win over the old array ({b and b.name}, {c.gear.rows})')
 
 print()
 print(f'{len(fails)} failed' if fails else 'ALL PASS')

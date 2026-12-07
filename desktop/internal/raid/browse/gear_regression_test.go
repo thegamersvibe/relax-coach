@@ -40,7 +40,7 @@ func TestGearLevelAdditionTalentOnlyAndSameFightReversion(t *testing.T) {
 	}
 }
 
-func TestGearRegistryBudgetsRefuseAtomically(t *testing.T) {
+func TestGearRegistryBudgetsDropOnlyTheExtra(t *testing.T) {
 	in, pack := gearSmallPack(t)
 	extra := pack.Parts[len(pack.Parts)-1]
 	writer := registeredExtra{kind: "gear", writer: GearExtra{}}

@@ -1,6 +1,6 @@
 # Gear extra (lane 6)
 
-Register `GearExtra{}` with the caller-owned `Registry` using `r.Register(GearExtra{})`. No default/global registration or upload hook is added. The base writer defaults to format 2 with retained event spans; an absent gear extra preserves that entire base pack. The registry enforces the existing compressed/decompressed budgets.
+Register `GearExtra{}` with the caller-owned `Registry` using `r.Register(GearExtra{})`. No default/global registration or upload hook is added. The base writer defaults to format 2 with retained event spans; an absent gear extra preserves that entire base pack. The registry enforces the existing compressed/decompressed budgets; a gear extra over any budget is omitted on its own and the base pack and other extras are kept (see the writer-error paragraph below).
 
 The writer consumes `Fight.Combatants`, already decoded and in source-line order, across fights in night-file order. It emits one `gear` object with a null manifest `fightId`, sequence 0, or nothing when no roster member has a snapshot. `player` uses the supplied browse roster index; unknown subjects are omitted.
 
