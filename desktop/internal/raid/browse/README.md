@@ -34,6 +34,34 @@ There is no filesystem, network, UI, upload queue or registration side effect.
 - Activity is copied only from measured `activity` part `active_ms` evidence.
   It is null when not measured, including the unowned-pet row.
 
+## Counting rules
+
+`rules.go` holds the counting rules in one place:
+
+- Damage Done never counts damage to a friendly target (a roster player, an
+  owned pet or the unknown-owner pet row): self-hits and hits on own pets or
+  other players are left out.
+- Damage Taken counts damage from non-friendly sources only. The single
+  decision point is `friendlyFireTaken`: flipping it to true counts friendly
+  fire once in the victim's Damage Taken (never in Damage Done).
+- On a kill, every total (players, raid series, enemy rows) stops at the boss
+  death line: the last boss of a configured multi-boss encounter
+  (`segments.json`), else the last first-death of the fight's boss units. A
+  death line just after ENCOUNTER_END still counts the rows before it. The
+  retained tail after it keeps feeding deaths and `spanMs`. Wipes, trash and
+  kills without a retained death line count the whole retained fight.
+- `FightTimeMs` is the fight time under these rules (start to death line on a
+  kill, else the logged duration). The wire `durationMs` stays the encounter's:
+  the site binds packs to the night file by it.
+- `Segments` returns a fight's views with the same totals: one per boss of a
+  configured multi-boss encounter, split at each boss's death line by log
+  order (encounter 3063: Gyth, then Rend), else the whole fight. The fight list
+  keeps one fight.
+- `TestRaidReferenceParity` (desktop) compares these rules with a reference
+  report on a private log (damage done, healing and damage taken per player). It skips unless `RELAX_PARITY_LOG` and
+  `RELAX_PARITY_EXPECTED` name the log and the reference table; neither is in
+  the repository.
+
 ## Reader-schema validation
 
 Before canonical encoding, `schema.go` checks each base summary, fight slice,

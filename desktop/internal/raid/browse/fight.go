@@ -52,26 +52,7 @@ func fight(in Input, doc document, p publishedFight, f model.Fight, roster []mod
 	for _, id := range f.Unowned {
 		unowned[id] = true
 	}
-	credit := func(a model.Actor) *playerTotals {
-		if a.ID == "" {
-			// Source-less rows (environmental) belong to nobody; the
-			// unknown-owner pet row is keyed by "" and must not absorb them.
-			return nil
-		}
-		if row := rows[a.ID]; row != nil {
-			return row
-		}
-		if owner := f.Owners[a.ID]; owner != "" {
-			return rows[owner]
-		}
-		if unowned[a.ID] || strings.HasPrefix(a.ID, "Pet-") {
-			if rows[""] == nil {
-				rows[""] = newPlayer(nil, playerBuckets)
-			}
-			return rows[""]
-		}
-		return nil
-	}
+	credit := creditFunc(f, rows, unowned, func() *playerTotals { return newPlayer(nil, playerBuckets) })
 	enemy := func(a model.Actor) bool {
 		return !unowned[a.ID] && f.Owners[a.ID] == "" && (strings.HasPrefix(a.ID, "Creature-") || strings.HasPrefix(a.ID, "Vehicle-"))
 	}
@@ -88,7 +69,13 @@ func fight(in Input, doc document, p publishedFight, f model.Fight, roster []mod
 		}
 		return v
 	}
-	for _, e := range f.Events {
+	// Totals stop at the boss death line on a kill (rules.go); the retained
+	// tail after it still feeds deaths and the span.
+	end := measuredEnd(f)
+	for i, e := range f.Events {
+		if i > end {
+			break
+		}
 		k := 0
 		if e.Kind == model.Heal {
 			k = 1
@@ -100,12 +87,13 @@ func fight(in Input, doc document, p publishedFight, f model.Fight, roster []mod
 		if at < 0 || buckets == 0 || playerBuckets == 0 {
 			return nil, nil, fmt.Errorf("browse: measured event outside usable fight clock")
 		}
-		if row := credit(e.Src); row != nil {
-			add(row, k, e, amount, at, raidMs, playerMs, raid)
+		done, taken := credits(e, credit)
+		if done != nil {
+			add(done, k, e, amount, at, raidMs, playerMs, raid)
 		}
 		if k == 0 {
-			if row := credit(e.Dst); row != nil {
-				add(row, 2, e, amount, at, raidMs, playerMs, raid)
+			if taken != nil {
+				add(taken, 2, e, amount, at, raidMs, playerMs, raid)
 			}
 			if enemy(e.Dst) {
 				getEnemy(e.Dst).taken += amount
