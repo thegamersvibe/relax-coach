@@ -43,15 +43,35 @@ type auraTrack struct {
 	openAtStart  bool
 }
 
-func (a *auraTrack) observe(e model.Event, at int64) {
+func (a *auraTrack) source(caster string) *auraSource {
 	if a.sources == nil {
 		a.sources = map[string]*auraSource{}
 	}
-	s := a.sources[e.Src.ID]
+	s := a.sources[caster]
 	if s == nil {
 		s = &auraSource{}
-		a.sources[e.Src.ID] = s
+		a.sources[caster] = s
 	}
+	return s
+}
+
+// snapshot records a COMBATANT_INFO pull aura: present from the snapshot on,
+// with its logged stacks, without counting a new application.
+func (a *auraTrack) snapshot(caster string, at, stacks int64) {
+	s := a.source(caster)
+	if !s.seen {
+		a.openAtStart = true
+	}
+	s.seen = true
+	a.maxStacks = max(a.maxStacks, 1, stacks)
+	if !s.on {
+		s.on = true
+		s.from = at
+	}
+}
+
+func (a *auraTrack) observe(e model.Event, at int64) {
+	s := a.source(e.Src.ID)
 	// Refresh and dose also prove pre-existing presence; a removal without an
 	// earlier application proves presence from the observed window's start.
 	if !s.seen && e.Kind != model.AuraApplied {
@@ -151,7 +171,8 @@ func (w Auras) fight(n Night, f model.Fight) (object, error) {
 			return nil, fmt.Errorf("auras: invalid event clock")
 		}
 		span = max(span, e.TimeMs-f.StartMs)
-		if auraKind(e.Kind) && e.TimeMs >= f.StartMs {
+		pull := e.Kind == model.CombatantInfo && e.Info != nil
+		if (auraKind(e.Kind) || pull) && e.TimeMs >= f.StartMs {
 			events = append(events, e)
 		}
 	}
@@ -166,8 +187,37 @@ func (w Auras) fight(n Night, f model.Fight) (object, error) {
 	tracks := map[string]map[auraKey]*auraTrack{}
 	enemies := map[string]string{}
 	names := map[auraKey]string{}
+	track := func(id string, key auraKey) *auraTrack {
+		if tracks[id] == nil {
+			tracks[id] = map[auraKey]*auraTrack{}
+		}
+		if tracks[id][key] == nil {
+			tracks[id][key] = &auraTrack{}
+		}
+		return tracks[id][key]
+	}
+	// A configured (ticked) buff listed in a member's COMBATANT_INFO pull
+	// snapshot is present even when no later transition mentions it.
+	pullBuffs := map[int64]bool{}
+	for _, group := range [][]AuraSpell{w.consumables, w.raidBuffs} {
+		for _, r := range group {
+			pullBuffs[r.SpellID] = pullBuffs[r.SpellID] || r.Ticked
+		}
+	}
 	for _, e := range events {
-		enemy := !members[e.Dst.ID] && !unowned[e.Dst.ID] && f.Owners[e.Dst.ID] == "" && e.Dst.OwnerID == "" && (strings.HasPrefix(e.Dst.ID, "Creature-") || strings.HasPrefix(e.Dst.ID, "Vehicle-"))
+		if e.Kind == model.CombatantInfo {
+			if members[e.Info.PlayerID] {
+				for _, a := range e.Info.Auras {
+					if pullBuffs[a.SpellID] && a.Stacks >= 0 && a.Stacks <= maxSafe {
+						track(e.Info.PlayerID, auraKey{a.SpellID, "BUFF"}).snapshot(a.CasterID, e.TimeMs-f.StartMs, a.Stacks)
+					}
+				}
+			}
+			continue
+		}
+		// REACTION_FRIENDLY (0x10) marks an escort or other friendly NPC; zero
+		// (unknown) flags keep the creature fallback.
+		enemy := !members[e.Dst.ID] && !unowned[e.Dst.ID] && f.Owners[e.Dst.ID] == "" && e.Dst.OwnerID == "" && e.Dst.Flags&0x10 == 0 && (strings.HasPrefix(e.Dst.ID, "Creature-") || strings.HasPrefix(e.Dst.ID, "Vehicle-"))
 		if !members[e.Dst.ID] && !(enemy && e.AuraType == "DEBUFF") {
 			continue
 		}
@@ -184,13 +234,7 @@ func (w Auras) fight(n Night, f model.Fight) (object, error) {
 		if old, ok := names[key]; !ok || e.SpellName < old {
 			names[key] = e.SpellName
 		}
-		if tracks[e.Dst.ID] == nil {
-			tracks[e.Dst.ID] = map[auraKey]*auraTrack{}
-		}
-		if tracks[e.Dst.ID][key] == nil {
-			tracks[e.Dst.ID][key] = &auraTrack{}
-		}
-		tracks[e.Dst.ID][key].observe(e, e.TimeMs-f.StartMs)
+		track(e.Dst.ID, key).observe(e, e.TimeMs-f.StartMs)
 	}
 	for _, group := range [][]AuraSpell{w.consumables, w.raidBuffs} {
 		for _, r := range group {

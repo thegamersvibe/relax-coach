@@ -13,6 +13,9 @@ func (w Auras) coverage(f model.Fight, n Night, players []any, spells map[auraKe
 			casts[e.Src.ID][e.SpellID] = true
 		}
 	}
+	// Coverage needs positive overlap of the full (pre-clip) intervals with the
+	// combat window; a buff seen only in the retained tail is not fight evidence.
+	combatEnd := f.EndMs - f.StartMs
 	seen := map[int]map[int]bool{}
 	for _, value := range players {
 		p := value.(object)
@@ -20,8 +23,11 @@ func (w Auras) coverage(f model.Fight, n Night, players []any, spells map[auraKe
 		seen[index] = map[int]bool{}
 		for _, row := range p["auras"].([]any) {
 			a := row.(object)
-			if a["uptimeMs"].(int64) > 0 {
-				seen[index][a["spell"].(int)] = true
+			pairs, _ := a["intervals"].([]any)
+			for i := 0; i+1 < len(pairs); i += 2 {
+				if pairs[i].(int64) < combatEnd && pairs[i+1].(int64) > 0 {
+					seen[index][a["spell"].(int)] = true
+				}
 			}
 		}
 	}

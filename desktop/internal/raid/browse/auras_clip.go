@@ -114,10 +114,12 @@ func clipAuraSpells(v object, cap int) bool {
 	}
 	remap := map[int]int{}
 	next := []any{}
+	retainedIDs := map[any]bool{}
 	for old, s := range spells {
 		if keep[old] {
 			remap[old] = len(next)
 			next = append(next, s)
+			retainedIDs[s.([]any)[0]] = true
 		}
 	}
 	v["spells"] = next
@@ -139,7 +141,11 @@ func clipAuraSpells(v object, cap int) bool {
 			if s, ok := remap[old]; ok {
 				cell["spell"] = s
 			} else {
-				cell["droppedSpellId"] = spells[old].([]any)[0]
+				// droppedSpellId names only a truly dropped ID, never one
+				// that survives as another aura type (e.g. a DEBUFF).
+				if id := spells[old].([]any)[0]; !retainedIDs[id] {
+					cell["droppedSpellId"] = id
+				}
 				cell["spell"], cell["state"] = nil, "unknown"
 			}
 		}

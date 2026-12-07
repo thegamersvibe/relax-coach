@@ -134,16 +134,29 @@ Pet tracks come only from the engine's resolved ownership (`Owners`, `Unowned`)
 or a `Pet-` GUID: a unit owned or summoned by an NPC is an enemy.
 
 Auras allow at most 2,000 spells, 30 enemies, 40 players, 2,000 auras per player
-(and no more than the spell table), 320 consumable cells, 2,000 raid-buff rows and
+(and no more than the spell table), 320 consumable cells, 64 raid-buff rows and
 40 missing-player indices per row. Forty players is a per-fight render budget,
-not a new limit on the night roster or base pack. Enemy rows retain at most 40
-auras, and each aura at most 60 stored intervals. Old nullable interval detail
+not a new limit on the night roster or base pack. Each enemy retains at most 2,000
+auras, and each aura at most 1,000 stored intervals. Old nullable interval detail
 remains readable; newly overfull interval lists retain useful spans instead.
 
-Each auras payload also allows at most **8,000 total player aura rows** and
-**20,000 stored interval pairs across all players and enemies combined**. The
-row budget allows a 40-player raid to average 200 distinct auras per player;
-the existing 2,000 per-player maximum still allows uneven distributions. The
+Aura evidence: a ticked consumable or raid buff listed in a fight member's
+`COMBATANT_INFO` pull snapshot is present from the snapshot on (open at start,
+logged stacks, no counted application), even with no later transition.
+Consumable and raid-buff coverage need positive overlap with the combat window
+(`StartMs`..`EndMs`); a buff seen only in the retained tail stays in the
+timeline but is not fight evidence. Unowned creatures flagged
+`REACTION_FRIENDLY` (0x10), such as escorts, are never enemy rows; zero flags
+keep the creature fallback. A clipped consumable cell carries `droppedSpellId`
+only when no retained spell entry has that ID (not when it survives as a
+`DEBUFF`). Config keys are case-sensitive: `LoadAuraConfig` refuses any key that
+is not an exact field name (e.g. `TICKED`).
+
+Each auras payload also allows at most **8,000 total aura rows across all
+players and enemies combined** and **20,000 stored interval pairs across all
+players and enemies combined**. With no enemy rows, the row budget allows a
+40-player raid to average 200 distinct auras per player; the existing 2,000
+per-player and per-enemy maxima still allow uneven distributions. The
 interval budget allows two spans per average player aura (16,000), with another
 4,000 for enemies, repeated applications and retained tails. These are generous
 synthetic capacity budgets, not measured production raid distributions. They
