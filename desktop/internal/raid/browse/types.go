@@ -14,6 +14,10 @@ type Input struct {
 	// the site accepts the identity/output-baseline extension. Also set
 	// Result.IncludeSpecs for optional night baselineEntries. Ignored for format 1.
 	IncludeSpecs bool
+	// IncludeFightTime is a reader-readiness gate, off in production until the
+	// site's strict reader accepts the optional summary field fightTimeMs (the
+	// pinned reader refuses unknown keys). Ignored for format 1.
+	IncludeFightTime bool
 	// LoadFight replays detached details captured during scoring, one fight at a time.
 	// Nil uses Result.Fights directly. It must return the exact original fight.
 	LoadFight       func(id string) (model.Fight, error)

@@ -134,6 +134,29 @@ func FightTimeMs(f model.Fight) *int64 {
 	return nil
 }
 
+// wireFightTimeMs is the summary's optional fightTimeMs: the fight time from
+// the start to the boss death line, present exactly when the totals stop at a
+// death line (a kill with one). Wipes, trash and kills without a retained death
+// line omit it; their fight time is durationMs.
+func wireFightTimeMs(f model.Fight) *int64 {
+	if len(deathLines(f)) == 0 {
+		return nil
+	}
+	return FightTimeMs(f)
+}
+
+// appendFightTimes adds the gated optional fightTimeMs to the summaries after
+// the base browse object passed the site schema (which has no such field).
+func appendFightTimes(summaries []any, times map[int]int64) error {
+	for i, t := range times {
+		if err := validateRule(wireRule{Ref: "integer"}, t, "browse.fights.fightTimeMs"); err != nil {
+			return err
+		}
+		summaries[i].(object)["fightTimeMs"] = t
+	}
+	return nil
+}
+
 func npcID(id string) int64 {
 	p := strings.Split(id, "-")
 	if len(p) < 6 || p[0] != "Creature" && p[0] != "Vehicle" {

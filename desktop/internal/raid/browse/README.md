@@ -53,6 +53,13 @@ There is no filesystem, network, UI, upload queue or registration side effect.
 - `FightTimeMs` is the fight time under these rules (start to death line on a
   kill, else the logged duration). The wire `durationMs` stays the encounter's:
   the site binds packs to the night file by it.
+- Optional summary field `fightTimeMs` (format 2 only): `FightTimeMs` on a kill
+  whose totals stop at a death line; omitted on wipes, trash and kills without
+  a retained death line (their fight time is `durationMs`). Per-second values
+  use it when present. It is emitted only with `Input.IncludeFightTime`, a
+  reader-readiness gate that production leaves off until the site's strict
+  reader accepts the key (the pinned site schema refuses unknown summary keys;
+  `TestFightTimeSiteReaderGate`). Gate off, packs are byte-identical.
 - `Segments` returns a fight's views with the same totals: one per boss of a
   configured multi-boss encounter, split at each boss's death line by log
   order (encounter 3063: Gyth, then Rend), else the whole fight. The fight list
