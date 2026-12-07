@@ -36,4 +36,11 @@ func TestEventCapsOnlyLower(t *testing.T) {
 			t.Fatalf("rows %d accepted", rows)
 		}
 	}
+	huge := EventCaps{Rows: 1 << 30, PartGzip: 1 << 30, PartJSON: 1 << 30, FightGzip: 1 << 30, TrashGzip: 1 << 30, BossGzip: 1 << 30}
+	if c, err := huge.clamped(); err != nil || c != def {
+		t.Fatalf("clamped %+v err=%v, want %+v", c, err, def)
+	}
+	if c, err := (EventCaps{Rows: 1, PartGzip: 2, PartJSON: 3, FightGzip: 4, TrashGzip: 5, BossGzip: 6}).clamped(); err != nil || c != (EventCaps{Rows: 1, PartGzip: 2, PartJSON: 3, FightGzip: 4, TrashGzip: 5, BossGzip: 6}) {
+		t.Fatalf("clamped raised or refused low caps: %+v err=%v", c, err)
+	}
 }
