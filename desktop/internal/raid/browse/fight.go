@@ -18,8 +18,9 @@ func fight(in Input, doc document, p publishedFight, f model.Fight, roster []mod
 type absorbView struct {
 	lines        int
 	unattributed int64
-	// skipped counts SPELL_ABSORBED lines outside the usable fight clock;
-	// they are never credited and never refuse the fight.
+	// skipped counts SPELL_ABSORBED lines outside the usable fight clock or
+	// without a logged amount; they are never credited and never refuse the
+	// fight.
 	skipped int64
 	rows    []absorbTotals
 }
@@ -129,6 +130,13 @@ func fightParts(in Input, doc document, p publishedFight, f model.Fight, roster 
 				// line logged just before the encounter start) is skipped:
 				// counted, never credited, never a refusal of the fight.
 				if e.TimeMs-f.StartMs < 0 || buckets == 0 || playerBuckets == 0 {
+					absorbs.skipped++
+					continue
+				}
+				// No logged amount: nothing to credit. Skipped and counted the
+				// same way, never a 0 hit and never a refusal. An explicit 0 is
+				// a logged amount and is credited as a 0 hit.
+				if !e.Amount.Present {
 					absorbs.skipped++
 					continue
 				}
@@ -283,7 +291,7 @@ var (
 // mirror has validated the slice. absorbs and unattributedAbsorbs are null on a
 // fight without any credited SPELL_ABSORBED line, integers (possibly 0)
 // otherwise. skippedAbsorbs is always an integer: the count of lines skipped
-// outside the usable fight clock.
+// outside the usable fight clock or without a logged amount.
 func appendFightAbsorbs(slice object, v *absorbView) error {
 	rows := slice["players"].([]any)
 	if v == nil || len(v.rows) != len(rows) {

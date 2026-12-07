@@ -114,7 +114,11 @@ func validateInput(in Input, doc document) error {
 			if e.Kind == model.Absorb && in.IncludeAbsorbs && in.FormatVersion != 1 {
 				// Gated absorbs feed per-caster and unattributed sums, so they
 				// share the guard, clamped to zero exactly as they are credited.
-				n := max(int64(0), e.Amount.V)
+				// A line without a logged amount is skipped and adds nothing.
+				n := int64(0)
+				if e.Amount.Present {
+					n = max(int64(0), e.Amount.V)
+				}
 				if err := schemaNumber("event.amount", n, 0, maxSafe-total); err != nil {
 					return err
 				}

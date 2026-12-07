@@ -61,6 +61,10 @@ the new keys.
   `unattributedAbsorbs`) and never refuses the fight. Fight `skippedAbsorbs` is
   the integer count of such lines (0 when none). Heals keep their refusal.
   Skipped lines still count in the event amount sum guard.
+- A `SPELL_ABSORBED` line with no logged amount is skipped the same way and
+  counted in `skippedAbsorbs`: never a 0 hit, never a refusal, and it adds
+  nothing to the sum guard. An explicit amount of 0 is a logged amount and is
+  credited as a 0 hit; a negative amount is credited as 0 (a hit).
 - Player row `absorbs` is an integer, or null when the fight has no credited
   `SPELL_ABSORBED` line; `unattributedAbsorbs` follows the same rule.
 - Player row `abilities.absorbs` lists shield rows keyed by the shield spell
