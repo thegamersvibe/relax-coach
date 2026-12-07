@@ -148,10 +148,14 @@ sample count, earliest observation and ID; deaths retain earliest timestamps.
 Exact raw/gzip limits further clip the least useful tracks, then the earliest
 prefix of a remaining track. Clipping sets `truncated: true`; the site shows a
 short note. Future observations are never moved earlier to fit a step cap; a
-death exactly at the clipped endpoint is kept. A fight with no placeable
+death exactly at the clipped endpoint is kept. A fight with no eligible
 position emits no object, even past the step cap, and never drops other fights.
+A fight whose only eligible coordinates lie at or past the clipped endpoint is
+different: the writer refuses, and `extras.go` omits the whole positions batch
+for the night (the base pack and other extras remain).
 Pet tracks come only from the engine's resolved ownership (`Owners`, `Unowned`)
-or a `Pet-` GUID: a unit owned or summoned by an NPC is an enemy.
+or a `Pet-` GUID. An NPC owner or summoner alone is no pet evidence: such a unit
+is an enemy unless `Unowned` pet-type evidence or boss precedence applies.
 
 ## Death selection and current format limitations
 
@@ -211,9 +215,9 @@ no raw error, identity or payload is logged.
 **Format 2 is the default** (`Input.FormatVersion` 0 or 2), including the
 browse/fight payloads. An explicit `FormatVersion: 1` still writes a legacy
 format-1 pack; registered writers are then not called and no extra is emitted.
-No emitted extras produces `extras: []`, including registered writers returning no
-objects. Adding extras leaves base JSON and gzip byte-identical to the no-extras
-format-2 pack. Site format 2 must be deployed before any new pack is uploaded;
+In format 2, no emitted extras produces `extras: []`, including registered
+writers returning no objects; a format-1 manifest omits the field. Adding
+extras leaves base JSON and gzip byte-identical to the no-extras format-2 pack. Site format 2 must be deployed before any new pack is uploaded;
 legacy format-1 packs remain readable under their original duration rule.
 
 Writers receive all fights in night-file order, even omitted base pull slices.
@@ -228,8 +232,9 @@ A payload `fightId` or `seq` that disagrees with its descriptor (including float
 string, decimal and unsafe/negative sequences) drops that writer's whole batch,
 exactly like a Write error: one fixed log line, and `Registry.Encode` returns the
 base pack plus the other extras with `err == nil`. The binding error stays inside
-the dropped batch; `Encode` returns `ErrBinding` only for base input that does
-not match the night file (including a `LoadFight` replay of a different fight).
+the dropped batch; `Encode` returns `ErrBinding` only for base input: a result
+that is not a raid, or one that does not match the night file (including a
+`LoadFight` replay of a different fight).
 `Extra`, `Night` and `ExtraObject` signatures are unchanged.
 For exact fractional coordinates use `result.FixedDecimal{Value: 5, Scale: 10}`
 for `0.5`, or signed hundredths with `Scale: 100`. Ordinary floats are rejected;
