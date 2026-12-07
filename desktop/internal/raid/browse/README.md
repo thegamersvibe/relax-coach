@@ -217,8 +217,9 @@ browse/fight payloads. An explicit `FormatVersion: 1` still writes a legacy
 format-1 pack; registered writers are then not called and no extra is emitted.
 In format 2, no emitted extras produces `extras: []`, including registered
 writers returning no objects; a format-1 manifest omits the field. Adding
-extras leaves base JSON and gzip byte-identical to the no-extras format-2 pack. Site format 2 must be deployed before any new pack is uploaded;
-legacy format-1 packs remain readable under their original duration rule.
+extras leaves base JSON and gzip byte-identical to the no-extras format-2 pack.
+Site format 2 must be deployed before any new pack is uploaded; legacy format-1
+packs remain readable under their original duration rule.
 
 Writers receive all fights in night-file order, even omitted base pull slices.
 Objects sort by kind (UTF-8), then night-level before fight-file order, then Seq.
