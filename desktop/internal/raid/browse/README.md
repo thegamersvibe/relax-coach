@@ -176,9 +176,13 @@ events never decide the side). One hostile or zero-flag eligible event keeps
 it an enemy for the whole fight, so a mind-controlled or charmed creature keeps
 one unsplit debuff uptime. Its friendly events carry TYPE_PET, so
 `fights.Build` lists it in `Unowned`; such a creature still keeps its row when
-one of its eligible events is hostile NPC evidence (TYPE_NPC 0x800, no pet or guardian type bits, no 0x10).
-Resolved pets, `Pet-` GUIDs and unresolved pet-only or guardian-only units stay
-excluded. When the spell table is clipped, a ticked consumable cell's
+one of its eligible events is hostile NPC evidence: all three of NPC type
+(`flags & 0xfc00 == 0x800`, no pet, guardian or object bit), NPC control
+(`flags & 0x300 == 0x200`, not player control) and hostile reaction
+(`flags & 0xf0 == 0x40`). TYPE_NPC alone says what the unit is, not who
+controls it, so a player-controlled, neutral or friendly observation is no
+evidence. Resolved pets, `Pet-` GUIDs and unresolved pet-only or guardian-only
+units stay excluded. When the spell table is clipped, a ticked consumable cell's
 `(id, BUFF)` entry is reserved: it ranks with the best entry sharing its ID and
 ahead of it on ties, so it survives whenever any entry with that ID survives.
 Only if none survives is the cell reset to `spell: null, state: unknown` with

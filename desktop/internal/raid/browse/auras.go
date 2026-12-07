@@ -140,6 +140,27 @@ func (a *auraTrack) finish(duration int64, spell int) object {
 	}
 	return object{"spell": spell, "uptimeMs": uptime, "applications": a.applications, "maxStacks": a.maxStacks, "openAtStart": a.openAtStart, "intervals": pairs}
 }
+
+// Combat-log unit flag fields (type, control, reaction) read by the enemy
+// side decision.
+const (
+	unitTypeMask         = 0xfc00
+	unitTypeNPC          = 0x0800
+	unitControlMask      = 0x0300
+	unitControlNPC       = 0x0200
+	unitReactionMask     = 0x00f0
+	unitReactionHostile  = 0x0040
+	unitReactionFriendly = 0x0010
+)
+
+// hostileNPC reports positive enemy evidence for a unit: NPC type and no
+// other type bit (pet, guardian, object), NPC control and not player control,
+// and hostile reaction. TYPE_NPC alone says what the unit is, not who
+// controls it.
+func hostileNPC(flags uint32) bool {
+	return flags&unitTypeMask == unitTypeNPC && flags&unitControlMask == unitControlNPC && flags&unitReactionMask == unitReactionHostile
+}
+
 func auraKind(k model.Kind) bool {
 	return k == model.AuraApplied || k == model.AuraRemoved || k == model.AuraRefresh || k == model.AuraDose || k == model.AuraBroken
 }
@@ -230,16 +251,21 @@ func (w Auras) fight(n Night, f model.Fight) (object, error) {
 	// fights.Build lists a creature in Unowned after any pet- or guardian-type
 	// observation without a player owner, which includes a side-switching
 	// creature's friendly (0x1118) events. Such a creature keeps its row when
-	// one of its eligible events is hostile NPC evidence: TYPE_NPC (0x800), no
-	// pet/guardian type bits and no 0x10. Unresolved pet-only or guardian-only
+	// one of its eligible events is hostile NPC evidence (hostileNPC: NPC type,
+	// NPC control and hostile reaction). TYPE_NPC alone says what the unit is,
+	// not who controls it, so a player-controlled guardian or a neutral
+	// creature never gets an enemy row. Unresolved pet-only or guardian-only
 	// units have no such event and stay excluded.
 	unfriendly, npc := map[string]bool{}, map[string]bool{}
 	for _, e := range events {
-		if eligible(e) && e.Dst.Flags&0x10 == 0 {
+		if !eligible(e) {
+			continue
+		}
+		if e.Dst.Flags&unitReactionFriendly == 0 {
 			unfriendly[e.Dst.ID] = true
-			if e.Dst.Flags>>11&1 == 1 && e.Dst.Flags>>12&3 == 0 {
-				npc[e.Dst.ID] = true
-			}
+		}
+		if hostileNPC(e.Dst.Flags) {
+			npc[e.Dst.ID] = true
 		}
 	}
 	for _, e := range events {
