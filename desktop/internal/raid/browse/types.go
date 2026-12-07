@@ -18,6 +18,9 @@ type Input struct {
 	// site's strict reader accepts the optional summary field fightTimeMs (the
 	// pinned reader refuses unknown keys). Ignored for format 1.
 	IncludeFightTime bool
+	// IncludeCoverageDetail is the explicit coverage reader-readiness gate,
+	// off until the site accepts the optional fields.
+	IncludeCoverageDetail bool
 	// LoadFight replays detached details captured during scoring, one fight at a time.
 	// Nil uses Result.Fights directly. It must return the exact original fight.
 	LoadFight       func(id string) (model.Fight, error)

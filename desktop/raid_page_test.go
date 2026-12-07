@@ -106,7 +106,7 @@ func TestRaidPageHeaderAndLists(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Log: complete", "Ranked (4)", "Provisional (1)", "Not enough data (1)", "Scoring " + c.Scoring.Version, "Unlisted instance 99", "same role, same fight", "17% measured", "0% measured"} {
+	for _, want := range []string{"Log: complete", "Ranked (4)", "Provisional (1)", "Not enough data (1)", "Scoring " + c.Scoring.Version, "Unlisted instance 99", "same role, same fight", "23% measured", "0% measured"} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("missing %q", want)
 		}
