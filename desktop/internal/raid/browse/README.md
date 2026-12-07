@@ -359,7 +359,7 @@ fight list (`writeStreamed`), so both paths produce identical objects. A plain
 encoder keeps every replayed fight until the end: give any new lane (events
 included) a `StreamExtra` form before it is registered in the app.
 `TestExtrasEncodeHoldsOneFightAtATime` and the desktop's `TestRaidMemoryCeiling`
-(all three lanes registered in the test) guard this; `TestExtrasPackBytesPinned`
+(the three lanes the app registers at start) guard this; `TestExtrasPackBytesPinned`
 pins the pack bytes of each lane alone and together.
 
 The caller composes a zero-value `Registry`, calls `Register(Extra)` for each
