@@ -336,7 +336,30 @@ type ExtraObject struct {
     Seq int              // 0..999, gaps allowed
     Value map[string]any // result.Canonical types; writer owns semantic schema
 }
+// Optional per-fight form; Encode prefers it to Write.
+type StreamExtra interface {
+    Extra
+    Begin(night Night) FightStream
+}
+type FightStream interface {
+    Fight(f model.Fight) ([]ExtraObject, error) // once per fight, night order
+    Finish() ([]ExtraObject, error)              // once, after the last fight
+}
 ```
+
+**One fight at a time.** A `StreamExtra` is fed each fight from the same replay
+pass that builds the base slices (`Input.LoadFight`), right after its base slice,
+and must not retain the borrowed fight; each returned object is checked and
+serialized at once. So registering streaming lanes keeps the encoder's memory at
+one detailed fight plus the finished parts, as for a base-only pack. `GearExtra`,
+`Positions` and `Auras` are streaming; their `Write` runs the same stream over a
+fight list (`writeStreamed`), so both paths produce identical objects. A plain
+`Extra` (whole-night `Write` only) still works, but while one is registered the
+encoder keeps every replayed fight until the end: give any new lane (events
+included) a `StreamExtra` form before it is registered in the app.
+`TestExtrasEncodeHoldsOneFightAtATime` and the desktop's `TestRaidMemoryCeiling`
+(all three lanes registered in the test) guard this; `TestExtrasPackBytesPinned`
+pins the pack bytes of each lane alone and together.
 
 The caller composes a zero-value `Registry`, calls `Register(Extra)` for each
 enabled lane, then `registry.Encode(input)`. Kinds are `events`, `auras`,

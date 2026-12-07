@@ -137,6 +137,12 @@ func encode(in Input, bounds budgets, extras ...registeredExtra) (Pack, error) {
 	for _, f := range in.Result.Fights {
 		byID[f.ID] = f
 	}
+	order := map[string]int{"": 0}
+	for i, f := range doc.Fights {
+		order[f.ID] = i + 1
+	}
+	night := Night{ID: doc.NightID, Revision: doc.ContentHash, Players: roster}
+	runs, wholeNight := beginExtras(night, extras)
 	out := Pack{Manifest: Manifest{FormatVersion: 2, Revision: doc.ContentHash, Fights: []FightDigest{}, Extras: []ExtraDigest{}}, Parts: []Part{{}}}
 	summaries := []any{}
 	var size any
@@ -155,9 +161,10 @@ func encode(in Input, bounds budgets, extras ...registeredExtra) (Pack, error) {
 			if err := validateInput(validation, doc); err != nil {
 				return Pack{}, err
 			}
-			// Base-only builds hold one detailed fight. Extensions still receive the
-			// complete original inputs required by their existing whole-night API.
-			if len(extras) != 0 {
+			// Base and streaming extras hold one detailed fight at a time. Only a
+			// registered whole-night writer (Extra without StreamExtra) needs
+			// every replayed fight kept until the end.
+			if wholeNight {
 				byID[f.ID] = original
 			}
 		}
@@ -199,6 +206,9 @@ func encode(in Input, bounds budgets, extras ...registeredExtra) (Pack, error) {
 		}
 		summary["hasSlice"] = selected[f.ID]
 		summaries = append(summaries, summary)
+		// Streaming extras see this fight now, from the same replay, after the
+		// base slice read it (the order the whole-night API saw it in).
+		feedExtras(runs, doc, order, original, bounds)
 		if !selected[f.ID] {
 			continue
 		}
@@ -253,9 +263,13 @@ func encode(in Input, bounds budgets, extras ...registeredExtra) (Pack, error) {
 	for _, p := range out.Parts {
 		out.Manifest.TotalBytes += len(p.Gzip)
 	}
-	if err := appendExtras(&out, in, doc, roster, byID, extras, bounds); err != nil {
-		return Pack{}, err
-	}
+	appendExtras(&out, doc, order, night, runs, func() []model.Fight {
+		fights := make([]model.Fight, 0, len(doc.Fights))
+		for _, f := range doc.Fights {
+			fights = append(fights, byID[f.ID])
+		}
+		return fights
+	}, bounds)
 	manifest := object{"formatVersion": out.Manifest.FormatVersion, "revision": doc.ContentHash, "browse": object{"sha256": digest.SHA256, "bytes": digest.Bytes}, "fights": fights, "totalBytes": out.Manifest.TotalBytes}
 	if out.Manifest.FormatVersion == 2 {
 		xs := []any{}
