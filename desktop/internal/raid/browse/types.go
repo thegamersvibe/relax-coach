@@ -10,12 +10,13 @@ import (
 type Input struct {
 	// FormatVersion defaults to 2. Version 1 omits extensions and retained spans.
 	FormatVersion int
-	// IncludeSpecs is an explicit reader-readiness gate, off in production until
-	// the site accepts the identity/output-baseline extension. Also set
-	// Result.IncludeSpecs for optional night baselineEntries. Ignored for format 1.
+	// IncludeSpecs is an explicit reader-readiness gate for the identity/output-
+	// baseline extension; production sets it from result.SpecsReaderReady (on
+	// from 1.9.4), together with Result.IncludeSpecs for optional night
+	// baselineEntries. Ignored for format 1.
 	IncludeSpecs bool
-	// IncludeCoverageDetail is the explicit coverage reader-readiness gate,
-	// off until the site accepts the optional fields.
+	// IncludeCoverageDetail is the explicit coverage reader-readiness gate;
+	// production sets it from result.CoverageDetailReady (on from 1.9.4).
 	IncludeCoverageDetail bool
 	// IncludeAbsorbs is a second reader-readiness gate, off in production until
 	// the site reader accepts the shield-absorb fields: fight player-row

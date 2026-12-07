@@ -26,8 +26,9 @@ accept the night/player/fight exclusions and reason, preserve them through
 validated separately in `coverage.go`, following the IncludeSpecs pattern.
 Both Encode and Registry.Encode share this gate. The default pack passes the
 unchanged site-compatibility tests; no site snapshot or reader is modified.
-Production uses `result.CoverageDetailReady`, the same one-line switch as the
-night writer; scoring itself is always enabled.
+Production uses `result.CoverageDetailReady` (on from 1.9.4), the same switch
+as the night writer; scoring itself is always enabled. The identity fields
+follow `result.SpecsReaderReady` (on from 1.9.4) in the same way.
 
 ## Output contract
 

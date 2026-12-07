@@ -58,10 +58,10 @@ scoring.json, never from a UI fallback. Part values stay null when unavailable;
 format version stays 1. See `docs/raid/NIGHT-FILE.md` for exact semantics.
 
 **Reader gate:** `Input.IncludeCoverageDetail` defaults to false. The shared
-production switch `result.CoverageDetailReady` remains false until both site
-readers and their card/trend projections accept the additions. The default
-writer omits every new key; scoring and local detail remain enabled. Flipping
-the shared constant enables all production night/browse callers in one line.
+production switch `result.CoverageDetailReady` is on from 1.9.4, after both
+site readers and their card/trend projections accepted the additions. A
+writer with the flag off omits every new key; scoring and local detail are
+always enabled. The shared constant drives all production night/browse callers.
 Existing saved files are not rewritten automatically.
 
 ## Known limits

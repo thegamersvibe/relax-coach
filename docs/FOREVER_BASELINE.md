@@ -158,9 +158,9 @@ a positive integer present only for an applied external cell.
 The existing night part `baseline` is always serialized. New night
 `baselineEntries` is gated by **`result.Input.IncludeSpecs`**. Format-2 browse
 fight player rows carry `outputBaseline` and optional `baselineEntries` behind
-**`browse.Input.IncludeSpecs`**, the same gate as #95's spec fields. Set both
-inputs consistently after reader readiness; no production caller enables them
-here. An unmeasured output stays null in the night file and has neither
+**`browse.Input.IncludeSpecs`**, the same gate as #95's spec fields. Both
+inputs are set from the one production switch `result.SpecsReaderReady`, on
+from 1.9.4. An unmeasured output stays null in the night file and has neither
 `outputBaseline` nor `baselineEntries` on its browse player row. Format 1 and
 flag-off browse output have no new fields. The coverage-detail fields have
 their own gate, `IncludeCoverageDetail` (production switch

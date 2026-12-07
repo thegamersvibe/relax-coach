@@ -13,9 +13,17 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 )
 
-// CoverageDetailReady is the shared production reader-readiness switch. Enable
-// only after both strict site readers accept the optional coverage detail.
-const CoverageDetailReady = false
+// CoverageDetailReady is the shared production reader-readiness switch for the
+// optional coverage detail (excludedParts, unrankedReason). On from 1.9.4, after
+// both strict site readers accept it.
+const CoverageDetailReady = true
+
+// SpecsReaderReady is the shared production switch for the identity fields:
+// night baselineEntries (Input.IncludeSpecs) and format-2 browse specs, fight
+// spec, outputBaseline and baselineEntries (browse.Input.IncludeSpecs). Every
+// production night and pack writer reads it, so both inputs stay consistent.
+// On from 1.9.4, after the site reader for these fields shipped.
+const SpecsReaderReady = true
 
 // Input is the scored run plus logged metadata. The caller retains score.Validate
 // before publication; result imports model only and does not run scoring.
