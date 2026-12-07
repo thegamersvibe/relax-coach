@@ -250,6 +250,14 @@ apply. Extra payloads are not subjected to a 64 MiB *aggregate JSON* cap (the
 planned event lane exceeds that before compression). Numeric wire limits live
 in embedded `limits.json`, not exceptions to the package architecture tests.
 
+The events lane (`events.go`, schema in `docs/raid/EVENT-PART.md`) splits each
+fight into parts of at most `eventPartRows` rows, caps a fight at
+`eventFightBytes` gzip, and charges the night's bosses to `eventBossBytes` and
+its trash to `eventTrashBytes` (separate totals, in night order). A fight it
+cannot store whole gets one `omitted` note, never a truncated part. Its per-fight work is a pure function
+(`EventFightParts`); `Events.Stream` returns the one-fight-at-a-time stream and
+`Write` is that stream over the night. It is not registered in production.
+
 No uploader is wired. A future caller confirms the night first, submits
 `ManifestJSON`, and transports each numbered `Part.Gzip` as `application/gzip`.
 Upload retries, device auth and independent pack failure belong at that seam.
