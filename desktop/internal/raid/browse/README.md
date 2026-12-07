@@ -38,12 +38,25 @@ There is no filesystem, network, UI, upload queue or registration side effect.
 
 `rules.go` holds the counting rules in one place:
 
-- Damage Done never counts damage to a friendly target (a roster player, an
-  owned pet or the unknown-owner pet row): self-hits and hits on own pets or
-  other players are left out.
-- Damage Taken counts damage from non-friendly sources only. The single
-  decision point is `friendlyFireTaken`: flipping it to true counts friendly
-  fire once in the victim's Damage Taken (never in Damage Done).
+- Friendly or enemy is the unit's side, decided once per unit per fight in one
+  place (`friendlySide`), never from "credits a row" and never from the
+  pet/guardian type bits alone. Friendly: a fight player (the night roster in
+  a raid night); a pet or guardian whose owner resolves to a fight player from
+  that fight's own ownership evidence (advanced-log owner, the unit's owner
+  field, a summon, chains included), not the run-wide owner map, so a creature
+  mind-controlled in an earlier fight is an enemy in later ones; or a unit
+  carrying `REACTION_FRIENDLY` (0x10) on every event that targets or is
+  sourced by it in the fight (e.g. an escort; as in the auras rule, one
+  hostile or zero-flag event keeps it an enemy for the whole fight).
+  Everything else is an enemy, including a hostile NPC pet or guardian with no
+  player owner: player hits on it are Damage Done, its hits on players are
+  Damage Taken, and it is an enemy row. Enemy rows use the same decision.
+- Damage Done never counts damage to a friendly target: self-hits and hits on
+  own pets, other players or escorts are left out.
+- Damage Taken counts damage from non-friendly sources only; environmental
+  damage (no source) counts. The single decision point is
+  `friendlyFireTaken`: flipping it to true counts friendly fire once in the
+  victim's Damage Taken (never in Damage Done).
 - On a kill, every total (players, raid series, enemy rows) stops at the boss
   death line: the last boss of a configured multi-boss encounter
   (`segments.json`), else the last first-death of the fight's boss units. A

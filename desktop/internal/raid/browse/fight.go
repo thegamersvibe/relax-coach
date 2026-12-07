@@ -53,8 +53,11 @@ func fight(in Input, doc document, p publishedFight, f model.Fight, roster []mod
 		unowned[id] = true
 	}
 	credit := creditFunc(f, rows, unowned, func() *playerTotals { return newPlayer(nil, playerBuckets) })
+	// One side decision per unit (rules.go friendlySide) feeds the totals and
+	// the enemy rows alike.
+	friendly := friendlySide(f)
 	enemy := func(a model.Actor) bool {
-		return !unowned[a.ID] && f.Owners[a.ID] == "" && (strings.HasPrefix(a.ID, "Creature-") || strings.HasPrefix(a.ID, "Vehicle-"))
+		return !friendly(a) && (strings.HasPrefix(a.ID, "Creature-") || strings.HasPrefix(a.ID, "Vehicle-"))
 	}
 	enemies := map[string]*enemyTotals{}
 	getEnemy := func(a model.Actor) *enemyTotals {
@@ -87,7 +90,7 @@ func fight(in Input, doc document, p publishedFight, f model.Fight, roster []mod
 		if at < 0 || buckets == 0 || playerBuckets == 0 {
 			return nil, nil, fmt.Errorf("browse: measured event outside usable fight clock")
 		}
-		done, taken := credits(e, credit)
+		done, taken := credits(e, credit, friendly)
 		if done != nil {
 			add(done, k, e, amount, at, raidMs, playerMs, raid)
 		}

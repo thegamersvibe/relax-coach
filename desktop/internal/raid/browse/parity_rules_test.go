@@ -35,7 +35,9 @@ func TestFriendlyFireDecisionIsRuled(t *testing.T) {
 // damage, plus the friendly hits exactly once only if friendlyFireTaken.
 func TestFriendlyTargetsNeverDamageDone(t *testing.T) {
 	alia, bram := mt.Player("Alia-Stone"), mt.Player("Bram-Oak")
-	pet := model.Actor{ID: "Pet-0-0-0-0-7-alia", Name: "Practice Wolf"}
+	// The pet's own owner field resolves it to Alia in this fight (rules.go
+	// friendlySide); the run-wide owner map alone would not make it friendly.
+	pet := model.Actor{ID: "Pet-0-0-0-0-7-alia", Name: "Practice Wolf", OwnerID: alia.ID}
 	target := mt.Creature("Practice Golem", 43)
 	f := model.Fight{ID: strings.Repeat("b", 64), Boss: true, Name: "Practice Golem", EncounterID: 43, GroupSize: 10, StartMs: 10000, EndMs: 20000, DurationMs: model.Some(10000), Success: model.Some(0), Players: []model.Actor{alia, bram}, Owners: map[string]string{pet.ID: alia.ID}}
 	f.Events = []model.Event{

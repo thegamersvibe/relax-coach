@@ -51,20 +51,82 @@ var encounterSegments = func() map[int64][]int64 {
 
 // credits applies the counting rules to one measured event: the row credited
 // with it as damage done or healing (done), and the row credited with it as
-// damage taken (taken). A damage target that credits a row is friendly.
-func credits(e model.Event, credit func(model.Actor) *playerTotals) (done, taken *playerTotals) {
+// damage taken (taken). Damage to a friendly target is never Damage Done; it
+// is the victim's Damage Taken when the source is not friendly (or always, if
+// friendlyFireTaken). Friendliness is the unit's side (friendlySide), never
+// "credits a row".
+func credits(e model.Event, credit func(model.Actor) *playerTotals, friendly func(model.Actor) bool) (done, taken *playerTotals) {
 	done = credit(e.Src)
-	if e.Kind != model.Damage {
+	if e.Kind != model.Damage || !friendly(e.Dst) {
 		return done, nil
 	}
-	taken = credit(e.Dst)
-	if taken == nil {
-		return done, nil
-	}
-	if done != nil && !friendlyFireTaken {
-		taken = nil
+	if friendlyFireTaken || !friendly(e.Src) {
+		taken = credit(e.Dst)
 	}
 	return nil, taken
+}
+
+// friendlySide is the ONE decision point for a unit's side in a fight, decided
+// once per unit (never per event: a mind-controlled creature flips its flags
+// mid-fight). A unit is friendly when it is
+//   - a fight player (the night roster in a raid night), or
+//   - a pet or guardian whose owner resolves to a fight player from THIS
+//     fight's own ownership evidence (advanced-log owner, the actor's owner,
+//     a summon), never the run-wide owner map: a creature mind-controlled in
+//     an earlier fight is not friendly in a later one, or
+//   - REACTION_FRIENDLY (0x10) on every event that targets or is sourced by
+//     it in the fight (e.g. an escort). As in #87 (auras), one hostile or
+//     zero-flag event keeps the unit an enemy for the whole fight.
+//
+// Everything else, including a hostile NPC pet or guardian that the type bits
+// alone would list as an unowned pet, is an enemy; a source-less row
+// (environmental damage) is not friendly.
+func friendlySide(f model.Fight) func(model.Actor) bool {
+	players := map[string]bool{}
+	for _, a := range f.Players {
+		players[a.ID] = true
+	}
+	links, rank := map[string]string{}, map[string]int{}
+	link := func(id, owner string, r int) {
+		if id != "" && owner != "" && owner != "0" && id != owner && !strings.HasPrefix(id, "Player-") && r > rank[id] {
+			links[id], rank[id] = owner, r
+		}
+	}
+	seen, unfriendly := map[string]bool{}, map[string]bool{}
+	for _, e := range f.Events {
+		if e.Kind == model.CombatantInfo {
+			continue
+		}
+		for _, a := range []model.Actor{e.Src, e.Dst} {
+			if a.ID == "" {
+				continue
+			}
+			seen[a.ID] = true
+			if a.Flags&0x10 == 0 {
+				unfriendly[a.ID] = true
+			}
+			link(a.ID, a.OwnerID, 2)
+		}
+		if e.Kind == model.Summon {
+			link(e.Dst.ID, e.Src.ID, 1)
+		}
+		link(e.InfoUnit, e.InfoOwnerID, 3)
+	}
+	owned := func(id string) bool {
+		visited := map[string]bool{}
+		for owner := links[id]; owner != "" && !visited[owner]; owner = links[owner] {
+			if players[owner] {
+				return true
+			}
+			visited[owner] = true
+		}
+		return false
+	}
+	side := map[string]bool{}
+	for id := range seen {
+		side[id] = owned(id) || !unfriendly[id]
+	}
+	return func(a model.Actor) bool { return players[a.ID] || side[a.ID] }
 }
 
 // deathLines returns the event indexes of the death lines that cut a kill:
@@ -202,6 +264,7 @@ func Segments(f model.Fight) []Segment {
 		ids[row] = ""
 		return row
 	})
+	friendly := friendlySide(f)
 	cuts := deathLines(f)
 	end := measuredEnd(f)
 	segments := []Segment{}
@@ -235,7 +298,7 @@ func Segments(f model.Fight) []Segment {
 			continue
 		}
 		amount := effective(e)
-		done, taken := credits(e, credit)
+		done, taken := credits(e, credit, friendly)
 		seg := &segments[s]
 		if done != nil {
 			if e.Kind == model.Heal {
