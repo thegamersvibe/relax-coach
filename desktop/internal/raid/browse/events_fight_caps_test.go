@@ -139,3 +139,57 @@ func TestEventFightCapNoteIsNotCharged(t *testing.T) {
 		t.Fatalf("next fight not stored: %v err=%v", got, err)
 	}
 }
+
+// Review (r1): the units cap counts the table after the owner join. One unit
+// that enters only through Owners counts: 4,095 event units plus one
+// owner-only unit are stored as 4,096; 4,096 plus one get the note.
+func TestEventUnitsCapCountsOwnerOnlyUnit(t *testing.T) {
+	keeper := mt.Creature("Practice Keeper", 54) // never in an event
+	for _, c := range []struct {
+		events int
+		stored bool
+	}{{limits.EventUnits - 1, true}, {limits.EventUnits, false}} {
+		night, f := listFight("units", c.events)
+		pet := f.Events[0].Dst
+		f.Owners = map[string]string{pet.ID: keeper.ID}
+		fp := partsOf(t, Events{}, night, f)
+		if !c.stored {
+			fightNote(t, fp, fp.Rows, "4,096 event units + 1 owner-only unit")
+			continue
+		}
+		storedParts(t, fp, 1, "4,095 event units + 1 owner-only unit")
+		units := fp.Objects[0].Value["units"].([]any)
+		if len(units) != limits.EventUnits {
+			t.Fatalf("%d units stored, want %d (owner joined)", len(units), limits.EventUnits)
+		}
+	}
+}
+
+// Review (r1): the boss cap counts boss deaths, not configured boss units.
+// 70 configured boss units (over the 64 cap) with 3 deaths are stored whole.
+func TestEventBossDeathsCapCountsDeathsNotUnits(t *testing.T) {
+	night, f := listFight("bossDeaths", limits.EventBossDeaths)
+	for i := 0; i < 6; i++ { // configured, never in the fight
+		f.BossUnits = append(f.BossUnits, mt.Creature(fmt.Sprintf("Practice Reserve %d", i), 55).ID)
+	}
+	if len(f.BossUnits) <= limits.EventBossDeaths {
+		t.Fatalf("fixture has %d boss units", len(f.BossUnits))
+	}
+	// Keep the first three deaths only.
+	kept, deaths := f.Events[:0], 0
+	for _, e := range f.Events {
+		if e.IsDeath() {
+			if deaths == 3 {
+				continue
+			}
+			deaths++
+		}
+		kept = append(kept, e)
+	}
+	f.Events = kept
+	fp := partsOf(t, Events{}, night, f)
+	storedParts(t, fp, 1, "70 boss units, 3 deaths")
+	if got := len(fp.Objects[0].Value["bossDeaths"].([]any)); got != 3 {
+		t.Fatalf("%d boss deaths stored, want 3", got)
+	}
+}
