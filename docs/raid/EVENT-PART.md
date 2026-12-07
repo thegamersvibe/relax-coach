@@ -172,6 +172,10 @@ a note.
   so a night that came close to all three limits at once would still be
   refused whole by the seam (`ErrLimit`). A real measured night is far below this:
   base 85 KB, events about 0.6 MiB.
+  This is accepted while the writer is unregistered. Before any extra is
+  registered, the extras' budgets become dynamic: each extra is charged
+  against the room left in the 64 MiB pack after the base pack and the extras
+  written before it, so the pack is never refused whole for size.
 - Retention (40 days) is the site's job.
 
 ## Example (one part, invented names)
