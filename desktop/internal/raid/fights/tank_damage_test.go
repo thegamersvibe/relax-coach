@@ -25,7 +25,7 @@ func TestTankSpecGateThroughBuildReadAndStream(t *testing.T) {
 	}
 	for _, mode := range []string{"Build", "Read", "Stream"} {
 		t.Run(mode, func(t *testing.T) {
-			p := params()
+			p := shareRuleParams(params()) // the share rule is raid-only
 			p.TankCapableSpecs = []string{"WARRIOR.protection"}
 			p.SpecFor = func(f model.Fight, id string) string {
 				if id == alia.ID && f.EncounterID == 7 {
@@ -249,7 +249,17 @@ func TestTrashTankRequiresMeleeDamageShare(t *testing.T) {
 	if measured.Roles[alia.ID] != "dps" || measured.Roles[bram.ID] != "tank" {
 		t.Fatalf("measured damage-share roles=%v", measured.Roles)
 	}
-	f := only(t, build(t, es, params())).Fights[0]
+	// The share rule is raid-only and a trash-only run is never a raid: open
+	// the run with a raid boss kill (alia deals damage there; bram is present,
+	// proven by his talent line, without output, so he has no night role).
+	start, end := modeltest.Encounter(model.Encounter{ID: 7, Name: giant.Name, InstanceID: model.Some(43), Difficulty: 1, GroupSize: 10, FightMs: model.Some(1000), Success: model.Some(1)}, 1000, 2000)
+	opener := modeltest.At(1001).Src(alia).Dst(hostile).Damage(100, -1).Build()
+	opener.InfoUnit, opener.HPMax = hostile.ID, model.Some(1000)
+	run := only(t, build(t, append([]model.Event{es[0], start, modeltest.At(1001).Info(model.Combatant{PlayerID: bram.ID}).Build(), opener, end}, es[1:]...), shareRuleParams(params())))
+	if run.Kind != model.RunRaid || len(run.Fights) != 2 {
+		t.Fatalf("fixture must be a raid run with a boss and a trash pull: %v, %d fights", run.Kind, len(run.Fights))
+	}
+	f := run.Fights[1]
 	if f.Boss || len(f.BossUnits) != 0 {
 		t.Fatal("fixture must be a trash pull")
 	}

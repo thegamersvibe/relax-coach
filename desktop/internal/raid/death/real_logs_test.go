@@ -31,7 +31,7 @@ func TestRealLogsR6(t *testing.T) {
 	c := loaded.Snapshot()
 	fp := c.Scoring.Fights
 	params := fights.Params{PullGapMs: fp.PullGapMs, TailMs: fp.TailMs, ReentryGapMs: fp.ReentryGapMs,
-		LowConfidenceFightMs: c.Scoring.Confidence.LowConfidenceFightMs, TankMinMeleeDamageShare: fp.TankMinMeleeDamageShare,
+		LowConfidenceFightMs: c.Scoring.Confidence.LowConfidenceFightMs, TankMinMeleeDamageShare: fp.TankMinMeleeDamageShare, TankMinBossSwingShare: fp.TankMinBossSwingShare, TankMinTopRatio: fp.TankMinTopRatio, TankCapableClasses: c.TankCapableClasses(),
 		HealerRequiresNotTank:       fp.HealerRequiresNotTank,
 		HealerMinHealingDamageRatio: fp.HealerMinHealingDamageRatio, HealerStrictlyGreater: fp.HealerStrictlyGreater,
 		BossUnitSelection: fp.BossUnitSelection, InstanceKind: c.InstanceKind, DetailsFor: func(model.Fight) bool { return true },

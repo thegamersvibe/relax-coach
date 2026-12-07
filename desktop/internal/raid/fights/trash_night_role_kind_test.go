@@ -46,6 +46,9 @@ func TestTrashNightRoleRaidRunsOnly(t *testing.T) {
 			for _, selection := range []string{"all", "trash only"} {
 				for _, mode := range []string{"Build", "Read", "Stream"} {
 					p := params()
+					// Both players are in a tank class (prep data): on raids an
+					// unknown spec needs one before the melee share makes a tank.
+					p.TankCapableClasses, p.PrepClass = []string{"WARRIOR"}, func(string) string { return "WARRIOR" }
 					p.DetailsFor = func(f model.Fight) bool { return selection == "all" || !f.Boss }
 					decode := func(_ io.Reader, emit func(model.Event)) error {
 						for _, e := range es {

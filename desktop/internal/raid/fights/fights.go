@@ -21,7 +21,13 @@ import (
 type Params struct {
 	PullGapMs, TailMs, LowConfidenceFightMs int64
 	ReentryGapMs                            int64
-	TankMinMeleeDamageShare                 float64
+	// TankMinMeleeDamageShare is the raid runs' inclusive share of effective
+	// hostile melee damage. Other runs keep the landed-swing rule below.
+	TankMinMeleeDamageShare float64
+	// TankMinBossSwingShare and TankMinTopRatio are the non-raid runs' tank
+	// rule: at least this share of the landed swings and this fraction of the
+	// top taker's count.
+	TankMinBossSwingShare, TankMinTopRatio float64
 	// SpecFor returns a canonical spec id for this participant in this fight;
 	// nil or an empty result means unknown. Production wires TalentSpecFor.
 	SpecFor func(fight model.Fight, playerID string) string
@@ -30,7 +36,11 @@ type Params struct {
 	TankCapableSpecs []string
 	// PrimaryTankSpecs comes from profiles whose first roles entry is tank; on
 	// trash it lets a measured tank keep tank over a non-tank night role.
-	PrimaryTankSpecs            []string
+	PrimaryTankSpecs []string
+	// TankCapableClasses (classes with a tank_capable spec): on raid runs an
+	// unknown spec lets the melee share make a tank only for these classes; an
+	// unknown class never.
+	TankCapableClasses          []string
 	HealerRequiresNotTank       bool
 	HealerMinHealingDamageRatio float64
 	HealerStrictlyGreater       bool
@@ -157,7 +167,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		ResolveClasses(f, owners.classCasts(), p)
 		f.Offset, f.Len, f.Specs = d.Offset, d.Len, d.Specs
 		if fact.selected && p.stream.streaming() {
-			p.stream.emit(runs, len(r.Fights), *f, p)
+			p.stream.emit(runs, len(r.Fights), *f, d, p)
 			f.Events, d.Timelines = nil, nil // the caller consumed them
 		}
 		r.Fights = append(r.Fights, *f)
@@ -346,7 +356,7 @@ func validate(p Params) error {
 	if p.PullGapMs < 0 || p.TailMs < 0 || p.LowConfidenceFightMs < 0 || p.ReentryGapMs <= 0 || p.InstanceKind == nil || p.BossUnitSelection != "highest_max_health_damaged_creature" {
 		return errors.New("fights: invalid window, instance classifier or boss selection")
 	}
-	for _, ratio := range []float64{p.TankMinMeleeDamageShare} {
+	for _, ratio := range []float64{p.TankMinMeleeDamageShare, p.TankMinBossSwingShare, p.TankMinTopRatio} {
 		if math.IsNaN(ratio) || math.IsInf(ratio, 0) || ratio <= 0 || ratio > 1 {
 			return errors.New("fights: invalid tank ratio")
 		}

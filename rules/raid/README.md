@@ -80,9 +80,17 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
 - `Scoring.Fights.PullGapMs int64` = 10000; `TailMs int64` = 2500.
 - `Scoring.Confidence.LowConfidenceFightMs int64` = 45000;
   `ShortFightWeight float64` = 0.5 (R7 applies the weight).
-- Scoring 1.6.0 replaces the swing-count and top-recipient rules with
+- Scoring 1.6.0 adds, for **raid runs only**,
   `Scoring.Fights.TankMinMeleeDamageShare float64` = 0.20 (validated `0 < x <= 1`).
-  A tank takes **at least** 20% of effective hostile NPC melee damage to all
+  Dungeons, mixed-instance dungeons, unknown-kind and trash-only runs keep the
+  earlier landed-swing rule unchanged: `TankMinBossSwingShare float64` = 0.15
+  of the landed swings (boss units on bosses, non-pet creatures on trash) and
+  `TankMinTopRatio float64` = 0.5 of the top taker's count, both validated
+  `0 < x <= 1`; a boss with no landed swing on a player gives no roles. The run
+  kind is the fights layer's `Run.Kind` (one check, `raidRoleRules`), decided
+  at run end (the Stream emit uses the index pass's kind). A 5-player dungeon
+  log showed second and third tanks beside the real one under the share rule.
+  On raids a tank takes **at least** 20% of effective hostile NPC melee damage to all
   friendly units, including pets/guardians: boss units only on bosses, all
   hostile NPCs on trash. A friendly target is a participant, a participant-owned
   unit, or explicitly friendly in that event; an otherwise unproved target is
@@ -122,7 +130,13 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   `tank_capable` (it can never tank: mage, warlock, priest, rogue, hunter,
   holy/retribution paladin, balance/restoration druid, elemental/restoration
   shaman, ...) forbids measured tank eligibility; for a tank-capable spec the
-  20% melee share decides; nil/unknown leaves it unchanged. Spec alone never
+  20% melee share decides. With an unknown spec (no talent snapshot, a shallow
+  build, nil lookup) the share makes a tank only when the player's class has a
+  `tank_capable` spec (`c.TankCapableClasses()`: warrior, paladin, shaman and
+  druid, derived from `tank_capable`); hunters, rogues, mages, priests and
+  warlocks never become tanks from a melee share, and neither does a player
+  with no class evidence. Class comes from the fight's talents, prep or
+  run-wide class casts, final at run end. Spec alone never
   assigns tank. Native and worker analysis wire `fights.TalentSpecFor`: the
   spec that fight's own talent snapshots publish in `Fight.Specs` (see
   `docs/raid/CLASS-SPEC.md`); no spec carries across fights.

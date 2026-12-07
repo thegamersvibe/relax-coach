@@ -45,8 +45,9 @@ func TestNightRoleEvidenceMatchesDetail(t *testing.T) {
 				if owned {
 					f.Owners = map[string]string{ward.ID: alia.ID, petTarget.ID: bram.ID, ownedNPC.ID: alia.ID, giant.ID: bram.ID}
 				}
-				makeDetail(f, params())
-				if got := evidence.measured(f, params()); !maps.Equal(got, f.Roles) {
+				f = tankClassFight(f)
+				makeDetail(f, shareRuleParams(params()))
+				if got := evidence.measured(f, shareRuleParams(params())); !maps.Equal(got, f.Roles) {
 					t.Fatalf("compact/detail mismatch boss=%v owned=%v kind=%v", boss, owned, e.Kind)
 				}
 			}

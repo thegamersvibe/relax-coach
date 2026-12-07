@@ -22,7 +22,11 @@ func TestOutsidersCannotChangeDamageHealingOrActivityBaselines(t *testing.T) {
 	start, end := mt.Encounter(model.Encounter{ID: 987, Name: boss.Name, InstanceID: model.Some(99), GroupSize: 10, Success: model.Some(1), FightMs: model.Some(60000)}, 100000, 160000)
 	events := []model.Event{start}
 	for i, p := range players {
-		events = append(events, model.Event{TimeMs: 101000, Kind: model.CastSuccess, Src: p})
+		cast := model.Event{TimeMs: 101000, Kind: model.CastSuccess, Src: p}
+		if i < 2 {
+			cast.SpellID = 20569 // the two tanks are warriors: the boss melee share decides
+		}
+		events = append(events, cast)
 		if i < 4 {
 			events = append(events, mt.At(102000).Src(p).Dst(boss).Damage(6000, -1).Build())
 		}
@@ -37,7 +41,7 @@ func TestOutsidersCannotChangeDamageHealingOrActivityBaselines(t *testing.T) {
 		events = append(events, mt.At(104000).Src(healer).Dst(players[0]).Heal(200, 0).Build())
 	}
 	p := c.Scoring.Fights
-	params := fights.Params{PullGapMs: p.PullGapMs, TailMs: p.TailMs, LowConfidenceFightMs: c.Scoring.Confidence.LowConfidenceFightMs, ReentryGapMs: p.ReentryGapMs, TankMinMeleeDamageShare: p.TankMinMeleeDamageShare, HealerRequiresNotTank: p.HealerRequiresNotTank, HealerMinHealingDamageRatio: p.HealerMinHealingDamageRatio, HealerStrictlyGreater: p.HealerStrictlyGreater, BossUnitSelection: p.BossUnitSelection, InstanceKind: c.InstanceKind, DetailsFor: func(model.Fight) bool { return true }}
+	params := fights.Params{PullGapMs: p.PullGapMs, TailMs: p.TailMs, LowConfidenceFightMs: c.Scoring.Confidence.LowConfidenceFightMs, ReentryGapMs: p.ReentryGapMs, TankMinMeleeDamageShare: p.TankMinMeleeDamageShare, TankMinBossSwingShare: p.TankMinBossSwingShare, TankMinTopRatio: p.TankMinTopRatio, TankCapableClasses: c.TankCapableClasses(), HealerRequiresNotTank: p.HealerRequiresNotTank, HealerMinHealingDamageRatio: p.HealerMinHealingDamageRatio, HealerStrictlyGreater: p.HealerStrictlyGreater, BossUnitSelection: p.BossUnitSelection, InstanceKind: c.InstanceKind, ClassSpell: c.ClassSpellLookup(), DetailsFor: func(model.Fight) bool { return true }}
 	build := func(es []model.Event) []model.NightScore {
 		t.Helper()
 		r, err := fights.Build(es, params)

@@ -34,14 +34,15 @@ func TestTankMeleeIncludesFriendlyRecipients(t *testing.T) {
 					}
 					// Collect before final ownership is applied, as in the index pass.
 					evidence := collectRoleEvidence(f.Events)
-					makeDetail(f, params())
+					f = tankClassFight(f)
+					makeDetail(f, shareRuleParams(params()))
 					if f.Roles[alia.ID] != want {
 						t.Errorf("detail role=%q want %q", f.Roles[alia.ID], want)
 					}
-					if got := evidence.measured(f, params())[alia.ID]; got != want {
+					if got := evidence.measured(f, shareRuleParams(params()))[alia.ID]; got != want {
 						t.Errorf("compact role=%q want %q", got, want)
 					}
-					if f.Roles[bram.ID] == "tank" || evidence.measured(f, params())[bram.ID] == "tank" {
+					if f.Roles[bram.ID] == "tank" || evidence.measured(f, shareRuleParams(params()))[bram.ID] == "tank" {
 						t.Fatal("pet melee was credited to its owner")
 					}
 				})

@@ -28,7 +28,7 @@ func TestBossRolesRequirePlayerSwingEvidence(t *testing.T) {
 		{"empty-target", model.Actor{}, false, false},
 		{"real-tank", alia, false, true},
 	} {
-		for _, mode := range []string{"Build", "Read"} {
+		for _, mode := range []string{"Build", "Read", "Build raid", "Read raid"} {
 			t.Run(tc.name+"/"+mode, func(t *testing.T) {
 				es := boss(7, 1000)
 				es[3].InfoUnit, es[3].HPMax = giant.ID, model.Some(900)
@@ -38,16 +38,23 @@ func TestBossRolesRequirePlayerSwingEvidence(t *testing.T) {
 				if tc.lateOwner {
 					es = append(es, model.Event{TimeMs: 60000, InfoUnit: lateWolf.ID, InfoOwnerID: alia.ID})
 				}
+				// The dungeon keeps the landed-swing rule (no player swing: no
+				// roles at all); a raid run measures DPS/healing regardless.
+				raid := strings.HasSuffix(mode, " raid")
+				p := params()
+				if raid {
+					p = shareRuleParams(p)
+				}
 				var run Run
-				if mode == "Build" {
-					run = only(t, build(t, es, params()))
+				if strings.HasPrefix(mode, "Build") {
+					run = only(t, build(t, es, p))
 				} else {
 					r, err := Read(strings.NewReader("synthetic"), func(_ io.Reader, emit func(model.Event)) error {
 						for _, e := range es {
 							emit(e)
 						}
 						return nil
-					}, params())
+					}, p)
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -56,6 +63,12 @@ func TestBossRolesRequirePlayerSwingEvidence(t *testing.T) {
 				f, d := run.Fights[0], run.Details[0]
 				if len(f.BossUnits) == 0 || d.Timelines[alia.ID].DamageDone != 100 || d.Timelines[bram.ID].HealingDone != 30 || !d.RolesComputed {
 					t.Fatal("fixture lost boss selection, positive output or role evaluation")
+				}
+				if !tc.wantTank && !raid {
+					if len(f.Roles) != 0 {
+						t.Fatalf("roles=%v: boss swings on no player are not tank evidence (non-raid)", f.Roles)
+					}
+					return
 				}
 				if !tc.wantTank {
 					if len(f.Roles) != 2 || f.Roles[alia.ID] != "dps" || f.Roles[bram.ID] != "healer" {

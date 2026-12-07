@@ -31,10 +31,11 @@ func TestNightRoleEvidenceFilters(t *testing.T) {
 				modeltest.At(1).Src(giant).Dst(alia).Damage(50, -1).Landed().Build(),
 				modeltest.At(2).Src(giant).Dst(bram).Damage(50, -1).Landed().Build(), tc.event,
 			}}
-			if got := collectRoleEvidence(f.Events).measured(f, params())[alia.ID]; got != tc.want {
+			f = tankClassFight(f)
+			if got := collectRoleEvidence(f.Events).measured(f, shareRuleParams(params()))[alia.ID]; got != tc.want {
 				t.Errorf("compact vote=%q want %q", got, tc.want)
 			}
-			makeDetail(f, params())
+			makeDetail(f, shareRuleParams(params()))
 			if f.Roles[alia.ID] != tc.want {
 				t.Errorf("detail role=%q want %q", f.Roles[alia.ID], tc.want)
 			}
@@ -66,10 +67,11 @@ func TestNightRoleFriendlyEvidenceIsEventLocal(t *testing.T) {
 		modeltest.At(1).Src(giant).Dst(friendly).Damage(80, -1).Landed().Build(),
 		modeltest.At(2).Src(giant).Dst(visitor).Damage(900, -1).Landed().Build(),
 	}}
-	if got := collectRoleEvidence(f.Events).measured(f, params())[alia.ID]; got != "tank" {
+	f = tankClassFight(f)
+	if got := collectRoleEvidence(f.Events).measured(f, shareRuleParams(params()))[alia.ID]; got != "tank" {
 		t.Errorf("compact vote=%q", got)
 	}
-	makeDetail(f, params())
+	makeDetail(f, shareRuleParams(params()))
 	if f.Roles[alia.ID] != "tank" {
 		t.Errorf("detail role=%q", f.Roles[alia.ID])
 	}

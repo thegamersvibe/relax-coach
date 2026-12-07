@@ -216,6 +216,9 @@ func (s *actorIndex) finish(r *Run, facts []fightFacts, p Params) {
 		}
 	}
 	r.ClassDisagreements = ResolveRunClasses(r.Fights, r.ClassCasts, p)
+	for i := range r.Fights {
+		settleMeasuredRoles(r.Fights[i], r.Details[i], r.Kind, p) // kind and classes are final
+	}
 	finishNightRoles(r, facts, p)
 	for _, id := range keys(roster) {
 		if len(r.ClassCasts[id]) > 1 {

@@ -1289,5 +1289,35 @@
     "old": "s.CoreParts[role] = slices.Clone(parts)",
     "new": "s.CoreParts[role] = parts",
     "killed_by": "TestCorePartsSnapshot"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/lookup.go",
+    "old": "classes = append(classes, p.ClassName)",
+    "new": "classes = append(classes, p.ClassName, \"HUNTER\")",
+    "killed_by": "TestTankCapableClassesFromTankCapableSpecs"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/lookup.go",
+    "old": "ok && !slices.Contains(classes, p.ClassName)",
+    "new": "ok",
+    "killed_by": "TestTankCapableClassesFromTankCapableSpecs"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/lookup.go",
+    "old": "\treturn classes\n}",
+    "new": "\treturn []string{\"WARRIOR\", \"PALADIN\", \"SHAMAN\", \"DRUID\"}\n}",
+    "killed_by": "TestTankCapableClassesFromTankCapableSpecs"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "fieldCheck{\"fights.tank_min_boss_swing_share\", f.TankMinBossSwingShare <= 0 || !fraction(f.TankMinBossSwingShare)}",
+    "new": "fieldCheck{\"fights.tank_min_boss_swing_share\", false}",
+    "killed_by": "TestReviewScoringFields"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "fieldCheck{\"fights.tank_min_top_ratio\", f.TankMinTopRatio <= 0 || !fraction(f.TankMinTopRatio)}",
+    "new": "fieldCheck{\"fights.tank_min_top_ratio\", false}",
+    "killed_by": "TestReviewScoringFields"
   }
 ]

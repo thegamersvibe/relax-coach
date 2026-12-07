@@ -40,8 +40,8 @@ func makeDetail(f model.Fight, p Params) Detail {
 	for _, id := range f.BossUnits {
 		boss[id] = true
 	}
-	melee := map[string]int64{}
-	var total int64
+	melee, swings := map[string]int64{}, map[string]int64{}
+	var total, swingTotal int64
 	var casts []model.Event
 	for _, e := range f.Events {
 		src, dst := owner(e.Src.ID), owner(e.Dst.ID)
@@ -112,6 +112,10 @@ func makeDetail(f model.Fight, p Params) Detail {
 				tl.OverhealReceived += over
 			}
 		}
+		if e.Kind == model.Damage && e.Stream == model.SwingLanded && (boss[e.Src.ID] || !f.Boss && creature(e.Src.ID) && !pet(e.Src)) {
+			swingTotal++
+			swings[e.Dst.ID]++
+		}
 		if boss[e.InfoUnit] {
 			if e.HP.Present && !dead[e.InfoUnit] {
 				hp[e.InfoUnit] = e.HP
@@ -125,7 +129,9 @@ func makeDetail(f model.Fight, p Params) Detail {
 			dead[e.Dst.ID] = true
 		}
 	}
-	assignMeasuredRoles(f, p, d.Timelines, melee, total)
+	// Both rules run here; settleMeasuredRoles picks by run kind once it is final.
+	d.shareTanks = assignMeasuredRoles(f, p, d.Timelines, melee, total)
+	d.swingRoles = swingCountRoles(f, p, d.Timelines, swings, swingTotal)
 	if p.InferSpecs != nil && len(p.Profiles) > 0 {
 		allowed := map[string]bool{}
 		for _, pr := range p.Profiles {
@@ -154,34 +160,80 @@ func makeDetail(f model.Fight, p Params) Detail {
 	return d
 }
 
-func assignMeasuredRoles(f model.Fight, p Params, timelines map[string]*Timeline, melee map[string]int64, total int64) {
+// assignMeasuredRoles is the raid runs' measured role rule: a tank takes at
+// least TankMinMeleeDamageShare of the eligible melee damage; a known spec
+// outside TankCapableSpecs refuses it. It returns, for each player made a tank
+// by the share while his spec is unknown, the role he has without the tank:
+// refuseShareTanks applies it unless his class can tank (classes are final
+// only at run end, after this runs).
+func assignMeasuredRoles(f model.Fight, p Params, timelines map[string]*Timeline, melee map[string]int64, total int64) map[string]string {
+	unknownSpec := map[string]string{}
 	// f shares the map with its caller but never modifies any caller-owned event.
 	for _, a := range f.Players {
 		tl := timelines[a.ID]
 		tank := total > 0 && melee[a.ID] > 0 && float64(melee[a.ID])/float64(total) >= p.TankMinMeleeDamageShare
+		spec := ""
 		if tank && p.SpecFor != nil {
-			if spec := p.SpecFor(f, a.ID); spec != "" && !slices.Contains(p.TankCapableSpecs, spec) {
-				tank = false
-			}
+			spec = p.SpecFor(f, a.ID)
 		}
-		ratio := float64(tl.DamageDone) * p.HealerMinHealingDamageRatio
-		healer := float64(tl.HealingDone) > ratio
-		if !p.HealerStrictlyGreater {
-			healer = float64(tl.HealingDone) >= ratio
+		if spec != "" && !slices.Contains(p.TankCapableSpecs, spec) {
+			tank = false
 		}
-		role := ""
-		if tl.DamageDone > 0 {
-			role = "dps"
+		if tank && spec == "" {
+			unknownSpec[a.ID] = outputRole(tl, false, p)
 		}
-		if tank {
-			role = "tank"
-		}
-		if tl.HealingDone > 0 && healer && (!p.HealerRequiresNotTank || !tank) {
-			role = "healer"
-		}
-		if role != "" {
-			f.Roles[a.ID] = role
-		}
+		setRole(f.Roles, a.ID, outputRole(tl, tank, p))
+	}
+	return unknownSpec
+}
+
+// swingCountRoles is the measured role rule non-raid runs keep, unchanged from
+// before the melee-damage share: a tank takes at least TankMinBossSwingShare of
+// the landed swings and TankMinTopRatio of the top taker's count. A boss
+// without landed boss swings on a player cannot distinguish tanks from DPS or
+// healers: swings on pets, other NPCs or no target are not tank evidence, so
+// such a boss fight gets no roles at all.
+func swingCountRoles(f model.Fight, p Params, timelines map[string]*Timeline, swings map[string]int64, total int64) map[string]string {
+	roles := map[string]string{}
+	var top int64
+	for _, a := range f.Players {
+		top = max(top, swings[a.ID])
+	}
+	if f.Boss && top == 0 {
+		return roles
+	}
+	for _, a := range f.Players {
+		tank := total > 0 && swings[a.ID] > 0 && float64(swings[a.ID])/float64(total) >= p.TankMinBossSwingShare &&
+			float64(swings[a.ID]) >= float64(top)*p.TankMinTopRatio
+		setRole(roles, a.ID, outputRole(timelines[a.ID], tank, p))
+	}
+	return roles
+}
+
+// outputRole: healer by the healing/damage ratio (tank first when required),
+// else tank, else dps on positive damage; empty without output.
+func outputRole(tl *Timeline, tank bool, p Params) string {
+	ratio := float64(tl.DamageDone) * p.HealerMinHealingDamageRatio
+	healer := float64(tl.HealingDone) > ratio
+	if !p.HealerStrictlyGreater {
+		healer = float64(tl.HealingDone) >= ratio
+	}
+	role := ""
+	if tl.DamageDone > 0 {
+		role = "dps"
+	}
+	if tank {
+		role = "tank"
+	}
+	if tl.HealingDone > 0 && healer && (!p.HealerRequiresNotTank || !tank) {
+		role = "healer"
+	}
+	return role
+}
+
+func setRole(roles map[string]string, id, role string) {
+	if role != "" {
+		roles[id] = role
 	}
 }
 

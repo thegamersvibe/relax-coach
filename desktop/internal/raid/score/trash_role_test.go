@@ -15,7 +15,7 @@ func TestTrashEmptyMeasuredRoleStaysUnscored(t *testing.T) {
 	c := config(t)
 	fp := c.Scoring.Fights
 	p := fights.Params{PullGapMs: fp.PullGapMs, TailMs: fp.TailMs, ReentryGapMs: fp.ReentryGapMs,
-		TankMinMeleeDamageShare: fp.TankMinMeleeDamageShare, HealerRequiresNotTank: fp.HealerRequiresNotTank,
+		TankMinMeleeDamageShare: fp.TankMinMeleeDamageShare, TankMinBossSwingShare: fp.TankMinBossSwingShare, TankMinTopRatio: fp.TankMinTopRatio, TankCapableClasses: c.TankCapableClasses(), HealerRequiresNotTank: fp.HealerRequiresNotTank,
 		HealerMinHealingDamageRatio: fp.HealerMinHealingDamageRatio, HealerStrictlyGreater: fp.HealerStrictlyGreater,
 		BossUnitSelection: fp.BossUnitSelection, InstanceKind: c.InstanceKind}
 	a, peer := mt.Player("Invented Idle Member"), mt.Player("Invented Active Peer")

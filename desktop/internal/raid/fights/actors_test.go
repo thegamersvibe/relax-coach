@@ -68,21 +68,42 @@ func TestBossUnitsRolesAndEffectiveTotals(t *testing.T) {
 	if r.Details[0].Timelines[alia.ID].DamageTaken != 30 {
 		t.Fatal("source swings counted")
 	}
+	// This dungeon keeps the landed-swing rule; the same fight on a raid run
+	// uses the melee-damage share (alia 30%, bram 60%, cato 10%).
+	onRaid := only(t, build(t, es, shareRuleParams(params()))).Fights[0]
+	if onRaid.Roles[alia.ID] != "tank" || onRaid.Roles[bram.ID] != "tank" || onRaid.Roles[cato.ID] != "healer" {
+		t.Fatalf("raid roles=%v", onRaid.Roles)
+	}
 	p := params()
-	p.TankMinMeleeDamageShare = .31
+	p.TankMinBossSwingShare = .31
 	p.HealerMinHealingDamageRatio = 2
 	changed := only(t, build(t, es, p))
 	if changed.Fights[0].Roles[alia.ID] != "dps" || changed.Fights[0].Roles[cato.ID] != "dps" {
 		t.Fatal("role config ignored")
 	}
+	p = shareRuleParams(params())
+	p.TankMinMeleeDamageShare = .31
+	p.HealerMinHealingDamageRatio = 2
+	changed = only(t, build(t, es, p))
+	if changed.Fights[0].Roles[alia.ID] != "dps" || changed.Fights[0].Roles[cato.ID] != "dps" {
+		t.Fatal("raid role config ignored")
+	}
+	for _, raid := range []bool{false, true} {
+		p = params()
+		if raid {
+			p = shareRuleParams(p)
+		}
+		p.BossUnits = func(id int64) []CreatureSelector {
+			return []CreatureSelector{{ID: 83, Name: decoy.Name, Source: "synthetic"}}
+		}
+		f = only(t, build(t, es, p)).Fights[0]
+		// The decoy never swings: no roles at all on the dungeon (no player
+		// swing evidence); measured DPS/healing on a raid.
+		if !reflect.DeepEqual(f.BossUnits, []string{decoy.ID}) || !raid && len(f.Roles) != 0 || raid && (len(f.Roles) != 2 || f.Roles[alia.ID] != "dps" || f.Roles[cato.ID] != "healer") {
+			t.Fatalf("override did not replace heuristic: raid=%v roles=%v", raid, f.Roles)
+		}
+	}
 	p = params()
-	p.BossUnits = func(id int64) []CreatureSelector {
-		return []CreatureSelector{{ID: 83, Name: decoy.Name, Source: "synthetic"}}
-	}
-	f = only(t, build(t, es, p)).Fights[0]
-	if !reflect.DeepEqual(f.BossUnits, []string{decoy.ID}) || len(f.Roles) != 2 || f.Roles[alia.ID] != "dps" || f.Roles[cato.ID] != "healer" {
-		t.Fatal("override did not replace heuristic")
-	}
 	p.BossUnits = func(int64) []CreatureSelector {
 		return []CreatureSelector{{ID: 83, Name: "No match", Source: "synthetic"}}
 	}

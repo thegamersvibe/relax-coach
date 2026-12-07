@@ -1003,26 +1003,128 @@
   },
   {
     "file": "desktop/internal/raid/fights/night_roles.go",
-    "old": "if !trashFollowsNightRole(r.Kind) {\n\t\treturn // no vote",
+    "old": "if !raidRoleRules(r.Kind) {\n\t\treturn // no vote",
     "new": "if false {\n\t\treturn // no vote",
     "killed_by": "TestTrashNightRoleRaidRunsOnly"
   },
   {
     "file": "desktop/internal/raid/fights/night_roles.go",
-    "old": "if !trashFollowsNightRole(r.Kind) {\n\t\treturn // no vote",
-    "new": "if trashFollowsNightRole(r.Kind) {\n\t\treturn // no vote",
+    "old": "if !raidRoleRules(r.Kind) {\n\t\treturn // no vote",
+    "new": "if raidRoleRules(r.Kind) {\n\t\treturn // no vote",
     "killed_by": "TestTrashNightRoleRaidRunsOnly"
   },
   {
     "file": "desktop/internal/raid/fights/night_roles.go",
-    "old": "if !trashFollowsNightRole(r.Kind) {\n\t\treturn // non-raid run",
+    "old": "if !raidRoleRules(r.Kind) {\n\t\treturn // non-raid run",
     "new": "if false {\n\t\treturn // non-raid run",
     "killed_by": "TestApplyTrashNightRoleChecksRunKind"
   },
   {
     "file": "desktop/internal/raid/fights/night_roles.go",
-    "old": "if !trashFollowsNightRole(r.Kind) {\n\t\treturn // non-raid run",
-    "new": "if trashFollowsNightRole(r.Kind) {\n\t\treturn // non-raid run",
+    "old": "if !raidRoleRules(r.Kind) {\n\t\treturn // non-raid run",
+    "new": "if raidRoleRules(r.Kind) {\n\t\treturn // non-raid run",
     "killed_by": "TestTrashNightRoleRaidRunsOnly"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "return kind == model.RunRaid",
+    "new": "return true",
+    "killed_by": "TestMeasuredTankRuleRaidRunsOnly"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "return kind == model.RunRaid",
+    "new": "return kind != model.RunUnknown",
+    "killed_by": "TestMeasuredTankRuleRaidRunsOnly"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "return kind == model.RunRaid",
+    "new": "return kind == model.RunDungeon",
+    "killed_by": "TestMeasuredTankRuleRaidRunsOnly"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "if !raidRoleRules(kind) {\n\t\tclear(f.Roles)",
+    "new": "if false {\n\t\tclear(f.Roles)",
+    "killed_by": "TestMeasuredTankRuleRaidRunsOnly"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "if !raidRoleRules(kind) {\n\t\tclear(f.Roles)",
+    "new": "if raidRoleRules(kind) {\n\t\tclear(f.Roles)",
+    "killed_by": "TestMeasuredTankRuleRaidRunsOnly"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "settleMeasuredRoles(r.Fights[i], r.Details[i], r.Kind, p)",
+    "new": "_ = i // settle omitted on the Build/Read path",
+    "killed_by": "TestMeasuredTankRuleRaidRunsOnly"
+  },
+  {
+    "file": "desktop/internal/raid/fights/stream.go",
+    "old": "settleMeasuredRoles(f, d, run.Kind, p)",
+    "new": "_ = d // settle omitted on the Stream path",
+    "killed_by": "TestMeasuredTankRuleRaidRunsOnly"
+  },
+  {
+    "file": "desktop/internal/raid/fights/stream.go",
+    "old": "settleMeasuredRoles(f, d, run.Kind, p)",
+    "new": "settleMeasuredRoles(f, d, model.RunRaid, p)",
+    "killed_by": "TestMeasuredTankRuleRaidRunsOnly"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "settleMeasuredRoles(r.Fights[i], r.Details[i], r.Kind, p)",
+    "new": "settleMeasuredRoles(r.Fights[i], r.Details[i], model.RunRaid, p)",
+    "killed_by": "TestMeasuredTankRuleRaidRunsOnly"
+  },
+  {
+    "file": "desktop/internal/raid/fights/timeline.go",
+    "old": "float64(swings[a.ID]) >= float64(top)*p.TankMinTopRatio",
+    "new": "true",
+    "killed_by": "TestMeasuredTankRuleRaidRunsOnly"
+  },
+  {
+    "file": "desktop/internal/raid/fights/timeline.go",
+    "old": "if f.Boss && top == 0 {\n\t\treturn roles",
+    "new": "if false {\n\t\treturn roles",
+    "killed_by": "TestBossTankRoleRequiresMeleeEvidence"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "if slices.Contains(p.TankCapableClasses, f.Classes[id]) {",
+    "new": "if true {",
+    "killed_by": "TestMeasuredTankUnknownSpecNeedsTankClass"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "slices.Contains(p.TankCapableClasses, f.Classes[id])",
+    "new": "slices.Contains(append(p.TankCapableClasses, \"HUNTER\"), f.Classes[id])",
+    "killed_by": "TestMeasuredTankUnknownSpecNeedsTankClass"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "if slices.Contains(p.TankCapableClasses, f.Classes[id]) {",
+    "new": "if slices.Contains(p.TankCapableClasses, f.Classes[id]) || f.Classes[id] == \"\" {",
+    "killed_by": "TestMeasuredTankUnknownSpecNeedsTankClass"
+  },
+  {
+    "file": "desktop/internal/raid/fights/timeline.go",
+    "old": "if tank && spec == \"\" {",
+    "new": "if tank {",
+    "killed_by": "TestMeasuredTankKnownSpecIgnoresClassCheck"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "refuseShareTanks(f, assignMeasuredRoles(f, p, timelines, melee, total), p)",
+    "new": "assignMeasuredRoles(f, p, timelines, melee, total)",
+    "killed_by": "TestNightRoleVoteUnknownSpecNeedsTankClass"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "\trefuseShareTanks(f, d.shareTanks, p)\n}",
+    "new": "\t_ = d.shareTanks\n}",
+    "killed_by": "TestMeasuredTankUnknownSpecNeedsTankClass"
   }
 ]

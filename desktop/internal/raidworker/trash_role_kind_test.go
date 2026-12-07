@@ -44,6 +44,9 @@ func trashKindLog(t *testing.T, dungeon bool) []byte {
 	line(0, "COMBAT_LOG_VERSION", "20", "ADVANCED_LOG_ENABLED", "1", "BUILD_VERSION", fixture.Text("1.15.8"), "PROJECT_ID", "2")
 	line(1, "ZONE_CHANGE", fixture.Number(instance), fixture.Text("Synthetic Hall"), "1")
 	line(1000, "ENCOUNTER_START", fixture.Number(700002), fixture.Text(boss.Name), "1", fixture.Number(group), fixture.Number(instance))
+	// The tank's class (a warrior cast): on raids an unknown spec needs a
+	// tank-capable class before the melee share makes a tank.
+	line(1500, "SPELL_CAST_SUCCESS", append(append(fixture.Actor(tank), fixture.Actor(model.Actor{})...), fixture.Number(20569), fixture.Text("Invented Class Cast"), "0x1")...)
 	swing(2000, tank, boss, 300)
 	swing(3000, peer, boss, 200)
 	swing(4000, boss, tank, 400)

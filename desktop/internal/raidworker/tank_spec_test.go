@@ -63,7 +63,9 @@ func tankSpecTalents(t *testing.T, c cfg.Config, tree string, tab int) [][3]int6
 
 // The worker wires specs.json tank_capable like the native path: a known
 // tank-capable spec (arms) still tanks on the melee share; a known spec that
-// can never tank (frost mage) does not; unknown spec keeps the share.
+// can never tank (frost mage) does not. Unknown spec with no class evidence:
+// the share alone makes no tank on a raid (ruling: only a tank-capable class
+// lets the share decide; measured_tank_kind_test.go covers those classes).
 func TestEngineTankCapableSpecGate(t *testing.T) {
 	c := rules(t)
 	for _, tc := range []struct {
@@ -72,7 +74,7 @@ func TestEngineTankCapableSpecGate(t *testing.T) {
 	}{
 		{"arms warrior", "WARRIOR.arms", "tank", tankSpecTalents(t, c, "1117", 0)},
 		{"frost mage", "MAGE.frost", "dps", tankSpecTalents(t, c, "1112", 2)},
-		{"unknown spec", "", "tank", nil},
+		{"unknown spec and class", "", "dps", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			runs, e := Analyze(context.Background(), bytes.NewReader(tankSpecLog(t, tc.talents)), c)

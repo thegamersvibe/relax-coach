@@ -124,7 +124,8 @@ func tankSpecTalents(t *testing.T, c cfg.Config, tree string, totals ...int64) [
 }
 
 // Boss: tank needs >=20% of boss melee; a known spec refuses tank only when it
-// is outside specs.json tank_capable (it can never tank). Unknown spec: share.
+// is outside specs.json tank_capable (it can never tank). Unknown spec: the
+// share decides only for a tank-capable class (here from the talent tree).
 func TestRaidBossTankUsesFightTalentSpec(t *testing.T) {
 	c := identityConfig(t)
 	const warrior, paladin, shaman, mage, druid = "1117", "1100", "1082", "1112", "1089"
@@ -149,8 +150,10 @@ func TestRaidBossTankUsesFightTalentSpec(t *testing.T) {
 		{"retribution paladin 40% never tanks", tankSpecTalents(t, c, paladin, 0, 0, 31), 40, "dps"},
 		{"elemental shaman 40% never tanks", tankSpecTalents(t, c, shaman, 31, 0, 0), 40, "dps"},
 		{"balance druid 40% never tanks", tankSpecTalents(t, c, druid, 31, 0, 0), 40, "dps"},
-		{"unknown spec keeps measured tank", nil, 40, "tank"},
-		{"shallow build is unknown spec", tankSpecTalents(t, c, warrior, 0, 0, 30), 40, "tank"},
+		// Ruling: an unknown spec lets the share make a tank only for a class
+		// that can tank; no talents and no class evidence: no tank from share.
+		{"unknown spec and class: no tank from share", nil, 40, "dps"},
+		{"shallow build is unknown spec, warrior class", tankSpecTalents(t, c, warrior, 0, 0, 30), 40, "tank"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := tankSpecRoles(t, tankSpecFight(true, 100000, tc.share, tc.talents))
@@ -190,7 +193,10 @@ func TestRaidTrashTankUsesFightTalentSpec(t *testing.T) {
 			if tc.night == "tank" {
 				bossShare = 100
 			}
-			es := append(tankSpecFight(true, 100000, bossShare, nil), tankSpecFight(false, 300000, tc.share, tc.talents)...)
+			// The boss snapshot is a shallow warrior build: spec unknown, class
+			// warrior, so the boss melee share can make the night tank.
+			shallow := tankSpecTalents(t, c, "1117", 0, 0, 30)
+			es := append(tankSpecFight(true, 100000, bossShare, shallow), tankSpecFight(false, 300000, tc.share, tc.talents)...)
 			got := tankSpecRoles(t, es)
 			if len(got) != 2 || got[0] != tc.night || got[1] != tc.want {
 				t.Fatalf("roles=%v want [%s %s]", got, tc.night, tc.want)

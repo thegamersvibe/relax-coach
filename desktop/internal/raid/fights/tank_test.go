@@ -56,7 +56,7 @@ func TestTankMeleeShareDistribution(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			es, players := tankFight(tc.counts)
-			f := only(t, build(t, es, params())).Fights[0]
+			f := only(t, build(t, es, shareRuleParams(params()))).Fights[0]
 			for i, a := range players {
 				want := "" // No output evidence: a non-tank is not automatically DPS.
 				if i == 0 {
@@ -75,7 +75,7 @@ func TestTankMeleeShareDistribution(t *testing.T) {
 
 func TestTankShareConfigAndValidation(t *testing.T) {
 	es, players := tankFight([]int{40, 20, 20, 20})
-	p := params()
+	p := shareRuleParams(params())
 	p.TankMinMeleeDamageShare = .21
 	f := only(t, build(t, es, p)).Fights[0]
 	for i, a := range players {
@@ -100,7 +100,7 @@ func TestTankDenominatorIncludesPetTargets(t *testing.T) {
 	for i := 0; i < 70; i++ {
 		es = append(es, modeltest.At(int64(3000+i)).Src(giant).Dst(pet).Damage(10, -1).Landed().Build())
 	}
-	f := only(t, build(t, append(es, end), params())).Fights[0]
+	f := only(t, build(t, append(es, end), shareRuleParams(params()))).Fights[0]
 	if f.Roles[players[0].ID] != "tank" || f.Roles[players[1].ID] != "" {
 		t.Fatal("pet targets must enter the denominator but not the owner numerator")
 	}

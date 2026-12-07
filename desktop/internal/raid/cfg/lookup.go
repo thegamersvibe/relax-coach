@@ -61,6 +61,21 @@ func (c *Config) TankCapableSpecs() []string {
 	return slices.Clone(c.readOnly().Specs.TankCapable)
 }
 
+// TankCapableClasses returns the classes that have at least one tank_capable
+// spec (each profile's class_name, in tank_capable order). On raid runs a
+// player whose spec is unknown becomes a measured tank only when his class is
+// one of them. Derived from specs.json, so the class list stays data.
+func (c *Config) TankCapableClasses() []string {
+	c = c.readOnly()
+	var classes []string
+	for _, id := range c.Specs.TankCapable {
+		if p, ok := c.Profile(id); ok && !slices.Contains(classes, p.ClassName) {
+			classes = append(classes, p.ClassName)
+		}
+	}
+	return classes
+}
+
 // Encounter consults enabled rules only, never research candidates.
 func (c *Config) Encounter(id int64) (EncounterRule, bool) {
 	c = c.readOnly()

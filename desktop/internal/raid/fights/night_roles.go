@@ -1,6 +1,7 @@
 package fights
 
 import (
+	"maps"
 	"slices"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
@@ -86,16 +87,46 @@ func (r roleEvidence) measured(f model.Fight, p Params) map[string]string {
 		}
 	}
 	f.Roles = map[string]string{}
-	assignMeasuredRoles(f, p, timelines, melee, total)
+	refuseShareTanks(f, assignMeasuredRoles(f, p, timelines, melee, total), p)
 	return f.Roles
 }
 
-// trashFollowsNightRole is the one run-kind check for the night role: raid
-// runs only, by the segmentation's run label (Run.Kind, the kind scoring's
-// NewNight also receives). Dungeons, mixed-instance dungeons and trash-only
-// runs keep each fight's measured role, as before the night role existed.
-func trashFollowsNightRole(kind model.RunKind) bool {
+// raidRoleRules is the one run-kind check for the measured-share role rules:
+// the melee-damage share tank rule (settleMeasuredRoles) and the night role
+// (finishNightRoles, applyTrashNightRole) apply to raid runs only, by the
+// segmentation's run label (Run.Kind, the kind scoring's NewNight also
+// receives). Dungeons, mixed-instance dungeons and trash-only runs keep the
+// landed-swing measured roles, exactly as before those rules existed.
+func raidRoleRules(kind model.RunKind) bool {
 	return kind == model.RunRaid
+}
+
+// settleMeasuredRoles makes a detailed fight's measured roles final once the
+// run kind and the fight's classes are: at run end for Build/Read, and in the
+// Stream emit, whose index pass already fixed both. Non-raid runs publish the
+// landed-swing roles; raid runs keep the share rule's roles, where a share
+// tank with an unknown spec needs a tank-capable class. It edits f.Roles in
+// place (the run's fight shares the map) and may run twice on one fight.
+func settleMeasuredRoles(f model.Fight, d Detail, kind model.RunKind, p Params) {
+	if !raidRoleRules(kind) {
+		clear(f.Roles)
+		maps.Copy(f.Roles, d.swingRoles)
+		return
+	}
+	refuseShareTanks(f, d.shareTanks, p)
+}
+
+// refuseShareTanks: with an unknown spec the melee share makes a tank only
+// when the player's class has a tank_capable spec (Params.TankCapableClasses).
+// Other classes, and players with no class evidence, keep their output role.
+func refuseShareTanks(f model.Fight, withoutTank map[string]string, p Params) {
+	for id, role := range withoutTank {
+		if slices.Contains(p.TankCapableClasses, f.Classes[id]) {
+			continue
+		}
+		delete(f.Roles, id)
+		setRole(f.Roles, id, role)
+	}
 }
 
 // Freeze the night vote from measured roles BEFORE any trash overrides. This
@@ -103,7 +134,7 @@ func trashFollowsNightRole(kind model.RunKind) bool {
 // keeps this evidence private; unselected published roles remain uncomputed.
 // Non-raid runs get no night vote at all (r.nightRoles stays nil).
 func finishNightRoles(r *Run, facts []fightFacts, p Params) {
-	if !trashFollowsNightRole(r.Kind) {
+	if !raidRoleRules(r.Kind) {
 		return // no vote: non-raid runs keep measured roles
 	}
 	votes := map[string]*model.RoleMajority{}
@@ -134,7 +165,7 @@ func applyTrashNightRole(f model.Fight, r *Run, p Params) {
 	if f.Boss {
 		return
 	}
-	if !trashFollowsNightRole(r.Kind) {
+	if !raidRoleRules(r.Kind) {
 		return // non-raid run: keep the measured trash role
 	}
 	nightRoles := r.nightRoles

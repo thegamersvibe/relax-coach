@@ -93,13 +93,16 @@ type Healer struct {
 	LowHealthFraction *float64 `json:"low_health_fraction"`
 }
 
-// Fights supplies pull and role rules. Tank share uses effective hostile melee
-// damage to participants (boss units only on bosses). Healing is effective healing.
+// Fights supplies pull and role rules. On raid runs the tank share uses effective
+// hostile melee damage to participants (boss units only on bosses); other runs
+// keep the landed-swing count rule. Healing is effective healing.
 // HealerStrictlyGreater distinguishes > from >=; tank classification wins first.
 type Fights struct {
 	PullGapMs                   int64   `json:"pull_gap_ms"`
 	TailMs                      int64   `json:"tail_ms"`
-	TankMinMeleeDamageShare     float64 `json:"tank_min_melee_damage_share"` // inclusive effective melee damage share
+	TankMinMeleeDamageShare     float64 `json:"tank_min_melee_damage_share"` // inclusive effective melee damage share (raid runs)
+	TankMinBossSwingShare       float64 `json:"tank_min_boss_swing_share"`   // non-raid runs: at least this share of the landed swings
+	TankMinTopRatio             float64 `json:"tank_min_top_ratio"`          // non-raid runs: and at least this fraction of the top taker's count
 	ReentryGapMs                int64   `json:"reentry_gap_ms"`              // out and back into the same instance within this: one run
 	HealerRequiresNotTank       bool    `json:"healer_requires_not_tank"`
 	HealerMinHealingDamageRatio float64 `json:"healer_min_healing_damage_ratio"`

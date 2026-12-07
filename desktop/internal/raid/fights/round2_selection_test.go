@@ -9,9 +9,14 @@ import (
 )
 
 func TestRolesComputedDistinguishesIndexFromNoEvidence(t *testing.T) {
-	for _, mode := range []string{"nil-index", "rejected-index", "selected-no-evidence", "selected-output", "selected-evidence"} {
+	for _, mode := range []string{"nil-index", "rejected-index", "selected-no-evidence", "selected-output", "selected-output-nonraid", "selected-evidence"} {
 		t.Run(mode, func(t *testing.T) {
 			p := params()
+			if mode != "selected-output-nonraid" {
+				// Raid run: output alone measures a role. A non-raid run keeps the
+				// landed-swing rule, where a boss without player swings has none.
+				p = shareRuleParams(p)
+			}
 			es := boss(7, 1000)
 			selected := strings.HasPrefix(mode, "selected-")
 			if mode == "selected-no-evidence" {

@@ -47,6 +47,9 @@ func raidTrashKindLog(t *testing.T, dungeon bool) []byte {
 	npc := model.Actor{ID: "Creature-0-1-555-1-424252-00000002", Name: "Synthetic Kind Brute", Flags: 0xa48}
 	write(0, "ZONE_CHANGE", fixture.Number(instance), fixture.Text("Synthetic Kind Hall"), fixture.Number(1))
 	write(time.Second, "ENCOUNTER_START", fixture.Number(424251), fixture.Text(boss.Name), fixture.Number(1), fixture.Number(group), fixture.Number(instance))
+	// Kindtank's class (a warrior cast): on raids an unknown spec needs a
+	// tank-capable class before the melee share makes a tank.
+	write(1500*time.Millisecond, "SPELL_CAST_SUCCESS", append(append(fixture.Actor(kindTank), fixture.Actor(model.Actor{})...), fixture.Number(20569), fixture.Text("Invented Class Cast"), "0x1")...)
 	swing(2*time.Second, kindTank, boss, 300)
 	swing(3*time.Second, kindPeer, boss, 200)
 	swing(4*time.Second, boss, kindTank, 400)

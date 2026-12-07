@@ -43,18 +43,29 @@ func TestLateBossSelectionClearsStaleRoles(t *testing.T) {
 	largerHit := modeltest.At(1011).Src(ward).Dst(larger).Damage(7, -1).Build()
 	largerHit.InfoUnit, largerHit.HPMax = larger.ID, model.Some(900)
 	es = append(es[:4], modeltest.At(1004).Info(model.Combatant{PlayerID: cato.ID}).Build(), modeltest.At(1010).Src(giant).Dst(alia).Damage(10, -1).Landed().Build(), modeltest.At(1010).Src(giant).Dst(bram).Damage(10, -1).Landed().Build(), largerHit, es[4], model.Event{TimeMs: 60000})
-	before := only(t, build(t, es, params()))
-	if !reflect.DeepEqual(before.Fights[0].BossUnits, []string{giant.ID}) || before.Fights[0].Roles[alia.ID] != "tank" || before.Fights[0].Roles[bram.ID] != "tank" {
-		t.Fatal("fixture did not first assign a tank from the smaller boss")
-	}
-	es = append(es, model.Event{TimeMs: 60001, InfoUnit: ward.ID, InfoOwnerID: cato.ID})
-	after := only(t, build(t, es, params()))
-	f, d := after.Fights[0], after.Details[0]
-	if !reflect.DeepEqual(f.BossUnits, []string{larger.ID}) || f.Owners[ward.ID] != cato.ID || d.Timelines[cato.ID].DamageDone != 7 || !d.RolesComputed {
-		t.Fatal("late ownership did not recompute selected detail")
-	}
-	if len(f.Roles) != 2 || f.Roles[alia.ID] != "dps" || f.Roles[cato.ID] != "dps" || f.Roles[bram.ID] != "" {
-		t.Fatal("late boss reselection must clear stale tanks and retain measured DPS")
+	late := append(append([]model.Event{}, es...), model.Event{TimeMs: 60001, InfoUnit: ward.ID, InfoOwnerID: cato.ID})
+	for _, raid := range []bool{false, true} {
+		p := params()
+		if raid {
+			p = shareRuleParams(p)
+		}
+		before := only(t, build(t, es, p))
+		if !reflect.DeepEqual(before.Fights[0].BossUnits, []string{giant.ID}) || before.Fights[0].Roles[alia.ID] != "tank" || before.Fights[0].Roles[bram.ID] != "tank" {
+			t.Fatal("fixture did not first assign a tank from the smaller boss")
+		}
+		after := only(t, build(t, late, p))
+		f, d := after.Fights[0], after.Details[0]
+		if !reflect.DeepEqual(f.BossUnits, []string{larger.ID}) || f.Owners[ward.ID] != cato.ID || d.Timelines[cato.ID].DamageDone != 7 || !d.RolesComputed {
+			t.Fatal("late ownership did not recompute selected detail")
+		}
+		// Non-raid (landed-swing rule): the larger boss never swings, so no
+		// roles at all. Raid: stale tanks cleared, measured DPS retained.
+		if !raid && len(f.Roles) != 0 {
+			t.Fatalf("late boss reselection retained stale roles without new tank evidence: %v", f.Roles)
+		}
+		if raid && (len(f.Roles) != 2 || f.Roles[alia.ID] != "dps" || f.Roles[cato.ID] != "dps" || f.Roles[bram.ID] != "") {
+			t.Fatal("late boss reselection must clear stale tanks and retain measured DPS")
+		}
 	}
 }
 

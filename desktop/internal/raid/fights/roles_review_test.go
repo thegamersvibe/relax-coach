@@ -27,15 +27,16 @@ func TestTrashTankEvidence(t *testing.T) {
 	es := []model.Event{{TimeMs: 0}, modeltest.At(20000).Src(giant).Dst(alia).Damage(10, -1).Landed().Build(), modeltest.At(20001).Src(giant).Dst(alia).Damage(10, -1).Landed().Build(), modeltest.At(20002).Src(giant).Dst(bram).Damage(10, -1).Landed().Build()}
 	f := only(t, build(t, es, p)).Fights[0]
 	if f.Boss || f.Roles[alia.ID] != "tank" || f.Roles[bram.ID] != "tank" {
-		t.Fatal("trash melee damage did not assign tanks")
+		t.Fatal("trash landed swings did not assign tanks at top-ratio equality")
 	}
-	p.TankMinMeleeDamageShare = .51
+	// A trash-only run is never a raid: it keeps the landed-swing rule.
+	p.TankMinTopRatio = .51
 	f = only(t, build(t, es, p)).Fights[0]
 	if f.Roles[alia.ID] != "tank" || f.Roles[bram.ID] != "" {
-		t.Fatal("trash damage share ignored or role invented")
+		t.Fatal("trash top-ratio ignored or role invented")
 	}
 	p = params()
-	p.TankMinMeleeDamageShare = .34
+	p.TankMinBossSwingShare = .34
 	if only(t, build(t, es, p)).Fights[0].Roles[bram.ID] != "" {
 		t.Fatal("trash share ignored")
 	}

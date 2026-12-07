@@ -32,7 +32,10 @@ Previously stored nights are not rewritten and keep their old null values.
   tank rule (rules/raid/README.md): a known spec outside `specs.json`
   `tank_capable` (one that can never tank) is never a measured tank, a
   tank-capable spec (every warrior spec, protection paladin, enhancement
-  shaman, feral druid) is left to the 20% melee share, and a primary-tank spec
+  shaman, feral druid) is left to the 20% melee share (raid runs only; other
+  runs keep the landed-swing rule), an unknown spec lets the share decide only
+  for a class with a tank-capable spec (warrior, paladin, shaman, druid; an
+  unknown class never), and a primary-tank spec
   lets a measured trash tank keep tank over a non-tank night role (raid runs
   only; non-raid runs keep measured trash roles). That trash
   branch is inert until the log carries talent snapshots on trash pulls: they
