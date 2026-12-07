@@ -78,23 +78,39 @@ type EventCaps struct {
 	Rows, PartGzip, PartJSON, FightGzip, TrashGzip, BossGzip int
 }
 
-// Caps resolves the writer's limits: zero fields take limits.json, and the
-// per-part limits and the boss budget never exceed limits.json.
+// Caps resolves the writer's limits: fields of 0 or less take limits.json, and
+// every override can only lower its limit, never raise it (so count <= 25,000
+// and the per-part, per-fight and night limits hold for every caller).
 func (w Events) Caps() EventCaps {
 	pick := func(v, def int) int {
 		if v > 0 {
-			return v
+			return min(v, def)
 		}
 		return def
 	}
 	return EventCaps{
 		Rows:      pick(w.PartEvents, limits.EventPartRows),
-		PartGzip:  min(limits.SliceBytes, pick(w.PartGzipBytes, limits.SliceBytes)),
-		PartJSON:  min(limits.ExtraJSONBytes, pick(w.PartJSONBytes, limits.ExtraJSONBytes)),
+		PartGzip:  pick(w.PartGzipBytes, limits.SliceBytes),
+		PartJSON:  pick(w.PartJSONBytes, limits.ExtraJSONBytes),
 		FightGzip: pick(w.FightGzipBytes, limits.EventFightBytes),
 		TrashGzip: pick(w.TrashGzipBytes, limits.EventTrashBytes),
-		BossGzip:  min(limits.EventBossBytes, pick(w.BossGzipBytes, limits.EventBossBytes)),
+		BossGzip:  pick(w.BossGzipBytes, limits.EventBossBytes),
 	}
+}
+
+// clamped lowers caps passed straight to EventFightParts to limits.json and
+// refuses a row stride below 1 (it would divide by zero).
+func (c EventCaps) clamped() (EventCaps, error) {
+	if c.Rows <= 0 {
+		return c, fmt.Errorf("browse: events caps rows %d, want at least 1", c.Rows)
+	}
+	c.Rows = min(c.Rows, limits.EventPartRows)
+	c.PartGzip = min(c.PartGzip, limits.SliceBytes)
+	c.PartJSON = min(c.PartJSON, limits.ExtraJSONBytes)
+	c.FightGzip = min(c.FightGzip, limits.EventFightBytes)
+	c.TrashGzip = min(c.TrashGzip, limits.EventTrashBytes)
+	c.BossGzip = min(c.BossGzip, limits.EventBossBytes)
+	return c, nil
 }
 
 // EventStream is one night's run of the events writer: Fight once per fight in
@@ -171,6 +187,10 @@ type EventFight struct {
 func EventFightParts(night Night, f model.Fight, caps EventCaps) (EventFight, error) {
 	if f.ID == "" {
 		return EventFight{}, fmt.Errorf("browse: events fight without id")
+	}
+	caps, err := caps.clamped()
+	if err != nil {
+		return EventFight{}, err
 	}
 	b, err := newEventBuilder(night, f)
 	if err != nil {

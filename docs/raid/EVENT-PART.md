@@ -42,7 +42,7 @@ builder).
 | `units` | unit table |
 | `spells` | spell table |
 | `events` | object of columns |
-| `omitted` | `null` in a part; `{"reason": r}` in a note, r one of the closed list `partBytes`, `fightBytes`, `trashBudget`, `bossBudget` |
+| `omitted` | `null` in a part; `{"reason": r}` in a note, r one of the closed list `partBytes`, `fightBytes`, `trashBudget`, `bossBudget`, `invalidText` (the site reader, wow-forever-hub#26, must accept `invalidText` too) |
 
 Window: rows run from the fight start (`t` = 0) to `spanMs`; a row logged
 before the fight start is not written. B can cut at the game's end line
@@ -161,8 +161,23 @@ a note.
   budget is kept). A fight that does not fit is a `bossBudget` or
   `trashBudget` note and is not charged, so a later smaller fight of the same
   kind that still fits is stored. A fight already noted for `partBytes` or
-  `fightBytes` keeps that reason and is not charged. A writer override may
-  lower the boss budget, never raise it.
+  `fightBytes` keeps that reason and is not charged.
+- Text: every unit name, spell name and miss word a fight would store must be
+  valid UTF-8 within the base pack's 256 UTF-16 unit text bound (the base pack
+  checks only damage/heal names). A fight with one that is not is an
+  `invalidText` note and is not charged; the night's other fights are written
+  as usual. A part the canonical encoder refuses for any other reason is also
+  an `invalidText` note for that fight, never an error for the night.
+- Writer overrides (`Events{...}` fields, and caps passed to
+  `EventFightParts`) can only lower a limit, never raise it: rows per part,
+  per-part gzip and JSON, per-fight gzip, and both night budgets are each
+  clamped to `limits.json`, and rows per part is at least 1 (`Caps()` takes
+  the default for 0 or less; `EventFightParts` refuses `Rows <= 0`). So
+  `count <= 25,000` holds for every caller. The registered writer is
+  `Events{}`, whose stride is exactly 25,000, so its parts have
+  `first = seq * 25000`. A lower row stride exists for tests only; its parts
+  have `first = seq * stride` and the site reader (which requires
+  `first = seq * 25000` and full non-final parts) refuses them.
 - Pack arithmetic: the events lane stores at most 40 + 20 = 60 MiB gzip of
   parts, plus notes. A note is under 1 KiB gzip and the seam allows at most
   3,000 extras, so notes add under 3 MiB: the lane stays under 63 MiB, below
