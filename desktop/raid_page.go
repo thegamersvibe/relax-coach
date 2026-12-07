@@ -107,6 +107,7 @@ func newRaidPageBuilder(run fights.Run, offsetH func(int) (int8, bool), save []b
 	b.identityParams.PrepClass = raidPrepClass(b.prep.Matched, c)
 	if b.prepErr == nil {
 		b.night = score.NewNight(run.Kind, run.Fights, b.prep.Reports, c)
+		b.night.IncludeAbsorbEvidence(score.AbsorbsReaderReady)
 	}
 	return b
 }

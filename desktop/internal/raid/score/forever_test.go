@@ -205,10 +205,20 @@ func TestForeverComparedCountingRules(t *testing.T) {
 	}
 }
 
-// Absorbs: the role/peer healer measure credits the shield caster; the external
-// foreverlogs comparison never adds them (their rule) and its evidence says so.
-func TestForeverHealerAbsorbsExcludedRoleIncluded(t *testing.T) {
-	c := foreverConfig(t)
+// absorbEvidenceScore is Score with the absorb evidence switch on (the state
+// after the release flips AbsorbsReaderReady).
+func absorbEvidenceScore(fights []model.Fight, c cfg.Config) []model.NightScore {
+	n := score.NewNight(model.RunRaid, fights, nil, c)
+	n.IncludeAbsorbEvidence(true)
+	for _, f := range fights {
+		n.Fight(f, nil)
+	}
+	return n.Result()
+}
+
+// absorbsExternalFixture is a kill scored against the external foreverlogs hps
+// baseline for p, with shields from p, its pet and the role healer q.
+func absorbsExternalFixture() (model.Fight, model.Actor, model.Actor, model.Actor, model.Actor) {
 	f := fixture("healer", "healer", "dps")
 	f.EncounterID = 3062
 	p, q, target := f.Players[0], f.Players[1], f.Players[2]
@@ -225,7 +235,63 @@ func TestForeverHealerAbsorbsExcludedRoleIncluded(t *testing.T) {
 		mt.At(122500).Src(p).Dst(target).Miss("ABSORB").Build(),        // target's view; no caster
 		mt.At(99000).Src(boss).Dst(target).Absorb(p, 17, 7000).Build(), // before the comparison window
 	)
-	got := score.Score([]model.Fight{f}, nil, nil, c)
+	return f, p, q, target, boss
+}
+
+// Flag off (Score, and every producer while AbsorbsReaderReady is false): the
+// external hps output omits compared_absorbs_excluded entirely (not 0), and
+// is otherwise exactly the flag-on output. So the night file keeps main's
+// bytes; browse's differential test checks the bytes end to end.
+func TestForeverAbsorbEvidenceOmittedWhenFlagOff(t *testing.T) {
+	if score.AbsorbsReaderReady {
+		t.Fatal("the absorb release switch must stay off until the site reader ships")
+	}
+	c := foreverConfig(t)
+	f, p, _, _, _ := absorbsExternalFixture()
+	off, on := score.Score([]model.Fight{f}, nil, nil, c), absorbEvidenceScore([]model.Fight{f}, c)
+	if len(off) != len(on) {
+		t.Fatal("player sets differ")
+	}
+	saw := false
+	for i := range off {
+		for j, fs := range on[i].Fights {
+			for k, part := range fs.Parts {
+				got := off[i].Fights[j].Parts[k]
+				if _, ok := got.Evidence.Counts["compared_absorbs_excluded"]; ok {
+					t.Fatalf("flag off wrote absorb evidence: %+v", got)
+				}
+				if v, ok := part.Evidence.Counts["compared_absorbs_excluded"]; ok {
+					saw = saw || on[i].PlayerID == p.ID && v == 3500
+					counts := map[string]int64{}
+					for key, n := range part.Evidence.Counts {
+						if key != "compared_absorbs_excluded" {
+							counts[key] = n
+						}
+					}
+					part.Evidence.Counts = counts
+				}
+				if !reflect.DeepEqual(got, part) {
+					t.Fatalf("flag changed more than the evidence key:\noff %+v\non  %+v", got, part)
+				}
+			}
+		}
+		on[i].Fights, off[i].Fights = nil, nil
+		if !reflect.DeepEqual(off[i], on[i]) {
+			t.Fatalf("flag changed the night score: %+v vs %+v", off[i], on[i])
+		}
+	}
+	if !saw {
+		t.Fatal("flag on lost the external absorb evidence")
+	}
+}
+
+// Absorbs: the role/peer healer measure credits the shield caster; the external
+// foreverlogs comparison never adds them (their rule) and, with the evidence
+// switch on, its evidence says so.
+func TestForeverHealerAbsorbsExcludedRoleIncluded(t *testing.T) {
+	c := foreverConfig(t)
+	f, p, q, target, boss := absorbsExternalFixture()
+	got := absorbEvidenceScore([]model.Fight{f}, c)
 	for _, n := range got {
 		out := part(t, n, "output")
 		counts := out.Evidence.Counts
@@ -249,14 +315,14 @@ func TestForeverHealerAbsorbsExcludedRoleIncluded(t *testing.T) {
 	huge.Events = append(append([]model.Event(nil), f.Events...),
 		mt.At(123000).Src(boss).Dst(target).Absorb(p, 17, math.MaxInt64).Build(),
 		mt.At(123500).Src(boss).Dst(target).Absorb(p, 17, math.MaxInt64).Build())
-	for _, n := range score.Score([]model.Fight{huge}, nil, nil, c) {
+	for _, n := range absorbEvidenceScore([]model.Fight{huge}, c) {
 		if n.PlayerID == p.ID && part(t, n, "output").Evidence.Counts["compared_absorbs_excluded"] != math.MaxInt64 {
 			t.Fatalf("absorb evidence wrapped: %+v", part(t, n, "output"))
 		}
 	}
 	// A dps external comparison carries no absorb key.
 	f.Roles[p.ID], f.Specs[p.ID] = "dps", "WARRIOR.fury"
-	for _, n := range score.Score([]model.Fight{f}, nil, nil, c) {
+	for _, n := range absorbEvidenceScore([]model.Fight{f}, c) {
 		if n.PlayerID == p.ID {
 			if _, ok := part(t, n, "output").Evidence.Counts["compared_absorbs_excluded"]; ok {
 				t.Fatal("dps comparison gained absorb evidence")

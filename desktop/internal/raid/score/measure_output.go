@@ -56,8 +56,8 @@ func roleRatio(v *playerView, all map[string]*playerView, value func(*playerView
 	}
 	return ratioPoints(div(x, base), c), n, base
 }
-func output(f model.Fight, v *playerView, all map[string]*playerView, deaths []model.Death, c cfg.Config) partResult {
-	if p, ok := foreverOutput(f, v, c); ok {
+func output(f model.Fight, v *playerView, all map[string]*playerView, deaths []model.Death, c cfg.Config, absorbEvidence bool) partResult {
+	if p, ok := foreverOutput(f, v, c, absorbEvidence); ok {
 		return p
 	}
 	if v.role == "healer" {

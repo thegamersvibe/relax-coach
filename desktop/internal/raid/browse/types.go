@@ -18,7 +18,9 @@ type Input struct {
 	// the site reader accepts the shield-absorb fields: fight player-row
 	// `absorbs` and `abilities.absorbs`, and fight `unattributedAbsorbs` and
 	// `skippedAbsorbs`.
-	// Ignored for format 1. The release flips it after the reader is deployed.
+	// Ignored for format 1. Producers pass score.AbsorbsReaderReady, the one
+	// release switch that also gates the night file's absorb evidence; the
+	// release flips that constant after the reader is deployed.
 	IncludeAbsorbs bool
 	// LoadFight replays detached details captured during scoring, one fight at a time.
 	// Nil uses Result.Fights directly. It must return the exact original fight.

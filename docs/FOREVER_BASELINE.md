@@ -137,10 +137,14 @@ way: a sum past int64 maximum stays at int64 maximum, sets
 `compared_total_saturated` to 1, and scores from the saturated total instead of
 wrapping. Only a crafted log can reach it.
 
-Healer comparisons also record `compared_absorbs_excluded`: the shield absorbs
-credited to the player as the shield's caster (pets folded into owners) in the
-same window, which the comparison leaves out of `compared_total` (their rule).
-It is evidence only and saturates at int64 maximum. The role/peer healer
+With the absorb release switch on (`score.AbsorbsReaderReady`, passed to
+`Night.IncludeAbsorbEvidence`), healer comparisons also record
+`compared_absorbs_excluded`: the shield absorbs credited to the player as the
+shield's caster (pets folded into owners) in the same window, which the
+comparison leaves out of `compared_total` (their rule). It is evidence only and
+saturates at int64 maximum. While the switch is off (the default, until the site
+absorbs reader ships) the key is omitted, not written as 0, so night files and
+their content hash stay byte-identical to the release before it. The role/peer healer
 measure is unchanged and keeps crediting consumed absorbs to the caster
 (`low_health_effective`).
 

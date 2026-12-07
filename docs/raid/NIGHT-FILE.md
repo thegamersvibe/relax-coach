@@ -412,7 +412,7 @@ not zero. Reserved part metadata is **not** hidden in these maps.
 | `baseline_damage_num`, `baseline_damage_den` | Exact reduced fraction for role-median damage per millisecond alive. May be recorded even when insufficient peers prevent measurement. |
 | `baseline_active_num`, `baseline_active_den` | Exact reduced fraction for the role-median active share. |
 | `low_health_effective`, `team_low_health_effective` | Player's low-health effective healing plus consumed absorbs, and the healers' total. |
-| `compared_absorbs_excluded` | External foreverlogs healer comparison only: shield absorbs credited to this player as caster (pets folded) in the compared window, left **out** of `compared_total`; saturates at int64 maximum. |
+| `compared_absorbs_excluded` | External foreverlogs healer comparison only, and only once the absorb release switch (`score.AbsorbsReaderReady`) is on; absent before that: shield absorbs credited to this player as caster (pets folded) in the compared window, left **out** of `compared_total`; saturates at int64 maximum. |
 | `unhealed_deaths` | Unhealed deaths whose R6 `OwnerKind=healers` and `Owners` include this full logged name; controls the team half and output cap. |
 | `owned_deaths`, `unresolved_deaths` | Death charges owned by this player, and their unresolved deaths (evidence only). |
 | `death_severity_num`, `death_severity_den` | Exact reduced sum of death severity, each `1 - elapsed / (2 * duration)` with elapsed clipped to the fight. Multiply by configured `owned_death` penalty. |

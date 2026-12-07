@@ -37,10 +37,14 @@ There is no filesystem, network, UI, upload queue or registration side effect.
 ## Shield absorbs (opt-in, format 2)
 
 `Input.IncludeAbsorbs` (default false, ignored for format 1) adds shield-absorb
-credit to each fight slice. It is a reader-readiness gate like `IncludeSpecs`:
-no production caller sets it until the site reader accepting these fields is
-merged and deployed; the release flips it. Flag-off and format-1 bytes are
-unchanged, so stored packs and current uploads never carry the new keys.
+credit to each fight slice. It is a reader-readiness gate like `IncludeSpecs`.
+Producers set it from `score.AbsorbsReaderReady`, the single release switch
+that also turns on the night file's `compared_absorbs_excluded` evidence
+(`score.Night.IncludeAbsorbEvidence`); it stays false until the site reader
+accepting these fields is merged and deployed, and flipping that one constant
+is the release step. Flag-off and format-1 bytes are unchanged (night file,
+revision and every pack file), so stored packs and current uploads never carry
+the new keys.
 
 - Each `SPELL_ABSORBED` line credits its amount to the shield's **caster**
   (`Event.Caster`), never the attacker (`Src`) nor the shielded unit (`Dst`).

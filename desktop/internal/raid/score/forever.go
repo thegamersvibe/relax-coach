@@ -11,7 +11,15 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 )
 
-func foreverOutput(f model.Fight, v *playerView, c cfg.Config) (partResult, bool) {
+// AbsorbsReaderReady is the single release switch for the shield-absorb output
+// (lane 12c). Producers pass it to Night.IncludeAbsorbEvidence (the night
+// file's compared_absorbs_excluded count) and to browse.Input.IncludeAbsorbs
+// (the fight-slice absorb fields). It stays false until the site reader for
+// those fields is deployed; with it false, night files and packs keep main's
+// bytes. Flipping this constant is the release step.
+const AbsorbsReaderReady = false
+
+func foreverOutput(f model.Fight, v *playerView, c cfg.Config, absorbEvidence bool) (partResult, bool) {
 	// The snapshot's population is kills, never wipes or unknown outcomes.
 	if !f.Boss || f.Success != model.Some(1) {
 		return partResult{}, false
@@ -35,9 +43,11 @@ func foreverOutput(f model.Fight, v *playerView, c cfg.Config) (partResult, bool
 	if saturated {
 		counts["compared_total_saturated"] = 1
 	}
-	if metric == "hps" {
+	if metric == "hps" && absorbEvidence {
 		// The external comparison never adds shield absorbs (their rule). Say so:
 		// the caster's absorbs in the same window, left out of compared_total.
+		// Behind the release switch: with it off the key is omitted (not 0), so
+		// the night file and its content hash stay byte-identical to main.
 		counts["compared_absorbs_excluded"] = absorbs
 	}
 	// The positive median remains exact for scoring. Evidence is int64-only;
