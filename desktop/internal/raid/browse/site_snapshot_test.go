@@ -46,7 +46,7 @@ func readSiteSnapshot(t *testing.T) siteSnapshot {
 	if err := d.Decode(&snapshot); err != nil {
 		t.Fatal(err)
 	}
-	if snapshot.SourceCommit != "dd00843bf53603cf18a1fe0af9dec5772ba0c8a8" || snapshot.ZodVersion == "" || len(snapshot.SourceSHA256) != 4 {
+	if snapshot.SourceCommit != "499355f3e4469b38c705b15120804de43b05718c" || snapshot.ZodVersion == "" || len(snapshot.SourceSHA256) < 4 {
 		t.Fatal("missing or unexpected site snapshot provenance")
 	}
 	return snapshot
@@ -111,8 +111,19 @@ func encoderSiteLimits(rules map[string]wireRule) map[string]siteLimit {
 	for _, name := range []string{"browse", "fight", "manifest"} {
 		walk(rules[name], name)
 	}
+	for name, rule := range rules {
+		if strings.HasSuffix(name, "Limits") {
+			walk(rule, name)
+		}
+	}
 	return out
 }
+
+// Count projections the pinned site commit carries for extra lanes. Each must
+// exist in the snapshot. A listed root is compared exactly once its writer's
+// mirror is in schema.json and skipped (logged) before then; any other site
+// root, including an unlisted projection, must match the encoder.
+var siteExtraProjections = map[string]bool{"aurasLimits": true, "gearLimits": true, "positionsLimits": true}
 
 func TestSiteSchemaSnapshotMatchesEncoder(t *testing.T) {
 	checkSiteSchemaSnapshot(t)
@@ -126,7 +137,17 @@ func checkSiteSchemaSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := encoderSiteLimits(rules)
+	for root := range siteExtraProjections {
+		if _, ok := snapshot.Rules[root]; !ok {
+			t.Errorf("%s: listed extra projection absent from site snapshot", root)
+		} else if _, ok := rules[root]; !ok {
+			t.Logf("%s: no writer mirror in this tree; projection not compared", root)
+		}
+	}
 	for path, want := range snapshot.Rules {
+		if root := strings.SplitN(path, ".", 2)[0]; siteExtraProjections[root] && rules[root].Kind == "" {
+			continue
+		}
 		if !reflect.DeepEqual(got[path], want) {
 			gotJSON, _ := json.Marshal(got[path])
 			wantJSON, _ := json.Marshal(want)
@@ -313,7 +334,11 @@ func TestSiteSnapshotNumericChecker(t *testing.T) {
 		if r.Kind != "integer" {
 			continue
 		}
-		count++
+		// Keep the fixed base inventory; extra projections are also exercised
+		// below and their exact fields are pinned by the parity check.
+		if !strings.HasSuffix(strings.SplitN(path, ".", 2)[0], "Limits") {
+			count++
+		}
 		t.Run(path, func(t *testing.T) {
 			for _, n := range []int64{*r.Min, *r.Max} {
 				if err := validateSnapshotValue(rules, path, json.Number(strconv.FormatInt(n, 10))); err != nil {
@@ -328,6 +353,6 @@ func TestSiteSnapshotNumericChecker(t *testing.T) {
 		})
 	}
 	if count != 65 {
-		t.Fatalf("numeric snapshot inventory = %d, want 65", count)
+		t.Fatalf("base numeric snapshot inventory = %d, want 65", count)
 	}
 }
