@@ -113,6 +113,52 @@ night writer; scoring itself is always enabled.
   `RELAX_PARITY_EXPECTED` name the log and the reference table; neither is in
   the repository.
 
+## Shield absorbs (opt-in, format 2)
+
+`Input.IncludeAbsorbs` (default false, ignored for format 1) adds shield-absorb
+credit to each fight slice. It is a reader-readiness gate like `IncludeSpecs`.
+Producers set it from `score.AbsorbsReaderReady`, the single release switch
+that also turns on the night file's `compared_absorbs_excluded` evidence
+(`score.Night.IncludeAbsorbEvidence`); it stays false until the site reader
+accepting these fields is merged and deployed, and flipping that one constant
+is the release step. Flag-off and format-1 bytes are unchanged (night file,
+revision and every pack file), so stored packs and current uploads never carry
+the new keys.
+
+- Each `SPELL_ABSORBED` line credits its amount to the shield's **caster**
+  (`Event.Caster`), never the attacker (`Src`) nor the shielded unit (`Dst`).
+  Owned pets fold into their owner and unowned pets into the null player row,
+  as heals do (with the gate on, an absorb alone can open that row).
+- A caster outside the fight's rows (an NPC, an outsider) adds to the fight's
+  `unattributedAbsorbs` total.
+- `SWING_MISSED`/`SPELL_MISSED` with miss type `ABSORB` are the target's view
+  of the same shield and carry no caster; they are never credited.
+- A `SPELL_ABSORBED` line outside the usable fight clock (before the fight
+  start, e.g. an opening line logged just before `ENCOUNTER_START`, or any
+  line of a zero-length fight) is
+  skipped: it is credited nowhere (no player `absorbs`, `abilities.absorbs` or
+  `unattributedAbsorbs`) and never refuses the fight. Fight `skippedAbsorbs` is
+  the integer count of such lines (0 when none). Heals keep their refusal.
+  Skipped lines still count in the event amount sum guard.
+- A `SPELL_ABSORBED` line with no logged amount is skipped the same way and
+  counted in `skippedAbsorbs`: never a 0 hit, never a refusal, and it adds
+  nothing to the sum guard. An explicit amount of 0 is a logged amount and is
+  credited as a 0 hit; a negative amount is credited as 0 (a hit).
+- Player row `absorbs` is an integer, or null when the fight has no credited
+  `SPELL_ABSORBED` line; `unattributedAbsorbs` follows the same rule.
+- Player row `abilities.absorbs` lists shield rows keyed by the shield spell
+  (`ExtraSpellID`), top 20 plus `Other`, each with `kind: "absorb"`. The name is
+  the first retained primary SpellName for this ID in the fight that is valid
+  reader text (nonempty, at most 256 UTF-16 units), otherwise `Spell <id>`.
+  A line without a shield id and one with shield id 0 share one row:
+  `spellId: 0`, name `Unknown`.
+- Absorbs are never added to `healing`, its series or the raid totals
+  (foreverlogs' default excludes them; the Healing tab's switch adds them).
+
+The base schema mirror and site snapshot are unchanged; opted-in fields are
+validated separately before compression. Repin the snapshot and move these
+fields into `schema.json` once the site reader is on the pinned site main.
+
 ## Reader-schema validation
 
 Before canonical encoding, `schema.go` checks each base summary, fight slice,

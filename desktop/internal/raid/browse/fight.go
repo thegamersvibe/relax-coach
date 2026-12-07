@@ -8,6 +8,24 @@ import (
 )
 
 func fight(in Input, doc document, p publishedFight, f model.Fight, roster []model.Actor, index map[string]int) (object, object, error) {
+	slice, summary, _, err := fightParts(in, doc, p, f, roster, index)
+	return slice, summary, err
+}
+
+// absorbView carries the opted-in shield-absorb fields beside the base slice,
+// so the strict base mirror validates exactly the unchanged reader fields.
+// rows align with the slice's players; nil when the gate is off.
+type absorbView struct {
+	lines        int
+	unattributed int64
+	// skipped counts SPELL_ABSORBED lines outside the usable fight clock or
+	// without a logged amount; they are never credited and never refuse the
+	// fight.
+	skipped int64
+	rows    []absorbTotals
+}
+
+func fightParts(in Input, doc document, p publishedFight, f model.Fight, roster []model.Actor, index map[string]int) (object, object, *absorbView, error) {
 	duration := max(int64(0), f.EndMs-f.StartMs)
 	if p.DurationMs != nil {
 		duration = *p.DurationMs
@@ -17,12 +35,12 @@ func fight(in Input, doc document, p publishedFight, f model.Fight, roster []mod
 	var span int64
 	for _, e := range f.Events {
 		if err := schemaNumber("event.offsetMs", e.TimeMs-f.StartMs, -maxSafe, maxSafe); err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		span = max(span, e.TimeMs-f.StartMs)
 	}
 	if p.DurationMs != nil && span-*p.DurationMs > limits.MaxTailMs {
-		return nil, nil, fmt.Errorf("browse: fight span exceeds tail limit")
+		return nil, nil, nil, fmt.Errorf("browse: fight span exceeds tail limit")
 	}
 	raidMs, playerMs := resolution(duration, limits.BucketMs, 300), resolution(duration, limits.PlayerBucketMs, 120)
 	buckets, playerBuckets := bucketCount(duration, raidMs), bucketCount(duration, playerMs)
@@ -42,7 +60,7 @@ func fight(in Input, doc document, p publishedFight, f model.Fight, roster []mod
 			// fight) has no night index. A night member or an unknown player
 			// missing here is corrupt input.
 			if !outsiders[a.ID] {
-				return nil, nil, fmt.Errorf("browse: fight player absent from roster")
+				return nil, nil, nil, fmt.Errorf("browse: fight player absent from roster")
 			}
 			continue
 		}
@@ -72,12 +90,58 @@ func fight(in Input, doc document, p publishedFight, f model.Fight, roster []mod
 		}
 		return v
 	}
+	// Shield absorbs credit the shield's caster (Caster), never the attacker
+	// (Src) or the shielded unit (Dst). Pets fold into owners as heals do; a
+	// caster outside the fight's rows is unattributed. SWING/SPELL_MISSED
+	// ABSORB lines are the target's view of the same shield and carry no
+	// caster, so they are never credited. Only gated format-2 output computes
+	// this, so flag-off rows (including the unowned-pet row) never change.
+	var absorbs *absorbView
+	var shieldNames map[int64]string
+	if in.IncludeAbsorbs && in.FormatVersion != 1 {
+		absorbs = &absorbView{}
+		shieldNames = map[int64]string{}
+		// First retained primary SpellName per id that passes the reader's text
+		// rule: names from kinds validateInput never checks (casts, auras) must
+		// not refuse the pack, so a bad name falls back to "Spell <id>".
+		for _, e := range f.Events {
+			if e.SpellID != 0 && shieldNames[e.SpellID] == "" && validText(e.SpellName) {
+				shieldNames[e.SpellID] = e.SpellName
+			}
+		}
+	}
 	// Totals stop at the boss death line on a kill (rules.go); the retained
 	// tail after it still feeds deaths and the span.
 	end := measuredEnd(f)
 	for i, e := range f.Events {
 		if i > end {
 			break
+		}
+		if e.Kind == model.Absorb {
+			if absorbs != nil {
+				// An absorb outside the usable fight clock (e.g. an opening
+				// line logged just before the encounter start) is skipped:
+				// counted, never credited, never a refusal of the fight.
+				if e.TimeMs-f.StartMs < 0 || buckets == 0 || playerBuckets == 0 {
+					absorbs.skipped++
+					continue
+				}
+				// No logged amount: nothing to credit. Skipped and counted the
+				// same way, never a 0 hit and never a refusal. An explicit 0 is
+				// a logged amount and is credited as a 0 hit.
+				if !e.Amount.Present {
+					absorbs.skipped++
+					continue
+				}
+				absorbs.lines++
+				amount := max(int64(0), e.Amount.V)
+				if row := credit(e.Caster); row != nil {
+					addAbsorb(row, e, amount, shieldNames)
+				} else {
+					absorbs.unattributed += amount
+				}
+			}
+			continue
 		}
 		k := 0
 		if e.Kind == model.Heal {
@@ -88,7 +152,7 @@ func fight(in Input, doc document, p publishedFight, f model.Fight, roster []mod
 		amount := effective(e)
 		at := e.TimeMs - f.StartMs
 		if at < 0 || buckets == 0 || playerBuckets == 0 {
-			return nil, nil, fmt.Errorf("browse: measured event outside usable fight clock")
+			return nil, nil, nil, fmt.Errorf("browse: measured event outside usable fight clock")
 		}
 		done, taken := credits(e, credit, friendly)
 		if done != nil {
@@ -124,17 +188,25 @@ func fight(in Input, doc document, p publishedFight, f model.Fight, roster []mod
 	}
 	deaths, err := deathRows(in, doc, f, roster, index, rows, span)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	players := []any{}
+	ordered := []*playerTotals{}
 	for _, a := range roster {
 		if row := rows[a.ID]; row != nil {
 			players = append(players, playerObject(row))
+			ordered = append(ordered, row)
 		}
 	}
 	playerCount := len(players)
 	if row := rows[""]; row != nil {
 		players = append(players, playerObject(row))
+		ordered = append(ordered, row)
+	}
+	if absorbs != nil {
+		for _, row := range ordered {
+			absorbs.rows = append(absorbs.rows, row.absorbs)
+		}
 	}
 	raidObj := object{}
 	summary := object{"id": p.ID, "type": p.Type, "name": p.Name, "encounterId": ptr(p.EncounterID), "startMs": p.Start.TimeMs - doc.Start.TimeMs, "durationMs": ptr(p.DurationMs), "spanMs": span, "outcome": ptr(p.Outcome), "partial": p.Partial, "players": playerCount, "deaths": len(deaths), "hasSlice": true}
@@ -146,7 +218,7 @@ func fight(in Input, doc document, p publishedFight, f model.Fight, roster []mod
 		}
 		summary[name] = total
 	}
-	return object{"formatVersion": 2, "spanMs": span, "kind": "browseFight", "nightId": doc.NightID, "revision": doc.ContentHash, "fightId": p.ID, "bucketMs": raidMs, "buckets": buckets, "playerBucketMs": playerMs, "raid": raidObj, "players": players, "enemies": enemyRows(enemies), "deaths": deaths}, summary, nil
+	return object{"formatVersion": 2, "spanMs": span, "kind": "browseFight", "nightId": doc.NightID, "revision": doc.ContentHash, "fightId": p.ID, "bucketMs": raidMs, "buckets": buckets, "playerBucketMs": playerMs, "raid": raidObj, "players": players, "enemies": enemyRows(enemies), "deaths": deaths}, summary, absorbs, nil
 }
 func bucketCount(duration, step int64) int {
 	if duration <= 0 {
@@ -196,4 +268,56 @@ func enemyRows(m map[string]*enemyTotals) []any {
 		out = append(out, object{"name": v.name, "damageTaken": v.taken, "damageDone": v.done})
 	}
 	return out
+}
+
+var (
+	absorbAmountRule  = wireRule{Ref: "integer", Nullable: true}
+	absorbCountRule   = wireRule{Ref: "integer"}
+	absorbAbilityRule = wireRule{Kind: "object", Fields: map[string]wireRule{
+		"spellId": {Ref: "integer", Nullable: true}, "name": {Ref: "text"}, "total": {Ref: "integer"},
+		"hits": {Ref: "integer"}, "crits": {Ref: "integer"}, "max": {Ref: "integer"},
+		"kind": {Kind: "string", Enum: []string{"absorb"}},
+	}}
+	absorbListRule = wireRule{Kind: "array", Items: &absorbAbilityRule, Max: func() *int64 { n := int64(21); return &n }()}
+)
+
+// appendFightAbsorbs writes the opted-in absorb fields after the unchanged base
+// mirror has validated the slice. absorbs and unattributedAbsorbs are null on a
+// fight without any credited SPELL_ABSORBED line, integers (possibly 0)
+// otherwise. skippedAbsorbs is always an integer: the count of lines skipped
+// outside the usable fight clock or without a logged amount.
+func appendFightAbsorbs(slice object, v *absorbView) error {
+	rows := slice["players"].([]any)
+	if v == nil || len(v.rows) != len(rows) {
+		return fmt.Errorf("browse: absorb rows do not match fight players")
+	}
+	var unattributed any
+	if v.lines > 0 {
+		unattributed = v.unattributed
+	}
+	if err := validateRule(absorbAmountRule, unattributed, "fight.unattributedAbsorbs"); err != nil {
+		return err
+	}
+	if err := validateRule(absorbCountRule, v.skipped, "fight.skippedAbsorbs"); err != nil {
+		return err
+	}
+	for i, value := range rows {
+		row := value.(object)
+		var total any
+		if v.lines > 0 {
+			total = v.rows[i].total
+		}
+		list := absorbAbilityRows(v.rows[i])
+		if err := validateRule(absorbAmountRule, total, "fight.players.absorbs"); err != nil {
+			return err
+		}
+		if err := validateRule(absorbListRule, list, "fight.players.abilities.absorbs"); err != nil {
+			return err
+		}
+		row["absorbs"] = total
+		row["abilities"].(object)["absorbs"] = list
+	}
+	slice["unattributedAbsorbs"] = unattributed
+	slice["skippedAbsorbs"] = v.skipped
+	return nil
 }
