@@ -45,7 +45,11 @@ night writer; scoring itself is always enabled.
   `BROWSE_MAX_FIGHT_DEATHS` for both the fight slice and the browse index
   summary. More deaths in any fight, with or without a stored slice, refuse the
   whole pack with `ErrLimit` (night and raw uploads are kept); deaths are never
-  trimmed and scoring is unchanged. The cap lives in `limits.json`, not
+  trimmed and scoring is unchanged. Refusing the whole pack is accepted only
+  because it is unreachable in practice: a 40-player raid needs every player
+  dead 12+ times in one fight (two private raid nights: at most 2 and 2 deaths
+  in one fight). A softer alternative is a per-fight omission note, never a
+  silent cut. The cap lives in `limits.json`, not
   `schema.json`: the pinned site snapshot predates it, and it moves into the
   mirror with the next snapshot repin.
 - Base slices are at most 1 MiB JSON and gzip; the base pack is at most 20 MiB

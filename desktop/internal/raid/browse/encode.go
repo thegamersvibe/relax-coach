@@ -177,6 +177,10 @@ func encode(in Input, bounds budgets, extras ...registeredExtra) (Pack, error) {
 		}
 		// The site refuses a slice or index summary over this many deaths whole;
 		// so does the writer (every fight has a summary, slice or not). Never trimmed.
+		// Refusing the whole pack is accepted only because it is unreachable in
+		// practice: a 40-player raid needs every player dead 12+ times in ONE fight
+		// (two private raid nights: at most 2 and 2 deaths in one fight). A softer
+		// alternative is a per-fight omission note, never a silent cut.
 		if summary["deaths"].(int) > bounds.FightDeaths {
 			return Pack{}, fmt.Errorf("%w: more than %d deaths in one fight", ErrLimit, bounds.FightDeaths)
 		}
