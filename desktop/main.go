@@ -166,6 +166,10 @@ func main() {
 	if game == "" {
 		game = findGame()
 	}
+	if !*once && !*headless && !*noOpen {
+		// The site's shared snapshot, if linked: at most 5 s, never an error dialog.
+		refreshHostedBaselineAtStart()
+	}
 	_, _ = raidConfig() // Retain the startup error for the Raids page, not a process exit.
 	app := &App{}
 	if !*once {
