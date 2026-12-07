@@ -179,7 +179,8 @@ on close (including enemy sections).
 
 Overfull aura output is **clipped before any omission**, with optional
 `truncated: true`. Rows/groups/spells rank by observed uptime, application count,
-then earliest interval; stable wire order breaks exact ties. Intervals rank by
+then earliest interval. For equally ranked spells, referenced consumable BUFFs
+come first; stable wire order breaks remaining ties. Intervals rank by
 length, then earliest time, and retained spans return to chronological order.
 Measured uptime/application totals are preserved even when detail is partial.
 Spell references, consumable cells and raid coverage are rebound to the retained
