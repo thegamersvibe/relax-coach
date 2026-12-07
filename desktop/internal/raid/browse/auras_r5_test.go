@@ -86,3 +86,66 @@ func TestAurasSideSwitchingCreatureThroughFightBuild(t *testing.T) {
 		})
 	}
 }
+
+// The per-unit side decision reads only events the enemy track itself would
+// accept: an owner-tagged event or a hostile BUFF cannot turn a friendly-only
+// creature (an escort) into an enemy. Eligible hostile debuffs still do.
+func TestAurasSideDecidedOnlyByEligibleDebuffs(t *testing.T) {
+	const friendly, hostile = 0xa18, 0xa48
+	escort := model.Actor{ID: "Creature-0-0-0-0-8-escort", Name: "Synthetic Escort"}
+	other := model.Actor{ID: "Creature-0-0-0-0-9-other", Name: "Synthetic Other"}
+	at := func(f model.Fight, ms int64, kind model.Kind, dst model.Actor, flags uint32, spell int64, aura, owner string) model.Event {
+		dst.Flags, dst.OwnerID = flags, owner
+		e := auraEvent(f.StartMs+ms, kind, dst, spell)
+		e.AuraType = aura
+		return e
+	}
+	for _, tc := range []struct {
+		name  string
+		extra func(Night, model.Fight) model.Event
+		want  []string // enemy row names
+	}{
+		{"owner-tagged hostile debuff", func(n Night, f model.Fight) model.Event {
+			return at(f, 1500, model.AuraRefresh, escort, hostile, 50, "DEBUFF", n.Players[0].ID)
+		}, nil},
+		{"owner-tagged hostile buff", func(n Night, f model.Fight) model.Event {
+			return at(f, 1500, model.AuraApplied, escort, hostile, 60, "BUFF", n.Players[0].ID)
+		}, nil},
+		{"plain hostile buff", func(n Night, f model.Fight) model.Event {
+			return at(f, 1500, model.AuraApplied, escort, hostile, 60, "BUFF", "")
+		}, nil},
+		{"hostile debuff on another unit", func(n Night, f model.Fight) model.Event {
+			return at(f, 1500, model.AuraApplied, other, hostile, 51, "DEBUFF", "")
+		}, []string{"Synthetic Other"}},
+		{"eligible hostile debuff control", func(n Night, f model.Fight) model.Event {
+			return at(f, 1500, model.AuraRefresh, escort, hostile, 50, "DEBUFF", "")
+		}, []string{"Synthetic Escort"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			n, f := auraFixture() // combat window 0..10000 ms
+			f.Events = []model.Event{
+				at(f, 1000, model.AuraApplied, escort, friendly, 50, "DEBUFF", ""),
+				tc.extra(n, f),
+				at(f, 2000, model.AuraRemoved, escort, friendly, 50, "DEBUFF", ""),
+				auraEvent(f.EndMs, model.AuraRemoved, n.Players[0], 52),
+			}
+			d, _ := writeAuraTest(t, Auras{}, n, f)
+			names := []string{}
+			for _, e := range d.Enemies {
+				names = append(names, e.Name)
+			}
+			if len(tc.want) == 0 && len(names) == 0 {
+				return
+			}
+			if !reflect.DeepEqual(names, tc.want) {
+				t.Fatalf("enemy rows %+v; want %v", d.Enemies, tc.want)
+			}
+			if tc.want[0] == escort.Name {
+				got := d.Enemies[0].Auras[0]
+				if got.UptimeMs != 1000 || got.Applications != 1 || !reflect.DeepEqual(got.Intervals, []int64{1000, 2000}) {
+					t.Fatalf("escort debuff %+v; want UptimeMs 1000, 1 application, intervals [1000 2000]", got)
+				}
+			}
+		})
+	}
+}

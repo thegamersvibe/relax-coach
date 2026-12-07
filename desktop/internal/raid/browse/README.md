@@ -148,12 +148,14 @@ Consumable and raid-buff coverage need positive overlap with the combat window
 (`StartMs`..`EndMs`); a buff seen only in the retained tail stays in the
 timeline but is not fight evidence. Friendliness is decided once per unit
 ("only friendly"): an unowned creature is excluded as `REACTION_FRIENDLY`
-(0x10), such as an escort, only when every one of its aura events in the fight
-carries 0x10. One hostile or zero-flag event keeps it an enemy for the whole
-fight, so a mind-controlled or charmed creature keeps one unsplit debuff
-uptime. Its friendly events carry TYPE_PET, so `fights.Build` lists it in
-`Unowned`; such a creature still keeps its row when one of its aura events is
-hostile NPC evidence (TYPE_NPC 0x800, no pet or guardian type bits, no 0x10).
+(0x10), such as an escort, only when every eligible enemy-debuff event on it
+in the fight carries 0x10 (a DEBUFF with no event owner on a `Creature-` or
+`Vehicle-` unit that is not a member or resolved pet; owner-tagged and BUFF
+events never decide the side). One hostile or zero-flag eligible event keeps
+it an enemy for the whole fight, so a mind-controlled or charmed creature keeps
+one unsplit debuff uptime. Its friendly events carry TYPE_PET, so
+`fights.Build` lists it in `Unowned`; such a creature still keeps its row when
+one of its eligible events is hostile NPC evidence (TYPE_NPC 0x800, no pet or guardian type bits, no 0x10).
 Resolved pets, `Pet-` GUIDs and unresolved pet-only or guardian-only units stay
 excluded. When the spell table is clipped, a ticked consumable cell's
 `(id, BUFF)` entry is reserved: it ranks with the best entry sharing its ID and
