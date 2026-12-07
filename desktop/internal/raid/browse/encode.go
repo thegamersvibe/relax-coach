@@ -25,6 +25,7 @@ type budgets struct {
 	EventTrashBytes                                                            int   `json:"eventTrashBytes"` // W10c: trash event parts per night, gzip
 	EventPartRows                                                              int   `json:"eventPartRows"`   // P0: rows per numbered event part
 	EventFightBytes                                                            int   `json:"eventFightBytes"` // P0: event parts per fight, gzip
+	EventBossBytes                                                             int   `json:"eventBossBytes"`  // P0: boss event parts per night, gzip
 }
 
 var limits = func() (v budgets) {

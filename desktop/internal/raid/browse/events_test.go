@@ -483,3 +483,35 @@ func TestEventPartPlayerNumberOnlyForFightPlayers(t *testing.T) {
 		t.Fatalf("player numbers: %v", units)
 	}
 }
+
+// A pet whose owner never appears as an event actor in the fight: the owner
+// still joins the unit table (after every event unit) and the pet's owner
+// index points at it, never at index 0 (another player here), so the pet's
+// damage is credited to its owner.
+func TestEventPetOwnerNotAnEventActor(t *testing.T) {
+	other, owner := mt.Player("Practice-Other"), mt.Player("Practice-Owner")
+	pet, boss := mt.Creature("Practice Hound", 43), mt.Creature("Practice Sentinel", 42)
+	f := model.Fight{ID: strings.Repeat("9", 64), Boss: true, StartMs: 1000, EndMs: 5000, Players: []model.Actor{other, owner},
+		Owners: map[string]string{pet.ID: owner.ID}, Events: []model.Event{
+			mt.At(2000).Src(other).Dst(boss).Damage(5, -1).Build(),
+			mt.At(2100).Src(pet).Dst(boss).Damage(7, -1).Build(),
+		}}
+	v, err := EventPart(Night{Players: []model.Actor{other, owner}}, f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	units := v["units"].([]any)
+	if len(units) != 4 {
+		t.Fatalf("want 4 units (other, boss, pet, owner), got %v", units)
+	}
+	if u := units[3].(object); u["name"] != "Practice-Owner" || u["kind"] != "player" || u["roster"] != 1 {
+		t.Fatalf("owner row %v", u)
+	}
+	if u := units[2].(object); u["kind"] != "pet" || u["owner"] != 3 {
+		t.Fatalf("pet row %v, want owner 3", u)
+	}
+	part := obj(t, canonicalOf(t, v))
+	if got := eventCredit(part["units"].([]any), part["events"].(map[string]any)["src"].([]any)[1]); got != 1 {
+		t.Fatalf("pet damage credited to %d, want the owner (1)", got)
+	}
+}

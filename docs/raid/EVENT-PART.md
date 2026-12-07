@@ -18,8 +18,7 @@ builder).
   indices mean the same thing in every part.
 - A fight whose events are not stored (see Caps) has exactly one object, a
   **note**: seq 0, `omitted` set, `count` 0, empty tables and columns. The fight
-  and its base slice stay. The site shows "events not available for this
-  fight".
+  and its base slice stay. The site shows "events not stored: <reason>".
 - A fight with no events object at all is a fight the writer did not see
   (the lane is off or failed); the site treats it like a note.
 - Top-level keys (all always present, in parts and notes):
@@ -43,7 +42,7 @@ builder).
 | `units` | unit table |
 | `spells` | spell table |
 | `events` | object of columns |
-| `omitted` | `null` in a part; `{"reason": r}` in a note, r one of `partBytes`, `fightBytes`, `trashBudget` |
+| `omitted` | `null` in a part; `{"reason": r}` in a note, r one of the closed list `partBytes`, `fightBytes`, `trashBudget`, `bossBudget` |
 
 Window: rows run from the fight start (`t` = 0) to `spanMs`; a row logged
 before the fight start is not written. B can cut at the game's end line
@@ -154,11 +153,25 @@ a note.
   fight is a `fightBytes` note. (A fight that would need more than 1,000 parts,
   the seam's seq range, is also a `fightBytes` note; at 25,000 rows per part it
   is far over 4 MiB first.)
-- Per night: bosses are never charged to the trash budget, so a boss within the
-  part and fight caps is always stored. Trash fights are charged in night order
-  while the night's trash total stays within 40 MiB gzip (`eventTrashBytes`,
-  W10c); a trash fight that does not fit is a `trashBudget` note, and later
-  smaller ones may still fit.
+- Per night, two budgets charged the same way: bosses within 20 MiB gzip
+  (`eventBossBytes`), trash within 40 MiB gzip (`eventTrashBytes`, W10c). Each
+  kind is charged in night order with its own total; bosses never touch the
+  trash total and trash never touches the boss total. A fight is stored while
+  its kind's total plus its parts stays within the budget (exactly at the
+  budget is kept). A fight that does not fit is a `bossBudget` or
+  `trashBudget` note and is not charged, so a later smaller fight of the same
+  kind that still fits is stored. A fight already noted for `partBytes` or
+  `fightBytes` keeps that reason and is not charged. A writer override may
+  lower the boss budget, never raise it.
+- Pack arithmetic: the events lane stores at most 40 + 20 = 60 MiB gzip of
+  parts, plus notes. A note is under 1 KiB gzip and the seam allows at most
+  3,000 extras, so notes add under 3 MiB: the lane stays under 63 MiB, below
+  the 64 MiB format-2 pack cap (`format2Bytes`), by construction
+  (`TestEventBossBudgetAsRuled`). The base pack (browse plus fight slices) has
+  its own 20 MiB cap (`packBytes`) and shares the 64 MiB cap with every extra,
+  so a night that came close to all three limits at once would still be
+  refused whole by the seam (`ErrLimit`). A real measured night is far below this:
+  base 85 KB, events about 0.6 MiB.
 - Retention (40 days) is the site's job.
 
 ## Example (one part, invented names)

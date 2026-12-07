@@ -168,9 +168,9 @@ in embedded `limits.json`, not exceptions to the package architecture tests.
 
 The events lane (`events.go`, schema in `docs/raid/EVENT-PART.md`) splits each
 fight into parts of at most `eventPartRows` rows, caps a fight at
-`eventFightBytes` gzip and the night's trash at `eventTrashBytes`; bosses are
-never charged to the trash budget. A fight it cannot store whole gets one
-`omitted` note, never a truncated part. Its per-fight work is a pure function
+`eventFightBytes` gzip, and charges the night's bosses to `eventBossBytes` and
+its trash to `eventTrashBytes` (separate totals, in night order). A fight it
+cannot store whole gets one `omitted` note, never a truncated part. Its per-fight work is a pure function
 (`EventFightParts`); `Events.Stream` returns the one-fight-at-a-time stream and
 `Write` is that stream over the night. It is not registered in production.
 

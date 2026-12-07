@@ -3,6 +3,7 @@ package browse
 import (
 	"bytes"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -52,8 +53,35 @@ func TestEventLimitsAsRuled(t *testing.T) {
 	if c := (Events{PartGzipBytes: 1 << 30, PartJSONBytes: 1 << 30}).Caps(); c.PartGzip != limits.SliceBytes || c.PartJSON != limits.ExtraJSONBytes {
 		t.Fatalf("part caps above the seam: %+v", c)
 	}
-	if c := (Events{}).Caps(); c != (EventCaps{Rows: 25000, PartGzip: limits.SliceBytes, PartJSON: limits.ExtraJSONBytes, FightGzip: 4 << 20, TrashGzip: 40 << 20}) {
+	if c := (Events{}).Caps(); c != (EventCaps{Rows: 25000, PartGzip: limits.SliceBytes, PartJSON: limits.ExtraJSONBytes, FightGzip: 4 << 20, TrashGzip: 40 << 20, BossGzip: 20 << 20}) {
 		t.Fatalf("default caps %+v", c)
+	}
+}
+
+// The boss budget is 20 MiB gzip per night; a writer may lower it, never
+// raise it. With the 40 MiB trash budget and the largest possible notes, the
+// events lane stays under the seam's 64 MiB pack cap by construction.
+func TestEventBossBudgetAsRuled(t *testing.T) {
+	if limits.EventBossBytes != 20<<20 {
+		t.Fatalf("boss budget %d, want 20 MiB", limits.EventBossBytes)
+	}
+	if c := (Events{BossGzipBytes: limits.EventBossBytes + 1}).Caps(); c.BossGzip != limits.EventBossBytes {
+		t.Fatalf("boss budget raised to %d", c.BossGzip)
+	}
+	if c := (Events{BossGzipBytes: 7}).Caps(); c.BossGzip != 7 {
+		t.Fatalf("boss budget not lowered: %d", c.BossGzip)
+	}
+	f := model.Fight{ID: strings.Repeat("f", 64), Boss: true, StartMs: 1, EndMs: 1 << 40, DurationMs: model.Some(int64(1) << 40)}
+	note := 0
+	for _, reason := range EventOmitReasons {
+		_, gz, err := EventPartSize(eventNote(f, 1<<62, reason).Value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		note = max(note, gz)
+	}
+	if lane := limits.EventTrashBytes + limits.EventBossBytes + limits.MaxExtras*note; note > 1024 || lane >= limits.Format2Bytes {
+		t.Fatalf("events lane %d bytes (note %d), pack cap %d", lane, note, limits.Format2Bytes)
 	}
 }
 
@@ -226,9 +254,10 @@ func TestEventSeqLimit(t *testing.T) {
 	}
 }
 
-// Bosses are never charged to the trash budget: a boss after the budget ran
-// out, and a boss larger than the whole budget, are both kept. Trash that does
-// not fit gets the note; the budget's edge is inclusive.
+// Bosses are never charged to the trash budget (they have their own): a boss
+// after the trash budget ran out, and a boss larger than the whole trash
+// budget, are both kept. Trash that does not fit gets the note; the budget's
+// edge is inclusive.
 func TestEventTrashBudgetBossesAlways(t *testing.T) {
 	n1, t1 := rowsFight("1", false, 300)
 	_, b2 := rowsFight("2", true, 3000)
@@ -267,6 +296,123 @@ func TestEventTrashBudgetBossesAlways(t *testing.T) {
 		if kept, notes := run(c.budget); kept != c.kept || notes != c.notes {
 			t.Fatalf("budget %d: kept %q notes %q, want %q %q", c.budget, kept, notes, c.kept, c.notes)
 		}
+	}
+}
+
+// budgetRun writes the fights and returns, per fight id letter, the kept ids
+// and the noted ids with their reasons.
+func budgetRun(t *testing.T, w Events, night Night, fights []model.Fight) (kept, notes string) {
+	t.Helper()
+	objects, err := w.Write(night, fights)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range objects {
+		if o.Value["omitted"] == nil {
+			kept += o.FightID[:1]
+		} else {
+			reason := o.Value["omitted"].(object)["reason"].(string)
+			if !slices.Contains(EventOmitReasons, reason) {
+				t.Fatalf("reason %q is not in the closed list", reason)
+			}
+			notes += o.FightID[:1] + ":" + reason + " "
+		}
+	}
+	return kept, strings.TrimSpace(notes)
+}
+
+// The boss budget mirrors the trash budget: bosses are charged in night order;
+// exactly at the budget is kept, one byte over gives that boss the bossBudget
+// note (not charged), and a later smaller boss that still fits is written.
+func TestEventBossBudget(t *testing.T) {
+	night, b1 := rowsFight("1", true, 300)
+	_, t2 := rowsFight("2", false, 500)
+	_, b3 := rowsFight("3", true, 3000)
+	_, b4 := rowsFight("4", true, 400)
+	fights := []model.Fight{b1, t2, b3, b4}
+	s1, tr, s3, s4 := partsOf(t, Events{}, night, b1).Gzip, partsOf(t, Events{}, night, t2).Gzip, partsOf(t, Events{}, night, b3).Gzip, partsOf(t, Events{}, night, b4).Gzip
+	if s3 <= s1+s4 || s4 <= s1 {
+		t.Fatalf("fixture: bosses %d %d %d", s1, s3, s4)
+	}
+	for _, c := range []struct {
+		boss, trash int
+		kept, notes string
+	}{
+		{s1 + s3 + s4, 0, "1234", ""},
+		{s1 + s3 + s4 - 1, 0, "123", "4:bossBudget"},
+		{s1 + s4, 0, "124", "3:bossBudget"},
+		{s1 + s4 - 1, 0, "12", "3:bossBudget 4:bossBudget"},
+		{s1, 0, "12", "3:bossBudget 4:bossBudget"},
+		{s3, 0, "124", "3:bossBudget"},
+		{s1 - 1, 0, "2", "1:bossBudget 3:bossBudget 4:bossBudget"},
+		{1, 0, "2", "1:bossBudget 3:bossBudget 4:bossBudget"},
+		// The trash budget is unaffected by bosses, and the reverse.
+		{1, tr, "2", "1:bossBudget 3:bossBudget 4:bossBudget"},
+		{0, tr, "1234", ""},
+		{0, tr - 1, "134", "2:trashBudget"},
+		{s1 + s3 + s4, tr - 1, "134", "2:trashBudget"},
+		{s1 + s3 + s4 - 1, tr, "123", "4:bossBudget"},
+	} {
+		kept, notes := budgetRun(t, Events{BossGzipBytes: c.boss, TrashGzipBytes: c.trash}, night, fights)
+		if kept != c.kept || notes != c.notes {
+			t.Fatalf("boss %d trash %d: kept %q notes %q, want %q %q", c.boss, c.trash, kept, notes, c.kept, c.notes)
+		}
+	}
+	// The note is the closed shape: seq 0, no rows, the fight's row total.
+	s := Events{BossGzipBytes: s1}.Stream(night)
+	for _, f := range fights[:3] {
+		objects, err := s.Fight(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if f.ID == b3.ID {
+			checkNote(t, EventFight{Objects: objects, Omitted: "bossBudget"}, b3, "bossBudget", 3000)
+		}
+	}
+	// A boss already noted for the fight cap is not charged to the budget.
+	kept, notes := budgetRun(t, Events{BossGzipBytes: s1 + s4, FightGzipBytes: s3 - 1}, night, fights)
+	if kept != "124" || notes != "3:fightBytes" {
+		t.Fatalf("fight cap before the boss budget: kept %q notes %q", kept, notes)
+	}
+	// Same input, same bytes.
+	w := Events{BossGzipBytes: s1 + s4}
+	a, err := w.Write(night, fights)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := w.Write(night, fights)
+	if err != nil || len(a) != len(b) {
+		t.Fatalf("second write: %v, %d vs %d objects", err, len(a), len(b))
+	}
+	for i := range a {
+		if a[i].FightID != b[i].FightID || a[i].Seq != b[i].Seq || !bytes.Equal(canonicalOf(t, a[i].Value), canonicalOf(t, b[i].Value)) {
+			t.Fatalf("object %d differs between runs", i)
+		}
+	}
+}
+
+// Through the real pack: a boss over the boss budget keeps its fight and slice;
+// its events lane is the one bossBudget note.
+func TestEventBossBudgetThroughPack(t *testing.T) {
+	in, _ := eventFixture(t)
+	f := in.Result.Fights[0]
+	if !f.Boss {
+		t.Fatal("fixture: the first fight must be a boss")
+	}
+	fp := partsOf(t, Events{}, Night{Players: in.Result.NightRoster()}, f)
+	p, slice, part := encodeEvents(t, in, Events{BossGzipBytes: fp.Gzip - 1})
+	if slice == nil || part == nil || len(p.Manifest.Extras) != 1 || part["omitted"].(map[string]any)["reason"] != "bossBudget" || part["count"] != float64(0) {
+		t.Fatalf("over-budget boss in the pack: extras %d, note %v", len(p.Manifest.Extras), part)
+	}
+	if obj(t, p.Parts[0].JSON)["fights"].([]any)[0].(map[string]any)["hasSlice"] != true {
+		t.Fatal("the fight itself must stay")
+	}
+	a, _, _ := encodeEvents(t, in, Events{BossGzipBytes: fp.Gzip - 1})
+	if !bytes.Equal(a.ManifestJSON, p.ManifestJSON) {
+		t.Fatal("same input gave a different manifest")
+	}
+	if _, _, kept := encodeEvents(t, in, Events{BossGzipBytes: fp.Gzip}); kept["omitted"] != nil {
+		t.Fatal("a boss exactly at the budget must be kept")
 	}
 }
 

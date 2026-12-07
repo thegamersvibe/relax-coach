@@ -18,29 +18,31 @@ import (
 // Events are never truncated. A fight's rows are split into parts of at most
 // PartEvents rows (x/events/<fightId>/000.json.gz, 001, ...). A fight whose
 // events cannot be stored whole (a part over the seam's per-part limits, the
-// fight over FightGzipBytes, or a trash fight over the night's trash budget)
-// gets one note object instead (seq 0, "omitted" set, no rows); the fight and
-// its base slice stay. Bosses are never charged to the trash budget, so a boss
-// is always kept when within the part and fight caps; trash is kept in night
-// order while the trash total stays within TrashGzipBytes.
+// fight over FightGzipBytes, or a fight over its night budget) gets one note
+// object instead (seq 0, "omitted" set, no rows); the fight and its base slice
+// stay. Bosses and trash have separate night budgets, charged the same way:
+// in night order, a fight is kept while its kind's total stays within the
+// budget (BossGzipBytes, TrashGzipBytes); a fight that does not fit gets the
+// note and is not charged, so a later smaller fight of that kind may still fit.
 //
 // The per-fight work (EventFightParts) is a pure function of the night, the
-// fight and the caps. The only state across fights is the trash total, held by
-// EventStream, so the writer runs one fight at a time; Write is that stream
-// over the whole night.
+// fight and the caps. The only state across fights is the two budget totals,
+// held by EventStream, so the writer runs one fight at a time; Write is that
+// stream over the whole night.
 type Events struct {
 	PartEvents     int // 0: limits.json eventPartRows (25,000 rows per part)
 	PartGzipBytes  int // 0: the seam's per-part gzip limit (limits.json sliceBytes); never above it
 	PartJSONBytes  int // 0: the seam's per-part JSON limit (limits.json extraJSONBytes); never above it
 	FightGzipBytes int // 0: limits.json eventFightBytes (4 MiB gzip per fight)
 	TrashGzipBytes int // 0: limits.json eventTrashBytes (W10c: 40 MiB gzip per night)
+	BossGzipBytes  int // 0: limits.json eventBossBytes (20 MiB gzip per night); never above it
 }
 
 // EventKinds is the closed list of event kinds, indexed by the part's "k" column.
 var EventKinds = []string{"damage", "miss", "heal", "absorb", "castStart", "castSuccess", "auraApplied", "auraRemoved", "auraStack", "dispel", "interrupt", "energize", "summon", "death", "resurrect"}
 
 // EventOmitReasons is the closed list of a note's "omitted.reason" values.
-var EventOmitReasons = []string{"partBytes", "fightBytes", "trashBudget"}
+var EventOmitReasons = []string{"partBytes", "fightBytes", "trashBudget", "bossBudget"}
 
 // Event flag bits in the "f" column.
 const (
@@ -70,11 +72,11 @@ func (Events) Kind() string { return "events" }
 
 // EventCaps are one writer's resolved limits.
 type EventCaps struct {
-	Rows, PartGzip, PartJSON, FightGzip, TrashGzip int
+	Rows, PartGzip, PartJSON, FightGzip, TrashGzip, BossGzip int
 }
 
 // Caps resolves the writer's limits: zero fields take limits.json, and the
-// per-part limits never exceed the seam's.
+// per-part limits and the boss budget never exceed limits.json.
 func (w Events) Caps() EventCaps {
 	pick := func(v, def int) int {
 		if v > 0 {
@@ -88,16 +90,17 @@ func (w Events) Caps() EventCaps {
 		PartJSON:  min(limits.ExtraJSONBytes, pick(w.PartJSONBytes, limits.ExtraJSONBytes)),
 		FightGzip: pick(w.FightGzipBytes, limits.EventFightBytes),
 		TrashGzip: pick(w.TrashGzipBytes, limits.EventTrashBytes),
+		BossGzip:  min(limits.EventBossBytes, pick(w.BossGzipBytes, limits.EventBossBytes)),
 	}
 }
 
 // EventStream is one night's run of the events writer: Fight once per fight in
-// night-file order, then Finish. It keeps the night and the trash total only,
-// never a fight or any slice or map of one.
+// night-file order, then Finish. It keeps the night and the two budget totals
+// only, never a fight or any slice or map of one.
 type EventStream struct {
-	caps  EventCaps
-	night Night
-	trash int
+	caps        EventCaps
+	night       Night
+	trash, boss int
 }
 
 // Stream starts one night's run. It is deliberately not named Begin: the
@@ -116,12 +119,17 @@ func (s *EventStream) Fight(f model.Fight) ([]ExtraObject, error) {
 	if err != nil {
 		return nil, err
 	}
-	if fp.Omitted == "" && !f.Boss {
-		if s.trash+fp.Gzip > s.caps.TrashGzip {
-			return []ExtraObject{eventNote(f, fp.Rows, "trashBudget")}, nil
-		}
-		s.trash += fp.Gzip
+	if fp.Omitted != "" {
+		return fp.Objects, nil
 	}
+	spent, budget, reason := &s.trash, s.caps.TrashGzip, "trashBudget"
+	if f.Boss {
+		spent, budget, reason = &s.boss, s.caps.BossGzip, "bossBudget"
+	}
+	if *spent+fp.Gzip > budget {
+		return []ExtraObject{eventNote(f, fp.Rows, reason)}, nil
+	}
+	*spent += fp.Gzip
 	return fp.Objects, nil
 }
 
@@ -146,7 +154,7 @@ func (w Events) Write(night Night, fights []model.Fight) ([]ExtraObject, error) 
 	return append(out, tail...), nil
 }
 
-// EventFight is one fight's result before the night's trash budget.
+// EventFight is one fight's result before the night's boss and trash budgets.
 type EventFight struct {
 	Objects []ExtraObject // the parts in seq order, or one note
 	Gzip    int           // the stored parts' gzip bytes; 0 for a note
@@ -155,7 +163,7 @@ type EventFight struct {
 }
 
 // EventFightParts is the per-fight core, a pure function of its arguments. It
-// applies the part and fight caps, never the trash budget (that depends on the
+// applies the part and fight caps, never the night budgets (they depend on the
 // night's earlier fights; see EventStream).
 func EventFightParts(night Night, f model.Fight, caps EventCaps) (EventFight, error) {
 	if f.ID == "" {
@@ -565,7 +573,7 @@ func (b *eventBuilder) part(seq, parts, rows int) object {
 
 // eventNote is the one object an omitted fight gets: the same envelope with no
 // rows and empty tables, "omitted" naming the reason and "total" the rows not
-// stored. The site shows "events not available for this fight".
+// stored. The site shows "events not stored: <reason>".
 func eventNote(f model.Fight, total int, reason string) ExtraObject {
 	events := object{}
 	for _, c := range EventColumns {
