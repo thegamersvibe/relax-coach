@@ -36,6 +36,10 @@ func makeDetail(f model.Fight, p Params) Detail {
 	}
 	boss := map[string]bool{}
 	dead := map[string]bool{}
+	unowned := map[string]bool{} // known pets/guardians with no player owner
+	for _, id := range f.Unowned {
+		unowned[id] = true
+	}
 	hp, maxHP := map[string]model.Opt{}, map[string]model.Opt{}
 	for _, id := range f.BossUnits {
 		boss[id] = true
@@ -90,9 +94,10 @@ func makeDetail(f model.Fight, p Params) Detail {
 			}
 			// All friendly recipients contribute to the denominator, including
 			// pets/guardians. Only the player's own damage enters their numerator.
+			// A source the run identifies as an unowned pet/guardian is no mob.
 			if e.Stream == model.SwingLanded && (d.Timelines[dst] != nil || e.Dst.Flags&0x10 != 0) &&
 				creature(e.Src.ID) && e.Src.Flags&0x40 != 0 && !pet(e.Src) &&
-				f.Owners[e.Src.ID] == "" && (!f.Boss || boss[e.Src.ID]) {
+				f.Owners[e.Src.ID] == "" && !unowned[e.Src.ID] && (!f.Boss || boss[e.Src.ID]) {
 				total += amount
 				melee[e.Dst.ID] += amount
 			}

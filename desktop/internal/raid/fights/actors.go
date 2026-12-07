@@ -194,9 +194,12 @@ func (s *actorIndex) finish(r *Run, facts []fightFacts, p Params) {
 	for i := range r.Fights {
 		f, fact, d := &r.Fights[i], facts[i], &r.Details[i]
 		f.RunInstanceID = r.InstanceID
-		old, oldPlayers := f.Owners, f.Players
+		old, oldPlayers, oldUnowned := f.Owners, f.Players, f.Unowned
 		s.project(f, fact.touched, resolved, fact.members)
-		if !maps.Equal(old, f.Owners) || !slices.EqualFunc(oldPlayers, f.Players, func(a, b model.Actor) bool { return a.ID == b.ID }) {
+		// A late-identified unowned guardian changes only a detailed fight's
+		// melee evidence (makeDetail); index fights read f.Unowned at run end.
+		unownedMoved := fact.selected && !slices.Equal(oldUnowned, f.Unowned)
+		if unownedMoved || !maps.Equal(old, f.Owners) || !slices.EqualFunc(oldPlayers, f.Players, func(a, b model.Actor) bool { return a.ID == b.ID }) {
 			f.BossUnits = nil
 			if fact.selected && p.stream.streaming() {
 				// Stream projected with the first pass's final owners and members.

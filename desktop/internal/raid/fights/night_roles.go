@@ -77,11 +77,12 @@ func (r roleEvidence) measured(f model.Fight, p Params) map[string]string {
 	melee, total := map[string]int64{}, int64(0)
 	for pair, n := range r.melee {
 		// Preserve event-local reaction evidence for targets outside the roster.
-		// Ownership is final here; pet damage counts only in the denominator.
+		// Ownership is final here; pet damage counts only in the denominator,
+		// and an unowned pet/guardian source (f.Unowned) is no mob swing.
 		if timelines[owner(pair[1])] == nil {
 			n = r.friendlyMelee[pair]
 		}
-		if f.Owners[pair[0]] == "" && (!f.Boss || slices.Contains(f.BossUnits, pair[0])) {
+		if f.Owners[pair[0]] == "" && !slices.Contains(f.Unowned, pair[0]) && (!f.Boss || slices.Contains(f.BossUnits, pair[0])) {
 			melee[pair[1]] += n
 			total += n
 		}
