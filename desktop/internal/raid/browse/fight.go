@@ -29,10 +29,23 @@ func fight(in Input, doc document, p publishedFight, f model.Fight, roster []mod
 	buckets, playerBuckets := bucketCount(duration, raidMs), bucketCount(duration, playerMs)
 	raid := [3][]int64{make([]int64, buckets), make([]int64, buckets), make([]int64, buckets)}
 	rows := map[string]*playerTotals{}
+	outsiders := map[string]bool{}
+	for _, a := range in.Result.Roster {
+		outsiders[a.ID] = true
+	}
+	for _, a := range in.Result.NightRoster() {
+		delete(outsiders, a.ID)
+	}
 	for _, a := range f.Players {
 		i, ok := index[a.ID]
 		if !ok {
-			return nil, nil, fmt.Errorf("browse: fight player absent from roster")
+			// Only a known run player outside the night roster (never in a boss
+			// fight) has no night index. A night member or an unknown player
+			// missing here is corrupt input.
+			if !outsiders[a.ID] {
+				return nil, nil, fmt.Errorf("browse: fight player absent from roster")
+			}
+			continue
 		}
 		rows[a.ID] = newPlayer(i, playerBuckets)
 	}
@@ -41,6 +54,11 @@ func fight(in Input, doc document, p publishedFight, f model.Fight, roster []mod
 		unowned[id] = true
 	}
 	credit := func(a model.Actor) *playerTotals {
+		if a.ID == "" {
+			// Source-less rows (environmental) belong to nobody; the
+			// unknown-owner pet row is keyed by "" and must not absorb them.
+			return nil
+		}
 		if row := rows[a.ID]; row != nil {
 			return row
 		}
@@ -103,8 +121,9 @@ func fight(in Input, doc document, p publishedFight, f model.Fight, roster []mod
 		return nil, nil, fmt.Errorf("browse: %w", err)
 	}
 	for id, value := range active {
-		if value.Present {
-			rows[id].active = value.V
+		// A run player outside the night roster has no row in this fight.
+		if row := rows[id]; row != nil && value.Present {
+			row.active = value.V
 		}
 	}
 	deaths, err := deathRows(in, doc, f, roster, index, rows, span)

@@ -11,41 +11,45 @@ import (
 func nightPartFight(id, role string, tenths int64) model.FightScore {
 	return model.FightScore{FightID: id, PlayerID: "a", Role: role, Tenths: model.Some(700), Parts: []model.Part{{Name: "output", Tenths: model.Some(tenths)}}}
 }
-func TestNightRolePartsWeightAndSplit(t *testing.T) {
+
+// The page's role is the score's elected role: boss-fight count first, then
+// all fights; kill/wipe and low-confidence weights never vote.
+func TestNightRolePartsUsesElectedRole(t *testing.T) {
 	c := config(t)
 	c.Scoring.Night.KillWeight = 2
 	c.Scoring.Night.WipeWeight = .5
 	c.Scoring.Confidence.ShortFightWeight = .25
 	fights := []model.Fight{{ID: "kill", Boss: true, Success: model.Some(1)}, {ID: "wipe", Boss: true, Success: model.Some(0)}, {ID: "trash"}, {ID: "unscored", Boss: true, Success: model.Some(1)}}
 	n := model.NightScore{PlayerID: "a", Fights: []model.FightScore{nightPartFight("kill", "tank", 700), nightPartFight("wipe", "healer", 400), nightPartFight("trash", "dps", 800), nightPartFight("unscored", "dps", 800)}}
-	n.Fights[0].Flags = []string{"lowConfidenceFight"}
 	n.Fights[3].Tenths = model.Opt{}
+	for _, flags := range [][]string{nil, {"lowConfidenceFight"}} {
+		n.Fights[0].Flags = flags
+		got, err := score.NightRoleParts(fights, n, c)
+		// Bosses tie 1/1/1; dps wins on all fights (2), whatever the weights.
+		if err != nil || got.Role != "dps" || got.Split || got.Parts["output"].Cmp(big.NewRat(80, 1)) != 0 {
+			t.Fatalf("elected role %+v %v", got, err)
+		}
+	}
+	n.Fights = n.Fights[:3]
+	n.Fights[2].Role = "tank"
 	got, err := score.NightRoleParts(fights, n, c)
-	if err != nil || got.Role != "dps" || got.Split {
-		t.Fatalf("fight weights %+v %v", got, err)
-	}
-	n.Fights[0].Flags = nil
-	got, err = score.NightRoleParts(fights, n, c)
 	if err != nil || got.Role != "tank" || got.Split {
-		t.Fatalf("kill weight %+v %v", got, err)
+		t.Fatalf("boss tie broken by all fights %+v %v", got, err)
 	}
-	n.Fights[0].Flags = []string{"lowConfidenceFight"}
-	n.Fights[2].Tenths = model.Opt{}
+	n.Fights = n.Fights[:2]
 	got, err = score.NightRoleParts(fights, n, c)
 	if err != nil || got.Role != "" || !got.Split || len(got.Parts) != 0 {
-		t.Fatalf("equal roles %+v %v", got, err)
+		t.Fatalf("complete tie %+v %v", got, err)
 	}
-	for i := range n.Fights {
-		n.Fights[i].Tenths = model.Opt{}
-	}
-	got, err = score.NightRoleParts(fights, n, c)
+	got, err = score.NightRoleParts(fights, model.NightScore{PlayerID: "a"}, c)
 	if err != nil || got.Role != "" || got.Split || len(got.Parts) != 0 {
-		t.Fatalf("no scored fights %+v %v", got, err)
+		t.Fatalf("no role rows %+v %v", got, err)
 	}
 }
 
-func TestNightRolePartsZeroWeightIsNoData(t *testing.T) {
-	// Load accepted JSON rather than mutating a detached public cfg view.
+// One source of truth: whatever role and tie the scorer elected, the page
+// summary reports the same, including zero-weight fights (which still vote).
+func TestNightRolePartsMatchesScoredRole(t *testing.T) {
 	c := tunedScoring(t, func(m map[string]any) {
 		m["night"].(map[string]any)["wipe_weight"] = 0
 	})
@@ -55,9 +59,9 @@ func TestNightRolePartsZeroWeightIsNoData(t *testing.T) {
 		healerKill bool
 		wantRole   string
 	}{
-		{name: "single_wipe_role", roles: []string{"tank"}},
+		{name: "single_wipe_role", roles: []string{"tank"}, wantRole: "tank"},
 		{name: "two_wipe_roles", roles: []string{"tank", "healer"}},
-		{name: "positive_role_ignores_zero", roles: []string{"tank", "healer"}, healerKill: true, wantRole: "healer"},
+		{name: "kill_and_zero_weight_wipe_tie", roles: []string{"tank", "healer"}, healerKill: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var fights []model.Fight
@@ -73,22 +77,43 @@ func TestNightRolePartsZeroWeightIsNoData(t *testing.T) {
 			if len(nights) != 1 || len(nights[0].Fights) != len(fights) {
 				t.Fatal("need the same player in every scored fight")
 			}
-			for _, fs := range nights[0].Fights {
-				if !fs.Tenths.Present {
-					t.Fatal("zero weight must not be confused with an unscored fight")
-				}
-			}
 			got, err := score.NightRoleParts(fights, nights[0], c)
-			if err != nil || got.Role != tc.wantRole || got.Split {
-				t.Fatalf("zero-weight roles are not leaders: role=%q split=%v error=%v", got.Role, got.Split, err)
-			}
-			if tc.wantRole == "" && len(got.Parts) != 0 {
-				t.Fatalf("no positive role weight must have no parts: %+v", got.Parts)
-			}
-			if tc.wantRole != "" && len(got.Parts) == 0 {
-				t.Fatal("positive role lost its measured parts")
+			varies := nights[0].UnrankedReason == "role varies"
+			if err != nil || got.Role != tc.wantRole || got.Split != varies || got.Split != (tc.wantRole == "") {
+				t.Fatalf("page role=%q split=%v; scored reason=%q error=%v", got.Role, got.Split, nights[0].UnrankedReason, err)
 			}
 		})
+	}
+}
+
+// Second-opinion probe: one boss as tank (with a second tank) and two trash
+// pulls as dps. The night is scored from the tank fight, so the page says tank
+// and its by-part table holds the tank fight's parts only.
+func TestNightRolePartsProbeTankBossDpsTrash(t *testing.T) {
+	c := config(t)
+	boss := fixture("tank", "tank", "dps")
+	boss.ID = "boss"
+	fights := []model.Fight{boss}
+	for i := 0; i < 2; i++ {
+		f := fixture("dps", "tank", "dps")
+		f.ID, f.Boss = "trash-"+string(rune('a'+i)), false
+		fights = append(fights, f)
+	}
+	a := boss.Players[0]
+	n := playerScore(t, score.Score(fights, nil, nil, c), a)
+	tankOnly := playerScore(t, score.Score(fights[:1], nil, nil, c), a)
+	if n.Tenths != tankOnly.Tenths || !n.Tenths.Present {
+		t.Fatalf("night not scored from the tank fight: %v vs %v", n.Tenths, tankOnly.Tenths)
+	}
+	got, err := score.NightRoleParts(fights, n, c)
+	want, werr := score.NightRoleParts(fights[:1], tankOnly, c)
+	if err != nil || werr != nil || got.Role != "tank" || got.Split || len(got.Parts) == 0 || len(got.Parts) != len(want.Parts) {
+		t.Fatalf("page summary %+v %v; tank-only %+v %v", got, err, want, werr)
+	}
+	for name, v := range want.Parts {
+		if got.Parts[name] == nil || got.Parts[name].Cmp(v) != 0 {
+			t.Fatalf("part %s from off-role fights: %v vs %v", name, got.Parts[name], v)
+		}
 	}
 }
 

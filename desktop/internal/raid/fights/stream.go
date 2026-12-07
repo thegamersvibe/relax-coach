@@ -40,8 +40,8 @@ var errChangedBetweenPasses = errors.New("fights: the log changed while it was b
 
 // Stream reads raw twice so that no fight outlives its own scoring. The first
 // pass indexes the log (no per-fight events, no timelines) and records each
-// run's final actor ownership. The second pass decodes again, projects every
-// fight with those final owners, and hands each detailed fight to each as soon
+// run's final actor ownership and boss-proven night membership. The second
+// pass projects every fight with those final facts, handing it to each as soon
 // as it ends; its events and timelines are dropped right after. The returned
 // Result equals Read's with DetailsFor, minus Fight.Events and Detail.Timelines.
 // An error from each stops the read and is returned unchanged.

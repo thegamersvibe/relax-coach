@@ -2,6 +2,7 @@ package browse
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"testing"
 
@@ -62,8 +63,15 @@ func TestPlayerRoleBossMajority(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				row := obj(t, pack.Parts[0].JSON)["players"].([]any)[0].(map[string]any)
-				if row["role"] != tc.want {
+				rows := obj(t, pack.Parts[0].JSON)["players"].([]any)
+				row := rows[0].(map[string]any)
+				if len(tc.bosses) == 0 {
+					// A raid night roster holds only boss participants: the
+					// boss-less player is no pack player at all.
+					if len(rows) != 1 || row["name"] != "Support-Two" {
+						t.Fatalf("format %d published a player without boss rows", version)
+					}
+				} else if row["role"] != tc.want {
 					t.Fatalf("format %d role = %v, want %v", version, row["role"], tc.want)
 				}
 				if _, emitted := row["roleVaries"]; emitted {
@@ -74,5 +82,27 @@ func TestPlayerRoleBossMajority(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The no-boss fallback of majorityRole stays reachable only through a
+// published night whose player has no boss rows; pin it directly.
+func TestMajorityRoleNoBossFallback(t *testing.T) {
+	fights := []publishedFight{{ID: "boss", Type: "boss"}, {ID: "t1", Type: "trash"}, {ID: "t2", Type: "trash"}, {ID: "t3", Type: "trash"}}
+	for _, tc := range []struct {
+		rows string
+		want any
+	}{
+		{`{"t1":{"Role":"healer"},"t2":{"Role":"dps"},"t3":{"Role":"healer"}}`, "healer"},
+		{`{"t1":{"Role":"healer"},"t2":{"Role":"dps"}}`, nil},
+		{`{"boss":{"Role":null},"t1":{"Role":"tank"}}`, nil},
+	} {
+		var p publishedPlayer
+		if err := json.Unmarshal([]byte(`{"Fights":`+tc.rows+`}`), &p); err != nil {
+			t.Fatal(err)
+		}
+		if got := majorityRole(p, fights); got != tc.want {
+			t.Fatalf("%s: role = %v, want %v", tc.rows, got, tc.want)
+		}
 	}
 }

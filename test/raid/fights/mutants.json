@@ -343,12 +343,6 @@
   },
   {
     "file": "desktop/internal/raid/fights/actors.go",
-    "old": "if e.Kind == model.Damage && creature(e.Dst.ID) && (player(e.Src.ID) || f.Owners[e.Src.ID] != \"\") {",
-    "new": "if e.Kind == model.Damage && creature(e.Dst.ID) {",
-    "killed_by": "TestBossCandidateNeedsPlayerDamage"
-  },
-  {
-    "file": "desktop/internal/raid/fights/actors.go",
     "old": "if len(parts) < 7 {",
     "new": "if len(parts) < 6 {",
     "killed_by": "TestSelectorRejectsTruncatedGUID"
@@ -478,12 +472,6 @@
     "old": "e.TimeMs-encounterEndMs > p.TailMs",
     "new": "false",
     "killed_by": "TestReadClosesFightsWhileDecoding"
-  },
-  {
-    "file": "desktop/internal/raid/fights/actors.go",
-    "old": "if !maps.Equal(old, f.Owners) {",
-    "new": "if !maps.Equal(old, f.Owners) && false {",
-    "killed_by": "TestLateOwnershipAcrossClosedFights"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
@@ -922,5 +910,83 @@
     "old": "!slices.Contains(p.TankCapableSpecs, spec)",
     "new": "!slices.Contains(p.PrimaryTankSpecs, spec)",
     "killed_by": "TestTankSpecGatePerFight"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "if e.Kind == model.Damage && creature(e.Dst.ID) && (participants[e.Src.ID] || participants[f.Owners[e.Src.ID]]) {",
+    "new": "if e.Kind == model.Damage && creature(e.Dst.ID) {",
+    "killed_by": "TestBossCandidateNeedsPlayerDamage"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "if !maps.Equal(old, f.Owners) || !slices.EqualFunc(oldPlayers, f.Players, func(a, b model.Actor) bool { return a.ID == b.ID }) {",
+    "new": "if (!maps.Equal(old, f.Owners) || !slices.EqualFunc(oldPlayers, f.Players, func(a, b model.Actor) bool { return a.ID == b.ID })) && false {",
+    "killed_by": "TestLateOwnershipAcrossClosedFights"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "if s.nightMembers == nil {",
+    "new": "if s.nightMembers == nil || true {",
+    "killed_by": "TestNightParticipantsFollowBossEvidence"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "if f.Boss {",
+    "new": "if f.Boss || !f.Boss {",
+    "killed_by": "TestNightParticipantsFollowBossEvidence"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "if s.nightMembers[id] {",
+    "new": "if s.nightMembers[id] || player(id) {",
+    "killed_by": "TestNightParticipantsFollowBossEvidence"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "present[owner] = true",
+    "new": "delete(present, owner)",
+    "killed_by": "TestNightParticipantsFollowBossEvidence"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "|| !slices.EqualFunc(oldPlayers, f.Players, func(a, b model.Actor) bool { return a.ID == b.ID })",
+    "new": "|| (!slices.EqualFunc(oldPlayers, f.Players, func(a, b model.Actor) bool { return a.ID == b.ID }) && false)",
+    "killed_by": "TestNightParticipantsFollowBossEvidence"
+  },
+  {
+    "file": "desktop/internal/raid/fights/stream.go",
+    "old": "return s.actors[n]",
+    "new": "return live",
+    "killed_by": "TestNightParticipantsFollowBossEvidence"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "(participants[e.Src.ID] || participants[f.Owners[e.Src.ID]])",
+    "new": "(player(e.Src.ID) || f.Owners[e.Src.ID] != \"\")",
+    "killed_by": "TestOutsiderHitCannotChangeBossUnitsOrRoles"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "if s.nightMembers == nil {",
+    "new": "if s.nightMembers == nil && false {",
+    "killed_by": "TestNonRaidRunsKeepEveryTouchedPlayer"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "participants[owner] = true",
+    "new": "_ = owner",
+    "killed_by": "TestNonRaidRunsKeepEveryTouchedPlayer"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "if player(c.PlayerID) {",
+    "new": "if false && player(c.PlayerID) {",
+    "killed_by": "TestNonRaidRunsKeepEveryTouchedPlayer"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "\t\t\tif player(id) {\n\t\t\t\tparticipants[id] = true\n",
+    "new": "\t\t\tif false && player(id) {\n\t\t\t\tparticipants[id] = true\n",
+    "killed_by": "TestNonRaidRunsKeepEveryTouchedPlayer"
   }
 ]

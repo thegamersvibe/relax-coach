@@ -198,13 +198,6 @@
   },
   {
     "file": "desktop/internal/raid/cfg/validate.go",
-    "old": "!oneOf(part, \"output\", \"activity\", \"mechanics\", \"utility\", \"preparation\")",
-    "new": "false",
-    "killed_by": "TestReviewSurvivorCases",
-    "reviewer_hand_index": 24
-  },
-  {
-    "file": "desktop/internal/raid/cfg/validate.go",
     "old": "if !same(total, 100) {",
     "new": "if false {",
     "killed_by": "TestReviewSurvivorCases",
@@ -1253,5 +1246,48 @@
     "new": "key == \"min_entries\"",
     "killed_by": "TestForeverSnapshotThresholdAnyCase",
     "rule": "Forever N3: case_variant_threshold_generic_error"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "!oneOf(part, \"output\", \"activity\", \"mechanics\", \"utility\", \"preparation\") || len(weights) == 0",
+    "new": "false || len(weights) == 0",
+    "killed_by": "TestReviewSurvivorCases",
+    "reviewer_hand_index": 24
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "if len(s.CoreParts[role]) == 0 {",
+    "new": "if false && len(s.CoreParts[role]) == 0 {",
+    "killed_by": "TestCorePartsConfig"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "!oneOf(role, \"dps\", \"healer\", \"tank\") || !stringsUnique(parts)",
+    "new": "!stringsUnique(parts)",
+    "killed_by": "TestCorePartsConfig"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "!oneOf(role, \"dps\", \"healer\", \"tank\") || !stringsUnique(parts)",
+    "new": "!oneOf(role, \"dps\", \"healer\", \"tank\")",
+    "killed_by": "TestCorePartsConfig"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "if !oneOf(part, \"output\", \"activity\", \"mechanics\", \"utility\", \"preparation\") {",
+    "new": "if false && !oneOf(part, \"output\", \"activity\", \"mechanics\", \"utility\", \"preparation\") {",
+    "killed_by": "TestCorePartsConfig"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/copy.go",
+    "old": "s.CoreParts = maps.Clone(s.CoreParts)",
+    "new": "",
+    "killed_by": "TestCorePartsSnapshot"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/copy.go",
+    "old": "s.CoreParts[role] = slices.Clone(parts)",
+    "new": "s.CoreParts[role] = parts",
+    "killed_by": "TestCorePartsSnapshot"
   }
 ]

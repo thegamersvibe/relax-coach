@@ -12,14 +12,22 @@ import (
 )
 
 var (
-	tankSpecPlayer = modeltest.Player("Alia-Stone-PvP-EU")
-	tankSpecOther  = modeltest.Player("Bram-Oak-Hill-PvP-EU")
+	tankSpecPlayer = tankSpecMember("Alia-Stone-PvP-EU")
+	tankSpecOther  = tankSpecMember("Bram-Oak-Hill-PvP-EU")
 	tankSpecGiant  = func() model.Actor {
 		a := modeltest.Creature("Invented Granite Keeper", 81)
 		a.Flags = 0x40 // REACTION_HOSTILE
 		return a
 	}()
 )
+
+// Raid nights admit only group members (#102); both fixture players carry
+// party/raid flags, like the fights package fixtures.
+func tankSpecMember(name string) model.Actor {
+	a := modeltest.Player(name)
+	a.Flags = 0x514
+	return a
+}
 
 // One fight where the player deals damage and takes `share` of 100 landed
 // hostile melee; talents, when present, are that fight's own snapshot.

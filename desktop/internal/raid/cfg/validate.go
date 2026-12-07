@@ -48,6 +48,21 @@ func (s Scoring) validate() error {
 			seen[id] = true
 		}
 	}
+	for _, role := range []string{"dps", "healer", "tank"} {
+		if len(s.CoreParts[role]) == 0 {
+			return fmt.Errorf("core_parts.%s: needs at least one part", role)
+		}
+	}
+	for role, parts := range s.CoreParts {
+		if !oneOf(role, "dps", "healer", "tank") || !stringsUnique(parts) {
+			return fmt.Errorf("core_parts.%s: invalid role or duplicate parts", role)
+		}
+		for _, part := range parts {
+			if !oneOf(part, "output", "activity", "mechanics", "utility", "preparation") {
+				return fmt.Errorf("core_parts.%s: unknown part", role)
+			}
+		}
+	}
 	for role, w := range map[string]PartWeights{"dps": s.Weights.DPS, "healer": s.Weights.Healer, "tank": s.Weights.Tank} {
 		if err := checkFields("weights."+role+".",
 			fieldCheck{"output", !scoreValue(w.Output)}, fieldCheck{"activity", !scoreValue(w.Activity)},

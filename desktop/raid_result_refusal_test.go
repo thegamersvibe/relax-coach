@@ -22,6 +22,7 @@ func raidPublicationRefusalLog(mode string) []byte {
 	}
 	fixture.Write(&raw, at, 3, "ZONE_CHANGE", fixture.Number(99), fixture.Text("Training Instance"), fixture.Number(1))
 	fixture.Write(&raw, at, 3, "ENCOUNTER_START", fixture.Number(id), fixture.Text("Training Colossus"), fixture.Number(1), fixture.Number(10), fixture.Number(99))
+	fixture.Write(&raw, at.Add(time.Second), 3, "SPELL_CAST_SUCCESS", raidFixtureMemberCast()...)
 	duration, outcome := fixture.Number(60000), fixture.Number(1)
 	if mode == "duration" {
 		duration = fixture.Text("nil")

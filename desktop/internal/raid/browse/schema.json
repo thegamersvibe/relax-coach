@@ -1,4 +1,40 @@
 {
+  "gearLimits": {
+    "kind": "object",
+    "fields": {
+      "talents": {
+        "kind": "integer",
+        "max": 200
+      },
+      "gear": {
+        "kind": "integer",
+        "max": 40
+      },
+      "slots": {
+        "kind": "integer",
+        "max": 40
+      },
+      "itemId": {
+        "kind": "integer",
+        "max": 1000000
+      },
+      "itemLevel": {
+        "kind": "integer",
+        "max": 1000
+      }
+    }
+  },
+  "positionsLimits": {
+    "kind": "object",
+    "fields": {
+      "pets": { "kind": "integer", "max": 200 },
+      "bosses": { "kind": "integer", "max": 30 },
+      "enemies": { "kind": "integer", "max": 30 },
+      "deaths": { "kind": "integer", "max": 2000 },
+      "steps": { "kind": "integer", "min": 1, "max": 1048576 },
+      "points": { "kind": "integer", "max": 1048576 }
+    }
+  },
   "integer": {
     "kind": "integer"
   },

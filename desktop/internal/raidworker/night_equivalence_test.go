@@ -28,9 +28,11 @@ func TestTrimEquivalenceRefusesLostLateOwnership(t *testing.T) {
 		raw = append(raw, line...)
 	}
 	runs, err := Analyze(context.Background(), bytes.NewReader(raw), rules(t))
-	if err != nil || len(runs) != 1 || runs[0].CoverageSum != 17 {
+	if err != nil || len(runs) != 1 || runs[0].CoverageSum != 23 {
 		t.Fatal("late-owner fixture invalid", err)
 	}
+	// With optional coverage detail reader-gated, the first canonical
+	// difference is again fight coverage; the scoring refusal is unchanged.
 	trimmed, actual := trimAndAnalyze(t, raw, runs[0])
 	if actual.CoverageSum != 0 {
 		t.Fatal("fixture does not force a scoring difference")

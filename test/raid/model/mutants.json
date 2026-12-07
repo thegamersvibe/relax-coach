@@ -228,12 +228,6 @@
     "killed_by": "TestPartBuildersPinned"
   },
   {
-    "file": "desktop/internal/raid/model/model.go",
-    "old": "\tBaselineEntries Opt    // sample count only when an external cell applied\n}",
-    "new": "\tBaselineEntries Opt    // sample count only when an external cell applied\n\tUnexpected int\n}",
-    "killed_by": "TestPartFieldsPinned"
-  },
-  {
     "file": "desktop/internal/raid/model/death_values.go",
     "old": "\"avoidable ability\"",
     "new": "\"avoidable ability changed\"",
@@ -322,5 +316,23 @@
     "old": "else if count == most {",
     "new": "else if count < most {",
     "killed_by": "TestRoleMajorityBossPrecedence"
+  },
+  {
+    "file": "desktop/internal/raid/model/model.go",
+    "old": "\tNotBuilt        bool   // no configured measures; excluded from the role weight total\n}",
+    "new": "\tNotBuilt        bool   // no configured measures; excluded from the role weight total\n\tUnexpected int\n}",
+    "killed_by": "TestPartFieldsPinned"
+  },
+  {
+    "file": "desktop/internal/raid/model/score_metadata.go",
+    "old": "func KnownUnrankedReason(s string) bool { return slices.Contains(UnrankedReasons(), s) }",
+    "new": "func KnownUnrankedReason(s string) bool { return s != \"\" }",
+    "killed_by": "TestUnrankedReasonsClosedList"
+  },
+  {
+    "file": "desktop/internal/raid/model/score_metadata.go",
+    "old": "out = append(out, CorePartReason(part))",
+    "new": "out = append(out, part)",
+    "killed_by": "TestUnrankedReasonsClosedList"
   }
 ]

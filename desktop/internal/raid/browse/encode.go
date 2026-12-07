@@ -46,8 +46,10 @@ type publishedFight struct {
 	Partial        bool
 }
 type publishedPlayer struct {
-	Class  *string
-	Fights map[string]struct {
+	Class         *string
+	ExcludedParts []string
+	Night         struct{ UnrankedReason string }
+	Fights        map[string]struct {
 		SpecID, Role *string
 		Parts        struct {
 			Output *struct {
@@ -117,14 +119,15 @@ func encode(in Input, bounds budgets, extras ...registeredExtra) (Pack, error) {
 	if err != nil {
 		return Pack{}, err
 	}
-	roster := append([]model.Actor{}, in.Result.Roster...)
+	roster := in.Result.NightRoster()
 	sort.Slice(roster, func(i, j int) bool { return roster[i].Name < roster[j].Name })
 	index := map[string]int{}
 	players := []any{}
 	for i, p := range roster {
 		index[p.ID] = i
 		row := doc.Players[p.Name]
-		players = append(players, object{"name": p.Name, "class": ptr(row.Class), "role": majorityRole(row, doc.Fights), "spec": consensus(row, true)})
+		player := object{"name": p.Name, "class": ptr(row.Class), "role": majorityRole(row, doc.Fights), "spec": consensus(row, true)}
+		players = append(players, player)
 	}
 	byID := map[string]model.Fight{}
 	for _, f := range in.Result.Fights {
@@ -211,6 +214,11 @@ func encode(in Input, bounds budgets, extras ...registeredExtra) (Pack, error) {
 	}
 	if version == 2 && in.IncludeSpecs {
 		if err := appendNightSpecs(b, doc, roster); err != nil {
+			return Pack{}, err
+		}
+	}
+	if in.IncludeCoverageDetail {
+		if err := appendCoverageDetail(b, in.Result.Scores, roster); err != nil {
 			return Pack{}, err
 		}
 	}
