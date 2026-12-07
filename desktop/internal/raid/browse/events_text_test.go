@@ -1,6 +1,7 @@
 package browse
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -12,6 +13,9 @@ import (
 // checks damage/heal names) omits that fight's events with an invalidText
 // note; the other fights' parts are still written and Write never fails.
 func TestEventBadTextOmitsOnlyThatFight(t *testing.T) {
+	if !slices.Contains(EventOmitReasons, "invalidText") {
+		t.Fatalf("invalidText not in the closed reason list %v", EventOmitReasons)
+	}
 	night, good := rowsFight("a", false, 3)
 	p := night.Players[0]
 	mob := mt.Creature("Practice Dummy", 50)
@@ -25,6 +29,10 @@ func TestEventBadTextOmitsOnlyThatFight(t *testing.T) {
 		"unit name":  bad("c", mt.At(1050).Src(model.Actor{ID: "Creature-0-0-0-0-77-0001", Name: "Bad\xffName", Flags: 0xa48}).Dst(p).Spell(900101, "Practice Cast").Aura(model.AuraApplied, "DEBUFF").Build()),
 		"miss word":  bad("d", mt.At(1050).Src(p).Dst(mob).Spell(900102, "Practice Swipe").Miss("DO\xffDGE").Build()),
 		"long spell": bad("e", mt.At(1050).Src(p).Dst(mob).Spell(900103, strings.Repeat("x", 257)).Aura(model.AuraApplied, "BUFF").Build()),
+		// Over 256 UTF-16 units is valid UTF-8 the canonical encoder accepts, so
+		// only the explicit text check notes these.
+		"long unit": bad("g", mt.At(1050).Src(model.Actor{ID: "Creature-0-0-0-0-77-0002", Name: strings.Repeat("y", 257), Flags: 0xa48}).Dst(p).Spell(900105, "Practice Cast").Aura(model.AuraApplied, "DEBUFF").Build()),
+		"long miss": bad("h", mt.At(1050).Src(p).Dst(mob).Spell(900106, "Practice Swipe").Miss(strings.Repeat("Z", 257)).Build()),
 	} {
 		objects, err := (Events{}).Write(night, []model.Fight{good, f})
 		if err != nil {
