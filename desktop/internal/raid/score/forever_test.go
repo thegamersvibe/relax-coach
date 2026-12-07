@@ -330,3 +330,27 @@ func TestForeverHealerAbsorbsExcludedRoleIncluded(t *testing.T) {
 		}
 	}
 }
+
+// Review nit 1: a shield line without a logged amount adds nothing to
+// compared_absorbs_excluded, whatever its V holds. browse skips such a line the
+// same way (TestAbsorbsMissingAmountSkipped), so the two never disagree.
+func TestForeverAbsorbEvidenceIgnoresAbsentAmount(t *testing.T) {
+	c := foreverConfig(t)
+	f, p, _, target, boss := absorbsExternalFixture()
+	absent := mt.At(121200).Src(boss).Dst(target).Absorb(p, 17, 0).Build()
+	absent.Amount = model.Opt{Present: false, V: 37}
+	f.Events = append(f.Events, absent)
+	saw := false
+	for _, n := range absorbEvidenceScore([]model.Fight{f}, c) {
+		if n.PlayerID != p.ID {
+			continue
+		}
+		saw = true
+		if got := part(t, n, "output").Evidence.Counts["compared_absorbs_excluded"]; got != 3500 {
+			t.Fatalf("absent amount counted: compared_absorbs_excluded=%d, want 3500", got)
+		}
+	}
+	if !saw {
+		t.Fatal("shield caster missing from the night")
+	}
+}

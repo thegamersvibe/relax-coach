@@ -1719,5 +1719,12 @@
     "new": "func (n *Night) IncludeAbsorbEvidence(on bool) {}",
     "killed_by": "TestForeverHealerAbsorbsExcludedRoleIncluded",
     "rule": "12c r1: absorb evidence switch cannot be turned on"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "root(e.Caster.ID) == id && e.Amount.Present {",
+    "new": "root(e.Caster.ID) == id {",
+    "killed_by": "TestForeverAbsorbEvidenceIgnoresAbsentAmount",
+    "rule": "review nit 1: absorb evidence counts a line without a logged amount"
   }
 ]
