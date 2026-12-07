@@ -108,12 +108,15 @@ pack fixtures, only when intended, from `desktop`:
 go test ./internal/raid/browse -run '^TestSchemaPackFixtures$' -update-browse-schema-fixtures
 ```
 
-The snapshot is pinned to site main `499355f3e4469b38c705b15120804de43b05718c`
-(the squash merge of site #14), which contains the gear reader (#15), its
-optional `truncated` flag (#20), and the positions (#13) and auras (#14) readers.
-Later site main adds reader fields for the 1.9.4 identity/coverage extension
-(site #22) to the base browse schema; the app mirror does not carry them yet,
-so the pin stays before that change. The pinned commit carries the gear,
+The snapshot is pinned to site main `e4ed214f94e8914ed3ebf10944c7df2438224637`
+(the squash merge of site #27), which contains the gear reader (#15), its
+optional `truncated` flag (#20), the positions (#13) and auras (#14) readers,
+the readers for the 1.9.4 identity/coverage fields (#22), realm-qualified card
+links (#21) and the optional `fightTimeMs` (#27). Those later PRs add only
+optional base fields, none of which `schema.json` carries: `specs`,
+`excludedParts`, `unrankedReason` and `roleVaries` on browse players, `spec` on
+fight players and `fightTimeMs` on browse fights. They are listed in
+`siteFieldsBeyondMirror`. The pinned commit carries the gear,
 positions and auras count projections; `siteExtraProjections` lists them, and a
 listed root is compared exactly once its writer's mirror is in `schema.json`
 (skipped and logged before then). Any other site root must match the encoder.

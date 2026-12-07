@@ -48,7 +48,7 @@ func loadSiteSnapshot(path string) (siteSnapshot, error) {
 	if err := d.Decode(&snapshot); err != nil {
 		return snapshot, err
 	}
-	if snapshot.SourceCommit != "499355f3e4469b38c705b15120804de43b05718c" || snapshot.ZodVersion == "" || len(snapshot.SourceSHA256) < 4 || len(snapshot.Rules) == 0 {
+	if snapshot.SourceCommit != "e4ed214f94e8914ed3ebf10944c7df2438224637" || snapshot.ZodVersion == "" || len(snapshot.SourceSHA256) < 4 || len(snapshot.Rules) == 0 {
 		return snapshot, fmt.Errorf("missing or unexpected site snapshot provenance")
 	}
 	return snapshot, nil
@@ -169,7 +169,14 @@ const siteFieldNotEmitted = "not emitted by the writer"
 // gate whose gate-on encode adds the key (it is appended after validateWire),
 // or siteFieldNotEmitted. The mirror comparison skips exactly these site
 // fields; every other site field must match the encoder.
-var siteFieldsBeyondMirror = map[string]string{}
+var siteFieldsBeyondMirror = map[string]string{
+	"browse.fights[].fightTimeMs":     siteFieldNotEmitted, // site #27
+	"browse.players[].roleVaries":     siteFieldNotEmitted, // site #22
+	"browse.players[].specs":          "IncludeSpecs",      // site #22
+	"fight.players[].spec":            "IncludeSpecs",      // site #22
+	"browse.players[].excludedParts":  "IncludeCoverageDetail",
+	"browse.players[].unrankedReason": "IncludeCoverageDetail",
+}
 
 // siteMirrorProblems compares the site snapshot with the encoder mirror. On
 // the app side it ignores exactly the declared paths (validated entries of
@@ -447,7 +454,7 @@ func TestSiteSnapshotNumericChecker(t *testing.T) {
 			}
 		})
 	}
-	if count != 65 {
-		t.Fatalf("base numeric snapshot inventory = %d, want 65", count)
+	if count != 66 {
+		t.Fatalf("base numeric snapshot inventory = %d, want 66", count)
 	}
 }
