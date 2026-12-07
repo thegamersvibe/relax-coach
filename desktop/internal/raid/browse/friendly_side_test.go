@@ -289,3 +289,121 @@ func TestNpcIDReadsVehicles(t *testing.T) {
 		t.Fatalf("a Vehicle- Gyth must still split the encounter: %+v", segs)
 	}
 }
+
+// The unknown-owner pet credit reads friendlySide's per-unit decision. A
+// side-switching creature logs its friendly events with TYPE_PET (0x1118),
+// so fights.Build lists it in Unowned; with hostile NPC evidence (0xa48:
+// TYPE_NPC, no pet or guardian type bits, no 0x10) in the fight it is an
+// enemy and never an unknown-owner pet, whichever flag comes first. Controls
+// keep the existing rule: an unowned unit with pet or guardian type bits (or
+// a Pet- GUID) and no hostile NPC evidence is credited to the unknown-owner
+// row, a friendly one (0x10 and group affiliation on every event) also takes
+// its enemy hits there, and a hostile guardian (0x2a48) stays an enemy for
+// Done and Taken. Damage Taken is the same as before the rule in every case.
+// Built through fights.Build.
+func TestUnknownOwnerCreditFollowsSide(t *testing.T) {
+	p := mt.Player("Sample-One")
+	p.Flags = 0x511
+	creature := mt.Creature("Synthetic Switcher", 46)
+	vehicle := creature
+	vehicle.ID = "Vehicle" + strings.TrimPrefix(creature.ID, "Creature")
+	stray := mt.Pet("Synthetic Switcher", p)
+	stray.OwnerID = ""
+	target := withFlags(mt.Creature("Synthetic Target", 47), 0xa48)
+	// switcher: the unit hits the target with its friendly flags; the player
+	// hits it and it hits the player with its hostile flags.
+	switcher := func(u model.Actor, friendly, hostile uint32, friendlyFirst bool) []model.Event {
+		ally := mt.At(11000).Src(withFlags(u, friendly)).Dst(target).Damage(40, -1).Build()
+		es := []model.Event{
+			mt.At(11200).Src(p).Dst(withFlags(u, hostile)).Damage(100, -1).Build(),
+			mt.At(11500).Src(withFlags(u, hostile)).Dst(p).Damage(30, -1).Build(),
+		}
+		if friendlyFirst {
+			es = append([]model.Event{ally}, es...)
+		} else {
+			ally.TimeMs = 11800
+			es = append(es, ally)
+		}
+		return append(es, mt.At(12000).Src(p).Dst(target).Damage(10, -1).Build())
+	}
+	// control: the unit hits the target with flags a; the target hits it
+	// with flags b.
+	control := func(a, b uint32) []model.Event {
+		return []model.Event{
+			mt.At(11000).Src(withFlags(creature, a)).Dst(target).Damage(40, -1).Build(),
+			mt.At(11200).Src(target).Dst(withFlags(creature, b)).Damage(12, -1).Build(),
+			mt.At(11500).Src(target).Dst(p).Damage(30, -1).Build(),
+			mt.At(12000).Src(p).Dst(target).Damage(10, -1).Build(),
+		}
+	}
+	hostileGuardian := []model.Event{
+		mt.At(11000).Src(p).Dst(withFlags(creature, 0x2a48)).Damage(100, -1).Build(),
+		mt.At(11200).Src(withFlags(creature, 0x2a48)).Dst(p).Damage(30, -1).Build(),
+		mt.At(11500).Src(withFlags(creature, 0x2a48)).Dst(target).Damage(5, -1).Build(),
+		mt.At(12000).Src(p).Dst(target).Damage(10, -1).Build(),
+	}
+	type totals = map[string]int64
+	for _, tc := range []struct {
+		name          string
+		unit          model.Actor
+		events        []model.Event
+		damage, taken totals
+		enemy         bool // the unit has an enemy row
+	}{
+		{"friendly pet-type first, then hostile NPC", creature, switcher(creature, 0x1118, 0xa48, true), totals{p.ID: 110}, totals{p.ID: 30}, true},
+		{"hostile NPC first, then friendly pet-type", creature, switcher(creature, 0x1118, 0xa48, false), totals{p.ID: 110}, totals{p.ID: 30}, true},
+		{"Vehicle- switcher", vehicle, switcher(vehicle, 0x1118, 0xa48, true), totals{p.ID: 110}, totals{p.ID: 30}, true},
+		{"pet-type with zero-flag events: no NPC evidence", creature, switcher(creature, 0x1118, 0, true), totals{p.ID: 110, "": 40}, totals{p.ID: 30}, true},
+		{"Pet- GUID is never an NPC", stray, switcher(stray, 0x1118, 0xa48, true), totals{p.ID: 110, "": 40}, totals{p.ID: 30}, false},
+		{"unowned friendly pet with group flags", creature, control(0x1114, 0x1114), totals{p.ID: 10, "": 40}, totals{p.ID: 30, "": 12}, false},
+		{"unowned friendly guardian with group flags", creature, control(0x2114, 0x2114), totals{p.ID: 10, "": 40}, totals{p.ID: 30, "": 12}, false},
+		{"unowned hostile pet-type beside the NPC bit", creature, control(0x1a48, 0x1a48), totals{p.ID: 10, "": 40}, totals{p.ID: 30}, true},
+		{"hostile pet-type and a friendly NPC event", creature, control(0x1248, 0xa18), totals{p.ID: 10, "": 40}, totals{p.ID: 30}, true},
+		{"hostile guardian stays an enemy", creature, hostileGuardian, totals{p.ID: 110, "": 5}, totals{p.ID: 30}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			in, _ := summonInput(t, tc.events)
+			f := in.Result.Fights[0]
+			if len(f.Unowned) != 1 || f.Unowned[0] != tc.unit.ID || f.Owners[tc.unit.ID] != "" {
+				t.Fatalf("premise: fights.Build lists the unit as an unowned pet: Unowned=%v Owners=%v", f.Unowned, f.Owners)
+			}
+			s := Segments(f)[0]
+			if !equalTotals(s.Damage, tc.damage) || !equalTotals(s.Taken, tc.taken) {
+				t.Fatalf("Segments damage %v (want %v) taken %v (want %v)", s.Damage, tc.damage, s.Taken, tc.taken)
+			}
+			b, slice := parsedFight(t, in)
+			rows := rowsByPlayer(t, slice)
+			if row := rows[float64(0)]; row["damage"] != float64(tc.damage[p.ID]) || row["damageTaken"] != float64(tc.taken[p.ID]) {
+				t.Fatalf("slice player row: %v / %v", row["damage"], row["damageTaken"])
+			}
+			unknown, want := rows[nil], tc.damage[""] != 0 || tc.taken[""] != 0
+			if (unknown != nil) != want {
+				t.Fatalf("unknown-owner row present=%v, want %v: %v", unknown != nil, want, slice["players"])
+			}
+			if unknown != nil && (unknown["damage"] != float64(tc.damage[""]) || unknown["damageTaken"] != float64(tc.taken[""])) {
+				t.Fatalf("unknown-owner row: %v / %v", unknown["damage"], unknown["damageTaken"])
+			}
+			summary := b["fights"].([]any)[0].(map[string]any)
+			if summary["damage"] != float64(tc.damage[p.ID]+tc.damage[""]) || summary["damageTaken"] != float64(tc.taken[p.ID]+tc.taken[""]) {
+				t.Fatalf("summary %v / %v", summary["damage"], summary["damageTaken"])
+			}
+			if got := enemyRow(t, slice, tc.unit.Name) != nil; got != tc.enemy {
+				t.Fatalf("enemy row for the unit present=%v, want %v: %v", got, tc.enemy, slice["enemies"])
+			}
+		})
+	}
+}
+
+func equalTotals(got, want map[string]int64) bool {
+	for k, v := range got {
+		if v != want[k] {
+			return false
+		}
+	}
+	for k, v := range want {
+		if got[k] != v {
+			return false
+		}
+	}
+	return true
+}

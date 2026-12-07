@@ -73,6 +73,15 @@ night writer; scoring itself is always enabled.
   Everything else is an enemy, including a hostile NPC pet or guardian with no
   player owner: player hits on it are Damage Done, its hits on players are
   Damage Taken, and it is an enemy row. Enemy rows use the same decision.
+- The unknown-owner pet row (an unowned pet or guardian by type bits, or a
+  `Pet-` GUID with no resolved owner) reads the same per-unit decision: a
+  `Creature-`/`Vehicle-` unit with hostile NPC evidence in the fight (an event
+  with TYPE_NPC 0x800, no pet or guardian type bits and no 0x10, as in the
+  auras rule) is never an unknown-owner pet, unless its owner resolves to a
+  fight player there. A side-switching creature whose friendly events carried
+  TYPE_PET (0x1118) is listed unowned by `fights.Build`, yet its damage is
+  credited to nobody. Units without such evidence (friendly unowned pets,
+  hostile guardians) keep the unknown-owner row as before.
 - Damage Done never counts damage to a friendly target: self-hits and hits on
   own pets, other players or escorts are left out.
 - Damage Taken counts damage from non-friendly sources only; environmental

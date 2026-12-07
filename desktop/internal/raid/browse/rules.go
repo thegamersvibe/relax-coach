@@ -66,9 +66,26 @@ func credits(e model.Event, credit func(model.Actor) *playerTotals, friendly fun
 	return nil, taken
 }
 
+// unitSide is a unit's side in a fight, as friendlySide decides it.
+type unitSide uint8
+
+const (
+	sideEnemy unitSide = iota
+	sideFriendly
+	// sideHostileNPC is an enemy on hostile NPC evidence: never friendly and
+	// never credited to the unknown-owner pet row.
+	sideHostileNPC
+)
+
+// sideOf reads friendlySide's per-unit decision.
+type sideOf func(model.Actor) unitSide
+
+func (s sideOf) friendly(a model.Actor) bool { return s(a) == sideFriendly }
+
 // friendlySide is the ONE decision point for a unit's side in a fight, decided
 // once per unit (never per event: a mind-controlled creature flips its flags
-// mid-fight). A unit is friendly when it is
+// mid-fight). The totals, the enemy rows and the unknown-owner pet credit
+// (creditFunc) all read it. A unit is friendly when it is
 //   - a fight player (the night roster in a raid night), or
 //   - a pet or guardian whose owner resolves to a fight player from THIS
 //     fight's own ownership evidence (advanced-log owner, the actor's owner,
@@ -80,8 +97,12 @@ func credits(e model.Event, credit func(model.Actor) *playerTotals, friendly fun
 //
 // Everything else, including a hostile NPC pet or guardian that the type bits
 // alone would list as an unowned pet, is an enemy; a source-less row
-// (environmental damage) is not friendly.
-func friendlySide(f model.Fight) func(model.Actor) bool {
+// (environmental damage) is not friendly. An enemy Creature-/Vehicle- unit
+// with hostile NPC evidence on any of its events in the fight (TYPE_NPC, no
+// pet or guardian type bits, no 0x10, as in #87) is sideHostileNPC: a
+// side-switching creature whose friendly events carried TYPE_PET sits in
+// f.Unowned, yet it is never an unknown-owner pet.
+func friendlySide(f model.Fight) sideOf {
 	players := map[string]bool{}
 	for _, a := range f.Players {
 		players[a.ID] = true
@@ -92,7 +113,7 @@ func friendlySide(f model.Fight) func(model.Actor) bool {
 			links[id], rank[id] = owner, r
 		}
 	}
-	seen, unfriendly := map[string]bool{}, map[string]bool{}
+	seen, unfriendly, npc := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, e := range f.Events {
 		if e.Kind == model.CombatantInfo {
 			continue
@@ -104,6 +125,9 @@ func friendlySide(f model.Fight) func(model.Actor) bool {
 			seen[a.ID] = true
 			if a.Flags&0x10 == 0 {
 				unfriendly[a.ID] = true
+				if a.Flags>>11&1 == 1 && a.Flags>>12&3 == 0 && (strings.HasPrefix(a.ID, "Creature-") || strings.HasPrefix(a.ID, "Vehicle-")) {
+					npc[a.ID] = true
+				}
 			}
 			link(a.ID, a.OwnerID, 2)
 		}
@@ -122,11 +146,21 @@ func friendlySide(f model.Fight) func(model.Actor) bool {
 		}
 		return false
 	}
-	side := map[string]bool{}
+	side := map[string]unitSide{}
 	for id := range seen {
-		side[id] = owned(id) || !unfriendly[id]
+		switch {
+		case owned(id) || !unfriendly[id]:
+			side[id] = sideFriendly
+		case npc[id]:
+			side[id] = sideHostileNPC
+		}
 	}
-	return func(a model.Actor) bool { return players[a.ID] || side[a.ID] }
+	return func(a model.Actor) unitSide {
+		if players[a.ID] {
+			return sideFriendly
+		}
+		return side[a.ID]
+	}
 }
 
 // deathLines returns the event indexes of the death lines that cut a kill:
@@ -259,12 +293,13 @@ func Segments(f model.Fight) []Segment {
 	for _, id := range f.Unowned {
 		unowned[id] = true
 	}
-	credit := creditFunc(f, rows, unowned, func() *playerTotals {
+	side := friendlySide(f)
+	credit := creditFunc(f, rows, unowned, side, func() *playerTotals {
 		row := newPlayer(nil, 0)
 		ids[row] = ""
 		return row
 	})
-	friendly := friendlySide(f)
+	friendly := side.friendly
 	cuts := deathLines(f)
 	end := measuredEnd(f)
 	segments := []Segment{}
@@ -318,8 +353,11 @@ func Segments(f model.Fight) []Segment {
 }
 
 // creditFunc resolves an actor to its player row: the player, an owned pet's
-// owner, or the shared unknown-owner pet row (made on first use).
-func creditFunc(f model.Fight, rows map[string]*playerTotals, unowned map[string]bool, unknown func() *playerTotals) func(model.Actor) *playerTotals {
+// owner, or the shared unknown-owner pet row (made on first use) for an
+// unowned pet or guardian (type bits, f.Unowned) or a Pet- GUID. Whether a
+// unit may be an unknown-owner pet is friendlySide's per-unit decision: a
+// sideHostileNPC unit never is.
+func creditFunc(f model.Fight, rows map[string]*playerTotals, unowned map[string]bool, side sideOf, unknown func() *playerTotals) func(model.Actor) *playerTotals {
 	return func(a model.Actor) *playerTotals {
 		if a.ID == "" {
 			// Source-less rows (environmental) belong to nobody; the
@@ -332,7 +370,7 @@ func creditFunc(f model.Fight, rows map[string]*playerTotals, unowned map[string
 		if owner := f.Owners[a.ID]; owner != "" {
 			return rows[owner]
 		}
-		if unowned[a.ID] || strings.HasPrefix(a.ID, "Pet-") {
+		if (unowned[a.ID] || strings.HasPrefix(a.ID, "Pet-")) && side(a) != sideHostileNPC {
 			if rows[""] == nil {
 				rows[""] = unknown()
 			}
