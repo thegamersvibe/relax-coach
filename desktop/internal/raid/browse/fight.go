@@ -117,8 +117,11 @@ func fightParts(in Input, doc document, p publishedFight, f model.Fight, roster 
 	if in.IncludeAbsorbs && in.FormatVersion != 1 {
 		absorbs = &absorbView{}
 		shieldNames = map[int64]string{}
+		// First retained primary SpellName per id that passes the reader's text
+		// rule: names from kinds validateInput never checks (casts, auras) must
+		// not refuse the pack, so a bad name falls back to "Spell <id>".
 		for _, e := range f.Events {
-			if e.SpellID != 0 && e.SpellName != "" && shieldNames[e.SpellID] == "" {
+			if e.SpellID != 0 && shieldNames[e.SpellID] == "" && validText(e.SpellName) {
 				shieldNames[e.SpellID] = e.SpellName
 			}
 		}

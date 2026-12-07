@@ -69,7 +69,10 @@ the new keys.
   `SPELL_ABSORBED` line; `unattributedAbsorbs` follows the same rule.
 - Player row `abilities.absorbs` lists shield rows keyed by the shield spell
   (`ExtraSpellID`), top 20 plus `Other`, each with `kind: "absorb"`. The name is
-  the first logged name for that spell id in the fight, else `Spell <id>`.
+  the first retained primary SpellName for this ID in the fight that is valid
+  reader text (nonempty, at most 256 UTF-16 units), otherwise `Spell <id>`.
+  A line without a shield id and one with shield id 0 share one row:
+  `spellId: 0`, name `Unknown`.
 - Absorbs are never added to `healing`, its series or the raid totals
   (foreverlogs' default excludes them; the Healing tab's switch adds them).
 

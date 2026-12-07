@@ -86,15 +86,17 @@ func add(row *playerTotals, k int, e model.Event, amount, at, raidMs, playerMs i
 }
 
 // addAbsorb credits one SPELL_ABSORBED line to the shield caster's row, keyed
-// by the shield spell (ExtraSpellID), not the attacking spell.
+// by the shield spell (ExtraSpellID), not the attacking spell. A line without
+// a shield id and one with shield id 0 share one row: spellId 0, "Unknown".
 func addAbsorb(row *playerTotals, e model.Event, amount int64, names map[int64]string) {
 	m := &row.absorbs
 	if m.abilities == nil {
 		m.abilities = map[abilityKey]*ability{}
 	}
 	m.total += amount
-	key := abilityKey{id: e.ExtraSpellID.V, name: "Unknown"}
-	if e.ExtraSpellID.Present {
+	key := abilityKey{name: "Unknown"}
+	if e.ExtraSpellID.Present && e.ExtraSpellID.V != 0 {
+		key.id = e.ExtraSpellID.V
 		key.name = names[key.id]
 		if key.name == "" {
 			key.name = fmt.Sprintf("Spell %d", key.id)
