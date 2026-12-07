@@ -32,6 +32,18 @@ type actorIndex struct {
 	classes  map[string]map[string]bool
 	// Nil outside raid nights. Streaming reuses the index pass's final proof.
 	nightMembers map[string]bool
+	// The run's Params.PrepClassFor answer, set at run end; nil before.
+	prepClass func(name string) string
+}
+
+// prepParams gives a fight's class resolution the run's prep class: the final
+// one when streaming (the index pass's), none before run end otherwise, where
+// finish resolves every fight's classes again with it.
+func (s *actorIndex) prepParams(p Params) Params {
+	if p.PrepClassFor != nil {
+		p.PrepClass = s.prepClass
+	}
+	return p
 }
 
 func newActorIndex() *actorIndex {
@@ -215,7 +227,10 @@ func (s *actorIndex) finish(r *Run, facts []fightFacts, p Params) {
 			d.UnscoredReason = "unknownInstance"
 		}
 	}
-	r.ClassDisagreements = ResolveRunClasses(r.Fights, r.ClassCasts, p)
+	if p.PrepClassFor != nil {
+		s.prepClass = p.PrepClassFor(*r) // fights and their details are final here
+	}
+	r.ClassDisagreements = ResolveRunClasses(r.Fights, r.ClassCasts, s.prepParams(p))
 	for i := range r.Fights {
 		settleMeasuredRoles(r.Fights[i], r.Details[i], r.Kind, p) // kind and classes are final
 	}

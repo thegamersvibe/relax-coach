@@ -44,6 +44,8 @@ func readRaidPagesSelected(raw io.ReadSeeker, save []byte, c cfg.Config, officer
 	params := raidFightParams(c)
 	params.DetailsFor = func(model.Fight) bool { return true }
 	params.MaxFightBytes = raidMaxFightBytes
+	// The page builder's prep class, applied before roles and votes settle.
+	params.PrepClassFor = raidRunPrepClass(save, c)
 	var parsed logfmt.ParseReport // Decode resets it; the detail pass leaves the final report
 	builders := []*raidPageBuilder{}
 	defer func() {

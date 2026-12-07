@@ -54,6 +54,11 @@ type Params struct {
 	PrepClass                   func(name string) string // pre-matched readable prep class; optional
 	Profiles                    []SpecProfile
 	InferSpecs                  func(casts []model.Event, profiles []SpecProfile) map[string]string
+	// PrepClassFor, when set, replaces PrepClass with the run's own prep class,
+	// asked once the run's fights (bounds, players, clock offsets) are final and
+	// before its classes settle measured roles and the night vote. Stream's
+	// detail pass reuses the index pass's answer. Optional.
+	PrepClassFor func(run Run) func(name string) string
 	// MaxFightBytes refuses a log when one fight spans more decoded log bytes;
 	// zero means no limit. It bounds the events one fight holds in memory.
 	MaxFightBytes int64
@@ -164,7 +169,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			d.UnscoredReason = "detailNotSelected"
 		}
 		applyTalents(f, &d, p)
-		ResolveClasses(f, owners.classCasts(), p)
+		ResolveClasses(f, owners.classCasts(), owners.prepParams(p))
 		f.Offset, f.Len, f.Specs = d.Offset, d.Len, d.Specs
 		if fact.selected && p.stream.streaming() {
 			p.stream.emit(runs, len(r.Fights), *f, d, p)
