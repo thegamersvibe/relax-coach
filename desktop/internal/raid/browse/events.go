@@ -42,7 +42,10 @@ type Events struct {
 var EventKinds = []string{"damage", "miss", "heal", "absorb", "castStart", "castSuccess", "auraApplied", "auraRemoved", "auraStack", "dispel", "interrupt", "energize", "summon", "death", "resurrect"}
 
 // EventOmitReasons is the closed list of a note's "omitted.reason" values.
-var EventOmitReasons = []string{"partBytes", "fightBytes", "trashBudget", "bossBudget"}
+// invalidText: a unit name, spell name or miss word the fight would store is
+// not valid UTF-8 or is over the base pack's 256 UTF-16 unit text bound; only
+// that fight's events are replaced by the note.
+var EventOmitReasons = []string{"partBytes", "fightBytes", "trashBudget", "bossBudget", "invalidText"}
 
 // Event flag bits in the "f" column.
 const (
@@ -176,6 +179,9 @@ func EventFightParts(night Night, f model.Fight, caps EventCaps) (EventFight, er
 	note := func(reason string) (EventFight, error) {
 		return EventFight{Objects: []ExtraObject{eventNote(f, b.total, reason)}, Rows: b.total, Omitted: reason}, nil
 	}
+	if b.badText {
+		return note("invalidText")
+	}
 	parts := max(1, (b.total+caps.Rows-1)/caps.Rows)
 	if parts > maxExtraSeq+1 {
 		return note("fightBytes") // unreachable at 25,000 rows: it would be far over 4 MiB
@@ -185,7 +191,9 @@ func EventFightParts(night Night, f model.Fight, caps EventCaps) (EventFight, er
 		value := b.part(seq, parts, caps.Rows)
 		raw, compressed, err := EventPartSize(value)
 		if err != nil {
-			return EventFight{}, err
+			// Canonical refuses only text or numbers the reader cannot take;
+			// that is this fight's problem, never the whole night's.
+			return note("invalidText")
 		}
 		if raw > caps.PartJSON || compressed > caps.PartGzip {
 			return note("partBytes")
@@ -257,6 +265,7 @@ type eventBuilder struct {
 	missTypes  []any
 	missIndex  map[string]int
 	advanced   bool
+	badText    bool // a stored name or miss word fails validText (see invalidText)
 	total      int
 }
 
@@ -390,6 +399,17 @@ func newEventBuilder(night Night, f model.Fight) (*eventBuilder, error) {
 		if owner := f.Owners[b.units[i].id]; owner != "" {
 			b.unit(model.Actor{ID: owner})
 		}
+	}
+	// Event names are not checked by the base pack (only damage/heal names are),
+	// so check every stored text here: a bad one omits this fight only.
+	for _, u := range b.units {
+		b.badText = b.badText || u.named && !validText(u.name)
+	}
+	for _, sp := range b.spells {
+		b.badText = b.badText || sp.name != "" && !validText(sp.name)
+	}
+	for _, w := range b.missTypes {
+		b.badText = b.badText || w.(string) != "" && !validText(w.(string))
 	}
 	b.header = object{"kind": "events", "formatVersion": 1, "fightId": f.ID, "durationMs": eventDuration(f), "spanMs": eventSpan(f),
 		"bossDeaths": deaths, "advanced": b.advanced, "kinds": eventKindList(), "missTypes": b.missTypes,
