@@ -140,7 +140,7 @@ func TestSiteSchemaGuardReportsMisspeltKey(t *testing.T) {
 		t.Fatalf("want exactly the typo reported, got %q", problems)
 	}
 	// The pack checker used by every writer test names the same path.
-	err := validateSnapshotValueDeclared(rules, siteDeclaredPaths(readNewOptionalFields(t)), "fight", typo)
+	err := validateSnapshotValueDeclared(rules, siteAllowedPaths(t), "fight", typo)
 	if err == nil || !strings.HasPrefix(err.Error(), "fight.raid.damageTakn:") {
 		t.Fatalf("pack checker error = %v, want the typo's path", err)
 	}
@@ -185,10 +185,11 @@ func TestSiteSchemaStrictFilesHaveNoAllowlistEscape(t *testing.T) {
 	if !emittedProblem || !strings.Contains(strings.Join(problems, "\n"), "refuses unknown keys, no allowlist escape") {
 		t.Fatalf("declared manifest key was excused: %q", problems)
 	}
-	if got := siteDeclaredPaths(declared); len(got) != 0 {
-		t.Fatalf("strict declarations reached the pack checker: %v", got)
+	allowed, _ := siteDeclarationProblems(rules, declared, emitted)
+	if len(allowed) != 0 {
+		t.Fatalf("strict declarations reached the pack checker: %v", allowed)
 	}
-	if err := validateSnapshotValueDeclared(rules, siteDeclaredPaths(declared), "manifest", manifest); err == nil || !strings.HasPrefix(err.Error(), "manifest.totalByte:") {
+	if err := validateSnapshotValueDeclared(rules, allowed, "manifest", manifest); err == nil || !strings.HasPrefix(err.Error(), "manifest.totalByte:") {
 		t.Fatalf("pack checker error = %v, want manifest.totalByte refused", err)
 	}
 }
@@ -204,7 +205,8 @@ func TestSiteSchemaDeclarationsCannotGoStale(t *testing.T) {
 	if problems := siteSchemaKeyProblems(rules, []newOptionalField{agreed}, emitted); len(problems) != 0 {
 		t.Fatal("declared optional field still reported:", problems)
 	}
-	if err := validateSnapshotValueDeclared(rules, siteDeclaredPaths([]newOptionalField{agreed}), "fight", fight); err != nil {
+	allowed, _ := siteDeclarationProblems(rules, []newOptionalField{agreed}, emitted)
+	if err := validateSnapshotValueDeclared(rules, allowed, "fight", fight); err != nil {
 		t.Fatal("declared optional field refused by pack checker:", err)
 	}
 	if err := validateSnapshotValue(rules, "fight", fight); err == nil || !strings.HasPrefix(err.Error(), "fight.raid.newOptional:") {
@@ -245,10 +247,10 @@ func TestSiteSchemaDeclarationsCannotGoStale(t *testing.T) {
 func TestEncoderMirrorHonoursDeclarations(t *testing.T) {
 	rules := readSiteSnapshot(t).Rules
 	got := map[string]siteLimit{"fight.raid": rules["fight.raid"], "fight.raid.newOptional": {Kind: "object"}, "fight.raid.newOptional.child": {Kind: "boolean"}, "fight.raid.typo": {Kind: "boolean"}, "manifest.newKey": {Kind: "boolean"}}
-	declared := siteDeclaredPaths([]newOptionalField{
+	declared, _ := siteDeclarationProblems(rules, []newOptionalField{
 		{Path: "fight.raid.newOptional", Kind: "fight", SinceAppVersion: "1.9.5", Note: "synthetic"},
 		{Path: "manifest.newKey", Kind: "manifest", SinceAppVersion: "1.9.5", Note: "synthetic"},
-	})
+	}, map[string]bool{"fight.raid.newOptional": true, "manifest.newKey": true})
 	absent := encoderFieldsAbsentFromSite(rules, got, declared)
 	if strings.Join(absent, ",") != "fight.raid.typo,manifest.newKey" {
 		t.Fatalf("absent encoder fields = %q", absent)

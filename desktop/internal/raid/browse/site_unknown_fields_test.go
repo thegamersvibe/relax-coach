@@ -67,21 +67,38 @@ func readNewOptionalFields(t testing.TB) []newOptionalField {
 
 func siteKeyRoot(path string) string { return strings.SplitN(path, ".", 2)[0] }
 
-// Paths a lenient site reader may receive although the snapshot omits them.
-// siteSchemaKeyProblems separately rejects stale or malformed declarations.
-func siteDeclaredPaths(fields []newOptionalField) map[string]bool {
-	out := map[string]bool{}
-	for _, f := range fields {
-		if !siteReaderStrict(f.Kind) && siteKeyRoot(f.Path) == f.Kind {
-			out[f.Path] = true
-		}
-	}
-	return out
+// siteAllowedPaths returns the checked-in declarations that pass every check
+// of siteDeclarationProblems. Only these relax the pack checker and the encoder
+// mirror; an invalid entry relaxes nothing, and TestSiteSchemaKnowsEveryEmittedKey
+// reports it.
+func siteAllowedPaths(t *testing.T) map[string]bool {
+	t.Helper()
+	return siteAllowedPathsFrom(t, readSiteSnapshot(t).Rules, newOptionalFieldsPath, func() map[string]bool { emitted, _, _ := siteEmittedCorpus(t); return emitted })
 }
 
-// A declaration covers its key and everything nested below it.
+// siteAllowedPathsFrom validates the declaration file at path against the
+// snapshot rules and the emitted key paths (computed only when the file
+// declares something).
+func siteAllowedPathsFrom(t *testing.T, rules map[string]siteLimit, path string, emitted func() map[string]bool) map[string]bool {
+	t.Helper()
+	declared, err := loadNewOptionalFields(path)
+	if err != nil {
+		t.Fatal("site schema declarations:", err)
+	}
+	if len(declared) == 0 {
+		return map[string]bool{}
+	}
+	allowed, _ := siteDeclarationProblems(rules, declared, emitted())
+	return allowed
+}
+
+// A declaration covers its key and everything nested below it, including the
+// key's own array items ("path[]").
 func siteDeclarationCovers(declared map[string]bool, path string) bool {
 	for p := path; ; {
+		for strings.HasSuffix(p, "[]") {
+			p = strings.TrimSuffix(p, "[]")
+		}
 		if declared[p] {
 			return true
 		}
@@ -90,9 +107,6 @@ func siteDeclarationCovers(declared map[string]bool, path string) bool {
 			return false
 		}
 		p = p[:i]
-		for strings.HasSuffix(p, "[]") {
-			p = strings.TrimSuffix(p, "[]")
-		}
 	}
 }
 
@@ -121,25 +135,33 @@ func collectSiteKeyPaths(out map[string]bool, path string, value any) {
 	}
 }
 
-// siteSchemaKeyProblems returns one line per emitted key path the site
-// snapshot does not know (and no valid declaration covers), and one per
-// declaration that is stale, malformed, or names a strictly read file.
-func siteSchemaKeyProblems(rules map[string]siteLimit, declared []newOptionalField, emitted map[string]bool) []string {
-	var problems []string
-	allowed := map[string]bool{}
-	seen := map[string]bool{}
+// siteDeclarationProblems validates declarations. allowed holds exactly the
+// paths that pass every check; problems has one line per rejected entry
+// (duplicate, strictly read or uncovered kind, kind mismatch, missing
+// version/note, known to the snapshot, not emitted, parent not a snapshot
+// object). A duplicated path is rejected entirely.
+func siteDeclarationProblems(rules map[string]siteLimit, declared []newOptionalField, emitted map[string]bool) (allowed map[string]bool, problems []string) {
+	allowed = map[string]bool{}
+	count := map[string]int{}
+	for _, d := range declared {
+		count[d.Path]++
+	}
+	reported := map[string]bool{}
 	for _, d := range declared {
 		root := siteKeyRoot(d.Path)
 		_, known := rules[d.Path]
 		switch {
-		case seen[d.Path]:
-			problems = append(problems, fmt.Sprintf("%s: declared more than once in %s", d.Path, newOptionalFieldsPath))
+		case count[d.Path] > 1:
+			if !reported[d.Path] {
+				problems = append(problems, fmt.Sprintf("%s: declared more than once in %s", d.Path, newOptionalFieldsPath))
+			}
+			reported[d.Path] = true
 		case siteReaderStrict(d.Kind) && (d.Kind == "manifest" || d.Kind == "night"):
 			problems = append(problems, fmt.Sprintf("%s: kind %q is read strictly by the site (unknown keys are refused); no allowlist escape, remove the declaration and fix the writer", d.Path, d.Kind))
 		case siteReaderStrict(d.Kind):
 			problems = append(problems, fmt.Sprintf("%s: kind %q is not a file whose wire shape the site snapshot covers; only browse and fight fields can be declared", d.Path, d.Kind))
-		case root != d.Kind:
-			problems = append(problems, fmt.Sprintf("%s: kind %q does not match the path's file kind %q", d.Path, d.Kind, root))
+		case root != d.Kind || root == d.Path:
+			problems = append(problems, fmt.Sprintf("%s: kind %q does not match the path's file kind %q, or names no key", d.Path, d.Kind, root))
 		case !appVersionPattern.MatchString(d.SinceAppVersion) || strings.TrimSpace(d.Note) == "":
 			problems = append(problems, fmt.Sprintf("%s: declaration needs sinceAppVersion (x.y.z) and a note", d.Path))
 		case known:
@@ -151,8 +173,15 @@ func siteSchemaKeyProblems(rules map[string]siteLimit, declared []newOptionalFie
 		default:
 			allowed[d.Path] = true
 		}
-		seen[d.Path] = true
 	}
+	return allowed, problems
+}
+
+// siteSchemaKeyProblems returns one line per emitted key path the site
+// snapshot does not know (and no valid declaration covers), and one per
+// declaration that is stale, malformed, or names a strictly read file.
+func siteSchemaKeyProblems(rules map[string]siteLimit, declared []newOptionalField, emitted map[string]bool) []string {
+	allowed, problems := siteDeclarationProblems(rules, declared, emitted)
 	paths := make([]string, 0, len(emitted))
 	for path := range emitted {
 		paths = append(paths, path)

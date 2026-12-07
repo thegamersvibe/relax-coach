@@ -147,7 +147,6 @@ func checkSiteSchemaSnapshot(t *testing.T) {
 	if err := json.Unmarshal(schemaData, &rules); err != nil {
 		t.Fatal(err)
 	}
-	got := encoderSiteLimits(rules)
 	for root := range siteExtraProjections {
 		if _, ok := snapshot.Rules[root]; !ok {
 			t.Errorf("%s: listed extra projection absent from site snapshot", root)
@@ -155,20 +154,81 @@ func checkSiteSchemaSnapshot(t *testing.T) {
 			t.Logf("%s: no writer mirror in this tree; projection not compared", root)
 		}
 	}
-	for path, want := range snapshot.Rules {
-		if root := strings.SplitN(path, ".", 2)[0]; siteExtraProjections[root] && rules[root].Kind == "" {
+	for _, problem := range siteMirrorProblems(snapshot.Rules, rules, siteAllowedPaths(t), siteFieldsBeyondMirror) {
+		t.Error(problem)
+	}
+	t.Logf("compared %d site schema nodes at %s (no Node required); %d site fields beyond the encoder mirror", len(snapshot.Rules), snapshot.SourceCommit, len(siteFieldsBeyondMirror))
+}
+
+// siteFieldNotEmitted marks a siteFieldsBeyondMirror entry the writer never
+// emits, behind any gate.
+const siteFieldNotEmitted = "not emitted by the writer"
+
+// Site snapshot fields that the encoder mirror (schema.json) does not carry.
+// Each must be optional on the site. The value names the writerReadinessGates
+// gate whose gate-on encode adds the key (it is appended after validateWire),
+// or siteFieldNotEmitted. The mirror comparison skips exactly these site
+// fields; every other site field must match the encoder.
+var siteFieldsBeyondMirror = map[string]string{}
+
+// siteMirrorProblems compares the site snapshot with the encoder mirror. On
+// the app side it ignores exactly the declared paths (validated entries of
+// new-optional-fields.json, see siteAllowedPaths) that the snapshot lacks,
+// with everything below them; on the site side exactly the beyond paths.
+func siteMirrorProblems(site map[string]siteLimit, rules map[string]wireRule, declared map[string]bool, beyond map[string]string) []string {
+	got := encoderSiteLimits(rules)
+	beyondSet := map[string]bool{}
+	for path := range beyond {
+		beyondSet[path] = true
+	}
+	var problems []string
+	for path, want := range site {
+		if root := siteKeyRoot(path); siteExtraProjections[root] && rules[root].Kind == "" {
 			continue
 		}
-		if !reflect.DeepEqual(got[path], want) {
+		if siteDeclarationCovers(beyondSet, path) {
+			continue
+		}
+		have := got[path]
+		have.Fields = withoutFields(have.Fields, path, func(p string) bool { _, known := site[p]; return declared[p] && !known })
+		want.Fields = withoutFields(want.Fields, path, func(p string) bool { return beyondSet[p] })
+		if !reflect.DeepEqual(have, want) {
 			gotJSON, _ := json.Marshal(got[path])
-			wantJSON, _ := json.Marshal(want)
-			t.Errorf("%s: encoder=%s site=%s", path, gotJSON, wantJSON)
+			wantJSON, _ := json.Marshal(site[path])
+			problems = append(problems, fmt.Sprintf("%s: encoder=%s site=%s", path, gotJSON, wantJSON))
 		}
 	}
-	for _, path := range encoderFieldsAbsentFromSite(snapshot.Rules, got, siteDeclaredPaths(readNewOptionalFields(t))) {
-		t.Errorf("%s: encoder field absent from site snapshot", path)
+	for _, path := range encoderFieldsAbsentFromSite(site, got, declared) {
+		problems = append(problems, fmt.Sprintf("%s: encoder field absent from site snapshot", path))
 	}
-	t.Logf("compared %d site schema nodes at %s (no Node required)", len(snapshot.Rules), snapshot.SourceCommit)
+	for path := range beyond {
+		r, known := site[path]
+		_, mirrored := got[path]
+		switch {
+		case !known:
+			problems = append(problems, fmt.Sprintf("%s: listed in siteFieldsBeyondMirror but absent from the site snapshot", path))
+		case !r.Optional:
+			problems = append(problems, fmt.Sprintf("%s: required by the site; the encoder mirror must carry it, it cannot be listed in siteFieldsBeyondMirror", path))
+		case mirrored:
+			problems = append(problems, fmt.Sprintf("%s: stale siteFieldsBeyondMirror entry, the encoder mirror carries it now", path))
+		}
+	}
+	sort.Strings(problems)
+	return problems
+}
+
+// withoutFields drops the object keys of path whose full path skip reports.
+func withoutFields(fields []string, path string, skip func(string) bool) []string {
+	if fields == nil {
+		return nil
+	}
+	out := make([]string, 0, len(fields))
+	for _, key := range fields {
+		if !skip(path + "." + key) {
+			out = append(out, key)
+		}
+	}
+	return out
 }
 
 // Encoder paths the snapshot lacks, except fields declared in
@@ -289,7 +349,7 @@ func validateSnapshotValueDeclared(rules map[string]siteLimit, declared map[stri
 func validateSnapshotPack(t *testing.T, p Pack) {
 	t.Helper()
 	snapshot := readSiteSnapshot(t)
-	declared := siteDeclaredPaths(readNewOptionalFields(t))
+	declared := siteAllowedPaths(t)
 	check := func(name string, raw []byte) any {
 		t.Helper()
 		value, err := snapshotJSON(raw)
