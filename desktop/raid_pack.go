@@ -17,8 +17,22 @@ import (
 )
 
 // Optional payload lanes register here at composition time. Neither transport
-// nor queue code knows their kinds. No extension is registered on this release.
+// nor queue code knows their kinds. This release registers gear, positions and
+// auras. The events lane is not registered.
 var raidBrowseExtras browse.Registry
+
+func init() { registerRaidBrowseExtras() }
+
+// registerRaidBrowseExtras registers the release's pack extras on an empty
+// registry. Register refuses only a nil, unknown or repeated kind, so a failure
+// here is a programming error and stops the app at start.
+func registerRaidBrowseExtras() {
+	for _, x := range []browse.Extra{browse.GearExtra{}, browse.Positions{}, browse.Auras{}} {
+		if err := raidBrowseExtras.Register(x); err != nil {
+			panic(err)
+		}
+	}
+}
 
 type raidPackSpan struct{ at, bytes int64 }
 type raidPackCapture struct {
