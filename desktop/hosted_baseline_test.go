@@ -377,3 +377,40 @@ func TestHostedBaselineRunsBeforeRaidRulesLoad(t *testing.T) {
 		t.Fatal("uploads must share the start-up device-link client")
 	}
 }
+
+// An edge that weakens the tag (W/"<sha256>") on the same bytes does not stop the
+// feature: the download is kept, the cache tag is the strong form, and the next
+// start sends that and gets a 304 that keeps the cache.
+func TestHostedBaselineWeakTagDownloadIsCachedThenConditional(t *testing.T) {
+	logs := captureLog(t)
+	b := hostedFixture(t)
+	strong := hostedTag(b)
+	site := newHostedSite(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "private, no-store")
+		w.Header().Set("ETag", "W/"+strong)
+		if inm := r.Header.Get("If-None-Match"); inm == strong || inm == "W/"+strong {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(b)
+	})
+	c := hostedClient(t, site.URL, true)
+	dir := filepath.Join(t.TempDir(), "raid-baseline")
+	if status := refreshHostedBaseline(context.Background(), c, dir, time.Second); status != "" {
+		t.Fatalf("status %q", status)
+	}
+	if !bytes.Equal(cacheBytes(t, dir), b) || raidrules.HostedETag(dir) != strong {
+		t.Fatal("weak-tagged download not cached under the strong tag")
+	}
+	before, _ := os.Stat(filepath.Join(dir, "baseline-forever.json"))
+	if status := refreshHostedBaseline(context.Background(), c, dir, time.Second); status != "" {
+		t.Fatalf("status %q", status)
+	}
+	after, _ := os.Stat(filepath.Join(dir, "baseline-forever.json"))
+	matches, _ := site.seen()
+	if len(matches) != 2 || matches[0] != "" || matches[1] != strong || !os.SameFile(before, after) {
+		t.Fatalf("If-None-Match %q; cache rewritten=%v", matches, !os.SameFile(before, after))
+	}
+	assertNoSecrets(t, site.URL, logs.String())
+}

@@ -211,7 +211,11 @@ func TestBaselineTagMustBeTheBodyHash(t *testing.T) {
 	for _, tc := range []struct{ name, tag, media string }{
 		{"other body's hash", baselineTag([]byte("{}")), "application/json"},
 		{"missing tag", "", "application/json"},
-		{"weak tag", "W/" + good, "application/json"},
+		{"weak tag of another body", "W/" + baselineTag([]byte("{}")), "application/json"},
+		{"lower-case weak marker", "w/" + good, "application/json"},
+		{"weak unquoted tag", "W/" + strings.Trim(good, `"`), "application/json"},
+		{"weak upper-case hex", "W/" + strings.ToUpper(good), "application/json"},
+		{"weak marker twice", "W/W/" + good, "application/json"},
 		{"unquoted tag", strings.Trim(good, `"`), "application/json"},
 		{"upper-case hex", strings.ToUpper(good), "application/json"},
 		{"not json", good, "text/html"},
@@ -256,5 +260,57 @@ func TestBaselineFetchStopsAtTheCallerDeadline(t *testing.T) {
 	}
 	if !c.Linked() {
 		t.Fatal("a timeout must not unlink")
+	}
+}
+
+// The baseline GET asks for the exact bytes (no compression), as the signed
+// downloads do: an edge that compresses would otherwise weaken the ETag.
+func TestBaselineAsksForUncompressedBytes(t *testing.T) {
+	var encodings []string
+	c, _ := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		encodings = append(encodings, strings.Join(r.Header.Values("Accept-Encoding"), "|"))
+		serveBaseline(w, baselineBody, baselineTag(baselineBody))
+	})
+	if err := c.saveToken(testToken); err != nil {
+		t.Fatal(err)
+	}
+	for _, etag := range []string{"", baselineTag(baselineBody)} {
+		if _, err := c.FetchBaseline(context.Background(), etag); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if strings.Join(encodings, ",") != "identity,identity" {
+		t.Fatalf("Accept-Encoding sent %q; want identity on every baseline GET", encodings)
+	}
+}
+
+// A weak tag is kept only when the hash inside it is the sha256 of the bytes;
+// the reply and every later If-None-Match carry the strong form, and a 304 for
+// it is still a 304.
+func TestBaselineWeakTagNamingTheBodyIsAccepted(t *testing.T) {
+	strong := baselineTag(baselineBody)
+	var sent []string
+	c, _ := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		sent = append(sent, strings.Join(r.Header.Values("If-None-Match"), "|"))
+		if inm := r.Header.Get("If-None-Match"); inm == strong || inm == "W/"+strong {
+			w.Header().Set("ETag", "W/"+strong)
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		serveBaseline(w, baselineBody, "W/"+strong)
+	})
+	if err := c.saveToken(testToken); err != nil {
+		t.Fatal(err)
+	}
+	got, err := c.FetchBaseline(context.Background(), "")
+	if err != nil || got.NotModified || !bytes.Equal(got.Body, baselineBody) || got.ETag != strong {
+		t.Fatalf("weak tag naming the body: %+v, %v", got, err)
+	}
+	got, err = c.FetchBaseline(context.Background(), got.ETag)
+	if err != nil || !got.NotModified || got.Body != nil {
+		t.Fatalf("304 after a weak tag: %+v, %v", got, err)
+	}
+	if strings.Join(sent, ",") != ","+strong {
+		t.Fatalf("If-None-Match sent %q; want none, then the strong tag", sent)
 	}
 }

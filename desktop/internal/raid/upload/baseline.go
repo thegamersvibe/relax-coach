@@ -24,11 +24,15 @@ var ErrBaselineRefused = errors.New("hosted baseline download refused")
 // The site's ETag is the quoted lower-case hex sha256 of the served bytes.
 var baselineTagPattern = regexp.MustCompile(`^"[0-9a-f]{64}"$`)
 
+// An edge that compresses may weaken it to W/"<sha256>"; the hash inside must
+// still be the sha256 of the bytes.
+var weakBaselineTagPattern = regexp.MustCompile(`^W/"[0-9a-f]{64}"$`)
+
 // BaselineReply is one answer to GET /api/companion/baseline.
 type BaselineReply struct {
 	NotModified bool   // 304 for the tag that was sent
 	Body        []byte // the exact served bytes (200 only)
-	ETag        string // the quoted sha256 of Body
+	ETag        string // the strong quoted sha256 of Body (a weak tag is returned strong)
 }
 
 // FetchBaseline reads the site's newest foreverlogs snapshot through the device
@@ -48,6 +52,9 @@ func (c *Client) FetchBaseline(ctx context.Context, etag string) (BaselineReply,
 	}
 	req.Header.Set("Origin", c.base)
 	req.Header.Set("Authorization", "Bearer "+token)
+	// The exact bytes, never compressed: the ETag names them, and an edge
+	// that compresses would weaken it (as the signed downloads do).
+	req.Header.Set("Accept-Encoding", "identity")
 	if baselineTagPattern.MatchString(etag) {
 		req.Header.Set("If-None-Match", etag)
 	}
@@ -79,6 +86,9 @@ func (c *Client) FetchBaseline(ctx context.Context, etag string) (BaselineReply,
 	}
 	media, _, mimeErr := mime.ParseMediaType(res.Header.Get("Content-Type"))
 	tag := res.Header.Get("ETag")
+	if weakBaselineTagPattern.MatchString(tag) {
+		tag = tag[len("W/"):]
+	}
 	if mimeErr != nil || media != "application/json" || !baselineTagPattern.MatchString(tag) {
 		return BaselineReply{}, ErrBaselineRefused
 	}
