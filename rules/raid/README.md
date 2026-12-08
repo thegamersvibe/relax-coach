@@ -6,8 +6,9 @@ JSON files on **every call**, without caching or writing. They return
 edit a source filesystem while a snapshot is loading.
 
 For raid 1 the app uses only the rules compiled into the exe: one app version
-means one config. There is no override beside the exe, in app data, or through
-an update channel. After editing these canonical JSON files, run
+means one config. The only overrides are the optional baseline snapshot and
+the officers' hosted raid rules (see "Hosted officers' rules" below), each
+laid over these files and checked by the same loader. After editing these canonical JSON files, run
 `go generate` in `desktop/raidrules/` (or `python3 scripts/gen_raid_rules.py` from the repo
 root), then commit the generated `desktop/raidrules/raid_rules/` copy. The normal Go test
 suite compares every byte and the complete embedded file inventory before any
@@ -164,8 +165,52 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   but no consumable was seen that way either. This is why the shipped cards
   tick nothing.
 - Potions are shown only (`potionShown`); they are never required.
+- A card may instead ask for at least N of its `elixirGroups`
+  (`elixirGroupsRequired`, 0 to their number; absent means every group). Each
+  group short of N is one missing item (`elixir_groups.<k>`). The loader
+  refuses an N outside that range and an N above the number of listed groups
+  that have an elixir a pull can show.
+- "Any flask" and an unprovable flask: when the catalogue lists a flask that is
+  not retired and has no aura id, a player with no flask aura may be on it, so
+  the flask requirement is left out for him (unmeasured), never charged. A
+  required `only` list may name a retired item beside one a pull can show (the
+  retired item never counts); a list of retired items only is refused.
+- Item names: not blank, at most 256 UTF-16 units (the site's rule). Each
+  item's `auraIds` and `tempEnchantIds` hold at most 4 ids
+  (`PrepMaxIDsPerItem`, four times the shipped longest list of 1).
 - `raid-buffs.json` (1.1.0) lists class buffs only: Forever raids have no world
   buffs, so the world rows were removed. It is display only.
+
+### Hosted officers' rules (raid-prep-rules schema 1)
+
+- At start (window mode only, beside the baseline read, 5 s limit) a linked
+  app reads `GET /api/companion/raid-rules` through its device link: ETag =
+  sha256 of the bytes, `If-None-Match`, `Accept-Encoding: identity`, at most
+  256 KiB, no answer unlinks the app (a 401 included). A 200 document is
+  cached in `ForeverCoach/raid-rules` (app data) only when this app's loader
+  accepts it laid over these files. `404 no_rules` (nothing saved yet)
+  removes the cache: the built-in files score, never a default. Offline, a
+  timeout, 304, 401, 403 or 5xx keep the cache.
+- `cfg.ReadHostedRules` is the site reader refusal for refusal (reasons,
+  paths, order, byte cap, list limits in `cfg/hosted-rules.json`); the shared
+  fixture (golden, bad cases, limits) is pinned by sha256 in
+  `cfg/testdata/hosted-rules/`.
+- `cfg.LoadHostedFS` translates the document into these files and runs the
+  normal loader: catalogue -> prep-rules.json catalogue (one item per entry,
+  item id = spell id = its one aura id; weapon entries carry no id; the
+  built-in flasks with no aura id are kept); roles/specs -> cards (elixir
+  `{required N, only groups}` -> `elixirGroups` + `elixirGroupsRequired`,
+  food and weaponBuff -> required picks with no list, potionShown as is;
+  offHandBuff is not measured; a spec card for an id with no profile is left
+  out); `enchants.slots` -> `enchantable_slots`; `penalties.missingPrepItem`
+  -> `count_penalties.missing_prep_item`. `raidBuffs` is checked, not applied
+  (class buffs are display only). Groups, dpsCards, known enchants and all
+  content versions stay built-in. The loader may refuse what the site stored
+  (for example a ticked requirement no pull can meet, or a blank name); the
+  cache is then kept or the built-in files score.
+- The night records the rules: `configVersion` is the scoring version for the
+  built-in files and `<scoring version>+rules.<revision>` when the officers'
+  rules scored it (also on the raid page's "Scoring" line).
 
 ### R4: fights
 
