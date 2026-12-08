@@ -33,15 +33,14 @@ There is deliberately no Coach-only `RelaxCoach-1.9.5.zip`: older apps must not 
 ## What's new in v1.9.5
 
 - **The same scoring reference on every linked PC.** When the app starts on a PC linked to the guild site, it asks the site for the guild's shared scoring reference (the output figures a fight is compared with), waiting at most 5 seconds, and keeps it only if the app's own checks accept it. A night's score then no longer depends on which officer's PC processed it. If the PC is not linked or is offline, or the site has no reference, the app keeps the copy it already has; a download it refuses is reported on the start-up status line (with its version when that can be read), and the old copy stays.
+- **Missing enchants now count in preparation.** Raid scoring rules move to 1.7.0. On each boss fight the app checks the back, chest, wrist, hands, feet and main-hand items for a permanent enchant, and each missing one lowers the preparation part of the score. A temporary enchant such as a weapon oil does not count. The game logs gear only with Advanced Combat Logging on and only at boss pulls, so without it, and on trash, enchants are not checked; they are never counted as missing. The guild site's gear view shows each item's enchant by name for nights processed with app 1.9.5.
+- **Healing counts until combat ends.** Healing and shields now count until the boss encounter ends instead of stopping when the boss dies, and healing in the few seconds the log keeps after the encounter has ended no longer counts. This applies to the score and to the fight pages; damage is counted as before.
+- **Cleaner totals on fight pages.** Damage to your own raid and pets no longer counts as damage done, and hits from your own raid no longer count as damage taken. On a kill, damage totals stop when the boss dies. A creature a player controlled in an earlier fight counts as an enemy in later fights, and a controlled creature's damage and healing go to the player who controlled it in that fight. Scores are not changed by this. Only nights processed with app 1.9.5 get these totals; nights uploaded earlier are not changed.
 - **Update from 1.9.4, 1.9.3, 1.9.2, 1.9.1 or 1.8.x:** use **Updates → Update everything**, or **Check App Update → Update App** first, then **Updates → Check → Update**. On **1.9.0**, update the app first; it restores verified quarantined entries at startup. Close WoW and restart the app if saves are deferred, then update the bundle. Apps before 1.8.0 still need the app update first.
 - Coach and the Windows app are **1.9.5**; Coach changes only its version number. Relax Raid stays **0.3.0**, byte-for-byte unchanged; Relax Journey (`4.00.04`), guide content (`4.00.12`) and Relax Quest Planner (`0.4.0`) are unchanged.
 - **Not tested in game: alpha, owner's decision.** Offline checks do not establish native Windows or game acceptance.
 
-DRAFT: items below are added at the cut
-
-- (cut) **Preparation:** a missing enchant counts as a missing preparation item (scoring rules 1.7.0), and the guild site's gear page shows each item's enchant. Without Advanced Combat Logging enchants are not measured (never counted as missing); trash fights are not measured; six slots are required.
-- (cut) **Re-uploading an old night replaces it on the guild site** (same night, new content): re-processing a night first uploaded with 1.9.4 in app 1.9.5 scores it again under the new rules. Officers should know this before doing it.
-- (cut) **Raid rules:** consumables `used` measure / rules hosted on the guild site.
+DRAFT: items for PRs merged before the cut go above the Update line; remove this line at the cut.
 
 ## What's new in v1.9.4
 
