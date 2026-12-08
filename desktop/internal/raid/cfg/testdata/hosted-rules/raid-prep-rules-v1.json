@@ -76,7 +76,7 @@
       "offHandBuff": true,
       "potionShown": true
     },
-    "SHAMAN.enhancement_tank": {
+    "DRUID.bear": {
       "flask": { "required": true },
       "elixir": { "required": 0, "only": [] },
       "food": true,

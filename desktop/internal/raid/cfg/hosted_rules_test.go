@@ -21,10 +21,10 @@ import (
 // The shared fixture is the site's (raid-prep-rules schema 1, r3), copied byte
 // for byte and pinned here; the site pins the same hashes.
 var hostedFixtureSHA = map[string]string{
-	"raid-prep-rules-v1.json":        "5f4ca94ebb2f90a2155c1232498320f486e5c63e6d746eefd78c4ca3fb82f75a",
-	"raid-prep-rules-bad-cases.json": "dd9de65fe4426ee1270af1d35dce9d17f4666e3763ac2d922f0ea07fec9d53b5",
-	"limits.json":                    "513cbcfb5774e12f96450a11dc77edc2aa805d7e67ea8a9816c071292374b077",
-	"raid-prep-rules-at-limits.json": "d26740d04e1e8c71eb79eb35c47a1063fefbcff8cc8789c5f0d7815be2944962",
+	"raid-prep-rules-v1.json":        "91bd2022d531b411514e38dee193f3399e3a4e698d5cd6ef3edbaa141a46d1e0",
+	"raid-prep-rules-bad-cases.json": "a2d703ba2adf77c4e88b8a9c4aa6dde1aef179a52a344e7b4092731017f11d8b",
+	"limits.json":                    "de777542e93c4d8f49cae724258e9e6b459e0bce388960e39810c577a8a5942d",
+	"raid-prep-rules-at-limits.json": "1fcac30b0aa1f038effdf7fc4accceacd79fe9b0fe0c1cab22892f1a7e3156e5",
 }
 
 func hostedFixture(t *testing.T, name string) []byte {
@@ -101,8 +101,8 @@ func TestHostedRulesSharedBadCases(t *testing.T) {
 	if err := json.Unmarshal(hostedFixture(t, "raid-prep-rules-bad-cases.json"), &file); err != nil {
 		t.Fatal(err)
 	}
-	if len(file.Cases) != 79 {
-		t.Fatalf("%d bad cases, want the shared 79", len(file.Cases))
+	if len(file.Cases) != 80 {
+		t.Fatalf("%d bad cases, want the shared 80", len(file.Cases))
 	}
 	counted := 0
 	for _, c := range file.Cases {

@@ -53,9 +53,9 @@
     {
       "path": "$.specs",
       "key": "specs",
-      "limit": 33,
-      "seedMax": 33,
-      "bound": "natural: the 33 spec profile ids, keys unique in any letter case; one more is always a repeat or an unknown name, refused as unknown_spec or duplicate_key"
+      "limit": 28,
+      "seedMax": 28,
+      "bound": "natural: the 28 spec profile ids, keys unique in any letter case; one more is always a repeat or an unknown name, refused as unknown_spec or duplicate_key"
     },
     {
       "path": "$.raidBuffs",

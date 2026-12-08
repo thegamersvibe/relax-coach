@@ -7,7 +7,7 @@
     "flaskOnly": 20,
     "elixirOnly": 19,
     "roles": 5,
-    "specs": 33,
+    "specs": 28,
     "raidBuffs": 90,
     "enchantSlots": 10
   },
@@ -21,12 +21,12 @@
   "enchantSlots": ["head", "neck", "shoulder", "chest", "legs", "feet", "wrist", "hands", "back", "main_hand"],
   "specIds": [
     "WARRIOR.arms", "WARRIOR.fury", "WARRIOR.protection",
-    "PALADIN.retribution", "PALADIN.holy", "PALADIN.protection", "PALADIN.shockadin",
+    "PALADIN.retribution", "PALADIN.holy", "PALADIN.protection",
     "HUNTER.beast_mastery", "HUNTER.marksmanship", "HUNTER.survival",
     "ROGUE.combat", "ROGUE.assassination", "ROGUE.subtlety",
     "PRIEST.shadow", "PRIEST.discipline", "PRIEST.holy",
-    "SHAMAN.elemental", "SHAMAN.enhancement", "SHAMAN.enhancement_tank", "SHAMAN.restoration",
-    "MAGE.frost", "MAGE.arcane", "MAGE.fire", "MAGE.battlemage_frost", "MAGE.battlemage_fire", "MAGE.battlemage_arcane",
+    "SHAMAN.elemental", "SHAMAN.enhancement", "SHAMAN.restoration",
+    "MAGE.frost", "MAGE.arcane", "MAGE.fire",
     "WARLOCK.affliction", "WARLOCK.demonology", "WARLOCK.destruction",
     "DRUID.feral", "DRUID.bear", "DRUID.balance", "DRUID.restoration"
   ],
