@@ -171,18 +171,20 @@ func TestCoverageWeightedNight(t *testing.T) {
 					}
 				})
 			}
+			// Exact and floored weights must stay apart (63.3/23.3 vs 63/23):
+			// keep the enchants quarter in the denominator for this pin.
+			c = enchantWeightOnUsed(c)
 			a := fixture("tank", "tank")
 			a.ID = "high"
 			b := fixture("tank")
 			b.ID = "low"
 			ns := score.Score([]model.Fight{a, b}, nil, nil, c)
 			n := playerScore(t, ns, a.Players[0])
-			// Exact coverage is 47.5/72.5 and 17.5/72.5 (no gear snapshot, so
-			// the enchants quarter of preparation is out); the denominator cancels.
+			// Exact coverage is 47.5/75 and 17.5/75; the denominator cancels.
 			x, y := n.Fights[0], n.Fights[1]
 			want := int64(math.Round((float64(x.Tenths.V)*47.5 + float64(y.Tenths.V)*17.5) / 65))
-			if n.Tenths != model.Some(want) || n.Coverage != 44 {
-				t.Fatalf("night coverage weighting got %v/%d want %d/44", n.Tenths, n.Coverage, want)
+			if n.Tenths != model.Some(want) || n.Coverage != 43 {
+				t.Fatalf("night coverage weighting got %v/%d want %d/43", n.Tenths, n.Coverage, want)
 			}
 		})
 	}
