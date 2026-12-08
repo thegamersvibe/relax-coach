@@ -51,9 +51,10 @@ follow `result.SpecsReaderReady` (on from 1.9.4) in the same way.
   dead 12+ times in one fight. The only measurement at hand is small: two
   private runs of a 5-to-10-player instance, at most 2 deaths in one fight; no
   40-player log was measured. A softer alternative is a per-fight omission
-  note, never a silent cut. The cap lives in `limits.json`, not
-  `schema.json`: the pinned site snapshot predates it, and it moves into the
-  mirror with the next snapshot repin.
+  note, never a silent cut. The writer's check reads `fightDeaths` from
+  `limits.json` and runs before `validateWire`, so an over-cap fight refuses
+  with `ErrLimit`. Since the repin to site main `494507b`, `schema.json` also
+  mirrors the site's cap (max 500 on `summary.deaths` and `fight.deaths`).
 - Base slices are at most 1 MiB JSON and gzip; the base pack is at most 20 MiB
   JSON and gzip. Overlarge fight slices first double the player bucket width
   once, then omit the player damage-taken series, then refuse. Summaries and
@@ -131,9 +132,10 @@ follow `result.SpecsReaderReady` (on from 1.9.4) in the same way.
   whose totals stop at a death line; omitted on wipes, trash and kills without
   a retained death line (their fight time is `durationMs`). Per-second values
   use it when present. It is emitted only with `Input.IncludeFightTime`, a
-  reader-readiness gate that production leaves off until the site's strict
-  reader accepts the key (the pinned site schema refuses unknown summary keys;
-  `TestFightTimeSiteReaderGate`). Gate off, packs are byte-identical.
+  reader-readiness gate that production leaves off (the desktop pack builder
+  never sets it). The pinned site schema reads `fightTimeMs` as an optional
+  integer of at least 1 on browse fights (site #27); `TestFightTimeSiteReaderGate`
+  checks a gate-on summary against that rule. Gate off, packs are byte-identical.
 - `Segments` returns a fight's views with the same totals: one per boss of a
   configured multi-boss encounter, split at each boss's death line by log
   order (encounter 3063: Gyth, then Rend), else the whole fight. The fight list
@@ -309,18 +311,22 @@ pack fixtures, only when intended, from `desktop`:
 go test ./internal/raid/browse -run '^TestSchemaPackFixtures$' -update-browse-schema-fixtures
 ```
 
-The snapshot is pinned to site main `e4ed214f94e8914ed3ebf10944c7df2438224637`
-(the squash merge of site #27), which contains the gear reader (#15), its
-optional `truncated` flag (#20), the positions (#13) and auras (#14) readers,
-the readers for the 1.9.4 identity/coverage fields (#22), realm-qualified card
-links (#21) and the optional `fightTimeMs` (#27). Those later PRs add only
-optional base fields, none of which `schema.json` carries: `specs`,
-`excludedParts`, `unrankedReason` and `roleVaries` on browse players, `spec` on
-fight players and `fightTimeMs` on browse fights. They are listed in
-`siteFieldsBeyondMirror`. The pinned commit carries the gear,
-positions and auras count projections; `siteExtraProjections` lists them, and a
-listed root is compared exactly once its writer's mirror is in `schema.json`
-(skipped and logged before then). Any other site root must match the encoder.
+The snapshot is pinned to site main `494507be6b9c882adbe5b5cbf6d45b44d0b145a0`,
+which contains the gear reader (#15), its optional `truncated` flag (#20), the
+positions (#13) and auras (#14) readers, the readers for the 1.9.4
+identity/coverage fields (#22), realm-qualified card links (#21), the optional
+`fightTimeMs` (#27) and the fight players' `baselineEntries` and
+`outputBaseline` (#29). Those later PRs add optional base fields that
+`schema.json` does not carry: `specs`, `excludedParts`, `unrankedReason` and
+`roleVaries` on browse players, `spec`, `baselineEntries` and `outputBaseline`
+on fight players and `fightTimeMs` on browse fights. They are listed in
+`siteFieldsBeyondMirror`. The pinned commit also caps deaths at 500 per fight
+on browse fights and fight slices, which `schema.json` mirrors. It carries the
+gear, positions, auras and events count projections; `siteExtraProjections`
+lists them, and a listed root is compared exactly once its writer's mirror is
+in `schema.json` (skipped and logged before then). The events writer has no
+`schema.json` mirror; it reads its limits from `limits.json`, so `eventsLimits`
+is skipped and logged. Any other site root must match the encoder.
 To repin, regenerate from the **site main commit containing the paired squash
 merge**, never a superseded branch hash. Use Node 26 and a read-only site checkout
 with its locked dependencies installed. From `desktop`, set `SITE_COMMIT` to that
