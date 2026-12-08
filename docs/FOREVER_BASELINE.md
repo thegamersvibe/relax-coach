@@ -22,8 +22,12 @@ Normal rules remain embedded and immutable. At startup the desktop optionally
 loads exactly one file:
 
 1. `RELAX_RAID_BASELINE_PATH`, if set (an explicit private file path), otherwise
-2. `rules/raid/baseline-forever.json` next to `RelaxCoach.exe`, **not** relative
-   to the current working directory.
+2. the newer, by snapshot date, of the hosted copy (downloaded from the guild
+   site by a linked app and kept as `baseline-forever.json` in
+   `ForeverCoach/raid-baseline` under the user config folder) and `rules/raid/baseline-forever.json` next to
+   `RelaxCoach.exe`, **not** relative to the current working directory. On the
+   same date the hosted copy wins; an unusable hosted copy is ignored, and the
+   file beside the exe is then loaded exactly as before.
 
 Missing file means the previous scoring behavior. Other read errors or malformed
 content refuse the configuration with `cfg.ErrForeverBaseline`, naming the file.
