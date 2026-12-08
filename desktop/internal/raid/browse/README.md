@@ -254,7 +254,10 @@ other keys than its row records (`TestReadinessGatesAddWalkedKeys`), if an
 (`TestProductionReadinessGatesAreRecorded`; a gate on in production may only add
 keys the snapshot knows). `TestEveryReadinessGateIsWalked` finds gates by
 reflection on the bool fields whose name starts with `Include`, so a gate with
-another name or type is not found: add its `writerReadinessGates` row by hand.
+another name or type is not found. A row added by hand is not enough: the same
+test fails it with "gate row sets no Include* switch", because it counts only
+`Include*` bool switches. Change the discovery in `TestEveryReadinessGateIsWalked`
+to the new switch's name or type in the same change.
 Site fields that `schema.json` does not carry are
 listed in `siteFieldsBeyondMirror` with the gate that emits them, or as not
 emitted; each must be optional on the site, and the mirror comparison skips
@@ -274,8 +277,14 @@ synthetic key:
    go test ./internal/raid/browse -run '^(TestR10GoldenPack|TestSchemaPackFixtures)$' -update-browse-goldens -update-browse-schema-fixtures
    ```
 
+   A key in the fight slices or browse summaries also changes the pinned
+   whole-night digests of `TestExtrasPackBytesPinned`; regenerate
+   `testdata/extras-stream/digests.json` with
+   `BROWSE_EXTRAS_STREAM_UPDATE=1 go test ./internal/raid/browse -run '^TestExtrasPackBytesPinned$'`.
+
    `TestSiteSchemaKnowsEveryEmittedKey`, the snapshot pack checker in
-   the writer tests, and the mirror comparison
+   the writer tests, `TestFightTimeSiteReaderGate` (browse summary keys), and
+   the mirror comparison
    (`TestSiteSchemaSnapshotMatchesEncoder`, `TestSiteSchemaMirror` and the
    gear/positions count-projection tests) all fail, naming the path.
 2. Declare it in `testdata/site-schema/new-optional-fields.json` as
@@ -297,8 +306,16 @@ relaxes no check, and `TestSiteSchemaKnowsEveryEmittedKey` reports it.
 
 The guard and route tests start from `schema.json` and the R10 golden with the
 validated real declarations stripped, so a real declared field leaves their
-control steps green; `TestRouteTestsIgnoreRealDeclaredFields` runs them against
-in-test copies that carry one.
+control steps green; `TestRouteTestsIgnoreRealDeclaredFields` runs them, and
+`TestFightTimeSiteReaderGate` on fresh writer summaries, against in-test copies
+that carry one (a fight-raid key, a browse-player key or a browse-summary key).
+`TestFightTimeSiteReaderGate` honours the validated declarations except any
+covering `browse.fights[].fightTimeMs`, so it stays strict on that field.
+
+A literal key holding `.`, `[` or `]` is reported with its literal text and can
+never be declared: the path notation would otherwise read `{"raid.damage": 7}`
+at the fight root as the known `fight.raid.damage`. Inside a declared subtree
+such a key is accepted unchecked like any other key.
 
 `TestRandomizedWriterSiteContract` checks 64 seeded valid workloads against the
 snapshot using a separate Go checker over the actual serialized JSON (exact
@@ -344,7 +361,11 @@ The snapshot captures field shape/limits, **not** custom Zod refinements or
 `parseBrowse`/`parseFight` cross-object semantic checks. Set `BROWSE_SITE_ROOT` to
 a read-only tree of the pinned source with its existing Zod dependency to run
 those real-reader checks as well. Without it, tests log the live-reader skip and
-still perform the snapshot checks. Extra payload semantics remain the individual
+still perform the snapshot checks. With it, the live mirror
+(`testdata/validate-schema.mjs`, run by `TestSiteSchemaMirror`) compares field
+lists exactly except the differences the snapshot comparison also excuses:
+`siteFieldsBeyondMirror` (each must be optional on the site) and the validated
+declarations. Extra payload semantics remain the individual
 extension writer's responsibility; base objects, descriptors and the real Zod
 `*LimitsSchema` count/scalar projections are covered. The generator discovers
 those projections from the pinned commit. The gear writer uses the mirrored
