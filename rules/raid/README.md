@@ -120,6 +120,12 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   stat groups come from the game client data (build 1.60.1.71139). The shipped
   role cards tick nothing and there are no spec cards, so the measure is
   unmeasured for everyone until officers tick requirements.
+- Every elixir carries the stat groups its aura grants (client data, matched on
+  the item id), with one exception: Potion of Demon Slaying (9224) stays
+  ungrouped. Its aura gives attack power against demons only and lasts five
+  minutes, so it is not general attack power, and no elixir group can be met
+  with it. Elixir of the Sages (13447, intellect and spirit) and Forever's
+  Elixir of Sages (250338, crit) are two different items.
 - The loader refuses an unknown key, category or group, a duplicate item id,
   aura id or temporary enchant id within an item, temporary enchant ids on a
   non-weapon item, groups on an item other than an elixir or `other` item, an
