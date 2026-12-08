@@ -1370,8 +1370,8 @@
   },
   {
     "file": "desktop/internal/raid/cfg/prep_rules.go",
-    "old": "if met || !matches(\"flask\", card.Flask.Only, func(it PrepItem) bool { return len(it.AuraIDs) == 0 }) {",
-    "new": "if true {",
+    "old": "if met || !unseen {",
+    "new": "if true || !unseen {",
     "killed_by": "TestPrepCheckAtLeastAndUnprovableFlask"
   },
   {
@@ -1473,7 +1473,7 @@
   {
     "file": "desktop/internal/raid/cfg/hosted_overlay.go",
     "old": "if it.Category == \"flask\" && !it.Retired && len(it.AuraIDs) == 0 {",
-    "new": "if false {",
+    "new": "if false && it.Category == \"flask\" {",
     "killed_by": "TestHostedOverlayGolden"
   },
   {
@@ -1565,5 +1565,23 @@
     "old": "out := collectHostedRefusals(func(no func(reason, path string)) { hostedShape(root, hostedDocumentShape, \"$\", no) })",
     "new": "var out []HostedRefusal\n\thostedShape(root, hostedDocumentShape, \"$\", func(r, p string) { out = append(out, HostedRefusal{r, p}) })",
     "killed_by": "TestHostedRulesFiftyOneRefusalsEndInTheMarker"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/prep_rules.go",
+    "old": "len(card.Flask.Only) == 0 && c.readOnly().unseenFlask",
+    "new": "c.readOnly().unseenFlask",
+    "killed_by": "TestHostedSpellIDMayEqualABuiltInItemID"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/prep_rules.go",
+    "old": "len(card.Flask.Only) == 0 && c.readOnly().unseenFlask",
+    "new": "false",
+    "killed_by": "TestHostedSpellIDMayEqualABuiltInItemID"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_overlay.go",
+    "old": "c.unseenFlask, c.snapshot.unseenFlask = unseen, unseen",
+    "new": "c.unseenFlask = unseen",
+    "killed_by": "TestHostedSpellIDMayEqualABuiltInItemID"
   }
 ]

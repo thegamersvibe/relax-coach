@@ -412,9 +412,13 @@ func (c *Config) CheckPrep(card PrepCard, snapshot model.Combatant, applied []in
 	if card.Flask.Required {
 		// Owner ruling: a flask the catalogue lists without an aura id cannot be
 		// seen in a log. Unless a flask is seen, a player may be on it, so the
-		// requirement is left out (unmeasured), never charged.
+		// requirement is left out (unmeasured), never charged. Under the
+		// officers' rules such a built-in flask is not in the catalogue (its
+		// item id is no spell id): it can only be "any flask" (unseenFlask).
 		met := matches("flask", card.Flask.Only, present)
-		if met || !matches("flask", card.Flask.Only, func(it PrepItem) bool { return len(it.AuraIDs) == 0 }) {
+		unseen := matches("flask", card.Flask.Only, func(it PrepItem) bool { return len(it.AuraIDs) == 0 }) ||
+			len(card.Flask.Only) == 0 && c.readOnly().unseenFlask
+		if met || !unseen {
 			add("flask", met)
 		}
 	}

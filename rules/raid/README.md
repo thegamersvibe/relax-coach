@@ -231,8 +231,10 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   the loader.
 - `cfg.LoadHostedFS` translates the document into these files and runs the
   normal loader: catalogue -> prep-rules.json catalogue (one item per entry,
-  item id = spell id = its one aura id; weapon entries carry no id; the
-  built-in flasks with no aura id are kept); roles/specs -> cards (elixir
+  item id = spell id = its one aura id; weapon entries carry no id; built-in
+  item ids are a separate namespace and stay out, so a spell id may equal
+  one; a built-in flask with no aura id still makes "any flask" unmeasured
+  for a player with no flask aura); roles/specs -> cards (elixir
   `{required N, only groups}` -> `elixirGroups` + `elixirGroupsRequired`,
   food and weaponBuff -> required picks with no list, potionShown as is;
   offHandBuff is not measured; a spec card for an id with no profile is left

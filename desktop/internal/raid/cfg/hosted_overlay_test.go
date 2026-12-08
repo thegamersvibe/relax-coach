@@ -102,19 +102,14 @@ func TestHostedOverlayGolden(t *testing.T) {
 	if it := byID[900401]; it.Category != "weapon" || len(it.AuraIDs) != 0 || len(it.TempEnchantIDs) != 0 {
 		t.Fatalf("weapon entry %+v", it)
 	}
-	// A built-in flask with no aura id is kept: the document cannot list it,
-	// and "any flask" must not charge a player who may be on it.
-	carried := 0
-	for _, it := range builtIn.PrepRules.Catalogue {
-		if it.Category == "flask" && !it.Retired && len(it.AuraIDs) == 0 {
-			carried++
-			if got, ok := byID[it.ItemID]; !ok || got.Name != it.Name || len(got.AuraIDs) != 0 {
-				t.Fatalf("built-in unprovable flask %d not kept: %+v", it.ItemID, got)
-			}
-		}
+	// The catalogue is the document's alone: a built-in flask with no aura id
+	// keeps its item id out of the spell ids, yet "any flask" still leaves a
+	// player with no flask aura unmeasured for the flask (he may be on it).
+	if len(c.PrepRules.Catalogue) != 21 {
+		t.Fatalf("catalogue size %d, want the document's 21", len(c.PrepRules.Catalogue))
 	}
-	if carried == 0 || len(c.PrepRules.Catalogue) != 21+carried {
-		t.Fatalf("catalogue size %d, want the document's 21 + %d", len(c.PrepRules.Catalogue), carried)
+	if got := c.CheckPrep(melee, model.Combatant{Auras: []model.Aura{{SpellID: 900301}}}, nil); !got.Measured || slices.Contains(got.Required, "flask") {
+		t.Fatalf("any flask beside a built-in flask with no aura id: %+v", got)
 	}
 	// Built-in mappings the document does not carry stay.
 	if !slices.Equal(c.PrepRules.Groups, builtIn.PrepRules.Groups) || len(c.PrepRules.DPSCards) != len(builtIn.PrepRules.DPSCards) {

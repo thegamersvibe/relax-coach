@@ -47,8 +47,10 @@ func (c *Config) ConfigVersion() string {
 //
 //	catalogue          -> prep-rules.json catalogue (one item per entry, keyed by
 //	                      its spell id, which is also its one aura id; weapon
-//	                      entries carry no id), plus the built-in flasks that
-//	                      have no aura id (no document can list them)
+//	                      entries carry no id). Built-in item ids stay out of
+//	                      it: a spell id may equal one. A built-in flask with
+//	                      no aura id (no document can list it) is kept only as
+//	                      the fact that "any flask" may be unseen (unseenFlask)
 //	roles, specs       -> prep-rules.json roles and specs (flask -> flask,
 //	                      elixir {required N, only groups} -> elixirGroups +
 //	                      elixirGroupsRequired, food/weaponBuff -> required
@@ -79,6 +81,8 @@ func LoadHostedFS(files fs.FS, raw []byte) (*Config, error) {
 	}
 	source := RulesSource{Hosted: true, Revision: doc.Revision, Saved: doc.Saved}
 	c.rules, c.snapshot.rules = source, source
+	unseen := unseenFlask(base.PrepRules.Catalogue)
+	c.unseenFlask, c.snapshot.unseenFlask = unseen, unseen
 	return c, nil
 }
 
@@ -87,7 +91,7 @@ func (doc *HostedRules) overlay(files fs.FS, base *Config) (fs.FS, error) {
 	note := fmt.Sprintf(" Laid over by the officers' raid rules, revision %d (saved %s).", doc.Revision, doc.Saved)
 	prep := hostedCards(doc, base.PrepRules, base.prepProfile)
 	prep.Source += note
-	prep.Catalogue = hostedCatalogue(doc, base.PrepRules.Catalogue)
+	prep.Catalogue = hostedCatalogue(doc)
 	prepRaw, err := json.Marshal(prep)
 	if err != nil {
 		return nil, err
@@ -112,9 +116,9 @@ func (doc *HostedRules) overlay(files fs.FS, base *Config) (fs.FS, error) {
 	}}, nil
 }
 
-// hostedCatalogue is the document's catalogue in the app's item form, then the
-// built-in flasks with no aura id.
-func hostedCatalogue(doc *HostedRules, builtIn []PrepItem) []PrepItem {
+// hostedCatalogue is the document's catalogue in the app's item form, keyed by
+// spell id. Built-in item ids are a separate namespace and are not added.
+func hostedCatalogue(doc *HostedRules) []PrepItem {
 	out := make([]PrepItem, 0, len(doc.Catalogue))
 	for _, e := range doc.Catalogue {
 		it := PrepItem{ItemID: e.SpellID, Name: e.Name, Category: e.Category, Groups: slices.Clone(e.Groups), Retired: e.Retired}
@@ -125,12 +129,19 @@ func hostedCatalogue(doc *HostedRules, builtIn []PrepItem) []PrepItem {
 		}
 		out = append(out, it)
 	}
+	return out
+}
+
+// unseenFlask reports whether the built-in files list a flask that is not
+// retired and has no aura id: no log can show it and no document can list
+// it, so "any flask" must not charge a player who may be on it (CheckPrep).
+func unseenFlask(builtIn []PrepItem) bool {
 	for _, it := range builtIn {
 		if it.Category == "flask" && !it.Retired && len(it.AuraIDs) == 0 {
-			out = append(out, PrepItem{ItemID: it.ItemID, Name: it.Name, Category: it.Category})
+			return true
 		}
 	}
-	return out
+	return false
 }
 
 // hostedCards is base with the document's role cards and the spec cards of

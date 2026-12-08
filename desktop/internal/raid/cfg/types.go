@@ -28,6 +28,7 @@ type Config struct {
 	Enchants    Enchants
 	PrepRules   PrepRules
 	rules       RulesSource // which preparation rules are laid over the files (LoadHostedFS)
+	unseenFlask bool        // officers' rules: the built-in files list a flask no log can show (LoadHostedFS)
 }
 
 type Scoring struct {
