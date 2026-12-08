@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"sync"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 )
@@ -39,8 +40,12 @@ func checkRules(raw []byte) (*cfg.Config, error) {
 }
 
 // HostedRulesETag is the quoted sha256 of the cache, sent as If-None-Match.
-// A cache this app no longer accepts gets no tag, so the site sends the bytes.
+// A cache this app no longer accepts, or one the site withdrew, gets no tag,
+// so the site sends the bytes.
 func HostedRulesETag(dir string) string {
+	if rulesWithdrawn(dir) {
+		return ""
+	}
 	b, ok := readRegular(filepath.Join(dir, hostedRulesName))
 	if !ok {
 		return ""
@@ -64,12 +69,62 @@ func StoreHostedRules(dir string, raw []byte) (int64, error) {
 	if err = writeCache(dir, hostedRulesName, ".rules-*", raw); err != nil {
 		return 0, err
 	}
+	if err = clearWithdrawn(dir); err != nil {
+		return 0, err
+	}
 	return c.RulesSource().Revision, nil
 }
 
-// ClearHostedRules removes the cache (the site has no saved rules). A missing
-// cache is not an error; anything there that is not a regular file is left.
+// withdrawnDirs holds, for this process, the cache folders whose rules the
+// site withdrew while the cache could not be removed (filepath.Clean(dir)).
+var withdrawnDirs sync.Map
+
+// withdrawnMark is the on-disk form of that mark: "<folder>.withdrawn" in the
+// app data folder beside the cache folder, so it survives a later start in
+// which the site cannot be reached.
+func withdrawnMark(dir string) string {
+	return filepath.Join(filepath.Dir(dir), filepath.Base(dir)+".withdrawn")
+}
+
+// rulesWithdrawn: the site said it has no saved rules and the cache in dir
+// could not be removed. Such a cache never scores and gets no tag.
+func rulesWithdrawn(dir string) bool {
+	if _, ok := withdrawnDirs.Load(filepath.Clean(dir)); ok {
+		return true
+	}
+	_, err := os.Lstat(withdrawnMark(dir))
+	return err == nil
+}
+
+// clearWithdrawn lifts the mark once a new document is stored in dir.
+func clearWithdrawn(dir string) error {
+	withdrawnDirs.Delete(filepath.Clean(dir))
+	if err := os.Remove(withdrawnMark(dir)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+// ClearHostedRules withdraws the cache: the site has no saved rules. A
+// missing cache is not an error. When the cache cannot be removed (a locked
+// file, a read-only folder, anything there that is not a regular file) it is
+// marked withdrawn, for this process and on disk, so it never scores again
+// until a new document is stored; the removal error is still returned.
 func ClearHostedRules(dir string) error {
+	err := removeHostedRules(dir)
+	if err == nil {
+		return nil
+	}
+	withdrawnDirs.Store(filepath.Clean(dir), true)
+	if markErr := writeCache(filepath.Dir(dir), filepath.Base(withdrawnMark(dir)), ".withdrawn-*", []byte("no_rules\n")); markErr != nil {
+		return errors.Join(err, markErr)
+	}
+	return err
+}
+
+// removeHostedRules removes the cache file; anything there that is not a
+// regular file is left.
+func removeHostedRules(dir string) error {
 	path := filepath.Join(dir, hostedRulesName)
 	st, err := os.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -94,12 +149,15 @@ func hostedRulesPath() (string, error) {
 }
 
 // loadWithRules loads root with the cached officers' rules laid over it when
-// the cache is a regular file the loader accepts; otherwise (no cache, a path
-// error, a refusal) it loads root alone. It never fails because of the cache.
+// the cache is a regular file the loader accepts and the site has not
+// withdrawn it; otherwise (no cache, a path error, a refusal, a withdrawn
+// cache) it loads root alone. It never fails because of the cache.
 func loadWithRules(root fs.FS, path func() (string, error)) (*cfg.Config, error) {
 	if path != nil {
 		if name, err := path(); err == nil {
-			if raw, ok := readRegular(name); ok {
+			if rulesWithdrawn(filepath.Dir(name)) {
+				log.Print("hosted raid rules: the site has no saved rules; scoring with the built-in rules")
+			} else if raw, ok := readRegular(name); ok {
 				c, err := cfg.LoadHostedFS(root, raw)
 				if err == nil {
 					return c, nil

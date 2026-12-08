@@ -553,5 +553,47 @@
     "old": "p.RulesRefused = pageRulesLine(p.RulesRefused)",
     "new": "_ = pageRulesLine(p.RulesRefused)",
     "killed_by": "TestRaidPageNamesTheRulesAfterARefusedDownload"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "\twithdrawnDirs.Store(filepath.Clean(dir), true)\n",
+    "new": "",
+    "killed_by": "TestHostedRulesNoRulesNeverScoresAWithdrawnCache"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "\t_, err := os.Lstat(withdrawnMark(dir))\n\treturn err == nil",
+    "new": "\t_, err := os.Lstat(withdrawnMark(dir))\n\treturn err == nil && false",
+    "killed_by": "TestHostedRulesNoRulesNeverScoresAWithdrawnCache"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "if rulesWithdrawn(filepath.Dir(name)) {",
+    "new": "if false {",
+    "killed_by": "TestHostedRulesNoRulesNeverScoresAWithdrawnCache"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "\tif rulesWithdrawn(dir) {\n\t\treturn \"\"\n\t}\n",
+    "new": "",
+    "killed_by": "TestHostedRulesNoRulesNeverScoresAWithdrawnCache"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "if err = clearWithdrawn(dir); err != nil {",
+    "new": "if err = error(nil); err != nil {",
+    "killed_by": "TestHostedRulesNoRulesNeverScoresAWithdrawnCache"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "\twithdrawnDirs.Delete(filepath.Clean(dir))\n",
+    "new": "",
+    "killed_by": "TestHostedRulesNoRulesNeverScoresAWithdrawnCache"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "if markErr := writeCache(filepath.Dir(dir), filepath.Base(withdrawnMark(dir)), \".withdrawn-*\", []byte(\"no_rules\\n\")); markErr != nil {",
+    "new": "if markErr := error(nil); markErr != nil {",
+    "killed_by": "TestHostedRulesNoRulesNeverScoresAWithdrawnCache"
   }
 ]

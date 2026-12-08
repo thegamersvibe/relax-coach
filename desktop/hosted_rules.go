@@ -47,8 +47,9 @@ func startHostedRulesRefresh() (wait func()) {
 
 // refreshHostedRules asks the site for the officers' saved raid rules once,
 // within timeout, and keeps them only if this app's loader accepts them laid
-// over the built-in files. 404 no_rules (nothing saved yet) removes the cache:
-// the built-in files score, never a default. Every other answer (not linked,
+// over the built-in files. 404 no_rules (nothing saved yet) removes the cache,
+// or marks it withdrawn when it cannot be removed: the built-in files score,
+// never a default, until a new document is stored. Every other answer (not linked,
 // offline, timeout, 304, 401/403/5xx, refusal) keeps the cache as it is. The
 // return value is the status line, set only for a refused download.
 func refreshHostedRules(ctx context.Context, src hostedRulesSource, dir string, timeout time.Duration) string {
@@ -66,7 +67,7 @@ func refreshHostedRules(ctx context.Context, src hostedRulesSource, dir string, 
 		return ""
 	case reply.NoRules:
 		if err := raidrules.ClearHostedRules(dir); err != nil {
-			log.Print("hosted raid rules: none saved on the site; could not remove the cached copy")
+			log.Print("hosted raid rules: none saved on the site; could not remove the cached copy, it is withdrawn; the built-in rules score")
 			return ""
 		}
 		log.Print("hosted raid rules: none saved on the site; the built-in rules score")
