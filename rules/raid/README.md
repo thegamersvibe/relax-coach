@@ -217,7 +217,12 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   256 KiB, no answer unlinks the app (a 401 included). A 200 document is
   cached in `ForeverCoach/raid-rules` (app data) only when this app's loader
   accepts it laid over these files. `404 no_rules` (nothing saved yet)
-  removes the cache: the built-in files score, never a default. Offline, a
+  removes the cache: the built-in files score, never a default. A cache that
+  cannot be removed is marked withdrawn (`raid-rules.withdrawn` in the app
+  data folder) and never scores again until a new document is stored. When
+  the app data folder takes no file, so that no mark could be saved, the
+  cache is not trusted at all: the built-in files score until the folder is
+  writable again. Offline, a
   timeout, 304, 401, 403 or 5xx keep the cache. A refused download also keeps
   the cache, and the guild upload line and the raid page then say which rules
   score: `raid rules revision N refused; using revision M` (M is the cached

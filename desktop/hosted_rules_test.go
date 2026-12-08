@@ -487,6 +487,13 @@ func TestHostedRulesNoRulesNeverScoresAWithdrawnCache(t *testing.T) {
 	t.Cleanup(func() { _ = os.Chmod(appData, 0700); _ = os.Chmod(dir, 0700) })
 	chmod(0500, dir, appData)
 	start("no_rules, nothing writable", noRules.URL, builtIn)
+	// One 404, then a fresh start with the site unreachable: no mark could
+	// be saved, so nothing on disk says the cache was withdrawn. A cache
+	// whose withdrawal could not be recorded is not trusted.
+	start("fresh start offline, nothing writable", offline.URL, builtIn)
+	if tag := raidrules.HostedRulesETag(dir); tag != "" {
+		t.Fatalf("a cache whose withdrawal could not be recorded sends the tag %s", tag)
+	}
 	chmod(0700, appData)
 	start("no_rules", noRules.URL, builtIn)
 	if !bytes.Equal(rulesCacheBytes(t, dir), cached) {

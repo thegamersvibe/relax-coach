@@ -40,10 +40,10 @@ func checkRules(raw []byte) (*cfg.Config, error) {
 }
 
 // HostedRulesETag is the quoted sha256 of the cache, sent as If-None-Match.
-// A cache this app no longer accepts, or one the site withdrew, gets no tag,
-// so the site sends the bytes.
+// A cache this app no longer accepts, one the site withdrew, or one whose
+// withdrawal could not be recorded gets no tag, so the site sends the bytes.
 func HostedRulesETag(dir string) string {
-	if rulesWithdrawn(dir) {
+	if rulesWithdrawn(dir) || !canMarkWithdrawn(dir) {
 		return ""
 	}
 	b, ok := readRegular(filepath.Join(dir, hostedRulesName), cfg.HostedRulesMaxBytes())
@@ -96,6 +96,23 @@ func rulesWithdrawn(dir string) bool {
 	return err == nil
 }
 
+// canMarkWithdrawn: the app data folder beside dir takes a new file now, so
+// a withdrawal could be recorded there. When it cannot, an earlier run may
+// have been told "no rules" and left no trace, so the cache is not trusted:
+// it never scores and gets no tag.
+func canMarkWithdrawn(dir string) bool {
+	f, err := os.CreateTemp(filepath.Dir(dir), ".withdrawn-*")
+	if err != nil {
+		return false
+	}
+	name := f.Name()
+	if err = f.Close(); err != nil {
+		_ = os.Remove(name)
+		return false
+	}
+	return os.Remove(name) == nil
+}
+
 // clearWithdrawn lifts the mark once a new document is stored in dir.
 func clearWithdrawn(dir string) error {
 	withdrawnDirs.Delete(filepath.Clean(dir))
@@ -109,7 +126,9 @@ func clearWithdrawn(dir string) error {
 // missing cache is not an error. When the cache cannot be removed (a locked
 // file, a read-only folder, anything there that is not a regular file) it is
 // marked withdrawn, for this process and on disk, so it never scores again
-// until a new document is stored; the removal error is still returned.
+// until a new document is stored; the removal error is still returned. When
+// the mark cannot be saved either, a later start refuses the cache for as
+// long as the app data folder takes no file (canMarkWithdrawn).
 func ClearHostedRules(dir string) error {
 	err := removeHostedRules(dir)
 	if err == nil {
@@ -152,20 +171,23 @@ func hostedRulesPath() (string, error) {
 }
 
 // loadWithRules loads root with the cached officers' rules laid over it when
-// the cache is a regular file the loader accepts and the site has not
-// withdrawn it; otherwise (no cache, a path error, a refusal, a withdrawn
-// cache) it loads root alone. It never fails because of the cache.
+// the cache is a regular file the loader accepts, the site has not withdrawn
+// it and a withdrawal could be recorded; otherwise (no cache, a path error,
+// a refusal, a withdrawn cache, an app data folder that takes no file) it
+// loads root alone. It never fails because of the cache.
 func loadWithRules(root fs.FS, path func() (string, error)) (*cfg.Config, error) {
 	if path != nil {
 		if name, err := path(); err == nil {
 			if rulesWithdrawn(filepath.Dir(name)) {
 				log.Print("hosted raid rules: the site has no saved rules; scoring with the built-in rules")
 			} else if raw, ok := readRegular(name, cfg.HostedRulesMaxBytes()); ok {
-				c, err := cfg.LoadHostedFS(root, raw)
-				if err == nil {
+				if !canMarkWithdrawn(filepath.Dir(name)) {
+					log.Print("hosted raid rules: the app data folder cannot be written, so the cached copy is not trusted; scoring with the built-in rules")
+				} else if c, err := cfg.LoadHostedFS(root, raw); err == nil {
 					return c, nil
+				} else {
+					log.Print("hosted raid rules: the cached copy is not used; scoring with the built-in rules")
 				}
-				log.Print("hosted raid rules: the cached copy is not used; scoring with the built-in rules")
 			}
 		}
 	}
