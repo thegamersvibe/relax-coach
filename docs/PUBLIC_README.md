@@ -2,7 +2,20 @@
 
 A leveling coach for **World of Warcraft: Forever**, with a Windows application for reports and addon updates.
 
-This is a **legacy Coach-only archive**, not the current combined guild download. For Coach, Journey and guide content together, use `RelaxCoach-RaidBundle-1.9.4.zip` on [release v1.9.4](https://github.com/thegamersvibe/relax-coach/releases/tag/v1.9.4). A current release need not contain a Coach-only ZIP.
+This is a **legacy Coach-only archive**, not the current combined guild download. For Coach, Journey and guide content together, use `RelaxCoach-RaidBundle-1.9.5.zip` on [release v1.9.5](https://github.com/thegamersvibe/relax-coach/releases/tag/v1.9.5). A current release need not contain a Coach-only ZIP.
+
+## What's new in v1.9.5
+
+- **The same scoring reference on every linked PC.** When the app starts on a PC linked to the guild site, it asks the site for the guild's shared scoring reference (the output figures a fight is compared with), waiting at most 5 seconds, and keeps it only if the app's own checks accept it. A night's score then no longer depends on which officer's PC processed it. If the PC is not linked or is offline, or the site has no reference, the app keeps the copy it already has; a download it refuses is named on the start-up status line, and the old copy stays.
+- **Update from 1.9.4, 1.9.3, 1.9.2, 1.9.1 or 1.8.x:** use **Updates → Update everything**, or **Check App Update → Update App** first, then **Updates → Check → Update**. On **1.9.0**, update the app first; it restores verified quarantined entries at startup. Close WoW and restart the app if saves are deferred, then update the bundle. Apps before 1.8.0 still need the app update first.
+- Coach and the Windows app are **1.9.5**; Coach changes only its version number. Relax Raid stays **0.3.0**, byte-for-byte unchanged; Relax Journey (`4.00.04`), guide content (`4.00.12`) and Relax Quest Planner (`0.4.0`) are unchanged.
+- **Not tested in game: alpha, owner's decision.** Offline checks do not establish native Windows or game acceptance.
+
+DRAFT: items below are added at the cut
+
+- (cut) **Preparation:** a missing enchant counts as a missing preparation item (scoring rules 1.7.0), and the guild site's gear page shows each item's enchant. Without Advanced Combat Logging enchants are not measured (never counted as missing); trash fights are not measured; six slots are required.
+- (cut) **Re-uploading an old night replaces it on the guild site** (same night, new content): re-processing a night first uploaded with 1.9.4 in app 1.9.5 scores it again under the new rules. Officers should know this before doing it.
+- (cut) **Raid rules:** consumables `used` measure / rules hosted on the guild site.
 
 ## What's new in v1.9.4
 
@@ -14,8 +27,8 @@ This is a **legacy Coach-only archive**, not the current combined guild download
 - **One tank on a raid night.** A tank with no second tank to compare against keeps his score for the night but is not ranked. Dungeons are not affected.
 - **Only your raid is scored.** On a raid night, players outside your group who show up in the combat log no longer get a score or change anyone else's, and a player has to be in the group for at least one boss fight to get a night score. Dungeon runs are unchanged.
 - **Enemy adds stay enemies.** Creatures summoned by a boss or another enemy are no longer mistaken for a player's pet, and damage with no known source no longer shows up under an unknown pet on fight pages.
-- **Spec and score details on the guild site.** Nights the app uploads from 1.9.4 tell the guild site each player's spec fight by fight where the app could tell it (a night already carried one spec per player), which parts of the score could not be counted, and why a night is not ranked (for example no second tank to compare with, or too little of the night measured). Nights uploaded before 1.9.4 are not changed.
-- **More on fight pages.** The guild site's fight pages can now show gear, positions and buffs (auras) for each player. Gear and positions need Advanced Combat Logging to be on while the raid is logged. Consumables are not listed yet. Only nights processed with app 1.9.4 get them; nights uploaded before 1.9.4 are not changed.
+- **Spec and score details on the guild site.** Nights the app uploads from 1.9.4 tell the guild site each player's spec fight by fight where the app could tell it (a night already carried a spec per fight, and the fight pages showed one spec per player), which parts of the score could not be counted, and why a night is not ranked (for example no second tank to compare with, or too little of the night measured). Nights uploaded before 1.9.4 are not changed.
+- **More on fight pages.** The guild site's fight pages can now show gear, positions and buffs (auras) for each player. Gear and positions need Advanced Combat Logging to be on while the raid is logged. Consumables are not scored yet. Only nights processed with app 1.9.4 get them; nights uploaded before 1.9.4 are not changed.
 - **Update from 1.9.3, 1.9.2, 1.9.1 or 1.8.x:** use **Updates → Update everything**, or **Check App Update → Update App** first, then **Updates → Check → Update**. On **1.9.0**, update the app first; it restores verified quarantined entries at startup. Close WoW and restart the app if saves are deferred, then update the bundle. Apps before 1.8.0 still need the app update first.
 - Coach and the Windows app are **1.9.4**. Relax Raid stays **0.3.0**, byte-for-byte unchanged; Relax Journey (`4.00.04`), guide content (`4.00.12`) and Relax Quest Planner (`0.4.0`) are unchanged.
 - **Not tested in game: alpha, owner's decision.** Offline checks do not establish native Windows or game acceptance.
