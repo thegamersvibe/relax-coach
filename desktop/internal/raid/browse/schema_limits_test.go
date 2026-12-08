@@ -26,9 +26,10 @@ func TestWireNumericLimits(t *testing.T) {
 		{"manifest.browse.bytes manifest.fights[].bytes manifest.extras[].bytes", 1, 1048576},
 		{"manifest.totalBytes", 1, 67108864},
 		{"manifest.extras[].seq", 0, 999},
+		{"browse.fights[].deaths", 0, 500},
 		{`browse.raid.instanceId browse.raid.size
 		browse.fights[].encounterId browse.fights[].startMs browse.fights[].durationMs browse.fights[].spanMs
-		browse.fights[].players browse.fights[].deaths browse.fights[].damage browse.fights[].healing browse.fights[].damageTaken
+		browse.fights[].players browse.fights[].damage browse.fights[].healing browse.fights[].damageTaken
 		fight.spanMs fight.raid.damage[] fight.raid.healing[] fight.raid.damageTaken[]
 		fight.players[].player fight.players[].damage fight.players[].healing fight.players[].damageTaken
 		fight.players[].overheal fight.players[].deaths fight.players[].activeMs

@@ -49,9 +49,10 @@ func TestProfileLookupAndCalibration(t *testing.T) {
 			t.Fatalf("lost canonical %s", id)
 		}
 	}
-	want := map[string]bool{"PALADIN.shockadin": true, "SHAMAN.enhancement_tank": true, "MAGE.battlemage_frost": true, "MAGE.battlemage_fire": true, "MAGE.battlemage_arcane": true}
+	// The five shipped uncalibrated profiles were gearing styles, not specs
+	// (owner ruling), and are gone: every talent-tree profile is calibrated.
 	for _, p := range c.Specs.Profiles {
-		if p.Uncalibrated != want[p.ID] {
+		if p.Uncalibrated {
 			t.Fatalf("unexpected calibration for %s", p.ID)
 		}
 		if len(p.CastSignatures) != 0 {

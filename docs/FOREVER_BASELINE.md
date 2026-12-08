@@ -63,7 +63,11 @@ The strict loader uses the existing duplicate-key, case-sensitive field,
 required-shape, UTF-8 and Unicode-escape guards, not a permissive JSON reader.
 Unknown fields at every depth, missing required fields, wrong scalar types,
 invalid dates, negative medians/counts, unknown non-null profile IDs, mismatched
-classes, duplicate mapped cells and unknown bosses are refused. Null profiles
+classes, duplicate mapped cells and unknown bosses are refused. One exception:
+a cell whose profile is one of the five ids removed as gearing styles
+(`PALADIN.shockadin`, `SHAMAN.enhancement_tank`, `MAGE.battlemage_frost`,
+`MAGE.battlemage_fire`, `MAGE.battlemage_arcane`), with that id's class, loads
+as an unmapped cell instead of being refused. Null profiles
 and null encounter IDs explicitly mean no mapping. p75 is retained/validated
 but does not affect scoring. Zero-median cells are valid data but unusable as a
 divisor and fall back to role scoring.

@@ -1,0 +1,26 @@
+[
+  {
+    "path": "fight.players[].absorbs",
+    "kind": "fight",
+    "sinceAppVersion": "1.9.5",
+    "note": "Gated by Input.IncludeAbsorbs (score.AbsorbsReaderReady, off). No site reader yet, so a gate flip would ship a key the site drops."
+  },
+  {
+    "path": "fight.players[].abilities.absorbs",
+    "kind": "fight",
+    "sinceAppVersion": "1.9.5",
+    "note": "Gated by Input.IncludeAbsorbs (score.AbsorbsReaderReady, off). No site reader yet, so a gate flip would ship a key the site drops."
+  },
+  {
+    "path": "fight.skippedAbsorbs",
+    "kind": "fight",
+    "sinceAppVersion": "1.9.5",
+    "note": "Gated by Input.IncludeAbsorbs (score.AbsorbsReaderReady, off). No site reader yet, so a gate flip would ship a key the site drops."
+  },
+  {
+    "path": "fight.unattributedAbsorbs",
+    "kind": "fight",
+    "sinceAppVersion": "1.9.5",
+    "note": "Gated by Input.IncludeAbsorbs (score.AbsorbsReaderReady, off). No site reader yet, so a gate flip would ship a key the site drops."
+  }
+]

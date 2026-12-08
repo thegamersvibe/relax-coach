@@ -51,9 +51,10 @@ follow `result.SpecsReaderReady` (on from 1.9.4) in the same way.
   dead 12+ times in one fight. The only measurement at hand is small: two
   private runs of a 5-to-10-player instance, at most 2 deaths in one fight; no
   40-player log was measured. A softer alternative is a per-fight omission
-  note, never a silent cut. The cap lives in `limits.json`, not
-  `schema.json`: the pinned site snapshot predates it, and it moves into the
-  mirror with the next snapshot repin.
+  note, never a silent cut. The writer's check reads `fightDeaths` from
+  `limits.json` and runs before `validateWire`, so an over-cap fight refuses
+  with `ErrLimit`. Since the repin to site main `494507b`, `schema.json` also
+  mirrors the site's cap (max 500 on `summary.deaths` and `fight.deaths`).
 - Base slices are at most 1 MiB JSON and gzip; the base pack is at most 20 MiB
   JSON and gzip. Overlarge fight slices first double the player bucket width
   once, then omit the player damage-taken series, then refuse. Summaries and
@@ -139,9 +140,10 @@ follow `result.SpecsReaderReady` (on from 1.9.4) in the same way.
   whose totals stop at a death line; omitted on wipes, trash and kills without
   a retained death line (their fight time is `durationMs`). Per-second values
   use it when present. It is emitted only with `Input.IncludeFightTime`, a
-  reader-readiness gate that production leaves off until the site's strict
-  reader accepts the key (the pinned site schema refuses unknown summary keys;
-  `TestFightTimeSiteReaderGate`). Gate off, packs are byte-identical.
+  reader-readiness gate that production leaves off (the desktop pack builder
+  never sets it). The pinned site schema reads `fightTimeMs` as an optional
+  integer of at least 1 on browse fights (site #27); `TestFightTimeSiteReaderGate`
+  checks a gate-on summary against that rule. Gate off, packs are byte-identical.
 - `Segments` returns a fight's views with the same totals: one per boss of a
   configured multi-boss encounter, split at each boss's death line by log
   order (encounter 3063: Gyth, then Rend), else the whole fight. Healing
@@ -235,6 +237,98 @@ SHA-256 hashes and locked Zod version. `TestSiteSchemaSnapshotMatchesEncoder` an
 fields, enums, text/array bounds, patterns and optional/nullable flags with the
 encoder. A disagreement fails, rather than silently skipping the reader check.
 
+The site's browse and fight readers ignore unknown keys, so a misspelt or
+undeclared key there would be dropped without an error. The app fails closed
+instead: `TestSiteSchemaKnowsEveryEmittedKey` walks every key path in the
+committed `testdata/r10` and `testdata/schema-packs` packs and in fresh writer
+output (sample, R10, an external-baseline night, a multi-spec night, a kill
+with a boss death line and 64 randomized seeds), and fails on any path the pinned snapshot does not know. The
+upload manifest and the night file stay strict on the site: their unknown keys
+always fail and cannot be declared. Extra parts are not key-checked here: the
+snapshot holds only their count projections, not their wire shape. The snapshot
+and the declaration file are required; either missing fails the package.
+
+Keys behind a reader-readiness gate are appended after `validateWire`, so
+`schema.json` never carries them. The walked corpus therefore encodes every
+input with gates off, with each gate on and with all gates on, in format 2, and
+every input but the seeds and the kill in format 1 too (they carry tail deaths,
+which format 1 refuses); gate-on format-2 output is also value-checked against the
+snapshot. `writerReadinessGates` lists every gate (`IncludeSpecs` and
+`IncludeCoverageDetail`, each with its `result.Input` night flag,
+`IncludeFightTime` and `IncludeAbsorbs`) and exactly the key paths it adds. The package fails if a gate adds no key or
+other keys than its row records (`TestReadinessGatesAddWalkedKeys`), if an
+`Include*` switch of `browse.Input` or `result.Input` has no row
+(`TestEveryReadinessGateIsWalked`), or if a production switch such as
+`result.CoverageDetailReady` flips without updating the row's `shipped` value
+(`TestProductionReadinessGatesAreRecorded`; a gate on in production may only add
+keys the snapshot knows). `TestEveryReadinessGateIsWalked` finds gates by
+reflection on the bool fields whose name starts with `Include`, so a gate with
+another name or type is not found. A row added by hand is not enough: the same
+test fails it with "gate row sets no Include* switch", because it counts only
+`Include*` bool switches. Change the discovery in `TestEveryReadinessGateIsWalked`
+to the new switch's name or type in the same change.
+Site fields that `schema.json` does not carry are
+listed in `siteFieldsBeyondMirror` with the gate that emits them, or as not
+emitted; each must be optional on the site, and the mirror comparison skips
+exactly those.
+
+A new optional browse or fight field that the site does not read yet follows
+this route, which `TestSiteSchemaDeclarationRouteEndToEnd` drives with a
+synthetic key:
+
+1. Add the key to the writer and to `schema.json` (`validateWire` refuses keys
+   it lacks). An integer path also goes into the covered-path list of
+   `TestWireNumericLimits` (`schema_limits_test.go`), which pins every numeric
+   `schema.json` path. Regenerate the goldens and schema-pack fixtures from
+   `desktop`:
+
+   ```sh
+   go test ./internal/raid/browse -run '^(TestR10GoldenPack|TestSchemaPackFixtures)$' -update-browse-goldens -update-browse-schema-fixtures
+   ```
+
+   A key in the fight slices or browse summaries also changes the pinned
+   whole-night digests of `TestExtrasPackBytesPinned`; regenerate
+   `testdata/extras-stream/digests.json` with
+   `BROWSE_EXTRAS_STREAM_UPDATE=1 go test ./internal/raid/browse -run '^TestExtrasPackBytesPinned$'`.
+
+   `TestSiteSchemaKnowsEveryEmittedKey`, the snapshot pack checker in
+   the writer tests, `TestFightTimeSiteReaderGate` (browse summary keys), and
+   the mirror comparison
+   (`TestSiteSchemaSnapshotMatchesEncoder`, `TestSiteSchemaMirror` and the
+   gear/positions count-projection tests) all fail, naming the path.
+2. Declare it in `testdata/site-schema/new-optional-fields.json` as
+   `{path, kind, sinceAppVersion, note}`: the outermost unknown key only, `kind`
+   `browse` or `fight`, `path` in snapshot notation (`browse.players[].key` for a
+   key of an array item). All of those checks pass: each ignores exactly the
+   declared paths the snapshot lacks, and everything below them, nothing else.
+3. Once the site ships the field, repin the snapshot (below) and remove the
+   declaration. While it stays, `TestSiteSchemaKnowsEveryEmittedKey` fails it as
+   stale; it also fails as stale when the writer stops emitting the key.
+
+A declaration accepts its whole subtree unchecked: any value type and any nested
+key, so a typo inside a declared field is not caught until the site snapshot
+knows that field. Keys beside the declared field are still checked. Only
+validated declarations relax anything: a duplicated, malformed (missing version
+or note, kind not matching the path, bare root), stale (known or not emitted),
+nested (parent not a snapshot object) or strict-file (manifest, night) entry
+relaxes no check, and `TestSiteSchemaKnowsEveryEmittedKey` reports it.
+
+The guard and route tests start from `schema.json` and the R10 golden with the
+validated real declarations stripped, so a real declared field leaves their
+control steps green; `TestRouteTestsIgnoreRealDeclaredFields` runs them, and
+`TestFightTimeSiteReaderGate` and `TestFightTimeSiteReaderGateStaysStrict` on
+fresh writer summaries, against in-test copies that carry one (a fight-raid key,
+a browse-player key or a browse-summary key, the last under two names).
+Both fight-time tests honour the validated declarations except any covering
+`browse.fights[].fightTimeMs`, so they stay strict on that field; the
+strictness test adds its synthetic summary key to those declarations, never
+replaces them.
+
+A literal key holding `.`, `[` or `]` is reported with its literal text and can
+never be declared: the path notation would otherwise read `{"raid.damage": 7}`
+at the fight root as the known `fight.raid.damage`. Inside a declared subtree
+such a key is accepted unchecked like any other key.
+
 `TestRandomizedWriterSiteContract` checks 64 seeded valid workloads against the
 snapshot using a separate Go checker over the actual serialized JSON (exact
 integers, no float conversion). `TestSchemaPackFixtures` does the same for six
@@ -246,15 +340,24 @@ pack fixtures, only when intended, from `desktop`:
 go test ./internal/raid/browse -run '^TestSchemaPackFixtures$' -update-browse-schema-fixtures
 ```
 
-The snapshot is pinned to site main `499355f3e4469b38c705b15120804de43b05718c`
-(the squash merge of site #14), which contains the gear reader (#15), its
-optional `truncated` flag (#20), and the positions (#13) and auras (#14) readers.
-Later site main adds reader fields for the 1.9.4 identity/coverage extension
-(site #22) to the base browse schema; the app mirror does not carry them yet,
-so the pin stays before that change. The pinned commit carries the gear,
-positions and auras count projections; `siteExtraProjections` lists them, and a
-listed root is compared exactly once its writer's mirror is in `schema.json`
-(skipped and logged before then). Any other site root must match the encoder.
+The snapshot is pinned to site main `494507be6b9c882adbe5b5cbf6d45b44d0b145a0`,
+which contains the gear reader (#15), its optional `truncated` flag (#20), the
+positions (#13) and auras (#14) readers, the readers for the 1.9.4
+identity/coverage fields (#22), realm-qualified card links (#21), the optional
+`fightTimeMs` (#27) and the fight players' `baselineEntries` and
+`outputBaseline` (#29). Those later PRs add optional base fields that
+`schema.json` does not carry: `specs`, `excludedParts`, `unrankedReason` and
+`roleVaries` on browse players, `spec`, `baselineEntries` and `outputBaseline`
+on fight players and `fightTimeMs` on browse fights. They are listed in
+`siteFieldsBeyondMirror`. The pinned commit also caps deaths at 500 per fight
+on browse fights and fight slices, which `schema.json` mirrors. It carries the
+gear, positions, auras and events count projections; `siteExtraProjections`
+lists them, and a listed root is compared exactly once its writer's mirror is
+in `schema.json` (skipped and logged before then). The events writer has no
+`schema.json` mirror; it reads its limits from `limits.json`, so `eventsLimits`
+is skipped and logged there, and `TestEventsLimitsMatchSiteSnapshot` instead
+pins each `eventsLimits` field's maximum to its `limits.json` value (a site field
+without a mapping fails). Any other site root must match the encoder.
 To repin, regenerate from the **site main commit containing the paired squash
 merge**, never a superseded branch hash. Use Node 26 and a read-only site checkout
 with its locked dependencies installed. From `desktop`, set `SITE_COMMIT` to that
@@ -272,7 +375,11 @@ The snapshot captures field shape/limits, **not** custom Zod refinements or
 `parseBrowse`/`parseFight` cross-object semantic checks. Set `BROWSE_SITE_ROOT` to
 a read-only tree of the pinned source with its existing Zod dependency to run
 those real-reader checks as well. Without it, tests log the live-reader skip and
-still perform the snapshot checks. Extra payload semantics remain the individual
+still perform the snapshot checks. With it, the live mirror
+(`testdata/validate-schema.mjs`, run by `TestSiteSchemaMirror`) compares field
+lists exactly except the differences the snapshot comparison also excuses:
+`siteFieldsBeyondMirror` (each must be present and optional on the site) and
+the validated declarations. Extra payload semantics remain the individual
 extension writer's responsibility; base objects, descriptors and the real Zod
 `*LimitsSchema` count/scalar projections are covered. The generator discovers
 those projections from the pinned commit. The gear writer uses the mirrored
