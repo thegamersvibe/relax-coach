@@ -117,6 +117,15 @@ func rulesRefusedLine(refused string, using cfg.RulesSource) string {
 	return refused + "; using the built-in rules"
 }
 
+// pageRulesLine is the refusal line as the raid page shows it: the same
+// wording as the status line, starting with a capital letter.
+func pageRulesLine(line string) string {
+	if line == "" {
+		return ""
+	}
+	return strings.ToUpper(line[:1]) + line[1:]
+}
+
 // startupStatusLine is the start-up status line: the baseline's and the raid
 // rules' lines, joined. using is the source of the loaded raid config.
 func startupStatusLine(using cfg.RulesSource) string {

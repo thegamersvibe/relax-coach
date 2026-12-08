@@ -318,8 +318,9 @@ func TestHostedRulesFetchOnlyInWindowModeBeforeRulesLoad(t *testing.T) {
 }
 
 // Owner ruling: after a refused download the raid page's rules line says
-// which rules scored the night (the config's own source). The night file is
-// unchanged by the line.
+// which rules scored the night (the config's own source), as a sentence
+// ("Raid rules revision N refused; using ..."); the status line keeps its
+// lowercase wording. The night file is unchanged by the line.
 func TestRaidPageNamesTheRulesAfterARefusedDownload(t *testing.T) {
 	rules := startupRulesStatus
 	t.Cleanup(func() { startupRulesStatus = rules })
@@ -332,8 +333,8 @@ func TestRaidPageNamesTheRulesAfterARefusedDownload(t *testing.T) {
 		name, refused, want string
 		c                   cfg.Config
 	}{
-		{"cached revision", "raid rules revision 9 refused", "raid rules revision 9 refused; using revision 2", hosted.Snapshot()},
-		{"no cache", "raid rules revision 9 refused", "raid rules revision 9 refused; using the built-in rules", builtIn},
+		{"cached revision", "raid rules revision 9 refused", "Raid rules revision 9 refused; using revision 2", hosted.Snapshot()},
+		{"no cache", "raid rules revision 9 refused", "Raid rules revision 9 refused; using the built-in rules", builtIn},
 		{"no refusal", "", "", hosted.Snapshot()},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

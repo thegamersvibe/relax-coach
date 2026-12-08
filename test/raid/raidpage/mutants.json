@@ -547,5 +547,11 @@
     "old": "string `json:\",omitempty\"` // set only after a refused rules download",
     "new": "string // set only after a refused rules download",
     "killed_by": "TestRaidPageNonRaidRunsMatchMain"
+  },
+  {
+    "file": "desktop/raid_page.go",
+    "old": "p.RulesRefused = pageRulesLine(p.RulesRefused)",
+    "new": "_ = pageRulesLine(p.RulesRefused)",
+    "killed_by": "TestRaidPageNamesTheRulesAfterARefusedDownload"
   }
 ]

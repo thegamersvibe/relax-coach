@@ -178,6 +178,7 @@ func (b *raidPageBuilder) page(run fights.Run, parsed logfmt.ParseReport, office
 	p.Parsed, p.Title, p.Date, p.Logger = parsed, fmt.Sprintf("Unlisted instance %d", run.InstanceID), time.UnixMilli(run.StartMs).UTC().Format("2 Jan 2006"), run.Logger.Name
 	p.Duration, p.ConfigVersion, p.LogStatus = (time.Duration(run.EndMs-run.StartMs) * time.Millisecond).String(), c.ConfigVersion(), "complete"
 	p.RulesRefused = rulesRefusedLine(startupRulesStatus, c.RulesSource())
+	p.RulesRefused = pageRulesLine(p.RulesRefused)
 	roster := (result.Input{Kind: run.Kind, Fights: run.Fights, Roster: run.Roster}).NightRoster()
 	p.Dungeon, p.Players = run.Kind == model.RunDungeon, len(roster)
 	if run.Kind == model.RunRaid {
