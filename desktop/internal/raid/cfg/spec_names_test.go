@@ -2,7 +2,6 @@ package cfg_test
 
 import (
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -103,9 +102,10 @@ func editForever(t *testing.T, files fstest.MapFS, edit func(map[string]any)) {
 }
 
 // Every loader that already refuses an unknown spec id now refuses a removed
-// one: a specs.json profile, tank_capable, a prep-rules spec card and a
-// baseline cell's profile. dpsCards keys are form-checked only, so a removed
-// id there still loads; it never applies, because no player resolves to it.
+// one: a specs.json profile, tank_capable and a prep-rules spec card.
+// dpsCards keys are form-checked only, so a removed id there still loads; it
+// never applies, because no player resolves to it. A baseline cell's profile
+// is the exception: it loads as an unmapped cell (see the end of the test).
 func TestLoadersRefuseGearingStyleIDs(t *testing.T) {
 	for _, id := range gearingStyles {
 		class, spec, _ := strings.Cut(id, ".")
@@ -147,8 +147,14 @@ func TestLoadersRefuseGearingStyleIDs(t *testing.T) {
 				cell := v["cells"].([]any)[0].(map[string]any)
 				cell["class"], cell["profile"] = class[:1]+strings.ToLower(class[1:]), id
 			})
-			if got, err := cfg.LoadFS(files); got != nil || !errors.Is(err, cfg.ErrForeverBaseline) || !strings.Contains(err.Error(), "profile") {
-				t.Fatalf("baseline cell naming %s admitted: %v", id, err)
+			// The one place a removed id is read without a refusal: a baseline
+			// written while it was valid keeps loading, with that cell unmapped.
+			got, err := cfg.LoadFS(files)
+			if err != nil || got.Forever.Cells[0].Profile != nil {
+				t.Fatalf("baseline cell naming %s: err=%v, want it loaded as an unmapped cell", id, err)
+			}
+			if _, _, ok := got.ForeverCell(3062, id, "dps"); ok {
+				t.Fatalf("%s calibrates from the baseline", id)
 			}
 		})
 	}

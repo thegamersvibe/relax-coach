@@ -64,6 +64,10 @@ removed with their profiles: `PALADIN.shockadin` (Shockadin),
 (Battle Mage). A player built that way gets his talent-tree spec from the
 talents (`fights.TalentSpecFor`), or unknown under 31 points in one tab or on a
 tie, exactly as before: no talent tab or cast signature ever produced those ids.
+A `baseline-forever.json` written before the removal may still map cells to
+those five ids: such a cell loads as an unmapped cell (its `profile` is
+dropped, the cell and every other cell stay), so the file keeps working. Any
+other unknown profile in a baseline is still refused.
 Every loader that refuses an unknown spec id now refuses them (a `specs.json`
 profile or `tank_capable` entry, a `prep-rules.json` spec card, a baseline
 cell's profile); `dpsCards` keys are form-checked only and never match.
