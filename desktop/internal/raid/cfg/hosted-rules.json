@@ -1,0 +1,38 @@
+{
+  "about": "The site's raid-prep-rules schema 1 vocabulary and limits, mirrored for the app's reader of the hosted officer document (hosted_rules.go). Each value is the site reader's (src/lib/companion/raidRules.ts): RAID_RULES_MAX_BYTES, RAID_RULES_LIST_LIMITS, RAID_RULE_ROLES, CATALOGUE_CATEGORIES, ELIXIR_GROUPS, ENCHANT_SLOTS, SPEC_IDS, ALCOHOL_SPELL_IDS and PENALTY_STEP. Change both readers together.",
+  "maxBytes": 262144,
+  "lists": {
+    "catalogue": 325,
+    "catalogueGroups": 19,
+    "flaskOnly": 20,
+    "elixirOnly": 19,
+    "roles": 5,
+    "specs": 33,
+    "raidBuffs": 90,
+    "enchantSlots": 10
+  },
+  "roles": ["melee", "ranged", "caster", "healer", "tank"],
+  "categories": ["flask", "elixir", "food", "weapon", "potion", "scroll", "other"],
+  "elixirGroups": [
+    "strength", "agility", "crit", "attack_power", "spell_power", "healing", "intellect", "spirit", "max_health", "armor",
+    "mana_regen", "health_regen", "physical_damage", "enemy_damage_taken",
+    "school_fire", "school_frost", "school_holy", "school_nature", "school_shadow"
+  ],
+  "enchantSlots": ["head", "neck", "shoulder", "chest", "legs", "feet", "wrist", "hands", "back", "main_hand"],
+  "specIds": [
+    "WARRIOR.arms", "WARRIOR.fury", "WARRIOR.protection",
+    "PALADIN.retribution", "PALADIN.holy", "PALADIN.protection", "PALADIN.shockadin",
+    "HUNTER.beast_mastery", "HUNTER.marksmanship", "HUNTER.survival",
+    "ROGUE.combat", "ROGUE.assassination", "ROGUE.subtlety",
+    "PRIEST.shadow", "PRIEST.discipline", "PRIEST.holy",
+    "SHAMAN.elemental", "SHAMAN.enhancement", "SHAMAN.enhancement_tank", "SHAMAN.restoration",
+    "MAGE.frost", "MAGE.arcane", "MAGE.fire", "MAGE.battlemage_frost", "MAGE.battlemage_fire", "MAGE.battlemage_arcane",
+    "WARLOCK.affliction", "WARLOCK.demonology", "WARLOCK.destruction",
+    "DRUID.feral", "DRUID.bear", "DRUID.balance", "DRUID.restoration"
+  ],
+  "alcoholSpellIds": [25804, 25037, 460332, 17038],
+  "penaltyStep": 5,
+  "penaltyMax": 100,
+  "nameMaxUnits": 256,
+  "maxDepth": 16
+}
