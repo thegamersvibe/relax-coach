@@ -114,12 +114,18 @@ func killInput(t *testing.T, death int64, success int64) (Input, model.Actor) {
 	return in, p
 }
 
-// A kill's fight time and every total end at the boss death line, whether the
-// boss dies 30 ms after ENCOUNTER_END or 2 s before it. The retained tail keeps
-// its deaths; the wire durationMs stays the encounter's (the site binds packs
-// to the night file by it).
+// A kill's fight time and its damage totals end at the boss death line,
+// whether the boss dies 30 ms after ENCOUNTER_END or 2 s before it. Healing
+// ends when combat ends (the fight end, 20000; scoring 1.8.0): the heal 5 ms
+// after the death line counts only when it is not past that end. The retained
+// tail keeps its deaths; the wire durationMs stays the encounter's (the site
+// binds packs to the night file by it).
 func TestKillEndsAtBossDeathLine(t *testing.T) {
 	for _, death := range []int64{20030, 18000} {
+		healing := float64(30)
+		if death+5 <= 20000 {
+			healing = 55
+		}
 		in, _ := killInput(t, death, 1)
 		f := in.Result.Fights[0]
 		if got := FightTimeMs(f); got == nil || *got != death-10000 {
@@ -127,11 +133,11 @@ func TestKillEndsAtBossDeathLine(t *testing.T) {
 		}
 		b, slice := parsedFight(t, in)
 		row := rowsByPlayer(t, slice)[float64(0)]
-		if row["damage"] != float64(111) || row["healing"] != float64(30) || row["damageTaken"] != float64(60) {
+		if row["damage"] != float64(111) || row["healing"] != healing || row["damageTaken"] != float64(60) {
 			t.Fatalf("death %d: totals past the death line counted: %v %v %v", death, row["damage"], row["healing"], row["damageTaken"])
 		}
 		summary := b["fights"].([]any)[0].(map[string]any)
-		if summary["damage"] != float64(111) || summary["healing"] != float64(30) || summary["damageTaken"] != float64(60) || summary["durationMs"] != float64(10000) {
+		if summary["damage"] != float64(111) || summary["healing"] != healing || summary["damageTaken"] != float64(60) || summary["durationMs"] != float64(10000) {
 			t.Fatalf("death %d: summary %v", death, summary)
 		}
 		if summary["deaths"] != float64(1) || len(slice["deaths"].([]any)) != 1 || slice["spanMs"] != float64(11500) {
