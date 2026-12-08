@@ -103,6 +103,26 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   `(permanent,temporary,0)` with plain decimal ids of at most six digits. Any
   other value in a worn listed slot leaves the measure unmeasured.
 
+### Healing stops when combat ends (scoring 1.7.0)
+
+- Healing and shield absorbs count until combat ends, not until a boss dies.
+  A boss fight ends at its `ENCOUNTER_END` line; if the log has none, at the
+  fight's own end. A trash fight ends at its own end (`EndMs`: the last line
+  the fight kept before the pull gap closed it).
+- A heal or absorb logged exactly at that moment counts; one logged later does
+  not. The 2.5 s tail kept after `ENCOUNTER_END` (`fights.tail_ms`) still
+  feeds deaths and the fight span, but its healing and absorbs count nowhere.
+- In a multi-boss encounter, healing after the first boss dies keeps counting
+  until `ENCOUNTER_END`. Wipes end at `ENCOUNTER_END` too.
+- One function decides it, `score.HealingCreditEndMs`, and every healing user
+  calls it: the role healer measure (`low_health_effective`), the foreverlogs
+  healer comparison (`compared_total`, `compared_ms`,
+  `compared_absorbs_excluded`), and the log browser pack's healing and absorb
+  totals. The healer comparison divides by the same window (fight start to
+  combat end).
+- Damage, damage taken and every other measure are unchanged: damage on a kill
+  still stops at the boss death line.
+
 ### Consumables at the pull (prep-rules.json)
 
 - `prep-rules.json` holds the consumables catalogue and the cards that say what
@@ -228,7 +248,9 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
 
 ### R4: fights
 
-- `Scoring.Fights.PullGapMs int64` = 10000; `TailMs int64` = 2500.
+- `Scoring.Fights.PullGapMs int64` = 10000; `TailMs int64` = 2500. The tail
+  keeps lines after `ENCOUNTER_END` for deaths and the span only; from scoring
+  1.7.0 it credits no healing or absorbs.
 - `Scoring.Confidence.LowConfidenceFightMs int64` = 45000;
   `ShortFightWeight float64` = 0.5 (R7 applies the weight).
 - Scoring 1.6.0 adds, for **raid runs only**,

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
 )
 
 // Counting rules for the pack's damage, healing and damage-taken totals (one
@@ -290,7 +291,7 @@ func Segments(f model.Fight) []Segment {
 		return row
 	})
 	cuts := deathLines(f)
-	end := measuredEnd(f)
+	end, healEnd := measuredEnd(f), score.HealingCreditEndMs(f)
 	segments := []Segment{}
 	newSegment := func(npc, from, to int64) {
 		segments = append(segments, Segment{NPC: npc, FromMs: from, ToMs: to, Damage: map[string]int64{}, Healing: map[string]int64{}, Taken: map[string]int64{}})
@@ -312,11 +313,13 @@ func Segments(f model.Fight) []Segment {
 	}
 	s := 0
 	for i, e := range f.Events {
-		if i > end {
-			break
-		}
 		for s < len(segments)-1 && i > cuts[s] {
 			s++
+		}
+		// Damage stops at the death line, healing when combat ends (the last
+		// view takes the healing after its death line).
+		if e.Kind == model.Heal && e.TimeMs > healEnd || e.Kind == model.Damage && i > end {
+			continue
 		}
 		if e.Kind != model.Damage && e.Kind != model.Heal || e.Stream == model.SwingSource {
 			continue

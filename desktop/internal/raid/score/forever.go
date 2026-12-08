@@ -71,11 +71,14 @@ func foreverOutput(f model.Fight, v *playerView, c cfg.Config, absorbEvidence bo
 }
 
 // foreverCompared is deliberately separate from role scoring. Standard damage
-// includes adds; time is the whole fight, not alive/active time. End at the
-// mapped boss's real death LINE, retaining the opening event and killing hit.
-// Search only this fight's retained lines, up to one second after ENCOUNTER_END
-// (EndMs), independently of the server duration. Without an eligible death line,
-// use the complete encounter's duration for both the numerator and denominator.
+// includes adds; time is the whole fight, not alive/active time. Damage (dps)
+// ends at the mapped boss's real death LINE, retaining the opening event and
+// killing hit. Search only this fight's retained lines, up to one second after
+// ENCOUNTER_END (EndMs), independently of the server duration. Without an
+// eligible death line, use the complete encounter's duration for both the
+// numerator and denominator. Healing (hps) ends when combat ends, never at a
+// boss death: every heal row up to HealingCreditEndMs (inclusive, by time),
+// over that same window's length.
 // The total saturates at int64 max (reported) instead of wrapping on crafted amounts.
 // For hps it also returns the shield absorbs credited to id as the caster in the
 // same window: evidence only, never added to the compared total (saturating).
@@ -97,6 +100,9 @@ func foreverCompared(f model.Fight, id string, bossID int64, metric string) (int
 			end, last = e.TimeMs, i+1
 			break
 		}
+	}
+	if metric == "hps" {
+		end, last = HealingCreditEndMs(f), len(events)
 	}
 	players := map[string]bool{}
 	for _, p := range f.Players {

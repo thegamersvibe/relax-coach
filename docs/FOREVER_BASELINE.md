@@ -106,11 +106,15 @@ snapshot is absent; they refuse a supplied external snapshot until configured.
   receive an external output measure without acquiring a peer-based night rank;
   the existing ranking/coverage rules remain unchanged.
 
-The separate external comparison includes the opening event, ends at the mapped
-boss's real death **line** (including the killing hit, excluding later lines at
-the same timestamp), removes overkill, credits pets to their player owner,
-excludes friendly targets, and counts standard damage to adds as well as the
-boss. Healing removes overheal and never adds absorbs. Only the landed swing
+The separate external comparison includes the opening event. For damage it
+ends at the mapped boss's real death **line** (including the killing hit,
+excluding later lines at the same timestamp), removes overkill, credits pets to
+their player owner, excludes friendly targets, and counts standard damage to
+adds as well as the boss. Healing removes overheal and never adds absorbs. From
+scoring 1.7.0 healing ends when combat ends, never at a boss death: every heal
+up to the fight's `ENCOUNTER_END` line (`score.HealingCreditEndMs`, a heal at
+that exact time included), divided by the time from the fight start to that
+line. The death search below applies to damage only. Only the landed swing
 stream contributes. The search stays inside the fight's retained event lines
 and accepts a death no later than one second after the timestamped
 `ENCOUNTER_END` (inclusive); it also accepts deaths before that end. The server's
