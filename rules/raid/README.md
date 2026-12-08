@@ -152,10 +152,11 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   `only` id that is not a catalogue item of that category, an unknown spec, a
   missing or extra role card and a malformed `dpsCards` entry.
 - The loader also refuses a ticked requirement that no pull can meet, because
-  it would cost every player: an `only` item that is retired or has no aura id
-  (for a weapon item, no temporary enchant id); a ticked flask, elixir or food
-  with no list when the catalogue has no such item that is not retired and has
-  an aura id; and a ticked group with no such elixir (a group that only
+  it would cost every player: an `only` item that is not retired and has no
+  aura id (for a weapon item, no temporary enchant id), or an `only` list of
+  retired items only (see below); a ticked flask, elixir or food with no list
+  when the catalogue has no such item that is not retired and has an aura id;
+  and a ticked group with no such elixir (a group that only
   `other` items carry cannot be an elixir group). An unticked pick may keep
   any list.
 - The preparation measure `used` (scored when a card ticks something): the
@@ -171,9 +172,10 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   count. A retired item never counts. An `only` list proves the buff, not the
   item: two items that share an aura id (for example two foods giving the
   same Well Fed) both satisfy a list that names one of them. When ticking
-  flask, list the flasks that have an aura id rather than leaving it as "any
-  flask": a flask with no aura id cannot be seen in a log, so a player on it
-  would be charged. A `tempEnchantIds` value longer than six digits is
+  flask with no list ("any flask"), a player with no flask aura is left
+  unmeasured for the flask while the catalogue has a flask with no aura id
+  (see below); list the flasks that have an aura id to measure him. A
+  `tempEnchantIds` value longer than six digits is
   refused, because the gear reader never returns one. The weapon buff reads the second value of the main hand's
   enchant triple as its temporary enchant. That reading is **inferred**: on two
   private logs every non-zero value matched a sharpening or weight stone the
