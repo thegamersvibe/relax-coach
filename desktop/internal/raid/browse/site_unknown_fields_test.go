@@ -8,6 +8,7 @@ import (
 	"os"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -120,13 +121,16 @@ func siteParentPath(path string) string {
 }
 
 // collectSiteKeyPaths records every object key path in an emitted JSON value,
-// using the snapshot's notation (".key" for fields, "[]" for array items).
+// using the snapshot's notation (".key" for fields, "[]" for array items). A
+// key holding path syntax is recorded as siteKeySegment quotes it, so it never
+// reads as the nested path its text spells.
 func collectSiteKeyPaths(out map[string]bool, path string, value any) {
 	switch v := value.(type) {
 	case map[string]any:
 		for key, child := range v {
-			out[path+"."+key] = true
-			collectSiteKeyPaths(out, path+"."+key, child)
+			childPath := path + "." + siteKeySegment(key)
+			out[childPath] = true
+			collectSiteKeyPaths(out, childPath, child)
 		}
 	case []any:
 		for _, child := range v {
@@ -135,11 +139,39 @@ func collectSiteKeyPaths(out map[string]bool, path string, value any) {
 	}
 }
 
+// sitePathSyntax holds the characters of the snapshot's path notation, plus
+// the quote that marks a quoted segment.
+const sitePathSyntax = `.[]"`
+
+// siteKeySegment returns key as one path segment. A key holding '.', '[', ']'
+// or '"' is quoted, with '.', '[' and ']' escaped, so the segment has no path
+// syntax of its own: no snapshot path and no valid declaration names it.
+func siteKeySegment(key string) string {
+	if !strings.ContainsAny(key, sitePathSyntax) {
+		return key
+	}
+	return strings.NewReplacer(".", `\u002e`, "[", `\u005b`, "]", `\u005d`).Replace(strconv.Quote(key))
+}
+
+// siteQuotedSegment reports whether path holds a segment siteKeySegment quoted.
+func siteQuotedSegment(path string) bool { return strings.Contains(path, `"`) }
+
+// siteQuotedKey returns the literal key of the outermost quoted segment of path.
+func siteQuotedKey(path string) string {
+	for _, seg := range strings.Split(path, ".") {
+		if key, err := strconv.Unquote(strings.TrimRight(seg, "[]")); err == nil {
+			return key
+		}
+	}
+	return path
+}
+
 // siteDeclarationProblems validates declarations. allowed holds exactly the
 // paths that pass every check; problems has one line per rejected entry
 // (duplicate, strictly read or uncovered kind, kind mismatch, missing
-// version/note, known to the snapshot, not emitted, parent not a snapshot
-// object). A duplicated path is rejected entirely.
+// version/note, names a key holding path syntax, known to the snapshot, not
+// emitted, parent not a snapshot object). A duplicated path is rejected
+// entirely.
 func siteDeclarationProblems(rules map[string]siteLimit, declared []newOptionalField, emitted map[string]bool) (allowed map[string]bool, problems []string) {
 	allowed = map[string]bool{}
 	count := map[string]int{}
@@ -164,6 +196,8 @@ func siteDeclarationProblems(rules map[string]siteLimit, declared []newOptionalF
 			problems = append(problems, fmt.Sprintf("%s: kind %q does not match the path's file kind %q, or names no key", d.Path, d.Kind, root))
 		case !appVersionPattern.MatchString(d.SinceAppVersion) || strings.TrimSpace(d.Note) == "":
 			problems = append(problems, fmt.Sprintf("%s: declaration needs sinceAppVersion (x.y.z) and a note", d.Path))
+		case siteQuotedSegment(d.Path):
+			problems = append(problems, fmt.Sprintf("%s: names a key holding '.', '[' or ']', which cannot be declared; rename the key", d.Path))
 		case known:
 			problems = append(problems, fmt.Sprintf("%s: stale declaration, the site snapshot already knows this field; remove it from %s", d.Path, newOptionalFieldsPath))
 		case !emitted[d.Path]:
@@ -191,7 +225,9 @@ func siteSchemaKeyProblems(rules map[string]siteLimit, declared []newOptionalFie
 		if _, known := rules[path]; known || siteDeclarationCovers(allowed, path) {
 			continue
 		}
-		if siteReaderStrict(siteKeyRoot(path)) {
+		if siteQuotedSegment(path) {
+			problems = append(problems, fmt.Sprintf("%s: emitted key %q holds '.', '[' or ']', which the snapshot's path notation reads as nesting; no declaration can excuse it: rename the key", path, siteQuotedKey(path)))
+		} else if siteReaderStrict(siteKeyRoot(path)) {
 			problems = append(problems, fmt.Sprintf("%s: emitted key unknown to the site snapshot; the site reads %s strictly and refuses unknown keys, no allowlist escape: fix the writer", path, siteKeyRoot(path)))
 		} else {
 			problems = append(problems, fmt.Sprintf("%s: emitted key unknown to the site snapshot; the site reader would silently drop it. Fix a misspelt key, or declare an agreed optional field in %s", path, newOptionalFieldsPath))

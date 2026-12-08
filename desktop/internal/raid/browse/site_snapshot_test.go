@@ -333,7 +333,8 @@ func validateSnapshotValueDeclared(rules map[string]siteLimit, declared map[stri
 		sort.Strings(keys) // Stable diagnostics when more than one key is unknown.
 		for _, key := range keys {
 			i := sort.SearchStrings(r.Fields, key)
-			if (i == len(r.Fields) || r.Fields[i] != key) && !declared[path+"."+key] {
+			// A key holding path syntax never matches a declared path its text spells.
+			if (i == len(r.Fields) || r.Fields[i] != key) && (!declared[path+"."+key] || strings.ContainsAny(key, sitePathSyntax)) {
 				return fmt.Errorf("%s.%s: key unknown to site snapshot %s object", path, key, path)
 			}
 		}
