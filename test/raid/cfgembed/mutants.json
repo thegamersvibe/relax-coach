@@ -10,5 +10,47 @@
     "old": "return cfg.Config{}, err",
     "new": "return cfg.Config{}, nil",
     "killed_by": "TestRaidConfigRetainsError"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "\tif _, err := checkRules(b); err != nil {\n\t\treturn \"\"\n\t}",
+    "new": "",
+    "killed_by": "TestHostedRulesETagOnlyForAUsableCache"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "\t\t\t\tif err == nil {\n\t\t\t\t\treturn c, nil\n\t\t\t\t}",
+    "new": "\t\t\t\tif false {\n\t\t\t\t\treturn c, nil\n\t\t\t\t}",
+    "killed_by": "TestConfigLaysTheCachedRulesOverTheBuiltInFiles"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "if raw, ok := readRegular(name); ok {",
+    "new": "if raw, err := os.ReadFile(name); err == nil {",
+    "killed_by": "TestConfigFallsBackToTheBuiltInFiles"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "\treturn os.Remove(path)",
+    "new": "\treturn nil",
+    "killed_by": "TestHostedRulesClear"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "\treturn c.RulesSource().Revision, nil",
+    "new": "\treturn 0, nil",
+    "killed_by": "TestHostedRulesStoreKeepsOnlyAcceptedDocuments"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "return filepath.Join(d, \"ForeverCoach\", \"raid-rules\"), nil",
+    "new": "return filepath.Join(d, \"ForeverCoach\", \"raid-baseline\"), nil",
+    "killed_by": "TestHostedRulesDirIsBesideTheBaselineCache"
+  },
+  {
+    "file": "desktop/raidrules/rules.go",
+    "old": "\t\treturn loadWithRules(root, rules)",
+    "new": "\t\treturn cfg.LoadFS(root)",
+    "killed_by": "TestConfigLaysTheCachedRulesOverTheBuiltInFiles"
   }
 ]

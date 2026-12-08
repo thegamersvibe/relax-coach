@@ -81,6 +81,10 @@ func HostedETag(dir string) string {
 	if _, err := checkSnapshot(b); err != nil {
 		return ""
 	}
+	return quotedHash(b)
+}
+
+func quotedHash(b []byte) string {
 	sum := sha256.Sum256(b)
 	return `"` + hex.EncodeToString(sum[:]) + `"`
 }
@@ -99,16 +103,25 @@ func StoreHosted(dir string, raw []byte) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", ErrHostedRefused, err)
 	}
-	if err = os.MkdirAll(dir, 0700); err != nil {
+	if err = writeCache(dir, hostedName, ".baseline-*", raw); err != nil {
 		return "", err
 	}
-	target := filepath.Join(dir, hostedName)
+	return b.Version, nil
+}
+
+// writeCache replaces dir/name with raw by rename of a complete, synced 0600
+// temp file in a 0700 folder; a cache that is not a regular file is refused.
+func writeCache(dir, name, pattern string, raw []byte) error {
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	target := filepath.Join(dir, name)
 	if st, err := os.Lstat(target); err == nil && !st.Mode().IsRegular() {
-		return "", errors.New("hosted baseline cache is not a regular file")
+		return errors.New("hosted cache " + name + " is not a regular file")
 	}
-	f, err := os.CreateTemp(dir, ".baseline-*")
+	f, err := os.CreateTemp(dir, pattern)
 	if err != nil {
-		return "", err
+		return err
 	}
 	defer os.Remove(f.Name())
 	if err = f.Chmod(0600); err == nil {
@@ -121,12 +134,9 @@ func StoreHosted(dir string, raw []byte) (string, error) {
 		err = closeErr
 	}
 	if err != nil {
-		return "", err
+		return err
 	}
-	if err = os.Rename(f.Name(), target); err != nil {
-		return "", err
-	}
-	return b.Version, nil
+	return os.Rename(f.Name(), target)
 }
 
 // snapshotDate is the snapshot date of a file the loader accepts.
