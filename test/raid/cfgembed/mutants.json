@@ -10,5 +10,137 @@
     "old": "return cfg.Config{}, err",
     "new": "return cfg.Config{}, nil",
     "killed_by": "TestRaidConfigRetainsError"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "\tif _, err := checkRules(b); err != nil {\n\t\treturn \"\"\n\t}",
+    "new": "",
+    "killed_by": "TestHostedRulesETagOnlyForAUsableCache"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "\t\t\t\t} else if c, err := cfg.LoadHostedFS(root, raw); err == nil {",
+    "new": "\t\t\t\t} else if c, err := cfg.LoadHostedFS(root, raw); err == nil && false {",
+    "killed_by": "TestConfigLaysTheCachedRulesOverTheBuiltInFiles"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "if raw, ok := readRegular(name, cfg.HostedRulesMaxBytes()); ok {",
+    "new": "if raw, err := os.ReadFile(name); err == nil {",
+    "killed_by": "TestConfigFallsBackToTheBuiltInFiles"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "\treturn os.Remove(path)",
+    "new": "\treturn nil",
+    "killed_by": "TestHostedRulesClear"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "\treturn c.RulesSource().Revision, nil",
+    "new": "\treturn c.RulesSource().Revision * 0, nil",
+    "killed_by": "TestHostedRulesStoreKeepsOnlyAcceptedDocuments"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "return filepath.Join(d, \"ForeverCoach\", \"raid-rules\"), nil",
+    "new": "return filepath.Join(d, \"ForeverCoach\", \"raid-baseline\"), nil",
+    "killed_by": "TestHostedRulesDirIsBesideTheBaselineCache"
+  },
+  {
+    "file": "desktop/raidrules/rules.go",
+    "old": "\t\treturn loadWithRules(root, rules)",
+    "new": "\t\treturn cfg.LoadFS(root)",
+    "killed_by": "TestConfigLaysTheCachedRulesOverTheBuiltInFiles"
+  },
+  {
+    "file": "desktop/raidrules/hosted.go",
+    "old": "b, err := io.ReadAll(io.LimitReader(f, int64(limit)+1))",
+    "new": "b, err := io.ReadAll(f)",
+    "killed_by": "TestHostedCacheReadsStopAfterTheLimit"
+  },
+  {
+    "file": "desktop/raidrules/hosted.go",
+    "old": "io.LimitReader(f, int64(limit)+1)",
+    "new": "io.LimitReader(f, int64(limit))",
+    "killed_by": "TestHostedCacheReadsStopAfterTheLimit"
+  },
+  {
+    "file": "desktop/raidrules/hosted.go",
+    "old": "return b, err == nil && len(b) <= limit",
+    "new": "return b, err == nil && len(b) <= limit+1",
+    "killed_by": "TestHostedCacheReadsStopAfterTheLimit"
+  },
+  {
+    "file": "desktop/raidrules/hosted.go",
+    "old": "const hostedBaselineMaxBytes = 256 << 10",
+    "new": "const hostedBaselineMaxBytes = 255 << 10",
+    "killed_by": "TestHostedCacheReadsStopAfterTheLimit"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "readRegular(filepath.Join(dir, hostedRulesName), cfg.HostedRulesMaxBytes())",
+    "new": "readRegular(filepath.Join(dir, hostedRulesName), cfg.HostedRulesMaxBytes()-1)",
+    "killed_by": "TestHostedCacheReadsStopAfterTheLimit"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "if raw, ok := readRegular(name, cfg.HostedRulesMaxBytes()); ok {",
+    "new": "if raw, ok := readRegular(name, cfg.HostedRulesMaxBytes()-1); ok {",
+    "killed_by": "TestHostedCacheReadsStopAfterTheLimit"
+  },
+  {
+    "file": "desktop/raidrules/hosted.go",
+    "old": "if st.Mode().Type() != fs.ModeDir {",
+    "new": "if st.Mode().Type() != fs.ModeDir && false {",
+    "killed_by": "TestHostedCacheWritesRefuseALinkedFolder"
+  },
+  {
+    "file": "desktop/raidrules/hosted.go",
+    "old": "\tif err := plainFolder(dir); err != nil {\n\t\treturn err\n\t}\n",
+    "new": "",
+    "killed_by": "TestHostedCacheWritesRefuseALinkedFolder"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "\tif err := plainFolder(dir); err != nil {\n\t\treturn err\n\t}\n\treturn os.Remove(path)",
+    "new": "\treturn os.Remove(path)",
+    "killed_by": "TestHostedCacheWritesRefuseALinkedFolder"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "\tif _, ok := withdrawnDirs.Load(filepath.Clean(dir)); ok {\n\t\treturn true\n\t}\n",
+    "new": "",
+    "killed_by": "TestHostedRulesWithdrawalHoldsInProcessWithoutADiskRecord"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "\twithdrawnDirs.Store(filepath.Clean(dir), true)\n",
+    "new": "",
+    "killed_by": "TestHostedRulesWithdrawalHoldsInProcessWithoutADiskRecord"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "\tif err = writeCache(dir, hostedRulesName, \".rules-*\", raw); err != nil {\n\t\treturn 0, err\n\t}\n\tif err = clearWithdrawn(dir); err != nil {\n\t\treturn 0, fmt.Errorf(\"%w: %w\", ErrWithdrawalNotLifted, err)\n\t}\n",
+    "new": "\tif err = clearWithdrawn(dir); err != nil {\n\t\treturn 0, fmt.Errorf(\"%w: %w\", ErrWithdrawalNotLifted, err)\n\t}\n\tif err = writeCache(dir, hostedRulesName, \".rules-*\", raw); err != nil {\n\t\treturn 0, err\n\t}\n",
+    "killed_by": "TestHostedRulesFailedStoreKeepsTheWithdrawal"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "err != nil && !errors.Is(err, fs.ErrNotExist) {\n\t\treturn err\n\t}\n\treturn nil\n}\n\n// markWithdrawn",
+    "new": "err != nil && false {\n\t\treturn err\n\t}\n\treturn nil\n}\n\n// markWithdrawn",
+    "killed_by": "TestHostedRulesStoreReportsAWithdrawalItCannotLift"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "os.CreateTemp(filepath.Dir(dir), \".withdrawn-*\")\n\tif err != nil {\n\t\treturn false",
+    "new": "os.CreateTemp(dir, \".withdrawn-*\")\n\tif err != nil {\n\t\treturn false",
+    "killed_by": "TestHostedRulesReadOnlyCacheFolderIsTrustedWhenAWithdrawalCanBeSaved"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "\tif !st.Mode().IsRegular() {\n\t\treturn errors.New(\"hosted raid rules cache is not a regular file\")\n\t}\n\tif err := plainFolder(dir)",
+    "new": "\t_ = st\n\tif err := plainFolder(dir)",
+    "killed_by": "TestHostedRulesClearLeavesWhatIsNotARegularFile"
   }
 ]

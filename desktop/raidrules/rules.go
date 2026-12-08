@@ -19,12 +19,18 @@ var embedded embed.FS
 
 // Config retains the first load error as well as success. Startup primes it;
 // callers get detached snapshots so page projections cannot edit the cache.
-var Config = cachedWithBaseline(embedded, baselinePath)
+//
+// The officers' hosted raid rules, when cached and accepted, are laid over the
+// embedded files (loadWithRules); otherwise the embedded files score alone.
+var Config = cachedWithRules(embedded, baselinePath, hostedRulesPath)
 
 func cached(files fs.FS) func() (cfg.Config, error) {
 	return cachedWithBaseline(files, nil)
 }
 func cachedWithBaseline(files fs.FS, path func() (string, error)) func() (cfg.Config, error) {
+	return cachedWithRules(files, path, nil)
+}
+func cachedWithRules(files fs.FS, path, rules func() (string, error)) func() (cfg.Config, error) {
 	once := sync.OnceValues(func() (*cfg.Config, error) {
 		root, err := fs.Sub(files, "raid_rules")
 		if err != nil {
@@ -37,7 +43,7 @@ func cachedWithBaseline(files fs.FS, path func() (string, error)) func() (cfg.Co
 			}
 			root = baselineFS{FS: root, path: name}
 		}
-		return cfg.LoadFS(root)
+		return loadWithRules(root, rules)
 	})
 	return func() (cfg.Config, error) {
 		c, err := once()

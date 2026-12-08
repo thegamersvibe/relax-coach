@@ -177,10 +177,10 @@ func newNativeBridge(a *App, disabled bool, s nativeServices) *nativeBridge {
 	if s.raidConfig == nil {
 		s.raidConfig = raidConfig
 	}
-	if s.baselineStatus == nil {
-		s.baselineStatus = func() string { return startupBaselineStatus }
-	}
 	rules, rulesErr := s.raidConfig()
+	if s.baselineStatus == nil {
+		s.baselineStatus = func() string { return startupStatusLine(rules.RulesSource()) }
+	}
 	if s.uploads != nil && rulesErr == nil {
 		s.uploads.SetPackBuilder(raidPackBuilder(rules))
 	}

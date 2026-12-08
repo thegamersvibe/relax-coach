@@ -456,5 +456,144 @@
     "new": "\t\tif true {\n\t\t\trow.UnrankedReason = \"\"",
     "killed_by": "TestRaidPageDungeonCardHasNoUnrankedLine",
     "rule": "a raid card keeps its Unranked line"
+  },
+  {
+    "file": "desktop/raid_page.go",
+    "old": "c.ConfigVersion(), \"complete\"",
+    "new": "c.Scoring.Version, \"complete\"",
+    "killed_by": "TestRaidPageRecordsTheRulesSource"
+  },
+  {
+    "file": "desktop/raid_page.go",
+    "old": "ConfigVersion: b.c.ConfigVersion(), Build",
+    "new": "ConfigVersion: b.c.Scoring.Version, Build",
+    "killed_by": "TestRaidPageRecordsTheRulesSource"
+  },
+  {
+    "file": "desktop/hosted_rules.go",
+    "old": "if err := raidrules.ClearHostedRules(dir); err != nil {",
+    "new": "if err := error(nil); err != nil {",
+    "killed_by": "TestHostedRulesNoRulesClearsTheCache"
+  },
+  {
+    "file": "desktop/hosted_rules.go",
+    "old": "\t\t\treturn refusedRules(reply.Body)",
+    "new": "\t\t\treturn \"\"",
+    "killed_by": "TestHostedRulesRefusedDownloadKeepsTheCache"
+  },
+  {
+    "file": "desktop/hosted_rules.go",
+    "old": "err == nil && n <= 1<<53-1 {",
+    "new": "err == nil && n == n {",
+    "killed_by": "TestHostedRulesRefusedStatusShowsOnlyARevision"
+  },
+  {
+    "file": "desktop/hosted_rules.go",
+    "old": "\tcase reply.NotModified:\n\t\treturn \"\"\n\t}",
+    "new": "\t}",
+    "killed_by": "TestHostedRulesValidDownloadIsCachedThenConditional"
+  },
+  {
+    "file": "desktop/hosted_rules.go",
+    "old": "range []string{startupBaselineStatus, rulesRefusedLine(startupRulesStatus, using)} {",
+    "new": "range []string{startupBaselineStatus} {",
+    "killed_by": "TestStartupStatusLineJoinsBaselineAndRules",
+    "reanchored_from": 83
+  },
+  {
+    "file": "desktop/hosted_rules.go",
+    "old": "\tif refused == \"\" {\n\t\treturn \"\"\n\t}",
+    "new": "",
+    "killed_by": "TestStartupStatusLineNamesTheRulesInUse"
+  },
+  {
+    "file": "desktop/hosted_rules.go",
+    "old": "\tif using.Hosted {",
+    "new": "\tif false {",
+    "killed_by": "TestStartupStatusLineNamesTheRulesInUse"
+  },
+  {
+    "file": "desktop/hosted_rules.go",
+    "old": "strconv.FormatInt(using.Revision, 10)",
+    "new": "strconv.FormatInt(using.Revision-1, 10)",
+    "killed_by": "TestStartupStatusLineNamesTheRulesInUse"
+  },
+  {
+    "file": "desktop/native_bridge.go",
+    "old": "return startupStatusLine(rules.RulesSource())",
+    "new": "return startupStatusLine(cfg.RulesSource{})",
+    "killed_by": "TestStartupStatusLineUsesTheScoringConfig"
+  },
+  {
+    "file": "desktop/raid_page.go",
+    "old": "p.RulesRefused = rulesRefusedLine(startupRulesStatus, c.RulesSource())",
+    "new": "p.RulesRefused = rulesRefusedLine(startupRulesStatus, cfg.RulesSource{})",
+    "killed_by": "TestRaidPageNamesTheRulesAfterARefusedDownload"
+  },
+  {
+    "file": "desktop/raid_page.go",
+    "old": "p.RulesRefused = rulesRefusedLine(startupRulesStatus, c.RulesSource())",
+    "new": "p.RulesRefused = rulesRefusedLine(\"\", c.RulesSource())",
+    "killed_by": "TestRaidPageNamesTheRulesAfterARefusedDownload"
+  },
+  {
+    "file": "desktop/raid.html",
+    "old": "<p>{{.RulesRefused}}</p>",
+    "new": "<p></p>",
+    "killed_by": "TestRaidPageNamesTheRulesAfterARefusedDownload"
+  },
+  {
+    "file": "desktop/raid_page.go",
+    "old": "string `json:\",omitempty\"` // set only after a refused rules download",
+    "new": "string // set only after a refused rules download",
+    "killed_by": "TestRaidPageNonRaidRunsMatchMain"
+  },
+  {
+    "file": "desktop/raid_page.go",
+    "old": "p.RulesRefused = pageRulesLine(p.RulesRefused)",
+    "new": "_ = pageRulesLine(p.RulesRefused)",
+    "killed_by": "TestRaidPageNamesTheRulesAfterARefusedDownload"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "\twithdrawnDirs.Store(filepath.Clean(dir), true)\n",
+    "new": "",
+    "killed_by": "TestHostedRulesNoRulesNeverScoresAWithdrawnCache"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "\t_, err := os.Lstat(withdrawnMark(dir))\n\treturn err == nil",
+    "new": "\t_, err := os.Lstat(withdrawnMark(dir))\n\treturn err == nil && false",
+    "killed_by": "TestHostedRulesNoRulesNeverScoresAWithdrawnCache"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "if rulesWithdrawn(filepath.Dir(name)) {",
+    "new": "if false {",
+    "killed_by": "TestHostedRulesNoRulesNeverScoresAWithdrawnCache"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "\tif rulesWithdrawn(dir) || !canMarkWithdrawn(dir) {\n\t\treturn \"\"\n\t}\n",
+    "new": "",
+    "killed_by": "TestHostedRulesNoRulesNeverScoresAWithdrawnCache"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "if err = clearWithdrawn(dir); err != nil {",
+    "new": "if err = error(nil); err != nil {",
+    "killed_by": "TestHostedRulesNoRulesNeverScoresAWithdrawnCache"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "\twithdrawnDirs.Delete(filepath.Clean(dir))\n",
+    "new": "",
+    "killed_by": "TestHostedRulesNoRulesNeverScoresAWithdrawnCache"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "if markErr := markWithdrawn(dir); markErr != nil {",
+    "new": "if markErr := error(nil); markErr != nil {",
+    "killed_by": "TestHostedRulesNoRulesNeverScoresAWithdrawnCache"
   }
 ]

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -56,6 +57,43 @@ func TestPrepRulesSeedCatalogueShape(t *testing.T) {
 				t.Errorf("%d: weapon buff needs temporary enchant ids only", it.ItemID)
 			}
 		}
+	}
+}
+
+// Owner ruling: the seven elixirs that had no stat group get the groups their
+// aura grants in the client data (build 1.60.1.71139), matched on the item id.
+// Potion of Demon Slaying (9224) grants attack power against demons only, so it
+// stays ungrouped. Elixir of the Sages (13447) and Forever's Elixir of Sages
+// (250338) are two items and both stay.
+func TestPrepRulesSeedElixirStatGroups(t *testing.T) {
+	r := load(t, seedDir).PrepRules
+	want := map[int64][]string{
+		8949: {"agility"}, 3390: {"agility"}, 2457: {"agility"},
+		2454: {"strength"}, 3391: {"strength"},
+		13447:  {"intellect", "spirit"},
+		9224:   nil,
+		250338: {"crit"},
+	}
+	seen := map[int64]bool{}
+	var ungrouped []int64
+	for _, it := range r.Catalogue {
+		if it.Category == "elixir" && len(it.Groups) == 0 {
+			ungrouped = append(ungrouped, it.ItemID)
+		}
+		groups, ok := want[it.ItemID]
+		if !ok {
+			continue
+		}
+		seen[it.ItemID] = true
+		if it.Category != "elixir" || !slices.Equal(it.Groups, groups) {
+			t.Errorf("%d (%s): category %s groups %v, want elixir %v", it.ItemID, it.Name, it.Category, it.Groups, groups)
+		}
+	}
+	if len(seen) != len(want) {
+		t.Errorf("items found %v, want all of %v", seen, want)
+	}
+	if !slices.Equal(ungrouped, []int64{9224}) {
+		t.Errorf("ungrouped elixirs %v, want only Potion of Demon Slaying (9224)", ungrouped)
 	}
 }
 

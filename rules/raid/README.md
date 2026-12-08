@@ -6,8 +6,9 @@ JSON files on **every call**, without caching or writing. They return
 edit a source filesystem while a snapshot is loading.
 
 For raid 1 the app uses only the rules compiled into the exe: one app version
-means one config. There is no override beside the exe, in app data, or through
-an update channel. After editing these canonical JSON files, run
+means one config. The only overrides are the optional baseline snapshot and
+the officers' hosted raid rules (see "Hosted officers' rules" below), each
+laid over these files and checked by the same loader. After editing these canonical JSON files, run
 `go generate` in `desktop/raidrules/` (or `python3 scripts/gen_raid_rules.py` from the repo
 root), then commit the generated `desktop/raidrules/raid_rules/` copy. The normal Go test
 suite compares every byte and the complete embedded file inventory before any
@@ -161,16 +162,23 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   stat groups come from the game client data (build 1.60.1.71139). The shipped
   role cards tick nothing and there are no spec cards, so the measure is
   unmeasured for everyone until officers tick requirements.
+- Every elixir carries the stat groups its aura grants (client data, matched on
+  the item id), with one exception: Potion of Demon Slaying (9224) stays
+  ungrouped. Its aura gives attack power against demons only and lasts five
+  minutes, so it is not general attack power, and no elixir group can be met
+  with it. Elixir of the Sages (13447, intellect and spirit) and Forever's
+  Elixir of Sages (250338, crit) are two different items.
 - The loader refuses an unknown key, category or group, a duplicate item id,
   aura id or temporary enchant id within an item, temporary enchant ids on a
   non-weapon item, groups on an item other than an elixir or `other` item, an
   `only` id that is not a catalogue item of that category, an unknown spec, a
   missing or extra role card and a malformed `dpsCards` entry.
 - The loader also refuses a ticked requirement that no pull can meet, because
-  it would cost every player: an `only` item that is retired or has no aura id
-  (for a weapon item, no temporary enchant id); a ticked flask, elixir or food
-  with no list when the catalogue has no such item that is not retired and has
-  an aura id; and a ticked group with no such elixir (a group that only
+  it would cost every player: an `only` item that is not retired and has no
+  aura id (for a weapon item, no temporary enchant id), or an `only` list of
+  retired items only (see below); a ticked flask, elixir or food with no list
+  when the catalogue has no such item that is not retired and has an aura id;
+  and a ticked group with no such elixir (a group that only
   `other` items carry cannot be an elixir group). An unticked pick may keep
   any list.
 - The preparation measure `used` (scored when a card ticks something): the
@@ -186,9 +194,10 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   count. A retired item never counts. An `only` list proves the buff, not the
   item: two items that share an aura id (for example two foods giving the
   same Well Fed) both satisfy a list that names one of them. When ticking
-  flask, list the flasks that have an aura id rather than leaving it as "any
-  flask": a flask with no aura id cannot be seen in a log, so a player on it
-  would be charged. A `tempEnchantIds` value longer than six digits is
+  flask with no list ("any flask"), a player with no flask aura is left
+  unmeasured for the flask while the catalogue has a flask with no aura id
+  (see below); list the flasks that have an aura id to measure him. A
+  `tempEnchantIds` value longer than six digits is
   refused, because the gear reader never returns one. The weapon buff reads the second value of the main hand's
   enchant triple as its temporary enchant. That reading is **inferred**: on two
   private logs every non-zero value matched a sharpening or weight stone the
@@ -206,8 +215,71 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   but no consumable was seen that way either. This is why the shipped cards
   tick nothing.
 - Potions are shown only (`potionShown`); they are never required.
+- A card may instead ask for at least N of its `elixirGroups`
+  (`elixirGroupsRequired`, 0 to their number; absent means every group). Each
+  group short of N is one missing item (`elixir_groups.<k>`). The loader
+  refuses an N outside that range and an N above the number of listed groups
+  that have an elixir a pull can show.
+- "Any flask" and an unprovable flask: when the catalogue lists a flask that is
+  not retired and has no aura id, a player with no flask aura may be on it, so
+  the flask requirement is left out for him (unmeasured), never charged. A
+  required `only` list may name a retired item beside one a pull can show (the
+  retired item never counts); a list of retired items only is refused.
+- Item names: not blank, at most 256 UTF-16 units (the site's rule). Each
+  item's `auraIds` and `tempEnchantIds` hold at most 4 ids
+  (`PrepMaxIDsPerItem`, four times the shipped longest list of 1).
 - `raid-buffs.json` (1.1.0) lists class buffs only: Forever raids have no world
   buffs, so the world rows were removed. It is display only.
+
+### Hosted officers' rules (raid-prep-rules schema 1)
+
+- At start (window mode only, beside the baseline read, 5 s limit) a linked
+  app reads `GET /api/companion/raid-rules` through its device link: ETag =
+  sha256 of the bytes, `If-None-Match`, `Accept-Encoding: identity`, at most
+  256 KiB, no answer unlinks the app (a 401 included). A 200 document is
+  cached in `ForeverCoach/raid-rules` (app data) only when this app's loader
+  accepts it laid over these files. `404 no_rules` (nothing saved yet)
+  removes the cache: the built-in files score, never a default. A cache that
+  cannot be removed is marked withdrawn (`raid-rules.withdrawn` in the app
+  data folder) and never scores again until a new document is stored. The
+  mark is created at its final name before its text is written, so any file
+  there, even an empty or partly written one, means withdrawn. When the app
+  data folder takes no file, so that no mark could be saved, or is not a
+  plain folder (a link or junction), the cache is not trusted at all: the
+  built-in files score until the folder is writable again. A new document
+  that is saved while the mark cannot be lifted keeps the cache withdrawn,
+  and the log says so. Offline, a
+  timeout, 304, 401, 403 or 5xx keep the cache. A refused download also keeps
+  the cache, and the guild upload line and the raid page then say which rules
+  score: `raid rules revision N refused; using revision M` (M is the cached
+  revision the app loaded) or `...; using the built-in rules` when there is
+  no usable cache.
+- `cfg.ReadHostedRules` is the site reader refusal for refusal (reasons,
+  paths, order, byte cap, list limits in `cfg/hosted-rules.json`); the shared
+  fixture (golden, bad cases, limits, the at-limits document) is pinned by
+  sha256 in `cfg/testdata/hosted-rules/`. A read lists at most 50 refusals
+  (`cfg.HostedRulesMaxRefusals`, the site's `RAID_RULES_MAX_REFUSALS`): the
+  51st stops the checks and the list ends with one `too_many_refusals` at
+  `$`. The at-limits document (every list at its limit) passes the reader and
+  the loader.
+- `cfg.LoadHostedFS` translates the document into these files and runs the
+  normal loader: catalogue -> prep-rules.json catalogue (one item per entry,
+  item id = spell id = its one aura id; weapon entries carry no id; built-in
+  item ids are a separate namespace and stay out, so a spell id may equal
+  one; a built-in flask with no aura id still makes "any flask" unmeasured
+  for a player with no flask aura); roles/specs -> cards (elixir
+  `{required N, only groups}` -> `elixirGroups` + `elixirGroupsRequired`,
+  food and weaponBuff -> required picks with no list, potionShown as is;
+  offHandBuff is not measured; a spec card for an id with no profile is left
+  out); `enchants.slots` -> `enchantable_slots`; `penalties.missingPrepItem`
+  -> `count_penalties.missing_prep_item`. `raidBuffs` is checked, not applied
+  (class buffs are display only). Groups, dpsCards, known enchants and all
+  content versions stay built-in. The loader may refuse what the site stored
+  (for example a ticked requirement no pull can meet, or a blank name); the
+  cache is then kept or the built-in files score.
+- The night records the rules: `configVersion` is the scoring version for the
+  built-in files and `<scoring version>+rules.<revision>` when the officers'
+  rules scored it (also on the raid page's "Scoring" line).
 
 ### R4: fights
 

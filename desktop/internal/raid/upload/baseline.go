@@ -40,15 +40,24 @@ type BaselineReply struct {
 // is sent as If-None-Match only when it is a well-formed strong sha256 tag.
 // Errors carry codes only, never the token or the request URL.
 func (c *Client) FetchBaseline(ctx context.Context, etag string) (BaselineReply, error) {
+	r, err := c.fetchHashed(ctx, "/api/companion/baseline", etag, BaselineMaxBytes, ErrBaselineNotLinked, ErrBaselineRefused)
+	return BaselineReply(r), err
+}
+
+// fetchHashed is one optional device-linked GET of bytes the site names by
+// their sha256 (the ETag), shared by the hosted baseline and the hosted raid
+// rules: at most max bytes, Accept-Encoding identity, a weak tag only when it
+// names the bytes, and no answer (a 401 included) that unlinks the app.
+func (c *Client) fetchHashed(ctx context.Context, path, etag string, max int, notLinked, refused error) (hashedReply, error) {
 	c.mu.RLock()
 	token := c.token
 	c.mu.RUnlock()
 	if token == "" {
-		return BaselineReply{}, ErrBaselineNotLinked
+		return hashedReply{}, notLinked
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+"/api/companion/baseline", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+path, nil)
 	if err != nil {
-		return BaselineReply{}, errors.New("invalid site request")
+		return hashedReply{}, errors.New("invalid site request")
 	}
 	req.Header.Set("Origin", c.base)
 	req.Header.Set("Authorization", "Bearer "+token)
@@ -61,19 +70,19 @@ func (c *Client) FetchBaseline(ctx context.Context, etag string) (BaselineReply,
 	res, err := c.api.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
-			return BaselineReply{}, ctx.Err()
+			return hashedReply{}, ctx.Err()
 		}
-		return BaselineReply{}, &Refusal{Code: "network"}
+		return hashedReply{}, &Refusal{Code: "network"}
 	}
 	defer res.Body.Close()
 	switch res.StatusCode {
 	case http.StatusNotModified:
-		return BaselineReply{NotModified: true, ETag: res.Header.Get("ETag")}, nil
+		return hashedReply{NotModified: true, ETag: res.Header.Get("ETag")}, nil
 	case http.StatusOK:
 	default:
 		media, _, mimeErr := mime.ParseMediaType(res.Header.Get("Content-Type"))
 		if mimeErr != nil || media != "application/json" {
-			return BaselineReply{}, &Refusal{Status: res.StatusCode, Code: "unexpected_response"}
+			return hashedReply{}, &Refusal{Status: res.StatusCode, Code: "unexpected_response"}
 		}
 		// This read is optional, so no answer to it unlinks the app: a 401 is
 		// a refusal like any other (a site-side scope or route bug must not
@@ -82,7 +91,7 @@ func (c *Client) FetchBaseline(ctx context.Context, etag string) (BaselineReply,
 		if err == nil {
 			err = &Refusal{Status: res.StatusCode, Code: "unexpected_response"}
 		}
-		return BaselineReply{}, err
+		return hashedReply{}, err
 	}
 	media, _, mimeErr := mime.ParseMediaType(res.Header.Get("Content-Type"))
 	tag := res.Header.Get("ETag")
@@ -90,21 +99,28 @@ func (c *Client) FetchBaseline(ctx context.Context, etag string) (BaselineReply,
 		tag = tag[len("W/"):]
 	}
 	if mimeErr != nil || media != "application/json" || !baselineTagPattern.MatchString(tag) {
-		return BaselineReply{}, ErrBaselineRefused
+		return hashedReply{}, refused
 	}
-	body, err := io.ReadAll(io.LimitReader(res.Body, int64(BaselineMaxBytes)+1))
+	body, err := io.ReadAll(io.LimitReader(res.Body, int64(max)+1))
 	if err != nil {
 		if ctx.Err() != nil {
-			return BaselineReply{}, ctx.Err()
+			return hashedReply{}, ctx.Err()
 		}
-		return BaselineReply{}, &Refusal{Code: "network"}
+		return hashedReply{}, &Refusal{Code: "network"}
 	}
-	if len(body) > BaselineMaxBytes {
-		return BaselineReply{}, ErrBaselineRefused
+	if len(body) > max {
+		return hashedReply{}, refused
 	}
 	sum := sha256.Sum256(body)
 	if tag != `"`+hex.EncodeToString(sum[:])+`"` {
-		return BaselineReply{}, ErrBaselineRefused
+		return hashedReply{}, refused
 	}
-	return BaselineReply{Body: body, ETag: tag}, nil
+	return hashedReply{Body: body, ETag: tag}, nil
+}
+
+// hashedReply is BaselineReply's shape for any hashed download.
+type hashedReply struct {
+	NotModified bool
+	Body        []byte
+	ETag        string
 }

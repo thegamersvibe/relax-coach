@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 	"sort"
+	"unicode/utf16"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 )
@@ -49,9 +50,13 @@ type PrepCard struct {
 	Flask        PrepPick `json:"flask"`
 	Elixir       PrepPick `json:"elixir"`       // one elixir, from Only when set
 	ElixirGroups []string `json:"elixirGroups"` // one elixir per group
-	Food         PrepPick `json:"food"`
-	WeaponBuff   PrepPick `json:"weaponBuff"`
-	PotionShown  bool     `json:"potionShown"`
+	// ElixirGroupsRequired, when set, asks for at least that many of
+	// ElixirGroups (0 to their number) instead of every one: the officers'
+	// document's "N of these groups" form.
+	ElixirGroupsRequired *int64   `json:"elixirGroupsRequired,omitempty"`
+	Food                 PrepPick `json:"food"`
+	WeaponBuff           PrepPick `json:"weaponBuff"`
+	PotionShown          bool     `json:"potionShown"`
 }
 
 // PrepPick is one requirement: any non-retired catalogue item of its category,
@@ -70,6 +75,10 @@ var (
 
 const prepMaxID = math.MaxInt64 >> 10 // 2^53-1: ids stay exact in the site's JSON numbers
 
+// PrepMaxIDsPerItem bounds each item's auraIds and tempEnchantIds: four times
+// the longest such list in the shipped file (one id).
+const PrepMaxIDsPerItem = 4
+
 func (c *Config) validatePrepRules() error {
 	r := c.PrepRules
 	prefix := "prep-rules.json: "
@@ -86,7 +95,7 @@ func (c *Config) validatePrepRules() error {
 		p := fmt.Sprintf("%scatalogue[%d].", prefix, i)
 		if err := checkFields(p,
 			fieldCheck{"itemId", it.ItemID <= 0 || it.ItemID > prepMaxID || items[it.ItemID] != ""},
-			fieldCheck{"name", !nonblank(it.Name) || len(it.Name) > 80},
+			fieldCheck{"name", !nonblank(it.Name) || !prepName(it.Name)},
 			fieldCheck{"category", !oneOf(it.Category, prepCategories...)},
 			fieldCheck{"auraIds", !prepIDs(it.AuraIDs)},
 			fieldCheck{"tempEnchantIds", !prepIDs(it.TempEnchantIDs) || !prepReadableEnchantIDs(it.TempEnchantIDs) || len(it.TempEnchantIDs) > 0 && it.Category != "weapon"},
@@ -132,16 +141,20 @@ func (c *Config) validatePrepRules() error {
 // have such an elixir.
 type prepCanMeet struct {
 	items      map[int64]bool
+	retired    map[int64]bool
 	categories map[string]int
 	groups     map[string]bool
 }
 
 func prepMeetable(catalogue []PrepItem) prepCanMeet {
-	out := prepCanMeet{map[int64]bool{}, map[string]int{}, map[string]bool{}}
+	out := prepCanMeet{map[int64]bool{}, map[int64]bool{}, map[string]int{}, map[string]bool{}}
 	for _, it := range catalogue {
 		ids := it.AuraIDs
 		if it.Category == "weapon" {
 			ids = it.TempEnchantIDs
+		}
+		if it.Retired {
+			out.retired[it.ItemID] = true
 		}
 		if it.Retired || len(ids) == 0 {
 			continue
@@ -176,10 +189,19 @@ func (card PrepCard) validate(prefix string, items map[int64]string, groups map[
 		if !pick.p.Required {
 			continue
 		}
+		// A listed item that is retired never counts; one a pull cannot show
+		// (no id to look for) would charge a player who used it.
+		meetable := 0
 		for _, id := range pick.p.Only {
-			if !can.items[id] {
-				return fmt.Errorf("%s%s.only: item %d is retired or has no id a pull can show", prefix, pick.name, id)
+			switch {
+			case can.items[id]:
+				meetable++
+			case !can.retired[id]:
+				return fmt.Errorf("%s%s.only: item %d has no id a pull can show", prefix, pick.name, id)
 			}
+		}
+		if len(pick.p.Only) > 0 && meetable == 0 {
+			return fmt.Errorf("%s%s.only: every listed item is retired", prefix, pick.name)
 		}
 		if len(pick.p.Only) == 0 && pick.category != "weapon" && can.categories[pick.category] == 0 {
 			return fmt.Errorf("%s%s: no %s item a pull can show", prefix, pick.name, pick.category)
@@ -187,6 +209,21 @@ func (card PrepCard) validate(prefix string, items map[int64]string, groups map[
 	}
 	if !prepGroups(card.ElixirGroups, groups) {
 		return fmt.Errorf("%selixirGroups: invalid value", prefix)
+	}
+	if n := card.ElixirGroupsRequired; n != nil {
+		if *n < 0 || *n > int64(len(card.ElixirGroups)) {
+			return fmt.Errorf("%selixirGroupsRequired: %d is not between 0 and the %d listed elixirGroups", prefix, *n, len(card.ElixirGroups))
+		}
+		meetable := int64(0)
+		for _, g := range card.ElixirGroups {
+			if can.groups[g] {
+				meetable++
+			}
+		}
+		if meetable < *n {
+			return fmt.Errorf("%selixirGroupsRequired: only %d of the listed elixirGroups have an elixir a pull can show", prefix, meetable)
+		}
+		return nil
 	}
 	for _, g := range card.ElixirGroups {
 		if !can.groups[g] {
@@ -197,6 +234,9 @@ func (card PrepCard) validate(prefix string, items map[int64]string, groups map[
 }
 
 func prepIDs(ids []int64) bool {
+	if len(ids) > PrepMaxIDsPerItem {
+		return false
+	}
 	seen := map[int64]bool{}
 	for _, id := range ids {
 		if id <= 0 || id > prepMaxID || seen[id] {
@@ -205,6 +245,12 @@ func prepIDs(ids []int64) bool {
 		seen[id] = true
 	}
 	return true
+}
+
+// prepName is the site's name rule: at most 256 UTF-16 units (its JavaScript
+// length), so a name the officers' page accepts is never refused here.
+func prepName(name string) bool {
+	return len(utf16.Encode([]rune(name))) <= hostedVocab.NameMaxUnits
 }
 
 // prepReadableEnchantIDs refuses an id longer than the gear reader accepts
@@ -262,6 +308,7 @@ func (card PrepCard) clone() PrepCard {
 	card.Flask.Only, card.Elixir.Only = slices.Clone(card.Flask.Only), slices.Clone(card.Elixir.Only)
 	card.Food.Only, card.WeaponBuff.Only = slices.Clone(card.Food.Only), slices.Clone(card.WeaponBuff.Only)
 	card.ElixirGroups = slices.Clone(card.ElixirGroups)
+	card.ElixirGroupsRequired = copyPointer(card.ElixirGroupsRequired)
 	return card
 }
 
@@ -271,7 +318,10 @@ type PrepCheck struct {
 	// no snapshot, the snapshot's aura list is empty, or nothing ticked could
 	// be read (a weapon buff with no readable main hand is left out).
 	Measured bool
-	Required []string // requirement names in card order: flask, elixir, elixir_group.<id>, food, weapon_buff
+	// Requirement names in card order: flask, elixir, elixir_group.<id> (every
+	// listed group) or elixir_groups.<k> (k = 1..N of "N of these groups"),
+	// food, weapon_buff.
+	Required []string
 	Missing  []string
 }
 
@@ -306,7 +356,15 @@ func (c *Config) PrepCardFor(spec, class, role string) (PrepCard, bool) {
 
 // Ticked reports whether the card requires anything.
 func (card PrepCard) Ticked() bool {
-	return card.Flask.Required || card.Elixir.Required || len(card.ElixirGroups) > 0 || card.Food.Required || card.WeaponBuff.Required
+	return card.Flask.Required || card.Elixir.Required || card.groupsWanted() > 0 || card.Food.Required || card.WeaponBuff.Required
+}
+
+// groupsWanted is how many of ElixirGroups the card requires.
+func (card PrepCard) groupsWanted() int {
+	if card.ElixirGroupsRequired != nil {
+		return int(*card.ElixirGroupsRequired)
+	}
+	return len(card.ElixirGroups)
 }
 
 // CheckPrep reads one player's pull snapshot (and the auras applied on him
@@ -352,15 +410,41 @@ func (c *Config) CheckPrep(card PrepCard, snapshot model.Combatant, applied []in
 		}
 	}
 	if card.Flask.Required {
-		add("flask", matches("flask", card.Flask.Only, present))
+		// Owner ruling: a flask the catalogue lists without an aura id cannot be
+		// seen in a log. Unless a flask is seen, a player may be on it, so the
+		// requirement is left out (unmeasured), never charged. Under the
+		// officers' rules such a built-in flask is not in the catalogue (its
+		// item id is no spell id): it can only be "any flask" (unseenFlask).
+		met := matches("flask", card.Flask.Only, present)
+		unseen := matches("flask", card.Flask.Only, func(it PrepItem) bool { return len(it.AuraIDs) == 0 }) ||
+			len(card.Flask.Only) == 0 && c.readOnly().unseenFlask
+		if met || !unseen {
+			add("flask", met)
+		}
 	}
 	if card.Elixir.Required {
 		add("elixir", matches("elixir", card.Elixir.Only, present))
 	}
 	groups := slices.Clone(card.ElixirGroups)
 	sort.Strings(groups)
-	for _, g := range groups {
-		add("elixir_group."+g, matches("elixir", nil, func(it PrepItem) bool { return slices.Contains(it.Groups, g) && present(it) }))
+	groupMet := func(g string) bool {
+		return matches("elixir", nil, func(it PrepItem) bool { return slices.Contains(it.Groups, g) && present(it) })
+	}
+	if card.ElixirGroupsRequired != nil {
+		// At least N of the listed groups: each group short is one item.
+		met := 0
+		for _, g := range groups {
+			if groupMet(g) {
+				met++
+			}
+		}
+		for k := 1; k <= card.groupsWanted(); k++ {
+			add(fmt.Sprintf("elixir_groups.%d", k), k <= met)
+		}
+	} else {
+		for _, g := range groups {
+			add("elixir_group."+g, groupMet(g))
+		}
 	}
 	if card.Food.Required {
 		add("food", matches("food", card.Food.Only, present))
