@@ -117,9 +117,46 @@ func TestPrepRulesSyntheticDocumentLoads(t *testing.T) {
 	}
 }
 
+// What cannot be met is refused only where it is required: an unticked pick may
+// keep a list, and the catalogue may hold items the log cannot show.
+func TestPrepRulesUnreadableItemsAreFineWhenNotRequired(t *testing.T) {
+	doc := syntheticPrep()
+	doc["catalogue"] = append(doc["catalogue"].([]any), map[string]any{"itemId": 9008, "name": "Synthetic Unreadable", "category": "flask"})
+	roles := doc["roles"].(map[string]any)
+	roles["tank"].(map[string]any)["flask"] = map[string]any{"required": false, "only": []any{9008}}
+	roles["tank"].(map[string]any)["elixir"] = map[string]any{"required": false, "only": []any{9005}}
+	if _, err := cfg.Load(writePrep(t, doc)); err != nil {
+		t.Fatalf("unticked lists refused: %v", err)
+	}
+}
+
+// A lookup's card is the caller's own: editing it changes no later lookup.
+func TestPrepCardForReturnsADetachedCard(t *testing.T) {
+	c := load(t, writePrep(t, syntheticPrep()))
+	for _, key := range [][3]string{{"WARRIOR.fury", "WARRIOR", "tank"}, {"WARRIOR.arms", "", "dps"}} {
+		card, ok := c.PrepCardFor(key[0], key[1], key[2])
+		if !ok {
+			t.Fatalf("%v: no card", key)
+		}
+		if len(card.Flask.Only) > 0 {
+			card.Flask.Only[0] = 1
+		}
+		if len(card.ElixirGroups) > 0 {
+			card.ElixirGroups[0] = "edited"
+		}
+		again, _ := c.PrepCardFor(key[0], key[1], key[2])
+		if len(again.Flask.Only) > 0 && again.Flask.Only[0] == 1 || len(again.ElixirGroups) > 0 && again.ElixirGroups[0] == "edited" {
+			t.Errorf("%v: the lookup shares its lists: %+v", key, again)
+		}
+	}
+}
+
 func TestPrepRulesLoaderRefusals(t *testing.T) {
 	item := func(d map[string]any, i int) map[string]any { return d["catalogue"].([]any)[i].(map[string]any) }
 	melee := func(d map[string]any) map[string]any { return d["roles"].(map[string]any)["melee"].(map[string]any) }
+	noAura := func(d map[string]any, id int, category string) {
+		d["catalogue"] = append(d["catalogue"].([]any), map[string]any{"itemId": id, "name": "Synthetic Unreadable", "category": category})
+	}
 	for name, tc := range map[string]struct {
 		edit func(map[string]any)
 		want string
@@ -148,6 +185,21 @@ func TestPrepRulesLoaderRefusals(t *testing.T) {
 		"bad group id":               {func(d map[string]any) { d["groups"].([]any)[0].(map[string]any)["id"] = "Agility" }, "groups[0].id"},
 		"null only":                  {func(d map[string]any) { melee(d)["flask"] = map[string]any{"required": true, "only": nil} }, "null"},
 		"schema 2":                   {func(d map[string]any) { d["schema"] = 2 }, "schema"},
+		// A requirement no pull can meet is refused: it would cost every player.
+		"group with no elixir":          {func(d map[string]any) { melee(d)["elixirGroups"] = []any{"family"} }, "elixirGroups"},
+		"group with a retired elixir":   {func(d map[string]any) { item(d, 1)["groups"] = []any{"agility"} }, "elixirGroups"},
+		"group elixir without aura ids": {func(d map[string]any) { delete(item(d, 1), "auraIds") }, "elixirGroups"},
+		"listed flask without aura ids": {func(d map[string]any) { delete(item(d, 0), "auraIds") }, "flask"},
+		"listed food without aura ids": {func(d map[string]any) {
+			noAura(d, 9008, "food")
+			melee(d)["food"] = map[string]any{"required": true, "only": []any{9003, 9008}}
+		}, "food.only"},
+		"listed elixir is retired": {func(d map[string]any) { melee(d)["elixir"] = map[string]any{"required": true, "only": []any{9005}} }, "elixir.only"},
+		"listed stone without enchant": {func(d map[string]any) {
+			delete(item(d, 3), "tempEnchantIds")
+			melee(d)["weaponBuff"] = map[string]any{"required": true, "only": []any{9004}}
+		}, "weaponBuff.only"},
+		"any food, none readable": {func(d map[string]any) { delete(item(d, 2), "auraIds") }, "food"},
 	} {
 		doc := syntheticPrep()
 		tc.edit(doc)

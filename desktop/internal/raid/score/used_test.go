@@ -273,6 +273,33 @@ func TestUsedCountsAurasAppliedDuringTheFight(t *testing.T) {
 	}
 }
 
+// The fight keeps a short tail of events after its end. An aura counts when it
+// was applied from the fight's start to its end, both included; one applied
+// before the start or in the tail does not.
+func TestUsedCountsOnlyAurasAppliedInsideTheFight(t *testing.T) {
+	c := usedConfig(t, usedRules())
+	for name, tc := range map[string]struct {
+		at          func(f model.Fight) int64
+		wantMissing int64
+	}{
+		"at the start":         {func(f model.Fight) int64 { return f.StartMs }, 0},
+		"at the end":           {func(f model.Fight) int64 { return f.EndMs }, 0},
+		"one ms after the end": {func(f model.Fight) int64 { return f.EndMs + 1 }, 1},
+		"one ms before start":  {func(f model.Fight) int64 { return f.StartMs - 1 }, 1},
+	} {
+		f := usedFight("tank", func(id string) []model.Combatant { return []model.Combatant{pull(id, "0", auraFood)} })
+		if f.EndMs <= f.StartMs {
+			t.Fatalf("fixture fight has no length: %d..%d", f.StartMs, f.EndMs)
+		}
+		me := f.Players[0]
+		f.Events = append(f.Events, model.Event{TimeMs: tc.at(f), Kind: model.AuraApplied, Src: me, Dst: me, SpellID: auraFlask, AuraType: "BUFF"})
+		counts := usedCounts(t, c, f)
+		if counts["prep_items_required"] != 1 || counts["prep_missing.flask"] != tc.wantMissing || counts["points_tenths.used"] != 1000-250*tc.wantMissing {
+			t.Errorf("%s: %v", name, counts)
+		}
+	}
+}
+
 func TestUsedRetiredItemsDoNotCount(t *testing.T) {
 	c := usedConfig(t, usedRules())
 	for temp, wantMissing := range map[string]bool{"7101": false, "7102": true, "7199": false, "0": true} {

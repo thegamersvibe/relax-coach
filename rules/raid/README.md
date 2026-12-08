@@ -124,6 +124,13 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   non-weapon item, groups on an item other than an elixir or `other` item, an
   `only` id that is not a catalogue item of that category, an unknown spec, a
   missing or extra role card and a malformed `dpsCards` entry.
+- The loader also refuses a ticked requirement that no pull can meet, because
+  it would cost every player: an `only` item that is retired or has no aura id
+  (for a weapon item, no temporary enchant id); a ticked flask, elixir or food
+  with no list when the catalogue has no such item that is not retired and has
+  an aura id; and a ticked group with no such elixir (a group that only
+  `other` items carry cannot be an elixir group). An unticked pick may keep
+  any list.
 - The preparation measure `used` (scored when a card ticks something): the
   spec's own card, else the fight role's card (a dps picks melee, ranged or
   caster from `dpsCards`, by spec, then class). Each ticked item is one
@@ -132,8 +139,11 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   `used` = `count_start_score` minus `count_penalties.missing_prep_item` (25)
   per unmet requirement, clamped to 0..100.
 - Evidence is the player's first COMBATANT_INFO snapshot in the fight: its aura
-  list, plus any aura applied on the player during the fight. A retired item
-  never counts. The weapon buff reads the second value of the main hand's
+  list, plus any aura applied on the player from the fight's start to its
+  end. An aura applied in the events kept after the fight's end does not
+  count. A retired item never counts. An `only` list proves the buff, not the
+  item: two items that share an aura id (for example two foods giving the
+  same Well Fed) both satisfy a list that names one of them. The weapon buff reads the second value of the main hand's
   enchant triple as its temporary enchant. That reading is **inferred**: on two
   private logs every non-zero value matched a sharpening or weight stone the
   player had used shortly before; no document defines the field. With no

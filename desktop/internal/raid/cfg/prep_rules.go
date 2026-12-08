@@ -96,6 +96,7 @@ func (c *Config) validatePrepRules() error {
 		}
 		items[it.ItemID] = it.Category
 	}
+	meetable := prepMeetable(r.Catalogue)
 	for key, card := range r.DPSCards {
 		// A key's form is checked, not its presence in specs.json: an unknown
 		// class or spec simply never matches a player.
@@ -111,7 +112,7 @@ func (c *Config) validatePrepRules() error {
 		if !ok {
 			return fmt.Errorf("%sroles.%s is required", prefix, role)
 		}
-		if err := card.validate(prefix+"roles."+role+".", items, groups); err != nil {
+		if err := card.validate(prefix+"roles."+role+".", items, groups, meetable); err != nil {
 			return err
 		}
 	}
@@ -119,14 +120,48 @@ func (c *Config) validatePrepRules() error {
 		if !c.prepProfile(spec) {
 			return fmt.Errorf("%sspecs.%s: unknown spec", prefix, spec)
 		}
-		if err := card.validate(prefix+"specs."+spec+".", items, groups); err != nil {
+		if err := card.validate(prefix+"specs."+spec+".", items, groups, meetable); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (card PrepCard) validate(prefix string, items map[int64]string, groups map[string]bool) error {
+// prepCanMeet is what a pull can show: the items with an id to look for that
+// are not retired, how many of them each category has, and the groups that
+// have such an elixir.
+type prepCanMeet struct {
+	items      map[int64]bool
+	categories map[string]int
+	groups     map[string]bool
+}
+
+func prepMeetable(catalogue []PrepItem) prepCanMeet {
+	out := prepCanMeet{map[int64]bool{}, map[string]int{}, map[string]bool{}}
+	for _, it := range catalogue {
+		ids := it.AuraIDs
+		if it.Category == "weapon" {
+			ids = it.TempEnchantIDs
+		}
+		if it.Retired || len(ids) == 0 {
+			continue
+		}
+		out.items[it.ItemID] = true
+		out.categories[it.Category]++
+		if it.Category == "elixir" {
+			for _, g := range it.Groups {
+				out.groups[g] = true
+			}
+		}
+	}
+	return out
+}
+
+// validate also refuses a ticked requirement no pull can meet, since it would
+// cost every player: a listed item that is retired or has no id to look for, a
+// category with no such item, and a group with no such elixir. A weapon buff
+// with no list is met by any temporary enchant, so it needs no item.
+func (card PrepCard) validate(prefix string, items map[int64]string, groups map[string]bool, can prepCanMeet) error {
 	for _, pick := range []struct {
 		name, category string
 		p              PrepPick
@@ -138,9 +173,25 @@ func (card PrepCard) validate(prefix string, items map[int64]string, groups map[
 			}
 			seen[id] = true
 		}
+		if !pick.p.Required {
+			continue
+		}
+		for _, id := range pick.p.Only {
+			if !can.items[id] {
+				return fmt.Errorf("%s%s.only: item %d is retired or has no id a pull can show", prefix, pick.name, id)
+			}
+		}
+		if len(pick.p.Only) == 0 && pick.category != "weapon" && can.categories[pick.category] == 0 {
+			return fmt.Errorf("%s%s: no %s item a pull can show", prefix, pick.name, pick.category)
+		}
 	}
 	if !prepGroups(card.ElixirGroups, groups) {
 		return fmt.Errorf("%selixirGroups: invalid value", prefix)
+	}
+	for _, g := range card.ElixirGroups {
+		if !can.groups[g] {
+			return fmt.Errorf("%selixirGroups: no elixir a pull can show in group %s", prefix, g)
+		}
 	}
 	return nil
 }
@@ -191,12 +242,16 @@ func clonePrepRules(r PrepRules) PrepRules {
 func clonePrepCards(in map[string]PrepCard) map[string]PrepCard {
 	out := maps.Clone(in)
 	for k, card := range out {
-		card.Flask.Only, card.Elixir.Only = slices.Clone(card.Flask.Only), slices.Clone(card.Elixir.Only)
-		card.Food.Only, card.WeaponBuff.Only = slices.Clone(card.Food.Only), slices.Clone(card.WeaponBuff.Only)
-		card.ElixirGroups = slices.Clone(card.ElixirGroups)
-		out[k] = card
+		out[k] = card.clone()
 	}
 	return out
+}
+
+func (card PrepCard) clone() PrepCard {
+	card.Flask.Only, card.Elixir.Only = slices.Clone(card.Flask.Only), slices.Clone(card.Elixir.Only)
+	card.Food.Only, card.WeaponBuff.Only = slices.Clone(card.Food.Only), slices.Clone(card.WeaponBuff.Only)
+	card.ElixirGroups = slices.Clone(card.ElixirGroups)
+	return card
 }
 
 // PrepCheck is one player's pull against a card.
@@ -214,7 +269,7 @@ type PrepCheck struct {
 func (c *Config) PrepCardFor(spec, class, role string) (PrepCard, bool) {
 	r := c.readOnly().PrepRules
 	if card, ok := r.Specs[spec]; ok && spec != "" {
-		return card, true
+		return card.clone(), true
 	}
 	name := ""
 	switch role {
@@ -235,7 +290,7 @@ func (c *Config) PrepCardFor(spec, class, role string) (PrepCard, bool) {
 		}
 	}
 	card, ok := r.Roles[name]
-	return card, ok && name != ""
+	return card.clone(), ok && name != ""
 }
 
 // Ticked reports whether the card requires anything.
