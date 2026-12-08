@@ -99,6 +99,7 @@ type Event struct {
 	OffsetH                    int8  // the writer's UTC offset in whole hours
 	Line                       int64 // line number in the source file
 	Kind                       Kind
+	Sub                        Sub `json:"-"` // exact log subevent; zero when unknown; json:"-" as Periodic (criticalBytes unchanged)
 	Stream                     Stream
 	Src, Dst                   Actor
 	SpellID                    int64
