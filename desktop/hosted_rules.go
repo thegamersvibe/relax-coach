@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/upload"
 	"github.com/thegamersvibe/relax-coach/desktop/raidrules"
 )
@@ -19,7 +20,9 @@ type hostedRulesSource interface {
 	FetchRaidRules(context.Context, string) (upload.RaidRulesReply, error)
 }
 
-// startupRulesStatus is the start-up raid rules status line ("" for none).
+// startupRulesStatus names a refused start-up download ("raid rules revision
+// N refused"; "" for none). The status line and the raid page add the rules
+// that score instead (rulesRefusedLine).
 var startupRulesStatus string
 
 // startHostedRulesRefresh asks the site for the officers' raid rules in the
@@ -100,11 +103,25 @@ func refusedRules(body []byte) string {
 	return line
 }
 
+// rulesRefusedLine says which rules score after a refused download: refused
+// ("raid rules revision N refused") and then the source of the config that
+// scores, i.e. the cached revision this app loaded or the built-in rules.
+// "" when nothing was refused.
+func rulesRefusedLine(refused string, using cfg.RulesSource) string {
+	if refused == "" {
+		return ""
+	}
+	if using.Hosted {
+		return refused + "; using revision " + strconv.FormatInt(using.Revision, 10)
+	}
+	return refused + "; using the built-in rules"
+}
+
 // startupStatusLine is the start-up status line: the baseline's and the raid
-// rules' lines, joined.
-func startupStatusLine() string {
+// rules' lines, joined. using is the source of the loaded raid config.
+func startupStatusLine(using cfg.RulesSource) string {
 	var lines []string
-	for _, line := range []string{startupBaselineStatus, startupRulesStatus} {
+	for _, line := range []string{startupBaselineStatus, rulesRefusedLine(startupRulesStatus, using)} {
 		if line != "" {
 			lines = append(lines, line)
 		}

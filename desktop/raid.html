@@ -2,7 +2,8 @@
 {{define "raid-body"}}
 <div class="card raid-head"><h3>{{if .NonRaidLabel}}{{.NonRaidLabel}}</h3><p>{{template "raid-name" .Title}}, {{.Date}}</p>{{else}}Raids &gt; {{template "raid-name" .Title}}, {{.Date}}</h3>{{end}}
 <p>Logged by {{if .Logger}}{{template "raid-name" .Logger}}{{else}}unknown{{end}} · {{.Bosses}} boss pulls · {{.WipePulls}} wipes · {{.Kills}} kills · {{.Trash}} trash pulls · {{.Duration}}</p>
-{{if not .NonRaidLabel}}<p>Scoring {{.ConfigVersion}} · Baseline: same role, same fight (first raid, no history)</p>
+{{if not .NonRaidLabel}}<p>Scoring {{.ConfigVersion}} · Baseline: same role, same fight (first raid, no history)</p>{{if .RulesRefused}}
+<p>{{.RulesRefused}}</p>{{end}}
 {{end}}{{if .NoBossNight}}<p>no completed boss fight: not uploaded</p>{{else if .SavedNight}}<p>Night file saved: {{template "raid-name" .SavedNight}}</p>{{end}}
 {{if .NightFileError}}<p>{{.NightFileError}}</p>{{end}}
 {{if .BrowseError}}<p class="note" role="alert">{{.BrowseError}}</p>{{end}}

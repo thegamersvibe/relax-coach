@@ -196,7 +196,11 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   cached in `ForeverCoach/raid-rules` (app data) only when this app's loader
   accepts it laid over these files. `404 no_rules` (nothing saved yet)
   removes the cache: the built-in files score, never a default. Offline, a
-  timeout, 304, 401, 403 or 5xx keep the cache.
+  timeout, 304, 401, 403 or 5xx keep the cache. A refused download also keeps
+  the cache, and the guild upload line and the raid page then say which rules
+  score: `raid rules revision N refused; using revision M` (M is the cached
+  revision the app loaded) or `...; using the built-in rules` when there is
+  no usable cache.
 - `cfg.ReadHostedRules` is the site reader refusal for refusal (reasons,
   paths, order, byte cap, list limits in `cfg/hosted-rules.json`); the shared
   fixture (golden, bad cases, limits, the at-limits document) is pinned by

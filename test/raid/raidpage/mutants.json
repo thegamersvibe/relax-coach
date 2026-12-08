@@ -495,8 +495,51 @@
   },
   {
     "file": "desktop/hosted_rules.go",
-    "old": "range []string{startupBaselineStatus, startupRulesStatus} {",
+    "old": "range []string{startupBaselineStatus, rulesRefusedLine(startupRulesStatus, using)} {",
     "new": "range []string{startupBaselineStatus} {",
-    "killed_by": "TestStartupStatusLineJoinsBaselineAndRules"
+    "killed_by": "TestStartupStatusLineJoinsBaselineAndRules",
+    "reanchored_from": 83
+  },
+  {
+    "file": "desktop/hosted_rules.go",
+    "old": "\tif refused == \"\" {\n\t\treturn \"\"\n\t}",
+    "new": "",
+    "killed_by": "TestStartupStatusLineNamesTheRulesInUse"
+  },
+  {
+    "file": "desktop/hosted_rules.go",
+    "old": "\tif using.Hosted {",
+    "new": "\tif false {",
+    "killed_by": "TestStartupStatusLineNamesTheRulesInUse"
+  },
+  {
+    "file": "desktop/hosted_rules.go",
+    "old": "strconv.FormatInt(using.Revision, 10)",
+    "new": "strconv.FormatInt(using.Revision-1, 10)",
+    "killed_by": "TestStartupStatusLineNamesTheRulesInUse"
+  },
+  {
+    "file": "desktop/native_bridge.go",
+    "old": "return startupStatusLine(rules.RulesSource())",
+    "new": "return startupStatusLine(cfg.RulesSource{})",
+    "killed_by": "TestStartupStatusLineUsesTheScoringConfig"
+  },
+  {
+    "file": "desktop/raid_page.go",
+    "old": "p.RulesRefused = rulesRefusedLine(startupRulesStatus, c.RulesSource())",
+    "new": "p.RulesRefused = rulesRefusedLine(startupRulesStatus, cfg.RulesSource{})",
+    "killed_by": "TestRaidPageNamesTheRulesAfterARefusedDownload"
+  },
+  {
+    "file": "desktop/raid_page.go",
+    "old": "p.RulesRefused = rulesRefusedLine(startupRulesStatus, c.RulesSource())",
+    "new": "p.RulesRefused = rulesRefusedLine(\"\", c.RulesSource())",
+    "killed_by": "TestRaidPageNamesTheRulesAfterARefusedDownload"
+  },
+  {
+    "file": "desktop/raid.html",
+    "old": "<p>{{.RulesRefused}}</p>",
+    "new": "<p></p>",
+    "killed_by": "TestRaidPageNamesTheRulesAfterARefusedDownload"
   }
 ]

@@ -221,17 +221,78 @@ func TestStartupStatusLineJoinsBaselineAndRules(t *testing.T) {
 	for _, tc := range []struct{ baseline, rules, want string }{
 		{"", "", ""},
 		{"baseline 2026-12-08.1 refused", "", "baseline 2026-12-08.1 refused"},
-		{"", "raid rules revision 4 refused", "raid rules revision 4 refused"},
-		{"baseline 2026-12-08.1 refused", "raid rules revision 4 refused", "baseline 2026-12-08.1 refused; raid rules revision 4 refused"},
+		{"", "raid rules revision 4 refused", "raid rules revision 4 refused; using the built-in rules"},
+		{"baseline 2026-12-08.1 refused", "raid rules revision 4 refused", "baseline 2026-12-08.1 refused; raid rules revision 4 refused; using the built-in rules"},
 	} {
 		startupBaselineStatus, startupRulesStatus = tc.baseline, tc.rules
-		if got := startupStatusLine(); got != tc.want {
+		if got := startupStatusLine(cfg.RulesSource{}); got != tc.want {
 			t.Errorf("%q", got)
 		}
 	}
 	src, err := os.ReadFile("native_bridge.go")
-	if err != nil || !strings.Contains(string(src), "return startupStatusLine()") {
+	if err != nil || !strings.Contains(string(src), "return startupStatusLine(rules.RulesSource())") {
 		t.Fatal("the upload status line does not show the start-up lines")
+	}
+}
+
+// Owner ruling: a refused download keeps the older cached revision scoring,
+// and the status line says which rules score: the cached revision the app
+// loaded (its real number, never the refused one minus one), or the built-in
+// rules when there is no usable cache.
+func TestStartupStatusLineNamesTheRulesInUse(t *testing.T) {
+	baseline, rules := startupBaselineStatus, startupRulesStatus
+	t.Cleanup(func() { startupBaselineStatus, startupRulesStatus = baseline, rules })
+	captureLog(t)
+	dir := filepath.Join(t.TempDir(), "raid-rules")
+	if _, err := raidrules.StoreHostedRules(dir, rulesRevision(t, "2")); err != nil {
+		t.Fatal(err)
+	}
+	refused := bytes.Replace(rulesRevision(t, "9"), []byte(`"schema": 1`), []byte(`"schema": 2`), 1)
+	site := newHostedSite(t, serveSnapshot(refused, hostedTag(refused)))
+	startupBaselineStatus = ""
+	startupRulesStatus = refreshHostedRules(context.Background(), hostedClient(t, site.URL, true), dir, time.Second)
+	// The cache is what the app then loads and scores with.
+	loaded, err := cfg.LoadHostedFS(os.DirFS(filepath.Join("..", "rules", "raid")), rulesCacheBytes(t, dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := startupStatusLine(loaded.RulesSource()), "raid rules revision 9 refused; using revision 2"; got != want {
+		t.Fatalf("status %q, want %q", got, want)
+	}
+	if got, want := startupStatusLine(cfg.RulesSource{}), "raid rules revision 9 refused; using the built-in rules"; got != want {
+		t.Fatalf("no cache: status %q, want %q", got, want)
+	}
+	startupRulesStatus = "raid rules (unknown revision) refused"
+	if got, want := startupStatusLine(loaded.RulesSource()), "raid rules (unknown revision) refused; using revision 2"; got != want {
+		t.Fatalf("unknown revision: status %q, want %q", got, want)
+	}
+	startupRulesStatus = ""
+	if got := startupStatusLine(loaded.RulesSource()); got != "" {
+		t.Fatalf("no refusal: status %q", got)
+	}
+}
+
+// The guild upload line names the rules of the config the app loaded for
+// scoring, the same config the raid page uses. It never blocks start.
+func TestStartupStatusLineUsesTheScoringConfig(t *testing.T) {
+	baseline, rules := startupBaselineStatus, startupRulesStatus
+	t.Cleanup(func() { startupBaselineStatus, startupRulesStatus = baseline, rules })
+	startupBaselineStatus, startupRulesStatus = "", "raid rules revision 9 refused"
+	hosted, err := cfg.LoadHostedFS(os.DirFS(filepath.Join("..", "rules", "raid")), rulesRevision(t, "7"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		c    cfg.Config
+		want string
+	}{{hosted.Snapshot(), "raid rules revision 9 refused; using revision 7"}, {raidPrepConfig(t), "raid rules revision 9 refused; using the built-in rules"}} {
+		c := tc.c
+		bridge := newNativeBridge(&App{}, true, nativeServices{raidConfig: func() (cfg.Config, error) { return c, nil }})
+		got := bridge.uploadLinkMessage
+		bridge.Close()
+		if got != tc.want {
+			t.Errorf("upload line %q, want %q", got, tc.want)
+		}
 	}
 }
 
@@ -253,6 +314,56 @@ func TestHostedRulesFetchOnlyInWindowModeBeforeRulesLoad(t *testing.T) {
 	}
 	if end := strings.Index(text[guard:], "\n\t}\n"); end < 0 || guard+end < wait {
 		t.Fatal("the rules refresh is not inside the window-mode guard")
+	}
+}
+
+// Owner ruling: after a refused download the raid page's rules line says
+// which rules scored the night (the config's own source). The night file is
+// unchanged by the line.
+func TestRaidPageNamesTheRulesAfterARefusedDownload(t *testing.T) {
+	rules := startupRulesStatus
+	t.Cleanup(func() { startupRulesStatus = rules })
+	builtIn := raidPrepConfig(t)
+	hosted, err := cfg.LoadHostedFS(os.DirFS(filepath.Join("..", "rules", "raid")), rulesRevision(t, "2"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, refused, want string
+		c                   cfg.Config
+	}{
+		{"cached revision", "raid rules revision 9 refused", "raid rules revision 9 refused; using revision 2", hosted.Snapshot()},
+		{"no cache", "raid rules revision 9 refused", "raid rules revision 9 refused; using the built-in rules", builtIn},
+		{"no refusal", "", "", hosted.Snapshot()},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			startupRulesStatus = ""
+			quiet, err := buildRaidPage(raidPageFixture(), logfmt.ParseReport{}, nil, tc.c)
+			if err != nil {
+				t.Fatal(err)
+			}
+			startupRulesStatus = tc.refused
+			p, err := buildRaidPage(raidPageFixture(), logfmt.ParseReport{}, nil, tc.c)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if p.RulesRefused != tc.want {
+				t.Fatalf("rules line %q, want %q", p.RulesRefused, tc.want)
+			}
+			if !bytes.Equal(p.NightFile.Bytes, quiet.NightFile.Bytes) {
+				t.Fatal("the refusal line changed the night file")
+			}
+			body, err := renderRaidBody(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.want != "" && !strings.Contains(body, "<p>"+tc.want+"</p>") {
+				t.Fatalf("page does not show %q", tc.want)
+			}
+			if tc.want == "" && strings.Contains(body, "refused") {
+				t.Fatal("page shows a refusal with none")
+			}
+		})
 	}
 }
 

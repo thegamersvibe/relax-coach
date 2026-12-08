@@ -40,6 +40,7 @@ type raidPageModel struct {
 	Unmatched                                               []model.PrepReport
 	Warnings                                                []string
 	Title, Date, Logger, Duration, ConfigVersion, LogStatus string
+	RulesRefused                                            string
 	NonRaidLabel                                            string
 	Dungeon                                                 bool
 	Bosses, WipePulls, Kills, Trash, PrepPlayers, Players   int
@@ -176,6 +177,7 @@ func (b *raidPageBuilder) page(run fights.Run, parsed logfmt.ParseReport, office
 	p.ClassDisagreements = fights.ResolveRunClasses(run.Fights, b.classCasts, b.identityParams)
 	p.Parsed, p.Title, p.Date, p.Logger = parsed, fmt.Sprintf("Unlisted instance %d", run.InstanceID), time.UnixMilli(run.StartMs).UTC().Format("2 Jan 2006"), run.Logger.Name
 	p.Duration, p.ConfigVersion, p.LogStatus = (time.Duration(run.EndMs-run.StartMs) * time.Millisecond).String(), c.ConfigVersion(), "complete"
+	p.RulesRefused = rulesRefusedLine(startupRulesStatus, c.RulesSource())
 	roster := (result.Input{Kind: run.Kind, Fights: run.Fights, Roster: run.Roster}).NightRoster()
 	p.Dungeon, p.Players = run.Kind == model.RunDungeon, len(roster)
 	if run.Kind == model.RunRaid {
