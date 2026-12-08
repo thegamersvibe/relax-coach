@@ -336,19 +336,11 @@ func TestProductionReadinessGatesAreRecorded(t *testing.T) {
 	}
 }
 
-// injectedFight returns the R10 golden's first fight with extra keys added
-// under fight.raid.
+// injectedFight returns the R10 golden's first fight, without the really
+// declared fields (see siteRealInputs), with extra keys added under fight.raid.
 func injectedFight(t *testing.T, keys ...string) map[string]any {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join("testdata", "r10", "001.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	value, err := snapshotJSON(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	fight := value.(map[string]any)
+	fight := baselineR10File(t, "001.json", "fight")
 	for _, key := range keys {
 		fight["raid"].(map[string]any)[key] = []any{}
 	}
@@ -391,35 +383,21 @@ func TestSiteSchemaGuardReportsMisspeltKey(t *testing.T) {
 		t.Fatalf("want exactly the typo reported, got %q", problems)
 	}
 	// The pack checker used by every writer test names the same path.
-	err := validateSnapshotValueDeclared(rules, siteAllowedPaths(t), "fight", typo)
+	err := validateSnapshotValueDeclared(rules, siteReal.allowed(t), "fight", typo)
 	if err == nil || !strings.HasPrefix(err.Error(), "fight.raid.damageTakn:") {
 		t.Fatalf("pack checker error = %v, want the typo's path", err)
 	}
 	// A misspelt key nested in an array item of the browse file.
-	browse, err := os.ReadFile(filepath.Join("testdata", "r10", "000.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	value, err := snapshotJSON(browse)
-	if err != nil {
-		t.Fatal(err)
-	}
-	player := value.(map[string]any)["players"].([]any)[0].(map[string]any)
+	value := baselineR10File(t, "000.json", "browse")
+	player := value["players"].([]any)[0].(map[string]any)
 	player["clas"] = player["class"]
 	requireProblem(t, siteSchemaKeyProblems(rules, nil, keyPaths("browse", value)), "browse.players[].clas", "silently drop")
 }
 
 func TestSiteSchemaStrictFilesHaveNoAllowlistEscape(t *testing.T) {
 	rules := readSiteSnapshot(t).Rules
-	raw, err := os.ReadFile(filepath.Join("testdata", "r10", "manifest.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	manifest, err := snapshotJSON(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	manifest.(map[string]any)["totalByte"] = manifest.(map[string]any)["totalBytes"]
+	manifest := baselineR10File(t, "manifest.json", "manifest")
+	manifest["totalByte"] = manifest["totalBytes"]
 	emitted := keyPaths("manifest", manifest)
 	declared := []newOptionalField{
 		{Path: "manifest.totalByte", Kind: "manifest", SinceAppVersion: "1.9.5", Note: "synthetic"},

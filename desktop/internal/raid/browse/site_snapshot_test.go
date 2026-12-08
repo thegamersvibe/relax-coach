@@ -144,7 +144,7 @@ func checkSiteSchemaSnapshot(t *testing.T) {
 	t.Helper()
 	snapshot := readSiteSnapshot(t)
 	var rules map[string]wireRule
-	if err := json.Unmarshal(schemaData, &rules); err != nil {
+	if err := json.Unmarshal(siteReal.schema, &rules); err != nil {
 		t.Fatal(err)
 	}
 	for root := range siteExtraProjections {
@@ -154,7 +154,7 @@ func checkSiteSchemaSnapshot(t *testing.T) {
 			t.Logf("%s: no writer mirror in this tree; projection not compared", root)
 		}
 	}
-	for _, problem := range siteMirrorProblems(snapshot.Rules, rules, siteAllowedPaths(t), siteFieldsBeyondMirror) {
+	for _, problem := range siteMirrorProblems(snapshot.Rules, rules, siteReal.allowed(t), siteFieldsBeyondMirror) {
 		t.Error(problem)
 	}
 	t.Logf("compared %d site schema nodes at %s (no Node required); %d site fields beyond the encoder mirror", len(snapshot.Rules), snapshot.SourceCommit, len(siteFieldsBeyondMirror))

@@ -25,13 +25,13 @@ func (c routeChecks) all() []string {
 	return append(append(append([]string(nil), c.guard...), c.pack...), c.mirror...)
 }
 
-// encoderRulesCopy returns a fresh, independently mutable schema.json.
+// encoderRulesCopy returns a fresh, independently mutable schema.json without
+// the really declared fields (see siteRealInputs), so a synthetic step varies
+// only its own key.
 func encoderRulesCopy(t *testing.T) map[string]wireRule {
 	t.Helper()
-	var rules map[string]wireRule
-	if err := json.Unmarshal(schemaData, &rules); err != nil {
-		t.Fatal(err)
-	}
+	rules := siteRealRules(t)
+	stripDeclaredRules(t, rules)
 	return rules
 }
 
@@ -143,17 +143,7 @@ func TestSiteSchemaDeclarationRouteEndToEnd(t *testing.T) {
 func TestSiteSchemaDeclaredArrayFields(t *testing.T) {
 	site := readSiteSnapshot(t).Rules
 	max := int64(40)
-	browse := func(t *testing.T) map[string]any {
-		raw, err := os.ReadFile(filepath.Join("testdata", "r10", "000.json"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		value, err := snapshotJSON(raw)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return value.(map[string]any)
-	}
+	browse := func(t *testing.T) map[string]any { return baselineR10File(t, "000.json", "browse") }
 	for _, tc := range []struct {
 		name, path string
 		rule       wireRule
@@ -241,15 +231,7 @@ func TestSiteSchemaInvalidDeclarationsRelaxNothing(t *testing.T) {
 	// A strict-file key is never relaxed by its declaration, in any check.
 	rules = encoderRulesCopy(t)
 	rules["manifest"].Fields["totalByte"] = wireRule{Ref: "integer", Optional: true}
-	raw, err := os.ReadFile(filepath.Join("testdata", "r10", "manifest.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	value, err := snapshotJSON(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	manifest := value.(map[string]any)
+	manifest := baselineR10File(t, "manifest.json", "manifest")
 	manifest["totalByte"] = json.Number("1")
 	c := runRouteChecks(t, site, rules, "manifest", manifest, "["+entry("manifest.totalByte", "manifest", "1.9.5", "synthetic")+"]")
 	requireEveryCheckNames(t, "manifest declaration", c, "manifest.totalByte")
