@@ -12,7 +12,7 @@ import (
 func TestPrimaryTankSpecsFromProfiles(t *testing.T) {
 	t.Parallel()
 	c := load(t, seedDir)
-	want := []string{"WARRIOR.protection", "PALADIN.protection", "SHAMAN.enhancement_tank", "DRUID.bear"}
+	want := []string{"WARRIOR.protection", "PALADIN.protection", "DRUID.bear"}
 	got := c.PrimaryTankSpecs()
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("tank-capable profiles=%v want %v", got, want)
@@ -35,7 +35,7 @@ func TestTankCapableSpecsFromConfig(t *testing.T) {
 	t.Parallel()
 	c := load(t, seedDir)
 	want := []string{"WARRIOR.arms", "WARRIOR.fury", "WARRIOR.protection", "PALADIN.protection",
-		"SHAMAN.enhancement", "SHAMAN.enhancement_tank", "DRUID.feral", "DRUID.bear"}
+		"SHAMAN.enhancement", "DRUID.feral", "DRUID.bear"}
 	got := c.TankCapableSpecs()
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("tank_capable=%v want %v", got, want)

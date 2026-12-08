@@ -106,6 +106,20 @@ func (c *Config) loadForever(files fs.FS) error {
 	c.Forever = b
 	return nil
 }
+
+// formerForeverProfiles are the five profile ids removed with spec ids 1.1.0
+// (gearing styles, not talent trees), with the class each belonged to. A
+// baseline written before that may still map cells to them: such a cell loads
+// as unmapped instead of refusing the file, which would disable raid scoring.
+// Any other unknown profile is still refused.
+var formerForeverProfiles = map[string]string{
+	"PALADIN.shockadin":       "PALADIN",
+	"SHAMAN.enhancement_tank": "SHAMAN",
+	"MAGE.battlemage_frost":   "MAGE",
+	"MAGE.battlemage_fire":    "MAGE",
+	"MAGE.battlemage_arcane":  "MAGE",
+}
+
 func decodeForever(raw []byte, c *Config) (*ForeverBaseline, error) {
 	d := json.NewDecoder(bytes.NewReader(raw))
 	if err := uniqueKeys(d, raw, "$"); err != nil {
@@ -216,7 +230,11 @@ func decodeForever(raw []byte, c *Config) (*ForeverBaseline, error) {
 		seen[key] = true
 		if v.Profile != nil {
 			p, ok := c.Profile(*v.Profile)
-			if !ok || !strings.EqualFold(p.ClassName, v.Class) {
+			class, former := p.ClassName, false
+			if !ok {
+				class, former = formerForeverProfiles[*v.Profile]
+			}
+			if !(ok || former) || !strings.EqualFold(class, v.Class) {
 				return nil, fmt.Errorf("cells[%d].profile: unknown or mismatched profile", i)
 			}
 			key = fmt.Sprintf("profile/%d/%s/%s", v.BossID, v.Metric, *v.Profile)
@@ -224,6 +242,10 @@ func decodeForever(raw []byte, c *Config) (*ForeverBaseline, error) {
 				return nil, fmt.Errorf("cells[%d].profile: duplicate mapped cell", i)
 			}
 			seen[key] = true
+			if former {
+				// Checked as it was when valid, then kept as an unmapped cell.
+				b.Cells[i].Profile = nil
+			}
 		}
 	}
 	return &b, nil
