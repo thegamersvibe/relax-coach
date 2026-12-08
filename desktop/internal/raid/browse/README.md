@@ -106,7 +106,10 @@ other keys than its row records (`TestReadinessGatesAddWalkedKeys`), if an
 (`TestEveryReadinessGateIsWalked`), or if a production switch such as
 `result.CoverageDetailReady` flips without updating the row's `shipped` value
 (`TestProductionReadinessGatesAreRecorded`; a gate on in production may only add
-keys the snapshot knows). Site fields that `schema.json` does not carry are
+keys the snapshot knows). `TestEveryReadinessGateIsWalked` finds gates by
+reflection on the bool fields whose name starts with `Include`, so a gate with
+another name or type is not found: add its `writerReadinessGates` row by hand.
+Site fields that `schema.json` does not carry are
 listed in `siteFieldsBeyondMirror` with the gate that emits them, or as not
 emitted; each must be optional on the site, and the mirror comparison skips
 exactly those.
@@ -116,7 +119,16 @@ this route, which `TestSiteSchemaDeclarationRouteEndToEnd` drives with a
 synthetic key:
 
 1. Add the key to the writer and to `schema.json` (`validateWire` refuses keys
-   it lacks). `TestSiteSchemaKnowsEveryEmittedKey`, the snapshot pack checker in
+   it lacks). An integer path also goes into the covered-path list of
+   `TestWireNumericLimits` (`schema_limits_test.go`), which pins every numeric
+   `schema.json` path. Regenerate the goldens and schema-pack fixtures from
+   `desktop`:
+
+   ```sh
+   go test ./internal/raid/browse -run '^(TestR10GoldenPack|TestSchemaPackFixtures)$' -update-browse-goldens -update-browse-schema-fixtures
+   ```
+
+   `TestSiteSchemaKnowsEveryEmittedKey`, the snapshot pack checker in
    the writer tests, and the mirror comparison
    (`TestSiteSchemaSnapshotMatchesEncoder`, `TestSiteSchemaMirror` and the
    gear/positions count-projection tests) all fail, naming the path.
@@ -136,6 +148,11 @@ validated declarations relax anything: a duplicated, malformed (missing version
 or note, kind not matching the path, bare root), stale (known or not emitted),
 nested (parent not a snapshot object) or strict-file (manifest, night) entry
 relaxes no check, and `TestSiteSchemaKnowsEveryEmittedKey` reports it.
+
+The guard and route tests start from `schema.json` and the R10 golden with the
+validated real declarations stripped, so a real declared field leaves their
+control steps green; `TestRouteTestsIgnoreRealDeclaredFields` runs them against
+in-test copies that carry one.
 
 `TestRandomizedWriterSiteContract` checks 64 seeded valid workloads against the
 snapshot using a separate Go checker over the actual serialized JSON (exact
