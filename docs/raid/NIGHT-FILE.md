@@ -350,7 +350,7 @@ support-credit or readiness scoring is enabled by this phase-one scorer.
 
 | Field | Type | Required | Meaning |
 |---|---|---|---|
-| `specId` | string or null | yes | `<CLASS>.<spec>` for this fight: the class token as the game gives it, a dot, and the spec id from the spec list, e.g. `PALADIN.holy`. The 33 entries of the spec list are 33 distinct pairs (only 30 spec words are distinct: `protection`, `holy` and `restoration` occur under two classes). The same string names the profile file, `rules/raid/specs/PALADIN.holy.json`. `null` when the spec is unknown. |
+| `specId` | string or null | yes | `<CLASS>.<spec>` for this fight: the class token as the game gives it, a dot, and the spec id from the spec list, e.g. `PALADIN.holy`. The 28 entries of the spec list are 28 distinct pairs (only 25 spec words are distinct: `protection`, `holy` and `restoration` occur under two classes). The same string names the profile file, `rules/raid/specs/PALADIN.holy.json`. `null` when the spec is unknown. |
 | `role` | string or null | yes | `tank`, `healer` or `dps` in this fight. |
 | `score` | number or null | yes | Fight score: the weighted sum of the measurable parts for the role (REQ-SCO-01, 02). |
 | `coverage` | number | yes | Share of weight that was measurable; always a number (see "Not enough data"). |

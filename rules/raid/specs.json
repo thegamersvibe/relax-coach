@@ -1,14 +1,13 @@
 {
   "schema": 1,
-  "version": "1.2.0",
-  "source": "Our class-study reports: warrior-rogue.md, paladin-shaman.md, priest-druid.md, mage-warlock-hunter.md. Qualitative seed only; no spell IDs or talent mapping. Empty cast_signatures deliberately leave spec unknown. R5 review round 1: Rockbiter wording from class-study/paladin-shaman.md:153,158,163; remove unsupported expanded support names/references per :45,211-212. 1.2.0: tank_capable lists the specs that can ever tank (coordinator ruling: a known spec refuses tank only if it can never tank; every warrior spec, protection paladin, enhancement shaman and feral druid, plus the tank-first profiles SHAMAN.enhancement_tank and DRUID.bear).",
+  "version": "1.3.0",
+  "source": "Our class-study reports: warrior-rogue.md, paladin-shaman.md, priest-druid.md, mage-warlock-hunter.md. Qualitative seed only; no spell IDs or talent mapping. Empty cast_signatures deliberately leave spec unknown. R5 review round 1: Rockbiter wording from class-study/paladin-shaman.md:153,158,163; remove unsupported expanded support names/references per :45,211-212. 1.2.0: tank_capable lists the specs that can ever tank (coordinator ruling: a known spec refuses tank only if it can never tank; every warrior spec, protection paladin, enhancement shaman and feral druid, plus the tank-first profile DRUID.bear). 1.3.0 (owner ruling): specs are the talent-tree names only; the five gearing-style profiles that are not talent trees were removed with their spec ids (listed in rules/raid/README.md), and so was the shaman one's tank_capable entry. A player built that way gets his talent-tree spec, or unknown, from the talents as before.",
   "tank_capable": [
     "WARRIOR.arms",
     "WARRIOR.fury",
     "WARRIOR.protection",
     "PALADIN.protection",
     "SHAMAN.enhancement",
-    "SHAMAN.enhancement_tank",
     "DRUID.feral",
     "DRUID.bear"
   ],
@@ -218,7 +217,7 @@
         "judgement_of_wisdom",
         "judgement_of_the_crusader"
       ],
-      "comparison": "Keep deep Retribution separate from Shockadin; match creature type and melee access.",
+      "comparison": "Match creature type and melee access.",
       "uncalibrated": false,
       "calibration_note": "Documented archetype, not a validated raid benchmark; only observed runtime baselines may be used.",
       "source": "class-study/paladin-shaman.md; PALADIN - retribution. Names only; no validated cast-only discriminator (hybrid/shared spells are not proof of spec). Support names not written in full in class-study/paladin-shaman.md:45,211-212 removed rather than expanded from memory."
@@ -339,62 +338,6 @@
       "uncalibrated": false,
       "calibration_note": "Documented archetype, not a validated raid benchmark; only observed runtime baselines may be used.",
       "source": "class-study/paladin-shaman.md; PALADIN - protection. Names only; no validated cast-only discriminator (hybrid/shared spells are not proof of spec). Support names not written in full in class-study/paladin-shaman.md:45,211-212 removed rather than expanded from memory."
-    },
-    {
-      "id": "PALADIN.shockadin",
-      "class_name": "PALADIN",
-      "spec": "shockadin",
-      "roles": [
-        "dps",
-        "healer"
-      ],
-      "active_time": {
-        "casts": true,
-        "channels": true,
-        "gcd": true,
-        "auto_attacks": true,
-        "dots": false,
-        "pets": false
-      },
-      "resource_exceptions": [
-        "mana_conservation"
-      ],
-      "pets": "none",
-      "spells": [
-        {
-          "name": "Holy Shock"
-        },
-        {
-          "name": "Holy Strike"
-        },
-        {
-          "name": "Judgement"
-        },
-        {
-          "name": "Seal of Righteousness"
-        },
-        {
-          "name": "Consecration"
-        }
-      ],
-      "cast_signatures": [],
-      "support": [
-        "blessing_of_might",
-        "blessing_of_wisdom",
-        "blessing_of_kings",
-        "greater_blessing_of_might",
-        "devotion_aura",
-        "retribution_aura",
-        "concentration_aura",
-        "shadow_resistance_aura",
-        "judgement_of_light",
-        "judgement_of_wisdom",
-        "judgement_of_the_crusader"
-      ],
-      "comparison": "Separate hybrid cohort and actual damage/healing role; no cross-spec output floor.",
-      "uncalibrated": true,
-      "calibration_note": "Experimental or insufficiently established raid archetype; no calibrated Output comparison.",
-      "source": "class-study/paladin-shaman.md; PALADIN - shockadin. Names only; no validated cast-only discriminator (hybrid/shared spells are not proof of spec). Support names not written in full in class-study/paladin-shaman.md:45,211-212 removed rather than expanded from memory."
     },
     {
       "id": "HUNTER.beast_mastery",
@@ -994,73 +937,10 @@
         "stormstrike",
         "rage_of_the_farseer"
       ],
-      "comparison": "Match weapon build and hotfix era; separate enhancement_tank.",
+      "comparison": "Match weapon build and hotfix era.",
       "uncalibrated": false,
       "calibration_note": "Documented archetype, not a validated raid benchmark; only observed runtime baselines may be used.",
       "source": "class-study/paladin-shaman.md; SHAMAN - enhancement. Names only; no validated cast-only discriminator (hybrid/shared spells are not proof of spec)."
-    },
-    {
-      "id": "SHAMAN.enhancement_tank",
-      "class_name": "SHAMAN",
-      "spec": "enhancement_tank",
-      "roles": [
-        "tank"
-      ],
-      "active_time": {
-        "casts": true,
-        "channels": true,
-        "gcd": true,
-        "auto_attacks": true,
-        "dots": false,
-        "pets": true
-      },
-      "resource_exceptions": [
-        "mana_conservation",
-        "interrupt_reserve"
-      ],
-      "pets": "totems",
-      "spells": [
-        {
-          "name": "Rockbiter"
-        },
-        {
-          "name": "Earth Shock"
-        },
-        {
-          "name": "Stormstrike"
-        },
-        {
-          "name": "Stoneskin Totem"
-        },
-        {
-          "name": "Grounding Totem"
-        }
-      ],
-      "cast_signatures": [],
-      "support": [
-        "windfury_totem",
-        "flametongue_totem",
-        "strength_of_earth_totem",
-        "grace_of_air_totem",
-        "fire_resistance_totem",
-        "frost_resistance_totem",
-        "nature_resistance_totem",
-        "mana_spring_totem",
-        "mana_tide_totem",
-        "healing_stream_totem",
-        "tremor_totem",
-        "grounding_totem",
-        "poison_cleansing_totem",
-        "disease_cleansing_totem",
-        "stoneskin_totem",
-        "windwall_totem",
-        "stormstrike",
-        "rage_of_the_farseer"
-      ],
-      "comparison": "Experimental assignment/exposure cohort; small-group intent does not establish raid viability.",
-      "uncalibrated": true,
-      "calibration_note": "Experimental or insufficiently established raid archetype; no calibrated Output comparison.",
-      "source": "class-study/paladin-shaman.md; SHAMAN - enhancement_tank. Names only; no validated cast-only discriminator (hybrid/shared spells are not proof of spec). Rockbiter: exact wording in class-study/paladin-shaman.md:153,158,163."
     },
     {
       "id": "SHAMAN.restoration",
@@ -1276,150 +1156,6 @@
       "uncalibrated": false,
       "calibration_note": "Documented archetype, not a validated raid benchmark; only observed runtime baselines may be used.",
       "source": "class-study/mage-warlock-hunter.md; MAGE - fire. Names only; no validated cast-only discriminator (hybrid/shared spells are not proof of spec)."
-    },
-    {
-      "id": "MAGE.battlemage_frost",
-      "class_name": "MAGE",
-      "spec": "battlemage_frost",
-      "roles": [
-        "dps"
-      ],
-      "active_time": {
-        "casts": true,
-        "channels": true,
-        "gcd": true,
-        "auto_attacks": true,
-        "dots": false,
-        "pets": false
-      },
-      "resource_exceptions": [
-        "mana_conservation",
-        "proc_waiting"
-      ],
-      "pets": "none",
-      "spells": [
-        {
-          "name": "Frostbolt"
-        },
-        {
-          "name": "Ice Lance"
-        },
-        {
-          "name": "Cone of Cold"
-        },
-        {
-          "name": "Frost Nova"
-        },
-        {
-          "name": "Counterspell"
-        }
-      ],
-      "cast_signatures": [],
-      "support": [
-        "arcane_intellect",
-        "arcane_brilliance",
-        "improved_scorch",
-        "winters_chill"
-      ],
-      "comparison": "Experimental matching build only; incidental melee does not prove Battle Mage.",
-      "uncalibrated": true,
-      "calibration_note": "Experimental or insufficiently established raid archetype; no calibrated Output comparison.",
-      "source": "class-study/mage-warlock-hunter.md; MAGE - battlemage_frost. Names only; no validated cast-only discriminator (hybrid/shared spells are not proof of spec)."
-    },
-    {
-      "id": "MAGE.battlemage_fire",
-      "class_name": "MAGE",
-      "spec": "battlemage_fire",
-      "roles": [
-        "dps"
-      ],
-      "active_time": {
-        "casts": true,
-        "channels": true,
-        "gcd": true,
-        "auto_attacks": true,
-        "dots": true,
-        "pets": false
-      },
-      "resource_exceptions": [
-        "mana_conservation",
-        "proc_waiting"
-      ],
-      "pets": "none",
-      "spells": [
-        {
-          "name": "Fireball"
-        },
-        {
-          "name": "Pyroblast"
-        },
-        {
-          "name": "Fire Blast"
-        },
-        {
-          "name": "Scorch"
-        },
-        {
-          "name": "Counterspell"
-        }
-      ],
-      "cast_signatures": [],
-      "support": [
-        "arcane_intellect",
-        "arcane_brilliance",
-        "improved_scorch",
-        "winters_chill"
-      ],
-      "comparison": "Experimental matching build only; no calibrated output floor.",
-      "uncalibrated": true,
-      "calibration_note": "Experimental or insufficiently established raid archetype; no calibrated Output comparison.",
-      "source": "class-study/mage-warlock-hunter.md; MAGE - battlemage_fire. Names only; no validated cast-only discriminator (hybrid/shared spells are not proof of spec)."
-    },
-    {
-      "id": "MAGE.battlemage_arcane",
-      "class_name": "MAGE",
-      "spec": "battlemage_arcane",
-      "roles": [
-        "dps"
-      ],
-      "active_time": {
-        "casts": true,
-        "channels": true,
-        "gcd": true,
-        "auto_attacks": true,
-        "dots": false,
-        "pets": false
-      },
-      "resource_exceptions": [
-        "mana_conservation",
-        "proc_waiting"
-      ],
-      "pets": "none",
-      "spells": [
-        {
-          "name": "Arcane Blast"
-        },
-        {
-          "name": "Arcane Wrath"
-        },
-        {
-          "name": "Arcane Missiles"
-        },
-        {
-          "name": "Counterspell"
-        }
-      ],
-      "cast_signatures": [],
-      "support": [
-        "arcane_intellect",
-        "arcane_brilliance",
-        "improved_scorch",
-        "winters_chill"
-      ],
-      "comparison": "Experimental matching build only; no known optimal melee/cast cadence.",
-      "uncalibrated": true,
-      "calibration_note": "Experimental or insufficiently established raid archetype; no calibrated Output comparison.",
-      "source": "class-study/mage-warlock-hunter.md; MAGE - battlemage_arcane. Names only; no validated cast-only discriminator (hybrid/shared spells are not proof of spec)."
     },
     {
       "id": "WARLOCK.affliction",

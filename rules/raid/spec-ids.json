@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "version": "1.0.0",
-  "source": "Copied from wow-forever-leveling/assets/specs.json (GearQuest spec list). Identity is CLASS.spec because spec words repeat between classes.",
+  "version": "1.1.0",
+  "source": "Copied from wow-forever-leveling/assets/specs.json (GearQuest spec list). Identity is CLASS.spec because spec words repeat between classes. 1.1.0 (owner ruling): spec ids are the talent-tree names only; five gearing-style entries that are not talent trees were removed (one paladin, one shaman, three mage; listed in rules/raid/README.md). DRUID.bear stays beside DRUID.feral (same tree, another role and other consumables).",
   "classes": {
     "WARRIOR": [
       {
@@ -34,11 +34,6 @@
       {
         "id": "protection",
         "label": "Protection",
-        "default": false
-      },
-      {
-        "id": "shockadin",
-        "label": "Shockadin",
         "default": false
       }
     ],
@@ -105,11 +100,6 @@
         "default": false
       },
       {
-        "id": "enhancement_tank",
-        "label": "Enhancement Tank",
-        "default": false
-      },
-      {
         "id": "restoration",
         "label": "Restoration",
         "default": false
@@ -129,21 +119,6 @@
       {
         "id": "fire",
         "label": "Fire",
-        "default": false
-      },
-      {
-        "id": "battlemage_frost",
-        "label": "Battle Mage (Frost)",
-        "default": false
-      },
-      {
-        "id": "battlemage_fire",
-        "label": "Battle Mage (Fire)",
-        "default": false
-      },
-      {
-        "id": "battlemage_arcane",
-        "label": "Battle Mage (Arcane)",
         "default": false
       }
     ],

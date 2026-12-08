@@ -46,21 +46,15 @@ func TestSupportVerificationSeed(t *testing.T) {
 
 func TestStudySpellNames(t *testing.T) {
 	c := load(t, seedDir)
-	p, ok := c.Profile("SHAMAN.enhancement_tank")
-	if !ok {
-		t.Fatal("missing profile")
-	}
-	found := false
-	for _, s := range p.Spells {
-		if s.Name == "Rockbiter" {
-			found = true
+	// Rockbiter was listed only by the shaman gearing-style profile, removed
+	// by the owner's spec-names ruling; the study wording still binds any
+	// profile that lists it again.
+	for _, p := range c.Specs.Profiles {
+		for _, s := range p.Spells {
+			if s.Name == "Rockbiter Weapon" {
+				t.Errorf("%s: study paladin-shaman.md:153,158,163 says Rockbiter", p.ID)
+			}
 		}
-		if s.Name == "Rockbiter Weapon" {
-			t.Error("study paladin-shaman.md:153,158,163 says Rockbiter")
-		}
-	}
-	if !found {
-		t.Error("missing study-exact Rockbiter")
 	}
 	removed := map[string]bool{"greater_blessing_of_wisdom": true, "greater_blessing_of_kings": true, "fire_resistance_aura": true, "frost_resistance_aura": true}
 	for _, e := range c.Support.Effects {

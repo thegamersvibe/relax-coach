@@ -47,12 +47,26 @@ fallback. Spell IDs require their own `{kind, note}` source (`real_log` or
 `forever_source`); a schema check cannot independently establish the truth of a
 source claim, so provenance review is still required.
 
-`spec-ids.json.classes` is the JSON-value copy of the GearQuest spec list in
-`wow-forever-leveling/assets/specs.json`, retaining id, label and default.
-Profiles use `CLASS.spec` identities, because `holy`, `protection` and
+`spec-ids.json.classes` started as the JSON-value copy of the GearQuest spec
+list in `wow-forever-leveling/assets/specs.json`, retaining id, label and
+default. Profiles use `CLASS.spec` identities, because `holy`, `protection` and
 `restoration` are not unique words. Loading requires exact profile coverage of
-that copy, and the seed test requires 33 profiles. CI does not access the skill
+that copy, and the seed test requires 28 profiles. CI does not access the skill
 folder.
+
+Specs are the talent-tree names only (owner ruling; spec-ids 1.1.0, specs
+1.3.0): every id is a `talent-nodes.json` tab of its class, except `DRUID.bear`,
+which stays a card of its own beside `DRUID.feral` (same tree, another role and
+other consumables). Gearing styles are not specs, so these five entries were
+removed with their profiles: `PALADIN.shockadin` (Shockadin),
+`SHAMAN.enhancement_tank` (Enhancement Tank, also removed from `tank_capable`),
+`MAGE.battlemage_frost`, `MAGE.battlemage_fire` and `MAGE.battlemage_arcane`
+(Battle Mage). A player built that way gets his talent-tree spec from the
+talents (`fights.TalentSpecFor`), or unknown under 31 points in one tab or on a
+tie, exactly as before: no talent tab or cast signature ever produced those ids.
+Every loader that refuses an unknown spec id now refuses them (a `specs.json`
+profile or `tank_capable` entry, a `prep-rules.json` spec card, a baseline
+cell's profile); `dpsCards` keys are form-checked only and never match.
 
 ## Consumer alignment
 
@@ -206,14 +220,14 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   measured role.
 - `c.PrimaryTankSpecs()` derives IDs from the FIRST role in the validated
   `specs.json` profile `roles` list (there is no primary-role field). The current
-  IDs are `WARRIOR.protection`, `PALADIN.protection`, `SHAMAN.enhancement_tank`
-  and `DRUID.bear` (feral tank). Arms, fury, retribution and DPS-first feral are
+  IDs are `WARRIOR.protection`, `PALADIN.protection` and `DRUID.bear` (feral
+  tank). Arms, fury, retribution and DPS-first feral are
   not primary tanks. Sources: profile class-study references in
   `warrior-rogue.md`, `paladin-shaman.md` and `priest-druid.md`.
-- `specs.json` `tank_capable` (content 1.2.0) lists the `CLASS.spec` profiles
-  that can ever tank: `WARRIOR.arms`, `WARRIOR.fury`, `WARRIOR.protection`,
-  `PALADIN.protection`, `SHAMAN.enhancement`, `SHAMAN.enhancement_tank`,
-  `DRUID.feral` and `DRUID.bear`. Talent tabs can only publish arms, fury,
+- `specs.json` `tank_capable` (content 1.2.0; 1.3.0 removed the gearing-style
+  shaman entry) lists the `CLASS.spec` profiles that can ever tank:
+  `WARRIOR.arms`, `WARRIOR.fury`, `WARRIOR.protection`, `PALADIN.protection`,
+  `SHAMAN.enhancement`, `DRUID.feral` and `DRUID.bear`. Talent tabs can only publish arms, fury,
   protection, feral and enhancement, so a bear tank reads as feral and a shaman
   tank as enhancement. The loader refuses a missing, null or empty list, an
   unknown or wrongly cased profile id and a duplicate. `c.TankCapableSpecs()`
@@ -426,11 +440,10 @@ and its DESIGN 7/9 source; they do not supply compiled-in weight defaults.
 
 ## Evidence boundaries and open tuning
 
-The five uncalibrated profiles are `PALADIN.shockadin`,
-`SHAMAN.enhancement_tank`, and all three `MAGE.battlemage_*` profiles. Shockadin's
-raid viability and comparison cohort are unsettled; Enhancement tank has only
-small-group/emergency design support; the Battle Mage labels are experimental,
-not established raid archetypes. Other profiles describe documented archetypes,
+No shipped profile is uncalibrated: the five that were (the gearing styles
+listed under the spec ids above) are no longer specs. The `uncalibrated` flag
+stays in the schema; a profile carrying it keeps its output unmeasured and the
+`uncalibratedSpec` warning. The profiles describe documented archetypes,
 **not validated numerical raid benchmarks**; runtime peer baselines remain
 provisional. No profile contains a spell ID, item name or talent table.
 
