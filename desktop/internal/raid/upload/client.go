@@ -139,7 +139,7 @@ var knownCodes = map[string]bool{
 	"raw_part_size_mismatch": true, "raw_part_hash_mismatch": true,
 	"upload_conflict": true, "invalid_part": true, "object_missing": true, "not_ready": true, "sources_changed": true,
 	"revision_mismatch": true, "invalid_action": true, "quota_exceeded": true, "invalid_checkpoint": true,
-	"invalid_pack": true, "pack_format_unavailable": true,
+	"invalid_pack": true, "pack_format_unavailable": true, "no_baseline": true,
 }
 
 // Persisted attempt-rejection statuses use the same allowlist/text as errors.

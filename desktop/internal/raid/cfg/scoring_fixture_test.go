@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 
@@ -33,6 +34,13 @@ var scoringFixture = sync.OnceValues(func() (map[string][]byte, error) {
 		}
 	}
 	c.Specs.Profiles = profiles
+	capable := []string{}
+	for _, id := range c.Specs.TankCapable {
+		if strings.HasPrefix(id, class+".") {
+			capable = append(capable, id)
+		}
+	}
+	c.Specs.TankCapable = capable
 	c.SpecIDs.Classes = map[string][]cfg.SpecID{class: c.SpecIDs.Classes[class]}
 	effects := []cfg.SupportEffect{}
 	for _, e := range c.Support.Effects {
@@ -134,7 +142,17 @@ func TestScoringFixture(t *testing.T) {
 	}
 	// After accounting for only the trimmed identity/support collections, all other
 	// metadata, scoring values and catalogue contents must be identical.
+	wantCapable := []string{}
+	for _, id := range full.Specs.TankCapable {
+		if strings.HasPrefix(id, class+".") {
+			wantCapable = append(wantCapable, id)
+		}
+	}
+	if len(wantCapable) == 0 || !reflect.DeepEqual(small.Specs.TankCapable, wantCapable) {
+		t.Fatal("compact fixture changed the retained tank_capable ids")
+	}
 	full.Specs.Profiles = small.Specs.Profiles
+	full.Specs.TankCapable = small.Specs.TankCapable
 	full.SpecIDs.Classes = small.SpecIDs.Classes
 	full.Support.Effects = small.Support.Effects
 	full.TalentNodes = small.TalentNodes

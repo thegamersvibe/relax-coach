@@ -32,6 +32,18 @@ type actorIndex struct {
 	classes  map[string]map[string]bool
 	// Nil outside raid nights. Streaming reuses the index pass's final proof.
 	nightMembers map[string]bool
+	// The run's Params.PrepClassFor answer, set at run end; nil before.
+	prepClass func(name string) string
+}
+
+// prepParams gives a fight's class resolution the run's prep class: the final
+// one when streaming (the index pass's), none before run end otherwise, where
+// finish resolves every fight's classes again with it.
+func (s *actorIndex) prepParams(p Params) Params {
+	if p.PrepClassFor != nil {
+		p.PrepClass = s.prepClass
+	}
+	return p
 }
 
 func newActorIndex() *actorIndex {
@@ -88,6 +100,7 @@ func (s *actorIndex) resolved() map[string]string {
 }
 
 type fightFacts struct {
+	roles        roleEvidence
 	touched      []string
 	members      map[string]bool // fight-local evidence, retained after events are released
 	selected     bool
@@ -103,7 +116,7 @@ func collectFightFacts(f model.Fight) fightFacts {
 			}
 		}
 	}
-	return fightFacts{touched: keys(touched), members: observedMembers(f)}
+	return fightFacts{touched: keys(touched), roles: collectRoleEvidence(f.Events), members: observedMembers(f)}
 }
 func (s *actorIndex) project(f *model.Fight, touched []string, resolved map[string]string, participants map[string]bool) {
 	f.Owners, f.Players, f.Unowned = map[string]string{}, nil, nil
@@ -181,9 +194,12 @@ func (s *actorIndex) finish(r *Run, facts []fightFacts, p Params) {
 	for i := range r.Fights {
 		f, fact, d := &r.Fights[i], facts[i], &r.Details[i]
 		f.RunInstanceID = r.InstanceID
-		old, oldPlayers := f.Owners, f.Players
+		old, oldPlayers, oldUnowned := f.Owners, f.Players, f.Unowned
 		s.project(f, fact.touched, resolved, fact.members)
-		if !maps.Equal(old, f.Owners) || !slices.EqualFunc(oldPlayers, f.Players, func(a, b model.Actor) bool { return a.ID == b.ID }) {
+		// A late-identified unowned guardian changes only a detailed fight's
+		// melee evidence (makeDetail); index fights read f.Unowned at run end.
+		unownedMoved := fact.selected && !slices.Equal(oldUnowned, f.Unowned)
+		if unownedMoved || !maps.Equal(old, f.Owners) || !slices.EqualFunc(oldPlayers, f.Players, func(a, b model.Actor) bool { return a.ID == b.ID }) {
 			f.BossUnits = nil
 			if fact.selected && p.stream.streaming() {
 				// Stream projected with the first pass's final owners and members.
@@ -214,7 +230,14 @@ func (s *actorIndex) finish(r *Run, facts []fightFacts, p Params) {
 			d.UnscoredReason = "unknownInstance"
 		}
 	}
-	r.ClassDisagreements = ResolveRunClasses(r.Fights, r.ClassCasts, p)
+	if p.PrepClassFor != nil {
+		s.prepClass = p.PrepClassFor(*r) // fights and their details are final here
+	}
+	r.ClassDisagreements = ResolveRunClasses(r.Fights, r.ClassCasts, s.prepParams(p))
+	for i := range r.Fights {
+		settleMeasuredRoles(r.Fights[i], r.Details[i], r.Kind, p) // kind and classes are final
+	}
+	finishNightRoles(r, facts, p)
 	for _, id := range keys(roster) {
 		if len(r.ClassCasts[id]) > 1 {
 			r.ClassAmbiguousPlayers++

@@ -14,19 +14,23 @@ import (
 type Positions struct{}
 
 func (Positions) Kind() string { return "positions" }
-func (Positions) Write(night Night, fights []model.Fight) ([]ExtraObject, error) {
-	out := []ExtraObject{}
-	for _, f := range fights {
-		value, err := positionFight(night, f)
-		if err != nil {
-			return nil, err
-		}
-		if value != nil {
-			out = append(out, ExtraObject{FightID: f.ID, Seq: 0, Value: value})
-		}
-	}
-	return out, nil
+func (p Positions) Write(night Night, fights []model.Fight) ([]ExtraObject, error) {
+	return writeStreamed(p, night, fights)
 }
+
+// Begin streams one object per fight; positions carry no cross-fight state.
+func (Positions) Begin(night Night) FightStream { return positionStream{night} }
+
+type positionStream struct{ night Night }
+
+func (s positionStream) Fight(f model.Fight) ([]ExtraObject, error) {
+	value, err := positionFight(s.night, f)
+	if err != nil || value == nil {
+		return nil, err
+	}
+	return []ExtraObject{{FightID: f.ID, Seq: 0, Value: value}}, nil
+}
+func (positionStream) Finish() ([]ExtraObject, error) { return nil, nil }
 
 type positionSample struct{ at, x, y int64 }
 type positionUnit struct {

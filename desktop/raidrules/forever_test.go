@@ -57,6 +57,10 @@ func TestOptionalForeverRuntime(t *testing.T) {
 	}
 }
 func TestForeverPathSelection(t *testing.T) {
+	config := t.TempDir() // no hosted cache: never this PC's real app data
+	t.Setenv("XDG_CONFIG_HOME", config)
+	t.Setenv("APPDATA", config)
+	t.Setenv("HOME", config)
 	t.Setenv("RELAX_RAID_BASELINE_PATH", "private-synthetic.json")
 	got, err := baselinePath()
 	if err != nil || got != "private-synthetic.json" {

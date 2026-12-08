@@ -121,9 +121,9 @@
   },
   {
     "file": "desktop/internal/raid/cfg/validate.go",
-    "old": "f.TankMinTopRatio <= 0 || !fraction(f.TankMinTopRatio)",
+    "old": "f.TankMinMeleeDamageShare <= 0 || !fraction(f.TankMinMeleeDamageShare)",
     "new": "false",
-    "killed_by": "TestValidateScoring",
+    "killed_by": "TestTankMeleeShareConfig",
     "reanchored_from": 20
   },
   {
@@ -1098,6 +1098,54 @@
     "killed_by": "TestLoadDirReadError"
   },
   {
+    "file": "desktop/internal/raid/cfg/lookup.go",
+    "old": "if len(p.Roles) > 0 && p.Roles[0] == \"tank\" {",
+    "new": "if len(p.Roles) > 0 {",
+    "killed_by": "TestPrimaryTankSpecsFromProfiles"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "if len(c.Specs.TankCapable) == 0 {",
+    "new": "if false {",
+    "killed_by": "TestTankCapableSpecsFromConfig"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "if !expected[id] || tankCapable[id] {",
+    "new": "if tankCapable[id] {",
+    "killed_by": "TestTankCapableSpecsFromConfig"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "if !expected[id] || tankCapable[id] {",
+    "new": "if !expected[id] {",
+    "killed_by": "TestTankCapableSpecsFromConfig"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "tankCapable[id] = true",
+    "new": "tankCapable[id] = false",
+    "killed_by": "TestTankCapableSpecsFromConfig"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/lookup.go",
+    "old": "return slices.Clone(c.readOnly().Specs.TankCapable)",
+    "new": "return slices.Clip(c.readOnly().Specs.TankCapable)",
+    "killed_by": "TestTankCapableSpecsFromConfig"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/lookup.go",
+    "old": "return slices.Clone(c.readOnly().Specs.TankCapable)",
+    "new": "return slices.Clone(c.Specs.TankCapable)",
+    "killed_by": "TestTankCapableSpecsFromConfig"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/copy.go",
+    "old": "\tout.Specs.TankCapable = slices.Clone(out.Specs.TankCapable)\n",
+    "new": "",
+    "killed_by": "TestTankCapableSpecsFromConfig"
+  },
+  {
     "file": "desktop/internal/raid/cfg/forever.go",
     "old": "v.Entries >= int64(c.Scoring.ForeverBaseline.MinEntries)",
     "new": "v.Entries > int64(c.Scoring.ForeverBaseline.MinEntries)",
@@ -1241,5 +1289,35 @@
     "old": "s.CoreParts[role] = slices.Clone(parts)",
     "new": "s.CoreParts[role] = parts",
     "killed_by": "TestCorePartsSnapshot"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/lookup.go",
+    "old": "classes = append(classes, p.ClassName)",
+    "new": "classes = append(classes, p.ClassName, \"HUNTER\")",
+    "killed_by": "TestTankCapableClassesFromTankCapableSpecs"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/lookup.go",
+    "old": "ok && !slices.Contains(classes, p.ClassName)",
+    "new": "ok",
+    "killed_by": "TestTankCapableClassesFromTankCapableSpecs"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/lookup.go",
+    "old": "\treturn classes\n}",
+    "new": "\treturn []string{\"WARRIOR\", \"PALADIN\", \"SHAMAN\", \"DRUID\"}\n}",
+    "killed_by": "TestTankCapableClassesFromTankCapableSpecs"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "fieldCheck{\"fights.tank_min_boss_swing_share\", f.TankMinBossSwingShare <= 0 || !fraction(f.TankMinBossSwingShare)}",
+    "new": "fieldCheck{\"fights.tank_min_boss_swing_share\", false}",
+    "killed_by": "TestReviewScoringFields"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "fieldCheck{\"fights.tank_min_top_ratio\", f.TankMinTopRatio <= 0 || !fraction(f.TankMinTopRatio)}",
+    "new": "fieldCheck{\"fights.tank_min_top_ratio\", false}",
+    "killed_by": "TestReviewScoringFields"
   }
 ]

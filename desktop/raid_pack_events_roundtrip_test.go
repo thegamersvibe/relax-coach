@@ -102,7 +102,7 @@ func TestRaidPackEventPartKeepsPeriodicSchool(t *testing.T) {
 	if err := raidBrowseExtras.Register(browse.Events{}); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { raidBrowseExtras = browse.Registry{} })
+	t.Cleanup(resetRaidBrowseExtras)
 	c := raidPrepConfig(t)
 	pages, err := readRaidPagesSelected(bytes.NewReader(raidPeriodicSchoolLog(t)), nil, c, "", -1, true)
 	if err != nil || len(pages) != 1 {

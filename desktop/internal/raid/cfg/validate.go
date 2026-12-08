@@ -89,6 +89,7 @@ func (s Scoring) validate() error {
 		fieldCheck{"confidence.min_baseline_players", c.MinBaselinePlayers < c.MinMeasurablePlayers},
 		fieldCheck{"fights.pull_gap_ms", f.PullGapMs <= 0},
 		fieldCheck{"fights.tail_ms", f.TailMs < 0 || f.TailMs > f.PullGapMs},
+		fieldCheck{"fights.tank_min_melee_damage_share", f.TankMinMeleeDamageShare <= 0 || !fraction(f.TankMinMeleeDamageShare)},
 		fieldCheck{"fights.tank_min_boss_swing_share", f.TankMinBossSwingShare <= 0 || !fraction(f.TankMinBossSwingShare)},
 		fieldCheck{"fights.tank_min_top_ratio", f.TankMinTopRatio <= 0 || !fraction(f.TankMinTopRatio)},
 		fieldCheck{"fights.reentry_gap_ms", f.ReentryGapMs <= 0},
@@ -298,6 +299,16 @@ func (c *Config) validate() error {
 		if !seen[normalized(id)] {
 			return fmt.Errorf("specs.json: profiles: missing profile %s from spec-ids.json", id)
 		}
+	}
+	if len(c.Specs.TankCapable) == 0 {
+		return fmt.Errorf("specs.json: tank_capable: empty")
+	}
+	tankCapable := map[string]bool{}
+	for i, id := range c.Specs.TankCapable {
+		if !expected[id] || tankCapable[id] {
+			return fmt.Errorf("specs.json: tank_capable[%d]: unknown/duplicate profile %q", i, id)
+		}
+		tankCapable[id] = true
 	}
 	if err := c.validateEncounters(); err != nil {
 		return err
