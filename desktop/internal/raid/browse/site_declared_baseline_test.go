@@ -234,9 +234,14 @@ func withRealDeclaredField(t *testing.T, path string, rule wireRule, value any) 
 	if err := os.WriteFile(declarations, []byte(declaration(path, kind)), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	allowed := siteAllowedPathsFrom(t, readSiteSnapshot(t).Rules, declarations, func() map[string]bool { return emitted })
-	if !reflect.DeepEqual(allowed, map[string]bool{path: true}) {
-		t.Fatalf("in-test declaration of %s not validated: allowed = %v", path, allowed)
+	added := siteAllowedPathsFrom(t, readSiteSnapshot(t).Rules, declarations, func() map[string]bool { return emitted })
+	if !reflect.DeepEqual(added, map[string]bool{path: true}) {
+		t.Fatalf("in-test declaration of %s not validated: allowed = %v", path, added)
+	}
+	// The checked-in declarations stay declared beside the in-test one.
+	allowed := map[string]bool{path: true}
+	for p := range saved.allowed(t) {
+		allowed[p] = true
 	}
 	siteReal = siteRealInputs{schema: schema, r10Dir: dir, allowed: func(*testing.T) map[string]bool { return allowed }}
 	if got := encoderSiteLimits(siteRealRules(t)); got[path].Kind == "" {
