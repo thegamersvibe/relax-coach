@@ -365,7 +365,10 @@ func (c *Config) CheckPrep(card PrepCard, snapshot model.Combatant, applied []in
 	if card.Food.Required {
 		add("food", matches("food", card.Food.Only, present))
 	}
-	if card.WeaponBuff.Required && len(snapshot.Gear) == combatantGearEntries && snapshot.Gear[mainHandPosition].ItemID != 0 {
+	if card.WeaponBuff.Required && len(snapshot.Gear) == combatantGearEntries && snapshot.Gear[mainHandPosition].ItemID == 0 {
+		// An empty main hand holds no weapon buff: missing, as an unbuffed one.
+		add("weapon_buff", false)
+	} else if card.WeaponBuff.Required && len(snapshot.Gear) == combatantGearEntries {
 		if _, temp, ok := snapshot.Gear[mainHandPosition].Enchants(); ok {
 			add("weapon_buff", temp != 0 && weaponBuffCounts(r.Catalogue, card.WeaponBuff.Only, temp))
 		}

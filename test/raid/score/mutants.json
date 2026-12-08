@@ -1841,8 +1841,8 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_preparation.go",
-    "old": "; !ok {\n\t\treturn p\n\t}\n\tabsent := integer(0)",
-    "new": "; !ok && false {\n\t\treturn p\n\t}\n\tabsent := integer(0)",
+    "old": "; !ok {\n\t\treturn p\n\t}\n\tweights := c.Scoring.MeasureWeights[\"preparation\"]",
+    "new": "; !ok && false {\n\t\treturn p\n\t}\n\tweights := c.Scoring.MeasureWeights[\"preparation\"]",
     "killed_by": "TestUnconfiguredEnchantPenaltyKeepsItsWeight",
     "rule": "an unconfigured enchants measure keeps its weight"
   },
@@ -1904,15 +1904,15 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_preparation.go",
-    "old": "p.share = div(sub(integer(100), absent), integer(100))",
-    "new": "p.share = div(integer(100), integer(100))",
+    "old": "p.share = div(sub(total, absent), total)",
+    "new": "p.share = div(total, total)",
     "killed_by": "TestUnmeasuredEnchantsCostNoCoverage",
     "rule": "the absent weight leaves the denominator"
   },
   {
     "file": "desktop/internal/raid/score/measure_preparation.go",
-    "old": "\tif p.Tenths.Present {\n\t\tp.coverage = div(p.coverage, p.share)",
-    "new": "\tif false && p.Tenths.Present {\n\t\tp.coverage = div(p.coverage, p.share)",
+    "old": "\tif p.Tenths.Present {\n\t\tp.coverage = clamp(mul(div(p.coverage, p.share)",
+    "new": "\tif false && p.Tenths.Present {\n\t\tp.coverage = clamp(mul(div(p.coverage, p.share)",
     "killed_by": "TestUnmeasuredEnchantsLeaveTheFightDenominator",
     "rule": "part coverage is measured weight over the weight left"
   },
@@ -1925,8 +1925,8 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_preparation.go",
-    "old": "p.share = div(sub(integer(100), absent), integer(100))",
-    "new": "p.share = div(integer(100), integer(100))",
+    "old": "p.share = div(sub(total, absent), total)",
+    "new": "p.share = div(total, total)",
     "killed_by": "TestOnlyAbsentPrepMeasuresLeaveThePart",
     "rule": "a part with only absent measures leaves the fight"
   },

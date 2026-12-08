@@ -331,7 +331,6 @@ func TestUsedRetiredItemsDoNotCount(t *testing.T) {
 func TestUsedWeaponBuffNeedsAReadableWornMainHand(t *testing.T) {
 	c := usedConfig(t, usedRules())
 	for name, edit := range map[string]func(*model.Combatant){
-		"empty main hand":      func(p *model.Combatant) { p.Gear[15] = model.GearSlot{Extra: []string{"()", "()", "()"}} },
 		"unreadable main hand": func(p *model.Combatant) { p.Gear[15].Extra = []string{"(1900,7101)"} },
 		"unknown gear layout":  func(p *model.Combatant) { p.Gear = p.Gear[:18] },
 	} {
@@ -344,6 +343,16 @@ func TestUsedWeaponBuffNeedsAReadableWornMainHand(t *testing.T) {
 		if counts["prep_items_required"] != 4 || counts["points_tenths.used"] != 1000 {
 			t.Errorf("%s: %v", name, counts)
 		}
+	}
+	// A readable snapshot with an empty main hand: the weapon buff is
+	// required and missing, as for a worn main hand without one.
+	f := usedFight("dps", func(id string) []model.Combatant {
+		p := pull(id, "7101", auraFlask, auraTwoGroup, auraFood)
+		p.Gear[15] = model.GearSlot{Extra: []string{"()", "()", "()"}}
+		return []model.Combatant{p}
+	})
+	if counts := usedCounts(t, c, f); counts["prep_items_required"] != 5 || counts["prep_missing.weapon_buff"] != 1 || counts["points_tenths.used"] != 750 {
+		t.Errorf("empty main hand: %v", counts)
 	}
 }
 

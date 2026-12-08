@@ -481,7 +481,8 @@ or unreadable gear is unmeasured; stock without an eligible readable report is
 unmeasured. Empty eligible readable bags are a measured zero stock, not missing
 data. Used consumables (25) are unmeasured unless the rules' cards tick a
 requirement; the shipped rules tick none. Enchants (25) start at 100 and lose
-the same 25 per worn required slot without a permanent enchant. A slot's enchant
+the same 25 per required slot that is empty or has no permanent enchant: an
+empty required slot counts as missing, exactly as an unenchanted item there. A slot's enchant
 field is readable only as `()` or `(permanent,temporary,0)`: plain decimal ids of
 at most six digits and a literal `0` last. Any other value in a required worn
 slot, a gear list that is not the 19-entry layout, or no snapshot leaves the
@@ -498,8 +499,12 @@ weights each fight by its coverage, so in a night that mixes fights with and
 without a gear snapshot the fights that no longer lose coverage count for
 more. With no `missing_prep_item` penalty in the
 rules, or no enchantable slot named in them, the measure is unconfigured and
-keeps its weight. Stock, bag gear and
-used keep theirs when unmeasured. No eligible report lowers coverage
+keeps its weight. Stock and bag gear keep theirs when unmeasured, and so does
+used when the player's card ticks nothing. A readable snapshot always measures
+enchants (and used, when the card ticks a requirement and the aura list is not
+empty), even with the required slots empty; only a missing or unreadable
+snapshot is excluded. The part's coverage is the measured weight over the
+weight left of the part's actual total, at most 100. No eligible report lowers coverage
 in the same way as no report; it does not invent a zero preparation score.
 
 The fixture-night coverage table under the 1.7.0 rules (one boss fight; with /
@@ -559,7 +564,7 @@ not zero. Reserved part metadata is **not** hidden in these maps.
 
 | Keys | Meaning |
 |---|---|
-| `enchant_slots_checked`, `enchant_slots_missing`, `enchant_missing.<slot>` | Scoring 1.7.0, preparation part. From the player's first gear snapshot in the fight: worn slots that `enchants.json` requires an enchant on, how many have none, and one key with value 1 per such slot (`enchant_missing.head`). Written only when the check is measured. With no gear snapshot, an unknown gear-list layout or an unreadable enchant field the check is unmeasured and all of these are absent; it is never a zero. An empty slot is not required. These are count keys, not a new object, because the first site reader refuses unknown keys but takes any integer count. |
+| `enchant_slots_checked`, `enchant_slots_missing`, `enchant_missing.<slot>` | Scoring 1.7.0, preparation part. From the player's first gear snapshot in the fight: the slots that `enchants.json` requires an enchant on, how many are empty or have none, and one key with value 1 per such slot (`enchant_missing.head`). Written only when the check is measured. With no gear snapshot, an unknown gear-list layout or an unreadable enchant field the check is unmeasured and all of these are absent; it is never a zero. An empty required slot counts as missing. These are count keys, not a new object, because the first site reader refuses unknown keys but takes any integer count. |
 | `prep_items_required`, `prep_items_met`, `prep_items_missing`, `prep_missing.<item>` | Preparation part, written only when `used` is measured: the requirements the player's card ticks that could be read at the pull, how many were met, how many were not, and one key with value 1 per unmet one (`prep_missing.flask`, `prep_missing.elixir`, `prep_missing.elixir_group.<group>`, `prep_missing.food`, `prep_missing.weapon_buff`). Integer count keys for the same reason as the enchant keys. |
 | `boss_damage`, `alive_ms` | Effective boss damage (hostile creature damage in trash), and time alive in milliseconds. Divide for the exact output rate. |
 | `active_ms` | Union duration, clipped to alive intervals; divide by `alive_ms` for active share. |

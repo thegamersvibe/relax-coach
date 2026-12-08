@@ -29,18 +29,24 @@ func withoutAbsent(p partResult, usedRequired bool, c cfg.Config) partResult {
 	if _, ok := c.Scoring.CountPenalties["missing_prep_item"]; !ok {
 		return p
 	}
-	absent := integer(0)
+	weights := c.Scoring.MeasureWeights["preparation"]
+	absent, total := integer(0), integer(0)
+	for _, w := range weights {
+		total = add(total, decimal(w))
+	}
 	if len(c.Enchants.EnchantableSlots) > 0 && p.Evidence.Counts["measured.enchants"] == 0 {
 		absent = add(absent, decimal(c.Scoring.MeasureWeights["preparation"]["enchants"]))
 	}
 	if usedRequired && p.Evidence.Counts["measured.used"] == 0 {
 		absent = add(absent, decimal(c.Scoring.MeasureWeights["preparation"]["used"]))
 	}
-	// Measure weights sum to 100, so a part with measured weight keeps a
-	// positive share; with none left the whole part leaves the fight.
-	p.share = div(sub(integer(100), absent), integer(100))
+	// The share is over the weights' actual total: the loader accepts a sum
+	// of 100 within a small tolerance, and the share may not go below zero
+	// nor the coverage above 100 (with none left the whole part leaves the
+	// fight).
+	p.share = div(sub(total, absent), total)
 	if p.Tenths.Present {
-		p.coverage = div(p.coverage, p.share)
+		p.coverage = clamp(mul(div(p.coverage, p.share), div(integer(100), total)))
 		p.Coverage = floor(p.coverage)
 	}
 	return p
