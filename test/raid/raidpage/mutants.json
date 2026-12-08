@@ -574,7 +574,7 @@
   },
   {
     "file": "desktop/raidrules/hosted_rules.go",
-    "old": "\tif rulesWithdrawn(dir) {\n\t\treturn \"\"\n\t}\n",
+    "old": "\tif rulesWithdrawn(dir) || !canMarkWithdrawn(dir) {\n\t\treturn \"\"\n\t}\n",
     "new": "",
     "killed_by": "TestHostedRulesNoRulesNeverScoresAWithdrawnCache"
   },
@@ -592,7 +592,7 @@
   },
   {
     "file": "desktop/raidrules/hosted_rules.go",
-    "old": "if markErr := writeCache(filepath.Dir(dir), filepath.Base(withdrawnMark(dir)), \".withdrawn-*\", []byte(\"no_rules\\n\")); markErr != nil {",
+    "old": "if markErr := markWithdrawn(dir); markErr != nil {",
     "new": "if markErr := error(nil); markErr != nil {",
     "killed_by": "TestHostedRulesNoRulesNeverScoresAWithdrawnCache"
   }

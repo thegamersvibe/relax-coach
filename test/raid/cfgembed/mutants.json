@@ -121,14 +121,14 @@
   },
   {
     "file": "desktop/raidrules/hosted_rules.go",
-    "old": "\tif err = writeCache(dir, hostedRulesName, \".rules-*\", raw); err != nil {\n\t\treturn 0, err\n\t}\n\tif err = clearWithdrawn(dir); err != nil {\n\t\treturn 0, err\n\t}\n",
-    "new": "\tif err = clearWithdrawn(dir); err != nil {\n\t\treturn 0, err\n\t}\n\tif err = writeCache(dir, hostedRulesName, \".rules-*\", raw); err != nil {\n\t\treturn 0, err\n\t}\n",
+    "old": "\tif err = writeCache(dir, hostedRulesName, \".rules-*\", raw); err != nil {\n\t\treturn 0, err\n\t}\n\tif err = clearWithdrawn(dir); err != nil {\n\t\treturn 0, fmt.Errorf(\"%w: %w\", ErrWithdrawalNotLifted, err)\n\t}\n",
+    "new": "\tif err = clearWithdrawn(dir); err != nil {\n\t\treturn 0, fmt.Errorf(\"%w: %w\", ErrWithdrawalNotLifted, err)\n\t}\n\tif err = writeCache(dir, hostedRulesName, \".rules-*\", raw); err != nil {\n\t\treturn 0, err\n\t}\n",
     "killed_by": "TestHostedRulesFailedStoreKeepsTheWithdrawal"
   },
   {
     "file": "desktop/raidrules/hosted_rules.go",
-    "old": "err != nil && !errors.Is(err, fs.ErrNotExist) {\n\t\treturn err\n\t}\n\treturn nil\n}\n\n// ClearHostedRules",
-    "new": "err != nil && false {\n\t\treturn err\n\t}\n\treturn nil\n}\n\n// ClearHostedRules",
+    "old": "err != nil && !errors.Is(err, fs.ErrNotExist) {\n\t\treturn err\n\t}\n\treturn nil\n}\n\n// markWithdrawn",
+    "new": "err != nil && false {\n\t\treturn err\n\t}\n\treturn nil\n}\n\n// markWithdrawn",
     "killed_by": "TestHostedRulesStoreReportsAWithdrawalItCannotLift"
   },
   {

@@ -70,10 +70,14 @@ func StoreHostedRules(dir string, raw []byte) (int64, error) {
 		return 0, err
 	}
 	if err = clearWithdrawn(dir); err != nil {
-		return 0, err
+		return 0, fmt.Errorf("%w: %w", ErrWithdrawalNotLifted, err)
 	}
 	return c.RulesSource().Revision, nil
 }
+
+// ErrWithdrawalNotLifted: a new document was stored, but the site's earlier
+// withdrawal could not be lifted, so the cache stays withdrawn.
+var ErrWithdrawalNotLifted = errors.New("hosted raid rules: the withdrawal could not be lifted")
 
 // withdrawnDirs holds, for this process, the cache folders whose rules the
 // site withdrew while the cache could not be removed (filepath.Clean(dir)).
@@ -96,11 +100,15 @@ func rulesWithdrawn(dir string) bool {
 	return err == nil
 }
 
-// canMarkWithdrawn: the app data folder beside dir takes a new file now, so
-// a withdrawal could be recorded there. When it cannot, an earlier run may
+// canMarkWithdrawn: the app data folder beside dir is a plain folder and takes
+// a new file now, so a withdrawal could be recorded there. When it cannot, an
+// earlier run may
 // have been told "no rules" and left no trace, so the cache is not trusted:
 // it never scores and gets no tag.
 func canMarkWithdrawn(dir string) bool {
+	if plainFolder(filepath.Dir(dir)) != nil {
+		return false
+	}
 	f, err := os.CreateTemp(filepath.Dir(dir), ".withdrawn-*")
 	if err != nil {
 		return false
@@ -116,10 +124,38 @@ func canMarkWithdrawn(dir string) bool {
 // clearWithdrawn lifts the mark once a new document is stored in dir.
 func clearWithdrawn(dir string) error {
 	withdrawnDirs.Delete(filepath.Clean(dir))
+	if _, err := os.Lstat(withdrawnMark(dir)); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err := plainFolder(filepath.Dir(dir)); err != nil {
+		return err
+	}
 	if err := os.Remove(withdrawnMark(dir)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
 	return nil
+}
+
+// markWithdrawn saves the withdrawal: the mark is created at its final name
+// first, so from that moment any file there (even an empty or partly written
+// one) means withdrawn; its text is written afterwards. An existing entry at
+// that name is already a mark.
+func markWithdrawn(dir string) error {
+	if err := plainFolder(filepath.Dir(dir)); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(withdrawnMark(dir), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if errors.Is(err, fs.ErrExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	err = writeSnapshot(f, []byte("no_rules\n"))
+	if err == nil {
+		err = f.Sync()
+	}
+	return errors.Join(err, f.Close())
 }
 
 // ClearHostedRules withdraws the cache: the site has no saved rules. A
@@ -135,7 +171,7 @@ func ClearHostedRules(dir string) error {
 		return nil
 	}
 	withdrawnDirs.Store(filepath.Clean(dir), true)
-	if markErr := writeCache(filepath.Dir(dir), filepath.Base(withdrawnMark(dir)), ".withdrawn-*", []byte("no_rules\n")); markErr != nil {
+	if markErr := markWithdrawn(dir); markErr != nil {
 		return errors.Join(err, markErr)
 	}
 	return err
