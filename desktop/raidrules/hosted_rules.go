@@ -136,6 +136,9 @@ func removeHostedRules(dir string) error {
 	if !st.Mode().IsRegular() {
 		return errors.New("hosted raid rules cache is not a regular file")
 	}
+	if err := plainFolder(dir); err != nil {
+		return err
+	}
 	return os.Remove(path)
 }
 

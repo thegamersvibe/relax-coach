@@ -88,5 +88,23 @@
     "old": "if raw, ok := readRegular(name, cfg.HostedRulesMaxBytes()); ok {",
     "new": "if raw, ok := readRegular(name, cfg.HostedRulesMaxBytes()-1); ok {",
     "killed_by": "TestHostedCacheReadsStopAfterTheLimit"
+  },
+  {
+    "file": "desktop/raidrules/hosted.go",
+    "old": "if st.Mode().Type() != fs.ModeDir {",
+    "new": "if st.Mode().Type() != fs.ModeDir && false {",
+    "killed_by": "TestHostedCacheWritesRefuseALinkedFolder"
+  },
+  {
+    "file": "desktop/raidrules/hosted.go",
+    "old": "\tif err := plainFolder(dir); err != nil {\n\t\treturn err\n\t}\n",
+    "new": "",
+    "killed_by": "TestHostedCacheWritesRefuseALinkedFolder"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "\tif err := plainFolder(dir); err != nil {\n\t\treturn err\n\t}\n\treturn os.Remove(path)",
+    "new": "\treturn os.Remove(path)",
+    "killed_by": "TestHostedCacheWritesRefuseALinkedFolder"
   }
 ]

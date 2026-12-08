@@ -122,10 +122,28 @@ func StoreHosted(dir string, raw []byte) (string, error) {
 	return b.Version, nil
 }
 
+// plainFolder admits dir, a folder in the app data folder, for a cache write
+// or delete only when it is a plain folder: a link or junction there could
+// send the write or delete outside the app data folder.
+func plainFolder(dir string) error {
+	st, err := os.Lstat(dir)
+	if err != nil {
+		return err
+	}
+	if st.Mode().Type() != fs.ModeDir {
+		return errors.New("hosted cache folder " + filepath.Base(dir) + " is not a plain folder")
+	}
+	return nil
+}
+
 // writeCache replaces dir/name with raw by rename of a complete, synced 0600
-// temp file in a 0700 folder; a cache that is not a regular file is refused.
+// temp file in a 0700 folder; a cache that is not a regular file, or a folder
+// that is not a plain folder, is refused.
 func writeCache(dir, name, pattern string, raw []byte) error {
 	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	if err := plainFolder(dir); err != nil {
 		return err
 	}
 	target := filepath.Join(dir, name)
