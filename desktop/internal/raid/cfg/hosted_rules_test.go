@@ -22,8 +22,9 @@ import (
 // for byte and pinned here; the site pins the same hashes.
 var hostedFixtureSHA = map[string]string{
 	"raid-prep-rules-v1.json":        "5f4ca94ebb2f90a2155c1232498320f486e5c63e6d746eefd78c4ca3fb82f75a",
-	"raid-prep-rules-bad-cases.json": "00c99c8717172558b7e061cc23d8084f7596b2298afb0f2bfa88996f4e66a10a",
+	"raid-prep-rules-bad-cases.json": "dd9de65fe4426ee1270af1d35dce9d17f4666e3763ac2d922f0ea07fec9d53b5",
 	"limits.json":                    "513cbcfb5774e12f96450a11dc77edc2aa805d7e67ea8a9816c071292374b077",
+	"raid-prep-rules-at-limits.json": "d26740d04e1e8c71eb79eb35c47a1063fefbcff8cc8789c5f0d7815be2944962",
 }
 
 func hostedFixture(t *testing.T, name string) []byte {
@@ -86,27 +87,167 @@ func TestHostedRulesGoldenIsAccepted(t *testing.T) {
 }
 
 // Every bad case the site refuses is refused here with the site's single
-// reason and path, so both readers agree on what a document is.
+// reason and path, so both readers agree on what a document is. A case with a
+// count is a list of that length whose last entry is the reason and path.
 func TestHostedRulesSharedBadCases(t *testing.T) {
 	golden := hostedFixture(t, "raid-prep-rules-v1.json")
 	var file struct {
 		Cases []struct {
 			Name, Reason, Path string
+			Count              *int
 			Edit               json.RawMessage
 		}
 	}
 	if err := json.Unmarshal(hostedFixture(t, "raid-prep-rules-bad-cases.json"), &file); err != nil {
 		t.Fatal(err)
 	}
-	if len(file.Cases) != 75 {
-		t.Fatalf("%d bad cases, want the shared 75", len(file.Cases))
+	if len(file.Cases) != 79 {
+		t.Fatalf("%d bad cases, want the shared 79", len(file.Cases))
 	}
+	counted := 0
 	for _, c := range file.Cases {
 		raw := applyFixtureEdit(t, golden, c.Edit)
 		_, refusals := readHosted(raw)
-		want := []cfg.HostedRefusal{{Reason: c.Reason, Path: c.Path}}
-		if !reflect.DeepEqual(refusals, want) {
-			t.Errorf("%s: refusals %+v, want %+v", c.Name, refusals, want)
+		want := cfg.HostedRefusal{Reason: c.Reason, Path: c.Path}
+		if c.Count == nil {
+			if !reflect.DeepEqual(refusals, []cfg.HostedRefusal{want}) {
+				t.Errorf("%s: refusals %+v, want %+v", c.Name, refusals, want)
+			}
+			continue
+		}
+		counted++
+		if len(refusals) != *c.Count || len(refusals) == 0 || refusals[len(refusals)-1] != want {
+			t.Errorf("%s: %d refusals ending %+v, want %d ending %+v", c.Name, len(refusals), lastRefusal(refusals), *c.Count, want)
+		}
+	}
+	if counted != 4 {
+		t.Fatalf("%d bad cases with a count, want the shared 4", counted)
+	}
+}
+
+func lastRefusal(r []cfg.HostedRefusal) any {
+	if len(r) == 0 {
+		return nil
+	}
+	return r[len(r)-1]
+}
+
+// ---- the refusal cap (the site's RAID_RULES_MAX_REFUSALS) ----
+
+var hostedMarker = cfg.HostedRefusal{Reason: "too_many_refusals", Path: "$"}
+
+func listedRefusals(n int, reason, list string) []cfg.HostedRefusal {
+	out := make([]cfg.HostedRefusal, 0, n)
+	for i := range n {
+		out = append(out, cfg.HostedRefusal{Reason: reason, Path: fmt.Sprintf("%s[%d]", list, i)})
+	}
+	return out
+}
+
+// floodedGolden is the golden with one list replaced by n copies of item.
+func floodedGolden(t *testing.T, n int, item any, set func(d map[string]any, list []any)) []byte {
+	t.Helper()
+	var d map[string]any
+	if err := json.Unmarshal(hostedFixture(t, "raid-prep-rules-v1.json"), &d); err != nil {
+		t.Fatal(err)
+	}
+	list := make([]any, n)
+	for i := range list {
+		list[i] = item
+	}
+	set(d, list)
+	raw, err := json.Marshal(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
+func setMeleeElixirs(d map[string]any, list []any) {
+	d["roles"].(map[string]any)["melee"].(map[string]any)["elixir"].(map[string]any)["only"] = list
+}
+
+func setEnchantSlots(d map[string]any, list []any) {
+	d["enchants"].(map[string]any)["slots"] = list
+}
+
+// One named number, the site's: 50.
+func TestHostedRulesMaxRefusalsIsTheSites(t *testing.T) {
+	if cfg.HostedRulesMaxRefusals != 50 {
+		t.Fatalf("HostedRulesMaxRefusals = %d, site RAID_RULES_MAX_REFUSALS = 50", cfg.HostedRulesMaxRefusals)
+	}
+}
+
+// Exactly 50 refusals are all listed, in document order, with no marker.
+func TestHostedRulesExactlyFiftyRefusalsHaveNoMarker(t *testing.T) {
+	_, got := readHosted(floodedGolden(t, cfg.HostedRulesMaxRefusals, "x", setMeleeElixirs))
+	if want := listedRefusals(50, "unknown_group", "$.roles.melee.elixir.only"); !reflect.DeepEqual(got, want) {
+		t.Fatalf("%d refusals %+v, want the 50 listed", len(got), lastRefusal(got))
+	}
+	// Shape refusals are capped the same way.
+	_, got = readHosted(floodedGolden(t, cfg.HostedRulesMaxRefusals, 0, setMeleeElixirs))
+	if want := listedRefusals(50, "wrong_type", "$.roles.melee.elixir.only"); !reflect.DeepEqual(got, want) {
+		t.Fatalf("shape: %d refusals ending %+v, want the 50 listed", len(got), lastRefusal(got))
+	}
+}
+
+// The 51st refusal ends the list: the first 50 in document order, then one
+// too_many_refusals at "$". The cap counts across the whole document.
+func TestHostedRulesFiftyOneRefusalsEndInTheMarker(t *testing.T) {
+	for name, tc := range map[string]struct {
+		raw  []byte
+		want []cfg.HostedRefusal
+	}{
+		"content": {floodedGolden(t, 51, "x", setMeleeElixirs), append(listedRefusals(50, "unknown_group", "$.roles.melee.elixir.only"), hostedMarker)},
+		"shape":   {floodedGolden(t, 51, 0, setMeleeElixirs), append(listedRefusals(50, "wrong_type", "$.roles.melee.elixir.only"), hostedMarker)},
+		// 49 groups and a bad slot are 50; the bad penalty after them is the 51st.
+		"across the document": {bytes.Replace(bytes.Replace(floodedGolden(t, 49, "x", setMeleeElixirs), []byte(`"main_hand"]`), []byte(`"main_hand","off_hand"]`), 1), []byte(`"missingPrepItem":25`), []byte(`"missingPrepItem":101`), 1),
+			append(append(listedRefusals(49, "unknown_group", "$.roles.melee.elixir.only"), cfg.HostedRefusal{Reason: "unknown_slot", Path: "$.enchants.slots[6]"}), hostedMarker)},
+	} {
+		if _, got := readHosted(tc.raw); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: %d refusals ending %+v, want %d ending %+v", name, len(got), lastRefusal(got), len(tc.want), lastRefusal(tc.want))
+		}
+	}
+}
+
+// The review's floods: 61,456 items under the byte cap list 50 refusals and
+// the marker, never 61,456.
+func TestHostedRulesFloodsListFiftyOne(t *testing.T) {
+	for _, tc := range []struct {
+		list, reason string
+		item         any
+		set          func(map[string]any, []any)
+	}{
+		{"$.roles.melee.elixir.only", "unknown_group", "x", setMeleeElixirs},
+		{"$.enchants.slots", "unknown_slot", "x", setEnchantSlots},
+		{"$.roles.melee.elixir.only", "wrong_type", 0, setMeleeElixirs},
+	} {
+		raw := floodedGolden(t, 61456, tc.item, tc.set)
+		if len(raw) > cfg.HostedRulesMaxBytes() {
+			t.Fatalf("%s flood is %d bytes, over the cap", tc.list, len(raw))
+		}
+		_, got := readHosted(raw)
+		if want := append(listedRefusals(50, tc.reason, tc.list), hostedMarker); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s %s: %d refusals ending %+v, want 51 ending the marker", tc.list, tc.reason, len(got), lastRefusal(got))
+		}
+	}
+}
+
+// The site's shared at-limits document (every list exactly at its limit) is
+// accepted at the read stage: the app's reader may not be stricter.
+func TestHostedRulesAtLimitsDocumentIsAccepted(t *testing.T) {
+	doc, refusals := readHosted(hostedFixture(t, "raid-prep-rules-at-limits.json"))
+	if refusals != nil {
+		t.Fatalf("at-limits document refused: %d refusals, first %+v", len(refusals), refusals[0])
+	}
+	limits := cfg.HostedRulesListLimits()
+	if len(doc.Catalogue) != limits["catalogue"] || len(doc.RaidBuffs) != limits["raidBuffs"] || len(doc.Roles) != limits["roles"] ||
+		len(doc.Specs) != limits["specs"] || len(doc.EnchantSlots) != limits["enchantSlots"] {
+		t.Fatalf("at-limits document read wrongly: catalogue %d buffs %d roles %d specs %d slots %d", len(doc.Catalogue), len(doc.RaidBuffs), len(doc.Roles), len(doc.Specs), len(doc.EnchantSlots))
+	}
+	for name, card := range doc.Specs {
+		if len(card.Flask.Only) != limits["flaskOnly"] || len(card.Elixir.Only) != limits["elixirOnly"] {
+			t.Fatalf("%s: flask %d elixir %d", name, len(card.Flask.Only), len(card.Elixir.Only))
 		}
 	}
 }

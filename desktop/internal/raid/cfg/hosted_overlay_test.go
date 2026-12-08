@@ -250,3 +250,21 @@ func TestHostedVocabularyFitsTheApp(t *testing.T) {
 		t.Fatalf("alcohol ids %v, auras policy %v", cfg.HostedRulesAlcoholSpellIDs(), policy.OtherOnly)
 	}
 }
+
+// The site's at-limits document (every list at its limit) also passes the
+// app's loader after translation: the app is not stricter than the site. Each
+// spec card keyed by an app profile is kept; any other id is left out.
+func TestHostedOverlayAtLimitsDocumentLoads(t *testing.T) {
+	c := hostedConfig(t, hostedFixture(t, "raid-prep-rules-at-limits.json"))
+	if c.ConfigVersion() != c.Scoring.Version+"+rules.3" {
+		t.Fatalf("config version %q", c.ConfigVersion())
+	}
+	if len(c.PrepRules.Specs) != len(c.Specs.Profiles) {
+		t.Fatalf("%d spec cards kept, want one per app profile (%d)", len(c.PrepRules.Specs), len(c.Specs.Profiles))
+	}
+	for _, p := range c.Specs.Profiles {
+		if _, ok := c.PrepRules.Specs[p.ID]; !ok {
+			t.Errorf("no card for app profile %s", p.ID)
+		}
+	}
+}

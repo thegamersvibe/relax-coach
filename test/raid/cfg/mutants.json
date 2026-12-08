@@ -1535,5 +1535,47 @@
     "old": "\"auraIds\": [11328], \"groups\": [\"agility\"]}",
     "new": "\"auraIds\": [11328]}",
     "killed_by": "TestPrepRulesSeedElixirStatGroups"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "if len(out) == HostedRulesMaxRefusals {",
+    "new": "if false {",
+    "killed_by": "TestHostedRulesStopAtTheFirstRefusalPastTheLimit"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "if len(out) == HostedRulesMaxRefusals {",
+    "new": "if len(out) == HostedRulesMaxRefusals-1 {",
+    "killed_by": "TestHostedRulesExactlyFiftyRefusalsHaveNoMarker"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "\t\t\tout = append(out, HostedRefusal{\"too_many_refusals\", \"$\"})",
+    "new": "",
+    "killed_by": "TestHostedRulesFiftyOneRefusalsEndInTheMarker"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "const HostedRulesMaxRefusals = 50",
+    "new": "const HostedRulesMaxRefusals = 51",
+    "killed_by": "TestHostedRulesSharedBadCases"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "case hostedFull:\n\t\t\tout = append(out, HostedRefusal{\"too_many_refusals\", \"$\"})\n\t\tdefault:\n\t\t\tpanic(r)",
+    "new": "case hostedFull:\n\t\t\tout = append(out, HostedRefusal{\"too_many_refusals\", \"$\"})\n\t\tdefault:\n\t\t\t_ = r",
+    "killed_by": "TestHostedRulesStopAtTheFirstRefusalPastTheLimit"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "out = collectHostedRefusals(func(no func(reason, path string)) { hostedContent(doc, no) })",
+    "new": "out = nil\n\thostedContent(doc, func(r, p string) { out = append(out, HostedRefusal{r, p}) })",
+    "killed_by": "TestHostedRulesFloodsListFiftyOne"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "out := collectHostedRefusals(func(no func(reason, path string)) { hostedShape(root, hostedDocumentShape, \"$\", no) })",
+    "new": "var out []HostedRefusal\n\thostedShape(root, hostedDocumentShape, \"$\", func(r, p string) { out = append(out, HostedRefusal{r, p}) })",
+    "killed_by": "TestHostedRulesFiftyOneRefusalsEndInTheMarker"
   }
 ]

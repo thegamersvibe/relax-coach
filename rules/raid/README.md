@@ -199,8 +199,12 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   timeout, 304, 401, 403 or 5xx keep the cache.
 - `cfg.ReadHostedRules` is the site reader refusal for refusal (reasons,
   paths, order, byte cap, list limits in `cfg/hosted-rules.json`); the shared
-  fixture (golden, bad cases, limits) is pinned by sha256 in
-  `cfg/testdata/hosted-rules/`.
+  fixture (golden, bad cases, limits, the at-limits document) is pinned by
+  sha256 in `cfg/testdata/hosted-rules/`. A read lists at most 50 refusals
+  (`cfg.HostedRulesMaxRefusals`, the site's `RAID_RULES_MAX_REFUSALS`): the
+  51st stops the checks and the list ends with one `too_many_refusals` at
+  `$`. The at-limits document (every list at its limit) passes the reader and
+  the loader.
 - `cfg.LoadHostedFS` translates the document into these files and runs the
   normal loader: catalogue -> prep-rules.json catalogue (one item per entry,
   item id = spell id = its one aura id; weapon entries carry no id; the

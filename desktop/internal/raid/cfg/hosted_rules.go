@@ -113,7 +113,8 @@ type HostedCard struct {
 // HostedRefusal is one site refusal: a reason code and a JSON path.
 type HostedRefusal struct{ Reason, Path string }
 
-// HostedRulesError lists every refusal, as the site does.
+// HostedRulesError lists the refusals, as the site does: at most
+// HostedRulesMaxRefusals, then too_many_refusals.
 type HostedRulesError struct{ Refusals []HostedRefusal }
 
 func (e *HostedRulesError) Error() string {
@@ -126,6 +127,37 @@ func (e *HostedRulesError) Error() string {
 		parts = append(parts, r.Reason+" at "+r.Path)
 	}
 	return "hosted raid rules refused: " + strings.Join(parts, "; ")
+}
+
+// HostedRulesMaxRefusals is the site's RAID_RULES_MAX_REFUSALS: the most
+// refusals one read lists. The next refusal stops the checks (nothing after it
+// runs) and the list ends with one too_many_refusals at "$", so a list has at
+// most HostedRulesMaxRefusals+1 entries; exactly HostedRulesMaxRefusals are
+// listed without it.
+const HostedRulesMaxRefusals = 50
+
+// hostedFull stops the checks at the refusal past HostedRulesMaxRefusals.
+type hostedFull struct{}
+
+// collectHostedRefusals runs checks and lists what they refuse, in order (the
+// site's collectRefusals). Any other panic in the checks is not a refusal.
+func collectHostedRefusals(checks func(no func(reason, path string))) (out []HostedRefusal) {
+	defer func() {
+		switch r := recover().(type) {
+		case nil:
+		case hostedFull:
+			out = append(out, HostedRefusal{"too_many_refusals", "$"})
+		default:
+			panic(r)
+		}
+	}()
+	checks(func(reason, path string) {
+		if len(out) == HostedRulesMaxRefusals {
+			panic(hostedFull{})
+		}
+		out = append(out, HostedRefusal{reason, path})
+	})
+	return out
 }
 
 func refuseHosted(reason, path string) error {
@@ -145,13 +177,12 @@ func ReadHostedRules(raw []byte) (*HostedRules, error) {
 	if err != nil {
 		return nil, err
 	}
-	var out []HostedRefusal
-	hostedShape(root, hostedDocumentShape, "$", &out)
+	out := collectHostedRefusals(func(no func(reason, path string)) { hostedShape(root, hostedDocumentShape, "$", no) })
 	if len(out) > 0 {
 		return nil, &HostedRulesError{out}
 	}
 	doc := hostedDocument(root)
-	hostedContent(doc, &out)
+	out = collectHostedRefusals(func(no func(reason, path string)) { hostedContent(doc, no) })
 	if len(out) > 0 {
 		return nil, &HostedRulesError{out}
 	}
@@ -433,8 +464,7 @@ var hostedDocumentShape = func() *hostedShapeSpec {
 // int64 range.
 var hostedIntLiteral = regexp.MustCompile(`^-?(?:0|[1-9][0-9]*)$`)
 
-func hostedShape(n *hostedNode, s *hostedShapeSpec, path string, out *[]HostedRefusal) {
-	no := func(reason, at string) { *out = append(*out, HostedRefusal{reason, at}) }
+func hostedShape(n *hostedNode, s *hostedShapeSpec, path string, no func(reason, at string)) {
 	if n.kind == 'z' {
 		no("null_value", path)
 		return
@@ -465,7 +495,7 @@ func hostedShape(n *hostedNode, s *hostedShapeSpec, path string, out *[]HostedRe
 			return
 		}
 		for k, item := range n.items {
-			hostedShape(item, s.elem, fmt.Sprintf("%s[%d]", path, k), out)
+			hostedShape(item, s.elem, fmt.Sprintf("%s[%d]", path, k), no)
 		}
 	case hsMap:
 		if n.kind != 'o' {
@@ -476,7 +506,7 @@ func hostedShape(n *hostedNode, s *hostedShapeSpec, path string, out *[]HostedRe
 			if !slices.Contains(s.keys, key) {
 				no(s.unknown, path+"."+key)
 			} else {
-				hostedShape(n.vals[k], s.elem, path+"."+key, out)
+				hostedShape(n.vals[k], s.elem, path+"."+key, no)
 			}
 		}
 	case hsObj:
@@ -498,7 +528,7 @@ func hostedShape(n *hostedNode, s *hostedShapeSpec, path string, out *[]HostedRe
 				}
 				continue
 			}
-			hostedShape(n.vals[at], f.shape, path+"."+f.name, out)
+			hostedShape(n.vals[at], f.shape, path+"."+f.name, no)
 		}
 	}
 }
@@ -609,8 +639,7 @@ func hostedDateOnly(s string) bool {
 	return d <= days
 }
 
-func hostedContent(doc *HostedRules, out *[]HostedRefusal) {
-	no := func(reason, path string) { *out = append(*out, HostedRefusal{reason, path}) }
+func hostedContent(doc *HostedRules, no func(reason, path string)) {
 	if doc.schema != 1 {
 		no("schema", "$.schema")
 	}
