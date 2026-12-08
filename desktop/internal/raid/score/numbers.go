@@ -65,7 +65,7 @@ type partResult struct {
 	coverage *big.Rat
 	// share is the part of the part's role weight left in the coverage
 	// denominator when a measure the log cannot hold leaves it (see
-	// withoutAbsentEnchants); nil keeps the whole weight.
+	// withoutAbsent); nil keeps the whole weight.
 	share *big.Rat
 	// Set only when this row used an external spec+boss baseline cell
 	// with at least 15 entries; a profile or role-peer baseline is not one.

@@ -11,27 +11,45 @@ import (
 )
 
 func preparation(f model.Fight, playerID, role string, reports []model.PrepReport, c cfg.Config) partResult {
-	return withoutAbsentEnchants(prepMeasures(f, playerID, role, reports, c), c)
+	return withoutAbsent(prepMeasures(f, playerID, role, reports, c), usedRequired(f, playerID, role, c), c)
 }
 
-// withoutAbsentEnchants: an unmeasured enchants measure means the log holds no
-// readable gear snapshot of the player in this fight (trash pulls never have
-// one). That costs the player no coverage: like a part with no configured
-// measure, the enchants weight leaves the denominator, of the part (its
-// coverage is the measured weight over the weight left) and of the fight
+// withoutAbsent: enchants and "used" are read from the player's gear snapshot
+// in this fight. When the log holds no readable one (trash pulls never have
+// one; an unreadable enchant field or an empty aura list is the same), the
+// measure is unmeasured and that costs the player no coverage: like a part
+// with no configured measure, its weight leaves the denominator, of the part
+// (its coverage is the measured weight over the weight left) and of the fight
 // (only that share of the part's role weight is available). Points are
-// unchanged. A measure the rules leave unconfigured (no missing_prep_item
-// penalty) keeps its weight, as any unconfigured measure in a built part does.
-func withoutAbsentEnchants(p partResult, c cfg.Config) partResult {
-	if _, ok := c.Scoring.CountPenalties["missing_prep_item"]; !ok || p.Evidence.Counts["measured.enchants"] == 1 {
+// unchanged. A measure the rules leave unconfigured keeps its weight, as any
+// unconfigured measure in a built part does: both without a
+// missing_prep_item penalty, and "used" when the player's card ticks nothing.
+func withoutAbsent(p partResult, usedRequired bool, c cfg.Config) partResult {
+	if _, ok := c.Scoring.CountPenalties["missing_prep_item"]; !ok {
 		return p
 	}
-	p.share = div(sub(integer(100), decimal(c.Scoring.MeasureWeights["preparation"]["enchants"])), integer(100))
+	absent := integer(0)
+	if p.Evidence.Counts["measured.enchants"] == 0 {
+		absent = add(absent, decimal(c.Scoring.MeasureWeights["preparation"]["enchants"]))
+	}
+	if usedRequired && p.Evidence.Counts["measured.used"] == 0 {
+		absent = add(absent, decimal(c.Scoring.MeasureWeights["preparation"]["used"]))
+	}
+	// Measure weights sum to 100, so a part with measured weight keeps a
+	// positive share; with none left the whole part leaves the fight.
+	p.share = div(sub(integer(100), absent), integer(100))
 	if p.Tenths.Present {
 		p.coverage = div(p.coverage, p.share)
 		p.Coverage = floor(p.coverage)
 	}
 	return p
+}
+
+// usedRequired: the player's card (the spec's own, else the role's) ticks at
+// least one requirement, so the rules ask "used" of him.
+func usedRequired(f model.Fight, playerID, role string, c cfg.Config) bool {
+	card, ok := c.PrepCardFor(f.Specs[playerID], f.Classes[playerID], role)
+	return ok && card.Ticked()
 }
 
 func prepMeasures(f model.Fight, playerID, role string, reports []model.PrepReport, c cfg.Config) partResult {

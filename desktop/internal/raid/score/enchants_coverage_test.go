@@ -182,3 +182,39 @@ func TestEmptyAuraListUsedCostsNoCoverage(t *testing.T) {
 		t.Errorf("empty aura list: preparation=%d fight=%d night=%d (score %v), want 100, 100, 100", p.Coverage, empty.Fights[0].Coverage, empty.Coverage, empty.Tenths)
 	}
 }
+
+// When enchants and "used" carry all of preparation's weight and the log has
+// no snapshot of the player, the whole part leaves his fight denominator.
+func TestOnlyAbsentPrepMeasuresLeaveThePart(t *testing.T) {
+	c := fullyMeasurable(usedConfig(t, usedRules()))
+	c.Scoring.MeasureWeights["preparation"] = map[string]float64{"used": 50, "enchants": 50}
+	f := fixture("tank", "tank")
+	a, b := f.Players[0].ID, f.Players[1].ID
+	f.Classes = map[string]string{a: "WARRIOR", b: "WARRIOR"}
+	f.Combatants = []model.Combatant{pull(a, "0", auraFlask)}
+	measured, unmeasured := twins(t, c, f)
+	if measured.Fights[0].Coverage != 100 || part(t, measured, "preparation").Coverage != 100 {
+		t.Fatalf("fixture: measured player fight=%d preparation=%d, want 100 and 100", measured.Fights[0].Coverage, part(t, measured, "preparation").Coverage)
+	}
+	if p := part(t, unmeasured, "preparation"); p.Tenths.Present || p.Coverage != 0 {
+		t.Fatalf("preparation = %v at %d, want unmeasured at 0", p.Tenths, p.Coverage)
+	}
+	if unmeasured.Fights[0].Coverage != 100 || unmeasured.Coverage != 100 || !unmeasured.Tenths.Present {
+		t.Errorf("fight=%d night=%d (score %v), want 100 and 100", unmeasured.Fights[0].Coverage, unmeasured.Coverage, unmeasured.Tenths)
+	}
+}
+
+// A card that ticks nothing leaves "used" unconfigured: with no snapshot it
+// keeps its weight, and only the enchants quarter leaves (50 of 75).
+func TestUntickedUsedKeepsItsWeight(t *testing.T) {
+	c := usedConfig(t, usedRules())
+	f := fixture("healer", "healer")
+	a, b := f.Players[0].ID, f.Players[1].ID
+	f.Classes = map[string]string{a: "WARRIOR", b: "WARRIOR"}
+	x, y := twins(t, c, f)
+	for _, n := range []model.NightScore{x, y} {
+		if p := part(t, n, "preparation"); p.Coverage != 66 || p.Evidence.Counts["measured.used"] != 0 {
+			t.Fatalf("%s: preparation coverage %d measured.used %d, want 66 and 0", n.PlayerID, p.Coverage, p.Evidence.Counts["measured.used"])
+		}
+	}
+}

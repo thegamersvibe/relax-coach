@@ -162,7 +162,11 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   requirement: the flask; one elixir (from `only` when set); one elixir per
   ticked group (an elixir in two groups covers both); food; the weapon buff.
   `used` = `count_start_score` minus `count_penalties.missing_prep_item` (25)
-  per unmet requirement, clamped to 0..100.
+  per unmet requirement, clamped to 0..100. When the card ticks something
+  but the fight has no snapshot of the player, or one with an empty aura
+  list, `used` is unmeasured and costs no coverage, exactly like an
+  unmeasured enchants measure: its 25 leave both denominators. A card that
+  ticks nothing leaves `used` unconfigured, and it keeps its weight.
 - Evidence is the player's first COMBATANT_INFO snapshot in the fight: its aura
   list, plus any aura applied on the player from the fight's start to its
   end. An aura applied in the events kept after the fight's end does not

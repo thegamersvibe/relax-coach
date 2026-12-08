@@ -1834,38 +1834,80 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_preparation.go",
-    "old": "return withoutAbsentEnchants(prepMeasures(f, playerID, role, reports, c), c)",
+    "old": "return withoutAbsent(prepMeasures(f, playerID, role, reports, c), usedRequired(f, playerID, role, c), c)",
     "new": "return prepMeasures(f, playerID, role, reports, c)",
     "killed_by": "TestUnmeasuredEnchantsCostNoCoverage",
     "rule": "unmeasured enchants cost no coverage"
   },
   {
     "file": "desktop/internal/raid/score/measure_preparation.go",
-    "old": "!ok || p.Evidence.Counts[\"measured.enchants\"] == 1 {",
-    "new": "!ok && false || p.Evidence.Counts[\"measured.enchants\"] == 1 {",
+    "old": "; !ok {\n\t\treturn p\n\t}\n\tabsent := integer(0)",
+    "new": "; !ok && false {\n\t\treturn p\n\t}\n\tabsent := integer(0)",
     "killed_by": "TestUnconfiguredEnchantPenaltyKeepsItsWeight",
     "rule": "an unconfigured enchants measure keeps its weight"
   },
   {
     "file": "desktop/internal/raid/score/measure_preparation.go",
-    "old": "!ok || p.Evidence.Counts[\"measured.enchants\"] == 1 {",
-    "new": "!ok || true {",
+    "old": "if p.Evidence.Counts[\"measured.enchants\"] == 0 {",
+    "new": "if false {",
     "killed_by": "TestUnreadableEnchantsCostNoCoverage",
     "rule": "unreadable enchants cost no coverage"
   },
   {
     "file": "desktop/internal/raid/score/measure_preparation.go",
-    "old": "!ok || p.Evidence.Counts[\"measured.enchants\"] == 1 {",
-    "new": "!ok || p.Evidence.Counts[\"measured.enchants\"] == 0 {",
+    "old": "if p.Evidence.Counts[\"measured.enchants\"] == 0 {",
+    "new": "if true {",
     "killed_by": "TestUnmeasuredEnchantsLeaveTheFightDenominator",
     "rule": "measured enchants keep their weight"
   },
   {
     "file": "desktop/internal/raid/score/measure_preparation.go",
-    "old": "p.share = div(sub(integer(100), decimal(c.Scoring.MeasureWeights[\"preparation\"][\"enchants\"])), integer(100))",
-    "new": "p.share = div(integer(100), integer(100))",
+    "old": "absent = add(absent, decimal(c.Scoring.MeasureWeights[\"preparation\"][\"enchants\"]))",
+    "new": "absent = add(absent, integer(0))",
     "killed_by": "TestUnmeasuredEnchantsCostNoCoverage",
     "rule": "the enchants weight leaves the denominator"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_preparation.go",
+    "old": "if usedRequired && p.Evidence.Counts[\"measured.used\"] == 0 {",
+    "new": "if false {",
+    "killed_by": "TestUnmeasuredUsedCostsNoCoverage",
+    "rule": "an unmeasured used measure costs no coverage"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_preparation.go",
+    "old": "if usedRequired && p.Evidence.Counts[\"measured.used\"] == 0 {",
+    "new": "if p.Evidence.Counts[\"measured.used\"] == 0 {",
+    "killed_by": "TestUnmeasuredEnchantsLeaveTheFightDenominator",
+    "rule": "used keeps its weight when no card applies"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_preparation.go",
+    "old": "if usedRequired && p.Evidence.Counts[\"measured.used\"] == 0 {",
+    "new": "if usedRequired {",
+    "killed_by": "TestUnreadableEnchantsCostNoCoverage",
+    "rule": "a measured used measure keeps its weight"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_preparation.go",
+    "old": "absent = add(absent, decimal(c.Scoring.MeasureWeights[\"preparation\"][\"used\"]))",
+    "new": "absent = add(absent, integer(0))",
+    "killed_by": "TestEmptyAuraListUsedCostsNoCoverage",
+    "rule": "the used weight leaves the denominator"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_preparation.go",
+    "old": "return ok && card.Ticked()",
+    "new": "return ok || card.Ticked()",
+    "killed_by": "TestUntickedUsedKeepsItsWeight",
+    "rule": "a card that ticks nothing leaves used unconfigured"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_preparation.go",
+    "old": "p.share = div(sub(integer(100), absent), integer(100))",
+    "new": "p.share = div(integer(100), integer(100))",
+    "killed_by": "TestUnmeasuredEnchantsCostNoCoverage",
+    "rule": "the absent weight leaves the denominator"
   },
   {
     "file": "desktop/internal/raid/score/measure_preparation.go",
@@ -1880,6 +1922,13 @@
     "new": "\t\tp.Coverage = p.Coverage + 0*floor(p.coverage)\n\t}\n\treturn p",
     "killed_by": "TestUnmeasuredEnchantsCostNoCoverage",
     "rule": "the stored part coverage follows the exact one"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_preparation.go",
+    "old": "p.share = div(sub(integer(100), absent), integer(100))",
+    "new": "p.share = div(integer(100), integer(100))",
+    "killed_by": "TestOnlyAbsentPrepMeasuresLeaveThePart",
+    "rule": "a part with only absent measures leaves the fight"
   },
   {
     "file": "desktop/internal/raid/score/numbers.go",

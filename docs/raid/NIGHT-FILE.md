@@ -51,9 +51,10 @@ Scoring and local cards are not gated; old readers receive only accepted keys.
 - A **non-core** part with zero configured measures is **not built**. Its entire
   role weight leaves the coverage denominator. A configured measure that has
   no usable evidence remains **not measured**, and its weight stays in the
-  denominator. One exception (scoring 1.7.0): an unmeasured enchants measure
-  (no readable gear snapshot of the player in the fight, which every trash
-  pull lacks) leaves the denominator like a not-built part, see Preparation.
+  denominator. One exception (scoring 1.7.0): the two measures read from the
+  player's gear snapshot, enchants and (when his card ticks something) used,
+  leave the denominator like a not-built part when the fight has no readable
+  snapshot of him, which every trash pull lacks; see Preparation.
   An unconfigured individual measure inside a built part is not
   excluded. Today utility is not built; preparation is built but may be not
   measured. Neither state invents a zero score.
@@ -487,7 +488,10 @@ enchants measure unmeasured, never zero. An unmeasured enchants measure also
 costs the player no coverage, because the log does not hold what it would
 need: its 25 leave the preparation denominator (stock and bag gear measured
 then give 50 of 75, shown as 66), and the same quarter of preparation's role
-weight leaves the fight's denominator (2.5 of a DPS's 10). Scores are
+weight leaves the fight's denominator (2.5 of a DPS's 10). The used measure
+follows the same rule when the player's card ticks a requirement and the
+snapshot is missing or lists no auras; with nothing ticked it is unconfigured
+and keeps its weight. Scores are
 unchanged; only coverage moves. With no `missing_prep_item` penalty in the
 rules the measure is unconfigured and keeps its weight. Stock, bag gear and
 used keep theirs when unmeasured. No eligible report lowers coverage
