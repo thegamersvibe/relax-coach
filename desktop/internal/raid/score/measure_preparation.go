@@ -11,6 +11,30 @@ import (
 )
 
 func preparation(f model.Fight, playerID, role string, reports []model.PrepReport, c cfg.Config) partResult {
+	return withoutAbsentEnchants(prepMeasures(f, playerID, role, reports, c), c)
+}
+
+// withoutAbsentEnchants: an unmeasured enchants measure means the log holds no
+// readable gear snapshot of the player in this fight (trash pulls never have
+// one). That costs the player no coverage: like a part with no configured
+// measure, the enchants weight leaves the denominator, of the part (its
+// coverage is the measured weight over the weight left) and of the fight
+// (only that share of the part's role weight is available). Points are
+// unchanged. A measure the rules leave unconfigured (no missing_prep_item
+// penalty) keeps its weight, as any unconfigured measure in a built part does.
+func withoutAbsentEnchants(p partResult, c cfg.Config) partResult {
+	if _, ok := c.Scoring.CountPenalties["missing_prep_item"]; !ok || p.Evidence.Counts["measured.enchants"] == 1 {
+		return p
+	}
+	p.share = div(sub(integer(100), decimal(c.Scoring.MeasureWeights["preparation"]["enchants"])), integer(100))
+	if p.Tenths.Present {
+		p.coverage = div(p.coverage, p.share)
+		p.Coverage = floor(p.coverage)
+	}
+	return p
+}
+
+func prepMeasures(f model.Fight, playerID, role string, reports []model.PrepReport, c cfg.Config) partResult {
 	// Model timestamps are the logger's wall clock parsed as UTC. Receipts
 	// are server Unix seconds; remove the first event's east-of-UTC offset.
 	var offset int64

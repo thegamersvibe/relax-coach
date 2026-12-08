@@ -51,7 +51,10 @@ Scoring and local cards are not gated; old readers receive only accepted keys.
 - A **non-core** part with zero configured measures is **not built**. Its entire
   role weight leaves the coverage denominator. A configured measure that has
   no usable evidence remains **not measured**, and its weight stays in the
-  denominator. An unconfigured individual measure inside a built part is not
+  denominator. One exception (scoring 1.7.0): an unmeasured enchants measure
+  (no readable gear snapshot of the player in the fight, which every trash
+  pull lacks) leaves the denominator like a not-built part, see Preparation.
+  An unconfigured individual measure inside a built part is not
   excluded. Today utility is not built; preparation is built but may be not
   measured. Neither state invents a zero score.
 - Coverage is measured role weight divided by the total weight of built/core
@@ -480,22 +483,30 @@ the same 25 per worn required slot without a permanent enchant. A slot's enchant
 field is readable only as `()` or `(permanent,temporary,0)`: plain decimal ids of
 at most six digits and a literal `0` last. Any other value in a required worn
 slot, a gear list that is not the 19-entry layout, or no snapshot leaves the
-enchants measure unmeasured, never zero. No eligible report lowers coverage
+enchants measure unmeasured, never zero. An unmeasured enchants measure also
+costs the player no coverage, because the log does not hold what it would
+need: its 25 leave the preparation denominator (stock and bag gear measured
+then give 50 of 75, shown as 66), and the same quarter of preparation's role
+weight leaves the fight's denominator (2.5 of a DPS's 10). Scores are
+unchanged; only coverage moves. With no `missing_prep_item` penalty in the
+rules the measure is unconfigured and keeps its weight. Stock, bag gear and
+used keep theirs when unmeasured. No eligible report lowers coverage
 in the same way as no report; it does not invent a zero preparation score.
 
 The fixture-night coverage table under the 1.7.0 rules (one boss fight; with /
 without readable stock and checked gear; no gear snapshot in the log, so the
-enchants measure is unmeasured in both columns). `TestCorrectedCoverageTable` computes
+enchants measure is unmeasured in both columns and out of the denominator).
+`TestCorrectedCoverageTable` computes
 every value and fails if this table differs:
 
 <!-- coverage-table:start -->
 | Night | With prep | Without prep |
 |---|---|---|
-| Two or more DPS | 0.87 | 0.82 |
-| Two or more healers | 0.86 | 0.80 |
-| Lone healer | 0.39 | 0.33 |
-| Two or more tanks | 0.70 | 0.63 |
-| Lone tank | 0.30 | 0.23 |
+| Two or more DPS | 0.90 | 0.84 |
+| Two or more healers | 0.89 | 0.82 |
+| Lone healer | 0.40 | 0.34 |
+| Two or more tanks | 0.72 | 0.65 |
+| Lone tank | 0.31 | 0.24 |
 <!-- coverage-table:end -->
 
 Measurable peer output and activity are prerequisites for the non-lone rows.

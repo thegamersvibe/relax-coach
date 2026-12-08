@@ -20,7 +20,7 @@ func TestCorrectedCoverageTable(t *testing.T) {
 		label         string
 		roles         []string
 		with, without int
-	}{{"Two or more DPS", []string{"dps", "dps"}, 87, 82}, {"Two or more healers", []string{"healer", "healer"}, 86, 80}, {"Lone healer", []string{"healer"}, 39, 33}, {"Two or more tanks", []string{"tank", "tank"}, 70, 63}, {"Lone tank", []string{"tank"}, 30, 23}}
+	}{{"Two or more DPS", []string{"dps", "dps"}, 90, 84}, {"Two or more healers", []string{"healer", "healer"}, 89, 82}, {"Lone healer", []string{"healer"}, 40, 34}, {"Two or more tanks", []string{"tank", "tank"}, 72, 65}, {"Lone tank", []string{"tank"}, 31, 24}}
 	raw, err := os.ReadFile("../../../../docs/raid/NIGHT-FILE.md")
 	if err != nil {
 		t.Fatal(err)
@@ -69,7 +69,7 @@ func TestCorrectedCoverageTable(t *testing.T) {
 }
 func TestRanksAndThresholds(t *testing.T) {
 	// Configured-but-unavailable utility retains these original edge cases.
-	c := config(t)
+	c := enchantWeightOnUsed(config(t))
 	c.Scoring.MeasureWeights["utility"] = map[string]float64{"future": 100}
 	f := fixture("tank", "tank", "dps", "dps", "dps")
 	var reports []model.PrepReport
@@ -107,7 +107,7 @@ func TestRanksAndThresholds(t *testing.T) {
 	if n.Coverage != 15 || !n.Tenths.Present || n.Rank.Present {
 		t.Fatalf("at .15 %+v", n)
 	}
-	c = config(t)
+	c = enchantWeightOnUsed(config(t))
 	c.Scoring.MeasureWeights["utility"] = map[string]float64{"future": 100}
 	c.Scoring.Confidence.MinCoverage = .525
 	ns = score.Score([]model.Fight{f}, nil, reports, c)
@@ -153,7 +153,7 @@ func TestNightWeightsAndConfidence(t *testing.T) {
 	}
 }
 func TestFractionalCoverageThreshold(t *testing.T) {
-	c := config(t)
+	c := enchantWeightOnUsed(config(t))
 	c.Scoring.MeasureWeights["utility"] = map[string]float64{"future": 100}
 	c.Scoring.Weights.Tank.Mechanics = 30
 	c.Scoring.Weights.Tank.Utility = 30

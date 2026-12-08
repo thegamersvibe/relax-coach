@@ -49,11 +49,12 @@ func TestStockSingleTankedBossLowersCoverage(t *testing.T) {
 		ranked       bool
 		wantedReason string
 	}{
-		{"5 bosses, no prep", 5, true, false, 55, 63, false, model.ReasonLowCoverage},
-		{"5 bosses, prep", 5, true, true, 62, 70, true, ""},
-		{"8 bosses, no prep", 8, true, false, 58, 63, false, model.ReasonLowCoverage},
-		{"12 bosses, no prep", 12, true, false, 60, 63, true, ""},
-		{"control: every boss two-tank, no prep", 5, false, false, 63, 63, true, ""},
+		{"5 bosses, no prep", 5, true, false, 57, 65, false, model.ReasonLowCoverage},
+		{"5 bosses, prep", 5, true, true, 64, 72, true, ""},
+		{"7 bosses, no prep", 7, true, false, 59, 65, false, model.ReasonLowCoverage},
+		{"8 bosses, no prep", 8, true, false, 60, 65, true, ""},
+		{"12 bosses, no prep", 12, true, false, 62, 65, true, ""},
+		{"control: every boss two-tank, no prep", 5, false, false, 65, 65, true, ""},
 	} {
 		var fs []model.Fight
 		for i := 0; i < tc.bosses; i++ {

@@ -95,6 +95,11 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   listed slot without a permanent enchant, clamped to 0..100, from the player's
   first gear snapshot in the fight. A temporary enchant does not count. An
   empty slot is not required. No gear snapshot leaves the measure unmeasured.
+  An unmeasured enchants measure costs no coverage: trash pulls never have a
+  snapshot, so its 25 leave the preparation part's denominator and the same
+  quarter of preparation's role weight leaves the fight's (see
+  docs/raid/NIGHT-FILE.md). Without a `missing_prep_item` penalty the measure
+  is unconfigured and keeps its weight, like any unconfigured measure.
 - Preparation weights are `stock` 25, `bag_gear` 25, `used` 25, `enchants` 25.
 - `Config.EnchantRules().Check(model.Combatant)` is the one check; the score
   and the gear page both use it. Both read a slot's enchant field through
