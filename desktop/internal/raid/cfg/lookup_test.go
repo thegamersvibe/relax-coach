@@ -8,6 +8,7 @@ import (
 )
 
 func TestInstanceClassification(t *testing.T) {
+	t.Parallel()
 	c := load(t, seedDir)
 	for _, tc := range []struct {
 		id, group int64
@@ -38,6 +39,7 @@ func TestInstanceClassification(t *testing.T) {
 }
 
 func TestProfileLookupAndCalibration(t *testing.T) {
+	t.Parallel()
 	c := load(t, seedDir)
 	if _, ok := c.Profile("holy"); ok {
 		t.Fatal("ambiguous word matched a profile")
@@ -70,6 +72,7 @@ func TestProfileLookupAndCalibration(t *testing.T) {
 }
 
 func TestBossOnlyDefaultAndOverrides(t *testing.T) {
+	t.Parallel()
 	c := load(t, seedDir)
 	if _, ok := c.Encounter(77); ok {
 		t.Fatal("candidate promoted to enabled rule")
@@ -101,6 +104,7 @@ func TestBossOnlyDefaultAndOverrides(t *testing.T) {
 }
 
 func TestPersonalSupportNotCredited(t *testing.T) {
+	t.Parallel()
 	c := load(t, seedDir)
 	want := map[string]bool{"Improved Scorch": false, "Winter's Chill": false, "Improved Shadow Bolt": false, "Hemorrhage": false}
 	for _, e := range c.Support.Effects {
@@ -119,6 +123,7 @@ func TestPersonalSupportNotCredited(t *testing.T) {
 }
 
 func TestUncertainSupportIsNotInvented(t *testing.T) {
+	t.Parallel()
 	c := load(t, seedDir)
 	found := false
 	for _, e := range c.Support.Effects {
@@ -145,6 +150,7 @@ func TestUncertainSupportIsNotInvented(t *testing.T) {
 }
 
 func TestNoItemDatabase(t *testing.T) {
+	t.Parallel()
 	if got := cfg.ItemLabel(123456789); got != "123456789" {
 		t.Fatalf("unknown item must remain its id, got %q", got)
 	}

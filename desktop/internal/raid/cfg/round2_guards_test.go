@@ -7,6 +7,7 @@ import (
 )
 
 func TestRound2PartRanges(t *testing.T) {
+	t.Parallel()
 	for _, role := range []string{"dps", "healer", "tank"} {
 		for _, part := range []string{"output", "preparation"} {
 			for _, value := range []int{-1, 0, 100, 101} {
@@ -36,6 +37,7 @@ func TestRound2PartRanges(t *testing.T) {
 }
 
 func TestRound2RoundingStep(t *testing.T) {
+	t.Parallel()
 	for _, value := range []float64{-1, 0, .01, 100, 100.01} {
 		t.Run(fmt.Sprint(value), func(t *testing.T) {
 			dir := copyValidationData(t)
@@ -50,6 +52,7 @@ func TestRound2RoundingStep(t *testing.T) {
 }
 
 func TestRound2SupportScope(t *testing.T) {
+	t.Parallel()
 	for _, scope := range []string{"unknown", "personal", "raid"} {
 		for _, credit := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/%v", scope, credit), func(t *testing.T) {
@@ -69,6 +72,7 @@ func TestRound2SupportScope(t *testing.T) {
 }
 
 func TestRound2DuplicateProfileSupport(t *testing.T) {
+	t.Parallel()
 	dir := copyValidationData(t)
 	change(t, dir, "specs.json", func(d map[string]any) {
 		p := d["profiles"].([]any)[0].(map[string]any)
@@ -79,6 +83,7 @@ func TestRound2DuplicateProfileSupport(t *testing.T) {
 }
 
 func TestRound2TargetSelectors(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, field string
 		edit        func([]any) []any
@@ -108,6 +113,7 @@ func TestRound2TargetSelectors(t *testing.T) {
 }
 
 func TestRound2EncounterSpellIdentities(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ file, field string }{
 		{"encounters-candidate.json", "encounters[0].abilities[0]"},
 		{"encounters-enabled.json", "encounters[0].mechanics[0].spell"},

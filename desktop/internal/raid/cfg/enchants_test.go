@@ -20,6 +20,7 @@ func wornSet() model.Combatant {
 }
 
 func TestEnchantSeedListsTheRuledSlots(t *testing.T) {
+	t.Parallel()
 	c := load(t, seedDir)
 	want := []string{"back", "chest", "wrist", "hands", "feet", "main_hand"}
 	if !reflect.DeepEqual(c.Enchants.EnchantableSlots, want) {
@@ -31,6 +32,7 @@ func TestEnchantSeedListsTheRuledSlots(t *testing.T) {
 }
 
 func TestEnchantCheckReadsEachSlotAtItsListPosition(t *testing.T) {
+	t.Parallel()
 	// Every allowed name, not only the ones the seed lists.
 	dir := copyData(t)
 	change(t, dir, "enchants.json", func(d map[string]any) {
@@ -63,6 +65,7 @@ func TestEnchantCheckReadsEachSlotAtItsListPosition(t *testing.T) {
 // The seed leaves head, shoulder and legs (and neck) out: a bare item there
 // costs nothing until an officer adds the name.
 func TestEnchantSeedDoesNotRequireHeadShoulderOrLegs(t *testing.T) {
+	t.Parallel()
 	rules := load(t, seedDir).EnchantRules()
 	worn := wornSet()
 	for _, position := range []int{0, 1, 2, 6} {
@@ -80,6 +83,7 @@ func TestEnchantSeedDoesNotRequireHeadShoulderOrLegs(t *testing.T) {
 }
 
 func TestEnchantCheckRules(t *testing.T) {
+	t.Parallel()
 	c := load(t, seedDir)
 	rules := c.EnchantRules()
 	t.Run("empty slot is not required", func(t *testing.T) {
@@ -158,6 +162,7 @@ func TestEnchantCheckRules(t *testing.T) {
 }
 
 func TestEnchantRulesFollowTheFile(t *testing.T) {
+	t.Parallel()
 	dir := copyData(t)
 	change(t, dir, "enchants.json", func(d map[string]any) {
 		d["enchantable_slots"] = []any{"main_hand", "neck"}
@@ -182,6 +187,7 @@ func TestEnchantRulesFollowTheFile(t *testing.T) {
 }
 
 func TestEnchantFileRefusals(t *testing.T) {
+	t.Parallel()
 	for name, edit := range map[string]func(map[string]any){
 		"unknown slot":    func(d map[string]any) { d["enchantable_slots"] = []any{"head", "finger"} },
 		"off hand":        func(d map[string]any) { d["enchantable_slots"] = []any{"off_hand"} },
@@ -218,6 +224,7 @@ func TestEnchantFileRefusals(t *testing.T) {
 }
 
 func TestEnchantSnapshotIsDetached(t *testing.T) {
+	t.Parallel()
 	c := load(t, seedDir)
 	c.Enchants.EnchantableSlots[0] = "neck"
 	c.Enchants.EnchantableSlots = c.Enchants.EnchantableSlots[:1]
@@ -231,6 +238,7 @@ func TestEnchantSnapshotIsDetached(t *testing.T) {
 // The seed names the enchants the game client knows; a name is display text,
 // so a template placeholder must never reach the page.
 func TestEnchantSeedNamesKnownEnchants(t *testing.T) {
+	t.Parallel()
 	c := load(t, seedDir)
 	rules := c.EnchantRules()
 	if rules.Name(1900) != "Crusader" || rules.Name(803) != "Fiery Weapon" || rules.Name(999999) != "" {

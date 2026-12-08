@@ -47,6 +47,7 @@ func TestLoadDirCleaning(t *testing.T) {
 }
 
 func TestLoadDirReadError(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"scoring.json", "instances.json"} {
 		t.Run(name, func(t *testing.T) {
 			dir := copyData(t)
