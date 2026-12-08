@@ -142,3 +142,43 @@ func TestUnconfiguredEnchantPenaltyKeepsItsWeight(t *testing.T) {
 		}
 	}
 }
+
+// "used" reads the same snapshot as enchants. A player whose card ticks a
+// requirement but who has no snapshot in the fight keeps the coverage of a
+// player whose card was checked and met: both absent quarters leave the
+// preparation denominator.
+func TestUnmeasuredUsedCostsNoCoverage(t *testing.T) {
+	c := fullyMeasurable(usedConfig(t, usedRules()))
+	f := fixture("tank", "tank")
+	a, b := f.Players[0].ID, f.Players[1].ID
+	f.Classes = map[string]string{a: "WARRIOR", b: "WARRIOR"}
+	f.Combatants = []model.Combatant{pull(a, "0", auraFlask)}
+	measured, unmeasured := twins(t, c, f)
+	pm, pu := part(t, measured, "preparation"), part(t, unmeasured, "preparation")
+	if pm.Evidence.Counts["measured.used"] != 1 || pu.Evidence.Counts["measured.used"] != 0 {
+		t.Fatalf("fixture: measured.used = %d and %d, want 1 and 0", pm.Evidence.Counts["measured.used"], pu.Evidence.Counts["measured.used"])
+	}
+	sameCoverage(t, measured, unmeasured)
+}
+
+// A snapshot with an empty aura list cannot show what the player used either:
+// the ticked card stays unmeasured and costs no coverage, while the enchants
+// read from the same snapshot still count.
+func TestEmptyAuraListUsedCostsNoCoverage(t *testing.T) {
+	c := fullyMeasurable(usedConfig(t, usedRules()))
+	f := fixture("tank", "tank")
+	a, b := f.Players[0].ID, f.Players[1].ID
+	f.Classes = map[string]string{a: "WARRIOR", b: "WARRIOR"}
+	f.Combatants = []model.Combatant{pull(a, "0", auraFlask), pull(b, "0")}
+	measured, empty := twins(t, c, f)
+	if measured.Fights[0].Coverage != 100 || measured.Coverage != 100 {
+		t.Fatalf("fixture: measured player coverage fight=%d night=%d, want 100", measured.Fights[0].Coverage, measured.Coverage)
+	}
+	p := part(t, empty, "preparation")
+	if p.Evidence.Counts["measured.used"] != 0 || p.Evidence.Counts["measured.enchants"] != 1 {
+		t.Fatalf("fixture: measured.used=%d measured.enchants=%d, want 0 and 1", p.Evidence.Counts["measured.used"], p.Evidence.Counts["measured.enchants"])
+	}
+	if p.Coverage != 100 || empty.Fights[0].Coverage != 100 || empty.Coverage != 100 || !empty.Tenths.Present {
+		t.Errorf("empty aura list: preparation=%d fight=%d night=%d (score %v), want 100, 100, 100", p.Coverage, empty.Fights[0].Coverage, empty.Coverage, empty.Tenths)
+	}
+}
