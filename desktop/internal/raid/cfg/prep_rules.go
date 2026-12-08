@@ -1,0 +1,340 @@
+package cfg
+
+import (
+	"fmt"
+	"maps"
+	"math"
+	"regexp"
+	"slices"
+	"sort"
+
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+)
+
+// PrepRules is prep-rules.json: the consumables catalogue and the cards that
+// say which consumables a role or spec must have at the pull. Its shape is the
+// officer document's, so a hosted copy can later replace this file and pass
+// through the same loader.
+type PrepRules struct {
+	Metadata
+	Groups    []PrepGroup         `json:"groups"`
+	Catalogue []PrepItem          `json:"catalogue"`
+	DPSCards  map[string]string   `json:"dpsCards"` // CLASS or CLASS.spec -> melee, ranged or caster
+	Roles     map[string]PrepCard `json:"roles"`    // exactly the five role cards
+	Specs     map[string]PrepCard `json:"specs"`    // customised specs only; others use their role card
+}
+
+// PrepGroup is a stat group an elixir (or an "other" item family) belongs to.
+type PrepGroup struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// PrepItem is one catalogue item. Aura ids are matched against the pull
+// snapshot's aura list and auras applied during the fight; temporary enchant
+// ids against the main hand's temporary enchant.
+type PrepItem struct {
+	ItemID         int64    `json:"itemId"`
+	Name           string   `json:"name"`
+	Category       string   `json:"category"`
+	AuraIDs        []int64  `json:"auraIds,omitempty"`
+	TempEnchantIDs []int64  `json:"tempEnchantIds,omitempty"`
+	Groups         []string `json:"groups,omitempty"`
+	Retired        bool     `json:"retired,omitempty"` // a retired item never counts
+}
+
+// PrepCard lists the ticked requirements. Every ticked pick or group is one
+// item; potions are shown only and never required.
+type PrepCard struct {
+	Flask        PrepPick `json:"flask"`
+	Elixir       PrepPick `json:"elixir"`       // one elixir, from Only when set
+	ElixirGroups []string `json:"elixirGroups"` // one elixir per group
+	Food         PrepPick `json:"food"`
+	WeaponBuff   PrepPick `json:"weaponBuff"`
+	PotionShown  bool     `json:"potionShown"`
+}
+
+// PrepPick is one requirement: any non-retired catalogue item of its category,
+// or only the listed item ids.
+type PrepPick struct {
+	Required bool    `json:"required"`
+	Only     []int64 `json:"only,omitempty"`
+}
+
+var (
+	prepCategories = []string{"flask", "elixir", "food", "weapon", "potion", "scroll", "other"}
+	prepRoleCards  = []string{"melee", "ranged", "caster", "healer", "tank"}
+	prepGroupID    = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)
+	prepDPSKey     = regexp.MustCompile(`^[A-Z]{1,20}(\.[a-z][a-z0-9_]{0,39})?$`)
+)
+
+const prepMaxID = math.MaxInt64 >> 10 // 2^53-1: ids stay exact in the site's JSON numbers
+
+func (c *Config) validatePrepRules() error {
+	r := c.PrepRules
+	prefix := "prep-rules.json: "
+	groups := map[string]bool{}
+	for i, g := range r.Groups {
+		if err := checkFields(fmt.Sprintf("%sgroups[%d].", prefix, i),
+			fieldCheck{"id", !prepGroupID.MatchString(g.ID) || groups[g.ID]}, fieldCheck{"name", !nonblank(g.Name) || len(g.Name) > 80}); err != nil {
+			return err
+		}
+		groups[g.ID] = true
+	}
+	items := map[int64]string{}
+	for i, it := range r.Catalogue {
+		p := fmt.Sprintf("%scatalogue[%d].", prefix, i)
+		if err := checkFields(p,
+			fieldCheck{"itemId", it.ItemID <= 0 || it.ItemID > prepMaxID || items[it.ItemID] != ""},
+			fieldCheck{"name", !nonblank(it.Name) || len(it.Name) > 80},
+			fieldCheck{"category", !oneOf(it.Category, prepCategories...)},
+			fieldCheck{"auraIds", !prepIDs(it.AuraIDs)},
+			fieldCheck{"tempEnchantIds", !prepIDs(it.TempEnchantIDs) || len(it.TempEnchantIDs) > 0 && it.Category != "weapon"},
+			fieldCheck{"groups", !prepGroups(it.Groups, groups) || len(it.Groups) > 0 && it.Category != "elixir" && it.Category != "other"},
+		); err != nil {
+			return err
+		}
+		items[it.ItemID] = it.Category
+	}
+	for key, card := range r.DPSCards {
+		// A key's form is checked, not its presence in specs.json: an unknown
+		// class or spec simply never matches a player.
+		if !prepDPSKey.MatchString(key) || !oneOf(card, "melee", "ranged", "caster") {
+			return fmt.Errorf("%sdpsCards.%s: invalid value", prefix, key)
+		}
+	}
+	if len(r.Roles) != len(prepRoleCards) {
+		return fmt.Errorf("%sroles: exactly %v are required", prefix, prepRoleCards)
+	}
+	for _, role := range prepRoleCards {
+		card, ok := r.Roles[role]
+		if !ok {
+			return fmt.Errorf("%sroles.%s is required", prefix, role)
+		}
+		if err := card.validate(prefix+"roles."+role+".", items, groups); err != nil {
+			return err
+		}
+	}
+	for spec, card := range r.Specs {
+		if !c.prepProfile(spec) {
+			return fmt.Errorf("%sspecs.%s: unknown spec", prefix, spec)
+		}
+		if err := card.validate(prefix+"specs."+spec+".", items, groups); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (card PrepCard) validate(prefix string, items map[int64]string, groups map[string]bool) error {
+	for _, pick := range []struct {
+		name, category string
+		p              PrepPick
+	}{{"flask", "flask", card.Flask}, {"elixir", "elixir", card.Elixir}, {"food", "food", card.Food}, {"weaponBuff", "weapon", card.WeaponBuff}} {
+		seen := map[int64]bool{}
+		for _, id := range pick.p.Only {
+			if items[id] != pick.category || seen[id] {
+				return fmt.Errorf("%s%s.only: unknown/duplicate %s item %d", prefix, pick.name, pick.category, id)
+			}
+			seen[id] = true
+		}
+	}
+	if !prepGroups(card.ElixirGroups, groups) {
+		return fmt.Errorf("%selixirGroups: invalid value", prefix)
+	}
+	return nil
+}
+
+func prepIDs(ids []int64) bool {
+	seen := map[int64]bool{}
+	for _, id := range ids {
+		if id <= 0 || id > prepMaxID || seen[id] {
+			return false
+		}
+		seen[id] = true
+	}
+	return true
+}
+
+func prepGroups(names []string, known map[string]bool) bool {
+	seen := map[string]bool{}
+	for _, g := range names {
+		if !known[g] || seen[g] {
+			return false
+		}
+		seen[g] = true
+	}
+	return true
+}
+
+func (c *Config) prepProfile(id string) bool {
+	for _, p := range c.Specs.Profiles {
+		if p.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+func clonePrepRules(r PrepRules) PrepRules {
+	r.Groups = slices.Clone(r.Groups)
+	r.Catalogue = slices.Clone(r.Catalogue)
+	for i := range r.Catalogue {
+		it := &r.Catalogue[i]
+		it.AuraIDs, it.TempEnchantIDs, it.Groups = slices.Clone(it.AuraIDs), slices.Clone(it.TempEnchantIDs), slices.Clone(it.Groups)
+	}
+	r.DPSCards = maps.Clone(r.DPSCards)
+	r.Roles, r.Specs = clonePrepCards(r.Roles), clonePrepCards(r.Specs)
+	return r
+}
+
+func clonePrepCards(in map[string]PrepCard) map[string]PrepCard {
+	out := maps.Clone(in)
+	for k, card := range out {
+		card.Flask.Only, card.Elixir.Only = slices.Clone(card.Flask.Only), slices.Clone(card.Elixir.Only)
+		card.Food.Only, card.WeaponBuff.Only = slices.Clone(card.Food.Only), slices.Clone(card.WeaponBuff.Only)
+		card.ElixirGroups = slices.Clone(card.ElixirGroups)
+		out[k] = card
+	}
+	return out
+}
+
+// PrepCheck is one player's pull against a card.
+type PrepCheck struct {
+	// Measured is false when no card applies, the card ticks nothing, there is
+	// no snapshot, the snapshot's aura list is empty, or nothing ticked could
+	// be read (a weapon buff with no readable main hand is left out).
+	Measured bool
+	Required []string // requirement names in card order: flask, elixir, elixir_group.<id>, food, weapon_buff
+	Missing  []string
+}
+
+// PrepCardFor returns the card for a player: the spec's own card, else the role's
+// (a dps role picks melee, ranged or caster from dpsCards by spec, then class).
+func (c *Config) PrepCardFor(spec, class, role string) (PrepCard, bool) {
+	r := c.readOnly().PrepRules
+	if card, ok := r.Specs[spec]; ok && spec != "" {
+		return card, true
+	}
+	name := ""
+	switch role {
+	case "tank", "healer":
+		name = role
+	case "dps":
+		if class == "" {
+			for _, p := range c.readOnly().Specs.Profiles {
+				if p.ID == spec {
+					class = p.ClassName
+				}
+			}
+		}
+		if spec != "" && r.DPSCards[spec] != "" {
+			name = r.DPSCards[spec]
+		} else if class != "" {
+			name = r.DPSCards[class]
+		}
+	}
+	card, ok := r.Roles[name]
+	return card, ok && name != ""
+}
+
+// Ticked reports whether the card requires anything.
+func (card PrepCard) Ticked() bool {
+	return card.Flask.Required || card.Elixir.Required || len(card.ElixirGroups) > 0 || card.Food.Required || card.WeaponBuff.Required
+}
+
+// CheckPrep reads one player's pull snapshot (and the auras applied on him
+// during the fight) against a card. The second value of the main hand's
+// enchant triple is read as its temporary enchant: an inference from logs,
+// not a documented field.
+func (c *Config) CheckPrep(card PrepCard, snapshot model.Combatant, applied []int64) PrepCheck {
+	r := c.readOnly().PrepRules
+	if len(snapshot.Auras) == 0 {
+		return PrepCheck{}
+	}
+	have := map[int64]bool{}
+	for _, a := range snapshot.Auras {
+		have[a.SpellID] = true
+	}
+	for _, id := range applied {
+		have[id] = true
+	}
+	present := func(it PrepItem) bool {
+		for _, id := range it.AuraIDs {
+			if have[id] {
+				return true
+			}
+		}
+		return false
+	}
+	matches := func(category string, only []int64, ok func(PrepItem) bool) bool {
+		for _, it := range r.Catalogue {
+			if it.Retired || it.Category != category || len(only) > 0 && !slices.Contains(only, it.ItemID) {
+				continue
+			}
+			if ok(it) {
+				return true
+			}
+		}
+		return false
+	}
+	var out PrepCheck
+	add := func(name string, met bool) {
+		out.Required = append(out.Required, name)
+		if !met {
+			out.Missing = append(out.Missing, name)
+		}
+	}
+	if card.Flask.Required {
+		add("flask", matches("flask", card.Flask.Only, present))
+	}
+	if card.Elixir.Required {
+		add("elixir", matches("elixir", card.Elixir.Only, present))
+	}
+	groups := slices.Clone(card.ElixirGroups)
+	sort.Strings(groups)
+	for _, g := range groups {
+		add("elixir_group."+g, matches("elixir", nil, func(it PrepItem) bool { return slices.Contains(it.Groups, g) && present(it) }))
+	}
+	if card.Food.Required {
+		add("food", matches("food", card.Food.Only, present))
+	}
+	if card.WeaponBuff.Required && len(snapshot.Gear) == combatantGearEntries && snapshot.Gear[mainHandPosition].ItemID != 0 {
+		if _, temp, ok := snapshot.Gear[mainHandPosition].Enchants(); ok {
+			add("weapon_buff", temp != 0 && weaponBuffCounts(r.Catalogue, card.WeaponBuff.Only, temp))
+		}
+	}
+	// A card with nothing ticked, or only an unreadable weapon buff, measures nothing.
+	out.Measured = len(out.Required) > 0
+	if !out.Measured {
+		return PrepCheck{}
+	}
+	return out
+}
+
+// mainHandPosition is the main hand's place in the COMBATANT_INFO gear list.
+const mainHandPosition = 15
+
+// weaponBuffCounts: with no list, any temporary enchant counts (class imbues and
+// poisons are not catalogue items) unless only retired items carry that id;
+// with a list, only the listed items' ids count.
+func weaponBuffCounts(catalogue []PrepItem, only []int64, temp int64) bool {
+	listed, retired := false, false
+	for _, it := range catalogue {
+		if it.Category != "weapon" || !slices.Contains(it.TempEnchantIDs, temp) {
+			continue
+		}
+		if len(only) > 0 && !slices.Contains(only, it.ItemID) {
+			continue
+		}
+		if it.Retired {
+			retired = true
+		} else {
+			listed = true
+		}
+	}
+	if len(only) > 0 {
+		return listed
+	}
+	return listed || !retired
+}

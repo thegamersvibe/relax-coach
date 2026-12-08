@@ -520,8 +520,9 @@ measure names (and therefore the complete suffixes for both key families) are:
 | Preparation | `measured.used` | `points_tenths.used` |
 | Preparation | `measured.enchants` | `points_tenths.enchants` |
 
-Utility has no scored measure; its raw counts remain available. `avoidable` and
-`used` are always unavailable in phase one, so their points keys are absent.
+Utility has no scored measure; its raw counts remain available. `avoidable` is
+always unavailable in phase one. `used` is unavailable unless the rules' cards
+tick a requirement; the shipped rules tick none, so its points key is absent.
 
 All additional raw count keys are listed here. Missing keys mean unavailable,
 not zero. Reserved part metadata is **not** hidden in these maps.
@@ -529,6 +530,7 @@ not zero. Reserved part metadata is **not** hidden in these maps.
 | Keys | Meaning |
 |---|---|
 | `enchant_slots_checked`, `enchant_slots_missing`, `enchant_missing.<slot>` | Scoring 1.7.0, preparation part. From the player's first gear snapshot in the fight: worn slots that `enchants.json` requires an enchant on, how many have none, and one key with value 1 per such slot (`enchant_missing.head`). Written only when the check is measured. With no gear snapshot, an unknown gear-list layout or an unreadable enchant field the check is unmeasured and all of these are absent; it is never a zero. An empty slot is not required. These are count keys, not a new object, because the first site reader refuses unknown keys but takes any integer count. |
+| `prep_items_required`, `prep_items_met`, `prep_items_missing`, `prep_missing.<item>` | Preparation part, written only when `used` is measured: the requirements the player's card ticks that could be read at the pull, how many were met, how many were not, and one key with value 1 per unmet one (`prep_missing.flask`, `prep_missing.elixir`, `prep_missing.elixir_group.<group>`, `prep_missing.food`, `prep_missing.weapon_buff`). Integer count keys for the same reason as the enchant keys. |
 | `boss_damage`, `alive_ms` | Effective boss damage (hostile creature damage in trash), and time alive in milliseconds. Divide for the exact output rate. |
 | `active_ms` | Union duration, clipped to alive intervals; divide by `alive_ms` for active share. |
 | `baseline_players` | Eligible same-role peer count; also the healer equal-share divisor. |

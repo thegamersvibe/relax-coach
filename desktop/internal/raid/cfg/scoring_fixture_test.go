@@ -67,7 +67,7 @@ var scoringFixture = sync.OnceValues(func() (map[string][]byte, error) {
 		"support.json": c.Support, "encounters-candidate.json": c.Candidates,
 		"encounters-enabled.json": c.Encounters, "consumables.json": c.Consumables,
 		"realm-labels.json": c.Realms, "instances.json": c.Instances, "talent-nodes.json": c.TalentNodes, "class-spells.json": c.ClassSpells,
-		"enchants.json": c.Enchants,
+		"enchants.json": c.Enchants, "prep-rules.json": c.PrepRules,
 	}
 	files := map[string][]byte{}
 	for name, doc := range docs {

@@ -119,5 +119,6 @@ func (c *Config) clone() Config {
 	out.Instances.Instances = slices.Clone(out.Instances.Instances)
 	out.Enchants.EnchantableSlots = slices.Clone(out.Enchants.EnchantableSlots)
 	out.Enchants.KnownEnchants = slices.Clone(out.Enchants.KnownEnchants)
+	out.PrepRules = clonePrepRules(out.PrepRules)
 	return out
 }
