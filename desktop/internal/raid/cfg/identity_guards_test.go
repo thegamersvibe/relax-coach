@@ -6,6 +6,7 @@ import (
 )
 
 func TestUnknownTalentClassWithMatchingCatalogueRefused(t *testing.T) {
+	t.Parallel()
 	dir := copyData(t)
 	change(t, dir, "talent-nodes.json", func(d map[string]any) { d["trees"].(map[string]any)["1117"].(map[string]any)["class"] = "UNKNOWN" })
 	change(t, dir, "spec-ids.json", func(d map[string]any) {
@@ -28,6 +29,7 @@ func TestUnknownTalentClassWithMatchingCatalogueRefused(t *testing.T) {
 }
 
 func TestIdentityConfigGuards(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, file string
 		edit       func(map[string]any)

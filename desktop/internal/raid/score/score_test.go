@@ -5,12 +5,19 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 	mt "github.com/thegamersvibe/relax-coach/desktop/internal/raid/model/modeltest"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
+	"sync"
 	"testing"
 )
 
+// Parse the unchanged shipped rules once per test binary; every caller still
+// owns a detached Snapshot, so test-local edits cannot leak into another case.
+var loadShippedRules = sync.OnceValues(func() (*cfg.Config, error) {
+	return cfg.Load("../../../../rules/raid")
+})
+
 func config(t *testing.T) cfg.Config {
 	t.Helper()
-	c, err := cfg.Load("../../../../rules/raid")
+	c, err := loadShippedRules()
 	if err != nil {
 		t.Fatal(err)
 	}

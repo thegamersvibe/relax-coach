@@ -96,6 +96,7 @@ func copyScoringData(t *testing.T) string {
 }
 
 func TestScoringFixture(t *testing.T) {
+	t.Parallel()
 	full := load(t, seedDir).Snapshot()
 	dir := copyScoringData(t)
 	small := load(t, dir).Snapshot()

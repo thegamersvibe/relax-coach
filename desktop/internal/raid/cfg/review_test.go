@@ -16,6 +16,7 @@ func refusedField(t *testing.T, dir, file, field string) {
 }
 
 func TestSelectorNPCIdentity(t *testing.T) {
+	t.Parallel()
 	for _, invalid := range []int64{0, -1} {
 		s := cfg.CreatureSelector{ID: invalid}
 		if s.Matches(invalid) {
@@ -63,6 +64,7 @@ func TestSelectorNPCIdentity(t *testing.T) {
 }
 
 func TestDuplicateBossNPC(t *testing.T) {
+	t.Parallel()
 	dir := copyValidationData(t)
 	change(t, dir, "encounters-enabled.json", func(d map[string]any) {
 		units := d["encounters"].([]any)[0].(map[string]any)["boss_units"].([]any)

@@ -114,15 +114,14 @@ func fightParts(in Input, doc document, p publishedFight, f model.Fight, roster 
 			}
 		}
 	}
-	// Totals stop at the boss death line on a kill (rules.go); the retained
-	// tail after it still feeds deaths and the span.
-	end := measuredEnd(f)
+	// Damage totals stop at the boss death line on a kill (rules.go); healing
+	// and absorbs stop when combat ends (score.HealingCreditEndMs), the same
+	// end the score credits. The retained tail after them still feeds deaths
+	// and the span.
+	end, healEnd := measuredEnd(f), score.HealingCreditEndMs(f)
 	for i, e := range f.Events {
-		if i > end {
-			break
-		}
 		if e.Kind == model.Absorb {
-			if absorbs != nil {
+			if absorbs != nil && e.TimeMs <= healEnd {
 				// An absorb outside the usable fight clock (e.g. an opening
 				// line logged just before the encounter start) is skipped:
 				// counted, never credited, never a refusal of the fight.
@@ -149,8 +148,11 @@ func fightParts(in Input, doc document, p publishedFight, f model.Fight, roster 
 		}
 		k := 0
 		if e.Kind == model.Heal {
+			if e.TimeMs > healEnd {
+				continue
+			}
 			k = 1
-		} else if e.Kind != model.Damage || e.Stream == model.SwingSource {
+		} else if e.Kind != model.Damage || e.Stream == model.SwingSource || i > end {
 			continue
 		}
 		amount := effective(e)

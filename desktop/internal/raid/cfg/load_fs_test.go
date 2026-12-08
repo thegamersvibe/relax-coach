@@ -28,6 +28,7 @@ func mapConfig(t *testing.T) fstest.MapFS {
 }
 
 func TestLoadFSMapAndDir(t *testing.T) {
+	t.Parallel()
 	want := load(t, seedDir).Snapshot()
 	for _, files := range []fs.FS{mapConfig(t), os.DirFS(seedDir)} {
 		got, err := cfg.LoadFS(files)
@@ -41,6 +42,7 @@ func TestLoadFSMapAndDir(t *testing.T) {
 }
 
 func TestLoadFSReadError(t *testing.T) {
+	t.Parallel()
 	for _, name := range dataFiles {
 		t.Run(name, func(t *testing.T) {
 			files := mapConfig(t)
@@ -54,6 +56,7 @@ func TestLoadFSReadError(t *testing.T) {
 }
 
 func TestLoadFSDecodeAndValidation(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, old, replacement string }{
 		{"unknown key", `"weights":`, `"unexpected":0,"weights":`},
 		{"invalid range", `"tail_ms": 2500`, `"tail_ms": -1`},
@@ -76,6 +79,7 @@ func TestLoadFSDecodeAndValidation(t *testing.T) {
 }
 
 func TestLoadFSReloadAndOwnership(t *testing.T) {
+	t.Parallel()
 	files := mapConfig(t)
 	before, err := cfg.LoadFS(files)
 	if err != nil {

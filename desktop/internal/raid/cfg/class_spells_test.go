@@ -9,6 +9,7 @@ import (
 )
 
 func TestClassSpellsValidation(t *testing.T) {
+	t.Parallel()
 	const row = `{"id":71,"class":"WARRIOR","source":"synthetic public spell data"}`
 	for _, tc := range []struct{ name, rows string }{
 		{"unknown class", strings.Replace(row, "WARRIOR", "UNKNOWN", 1)},

@@ -24,6 +24,7 @@ func scoringObject(t *testing.T, value any) map[string]any {
 }
 
 func TestEnergyGCDDecode(t *testing.T) {
+	t.Parallel()
 	for _, value := range []any{1000, nil} {
 		t.Run("explicit_"+nameValue(value), func(t *testing.T) {
 			dir := copyValidationData(t)
@@ -49,6 +50,7 @@ func TestEnergyGCDDecode(t *testing.T) {
 }
 
 func TestEnergyGCDRange(t *testing.T) {
+	t.Parallel()
 	for _, value := range []any{-1, 0, uint64(math.MaxInt64) + 1, 1.5, "1000"} {
 		t.Run("reject_"+nameValue(value), func(t *testing.T) {
 			dir := copyValidationData(t)
@@ -69,6 +71,7 @@ func TestEnergyGCDRange(t *testing.T) {
 }
 
 func TestEnergyGCDSnapshotCopies(t *testing.T) {
+	t.Parallel()
 	c := load(t, seedDir)
 	if c.Scoring.GCDEnergyMs == nil || *c.Scoring.GCDEnergyMs != 1000 {
 		t.Fatal("seed must supply the energy GCD")
@@ -85,6 +88,7 @@ func TestEnergyGCDSnapshotCopies(t *testing.T) {
 }
 
 func TestProvisionalCoverageDecode(t *testing.T) {
+	t.Parallel()
 	t.Run("explicit_value", func(t *testing.T) {
 		dir := copyValidationData(t)
 		change(t, dir, "scoring.json", func(d map[string]any) {
@@ -118,6 +122,7 @@ func TestProvisionalCoverageDecode(t *testing.T) {
 }
 
 func TestProvisionalCoverageRange(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		provisional, minimum float64
 		valid                bool
@@ -151,6 +156,7 @@ func TestProvisionalCoverageRange(t *testing.T) {
 }
 
 func TestRaidOneScoringSeed(t *testing.T) {
+	t.Parallel()
 	s := load(t, seedDir).Scoring
 	got := scoringObject(t, s)
 	for key, want := range map[string]any{

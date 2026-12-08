@@ -36,6 +36,7 @@ func refused(t *testing.T, dir, file string) error {
 }
 
 func TestRejectUnknownKeys(t *testing.T) {
+	t.Parallel()
 	for _, file := range dataFiles {
 		t.Run(file, func(t *testing.T) {
 			dir := copyValidationData(t)
@@ -67,6 +68,7 @@ func TestRejectUnknownKeys(t *testing.T) {
 }
 
 func TestRejectVersions(t *testing.T) {
+	t.Parallel()
 	for _, file := range dataFiles {
 		unsupported := 2
 		if file == "scoring.json" {
@@ -103,6 +105,7 @@ func TestRejectVersions(t *testing.T) {
 }
 
 func TestRejectJSONShape(t *testing.T) {
+	t.Parallel()
 	for _, edit := range []func(map[string]any){
 		func(d map[string]any) { delete(d, "fights") },
 		func(d map[string]any) { delete(d["fights"].(map[string]any), "tail_ms") },
@@ -146,6 +149,7 @@ func TestRejectJSONShape(t *testing.T) {
 }
 
 func TestRejectCaseFoldedAliases(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		file string
 		edit func(map[string]any)
@@ -163,6 +167,7 @@ func TestRejectCaseFoldedAliases(t *testing.T) {
 }
 
 func TestMissingFileNoPartialConfig(t *testing.T) {
+	t.Parallel()
 	for _, file := range dataFiles {
 		t.Run(file, func(t *testing.T) {
 			dir := copyValidationData(t)
