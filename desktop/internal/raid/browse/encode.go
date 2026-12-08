@@ -145,6 +145,7 @@ func encode(in Input, bounds budgets, extras ...registeredExtra) (Pack, error) {
 	runs, wholeNight := beginExtras(night, extras)
 	out := Pack{Manifest: Manifest{FormatVersion: 2, Revision: doc.ContentHash, Fights: []FightDigest{}, Extras: []ExtraDigest{}}, Parts: []Part{{}}}
 	summaries := []any{}
+	fightTimes := map[int]int64{} // summary index -> optional fightTimeMs (reader gate)
 	var size any
 	jsonTotal, gzipTotal := 0, 0
 	for _, f := range doc.Fights {
@@ -180,6 +181,11 @@ func encode(in Input, bounds budgets, extras ...registeredExtra) (Pack, error) {
 		}
 		if err := validateWire("fight", slice); err != nil {
 			return Pack{}, err
+		}
+		if version == 2 && in.IncludeFightTime {
+			if t := wireFightTimeMs(original); t != nil {
+				fightTimes[len(summaries)] = *t
+			}
 		}
 		if version == 2 && in.IncludeSpecs {
 			if err := appendFightSpecs(slice, doc, f.ID, roster); err != nil {
@@ -235,6 +241,9 @@ func encode(in Input, bounds budgets, extras ...registeredExtra) (Pack, error) {
 		if err := appendNightSpecs(b, doc, roster); err != nil {
 			return Pack{}, err
 		}
+	}
+	if err := appendFightTimes(summaries, fightTimes); err != nil {
+		return Pack{}, err
 	}
 	if in.IncludeCoverageDetail {
 		if err := appendCoverageDetail(b, in.Result.Scores, roster); err != nil {
