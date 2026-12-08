@@ -39,8 +39,9 @@ var writerReadinessGates = []writerGate{
 		name: "IncludeSpecs",
 		set:  func(in *Input) { in.IncludeSpecs, in.Result.IncludeSpecs = true, true },
 		adds: []string{"browse.players[].specs", "fight.players[].baselineEntries", "fight.players[].outputBaseline", "fight.players[].spec"},
-		// No production switch: the desktop pack builder never sets IncludeSpecs.
-		production: func() bool { return false },
+		// The desktop pack and night writers set it from result.SpecsReaderReady.
+		production: func() bool { return result.SpecsReaderReady },
+		shipped:    true,
 	},
 	{
 		name: "IncludeFightTime",
