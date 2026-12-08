@@ -170,7 +170,7 @@ const siteFieldNotEmitted = "not emitted by the writer"
 // or siteFieldNotEmitted. The mirror comparison skips exactly these site
 // fields; every other site field must match the encoder.
 var siteFieldsBeyondMirror = map[string]string{
-	"browse.fights[].fightTimeMs":     siteFieldNotEmitted, // site #27
+	"browse.fights[].fightTimeMs":     "IncludeFightTime",  // site #27
 	"browse.players[].roleVaries":     siteFieldNotEmitted, // site #22
 	"browse.players[].specs":          "IncludeSpecs",      // site #22
 	"fight.players[].spec":            "IncludeSpecs",      // site #22

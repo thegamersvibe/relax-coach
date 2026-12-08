@@ -12,6 +12,7 @@ import (
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/result"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
 )
 
 // writerGate is one reader-readiness gate of the writer. set turns it on the
@@ -42,10 +43,25 @@ var writerReadinessGates = []writerGate{
 		production: func() bool { return false },
 	},
 	{
+		name: "IncludeFightTime",
+		set:  func(in *Input) { in.IncludeFightTime = true },
+		adds: []string{"browse.fights[].fightTimeMs"},
+		// No production switch: the desktop pack builder never sets IncludeFightTime.
+		production: func() bool { return false },
+	},
+	{
 		name:       "IncludeCoverageDetail",
 		set:        func(in *Input) { in.IncludeCoverageDetail, in.Result.IncludeCoverageDetail = true, true },
 		adds:       []string{"browse.players[].excludedParts", "browse.players[].unrankedReason"},
 		production: func() bool { return result.CoverageDetailReady },
+		shipped:    true,
+	},
+	{
+		name: "IncludeAbsorbs",
+		set:  func(in *Input) { in.IncludeAbsorbs = true },
+		adds: []string{"fight.players[].abilities.absorbs", "fight.players[].absorbs", "fight.skippedAbsorbs", "fight.unattributedAbsorbs"},
+		// The desktop pack builder sets it from score.AbsorbsReaderReady.
+		production: func() bool { return score.AbsorbsReaderReady },
 	},
 }
 
@@ -89,10 +105,10 @@ var siteCorpusMemo *siteCorpus // set only after a complete walk
 
 // siteEmittedCorpus walks every committed synthetic golden/fixture pack and
 // fresh writer output (sample, R10, an external-baseline night, a multi-spec
-// night and 64 randomized seeds) under every siteCorpusConfigs entry, and
+// night, a kill with a boss death line and 64 randomized seeds) under every siteCorpusConfigs entry, and
 // returns each emitted key path, rooted at its file kind (manifest, browse,
-// fight). Format 2 encodes every input; format 1 all but the seeds (they carry
-// tail deaths, which format 1 refuses).
+// fight). Format 2 encodes every input; format 1 all but the seeds and the kill
+// (they carry tail deaths, which format 1 refuses).
 func siteEmittedCorpus(t *testing.T) *siteCorpus {
 	t.Helper()
 	if siteCorpusMemo != nil {
@@ -145,7 +161,10 @@ func siteEmittedCorpus(t *testing.T) *siteCorpus {
 		in      Input
 		format1 bool
 	}
-	inputs := []corpusInput{{"sample", sample(t), true}, {"r10", goldenInput(t), true}, {"external-baseline", externalBaselineInput(t), true}, {"multi-spec", multiSpecInput(t), true}}
+	// A kill with a retained boss death line is the only source of
+	// browse.fights[].fightTimeMs; it carries a tail death, which format 1 refuses.
+	kill, _ := killInput(t, 18000, 1)
+	inputs := []corpusInput{{"sample", sample(t), true}, {"r10", goldenInput(t), true}, {"external-baseline", externalBaselineInput(t), true}, {"multi-spec", multiSpecInput(t), true}, {"fight-time-kill", kill, false}}
 	for seed := int64(1); seed <= 64; seed++ {
 		inputs = append(inputs, corpusInput{fmt.Sprintf("seed-%d", seed), randomSchemaInput(t, seed), false})
 	}

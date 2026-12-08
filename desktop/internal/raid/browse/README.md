@@ -230,8 +230,8 @@ The site's browse and fight readers ignore unknown keys, so a misspelt or
 undeclared key there would be dropped without an error. The app fails closed
 instead: `TestSiteSchemaKnowsEveryEmittedKey` walks every key path in the
 committed `testdata/r10` and `testdata/schema-packs` packs and in fresh writer
-output (sample, R10, an external-baseline night, a multi-spec night and 64
-randomized seeds), and fails on any path the pinned snapshot does not know. The
+output (sample, R10, an external-baseline night, a multi-spec night, a kill
+with a boss death line and 64 randomized seeds), and fails on any path the pinned snapshot does not know. The
 upload manifest and the night file stay strict on the site: their unknown keys
 always fail and cannot be declared. Extra parts are not key-checked here: the
 snapshot holds only their count projections, not their wire shape. The snapshot
@@ -240,11 +240,11 @@ and the declaration file are required; either missing fails the package.
 Keys behind a reader-readiness gate are appended after `validateWire`, so
 `schema.json` never carries them. The walked corpus therefore encodes every
 input with gates off, with each gate on and with all gates on, in format 2, and
-every input but the seeds in format 1 too (the seeds carry tail deaths, which
-format 1 refuses); gate-on format-2 output is also value-checked against the
-snapshot. `writerReadinessGates` lists every gate (`IncludeSpecs`,
-`IncludeCoverageDetail`, each with its `result.Input` night flag) and exactly
-the key paths it adds. The package fails if a gate adds no key or
+every input but the seeds and the kill in format 1 too (they carry tail deaths,
+which format 1 refuses); gate-on format-2 output is also value-checked against the
+snapshot. `writerReadinessGates` lists every gate (`IncludeSpecs` and
+`IncludeCoverageDetail`, each with its `result.Input` night flag,
+`IncludeFightTime` and `IncludeAbsorbs`) and exactly the key paths it adds. The package fails if a gate adds no key or
 other keys than its row records (`TestReadinessGatesAddWalkedKeys`), if an
 `Include*` switch of `browse.Input` or `result.Input` has no row
 (`TestEveryReadinessGateIsWalked`), or if a production switch such as
