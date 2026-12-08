@@ -470,10 +470,17 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_preparation.go",
-    "old": "{\"used\", nil}",
+    "old": "{\"used\", used(f, playerID, role, counts, c)}",
     "new": "{\"used\", integer(100)}",
     "killed_by": "TestCorrectedCoverageTable",
     "rule": "used unmeasurable"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_preparation.go",
+    "old": "{\"used\", used(f, playerID, role, counts, c)}",
+    "new": "{\"used\", nil}",
+    "killed_by": "TestUsedEveryRequirementMet",
+    "rule": "used measured from the pull's auras"
   },
   {
     "file": "desktop/internal/raid/score/measure_preparation.go",
