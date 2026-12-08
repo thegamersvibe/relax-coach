@@ -258,3 +258,59 @@ func TestMixedSnapshotNightShiftsThroughCoverageWeighting(t *testing.T) {
 	}
 	t.Fatal("player not scored")
 }
+
+// The card that decides whether "used" is asked is the spec's own, as in the
+// measure itself: an Arms tank's card ticks nothing although the tank card
+// does, so his "used" keeps its weight (50 of 75); a Fury healer's card ticks
+// a flask although the healer card does not, so his leaves (50 of 50).
+func TestUsedRequiredReadsTheSpecCard(t *testing.T) {
+	c := usedConfig(t, usedRules())
+	for _, tc := range []struct {
+		role, spec string
+		coverage   int
+	}{{"tank", "WARRIOR.arms", 66}, {"healer", "WARRIOR.fury", 100}} {
+		f := fixture(tc.role, tc.role)
+		a, b := f.Players[0].ID, f.Players[1].ID
+		f.Classes = map[string]string{a: "WARRIOR", b: "WARRIOR"}
+		f.Specs = map[string]string{a: tc.spec, b: tc.spec}
+		x, y := twins(t, c, f)
+		for _, n := range []model.NightScore{x, y} {
+			if p := part(t, n, "preparation"); p.Coverage != tc.coverage || p.Evidence.Counts["measured.used"] != 0 {
+				t.Errorf("%s as %s: preparation coverage %d measured.used %d, want %d and 0", tc.spec, tc.role, p.Coverage, p.Evidence.Counts["measured.used"], tc.coverage)
+			}
+		}
+	}
+}
+
+// Each absent measure takes its own weight out: with "used" at 30 and
+// enchants at 20, a ticked card without a snapshot leaves stock and bag gear
+// as 50 of 50.
+func TestAbsentUsedTakesItsOwnWeight(t *testing.T) {
+	c := usedConfig(t, usedRules())
+	c.Scoring.MeasureWeights["preparation"] = map[string]float64{"stock": 25, "bag_gear": 25, "used": 30, "enchants": 20}
+	f := fixture("tank", "tank")
+	a, b := f.Players[0].ID, f.Players[1].ID
+	f.Classes = map[string]string{a: "WARRIOR", b: "WARRIOR"}
+	x, y := twins(t, c, f)
+	for _, n := range []model.NightScore{x, y} {
+		if p := part(t, n, "preparation"); p.Coverage != 100 || p.Evidence.Counts["measured.used"] != 0 || p.Evidence.Counts["measured.enchants"] != 0 {
+			t.Errorf("%s: preparation coverage %d, counts %v, want 100 with used and enchants unmeasured", n.PlayerID, p.Coverage, p.Evidence.Counts)
+		}
+	}
+}
+
+// Rules that name no enchantable slot leave enchants unconfigured: there is
+// nothing the log could have held, so the measure keeps its weight (stock and
+// bag gear are 50 of 100) whether or not the player has a snapshot.
+func TestNoEnchantableSlotKeepsTheEnchantsWeight(t *testing.T) {
+	c := config(t)
+	c.Enchants.EnchantableSlots = nil
+	f := fixture("healer", "healer")
+	f.Combatants = []model.Combatant{worn(f.Players[0].ID)}
+	x, y := twins(t, c, f)
+	for _, n := range []model.NightScore{x, y} {
+		if p := part(t, n, "preparation"); p.Coverage != 50 || p.Evidence.Counts["measured.enchants"] != 0 {
+			t.Errorf("%s: preparation coverage %d measured.enchants %d, want 50 and 0", n.PlayerID, p.Coverage, p.Evidence.Counts["measured.enchants"])
+		}
+	}
+}

@@ -23,13 +23,14 @@ func preparation(f model.Fight, playerID, role string, reports []model.PrepRepor
 // (only that share of the part's role weight is available). Points are
 // unchanged. A measure the rules leave unconfigured keeps its weight, as any
 // unconfigured measure in a built part does: both without a
-// missing_prep_item penalty, and "used" when the player's card ticks nothing.
+// missing_prep_item penalty, enchants when the rules name no enchantable slot,
+// and "used" when the player's card ticks nothing.
 func withoutAbsent(p partResult, usedRequired bool, c cfg.Config) partResult {
 	if _, ok := c.Scoring.CountPenalties["missing_prep_item"]; !ok {
 		return p
 	}
 	absent := integer(0)
-	if p.Evidence.Counts["measured.enchants"] == 0 {
+	if len(c.Enchants.EnchantableSlots) > 0 && p.Evidence.Counts["measured.enchants"] == 0 {
 		absent = add(absent, decimal(c.Scoring.MeasureWeights["preparation"]["enchants"]))
 	}
 	if usedRequired && p.Evidence.Counts["measured.used"] == 0 {

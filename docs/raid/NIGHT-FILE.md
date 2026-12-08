@@ -497,7 +497,8 @@ unchanged; only coverage moves. A night score can still shift: the night
 weights each fight by its coverage, so in a night that mixes fights with and
 without a gear snapshot the fights that no longer lose coverage count for
 more. With no `missing_prep_item` penalty in the
-rules the measure is unconfigured and keeps its weight. Stock, bag gear and
+rules, or no enchantable slot named in them, the measure is unconfigured and
+keeps its weight. Stock, bag gear and
 used keep theirs when unmeasured. No eligible report lowers coverage
 in the same way as no report; it does not invent a zero preparation score.
 

@@ -1848,14 +1848,14 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_preparation.go",
-    "old": "if p.Evidence.Counts[\"measured.enchants\"] == 0 {",
+    "old": "if len(c.Enchants.EnchantableSlots) > 0 && p.Evidence.Counts[\"measured.enchants\"] == 0 {",
     "new": "if false {",
     "killed_by": "TestUnreadableEnchantsCostNoCoverage",
     "rule": "unreadable enchants cost no coverage"
   },
   {
     "file": "desktop/internal/raid/score/measure_preparation.go",
-    "old": "if p.Evidence.Counts[\"measured.enchants\"] == 0 {",
+    "old": "if len(c.Enchants.EnchantableSlots) > 0 && p.Evidence.Counts[\"measured.enchants\"] == 0 {",
     "new": "if true {",
     "killed_by": "TestUnmeasuredEnchantsLeaveTheFightDenominator",
     "rule": "measured enchants keep their weight"
@@ -1943,5 +1943,26 @@
     "new": "w := mul(decimal(weights[p.Name]), div(p.coverage, integer(100)))",
     "killed_by": "TestUnmeasuredEnchantsLeaveTheFightDenominator",
     "rule": "measured weight uses the part's share"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_preparation.go",
+    "old": "len(c.Enchants.EnchantableSlots) > 0 && p.Evidence",
+    "new": "p.Evidence",
+    "killed_by": "TestNoEnchantableSlotKeepsTheEnchantsWeight",
+    "rule": "rules naming no enchantable slot keep the enchants weight"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_preparation.go",
+    "old": "c.PrepCardFor(f.Specs[playerID], f.Classes[playerID], role)\n\treturn ok",
+    "new": "c.PrepCardFor(\"\", \"\", role)\n\treturn ok",
+    "killed_by": "TestUsedRequiredReadsTheSpecCard",
+    "rule": "the spec's own card decides whether used is asked"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_preparation.go",
+    "old": "decimal(c.Scoring.MeasureWeights[\"preparation\"][\"used\"]))",
+    "new": "decimal(c.Scoring.MeasureWeights[\"preparation\"][\"enchants\"]))",
+    "killed_by": "TestAbsentUsedTakesItsOwnWeight",
+    "rule": "an absent used measure takes its own weight out"
   }
 ]
