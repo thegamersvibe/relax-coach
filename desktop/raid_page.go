@@ -175,7 +175,7 @@ func (b *raidPageBuilder) page(run fights.Run, parsed logfmt.ParseReport, office
 	p.TalentRejectedSnapshots = run.TalentRejectedSnapshots
 	p.ClassDisagreements = fights.ResolveRunClasses(run.Fights, b.classCasts, b.identityParams)
 	p.Parsed, p.Title, p.Date, p.Logger = parsed, fmt.Sprintf("Unlisted instance %d", run.InstanceID), time.UnixMilli(run.StartMs).UTC().Format("2 Jan 2006"), run.Logger.Name
-	p.Duration, p.ConfigVersion, p.LogStatus = (time.Duration(run.EndMs-run.StartMs) * time.Millisecond).String(), c.Scoring.Version, "complete"
+	p.Duration, p.ConfigVersion, p.LogStatus = (time.Duration(run.EndMs-run.StartMs) * time.Millisecond).String(), c.ConfigVersion(), "complete"
 	roster := (result.Input{Kind: run.Kind, Fights: run.Fights, Roster: run.Roster}).NightRoster()
 	p.Dungeon, p.Players = run.Kind == model.RunDungeon, len(roster)
 	if run.Kind == model.RunRaid {
@@ -308,7 +308,7 @@ func (b *raidPageBuilder) resultInput(run fights.Run) result.Input {
 	if run.InstanceID != 0 {
 		instance = model.Some(run.InstanceID)
 	}
-	return result.Input{IncludeSpecs: result.SpecsReaderReady, IncludeCoverageDetail: result.CoverageDetailReady, Kind: run.Kind, ConfigVersion: b.c.Scoring.Version, Build: run.Build, InstanceID: instance, Partial: run.Partial, Fights: b.encodeFights(run.Fights), Roster: run.Roster, Loggers: loggers, Scores: b.night.Result(), Deaths: b.deaths, Wipes: b.nightWipes, Source: run.Source, InstanceName: run.InstanceName, OffsetH: run.OffsetH}
+	return result.Input{IncludeSpecs: result.SpecsReaderReady, IncludeCoverageDetail: result.CoverageDetailReady, Kind: run.Kind, ConfigVersion: b.c.ConfigVersion(), Build: run.Build, InstanceID: instance, Partial: run.Partial, Fights: b.encodeFights(run.Fights), Roster: run.Roster, Loggers: loggers, Scores: b.night.Result(), Deaths: b.deaths, Wipes: b.nightWipes, Source: run.Source, InstanceName: run.InstanceName, OffsetH: run.OffsetH}
 }
 
 // encodeFights gives each fight its own clock offset for the night file. A

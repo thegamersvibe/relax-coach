@@ -456,5 +456,53 @@
     "new": "\t\tif true {\n\t\t\trow.UnrankedReason = \"\"",
     "killed_by": "TestRaidPageDungeonCardHasNoUnrankedLine",
     "rule": "a raid card keeps its Unranked line"
+  },
+  {
+    "file": "desktop/raid_page.go",
+    "old": "c.ConfigVersion(), \"complete\"",
+    "new": "c.Scoring.Version, \"complete\"",
+    "killed_by": "TestRaidPageRecordsTheRulesSource"
+  },
+  {
+    "file": "desktop/raid_page.go",
+    "old": "ConfigVersion: b.c.ConfigVersion(), Build",
+    "new": "ConfigVersion: b.c.Scoring.Version, Build",
+    "killed_by": "TestRaidPageRecordsTheRulesSource"
+  },
+  {
+    "file": "desktop/hosted_rules.go",
+    "old": "if err := raidrules.ClearHostedRules(dir); err != nil {",
+    "new": "if err := error(nil); err != nil {",
+    "killed_by": "TestHostedRulesNoRulesClearsTheCache"
+  },
+  {
+    "file": "desktop/hosted_rules.go",
+    "old": "\t\t\treturn refusedRules(reply.Body)",
+    "new": "\t\t\treturn \"\"",
+    "killed_by": "TestHostedRulesRefusedDownloadKeepsTheCache"
+  },
+  {
+    "file": "desktop/hosted_rules.go",
+    "old": "err == nil && n <= 1<<53-1 {",
+    "new": "err == nil {",
+    "killed_by": "TestHostedRulesRefusedStatusShowsOnlyARevision"
+  },
+  {
+    "file": "desktop/hosted_rules.go",
+    "old": "\tcase reply.NotModified:\n\t\treturn \"\"\n\t}",
+    "new": "\t}",
+    "killed_by": "TestHostedRulesValidDownloadIsCachedThenConditional"
+  },
+  {
+    "file": "desktop/native_bridge.go",
+    "old": "return startupStatusLine()",
+    "new": "return startupBaselineStatus",
+    "killed_by": "TestStartupStatusLineJoinsBaselineAndRules"
+  },
+  {
+    "file": "desktop/main.go",
+    "old": "\t\trulesDone()\n\t}",
+    "new": "\t}",
+    "killed_by": "TestHostedRulesFetchOnlyInWindowModeBeforeRulesLoad"
   }
 ]

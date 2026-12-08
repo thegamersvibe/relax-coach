@@ -1,0 +1,284 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/logfmt"
+	"github.com/thegamersvibe/relax-coach/desktop/raidrules"
+)
+
+// The site's shared golden raid rules document (synthetic, revision 3).
+func rulesFixture(t *testing.T) []byte {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("internal", "raid", "cfg", "testdata", "hosted-rules", "raid-prep-rules-v1.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func rulesRevision(t *testing.T, revision string) []byte {
+	t.Helper()
+	return bytes.Replace(rulesFixture(t), []byte(`"revision": 3`), []byte(`"revision": `+revision), 1)
+}
+
+func rulesCacheBytes(t *testing.T, dir string) []byte {
+	t.Helper()
+	b, _ := os.ReadFile(filepath.Join(dir, "raid-prep-rules.json"))
+	return b
+}
+
+func goodRulesCache(t *testing.T) (string, []byte) {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "raid-rules")
+	b := rulesFixture(t)
+	if _, err := raidrules.StoreHostedRules(dir, b); err != nil {
+		t.Fatal(err)
+	}
+	return dir, b
+}
+
+func TestHostedRulesValidDownloadIsCachedThenConditional(t *testing.T) {
+	body := rulesFixture(t)
+	site := newHostedSite(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/companion/raid-rules" {
+			t.Errorf("path %s", r.URL.Path)
+		}
+		serveSnapshot(body, hostedTag(body))(w, r)
+	})
+	dir := filepath.Join(t.TempDir(), "raid-rules")
+	c := hostedClient(t, site.URL, true)
+	if status := refreshHostedRules(context.Background(), c, dir, time.Second); status != "" {
+		t.Fatalf("status %q", status)
+	}
+	if !bytes.Equal(rulesCacheBytes(t, dir), body) {
+		t.Fatal("valid download not cached")
+	}
+	if status := refreshHostedRules(context.Background(), c, dir, time.Second); status != "" {
+		t.Fatalf("status %q", status)
+	}
+	if matches, _ := site.seen(); len(matches) != 2 || matches[0] != "" || matches[1] != hostedTag(body) {
+		t.Fatalf("If-None-Match %q", matches)
+	}
+}
+
+// Owner ruling: 404 no_rules means nothing is saved, so the built-in files
+// score; a cached document is removed, never kept as a default.
+func TestHostedRulesNoRulesClearsTheCache(t *testing.T) {
+	logs := captureLog(t)
+	dir, _ := goodRulesCache(t)
+	site := newHostedSite(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = io.WriteString(w, `{"error":"no_rules"}`)
+	})
+	if status := refreshHostedRules(context.Background(), hostedClient(t, site.URL, true), dir, time.Second); status != "" {
+		t.Fatalf("status %q", status)
+	}
+	if rulesCacheBytes(t, dir) != nil {
+		t.Fatal("cache kept after no_rules")
+	}
+	if !strings.Contains(logs.String(), "hosted raid rules: none saved on the site; the built-in rules score") {
+		t.Fatalf("log %q", logs.String())
+	}
+	assertNoSecrets(t, site.URL, logs.String())
+}
+
+// A download the reader or the app's loader refuses keeps the cache and gives
+// one status line naming the revision when it has the revision shape.
+func TestHostedRulesRefusedDownloadKeepsTheCache(t *testing.T) {
+	for name, tc := range map[string]struct {
+		body []byte
+		want string
+	}{
+		"site refusal": {bytes.Replace(rulesRevision(t, "4"), []byte(`"schema": 1`), []byte(`"schema": 2`), 1), "raid rules revision 4 refused"},
+		"app refusal": {bytes.Replace(rulesRevision(t, "5"), []byte(`"flask": { "required": true, "only": [900101] }`), []byte(`"flask": { "required": true, "only": [900103] }`), 1),
+			"raid rules revision 5 refused"},
+		"revision not a positive integer": {bytes.Replace(rulesRevision(t, "0"), []byte(`"schema": 1`), []byte(`"schema": 2`), 1), "raid rules (unknown revision) refused"},
+		"not JSON":                        {[]byte("<html>"), "raid rules (unknown revision) refused"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			logs := captureLog(t)
+			dir, good := goodRulesCache(t)
+			site := newHostedSite(t, serveSnapshot(tc.body, hostedTag(tc.body)))
+			status := refreshHostedRules(context.Background(), hostedClient(t, site.URL, true), dir, time.Second)
+			if status != tc.want || !bytes.Equal(rulesCacheBytes(t, dir), good) {
+				t.Fatalf("status %q; cache kept=%v", status, bytes.Equal(rulesCacheBytes(t, dir), good))
+			}
+			assertNoSecrets(t, site.URL, logs.String(), status)
+		})
+	}
+	// A body the transport refuses (its tag names other bytes) is unknown.
+	dir, good := goodRulesCache(t)
+	site := newHostedSite(t, serveSnapshot(rulesFixture(t), hostedTag([]byte("{}"))))
+	if status := refreshHostedRules(context.Background(), hostedClient(t, site.URL, true), dir, time.Second); status != "raid rules (unknown revision) refused" || !bytes.Equal(rulesCacheBytes(t, dir), good) {
+		t.Fatalf("transport refusal: %q", status)
+	}
+}
+
+// Every other answer keeps the cache quietly (one log line), a 401 included,
+// and never unlinks the app.
+func TestHostedRulesQuietOutcomesKeepTheCacheAndTheLink(t *testing.T) {
+	for _, tc := range []struct {
+		name, media, body, log string
+		status                 int
+	}{
+		{"server error", "application/json", `{"error":"server_error"}`, "(server_error 500)", 500},
+		{"not member", "application/json", `{"error":"not_member"}`, "(not_member 403)", 403},
+		{"revoked", "application/json", `{"error":"revoked"}`, "(revoked 401)", 401},
+		{"html 404", "text/html", `<html>missing</html>`, "(unexpected_response 404)", 404},
+		{"other 404", "application/json", `{"error":"not_found"}`, "(not_found 404)", 404},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			logs := captureLog(t)
+			dir, good := goodRulesCache(t)
+			site := newHostedSite(t, func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", tc.media)
+				w.WriteHeader(tc.status)
+				_, _ = io.WriteString(w, tc.body)
+			})
+			c := hostedClient(t, site.URL, true)
+			if status := refreshHostedRules(context.Background(), c, dir, time.Second); status != "" || !bytes.Equal(rulesCacheBytes(t, dir), good) {
+				t.Fatalf("status %q; cache kept=%v", status, bytes.Equal(rulesCacheBytes(t, dir), good))
+			}
+			if !c.Linked() {
+				t.Fatal("unlinked")
+			}
+			if !strings.Contains(logs.String(), "hosted raid rules: kept the cached copy "+tc.log) {
+				t.Fatalf("log %q", logs.String())
+			}
+			assertNoSecrets(t, site.URL, logs.String())
+		})
+	}
+}
+
+func TestHostedRulesOfflineHangingAndUnlinked(t *testing.T) {
+	captureLog(t)
+	dir, good := goodRulesCache(t)
+	offline := newHostedSite(t, func(http.ResponseWriter, *http.Request) {})
+	url := offline.URL
+	offline.Close()
+	if status := refreshHostedRules(context.Background(), hostedClient(t, url, true), dir, time.Second); status != "" || !bytes.Equal(rulesCacheBytes(t, dir), good) {
+		t.Fatalf("offline: %q", status)
+	}
+	release := make(chan struct{})
+	hanging := newHostedSite(t, func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	})
+	defer close(release)
+	start := time.Now()
+	if status := refreshHostedRules(context.Background(), hostedClient(t, hanging.URL, true), dir, 150*time.Millisecond); status != "" || time.Since(start) > 2*time.Second {
+		t.Fatalf("hanging: %q after %v", status, time.Since(start))
+	}
+	site := newHostedSite(t, serveSnapshot(rulesFixture(t), hostedTag(rulesFixture(t))))
+	if status := refreshHostedRules(context.Background(), hostedClient(t, site.URL, false), dir, time.Second); status != "" || site.hits.Load() != 0 {
+		t.Fatalf("unlinked: %q, %d requests", status, site.hits.Load())
+	}
+	if refreshHostedRules(context.Background(), nil, dir, time.Second) != "" {
+		t.Fatal("nil source")
+	}
+}
+
+func TestHostedRulesRefusedStatusShowsOnlyARevision(t *testing.T) {
+	captureLog(t)
+	for revision, want := range map[string]string{
+		`7`:                  "raid rules revision 7 refused",
+		`9007199254740991`:   "raid rules revision 9007199254740991 refused",
+		`0`:                  "raid rules (unknown revision) refused",
+		`-1`:                 "raid rules (unknown revision) refused",
+		`7.0`:                "raid rules (unknown revision) refused",
+		`"7"`:                "raid rules (unknown revision) refused",
+		`90071992547409910`:  "raid rules (unknown revision) refused",
+		`"7 open a link"`:    "raid rules (unknown revision) refused",
+		`null`:               "raid rules (unknown revision) refused",
+		`1e3`:                "raid rules (unknown revision) refused",
+		`"https://site.inv"`: "raid rules (unknown revision) refused",
+	} {
+		if got := refusedRules([]byte(`{"schema":1,"revision":` + revision + `}`)); got != want {
+			t.Errorf("revision %s: %q, want %q", revision, got, want)
+		}
+	}
+}
+
+// Both start-up lines share the guild upload status line.
+func TestStartupStatusLineJoinsBaselineAndRules(t *testing.T) {
+	baseline, rules := startupBaselineStatus, startupRulesStatus
+	t.Cleanup(func() { startupBaselineStatus, startupRulesStatus = baseline, rules })
+	for _, tc := range []struct{ baseline, rules, want string }{
+		{"", "", ""},
+		{"baseline 2026-12-08.1 refused", "", "baseline 2026-12-08.1 refused"},
+		{"", "raid rules revision 4 refused", "raid rules revision 4 refused"},
+		{"baseline 2026-12-08.1 refused", "raid rules revision 4 refused", "baseline 2026-12-08.1 refused; raid rules revision 4 refused"},
+	} {
+		startupBaselineStatus, startupRulesStatus = tc.baseline, tc.rules
+		if got := startupStatusLine(); got != tc.want {
+			t.Errorf("%q", got)
+		}
+	}
+	src, err := os.ReadFile("native_bridge.go")
+	if err != nil || !strings.Contains(string(src), "return startupStatusLine()") {
+		t.Fatal("the upload status line does not show the start-up lines")
+	}
+}
+
+// The rules refresh runs in window mode only, beside the baseline read, and
+// is finished before raid rules load.
+func TestHostedRulesFetchOnlyInWindowModeBeforeRulesLoad(t *testing.T) {
+	src, err := os.ReadFile("main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(src)
+	guard := strings.Index(text, "if !*once && !*headless && !*noOpen {\n\t\t// The site's shared snapshot")
+	start := strings.Index(text, "rulesDone := startHostedRulesRefresh()")
+	wait := strings.Index(text, "rulesDone()")
+	baseline := strings.Index(text, "refreshHostedBaselineAtStart()")
+	load := strings.Index(text, "_, _ = raidConfig()")
+	if guard < 0 || start < guard || baseline < start || wait < baseline || load < wait || strings.Count(text, "startHostedRulesRefresh()") != 1 {
+		t.Fatalf("rules refresh order: guard %d start %d baseline %d wait %d load %d", guard, start, baseline, wait, load)
+	}
+	if end := strings.Index(text[guard:], "\n\t}\n"); end < 0 || guard+end < wait {
+		t.Fatal("the rules refresh is not inside the window-mode guard")
+	}
+}
+
+// Owner ruling: the night records which rules scored it. The built-in files
+// keep the scoring version; officers' rules add +rules.<revision>.
+func TestRaidPageRecordsTheRulesSource(t *testing.T) {
+	builtIn := raidPrepConfig(t)
+	hosted, err := cfg.LoadHostedFS(os.DirFS(filepath.Join("..", "rules", "raid")), rulesFixture(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		c    cfg.Config
+		want string
+	}{{builtIn, builtIn.Scoring.Version}, {hosted.Snapshot(), builtIn.Scoring.Version + "+rules.3"}} {
+		p, err := buildRaidPage(raidPageFixture(), logfmt.ParseReport{}, nil, tc.c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var night struct {
+			ConfigVersion string `json:"configVersion"`
+		}
+		if err := json.Unmarshal(p.NightFile.Bytes, &night); err != nil {
+			t.Fatal(err)
+		}
+		if p.ConfigVersion != tc.want || night.ConfigVersion != tc.want {
+			t.Errorf("page %q night %q, want %q", p.ConfigVersion, night.ConfigVersion, tc.want)
+		}
+	}
+}
