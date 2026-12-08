@@ -56,6 +56,7 @@ func change(t *testing.T, dir, name string, edit func(map[string]any)) {
 }
 
 func TestLoadConfig(t *testing.T) {
+	t.Parallel()
 	c := load(t, seedDir)
 	s := c.Scoring
 	if s.Fights.PullGapMs != 10000 || s.Fights.TailMs != 2500 || s.Confidence.LowConfidenceFightMs != 45000 {
@@ -172,6 +173,7 @@ func reloadCase(t *testing.T, file string, edit func(map[string]any)) (sampleRes
 	return before, after
 }
 func TestReloadWeight(t *testing.T) {
+	t.Parallel()
 	b, a := reloadCase(t, "scoring.json", func(d map[string]any) {
 		w := d["weights"].(map[string]any)["dps"].(map[string]any)
 		w["output"] = 25
@@ -182,12 +184,14 @@ func TestReloadWeight(t *testing.T) {
 	}
 }
 func TestReloadThreshold(t *testing.T) {
+	t.Parallel()
 	b, a := reloadCase(t, "scoring.json", func(d map[string]any) { d["confidence"].(map[string]any)["min_coverage"] = .9 })
 	if !b.Ranked || a.Ranked || a.Score != b.Score {
 		t.Fatalf("before=%+v after=%+v", b, a)
 	}
 }
 func TestReloadProfile(t *testing.T) {
+	t.Parallel()
 	b, a := reloadCase(t, "specs.json", func(d map[string]any) {
 		for _, v := range d["profiles"].([]any) {
 			p := v.(map[string]any)
@@ -201,6 +205,7 @@ func TestReloadProfile(t *testing.T) {
 	}
 }
 func TestReloadEncounter(t *testing.T) {
+	t.Parallel()
 	b, a := reloadCase(t, "encounters-enabled.json", func(d map[string]any) {
 		d["encounters"] = []any{map[string]any{"id": 77, "name": "Synthetic boss", "source": "synthetic test evidence", "boss_units": []any{}, "mechanics": []any{}, "target_rule": map[string]any{"mode": "boss_and_units", "units": []any{map[string]any{"id": 78, "name": "Synthetic add", "source": "synthetic test evidence"}}}}}
 	})

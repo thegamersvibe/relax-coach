@@ -9,6 +9,7 @@ import (
 
 // Forever raids have no world buffs: the raid-buff list holds class buffs only.
 func TestRaidBuffSeedHasNoWorldBuffs(t *testing.T) {
+	t.Parallel()
 	b, err := os.ReadFile(filepath.Join(seedDir, "raid-buffs.json"))
 	if err != nil {
 		t.Fatal(err)

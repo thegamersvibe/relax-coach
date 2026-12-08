@@ -11,6 +11,7 @@ import (
 )
 
 func TestRejectInvalidUTF8(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ file, old, field string }{
 		{"support.json", "Provisional party", "effects["},
 		{"support.json", "Mana Spring Totem", ".spell.name"},
@@ -46,6 +47,7 @@ func TestRejectInvalidUTF8(t *testing.T) {
 }
 
 func TestTrailingJSON(t *testing.T) {
+	t.Parallel()
 	for _, tail := range []string{" {}", " []", " null", " garbage"} {
 		t.Run(tail, func(t *testing.T) {
 			dir := copyData(t)

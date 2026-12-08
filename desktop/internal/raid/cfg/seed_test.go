@@ -18,6 +18,7 @@ var dataFiles = []string{
 }
 
 func TestSeedFiles(t *testing.T) {
+	t.Parallel()
 	for _, name := range dataFiles {
 		t.Run(name, func(t *testing.T) {
 			b, err := os.ReadFile(filepath.Join(seedDir, name))
@@ -46,6 +47,7 @@ func TestSeedFiles(t *testing.T) {
 // Seeded boss-unit override (architect, from both real Stratholme logs): Balnazzar's boss unit is NPC 10812
 // on every line; 10813 is a guard from Classic data. The other Stratholme encounters need none.
 func TestSeedBalnazzarBossUnits(t *testing.T) {
+	t.Parallel()
 	c, err := cfg.Load(seedDir)
 	if err != nil {
 		t.Fatal(err)

@@ -9,6 +9,7 @@ import (
 )
 
 func TestUnverifiedCreditRefused(t *testing.T) {
+	t.Parallel()
 	dir := copyData(t)
 	change(t, dir, "support.json", func(d map[string]any) {
 		e := d["effects"].([]any)[0].(map[string]any)
@@ -20,6 +21,7 @@ func TestUnverifiedCreditRefused(t *testing.T) {
 }
 
 func TestSupportVerificationSeed(t *testing.T) {
+	t.Parallel()
 	c := load(t, seedDir)
 	for _, e := range c.Support.Effects {
 		b, err := json.Marshal(e)
@@ -45,6 +47,7 @@ func TestSupportVerificationSeed(t *testing.T) {
 }
 
 func TestStudySpellNames(t *testing.T) {
+	t.Parallel()
 	c := load(t, seedDir)
 	p, ok := c.Profile("SHAMAN.enhancement_tank")
 	if !ok {
@@ -78,6 +81,7 @@ func TestStudySpellNames(t *testing.T) {
 }
 
 func TestEnabledRegistryDocumentation(t *testing.T) {
+	t.Parallel()
 	b, err := os.ReadFile(filepath.Join(seedDir, "README.md"))
 	if err != nil {
 		t.Fatal(err)

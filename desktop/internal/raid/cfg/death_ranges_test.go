@@ -7,6 +7,7 @@ import (
 )
 
 func TestDeathPredicateRanges(t *testing.T) {
+	t.Parallel()
 	type edge struct {
 		v  any
 		ok bool
@@ -45,6 +46,7 @@ func TestDeathPredicateRanges(t *testing.T) {
 }
 
 func TestDeathPredicateCopies(t *testing.T) {
+	t.Parallel()
 	c := load(t, seedDir)
 	want := load(t, seedDir).Scoring.Death
 	snapshot := c.Snapshot()
