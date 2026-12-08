@@ -94,7 +94,7 @@ func TestPrepCutoffInclusiveAndLatest(t *testing.T) {
 				t.Run(fmt.Sprintf("offset_%d_fraction_%d_%s", offset, fraction, tc.name), func(t *testing.T) {
 					for order := 0; order < 2; order++ {
 						p := part(t, score.Score([]model.Fight{f}, nil, tc.reports, c)[0], "preparation")
-						if p.Tenths != model.Some(1000) || p.Coverage != 60 || p.Evidence.Counts["prep_stamped_s"] != tc.stamp || p.Evidence.Counts["fight_end_utc_s"] != end {
+						if p.Tenths != model.Some(1000) || p.Coverage != 66 || p.Evidence.Counts["prep_stamped_s"] != tc.stamp || p.Evidence.Counts["fight_end_utc_s"] != end {
 							t.Fatalf("latest at/before end %d: %+v", end, p)
 						}
 						for i, j := 0, len(tc.reports)-1; i < j; i, j = i+1, j-1 {

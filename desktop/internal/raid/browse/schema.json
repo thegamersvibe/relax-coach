@@ -1,4 +1,89 @@
 {
+  "aurasLimits": {
+    "kind": "object",
+    "fields": {
+      "spells": {
+        "kind": "integer",
+        "max": 2000
+      },
+      "enemies": {
+        "kind": "integer",
+        "max": 30
+      },
+      "players": {
+        "kind": "integer",
+        "max": 40
+      },
+      "playerAuras": {
+        "kind": "integer",
+        "max": 2000
+      },
+      "enemyAuras": {
+        "kind": "integer",
+        "max": 2000
+      },
+      "auraIntervals": {
+        "kind": "integer",
+        "max": 1000
+      },
+      "totalAuras": {
+        "kind": "integer",
+        "max": 8000
+      },
+      "totalIntervals": {
+        "kind": "integer",
+        "max": 20000
+      },
+      "consumables": {
+        "kind": "integer",
+        "max": 320
+      },
+      "raidBuffs": {
+        "kind": "integer",
+        "max": 64
+      },
+      "missing": {
+        "kind": "integer",
+        "max": 40
+      }
+    }
+  },
+  "gearLimits": {
+    "kind": "object",
+    "fields": {
+      "talents": {
+        "kind": "integer",
+        "max": 200
+      },
+      "gear": {
+        "kind": "integer",
+        "max": 40
+      },
+      "slots": {
+        "kind": "integer",
+        "max": 40
+      },
+      "itemId": {
+        "kind": "integer",
+        "max": 1000000
+      },
+      "itemLevel": {
+        "kind": "integer",
+        "max": 1000
+      }
+    }
+  },
+  "positionsLimits": {
+    "kind": "object",
+    "fields": {
+      "pets": { "kind": "integer", "max": 200 },
+      "bosses": { "kind": "integer", "max": 30 },
+      "enemies": { "kind": "integer", "max": 30 },
+      "deaths": { "kind": "integer", "max": 2000 },
+      "steps": { "kind": "integer", "min": 1, "max": 1048576 },
+      "points": { "kind": "integer", "max": 1048576 }
+    }
+  },
   "integer": {
     "kind": "integer"
   },
@@ -184,7 +269,8 @@
         "ref": "integer"
       },
       "deaths": {
-        "ref": "integer"
+        "kind": "integer",
+        "max": 500
       },
       "hasSlice": {
         "ref": "boolean"
@@ -609,7 +695,8 @@
         "kind": "array",
         "items": {
           "ref": "death"
-        }
+        },
+        "max": 500
       }
     }
   },

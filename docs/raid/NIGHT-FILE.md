@@ -38,6 +38,114 @@ its first use; `formatVersion` stays 1. They change neither admission nor scores
   `87`). Coverage is 0 to 1 with exactly two (`0.75`). Rounding is half away from zero, in integer
   arithmetic, so the same input gives the same bytes. Counts and times are integers.
 
+
+## Coverage exclusions and core guards (1.9.4)
+
+The approved W-SCORE item 1 ruling keeps `formatVersion` at 1. This is an
+additive contract amendment gated by `result.Input.IncludeCoverageDetail`,
+off by default. The shared production switch `result.CoverageDetailReady` is
+on from 1.9.4, after both strict site readers accepted the fields. That one
+constant drives the desktop night/browse and worker night writers together.
+Scoring and local cards are not gated; old readers receive only accepted keys.
+
+- A **non-core** part with zero configured measures is **not built**. Its entire
+  role weight leaves the coverage denominator. A configured measure that has
+  no usable evidence remains **not measured**, and its weight stays in the
+  denominator. One exception (scoring 1.7.0): the two measures read from the
+  player's gear snapshot, enchants and (when his card ticks something) used,
+  leave the denominator like a not-built part when the fight has no readable
+  snapshot of him, which every trash pull lacks; see Preparation.
+  An unconfigured individual measure inside a built part is not
+  excluded. Today utility is not built; preparation is built but may be not
+  measured. Neither state invents a zero score.
+- Coverage is measured role weight divided by the total weight of built/core
+  parts, less the share of preparation that the log cannot hold (see the
+  enchants and used measures below). Exact rational arithmetic reaches both thresholds before the displayed
+  hundredths are floored. Scored part values and their relative weighting are
+  unchanged. Configuring a utility measure automatically restores its role
+  weight, even if that newly configured measure cannot yet produce a score.
+- `scoring.json` has a required `core_parts` map: `dps: ["output"]`,
+  `healer: ["output"]`, `tank: ["mechanics"]`. The loader requires exactly the
+  known roles, nonempty lists of known part names, and no duplicate parts.
+  **Core parts cannot be not built.** A fight missing a core measure drops
+  out of the night's score (no weight, no points) but keeps its weight in the
+  night's coverage at zero coverage. Only a core
+  part unmeasured in every fight of the night role leaves the night unranked
+  with `core part not measured: <part>` (below). Activity and peer-relative
+  parts are not separately required; when absent they contribute neither
+  points nor measured weight.
+- The ranking role is the role held in the most boss fights, then the most
+  fights overall among tied roles. With no boss fights, use all fights. Counts
+  are not weighted by duration, outcome, coverage or score presence. A remaining
+  tie is unranked with `role varies`. Only fights matching this night role enter
+  its score, coverage and core/lone-tank guard; other roles keep per-fight
+  evidence but cannot dilute or block the night. Within that role, a fight
+  that measured parts but missed a core part drops out of the score (adds no
+  weight or points) when another fight measured that part: the night's score
+  comes from the core-measured fights alone, so a core-less fight never
+  carries or dominates it. When every boss fight of the role dropped out this
+  way (boss fights are counted, not weighed, so a dropped wipe at
+  `wipe_weight: 0` counts), the core-measured trash makes up the whole score
+  and the whole night table (the boss share is not
+  kept as missing evidence for the score, which is never dropped); a night
+  with no boss fight at all still keeps the boss share. The night's coverage
+  stays honest: the core-less fight keeps its weight there at zero coverage,
+  and ranking needs that coverage. For example a lone DPS whose output had no
+  peer in the boss keeps his trash pull's score, but his coverage is the
+  pull's trash share (about 0.04), so he is never ranked off one trash pull
+  (`coverage below ranking minimum`). When no fight of the role measured a
+  core part, the night keeps the score and coverage of every fight's measured
+  parts and is unranked with `core part not measured: <part>`.
+  Partial/unscored fights (nothing measured) keep their weight at zero
+  coverage in both.
+- **Lone tank (night level, raids only).** A player whose night role is tank
+  is a lone tank when no OTHER player whose night role is also tank tanked one
+  of the night's boss fights, that is, held the tank role in that boss fight,
+  acted in it and was alive in it. Trash pulls never count. A lone tank is
+  unranked with `no second tank to compare with`, even above the coverage
+  threshold. On a two-tank night that guard never unranks a tank, whether he
+  solo-tanked a trash pull or a boss. **The 0.60 coverage floor still
+  applies:** in a single-tanked boss his peer-relative parts (output,
+  activity) have no peer and are unmeasured, so that boss lowers his night
+  coverage, and below 0.60 he is unranked with `coverage below ranking
+  minimum`. Stock rules, two tanks and three DPS, no prep reports, the second
+  tank absent from the last boss: 5 bosses give 0.55 (unranked), 8 give 0.58
+  (unranked), 12 give 0.60 (ranked); with prep reports 5 bosses give 0.63
+  (ranked). Dungeons, trash-only and unknown runs never get the lone-tank
+  reason (one tank per dungeon by design); the run kind is the one
+  segmentation assigned, not a fight's own admission.
+- Reason order: `role varies`; then `not enough measured data` (no night
+  score); then a core part missing all night; then the lone-tank reason; then
+  `coverage below ranking minimum`. The officer page's night-by-part table
+  averages the same fights the score uses. It shows a part as not built only
+  when no counted fight measured it; a part not built in one fight shows the
+  value another fight measured.
+
+### Additive fields
+
+| Location | Optional field | Meaning |
+|---|---|---|
+| `players[name]` | `excludedParts: string[]` | Sorted unique union of that player's fight exclusions. |
+| `players[name].fights[id]` | `excludedParts: string[]` | Sorted unique part names excluded from this fight's denominator. |
+| `players[name].night` | `unrankedReason: string` | Name-free reason when the raid night is not ranked. |
+
+Part names are `output`, `activity`, `mechanics`, `utility`, `preparation`.
+Fields are omitted while the reader flag is off or their list/reason is empty. Parts themselves retain
+`null` for both unavailable and not-built values; `excludedParts` distinguishes
+those states without pretending a missing part has measured coverage.
+`unrankedReason` is `core part not measured: <part>`,
+`no second tank to compare with`, `role varies`, `coverage below ranking minimum`, or
+`not enough measured data`. Ranked rows have no reason. Both opted-in writers
+(night file and browse pack) refuse any other reason, and any reason on a
+ranked row, before publication. The new fields do not change the closed flags
+lists or admission.
+
+Display **not built: utility** (or the named excluded parts) beside the score,
+and **not measured** for a configured part with no usable evidence. The local
+card and evidence tables do this. The site's own card/trends require a separate
+projection/wording PR; do not infer exclusions for older stored files. Old
+files keep their old coverage and omissions until explicitly re-scored.
+
 ## Identity and revision
 
 A night file exists only when the night has at least one complete boss fight;
@@ -212,12 +320,17 @@ page cannot disagree.
 measured number, never `null`; nothing measurable is `0.00`.
 
 - Coverage at or above `confidence.min_coverage` (0.60): normal score and, in a
-  raid, a rank. A provisional *part* does not by itself exclude a normal night.
+  raid, a rank only if the core/solo-tank guards below also pass. A provisional
+  *part* does not by itself exclude a normal night.
 - At or above `confidence.provisional_min_coverage` (0.15), but below 0.60:
   `score` is set and `rank` is null. Show "provisional, NN% measured" separately
   from ranked players. These players do not consume a rank position.
 - Below 0.15, or with no scored fight: `score` and `rank` are null. A reader
-  recognises "not enough data" by `score` being null.
+  recognises "not enough data" by `score` being null. One exception: when a
+  fight lacking a core part drops out of the score (above), the score
+  threshold reads the core-measured fights, so such a night can keep its score
+  with a lower coverage (`rank` null, `coverage below ranking minimum` in a
+  raid).
 
 The same coverage thresholds apply to each fight, which has no rank. Scores
 are rounded half away from zero to the configured step inside `score`, not by
@@ -242,7 +355,7 @@ support-credit or readiness scoring is enabled by this phase-one scorer.
 
 | Field | Type | Required | Meaning |
 |---|---|---|---|
-| `specId` | string or null | yes | `<CLASS>.<spec>` for this fight: the class token as the game gives it, a dot, and the spec id from the spec list, e.g. `PALADIN.holy`. The 33 entries of the spec list are 33 distinct pairs (only 30 spec words are distinct: `protection`, `holy` and `restoration` occur under two classes). The same string names the profile file, `rules/raid/specs/PALADIN.holy.json`. `null` when the spec is unknown. |
+| `specId` | string or null | yes | `<CLASS>.<spec>` for this fight: the class token as the game gives it, a dot, and the spec id from the spec list, e.g. `PALADIN.holy`. The 28 entries of the spec list are 28 distinct pairs (only 25 spec words are distinct: `protection`, `holy` and `restoration` occur under two classes). The same string names the profile file, `rules/raid/specs/PALADIN.holy.json`. `null` when the spec is unknown. |
 | `role` | string or null | yes | `tank`, `healer` or `dps` in this fight. |
 | `score` | number or null | yes | Fight score: the weighted sum of the measurable parts for the role (REQ-SCO-01, 02). |
 | `coverage` | number | yes | Share of weight that was measurable; always a number (see "Not enough data"). |
@@ -353,23 +466,66 @@ end using the first event's east-of-UTC `OffsetH`; receipt stamps are not shifte
 For gear, choose the latest report stamped at or before that end (inclusive).
 A same-stamp tie chooses the larger sender clock, then the bytewise greatest
 full-report JSON as a stable key. Both chosen clocks are retained. There is no
-earliest-of-night fallback: without an eligible report preparation is wholly
-unmeasured, with no selected receipt clocks and no stock credit or gear charge.
+earliest-of-night fallback: without an eligible report the two report
+measures (stock, bag gear) are unmeasured, with no selected receipt clocks
+and no stock credit or gear charge. The enchants and used measures do not need a
+report: they read the player's first snapshot in the fight from the log. With
+the shipped rules, a readable snapshot and no report, preparation is the
+enchants score alone at a quarter of the part's coverage.
 This deliberately prefers a missed observation over a false claim about a raider.
-Stock (30) gives 50 points each for any readable report of potion/food stock
+Stock (25) gives 50 points each for any readable report of potion/food stock
 stamped at or before that end, not necessarily the chosen gear report. Flasks
-and elixirs are evidence only. Bag gear (30) starts at 100 and loses the
+and elixirs are evidence only. Bag gear (25) starts at 100 and loses the
 configured 25 per distinct better-item slot, skipping `NotScored` slots. Unchecked
 or unreadable gear is unmeasured; stock without an eligible readable report is
 unmeasured. Empty eligible readable bags are a measured zero stock, not missing
-data. Used consumables (40) are unmeasurable. No eligible report lowers coverage
+data. Used consumables (25) are unmeasured unless the rules' cards tick a
+requirement; the shipped rules tick none. Enchants (25) start at 100 and lose
+the same 25 per required slot that is empty or has no permanent enchant: an
+empty required slot counts as missing, exactly as an unenchanted item there. A slot's enchant
+field is readable only as `()` or `(permanent,temporary,0)`: plain decimal ids of
+at most six digits and a literal `0` last. Any other value in a required worn
+slot, a gear list that is not the 19-entry layout, or no snapshot leaves the
+enchants measure unmeasured, never zero. An unmeasured enchants measure also
+costs the player no coverage, because the log does not hold what it would
+need: its 25 leave the preparation denominator (stock and bag gear measured
+then give 50 of 75, shown as 66), and the same quarter of preparation's role
+weight leaves the fight's denominator (2.5 of a DPS's 10). The used measure
+follows the same rule when the player's card ticks a requirement and the
+snapshot is missing or lists no auras; with nothing ticked it is unconfigured
+and keeps its weight. Fight points are
+unchanged; only coverage moves. A night score can still shift: the night
+weights each fight by its coverage, so in a night that mixes fights with and
+without a gear snapshot the fights that no longer lose coverage count for
+more. With no `missing_prep_item` penalty in the
+rules, or no enchantable slot named in them, the measure is unconfigured and
+keeps its weight. Stock and bag gear keep theirs when unmeasured, and so does
+used when the player's card ticks nothing. A readable snapshot always measures
+enchants (and used, when the card ticks a requirement and the aura list is not
+empty), even with the required slots empty; only a missing or unreadable
+snapshot is excluded. The part's coverage is the measured weight over the
+weight left of the part's actual total, at most 100. No eligible report lowers coverage
 in the same way as no report; it does not invent a zero preparation score.
 
-The fixture-night coverage table (with / without readable stock and checked gear):
-DPS 0.80 / 0.74; two or more healers 0.70 / 0.64; lone healer 0.32 / 0.26;
-two or more tanks 0.53 / 0.47; lone tank 0.23 / 0.17. Measurable peer output and
-activity are prerequisites for the non-lone rows. All rows floor coverage; lone
-rows retain a provisional night score without a rank.
+The fixture-night coverage table under the 1.7.0 rules (one boss fight; with /
+without readable stock and checked gear; no gear snapshot in the log, so the
+enchants measure is unmeasured in both columns and out of the denominator).
+`TestCorrectedCoverageTable` computes
+every value and fails if this table differs:
+
+<!-- coverage-table:start -->
+| Night | With prep | Without prep |
+|---|---|---|
+| Two or more DPS | 0.90 | 0.84 |
+| Two or more healers | 0.89 | 0.82 |
+| Lone healer | 0.40 | 0.34 |
+| Two or more tanks | 0.72 | 0.65 |
+| Lone tank | 0.31 | 0.24 |
+<!-- coverage-table:end -->
+
+Measurable peer output and activity are prerequisites for the non-lone rows.
+All rows floor coverage. Rows at or above 0.60 rank; the lone rows retain a
+provisional night score without a rank.
 
 ## Evidence
 
@@ -397,21 +553,26 @@ measure names (and therefore the complete suffixes for both key families) are:
 | Preparation | `measured.stock` | `points_tenths.stock` |
 | Preparation | `measured.bag_gear` | `points_tenths.bag_gear` |
 | Preparation | `measured.used` | `points_tenths.used` |
+| Preparation | `measured.enchants` | `points_tenths.enchants` |
 
-Utility has no scored measure; its raw counts remain available. `avoidable` and
-`used` are always unavailable in phase one, so their points keys are absent.
+Utility has no scored measure; its raw counts remain available. `avoidable` is
+always unavailable in phase one. `used` is unavailable unless the rules' cards
+tick a requirement; the shipped rules tick none, so its points key is absent.
 
 All additional raw count keys are listed here. Missing keys mean unavailable,
 not zero. Reserved part metadata is **not** hidden in these maps.
 
 | Keys | Meaning |
 |---|---|
+| `enchant_slots_checked`, `enchant_slots_missing`, `enchant_missing.<slot>` | Scoring 1.7.0, preparation part. From the player's first gear snapshot in the fight: the slots that `enchants.json` requires an enchant on, how many are empty or have none, and one key with value 1 per such slot (`enchant_missing.head`). Written only when the check is measured. With no gear snapshot, an unknown gear-list layout or an unreadable enchant field the check is unmeasured and all of these are absent; it is never a zero. An empty required slot counts as missing. These are count keys, not a new object, because the first site reader refuses unknown keys but takes any integer count. |
+| `prep_items_required`, `prep_items_met`, `prep_items_missing`, `prep_missing.<item>` | Preparation part, written only when `used` is measured: the requirements the player's card ticks that could be read at the pull, how many were met, how many were not, and one key with value 1 per unmet one (`prep_missing.flask`, `prep_missing.elixir`, `prep_missing.elixir_group.<group>`, `prep_missing.food`, `prep_missing.weapon_buff`). Integer count keys for the same reason as the enchant keys. |
 | `boss_damage`, `alive_ms` | Effective boss damage (hostile creature damage in trash), and time alive in milliseconds. Divide for the exact output rate. |
 | `active_ms` | Union duration, clipped to alive intervals; divide by `alive_ms` for active share. |
 | `baseline_players` | Eligible same-role peer count; also the healer equal-share divisor. |
 | `baseline_damage_num`, `baseline_damage_den` | Exact reduced fraction for role-median damage per millisecond alive. May be recorded even when insufficient peers prevent measurement. |
 | `baseline_active_num`, `baseline_active_den` | Exact reduced fraction for the role-median active share. |
-| `low_health_effective`, `team_low_health_effective` | Player's low-health effective healing plus consumed absorbs, and the healers' total. |
+| `low_health_effective`, `team_low_health_effective` | Player's low-health effective healing plus consumed absorbs, and the healers' total. From scoring 1.7.0 only rows up to the end of combat count (the fight's `ENCOUNTER_END` line, else its own end); the tail after it counts nothing. |
+| `compared_absorbs_excluded` | External foreverlogs healer comparison only, and only once the absorb release switch (`score.AbsorbsReaderReady`) is on; absent before that: shield absorbs credited to this player as caster (pets folded) in the compared window, left **out** of `compared_total`; saturates at int64 maximum. |
 | `unhealed_deaths` | Unhealed deaths whose R6 `OwnerKind=healers` and `Owners` include this full logged name; controls the team half and output cap. |
 | `owned_deaths`, `unresolved_deaths` | Death charges owned by this player, and their unresolved deaths (evidence only). |
 | `death_severity_num`, `death_severity_den` | Exact reduced sum of death severity, each `1 - elapsed / (2 * duration)` with elapsed clipped to the fight. Multiply by configured `owned_death` penalty. |

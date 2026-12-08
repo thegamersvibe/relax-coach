@@ -18,7 +18,7 @@ func (e *trimDifference) Unwrap() error { return ErrTrimDifference }
 
 // Dictionary keys (player names, fight IDs, evidence labels) use sorted ordinal
 // positions. Unknown future fields still compare, but cannot leak into a log.
-const nightFields = " formatVersion kind nightId configVersion gameBuild raid instanceId name start timeMs offsetH partial loggers fights players assignments wipes id type encounterId durationMs outcome class flags night run deaths fightId cause confidence ownerKind owners suggestedCause firstDeath following player specId role score coverage parts output activity mechanics utility preparation rank baseline provisional evidence text counts atMs "
+const nightFields = " formatVersion kind nightId configVersion gameBuild raid instanceId name start timeMs offsetH partial loggers fights players assignments wipes id type encounterId durationMs outcome class flags night run deaths fightId cause confidence ownerKind owners suggestedCause firstDeath following player specId role score coverage parts output activity mechanics utility preparation rank baseline provisional evidence text counts atMs excludedParts unrankedReason "
 
 var fieldPathPattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]*(\[[0-9]+\])*(\.[A-Za-z][A-Za-z0-9]*(\[[0-9]+\])*)*$`)
 var fieldNamePattern = regexp.MustCompile(`[A-Za-z][A-Za-z0-9]*`)

@@ -21,17 +21,44 @@ import (
 type Params struct {
 	PullGapMs, TailMs, LowConfidenceFightMs int64
 	ReentryGapMs                            int64
-	TankMinBossSwingShare                   float64
-	TankMinTopRatio                         float64
-	HealerRequiresNotTank                   bool
-	HealerMinHealingDamageRatio             float64
-	HealerStrictlyGreater                   bool
-	BossUnitSelection                       string
-	InstanceKind                            func(instanceID, groupSize int64) (model.RunKind, bool)
-	DetailsFor                              func(model.Fight) bool // nil keeps index only; explicitly select fights for detail
-	BossUnits                               func(encounterID int64) []CreatureSelector
-	Profiles                                []SpecProfile
-	InferSpecs                              func(casts []model.Event, profiles []SpecProfile) map[string]string
+	// TankMinMeleeDamageShare is the raid runs' inclusive share of effective
+	// hostile melee damage. Other runs keep the landed-swing rule below.
+	TankMinMeleeDamageShare float64
+	// TankMinBossSwingShare and TankMinTopRatio are the non-raid runs' tank
+	// rule: at least this share of the landed swings and this fraction of the
+	// top taker's count.
+	TankMinBossSwingShare, TankMinTopRatio float64
+	// SpecFor returns a canonical spec id for this participant in this fight;
+	// nil or an empty result means unknown. Production wires TalentSpecFor.
+	SpecFor func(fight model.Fight, playerID string) string
+	// TankCapableSpecs is specs.json tank_capable: a known fight spec outside it
+	// is never a measured tank. Unknown spec leaves the melee share to decide.
+	TankCapableSpecs []string
+	// PrimaryTankSpecs comes from profiles whose first roles entry is tank; on
+	// trash it lets a measured tank keep tank over a non-tank night role.
+	PrimaryTankSpecs []string
+	// TankCapableClasses (classes with a tank_capable spec): on raid runs an
+	// unknown spec lets the melee share make a tank only for these classes; an
+	// unknown class never.
+	TankCapableClasses          []string
+	HealerRequiresNotTank       bool
+	HealerMinHealingDamageRatio float64
+	HealerStrictlyGreater       bool
+	BossUnitSelection           string
+	InstanceKind                func(instanceID, groupSize int64) (model.RunKind, bool)
+	DetailsFor                  func(model.Fight) bool // nil keeps index only; explicitly select fights for detail
+	BossUnits                   func(encounterID int64) []CreatureSelector
+	TalentNode                  func(int64) (tree, class, spec string, maxRanks int64, ok bool)
+	TalentMinPoints             int64
+	ClassSpell                  func(int64) string
+	PrepClass                   func(name string) string // pre-matched readable prep class; optional
+	Profiles                    []SpecProfile
+	InferSpecs                  func(casts []model.Event, profiles []SpecProfile) map[string]string
+	// PrepClassFor, when set, replaces PrepClass with the run's own prep class,
+	// asked once the run's fights (bounds, players, clock offsets) are final and
+	// before its classes settle measured roles and the night vote. Stream's
+	// detail pass reuses the index pass's answer. Optional.
+	PrepClassFor func(run Run) func(name string) string
 	// MaxFightBytes refuses a log when one fight spans more decoded log bytes;
 	// zero means no limit. It bounds the events one fight holds in memory.
 	MaxFightBytes int64
@@ -51,23 +78,28 @@ type Result struct {
 // Run is a segmentation result, not a night-score input. Conversion to the two
 // model types is checked by kind. Unknown runs remain visible but unscored.
 type Run struct {
-	Kind                   model.RunKind
-	InstanceID             int64
-	InstanceName           string // Name on the opening zone-change line; empty when absent.
-	Listed                 bool
-	NightID                string
-	StartMs, EndMs         int64
-	OffsetH                int8
-	Partial                bool
-	Logger                 model.Actor
-	Roster                 []model.Actor
-	Fights                 []model.Fight
-	Details                []Detail // same order as Fights; model intentionally unchanged
-	Build                  string
-	LogVersion             int64
-	Advanced               bool
-	Source                 model.Source
-	DuplicateEncounterEnds int64
+	nightRoles              map[string]string // frozen measured votes; not published in index mode
+	Kind                    model.RunKind
+	InstanceID              int64
+	InstanceName            string // Name on the opening zone-change line; empty when absent.
+	Listed                  bool
+	NightID                 string
+	StartMs, EndMs          int64
+	OffsetH                 int8
+	Partial                 bool
+	Logger                  model.Actor
+	Roster                  []model.Actor
+	Fights                  []model.Fight
+	Details                 []Detail // same order as Fights; model intentionally unchanged
+	Build                   string
+	LogVersion              int64
+	Advanced                bool
+	Source                  model.Source
+	DuplicateEncounterEnds  int64
+	ClassCasts              map[string][]string // complete run; distinct classes per Player GUID
+	ClassAmbiguousPlayers   int                 // participants with at least two cast classes
+	ClassDisagreements      int                 // local conflicts plus cross-fight talent contradictions
+	TalentRejectedSnapshots int                 // member talent snapshots rejected by identity validation
 }
 
 // Build consumes decoded events in file order. Wall time is used for windows,
@@ -125,7 +157,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		f.ObservedGroupSize = observedGroupSize(*f)
 		fact := collectFightFacts(*f)
 		owners := p.stream.owners(runs, actors)
-		owners.project(f, fact.touched, owners.resolved())
+		owners.project(f, fact.touched, owners.resolved(), fact.members)
 		selectBosses(f, p)
 		d := indexDetail(*f, p)
 		fact.selected = p.DetailsFor != nil && p.DetailsFor(*f)
@@ -136,9 +168,11 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			f.Events = nil
 			d.UnscoredReason = "detailNotSelected"
 		}
+		applyTalents(f, &d, p)
+		ResolveClasses(f, owners.classCasts(), owners.prepParams(p))
 		f.Offset, f.Len, f.Specs = d.Offset, d.Len, d.Specs
 		if fact.selected && p.stream.streaming() {
-			p.stream.emit(runs, len(r.Fights), *f)
+			p.stream.emit(runs, len(r.Fights), *f, d, p)
 			f.Events, d.Timelines = nil, nil // the caller consumed them
 		}
 		r.Fights = append(r.Fights, *f)
@@ -256,6 +290,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		}
 		lastMs = e.TimeMs
 		actors.observe(e)
+		actors.observeClass(e, p)
 		if start {
 			finish()
 		}
@@ -326,7 +361,7 @@ func validate(p Params) error {
 	if p.PullGapMs < 0 || p.TailMs < 0 || p.LowConfidenceFightMs < 0 || p.ReentryGapMs <= 0 || p.InstanceKind == nil || p.BossUnitSelection != "highest_max_health_damaged_creature" {
 		return errors.New("fights: invalid window, instance classifier or boss selection")
 	}
-	for _, ratio := range []float64{p.TankMinBossSwingShare, p.TankMinTopRatio} {
+	for _, ratio := range []float64{p.TankMinMeleeDamageShare, p.TankMinBossSwingShare, p.TankMinTopRatio} {
 		if math.IsNaN(ratio) || math.IsInf(ratio, 0) || ratio <= 0 || ratio > 1 {
 			return errors.New("fights: invalid tank ratio")
 		}

@@ -3,6 +3,7 @@ package fights
 import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -28,6 +29,21 @@ type actorIndex struct {
 	pets     map[string]bool
 	logger   model.Actor
 	advanced bool
+	classes  map[string]map[string]bool
+	// Nil outside raid nights. Streaming reuses the index pass's final proof.
+	nightMembers map[string]bool
+	// The run's Params.PrepClassFor answer, set at run end; nil before.
+	prepClass func(name string) string
+}
+
+// prepParams gives a fight's class resolution the run's prep class: the final
+// one when streaming (the index pass's), none before run end otherwise, where
+// finish resolves every fight's classes again with it.
+func (s *actorIndex) prepParams(p Params) Params {
+	if p.PrepClassFor != nil {
+		p.PrepClass = s.prepClass
+	}
+	return p
 }
 
 func newActorIndex() *actorIndex {
@@ -84,7 +100,9 @@ func (s *actorIndex) resolved() map[string]string {
 }
 
 type fightFacts struct {
+	roles        roleEvidence
 	touched      []string
+	members      map[string]bool // fight-local evidence, retained after events are released
 	selected     bool
 	bossEvidence []model.Event // distinct creature/source pairs and max HP only
 }
@@ -98,23 +116,52 @@ func collectFightFacts(f model.Fight) fightFacts {
 			}
 		}
 	}
-	return fightFacts{touched: keys(touched)}
+	return fightFacts{touched: keys(touched), roles: collectRoleEvidence(f.Events), members: observedMembers(f)}
 }
-func (s *actorIndex) project(f *model.Fight, touched []string, resolved map[string]string) {
+func (s *actorIndex) project(f *model.Fight, touched []string, resolved map[string]string, participants map[string]bool) {
 	f.Owners, f.Players, f.Unowned = map[string]string{}, nil, nil
-	participants := map[string]bool{}
-	for _, c := range f.Combatants {
-		if player(c.PlayerID) {
-			participants[c.PlayerID] = true
+	if s.nightMembers == nil {
+		// Outside raid nights (dungeons, trash-only runs, and the first
+		// projection before a run's kind is known) every combatant, touched
+		// player and resolved pet owner participates, as before night membership.
+		participants = map[string]bool{}
+		for _, c := range f.Combatants {
+			if player(c.PlayerID) {
+				participants[c.PlayerID] = true
+			}
+		}
+		for _, id := range touched {
+			if player(id) {
+				participants[id] = true
+			}
+			if owner := resolved[id]; owner != "" {
+				participants[owner] = true
+			}
+		}
+	} else {
+		// First prove membership across boss fights, then intersect it with
+		// this fight's snapshots, sightings and resolved pet owners.
+		present := map[string]bool{}
+		for id := range participants {
+			present[id] = true
+		}
+		for _, id := range touched {
+			present[id] = true
+			if owner := resolved[id]; owner != "" {
+				present[owner] = true
+			}
+		}
+		participants = map[string]bool{}
+		for id := range present {
+			if s.nightMembers[id] {
+				participants[id] = true
+			}
 		}
 	}
+	// In a raid night ownership is attribution only: an unqualified owner gets no row.
 	for _, id := range touched {
-		if player(id) {
-			participants[id] = true
-		}
 		if owner := resolved[id]; owner != "" {
 			f.Owners[id] = owner
-			participants[owner] = true
 		}
 		if s.pets[id] && resolved[id] == "" {
 			f.Unowned = append(f.Unowned, id)
@@ -133,15 +180,29 @@ func (s *actorIndex) project(f *model.Fight, touched []string, resolved map[stri
 func (s *actorIndex) finish(r *Run, facts []fightFacts, p Params) {
 	r.Logger, r.Advanced = s.logger, r.Advanced || s.advanced
 	resolved, roster := s.resolved(), map[string]bool{}
+	r.ClassCasts = s.classCasts()
+	if r.Kind == model.RunRaid {
+		s.nightMembers = map[string]bool{}
+		for i, f := range r.Fights {
+			if f.Boss {
+				for id := range facts[i].members {
+					s.nightMembers[id] = true
+				}
+			}
+		}
+	}
 	for i := range r.Fights {
 		f, fact, d := &r.Fights[i], facts[i], &r.Details[i]
 		f.RunInstanceID = r.InstanceID
-		old := f.Owners
-		s.project(f, fact.touched, resolved)
-		if !maps.Equal(old, f.Owners) {
+		old, oldPlayers, oldUnowned := f.Owners, f.Players, f.Unowned
+		s.project(f, fact.touched, resolved, fact.members)
+		// A late-identified unowned guardian changes only a detailed fight's
+		// melee evidence (makeDetail); index fights read f.Unowned at run end.
+		unownedMoved := fact.selected && !slices.Equal(oldUnowned, f.Unowned)
+		if unownedMoved || !maps.Equal(old, f.Owners) || !slices.EqualFunc(oldPlayers, f.Players, func(a, b model.Actor) bool { return a.ID == b.ID }) {
 			f.BossUnits = nil
 			if fact.selected && p.stream.streaming() {
-				// Stream projected this fight with the first pass's final owners.
+				// Stream projected with the first pass's final owners and members.
 				p.stream.fail(errChangedBetweenPasses)
 			} else if fact.selected {
 				selectBosses(f, p)
@@ -155,6 +216,8 @@ func (s *actorIndex) finish(r *Run, facts []fightFacts, p Params) {
 				f.Events = nil
 			}
 		}
+		r.TalentRejectedSnapshots += applyTalents(f, d, p)
+		f.Specs = d.Specs
 		for _, a := range f.Players {
 			roster[a.ID] = true
 		}
@@ -167,7 +230,18 @@ func (s *actorIndex) finish(r *Run, facts []fightFacts, p Params) {
 			d.UnscoredReason = "unknownInstance"
 		}
 	}
+	if p.PrepClassFor != nil {
+		s.prepClass = p.PrepClassFor(*r) // fights and their details are final here
+	}
+	r.ClassDisagreements = ResolveRunClasses(r.Fights, r.ClassCasts, s.prepParams(p))
+	for i := range r.Fights {
+		settleMeasuredRoles(r.Fights[i], r.Details[i], r.Kind, p) // kind and classes are final
+	}
+	finishNightRoles(r, facts, p)
 	for _, id := range keys(roster) {
+		if len(r.ClassCasts[id]) > 1 {
+			r.ClassAmbiguousPlayers++
+		}
 		a := s.actors[id]
 		a.ID = id
 		r.Roster = append(r.Roster, a)
@@ -221,10 +295,14 @@ func selectBosses(f *model.Fight, p Params) {
 	if !f.Boss {
 		return
 	}
+	participants := map[string]bool{}
+	for _, a := range f.Players {
+		participants[a.ID] = true
+	}
 	candidates := map[string]model.Actor{}
 	hp := map[string]int64{}
 	for _, e := range f.Events {
-		if e.Kind == model.Damage && creature(e.Dst.ID) && (player(e.Src.ID) || f.Owners[e.Src.ID] != "") {
+		if e.Kind == model.Damage && creature(e.Dst.ID) && (participants[e.Src.ID] || participants[f.Owners[e.Src.ID]]) {
 			candidates[e.Dst.ID] = e.Dst
 		}
 		if e.HPMax.Present && e.HPMax.V > hp[e.InfoUnit] {

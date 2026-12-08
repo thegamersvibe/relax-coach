@@ -2,6 +2,7 @@ package model_test
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -10,11 +11,11 @@ import (
 )
 
 // allSet reports every field of v that is still its zero value.
-func allSet(t *testing.T, v any) {
+func allSet(t *testing.T, v any, optional ...string) {
 	t.Helper()
 	rv := reflect.ValueOf(v)
 	for i := 0; i < rv.NumField(); i++ {
-		if rv.Field(i).IsZero() {
+		if rv.Field(i).IsZero() && !slices.Contains(optional, rv.Type().Field(i).Name) {
 			t.Errorf("%s.%s is not set by the builders", rv.Type().Name(), rv.Type().Field(i).Name)
 		}
 	}
@@ -36,7 +37,7 @@ func TestFightWithEveryNewField(t *testing.T) {
 		modeltest.At(900).Zone(329, "Ash Keep", 1).Build(),
 		modeltest.At(950).Info(combatant).Build(),
 		start,
-		modeltest.At(2000).Src(tank).Dst(boss).Spell(5, "Strike").Damage(100, -1).Build(),
+		modeltest.At(2000).Src(tank).Dst(boss).Spell(5, "Strike").Damage(100, -1).Sub(model.SubSpellDamage).Build(),
 		modeltest.At(2500).Src(boss).Dst(tank).Damage(30, -1).Landed().Build(),
 		modeltest.At(3000).Src(healer).Dst(tank).Spell(6, "Mend").Heal(80, 20).Build(),
 		modeltest.At(4000).Src(boss).Dst(tank).Miss("DODGE").Build(),
@@ -50,7 +51,7 @@ func TestFightWithEveryNewField(t *testing.T) {
 	}
 	f := modeltest.NewFight("f1", enc, events...).RunInstance(329).Partial().Players(tank, healer).Combatants(combatant).ObservedGroupSize(2).
 		Owner(pet, healer).Unowned("Pet-0-unknown").BossUnits(boss).Role(tank, "tank").Role(healer, "healer").
-		Spec(tank, "WARRIOR.protection").Class(tank, "WARRIOR").Class(healer, "PRIEST").Range().Build()
+		Spec(tank, "WARRIOR.protection").Class(tank, "WARRIOR").Class(healer, "PRIEST").TalentClass(tank, "WARRIOR").Range().Build()
 	allSet(t, f)
 	if !f.Boss || f.InstanceID != 329 || f.DifficultyID != 1 || f.DurationMs != model.Some(61000) || f.StartMs != 800 || f.EndMs != 62001 {
 		t.Errorf("fight from the encounter: %+v", f)
@@ -90,6 +91,9 @@ func TestFightWithEveryNewField(t *testing.T) {
 		ab.ExtraSpellID != model.Some(17) || ab.Amount != model.Some(250) || ab.SpellID != 0 {
 		t.Errorf("absorb: %+v", ab)
 	}
+	if f.TalentClasses[tank.ID] != "WARRIOR" || len(f.TalentClasses) != 1 {
+		t.Fatal("talent class provenance not carried by builder")
+	}
 	if f.Classes[tank.ID] != "WARRIOR" || f.Classes[healer.ID] != "PRIEST" || len(f.Classes) != 2 {
 		t.Errorf("classes: %v", f.Classes)
 	}
@@ -125,7 +129,7 @@ func TestFightWithEveryNewField(t *testing.T) {
 // Part's full field inventory pins names, types and order, including the three additive metadata fields.
 func TestPartFieldsPinned(t *testing.T) {
 	want := []string{"Name string", "Tenths model.Opt", "Evidence model.Evidence",
-		"Coverage int", "Provisional bool", "Baseline string"}
+		"Coverage int", "Provisional bool", "Baseline string", "BaselineEntries model.Opt", "NotBuilt bool"}
 	typ := reflect.TypeOf(model.Part{})
 	var got []string
 	for i := 0; i < typ.NumField(); i++ {
@@ -191,18 +195,24 @@ func TestResultTypesThroughBuilders(t *testing.T) {
 	if ev.Counts["hits"] != 3 || ev.AtMs[1] != 3400 || ev.Text != "Stood in fire 3 times." {
 		t.Errorf("evidence: %+v", ev)
 	}
-	part := modeltest.NewPart("output", 873, ev).Coverage(70).Provisional().Baseline("role").Build()
-	allSet(t, part)
+	part := modeltest.NewPart("output", 873, ev).Coverage(70).Provisional().Baseline("external:forever-logs:2026-01-02").BaselineEntries(15).Build()
+	allSet(t, part, "NotBuilt")
+	if part.NotBuilt {
+		t.Fatal("measured builder cannot mark a part not built")
+	}
 	if !reflect.DeepEqual(part.Evidence, ev) {
 		t.Errorf("part keeps the whole evidence: %+v", part.Evidence)
 	}
 	if part.Tenths != model.Some(873) || part.Name != "output" || modeltest.Unmeasured("utility").Tenths.Present ||
-		part.Coverage != 70 || !part.Provisional || part.Baseline != "role" {
+		part.Coverage != 70 || !part.Provisional || part.Baseline != "external:forever-logs:2026-01-02" || part.BaselineEntries != model.Some(15) {
 		t.Errorf("parts: %+v", part)
 	}
 	fs := modeltest.FightScore("f1", p, "dps").Score(912).Coverage(85).Parts(part, modeltest.Unmeasured("utility")).
 		Flags("partialFight").Build()
-	allSet(t, fs)
+	allSet(t, fs, "UnrankedReason")
+	if fs.UnrankedReason != "" {
+		t.Fatal("builder invented a rank guard")
+	}
 	if fs.PlayerID != p.ID || fs.Tenths != model.Some(912) || fs.Coverage != 85 || len(fs.Parts) != 2 || fs.Flags[0] != "partialFight" || fs.Role != "dps" {
 		t.Errorf("fight score: %+v", fs)
 	}
@@ -210,7 +220,10 @@ func TestResultTypesThroughBuilders(t *testing.T) {
 		t.Error("no Score means not enough data")
 	}
 	ns := modeltest.NightScore(p, "spec").Score(880).Coverage(90).Rank(1).Fights(fs).Build()
-	allSet(t, ns)
+	allSet(t, ns, "UnrankedReason")
+	if ns.UnrankedReason != "" {
+		t.Fatal("ranked builder invented an unranked reason")
+	}
 	if ns.Rank != model.Some(1) || ns.Baseline != "spec" || ns.Tenths != model.Some(880) || ns.Coverage != 90 || len(ns.Fights) != 1 {
 		t.Errorf("night score: %+v", ns)
 	}
@@ -266,7 +279,7 @@ func TestEvidenceBuilderStrict(t *testing.T) {
 }
 
 // Event fields with no builder: the decoder fills them, and tests that need them set them by hand.
-var handOnly = map[string]bool{"OffsetH": true, "Line": true, "Absorbed": true, "Crit": true,
+var handOnly = map[string]bool{"OffsetH": true, "Line": true, "Absorbed": true, "Crit": true, "Periodic": true, "School": true,
 	"HP": true, "HPMax": true, "InfoUnit": true, "X": true, "Y": true, "ExtraSpellID": true, "Raw": true}
 
 // Each builder sets exactly what it names (pins the builders other lanes rely on).

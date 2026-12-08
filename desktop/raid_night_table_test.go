@@ -60,6 +60,9 @@ func TestRaidPageNightTable(t *testing.T) {
 						value = points.FloatString(1)
 					}
 					want := fmt.Sprintf("<bdi>%s</bdi></td><td>%g%%</td><td>%s</td>", strings.ToUpper(part[:1])+part[1:], w, value)
+					if part == "utility" {
+						want = "<bdi>Utility</bdi></td><td>excluded</td><td>not built</td>"
+					}
 					if !strings.Contains(html, want) {
 						t.Fatalf("missing engine night row %s", want)
 					}
@@ -71,7 +74,8 @@ func TestRaidPageNightTable(t *testing.T) {
 
 func TestRaidPageNightNoScoredRole(t *testing.T) {
 	r := raidPageFixture()
-	r.Roster = []model.Actor{{ID: "unscored", Name: "Faye-PvP-EU"}}
+	r.Roster = []model.Actor{{ID: "Player-fixture-unscored", Name: "Faye-PvP-EU"}}
+	r.Fights[0].Players = r.Roster
 	p, err := buildRaidPage(r, logfmt.ParseReport{}, nil, raidPrepConfig(t))
 	if err != nil {
 		t.Fatal(err)

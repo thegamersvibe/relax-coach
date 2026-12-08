@@ -71,7 +71,7 @@ jobs:
   desktop-go:
     name: Desktop Go and UI
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -167,7 +167,9 @@ jobs:
       - name: Build a private guild archive (never upload or publish)
         run: python scripts/build_guild_bundle.py --exe dist/RelaxCoach.exe
       - name: Existing bundle contract tests
-        run: python -I -B test/test_guild_bundle.py
+        run: |
+          python -I -B test/test_guild_bundle.py
+          python -I -B test/test_private_raid_rules.py
       - name: Release gate selection and real current-bundle compatibility (fail closed)
         run: python -I -B test/test_release_gate.py
       - name: Rank save and bundle accepted by apps 1.8.0 and 1.8.1

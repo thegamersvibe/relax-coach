@@ -23,7 +23,7 @@ func fortyPlayerNight(t *testing.T) Input {
 	if err != nil {
 		t.Fatal(err)
 	}
-	in := Input{Result: result.Input{Kind: model.RunRaid, ConfigVersion: c.Scoring.Version, InstanceName: "Synthetic Practice Citadel", InstanceID: model.Some(99)}, Engine: "1.9.3", AdvancedLogging: true, DeathWindowMs: c.Scoring.Death.WindowMs}
+	in := Input{Config: *c, Result: result.Input{Kind: model.RunRaid, ConfigVersion: c.Scoring.Version, InstanceName: "Synthetic Practice Citadel", InstanceID: model.Some(99)}, Engine: "1.9.3", AdvancedLogging: true, DeathWindowMs: c.Scoring.Death.WindowMs}
 	for i := 0; i < 40; i++ {
 		in.Result.Roster = append(in.Result.Roster, mt.Player(fmt.Sprintf("Synthetic-%02d", i+1)))
 	}

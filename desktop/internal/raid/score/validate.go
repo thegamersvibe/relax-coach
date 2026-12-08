@@ -13,6 +13,9 @@ const tenthsPerPoint = 10
 // ValidatePart refuses missing or invalid metadata on a measured part. A file
 // writer must not turn a forgotten coverage/baseline into a valid-looking zero.
 func ValidatePart(p model.Part) error {
+	if p.NotBuilt && (p.Tenths.Present || p.Coverage != 0 || p.Provisional || p.Baseline != "") {
+		return fmt.Errorf("score: not-built part has measured metadata")
+	}
 	if !p.Tenths.Present {
 		return nil
 	}
@@ -31,7 +34,12 @@ func ValidatePart(p model.Part) error {
 	switch p.Baseline {
 	case "", "own", "guild", "role":
 	default:
-		return fmt.Errorf("score: unknown %s baseline", p.Name)
+		if p.Name != "output" || !model.IsForeverBaseline(p.Baseline) {
+			return fmt.Errorf("score: unknown %s baseline", p.Name)
+		}
+	}
+	if model.IsForeverBaseline(p.Baseline) != p.BaselineEntries.Present || p.BaselineEntries.Present && p.BaselineEntries.V < 1 {
+		return fmt.Errorf("score: invalid baseline entries")
 	}
 	if (p.Name == "output" || p.Name == "activity") && p.Baseline == "" {
 		return fmt.Errorf("score: measured %s requires a baseline", p.Name)
@@ -43,6 +51,9 @@ func ValidatePart(p model.Part) error {
 // it before returning; future writers may use the same guard before publication.
 func Validate(scores []model.NightScore) error {
 	for _, n := range scores {
+		if n.UnrankedReason != "" && !model.KnownUnrankedReason(n.UnrankedReason) {
+			return fmt.Errorf("score: unknown unranked reason")
+		}
 		for _, f := range n.Fights {
 			for _, p := range f.Parts {
 				if err := ValidatePart(p); err != nil {

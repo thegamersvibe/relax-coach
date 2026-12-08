@@ -5,12 +5,19 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 	mt "github.com/thegamersvibe/relax-coach/desktop/internal/raid/model/modeltest"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
+	"sync"
 	"testing"
 )
 
+// Parse the unchanged shipped rules once per test binary; every caller still
+// owns a detached Snapshot, so test-local edits cannot leak into another case.
+var loadShippedRules = sync.OnceValues(func() (*cfg.Config, error) {
+	return cfg.Load("../../../../rules/raid")
+})
+
 func config(t *testing.T) cfg.Config {
 	t.Helper()
-	c, err := cfg.Load("../../../../rules/raid")
+	c, err := loadShippedRules()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +57,7 @@ func TestLoneTankCoverage(t *testing.T) {
 	for _, tc := range []struct {
 		reports []model.PrepReport
 		cov     int
-	}{{nil, 17}, {[]model.PrepReport{stock(f.Players[0])}, 23}} {
+	}{{nil, 24}, {[]model.PrepReport{stock(f.Players[0])}, 31}} {
 		got := score.Score([]model.Fight{f}, nil, tc.reports, c)
 		if len(got) != 1 || got[0].Coverage != tc.cov || !got[0].Tenths.Present || got[0].Rank.Present {
 			t.Fatalf("want provisional %d got %+v", tc.cov, got)
@@ -65,8 +72,8 @@ func TestLoneTankCoverage(t *testing.T) {
 			t.Fatalf("prep %+v", p)
 		}
 	}
-	c.Scoring.Confidence.ProvisionalMinCoverage = .19
-	if got := score.Score([]model.Fight{f}, nil, nil, c)[0]; got.Tenths.Present || got.Coverage != 17 {
+	c.Scoring.Confidence.ProvisionalMinCoverage = .25
+	if got := score.Score([]model.Fight{f}, nil, nil, c)[0]; got.Tenths.Present || got.Coverage != 24 {
 		t.Fatalf("below threshold %+v", got)
 	}
 	f.Events = nil
@@ -90,7 +97,7 @@ func TestPrepSelectionAndMeasures(t *testing.T) {
 	reports := []model.PrepReport{late, early, middle}
 	got := part(t, score.Score([]model.Fight{f}, nil, reports, c)[0], "preparation")
 	counts := got.Evidence.Counts
-	if got.Coverage != 60 || got.Tenths != model.Some(875) || counts["points_tenths.bag_gear"] != 750 || counts["points_tenths.stock"] != 1000 || counts["measured.used"] != 0 || counts["prep_stamped_s"] != 160 || counts["prep_sender_clock_s"] != 22 || counts["better_gear_slots"] != 1 {
+	if got.Coverage != 66 || got.Tenths != model.Some(875) || counts["points_tenths.bag_gear"] != 750 || counts["points_tenths.stock"] != 1000 || counts["measured.used"] != 0 || counts["prep_stamped_s"] != 160 || counts["prep_sender_clock_s"] != 22 || counts["better_gear_slots"] != 1 {
 		t.Fatalf("prep %+v", got)
 	}
 	for i := range f.Events {
@@ -115,16 +122,16 @@ func TestPrepMarkersAndFlask(t *testing.T) {
 		cov         int
 		stock, gear bool
 	}{
-		{mt.Prep(p.Name, "", 60, 1, "").Gear().Consumable("flask", 9, 1).Build(), 60, true, true},
+		{mt.Prep(p.Name, "", 60, 1, "").Gear().Consumable("flask", 9, 1).Build(), 66, true, true},
 		{mt.Prep(p.Name, "", 60, 1, "").GearUnreadable().ConsumablesUnreadable().Build(), 0, false, false},
-		{mt.Prep(p.Name, "", 60, 1, "").Build(), 30, true, false},
-		{mt.Prep(p.Name, "", 60, 1, "").Gear().ConsumablesUnreadable().Build(), 30, false, true},
+		{mt.Prep(p.Name, "", 60, 1, "").Build(), 33, true, false},
+		{mt.Prep(p.Name, "", 60, 1, "").Gear().ConsumablesUnreadable().Build(), 33, false, true},
 	} {
 		got := part(t, score.Score([]model.Fight{f}, nil, []model.PrepReport{tc.report}, c)[0], "preparation")
 		if got.Coverage != tc.cov || (got.Evidence.Counts["measured.stock"] == 1) != tc.stock || (got.Evidence.Counts["measured.bag_gear"] == 1) != tc.gear {
 			t.Fatalf("markers %+v", got)
 		}
-		if tc.cov == 60 && (got.Tenths != model.Some(500) || got.Evidence.Counts["points_tenths.stock"] != 0 || got.Evidence.Counts["flask_count"] != 1) {
+		if tc.cov == 66 && (got.Tenths != model.Some(500) || got.Evidence.Counts["points_tenths.stock"] != 0 || got.Evidence.Counts["flask_count"] != 1) {
 			t.Fatalf("flask %+v", got)
 		}
 	}

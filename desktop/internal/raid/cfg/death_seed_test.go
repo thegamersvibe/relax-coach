@@ -6,9 +6,10 @@ import (
 )
 
 func TestDeathPredicateSeed(t *testing.T) {
+	t.Parallel()
 	s := load(t, seedDir).Scoring
-	if s.Version != "1.5.0" {
-		t.Errorf("scoring version = %s, want 1.5.0", s.Version)
+	if s.Version != "1.7.0" {
+		t.Errorf("scoring version = %s, want 1.7.0", s.Version)
 	}
 	got := scoringObject(t, s.Death)
 	for key, want := range deathPredicateValues {

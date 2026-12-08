@@ -3,6 +3,7 @@ package cfg_test
 import "testing"
 
 func TestCatalogueFieldErrors(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		file, array, key string
 		value            any
@@ -76,6 +77,7 @@ func TestCatalogueFieldErrors(t *testing.T) {
 }
 
 func TestNestedDecodeFieldErrors(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		field string
 		edit  func(map[string]any)

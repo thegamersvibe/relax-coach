@@ -2,13 +2,16 @@ package browse
 
 import (
 	"bytes"
+	"encoding/json"
 	"flag"
 	"fmt"
+	"maps"
 	"math/rand"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -109,11 +112,31 @@ func TestSiteSchemaMirror(t *testing.T) {
 		t.Log("live Zod mirror skipped: BROWSE_SITE_ROOT is unset; checked pinned snapshot instead")
 		return
 	}
-	out, err := exec.Command("node", "testdata/validate-schema.mjs", root).CombinedOutput()
+	out, err := exec.Command("node", "testdata/validate-schema.mjs", root, siteMirrorDifferencesFile(t)).CombinedOutput()
 	if err != nil {
 		t.Fatalf("real schema mirror: %v\n%s", err, out)
 	}
 	t.Log(string(out))
+}
+
+// siteMirrorDifferencesFile writes the field differences the live mirror
+// excuses, the same ones the snapshot comparison excuses: siteFieldsBeyondMirror
+// (site only) and the validated declarations (app only).
+func siteMirrorDifferencesFile(t *testing.T) string {
+	t.Helper()
+	differences := struct {
+		SiteOnly []string `json:"siteOnly"`
+		AppOnly  []string `json:"appOnly"`
+	}{SiteOnly: slices.Sorted(maps.Keys(siteFieldsBeyondMirror)), AppOnly: slices.Sorted(maps.Keys(siteReal.allowed(t)))}
+	raw, err := json.Marshal(differences)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "mirror-differences.json")
+	if err := os.WriteFile(path, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return path
 }
 
 func TestRandomizedWriterSiteContract(t *testing.T) {

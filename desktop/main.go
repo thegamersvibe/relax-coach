@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-var Version = "1.9.3" // May be overridden with -X main.Version for private verification builds.
+var Version = "1.9.5" // May be overridden with -X main.Version for private verification builds.
 const Repo = "thegamersvibe/relax-coach"
 const RulesSchema = 1
 
@@ -166,6 +166,13 @@ func main() {
 	game := NormalizeGame(*gameFlag)
 	if game == "" {
 		game = findGame()
+	}
+	if !*once && !*headless && !*noOpen {
+		// The site's shared snapshot, if linked: at most 5 s, never an error dialog.
+		// The officers' raid rules are read beside it, under the same limit.
+		rulesDone := startHostedRulesRefresh()
+		refreshHostedBaselineAtStart()
+		rulesDone()
 	}
 	_, _ = raidConfig() // Retain the startup error for the Raids page, not a process exit.
 	app := &App{}

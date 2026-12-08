@@ -68,6 +68,27 @@ func TestModelFightRangeAndSpecs(t *testing.T) {
 	if f.Offset != 100 || f.Len != 117 || f.Specs[alia.ID] != "INVENTED.first" {
 		t.Fatal("derived fields missing from shared model")
 	}
+	// Check publication in this named test, not only the TestMain parity
+	// observer: a final run projection can repair a dropped callback field.
+	callbacks := 0
+	_, err := Stream(strings.NewReader("synthetic ranged events"), func(raw io.Reader, emit func(model.Event)) error {
+		if _, err := io.Copy(io.Discard, raw); err != nil {
+			return err
+		}
+		for _, e := range es {
+			emit(e)
+		}
+		return nil
+	}, p, func(s StreamedFight) error {
+		callbacks++
+		if s.Fight.Offset != f.Offset || s.Fight.Len != f.Len || s.Fight.Specs[alia.ID] != "INVENTED.first" {
+			t.Error("stream callback lost model range or spec")
+		}
+		return nil
+	})
+	if err != nil || callbacks != 1 {
+		t.Fatalf("stream callbacks=%d err=%v", callbacks, err)
+	}
 	p.DetailsFor = func(model.Fight) bool { return false }
 	indexed := only(t, build(t, es, p)).Fights[0]
 	if indexed.Offset != f.Offset || indexed.Len != f.Len {

@@ -54,7 +54,7 @@ func decimalHealerConfig(t *testing.T, team, individual, output float64) cfg.Con
 		h := m["healer"].(map[string]any)
 		h["team_share"] = team
 		h["individual_share"] = individual
-		m["weights"].(map[string]any)["healer"] = map[string]any{"output": output, "activity": 0, "mechanics": 0, "utility": 100 - output, "preparation": 0}
+		m["weights"].(map[string]any)["healer"] = map[string]any{"output": output, "activity": 0, "mechanics": 0, "utility": 0, "preparation": 100 - output}
 	})
 }
 
@@ -104,7 +104,7 @@ func TestSecondHealerIndividualDecimalShare(t *testing.T) {
 
 func TestSecondHealerExactThresholds(t *testing.T) {
 	for _, w := range []float64{15, 60} {
-		c := decimalHealerConfig(t, .29, .71, w)
+		c := enchantWeightOnUsed(decimalHealerConfig(t, .29, .71, w))
 		f := healingFixture()
 		n := playerScore(t, score.Score([]model.Fight{f}, nil, nil, c), f.Players[0])
 		if part(t, n, "output").Coverage != 100 || n.Fights[0].Coverage != int(w) || n.Coverage != int(w) || !n.Fights[0].Tenths.Present || !n.Tenths.Present || n.Rank.Present != (w == 60) {

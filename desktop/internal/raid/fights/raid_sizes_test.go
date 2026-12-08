@@ -54,7 +54,7 @@ func TestFortyPlayersAndPetsRetained(t *testing.T) {
 	es = append(es, model.Event{TimeMs: 1400, InfoUnit: giant.ID, HP: model.Some(800), HPMax: model.Some(900)},
 		modeltest.At(1401).Src(giant).Dst(players[0]).Damage(10, -1).Landed().Build(),
 		modeltest.At(1402).Src(players[1]).Dst(players[0]).Heal(20, 0).Build(), end)
-	r := only(t, build(t, es, params()))
+	r := only(t, build(t, es, shareRuleParams(params()))) // players[0] (a tank class) takes the only boss swing
 	f := r.Fights[0]
 	if r.Kind != model.RunRaid || len(r.Roster) != 40 || len(f.Players) != 40 || len(f.Combatants) != 40 || len(f.Roles) != 40 || len(f.Owners) != 40 || len(f.Unowned) != 0 || len(f.Events) != len(es) || len(r.Details[0].Timelines) != 40 {
 		t.Fatalf("loss: roster=%d players=%d combatants=%d roles=%d pets=%d unowned=%d events=%d/%d timelines=%d", len(r.Roster), len(f.Players), len(f.Combatants), len(f.Roles), len(f.Owners), len(f.Unowned), len(f.Events), len(es), len(r.Details[0].Timelines))

@@ -91,7 +91,9 @@ func TestRaidPageEvidence(t *testing.T) {
 }
 func TestRaidPageHeaderAndLists(t *testing.T) {
 	r := raidPageFixture()
-	r.Roster = append(r.Roster, mt.Player("Faye-PvP-EU"))
+	unmeasuredMember := mt.Player("Faye-PvP-EU")
+	r.Roster = append(r.Roster, unmeasuredMember)
+	r.Fights[0].Players = append(r.Fights[0].Players, unmeasuredMember)
 	c := raidPrepConfig(t)
 	page, err := buildRaidPage(r, logfmt.ParseReport{}, nil, c)
 	if err != nil {
@@ -104,7 +106,7 @@ func TestRaidPageHeaderAndLists(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Log: complete", "Ranked (4)", "Provisional (1)", "Not enough data (1)", "Scoring " + c.Scoring.Version, "Unlisted instance 99", "same role, same fight", "17% measured", "0% measured"} {
+	for _, want := range []string{"Log: complete", "Ranked (4)", "Provisional (1)", "Not enough data (1)", "Scoring " + c.Scoring.Version, "Unlisted instance 99", "same role, same fight", "24% measured", "0% measured"} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("missing %q", want)
 		}

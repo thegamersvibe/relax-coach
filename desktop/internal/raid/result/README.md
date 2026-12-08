@@ -47,6 +47,23 @@ If neither page location can be written, viewing still works and the failure is
 shown, never reported as a successful save. Nothing is uploaded and the raw log
 is not changed. Officer comparison input remains ephemeral.
 
+## Coverage metadata
+
+Scoring content 1.6.0 distinguishes **not built** (no configured non-core
+measures; excluded from the role denominator) from **not measured** (built but
+no usable evidence; retained in coverage). Optional player/fight `excludedParts`
+arrays list the exclusions; optional raid `night.unrankedReason` explains the
+core-part, lone-tank or coverage guard. Core parts come from `core_parts` in
+scoring.json, never from a UI fallback. Part values stay null when unavailable;
+format version stays 1. See `docs/raid/NIGHT-FILE.md` for exact semantics.
+
+**Reader gate:** `Input.IncludeCoverageDetail` defaults to false. The shared
+production switch `result.CoverageDetailReady` is on from 1.9.4, after both
+site readers and their card/trend projections accepted the additions. A
+writer with the flag off omits every new key; scoring and local detail are
+always enabled. The shared constant drives all production night/browse callers.
+Existing saved files are not rewritten automatically.
+
 ## Known limits
 
 - Legacy cleanup accepts a crafted self-hashed file that passes its ownership projection; this is unchanged by the ruling, since anyone who can write into the user's own app folder already controls it.

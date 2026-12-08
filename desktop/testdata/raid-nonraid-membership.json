@@ -1,0 +1,1192 @@
+{
+ "dungeon": {
+  "BuildFights": [
+   {
+    "ID": "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862",
+    "Name": "Synthetic Parity Warden",
+    "Boss": true,
+    "Players": [
+     "Player-9999-0AB00001 Nonraidmember-Example",
+     "Player-9999-0AB00002 Nonraidhunter-Example"
+    ],
+    "Owners": {},
+    "Unowned": null,
+    "Roles": {
+     "Player-9999-0AB00001": "tank",
+     "Player-9999-0AB00002": "dps"
+    },
+    "Damage": {
+     "Player-9999-0AB00001": 300,
+     "Player-9999-0AB00002": 200
+    },
+    "Healing": {
+     "Player-9999-0AB00001": 0,
+     "Player-9999-0AB00002": 0
+    }
+   },
+   {
+    "ID": "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1",
+    "Name": "Synthetic Parity Brute",
+    "Boss": false,
+    "Players": [
+     "Player-9999-0AB00001 Nonraidmember-Example",
+     "Player-9999-0AB00002 Nonraidhunter-Example",
+     "Player-9999-0AB00003 Nonraidzero-Example",
+     "Player-9999-0AB00004 Nonraidoutsider-Example"
+    ],
+    "Owners": {
+     "Pet-0-1-99-1-4242-00000AB001": "Player-9999-0AB00002"
+    },
+    "Unowned": null,
+    "Roles": {
+     "Player-9999-0AB00001": "dps",
+     "Player-9999-0AB00002": "dps",
+     "Player-9999-0AB00003": "tank",
+     "Player-9999-0AB00004": "healer"
+    },
+    "Damage": {
+     "Player-9999-0AB00001": 110,
+     "Player-9999-0AB00002": 140,
+     "Player-9999-0AB00003": 120,
+     "Player-9999-0AB00004": 130
+    },
+    "Healing": {
+     "Player-9999-0AB00001": 0,
+     "Player-9999-0AB00002": 0,
+     "Player-9999-0AB00003": 0,
+     "Player-9999-0AB00004": 500
+    }
+   }
+  ],
+  "BuildRosters": [
+   [
+    "Player-9999-0AB00001 Nonraidmember-Example",
+    "Player-9999-0AB00002 Nonraidhunter-Example",
+    "Player-9999-0AB00003 Nonraidzero-Example",
+    "Player-9999-0AB00004 Nonraidoutsider-Example"
+   ]
+  ],
+  "Kind": 2,
+  "Pages": [
+   {
+    "NightFile": {
+     "fights": [
+      {
+       "durationMs": 60000,
+       "encounterId": 424243,
+       "id": "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862",
+       "name": "Synthetic Parity Warden",
+       "outcome": "kill",
+       "partial": false,
+       "start": {
+        "offsetH": 4,
+        "timeMs": 1770148801000
+       },
+       "type": "boss"
+      },
+      {
+       "durationMs": 6001,
+       "encounterId": null,
+       "id": "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1",
+       "name": "Synthetic Parity Brute",
+       "outcome": null,
+       "partial": false,
+       "start": {
+        "offsetH": 4,
+        "timeMs": 1770149000000
+       },
+       "type": "pull"
+      }
+     ],
+     "formatVersion": 1,
+     "gameBuild": null,
+     "instanceId": 329,
+     "kind": "dungeon",
+     "loggers": [
+      "Nonraidmember-Example"
+     ],
+     "name": "Synthetic Parity Instance",
+     "nightId": "aa7db18d58814eedb140b94a172bffd8c43c3dc29594509ff630ef0d154664b4",
+     "partial": false,
+     "players": {
+      "Nonraidhunter-Example": {
+       "class": null,
+       "deaths": [],
+       "fights": [
+        "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862",
+        "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1"
+       ]
+      },
+      "Nonraidmember-Example": {
+       "class": null,
+       "deaths": [],
+       "fights": [
+        "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862",
+        "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1"
+       ]
+      },
+      "Nonraidoutsider-Example": {
+       "class": null,
+       "deaths": [],
+       "fights": [
+        "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1"
+       ]
+      },
+      "Nonraidzero-Example": {
+       "class": null,
+       "deaths": [
+        {
+         "atMs": 6001,
+         "cause": "unresolved",
+         "confidence": "low",
+         "evidence": {
+          "atMs": [
+           5000,
+           6000
+          ],
+          "counts": {},
+          "text": null
+         },
+         "fightId": "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1",
+         "ownerKind": "undecided",
+         "owners": [],
+         "suggestedCause": null
+        }
+       ],
+       "fights": [
+        "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1"
+       ]
+      }
+     },
+     "sourceLog": {
+      "bytes": 3332,
+      "sha256": "ffcf7eca3a7d63a48d8113680151993d088ce57fc129b113d04c84bdbc386524"
+     },
+     "start": {
+      "offsetH": 4,
+      "timeMs": 1770148801000
+     }
+    },
+    "Page": {
+     "Bosses": 1,
+     "BrowseError": "",
+     "ClassAmbiguousPlayers": 0,
+     "ClassDisagreements": 0,
+     "Date": "3 Feb 2026",
+     "Deaths": [
+      {
+       "Cause": "unknown",
+       "Confidence": "low",
+       "Evidence": [
+        1770149005000,
+        1770149006000
+       ],
+       "Fight": "trash",
+       "Filter": "unknown",
+       "KilledBy": "melee",
+       "OwnerKind": "undecided",
+       "Owners": null,
+       "Player": "Nonraidzero-Example",
+       "Suggestion": "",
+       "Time": "20:03:26.001"
+      }
+     ],
+     "Dungeon": true,
+     "Duration": "4m39s",
+     "Excluded": 0,
+     "Kills": 1,
+     "LocalPageName": "",
+     "LogStatus": "complete",
+     "Logger": "Nonraidmember-Example",
+     "MissingPulls": 0,
+     "NightFile": {
+      "Bytes": null,
+      "Name": "dungeon-20260203-aa7db18d.json"
+     },
+     "NightFileError": "",
+     "NoBossNight": "",
+     "NonRaidLabel": "Dungeon run",
+     "OutsideRuns": 0,
+     "Parsed": {
+      "AdvancedOff": 0,
+      "AdvancedOn": 9,
+      "EventCounts": {
+       "ENCOUNTER_END": 1,
+       "ENCOUNTER_START": 1,
+       "SPELL_HEAL": 1,
+       "SPELL_SUMMON": 1,
+       "SWING_DAMAGE_LANDED": 8,
+       "UNIT_DIED": 1,
+       "ZONE_CHANGE": 2
+      },
+      "First": {
+       "OffsetH": 4,
+       "TimeMs": 1770148800000
+      },
+      "Header": null,
+      "HeadersSeen": 0,
+      "InvalidUTF8Names": 0,
+      "Last": {
+       "OffsetH": 4,
+       "TimeMs": 1770149080000
+      },
+      "LinesRead": 15,
+      "MultiPower": 0,
+      "NameNULBytes": 0,
+      "Parsed": 15,
+      "ReadError": null,
+      "Skipped": {},
+      "SkippedLayouts": {},
+      "UnknownEvents": {}
+     },
+     "PlayerNames": [
+      "Nonraidhunter-Example",
+      "Nonraidmember-Example",
+      "Nonraidoutsider-Example",
+      "Nonraidzero-Example"
+     ],
+     "Players": 4,
+     "PrepPlayers": 0,
+     "PrepSkipped": {},
+     "SaveError": "",
+     "SavedNight": "",
+     "SavedPage": "",
+     "TalentRejectedSnapshots": 0,
+     "Title": "Stratholme",
+     "Trash": 1,
+     "Unmatched": null,
+     "Warnings": [
+      "literal assignment"
+     ],
+     "WipePulls": 0,
+     "Wipes": null
+    }
+   },
+   {
+    "NightFile": {
+     "fights": [
+      {
+       "durationMs": 60000,
+       "encounterId": 424243,
+       "id": "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862",
+       "name": "Synthetic Parity Warden",
+       "outcome": "kill",
+       "partial": false,
+       "start": {
+        "offsetH": 4,
+        "timeMs": 1770148801000
+       },
+       "type": "boss"
+      },
+      {
+       "durationMs": 6001,
+       "encounterId": null,
+       "id": "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1",
+       "name": "Synthetic Parity Brute",
+       "outcome": null,
+       "partial": false,
+       "start": {
+        "offsetH": 4,
+        "timeMs": 1770149000000
+       },
+       "type": "pull"
+      }
+     ],
+     "formatVersion": 1,
+     "gameBuild": null,
+     "instanceId": 329,
+     "kind": "dungeon",
+     "loggers": [
+      "Nonraidmember-Example"
+     ],
+     "name": "Synthetic Parity Instance",
+     "nightId": "aa7db18d58814eedb140b94a172bffd8c43c3dc29594509ff630ef0d154664b4",
+     "partial": false,
+     "players": {
+      "Nonraidhunter-Example": {
+       "class": null,
+       "deaths": [],
+       "fights": [
+        "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862",
+        "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1"
+       ]
+      },
+      "Nonraidmember-Example": {
+       "class": null,
+       "deaths": [],
+       "fights": [
+        "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862",
+        "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1"
+       ]
+      },
+      "Nonraidoutsider-Example": {
+       "class": null,
+       "deaths": [],
+       "fights": [
+        "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1"
+       ]
+      },
+      "Nonraidzero-Example": {
+       "class": null,
+       "deaths": [
+        {
+         "atMs": 6001,
+         "cause": "unresolved",
+         "confidence": "low",
+         "evidence": {
+          "atMs": [
+           5000,
+           6000
+          ],
+          "counts": {},
+          "text": null
+         },
+         "fightId": "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1",
+         "ownerKind": "undecided",
+         "owners": [],
+         "suggestedCause": null
+        }
+       ],
+       "fights": [
+        "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1"
+       ]
+      }
+     },
+     "start": {
+      "offsetH": 4,
+      "timeMs": 1770148801000
+     }
+    },
+    "Page": {
+     "Bosses": 1,
+     "BrowseError": "",
+     "ClassAmbiguousPlayers": 0,
+     "ClassDisagreements": 0,
+     "Date": "3 Feb 2026",
+     "Deaths": [
+      {
+       "Cause": "unknown",
+       "Confidence": "low",
+       "Evidence": [
+        1770149005000,
+        1770149006000
+       ],
+       "Fight": "trash",
+       "Filter": "unknown",
+       "KilledBy": "melee",
+       "OwnerKind": "undecided",
+       "Owners": null,
+       "Player": "Nonraidzero-Example",
+       "Suggestion": "",
+       "Time": "20:03:26.001"
+      }
+     ],
+     "Dungeon": true,
+     "Duration": "4m39s",
+     "Excluded": 0,
+     "Kills": 1,
+     "LocalPageName": "",
+     "LogStatus": "complete",
+     "Logger": "Nonraidmember-Example",
+     "MissingPulls": 0,
+     "NightFile": {
+      "Bytes": null,
+      "Name": "dungeon-20260203-aa7db18d.json"
+     },
+     "NightFileError": "",
+     "NoBossNight": "",
+     "NonRaidLabel": "Dungeon run",
+     "OutsideRuns": 0,
+     "Parsed": {
+      "AdvancedOff": 0,
+      "AdvancedOn": 9,
+      "EventCounts": {
+       "ENCOUNTER_END": 1,
+       "ENCOUNTER_START": 1,
+       "SPELL_HEAL": 1,
+       "SPELL_SUMMON": 1,
+       "SWING_DAMAGE_LANDED": 8,
+       "UNIT_DIED": 1,
+       "ZONE_CHANGE": 2
+      },
+      "First": {
+       "OffsetH": 4,
+       "TimeMs": 1770148800000
+      },
+      "Header": null,
+      "HeadersSeen": 0,
+      "InvalidUTF8Names": 0,
+      "Last": {
+       "OffsetH": 4,
+       "TimeMs": 1770149080000
+      },
+      "LinesRead": 15,
+      "MultiPower": 0,
+      "NameNULBytes": 0,
+      "Parsed": 15,
+      "ReadError": null,
+      "Skipped": {},
+      "SkippedLayouts": {},
+      "UnknownEvents": {}
+     },
+     "PlayerNames": [
+      "Nonraidhunter-Example",
+      "Nonraidmember-Example",
+      "Nonraidoutsider-Example",
+      "Nonraidzero-Example"
+     ],
+     "Players": 4,
+     "PrepPlayers": 0,
+     "PrepSkipped": {},
+     "SaveError": "",
+     "SavedNight": "",
+     "SavedPage": "",
+     "TalentRejectedSnapshots": 0,
+     "Title": "Stratholme",
+     "Trash": 1,
+     "Unmatched": null,
+     "Warnings": [
+      "literal assignment"
+     ],
+     "WipePulls": 0,
+     "Wipes": null
+    }
+   }
+  ]
+ },
+ "mixedInstanceDungeon": {
+  "BuildFights": [
+   {
+    "ID": "start:1",
+    "Name": "Synthetic Parity Brute",
+    "Boss": false,
+    "Players": [
+     "Player-9999-0AB00001 Nonraidmember-Example",
+     "Player-9999-0AB00002 Nonraidhunter-Example",
+     "Player-9999-0AB00003 Nonraidzero-Example",
+     "Player-9999-0AB00004 Nonraidoutsider-Example"
+    ],
+    "Owners": {
+     "Pet-0-1-99-1-4242-00000AB001": "Player-9999-0AB00002"
+    },
+    "Unowned": null,
+    "Roles": {
+     "Player-9999-0AB00001": "dps",
+     "Player-9999-0AB00002": "dps",
+     "Player-9999-0AB00003": "tank",
+     "Player-9999-0AB00004": "healer"
+    },
+    "Damage": {
+     "Player-9999-0AB00001": 110,
+     "Player-9999-0AB00002": 140,
+     "Player-9999-0AB00003": 120,
+     "Player-9999-0AB00004": 130
+    },
+    "Healing": {
+     "Player-9999-0AB00001": 0,
+     "Player-9999-0AB00002": 0,
+     "Player-9999-0AB00003": 0,
+     "Player-9999-0AB00004": 500
+    }
+   },
+   {
+    "ID": "0976d3b868776e7ec68cd0b4010d128b375ed714430363ea084c6ab9dabcf2cf",
+    "Name": "Synthetic Parity Warden",
+    "Boss": true,
+    "Players": [
+     "Player-9999-0AB00001 Nonraidmember-Example",
+     "Player-9999-0AB00002 Nonraidhunter-Example"
+    ],
+    "Owners": {},
+    "Unowned": null,
+    "Roles": {
+     "Player-9999-0AB00001": "tank",
+     "Player-9999-0AB00002": "dps"
+    },
+    "Damage": {
+     "Player-9999-0AB00001": 300,
+     "Player-9999-0AB00002": 200
+    },
+    "Healing": {
+     "Player-9999-0AB00001": 0,
+     "Player-9999-0AB00002": 0
+    }
+   }
+  ],
+  "BuildRosters": [
+   [
+    "Player-9999-0AB00001 Nonraidmember-Example",
+    "Player-9999-0AB00002 Nonraidhunter-Example",
+    "Player-9999-0AB00003 Nonraidzero-Example",
+    "Player-9999-0AB00004 Nonraidoutsider-Example"
+   ]
+  ],
+  "Kind": 2,
+  "Pages": [
+   {
+    "NightFile": {
+     "fights": [
+      {
+       "durationMs": 6001,
+       "encounterId": null,
+       "id": "start:1",
+       "name": "Synthetic Parity Brute",
+       "outcome": null,
+       "partial": true,
+       "start": {
+        "offsetH": 4,
+        "timeMs": 1770149000000
+       },
+       "type": "pull"
+      },
+      {
+       "durationMs": 60000,
+       "encounterId": 424243,
+       "id": "0976d3b868776e7ec68cd0b4010d128b375ed714430363ea084c6ab9dabcf2cf",
+       "name": "Synthetic Parity Warden",
+       "outcome": "kill",
+       "partial": false,
+       "start": {
+        "offsetH": 4,
+        "timeMs": 1770149101000
+       },
+       "type": "boss"
+      }
+     ],
+     "formatVersion": 1,
+     "gameBuild": null,
+     "instanceId": 329,
+     "kind": "dungeon",
+     "loggers": [
+      "Nonraidmember-Example"
+     ],
+     "name": "Synthetic Parity Instance",
+     "nightId": "b401c8752c70b4805971aa3e658f3868c195b319c8daaf68625fd20df693ec8b",
+     "partial": true,
+     "players": {
+      "Nonraidhunter-Example": {
+       "class": null,
+       "deaths": [],
+       "fights": [
+        "0976d3b868776e7ec68cd0b4010d128b375ed714430363ea084c6ab9dabcf2cf",
+        "start:1"
+       ]
+      },
+      "Nonraidmember-Example": {
+       "class": null,
+       "deaths": [],
+       "fights": [
+        "0976d3b868776e7ec68cd0b4010d128b375ed714430363ea084c6ab9dabcf2cf",
+        "start:1"
+       ]
+      },
+      "Nonraidoutsider-Example": {
+       "class": null,
+       "deaths": [],
+       "fights": [
+        "start:1"
+       ]
+      },
+      "Nonraidzero-Example": {
+       "class": null,
+       "deaths": [
+        {
+         "atMs": 6001,
+         "cause": "unresolved",
+         "confidence": "low",
+         "evidence": {
+          "atMs": [
+           5000,
+           6000
+          ],
+          "counts": {},
+          "text": null
+         },
+         "fightId": "start:1",
+         "ownerKind": "undecided",
+         "owners": [],
+         "suggestedCause": null
+        }
+       ],
+       "fights": [
+        "start:1"
+       ]
+      }
+     },
+     "sourceLog": {
+      "bytes": 3333,
+      "sha256": "b7810088341f1aaffae01943b75dc7fd7e4e7850635315d1ab31c08b5eb59bb8"
+     },
+     "start": {
+      "offsetH": 4,
+      "timeMs": 1770149000000
+     }
+    },
+    "Page": {
+     "Bosses": 1,
+     "BrowseError": "",
+     "ClassAmbiguousPlayers": 0,
+     "ClassDisagreements": 0,
+     "Date": "3 Feb 2026",
+     "Deaths": [
+      {
+       "Cause": "unknown",
+       "Confidence": "low",
+       "Evidence": [
+        1770149005000,
+        1770149006000
+       ],
+       "Fight": "trash",
+       "Filter": "unknown",
+       "KilledBy": "melee",
+       "OwnerKind": "undecided",
+       "Owners": null,
+       "Player": "Nonraidzero-Example",
+       "Suggestion": "",
+       "Time": "20:03:26.001"
+      }
+     ],
+     "Dungeon": true,
+     "Duration": "3m20s",
+     "Excluded": 0,
+     "Kills": 1,
+     "LocalPageName": "",
+     "LogStatus": "partial",
+     "Logger": "Nonraidmember-Example",
+     "MissingPulls": 0,
+     "NightFile": {
+      "Bytes": null,
+      "Name": "dungeon-20260203-b401c875.json"
+     },
+     "NightFileError": "",
+     "NoBossNight": "",
+     "NonRaidLabel": "Dungeon run",
+     "OutsideRuns": 0,
+     "Parsed": {
+      "AdvancedOff": 0,
+      "AdvancedOn": 9,
+      "EventCounts": {
+       "ENCOUNTER_END": 1,
+       "ENCOUNTER_START": 1,
+       "SPELL_HEAL": 1,
+       "SPELL_SUMMON": 1,
+       "SWING_DAMAGE_LANDED": 8,
+       "UNIT_DIED": 1,
+       "ZONE_CHANGE": 2
+      },
+      "First": {
+       "OffsetH": 4,
+       "TimeMs": 1770148800000
+      },
+      "Header": null,
+      "HeadersSeen": 0,
+      "InvalidUTF8Names": 0,
+      "Last": {
+       "OffsetH": 4,
+       "TimeMs": 1770149200000
+      },
+      "LinesRead": 15,
+      "MultiPower": 0,
+      "NameNULBytes": 0,
+      "Parsed": 15,
+      "ReadError": null,
+      "Skipped": {},
+      "SkippedLayouts": {},
+      "UnknownEvents": {}
+     },
+     "PlayerNames": [
+      "Nonraidhunter-Example",
+      "Nonraidmember-Example",
+      "Nonraidoutsider-Example",
+      "Nonraidzero-Example"
+     ],
+     "Players": 4,
+     "PrepPlayers": 0,
+     "PrepSkipped": {},
+     "SaveError": "",
+     "SavedNight": "",
+     "SavedPage": "",
+     "TalentRejectedSnapshots": 0,
+     "Title": "Stratholme",
+     "Trash": 1,
+     "Unmatched": null,
+     "Warnings": [
+      "literal assignment"
+     ],
+     "WipePulls": 0,
+     "Wipes": null
+    }
+   },
+   {
+    "NightFile": {
+     "fights": [
+      {
+       "durationMs": 6001,
+       "encounterId": null,
+       "id": "start:1",
+       "name": "Synthetic Parity Brute",
+       "outcome": null,
+       "partial": true,
+       "start": {
+        "offsetH": 4,
+        "timeMs": 1770149000000
+       },
+       "type": "pull"
+      },
+      {
+       "durationMs": 60000,
+       "encounterId": 424243,
+       "id": "0976d3b868776e7ec68cd0b4010d128b375ed714430363ea084c6ab9dabcf2cf",
+       "name": "Synthetic Parity Warden",
+       "outcome": "kill",
+       "partial": false,
+       "start": {
+        "offsetH": 4,
+        "timeMs": 1770149101000
+       },
+       "type": "boss"
+      }
+     ],
+     "formatVersion": 1,
+     "gameBuild": null,
+     "instanceId": 329,
+     "kind": "dungeon",
+     "loggers": [
+      "Nonraidmember-Example"
+     ],
+     "name": "Synthetic Parity Instance",
+     "nightId": "b401c8752c70b4805971aa3e658f3868c195b319c8daaf68625fd20df693ec8b",
+     "partial": true,
+     "players": {
+      "Nonraidhunter-Example": {
+       "class": null,
+       "deaths": [],
+       "fights": [
+        "0976d3b868776e7ec68cd0b4010d128b375ed714430363ea084c6ab9dabcf2cf",
+        "start:1"
+       ]
+      },
+      "Nonraidmember-Example": {
+       "class": null,
+       "deaths": [],
+       "fights": [
+        "0976d3b868776e7ec68cd0b4010d128b375ed714430363ea084c6ab9dabcf2cf",
+        "start:1"
+       ]
+      },
+      "Nonraidoutsider-Example": {
+       "class": null,
+       "deaths": [],
+       "fights": [
+        "start:1"
+       ]
+      },
+      "Nonraidzero-Example": {
+       "class": null,
+       "deaths": [
+        {
+         "atMs": 6001,
+         "cause": "unresolved",
+         "confidence": "low",
+         "evidence": {
+          "atMs": [
+           5000,
+           6000
+          ],
+          "counts": {},
+          "text": null
+         },
+         "fightId": "start:1",
+         "ownerKind": "undecided",
+         "owners": [],
+         "suggestedCause": null
+        }
+       ],
+       "fights": [
+        "start:1"
+       ]
+      }
+     },
+     "start": {
+      "offsetH": 4,
+      "timeMs": 1770149000000
+     }
+    },
+    "Page": {
+     "Bosses": 1,
+     "BrowseError": "",
+     "ClassAmbiguousPlayers": 0,
+     "ClassDisagreements": 0,
+     "Date": "3 Feb 2026",
+     "Deaths": [
+      {
+       "Cause": "unknown",
+       "Confidence": "low",
+       "Evidence": [
+        1770149005000,
+        1770149006000
+       ],
+       "Fight": "trash",
+       "Filter": "unknown",
+       "KilledBy": "melee",
+       "OwnerKind": "undecided",
+       "Owners": null,
+       "Player": "Nonraidzero-Example",
+       "Suggestion": "",
+       "Time": "20:03:26.001"
+      }
+     ],
+     "Dungeon": true,
+     "Duration": "3m20s",
+     "Excluded": 0,
+     "Kills": 1,
+     "LocalPageName": "",
+     "LogStatus": "partial",
+     "Logger": "Nonraidmember-Example",
+     "MissingPulls": 0,
+     "NightFile": {
+      "Bytes": null,
+      "Name": "dungeon-20260203-b401c875.json"
+     },
+     "NightFileError": "",
+     "NoBossNight": "",
+     "NonRaidLabel": "Dungeon run",
+     "OutsideRuns": 0,
+     "Parsed": {
+      "AdvancedOff": 0,
+      "AdvancedOn": 9,
+      "EventCounts": {
+       "ENCOUNTER_END": 1,
+       "ENCOUNTER_START": 1,
+       "SPELL_HEAL": 1,
+       "SPELL_SUMMON": 1,
+       "SWING_DAMAGE_LANDED": 8,
+       "UNIT_DIED": 1,
+       "ZONE_CHANGE": 2
+      },
+      "First": {
+       "OffsetH": 4,
+       "TimeMs": 1770148800000
+      },
+      "Header": null,
+      "HeadersSeen": 0,
+      "InvalidUTF8Names": 0,
+      "Last": {
+       "OffsetH": 4,
+       "TimeMs": 1770149200000
+      },
+      "LinesRead": 15,
+      "MultiPower": 0,
+      "NameNULBytes": 0,
+      "Parsed": 15,
+      "ReadError": null,
+      "Skipped": {},
+      "SkippedLayouts": {},
+      "UnknownEvents": {}
+     },
+     "PlayerNames": [
+      "Nonraidhunter-Example",
+      "Nonraidmember-Example",
+      "Nonraidoutsider-Example",
+      "Nonraidzero-Example"
+     ],
+     "Players": 4,
+     "PrepPlayers": 0,
+     "PrepSkipped": {},
+     "SaveError": "",
+     "SavedNight": "",
+     "SavedPage": "",
+     "TalentRejectedSnapshots": 0,
+     "Title": "Stratholme",
+     "Trash": 1,
+     "Unmatched": null,
+     "Warnings": [
+      "literal assignment"
+     ],
+     "WipePulls": 0,
+     "Wipes": null
+    }
+   }
+  ]
+ },
+ "trashOnly": {
+  "BuildFights": [
+   {
+    "ID": "start:1",
+    "Name": "Synthetic Parity Brute",
+    "Boss": false,
+    "Players": [
+     "Player-9999-0AB00001 Nonraidmember-Example",
+     "Player-9999-0AB00002 Nonraidhunter-Example",
+     "Player-9999-0AB00003 Nonraidzero-Example",
+     "Player-9999-0AB00004 Nonraidoutsider-Example",
+     "Player-9999-0AB00010 NonraidpartyA-Example",
+     "Player-9999-0AB00011 NonraidpartyB-Example",
+     "Player-9999-0AB00012 NonraidpartyC-Example",
+     "Player-9999-0AB00013 NonraidpartyD-Example",
+     "Player-9999-0AB00014 NonraidpartyE-Example",
+     "Player-9999-0AB00015 NonraidpartyF-Example"
+    ],
+    "Owners": {
+     "Pet-0-1-99-1-4242-00000AB001": "Player-9999-0AB00002"
+    },
+    "Unowned": null,
+    "Roles": {
+     "Player-9999-0AB00001": "dps",
+     "Player-9999-0AB00002": "dps",
+     "Player-9999-0AB00003": "tank",
+     "Player-9999-0AB00004": "healer",
+     "Player-9999-0AB00010": "dps",
+     "Player-9999-0AB00011": "dps",
+     "Player-9999-0AB00012": "dps",
+     "Player-9999-0AB00013": "dps",
+     "Player-9999-0AB00014": "dps",
+     "Player-9999-0AB00015": "dps"
+    },
+    "Damage": {
+     "Player-9999-0AB00001": 110,
+     "Player-9999-0AB00002": 140,
+     "Player-9999-0AB00003": 120,
+     "Player-9999-0AB00004": 130,
+     "Player-9999-0AB00010": 110,
+     "Player-9999-0AB00011": 110,
+     "Player-9999-0AB00012": 110,
+     "Player-9999-0AB00013": 110,
+     "Player-9999-0AB00014": 110,
+     "Player-9999-0AB00015": 110
+    },
+    "Healing": {
+     "Player-9999-0AB00001": 0,
+     "Player-9999-0AB00002": 0,
+     "Player-9999-0AB00003": 0,
+     "Player-9999-0AB00004": 500,
+     "Player-9999-0AB00010": 0,
+     "Player-9999-0AB00011": 0,
+     "Player-9999-0AB00012": 0,
+     "Player-9999-0AB00013": 0,
+     "Player-9999-0AB00014": 0,
+     "Player-9999-0AB00015": 0
+    }
+   }
+  ],
+  "BuildRosters": [
+   [
+    "Player-9999-0AB00001 Nonraidmember-Example",
+    "Player-9999-0AB00002 Nonraidhunter-Example",
+    "Player-9999-0AB00003 Nonraidzero-Example",
+    "Player-9999-0AB00004 Nonraidoutsider-Example",
+    "Player-9999-0AB00010 NonraidpartyA-Example",
+    "Player-9999-0AB00011 NonraidpartyB-Example",
+    "Player-9999-0AB00012 NonraidpartyC-Example",
+    "Player-9999-0AB00013 NonraidpartyD-Example",
+    "Player-9999-0AB00014 NonraidpartyE-Example",
+    "Player-9999-0AB00015 NonraidpartyF-Example"
+   ]
+  ],
+  "Kind": 0,
+  "Pages": [
+   {
+    "NightFile": null,
+    "Page": {
+     "Bosses": 0,
+     "BrowseError": "",
+     "ClassAmbiguousPlayers": 0,
+     "ClassDisagreements": 0,
+     "Date": "3 Feb 2026",
+     "Deaths": [
+      {
+       "Cause": "unknown",
+       "Confidence": "low",
+       "Evidence": [
+        1770149005000,
+        1770149006000
+       ],
+       "Fight": "trash",
+       "Filter": "unknown",
+       "KilledBy": "melee",
+       "OwnerKind": "undecided",
+       "Owners": null,
+       "Player": "Nonraidzero-Example",
+       "Suggestion": "",
+       "Time": "20:03:26.001"
+      }
+     ],
+     "Dungeon": false,
+     "Duration": "1m20s",
+     "Excluded": 0,
+     "Kills": 0,
+     "LocalPageName": "",
+     "LogStatus": "partial",
+     "Logger": "Nonraidmember-Example",
+     "MissingPulls": 0,
+     "NightFile": {
+      "Bytes": null,
+      "Name": ""
+     },
+     "NightFileError": "",
+     "NoBossNight": "",
+     "NonRaidLabel": "Unlisted instance run",
+     "OutsideRuns": 0,
+     "Parsed": {
+      "AdvancedOff": 0,
+      "AdvancedOn": 12,
+      "EventCounts": {
+       "SPELL_HEAL": 1,
+       "SPELL_SUMMON": 1,
+       "SWING_DAMAGE_LANDED": 11,
+       "UNIT_DIED": 1,
+       "ZONE_CHANGE": 2
+      },
+      "First": {
+       "OffsetH": 4,
+       "TimeMs": 1770148800000
+      },
+      "Header": null,
+      "HeadersSeen": 0,
+      "InvalidUTF8Names": 0,
+      "Last": {
+       "OffsetH": 4,
+       "TimeMs": 1770149080000
+      },
+      "LinesRead": 16,
+      "MultiPower": 0,
+      "NameNULBytes": 0,
+      "Parsed": 16,
+      "ReadError": null,
+      "Skipped": {},
+      "SkippedLayouts": {},
+      "UnknownEvents": {}
+     },
+     "PlayerNames": [
+      "Nonraidhunter-Example",
+      "Nonraidmember-Example",
+      "Nonraidoutsider-Example",
+      "NonraidpartyA-Example",
+      "NonraidpartyB-Example",
+      "NonraidpartyC-Example",
+      "NonraidpartyD-Example",
+      "NonraidpartyE-Example",
+      "NonraidpartyF-Example",
+      "Nonraidzero-Example"
+     ],
+     "Players": 10,
+     "PrepPlayers": 0,
+     "PrepSkipped": {},
+     "SaveError": "",
+     "SavedNight": "",
+     "SavedPage": "",
+     "TalentRejectedSnapshots": 0,
+     "Title": "Unlisted instance 99",
+     "Trash": 1,
+     "Unmatched": null,
+     "Warnings": [
+      "literal assignment"
+     ],
+     "WipePulls": 0,
+     "Wipes": null
+    }
+   },
+   {
+    "NightFile": null,
+    "Page": {
+     "Bosses": 0,
+     "BrowseError": "",
+     "ClassAmbiguousPlayers": 0,
+     "ClassDisagreements": 0,
+     "Date": "3 Feb 2026",
+     "Deaths": [
+      {
+       "Cause": "unknown",
+       "Confidence": "low",
+       "Evidence": [
+        1770149005000,
+        1770149006000
+       ],
+       "Fight": "trash",
+       "Filter": "unknown",
+       "KilledBy": "melee",
+       "OwnerKind": "undecided",
+       "Owners": null,
+       "Player": "Nonraidzero-Example",
+       "Suggestion": "",
+       "Time": "20:03:26.001"
+      }
+     ],
+     "Dungeon": false,
+     "Duration": "1m20s",
+     "Excluded": 0,
+     "Kills": 0,
+     "LocalPageName": "",
+     "LogStatus": "partial",
+     "Logger": "Nonraidmember-Example",
+     "MissingPulls": 0,
+     "NightFile": {
+      "Bytes": null,
+      "Name": ""
+     },
+     "NightFileError": "",
+     "NoBossNight": "",
+     "NonRaidLabel": "Unlisted instance run",
+     "OutsideRuns": 0,
+     "Parsed": {
+      "AdvancedOff": 0,
+      "AdvancedOn": 12,
+      "EventCounts": {
+       "SPELL_HEAL": 1,
+       "SPELL_SUMMON": 1,
+       "SWING_DAMAGE_LANDED": 11,
+       "UNIT_DIED": 1,
+       "ZONE_CHANGE": 2
+      },
+      "First": {
+       "OffsetH": 4,
+       "TimeMs": 1770148800000
+      },
+      "Header": null,
+      "HeadersSeen": 0,
+      "InvalidUTF8Names": 0,
+      "Last": {
+       "OffsetH": 4,
+       "TimeMs": 1770149080000
+      },
+      "LinesRead": 16,
+      "MultiPower": 0,
+      "NameNULBytes": 0,
+      "Parsed": 16,
+      "ReadError": null,
+      "Skipped": {},
+      "SkippedLayouts": {},
+      "UnknownEvents": {}
+     },
+     "PlayerNames": [
+      "Nonraidhunter-Example",
+      "Nonraidmember-Example",
+      "Nonraidoutsider-Example",
+      "NonraidpartyA-Example",
+      "NonraidpartyB-Example",
+      "NonraidpartyC-Example",
+      "NonraidpartyD-Example",
+      "NonraidpartyE-Example",
+      "NonraidpartyF-Example",
+      "Nonraidzero-Example"
+     ],
+     "Players": 10,
+     "PrepPlayers": 0,
+     "PrepSkipped": {},
+     "SaveError": "",
+     "SavedNight": "",
+     "SavedPage": "",
+     "TalentRejectedSnapshots": 0,
+     "Title": "Unlisted instance 99",
+     "Trash": 1,
+     "Unmatched": null,
+     "Warnings": [
+      "literal assignment"
+     ],
+     "WipePulls": 0,
+     "Wipes": null
+    }
+   }
+  ]
+ }
+}

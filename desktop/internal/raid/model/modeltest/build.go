@@ -37,6 +37,9 @@ type EventBuilder struct{ e model.Event }
 // At starts an event at the given local time in ms.
 func At(ms int64) *EventBuilder { return &EventBuilder{e: model.Event{TimeMs: ms, Kind: model.Other}} }
 
+// Sub sets the exact log subevent without changing the event family.
+func (b *EventBuilder) Sub(sub model.Sub) *EventBuilder { b.e.Sub = sub; return b }
+
 // Src sets the source actor.
 func (b *EventBuilder) Src(a model.Actor) *EventBuilder { b.e.Src = a; return b }
 
@@ -229,6 +232,15 @@ func (b *FightBuilder) Class(p model.Actor, class string) *FightBuilder {
 	return b
 }
 
+// TalentClass records the talent provenance separately from fallback class.
+func (b *FightBuilder) TalentClass(p model.Actor, class string) *FightBuilder {
+	if b.f.TalentClasses == nil {
+		b.f.TalentClasses = map[string]string{}
+	}
+	b.f.TalentClasses[p.ID] = class
+	return b
+}
+
 // Range sets the fight's byte range from its first and last events (Offset to the last line's end).
 func (b *FightBuilder) Range() *FightBuilder {
 	if n := len(b.f.Events); n > 0 {
@@ -389,6 +401,12 @@ func (b *PartBuilder) Coverage(h int) *PartBuilder { b.p.Coverage = h; return b 
 
 // Provisional marks the part as having fewer baseline samples than the configured minimum.
 func (b *PartBuilder) Provisional() *PartBuilder { b.p.Provisional = true; return b }
+
+// BaselineEntries sets the external cell sample count.
+func (b *PartBuilder) BaselineEntries(entries int64) *PartBuilder {
+	b.p.BaselineEntries = model.Some(entries)
+	return b
+}
 
 // Baseline sets which baseline was used.
 func (b *PartBuilder) Baseline(baseline string) *PartBuilder { b.p.Baseline = baseline; return b }

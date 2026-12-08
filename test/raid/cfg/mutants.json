@@ -121,9 +121,9 @@
   },
   {
     "file": "desktop/internal/raid/cfg/validate.go",
-    "old": "f.TankMinTopRatio <= 0 || !fraction(f.TankMinTopRatio)",
+    "old": "f.TankMinMeleeDamageShare <= 0 || !fraction(f.TankMinMeleeDamageShare)",
     "new": "false",
-    "killed_by": "TestValidateScoring",
+    "killed_by": "TestTankMeleeShareConfig",
     "reanchored_from": 20
   },
   {
@@ -195,13 +195,6 @@
     "new": "|| false",
     "killed_by": "TestReviewSurvivorCases",
     "reviewer_hand_index": 23
-  },
-  {
-    "file": "desktop/internal/raid/cfg/validate.go",
-    "old": "!oneOf(part, \"output\", \"activity\", \"mechanics\", \"utility\", \"preparation\")",
-    "new": "false",
-    "killed_by": "TestReviewSurvivorCases",
-    "reviewer_hand_index": 24
   },
   {
     "file": "desktop/internal/raid/cfg/validate.go",
@@ -1103,5 +1096,498 @@
     "old": "full.Path = filepath.Join(dir, pathErr.Path)",
     "new": "full.Path = pathErr.Path",
     "killed_by": "TestLoadDirReadError"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/lookup.go",
+    "old": "if len(p.Roles) > 0 && p.Roles[0] == \"tank\" {",
+    "new": "if len(p.Roles) > 0 {",
+    "killed_by": "TestPrimaryTankSpecsFromProfiles"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "if len(c.Specs.TankCapable) == 0 {",
+    "new": "if false {",
+    "killed_by": "TestTankCapableSpecsFromConfig"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "if !expected[id] || tankCapable[id] {",
+    "new": "if tankCapable[id] {",
+    "killed_by": "TestTankCapableSpecsFromConfig"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "if !expected[id] || tankCapable[id] {",
+    "new": "if !expected[id] {",
+    "killed_by": "TestTankCapableSpecsFromConfig"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "tankCapable[id] = true",
+    "new": "tankCapable[id] = false",
+    "killed_by": "TestTankCapableSpecsFromConfig"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/lookup.go",
+    "old": "return slices.Clone(c.readOnly().Specs.TankCapable)",
+    "new": "return slices.Clip(c.readOnly().Specs.TankCapable)",
+    "killed_by": "TestTankCapableSpecsFromConfig"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/lookup.go",
+    "old": "return slices.Clone(c.readOnly().Specs.TankCapable)",
+    "new": "return slices.Clone(c.Specs.TankCapable)",
+    "killed_by": "TestTankCapableSpecsFromConfig"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/copy.go",
+    "old": "\tout.Specs.TankCapable = slices.Clone(out.Specs.TankCapable)\n",
+    "new": "",
+    "killed_by": "TestTankCapableSpecsFromConfig"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "v.Entries >= int64(c.Scoring.ForeverBaseline.MinEntries)",
+    "new": "v.Entries > int64(c.Scoring.ForeverBaseline.MinEntries)",
+    "killed_by": "TestForeverLoadAndMissing"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "v.Metric == metric &&",
+    "new": "true &&",
+    "killed_by": "TestForeverLookupOwnershipAndRawExport"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "slices.Contains(c.Scoring.ForeverBaseline.ExcludedEncounters, encounter)",
+    "new": "false",
+    "killed_by": "TestForeverLookupOwnershipAndRawExport"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if c.Scoring.ForeverBaseline == nil {\n\t\treturn nil, fmt.Errorf",
+    "new": "if false {\n\t\treturn nil, fmt.Errorf",
+    "killed_by": "TestForeverSnapshotNeedsConfiguredPolicy",
+    "rule": "Forever r1: no_policy_ok"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if b.Schema != 1 {",
+    "new": "if false {",
+    "killed_by": "TestForeverLoaderRefusalGuards",
+    "rule": "Forever r1: schema_any"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if b.Source.Name != \"Forever Logs\" || (",
+    "new": "if false && (",
+    "killed_by": "TestForeverLoaderRefusalGuards",
+    "rule": "Forever r1: source_any"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if b.Source.Filters.DamageMode != \"standard\" {",
+    "new": "if false {",
+    "killed_by": "TestForeverLoaderRefusalGuards",
+    "rule": "Forever r1: damage_mode_any"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "v.BossID <= 0 || bosses[v.BossID] ||",
+    "new": "v.BossID <= 0 ||",
+    "killed_by": "TestForeverLoaderRefusalGuards",
+    "rule": "Forever r1: dup_boss_ok"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if id <= 0 || encounters[id] && !slices.Contains(c.Scoring.ForeverBaseline.ExcludedEncounters, id) {",
+    "new": "if id <= 0 {",
+    "killed_by": "TestForeverLoaderRefusalGuards",
+    "rule": "Forever r1: ambiguous_enc_ok"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if !bosses[v.BossID] {",
+    "new": "if false {",
+    "killed_by": "TestForeverLoaderRefusalGuards",
+    "rule": "Forever r1: unknown_boss_cell_ok"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "|| v.P75 < v.Median {",
+    "new": "|| false {",
+    "killed_by": "TestForeverLoaderRefusalGuards",
+    "rule": "Forever r1: p75_lt_median_ok"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "\t\tif seen[key] {\n\t\t\treturn nil, fmt.Errorf(\"cells[%d]: duplicate cell\", i)\n\t\t}\n",
+    "new": "",
+    "killed_by": "TestForeverLoaderRefusalGuards",
+    "rule": "Forever r1: dup_cell_ok"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "\t\t\tif seen[key] {\n\t\t\t\treturn nil, fmt.Errorf(\"cells[%d].profile: duplicate mapped cell\", i)\n\t\t\t}\n",
+    "new": "",
+    "killed_by": "TestForeverLoaderRefusalGuards",
+    "rule": "Forever r1: dup_profile_ok"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "\t\tfor key := range root { // any letter case: the named refusal, not unknown-field\n\t\t\tif strings.EqualFold(key, \"min_entries\") {\n\t\t\t\treturn nil, ErrForeverSnapshotThreshold\n\t\t\t}\n\t\t}\n",
+    "new": "\t\t_ = root\n",
+    "killed_by": "TestForeverSnapshotCannotSetThreshold",
+    "rule": "Forever r1: snapshot_threshold_generic_refusal"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "strings.EqualFold(key, \"min_entries\")",
+    "new": "key == \"min_entries\"",
+    "killed_by": "TestForeverSnapshotThresholdAnyCase",
+    "rule": "Forever N3: case_variant_threshold_generic_error"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "!oneOf(part, \"output\", \"activity\", \"mechanics\", \"utility\", \"preparation\") || len(weights) == 0",
+    "new": "false || len(weights) == 0",
+    "killed_by": "TestReviewSurvivorCases",
+    "reviewer_hand_index": 24
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "if len(s.CoreParts[role]) == 0 {",
+    "new": "if false && len(s.CoreParts[role]) == 0 {",
+    "killed_by": "TestCorePartsConfig"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "!oneOf(role, \"dps\", \"healer\", \"tank\") || !stringsUnique(parts)",
+    "new": "!stringsUnique(parts)",
+    "killed_by": "TestCorePartsConfig"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "!oneOf(role, \"dps\", \"healer\", \"tank\") || !stringsUnique(parts)",
+    "new": "!oneOf(role, \"dps\", \"healer\", \"tank\")",
+    "killed_by": "TestCorePartsConfig"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "if !oneOf(part, \"output\", \"activity\", \"mechanics\", \"utility\", \"preparation\") {",
+    "new": "if false && !oneOf(part, \"output\", \"activity\", \"mechanics\", \"utility\", \"preparation\") {",
+    "killed_by": "TestCorePartsConfig"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/copy.go",
+    "old": "s.CoreParts = maps.Clone(s.CoreParts)",
+    "new": "",
+    "killed_by": "TestCorePartsSnapshot"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/copy.go",
+    "old": "s.CoreParts[role] = slices.Clone(parts)",
+    "new": "s.CoreParts[role] = parts",
+    "killed_by": "TestCorePartsSnapshot"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/lookup.go",
+    "old": "classes = append(classes, p.ClassName)",
+    "new": "classes = append(classes, p.ClassName, \"HUNTER\")",
+    "killed_by": "TestTankCapableClassesFromTankCapableSpecs"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/lookup.go",
+    "old": "ok && !slices.Contains(classes, p.ClassName)",
+    "new": "ok",
+    "killed_by": "TestTankCapableClassesFromTankCapableSpecs"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/lookup.go",
+    "old": "\treturn classes\n}",
+    "new": "\treturn []string{\"WARRIOR\", \"PALADIN\", \"SHAMAN\", \"DRUID\"}\n}",
+    "killed_by": "TestTankCapableClassesFromTankCapableSpecs"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "fieldCheck{\"fights.tank_min_boss_swing_share\", f.TankMinBossSwingShare <= 0 || !fraction(f.TankMinBossSwingShare)}",
+    "new": "fieldCheck{\"fights.tank_min_boss_swing_share\", false}",
+    "killed_by": "TestReviewScoringFields"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "fieldCheck{\"fights.tank_min_top_ratio\", f.TankMinTopRatio <= 0 || !fraction(f.TankMinTopRatio)}",
+    "new": "fieldCheck{\"fights.tank_min_top_ratio\", false}",
+    "killed_by": "TestReviewScoringFields"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/prep_rules.go",
+    "old": "if len(ids) > PrepMaxIDsPerItem {",
+    "new": "if false {",
+    "killed_by": "TestPrepRulesIDListsPerItemAreBounded"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/prep_rules.go",
+    "old": "fieldCheck{\"name\", !nonblank(it.Name) || !prepName(it.Name)}",
+    "new": "fieldCheck{\"name\", !nonblank(it.Name)}",
+    "killed_by": "TestPrepRulesItemNameLength"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/prep_rules.go",
+    "old": "return len(utf16.Encode([]rune(name))) <= hostedVocab.NameMaxUnits",
+    "new": "return len(utf16.Encode([]rune(name[:0])))+len([]rune(name)) <= hostedVocab.NameMaxUnits",
+    "killed_by": "TestPrepRulesItemNameLength"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/prep_rules.go",
+    "old": "case !can.retired[id]:",
+    "new": "default:",
+    "killed_by": "TestPrepRulesRequiredListWithARetiredItem"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/prep_rules.go",
+    "old": "if len(pick.p.Only) > 0 && meetable == 0 {",
+    "new": "if false {",
+    "killed_by": "TestPrepRulesRequiredListWithARetiredItem"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/prep_rules.go",
+    "old": "if *n < 0 || *n > int64(len(card.ElixirGroups)) {",
+    "new": "if *n > int64(len(card.ElixirGroups)) {",
+    "killed_by": "TestPrepRulesElixirGroupsAtLeast"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/prep_rules.go",
+    "old": "if meetable < *n {",
+    "new": "if false {",
+    "killed_by": "TestPrepRulesElixirGroupsAtLeast"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/prep_rules.go",
+    "old": "card.Elixir.Required || card.groupsWanted() > 0 ||",
+    "new": "card.Elixir.Required || len(card.ElixirGroups) > 0 ||",
+    "killed_by": "TestPrepRulesElixirGroupsAtLeast"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/prep_rules.go",
+    "old": "if met || !unseen {",
+    "new": "if true || !unseen {",
+    "killed_by": "TestPrepCheckAtLeastAndUnprovableFlask"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/prep_rules.go",
+    "old": "add(fmt.Sprintf(\"elixir_groups.%d\", k), k <= met)",
+    "new": "add(fmt.Sprintf(\"elixir_groups.%d\", k), k < met)",
+    "killed_by": "TestPrepCheckAtLeastAndUnprovableFlask"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/prep_rules.go",
+    "old": "\tif card.ElixirGroupsRequired != nil {\n\t\t// At least N",
+    "new": "\tif false {\n\t\t// At least N",
+    "killed_by": "TestPrepCheckAtLeastAndUnprovableFlask"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/prep_rules.go",
+    "old": "card.ElixirGroupsRequired = copyPointer(card.ElixirGroupsRequired)",
+    "new": "",
+    "killed_by": "TestPrepRulesElixirGroupsAtLeast"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "if s.limit != \"\" && len(n.items) > hostedVocab.Lists[s.limit] {",
+    "new": "if s.limit != \"\" && len(n.items) >= hostedVocab.Lists[s.limit] {",
+    "killed_by": "TestHostedRulesOpenListsAtTheirLimit"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "if s.limit != \"\" && len(n.items) > hostedVocab.Lists[s.limit] {",
+    "new": "if false {",
+    "killed_by": "TestHostedRulesSharedBadCases"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "if seen[normalized(key)] {",
+    "new": "if seen[key] {",
+    "killed_by": "TestHostedRulesSharedBadCases"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "if len(raw) > hostedVocab.MaxBytes {",
+    "new": "if len(raw) >= hostedVocab.MaxBytes {",
+    "killed_by": "TestHostedRulesByteCapAndEncoding"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "return units > 0 && units <= hostedVocab.NameMaxUnits",
+    "new": "return units > 0 && len([]rune(s)) <= hostedVocab.NameMaxUnits",
+    "killed_by": "TestHostedRulesNameLengthInUTF16Units"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "p%hostedVocab.PenaltyStep != 0",
+    "new": "false",
+    "killed_by": "TestHostedRulesSharedBadCases"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "if c.Elixir.Required < 0 || c.Elixir.Required > int64(len(c.Elixir.Only)) {",
+    "new": "if c.Elixir.Required < 0 || c.Elixir.Required >= int64(len(c.Elixir.Only)) {",
+    "killed_by": "TestHostedRulesGoldenIsAccepted"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "if e.Category != \"other\" && slices.Contains(hostedVocab.AlcoholSpellIDs, e.SpellID) {",
+    "new": "if false {",
+    "killed_by": "TestHostedRulesSharedBadCases"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "if depth > hostedVocab.MaxDepth {",
+    "new": "if depth >= hostedVocab.MaxDepth {",
+    "killed_by": "TestHostedRulesByteCapAndEncoding"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "if !utf16.IsSurrogate(rune(units[k])) {",
+    "new": "if true {",
+    "killed_by": "TestHostedRulesByteCapAndEncoding"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "\t\t\t\tno(\"missing_key\", path+\".\"+f.name)",
+    "new": "\t\t\t\t_ = f",
+    "killed_by": "TestHostedRulesSharedBadCases"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "\t\tif e.Groups == nil {\n\t\t\tcontinue\n\t\t}",
+    "new": "\t\tif len(e.Groups) == 0 {\n\t\t\tcontinue\n\t\t}",
+    "killed_by": "TestHostedRulesEmptyGroupsOnAFlask"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_overlay.go",
+    "old": "if e.Category != \"weapon\" {",
+    "new": "if true {",
+    "killed_by": "TestHostedOverlayGolden"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_overlay.go",
+    "old": "if it.Category == \"flask\" && !it.Retired && len(it.AuraIDs) == 0 {",
+    "new": "if false && it.Category == \"flask\" {",
+    "killed_by": "TestHostedOverlayGolden"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_overlay.go",
+    "old": "if profile(spec) {",
+    "new": "if true {",
+    "killed_by": "TestHostedSpecCardForAnUnknownProfileIsLeftOut"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_overlay.go",
+    "old": "n := c.Elixir.Required",
+    "new": "n := int64(len(c.Elixir.Only))",
+    "killed_by": "TestHostedOverlayGolden"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_overlay.go",
+    "old": "Food:                 PrepPick{Required: c.Food},",
+    "new": "Food:                 PrepPick{Required: c.WeaponBuff},",
+    "killed_by": "TestHostedOverlayGolden"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_overlay.go",
+    "old": "penalties[\"missing_prep_item\"] = json.RawMessage(strconv.FormatInt(penalty, 10))",
+    "new": "_ = penalty",
+    "killed_by": "TestHostedOverlayPenaltyAndSlots"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_overlay.go",
+    "old": "enchants.EnchantableSlots = append([]string{}, doc.EnchantSlots...)",
+    "new": "enchants.EnchantableSlots = append([]string{}, enchants.EnchantableSlots...)",
+    "killed_by": "TestHostedOverlayPenaltyAndSlots"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_overlay.go",
+    "old": "c.rules, c.snapshot.rules = source, source",
+    "new": "c.rules = source",
+    "killed_by": "TestHostedOverlayGolden"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_overlay.go",
+    "old": "\tif !c.rules.Hosted {\n\t\treturn c.Scoring.Version",
+    "new": "\tif true {\n\t\treturn c.Scoring.Version",
+    "killed_by": "TestHostedOverlayGolden"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if strings.Split(b.Version, \".\")[0] != b.Source.FetchedUTC {",
+    "new": "if false {",
+    "killed_by": "TestForeverVersionDateMustBeTheFetchedDate"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "if len(out) == HostedRulesMaxRefusals {",
+    "new": "if false {",
+    "killed_by": "TestHostedRulesStopAtTheFirstRefusalPastTheLimit"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "if len(out) == HostedRulesMaxRefusals {",
+    "new": "if len(out) == HostedRulesMaxRefusals-1 {",
+    "killed_by": "TestHostedRulesExactlyFiftyRefusalsHaveNoMarker"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "\t\t\tout = append(out, HostedRefusal{\"too_many_refusals\", \"$\"})",
+    "new": "",
+    "killed_by": "TestHostedRulesFiftyOneRefusalsEndInTheMarker"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "const HostedRulesMaxRefusals = 50",
+    "new": "const HostedRulesMaxRefusals = 51",
+    "killed_by": "TestHostedRulesSharedBadCases"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "case hostedFull:\n\t\t\tout = append(out, HostedRefusal{\"too_many_refusals\", \"$\"})\n\t\tdefault:\n\t\t\tpanic(r)",
+    "new": "case hostedFull:\n\t\t\tout = append(out, HostedRefusal{\"too_many_refusals\", \"$\"})\n\t\tdefault:\n\t\t\t_ = r",
+    "killed_by": "TestHostedRulesStopAtTheFirstRefusalPastTheLimit"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "out = collectHostedRefusals(func(no func(reason, path string)) { hostedContent(doc, no) })",
+    "new": "out = nil\n\thostedContent(doc, func(r, p string) { out = append(out, HostedRefusal{r, p}) })",
+    "killed_by": "TestHostedRulesFloodsListFiftyOne"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "out := collectHostedRefusals(func(no func(reason, path string)) { hostedShape(root, hostedDocumentShape, \"$\", no) })",
+    "new": "var out []HostedRefusal\n\thostedShape(root, hostedDocumentShape, \"$\", func(r, p string) { out = append(out, HostedRefusal{r, p}) })",
+    "killed_by": "TestHostedRulesFiftyOneRefusalsEndInTheMarker"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/prep_rules.go",
+    "old": "len(card.Flask.Only) == 0 && c.readOnly().unseenFlask",
+    "new": "c.readOnly().unseenFlask",
+    "killed_by": "TestHostedSpellIDMayEqualABuiltInItemID"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/prep_rules.go",
+    "old": "len(card.Flask.Only) == 0 && c.readOnly().unseenFlask",
+    "new": "false",
+    "killed_by": "TestHostedSpellIDMayEqualABuiltInItemID"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_overlay.go",
+    "old": "c.unseenFlask, c.snapshot.unseenFlask = unseen, unseen",
+    "new": "c.unseenFlask = unseen",
+    "killed_by": "TestHostedSpellIDMayEqualABuiltInItemID"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_overlay.go",
+    "old": "it.Category == \"flask\" && !it.Retired && len(it.AuraIDs) == 0",
+    "new": "it.Category == \"flask\" && len(it.AuraIDs) == 0",
+    "killed_by": "TestHostedAnyFlaskIgnoresARetiredUnseenFlask"
   }
 ]

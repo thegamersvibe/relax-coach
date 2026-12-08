@@ -36,6 +36,33 @@ func checkFields(prefix string, checks ...fieldCheck) error {
 }
 
 func (s Scoring) validate() error {
+	if p := s.ForeverBaseline; p != nil {
+		if p.MinEntries < 1 {
+			return fmt.Errorf("forever_baseline.min_entries: must be positive")
+		}
+		seen := map[int64]bool{}
+		for _, id := range p.ExcludedEncounters {
+			if id <= 0 || seen[id] {
+				return fmt.Errorf("forever_baseline.excluded_encounters: invalid or duplicate id")
+			}
+			seen[id] = true
+		}
+	}
+	for _, role := range []string{"dps", "healer", "tank"} {
+		if len(s.CoreParts[role]) == 0 {
+			return fmt.Errorf("core_parts.%s: needs at least one part", role)
+		}
+	}
+	for role, parts := range s.CoreParts {
+		if !oneOf(role, "dps", "healer", "tank") || !stringsUnique(parts) {
+			return fmt.Errorf("core_parts.%s: invalid role or duplicate parts", role)
+		}
+		for _, part := range parts {
+			if !oneOf(part, "output", "activity", "mechanics", "utility", "preparation") {
+				return fmt.Errorf("core_parts.%s: unknown part", role)
+			}
+		}
+	}
 	for role, w := range map[string]PartWeights{"dps": s.Weights.DPS, "healer": s.Weights.Healer, "tank": s.Weights.Tank} {
 		if err := checkFields("weights."+role+".",
 			fieldCheck{"output", !scoreValue(w.Output)}, fieldCheck{"activity", !scoreValue(w.Activity)},
@@ -62,6 +89,7 @@ func (s Scoring) validate() error {
 		fieldCheck{"confidence.min_baseline_players", c.MinBaselinePlayers < c.MinMeasurablePlayers},
 		fieldCheck{"fights.pull_gap_ms", f.PullGapMs <= 0},
 		fieldCheck{"fights.tail_ms", f.TailMs < 0 || f.TailMs > f.PullGapMs},
+		fieldCheck{"fights.tank_min_melee_damage_share", f.TankMinMeleeDamageShare <= 0 || !fraction(f.TankMinMeleeDamageShare)},
 		fieldCheck{"fights.tank_min_boss_swing_share", f.TankMinBossSwingShare <= 0 || !fraction(f.TankMinBossSwingShare)},
 		fieldCheck{"fights.tank_min_top_ratio", f.TankMinTopRatio <= 0 || !fraction(f.TankMinTopRatio)},
 		fieldCheck{"fights.reentry_gap_ms", f.ReentryGapMs <= 0},
@@ -209,6 +237,12 @@ func (c *Config) validate() error {
 	if len(expected) == 0 {
 		return fmt.Errorf("spec-ids.json: classes: no ids")
 	}
+	if err := c.validateTalentNodes(expected); err != nil {
+		return err
+	}
+	if err := c.validateClassSpells(); err != nil {
+		return err
+	}
 	effects := map[string]bool{}
 	effectIDs := map[string]bool{}
 	if c.Support.Overlap != "split_equally" {
@@ -266,6 +300,16 @@ func (c *Config) validate() error {
 			return fmt.Errorf("specs.json: profiles: missing profile %s from spec-ids.json", id)
 		}
 	}
+	if len(c.Specs.TankCapable) == 0 {
+		return fmt.Errorf("specs.json: tank_capable: empty")
+	}
+	tankCapable := map[string]bool{}
+	for i, id := range c.Specs.TankCapable {
+		if !expected[id] || tankCapable[id] {
+			return fmt.Errorf("specs.json: tank_capable[%d]: unknown/duplicate profile %q", i, id)
+		}
+		tankCapable[id] = true
+	}
 	if err := c.validateEncounters(); err != nil {
 		return err
 	}
@@ -286,6 +330,12 @@ func (c *Config) validate() error {
 			return err
 		}
 		instanceIDs[i.ID] = true
+	}
+	if err := c.validateEnchants(); err != nil {
+		return err
+	}
+	if err := c.validatePrepRules(); err != nil {
+		return err
 	}
 	return c.validateSpellIdentities()
 }

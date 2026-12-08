@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestVerifyRequiresPublicWholeFileAcknowledgement(t *testing.T) {
@@ -113,7 +114,11 @@ func TestMergeExactly201Sources(t *testing.T) {
 	f := newFakeSite(t, raws...)
 	f.sources[0].Role = "baseline"
 	f.sources[0].Coverage = []string{sum([]byte("old root one")), sum([]byte("old root two"))}
-	s, err := Run(context.Background(), mergeConfig(t, f), io.Discard)
+	c := mergeConfig(t, f)
+	// Parsing all 201 sources under -race and CPU contention can exceed the
+	// shared helper's one-minute budget. This tests cardinality, not throughput.
+	c.Budget = 3 * time.Minute
+	s, err := Run(context.Background(), c, io.Discard)
 	if err != nil || s.Merged != 1 || f.starts != 1 || f.finishes != 1 || len(f.reports) != 201 || len(f.coverage) != 202 {
 		t.Fatalf("201-source merge: %+v %v starts=%d finishes=%d reports=%d coverage=%d", s, err, f.starts, f.finishes, len(f.reports), len(f.coverage))
 	}

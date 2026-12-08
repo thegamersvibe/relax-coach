@@ -1,0 +1,602 @@
+{
+  "schema": 1,
+  "version": "1.0.0",
+  "source": "Five pre-raid logs summarized in the candidate census; all mappings unverified until officer review. Display only, never scoring.",
+  "entries": [
+    {
+      "spellId": 11334,
+      "name": "Greater Agility",
+      "category": "elixir",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 91 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 11328,
+      "name": "Agility",
+      "category": "elixir",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 55 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 2374,
+      "name": "Lesser Agility",
+      "category": "elixir",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 18 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 11405,
+      "name": "Greater Strength",
+      "category": "elixir",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 35 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 3164,
+      "name": "Strength",
+      "category": "elixir",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 46 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 2367,
+      "name": "Lesser Strength",
+      "category": "elixir",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 35 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 1250984,
+      "name": "Elixir of Strength",
+      "category": "elixir",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 2 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 17537,
+      "name": "Elixir of Brute Force",
+      "category": "elixir",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 4 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 17538,
+      "name": "Elixir of the Mongoose",
+      "category": "elixir",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 10 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 11396,
+      "name": "Greater Intellect",
+      "category": "elixir",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 35 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 3166,
+      "name": "Lesser Intellect",
+      "category": "elixir",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 17 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 1250988,
+      "name": "Elixir of Lesser Intellect",
+      "category": "elixir",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 2 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 11390,
+      "name": "Arcane Elixir",
+      "category": "elixir",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 6 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 1250971,
+      "name": "Lesser Arcane Elixir",
+      "category": "elixir",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 34 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 1245244,
+      "name": "Minor Arcane Elixir",
+      "category": "elixir",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 30 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 17535,
+      "name": "Elixir of the Sages",
+      "category": "elixir",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 8 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 1250944,
+      "name": "Lesser Mageblood Elixir",
+      "category": "elixir",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 34 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 1250942,
+      "name": "Minor Mageblood Elixir",
+      "category": "elixir",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 4 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 1250924,
+      "name": "Lesser Cleric's Elixir",
+      "category": "elixir",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 4 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 1250976,
+      "name": "Elixir of Lesser Spirit",
+      "category": "elixir",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 2 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 1250940,
+      "name": "Elixir of the Owl",
+      "category": "elixir",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 2 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 11348,
+      "name": "Greater Armor",
+      "category": "elixir",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 63 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 11349,
+      "name": "Armor",
+      "category": "elixir",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 26 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 3220,
+      "name": "Armor",
+      "category": "elixir",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 11 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 673,
+      "name": "Elixir of Minor Defense",
+      "category": "elixir",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 62 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 1250920,
+      "name": "Elixir of the Phalanx",
+      "category": "elixir",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 4 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 1250931,
+      "name": "Elixir of Greater Fortitude",
+      "category": "elixir",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 1 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 27653,
+      "name": "Elixir of Dodging",
+      "category": "elixir",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 6 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 27652,
+      "name": "Elixir of Resistance",
+      "category": "elixir",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 2 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 3223,
+      "name": "Troll's Blood Elixir",
+      "category": "elixir",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 37 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 3222,
+      "name": "Lesser Troll's Blood Elixir",
+      "category": "elixir",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 30 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 3219,
+      "name": "Minor Troll's Blood Elixir",
+      "category": "elixir",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 25 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 1245249,
+      "name": "Elixir of Minor Force",
+      "category": "elixir",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 5 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 12174,
+      "name": "Agility",
+      "category": "scroll",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 20 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 8117,
+      "name": "Agility",
+      "category": "scroll",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 5 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 8116,
+      "name": "Agility",
+      "category": "scroll",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 16 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 8115,
+      "name": "Agility",
+      "category": "scroll",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 2 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 12179,
+      "name": "Strength",
+      "category": "scroll",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 4 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 8120,
+      "name": "Strength",
+      "category": "scroll",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 22 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 8119,
+      "name": "Strength",
+      "category": "scroll",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 3 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 8118,
+      "name": "Strength",
+      "category": "scroll",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 13 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 12175,
+      "name": "Armor",
+      "category": "scroll",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 27 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 8095,
+      "name": "Armor",
+      "category": "scroll",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 21 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 8094,
+      "name": "Armor",
+      "category": "scroll",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 4 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 8091,
+      "name": "Armor",
+      "category": "scroll",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 19 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 12177,
+      "name": "Spirit",
+      "category": "scroll",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 21 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 8114,
+      "name": "Spirit",
+      "category": "scroll",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 8 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 8113,
+      "name": "Spirit",
+      "category": "scroll",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 7 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 8112,
+      "name": "Spirit",
+      "category": "scroll",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 17 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 12178,
+      "name": "Stamina",
+      "category": "scroll",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 2 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 8101,
+      "name": "Stamina",
+      "category": "scroll",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 19 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 8100,
+      "name": "Stamina",
+      "category": "scroll",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 1 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 8099,
+      "name": "Stamina",
+      "category": "scroll",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 5 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 12176,
+      "name": "Intellect",
+      "category": "scroll",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 10 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 8098,
+      "name": "Intellect",
+      "category": "scroll",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 4 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 8097,
+      "name": "Intellect",
+      "category": "scroll",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 4 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 8096,
+      "name": "Intellect",
+      "category": "scroll",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 7 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 17534,
+      "name": "Healing Potion",
+      "category": "potion",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 18 casts; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 4042,
+      "name": "Healing Potion",
+      "category": "potion",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 4 casts; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 17531,
+      "name": "Restore Mana",
+      "category": "potion",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 22 casts; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 11903,
+      "name": "Restore Mana",
+      "category": "potion",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 12 casts; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 17530,
+      "name": "Restore Mana",
+      "category": "potion",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 2 casts; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 9512,
+      "name": "Restore Energy",
+      "category": "potion",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 16 casts; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 6612,
+      "name": "Rage",
+      "category": "potion",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 4 casts; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 11732,
+      "name": "Major Healthstone",
+      "category": "potion",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 2 casts; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 10058,
+      "name": "Replenish Mana",
+      "category": "potion",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 8 casts; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 18385,
+      "name": "Replenish Mana",
+      "category": "potion",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 6 casts; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 10057,
+      "name": "Replenish Mana",
+      "category": "potion",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 2 casts; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 1309685,
+      "name": "Satchel of Potions",
+      "category": "potion",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 15 casts; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 16138,
+      "name": "Sharpen Blade V",
+      "category": "weapon_treatment",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 14 casts; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 16622,
+      "name": "Enhance Blunt Weapon V",
+      "category": "weapon_treatment",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 10 casts; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 11356,
+      "name": "Deadly Poison IV",
+      "category": "weapon_treatment",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 14 casts; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 11340,
+      "name": "Instant Poison VI",
+      "category": "weapon_treatment",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 10 casts; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 11342,
+      "name": "Instant Poison V",
+      "category": "weapon_treatment",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 4 casts; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 8691,
+      "name": "Instant Poison III",
+      "category": "weapon_treatment",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 5 casts; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 8687,
+      "name": "Instant Poison II",
+      "category": "weapon_treatment",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 2 casts; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 8679,
+      "name": "Instant Poison",
+      "category": "weapon_treatment",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 1 casts; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 25804,
+      "name": "Rumsey Rum Black Label",
+      "category": "other",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 5 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 25037,
+      "name": "Rumsey Rum Light",
+      "category": "other",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 4 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 460332,
+      "name": "Warmed Rumsey with Cream",
+      "category": "other",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 4 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 17038,
+      "name": "Winterfall Firewater",
+      "category": "other",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 4 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 16591,
+      "name": "Noggenfogger Elixir",
+      "category": "other",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 66 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 16595,
+      "name": "Noggenfogger Elixir",
+      "category": "other",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 27 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 16593,
+      "name": "Noggenfogger Elixir",
+      "category": "other",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 5 player buff applications; not checked in game.",
+      "ticked": false
+    },
+    {
+      "spellId": 6615,
+      "name": "Free Action",
+      "category": "other",
+      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 2 player buff applications; not checked in game.",
+      "ticked": false
+    }
+  ]
+}

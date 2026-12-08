@@ -50,6 +50,16 @@ func validate(in Input) error {
 		if n.Rank.Present && (n.Rank.V < 1 || !n.Tenths.Present) {
 			return fmt.Errorf("result: invalid rank")
 		}
+		// An opted-in raid night publishes unrankedReason: only the scorer's
+		// closed, name-free list may be written, and only on an unranked row.
+		if in.IncludeCoverageDetail && in.Kind == model.RunRaid && n.UnrankedReason != "" {
+			if !model.KnownUnrankedReason(n.UnrankedReason) {
+				return fmt.Errorf("result: unknown unranked reason")
+			}
+			if n.Rank.Present {
+				return fmt.Errorf("result: unranked reason on a ranked row")
+			}
+		}
 		seenFights := map[string]bool{}
 		for _, f := range n.Fights {
 			original, ok := fights[f.FightID]
@@ -125,6 +135,9 @@ func validateTotal(points model.Opt, coverage int) error {
 // Repeat the model-only publication contract, not the scoring algorithm. The
 // application also calls score.Validate; this guards direct result consumers.
 func validatePart(p model.Part) error {
+	if p.NotBuilt && (p.Tenths.Present || p.Coverage != 0 || p.Provisional || p.Baseline != "") {
+		return fmt.Errorf("result: not-built part has measured metadata")
+	}
 	switch p.Name {
 	case "output", "activity", "mechanics", "utility", "preparation":
 	default:
@@ -142,11 +155,16 @@ func validatePart(p model.Part) error {
 	if strings.TrimSpace(p.Evidence.Text) == "" || p.Evidence.Counts == nil || utf8.RuneCountInString(p.Evidence.Text) > 200 || len(p.Evidence.AtMs) > 20 {
 		return fmt.Errorf("result: missing or oversized part evidence")
 	}
+	if model.IsForeverBaseline(p.Baseline) != p.BaselineEntries.Present || p.BaselineEntries.Present && p.BaselineEntries.V < 1 {
+		return fmt.Errorf("result: invalid baseline entries")
+	}
 	if p.Name == "output" || p.Name == "activity" {
 		switch p.Baseline {
 		case "own", "guild", "role":
 		default:
-			return fmt.Errorf("result: measured output/activity needs a known baseline")
+			if p.Name != "output" || !model.IsForeverBaseline(p.Baseline) {
+				return fmt.Errorf("result: measured output/activity needs a known baseline")
+			}
 		}
 	} else if p.Baseline != "" || p.Provisional {
 		return fmt.Errorf("result: baseline metadata on a part without a baseline")

@@ -40,8 +40,8 @@ var errChangedBetweenPasses = errors.New("fights: the log changed while it was b
 
 // Stream reads raw twice so that no fight outlives its own scoring. The first
 // pass indexes the log (no per-fight events, no timelines) and records each
-// run's final actor ownership. The second pass decodes again, projects every
-// fight with those final owners, and hands each detailed fight to each as soon
+// run's final actor ownership and boss-proven night membership. The second
+// pass projects every fight with those final facts, handing it to each as soon
 // as it ends; its events and timelines are dropped right after. The returned
 // Result equals Read's with DetailsFor, minus Fight.Events and Detail.Timelines.
 // An error from each stops the read and is returned unchanged.
@@ -109,7 +109,7 @@ func (s *streamState) record(n, kept int, a *actorIndex) {
 	s.kept = append(s.kept, kept)
 }
 
-func (s *streamState) emit(n, fight int, f model.Fight) {
+func (s *streamState) emit(n, fight int, f model.Fight, d Detail, p Params) {
 	if s.err != nil {
 		return
 	}
@@ -118,7 +118,9 @@ func (s *streamState) emit(n, fight int, f model.Fight) {
 		return
 	}
 	run := &s.first.Runs[s.kept[n]]
-	f.RunInstanceID = run.InstanceID // set at run end by Read; final in the index pass
+	f.RunInstanceID = run.InstanceID       // set at run end by Read; final in the index pass
+	settleMeasuredRoles(f, d, run.Kind, p) // the index pass fixed the kind and classes
+	applyTrashNightRole(f, run, p)
 	if err := s.each(StreamedFight{Run: run, RunIndex: s.kept[n], FightIndex: fight, Fight: f}); err != nil {
 		s.fail(err)
 	}

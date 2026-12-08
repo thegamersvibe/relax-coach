@@ -56,12 +56,13 @@ func change(t *testing.T, dir, name string, edit func(map[string]any)) {
 }
 
 func TestLoadConfig(t *testing.T) {
+	t.Parallel()
 	c := load(t, seedDir)
 	s := c.Scoring
 	if s.Fights.PullGapMs != 10000 || s.Fights.TailMs != 2500 || s.Confidence.LowConfidenceFightMs != 45000 {
 		t.Fatalf("fight defaults: %+v, %+v", s.Fights, s.Confidence)
 	}
-	if s.Fights.TankMinBossSwingShare != .15 || s.Fights.TankMinTopRatio != .5 || s.Fights.ReentryGapMs != 1800000 || !s.Fights.HealerRequiresNotTank || s.Fights.HealerMinHealingDamageRatio != 1 || !s.Fights.HealerStrictlyGreater {
+	if s.Fights.TankMinMeleeDamageShare != .20 || s.Fights.TankMinBossSwingShare != .15 || s.Fights.TankMinTopRatio != .5 || s.Fights.ReentryGapMs != 1800000 || !s.Fights.HealerRequiresNotTank || s.Fights.HealerMinHealingDamageRatio != 1 || !s.Fights.HealerStrictlyGreater {
 		t.Fatalf("role defaults: %+v", s.Fights)
 	}
 	if !reflect.DeepEqual(s.Weights.DPS, cfg.PartWeights{Output: 35, Activity: 25, Mechanics: 20, Utility: 10, Preparation: 10}) ||
@@ -90,7 +91,7 @@ func TestLoadConfig(t *testing.T) {
 	if len(s.Assignments) != 5 || s.Assignments[2].OutputToUtility != 15 {
 		t.Fatal("job table")
 	}
-	if len(c.Specs.Profiles) != 33 || len(c.SpecIDs.Classes) != 9 || len(c.Support.Effects) == 0 || len(c.Candidates.Encounters) != 22 || len(c.Encounters.Encounters) != 1 || c.Encounters.DefaultTargetRule != "boss_only" || len(c.Consumables.Categories) == 0 {
+	if len(c.Specs.Profiles) != 28 || len(c.SpecIDs.Classes) != 9 || len(c.Support.Effects) == 0 || len(c.Candidates.Encounters) != 22 || len(c.Encounters.Encounters) != 1 || c.Encounters.DefaultTargetRule != "boss_only" || len(c.Consumables.Categories) == 0 {
 		t.Fatal("missing catalogue")
 	}
 	if !reflect.DeepEqual(c.Realms.Labels, []string{"PvP-EU"}) || c.Instances.RaidGroupSizeAbove != 5 || len(c.Instances.Instances) != 1 || c.Instances.Instances[0].ID != 329 || c.Instances.Instances[0].Kind != "dungeon" {
@@ -172,6 +173,7 @@ func reloadCase(t *testing.T, file string, edit func(map[string]any)) (sampleRes
 	return before, after
 }
 func TestReloadWeight(t *testing.T) {
+	t.Parallel()
 	b, a := reloadCase(t, "scoring.json", func(d map[string]any) {
 		w := d["weights"].(map[string]any)["dps"].(map[string]any)
 		w["output"] = 25
@@ -182,12 +184,14 @@ func TestReloadWeight(t *testing.T) {
 	}
 }
 func TestReloadThreshold(t *testing.T) {
+	t.Parallel()
 	b, a := reloadCase(t, "scoring.json", func(d map[string]any) { d["confidence"].(map[string]any)["min_coverage"] = .9 })
 	if !b.Ranked || a.Ranked || a.Score != b.Score {
 		t.Fatalf("before=%+v after=%+v", b, a)
 	}
 }
 func TestReloadProfile(t *testing.T) {
+	t.Parallel()
 	b, a := reloadCase(t, "specs.json", func(d map[string]any) {
 		for _, v := range d["profiles"].([]any) {
 			p := v.(map[string]any)
@@ -201,6 +205,7 @@ func TestReloadProfile(t *testing.T) {
 	}
 }
 func TestReloadEncounter(t *testing.T) {
+	t.Parallel()
 	b, a := reloadCase(t, "encounters-enabled.json", func(d map[string]any) {
 		d["encounters"] = []any{map[string]any{"id": 77, "name": "Synthetic boss", "source": "synthetic test evidence", "boss_units": []any{}, "mechanics": []any{}, "target_rule": map[string]any{"mode": "boss_and_units", "units": []any{map[string]any{"id": 78, "name": "Synthetic add", "source": "synthetic test evidence"}}}}}
 	})

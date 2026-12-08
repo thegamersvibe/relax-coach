@@ -20,7 +20,7 @@ func TestZeroBaselinesAndNullableConfig(t *testing.T) {
 	f = fixture("dps", "dps")
 	c.Scoring.GCDMs = nil
 	for _, n := range score.Score([]model.Fight{f}, nil, nil, c) {
-		if part(t, n, "activity").Tenths.Present || n.Coverage != 49 {
+		if part(t, n, "activity").Tenths.Present || n.Coverage != 56 {
 			t.Fatal("null gcd fabricated")
 		}
 	}
