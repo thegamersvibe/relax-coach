@@ -343,7 +343,9 @@ gear, positions, auras and events count projections; `siteExtraProjections`
 lists them, and a listed root is compared exactly once its writer's mirror is
 in `schema.json` (skipped and logged before then). The events writer has no
 `schema.json` mirror; it reads its limits from `limits.json`, so `eventsLimits`
-is skipped and logged. Any other site root must match the encoder.
+is skipped and logged there, and `TestEventsLimitsMatchSiteSnapshot` instead
+pins each `eventsLimits` field's maximum to its `limits.json` value (a site field
+without a mapping fails). Any other site root must match the encoder.
 To repin, regenerate from the **site main commit containing the paired squash
 merge**, never a superseded branch hash. Use Node 26 and a read-only site checkout
 with its locked dependencies installed. From `desktop`, set `SITE_COMMIT` to that
