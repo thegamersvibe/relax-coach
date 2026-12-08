@@ -21,7 +21,7 @@ func wornSet() model.Combatant {
 
 func TestEnchantSeedListsTheRuledSlots(t *testing.T) {
 	c := load(t, seedDir)
-	want := []string{"head", "shoulder", "back", "chest", "wrist", "hands", "legs", "feet", "main_hand"}
+	want := []string{"back", "chest", "wrist", "hands", "feet", "main_hand"}
 	if !reflect.DeepEqual(c.Enchants.EnchantableSlots, want) {
 		t.Fatalf("slots = %v, want %v", c.Enchants.EnchantableSlots, want)
 	}
@@ -31,9 +31,13 @@ func TestEnchantSeedListsTheRuledSlots(t *testing.T) {
 }
 
 func TestEnchantCheckReadsEachSlotAtItsListPosition(t *testing.T) {
-	c := load(t, seedDir)
-	rules := c.EnchantRules()
-	for position, slot := range map[int]string{0: "head", 2: "shoulder", 14: "back", 4: "chest", 8: "wrist", 9: "hands", 6: "legs", 7: "feet", 15: "main_hand"} {
+	// Every allowed name, not only the ones the seed lists.
+	dir := copyData(t)
+	change(t, dir, "enchants.json", func(d map[string]any) {
+		d["enchantable_slots"] = []any{"head", "neck", "shoulder", "back", "chest", "wrist", "hands", "legs", "feet", "main_hand"}
+	})
+	rules := load(t, dir).EnchantRules()
+	for position, slot := range map[int]string{0: "head", 1: "neck", 2: "shoulder", 14: "back", 4: "chest", 8: "wrist", 9: "hands", 6: "legs", 7: "feet", 15: "main_hand"} {
 		worn := wornSet()
 		worn.Gear[position].Extra = []string{"()", "()", "()"}
 		got := rules.Check(worn)
@@ -47,11 +51,30 @@ func TestEnchantCheckReadsEachSlotAtItsListPosition(t *testing.T) {
 		}
 	}
 	// Positions outside the list never count, whatever they hold.
-	for _, position := range []int{1, 3, 5, 10, 11, 12, 13, 16, 17, 18} {
+	for _, position := range []int{3, 5, 10, 11, 12, 13, 16, 17, 18} {
 		worn := wornSet()
 		worn.Gear[position].Extra = []string{"()", "()", "()"}
 		if got := rules.Check(worn); !got.Measured || len(got.Missing) != 0 {
 			t.Errorf("unlisted position %d counted: %+v", position, got)
+		}
+	}
+}
+
+// The seed leaves head, shoulder and legs (and neck) out: a bare item there
+// costs nothing until an officer adds the name.
+func TestEnchantSeedDoesNotRequireHeadShoulderOrLegs(t *testing.T) {
+	rules := load(t, seedDir).EnchantRules()
+	worn := wornSet()
+	for _, position := range []int{0, 1, 2, 6} {
+		worn.Gear[position].Extra = []string{"()", "()", "()"}
+	}
+	got := rules.Check(worn)
+	if !got.Measured || len(got.Missing) != 0 || len(got.Required) != 6 {
+		t.Fatalf("%+v", got)
+	}
+	for _, position := range []int{0, 1, 2, 6} {
+		if got.MissingPosition(position) {
+			t.Errorf("position %d marked", position)
 		}
 	}
 }
@@ -63,7 +86,7 @@ func TestEnchantCheckRules(t *testing.T) {
 		worn := wornSet()
 		worn.Gear[15] = model.GearSlot{Extra: []string{"()", "()", "()"}}
 		got := rules.Check(worn)
-		if !got.Measured || len(got.Missing) != 0 || len(got.Required) != 8 {
+		if !got.Measured || len(got.Missing) != 0 || len(got.Required) != 5 {
 			t.Fatalf("%+v", got)
 		}
 	})
@@ -76,10 +99,10 @@ func TestEnchantCheckRules(t *testing.T) {
 	})
 	t.Run("missing slots come in report order", func(t *testing.T) {
 		worn := wornSet()
-		for _, p := range []int{15, 0, 14, 7} {
+		for _, p := range []int{15, 4, 14, 7} {
 			worn.Gear[p].Extra = []string{"()", "()", "()"}
 		}
-		if got := rules.Check(worn); !reflect.DeepEqual(got.Missing, []string{"head", "back", "feet", "main_hand"}) {
+		if got := rules.Check(worn); !reflect.DeepEqual(got.Missing, []string{"back", "chest", "feet", "main_hand"}) {
 			t.Fatalf("%+v", got)
 		}
 	})
@@ -188,8 +211,8 @@ func TestEnchantSnapshotIsDetached(t *testing.T) {
 	c.Enchants.EnchantableSlots[0] = "neck"
 	c.Enchants.EnchantableSlots = c.Enchants.EnchantableSlots[:1]
 	worn := wornSet()
-	worn.Gear[0].Extra = []string{"()", "()", "()"}
-	if got := c.EnchantRules().Check(worn); !reflect.DeepEqual(got.Missing, []string{"head"}) {
+	worn.Gear[14].Extra = []string{"()", "()", "()"}
+	if got := c.EnchantRules().Check(worn); !reflect.DeepEqual(got.Missing, []string{"back"}) {
 		t.Fatalf("editing the exported copy changed the rules: %+v", got)
 	}
 }

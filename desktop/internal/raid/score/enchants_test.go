@@ -8,8 +8,8 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
 )
 
-// enchantSlots are the gear-list positions of the nine slots the seed requires.
-var enchantSlots = []int{0, 2, 14, 4, 8, 9, 6, 7, 15}
+// enchantSlots are the gear-list positions of the six slots the seed requires.
+var enchantSlots = []int{14, 4, 8, 9, 7, 15}
 
 // worn is a 19-entry snapshot with every item enchanted, minus the given
 // positions, which hold an item without one.
@@ -31,14 +31,14 @@ func enchantCounts(t *testing.T, f model.Fight, reports []model.PrepReport) (mod
 }
 
 func TestEnchantsMeasureCostsOnePrepItemPerMissingSlot(t *testing.T) {
-	for missing, want := range map[int]int64{0: 1000, 1: 750, 2: 500, 3: 250, 4: 0, 5: 0, 9: 0} {
+	for missing, want := range map[int]int64{0: 1000, 1: 750, 2: 500, 3: 250, 4: 0, 5: 0, 6: 0} {
 		f := fixture("tank")
 		f.Combatants = []model.Combatant{worn(f.Players[0].ID, enchantSlots[:missing]...)}
 		p, counts := enchantCounts(t, f, nil)
 		if counts["measured.enchants"] != 1 || counts["points_tenths.enchants"] != want {
 			t.Errorf("%d missing: measured=%d points=%d, want %d", missing, counts["measured.enchants"], counts["points_tenths.enchants"], want)
 		}
-		if counts["enchant_slots_checked"] != 9 || counts["enchant_slots_missing"] != int64(missing) {
+		if counts["enchant_slots_checked"] != 6 || counts["enchant_slots_missing"] != int64(missing) {
 			t.Errorf("%d missing: checked=%d missing=%d", missing, counts["enchant_slots_checked"], counts["enchant_slots_missing"])
 		}
 		// With no addon report the enchants are the only measured quarter.
@@ -51,7 +51,7 @@ func TestEnchantsMeasureCostsOnePrepItemPerMissingSlot(t *testing.T) {
 func TestEnchantsWithoutASnapshotAreUnmeasuredNotZero(t *testing.T) {
 	for name, combatants := range map[string][]model.Combatant{
 		"no snapshot":               nil,
-		"another player's snapshot": {worn("Player-1-0000FFFF", 0, 2)},
+		"another player's snapshot": {worn("Player-1-0000FFFF", 4, 8)},
 		"unknown list length":       {{PlayerID: "self", Gear: worn("", 0).Gear[:18]}},
 		"unreadable enchant field":  {func() model.Combatant { c := worn("self"); c.Gear[4].Extra = []string{"(1,0)"}; return c }()},
 		"no gear kept":              {{PlayerID: "self"}},
@@ -79,7 +79,7 @@ func TestEnchantsWithoutASnapshotAreUnmeasuredNotZero(t *testing.T) {
 func TestEnchantsUseThePlayersFirstSnapshotOfTheFight(t *testing.T) {
 	f := fixture("tank", "dps")
 	a, b := f.Players[0].ID, f.Players[1].ID
-	f.Combatants = []model.Combatant{worn(b, 0, 2, 14), worn(a, 15), worn(a), worn(b)}
+	f.Combatants = []model.Combatant{worn(b, 4, 8, 14), worn(a, 15), worn(a), worn(b)}
 	night := score.Score([]model.Fight{f}, nil, nil, config(t))
 	got := map[string]int64{}
 	for _, n := range night {
@@ -92,7 +92,7 @@ func TestEnchantsUseThePlayersFirstSnapshotOfTheFight(t *testing.T) {
 
 func TestEnchantsShareThePreparationPartWithTheAddonReport(t *testing.T) {
 	f := fixture("tank")
-	f.Combatants = []model.Combatant{worn(f.Players[0].ID, 0, 2)}
+	f.Combatants = []model.Combatant{worn(f.Players[0].ID, 4, 8)}
 	p, counts := enchantCounts(t, f, []model.PrepReport{stock(f.Players[0])})
 	// stock 100, bag gear 100, enchants 50, each a quarter; "used" is not measured.
 	if counts["points_tenths.stock"] != 1000 || counts["points_tenths.bag_gear"] != 1000 || counts["points_tenths.enchants"] != 500 {
@@ -106,7 +106,7 @@ func TestEnchantsShareThePreparationPartWithTheAddonReport(t *testing.T) {
 func TestEnchantPenaltyComesFromTheRulesFile(t *testing.T) {
 	c := config(t)
 	f := fixture("tank")
-	f.Combatants = []model.Combatant{worn(f.Players[0].ID, 0, 2)}
+	f.Combatants = []model.Combatant{worn(f.Players[0].ID, 4, 8)}
 	c.Scoring.CountPenalties["missing_prep_item"] = 10
 	if got := part(t, score.Score([]model.Fight{f}, nil, nil, c)[0], "preparation").Evidence.Counts["points_tenths.enchants"]; got != 800 {
 		t.Fatalf("penalty 10: points=%d, want 800", got)
@@ -126,7 +126,7 @@ func TestEnchantPenaltyComesFromTheRulesFile(t *testing.T) {
 // count, so the missing slots travel as one count per slot name.
 func TestEnchantsNameEachMissingSlotInTheCounts(t *testing.T) {
 	f := fixture("tank")
-	f.Combatants = []model.Combatant{worn(f.Players[0].ID, 0, 14)}
+	f.Combatants = []model.Combatant{worn(f.Players[0].ID, 4, 14)}
 	_, counts := enchantCounts(t, f, nil)
 	named := map[string]int64{}
 	for k, v := range counts {
@@ -134,7 +134,7 @@ func TestEnchantsNameEachMissingSlotInTheCounts(t *testing.T) {
 			named[k] = v
 		}
 	}
-	if len(named) != 2 || named["enchant_missing.head"] != 1 || named["enchant_missing.back"] != 1 {
+	if len(named) != 2 || named["enchant_missing.chest"] != 1 || named["enchant_missing.back"] != 1 {
 		t.Fatalf("named missing slots = %v", named)
 	}
 	f.Combatants = []model.Combatant{worn(f.Players[0].ID)}

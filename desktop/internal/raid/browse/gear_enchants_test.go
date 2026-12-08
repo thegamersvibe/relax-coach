@@ -157,15 +157,15 @@ func TestGearEnchantMarksFollowTheItemWhenRowsCompact(t *testing.T) {
 func TestGearEnchantIdsComeFromTheFirstSnapshot(t *testing.T) {
 	p := mt.Player("Synthetic-Gear")
 	first, later := wornGear(p.ID), wornGear(p.ID)
-	first.Gear[0].Extra = []string{"()", "()", "()"}
+	first.Gear[14].Extra = []string{"()", "()", "()"}
 	got, err := (GearExtra{Enchants: enchantRulesForTest(t, nil)}).Write(Night{Players: []model.Actor{p}}, []model.Fight{
 		{ID: "start:1", Combatants: []model.Combatant{first}}, {ID: "start:2", Combatants: []model.Combatant{later}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	row := got[0].Value["players"].([]any)[0].(map[string]any)
-	if head := row["gear"].([]any)[0].(map[string]any); head["enchantId"] != int64(0) || head["missingEnchant"] != true {
-		t.Fatalf("head = %#v", head)
+	if back := row["gear"].([]any)[14].(map[string]any); back["enchantId"] != int64(0) || back["missingEnchant"] != true {
+		t.Fatalf("back = %#v", back)
 	}
 	if len(row["changes"].([]any)) != 0 {
 		t.Fatalf("changes = %#v", row["changes"])

@@ -82,6 +82,9 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   enchant (`enchantable_slots`; names: head, neck, shoulder, chest, legs, feet,
   wrist, hands, back, main_hand) and an optional `known_enchants` list of
   `{id, name}` for display. An id that is not listed still counts as enchanted.
+  The seed lists back, chest, wrist, hands, feet and main_hand. Head, shoulder
+  and legs are left out because almost nobody has those enchants yet; add a
+  name when its enchant becomes obtainable.
   The off hand cannot be listed: the log does not say what kind of item is there.
 - The preparation part gains the measure `enchants`:
   `count_start_score` minus `count_penalties.missing_prep_item` (25) per worn

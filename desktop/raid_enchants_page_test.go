@@ -14,7 +14,7 @@ import (
 )
 
 // enchantsNightLog is one boss kill by six synthetic players. Player A wears
-// 19 enchanted items, B the same with a bare head and cloak, and C an empty
+// 19 enchanted items, B the same with a bare chest and cloak, and C an empty
 // feet slot and nothing else bare; D, E and F log a snapshot with no gear list.
 func enchantsNightLog(t *testing.T) ([]byte, []model.Actor) {
 	t.Helper()
@@ -43,7 +43,7 @@ func enchantsNightLog(t *testing.T) ([]byte, []model.Actor) {
 		}
 		switch i {
 		case 1:
-			info.Gear[0].Extra, info.Gear[14].Extra = []string{"()", "()", "()"}, []string{"(0,2506,0)", "()", "()"}
+			info.Gear[4].Extra, info.Gear[14].Extra = []string{"()", "()", "()"}, []string{"(0,2506,0)", "()", "()"}
 		case 2:
 			info.Gear[7] = model.GearSlot{Extra: []string{"()", "()", "()"}}
 		}
@@ -97,7 +97,7 @@ func TestRaidPageScoresAndMarksMissingEnchants(t *testing.T) {
 		measured                bool
 		score                   float64
 		checked, missing, tenth int64
-	}{{true, 100, 9, 0, 1000}, {true, 50, 9, 2, 500}, {true, 100, 8, 0, 1000}, {}, {}, {}} {
+	}{{true, 100, 6, 0, 1000}, {true, 50, 6, 2, 500}, {true, 100, 5, 0, 1000}, {}, {}, {}} {
 		p, ok := night.Players[players[i].Name]
 		if !ok || len(p.Fights) != 1 {
 			t.Fatalf("player %d: in file %v, fights %d", i, ok, len(p.Fights))
@@ -161,12 +161,12 @@ func TestRaidPageScoresAndMarksMissingEnchants(t *testing.T) {
 			}
 		}
 	}
-	// One of the gear lists has a bare head (0) and cloak (14); the
+	// One of the gear lists has a bare chest (4) and cloak (14); the
 	// cloak's oil does not stand in for an enchant. The others have none.
 	slots := 0
 	for _, m := range marked {
 		slots += len(m)
-		if len(m) != 2 || m[0] != 0 || m[1] != 14 {
+		if len(m) != 2 || m[0] != 4 || m[1] != 14 {
 			t.Fatalf("marked slots %v", marked)
 		}
 	}
