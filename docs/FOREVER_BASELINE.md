@@ -4,8 +4,11 @@ DEC-41 / W-BASELINE Version 2 authorizes a private, dated per-boss/per-profile
 median from [foreverlogs.gg](https://foreverlogs.gg). It supersedes the older
 `specs.json` calibration note's “only observed runtime baselines” restriction
 **only when a usable external cell is actually applied**. Profile identity
-alone still does not establish calibration. No live network requests, API key,
-weekly refresh or guild-history takeover are part of this release.
+alone still does not establish calibration. No API key, weekly refresh or guild-history takeover is part of the app.
+From 1.9.5 the app makes one network request for the baseline: at start, a PC
+linked to the guild site asks the site for the shared copy, waits at most
+5 seconds, and keeps it only if the same checks as for a local file accept it.
+Up to 1.9.4 the app made no network request for it.
 
 ## Deployment and privacy
 
