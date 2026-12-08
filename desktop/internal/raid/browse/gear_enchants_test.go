@@ -176,7 +176,7 @@ func TestGearEnchantIdBeyondTheBoundIsNotWritten(t *testing.T) {
 	p := mt.Player("Synthetic-Gear")
 	c := wornGear(p.ID)
 	c.Gear[0].Extra = []string{"(1000001,1000001,0)", "()", "()"}
-	c.Gear[2].Extra = []string{"(1000000,1000000,0)", "()", "()"}
+	c.Gear[2].Extra = []string{"(999999,999999,0)", "()", "()"} // the longest id the shared reader takes
 	rows := gearRows(t, GearExtra{Enchants: enchantRulesForTest(t, nil)}, []model.Actor{p}, model.Fight{ID: "start:1", Combatants: []model.Combatant{c}})[0]
 	head, shoulder := rows[0].(map[string]any), rows[2].(map[string]any)
 	_, id := head["enchantId"]
@@ -185,11 +185,11 @@ func TestGearEnchantIdBeyondTheBoundIsNotWritten(t *testing.T) {
 	if id || temp || marked {
 		t.Fatalf("head = %#v", head)
 	}
-	if shoulder["enchantId"] != int64(1000000) || shoulder["tempEnchantId"] != int64(1000000) {
+	if shoulder["enchantId"] != int64(999999) || shoulder["tempEnchantId"] != int64(999999) {
 		t.Fatalf("shoulder = %#v", shoulder)
 	}
 	// Each id is bounded on its own: one id over the bound leaves the field unread.
-	for _, tuple := range []string{"(1000001,0,0)", "(1900,1000001,0)"} {
+	for _, tuple := range []string{"(1000001,0,0)", "(1900,1000001,0)", "(1000000,0,0)", "(1900,1000000,0)"} {
 		c.Gear[0].Extra = []string{tuple, "()", "()"}
 		head := gearRows(t, GearExtra{Enchants: enchantRulesForTest(t, nil)}, []model.Actor{p}, model.Fight{ID: "start:1", Combatants: []model.Combatant{c}})[0][0].(map[string]any)
 		_, id := head["enchantId"]

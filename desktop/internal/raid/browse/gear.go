@@ -190,8 +190,6 @@ func clipGearSnapshot(c model.Combatant) (model.Combatant, []int, bool) {
 // dropped item never shifts a mark onto its neighbour.
 func gearEnchants(rows []any, logged model.Combatant, positions []int, rules cfg.EnchantRules) {
 	layout := len(logged.Gear) == gearListEntries
-	// An enchant id shares the item id's wire bound: both are client record ids.
-	bound := wireSchema["gearLimits"].Fields["itemId"]
 	check := rules.Check(logged)
 	for i, row := range rows {
 		row, position := row.(map[string]any), positions[i]
@@ -199,7 +197,9 @@ func gearEnchants(rows []any, logged model.Combatant, positions []int, rules cfg
 			row["equipSlot"] = position
 		}
 		permanent, temporary, ok := logged.Gear[position].Enchants()
-		if !ok || (permanent != 0 && validateRule(bound, permanent, "gear.enchantId") != nil) || (temporary != 0 && validateRule(bound, temporary, "gear.tempEnchantId") != nil) {
+		// Enchants is the reader the score uses too; it already refuses an id
+		// over the wire bound (model.MaxEnchantDigits).
+		if !ok {
 			continue
 		}
 		row["enchantId"] = permanent
