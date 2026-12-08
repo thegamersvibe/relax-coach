@@ -162,6 +162,22 @@ func TestCriticalBytesIgnorePeriodicAndSchool(t *testing.T) {
 	}
 }
 
+// Sub (the exact log subevent) sits in Event's padding with json:"-", so the
+// critical identity and fight selection stay main's.
+func TestCriticalBytesIgnoreSub(t *testing.T) {
+	base := model.Event{Kind: model.Damage, SpellID: 900010, SpellName: "Practice Rot", Amount: model.Some(100)}
+	for _, sub := range []model.Sub{model.SubSpellDamage, model.SubSpellPeriodicDamage, model.SubEnvironmentalDamage} {
+		e := base
+		e.Sub = sub
+		if !bytes.Equal(criticalBytes(e), criticalBytes(base)) {
+			t.Fatalf("Sub %d changed criticalBytes: %s vs %s", sub, criticalBytes(e), criticalBytes(base))
+		}
+	}
+	if strings.Contains(string(criticalBytes(base)), "Sub") {
+		t.Fatalf("criticalBytes names Sub: %s", criticalBytes(base))
+	}
+}
+
 // buiden's case: the same pull logged twice, where the incoming copy differs
 // only by periodic prefixes and spell schools. Replacement (compose.go via
 // retainsCritical) and the assembler's Safety match must both still accept it,
