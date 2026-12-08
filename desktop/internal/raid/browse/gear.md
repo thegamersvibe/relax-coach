@@ -10,7 +10,11 @@ Mapping reference: field-map PR #84, commit `742eb51dfd0e33c270988c4f6abe234ff20
 - `slot`: zero-based position in the retained gear list, **not** a named game slot. Dropping an invalid item compacts the remaining positions to the site's contiguous list contract.
 - `itemId`, `itemLevel`: existing typed decoder values.
 - `talents`: retained three-integer decoder tuples (or null), with each tuple unchanged. The members' meanings are unverified; these are **not** tree/points pairs.
-- `stats`, `enchant`, `tempEnchant`: null. Unmapped raw data and aura changes do not become gear changes.
+- `stats`, `enchant`, `tempEnchant`: null. Unmapped raw data and aura changes do not become gear changes. The first site reader requires null in `enchant` and `tempEnchant`, so enchants are separate optional keys:
+- `equipSlot`: the item's position in the logged 19-entry list (0 head, 2 shoulder, 4 chest, 6 legs, 7 feet, 8 wrist, 9 hands, 14 back, 15 main hand), written only for that layout. `slot` can differ when an invalid item was dropped.
+- `enchantId`, `tempEnchantId`: the logged ids. `enchantId` 0 means the item has none; an absent key means the field was not readable. `tempEnchantId` is written only when non-zero.
+- `enchantName`: the name from `enchants.json` when the id is listed there.
+- `missingEnchant: true`: a worn slot the rules require an enchant on has none. `GearExtra.Enchants` supplies the rules; without it nothing is marked.
 - Item names are not part of the pack. The consumer uses its own data or `item <id>`; no external lookup.
 
 Every snapshot is projected before comparison: keep the earliest 200 talent triples and earliest 40 valid gear entries. Items outside ID 0..1,000,000 or level 0..1,000 are dropped individually; valid neighbors remain. Changed positions are sorted and clipped to the first retained gear-list length (therefore also at most 40), with that list's positions first. Empty gear-only changes are omitted; talent changes and reversions survive. Borrowed snapshots are not modified.

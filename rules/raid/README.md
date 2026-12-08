@@ -72,8 +72,25 @@ The full exported shapes and JSON tags are in
 | `Consumables` | `Consumables` (`Categories []string`) | consumables.json |
 | `Realms` | `RealmLabels` (`Labels []string`) | realm-labels.json |
 | `Instances` | `Instances` (`RaidGroupSizeAbove int64`, `Instances []Instance`) | instances.json |
+| `Enchants` | `Enchants` (`EnchantableSlots []string`, `KnownEnchants []KnownEnchant`) | enchants.json |
 
 All file structs embed `Metadata { Schema int; Version, Source string }`.
+
+### Enchants (scoring 1.7.0)
+
+- `enchants.json` lists the slots whose worn item must carry a permanent
+  enchant (`enchantable_slots`; names: head, neck, shoulder, chest, legs, feet,
+  wrist, hands, back, main_hand) and an optional `known_enchants` list of
+  `{id, name}` for display. An id that is not listed still counts as enchanted.
+  The off hand cannot be listed: the log does not say what kind of item is there.
+- The preparation part gains the measure `enchants`:
+  `count_start_score` minus `count_penalties.missing_prep_item` (25) per worn
+  listed slot without a permanent enchant, clamped to 0..100, from the player's
+  first gear snapshot in the fight. A temporary enchant does not count. An
+  empty slot is not required. No gear snapshot leaves the measure unmeasured.
+- Preparation weights are `stock` 25, `bag_gear` 25, `used` 25, `enchants` 25.
+- `Config.EnchantRules().Check(model.Combatant)` is the one reader; the score
+  and the gear page both use it.
 
 ### R4: fights
 

@@ -57,7 +57,7 @@ func TestGearFirstSnapshotMappedProjection(t *testing.T) {
 	want := []ExtraObject{{Value: map[string]any{"kind": "gear", "players": []any{map[string]any{
 		"player": 0, "fromFight": strings.Repeat("a", 64), "stats": nil,
 		"talents": []any{[]any{int64(910001), int64(920001), int64(3)}},
-		"gear":    []any{map[string]any{"slot": 0, "itemId": int64(810001), "itemLevel": int64(61), "enchant": nil, "tempEnchant": nil}}, "changes": []any{},
+		"gear":    []any{map[string]any{"slot": 0, "itemId": int64(810001), "itemLevel": int64(61), "enchant": nil, "tempEnchant": nil, "enchantId": int64(6101), "tempEnchantId": int64(6201)}}, "changes": []any{},
 	}}}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("projection = %#v, want %#v", got, want)

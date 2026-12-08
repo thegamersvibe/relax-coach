@@ -473,18 +473,19 @@ unmeasured. Empty eligible readable bags are a measured zero stock, not missing
 data. Used consumables (40) are unmeasurable. No eligible report lowers coverage
 in the same way as no report; it does not invent a zero preparation score.
 
-The fixture-night coverage table under the 1.6.0 rules (one boss fight; with /
-without readable stock and checked gear). `TestCorrectedCoverageTable` computes
+The fixture-night coverage table under the 1.7.0 rules (one boss fight; with /
+without readable stock and checked gear; no gear snapshot in the log, so the
+enchants measure is unmeasured in both columns). `TestCorrectedCoverageTable` computes
 every value and fails if this table differs:
 
 <!-- coverage-table:start -->
 | Night | With prep | Without prep |
 |---|---|---|
-| Two or more DPS | 0.88 | 0.82 |
-| Two or more healers | 0.87 | 0.80 |
-| Lone healer | 0.40 | 0.33 |
-| Two or more tanks | 0.71 | 0.63 |
-| Lone tank | 0.31 | 0.23 |
+| Two or more DPS | 0.87 | 0.82 |
+| Two or more healers | 0.86 | 0.80 |
+| Lone healer | 0.39 | 0.33 |
+| Two or more tanks | 0.70 | 0.63 |
+| Lone tank | 0.30 | 0.23 |
 <!-- coverage-table:end -->
 
 Measurable peer output and activity are prerequisites for the non-lone rows.
@@ -517,6 +518,7 @@ measure names (and therefore the complete suffixes for both key families) are:
 | Preparation | `measured.stock` | `points_tenths.stock` |
 | Preparation | `measured.bag_gear` | `points_tenths.bag_gear` |
 | Preparation | `measured.used` | `points_tenths.used` |
+| Preparation | `measured.enchants` | `points_tenths.enchants` |
 
 Utility has no scored measure; its raw counts remain available. `avoidable` and
 `used` are always unavailable in phase one, so their points keys are absent.
@@ -526,6 +528,7 @@ not zero. Reserved part metadata is **not** hidden in these maps.
 
 | Keys | Meaning |
 |---|---|
+| `enchant_slots_checked`, `enchant_slots_missing`, `enchant_missing.<slot>` | Scoring 1.7.0, preparation part. From the player's first gear snapshot in the fight: worn slots that `enchants.json` requires an enchant on, how many have none, and one key with value 1 per such slot (`enchant_missing.head`). Written only when the check is measured. With no gear snapshot, an unknown gear-list layout or an unreadable enchant field the check is unmeasured and all of these are absent; it is never a zero. An empty slot is not required. These are count keys, not a new object, because the first site reader refuses unknown keys but takes any integer count. |
 | `boss_damage`, `alive_ms` | Effective boss damage (hostile creature damage in trash), and time alive in milliseconds. Divide for the exact output rate. |
 | `active_ms` | Union duration, clipped to alive intervals; divide by `alive_ms` for active share. |
 | `baseline_players` | Eligible same-role peer count; also the healer equal-share divisor. |

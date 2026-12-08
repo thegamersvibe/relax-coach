@@ -27,7 +27,7 @@ func init() { registerRaidBrowseExtras() }
 // registry. Register refuses only a nil, unknown or repeated kind, so a failure
 // here is a programming error and stops the app at start.
 func registerRaidBrowseExtras() {
-	for _, x := range []browse.Extra{browse.GearExtra{}, browse.Positions{}, browse.Auras{}} {
+	for _, x := range []browse.Extra{browse.GearExtra{Enchants: raidEnchantRules}, browse.Positions{}, browse.Auras{}} {
 		if err := raidBrowseExtras.Register(x); err != nil {
 			panic(err)
 		}
