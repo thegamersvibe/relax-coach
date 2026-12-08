@@ -216,3 +216,21 @@ func TestEnchantSnapshotIsDetached(t *testing.T) {
 		t.Fatalf("editing the exported copy changed the rules: %+v", got)
 	}
 }
+
+// The seed names the enchants the game client knows; a name is display text,
+// so a template placeholder must never reach the page.
+func TestEnchantSeedNamesKnownEnchants(t *testing.T) {
+	c := load(t, seedDir)
+	rules := c.EnchantRules()
+	if rules.Name(1900) != "Crusader" || rules.Name(803) != "Fiery Weapon" || rules.Name(999999) != "" {
+		t.Fatalf("names: %q %q %q", rules.Name(1900), rules.Name(803), rules.Name(999999))
+	}
+	if len(c.Enchants.KnownEnchants) < 200 {
+		t.Fatalf("known enchants = %d", len(c.Enchants.KnownEnchants))
+	}
+	for _, e := range c.Enchants.KnownEnchants {
+		if strings.Contains(e.Name, "$") {
+			t.Errorf("enchant %d has a template name %q", e.ID, e.Name)
+		}
+	}
+}

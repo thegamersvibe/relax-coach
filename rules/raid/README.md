@@ -82,6 +82,8 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   enchant (`enchantable_slots`; names: head, neck, shoulder, chest, legs, feet,
   wrist, hands, back, main_hand) and an optional `known_enchants` list of
   `{id, name}` for display. An id that is not listed still counts as enchanted.
+  The seed names the 280 permanent enchants in the game client data; it lists
+  what the client contains, not what is obtainable.
   The seed lists back, chest, wrist, hands, feet and main_hand. Head, shoulder
   and legs are left out because almost nobody has those enchants yet; add a
   name when its enchant becomes obtainable.
