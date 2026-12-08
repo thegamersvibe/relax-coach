@@ -42,6 +42,18 @@ follow `result.SpecsReaderReady` (on from 1.9.4) in the same way.
 - All bosses (including partial bosses) keep slices. Pulls are selected by
   descending duration, stable file order for ties, up to 400 total fight slices.
   Other pulls remain in browse with `hasSlice: false`. More than 400 bosses refuses.
+- A fight holds at most `fightDeaths` (500) deaths, the site's
+  `BROWSE_MAX_FIGHT_DEATHS` for both the fight slice and the browse index
+  summary. More deaths in any fight, with or without a stored slice, refuse the
+  whole pack with `ErrLimit` (night and raw uploads are kept); deaths are never
+  trimmed and scoring is unchanged. Refusing the whole pack is accepted only
+  because it is unreachable in practice: a 40-player raid needs every player
+  dead 12+ times in one fight. The only measurement at hand is small: two
+  private runs of a 5-to-10-player instance, at most 2 deaths in one fight; no
+  40-player log was measured. A softer alternative is a per-fight omission
+  note, never a silent cut. The cap lives in `limits.json`, not
+  `schema.json`: the pinned site snapshot predates it, and it moves into the
+  mirror with the next snapshot repin.
 - Base slices are at most 1 MiB JSON and gzip; the base pack is at most 20 MiB
   JSON and gzip. Overlarge fight slices first double the player bucket width
   once, then omit the player damage-taken series, then refuse. Summaries and
@@ -494,7 +506,9 @@ above that, as before.
 
 The events lane (`events.go`, schema in `docs/raid/EVENT-PART.md`) splits each
 fight into parts of at most `eventPartRows` rows, caps a fight at
-`eventFightBytes` gzip, and charges the night's bosses to `eventBossBytes` and
+`eventFightBytes` gzip and at the per-fight counts the site reader shares
+(`eventFightRows`, `eventFightParts`, `eventUnits`, `eventSpells`,
+`eventMissTypes`, `eventBossDeaths`), and charges the night's bosses to `eventBossBytes` and
 its trash to `eventTrashBytes` (separate totals, in night order). A fight it
 cannot store whole gets one `omitted` note, never a truncated part. Its per-fight work is a pure function
 (`EventFightParts`); `Events.Stream` returns the one-fight-at-a-time stream and

@@ -26,6 +26,13 @@ type budgets struct {
 	EventPartRows                                                              int   `json:"eventPartRows"`   // P0: rows per numbered event part
 	EventFightBytes                                                            int   `json:"eventFightBytes"` // P0: event parts per fight, gzip
 	EventBossBytes                                                             int   `json:"eventBossBytes"`  // P0: boss event parts per night, gzip
+	EventFightRows                                                             int   `json:"eventFightRows"`  // events: rows per fight, all parts
+	EventFightParts                                                            int   `json:"eventFightParts"` // events: numbered parts per fight
+	EventUnits                                                                 int   `json:"eventUnits"`      // events: header units per fight
+	EventSpells                                                                int   `json:"eventSpells"`     // events: header spells per fight
+	EventMissTypes                                                             int   `json:"eventMissTypes"`  // events: header miss words per fight
+	EventBossDeaths                                                            int   `json:"eventBossDeaths"` // events: header boss deaths per fight
+	FightDeaths                                                                int   `json:"fightDeaths"`     // base: deaths per fight slice and index summary
 }
 
 var limits = func() (v budgets) {
@@ -175,6 +182,16 @@ func encode(in Input, bounds budgets, extras ...registeredExtra) (Pack, error) {
 		slice, summary, absorbs, err := fightParts(in, doc, f, original, roster, index)
 		if err != nil {
 			return Pack{}, err
+		}
+		// The site refuses a slice or index summary over this many deaths whole;
+		// so does the writer (every fight has a summary, slice or not). Never trimmed.
+		// Refusing the whole pack is accepted only because it is unreachable in
+		// practice: a 40-player raid needs every player dead 12+ times in ONE fight.
+		// The only measurement at hand is small: two private runs of a 5-to-10-player
+		// instance, at most 2 deaths in one fight; no 40-player log was measured. A
+		// softer alternative is a per-fight omission note, never a silent cut.
+		if summary["deaths"].(int) > bounds.FightDeaths {
+			return Pack{}, fmt.Errorf("%w: more than %d deaths in one fight", ErrLimit, bounds.FightDeaths)
 		}
 		if err := validateWire("summary", summary); err != nil {
 			return Pack{}, err
