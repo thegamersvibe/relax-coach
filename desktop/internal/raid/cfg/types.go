@@ -27,6 +27,7 @@ type Config struct {
 	Instances   Instances
 	Enchants    Enchants
 	PrepRules   PrepRules
+	rules       RulesSource // which preparation rules are laid over the files (LoadHostedFS)
 }
 
 type Scoring struct {

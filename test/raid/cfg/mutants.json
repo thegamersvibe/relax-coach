@@ -1463,5 +1463,59 @@
     "old": "\t\tif e.Groups == nil {\n\t\t\tcontinue\n\t\t}",
     "new": "\t\tif len(e.Groups) == 0 {\n\t\t\tcontinue\n\t\t}",
     "killed_by": "TestHostedRulesEmptyGroupsOnAFlask"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_overlay.go",
+    "old": "if e.Category != \"weapon\" {",
+    "new": "if true {",
+    "killed_by": "TestHostedOverlayGolden"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_overlay.go",
+    "old": "if it.Category == \"flask\" && !it.Retired && len(it.AuraIDs) == 0 {",
+    "new": "if false {",
+    "killed_by": "TestHostedOverlayGolden"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_overlay.go",
+    "old": "if profile(spec) {",
+    "new": "if true {",
+    "killed_by": "TestHostedSpecCardForAnUnknownProfileIsLeftOut"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_overlay.go",
+    "old": "ElixirGroupsRequired: &n,",
+    "new": "ElixirGroupsRequired: nil,",
+    "killed_by": "TestHostedOverlayGolden"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_overlay.go",
+    "old": "Food:                 PrepPick{Required: c.Food},",
+    "new": "Food:                 PrepPick{Required: c.WeaponBuff},",
+    "killed_by": "TestHostedOverlayGolden"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_overlay.go",
+    "old": "penalties[\"missing_prep_item\"] = json.RawMessage(strconv.FormatInt(penalty, 10))",
+    "new": "_ = penalty",
+    "killed_by": "TestHostedOverlayPenaltyAndSlots"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_overlay.go",
+    "old": "enchants.EnchantableSlots = append([]string{}, doc.EnchantSlots...)",
+    "new": "enchants.EnchantableSlots = append([]string{}, enchants.EnchantableSlots...)",
+    "killed_by": "TestHostedOverlayPenaltyAndSlots"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_overlay.go",
+    "old": "c.rules, c.snapshot.rules = source, source",
+    "new": "c.rules = source",
+    "killed_by": "TestHostedOverlayGolden"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_overlay.go",
+    "old": "\tif !c.rules.Hosted {\n\t\treturn c.Scoring.Version",
+    "new": "\tif true {\n\t\treturn c.Scoring.Version",
+    "killed_by": "TestHostedOverlayGolden"
   }
 ]
