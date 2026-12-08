@@ -35,6 +35,7 @@ func raidBossBoundaryLog(t *testing.T, trash, boss, partial bool, success int64)
 	}
 	if boss {
 		fixture.Write(&raw, at, 3, "ENCOUNTER_START", fixture.Number(42), fixture.Text("Training Colossus"), fixture.Number(1), fixture.Number(10), fixture.Number(99))
+		fixture.Write(&raw, at.Add(time.Second), 3, "SPELL_CAST_SUCCESS", raidFixtureMemberCast()...)
 		at = at.Add(time.Minute)
 		if !partial {
 			fixture.Write(&raw, at, 3, "ENCOUNTER_END", fixture.Number(42), fixture.Text("Training Colossus"), fixture.Number(1), fixture.Number(10), fixture.Number(success), fixture.Number(60000))

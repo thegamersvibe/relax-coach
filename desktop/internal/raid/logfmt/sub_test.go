@@ -57,8 +57,8 @@ func TestDecodeDistinctSubeventForEveryLayout(t *testing.T) {
 				if e.Sub != layout.sub || model.SubName(e.Sub) != name {
 					t.Fatalf("sub=%d name=%q, want layout sub=%d name=%q", e.Sub, model.SubName(e.Sub), layout.sub, name)
 				}
-				if got, want := e.Sub.IsPeriodic(), strings.HasPrefix(name, "SPELL_PERIODIC_"); got != want {
-					t.Fatalf("periodic=%v, want %v", got, want)
+				if got, want := e.Sub.IsPeriodic(), strings.HasPrefix(name, "SPELL_PERIODIC_"); got != want || e.Periodic != want {
+					t.Fatalf("periodic sub=%v field=%v, want %v", got, e.Periodic, want)
 				}
 				if sub != 0 && e.Sub != sub {
 					t.Fatalf("width changed subevent: %d != %d", e.Sub, sub)

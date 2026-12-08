@@ -228,12 +228,6 @@
     "killed_by": "TestPartBuildersPinned"
   },
   {
-    "file": "desktop/internal/raid/model/model.go",
-    "old": "\tBaseline    string // \"own\", \"guild\", \"role\" or \"\" when not set\n}",
-    "new": "\tBaseline    string // \"own\", \"guild\", \"role\" or \"\" when not set\n\tUnexpected int\n}",
-    "killed_by": "TestPartFieldsPinned"
-  },
-  {
     "file": "desktop/internal/raid/model/death_values.go",
     "old": "\"avoidable ability\"",
     "new": "\"avoidable ability changed\"",
@@ -298,5 +292,47 @@
     "old": "\"undecided\"",
     "new": "\"undecided changed\"",
     "killed_by": "TestDeathValues"
+  },
+  {
+    "file": "desktop/internal/raid/model/role.go",
+    "old": "if m.hasBoss {",
+    "new": "if !m.hasBoss {",
+    "killed_by": "TestRoleMajorityBossPrecedence"
+  },
+  {
+    "file": "desktop/internal/raid/model/role.go",
+    "old": "m.hasBoss = m.hasBoss || boss",
+    "new": "m.hasBoss = m.hasBoss && boss",
+    "killed_by": "TestRoleMajorityBossPrecedence"
+  },
+  {
+    "file": "desktop/internal/raid/model/role.go",
+    "old": "if role == \"\" {",
+    "new": "if false {",
+    "killed_by": "TestRoleMajorityBossPrecedence"
+  },
+  {
+    "file": "desktop/internal/raid/model/role.go",
+    "old": "else if count == most {",
+    "new": "else if count < most {",
+    "killed_by": "TestRoleMajorityBossPrecedence"
+  },
+  {
+    "file": "desktop/internal/raid/model/model.go",
+    "old": "\tNotBuilt        bool   // no configured measures; excluded from the role weight total\n}",
+    "new": "\tNotBuilt        bool   // no configured measures; excluded from the role weight total\n\tUnexpected int\n}",
+    "killed_by": "TestPartFieldsPinned"
+  },
+  {
+    "file": "desktop/internal/raid/model/score_metadata.go",
+    "old": "func KnownUnrankedReason(s string) bool { return slices.Contains(UnrankedReasons(), s) }",
+    "new": "func KnownUnrankedReason(s string) bool { return s != \"\" }",
+    "killed_by": "TestUnrankedReasonsClosedList"
+  },
+  {
+    "file": "desktop/internal/raid/model/score_metadata.go",
+    "old": "out = append(out, CorePartReason(part))",
+    "new": "out = append(out, part)",
+    "killed_by": "TestUnrankedReasonsClosedList"
   }
 ]

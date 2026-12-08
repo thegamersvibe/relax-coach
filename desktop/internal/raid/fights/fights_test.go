@@ -12,14 +12,25 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model/modeltest"
 )
 
-var alia = modeltest.Player("Alia-Stone-PvP-EU")
-var bram = modeltest.Player("Bram-Oak-Hill-PvP-EU")
-var cato = modeltest.Player("Cato-PvP-EU")
-var giant = modeltest.Creature("Invented Granite Keeper", 81)
+var alia = groupPlayer("Alia-Stone-PvP-EU")
+var bram = groupPlayer("Bram-Oak-Hill-PvP-EU")
+var cato = groupPlayer("Cato-PvP-EU")
+var giant = func() model.Actor {
+	a := modeltest.Creature("Invented Granite Keeper", 81)
+	a.Flags = 0x40 // REACTION_HOSTILE: tank exposure requires hostile NPC evidence.
+	return a
+}()
+
+// Shared fixtures model group members; outsider fixtures opt in to no flags.
+func groupPlayer(name string) model.Actor {
+	a := modeltest.Player(name)
+	a.Flags = 0x514
+	return a
+}
 
 func params() Params {
 	return Params{PullGapMs: 10000, TailMs: 2500, LowConfidenceFightMs: 45000, ReentryGapMs: 1800000,
-		TankMinBossSwingShare: .15, TankMinTopRatio: .5, HealerRequiresNotTank: true, HealerMinHealingDamageRatio: 1,
+		TankMinMeleeDamageShare: .20, TankMinBossSwingShare: .15, TankMinTopRatio: .5, HealerRequiresNotTank: true, HealerMinHealingDamageRatio: 1,
 		HealerStrictlyGreater: true, BossUnitSelection: "highest_max_health_damaged_creature",
 		DetailsFor: func(model.Fight) bool { return true }, // These synthetic fixtures request full detail.
 		InstanceKind: func(id, size int64) (model.RunKind, bool) {

@@ -2,7 +2,35 @@
 
 A leveling coach for **World of Warcraft: Forever**, with a Windows application for reports and addon updates.
 
-This is a **legacy Coach-only archive**, not the current combined guild download. For Coach, Journey and guide content together, use `RelaxCoach-RaidBundle-1.9.2.zip` on [release v1.9.2](https://github.com/thegamersvibe/relax-coach/releases/tag/v1.9.2). A current release need not contain a Coach-only ZIP.
+This is a **legacy Coach-only archive**, not the current combined guild download. For Coach, Journey and guide content together, use `RelaxCoach-RaidBundle-1.9.4.zip` on [release v1.9.4](https://github.com/thegamersvibe/relax-coach/releases/tag/v1.9.4). A current release need not contain a Coach-only ZIP.
+
+## What's new in v1.9.4
+
+- **Gear advice for levels 1–9 (Coach).** Newer GearQuest Forever versions store their level 1–9 gear picks in a format Coach could not read, so those picks were not shown. Coach now shows them, and still works with older GearQuest versions.
+- **Parts the app cannot measure yet no longer count against you.** A raid score has five parts. A part the app has no way to measure yet (today: utility) no longer lowers your coverage, so it can no longer leave you unranked on its own. A part it can measure but found no data for (for example preparation without prep reports) still counts.
+- **Your night follows your main role.** Your role for the night is the one you played in the most boss fights, and only fights in that role count toward your score. If two roles are tied, the night is not ranked.
+- **A fight without your key part no longer drags your score.** That key part is output for DPS and healers, mechanics for tanks. A fight where it could not be measured adds nothing to your score, but still counts toward coverage, so one good trash pull alone cannot rank you. If it was not measured in any fight, the night is not ranked.
+- **Who counts as a tank on a raid.** On a raid boss fight a tank is now a player who takes at least a fifth of the boss's melee damage on the raid. On trash a player keeps the role he had on the night's bosses: he counts as a tank there only if he tanked the bosses or plays a tank spec, and a boss tank stays a tank on a quiet pull. A class or spec that cannot tank is never counted as one. Dungeon runs keep the earlier rule.
+- **One tank on a raid night.** A tank with no second tank to compare against keeps his score for the night but is not ranked. Dungeons are not affected.
+- **Only your raid is scored.** On a raid night, players outside your group who show up in the combat log no longer get a score or change anyone else's, and a player has to be in the group for at least one boss fight to get a night score. Dungeon runs are unchanged.
+- **Enemy adds stay enemies.** Creatures summoned by a boss or another enemy are no longer mistaken for a player's pet, and damage with no known source no longer shows up under an unknown pet on fight pages.
+- **Spec and score details on the guild site.** Nights the app uploads from 1.9.4 tell the guild site each player's spec fight by fight where the app could tell it (a night already carried one spec per player), which parts of the score could not be counted, and why a night is not ranked (for example no second tank to compare with, or too little of the night measured). Nights uploaded before 1.9.4 are not changed.
+- **More on fight pages.** The guild site's fight pages can now show gear, positions and buffs (auras) for each player. Gear and positions need Advanced Combat Logging to be on while the raid is logged. Consumables are not listed yet. Only nights processed with app 1.9.4 get them; nights uploaded before 1.9.4 are not changed.
+- **Update from 1.9.3, 1.9.2, 1.9.1 or 1.8.x:** use **Updates → Update everything**, or **Check App Update → Update App** first, then **Updates → Check → Update**. On **1.9.0**, update the app first; it restores verified quarantined entries at startup. Close WoW and restart the app if saves are deferred, then update the bundle. Apps before 1.8.0 still need the app update first.
+- Coach and the Windows app are **1.9.4**. Relax Raid stays **0.3.0**, byte-for-byte unchanged; Relax Journey (`4.00.04`), guide content (`4.00.12`) and Relax Quest Planner (`0.4.0`) are unchanged.
+- **Not tested in game: alpha, owner's decision.** Offline checks do not establish native Windows or game acceptance.
+
+## What's new in v1.9.3
+
+- **Scored nights on the guild site.** Officers can upload a saved raid night file with its combat log from Settings, so the guild site can show the scored night.
+- **Automatic upload after scoring.** Link this PC to the guild site and leave uploads enabled; eligible saved raid nights are queued automatically after scoring. The queue is kept across app restarts and resumes unfinished uploads. Turn uploads off in Settings to stop them. Linked members also upload their raw combat logs for officer review; only officers can publish scored nights.
+- **Fight pages now fill in.** After the site accepts an officer's night, the app automatically uploads its browse pack with fight details. If the site does not support the newer pack format, the app falls back to the basic format automatically. A browse-pack failure does not discard the saved night or its raw upload.
+- **Server-side merging is not live yet.** The merge worker is in the source but has not been deployed; it makes no user-visible change in this release.
+- **Coming in 1.9.4:** positions, buffs (auras) and gear/talents are planned for **1.9.4**; consumables and the event list for a later version. None of these extras is included in 1.9.3.
+- **Update from 1.9.2, 1.9.1 or 1.8.x:** use **Updates → Update everything**, or **Check App Update → Update App** first, then **Updates → Check → Update**. On **1.9.0**, update the app first; it restores verified quarantined entries at startup. Close WoW and restart the app if saves are deferred, then update the bundle. Apps before 1.8.0 still need the app update first.
+- Coach and the Windows app are **1.9.3**. Relax Raid stays **0.3.0**, byte-for-byte unchanged; Relax Journey (`4.00.04`), guide content (`4.00.12`) and Relax Quest Planner (`0.4.0`) are unchanged. This release does not harden the deferred restore folder-swap race.
+- **AH Profit clock-limit clarification:** a file dated more than one day ahead of the PC clock is ignored locally or refused as a download; existing bytes are left untouched. A slow PC clock alone does not make every file invalid.
+- **Not tested in game: alpha, owner's decision.** Offline checks do not establish native Windows or game acceptance.
 
 ## What's new in v1.9.2
 
@@ -74,7 +102,7 @@ This is a **legacy Coach-only archive**, not the current combined guild download
 
 ## Known limits
 
-- If the PC clock is more than a day behind, local AH Profit price files are treated as absent and downloads are refused as "in the future" until the clock is corrected; files are left untouched.
+- AH Profit files dated more than one day ahead of the PC clock are ignored locally or refused as downloads; existing files are left untouched. Correct the PC clock if it is wrong. A slow clock alone does not invalidate every file.
 
 - A process running with your own Windows rights that swaps folders inside your game folder during the restore could redirect a move; existing links are refused. Hardening remains deferred; this release does not fix that race.
 

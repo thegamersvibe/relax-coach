@@ -99,13 +99,15 @@ type Event struct {
 	OffsetH                    int8  // the writer's UTC offset in whole hours
 	Line                       int64 // line number in the source file
 	Kind                       Kind
-	Sub                        Sub // exact log subevent; zero when unknown
+	Sub                        Sub `json:"-"` // exact log subevent; zero when unknown; json:"-" as Periodic (criticalBytes unchanged)
 	Stream                     Stream
 	Src, Dst                   Actor
 	SpellID                    int64
 	SpellName                  string
 	Amount, Overkill, Absorbed Opt
 	Crit                       bool
+	Periodic                   bool       `json:"-"` // a SPELL_PERIODIC_* line; json:"-" keeps it out of raidworker criticalBytes (Safety hash, fight selection identical to main)
+	School                     uint8      `json:"-"` // the spell's school mask as logged; 0 when the line has no spell school; json:"-" as Periodic
 	HP, HPMax                  Opt        // of InfoUnit
 	InfoUnit                   string     // the unit id the advanced block describes
 	X, Y                       Opt        // fixed point, 1/100 yard
@@ -179,7 +181,8 @@ type Fight struct {
 	BossUnits      []string          // unit ids
 	Roles          map[string]string // player id -> "tank", "healer" or "dps"
 	Specs          map[string]string // player id -> spec id "<CLASS>.<spec>" (PLAN 4A row 16); missing means unknown
-	Classes        map[string]string // player id -> class token, e.g. "PALADIN"; missing means unknown. Same for every fight of a run
+	Classes        map[string]string // player id -> resolved fight class; missing means unknown
+	TalentClasses  map[string]string // retained provenance for night-level precedence; not a wire field
 	Offset, Len    int64             // the fight's byte range in the source log: first line's Offset to last line's end
 
 	ObservedGroupSize int // distinct group-affiliated Player GUIDs plus this fight's combatants
@@ -244,33 +247,37 @@ type Evidence struct {
 
 // Part is one scored part. Scores are integers so rounding happens once, in score.
 type Part struct {
-	Name        string
-	Tenths      Opt // score times 10; unset means not measured (4A row 7)
-	Evidence    Evidence
-	Coverage    int    // hundredths, 0 to 100; 0 when not set
-	Provisional bool   // fewer baseline samples than the configured minimum; false when not set
-	Baseline    string // "own", "guild", "role" or "" when not set
+	Name            string
+	Tenths          Opt // score times 10; unset means not measured (4A row 7)
+	Evidence        Evidence
+	Coverage        int    // hundredths, 0 to 100; 0 when not set
+	Provisional     bool   // fewer baseline samples than the configured minimum; false when not set
+	Baseline        string // "own", "guild", "role", dated external baseline or ""
+	BaselineEntries Opt    // sample count only when an external cell applied
+	NotBuilt        bool   // no configured measures; excluded from the role weight total
 }
 
 // FightScore is R7's output for one player in one fight.
 type FightScore struct {
-	FightID  string
-	PlayerID string
-	Role     string
-	Tenths   Opt // unset means "not enough data" (4A row 15)
-	Coverage int // hundredths, 0 to 100
-	Parts    []Part
-	Flags    []string // the closed list of 4A row 8
+	FightID        string
+	PlayerID       string
+	Role           string
+	Tenths         Opt // unset means "not enough data" (4A row 15)
+	Coverage       int // hundredths, 0 to 100
+	Parts          []Part
+	Flags          []string // the closed list of 4A row 8
+	UnrankedReason string   // core part missing: the fight adds no coverage or points to the night
 }
 
 // NightScore is R7's output for one player over a night or run.
 type NightScore struct {
-	PlayerID string
-	Tenths   Opt
-	Coverage int
-	Rank     Opt    // unset for "not enough data" and in a dungeon run (4A rows 6, 13)
-	Baseline string // which baseline was used (REQ-OFF-01)
-	Fights   []FightScore
+	PlayerID       string
+	Tenths         Opt
+	Coverage       int
+	Rank           Opt    // unset for "not enough data" and in a dungeon run (4A rows 6, 13)
+	Baseline       string // which baseline was used (REQ-OFF-01)
+	Fights         []FightScore
+	UnrankedReason string // fixed, name-free explanation; empty for ranked nights
 }
 
 // PrepReport is one member's prep report (PLAN contract 3, DESIGN 10.1): written by prep, read by score.

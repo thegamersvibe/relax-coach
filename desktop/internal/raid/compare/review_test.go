@@ -25,16 +25,22 @@ func TestCompareNoScoredFightsReason(t *testing.T) {
 				fights = append(fights, model.Fight{ID: "wipe", Boss: true, Success: model.Some(0)})
 				ns[5].Fights[0].FightID = "wipe"
 			}
+			// Without fight rows there is no night role. A zero-weight wipe still
+			// votes (the score's count election) but contributes no part.
+			wantRole, wantReason := "", "no scored fights, no part comparison"
+			if !noScores {
+				wantRole, wantReason = "dps", "no comparison in his role"
+			}
 			summary, err := score.NightRoleParts(fights, ns[5], c)
-			if err != nil || summary.Role != "" || summary.Split {
-				t.Fatalf("fixture must have no scored night role, not a split: %+v %v", summary, err)
+			if err != nil || summary.Role != wantRole || summary.Split || len(summary.Parts) != 0 {
+				t.Fatalf("fixture summary: %+v %v", summary, err)
 			}
 			got, err := Compare(ns, roster, c, officer(roster[5].Name, roster[0].Name), fights)
 			if err != nil || len(got.Top) != 1 {
 				t.Fatalf("compare: %+v %v", got, err)
 			}
 			e := got.Top[0]
-			if e.Verdict != "disagreement" || e.Part != nil || e.PartReason != "no scored fights, no part comparison" {
+			if e.Verdict != "disagreement" || e.Part != nil || e.PartReason != wantReason {
 				t.Fatalf("ranked player with no scored night role: %+v", e)
 			}
 		})

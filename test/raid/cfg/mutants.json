@@ -121,9 +121,9 @@
   },
   {
     "file": "desktop/internal/raid/cfg/validate.go",
-    "old": "f.TankMinTopRatio <= 0 || !fraction(f.TankMinTopRatio)",
+    "old": "f.TankMinMeleeDamageShare <= 0 || !fraction(f.TankMinMeleeDamageShare)",
     "new": "false",
-    "killed_by": "TestValidateScoring",
+    "killed_by": "TestTankMeleeShareConfig",
     "reanchored_from": 20
   },
   {
@@ -195,13 +195,6 @@
     "new": "|| false",
     "killed_by": "TestReviewSurvivorCases",
     "reviewer_hand_index": 23
-  },
-  {
-    "file": "desktop/internal/raid/cfg/validate.go",
-    "old": "!oneOf(part, \"output\", \"activity\", \"mechanics\", \"utility\", \"preparation\")",
-    "new": "false",
-    "killed_by": "TestReviewSurvivorCases",
-    "reviewer_hand_index": 24
   },
   {
     "file": "desktop/internal/raid/cfg/validate.go",
@@ -1103,5 +1096,228 @@
     "old": "full.Path = filepath.Join(dir, pathErr.Path)",
     "new": "full.Path = pathErr.Path",
     "killed_by": "TestLoadDirReadError"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/lookup.go",
+    "old": "if len(p.Roles) > 0 && p.Roles[0] == \"tank\" {",
+    "new": "if len(p.Roles) > 0 {",
+    "killed_by": "TestPrimaryTankSpecsFromProfiles"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "if len(c.Specs.TankCapable) == 0 {",
+    "new": "if false {",
+    "killed_by": "TestTankCapableSpecsFromConfig"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "if !expected[id] || tankCapable[id] {",
+    "new": "if tankCapable[id] {",
+    "killed_by": "TestTankCapableSpecsFromConfig"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "if !expected[id] || tankCapable[id] {",
+    "new": "if !expected[id] {",
+    "killed_by": "TestTankCapableSpecsFromConfig"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "tankCapable[id] = true",
+    "new": "tankCapable[id] = false",
+    "killed_by": "TestTankCapableSpecsFromConfig"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/lookup.go",
+    "old": "return slices.Clone(c.readOnly().Specs.TankCapable)",
+    "new": "return slices.Clip(c.readOnly().Specs.TankCapable)",
+    "killed_by": "TestTankCapableSpecsFromConfig"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/lookup.go",
+    "old": "return slices.Clone(c.readOnly().Specs.TankCapable)",
+    "new": "return slices.Clone(c.Specs.TankCapable)",
+    "killed_by": "TestTankCapableSpecsFromConfig"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/copy.go",
+    "old": "\tout.Specs.TankCapable = slices.Clone(out.Specs.TankCapable)\n",
+    "new": "",
+    "killed_by": "TestTankCapableSpecsFromConfig"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "v.Entries >= int64(c.Scoring.ForeverBaseline.MinEntries)",
+    "new": "v.Entries > int64(c.Scoring.ForeverBaseline.MinEntries)",
+    "killed_by": "TestForeverLoadAndMissing"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "v.Metric == metric &&",
+    "new": "true &&",
+    "killed_by": "TestForeverLookupOwnershipAndRawExport"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "slices.Contains(c.Scoring.ForeverBaseline.ExcludedEncounters, encounter)",
+    "new": "false",
+    "killed_by": "TestForeverLookupOwnershipAndRawExport"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if c.Scoring.ForeverBaseline == nil {\n\t\treturn nil, fmt.Errorf",
+    "new": "if false {\n\t\treturn nil, fmt.Errorf",
+    "killed_by": "TestForeverSnapshotNeedsConfiguredPolicy",
+    "rule": "Forever r1: no_policy_ok"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if b.Schema != 1 {",
+    "new": "if false {",
+    "killed_by": "TestForeverLoaderRefusalGuards",
+    "rule": "Forever r1: schema_any"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if b.Source.Name != \"Forever Logs\" || (",
+    "new": "if false && (",
+    "killed_by": "TestForeverLoaderRefusalGuards",
+    "rule": "Forever r1: source_any"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if b.Source.Filters.DamageMode != \"standard\" {",
+    "new": "if false {",
+    "killed_by": "TestForeverLoaderRefusalGuards",
+    "rule": "Forever r1: damage_mode_any"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "v.BossID <= 0 || bosses[v.BossID] ||",
+    "new": "v.BossID <= 0 ||",
+    "killed_by": "TestForeverLoaderRefusalGuards",
+    "rule": "Forever r1: dup_boss_ok"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if id <= 0 || encounters[id] && !slices.Contains(c.Scoring.ForeverBaseline.ExcludedEncounters, id) {",
+    "new": "if id <= 0 {",
+    "killed_by": "TestForeverLoaderRefusalGuards",
+    "rule": "Forever r1: ambiguous_enc_ok"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if !bosses[v.BossID] {",
+    "new": "if false {",
+    "killed_by": "TestForeverLoaderRefusalGuards",
+    "rule": "Forever r1: unknown_boss_cell_ok"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "|| v.P75 < v.Median {",
+    "new": "|| false {",
+    "killed_by": "TestForeverLoaderRefusalGuards",
+    "rule": "Forever r1: p75_lt_median_ok"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "\t\tif seen[key] {\n\t\t\treturn nil, fmt.Errorf(\"cells[%d]: duplicate cell\", i)\n\t\t}\n",
+    "new": "",
+    "killed_by": "TestForeverLoaderRefusalGuards",
+    "rule": "Forever r1: dup_cell_ok"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "\t\t\tif seen[key] {\n\t\t\t\treturn nil, fmt.Errorf(\"cells[%d].profile: duplicate mapped cell\", i)\n\t\t\t}\n",
+    "new": "",
+    "killed_by": "TestForeverLoaderRefusalGuards",
+    "rule": "Forever r1: dup_profile_ok"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "\t\tfor key := range root { // any letter case: the named refusal, not unknown-field\n\t\t\tif strings.EqualFold(key, \"min_entries\") {\n\t\t\t\treturn nil, ErrForeverSnapshotThreshold\n\t\t\t}\n\t\t}\n",
+    "new": "\t\t_ = root\n",
+    "killed_by": "TestForeverSnapshotCannotSetThreshold",
+    "rule": "Forever r1: snapshot_threshold_generic_refusal"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "strings.EqualFold(key, \"min_entries\")",
+    "new": "key == \"min_entries\"",
+    "killed_by": "TestForeverSnapshotThresholdAnyCase",
+    "rule": "Forever N3: case_variant_threshold_generic_error"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "!oneOf(part, \"output\", \"activity\", \"mechanics\", \"utility\", \"preparation\") || len(weights) == 0",
+    "new": "false || len(weights) == 0",
+    "killed_by": "TestReviewSurvivorCases",
+    "reviewer_hand_index": 24
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "if len(s.CoreParts[role]) == 0 {",
+    "new": "if false && len(s.CoreParts[role]) == 0 {",
+    "killed_by": "TestCorePartsConfig"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "!oneOf(role, \"dps\", \"healer\", \"tank\") || !stringsUnique(parts)",
+    "new": "!stringsUnique(parts)",
+    "killed_by": "TestCorePartsConfig"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "!oneOf(role, \"dps\", \"healer\", \"tank\") || !stringsUnique(parts)",
+    "new": "!oneOf(role, \"dps\", \"healer\", \"tank\")",
+    "killed_by": "TestCorePartsConfig"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "if !oneOf(part, \"output\", \"activity\", \"mechanics\", \"utility\", \"preparation\") {",
+    "new": "if false && !oneOf(part, \"output\", \"activity\", \"mechanics\", \"utility\", \"preparation\") {",
+    "killed_by": "TestCorePartsConfig"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/copy.go",
+    "old": "s.CoreParts = maps.Clone(s.CoreParts)",
+    "new": "",
+    "killed_by": "TestCorePartsSnapshot"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/copy.go",
+    "old": "s.CoreParts[role] = slices.Clone(parts)",
+    "new": "s.CoreParts[role] = parts",
+    "killed_by": "TestCorePartsSnapshot"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/lookup.go",
+    "old": "classes = append(classes, p.ClassName)",
+    "new": "classes = append(classes, p.ClassName, \"HUNTER\")",
+    "killed_by": "TestTankCapableClassesFromTankCapableSpecs"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/lookup.go",
+    "old": "ok && !slices.Contains(classes, p.ClassName)",
+    "new": "ok",
+    "killed_by": "TestTankCapableClassesFromTankCapableSpecs"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/lookup.go",
+    "old": "\treturn classes\n}",
+    "new": "\treturn []string{\"WARRIOR\", \"PALADIN\", \"SHAMAN\", \"DRUID\"}\n}",
+    "killed_by": "TestTankCapableClassesFromTankCapableSpecs"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "fieldCheck{\"fights.tank_min_boss_swing_share\", f.TankMinBossSwingShare <= 0 || !fraction(f.TankMinBossSwingShare)}",
+    "new": "fieldCheck{\"fights.tank_min_boss_swing_share\", false}",
+    "killed_by": "TestReviewScoringFields"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "fieldCheck{\"fights.tank_min_top_ratio\", f.TankMinTopRatio <= 0 || !fraction(f.TankMinTopRatio)}",
+    "new": "fieldCheck{\"fights.tank_min_top_ratio\", false}",
+    "killed_by": "TestReviewScoringFields"
   }
 ]

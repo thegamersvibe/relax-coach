@@ -1,7 +1,8 @@
 package model
 
 // Sub identifies the original log subevent independently of its coarse Kind.
-// It is retained in Event's padding: do not widen it or store a periodic flag.
+// It is retained in Event's padding: do not widen it. Event.Periodic is kept
+// as decoded; IsPeriodic derives the same answer from Sub.
 type Sub uint8
 
 // Keep existing values in order; append new recognized log subevents.

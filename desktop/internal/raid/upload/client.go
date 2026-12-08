@@ -139,6 +139,7 @@ var knownCodes = map[string]bool{
 	"raw_part_size_mismatch": true, "raw_part_hash_mismatch": true,
 	"upload_conflict": true, "invalid_part": true, "object_missing": true, "not_ready": true, "sources_changed": true,
 	"revision_mismatch": true, "invalid_action": true, "quota_exceeded": true, "invalid_checkpoint": true,
+	"invalid_pack": true, "pack_format_unavailable": true, "no_baseline": true,
 }
 
 // Persisted attempt-rejection statuses use the same allowlist/text as errors.
@@ -360,6 +361,10 @@ func (c *Client) request(ctx context.Context, method, path string, body any, out
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		// A refused pack format is an admission signal, not a transient outage.
+		if _, packStart := out.(*packStartReply); packStart && packFormatUnavailable(err) {
+			return err
+		}
 		if !retryable(err) || attempt+1 == attempts {
 			return err
 		}
@@ -371,11 +376,15 @@ func (c *Client) request(ctx context.Context, method, path string, body any, out
 }
 func decodeResponse(res *http.Response, out any) error {
 	defer res.Body.Close()
-	b, err := io.ReadAll(io.LimitReader(res.Body, int64(limits.Response)+1))
+	budget := int64(limits.Response)
+	if bounded, ok := out.(interface{ responseBudget() int64 }); ok {
+		budget = bounded.responseBudget()
+	}
+	b, err := io.ReadAll(io.LimitReader(res.Body, budget+1))
 	if err != nil {
 		return &Refusal{Code: "network"}
 	}
-	if len(b) > limits.Response {
+	if int64(len(b)) > budget {
 		return &Refusal{Status: res.StatusCode, Code: "unexpected_response"}
 	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {

@@ -2,19 +2,48 @@ package score_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 	mt "github.com/thegamersvibe/relax-coach/desktop/internal/raid/model/modeltest"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
+	"os"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 )
 
+// The coverage table in docs/raid/NIGHT-FILE.md must equal these computed
+// values, row for row.
 func TestCorrectedCoverageTable(t *testing.T) {
-	for _, tc := range []struct {
+	cases := []struct {
+		label         string
 		roles         []string
 		with, without int
-	}{{[]string{"dps", "dps"}, 80, 74}, {[]string{"healer", "healer"}, 70, 64}, {[]string{"healer"}, 32, 26}, {[]string{"tank", "tank"}, 53, 47}, {[]string{"tank"}, 23, 17}} {
+	}{{"Two or more DPS", []string{"dps", "dps"}, 87, 82}, {"Two or more healers", []string{"healer", "healer"}, 86, 80}, {"Lone healer", []string{"healer"}, 39, 33}, {"Two or more tanks", []string{"tank", "tank"}, 70, 63}, {"Lone tank", []string{"tank"}, 30, 23}}
+	raw, err := os.ReadFile("../../../../docs/raid/NIGHT-FILE.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := string(raw)
+	start, end := strings.Index(doc, "<!-- coverage-table:start -->"), strings.Index(doc, "<!-- coverage-table:end -->")
+	if start < 0 || end < start || strings.Count(doc, "<!-- coverage-table:start -->") != 1 {
+		t.Fatal("NIGHT-FILE.md coverage table markers missing")
+	}
+	var rows []string
+	for _, line := range strings.Split(doc[start:end], "\n")[1:] {
+		if line = strings.TrimRight(line, "\r"); strings.HasPrefix(line, "|") {
+			rows = append(rows, line)
+		}
+	}
+	want := []string{"| Night | With prep | Without prep |", "|---|---|---|"}
+	for _, tc := range cases {
+		want = append(want, fmt.Sprintf("| %s | 0.%02d | 0.%02d |", tc.label, tc.with, tc.without))
+	}
+	if !slices.Equal(rows, want) {
+		t.Fatalf("NIGHT-FILE.md coverage table differs from computed values:\n got %q\nwant %q", rows, want)
+	}
+	for _, tc := range cases {
 		f := fixture(tc.roles...)
 		var reports []model.PrepReport
 		for _, a := range f.Players {
@@ -39,17 +68,20 @@ func TestCorrectedCoverageTable(t *testing.T) {
 	}
 }
 func TestRanksAndThresholds(t *testing.T) {
+	// Configured-but-unavailable utility retains these original edge cases.
+	c := config(t)
+	c.Scoring.MeasureWeights["utility"] = map[string]float64{"future": 100}
 	f := fixture("tank", "tank", "dps", "dps", "dps")
 	var reports []model.PrepReport
 	for _, a := range f.Players {
 		reports = append(reports, stock(a))
 	}
 	ds := []model.Death{mt.DeathOf(f.Players[4], f.ID, 100000, model.CauseAvoidable).Owner(model.OwnerPlayer, f.Players[4].Name).Build()}
-	ns := score.Score([]model.Fight{f}, ds, reports, config(t))
+	ns := score.Score([]model.Fight{f}, ds, reports, c)
 	for i, a := range f.Players {
 		n := playerScore(t, ns, a)
 		if i < 2 {
-			if n.Coverage != 53 || !n.Tenths.Present || n.Rank.Present {
+			if n.Coverage != 52 || !n.Tenths.Present || n.Rank.Present {
 				t.Fatalf("provisional tank %+v", n)
 			}
 		} else {
@@ -62,7 +94,6 @@ func TestRanksAndThresholds(t *testing.T) {
 			}
 		}
 	}
-	c := config(t)
 	c.Scoring.Weights.Tank.Mechanics = 28
 	c.Scoring.Weights.Tank.Utility = 32
 	lone := fixture("tank")
@@ -77,7 +108,8 @@ func TestRanksAndThresholds(t *testing.T) {
 		t.Fatalf("at .15 %+v", n)
 	}
 	c = config(t)
-	c.Scoring.Confidence.MinCoverage = .535
+	c.Scoring.MeasureWeights["utility"] = map[string]float64{"future": 100}
+	c.Scoring.Confidence.MinCoverage = .525
 	ns = score.Score([]model.Fight{f}, nil, reports, c)
 	if !playerScore(t, ns, f.Players[0]).Rank.Present {
 		t.Fatal("normal boundary excluded")
@@ -122,6 +154,7 @@ func TestNightWeightsAndConfidence(t *testing.T) {
 }
 func TestFractionalCoverageThreshold(t *testing.T) {
 	c := config(t)
+	c.Scoring.MeasureWeights["utility"] = map[string]float64{"future": 100}
 	c.Scoring.Weights.Tank.Mechanics = 30
 	c.Scoring.Weights.Tank.Utility = 30
 	c.Scoring.Confidence.ProvisionalMinCoverage = .151

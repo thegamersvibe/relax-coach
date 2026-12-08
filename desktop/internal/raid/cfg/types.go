@@ -16,26 +16,33 @@ type Config struct {
 	Scoring     Scoring
 	Specs       Specs
 	SpecIDs     SpecIDs
+	TalentNodes TalentNodes
+	ClassSpells ClassSpells
+	Forever     *ForeverBaseline
 	Support     Support
 	Candidates  Candidates
 	Encounters  Encounters
 	Consumables Consumables
 	Realms      RealmLabels
 	Instances   Instances
+	Enchants    Enchants
+	PrepRules   PrepRules
 }
 
 type Scoring struct {
 	Metadata
-	Weights         RoleWeights  `json:"weights"`
-	Night           NightWeights `json:"night"`
-	Confidence      Confidence   `json:"confidence"`
-	RatioPoints     []RatioPoint `json:"ratio_points"`
-	CountStartScore float64      `json:"count_start_score"`
-	Healer          Healer       `json:"healer"`
-	Fights          Fights       `json:"fights"`
-	Death           Death        `json:"death"`
-	Toggles         Toggles      `json:"toggles"`
-	Assignments     []Assignment `json:"assignments"`
+	ForeverBaseline *ForeverPolicy      `json:"forever_baseline,omitempty"`
+	CoreParts       map[string][]string `json:"core_parts"` // each role requires these measured parts to rank
+	Weights         RoleWeights         `json:"weights"`
+	Night           NightWeights        `json:"night"`
+	Confidence      Confidence          `json:"confidence"`
+	RatioPoints     []RatioPoint        `json:"ratio_points"`
+	CountStartScore float64             `json:"count_start_score"`
+	Healer          Healer              `json:"healer"`
+	Fights          Fights              `json:"fights"`
+	Death           Death               `json:"death"`
+	Toggles         Toggles             `json:"toggles"`
+	Assignments     []Assignment        `json:"assignments"`
 	// Null means not specified, NOT zero or a compiled-in fallback. Leave the
 	// affected measure unmeasured until a sourced/tuned value is supplied.
 	NewAt60Seconds    *int64   `json:"new_at_60_seconds"`
@@ -88,15 +95,17 @@ type Healer struct {
 	LowHealthFraction *float64 `json:"low_health_fraction"`
 }
 
-// Fights supplies R4's pull and role rules. A tank share is over the boss
-// units' landed swings, not source-side swings. Healing means effective healing.
+// Fights supplies pull and role rules. On raid runs the tank share uses effective
+// hostile melee damage to participants (boss units only on bosses); other runs
+// keep the landed-swing count rule. Healing is effective healing.
 // HealerStrictlyGreater distinguishes > from >=; tank classification wins first.
 type Fights struct {
 	PullGapMs                   int64   `json:"pull_gap_ms"`
 	TailMs                      int64   `json:"tail_ms"`
-	TankMinBossSwingShare       float64 `json:"tank_min_boss_swing_share"` // at least this share of the boss units' landed swings
-	TankMinTopRatio             float64 `json:"tank_min_top_ratio"`        // and at least this fraction of the top taker's count
-	ReentryGapMs                int64   `json:"reentry_gap_ms"`            // out and back into the same instance within this: one run
+	TankMinMeleeDamageShare     float64 `json:"tank_min_melee_damage_share"` // inclusive effective melee damage share (raid runs)
+	TankMinBossSwingShare       float64 `json:"tank_min_boss_swing_share"`   // non-raid runs: at least this share of the landed swings
+	TankMinTopRatio             float64 `json:"tank_min_top_ratio"`          // non-raid runs: and at least this fraction of the top taker's count
+	ReentryGapMs                int64   `json:"reentry_gap_ms"`              // out and back into the same instance within this: one run
 	HealerRequiresNotTank       bool    `json:"healer_requires_not_tank"`
 	HealerMinHealingDamageRatio float64 `json:"healer_min_healing_damage_ratio"`
 	HealerStrictlyGreater       bool    `json:"healer_strictly_greater"`
@@ -135,6 +144,9 @@ type Assignment struct {
 type Specs struct {
 	Metadata
 	Profiles []Profile `json:"profiles"`
+	// TankCapable lists the CLASS.spec profiles that can ever tank. A known
+	// fight spec outside this list is never a measured tank.
+	TankCapable []string `json:"tank_capable"`
 }
 type SpecIDs struct {
 	Metadata

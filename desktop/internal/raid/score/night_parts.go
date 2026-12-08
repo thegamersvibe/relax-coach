@@ -3,6 +3,7 @@ package score
 import (
 	"errors"
 	"math/big"
+	"slices"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
@@ -10,11 +11,13 @@ import (
 
 // NightSummary is a transient comparison input, not a new stored score. Parts
 // are exact points (not tenths), owned by the caller; absent means unmeasured.
-// Split means equal positive leading role weights; no positive weight is no data.
+// Role is the same elected night role the score uses; Split means that election
+// tied ("role varies"); no role rows at all is no data.
 type NightSummary struct {
-	Role  string
-	Split bool
-	Parts map[string]*big.Rat
+	Role          string
+	Split         bool
+	Parts         map[string]*big.Rat
+	ExcludedParts []string
 }
 
 // NightRoleParts summarizes one player's fight scores using the original fight
@@ -27,41 +30,32 @@ func NightRoleParts(fights []model.Fight, night model.NightScore, c cfg.Config) 
 	for _, f := range fights {
 		byID[f.ID] = f
 	}
-	roles := map[string]*big.Rat{}
 	for _, fs := range night.Fights {
 		if _, ok := byID[fs.FightID]; !ok {
 			return NightSummary{}, errors.New("score: night summary requires original fight metadata")
 		}
-		if !fs.Tenths.Present {
-			continue
-		}
-		w := fightWeight(byID[fs.FightID], fs, c)
-		if roles[fs.Role] == nil {
-			roles[fs.Role] = integer(0)
-		}
-		roles[fs.Role] = add(roles[fs.Role], w)
 	}
-	best := integer(0)
-	for role, w := range roles {
-		if w.Sign() <= 0 {
-			continue
-		}
-		switch w.Cmp(best) {
-		case 1:
-			out.Role, out.Split, best = role, false, w
-		case 0:
-			out.Split = true
-		}
-	}
-	if out.Split {
-		out.Role = ""
-	}
+	// The page shows the role the night was scored as, never a second election.
+	out.Role, out.Split = electNightRole(night.Fights, func(id string) bool { return byID[id].Boss })
 	if out.Role == "" {
 		return out, nil
 	}
+	// The table reads the same fights as the score: a fight lacking a core
+	// part is left out unless no fight of the role measured that part.
+	var role nightTotals
+	for _, fs := range night.Fights {
+		if fs.Role == out.Role {
+			role.include(byID[fs.FightID], fs, integer(0), c)
+		}
+	}
+	coreless := role.rankReason(out.Role, c) != ""
 	sums := map[string]*nightTotals{}
 	for _, fs := range night.Fights {
 		if fs.Role != out.Role {
+			continue
+		}
+		out.ExcludedParts = append(out.ExcludedParts, fs.ExcludedParts()...)
+		if fs.UnrankedReason != "" && !coreless {
 			continue
 		}
 		f := byID[fs.FightID]
@@ -81,8 +75,15 @@ func NightRoleParts(fights []model.Fight, night model.NightScore, c cfg.Config) 
 			g.points.Add(&g.points, mul(w, div(integer(p.Tenths.V), integer(10))))
 		}
 	}
+	// The shares follow the score: when the night's bosses all dropped out
+	// for a missing core part, the trash carries the whole table, as it
+	// carries the whole score, even under a zero trash share.
+	dropped := !coreless && role.bossesDropped()
 	for name, sum := range sums {
 		boss, trash := nightShares(sum.trash.weight.Sign() > 0, c)
+		if dropped {
+			boss, trash = integer(0), integer(1)
+		}
 		total, weight := integer(0), integer(0)
 		for _, group := range []struct {
 			g     *groupTotal
@@ -97,5 +98,9 @@ func NightRoleParts(fights []model.Fight, night model.NightScore, c cfg.Config) 
 			out.Parts[name] = div(total, weight)
 		}
 	}
+	// A part not built in one fight but measured in another shows its value.
+	out.ExcludedParts = slices.DeleteFunc(out.ExcludedParts, func(name string) bool { return out.Parts[name] != nil })
+	slices.Sort(out.ExcludedParts)
+	out.ExcludedParts = slices.Compact(out.ExcludedParts)
 	return out, nil
 }

@@ -29,6 +29,7 @@ func TestRaidNightFileEmptyNamesFromRawLog(t *testing.T) {
 	fixture.Write(&raw, at, -4, "SWING_DAMAGE_LANDED", fields...)
 	at = at.Add(time.Minute)
 	fixture.Write(&raw, at, -4, "ENCOUNTER_START", fixture.Number(42), fixture.Text(""), fixture.Number(1), fixture.Number(10), fixture.Number(99))
+	fixture.Write(&raw, at.Add(time.Second), -4, "SWING_DAMAGE_LANDED", fields...)
 	at = at.Add(time.Minute)
 	fixture.Write(&raw, at, -4, "ENCOUNTER_END", fixture.Number(42), fixture.Text(""), fixture.Number(1), fixture.Number(10), fixture.Number(1), fixture.Number(60000))
 	fixture.Write(&raw, at.Add(time.Minute), -4, "ZONE_CHANGE", fixture.Number(0), fixture.Text("Sample Outdoors"), fixture.Number(1))

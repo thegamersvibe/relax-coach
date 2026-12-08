@@ -10,7 +10,7 @@ import (
 
 // Queue only this scoring action's successfully published raid files. Enqueue
 // persists a detached snapshot and wakes the existing asynchronous worker; no
-// membership lookup, quiet wait, compression or HTTP work runs on the page path.
+// membership lookup, quiet wait, raw-log compression or HTTP work runs on the page path.
 // Keep enqueue ordered with scoring so an older action cannot replace a re-score.
 func (b *nativeBridge) queueSavedRaidPages(pages []raidPageModel, source *os.File) ([]string, error) {
 	m := b.services.uploads
@@ -64,7 +64,7 @@ func (b *nativeBridge) queueSavedRaidPages(pages []raidPageModel, source *os.Fil
 		} else if c.logger != logger {
 			notices = append(notices, "Night "+p.Date+" not queued: logged by a different character than the rest of this log")
 		} else {
-			in.Nights = append(in.Nights, upload.NightFile{Name: filepath.Base(p.SavedNight), Bytes: p.NightFile.Bytes})
+			in.Nights = append(in.Nights, upload.NightFile{Name: filepath.Base(p.SavedNight), Bytes: p.NightFile.Bytes, Packs: p.BrowsePacks, PackError: p.BrowseError})
 		}
 	}
 	if len(in.Nights) == 0 {

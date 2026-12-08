@@ -62,18 +62,18 @@ func TestRunningPackCapStopsBeforeNextSlice(t *testing.T) {
 	}
 	later := in.Result.Fights[0]
 	later.ID = strings.Repeat("b", 64)
+	later.Events = append([]model.Event(nil), later.Events...)
+	later.Events[0].TimeMs = later.StartMs - 1
 	in.Result.Fights = append(in.Result.Fights, later)
-	activity(&in, -1)
-	in.Result.Scores[0].Fights[0].FightID = later.ID
 	rebind(t, &in)
-	if got, err := encode(in, limits); !errors.Is(err, ErrSchema) || !reflect.DeepEqual(got, Pack{}) {
+	if got, err := encode(in, limits); err == nil || !strings.Contains(err.Error(), "outside usable fight clock") || !reflect.DeepEqual(got, Pack{}) {
 		t.Fatal("later-slice refusal control not reached", err)
 	}
 	cap := limits
 	cap.PackBytes = len(p.Parts[1].JSON) - 1
 	got, err := encode(in, cap)
 	// Once the first slice exceeds the budget, do not build another slice or
-	// reach its invalid activity. This pins early refusal, not just final size.
+	// reach its invalid event clock. This pins early refusal, not just final size.
 	if !errors.Is(err, ErrLimit) || !reflect.DeepEqual(got, Pack{}) {
 		t.Fatal("over-budget pack continued to later slice", err)
 	}

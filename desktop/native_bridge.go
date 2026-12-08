@@ -40,6 +40,8 @@ type nativeServices struct {
 	selfUpdate func() bool
 	// syncPrices brings AH Profit's price files up to date (startPriceSync).
 	syncPrices func(context.Context, string, ahpClaim) ahpSyncStatus
+	// baselineStatus is the start-up hosted baseline status line ("" for none).
+	baselineStatus func() string
 }
 
 type nativeBridge struct {
@@ -175,9 +177,16 @@ func newNativeBridge(a *App, disabled bool, s nativeServices) *nativeBridge {
 	if s.raidConfig == nil {
 		s.raidConfig = raidConfig
 	}
+	if s.baselineStatus == nil {
+		s.baselineStatus = func() string { return startupBaselineStatus }
+	}
 	rules, rulesErr := s.raidConfig()
+	if s.uploads != nil && rulesErr == nil {
+		s.uploads.SetPackBuilder(raidPackBuilder(rules))
+	}
 	ctx, cancel := context.WithCancel(context.Background())
-	return &nativeBridge{app: a, services: s, ctx: ctx, cancel: cancel, disabled: disabled, raidRules: rules, raidRulesErr: rulesErr}
+	// A refused hosted baseline shows on the guild upload line, like other start-up upload problems.
+	return &nativeBridge{app: a, services: s, ctx: ctx, cancel: cancel, disabled: disabled, raidRules: rules, raidRulesErr: rulesErr, uploadLinkMessage: s.baselineStatus()}
 }
 
 // Admission and Close share one lock, so Wait cannot race a late Add. Close

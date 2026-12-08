@@ -1,7 +1,6 @@
 package browse
 
 import (
-	"errors"
 	"math"
 	"math/rand"
 	"strings"
@@ -21,7 +20,7 @@ func TestMalformedMeasurementsRefuseWithoutPartialPack(t *testing.T) {
 			in.Result.Fights[0].Events[0].SpellID = 1
 			in.Result.Fights[0].Events[0].SpellName = strings.Repeat("x", 257)
 		},
-		"missing pet owner":      func(in *Input) { in.Result.Fights[0].Owners = map[string]string{"Pet-one": "Player-absent"} },
+		"nonplayer pet owner":    func(in *Input) { in.Result.Fights[0].Owners = map[string]string{"Pet-one": "Creature-absent"} },
 		"duplicate fight player": func(in *Input) { f := &in.Result.Fights[0]; f.Players = append(f.Players, f.Players[0]) },
 		"complete boss suffix":   func(in *Input) { in.Result.Fights[0].ID += ":1" },
 	} {
@@ -48,15 +47,14 @@ func TestExtraBudgetsAndConcurrentRegistry(t *testing.T) {
 	exact.ExtraJSONBytes = len(p.Parts[2].JSON)
 	exact.MaxObjects = 3
 	exact.MaxExtras = 1
-	if _, err := encode(in, exact, x); err != nil {
-		t.Fatal("exact v2 cap", err)
-	}
+	// At the exact budgets the extra is emitted, identical to the unlimited control.
+	got, err := encode(in, exact, x)
+	assertExtraKept(t, p, got, err)
 	for _, mutate := range []func(*budgets){func(b *budgets) { b.Format2Bytes-- }, func(b *budgets) { b.ExtraJSONBytes-- }, func(b *budgets) { b.MaxObjects-- }, func(b *budgets) { b.MaxExtras-- }} {
 		cap := exact
 		mutate(&cap)
-		if p, err := encode(in, cap, x); !errors.Is(err, ErrLimit) || len(p.Parts) != 0 {
-			t.Fatal("extra cap not enforced", err)
-		}
+		p, err := encode(in, cap, x)
+		assertExtraDropped(t, in, p, err)
 	}
 	rng := rand.New(rand.NewSource(72))
 	alphabet := "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
@@ -65,9 +63,8 @@ func TestExtraBudgetsAndConcurrentRegistry(t *testing.T) {
 		noise[i] = alphabet[rng.Intn(len(alphabet))]
 	}
 	large := registeredExtra{"gear", extension("gear", ExtraObject{Value: object{"kind": "gear", "data": string(noise)}})}
-	if p, err := encode(in, limits, large); !errors.Is(err, ErrLimit) || len(p.Parts) != 0 {
-		t.Fatal("compressed cap escaped", err)
-	}
+	p, err = encode(in, limits, large)
+	assertExtraDropped(t, in, p, err)
 	var r Registry
 	if err := r.Register(x.writer); err != nil {
 		t.Fatal(err)

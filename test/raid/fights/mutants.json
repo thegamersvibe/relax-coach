@@ -73,9 +73,63 @@
   },
   {
     "file": "desktop/internal/raid/fights/timeline.go",
+    "old": "/float64(total) >= p.TankMinMeleeDamageShare",
+    "new": "/float64(total) > p.TankMinMeleeDamageShare",
+    "killed_by": "TestTankMeleeShareBoundary"
+  },
+  {
+    "file": "desktop/internal/raid/fights/timeline.go",
     "old": "/float64(total) >= p.TankMinBossSwingShare",
     "new": "/float64(total) > p.TankMinBossSwingShare",
-    "killed_by": "TestTankLandedShareAndTopRatio"
+    "killed_by": "TestTankLandedSwingShareBoundaryDungeon"
+  },
+  {
+    "file": "desktop/internal/raid/fights/timeline.go",
+    "old": "float64(swings[a.ID]) >= float64(top)*p.TankMinTopRatio",
+    "new": "float64(swings[a.ID]) > float64(top)*p.TankMinTopRatio",
+    "killed_by": "TestTankLandedSwingShareBoundaryDungeon"
+  },
+  {
+    "file": "desktop/internal/raid/fights/timeline.go",
+    "old": "float64(swings[a.ID]) >= float64(top)*p.TankMinTopRatio",
+    "new": "float64(swings[a.ID]) >= float64(top)*0",
+    "killed_by": "TestTrashTankEvidence"
+  },
+  {
+    "file": "desktop/internal/raid/fights/timeline.go",
+    "old": "top = max(top, swings[a.ID])",
+    "new": "top = min(top, swings[a.ID])",
+    "killed_by": "TestTankLandedSwingShareBoundaryDungeon"
+  },
+  {
+    "file": "desktop/internal/raid/fights/timeline.go",
+    "old": "for _, a := range f.Players {\n\t\ttop = max(top, swings[a.ID])\n\t}",
+    "new": "for _, count := range swings {\n\t\ttop = max(top, count)\n\t}",
+    "killed_by": "TestBossRolesRequirePlayerSwingEvidence"
+  },
+  {
+    "file": "desktop/internal/raid/fights/timeline.go",
+    "old": "!f.Boss && creature(e.Src.ID) && !pet(e.Src)",
+    "new": "false && creature(e.Src.ID) && !pet(e.Src)",
+    "killed_by": "TestTrashTankEvidence"
+  },
+  {
+    "file": "desktop/internal/raid/fights/timeline.go",
+    "old": "!f.Boss && creature(e.Src.ID) && !pet(e.Src))",
+    "new": "!f.Boss && creature(e.Src.ID))",
+    "killed_by": "TestEnemyPetSwingsDoNotSupplyTrashTankEvidence"
+  },
+  {
+    "file": "desktop/internal/raid/fights/timeline.go",
+    "old": "if f.Boss && top == 0 {",
+    "new": "if f.Boss && len(f.BossUnits) == 0 {",
+    "killed_by": "TestBossRolesRequirePlayerSwingEvidence"
+  },
+  {
+    "file": "desktop/internal/raid/fights/timeline.go",
+    "old": "if f.Boss && top == 0 {",
+    "new": "if f.Boss && total == 0 {",
+    "killed_by": "TestBossRolesRequirePlayerSwingEvidence"
   },
   {
     "file": "desktop/internal/raid/fights/timeline.go",
@@ -193,15 +247,15 @@
   },
   {
     "file": "desktop/internal/raid/fights/timeline.go",
-    "old": "float64(swings[a.ID]) >= float64(top)*p.TankMinTopRatio",
-    "new": "float64(swings[a.ID]) > float64(top)*p.TankMinTopRatio",
-    "killed_by": "TestTankLandedShareAndTopRatio"
+    "old": "total += amount\n\t\t\t\tmelee[e.Dst.ID] += amount",
+    "new": "total++\n\t\t\t\tmelee[e.Dst.ID]++",
+    "killed_by": "TestTrashTankRequiresMeleeDamageShare"
   },
   {
     "file": "desktop/internal/raid/fights/timeline.go",
-    "old": "float64(swings[a.ID]) >= float64(top)*p.TankMinTopRatio",
-    "new": "float64(swings[a.ID]) >= float64(top)*0",
-    "killed_by": "TestTankLandedShareAndTopRatio"
+    "old": "/float64(total) >= p.TankMinMeleeDamageShare",
+    "new": "/float64(total) >= p.TankMinMeleeDamageShare && melee[a.ID]*2 >= total",
+    "killed_by": "TestTankMeleeShareBoundary"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
@@ -237,19 +291,19 @@
     "file": "desktop/internal/raid/fights/fights.go",
     "old": "ratio <= 0 || ratio > 1",
     "new": "ratio < 0 || ratio > 1",
-    "killed_by": "TestTankTopRatioConfigAndValidation"
+    "killed_by": "TestTankShareConfigAndValidation"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
     "old": "math.IsNaN(ratio)",
     "new": "false",
-    "killed_by": "TestTankTopRatioConfigAndValidation"
+    "killed_by": "TestTankShareConfigAndValidation"
   },
   {
     "file": "desktop/internal/raid/fights/timeline.go",
-    "old": "top = max(top, swings[a.ID])",
-    "new": "top = min(top, swings[a.ID])",
-    "killed_by": "TestTankLandedShareAndTopRatio"
+    "old": "spec != \"\" && !slices.Contains(p.TankCapableSpecs, spec)",
+    "new": "spec != \"\" && false && !slices.Contains(p.TankCapableSpecs, spec)",
+    "killed_by": "TestTankSpecGatePerFight"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
@@ -265,9 +319,9 @@
   },
   {
     "file": "desktop/internal/raid/fights/timeline.go",
-    "old": "for _, a := range f.Players {\n\t\ttop = max(top, swings[a.ID])\n\t}",
-    "new": "for _, count := range swings {\n\t\ttop = max(top, count)\n\t}",
-    "killed_by": "TestTankTopTakerIsPlayerNotPet"
+    "old": "(d.Timelines[dst] != nil || e.Dst.Flags&0x10 != 0) &&",
+    "new": "true &&",
+    "killed_by": "TestTankMeleeEligibleDamageOnly"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
@@ -343,12 +397,6 @@
   },
   {
     "file": "desktop/internal/raid/fights/actors.go",
-    "old": "if e.Kind == model.Damage && creature(e.Dst.ID) && (player(e.Src.ID) || f.Owners[e.Src.ID] != \"\") {",
-    "new": "if e.Kind == model.Damage && creature(e.Dst.ID) {",
-    "killed_by": "TestBossCandidateNeedsPlayerDamage"
-  },
-  {
-    "file": "desktop/internal/raid/fights/actors.go",
     "old": "if len(parts) < 7 {",
     "new": "if len(parts) < 6 {",
     "killed_by": "TestSelectorRejectsTruncatedGUID"
@@ -403,9 +451,15 @@
   },
   {
     "file": "desktop/internal/raid/fights/actors.go",
-    "old": "e.Kind == model.Summon && !player(e.Dst.ID)",
-    "new": "e.Kind == model.Summon",
-    "killed_by": "TestPlayerGUIDNeverOwnedOrUnowned"
+    "old": "s.owners[id], s.priority[id] = owner, rank",
+    "new": "s.owners[id], s.priority[id], s.pets[id] = owner, rank, true",
+    "killed_by": "TestOwnerEvidenceDoesNotInventPetType"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "s.putOwner(e.Dst.ID, e.Src.ID, 1)",
+    "new": "s.putOwner(e.Dst.ID, e.Src.ID, 1)\n\t\ts.pets[e.Dst.ID] = true",
+    "killed_by": "TestSummonOwnershipRequiresPlayerRoot"
   },
   {
     "file": "desktop/internal/raid/fights/timeline.go",
@@ -433,9 +487,9 @@
   },
   {
     "file": "desktop/internal/raid/fights/timeline.go",
-    "old": "!f.Boss && creature(e.Src.ID) && !pet(e.Src)",
-    "new": "false && creature(e.Src.ID) && !pet(e.Src)",
-    "killed_by": "TestTrashTankEvidence"
+    "old": "(!f.Boss || boss[e.Src.ID])",
+    "new": "boss[e.Src.ID]",
+    "killed_by": "TestTrashTankRequiresMeleeDamageShare"
   },
   {
     "file": "desktop/internal/raid/fights/timeline.go",
@@ -472,12 +526,6 @@
     "old": "e.TimeMs-encounterEndMs > p.TailMs",
     "new": "false",
     "killed_by": "TestReadClosesFightsWhileDecoding"
-  },
-  {
-    "file": "desktop/internal/raid/fights/actors.go",
-    "old": "if !maps.Equal(old, f.Owners) {",
-    "new": "if !maps.Equal(old, f.Owners) && false {",
-    "killed_by": "TestLateOwnershipAcrossClosedFights"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
@@ -613,21 +661,21 @@
   },
   {
     "file": "desktop/internal/raid/fights/timeline.go",
-    "old": "!f.Boss && creature(e.Src.ID) && !pet(e.Src))",
-    "new": "!f.Boss && creature(e.Src.ID))",
-    "killed_by": "TestEnemyPetSwingsDoNotSupplyTrashTankEvidence"
+    "old": "&& !pet(e.Src) &&",
+    "new": "&& true &&",
+    "killed_by": "TestTankMeleeEligibleDamageOnly"
   },
   {
     "file": "desktop/internal/raid/fights/timeline.go",
-    "old": "if f.Boss && top == 0 {",
-    "new": "if false {",
-    "killed_by": "TestBossRolesRequireTankEvidence"
+    "old": "(!f.Boss || boss[e.Src.ID])",
+    "new": "true",
+    "killed_by": "TestTankBossMeleeOnly"
   },
   {
     "file": "desktop/internal/raid/fights/timeline.go",
-    "old": "if f.Boss && top == 0 {",
-    "new": "if f.Boss && len(f.BossUnits) == 0 {",
-    "killed_by": "TestBossRolesRequireTankEvidence"
+    "old": "tl := timelines[a.ID]\n\t\ttank :=",
+    "new": "tl := timelines[a.ID]\n\t\tif f.Boss && total == 0 { continue }\n\t\ttank :=",
+    "killed_by": "TestNoEligibleMeleeKeepsMeasuredRole"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
@@ -679,9 +727,9 @@
   },
   {
     "file": "desktop/internal/raid/fights/timeline.go",
-    "old": "if f.Boss && top == 0 {",
-    "new": "if f.Boss && total == 0 {",
-    "killed_by": "TestBossRolesRequirePlayerSwingEvidence"
+    "old": "(d.Timelines[dst] != nil || e.Dst.Flags&0x10 != 0) &&",
+    "new": "d.Timelines[e.Dst.ID] != nil &&",
+    "killed_by": "TestTankDenominatorIncludesPetTargets"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
@@ -790,5 +838,383 @@
     "old": "\t\t}\n\t\tif !inRun {",
     "new": "\t\t\tbreak // incorrectly consult only the first run\n\t\t}\n\t\tif !inRun {",
     "killed_by": "TestPlayerDeathsOutsideRuns"
+  },
+  {
+    "file": "desktop/internal/raid/fights/timeline.go",
+    "old": "e.Src.Flags&0x40 != 0",
+    "new": "true",
+    "killed_by": "TestTankMeleeEligibleDamageOnly"
+  },
+  {
+    "file": "desktop/internal/raid/fights/timeline.go",
+    "old": "f.Owners[e.Src.ID] == \"\"",
+    "new": "true",
+    "killed_by": "TestTankMeleeEligibleDamageOnly"
+  },
+  {
+    "file": "desktop/internal/raid/fights/timeline.go",
+    "old": "spec != \"\" && !slices.Contains",
+    "new": "!slices.Contains",
+    "killed_by": "TestTankSpecGatePerFight"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "if night == \"\" {",
+    "new": "if night != \"\" {",
+    "killed_by": "TestTrashNightRoleFallbacks"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "f.Roles[a.ID] = night",
+    "new": "if false { f.Roles[a.ID] = night }",
+    "killed_by": "TestTrashNightRoleFiveStrayMeleeRows"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "(night == \"tank\" || primaryTank)",
+    "new": "(night == \"tank\" || !primaryTank)",
+    "killed_by": "TestTrashNightRoleSpecGate"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "f.Roles[a.ID] == \"tank\" && (night == \"tank\" || primaryTank)",
+    "new": "primaryTank",
+    "killed_by": "TestTrashNightRoleSpecGate"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "if f.Boss {\n\t\treturn",
+    "new": "if !f.Boss {\n\t\treturn",
+    "killed_by": "TestTrashNightRoleFiveStrayMeleeRows"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "roles := facts[i].roles.measured(f, p)",
+    "new": "roles := f.Roles; _ = i",
+    "killed_by": "TestTrashNightRoleFiveStrayMeleeRows"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "r.healing[e.Caster.ID] += amount",
+    "new": "r.healing[e.Src.ID] += amount",
+    "killed_by": "TestNightRoleEvidenceMatchesDetail"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "r.melee[[2]string{e.Src.ID, e.Dst.ID}] += amount",
+    "new": "r.melee[[2]string{e.Src.ID, e.Dst.ID}] = amount",
+    "killed_by": "TestNightRoleEvidenceBoundedByActors"
+  },
+  {
+    "file": "desktop/internal/raid/fights/stream.go",
+    "old": "applyTrashNightRole(f, run, p)",
+    "new": "// omit night-role projection before scoring",
+    "killed_by": "TestTrashNightRoleFiveStrayMeleeRows"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "(!f.Boss || slices.Contains(f.BossUnits, pair[0]))",
+    "new": "true",
+    "killed_by": "TestNightRoleEvidenceFilters"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "if timelines[owner(pair[1])] == nil {",
+    "new": "if false {",
+    "killed_by": "TestNightRoleEvidenceFilters"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "&& !pet(e.Src) {",
+    "new": "{",
+    "killed_by": "TestNightRoleEvidenceFilters"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "e.Src.Flags&0x40 != 0",
+    "new": "true",
+    "killed_by": "TestNightRoleEvidenceFilters"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "e.Stream == model.SwingLanded &&",
+    "new": "true &&",
+    "killed_by": "TestNightRoleEvidenceFilters"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "if f.Roles[a.ID] == \"\" {",
+    "new": "if false {",
+    "killed_by": "TestTrashNightRoleRequiresMeasuredRole"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "timelines[owner(pair[1])]",
+    "new": "timelines[pair[1]]",
+    "killed_by": "TestTankMeleeIncludesFriendlyRecipients"
+  },
+  {
+    "file": "desktop/internal/raid/fights/timeline.go",
+    "old": "melee[e.Dst.ID] += amount",
+    "new": "melee[dst] += amount",
+    "killed_by": "TestTankMeleeIncludesFriendlyRecipients"
+  },
+  {
+    "file": "desktop/internal/raid/fights/timeline.go",
+    "old": "!slices.Contains(p.TankCapableSpecs, spec)",
+    "new": "!slices.Contains(p.PrimaryTankSpecs, spec)",
+    "killed_by": "TestTankSpecGatePerFight"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "if e.Kind == model.Damage && creature(e.Dst.ID) && (participants[e.Src.ID] || participants[f.Owners[e.Src.ID]]) {",
+    "new": "if e.Kind == model.Damage && creature(e.Dst.ID) {",
+    "killed_by": "TestBossCandidateNeedsPlayerDamage"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "if unownedMoved || !maps.Equal(old, f.Owners) || !slices.EqualFunc(oldPlayers, f.Players, func(a, b model.Actor) bool { return a.ID == b.ID }) {",
+    "new": "if (unownedMoved || !maps.Equal(old, f.Owners) || !slices.EqualFunc(oldPlayers, f.Players, func(a, b model.Actor) bool { return a.ID == b.ID })) && false {",
+    "killed_by": "TestLateOwnershipAcrossClosedFights"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "if s.nightMembers == nil {",
+    "new": "if s.nightMembers == nil || true {",
+    "killed_by": "TestNightParticipantsFollowBossEvidence"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "if f.Boss {",
+    "new": "if f.Boss || !f.Boss {",
+    "killed_by": "TestNightParticipantsFollowBossEvidence"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "if s.nightMembers[id] {",
+    "new": "if s.nightMembers[id] || player(id) {",
+    "killed_by": "TestNightParticipantsFollowBossEvidence"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "present[owner] = true",
+    "new": "delete(present, owner)",
+    "killed_by": "TestNightParticipantsFollowBossEvidence"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "|| !slices.EqualFunc(oldPlayers, f.Players, func(a, b model.Actor) bool { return a.ID == b.ID })",
+    "new": "|| (!slices.EqualFunc(oldPlayers, f.Players, func(a, b model.Actor) bool { return a.ID == b.ID }) && false)",
+    "killed_by": "TestNightParticipantsFollowBossEvidence"
+  },
+  {
+    "file": "desktop/internal/raid/fights/stream.go",
+    "old": "return s.actors[n]",
+    "new": "return live",
+    "killed_by": "TestNightParticipantsFollowBossEvidence"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "(participants[e.Src.ID] || participants[f.Owners[e.Src.ID]])",
+    "new": "(player(e.Src.ID) || f.Owners[e.Src.ID] != \"\")",
+    "killed_by": "TestOutsiderHitCannotChangeBossUnitsOrRoles"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "if s.nightMembers == nil {",
+    "new": "if s.nightMembers == nil && false {",
+    "killed_by": "TestNonRaidRunsKeepEveryTouchedPlayer"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "participants[owner] = true",
+    "new": "_ = owner",
+    "killed_by": "TestNonRaidRunsKeepEveryTouchedPlayer"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "if player(c.PlayerID) {",
+    "new": "if false && player(c.PlayerID) {",
+    "killed_by": "TestNonRaidRunsKeepEveryTouchedPlayer"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "\t\t\tif player(id) {\n\t\t\t\tparticipants[id] = true\n",
+    "new": "\t\t\tif false && player(id) {\n\t\t\t\tparticipants[id] = true\n",
+    "killed_by": "TestNonRaidRunsKeepEveryTouchedPlayer"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "return kind == model.RunRaid",
+    "new": "return true",
+    "killed_by": "TestTrashNightRoleRaidRunsOnly"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "return kind == model.RunRaid",
+    "new": "return kind != model.RunRaid",
+    "killed_by": "TestTrashNightRoleRaidRunsOnly"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "if !raidRoleRules(r.Kind) {\n\t\treturn // no vote",
+    "new": "if false {\n\t\treturn // no vote",
+    "killed_by": "TestTrashNightRoleRaidRunsOnly"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "if !raidRoleRules(r.Kind) {\n\t\treturn // no vote",
+    "new": "if raidRoleRules(r.Kind) {\n\t\treturn // no vote",
+    "killed_by": "TestTrashNightRoleRaidRunsOnly"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "if !raidRoleRules(r.Kind) {\n\t\treturn // non-raid run",
+    "new": "if false {\n\t\treturn // non-raid run",
+    "killed_by": "TestApplyTrashNightRoleChecksRunKind"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "if !raidRoleRules(r.Kind) {\n\t\treturn // non-raid run",
+    "new": "if raidRoleRules(r.Kind) {\n\t\treturn // non-raid run",
+    "killed_by": "TestTrashNightRoleRaidRunsOnly"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "return kind == model.RunRaid",
+    "new": "return kind != model.RunDungeon",
+    "killed_by": "TestMeasuredTankRuleRaidRunsOnly"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "return kind == model.RunRaid",
+    "new": "return kind != model.RunUnknown",
+    "killed_by": "TestMeasuredTankRuleRaidRunsOnly"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "return kind == model.RunRaid",
+    "new": "return kind == model.RunDungeon",
+    "killed_by": "TestMeasuredTankRuleRaidRunsOnly"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "if !raidRoleRules(kind) {\n\t\tclear(f.Roles)",
+    "new": "if false {\n\t\tclear(f.Roles)",
+    "killed_by": "TestMeasuredTankRuleRaidRunsOnly"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "if !raidRoleRules(kind) {\n\t\tclear(f.Roles)",
+    "new": "if raidRoleRules(kind) {\n\t\tclear(f.Roles)",
+    "killed_by": "TestMeasuredTankRuleRaidRunsOnly"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "settleMeasuredRoles(r.Fights[i], r.Details[i], r.Kind, p)",
+    "new": "_ = i // settle omitted on the Build/Read path",
+    "killed_by": "TestMeasuredTankRuleRaidRunsOnly"
+  },
+  {
+    "file": "desktop/internal/raid/fights/stream.go",
+    "old": "settleMeasuredRoles(f, d, run.Kind, p)",
+    "new": "_ = d // settle omitted on the Stream path",
+    "killed_by": "TestMeasuredTankRuleRaidRunsOnly"
+  },
+  {
+    "file": "desktop/internal/raid/fights/stream.go",
+    "old": "settleMeasuredRoles(f, d, run.Kind, p)",
+    "new": "settleMeasuredRoles(f, d, model.RunRaid, p)",
+    "killed_by": "TestMeasuredTankRuleRaidRunsOnly"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "settleMeasuredRoles(r.Fights[i], r.Details[i], r.Kind, p)",
+    "new": "settleMeasuredRoles(r.Fights[i], r.Details[i], model.RunRaid, p)",
+    "killed_by": "TestMeasuredTankRuleRaidRunsOnly"
+  },
+  {
+    "file": "desktop/internal/raid/fights/timeline.go",
+    "old": "float64(swings[a.ID]) >= float64(top)*p.TankMinTopRatio",
+    "new": "true",
+    "killed_by": "TestMeasuredTankRuleRaidRunsOnly"
+  },
+  {
+    "file": "desktop/internal/raid/fights/timeline.go",
+    "old": "if f.Boss && top == 0 {\n\t\treturn roles",
+    "new": "if false {\n\t\treturn roles",
+    "killed_by": "TestBossTankRoleRequiresMeleeEvidence"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "if slices.Contains(p.TankCapableClasses, f.Classes[id]) {",
+    "new": "if true {",
+    "killed_by": "TestMeasuredTankUnknownSpecNeedsTankClass"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "slices.Contains(p.TankCapableClasses, f.Classes[id])",
+    "new": "slices.Contains(append(p.TankCapableClasses, \"HUNTER\"), f.Classes[id])",
+    "killed_by": "TestMeasuredTankUnknownSpecNeedsTankClass"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "if slices.Contains(p.TankCapableClasses, f.Classes[id]) {",
+    "new": "if slices.Contains(p.TankCapableClasses, f.Classes[id]) || f.Classes[id] == \"\" {",
+    "killed_by": "TestMeasuredTankUnknownSpecNeedsTankClass"
+  },
+  {
+    "file": "desktop/internal/raid/fights/timeline.go",
+    "old": "if tank && spec == \"\" {",
+    "new": "if tank {",
+    "killed_by": "TestMeasuredTankKnownSpecIgnoresClassCheck"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "refuseShareTanks(f, assignMeasuredRoles(f, p, timelines, melee, total), p)",
+    "new": "assignMeasuredRoles(f, p, timelines, melee, total)",
+    "killed_by": "TestNightRoleVoteUnknownSpecNeedsTankClass"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "\trefuseShareTanks(f, d.shareTanks, p)\n}",
+    "new": "\t_ = d.shareTanks\n}",
+    "killed_by": "TestMeasuredTankUnknownSpecNeedsTankClass"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "ResolveClasses(f, owners.classCasts(), owners.prepParams(p))",
+    "new": "ResolveClasses(f, owners.classCasts(), p)",
+    "killed_by": "TestPrepClassForDecidesShareTank"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "s.prepClass = p.PrepClassFor(*r)",
+    "new": "_ = p.PrepClassFor(*r)",
+    "killed_by": "TestPrepClassForDecidesShareTank"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "r.ClassDisagreements = ResolveRunClasses(r.Fights, r.ClassCasts, s.prepParams(p))",
+    "new": "r.ClassDisagreements = ResolveRunClasses(r.Fights, r.ClassCasts, p)",
+    "killed_by": "TestPrepClassForDecidesNightVote"
+  },
+  {
+    "file": "desktop/internal/raid/fights/timeline.go",
+    "old": " && !unowned[e.Src.ID]",
+    "new": "",
+    "killed_by": "TestUnownedGuardianMeleeIsNotTankEvidence"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": " && !slices.Contains(f.Unowned, pair[0])",
+    "new": "",
+    "killed_by": "TestUnownedGuardianMeleeIsNotTankEvidence"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "unownedMoved := fact.selected && !slices.Equal(oldUnowned, f.Unowned)",
+    "new": "unownedMoved := false && !slices.Equal(oldUnowned, f.Unowned)",
+    "killed_by": "TestUnownedGuardianMeleeIsNotTankEvidence"
   }
 ]

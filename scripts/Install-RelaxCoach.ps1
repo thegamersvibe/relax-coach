@@ -31,7 +31,7 @@ $seen=@{}
 foreach($row in $manifest.files) {
   $rel=[string]$row.path
   if ([IO.Path]::IsPathRooted($rel) -or $rel.Contains('\') -or $rel.Contains(':') -or ($rel.Split('/') -contains '..') -or ($rel.Split('/') -contains '.') -or $seen.ContainsKey($rel)) { throw "Unsafe/duplicate manifest path: $rel" }
-  if ($rel -notmatch '^(Interface/(AddOns/(ForeverCoach|Journey|RelaxQuestPlanner|RelaxRaid)/|Content/Journey-Content/)|RelaxCoach\.exe$|README\.md$|LICENSE-Coach$|Install-RelaxCoach\.ps1$|Restore-RelaxCoach\.ps1$)') { throw "Unexpected payload path: $rel" }
+  if ($rel -notmatch '^(Interface/(AddOns/(ForeverCoach|Journey|RelaxQuestPlanner|RelaxRaid)/|Content/Journey-Content/)|RelaxCoach\.exe$|README\.md$|LICENSE-Coach$|Install-RelaxCoach\.ps1$|Restore-RelaxCoach\.ps1$|rules/raid/baseline-forever\.json$)') { throw "Unexpected payload path: $rel" }
   $seen[$rel]=$true
   $p=Join-Path $SourceRoot $rel
   if (!(Test-Path -LiteralPath $p -PathType Leaf) -or (Get-Sha $p) -ne $row.sha256) { throw "Payload checksum mismatch: $rel" }
@@ -68,6 +68,10 @@ if($planner) {
 if($raid) {
   $raidSlot=[ordered]@{target=(Join-Path $Game 'Interface\AddOns\RelaxRaid');source='Interface\AddOns\RelaxRaid';kind='directory';action='replace'}
   $slots=@($slots[0..2]) + @($raidSlot) + @($slots[3..($slots.Count-1)])
+}
+# Private bundle only; the exact file shares backup/restore with the EXE.
+if($seen.ContainsKey('rules/raid/baseline-forever.json')) {
+  $slots += [ordered]@{target=(Join-Path $AppRoot 'rules\raid\baseline-forever.json');source='rules\raid\baseline-forever.json';kind='file';action='replace'}
 }
 foreach($s in $slots) {
   foreach($protected in @($SourceRoot,$BackupRoot)) {
@@ -124,6 +128,7 @@ try {
     $rel=[string]$row.path
     if($rel.StartsWith('Interface/')) { $target=Join-Path $Game $rel }
     elseif($rel -eq 'RelaxCoach.exe') { $target=Join-Path $AppRoot 'RelaxCoach.exe' }
+    elseif($rel -eq 'rules/raid/baseline-forever.json') { $target=Join-Path $AppRoot $rel }
     else { continue }
     if((Get-Sha $target) -ne $row.sha256) { throw "Installed checksum mismatch: $rel" }
     $verified++

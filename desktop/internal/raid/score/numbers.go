@@ -63,6 +63,9 @@ func points(a *big.Rat, c cfg.Config) model.Opt {
 type partResult struct {
 	model.Part
 	coverage *big.Rat
+	// Set only when this row used an external spec+boss baseline cell
+	// with at least 15 entries; a profile or role-peer baseline is not one.
+	specBaselineApplied bool
 }
 
 func floor(a *big.Rat) int {
@@ -84,7 +87,7 @@ func makePart(name string, measures []measure, weights map[string]float64, count
 
 // Decimal shares must cross into integer rationals before scaling by 100.
 func makePartExact(name string, measures []measure, weights map[string]*big.Rat, counts map[string]int64, c cfg.Config) partResult {
-	p := partResult{Part: model.Part{Name: name, Evidence: model.Evidence{Text: "Measured values only; unavailable measures are excluded.", Counts: counts}}, coverage: integer(0)}
+	p := partResult{Part: model.Part{Name: name, NotBuilt: len(weights) == 0, Evidence: model.Evidence{Text: "Measured values only; unavailable measures are excluded.", Counts: counts}}, coverage: integer(0)}
 	total, weighted := integer(0), integer(0)
 	for _, m := range measures {
 		p.Evidence.Counts["measured."+m.name] = 0
@@ -122,8 +125,12 @@ func partWeights(role string, c cfg.Config) map[string]float64 {
 }
 
 func combine(parts []partResult, weights map[string]float64, c cfg.Config) (model.Opt, int, *big.Rat) {
-	measured, weighted := integer(0), integer(0)
+	measured, weighted, available := integer(0), integer(0), integer(0)
 	for _, p := range parts {
+		if p.NotBuilt {
+			continue
+		}
+		available = add(available, decimal(weights[p.Name]))
 		if !p.Tenths.Present {
 			continue
 		}
@@ -131,9 +138,10 @@ func combine(parts []partResult, weights map[string]float64, c cfg.Config) (mode
 		measured = add(measured, w)
 		weighted = add(weighted, mul(w, div(integer(p.Tenths.V), integer(10))))
 	}
-	coverage := floor(measured)
-	if !enough(measured, c.Scoring.Confidence.ProvisionalMinCoverage) || measured.Sign() == 0 {
-		return model.Opt{}, coverage, measured
+	exact := mul(div(measured, available), integer(100))
+	coverage := floor(exact)
+	if !enough(exact, c.Scoring.Confidence.ProvisionalMinCoverage) || measured.Sign() == 0 {
+		return model.Opt{}, coverage, exact
 	}
-	return points(div(weighted, measured), c), coverage, measured
+	return points(div(weighted, measured), c), coverage, exact
 }

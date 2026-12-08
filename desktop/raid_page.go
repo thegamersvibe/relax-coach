@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
@@ -14,11 +15,14 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/result"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/upload"
 )
 
 // Page projection plus separately encoded canonical bytes. Display values never
 // become night-file fields or score input.
 type raidPageModel struct {
+	BrowsePacks                                             []upload.PackInput `json:"-"`
+	BrowseError                                             string
 	NightFile                                               result.File
 	NoBossNight                                             string // legacy basename, only for page saving and exact sidecar cleanup
 	SavedNight, SavedPage, SaveError                        string
@@ -28,6 +32,8 @@ type raidPageModel struct {
 	Comparison                                              *compare.Report
 	ComparisonError                                         string
 	OutsideRuns, MissingPulls                               int64
+	ClassAmbiguousPlayers, ClassDisagreements               int
+	TalentRejectedSnapshots                                 int
 	Deaths                                                  []raidDeathView
 	Wipes                                                   []raidWipeView
 	Excluded                                                int
@@ -40,13 +46,14 @@ type raidPageModel struct {
 	Ranked, Provisional, Unscored                           []raidPlayerView
 }
 type raidPlayerView struct {
-	Key                     int
-	Name, Role, Score, Rank string
-	Coverage                int
-	Fights                  []raidFightView
-	NightParts              []raidNightPartView
-	NightReason             string
-	Flags                   []string
+	Key                           int
+	Name, Role, Score, Rank       string
+	Coverage                      int
+	Fights                        []raidFightView
+	NightParts                    []raidNightPartView
+	NightReason                   string
+	ExcludedParts, UnrankedReason string
+	Flags                         []string
 }
 
 func raidTenths(v model.Opt, absent string) string {
@@ -79,28 +86,40 @@ func buildRaidPageWithOfficer(run fights.Run, parsed logfmt.ParseReport, save []
 // seeded with the run's final fight metadata; fight must then see each fight
 // with its events in run order, and page takes the run's final Result.
 type raidPageBuilder struct {
-	p       raidPageModel
-	c       cfg.Config
-	prep    raidPrepResult
-	prepErr error // reported by page, after every fight's deaths, as before
-	night   *score.Night
-	offsetH func(int) (int8, bool)
+	pack           *raidPackCapture
+	p              raidPageModel
+	c              cfg.Config
+	kind           model.RunKind
+	prep           raidPrepResult
+	prepErr        error // reported by page, after every fight's deaths, as before
+	classCasts     map[string][]string
+	identityParams fights.Params
+	night          *score.Night
+	offsetH        func(int) (int8, bool)
 	// The night file needs every fight's deaths and wipes for the whole run.
 	deaths     []model.Death
 	nightWipes []model.Wipe
 }
 
 func newRaidPageBuilder(run fights.Run, offsetH func(int) (int8, bool), save []byte, c cfg.Config) *raidPageBuilder {
-	b := &raidPageBuilder{c: c, offsetH: offsetH}
+	b := &raidPageBuilder{c: c, kind: run.Kind, offsetH: offsetH}
 	b.prep, b.prepErr = raidPrep(save, run.Fights, offsetH)
+	b.classCasts = run.ClassCasts
+	b.identityParams = raidFightParams(c)
+	b.identityParams.PrepClass = raidPrepClass(b.prep.Matched, c)
 	if b.prepErr == nil {
-		b.night = score.NewNight(run.Fights, b.prep.Reports, c)
+		b.night = score.NewNight(run.Kind, run.Fights, b.prep.Reports, c)
+		b.night.IncludeAbsorbEvidence(score.AbsorbsReaderReady)
 	}
 	return b
 }
 
 func (b *raidPageBuilder) fight(f model.Fight, runEndMs int64) error {
+	fights.ResolveClasses(&f, b.classCasts, b.identityParams)
 	p, c := &b.p, b.c
+	if b.kind == model.RunRaid && len(f.Players) == 0 {
+		return nil
+	}
 	if f.Boss {
 		p.Bosses++
 		if f.Success.Present && f.Success.V == 1 {
@@ -142,6 +161,7 @@ func (b *raidPageBuilder) fight(f model.Fight, runEndMs int64) error {
 		// Scoring counts only deaths carrying this fight's ID.
 		b.night.Fight(f, ds)
 	}
+	b.pack.add(f)
 	return nil
 }
 
@@ -150,9 +170,26 @@ func (b *raidPageBuilder) page(run fights.Run, parsed logfmt.ParseReport, office
 		return raidPageModel{}, b.prepErr
 	}
 	c, p := b.c, b.p
+	run.Fights = append([]model.Fight(nil), run.Fights...)
+	p.ClassAmbiguousPlayers = run.ClassAmbiguousPlayers
+	p.TalentRejectedSnapshots = run.TalentRejectedSnapshots
+	p.ClassDisagreements = fights.ResolveRunClasses(run.Fights, b.classCasts, b.identityParams)
 	p.Parsed, p.Title, p.Date, p.Logger = parsed, fmt.Sprintf("Unlisted instance %d", run.InstanceID), time.UnixMilli(run.StartMs).UTC().Format("2 Jan 2006"), run.Logger.Name
 	p.Duration, p.ConfigVersion, p.LogStatus = (time.Duration(run.EndMs-run.StartMs) * time.Millisecond).String(), c.Scoring.Version, "complete"
-	p.Dungeon, p.Players = run.Kind == model.RunDungeon, len(run.Roster)
+	roster := (result.Input{Kind: run.Kind, Fights: run.Fights, Roster: run.Roster}).NightRoster()
+	p.Dungeon, p.Players = run.Kind == model.RunDungeon, len(roster)
+	if run.Kind == model.RunRaid {
+		names := map[string]bool{}
+		for _, a := range roster {
+			names[a.Name] = true
+		}
+		p.Deaths = nil
+		for _, d := range b.p.Deaths {
+			if names[d.Player] {
+				p.Deaths = append(p.Deaths, d)
+			}
+		}
+	}
 	if run.Kind == model.RunDungeon {
 		p.NonRaidLabel = "Dungeon run"
 	} else if run.Kind != model.RunRaid {
@@ -179,17 +216,7 @@ func (b *raidPageBuilder) page(run fights.Run, parsed logfmt.ParseReport, office
 		if err := score.Validate(prep.Scores); err != nil {
 			return raidPageModel{}, err
 		}
-		loggers := []string{}
-		if run.Logger.Name != "" {
-			loggers = append(loggers, run.Logger.Name)
-		}
-		instance := model.Opt{}
-		if run.InstanceID != 0 {
-			instance = model.Some(run.InstanceID)
-		}
-		p.NightFile, err = result.Encode(result.Input{Kind: run.Kind, ConfigVersion: c.Scoring.Version, Build: run.Build, InstanceID: instance, Partial: run.Partial, Fights: b.encodeFights(run.Fights), Roster: run.Roster, Loggers: loggers, Scores: prep.Scores, Deaths: b.deaths, Wipes: b.nightWipes, Source: run.Source,
-			InstanceName: run.InstanceName, OffsetH: run.OffsetH,
-		})
+		p.NightFile, err = result.Encode(b.resultInput(run))
 		if errors.Is(err, result.ErrNoBossFight) {
 			p.NoBossNight = raidNoBossNightName(run)
 		} else if err != nil {
@@ -209,6 +236,7 @@ func (b *raidPageBuilder) page(run fights.Run, parsed logfmt.ParseReport, office
 			p.NoBossNight = raidNoBossNightName(run)
 		}
 	}
+	b.buildPacks(&p, run)
 	if officerPath != "" {
 		report, err := raidComparisonFile(officerPath, prep.Scores, run, c)
 		if err != nil {
@@ -227,7 +255,7 @@ func (b *raidPageBuilder) page(run fights.Run, parsed logfmt.ParseReport, office
 	for _, s := range prep.Scores {
 		byID[s.PlayerID] = s
 	}
-	for i, a := range run.Roster {
+	for i, a := range roster {
 		s := byID[a.ID]
 		summary, err := score.NightRoleParts(run.Fights, s, c)
 		if err != nil {
@@ -241,6 +269,11 @@ func (b *raidPageBuilder) page(run fights.Run, parsed logfmt.ParseReport, office
 			role = "split evenly"
 		}
 		row := raidPlayerView{Key: i, Name: a.Name, Role: role, Score: raidTenths(s.Tenths, "not enough data"), Coverage: s.Coverage}
+		row.ExcludedParts, row.UnrankedReason = strings.Join(s.ExcludedParts(), ", "), s.UnrankedReason
+		// Only a raid ranks; a dungeon or unlisted run has no "Unranked" line.
+		if run.Kind != model.RunRaid {
+			row.UnrankedReason = ""
+		}
 		row.NightParts, row.NightReason = raidNightParts(summary, c)
 		row.Fights, row.Flags = raidPlayerEvidence(s, run.Fights, c)
 		if !s.Tenths.Present {
@@ -257,13 +290,25 @@ func (b *raidPageBuilder) page(run fights.Run, parsed logfmt.ParseReport, office
 	// The engine owns ranks. Sort by its numeric ranks, not formatted score text.
 	sort.SliceStable(p.Ranked, func(i, j int) bool {
 		a, b := p.Ranked[i], p.Ranked[j]
-		sa, sb := byID[run.Roster[a.Key].ID], byID[run.Roster[b.Key].ID]
+		sa, sb := byID[roster[a.Key].ID], byID[roster[b.Key].ID]
 		if sa.Rank.V != sb.Rank.V {
 			return sa.Rank.V < sb.Rank.V
 		}
 		return a.Name < b.Name
 	})
 	return p, nil
+}
+
+func (b *raidPageBuilder) resultInput(run fights.Run) result.Input {
+	loggers := []string{}
+	if run.Logger.Name != "" {
+		loggers = append(loggers, run.Logger.Name)
+	}
+	instance := model.Opt{}
+	if run.InstanceID != 0 {
+		instance = model.Some(run.InstanceID)
+	}
+	return result.Input{IncludeSpecs: result.SpecsReaderReady, IncludeCoverageDetail: result.CoverageDetailReady, Kind: run.Kind, ConfigVersion: b.c.Scoring.Version, Build: run.Build, InstanceID: instance, Partial: run.Partial, Fights: b.encodeFights(run.Fights), Roster: run.Roster, Loggers: loggers, Scores: b.night.Result(), Deaths: b.deaths, Wipes: b.nightWipes, Source: run.Source, InstanceName: run.InstanceName, OffsetH: run.OffsetH}
 }
 
 // encodeFights gives each fight its own clock offset for the night file. A

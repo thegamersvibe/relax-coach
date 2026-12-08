@@ -57,6 +57,10 @@ func (c *Config) clone() Config {
 	out := *c
 	out.snapshot = nil
 	s := &out.Scoring
+	s.ForeverBaseline = copyPointer(s.ForeverBaseline)
+	if s.ForeverBaseline != nil {
+		s.ForeverBaseline.ExcludedEncounters = slices.Clone(s.ForeverBaseline.ExcludedEncounters)
+	}
 	s.RatioPoints = slices.Clone(s.RatioPoints)
 	s.Assignments = slices.Clone(s.Assignments)
 	s.NewAt60Seconds = copyPointer(s.NewAt60Seconds)
@@ -66,12 +70,17 @@ func (c *Config) clone() Config {
 	s.Healer.LowHealthFraction = copyPointer(s.Healer.LowHealthFraction)
 	s.Death.LostBossGapMs = copyPointer(s.Death.LostBossGapMs)
 	s.Death.SummaryWindowMs = copyPointer(s.Death.SummaryWindowMs)
+	s.CoreParts = maps.Clone(s.CoreParts)
+	for role, parts := range s.CoreParts {
+		s.CoreParts[role] = slices.Clone(parts)
+	}
 	s.MeasureWeights = maps.Clone(s.MeasureWeights)
 	for part, w := range s.MeasureWeights {
 		s.MeasureWeights[part] = maps.Clone(w)
 	}
 	s.CountPenalties = maps.Clone(s.CountPenalties)
 	out.Specs.Profiles = slices.Clone(out.Specs.Profiles)
+	out.Specs.TankCapable = slices.Clone(out.Specs.TankCapable)
 	for i, p := range out.Specs.Profiles {
 		out.Specs.Profiles[i] = copyProfile(p)
 	}
@@ -79,6 +88,17 @@ func (c *Config) clone() Config {
 	for class, ids := range out.SpecIDs.Classes {
 		out.SpecIDs.Classes[class] = slices.Clone(ids)
 	}
+	out.TalentNodes.MaxRanks = maps.Clone(out.TalentNodes.MaxRanks)
+	out.TalentNodes.Trees = maps.Clone(out.TalentNodes.Trees)
+	for id, tree := range out.TalentNodes.Trees {
+		tree.Tabs = slices.Clone(tree.Tabs)
+		for i := range tree.Tabs {
+			tree.Tabs[i].Nodes = slices.Clone(tree.Tabs[i].Nodes)
+		}
+		out.TalentNodes.Trees[id] = tree
+	}
+	out.ClassSpells = out.ClassSpells.clone()
+	out.Forever = out.Forever.clone()
 	out.Support.Effects = slices.Clone(out.Support.Effects)
 	for i := range out.Support.Effects {
 		e := &out.Support.Effects[i]
@@ -97,5 +117,8 @@ func (c *Config) clone() Config {
 	out.Consumables.Categories = slices.Clone(out.Consumables.Categories)
 	out.Realms.Labels = slices.Clone(out.Realms.Labels)
 	out.Instances.Instances = slices.Clone(out.Instances.Instances)
+	out.Enchants.EnchantableSlots = slices.Clone(out.Enchants.EnchantableSlots)
+	out.Enchants.KnownEnchants = slices.Clone(out.Enchants.KnownEnchants)
+	out.PrepRules = clonePrepRules(out.PrepRules)
 	return out
 }

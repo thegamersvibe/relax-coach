@@ -7,6 +7,7 @@ import (
 	"io"
 	"reflect"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 )
@@ -165,6 +166,14 @@ func requiredShape(b []byte, typ reflect.Type, path string) error {
 			return fmt.Errorf("%s: %w", path, err)
 		}
 		for name, v := range values {
+			// Check before typed decoding can collapse distinct textual keys
+			// such as "+105941" and "0105941" onto the same rank-cap node.
+			if typ.Key().Kind() == reflect.Int64 {
+				key, err := strconv.ParseInt(name, 10, 64)
+				if err != nil || strconv.FormatInt(key, 10) != name {
+					return fmt.Errorf("%s.%s: integer key must be canonical decimal", path, name)
+				}
+			}
 			if err := requiredShape(v, typ.Elem(), path+"."+name); err != nil {
 				return err
 			}

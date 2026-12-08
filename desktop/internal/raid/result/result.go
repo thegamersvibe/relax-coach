@@ -13,9 +13,27 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 )
 
+// CoverageDetailReady is the shared production reader-readiness switch for the
+// optional coverage detail (excludedParts, unrankedReason). On from 1.9.4, after
+// both strict site readers accept it.
+const CoverageDetailReady = true
+
+// SpecsReaderReady is the shared production switch for the identity fields:
+// night baselineEntries (Input.IncludeSpecs) and format-2 browse specs, fight
+// spec, outputBaseline and baselineEntries (browse.Input.IncludeSpecs). Every
+// production night and pack writer reads it, so both inputs stay consistent.
+// On from 1.9.4, after the site reader for these fields shipped.
+const SpecsReaderReady = true
+
 // Input is the scored run plus logged metadata. The caller retains score.Validate
 // before publication; result imports model only and does not run scoring.
 type Input struct {
+	// IncludeSpecs is the same reader-readiness gate as browse.Input.IncludeSpecs.
+	// Only the new optional baselineEntries field is gated; baseline already exists.
+	IncludeSpecs bool
+	// IncludeCoverageDetail is an explicit reader gate, off by default. It never
+	// changes scoring, coverage or ranking, only optional publication fields.
+	IncludeCoverageDetail              bool
 	Kind                               model.RunKind
 	ConfigVersion, Build, InstanceName string
 	InstanceID                         model.Opt
@@ -53,7 +71,12 @@ func Encode(in Input) (File, error) {
 	if in.Kind != model.RunRaid && in.Kind != model.RunDungeon {
 		return File{}, fmt.Errorf("result: unknown run kind")
 	}
-	fights := append([]model.Fight{}, in.Fights...)
+	fights := []model.Fight{}
+	for _, f := range in.Fights {
+		if in.Kind != model.RunRaid || len(f.Players) > 0 {
+			fights = append(fights, f)
+		}
+	}
 	sort.SliceStable(fights, func(i, j int) bool { return fights[i].StartMs < fights[j].StartMs })
 	ids := []string{}
 	fightRows := []any{}
@@ -70,7 +93,7 @@ func Encode(in Input) (File, error) {
 	idSum := sha256.Sum256([]byte(strings.Join(ids, "\n")))
 	nightID := hex.EncodeToString(idSum[:])
 	players := object{}
-	for _, p := range in.Roster {
+	for _, p := range in.NightRoster() {
 		players[p.Name] = playerObject(p, in, fights)
 	}
 	kind, prefix := "raid", "night"

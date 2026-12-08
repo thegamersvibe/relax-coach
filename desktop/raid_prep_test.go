@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -14,9 +15,15 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
 )
 
+// Parse the unchanged on-disk fixture once; every caller still owns a detached
+// snapshot, so test-local edits cannot leak into another case.
+var loadRaidPrepConfig = sync.OnceValues(func() (*cfg.Config, error) {
+	return cfg.Load("../rules/raid")
+})
+
 func raidPrepConfig(t *testing.T) cfg.Config {
 	t.Helper()
-	c, err := cfg.Load("../rules/raid")
+	c, err := loadRaidPrepConfig()
 	if err != nil {
 		t.Fatal(err)
 	}

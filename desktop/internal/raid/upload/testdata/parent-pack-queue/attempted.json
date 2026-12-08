@@ -1,0 +1,58 @@
+{
+  "jobs": [
+    {
+      "ID": "9ffb20fd1a368f342876e09f1958a29e9e3f9cc2ba21b875a0a6f1592d2b9c18",
+      "Input": {
+        "Boundaries": null,
+        "Nights": [
+          {
+            "Bytes": "eyJjb250ZW50SGFzaCI6ImJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmIiLCJmaWdodHMiOlt7ImlkIjoiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYiIsInBhcnRpYWwiOmZhbHNlLCJ0eXBlIjoiYm9zcyJ9XSwiZm9ybWF0VmVyc2lvbiI6MSwia2luZCI6InJhaWQiLCJsb2dnZXJzIjpbIkV4YW1wbGUtTG9nZ2VyLVJlYWxtIl0sIm5pZ2h0SWQiOiJhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwic291cmNlTG9nIjp7ImJ5dGVzIjoxNCwic2hhMjU2IjoiNzZiMDE2M2YxM2E0NGE4ZDM4OWVhMTkyNDU2OWY0ZWVkM2UzODZiNThiMDNmNDRlZjBjNTExYWFhYTk4ZmQwOSJ9fQ==",
+            "Name": "raid-20260101-aaaaaaaa.json",
+            "packRefs": [
+              {
+                "Format": 1,
+                "ID": "75c2924f8b010ba0a437130a5404cc4944601626e7b1e1d8cec44d79a03078c1"
+              },
+              {
+                "Format": 2,
+                "ID": "3868518dcbe129f32e1875dbf76f244f009d8ceeff13a21896a580899d6d0177"
+              }
+            ]
+          }
+        ],
+        "Path": "source.log"
+      },
+      "nightsDone": [
+        "3ffdf9452b98012c5f12619695c1ae5e7bd64708dde4bb0cc3b50901befb3476"
+      ],
+      "packFailures": 1,
+      "packFormat": 1,
+      "rawDone": true,
+      "rawInput": {
+        "Boundaries": null,
+        "Nights": [
+          {
+            "Bytes": "eyJjb250ZW50SGFzaCI6ImJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmIiLCJmaWdodHMiOlt7ImlkIjoiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYiIsInBhcnRpYWwiOmZhbHNlLCJ0eXBlIjoiYm9zcyJ9XSwiZm9ybWF0VmVyc2lvbiI6MSwia2luZCI6InJhaWQiLCJsb2dnZXJzIjpbIkV4YW1wbGUtTG9nZ2VyLVJlYWxtIl0sIm5pZ2h0SWQiOiJhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhIiwic291cmNlTG9nIjp7ImJ5dGVzIjoxNCwic2hhMjU2IjoiNzZiMDE2M2YxM2E0NGE4ZDM4OWVhMTkyNDU2OWY0ZWVkM2UzODZiNThiMDNmNDRlZjBjNTExYWFhYTk4ZmQwOSJ9fQ==",
+            "Name": "raid-20260101-aaaaaaaa.json",
+            "packRefs": [
+              {
+                "Format": 1,
+                "ID": "75c2924f8b010ba0a437130a5404cc4944601626e7b1e1d8cec44d79a03078c1"
+              },
+              {
+                "Format": 2,
+                "ID": "3868518dcbe129f32e1875dbf76f244f009d8ceeff13a21896a580899d6d0177"
+              }
+            ]
+          }
+        ],
+        "Path": "source.log"
+      },
+      "retryAfter": "2026-12-05T13:17:28.369026207Z",
+      "started": true
+    }
+  ],
+  "noticeSeen": false,
+  "packNotice": "Browse pack not uploaded: The site could not finish this request. The local files are kept; try again later. Night and raw uploads are kept.",
+  "quotaUntil": "0001-01-01T00:00:00Z"
+}

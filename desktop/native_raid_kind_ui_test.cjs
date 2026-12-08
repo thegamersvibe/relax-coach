@@ -10,7 +10,7 @@ const labels={'unlisted':'Unlisted instance run','no-zone':'Unlisted instance ru
 const settle=()=>new Promise(r=>setTimeout(r,30));
 async function setup(t,initial){
  let listener,current=initial;
- const report=()=>({HTML:'<p>Coach</p>',Game:'C:\\Training',Account:'A#1',Accounts:[{ID:'A#1'}],HasRaids:true,RaidHTML:pages[current],InstalledVersion:'1.9.2'});
+ const report=()=>({HTML:'<p>Coach</p>',Game:'C:\\Training',Account:'A#1',Accounts:[{ID:'A#1'}],HasRaids:true,RaidHTML:pages[current],InstalledVersion:'1.9.4'});
  const dom=new JSDOM(html,{runScripts:'dangerously',pretendToBeVisual:true,beforeParse(w){
   w.setInterval=()=>1;w.requestAnimationFrame=()=>0;
   w.fetch=()=>assert.fail('unexpected network request');

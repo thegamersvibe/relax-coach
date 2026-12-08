@@ -38,12 +38,16 @@ func LoadFS(fsys fs.FS) (*Config, error) {
 		{"scoring.json", &c.Scoring},
 		{"specs.json", &c.Specs},
 		{"spec-ids.json", &c.SpecIDs},
+		{"talent-nodes.json", &c.TalentNodes},
+		{"class-spells.json", &c.ClassSpells},
 		{"support.json", &c.Support},
 		{"encounters-candidate.json", &c.Candidates},
 		{"encounters-enabled.json", &c.Encounters},
 		{"consumables.json", &c.Consumables},
 		{"realm-labels.json", &c.Realms},
 		{"instances.json", &c.Instances},
+		{"enchants.json", &c.Enchants},
+		{"prep-rules.json", &c.PrepRules},
 	}
 	for _, f := range files {
 		b, err := fs.ReadFile(fsys, f.name)
@@ -55,6 +59,9 @@ func LoadFS(fsys fs.FS) (*Config, error) {
 		}
 	}
 	if err := c.validate(); err != nil {
+		return nil, err
+	}
+	if err := c.loadForever(fsys); err != nil {
 		return nil, err
 	}
 	view := c.clone()

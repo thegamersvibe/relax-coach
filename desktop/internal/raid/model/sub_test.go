@@ -3,7 +3,6 @@ package model_test
 import (
 	"reflect"
 	"testing"
-	"unsafe"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model/modeltest"
@@ -31,17 +30,6 @@ func TestSubeventBuilderPreservesFamily(t *testing.T) {
 	}
 }
 
-func TestEventSize(t *testing.T) {
-	// Measured before adding Sub on the supported amd64 desktop target.
-	if unsafe.Sizeof(uintptr(0)) != 8 {
-		t.Skip("the desktop Event size pin is for 64-bit targets")
-	}
-	const want = 568
-	if got := unsafe.Sizeof(model.Event{}); got != want {
-		t.Fatalf("Event size=%d, want %d; nights retain millions of events", got, want)
-	}
-}
-
 func TestEventSubIsOneByteBesideKind(t *testing.T) {
 	typ := reflect.TypeOf(model.Event{})
 	sub, ok := typ.FieldByName("Sub")
@@ -52,7 +40,5 @@ func TestEventSubIsOneByteBesideKind(t *testing.T) {
 	if sub.Type.Kind() != reflect.Uint8 || sub.Type.Size() != 1 || sub.Offset != kind.Offset+1 {
 		t.Fatalf("Sub must be a uint8 beside Kind: type=%v size=%d offset=%d Kind=%d", sub.Type, sub.Type.Size(), sub.Offset, kind.Offset)
 	}
-	if _, stored := typ.FieldByName("Periodic"); stored {
-		t.Fatal("periodic must be derived from Sub, not stored in Event")
-	}
+	// The Event size itself is pinned against main by raidworker's TestEventSizeMatchesMain.
 }

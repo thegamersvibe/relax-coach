@@ -139,9 +139,11 @@ they are never rewritten, moved or deleted, including after upload completion.
   persisted, growing cooldowns from one to 30 minutes. Ordinary wakes do not
   bypass cooldowns. Explicit owner action can resume sooner, but never bypasses
   the site quota pause.
-- The queue admits at most twenty active jobs. Old stopped snapshots are evicted
-  when needed to admit new work; they cannot permanently fill capacity. The
-  original source remains untouched even when its queue snapshot is evicted.
+- The queue admits at most twenty active night/raw jobs. Once both are accepted,
+  optional pack-only retries do not consume admission capacity. The persisted
+  snapshot list remains bounded to twenty: oldest stopped or pack-only snapshots
+  are evicted when needed for new night/raw work. The original source remains
+  untouched even when its optional retry snapshot is evicted.
 - Startup cleans only app-owned `staging/raw-*` directories left by a crash,
   using root-relative operations. Unrelated entries and symlink targets survive.
 
@@ -232,6 +234,159 @@ them. Legacy entries without expiry/version metadata are absent too. Re-scoring
 to different bytes permits another attempt. No night bytes, paths, tickets or
 credentials are stored. Permissions, receipt failures, quota, 5xx and recoverable
 raw hash mismatches are not content-memoized.
+
+## Browse packs after scoring
+
+Opening, refreshing or selecting a saved raid night now captures the detailed
+fights from the **same scoring parse**, before the streaming scorer discards
+those events. A private temporary gzip/gob spool replays one fight at a time into
+`internal/raid/browse`; it is removed when scoring returns, and is never sent to
+the site. For a known officer, normal scoring does not add a raw-log parse.
+Deferred admission or a content-refusal rebuild replays the source separately
+and requires byte-for-byte equality with the accepted night before staging a
+pack. Scoring and night-file bytes are unchanged. Optional providers register in `raidBrowseExtras`; from 1.9.4 the app
+registers gear, positions and auras, never events. Streaming providers (`browse.StreamExtra`: gear, positions and auras)
+receive the replay one fight at a time beside the base slices, so the read keeps
+its one-fight memory bound with them registered (`TestRaidMemoryCeiling` builds
+the packs with all three, as production registers them). A provider with only the
+whole-night `Write` API makes the replay retain every detailed fight until the
+end; such a provider needs a streaming form before it is registered.
+
+Pack building and staging are skipped while unlinked, disabled, or known to be a
+non-officer. The app uses the site's reported officer/admin role, not local raid
+permissions. With an unknown role, the queue retains only a deferred-build marker:
+no pack is built or staged until the site reports officer/admin and accepts that
+night. Only this action's successfully saved raid night files enter the queue. Both
+format-1 and format-2 writer outputs can be staged as private, content-addressed
+snapshots, separately from the bounded queue JSON. Pack staging/build refusal
+leaves the night and raw work intact. Superseded/unreferenced snapshots are
+removed; referenced pending snapshots survive restart. Local source logs are
+never modified or deleted.
+
+### Format choice and the current deployment boundary
+
+Automatic uploads try **format 2 first**, with the extras registered in this
+build. A decoded `pack/start` refusal whose error code is exactly
+`pack_format_unavailable` immediately retries **the same night as format 1 in
+the same run**, regardless of HTTP status. The actual site boundaries are:
+
+- A pre-#10 site (for example `edb9507`) rejects the format-2 manifest at schema
+  parsing with **400 `invalid_pack`**, before reaching the store.
+- Post-#10 site code (`8474251`) without migration 0029 returns
+  **503 `pack_format_unavailable`** from its capability check.
+- The store's legacy **409** mapping belongs to format-1-era store checks; it is
+  not a reachable format-2 admission response on the pre-#10 site.
+
+The queue persists a **per-site base-URL** format-1 memo for
+**24 hours**, including across restarts. New pack attempts use format 1 directly
+until that deadline; at the deadline they probe format 2 again. A cache hit does
+not extend the deadline. Already-attempted manifests remain pinned per night
+snapshot so retries cannot conflict with an allocated revision. A parent-version
+job without a saved `packFormat` has not attempted a pack and selects format 2
+when both snapshots exist. A parent job already pinned to format 1 retains that
+choice. Legacy night acceptance is conservatively reconfirmed; accepted raw is
+not resent. A format-1 start refused with `pack_format_unavailable` is terminal,
+even if its HTTP status is 503: no retry, downgrade loop or new memo.
+
+A format-2 **start** refused with HTTP **400 `invalid_pack`** also permits one
+same-run format-1 probe for sites whose old schema rejects the format-2 envelope.
+Only a successful format-1 upload records the same per-site 24-hour memo; a refused
+format-1 probe terminates without a memo or loop. A format-1 `invalid_pack` refusal
+never triggers fallback. The explicit `pack_format_unavailable` behavior above
+is unchanged.
+
+No other error code/status is a format signal: ordinary 503 failures retain the
+retry/backoff behavior, with no downgrade or memo. Nor can a finish refusal
+trigger a downgrade after allocation. Fallback itself adds no user-facing
+notice; it writes only a fixed, path-free log line. Normal upload success/failure
+notices remain unchanged.
+
+Format 1 works with site main and needs no site #10 migration. Format 2 acceptance
+requires the site #10 deployment and migration 0029's store capability; no device
+capability field is assumed. Format 1 omits extras and retained spans; a tail
+death that cannot be represented faithfully is refused rather than truncated.
+If a queued snapshot only has a format-1 pack, it remains uploadable. Direct
+format-2 writer callers and the registered extras are unchanged.
+
+### Officer device protocol and recovery
+
+- The night must first receive a successful night-file confirmation. Its exact
+  `nightId` and `contentHash` bind the pack identity and `revision`; the store
+  rechecks that revision on every pack operation. Night/raw acceptance is
+  checkpointed independently, so a pack retry does not re-upload either.
+- A currently linked `officer` or `admin` posts the writer's manifest unchanged
+  to `/api/raid-nights/{nightId}/pack/start`. The site returns
+  `{revision,status,confirmed,uploads}`; descriptors contain
+  `{part,path,sha256,bytes,state,signedUrl?}` with UUID-suffixed attempt keys.
+- `confirmed` objects are skipped, `uploaded` objects are confirmed without a
+  PUT, and `missing` objects use their signed URL. Storage PUT uses
+  `application/gzip`, `x-upsert: false`, and no device token or cookies. Paths,
+  ordinals, hashes, sizes, revision and completion are checked before acceptance.
+- Each `/api/raid-nights/{nightId}/pack/finish` request contains exactly
+  `{revision,part}`. The last confirmed part completes the pack; there is **no**
+  separate final request. Lost replies reconcile through start after restart.
+- Transient pack failures use capped backoff and persisted retry deadlines, but
+  stop after **24 hours** from the first failed attempt, including across restart.
+  Content refusals (`invalid_gzip`, `part_hash_mismatch`, `object_size_mismatch`,
+  `file_too_large`, `decompressed_too_large`) trigger **one rebuild** from the
+  current source/night and one retry. A second content refusal, or inability to
+  reproduce the accepted night, stops with a specific notice. Pack failures never
+  retire or abandon raw work.
+- Night checkpoints retain the **last accepted bytes per night identity**, not
+  every historical revision. A new scored snapshot immediately supersedes its old
+  pack retry and deadline; its night is sent first and its new pack follows. Late
+  results from an old pack cannot reinstate backoff on the replacement.
+- Ordinary quiet waiting and member devices show no pack notice. A real night,
+  build or pack failure reports its reason. Device-shaped JSON 401 retains the
+  existing relink behavior; permanent pack refusals do not block raw work.
+- Site main `8474251` returns the same `forbidden` for another uploader's pending
+  and completed pack (`0028_raid_log_hardening.sql`, ownership check before status).
+  That is not proof of completion. Stop the attempt with neutral ownership text,
+  never a false success or an officer-permission accusation; a validated complete
+  start response still counts as success.
+
+Before any pack request, enforce the site's 1 MiB compressed-object and base
+raw-object limits, 20 MiB aggregate base compressed/raw limits, and (format 2)
+64 MiB total compressed, 4 MiB raw per extra, 3,000 extras and 3,400 total objects
+(including browse). Format 2 has no invented aggregate extra raw-byte limit.
+Local persistence/control/reply reads also have explicit bounds. A refusal
+appears as an English notice in the raid page; build notices also survive in the
+saved officer page. No live site or native Windows acceptance is implied by the
+synthetic end-to-end tests.
+
+## r1 fix — regression map
+
+| Review item | Regression tests |
+| --- | --- |
+| Last accepted night wins, including A → B → A and restart | `TestPackQueueLatestAcceptedNightABA` |
+| Pack-only backlog cannot block log 21 | `TestPackOnlyRetriesDoNotConsumeAdmission` |
+| One content rebuild, terminal second refusal, durable 24-hour transient limit | `TestPackContentRefusalRebuildsOnceThenStops`, `TestPackTransientRetriesExpireAfter24Hours`, `TestRaidPackRebuildUsesExactCurrentNight` |
+| Re-score immediately replaces old retry; late replies cannot restore its deadline | `TestPackRescoreSupersedesRetryImmediately`, `TestPackRescoreDuringAttemptDoesNotKeepOldBackoff`, `TestPackRescoreRetriesPreviouslyFailedRevision` |
+| No member pack work or quiet-wait notice; defer unknown role until acceptance | `TestPackMemberDoesNotStageOrNotify`, `TestRaidPackMemberAndUnknownSkipBuild`, `TestPackUnknownRoleDefersBuildUntilNightAccepted`, `TestPackQuietWaitHasNoNotice` |
+| Actual failure reasons; ambiguous foreign ownership is not permission failure or completion | `TestPackQueueWaitsForAcceptedNightAndYields`, `TestPackOfficerOwnershipRefusalIsNotPermissionOrSuccess` |
+| Old-site 400 format-2 schema refusal probes format 1 once; memo only after success | `TestPackQueueLegacySchemaFallback` (accepted fallback, refused fallback, and refused format-1-only cases) |
+| Preserved disk/manifest limits, digest and response bindings | `TestPackSnapshotSizeAndDigestBoundaries`, `TestPackCompressedSliceAndManifestBoundaries`, `TestPackResumeAndFinishReplyBoundaries` |
+| Accepted pack checkpoint, raw-done quiet exemption, legacy/per-night format pins | `TestPackDoneCheckpointSurvivesRawRetry`, `TestPackOnlyRetryIgnoresChangedSourceQuietTime`, `TestPackPinnedLegacyAndNightFormats` |
+| Durable pre-attempt format choice, quiet immediate fallback and fixed memo expiry | `TestPackFormatCheckpointPrecedesAttempt`, `TestPackFormatFallbackQuietAndLegacyTerminal`, `TestPackMemoHitsDoNotRenewExpiry` |
+| Real parent-writer saved queues; terminal format-1 start refusal at 400/409/503 | `TestPackParentPersistedQueueFormats`, `TestPackFormatOneUnavailableIsTerminal` |
+
+### Final ruled mutant gates
+
+Each probe uses a passing unmutated control; compile failures do not count as
+kills. The current DONE guard also checks terminal failures, so its mutation
+removes only the DONE predicate and preserves the independent failure guard.
+
+| Ruled invariant | Named regression |
+| --- | --- |
+| Pending after the last part is not complete | `TestPackResumeAndFinishReplyBoundaries/pending-last` |
+| No source quiet wait for pack-only retry after raw completion | `TestPackOnlyRetryIgnoresChangedSourceQuietTime` |
+| A DONE pack causes zero later pack HTTP requests | `TestPackDoneCheckpointMakesNoFurtherSiteRequests` |
+| Same-length part hash mismatch is refused before HTTP | `TestPackSameLengthDigestMismatchMakesNoSiteRequest` |
+| Start and finish revisions match the pack | `TestPackResumeAndFinishReplyBoundaries/start-revision`, `TestPackResumeAndFinishReplyBoundaries/finish-revision` |
+| Finish confirms the part just finished | `TestPackResumeAndFinishReplyBoundaries/unconfirmed-finish` |
+| Format-1 extras are refused before a permissive site's acceptance | `TestPackFormatOneExtrasMakesNoSiteRequest` |
+| Non-officer device neither builds nor stages packs | `TestRaidPackMemberAndUnknownSkipBuild/member` |
+
 
 ## Dependencies and acceptance
 
