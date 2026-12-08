@@ -89,7 +89,7 @@ func (c *Config) validatePrepRules() error {
 			fieldCheck{"name", !nonblank(it.Name) || len(it.Name) > 80},
 			fieldCheck{"category", !oneOf(it.Category, prepCategories...)},
 			fieldCheck{"auraIds", !prepIDs(it.AuraIDs)},
-			fieldCheck{"tempEnchantIds", !prepIDs(it.TempEnchantIDs) || len(it.TempEnchantIDs) > 0 && it.Category != "weapon"},
+			fieldCheck{"tempEnchantIds", !prepIDs(it.TempEnchantIDs) || !prepReadableEnchantIDs(it.TempEnchantIDs) || len(it.TempEnchantIDs) > 0 && it.Category != "weapon"},
 			fieldCheck{"groups", !prepGroups(it.Groups, groups) || len(it.Groups) > 0 && it.Category != "elixir" && it.Category != "other"},
 		); err != nil {
 			return err
@@ -203,6 +203,17 @@ func prepIDs(ids []int64) bool {
 			return false
 		}
 		seen[id] = true
+	}
+	return true
+}
+
+// prepReadableEnchantIDs refuses an id longer than the gear reader accepts
+// (model.MaxEnchantDigits): no snapshot could ever show it.
+func prepReadableEnchantIDs(ids []int64) bool {
+	for _, id := range ids {
+		if len(fmt.Sprint(id)) > model.MaxEnchantDigits {
+			return false
+		}
 	}
 	return true
 }

@@ -143,7 +143,11 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   end. An aura applied in the events kept after the fight's end does not
   count. A retired item never counts. An `only` list proves the buff, not the
   item: two items that share an aura id (for example two foods giving the
-  same Well Fed) both satisfy a list that names one of them. The weapon buff reads the second value of the main hand's
+  same Well Fed) both satisfy a list that names one of them. When ticking
+  flask, list the flasks that have an aura id rather than leaving it as "any
+  flask": a flask with no aura id cannot be seen in a log, so a player on it
+  would be charged. A `tempEnchantIds` value longer than six digits is
+  refused, because the gear reader never returns one. The weapon buff reads the second value of the main hand's
   enchant triple as its temporary enchant. That reading is **inferred**: on two
   private logs every non-zero value matched a sharpening or weight stone the
   player had used shortly before; no document defines the field. With no

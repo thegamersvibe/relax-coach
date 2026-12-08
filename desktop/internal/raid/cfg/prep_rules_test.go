@@ -130,6 +130,17 @@ func TestPrepRulesUnreadableItemsAreFineWhenNotRequired(t *testing.T) {
 	}
 }
 
+// The longest temporary enchant id the gear reader can return is accepted.
+func TestPrepRulesLongestReadableTempEnchantID(t *testing.T) {
+	doc := syntheticPrep()
+	doc["catalogue"].([]any)[3].(map[string]any)["tempEnchantIds"] = []any{999999}
+	roles := doc["roles"].(map[string]any)
+	roles["melee"].(map[string]any)["weaponBuff"] = map[string]any{"required": true, "only": []any{9004}}
+	if _, err := cfg.Load(writePrep(t, doc)); err != nil {
+		t.Fatalf("a six-digit temporary enchant id refused: %v", err)
+	}
+}
+
 // A lookup's card is the caller's own: editing it changes no later lookup.
 func TestPrepCardForReturnsADetachedCard(t *testing.T) {
 	c := load(t, writePrep(t, syntheticPrep()))
@@ -161,30 +172,32 @@ func TestPrepRulesLoaderRefusals(t *testing.T) {
 		edit func(map[string]any)
 		want string
 	}{
-		"unknown category":           {func(d map[string]any) { item(d, 0)["category"] = "scroll_case" }, "category"},
-		"unknown item group":         {func(d map[string]any) { item(d, 1)["groups"] = []any{"stamina"} }, "groups"},
-		"group on a flask":           {func(d map[string]any) { item(d, 0)["groups"] = []any{"crit"} }, "groups"},
-		"duplicate item id":          {func(d map[string]any) { item(d, 1)["itemId"] = 9001 }, "itemId"},
-		"zero item id":               {func(d map[string]any) { item(d, 1)["itemId"] = 0 }, "itemId"},
-		"blank name":                 {func(d map[string]any) { item(d, 1)["name"] = " " }, "name"},
-		"duplicate aura id":          {func(d map[string]any) { item(d, 1)["auraIds"] = []any{8002, 8002} }, "auraIds"},
-		"temp enchant on a food":     {func(d map[string]any) { item(d, 2)["tempEnchantIds"] = []any{7002} }, "tempEnchantIds"},
-		"unknown item key":           {func(d map[string]any) { item(d, 0)["seen"] = 3 }, "unknown field"},
-		"unknown top-level key":      {func(d map[string]any) { d["raidBuffs"] = []any{} }, "unknown field"},
-		"unknown card key":           {func(d map[string]any) { melee(d)["offHandBuff"] = false }, "unknown field"},
-		"missing card key":           {func(d map[string]any) { delete(melee(d), "potionShown") }, "required"},
-		"unknown spec":               {func(d map[string]any) { d["specs"].(map[string]any)["WARRIOR.berserker"] = melee(d) }, "unknown spec"},
-		"missing role card":          {func(d map[string]any) { delete(d["roles"].(map[string]any), "tank") }, "roles"},
-		"sixth role card":            {func(d map[string]any) { d["roles"].(map[string]any)["support"] = melee(d) }, "roles"},
-		"unknown card group":         {func(d map[string]any) { melee(d)["elixirGroups"] = []any{"stamina"} }, "elixirGroups"},
-		"duplicate card group":       {func(d map[string]any) { melee(d)["elixirGroups"] = []any{"crit", "crit"} }, "elixirGroups"},
-		"only names another type":    {func(d map[string]any) { melee(d)["flask"] = map[string]any{"required": true, "only": []any{9003}} }, "flask.only"},
-		"only names an unknown item": {func(d map[string]any) { melee(d)["food"] = map[string]any{"required": true, "only": []any{1}} }, "food.only"},
-		"malformed dps key":          {func(d map[string]any) { d["dpsCards"].(map[string]any)["Warrior"] = "melee" }, "dpsCards"},
-		"unknown dps card":           {func(d map[string]any) { d["dpsCards"].(map[string]any)["ROGUE"] = "tank" }, "dpsCards"},
-		"bad group id":               {func(d map[string]any) { d["groups"].([]any)[0].(map[string]any)["id"] = "Agility" }, "groups[0].id"},
-		"null only":                  {func(d map[string]any) { melee(d)["flask"] = map[string]any{"required": true, "only": nil} }, "null"},
-		"schema 2":                   {func(d map[string]any) { d["schema"] = 2 }, "schema"},
+		"unknown category":   {func(d map[string]any) { item(d, 0)["category"] = "scroll_case" }, "category"},
+		"unknown item group": {func(d map[string]any) { item(d, 1)["groups"] = []any{"stamina"} }, "groups"},
+		"group on a flask":   {func(d map[string]any) { item(d, 0)["groups"] = []any{"crit"} }, "groups"},
+		"duplicate item id":  {func(d map[string]any) { item(d, 1)["itemId"] = 9001 }, "itemId"},
+		"zero item id":       {func(d map[string]any) { item(d, 1)["itemId"] = 0 }, "itemId"},
+		"blank name":         {func(d map[string]any) { item(d, 1)["name"] = " " }, "name"},
+		"duplicate aura id":  {func(d map[string]any) { item(d, 1)["auraIds"] = []any{8002, 8002} }, "auraIds"},
+		// The gear reader takes at most six digits, so a longer id could never be met.
+		"temp enchant id of seven digits": {func(d map[string]any) { item(d, 3)["tempEnchantIds"] = []any{7001, 1000000} }, "tempEnchantIds"},
+		"temp enchant on a food":          {func(d map[string]any) { item(d, 2)["tempEnchantIds"] = []any{7002} }, "tempEnchantIds"},
+		"unknown item key":                {func(d map[string]any) { item(d, 0)["seen"] = 3 }, "unknown field"},
+		"unknown top-level key":           {func(d map[string]any) { d["raidBuffs"] = []any{} }, "unknown field"},
+		"unknown card key":                {func(d map[string]any) { melee(d)["offHandBuff"] = false }, "unknown field"},
+		"missing card key":                {func(d map[string]any) { delete(melee(d), "potionShown") }, "required"},
+		"unknown spec":                    {func(d map[string]any) { d["specs"].(map[string]any)["WARRIOR.berserker"] = melee(d) }, "unknown spec"},
+		"missing role card":               {func(d map[string]any) { delete(d["roles"].(map[string]any), "tank") }, "roles"},
+		"sixth role card":                 {func(d map[string]any) { d["roles"].(map[string]any)["support"] = melee(d) }, "roles"},
+		"unknown card group":              {func(d map[string]any) { melee(d)["elixirGroups"] = []any{"stamina"} }, "elixirGroups"},
+		"duplicate card group":            {func(d map[string]any) { melee(d)["elixirGroups"] = []any{"crit", "crit"} }, "elixirGroups"},
+		"only names another type":         {func(d map[string]any) { melee(d)["flask"] = map[string]any{"required": true, "only": []any{9003}} }, "flask.only"},
+		"only names an unknown item":      {func(d map[string]any) { melee(d)["food"] = map[string]any{"required": true, "only": []any{1}} }, "food.only"},
+		"malformed dps key":               {func(d map[string]any) { d["dpsCards"].(map[string]any)["Warrior"] = "melee" }, "dpsCards"},
+		"unknown dps card":                {func(d map[string]any) { d["dpsCards"].(map[string]any)["ROGUE"] = "tank" }, "dpsCards"},
+		"bad group id":                    {func(d map[string]any) { d["groups"].([]any)[0].(map[string]any)["id"] = "Agility" }, "groups[0].id"},
+		"null only":                       {func(d map[string]any) { melee(d)["flask"] = map[string]any{"required": true, "only": nil} }, "null"},
+		"schema 2":                        {func(d map[string]any) { d["schema"] = 2 }, "schema"},
 		// A requirement no pull can meet is refused: it would cost every player.
 		"group with no elixir":          {func(d map[string]any) { melee(d)["elixirGroups"] = []any{"family"} }, "elixirGroups"},
 		"group with a retired elixir":   {func(d map[string]any) { item(d, 1)["groups"] = []any{"agility"} }, "elixirGroups"},
