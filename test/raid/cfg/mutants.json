@@ -1319,5 +1319,149 @@
     "old": "fieldCheck{\"fights.tank_min_top_ratio\", f.TankMinTopRatio <= 0 || !fraction(f.TankMinTopRatio)}",
     "new": "fieldCheck{\"fights.tank_min_top_ratio\", false}",
     "killed_by": "TestReviewScoringFields"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/prep_rules.go",
+    "old": "if len(ids) > PrepMaxIDsPerItem {",
+    "new": "if false {",
+    "killed_by": "TestPrepRulesIDListsPerItemAreBounded"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/prep_rules.go",
+    "old": "fieldCheck{\"name\", !nonblank(it.Name) || !prepName(it.Name)}",
+    "new": "fieldCheck{\"name\", !nonblank(it.Name)}",
+    "killed_by": "TestPrepRulesItemNameLength"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/prep_rules.go",
+    "old": "return len(utf16.Encode([]rune(name))) <= hostedVocab.NameMaxUnits",
+    "new": "return len([]rune(name)) <= hostedVocab.NameMaxUnits",
+    "killed_by": "TestPrepRulesItemNameLength"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/prep_rules.go",
+    "old": "case !can.retired[id]:",
+    "new": "default:",
+    "killed_by": "TestPrepRulesRequiredListWithARetiredItem"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/prep_rules.go",
+    "old": "if len(pick.p.Only) > 0 && meetable == 0 {",
+    "new": "if false {",
+    "killed_by": "TestPrepRulesRequiredListWithARetiredItem"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/prep_rules.go",
+    "old": "if *n < 0 || *n > int64(len(card.ElixirGroups)) {",
+    "new": "if *n > int64(len(card.ElixirGroups)) {",
+    "killed_by": "TestPrepRulesElixirGroupsAtLeast"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/prep_rules.go",
+    "old": "if meetable < *n {",
+    "new": "if false {",
+    "killed_by": "TestPrepRulesElixirGroupsAtLeast"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/prep_rules.go",
+    "old": "card.Elixir.Required || card.groupsWanted() > 0 ||",
+    "new": "card.Elixir.Required || len(card.ElixirGroups) > 0 ||",
+    "killed_by": "TestPrepRulesElixirGroupsAtLeast"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/prep_rules.go",
+    "old": "if met || !matches(\"flask\", card.Flask.Only, func(it PrepItem) bool { return len(it.AuraIDs) == 0 }) {",
+    "new": "if true {",
+    "killed_by": "TestPrepCheckAtLeastAndUnprovableFlask"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/prep_rules.go",
+    "old": "add(fmt.Sprintf(\"elixir_groups.%d\", k), k <= met)",
+    "new": "add(fmt.Sprintf(\"elixir_groups.%d\", k), k < met)",
+    "killed_by": "TestPrepCheckAtLeastAndUnprovableFlask"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/prep_rules.go",
+    "old": "\tif card.ElixirGroupsRequired != nil {\n\t\t// At least N",
+    "new": "\tif false {\n\t\t// At least N",
+    "killed_by": "TestPrepCheckAtLeastAndUnprovableFlask"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/prep_rules.go",
+    "old": "card.ElixirGroupsRequired = copyPointer(card.ElixirGroupsRequired)",
+    "new": "",
+    "killed_by": "TestPrepCardForReturnsADetachedCard"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "if s.limit != \"\" && len(n.items) > hostedVocab.Lists[s.limit] {",
+    "new": "if s.limit != \"\" && len(n.items) >= hostedVocab.Lists[s.limit] {",
+    "killed_by": "TestHostedRulesOpenListsAtTheirLimit"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "if s.limit != \"\" && len(n.items) > hostedVocab.Lists[s.limit] {",
+    "new": "if false {",
+    "killed_by": "TestHostedRulesSharedBadCases"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "if seen[normalized(key)] {",
+    "new": "if seen[key] {",
+    "killed_by": "TestHostedRulesSharedBadCases"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "if len(raw) > hostedVocab.MaxBytes {",
+    "new": "if len(raw) >= hostedVocab.MaxBytes {",
+    "killed_by": "TestHostedRulesByteCapAndEncoding"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "return units > 0 && units <= hostedVocab.NameMaxUnits",
+    "new": "return units > 0 && len([]rune(s)) <= hostedVocab.NameMaxUnits",
+    "killed_by": "TestHostedRulesNameLengthInUTF16Units"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "p%hostedVocab.PenaltyStep != 0",
+    "new": "false",
+    "killed_by": "TestHostedRulesSharedBadCases"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "if c.Elixir.Required < 0 || c.Elixir.Required > int64(len(c.Elixir.Only)) {",
+    "new": "if c.Elixir.Required < 0 || c.Elixir.Required >= int64(len(c.Elixir.Only)) {",
+    "killed_by": "TestHostedRulesGoldenIsAccepted"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "if e.Category != \"other\" && slices.Contains(hostedVocab.AlcoholSpellIDs, e.SpellID) {",
+    "new": "if false {",
+    "killed_by": "TestHostedRulesSharedBadCases"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "if depth > hostedVocab.MaxDepth {",
+    "new": "if depth >= hostedVocab.MaxDepth {",
+    "killed_by": "TestHostedRulesByteCapAndEncoding"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "if !utf16.IsSurrogate(rune(units[k])) {",
+    "new": "if true {",
+    "killed_by": "TestHostedRulesByteCapAndEncoding"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "\t\t\t\tno(\"missing_key\", path+\".\"+f.name)",
+    "new": "\t\t\t\t_ = f",
+    "killed_by": "TestHostedRulesSharedBadCases"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "\t\tif e.Groups == nil {\n\t\t\tcontinue\n\t\t}",
+    "new": "\t\tif len(e.Groups) == 0 {\n\t\t\tcontinue\n\t\t}",
+    "killed_by": "TestHostedRulesEmptyGroupsOnAFlask"
   }
 ]

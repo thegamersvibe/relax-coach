@@ -427,3 +427,12 @@ func index(t *testing.T, step any) int {
 	}
 	return i
 }
+
+// An empty groups list is still a groups list: on a flask it is refused.
+func TestHostedRulesEmptyGroupsOnAFlask(t *testing.T) {
+	golden := hostedFixture(t, "raid-prep-rules-v1.json")
+	raw := bytes.Replace(golden, []byte(`"Synthetic Flask of the Titans", "category": "flask" }`), []byte(`"Synthetic Flask of the Titans", "category": "flask", "groups": [] }`), 1)
+	if _, refusals := readHosted(raw); !reflect.DeepEqual(refusals, []cfg.HostedRefusal{{Reason: "groups_not_elixir", Path: "$.catalogue[0].groups"}}) {
+		t.Fatalf("refusals %+v", refusals)
+	}
+}
