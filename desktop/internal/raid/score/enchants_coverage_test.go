@@ -1,0 +1,144 @@
+package score_test
+
+import (
+	"testing"
+
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
+)
+
+// enchantWeightOnUsed is for tests that pin coverage edges with preparation as
+// an unmeasured part, written when an absent enchants measure still counted
+// in the denominator. It moves the enchants quarter onto "used", which no
+// shipped card ticks, so it stays unmeasured and keeps its weight: the
+// fixture's arithmetic, and so its edge, is the same as before.
+func enchantWeightOnUsed(c cfg.Config) cfg.Config {
+	c.Scoring.MeasureWeights["preparation"] = map[string]float64{"stock": 25, "bag_gear": 25, "used": 50}
+	return c
+}
+
+// twins scores two otherwise identical players of one role in one fight, each
+// with a readable addon report, and returns them in fixture order.
+func twins(t *testing.T, c cfg.Config, f model.Fight) (model.NightScore, model.NightScore) {
+	t.Helper()
+	reports := []model.PrepReport{stock(f.Players[0]), stock(f.Players[1])}
+	night := score.Score([]model.Fight{f}, nil, reports, c)
+	if len(night) != 2 {
+		t.Fatalf("scored %d players, want 2", len(night))
+	}
+	byID := map[string]model.NightScore{}
+	for _, n := range night {
+		byID[n.PlayerID] = n
+	}
+	return byID[f.Players[0].ID], byID[f.Players[1].ID]
+}
+
+// fullyMeasurable leaves no always-unavailable measure in the parts that are
+// built (mechanics' avoidable is never measured), so a player whose every
+// measure was read has full coverage.
+func fullyMeasurable(c cfg.Config) cfg.Config {
+	c.Scoring.MeasureWeights["mechanics"] = map[string]float64{"deaths": 100}
+	return c
+}
+
+// sameCoverage requires the unmeasured player to keep the measured player's
+// full preparation, fight and night coverage.
+func sameCoverage(t *testing.T, measured, unmeasured model.NightScore) {
+	t.Helper()
+	if measured.Fights[0].Coverage != 100 || measured.Coverage != 100 {
+		t.Fatalf("fixture: measured player coverage fight=%d night=%d, want 100", measured.Fights[0].Coverage, measured.Coverage)
+	}
+	pm, pu := part(t, measured, "preparation"), part(t, unmeasured, "preparation")
+	if pm.Evidence.Counts["measured.enchants"] != 1 || pu.Evidence.Counts["measured.enchants"] != 0 {
+		t.Fatalf("fixture: measured.enchants = %d and %d, want 1 and 0", pm.Evidence.Counts["measured.enchants"], pu.Evidence.Counts["measured.enchants"])
+	}
+	if pm.Coverage != 100 || pu.Coverage != 100 {
+		t.Errorf("preparation coverage measured=%d unmeasured=%d, want 100 and 100", pm.Coverage, pu.Coverage)
+	}
+	if !pu.Tenths.Present || pu.Tenths.V != pm.Tenths.V {
+		t.Errorf("preparation points measured=%v unmeasured=%v, want equal", pm.Tenths, pu.Tenths)
+	}
+	// Points may differ: the checked enchants are evidence the other player
+	// lacks, so they carry weight in his score only. Coverage may not.
+	if fm, fu := measured.Fights[0], unmeasured.Fights[0]; fu.Coverage != fm.Coverage || !fu.Tenths.Present {
+		t.Errorf("fight coverage measured=%d unmeasured=%d (score %v), want equal", fm.Coverage, fu.Coverage, fu.Tenths)
+	}
+	if unmeasured.Coverage != measured.Coverage || !unmeasured.Tenths.Present {
+		t.Errorf("night coverage measured=%d unmeasured=%d (score %v), want equal", measured.Coverage, unmeasured.Coverage, unmeasured.Tenths)
+	}
+}
+
+// A player with no gear snapshot in the fight (every trash pull, or a boss
+// pull the log wrote none for) keeps the coverage of a player whose enchants
+// were checked and complete. "used" carries no weight here so that every other
+// preparation measure is measured for both players.
+func TestUnmeasuredEnchantsCostNoCoverage(t *testing.T) {
+	c := fullyMeasurable(config(t))
+	c.Scoring.MeasureWeights["preparation"] = map[string]float64{"stock": 25, "bag_gear": 25, "enchants": 50}
+	f := fixture("dps", "dps")
+	f.Combatants = []model.Combatant{worn(f.Players[0].ID)}
+	measured, unmeasured := twins(t, c, f)
+	sameCoverage(t, measured, unmeasured)
+}
+
+// An unreadable enchant field is unmeasured too: with the shipped weights and a
+// ticked card that both players meet, it costs no coverage.
+func TestUnreadableEnchantsCostNoCoverage(t *testing.T) {
+	c := fullyMeasurable(usedConfig(t, usedRules()))
+	f := fixture("tank", "tank")
+	a, b := f.Players[0].ID, f.Players[1].ID
+	f.Classes = map[string]string{a: "WARRIOR", b: "WARRIOR"}
+	unreadable := pull(b, "0", auraFlask)
+	unreadable.Gear[4].Extra = []string{"(1,0)"}
+	f.Combatants = []model.Combatant{pull(a, "0", auraFlask), unreadable}
+	measured, unmeasured := twins(t, c, f)
+	if got := part(t, unmeasured, "preparation").Evidence.Counts["measured.used"]; got != 1 {
+		t.Fatalf("fixture: used must be measured beside the unreadable chest, got %d", got)
+	}
+	sameCoverage(t, measured, unmeasured)
+}
+
+// With the shipped rules and no snapshot at all, the enchants quarter leaves the
+// preparation denominator: stock and bag gear are two of the three quarters
+// left, and the fight denominator loses the same quarter of preparation's
+// role weight (2.5 of 100 for a DPS).
+func TestUnmeasuredEnchantsLeaveTheFightDenominator(t *testing.T) {
+	c := config(t)
+	f := fixture("dps", "dps")
+	f.Combatants = []model.Combatant{worn(f.Players[0].ID)}
+	withSnapshot, unmeasured := twins(t, c, f)
+	// No snapshot: 50 of the 75 weight left, floored.
+	if p := part(t, unmeasured, "preparation"); p.Coverage != 66 || !p.Tenths.Present || p.Tenths.V != 1000 {
+		t.Fatalf("preparation = %v at %d, want 100.0 at 66", p.Tenths, p.Coverage)
+	}
+	// Measured enchants: 75 of 100, as before.
+	if p := part(t, withSnapshot, "preparation"); p.Coverage != 75 {
+		t.Fatalf("measured preparation coverage = %d, want 75", p.Coverage)
+	}
+	// Fight: output 35 + activity 25 + mechanics 20*0.7 + preparation 10*0.5
+	// over 100 - 10 (utility not built) - 2.5 (enchants absent) = 79/87.5.
+	if got := unmeasured.Fights[0].Coverage; got != 90 {
+		t.Fatalf("fight coverage without a snapshot = %d, want 90 (79/87.5)", got)
+	}
+	// With the snapshot: (79 + 2.5) / 90.
+	if got := withSnapshot.Fights[0].Coverage; got != 90 {
+		t.Fatalf("fight coverage with a snapshot = %d, want 90 (81.5/90)", got)
+	}
+}
+
+// Only the log's missing evidence is excluded. When the rules configure no
+// missing_prep_item penalty the measure is unconfigured, and an unconfigured
+// measure inside a built part keeps its weight, as before.
+func TestUnconfiguredEnchantPenaltyKeepsItsWeight(t *testing.T) {
+	c := config(t)
+	delete(c.Scoring.CountPenalties, "missing_prep_item")
+	f := fixture("dps", "dps")
+	f.Combatants = []model.Combatant{worn(f.Players[0].ID)}
+	a, b := twins(t, c, f)
+	for _, n := range []model.NightScore{a, b} {
+		if p := part(t, n, "preparation"); p.Coverage != 50 || p.Evidence.Counts["measured.enchants"] != 0 {
+			t.Fatalf("%s: preparation coverage %d measured.enchants %d, want 50 and 0", n.PlayerID, p.Coverage, p.Evidence.Counts["measured.enchants"])
+		}
+	}
+}
