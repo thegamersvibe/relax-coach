@@ -3,7 +3,10 @@ package browse
 import (
 	"bytes"
 	"fmt"
+	"maps"
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
@@ -183,9 +186,12 @@ func TestFightTimeGateOffByteIdentical(t *testing.T) {
 // Why the gate exists: the pinned site reader refuses unknown summary keys.
 // While the snapshot lacks browse.fights[].fightTimeMs, a gate-on summary must
 // be refused by it (and the gate-off summary accepted); once a repinned
-// snapshot has the field, the gate-on summary must be accepted.
+// snapshot has the field, the gate-on summary must be accepted. Validated
+// declarations (siteReal.allowed) excuse other declared summary fields the
+// writer emits, never fightTimeMs (fightTimeDeclarations).
 func TestFightTimeSiteReaderGate(t *testing.T) {
 	snapshot := readSiteSnapshot(t)
+	declared := fightTimeDeclarations(siteReal.allowed(t))
 	in, _ := killInput(t, 18000, 1)
 	first := func(pack Pack) any {
 		root, err := snapshotJSON(pack.Parts[0].JSON)
@@ -195,10 +201,10 @@ func TestFightTimeSiteReaderGate(t *testing.T) {
 		siteRealWriterOutput("browse", root.(map[string]any))
 		return root.(map[string]any)["fights"].([]any)[0]
 	}
-	if err := validateSnapshotValue(snapshot.Rules, "browse.fights[]", first(fightTimePack(t, in, 2, false))); err != nil {
+	if err := validateSnapshotValueDeclared(snapshot.Rules, declared, "browse.fights[]", first(fightTimePack(t, in, 2, false))); err != nil {
 		t.Fatal("gate-off summary refused by the pinned site reader:", err)
 	}
-	err := validateSnapshotValue(snapshot.Rules, "browse.fights[]", first(fightTimePack(t, in, 2, true)))
+	err := validateSnapshotValueDeclared(snapshot.Rules, declared, "browse.fights[]", first(fightTimePack(t, in, 2, true)))
 	if _, accepted := snapshot.Rules["browse.fights[].fightTimeMs"]; accepted {
 		if err != nil {
 			t.Fatal("site reader has fightTimeMs but refuses the writer's value:", err)
@@ -208,5 +214,48 @@ func TestFightTimeSiteReaderGate(t *testing.T) {
 		t.Fatal("snapshot without fightTimeMs accepted it: the gate's premise no longer holds")
 	} else {
 		t.Logf("site snapshot %s refuses fightTimeMs (%v); IncludeFightTime stays off in production", snapshot.SourceCommit, err)
+	}
+}
+
+// fightTimeDeclarations returns allowed without any declaration covering
+// browse.fights[].fightTimeMs, so the gate test stays strict on that field.
+func fightTimeDeclarations(allowed map[string]bool) map[string]bool {
+	out := map[string]bool{}
+	for path := range allowed {
+		if !siteDeclarationCovers(map[string]bool{path: true}, "browse.fights[].fightTimeMs") {
+			out[path] = true
+		}
+	}
+	return out
+}
+
+// The declarations TestFightTimeSiteReaderGate honours never excuse
+// fightTimeMs: against a snapshot without the field, a gate-on summary is
+// refused even when fightTimeMs (or its parent) is declared, while another
+// declared summary key is still excused.
+func TestFightTimeSiteReaderGateStaysStrict(t *testing.T) {
+	rules := maps.Clone(readSiteSnapshot(t).Rules)
+	summary := rules["browse.fights[]"]
+	summary.Fields = slices.DeleteFunc(slices.Clone(summary.Fields), func(k string) bool { return k == "fightTimeMs" })
+	rules["browse.fights[]"] = summary
+	delete(rules, "browse.fights[].fightTimeMs")
+	declared := fightTimeDeclarations(map[string]bool{"browse.fights[].fightTimeMs": true, "browse.fights": true, "browse.fights[].zzSummary": true})
+	if !reflect.DeepEqual(declared, map[string]bool{"browse.fights[].zzSummary": true}) {
+		t.Fatalf("declarations honoured by the gate test = %v", declared)
+	}
+	in, _ := killInput(t, 18000, 1)
+	root, err := snapshotJSON(fightTimePack(t, in, 2, true).Parts[0].JSON)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fight := root.(map[string]any)["fights"].([]any)[0].(map[string]any)
+	fight["zzSummary"] = true
+	err = validateSnapshotValueDeclared(rules, declared, "browse.fights[]", fight)
+	if err == nil || !strings.HasPrefix(err.Error(), "browse.fights[].fightTimeMs:") {
+		t.Fatalf("gate-on summary against a snapshot without fightTimeMs: err = %v, want fightTimeMs refused", err)
+	}
+	delete(fight, "fightTimeMs")
+	if err := validateSnapshotValueDeclared(rules, declared, "browse.fights[]", fight); err != nil {
+		t.Fatal("declared zzSummary refused:", err)
 	}
 }
