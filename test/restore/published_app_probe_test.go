@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-func TestPublishedAppUpdatesToActual195(t *testing.T) {
+func TestPublishedAppUpdatesToActual196(t *testing.T) {
 	if want := os.Getenv("RC_OLD_VERSION"); want == "" || Version != want {
 		t.Fatalf("wrong published app: %q", Version)
 	}
@@ -27,8 +27,8 @@ func TestPublishedAppUpdatesToActual195(t *testing.T) {
 		t.Fatal(err)
 	}
 	requests := map[string]int{}
-	release := appTestRelease("v1.9.5")
-	release["assets"] = append(release["assets"].([]map[string]any), map[string]any{"name": "RelaxCoach-RaidBundle-1.9.5.zip", "browser_download_url": addonReleasePrefix + "download/v1.9.5/RelaxCoach-RaidBundle-1.9.5.zip"})
+	release := appTestRelease("v1.9.6")
+	release["assets"] = append(release["assets"].([]map[string]any), map[string]any{"name": "RelaxCoach-RaidBundle-1.9.6.zip", "browser_download_url": addonReleasePrefix + "download/v1.9.6/RelaxCoach-RaidBundle-1.9.6.zip"})
 	u := appTestUpdater(t, func(w http.ResponseWriter, r *http.Request) {
 		requests[r.URL.Path]++
 		switch {
@@ -45,7 +45,7 @@ func TestPublishedAppUpdatesToActual195(t *testing.T) {
 	})
 	ctx := context.Background()
 	offer, err := u.check(ctx, Version)
-	if err != nil || !offer.Available || offer.Version != "1.9.5" {
+	if err != nil || !offer.Available || offer.Version != "1.9.6" {
 		t.Fatalf("offer=%+v err=%v", offer, err)
 	}
 	root := t.TempDir()
@@ -62,7 +62,7 @@ func TestPublishedAppUpdatesToActual195(t *testing.T) {
 	handoffs, moves := 0, 0
 	result, err := u.apply(ctx, offer, runtime, func(ctx context.Context, tx appTransaction) error {
 		handoffs++
-		if tx.OldVersion != Version || tx.Version != "1.9.5" || !reflect.DeepEqual(tx.Args, runtime.Args) {
+		if tx.OldVersion != Version || tx.Version != "1.9.6" || !reflect.DeepEqual(tx.Args, runtime.Args) {
 			t.Fatalf("wrong transaction: %+v", tx)
 		}
 		assertAppBytes(t, tx.path("candidate.exe"), exe)
@@ -91,5 +91,5 @@ func TestPublishedAppUpdatesToActual195(t *testing.T) {
 	for _, path := range []string{"Interface/AddOns/RelaxRaid/Core.lua", "WTF/Account/A#1/SavedVariables/RelaxRaid.lua", "neighbour.txt"} {
 		assertAppBytes(t, filepath.Join(root, path), []byte("untouched"))
 	}
-	t.Logf("published app %s verified and swapped actual 1.9.5 EXE SHA256=%s; requests=%v; restart args preserved; game files unchanged", Version, appDigest(exe), requests)
+	t.Logf("published app %s verified and swapped actual 1.9.6 EXE SHA256=%s; requests=%v; restart args preserved; game files unchanged", Version, appDigest(exe), requests)
 }

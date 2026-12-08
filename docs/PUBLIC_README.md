@@ -2,7 +2,14 @@
 
 A leveling coach for **World of Warcraft: Forever**, with a Windows application for reports and addon updates.
 
-This is a **legacy Coach-only archive**, not the current combined guild download. For Coach, Journey and guide content together, use `RelaxCoach-RaidBundle-1.9.5.zip` on [release v1.9.5](https://github.com/thegamersvibe/relax-coach/releases/tag/v1.9.5). A current release need not contain a Coach-only ZIP.
+This is a **legacy Coach-only archive**, not the current combined guild download. For Coach, Journey and guide content together, use `RelaxCoach-RaidBundle-1.9.6.zip` on [release v1.9.6](https://github.com/thegamersvibe/relax-coach/releases/tag/v1.9.6). A current release need not contain a Coach-only ZIP.
+
+## What's new in v1.9.6
+
+- **Raids for linked site officers.** The **Raids** menu now also opens when the app is linked to relaxbro.app with an officer or admin account, even if the selected game account is not in the guild's top two ranks. The app asks the site for the account's role while it runs, so the PC must be linked and online; the answer is not saved. A current officer reading in the selected account's save still unlocks Raids as before. On a PC that is not linked, the lock message names both ways in.
+- **Update from 1.9.5, 1.9.4, 1.9.3, 1.9.2, 1.9.1 or 1.8.x:** use **Updates → Update everything**, or **Check App Update → Update App** first, then **Updates → Check → Update**. On **1.9.0**, update the app first; it restores verified quarantined entries at startup. Close WoW and restart the app if saves are deferred, then update the bundle. Apps before 1.8.0 still need the app update first.
+- Coach and the Windows app are **1.9.6**; Coach changes only its version number. Relax Raid stays **0.3.0**, byte-for-byte unchanged; Relax Journey (`4.00.04`), guide content (`4.00.12`) and Relax Quest Planner (`0.4.0`) are unchanged.
+- **Not tested in game: alpha, owner's decision.** Offline checks do not establish native Windows or game acceptance.
 
 ## What's new in v1.9.5
 

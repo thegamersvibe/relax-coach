@@ -9,8 +9,8 @@ import (
 )
 
 func TestHelperVersionAndLegacyStorage(t *testing.T) {
-	if Version != "1.9.5" {
-		t.Errorf("helper version = %q, want 1.9.5", Version)
+	if Version != "1.9.6" {
+		t.Errorf("helper version = %q, want 1.9.6", Version)
 	}
 	game := t.TempDir()
 	sv := filepath.Join(game, "WTF", "Account", "TEST", "SavedVariables", "ForeverCoach.lua")
