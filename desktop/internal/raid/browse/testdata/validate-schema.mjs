@@ -4,7 +4,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-const [root] = process.argv.slice(2);
+// The optional second argument names a JSON file {siteOnly, appOnly} written by
+// TestSiteSchemaMirror: siteOnly lists siteFieldsBeyondMirror (site fields
+// schema.json does not carry; each must be optional on the site), appOnly the
+// validated new-optional-fields.json declarations (app fields the site lacks).
+// Every other field list must match exactly.
+const [root, differencesPath] = process.argv.slice(2);
+const differences = differencesPath ? JSON.parse(readFileSync(differencesPath)) : { siteOnly: [], appOnly: [] };
+const siteOnly = new Set(differences.siteOnly), appOnly = new Set(differences.appOnly);
 const load = (name) => import(pathToFileURL(resolve(root, 'src/lib/companion', name)).href);
 const { BrowseNightSchema, BrowseFightSchema } = await load('browsePack.ts');
 const { PackManifestSchema } = await load('raidLogManifest.ts');
@@ -25,8 +32,13 @@ function walk(rule, schema, path) {
     for (const n of [min - 1, max + 1, 0.5, '0']) assert.equal(schema.safeParse(n).success, false, `${path} rejects ${n}`);
     numeric++;
   } else if (rule.kind === 'object') {
-    assert.deepEqual(Object.keys(rule.fields).sort(), Object.keys(schema.shape).sort(), `${path} fields`);
-    for (const [key, child] of Object.entries(rule.fields)) walk(child, schema.shape[key], `${path}.${key}`);
+    const appKeys = Object.keys(rule.fields).filter((key) => !appOnly.has(`${path}.${key}`)).sort();
+    const siteKeys = Object.keys(schema.shape).filter((key) => !siteOnly.has(`${path}.${key}`)).sort();
+    assert.deepEqual(appKeys, siteKeys, `${path} fields`);
+    for (const key of Object.keys(schema.shape)) {
+      if (siteOnly.has(`${path}.${key}`)) assert.equal(schema.shape[key].safeParse(undefined).success, true, `${path}.${key} site-only field optional`);
+    }
+    for (const key of appKeys) walk(rule.fields[key], schema.shape[key], `${path}.${key}`);
   } else if (rule.kind === 'array') {
     walk(rule.items, schema.element, `${path}[]`);
   } else if (rule.enum) {
@@ -37,4 +49,4 @@ for (const [name, schema] of [['browse', BrowseNightSchema], ['fight', BrowseFig
   walk(rules[name], schema.options[1], name);
 }
 assert.equal(numeric, 65);
-console.log(`real site schemas agree on ${numeric} numeric paths, exact fields and enums`);
+console.log(`real site schemas agree on ${numeric} numeric paths, exact fields (${siteOnly.size} site-only, ${appOnly.size} declared app-only paths excused) and enums`);
