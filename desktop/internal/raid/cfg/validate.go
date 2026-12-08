@@ -334,6 +334,9 @@ func (c *Config) validate() error {
 	if err := c.validateEnchants(); err != nil {
 		return err
 	}
+	if err := c.validatePrepRules(); err != nil {
+		return err
+	}
 	return c.validateSpellIdentities()
 }
 

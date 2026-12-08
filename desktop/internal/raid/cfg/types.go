@@ -26,6 +26,7 @@ type Config struct {
 	Realms      RealmLabels
 	Instances   Instances
 	Enchants    Enchants
+	PrepRules   PrepRules
 }
 
 type Scoring struct {
