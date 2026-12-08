@@ -85,6 +85,54 @@
   },
   {
     "file": "desktop/internal/raid/fights/timeline.go",
+    "old": "float64(swings[a.ID]) >= float64(top)*p.TankMinTopRatio",
+    "new": "float64(swings[a.ID]) > float64(top)*p.TankMinTopRatio",
+    "killed_by": "TestTankLandedSwingShareBoundaryDungeon"
+  },
+  {
+    "file": "desktop/internal/raid/fights/timeline.go",
+    "old": "float64(swings[a.ID]) >= float64(top)*p.TankMinTopRatio",
+    "new": "float64(swings[a.ID]) >= float64(top)*0",
+    "killed_by": "TestTrashTankEvidence"
+  },
+  {
+    "file": "desktop/internal/raid/fights/timeline.go",
+    "old": "top = max(top, swings[a.ID])",
+    "new": "top = min(top, swings[a.ID])",
+    "killed_by": "TestTankLandedSwingShareBoundaryDungeon"
+  },
+  {
+    "file": "desktop/internal/raid/fights/timeline.go",
+    "old": "for _, a := range f.Players {\n\t\ttop = max(top, swings[a.ID])\n\t}",
+    "new": "for _, count := range swings {\n\t\ttop = max(top, count)\n\t}",
+    "killed_by": "TestBossRolesRequirePlayerSwingEvidence"
+  },
+  {
+    "file": "desktop/internal/raid/fights/timeline.go",
+    "old": "!f.Boss && creature(e.Src.ID) && !pet(e.Src)",
+    "new": "false && creature(e.Src.ID) && !pet(e.Src)",
+    "killed_by": "TestTrashTankEvidence"
+  },
+  {
+    "file": "desktop/internal/raid/fights/timeline.go",
+    "old": "!f.Boss && creature(e.Src.ID) && !pet(e.Src))",
+    "new": "!f.Boss && creature(e.Src.ID))",
+    "killed_by": "TestEnemyPetSwingsDoNotSupplyTrashTankEvidence"
+  },
+  {
+    "file": "desktop/internal/raid/fights/timeline.go",
+    "old": "if f.Boss && top == 0 {",
+    "new": "if f.Boss && len(f.BossUnits) == 0 {",
+    "killed_by": "TestBossRolesRequirePlayerSwingEvidence"
+  },
+  {
+    "file": "desktop/internal/raid/fights/timeline.go",
+    "old": "if f.Boss && top == 0 {",
+    "new": "if f.Boss && total == 0 {",
+    "killed_by": "TestBossRolesRequirePlayerSwingEvidence"
+  },
+  {
+    "file": "desktop/internal/raid/fights/timeline.go",
     "old": "e.Amount.V-over",
     "new": "e.Amount.V",
     "killed_by": "TestBossUnitsRolesAndEffectiveTotals"
