@@ -160,6 +160,9 @@ func TestRouteTestsIgnoreRealDeclaredFields(t *testing.T) {
 		{"TestSiteSchemaSnapshotMatchesEncoder", TestSiteSchemaSnapshotMatchesEncoder},
 		// Fresh writer output checked against the snapshot (b9c8baa review point 1).
 		{"TestFightTimeSiteReaderGate", TestFightTimeSiteReaderGate},
+		// Its strictness check must honour real declared summary fields of any
+		// name, not only one equal to its own synthetic key (965e420 review).
+		{"TestFightTimeSiteReaderGateStaysStrict", TestFightTimeSiteReaderGateStaysStrict},
 	}
 	for _, tc := range []struct {
 		name, path string
@@ -170,6 +173,7 @@ func TestRouteTestsIgnoreRealDeclaredFields(t *testing.T) {
 		{"fight array", "fight.raid.zzNew", wireRule{Kind: "array", Optional: true, Max: &max, Items: &wireRule{Ref: "integer"}}, []any{json.Number("7")}},
 		{"browse array item", "browse.players[].zzNew", wireRule{Ref: "integer", Optional: true}, json.Number("7")},
 		{"browse fight summary", "browse.fights[].zzSummary", wireRule{Ref: "boolean", Optional: true}, true},
+		{"browse fight summary, other name", "browse.fights[].zzRaidPhase", wireRule{Ref: "integer", Optional: true}, json.Number("7")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			withRealDeclaredField(t, tc.path, tc.rule, tc.value)

@@ -6,8 +6,9 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 // The optional second argument names a JSON file {siteOnly, appOnly} written by
 // TestSiteSchemaMirror: siteOnly lists siteFieldsBeyondMirror (site fields
-// schema.json does not carry; each must be optional on the site), appOnly the
-// validated new-optional-fields.json declarations (app fields the site lacks).
+// schema.json does not carry; each must exist and be optional on the site),
+// appOnly the validated new-optional-fields.json declarations (app fields the
+// site lacks).
 // Every other field list must match exactly.
 const [root, differencesPath] = process.argv.slice(2);
 const differences = differencesPath ? JSON.parse(readFileSync(differencesPath)) : { siteOnly: [], appOnly: [] };
@@ -17,6 +18,7 @@ const { BrowseNightSchema, BrowseFightSchema } = await load('browsePack.ts');
 const { PackManifestSchema } = await load('raidLogManifest.ts');
 const rules = JSON.parse(readFileSync(new URL('../schema.json', import.meta.url)));
 let numeric = 0;
+const seenSiteOnly = new Set(); // listed site-only paths the live reader has
 const unwrap = (schema) => {
   while (['nullable', 'optional'].includes(schema.def.type)) schema = schema.unwrap();
   return schema;
@@ -36,7 +38,9 @@ function walk(rule, schema, path) {
     const siteKeys = Object.keys(schema.shape).filter((key) => !siteOnly.has(`${path}.${key}`)).sort();
     assert.deepEqual(appKeys, siteKeys, `${path} fields`);
     for (const key of Object.keys(schema.shape)) {
-      if (siteOnly.has(`${path}.${key}`)) assert.equal(schema.shape[key].safeParse(undefined).success, true, `${path}.${key} site-only field optional`);
+      if (!siteOnly.has(`${path}.${key}`)) continue;
+      seenSiteOnly.add(`${path}.${key}`);
+      assert.equal(schema.shape[key].safeParse(undefined).success, true, `${path}.${key} site-only field optional`);
     }
     for (const key of appKeys) walk(rule.fields[key], schema.shape[key], `${path}.${key}`);
   } else if (rule.kind === 'array') {
@@ -48,5 +52,8 @@ function walk(rule, schema, path) {
 for (const [name, schema] of [['browse', BrowseNightSchema], ['fight', BrowseFightSchema], ['manifest', PackManifestSchema]]) {
   walk(rules[name], schema.options[1], name);
 }
+// Like the snapshot comparison, a listed site-only path the reader lacks fails.
+const absent = [...siteOnly].filter((path) => !seenSiteOnly.has(path)).sort();
+assert.deepEqual(absent, [], 'siteFieldsBeyondMirror entries absent from the live site reader');
 assert.equal(numeric, 65);
 console.log(`real site schemas agree on ${numeric} numeric paths, exact fields (${siteOnly.size} site-only, ${appOnly.size} declared app-only paths excused) and enums`);

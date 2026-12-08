@@ -316,10 +316,13 @@ relaxes no check, and `TestSiteSchemaKnowsEveryEmittedKey` reports it.
 The guard and route tests start from `schema.json` and the R10 golden with the
 validated real declarations stripped, so a real declared field leaves their
 control steps green; `TestRouteTestsIgnoreRealDeclaredFields` runs them, and
-`TestFightTimeSiteReaderGate` on fresh writer summaries, against in-test copies
-that carry one (a fight-raid key, a browse-player key or a browse-summary key).
-`TestFightTimeSiteReaderGate` honours the validated declarations except any
-covering `browse.fights[].fightTimeMs`, so it stays strict on that field.
+`TestFightTimeSiteReaderGate` and `TestFightTimeSiteReaderGateStaysStrict` on
+fresh writer summaries, against in-test copies that carry one (a fight-raid key,
+a browse-player key or a browse-summary key, the last under two names).
+Both fight-time tests honour the validated declarations except any covering
+`browse.fights[].fightTimeMs`, so they stay strict on that field; the
+strictness test adds its synthetic summary key to those declarations, never
+replaces them.
 
 A literal key holding `.`, `[` or `]` is reported with its literal text and can
 never be declared: the path notation would otherwise read `{"raid.damage": 7}`
@@ -375,8 +378,8 @@ those real-reader checks as well. Without it, tests log the live-reader skip and
 still perform the snapshot checks. With it, the live mirror
 (`testdata/validate-schema.mjs`, run by `TestSiteSchemaMirror`) compares field
 lists exactly except the differences the snapshot comparison also excuses:
-`siteFieldsBeyondMirror` (each must be optional on the site) and the validated
-declarations. Extra payload semantics remain the individual
+`siteFieldsBeyondMirror` (each must be present and optional on the site) and
+the validated declarations. Extra payload semantics remain the individual
 extension writer's responsibility; base objects, descriptors and the real Zod
 `*LimitsSchema` count/scalar projections are covered. The generator discovers
 those projections from the pinned commit. The gear writer uses the mirrored

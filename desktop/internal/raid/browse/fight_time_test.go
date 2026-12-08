@@ -231,31 +231,46 @@ func fightTimeDeclarations(allowed map[string]bool) map[string]bool {
 
 // The declarations TestFightTimeSiteReaderGate honours never excuse
 // fightTimeMs: against a snapshot without the field, a gate-on summary is
-// refused even when fightTimeMs (or its parent) is declared, while another
-// declared summary key is still excused.
+// refused even when fightTimeMs (or its parent) is declared, while the
+// validated real declarations and a synthetic declared summary key are still
+// excused. Fresh writer output carries every real declared field, so the
+// honoured set is read from siteReal.allowed, never hardcoded; two synthetic
+// names keep the check from passing only because one of them happens to equal
+// a real declared field (TestRouteTestsIgnoreRealDeclaredFields runs this
+// against in-test real declared summary fields of either name and another).
 func TestFightTimeSiteReaderGateStaysStrict(t *testing.T) {
+	for _, key := range []string{"zzSummary", "zzStrictProbe"} {
+		t.Run(key, func(t *testing.T) { fightTimeGateStaysStrict(t, key) })
+	}
+}
+
+func fightTimeGateStaysStrict(t *testing.T, key string) {
 	rules := maps.Clone(readSiteSnapshot(t).Rules)
 	summary := rules["browse.fights[]"]
 	summary.Fields = slices.DeleteFunc(slices.Clone(summary.Fields), func(k string) bool { return k == "fightTimeMs" })
 	rules["browse.fights[]"] = summary
 	delete(rules, "browse.fights[].fightTimeMs")
-	declared := fightTimeDeclarations(map[string]bool{"browse.fights[].fightTimeMs": true, "browse.fights": true, "browse.fights[].zzSummary": true})
-	if !reflect.DeepEqual(declared, map[string]bool{"browse.fights[].zzSummary": true}) {
-		t.Fatalf("declarations honoured by the gate test = %v", declared)
+	path := "browse.fights[]." + key
+	synthetic := fightTimeDeclarations(map[string]bool{"browse.fights[].fightTimeMs": true, "browse.fights": true, path: true})
+	if !reflect.DeepEqual(synthetic, map[string]bool{path: true}) {
+		t.Fatalf("synthetic declarations honoured by the gate test = %v", synthetic)
 	}
+	declared := fightTimeDeclarations(siteReal.allowed(t))
+	maps.Copy(declared, synthetic)
 	in, _ := killInput(t, 18000, 1)
 	root, err := snapshotJSON(fightTimePack(t, in, 2, true).Parts[0].JSON)
 	if err != nil {
 		t.Fatal(err)
 	}
+	siteRealWriterOutput("browse", root.(map[string]any))
 	fight := root.(map[string]any)["fights"].([]any)[0].(map[string]any)
-	fight["zzSummary"] = true
+	fight[key] = true
 	err = validateSnapshotValueDeclared(rules, declared, "browse.fights[]", fight)
 	if err == nil || !strings.HasPrefix(err.Error(), "browse.fights[].fightTimeMs:") {
 		t.Fatalf("gate-on summary against a snapshot without fightTimeMs: err = %v, want fightTimeMs refused", err)
 	}
 	delete(fight, "fightTimeMs")
 	if err := validateSnapshotValueDeclared(rules, declared, "browse.fights[]", fight); err != nil {
-		t.Fatal("declared zzSummary refused:", err)
+		t.Fatalf("declared %s and the validated real declarations refused: %v", key, err)
 	}
 }
