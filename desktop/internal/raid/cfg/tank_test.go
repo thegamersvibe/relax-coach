@@ -10,6 +10,7 @@ import (
 )
 
 func TestPrimaryTankSpecsFromProfiles(t *testing.T) {
+	t.Parallel()
 	c := load(t, seedDir)
 	want := []string{"WARRIOR.protection", "PALADIN.protection", "SHAMAN.enhancement_tank", "DRUID.bear"}
 	got := c.PrimaryTankSpecs()
@@ -31,6 +32,7 @@ func TestPrimaryTankSpecsFromProfiles(t *testing.T) {
 // Ruling: a known spec refuses tank only if it can never tank. tank_capable is
 // data in specs.json, strictly validated (nonempty, known profile ids, unique).
 func TestTankCapableSpecsFromConfig(t *testing.T) {
+	t.Parallel()
 	c := load(t, seedDir)
 	want := []string{"WARRIOR.arms", "WARRIOR.fury", "WARRIOR.protection", "PALADIN.protection",
 		"SHAMAN.enhancement", "SHAMAN.enhancement_tank", "DRUID.feral", "DRUID.bear"}
@@ -94,6 +96,7 @@ func TestTankCapableSpecsFromConfig(t *testing.T) {
 }
 
 func TestTankMeleeShareConfig(t *testing.T) {
+	t.Parallel()
 	c := load(t, seedDir)
 	data, err := json.Marshal(c.Scoring.Fights)
 	if err != nil {

@@ -3,6 +3,7 @@ package cfg_test
 import "testing"
 
 func TestTalentLookupOwnership(t *testing.T) {
+	t.Parallel()
 	c := load(t, seedDir)
 	lookup := c.TalentLookup()
 	tree, class, spec, maxRanks, ok := lookup(105941)

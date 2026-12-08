@@ -13,10 +13,12 @@ func lowHealthHealing(f model.Fight, all map[string]*playerView, c cfg.Config) {
 		return
 	}
 	low := map[string]bool{}
+	end := HealingCreditEndMs(f)
 	for _, e := range ordered(f.Events) {
 		// The preceding sample describes the target before the heal, not the
 		// heal's own post-event HP. Never borrow the source's advanced block.
-		if low[e.Dst.ID] && all[e.Dst.ID] != nil {
+		// Healing after combat ends (HealingCreditEndMs) is not credited.
+		if low[e.Dst.ID] && all[e.Dst.ID] != nil && e.TimeMs <= end {
 			id, amount := owner(f, e.Src.ID), int64(0)
 			switch e.Kind {
 			case model.Heal:

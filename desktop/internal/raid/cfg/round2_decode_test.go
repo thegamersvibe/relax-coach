@@ -24,10 +24,12 @@ func replaceJSONText(t *testing.T, dir, file, old, replacement string) {
 }
 
 func TestDataRound2SurrogateLeftovers(t *testing.T) {
+	t.Parallel()
 	rejectSurrogateStrings(t, []string{`\ud800\u0400`, `\ud800xudc00`})
 }
 
 func TestRound2SurrogateStrings(t *testing.T) {
+	t.Parallel()
 	rejectSurrogateStrings(t, []string{`\ud800`, `\udc00`, `\udc00\ud800`, `\udc00\udc00`, `\ud800\ud800`, `\ud800\u0041`, `\ud800x\udc00`, `\uDBFF`, `\uDFFF`})
 }
 
@@ -54,6 +56,7 @@ func rejectSurrogateStrings(t *testing.T, escapedValues []string) {
 }
 
 func TestRound2TrailingWhitespace(t *testing.T) {
+	t.Parallel()
 	for _, suffix := range []string{"", " ", "\t\r\n", " \r\n\t  "} {
 		t.Run(suffix, func(t *testing.T) {
 			dir := copyValidationData(t)
@@ -73,6 +76,7 @@ func TestRound2TrailingWhitespace(t *testing.T) {
 }
 
 func TestRound2NULKeyPath(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ file, old, replacement, path string }{
 		{"scoring.json", `"source":`, "\"sou\x00rce\":", `$["sou\x00rce"]`},
 		{"scoring.json", `"tail_ms":`, "\"\x00tail_ms\":", `$.fights["\x00tail_ms"]`},
@@ -88,6 +92,7 @@ func TestRound2NULKeyPath(t *testing.T) {
 }
 
 func TestRound2ValidStringEscapes(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ encoded, decoded string }{
 		{`\ud800\udc00`, "\U00010000"},
 		{`\uDBFF\uDFFF`, "\U0010ffff"},

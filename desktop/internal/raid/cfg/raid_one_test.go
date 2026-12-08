@@ -24,6 +24,7 @@ func scoringObject(t *testing.T, value any) map[string]any {
 }
 
 func TestEnergyGCDDecode(t *testing.T) {
+	t.Parallel()
 	for _, value := range []any{1000, nil} {
 		t.Run("explicit_"+nameValue(value), func(t *testing.T) {
 			dir := copyValidationData(t)
@@ -49,6 +50,7 @@ func TestEnergyGCDDecode(t *testing.T) {
 }
 
 func TestEnergyGCDRange(t *testing.T) {
+	t.Parallel()
 	for _, value := range []any{-1, 0, uint64(math.MaxInt64) + 1, 1.5, "1000"} {
 		t.Run("reject_"+nameValue(value), func(t *testing.T) {
 			dir := copyValidationData(t)
@@ -69,6 +71,7 @@ func TestEnergyGCDRange(t *testing.T) {
 }
 
 func TestEnergyGCDSnapshotCopies(t *testing.T) {
+	t.Parallel()
 	c := load(t, seedDir)
 	if c.Scoring.GCDEnergyMs == nil || *c.Scoring.GCDEnergyMs != 1000 {
 		t.Fatal("seed must supply the energy GCD")
@@ -85,6 +88,7 @@ func TestEnergyGCDSnapshotCopies(t *testing.T) {
 }
 
 func TestProvisionalCoverageDecode(t *testing.T) {
+	t.Parallel()
 	t.Run("explicit_value", func(t *testing.T) {
 		dir := copyValidationData(t)
 		change(t, dir, "scoring.json", func(d map[string]any) {
@@ -118,6 +122,7 @@ func TestProvisionalCoverageDecode(t *testing.T) {
 }
 
 func TestProvisionalCoverageRange(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		provisional, minimum float64
 		valid                bool
@@ -151,10 +156,11 @@ func TestProvisionalCoverageRange(t *testing.T) {
 }
 
 func TestRaidOneScoringSeed(t *testing.T) {
+	t.Parallel()
 	s := load(t, seedDir).Scoring
 	got := scoringObject(t, s)
 	for key, want := range map[string]any{
-		"schema": float64(2), "version": "1.6.0", "rounding_step": .1, "gcd_ms": float64(1500),
+		"schema": float64(2), "version": "1.7.0", "rounding_step": .1, "gcd_ms": float64(1500),
 		"gcd_energy_ms": float64(1000), "new_at_60_seconds": nil,
 	} {
 		if actual, ok := got[key]; !ok || !reflect.DeepEqual(actual, want) {
@@ -177,12 +183,12 @@ func TestRaidOneScoringSeed(t *testing.T) {
 		"output":      {"boss_damage": 100}, // Same measure for DPS and tank peers.
 		"activity":    {"active_time": 100},
 		"mechanics":   {"deaths": 50, "avoidable": 30, "boss_swings": 20},
-		"preparation": {"stock": 30, "bag_gear": 30, "used": 40},
+		"preparation": {"stock": 25, "bag_gear": 25, "used": 25, "enchants": 25},
 	}
 	if !reflect.DeepEqual(s.MeasureWeights, wantWeights) {
 		t.Errorf("measure_weights = %v, want %v", s.MeasureWeights, wantWeights)
 	}
-	wantPenalties := map[string]float64{"owned_death": 40, "boss_swing_taken": 2, "better_item_in_bags": 25}
+	wantPenalties := map[string]float64{"owned_death": 40, "boss_swing_taken": 2, "better_item_in_bags": 25, "missing_prep_item": 25}
 	if !reflect.DeepEqual(s.CountPenalties, wantPenalties) {
 		t.Errorf("count_penalties = %v, want %v", s.CountPenalties, wantPenalties)
 	}

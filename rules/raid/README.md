@@ -72,12 +72,126 @@ The full exported shapes and JSON tags are in
 | `Consumables` | `Consumables` (`Categories []string`) | consumables.json |
 | `Realms` | `RealmLabels` (`Labels []string`) | realm-labels.json |
 | `Instances` | `Instances` (`RaidGroupSizeAbove int64`, `Instances []Instance`) | instances.json |
+| `Enchants` | `Enchants` (`EnchantableSlots []string`, `KnownEnchants []KnownEnchant`) | enchants.json |
+| `PrepRules` | `PrepRules` (`Groups`, `Catalogue []PrepItem`, `DPSCards`, `Roles`, `Specs map[string]PrepCard`) | prep-rules.json |
 
 All file structs embed `Metadata { Schema int; Version, Source string }`.
 
+### Enchants (scoring 1.7.0)
+
+- `enchants.json` lists the slots whose worn item must carry a permanent
+  enchant (`enchantable_slots`; names: head, neck, shoulder, chest, legs, feet,
+  wrist, hands, back, main_hand) and a `known_enchants` list of `{id, name}`
+  for display. The key is required; the list may be empty. An id that is not
+  listed still counts as enchanted.
+  The seed names 280 enchant ids from the game client data; it lists what the
+  client contains, not what is obtainable.
+  The seed lists back, chest, wrist, hands, feet and main_hand. Head, shoulder
+  and legs are left out because almost nobody has those enchants yet; add a
+  name when its enchant becomes obtainable.
+  The off hand cannot be listed: the log does not say what kind of item is there.
+- The preparation part gains the measure `enchants`:
+  `count_start_score` minus `count_penalties.missing_prep_item` (25) per worn
+  listed slot without a permanent enchant, clamped to 0..100, from the player's
+  first gear snapshot in the fight. A temporary enchant does not count. An
+  empty slot is not required. No gear snapshot leaves the measure unmeasured.
+- Preparation weights are `stock` 25, `bag_gear` 25, `used` 25, `enchants` 25.
+- `Config.EnchantRules().Check(model.Combatant)` is the one check; the score
+  and the gear page both use it. Both read a slot's enchant field through
+  `model.GearSlot.Enchants`, which accepts only `()` or
+  `(permanent,temporary,0)` with plain decimal ids of at most six digits. Any
+  other value in a worn listed slot leaves the measure unmeasured.
+
+### Healing stops when combat ends (scoring 1.7.0)
+
+- Healing and shield absorbs count until combat ends, not until a boss dies.
+  A boss fight ends at its `ENCOUNTER_END` line; if the log has none, at the
+  fight's own end. A trash fight ends at its own end (`EndMs`: the last line
+  the fight kept before the pull gap closed it).
+- A heal or absorb logged exactly at that moment counts; one logged later does
+  not. The 2.5 s tail kept after `ENCOUNTER_END` (`fights.tail_ms`) still
+  feeds deaths and the fight span, but its healing and absorbs count nowhere.
+- In a multi-boss encounter, healing after the first boss dies keeps counting
+  until `ENCOUNTER_END`. Wipes end at `ENCOUNTER_END` too.
+- One function decides it, `score.HealingCreditEndMs`, and every healing user
+  calls it: the role healer measure (`low_health_effective`), the foreverlogs
+  healer comparison (`compared_total`, `compared_ms`,
+  `compared_absorbs_excluded`), and the log browser pack's healing and absorb
+  totals. The healer comparison divides by the same window (fight start to
+  combat end).
+- Damage, damage taken and every other measure are unchanged: damage on a kill
+  still stops at the boss death line.
+
+### Consumables at the pull (prep-rules.json)
+
+- `prep-rules.json` holds the consumables catalogue and the cards that say what
+  a role or spec must have at a boss pull. Its shape is the officer page's
+  document, so a hosted copy can later replace this file and go through the
+  same loader. Keys: `groups` (`{id, name}`: elixir stat groups, plus families
+  for `other` items such as Blasted Lands items or alcohol), `catalogue`
+  (`{itemId, name, category, auraIds?, tempEnchantIds?, groups?, retired?}`;
+  categories flask, elixir, food, weapon, potion, scroll, other), `dpsCards`
+  (`CLASS` or `CLASS.spec` -> melee, ranged or caster), `roles` (exactly
+  melee, ranged, caster, healer and tank) and `specs` (customised specs only).
+  A card is `{flask, elixir, elixirGroups, food, weaponBuff, potionShown}`;
+  `flask`, `elixir`, `food` and `weaponBuff` are `{required, only?}`.
+- The catalogue's item, aura and temporary-enchant ids, names, categories and
+  stat groups come from the game client data (build 1.60.1.71139). The shipped
+  role cards tick nothing and there are no spec cards, so the measure is
+  unmeasured for everyone until officers tick requirements.
+- The loader refuses an unknown key, category or group, a duplicate item id,
+  aura id or temporary enchant id within an item, temporary enchant ids on a
+  non-weapon item, groups on an item other than an elixir or `other` item, an
+  `only` id that is not a catalogue item of that category, an unknown spec, a
+  missing or extra role card and a malformed `dpsCards` entry.
+- The loader also refuses a ticked requirement that no pull can meet, because
+  it would cost every player: an `only` item that is retired or has no aura id
+  (for a weapon item, no temporary enchant id); a ticked flask, elixir or food
+  with no list when the catalogue has no such item that is not retired and has
+  an aura id; and a ticked group with no such elixir (a group that only
+  `other` items carry cannot be an elixir group). An unticked pick may keep
+  any list.
+- The preparation measure `used` (scored when a card ticks something): the
+  spec's own card, else the fight role's card (a dps picks melee, ranged or
+  caster from `dpsCards`, by spec, then class). Each ticked item is one
+  requirement: the flask; one elixir (from `only` when set); one elixir per
+  ticked group (an elixir in two groups covers both); food; the weapon buff.
+  `used` = `count_start_score` minus `count_penalties.missing_prep_item` (25)
+  per unmet requirement, clamped to 0..100.
+- Evidence is the player's first COMBATANT_INFO snapshot in the fight: its aura
+  list, plus any aura applied on the player from the fight's start to its
+  end. An aura applied in the events kept after the fight's end does not
+  count. A retired item never counts. An `only` list proves the buff, not the
+  item: two items that share an aura id (for example two foods giving the
+  same Well Fed) both satisfy a list that names one of them. When ticking
+  flask, list the flasks that have an aura id rather than leaving it as "any
+  flask": a flask with no aura id cannot be seen in a log, so a player on it
+  would be charged. A `tempEnchantIds` value longer than six digits is
+  refused, because the gear reader never returns one. The weapon buff reads the second value of the main hand's
+  enchant triple as its temporary enchant. That reading is **inferred**: on two
+  private logs every non-zero value matched a sharpening or weight stone the
+  player had used shortly before; no document defines the field. With no
+  `only` list any non-zero value counts (class imbues and poisons are not
+  catalogue items); an empty, unreadable or unknown-layout main hand leaves
+  the weapon requirement out.
+- Unmeasured, never 0: no card for the player (unknown role, or a dps whose
+  class and spec have no `dpsCards` entry), a card with nothing ticked, no
+  snapshot in the fight, an empty aura list (seen on players who had buffs on
+  at the pull), or no `missing_prep_item` penalty.
+- A non-empty aura list is not proven complete: on two private logs many
+  snapshots lacked buffs that were on the player at the pull (class auras,
+  shouts, procs, other players' buffs). No catalogue consumable was among them,
+  but no consumable was seen that way either. This is why the shipped cards
+  tick nothing.
+- Potions are shown only (`potionShown`); they are never required.
+- `raid-buffs.json` (1.1.0) lists class buffs only: Forever raids have no world
+  buffs, so the world rows were removed. It is display only.
+
 ### R4: fights
 
-- `Scoring.Fights.PullGapMs int64` = 10000; `TailMs int64` = 2500.
+- `Scoring.Fights.PullGapMs int64` = 10000; `TailMs int64` = 2500. The tail
+  keeps lines after `ENCOUNTER_END` for deaths and the span only; from scoring
+  1.7.0 it credits no healing or absorbs.
 - `Scoring.Confidence.LowConfidenceFightMs int64` = 45000;
   `ShortFightWeight float64` = 0.5 (R7 applies the weight).
 - Scoring 1.6.0 adds, for **raid runs only**,

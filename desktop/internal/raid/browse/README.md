@@ -42,6 +42,18 @@ follow `result.SpecsReaderReady` (on from 1.9.4) in the same way.
 - All bosses (including partial bosses) keep slices. Pulls are selected by
   descending duration, stable file order for ties, up to 400 total fight slices.
   Other pulls remain in browse with `hasSlice: false`. More than 400 bosses refuses.
+- A fight holds at most `fightDeaths` (500) deaths, the site's
+  `BROWSE_MAX_FIGHT_DEATHS` for both the fight slice and the browse index
+  summary. More deaths in any fight, with or without a stored slice, refuse the
+  whole pack with `ErrLimit` (night and raw uploads are kept); deaths are never
+  trimmed and scoring is unchanged. Refusing the whole pack is accepted only
+  because it is unreachable in practice: a 40-player raid needs every player
+  dead 12+ times in one fight. The only measurement at hand is small: two
+  private runs of a 5-to-10-player instance, at most 2 deaths in one fight; no
+  40-player log was measured. A softer alternative is a per-fight omission
+  note, never a silent cut. The cap lives in `limits.json`, not
+  `schema.json`: the pinned site snapshot predates it, and it moves into the
+  mirror with the next snapshot repin.
 - Base slices are at most 1 MiB JSON and gzip; the base pack is at most 20 MiB
   JSON and gzip. Overlarge fight slices first double the player bucket width
   once, then omit the player damage-taken series, then refuse. Summaries and
@@ -65,6 +77,81 @@ follow `result.SpecsReaderReady` (on from 1.9.4) in the same way.
   known zero duration is zero. Missing timing configuration refuses the pack rather
   than guessing. The unowned-pet aggregate is not a participant and stays null.
 
+## Counting rules
+
+`rules.go` holds the counting rules in one place:
+
+- Friendly or enemy is the unit's side, decided once per unit per fight in one
+  place (`friendlySide`), never from "credits a row" and never from the
+  pet/guardian type bits alone. Friendly: a fight player (the night roster in
+  a raid night); a `Pet-` GUID (always a player's pet: its owner is the
+  run-wide one, even with no ownership evidence or a neutral or hostile
+  sighting in the fight); a `Creature-`/`Vehicle-` pet or guardian, never one
+  of the fight's boss units (a boss with owner evidence, e.g. a possession
+  phase, stays an enemy unless its flags make it friendly), whose owner
+  resolves to a fight player from that fight's own ownership evidence
+  (advanced-log owner > the unit's owner field > a summon, chains included,
+  cycles stop), not the run-wide owner map, so a creature mind-controlled in an
+  earlier fight is an enemy in later ones; or a unit carrying
+  `REACTION_FRIENDLY` (0x10) on every event that targets or is sourced by it
+  in the fight (e.g. an escort; as in the auras rule, one hostile or zero-flag
+  event keeps it an enemy for the whole fight). Everything else is an enemy,
+  including a pet or guardian the type bits list as unowned: player hits on it
+  are Damage Done, its hits on players are Damage Taken, and it is an enemy
+  row. Enemy rows use the same decision. The shield caster of a
+  `SPELL_ABSORBED` line is a source like any other here (its flags and owner
+  field count the same way), so a unit seen only as an absorb caster has a
+  side too.
+- Credit asks the same decision first. A friendly unit is credited to its
+  player row; for a `Creature-`/`Vehicle-` unit, the owner the side decision
+  resolved from that fight's evidence (so a creature charmed by one player
+  earlier and by another now is credited to the second), else its run-wide
+  owner (a unit friendly by its flags alone); for a `Pet-` GUID, its run-wide
+  owner (nobody when that owner is not a player of the fight); or, for an
+  unowned pet or guardian or an owner-less `Pet-` GUID, the unknown-owner pet
+  row. An enemy is credited to nobody, for damage
+  and healing alike (a side-switching creature, a hostile guardian, a
+  run-wide-owned creature hostile in this fight): it only has its enemy row.
+- Damage Done never counts damage to a friendly target: self-hits and hits on
+  own pets, other players or escorts are left out.
+- Damage Taken counts damage from non-friendly sources only; environmental
+  damage (no source) counts. The single decision point is
+  `friendlyFireTaken`: flipping it to true counts friendly fire once in the
+  victim's Damage Taken (never in Damage Done).
+- On a kill, damage done, damage taken and the enemy rows stop at the boss
+  death line: the last boss of a configured multi-boss encounter
+  (`segments.json`), else the last first-death of the fight's boss units. A
+  death line just after ENCOUNTER_END still counts the rows before it. The
+  retained tail after it keeps feeding deaths and `spanMs`. Wipes, trash and
+  kills without a retained death line count the whole retained fight's damage.
+- Healing and absorbs stop when combat ends (scoring 1.7.0), not at a boss
+  death: every heal or absorb row up to `score.HealingCreditEndMs` counts (a
+  boss fight's ENCOUNTER_END line, else the fight's own end; trash at its own
+  end), a row exactly at it included, a later one not. So a kill keeps the
+  healing between the boss death line and ENCOUNTER_END, a multi-boss
+  encounter keeps the healing after its first boss dies, and the 2.5 s tail
+  after ENCOUNTER_END credits no healing on any fight. The score uses the
+  same function, so the pack and the score agree.
+- `FightTimeMs` is the fight time under these rules (start to death line on a
+  kill, else the logged duration). The wire `durationMs` stays the encounter's:
+  the site binds packs to the night file by it.
+- Optional summary field `fightTimeMs` (format 2 only): `FightTimeMs` on a kill
+  whose totals stop at a death line; omitted on wipes, trash and kills without
+  a retained death line (their fight time is `durationMs`). Per-second values
+  use it when present. It is emitted only with `Input.IncludeFightTime`, a
+  reader-readiness gate that production leaves off until the site's strict
+  reader accepts the key (the pinned site schema refuses unknown summary keys;
+  `TestFightTimeSiteReaderGate`). Gate off, packs are byte-identical.
+- `Segments` returns a fight's views with the same totals: one per boss of a
+  configured multi-boss encounter, split at each boss's death line by log
+  order (encounter 3063: Gyth, then Rend), else the whole fight. Healing
+  logged after the last death line, up to the end of combat, goes to the last
+  view. The fight list keeps one fight.
+- `TestRaidReferenceParity` (desktop) compares these rules with a reference
+  report on a private log (damage done, healing and damage taken per player). It skips unless `RELAX_PARITY_LOG` and
+  `RELAX_PARITY_EXPECTED` name the log and the reference table; neither is in
+  the repository.
+
 ## Shield absorbs (opt-in, format 2)
 
 `Input.IncludeAbsorbs` (default false, ignored for format 1) adds shield-absorb
@@ -87,6 +174,9 @@ storage paths built from it.
   as heals do (with the gate on, an absorb alone can open that row).
 - A caster outside the fight's rows (an NPC, an outsider) adds to the fight's
   `unattributedAbsorbs` total.
+- Absorbs stop when combat ends, like healing (Counting rules): a
+  `SPELL_ABSORBED` line after `score.HealingCreditEndMs` is dropped, not
+  credited, not unattributed and not counted in `skippedAbsorbs`.
 - `SWING_MISSED`/`SPELL_MISSED` with miss type `ABSORB` are the target's view
   of the same shield and carry no caster; they are never credited.
 - A `SPELL_ABSORBED` line outside the usable fight clock (before the fight
@@ -425,7 +515,9 @@ above that, as before.
 
 The events lane (`events.go`, schema in `docs/raid/EVENT-PART.md`) splits each
 fight into parts of at most `eventPartRows` rows, caps a fight at
-`eventFightBytes` gzip, and charges the night's bosses to `eventBossBytes` and
+`eventFightBytes` gzip and at the per-fight counts the site reader shares
+(`eventFightRows`, `eventFightParts`, `eventUnits`, `eventSpells`,
+`eventMissTypes`, `eventBossDeaths`), and charges the night's bosses to `eventBossBytes` and
 its trash to `eventTrashBytes` (separate totals, in night order). A fight it
 cannot store whole gets one `omitted` note, never a truncated part. Its per-fight work is a pure function
 (`EventFightParts`); `Events.Stream` returns the one-fight-at-a-time stream and

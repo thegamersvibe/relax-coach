@@ -119,7 +119,7 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 		}
 		specBaselineApplied := false
 		if !f.Partial && d.Present && d.V > 0 && v.observed {
-			parts := []partResult{output(f, v, all, deaths, c, n.absorbEvidence), activity(v, all, c), mechanics(f, v, deaths, c), utility(f, v, c), preparation(f, matched[v.actor.Name], c)}
+			parts := []partResult{output(f, v, all, deaths, c, n.absorbEvidence), activity(v, all, c), mechanics(f, v, deaths, c), utility(f, v, c), preparation(f, id, v.role, matched[v.actor.Name], c)}
 			for i := range parts {
 				if slices.Contains(c.Scoring.CoreParts[v.role], parts[i].Name) {
 					parts[i].NotBuilt = false

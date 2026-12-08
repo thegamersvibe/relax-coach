@@ -11,6 +11,7 @@ import (
 )
 
 func TestForeverSnapshotCannotSetThreshold(t *testing.T) {
+	t.Parallel()
 	for _, value := range []any{1, 15, 30, nil} {
 		t.Run(fmt.Sprint(value), func(t *testing.T) {
 			files := foreverFiles(t)
@@ -33,6 +34,7 @@ func TestForeverSnapshotCannotSetThreshold(t *testing.T) {
 }
 
 func TestForeverSnapshotThresholdAnyCase(t *testing.T) {
+	t.Parallel()
 	for _, key := range []string{"min_entries", "MIN_ENTRIES", "Min_Entries", "min_Entries", "mIn_eNtRiEs"} {
 		t.Run(key, func(t *testing.T) {
 			files := foreverFiles(t)
@@ -55,6 +57,7 @@ func TestForeverSnapshotThresholdAnyCase(t *testing.T) {
 }
 
 func TestForeverLoaderRefusalGuards(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, field string
 		change      func(map[string]any)
@@ -104,6 +107,7 @@ func TestForeverLoaderRefusalGuards(t *testing.T) {
 }
 
 func TestForeverSnapshotNeedsConfiguredPolicy(t *testing.T) {
+	t.Parallel()
 	files := foreverFiles(t)
 	var scoring map[string]any
 	if err := json.Unmarshal(files["scoring.json"].Data, &scoring); err != nil {
@@ -126,6 +130,7 @@ func TestForeverSnapshotNeedsConfiguredPolicy(t *testing.T) {
 }
 
 func TestForeverConfigOwnsThreshold(t *testing.T) {
+	t.Parallel()
 	for _, minimum := range []int{1, 15, 16, 30} {
 		t.Run(fmt.Sprint(minimum), func(t *testing.T) {
 			files := foreverFiles(t)

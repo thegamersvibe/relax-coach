@@ -7,6 +7,7 @@ import (
 )
 
 func TestReviewRanges(t *testing.T) {
+	t.Parallel()
 	for _, value := range []int{-1, 0, 1, 4} {
 		t.Run(fmt.Sprintf("raid_cutoff_%d", value), func(t *testing.T) {
 			dir := copyValidationData(t)
@@ -47,6 +48,7 @@ func TestReviewRanges(t *testing.T) {
 }
 
 func TestReviewScoringFields(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		group, key string
 		value      any
@@ -77,6 +79,7 @@ func TestReviewScoringFields(t *testing.T) {
 }
 
 func TestReviewSurvivorCases(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, file, field string
 		edit              func(map[string]any)
@@ -106,6 +109,7 @@ func TestReviewSurvivorCases(t *testing.T) {
 }
 
 func TestLowercaseClassRefused(t *testing.T) {
+	t.Parallel()
 	dir := copyValidationData(t)
 	change(t, dir, "spec-ids.json", func(d map[string]any) {
 		m := d["classes"].(map[string]any)

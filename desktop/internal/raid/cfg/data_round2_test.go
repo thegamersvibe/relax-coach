@@ -9,6 +9,7 @@ import (
 )
 
 func TestDataRound2MechanicRoles(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name  string
 		roles []string
@@ -50,6 +51,7 @@ func TestDataRound2MechanicRoles(t *testing.T) {
 }
 
 func TestDataRound2NULKeyLimit(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, key, shown string }{
 		{"short", "\x00" + strings.Repeat("x", 62), "\x00" + strings.Repeat("x", 62)},
 		{"exact", "\x00" + strings.Repeat("x", 63), "\x00" + strings.Repeat("x", 63)},
@@ -71,6 +73,7 @@ func TestDataRound2NULKeyLimit(t *testing.T) {
 }
 
 func TestDataRound2ScoringSchema(t *testing.T) {
+	t.Parallel()
 	for _, schema := range []int{1, 2, 3} {
 		t.Run(nameValue(schema), func(t *testing.T) {
 			dir := copyValidationData(t)
@@ -99,6 +102,7 @@ func TestDataRound2ScoringSchema(t *testing.T) {
 }
 
 func TestDataRound2MeasureTotals(t *testing.T) {
+	t.Parallel()
 	for _, deaths := range []float64{49, 50, 51} {
 		t.Run(nameValue(deaths), func(t *testing.T) {
 			dir := copyValidationData(t)
@@ -138,6 +142,7 @@ func TestDataRound2MeasureTotals(t *testing.T) {
 }
 
 func TestDataRound2ProvisionalDocumentation(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{
 		filepath.Join(seedDir, "README.md"),
 		filepath.Join(seedDir, "..", "..", "docs", "raid", "R5-REVIEW-EVIDENCE.md"),

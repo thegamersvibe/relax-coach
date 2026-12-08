@@ -60,7 +60,7 @@ func secConfigs(t *testing.T) []struct {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if loaded.Scoring.Version != "1.6.0" || loaded.Scoring.Death.PulledAggroMs != 10000 {
+	if loaded.Scoring.Version != "1.7.0" || loaded.Scoring.Death.PulledAggroMs != 10000 {
 		t.Fatal("wrong shipped cfg")
 	}
 	gap, summary := int64(4000), int64(10000)

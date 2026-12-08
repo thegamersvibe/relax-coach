@@ -138,9 +138,18 @@ For each row of kind `damage` or `heal`:
   damage taken: credit(dst) of every damage row; healing: credit(src) of every
   heal row.
 
-These equal the fight slice's per-player `damage`, `healing` and
-`damageTaken` (and its null-player row) exactly. `browse/events_test.go`
-proves it on a synthetic fight segmented by the real engine.
+Note: this raw sum is not the fight slice's per-player `damage`, `healing`
+and `damageTaken`. The slice also applies the engine's counting rules
+(`browse/README.md`, "Counting rules"): friendly fire is left out, a kill's
+damage stops at the boss death line, healing and absorbs stop when combat ends
+(the fight's `ENCOUNTER_END` line, else its own end; scoring 1.7.0), and a unit
+that is an enemy in the fight credits nobody. The part does not carry that
+healing end: `durationMs` is the server's encounter length, not the
+`ENCOUNTER_END` line's offset, so a reader cutting healing exactly as the slice
+does would need a new optional per-fight field with that offset. To reproduce the slice, a reader needs each unit's side in the fight,
+which the part does not carry (issue #109). `browse/events_test.go` sums a
+synthetic fight that way, taking each unit's side from the engine, and gets
+the slice exactly.
 
 ## Caps
 
@@ -150,9 +159,14 @@ a note.
 - Per part: the seam's limits, 1 MiB gzip and 4 MiB JSON (`sliceBytes`,
   `extraJSONBytes`). A part over either makes the fight a `partBytes` note.
 - Per fight: 4 MiB gzip over all its parts (`eventFightBytes`). Over it, the
-  fight is a `fightBytes` note. (A fight that would need more than 1,000 parts,
-  the seam's seq range, is also a `fightBytes` note; at 25,000 rows per part it
-  is far over 4 MiB first.)
+  fight is a `fightBytes` note.
+- Per fight, counts (the site reader, wow-forever-hub#26, refuses a fight over
+  any of these before it parses or renders it; the same numbers are in its
+  `eventsLimits.ts`): at most 400,000 rows (`eventFightRows`) in at most 16
+  parts (`eventFightParts`, 16 x 25,000), and header lists of at most 4,096
+  `units` (`eventUnits`), 4,096 `spells` (`eventSpells`), 16 `missTypes`
+  (`eventMissTypes`) and 64 `bossDeaths` (`eventBossDeaths`). A fight over one
+  is a `fightBytes` note (no new reason); its tables are never cut down.
 - Per night, two budgets charged the same way: bosses within 20 MiB gzip
   (`eventBossBytes`), trash within 40 MiB gzip (`eventTrashBytes`, W10c). Each
   kind is charged in night order with its own total; bosses never touch the

@@ -1,85 +1,8 @@
 {
   "schema": 1,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "source": "Five pre-raid logs summarized in the candidate census; all mappings unverified until officer review. Display only, never scoring.",
   "entries": [
-    {
-      "spellId": 460939,
-      "name": "Might of Stormwind",
-      "category": "world",
-      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 7317 player buff applications; not checked in game.",
-      "ticked": false
-    },
-    {
-      "spellId": 16609,
-      "name": "Warchief's Blessing",
-      "category": "world",
-      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 17 player buff applications; not checked in game.",
-      "ticked": false
-    },
-    {
-      "spellId": 22817,
-      "name": "Fengus' Ferocity",
-      "category": "world",
-      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 16 player buff applications; not checked in game.",
-      "ticked": false
-    },
-    {
-      "spellId": 22818,
-      "name": "Mol'dar's Moxie",
-      "category": "world",
-      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 14 player buff applications; not checked in game.",
-      "ticked": false
-    },
-    {
-      "spellId": 22820,
-      "name": "Slip'kik's Savvy",
-      "category": "world",
-      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 6 player buff applications; not checked in game.",
-      "ticked": false
-    },
-    {
-      "spellId": 15366,
-      "name": "Songflower Serenade",
-      "category": "world",
-      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 2 player buff applications; not checked in game.",
-      "ticked": false
-    },
-    {
-      "spellId": 6998,
-      "name": "Echoes of Lordaeron",
-      "category": "world",
-      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 55 player buff applications; not checked in game.",
-      "ticked": false
-    },
-    {
-      "spellId": 1307068,
-      "name": "Terenas' Wisdom",
-      "category": "world",
-      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 5 player buff applications; not checked in game.",
-      "ticked": false
-    },
-    {
-      "spellId": 10670,
-      "name": "Rage of Ages",
-      "category": "world",
-      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 6 player buff applications; not checked in game.",
-      "ticked": false
-    },
-    {
-      "spellId": 10671,
-      "name": "Spirit of Boar",
-      "category": "world",
-      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 3 player buff applications; not checked in game.",
-      "ticked": false
-    },
-    {
-      "spellId": 10691,
-      "name": "Spiritual Domination",
-      "category": "world",
-      "evidence": "Candidate census 2026-12-04, five pre-raid logs: 2 player buff applications; not checked in game.",
-      "ticked": false
-    },
     {
       "spellId": 21564,
       "name": "Prayer of Fortitude",

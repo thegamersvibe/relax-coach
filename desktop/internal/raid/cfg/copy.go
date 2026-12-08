@@ -117,5 +117,8 @@ func (c *Config) clone() Config {
 	out.Consumables.Categories = slices.Clone(out.Consumables.Categories)
 	out.Realms.Labels = slices.Clone(out.Realms.Labels)
 	out.Instances.Instances = slices.Clone(out.Instances.Instances)
+	out.Enchants.EnchantableSlots = slices.Clone(out.Enchants.EnchantableSlots)
+	out.Enchants.KnownEnchants = slices.Clone(out.Enchants.KnownEnchants)
+	out.PrepRules = clonePrepRules(out.PrepRules)
 	return out
 }
