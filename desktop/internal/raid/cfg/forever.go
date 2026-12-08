@@ -154,6 +154,10 @@ func decodeForever(raw []byte, c *Config) (*ForeverBaseline, error) {
 	if _, err := time.Parse(time.DateOnly, b.Source.FetchedUTC); err != nil {
 		return nil, fmt.Errorf("source.fetchedUtc: invalid date")
 	}
+	// The version names the day the snapshot was fetched.
+	if strings.Split(b.Version, ".")[0] != b.Source.FetchedUTC {
+		return nil, fmt.Errorf("version: date differs from source.fetchedUtc")
+	}
 	if b.Date == "" {
 		b.Date = b.Source.FetchedUTC
 	}

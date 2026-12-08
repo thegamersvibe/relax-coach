@@ -1517,5 +1517,11 @@
     "old": "\tif !c.rules.Hosted {\n\t\treturn c.Scoring.Version",
     "new": "\tif true {\n\t\treturn c.Scoring.Version",
     "killed_by": "TestHostedOverlayGolden"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if strings.Split(b.Version, \".\")[0] != b.Source.FetchedUTC {",
+    "new": "if false {",
+    "killed_by": "TestForeverVersionDateMustBeTheFetchedDate"
   }
 ]
