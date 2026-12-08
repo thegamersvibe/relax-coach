@@ -69,8 +69,9 @@ those five ids: such a cell loads as an unmapped cell (its `profile` is
 dropped, the cell and every other cell stay), so the file keeps working. Any
 other unknown profile in a baseline is still refused.
 Every loader that refuses an unknown spec id now refuses them (a `specs.json`
-profile or `tank_capable` entry, a `prep-rules.json` spec card, a baseline
-cell's profile); `dpsCards` keys are form-checked only and never match.
+profile or `tank_capable` entry, a `prep-rules.json` spec card); `dpsCards`
+keys are form-checked only and never match. The baseline is the one exception,
+as described above: a cell naming one of the five loads unmapped.
 
 ## Consumer alignment
 
