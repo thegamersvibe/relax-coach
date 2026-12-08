@@ -59,7 +59,8 @@ Scoring and local cards are not gated; old readers receive only accepted keys.
   excluded. Today utility is not built; preparation is built but may be not
   measured. Neither state invents a zero score.
 - Coverage is measured role weight divided by the total weight of built/core
-  parts. Exact rational arithmetic reaches both thresholds before the displayed
+  parts, less the share of preparation that the log cannot hold (see the
+  enchants and used measures below). Exact rational arithmetic reaches both thresholds before the displayed
   hundredths are floored. Scored part values and their relative weighting are
   unchanged. Configuring a utility measure automatically restores its role
   weight, even if that newly configured measure cannot yet produce a score.
@@ -491,8 +492,11 @@ then give 50 of 75, shown as 66), and the same quarter of preparation's role
 weight leaves the fight's denominator (2.5 of a DPS's 10). The used measure
 follows the same rule when the player's card ticks a requirement and the
 snapshot is missing or lists no auras; with nothing ticked it is unconfigured
-and keeps its weight. Scores are
-unchanged; only coverage moves. With no `missing_prep_item` penalty in the
+and keeps its weight. Fight points are
+unchanged; only coverage moves. A night score can still shift: the night
+weights each fight by its coverage, so in a night that mixes fights with and
+without a gear snapshot the fights that no longer lose coverage count for
+more. With no `missing_prep_item` penalty in the
 rules the measure is unconfigured and keeps its weight. Stock, bag gear and
 used keep theirs when unmeasured. No eligible report lowers coverage
 in the same way as no report; it does not invent a zero preparation score.

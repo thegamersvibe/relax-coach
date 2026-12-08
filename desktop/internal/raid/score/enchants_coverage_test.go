@@ -218,3 +218,43 @@ func TestUntickedUsedKeepsItsWeight(t *testing.T) {
 		}
 	}
 }
+
+// A night that mixes a fight without a gear snapshot and one with it: each
+// fight's points are what they were, but the night weights a fight by its
+// coverage, so the fight that no longer loses coverage counts for more and
+// the night score shifts. Under the old rule this night was 62.3 at 89%.
+func TestMixedSnapshotNightShiftsThroughCoverageWeighting(t *testing.T) {
+	c := config(t)
+	bare, worn2 := fixture("dps", "dps"), fixture("dps", "dps")
+	worn2.ID = "fight2"
+	a := bare.Players[0].ID
+	worn2.Combatants = []model.Combatant{worn(a)}
+	for i := range worn2.Events {
+		if worn2.Events[i].Src.ID == a && worn2.Events[i].Amount.Present {
+			worn2.Events[i].Amount.V = 1500
+		}
+	}
+	reports := []model.PrepReport{stock(bare.Players[0]), stock(bare.Players[1])}
+	for _, n := range score.Score([]model.Fight{bare, worn2}, nil, reports, c) {
+		if n.PlayerID != a {
+			continue
+		}
+		if len(n.Fights) != 2 {
+			t.Fatalf("fights = %d", len(n.Fights))
+		}
+		for i, want := range []struct {
+			tenths   int64
+			coverage int
+		}{{772, 90}, {479, 90}} {
+			fs := n.Fights[i]
+			if fs.Tenths != model.Some(want.tenths) || fs.Coverage != want.coverage {
+				t.Errorf("fight %d = %v at %d%%, want %d at %d%%", i+1, fs.Tenths, fs.Coverage, want.tenths, want.coverage)
+			}
+		}
+		if n.Tenths != model.Some(625) || n.Coverage != 90 {
+			t.Errorf("night = %v at %d%%, want 625 at 90%%", n.Tenths, n.Coverage)
+		}
+		return
+	}
+	t.Fatal("player not scored")
+}
