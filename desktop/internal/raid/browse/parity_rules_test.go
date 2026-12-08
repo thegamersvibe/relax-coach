@@ -116,7 +116,7 @@ func killInput(t *testing.T, death int64, success int64) (Input, model.Actor) {
 
 // A kill's fight time and its damage totals end at the boss death line,
 // whether the boss dies 30 ms after ENCOUNTER_END or 2 s before it. Healing
-// ends when combat ends (the fight end, 20000; scoring 1.8.0): the heal 5 ms
+// ends when combat ends (the fight end, 20000; scoring 1.7.0): the heal 5 ms
 // after the death line counts only when it is not past that end. The retained
 // tail keeps its deaths; the wire durationMs stays the encounter's (the site
 // binds packs to the night file by it).

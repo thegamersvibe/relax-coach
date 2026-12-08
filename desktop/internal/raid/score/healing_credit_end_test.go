@@ -11,7 +11,7 @@ import (
 )
 
 // Healing stops when combat ends, not at a boss death (owner ruling, scoring
-// 1.8.0). A boss fight's healing credit ends at its ENCOUNTER_END line (the
+// 1.7.0). A boss fight's healing credit ends at its ENCOUNTER_END line (the
 // fight's own end when the log has none); a trash fight's at its own end. A
 // heal or absorb row after that time is not credited, a row exactly at it is,
 // and the retained tail after ENCOUNTER_END credits nothing. Damage keeps its

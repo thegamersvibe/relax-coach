@@ -239,7 +239,7 @@ func TestBossUnitDiesTwiceFirstDeathCounts(t *testing.T) {
 	}
 	_, slice := parsedFight(t, in)
 	if row := rowsByPlayer(t, slice)[float64(0)]; row["damage"] != float64(111) || row["healing"] != float64(55) || row["damageTaken"] != float64(60) {
-		// Damage stops at the first death line; healing runs to the fight's end (scoring 1.8.0).
+		// Damage stops at the first death line; healing runs to the fight's end (scoring 1.7.0).
 		t.Fatalf("damage totals must stop at the first death: %v %v %v", row["damage"], row["healing"], row["damageTaken"])
 	}
 }

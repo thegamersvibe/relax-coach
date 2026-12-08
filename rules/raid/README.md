@@ -102,7 +102,7 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   `(permanent,temporary,0)` with plain decimal ids of at most six digits. Any
   other value in a worn listed slot leaves the measure unmeasured.
 
-### Healing stops when combat ends (scoring 1.8.0)
+### Healing stops when combat ends (scoring 1.7.0)
 
 - Healing and shield absorbs count until combat ends, not until a boss dies.
   A boss fight ends at its `ENCOUNTER_END` line; if the log has none, at the
@@ -191,7 +191,7 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
 
 - `Scoring.Fights.PullGapMs int64` = 10000; `TailMs int64` = 2500. The tail
   keeps lines after `ENCOUNTER_END` for deaths and the span only; from scoring
-  1.8.0 it credits no healing or absorbs.
+  1.7.0 it credits no healing or absorbs.
 - `Scoring.Confidence.LowConfidenceFightMs int64` = 45000;
   `ShortFightWeight float64` = 0.5 (R7 applies the weight).
 - Scoring 1.6.0 adds, for **raid runs only**,

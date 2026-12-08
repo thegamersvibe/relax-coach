@@ -142,7 +142,7 @@ Note: this raw sum is not the fight slice's per-player `damage`, `healing`
 and `damageTaken`. The slice also applies the engine's counting rules
 (`browse/README.md`, "Counting rules"): friendly fire is left out, a kill's
 damage stops at the boss death line, healing and absorbs stop when combat ends
-(the fight's `ENCOUNTER_END` line, else its own end; scoring 1.8.0), and a unit
+(the fight's `ENCOUNTER_END` line, else its own end; scoring 1.7.0), and a unit
 that is an enemy in the fight credits nobody. The part does not carry that
 healing end: `durationMs` is the server's encounter length, not the
 `ENCOUNTER_END` line's offset, so a reader cutting healing exactly as the slice

@@ -112,7 +112,7 @@ follow `result.SpecsReaderReady` (on from 1.9.4) in the same way.
   death line just after ENCOUNTER_END still counts the rows before it. The
   retained tail after it keeps feeding deaths and `spanMs`. Wipes, trash and
   kills without a retained death line count the whole retained fight's damage.
-- Healing and absorbs stop when combat ends (scoring 1.8.0), not at a boss
+- Healing and absorbs stop when combat ends (scoring 1.7.0), not at a boss
   death: every heal or absorb row up to `score.HealingCreditEndMs` counts (a
   boss fight's ENCOUNTER_END line, else the fight's own end; trash at its own
   end), a row exactly at it included, a later one not. So a kill keeps the

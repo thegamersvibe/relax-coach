@@ -7,7 +7,7 @@ import (
 	mt "github.com/thegamersvibe/relax-coach/desktop/internal/raid/model/modeltest"
 )
 
-// On a kill, absorbs stop when combat ends, like healing (scoring 1.8.0), not
+// On a kill, absorbs stop when combat ends, like healing (scoring 1.7.0), not
 // at the boss death line: a shield after the death line and before the fight
 // end (20000) is credited; damage still stops at the death line.
 func TestAbsorbsAfterDeathLineCreditedUntilCombatEnd(t *testing.T) {

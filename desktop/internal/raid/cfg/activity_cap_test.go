@@ -52,8 +52,8 @@ func TestActivityCastCapConfig(t *testing.T) {
 
 func TestActivityCastCapSeedAndCopies(t *testing.T) {
 	c := load(t, seedDir)
-	if c.Scoring.Version != "1.8.0" || scoringObject(t, c.Scoring)["activity_cast_cap_ms"] != float64(10000) {
-		t.Fatal("missing scoring 1.8.0 cast cap seed")
+	if c.Scoring.Version != "1.7.0" || scoringObject(t, c.Scoring)["activity_cast_cap_ms"] != float64(10000) {
+		t.Fatal("missing scoring 1.7.0 cast cap seed")
 	}
 	if !strings.Contains(c.Scoring.Source, "activity_cast_cap_ms=10000") {
 		t.Fatal("cast cap lacks provenance")

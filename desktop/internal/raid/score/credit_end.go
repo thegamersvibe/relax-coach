@@ -4,7 +4,7 @@ import "github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 
 // HealingCreditEndMs is the last moment a fight credits healing and shield
 // absorbs: healing stops when combat ends, not at a boss death (owner ruling,
-// scoring 1.8.0). A boss fight ends at its ENCOUNTER_END line when the log has
+// scoring 1.7.0). A boss fight ends at its ENCOUNTER_END line when the log has
 // it; without one, and for trash (which never holds an ENCOUNTER_END line), at
 // the fight's own end, EndMs. A heal or absorb row at this time is credited, a
 // later row is not, so the tail fights keeps after ENCOUNTER_END (for deaths

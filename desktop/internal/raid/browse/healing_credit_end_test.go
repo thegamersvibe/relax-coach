@@ -7,7 +7,7 @@ import (
 	mt "github.com/thegamersvibe/relax-coach/desktop/internal/raid/model/modeltest"
 )
 
-// Healing stops when combat ends (owner ruling, scoring 1.8.0): the pack's
+// Healing stops when combat ends (owner ruling, scoring 1.7.0): the pack's
 // healing and absorb totals use the same credit end as the score
 // (score.HealingCreditEndMs): a boss fight's ENCOUNTER_END line, else the
 // fight's own end; trash ends at its own end. Damage and damage taken keep

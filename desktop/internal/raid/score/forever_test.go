@@ -172,7 +172,7 @@ func TestForeverComparedCountingRules(t *testing.T) {
 	duplicate.Stream = model.SwingSource
 	f.Events = append(f.Events, duplicate)
 	oldEvents := append([]model.Event(nil), f.Events...)
-	// Healing ends when combat ends (ENCOUNTER_END at 160000, scoring 1.8.0),
+	// Healing ends when combat ends (ENCOUNTER_END at 160000, scoring 1.7.0),
 	// not at the death line: the 9000 heal after it counts, over 60000 ms.
 	for _, test := range []struct {
 		role, spec string

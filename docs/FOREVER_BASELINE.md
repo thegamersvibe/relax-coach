@@ -111,7 +111,7 @@ ends at the mapped boss's real death **line** (including the killing hit,
 excluding later lines at the same timestamp), removes overkill, credits pets to
 their player owner, excludes friendly targets, and counts standard damage to
 adds as well as the boss. Healing removes overheal and never adds absorbs. From
-scoring 1.8.0 healing ends when combat ends, never at a boss death: every heal
+scoring 1.7.0 healing ends when combat ends, never at a boss death: every heal
 up to the fight's `ENCOUNTER_END` line (`score.HealingCreditEndMs`, a heal at
 that exact time included), divided by the time from the fight start to that
 line. The death search below applies to damage only. Only the landed swing
