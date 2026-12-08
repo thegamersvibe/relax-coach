@@ -48,7 +48,7 @@ func loadSiteSnapshot(path string) (siteSnapshot, error) {
 	if err := d.Decode(&snapshot); err != nil {
 		return snapshot, err
 	}
-	if snapshot.SourceCommit != "e4ed214f94e8914ed3ebf10944c7df2438224637" || snapshot.ZodVersion == "" || len(snapshot.SourceSHA256) < 4 || len(snapshot.Rules) == 0 {
+	if snapshot.SourceCommit != "494507be6b9c882adbe5b5cbf6d45b44d0b145a0" || snapshot.ZodVersion == "" || len(snapshot.SourceSHA256) < 4 || len(snapshot.Rules) == 0 {
 		return snapshot, fmt.Errorf("missing or unexpected site snapshot provenance")
 	}
 	return snapshot, nil
@@ -134,7 +134,7 @@ func encoderSiteLimits(rules map[string]wireRule) map[string]siteLimit {
 // exist in the snapshot. A listed root is compared exactly once its writer's
 // mirror is in schema.json and skipped (logged) before then; any other site
 // root, including an unlisted projection, must match the encoder.
-var siteExtraProjections = map[string]bool{"aurasLimits": true, "gearLimits": true, "positionsLimits": true}
+var siteExtraProjections = map[string]bool{"aurasLimits": true, "eventsLimits": true, "gearLimits": true, "positionsLimits": true}
 
 func TestSiteSchemaSnapshotMatchesEncoder(t *testing.T) {
 	checkSiteSchemaSnapshot(t)
@@ -174,6 +174,8 @@ var siteFieldsBeyondMirror = map[string]string{
 	"browse.players[].roleVaries":     siteFieldNotEmitted, // site #22
 	"browse.players[].specs":          "IncludeSpecs",      // site #22
 	"fight.players[].spec":            "IncludeSpecs",      // site #22
+	"fight.players[].baselineEntries": "IncludeSpecs",      // site #29
+	"fight.players[].outputBaseline":  "IncludeSpecs",      // site #29
 	"browse.players[].excludedParts":  "IncludeCoverageDetail",
 	"browse.players[].unrankedReason": "IncludeCoverageDetail",
 }
@@ -454,7 +456,7 @@ func TestSiteSnapshotNumericChecker(t *testing.T) {
 			}
 		})
 	}
-	if count != 66 {
-		t.Fatalf("base numeric snapshot inventory = %d, want 66", count)
+	if count != 67 {
+		t.Fatalf("base numeric snapshot inventory = %d, want 67", count)
 	}
 }

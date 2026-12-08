@@ -1,17 +1,5 @@
 [
   {
-    "path": "fight.players[].baselineEntries",
-    "kind": "fight",
-    "sinceAppVersion": "1.9.4",
-    "note": "Gated by Input.IncludeSpecs with Result.IncludeSpecs, on in production from 1.9.4 (result.SpecsReaderReady). Emitted only for an external output baseline. The pinned site snapshot e4ed214 does not read it; site #29 adds the reader. Repin to a site main commit containing #29 and remove this declaration."
-  },
-  {
-    "path": "fight.players[].outputBaseline",
-    "kind": "fight",
-    "sinceAppVersion": "1.9.4",
-    "note": "Gated by Input.IncludeSpecs, on in production from 1.9.4 (result.SpecsReaderReady). The pinned site snapshot e4ed214 reads fight.players[].spec but not this key; site #29 adds the reader. Repin to a site main commit containing #29 and remove this declaration."
-  },
-  {
     "path": "fight.players[].absorbs",
     "kind": "fight",
     "sinceAppVersion": "1.9.5",

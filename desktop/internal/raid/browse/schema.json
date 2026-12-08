@@ -269,7 +269,8 @@
         "ref": "integer"
       },
       "deaths": {
-        "ref": "integer"
+        "kind": "integer",
+        "max": 500
       },
       "hasSlice": {
         "ref": "boolean"
@@ -694,7 +695,8 @@
         "kind": "array",
         "items": {
           "ref": "death"
-        }
+        },
+        "max": 500
       }
     }
   },
