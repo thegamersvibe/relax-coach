@@ -81,10 +81,11 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
 
 - `enchants.json` lists the slots whose worn item must carry a permanent
   enchant (`enchantable_slots`; names: head, neck, shoulder, chest, legs, feet,
-  wrist, hands, back, main_hand) and an optional `known_enchants` list of
-  `{id, name}` for display. An id that is not listed still counts as enchanted.
-  The seed names the 280 permanent enchants in the game client data; it lists
-  what the client contains, not what is obtainable.
+  wrist, hands, back, main_hand) and a `known_enchants` list of `{id, name}`
+  for display. The key is required; the list may be empty. An id that is not
+  listed still counts as enchanted.
+  The seed names 280 enchant ids from the game client data; it lists what the
+  client contains, not what is obtainable.
   The seed lists back, chest, wrist, hands, feet and main_hand. Head, shoulder
   and legs are left out because almost nobody has those enchants yet; add a
   name when its enchant becomes obtainable.
@@ -95,8 +96,11 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   first gear snapshot in the fight. A temporary enchant does not count. An
   empty slot is not required. No gear snapshot leaves the measure unmeasured.
 - Preparation weights are `stock` 25, `bag_gear` 25, `used` 25, `enchants` 25.
-- `Config.EnchantRules().Check(model.Combatant)` is the one reader; the score
-  and the gear page both use it.
+- `Config.EnchantRules().Check(model.Combatant)` is the one check; the score
+  and the gear page both use it. Both read a slot's enchant field through
+  `model.GearSlot.Enchants`, which accepts only `()` or
+  `(permanent,temporary,0)` with plain decimal ids of at most six digits. Any
+  other value in a worn listed slot leaves the measure unmeasured.
 
 ### Consumables at the pull (prep-rules.json)
 

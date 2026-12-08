@@ -49,7 +49,7 @@ func TestGearChangesTrackSuccessiveSnapshotsOncePerFight(t *testing.T) {
 
 func TestGearFirstSnapshotMappedProjection(t *testing.T) {
 	p := mt.Player("Synthetic-Gear")
-	c := model.Combatant{PlayerID: p.ID, Stats: []int64{999}, Talents: [][3]int64{{910001, 920001, 3}}, Gear: []model.GearSlot{{ItemID: 810001, ItemLevel: 61, Extra: []string{"(6101,6201,6301)", "(64001)", "()"}}}}
+	c := model.Combatant{PlayerID: p.ID, Stats: []int64{999}, Talents: [][3]int64{{910001, 920001, 3}}, Gear: []model.GearSlot{{ItemID: 810001, ItemLevel: 61, Extra: []string{"(6101,6201,0)", "(64001)", "()"}}}}
 	got, err := (GearExtra{}).Write(Night{Players: []model.Actor{p}}, []model.Fight{{ID: strings.Repeat("a", 64), Combatants: []model.Combatant{c}}})
 	if err != nil {
 		t.Fatal(err)

@@ -113,6 +113,17 @@ func TestEnchantCheckRules(t *testing.T) {
 			t.Fatalf("%+v", got)
 		}
 	})
+	// A tuple that is not "(permanent,temporary,0)" is an unknown layout: it
+	// must not be read as "no enchant" (a false penalty) nor as an enchant.
+	t.Run("malformed tuple is not measured", func(t *testing.T) {
+		for _, tuple := range []string{"(0,0,1)", "(1900,0,1)", "(-0,0,0)", "(1900,0,-0)", "(6101,6201,6301)", "(0,1000000,0)", "(1000000,0,0)"} {
+			worn := wornSet()
+			worn.Gear[4].Extra = []string{tuple, "()", "()"}
+			if got := rules.Check(worn); got.Measured || got.Missing != nil || got.Required != nil || got.MissingPosition(4) {
+				t.Errorf("chest %s: %+v", tuple, got)
+			}
+		}
+	})
 	t.Run("another list length is not measured", func(t *testing.T) {
 		for _, n := range []int{0, 18, 20} {
 			worn := wornSet()

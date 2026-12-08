@@ -46,7 +46,7 @@ func gearShapeCombatant(t *testing.T, shape gearShape) model.Combatant {
 		extra0, extra1 := "()", "()"
 		for _, i := range shape.triples {
 			if i == slot {
-				extra0 = fmt.Sprintf("(%d,%d,%d)", 6101+i, 6201+i, 6301+i)
+				extra0 = fmt.Sprintf("(%d,%d,0)", 6101+i, 6201+i)
 			}
 		}
 		for _, i := range shape.singletons {

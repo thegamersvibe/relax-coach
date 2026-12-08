@@ -50,11 +50,15 @@ func TestEnchantsMeasureCostsOnePrepItemPerMissingSlot(t *testing.T) {
 
 func TestEnchantsWithoutASnapshotAreUnmeasuredNotZero(t *testing.T) {
 	for name, combatants := range map[string][]model.Combatant{
-		"no snapshot":               nil,
-		"another player's snapshot": {worn("Player-1-0000FFFF", 4, 8)},
-		"unknown list length":       {{PlayerID: "self", Gear: worn("", 0).Gear[:18]}},
-		"unreadable enchant field":  {func() model.Combatant { c := worn("self"); c.Gear[4].Extra = []string{"(1,0)"}; return c }()},
-		"no gear kept":              {{PlayerID: "self"}},
+		"no snapshot":                nil,
+		"another player's snapshot":  {worn("Player-1-0000FFFF", 4, 8)},
+		"unknown list length":        {{PlayerID: "self", Gear: worn("", 0).Gear[:18]}},
+		"unreadable enchant field":   {func() model.Combatant { c := worn("self"); c.Gear[4].Extra = []string{"(1,0)"}; return c }()},
+		"no gear kept":               {{PlayerID: "self"}},
+		"third value set, bare":      {func() model.Combatant { c := worn("self"); c.Gear[4].Extra = []string{"(0,0,1)"}; return c }()},
+		"third value set, enchanted": {func() model.Combatant { c := worn("self"); c.Gear[4].Extra = []string{"(1900,0,1)"}; return c }()},
+		"minus zero":                 {func() model.Combatant { c := worn("self"); c.Gear[4].Extra = []string{"(-0,0,0)"}; return c }()},
+		"id too long":                {func() model.Combatant { c := worn("self"); c.Gear[4].Extra = []string{"(0,1000000,0)"}; return c }()},
 	} {
 		f := fixture("tank")
 		for i := range combatants {

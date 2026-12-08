@@ -71,28 +71,12 @@ func fightParts(in Input, doc document, p publishedFight, f model.Fight, roster 
 	for _, id := range f.Unowned {
 		unowned[id] = true
 	}
-	credit := func(a model.Actor) *playerTotals {
-		if a.ID == "" {
-			// Source-less rows (environmental) belong to nobody; the
-			// unknown-owner pet row is keyed by "" and must not absorb them.
-			return nil
-		}
-		if row := rows[a.ID]; row != nil {
-			return row
-		}
-		if owner := f.Owners[a.ID]; owner != "" {
-			return rows[owner]
-		}
-		if unowned[a.ID] || strings.HasPrefix(a.ID, "Pet-") {
-			if rows[""] == nil {
-				rows[""] = newPlayer(nil, playerBuckets)
-			}
-			return rows[""]
-		}
-		return nil
-	}
+	// One side decision per unit (rules.go friendlySide) feeds the totals, the
+	// enemy rows and the credit alike.
+	friendly, owner := friendlySide(f)
+	credit := creditFunc(f, rows, unowned, friendly, owner, func() *playerTotals { return newPlayer(nil, playerBuckets) })
 	enemy := func(a model.Actor) bool {
-		return !unowned[a.ID] && f.Owners[a.ID] == "" && (strings.HasPrefix(a.ID, "Creature-") || strings.HasPrefix(a.ID, "Vehicle-"))
+		return !friendly(a) && (strings.HasPrefix(a.ID, "Creature-") || strings.HasPrefix(a.ID, "Vehicle-"))
 	}
 	enemies := map[string]*enemyTotals{}
 	getEnemy := func(a model.Actor) *enemyTotals {
@@ -112,7 +96,10 @@ func fightParts(in Input, doc document, p publishedFight, f model.Fight, roster 
 	// caster outside the fight's rows is unattributed. SWING/SPELL_MISSED
 	// ABSORB lines are the target's view of the same shield and carry no
 	// caster, so they are never credited. Only gated format-2 output computes
-	// this, so flag-off rows (including the unowned-pet row) never change.
+	// the absorb totals. Known limit: absorb lines feed the side decision
+	// (rules.go friendlySide) whatever the switch, so with it off a caster's
+	// flags or owner field on a SPELL_ABSORBED line can still change a unit's
+	// side, and with it that unit's credit and enemy row.
 	var absorbs *absorbView
 	var shieldNames map[int64]string
 	if in.IncludeAbsorbs && in.FormatVersion != 1 {
@@ -127,7 +114,13 @@ func fightParts(in Input, doc document, p publishedFight, f model.Fight, roster 
 			}
 		}
 	}
-	for _, e := range f.Events {
+	// Totals stop at the boss death line on a kill (rules.go); the retained
+	// tail after it still feeds deaths and the span.
+	end := measuredEnd(f)
+	for i, e := range f.Events {
+		if i > end {
+			break
+		}
 		if e.Kind == model.Absorb {
 			if absorbs != nil {
 				// An absorb outside the usable fight clock (e.g. an opening
@@ -165,12 +158,13 @@ func fightParts(in Input, doc document, p publishedFight, f model.Fight, roster 
 		if at < 0 || buckets == 0 || playerBuckets == 0 {
 			return nil, nil, nil, fmt.Errorf("browse: measured event outside usable fight clock")
 		}
-		if row := credit(e.Src); row != nil {
-			add(row, k, e, amount, at, raidMs, playerMs, raid)
+		done, taken := credits(e, credit, friendly)
+		if done != nil {
+			add(done, k, e, amount, at, raidMs, playerMs, raid)
 		}
 		if k == 0 {
-			if row := credit(e.Dst); row != nil {
-				add(row, 2, e, amount, at, raidMs, playerMs, raid)
+			if taken != nil {
+				add(taken, 2, e, amount, at, raidMs, playerMs, raid)
 			}
 			if enemy(e.Dst) {
 				getEnemy(e.Dst).taken += amount

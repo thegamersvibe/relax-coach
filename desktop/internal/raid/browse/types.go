@@ -16,6 +16,10 @@ type Input struct {
 	// from 1.9.4), together with Result.IncludeSpecs for optional night
 	// baselineEntries. Ignored for format 1.
 	IncludeSpecs bool
+	// IncludeFightTime is a reader-readiness gate, off in production until the
+	// site's strict reader accepts the optional summary field fightTimeMs (the
+	// pinned reader refuses unknown keys). Ignored for format 1.
+	IncludeFightTime bool
 	// IncludeCoverageDetail is the explicit coverage reader-readiness gate;
 	// production sets it from result.CoverageDetailReady (on from 1.9.4).
 	IncludeCoverageDetail bool
