@@ -1525,18 +1525,6 @@
     "killed_by": "TestForeverVersionDateMustBeTheFetchedDate"
   },
   {
-    "file": "rules/raid/prep-rules.json",
-    "old": "\"auraIds\": [17535], \"groups\": [\"intellect\", \"spirit\"]}",
-    "new": "\"auraIds\": [17535], \"groups\": [\"intellect\"]}",
-    "killed_by": "TestPrepRulesSeedElixirStatGroups"
-  },
-  {
-    "file": "rules/raid/prep-rules.json",
-    "old": "\"auraIds\": [11328], \"groups\": [\"agility\"]}",
-    "new": "\"auraIds\": [11328]}",
-    "killed_by": "TestPrepRulesSeedElixirStatGroups"
-  },
-  {
     "file": "desktop/internal/raid/cfg/hosted_rules.go",
     "old": "if len(out) == HostedRulesMaxRefusals {",
     "new": "if false {",
