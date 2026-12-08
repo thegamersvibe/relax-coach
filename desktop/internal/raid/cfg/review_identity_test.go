@@ -10,6 +10,7 @@ import (
 )
 
 func TestNormalizedDuplicates(t *testing.T) {
+	t.Parallel()
 	// json.Marshal sorts uppercase keys first; exercise authored reverse order too.
 	dir := copyValidationData(t)
 	// Construct the empty map explicitly: the shipped seed now has penalties.
@@ -124,6 +125,7 @@ func sourcedSpell(name string, id int) map[string]any {
 }
 
 func TestSpellIdentity(t *testing.T) {
+	t.Parallel()
 	for _, field := range []string{"spells", "cast_signatures"} {
 		for _, spells := range [][]any{
 			{sourcedSpell("First", 77), sourcedSpell("Second", 77)},

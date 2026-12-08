@@ -10,6 +10,7 @@ import (
 )
 
 func TestPulledAggroConfig(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		value any
 		valid bool
@@ -42,6 +43,7 @@ func TestPulledAggroConfig(t *testing.T) {
 }
 
 func TestPulledAggroSeedAndCopies(t *testing.T) {
+	t.Parallel()
 	c := load(t, seedDir)
 	if c.Scoring.Version != "1.7.0" || scoringObject(t, c.Scoring.Death)["pulled_aggro_ms"] != float64(10000) {
 		t.Fatalf("missing scoring 1.7.0 pulled-aggro seed: %+v", c.Scoring.Death)
@@ -64,6 +66,7 @@ func TestPulledAggroSeedAndCopies(t *testing.T) {
 }
 
 func TestRaidwideWindowBound(t *testing.T) {
+	t.Parallel()
 	for _, window := range []int64{4000, 10000, 12000} {
 		for _, value := range []int64{-1, 0, 1, window - 1, window, window + 1} {
 			t.Run(nameValue(value)+"_of_"+nameValue(window), func(t *testing.T) {
@@ -83,6 +86,7 @@ func TestRaidwideWindowBound(t *testing.T) {
 }
 
 func TestRaidOneProsePins(t *testing.T) {
+	t.Parallel()
 	const gcdSource = "gcd_ms=1500 and gcd_energy_ms=1000: architect reports second-log cast-gap peaks at 1.4-1.5 s and 0.9-1.0 s respectively; energy interval for cast PowerType 3."
 	if strings.Count(load(t, seedDir).Scoring.Source, gcdSource) != 1 {
 		t.Fatal("GCD source statement changed; reconcile with the architect")

@@ -13,6 +13,7 @@ var deathPredicateValues = map[string]any{
 }
 
 func TestDeathPredicatesDecode(t *testing.T) {
+	t.Parallel()
 	for key, value := range deathPredicateValues {
 		t.Run(key, func(t *testing.T) {
 			dir := copyValidationData(t)

@@ -74,6 +74,7 @@ func copyValidationData(t *testing.T) string {
 }
 
 func TestRound2ValidationSample(t *testing.T) {
+	t.Parallel()
 	full := load(t, seedDir)
 	small := load(t, copyValidationData(t))
 	if len(small.Specs.Profiles) != 3 || len(small.SpecIDs.Classes) != 1 || len(small.Support.Effects) != 4 || len(small.Candidates.Encounters) != 2 {

@@ -14,6 +14,7 @@ import (
 // The shipped rules require nothing: until officers tick requirements, the
 // consumables measure stays unmeasured for every role and spec.
 func TestPrepRulesSeedTicksNothing(t *testing.T) {
+	t.Parallel()
 	c := load(t, seedDir)
 	r := c.PrepRules
 	if r.Source != "item/aura ids from client data build 1.60.1.71139; role cards from the Forever stacking rules" {
@@ -39,6 +40,7 @@ func TestPrepRulesSeedTicksNothing(t *testing.T) {
 }
 
 func TestPrepRulesSeedCatalogueShape(t *testing.T) {
+	t.Parallel()
 	r := load(t, seedDir).PrepRules
 	for _, it := range r.Catalogue {
 		if it.Retired {
@@ -95,6 +97,7 @@ func writePrep(t *testing.T, doc map[string]any) string {
 }
 
 func TestPrepRulesSyntheticDocumentLoads(t *testing.T) {
+	t.Parallel()
 	c := load(t, writePrep(t, syntheticPrep()))
 	if card, ok := c.PrepCardFor("WARRIOR.fury", "WARRIOR", "tank"); !ok || len(card.Flask.Only) != 1 {
 		t.Fatalf("spec card not chosen: %+v %v", card, ok)
@@ -120,6 +123,7 @@ func TestPrepRulesSyntheticDocumentLoads(t *testing.T) {
 // What cannot be met is refused only where it is required: an unticked pick may
 // keep a list, and the catalogue may hold items the log cannot show.
 func TestPrepRulesUnreadableItemsAreFineWhenNotRequired(t *testing.T) {
+	t.Parallel()
 	doc := syntheticPrep()
 	doc["catalogue"] = append(doc["catalogue"].([]any), map[string]any{"itemId": 9008, "name": "Synthetic Unreadable", "category": "flask"})
 	roles := doc["roles"].(map[string]any)
@@ -132,6 +136,7 @@ func TestPrepRulesUnreadableItemsAreFineWhenNotRequired(t *testing.T) {
 
 // The longest temporary enchant id the gear reader can return is accepted.
 func TestPrepRulesLongestReadableTempEnchantID(t *testing.T) {
+	t.Parallel()
 	doc := syntheticPrep()
 	doc["catalogue"].([]any)[3].(map[string]any)["tempEnchantIds"] = []any{999999}
 	roles := doc["roles"].(map[string]any)
@@ -143,6 +148,7 @@ func TestPrepRulesLongestReadableTempEnchantID(t *testing.T) {
 
 // A lookup's card is the caller's own: editing it changes no later lookup.
 func TestPrepCardForReturnsADetachedCard(t *testing.T) {
+	t.Parallel()
 	c := load(t, writePrep(t, syntheticPrep()))
 	for _, key := range [][3]string{{"WARRIOR.fury", "WARRIOR", "tank"}, {"WARRIOR.arms", "", "dps"}} {
 		card, ok := c.PrepCardFor(key[0], key[1], key[2])
@@ -163,6 +169,7 @@ func TestPrepCardForReturnsADetachedCard(t *testing.T) {
 }
 
 func TestPrepRulesLoaderRefusals(t *testing.T) {
+	t.Parallel()
 	item := func(d map[string]any, i int) map[string]any { return d["catalogue"].([]any)[i].(map[string]any) }
 	melee := func(d map[string]any) map[string]any { return d["roles"].(map[string]any)["melee"].(map[string]any) }
 	noAura := func(d map[string]any, id int, category string) {

@@ -75,6 +75,7 @@ func corrupt(v reflect.Value) {
 }
 
 func TestLookupCopies(t *testing.T) {
+	t.Parallel()
 	c := ownershipConfig(t)
 	expected := ownershipConfig(t)
 	p, _ := expected.Profile("WARRIOR.arms")
@@ -95,6 +96,7 @@ func TestLookupCopies(t *testing.T) {
 }
 
 func TestLoadViewCopies(t *testing.T) {
+	t.Parallel()
 	c := ownershipConfig(t)
 	expected := ownershipConfig(t)
 	p, _ := expected.Profile("WARRIOR.arms")
@@ -112,6 +114,7 @@ func TestLoadViewCopies(t *testing.T) {
 }
 
 func TestSnapshotCopies(t *testing.T) {
+	t.Parallel()
 	c := ownershipConfig(t)
 	getter, ok := any(c).(interface{ Snapshot() cfg.Config })
 	if !ok {

@@ -24,6 +24,7 @@ func foreverFiles(t *testing.T) fstest.MapFS {
 	return files
 }
 func TestForeverLoadAndMissing(t *testing.T) {
+	t.Parallel()
 	files := foreverFiles(t)
 	c, err := cfg.LoadFS(files)
 	if err != nil {
@@ -46,6 +47,7 @@ func TestForeverLoadAndMissing(t *testing.T) {
 	}
 }
 func TestForeverMalformedNamed(t *testing.T) {
+	t.Parallel()
 	files := foreverFiles(t)
 	files["baseline-forever.json"].Data = []byte(`{"schema":1,"surprise":true}`)
 	got, err := cfg.LoadFS(files)
@@ -63,6 +65,7 @@ func (f foreverDenied) Open(name string) (fs.File, error) {
 	return f.FS.Open(name)
 }
 func TestForeverSchemaRefusals(t *testing.T) {
+	t.Parallel()
 	tests := map[string]func(map[string]any){
 		"unknown root":       func(v map[string]any) { v["extra"] = 1 },
 		"unknown source":     func(v map[string]any) { v["source"].(map[string]any)["extra"] = 1 },
@@ -111,6 +114,7 @@ func TestForeverSchemaRefusals(t *testing.T) {
 	}
 }
 func TestForeverConfiguredPolicy(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name, policy string
 		bad          bool
@@ -149,6 +153,7 @@ func TestForeverConfiguredPolicy(t *testing.T) {
 	}
 }
 func TestForeverLookupOwnershipAndRawExport(t *testing.T) {
+	t.Parallel()
 	files := foreverFiles(t)
 	var v map[string]any
 	json.Unmarshal(files["baseline-forever.json"].Data, &v)
@@ -207,6 +212,7 @@ func TestForeverLookupOwnershipAndRawExport(t *testing.T) {
 	}
 }
 func TestForeverReadErrorIsNotMissing(t *testing.T) {
+	t.Parallel()
 	got, err := cfg.LoadFS(foreverDenied{mapConfig(t)})
 	if got != nil || !errors.Is(err, fs.ErrPermission) || !errors.Is(err, cfg.ErrForeverBaseline) {
 		t.Fatalf("read error hidden: %v", err)
