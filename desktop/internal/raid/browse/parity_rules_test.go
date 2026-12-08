@@ -51,7 +51,7 @@ func TestFriendlyTargetsNeverDamageDone(t *testing.T) {
 		mt.At(11700).Src(target).Dst(alia).Damage(50, -1).Landed().Build(),
 		mt.At(11800).Src(target).Dst(pet).Damage(4, -1).Landed().Build(),
 	}
-	in := Input{Result: result.Input{Kind: model.RunRaid, ConfigVersion: "synthetic", InstanceName: "Practice Hall", InstanceID: model.Some(99), Roster: []model.Actor{alia, bram}, Fights: []model.Fight{f}}, Engine: "test-engine", AdvancedLogging: true, DeathWindowMs: 10000}
+	in := Input{Config: activityConfig(t), Result: result.Input{Kind: model.RunRaid, ConfigVersion: "synthetic", InstanceName: "Practice Hall", InstanceID: model.Some(99), Roster: []model.Actor{alia, bram}, Fights: []model.Fight{f}}, Engine: "test-engine", AdvancedLogging: true, DeathWindowMs: 10000}
 	b, slice := parsedFight(t, in)
 	rows := rowsByPlayer(t, slice)
 	// Roster order is by name: Alia-Stone = 0, Bram-Oak = 1.
@@ -109,7 +109,7 @@ func killInput(t *testing.T, death int64, success int64) (Input, model.Actor) {
 		mt.At(death+6).Src(boss).Dst(p).Damage(40, -1).Landed().Build(),
 		mt.At(21500).Dst(p).Died(0).Build(),
 	}
-	in := Input{Result: result.Input{Kind: model.RunRaid, ConfigVersion: "synthetic", InstanceName: "Practice Hall", InstanceID: model.Some(99), Roster: []model.Actor{p}, Fights: []model.Fight{f}}, Engine: "test-engine", AdvancedLogging: true, DeathWindowMs: 10000}
+	in := Input{Config: activityConfig(t), Result: result.Input{Kind: model.RunRaid, ConfigVersion: "synthetic", InstanceName: "Practice Hall", InstanceID: model.Some(99), Roster: []model.Actor{p}, Fights: []model.Fight{f}}, Engine: "test-engine", AdvancedLogging: true, DeathWindowMs: 10000}
 	in.Result.Deaths = []model.Death{{Player: p, FightID: f.ID, TimeMs: 21500, Cause: model.CauseUnresolved, OwnerKind: model.OwnerUndecided, Confidence: "low"}}
 	return in, p
 }
@@ -258,7 +258,7 @@ func TestGythRendSplitAtGythDeathLine(t *testing.T) {
 	if got := FightTimeMs(f); got == nil || *got != 30020 {
 		t.Fatalf("fight time must end at the last configured boss's death line, got %v", got)
 	}
-	in := Input{Result: result.Input{Kind: model.RunRaid, ConfigVersion: "synthetic", InstanceName: "Practice Hall", InstanceID: model.Some(99), Roster: f.Players, Fights: []model.Fight{f}}, Engine: "test-engine", AdvancedLogging: true, DeathWindowMs: 10000}
+	in := Input{Config: activityConfig(t), Result: result.Input{Kind: model.RunRaid, ConfigVersion: "synthetic", InstanceName: "Practice Hall", InstanceID: model.Some(99), Roster: f.Players, Fights: []model.Fight{f}}, Engine: "test-engine", AdvancedLogging: true, DeathWindowMs: 10000}
 	_, slice := parsedFight(t, in)
 	if row := rowsByPlayer(t, slice)[float64(0)]; row["damage"] != float64(373) {
 		t.Fatalf("fight slice must equal the two views: %v", row["damage"])
