@@ -65,6 +65,72 @@ follow `result.SpecsReaderReady` (on from 1.9.4) in the same way.
   known zero duration is zero. Missing timing configuration refuses the pack rather
   than guessing. The unowned-pet aggregate is not a participant and stays null.
 
+## Counting rules
+
+`rules.go` holds the counting rules in one place:
+
+- Friendly or enemy is the unit's side, decided once per unit per fight in one
+  place (`friendlySide`), never from "credits a row" and never from the
+  pet/guardian type bits alone. Friendly: a fight player (the night roster in
+  a raid night); a `Pet-` GUID (always a player's pet: its owner is the
+  run-wide one, even with no ownership evidence or a neutral or hostile
+  sighting in the fight); a `Creature-`/`Vehicle-` pet or guardian, never one
+  of the fight's boss units (a boss with owner evidence, e.g. a possession
+  phase, stays an enemy unless its flags make it friendly), whose owner
+  resolves to a fight player from that fight's own ownership evidence
+  (advanced-log owner > the unit's owner field > a summon, chains included,
+  cycles stop), not the run-wide owner map, so a creature mind-controlled in an
+  earlier fight is an enemy in later ones; or a unit carrying
+  `REACTION_FRIENDLY` (0x10) on every event that targets or is sourced by it
+  in the fight (e.g. an escort; as in the auras rule, one hostile or zero-flag
+  event keeps it an enemy for the whole fight). Everything else is an enemy,
+  including a pet or guardian the type bits list as unowned: player hits on it
+  are Damage Done, its hits on players are Damage Taken, and it is an enemy
+  row. Enemy rows use the same decision. The shield caster of a
+  `SPELL_ABSORBED` line is a source like any other here (its flags and owner
+  field count the same way), so a unit seen only as an absorb caster has a
+  side too.
+- Credit asks the same decision first. A friendly unit is credited to its
+  player row; for a `Creature-`/`Vehicle-` unit, the owner the side decision
+  resolved from that fight's evidence (so a creature charmed by one player
+  earlier and by another now is credited to the second), else its run-wide
+  owner (a unit friendly by its flags alone); for a `Pet-` GUID, its run-wide
+  owner (nobody when that owner is not a player of the fight); or, for an
+  unowned pet or guardian or an owner-less `Pet-` GUID, the unknown-owner pet
+  row. An enemy is credited to nobody, for damage
+  and healing alike (a side-switching creature, a hostile guardian, a
+  run-wide-owned creature hostile in this fight): it only has its enemy row.
+- Damage Done never counts damage to a friendly target: self-hits and hits on
+  own pets, other players or escorts are left out.
+- Damage Taken counts damage from non-friendly sources only; environmental
+  damage (no source) counts. The single decision point is
+  `friendlyFireTaken`: flipping it to true counts friendly fire once in the
+  victim's Damage Taken (never in Damage Done).
+- On a kill, every total (players, raid series, enemy rows) stops at the boss
+  death line: the last boss of a configured multi-boss encounter
+  (`segments.json`), else the last first-death of the fight's boss units. A
+  death line just after ENCOUNTER_END still counts the rows before it. The
+  retained tail after it keeps feeding deaths and `spanMs`. Wipes, trash and
+  kills without a retained death line count the whole retained fight.
+- `FightTimeMs` is the fight time under these rules (start to death line on a
+  kill, else the logged duration). The wire `durationMs` stays the encounter's:
+  the site binds packs to the night file by it.
+- Optional summary field `fightTimeMs` (format 2 only): `FightTimeMs` on a kill
+  whose totals stop at a death line; omitted on wipes, trash and kills without
+  a retained death line (their fight time is `durationMs`). Per-second values
+  use it when present. It is emitted only with `Input.IncludeFightTime`, a
+  reader-readiness gate that production leaves off until the site's strict
+  reader accepts the key (the pinned site schema refuses unknown summary keys;
+  `TestFightTimeSiteReaderGate`). Gate off, packs are byte-identical.
+- `Segments` returns a fight's views with the same totals: one per boss of a
+  configured multi-boss encounter, split at each boss's death line by log
+  order (encounter 3063: Gyth, then Rend), else the whole fight. The fight list
+  keeps one fight.
+- `TestRaidReferenceParity` (desktop) compares these rules with a reference
+  report on a private log (damage done, healing and damage taken per player). It skips unless `RELAX_PARITY_LOG` and
+  `RELAX_PARITY_EXPECTED` name the log and the reference table; neither is in
+  the repository.
+
 ## Shield absorbs (opt-in, format 2)
 
 `Input.IncludeAbsorbs` (default false, ignored for format 1) adds shield-absorb
@@ -87,6 +153,9 @@ storage paths built from it.
   as heals do (with the gate on, an absorb alone can open that row).
 - A caster outside the fight's rows (an NPC, an outsider) adds to the fight's
   `unattributedAbsorbs` total.
+- On a kill, absorbs stop at the boss death line like every other total
+  (Counting rules): a `SPELL_ABSORBED` line after it is dropped, not credited,
+  not unattributed and not counted in `skippedAbsorbs`.
 - `SWING_MISSED`/`SPELL_MISSED` with miss type `ABSORB` are the target's view
   of the same shield and carry no caster; they are never credited.
 - A `SPELL_ABSORBED` line outside the usable fight clock (before the fight
