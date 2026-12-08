@@ -261,7 +261,7 @@ class RunnerTests(unittest.TestCase):
         self.t.write(path, json.dumps(dict(spec, limit=300)))
         self.assertEqual(runner.load_modules(self.t.root)["a"]["limit"], 300)
 
-    def test_module_limit_validation_and_cfg_only_override(self):
+    def test_module_limit_validation_and_declared_overrides(self):
         runner = runner_module()
         self.t.module("a", "lib/a/")
         path = "test/raid/a/module.json"
@@ -276,7 +276,7 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(runner.load_modules(self.t.root)["a"]["limit"], 60)
         root = os.path.dirname(os.path.dirname(RUNNER))
         modules = runner.load_modules(root)
-        self.assertEqual({name: s["limit"] for name, s in modules.items() if "limit" in s}, {"cfg": 60})
+        self.assertEqual({name: s["limit"] for name, s in modules.items() if "limit" in s}, {"cfg": 60, "score": 90})
 
     def test_failing_module_fails(self):
         self.t.write("lib/f/x.py", "VALUE = 2\n")

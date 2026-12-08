@@ -1,5 +1,6 @@
 {
   "kind": "go",
+  "limit": 90,
   "source": "desktop/internal/raid/score/",
   "test": ["go", "-C", "desktop", "test", "-race", "-count=1", "./internal/raid/score/..."],
   "depends": ["model", "cfg", "logfmt", "fights"],
