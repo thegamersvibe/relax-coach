@@ -24,10 +24,15 @@ var raidBrowseExtras browse.Registry
 func init() { registerRaidBrowseExtras() }
 
 // registerRaidBrowseExtras registers the release's pack extras on an empty
-// registry. Register refuses only a nil, unknown or repeated kind, so a failure
-// here is a programming error and stops the app at start.
+// registry. The auras writer reads the embedded lists, which the raidrules
+// tests load, and Register refuses only a nil, unknown or repeated kind, so a
+// failure here is a programming error and stops the app at start.
 func registerRaidBrowseExtras() {
-	for _, x := range []browse.Extra{browse.GearExtra{Enchants: raidEnchantRules}, browse.Positions{}, browse.Auras{}} {
+	auras, err := raidAuras()
+	if err != nil {
+		panic(err)
+	}
+	for _, x := range []browse.Extra{browse.GearExtra{Enchants: raidEnchantRules}, browse.Positions{}, auras} {
 		if err := raidBrowseExtras.Register(x); err != nil {
 			panic(err)
 		}

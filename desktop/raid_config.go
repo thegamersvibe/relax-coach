@@ -18,3 +18,7 @@ func raidEnchantRules() cfg.EnchantRules {
 	}
 	return c.EnchantRules()
 }
+
+// The auras lane's writer is built from the embedded consumable and raid-buff
+// lists (display only; nothing in prep or scoring reads them).
+var raidAuras = raidrules.Auras
