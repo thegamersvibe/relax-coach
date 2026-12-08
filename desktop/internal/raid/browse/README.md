@@ -118,12 +118,20 @@ follow `result.SpecsReaderReady` (on from 1.9.4) in the same way.
   damage (no source) counts. The single decision point is
   `friendlyFireTaken`: flipping it to true counts friendly fire once in the
   victim's Damage Taken (never in Damage Done).
-- On a kill, every total (players, raid series, enemy rows) stops at the boss
+- On a kill, damage done, damage taken and the enemy rows stop at the boss
   death line: the last boss of a configured multi-boss encounter
   (`segments.json`), else the last first-death of the fight's boss units. A
   death line just after ENCOUNTER_END still counts the rows before it. The
   retained tail after it keeps feeding deaths and `spanMs`. Wipes, trash and
-  kills without a retained death line count the whole retained fight.
+  kills without a retained death line count the whole retained fight's damage.
+- Healing and absorbs stop when combat ends (scoring 1.7.0), not at a boss
+  death: every heal or absorb row up to `score.HealingCreditEndMs` counts (a
+  boss fight's ENCOUNTER_END line, else the fight's own end; trash at its own
+  end), a row exactly at it included, a later one not. So a kill keeps the
+  healing between the boss death line and ENCOUNTER_END, a multi-boss
+  encounter keeps the healing after its first boss dies, and the 2.5 s tail
+  after ENCOUNTER_END credits no healing on any fight. The score uses the
+  same function, so the pack and the score agree.
 - `FightTimeMs` is the fight time under these rules (start to death line on a
   kill, else the logged duration). The wire `durationMs` stays the encounter's:
   the site binds packs to the night file by it.
@@ -136,8 +144,9 @@ follow `result.SpecsReaderReady` (on from 1.9.4) in the same way.
   `TestFightTimeSiteReaderGate`). Gate off, packs are byte-identical.
 - `Segments` returns a fight's views with the same totals: one per boss of a
   configured multi-boss encounter, split at each boss's death line by log
-  order (encounter 3063: Gyth, then Rend), else the whole fight. The fight list
-  keeps one fight.
+  order (encounter 3063: Gyth, then Rend), else the whole fight. Healing
+  logged after the last death line, up to the end of combat, goes to the last
+  view. The fight list keeps one fight.
 - `TestRaidReferenceParity` (desktop) compares these rules with a reference
   report on a private log (damage done, healing and damage taken per player). It skips unless `RELAX_PARITY_LOG` and
   `RELAX_PARITY_EXPECTED` name the log and the reference table; neither is in
@@ -165,9 +174,9 @@ storage paths built from it.
   as heals do (with the gate on, an absorb alone can open that row).
 - A caster outside the fight's rows (an NPC, an outsider) adds to the fight's
   `unattributedAbsorbs` total.
-- On a kill, absorbs stop at the boss death line like every other total
-  (Counting rules): a `SPELL_ABSORBED` line after it is dropped, not credited,
-  not unattributed and not counted in `skippedAbsorbs`.
+- Absorbs stop when combat ends, like healing (Counting rules): a
+  `SPELL_ABSORBED` line after `score.HealingCreditEndMs` is dropped, not
+  credited, not unattributed and not counted in `skippedAbsorbs`.
 - `SWING_MISSED`/`SPELL_MISSED` with miss type `ABSORB` are the target's view
   of the same shield and carry no caster; they are never credited.
 - A `SPELL_ABSORBED` line outside the usable fight clock (before the fight
