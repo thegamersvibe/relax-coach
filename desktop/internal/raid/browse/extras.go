@@ -81,6 +81,18 @@ func (r *Registry) Register(extra Extra) error {
 
 // Encode defaults to format 2; explicit format 1 does not call extensions. Adding extras leaves base browse/fight JSON
 // and gzip bytes unchanged; an empty registry emits an empty extras list.
+// Kinds returns the registered kinds, sorted. It only reads the registry.
+func (r *Registry) Kinds() []string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	kinds := make([]string, 0, len(r.writers))
+	for kind := range r.writers {
+		kinds = append(kinds, kind)
+	}
+	sort.Strings(kinds)
+	return kinds
+}
+
 func (r *Registry) Encode(in Input) (Pack, error) {
 	r.mu.RLock()
 	extras := make([]registeredExtra, 0, len(r.writers))

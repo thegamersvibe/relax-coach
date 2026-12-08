@@ -64,6 +64,12 @@ The site reader must ship first, accepting absence for existing stored format-2
 packs. Format 1 must continue to reject the new fields. Existing browse player
 `spec` (single consensus or null) remains for compatibility.
 
+That rule covers the two spec fields above only. The coverage keys are a
+separate switch (`browse.Input.IncludeCoverageDetail`, set from
+`result.CoverageDetailReady`) and are written in both formats: a night player
+in a format-1 or format-2 `browse.json.gz` may carry `excludedParts` and
+`unrankedReason`. Browse fight parts carry neither.
+
 The writer is implemented behind explicit `browse.Input.IncludeSpecs`, default
 false, and the format-2 seam shared by Encode and Registry.Encode. From 1.9.4
 every production night and pack writer sets it from `result.SpecsReaderReady`.

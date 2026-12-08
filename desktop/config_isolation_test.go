@@ -19,6 +19,8 @@ import (
 var isolatedConfigDir string
 
 func TestMain(m *testing.M) {
+	// Read before any test can register or reset a lane (raid_pack_extras_test.go).
+	raidExtrasAtStart = raidBrowseExtras.Kinds()
 	os.Exit(runIsolatedConfig(m))
 }
 
