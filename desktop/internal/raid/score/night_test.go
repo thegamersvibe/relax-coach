@@ -20,7 +20,7 @@ func TestCorrectedCoverageTable(t *testing.T) {
 		label         string
 		roles         []string
 		with, without int
-	}{{"Two or more DPS", []string{"dps", "dps"}, 88, 82}, {"Two or more healers", []string{"healer", "healer"}, 87, 80}, {"Lone healer", []string{"healer"}, 40, 33}, {"Two or more tanks", []string{"tank", "tank"}, 71, 63}, {"Lone tank", []string{"tank"}, 31, 23}}
+	}{{"Two or more DPS", []string{"dps", "dps"}, 87, 82}, {"Two or more healers", []string{"healer", "healer"}, 86, 80}, {"Lone healer", []string{"healer"}, 39, 33}, {"Two or more tanks", []string{"tank", "tank"}, 70, 63}, {"Lone tank", []string{"tank"}, 30, 23}}
 	raw, err := os.ReadFile("../../../../docs/raid/NIGHT-FILE.md")
 	if err != nil {
 		t.Fatal(err)
@@ -81,7 +81,7 @@ func TestRanksAndThresholds(t *testing.T) {
 	for i, a := range f.Players {
 		n := playerScore(t, ns, a)
 		if i < 2 {
-			if n.Coverage != 53 || !n.Tenths.Present || n.Rank.Present {
+			if n.Coverage != 52 || !n.Tenths.Present || n.Rank.Present {
 				t.Fatalf("provisional tank %+v", n)
 			}
 		} else {
@@ -109,7 +109,7 @@ func TestRanksAndThresholds(t *testing.T) {
 	}
 	c = config(t)
 	c.Scoring.MeasureWeights["utility"] = map[string]float64{"future": 100}
-	c.Scoring.Confidence.MinCoverage = .535
+	c.Scoring.Confidence.MinCoverage = .525
 	ns = score.Score([]model.Fight{f}, nil, reports, c)
 	if !playerScore(t, ns, f.Players[0]).Rank.Present {
 		t.Fatal("normal boundary excluded")

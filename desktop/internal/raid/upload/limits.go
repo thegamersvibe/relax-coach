@@ -24,6 +24,7 @@ type byteLimits struct {
 	Response int   `json:"responseBytes"`
 	Reader   int   `json:"readerBytes"`
 	Line     int   `json:"lineCapacity"`
+	Baseline int   `json:"baselineBytes"`
 }
 
 var (
@@ -47,7 +48,7 @@ func parseByteLimits(data []byte) (byteLimits, error) {
 	if d.Decode(&extra) != io.EOF {
 		return v, errors.New("Invalid embedded upload byte limits.")
 	}
-	for _, n := range []int64{v.Part, v.Raw, int64(v.Member), int64(v.Night), int64(v.NightRaw), v.Queue, int64(v.Response), int64(v.Reader), int64(v.Line)} {
+	for _, n := range []int64{v.Part, v.Raw, int64(v.Member), int64(v.Night), int64(v.NightRaw), v.Queue, int64(v.Response), int64(v.Reader), int64(v.Line), int64(v.Baseline)} {
 		if n <= 0 {
 			return v, errors.New("Invalid embedded upload byte limits.")
 		}

@@ -1,0 +1,5 @@
+{
+  "categories": ["flask", "elixir", "food", "potion", "weapon_treatment", "reagent", "scroll", "other"],
+  "otherOnlySpellIds": [25804, 25037, 460332, 17038],
+  "source": "Owner ruling: alcohol is other buffs, never required; candidate identities remain unticked."
+}

@@ -215,7 +215,7 @@ func diff(path string, a, b reflect.Value) string {
 
 // TestMain fails the package when any replayed Build disagreed with Stream.
 func TestMain(m *testing.M) {
-	code := m.Run()
+	code := runIsolatedConfig(m)
 	checked, failures := replayParity()
 	for i, f := range failures {
 		if i < 12 {

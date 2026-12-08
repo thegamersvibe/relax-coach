@@ -138,9 +138,14 @@ For each row of kind `damage` or `heal`:
   damage taken: credit(dst) of every damage row; healing: credit(src) of every
   heal row.
 
-These equal the fight slice's per-player `damage`, `healing` and
-`damageTaken` (and its null-player row) exactly. `browse/events_test.go`
-proves it on a synthetic fight segmented by the real engine.
+Note: this raw sum is not the fight slice's per-player `damage`, `healing`
+and `damageTaken`. The slice also applies the engine's counting rules
+(`browse/README.md`, "Counting rules"): friendly fire is left out, a kill
+stops at the boss death line, and a unit that is an enemy in the fight credits
+nobody. To reproduce the slice, a reader needs each unit's side in the fight,
+which the part does not carry (issue #109). `browse/events_test.go` sums a
+synthetic fight that way, taking each unit's side from the engine, and gets
+the slice exactly.
 
 ## Caps
 

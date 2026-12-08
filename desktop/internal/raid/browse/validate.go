@@ -15,6 +15,39 @@ func validatePositionCounts(pets, bosses, enemies, deaths, steps, points int) er
 	return validateWire("positionsLimits", object{"pets": pets, "bosses": bosses, "enemies": enemies, "deaths": deaths, "steps": steps, "points": points})
 }
 
+// Count the actual output, including derived coverage, before publishing it.
+func validateAuraCounts(spells, players, enemies, consumables, raidBuffs []any) error {
+	playerAuras, enemyAuras, auraIntervals, totalAuras, totalIntervals, missing := 0, 0, 0, 0, 0, 0
+	for _, row := range players {
+		count := len(row.(object)["auras"].([]any))
+		if count > len(spells) {
+			return schemaError("auras.playerAuras", "exceeds spell table length")
+		}
+		playerAuras = max(playerAuras, count)
+	}
+	for _, row := range enemies {
+		enemyAuras = max(enemyAuras, len(row.(object)["auras"].([]any)))
+	}
+	// Count final stored pairs after union and clipping. Legacy null detail
+	// contributes no rendered bars.
+	for _, group := range [][]any{players, enemies} {
+		for _, row := range group {
+			totalAuras += len(row.(object)["auras"].([]any))
+			for _, aura := range row.(object)["auras"].([]any) {
+				if intervals, ok := aura.(object)["intervals"].([]any); ok {
+					auraIntervals = max(auraIntervals, len(intervals)/2)
+					totalIntervals += len(intervals) / 2
+				}
+			}
+		}
+	}
+	for _, row := range raidBuffs {
+		missing = max(missing, len(row.(object)["missing"].([]any)))
+	}
+	return validateWire("aurasLimits", object{"spells": len(spells), "players": len(players), "enemies": len(enemies),
+		"playerAuras": playerAuras, "enemyAuras": enemyAuras, "auraIntervals": auraIntervals, "totalAuras": totalAuras, "totalIntervals": totalIntervals, "consumables": len(consumables), "raidBuffs": len(raidBuffs), "missing": missing})
+}
+
 func validText(s string) bool {
 	if !utf8.ValidString(s) || s == "" {
 		return false
@@ -115,6 +148,20 @@ func validateInput(in Input, doc document) error {
 		for _, e := range f.Events {
 			if err := schemaNumber("event.timeMs", e.TimeMs, -maxSafe, maxSafe); err != nil {
 				return err
+			}
+			if e.Kind == model.Absorb && in.IncludeAbsorbs && in.FormatVersion != 1 {
+				// Gated absorbs feed per-caster and unattributed sums, so they
+				// share the guard, clamped to zero exactly as they are credited.
+				// A line without a logged amount is skipped and adds nothing.
+				n := int64(0)
+				if e.Amount.Present {
+					n = max(int64(0), e.Amount.V)
+				}
+				if err := schemaNumber("event.amount", n, 0, maxSafe-total); err != nil {
+					return err
+				}
+				total += n
+				continue
 			}
 			if e.Kind != model.Damage && e.Kind != model.Heal {
 				continue

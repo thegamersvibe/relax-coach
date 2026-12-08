@@ -24,12 +24,12 @@ func summonInput(t *testing.T, events []model.Event) (Input, cfg.Config) {
 	es := append([]model.Event{start}, events...)
 	es = append(es, end)
 	p := c.Scoring.Fights
-	r, err := fights.Build(es, fights.Params{PullGapMs: p.PullGapMs, TailMs: p.TailMs, ReentryGapMs: p.ReentryGapMs, LowConfidenceFightMs: c.Scoring.Confidence.LowConfidenceFightMs, TankMinBossSwingShare: p.TankMinBossSwingShare, TankMinTopRatio: p.TankMinTopRatio, HealerRequiresNotTank: p.HealerRequiresNotTank, HealerMinHealingDamageRatio: p.HealerMinHealingDamageRatio, HealerStrictlyGreater: p.HealerStrictlyGreater, BossUnitSelection: p.BossUnitSelection, InstanceKind: c.InstanceKind, DetailsFor: func(model.Fight) bool { return true }})
+	r, err := fights.Build(es, fights.Params{PullGapMs: p.PullGapMs, TailMs: p.TailMs, ReentryGapMs: p.ReentryGapMs, LowConfidenceFightMs: c.Scoring.Confidence.LowConfidenceFightMs, TankMinMeleeDamageShare: p.TankMinMeleeDamageShare, TankMinBossSwingShare: p.TankMinBossSwingShare, TankMinTopRatio: p.TankMinTopRatio, TankCapableClasses: c.TankCapableClasses(), HealerRequiresNotTank: p.HealerRequiresNotTank, HealerMinHealingDamageRatio: p.HealerMinHealingDamageRatio, HealerStrictlyGreater: p.HealerStrictlyGreater, BossUnitSelection: p.BossUnitSelection, InstanceKind: c.InstanceKind, ClassSpell: c.ClassSpellLookup(), DetailsFor: func(model.Fight) bool { return true }})
 	if err != nil || len(r.Runs) != 1 || len(r.Runs[0].Fights) != 1 {
 		t.Fatalf("synthetic segmentation: %v", err)
 	}
 	run := r.Runs[0]
-	in := Input{Result: result.Input{Kind: run.Kind, ConfigVersion: c.Scoring.Version, InstanceID: model.Some(run.InstanceID), Fights: run.Fights, Roster: run.Roster}, Engine: "test-engine", DeathWindowMs: c.Scoring.Death.WindowMs}
+	in := Input{Config: c.Snapshot(), Result: result.Input{Kind: run.Kind, ConfigVersion: c.Scoring.Version, InstanceID: model.Some(run.InstanceID), Fights: run.Fights, Roster: run.Roster}, Engine: "test-engine", DeathWindowMs: c.Scoring.Death.WindowMs}
 	return in, *c
 }
 
@@ -90,8 +90,13 @@ func TestSummonPlayerChain(t *testing.T) {
 	}
 }
 
+// An unowned pet or guardian (type bits, no player owner) stays in Unowned.
+// Its credit follows its side (rules.go friendlySide): a Pet- GUID, or a
+// creature with 0x10 on every event, is friendly and keeps the null
+// (unknown-owner) row; a creature whose flags lack 0x10 (here no reaction bits
+// at all) is an enemy in the fight, credited to nobody, with an enemy row.
 func TestSummonUnknownPets(t *testing.T) {
-	for _, flag := range []uint32{0, 0x1000, 0x2000} {
+	for _, flag := range []uint32{0, 0x1010, 0x2010, 0x1000, 0x2000} {
 		p := mt.Player("Sample-One")
 		p.Flags = 1
 		pet := mt.Creature("Practice Unknown Guardian", 43)
@@ -100,6 +105,7 @@ func TestSummonUnknownPets(t *testing.T) {
 			pet = mt.Pet("Practice Unknown Pet", p)
 			pet.OwnerID = ""
 		}
+		friendly := flag == 0 || flag&0x10 != 0
 		enemy := mt.Creature("Practice Enemy", 45)
 		in, _ := summonInput(t, []model.Event{
 			mt.At(11000).Src(p).Dst(enemy).Damage(100, -1).Build(),
@@ -110,8 +116,11 @@ func TestSummonUnknownPets(t *testing.T) {
 		}
 		_, slice := parsedFight(t, in)
 		rows := slice["players"].([]any)
-		if len(rows) != 2 || rows[1].(map[string]any)["player"] != nil || rows[1].(map[string]any)["damage"] != float64(17) {
+		if friendly && (len(rows) != 2 || rows[1].(map[string]any)["player"] != nil || rows[1].(map[string]any)["damage"] != float64(17)) {
 			t.Fatalf("unknown pet has no null row: flags=%x rows=%v", flag, rows)
+		}
+		if !friendly && (len(rows) != 1 || rows[0].(map[string]any)["damage"] != float64(100) || enemyRow(t, slice, pet.Name)["damageDone"] != float64(17)) {
+			t.Fatalf("enemy-side unowned creature credited or not an enemy row: flags=%x rows=%v enemies=%v", flag, rows, slice["enemies"])
 		}
 	}
 }
@@ -125,6 +134,7 @@ func TestSummonNPCBossDeathSource(t *testing.T) {
 	opening.InfoUnit, opening.HPMax = boss.ID, model.Some(10000)
 	in, c := summonInput(t, []model.Event{
 		summon(11000, mount, boss), opening,
+		{TimeMs: 12001, Kind: model.CastSuccess, Src: tank, SpellID: 20569}, // a warrior: the boss melee share decides
 		mt.At(13000).Src(boss).Dst(tank).Damage(10, -1).Landed().Build(),
 		mt.At(14000).Src(victim).Dst(boss).Damage(10, -1).Build(),
 		mt.At(15000).Src(other).Dst(boss).Damage(10, -1).Build(),

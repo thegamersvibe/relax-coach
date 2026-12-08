@@ -1,0 +1,96 @@
+{
+  "schema": 1,
+  "version": "2026-12-01.1",
+  "date": "2026-12-01",
+  "build": "1.15.8.65000",
+  "source": {
+    "name": "Forever Logs",
+    "url": "https://foreverlogs.gg/statistics",
+    "fetchedUtc": "2026-12-01",
+    "how": "Synthetic shared fixture: invented numbers, nothing downloaded",
+    "filters": {
+      "phase": 3,
+      "phaseName": "Synthetic Phase",
+      "location": "Training Grounds",
+      "difficulty": "all",
+      "bracket": "all",
+      "damageMode": "standard"
+    },
+    "terms": "Synthetic data only",
+    "unknown": [
+      "Synthetic note: no real values"
+    ]
+  },
+  "bosses": [
+    {
+      "bossId": 42,
+      "name": "Training Colossus",
+      "kills": 31,
+      "encounterId": 3062
+    },
+    {
+      "bossId": 43,
+      "name": "Split Target",
+      "kills": 12,
+      "encounterId": 3063
+    },
+    {
+      "bossId": 44,
+      "name": "Unmapped Target",
+      "kills": 0,
+      "encounterId": null
+    }
+  ],
+  "cells": [
+    {
+      "bossId": 42,
+      "metric": "dps",
+      "class": "WARRIOR",
+      "spec": "Fury",
+      "profile": "WARRIOR.fury",
+      "median": 812.5,
+      "p75": 1004.25,
+      "entries": 37
+    },
+    {
+      "bossId": 42,
+      "metric": "hps",
+      "class": "PRIEST",
+      "spec": "Holy",
+      "profile": "PRIEST.holy",
+      "median": 455,
+      "p75": 530.75,
+      "entries": 18
+    },
+    {
+      "bossId": 42,
+      "metric": "dps",
+      "class": "PALADIN",
+      "spec": "Justicar",
+      "profile": null,
+      "median": 610,
+      "p75": 690,
+      "entries": 9
+    },
+    {
+      "bossId": 43,
+      "metric": "dps",
+      "class": "WARRIOR",
+      "spec": "Fury",
+      "profile": "WARRIOR.fury",
+      "median": 720,
+      "p75": 720,
+      "entries": 4
+    },
+    {
+      "bossId": 43,
+      "metric": "hps",
+      "class": "PRIEST",
+      "spec": "Holy",
+      "profile": "PRIEST.holy",
+      "median": 0,
+      "p75": 0,
+      "entries": 0
+    }
+  ]
+}

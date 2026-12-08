@@ -27,7 +27,7 @@ func TestPartialBossWithoutEndIsExcludedFromNightID(t *testing.T) {
 	p := c.Scoring.Fights
 	member := mt.Player("InventedMember-Example")
 	member.Flags = 0x514
-	built, err := fights.Build([]model.Event{start, {TimeMs: 1001, Kind: model.CastSuccess, Src: member}, end, cut, {TimeMs: 121001, Kind: model.CastSuccess, Src: member}}, fights.Params{PullGapMs: p.PullGapMs, TailMs: p.TailMs, LowConfidenceFightMs: c.Scoring.Confidence.LowConfidenceFightMs, ReentryGapMs: p.ReentryGapMs, TankMinBossSwingShare: p.TankMinBossSwingShare, TankMinTopRatio: p.TankMinTopRatio, HealerRequiresNotTank: p.HealerRequiresNotTank, HealerMinHealingDamageRatio: p.HealerMinHealingDamageRatio, HealerStrictlyGreater: p.HealerStrictlyGreater, BossUnitSelection: p.BossUnitSelection, InstanceKind: c.InstanceKind})
+	built, err := fights.Build([]model.Event{start, {TimeMs: 1001, Kind: model.CastSuccess, Src: member}, end, cut, {TimeMs: 121001, Kind: model.CastSuccess, Src: member}}, fights.Params{PullGapMs: p.PullGapMs, TailMs: p.TailMs, LowConfidenceFightMs: c.Scoring.Confidence.LowConfidenceFightMs, ReentryGapMs: p.ReentryGapMs, TankMinMeleeDamageShare: p.TankMinMeleeDamageShare, TankMinBossSwingShare: p.TankMinBossSwingShare, TankMinTopRatio: p.TankMinTopRatio, TankCapableClasses: c.TankCapableClasses(), HealerRequiresNotTank: p.HealerRequiresNotTank, HealerMinHealingDamageRatio: p.HealerMinHealingDamageRatio, HealerStrictlyGreater: p.HealerStrictlyGreater, BossUnitSelection: p.BossUnitSelection, InstanceKind: c.InstanceKind})
 	if err != nil || len(built.Runs) != 1 || len(built.Runs[0].Fights) != 2 {
 		t.Fatalf("missing-end fixture: %v, runs=%d", err, len(built.Runs))
 	}
@@ -72,7 +72,7 @@ func TestCompleteBossFieldsPresentInGoldenAndWipeOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := fmt.Sprintf("%x", sha256.Sum256(golden)); got != "8737c1fe335ecc19af48c3a318c76f43e2830dd58d41a0a41e4558dedc4d84f9" {
+	if got := fmt.Sprintf("%x", sha256.Sum256(golden)); got != "76e3079be3c68d121322472555148d2afa5225021683e375c0a673ecf35ade81" {
 		t.Fatalf("reviewed golden bytes changed: %s", got)
 	}
 	wipe, err := result.Encode(result.Input{Kind: model.RunRaid, ConfigVersion: "1.5.0", Fights: []model.Fight{{ID: strings.Repeat("c", 64), Boss: true, EncounterID: 42, StartMs: 1000, EndMs: 61000, DurationMs: model.Some(60000), Success: model.Some(0), Players: []model.Actor{mt.Player("InventedMember-Example")}}}})

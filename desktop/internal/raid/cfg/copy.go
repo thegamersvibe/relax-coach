@@ -80,6 +80,7 @@ func (c *Config) clone() Config {
 	}
 	s.CountPenalties = maps.Clone(s.CountPenalties)
 	out.Specs.Profiles = slices.Clone(out.Specs.Profiles)
+	out.Specs.TankCapable = slices.Clone(out.Specs.TankCapable)
 	for i, p := range out.Specs.Profiles {
 		out.Specs.Profiles[i] = copyProfile(p)
 	}
@@ -116,5 +117,8 @@ func (c *Config) clone() Config {
 	out.Consumables.Categories = slices.Clone(out.Consumables.Categories)
 	out.Realms.Labels = slices.Clone(out.Realms.Labels)
 	out.Instances.Instances = slices.Clone(out.Instances.Instances)
+	out.Enchants.EnchantableSlots = slices.Clone(out.Enchants.EnchantableSlots)
+	out.Enchants.KnownEnchants = slices.Clone(out.Enchants.KnownEnchants)
+	out.PrepRules = clonePrepRules(out.PrepRules)
 	return out
 }

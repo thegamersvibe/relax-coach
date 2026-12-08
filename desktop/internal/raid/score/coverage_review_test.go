@@ -50,7 +50,7 @@ func TestStockSingleTankedBossLowersCoverage(t *testing.T) {
 		wantedReason string
 	}{
 		{"5 bosses, no prep", 5, true, false, 55, 63, false, model.ReasonLowCoverage},
-		{"5 bosses, prep", 5, true, true, 63, 71, true, ""},
+		{"5 bosses, prep", 5, true, true, 62, 70, true, ""},
 		{"8 bosses, no prep", 8, true, false, 58, 63, false, model.ReasonLowCoverage},
 		{"12 bosses, no prep", 12, true, false, 60, 63, true, ""},
 		{"control: every boss two-tank, no prep", 5, false, false, 63, 63, true, ""},

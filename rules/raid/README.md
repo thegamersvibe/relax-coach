@@ -64,7 +64,7 @@ The full exported shapes and JSON tags are in
 | Field | Type | File |
 |---|---|---|
 | `Scoring` | `Scoring` | scoring.json |
-| `Specs` | `Specs` (`Profiles []Profile`) | specs.json |
+| `Specs` | `Specs` (`Profiles []Profile`, `TankCapable []string`) | specs.json |
 | `SpecIDs` | `SpecIDs` (`Classes map[string][]SpecID`) | spec-ids.json |
 | `Support` | `Support` (`Effects []SupportEffect`) | support.json |
 | `Candidates` | `Candidates` (`Encounters []Candidate`) | encounters-candidate.json |
@@ -72,18 +72,170 @@ The full exported shapes and JSON tags are in
 | `Consumables` | `Consumables` (`Categories []string`) | consumables.json |
 | `Realms` | `RealmLabels` (`Labels []string`) | realm-labels.json |
 | `Instances` | `Instances` (`RaidGroupSizeAbove int64`, `Instances []Instance`) | instances.json |
+| `Enchants` | `Enchants` (`EnchantableSlots []string`, `KnownEnchants []KnownEnchant`) | enchants.json |
+| `PrepRules` | `PrepRules` (`Groups`, `Catalogue []PrepItem`, `DPSCards`, `Roles`, `Specs map[string]PrepCard`) | prep-rules.json |
 
 All file structs embed `Metadata { Schema int; Version, Source string }`.
+
+### Enchants (scoring 1.7.0)
+
+- `enchants.json` lists the slots whose worn item must carry a permanent
+  enchant (`enchantable_slots`; names: head, neck, shoulder, chest, legs, feet,
+  wrist, hands, back, main_hand) and a `known_enchants` list of `{id, name}`
+  for display. The key is required; the list may be empty. An id that is not
+  listed still counts as enchanted.
+  The seed names 280 enchant ids from the game client data; it lists what the
+  client contains, not what is obtainable.
+  The seed lists back, chest, wrist, hands, feet and main_hand. Head, shoulder
+  and legs are left out because almost nobody has those enchants yet; add a
+  name when its enchant becomes obtainable.
+  The off hand cannot be listed: the log does not say what kind of item is there.
+- The preparation part gains the measure `enchants`:
+  `count_start_score` minus `count_penalties.missing_prep_item` (25) per worn
+  listed slot without a permanent enchant, clamped to 0..100, from the player's
+  first gear snapshot in the fight. A temporary enchant does not count. An
+  empty slot is not required. No gear snapshot leaves the measure unmeasured.
+- Preparation weights are `stock` 25, `bag_gear` 25, `used` 25, `enchants` 25.
+- `Config.EnchantRules().Check(model.Combatant)` is the one check; the score
+  and the gear page both use it. Both read a slot's enchant field through
+  `model.GearSlot.Enchants`, which accepts only `()` or
+  `(permanent,temporary,0)` with plain decimal ids of at most six digits. Any
+  other value in a worn listed slot leaves the measure unmeasured.
+
+### Consumables at the pull (prep-rules.json)
+
+- `prep-rules.json` holds the consumables catalogue and the cards that say what
+  a role or spec must have at a boss pull. Its shape is the officer page's
+  document, so a hosted copy can later replace this file and go through the
+  same loader. Keys: `groups` (`{id, name}`: elixir stat groups, plus families
+  for `other` items such as Blasted Lands items or alcohol), `catalogue`
+  (`{itemId, name, category, auraIds?, tempEnchantIds?, groups?, retired?}`;
+  categories flask, elixir, food, weapon, potion, scroll, other), `dpsCards`
+  (`CLASS` or `CLASS.spec` -> melee, ranged or caster), `roles` (exactly
+  melee, ranged, caster, healer and tank) and `specs` (customised specs only).
+  A card is `{flask, elixir, elixirGroups, food, weaponBuff, potionShown}`;
+  `flask`, `elixir`, `food` and `weaponBuff` are `{required, only?}`.
+- The catalogue's item, aura and temporary-enchant ids, names, categories and
+  stat groups come from the game client data (build 1.60.1.71139). The shipped
+  role cards tick nothing and there are no spec cards, so the measure is
+  unmeasured for everyone until officers tick requirements.
+- The loader refuses an unknown key, category or group, a duplicate item id,
+  aura id or temporary enchant id within an item, temporary enchant ids on a
+  non-weapon item, groups on an item other than an elixir or `other` item, an
+  `only` id that is not a catalogue item of that category, an unknown spec, a
+  missing or extra role card and a malformed `dpsCards` entry.
+- The loader also refuses a ticked requirement that no pull can meet, because
+  it would cost every player: an `only` item that is retired or has no aura id
+  (for a weapon item, no temporary enchant id); a ticked flask, elixir or food
+  with no list when the catalogue has no such item that is not retired and has
+  an aura id; and a ticked group with no such elixir (a group that only
+  `other` items carry cannot be an elixir group). An unticked pick may keep
+  any list.
+- The preparation measure `used` (scored when a card ticks something): the
+  spec's own card, else the fight role's card (a dps picks melee, ranged or
+  caster from `dpsCards`, by spec, then class). Each ticked item is one
+  requirement: the flask; one elixir (from `only` when set); one elixir per
+  ticked group (an elixir in two groups covers both); food; the weapon buff.
+  `used` = `count_start_score` minus `count_penalties.missing_prep_item` (25)
+  per unmet requirement, clamped to 0..100.
+- Evidence is the player's first COMBATANT_INFO snapshot in the fight: its aura
+  list, plus any aura applied on the player from the fight's start to its
+  end. An aura applied in the events kept after the fight's end does not
+  count. A retired item never counts. An `only` list proves the buff, not the
+  item: two items that share an aura id (for example two foods giving the
+  same Well Fed) both satisfy a list that names one of them. When ticking
+  flask, list the flasks that have an aura id rather than leaving it as "any
+  flask": a flask with no aura id cannot be seen in a log, so a player on it
+  would be charged. A `tempEnchantIds` value longer than six digits is
+  refused, because the gear reader never returns one. The weapon buff reads the second value of the main hand's
+  enchant triple as its temporary enchant. That reading is **inferred**: on two
+  private logs every non-zero value matched a sharpening or weight stone the
+  player had used shortly before; no document defines the field. With no
+  `only` list any non-zero value counts (class imbues and poisons are not
+  catalogue items); an empty, unreadable or unknown-layout main hand leaves
+  the weapon requirement out.
+- Unmeasured, never 0: no card for the player (unknown role, or a dps whose
+  class and spec have no `dpsCards` entry), a card with nothing ticked, no
+  snapshot in the fight, an empty aura list (seen on players who had buffs on
+  at the pull), or no `missing_prep_item` penalty.
+- A non-empty aura list is not proven complete: on two private logs many
+  snapshots lacked buffs that were on the player at the pull (class auras,
+  shouts, procs, other players' buffs). No catalogue consumable was among them,
+  but no consumable was seen that way either. This is why the shipped cards
+  tick nothing.
+- Potions are shown only (`potionShown`); they are never required.
+- `raid-buffs.json` (1.1.0) lists class buffs only: Forever raids have no world
+  buffs, so the world rows were removed. It is display only.
 
 ### R4: fights
 
 - `Scoring.Fights.PullGapMs int64` = 10000; `TailMs int64` = 2500.
 - `Scoring.Confidence.LowConfidenceFightMs int64` = 45000;
   `ShortFightWeight float64` = 0.5 (R7 applies the weight).
-- `Scoring.Fights.TankMinBossSwingShare float64` = 0.15 and
-  `TankMinTopRatio float64` = 0.5: a tank takes **at least** 15% of the boss
-  units' landed swings (not the source-side swing stream) **and** at least half
-  as many as the top taker, so four tanks sharing a boss are all tanks.
+- Scoring 1.6.0 adds, for **raid runs only**,
+  `Scoring.Fights.TankMinMeleeDamageShare float64` = 0.20 (validated `0 < x <= 1`).
+  Dungeons, mixed-instance dungeons, unknown-kind and trash-only runs keep the
+  earlier landed-swing rule unchanged: `TankMinBossSwingShare float64` = 0.15
+  of the landed swings (boss units on bosses, non-pet creatures on trash) and
+  `TankMinTopRatio float64` = 0.5 of the top taker's count, both validated
+  `0 < x <= 1`; a boss with no landed swing on a player gives no roles. The run
+  kind is the fights layer's `Run.Kind` (one check, `raidRoleRules`), decided
+  at run end (the Stream emit uses the index pass's kind). A 5-player dungeon
+  log showed second and third tanks beside the real one under the share rule.
+  On raids a tank takes **at least** 20% of effective hostile NPC melee damage to all
+  friendly units, including pets/guardians: boss units only on bosses, all
+  hostile NPCs on trash. A friendly target is a participant, a participant-owned
+  unit, or explicitly friendly in that event; an otherwise unproved target is
+  excluded. Only the player's own melee taken enters their numerator, never
+  their pet's. Subtract overkill; exclude source-side duplicates, spells, misses,
+  pet/guardian sources and player-owned NPC sources. Unknown source reaction
+  is not hostile evidence. On bosses, absent tank evidence keeps measured
+  DPS/healing.
+- On trash, an empty measured role stays unknown and unscored, as on bosses.
+  Otherwise retain the player's night role unless the measured tank predicate
+  passes AND either the night role is tank or the fight's spec has tank as its
+  primary role. Thus night-DPS/healers do not become tanks from stray melee;
+  a night-tank below 20% still stays tank by the explicit night-role fallback.
+  A null night role keeps the measured fight role. The shared boss-majority
+  helper ignores trash when the player has any boss row (even unknown); only
+  no-boss players use all measured rows. Tied leaders stay null. Votes are
+  frozen before trash projection, including for streaming and partial detail.
+  Raid runs only: the night vote and the trash projection read the run kind
+  the fights layer assigned (`Run.Kind`, the same kind scoring receives).
+  Dungeons, mixed-instance dungeons and trash-only runs keep each fight's
+  measured role.
+- `c.PrimaryTankSpecs()` derives IDs from the FIRST role in the validated
+  `specs.json` profile `roles` list (there is no primary-role field). The current
+  IDs are `WARRIOR.protection`, `PALADIN.protection`, `SHAMAN.enhancement_tank`
+  and `DRUID.bear` (feral tank). Arms, fury, retribution and DPS-first feral are
+  not primary tanks. Sources: profile class-study references in
+  `warrior-rogue.md`, `paladin-shaman.md` and `priest-druid.md`.
+- `specs.json` `tank_capable` (content 1.2.0) lists the `CLASS.spec` profiles
+  that can ever tank: `WARRIOR.arms`, `WARRIOR.fury`, `WARRIOR.protection`,
+  `PALADIN.protection`, `SHAMAN.enhancement`, `SHAMAN.enhancement_tank`,
+  `DRUID.feral` and `DRUID.bear`. Talent tabs can only publish arms, fury,
+  protection, feral and enhancement, so a bear tank reads as feral and a shaman
+  tank as enhancement. The loader refuses a missing, null or empty list, an
+  unknown or wrongly cased profile id and a duplicate. `c.TankCapableSpecs()`
+  returns a detached copy.
+- `fights.Params.SpecFor` looks up a fight-local spec. A known spec outside
+  `tank_capable` (it can never tank: mage, warlock, priest, rogue, hunter,
+  holy/retribution paladin, balance/restoration druid, elemental/restoration
+  shaman, ...) forbids measured tank eligibility; for a tank-capable spec the
+  20% melee share decides. With an unknown spec (no talent snapshot, a shallow
+  build, nil lookup) the share makes a tank only when the player's class has a
+  `tank_capable` spec (`c.TankCapableClasses()`: warrior, paladin, shaman and
+  druid, derived from `tank_capable`); hunters, rogues, mages, priests and
+  warlocks never become tanks from a melee share, and neither does a player
+  with no class evidence. Class comes from the fight's talents, prep or
+  run-wide class casts, final at run end. Spec alone never
+  assigns tank. Native and worker analysis wire `fights.TalentSpecFor`: the
+  spec that fight's own talent snapshots publish in `Fight.Specs` (see
+  `docs/raid/CLASS-SPEC.md`); no spec carries across fights.
+- The trash spec branch (a primary-tank spec keeps a measured trash tank over a
+  non-tank night role) is inert until the log carries talent snapshots on trash
+  pulls: the client writes them only at boss encounter start, so trash spec is
+  always unknown and the night role decides.
 - `ReentryGapMs int64` = 1800000 (30 minutes, unproven: no log yet shows a
   return): a ZONE_CHANGE out of an instance and back into the same instance id
   within this gap, with no other instance in between, continues the run; lines

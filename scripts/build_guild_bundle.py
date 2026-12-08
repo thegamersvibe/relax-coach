@@ -65,7 +65,7 @@ def check_raid_toc(names):
 def main():
     ap=argparse.ArgumentParser()
     ap.add_argument('--exe',type=Path,required=True)
-    ap.add_argument('--version',default='1.9.3')
+    ap.add_argument('--version',default='1.9.4')
     ap.add_argument('--forever-baseline',type=Path,help='Optional external private snapshot; never used by public builds')
     a=ap.parse_args()
     if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+',a.version):raise SystemExit('Invalid version')

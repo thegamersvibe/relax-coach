@@ -1,6 +1,6 @@
 # Gear extra (lane 6)
 
-Register `GearExtra{}` with the caller-owned `Registry` using `r.Register(GearExtra{})`. No default/global registration or upload hook is added. The base writer defaults to format 2 with retained event spans; an absent gear extra preserves that entire base pack. The registry enforces the existing compressed/decompressed budgets.
+Register `GearExtra{}` with the caller-owned `Registry` using `r.Register(GearExtra{})`. No default/global registration or upload hook is added. The base writer defaults to format 2 with retained event spans; an absent gear extra preserves that entire base pack. The registry enforces the existing compressed/decompressed budgets; a gear extra over any budget is omitted on its own and the base pack and other extras are kept (see the writer-error paragraph below).
 
 The writer consumes `Fight.Combatants`, already decoded and in source-line order, across fights in night-file order. It emits one `gear` object with a null manifest `fightId`, sequence 0, or nothing when no roster member has a snapshot. `player` uses the supplied browse roster index; unknown subjects are omitted.
 
@@ -10,7 +10,11 @@ Mapping reference: field-map PR #84, commit `742eb51dfd0e33c270988c4f6abe234ff20
 - `slot`: zero-based position in the retained gear list, **not** a named game slot. Dropping an invalid item compacts the remaining positions to the site's contiguous list contract.
 - `itemId`, `itemLevel`: existing typed decoder values.
 - `talents`: retained three-integer decoder tuples (or null), with each tuple unchanged. The members' meanings are unverified; these are **not** tree/points pairs.
-- `stats`, `enchant`, `tempEnchant`: null. Unmapped raw data and aura changes do not become gear changes.
+- `stats`, `enchant`, `tempEnchant`: null. Unmapped raw data and aura changes do not become gear changes. The first site reader requires null in `enchant` and `tempEnchant`, so enchants are separate optional keys:
+- `equipSlot`: the item's position in the logged 19-entry list (0 head, 2 shoulder, 4 chest, 6 legs, 7 feet, 8 wrist, 9 hands, 14 back, 15 main hand), written only for that layout. `slot` can differ when an invalid item was dropped.
+- `enchantId`, `tempEnchantId`: the logged ids. `enchantId` 0 means the item has no permanent enchant (it may still carry a temporary one in `tempEnchantId`); an absent key means the field was not readable: anything other than `()` or `(permanent,temporary,0)` with plain decimal ids of at most six digits. `tempEnchantId` is written only when non-zero.
+- `enchantName`: the name from `enchants.json` when the id is listed there.
+- `missingEnchant: true`: a worn slot the rules require an enchant on has none. `GearExtra.Enchants` supplies the rules; without it nothing is marked.
 - Item names are not part of the pack. The consumer uses its own data or `item <id>`; no external lookup.
 
 Every snapshot is projected before comparison: keep the earliest 200 talent triples and earliest 40 valid gear entries. Items outside ID 0..1,000,000 or level 0..1,000 are dropped individually; valid neighbors remain. Changed positions are sorted and clipped to the first retained gear-list length (therefore also at most 40), with that list's positions first. Empty gear-only changes are omitted; talent changes and reversions survive. Borrowed snapshots are not modified.

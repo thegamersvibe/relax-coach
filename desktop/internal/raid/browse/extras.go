@@ -81,6 +81,18 @@ func (r *Registry) Register(extra Extra) error {
 
 // Encode defaults to format 2; explicit format 1 does not call extensions. Adding extras leaves base browse/fight JSON
 // and gzip bytes unchanged; an empty registry emits an empty extras list.
+// Kinds returns the registered kinds, sorted. It only reads the registry.
+func (r *Registry) Kinds() []string {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	kinds := make([]string, 0, len(r.writers))
+	for kind := range r.writers {
+		kinds = append(kinds, kind)
+	}
+	sort.Strings(kinds)
+	return kinds
+}
+
 func (r *Registry) Encode(in Input) (Pack, error) {
 	r.mu.RLock()
 	extras := make([]registeredExtra, 0, len(r.writers))
@@ -91,64 +103,120 @@ func (r *Registry) Encode(in Input) (Pack, error) {
 	sort.Slice(extras, func(i, j int) bool { return extras[i].kind < extras[j].kind })
 	return encode(in, limits, extras...)
 }
-func appendExtras(out *Pack, in Input, doc document, roster []model.Actor, byID map[string]model.Fight, extras []registeredExtra, bounds budgets) error {
-	fights := make([]model.Fight, 0, len(doc.Fights))
-	order := map[string]int{"": 0}
-	for i, f := range doc.Fights {
-		fights = append(fights, byID[f.ID])
-		order[f.ID] = i + 1
-	}
-	night := Night{ID: doc.NightID, Revision: doc.ContentHash, Players: roster}
-	for _, writer := range extras {
-		parts, descriptors, total := len(out.Parts), len(out.Manifest.Extras), out.Manifest.TotalBytes
-		if err := appendExtra(out, night, fights, doc, order, writer, bounds); err != nil {
-			// A writer is one optional transaction. Discard even an already-built
-			// prefix, keep all base/other-lane bytes, and never log payload/error text.
-			// Clear the dropped tail first: the backing arrays outlive the
-			// reslice, and would otherwise keep the batch's buffers alive.
-			clear(out.Parts[parts:])
-			clear(out.Manifest.Extras[descriptors:])
-			out.Parts = out.Parts[:parts]
-			out.Manifest.Extras = out.Manifest.Extras[:descriptors]
-			out.Manifest.TotalBytes = total
-			// One fixed wording for Write errors and contract refusals alike.
-			log.Printf("browse: %s extra omitted after writer failure", writer.kind)
-		}
-	}
-	return nil
+
+// StreamExtra is an Extra that writes one fight at a time. Encode prefers it
+// to Write: Begin once per Encode (per-call state stays out of the shared
+// writer), then Fight once per fight in night-file order (including pulls
+// whose base slice was not selected) from the same replay pass that builds
+// the base slices, then Finish once after the last fight. The fight is
+// borrowed for the call: a stream must not retain it or any slice or map of
+// it, so only one detailed fight is resident at a time. A stream's objects
+// must equal what Write returns for the whole night (writeStreamed).
+type StreamExtra interface {
+	Extra
+	Begin(night Night) FightStream
 }
 
-func appendExtra(out *Pack, night Night, fights []model.Fight, doc document, order map[string]int, writer registeredExtra, bounds budgets) error {
-	objects, err := writer.writer.Write(night, fights)
-	if err != nil {
-		return fmt.Errorf("browse: %s writer failed: %w", writer.kind, err)
-	}
-	if len(out.Manifest.Extras)+len(objects) > bounds.MaxExtras || len(out.Parts)+len(objects) > bounds.MaxObjects {
-		return ErrLimit
-	}
-	objects = append([]ExtraObject(nil), objects...)
-	sort.Slice(objects, func(i, j int) bool {
-		a, b := objects[i], objects[j]
-		if order[a.FightID] != order[b.FightID] {
-			return order[a.FightID] < order[b.FightID]
+// FightStream is one Encode's state for a StreamExtra. Any error omits the
+// lane exactly as a Write error does; no further calls are made after it.
+type FightStream interface {
+	Fight(f model.Fight) ([]ExtraObject, error)
+	Finish() ([]ExtraObject, error)
+}
+
+// writeStreamed is Write for a StreamExtra: the whole-night API and the
+// per-fight stream share one implementation, so their objects are identical.
+func writeStreamed(x StreamExtra, night Night, fights []model.Fight) ([]ExtraObject, error) {
+	s := x.Begin(night)
+	out := []ExtraObject{}
+	for _, f := range fights {
+		objects, err := s.Fight(f)
+		if err != nil {
+			return nil, err
 		}
-		return a.Seq < b.Seq
-	})
-	seen := map[string]bool{}
+		out = append(out, objects...)
+	}
+	objects, err := s.Finish()
+	if err != nil {
+		return nil, err
+	}
+	return append(out, objects...), nil
+}
+
+// extraRun is one registered lane during one Encode. Each object is checked
+// and serialized as soon as the writer returns it, so a stream holds only its
+// finished parts (which the pack publishes anyway), never the fights.
+type extraRun struct {
+	registeredExtra
+	stream   FightStream // nil: a whole-night writer, called once at the end
+	seen     map[string]bool
+	prepared []preparedExtra
+	gzip     int
+	err      error
+}
+type preparedExtra struct {
+	fightID string
+	seq     int
+	part    Part
+	digest  Digest
+}
+
+func beginExtras(night Night, extras []registeredExtra) (runs []*extraRun, wholeNight bool) {
+	for _, x := range extras {
+		run := &extraRun{registeredExtra: x, seen: map[string]bool{}}
+		if s, ok := x.writer.(StreamExtra); ok {
+			run.stream = s.Begin(night)
+		} else {
+			wholeNight = true
+		}
+		runs = append(runs, run)
+	}
+	return runs, wholeNight
+}
+
+// feedExtras hands one replayed fight to every streaming lane still healthy.
+func feedExtras(runs []*extraRun, doc document, order map[string]int, f model.Fight, bounds budgets) {
+	for _, run := range runs {
+		if run.stream == nil || run.err != nil {
+			continue
+		}
+		objects, err := run.stream.Fight(f)
+		if err != nil {
+			run.fail(fmt.Errorf("browse: %s writer failed: %w", run.kind, err))
+			continue
+		}
+		run.prepare(objects, doc, order, bounds)
+	}
+}
+
+func (run *extraRun) fail(err error) {
+	run.err, run.prepared = err, nil
+}
+
+// prepare applies appendExtra's per-object contract checks and serialization.
+// Refusals that can only grow (object count, one part's size, the lane's own
+// gzip total) fail early; each would refuse the lane at commit anyway.
+func (run *extraRun) prepare(objects []ExtraObject, doc document, order map[string]int, bounds budgets) {
+	if run.err != nil {
+		return
+	}
 	for _, x := range objects {
 		_, known := order[x.FightID]
 		key := fmt.Sprintf("%s/%d", x.FightID, x.Seq)
-		if !known || x.Seq < 0 || x.Seq > 999 || seen[key] || x.Value["kind"] != writer.kind {
-			return fmt.Errorf("browse: invalid extra descriptor")
+		if !known || x.Seq < 0 || x.Seq > 999 || run.seen[key] || x.Value["kind"] != run.kind {
+			run.fail(fmt.Errorf("browse: invalid extra descriptor"))
+			return
 		}
-		seen[key] = true
+		run.seen[key] = true
 		if id, ok := x.Value["fightId"]; ok && id != x.FightID && !(id == nil && x.FightID == "") {
-			return ErrBinding
+			run.fail(ErrBinding)
+			return
 		}
 		if seq, ok := x.Value["seq"]; ok {
 			n, integer := wireInteger(seq)
 			if !integer || n != int64(x.Seq) {
-				return ErrBinding
+				run.fail(ErrBinding)
+				return
 			}
 			// Normalize only the envelope field, without mutating the writer's
 			// map or expanding result.Canonical's supported payload types.
@@ -160,23 +228,79 @@ func appendExtra(out *Pack, night Night, fights []model.Fight, doc document, ord
 			x.Value = value
 		}
 		target := x.FightID
-		var id *string
 		if target == "" {
 			target = "night"
-		} else {
-			copyID := target
-			id = &copyID
 		}
-		part, digest, err := makePart(doc, fmt.Sprintf("x/%s/%s/%03d.json.gz", writer.kind, target, x.Seq), x.Value)
+		part, digest, err := makePart(doc, fmt.Sprintf("x/%s/%s/%03d.json.gz", run.kind, target, x.Seq), x.Value)
 		if err != nil {
-			return err
+			run.fail(err)
+			return
 		}
-		if len(part.JSON) > bounds.ExtraJSONBytes || len(part.Gzip) > bounds.SliceBytes || out.Manifest.TotalBytes+len(part.Gzip) > bounds.Format2Bytes {
+		run.gzip += len(part.Gzip)
+		if len(run.prepared) >= bounds.MaxExtras || len(run.prepared) >= bounds.MaxObjects || len(part.JSON) > bounds.ExtraJSONBytes || len(part.Gzip) > bounds.SliceBytes || run.gzip > bounds.Format2Bytes {
+			run.fail(ErrLimit)
+			return
+		}
+		run.prepared = append(run.prepared, preparedExtra{x.FightID, x.Seq, part, digest})
+	}
+}
+
+// appendExtras finishes each lane in kind order and commits it as one optional
+// transaction on a candidate copy. On failure the candidate, including any
+// already-built prefix, is discarded: base and other-lane bytes stay unchanged,
+// and no payload or error text is logged.
+func appendExtras(out *Pack, doc document, order map[string]int, night Night, runs []*extraRun, fights func() []model.Fight, bounds budgets) {
+	for _, run := range runs {
+		if run.err == nil {
+			var objects []ExtraObject
+			var err error
+			if run.stream != nil {
+				objects, err = run.stream.Finish()
+			} else {
+				objects, err = run.writer.Write(night, fights())
+			}
+			if err != nil {
+				run.fail(fmt.Errorf("browse: %s writer failed: %w", run.kind, err))
+			}
+			run.prepare(objects, doc, order, bounds)
+		}
+		candidate := *out
+		candidate.Parts = append([]Part(nil), out.Parts...)
+		candidate.Manifest.Extras = append([]ExtraDigest{}, out.Manifest.Extras...)
+		if run.err != nil || commitExtra(&candidate, order, run, bounds) != nil {
+			// One fixed wording for Write errors and contract refusals alike.
+			log.Printf("browse: %s extra omitted after writer failure", run.kind)
+			continue
+		}
+		*out = candidate
+	}
+}
+
+func commitExtra(out *Pack, order map[string]int, run *extraRun, bounds budgets) error {
+	objects := run.prepared
+	if len(out.Manifest.Extras)+len(objects) > bounds.MaxExtras || len(out.Parts)+len(objects) > bounds.MaxObjects {
+		return ErrLimit
+	}
+	sort.Slice(objects, func(i, j int) bool {
+		a, b := objects[i], objects[j]
+		if order[a.fightID] != order[b.fightID] {
+			return order[a.fightID] < order[b.fightID]
+		}
+		return a.seq < b.seq
+	})
+	for _, x := range objects {
+		if out.Manifest.TotalBytes+len(x.part.Gzip) > bounds.Format2Bytes {
 			return ErrLimit
 		}
+		var id *string
+		if x.fightID != "" {
+			copyID := x.fightID
+			id = &copyID
+		}
+		part := x.part
 		part.Number = len(out.Parts)
 		out.Parts = append(out.Parts, part)
-		out.Manifest.Extras = append(out.Manifest.Extras, ExtraDigest{Kind: writer.kind, FightID: id, Seq: x.Seq, Digest: digest})
+		out.Manifest.Extras = append(out.Manifest.Extras, ExtraDigest{Kind: run.kind, FightID: id, Seq: x.seq, Digest: x.digest})
 		out.Manifest.TotalBytes += len(part.Gzip)
 	}
 	return nil
