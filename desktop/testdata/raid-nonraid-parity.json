@@ -83,7 +83,7 @@
      "Date": "3 Feb 2026",
      "Logger": "Nonraidmember-Example",
      "Duration": "4m39s",
-     "ConfigVersion": "1.6.0",
+     "ConfigVersion": "1.7.0",
      "LogStatus": "complete",
      "NonRaidLabel": "Dungeon run",
      "Dungeon": true,
@@ -230,6 +230,7 @@
             "Text": "Measured values only; unavailable measures are excluded.",
             "Counts": {
              "measured.bag_gear": 0,
+             "measured.enchants": 0,
              "measured.stock": 0,
              "measured.used": 0
             },
@@ -238,6 +239,10 @@
            "Measures": [
             {
              "Name": "bag_gear",
+             "Score": "not measured"
+            },
+            {
+             "Name": "enchants",
              "Score": "not measured"
             },
             {
@@ -389,6 +394,7 @@
             "Text": "Measured values only; unavailable measures are excluded.",
             "Counts": {
              "measured.bag_gear": 0,
+             "measured.enchants": 0,
              "measured.stock": 0,
              "measured.used": 0
             },
@@ -397,6 +403,10 @@
            "Measures": [
             {
              "Name": "bag_gear",
+             "Score": "not measured"
+            },
+            {
+             "Name": "enchants",
              "Score": "not measured"
             },
             {
@@ -589,6 +599,7 @@
             "Text": "Measured values only; unavailable measures are excluded.",
             "Counts": {
              "measured.bag_gear": 0,
+             "measured.enchants": 0,
              "measured.stock": 0,
              "measured.used": 0
             },
@@ -597,6 +608,10 @@
            "Measures": [
             {
              "Name": "bag_gear",
+             "Score": "not measured"
+            },
+            {
+             "Name": "enchants",
              "Score": "not measured"
             },
             {
@@ -748,6 +763,7 @@
             "Text": "Measured values only; unavailable measures are excluded.",
             "Counts": {
              "measured.bag_gear": 0,
+             "measured.enchants": 0,
              "measured.stock": 0,
              "measured.used": 0
             },
@@ -756,6 +772,10 @@
            "Measures": [
             {
              "Name": "bag_gear",
+             "Score": "not measured"
+            },
+            {
+             "Name": "enchants",
              "Score": "not measured"
             },
             {
@@ -945,6 +965,7 @@
             "Text": "Measured values only; unavailable measures are excluded.",
             "Counts": {
              "measured.bag_gear": 0,
+             "measured.enchants": 0,
              "measured.stock": 0,
              "measured.used": 0
             },
@@ -953,6 +974,10 @@
            "Measures": [
             {
              "Name": "bag_gear",
+             "Score": "not measured"
+            },
+            {
+             "Name": "enchants",
              "Score": "not measured"
             },
             {
@@ -1152,6 +1177,7 @@
             "Text": "Measured values only; unavailable measures are excluded.",
             "Counts": {
              "measured.bag_gear": 0,
+             "measured.enchants": 0,
              "measured.stock": 0,
              "measured.used": 0
             },
@@ -1160,6 +1186,10 @@
            "Measures": [
             {
              "Name": "bag_gear",
+             "Score": "not measured"
+            },
+            {
+             "Name": "enchants",
              "Score": "not measured"
             },
             {
@@ -1214,8 +1244,8 @@
      ]
     },
     "NightFile": {
-     "configVersion": "1.6.0",
-     "contentHash": "d6f2532f7131116a8dcf4567d691fe5026ed458c28f2b8ca68cc16eeeb40067f",
+     "configVersion": "1.7.0",
+     "contentHash": "0afab4afd85b76c956e88d643e5ae812c3b52f6062eee95ec52c45bdfbca56a8",
      "fights": [
       {
        "durationMs": 60000,
@@ -1762,7 +1792,7 @@
      "Date": "3 Feb 2026",
      "Logger": "Nonraidmember-Example",
      "Duration": "4m39s",
-     "ConfigVersion": "1.6.0",
+     "ConfigVersion": "1.7.0",
      "LogStatus": "complete",
      "NonRaidLabel": "Dungeon run",
      "Dungeon": true,
@@ -1909,6 +1939,7 @@
             "Text": "Measured values only; unavailable measures are excluded.",
             "Counts": {
              "measured.bag_gear": 0,
+             "measured.enchants": 0,
              "measured.stock": 0,
              "measured.used": 0
             },
@@ -1917,6 +1948,10 @@
            "Measures": [
             {
              "Name": "bag_gear",
+             "Score": "not measured"
+            },
+            {
+             "Name": "enchants",
              "Score": "not measured"
             },
             {
@@ -2068,6 +2103,7 @@
             "Text": "Measured values only; unavailable measures are excluded.",
             "Counts": {
              "measured.bag_gear": 0,
+             "measured.enchants": 0,
              "measured.stock": 0,
              "measured.used": 0
             },
@@ -2076,6 +2112,10 @@
            "Measures": [
             {
              "Name": "bag_gear",
+             "Score": "not measured"
+            },
+            {
+             "Name": "enchants",
              "Score": "not measured"
             },
             {
@@ -2268,6 +2308,7 @@
             "Text": "Measured values only; unavailable measures are excluded.",
             "Counts": {
              "measured.bag_gear": 0,
+             "measured.enchants": 0,
              "measured.stock": 0,
              "measured.used": 0
             },
@@ -2276,6 +2317,10 @@
            "Measures": [
             {
              "Name": "bag_gear",
+             "Score": "not measured"
+            },
+            {
+             "Name": "enchants",
              "Score": "not measured"
             },
             {
@@ -2427,6 +2472,7 @@
             "Text": "Measured values only; unavailable measures are excluded.",
             "Counts": {
              "measured.bag_gear": 0,
+             "measured.enchants": 0,
              "measured.stock": 0,
              "measured.used": 0
             },
@@ -2435,6 +2481,10 @@
            "Measures": [
             {
              "Name": "bag_gear",
+             "Score": "not measured"
+            },
+            {
+             "Name": "enchants",
              "Score": "not measured"
             },
             {
@@ -2624,6 +2674,7 @@
             "Text": "Measured values only; unavailable measures are excluded.",
             "Counts": {
              "measured.bag_gear": 0,
+             "measured.enchants": 0,
              "measured.stock": 0,
              "measured.used": 0
             },
@@ -2632,6 +2683,10 @@
            "Measures": [
             {
              "Name": "bag_gear",
+             "Score": "not measured"
+            },
+            {
+             "Name": "enchants",
              "Score": "not measured"
             },
             {
@@ -2831,6 +2886,7 @@
             "Text": "Measured values only; unavailable measures are excluded.",
             "Counts": {
              "measured.bag_gear": 0,
+             "measured.enchants": 0,
              "measured.stock": 0,
              "measured.used": 0
             },
@@ -2839,6 +2895,10 @@
            "Measures": [
             {
              "Name": "bag_gear",
+             "Score": "not measured"
+            },
+            {
+             "Name": "enchants",
              "Score": "not measured"
             },
             {
@@ -2893,8 +2953,8 @@
      ]
     },
     "NightFile": {
-     "configVersion": "1.6.0",
-     "contentHash": "1905e1987b828eccf3553961b0bccf345af5d040f62cbc478e3361633d91d7dc",
+     "configVersion": "1.7.0",
+     "contentHash": "aa9c94943a51a10f765f997970f550760fde9f89e798b6fdab48ec8c7714110c",
      "fights": [
       {
        "durationMs": 60000,
@@ -3506,7 +3566,7 @@
      "Date": "3 Feb 2026",
      "Logger": "Nonraidmember-Example",
      "Duration": "3m20s",
-     "ConfigVersion": "1.6.0",
+     "ConfigVersion": "1.7.0",
      "LogStatus": "partial",
      "NonRaidLabel": "Dungeon run",
      "Dungeon": true,
@@ -3743,6 +3803,7 @@
             "Text": "Measured values only; unavailable measures are excluded.",
             "Counts": {
              "measured.bag_gear": 0,
+             "measured.enchants": 0,
              "measured.stock": 0,
              "measured.used": 0
             },
@@ -3751,6 +3812,10 @@
            "Measures": [
             {
              "Name": "bag_gear",
+             "Score": "not measured"
+            },
+            {
+             "Name": "enchants",
              "Score": "not measured"
             },
             {
@@ -4036,6 +4101,7 @@
             "Text": "Measured values only; unavailable measures are excluded.",
             "Counts": {
              "measured.bag_gear": 0,
+             "measured.enchants": 0,
              "measured.stock": 0,
              "measured.used": 0
             },
@@ -4044,6 +4110,10 @@
            "Measures": [
             {
              "Name": "bag_gear",
+             "Score": "not measured"
+            },
+            {
+             "Name": "enchants",
              "Score": "not measured"
             },
             {
@@ -4369,8 +4439,8 @@
      ]
     },
     "NightFile": {
-     "configVersion": "1.6.0",
-     "contentHash": "8bb144b1783aa2c2411709005bcb625fd7866e2ff6ab96fdb53843984f2db058",
+     "configVersion": "1.7.0",
+     "contentHash": "b9d2d609a648cf2a632ef52301d7c3148aadd976f8540b980077cdb63cfdb9f0",
      "fights": [
       {
        "durationMs": 6001,
@@ -4744,7 +4814,7 @@
      "Date": "3 Feb 2026",
      "Logger": "Nonraidmember-Example",
      "Duration": "3m20s",
-     "ConfigVersion": "1.6.0",
+     "ConfigVersion": "1.7.0",
      "LogStatus": "partial",
      "NonRaidLabel": "Dungeon run",
      "Dungeon": true,
@@ -4981,6 +5051,7 @@
             "Text": "Measured values only; unavailable measures are excluded.",
             "Counts": {
              "measured.bag_gear": 0,
+             "measured.enchants": 0,
              "measured.stock": 0,
              "measured.used": 0
             },
@@ -4989,6 +5060,10 @@
            "Measures": [
             {
              "Name": "bag_gear",
+             "Score": "not measured"
+            },
+            {
+             "Name": "enchants",
              "Score": "not measured"
             },
             {
@@ -5274,6 +5349,7 @@
             "Text": "Measured values only; unavailable measures are excluded.",
             "Counts": {
              "measured.bag_gear": 0,
+             "measured.enchants": 0,
              "measured.stock": 0,
              "measured.used": 0
             },
@@ -5282,6 +5358,10 @@
            "Measures": [
             {
              "Name": "bag_gear",
+             "Score": "not measured"
+            },
+            {
+             "Name": "enchants",
              "Score": "not measured"
             },
             {
@@ -5607,8 +5687,8 @@
      ]
     },
     "NightFile": {
-     "configVersion": "1.6.0",
-     "contentHash": "687cd46cc5cd6fdee513d13add94a840039b6fe2adfbf9a1dc0290c6032167f0",
+     "configVersion": "1.7.0",
+     "contentHash": "b85d5a66fd7aa9357616afb2cb25ef376c24a2b4a12e74074e7b02c5d2d2e60e",
      "fights": [
       {
        "durationMs": 6001,
@@ -6045,7 +6125,7 @@
      "Date": "3 Feb 2026",
      "Logger": "Nonraidmember-Example",
      "Duration": "1m20s",
-     "ConfigVersion": "1.6.0",
+     "ConfigVersion": "1.7.0",
      "LogStatus": "partial",
      "NonRaidLabel": "Unlisted instance run",
      "Dungeon": false,
@@ -7493,7 +7573,7 @@
      "Date": "3 Feb 2026",
      "Logger": "Nonraidmember-Example",
      "Duration": "1m20s",
-     "ConfigVersion": "1.6.0",
+     "ConfigVersion": "1.7.0",
      "LogStatus": "partial",
      "NonRaidLabel": "Unlisted instance run",
      "Dungeon": false,

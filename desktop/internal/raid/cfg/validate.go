@@ -331,6 +331,9 @@ func (c *Config) validate() error {
 		}
 		instanceIDs[i.ID] = true
 	}
+	if err := c.validateEnchants(); err != nil {
+		return err
+	}
 	return c.validateSpellIdentities()
 }
 

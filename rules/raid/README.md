@@ -72,8 +72,34 @@ The full exported shapes and JSON tags are in
 | `Consumables` | `Consumables` (`Categories []string`) | consumables.json |
 | `Realms` | `RealmLabels` (`Labels []string`) | realm-labels.json |
 | `Instances` | `Instances` (`RaidGroupSizeAbove int64`, `Instances []Instance`) | instances.json |
+| `Enchants` | `Enchants` (`EnchantableSlots []string`, `KnownEnchants []KnownEnchant`) | enchants.json |
 
 All file structs embed `Metadata { Schema int; Version, Source string }`.
+
+### Enchants (scoring 1.7.0)
+
+- `enchants.json` lists the slots whose worn item must carry a permanent
+  enchant (`enchantable_slots`; names: head, neck, shoulder, chest, legs, feet,
+  wrist, hands, back, main_hand) and a `known_enchants` list of `{id, name}`
+  for display. The key is required; the list may be empty. An id that is not
+  listed still counts as enchanted.
+  The seed names 280 enchant ids from the game client data; it lists what the
+  client contains, not what is obtainable.
+  The seed lists back, chest, wrist, hands, feet and main_hand. Head, shoulder
+  and legs are left out because almost nobody has those enchants yet; add a
+  name when its enchant becomes obtainable.
+  The off hand cannot be listed: the log does not say what kind of item is there.
+- The preparation part gains the measure `enchants`:
+  `count_start_score` minus `count_penalties.missing_prep_item` (25) per worn
+  listed slot without a permanent enchant, clamped to 0..100, from the player's
+  first gear snapshot in the fight. A temporary enchant does not count. An
+  empty slot is not required. No gear snapshot leaves the measure unmeasured.
+- Preparation weights are `stock` 25, `bag_gear` 25, `used` 25, `enchants` 25.
+- `Config.EnchantRules().Check(model.Combatant)` is the one check; the score
+  and the gear page both use it. Both read a slot's enchant field through
+  `model.GearSlot.Enchants`, which accepts only `()` or
+  `(permanent,temporary,0)` with plain decimal ids of at most six digits. Any
+  other value in a worn listed slot leaves the measure unmeasured.
 
 ### R4: fights
 

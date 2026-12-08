@@ -46,6 +46,7 @@ func LoadFS(fsys fs.FS) (*Config, error) {
 		{"consumables.json", &c.Consumables},
 		{"realm-labels.json", &c.Realms},
 		{"instances.json", &c.Instances},
+		{"enchants.json", &c.Enchants},
 	}
 	for _, f := range files {
 		b, err := fs.ReadFile(fsys, f.name)

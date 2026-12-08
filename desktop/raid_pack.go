@@ -32,7 +32,7 @@ func registerRaidBrowseExtras() {
 	if err != nil {
 		panic(err)
 	}
-	for _, x := range []browse.Extra{browse.GearExtra{}, browse.Positions{}, auras} {
+	for _, x := range []browse.Extra{browse.GearExtra{Enchants: raidEnchantRules}, browse.Positions{}, auras} {
 		if err := raidBrowseExtras.Register(x); err != nil {
 			panic(err)
 		}

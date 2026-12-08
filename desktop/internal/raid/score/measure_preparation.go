@@ -3,13 +3,14 @@ package score
 import (
 	"bytes"
 	"encoding/json"
+	"math/big"
 	"time"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 )
 
-func preparation(f model.Fight, reports []model.PrepReport, c cfg.Config) partResult {
+func preparation(f model.Fight, playerID string, reports []model.PrepReport, c cfg.Config) partResult {
 	// Model timestamps are the logger's wall clock parsed as UTC. Receipts
 	// are server Unix seconds; remove the first event's east-of-UTC offset.
 	var offset int64
@@ -18,7 +19,7 @@ func preparation(f model.Fight, reports []model.PrepReport, c cfg.Config) partRe
 	}
 	endUTC := (f.EndMs - offset) / int64(time.Second/time.Millisecond)
 	counts := map[string]int64{}
-	measures := []measure{{"stock", nil}, {"bag_gear", nil}, {"used", nil}}
+	measures := []measure{{"stock", nil}, {"bag_gear", nil}, {"used", nil}, {"enchants", enchants(f, playerID, counts, c)}}
 	if len(reports) == 0 {
 		return makePart("preparation", measures, c.Scoring.MeasureWeights["preparation"], counts, c)
 	}
@@ -96,4 +97,31 @@ func prepTieAfter(a, b model.PrepReport) bool {
 	ak, _ := json.Marshal(a)
 	bk, _ := json.Marshal(b)
 	return bytes.Compare(ak, bk) > 0
+}
+
+// enchants scores the worn slots the rules require an enchant on, from the
+// player's first gear snapshot in this fight. Each one missing costs
+// count_penalties.missing_prep_item. No readable snapshot, or no such penalty
+// in the rules, leaves the measure unmeasured; it is never scored as zero.
+func enchants(f model.Fight, playerID string, counts map[string]int64, c cfg.Config) *big.Rat {
+	penalty, ok := c.Scoring.CountPenalties["missing_prep_item"]
+	if !ok {
+		return nil
+	}
+	for _, snapshot := range f.Combatants {
+		if snapshot.PlayerID != playerID {
+			continue
+		}
+		check := c.EnchantRules().Check(snapshot)
+		if !check.Measured {
+			return nil
+		}
+		counts["enchant_slots_checked"] = int64(len(check.Required))
+		counts["enchant_slots_missing"] = int64(len(check.Missing))
+		for _, slot := range check.Missing {
+			counts["enchant_missing."+slot] = 1
+		}
+		return clamp(sub(decimal(c.Scoring.CountStartScore), mul(integer(int64(len(check.Missing))), decimal(penalty))))
+	}
+	return nil
 }
