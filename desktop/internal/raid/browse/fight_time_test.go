@@ -192,6 +192,7 @@ func TestFightTimeSiteReaderGate(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		siteRealWriterOutput("browse", root.(map[string]any))
 		return root.(map[string]any)["fights"].([]any)[0]
 	}
 	if err := validateSnapshotValue(snapshot.Rules, "browse.fights[]", first(fightTimePack(t, in, 2, false))); err != nil {

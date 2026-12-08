@@ -23,6 +23,17 @@ type siteRealInputs struct {
 	schema  []byte                           // schema.json
 	r10Dir  string                           // committed R10 golden pack
 	allowed func(*testing.T) map[string]bool // validated real declarations
+	// emit adds the in-test declared field to fresh writer output of one file
+	// kind, as a writer that really emitted it would; nil for the checked-in
+	// writer, whose own output already carries its real declared fields.
+	emit func(kind string, value map[string]any)
+}
+
+// siteRealWriterOutput applies siteReal.emit to fresh writer output of kind.
+func siteRealWriterOutput(kind string, value map[string]any) {
+	if siteReal.emit != nil {
+		siteReal.emit(kind, value)
+	}
 }
 
 var siteReal = siteRealInputs{schema: schemaData, r10Dir: filepath.Join("testdata", "r10"), allowed: siteAllowedPaths}
@@ -147,6 +158,8 @@ func TestRouteTestsIgnoreRealDeclaredFields(t *testing.T) {
 		{"TestSiteSchemaDeclarationsCannotGoStale", TestSiteSchemaDeclarationsCannotGoStale},
 		{"TestSiteSchemaStrictFilesHaveNoAllowlistEscape", TestSiteSchemaStrictFilesHaveNoAllowlistEscape},
 		{"TestSiteSchemaSnapshotMatchesEncoder", TestSiteSchemaSnapshotMatchesEncoder},
+		// Fresh writer output checked against the snapshot (b9c8baa review point 1).
+		{"TestFightTimeSiteReaderGate", TestFightTimeSiteReaderGate},
 	}
 	for _, tc := range []struct {
 		name, path string
@@ -156,6 +169,7 @@ func TestRouteTestsIgnoreRealDeclaredFields(t *testing.T) {
 		{"fight scalar", "fight.raid.zzNew", wireRule{Ref: "integer", Optional: true}, json.Number("7")},
 		{"fight array", "fight.raid.zzNew", wireRule{Kind: "array", Optional: true, Max: &max, Items: &wireRule{Ref: "integer"}}, []any{json.Number("7")}},
 		{"browse array item", "browse.players[].zzNew", wireRule{Ref: "integer", Optional: true}, json.Number("7")},
+		{"browse fight summary", "browse.fights[].zzSummary", wireRule{Ref: "boolean", Optional: true}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			withRealDeclaredField(t, tc.path, tc.rule, tc.value)
@@ -166,26 +180,39 @@ func TestRouteTestsIgnoreRealDeclaredFields(t *testing.T) {
 	}
 }
 
+// realDeclaredParents are the parents withRealDeclaredField can add a key to:
+// the schema.json rule holding the key, and the file's object(s) to set it on.
+var realDeclaredParents = map[string]struct {
+	rule    func(map[string]wireRule) wireRule
+	objects func(map[string]any) []any
+}{
+	"fight.raid":       {func(r map[string]wireRule) wireRule { return r["fight"].Fields["raid"] }, func(v map[string]any) []any { return []any{v["raid"]} }},
+	"browse.players[]": {func(r map[string]wireRule) wireRule { return r["player"] }, func(v map[string]any) []any { return v["players"].([]any) }},
+	"browse.fights[]":  {func(r map[string]wireRule) wireRule { return r["summary"] }, func(v map[string]any) []any { return v["fights"].([]any) }},
+}
+
 // withRealDeclaredField points siteReal at in-test copies of schema.json, the
 // R10 golden pack and the declaration file that all carry path, as a real
-// writer change plus golden regeneration would, until the test ends. Manifest
-// part hashes are not recomputed: none of the swapped tests reads them.
+// writer change plus golden regeneration would, until the test ends; fresh
+// writer output gets the key through siteReal.emit. Manifest part hashes are
+// not recomputed: none of the swapped tests reads them.
 func withRealDeclaredField(t *testing.T, path string, rule wireRule, value any) {
 	t.Helper()
 	saved := siteReal
 	t.Cleanup(func() { siteReal = saved })
 	kind, key := siteKeyRoot(path), path[strings.LastIndex(path, ".")+1:]
-	parent := map[string]string{"fight": "raid", "browse": "players[]"}[kind]
-	if path != kind+"."+parent+"."+key {
-		t.Fatalf("withRealDeclaredField supports fight.raid.* and browse.players[].*, not %s", path)
+	parent, ok := realDeclaredParents[siteParentPath(path)]
+	if !ok {
+		t.Fatalf("withRealDeclaredField supports fight.raid.*, browse.players[].* and browse.fights[].*, not %s", path)
+	}
+	inject := func(obj map[string]any) {
+		for _, o := range parent.objects(obj) {
+			o.(map[string]any)[key] = value
+		}
 	}
 
 	rules := siteRealRules(t)
-	if kind == "fight" {
-		rules["fight"].Fields["raid"].Fields[key] = rule
-	} else {
-		rules["player"].Fields[key] = rule
-	}
+	parent.rule(rules).Fields[key] = rule
 	schema, err := json.Marshal(rules)
 	if err != nil {
 		t.Fatal(err)
@@ -213,13 +240,7 @@ func withRealDeclaredField(t *testing.T, path string, rule wireRule, value any) 
 				t.Fatal(err)
 			}
 			obj := v.(map[string]any)
-			if kind == "fight" {
-				obj["raid"].(map[string]any)[key] = value
-			} else {
-				for _, p := range obj["players"].([]any) {
-					p.(map[string]any)[key] = value
-				}
-			}
+			inject(obj)
 			collectSiteKeyPaths(emitted, kind, obj)
 			if raw, err = json.Marshal(obj); err != nil {
 				t.Fatal(err)
@@ -243,7 +264,11 @@ func withRealDeclaredField(t *testing.T, path string, rule wireRule, value any) 
 	for p := range saved.allowed(t) {
 		allowed[p] = true
 	}
-	siteReal = siteRealInputs{schema: schema, r10Dir: dir, allowed: func(*testing.T) map[string]bool { return allowed }}
+	siteReal = siteRealInputs{schema: schema, r10Dir: dir, allowed: func(*testing.T) map[string]bool { return allowed }, emit: func(k string, v map[string]any) {
+		if k == kind {
+			inject(v)
+		}
+	}}
 	if got := encoderSiteLimits(siteRealRules(t)); got[path].Kind == "" {
 		t.Fatalf("in-test schema.json lacks %s", path)
 	}
