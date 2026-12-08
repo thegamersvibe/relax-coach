@@ -30,7 +30,7 @@ func TestTrimEquivalenceRefusesLostLateOwnership(t *testing.T) {
 		raw = append(raw, line...)
 	}
 	runs, err := Analyze(context.Background(), bytes.NewReader(raw), rules(t))
-	if err != nil || len(runs) != 1 || runs[0].CoverageSum != 23 {
+	if err != nil || len(runs) != 1 || runs[0].CoverageSum != 24 {
 		t.Fatal("late-owner fixture invalid", err)
 	}
 	// The first canonical difference follows the coverage-detail switch: the

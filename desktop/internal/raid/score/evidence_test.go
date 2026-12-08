@@ -85,8 +85,15 @@ func evidenceCheck(ns []model.NightScore, c cfg.Config) error {
 				if p.Name == "output" && f.Role == "healer" {
 					inner = map[string]float64{"healer_team": c.Scoring.Healer.TeamShare * 100, "healer_individual": c.Scoring.Healer.IndividualShare * 100}
 				}
+				// An unmeasured enchants measure (no readable gear snapshot)
+				// leaves the denominator of its part and of the fight, unless
+				// the rules configure no missing_prep_item penalty.
+				share := 1.0
+				if _, ok := c.Scoring.CountPenalties["missing_prep_item"]; ok && p.Name == "preparation" && x["measured.enchants"] == 0 {
+					share = (100 - inner["enchants"]) / 100
+				}
 				if len(inner) > 0 || slices.Contains(c.Scoring.CoreParts[f.Role], p.Name) {
-					available += weights[p.Name]
+					available += weights[p.Name] * share
 				}
 				sum, w := 0.0, 0.0
 				for key, v := range raw {
@@ -98,7 +105,7 @@ func evidenceCheck(ns []model.NightScore, c cfg.Config) error {
 					sum += math.Max(0, math.Min(100, v)) * inner[key]
 				}
 				if p.Tenths.Present {
-					if w == 0 || p.Coverage != int(math.Floor(w)) {
+					if w == 0 || p.Coverage != int(math.Floor(w/share)) {
 						return fmt.Errorf("part coverage")
 					}
 					want := quantize(sum / w)
@@ -164,6 +171,9 @@ func TestCoverageWeightedNight(t *testing.T) {
 					}
 				})
 			}
+			// Exact and floored weights must stay apart (63.3/23.3 vs 63/23):
+			// keep the enchants quarter in the denominator for this pin.
+			c = enchantWeightOnUsed(c)
 			a := fixture("tank", "tank")
 			a.ID = "high"
 			b := fixture("tank")

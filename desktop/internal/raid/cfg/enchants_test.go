@@ -86,11 +86,11 @@ func TestEnchantCheckRules(t *testing.T) {
 	t.Parallel()
 	c := load(t, seedDir)
 	rules := c.EnchantRules()
-	t.Run("empty slot is not required", func(t *testing.T) {
+	t.Run("empty required slot is missing, with no item to mark", func(t *testing.T) {
 		worn := wornSet()
 		worn.Gear[15] = model.GearSlot{Extra: []string{"()", "()", "()"}}
 		got := rules.Check(worn)
-		if !got.Measured || len(got.Missing) != 0 || len(got.Required) != 5 {
+		if !got.Measured || !reflect.DeepEqual(got.Missing, []string{"main_hand"}) || len(got.Required) != 6 || got.MissingPosition(15) {
 			t.Fatalf("%+v", got)
 		}
 	})
@@ -143,12 +143,12 @@ func TestEnchantCheckRules(t *testing.T) {
 			}
 		}
 	})
-	t.Run("nothing worn in a required slot is not measured", func(t *testing.T) {
+	t.Run("nothing worn in any required slot is measured, all missing", func(t *testing.T) {
 		worn := wornSet()
 		for _, p := range []int{0, 2, 14, 4, 8, 9, 6, 7, 15} {
 			worn.Gear[p] = model.GearSlot{Extra: []string{"()", "()", "()"}}
 		}
-		if got := rules.Check(worn); got.Measured {
+		if got := rules.Check(worn); !got.Measured || len(got.Missing) != 6 || len(got.Required) != 6 {
 			t.Fatalf("%+v", got)
 		}
 	})

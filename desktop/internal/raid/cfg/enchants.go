@@ -88,16 +88,17 @@ func (c *Config) EnchantRules() EnchantRules {
 // EnchantCheck is one player's snapshot against the rules.
 type EnchantCheck struct {
 	// Measured is false when no slot is configured, the gear list is not the
-	// known 19-entry layout, a required item's enchant field is unreadable, or
-	// the player wears nothing in any required slot.
+	// known 19-entry layout, or a worn required item's enchant field is
+	// unreadable. A readable snapshot is measured even when the required
+	// slots are empty.
 	Measured bool
-	Required []string // worn required slots, in report order
-	Missing  []string // those without a permanent enchant
-	missing  []int
+	Required []string // required slots, in report order
+	Missing  []string // those empty or without a permanent enchant
+	missing  []int    // gear positions of worn required items without one
 }
 
 // MissingPosition reports whether the gear-list position is a worn required
-// slot without a permanent enchant.
+// slot without a permanent enchant. An empty slot has no item to mark.
 func (e EnchantCheck) MissingPosition(position int) bool {
 	for _, p := range e.missing {
 		if p == position {
@@ -107,8 +108,9 @@ func (e EnchantCheck) MissingPosition(position int) bool {
 	return false
 }
 
-// Check reads one COMBATANT_INFO snapshot. An empty slot is not required, and
-// a temporary enchant (oil, stone, poison) never stands in for a permanent one.
+// Check reads one COMBATANT_INFO snapshot. An empty required slot is missing,
+// like an unenchanted item there, and a temporary enchant (oil, stone, poison)
+// never stands in for a permanent one.
 func (r EnchantRules) Check(c model.Combatant) EnchantCheck {
 	var out EnchantCheck
 	if len(r.positions) == 0 || len(c.Gear) != combatantGearEntries {
@@ -117,6 +119,7 @@ func (r EnchantRules) Check(c model.Combatant) EnchantCheck {
 	for i, position := range r.positions {
 		g := c.Gear[position]
 		if g.ItemID == 0 {
+			out.Required, out.Missing = append(out.Required, r.names[i]), append(out.Missing, r.names[i])
 			continue
 		}
 		permanent, _, ok := g.Enchants()
