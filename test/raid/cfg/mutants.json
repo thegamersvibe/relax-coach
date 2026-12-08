@@ -1583,5 +1583,11 @@
     "old": "c.unseenFlask, c.snapshot.unseenFlask = unseen, unseen",
     "new": "c.unseenFlask = unseen",
     "killed_by": "TestHostedSpellIDMayEqualABuiltInItemID"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_overlay.go",
+    "old": "it.Category == \"flask\" && !it.Retired && len(it.AuraIDs) == 0",
+    "new": "it.Category == \"flask\" && len(it.AuraIDs) == 0",
+    "killed_by": "TestHostedAnyFlaskIgnoresARetiredUnseenFlask"
   }
 ]

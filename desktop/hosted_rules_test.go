@@ -142,6 +142,9 @@ func TestHostedRulesQuietOutcomesKeepTheCacheAndTheLink(t *testing.T) {
 		{"revoked", "application/json", `{"error":"revoked"}`, "(revoked 401)", 401},
 		{"html 404", "text/html", `<html>missing</html>`, "(unexpected_response 404)", 404},
 		{"other 404", "application/json", `{"error":"not_found"}`, "(not_found 404)", 404},
+		// Only a 404 says nothing is saved; no_rules on any other status is a failure.
+		{"no_rules not on a 404", "application/json", `{"error":"no_rules"}`, "(no_rules 500)", 500},
+		{"no_rules on a 403", "application/json", `{"error":"no_rules"}`, "(no_rules 403)", 403},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			logs := captureLog(t)

@@ -106,5 +106,41 @@
     "old": "\tif err := plainFolder(dir); err != nil {\n\t\treturn err\n\t}\n\treturn os.Remove(path)",
     "new": "\treturn os.Remove(path)",
     "killed_by": "TestHostedCacheWritesRefuseALinkedFolder"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "\tif _, ok := withdrawnDirs.Load(filepath.Clean(dir)); ok {\n\t\treturn true\n\t}\n",
+    "new": "",
+    "killed_by": "TestHostedRulesWithdrawalHoldsInProcessWithoutADiskRecord"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "\twithdrawnDirs.Store(filepath.Clean(dir), true)\n",
+    "new": "",
+    "killed_by": "TestHostedRulesWithdrawalHoldsInProcessWithoutADiskRecord"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "\tif err = writeCache(dir, hostedRulesName, \".rules-*\", raw); err != nil {\n\t\treturn 0, err\n\t}\n\tif err = clearWithdrawn(dir); err != nil {\n\t\treturn 0, err\n\t}\n",
+    "new": "\tif err = clearWithdrawn(dir); err != nil {\n\t\treturn 0, err\n\t}\n\tif err = writeCache(dir, hostedRulesName, \".rules-*\", raw); err != nil {\n\t\treturn 0, err\n\t}\n",
+    "killed_by": "TestHostedRulesFailedStoreKeepsTheWithdrawal"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "err != nil && !errors.Is(err, fs.ErrNotExist) {\n\t\treturn err\n\t}\n\treturn nil\n}\n\n// ClearHostedRules",
+    "new": "err != nil && false {\n\t\treturn err\n\t}\n\treturn nil\n}\n\n// ClearHostedRules",
+    "killed_by": "TestHostedRulesStoreReportsAWithdrawalItCannotLift"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "os.CreateTemp(filepath.Dir(dir), \".withdrawn-*\")\n\tif err != nil {\n\t\treturn false",
+    "new": "os.CreateTemp(dir, \".withdrawn-*\")\n\tif err != nil {\n\t\treturn false",
+    "killed_by": "TestHostedRulesReadOnlyCacheFolderIsTrustedWhenAWithdrawalCanBeSaved"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "\tif !st.Mode().IsRegular() {\n\t\treturn errors.New(\"hosted raid rules cache is not a regular file\")\n\t}\n\tif err := plainFolder(dir)",
+    "new": "\t_ = st\n\tif err := plainFolder(dir)",
+    "killed_by": "TestHostedRulesClearLeavesWhatIsNotARegularFile"
   }
 ]
