@@ -11,30 +11,38 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"sync"
 	"testing"
 	"testing/fstest"
 )
 
-func foreverConfig(t *testing.T) cfg.Config {
-	t.Helper()
+// The shipped rules plus the synthetic Forever baseline never change during a
+// run: parse them once per test binary and hand every caller its own detached
+// Snapshot, so test-local edits cannot leak into another case.
+var loadForeverRules = sync.OnceValues(func() (*cfg.Config, error) {
 	files := fstest.MapFS{}
 	names, err := filepath.Glob("../../../../rules/raid/*.json")
 	if err != nil {
-		t.Fatal(err)
+		return nil, err
 	}
 	for _, name := range names {
 		b, err := os.ReadFile(name)
 		if err != nil {
-			t.Fatal(err)
+			return nil, err
 		}
 		files[filepath.Base(name)] = &fstest.MapFile{Data: b}
 	}
 	b, err := os.ReadFile("../cfg/testdata/baseline-forever-synthetic.json")
 	if err != nil {
-		t.Fatal(err)
+		return nil, err
 	}
 	files["baseline-forever.json"] = &fstest.MapFile{Data: b}
-	c, err := cfg.LoadFS(files)
+	return cfg.LoadFS(files)
+})
+
+func foreverConfig(t *testing.T) cfg.Config {
+	t.Helper()
+	c, err := loadForeverRules()
 	if err != nil {
 		t.Fatal(err)
 	}
