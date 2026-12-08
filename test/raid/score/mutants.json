@@ -1906,7 +1906,7 @@
     "file": "desktop/internal/raid/score/measure_preparation.go",
     "old": "p.share = div(left, total)",
     "new": "p.share = div(total, total)",
-    "killed_by": "TestUnmeasuredEnchantsCostNoCoverage",
+    "killed_by": "TestUnmeasuredEnchantsLeaveTheFightDenominator",
     "rule": "the absent weight leaves the denominator"
   },
   {
