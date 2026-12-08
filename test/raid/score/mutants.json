@@ -253,8 +253,8 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_healer.go",
-    "old": "if low[e.Dst.ID] && all[e.Dst.ID] != nil {",
-    "new": "if all[e.Dst.ID] != nil {",
+    "old": "if low[e.Dst.ID] && all[e.Dst.ID] != nil &&",
+    "new": "if all[e.Dst.ID] != nil &&",
     "killed_by": "TestHealerHalvesAndAbsorbs",
     "rule": "low health only and unknown omitted"
   },
@@ -1747,6 +1747,90 @@
     "new": "root(e.Caster.ID) == id {",
     "killed_by": "TestForeverAbsorbEvidenceIgnoresAbsentAmount",
     "rule": "review nit 1: absorb evidence counts a line without a logged amount"
+  },
+  {
+    "file": "desktop/internal/raid/score/credit_end.go",
+    "old": "if e.Kind == model.EncounterEnd {",
+    "new": "if false && e.Kind == model.EncounterEnd {",
+    "killed_by": "TestHealingCreditAfterEncounterEndNotCredited",
+    "rule": "healing credit ends at the ENCOUNTER_END line, not a later EndMs"
+  },
+  {
+    "file": "desktop/internal/raid/score/credit_end.go",
+    "old": "return e.TimeMs",
+    "new": "return e.TimeMs + 1",
+    "killed_by": "TestHealingCreditRowExactlyAtEndCredited",
+    "rule": "a row after the ENCOUNTER_END line is not credited"
+  },
+  {
+    "file": "desktop/internal/raid/score/credit_end.go",
+    "old": "return f.EndMs",
+    "new": "return f.EndMs + 2500",
+    "killed_by": "TestHealingCreditTrashAfterLastHostileDeathNotCredited",
+    "rule": "trash healing credit ends at the fight end, no tail"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_healer.go",
+    "old": "all[e.Dst.ID] != nil && e.TimeMs <= end {",
+    "new": "all[e.Dst.ID] != nil && (e.TimeMs <= end || true) {",
+    "killed_by": "TestHealingCreditWipeEndsAtEncounterEnd",
+    "rule": "role healer credit stops at the credit end (wipe tail)"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_healer.go",
+    "old": "all[e.Dst.ID] != nil && e.TimeMs <= end {",
+    "new": "all[e.Dst.ID] != nil && (e.TimeMs <= end || true) {",
+    "killed_by": "TestHealingCreditOldTailNoLongerCredits",
+    "rule": "role healer credit: the 2.5 s tail no longer credits"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_healer.go",
+    "old": "all[e.Dst.ID] != nil && e.TimeMs <= end {",
+    "new": "all[e.Dst.ID] != nil && e.TimeMs < end {",
+    "killed_by": "TestHealingCreditRowExactlyAtEndCredited",
+    "rule": "a heal exactly at the credit end is credited"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_healer.go",
+    "old": "all[e.Dst.ID] != nil && e.TimeMs <= end {",
+    "new": "all[e.Dst.ID] != nil && (e.TimeMs <= end || true) {",
+    "killed_by": "TestHealingCreditAbsorbsSameAsHealing",
+    "rule": "role absorbs follow the healing window"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "\tif metric == \"hps\" {\n\t\tend, last = HealingCreditEndMs(f), len(events)\n\t}\n",
+    "new": "",
+    "killed_by": "TestHealingCreditSingleBossDiesHealingBeforeEncounterEnd",
+    "rule": "external hps runs past the boss death line to the credit end"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "end, last = HealingCreditEndMs(f), len(events)",
+    "new": "end = HealingCreditEndMs(f)",
+    "killed_by": "TestHealingCreditMultiBossEncounterUntilEncounterEnd",
+    "rule": "multi-boss: external hps keeps rows after the mapped boss's death line"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "end, last = HealingCreditEndMs(f), len(events)",
+    "new": "last = len(events)",
+    "killed_by": "TestHealingCreditSingleBossDiesHealingBeforeEncounterEnd",
+    "rule": "external hps window and denominator end at the credit end"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "\tif metric == \"hps\" {\n\t\tend, last = HealingCreditEndMs(f), len(events)",
+    "new": "\tif true {\n\t\tend, last = HealingCreditEndMs(f), len(events)",
+    "killed_by": "TestHealingCreditSingleBossDiesHealingBeforeEncounterEnd",
+    "rule": "damage keeps the death-line window"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "\tif metric == \"hps\" {\n\t\tend, last = HealingCreditEndMs(f), len(events)\n\t}\n",
+    "new": "",
+    "killed_by": "TestHealingCreditAbsorbsSameAsHealing",
+    "rule": "external absorb evidence follows the healing window"
   },
   {
     "file": "desktop/internal/raid/score/measure_preparation.go",

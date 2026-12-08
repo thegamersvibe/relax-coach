@@ -37,7 +37,7 @@ func TestFightWithEveryNewField(t *testing.T) {
 		modeltest.At(900).Zone(329, "Ash Keep", 1).Build(),
 		modeltest.At(950).Info(combatant).Build(),
 		start,
-		modeltest.At(2000).Src(tank).Dst(boss).Spell(5, "Strike").Damage(100, -1).Build(),
+		modeltest.At(2000).Src(tank).Dst(boss).Spell(5, "Strike").Damage(100, -1).Sub(model.SubSpellDamage).Build(),
 		modeltest.At(2500).Src(boss).Dst(tank).Damage(30, -1).Landed().Build(),
 		modeltest.At(3000).Src(healer).Dst(tank).Spell(6, "Mend").Heal(80, 20).Build(),
 		modeltest.At(4000).Src(boss).Dst(tank).Miss("DODGE").Build(),
