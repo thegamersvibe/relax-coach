@@ -40,7 +40,7 @@ type raidPageModel struct {
 	Unmatched                                               []model.PrepReport
 	Warnings                                                []string
 	Title, Date, Logger, Duration, ConfigVersion, LogStatus string
-	RulesRefused                                            string
+	RulesRefused                                            string `json:",omitempty"` // set only after a refused rules download
 	NonRaidLabel                                            string
 	Dungeon                                                 bool
 	Bosses, WipePulls, Kills, Trash, PrepPlayers, Players   int
