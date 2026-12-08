@@ -173,3 +173,118 @@ func TestHostedRulesByteCapsAgree(t *testing.T) {
 		t.Fatalf("reader cap %d, download cap %d", cfg.HostedRulesMaxBytes(), upload.RaidRulesMaxBytes)
 	}
 }
+
+// padded is b with spaces after it up to n bytes.
+func padded(t *testing.T, b []byte, n int) []byte {
+	t.Helper()
+	if len(b) > n {
+		t.Fatalf("fixture of %d bytes is over %d", len(b), n)
+	}
+	return append(bytes.Clone(b), bytes.Repeat([]byte(" "), n-len(b))...)
+}
+
+// allocatedBy is the heap bytes read allocates.
+func allocatedBy(read func()) uint64 {
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	read()
+	runtime.ReadMemStats(&after)
+	return after.TotalAlloc - before.TotalAlloc
+}
+
+// A cache read stops one byte after its limit, before any check, so a huge
+// damaged cache is never read whole while start waits. A cache at its limit
+// is used; one byte over is not. The baseline cache keeps its own limit, the
+// site's cap for a baseline download.
+func TestHostedCacheReadsStopAfterTheLimit(t *testing.T) {
+	rulesDir, baseDir := t.TempDir(), t.TempDir()
+	rules, base := filepath.Join(rulesDir, hostedRulesName), filepath.Join(baseDir, hostedName)
+	beside := filepath.Join(baseDir, "none.json")
+	at := padded(t, rulesGolden(t), cfg.HostedRulesMaxBytes())
+	writeFile(t, rules, at)
+	if HostedRulesETag(rulesDir) != quotedSHA(at) {
+		t.Fatal("a rules cache at the limit has no tag")
+	}
+	if c, err := cachedWithRules(embedded, nil, rulesAt(rules))(); err != nil || !c.RulesSource().Hosted {
+		t.Fatalf("a rules cache at the limit is not used: %+v %v", c.RulesSource(), err)
+	}
+	at = padded(t, sharedFixture(t), upload.BaselineMaxBytes)
+	writeFile(t, base, at)
+	if HostedETag(baseDir) != quotedSHA(at) || newerBaseline(base, beside) != base {
+		t.Fatal("a baseline cache at its limit is not used")
+	}
+	writeFile(t, base, append(at, ' '))
+	if HostedETag(baseDir) != "" || newerBaseline(base, beside) != beside {
+		t.Error("a baseline cache one byte over its limit is used")
+	}
+	// 256 MiB (sparse) caches: no read may take more than a fraction of that.
+	for _, path := range []string{rules, base} {
+		if err := os.Truncate(path, 256<<20); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, read := range map[string]func(){
+		"rules tag": func() {
+			if HostedRulesETag(rulesDir) != "" {
+				t.Error("a huge rules cache has a tag")
+			}
+		},
+		"rules load": func() {
+			if c, err := cachedWithRules(embedded, nil, rulesAt(rules))(); err != nil || c.RulesSource().Hosted {
+				t.Errorf("a huge rules cache: %+v %v", c.RulesSource(), err)
+			}
+		},
+		"baseline tag": func() {
+			if HostedETag(baseDir) != "" {
+				t.Error("a huge baseline cache has a tag")
+			}
+		},
+		"baseline pick": func() {
+			if newerBaseline(base, beside) != beside {
+				t.Error("a huge baseline cache is picked")
+			}
+		},
+	} {
+		if n := allocatedBy(read); n > 64<<20 {
+			t.Errorf("%s: %d MiB allocated for a 256 MiB cache", name, n>>20)
+		}
+	}
+}
+
+// Writes and deletes go only through a plain cache folder in the app data
+// folder: a cache folder that is a link (or a junction) is refused, so
+// nothing is written or deleted where it points.
+func TestHostedCacheWritesRefuseALinkedFolder(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("creating links needs privileges on Windows")
+	}
+	appData, outside := t.TempDir(), t.TempDir()
+	for _, name := range []string{hostedRulesName, hostedName} {
+		writeFile(t, filepath.Join(outside, name), []byte("keep"))
+	}
+	rules, base := filepath.Join(appData, "raid-rules"), filepath.Join(appData, "raid-baseline")
+	for _, link := range []string{rules, base} {
+		if err := os.Symlink(outside, link); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := StoreHostedRules(rules, rulesGolden(t)); err == nil {
+		t.Error("rules written through a linked folder")
+	}
+	if _, err := StoreHosted(base, sharedFixture(t)); err == nil {
+		t.Error("baseline written through a linked folder")
+	}
+	if err := ClearHostedRules(rules); err == nil {
+		t.Error("rules cleared through a linked folder")
+	}
+	entries, _ := os.ReadDir(outside)
+	if len(entries) != 2 {
+		t.Fatalf("%d files where the links point, want the 2 kept", len(entries))
+	}
+	for _, name := range []string{hostedRulesName, hostedName} {
+		if b, _ := os.ReadFile(filepath.Join(outside, name)); string(b) != "keep" {
+			t.Errorf("%s changed where the link points", name)
+		}
+	}
+}

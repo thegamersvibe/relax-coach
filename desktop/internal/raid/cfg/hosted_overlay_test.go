@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 )
 
 var shippedRules = os.DirFS(filepath.Join("..", "..", "..", "..", "rules", "raid"))
@@ -266,5 +267,51 @@ func TestHostedOverlayAtLimitsDocumentLoads(t *testing.T) {
 		if _, ok := c.PrepRules.Specs[p.ID]; !ok {
 			t.Errorf("no card for app profile %s", p.ID)
 		}
+	}
+}
+
+// Owner ruling: hosted spell ids and built-in item ids are separate
+// namespaces. A document spell id equal to the item id of a built-in flask
+// with no aura id (Flask of Petrification, itemId 13506) keeps the officers'
+// rules, and that flask never stands in for the listed spell.
+func TestHostedSpellIDMayEqualABuiltInItemID(t *testing.T) {
+	raw := editedGolden(t, func(d map[string]any) {
+		d["catalogue"] = append(d["catalogue"].([]any), map[string]any{"spellId": 13506, "name": "Synthetic Stoneskin Flask", "category": "flask"})
+		d["roles"].(map[string]any)["tank"].(map[string]any)["flask"] = map[string]any{"required": true, "only": []any{13506}}
+	})
+	c, err := cfg.LoadHostedFS(shippedRules, raw)
+	if err != nil {
+		t.Fatalf("the officers' rules were refused: %v", err)
+	}
+	if c.RulesSource().Revision != 3 {
+		t.Fatalf("rules source %+v", c.RulesSource())
+	}
+	pull := func(auras ...int64) model.Combatant {
+		var s model.Combatant
+		for _, id := range auras {
+			s.Auras = append(s.Auras, model.Aura{SpellID: id})
+		}
+		return s
+	}
+	const food = 900301
+	tank := cardFor(t, c, "", "", "tank")
+	if !slices.Equal(tank.Flask.Only, []int64{13506}) {
+		t.Fatalf("tank card %+v", tank)
+	}
+	// The listed spell is measured: not seen, it is charged; seen, it is met.
+	if got := c.CheckPrep(tank, pull(food), nil); !slices.Contains(got.Required, "flask") || !slices.Contains(got.Missing, "flask") {
+		t.Fatalf("listed spell 13506 not seen: %+v", got)
+	}
+	if got := c.CheckPrep(tank, pull(13506, food), nil); !slices.Contains(got.Required, "flask") || slices.Contains(got.Missing, "flask") {
+		t.Fatalf("listed spell 13506 seen: %+v", got)
+	}
+	// "Any flask" still leaves a player with no flask aura unmeasured for the
+	// flask: the built-in flask with no aura id is still there.
+	melee := cardFor(t, c, "", "WARRIOR", "dps")
+	if got := c.CheckPrep(melee, pull(food), nil); !got.Measured || slices.Contains(got.Required, "flask") {
+		t.Fatalf("any flask, none seen: %+v", got)
+	}
+	if got := c.CheckPrep(melee, pull(13506, food), nil); !slices.Contains(got.Required, "flask") || slices.Contains(got.Missing, "flask") {
+		t.Fatalf("any flask, the new flask seen: %+v", got)
 	}
 }

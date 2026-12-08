@@ -4,10 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -393,5 +397,120 @@ func TestRaidPageRecordsTheRulesSource(t *testing.T) {
 		if p.ConfigVersion != tc.want || night.ConfigVersion != tc.want {
 			t.Errorf("page %q night %q, want %q", p.ConfigVersion, night.ConfigVersion, tc.want)
 		}
+	}
+}
+
+// withdrawnSiteEnv and withdrawnHomeEnv make a re-run of this test binary one
+// start of the app: the rules refresh against that site, then the real raid
+// config load, with that folder as the user config folder.
+const (
+	withdrawnSiteEnv = "COACH_TEST_WITHDRAWN_RULES_SITE"
+	withdrawnHomeEnv = "COACH_TEST_WITHDRAWN_RULES_HOME"
+)
+
+var withdrawnScores = regexp.MustCompile(`withdrawn-start: scores (\S+)`)
+
+// Owner ruling: after a confirmed 404 no_rules the cached rules never score
+// again, even when the cache cannot be deleted (an AV lock, a read-only
+// folder). That start and a later one with the site unreachable both score
+// with the built-in rules; a new revision stored later scores again.
+func TestHostedRulesNoRulesNeverScoresAWithdrawnCache(t *testing.T) {
+	if site := os.Getenv(withdrawnSiteEnv); site != "" {
+		home := os.Getenv(withdrawnHomeEnv)
+		for _, name := range []string{"XDG_CONFIG_HOME", "APPDATA", "HOME"} {
+			t.Setenv(name, home)
+		}
+		dir, err := raidrules.HostedRulesDir()
+		if err != nil {
+			t.Fatal(err)
+		}
+		captureLog(t)
+		refreshHostedRules(context.Background(), hostedClient(t, site, true), dir, time.Second)
+		c, err := raidConfig()
+		if err != nil {
+			t.Fatal(err)
+		}
+		fmt.Printf("withdrawn-start: scores %s\n", c.ConfigVersion())
+		return
+	}
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs a folder this user cannot delete from")
+	}
+	home := t.TempDir()
+	for _, name := range []string{"XDG_CONFIG_HOME", "APPDATA", "HOME"} {
+		t.Setenv(name, home)
+	}
+	dir, err := raidrules.HostedRulesDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cached := rulesFixture(t)
+	if _, err := raidrules.StoreHostedRules(dir, cached); err != nil {
+		t.Fatal(err)
+	}
+	shipped := raidPrepConfig(t)
+	builtIn := shipped.ConfigVersion()
+	start := func(step, site, want string) {
+		t.Helper()
+		cmd := exec.Command(os.Args[0], "-test.run=^TestHostedRulesNoRulesNeverScoresAWithdrawnCache$", "-test.count=1")
+		cmd.Env = append(os.Environ(), withdrawnSiteEnv+"="+site, withdrawnHomeEnv+"="+home)
+		out, err := cmd.CombinedOutput()
+		m := withdrawnScores.FindSubmatch(out)
+		if err != nil || m == nil {
+			t.Fatalf("%s: start failed: %v\n%s", step, err, out)
+		}
+		if string(m[1]) != want {
+			t.Fatalf("%s: scores %s, want %s", step, m[1], want)
+		}
+	}
+	// The cache scores while the site has it (control).
+	same := newHostedSite(t, serveSnapshot(cached, hostedTag(cached)))
+	start("cached revision", same.URL, builtIn+"+rules.3")
+	noRules := newHostedSite(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = io.WriteString(w, `{"error":"no_rules"}`)
+	})
+	offline := newHostedSite(t, func(http.ResponseWriter, *http.Request) {})
+	offline.Close()
+	// The cache cannot be deleted: its folder is read-only. The app data
+	// folder is read-only too at first, so no mark can be saved either.
+	appData := filepath.Dir(dir)
+	chmod := func(mode os.FileMode, paths ...string) {
+		t.Helper()
+		for _, path := range paths {
+			if err := os.Chmod(path, mode); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	t.Cleanup(func() { _ = os.Chmod(appData, 0700); _ = os.Chmod(dir, 0700) })
+	chmod(0500, dir, appData)
+	start("no_rules, nothing writable", noRules.URL, builtIn)
+	chmod(0700, appData)
+	start("no_rules", noRules.URL, builtIn)
+	if !bytes.Equal(rulesCacheBytes(t, dir), cached) {
+		t.Fatal("the cache was deleted: the locked delete was not exercised")
+	}
+	start("later start, site unreachable", offline.URL, builtIn)
+	if tag := raidrules.HostedRulesETag(dir); tag != "" {
+		t.Fatalf("a withdrawn cache sends the tag %s", tag)
+	}
+	// The site publishes a new revision: it is stored and scores, also on a
+	// later start without the site.
+	chmod(0700, dir)
+	next := rulesRevision(t, "4")
+	published := newHostedSite(t, serveSnapshot(next, hostedTag(next)))
+	start("new revision", published.URL, builtIn+"+rules.4")
+	start("after the new revision, site unreachable", offline.URL, builtIn+"+rules.4")
+	// The same within one process: a cache that cannot be removed loses its
+	// tag at once, and a stored document lifts the mark.
+	chmod(0500, dir)
+	if err := raidrules.ClearHostedRules(dir); err == nil || raidrules.HostedRulesETag(dir) != "" {
+		t.Fatalf("in process: clear %v, tag %q", err, raidrules.HostedRulesETag(dir))
+	}
+	chmod(0700, dir)
+	if _, err := raidrules.StoreHostedRules(dir, next); err != nil || raidrules.HostedRulesETag(dir) != hostedTag(next) {
+		t.Fatalf("in process: store %v, tag %q", err, raidrules.HostedRulesETag(dir))
 	}
 }

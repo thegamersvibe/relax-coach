@@ -170,3 +170,34 @@ func TestPrepCheckAtLeastAndUnprovableFlask(t *testing.T) {
 		t.Errorf("every group: %+v", got)
 	}
 }
+
+// The README says what the loader and CheckPrep do: a required only list may
+// name a retired item beside one a pull can show, and "any flask" leaves a
+// player with no flask aura unmeasured while the catalogue has a flask with
+// no aura id. No earlier line may say otherwise.
+func TestPrepReadmeAgreesOnRetiredItemsAndAnyFlask(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join(seedDir, "README.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := strings.Join(strings.Fields(string(b)), " ")
+	for _, gone := range []string{
+		"an `only` item that is retired or has no aura id",
+		"so a player on it would be charged",
+	} {
+		if strings.Contains(text, gone) {
+			t.Errorf("README still says %q", gone)
+		}
+	}
+	for _, want := range []string{
+		"an `only` item that is not retired and has no aura id",
+		"an `only` list of retired items only",
+		"a list of retired items only is refused",
+		"\"any flask\"), a player with no flask aura is left unmeasured for the flask",
+		"the flask requirement is left out for him (unmeasured), never charged",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("README does not say %q", want)
+		}
+	}
+}
