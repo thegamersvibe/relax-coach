@@ -484,7 +484,7 @@
   {
     "file": "desktop/hosted_rules.go",
     "old": "err == nil && n <= 1<<53-1 {",
-    "new": "err == nil {",
+    "new": "err == nil && n == n {",
     "killed_by": "TestHostedRulesRefusedStatusShowsOnlyARevision"
   },
   {
@@ -494,15 +494,9 @@
     "killed_by": "TestHostedRulesValidDownloadIsCachedThenConditional"
   },
   {
-    "file": "desktop/native_bridge.go",
-    "old": "return startupStatusLine()",
-    "new": "return startupBaselineStatus",
+    "file": "desktop/hosted_rules.go",
+    "old": "range []string{startupBaselineStatus, startupRulesStatus} {",
+    "new": "range []string{startupBaselineStatus} {",
     "killed_by": "TestStartupStatusLineJoinsBaselineAndRules"
-  },
-  {
-    "file": "desktop/main.go",
-    "old": "\t\trulesDone()\n\t}",
-    "new": "\t}",
-    "killed_by": "TestHostedRulesFetchOnlyInWindowModeBeforeRulesLoad"
   }
 ]

@@ -202,6 +202,7 @@ func TestHostedRulesRefusedStatusShowsOnlyARevision(t *testing.T) {
 		`7.0`:                "raid rules (unknown revision) refused",
 		`"7"`:                "raid rules (unknown revision) refused",
 		`90071992547409910`:  "raid rules (unknown revision) refused",
+		`9007199254740992`:   "raid rules (unknown revision) refused",
 		`"7 open a link"`:    "raid rules (unknown revision) refused",
 		`null`:               "raid rules (unknown revision) refused",
 		`1e3`:                "raid rules (unknown revision) refused",
