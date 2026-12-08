@@ -253,8 +253,8 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_healer.go",
-    "old": "if low[e.Dst.ID] && all[e.Dst.ID] != nil {",
-    "new": "if all[e.Dst.ID] != nil {",
+    "old": "if low[e.Dst.ID] && all[e.Dst.ID] != nil &&",
+    "new": "if all[e.Dst.ID] != nil &&",
     "killed_by": "TestHealerHalvesAndAbsorbs",
     "rule": "low health only and unknown omitted"
   },
@@ -1772,14 +1772,14 @@
   {
     "file": "desktop/internal/raid/score/measure_healer.go",
     "old": "all[e.Dst.ID] != nil && e.TimeMs <= end {",
-    "new": "all[e.Dst.ID] != nil {",
+    "new": "all[e.Dst.ID] != nil && (e.TimeMs <= end || true) {",
     "killed_by": "TestHealingCreditWipeEndsAtEncounterEnd",
     "rule": "role healer credit stops at the credit end (wipe tail)"
   },
   {
     "file": "desktop/internal/raid/score/measure_healer.go",
     "old": "all[e.Dst.ID] != nil && e.TimeMs <= end {",
-    "new": "all[e.Dst.ID] != nil {",
+    "new": "all[e.Dst.ID] != nil && (e.TimeMs <= end || true) {",
     "killed_by": "TestHealingCreditOldTailNoLongerCredits",
     "rule": "role healer credit: the 2.5 s tail no longer credits"
   },
@@ -1793,7 +1793,7 @@
   {
     "file": "desktop/internal/raid/score/measure_healer.go",
     "old": "all[e.Dst.ID] != nil && e.TimeMs <= end {",
-    "new": "all[e.Dst.ID] != nil {",
+    "new": "all[e.Dst.ID] != nil && (e.TimeMs <= end || true) {",
     "killed_by": "TestHealingCreditAbsorbsSameAsHealing",
     "rule": "role absorbs follow the healing window"
   },
