@@ -1,0 +1,91 @@
+{
+  "schema": 1,
+  "revision": 3,
+  "saved": "2026-12-08",
+  "catalogue": [
+    { "spellId": 900101, "name": "Synthetic Flask of the Titans", "category": "flask" },
+    { "spellId": 900102, "name": "Synthetic Flask of Distilled Wisdom", "category": "flask" },
+    { "spellId": 900103, "name": "Synthetic Flask of Supreme Power", "category": "flask", "retired": true },
+    { "spellId": 900201, "name": "Synthetic Elixir of Greater Agility", "category": "elixir", "groups": ["agility"] },
+    { "spellId": 900202, "name": "Synthetic Elixir of the Mongoose", "category": "elixir", "groups": ["agility", "crit"] },
+    { "spellId": 900203, "name": "Synthetic Elixir of Giants", "category": "elixir", "groups": ["strength"] },
+    { "spellId": 900204, "name": "Synthetic Juju Might", "category": "elixir", "groups": ["attack_power"] },
+    { "spellId": 900205, "name": "Synthetic Greater Arcane Elixir", "category": "elixir", "groups": ["spell_power"] },
+    { "spellId": 900206, "name": "Synthetic Elixir of Healing Power", "category": "elixir", "groups": ["healing"] },
+    { "spellId": 900207, "name": "Synthetic Elixir of Greater Intellect", "category": "elixir", "groups": ["intellect"], "retired": false },
+    { "spellId": 900208, "name": "Synthetic Elixir of Fortitude", "category": "elixir", "groups": ["max_health"] },
+    { "spellId": 900209, "name": "Synthetic Elixir of Superior Defense", "category": "elixir", "groups": ["armor"] },
+    { "spellId": 900210, "name": "Synthetic Mageblood Potion", "category": "elixir", "groups": ["mana_regen"] },
+    { "spellId": 900211, "name": "Synthetic Elixir of Frost Power", "category": "elixir" },
+    { "spellId": 900301, "name": "Synthetic Smoked Desert Dumplings", "category": "food" },
+    { "spellId": 900302, "name": "Synthetic Runn Tum Tuber Surprise", "category": "food" },
+    { "spellId": 900401, "name": "Synthetic Dense Sharpening Stone", "category": "weapon" },
+    { "spellId": 900402, "name": "Synthetic Brilliant Wizard Oil", "category": "weapon" },
+    { "spellId": 900501, "name": "Synthetic Major Mana Potion", "category": "potion" },
+    { "spellId": 900601, "name": "Synthetic Scroll of Agility", "category": "scroll" },
+    { "spellId": 900701, "name": "Synthetic R.O.I.D.S.", "category": "other" }
+  ],
+  "roles": {
+    "melee": {
+      "flask": { "required": true },
+      "elixir": { "required": 1, "only": ["agility", "strength", "attack_power"] },
+      "food": true,
+      "weaponBuff": true,
+      "offHandBuff": false,
+      "potionShown": true
+    },
+    "ranged": {
+      "flask": { "required": true },
+      "elixir": { "required": 1, "only": ["agility", "attack_power"] },
+      "food": true,
+      "weaponBuff": false,
+      "offHandBuff": false,
+      "potionShown": true
+    },
+    "caster": {
+      "flask": { "required": true, "only": [900102] },
+      "elixir": { "required": 1, "only": ["spell_power", "school_frost"] },
+      "food": true,
+      "weaponBuff": true,
+      "offHandBuff": false,
+      "potionShown": true
+    },
+    "healer": {
+      "flask": { "required": true },
+      "elixir": { "required": 2, "only": ["healing", "mana_regen"] },
+      "food": true,
+      "weaponBuff": true,
+      "offHandBuff": false,
+      "potionShown": true
+    },
+    "tank": {
+      "flask": { "required": true, "only": [900101] },
+      "elixir": { "required": 0, "only": ["max_health", "armor", "agility"] },
+      "food": true,
+      "weaponBuff": true,
+      "offHandBuff": false,
+      "potionShown": false
+    }
+  },
+  "specs": {
+    "WARRIOR.fury": {
+      "flask": { "required": true, "only": [900101, 900103] },
+      "elixir": { "required": 4, "only": ["strength", "agility", "crit", "attack_power"] },
+      "food": true,
+      "weaponBuff": true,
+      "offHandBuff": true,
+      "potionShown": true
+    },
+    "DRUID.bear": {
+      "flask": { "required": true },
+      "elixir": { "required": 0, "only": [] },
+      "food": true,
+      "weaponBuff": false,
+      "offHandBuff": false,
+      "potionShown": false
+    }
+  },
+  "raidBuffs": [900801, 900802, 900803],
+  "enchants": { "slots": ["chest", "wrist", "hands", "feet", "back", "main_hand"] },
+  "penalties": { "missingPrepItem": 25 }
+}

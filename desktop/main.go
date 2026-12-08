@@ -168,7 +168,10 @@ func main() {
 	}
 	if !*once && !*headless && !*noOpen {
 		// The site's shared snapshot, if linked: at most 5 s, never an error dialog.
+		// The officers' raid rules are read beside it, under the same limit.
+		rulesDone := startHostedRulesRefresh()
 		refreshHostedBaselineAtStart()
+		rulesDone()
 	}
 	_, _ = raidConfig() // Retain the startup error for the Raids page, not a process exit.
 	app := &App{}

@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -60,27 +61,43 @@ func checkSnapshot(raw []byte) (*cfg.ForeverBaseline, error) {
 	return c.Forever, nil
 }
 
-// readRegular reads path only when it is a regular file (no link is followed).
-func readRegular(path string) ([]byte, bool) {
+// hostedBaselineMaxBytes is the baseline cache's read limit: the site's cap
+// for a baseline download (upload.BaselineMaxBytes), so every cache this app
+// stored fits. The rules cache's limit is the reader's, cfg.HostedRulesMaxBytes.
+const hostedBaselineMaxBytes = 256 << 10
+
+// readRegular reads path only when it is a regular file (no link is followed)
+// of at most limit bytes. It reads at most limit+1 bytes, so a huge damaged
+// cache is never read whole.
+func readRegular(path string, limit int) ([]byte, bool) {
 	st, err := os.Lstat(path)
 	if err != nil || !st.Mode().IsRegular() {
 		return nil, false
 	}
-	b, err := os.ReadFile(path)
-	return b, err == nil
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, false
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, int64(limit)+1))
+	return b, err == nil && len(b) <= limit
 }
 
 // HostedETag is the quoted sha256 of the cache, sent as If-None-Match. A cache
 // this app no longer accepts (e.g. after an update) gets no tag, so the site
 // sends the bytes again instead of a 304.
 func HostedETag(dir string) string {
-	b, ok := readRegular(filepath.Join(dir, hostedName))
+	b, ok := readRegular(filepath.Join(dir, hostedName), hostedBaselineMaxBytes)
 	if !ok {
 		return ""
 	}
 	if _, err := checkSnapshot(b); err != nil {
 		return ""
 	}
+	return quotedHash(b)
+}
+
+func quotedHash(b []byte) string {
 	sum := sha256.Sum256(b)
 	return `"` + hex.EncodeToString(sum[:]) + `"`
 }
@@ -99,16 +116,43 @@ func StoreHosted(dir string, raw []byte) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("%w: %w", ErrHostedRefused, err)
 	}
-	if err = os.MkdirAll(dir, 0700); err != nil {
+	if err = writeCache(dir, hostedName, ".baseline-*", raw); err != nil {
 		return "", err
 	}
-	target := filepath.Join(dir, hostedName)
-	if st, err := os.Lstat(target); err == nil && !st.Mode().IsRegular() {
-		return "", errors.New("hosted baseline cache is not a regular file")
-	}
-	f, err := os.CreateTemp(dir, ".baseline-*")
+	return b.Version, nil
+}
+
+// plainFolder admits dir, a folder in the app data folder, for a cache write
+// or delete only when it is a plain folder: a link or junction there could
+// send the write or delete outside the app data folder.
+func plainFolder(dir string) error {
+	st, err := os.Lstat(dir)
 	if err != nil {
-		return "", err
+		return err
+	}
+	if st.Mode().Type() != fs.ModeDir {
+		return errors.New("hosted cache folder " + filepath.Base(dir) + " is not a plain folder")
+	}
+	return nil
+}
+
+// writeCache replaces dir/name with raw by rename of a complete, synced 0600
+// temp file in a 0700 folder; a cache that is not a regular file, or a folder
+// that is not a plain folder, is refused.
+func writeCache(dir, name, pattern string, raw []byte) error {
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	if err := plainFolder(dir); err != nil {
+		return err
+	}
+	target := filepath.Join(dir, name)
+	if st, err := os.Lstat(target); err == nil && !st.Mode().IsRegular() {
+		return errors.New("hosted cache " + name + " is not a regular file")
+	}
+	f, err := os.CreateTemp(dir, pattern)
+	if err != nil {
+		return err
 	}
 	defer os.Remove(f.Name())
 	if err = f.Chmod(0600); err == nil {
@@ -121,12 +165,9 @@ func StoreHosted(dir string, raw []byte) (string, error) {
 		err = closeErr
 	}
 	if err != nil {
-		return "", err
+		return err
 	}
-	if err = os.Rename(f.Name(), target); err != nil {
-		return "", err
-	}
-	return b.Version, nil
+	return os.Rename(f.Name(), target)
 }
 
 // snapshotDate is the snapshot date of a file the loader accepts.
@@ -134,7 +175,7 @@ func snapshotDate(path string, regularOnly bool) (string, bool) {
 	var b []byte
 	if regularOnly {
 		var ok bool
-		if b, ok = readRegular(path); !ok {
+		if b, ok = readRegular(path, hostedBaselineMaxBytes); !ok {
 			return "", false
 		}
 	} else {

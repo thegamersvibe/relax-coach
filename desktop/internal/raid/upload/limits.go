@@ -15,16 +15,17 @@ import (
 var limitsJSON []byte
 
 type byteLimits struct {
-	Part     int64 `json:"partBytes"`
-	Raw      int64 `json:"rawBytes"`
-	Member   int   `json:"memberBytes"`
-	Night    int   `json:"nightBytes"`
-	NightRaw int   `json:"nightRawBytes"`
-	Queue    int64 `json:"queueBytes"`
-	Response int   `json:"responseBytes"`
-	Reader   int   `json:"readerBytes"`
-	Line     int   `json:"lineCapacity"`
-	Baseline int   `json:"baselineBytes"`
+	Part      int64 `json:"partBytes"`
+	Raw       int64 `json:"rawBytes"`
+	Member    int   `json:"memberBytes"`
+	Night     int   `json:"nightBytes"`
+	NightRaw  int   `json:"nightRawBytes"`
+	Queue     int64 `json:"queueBytes"`
+	Response  int   `json:"responseBytes"`
+	Reader    int   `json:"readerBytes"`
+	Line      int   `json:"lineCapacity"`
+	Baseline  int   `json:"baselineBytes"`
+	RaidRules int   `json:"raidRulesBytes"`
 }
 
 var (
@@ -48,7 +49,7 @@ func parseByteLimits(data []byte) (byteLimits, error) {
 	if d.Decode(&extra) != io.EOF {
 		return v, errors.New("Invalid embedded upload byte limits.")
 	}
-	for _, n := range []int64{v.Part, v.Raw, int64(v.Member), int64(v.Night), int64(v.NightRaw), v.Queue, int64(v.Response), int64(v.Reader), int64(v.Line), int64(v.Baseline)} {
+	for _, n := range []int64{v.Part, v.Raw, int64(v.Member), int64(v.Night), int64(v.NightRaw), v.Queue, int64(v.Response), int64(v.Reader), int64(v.Line), int64(v.Baseline), int64(v.RaidRules)} {
 		if n <= 0 {
 			return v, errors.New("Invalid embedded upload byte limits.")
 		}

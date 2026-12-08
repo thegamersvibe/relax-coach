@@ -1,0 +1,75 @@
+{
+  "about": "Maximum number of items per list (or open map) in a raid-prep-rules schema 1 document. Site constant: RAID_RULES_LIST_LIMITS in src/lib/companion/raidRules.ts (key). seedMax is the list's real largest size in the shipped seed (src/data/raid-prep-rules-seed.json). A list may hold up to limit items; limit + 1 is refused. Each limit is at least what the officer editor can build (all specs customised, every group, every catalogue flask, every class buff, every slot).",
+  "limits": [
+    {
+      "path": "$.catalogue",
+      "key": "catalogue",
+      "limit": 325,
+      "seedMax": 81,
+      "bound": "open list: 4 x seedMax rounded up to a multiple of 5; one more is refused as too_large at the list path, before its items are read"
+    },
+    {
+      "path": "$.catalogue[*].groups",
+      "key": "catalogueGroups",
+      "limit": 19,
+      "seedMax": 2,
+      "bound": "natural: the 19 elixir groups, no repeats; one more is always a repeat or an unknown name, refused as unknown_group or duplicate_group"
+    },
+    {
+      "path": "$.roles.*.flask.only",
+      "key": "flaskOnly",
+      "limit": 20,
+      "seedMax": 0,
+      "bound": "open list: 4 x seedMax rounded up to a multiple of 5; one more is refused as too_large at the list path, before its items are read (one limit for role and spec cards; seedMax of all cards is 5)"
+    },
+    {
+      "path": "$.specs.*.flask.only",
+      "key": "flaskOnly",
+      "limit": 20,
+      "seedMax": 5,
+      "bound": "open list: 4 x seedMax rounded up to a multiple of 5; one more is refused as too_large at the list path, before its items are read"
+    },
+    {
+      "path": "$.roles.*.elixir.only",
+      "key": "elixirOnly",
+      "limit": 19,
+      "seedMax": 6,
+      "bound": "natural: the 19 elixir groups, no repeats; one more is always a repeat or an unknown name, refused as unknown_group or duplicate_group"
+    },
+    {
+      "path": "$.specs.*.elixir.only",
+      "key": "elixirOnly",
+      "limit": 19,
+      "seedMax": 12,
+      "bound": "natural: the 19 elixir groups, no repeats; one more is always a repeat or an unknown name, refused as unknown_group or duplicate_group"
+    },
+    {
+      "path": "$.roles",
+      "key": "roles",
+      "limit": 5,
+      "seedMax": 5,
+      "bound": "natural: exactly the five role cards, all required; one more is always a repeat or an unknown name, refused as unknown_key"
+    },
+    {
+      "path": "$.specs",
+      "key": "specs",
+      "limit": 28,
+      "seedMax": 28,
+      "bound": "natural: the 28 spec profile ids, keys unique in any letter case; one more is always a repeat or an unknown name, refused as unknown_spec or duplicate_key"
+    },
+    {
+      "path": "$.raidBuffs",
+      "key": "raidBuffs",
+      "limit": 90,
+      "seedMax": 22,
+      "bound": "open list: 4 x seedMax rounded up to a multiple of 5; one more is refused as too_large at the list path, before its items are read"
+    },
+    {
+      "path": "$.enchants.slots",
+      "key": "enchantSlots",
+      "limit": 10,
+      "seedMax": 6,
+      "bound": "natural: the ten slot names, no repeats; one more is always a repeat or an unknown name, refused as unknown_slot or duplicate_slot"
+    }
+  ]
+}
