@@ -1,6 +1,7 @@
 package browse
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -412,6 +413,57 @@ func TestSiteSchemaGuardReportsMisspeltKey(t *testing.T) {
 	player := value["players"].([]any)[0].(map[string]any)
 	player["clas"] = player["class"]
 	requireProblem(t, siteSchemaKeyProblems(rules, nil, keyPaths("browse", value)), "browse.players[].clas", "silently drop")
+}
+
+// Review point 2 at b9c8baa: a literal key holding '.', '[' or ']' must not
+// resolve as the nested path its text spells. A fight-slice root key named
+// "raid.damage" is not fight.raid.damage, and a declared path cannot excuse it.
+func TestSiteSchemaGuardRefusesPathSyntaxKeys(t *testing.T) {
+	rules := readSiteSnapshot(t).Rules
+	for _, tc := range []struct {
+		kind, file, key string
+		parent          func(map[string]any) map[string]any
+	}{
+		{"fight", "001.json", "raid.damage", func(v map[string]any) map[string]any { return v }},
+		{"fight", "001.json", "damage[]", func(v map[string]any) map[string]any { return v["raid"].(map[string]any) }},
+		{"browse", "000.json", "players[].class", func(v map[string]any) map[string]any { return v }},
+		{"browse", "000.json", "fights[]", func(v map[string]any) map[string]any { return v }},
+	} {
+		t.Run(tc.key, func(t *testing.T) {
+			value := baselineR10File(t, tc.file, tc.kind)
+			tc.parent(value)[tc.key] = []any{}
+			problems := siteSchemaKeyProblems(rules, nil, keyPaths(tc.kind, value))
+			if len(problems) != 1 || !strings.Contains(problems[0], fmt.Sprintf("%q", tc.key)) {
+				t.Fatalf("literal key %q: want exactly one problem naming it, got %q", tc.key, problems)
+			}
+		})
+	}
+	// The pack checker refuses such a key even where its text spells a
+	// declared path.
+	fight := baselineR10File(t, "001.json", "fight")
+	fight["raid.zzNew"] = json.Number("7")
+	declared := map[string]bool{"fight.raid.zzNew": true}
+	if err := validateSnapshotValueDeclared(rules, declared, "fight", fight); err == nil || !strings.Contains(err.Error(), "raid.zzNew") {
+		t.Fatalf("pack checker error = %v, want the literal key raid.zzNew refused", err)
+	}
+	// Nor can the key be declared itself.
+	emitted := keyPaths("fight", fight)
+	var path string
+	for p := range emitted {
+		if strings.Contains(p, "zzNew") {
+			path = p
+		}
+	}
+	problems := siteSchemaKeyProblems(rules, []newOptionalField{{Path: path, Kind: "fight", SinceAppVersion: "1.9.5", Note: "synthetic"}}, emitted)
+	if len(problems) != 2 {
+		t.Fatalf("declared literal key %q: want the declaration and the key refused, got %q", path, problems)
+	}
+	// Inside a declared subtree any key is accepted unchecked, as documented.
+	inside := baselineR10File(t, "001.json", "fight")
+	inside["raid"].(map[string]any)["zzNew"] = map[string]any{"a.b": 1, "c[]": 2}
+	if problems := siteSchemaKeyProblems(rules, []newOptionalField{{Path: "fight.raid.zzNew", Kind: "fight", SinceAppVersion: "1.9.5", Note: "synthetic"}}, keyPaths("fight", inside)); len(problems) != 0 {
+		t.Fatalf("keys inside a declared subtree reported: %q", problems)
+	}
 }
 
 func TestSiteSchemaStrictFilesHaveNoAllowlistEscape(t *testing.T) {
