@@ -6,6 +6,7 @@ import (
 )
 
 func TestValidateScoring(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		edit func(map[string]any)
@@ -62,6 +63,7 @@ func TestValidateScoring(t *testing.T) {
 }
 
 func TestValidateProfiles(t *testing.T) {
+	t.Parallel()
 	for name, edit := range map[string]func(map[string]any){
 		"missing":            func(d map[string]any) { d["profiles"] = d["profiles"].([]any)[1:] },
 		"duplicate":          func(d map[string]any) { p := d["profiles"].([]any); p[1] = p[0] },
@@ -93,6 +95,7 @@ func TestValidateProfiles(t *testing.T) {
 }
 
 func TestSpellIDRequiresProvenance(t *testing.T) {
+	t.Parallel()
 	for _, field := range []string{"spells", "cast_signatures"} {
 		for _, source := range []any{nil, map[string]any{"kind": "memory", "note": "guess"}, map[string]any{"kind": "real_log", "note": ""}} {
 			t.Run(fmt.Sprint(field, source), func(t *testing.T) {
@@ -116,6 +119,7 @@ func TestSpellIDRequiresProvenance(t *testing.T) {
 }
 
 func TestValidateCatalogues(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		file string
 		edit func(map[string]any)
@@ -159,6 +163,7 @@ func syntheticRule() map[string]any {
 	return map[string]any{"id": 77, "name": "Synthetic encounter", "source": "synthetic log fixture", "boss_units": []any{map[string]any{"id": 123456, "source": "synthetic log fixture"}}, "mechanics": []any{map[string]any{"id": "synthetic_hit", "spell": map[string]any{"name": "Synthetic hit"}, "avoidable": true, "roles": []any{"dps"}, "affected_players": "non-tanks in the synthetic fixture", "valid_response": "leave the synthetic hazard", "evidence_source": map[string]any{"kind": "real_log", "note": "synthetic fixture standing in for validated log evidence"}}}}
 }
 func TestEnabledRulesRequireEvidence(t *testing.T) {
+	t.Parallel()
 	for name, edit := range map[string]func(map[string]any){
 		"no_source":             func(r map[string]any) { r["source"] = "" },
 		"empty_selector":        func(r map[string]any) { r["boss_units"] = []any{map[string]any{"source": "synthetic evidence"}} },

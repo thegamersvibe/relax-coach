@@ -11,6 +11,7 @@ import (
 // druid in the seed), never a list in code. Hunters, rogues, mages, priests
 // and warlocks have no tank_capable spec.
 func TestTankCapableClassesFromTankCapableSpecs(t *testing.T) {
+	t.Parallel()
 	c := load(t, seedDir)
 	want := []string{"WARRIOR", "PALADIN", "SHAMAN", "DRUID"}
 	got := c.TankCapableClasses()

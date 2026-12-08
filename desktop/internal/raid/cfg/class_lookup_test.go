@@ -3,6 +3,7 @@ package cfg_test
 import "testing"
 
 func TestClassLookupOwnership(t *testing.T) {
+	t.Parallel()
 	c := load(t, seedDir)
 	fn := c.ClassSpellLookup()
 	c.ClassSpells.Spells[0].Class = "MAGE"

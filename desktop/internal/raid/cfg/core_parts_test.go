@@ -6,6 +6,7 @@ import (
 )
 
 func TestCorePartsSnapshot(t *testing.T) {
+	t.Parallel()
 	c := load(t, seedDir)
 	want := map[string][]string{"dps": {"output"}, "healer": {"output"}, "tank": {"mechanics"}}
 	if !reflect.DeepEqual(c.Scoring.CoreParts, want) {
@@ -21,6 +22,7 @@ func TestCorePartsSnapshot(t *testing.T) {
 }
 
 func TestCorePartsConfig(t *testing.T) {
+	t.Parallel()
 	valid := map[string]any{"dps": []string{"output"}, "healer": []string{"output"}, "tank": []string{"mechanics"}}
 	for _, tc := range []struct {
 		name  string
