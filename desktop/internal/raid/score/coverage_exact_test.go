@@ -39,7 +39,7 @@ func TestExactNightCoverageBeforeFloor(t *testing.T) {
 		{17, 4, 59, true, false}, // 74*17/21 = 59.904...
 		{30, 7, 60, true, true},
 	} {
-		c := config(t)
+		c := enchantWeightOnUsed(config(t))
 		coverage := 18.0
 		if tc.stored >= 59 {
 			coverage = 74

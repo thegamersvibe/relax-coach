@@ -114,10 +114,16 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   name when its enchant becomes obtainable.
   The off hand cannot be listed: the log does not say what kind of item is there.
 - The preparation part gains the measure `enchants`:
-  `count_start_score` minus `count_penalties.missing_prep_item` (25) per worn
-  listed slot without a permanent enchant, clamped to 0..100, from the player's
-  first gear snapshot in the fight. A temporary enchant does not count. An
-  empty slot is not required. No gear snapshot leaves the measure unmeasured.
+  `count_start_score` minus `count_penalties.missing_prep_item` (25) per
+  listed slot that is empty or has no permanent enchant, clamped to 0..100,
+  from the player's first gear snapshot in the fight. A temporary enchant does
+  not count. An empty listed slot counts as missing, as an unenchanted item
+  there. No gear snapshot leaves the measure unmeasured.
+  An unmeasured enchants measure costs no coverage: trash pulls never have a
+  snapshot, so its 25 leave the preparation part's denominator and the same
+  quarter of preparation's role weight leaves the fight's (see
+  docs/raid/NIGHT-FILE.md). Without a `missing_prep_item` penalty the measure
+  is unconfigured and keeps its weight, like any unconfigured measure.
 - Preparation weights are `stock` 25, `bag_gear` 25, `used` 25, `enchants` 25.
 - `Config.EnchantRules().Check(model.Combatant)` is the one check; the score
   and the gear page both use it. Both read a slot's enchant field through
@@ -187,7 +193,11 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   requirement: the flask; one elixir (from `only` when set); one elixir per
   ticked group (an elixir in two groups covers both); food; the weapon buff.
   `used` = `count_start_score` minus `count_penalties.missing_prep_item` (25)
-  per unmet requirement, clamped to 0..100.
+  per unmet requirement, clamped to 0..100. When the card ticks something
+  but the fight has no snapshot of the player, or one with an empty aura
+  list, `used` is unmeasured and costs no coverage, exactly like an
+  unmeasured enchants measure: its 25 leave both denominators. A card that
+  ticks nothing leaves `used` unconfigured, and it keeps its weight.
 - Evidence is the player's first COMBATANT_INFO snapshot in the fight: its aura
   list, plus any aura applied on the player from the fight's start to its
   end. An aura applied in the events kept after the fight's end does not
@@ -203,8 +213,9 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   private logs every non-zero value matched a sharpening or weight stone the
   player had used shortly before; no document defines the field. With no
   `only` list any non-zero value counts (class imbues and poisons are not
-  catalogue items); an empty, unreadable or unknown-layout main hand leaves
-  the weapon requirement out.
+  catalogue items). An empty main hand in a readable snapshot misses the
+  weapon buff; an unreadable or unknown-layout main hand leaves the weapon
+  requirement out.
 - Unmeasured, never 0: no card for the player (unknown role, or a dps whose
   class and spec have no `dpsCards` entry), a card with nothing ticked, no
   snapshot in the fight, an empty aura list (seen on players who had buffs on

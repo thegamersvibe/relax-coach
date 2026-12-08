@@ -101,7 +101,7 @@
        "Role": "tank",
        "Score": "100.0",
        "Rank": "",
-       "Coverage": 23,
+       "Coverage": 24,
        "Fights": [
         {
          "Name": "Synthetic Parity Warden",
@@ -109,7 +109,7 @@
          "Duration": "1m0s",
          "Role": "tank",
          "Score": "100.0",
-         "Coverage": 23,
+         "Coverage": 24,
          "Flags": [
           "uncalibratedSpec"
          ],
@@ -264,7 +264,7 @@
          "Duration": "6.001s",
          "Role": "dps",
          "Score": "77.9",
-         "Coverage": 82,
+         "Coverage": 84,
          "Flags": [
           "lowConfidenceFight",
           "uncalibratedSpec"
@@ -472,7 +472,7 @@
          "Duration": "1m0s",
          "Role": "dps",
          "Score": "100.0",
-         "Coverage": 15,
+         "Coverage": 16,
          "Flags": [
           "uncalibratedSpec"
          ],
@@ -633,7 +633,7 @@
          "Duration": "6.001s",
          "Role": "dps",
          "Score": "57.7",
-         "Coverage": 82,
+         "Coverage": 84,
          "Flags": [
           "lowConfidenceFight",
           "uncalibratedSpec"
@@ -843,7 +843,7 @@
          "Duration": "6.001s",
          "Role": "tank",
          "Score": "100.0",
-         "Coverage": 23,
+         "Coverage": 24,
          "Flags": [
           "lowConfidenceFight",
           "uncalibratedSpec"
@@ -1043,7 +1043,7 @@
          "Duration": "6.001s",
          "Role": "healer",
          "Score": "100.0",
-         "Coverage": 33,
+         "Coverage": 34,
          "Flags": [
           "lowConfidenceFight",
           "uncalibratedSpec"
@@ -1245,7 +1245,7 @@
     },
     "NightFile": {
      "configVersion": "1.7.0",
-     "contentHash": "0afab4afd85b76c956e88d643e5ae812c3b52f6062eee95ec52c45bdfbca56a8",
+     "contentHash": "14f98567223fa91d3733a60071ca54797f07d6468b68ea32a18e57c90fed41c5",
      "fights": [
       {
        "durationMs": 60000,
@@ -1293,7 +1293,7 @@
        ],
        "fights": {
         "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862": {
-         "coverage": 0.15,
+         "coverage": 0.16,
          "excludedParts": [
           "utility"
          ],
@@ -1333,7 +1333,7 @@
          "specId": null
         },
         "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1": {
-         "coverage": 0.82,
+         "coverage": 0.84,
          "excludedParts": [
           "utility"
          ],
@@ -1426,7 +1426,7 @@
        ],
        "fights": {
         "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862": {
-         "coverage": 0.23,
+         "coverage": 0.24,
          "excludedParts": [
           "utility"
          ],
@@ -1464,7 +1464,7 @@
          "specId": null
         },
         "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1": {
-         "coverage": 0.82,
+         "coverage": 0.84,
          "excludedParts": [
           "utility"
          ],
@@ -1545,7 +1545,7 @@
         "uncalibratedSpec"
        ],
        "run": {
-        "coverage": 0.23,
+        "coverage": 0.24,
         "score": 100.0
        }
       },
@@ -1557,7 +1557,7 @@
        ],
        "fights": {
         "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1": {
-         "coverage": 0.33,
+         "coverage": 0.34,
          "excludedParts": [
           "utility"
          ],
@@ -1651,7 +1651,7 @@
        ],
        "fights": {
         "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1": {
-         "coverage": 0.23,
+         "coverage": 0.24,
          "excludedParts": [
           "utility"
          ],
@@ -1810,7 +1810,7 @@
        "Role": "tank",
        "Score": "100.0",
        "Rank": "",
-       "Coverage": 23,
+       "Coverage": 24,
        "Fights": [
         {
          "Name": "Synthetic Parity Warden",
@@ -1818,7 +1818,7 @@
          "Duration": "1m0s",
          "Role": "tank",
          "Score": "100.0",
-         "Coverage": 23,
+         "Coverage": 24,
          "Flags": [
           "uncalibratedSpec"
          ],
@@ -1973,7 +1973,7 @@
          "Duration": "6.001s",
          "Role": "dps",
          "Score": "77.9",
-         "Coverage": 82,
+         "Coverage": 84,
          "Flags": [
           "lowConfidenceFight",
           "uncalibratedSpec"
@@ -2181,7 +2181,7 @@
          "Duration": "1m0s",
          "Role": "dps",
          "Score": "100.0",
-         "Coverage": 15,
+         "Coverage": 16,
          "Flags": [
           "uncalibratedSpec"
          ],
@@ -2342,7 +2342,7 @@
          "Duration": "6.001s",
          "Role": "dps",
          "Score": "57.7",
-         "Coverage": 82,
+         "Coverage": 84,
          "Flags": [
           "lowConfidenceFight",
           "uncalibratedSpec"
@@ -2552,7 +2552,7 @@
          "Duration": "6.001s",
          "Role": "tank",
          "Score": "100.0",
-         "Coverage": 23,
+         "Coverage": 24,
          "Flags": [
           "lowConfidenceFight",
           "uncalibratedSpec"
@@ -2752,7 +2752,7 @@
          "Duration": "6.001s",
          "Role": "healer",
          "Score": "100.0",
-         "Coverage": 33,
+         "Coverage": 34,
          "Flags": [
           "lowConfidenceFight",
           "uncalibratedSpec"
@@ -2954,7 +2954,7 @@
     },
     "NightFile": {
      "configVersion": "1.7.0",
-     "contentHash": "aa9c94943a51a10f765f997970f550760fde9f89e798b6fdab48ec8c7714110c",
+     "contentHash": "e150d7656be0896c9903a0cfd4ff36b170dec4f4d7928878f6ffb15a8d8e6bbf",
      "fights": [
       {
        "durationMs": 60000,
@@ -3002,7 +3002,7 @@
        ],
        "fights": {
         "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862": {
-         "coverage": 0.15,
+         "coverage": 0.16,
          "excludedParts": [
           "utility"
          ],
@@ -3042,7 +3042,7 @@
          "specId": null
         },
         "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1": {
-         "coverage": 0.82,
+         "coverage": 0.84,
          "excludedParts": [
           "utility"
          ],
@@ -3135,7 +3135,7 @@
        ],
        "fights": {
         "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862": {
-         "coverage": 0.23,
+         "coverage": 0.24,
          "excludedParts": [
           "utility"
          ],
@@ -3173,7 +3173,7 @@
          "specId": null
         },
         "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1": {
-         "coverage": 0.82,
+         "coverage": 0.84,
          "excludedParts": [
           "utility"
          ],
@@ -3254,7 +3254,7 @@
         "uncalibratedSpec"
        ],
        "run": {
-        "coverage": 0.23,
+        "coverage": 0.24,
         "score": 100.0
        }
       },
@@ -3266,7 +3266,7 @@
        ],
        "fights": {
         "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1": {
-         "coverage": 0.33,
+         "coverage": 0.34,
          "excludedParts": [
           "utility"
          ],
@@ -3360,7 +3360,7 @@
        ],
        "fights": {
         "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1": {
-         "coverage": 0.23,
+         "coverage": 0.24,
          "excludedParts": [
           "utility"
          ],
@@ -3584,7 +3584,7 @@
        "Role": "tank",
        "Score": "100.0",
        "Rank": "",
-       "Coverage": 23,
+       "Coverage": 24,
        "Fights": [
         {
          "Name": "trash",
@@ -3682,7 +3682,7 @@
          "Duration": "1m0s",
          "Role": "tank",
          "Score": "100.0",
-         "Coverage": 23,
+         "Coverage": 24,
          "Flags": [
           "uncalibratedSpec"
          ],
@@ -3867,16 +3867,14 @@
         "partialFight",
         "uncalibratedSpec"
        ]
-      }
-     ],
-     "Unscored": [
+      },
       {
        "Key": 1,
        "Name": "Nonraidhunter-Example",
        "Role": "dps",
-       "Score": "not enough data",
+       "Score": "100.0",
        "Rank": "",
-       "Coverage": 14,
+       "Coverage": 15,
        "Fights": [
         {
          "Name": "trash",
@@ -3974,7 +3972,7 @@
          "Duration": "1m0s",
          "Role": "dps",
          "Score": "100.0",
-         "Coverage": 15,
+         "Coverage": 16,
          "Flags": [
           "uncalibratedSpec"
          ],
@@ -4165,7 +4163,9 @@
         "partialFight",
         "uncalibratedSpec"
        ]
-      },
+      }
+     ],
+     "Unscored": [
       {
        "Key": 2,
        "Name": "Nonraidzero-Example",
@@ -4440,7 +4440,7 @@
     },
     "NightFile": {
      "configVersion": "1.7.0",
-     "contentHash": "b9d2d609a648cf2a632ef52301d7c3148aadd976f8540b980077cdb63cfdb9f0",
+     "contentHash": "f8be4143b7710850009cc547a02727dbcfde83aefdc1520465da126623a2643f",
      "fights": [
       {
        "durationMs": 6001,
@@ -4488,7 +4488,7 @@
        ],
        "fights": {
         "0976d3b868776e7ec68cd0b4010d128b375ed714430363ea084c6ab9dabcf2cf": {
-         "coverage": 0.15,
+         "coverage": 0.16,
          "excludedParts": [
           "utility"
          ],
@@ -4553,8 +4553,8 @@
         "uncalibratedSpec"
        ],
        "run": {
-        "coverage": 0.14,
-        "score": null
+        "coverage": 0.15,
+        "score": 100.0
        }
       },
       "Nonraidmember-Example": {
@@ -4565,7 +4565,7 @@
        ],
        "fights": {
         "0976d3b868776e7ec68cd0b4010d128b375ed714430363ea084c6ab9dabcf2cf": {
-         "coverage": 0.23,
+         "coverage": 0.24,
          "excludedParts": [
           "utility"
          ],
@@ -4628,7 +4628,7 @@
         "uncalibratedSpec"
        ],
        "run": {
-        "coverage": 0.23,
+        "coverage": 0.24,
         "score": 100.0
        }
       },
@@ -4832,7 +4832,7 @@
        "Role": "tank",
        "Score": "100.0",
        "Rank": "",
-       "Coverage": 23,
+       "Coverage": 24,
        "Fights": [
         {
          "Name": "trash",
@@ -4930,7 +4930,7 @@
          "Duration": "1m0s",
          "Role": "tank",
          "Score": "100.0",
-         "Coverage": 23,
+         "Coverage": 24,
          "Flags": [
           "uncalibratedSpec"
          ],
@@ -5115,16 +5115,14 @@
         "partialFight",
         "uncalibratedSpec"
        ]
-      }
-     ],
-     "Unscored": [
+      },
       {
        "Key": 1,
        "Name": "Nonraidhunter-Example",
        "Role": "dps",
-       "Score": "not enough data",
+       "Score": "100.0",
        "Rank": "",
-       "Coverage": 14,
+       "Coverage": 15,
        "Fights": [
         {
          "Name": "trash",
@@ -5222,7 +5220,7 @@
          "Duration": "1m0s",
          "Role": "dps",
          "Score": "100.0",
-         "Coverage": 15,
+         "Coverage": 16,
          "Flags": [
           "uncalibratedSpec"
          ],
@@ -5413,7 +5411,9 @@
         "partialFight",
         "uncalibratedSpec"
        ]
-      },
+      }
+     ],
+     "Unscored": [
       {
        "Key": 2,
        "Name": "Nonraidzero-Example",
@@ -5688,7 +5688,7 @@
     },
     "NightFile": {
      "configVersion": "1.7.0",
-     "contentHash": "b85d5a66fd7aa9357616afb2cb25ef376c24a2b4a12e74074e7b02c5d2d2e60e",
+     "contentHash": "169c99efd19e77cd8ab316c8ce7a06067dff39e683b3a4ece1b58a8167314deb",
      "fights": [
       {
        "durationMs": 6001,
@@ -5736,7 +5736,7 @@
        ],
        "fights": {
         "0976d3b868776e7ec68cd0b4010d128b375ed714430363ea084c6ab9dabcf2cf": {
-         "coverage": 0.15,
+         "coverage": 0.16,
          "excludedParts": [
           "utility"
          ],
@@ -5801,8 +5801,8 @@
         "uncalibratedSpec"
        ],
        "run": {
-        "coverage": 0.14,
-        "score": null
+        "coverage": 0.15,
+        "score": 100.0
        }
       },
       "Nonraidmember-Example": {
@@ -5813,7 +5813,7 @@
        ],
        "fights": {
         "0976d3b868776e7ec68cd0b4010d128b375ed714430363ea084c6ab9dabcf2cf": {
-         "coverage": 0.23,
+         "coverage": 0.24,
          "excludedParts": [
           "utility"
          ],
@@ -5876,7 +5876,7 @@
         "uncalibratedSpec"
        ],
        "run": {
-        "coverage": 0.23,
+        "coverage": 0.24,
         "score": 100.0
        }
       },

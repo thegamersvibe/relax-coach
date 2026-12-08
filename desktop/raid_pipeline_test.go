@@ -64,7 +64,7 @@ func TestRaidPageComparisonRereads(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, want := range []string{name, "agreement", "no rank: 23% measured", "not in this night", "Score's top 5 you did not name"} {
+		for _, want := range []string{name, "agreement", "no rank: 24% measured", "not in this night", "Score's top 5 you did not name"} {
 			if !strings.Contains(html, want) {
 				t.Fatalf("missing %q", want)
 			}

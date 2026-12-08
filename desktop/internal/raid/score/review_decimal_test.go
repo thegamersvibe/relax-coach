@@ -104,7 +104,7 @@ func TestSecondHealerIndividualDecimalShare(t *testing.T) {
 
 func TestSecondHealerExactThresholds(t *testing.T) {
 	for _, w := range []float64{15, 60} {
-		c := decimalHealerConfig(t, .29, .71, w)
+		c := enchantWeightOnUsed(decimalHealerConfig(t, .29, .71, w))
 		f := healingFixture()
 		n := playerScore(t, score.Score([]model.Fight{f}, nil, nil, c), f.Players[0])
 		if part(t, n, "output").Coverage != 100 || n.Fights[0].Coverage != int(w) || n.Coverage != int(w) || !n.Fights[0].Tenths.Present || !n.Tenths.Present || n.Rank.Present != (w == 60) {

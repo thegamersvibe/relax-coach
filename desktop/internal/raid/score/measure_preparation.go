@@ -11,6 +11,63 @@ import (
 )
 
 func preparation(f model.Fight, playerID, role string, reports []model.PrepReport, c cfg.Config) partResult {
+	return withoutAbsent(prepMeasures(f, playerID, role, reports, c), usedRequired(f, playerID, role, c), c)
+}
+
+// withoutAbsent: enchants and "used" are read from the player's gear snapshot
+// in this fight. When the log holds no readable one (trash pulls never have
+// one; an unreadable enchant field or an empty aura list is the same), the
+// measure is unmeasured and that costs the player no coverage: like a part
+// with no configured measure, its weight leaves the denominator, of the part
+// (its coverage is the measured weight over the weight left) and of the fight
+// (only that share of the part's role weight is available). Points are
+// unchanged. A measure the rules leave unconfigured keeps its weight, as any
+// unconfigured measure in a built part does: both without a
+// missing_prep_item penalty, enchants when the rules name no enchantable slot,
+// and "used" when the player's card ticks nothing.
+func withoutAbsent(p partResult, usedRequired bool, c cfg.Config) partResult {
+	if _, ok := c.Scoring.CountPenalties["missing_prep_item"]; !ok {
+		return p
+	}
+	weights := c.Scoring.MeasureWeights["preparation"]
+	absent, total := integer(0), integer(0)
+	for _, w := range weights {
+		total = add(total, decimal(w))
+	}
+	if len(c.Enchants.EnchantableSlots) > 0 && p.Evidence.Counts["measured.enchants"] == 0 {
+		absent = add(absent, decimal(c.Scoring.MeasureWeights["preparation"]["enchants"]))
+	}
+	if usedRequired && p.Evidence.Counts["measured.used"] == 0 {
+		absent = add(absent, decimal(c.Scoring.MeasureWeights["preparation"]["used"]))
+	}
+	// The share is over the weights' actual total: the loader accepts a sum
+	// of 100 within a small tolerance, and the share may not go below zero
+	// nor the coverage above 100 (with none left the whole part leaves the
+	// fight). The part's coverage is its measured weight over the weight
+	// left, and the one-hundredth floor applies to that, not to the weight
+	// before the absent measures left.
+	left := sub(total, absent)
+	p.share = div(left, total)
+	p.coverage, p.Coverage, p.Tenths = integer(0), 0, model.Opt{}
+	if p.measured == nil || left.Sign() <= 0 {
+		return p
+	}
+	if exact := clamp(mul(div(p.measured, left), integer(100))); exact.Cmp(integer(1)) >= 0 {
+		p.coverage = exact
+		p.Coverage = floor(exact)
+		p.Tenths = points(div(p.weighted, p.measured), c)
+	}
+	return p
+}
+
+// usedRequired: the player's card (the spec's own, else the role's) ticks at
+// least one requirement, so the rules ask "used" of him.
+func usedRequired(f model.Fight, playerID, role string, c cfg.Config) bool {
+	card, ok := c.PrepCardFor(f.Specs[playerID], f.Classes[playerID], role)
+	return ok && card.Ticked()
+}
+
+func prepMeasures(f model.Fight, playerID, role string, reports []model.PrepReport, c cfg.Config) partResult {
 	// Model timestamps are the logger's wall clock parsed as UTC. Receipts
 	// are server Unix seconds; remove the first event's east-of-UTC offset.
 	var offset int64

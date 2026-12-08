@@ -136,7 +136,7 @@ func TestNightBoundaryContextMatchesWholeSource(t *testing.T) {
 			}
 			if tc.name == "pet_owner" {
 				n := before["players"].(map[string]any)["SampleA-TestRealm"].(map[string]any)["night"].(map[string]any)
-				if n["coverage"] != 0.23 || n["score"] != float64(100) {
+				if n["coverage"] != 0.24 || n["score"] != float64(100) {
 					t.Fatal("fixture lacks measured owner score")
 				}
 			}

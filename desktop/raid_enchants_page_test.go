@@ -97,7 +97,7 @@ func TestRaidPageScoresAndMarksMissingEnchants(t *testing.T) {
 		measured                bool
 		score                   float64
 		checked, missing, tenth int64
-	}{{true, 100, 6, 0, 1000}, {true, 50, 6, 2, 500}, {true, 100, 5, 0, 1000}, {}, {}, {}} {
+	}{{true, 100, 6, 0, 1000}, {true, 50, 6, 2, 500}, {true, 75, 6, 1, 750}, {}, {}, {}} {
 		p, ok := night.Players[players[i].Name]
 		if !ok || len(p.Fights) != 1 {
 			t.Fatalf("player %d: in file %v, fights %d", i, ok, len(p.Fights))
