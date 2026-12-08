@@ -461,12 +461,12 @@ end using the first event's east-of-UTC `OffsetH`; receipt stamps are not shifte
 For gear, choose the latest report stamped at or before that end (inclusive).
 A same-stamp tie chooses the larger sender clock, then the bytewise greatest
 full-report JSON as a stable key. Both chosen clocks are retained. There is no
-earliest-of-night fallback: without an eligible report the three report
-measures (stock, bag gear, used) are unmeasured, with no selected receipt clocks
-and no stock credit or gear charge. The enchants measure does not need a report:
-it reads the player's first gear snapshot in the fight from the log, so with a
-readable snapshot and no report, preparation is the enchants score alone at a
-quarter of the part's coverage.
+earliest-of-night fallback: without an eligible report the two report
+measures (stock, bag gear) are unmeasured, with no selected receipt clocks
+and no stock credit or gear charge. The enchants and used measures do not need a
+report: they read the player's first snapshot in the fight from the log. With
+the shipped rules, a readable snapshot and no report, preparation is the
+enchants score alone at a quarter of the part's coverage.
 This deliberately prefers a missed observation over a false claim about a raider.
 Stock (25) gives 50 points each for any readable report of potion/food stock
 stamped at or before that end, not necessarily the chosen gear report. Flasks
@@ -474,7 +474,8 @@ and elixirs are evidence only. Bag gear (25) starts at 100 and loses the
 configured 25 per distinct better-item slot, skipping `NotScored` slots. Unchecked
 or unreadable gear is unmeasured; stock without an eligible readable report is
 unmeasured. Empty eligible readable bags are a measured zero stock, not missing
-data. Used consumables (25) are unmeasurable. Enchants (25) start at 100 and lose
+data. Used consumables (25) are unmeasured unless the rules' cards tick a
+requirement; the shipped rules tick none. Enchants (25) start at 100 and lose
 the same 25 per worn required slot without a permanent enchant. A slot's enchant
 field is readable only as `()` or `(permanent,temporary,0)`: plain decimal ids of
 at most six digits and a literal `0` last. Any other value in a required worn
