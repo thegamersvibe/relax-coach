@@ -4,8 +4,11 @@ DEC-41 / W-BASELINE Version 2 authorizes a private, dated per-boss/per-profile
 median from [foreverlogs.gg](https://foreverlogs.gg). It supersedes the older
 `specs.json` calibration note's “only observed runtime baselines” restriction
 **only when a usable external cell is actually applied**. Profile identity
-alone still does not establish calibration. No live network requests, API key,
-weekly refresh or guild-history takeover are part of this release.
+alone still does not establish calibration. No API key, weekly refresh or guild-history takeover is part of the app.
+From 1.9.5 the app makes one network request for the baseline: at start, a PC
+linked to the guild site asks the site for the shared copy, waits at most
+5 seconds, and keeps it only if the same checks as for a local file accept it.
+Up to 1.9.4 the app made no network request for it.
 
 ## Deployment and privacy
 
@@ -19,8 +22,12 @@ Normal rules remain embedded and immutable. At startup the desktop optionally
 loads exactly one file:
 
 1. `RELAX_RAID_BASELINE_PATH`, if set (an explicit private file path), otherwise
-2. `rules/raid/baseline-forever.json` next to `RelaxCoach.exe`, **not** relative
-   to the current working directory.
+2. the newer, by snapshot date, of the hosted copy (downloaded from the guild
+   site by a linked app and kept as `baseline-forever.json` in
+   `ForeverCoach/raid-baseline` under the user config folder) and `rules/raid/baseline-forever.json` next to
+   `RelaxCoach.exe`, **not** relative to the current working directory. On the
+   same date the hosted copy wins; an unusable hosted copy is ignored, and the
+   file beside the exe is then loaded exactly as before.
 
 Missing file means the previous scoring behavior. Other read errors or malformed
 content refuse the configuration with `cfg.ErrForeverBaseline`, naming the file.
