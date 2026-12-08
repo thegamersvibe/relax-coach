@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -60,21 +61,33 @@ func checkSnapshot(raw []byte) (*cfg.ForeverBaseline, error) {
 	return c.Forever, nil
 }
 
-// readRegular reads path only when it is a regular file (no link is followed).
-func readRegular(path string) ([]byte, bool) {
+// hostedBaselineMaxBytes is the baseline cache's read limit: the site's cap
+// for a baseline download (upload.BaselineMaxBytes), so every cache this app
+// stored fits. The rules cache's limit is the reader's, cfg.HostedRulesMaxBytes.
+const hostedBaselineMaxBytes = 256 << 10
+
+// readRegular reads path only when it is a regular file (no link is followed)
+// of at most limit bytes. It reads at most limit+1 bytes, so a huge damaged
+// cache is never read whole.
+func readRegular(path string, limit int) ([]byte, bool) {
 	st, err := os.Lstat(path)
 	if err != nil || !st.Mode().IsRegular() {
 		return nil, false
 	}
-	b, err := os.ReadFile(path)
-	return b, err == nil
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, false
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, int64(limit)+1))
+	return b, err == nil && len(b) <= limit
 }
 
 // HostedETag is the quoted sha256 of the cache, sent as If-None-Match. A cache
 // this app no longer accepts (e.g. after an update) gets no tag, so the site
 // sends the bytes again instead of a 304.
 func HostedETag(dir string) string {
-	b, ok := readRegular(filepath.Join(dir, hostedName))
+	b, ok := readRegular(filepath.Join(dir, hostedName), hostedBaselineMaxBytes)
 	if !ok {
 		return ""
 	}
@@ -144,7 +157,7 @@ func snapshotDate(path string, regularOnly bool) (string, bool) {
 	var b []byte
 	if regularOnly {
 		var ok bool
-		if b, ok = readRegular(path); !ok {
+		if b, ok = readRegular(path, hostedBaselineMaxBytes); !ok {
 			return "", false
 		}
 	} else {

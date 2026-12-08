@@ -25,7 +25,7 @@
   },
   {
     "file": "desktop/raidrules/hosted_rules.go",
-    "old": "if raw, ok := readRegular(name); ok {",
+    "old": "if raw, ok := readRegular(name, cfg.HostedRulesMaxBytes()); ok {",
     "new": "if raw, err := os.ReadFile(name); err == nil {",
     "killed_by": "TestConfigFallsBackToTheBuiltInFiles"
   },
@@ -52,5 +52,41 @@
     "old": "\t\treturn loadWithRules(root, rules)",
     "new": "\t\treturn cfg.LoadFS(root)",
     "killed_by": "TestConfigLaysTheCachedRulesOverTheBuiltInFiles"
+  },
+  {
+    "file": "desktop/raidrules/hosted.go",
+    "old": "b, err := io.ReadAll(io.LimitReader(f, int64(limit)+1))",
+    "new": "b, err := io.ReadAll(f)",
+    "killed_by": "TestHostedCacheReadsStopAfterTheLimit"
+  },
+  {
+    "file": "desktop/raidrules/hosted.go",
+    "old": "io.LimitReader(f, int64(limit)+1)",
+    "new": "io.LimitReader(f, int64(limit))",
+    "killed_by": "TestHostedCacheReadsStopAfterTheLimit"
+  },
+  {
+    "file": "desktop/raidrules/hosted.go",
+    "old": "return b, err == nil && len(b) <= limit",
+    "new": "return b, err == nil && len(b) <= limit+1",
+    "killed_by": "TestHostedCacheReadsStopAfterTheLimit"
+  },
+  {
+    "file": "desktop/raidrules/hosted.go",
+    "old": "const hostedBaselineMaxBytes = 256 << 10",
+    "new": "const hostedBaselineMaxBytes = 255 << 10",
+    "killed_by": "TestHostedCacheReadsStopAfterTheLimit"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "readRegular(filepath.Join(dir, hostedRulesName), cfg.HostedRulesMaxBytes())",
+    "new": "readRegular(filepath.Join(dir, hostedRulesName), cfg.HostedRulesMaxBytes()-1)",
+    "killed_by": "TestHostedCacheReadsStopAfterTheLimit"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "if raw, ok := readRegular(name, cfg.HostedRulesMaxBytes()); ok {",
+    "new": "if raw, ok := readRegular(name, cfg.HostedRulesMaxBytes()-1); ok {",
+    "killed_by": "TestHostedCacheReadsStopAfterTheLimit"
   }
 ]

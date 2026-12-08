@@ -46,7 +46,7 @@ func HostedRulesETag(dir string) string {
 	if rulesWithdrawn(dir) {
 		return ""
 	}
-	b, ok := readRegular(filepath.Join(dir, hostedRulesName))
+	b, ok := readRegular(filepath.Join(dir, hostedRulesName), cfg.HostedRulesMaxBytes())
 	if !ok {
 		return ""
 	}
@@ -157,7 +157,7 @@ func loadWithRules(root fs.FS, path func() (string, error)) (*cfg.Config, error)
 		if name, err := path(); err == nil {
 			if rulesWithdrawn(filepath.Dir(name)) {
 				log.Print("hosted raid rules: the site has no saved rules; scoring with the built-in rules")
-			} else if raw, ok := readRegular(name); ok {
+			} else if raw, ok := readRegular(name, cfg.HostedRulesMaxBytes()); ok {
 				c, err := cfg.LoadHostedFS(root, raw)
 				if err == nil {
 					return c, nil
