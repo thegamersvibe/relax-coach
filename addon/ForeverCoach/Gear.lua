@@ -118,13 +118,16 @@ function G:Tables(class, faction, spec)
     local D = GQ.Data
     local facts = D[p .. "ItemFacts"] or (class == "PALADIN" and D.itemFacts)
     local factTables = { facts, D[p .. "Early1to9Facts"] }
+    -- levels 1-9 ship packed the same way (<class>Early1to9Packed); an older class file has the row array
+    local early, earlyBad = G.Unpack(D[p .. "Early1to9Packed"], faction, spec)
+    early, earlyBad = early or D[p .. "Early1to9"], earlyBad or 0
     -- packed first: an old or stub array beside it must not hide the real data
     local packed = D[p .. "PicksPacked"]
     if packed ~= nil then
         local rows, bad = G.Unpack(packed, faction, spec)
-        if rows then return { rows, D[p .. "Early1to9"] }, factTables, "packed", bad end
+        if rows then return { rows, early }, factTables, "packed", bad + earlyBad end
     end
-    if type(D[p .. "Picks"]) == "table" then return { D[p .. "Picks"], D[p .. "Early1to9"] }, factTables, "array", 0 end
+    if type(D[p .. "Picks"]) == "table" then return { D[p .. "Picks"], early }, factTables, "array", earlyBad end
     if facts or packed ~= nil then return nil, nil, "layout" end
 end
 

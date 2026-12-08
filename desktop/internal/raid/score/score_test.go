@@ -50,7 +50,7 @@ func TestLoneTankCoverage(t *testing.T) {
 	for _, tc := range []struct {
 		reports []model.PrepReport
 		cov     int
-	}{{nil, 23}, {[]model.PrepReport{stock(f.Players[0])}, 31}} {
+	}{{nil, 23}, {[]model.PrepReport{stock(f.Players[0])}, 30}} {
 		got := score.Score([]model.Fight{f}, nil, tc.reports, c)
 		if len(got) != 1 || got[0].Coverage != tc.cov || !got[0].Tenths.Present || got[0].Rank.Present {
 			t.Fatalf("want provisional %d got %+v", tc.cov, got)
@@ -90,7 +90,7 @@ func TestPrepSelectionAndMeasures(t *testing.T) {
 	reports := []model.PrepReport{late, early, middle}
 	got := part(t, score.Score([]model.Fight{f}, nil, reports, c)[0], "preparation")
 	counts := got.Evidence.Counts
-	if got.Coverage != 60 || got.Tenths != model.Some(875) || counts["points_tenths.bag_gear"] != 750 || counts["points_tenths.stock"] != 1000 || counts["measured.used"] != 0 || counts["prep_stamped_s"] != 160 || counts["prep_sender_clock_s"] != 22 || counts["better_gear_slots"] != 1 {
+	if got.Coverage != 50 || got.Tenths != model.Some(875) || counts["points_tenths.bag_gear"] != 750 || counts["points_tenths.stock"] != 1000 || counts["measured.used"] != 0 || counts["prep_stamped_s"] != 160 || counts["prep_sender_clock_s"] != 22 || counts["better_gear_slots"] != 1 {
 		t.Fatalf("prep %+v", got)
 	}
 	for i := range f.Events {
@@ -115,16 +115,16 @@ func TestPrepMarkersAndFlask(t *testing.T) {
 		cov         int
 		stock, gear bool
 	}{
-		{mt.Prep(p.Name, "", 60, 1, "").Gear().Consumable("flask", 9, 1).Build(), 60, true, true},
+		{mt.Prep(p.Name, "", 60, 1, "").Gear().Consumable("flask", 9, 1).Build(), 50, true, true},
 		{mt.Prep(p.Name, "", 60, 1, "").GearUnreadable().ConsumablesUnreadable().Build(), 0, false, false},
-		{mt.Prep(p.Name, "", 60, 1, "").Build(), 30, true, false},
-		{mt.Prep(p.Name, "", 60, 1, "").Gear().ConsumablesUnreadable().Build(), 30, false, true},
+		{mt.Prep(p.Name, "", 60, 1, "").Build(), 25, true, false},
+		{mt.Prep(p.Name, "", 60, 1, "").Gear().ConsumablesUnreadable().Build(), 25, false, true},
 	} {
 		got := part(t, score.Score([]model.Fight{f}, nil, []model.PrepReport{tc.report}, c)[0], "preparation")
 		if got.Coverage != tc.cov || (got.Evidence.Counts["measured.stock"] == 1) != tc.stock || (got.Evidence.Counts["measured.bag_gear"] == 1) != tc.gear {
 			t.Fatalf("markers %+v", got)
 		}
-		if tc.cov == 60 && (got.Tenths != model.Some(500) || got.Evidence.Counts["points_tenths.stock"] != 0 || got.Evidence.Counts["flask_count"] != 1) {
+		if tc.cov == 50 && (got.Tenths != model.Some(500) || got.Evidence.Counts["points_tenths.stock"] != 0 || got.Evidence.Counts["flask_count"] != 1) {
 			t.Fatalf("flask %+v", got)
 		}
 	}

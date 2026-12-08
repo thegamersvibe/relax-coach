@@ -237,15 +237,17 @@ func TestEventFightCapOmitsWhole(t *testing.T) {
 	}
 }
 
-// The seam numbers objects 000..999: 1,000 parts fit, 1,001 would not.
+// The seam numbers objects 000..999; the per-fight parts cap the site shares
+// (eventFightParts, 16) is inside that range: 16 parts fit, 17 do not.
 func TestEventSeqLimit(t *testing.T) {
+	n := limits.EventFightParts
 	for _, c := range []struct {
 		rows int
 		kept bool
-	}{{1000, true}, {1001, false}} {
+	}{{n, true}, {n + 1, false}} {
 		night, f := rowsFight("c", false, c.rows)
 		got := partsOf(t, Events{PartEvents: 1}, night, f)
-		if c.kept && (got.Omitted != "" || len(got.Objects) != 1000 || got.Objects[999].Seq != 999) {
+		if c.kept && (got.Omitted != "" || len(got.Objects) != n || got.Objects[n-1].Seq != n-1 || n-1 > maxExtraSeq) {
 			t.Fatalf("%d rows: %q, %d parts", c.rows, got.Omitted, len(got.Objects))
 		}
 		if !c.kept {

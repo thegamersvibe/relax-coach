@@ -19,7 +19,7 @@ func TestCoverageDetailReaderGate(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			in := Input{Result: n, NightFile: file, Engine: "test", DeathWindowMs: 10000, FormatVersion: version}
+			in := Input{Config: activityConfig(t), Result: n, NightFile: file, Engine: "test", DeathWindowMs: 10000, FormatVersion: version}
 			var registry Registry
 			for _, encode := range []func(Input) (Pack, error){Encode, registry.Encode} {
 				base, err := encode(in)
@@ -81,7 +81,7 @@ func TestCoverageDetailSchemaRefusal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	in := Input{Result: n, NightFile: file, Engine: "test", DeathWindowMs: 10000}
+	in := Input{Config: activityConfig(t), Result: n, NightFile: file, Engine: "test", DeathWindowMs: 10000}
 	if _, err := Encode(in); err != nil {
 		t.Fatal("off flag should not publish reason", err)
 	}

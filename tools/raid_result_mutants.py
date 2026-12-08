@@ -39,6 +39,26 @@ MUTANTS = [
     ("browse-unknown-reason", "internal/raid/browse/coverage.go", [("if !model.KnownUnrankedReason(s.UnrankedReason) {", "if false {")], "./internal/raid/browse", "TestCoverageDetailReasonClosedListAndUnranked"),
     ("browse-reason-on-ranked-row", "internal/raid/browse/coverage.go", [("if s.Rank.Present {", "if false {")], "./internal/raid/browse", "TestCoverageDetailReasonClosedListAndUnranked"),
     ("promote-listed-trash", "internal/raid/fights/fights.go", [("r.Kind == model.RunRaid && !admittedBoss", "false && r.Kind == model.RunRaid && !admittedBoss")], ".", "TestRaidNoBossListedTrashSavesLocalPage"),
+    # Night-file producers must pass the absorb release switch, never a fixed
+    # value. Negating it (rather than hard-wiring true) stays a live mutant
+    # after score.AbsorbsReaderReady is flipped for release.
+    ("page-absorb-evidence-not-switch", "raid_page.go", [("b.night.IncludeAbsorbEvidence(score.AbsorbsReaderReady)", "b.night.IncludeAbsorbEvidence(!score.AbsorbsReaderReady)")], ".", "TestRaidPageAbsorbEvidenceFollowsReleaseSwitch"),
+    ("worker-absorb-evidence-not-switch", "internal/raidworker/engine.go", [("v.night.IncludeAbsorbEvidence(score.AbsorbsReaderReady)", "v.night.IncludeAbsorbEvidence(!score.AbsorbsReaderReady)")], "./internal/raidworker", "TestEngineAbsorbEvidenceFollowsReleaseSwitch"),
+    # Dynamic extras room: each extra is charged against format2Bytes minus the
+    # pack's gzip bytes so far; an extra that does not fit is dropped alone.
+    # A lane is committed to a copy of the pack, which is discarded on a refusal.
+    ("extras-room-ignores-earlier-bytes", "internal/raid/browse/extras.go", [("out.Manifest.TotalBytes+len(x.part.Gzip) > bounds.Format2Bytes", "len(x.part.Gzip) > bounds.Format2Bytes")], "./internal/raid/browse", "TestExtraRoomExactFitKeptOneByteMoreDroppedAlone"),
+    ("extras-room-exact-fit-dropped", "internal/raid/browse/extras.go", [("out.Manifest.TotalBytes+len(x.part.Gzip) > bounds.Format2Bytes", "out.Manifest.TotalBytes+len(x.part.Gzip) >= bounds.Format2Bytes")], "./internal/raid/browse", "TestExtraRoomExactFitKeptOneByteMoreDroppedAlone"),
+    ("extras-room-drop-keeps-charge", "internal/raid/browse/extras.go", [("\t\t\tlog.Printf(\"browse: %s extra omitted after writer failure\", run.kind)\n\t\t\tcontinue\n", "\t\t\tlog.Printf(\"browse: %s extra omitted after writer failure\", run.kind)\n\t\t\tout.Manifest.TotalBytes = candidate.Manifest.TotalBytes\n\t\t\tcontinue\n")], "./internal/raid/browse", "TestExtraRoomPrefixDroppedAtCommitFreesItsRoom"),
+    ("extras-room-drop-keeps-prefix", "internal/raid/browse/extras.go", [("\t\t\tlog.Printf(\"browse: %s extra omitted after writer failure\", run.kind)\n\t\t\tcontinue\n", "\t\t\tlog.Printf(\"browse: %s extra omitted after writer failure\", run.kind)\n\t\t\tout.Parts = candidate.Parts\n\t\t\tcontinue\n")], "./internal/raid/browse", "TestExtraRoomPrefixDroppedAtCommitFreesItsRoom"),
+    ("extras-room-refusal-stops-later-lanes", "internal/raid/browse/extras.go", [("\t\t\tlog.Printf(\"browse: %s extra omitted after writer failure\", run.kind)\n\t\t\tcontinue\n", "\t\t\tlog.Printf(\"browse: %s extra omitted after writer failure\", run.kind)\n\t\t\treturn\n")], "./internal/raid/browse", "TestExtraRoomFreedByDroppedExtraGoesToLaterOnes"),
+    ("extras-room-charges-base", "internal/raid/browse/encode.go", [("\tif jsonTotal+len(part.JSON) > bounds.PackBytes || gzipTotal+len(part.Gzip) > bounds.PackBytes {", "\tif jsonTotal+len(part.JSON) > bounds.PackBytes || gzipTotal+len(part.Gzip) > bounds.PackBytes || gzipTotal+len(part.Gzip) > bounds.Format2Bytes {")], "./internal/raid/browse", "TestExtraRoomLeavesBaseBehaviourUnchanged"),
+    ("upload-total-excludes-extras", "internal/raid/upload/pack.go", [("\t\tcompressed += desc.Bytes\n", "\t\tif i <= len(m.Fights) {\n\t\t\tcompressed += desc.Bytes\n\t\t}\n")], "./internal/raid/upload", "TestBrowsePackTotalIsTheWholePackMeasure"),
+    # Review nit 2: a shield id outside the reader's spellId range joins the
+    # Unknown absorb row; 2^53-1 keeps its own row.
+    ("absorb-negative-shield-id-own-row", "internal/raid/browse/metrics.go", [("e.ExtraSpellID.V > 0 && e.ExtraSpellID.V <= maxSafe", "e.ExtraSpellID.V != 0 && e.ExtraSpellID.V <= maxSafe")], "./internal/raid/browse", "TestAbsorbsOutOfRangeShieldIDJoinsUnknownRow"),
+    ("absorb-huge-shield-id-own-row", "internal/raid/browse/metrics.go", [("e.ExtraSpellID.V > 0 && e.ExtraSpellID.V <= maxSafe", "e.ExtraSpellID.V > 0")], "./internal/raid/browse", "TestAbsorbsOutOfRangeShieldIDJoinsUnknownRow"),
+    ("absorb-max-shield-id-unknown", "internal/raid/browse/metrics.go", [("e.ExtraSpellID.V > 0 && e.ExtraSpellID.V <= maxSafe", "e.ExtraSpellID.V > 0 && e.ExtraSpellID.V < maxSafe")], "./internal/raid/browse", "TestAbsorbsOutOfRangeShieldIDJoinsUnknownRow"),
 ]
 
 

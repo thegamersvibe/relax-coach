@@ -31,7 +31,9 @@ func secHit(at int64, src, dst model.Actor) model.Event {
 	return modeltest.At(at).Src(src).Dst(dst).Spell(883, "Synthetic probe ability").Damage(1, -1).Build()
 }
 func secSwing(at int64, dst model.Actor) model.Event {
-	return modeltest.At(at).Src(secBoss).Dst(dst).Damage(1, -1).Landed().Build()
+	source := secBoss
+	source.Flags = 0x40 // explicit hostile melee for the damage-share tank rule
+	return modeltest.At(at).Src(source).Dst(dst).Damage(1, -1).Landed().Build()
 }
 func secMiss(at int64, src, dst model.Actor) model.Event {
 	return modeltest.At(at).Src(src).Dst(dst).Miss("PARRY").Build()
@@ -58,7 +60,7 @@ func secConfigs(t *testing.T) []struct {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if loaded.Scoring.Version != "1.6.0" || loaded.Scoring.Death.PulledAggroMs != 10000 {
+	if loaded.Scoring.Version != "1.7.0" || loaded.Scoring.Death.PulledAggroMs != 10000 {
 		t.Fatal("wrong shipped cfg")
 	}
 	gap, summary := int64(4000), int64(10000)
@@ -127,7 +129,8 @@ func TestSecondHolderLogOrderClockRollback(t *testing.T) {
 func TestSecondHolderRollbackThroughFights(t *testing.T) {
 	c := secConfigs(t)[0].c
 	p := c.Scoring.Fights
-	params := fights.Params{PullGapMs: p.PullGapMs, TailMs: p.TailMs, ReentryGapMs: p.ReentryGapMs, LowConfidenceFightMs: c.Scoring.Confidence.LowConfidenceFightMs, TankMinBossSwingShare: p.TankMinBossSwingShare, TankMinTopRatio: p.TankMinTopRatio, HealerRequiresNotTank: p.HealerRequiresNotTank, HealerMinHealingDamageRatio: p.HealerMinHealingDamageRatio, HealerStrictlyGreater: p.HealerStrictlyGreater, BossUnitSelection: p.BossUnitSelection, InstanceKind: c.InstanceKind, DetailsFor: func(model.Fight) bool { return true }}
+	params := fights.Params{PullGapMs: p.PullGapMs, TailMs: p.TailMs, ReentryGapMs: p.ReentryGapMs, LowConfidenceFightMs: c.Scoring.Confidence.LowConfidenceFightMs, TankMinMeleeDamageShare: p.TankMinMeleeDamageShare, TankMinBossSwingShare: p.TankMinBossSwingShare, TankMinTopRatio: p.TankMinTopRatio, TankCapableClasses: c.TankCapableClasses(), HealerRequiresNotTank: p.HealerRequiresNotTank, HealerMinHealingDamageRatio: p.HealerMinHealingDamageRatio, HealerStrictlyGreater: p.HealerStrictlyGreater, BossUnitSelection: p.BossUnitSelection, InstanceKind: c.InstanceKind, DetailsFor: func(model.Fight) bool { return true },
+		PrepClass: func(string) string { return "WARRIOR" }} // a tank-capable class: the melee share decides the tanks
 	for _, rollback := range []bool{false, true} {
 		t.Run(fmt.Sprintf("rollback_%v", rollback), func(t *testing.T) {
 			start, end := modeltest.Encounter(model.Encounter{ID: 771, InstanceID: model.Some(42), GroupSize: 10, Success: model.Some(1), FightMs: model.Some(20000)}, 0, 20000)

@@ -46,7 +46,7 @@ func gearShapeCombatant(t *testing.T, shape gearShape) model.Combatant {
 		extra0, extra1 := "()", "()"
 		for _, i := range shape.triples {
 			if i == slot {
-				extra0 = fmt.Sprintf("(%d,%d,%d)", 6101+i, 6201+i, 6301+i)
+				extra0 = fmt.Sprintf("(%d,%d,0)", 6101+i, 6201+i)
 			}
 		}
 		for _, i := range shape.singletons {
@@ -103,7 +103,12 @@ func TestGearDecodedObservedSyntheticShapes(t *testing.T) {
 				t.Fatal("gear lost")
 			}
 			for i, v := range gear {
-				want := map[string]any{"slot": i, "itemId": int64(810001 + i), "itemLevel": int64(51 + i), "enchant": nil, "tempEnchant": nil}
+				want := map[string]any{"slot": i, "itemId": int64(810001 + i), "itemLevel": int64(51 + i), "enchant": nil, "tempEnchant": nil, "equipSlot": i, "enchantId": int64(0)}
+				for _, triple := range shape.triples {
+					if triple == i {
+						want["enchantId"], want["tempEnchantId"] = int64(6101+i), int64(6201+i)
+					}
+				}
 				if !reflect.DeepEqual(v, want) {
 					t.Fatalf("gear position %d = %#v", i, v)
 				}

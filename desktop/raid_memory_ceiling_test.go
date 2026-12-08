@@ -77,6 +77,9 @@ func (p *peakSampler) Stop() int64 {
 // ceiling. The night holds one worst-case pull just under raidMaxFightBytes.
 // CI sets RELAX_RAID_CEILING_MIB=1024 for the full 1 GiB night; the default
 // is a quick 160 MiB night. The race detector's own memory makes it moot there.
+// The read builds the officer's browse packs with the extras production
+// registers (gear, positions, auras), so an extra that holds the whole night
+// instead of one fight at a time fails here.
 func TestRaidMemoryCeiling(t *testing.T) {
 	if raceEnabled {
 		t.Skip("memory is not measurable under the race detector")
@@ -101,7 +104,7 @@ func TestRaidMemoryCeiling(t *testing.T) {
 	defer f.Close()
 	start := time.Now()
 	p := startPeak()
-	pages, err := readRaidPages(f, nil, c)
+	pages, err := readRaidPagesSelected(f, nil, c, "", -1, true)
 	peak := p.Stop()
 	if err != nil {
 		t.Fatal(err)
@@ -109,7 +112,8 @@ func TestRaidMemoryCeiling(t *testing.T) {
 	if len(pages) != 1 || pages[0].Players != 40 || len(pages[0].Ranked) == 0 || pages[0].Bosses < 20 {
 		t.Fatalf("generated night not scored as a 40-player raid: pages=%d", len(pages))
 	}
-	t.Logf("%d MiB night with its longest pull: peak %d MiB (%.2fx the log) in %s", n>>20, peak>>20, float64(peak)/float64(n), time.Since(start).Round(time.Second))
+	kinds := raidPackExtraKinds(t, pages[0])
+	t.Logf("%d MiB night with its longest pull and all pack extras: peak %d MiB (%.2fx the log) in %s; extras %v", n>>20, peak>>20, float64(peak)/float64(n), time.Since(start).Round(time.Second), kinds)
 	if peak > raidMemoryCeiling {
 		t.Fatalf("peak %d MiB above the %d MiB ceiling for a %d MiB log", peak>>20, raidMemoryCeiling>>20, n>>20)
 	}

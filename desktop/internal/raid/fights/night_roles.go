@@ -1,0 +1,192 @@
+package fights
+
+import (
+	"maps"
+	"slices"
+
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+)
+
+// roleEvidence retains totals, never events/timelines. Raw source IDs allow late
+// player ownership and boss reselection to be applied before night voting.
+type roleEvidence struct {
+	damage, healing map[string]int64
+	melee           map[[2]string]int64
+	friendlyMelee   map[[2]string]int64 // flagged-friendly recipients, even without a roster owner
+}
+
+func collectRoleEvidence(events []model.Event) roleEvidence {
+	r := roleEvidence{damage: map[string]int64{}, healing: map[string]int64{}, melee: map[[2]string]int64{}, friendlyMelee: map[[2]string]int64{}}
+	for _, e := range events {
+		if !e.Amount.Present {
+			continue
+		}
+		amount := max(int64(0), e.Amount.V)
+		switch e.Kind {
+		case model.Damage:
+			if e.Stream == model.SwingSource {
+				continue
+			}
+			if e.Overkill.Present && e.Overkill.V > 0 {
+				amount = max(int64(0), amount-e.Overkill.V)
+			}
+			if !charmedFriendly(e) {
+				r.damage[e.Src.ID] += amount
+			}
+			if e.Stream == model.SwingLanded && creature(e.Src.ID) && e.Src.Flags&0x40 != 0 && !pet(e.Src) {
+				r.melee[[2]string{e.Src.ID, e.Dst.ID}] += amount
+				if e.Dst.Flags&0x10 != 0 {
+					r.friendlyMelee[[2]string{e.Src.ID, e.Dst.ID}] += amount
+				}
+			}
+		case model.Heal:
+			// Healing clips after subtracting overheal, just as the detailed path does.
+			over := int64(0)
+			if e.Overheal.Present {
+				over = max(int64(0), e.Overheal.V)
+			}
+			r.healing[e.Src.ID] += max(int64(0), e.Amount.V-over)
+		case model.Absorb:
+			r.healing[e.Caster.ID] += amount
+		}
+	}
+	return r
+}
+
+func (r roleEvidence) measured(f model.Fight, p Params) map[string]string {
+	timelines := map[string]*Timeline{}
+	for _, a := range f.Players {
+		timelines[a.ID] = &Timeline{}
+	}
+	owner := func(id string) string {
+		if o := f.Owners[id]; o != "" {
+			return o
+		}
+		return id
+	}
+	for id, n := range r.damage {
+		if tl := timelines[owner(id)]; tl != nil {
+			tl.DamageDone += n
+		}
+	}
+	for id, n := range r.healing {
+		if tl := timelines[owner(id)]; tl != nil {
+			tl.HealingDone += n
+		}
+	}
+	melee, total := map[string]int64{}, int64(0)
+	for pair, n := range r.melee {
+		// Preserve event-local reaction evidence for targets outside the roster.
+		// Ownership is final here; pet damage counts only in the denominator,
+		// and an unowned pet/guardian source (f.Unowned) is no mob swing.
+		if timelines[owner(pair[1])] == nil {
+			n = r.friendlyMelee[pair]
+		}
+		if f.Owners[pair[0]] == "" && !slices.Contains(f.Unowned, pair[0]) && (!f.Boss || slices.Contains(f.BossUnits, pair[0])) {
+			melee[pair[1]] += n
+			total += n
+		}
+	}
+	f.Roles = map[string]string{}
+	refuseShareTanks(f, assignMeasuredRoles(f, p, timelines, melee, total), p)
+	return f.Roles
+}
+
+// raidRoleRules is the one run-kind check for the measured-share role rules:
+// the melee-damage share tank rule (settleMeasuredRoles) and the night role
+// (finishNightRoles, applyTrashNightRole) apply to raid runs only, by the
+// segmentation's run label (Run.Kind, the kind scoring's NewNight also
+// receives). Dungeons, mixed-instance dungeons and trash-only runs keep the
+// landed-swing measured roles, exactly as before those rules existed.
+func raidRoleRules(kind model.RunKind) bool {
+	return kind == model.RunRaid
+}
+
+// settleMeasuredRoles makes a detailed fight's measured roles final once the
+// run kind and the fight's classes are: at run end for Build/Read, and in the
+// Stream emit, whose index pass already fixed both. Non-raid runs publish the
+// landed-swing roles; raid runs keep the share rule's roles, where a share
+// tank with an unknown spec needs a tank-capable class. It edits f.Roles in
+// place (the run's fight shares the map) and may run twice on one fight.
+func settleMeasuredRoles(f model.Fight, d Detail, kind model.RunKind, p Params) {
+	if !raidRoleRules(kind) {
+		clear(f.Roles)
+		maps.Copy(f.Roles, d.swingRoles)
+		return
+	}
+	refuseShareTanks(f, d.shareTanks, p)
+}
+
+// refuseShareTanks: with an unknown spec the melee share makes a tank only
+// when the player's class has a tank_capable spec (Params.TankCapableClasses).
+// Other classes, and players with no class evidence, keep their output role.
+func refuseShareTanks(f model.Fight, withoutTank map[string]string, p Params) {
+	for id, role := range withoutTank {
+		if slices.Contains(p.TankCapableClasses, f.Classes[id]) {
+			continue
+		}
+		delete(f.Roles, id)
+		setRole(f.Roles, id, role)
+	}
+}
+
+// Freeze the night vote from measured roles BEFORE any trash overrides. This
+// avoids feeding projected roles back into the no-boss fallback. Index mode
+// keeps this evidence private; unselected published roles remain uncomputed.
+// Non-raid runs get no night vote at all (r.nightRoles stays nil).
+func finishNightRoles(r *Run, facts []fightFacts, p Params) {
+	if !raidRoleRules(r.Kind) {
+		return // no vote: non-raid runs keep measured roles
+	}
+	votes := map[string]*model.RoleMajority{}
+	for i, f := range r.Fights {
+		roles := facts[i].roles.measured(f, p)
+		for _, a := range f.Players {
+			if votes[a.ID] == nil {
+				votes[a.ID] = &model.RoleMajority{}
+			}
+			votes[a.ID].Add(f.Boss, roles[a.ID])
+		}
+	}
+	r.nightRoles = map[string]string{}
+	for id, v := range votes {
+		r.nightRoles[id] = v.Role()
+	}
+	for i, f := range r.Fights {
+		if facts[i].selected {
+			applyTrashNightRole(f, r, p)
+		}
+	}
+}
+
+// applyTrashNightRole projects the run's night role onto a trash fight. It is
+// gated on the run kind itself, so a non-raid run never projects a role even
+// if it carried night roles.
+func applyTrashNightRole(f model.Fight, r *Run, p Params) {
+	if f.Boss {
+		return
+	}
+	if !raidRoleRules(r.Kind) {
+		return // non-raid run: keep the measured trash role
+	}
+	nightRoles := r.nightRoles
+	for _, a := range f.Players {
+		// A night role only overrides a measured role; inactivity stays unknown.
+		if f.Roles[a.ID] == "" {
+			continue
+		}
+		night := nightRoles[a.ID]
+		if night == "" {
+			continue
+		} // tie/unknown: keep the measured per-fight role
+		primaryTank := false
+		if p.SpecFor != nil {
+			primaryTank = slices.Contains(p.PrimaryTankSpecs, p.SpecFor(f, a.ID))
+		}
+		if f.Roles[a.ID] == "tank" && (night == "tank" || primaryTank) {
+			continue
+		}
+		// Explicit ruling: even a night-tank below the melee threshold stays tank.
+		f.Roles[a.ID] = night
+	}
+}

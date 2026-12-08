@@ -83,7 +83,7 @@
      "Date": "3 Feb 2026",
      "Logger": "Nonraidmember-Example",
      "Duration": "4m39s",
-     "ConfigVersion": "1.6.0",
+     "ConfigVersion": "1.7.0",
      "LogStatus": "complete",
      "NonRaidLabel": "Dungeon run",
      "Dungeon": true,
@@ -230,6 +230,7 @@
             "Text": "Measured values only; unavailable measures are excluded.",
             "Counts": {
              "measured.bag_gear": 0,
+             "measured.enchants": 0,
              "measured.stock": 0,
              "measured.used": 0
             },
@@ -238,6 +239,10 @@
            "Measures": [
             {
              "Name": "bag_gear",
+             "Score": "not measured"
+            },
+            {
+             "Name": "enchants",
              "Score": "not measured"
             },
             {
@@ -389,6 +394,7 @@
             "Text": "Measured values only; unavailable measures are excluded.",
             "Counts": {
              "measured.bag_gear": 0,
+             "measured.enchants": 0,
              "measured.stock": 0,
              "measured.used": 0
             },
@@ -397,6 +403,10 @@
            "Measures": [
             {
              "Name": "bag_gear",
+             "Score": "not measured"
+            },
+            {
+             "Name": "enchants",
              "Score": "not measured"
             },
             {
@@ -589,6 +599,7 @@
             "Text": "Measured values only; unavailable measures are excluded.",
             "Counts": {
              "measured.bag_gear": 0,
+             "measured.enchants": 0,
              "measured.stock": 0,
              "measured.used": 0
             },
@@ -597,6 +608,10 @@
            "Measures": [
             {
              "Name": "bag_gear",
+             "Score": "not measured"
+            },
+            {
+             "Name": "enchants",
              "Score": "not measured"
             },
             {
@@ -748,6 +763,7 @@
             "Text": "Measured values only; unavailable measures are excluded.",
             "Counts": {
              "measured.bag_gear": 0,
+             "measured.enchants": 0,
              "measured.stock": 0,
              "measured.used": 0
             },
@@ -756,6 +772,10 @@
            "Measures": [
             {
              "Name": "bag_gear",
+             "Score": "not measured"
+            },
+            {
+             "Name": "enchants",
              "Score": "not measured"
             },
             {
@@ -945,6 +965,7 @@
             "Text": "Measured values only; unavailable measures are excluded.",
             "Counts": {
              "measured.bag_gear": 0,
+             "measured.enchants": 0,
              "measured.stock": 0,
              "measured.used": 0
             },
@@ -953,6 +974,10 @@
            "Measures": [
             {
              "Name": "bag_gear",
+             "Score": "not measured"
+            },
+            {
+             "Name": "enchants",
              "Score": "not measured"
             },
             {
@@ -1152,6 +1177,7 @@
             "Text": "Measured values only; unavailable measures are excluded.",
             "Counts": {
              "measured.bag_gear": 0,
+             "measured.enchants": 0,
              "measured.stock": 0,
              "measured.used": 0
             },
@@ -1160,6 +1186,10 @@
            "Measures": [
             {
              "Name": "bag_gear",
+             "Score": "not measured"
+            },
+            {
+             "Name": "enchants",
              "Score": "not measured"
             },
             {
@@ -1214,8 +1244,8 @@
      ]
     },
     "NightFile": {
-     "configVersion": "1.6.0",
-     "contentHash": "dbf843eb2abe7878fe3e442fa9936958d0e98ce9c549f7f644fb5d180b2bff3f",
+     "configVersion": "1.7.0",
+     "contentHash": "0afab4afd85b76c956e88d643e5ae812c3b52f6062eee95ec52c45bdfbca56a8",
      "fights": [
       {
        "durationMs": 60000,
@@ -1258,9 +1288,15 @@
       "Nonraidhunter-Example": {
        "class": null,
        "deaths": [],
+       "excludedParts": [
+        "utility"
+       ],
        "fights": {
         "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862": {
          "coverage": 0.15,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "uncalibratedSpec"
          ],
@@ -1298,6 +1334,9 @@
         },
         "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1": {
          "coverage": 0.82,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "lowConfidenceFight",
           "uncalibratedSpec"
@@ -1382,9 +1421,15 @@
       "Nonraidmember-Example": {
        "class": null,
        "deaths": [],
+       "excludedParts": [
+        "utility"
+       ],
        "fights": {
         "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862": {
          "coverage": 0.23,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "uncalibratedSpec"
          ],
@@ -1420,6 +1465,9 @@
         },
         "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1": {
          "coverage": 0.82,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "lowConfidenceFight",
           "uncalibratedSpec"
@@ -1504,9 +1552,15 @@
       "Nonraidoutsider-Example": {
        "class": null,
        "deaths": [],
+       "excludedParts": [
+        "utility"
+       ],
        "fights": {
         "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1": {
          "coverage": 0.33,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "lowConfidenceFight",
           "uncalibratedSpec"
@@ -1592,9 +1646,15 @@
          "suggestedCause": null
         }
        ],
+       "excludedParts": [
+        "utility"
+       ],
        "fights": {
         "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1": {
          "coverage": 0.23,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "lowConfidenceFight",
           "uncalibratedSpec"
@@ -1732,7 +1792,7 @@
      "Date": "3 Feb 2026",
      "Logger": "Nonraidmember-Example",
      "Duration": "4m39s",
-     "ConfigVersion": "1.6.0",
+     "ConfigVersion": "1.7.0",
      "LogStatus": "complete",
      "NonRaidLabel": "Dungeon run",
      "Dungeon": true,
@@ -1879,6 +1939,7 @@
             "Text": "Measured values only; unavailable measures are excluded.",
             "Counts": {
              "measured.bag_gear": 0,
+             "measured.enchants": 0,
              "measured.stock": 0,
              "measured.used": 0
             },
@@ -1887,6 +1948,10 @@
            "Measures": [
             {
              "Name": "bag_gear",
+             "Score": "not measured"
+            },
+            {
+             "Name": "enchants",
              "Score": "not measured"
             },
             {
@@ -2038,6 +2103,7 @@
             "Text": "Measured values only; unavailable measures are excluded.",
             "Counts": {
              "measured.bag_gear": 0,
+             "measured.enchants": 0,
              "measured.stock": 0,
              "measured.used": 0
             },
@@ -2046,6 +2112,10 @@
            "Measures": [
             {
              "Name": "bag_gear",
+             "Score": "not measured"
+            },
+            {
+             "Name": "enchants",
              "Score": "not measured"
             },
             {
@@ -2238,6 +2308,7 @@
             "Text": "Measured values only; unavailable measures are excluded.",
             "Counts": {
              "measured.bag_gear": 0,
+             "measured.enchants": 0,
              "measured.stock": 0,
              "measured.used": 0
             },
@@ -2246,6 +2317,10 @@
            "Measures": [
             {
              "Name": "bag_gear",
+             "Score": "not measured"
+            },
+            {
+             "Name": "enchants",
              "Score": "not measured"
             },
             {
@@ -2397,6 +2472,7 @@
             "Text": "Measured values only; unavailable measures are excluded.",
             "Counts": {
              "measured.bag_gear": 0,
+             "measured.enchants": 0,
              "measured.stock": 0,
              "measured.used": 0
             },
@@ -2405,6 +2481,10 @@
            "Measures": [
             {
              "Name": "bag_gear",
+             "Score": "not measured"
+            },
+            {
+             "Name": "enchants",
              "Score": "not measured"
             },
             {
@@ -2594,6 +2674,7 @@
             "Text": "Measured values only; unavailable measures are excluded.",
             "Counts": {
              "measured.bag_gear": 0,
+             "measured.enchants": 0,
              "measured.stock": 0,
              "measured.used": 0
             },
@@ -2602,6 +2683,10 @@
            "Measures": [
             {
              "Name": "bag_gear",
+             "Score": "not measured"
+            },
+            {
+             "Name": "enchants",
              "Score": "not measured"
             },
             {
@@ -2801,6 +2886,7 @@
             "Text": "Measured values only; unavailable measures are excluded.",
             "Counts": {
              "measured.bag_gear": 0,
+             "measured.enchants": 0,
              "measured.stock": 0,
              "measured.used": 0
             },
@@ -2809,6 +2895,10 @@
            "Measures": [
             {
              "Name": "bag_gear",
+             "Score": "not measured"
+            },
+            {
+             "Name": "enchants",
              "Score": "not measured"
             },
             {
@@ -2863,8 +2953,8 @@
      ]
     },
     "NightFile": {
-     "configVersion": "1.6.0",
-     "contentHash": "3c21f9125ef21de3176aa3704fb20880c08b13b5b21923ba65edf52beb6a2caa",
+     "configVersion": "1.7.0",
+     "contentHash": "aa9c94943a51a10f765f997970f550760fde9f89e798b6fdab48ec8c7714110c",
      "fights": [
       {
        "durationMs": 60000,
@@ -2907,9 +2997,15 @@
       "Nonraidhunter-Example": {
        "class": null,
        "deaths": [],
+       "excludedParts": [
+        "utility"
+       ],
        "fights": {
         "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862": {
          "coverage": 0.15,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "uncalibratedSpec"
          ],
@@ -2947,6 +3043,9 @@
         },
         "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1": {
          "coverage": 0.82,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "lowConfidenceFight",
           "uncalibratedSpec"
@@ -3031,9 +3130,15 @@
       "Nonraidmember-Example": {
        "class": null,
        "deaths": [],
+       "excludedParts": [
+        "utility"
+       ],
        "fights": {
         "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862": {
          "coverage": 0.23,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "uncalibratedSpec"
          ],
@@ -3069,6 +3174,9 @@
         },
         "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1": {
          "coverage": 0.82,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "lowConfidenceFight",
           "uncalibratedSpec"
@@ -3153,9 +3261,15 @@
       "Nonraidoutsider-Example": {
        "class": null,
        "deaths": [],
+       "excludedParts": [
+        "utility"
+       ],
        "fights": {
         "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1": {
          "coverage": 0.33,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "lowConfidenceFight",
           "uncalibratedSpec"
@@ -3241,9 +3355,15 @@
          "suggestedCause": null
         }
        ],
+       "excludedParts": [
+        "utility"
+       ],
        "fights": {
         "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1": {
          "coverage": 0.23,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "lowConfidenceFight",
           "uncalibratedSpec"
@@ -3446,7 +3566,7 @@
      "Date": "3 Feb 2026",
      "Logger": "Nonraidmember-Example",
      "Duration": "3m20s",
-     "ConfigVersion": "1.6.0",
+     "ConfigVersion": "1.7.0",
      "LogStatus": "partial",
      "NonRaidLabel": "Dungeon run",
      "Dungeon": true,
@@ -3683,6 +3803,7 @@
             "Text": "Measured values only; unavailable measures are excluded.",
             "Counts": {
              "measured.bag_gear": 0,
+             "measured.enchants": 0,
              "measured.stock": 0,
              "measured.used": 0
             },
@@ -3691,6 +3812,10 @@
            "Measures": [
             {
              "Name": "bag_gear",
+             "Score": "not measured"
+            },
+            {
+             "Name": "enchants",
              "Score": "not measured"
             },
             {
@@ -3976,6 +4101,7 @@
             "Text": "Measured values only; unavailable measures are excluded.",
             "Counts": {
              "measured.bag_gear": 0,
+             "measured.enchants": 0,
              "measured.stock": 0,
              "measured.used": 0
             },
@@ -3984,6 +4110,10 @@
            "Measures": [
             {
              "Name": "bag_gear",
+             "Score": "not measured"
+            },
+            {
+             "Name": "enchants",
              "Score": "not measured"
             },
             {
@@ -4309,8 +4439,8 @@
      ]
     },
     "NightFile": {
-     "configVersion": "1.6.0",
-     "contentHash": "b75dfb903c1c94c662a6a143971c8232f98d5ad5dbc3987ea2bda1fa61ca626e",
+     "configVersion": "1.7.0",
+     "contentHash": "b9d2d609a648cf2a632ef52301d7c3148aadd976f8540b980077cdb63cfdb9f0",
      "fights": [
       {
        "durationMs": 6001,
@@ -4353,9 +4483,15 @@
       "Nonraidhunter-Example": {
        "class": null,
        "deaths": [],
+       "excludedParts": [
+        "utility"
+       ],
        "fights": {
         "0976d3b868776e7ec68cd0b4010d128b375ed714430363ea084c6ab9dabcf2cf": {
          "coverage": 0.15,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "uncalibratedSpec"
          ],
@@ -4393,6 +4529,9 @@
         },
         "start:1": {
          "coverage": 0.00,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "lowConfidenceFight",
           "partialFight",
@@ -4421,9 +4560,15 @@
       "Nonraidmember-Example": {
        "class": null,
        "deaths": [],
+       "excludedParts": [
+        "utility"
+       ],
        "fights": {
         "0976d3b868776e7ec68cd0b4010d128b375ed714430363ea084c6ab9dabcf2cf": {
          "coverage": 0.23,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "uncalibratedSpec"
          ],
@@ -4459,6 +4604,9 @@
         },
         "start:1": {
          "coverage": 0.00,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "lowConfidenceFight",
           "partialFight",
@@ -4487,9 +4635,15 @@
       "Nonraidoutsider-Example": {
        "class": null,
        "deaths": [],
+       "excludedParts": [
+        "utility"
+       ],
        "fights": {
         "start:1": {
          "coverage": 0.00,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "lowConfidenceFight",
           "partialFight",
@@ -4534,9 +4688,15 @@
          "suggestedCause": null
         }
        ],
+       "excludedParts": [
+        "utility"
+       ],
        "fights": {
         "start:1": {
          "coverage": 0.00,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "lowConfidenceFight",
           "partialFight",
@@ -4654,7 +4814,7 @@
      "Date": "3 Feb 2026",
      "Logger": "Nonraidmember-Example",
      "Duration": "3m20s",
-     "ConfigVersion": "1.6.0",
+     "ConfigVersion": "1.7.0",
      "LogStatus": "partial",
      "NonRaidLabel": "Dungeon run",
      "Dungeon": true,
@@ -4891,6 +5051,7 @@
             "Text": "Measured values only; unavailable measures are excluded.",
             "Counts": {
              "measured.bag_gear": 0,
+             "measured.enchants": 0,
              "measured.stock": 0,
              "measured.used": 0
             },
@@ -4899,6 +5060,10 @@
            "Measures": [
             {
              "Name": "bag_gear",
+             "Score": "not measured"
+            },
+            {
+             "Name": "enchants",
              "Score": "not measured"
             },
             {
@@ -5184,6 +5349,7 @@
             "Text": "Measured values only; unavailable measures are excluded.",
             "Counts": {
              "measured.bag_gear": 0,
+             "measured.enchants": 0,
              "measured.stock": 0,
              "measured.used": 0
             },
@@ -5192,6 +5358,10 @@
            "Measures": [
             {
              "Name": "bag_gear",
+             "Score": "not measured"
+            },
+            {
+             "Name": "enchants",
              "Score": "not measured"
             },
             {
@@ -5517,8 +5687,8 @@
      ]
     },
     "NightFile": {
-     "configVersion": "1.6.0",
-     "contentHash": "b861f3a53e079d217030711bf093d6a4fd7f0edebbb2abc4b352fb7f63c1035c",
+     "configVersion": "1.7.0",
+     "contentHash": "b85d5a66fd7aa9357616afb2cb25ef376c24a2b4a12e74074e7b02c5d2d2e60e",
      "fights": [
       {
        "durationMs": 6001,
@@ -5561,9 +5731,15 @@
       "Nonraidhunter-Example": {
        "class": null,
        "deaths": [],
+       "excludedParts": [
+        "utility"
+       ],
        "fights": {
         "0976d3b868776e7ec68cd0b4010d128b375ed714430363ea084c6ab9dabcf2cf": {
          "coverage": 0.15,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "uncalibratedSpec"
          ],
@@ -5601,6 +5777,9 @@
         },
         "start:1": {
          "coverage": 0.00,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "lowConfidenceFight",
           "partialFight",
@@ -5629,9 +5808,15 @@
       "Nonraidmember-Example": {
        "class": null,
        "deaths": [],
+       "excludedParts": [
+        "utility"
+       ],
        "fights": {
         "0976d3b868776e7ec68cd0b4010d128b375ed714430363ea084c6ab9dabcf2cf": {
          "coverage": 0.23,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "uncalibratedSpec"
          ],
@@ -5667,6 +5852,9 @@
         },
         "start:1": {
          "coverage": 0.00,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "lowConfidenceFight",
           "partialFight",
@@ -5695,9 +5883,15 @@
       "Nonraidoutsider-Example": {
        "class": null,
        "deaths": [],
+       "excludedParts": [
+        "utility"
+       ],
        "fights": {
         "start:1": {
          "coverage": 0.00,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "lowConfidenceFight",
           "partialFight",
@@ -5742,9 +5936,15 @@
          "suggestedCause": null
         }
        ],
+       "excludedParts": [
+        "utility"
+       ],
        "fights": {
         "start:1": {
          "coverage": 0.00,
+         "excludedParts": [
+          "utility"
+         ],
          "flags": [
           "lowConfidenceFight",
           "partialFight",
@@ -5925,7 +6125,7 @@
      "Date": "3 Feb 2026",
      "Logger": "Nonraidmember-Example",
      "Duration": "1m20s",
-     "ConfigVersion": "1.6.0",
+     "ConfigVersion": "1.7.0",
      "LogStatus": "partial",
      "NonRaidLabel": "Unlisted instance run",
      "Dungeon": false,
@@ -7373,7 +7573,7 @@
      "Date": "3 Feb 2026",
      "Logger": "Nonraidmember-Example",
      "Duration": "1m20s",
-     "ConfigVersion": "1.6.0",
+     "ConfigVersion": "1.7.0",
      "LogStatus": "partial",
      "NonRaidLabel": "Unlisted instance run",
      "Dungeon": false,

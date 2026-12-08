@@ -86,7 +86,7 @@ equal timestamps. The summary clock-guard removal has its own named mutant.
 The holder's `e.TimeMs > at` defensive guard is independently unit-tested below
 dispatch, so the prefix guard cannot mask its deletion. Both reported survivor
 mutants now have named behavioral killing tests; compiler errors are refusals.
-Only cfg's module declares a 60-second budget. Death and every other module
+Only cfg's module (60 seconds) and score's (90 seconds) declare a budget. Death and every other module
 retain the runner's 30-second default; named-mutant deadlines are unchanged.
 
 ## Private integration, opt-in only

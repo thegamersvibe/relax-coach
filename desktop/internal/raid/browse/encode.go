@@ -26,6 +26,13 @@ type budgets struct {
 	EventPartRows                                                              int   `json:"eventPartRows"`   // P0: rows per numbered event part
 	EventFightBytes                                                            int   `json:"eventFightBytes"` // P0: event parts per fight, gzip
 	EventBossBytes                                                             int   `json:"eventBossBytes"`  // P0: boss event parts per night, gzip
+	EventFightRows                                                             int   `json:"eventFightRows"`  // events: rows per fight, all parts
+	EventFightParts                                                            int   `json:"eventFightParts"` // events: numbered parts per fight
+	EventUnits                                                                 int   `json:"eventUnits"`      // events: header units per fight
+	EventSpells                                                                int   `json:"eventSpells"`     // events: header spells per fight
+	EventMissTypes                                                             int   `json:"eventMissTypes"`  // events: header miss words per fight
+	EventBossDeaths                                                            int   `json:"eventBossDeaths"` // events: header boss deaths per fight
+	FightDeaths                                                                int   `json:"fightDeaths"`     // base: deaths per fight slice and index summary
 }
 
 var limits = func() (v budgets) {
@@ -130,15 +137,22 @@ func encode(in Input, bounds budgets, extras ...registeredExtra) (Pack, error) {
 	for i, p := range roster {
 		index[p.ID] = i
 		row := doc.Players[p.Name]
-		player := object{"name": p.Name, "class": ptr(row.Class), "role": consensus(row, false), "spec": consensus(row, true)}
+		player := object{"name": p.Name, "class": ptr(row.Class), "role": majorityRole(row, doc.Fights), "spec": consensus(row, true)}
 		players = append(players, player)
 	}
 	byID := map[string]model.Fight{}
 	for _, f := range in.Result.Fights {
 		byID[f.ID] = f
 	}
+	order := map[string]int{"": 0}
+	for i, f := range doc.Fights {
+		order[f.ID] = i + 1
+	}
+	night := Night{ID: doc.NightID, Revision: doc.ContentHash, Players: roster}
+	runs, wholeNight := beginExtras(night, extras)
 	out := Pack{Manifest: Manifest{FormatVersion: 2, Revision: doc.ContentHash, Fights: []FightDigest{}, Extras: []ExtraDigest{}}, Parts: []Part{{}}}
 	summaries := []any{}
+	fightTimes := map[int]int64{} // summary index -> optional fightTimeMs (reader gate)
 	var size any
 	jsonTotal, gzipTotal := 0, 0
 	for _, f := range doc.Fights {
@@ -155,18 +169,29 @@ func encode(in Input, bounds budgets, extras ...registeredExtra) (Pack, error) {
 			if err := validateInput(validation, doc); err != nil {
 				return Pack{}, err
 			}
-			// Base-only builds hold one detailed fight. Extensions still receive the
-			// complete original inputs required by their existing whole-night API.
-			if len(extras) != 0 {
+			// Base and streaming extras hold one detailed fight at a time. Only a
+			// registered whole-night writer (Extra without StreamExtra) needs
+			// every replayed fight kept until the end.
+			if wholeNight {
 				byID[f.ID] = original
 			}
 		}
 		if size == nil && original.Boss && !original.Partial && original.GroupSize > 0 {
 			size = original.GroupSize
 		}
-		slice, summary, err := fight(in, doc, f, original, roster, index)
+		slice, summary, absorbs, err := fightParts(in, doc, f, original, roster, index)
 		if err != nil {
 			return Pack{}, err
+		}
+		// The site refuses a slice or index summary over this many deaths whole;
+		// so does the writer (every fight has a summary, slice or not). Never trimmed.
+		// Refusing the whole pack is accepted only because it is unreachable in
+		// practice: a 40-player raid needs every player dead 12+ times in ONE fight.
+		// The only measurement at hand is small: two private runs of a 5-to-10-player
+		// instance, at most 2 deaths in one fight; no 40-player log was measured. A
+		// softer alternative is a per-fight omission note, never a silent cut.
+		if summary["deaths"].(int) > bounds.FightDeaths {
+			return Pack{}, fmt.Errorf("%w: more than %d deaths in one fight", ErrLimit, bounds.FightDeaths)
 		}
 		if err := validateWire("summary", summary); err != nil {
 			return Pack{}, err
@@ -174,8 +199,18 @@ func encode(in Input, bounds budgets, extras ...registeredExtra) (Pack, error) {
 		if err := validateWire("fight", slice); err != nil {
 			return Pack{}, err
 		}
+		if version == 2 && in.IncludeFightTime {
+			if t := wireFightTimeMs(original); t != nil {
+				fightTimes[len(summaries)] = *t
+			}
+		}
 		if version == 2 && in.IncludeSpecs {
 			if err := appendFightSpecs(slice, doc, f.ID, roster); err != nil {
+				return Pack{}, err
+			}
+		}
+		if version == 2 && in.IncludeAbsorbs {
+			if err := appendFightAbsorbs(slice, absorbs); err != nil {
 				return Pack{}, err
 			}
 		}
@@ -194,6 +229,9 @@ func encode(in Input, bounds budgets, extras ...registeredExtra) (Pack, error) {
 		}
 		summary["hasSlice"] = selected[f.ID]
 		summaries = append(summaries, summary)
+		// Streaming extras see this fight now, from the same replay, after the
+		// base slice read it (the order the whole-night API saw it in).
+		feedExtras(runs, doc, order, original, bounds)
 		if !selected[f.ID] {
 			continue
 		}
@@ -220,6 +258,9 @@ func encode(in Input, bounds budgets, extras ...registeredExtra) (Pack, error) {
 		if err := appendNightSpecs(b, doc, roster); err != nil {
 			return Pack{}, err
 		}
+	}
+	if err := appendFightTimes(summaries, fightTimes); err != nil {
+		return Pack{}, err
 	}
 	if in.IncludeCoverageDetail {
 		if err := appendCoverageDetail(b, in.Result.Scores, roster); err != nil {
@@ -248,9 +289,13 @@ func encode(in Input, bounds budgets, extras ...registeredExtra) (Pack, error) {
 	for _, p := range out.Parts {
 		out.Manifest.TotalBytes += len(p.Gzip)
 	}
-	if err := appendExtras(&out, in, doc, roster, byID, extras, bounds); err != nil {
-		return Pack{}, err
-	}
+	appendExtras(&out, doc, order, night, runs, func() []model.Fight {
+		fights := make([]model.Fight, 0, len(doc.Fights))
+		for _, f := range doc.Fights {
+			fights = append(fights, byID[f.ID])
+		}
+		return fights
+	}, bounds)
 	manifest := object{"formatVersion": out.Manifest.FormatVersion, "revision": doc.ContentHash, "browse": object{"sha256": digest.SHA256, "bytes": digest.Bytes}, "fights": fights, "totalBytes": out.Manifest.TotalBytes}
 	if out.Manifest.FormatVersion == 2 {
 		xs := []any{}

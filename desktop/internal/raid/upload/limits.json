@@ -7,5 +7,6 @@
   "queueBytes": 67108864,
   "responseBytes": 262144,
   "readerBytes": 65536,
-  "lineCapacity": 4096
+  "lineCapacity": 4096,
+  "baselineBytes": 262144
 }

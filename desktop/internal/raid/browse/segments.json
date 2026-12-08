@@ -1,0 +1,19 @@
+{
+  "source": "Multi-boss encounters split into views by time at each boss's death line, in order (NPC ids). The fight list keeps one fight; the last listed boss's death line ends the kill. Encounter 3063: Gyth (10339), then Warchief Rend Blackhand (10429), as foreverlogs splits it.",
+  "encounters": [
+    {
+      "id": 3063,
+      "name": "Warchief Rend Blackhand",
+      "bosses": [
+        {
+          "id": 10339,
+          "name": "Gyth"
+        },
+        {
+          "id": 10429,
+          "name": "Warchief Rend Blackhand"
+        }
+      ]
+    }
+  ]
+}

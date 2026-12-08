@@ -29,6 +29,7 @@ func TestTrashTankEvidence(t *testing.T) {
 	if f.Boss || f.Roles[alia.ID] != "tank" || f.Roles[bram.ID] != "tank" {
 		t.Fatal("trash landed swings did not assign tanks at top-ratio equality")
 	}
+	// A trash-only run is never a raid: it keeps the landed-swing rule.
 	p.TankMinTopRatio = .51
 	f = only(t, build(t, es, p)).Fights[0]
 	if f.Roles[alia.ID] != "tank" || f.Roles[bram.ID] != "" {

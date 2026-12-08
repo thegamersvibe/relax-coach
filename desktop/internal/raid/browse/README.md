@@ -26,8 +26,9 @@ accept the night/player/fight exclusions and reason, preserve them through
 validated separately in `coverage.go`, following the IncludeSpecs pattern.
 Both Encode and Registry.Encode share this gate. The default pack passes the
 unchanged site-compatibility tests; no site snapshot or reader is modified.
-Production uses `result.CoverageDetailReady`, the same one-line switch as the
-night writer; scoring itself is always enabled.
+Production uses `result.CoverageDetailReady` (on from 1.9.4), the same switch
+as the night writer; scoring itself is always enabled. The identity fields
+follow `result.SpecsReaderReady` (on from 1.9.4) in the same way.
 
 ## Output contract
 
@@ -41,20 +42,163 @@ night writer; scoring itself is always enabled.
 - All bosses (including partial bosses) keep slices. Pulls are selected by
   descending duration, stable file order for ties, up to 400 total fight slices.
   Other pulls remain in browse with `hasSlice: false`. More than 400 bosses refuses.
+- A fight holds at most `fightDeaths` (500) deaths, the site's
+  `BROWSE_MAX_FIGHT_DEATHS` for both the fight slice and the browse index
+  summary. More deaths in any fight, with or without a stored slice, refuse the
+  whole pack with `ErrLimit` (night and raw uploads are kept); deaths are never
+  trimmed and scoring is unchanged. Refusing the whole pack is accepted only
+  because it is unreachable in practice: a 40-player raid needs every player
+  dead 12+ times in one fight. The only measurement at hand is small: two
+  private runs of a 5-to-10-player instance, at most 2 deaths in one fight; no
+  40-player log was measured. A softer alternative is a per-fight omission
+  note, never a silent cut. The cap lives in `limits.json`, not
+  `schema.json`: the pinned site snapshot predates it, and it moves into the
+  mirror with the next snapshot repin.
 - Base slices are at most 1 MiB JSON and gzip; the base pack is at most 20 MiB
   JSON and gzip. Overlarge fight slices first double the player bucket width
   once, then omit the player damage-taken series, then refuse. Summaries and
   ability totals never change. Errors return a zero `Pack`, not partial output.
-- Players use UTF-8 name order. Class is the published class; role/spec are the
-  consensus of non-null published fight values, null when they differ. Raid size
-  is the first complete boss's positive logged group size, otherwise null.
+- Players use UTF-8 name order. Class is the published class. Role is the most
+  frequent non-null published role in the player's boss fights; ties are null.
+  Only players with no boss rows fall back to all their fights. Per-fight roles
+  are unchanged. Spec remains the consensus of non-null published fight values,
+  null when they differ. The site's strict player schema does not yet accept
+  `roleVaries`, so it is not emitted in either pack format. Raid size is the first
+  complete boss's positive logged group size, otherwise null.
 - Effective amounts subtract nonnegative overkill/overheal; only the landed swing
   stream counts. Owned pets fold into their owner, unowned pets into one null
   player row. Pets never become enemies. Enemy rows group by logged name.
 - Ability ties use spell ID, name, then source. Other rows retain total hits,
   crits, maximum hit and overheal, not just damage. Unknown overheal is null.
-- Activity is copied only from measured `activity` part `active_ms` evidence.
-  It is null when not measured, including the unowned-pet row.
+- Active time is an independent fact for every participant, including lone roles,
+  unknown roles and observed zero activity. `score.ActiveTimes` reuses the activity
+  measure's completed casts/GCDs/melee union and alive clipping with `Input.Config`,
+  the same config snapshot used for scoring. Unknown boss duration is null; a
+  known zero duration is zero. Missing timing configuration refuses the pack rather
+  than guessing. The unowned-pet aggregate is not a participant and stays null.
+
+## Counting rules
+
+`rules.go` holds the counting rules in one place:
+
+- Friendly or enemy is the unit's side, decided once per unit per fight in one
+  place (`friendlySide`), never from "credits a row" and never from the
+  pet/guardian type bits alone. Friendly: a fight player (the night roster in
+  a raid night); a `Pet-` GUID (always a player's pet: its owner is the
+  run-wide one, even with no ownership evidence or a neutral or hostile
+  sighting in the fight); a `Creature-`/`Vehicle-` pet or guardian, never one
+  of the fight's boss units (a boss with owner evidence, e.g. a possession
+  phase, stays an enemy unless its flags make it friendly), whose owner
+  resolves to a fight player from that fight's own ownership evidence
+  (advanced-log owner > the unit's owner field > a summon, chains included,
+  cycles stop), not the run-wide owner map, so a creature mind-controlled in an
+  earlier fight is an enemy in later ones; or a unit carrying
+  `REACTION_FRIENDLY` (0x10) on every event that targets or is sourced by it
+  in the fight (e.g. an escort; as in the auras rule, one hostile or zero-flag
+  event keeps it an enemy for the whole fight). Everything else is an enemy,
+  including a pet or guardian the type bits list as unowned: player hits on it
+  are Damage Done, its hits on players are Damage Taken, and it is an enemy
+  row. Enemy rows use the same decision. The shield caster of a
+  `SPELL_ABSORBED` line is a source like any other here (its flags and owner
+  field count the same way), so a unit seen only as an absorb caster has a
+  side too.
+- Credit asks the same decision first. A friendly unit is credited to its
+  player row; for a `Creature-`/`Vehicle-` unit, the owner the side decision
+  resolved from that fight's evidence (so a creature charmed by one player
+  earlier and by another now is credited to the second), else its run-wide
+  owner (a unit friendly by its flags alone); for a `Pet-` GUID, its run-wide
+  owner (nobody when that owner is not a player of the fight); or, for an
+  unowned pet or guardian or an owner-less `Pet-` GUID, the unknown-owner pet
+  row. An enemy is credited to nobody, for damage
+  and healing alike (a side-switching creature, a hostile guardian, a
+  run-wide-owned creature hostile in this fight): it only has its enemy row.
+- Damage Done never counts damage to a friendly target: self-hits and hits on
+  own pets, other players or escorts are left out.
+- Damage Taken counts damage from non-friendly sources only; environmental
+  damage (no source) counts. The single decision point is
+  `friendlyFireTaken`: flipping it to true counts friendly fire once in the
+  victim's Damage Taken (never in Damage Done).
+- On a kill, every total (players, raid series, enemy rows) stops at the boss
+  death line: the last boss of a configured multi-boss encounter
+  (`segments.json`), else the last first-death of the fight's boss units. A
+  death line just after ENCOUNTER_END still counts the rows before it. The
+  retained tail after it keeps feeding deaths and `spanMs`. Wipes, trash and
+  kills without a retained death line count the whole retained fight.
+- `FightTimeMs` is the fight time under these rules (start to death line on a
+  kill, else the logged duration). The wire `durationMs` stays the encounter's:
+  the site binds packs to the night file by it.
+- Optional summary field `fightTimeMs` (format 2 only): `FightTimeMs` on a kill
+  whose totals stop at a death line; omitted on wipes, trash and kills without
+  a retained death line (their fight time is `durationMs`). Per-second values
+  use it when present. It is emitted only with `Input.IncludeFightTime`, a
+  reader-readiness gate that production leaves off until the site's strict
+  reader accepts the key (the pinned site schema refuses unknown summary keys;
+  `TestFightTimeSiteReaderGate`). Gate off, packs are byte-identical.
+- `Segments` returns a fight's views with the same totals: one per boss of a
+  configured multi-boss encounter, split at each boss's death line by log
+  order (encounter 3063: Gyth, then Rend), else the whole fight. The fight list
+  keeps one fight.
+- `TestRaidReferenceParity` (desktop) compares these rules with a reference
+  report on a private log (damage done, healing and damage taken per player). It skips unless `RELAX_PARITY_LOG` and
+  `RELAX_PARITY_EXPECTED` name the log and the reference table; neither is in
+  the repository.
+
+## Shield absorbs (opt-in, format 2)
+
+`Input.IncludeAbsorbs` (default false, ignored for format 1) adds shield-absorb
+credit to each fight slice. It is a reader-readiness gate like `IncludeSpecs`.
+Producers set it from `score.AbsorbsReaderReady`, the single release switch
+that also turns on the night file's `compared_absorbs_excluded` evidence
+(`score.Night.IncludeAbsorbEvidence`); it stays false until the site reader
+accepting these fields is merged and deployed, and flipping that one constant
+is the release step. With the switch off, every byte is unchanged (night file,
+revision and every pack file), so stored packs and current uploads never carry
+the new keys. Format 1 never gains the absorb fields, but it has no separate
+night revision. Once the switch is on, a night file that gains the new
+evidence (`compared_absorbs_excluded`) gets a new content hash, and its
+format-1 pack keeps its schema but inherits that new revision and the new
+storage paths built from it.
+
+- Each `SPELL_ABSORBED` line credits its amount to the shield's **caster**
+  (`Event.Caster`), never the attacker (`Src`) nor the shielded unit (`Dst`).
+  Owned pets fold into their owner and unowned pets into the null player row,
+  as heals do (with the gate on, an absorb alone can open that row).
+- A caster outside the fight's rows (an NPC, an outsider) adds to the fight's
+  `unattributedAbsorbs` total.
+- On a kill, absorbs stop at the boss death line like every other total
+  (Counting rules): a `SPELL_ABSORBED` line after it is dropped, not credited,
+  not unattributed and not counted in `skippedAbsorbs`.
+- `SWING_MISSED`/`SPELL_MISSED` with miss type `ABSORB` are the target's view
+  of the same shield and carry no caster; they are never credited.
+- A `SPELL_ABSORBED` line outside the usable fight clock (before the fight
+  start, e.g. an opening line logged just before `ENCOUNTER_START`, or any
+  line of a zero-length fight) is
+  skipped: it is credited nowhere (no player `absorbs`, `abilities.absorbs` or
+  `unattributedAbsorbs`) and never refuses the fight. Fight `skippedAbsorbs` is
+  the integer count of such lines (0 when none). Heals keep their refusal.
+  Skipped lines still count in the event amount sum guard, so that normal
+  guard can still refuse the pack for a pre-start line whose amount overflows
+  the sum (`TestAbsorbsPreStartAmountStillGuarded`).
+- A `SPELL_ABSORBED` line with no logged amount is skipped the same way and
+  counted in `skippedAbsorbs`: never a 0 hit, never a refusal, and it adds
+  nothing to the sum guard. An explicit amount of 0 is a logged amount and is
+  credited as a 0 hit; a negative amount is credited as 0 (a hit).
+- Player row `absorbs` is an integer, or null when the fight has no credited
+  `SPELL_ABSORBED` line; `unattributedAbsorbs` follows the same rule.
+- Player row `abilities.absorbs` lists shield rows keyed by the shield spell
+  (`ExtraSpellID`), top 20 plus `Other`, each with `kind: "absorb"`. The name is
+  the first retained primary SpellName for this ID in the fight that is valid
+  reader text (nonempty, at most 256 UTF-16 units), otherwise `Spell <id>`.
+  A line without a shield id and one with shield id 0 share one row:
+  `spellId: 0`, name `Unknown`. So does a shield id outside the reader's
+  `spellId` range (negative, or above 2^53-1): its amount is credited to that
+  row and the pack is never refused for it. 2^53-1 keeps its own row.
+- Absorbs are never added to `healing`, its series or the raid totals
+  (foreverlogs' default excludes them; the Healing tab's switch adds them).
+
+The base schema mirror and site snapshot are unchanged; opted-in fields are
+validated separately before compression. Repin the snapshot and move these
+fields into `schema.json` once the site reader is on the pinned site main.
 
 ## Reader-schema validation
 
@@ -199,8 +343,9 @@ extension writer's responsibility; base objects, descriptors and the real Zod
 `*LimitsSchema` count/scalar projections are covered. The generator discovers
 those projections from the pinned commit. The gear writer uses the mirrored
 `schema.json` limits when projecting snapshots, and `validate.go` applies them to
-the positions writer's retained output; dynamic limits (such as change-slot
-count versus first gear length) are separately checked and boundary-tested.
+the positions and auras writers' retained output; dynamic limits (such as
+change-slot count versus first gear length) and contextual relationships are
+separately checked and boundary-tested.
 
 Gear allows 200 talent triples, 40 gear entries, at most 40 changed slots and no
 more changed slots than the first snapshot's gear-list length. Item IDs must be
@@ -223,10 +368,90 @@ sample count, earliest observation and ID; deaths retain earliest timestamps.
 Exact raw/gzip limits further clip the least useful tracks, then the earliest
 prefix of a remaining track. Clipping sets `truncated: true`; the site shows a
 short note. Future observations are never moved earlier to fit a step cap; a
-death exactly at the clipped endpoint is kept. A fight with no placeable
+death exactly at the clipped endpoint is kept. A fight with no eligible
 position emits no object, even past the step cap, and never drops other fights.
+A fight whose only eligible coordinates lie at or past the clipped endpoint is
+different: the writer refuses, and `extras.go` omits the whole positions batch
+for the night (the base pack and other extras remain).
 Pet tracks come only from the engine's resolved ownership (`Owners`, `Unowned`)
-or a `Pet-` GUID: a unit owned or summoned by an NPC is an enemy.
+or a `Pet-` GUID. An NPC owner or summoner alone is no pet evidence: such a unit
+is an enemy unless `Unowned` pet-type evidence or boss precedence applies.
+
+Auras allow at most 2,000 spells, 30 enemies, 40 players, 2,000 auras per player
+(and no more than the spell table), 320 consumable cells, 64 raid-buff rows and
+40 missing-player indices per row. Forty players is a per-fight render budget,
+not a new limit on the night roster or base pack. Each enemy retains at most 2,000
+auras, and each aura at most 1,000 stored intervals. Old nullable interval detail
+remains readable; newly overfull interval lists retain useful spans instead.
+
+Aura evidence: a ticked consumable or raid buff listed in a fight member's
+`COMBATANT_INFO` pull snapshot is present from the snapshot's own timestamp on
+(open at start, logged stacks, no counted application), even with no later
+transition; a snapshot logged after `StartMs` starts there, not at 0.
+Consumable and raid-buff coverage need positive overlap with the combat window
+(`StartMs`..`EndMs`); a buff seen only in the retained tail stays in the
+timeline but is not fight evidence. Friendliness is decided once per unit
+("only friendly"): an unowned creature is excluded as `REACTION_FRIENDLY`
+(0x10), such as an escort, only when every eligible enemy-debuff event on it
+in the fight carries 0x10 (a DEBUFF with no event owner on a `Creature-` or
+`Vehicle-` unit that is not a member or resolved pet; owner-tagged and BUFF
+events never decide the side). One hostile or zero-flag eligible event keeps
+it an enemy for the whole fight, so a mind-controlled or charmed creature keeps
+one unsplit debuff uptime. Its friendly events carry TYPE_PET, so
+`fights.Build` lists it in `Unowned`; such a creature still keeps its row when
+one of its eligible events is hostile NPC evidence: all three of NPC type
+(`flags & 0xfc00 == 0x800`, no pet, guardian or object bit), NPC control
+(`flags & 0x300 == 0x200`, not player control) and hostile reaction
+(`flags & 0xf0 == 0x40`). TYPE_NPC alone says what the unit is, not who
+controls it, so a player-controlled, neutral or friendly observation is no
+evidence. Resolved pets, `Pet-` GUIDs and unresolved pet-only or guardian-only
+units stay excluded. When the spell table is clipped, a ticked consumable cell's
+`(id, BUFF)` entry is reserved: it ranks with the best entry sharing its ID and
+ahead of it on ties, so it survives whenever any entry with that ID survives.
+Only if none survives is the cell reset to `spell: null, state: unknown` with
+`droppedSpellId` (rendered "? unavailable"); a ticked cell is never left in the
+"? not configured" shape. Config keys are case-sensitive: `LoadAuraConfig` refuses any key that
+is not an exact field name (e.g. `TICKED`).
+
+Each auras payload also allows at most **8,000 total aura rows across all
+players and enemies combined** and **20,000 stored interval pairs across all
+players and enemies combined**. With no enemy rows, the row budget allows a
+40-player raid to average 200 distinct auras per player; the existing 2,000
+per-player and per-enemy maxima still allow uneven distributions. The
+interval budget allows two spans per average player aura (16,000), with another
+4,000 for enemies, repeated applications and retained tails. These are generous
+synthetic capacity budgets, not measured production raid distributions. They
+bound the fully expanded view rather than relying on the 4 MiB byte ceiling.
+The site only builds a section's rows/bars while it is open, and removes them
+on close (including enemy sections).
+
+Overfull aura output is **clipped before any omission**, with optional
+`truncated: true`. Rows/groups/spells rank by observed uptime, application count,
+then earliest interval. For equally ranked spells, referenced consumable BUFFs
+come first; stable wire order breaks remaining ties. Intervals rank by
+length, then earliest time, and retained spans return to chronological order.
+Measured uptime/application totals are preserved even when detail is partial.
+Spell references, consumable cells and raid coverage are rebound to the retained
+spell/player sets. The site permits roster subsets and partial interval sums
+only with the flag; foreign references, overlap and all count caps still fail.
+Its notice reads "Some auras not shown"; omitted observations are not called absent.
+
+The raw/gzip byte ceilings remain additional caps: if needed, halve retained
+rows by the same usefulness order, then spell/coverage metadata, then empty
+player/enemy groups until the payload fits. `validateAuraCounts` checks the final
+stored output against `schema.json`; null detail contributes zero bars. Exact
+caps retain every eligible item without a flag; cap+1 retains bounded data and
+the flag. Tests cover player-only, enemy-only and mixed totals, deterministic
+priority, coverage rebinding and independent byte ceilings. A separate live-site
+check validates and renders the actual clipped Go output.
+
+Only irreparable output errors reach the shared `extras.go` dispatcher. It drops
+that writer's optional extras atomically, logs the kind without private error
+text, and continues with unchanged base bytes and all other successful writers.
+Descriptor, canonicalization and transport-budget failures follow this same
+single path. Base-pack failures still return a zero pack and an error. The local
+HTTP seam test receives the surviving manifest and numbered parts byte-for-byte;
+this is not authenticated Storage or new production upload wiring.
 
 ## Death selection and current format limitations
 
@@ -268,7 +493,30 @@ type ExtraObject struct {
     Seq int              // 0..999, gaps allowed
     Value map[string]any // result.Canonical types; writer owns semantic schema
 }
+// Optional per-fight form; Encode prefers it to Write.
+type StreamExtra interface {
+    Extra
+    Begin(night Night) FightStream
+}
+type FightStream interface {
+    Fight(f model.Fight) ([]ExtraObject, error) // once per fight, night order
+    Finish() ([]ExtraObject, error)              // once, after the last fight
+}
 ```
+
+**One fight at a time.** A `StreamExtra` is fed each fight from the same replay
+pass that builds the base slices (`Input.LoadFight`), right after its base slice,
+and must not retain the borrowed fight; each returned object is checked and
+serialized at once. So registering streaming lanes keeps the encoder's memory at
+one detailed fight plus the finished parts, as for a base-only pack. `GearExtra`,
+`Positions` and `Auras` are streaming; their `Write` runs the same stream over a
+fight list (`writeStreamed`), so both paths produce identical objects. A plain
+`Extra` (whole-night `Write` only) still works, but while one is registered the
+encoder keeps every replayed fight until the end: give any new lane (events
+included) a `StreamExtra` form before it is registered in the app.
+`TestExtrasEncodeHoldsOneFightAtATime` and the desktop's `TestRaidMemoryCeiling`
+(the three lanes the app registers at start) guard this; `TestExtrasPackBytesPinned`
+pins the pack bytes of each lane alone and together.
 
 The caller composes a zero-value `Registry`, calls `Register(Extra)` for each
 enabled lane, then `registry.Encode(input)`. Kinds are `events`, `auras`,
@@ -278,18 +526,19 @@ Registration is synchronized and Encode takes a fixed registration snapshot.
 Writers must be deterministic, read-only and concurrency-safe. The events are
 borrowed, not deep-copied; the writer must not retain/mutate them. Writers clip
 supported overflows first. If a writer or its output still fails, `extras.go`
-drops that writer's entire optional batch (including any built prefix, whose
-slots are cleared so its buffers are not retained) and logs only the kind and a
-fixed reason. Base parts and other writers remain uploadable;
+drops that writer's entire optional batch (including any built prefix: the batch
+is built on a candidate copy with its own backing arrays, discarded whole, so its
+buffers are not retained) and logs only the kind and a fixed reason. Base parts and other writers remain uploadable;
 no raw error, identity or payload is logged.
 
 **Format 2 is the default** (`Input.FormatVersion` 0 or 2), including the
 browse/fight payloads. An explicit `FormatVersion: 1` still writes a legacy
 format-1 pack; registered writers are then not called and no extra is emitted.
-No emitted extras produces `extras: []`, including registered writers returning no
-objects. Adding extras leaves base JSON and gzip byte-identical to the no-extras
-format-2 pack. Site format 2 must be deployed before any new pack is uploaded;
-legacy format-1 packs remain readable under their original duration rule.
+In format 2, no emitted extras produces `extras: []`, including registered
+writers returning no objects; a format-1 manifest omits the field. Adding
+extras leaves base JSON and gzip byte-identical to the no-extras format-2 pack.
+Site format 2 must be deployed before any new pack is uploaded; legacy format-1
+packs remain readable under their original duration rule.
 
 Writers receive all fights in night-file order, even omitted base pull slices.
 Objects sort by kind (UTF-8), then night-level before fight-file order, then Seq.
@@ -303,8 +552,9 @@ A payload `fightId` or `seq` that disagrees with its descriptor (including float
 string, decimal and unsafe/negative sequences) drops that writer's whole batch,
 exactly like a Write error: one fixed log line, and `Registry.Encode` returns the
 base pack plus the other extras with `err == nil`. The binding error stays inside
-the dropped batch; `Encode` returns `ErrBinding` only for base input that does
-not match the night file (including a `LoadFight` replay of a different fight).
+the dropped batch; `Encode` returns `ErrBinding` only for base input: a result
+that is not a raid, or one that does not match the night file (including a
+`LoadFight` replay of a different fight).
 `Extra`, `Night` and `ExtraObject` signatures are unchanged.
 For exact fractional coordinates use `result.FixedDecimal{Value: 5, Scale: 10}`
 for `0.5`, or signed hundredths with `Scale: 100`. Ordinary floats are rejected;
@@ -317,9 +567,23 @@ apply. Extra payloads are not subjected to a 64 MiB *aggregate JSON* cap (the
 planned event lane exceeds that before compression). Numeric wire limits live
 in embedded `limits.json`, not exceptions to the package architecture tests.
 
+**Room left in the 64 MiB pack.** Each extra is charged against the room left
+in the format-2 pack: `format2Bytes` minus the gzip bytes already in it, that is
+the base parts plus every part of the extras committed before it. This is the
+same sum the manifest's `totalBytes` reports and the upload check compares with
+the site total. An extra whose parts would go over is dropped alone through the
+writer-failure path above (no part, no manifest entry, the one log line naming
+its kind); the pack is still written, and the room it would have used stays for
+later extras. Extras are committed in kind order (`auras`, `events`, `gear`,
+`positions`), not registration order, so an earlier kind gets room first. The
+base is not charged here: it stays bounded by `packBytes` and is refused whole
+above that, as before.
+
 The events lane (`events.go`, schema in `docs/raid/EVENT-PART.md`) splits each
 fight into parts of at most `eventPartRows` rows, caps a fight at
-`eventFightBytes` gzip, and charges the night's bosses to `eventBossBytes` and
+`eventFightBytes` gzip and at the per-fight counts the site reader shares
+(`eventFightRows`, `eventFightParts`, `eventUnits`, `eventSpells`,
+`eventMissTypes`, `eventBossDeaths`), and charges the night's bosses to `eventBossBytes` and
 its trash to `eventTrashBytes` (separate totals, in night order). A fight it
 cannot store whole gets one `omitted` note, never a truncated part. Its per-fight work is a pure function
 (`EventFightParts`); `Events.Stream` returns the one-fight-at-a-time stream and

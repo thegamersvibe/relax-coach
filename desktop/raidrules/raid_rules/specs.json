@@ -1,7 +1,17 @@
 {
   "schema": 1,
-  "version": "1.1.0",
-  "source": "Our class-study reports: warrior-rogue.md, paladin-shaman.md, priest-druid.md, mage-warlock-hunter.md. Qualitative seed only; no spell IDs or talent mapping. Empty cast_signatures deliberately leave spec unknown. R5 review round 1: Rockbiter wording from class-study/paladin-shaman.md:153,158,163; remove unsupported expanded support names/references per :45,211-212.",
+  "version": "1.2.0",
+  "source": "Our class-study reports: warrior-rogue.md, paladin-shaman.md, priest-druid.md, mage-warlock-hunter.md. Qualitative seed only; no spell IDs or talent mapping. Empty cast_signatures deliberately leave spec unknown. R5 review round 1: Rockbiter wording from class-study/paladin-shaman.md:153,158,163; remove unsupported expanded support names/references per :45,211-212. 1.2.0: tank_capable lists the specs that can ever tank (coordinator ruling: a known spec refuses tank only if it can never tank; every warrior spec, protection paladin, enhancement shaman and feral druid, plus the tank-first profiles SHAMAN.enhancement_tank and DRUID.bear).",
+  "tank_capable": [
+    "WARRIOR.arms",
+    "WARRIOR.fury",
+    "WARRIOR.protection",
+    "PALADIN.protection",
+    "SHAMAN.enhancement",
+    "SHAMAN.enhancement_tank",
+    "DRUID.feral",
+    "DRUID.bear"
+  ],
   "profiles": [
     {
       "id": "WARRIOR.arms",

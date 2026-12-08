@@ -42,7 +42,17 @@ type Night struct {
 	boss    map[string]bool // judged boss fight IDs
 	// tankSeen marks players who tanked (observed and alive) in a judged boss fight.
 	tankSeen []bool
+	// absorbEvidence adds compared_absorbs_excluded to external hps outputs.
+	// Off by default; see IncludeAbsorbEvidence.
+	absorbEvidence bool
 }
+
+// IncludeAbsorbEvidence turns on the external-HPS evidence count
+// compared_absorbs_excluded (the caster's shield absorbs left out of
+// compared_total). Off by default: a Night that never calls it, and Score,
+// write no such key, so night files keep main's bytes. Producers pass
+// AbsorbsReaderReady. Call it before Fight.
+func (n *Night) IncludeAbsorbEvidence(on bool) { n.absorbEvidence = on }
 
 // NewNight starts a run's scores. runKind is the run's label from
 // segmentation (fights.Run.Kind): only a raid run limits night scores to
@@ -109,7 +119,7 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 		}
 		specBaselineApplied := false
 		if !f.Partial && d.Present && d.V > 0 && v.observed {
-			parts := []partResult{output(f, v, all, deaths, c), activity(v, all, c), mechanics(f, v, deaths, c), utility(f, v, c), preparation(f, matched[v.actor.Name], c)}
+			parts := []partResult{output(f, v, all, deaths, c, n.absorbEvidence), activity(v, all, c), mechanics(f, v, deaths, c), utility(f, v, c), preparation(f, id, v.role, matched[v.actor.Name], c)}
 			for i := range parts {
 				if slices.Contains(c.Scoring.CoreParts[v.role], parts[i].Name) {
 					parts[i].NotBuilt = false
