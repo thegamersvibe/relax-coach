@@ -43,11 +43,19 @@ func withoutAbsent(p partResult, usedRequired bool, c cfg.Config) partResult {
 	// The share is over the weights' actual total: the loader accepts a sum
 	// of 100 within a small tolerance, and the share may not go below zero
 	// nor the coverage above 100 (with none left the whole part leaves the
-	// fight).
-	p.share = div(sub(total, absent), total)
-	if p.Tenths.Present {
-		p.coverage = clamp(mul(div(p.coverage, p.share), div(integer(100), total)))
-		p.Coverage = floor(p.coverage)
+	// fight). The part's coverage is its measured weight over the weight
+	// left, and the one-hundredth floor applies to that, not to the weight
+	// before the absent measures left.
+	left := sub(total, absent)
+	p.share = div(left, total)
+	p.coverage, p.Coverage, p.Tenths = integer(0), 0, model.Opt{}
+	if p.measured == nil || left.Sign() <= 0 {
+		return p
+	}
+	if exact := clamp(mul(div(p.measured, left), integer(100))); exact.Cmp(integer(1)) >= 0 {
+		p.coverage = exact
+		p.Coverage = floor(exact)
+		p.Tenths = points(div(p.weighted, p.measured), c)
 	}
 	return p
 }

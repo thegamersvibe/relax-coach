@@ -67,6 +67,10 @@ type partResult struct {
 	// denominator when a measure the log cannot hold leaves it (see
 	// withoutAbsent); nil keeps the whole weight.
 	share *big.Rat
+	// measured and weighted are the part's exact measured weight and its
+	// weighted points, kept even below one hundredth so that withoutAbsent
+	// can decide after removing absent weight.
+	measured, weighted *big.Rat
 	// Set only when this row used an external spec+boss baseline cell
 	// with at least 15 entries; a profile or role-peer baseline is not one.
 	specBaselineApplied bool
@@ -105,6 +109,7 @@ func makePartExact(name string, measures []measure, weights map[string]*big.Rat,
 		total = add(total, w)
 		weighted = add(weighted, mul(w, clamp(m.value)))
 	}
+	p.measured, p.weighted = total, weighted
 	// A measured part must be representable with coverage 1..100. Below one
 	// hundredth it remains unmeasured, rather than rounding evidence upward.
 	if total.Cmp(integer(1)) >= 0 {

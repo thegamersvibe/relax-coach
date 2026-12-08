@@ -1885,7 +1885,7 @@
     "file": "desktop/internal/raid/score/measure_preparation.go",
     "old": "if usedRequired && p.Evidence.Counts[\"measured.used\"] == 0 {",
     "new": "if usedRequired {",
-    "killed_by": "TestUnreadableEnchantsCostNoCoverage",
+    "killed_by": "TestMeasuredUsedKeepsItsWeight",
     "rule": "a measured used measure keeps its weight"
   },
   {
@@ -1904,28 +1904,28 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_preparation.go",
-    "old": "p.share = div(sub(total, absent), total)",
+    "old": "p.share = div(left, total)",
     "new": "p.share = div(total, total)",
     "killed_by": "TestUnmeasuredEnchantsCostNoCoverage",
     "rule": "the absent weight leaves the denominator"
   },
   {
     "file": "desktop/internal/raid/score/measure_preparation.go",
-    "old": "\tif p.Tenths.Present {\n\t\tp.coverage = clamp(mul(div(p.coverage, p.share)",
-    "new": "\tif false && p.Tenths.Present {\n\t\tp.coverage = clamp(mul(div(p.coverage, p.share)",
+    "old": "\tif exact := clamp(mul(div(p.measured, left), integer(100)));",
+    "new": "\tif exact := clamp(mul(div(p.measured, total), integer(100)));",
     "killed_by": "TestUnmeasuredEnchantsLeaveTheFightDenominator",
     "rule": "part coverage is measured weight over the weight left"
   },
   {
     "file": "desktop/internal/raid/score/measure_preparation.go",
-    "old": "\t\tp.Coverage = floor(p.coverage)\n\t}\n\treturn p",
-    "new": "\t\tp.Coverage = p.Coverage + 0*floor(p.coverage)\n\t}\n\treturn p",
+    "old": "\t\tp.Coverage = floor(exact)",
+    "new": "\t\tp.Coverage = p.Coverage + 0*floor(exact)",
     "killed_by": "TestUnmeasuredEnchantsCostNoCoverage",
     "rule": "the stored part coverage follows the exact one"
   },
   {
     "file": "desktop/internal/raid/score/measure_preparation.go",
-    "old": "p.share = div(sub(total, absent), total)",
+    "old": "p.share = div(left, total)",
     "new": "p.share = div(total, total)",
     "killed_by": "TestOnlyAbsentPrepMeasuresLeaveThePart",
     "rule": "a part with only absent measures leaves the fight"
