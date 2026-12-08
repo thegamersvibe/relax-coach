@@ -1335,7 +1335,7 @@
   {
     "file": "desktop/internal/raid/cfg/prep_rules.go",
     "old": "return len(utf16.Encode([]rune(name))) <= hostedVocab.NameMaxUnits",
-    "new": "return len([]rune(name)) <= hostedVocab.NameMaxUnits",
+    "new": "return len(utf16.Encode([]rune(name[:0])))+len([]rune(name)) <= hostedVocab.NameMaxUnits",
     "killed_by": "TestPrepRulesItemNameLength"
   },
   {
@@ -1390,7 +1390,7 @@
     "file": "desktop/internal/raid/cfg/prep_rules.go",
     "old": "card.ElixirGroupsRequired = copyPointer(card.ElixirGroupsRequired)",
     "new": "",
-    "killed_by": "TestPrepCardForReturnsADetachedCard"
+    "killed_by": "TestPrepRulesElixirGroupsAtLeast"
   },
   {
     "file": "desktop/internal/raid/cfg/hosted_rules.go",
@@ -1484,8 +1484,8 @@
   },
   {
     "file": "desktop/internal/raid/cfg/hosted_overlay.go",
-    "old": "ElixirGroupsRequired: &n,",
-    "new": "ElixirGroupsRequired: nil,",
+    "old": "n := c.Elixir.Required",
+    "new": "n := int64(len(c.Elixir.Only))",
     "killed_by": "TestHostedOverlayGolden"
   },
   {

@@ -24,6 +24,11 @@ func TestPrepRulesElixirGroupsAtLeast(t *testing.T) {
 	if !ok || card.ElixirGroupsRequired == nil || *card.ElixirGroupsRequired != 1 {
 		t.Fatalf("card %+v", card)
 	}
+	// The count is the caller's own copy, like the lists.
+	*card.ElixirGroupsRequired = 2
+	if again, _ := c.PrepCardFor("", "WARRIOR", "dps"); *again.ElixirGroupsRequired != 1 {
+		t.Fatal("the lookup shares its group count")
+	}
 	// Zero of the listed groups requires nothing.
 	doc = syntheticPrep()
 	only := map[string]any{"flask": map[string]any{"required": false}, "elixir": map[string]any{"required": false}, "elixirGroups": []any{"agility", "crit"},
