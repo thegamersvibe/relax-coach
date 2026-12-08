@@ -49,8 +49,8 @@
   },
   {
     "file": "desktop/internal/raid/logfmt/layouts.go",
-    "old": "damageFormat(38, model.SwingSource, false, false)",
-    "new": "damageFormat(38, model.SwingLanded, false, false)",
+    "old": "damageFormat(model.SubSwingDamage, 38, model.SwingSource, false, false)",
+    "new": "damageFormat(model.SubSwingDamage, 38, model.SwingLanded, false, false)",
     "killed_by": "TestDamageLayoutsAndAdvancedAttribution"
   },
   {
@@ -187,8 +187,8 @@
   },
   {
     "file": "desktop/internal/raid/logfmt/layouts.go",
-    "old": "\"SPELL_AURA_BROKEN_SPELL\": plain(model.AuraBroken, true, 16)",
-    "new": "\"SPELL_AURA_BROKEN_SPELL\": plain(model.AuraBroken, true, 16, 13)",
+    "old": "\"SPELL_AURA_BROKEN_SPELL\": plain(model.SubSpellAuraBrokenSpell, model.AuraBroken, true, 16)",
+    "new": "\"SPELL_AURA_BROKEN_SPELL\": plain(model.SubSpellAuraBrokenSpell, model.AuraBroken, true, 16, 13)",
     "killed_by": "TestAuraBrokenSpellRejectsShortWidth"
   },
   {

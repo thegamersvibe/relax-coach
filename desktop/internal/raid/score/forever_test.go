@@ -180,10 +180,12 @@ func TestForeverComparedCountingRules(t *testing.T) {
 	duplicate.Stream = model.SwingSource
 	f.Events = append(f.Events, duplicate)
 	oldEvents := append([]model.Event(nil), f.Events...)
+	// Healing ends when combat ends (ENCOUNTER_END at 160000, scoring 1.7.0),
+	// not at the death line: the 9000 heal after it counts, over 60000 ms.
 	for _, test := range []struct {
 		role, spec string
-		total      int64
-	}{{"dps", "WARRIOR.fury", 4000}, {"healer", "PRIEST.holy", 2500}} {
+		total, ms  int64
+	}{{"dps", "WARRIOR.fury", 4000, 50000}, {"healer", "PRIEST.holy", 11500, 60000}} {
 		f.Roles[p.ID] = test.role
 		f.Specs[p.ID] = test.spec
 		got := score.Score([]model.Fight{f}, nil, nil, c)
@@ -193,7 +195,7 @@ func TestForeverComparedCountingRules(t *testing.T) {
 			}
 			out := part(t, n, "output")
 			counts := out.Evidence.Counts
-			if counts["compared_total"] != test.total || counts["compared_ms"] != 50000 || !out.BaselineEntries.Present {
+			if counts["compared_total"] != test.total || counts["compared_ms"] != test.ms || !out.BaselineEntries.Present {
 				t.Fatalf("N0 rules: %+v", out)
 			}
 			// Every non-output part must stay exactly as before.
