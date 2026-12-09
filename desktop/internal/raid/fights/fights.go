@@ -100,6 +100,13 @@ type Run struct {
 	ClassAmbiguousPlayers   int                 // participants with at least two cast classes
 	ClassDisagreements      int                 // local conflicts plus cross-fight talent contradictions
 	TalentRejectedSnapshots int                 // member talent snapshots rejected by identity validation
+	// ExitOffset and ExitLen locate the zone-change line that left the
+	// instance and ended this run: a byte range of the log, so a trimmed copy
+	// can keep the evidence that the last pull ended with the run, not with a
+	// cut log. Zero when a header, another instance's zone-in or EOF ended the
+	// run, or a re-entry within ReentryGapMs cancelled the exit. Never part of
+	// the night file, the pack or a fight's identity.
+	ExitOffset, ExitLen int64 `json:"-"`
 }
 
 // Build consumes decoded events in file order. Wall time is used for windows,
@@ -249,6 +256,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			}
 			if pendingExit && next == instance && e.TimeMs-exitMs < p.ReentryGapMs {
 				pendingExit, enabled = false, true
+				r.ExitOffset, r.ExitLen = 0, 0 // the run goes on: not its end
 				continue
 			}
 			if enabled && knownZone && next == instance {
@@ -256,6 +264,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			}
 			if enabled && instance != 0 && next == 0 && initialized {
 				pendingExit, exitMs = true, e.TimeMs
+				r.ExitOffset, r.ExitLen = e.Offset, e.Len
 				finish() // re-entry joins runs, never fights across an exit
 			} else {
 				flush(e.TimeMs, false)

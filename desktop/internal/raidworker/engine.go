@@ -21,7 +21,7 @@ import (
 
 type Analysis struct {
 	spans                              []fightSpan
-	offset, length                     int64 // previous run's end through this run's last fight line
+	offset, length                     int64 // previous run's end through this run's last fight or zone-exit line
 	NightID, RawHash, Revision         string
 	Bosses, CoverageSum, CoverageCount int64
 	Advanced                           bool
@@ -190,7 +190,7 @@ func analyze(ctx context.Context, raw io.Reader, c cfg.Config, ceiling int64) ([
 	var out []Analysis
 	var previousEnd int64
 	for i, run := range parsed.Runs {
-		first, length := nightRange(run.Fights)
+		first, length := nightRange(run)
 		start, end := previousEnd, first+length
 		previousEnd = end
 		if ctx.Err() != nil {

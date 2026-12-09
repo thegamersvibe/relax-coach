@@ -23,7 +23,7 @@ func TestExistingExactBytesConflictIsNoop(t *testing.T) {
 		{"wrong_status", true, 400},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			raw := syntheticLog(t, true, false)
+			raw := withNextSession(t, syntheticLog(t, true, false))
 			if tc.exact {
 				raw = syntheticNightSegment(t, raw)
 			}

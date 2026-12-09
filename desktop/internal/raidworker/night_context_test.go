@@ -195,9 +195,9 @@ func TestLaterNightOwnsGapAndFileHeader(t *testing.T) {
 		t.Fatalf("whole-source setup: %d %v", len(runs), err)
 	}
 	last := bytes.LastIndex(first, []byte("  ENCOUNTER_END,"))
-	endFirst := last + bytes.IndexByte(first[last:], '\n') + 1
+	endFirst := throughRunExit(first, last+bytes.IndexByte(first[last:], '\n')+1)
 	last = bytes.LastIndex(shared, []byte("  ENCOUNTER_END,"))
-	endSecond := last + bytes.IndexByte(shared[last:], '\n') + 1
+	endSecond := throughRunExit(shared, last+bytes.IndexByte(shared[last:], '\n')+1)
 	header := first[:bytes.IndexByte(first, '\n')+1]
 	want := append(append([]byte{}, header...), shared[endFirst:endSecond]...)
 	got, after := trimAndAnalyze(t, shared, runs[1])

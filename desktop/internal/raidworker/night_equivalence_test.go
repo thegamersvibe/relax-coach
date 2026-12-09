@@ -16,19 +16,27 @@ import (
 
 func TestTrimEquivalenceRefusesLostLateOwnership(t *testing.T) {
 	// The engine resolves ownership over the whole run, including a late summon
-	// outside the last fight. The ruled night boundary cannot carry that suffix;
-	// refusing it is required, not permission to publish a different score.
-	var raw, summon []byte
+	// outside the last fight. Here a re-entry within ReentryGapMs cancels the
+	// zone exit and the summon follows it: still the same run, but past its last
+	// fight line and not its end, so the published range cannot carry it.
+	// Refusing it is required, not permission to publish a different score.
+	var raw, summon, exit []byte
 	for _, line := range bytes.SplitAfter(preludePetLog(t), []byte{'\n'}) {
 		if bytes.Contains(line, []byte("  SPELL_SUMMON,")) {
-			summon = shiftedLog(t, line, 2*time.Minute)
+			summon = line
 			continue
 		}
-		if bytes.Contains(line, []byte("Synthetic Town")) {
-			raw = append(raw, summon...)
+		if bytes.Contains(line, []byte(`ZONE_CHANGE,0,"Synthetic Town",0`)) {
+			exit = line
 		}
 		raw = append(raw, line...)
 	}
+	if !bytes.HasSuffix(raw, exit) || summon == nil {
+		t.Fatal("fixture: the run must end with its zone exit")
+	}
+	reentry := time.Duration(rules(t).Scoring.Fights.ReentryGapMs/2) * time.Millisecond
+	raw = append(raw, shiftedLog(t, bytes.Replace(exit, []byte(`ZONE_CHANGE,0,"Synthetic Town",0`), []byte(`ZONE_CHANGE,555,"Synthetic Hall",1`), 1), reentry)...)
+	raw = append(raw, shiftedLog(t, summon, 400*time.Second+reentry+time.Second)...)
 	runs, err := Analyze(context.Background(), bytes.NewReader(raw), rules(t))
 	if err != nil || len(runs) != 1 || runs[0].CoverageSum != 24 {
 		t.Fatal("late-owner fixture invalid", err)

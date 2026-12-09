@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/fights"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/logfmt"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 )
@@ -13,22 +14,27 @@ import (
 // Use the engine's run membership and physical line offsets, not calendar dates
 // or only complete bosses. This includes trash, partial fights, encounter tails
 // and every intervening byte, including short exits/reentries in the same run.
-func nightRange(fights []model.Fight) (offset, length int64) {
-	if len(fights) == 0 {
+// The range ends at the zone-exit line that ended the run when there is one:
+// it tells the engine the last pull ended with the run. Without it the trimmed
+// file stops right after that pull, which reads as a log cut mid-pull.
+func nightRange(run fights.Run) (offset, length int64) {
+	if len(run.Fights) == 0 {
 		return 0, 0
 	}
-	offset = fights[0].Offset
+	offset = run.Fights[0].Offset
 	end := offset
-	for _, f := range fights {
+	for _, f := range run.Fights {
 		offset = min(offset, f.Offset)
 		end = max(end, f.Offset+f.Len)
 	}
+	end = max(end, run.ExitOffset+run.ExitLen)
 	return offset, end - offset
 }
 
 // Always materialize the selected night, including the unchanged-reference and
 // unchanged-baseline paths. The analysis range starts after the previous run's
-// last fight line (or at byte zero), so every gap byte belongs to the later run.
+// end (its last fight line or its zone-exit line, or byte zero), so every gap
+// byte belongs to the later run.
 // Prepend the governing header when it lies before that range; use the engine's
 // decoder to recognize it, and copy the original line bytes without rewriting.
 // Re-encoding and scoring read this same bounded file.
