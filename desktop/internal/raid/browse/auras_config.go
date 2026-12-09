@@ -22,7 +22,15 @@ type AuraSpell struct {
 	Evidence string `json:"evidence"`
 	Ticked   bool   `json:"ticked"`
 }
-type AuraConfig struct{ Consumables, RaidBuffs []AuraSpell }
+type AuraConfig struct {
+	Consumables, RaidBuffs []AuraSpell
+	// Catalogue is the consumables catalogue whose aura ids join the pull-
+	// snapshot id set. The app gives it the EMBEDDED prep rules' catalogue
+	// (raidrules.Auras), never the hosted revision used for scoring, so one
+	// app version writes the same rows for the same night on every PC.
+	// LoadAuraConfig leaves it empty.
+	Catalogue []cfg.PrepItem
+}
 
 //go:embed auras-policy.json
 var auraPolicyBytes []byte
@@ -70,13 +78,14 @@ func NewAuras(c AuraConfig) (Auras, error) {
 			out.raidBuffs = copyRows
 		}
 	}
+	out.pull = out.pullBuffs(c.Catalogue)
 	return out, nil
 }
 
 // pullBuffs is the pull-snapshot id set with the name a row uses when no
 // event names its spell: every row of the two browse lists, ticked or not
-// (the list's name), and the aura ids of every catalogue item of the scoring
-// rules that is neither retired nor a weapon buff (the smallest item name, so
+// (the list's name), and the aura ids of every item of the given catalogue
+// (the embedded rules' in the app) that is neither retired nor a weapon buff (the smallest item name, so
 // foods sharing one Well Fed aura name it the same way in any order). The
 // rows are display only; the cells still read the ticked rows alone. The
 // catalogue loader already refuses a blank or overlong item name; an item

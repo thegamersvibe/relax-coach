@@ -50,7 +50,6 @@ func pullSpellName(d auraDocTest, id int64) (string, bool) {
 func TestAurasPullSnapshotWritesIDSetRows(t *testing.T) {
 	n, f := auraFixture()
 	p := n.Players[0]
-	n.Catalogue = pullCatalogue()
 	named := auraEvent(f.StartMs+4000, model.AuraRemoved, p, 24)
 	named.Src, named.SpellName = p, "Event Name" // the snapshot's caster
 	f.Events = []model.Event{
@@ -64,7 +63,7 @@ func TestAurasPullSnapshotWritesIDSetRows(t *testing.T) {
 	}, RaidBuffs: []AuraSpell{
 		{SpellID: 14, Name: "Synthetic Raid Buff", Category: "class", Evidence: "synthetic", Ticked: true},
 		{SpellID: 15, Name: "Synthetic Unticked Raid Buff", Category: "class", Evidence: "synthetic", Ticked: false},
-	}})
+	}, Catalogue: pullCatalogue()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,8 +93,8 @@ func TestAurasPullSnapshotWritesIDSetRows(t *testing.T) {
 }
 
 // Rows come only from a member's own snapshot: an outsider's snapshot of a
-// catalogue buff writes nothing, and with no catalogue a catalogue id is just
-// an id outside the set.
+// catalogue buff writes nothing, and a writer built with no catalogue treats a
+// catalogue id as an id outside the set.
 func TestAurasPullSnapshotNeedsMemberAndCatalogue(t *testing.T) {
 	n, f := auraFixture()
 	p := n.Players[0]
@@ -105,10 +104,36 @@ func TestAurasPullSnapshotNeedsMemberAndCatalogue(t *testing.T) {
 	if len(d.Players[0].Auras) != 0 || len(d.Spells) != 0 {
 		t.Fatalf("no catalogue: rows %+v spells %v; want none", d.Players[0].Auras, d.Spells)
 	}
-	n.Catalogue = pullCatalogue()
-	d, _ = writeAuraTest(t, Auras{}, n, f)
+	w, err := NewAuras(AuraConfig{Catalogue: pullCatalogue()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, _ = writeAuraTest(t, w, n, f)
 	if _, ok := r3Row(d, 21); !ok || len(d.Players[0].Auras) != 1 || len(d.Spells) != 1 {
 		t.Fatalf("rows %+v spells %v; want the member's food row only", d.Players[0].Auras, d.Spells)
+	}
+}
+
+// The writer owns its id set: editing the catalogue it was built from (ids,
+// names, retired flags) afterwards changes no row or name.
+func TestAurasPullSnapshotCatalogueIsDetached(t *testing.T) {
+	n, f := auraFixture()
+	p := n.Players[0]
+	f.Events = []model.Event{pullSnapshot(p.ID, f.StartMs, 20, 21, 77)}
+	catalogue := pullCatalogue()
+	w, err := NewAuras(AuraConfig{Catalogue: catalogue})
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, _ := writeAuraTest(t, w, n, f)
+	catalogue[0].AuraIDs[0], catalogue[0].Name = 77, "Edited Name"
+	catalogue[1].Retired, catalogue[2].Retired = true, true
+	after, _ := writeAuraTest(t, w, n, f)
+	if !reflect.DeepEqual(before, after) {
+		t.Fatalf("rows moved with the caller's catalogue:\nbefore %+v\nafter  %+v", before, after)
+	}
+	if _, ok := r3Row(after, 77); ok {
+		t.Fatal("an id added to the caller's catalogue after construction wrote a row")
 	}
 }
 
@@ -160,8 +185,7 @@ func TestAurasPullSnapshotKeepsTickedCells(t *testing.T) {
 		pullSnapshot(other.ID, f.StartMs, 13, 20, 21, 24),
 		end,
 	}
-	n.Catalogue = pullCatalogue()
-	with, _ := writeAuraTest(t, r3Config(t), n, f)
+	with, _ := writeAuraTest(t, r3Config(t, pullCatalogue()...), n, f)
 	if len(with.Spells) <= len(without.Spells) {
 		t.Fatalf("spells %d with the catalogue, %d without; the catalogue added no row", len(with.Spells), len(without.Spells))
 	}

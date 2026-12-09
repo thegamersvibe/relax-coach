@@ -14,33 +14,52 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/result"
 )
 
-// pullRules are the two rule sets the auras lane can be given: the embedded
-// rules alone, and the embedded rules with the site's shared hosted document
-// laid over them (the same loader the app uses for a downloaded revision).
-func pullRules(t *testing.T) map[string]cfg.Config {
+// pullRules are the embedded rules (the catalogue the auras writer is built
+// from) and the embedded rules with the site's shared hosted document laid
+// over them (the same loader the app uses for a downloaded revision), whose
+// catalogue the writer must ignore.
+func pullRules(t *testing.T) (embeddedConfig, hosted cfg.Config) {
 	t.Helper()
 	root, err := fs.Sub(embedded, "raid_rules")
 	if err != nil {
 		t.Fatal(err)
 	}
-	embeddedConfig, err := cfg.LoadFS(root)
+	e, err := cfg.LoadFS(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	hosted, err := checkRules(rulesGolden(t))
+	h, err := checkRules(rulesGolden(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !hosted.RulesSource().Hosted || embeddedConfig.RulesSource().Hosted {
+	if !h.RulesSource().Hosted || e.RulesSource().Hosted {
 		t.Fatal("rule sources are not embedded and hosted")
 	}
-	return map[string]cfg.Config{"embedded": embeddedConfig.Snapshot(), "hosted": hosted.Snapshot()}
+	return e.Snapshot(), h.Snapshot()
 }
 
-// pullIDs is the id set the design names: every row of the two browse lists
-// (ticked or not) and the aura ids of every catalogue item that is neither
-// retired nor a weapon buff. byCategory counts the catalogue's own ids.
-func pullIDs(t *testing.T, c cfg.Config) (union map[int64]bool, byCategory map[string]map[int64]bool, lists int) {
+// catalogueAuraIDs are the aura ids of every catalogue item that is neither
+// retired nor a weapon buff, by category.
+func catalogueAuraIDs(c cfg.Config) map[string]map[int64]bool {
+	byCategory := map[string]map[int64]bool{}
+	for _, it := range c.PrepRules.Catalogue {
+		if it.Retired || it.Category == "weapon" {
+			continue
+		}
+		for _, id := range it.AuraIDs {
+			if byCategory[it.Category] == nil {
+				byCategory[it.Category] = map[int64]bool{}
+			}
+			byCategory[it.Category][id] = true
+		}
+	}
+	return byCategory
+}
+
+// pullIDs is the id set the ruling names: every row of the two browse lists
+// (ticked or not) and the aura ids of every EMBEDDED catalogue item that is
+// neither retired nor a weapon buff. byCategory counts the catalogue's ids.
+func pullIDs(t *testing.T) (union map[int64]bool, byCategory map[string]map[int64]bool, lists int) {
 	t.Helper()
 	root, err := fs.Sub(embedded, "raid_rules")
 	if err != nil {
@@ -50,23 +69,18 @@ func pullIDs(t *testing.T, c cfg.Config) (union map[int64]bool, byCategory map[s
 	if err != nil {
 		t.Fatal(err)
 	}
-	union, byCategory = map[int64]bool{}, map[string]map[int64]bool{}
+	union = map[int64]bool{}
 	for _, group := range [][]browse.AuraSpell{config.Consumables, config.RaidBuffs} {
 		for _, r := range group {
 			union[r.SpellID] = true
 			lists++
 		}
 	}
-	for _, it := range c.PrepRules.Catalogue {
-		if it.Retired || it.Category == "weapon" {
-			continue
-		}
-		for _, id := range it.AuraIDs {
+	embeddedConfig, _ := pullRules(t)
+	byCategory = catalogueAuraIDs(embeddedConfig)
+	for _, ids := range byCategory {
+		for id := range ids {
 			union[id] = true
-			if byCategory[it.Category] == nil {
-				byCategory[it.Category] = map[int64]bool{}
-			}
-			byCategory[it.Category][id] = true
 		}
 	}
 	return union, byCategory, lists
@@ -103,13 +117,12 @@ func pullFight(n int, ids []int64) (browse.Night, model.Fight) {
 	return browse.Night{Players: f.Players}, f
 }
 
-func writePull(t *testing.T, c cfg.Config, night browse.Night, f model.Fight) (pullDoc, map[string]any) {
+func writePull(t *testing.T, night browse.Night, f model.Fight) (pullDoc, map[string]any) {
 	t.Helper()
 	w, err := Auras()
 	if err != nil {
 		t.Fatal(err)
 	}
-	night.Catalogue = c.PrepRules.Catalogue
 	out, err := w.Write(night, []model.Fight{f})
 	if err != nil || len(out) != 1 {
 		t.Fatalf("auras writer: %d objects, %v", len(out), err)
@@ -126,50 +139,62 @@ func writePull(t *testing.T, c cfg.Config, night browse.Night, f model.Fight) (p
 }
 
 // The owner's check: consumable-spells.json has no flask or food row, so
-// flasks and Well Fed must come from the catalogue. A pull snapshot listing
-// every flask and food aura id the active catalogue names gets an open-at-
-// start row for each, with the embedded rules and with a hosted document.
+// flasks and Well Fed must come from the embedded catalogue. A pull snapshot
+// listing every embedded flask and food aura id, plus every live flask and
+// food id of the shared hosted document, gets an open-at-start row for each
+// embedded id and none for an id only the hosted catalogue names: the id set
+// is the embedded one whichever revision scored the night.
 func TestPullBuffsCoverEveryCatalogueFlaskAndFood(t *testing.T) {
-	for source, c := range pullRules(t) {
-		t.Run(source, func(t *testing.T) {
-			union, byCategory, lists := pullIDs(t, c)
-			flasks, food := byCategory["flask"], byCategory["food"]
-			if len(flasks) == 0 || len(food) == 0 {
-				t.Fatalf("%s catalogue names %d flask and %d food aura ids; the check needs both", source, len(flasks), len(food))
-			}
-			var ids []int64
-			for id := range flasks {
-				ids = append(ids, id)
-			}
-			for id := range food {
-				ids = append(ids, id)
-			}
-			night, f := pullFight(1, ids)
-			d, _ := writePull(t, c, night, f)
-			rows := map[int64]bool{}
-			for _, p := range d.Players {
-				for _, a := range p.Auras {
-					if a.OpenAtStart && a.Applications == 0 && d.Spells[a.Spell][2] == "BUFF" {
-						rows[int64(d.Spells[a.Spell][0].(float64))] = true
-					}
-				}
-			}
-			missingFlask, missingFood := 0, 0
-			for id := range flasks {
-				if !rows[id] {
-					missingFlask++
-					t.Errorf("%s: flask aura %d has no open-at-start row", source, id)
-				}
-			}
-			for id := range food {
-				if !rows[id] {
-					missingFood++
-					t.Errorf("%s: food aura %d has no open-at-start row", source, id)
-				}
-			}
-			t.Logf("%s: id set %d (browse list rows %d, catalogue aura ids %d); flask aura ids %d covered %d; food (Well Fed) aura ids %d covered %d", source, len(union), lists, catalogueIDs(byCategory), len(flasks), len(flasks)-missingFlask, len(food), len(food)-missingFood)
-		})
+	union, byCategory, lists := pullIDs(t)
+	flasks, food := byCategory["flask"], byCategory["food"]
+	if len(flasks) == 0 || len(food) == 0 {
+		t.Fatalf("embedded catalogue names %d flask and %d food aura ids; the check needs both", len(flasks), len(food))
 	}
+	_, hosted := pullRules(t)
+	hostedByCategory := catalogueAuraIDs(hosted)
+	var ids []int64
+	hostedOnly := map[int64]bool{}
+	for _, set := range []map[int64]bool{flasks, food, hostedByCategory["flask"], hostedByCategory["food"]} {
+		for id := range set {
+			ids = append(ids, id)
+			if !union[id] {
+				hostedOnly[id] = true
+			}
+		}
+	}
+	if len(hostedOnly) == 0 {
+		t.Fatal("the hosted document names no flask or food id outside the embedded set; the independence check needs one")
+	}
+	night, f := pullFight(1, ids)
+	d, _ := writePull(t, night, f)
+	rows := map[int64]bool{}
+	for _, p := range d.Players {
+		for _, a := range p.Auras {
+			if a.OpenAtStart && a.Applications == 0 && d.Spells[a.Spell][2] == "BUFF" {
+				rows[int64(d.Spells[a.Spell][0].(float64))] = true
+			}
+		}
+	}
+	missingFlask, missingFood, hostedRows := 0, 0, 0
+	for id := range flasks {
+		if !rows[id] {
+			missingFlask++
+			t.Errorf("flask aura %d has no open-at-start row", id)
+		}
+	}
+	for id := range food {
+		if !rows[id] {
+			missingFood++
+			t.Errorf("food aura %d has no open-at-start row", id)
+		}
+	}
+	for id := range hostedOnly {
+		if rows[id] {
+			hostedRows++
+			t.Errorf("hosted-only aura %d wrote a row", id)
+		}
+	}
+	t.Logf("embedded id set %d (browse list rows %d, catalogue aura ids %d); flask aura ids %d covered %d; food (Well Fed) aura ids %d covered %d; hosted-only flask/food ids %d with rows %d", len(union), lists, catalogueIDs(byCategory), len(flasks), len(flasks)-missingFlask, len(food), len(food)-missingFood, len(hostedOnly), hostedRows)
 }
 
 func catalogueIDs(byCategory map[string]map[int64]bool) int {
@@ -253,56 +278,54 @@ func busyLoad(f *model.Fight) {
 // whether the pack is marked truncated is logged.
 func TestPullBuffsFortyPlayerFullSnapshotsFitCaps(t *testing.T) {
 	caps := aurasLimits(t)
-	for source, c := range pullRules(t) {
-		for _, busy := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s/busy=%v", source, busy), func(t *testing.T) {
-				union, _, _ := pullIDs(t, c)
-				var ids []int64
-				for id := range union {
-					ids = append(ids, id)
-				}
-				night, f := pullFight(40, ids)
-				if busy {
-					busyLoad(&f)
-				}
-				d, value := writePull(t, c, night, f)
-				rows, intervals, most, snapshot := 0, 0, 0, 0
-				for _, p := range d.Players {
-					rows += len(p.Auras)
-					most = max(most, len(p.Auras))
-					for _, a := range p.Auras {
-						intervals += len(a.Intervals) / 2
-						if union[int64(d.Spells[a.Spell][0].(float64))] && a.OpenAtStart {
-							snapshot++
-						}
+	union, _, _ := pullIDs(t)
+	for _, busy := range []bool{false, true} {
+		t.Run(fmt.Sprintf("busy=%v", busy), func(t *testing.T) {
+			var ids []int64
+			for id := range union {
+				ids = append(ids, id)
+			}
+			night, f := pullFight(40, ids)
+			if busy {
+				busyLoad(&f)
+			}
+			d, value := writePull(t, night, f)
+			rows, intervals, most, snapshot := 0, 0, 0, 0
+			for _, p := range d.Players {
+				rows += len(p.Auras)
+				most = max(most, len(p.Auras))
+				for _, a := range p.Auras {
+					intervals += len(a.Intervals) / 2
+					if union[int64(d.Spells[a.Spell][0].(float64))] && a.OpenAtStart {
+						snapshot++
 					}
 				}
-				enemyRows, enemyIntervals := 0, 0
-				if enemies, ok := value["enemies"].([]any); ok {
-					for _, e := range enemies {
-						for _, a := range e.(map[string]any)["auras"].([]any) {
-							enemyRows++
-							pairs, _ := a.(map[string]any)["intervals"].([]any)
-							enemyIntervals += len(pairs) / 2
-						}
+			}
+			enemyRows, enemyIntervals := 0, 0
+			if enemies, ok := value["enemies"].([]any); ok {
+				for _, e := range enemies {
+					for _, a := range e.(map[string]any)["auras"].([]any) {
+						enemyRows++
+						pairs, _ := a.(map[string]any)["intervals"].([]any)
+						enemyIntervals += len(pairs) / 2
 					}
 				}
-				jsonBytes, gzipBytes, err := browse.EventPartSize(value)
-				if err != nil {
-					t.Fatal(err)
-				}
-				t.Logf("%s busy=%v: 40 players x %d ids: player rows %d + enemy rows %d = %d (totalAuras cap %d), most per player %d (cap %d), intervals %d (cap %d), spells %d (cap %d), JSON %d bytes (cap %d), gzip %d bytes (cap %d), truncated=%v",
-					source, busy, len(ids), rows, enemyRows, rows+enemyRows, caps["totalAuras"], most, caps["playerAuras"], intervals+enemyIntervals, caps["totalIntervals"], len(d.Spells), caps["spells"], jsonBytes, caps["jsonBytes"], gzipBytes, caps["gzipBytes"], d.Truncated)
-				if len(d.Players) != 40 || snapshot != 40*len(ids) {
-					t.Fatalf("%d snapshot rows for 40 x %d ids: some snapshot buff was not written or was clipped", snapshot, len(ids))
-				}
-				if rows+enemyRows > caps["totalAuras"] || most > caps["playerAuras"] || intervals+enemyIntervals > caps["totalIntervals"] || len(d.Spells) > caps["spells"] || jsonBytes > caps["jsonBytes"] || gzipBytes > caps["gzipBytes"] {
-					t.Fatal("the written object exceeds a cap")
-				}
-				if !busy && d.Truncated {
-					t.Fatal("full snapshots alone were clipped")
-				}
-			})
-		}
+			}
+			jsonBytes, gzipBytes, err := browse.EventPartSize(value)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Logf("busy=%v: 40 players x %d ids: player rows %d + enemy rows %d = %d (totalAuras cap %d), most per player %d (cap %d), intervals %d (cap %d), spells %d (cap %d), JSON %d bytes (cap %d), gzip %d bytes (cap %d), truncated=%v",
+				busy, len(ids), rows, enemyRows, rows+enemyRows, caps["totalAuras"], most, caps["playerAuras"], intervals+enemyIntervals, caps["totalIntervals"], len(d.Spells), caps["spells"], jsonBytes, caps["jsonBytes"], gzipBytes, caps["gzipBytes"], d.Truncated)
+			if len(d.Players) != 40 || snapshot != 40*len(ids) {
+				t.Fatalf("%d snapshot rows for 40 x %d ids: some snapshot buff was not written or was clipped", snapshot, len(ids))
+			}
+			if rows+enemyRows > caps["totalAuras"] || most > caps["playerAuras"] || intervals+enemyIntervals > caps["totalIntervals"] || len(d.Spells) > caps["spells"] || jsonBytes > caps["jsonBytes"] || gzipBytes > caps["gzipBytes"] {
+				t.Fatal("the written object exceeds a cap")
+			}
+			if !busy && d.Truncated {
+				t.Fatal("full snapshots alone were clipped")
+			}
+		})
 	}
 }

@@ -8,18 +8,20 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 	mt "github.com/thegamersvibe/relax-coach/desktop/internal/raid/model/modeltest"
 )
 
 // r3Config ticks one flask and one raid buff; 13 is a configured but unticked
-// candidate: a pull snapshot turns it into a row, but it fills no cell.
-func r3Config(t *testing.T) Auras {
+// candidate: a pull snapshot turns it into a row, but it fills no cell. The
+// optional catalogue joins the pull-snapshot id set.
+func r3Config(t *testing.T, catalogue ...cfg.PrepItem) Auras {
 	t.Helper()
 	w, err := NewAuras(AuraConfig{Consumables: []AuraSpell{
 		{SpellID: 10, Name: "Synthetic Flask", Category: "flask", Evidence: "synthetic", Ticked: true},
 		{SpellID: 13, Name: "Synthetic Scroll", Category: "scroll", Evidence: "synthetic", Ticked: false},
-	}, RaidBuffs: []AuraSpell{{SpellID: 14, Name: "Synthetic Raid Buff", Category: "class", Evidence: "synthetic", Ticked: true}}})
+	}, RaidBuffs: []AuraSpell{{SpellID: 14, Name: "Synthetic Raid Buff", Category: "class", Evidence: "synthetic", Ticked: true}}, Catalogue: catalogue})
 	if err != nil {
 		t.Fatal(err)
 	}

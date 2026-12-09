@@ -430,10 +430,11 @@ Aura evidence: a buff of the pull id set listed in a fight member's
 (open at start, logged stacks, no counted application), even with no later
 transition; a snapshot logged after `StartMs` starts there, not at 0. The id
 set is every row of the two browse lists, ticked or not, plus the aura ids of
-every catalogue item of the scoring rules (`Night.Catalogue`, from
-`Input.Config`: the hosted revision when loaded, else the embedded rules) that
-is neither retired nor a weapon buff, so flasks and food, which the lists do
-not carry, come from the catalogue. A row no event names takes the list's name,
+every item of the EMBEDDED prep rules' catalogue (`AuraConfig.Catalogue`, set
+by `raidrules.Auras` at construction; never the hosted revision that scored the
+night, so one app version writes the same rows on every PC) that is neither
+retired nor a weapon buff, so flasks and food, which the lists do not carry,
+come from the catalogue. A row no event names takes the list's name,
 else the smallest catalogue item name. Snapshot ids outside the set write
 nothing. The consumable and raid-buff cells still read the ticked rows only.
 Consumable and raid-buff coverage need positive overlap with the combat window

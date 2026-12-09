@@ -8,10 +8,13 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 )
 
-// Auras is the read-only Buffs extra writer. Its zero value has no configured
-// consumables or raid buffs. Register it on the caller-owned browse.Registry.
-// This projection never supplies evidence to the score engine.
-type Auras struct{ consumables, raidBuffs []AuraSpell }
+// Auras is the read-only Buffs extra writer; its zero value has no lists and
+// no pull id set (pull, with each id's fallback name, is fixed by NewAuras).
+// Register it on the caller-owned browse.Registry; it never feeds the score.
+type Auras struct {
+	consumables, raidBuffs []AuraSpell
+	pull                   map[int64]string
+}
 
 func (Auras) Kind() string { return "auras" }
 func (w Auras) Write(night Night, fights []model.Fight) ([]ExtraObject, error) {
@@ -228,7 +231,7 @@ func (w Auras) fight(n Night, f model.Fight) (object, error) {
 	}
 	// A buff of the pull id set listed in a member's COMBATANT_INFO pull
 	// snapshot is present even when no later transition mentions it.
-	pullBuffs := w.pullBuffs(n.Catalogue)
+	pullBuffs := w.pull
 	// eligible is the one enemy-debuff predicate both passes share: a DEBUFF
 	// on a non-member Creature-/Vehicle- unit with no resolved or event owner.
 	// Only the per-unit decisions below stay outside it.

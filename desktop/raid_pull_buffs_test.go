@@ -5,11 +5,14 @@ import (
 	"compress/gzip"
 	"encoding/json"
 	"io"
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/browse"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/fixture"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 )
@@ -26,8 +29,9 @@ const (
 )
 
 // pullBuffsNightLog is one boss kill by six synthetic players whose pull
-// snapshots list the five ids above and whose fight has no aura event.
-func pullBuffsNightLog(t *testing.T) []byte {
+// snapshots list the five ids above (and any extra ids) and whose fight has
+// no aura event.
+func pullBuffsNightLog(t *testing.T, extra ...int64) []byte {
 	t.Helper()
 	var raw bytes.Buffer
 	at := time.Date(2026, 3, 4, 20, 0, 0, 0, time.UTC)
@@ -47,7 +51,7 @@ func pullBuffsNightLog(t *testing.T) []byte {
 	write(time.Second, "ENCOUNTER_START", fixture.Number(3062), fixture.Text(boss.Name), fixture.Number(1), fixture.Number(10), fixture.Number(99))
 	for _, p := range players {
 		info := model.Combatant{PlayerID: p.ID, Stats: make([]int64, 24)}
-		for _, id := range []int64{pullFlask, pullWellFed, pullRaid, pullElixir, pullOutside} {
+		for _, id := range append([]int64{pullFlask, pullWellFed, pullRaid, pullElixir, pullOutside}, extra...) {
 			info.Auras = append(info.Auras, model.Aura{CasterID: p.ID, SpellID: id, Stacks: 1})
 		}
 		write(time.Second+time.Millisecond, "COMBATANT_INFO", fixture.Combatant(info)...)
@@ -164,5 +168,104 @@ func TestRaidPullBuffsLeaveNightFileAndScoresUnchanged(t *testing.T) {
 				t.Errorf("id outside the set wrote %d rows", rows[pullOutside])
 			}
 		})
+	}
+}
+
+// Hosted-only pull ids: the shared hosted fixture's flask and food spell ids,
+// which no embedded list or catalogue names.
+const (
+	pullHostedFlask = 900101
+	pullHostedFood  = 900301
+)
+
+// pullAurasJSON returns the decompressed JSON of every auras part, in order.
+func pullAurasJSON(t *testing.T, p raidPageModel) [][]byte {
+	t.Helper()
+	var out [][]byte
+	for _, pack := range p.BrowsePacks {
+		for _, part := range pack.Parts {
+			z, err := gzip.NewReader(bytes.NewReader(part.Gzip))
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, err := io.ReadAll(z)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var v struct{ Kind string }
+			if err := json.Unmarshal(raw, &v); err != nil {
+				t.Fatal(err)
+			}
+			if v.Kind == "auras" {
+				out = append(out, raw)
+			}
+		}
+	}
+	return out
+}
+
+// The pull id set is the embedded rules' (the two browse lists and the
+// built-in catalogue), never the scoring revision's: the same night scored
+// with the embedded rules, with the shared hosted document and with a hosted
+// document that retires one of its foods gives byte-identical auras parts,
+// so two PCs on different hosted revisions upload the same buff rows. The
+// embedded flask and Well Fed ids get rows; the hosted-only ids get none.
+func TestRaidPullBuffsIgnoreHostedRulesRevision(t *testing.T) {
+	requireReleaseExtrasAtStart(t)
+	files := os.DirFS(filepath.Join("..", "rules", "raid"))
+	embedded, err := cfg.LoadFS(files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	retiredDoc := bytes.Replace(rulesRevision(t, "4"), []byte(`"name": "Synthetic Smoked Desert Dumplings", "category": "food"`), []byte(`"name": "Synthetic Smoked Desert Dumplings", "category": "food", "retired": true`), 1)
+	if bytes.Equal(retiredDoc, rulesRevision(t, "4")) {
+		t.Fatal("the hosted fixture has no Synthetic Smoked Desert Dumplings entry to retire")
+	}
+	configs := map[string]cfg.Config{"embedded": embedded.Snapshot()}
+	for name, doc := range map[string][]byte{"hosted": rulesFixture(t), "hosted, one food retired": retiredDoc} {
+		hosted, err := cfg.LoadHostedFS(files, doc)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if !hosted.RulesSource().Hosted {
+			t.Fatalf("%s: not a hosted rules source", name)
+		}
+		configs[name] = hosted.Snapshot()
+	}
+	raw := pullBuffsNightLog(t, pullHostedFlask, pullHostedFood)
+	auras := map[string][][]byte{}
+	for name, c := range configs {
+		pages, err := readRaidPagesSelected(bytes.NewReader(raw), nil, c, "", -1, true)
+		if err != nil || len(pages) != 1 {
+			t.Fatalf("%s: pages=%d err=%v", name, len(pages), err)
+		}
+		auras[name] = pullAurasJSON(t, pages[0])
+		if len(auras[name]) == 0 {
+			t.Fatalf("%s: no auras part", name)
+		}
+	}
+	for name, parts := range auras {
+		if !reflect.DeepEqual(parts, auras["embedded"]) {
+			t.Errorf("auras parts with the %s rules differ from the embedded rules' (%d and %d parts)", name, len(parts), len(auras["embedded"]))
+		}
+	}
+	rows := map[float64]int{}
+	for _, raw := range auras["embedded"] {
+		var v map[string]any
+		if err := json.Unmarshal(raw, &v); err != nil {
+			t.Fatal(err)
+		}
+		spells := v["spells"].([]any)
+		for _, p := range v["players"].([]any) {
+			for _, a := range p.(map[string]any)["auras"].([]any) {
+				row := a.(map[string]any)
+				if row["openAtStart"] == true {
+					rows[spells[int(row["spell"].(float64))].([]any)[0].(float64)]++
+				}
+			}
+		}
+	}
+	if rows[pullFlask] != 6 || rows[pullWellFed] != 6 || rows[pullHostedFlask] != 0 || rows[pullHostedFood] != 0 {
+		t.Fatalf("open-at-start rows: embedded flask %d, Well Fed %d, hosted flask %d, hosted food %d; want 6, 6, 0, 0", rows[pullFlask], rows[pullWellFed], rows[pullHostedFlask], rows[pullHostedFood])
 	}
 }
