@@ -1,4 +1,4 @@
-package main
+package pipeline
 
 import (
 	"errors"
@@ -9,7 +9,8 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
 )
 
-type raidPrepResult struct {
+// PrepResult is the prep store matched to one run's night window.
+type PrepResult struct {
 	WindowStartS, WindowEndS int64
 	Reports                  []model.PrepReport
 	Matched                  map[string][]model.PrepReport
@@ -18,24 +19,24 @@ type raidPrepResult struct {
 	Scores                   []model.NightScore
 }
 
-// raidPrep matches the prep store to a run's night window. offsetH reports fight i's
+// Prep matches the prep store to a run's night window. offsetH reports fight i's
 // first decoded event's clock offset, so index-only fights can be used.
-func raidPrep(data []byte, fights []model.Fight, offsetH func(int) (int8, bool)) (raidPrepResult, error) {
+func Prep(data []byte, fights []model.Fight, offsetH func(int) (int8, bool)) (PrepResult, error) {
 	const msPerSecond = int64(time.Second / time.Millisecond)
 	const msPerHour = int64(time.Hour / time.Millisecond)
 	if len(fights) == 0 {
-		return raidPrepResult{}, errors.New("prep requires at least one fight")
+		return PrepResult{}, errors.New("prep requires at least one fight")
 	}
 	var firstUTC, lastUTC int64
 	for i, f := range fights {
 		hours, ok := offsetH(i)
 		if !ok {
-			return raidPrepResult{}, errors.New("prep requires the first event's clock offset")
+			return PrepResult{}, errors.New("prep requires the first event's clock offset")
 		}
 		offset := int64(hours) * msPerHour
 		start, end := f.StartMs-offset, f.EndMs-offset
 		if start < 0 || end < start {
-			return raidPrepResult{}, errors.New("invalid prep fight bounds")
+			return PrepResult{}, errors.New("invalid prep fight bounds")
 		}
 		if i == 0 || start < firstUTC {
 			firstUTC = start
@@ -56,5 +57,5 @@ func raidPrep(data []byte, fights []model.Fight, offsetH func(int) (int8, bool))
 		}
 	}
 	matched, unmatched := score.MatchPrep(reports, names)
-	return raidPrepResult{WindowStartS: firstS - 2*int64(time.Hour/time.Second), WindowEndS: lastS, Reports: reports, Matched: matched, Unmatched: unmatched, Diagnostics: diagnostics}, nil
+	return PrepResult{WindowStartS: firstS - 2*int64(time.Hour/time.Second), WindowEndS: lastS, Reports: reports, Matched: matched, Unmatched: unmatched, Diagnostics: diagnostics}, nil
 }

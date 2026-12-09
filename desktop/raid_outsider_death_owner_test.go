@@ -37,18 +37,18 @@ func TestRaidTrashDeathNeverBlamesOutsiderHealer(t *testing.T) {
 		}
 		run := built.Runs[0]
 		b := newRaidPageBuilder(run, func(int) (int8, bool) { return 0, true }, nil, c)
-		b.pack = newRaidPackCapture()
-		defer b.pack.close()
+		b.CapturePack()
+		defer b.Close()
 		for _, f := range run.Fights {
-			if err := b.fight(f, run.EndMs); err != nil {
+			if err := b.Fight(f, run.EndMs); err != nil {
 				t.Fatal(err)
 			}
 		}
-		page, err := b.page(run, logfmt.ParseReport{}, "")
-		if err != nil || page.BrowseError != "" || len(page.BrowsePacks) != 2 || len(b.deaths) != 1 || len(page.Deaths) != 1 {
-			t.Fatalf("qualified=%v packs=%d deaths=%d browse=%q err=%v", qualified, len(page.BrowsePacks), len(b.deaths), page.BrowseError, err)
+		page, err := b.Page(run, logfmt.ParseReport{}, "")
+		if err != nil || page.BrowseError != "" || len(page.BrowsePacks) != 2 || len(b.Deaths()) != 1 || len(page.Deaths) != 1 {
+			t.Fatalf("qualified=%v packs=%d deaths=%d browse=%q err=%v", qualified, len(page.BrowsePacks), len(b.Deaths()), page.BrowseError, err)
 		}
-		d := b.deaths[0]
+		d := b.Deaths()[0]
 		if qualified {
 			if page.Players != 2 || d.Cause != model.CauseUnhealed || d.OwnerKind != model.OwnerHealers || len(d.Owners) != 1 || d.Owners[0] != healer.Name {
 				t.Fatal("qualified healer control lost attribution")

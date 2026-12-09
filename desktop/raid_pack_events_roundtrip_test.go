@@ -81,13 +81,13 @@ func TestRaidEventJSONRoundTripWouldZeroPeriodicSchool(t *testing.T) {
 // The desktop's only on-disk capture (gzip/gob temp file) keeps both fields.
 func TestRaidPackCaptureKeepsPeriodicSchool(t *testing.T) {
 	c := newRaidPackCapture()
-	defer c.close()
+	defer c.Close()
 	f := model.Fight{ID: "fight-a", StartMs: 1, Events: []model.Event{
 		{Kind: model.Damage, SpellID: rtDotID, Periodic: true, School: rtDotSchool},
 		{Kind: model.Damage, SpellID: rtBoltID, School: rtBoltSchool},
 	}}
-	c.add(f)
-	got, err := c.load("fight-a")
+	c.Add(f)
+	got, err := c.Load("fight-a")
 	if err != nil {
 		t.Fatal(err)
 	}

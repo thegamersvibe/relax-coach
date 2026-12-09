@@ -1,4 +1,4 @@
-package main
+package pipeline
 
 import (
 	"sort"
@@ -10,32 +10,38 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 )
 
-type raidFightView struct {
+// FightView is one fight of a player's evidence.
+type FightView struct {
 	Name, Outcome, Duration, Role, Score string
 	Coverage                             int
 	Flags                                []string
-	Parts                                []raidPartView
+	Parts                                []PartView
 }
-type raidPartView struct {
+
+// PartView is one score part of a fight.
+type PartView struct {
 	Name, Weight, Score, Against string
 	Coverage                     int
 	Provisional                  bool
 	Evidence                     model.Evidence
-	Measures                     []raidMeasureView
+	Measures                     []MeasureView
 	Preparation                  []string
 }
-type raidMeasureView struct{ Name, Score string }
 
-func raidPlayerEvidence(n model.NightScore, fights []model.Fight, c cfg.Config) ([]raidFightView, []string) {
+// MeasureView is one measure of a part.
+type MeasureView struct{ Name, Score string }
+
+// PlayerEvidence is a player's per-fight evidence and the night's flags.
+func PlayerEvidence(n model.NightScore, fights []model.Fight, c cfg.Config) ([]FightView, []string) {
 	byID := map[string]model.Fight{}
 	for _, f := range fights {
 		byID[f.ID] = f
 	}
-	var out []raidFightView
+	var out []FightView
 	flags := map[string]bool{}
 	for _, s := range n.Fights {
 		f := byID[s.FightID]
-		v := raidFightView{Name: f.Name, Outcome: "unknown outcome", Duration: "unknown duration", Role: s.Role, Score: raidTenths(s.Tenths, "not enough data"), Coverage: s.Coverage, Flags: s.Flags}
+		v := FightView{Name: f.Name, Outcome: "unknown outcome", Duration: "unknown duration", Role: s.Role, Score: Tenths(s.Tenths, "not enough data"), Coverage: s.Coverage, Flags: s.Flags}
 		if !f.Boss {
 			v.Name = "trash"
 			v.Duration = (time.Duration(f.EndMs-f.StartMs) * time.Millisecond).String()
@@ -58,7 +64,7 @@ func raidPlayerEvidence(n model.NightScore, fights []model.Fight, c cfg.Config) 
 		}
 		weights := map[string]float64{"output": w.Output, "activity": w.Activity, "mechanics": w.Mechanics, "utility": w.Utility, "preparation": w.Preparation}
 		for _, part := range s.Parts {
-			pv := raidPartView{Name: part.Name, Weight: strconv.FormatFloat(weights[part.Name], 'f', -1, 64) + "%", Score: raidTenths(part.Tenths, "not measured"), Coverage: part.Coverage, Provisional: part.Provisional, Evidence: part.Evidence}
+			pv := PartView{Name: part.Name, Weight: strconv.FormatFloat(weights[part.Name], 'f', -1, 64) + "%", Score: Tenths(part.Tenths, "not measured"), Coverage: part.Coverage, Provisional: part.Provisional, Evidence: part.Evidence}
 			if part.NotBuilt {
 				pv.Score, pv.Weight = "not built", "excluded"
 			}
@@ -92,7 +98,7 @@ func raidPlayerEvidence(n model.NightScore, fights []model.Fight, c cfg.Config) 
 			for _, name := range names {
 				value, present := part.Evidence.Counts["points_tenths."+name]
 				measured := part.Evidence.Counts["measured."+name] == 1
-				pv.Measures = append(pv.Measures, raidMeasureView{Name: name, Score: raidTenths(model.Opt{V: value, Present: measured && present}, "not measured")})
+				pv.Measures = append(pv.Measures, MeasureView{Name: name, Score: Tenths(model.Opt{V: value, Present: measured && present}, "not measured")})
 			}
 			v.Parts = append(v.Parts, pv)
 		}

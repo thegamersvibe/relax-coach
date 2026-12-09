@@ -1,4 +1,4 @@
-package main
+package pipeline
 
 import (
 	"slices"
@@ -9,26 +9,30 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 )
 
-type raidDeathView struct {
+// DeathView is one death row of the page.
+type DeathView struct {
 	Time, Fight, Player, KilledBy, Cause, Filter, Confidence, Suggestion, OwnerKind string
 	Owners                                                                          []string
 	Evidence                                                                        []int64
 }
-type raidWipeView struct {
+
+// WipeView is one wipe of the page.
+type WipeView struct {
 	HasFirst                bool
 	Number                  int
 	Fight, Window, Duration string
-	First                   raidDeathView
-	Following               []raidDeathView
+	First                   DeathView
+	Following               []DeathView
 }
 
-func raidDeathRows(f model.Fight, deaths []model.Death, c cfg.Config) []raidDeathView {
+// DeathRows are a fight's death rows for display.
+func DeathRows(f model.Fight, deaths []model.Death, c cfg.Config) []DeathView {
 	events := append([]model.Event{}, f.Events...)
 	sort.SliceStable(events, func(i, j int) bool { return events[i].TimeMs < events[j].TimeMs })
 	used := map[int]bool{}
-	out := []raidDeathView{}
+	out := []DeathView{}
 	for _, d := range deaths {
-		v := raidDeathView{Time: time.UnixMilli(d.TimeMs).UTC().Format("15:04:05.000"), Fight: f.Name, Player: d.Player.Name, KilledBy: "unknown", Cause: d.Cause, Filter: "other", Confidence: d.Confidence, Suggestion: d.SuggestedCause, OwnerKind: d.OwnerKind, Owners: d.Owners, Evidence: d.Evidence}
+		v := DeathView{Time: time.UnixMilli(d.TimeMs).UTC().Format("15:04:05.000"), Fight: f.Name, Player: d.Player.Name, KilledBy: "unknown", Cause: d.Cause, Filter: "other", Confidence: d.Confidence, Suggestion: d.SuggestedCause, OwnerKind: d.OwnerKind, Owners: d.Owners, Evidence: d.Evidence}
 		if !f.Boss {
 			v.Fight = "trash"
 		}
