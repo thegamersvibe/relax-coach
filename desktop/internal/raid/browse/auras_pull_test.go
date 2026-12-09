@@ -2,6 +2,7 @@ package browse
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
@@ -9,7 +10,8 @@ import (
 	mt "github.com/thegamersvibe/relax-coach/desktop/internal/raid/model/modeltest"
 )
 
-// pullCatalogue names a flask (20), two foods sharing one Well Fed aura (21),
+// pullCatalogue names a flask (20), two foods sharing one Well Fed aura (21,
+// a neutral "Food buff" row),
 // a retired elixir (22), a weapon item that also lists an aura id (23), an
 // elixir whose aura an event names (24), an item sharing a list row's aura
 // (13) and an item with no usable name (25), which cannot name a row.
@@ -85,7 +87,7 @@ func TestAurasPullSnapshotWritesIDSetRows(t *testing.T) {
 			t.Errorf("snapshot aura %d outside the id set added a spell", id)
 		}
 	}
-	for id, want := range map[int64]string{13: "Synthetic Scroll", 15: "Synthetic Unticked Raid Buff", 20: "Synthetic Flask Item", 21: "Synthetic Bread", 24: "Event Name"} {
+	for id, want := range map[int64]string{13: "Synthetic Scroll", 15: "Synthetic Unticked Raid Buff", 20: "Synthetic Flask Item", 21: "Food buff", 24: "Event Name"} {
 		if got, _ := pullSpellName(d, id); got != want {
 			t.Errorf("spell %d named %q, want %q", id, got, want)
 		}
@@ -196,5 +198,64 @@ func TestAurasPullSnapshotKeepsTickedCells(t *testing.T) {
 	}
 	if r3State(with, "flask") != "active" || len(with.RaidBuffs) != 1 || with.RaidBuffs[0].Have != 1 || with.RaidBuffs[0].Of != 2 {
 		t.Fatalf("ticked cells %+v / %+v; want flask active and raid buff 1 of 2", with.Consumables, with.RaidBuffs)
+	}
+}
+
+// sharedCatalogue: two foods sharing one Well Fed aura (31), two elixirs
+// sharing one aura (32), a food and an elixir sharing one aura (33), a flask
+// and a scroll that each name their own aura (34, 35), an item sharing a
+// browse-list row's aura with a second item (36), and an item listed twice
+// under one name (37).
+func sharedCatalogue() []cfg.PrepItem {
+	return []cfg.PrepItem{
+		{ItemID: 1, Name: "Synthetic Bread", Category: "food", AuraIDs: []int64{31}},
+		{ItemID: 2, Name: "Synthetic Stew", Category: "food", AuraIDs: []int64{31}},
+		{ItemID: 3, Name: "Synthetic Elixir A", Category: "elixir", AuraIDs: []int64{32}},
+		{ItemID: 4, Name: "Synthetic Elixir B", Category: "elixir", AuraIDs: []int64{32}},
+		{ItemID: 5, Name: "Synthetic Snack", Category: "food", AuraIDs: []int64{33}},
+		{ItemID: 6, Name: "Synthetic Tonic", Category: "elixir", AuraIDs: []int64{33}},
+		{ItemID: 7, Name: "Synthetic Flask", Category: "flask", AuraIDs: []int64{34}},
+		{ItemID: 8, Name: "Synthetic Scroll", Category: "scroll", AuraIDs: []int64{35}},
+		{ItemID: 9, Name: "Synthetic Fish", Category: "food", AuraIDs: []int64{36}},
+		{ItemID: 10, Name: "Synthetic Roast", Category: "food", AuraIDs: []int64{36}},
+		{ItemID: 11, Name: "Synthetic Potion", Category: "potion", AuraIDs: []int64{37}},
+		{ItemID: 12, Name: "Synthetic Potion", Category: "potion", AuraIDs: []int64{37}},
+	}
+}
+
+// A snapshot-only row whose aura several catalogue items with different
+// names share cannot tell which item the player used, so it takes a neutral
+// name for the items' category ("Consumable buff" across categories); an id
+// with one item name keeps it, a browse-list row's name still wins, and the
+// result is the same in the catalogue's given and reversed order (a first-
+// or last-wins choice would name a food the player did not eat).
+func TestAurasPullSnapshotSharedAuraTakesNeutralName(t *testing.T) {
+	want := map[int64]string{
+		31: "Food buff", 32: "Elixir buff", 33: "Consumable buff",
+		34: "Synthetic Flask", 35: "Synthetic Scroll", 36: "Synthetic List Food", 37: "Synthetic Potion",
+	}
+	for _, reversed := range []bool{false, true} {
+		catalogue := sharedCatalogue()
+		if reversed {
+			slices.Reverse(catalogue)
+		}
+		n, f := auraFixture()
+		p := n.Players[0]
+		f.Events = []model.Event{
+			pullSnapshot(p.ID, f.StartMs, 31, 32, 33, 34, 35, 36, 37),
+			{TimeMs: f.EndMs, Kind: model.CastSuccess, Src: p, Dst: p, SpellID: 98, SpellName: "Synthetic Cast"},
+		}
+		w, err := NewAuras(AuraConfig{Consumables: []AuraSpell{
+			{SpellID: 36, Name: "Synthetic List Food", Category: "other", Evidence: "synthetic", Ticked: false},
+		}, Catalogue: catalogue})
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, _ := writeAuraTest(t, w, n, f)
+		for id, name := range want {
+			if got, ok := pullSpellName(d, id); !ok || got != name {
+				t.Errorf("reversed=%v: spell %d named %q (ok=%v), want %q", reversed, id, got, ok, name)
+			}
+		}
 	}
 }

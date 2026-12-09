@@ -197,6 +197,80 @@ func TestPullBuffsCoverEveryCatalogueFlaskAndFood(t *testing.T) {
 	t.Logf("embedded id set %d (browse list rows %d, catalogue aura ids %d); flask aura ids %d covered %d; food (Well Fed) aura ids %d covered %d; hosted-only flask/food ids %d with rows %d", len(union), lists, catalogueIDs(byCategory), len(flasks), len(flasks)-missingFlask, len(food), len(food)-missingFood, len(hostedOnly), hostedRows)
 }
 
+// The embedded catalogue's shared auras: every aura id that two or more live
+// items with different names list is named neutrally in a written row unless
+// a browse-list row names it, and every other catalogue id keeps its one
+// item name. The count and the neutral names are logged.
+func TestPullBuffsSharedEmbeddedAurasTakeNeutralNames(t *testing.T) {
+	union, _, _ := pullIDs(t)
+	root, err := fs.Sub(embedded, "raid_rules")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lists, err := browse.LoadAuraConfig(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := map[int64]string{}
+	for _, group := range [][]browse.AuraSpell{lists.Consumables, lists.RaidBuffs} {
+		for _, r := range group {
+			listed[r.SpellID] = r.Name
+		}
+	}
+	embeddedConfig, _ := pullRules(t)
+	names := map[int64]map[string]bool{}
+	for _, it := range embeddedConfig.PrepRules.Catalogue {
+		if it.Retired || it.Category == "weapon" {
+			continue
+		}
+		for _, id := range it.AuraIDs {
+			if names[id] == nil {
+				names[id] = map[string]bool{}
+			}
+			names[id][it.Name] = true
+		}
+	}
+	var ids []int64
+	for id := range union {
+		ids = append(ids, id)
+	}
+	night, f := pullFight(1, ids)
+	d, _ := writePull(t, night, f)
+	written := map[int64]string{}
+	for _, s := range d.Spells {
+		if s[2] == "BUFF" {
+			written[int64(s[0].(float64))] = s[1].(string)
+		}
+	}
+	neutral := map[string]bool{"Flask buff": true, "Elixir buff": true, "Food buff": true, "Potion buff": true, "Scroll buff": true, "Other buff": true, "Consumable buff": true}
+	shared, byList := 0, 0
+	used := map[string]int{}
+	for id, set := range names {
+		got := written[id]
+		switch {
+		case listed[id] != "":
+			if got != listed[id] {
+				t.Errorf("aura %d: named %q, want the list's %q", id, got, listed[id])
+			}
+			if len(set) > 1 {
+				shared++
+				byList++
+			}
+		case len(set) > 1:
+			shared++
+			used[got]++
+			if !neutral[got] {
+				t.Errorf("aura %d shared by %d item names: named %q, want a neutral name", id, len(set), got)
+			}
+		default:
+			if !set[got] {
+				t.Errorf("aura %d: named %q, want its one item name", id, got)
+			}
+		}
+	}
+	t.Logf("embedded catalogue: %d aura ids shared by 2+ item names (%d named by a browse-list row); neutral names written: %v", shared, byList, used)
+}
+
 func catalogueIDs(byCategory map[string]map[int64]bool) int {
 	all := map[int64]bool{}
 	for _, ids := range byCategory {

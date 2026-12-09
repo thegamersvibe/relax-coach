@@ -435,7 +435,11 @@ by `raidrules.Auras` at construction; never the hosted revision that scored the
 night, so one app version writes the same rows on every PC) that is neither
 retired nor a weapon buff, so flasks and food, which the lists do not carry,
 come from the catalogue. A row no event names takes the list's name,
-else the smallest catalogue item name. Snapshot ids outside the set write
+else the catalogue item's name when every item listing that aura has one name,
+else a neutral name for the items' category ("Food buff", "Elixir buff",
+"Flask buff", "Potion buff", "Scroll buff", "Other buff"; "Consumable buff"
+across categories), so a shared Well Fed aura never names a food the player
+did not eat. Snapshot ids outside the set write
 nothing. The consumable and raid-buff cells still read the ticked rows only.
 Consumable and raid-buff coverage need positive overlap with the combat window
 (`StartMs`..`EndMs`); a buff seen only in the retained tail stays in the
