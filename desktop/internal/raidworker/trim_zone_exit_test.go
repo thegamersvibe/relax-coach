@@ -173,9 +173,10 @@ func TestTrimKeepsZoneExitThatEndsTheRun(t *testing.T) {
 	}
 }
 
-// A re-entry within ReentryGapMs cancels the exit: one run, and the cancelled
-// exit adds nothing to the published range.
-func TestTrimCancelledZoneExitAppendsNothing(t *testing.T) {
+// A re-entry within ReentryGapMs cancels the exit: one run, which goes on
+// through the re-entry. The published range ends at the run's last consumed
+// line, so a cancelled exit is kept only when the run's later lines carry it.
+func TestTrimCancelledZoneExitRunsToTheRunsLastLine(t *testing.T) {
 	raw := zoneExitLog(t, exitCancelledByReentry)
 	runs, err := Analyze(context.Background(), bytes.NewReader(raw), rules(t))
 	if err != nil || len(runs) != 1 || runs[0].Bosses != 2 {
@@ -190,8 +191,9 @@ func TestTrimCancelledZoneExitAppendsNothing(t *testing.T) {
 	if !bytes.Equal(trimmed, raw[:end]) {
 		t.Fatal("trimmed night is not the run's fight lines")
 	}
-	// The same log cut before the second boss: the cancelled exit is now the
-	// run's latest line besides the re-entry, and still adds nothing.
+	// The same log cut before the second boss: the re-entry is now the run's
+	// last line, so the range runs through the exit and the re-entry, and the
+	// last trash pull ends at that exit as in the source.
 	cut := bytes.Index(raw, []byte("  ENCOUNTER_START,"+string(fixture.Number(700002))))
 	short := raw[:bytes.LastIndexByte(raw[:cut], '\n')+1]
 	exit := zoneExitLine(t, short, firstExit)
@@ -202,8 +204,12 @@ func TestTrimCancelledZoneExitAppendsNothing(t *testing.T) {
 	if err != nil || len(runs) != 1 {
 		t.Fatalf("fixture: short runs=%d err=%v", len(runs), err)
 	}
-	if runs[0].offset+runs[0].length > int64(bytes.Index(short, exit)) {
-		t.Fatal("a cancelled zone exit extended the published range")
+	if runs[0].offset != 0 || runs[0].length != int64(len(short)) {
+		t.Fatal("the range does not end at the run's last line (the re-entry)")
+	}
+	_, actual = trimAndAnalyze(t, short, runs[0])
+	if err := trimmedNightEquivalent(runs[0], []Analysis{actual}); err != nil {
+		t.Fatal(err)
 	}
 }
 

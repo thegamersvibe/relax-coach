@@ -28,25 +28,14 @@ func syntheticFightSegment(t *testing.T, raw []byte) []byte {
 }
 
 // R2 bounds include the file/gap prelude, not only the encounter body, and run
-// through the zone exit that ended the run.
+// through the run's last consumed line (throughRunEnd), e.g. its zone exit.
 func syntheticNightSegment(t *testing.T, raw []byte) []byte {
 	t.Helper()
 	end := bytes.LastIndex(raw, []byte("  ENCOUNTER_END,"))
 	if end < 0 {
 		t.Fatal("missing fixture end")
 	}
-	return raw[:throughRunExit(raw, end+bytes.IndexByte(raw[end:], '\n')+1)]
-}
-
-// The end of the first zone exit to instance 0 at or after end (the line that
-// ended the run, which the published range keeps), else end.
-func throughRunExit(raw []byte, end int) int {
-	exit := bytes.Index(raw[end:], []byte("  ZONE_CHANGE,0,"))
-	if exit < 0 {
-		return end
-	}
-	exit += end
-	return exit + bytes.IndexByte(raw[exit:], '\n') + 1
+	return raw[:throughRunEnd(t, raw, end+bytes.IndexByte(raw[end:], '\n')+1)]
 }
 
 // raw plus a later session's file header, an hour on: bytes after the run's
@@ -71,7 +60,7 @@ func outputWithFrame(t *testing.T, frame, complete []byte) []byte {
 	start := bytes.Index(frame, body)
 	fights := syntheticFightSegment(t, complete)
 	end := bytes.Index(complete, fights) + len(fights)
-	return append(append([]byte{}, frame[:start]...), complete[end-len(fights):throughRunExit(complete, end)]...)
+	return append(append([]byte{}, frame[:start]...), complete[end-len(fights):throughRunEnd(t, complete, end)]...)
 }
 
 // The store is shared across nights, just like the site's (raw_hash, source)
@@ -334,7 +323,7 @@ func trashPartialTailLog(t *testing.T, ending []byte) (raw, fightLines []byte) {
 // (16c8b69 refused this case while the trim stopped at the last fight line.)
 func TestNightOutputKeepsTrashPartialAndTailLines(t *testing.T) {
 	raw, fightLines := trashPartialTailLog(t, nil)
-	want := raw[:throughRunExit(raw, len(fightLines))]
+	want := raw[:throughRunEnd(t, raw, len(fightLines))]
 	if !bytes.Equal(want, raw) || !bytes.HasPrefix(want, fightLines) {
 		t.Fatal("fixture: the run must end with its zone exit right after the trailing pull")
 	}
@@ -365,12 +354,12 @@ func TestNightOutputKeepsTrashPartialAndTailLines(t *testing.T) {
 	}
 }
 
-// Positive control for the trim guard: a genuinely lossy trim is still refused.
-// A re-entry within ReentryGapMs cancels the zone exit and the log then ends, so
-// the exit is not the run's end and stays outside the published range. The
-// whole source still closed the final trash pull at that exit; the trimmed
-// bytes stop right after it and read as a log cut mid-pull.
-func TestNightOutputRefusesLossyTrim(t *testing.T) {
+// A re-entry within ReentryGapMs cancels the zone exit and the log then ends.
+// The run goes on through the re-entry, its last consumed line, so the range
+// keeps the exit and the re-entry: the final trash pull ends at that exit, as
+// in the whole source, and the night publishes with the source's score.
+// (dcf40ab refused this case: its range kept an exit only if uncancelled.)
+func TestNightOutputPublishesAfterCancelledExit(t *testing.T) {
 	plain, _ := trashPartialTailLog(t, nil)
 	exit := plain[bytes.LastIndex(plain[:len(plain)-1], []byte("\n"))+1:]
 	back := shiftedLog(t, bytes.Replace(exit, []byte(`ZONE_CHANGE,0,"Synthetic Town",0`), []byte(`ZONE_CHANGE,555,"Synthetic Hall",1`), 1), time.Duration(rules(t).Scoring.Fights.ReentryGapMs/2)*time.Millisecond)
@@ -378,6 +367,59 @@ func TestNightOutputRefusesLossyTrim(t *testing.T) {
 		t.Fatal("fixture: no re-entry line")
 	}
 	raw, fightLines := trashPartialTailLog(t, back)
+	want := raw[:throughRunEnd(t, raw, len(fightLines))]
+	if !bytes.Equal(want, raw) || !bytes.HasSuffix(want, append(append([]byte{}, exit...), back...)) {
+		t.Fatal("fixture: the run must end with the exit and its re-entry")
+	}
+	whole, err := Analyze(context.Background(), bytes.NewReader(raw), rules(t))
+	if err != nil || len(whole) != 1 {
+		t.Fatal(err)
+	}
+	types, partial := nightPullFlags(t, whole[0].Night.Bytes)
+	if len(types) != 3 || types[2] != "pull" || partial[2] {
+		t.Fatalf("fixture: the source's final trash pull must be complete: %v %v", types, partial)
+	}
+	got, _ := trimAndAnalyze(t, raw, whole[0])
+	if !bytes.Equal(got, want) {
+		t.Fatal("night boundary stopped before the run's last line (the re-entry)")
+	}
+	f := newFakeSite(t, raw, syntheticLog(t, false, false))
+	c := outputConfig(t, f, newNightOutputStore(), want)
+	s, err := Run(context.Background(), c, io.Discard)
+	if err != nil || s.Merged != 1 || f.starts != 1 {
+		t.Fatalf("trimmed night through its re-entry was not published: %+v %v", s, err)
+	}
+	assertNightOutput(t, f, want, []byte(nextSession), []string{f.sources[0].Manifest.RawHash, f.sources[1].Manifest.RawHash})
+	published := Analysis{Night: whole[0].Night}
+	published.Night.Bytes = unzipForTest(t, f.blobs["/put/draft/read"])
+	assertWholeNightEqual(t, whole[0], published)
+}
+
+// trashPartialTailLog with its zone exit replaced by line (a line naming
+// nothing the run consumes), so line alone ends the run. Returns the log and
+// the run's lines through its last swing (the range a trim can keep).
+func trashTailEndedBy(t *testing.T, line string) (raw, fightLines []byte) {
+	t.Helper()
+	plain, fightLines := trashPartialTailLog(t, nil)
+	exit := []byte(`ZONE_CHANGE,0,"Synthetic Town",0`)
+	cut := bytes.LastIndex(plain[:len(plain)-1], []byte("\n")) + 1
+	if !bytes.Contains(plain[cut:], exit) || !bytes.Equal(plain[:cut], fightLines) {
+		t.Fatal("fixture: the run must end with its zone exit right after the trailing pull")
+	}
+	raw = append(append([]byte{}, plain[:cut]...), bytes.Replace(plain[cut:], exit, []byte(line), 1)...)
+	if bytes.Equal(raw, plain) {
+		t.Fatal("fixture: ending not replaced")
+	}
+	return raw, fightLines
+}
+
+// Positive control for the trim guard: a genuinely lossy trim is still refused.
+// Another instance's zone-in ends the run right after the final trash pull, with
+// no exit. That line (cut=false) closed the pull in the whole source, but it is
+// the next run's zone-in, not this run's line, so the range stops at the pull's
+// last swing and the trimmed bytes read as a log cut mid-pull.
+func TestNightOutputRefusesLossyTrim(t *testing.T) {
+	raw, fightLines := trashTailEndedBy(t, `ZONE_CHANGE,556,"Synthetic Crypt",1`)
 	whole, err := Analyze(context.Background(), bytes.NewReader(raw), rules(t))
 	if err != nil || len(whole) != 1 {
 		t.Fatal(err)
@@ -388,7 +430,7 @@ func TestNightOutputRefusesLossyTrim(t *testing.T) {
 	}
 	got, _ := trimAndAnalyze(t, raw, whole[0])
 	if !bytes.Equal(got, fightLines) {
-		t.Fatal("a cancelled zone exit entered the published range")
+		t.Fatal("the next run's zone-in entered the published range")
 	}
 	f := newFakeSite(t, raw, syntheticLog(t, false, false))
 	c := mergeConfig(t, f)
