@@ -28,6 +28,9 @@ const (
 	// No exit: idle in-instance lines run on past PullGapMs after the pull's
 	// last combat, and then the log ends.
 	idleThenEOF
+	// No exit: the same idle lines, then a repeated zone-in to the same
+	// instance (a loading screen inside it), and then the log ends.
+	idleThenSameZone
 	// No exit: the same idle lines, then another instance's zone-in.
 	idleThenOtherInstance
 	// No exit: another instance's zone-in 47 ms after the pull's last combat.
@@ -123,10 +126,13 @@ func lastLineLog(t *testing.T, ending runEnding) (raw, lastLine []byte, pullEnd 
 		case cancelledExitThenOtherInstance:
 			crypt(back + 1000)
 		}
-	case idleThenEOF, idleThenOtherInstance:
+	case idleThenEOF, idleThenSameZone, idleThenOtherInstance:
 		idle(lastCombat + c.PullGapMs/2)
 		lastLine = idle(lastCombat + 2*c.PullGapMs)
-		if ending == idleThenOtherInstance {
+		switch ending {
+		case idleThenSameZone:
+			lastLine = line(lastCombat+2*c.PullGapMs+500, "ZONE_CHANGE", "555", fixture.Text("Synthetic Hall"), "1")
+		case idleThenOtherInstance:
 			crypt(lastCombat + 2*c.PullGapMs + 1000)
 		}
 	case otherInstanceRightAfterPull:
@@ -260,21 +266,32 @@ func TestTrimCancelledExitKeepsRunToItsLastLine(t *testing.T) {
 
 // Shape (b): the log ends inside the raid, with idle in-instance lines more
 // than PullGapMs after the last pull's combat and no exit. Those lines closed
-// the pull in the source; the trimmed night keeps them.
+// the pull in the source; the trimmed night keeps them. A repeated zone-in to
+// the same instance is a line of the run too, and is kept when it is the last.
 func TestTrimIdleLinesAfterLastPullKeepRunToItsLastLine(t *testing.T) {
-	raw, lastLine, pullEnd := lastLineLog(t, idleThenEOF)
-	runs, err := Analyze(context.Background(), bytes.NewReader(raw), rules(t))
-	if err != nil || len(runs) != 1 {
-		t.Fatalf("fixture: runs=%d err=%v", len(runs), err)
+	for _, tc := range []struct {
+		name   string
+		ending runEnding
+	}{
+		{"idle", idleThenEOF},
+		{"same_zone", idleThenSameZone},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw, lastLine, pullEnd := lastLineLog(t, tc.ending)
+			runs, err := Analyze(context.Background(), bytes.NewReader(raw), rules(t))
+			if err != nil || len(runs) != 1 {
+				t.Fatalf("fixture: runs=%d err=%v", len(runs), err)
+			}
+			types, partial := nightPullFlags(t, runs[0].Night.Bytes)
+			if len(types) != 2 || types[1] != "pull" || partial[1] {
+				t.Fatalf("fixture: source's last pull must be a complete trash pull: %v %v", types, partial)
+			}
+			if !bytes.HasSuffix(raw, lastLine) || throughRunEnd(t, raw, pullEnd) != len(raw) {
+				t.Fatal("fixture: the log must end with the run's last line")
+			}
+			assertTrimEndsAtLastLine(t, raw, lastLine, runs[0])
+		})
 	}
-	types, partial := nightPullFlags(t, runs[0].Night.Bytes)
-	if len(types) != 2 || types[1] != "pull" || partial[1] {
-		t.Fatalf("fixture: source's last pull must be a complete trash pull: %v %v", types, partial)
-	}
-	if !bytes.HasSuffix(raw, lastLine) || throughRunEnd(t, raw, pullEnd) != len(raw) {
-		t.Fatal("fixture: the log must end with the run's idle line")
-	}
-	assertTrimEndsAtLastLine(t, raw, lastLine, runs[0])
 }
 
 // Shape (c): another instance's zone-in ends the run, no exit. The idle lines
