@@ -318,13 +318,13 @@ func aurasLimits(t *testing.T) map[string]int {
 	return out
 }
 
-// busyLoad adds, per player, 17 more buffs from aura events with 4 intervals
-// each (above the busiest private 10-player pull, 16.4 rows per player) and
-// 30 enemies with 10 debuffs of 4 intervals each.
-func busyLoad(f *model.Fight) {
+// busyLoad adds, per player, buffs more buffs from aura events with 4
+// intervals each (17 is above the busiest private 10-player pull, 16.4 rows
+// per player) and 30 enemies with 10 debuffs of 4 intervals each.
+func busyLoad(f *model.Fight, buffs int) {
 	at := func(ms int64) int64 { return f.StartMs + ms }
 	for _, p := range f.Players {
-		for b := range 17 {
+		for b := range buffs {
 			id := int64(5000000 + b)
 			for k := range 4 {
 				f.Events = append(f.Events,
@@ -346,60 +346,173 @@ func busyLoad(f *model.Fight) {
 	}
 }
 
+// fullSnapshotFight is the 40-player boss pull whose every snapshot lists
+// the whole embedded id set, with buffs event buffs per player and 30 enemies
+// when buffs > 0.
+func fullSnapshotFight(t *testing.T, buffs int) (browse.Night, model.Fight, map[int64]bool, []int64) {
+	t.Helper()
+	union, _, _ := pullIDs(t)
+	var ids []int64
+	for id := range union {
+		ids = append(ids, id)
+	}
+	night, f := pullFight(40, ids)
+	if buffs > 0 {
+		busyLoad(&f, buffs)
+	}
+	return night, f, union, ids
+}
+
+// pullCounts counts a written fight's rows: player rows of an event buff
+// (applications > 0), snapshot rows (an id-set buff open at the start with
+// no application), enemy rows, and intervals.
+type pullCounts struct{ eventRows, snapshotRows, enemyRows, rows, most, intervals int }
+
+func countPull(d pullDoc, value map[string]any, union map[int64]bool) pullCounts {
+	var c pullCounts
+	for _, p := range d.Players {
+		c.rows += len(p.Auras)
+		c.most = max(c.most, len(p.Auras))
+		for _, a := range p.Auras {
+			c.intervals += len(a.Intervals) / 2
+			switch {
+			case a.Applications > 0:
+				c.eventRows++
+			case union[int64(d.Spells[a.Spell][0].(float64))] && a.OpenAtStart:
+				c.snapshotRows++
+			}
+		}
+	}
+	if enemies, ok := value["enemies"].([]any); ok {
+		for _, e := range enemies {
+			for _, a := range e.(map[string]any)["auras"].([]any) {
+				c.enemyRows++
+				pairs, _ := a.(map[string]any)["intervals"].([]any)
+				c.intervals += len(pairs) / 2
+			}
+		}
+	}
+	return c
+}
+
 // A 40-player boss pull where every snapshot lists the whole id set stays
-// inside the site's count caps and the part byte caps with nothing clipped.
-// With a busy fight's event rows on top, every snapshot row still survives;
-// whether the pack is marked truncated is logged.
+// inside the site's count caps and the part byte caps with nothing clipped,
+// and so does the busy fight with 17 event buffs per player and 30 enemies
+// on top: every event row and every snapshot row is written, untruncated.
 func TestPullBuffsFortyPlayerFullSnapshotsFitCaps(t *testing.T) {
 	caps := aurasLimits(t)
-	union, _, _ := pullIDs(t)
 	for _, busy := range []bool{false, true} {
 		t.Run(fmt.Sprintf("busy=%v", busy), func(t *testing.T) {
-			var ids []int64
-			for id := range union {
-				ids = append(ids, id)
-			}
-			night, f := pullFight(40, ids)
+			buffs, enemyRows := 0, 0
 			if busy {
-				busyLoad(&f)
+				buffs, enemyRows = 17, 300
 			}
+			night, f, union, ids := fullSnapshotFight(t, buffs)
 			d, value := writePull(t, night, f)
-			rows, intervals, most, snapshot := 0, 0, 0, 0
-			for _, p := range d.Players {
-				rows += len(p.Auras)
-				most = max(most, len(p.Auras))
-				for _, a := range p.Auras {
-					intervals += len(a.Intervals) / 2
-					if union[int64(d.Spells[a.Spell][0].(float64))] && a.OpenAtStart {
-						snapshot++
-					}
-				}
-			}
-			enemyRows, enemyIntervals := 0, 0
-			if enemies, ok := value["enemies"].([]any); ok {
-				for _, e := range enemies {
-					for _, a := range e.(map[string]any)["auras"].([]any) {
-						enemyRows++
-						pairs, _ := a.(map[string]any)["intervals"].([]any)
-						enemyIntervals += len(pairs) / 2
-					}
-				}
-			}
+			c := countPull(d, value, union)
 			jsonBytes, gzipBytes, err := browse.EventPartSize(value)
 			if err != nil {
 				t.Fatal(err)
 			}
-			t.Logf("busy=%v: 40 players x %d ids: player rows %d + enemy rows %d = %d (totalAuras cap %d), most per player %d (cap %d), intervals %d (cap %d), spells %d (cap %d), JSON %d bytes (cap %d), gzip %d bytes (cap %d), truncated=%v",
-				busy, len(ids), rows, enemyRows, rows+enemyRows, caps["totalAuras"], most, caps["playerAuras"], intervals+enemyIntervals, caps["totalIntervals"], len(d.Spells), caps["spells"], jsonBytes, caps["jsonBytes"], gzipBytes, caps["gzipBytes"], d.Truncated)
-			if len(d.Players) != 40 || snapshot != 40*len(ids) {
-				t.Fatalf("%d snapshot rows for 40 x %d ids: some snapshot buff was not written or was clipped", snapshot, len(ids))
+			t.Logf("busy=%v: 40 players x %d ids: player rows %d (event %d, snapshot %d) + enemy rows %d = %d (totalAuras cap %d), most per player %d (cap %d), intervals %d (cap %d), spells %d (cap %d), JSON %d bytes (cap %d), gzip %d bytes (cap %d), truncated=%v",
+				busy, len(ids), c.rows, c.eventRows, c.snapshotRows, c.enemyRows, c.rows+c.enemyRows, caps["totalAuras"], c.most, caps["playerAuras"], c.intervals, caps["totalIntervals"], len(d.Spells), caps["spells"], jsonBytes, caps["jsonBytes"], gzipBytes, caps["gzipBytes"], d.Truncated)
+			if len(d.Players) != 40 || c.snapshotRows != 40*len(ids) || c.eventRows != 40*buffs || c.enemyRows != enemyRows || c.rows != c.eventRows+c.snapshotRows {
+				t.Fatalf("rows: event %d (want %d), snapshot %d (want %d), enemy %d (want %d), other %d", c.eventRows, 40*buffs, c.snapshotRows, 40*len(ids), c.enemyRows, enemyRows, c.rows-c.eventRows-c.snapshotRows)
 			}
-			if rows+enemyRows > caps["totalAuras"] || most > caps["playerAuras"] || intervals+enemyIntervals > caps["totalIntervals"] || len(d.Spells) > caps["spells"] || jsonBytes > caps["jsonBytes"] || gzipBytes > caps["gzipBytes"] {
+			if c.rows+c.enemyRows > caps["totalAuras"] || c.most > caps["playerAuras"] || c.intervals > caps["totalIntervals"] || len(d.Spells) > caps["spells"] || jsonBytes > caps["jsonBytes"] || gzipBytes > caps["gzipBytes"] {
 				t.Fatal("the written object exceeds a cap")
 			}
-			if !busy && d.Truncated {
-				t.Fatal("full snapshots alone were clipped")
+			if d.Truncated {
+				t.Fatal("an in-budget fight was clipped")
 			}
 		})
+	}
+}
+
+// pullRows resolves each written row to its owner and spell, with its
+// content, so a moved spell index is not a change and other content is.
+func pullRows(t *testing.T, value map[string]any) map[string]string {
+	t.Helper()
+	spells := value["spells"].([]any)
+	out := map[string]string{}
+	add := func(owner string, rows []any) {
+		for _, r := range rows {
+			row := map[string]any{}
+			for k, v := range r.(map[string]any) {
+				row[k] = v
+			}
+			s := spells[row["spell"].(int)].([]any)
+			delete(row, "spell")
+			b, err := result.Canonical(row)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out[fmt.Sprintf("%s/%v/%v", owner, s[0], s[2])] = string(b)
+		}
+	}
+	for _, p := range value["players"].([]any) {
+		g := p.(map[string]any)
+		add(fmt.Sprintf("p%d", g["player"]), g["auras"].([]any))
+	}
+	for _, e := range value["enemies"].([]any) {
+		g := e.(map[string]any)
+		add("e"+g["name"].(string), g["auras"].([]any))
+	}
+	return out
+}
+
+// TestRetentionExistingEventRowsSurvive is the reviewer's over-budget case:
+// the full-snapshot fight plus 11 short buffs per player (28 event buffs) at
+// the shipping caps. 1.9.5 read no snapshot buff here (the embedded lists
+// tick nothing), so its rows are the same fight's with the snapshots' aura
+// lists emptied: 1,120 player event rows and 300 enemy rows, untruncated.
+// All of them survive byte for byte; only snapshot rows are clipped, into
+// the room the 8,000-row cap leaves.
+func TestRetentionExistingEventRowsSurvive(t *testing.T) {
+	root, err := fs.Sub(embedded, "raid_rules")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lists, err := browse.LoadAuraConfig(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range append(lists.Consumables, lists.RaidBuffs...) {
+		if r.Ticked {
+			t.Fatalf("embedded row %d is ticked: 1.9.5 read its snapshot, so emptied snapshots are not 1.9.5's input", r.SpellID)
+		}
+	}
+	caps := aurasLimits(t)
+	night, f, union, ids := fullSnapshotFight(t, 28)
+	d, value := writePull(t, night, f)
+	bare := f
+	bare.Events = nil
+	for _, e := range f.Events {
+		if e.Kind == model.CombatantInfo {
+			info := *e.Info
+			info.Auras = nil
+			e.Info = &info
+		}
+		bare.Events = append(bare.Events, e)
+	}
+	bd, baseValue := writePull(t, night, bare)
+	c, b := countPull(d, value, union), countPull(bd, baseValue, union)
+	t.Logf("40 players x %d ids + 28 event buffs: 1.9.5 player event rows %d enemy rows %d truncated=%v; head player event rows %d enemy rows %d snapshot rows %d total %d (cap %d) truncated=%v",
+		len(ids), b.eventRows, b.enemyRows, bd.Truncated, c.eventRows, c.enemyRows, c.snapshotRows, c.rows+c.enemyRows, caps["totalAuras"], d.Truncated)
+	if b.eventRows != 1120 || b.enemyRows != 300 || b.snapshotRows != 0 || bd.Truncated {
+		t.Fatalf("fixture: 1.9.5 rows event %d enemy %d snapshot %d truncated=%v", b.eventRows, b.enemyRows, b.snapshotRows, bd.Truncated)
+	}
+	head, base := pullRows(t, value), pullRows(t, baseValue)
+	lost := 0
+	for key, row := range base {
+		if head[key] != row {
+			lost++
+		}
+	}
+	if lost > 0 || c.eventRows != 1120 || c.enemyRows != 300 {
+		t.Fatalf("%d of %d rows 1.9.5 keeps were lost or changed: player event rows %d/1120, enemy rows %d/300", lost, len(base), c.eventRows, c.enemyRows)
+	}
+	if c.snapshotRows != caps["totalAuras"]-1420 || c.rows+c.enemyRows != caps["totalAuras"] || !d.Truncated {
+		t.Fatalf("snapshot rows %d, total %d, truncated=%v; want the cap's room (%d) filled with snapshot rows and the fight truncated", c.snapshotRows, c.rows+c.enemyRows, d.Truncated, caps["totalAuras"]-1420)
 	}
 }

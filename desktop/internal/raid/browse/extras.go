@@ -29,10 +29,15 @@ type Extra interface {
 // Seq is 0..999; it need not be contiguous (retained first/last event chunks).
 // Value uses result.Canonical's types; it must carry kind, and any fightId/seq
 // fields it carries must agree with this descriptor. No path is supplied here.
+//
+// Lean, when not nil, is Value without the additions of this app version
+// that an earlier one did not write (the auras extra's snapshot-only rows),
+// in the same descriptor.
 type ExtraObject struct {
 	FightID string
 	Seq     int
 	Value   map[string]any
+	Lean    map[string]any
 }
 type ExtraDigest struct {
 	Kind    string  `json:"kind"`

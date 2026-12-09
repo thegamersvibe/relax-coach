@@ -441,6 +441,20 @@ else a neutral name for the items' category ("Food buff", "Elixir buff",
 across categories), so a shared Well Fed aura never names a food the player
 did not eat. Snapshot ids outside the set write
 nothing. The consumable and raid-buff cells still read the ticked rows only.
+
+Retention: the wider id set only ADDS rows. A ticked id's snapshot builds its
+row as in 1.9.5. Any other id-set buff a snapshot lists becomes a
+snapshot-only row: only for a member with no row of that spell from an aura
+event or a ticked snapshot (it never changes a row 1.9.5 writes), and only in
+the room the 1.9.5 object leaves. The writer first builds and clips the fight
+exactly as 1.9.5 did (every cap and the byte ceilings), then adds
+snapshot-only rows in a fixed order (uptime, applications, first interval,
+then night player order, spell id and kind), skipping any row that would go over
+playerAuras, totalAuras, spells, auraIntervals or totalIntervals or whose
+member was clipped, and halving them while the part is over the byte caps.
+A skipped row marks the fight `truncated`. The extra hands the 1.9.5 object
+on as `ExtraObject.Lean`.
+
 Consumable and raid-buff coverage need positive overlap with the combat window
 (`StartMs`..`EndMs`); a buff seen only in the retained tail stays in the
 timeline but is not fight evidence. Friendliness is decided once per unit
