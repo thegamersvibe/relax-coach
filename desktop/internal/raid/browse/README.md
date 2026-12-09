@@ -425,10 +425,17 @@ not a new limit on the night roster or base pack. Each enemy retains at most 2,0
 auras, and each aura at most 1,000 stored intervals. Old nullable interval detail
 remains readable; newly overfull interval lists retain useful spans instead.
 
-Aura evidence: a ticked consumable or raid buff listed in a fight member's
+Aura evidence: a buff of the pull id set listed in a fight member's
 `COMBATANT_INFO` pull snapshot is present from the snapshot's own timestamp on
 (open at start, logged stacks, no counted application), even with no later
-transition; a snapshot logged after `StartMs` starts there, not at 0.
+transition; a snapshot logged after `StartMs` starts there, not at 0. The id
+set is every row of the two browse lists, ticked or not, plus the aura ids of
+every catalogue item of the scoring rules (`Night.Catalogue`, from
+`Input.Config`: the hosted revision when loaded, else the embedded rules) that
+is neither retired nor a weapon buff, so flasks and food, which the lists do
+not carry, come from the catalogue. A row no event names takes the list's name,
+else the smallest catalogue item name. Snapshot ids outside the set write
+nothing. The consumable and raid-buff cells still read the ticked rows only.
 Consumable and raid-buff coverage need positive overlap with the combat window
 (`StartMs`..`EndMs`); a buff seen only in the retained tail stays in the
 timeline but is not fight evidence. Friendliness is decided once per unit

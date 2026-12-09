@@ -5,6 +5,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 )
 
@@ -161,6 +162,32 @@ func hostileNPC(flags uint32) bool {
 	return flags&unitTypeMask == unitTypeNPC && flags&unitControlMask == unitControlNPC && flags&unitReactionMask == unitReactionHostile
 }
 
+// pullBuffs is the pull-snapshot id set with the name a row uses when no
+// event names its spell: every row of the two browse lists, ticked or not
+// (the list's name), and the aura ids of every catalogue item of the scoring
+// rules that is neither retired nor a weapon buff (the smallest item name, so
+// foods sharing one Well Fed aura name it the same way in any order). The
+// rows are display only; the cells still read the ticked rows alone.
+func (w Auras) pullBuffs(catalogue []cfg.PrepItem) map[int64]string {
+	out := map[int64]string{}
+	for _, it := range catalogue {
+		if it.Retired || it.Category == "weapon" || !validText(it.Name) {
+			continue
+		}
+		for _, id := range it.AuraIDs {
+			if old, ok := out[id]; id > 0 && id <= maxSafe && (!ok || it.Name < old) {
+				out[id] = it.Name
+			}
+		}
+	}
+	for _, group := range [][]AuraSpell{w.consumables, w.raidBuffs} {
+		for _, r := range group {
+			out[r.SpellID] = r.Name
+		}
+	}
+	return out
+}
+
 func auraKind(k model.Kind) bool {
 	return k == model.AuraApplied || k == model.AuraRemoved || k == model.AuraRefresh || k == model.AuraDose || k == model.AuraBroken
 }
@@ -226,14 +253,9 @@ func (w Auras) fight(n Night, f model.Fight) (object, error) {
 		}
 		return tracks[id][key]
 	}
-	// A configured (ticked) buff listed in a member's COMBATANT_INFO pull
+	// A buff of the pull id set listed in a member's COMBATANT_INFO pull
 	// snapshot is present even when no later transition mentions it.
-	pullBuffs := map[int64]bool{}
-	for _, group := range [][]AuraSpell{w.consumables, w.raidBuffs} {
-		for _, r := range group {
-			pullBuffs[r.SpellID] = pullBuffs[r.SpellID] || r.Ticked
-		}
-	}
+	pullBuffs := w.pullBuffs(n.Catalogue)
 	// eligible is the one enemy-debuff predicate both passes share: a DEBUFF
 	// on a non-member Creature-/Vehicle- unit with no resolved or event owner.
 	// Only the per-unit decisions below stay outside it.
@@ -272,7 +294,7 @@ func (w Auras) fight(n Night, f model.Fight) (object, error) {
 		if e.Kind == model.CombatantInfo {
 			if members[e.Info.PlayerID] {
 				for _, a := range e.Info.Auras {
-					if pullBuffs[a.SpellID] && a.Stacks >= 0 && a.Stacks <= maxSafe {
+					if _, ok := pullBuffs[a.SpellID]; ok && a.Stacks >= 0 && a.Stacks <= maxSafe {
 						track(e.Info.PlayerID, auraKey{a.SpellID, "BUFF"}).snapshot(a.CasterID, e.TimeMs-f.StartMs, a.Stacks)
 					}
 				}
@@ -305,6 +327,14 @@ func (w Auras) fight(n Night, f model.Fight) (object, error) {
 				if _, ok := names[key]; !ok {
 					names[key] = r.Name
 				}
+			}
+		}
+	}
+	// A snapshot-only row (no event named its spell) takes the id set's name.
+	for _, byKey := range tracks {
+		for key := range byKey {
+			if _, ok := names[key]; !ok {
+				names[key] = pullBuffs[key.id]
 			}
 		}
 	}

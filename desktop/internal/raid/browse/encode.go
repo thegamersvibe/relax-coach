@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
@@ -148,7 +149,7 @@ func encode(in Input, bounds budgets, extras ...registeredExtra) (Pack, error) {
 	for i, f := range doc.Fights {
 		order[f.ID] = i + 1
 	}
-	night := Night{ID: doc.NightID, Revision: doc.ContentHash, Players: roster}
+	night := Night{ID: doc.NightID, Revision: doc.ContentHash, Players: roster, Catalogue: slices.Clone(in.Config.PrepRules.Catalogue)}
 	runs, wholeNight := beginExtras(night, extras)
 	out := Pack{Manifest: Manifest{FormatVersion: 2, Revision: doc.ContentHash, Fights: []FightDigest{}, Extras: []ExtraDigest{}}, Parts: []Part{{}}}
 	summaries := []any{}

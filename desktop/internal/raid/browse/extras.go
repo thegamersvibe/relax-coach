@@ -2,6 +2,7 @@ package browse
 
 import (
 	"fmt"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 	"log"
 	"reflect"
@@ -14,6 +15,11 @@ import (
 type Night struct {
 	ID, Revision string
 	Players      []model.Actor
+	// Catalogue is the consumables catalogue of the rules used for scoring
+	// (Input.Config.PrepRules.Catalogue: the hosted revision when loaded, else
+	// the embedded rules). The auras lane reads its aura ids to keep pull-
+	// snapshot buffs; it is display only and never feeds the score.
+	Catalogue []cfg.PrepItem
 }
 
 // Extra is implemented by the events, auras, positions and gear lanes. Write must

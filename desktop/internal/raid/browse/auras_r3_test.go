@@ -13,7 +13,7 @@ import (
 )
 
 // r3Config ticks one flask and one raid buff; 13 is a configured but unticked
-// candidate that a pull snapshot must not turn into a row.
+// candidate: a pull snapshot turns it into a row, but it fills no cell.
 func r3Config(t *testing.T) Auras {
 	t.Helper()
 	w, err := NewAuras(AuraConfig{Consumables: []AuraSpell{
@@ -64,7 +64,7 @@ func TestAurasPullSnapshotCountsConfiguredBuffs(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f.Events = []model.Event{
-				pull(p.ID, model.Aura{CasterID: p.ID, SpellID: 10, Stacks: 2}, model.Aura{CasterID: "Player-0-other", SpellID: 14, Stacks: 0}, model.Aura{CasterID: p.ID, SpellID: 13, Stacks: 1}),
+				pull(p.ID, model.Aura{CasterID: p.ID, SpellID: 10, Stacks: 2}, model.Aura{CasterID: "Player-0-other", SpellID: 14, Stacks: 0}, model.Aura{CasterID: p.ID, SpellID: 13, Stacks: 1}, model.Aura{CasterID: p.ID, SpellID: 16, Stacks: 1}),
 				pull(outsider.ID, model.Aura{CasterID: outsider.ID, SpellID: 14, Stacks: 1}),
 				end,
 			}
@@ -83,8 +83,13 @@ func TestAurasPullSnapshotCountsConfiguredBuffs(t *testing.T) {
 			if len(d.RaidBuffs) != 1 || d.RaidBuffs[0].Have != 1 || d.RaidBuffs[0].Of != 1 || len(d.RaidBuffs[0].Missing) != 0 {
 				t.Fatalf("pull raid buff coverage %+v; want 1/1", d.RaidBuffs)
 			}
-			if _, ok := r3Row(d, 13); ok {
-				t.Fatal("unticked snapshot aura produced a row")
+			// 13 is an unticked list row: it is in the pull id set and gets a
+			// row; 16 is in no list and gets none.
+			if row, ok := r3Row(d, 13); !ok || !row.OpenAtStart || row.Applications != 0 {
+				t.Fatalf("unticked list row in the snapshot: %+v ok=%v; want an open-at-start row", row, ok)
+			}
+			if _, ok := r3Row(d, 16); ok {
+				t.Fatal("snapshot aura outside the id set produced a row")
 			}
 		})
 	}
