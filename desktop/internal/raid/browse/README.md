@@ -453,7 +453,9 @@ then night player order, spell id and kind), skipping any row that would go over
 playerAuras, totalAuras, spells, auraIntervals or totalIntervals or whose
 member was clipped, and halving them while the part is over the byte caps.
 A skipped row marks the fight `truncated`. The extra hands the 1.9.5 object
-on as `ExtraObject.Lean`.
+to the pack as `ExtraObject.Lean`; the pack commits the full objects only
+when every extra the all-lean commit keeps still fits, so a bigger auras part
+never pushes out the gear, positions or events extra.
 
 Consumable and raid-buff coverage need positive overlap with the combat window
 (`StartMs`..`EndMs`); a buff seen only in the retained tail stays in the

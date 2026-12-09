@@ -32,7 +32,9 @@ type Extra interface {
 //
 // Lean, when not nil, is Value without the additions of this app version
 // that an earlier one did not write (the auras extra's snapshot-only rows),
-// in the same descriptor.
+// in the same descriptor. A pack commits a lane's lean objects instead
+// whenever its full objects would leave out a lane the lean ones leave room
+// for, so those additions never cost an extra the earlier version kept.
 type ExtraObject struct {
 	FightID string
 	Seq     int
@@ -158,12 +160,20 @@ type extraRun struct {
 	prepared []preparedExtra
 	gzip     int
 	err      error
+	// leaner: some object carried a Lean value. prepared then holds both
+	// forms; part (and gzip, err) are the lean form's, which the earlier
+	// version wrote, and full the Value's. fullOver: the full form broke a
+	// limit the lean form keeps, so only the lean form can be committed.
+	leaner, fullOver bool
+	fullGzip         int
 }
 type preparedExtra struct {
-	fightID string
-	seq     int
-	part    Part
-	digest  Digest
+	fightID    string
+	seq        int
+	part       Part
+	digest     Digest
+	full       Part // equal to part unless the object carried a Lean value
+	fullDigest Digest
 }
 
 func beginExtras(night Night, extras []registeredExtra) (runs []*extraRun, wholeNight bool) {
@@ -200,7 +210,10 @@ func (run *extraRun) fail(err error) {
 
 // prepare applies appendExtra's per-object contract checks and serialization.
 // Refusals that can only grow (object count, one part's size, the lane's own
-// gzip total) fail early; each would refuse the lane at commit anyway.
+// gzip total) fail early; each would refuse the lane at commit anyway. For an
+// object with a Lean value both forms are checked and serialized: the lean
+// form decides the lane exactly as the earlier version's object did, and a
+// full form over a limit only marks the lane fullOver.
 func (run *extraRun) prepare(objects []ExtraObject, doc document, order map[string]int, bounds budgets) {
 	if run.err != nil {
 		return
@@ -208,52 +221,85 @@ func (run *extraRun) prepare(objects []ExtraObject, doc document, order map[stri
 	for _, x := range objects {
 		_, known := order[x.FightID]
 		key := fmt.Sprintf("%s/%d", x.FightID, x.Seq)
-		if !known || x.Seq < 0 || x.Seq > 999 || run.seen[key] || x.Value["kind"] != run.kind {
+		if !known || x.Seq < 0 || x.Seq > 999 || run.seen[key] || x.Value["kind"] != run.kind || (x.Lean != nil && x.Lean["kind"] != run.kind) {
 			run.fail(fmt.Errorf("browse: invalid extra descriptor"))
 			return
 		}
 		run.seen[key] = true
-		if id, ok := x.Value["fightId"]; ok && id != x.FightID && !(id == nil && x.FightID == "") {
-			run.fail(ErrBinding)
+		value, err := extraEnvelope(x.Value, x)
+		if err != nil {
+			run.fail(err)
 			return
 		}
-		if seq, ok := x.Value["seq"]; ok {
-			n, integer := wireInteger(seq)
-			if !integer || n != int64(x.Seq) {
-				run.fail(ErrBinding)
+		lean := value
+		if x.Lean != nil {
+			if lean, err = extraEnvelope(x.Lean, x); err != nil {
+				run.fail(err)
 				return
 			}
-			// Normalize only the envelope field, without mutating the writer's
-			// map or expanding result.Canonical's supported payload types.
-			value := make(object, len(x.Value))
-			for k, v := range x.Value {
-				value[k] = v
-			}
-			value["seq"] = n
-			x.Value = value
 		}
 		target := x.FightID
 		if target == "" {
 			target = "night"
 		}
-		part, digest, err := makePart(doc, fmt.Sprintf("x/%s/%s/%03d.json.gz", run.kind, target, x.Seq), x.Value)
+		name := fmt.Sprintf("x/%s/%s/%03d.json.gz", run.kind, target, x.Seq)
+		part, digest, err := makePart(doc, name, lean)
 		if err != nil {
 			run.fail(err)
 			return
 		}
+		full, fullDigest := part, digest
+		if x.Lean != nil {
+			run.leaner = true
+			if full, fullDigest, err = makePart(doc, name, value); err != nil {
+				run.fullOver = true
+			}
+		}
 		run.gzip += len(part.Gzip)
+		run.fullGzip += len(full.Gzip)
 		if len(run.prepared) >= bounds.MaxExtras || len(run.prepared) >= bounds.MaxObjects || len(part.JSON) > bounds.ExtraJSONBytes || len(part.Gzip) > bounds.SliceBytes || run.gzip > bounds.Format2Bytes {
 			run.fail(ErrLimit)
 			return
 		}
-		run.prepared = append(run.prepared, preparedExtra{x.FightID, x.Seq, part, digest})
+		if len(full.JSON) > bounds.ExtraJSONBytes || len(full.Gzip) > bounds.SliceBytes || run.fullGzip > bounds.Format2Bytes {
+			run.fullOver = true
+		}
+		run.prepared = append(run.prepared, preparedExtra{x.FightID, x.Seq, part, digest, full, fullDigest})
 	}
 }
 
-// appendExtras finishes each lane in kind order and commits it as one optional
-// transaction on a candidate copy. On failure the candidate, including any
-// already-built prefix, is discarded: base and other-lane bytes stay unchanged,
-// and no payload or error text is logged.
+// extraEnvelope checks a value's fightId and seq fields against its
+// descriptor and returns it with seq normalized to the descriptor's integer.
+func extraEnvelope(v map[string]any, x ExtraObject) (map[string]any, error) {
+	if id, ok := v["fightId"]; ok && id != x.FightID && !(id == nil && x.FightID == "") {
+		return nil, ErrBinding
+	}
+	if seq, ok := v["seq"]; ok {
+		n, integer := wireInteger(seq)
+		if !integer || n != int64(x.Seq) {
+			return nil, ErrBinding
+		}
+		// Normalize only the envelope field, without mutating the writer's
+		// map or expanding result.Canonical's supported payload types.
+		value := make(object, len(v))
+		for k, f := range v {
+			value[k] = f
+		}
+		value["seq"] = n
+		return value, nil
+	}
+	return v, nil
+}
+
+// appendExtras finishes each lane, then commits the lanes in kind order, each
+// as one optional transaction on a candidate copy. On failure the candidate,
+// including any already-built prefix, is discarded: base and other-lane bytes
+// stay unchanged, and no payload or error text is logged.
+//
+// The pack the earlier version wrote is the commit of every lane's lean form.
+// A lane with a Lean value is committed in its full form only when that
+// still commits every lane the all-lean commit keeps; otherwise its lean
+// form is, so the additions never cost an extra the earlier version kept.
 func appendExtras(out *Pack, doc document, order map[string]int, night Night, runs []*extraRun, fights func() []model.Fight, bounds budgets) {
 	for _, run := range runs {
 		if run.err == nil {
@@ -269,19 +315,51 @@ func appendExtras(out *Pack, doc document, order map[string]int, night Night, ru
 			}
 			run.prepare(objects, doc, order, bounds)
 		}
-		candidate := *out
-		candidate.Parts = append([]Part(nil), out.Parts...)
-		candidate.Manifest.Extras = append([]ExtraDigest{}, out.Manifest.Extras...)
-		if run.err != nil || commitExtra(&candidate, order, run, bounds) != nil {
-			// One fixed wording for Write errors and contract refusals alike.
-			log.Printf("browse: %s extra omitted after writer failure", run.kind)
+	}
+	full := make([]bool, len(runs))
+	pack, kept := commitExtras(*out, order, runs, full, bounds)
+	for i, run := range runs {
+		if !run.leaner || run.fullOver || run.err != nil {
 			continue
 		}
-		*out = candidate
+		full[i] = true
+		p, k := commitExtras(*out, order, runs, full, bounds)
+		covers := true
+		for j := range runs {
+			covers = covers && (k[j] || !kept[j])
+		}
+		if !covers {
+			full[i] = false
+			continue
+		}
+		pack, kept = p, k
 	}
+	for i, run := range runs {
+		if !kept[i] {
+			// One fixed wording for Write errors and contract refusals alike.
+			log.Printf("browse: %s extra omitted after writer failure", run.kind)
+		}
+	}
+	*out = pack
 }
 
-func commitExtra(out *Pack, order map[string]int, run *extraRun, bounds budgets) error {
+// commitExtras commits the lanes in kind order on a copy of out, each in its
+// full form where full says so, else its lean form, and reports which were kept.
+func commitExtras(out Pack, order map[string]int, runs []*extraRun, full []bool, bounds budgets) (Pack, []bool) {
+	kept := make([]bool, len(runs))
+	for i, run := range runs {
+		candidate := out
+		candidate.Parts = append([]Part(nil), out.Parts...)
+		candidate.Manifest.Extras = append([]ExtraDigest{}, out.Manifest.Extras...)
+		if run.err != nil || commitExtra(&candidate, order, run, full[i], bounds) != nil {
+			continue
+		}
+		out, kept[i] = candidate, true
+	}
+	return out, kept
+}
+
+func commitExtra(out *Pack, order map[string]int, run *extraRun, full bool, bounds budgets) error {
 	objects := run.prepared
 	if len(out.Manifest.Extras)+len(objects) > bounds.MaxExtras || len(out.Parts)+len(objects) > bounds.MaxObjects {
 		return ErrLimit
@@ -294,7 +372,11 @@ func commitExtra(out *Pack, order map[string]int, run *extraRun, bounds budgets)
 		return a.seq < b.seq
 	})
 	for _, x := range objects {
-		if out.Manifest.TotalBytes+len(x.part.Gzip) > bounds.Format2Bytes {
+		part, digest := x.part, x.digest
+		if full {
+			part, digest = x.full, x.fullDigest
+		}
+		if out.Manifest.TotalBytes+len(part.Gzip) > bounds.Format2Bytes {
 			return ErrLimit
 		}
 		var id *string
@@ -302,10 +384,9 @@ func commitExtra(out *Pack, order map[string]int, run *extraRun, bounds budgets)
 			copyID := x.fightID
 			id = &copyID
 		}
-		part := x.part
 		part.Number = len(out.Parts)
 		out.Parts = append(out.Parts, part)
-		out.Manifest.Extras = append(out.Manifest.Extras, ExtraDigest{Kind: run.kind, FightID: id, Seq: x.seq, Digest: x.digest})
+		out.Manifest.Extras = append(out.Manifest.Extras, ExtraDigest{Kind: run.kind, FightID: id, Seq: x.seq, Digest: digest})
 		out.Manifest.TotalBytes += len(part.Gzip)
 	}
 	return nil
