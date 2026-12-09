@@ -1,9 +1,12 @@
 package browse
 
 import (
+	"errors"
 	"fmt"
 	"reflect"
 	"testing"
+
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 )
 
 // pullRankBase is a 1.9.5 object for two members with no rows and spells
@@ -141,5 +144,48 @@ func TestAurasPullRowsByteCapKeepsBetterHalf(t *testing.T) {
 				t.Errorf("gzip=%v keep=%d: part %d/%d bytes over caps %d/%d (%v)", gzip, keep, len(part.JSON), len(part.Gzip), rawCap, gzipCap, err)
 			}
 		}
+	}
+}
+
+// If the full form cannot be built, the fight keeps the lean form (what
+// 1.9.5 wrote) instead of losing the auras extra: the pack commits exactly
+// the pack of the lean object alone.
+func TestAurasPullFullFormFailureKeepsLean(t *testing.T) {
+	in := sample(t)
+	f := &in.Result.Fights[0]
+	p := f.Players[0]
+	f.Events = append([]model.Event{pullSnapshot(p.ID, f.StartMs, 10, 13, 20, 21)}, f.Events...)
+	w := r3Config(t, pullCatalogue()...)
+	var captured []ExtraObject
+	capture := registeredExtra{"auras", extraFunc{kind: "auras", write: func(n Night, fs []model.Fight) ([]ExtraObject, error) {
+		out, err := w.Write(n, fs)
+		captured = out
+		return out, err
+	}}}
+	full, err := encode(in, limits, capture)
+	if err != nil || len(captured) != 1 || captured[0].Lean == nil || !reflect.DeepEqual(keptKinds(full), []string{"auras"}) {
+		t.Fatalf("fixture: kept %v, objects %d, %v; want one auras object with a lean form", keptKinds(full), len(captured), err)
+	}
+	lean := ExtraObject{FightID: captured[0].FightID, Seq: captured[0].Seq, Value: captured[0].Lean}
+	want, err := encode(in, limits, registeredExtra{"auras", extension("auras", lean)})
+	if err != nil || !reflect.DeepEqual(keptKinds(want), []string{"auras"}) {
+		t.Fatalf("fixture: lean alone kept %v, %v", keptKinds(want), err)
+	}
+	if reflect.DeepEqual(full, want) {
+		t.Fatal("fixture: the full form equals the lean form")
+	}
+	saved := addPull
+	t.Cleanup(func() { addPull = saved })
+	addPull = func(object, []pullRow, int, int) (object, error) {
+		return nil, errors.New("synthetic full-form failure")
+	}
+	captured = nil
+	logs := captureRoomLogs(t)
+	got, err := encode(in, limits, capture)
+	if err != nil || len(captured) != 1 || captured[0].Lean != nil || !reflect.DeepEqual(captured[0].Value, lean.Value) {
+		t.Fatalf("full form failed: objects %+v, %v; want the lean value alone", captured, err)
+	}
+	if !reflect.DeepEqual(got, want) || logs.Len() != 0 {
+		t.Fatalf("full form failed: kept %v, equal to the lean pack %v, log %q", keptKinds(got), reflect.DeepEqual(got, want), logs.String())
 	}
 }

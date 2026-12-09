@@ -406,17 +406,26 @@ func (w Auras) fight(n Night, f model.Fight) (v, lean object, err error) {
 			pull = append(pull, pullRow{player: i, key: key, name: name, row: a.finish(span, 0)})
 		}
 	}
-	full, err := addPullRows(value, pull, limits.ExtraJSONBytes, limits.SliceBytes)
-	if err != nil {
-		return nil, nil, err
+	valid := func(v object) error {
+		return validateAuraCounts(v["spells"].([]any), v["players"].([]any), v["enemies"].([]any), v["consumables"].([]any), v["raidBuffs"].([]any))
 	}
-	for _, v := range []object{value, full} {
-		if err := validateAuraCounts(v["spells"].([]any), v["players"].([]any), v["enemies"].([]any), v["consumables"].([]any), v["raidBuffs"].([]any)); err != nil {
-			return nil, nil, err
-		}
+	if err := valid(value); err != nil {
+		return nil, nil, err
 	}
 	if len(pull) == 0 {
 		return value, nil, nil
 	}
+	// The full form only adds to value: if it cannot be built, the fight
+	// keeps value alone, exactly what 1.9.5 wrote, instead of losing it.
+	full, err := addPull(value, pull, limits.ExtraJSONBytes, limits.SliceBytes)
+	if err == nil {
+		err = valid(full)
+	}
+	if err != nil {
+		return value, nil, nil
+	}
 	return full, value, nil
 }
+
+// addPull is addPullRows; a test replaces it to fail the full form.
+var addPull = addPullRows
