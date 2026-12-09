@@ -9,6 +9,8 @@ import (
 	"io/fs"
 	"slices"
 	"sort"
+
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 )
 
 // AuraSpell is a candidate, not an enabled requirement. Only explicit ticks
@@ -20,7 +22,15 @@ type AuraSpell struct {
 	Evidence string `json:"evidence"`
 	Ticked   bool   `json:"ticked"`
 }
-type AuraConfig struct{ Consumables, RaidBuffs []AuraSpell }
+type AuraConfig struct {
+	Consumables, RaidBuffs []AuraSpell
+	// Catalogue is the consumables catalogue whose aura ids join the pull-
+	// snapshot id set. The app gives it the EMBEDDED prep rules' catalogue
+	// (raidrules.Auras), never the hosted revision used for scoring, so one
+	// app version writes the same rows for the same night on every PC.
+	// LoadAuraConfig leaves it empty.
+	Catalogue []cfg.PrepItem
+}
 
 //go:embed auras-policy.json
 var auraPolicyBytes []byte
@@ -68,7 +78,72 @@ func NewAuras(c AuraConfig) (Auras, error) {
 			out.raidBuffs = copyRows
 		}
 	}
+	out.pull = out.pullBuffs(c.Catalogue)
 	return out, nil
+}
+
+// sharedBuffNames name a snapshot-only row whose aura several catalogue items
+// with different names share: the log cannot tell which one the player used.
+var sharedBuffNames = map[string]string{
+	"flask": "Flask buff", "elixir": "Elixir buff", "food": "Food buff",
+	"potion": "Potion buff", "scroll": "Scroll buff", "other": "Other buff",
+}
+
+// sharedBuffName is the neutral name for items of one category, or
+// "Consumable buff" when they span categories or the category has none.
+func sharedBuffName(category string, mixed bool) string {
+	if name, ok := sharedBuffNames[category]; ok && !mixed {
+		return name
+	}
+	return "Consumable buff"
+}
+
+// pullBuffs is the pull-snapshot id set with the name a row uses when no
+// event names its spell: every row of the two browse lists, ticked or not
+// (the list's name), and the aura ids of every item of the given catalogue
+// (the embedded rules' in the app) that is neither retired nor a weapon buff:
+// the item's name when every item listing the aura has one name, else a
+// neutral category name (sharedBuffName), so foods sharing one Well Fed aura
+// never name a food the player did not eat, in any catalogue order. A list
+// row's name wins over the catalogue's. The rows are display only; the cells still read the ticked rows alone. The
+// catalogue loader already refuses a blank or overlong item name; an item
+// whose name the wire cannot carry is skipped, never a failed lane.
+func (w Auras) pullBuffs(catalogue []cfg.PrepItem) map[int64]string {
+	type naming struct {
+		name, category string
+		names, mixed   bool
+	}
+	seen := map[int64]*naming{}
+	for _, it := range catalogue {
+		if it.Retired || it.Category == "weapon" || !validText(it.Name) {
+			continue
+		}
+		for _, id := range it.AuraIDs {
+			if id <= 0 || id > maxSafe {
+				continue
+			}
+			n := seen[id]
+			if n == nil {
+				seen[id] = &naming{name: it.Name, category: it.Category}
+				continue
+			}
+			n.names = n.names || n.name != it.Name
+			n.mixed = n.mixed || n.category != it.Category
+		}
+	}
+	out := map[int64]string{}
+	for id, n := range seen {
+		out[id] = n.name
+		if n.names {
+			out[id] = sharedBuffName(n.category, n.mixed)
+		}
+	}
+	for _, group := range [][]AuraSpell{w.consumables, w.raidBuffs} {
+		for _, r := range group {
+			out[r.SpellID] = r.Name
+		}
+	}
+	return out
 }
 
 // LoadAuraConfig reads just the two display-only files at the supplied rules

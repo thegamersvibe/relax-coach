@@ -8,10 +8,13 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 )
 
-// Auras is the read-only Buffs extra writer. Its zero value has no configured
-// consumables or raid buffs. Register it on the caller-owned browse.Registry.
-// This projection never supplies evidence to the score engine.
-type Auras struct{ consumables, raidBuffs []AuraSpell }
+// Auras is the read-only Buffs extra writer; its zero value has no lists and
+// no pull id set (pull, with each id's fallback name, is fixed by NewAuras).
+// Register it on the caller-owned browse.Registry; it never feeds the score.
+type Auras struct {
+	consumables, raidBuffs []AuraSpell
+	pull                   map[int64]string
+}
 
 func (Auras) Kind() string { return "auras" }
 func (w Auras) Write(night Night, fights []model.Fight) ([]ExtraObject, error) {
@@ -27,11 +30,11 @@ type auraStream struct {
 }
 
 func (s auraStream) Fight(f model.Fight) ([]ExtraObject, error) {
-	v, err := s.w.fight(s.night, f)
+	v, lean, err := s.w.fight(s.night, f)
 	if err != nil {
 		return nil, err
 	}
-	return []ExtraObject{{FightID: f.ID, Seq: 0, Value: v}}, nil
+	return []ExtraObject{{FightID: f.ID, Seq: 0, Value: v, Lean: lean}}, nil
 }
 func (auraStream) Finish() ([]ExtraObject, error) { return nil, nil }
 
@@ -164,24 +167,27 @@ func hostileNPC(flags uint32) bool {
 func auraKind(k model.Kind) bool {
 	return k == model.AuraApplied || k == model.AuraRemoved || k == model.AuraRefresh || k == model.AuraDose || k == model.AuraBroken
 }
-func (w Auras) fight(n Night, f model.Fight) (object, error) {
+
+// fight writes one fight's object. lean, when not nil, is the object without
+// its snapshot-only rows (pullRow): exactly what 1.9.5 wrote for the fight.
+func (w Auras) fight(n Night, f model.Fight) (v, lean object, err error) {
 	if !fightIDPattern.MatchString(f.ID) || f.StartMs < -maxSafe || f.EndMs > maxSafe || f.EndMs < f.StartMs {
-		return nil, fmt.Errorf("auras: invalid fight bounds")
+		return nil, nil, fmt.Errorf("auras: invalid fight bounds")
 	}
 	index := map[string]int{}
 	for i, p := range n.Players {
 		if p.ID == "" {
-			return nil, fmt.Errorf("auras: missing player identity")
+			return nil, nil, fmt.Errorf("auras: missing player identity")
 		}
 		if _, ok := index[p.ID]; ok {
-			return nil, fmt.Errorf("auras: duplicate player")
+			return nil, nil, fmt.Errorf("auras: duplicate player")
 		}
 		index[p.ID] = i
 	}
 	members := map[string]bool{}
 	for _, p := range f.Players {
 		if _, ok := index[p.ID]; !ok || members[p.ID] {
-			return nil, fmt.Errorf("auras: invalid fight roster")
+			return nil, nil, fmt.Errorf("auras: invalid fight roster")
 		}
 		members[p.ID] = true
 	}
@@ -190,7 +196,7 @@ func (w Auras) fight(n Night, f model.Fight) (object, error) {
 	var duration any
 	if f.DurationMs.Present {
 		if f.DurationMs.V < 0 || f.DurationMs.V > maxSafe {
-			return nil, fmt.Errorf("auras: invalid duration")
+			return nil, nil, fmt.Errorf("auras: invalid duration")
 		}
 		duration = f.DurationMs.V
 	}
@@ -198,7 +204,7 @@ func (w Auras) fight(n Night, f model.Fight) (object, error) {
 	events := []model.Event{}
 	for _, e := range f.Events {
 		if e.TimeMs < -maxSafe || e.TimeMs > maxSafe || e.TimeMs-f.StartMs > maxSafe {
-			return nil, fmt.Errorf("auras: invalid event clock")
+			return nil, nil, fmt.Errorf("auras: invalid event clock")
 		}
 		span = max(span, e.TimeMs-f.StartMs)
 		pull := e.Kind == model.CombatantInfo && e.Info != nil
@@ -207,7 +213,7 @@ func (w Auras) fight(n Night, f model.Fight) (object, error) {
 		}
 	}
 	if f.DurationMs.Present && span-f.DurationMs.V > limits.MaxTailMs {
-		return nil, fmt.Errorf("auras: fight span exceeds tail limit")
+		return nil, nil, fmt.Errorf("auras: fight span exceeds tail limit")
 	}
 	sort.SliceStable(events, func(i, j int) bool { return events[i].TimeMs < events[j].TimeMs })
 	unowned := map[string]bool{}
@@ -226,14 +232,19 @@ func (w Auras) fight(n Night, f model.Fight) (object, error) {
 		}
 		return tracks[id][key]
 	}
-	// A configured (ticked) buff listed in a member's COMBATANT_INFO pull
-	// snapshot is present even when no later transition mentions it.
-	pullBuffs := map[int64]bool{}
+	// A ticked buff listed in a member's COMBATANT_INFO pull snapshot is
+	// present even when no later transition mentions it (as in 1.9.5).
+	ticked := map[int64]bool{}
 	for _, group := range [][]AuraSpell{w.consumables, w.raidBuffs} {
 		for _, r := range group {
-			pullBuffs[r.SpellID] = pullBuffs[r.SpellID] || r.Ticked
+			ticked[r.SpellID] = ticked[r.SpellID] || r.Ticked
 		}
 	}
+	// Any other buff of the pull id set the snapshot lists is tracked apart:
+	// it becomes a snapshot-only row (pullRow) only where no event or ticked
+	// snapshot wrote that member's row, and only in the room left by the
+	// rows 1.9.5 writes. It never changes a row 1.9.5 writes.
+	pulled := map[string]map[auraKey]*auraTrack{}
 	// eligible is the one enemy-debuff predicate both passes share: a DEBUFF
 	// on a non-member Creature-/Vehicle- unit with no resolved or event owner.
 	// Only the per-unit decisions below stay outside it.
@@ -272,8 +283,20 @@ func (w Auras) fight(n Night, f model.Fight) (object, error) {
 		if e.Kind == model.CombatantInfo {
 			if members[e.Info.PlayerID] {
 				for _, a := range e.Info.Auras {
-					if pullBuffs[a.SpellID] && a.Stacks >= 0 && a.Stacks <= maxSafe {
-						track(e.Info.PlayerID, auraKey{a.SpellID, "BUFF"}).snapshot(a.CasterID, e.TimeMs-f.StartMs, a.Stacks)
+					if a.Stacks < 0 || a.Stacks > maxSafe {
+						continue
+					}
+					key := auraKey{a.SpellID, "BUFF"}
+					if ticked[a.SpellID] {
+						track(e.Info.PlayerID, key).snapshot(a.CasterID, e.TimeMs-f.StartMs, a.Stacks)
+					} else if _, ok := w.pull[a.SpellID]; ok {
+						if pulled[e.Info.PlayerID] == nil {
+							pulled[e.Info.PlayerID] = map[auraKey]*auraTrack{}
+						}
+						if pulled[e.Info.PlayerID][key] == nil {
+							pulled[e.Info.PlayerID][key] = &auraTrack{}
+						}
+						pulled[e.Info.PlayerID][key].snapshot(a.CasterID, e.TimeMs-f.StartMs, a.Stacks)
 					}
 				}
 			}
@@ -284,11 +307,11 @@ func (w Auras) fight(n Night, f model.Fight) (object, error) {
 			continue
 		}
 		if e.SpellID <= 0 || e.SpellID > maxSafe || !validText(e.SpellName) || (e.AuraType != "BUFF" && e.AuraType != "DEBUFF") || (e.Amount.Present && (e.Amount.V < 0 || e.Amount.V > maxSafe)) {
-			return nil, fmt.Errorf("auras: invalid aura metadata")
+			return nil, nil, fmt.Errorf("auras: invalid aura metadata")
 		}
 		if enemy {
 			if !validText(e.Dst.Name) {
-				return nil, fmt.Errorf("auras: invalid enemy name")
+				return nil, nil, fmt.Errorf("auras: invalid enemy name")
 			}
 			enemies[e.Dst.ID] = e.Dst.Name
 		}
@@ -366,10 +389,43 @@ func (w Auras) fight(n Night, f model.Fight) (object, error) {
 	value := object{"kind": "auras", "fightId": f.ID, "durationMs": duration, "spanMs": span, "spells": spells, "players": players, "enemies": enemyRows, "consumables": consumables, "raidBuffs": raidBuffs}
 	clipAuras(value)
 	if err := fitAuraBytes(value, limits.ExtraJSONBytes, limits.SliceBytes); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if err := validateAuraCounts(value["spells"].([]any), value["players"].([]any), value["enemies"].([]any), value["consumables"].([]any), value["raidBuffs"].([]any)); err != nil {
-		return nil, err
+	// value is now 1.9.5's object for the fight. The snapshot-only rows join
+	// it only in the room it leaves (addPullRows).
+	pull := []pullRow{}
+	for i, p := range n.Players {
+		for key, a := range pulled[p.ID] {
+			if !members[p.ID] || tracks[p.ID][key] != nil {
+				continue
+			}
+			name, ok := names[key]
+			if !ok {
+				name = w.pull[key.id]
+			}
+			pull = append(pull, pullRow{player: i, key: key, name: name, row: a.finish(span, 0)})
+		}
 	}
-	return value, nil
+	valid := func(v object) error {
+		return validateAuraCounts(v["spells"].([]any), v["players"].([]any), v["enemies"].([]any), v["consumables"].([]any), v["raidBuffs"].([]any))
+	}
+	if err := valid(value); err != nil {
+		return nil, nil, err
+	}
+	if len(pull) == 0 {
+		return value, nil, nil
+	}
+	// The full form only adds to value: if it cannot be built, the fight
+	// keeps value alone, exactly what 1.9.5 wrote, instead of losing it.
+	full, err := addPull(value, pull, limits.ExtraJSONBytes, limits.SliceBytes)
+	if err == nil {
+		err = valid(full)
+	}
+	if err != nil {
+		return value, nil, nil
+	}
+	return full, value, nil
 }
+
+// addPull is addPullRows; a test replaces it to fail the full form.
+var addPull = addPullRows
