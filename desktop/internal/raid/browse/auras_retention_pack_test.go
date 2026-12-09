@@ -125,3 +125,46 @@ func TestRetentionCommittedExtrasAtEveryRoom(t *testing.T) {
 		}
 	}
 }
+
+// leanLane is an extra of kind whose one object's full form carries n bytes
+// of noise and whose Lean form carries none.
+func leanLane(kind string, n int, lean map[string]any) registeredExtra {
+	return registeredExtra{kind, extension(kind, ExtraObject{Value: object{"kind": kind, "data": roomNoise(7, n)}, Lean: lean})}
+}
+
+// A full form over a per-part limit the lean form keeps is never committed:
+// the lane commits its lean form, as the earlier version did. A Lean value of
+// another kind is a contract refusal like a wrong Value kind.
+func TestRetentionLeanFormRules(t *testing.T) {
+	in := sample(t)
+	base, err := encode(in, limits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	largest := 0
+	for _, p := range base.Parts {
+		largest = max(largest, len(p.Gzip), len(p.JSON))
+	}
+	lean := object{"kind": "auras", "data": "lean"}
+	leanPart, _, err := makePart(document{}, "", lean)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bounds := limits
+	bounds.SliceBytes = max(largest, len(leanPart.Gzip)) + 64
+	x := leanLane("auras", 4*bounds.SliceBytes, lean)
+	want, err := encode(in, bounds, registeredExtra{"auras", extension("auras", ExtraObject{Value: lean})})
+	if err != nil || !reflect.DeepEqual(keptKinds(want), []string{"auras"}) {
+		t.Fatalf("fixture: lean alone kept %v, %v", keptKinds(want), err)
+	}
+	logs := captureRoomLogs(t)
+	got, err := encode(in, bounds, x)
+	if err != nil || !reflect.DeepEqual(got, want) || logs.Len() != 0 {
+		t.Fatalf("a full form over the part limit: kept %v, equal to the lean pack %v, log %q, %v", keptKinds(got), reflect.DeepEqual(got, want), logs.String(), err)
+	}
+	wrong := leanLane("auras", 10, object{"kind": "gear"})
+	got, err = encode(in, limits, wrong)
+	if err != nil || len(got.Manifest.Extras) != 0 || logs.String() != omittedLine("auras") {
+		t.Fatalf("a Lean value of another kind: kept %v, log %q, %v", keptKinds(got), logs.String(), err)
+	}
+}

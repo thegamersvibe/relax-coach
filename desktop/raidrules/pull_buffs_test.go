@@ -318,10 +318,13 @@ func aurasLimits(t *testing.T) map[string]int {
 	return out
 }
 
-// busyLoad adds, per player, buffs more buffs from aura events with 4
-// intervals each (17 is above the busiest private 10-player pull, 16.4 rows
-// per player) and 30 enemies with 10 debuffs of 4 intervals each.
-func busyLoad(f *model.Fight, buffs int) {
+// busyLoad adds, per player, 17 more buffs from aura events with 4 intervals
+// each (above the busiest private 10-player pull, 16.4 rows per player) and
+// 30 enemies with 10 debuffs of 4 intervals each.
+func busyLoad(f *model.Fight) { busyLoadBuffs(f, 17) }
+
+// busyLoadBuffs is busyLoad with buffs event buffs per player.
+func busyLoadBuffs(f *model.Fight, buffs int) {
 	at := func(ms int64) int64 { return f.StartMs + ms }
 	for _, p := range f.Players {
 		for b := range buffs {
@@ -358,7 +361,7 @@ func fullSnapshotFight(t *testing.T, buffs int) (browse.Night, model.Fight, map[
 	}
 	night, f := pullFight(40, ids)
 	if buffs > 0 {
-		busyLoad(&f, buffs)
+		busyLoadBuffs(&f, buffs)
 	}
 	return night, f, union, ids
 }
