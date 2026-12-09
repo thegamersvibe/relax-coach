@@ -21,7 +21,7 @@ import (
 
 type Analysis struct {
 	spans                              []fightSpan
-	offset, length                     int64 // previous run's end through this run's last fight or zone-exit line
+	offset, length                     int64 // previous run's end through this run's last consumed line
 	NightID, RawHash, Revision         string
 	Bosses, CoverageSum, CoverageCount int64
 	Advanced                           bool
