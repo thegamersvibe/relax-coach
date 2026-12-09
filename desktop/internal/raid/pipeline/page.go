@@ -355,7 +355,7 @@ func (b *Builder) compare(path string, scores []model.NightScore, run fights.Run
 func (b *Builder) Deaths() []model.Death { return b.deaths }
 
 // CapturePack turns on the browse-pack capture for this run; Close releases it.
-func (b *Builder) CapturePack() { b.pack = NewPackCapture() }
+func (b *Builder) CapturePack() { b.pack = packCaptureIn(b.o.TempDir) }
 
 // Close releases the run's temporary pack storage.
 func (b *Builder) Close() { b.pack.Close() }

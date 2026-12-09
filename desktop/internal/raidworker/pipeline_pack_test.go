@@ -9,7 +9,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -241,8 +244,13 @@ func rewriteFormatOne(t *testing.T, ns []pipeline.Night, edit func(nightID, revi
 				continue
 			}
 			m := strictManifest(t, p.Manifest)
-			prefix := "nights/" + p.NightID + "/" + m.Revision + "/"
 			browse, fights, extra := edit(p.NightID, m.Revision, p.Parts[0].Gzip)
+			// A replaced revision is also the parts' path segment, so the
+			// paths stay consistent with the manifest that is under test.
+			if revision, ok := extra["revision"].(string); ok {
+				m.Revision = revision
+			}
+			prefix := "nights/" + p.NightID + "/" + m.Revision + "/"
 			out := upload.PackInput{NightID: p.NightID, Parts: []upload.PackPart{{Path: prefix + "browse.json.gz", Gzip: browse}}}
 			manifest := map[string]any{"formatVersion": 1, "revision": m.Revision, "browse": Object{SHA256: sum(browse), Bytes: int64(len(browse))}}
 			total := int64(len(browse))
@@ -465,6 +473,211 @@ func TestPipelinePackCrashRetryIsIdempotent(t *testing.T) {
 			}
 			if f.ready || f.starts != 1 || f.finishes != 1 || f.packParts < 2 || f.puts != 2+f.packParts {
 				t.Fatalf("ready=%t starts=%d finishes=%d puts=%d packParts=%d", f.ready, f.starts, f.finishes, f.puts, f.packParts)
+			}
+		})
+	}
+}
+
+// editFormatOne changes the published night's format-1 pack in place after any
+// rewrite, for properties rewriteFormatOne keeps consistent (paths, bytes).
+func editFormatOne(t *testing.T, ns []pipeline.Night, edit func(p *upload.PackInput)) []pipeline.Night {
+	t.Helper()
+	for i := range ns {
+		if ns[i].Status != pipeline.StatusPublished {
+			continue
+		}
+		for j := range ns[i].Packs {
+			if packFormat(t, ns[i].Packs[j]) == 1 {
+				p := ns[i].Packs[j]
+				p.Parts = append([]upload.PackPart{}, p.Parts...)
+				edit(&p)
+				ns[i].Packs[j] = p
+			}
+		}
+	}
+	return ns
+}
+
+// S3: the contract checks on the worker's own pack, one property wrong at a
+// time (every other field, digest and limit stays valid), and a budget or
+// memory refusal inside the build keeps its own reason.
+func TestMergeRefusesPackContractFields(t *testing.T) {
+	cases := []struct {
+		name string
+		want error
+		edit func(t *testing.T, ns []pipeline.Night) ([]pipeline.Night, error)
+	}{
+		{"total_bytes_mismatch", ErrPackBuild, func(t *testing.T, ns []pipeline.Night) ([]pipeline.Night, error) {
+			fights := keepFights(ns, t)
+			return rewriteFormatOne(t, ns, func(_, _ string, browse []byte) ([]byte, [][2]any, map[string]any) {
+				total := int64(len(browse))
+				for _, f := range fights {
+					total += int64(len(f[1].([]byte)))
+				}
+				return browse, fights, map[string]any{"totalBytes": total + 1}
+			}), nil
+		}},
+		{"other_revision", ErrPackBuild, func(t *testing.T, ns []pipeline.Night) ([]pipeline.Night, error) {
+			fights := keepFights(ns, t)
+			return rewriteFormatOne(t, ns, func(_, revision string, browse []byte) ([]byte, [][2]any, map[string]any) {
+				other := strings.Repeat("0", len(revision))
+				if other == revision {
+					other = strings.Repeat("1", len(revision))
+				}
+				return browse, fights, map[string]any{"revision": other}
+			}), nil
+		}},
+		{"part_path", ErrPackBuild, func(t *testing.T, ns []pipeline.Night) ([]pipeline.Night, error) {
+			return editFormatOne(t, ns, func(p *upload.PackInput) {
+				p.Parts[0].Path = strings.Replace(p.Parts[0].Path, "browse.json.gz", "browse2.json.gz", 1)
+			}), nil
+		}},
+		{"part_digest", ErrPackBuild, func(t *testing.T, ns []pipeline.Night) ([]pipeline.Night, error) {
+			// Same length, still valid gzip of the same JSON (only the gzip
+			// header's mtime differs), so only the digest disagrees.
+			return editFormatOne(t, ns, func(p *upload.PackInput) {
+				b := append([]byte{}, p.Parts[0].Gzip...)
+				b[4] ^= 1
+				p.Parts[0].Gzip = b
+			}), nil
+		}},
+		{"duplicate_fight_id", ErrPackBuild, func(t *testing.T, ns []pipeline.Night) ([]pipeline.Night, error) {
+			fights := keepFights(ns, t)
+			if len(fights) == 0 {
+				t.Fatal("fixture has no fight")
+			}
+			return rewriteFormatOne(t, ns, func(_, _ string, browse []byte) ([]byte, [][2]any, map[string]any) {
+				return browse, append(fights, fights[0]), nil
+			}), nil
+		}},
+		{"budget_in_build", ErrBudget, func(t *testing.T, ns []pipeline.Night) ([]pipeline.Night, error) {
+			return nil, fmt.Errorf("pipeline read: %w", ErrBudget)
+		}},
+		{"memory_in_build", ErrMemory, func(t *testing.T, ns []pipeline.Night) ([]pipeline.Night, error) {
+			return nil, fmt.Errorf("pipeline read: %w", ErrMemory)
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFakeSite(t, syntheticLog(t, true, false), syntheticLog(t, false, false))
+			withBuilder(t, func(r io.ReadSeeker, prep []byte, c cfg.Config, o pipeline.Options) ([]pipeline.Night, error) {
+				ns, err := pipeline.Build(r, prep, c, o)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return tc.edit(t, ns)
+			})
+			s, err := Run(context.Background(), pipelineMergeConfig(t, f), io.Discard)
+			requireNothingPublished(t, f, s, err, tc.want)
+		})
+	}
+}
+
+// The part_digest fixture is the property it claims: valid gzip, same length
+// and same content, different digest.
+func TestPackDigestFixtureIsValidGzip(t *testing.T) {
+	night := publishedNight(t, syntheticNightSegment(t, syntheticLog(t, true, false)), Version)
+	part := formatOne(t, night).Parts[0].Gzip
+	b := append([]byte{}, part...)
+	b[4] ^= 1
+	if len(b) != len(part) || sum(b) == sum(part) || !bytes.Equal(gunzipAll(t, b), gunzipAll(t, part)) {
+		t.Fatal("digest fixture changes more than the digest")
+	}
+}
+
+// S1: worker merges build format 1 only, so a format-2 failure (which the
+// pipeline reports as the night's PackError when format 2 is built) cannot
+// fail a worker merge. The app's options still build both (pipeline tests).
+func TestMergeBuildsFormatOneOnly(t *testing.T) {
+	f := newFakeSite(t, syntheticLog(t, true, false), syntheticLog(t, false, false))
+	var asked [][]int
+	withBuilder(t, func(r io.ReadSeeker, prep []byte, c cfg.Config, o pipeline.Options) ([]pipeline.Night, error) {
+		asked = append(asked, o.PackFormats)
+		ns, err := pipeline.Build(r, prep, c, o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := range ns {
+			if ns[i].Status != pipeline.StatusPublished {
+				continue
+			}
+			for _, p := range ns[i].Packs {
+				if packFormat(t, p) != 1 {
+					t.Errorf("worker merge built format %d", packFormat(t, p))
+				}
+			}
+			// Inject a format-2-only failure: it applies only when the
+			// options build format 2, as the pipeline would report it.
+			if o.PackFormats == nil || slices.Contains(o.PackFormats, 2) {
+				ns[i].PackError = "Browse pack not built: synthetic format-2 failure. Night and raw uploads are kept."
+			}
+		}
+		return ns, nil
+	})
+	s, err := Run(context.Background(), pipelineMergeConfig(t, f), io.Discard)
+	if err != nil || s.Merged != 1 || f.starts != 1 || f.finishes != 1 {
+		t.Fatalf("format-2 failure failed a worker merge: %+v err=%v", s, err)
+	}
+	if len(asked) != 1 || !reflect.DeepEqual(asked[0], []int{1}) {
+		t.Fatalf("worker asked for pack formats %v, want [[1]]", asked)
+	}
+}
+
+// D1: the pipeline's fight capture lives in the merge attempt's work dir under
+// the state dir (removed with it after success and failure, and by the
+// startup clean after a kill), never in TMPDIR (a small tmpfs in the deploy).
+func TestMergePipelineCaptureStaysInWorkDir(t *testing.T) {
+	for _, fail := range []bool{false, true} {
+		t.Run(map[bool]string{false: "success", true: "failure"}[fail], func(t *testing.T) {
+			f := newFakeSite(t, syntheticLog(t, true, false), syntheticLog(t, false, false))
+			c := pipelineMergeConfig(t, f)
+			osTemp := t.TempDir()
+			t.Setenv("TMPDIR", osTemp)
+			seen := map[string]bool{}
+			var workDir string
+			withBuilder(t, func(r io.ReadSeeker, prep []byte, conf cfg.Config, o pipeline.Options) ([]pipeline.Night, error) {
+				workDir = o.TempDir
+				// RulesLine (unset by the worker) runs while the capture is open.
+				o.RulesLine = func(cfg.Config) string {
+					for _, g := range []string{filepath.Join(c.StateDir, "work-*", "relax-browse-*"), filepath.Join(osTemp, "relax-browse-*")} {
+						found, err := filepath.Glob(g)
+						if err != nil {
+							t.Fatal(err)
+						}
+						for _, f := range found {
+							seen[f] = true
+						}
+					}
+					return ""
+				}
+				ns, err := pipeline.Build(r, prep, conf, o)
+				if err != nil || !fail {
+					return ns, err
+				}
+				for i := range ns {
+					ns[i].Status, ns[i].Error = pipeline.StatusRefused, "refused"
+				}
+				return ns, nil
+			})
+			s, err := Run(context.Background(), c, io.Discard)
+			if fail {
+				requireNothingPublished(t, f, s, err, ErrPipelineNight)
+			} else if err != nil || s.Merged != 1 {
+				t.Fatalf("%+v %v", s, err)
+			}
+			if len(seen) != 1 {
+				t.Fatalf("capture files seen while building: %v", seen)
+			}
+			for path := range seen {
+				if filepath.Dir(path) != workDir || filepath.Dir(workDir) != c.StateDir || !strings.HasPrefix(filepath.Base(workDir), "work-") {
+					t.Fatalf("capture %s is not in the attempt's work dir %s under %s", path, workDir, c.StateDir)
+				}
+				if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("capture left after the merge: %v", err)
+				}
+			}
+			if left, _ := filepath.Glob(filepath.Join(c.StateDir, "work-*")); len(left) != 0 {
+				t.Fatalf("work dirs left: %v", left)
 			}
 		})
 	}
