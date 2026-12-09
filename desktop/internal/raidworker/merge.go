@@ -272,7 +272,10 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 		return e
 	}
 	best = runs[0]
-	pack, e := (DirectoryPacks{Dir: conf.PackDir}).Load(best)
+	// The pack for exactly these night bytes: the operator's RAID_WORKER_PACK_DIR
+	// override when set, else the app pipeline's format-1 pack for the trimmed
+	// log, whose night must equal best.Night. Any failure stops here, before start.
+	pack, e := publicationPack(ctx, conf, *rules, work, output, best)
 	if e != nil {
 		return e
 	}

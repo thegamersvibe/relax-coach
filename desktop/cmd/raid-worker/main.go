@@ -49,7 +49,7 @@ func command(ctx context.Context, args []string, get func(string) string, out io
 	case raidworker.ErrAuth:
 		fmt.Fprintln(out, "worker_auth_refused")
 		return 3
-	case raidworker.ErrNightIdentity, raidworker.ErrMemory, raidworker.ErrIntegrity, raidworker.ErrMismatch, raidworker.ErrMembership, raidworker.ErrProtocol, raidworker.ErrParseBudget, raidworker.ErrPackUnavailable:
+	case raidworker.ErrNightIdentity, raidworker.ErrMemory, raidworker.ErrIntegrity, raidworker.ErrMismatch, raidworker.ErrMembership, raidworker.ErrProtocol, raidworker.ErrParseBudget, raidworker.ErrPackUnavailable, raidworker.ErrPipelineNight, raidworker.ErrPackBuild, raidworker.ErrPackLimit:
 		fmt.Fprintln(out, e.Error())
 		return 5
 	default:
