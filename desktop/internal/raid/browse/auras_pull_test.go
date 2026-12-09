@@ -10,8 +10,9 @@ import (
 )
 
 // pullCatalogue names a flask (20), two foods sharing one Well Fed aura (21),
-// a retired elixir (22), a weapon item that also lists an aura id (23) and an
-// elixir whose aura an event names (24).
+// a retired elixir (22), a weapon item that also lists an aura id (23), an
+// elixir whose aura an event names (24), an item sharing a list row's aura
+// (13) and an item with no usable name (25), which cannot name a row.
 func pullCatalogue() []cfg.PrepItem {
 	return []cfg.PrepItem{
 		{ItemID: 1, Name: "Synthetic Flask Item", Category: "flask", AuraIDs: []int64{20}},
@@ -20,6 +21,8 @@ func pullCatalogue() []cfg.PrepItem {
 		{ItemID: 4, Name: "Synthetic Retired Elixir", Category: "elixir", AuraIDs: []int64{22}, Retired: true},
 		{ItemID: 5, Name: "Synthetic Oil", Category: "weapon", AuraIDs: []int64{23}, TempEnchantIDs: []int64{9}},
 		{ItemID: 6, Name: "Synthetic Elixir Item", Category: "elixir", AuraIDs: []int64{24}},
+		{ItemID: 7, Name: "A Catalogue Scroll", Category: "scroll", AuraIDs: []int64{13}},
+		{ItemID: 8, Name: "", Category: "flask", AuraIDs: []int64{25}},
 	}
 }
 
@@ -51,7 +54,7 @@ func TestAurasPullSnapshotWritesIDSetRows(t *testing.T) {
 	named := auraEvent(f.StartMs+4000, model.AuraRemoved, p, 24)
 	named.Src, named.SpellName = p, "Event Name" // the snapshot's caster
 	f.Events = []model.Event{
-		pullSnapshot(p.ID, f.StartMs, 10, 13, 14, 15, 20, 21, 22, 23, 24, 99),
+		pullSnapshot(p.ID, f.StartMs, 10, 13, 14, 15, 20, 21, 22, 23, 24, 25, 99),
 		named,
 		{TimeMs: f.EndMs, Kind: model.CastSuccess, Src: p, Dst: p, SpellID: 98, SpellName: "Synthetic Cast"},
 	}
@@ -75,7 +78,7 @@ func TestAurasPullSnapshotWritesIDSetRows(t *testing.T) {
 	if row, ok := r3Row(d, 24); !ok || !row.OpenAtStart || !reflect.DeepEqual(row.Intervals, []int64{0, 4000}) {
 		t.Errorf("snapshot buff removed later: row %+v ok=%v; want [0 4000]", row, ok)
 	}
-	for _, id := range []int64{22, 23, 99} {
+	for _, id := range []int64{22, 23, 25, 99} {
 		if _, ok := r3Row(d, id); ok {
 			t.Errorf("snapshot aura %d outside the id set wrote a row", id)
 		}

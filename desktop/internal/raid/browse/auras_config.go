@@ -9,6 +9,8 @@ import (
 	"io/fs"
 	"slices"
 	"sort"
+
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 )
 
 // AuraSpell is a candidate, not an enabled requirement. Only explicit ticks
@@ -69,6 +71,34 @@ func NewAuras(c AuraConfig) (Auras, error) {
 		}
 	}
 	return out, nil
+}
+
+// pullBuffs is the pull-snapshot id set with the name a row uses when no
+// event names its spell: every row of the two browse lists, ticked or not
+// (the list's name), and the aura ids of every catalogue item of the scoring
+// rules that is neither retired nor a weapon buff (the smallest item name, so
+// foods sharing one Well Fed aura name it the same way in any order). The
+// rows are display only; the cells still read the ticked rows alone. The
+// catalogue loader already refuses a blank or overlong item name; an item
+// whose name the wire cannot carry is skipped, never a failed lane.
+func (w Auras) pullBuffs(catalogue []cfg.PrepItem) map[int64]string {
+	out := map[int64]string{}
+	for _, it := range catalogue {
+		if it.Retired || it.Category == "weapon" || !validText(it.Name) {
+			continue
+		}
+		for _, id := range it.AuraIDs {
+			if old, ok := out[id]; id > 0 && id <= maxSafe && (!ok || it.Name < old) {
+				out[id] = it.Name
+			}
+		}
+	}
+	for _, group := range [][]AuraSpell{w.consumables, w.raidBuffs} {
+		for _, r := range group {
+			out[r.SpellID] = r.Name
+		}
+	}
+	return out
 }
 
 // LoadAuraConfig reads just the two display-only files at the supplied rules
