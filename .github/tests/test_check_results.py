@@ -8,7 +8,7 @@ import unittest
 from typing import Any
 
 GATE = Path(__file__).resolve().parents[1] / "scripts" / "check_results.py"
-JOBS = ("coach-lua", "desktop-go", "raid-scoring-mutants", "bundle-contract")
+JOBS = ("coach-lua", "desktop-go", "desktop-guards", "raid-cfg-mutants", "raid-fights-mutants", "raid-scoring-mutants", "bundle-contract")
 WORKFLOW = Path(__file__).resolve().parents[1] / "workflows" / "ci.yml"
 
 
