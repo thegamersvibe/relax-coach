@@ -214,6 +214,43 @@ func TestBaselineMatchFlagRecordedBeforeFinish(t *testing.T) {
 	}
 }
 
+// PR #144 review r6, minor 2: only "baseline_match" authorizes
+// worker_version_kept. A conflictReason this build does not know (a later
+// build's) with finish complete is neither retired nor merged: the entry stays
+// in pending.json with its reason, and the night is reported as an
+// upload_conflict failure, run after run, without a rebuild.
+func TestUnknownConflictReasonStaysPending(t *testing.T) {
+	x, c := baselineCollisionSite(t)
+	f := x.f
+	hash := x.original.RawHash
+	journal := `{"` + hash + `":{"nightId":"` + f.night + `","runs":1,"conflictReason":"future_unresolved"}}`
+	if err := os.MkdirAll(c.StateDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(c.StateDir, "pending.json"), []byte(journal), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for run := 1; run <= 2; run++ {
+		s, err := Run(context.Background(), c, io.Discard)
+		st, stateErr := openState(c.StateDir)
+		if stateErr != nil {
+			t.Fatal(stateErr)
+		}
+		if err == nil || s.Merged != 0 || len(s.Retired) != 0 || len(st.pending) != 1 || !failedWith(s, f.night, errUploadConflict) {
+			t.Fatalf("run %d: an unknown conflictReason must keep the entry pending as a failure: %+v err=%v pending=%v", run, s, err, st.pending)
+		}
+		if reason := string(journalEntry(t, c, hash)["conflictReason"]); reason != `"future_unresolved"` {
+			t.Fatalf("run %d: pending.json lost the entry's reason: %s", run, pendingOnDisk(t, c))
+		}
+		if got := st.failures[f.night]; got.Reason != errUploadConflict.Error() {
+			t.Fatalf("run %d: the night must fail as %v, not be held: %+v", run, errUploadConflict, got)
+		}
+		if n := x.counts(); n.finishRequests != run || n.conflicts != 0 || n.starts != 0 || n.puts != 0 {
+			t.Fatalf("run %d: one finish per run, no rebuild, nothing published: %+v", run, n)
+		}
+	}
+}
+
 // failures.json written by this build reads back: worker_version_kept is a
 // known reason. An unknown reason is still refused.
 func TestWorkerVersionKeptReasonIsRead(t *testing.T) {
