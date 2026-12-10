@@ -53,9 +53,10 @@ func (c *client) call(ctx context.Context, path string, body any, out any) error
 	defer resp.Body.Close()
 	if resp.StatusCode == 403 && isFinish(path, body) {
 		// Only the RPC's own refusal, error exactly "forbidden" (the row is
-		// another worker token's), concerns the publication. Any other 403 on
-		// this route (wrong_scope, an empty or malformed body) refuses the
-		// token itself and stops the run below.
+		// another worker token's) and no status or rawHash beside it,
+		// concerns the publication. Any other 403 on this route (wrong_scope,
+		// an empty, malformed or contradictory body) refuses the token
+		// itself and stops the run below.
 		b, e := io.ReadAll(io.LimitReader(resp.Body, maxControlReplyBytes+1))
 		if e == nil && int64(len(b)) <= maxControlReplyBytes {
 			if code, ok := errorCode(b); ok && code == "forbidden" {
@@ -123,9 +124,10 @@ func (c *client) call(ctx context.Context, path string, body any, out any) error
 
 // errorCode reads an error reply's code. A JSON object must have unique keys,
 // no reserved key in another case (foldedReplyKey) and, when it has an error,
-// a string one: encoding/json would take the last duplicate (or keep an
-// earlier string past a later number), and finish's not_found decides a
-// publication (merge.go). Such a reply is not ok. A body that is not a JSON
+// a string one and no status or rawHash beside it (namesOutcome):
+// encoding/json would take the last duplicate (or keep an earlier string past
+// a later number), and finish's not_found and forbidden decide a publication
+// (merge.go, worker.go). Such a reply is not ok. A body that is not a JSON
 // object (a proxy's page) names no code.
 func errorCode(b []byte) (string, bool) {
 	var fields map[string]json.RawMessage
@@ -140,7 +142,24 @@ func errorCode(b []byte) (string, bool) {
 	if has && (len(raw) == 0 || raw[0] != '"' || json.Unmarshal(raw, &code) != nil) {
 		return "", false
 	}
+	if has && namesOutcome(fields) {
+		return "", false
+	}
 	return code, true
+}
+
+// namesOutcome reports whether an error reply also carries status or
+// rawHash, in any case. Such a reply ({"error":"not_found","status":
+// "complete"}) contradicts itself: it is no not_found (the 404 path refuses it
+// as site_protocol_invalid) and no forbidden (a finish 403 then takes the
+// credential path), so it never retires or settles a publication.
+func namesOutcome(fields map[string]json.RawMessage) bool {
+	for key := range fields {
+		if strings.EqualFold(key, "status") || strings.EqualFold(key, "rawHash") {
+			return true
+		}
+	}
+	return false
 }
 func (c *client) download(ctx context.Context, d Download) (io.ReadCloser, error) {
 	if !safeURL(d.SignedURL) {
