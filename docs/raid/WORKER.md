@@ -81,17 +81,34 @@ A 409 `upload_conflict` can mean an already-complete input has the exact output
 bytes under different gzip/part descriptors. Refresh the complete-source snapshot
 and require unchanged descriptors plus a locally verified matching output hash
 and raw byte count. Matching bytes prove the log exists, not that this night was
-published, so the worker then asks the public `finish` for the output hash and
-settles only on its proof: `complete` (the worker's row for that hash finished)
-or `not_found` (the site holds no worker row for it; the complete original is
-the publication). Only then settle as already published: clear the journal,
-count one handled merge, and perform no PUT, confirm or manifest rewrite. A
-`parts_pending` finish means the worker's own row for that hash is still
-unfinished (an earlier run's start, now rebuilt with another pack): the entry
-stays in `pending.json` and the night fails with `upload_conflict`. Any other
-finish error is the night's failure, with the entry kept unless that error
-retires it. Other conflicts remain failures. This no-op does not rewrite
-existing provenance.
+published: the original's pack may have been built under other rules (an
+app upload, or saved rules that differ from the built-in ones). So the worker
+asks the public `finish` for the output hash, and only `complete` (the worker's
+own row for that hash finished) counts. Then it settles as already published:
+clear the journal, count one handled merge, and perform no PUT, confirm or
+manifest rewrite. `not_found` (the site holds no worker row for the hash) and
+`parts_pending` (the worker's row is still unfinished, for example an earlier
+run's start now rebuilt with another pack) are not proof: the entry stays in
+`pending.json`, the night fails with `upload_conflict`, and both show in the
+run's `failures` and `pending` until a later run proves it. A `not_found`
+entry is marked `conflict` in `pending.json`, so the next reconciliation
+rebuilds it like `parts_pending` instead of retiring it, and it turns
+`overdue` after three runs. Any other finish error is the night's failure,
+with the entry kept unless that error retires it. Other conflicts remain
+failures. This no-op does not rewrite existing provenance.
+
+A single-log night that the app already uploaded under other rules therefore
+stays pending and reported: the worker does not treat the app's pack as the
+night's publication under the site's rules. The repair is the stale
+publication retirement (`publication_stale`, a separate worker change) with the
+site's upload `restart` action, not the worker accepting the app's pack.
+
+A reply that decides any of this must be unambiguous. A site error reply that
+is a JSON object must have unique keys and a string `error`, and finish's
+`complete` reply is read with unique, exactly named keys. Anything else
+(duplicate or case-folded keys, `"error": 5`, `"error": null`) is
+`site_protocol_invalid`, never `complete` or `not_found`. A body that is not a
+JSON object (a proxy's error page) names no error and keeps its status class.
 
 ## Browse pack
 
@@ -341,8 +358,8 @@ Why: the worker version is the pack's `engine` label, so a publication whose
 old manifest. A new binary sends a different manifest and gets
 `upload_conflict`, so that night can stay unpublished across retries. A
 rebuild whose output hash and byte count equal an already verified original is
-no exception: the worker counts it merged only when `finish` proves the
-publication (above), so an unfinished one stays in `pending.json`.
+no exception: the worker counts it merged only when `finish` answers
+`complete` for it (above), so an unfinished one stays in `pending.json`.
 
 Install the binary and a matching copy of `rules/raid/`. Keep TLS CA certificates
 on the host. Deployment, service provisioning, and production execution belong to
@@ -458,11 +475,11 @@ It cannot predict actual queue contents.
   it survives a lost start reply. The old boolean journal is readable. Never
   persist receipts or signed URLs. Reconcile using the existing public finish
   operation, not an invented status/lease route: validated `not_found`, terminal
-  mismatch and invalidated source snapshots retire the local entry; transport
-  failures, ordinary malformed replies and foreign 404/5xx replies keep it. The
-  inherited JSON decoder can accept duplicate `error` keys in a site-shaped 404;
-  that malformed-site-response limitation is documented, not changed here. `retired`
-  reports the hash and fixed reason. Definitive `sources_changed`/`source_limit`
+  mismatch and invalidated source snapshots retire the local entry, except a
+  `not_found` on an entry marked `conflict` (a 409 that finish did not prove,
+  above), which stays and is rebuilt; transport failures, malformed replies
+  (including duplicate keys or a non-string `error`) and foreign 404/5xx
+  replies keep it. `retired` reports the hash and fixed reason. Definitive `sources_changed`/`source_limit`
   start refusals clear the intent immediately.
   A live incomplete start rebuilds from its recorded night, independently of
   `waiting`, and obtains fresh `missing`/`uploaded`/`confirmed` descriptors.
