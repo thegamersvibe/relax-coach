@@ -33,11 +33,26 @@ type publication struct {
 	// publication: the entry retires as worker_version_kept, not merged
 	// (merge.go on the 409, worker.go on reconciliation). Any other answer
 	// keeps the entry pending (forbidden and not_found retire it on
-	// reconciliation as usual). Any non-empty value reads as a collision.
-	// Empty is omitted, so an entry without one is written as main writes
-	// it; older builds ignore the unknown key and read the entry as an
-	// ordinary one.
+	// reconciliation as usual). Only "baseline_match" authorizes that
+	// retirement: any other value (a later build's) keeps the entry pending
+	// on complete, reported as upload_conflict (worker.go). Empty is
+	// omitted, so an entry without one is written as main writes it; older
+	// builds ignore the unknown key and read the entry as an ordinary one.
 	ConflictReason string `json:"conflictReason,omitempty"`
+	// StartUnacked: start was sent for this entry and the site has not
+	// acknowledged it yet. Saved true before start is sent; cleared (saved
+	// false, so omitted) only by an accepted start reply (200 complete, or 200
+	// pending with uploads) or by a 409 whose originals read succeeded and
+	// classified the matching original (merge.go). A lost reply, a 409 whose
+	// reply was lost or whose originals read failed, and any other start error
+	// leave it set. While it is set a hash-only finish complete is not proof
+	// of this publication (it can be this token's earlier version of the same
+	// bytes): reconciliation rebuilds the night instead (worker.go), so start
+	// re-establishes the identity. Empty is omitted, so an entry without it
+	// is written as main writes it; journals from main and earlier builds
+	// read unchanged (no key: settled on complete as before), and older
+	// builds ignore the unknown key.
+	StartUnacked bool `json:"startUnacked,omitempty"`
 }
 
 // collisionBaselineMatch is ConflictReason for a 409 whose matching original

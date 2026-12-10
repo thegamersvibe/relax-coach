@@ -35,6 +35,11 @@ var errInvalidAction = errors.New("invalid_action")
 // journaled when the site cannot restart it (no S-C.2).
 var errPublicationStale = errors.New("publication_stale")
 
+// errStartUnacked marks, inside reconciliation only, a finish complete for an
+// entry whose start the site never acknowledged (StartUnacked, state.go): not
+// proof, so the entry is rebuilt or kept. It is never journaled or reported.
+var errStartUnacked = errors.New("start_unacknowledged")
+
 // errFinishForbidden is a 403 from upload finish: the site keeps that row for
 // another worker token (for example one written before a token rotation). It
 // concerns that one publication, never the run's credentials, so it does not
@@ -50,9 +55,10 @@ var errAppVersionKept = errors.New("app_version_kept")
 // errWorkerVersionKept settles a publication whose rebuilt night bytes equal a
 // complete verified baseline that is this worker token's own row: start
 // answered 409 and finish complete, which the site answers only for this
-// token's row. Same token and same raw bytes, so the 409 means another
-// manifest: an earlier publication by another worker binary or format. That
-// version stays; it is terminal, reported in retired and never counted merged
+// token's row: this token's earlier version of the same bytes. That need not
+// be another worker binary or format: the same worker and the same raw
+// manifest give a different pack revision under other rules. That version
+// stays; it is terminal, reported in retired and never counted merged
 // (merge.go, worker.go). Rescoring it is the score-job path's work.
 var errWorkerVersionKept = errors.New("worker_version_kept")
 var ErrChanged = errors.New("sources_changed")

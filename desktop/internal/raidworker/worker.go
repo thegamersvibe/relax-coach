@@ -155,6 +155,18 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 	for _, h := range hashes {
 		entry := st.pending[h]
 		e = cl.finish(ctx, h)
+		// An entry whose start the site never acknowledged (a lost start
+		// reply, a 409 whose reply was lost or whose originals read failed):
+		// complete answers for the raw hash, so it may be this token's
+		// earlier version of the same bytes, not this publication. It is
+		// neither merged nor cleared: the night is rebuilt as one job like
+		// parts_pending (same slot and backoff), and its start
+		// re-establishes the identity (an accepted reply settles it; a 409
+		// is classified as on the first try).
+		unacked := e == nil && entry.StartUnacked
+		if unacked {
+			e = errStartUnacked
+		}
 		// An entry kept by a collision (a 409 whose matching original is a
 		// baseline, merge.go; also written by earlier builds that never asked
 		// finish there): finish answers complete only for this token's own
@@ -162,9 +174,26 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 		// never this intent's publication. It is not merged: the entry
 		// retires as worker_version_kept and the night is held, like the 409
 		// path does when it first meets the baseline.
-		if e == nil && entry.ConflictReason != "" {
+		if e == nil && entry.ConflictReason == collisionBaselineMatch {
 			if re := st.retireKept(&s, h, entry.NightID, errWorkerVersionKept); re != errWorkerVersionKept {
 				return s, re
+			}
+			continue
+		}
+		// Any other reason is one this build does not know (a later
+		// build's): complete authorizes nothing for it. The entry stays
+		// pending, not retired and not merged, and the night is reported as
+		// upload_conflict; waiting does not rebuild it in this run.
+		if e == nil && entry.ConflictReason != "" {
+			if entry.NightID == "" {
+				if runErr == nil {
+					runErr = errUploadConflict
+				}
+				continue
+			}
+			attempted[entry.NightID] = true
+			if ce := recordFailure(entry.NightID, errUploadConflict); ce != nil {
+				return s, ce
 			}
 			continue
 		}
@@ -180,7 +209,7 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 			e = errUploadConflict
 		}
 		resumed := false
-		if (e == errPartsPending || conflict) && entry.NightID != "" {
+		if (e == errPartsPending || conflict || unacked) && entry.NightID != "" {
 			f, failed := st.failures[entry.NightID]
 			// Allow the first reconciliation to recover a lost start reply.
 			// Repeated failed rebuilds honor backoff and yield the job slot.

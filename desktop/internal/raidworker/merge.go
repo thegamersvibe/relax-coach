@@ -207,6 +207,9 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 	if !keepIdentity {
 		entry.Engine, entry.Config = Version, config
 	}
+	// Until the site acknowledges this start, a complete for the hash proves
+	// nothing about this publication (state.go, StartUnacked).
+	entry.StartUnacked = true
 	st.pending[manifest.RawHash] = entry
 	if e = st.save(); e != nil {
 		return e
@@ -235,10 +238,11 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 						//
 						// A baseline (a worker's merged output) is never this
 						// intent's row: start would not 409 on our own row
-						// with the same manifest. Our own baseline with these
-						// raw bytes 409s only under another manifest, an
-						// earlier publication by another worker binary or
-						// format. Record the collision before asking, so a
+						// with the same manifest. Nor does the 409 imply
+						// another worker binary or format: the same worker
+						// and raw manifest give a different pack revision
+						// under other rules. Record the collision before
+						// asking, so a
 						// complete met later (reconciliation) is never taken
 						// as this publication. Then: complete is this token's
 						// earlier version of the same bytes. It stays: retire
@@ -251,6 +255,9 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 						// upload_conflict under backoff, and reconciliation
 						// settles it later (publication_forbidden retires).
 						// Any other answer is the night's failure, as below.
+						// The 409 is classified here: the entry's start is
+						// acknowledged (StartUnacked cleared in the same save).
+						entry.StartUnacked = false
 						if source.Role != appInputRole {
 							entry.ConflictReason = collisionBaselineMatch
 							st.pending[manifest.RawHash] = entry
@@ -277,6 +284,10 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 						// later runs skip it while waiting still offers it.
 						// Rescoring the night under the current rules is the
 						// score-job path's, not this journal's.
+						st.pending[manifest.RawHash] = entry
+						if err := st.save(); err != nil {
+							return err
+						}
 						fe := c.finish(ctx, manifest.RawHash)
 						if fe == errNotFound {
 							return st.retireKept(s, manifest.RawHash, id, errAppVersionKept)
@@ -332,6 +343,14 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 		}
 	}
 	if started.Status != "complete" {
+		// The site accepted this start (pending, with upload keys): journal
+		// the acknowledgement before uploading, so a later complete for the
+		// hash settles it. A complete reply settles it below.
+		entry.StartUnacked = false
+		st.pending[manifest.RawHash] = entry
+		if e = st.save(); e != nil {
+			return e
+		}
 		if e = c.uploadParts(ctx, manifest.RawHash, "raw", started.Uploads, rawFiles, rawObjects); e != nil {
 			return e
 		}

@@ -116,6 +116,10 @@ def yaml_scalar(text):
         end = text.find(q, 1)
         if end < 0:
             raise ValueError("unterminated quoted item: %r" % text)
+        if q == '"' and "\\" in text[1:end + 1]:
+            # Double-quoted YAML decodes backslash escapes; this reader does
+            # not, so it refuses them instead of reading another path.
+            raise ValueError("backslash in a double-quoted item: %r" % text)
         rest = text[end + 1:].strip()
         if rest and not rest.startswith("#"):
             raise ValueError("text after a quoted item: %r" % text)
@@ -291,6 +295,19 @@ jobs:
             with self.subTest(text=text):
                 with self.assertRaises(ValueError):
                     self.read(text)
+
+    def test_refuses_backslash_in_double_quoted_item(self):
+        # YAML gives "\" escapes a meaning ("a\tb" is a tab, "a\\b" one
+        # backslash), which this reader does not decode; refuse any backslash
+        # inside a double-quoted item rather than read a different path.
+        # An escaped quote followed by #b: the item must not end at the escaped
+        # quote with "#b" read as a comment.
+        for item in ('"a\\b/**"', '"a\\"b"', '"a\\"#b"', '"a\\tb"', '"a/\\\\b"'):
+            with self.subTest(item=item):
+                with self.assertRaises(ValueError):
+                    self.read("on:\n  pull_request:\n    paths:\n      - %s\n" % item)
+        # A single-quoted item has no escapes: a backslash there is literal.
+        self.assertEqual(self.read("on:\n  pull_request:\n    paths:\n      - 'a\\b'\n"), ["a\\b"])
 
     def test_refuses_unterminated_quote(self):
         with self.assertRaises(ValueError):
