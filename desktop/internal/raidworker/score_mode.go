@@ -76,8 +76,8 @@ type ScoreJob struct {
 	// deadline is the earlier of the lease length counted on the worker's
 	// own clock from the lease request and leaseUntil + scoreClockSkew.
 	deadline time.Time
-	// acted: score_publish accepted this lease (uploads may follow), so it
-	// can no longer be released.
+	// acted: score_publish was sent on this lease (the site may have issued
+	// capabilities, uploads may follow), so it can no longer be released.
 	acted bool
 	// started: the job's first score/source call was made (its build began).
 	// From then on it is never released for running out of budget: it
@@ -220,7 +220,7 @@ func (c *client) runScoreJobs(ctx context.Context, conf Config, st *state, s *Su
 		// site without score_release leaves the lease to expire.
 		release := func() error {
 			line.Outcome = "left"
-			if j.started {
+			if j.started || j.acted {
 				return nil
 			}
 			ok, re := c.release(ctx, j)
@@ -778,10 +778,13 @@ func (c *client) publishJob(ctx context.Context, work string, j *ScoreJob, src s
 		"scored": provenance(note),
 	}
 	var r scorePublished
+	// Acted from the moment score_publish is sent, not when its reply
+	// arrives: a reply lost to the run budget or the network may follow a
+	// publish the site committed, and such a lease is never released.
+	j.acted = true
 	if e := c.scoreCall(ctx, j, "publish", body, &r, maxControlReplyBytes); e != nil {
 		return "", e
 	}
-	j.acted = true // capabilities issued: never released from here on
 	objects := []Object{pack.Manifest.Browse}
 	for _, f := range pack.Manifest.Fights {
 		objects = append(objects, f.Object)

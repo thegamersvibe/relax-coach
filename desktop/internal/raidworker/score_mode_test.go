@@ -65,6 +65,8 @@ type fakeScore struct {
 	onLease func()
 	// sourceJob is the job of the latest score/source call.
 	sourceJob string
+	// hangAt holds that route's reply until the worker gives up on it.
+	hangAt string
 }
 
 type fakeScoreJob struct {
@@ -124,6 +126,10 @@ func (f *fakeSite) serveScore(w http.ResponseWriter, r *http.Request) {
 			scoreError(w, 400, "invalid_control")
 			return
 		}
+	}
+	if z.hangAt == route {
+		<-r.Context().Done()
+		return
 	}
 	now := time.Now().Add(z.siteSkew)
 	if route == "release" && !z.releaseSupported {

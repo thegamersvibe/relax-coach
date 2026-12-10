@@ -163,3 +163,25 @@ func TestScoreStartFloorReleasesUnstarted(t *testing.T) {
 		t.Fatalf("summary %+v", s.Score)
 	}
 }
+
+// should-fix 1 (R5): the budget ends while score_publish is in flight (its
+// reply never arrives). The site may have committed the publish, so the
+// lease is never released: the job is acted on (and started) from the moment
+// the call is sent, and settles failed budget_exhausted.
+func TestScoreBudgetEndsDuringPublishNoRelease(t *testing.T) {
+	f := newFakeSite(t, syntheticLog(t, true, false))
+	z := withScore(f, 1)
+	z.publishEnabled, z.releaseSupported, z.hangAt = true, true, "publish"
+	c := shortRunConfig(t, f)
+	c.ScoreMode = ScorePublish
+	s, e := Run(context.Background(), c, io.Discard)
+	if e != ErrBudget {
+		t.Fatalf("run error %v", e)
+	}
+	if z.calls["publish"] != 1 || z.calls["release"] != 0 || f.puts != 0 || s.Score.Released != 0 {
+		t.Fatalf("released a lease after sending score_publish: calls %v puts %d %+v", z.calls, f.puts, s.Score)
+	}
+	if len(z.results) != 1 || z.results[0]["error"] != "budget_exhausted" || z.jobs[0].attempts != 1 || z.jobs[0].status != "queued" {
+		t.Fatalf("results %v job %+v", z.results, *z.jobs[0])
+	}
+}
