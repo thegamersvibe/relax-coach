@@ -54,7 +54,7 @@ func TestScoreLeasesOneJobAtATime(t *testing.T) {
 	}
 }
 
-// B2: a job is leased only while the run has scoreJobMinBudget left. A run
+// B2: a job is leased only while the run has scoreJobFloor left. A run
 // whose budget allows one job leases exactly one; the others spend no
 // attempt. A run below the minimum leases none.
 func TestScoreLeasesOnlyWithinBudget(t *testing.T) {
@@ -63,7 +63,7 @@ func TestScoreLeasesOnlyWithinBudget(t *testing.T) {
 	scoreNow = func() time.Time { return time.Now().Add(time.Duration(advance.Load())) }
 	f, z := shadowSite(t, 3)
 	c := scoreConfig(t, f, ScoreShadow)
-	c.Budget, c.RequestTimeout = 10*time.Minute, 55*time.Second // minimum 220s
+	c.Budget, c.RequestTimeout = 10*time.Minute, 55*time.Second // floor 5m
 	// The first job takes (on the budget clock) seven minutes: 3m left.
 	z.onResult = func() { advance.Store(int64(7 * time.Minute)) }
 	s, e := Run(context.Background(), c, io.Discard)
@@ -87,8 +87,9 @@ func TestScoreLeasesOnlyWithinBudget(t *testing.T) {
 }
 
 // should-fix 1: a site without score/night (S-C.1 not live: 404 or 405)
-// stops the score step for the run; the job is released, never settled
-// failed, and no second job is leased. The run reports a protocol error.
+// stops the score step for the run; the job is never settled failed, and no
+// second job is leased. The run reports a protocol error. The job was
+// started (score/source), so it is not released (B3): its lease runs out.
 func TestScoreShadowWithoutNightRouteStopsUnsettled(t *testing.T) {
 	for _, status := range []int{404, 405} {
 		f, z := shadowSite(t, 2)
@@ -97,10 +98,10 @@ func TestScoreShadowWithoutNightRouteStopsUnsettled(t *testing.T) {
 		if e != ErrProtocol {
 			t.Fatalf("%d: run error %v", status, e)
 		}
-		if len(z.results) != 0 || z.calls["jobs"] != 1 || z.releases != 1 || z.jobs[0].attempts != 0 || z.jobs[0].status != "queued" || z.jobs[1].attempts != 0 {
+		if len(z.results) != 0 || z.calls["jobs"] != 1 || z.calls["release"] != 0 || z.jobs[0].attempts != 1 || z.jobs[0].status != "running" || z.jobs[1].attempts != 0 {
 			t.Fatalf("%d: results %v calls %v job %+v", status, z.results, z.calls, *z.jobs[0])
 		}
-		if len(s.Score.Jobs) != 1 || s.Score.Jobs[0].Code != "stored_night_unavailable" || s.Score.Jobs[0].Outcome != "released" || s.Score.Failed != 0 {
+		if len(s.Score.Jobs) != 1 || s.Score.Jobs[0].Code != "stored_night_unavailable" || s.Score.Jobs[0].Outcome != "left" || s.Score.Failed != 0 {
 			t.Fatalf("%d: summary %+v", status, s.Score)
 		}
 	}

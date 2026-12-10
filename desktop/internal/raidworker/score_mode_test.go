@@ -61,6 +61,10 @@ type fakeScore struct {
 	preps map[int][]byte
 	// onResult runs after each score/result.
 	onResult func()
+	// onLease runs after a score/jobs call that leased a job.
+	onLease func()
+	// sourceJob is the job of the latest score/source call.
+	sourceJob string
 }
 
 type fakeScoreJob struct {
@@ -150,6 +154,9 @@ func (f *fakeSite) serveScore(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		json.NewEncoder(w).Encode(map[string]any{"jobs": out, "leaseSeconds": int(z.leaseFor / time.Second)})
+		if len(out) > 0 && z.onLease != nil {
+			z.onLease()
+		}
 		return
 	}
 	var id string
@@ -179,6 +186,7 @@ func (f *fakeSite) serveScore(w http.ResponseWriter, r *http.Request) {
 		z.releases++
 		json.NewEncoder(w).Encode(map[string]any{"jobId": j.id, "status": "released"})
 	case "source":
+		z.sourceJob = j.id
 		if z.sourceLimit {
 			scoreError(w, 409, "source_limit")
 			return
@@ -327,6 +335,7 @@ func scoreConfig(t *testing.T, f *fakeSite, mode string) Config {
 	c := configFor(t, f.server.URL)
 	c.RulesDir = "../../../rules/raid"
 	c.ScoreMode = mode
+	c.Budget = 10 * time.Minute // above scoreStartFloor: score jobs are leased
 	return c
 }
 
@@ -550,9 +559,9 @@ func TestScorePublishPublishesThroughFinish(t *testing.T) {
 }
 
 // publish_disabled stops the score step for the run: the job is not settled
-// and its lease is handed back (score_release) without spending the attempt;
-// no other job is leased. A site without release leaves the lease to expire.
-func TestScorePublishDisabledReleasesNotSettled(t *testing.T) {
+// and no other job is leased. The job was started (score/source), so it is
+// never released (B3): its lease runs out, with or without score_release.
+func TestScorePublishDisabledStopsNotSettled(t *testing.T) {
 	for _, release := range []bool{true, false} {
 		f := newFakeSite(t, syntheticLog(t, true, false))
 		z := withScore(f, 2)
@@ -567,11 +576,8 @@ func TestScorePublishDisabledReleasesNotSettled(t *testing.T) {
 		if z.calls["jobs"] != 1 || z.calls["publish"] != 1 || len(s.Score.Jobs) != 1 || s.Score.Jobs[0].Code != "publish_disabled" || z.jobs[1].attempts != 0 {
 			t.Fatalf("summary: %+v calls %v", s.Score, z.calls)
 		}
-		if release && (z.releases != 1 || z.jobs[0].attempts != 0 || z.jobs[0].status != "queued" || s.Score.Released != 1) {
-			t.Fatalf("not released: %+v %+v", *z.jobs[0], s.Score)
-		}
-		if !release && (z.jobs[0].status != "running" || s.Score.Jobs[0].Outcome != "left") {
-			t.Fatalf("without release: %+v %+v", *z.jobs[0], s.Score)
+		if z.calls["release"] != 0 || z.jobs[0].status != "running" || s.Score.Jobs[0].Outcome != "left" || s.Score.Released != 0 {
+			t.Fatalf("a started job was released: %+v %+v", *z.jobs[0], s.Score)
 		}
 	}
 }

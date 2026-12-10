@@ -79,6 +79,10 @@ type ScoreJob struct {
 	// acted: score_publish accepted this lease (uploads may follow), so it
 	// can no longer be released.
 	acted bool
+	// started: the job's first score/source call was made (its build began).
+	// From then on it is never released for running out of budget: it
+	// settles failed budget_exhausted, which spends the attempt (B3).
+	started bool
 }
 
 // ScoreJobResult is one job's line in the run summary: identities and codes.
@@ -110,12 +114,36 @@ type scoreSource struct {
 	SourceSnapshot string   `json:"sourceSnapshot"`
 }
 
-// scoreJobMinBudget is the run budget a score job needs before it is leased:
-// four request timeouts, for the lease itself, score/source, one log part and
-// the settling call (score/result or score/finish). Every lease counts an
-// attempt on the site (0035:117-135), so with less left the worker leases
-// nothing rather than let a lease run out untouched.
-func scoreJobMinBudget(conf Config) time.Duration { return 4 * conf.RequestTimeout }
+// scoreStartFloor is the run budget a score job needs left before it is
+// leased and again before it is started (its first score/source call): five
+// minutes, a third of the default RAID_WORKER_BUDGET (15m). It covers the
+// lease, score/source, the log parts of an ordinary night, its build and the
+// settling calls (score/result, or score_publish, the uploads and
+// score_finish), each call bounded by RAID_WORKER_REQUEST_TIMEOUT (55s by
+// default). A started job that still runs out of budget spends its attempt
+// (settled failed budget_exhausted, terminal on the third), so the floor
+// keeps a nearly spent run from starting jobs it cannot finish; it is not
+// what bounds the queue (B3).
+const scoreStartFloor = 5 * time.Minute
+
+// scoreJobFloor is scoreStartFloor, or four request timeouts (the lease,
+// score/source, one log part and the settling call) when those are longer.
+// Every lease counts an attempt on the site (0035:117-135): with less left
+// the worker leases nothing; a lease that drops below it before starting is
+// released unstarted.
+func scoreJobFloor(conf Config) time.Duration {
+	return max(scoreStartFloor, 4*conf.RequestTimeout)
+}
+
+// belowFloor reports whether the run has less than scoreJobFloor left.
+func belowFloor(ctx context.Context, conf Config) bool {
+	d, ok := ctx.Deadline()
+	return ok && d.Sub(scoreNow()) < scoreJobFloor(conf)
+}
+
+// errBelowFloor: the run dropped below scoreJobFloor between a lease and its
+// start; the job is released unstarted and the score step ends.
+var errBelowFloor = errors.New("budget_floor")
 
 // scoreClockSkew is how far the site's leaseUntil may run ahead of the lease
 // length the worker counts on its own clock: the deadline is the earlier of
@@ -137,10 +165,12 @@ var scoreNow = time.Now
 type stopStep struct{ error }
 
 // runScoreJobs leases one score job at a time, up to slots, and only while
-// the run has scoreJobMinBudget left. It returns only run-level errors (auth,
+// the run has scoreJobFloor left. It returns only run-level errors (auth,
 // local state, the run budget, a site without the score queue or score/night,
 // the run's score config); every job error is settled on the job, left to its
-// lease, or (a lease the worker has not acted on) released.
+// lease, or (a lease the worker has not acted on) released. A job is released
+// for the run budget only before it starts (its first score/source call);
+// once started, running out of budget settles it failed budget_exhausted.
 func (c *client) runScoreJobs(ctx context.Context, conf Config, st *state, s *Summary, slots int) error {
 	if conf.ScoreMode != ScoreShadow && conf.ScoreMode != ScorePublish {
 		return nil
@@ -149,7 +179,7 @@ func (c *client) runScoreJobs(ctx context.Context, conf Config, st *state, s *Su
 	s.Score = sum
 	seen := map[string]bool{}
 	for ; slots > 0; slots-- {
-		if d, ok := ctx.Deadline(); ok && d.Sub(scoreNow()) < scoreJobMinBudget(conf) {
+		if belowFloor(ctx, conf) {
 			return nil // too little run left for a job: lease none
 		}
 		j, e := c.leaseScoreJob(ctx)
@@ -184,10 +214,15 @@ func (c *client) runScoreJobs(ctx context.Context, conf Config, st *state, s *Su
 		if outcome == "shadow" {
 			sum.Shadowed++
 		}
-		// release hands back a lease the worker did not act on; the job is
-		// not settled. A site without score_release leaves it to expire.
+		// release hands back a lease the worker did not start (no
+		// score/source call yet); the job is not settled. A started job is
+		// never released (B3): its lease runs out, spending the attempt. A
+		// site without score_release leaves the lease to expire.
 		release := func() error {
 			line.Outcome = "left"
+			if j.started {
+				return nil
+			}
 			ok, re := c.release(ctx, j)
 			if re == ErrAuth {
 				return re
@@ -213,20 +248,49 @@ func (c *client) runScoreJobs(ctx context.Context, conf Config, st *state, s *Su
 		case e == errLeaseLost:
 			sum.LeaseLost++
 			line.Outcome = "lease_lost"
+		case e == errBelowFloor:
+			// Leased, never started: hand it back and end the score step.
+			line.Code = e.Error()
+			if re := release(); re != nil {
+				return re
+			}
+			sum.Jobs = append(sum.Jobs, line)
+			return nil
 		case ctx.Err() != nil || e == ErrBudget:
 			line.Code = ErrBudget.Error()
-			if !j.acted {
+			if !j.started {
+				// Not started (no score/source call): no attempt is spent.
 				if re := release(); re != nil {
 					return re
 				}
+				sum.Jobs = append(sum.Jobs, line)
+				return ErrBudget
+			}
+			// Started: the attempt is spent (B3). Settled failed
+			// budget_exhausted, 0035 requeues it behind its lease end
+			// while attempts < 3 and fails it for good on the third, so
+			// a job too large for the budget cannot hold the queue. The
+			// settle runs past the spent run budget, bounded by one
+			// request timeout; if it fails the lease expires (also an
+			// attempt).
+			line.Outcome = "failed"
+			if se := c.settle(context.WithoutCancel(ctx), j, "failed", line.Code); se != nil {
+				if se == ErrAuth {
+					return se
+				}
+				if se == errLeaseLost {
+					sum.LeaseLost++
+				}
+				line.Outcome = "left"
 			} else {
-				line.Outcome = "budget"
+				sum.Failed++
 			}
 			sum.Jobs = append(sum.Jobs, line)
 			return ErrBudget
 		case errors.As(e, &stop), e == errPublishDisabled && !j.acted, e == errStoredUnavailable, e == errRouteMissing, e == errLeaseShort:
 			// Run-level: the next job would meet the same. Stop the score
-			// step and hand the lease back unsettled.
+			// step, unsettled; the lease is handed back only if the job
+			// has not started (else it runs out).
 			cause := e
 			if errors.As(e, &stop) {
 				cause = stop.error
@@ -372,6 +436,13 @@ func (c *client) scoreJob(ctx context.Context, conf Config, st *state, s *Summar
 		}
 		return "", "", stopStep{e}
 	}
+	// The start floor, after the run's score config: below it the job is
+	// handed back unstarted. From the first score/source call on, the job
+	// is started and is never released for the run budget.
+	if belowFloor(ctx, conf) {
+		return "", "", errBelowFloor
+	}
+	j.started = true
 	src, e := c.scoreSources(ctx, j)
 	if e != nil {
 		return "", "", e

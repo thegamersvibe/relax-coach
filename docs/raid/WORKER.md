@@ -282,16 +282,31 @@ Any other value is `configuration_invalid`.
 **Leasing.** Every lease counts an attempt on the site (0035:117-135), and
 after three the job fails `lease_expired` even if no worker touched it. So
 the worker leases **one job at a time** (`score/jobs` `limit: 1`) and only
-while the run has at least four request timeouts left
-(`4 × RAID_WORKER_REQUEST_TIMEOUT`, 220 s at the default 55 s: the lease, the
-`score/source` call, one log part, and the settling call). With less left it
-leases nothing. A lease the worker cannot use (run budget spent, a run-level
-stop below, or a lease already too short when it arrives) is handed back with
-`score/release` (amended S-C.2), which re-queues the job without spending the
-attempt; it is never settled. A site without `score/release` (404/405/400)
-leaves that lease to expire, which is harmless. A job this run already
-handled that comes back (its lease was lost) is released and the score step
-stops.
+while the run has at least the **start floor** left: 5 minutes
+(`scoreStartFloor`, a third of the default 15-minute budget), or
+`4 × RAID_WORKER_REQUEST_TIMEOUT` when that is longer. The floor covers the
+lease, `score/source`, the parts of an ordinary night, its build and the
+settling calls. With less left it leases nothing. The floor is checked again
+just before the job starts (its first `score/source` call); below it, the
+job is released unstarted and the score step ends for the run.
+
+**Release only before a job starts.** A job counts as started at its first
+`score/source` call. Before that, a lease the worker cannot use (run budget
+spent, the start floor, a run-level stop below, or a lease already too short
+when it arrives) is handed back with `score/release` (amended S-C.2), which
+re-queues the job without spending the attempt; it is never settled. A site
+without `score/release` (404/405/400) leaves that lease to expire, which is
+harmless. A job this run already handled that comes back (its lease was
+lost) is released and the score step stops.
+
+A **started** job that runs out of the run budget is never released (a
+released job keeps its place at the head of the queue, so a night too large
+for the budget would be leased first, rebuilt and released on every run,
+holding every job behind it). It settles `failed budget_exhausted`, which
+spends the attempt: 0035 queues it again behind its lease end while it has
+attempts left, and the third ends it `failed budget_exhausted`, visible to
+officers. **If a night ends `budget_exhausted`, raise `RAID_WORKER_BUDGET`**
+(then an officer re-score queues it again).
 
 **Per job:**
 
@@ -354,6 +369,7 @@ without `score/night` (S-C.1 not deployed) is a run-level stop (below).
 
 - `pipeline_night_mismatch`, `pack_build_failed`, `pack_limit_exceeded`
 - `memory_ceiling_exceeded`, `engine_input_budget_exceeded`
+- `budget_exhausted` (a started job ran out of the run budget)
 - `night_identity` (also for the trim checks), `night_too_large`
 - `raw_hash_mismatch`, `part_integrity_failed`, `insufficient_matching_sources`,
   `sources_changed`, `no_sources`, `source_limit`
@@ -369,15 +385,13 @@ These are not settled, and the lease runs out instead:
 - `superseded` (the site settled the job);
 - a gone job (`404`);
 - a transient `try_again` or transfer error;
-- `publish_disabled` at `score/finish` (after uploads);
-- the end of the run budget after `score/publish` was accepted (before it,
-  the lease is released).
+- `publish_disabled` at `score/finish` (after uploads).
 
 **Run-level stops.** These would meet every job the same way, so the score
-step stops for the run at the first one: the job is not settled, its lease is
-released (or, on a site without `score/release`, runs out), and no other job
-is leased. At most the one lease is spent per run, and with `score/release`
-none.
+step stops for the run at the first one: the job is not settled and no other
+job is leased. Its lease is released if the job has not started (or, on a
+site without `score/release`, runs out); a started job's lease runs out
+(an attempt). At most the one lease is spent per run.
 - `score/night` answers 404 or 405 (S-C.1 is not live): summary code
   `stored_night_unavailable`, run exit `site_protocol_invalid`. **Shadow must
   not run before S-C.1 is live**; set the mode only after it is.
