@@ -26,6 +26,14 @@ var ErrRetry = errors.New("retry_required")
 var errNotFound = errors.New("publication_not_found")
 var errPartsPending = errors.New("publication_parts_pending")
 var errUploadConflict = errors.New("upload_conflict")
+
+// errInvalidAction: the site does not know an upload action (400
+// invalid_action), e.g. restart before S-C.2.
+var errInvalidAction = errors.New("invalid_action")
+
+// errPublicationStale retires a pending publication another worker build
+// journaled when the site cannot restart it (no S-C.2).
+var errPublicationStale = errors.New("publication_stale")
 var ErrChanged = errors.New("sources_changed")
 var ErrMismatch = errors.New("raw_hash_mismatch")
 var ErrBudget = errors.New("budget_exhausted")
@@ -60,6 +68,14 @@ type Manifest struct {
 	FirstLineTime string    `json:"firstLineTime,omitempty"`
 	LastLineTime  string    `json:"lastLineTime,omitempty"`
 	Index         *Object   `json:"index,omitempty"`
+	// Prep is the uploader's prep excerpt (site raidLogManifest.ts prep):
+	// at most 1 MiB compressed, rawBytes its declared decompressed size.
+	Prep *PrepObject `json:"prep,omitempty"`
+}
+
+type PrepObject struct {
+	Object
+	RawBytes int64 `json:"rawBytes"`
 }
 
 // Reject malformed present optional fields rather than downgrading them to
@@ -105,6 +121,8 @@ type Source struct {
 	Manifest Manifest   `json:"manifest"`
 	Parts    []Download `json:"parts"`
 	Receipt  string     `json:"receipt,omitempty"`
+	// Prep is score/source's signed prep object (only there).
+	Prep *Download `json:"prep,omitempty"`
 }
 type Job struct {
 	RawHash string `json:"rawHash"`

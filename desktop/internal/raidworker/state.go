@@ -11,6 +11,9 @@ import (
 type publication struct {
 	NightID string `json:"nightId,omitempty"`
 	Runs    int    `json:"runs"`
+	// Engine is the worker build that journaled this publication
+	// (buildIdentity). An entry without one predates the field.
+	Engine string `json:"engine,omitempty"`
 }
 
 func (p *publication) UnmarshalJSON(b []byte) error {

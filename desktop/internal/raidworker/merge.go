@@ -170,6 +170,7 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 	}
 	entry := st.pending[manifest.RawHash]
 	entry.NightID = id
+	entry.Engine = Version
 	st.pending[manifest.RawHash] = entry
 	if e = st.save(); e != nil {
 		return e

@@ -62,6 +62,17 @@ type fakeSite struct {
 	configCalls    int      // score/config requests
 	configBodies   int      // documents sent with their body (downloads)
 	configRequests [][]byte // the request bodies, in order
+	// paths records every request path, in order (score_mode_test.go).
+	paths []string
+	// score, when set, serves the score/* worker routes and the upload
+	// restart action (score_mode_test.go); nil answers them 404 (today's
+	// site without S-C, and no score queue).
+	score *fakeScore
+	// reservedPack, when set, is the pack JSON of an earlier start whose
+	// merged row is still pending: a start with any other pack answers
+	// upload_conflict until restart clears it (0028:458-459).
+	reservedPack []byte
+	restarts     int
 }
 
 func newFakeSite(t *testing.T, raws ...[]byte) *fakeSite {
@@ -89,6 +100,7 @@ func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
+	f.paths = append(f.paths, r.URL.Path)
 	if b, ok := f.blobs[r.URL.Path]; ok {
 		if r.Header.Get("Authorization") != "" {
 			w.WriteHeader(403)
@@ -156,6 +168,14 @@ func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 		f.serveScoreConfig(w, r)
 		return
 	}
+	if strings.Contains(r.URL.Path, "/score/") {
+		if f.score == nil {
+			w.WriteHeader(404)
+			return
+		}
+		f.serveScore(w, r)
+		return
+	}
 	var body map[string]json.RawMessage
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	if strings.HasSuffix(r.URL.Path, "originals") {
@@ -195,6 +215,7 @@ func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 		"start":         {"action", "receipt", "manifest", "pack", "sourceResults"},
 		"confirm":       {"action", "rawHash", "target", "part"},
 		"finish":        {"action", "rawHash"},
+		"restart":       {"action", "rawHash"},
 	}[action]
 	allowed := map[string]bool{}
 	for _, k := range fields {
@@ -211,6 +232,24 @@ func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch action {
+	case "restart":
+		// S-C.2 (score-publish/CONTRACT.md). Without it the site answers
+		// 400 invalid_action, as today's raid_log_store does.
+		if f.score == nil || !f.score.restartSupported {
+			w.WriteHeader(400)
+			_, _ = io.WriteString(w, `{"error":"invalid_action"}`)
+			return
+		}
+		var hash string
+		_ = json.Unmarshal(body["rawHash"], &hash)
+		f.restarts++
+		f.reservedPack = nil
+		f.started = false
+		f.confirmed = map[string]bool{}
+		for k := range f.uploaded {
+			delete(f.uploaded, k)
+		}
+		f.respond(w, "restart", map[string]any{"rawHash": hash, "status": "restarted"})
 	case "verify_jobs":
 		jobs := []Job{}
 		if f.verifying {
@@ -290,6 +329,11 @@ func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 		if !f.started {
 			f.starts++
 			f.started = true
+		}
+		if f.reservedPack != nil && !bytes.Equal(f.reservedPack, body["pack"]) {
+			w.WriteHeader(409)
+			_, _ = io.WriteString(w, `{"error":"upload_conflict"}`)
+			return
 		}
 		var pack PackManifest
 		_ = json.Unmarshal(body["pack"], &pack)

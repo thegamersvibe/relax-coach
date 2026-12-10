@@ -68,9 +68,21 @@ func (g guardedFile) Seek(offset int64, whence int) (int64, error) {
 }
 
 func pipelinePack(ctx context.Context, conf Config, rules cfg.Config, work, output string, best Analysis) (Pack, error) {
+	p, _, e := pipelineBuild(ctx, conf, rules, work, output, best, nil)
+	return p, e
+}
+
+// pipelineBuild is pipelinePack with the reference raw's prep excerpt (a score
+// job's; nil for a merge) and the published night file it built. Without prep
+// the pipeline's night must be the worker's own night byte for byte
+// (pipeline_night_mismatch). With prep the night carries preparation the
+// worker's own analysis does not read, so it must be the same night only:
+// one published night with the same nightId (night_identity), and its pack
+// describes the pipeline's own night revision.
+func pipelineBuild(ctx context.Context, conf Config, rules cfg.Config, work, output string, best Analysis, prep []byte) (Pack, []byte, error) {
 	f, e := os.Open(output)
 	if e != nil {
-		return Pack{}, ErrLocal
+		return Pack{}, nil, ErrLocal
 	}
 	defer f.Close()
 	ctx, m := withMemory(ctx, conf.MemoryBytes)
@@ -82,29 +94,29 @@ func pipelinePack(ctx context.Context, conf Config, rules cfg.Config, work, outp
 	// the merge. The fight capture stays in this attempt's work dir on the state
 	// volume (removed with it, and by the startup clean after a kill), never in
 	// TMPDIR.
-	nights, e := buildNights(guardedFile{ctx, f}, nil, rules, pipeline.Options{Engine: Version, MaxFightBytes: memoryBytes(conf.MemoryBytes) / 32, TempDir: work, PackFormats: []int{2}})
+	nights, e := buildNights(guardedFile{ctx, f}, prep, rules, pipeline.Options{Engine: Version, MaxFightBytes: memoryBytes(conf.MemoryBytes) / 32, TempDir: work, PackFormats: []int{2}})
 	if e != nil {
 		for _, known := range []error{ErrBudget, ErrMemory} {
 			if errors.Is(e, known) {
-				return Pack{}, known
+				return Pack{}, nil, known
 			}
 		}
 		if ctx.Err() != nil {
-			return Pack{}, ErrBudget
+			return Pack{}, nil, ErrBudget
 		}
 		if m.err != nil {
-			return Pack{}, m.err
+			return Pack{}, nil, m.err
 		}
-		return Pack{}, ErrPackBuild
+		return Pack{}, nil, ErrPackBuild
 	}
 	// guardedFile covers only the reads. Fight replay and pack encoding run
 	// after the last one, so the run budget and memory ceiling are checked
 	// again before the build counts: an exhausted run stages nothing.
 	if ctx.Err() != nil {
-		return Pack{}, ErrBudget
+		return Pack{}, nil, ErrBudget
 	}
 	if e = m.check(0); e != nil {
-		return Pack{}, e
+		return Pack{}, nil, e
 	}
 	var published []pipeline.Night
 	for _, n := range nights {
@@ -112,15 +124,25 @@ func pipelinePack(ctx context.Context, conf Config, rules cfg.Config, work, outp
 			published = append(published, n)
 		}
 	}
-	if len(published) != 1 || !bytes.Equal(published[0].File.Bytes, best.Night.Bytes) {
-		return Pack{}, ErrPipelineNight
+	if prep == nil && (len(published) != 1 || !bytes.Equal(published[0].File.Bytes, best.Night.Bytes)) {
+		return Pack{}, nil, ErrPipelineNight
+	}
+	if prep != nil {
+		var id struct {
+			NightID     string `json:"nightId"`
+			ContentHash string `json:"contentHash"`
+		}
+		if len(published) != 1 || json.Unmarshal(published[0].File.Bytes, &id) != nil || id.NightID != best.NightID || !validHash(id.ContentHash) {
+			return Pack{}, nil, ErrNightIdentity
+		}
+		best.Revision = id.ContentHash
 	}
 	night := published[0]
 	if night.PackError != "" {
 		if night.PackError == upload.ErrPackLimit.Error() {
-			return Pack{}, ErrPackLimit
+			return Pack{}, nil, ErrPackLimit
 		}
-		return Pack{}, ErrPackBuild
+		return Pack{}, nil, ErrPackBuild
 	}
 	var formatTwo []upload.PackInput
 	for _, p := range night.Packs {
@@ -128,16 +150,17 @@ func pipelinePack(ctx context.Context, conf Config, rules cfg.Config, work, outp
 			FormatVersion int `json:"formatVersion"`
 		}
 		if json.Unmarshal(p.Manifest, &v) != nil {
-			return Pack{}, ErrPackBuild
+			return Pack{}, nil, ErrPackBuild
 		}
 		if v.FormatVersion == 2 {
 			formatTwo = append(formatTwo, p)
 		}
 	}
 	if len(formatTwo) != 1 {
-		return Pack{}, ErrPackBuild
+		return Pack{}, nil, ErrPackBuild
 	}
-	return contractPack(work, formatTwo[0], best)
+	pack, e := contractPack(work, formatTwo[0], best)
+	return pack, night.File.Bytes, e
 }
 
 // contractPack checks one pipeline pack against the worker contract (format 2,

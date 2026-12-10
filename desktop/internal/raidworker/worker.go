@@ -41,6 +41,7 @@ type Summary struct {
 	Fallbacks      int                  `json:"fallbacks,omitempty"`
 	Plan           []string             `json:"plan,omitempty"`
 	ScoreConfig    *ScoreConfig         `json:"score_config,omitempty"`
+	Score          *ScoreSummary        `json:"score,omitempty"`
 	DryRun         bool                 `json:"dry_run"`
 	Verified       int                  `json:"verified"`
 	Mismatched     int                  `json:"mismatched"`
@@ -57,6 +58,9 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 	if c.DryRun {
 		s.DryRun = true
 		s.Plan = []string{"authenticate worker", "verify queued whole files", "resume pending publications", "select initial references or compose best complete boss fights over required baselines"}
+		if c.ScoreMode == ScoreShadow || c.ScoreMode == ScorePublish {
+			s.Plan = append(s.Plan, "lease score jobs and score them ("+c.ScoreMode+")")
+		}
 		return s, nil
 	}
 	token, e := readToken(c.TokenFile)
@@ -151,6 +155,21 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 		if e == nil {
 			s.Merged++
 		}
+		if e == errPartsPending && entry.NightID != "" && entry.Engine != Version {
+			// D1: another worker build journaled this publication (an entry
+			// without an engine predates the field). Its pending merged row
+			// keeps that build's pack, so this build's start would answer
+			// upload_conflict until retention. Release it (S-C.2 restart) and
+			// rebuild below; a site without restart drops the entry and the
+			// night returns through waiting.
+			e = cl.restart(ctx, h)
+			switch e {
+			case nil, errNotFound:
+				e = errPartsPending
+			case errInvalidAction:
+				e = errPublicationStale
+			}
+		}
 		resumed := false
 		if e == errPartsPending && entry.NightID != "" {
 			f, failed := st.failures[entry.NightID]
@@ -181,7 +200,7 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 				return s, ce
 			}
 		}
-		if e == nil || e == errNotFound || e == ErrMismatch || e == ErrChanged || e == ErrSourceLimit {
+		if e == nil || e == errNotFound || e == ErrMismatch || e == ErrChanged || e == ErrSourceLimit || e == errPublicationStale {
 			if e != nil {
 				s.Retired = append(s.Retired, RetiredPublication{h, e.Error()})
 			}
@@ -334,6 +353,16 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 		}
 		if e := st.saveFailures(); e != nil {
 			return s, e
+		}
+	}
+	// Score jobs come after verify and merge, on the run's remaining job
+	// slots. off (the default) leases none.
+	if e := cl.runScoreJobs(ctx, c, st, &s, c.MaxJobs-jobs); e != nil {
+		if e == ErrAuth || e == ErrLocal {
+			return s, e
+		}
+		if runErr == nil {
+			runErr = e
 		}
 	}
 	return s, runErr

@@ -96,6 +96,10 @@ func (c *client) call(ctx context.Context, path string, body any, out any) error
 			}
 		case "try_again", "not_ready":
 			return ErrRetry
+		case "invalid_action":
+			if resp.StatusCode == http.StatusBadRequest {
+				return errInvalidAction
+			}
 		}
 		if resp.StatusCode >= 500 || resp.StatusCode == 429 {
 			return ErrRetry
