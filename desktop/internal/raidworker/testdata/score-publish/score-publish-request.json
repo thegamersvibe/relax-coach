@@ -1,0 +1,32 @@
+{
+  "jobId": "3f2b8c1e-6a4d-4f0b-9c7e-2d5a8b1f0e93",
+  "attempt": 1,
+  "sourceSnapshot": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+  "night": {
+    "sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "bytes": 41234,
+    "rawBytes": 512000
+  },
+  "pack": {
+    "formatVersion": 2,
+    "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "browse": {
+      "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "bytes": 2316
+    },
+    "fights": [
+      {
+        "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "bytes": 7539,
+        "id": "f1"
+      }
+    ],
+    "extras": [],
+    "totalBytes": 9855
+  },
+  "scored": {
+    "engine": "raid-worker-dev",
+    "rulesRevision": 7,
+    "baselineVersion": "2026-12-01.1"
+  }
+}
