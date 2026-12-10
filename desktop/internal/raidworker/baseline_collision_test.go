@@ -47,76 +47,51 @@ func journalEntry(t *testing.T, c Config, hash string) map[string]json.RawMessag
 	return journal[hash]
 }
 
-// Review r4, blocker 3. The 409 path keeps the entry because the matching
-// original is a baseline (a collision, not our publication) and records that
-// in the journal entry ("conflictReason": "baseline_match"). On the next runs
-// reconciliation's finish answers complete for the hash, but that is the
-// baseline's row: it is no proof for this intent. No run counts it merged,
-// the night's failure and its backoff stay, the entry is rebuilt like
-// parts_pending under backoff, and it turns overdue on the third
-// reconciliation run.
-func TestBaselineCollisionCompleteIsNotMerged(t *testing.T) {
+// Review r4, blocker 3, as ruled in review r5 (worker_version_kept). The
+// reviewer's setup: the baseline holding the night's exact output bytes is
+// this token's earlier merged output (finish answers complete for its hash:
+// the site answers complete only for this token's own row), and every start
+// answers 409. That complete is not this publication, so it is never counted
+// merged; it proves this token's own earlier version of the same bytes
+// stays. The entry retires in that same run as worker_version_kept: reported
+// in retired, removed from pending.json, the night held for a day like
+// app_version_kept, and the run exits 0. The journal never holds it, so it
+// cannot turn overdue or hold the binary-switch drain.
+func TestBaselineCollisionCompleteRetiresAsWorkerVersionKept(t *testing.T) {
 	x, c := baselineCollisionSite(t)
 	f := x.f
 	hash := x.original.RawHash
-	type want struct {
-		conflicts, finishRequests, attempts, runs int
-		overdue                                   bool
+	s, err := Run(context.Background(), c, io.Discard)
+	st, stateErr := openState(c.StateDir)
+	if stateErr != nil {
+		t.Fatal(stateErr)
 	}
-	var lastRetry time.Time
-	// Runs 1 and 2 build the pack (the saved rules); runs 3 and 4 only ask
-	// finish, as the night cools down.
-	for run, w := range []want{
-		{conflicts: 1, finishRequests: 0, attempts: 1, runs: 0}, // the collision itself
-		{conflicts: 2, finishRequests: 1, attempts: 2, runs: 1}, // first reconciliation: one rebuild
-		{conflicts: 2, finishRequests: 2, attempts: 2, runs: 2}, // cooling down: no rebuild
-		{conflicts: 2, finishRequests: 3, attempts: 2, runs: 3, overdue: true},
-	} {
-		s, err := Run(context.Background(), c, io.Discard)
-		st, stateErr := openState(c.StateDir)
-		if stateErr != nil {
-			t.Fatal(stateErr)
-		}
-		n := x.counts()
-		if built := run < 2; built && (s.ScoreConfig == nil || s.ScoreConfig.Rules != "hosted:7") {
-			t.Fatalf("run %d fixture: the saved rules must build the pack: %+v", run+1, s.ScoreConfig)
-		}
-		if s.Merged != 0 || len(s.Retired) != 0 || err == nil {
-			t.Fatalf("run %d settled the collision: %+v err=%v", run+1, s, err)
-		}
-		if n.conflicts != w.conflicts || n.finishRequests != w.finishRequests || n.starts != 0 || n.puts != 0 || n.finishes != 0 {
-			t.Fatalf("run %d: conflicts=%d finish=%d starts=%d puts=%d, want conflicts=%d finish=%d and nothing published", run+1, n.conflicts, n.finishRequests, n.starts, n.puts, w.conflicts, w.finishRequests)
-		}
-		entry, ok := st.pending[hash]
-		if !ok || entry.NightID != f.night || entry.Runs != w.runs {
-			t.Fatalf("run %d: the entry must stay pending at age %d: %+v", run+1, w.runs, st.pending)
-		}
-		if reason := string(journalEntry(t, c, hash)["conflictReason"]); reason != `"baseline_match"` {
-			t.Fatalf("run %d: pending.json does not record the collision: conflictReason=%s", run+1, reason)
-		}
-		failure, failed := st.failures[f.night]
-		if !failed || failure.Reason != errUploadConflict.Error() || failure.Attempts != w.attempts || !failure.coolingDown(time.Now()) {
-			t.Fatalf("run %d: the night's backoff was not kept: %+v (want %d attempts, cooling down)", run+1, failure, w.attempts)
-		}
-		if run == 2 && !failure.NextRetry.Equal(lastRetry) {
-			t.Fatalf("run 3 moved the retry deadline while cooling down: %v -> %v", lastRetry, failure.NextRetry)
-		}
-		lastRetry = failure.NextRetry
-		if !failedWith(s, f.night, errUploadConflict) {
-			t.Fatalf("run %d does not report the conflict: %+v", run+1, s.Failures)
-		}
-		if len(s.Pending) != 1 || s.Pending[0].RawHash != hash || s.Pending[0].Runs != w.runs || s.Pending[0].Overdue != w.overdue {
-			t.Fatalf("run %d: pending report %+v, want age %d overdue=%v", run+1, s.Pending, w.runs, w.overdue)
-		}
+	if s.ScoreConfig == nil || s.ScoreConfig.Rules != "hosted:7" {
+		t.Fatalf("fixture: the saved rules must build the pack: %+v", s.ScoreConfig)
+	}
+	if err != nil || s.Merged != 0 || s.Deferred != 0 || len(s.Failures) != 0 {
+		t.Fatalf("the kept worker version is a settled outcome, not merged and not deferred: %+v err=%v", s, err)
+	}
+	if len(st.pending) != 0 || len(s.Pending) != 0 || !retiredWith(s, hash, workerVersionKept) {
+		t.Fatalf("the collision did not retire as %s: pending=%v retired=%+v", workerVersionKept, st.pending, s.Retired)
+	}
+	if got := st.failures[f.night]; got.Reason != workerVersionKept || got.NextRetry.Before(time.Now().Add(23*time.Hour)) {
+		t.Fatalf("the night is not held for a day as %s: %+v", workerVersionKept, got)
+	}
+	if n := x.counts(); n.conflicts != 1 || n.finishRequests != 1 || n.starts != 0 || n.puts != 0 || n.finishes != 0 {
+		t.Fatalf("want one conflict and one finish, nothing published: %+v", n)
 	}
 }
 
-// The same rule from a journal on disk: an entry this build saved with
-// "conflictReason": "baseline_match", its night cooling down after the
-// collision. finish answers complete for the hash: not merged, the failure
-// (reason, attempts, deadline) is unchanged, nothing is rebuilt while it
-// cools down, and the entry stays pending with its flag.
-func TestFlaggedCollisionEntryCompleteIsNotProof(t *testing.T) {
+// The same rule from a journal on disk: an entry a d442d7d build saved with
+// "conflictReason": "baseline_match" (that build kept it pending on every
+// complete), its night cooling down after the collision. Reconciliation's
+// finish answers complete for the hash: this token's own row, so the entry
+// retires as worker_version_kept in that run without a rebuild: not merged,
+// removed from pending.json, the night's upload_conflict failure replaced by
+// the one-day hold. Waiting still offers the night; the hold skips it
+// quietly, so the run exits 0.
+func TestFlaggedCollisionEntryCompleteRetiresAsWorkerVersionKept(t *testing.T) {
 	x, c := baselineCollisionSite(t)
 	f := x.f
 	hash := x.original.RawHash
@@ -134,21 +109,23 @@ func TestFlaggedCollisionEntryCompleteIsNotProof(t *testing.T) {
 		t.Fatal(err)
 	}
 	s, err := Run(context.Background(), c, io.Discard)
-	if st, err2 := openState(c.StateDir); err2 != nil {
-		t.Fatal(err2)
-	} else if s.Merged != 0 || err == nil || len(st.pending) != 1 || st.pending[hash].Runs != 2 {
-		t.Fatalf("a complete for the collided hash settled the flagged entry: %+v err=%v pending=%v", s, err, st.pending)
-	} else if got := st.failures[f.night]; got.Reason != cooling.Reason || got.Attempts != cooling.Attempts || !got.NextRetry.Equal(cooling.NextRetry) {
-		t.Fatalf("the flagged entry's complete changed the backoff: %+v, want %+v", got, cooling)
+	if st, err = openState(c.StateDir); err != nil {
+		t.Fatal(err)
 	}
-	if reason := string(journalEntry(t, c, hash)["conflictReason"]); reason != `"baseline_match"` {
-		t.Fatalf("the flag was dropped: conflictReason=%s", reason)
+	if err != nil || s.Merged != 0 || s.Deferred != 0 || len(s.Failures) != 0 || len(s.Pending) != 0 {
+		t.Fatalf("the flagged entry's complete must settle it quietly, never merged: %+v", s)
 	}
-	if n := x.counts(); n.finishRequests != 1 || n.conflicts != 0 || n.starts != 0 || n.puts != 0 {
-		t.Fatalf("a cooling flagged entry was rebuilt or published: %+v", n)
+	if len(st.pending) != 0 || !retiredWith(s, hash, workerVersionKept) {
+		t.Fatalf("the flagged entry did not retire as %s: pending=%v retired=%+v", workerVersionKept, st.pending, s.Retired)
 	}
-	if !failedWith(s, f.night, errUploadConflict) {
-		t.Fatalf("the cooling night is not reported: %+v", s.Failures)
+	if b, err := os.ReadFile(filepath.Join(c.StateDir, "pending.json")); err != nil || string(b) != "{}" {
+		t.Fatalf("pending.json on disk is not empty: %s %v", b, err)
+	}
+	if got := st.failures[f.night]; got.Reason != workerVersionKept || got.NextRetry.Before(time.Now().Add(23*time.Hour)) {
+		t.Fatalf("the night is not held for a day as %s: %+v", workerVersionKept, got)
+	}
+	if n := x.counts(); n.finishRequests != 1 || n.conflicts != 0 || n.starts != 0 || n.puts != 0 || n.finishes != 0 {
+		t.Fatalf("the flagged entry was rebuilt or published: %+v", n)
 	}
 }
 

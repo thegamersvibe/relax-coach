@@ -28,6 +28,8 @@ type exactConflictSite struct {
 	conflicts          int
 	finishRequests     int
 	readsAfterConflict int
+	// proposed holds the manifest of every start, in order.
+	proposed []Manifest
 }
 
 func newExactConflictSite(t *testing.T, finish func(w http.ResponseWriter, hash string) bool) *exactConflictSite {
@@ -51,15 +53,19 @@ func newExactConflictSite(t *testing.T, finish func(w http.ResponseWriter, hash 
 		b, _ := io.ReadAll(r.Body)
 		r.Body = io.NopCloser(bytes.NewReader(b))
 		var control struct {
-			Action  string `json:"action"`
-			RawHash string `json:"rawHash"`
+			Action   string          `json:"action"`
+			RawHash  string          `json:"rawHash"`
+			Manifest json.RawMessage `json:"manifest"`
 		}
 		_ = json.Unmarshal(b, &control)
 		if r.URL.Path == workerBase+"upload" {
 			switch control.Action {
 			case "start":
+				var proposed Manifest
+				_ = json.Unmarshal(control.Manifest, &proposed)
 				f.mu.Lock()
 				x.conflicts++
+				x.proposed = append(x.proposed, proposed)
 				f.mu.Unlock()
 				w.WriteHeader(http.StatusConflict)
 				_, _ = io.WriteString(w, `{"error":"upload_conflict"}`)
@@ -96,6 +102,14 @@ func (x *exactConflictSite) counts() conflictCounts {
 	x.f.mu.Lock()
 	defer x.f.mu.Unlock()
 	return conflictCounts{x.conflicts, x.finishRequests, x.readsAfterConflict, x.f.starts, x.f.puts, x.f.finishes, append([]Source{}, x.f.sources...)}
+}
+
+// proposedManifests is a copy of the manifests the worker proposed at start,
+// read under the fake's lock.
+func (x *exactConflictSite) proposedManifests() []Manifest {
+	x.f.mu.Lock()
+	defer x.f.mu.Unlock()
+	return append([]Manifest{}, x.proposed...)
 }
 
 func failedWith(s Summary, night string, reason error) bool {
@@ -271,7 +285,9 @@ func TestFlaggedConflictEntryRetiresAsAppVersionKept(t *testing.T) {
 // earlier merged output as "baseline". A verified baseline holding the exact
 // output bytes, with finish answering not_found, is no app version to keep:
 // the entry stays pending and the night fails with upload_conflict, as with
-// parts_pending. Nothing is retired or marked app_version_kept.
+// parts_pending. Nothing is retired or marked app_version_kept. Since review
+// r5 (worker_version_kept) finish is asked for a baseline match too: only its
+// complete retires the entry; not_found keeps it, with the collision recorded.
 func TestExactBytesConflictBaselineMatchStaysPending(t *testing.T) {
 	x := newExactConflictSite(t, nil) // finish: the fake site's 404 not_found
 	f := x.f
@@ -284,8 +300,11 @@ func TestExactBytesConflictBaselineMatchStaysPending(t *testing.T) {
 	if stateErr != nil {
 		t.Fatal(stateErr)
 	}
-	if x.counts().conflicts != 1 || x.counts().finishRequests != 0 {
-		t.Fatalf("a baseline match must meet the conflict and never ask finish (its row may be another token's): conflicts=%d finish=%d err=%v %+v", x.counts().conflicts, x.counts().finishRequests, err, s)
+	if x.counts().conflicts != 1 || x.counts().finishRequests != 1 {
+		t.Fatalf("a baseline match must meet the conflict and ask finish once: conflicts=%d finish=%d err=%v %+v", x.counts().conflicts, x.counts().finishRequests, err, s)
+	}
+	if reason := string(journalEntry(t, c, x.original.RawHash)["conflictReason"]); reason != `"baseline_match"` {
+		t.Fatalf("pending.json does not record the collision: conflictReason=%s", reason)
 	}
 	if err == nil || s.Merged != 0 || len(s.Retired) != 0 || len(st.pending) != 1 {
 		t.Fatalf("a baseline match settled the night: %+v err=%v pending=%v", s, err, st.pending)
@@ -325,10 +344,16 @@ func TestExactBytesConflictFinishCompleteSettles(t *testing.T) {
 
 // PR #144 round 4 should-fix: after a worker-token rotation the matching
 // complete original can be a baseline written by the OLD token. Its row is
-// another worker's, so the site answers finish with 403 forbidden. The role
-// is checked first: a non-input match is upload_conflict without asking
-// finish, and the run goes on (never worker_auth_refused).
-func TestRotatedTokenBaselineMatchNeverAsksFinish(t *testing.T) {
+// another worker's, so the site answers finish with 403 forbidden. Round 4
+// never asked finish for a baseline match, so that 403 could not stop the
+// run. Review r5 (worker_version_kept) asks it: finish's complete is the one
+// proof that the baseline is this token's own earlier output. The 403
+// "forbidden" is errFinishForbidden (3404d07) and still never stops the run:
+// the night is a pending upload_conflict with the collision recorded. The
+// next run's reconciliation meets the same 403 and retires the entry as
+// publication_forbidden (the night comes back through waiting), so the
+// rotation is bounded, never stuck.
+func TestRotatedTokenBaselineMatchForbiddenStaysPending(t *testing.T) {
 	x := newExactConflictSite(t, func(w http.ResponseWriter, hash string) bool {
 		w.WriteHeader(http.StatusForbidden)
 		_, _ = io.WriteString(w, `{"error":"forbidden"}`)
@@ -339,16 +364,32 @@ func TestRotatedTokenBaselineMatchNeverAsksFinish(t *testing.T) {
 	f.sources[0].Coverage = []string{sum([]byte("old root one")), sum([]byte("old root two"))}
 	c := mergeConfig(t, f)
 	c.SiteURL = x.srv.URL
+	hash := x.original.RawHash
 	s, err := Run(context.Background(), c, io.Discard)
 	st, stateErr := openState(c.StateDir)
 	if stateErr != nil {
 		t.Fatal(stateErr)
 	}
-	if err == ErrAuth || x.counts().finishRequests != 0 {
-		t.Fatalf("the rotated-token baseline stopped the run or asked finish: err=%v finish=%d %+v", err, x.counts().finishRequests, s)
+	if err == ErrAuth || x.counts().finishRequests != 1 {
+		t.Fatalf("the rotated-token baseline stopped the run or finish was not asked once: err=%v finish=%d %+v", err, x.counts().finishRequests, s)
 	}
 	if !failedWith(s, f.night, errUploadConflict) || len(st.pending) != 1 || s.Merged != 0 || len(s.Retired) != 0 {
 		t.Fatalf("want a pending upload_conflict, got %+v pending=%v", s, st.pending)
+	}
+	if reason := string(journalEntry(t, c, hash)["conflictReason"]); reason != `"baseline_match"` {
+		t.Fatalf("pending.json does not record the collision: conflictReason=%s", reason)
+	}
+	if st.failures[f.night].Reason == workerVersionKept {
+		t.Fatalf("another token's row was kept as this worker's version: %+v", st.failures[f.night])
+	}
+	// Run 2: reconciliation's finish meets the same 403: the entry retires as
+	// publication_forbidden and the run goes on.
+	s, err = Run(context.Background(), c, io.Discard)
+	if st, stateErr = openState(c.StateDir); stateErr != nil {
+		t.Fatal(stateErr)
+	}
+	if err == ErrAuth || len(st.pending) != 0 || s.Merged != 0 || !retiredWith(s, hash, errFinishForbidden.Error()) {
+		t.Fatalf("run 2: want the entry retired as %v and the run going on: %+v err=%v pending=%v", errFinishForbidden, s, err, st.pending)
 	}
 }
 
