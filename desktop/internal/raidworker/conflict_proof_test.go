@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"testing"
+	"time"
 )
 
 // exactConflictSite is TestExistingExactBytesConflictIsNoop's exact-hash
@@ -83,15 +84,26 @@ func failedWith(s Summary, night string, reason error) bool {
 	return false
 }
 
-// PR #144 review r2, point 1, in the reviewer's scenario: the officers saved
-// rules (hosted revision 7), so the worker's pipeline pack for this night
-// differs from the pack of the complete original holding the same raw bytes.
-// The site holds no worker row for the hash, so finish answers not_found.
-// That proves nothing about which pack is published: the night must not be
-// counted merged on any run, its journal entry must survive the next run's
-// reconciliation (which otherwise retires not_found entries), and the night
-// keeps failing with upload_conflict.
-func TestExactBytesConflictUnderSavedRulesStaysPending(t *testing.T) {
+// appVersionKept is the retirement reason of the app-night case (PR #144
+// round 3, SF2). Tests name it by its text so the reason stays fixed.
+const appVersionKept = "app_version_kept"
+
+func retiredWith(s Summary, hash, reason string) bool {
+	return len(s.Retired) == 1 && s.Retired[0].RawHash == hash && s.Retired[0].Reason == reason
+}
+
+// PR #144 round 3 (SF2), the reviewer's scenario: the officers saved rules
+// (hosted revision 7), so the worker's pipeline pack differs from the pack of
+// the complete verified original that holds the same raw bytes (an app
+// upload). start answers 409 and finish not_found: the site holds no worker
+// row for the hash. The app's version of the night stays: the journal entry
+// retires in that same run as app_version_kept (reported in retired, never
+// counted merged), pending.json is empty afterwards and the run exits 0.
+// The site keeps offering the night in waiting (0036's waiting query does not
+// change on a 409), so a later run must skip it without a rebuild and still
+// exit 0; after the one-day re-check window it is rebuilt once more; once
+// waiting stops offering it the marker is dropped.
+func TestExactBytesConflictUnderSavedRulesKeepsAppVersion(t *testing.T) {
 	x := newExactConflictSite(t, nil) // finish: the fake site's 404 not_found
 	f := x.f
 	f.scoreConfig = fixtureConfig(t)
@@ -99,28 +111,113 @@ func TestExactBytesConflictUnderSavedRulesStaysPending(t *testing.T) {
 	c.SiteURL = x.srv.URL
 	hash := x.original.RawHash
 	sources := append([]Source{}, f.sources...)
-	for attempt := 1; attempt <= 2; attempt++ {
-		s, err := Run(context.Background(), c, io.Discard)
-		st, stateErr := openState(c.StateDir)
-		if stateErr != nil {
-			t.Fatal(stateErr)
-		}
-		if s.ScoreConfig == nil || s.ScoreConfig.Rules != "hosted:7" || x.conflicts != attempt {
-			t.Fatalf("attempt %d fixture: the saved rules must build the pack and meet the conflict once per run: note=%+v conflicts=%d err=%v", attempt, s.ScoreConfig, x.conflicts, err)
-		}
-		if s.Merged != 0 || err == nil {
-			t.Fatalf("attempt %d counted an unpublished night as merged: %+v err=%v finishRequests=%d", attempt, s, err, x.finishRequests)
-		}
-		entry, ok := st.pending[hash]
-		if !ok || entry.NightID != f.night || entry.Runs != attempt-1 || len(s.Retired) != 0 {
-			t.Fatalf("attempt %d lost the publication intent: pending=%v retired=%v", attempt, st.pending, s.Retired)
-		}
-		if !failedWith(s, f.night, errUploadConflict) || len(s.Pending) != 1 || s.Pending[0].RawHash != hash {
-			t.Fatalf("attempt %d does not report the conflict: failures=%+v pending=%+v", attempt, s.Failures, s.Pending)
-		}
+	unchanged := func(run string) {
+		t.Helper()
 		if f.starts != 0 || f.puts != 0 || f.finishes != 0 || !reflect.DeepEqual(f.sources, sources) {
-			t.Fatalf("attempt %d changed the site: starts=%d puts=%d finishes=%d", attempt, f.starts, f.puts, f.finishes)
+			t.Fatalf("%s changed the site: starts=%d puts=%d finishes=%d", run, f.starts, f.puts, f.finishes)
 		}
+	}
+
+	s, err := Run(context.Background(), c, io.Discard)
+	st, stateErr := openState(c.StateDir)
+	if stateErr != nil {
+		t.Fatal(stateErr)
+	}
+	if s.ScoreConfig == nil || s.ScoreConfig.Rules != "hosted:7" || x.conflicts != 1 || x.finishRequests != 1 {
+		t.Fatalf("run 1 fixture: the saved rules must build the pack and meet the conflict once: note=%+v conflicts=%d finish=%d err=%v", s.ScoreConfig, x.conflicts, x.finishRequests, err)
+	}
+	if err != nil || s.Merged != 0 || s.Deferred != 0 {
+		t.Fatalf("run 1: the kept app version is a settled outcome, not merged and not deferred: %+v err=%v", s, err)
+	}
+	if len(st.pending) != 0 || len(s.Pending) != 0 || !retiredWith(s, hash, appVersionKept) {
+		t.Fatalf("run 1 did not retire the entry as %s: pending=%v retired=%+v", appVersionKept, st.pending, s.Retired)
+	}
+	if failedWith(s, f.night, errUploadConflict) || st.failures[f.night].Reason != appVersionKept {
+		t.Fatalf("run 1: the night must be marked %s, not failed: failures=%+v marker=%+v", appVersionKept, s.Failures, st.failures[f.night])
+	}
+	unchanged("run 1")
+
+	// Run 2: waiting still offers the night. No rebuild, no originals read,
+	// no finish, nothing deferred, exit 0.
+	reads, finishes := x.readsAfterConflict, x.finishRequests
+	s, err = Run(context.Background(), c, io.Discard)
+	if st, stateErr = openState(c.StateDir); stateErr != nil {
+		t.Fatal(stateErr)
+	}
+	if err != nil || s.Merged != 0 || s.Deferred != 0 || len(s.Failures) != 0 || len(s.Retired) != 0 {
+		t.Fatalf("run 2: the kept night must be skipped quietly: %+v err=%v", s, err)
+	}
+	if x.conflicts != 1 || x.readsAfterConflict != reads || x.finishRequests != finishes || len(st.pending) != 0 {
+		t.Fatalf("run 2 rebuilt the kept night: conflicts=%d reads=%d finish=%d pending=%v", x.conflicts, x.readsAfterConflict, x.finishRequests, st.pending)
+	}
+	if st.failures[f.night].Reason != appVersionKept {
+		t.Fatalf("run 2 dropped the marker while waiting still offers the night: %+v", st.failures)
+	}
+	unchanged("run 2")
+
+	// Run 3: the re-check window has passed (new uploads could change the
+	// composition): one rebuild, the same outcome, still exit 0.
+	marker := st.failures[f.night]
+	if marker.NextRetry.Before(time.Now().Add(23 * time.Hour)) {
+		t.Fatalf("the marker's re-check window is shorter than a day: %v", marker.NextRetry)
+	}
+	marker.NextRetry = time.Now().UTC().Add(-time.Minute)
+	st.failures[f.night] = marker
+	if e := st.saveFailures(); e != nil {
+		t.Fatal(e)
+	}
+	s, err = Run(context.Background(), c, io.Discard)
+	if st, stateErr = openState(c.StateDir); stateErr != nil {
+		t.Fatal(stateErr)
+	}
+	if err != nil || s.Merged != 0 || x.conflicts != 2 || len(st.pending) != 0 || !retiredWith(s, hash, appVersionKept) || st.failures[f.night].Reason != appVersionKept {
+		t.Fatalf("run 3: the re-check must keep the app version again: %+v err=%v conflicts=%d pending=%v", s, err, x.conflicts, st.pending)
+	}
+	unchanged("run 3")
+
+	// Run 4: waiting no longer offers the night; the marker is dropped.
+	f.mu.Lock()
+	f.ready = false
+	f.mu.Unlock()
+	s, err = Run(context.Background(), c, io.Discard)
+	if st, stateErr = openState(c.StateDir); stateErr != nil {
+		t.Fatal(stateErr)
+	}
+	if err != nil || x.conflicts != 2 || len(st.failures) != 0 || len(st.pending) != 0 {
+		t.Fatalf("run 4: the marker must be dropped once waiting stops offering the night: %+v err=%v failures=%v", s, err, st.failures)
+	}
+}
+
+// A journal written by d1bee36 holds the entry with the conflict flag. Its
+// not_found takes the rebuild path (no original can be checked there); the
+// rebuild meets the same 409, the same verified original and not_found, and
+// retires the entry as app_version_kept in that run, reported once.
+func TestFlaggedConflictEntryRetiresAsAppVersionKept(t *testing.T) {
+	x := newExactConflictSite(t, nil)
+	f := x.f
+	f.scoreConfig = fixtureConfig(t)
+	c := pipelineMergeConfig(t, f)
+	c.SiteURL = x.srv.URL
+	hash := x.original.RawHash
+	st, err := openState(c.StateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.pending[hash] = publication{NightID: f.night, Runs: 1, Conflict: true}
+	if err = st.save(); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Run(context.Background(), c, io.Discard)
+	if st, err2 := openState(c.StateDir); err2 != nil {
+		t.Fatal(err2)
+	} else if err != nil || s.Merged != 0 || s.Deferred != 0 || len(st.pending) != 0 || !retiredWith(s, hash, appVersionKept) {
+		t.Fatalf("flagged entry did not retire as %s: %+v err=%v pending=%v", appVersionKept, s, err, st.pending)
+	} else if st.failures[f.night].Reason != appVersionKept {
+		t.Fatalf("flagged entry left no marker: %+v", st.failures)
+	}
+	// One rebuild only: reconciliation's, never a second one from waiting.
+	if x.conflicts != 1 || x.finishRequests != 2 || f.starts != 0 || f.puts != 0 {
+		t.Fatalf("flagged entry rebuilt %d times, finish %d", x.conflicts, x.finishRequests)
 	}
 }
 

@@ -19,10 +19,10 @@ func TestExistingExactBytesConflictIsNoop(t *testing.T) {
 		status int
 	}{
 		// A complete original holds these exact bytes, and finish answers
-		// not_found (fakeSite: no worker row for the hash). Neither proves
-		// this night's pack was published: only finish complete does
-		// (conflict_proof_test.go), so the night stays pending.
-		{"exact_hash_not_found_stays_pending", true, 409},
+		// not_found (fakeSite: no worker row for the hash): the app's
+		// version of the night stays. The entry retires as app_version_kept
+		// in this run (conflict_proof_test.go), not counted merged.
+		{"exact_hash_not_found_keeps_app_version", true, 409},
 		// The originals read after the 409 holds no complete original with
 		// this hash, so finish is not asked and the night stays pending.
 		{"different_hash_stays_pending", false, 409},
@@ -81,10 +81,15 @@ func TestExistingExactBytesConflictIsNoop(t *testing.T) {
 			if stateErr != nil {
 				t.Fatal(stateErr)
 			}
-			if err == nil || s.Merged != 0 || len(st.pending) != 1 {
+			kept := tc.exact && tc.status == 409
+			if kept {
+				if err != nil || s.Merged != 0 || len(st.pending) != 0 || !retiredWith(s, original.RawHash, appVersionKept) || readsAfterConflict != 1 {
+					t.Fatalf("app version not kept: %+v err=%v pending=%v reads=%d", s, err, st.pending, readsAfterConflict)
+				}
+			} else if err == nil || s.Merged != 0 || len(st.pending) != 1 {
 				t.Fatalf("unproved conflict cleared publication intent: %+v %v", s, err)
 			}
-			if tc.status == 409 {
+			if tc.status == 409 && !kept {
 				if !failedWith(s, f.night, errUploadConflict) || readsAfterConflict != 1 {
 					t.Fatalf("conflict not reported as upload_conflict: %+v reads=%d", s.Failures, readsAfterConflict)
 				}
