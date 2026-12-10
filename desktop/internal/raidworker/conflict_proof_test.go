@@ -17,7 +17,8 @@ import (
 // fixture: source 0 already holds the night's exact output bytes under other
 // gzip descriptors, and every start answers 409 upload_conflict. finish, when
 // set, answers the site's finish replies; it returns false to leave a request
-// to the fake site.
+// to the fake site. Its counters are written on handler goroutines under the
+// fake site's lock; tests read them, and the fake's, through counts.
 type exactConflictSite struct {
 	f                  *fakeSite
 	srv                *httptest.Server
@@ -55,24 +56,44 @@ func newExactConflictSite(t *testing.T, finish func(w http.ResponseWriter, hash 
 		if r.URL.Path == workerBase+"upload" {
 			switch control.Action {
 			case "start":
+				f.mu.Lock()
 				x.conflicts++
+				f.mu.Unlock()
 				w.WriteHeader(http.StatusConflict)
 				_, _ = io.WriteString(w, `{"error":"upload_conflict"}`)
 				return
 			case "finish":
+				f.mu.Lock()
 				x.finishRequests++
+				f.mu.Unlock()
 				if finish != nil && finish(w, control.RawHash) {
 					return
 				}
 			}
 		}
+		f.mu.Lock()
 		if r.URL.Path == workerBase+"originals" && x.conflicts > 0 {
 			x.readsAfterConflict++
 		}
+		f.mu.Unlock()
 		f.serve(w, r)
 	}))
 	t.Cleanup(x.srv.Close)
 	return x
+}
+
+// conflictCounts is a snapshot of exactConflictSite's counters and the fake
+// site's, taken under the fake's lock.
+type conflictCounts struct {
+	conflicts, finishRequests, readsAfterConflict int
+	starts, puts, finishes                        int
+	sources                                       []Source
+}
+
+func (x *exactConflictSite) counts() conflictCounts {
+	x.f.mu.Lock()
+	defer x.f.mu.Unlock()
+	return conflictCounts{x.conflicts, x.finishRequests, x.readsAfterConflict, x.f.starts, x.f.puts, x.f.finishes, append([]Source{}, x.f.sources...)}
 }
 
 func failedWith(s Summary, night string, reason error) bool {
@@ -113,8 +134,9 @@ func TestExactBytesConflictUnderSavedRulesKeepsAppVersion(t *testing.T) {
 	sources := append([]Source{}, f.sources...)
 	unchanged := func(run string) {
 		t.Helper()
-		if f.starts != 0 || f.puts != 0 || f.finishes != 0 || !reflect.DeepEqual(f.sources, sources) {
-			t.Fatalf("%s changed the site: starts=%d puts=%d finishes=%d", run, f.starts, f.puts, f.finishes)
+		n := x.counts()
+		if n.starts != 0 || n.puts != 0 || n.finishes != 0 || !reflect.DeepEqual(n.sources, sources) {
+			t.Fatalf("%s changed the site: starts=%d puts=%d finishes=%d", run, n.starts, n.puts, n.finishes)
 		}
 	}
 
@@ -123,8 +145,8 @@ func TestExactBytesConflictUnderSavedRulesKeepsAppVersion(t *testing.T) {
 	if stateErr != nil {
 		t.Fatal(stateErr)
 	}
-	if s.ScoreConfig == nil || s.ScoreConfig.Rules != "hosted:7" || x.conflicts != 1 || x.finishRequests != 1 {
-		t.Fatalf("run 1 fixture: the saved rules must build the pack and meet the conflict once: note=%+v conflicts=%d finish=%d err=%v", s.ScoreConfig, x.conflicts, x.finishRequests, err)
+	if s.ScoreConfig == nil || s.ScoreConfig.Rules != "hosted:7" || x.counts().conflicts != 1 || x.counts().finishRequests != 1 {
+		t.Fatalf("run 1 fixture: the saved rules must build the pack and meet the conflict once: note=%+v conflicts=%d finish=%d err=%v", s.ScoreConfig, x.counts().conflicts, x.counts().finishRequests, err)
 	}
 	if err != nil || s.Merged != 0 || s.Deferred != 0 {
 		t.Fatalf("run 1: the kept app version is a settled outcome, not merged and not deferred: %+v err=%v", s, err)
@@ -139,7 +161,7 @@ func TestExactBytesConflictUnderSavedRulesKeepsAppVersion(t *testing.T) {
 
 	// Run 2: waiting still offers the night. No rebuild, no originals read,
 	// no finish, nothing deferred, exit 0.
-	reads, finishes := x.readsAfterConflict, x.finishRequests
+	reads, finishes := x.counts().readsAfterConflict, x.counts().finishRequests
 	s, err = Run(context.Background(), c, io.Discard)
 	if st, stateErr = openState(c.StateDir); stateErr != nil {
 		t.Fatal(stateErr)
@@ -147,8 +169,8 @@ func TestExactBytesConflictUnderSavedRulesKeepsAppVersion(t *testing.T) {
 	if err != nil || s.Merged != 0 || s.Deferred != 0 || len(s.Failures) != 0 || len(s.Retired) != 0 {
 		t.Fatalf("run 2: the kept night must be skipped quietly: %+v err=%v", s, err)
 	}
-	if x.conflicts != 1 || x.readsAfterConflict != reads || x.finishRequests != finishes || len(st.pending) != 0 {
-		t.Fatalf("run 2 rebuilt the kept night: conflicts=%d reads=%d finish=%d pending=%v", x.conflicts, x.readsAfterConflict, x.finishRequests, st.pending)
+	if x.counts().conflicts != 1 || x.counts().readsAfterConflict != reads || x.counts().finishRequests != finishes || len(st.pending) != 0 {
+		t.Fatalf("run 2 rebuilt the kept night: conflicts=%d reads=%d finish=%d pending=%v", x.counts().conflicts, x.counts().readsAfterConflict, x.counts().finishRequests, st.pending)
 	}
 	if st.failures[f.night].Reason != appVersionKept {
 		t.Fatalf("run 2 dropped the marker while waiting still offers the night: %+v", st.failures)
@@ -170,8 +192,8 @@ func TestExactBytesConflictUnderSavedRulesKeepsAppVersion(t *testing.T) {
 	if st, stateErr = openState(c.StateDir); stateErr != nil {
 		t.Fatal(stateErr)
 	}
-	if err != nil || s.Merged != 0 || x.conflicts != 2 || len(st.pending) != 0 || !retiredWith(s, hash, appVersionKept) || st.failures[f.night].Reason != appVersionKept {
-		t.Fatalf("run 3: the re-check must keep the app version again: %+v err=%v conflicts=%d pending=%v", s, err, x.conflicts, st.pending)
+	if err != nil || s.Merged != 0 || x.counts().conflicts != 2 || len(st.pending) != 0 || !retiredWith(s, hash, appVersionKept) || st.failures[f.night].Reason != appVersionKept {
+		t.Fatalf("run 3: the re-check must keep the app version again: %+v err=%v conflicts=%d pending=%v", s, err, x.counts().conflicts, st.pending)
 	}
 	unchanged("run 3")
 
@@ -188,8 +210,8 @@ func TestExactBytesConflictUnderSavedRulesKeepsAppVersion(t *testing.T) {
 	if st, stateErr = openState(c.StateDir); stateErr != nil {
 		t.Fatal(stateErr)
 	}
-	if err != nil || s.Merged != 0 || x.conflicts != 3 || len(st.pending) != 0 || !retiredWith(s, hash, appVersionKept) {
-		t.Fatalf("run 3b: a 2099 mark must be due: %+v err=%v conflicts=%d pending=%v", s, err, x.conflicts, st.pending)
+	if err != nil || s.Merged != 0 || x.counts().conflicts != 3 || len(st.pending) != 0 || !retiredWith(s, hash, appVersionKept) {
+		t.Fatalf("run 3b: a 2099 mark must be due: %+v err=%v conflicts=%d pending=%v", s, err, x.counts().conflicts, st.pending)
 	}
 	if got := st.failures[f.night]; got.Reason != appVersionKept || got.NextRetry.After(time.Now().Add(appVersionRecheck)) || got.NextRetry.Before(time.Now().Add(23*time.Hour)) {
 		t.Fatalf("run 3b did not re-mark the night one day ahead: %+v", got)
@@ -204,7 +226,7 @@ func TestExactBytesConflictUnderSavedRulesKeepsAppVersion(t *testing.T) {
 	if st, stateErr = openState(c.StateDir); stateErr != nil {
 		t.Fatal(stateErr)
 	}
-	if err != nil || x.conflicts != 3 || len(st.failures) != 0 || len(st.pending) != 0 {
+	if err != nil || x.counts().conflicts != 3 || len(st.failures) != 0 || len(st.pending) != 0 {
 		t.Fatalf("run 4: the marker must be dropped once waiting stops offering the night: %+v err=%v failures=%v", s, err, st.failures)
 	}
 }
@@ -237,8 +259,8 @@ func TestFlaggedConflictEntryRetiresAsAppVersionKept(t *testing.T) {
 		t.Fatalf("flagged entry left no marker: %+v", st.failures)
 	}
 	// One rebuild only: reconciliation's, never a second one from waiting.
-	if x.conflicts != 1 || x.finishRequests != 2 || f.starts != 0 || f.puts != 0 {
-		t.Fatalf("flagged entry rebuilt %d times, finish %d", x.conflicts, x.finishRequests)
+	if x.counts().conflicts != 1 || x.counts().finishRequests != 2 || x.counts().starts != 0 || x.counts().puts != 0 {
+		t.Fatalf("flagged entry rebuilt %d times, finish %d", x.counts().conflicts, x.counts().finishRequests)
 	}
 }
 
@@ -260,8 +282,8 @@ func TestExactBytesConflictBaselineMatchStaysPending(t *testing.T) {
 	if stateErr != nil {
 		t.Fatal(stateErr)
 	}
-	if x.conflicts != 1 || x.finishRequests != 0 {
-		t.Fatalf("a baseline match must meet the conflict and never ask finish (its row may be another token's): conflicts=%d finish=%d err=%v %+v", x.conflicts, x.finishRequests, err, s)
+	if x.counts().conflicts != 1 || x.counts().finishRequests != 0 {
+		t.Fatalf("a baseline match must meet the conflict and never ask finish (its row may be another token's): conflicts=%d finish=%d err=%v %+v", x.counts().conflicts, x.counts().finishRequests, err, s)
 	}
 	if err == nil || s.Merged != 0 || len(s.Retired) != 0 || len(st.pending) != 1 {
 		t.Fatalf("a baseline match settled the night: %+v err=%v pending=%v", s, err, st.pending)
@@ -272,7 +294,7 @@ func TestExactBytesConflictBaselineMatchStaysPending(t *testing.T) {
 	if !failedWith(s, f.night, errUploadConflict) || st.failures[f.night].Reason != errUploadConflict.Error() {
 		t.Fatalf("want %v, got failures=%+v marker=%+v", errUploadConflict, s.Failures, st.failures[f.night])
 	}
-	if f.starts != 0 || f.puts != 0 || f.finishes != 0 {
+	if x.counts().starts != 0 || x.counts().puts != 0 || x.counts().finishes != 0 {
 		t.Fatal("collision changed the site")
 	}
 }
@@ -291,10 +313,10 @@ func TestExactBytesConflictFinishCompleteSettles(t *testing.T) {
 	if stateErr != nil {
 		t.Fatal(stateErr)
 	}
-	if err != nil || s.Merged != 1 || len(st.pending) != 0 || len(st.failures) != 0 || x.finishRequests != 1 {
-		t.Fatalf("finish complete did not settle the conflict: %+v err=%v finishRequests=%d", s, err, x.finishRequests)
+	if err != nil || s.Merged != 1 || len(st.pending) != 0 || len(st.failures) != 0 || x.counts().finishRequests != 1 {
+		t.Fatalf("finish complete did not settle the conflict: %+v err=%v finishRequests=%d", s, err, x.counts().finishRequests)
 	}
-	if x.conflicts != 1 || x.f.starts != 0 || x.f.puts != 0 || !reflect.DeepEqual(x.original, x.f.sources[0].Manifest) {
+	if x.counts().conflicts != 1 || x.counts().starts != 0 || x.counts().puts != 0 || !reflect.DeepEqual(x.original, x.counts().sources[0].Manifest) {
 		t.Fatal("collision changed the existing representation")
 	}
 }
@@ -320,8 +342,8 @@ func TestRotatedTokenBaselineMatchNeverAsksFinish(t *testing.T) {
 	if stateErr != nil {
 		t.Fatal(stateErr)
 	}
-	if err == ErrAuth || x.finishRequests != 0 {
-		t.Fatalf("the rotated-token baseline stopped the run or asked finish: err=%v finish=%d %+v", err, x.finishRequests, s)
+	if err == ErrAuth || x.counts().finishRequests != 0 {
+		t.Fatalf("the rotated-token baseline stopped the run or asked finish: err=%v finish=%d %+v", err, x.counts().finishRequests, s)
 	}
 	if !failedWith(s, f.night, errUploadConflict) || len(st.pending) != 1 || s.Merged != 0 || len(s.Retired) != 0 {
 		t.Fatalf("want a pending upload_conflict, got %+v pending=%v", s, st.pending)
@@ -348,8 +370,8 @@ func TestFinishForbiddenNeverStopsTheRun(t *testing.T) {
 		if stateErr != nil {
 			t.Fatal(stateErr)
 		}
-		if err == ErrAuth || x.finishRequests != 1 {
-			t.Fatalf("finish 403 stopped the run: err=%v finish=%d", err, x.finishRequests)
+		if err == ErrAuth || x.counts().finishRequests != 1 {
+			t.Fatalf("finish 403 stopped the run: err=%v finish=%d", err, x.counts().finishRequests)
 		}
 		if !failedWith(s, x.f.night, errUploadConflict) || len(st.pending) != 1 || s.Merged != 0 || len(s.Retired) != 0 {
 			t.Fatalf("want a pending upload_conflict, got %+v pending=%v", s, st.pending)
@@ -389,8 +411,8 @@ func TestFinishForbiddenNeverStopsTheRun(t *testing.T) {
 		if !found {
 			t.Fatalf("want %s retired as publication_forbidden, got %+v", other, s.Retired)
 		}
-		if x.conflicts != 1 {
-			t.Fatalf("the run did not go on to the offered night: conflicts=%d", x.conflicts)
+		if x.counts().conflicts != 1 {
+			t.Fatalf("the run did not go on to the offered night: conflicts=%d", x.counts().conflicts)
 		}
 	})
 }

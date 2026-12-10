@@ -110,8 +110,9 @@ func TestMergeRefusalKeepsReasonWhenRunEndsDuringCleanup(t *testing.T) {
 				if run == nil || !errors.Is(run.Err(), end) {
 					t.Fatalf("the run did not end by %v during cleanup", end)
 				}
-				if err == nil || f.starts != 0 || f.puts != 0 || s.Merged != 0 {
-					t.Fatalf("want a failed run with nothing uploaded; got %v starts=%d puts=%d merged=%d", err, f.starts, f.puts, s.Merged)
+				starts, puts, _ := f.published()
+				if err == nil || starts != 0 || puts != 0 || s.Merged != 0 {
+					t.Fatalf("want a failed run with nothing uploaded; got %v starts=%d puts=%d merged=%d", err, starts, puts, s.Merged)
 				}
 				got := storedFailure(t, c, f.night)
 				if len(s.Failures) != 1 || s.Failures[0].Reason != r.want.Error() || got.Reason != r.want.Error() || got.Attempts != seeded.Attempts+1 {
@@ -134,8 +135,9 @@ func TestMergeShutdownIsNotJournaled(t *testing.T) {
 		if !errors.Is(parent.Err(), context.Canceled) {
 			t.Fatal("the parent was never canceled")
 		}
-		if err == nil || f.starts != 0 || f.puts != 0 || s.Merged != 0 {
-			t.Fatalf("want a failed run with nothing uploaded; got %v starts=%d puts=%d merged=%d", err, f.starts, f.puts, s.Merged)
+		starts, puts, _ := f.published()
+		if err == nil || starts != 0 || puts != 0 || s.Merged != 0 {
+			t.Fatalf("want a failed run with nothing uploaded; got %v starts=%d puts=%d merged=%d", err, starts, puts, s.Merged)
 		}
 		if len(s.Failures) != 0 {
 			t.Fatalf("a shutdown was journaled: %+v", s.Failures)

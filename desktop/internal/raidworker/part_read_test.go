@@ -175,8 +175,9 @@ func TestMergeSourceDownloadCutJournal(t *testing.T) {
 				c.Budget = time.Second
 			}
 			s, err := Run(parent, c, io.Discard)
-			if err == nil || f.starts != 0 || f.puts != 0 || s.Merged != 0 {
-				t.Fatalf("want a failed run with nothing uploaded; got %v starts=%d puts=%d merged=%d", err, f.starts, f.puts, s.Merged)
+			starts, puts, _ := f.published()
+			if err == nil || starts != 0 || puts != 0 || s.Merged != 0 {
+				t.Fatalf("want a failed run with nothing uploaded; got %v starts=%d puts=%d merged=%d", err, starts, puts, s.Merged)
 			}
 			got := storedFailure(t, c, f.night)
 			t.Logf("runErr=%v journal=%+v", err, s.Failures)

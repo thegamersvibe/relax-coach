@@ -105,10 +105,10 @@ func TestExactBytesConflictAmbiguousFinishStaysPending(t *testing.T) {
 			if stateErr != nil {
 				t.Fatal(stateErr)
 			}
-			if err == nil || s.Merged != 0 || len(st.pending) != 1 || !failedWith(s, x.f.night, ErrProtocol) || x.finishRequests != 1 {
-				t.Fatalf("ambiguous finish reply settled the night: %+v err=%v pending=%v finishRequests=%d", s, err, st.pending, x.finishRequests)
+			if err == nil || s.Merged != 0 || len(st.pending) != 1 || !failedWith(s, x.f.night, ErrProtocol) || x.counts().finishRequests != 1 {
+				t.Fatalf("ambiguous finish reply settled the night: %+v err=%v pending=%v finishRequests=%d", s, err, st.pending, x.counts().finishRequests)
 			}
-			if x.f.starts != 0 || x.f.puts != 0 || x.f.finishes != 0 {
+			if x.counts().starts != 0 || x.counts().puts != 0 || x.counts().finishes != 0 {
 				t.Fatal("collision changed the site")
 			}
 		})
@@ -133,13 +133,13 @@ func TestExactBytesConflictContradictoryFinishStaysPending(t *testing.T) {
 			if stateErr != nil {
 				t.Fatal(stateErr)
 			}
-			if err == nil || s.Merged != 0 || len(s.Retired) != 0 || len(st.pending) != 1 || x.finishRequests != 1 {
-				t.Fatalf("contradictory finish reply settled the night: %+v err=%v pending=%v finishRequests=%d", s, err, st.pending, x.finishRequests)
+			if err == nil || s.Merged != 0 || len(s.Retired) != 0 || len(st.pending) != 1 || x.counts().finishRequests != 1 {
+				t.Fatalf("contradictory finish reply settled the night: %+v err=%v pending=%v finishRequests=%d", s, err, st.pending, x.counts().finishRequests)
 			}
 			if !failedWith(s, x.f.night, ErrProtocol) || st.failures[x.f.night].Reason != ErrProtocol.Error() {
 				t.Fatalf("want %v, got failures=%+v marker=%+v", ErrProtocol, s.Failures, st.failures[x.f.night])
 			}
-			if x.f.starts != 0 || x.f.puts != 0 || x.f.finishes != 0 {
+			if x.counts().starts != 0 || x.counts().puts != 0 || x.counts().finishes != 0 {
 				t.Fatal("collision changed the site")
 			}
 		})
