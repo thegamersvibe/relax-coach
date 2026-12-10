@@ -296,8 +296,14 @@ spent, the start floor, a run-level stop below, or a lease already too short
 when it arrives) is handed back with `score/release` (amended S-C.2), which
 re-queues the job without spending the attempt; it is never settled. A site
 without `score/release` (404/405/400) leaves that lease to expire, which is
-harmless. A job this run already handled that comes back (its lease was
-lost) is released and the score step stops.
+harmless. A site may refuse a release with `409 job_started` (the attempt
+already called `score/source` or `score_publish`) or `409 release_limit`
+(three releases already): the lease stands and runs out, and the worker does
+nothing more with that job this run (no settle, no second release). A job
+this run already handled that comes back (its lease was lost) is released
+and the score step stops. A lease counts as acted on from the moment
+`score_publish` is sent (not when its reply arrives) and is never released
+after that.
 
 A **started** job that runs out of the run budget is never released (a
 released job keeps its place at the head of the queue, so a night too large
