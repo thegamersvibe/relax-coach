@@ -172,6 +172,7 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 	if e != nil {
 		return e
 	}
+	restarted := false
 	if old, ok := st.pending[resumeHash]; ok && !sameBuild(old, config) {
 		// D1: this resume rebuilt the night with this build and this run's
 		// score config. If either differs from the entry's (another worker
@@ -184,6 +185,7 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 		switch e = c.restart(ctx, resumeHash); e {
 		case nil, errNotFound:
 			s.Restarted++
+			restarted = true
 		case errInvalidAction:
 			return errPublicationStale
 		default:
@@ -223,6 +225,18 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 					}
 				}
 			}
+		}
+		if restarted {
+			// The site answered restart, yet still refuses the fresh start:
+			// it kept the released row (abandoned, deleted_at set) under the
+			// same key until retention. Retrying cannot succeed before then,
+			// so retire the entry as stale (no backoff); the night comes back
+			// through waiting, never another restart for it.
+			delete(st.pending, manifest.RawHash)
+			if err := st.save(); err != nil {
+				return err
+			}
+			return errPublicationStale
 		}
 	}
 	if e != nil {

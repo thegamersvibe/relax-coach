@@ -28,6 +28,9 @@ type fakeScore struct {
 	leaseFor         time.Duration
 	publishEnabled   bool
 	restartSupported bool
+	// restartMode is what S-C.2 restart does to the pending pack row
+	// (restartDelete when empty); see restart_modes_test.go.
+	restartMode string
 	// stored is score/night's stored night file; nil answers {"night":null}.
 	stored     []byte
 	storedFrom string // "app" or "server"
