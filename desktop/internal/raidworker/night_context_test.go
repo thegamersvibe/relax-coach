@@ -199,10 +199,16 @@ func TestLaterNightOwnsGapAndFileHeader(t *testing.T) {
 	last = bytes.LastIndex(shared, []byte("  ENCOUNTER_END,"))
 	endSecond := throughRunEnd(t, shared, last+bytes.IndexByte(shared[last:], '\n')+1)
 	header := first[:bytes.IndexByte(first, '\n')+1]
-	want := append(append([]byte{}, header...), shared[endFirst:endSecond]...)
+	// The first run's zone exit (its last line) is restored as context after
+	// the header: the parser is outside at the later range's start.
+	exit := zoneExitLine(t, first, "Synthetic Town")
+	if !bytes.HasSuffix(first[:endFirst], exit) {
+		t.Fatal("fixture: the first run must end with its zone exit")
+	}
+	want := bytes.Join([][]byte{header, exit, shared[endFirst:endSecond]}, nil)
 	got, after := trimAndAnalyze(t, shared, runs[1])
 	if !bytes.Equal(got, want) {
-		t.Error("later night must own the entire intervening gap and a prepended file header")
+		t.Error("later night must own the entire intervening gap, after a prepended file header and zone exit")
 	}
 	assertWholeNightEqual(t, runs[1], after)
 }

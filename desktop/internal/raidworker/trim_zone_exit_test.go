@@ -175,8 +175,16 @@ func TestTrimKeepsZoneExitThatEndsTheRun(t *testing.T) {
 	if err := trimmedNightEquivalent(runs[1], []Analysis{actual}); err != nil {
 		t.Fatalf("run 1: %v", err)
 	}
-	if bytes.Contains(trimmed, []byte(firstExit)) || !bytes.HasSuffix(trimmed, later) {
-		t.Fatal("run 1: trimmed night holds run 0's exit or lost its own")
+	// Run 1's range never holds run 0's exit; the copy carries that line only
+	// as zone context, right after the restored header (the parser state at
+	// the range's start), so it re-reads outside as the source did.
+	header := raw[:bytes.IndexByte(raw, '\n')+1]
+	rangeBytes := raw[runs[1].offset : runs[1].offset+runs[1].length]
+	if bytes.Contains(rangeBytes, []byte(firstExit)) || !bytes.HasSuffix(trimmed, later) {
+		t.Fatal("run 1: its range holds run 0's exit or lost its own")
+	}
+	if !bytes.Equal(trimmed, bytes.Join([][]byte{header, exit, rangeBytes}, nil)) {
+		t.Fatal("run 1: trimmed copy is not header + zone context + range")
 	}
 	// Byte positions never reach the fight identity: run 1's fights hash the
 	// same in the source and in its trimmed copy, where every offset moved.

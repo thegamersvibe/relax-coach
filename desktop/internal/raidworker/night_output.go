@@ -39,6 +39,11 @@ func nightRange(run fights.Run) (offset, length int64) {
 // later run.
 // Prepend the governing header when it lies before that range; use the engine's
 // decoder to recognize it, and copy the original line bytes without rewriting.
+// After it, prepend the zone state the same way: when the parser is outside an
+// instance at the range's start, the zone change that put it there (a zone
+// exit to instance 0, after that header). It is context only, never part of
+// the range (it is usually the previous run's last line): without it the copy
+// would start inside, and read outdoor encounters the source ignored as runs.
 // Re-encoding and scoring read this same bounded file.
 func trimNight(ctx context.Context, dir, source string, a Analysis) (string, error) {
 	if a.offset < 0 || a.length <= 0 || a.length > maxRawBytes || a.offset > maxRawBytes-a.length {
@@ -53,12 +58,21 @@ func trimNight(ctx context.Context, dir, source string, a Analysis) (string, err
 	if err != nil || a.offset+a.length > st.Size() {
 		return "", ErrIntegrity
 	}
-	var headerOffset, headerLength int64
+	var headerOffset, headerLength, zoneOffset, zoneLength int64
 	if a.offset > 0 {
 		var report logfmt.ParseReport
 		for event := range logfmt.Decode(contextReader{ctx, io.NewSectionReader(f, 0, a.offset)}, &report) {
-			if event.Kind == model.Header {
+			switch {
+			case event.Kind == model.Header:
+				// A header resets the parser to inside, zone unknown.
 				headerOffset, headerLength = event.Offset, event.Len
+				zoneOffset, zoneLength = 0, 0
+			case event.Kind == model.ZoneChange && event.Zone != nil && event.Zone.InstanceID != 0:
+				zoneOffset, zoneLength = 0, 0 // inside an instance again
+			case event.Kind == model.ZoneChange && event.Zone != nil && zoneLength == 0:
+				// The line that set the outside state; repeated outside
+				// zones leave it as it is, as fights.Build does.
+				zoneOffset, zoneLength = event.Offset, event.Len
 			}
 		}
 		if ctx.Err() != nil {
@@ -68,7 +82,7 @@ func trimNight(ctx context.Context, dir, source string, a Analysis) (string, err
 			return "", ErrTransfer
 		}
 	}
-	if headerLength > maxRawBytes-a.length {
+	if headerLength+zoneLength > maxRawBytes-a.length {
 		return "", ErrParseBudget
 	}
 	path := filepath.Join(dir, "night.log")
@@ -78,12 +92,15 @@ func trimNight(ctx context.Context, dir, source string, a Analysis) (string, err
 	}
 	defer out.Close()
 	w := &budgetWriter{ctx: ctx, w: out, left: maxRawBytes}
-	if headerLength > 0 {
-		n, err := io.Copy(w, io.NewSectionReader(f, headerOffset, headerLength))
+	for _, part := range [][2]int64{{headerOffset, headerLength}, {zoneOffset, zoneLength}} {
+		if part[1] == 0 {
+			continue
+		}
+		n, err := io.Copy(w, io.NewSectionReader(f, part[0], part[1]))
 		if err != nil {
 			return "", err
 		}
-		if n != headerLength {
+		if n != part[1] {
 			return "", ErrTransfer
 		}
 	}

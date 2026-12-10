@@ -48,11 +48,19 @@ func withNextSession(t *testing.T, raw []byte) []byte {
 
 const nextSession = "1/2/2026 20:00:00"
 
+// The later night's published copy: the file header and the previous night's
+// zone exit (restored context: the parser is outside at the range's start),
+// then the gap and the later night's own lines.
 func laterNightSegment(t *testing.T, previous, current []byte) []byte {
 	t.Helper()
 	header := previous[:bytes.IndexByte(previous, '\n')+1]
-	gap := previous[len(syntheticNightSegment(t, previous)):]
-	return bytes.Join([][]byte{header, gap, syntheticNightSegment(t, current)}, nil)
+	segment := syntheticNightSegment(t, previous)
+	exit := zoneExitLine(t, previous, "Synthetic Town")
+	if !bytes.HasSuffix(segment, exit) {
+		t.Fatal("fixture: the previous night must end with its zone exit")
+	}
+	gap := previous[len(segment):]
+	return bytes.Join([][]byte{header, exit, gap, syntheticNightSegment(t, current)}, nil)
 }
 func outputWithFrame(t *testing.T, frame, complete []byte) []byte {
 	t.Helper()

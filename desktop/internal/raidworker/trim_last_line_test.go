@@ -357,9 +357,9 @@ func TestTrimOtherInstanceRightAfterPullIsRefused(t *testing.T) {
 }
 
 // Town lines after a zone exit belong to no run in the source. In the next
-// night's trimmed copy they open the file before its zone-in and parse as a
-// boss-less run, which the worker drops (no boss span): they never enter
-// either night, and both nights equal the whole source's.
+// night's trimmed copy they follow the restored zone exit (context), so they
+// are read outside and ignored, as in the source: they never enter either
+// night, and both nights equal the whole source's.
 func TestTrimTownLinesAfterExitStayOutOfNights(t *testing.T) {
 	raw, lastLine, pullEnd := lastLineLog(t, exitThenTownThenSecondRun)
 	runs, err := Analyze(context.Background(), bytes.NewReader(raw), rules(t))
