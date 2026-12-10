@@ -19,7 +19,11 @@ func TestExistingExactBytesConflictIsNoop(t *testing.T) {
 		status int
 	}{
 		{"complete_exact_hash", true, 409},
-		{"different_hash", false, 409},
+		// The site answers finish with not_found here too (fakeSite), but
+		// the originals read after the 409 holds no complete original with
+		// this hash: not_found without that evidence is not proof, so the
+		// night stays pending.
+		{"different_hash_not_found_stays_pending", false, 409},
 		{"wrong_status", true, 400},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

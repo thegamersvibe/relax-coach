@@ -80,9 +80,18 @@ changing the old hash's immutable manifest.
 A 409 `upload_conflict` can mean an already-complete input has the exact output
 bytes under different gzip/part descriptors. Refresh the complete-source snapshot
 and require unchanged descriptors plus a locally verified matching output hash
-and raw byte count. Only then settle as already published: clear the journal,
-count one handled merge, and perform no PUT, confirm, finish or manifest rewrite.
-Other conflicts remain failures. This no-op does not rewrite existing provenance.
+and raw byte count. Matching bytes prove the log exists, not that this night was
+published, so the worker then asks the public `finish` for the output hash and
+settles only on its proof: `complete` (the worker's row for that hash finished)
+or `not_found` (the site holds no worker row for it; the complete original is
+the publication). Only then settle as already published: clear the journal,
+count one handled merge, and perform no PUT, confirm or manifest rewrite. A
+`parts_pending` finish means the worker's own row for that hash is still
+unfinished (an earlier run's start, now rebuilt with another pack): the entry
+stays in `pending.json` and the night fails with `upload_conflict`. Any other
+finish error is the night's failure, with the entry kept unless that error
+retires it. Other conflicts remain failures. This no-op does not rewrite
+existing provenance.
 
 ## Browse pack
 
@@ -188,8 +197,11 @@ the worker uses the built-in rules or role baselines. It is used for the
 night, its pack and every check against the night (merge publication now;
 score jobs later).
 
-* One call per run, made when the first night has its sources. A run that
-  merges nothing makes no call.
+* One call per run, made on the run's first eligible night (a resumed
+  publication or a waiting night) once its sources are read, before anything
+  is built or uploaded. The call is not tied to a publication: a run can make
+  it and still merge no night (that night fails later, or the call fails). A
+  run with no eligible night makes no call.
 * The reply names the rules document (`revision`, `sha256`, `body`) and the
   baseline (`version`, `sha256`, `body`), each `null` when none is saved: the
   same rows `/api/companion/raid-rules` and `/api/companion/baseline` serve.
@@ -204,12 +216,18 @@ score jobs later).
   damaged cache file is ignored (not named in `have`; the site sends the body
   again). A cache file that cannot be written or removed does not stop the
   run: the night is scored with the documents just fetched, and the summary
-  notes `cache_write_failed:rules` or `cache_write_failed:baseline`. The
-  directory is only a cache: deleting it costs one download.
+  notes `cache_write_failed:rules` or `cache_write_failed:baseline`. A
+  `score-config` that is a symlink (or anything but a directory) is refused,
+  never followed: nothing is read, written or removed through it, the
+  documents are downloaded on every run, and the summary carries both notes.
+  The directory is only a cache: deleting it costs one download.
 * The rules body goes through the app's hosted overlay from bytes
   (`cfg.LoadHostedFS` over the rules dir, never the app's cache folder); the
   baseline is served as `baseline-forever.json` over the rules dir and loaded
-  by the app's loader (`cfg.LoadFS`).
+  by the app's loader (`cfg.LoadFS`). The rules dir's own
+  `baseline-forever.json` is read only when the site sends no baseline (no
+  `score_config`, or none saved): a hosted baseline, accepted or refused,
+  replaces it unread, so a damaged local copy does not stop the run.
 * A rules document the loader refuses, or whose own revision is not the one
   the site named: the built-in rules score. A baseline the loader refuses, or
   whose own version is not the one named: role baselines only (a
@@ -222,11 +240,17 @@ score jobs later).
   behaviour before it: `cfg.Load(RAID_WORKER_RULES_DIR)`, the built-in rules
   and whatever baseline that directory holds (the shipped `rules/raid` has
   none: role baselines).
-* A site error (401/403: `worker_auth_refused`; 5xx/429: `retry_required`; a
-  malformed reply, a body whose sha256 differs, or `unchanged` for a document
-  the worker does not hold: `site_protocol_invalid`) is not a refusal: the
-  night is not scored with a guess, it is deferred and retried like any other
-  site failure.
+* A 401/403 (`worker_auth_refused`) stops the whole run at once, as every
+  other worker auth refusal does: no further night is tried, and it is not
+  the per-night retry path below.
+* Any other site error (5xx/429: `retry_required`; a malformed reply (a
+  `body` that is not a JSON string, `null` included: `null` is valid only for
+  a whole document), a body whose sha256 differs, or `unchanged` for a
+  document the worker does not hold: `site_protocol_invalid`) is not a
+  refusal: the night is not scored with a guess, it is deferred and retried
+  like any other site failure. The error stands for the rest of the run, so
+  later nights of that run are deferred with the same reason, without
+  another call.
 
 A publication resumed from `pending.json` is rebuilt with the current run's
 config; the entry's `config` identity (below, "Switching worker binaries")
@@ -506,23 +530,28 @@ it.
 Drain steps. Until S-C.2 is live, switching worker binaries (any version
 change, forward or back) needs `pending.json` drained first:
 
-1. Stop new scheduled runs (disable the timer or cron entry).
-2. Let the run in progress finish. Its exit code does not matter: a night the
-   old binary refuses (for example a tail death, `pack_build_failed`) makes
-   every run exit nonzero, so "a run that exits 0" may never come.
-3. Confirm `pending.json` is empty (`[]` or absent). If it is not, start one
-   more run by hand, let it finish, and check again. If a publication stays
-   pending, do not switch binaries; report it.
+1. Stop new scheduled runs: stop the timer (for example `systemctl stop` or
+   `systemctl disable --now` on the timer unit; `disable` alone does not stop
+   an active timer) or remove the cron entry.
+2. Let any worker run already in progress finish. Its exit code does not
+   matter: a night the old binary refuses (for example a tail death,
+   `pack_build_failed`) makes every run exit nonzero, so "a run that exits 0"
+   may never come.
+3. Confirm `pending.json` is absent or an empty JSON object (`{}`). If it
+   holds entries, start one more run by hand, let it finish, and check again.
+   If a publication stays pending, do not switch binaries; report it. If the
+   file can't be read or isn't valid JSON, do not switch and do not edit it;
+   report it.
 4. Never edit `pending.json` by hand.
 5. Install the new binary and its `rules/raid/`, then re-enable the schedule.
 
 Why: the worker version is the pack's `engine` label, so a publication whose
 `start` already reached the site holds an incomplete pack row reserved with the
 old manifest. A new binary sends a different manifest and gets
-`upload_conflict`, so that night can stay unpublished across retries. The only
-exception is a rebuild whose output hash and byte count equal an already
-verified original: the worker then treats the night as merged even though the
-new pack never finished. That behaviour predates the format-2 pack.
+`upload_conflict`, so that night can stay unpublished across retries. A
+rebuild whose output hash and byte count equal an already verified original is
+no exception: the worker counts it merged only when `finish` proves the
+publication (above), so an unfinished one stays in `pending.json`.
 
 Install the binary and a matching copy of `rules/raid/`. Keep TLS CA certificates
 on the host. Deployment, service provisioning, and production execution belong to

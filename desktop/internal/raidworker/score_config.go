@@ -102,15 +102,18 @@ func (c *client) scoreRules(ctx context.Context, conf Config, st *state, s *Summ
 // never read back from the cache, so a cache that cannot be written changes
 // neither the night nor the identity its publication records.
 func (c *client) readScoreConfig(ctx context.Context, conf Config, st *state) (*cfg.Config, ScoreConfig, string, error) {
-	builtIn, e := cfg.Load(conf.RulesDir)
-	if e != nil {
-		return nil, ScoreConfig{}, "", ErrConfig
-	}
 	dir := filepath.Join(st.dir, scoreConfigDir)
 	cachedRules := readConfigCache(dir, rulesCacheName, true)
 	cachedBaseline := readConfigCache(dir, baselineCacheName, false)
 	rules, baseline, e := c.fetchScoreConfig(ctx, cachedRules, cachedBaseline)
 	if e == errNoScoreConfig {
+		// The rules dir as it is, its own baseline-forever.json included, is
+		// loaded only when the site sends no config (here) or no baseline
+		// (applyScoreConfig); a hosted baseline replaces that file unread.
+		builtIn, e := cfg.Load(conf.RulesDir)
+		if e != nil {
+			return nil, ScoreConfig{}, "", ErrConfig
+		}
 		note := ScoreConfig{Rules: "built_in", Baseline: "rules_dir", Notes: []string{errNoScoreConfig.Error()}}
 		return builtIn, note, appliedIdentity(note, nil, nil), nil
 	}
@@ -376,8 +379,11 @@ func decodeConfigDoc(raw json.RawMessage, rules bool, cached *configDoc) (*confi
 		}
 		return cached, nil
 	}
+	// The body must be a JSON string: encoding/json leaves body untouched on
+	// null, which would read as the empty document. null is valid only for a
+	// whole document (nothing saved), never for its body.
 	var body string
-	if m["body"] == nil || json.Unmarshal(m["body"], &body) != nil {
+	if len(m["body"]) == 0 || m["body"][0] != '"' || json.Unmarshal(m["body"], &body) != nil {
 		return nil, ErrProtocol
 	}
 	limit := upload.BaselineMaxBytes
@@ -391,9 +397,22 @@ func decodeConfigDoc(raw json.RawMessage, rules bool, cached *configDoc) (*confi
 	return d, nil
 }
 
-// readConfigCache returns the cached document, or nil when there is none or
-// it is not intact (then the site sends it again).
+// cacheDirUsable reports whether dir may hold the cache: absent, or a real
+// directory (os.Lstat: a symlink there is refused, never followed).
+func cacheDirUsable(dir string) bool {
+	info, e := os.Lstat(dir)
+	if errors.Is(e, fs.ErrNotExist) {
+		return true
+	}
+	return e == nil && info.IsDir()
+}
+
+// readConfigCache returns the cached document, or nil when there is none, it
+// is not intact, or the cache dir is refused (then the site sends it again).
 func readConfigCache(dir, name string, rules bool) *configDoc {
+	if !cacheDirUsable(dir) {
+		return nil
+	}
 	b, e := readRegular(filepath.Join(dir, name), scoreConfigReplyMax)
 	if e != nil {
 		return nil
@@ -406,8 +425,12 @@ func readConfigCache(dir, name string, rules bool) *configDoc {
 }
 
 // storeConfigCache keeps the site's current document (removes it for null),
-// by rename of a complete, synced temp file.
+// by rename of a complete, synced temp file. A refused cache dir (a symlink)
+// is neither written nor removed through.
 func storeConfigCache(dir, name string, d *configDoc, rules bool) error {
+	if !cacheDirUsable(dir) {
+		return ErrLocal
+	}
 	path := filepath.Join(dir, name)
 	if d == nil {
 		if e := os.Remove(path); e != nil && !errors.Is(e, fs.ErrNotExist) {
