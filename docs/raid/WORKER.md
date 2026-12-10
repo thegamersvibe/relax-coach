@@ -242,6 +242,116 @@ is no worker-side switch to ignore the site's documents: to score with the
 built-in rules, roll back the binary (or the officers remove their saved
 rules on the site, which the app follows too).
 
+## Score jobs (`RAID_WORKER_SCORE_MODE`)
+
+The site keeps a score-job queue (migration 0035; routes `score/jobs`,
+`score/source`, `score/result`). `RAID_WORKER_SCORE_MODE` chooses what the worker
+does with that queue:
+
+| Mode | Behaviour |
+|---|---|
+| `off` (default, also unset or empty) | No score route is called and no job is leased. Verify and merge are unchanged (`TestScoreModeOffIsTodaysWorker`: with jobs queued, `off` and an unset mode make the same requests, summary and output as a run against a site with no score queue, and lease nothing). |
+| `shadow` | Scores each leased job, writes the results to the state dir, and settles the job. It never calls `score/publish` or `score/finish`. |
+| `publish` | Scores each leased job and publishes it through S-C's `score/publish`, the signed uploads, and `score/finish`. `score/finish` settles the job. |
+
+Any other value is `configuration_invalid`.
+
+**Order in a run.** Pending publications, then verify jobs, then merges from
+`waiting`, then score jobs. Score jobs use the run's remaining
+`RAID_WORKER_MAX_JOBS` slots (at most 10 per lease call). A run whose slots are
+used up leases none.
+
+**Per job:**
+
+1. `score/source` returns the night's sources. Only the first `partCount` parts
+   of each source are read. The site's optional `prep` object is used only for
+   the job's own `rawHash` source, and is checked against the manifest's
+   `prep` descriptor (size and SHA-256; at most 1 MiB both compressed and raw).
+2. The night is built as a merge builds it:
+   - one source is its own night;
+   - two or more sources are composed by the merge rules (baseline kept, only
+     strictly more complete fights replaced);
+   - the result is trimmed to the night, re-read, and checked to be the same
+     night.
+
+   With 2+ sources, the score job *is* the merge. It publishes the composition,
+   and the merge discovery through `waiting` stays as it was.
+3. `pipeline.Build(trimmed log, prep, rules)` runs with the run's
+   `score_config` rules. It builds the night and its format-2 pack (no extras).
+   - Without prep, the pipeline's night must equal the worker's own night byte
+     for byte, else `pipeline_night_mismatch`.
+   - With prep, it must be the same night (one published night, same
+     `nightId`), else `night_identity`. Its pack then describes the pipeline's
+     own revision.
+4. The job then goes to shadow (`<state>/shadow/<nightId>/`) or publish.
+
+**Lease.** Each call is made only while the lease has at least 30 s left. The
+lease is counted from the earlier of the site's `leaseUntil` and the lease
+length on the worker's own clock. A refused call, or `409 lease_lost` /
+`stale_attempt` from the site, stops the job: nothing more is uploaded or
+published, the job is not settled, and its lease runs out. 0035 then queues it
+again, and after the third attempt the job is `failed`.
+
+**Shadow output.** For each night, `<state>/shadow/<nightId>/` holds the latest
+attempt, overwritten on the next one:
+
+- `night.json.gz`: the night the worker built.
+- `pack/manifest.json` and `pack/*.json.gz`: its pack.
+- `diff.json`: the comparison with the stored night (S-C.1 `score/night`).
+  - Fields: `jobId`, `attempt`, `nightId`, `engine`, `sources`, `prep`,
+    `stored` (`present`, `none`, `unavailable` or `too_large`),
+    `storedScoredBy`, both content hashes, `equal`, `differences`, and
+    `paths: [{path, kind, count}]`. `kind` is `changed`, `added` (built only)
+    or `removed` (stored only).
+  - Paths hold field names only. Every key under `players`, every logger name,
+    and every key that is not a lower-camel field name is written as `*`;
+    array indices are written as `[]`. Values are never written, so the file
+    names no player, boss or zone.
+
+The shadow job then settles: `done` when a stored night was compared,
+`failed no_published_night` when the night has none, `failed
+stored_night_unavailable` when the site has no `score/night` (S-C.1 is not
+deployed), and `failed night_too_large` when the stored night is too large.
+
+**Failure codes** sent to `score/result` as `failed`:
+
+- `pipeline_night_mismatch`, `pack_build_failed`, `pack_limit_exceeded`
+- `memory_ceiling_exceeded`, `engine_input_budget_exceeded`
+- `night_identity` (also for the trim checks), `no_published_night`,
+  `stored_night_unavailable`, `night_too_large`
+- `raw_hash_mismatch`, `part_integrity_failed`, `insufficient_matching_sources`,
+  `sources_changed`, `no_sources`, `source_limit`
+- `transfer_incomplete` (S-C `parts_pending`), `upload_conflict`, `night_invalid`
+- `publish_disabled`, `site_protocol_invalid`, `retry_required` (any other cause)
+
+The site accepts any `^[a-z][a-z0-9_]{0,63}$` code except its own
+`lease_expired`, `expired_superseded` and `superseded` (0035:177), so S-C needs
+no new code list.
+
+These are not settled, and the lease runs out instead:
+- a lost lease;
+- `superseded` (the site settled the job);
+- a gone job (`404`);
+- a transient `try_again` or transfer error;
+- the end of the run budget.
+
+**Publish refusals.** `403 publish_disabled` (the site's kill switch) is not an
+auth failure. The job settles `failed publish_disabled`, and the run processes
+no more score jobs; the rest keep their leases. `kept_app_night` is a `done`
+outcome: the site kept a better app night.
+
+**Summary.** The run summary's `score` object appears only when the mode is not
+`off`. It holds `mode`, `leased`, `done`, `failed`, `published`,
+`kept_app_night`, `shadowed`, `lease_lost` and per-job lines (`jobId`,
+`nightId`, `attempt`, `outcome`, `code`).
+
+**Rollback (for ساري).** Set `RAID_WORKER_SCORE_MODE=off` (or unset it) and the
+next run leases nothing; nothing else changes. Leased jobs from the last run
+expire within 15 minutes and wait queued for a worker that leases them. Rolling
+the binary back also works: an older binary reads `pending.json` (it ignores
+`engine`) and ignores `shadow/`. Delete `shadow/` whenever you like; it is
+output only.
+
 ## Build
 
 From `desktop/`:
@@ -273,13 +383,30 @@ that exits 0): an older binary would rebuild that night's pack as format 1. To
 retry a tail-death night immediately after rolling forward again, remove its
 `failures.json` entry.
 
-Switching worker binaries (any version change, forward or back): first drain
-`pending.json`, i.e. let the current binary complete a run that exits 0 with
-`pending.json` empty. The worker version is the pack's `engine` label, so a
-publication whose `start` already reached the site holds an incomplete pack row
-reserved with the old manifest. The new binary sends a different manifest, gets
-`upload_conflict`, and that night fails on every retry, because only a complete
-pack row counts as already published. Switch the binary only after the drain.
+Switching worker binaries (any version change, forward or back). Every
+`pending.json` entry records the build that journaled it (`engine`, the worker
+version). An entry from an older binary has no `engine`, and is treated as
+another build. On resume, a different build's entry whose `finish` still answers
+`parts_pending` is not rebuilt against the old reservation. The site keeps the
+old build's pending merged row and its pack manifest, so a new `start` would get
+`upload_conflict` on every retry (0028:458-459, 396-398) until retention frees
+it seven days later. Instead the worker asks the site to release its own
+reservation, with upload action `restart` (S-C.2,
+`score-publish/CONTRACT.md` in the S2 handoff). It then rebuilds the publication
+in the same run, as one job. A site without `restart` answers
+`400 invalid_action`. The worker then drops the entry and reports it under
+`retired` with reason `publication_stale`. The night comes back through
+`waiting`, where its new start still meets the old reservation until retention.
+An entry whose `finish` succeeds, or answers `not_found`, settles as before,
+whatever build made it.
+
+Deploy rule: **until S-C.2 is live on the site**, keep draining before you
+switch binaries. Let the current binary complete a run that exits 0 with
+`pending.json` empty, then switch. Once the site serves `restart`, the drain
+is no longer needed: a stale entry is released and rebuilt on the first run of
+the new binary. Rolling back past this change: an older binary ignores the
+`engine` field and the `shadow/` directory, so the same drain rule applies to
+it.
 
 Install the binary and a matching copy of `rules/raid/`. Keep TLS CA certificates
 on the host. Deployment, service provisioning, and production execution belong to
@@ -298,6 +425,7 @@ ops; this change does not perform them.
 | `RAID_WORKER_REQUEST_TIMEOUT` | Per-request/per-part timeout, default `55s`. |
 | `RAID_WORKER_MAX_JOBS` | Work limit per run, default `20`, range 1–1000. |
 | `RAID_WORKER_MEMORY_MIB` | Go-runtime memory ceiling, default `512`, range 64–8192; see per-pull admission and host headroom above. |
+| `RAID_WORKER_SCORE_MODE` | `off` (default), `shadow` or `publish`; see Score jobs. |
 
 Create/revoke the token using the site's worker-token admin. Install its plaintext
 in a new owner-readable file (`chmod 600`); never put the token itself in a cron

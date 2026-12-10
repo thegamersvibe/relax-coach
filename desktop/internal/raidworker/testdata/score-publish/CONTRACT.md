@@ -23,7 +23,9 @@ Four worker operations plus one app-route refusal:
 The same rules as `handleScoreJob`:
 
 - `Authorization: Bearer <raid_logs service token>` only. A session cookie or device token is never accepted.
-- The body is a JSON control body of at most 16 KiB (`CONTROL_MAX_BYTES`), parsed with a strict schema. An unknown key gives `400 invalid_control`.
+- The body is a JSON control body parsed with a strict schema. An unknown key gives `400 invalid_control`.
+  It is at most 16 KiB (`CONTROL_MAX_BYTES`), **except `score_publish`, which carries a pack manifest and
+  allows 1 MiB, as `worker_upload` does** (`raidLogRoutes.ts:118`). The worker sends at most 256 KiB, as for `start`.
 - Every answer carries `Cache-Control: no-store`.
 - Errors are `{"error":"<code>"}`. `try_again` also carries `"retry":true,"message":"try again"`.
 - `401 unauthorized` or `401 revoked` for a missing or bad token, exactly as today.
