@@ -236,7 +236,7 @@ job itself with `score/result` `failed` and that code.
 | 413 | `night_too_large` | night, publish | night: shadow writes its own night and pack and settles `failed night_too_large`; publish: settle `failed night_too_large` | `response-413-night-too-large.json` |
 | 422 | `night_invalid` | finish | settle `failed night_invalid` | `response-422-night-invalid.json` |
 | 503 | `try_again` / `unavailable` | all | retry later: no settle, the lease expires | `response-503-try-again.json` |
-| 409 | `server_scored` | **app** `POST /api/raid-nights/confirm`; the merge path's upload `finish` | (the app, not the worker) an app night upload for a server-scored `nightId` while the switch is on. The merge path's `finish` answers the same body; the worker journals it as a failed upload and does not retry that night | `app-confirm-409-server-scored.json` |
+| 409 | `server_scored` | **app** `POST /api/raid-nights/confirm`; the merge path's upload `finish` | (the app, not the worker) an app night upload for a server-scored `nightId` while the switch is on. The merge path's `finish` answers the same body; the worker retires that publication (reason `server_scored`, reported in `retired`, never merged), sends no further `finish` for it, and holds the night for one day so `waiting` does not trigger a rebuild in the meantime. Only `finish` maps this code; any other worker call that answers it is a protocol error | `app-confirm-409-server-scored.json` |
 
 `kept_app_night` is not a refusal. It is the 200 `outcome` above.
 
