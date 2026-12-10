@@ -202,18 +202,30 @@ identities only and `failures.json` keeps the same reasons, so the older binary
 reads both. It then builds format 1 again, so a night with a tail death goes
 back to `pack_build_failed` (one-day backoff) and is not published. Nights
 already published with a format-2 pack stay published. Before the rollback,
-let the current worker finish any publication still in `pending.json` (a run
-that exits 0): an older binary would rebuild that night's pack as format 1. To
-retry a tail-death night immediately after rolling forward again, remove its
-`failures.json` entry.
+drain `pending.json` as described below: an older binary would rebuild a
+pending night's pack as format 1. To retry a tail-death night immediately after
+rolling forward again, remove its `failures.json` entry.
 
-Switching worker binaries (any version change, forward or back): first drain
-`pending.json`, i.e. let the current binary complete a run that exits 0 with
-`pending.json` empty. The worker version is the pack's `engine` label, so a
-publication whose `start` already reached the site holds an incomplete pack row
-reserved with the old manifest. The new binary sends a different manifest, gets
-`upload_conflict`, and that night fails on every retry, because only a complete
-pack row counts as already published. Switch the binary only after the drain.
+Switching worker binaries (any version change, forward or back): drain
+`pending.json` first.
+
+1. Stop new scheduled runs (disable the timer or cron entry).
+2. Let the run in progress finish. Its exit code does not matter: a night the
+   old binary refuses (for example a tail death, `pack_build_failed`) makes
+   every run exit nonzero, so "a run that exits 0" may never come.
+3. Confirm `pending.json` is empty (`[]` or absent). If it is not, start one
+   more run by hand, let it finish, and check again. If a publication stays
+   pending, do not switch binaries; report it.
+4. Never edit `pending.json` by hand.
+5. Install the new binary and its `rules/raid/`, then re-enable the schedule.
+
+Why: the worker version is the pack's `engine` label, so a publication whose
+`start` already reached the site holds an incomplete pack row reserved with the
+old manifest. A new binary sends a different manifest and gets
+`upload_conflict`, so that night can stay unpublished across retries. The only
+exception is a rebuild whose output hash and byte count equal an already
+verified original: the worker then treats the night as merged even though the
+new pack never finished. That behaviour predates the format-2 pack.
 
 Install the binary and a matching copy of `rules/raid/`. Keep TLS CA certificates
 on the host. Deployment, service provisioning, and production execution belong to
