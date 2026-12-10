@@ -220,3 +220,37 @@ func TestServerScoredOnlyAuthoritative409(t *testing.T) {
 		})
 	}
 }
+
+// Only upload finish may carry 409 server_scored (score-publish contract).
+// Any other worker call answering it is a protocol error, so a callee that
+// assumes "finish said this" can never be reached from another call.
+func TestServerScoredMappedOnlyForFinish(t *testing.T) {
+	body := serverScoredBody(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusConflict)
+		_, _ = w.Write(body)
+	}))
+	defer srv.Close()
+	c := newClient(Config{SiteURL: srv.URL, RequestTimeout: 5 * time.Second}, "test-token")
+	ctx := context.Background()
+	if e := c.call(ctx, "upload", map[string]any{"action": "finish", "rawHash": strings.Repeat("a", 64)}, nil); e != errServerScored {
+		t.Fatalf("finish: want %v, got %v", errServerScored, e)
+	}
+	for name, call := range map[string]struct {
+		path string
+		body any
+	}{
+		"upload_start":     {"upload", map[string]any{"action": "start"}},
+		"upload_verify":    {"upload", map[string]any{"action": "verify_jobs"}},
+		"upload_no_action": {"upload", map[string]any{}},
+		"waiting":          {"waiting", map[string]any{}},
+		"originals":        {"originals", map[string]any{"nightId": "n"}},
+		"ping_get":         {"ping", nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if e := c.call(ctx, call.path, call.body, nil); e != ErrProtocol {
+				t.Fatalf("%s answering 409 server_scored: want %v, got %v", name, ErrProtocol, e)
+			}
+		})
+	}
+}
