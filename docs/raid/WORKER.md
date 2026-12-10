@@ -180,10 +180,13 @@ budget, so the default is now fifteen minutes. Production and the VPS are untest
 Every night a run scores uses one config: the officers' saved raid rules and
 the hosted foreverlogs baseline, read from the site's worker action
 `score_config` (`POST /api/raid-logs/worker/score/config`, the `raid_logs`
-token), laid over the built-in files in `RAID_WORKER_RULES_DIR`. It is the
-same config the app scores with, so a server night equals the app's night for
-the same bytes. It is used for the night, its pack and every check against
-the night (merge publication now; score jobs later).
+token), laid over the built-in files in `RAID_WORKER_RULES_DIR`. When the
+site's documents are accepted, it is the same config the app scores with, so
+a server night equals the app's night for the same bytes. On a refused
+document the two differ (below): the app keeps its last accepted cached copy,
+the worker uses the built-in rules or role baselines. It is used for the
+night, its pack and every check against the night (merge publication now;
+score jobs later).
 
 * One call per run, made when the first night has its sources. A run that
   merges nothing makes no call.
@@ -196,18 +199,25 @@ the night (merge publication now; score jobs later).
   `baseline.json` (mode 0600, written by rename of a synced temp file) hold the
   last bodies the site sent. The request names them (`have`); for the same
   revision/version and sha256 the site answers `unchanged` and nothing is
-  downloaded again. A `null` removes the cached file. A damaged cache file is
-  ignored (the site sends the body again). The directory is only a cache:
-  deleting it costs one download.
+  downloaded again, and `unchanged` is accepted only when it names exactly the
+  cached revision/version and sha256. A `null` removes the cached file. A
+  damaged cache file is ignored (not named in `have`; the site sends the body
+  again). A cache file that cannot be written or removed does not stop the
+  run: the night is scored with the documents just fetched, and the summary
+  notes `cache_write_failed:rules` or `cache_write_failed:baseline`. The
+  directory is only a cache: deleting it costs one download.
 * The rules body goes through the app's hosted overlay from bytes
   (`cfg.LoadHostedFS` over the rules dir, never the app's cache folder); the
   baseline is served as `baseline-forever.json` over the rules dir and loaded
   by the app's loader (`cfg.LoadFS`).
 * A rules document the loader refuses, or whose own revision is not the one
-  the site named: the built-in rules score, as the app does. A baseline the
-  loader refuses, or whose own version is not the one named: role baselines
-  only. Neither is a failure: the night publishes, and the run's summary says
-  so (below).
+  the site named: the built-in rules score. A baseline the loader refuses, or
+  whose own version is not the one named: role baselines only (a
+  `baseline-forever.json` in the rules dir is not used either). This is not
+  what the app does: the app keeps its last accepted cached rules (and
+  baseline) on a refused download and scores with them; the worker never
+  falls back to an older document, it falls back to the built-in rules. Neither
+  is a failure: the night publishes, and the run's summary says so (below).
 * A site without the action (404 or 405, an older deploy): exactly the
   behaviour before it: `cfg.Load(RAID_WORKER_RULES_DIR)`, the built-in rules
   and whatever baseline that directory holds (the shipped `rules/raid` has
@@ -217,6 +227,14 @@ the night (merge publication now; score jobs later).
   the worker does not hold: `site_protocol_invalid`) is not a refusal: the
   night is not scored with a guess, it is deferred and retried like any other
   site failure.
+
+Known limit (fixed in the A3 change): a publication resumed from
+`pending.json` (an earlier run started it and did not finish) is rebuilt with
+the current run's config, not the config of the run that started it. If the
+officers saved new rules or the site a new baseline between those runs, the
+rebuilt night and pack can differ from what the earlier start was made with,
+and which bytes the site then keeps is not tested here. This change does not
+pin a publication to its config.
 
 The run summary (the one JSON line per run) carries `score_config`:
 
@@ -228,7 +246,8 @@ The run summary (the one JSON line per run) carries `score_config`:
 `hosted:<version>`, `role` (a refused snapshot) or `rules_dir` (the rules
 dir's own, as before). `notes`, only when something fell back, holds fixed
 codes: `score_config_unavailable`, `no_site_rules`, `no_site_baseline`,
-`rules_refused:<revision>`, `baseline_refused:<version>`. The night file says
+`rules_refused:<revision>`, `baseline_refused:<version>`,
+`cache_write_failed:rules`, `cache_write_failed:baseline`. The night file says
 the same: its `configVersion` ends in `+rules.<revision>` under hosted rules,
 and parts compared with the hosted baseline say
 `external:forever-logs:<date>`.
