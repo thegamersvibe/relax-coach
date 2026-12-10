@@ -168,9 +168,32 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 	if resumeHash != "" && manifest.RawHash != resumeHash {
 		return ErrChanged
 	}
+	config, e := c.configIdentity(ctx, conf, st, s)
+	if e != nil {
+		return e
+	}
+	if old, ok := st.pending[resumeHash]; ok && !sameBuild(old, config) {
+		// D1: this resume rebuilt the night with this build and this run's
+		// score config. If either differs from the entry's (another worker
+		// build; officers saved new rules or a new baseline; an entry
+		// without the fields predates them), the bytes may differ while the
+		// site's pending merged row keeps the old pack, and every start
+		// would answer upload_conflict until retention (0028:458-459).
+		// Release that row (S-C.2 restart) and start afresh; a site without
+		// restart retires the entry and the night returns through waiting.
+		switch e = c.restart(ctx, resumeHash); e {
+		case nil, errNotFound:
+			s.Restarted++
+		case errInvalidAction:
+			return errPublicationStale
+		default:
+			return e
+		}
+	}
 	entry := st.pending[manifest.RawHash]
 	entry.NightID = id
 	entry.Engine = Version
+	entry.Config = config
 	st.pending[manifest.RawHash] = entry
 	if e = st.save(); e != nil {
 		return e

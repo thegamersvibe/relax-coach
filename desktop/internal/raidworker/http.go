@@ -22,6 +22,8 @@ type client struct {
 	configRead bool
 	config     *cfg.Config
 	configErr  error
+	// configID is the run's configIdentity, computed on first use.
+	configID string
 }
 
 func newClient(c Config, token string) *client {

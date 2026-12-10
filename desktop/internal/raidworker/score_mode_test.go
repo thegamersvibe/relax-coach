@@ -691,7 +691,7 @@ func TestResumeOtherBuildPublicationIsRebuilt(t *testing.T) {
 			}
 		})
 	}
-	// The same build resumes as before: no restart.
+	// The same build under the same config resumes as before: no restart.
 	f := newFakeSite(t, full, thin)
 	f.score = &fakeScore{calls: map[string]int{}, restartSupported: true}
 	f.manifest.RawHash = f.expected
@@ -699,7 +699,7 @@ func TestResumeOtherBuildPublicationIsRebuilt(t *testing.T) {
 	c := mergeConfig(t, f)
 	c.PackDir = ""
 	os.MkdirAll(c.StateDir, 0700)
-	journal := fmt.Sprintf(`{"%s":{"nightId":"%s","runs":1,"engine":%q}}`, f.expected, f.night, Version)
+	journal := fmt.Sprintf(`{"%s":{"nightId":"%s","runs":1,"engine":%q,"config":%q}}`, f.expected, f.night, Version, builtInConfig)
 	if e := os.WriteFile(filepath.Join(c.StateDir, "pending.json"), []byte(journal), 0600); e != nil {
 		t.Fatal(e)
 	}
