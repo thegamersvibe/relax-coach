@@ -1,11 +1,6 @@
 package raidworker
 
-import (
-	"context"
-	"path/filepath"
-	"strconv"
-	"strings"
-)
+import "context"
 
 // configIdentity is the identity of the score config this run builds nights
 // under: the rules and baseline actually applied (the score_config note), each
@@ -13,40 +8,20 @@ import (
 // "rules=hosted:7@<sha256>;baseline=hosted:2026-01-02.1@<sha256>", or
 // "rules=built_in;baseline=rules_dir". A refused document is not applied and
 // does not appear. The built-in files ship with the binary, so Version covers
-// them.
+// them. readScoreConfig derives it from the documents applied this run (their
+// sha256 as fetched or reused), never from the cache file: a cache write that
+// fails (a note, not a stop) cannot change it.
 //
 // A pending publication records it (publication.Config). On resume, an entry
 // whose Engine or Config differs from this run's would rebuild different
 // bytes against the old reservation, so it is restarted or dropped (D1).
 func (c *client) configIdentity(ctx context.Context, conf Config, st *state, s *Summary) (string, error) {
-	if c.configID != "" {
-		return c.configID, nil
-	}
 	if _, e := c.scoreRules(ctx, conf, st, s); e != nil {
 		return "", e
 	}
-	note := s.ScoreConfig
-	if note == nil {
-		return "", ErrLocal // scoreRules succeeded without its note
+	if c.configID == "" {
+		return "", ErrLocal // scoreRules succeeded without its identity
 	}
-	dir := filepath.Join(st.dir, scoreConfigDir)
-	rules := "rules=" + note.Rules
-	if r, ok := strings.CutPrefix(note.Rules, "hosted:"); ok {
-		d := readConfigCache(dir, rulesCacheName, true)
-		if d == nil || strconv.FormatInt(d.Revision, 10) != r {
-			return "", ErrLocal // the applied document is the cached one
-		}
-		rules += "@" + d.SHA256
-	}
-	baseline := "baseline=" + note.Baseline
-	if v, ok := strings.CutPrefix(note.Baseline, "hosted:"); ok {
-		d := readConfigCache(dir, baselineCacheName, false)
-		if d == nil || d.Version != v {
-			return "", ErrLocal
-		}
-		baseline += "@" + d.SHA256
-	}
-	c.configID = rules + ";" + baseline
 	return c.configID, nil
 }
 

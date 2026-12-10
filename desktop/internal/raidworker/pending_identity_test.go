@@ -131,3 +131,51 @@ func readJournal(t *testing.T, c Config) map[string]publication {
 	}
 	return out
 }
+
+// A score_config cache that cannot be written still scores the run (A2) and
+// still journals the identity of the documents applied: revision/version and
+// the sha256 of the fetched bytes, never whatever the cache file holds.
+func TestConfigIdentityFromAppliedDocumentsNotCache(t *testing.T) {
+	for name, block := range map[string]func(t *testing.T, dir string){
+		"rules_file_blocked": func(t *testing.T, dir string) {
+			if err := os.MkdirAll(filepath.Join(dir, rulesCacheName, "x"), 0700); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"cache_dir_blocked": func(t *testing.T, dir string) {
+			if err := os.WriteFile(dir, []byte("x"), 0600); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sc := fixtureConfig(t)
+			f, c := identitySite(t, sc)
+			if err := os.MkdirAll(c.StateDir, 0700); err != nil {
+				t.Fatal(err)
+			}
+			block(t, filepath.Join(c.StateDir, scoreConfigDir))
+			want := "rules=hosted:7@" + sum(sc.rules.body) + ";baseline=hosted:2026-01-02.1@" + sum(sc.baseline.body)
+			// The start reaches the site and its reply is lost: the entry stays.
+			f.failAt = "start"
+			if _, e := Run(context.Background(), c, io.Discard); e == ErrLocal {
+				t.Fatal("a cache write failure stopped the run")
+			}
+			entries := readJournal(t, c)
+			if len(entries) != 1 || f.packJSON == nil {
+				t.Fatalf("not scored: journal=%v pack=%d", entries, len(f.packJSON))
+			}
+			for _, p := range entries {
+				if p.Config != want {
+					t.Fatalf("identity %q, want %q", p.Config, want)
+				}
+			}
+			// The next run resumes it in place (same identity): no restart.
+			f.score = &fakeScore{calls: map[string]int{}, restartSupported: true}
+			f.reservedPack = append([]byte{}, f.packJSON...)
+			if s, e := Run(context.Background(), c, io.Discard); e != nil || f.restarts != 0 || s.Merged != 1 {
+				t.Fatalf("resume: %v restarts=%d %+v", e, f.restarts, s)
+			}
+		})
+	}
+}
