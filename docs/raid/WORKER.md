@@ -101,12 +101,13 @@ matching role (a `baseline`, the worker's earlier merged output, possibly
 written by another worker token before a rotation) the worker does not ask
 `finish` at all: it is no app version, and its row may be another token's.
 Like `parts_pending`, the entry stays pending and the night fails with
-`upload_conflict` under backoff. A 403 from `finish` (the site keeps that row
-for another worker token) concerns that publication only and never stops the
-run: on this path the night is `upload_conflict`; on a pending entry's
+`upload_conflict` under backoff. A 403 from `finish` whose error is exactly
+`forbidden` (the site keeps that row for another worker token) concerns that
+publication only and never stops the run: on this path the night is `upload_conflict`; on a pending entry's
 reconciliation the entry retires as `publication_forbidden` and the night comes
-back through `waiting`. Every other 401/403 is still `worker_auth_refused` and
-stops the run. The app's version of the
+back through `waiting`. Every other 401/403, on `finish` too (`wrong_scope`, an
+empty or malformed body), is still `worker_auth_refused` and stops the run
+before any journal entry is touched. The app's version of the
 night stays: the worker retires the journal entry in that same run with the
 terminal reason `app_version_kept`. It is reported in the run summary's
 `retired` (hash and reason), removed from `pending.json` before the run ends,

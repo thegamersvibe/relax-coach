@@ -52,7 +52,17 @@ func (c *client) call(ctx context.Context, path string, body any, out any) error
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == 403 && isFinish(path, body) {
-		return errFinishForbidden
+		// Only the RPC's own refusal, error exactly "forbidden" (the row is
+		// another worker token's), concerns the publication. Any other 403 on
+		// this route (wrong_scope, an empty or malformed body) refuses the
+		// token itself and stops the run below.
+		b, e := io.ReadAll(io.LimitReader(resp.Body, maxControlReplyBytes+1))
+		if e == nil && int64(len(b)) <= maxControlReplyBytes {
+			if code, ok := errorCode(b); ok && code == "forbidden" {
+				return errFinishForbidden
+			}
+		}
+		return ErrAuth
 	}
 	if resp.StatusCode == 401 || resp.StatusCode == 403 {
 		return ErrAuth
