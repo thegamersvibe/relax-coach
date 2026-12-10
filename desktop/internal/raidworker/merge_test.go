@@ -333,7 +333,9 @@ func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 		var hash string
 		_ = json.Unmarshal(body["rawHash"], &hash)
 		if hash != f.manifest.RawHash {
+			// The site's finish for a hash with no worker row (0028:616).
 			w.WriteHeader(404)
+			_, _ = io.WriteString(w, `{"error":"not_found"}`)
 			return
 		}
 		packConfirmed := f.packParts > 0

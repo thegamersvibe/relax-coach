@@ -80,9 +80,18 @@ changing the old hash's immutable manifest.
 A 409 `upload_conflict` can mean an already-complete input has the exact output
 bytes under different gzip/part descriptors. Refresh the complete-source snapshot
 and require unchanged descriptors plus a locally verified matching output hash
-and raw byte count. Only then settle as already published: clear the journal,
-count one handled merge, and perform no PUT, confirm, finish or manifest rewrite.
-Other conflicts remain failures. This no-op does not rewrite existing provenance.
+and raw byte count. Matching bytes prove the log exists, not that this night was
+published, so the worker then asks the public `finish` for the output hash and
+settles only on its proof: `complete` (the worker's row for that hash finished)
+or `not_found` (the site holds no worker row for it; the complete original is
+the publication). Only then settle as already published: clear the journal,
+count one handled merge, and perform no PUT, confirm or manifest rewrite. A
+`parts_pending` finish means the worker's own row for that hash is still
+unfinished (an earlier run's start, now rebuilt with another pack): the entry
+stays in `pending.json` and the night fails with `upload_conflict`. Any other
+finish error is the night's failure, with the entry kept unless that error
+retires it. Other conflicts remain failures. This no-op does not rewrite
+existing provenance.
 
 ## Browse pack
 
@@ -232,8 +241,11 @@ Known limit (fixed in the A3 change): a publication resumed from
 `pending.json` (an earlier run started it and did not finish) is rebuilt with
 the current run's config, not the config of the run that started it. If the
 officers saved new rules or the site a new baseline between those runs, the
-rebuilt night and pack can differ from what the earlier start was made with,
-and which bytes the site then keeps is not tested here. This change does not
+rebuilt pack differs from the one the earlier start reserved, and the site
+answers 409 `upload_conflict`. The night is then not published and not counted
+merged: it stays in `pending.json` and fails with `upload_conflict` on each run
+(the `pending` report marks it `overdue` after three runs) until the site no
+longer holds the unfinished row or the config is pinned. This change does not
 pin a publication to its config.
 
 The run summary (the one JSON line per run) carries `score_config`:
@@ -312,10 +324,10 @@ Switching worker binaries (any version change, forward or back): drain
 Why: the worker version is the pack's `engine` label, so a publication whose
 `start` already reached the site holds an incomplete pack row reserved with the
 old manifest. A new binary sends a different manifest and gets
-`upload_conflict`, so that night can stay unpublished across retries. The only
-exception is a rebuild whose output hash and byte count equal an already
-verified original: the worker then treats the night as merged even though the
-new pack never finished. That behaviour predates the format-2 pack.
+`upload_conflict`, so that night can stay unpublished across retries. A
+rebuild whose output hash and byte count equal an already verified original is
+no exception: the worker counts it merged only when `finish` proves the
+publication (above), so an unfinished one stays in `pending.json`.
 
 Install the binary and a matching copy of `rules/raid/`. Keep TLS CA certificates
 on the host. Deployment, service provisioning, and production execution belong to
