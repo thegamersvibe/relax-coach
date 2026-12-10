@@ -1,0 +1,29 @@
+{
+  "jobId": "3f2b8c1e-6a4d-4f0b-9c7e-2d5a8b1f0e93",
+  "attempt": 1,
+  "attemptKey": "0b7e5c2a-9d14-4c3e-8f6a-1e2d3c4b5a69",
+  "nightUpload": {
+    "path": "score/6d85a89f76fcc0154ce6860f9e4d71a286e545a1bd352dfb5d7cb2ac855e6b50/0b7e5c2a-9d14-4c3e-8f6a-1e2d3c4b5a69/night.json.gz",
+    "state": "missing",
+    "signedUrl": "https://example.supabase.co/storage/v1/object/upload/sign/raid-logs/score/night.json.gz?token=SIGNED",
+    "maxBytes": 8388608
+  },
+  "packUploads": [
+    {
+      "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "bytes": 2316,
+      "part": 0,
+      "path": "nights/6d85a89f76fcc0154ce6860f9e4d71a286e545a1bd352dfb5d7cb2ac855e6b50/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/browse-0b7e5c2a-9d14-4c3e-8f6a-1e2d3c4b5a69.json.gz",
+      "state": "missing",
+      "signedUrl": "https://example.supabase.co/storage/v1/object/upload/sign/raid-logs/browse?token=SIGNED"
+    },
+    {
+      "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "bytes": 7539,
+      "part": 1,
+      "path": "nights/6d85a89f76fcc0154ce6860f9e4d71a286e545a1bd352dfb5d7cb2ac855e6b50/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/fight-f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1-0b7e5c2a-9d14-4c3e-8f6a-1e2d3c4b5a69.json.gz",
+      "state": "uploaded"
+    }
+  ],
+  "expiresIn": 7200
+}

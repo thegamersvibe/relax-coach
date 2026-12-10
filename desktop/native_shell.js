@@ -104,9 +104,41 @@ async function uploadAction(fn) {
   finally { uploadActionBusy = false; }
 }
 $('raid-upload-link').addEventListener('click',()=>uploadAction(rc.linkCompanion));
-$('raid-upload-retry').addEventListener('click',()=>uploadAction(rc.retryRaidUpload));
+// The Settings actions' own result line. The five-second status poll rewrites
+// raid-upload-status, so an outcome the user must read cannot live there.
+function uploadResult(text) { $('raid-upload-result').textContent=text; $('raid-upload-result').hidden=!text; }
+const unscoredText="This combat log hasn't been scored yet. Score it first, then upload.";
+$('raid-upload-retry').addEventListener('click',()=>{
+ uploadResult('');
+ uploadAction(async()=>{
+  const s=await rc.retryRaidUpload();
+  if (s && s.Pending===0) uploadResult('Nothing is queued to retry. A combat log is queued only after it is scored on the Raids tab.');
+  return s;
+ });
+});
 $('raid-upload-queue').addEventListener('click',()=>{
- const nightPath=$('night-upload-path').value;
+ const nightPath=$('night-upload-path').value, logPath=$('raw-upload-path').value;
+ uploadResult('');
+ // A log that was never scored has no night file. Score it through the same
+ // route as Raids → Open path: scoring saves the night file and queues its raid
+ // nights itself, so this action queues nothing of its own.
+ if (!nightPath.trim() && logPath.trim()) {
+  if (!$('nav-raids')) {
+   uploadResult(unscoredText+' Scoring runs on the Raids tab of the selected account. Open the report of an account with a character in the guild\'s top two ranks, wait for it to load, then try again.');
+   return;
+  }
+  uploadResult('Scoring this combat log first…');
+  uploadAction(async()=>{
+   const shown=await requestRaid(()=>rc.raidOpen(logPath));
+   uploadResult(shown ? 'This combat log was scored on the Raids tab. The Raids page shows each night it found and whether it was saved and queued for upload.' : unscoredText+' Scoring did not finish. If you just switched account or folder, wait for the report to load, then try again.');
+   return rc.guildUploadStatus();
+  });
+  return;
+ }
+ if (/\.txt$/i.test(nightPath.trim()) && !logPath.trim()) {
+  uploadResult('That is a combat log. Put it in the Combat log box and leave the night file empty to score it first.');
+  return;
+ }
  if (!/(?:^|[\\/])(?:night|raid)-[^\\/]+\.json$/.test(nightPath)) {
   $('raid-upload-status').textContent='Only raid night files (night-*.json or raid-*.json) can be uploaded. Dungeon night files are skipped.';
   return;
@@ -478,6 +510,7 @@ async function requestRaid(action) {
     $('raids-view').outerHTML=html;
     syncRaidNavigation();
     userNavigated=true;show('raids');
+    return true;
   } catch(err) {
     // A refusal owns its account's lock even when newer work superseded its HTML.
     if (isRaidRefusal(err)) lockRaids(err,key);

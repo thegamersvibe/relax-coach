@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
@@ -84,7 +85,7 @@ func (c *client) scoreRules(ctx context.Context, conf Config, st *state, s *Summ
 	if !c.configRead {
 		c.configRead = true
 		var note ScoreConfig
-		c.config, note, c.configErr = c.readScoreConfig(ctx, conf, st)
+		c.config, note, c.configID, c.configErr = c.readScoreConfig(ctx, conf, st)
 		if c.configErr == nil {
 			s.ScoreConfig = &note
 		}
@@ -96,7 +97,11 @@ func (c *client) scoreRules(ctx context.Context, conf Config, st *state, s *Summ
 	return &out, nil
 }
 
-func (c *client) readScoreConfig(ctx context.Context, conf Config, st *state) (*cfg.Config, ScoreConfig, error) {
+// readScoreConfig also returns the config identity of the documents applied
+// (configIdentity): taken from the fetched or reused documents themselves,
+// never read back from the cache, so a cache that cannot be written changes
+// neither the night nor the identity its publication records.
+func (c *client) readScoreConfig(ctx context.Context, conf Config, st *state) (*cfg.Config, ScoreConfig, string, error) {
 	dir := filepath.Join(st.dir, scoreConfigDir)
 	cachedRules := readConfigCache(dir, rulesCacheName, true)
 	cachedBaseline := readConfigCache(dir, baselineCacheName, false)
@@ -107,12 +112,13 @@ func (c *client) readScoreConfig(ctx context.Context, conf Config, st *state) (*
 		// (applyScoreConfig); a hosted baseline replaces that file unread.
 		builtIn, e := cfg.Load(conf.RulesDir)
 		if e != nil {
-			return nil, ScoreConfig{}, ErrConfig
+			return nil, ScoreConfig{}, "", ErrConfig
 		}
-		return builtIn, ScoreConfig{Rules: "built_in", Baseline: "rules_dir", Notes: []string{errNoScoreConfig.Error()}}, nil
+		note := ScoreConfig{Rules: "built_in", Baseline: "rules_dir", Notes: []string{errNoScoreConfig.Error()}}
+		return builtIn, note, appliedIdentity(note, nil, nil), nil
 	}
 	if e != nil {
-		return nil, ScoreConfig{}, e
+		return nil, ScoreConfig{}, "", e
 	}
 	// The cache only saves a later download: a document that cannot be kept
 	// still scores this run, and the summary says so. A later run names
@@ -126,10 +132,26 @@ func (c *client) readScoreConfig(ctx context.Context, conf Config, st *state) (*
 	}
 	scored, note, e := applyScoreConfig(os.DirFS(filepath.Clean(conf.RulesDir)), rules, baseline)
 	if e != nil {
-		return nil, ScoreConfig{}, e
+		return nil, ScoreConfig{}, "", e
 	}
+	id := appliedIdentity(note, rules, baseline)
 	note.Notes = append(note.Notes, cacheNotes...)
-	return scored, note, nil
+	return scored, note, id, nil
+}
+
+// appliedIdentity is configIdentity from the applied note and the documents
+// this run holds in memory: a hosted document adds the sha256 the site named,
+// which decodeConfigDoc and readConfigCache checked against its body bytes.
+func appliedIdentity(note ScoreConfig, rules, baseline *configDoc) string {
+	r := "rules=" + note.Rules
+	if strings.HasPrefix(note.Rules, "hosted:") && rules != nil {
+		r += "@" + rules.SHA256
+	}
+	b := "baseline=" + note.Baseline
+	if strings.HasPrefix(note.Baseline, "hosted:") && baseline != nil {
+		b += "@" + baseline.SHA256
+	}
+	return r + ";" + b
 }
 
 // applyScoreConfig lays the site's documents over the built-in files with the
