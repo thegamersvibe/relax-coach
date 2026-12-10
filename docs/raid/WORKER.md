@@ -539,7 +539,9 @@ It cannot predict actual queue contents.
   (`pipeline_night_mismatch`, `pack_build_failed`, `pack_limit_exceeded`: the same
   source bytes give the same result), **one hour for every other reason**
   (including equivalence differences). Cooling nights spend no job slots; the
-  summary repeats their failure/deadline. An `app_version_kept` mark is no
+  summary repeats their failure/deadline. No reason waits more than a day, so a
+  saved `nextRetry` more than two days ahead (a hand-edited file, a clock set
+  back) counts as due now: the night is rebuilt and marked again. An `app_version_kept` mark is no
   failure: its night is skipped quietly for one day, not deferred and not
   repeated in the summary (above). Successful publication, including an
   exact-byte no-op, clears the failure. After a complete successful waiting-page

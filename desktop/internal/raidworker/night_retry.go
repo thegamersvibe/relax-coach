@@ -126,6 +126,19 @@ func (s *state) keepAppVersion(id string) error {
 	return s.saveFailures()
 }
 
+// maxRetryAhead bounds a saved retry deadline. No reason waits longer than a
+// day: failNight caps every backoff at an hour or a day, and appVersionRecheck
+// is a day. A deadline further ahead (a hand-edited failures.json, a clock set
+// back after the mark) would skip the night silently for that long, so it
+// counts as due now and the night is rebuilt and re-marked.
+const maxRetryAhead = 48 * time.Hour
+
+// coolingDown reports whether f's saved deadline still holds its night back
+// at now: it is ahead of now, and no more than maxRetryAhead ahead.
+func (f NightFailure) coolingDown(now time.Time) bool {
+	return now.Before(f.NextRetry) && !f.NextRetry.After(now.Add(maxRetryAhead))
+}
+
 func (s *state) clearFailure(id string) error {
 	if _, ok := s.failures[id]; !ok {
 		return nil
