@@ -305,6 +305,15 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 	if os.WriteFile(draftPath, gzipBytes(best.Night.Bytes), 0600) != nil {
 		return ErrLocal
 	}
+	if st.scored[manifest.RawHash] {
+		// This run already retired the same output as server_scored (a
+		// hash-only legacy entry, which names no night to hold). Hold the
+		// night now; send neither start nor finish again.
+		if e = st.holdServerScored(id); e != nil {
+			return e
+		}
+		return errServerScored
+	}
 	// Journal before the first allocating call. A lost reply is resumed from the
 	// site's exact immutable descriptors, not by replaying saved signed URLs.
 	if resumeHash != "" && manifest.RawHash != resumeHash {

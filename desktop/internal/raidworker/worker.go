@@ -177,6 +177,10 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 					return s, ce
 				}
 			}
+			if st.scored == nil {
+				st.scored = map[string]bool{}
+			}
+			st.scored[h] = true
 		}
 		if e == ErrAuth || e == ErrLocal {
 			return s, e
