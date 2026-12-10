@@ -51,6 +51,10 @@ type fakeSite struct {
 	manifest                 Manifest
 	pack                     PackManifest // the last start's pack descriptor
 	packParts                int
+	// stallOriginals, when it reports true, holds that originals call open
+	// until the worker gives up on it (its run budget or request timeout).
+	stallOriginals func() bool
+	stalled        bool
 }
 
 func newFakeSite(t *testing.T, raws ...[]byte) *fakeSite {
@@ -145,6 +149,19 @@ func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	if strings.HasSuffix(r.URL.Path, "originals") {
 		if f.sourceLimit(w, "sources") {
+			return
+		}
+		if f.stallOriginals != nil && f.stallOriginals() {
+			f.stalled = true
+			// Read the body to EOF so the server notices the client hang up.
+			_, _ = io.Copy(io.Discard, r.Body)
+			f.mu.Unlock()
+			select {
+			case <-r.Context().Done():
+			case <-time.After(30 * time.Second):
+			}
+			f.mu.Lock()
+			w.WriteHeader(503)
 			return
 		}
 		receipt := "test-receipt"

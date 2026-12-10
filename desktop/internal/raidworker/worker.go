@@ -121,6 +121,12 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 		if !validHash(id) {
 			return ErrProtocol
 		}
+		// A spent run budget cuts the merge short wherever it is (a request
+		// then reads as transfer_incomplete): journal the budget, as the run
+		// itself reports it, for the night's reason and backoff.
+		if ctx.Err() != nil {
+			cause = ErrBudget
+		}
 		f, e := st.failNight(id, cause, s.DroppedSources)
 		if e != nil {
 			return e
