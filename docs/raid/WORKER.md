@@ -273,6 +273,14 @@ that exits 0): an older binary would rebuild that night's pack as format 1. To
 retry a tail-death night immediately after rolling forward again, remove its
 `failures.json` entry.
 
+Switching worker binaries (any version change, forward or back): first drain
+`pending.json`, i.e. let the current binary complete a run that exits 0 with
+`pending.json` empty. The worker version is the pack's `engine` label, so a
+publication whose `start` already reached the site holds an incomplete pack row
+reserved with the old manifest. The new binary sends a different manifest, gets
+`upload_conflict`, and that night fails on every retry, because only a complete
+pack row counts as already published. Switch the binary only after the drain.
+
 Install the binary and a matching copy of `rules/raid/`. Keep TLS CA certificates
 on the host. Deployment, service provisioning, and production execution belong to
 ops; this change does not perform them.
