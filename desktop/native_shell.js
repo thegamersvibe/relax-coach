@@ -136,7 +136,7 @@ $('raid-upload-queue').addEventListener('click',()=>{
    // raidOpen renders a read or parse failure as a page without a night.
    const failed=shown && document.querySelector('#raids-view [data-raid-failed]');
    if (failed) uploadResult('Scoring failed: '+failed.textContent.trim().replace(/\.$/,'')+'. Nothing was queued. Fix the log or choose another one, then try again.');
-   else uploadResult(shown ? 'This combat log was scored on the Raids tab. The Raids page shows each night it found and whether it was saved and queued for upload.' : unscoredText+' Scoring did not finish. If you just switched account or folder, wait for the report to load, then try again.');
+   else uploadResult(shown ? 'This combat log was scored on the Raids tab. The Raids page shows each night it found and whether it was saved and queued for upload.' : unscoredText+' Scoring did not finish. A message at the top of the page gives the reason when there is one; after switching account or folder, wait for the report to load, then try again.');
    return rc.guildUploadStatus();
   });
   return;
