@@ -241,10 +241,13 @@ func TestContractPackFormatTwoExtras(t *testing.T) {
 	}
 	for name, bad := range map[string]upload.PackInput{
 		"non_empty_extras": withExtra(t, p),
-		"extras_missing":   setManifestKey(t, p, "extras", nil, true),
-		"extras_null":      setManifestKey(t, p, "extras", nil, false),
-		"format_1":         setManifestKey(t, setManifestKey(t, p, "extras", nil, true), "formatVersion", 1, false),
-		"format_3":         setManifestKey(t, p, "formatVersion", 3, false),
+		// The same extra listed without its object: only the strict extras
+		// decode can refuse it (parts and total bytes still match the base).
+		"extras_listed_only": setManifestKey(t, p, "extras", []any{map[string]any{"kind": "gear", "fightId": nil, "seq": 0, "sha256": strings.Repeat("a", 64), "bytes": 1}}, false),
+		"extras_missing":     setManifestKey(t, p, "extras", nil, true),
+		"extras_null":        setManifestKey(t, p, "extras", nil, false),
+		"format_1":           setManifestKey(t, setManifestKey(t, p, "extras", nil, true), "formatVersion", 1, false),
+		"format_3":           setManifestKey(t, p, "formatVersion", 3, false),
 	} {
 		if _, err := contractPack(t.TempDir(), bad, best); err != ErrPackBuild {
 			t.Errorf("%s: %v, want %v", name, err, ErrPackBuild)
