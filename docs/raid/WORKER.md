@@ -294,13 +294,18 @@ rolling forward again, remove its `failures.json` entry.
 Switching worker binaries (any version change, forward or back): drain
 `pending.json` first.
 
-1. Stop new scheduled runs (disable the timer or cron entry).
-2. Let the run in progress finish. Its exit code does not matter: a night the
-   old binary refuses (for example a tail death, `pack_build_failed`) makes
-   every run exit nonzero, so "a run that exits 0" may never come.
-3. Confirm `pending.json` is empty (`[]` or absent). If it is not, start one
-   more run by hand, let it finish, and check again. If a publication stays
-   pending, do not switch binaries; report it.
+1. Stop new scheduled runs: stop the timer (for example `systemctl stop` or
+   `systemctl disable --now` on the timer unit; `disable` alone does not stop
+   an active timer) or remove the cron entry.
+2. Let any worker run already in progress finish. Its exit code does not
+   matter: a night the old binary refuses (for example a tail death,
+   `pack_build_failed`) makes every run exit nonzero, so "a run that exits 0"
+   may never come.
+3. Confirm `pending.json` is absent or an empty JSON object (`{}`). If it
+   holds entries, start one more run by hand, let it finish, and check again.
+   If a publication stays pending, do not switch binaries; report it. If the
+   file can't be read or isn't valid JSON, do not switch and do not edit it;
+   report it.
 4. Never edit `pending.json` by hand.
 5. Install the new binary and its `rules/raid/`, then re-enable the schedule.
 
