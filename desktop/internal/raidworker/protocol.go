@@ -27,6 +27,11 @@ var errNotFound = errors.New("publication_not_found")
 var errPartsPending = errors.New("publication_parts_pending")
 var errUploadConflict = errors.New("upload_conflict")
 
+// errStartUnacked marks, inside reconciliation only, a finish complete for an
+// entry whose start the site never acknowledged (StartUnacked, state.go): not
+// proof, so the entry is rebuilt or kept. It is never journaled or reported.
+var errStartUnacked = errors.New("start_unacknowledged")
+
 // errFinishForbidden is a 403 from upload finish: the site keeps that row for
 // another worker token (for example one written before a token rotation). It
 // concerns that one publication, never the run's credentials, so it does not

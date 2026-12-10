@@ -318,6 +318,9 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 	}
 	entry := st.pending[manifest.RawHash]
 	entry.NightID = id
+	// Until the site acknowledges this start, a complete for the hash proves
+	// nothing about this publication (state.go, StartUnacked).
+	entry.StartUnacked = true
 	st.pending[manifest.RawHash] = entry
 	if e = st.save(); e != nil {
 		return e
@@ -362,6 +365,9 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 						// upload_conflict under backoff, and reconciliation
 						// settles it later (publication_forbidden retires).
 						// Any other answer is the night's failure, as below.
+						// The 409 is classified here: the entry's start is
+						// acknowledged (StartUnacked cleared in the same save).
+						entry.StartUnacked = false
 						if source.Role != appInputRole {
 							entry.ConflictReason = collisionBaselineMatch
 							st.pending[manifest.RawHash] = entry
@@ -388,6 +394,10 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 						// later runs skip it while waiting still offers it.
 						// Rescoring the night under the current rules is the
 						// score-job path's, not this journal's.
+						st.pending[manifest.RawHash] = entry
+						if err := st.save(); err != nil {
+							return err
+						}
 						fe := c.finish(ctx, manifest.RawHash)
 						if fe == errNotFound {
 							return st.retireKept(s, manifest.RawHash, id, errAppVersionKept)
@@ -423,6 +433,14 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 		return ErrProtocol
 	}
 	if started.Status != "complete" {
+		// The site accepted this start (pending, with upload keys): journal
+		// the acknowledgement before uploading, so a later complete for the
+		// hash settles it. A complete reply settles it below.
+		entry.StartUnacked = false
+		st.pending[manifest.RawHash] = entry
+		if e = st.save(); e != nil {
+			return e
+		}
 		if e = c.uploadParts(ctx, manifest.RawHash, "raw", started.Uploads, rawFiles, rawObjects); e != nil {
 			return e
 		}

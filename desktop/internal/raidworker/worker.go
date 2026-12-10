@@ -148,6 +148,18 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 	for _, h := range hashes {
 		entry := st.pending[h]
 		e = cl.finish(ctx, h)
+		// An entry whose start the site never acknowledged (a lost start
+		// reply, a 409 whose reply was lost or whose originals read failed):
+		// complete answers for the raw hash, so it may be this token's
+		// earlier version of the same bytes, not this publication. It is
+		// neither merged nor cleared: the night is rebuilt as one job like
+		// parts_pending (same slot and backoff), and its start
+		// re-establishes the identity (an accepted reply settles it; a 409
+		// is classified as on the first try).
+		unacked := e == nil && entry.StartUnacked
+		if unacked {
+			e = errStartUnacked
+		}
 		// An entry kept by a collision (a 409 whose matching original is a
 		// baseline, merge.go; also written by earlier builds that never asked
 		// finish there): finish answers complete only for this token's own
@@ -173,7 +185,7 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 			e = errUploadConflict
 		}
 		resumed := false
-		if (e == errPartsPending || conflict) && entry.NightID != "" {
+		if (e == errPartsPending || conflict || unacked) && entry.NightID != "" {
 			f, failed := st.failures[entry.NightID]
 			// Allow the first reconciliation to recover a lost start reply.
 			// Repeated failed rebuilds honor backoff and yield the job slot.
