@@ -242,10 +242,18 @@ night file is not needed." The raw upload is unaffected and the job finishes;
 the night is not retried, and the refusal is remembered like the content
 refusals above (same bytes, seven days, version check, **Retry uploads** clears
 it), because the site refuses every app version of that night while the switch
-is on. After the switch is turned off, press **Retry uploads** to upload those
-nights again before the seven days pass. Officers get no "Browse pack not
-uploaded" notice for it: the app's pack is not wanted. The site's server-scoring switch stays off until this handling
-ships in a released app and a deployed worker ([WORKER.md](WORKER.md)).
+is on. **Retry uploads** alone does not send such a night again: its job
+finished and left the queue, and Retry only clears the memory and resumes jobs
+still queued. After the switch is turned off, press **Retry uploads** to clear
+the memory, then queue the night again before the seven days pass: open or
+re-score its combat log in the app, or use **Upload existing saved files** →
+**Queue saved raid night and log** with its night JSON file and combat log.
+Officers get no "Browse pack not uploaded" notice for a server-scored night:
+the app's pack is not wanted. The notice is decided per night, so another night
+of the same job whose night file was refused and whose pack was therefore not
+uploaded still shows it, citing that night's own refusal. The site's
+server-scoring switch stays off until this handling ships in a released app and
+a deployed worker ([WORKER.md](WORKER.md)).
 
 ## Browse packs after scoring
 

@@ -95,7 +95,11 @@ merge path and when reconciling a `pending.json` entry alike:
 * the journal entry is removed and reported in `retired` with reason
   `server_scored`; it is never counted in `merged`, and the run does not fail
   for it;
-* `finish` is not sent again for that entry;
+* `finish` is not sent again for that entry. A pre-r1 hash-only entry (the old
+  boolean journal) names no night, so reconciliation cannot hold one; if
+  `waiting` offers its night again in the same run and the rebuild yields the
+  same output hash, the worker sends neither `start` nor `finish` again, holds
+  the night then, and reports the hash in `retired` once;
 * the night is held in `failures.json` (reason `server_scored`, attempts and
   `nextRetry` as for any entry) for one day. The site's `waiting` list does
   not look at who scored a night and the refused `finish` changes nothing, so
@@ -106,7 +110,13 @@ merge path and when reconciling a `pending.json` entry alike:
   merge applies). Once `waiting` stops offering the night, the hold is dropped
   like any other entry.
 
-Only the exact 409 reply settles a publication. The same code with another
+Only the exact 409 reply settles a publication, and its body is read strictly:
+exactly one JSON object with unique keys and nothing after it, one string
+`error` equal to `server_scored`, no case-folded twin of `error`, `status` or
+`rawHash`, and no `status` or `rawHash` beside it. Any other 409 body on
+`finish` (a duplicate or wrong-typed `error`, trailing data, a decode error, for
+example `{"error":"server_scored","error":42}`) is a protocol fault
+(`site_protocol_invalid`) and keeps the entry. The same code with another
 status keeps today's handling: 401/403 stop the run (`worker_auth_refused`),
 5xx and 429 are retried, any other status is a protocol fault and keeps the
 entry.
@@ -395,7 +405,7 @@ It cannot predict actual queue contents.
   inherited JSON decoder can accept duplicate `error` keys in a site-shaped 404;
   that malformed-site-response limitation is documented, not changed here. `retired`
   reports the hash and fixed reason. A finish 409 `server_scored` retires the
-  entry too (see Server-scored nights). Definitive `sources_changed`/`source_limit`
+  entry too, but only on a strictly decoded reply (see Server-scored nights). Definitive `sources_changed`/`source_limit`
   start refusals clear the intent immediately.
   A live incomplete start rebuilds from its recorded night, independently of
   `waiting`, and obtains fresh `missing`/`uploaded`/`confirmed` descriptors.
