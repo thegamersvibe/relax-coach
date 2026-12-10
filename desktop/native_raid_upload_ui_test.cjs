@@ -116,7 +116,17 @@ test('an unscored combat log is scored through the Raids open route, which queue
  assert.equal($('raids-view').hidden,false,'the scored night is shown');
  assert.match($('raids-view').textContent,/Synthetic scored night/);
  assert.match($('raid-upload-status').textContent,/quiet for five minutes/,'queue status is read after scoring');
- assert.match(result($),/scored/i,saw($));
+ assert.match(result($),/was scored on the Raids tab\. Raid nights it found were saved and queued/,saw($));
+ assert.equal($('raid-upload-queue').disabled,false,'action is released');
+});
+test('scoring that fails leaves the score-first message and the scoring error',async t=>{
+ const {$,calls}=await setup(t,{reportRefresh:officerReport,raidPage:()=>raidShell,guildUploadStatus:status,guildUploadNotice:()=>'',
+  queueRaidUpload:()=>assert.fail('no night file to queue'),raidOpen:()=>{throw new Error('combat log must be a regular file')}});
+ $('raw-upload-path').value=unscoredLog;$('night-upload-path').value='';
+ $('raid-upload-queue').click();await settle();await settle();
+ assert.equal(calls.filter(c=>c.method==='raidOpen').length,1);
+ assert.match(result($),/hasn't been scored yet\. Score it first, then upload\. Scoring did not finish/,saw($));
+ assert.match($('global-status').textContent,/regular file/);
  assert.equal($('raid-upload-queue').disabled,false,'action is released');
 });
 test('without the Raids tab an unscored log gets the score-first message, kept across status polls',async t=>{
