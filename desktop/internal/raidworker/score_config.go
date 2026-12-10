@@ -111,13 +111,22 @@ func (c *client) readScoreConfig(ctx context.Context, conf Config, st *state) (*
 	if e != nil {
 		return nil, ScoreConfig{}, e
 	}
-	if e = storeConfigCache(dir, rulesCacheName, rules, true); e != nil {
+	// The cache only saves a later download: a document that cannot be kept
+	// still scores this run, and the summary says so. A later run names
+	// whatever the cache holds, and the site answers unchanged only for that.
+	var cacheNotes []string
+	if storeConfigCache(dir, rulesCacheName, rules, true) != nil {
+		cacheNotes = append(cacheNotes, "cache_write_failed:rules")
+	}
+	if storeConfigCache(dir, baselineCacheName, baseline, false) != nil {
+		cacheNotes = append(cacheNotes, "cache_write_failed:baseline")
+	}
+	scored, note, e := applyScoreConfig(os.DirFS(filepath.Clean(conf.RulesDir)), rules, baseline)
+	if e != nil {
 		return nil, ScoreConfig{}, e
 	}
-	if e = storeConfigCache(dir, baselineCacheName, baseline, false); e != nil {
-		return nil, ScoreConfig{}, e
-	}
-	return applyScoreConfig(os.DirFS(filepath.Clean(conf.RulesDir)), rules, baseline)
+	note.Notes = append(note.Notes, cacheNotes...)
+	return scored, note, nil
 }
 
 // applyScoreConfig lays the site's documents over the built-in files with the
