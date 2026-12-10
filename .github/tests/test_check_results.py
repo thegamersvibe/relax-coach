@@ -98,6 +98,27 @@ class WorkflowJobsReaderTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     workflow_jobs(text)
 
+    def test_refuses_what_it_would_otherwise_misread(self):
+        # Each of these is valid YAML whose meaning the line reader would
+        # get wrong; it must refuse rather than return a guess.
+        cases = {
+            # review repro 1: required-ci's keys at 3 spaces, needs inside a
+            # block scalar (PyYAML: required-ci has no needs)
+            "indent 3 with block scalar": "jobs:\n  a:\n    runs-on: x\n  required-ci:\n   name: |\n    needs: [a]\n",
+            "indent 1": "jobs:\n a:\n  runs-on: x\n  required-ci:\n    needs: [a]\n",
+            "indent 3": "jobs:\n  a:\n   runs-on: x\n  required-ci:\n    needs: [a]\n",
+            "literal block scalar on a job key": "jobs:\n  a:\n    runs-on: x\n  required-ci:\n    name: |\n      x\n    needs: [a]\n",
+            "folded block scalar on a job key": "jobs:\n  a:\n    runs-on: x\n  required-ci:\n    if: >-\n      x\n    needs: [a]\n",
+            # review repro 2: the item's value on the next line (PyYAML: [a, b])
+            "empty dash item": "jobs:\n  a:\n  b:\n  required-ci:\n    needs:\n      - a\n      -\n        b\n",
+            "deeper continuation line": "jobs:\n  a:\n  b:\n  required-ci:\n    needs:\n      - a\n        b\n",
+            "deeper item": "jobs:\n  a:\n  b:\n  required-ci:\n    needs:\n      - a\n       - b\n",
+        }
+        for name, text in cases.items():
+            with self.subTest(name):
+                with self.assertRaises(ValueError):
+                    workflow_jobs(text)
+
 
 def _item(text):
     text = re.sub(r"\s+#.*$", "", text).strip()
