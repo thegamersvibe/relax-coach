@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"sync"
 	"testing"
 )
 
@@ -29,8 +30,16 @@ func TestResumedConflictAfterRulesSaveStaysPending(t *testing.T) {
 	if f.sources[0].Manifest.RawHash != f.expected {
 		t.Fatal("fixture: the night output must equal source 0")
 	}
+	// The handler's own counters are guarded by mu: the hijacked start reply
+	// leaves no reply that orders the test's reads after its writes.
+	var mu sync.Mutex
 	var runOnePack []byte
 	lost, conflicts, conflictReads := true, 0, 0
+	counted := func() (int, int) {
+		mu.Lock()
+		defer mu.Unlock()
+		return conflicts, conflictReads
+	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		r.Body = io.NopCloser(bytes.NewReader(b))
@@ -39,14 +48,25 @@ func TestResumedConflictAfterRulesSaveStaysPending(t *testing.T) {
 			Pack   json.RawMessage `json:"pack"`
 		}
 		_ = json.Unmarshal(b, &control)
+		mu.Lock()
 		if r.URL.Path == workerBase+"originals" && conflicts > 0 {
 			conflictReads++
 		}
+		mu.Unlock()
 		if r.URL.Path == workerBase+"upload" && control.Action == "start" {
-			if lost {
-				// The site takes the start; the reply never reaches the worker.
-				lost = false
+			mu.Lock()
+			first := lost
+			lost = false
+			if first {
 				runOnePack = append([]byte{}, control.Pack...)
+			}
+			conflict := !first && !bytes.Equal(control.Pack, runOnePack)
+			if conflict {
+				conflicts++
+			}
+			mu.Unlock()
+			if first {
+				// The site takes the start; the reply never reaches the worker.
 				f.serve(httptest.NewRecorder(), r)
 				conn, _, err := w.(http.Hijacker).Hijack()
 				if err != nil {
@@ -56,9 +76,8 @@ func TestResumedConflictAfterRulesSaveStaysPending(t *testing.T) {
 				conn.Close()
 				return
 			}
-			if !bytes.Equal(control.Pack, runOnePack) {
+			if conflict {
 				// The pending row for this raw hash carries run 1's bundle.
-				conflicts++
 				w.WriteHeader(http.StatusConflict)
 				_, _ = io.WriteString(w, `{"error":"upload_conflict"}`)
 				return
@@ -75,10 +94,14 @@ func TestResumedConflictAfterRulesSaveStaysPending(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s1.Merged != 0 || f.starts != 1 || st.pending[f.expected].NightID != f.night {
-		t.Fatalf("run 1: the lost start reply must leave the publication pending: %+v err=%v starts=%d pending=%v", s1, err1, f.starts, st.pending)
+	// The fake site's fields are written by its handler goroutines; read them
+	// under its lock (the hijacked start reply gives no happens-before edge).
+	f.mu.Lock()
+	starts, runOneManifest := f.starts, f.manifest
+	f.mu.Unlock()
+	if s1.Merged != 0 || starts != 1 || st.pending[f.expected].NightID != f.night {
+		t.Fatalf("run 1: the lost start reply must leave the publication pending: %+v err=%v starts=%d pending=%v", s1, err1, starts, st.pending)
 	}
-	runOneManifest := f.manifest
 
 	// Between the runs the officers save rules (revision 7, enchants off).
 	f.mu.Lock()
@@ -95,12 +118,15 @@ func TestResumedConflictAfterRulesSaveStaysPending(t *testing.T) {
 	// worker retires the entry as publication_stale: it never sends the
 	// rebuilt start, so the 409 path is not reached and nothing can be
 	// counted merged. The night returns through waiting.
-	if conflicts != 0 || s2.ScoreConfig == nil || s2.ScoreConfig.Rules != "hosted:7" {
-		t.Fatalf("run 2 must see the changed config and not start again: conflicts=%d reads=%d note=%+v err=%v", conflicts, conflictReads, s2.ScoreConfig, err2)
+	conflicted, reads := counted()
+	if conflicted != 0 || s2.ScoreConfig == nil || s2.ScoreConfig.Rules != "hosted:7" {
+		t.Fatalf("run 2 must see the changed config and not start again: conflicts=%d reads=%d note=%+v err=%v", conflicted, reads, s2.ScoreConfig, err2)
 	}
 	if s2.Merged != 0 {
 		t.Fatalf("run 2 counted an unfinished publication as merged: %+v err=%v", s2, err2)
 	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.puts != 0 || f.finishes != 0 || !reflect.DeepEqual(f.manifest, runOneManifest) || !reflect.DeepEqual(f.sources, original) {
 		t.Fatalf("run 2 changed the site: puts=%d finishes=%d", f.puts, f.finishes)
 	}

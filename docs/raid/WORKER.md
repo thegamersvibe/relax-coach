@@ -83,8 +83,9 @@ and require unchanged descriptors plus a locally verified matching output hash
 and raw byte count. Matching bytes prove the log exists, not that this night was
 published: the original's pack may have been built under other rules (an
 app upload, or saved rules that differ from the built-in ones). So the worker
-asks the public `finish` for the output hash, and only `complete` (the worker's
-own row for that hash finished) counts. Then it settles as already published:
+asks the public `finish` for the output hash. With a matching original of role
+`input`, only `complete` (the worker's own row for that hash finished) counts;
+a `baseline` match is handled below. Then it settles as already published:
 clear the journal, count one handled merge, and perform no PUT, confirm or
 manifest rewrite. `parts_pending` (the worker's own row is still unfinished,
 for example an earlier run's start now rebuilt with another pack) is not
@@ -96,18 +97,42 @@ conflicts remain failures. None of this rewrites existing provenance.
 
 `not_found` (the site holds no worker row for the hash) with a matching
 original of role `input` means that original is an uploader's own log, in
-practice the app's upload of the night, and the site keeps it. With any other
-matching role (a `baseline`, the worker's earlier merged output, possibly
-written by another worker token before a rotation) the worker does not ask
-`finish` at all: it is no app version, and its row may be another token's.
-Like `parts_pending`, the entry stays pending and the night fails with
-`upload_conflict` under backoff. A 403 from `finish` whose error is exactly
+practice the app's upload of the night, and the site keeps it.
+
+A matching original of any other role is a `baseline`: a worker's earlier
+merged output, this worker token's or (before a rotation) another token's.
+It is never this publication: the site answers 409 on this token's own row
+with these raw bytes only when the manifest differs, that is an earlier
+publication by another worker binary or format (parts split, index, prep).
+The worker first records the collision in the journal entry,
+`"conflictReason": "baseline_match"`, then asks `finish` for the hash.
+`finish` answers `complete` only for this token's own row, so `complete`
+here means this token's earlier version of the same bytes. That version
+stays: the entry retires in that same run with the terminal reason
+`worker_version_kept`, handled like `app_version_kept` below (reported in
+`retired`, removed from `pending.json`, never counted merged, never a
+failure, never makes the run nonzero, and the night is held for one day).
+Rescoring that night under the current rules is the score-job path's work.
+`forbidden` (another token's row), `not_found` or `parts_pending` keep the
+entry pending with the night failing as `upload_conflict` under backoff, as
+with `parts_pending`. Any other `finish` answer is the night's failure, with
+the entry kept (and still flagged). On a later run, reconciliation's `finish`
+for a flagged entry settles it the same way: `complete` retires it as
+`worker_version_kept` without a rebuild (this also settles entries that
+builds which never asked `finish` here kept pending),
+`publication_forbidden` and `not_found` retire it as usual, and
+`parts_pending` rebuilds it under backoff. A flagged entry is never counted
+merged. An entry without the key (an ordinary lost start reply) still
+settles on `complete`. A 403 from `finish` whose error is exactly
 `forbidden` (the site keeps that row for another worker token) concerns that
 publication only and never stops the run: on this path the night is `upload_conflict`; on a pending entry's
 reconciliation the entry retires as `publication_forbidden` and the night comes
 back through `waiting`. Every other 401/403, on `finish` too (`wrong_scope`, an
 empty or malformed body), is still `worker_auth_refused` and stops the run
-before any journal entry is touched. The app's version of the
+before any publication is started or retired; pending ages are already counted
+for the run.
+
+With an input original and `not_found`, the app's version of the
 night stays: the worker retires the journal entry in that same run with the
 terminal reason `app_version_kept`. It is reported in the run summary's
 `retired` (hash and reason), removed from `pending.json` before the run ends,
@@ -123,12 +148,13 @@ identity changes, the second releases only the worker's own row, and here
 there is none.
 
 The site keeps offering such a night in `waiting` (a 409 changes nothing the
-waiting query reads), so the worker marks it in `failures.json` with reason
-`app_version_kept` and a re-check time one day ahead. Until then a run skips
-the night without a rebuild, a job slot or a `failures` line, and it is not
-deferred. After that one rebuild checks it again (new uploads may change the
-composition), with the same outcome unless the site changed. The mark is
-removed like any failure once `waiting` no longer offers the night.
+waiting query reads), so the worker marks it in `failures.json`
+with reason `app_version_kept` (or `worker_version_kept`) and a re-check
+time one day ahead. Until then a run skips the night without a rebuild, a
+job slot or a `failures` line, and it is not deferred. After that one
+rebuild checks it again (new uploads may change the composition), with the
+same outcome unless the site changed. The mark is removed like any failure
+once `waiting` no longer offers the night.
 
 A journal entry marked `conflict` by an earlier build (that build kept this
 case pending) is rebuilt on its next `not_found`; the original cannot be
@@ -142,10 +168,13 @@ A reply that decides any of this must be unambiguous. A site error reply that
 is a JSON object must have unique keys and a string `error`, and finish's
 `complete` reply is read with unique, exactly named keys and has no `error`
 key. Neither may name `status`, `rawHash` or `error` in another case
-(`Status`, `ERROR`), whether beside the exact key or instead of it. Anything
-else (duplicate or case-folded keys, an `error` next to `"status":
-"complete"`, `"error": 5`, `"error": null`) is `site_protocol_invalid`, never
-`complete` or `not_found`, and on the 409 path the entry stays pending.
+(`Status`, `ERROR`), whether beside the exact key or instead of it, and an
+error reply may not carry `status` or `rawHash` in any case. Anything else
+(duplicate or case-folded keys, an `error` next to `"status": "complete"` or
+next to a `rawHash`, `"error": 5`, `"error": null`) is `site_protocol_invalid`,
+never `complete` or `not_found`, and the journal entry stays pending, on the
+409 path and on reconciliation. On a `finish` 403 such a body is not
+`forbidden` either: it is `worker_auth_refused`, which retires nothing.
 Unrelated extra fields on `complete` are ignored. This strict refusal
 applies to 2xx and 4xx replies only: a 5xx or 429 is `retry_required` whatever
 its body says or however long it is (its body is not read). A 2xx/4xx body
@@ -335,10 +364,16 @@ the same: its `configVersion` ends in `+rules.<revision>` under hosted rules,
 and parts compared with the hosted baseline say
 `external:forever-logs:<date>`.
 
-Rollback (operator): this change adds one failure reason, `app_version_kept`
-(above), and no field to `pending.json` or `failures.json`. An older binary's
-state reader refuses `failures.json` entries with that reason: remove them
-before the rollback (they hold only the one-day skip). It reads the rest and
+Rollback (operator): this change adds two failure reasons, `app_version_kept`
+and `worker_version_kept` (above), one optional `pending.json` field,
+`conflictReason` (above, written only for a baseline collision), and no
+`failures.json` field. An older binary's state reader refuses
+`failures.json` entries with either reason: remove them before the rollback
+(they hold only the one-day skip). It ignores
+`conflictReason` and reads such an entry as an ordinary pending one, which a
+`complete` for the baseline's hash would settle: remove `pending.json` entries
+that carry the key before the rollback (the night comes back through
+`waiting`). It reads the rest and
 ignores the `score-config/` directory (remove it if you like; it is only a cache). The
 older binary scores with the built-in rules and the rules dir's baseline
 again. Nights already published under the hosted rules stay published. There
@@ -601,9 +636,9 @@ change, forward or back) needs `pending.json` drained first:
 3. Confirm `pending.json` is absent or an empty JSON object (`{}`). If it
    holds entries, start one more run by hand, let it finish, and check again.
    If a publication stays pending, do not switch binaries; report it. A night
-   whose app version was kept (`app_version_kept` in `retired`) is not
-   pending: its entry leaves `pending.json` in the run that meets it, so it
-   never holds the drain. If the file can't be read, isn't valid JSON, or
+   whose app version or earlier worker version was kept (`app_version_kept`
+   or `worker_version_kept` in `retired`) is not pending: its entry leaves
+   `pending.json` in the run that meets it, so it never holds the drain. If the file can't be read, isn't valid JSON, or
    isn't a JSON object (for example `null` or `[]`), do not switch and do not
    edit it; report it.
 4. Never edit `pending.json` by hand.
@@ -738,7 +773,9 @@ It cannot predict actual queue contents.
   operation, not an invented status/lease route: validated `not_found`, terminal
   mismatch and invalidated source snapshots retire the local entry, except a
   `not_found` on an entry marked `conflict` by an earlier build, which is
-  rebuilt (and retires as `app_version_kept`, above); transport failures, malformed replies
+  rebuilt (and retires as `app_version_kept`, above), and a `complete` on an
+  entry with `conflictReason`, which retires as `worker_version_kept` (above)
+  instead of counting merged; transport failures, malformed replies
   (including duplicate keys or a non-string `error`) and foreign 404/5xx
   replies keep it. `retired` reports the hash and fixed reason. Definitive `sources_changed`/`source_limit`
   start refusals clear the intent immediately.

@@ -24,7 +24,25 @@ type publication struct {
 	// case now retires as app_version_kept, merge.go); still read: not_found
 	// on a flagged entry rebuilds it, and the rebuild settles it.
 	Conflict bool `json:"conflict,omitempty"`
+	// ConflictReason: why a 409 start kept this entry pending. Written as
+	// "baseline_match" when the original holding these exact bytes is not
+	// an input (a baseline: a worker's earlier merged output, not this
+	// intent's row), before finish is asked for it. Finish answers for the
+	// raw hash and complete only for this token's own row, so its complete
+	// then names this token's earlier version of the same bytes, never this
+	// publication: the entry retires as worker_version_kept, not merged
+	// (merge.go on the 409, worker.go on reconciliation). Any other answer
+	// keeps the entry pending (forbidden and not_found retire it on
+	// reconciliation as usual). Any non-empty value reads as a collision.
+	// Empty is omitted, so an entry without one is written as main writes
+	// it; older builds ignore the unknown key and read the entry as an
+	// ordinary one.
+	ConflictReason string `json:"conflictReason,omitempty"`
 }
+
+// collisionBaselineMatch is ConflictReason for a 409 whose matching original
+// is a baseline (merge.go).
+const collisionBaselineMatch = "baseline_match"
 
 func (p *publication) UnmarshalJSON(b []byte) error {
 	// Read the pre-r1 hash-only journal. Such entries can still settle, but

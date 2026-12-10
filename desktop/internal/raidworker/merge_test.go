@@ -102,6 +102,17 @@ func newFakeSite(t *testing.T, raws ...[]byte) *fakeSite {
 	}
 	return f
 }
+
+// published reads the start, PUT and finish counts under the fake's lock.
+// Handler goroutines write them, and a run that ends on a request the fake
+// never answered (a hijacked reply, a stalled or cancelled call) leaves no
+// reply that orders the test's read after those writes.
+func (f *fakeSite) published() (starts, puts, finishes int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.starts, f.puts, f.finishes
+}
+
 func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

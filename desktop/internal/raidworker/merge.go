@@ -229,40 +229,57 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 					if report.RawHash == manifest.RawHash && report.Status == "verified" {
 						// A complete original with these bytes proves the log
 						// exists, not that this night was published: its pack
-						// may come from other rules. Count it merged only when
-						// finish says our row for this hash is complete. Our
-						// row still unfinished (parts_pending) stays pending,
-						// reported as the conflict. No row of ours at all
-						// (not_found) with an input original: the original is
-						// an uploader's own log (the app's) and the site keeps
-						// it, so the app's version of the night stays. Retire
-						// the entry now as app_version_kept, terminal and
-						// never merged, and mark the night so later runs skip
-						// it while waiting still offers it. Rescoring the
-						// night under the current rules is the score-job
-						// path's, not this journal's. not_found with any other
-						// original (a baseline, the worker's earlier merged
-						// output) is no app version: it stays pending like
-						// parts_pending.
-						// Only an input can be the app's version, and only our
-						// own row can prove publication. A baseline is a worker's
-						// merged output, possibly another token's (before a
-						// rotation), whose finish the site forbids: never ask,
-						// keep the night pending under backoff.
+						// may come from other rules. finish answers for the
+						// raw hash, and complete only for this token's own
+						// row (the site forbids any other token's).
+						//
+						// A baseline (a worker's merged output) is never this
+						// intent's row: start would not 409 on our own row
+						// with the same manifest. Our own baseline with these
+						// raw bytes 409s only under another manifest, an
+						// earlier publication by another worker binary or
+						// format. Record the collision before asking, so a
+						// complete met later (reconciliation) is never taken
+						// as this publication. Then: complete is this token's
+						// earlier version of the same bytes. It stays: retire
+						// the entry now as worker_version_kept, terminal and
+						// never merged, and hold the night like
+						// app_version_kept. Rescoring it is the score-job
+						// path's work. forbidden is another token's row
+						// (before a rotation), not_found or parts_pending no
+						// finished row of ours: the entry stays pending as
+						// upload_conflict under backoff, and reconciliation
+						// settles it later (publication_forbidden retires).
+						// Any other answer is the night's failure, as below.
 						if source.Role != appInputRole {
-							return errUploadConflict
-						}
-						fe := c.finish(ctx, manifest.RawHash)
-						if fe == errNotFound {
-							delete(st.pending, manifest.RawHash)
+							entry.ConflictReason = collisionBaselineMatch
+							st.pending[manifest.RawHash] = entry
 							if err := st.save(); err != nil {
 								return err
 							}
-							if err := st.keepAppVersion(id); err != nil {
-								return err
+							fe := c.finish(ctx, manifest.RawHash)
+							if fe == nil {
+								return st.retireKept(s, manifest.RawHash, id, errWorkerVersionKept)
 							}
-							s.Retired = append(s.Retired, RetiredPublication{manifest.RawHash, errAppVersionKept.Error()})
-							return errAppVersionKept
+							if fe == errNotFound || fe == errPartsPending || fe == errFinishForbidden {
+								return errUploadConflict
+							}
+							return fe
+						}
+						// An input original. Count it merged only when finish
+						// says our row for this hash is complete. Our row still
+						// unfinished (parts_pending) stays pending, reported as
+						// the conflict. No row of ours at all (not_found): the
+						// original is an uploader's own log (the app's) and the
+						// site keeps it, so the app's version of the night
+						// stays. Retire the entry now as app_version_kept,
+						// terminal and never merged, and mark the night so
+						// later runs skip it while waiting still offers it.
+						// Rescoring the night under the current rules is the
+						// score-job path's, not this journal's.
+						fe := c.finish(ctx, manifest.RawHash)
+						if fe == errNotFound {
+							return st.retireKept(s, manifest.RawHash, id, errAppVersionKept)
 						}
 						if fe == errPartsPending || fe == errFinishForbidden {
 							return errUploadConflict

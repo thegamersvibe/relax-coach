@@ -155,6 +155,19 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 	for _, h := range hashes {
 		entry := st.pending[h]
 		e = cl.finish(ctx, h)
+		// An entry kept by a collision (a 409 whose matching original is a
+		// baseline, merge.go; also written by earlier builds that never asked
+		// finish there): finish answers complete only for this token's own
+		// row, so complete is this token's earlier version of the same bytes,
+		// never this intent's publication. It is not merged: the entry
+		// retires as worker_version_kept and the night is held, like the 409
+		// path does when it first meets the baseline.
+		if e == nil && entry.ConflictReason != "" {
+			if re := st.retireKept(&s, h, entry.NightID, errWorkerVersionKept); re != errWorkerVersionKept {
+				return s, re
+			}
+			continue
+		}
 		if e == nil {
 			s.Merged++
 		}
@@ -184,7 +197,7 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 				e = cl.mergePublication(ctx, c, st, entry.NightID, &s, h)
 			}
 		}
-		if e == errAppVersionKept {
+		if e == errAppVersionKept || e == errWorkerVersionKept {
 			// Settled by the rebuild: entry retired and reported, night
 			// marked. Neither a failure nor merged.
 			continue
@@ -301,8 +314,8 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 				continue
 			}
 			if f, ok := st.failures[id]; ok && f.coolingDown(time.Now()) {
-				if f.Reason == errAppVersionKept.Error() {
-					continue // settled: the app's version stays; no job, not deferred
+				if keptVersion(f.Reason) {
+					continue // settled: the kept version stays; no job, not deferred
 				}
 				s.Failures = append(s.Failures, f)
 				s.Deferred++
@@ -318,7 +331,7 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 			attempted[id] = true
 			jobs++
 			if e = cl.mergeReference(ctx, c, st, id, &s); e != nil {
-				if e == errAppVersionKept {
+				if e == errAppVersionKept || e == errWorkerVersionKept {
 					continue // retired and reported in mergePublication
 				}
 				if e == ErrSourceLimit {
