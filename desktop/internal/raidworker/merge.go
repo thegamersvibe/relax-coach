@@ -84,6 +84,10 @@ func (c *client) mergeReference(ctx context.Context, conf Config, st *state, id 
 	return c.mergePublication(ctx, conf, st, id, s, "")
 }
 
+// removeWork deletes a merge attempt's work dir once the attempt returns (a
+// test seam, like buildNights).
+var removeWork = os.RemoveAll
+
 func (c *client) mergePublication(ctx context.Context, conf Config, st *state, id string, s *Summary, resumeHash string) error {
 	if !validHash(id) {
 		return ErrProtocol
@@ -100,7 +104,7 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 	if e != nil {
 		return ErrLocal
 	}
-	defer os.RemoveAll(work)
+	defer removeWork(work)
 	reports := []SourceResult{}
 	var best Analysis
 	var chosen Source
