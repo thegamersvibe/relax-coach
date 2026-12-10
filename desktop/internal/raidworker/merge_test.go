@@ -56,6 +56,12 @@ type fakeSite struct {
 	// until the worker gives up on it (its run budget or request timeout).
 	stallOriginals func() bool
 	stalled        bool
+	// scoreConfig, when set, answers score/config as the site's worker
+	// action does (score_config_test.go); nil answers 404, a site without it.
+	scoreConfig    *fakeScoreConfig
+	configCalls    int      // score/config requests
+	configBodies   int      // documents sent with their body (downloads)
+	configRequests [][]byte // the request bodies, in order
 }
 
 func newFakeSite(t *testing.T, raws ...[]byte) *fakeSite {
@@ -144,6 +150,10 @@ func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		f.respond(w, "waiting", map[string]any{"nights": n, "next": next})
+		return
+	}
+	if strings.HasSuffix(r.URL.Path, scoreConfigPath) {
+		f.serveScoreConfig(w, r)
 		return
 	}
 	var body map[string]json.RawMessage

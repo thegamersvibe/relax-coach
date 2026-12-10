@@ -8,8 +8,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"sort"
-
-	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 )
 
 type originals struct {
@@ -92,11 +90,14 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 	if !validHash(id) {
 		return ErrProtocol
 	}
-	rules, e := cfg.Load(conf.RulesDir)
-	if e != nil {
-		return ErrConfig
-	}
 	issued, e := c.sources(ctx, id)
+	if e != nil {
+		return e
+	}
+	// The run's one config: the officers' saved rules and the hosted baseline
+	// from score_config, over the built-in files (score_config.go). Read once
+	// the night has sources, so a night that cannot be merged spends no call.
+	rules, e := c.scoreRules(ctx, conf, st, s)
 	if e != nil {
 		return e
 	}

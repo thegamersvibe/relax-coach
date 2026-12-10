@@ -40,6 +40,7 @@ type Summary struct {
 	SourceLimited  int                  `json:"source_limit,omitempty"`
 	Fallbacks      int                  `json:"fallbacks,omitempty"`
 	Plan           []string             `json:"plan,omitempty"`
+	ScoreConfig    *ScoreConfig         `json:"score_config,omitempty"`
 	DryRun         bool                 `json:"dry_run"`
 	Verified       int                  `json:"verified"`
 	Mismatched     int                  `json:"mismatched"`

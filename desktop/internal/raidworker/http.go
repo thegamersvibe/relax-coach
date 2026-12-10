@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 )
 
 const workerBase = "/api/raid-logs/worker/"
@@ -16,10 +18,14 @@ type client struct {
 	base, token string
 	http        *http.Client
 	timeout     time.Duration
+	// The run's one score_config read (scoreRules), made on first use.
+	configRead bool
+	config     *cfg.Config
+	configErr  error
 }
 
 func newClient(c Config, token string) *client {
-	return &client{strings.TrimRight(c.SiteURL, "/"), token, &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, c.RequestTimeout}
+	return &client{base: strings.TrimRight(c.SiteURL, "/"), token: token, http: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, timeout: c.RequestTimeout}
 }
 func (c *client) call(ctx context.Context, path string, body any, out any) error {
 	method := "GET"
