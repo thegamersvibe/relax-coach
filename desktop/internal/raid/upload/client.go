@@ -116,6 +116,8 @@ func refusalText(code string) string {
 		return "The link code is no longer available. Start linking again."
 	case "no_boss_fight":
 		return "No completed boss fight: not uploaded. The combat log stays on this PC."
+	case "server_scored":
+		return "This night is scored by the site; this PC's night file is not needed."
 	case "busy", "try_again", "unavailable", "network":
 		return "The site could not finish this request. The local files are kept; try again later."
 	default:
@@ -140,6 +142,7 @@ var knownCodes = map[string]bool{
 	"upload_conflict": true, "invalid_part": true, "object_missing": true, "not_ready": true, "sources_changed": true,
 	"revision_mismatch": true, "invalid_action": true, "quota_exceeded": true, "invalid_checkpoint": true,
 	"invalid_pack": true, "pack_format_unavailable": true, "no_baseline": true, "no_rules": true,
+	"server_scored": true,
 }
 
 // Persisted attempt-rejection statuses use the same allowlist/text as errors.

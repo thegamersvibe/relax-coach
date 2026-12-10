@@ -19,7 +19,13 @@ const NightSchemaVersion = 1
 
 // Only night-content refusals are stable for the same original bytes. Never
 // remember permissions, receipt/transport failures, or recoverable raw attempts.
+// A 409 server_scored is remembered too: while the site scores that night
+// itself it refuses every app version of it, so the same bytes would only be
+// refused again. The usual expiry, version check and Settings retry apply.
 func fixedNightContent(status int, code string) bool {
+	if status == 409 {
+		return serverScored(status, code)
+	}
 	if status != 400 && status != 413 {
 		return false
 	}
@@ -30,6 +36,13 @@ func fixedNightContent(status int, code string) bool {
 		return true
 	}
 	return false
+}
+
+// serverScored is the site's answer to a night confirm for a night it scores
+// itself (its server-scoring switch is on). Terminal for that night: not
+// retried, and the app's browse pack for it is not wanted.
+func serverScored(status int, code string) bool {
+	return status == 409 && code == "server_scored"
 }
 
 func nightContentHash(data []byte) string {

@@ -467,7 +467,10 @@ func (m *Manager) loop() {
 				err = nightErr
 			}
 		}
-		if nightErr != nil && identity.IsOfficer && (identity.Role == "officer" || identity.Role == "admin") {
+		// A server-scored night keeps the site's own pack: not a failed upload.
+		var refused *Refusal
+		quietPack := errors.As(nightErr, &refused) && serverScored(refused.Status, refused.Code)
+		if nightErr != nil && !quietPack && identity.IsOfficer && (identity.Role == "officer" || identity.Role == "admin") {
 			for _, n := range job.Input.Nights {
 				if len(n.PackRefs) != 0 || n.PackPending {
 					m.packNotice("Browse pack not uploaded: night file: " + nightErr.Error() + " Night and raw uploads are kept.")
