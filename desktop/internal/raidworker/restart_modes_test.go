@@ -79,3 +79,54 @@ func TestRestartThenStartUnderEachSiteSemantics(t *testing.T) {
 		})
 	}
 }
+
+// D1 hole (مانع A3): a rebuild from waiting (here: resume's finish was busy,
+// so the night came back through waiting) must not overwrite the pending
+// entry's engine/config before its start conflicts with the old reservation.
+// Otherwise the next resume sees "same build", never restarts, and every
+// start answers upload_conflict until retention.
+func TestWaitingRebuildKeepsPendingIdentity(t *testing.T) {
+	f, c := identitySite(t, fixtureConfig(t))
+	f.score = &fakeScore{calls: map[string]int{}, restartSupported: true}
+	f.failAt = "start" // run 1: the start reaches the site, its reply is lost
+	if _, e := Run(context.Background(), c, io.Discard); e == nil {
+		t.Fatal("run 1 did not stop at start")
+	}
+	entries := readJournal(t, c)
+	var hash string
+	for h, p := range entries {
+		hash, p.Engine = h, "raid-worker-old"
+		entries[h] = p
+	}
+	b, _ := json.Marshal(entries)
+	if len(entries) != 1 || os.WriteFile(filepath.Join(c.StateDir, "pending.json"), b, 0600) != nil {
+		t.Fatalf("journal %v", entries)
+	}
+	f.reservedPack = []byte(`{"formatVersion":2,"revision":"old"}`)
+	// Run 2: finish is busy; waiting rebuilds the night and its start meets
+	// the old reservation.
+	// (run 1's backoff has run out.)
+	f.finishBusy = 1
+	if e := os.Remove(filepath.Join(c.StateDir, "failures.json")); e != nil && !os.IsNotExist(e) {
+		t.Fatal(e)
+	}
+	before := f.startCalls
+	_, _ = Run(context.Background(), c, io.Discard)
+	if f.startCalls == before {
+		t.Fatal("run 2 did not rebuild through waiting")
+	}
+	if f.restarts != 0 {
+		t.Fatalf("run 2 restarted without a resume: %d", f.restarts)
+	}
+	if p, ok := readJournal(t, c)[hash]; !ok || p.Engine != "raid-worker-old" {
+		t.Fatalf("waiting overwrote the pending identity: %+v", p)
+	}
+	// Run 3 (the backoff has run out): resume restarts and publishes.
+	if e := os.Remove(filepath.Join(c.StateDir, "failures.json")); e != nil && !os.IsNotExist(e) {
+		t.Fatal(e)
+	}
+	s, e := Run(context.Background(), c, io.Discard)
+	if e != nil || f.restarts != 1 || s.Merged != 1 || len(readJournal(t, c)) != 0 {
+		t.Fatalf("run 3: %v restarts=%d %+v", e, f.restarts, s)
+	}
+}

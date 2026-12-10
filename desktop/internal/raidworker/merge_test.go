@@ -77,6 +77,8 @@ type fakeSite struct {
 	// reserved pack row abandoned (deleted_at) instead of deleting it.
 	abandoned          bool
 	abandonedConflicts int // starts refused because of an abandoned row
+	finishBusy         int // finish answers 503 try_again this many times
+	startCalls         int // start actions received
 }
 
 func newFakeSite(t *testing.T, raws ...[]byte) *fakeSite {
@@ -295,6 +297,7 @@ func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 		f.whole = true
 		f.respond(w, "verify_result", map[string]any{"rawHash": f.manifest.RawHash, "status": "pending", "wholeFile": "verified"})
 	case "start":
+		f.startCalls++
 		if f.sourceLimit(w, "start") {
 			return
 		}
@@ -398,6 +401,12 @@ func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 		f.confirmed[packPartKey(target, part)] = true
 		f.respond(w, "confirm_"+target, map[string]any{"status": "pending"})
 	case "finish":
+		if f.finishBusy > 0 {
+			f.finishBusy--
+			w.WriteHeader(503)
+			_, _ = io.WriteString(w, `{"error":"try_again"}`)
+			return
+		}
 		var hash string
 		_ = json.Unmarshal(body["rawHash"], &hash)
 		if hash != f.manifest.RawHash {

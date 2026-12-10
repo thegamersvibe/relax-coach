@@ -192,10 +192,16 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 			return e
 		}
 	}
-	entry := st.pending[manifest.RawHash]
+	entry, had := st.pending[manifest.RawHash]
 	entry.NightID = id
-	entry.Engine = Version
-	entry.Config = config
+	// An entry another build or config journaled keeps that identity until
+	// a start succeeds or restart released its row: a rebuild from waiting
+	// whose start then conflicts must leave the next resume able to see the
+	// difference and restart (D1).
+	keepIdentity := had && !restarted && !sameBuild(entry, config)
+	if !keepIdentity {
+		entry.Engine, entry.Config = Version, config
+	}
 	st.pending[manifest.RawHash] = entry
 	if e = st.save(); e != nil {
 		return e
@@ -252,6 +258,14 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 	}
 	if started.RawHash != manifest.RawHash {
 		return ErrProtocol
+	}
+	if keepIdentity {
+		// The site admitted this build's pack: the entry is ours now.
+		entry.Engine, entry.Config = Version, config
+		st.pending[manifest.RawHash] = entry
+		if e = st.save(); e != nil {
+			return e
+		}
 	}
 	if started.Status != "complete" {
 		if e = c.uploadParts(ctx, manifest.RawHash, "raw", started.Uploads, rawFiles, rawObjects); e != nil {
