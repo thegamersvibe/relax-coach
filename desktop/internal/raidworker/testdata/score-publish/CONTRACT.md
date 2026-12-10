@@ -36,6 +36,13 @@ no existing fixture's bytes changed).
    never a job a shadow worker settled `done` through `score/result`.
 6. **Oversized publish**: `score_publish` answers `413 night_too_large` when `night.bytes` is over 8 MiB
    or `night.rawBytes` over 32 MiB (the existing fixture `response-413-night-too-large.json`).
+7. **Fixture fight id**: `score-publish-request.json` used the fight id `"f1"`, which `PackManifestSchema`
+   (the field rule above) refuses: a pack fight id is 64 lowercase hex, optionally `:<n>`, or `start:<n>`.
+   The fixture now uses `"f1f1…f1"` (64 characters), and `score-publish-response.json` its fight path
+   accordingly. The site answers `400 invalid_control` to the old bytes. No worker code changes (the worker
+   sends real pack ids); the app copy of the two fixtures needs the same edit.
+8. **`score_finish` repeats**: a repeat for an attempt that already finished answers the same 200 even after
+   the switch was turned off or the lease ended (the job is `done`, so the fence cannot pass any more).
 
 Four worker operations plus one app-route refusal:
 
