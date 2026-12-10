@@ -99,8 +99,28 @@ def yaml_lines(text):
     for line in text.splitlines():
         content = line.strip()
         if content and not content.startswith("#"):
-            out.append((len(line) - len(line.lstrip(" ")), content))
+            lead = line[:len(line) - len(line.lstrip())]
+            if "\t" in lead:
+                raise ValueError("tab in indentation (YAML forbids it): %r" % line)
+            out.append((len(lead), content))
     return out
+
+
+def yaml_scalar(text):
+    """A plain or quoted block-list scalar. A quoted value is taken up to its
+    closing quote, so a ' #' inside it stays part of the value; only text after
+    the closing quote (or after ' #' in a plain value) is a comment."""
+    text = text.strip()
+    if text[:1] in ("'", '"'):
+        q = text[0]
+        end = text.find(q, 1)
+        if end < 0:
+            raise ValueError("unterminated quoted item: %r" % text)
+        rest = text[end + 1:].strip()
+        if rest and not rest.startswith("#"):
+            raise ValueError("text after a quoted item: %r" % text)
+        return text[1:end]
+    return re.sub(r"\s+#.*$", "", text).strip()
 
 
 def yaml_block_key(lines, start, end, key):
@@ -141,7 +161,7 @@ def workflow_paths(rel):
     for indent, item in lines[key + 1:yaml_block_end(lines, key)]:
         if not item.startswith("- "):
             raise ValueError("paths holds a non-item line: %r" % item)
-        paths.append(re.sub(r"\s+#.*$", "", item[2:]).strip().strip("'\""))
+        paths.append(yaml_scalar(item[2:]))
     if not paths:
         raise ValueError("on.pull_request.paths is empty")
     return paths
