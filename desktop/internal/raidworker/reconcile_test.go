@@ -44,7 +44,7 @@ func TestReconciledFailureSurvivesVerificationBudgetExit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	st.pending[hash] = publication{NightID: night}
+	st.pending[hash] = publication{NightID: night, Engine: Version} // this build's own entry
 	if err = st.save(); err != nil {
 		t.Fatal(err)
 	}
