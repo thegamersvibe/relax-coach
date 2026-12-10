@@ -124,9 +124,13 @@ re-checked without the rebuild. The rebuild meets the same 409, original and
 
 A reply that decides any of this must be unambiguous. A site error reply that
 is a JSON object must have unique keys and a string `error`, and finish's
-`complete` reply is read with unique, exactly named keys. Anything else
-(duplicate or case-folded keys, `"error": 5`, `"error": null`) is
-`site_protocol_invalid`, never `complete` or `not_found`. This strict refusal
+`complete` reply is read with unique, exactly named keys and has no `error`
+key. Neither may name `status`, `rawHash` or `error` in another case
+(`Status`, `ERROR`), whether beside the exact key or instead of it. Anything
+else (duplicate or case-folded keys, an `error` next to `"status":
+"complete"`, `"error": 5`, `"error": null`) is `site_protocol_invalid`, never
+`complete` or `not_found`, and on the 409 path the entry stays pending.
+Unrelated extra fields on `complete` are ignored. This strict refusal
 applies to 2xx and 4xx replies only: a 5xx or 429 is `retry_required` whatever
 its body says or however long it is (its body is not read). A 2xx/4xx body
 that is not a JSON object (a proxy's error page) names no error and keeps its

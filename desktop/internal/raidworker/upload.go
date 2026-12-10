@@ -104,11 +104,19 @@ func (c *client) uploadParts(ctx context.Context, hash, target string, ds []Uplo
 
 // finishComplete accepts only a complete reply for hash, read with unique,
 // exactly named keys: it is publication proof (merge.go), so the last of
-// duplicate or case-folded keys must not decide it.
+// duplicate or case-folded keys must not decide it. A reserved key in another
+// case and an error key next to the status contradict the reply; both are
+// refused rather than ignored.
 func finishComplete(reply json.RawMessage, hash string) error {
 	var fields map[string]json.RawMessage
 	var got, status string
-	if strictObject(reply, &fields) != nil || json.Unmarshal(fields["rawHash"], &got) != nil || json.Unmarshal(fields["status"], &status) != nil || got != hash || status != "complete" {
+	if strictObject(reply, &fields) != nil || foldedReplyKey(fields) {
+		return ErrProtocol
+	}
+	if _, has := fields["error"]; has {
+		return ErrProtocol
+	}
+	if json.Unmarshal(fields["rawHash"], &got) != nil || json.Unmarshal(fields["status"], &status) != nil || got != hash || status != "complete" {
 		return ErrProtocol
 	}
 	return nil
