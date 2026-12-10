@@ -175,6 +175,27 @@ func TestExactBytesConflictUnderSavedRulesKeepsAppVersion(t *testing.T) {
 	}
 	unchanged("run 3")
 
+	// Run 3b (review r3, point 3): a marker saved with a 2099 deadline (no
+	// build writes one) counts as due: one rebuild, the same outcome, and
+	// the night is re-marked one day ahead.
+	marker = st.failures[f.night]
+	marker.NextRetry = time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC)
+	st.failures[f.night] = marker
+	if e := st.saveFailures(); e != nil {
+		t.Fatal(e)
+	}
+	s, err = Run(context.Background(), c, io.Discard)
+	if st, stateErr = openState(c.StateDir); stateErr != nil {
+		t.Fatal(stateErr)
+	}
+	if err != nil || s.Merged != 0 || x.conflicts != 3 || len(st.pending) != 0 || !retiredWith(s, hash, appVersionKept) {
+		t.Fatalf("run 3b: a 2099 mark must be due: %+v err=%v conflicts=%d pending=%v", s, err, x.conflicts, st.pending)
+	}
+	if got := st.failures[f.night]; got.Reason != appVersionKept || got.NextRetry.After(time.Now().Add(appVersionRecheck)) || got.NextRetry.Before(time.Now().Add(23*time.Hour)) {
+		t.Fatalf("run 3b did not re-mark the night one day ahead: %+v", got)
+	}
+	unchanged("run 3b")
+
 	// Run 4: waiting no longer offers the night; the marker is dropped.
 	f.mu.Lock()
 	f.ready = false
@@ -183,7 +204,7 @@ func TestExactBytesConflictUnderSavedRulesKeepsAppVersion(t *testing.T) {
 	if st, stateErr = openState(c.StateDir); stateErr != nil {
 		t.Fatal(stateErr)
 	}
-	if err != nil || x.conflicts != 2 || len(st.failures) != 0 || len(st.pending) != 0 {
+	if err != nil || x.conflicts != 3 || len(st.failures) != 0 || len(st.pending) != 0 {
 		t.Fatalf("run 4: the marker must be dropped once waiting stops offering the night: %+v err=%v failures=%v", s, err, st.failures)
 	}
 }
