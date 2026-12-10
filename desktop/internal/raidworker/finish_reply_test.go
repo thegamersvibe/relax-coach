@@ -39,6 +39,28 @@ var contradictoryFinishReplies = []finishReplyCase{
 	{"folded_raw_hash_then_complete", 200, `{"rawhash":"other","rawHash":"HASH","status":"complete"}`, ErrProtocol},
 	{"parts_pending_then_folded_error", 409, `{"error":"parts_pending","ERROR":"not_found"}`, ErrProtocol},
 	{"folded_status_on_not_found", 404, `{"error":"not_found","status":"x","STATUS":"y"}`, ErrProtocol},
+	// PR #144 review r4, blocker 2: an error reply that also names status or
+	// rawHash (in any case) contradicts itself. The reviewer's 404 body, its
+	// parts, the reverse order and folded spellings; a 409 parts_pending
+	// with a status is no parts_pending either.
+	{"not_found_with_complete_and_raw_hash", 404, `{"error":"not_found","status":"complete","rawHash":"h"}`, ErrProtocol},
+	{"not_found_with_complete", 404, `{"error":"not_found","status":"complete"}`, ErrProtocol},
+	{"not_found_with_raw_hash", 404, `{"error":"not_found","rawHash":"HASH"}`, ErrProtocol},
+	{"complete_and_raw_hash_then_not_found", 404, `{"status":"complete","rawHash":"HASH","error":"not_found"}`, ErrProtocol},
+	{"not_found_with_folded_complete", 404, `{"error":"not_found","Status":"complete","RAWHASH":"h"}`, ErrProtocol},
+	{"parts_pending_with_status", 409, `{"error":"parts_pending","status":"pending"}`, ErrProtocol},
+}
+
+// The reviewer's 403 body and its variants: an error reply that also names
+// status or rawHash is not the publication's forbidden. It refuses nothing
+// in particular, so it takes the credential path (worker_auth_refused), which
+// stops the run and retires nothing.
+var contradictoryForbiddenReplies = []finishReplyCase{
+	{"forbidden_with_complete_and_raw_hash", 403, `{"error":"forbidden","status":"complete","rawHash":"h"}`, ErrAuth},
+	{"forbidden_with_complete", 403, `{"error":"forbidden","status":"complete"}`, ErrAuth},
+	{"forbidden_with_raw_hash", 403, `{"error":"forbidden","rawHash":"HASH"}`, ErrAuth},
+	{"complete_then_forbidden", 403, `{"status":"complete","rawHash":"HASH","error":"forbidden"}`, ErrAuth},
+	{"forbidden_with_folded_complete", 403, `{"error":"forbidden","STATUS":"complete","rawhash":"h"}`, ErrAuth},
 }
 
 var finishReplyCases = append([]finishReplyCase{
@@ -69,7 +91,11 @@ var finishReplyCases = append([]finishReplyCase{
 	// leave a complete reply complete.
 	{"folded_error_503_retries", 503, `{"error":"not_found","Error":"parts_pending"}`, ErrRetry},
 	{"complete_unrelated_fields", 200, `{"rawHash":"HASH","status":"complete","errors":[],"statusText":"ok","rawHashes":["x"]}`, nil},
-}, contradictoryFinishReplies...)
+	// Controls: the site's own 403 and 404 with unrelated extra fields.
+	{"forbidden", 403, `{"error":"forbidden"}`, errFinishForbidden},
+	{"forbidden_unrelated_fields", 403, `{"error":"forbidden","message":"row belongs to another worker"}`, errFinishForbidden},
+	{"not_found_unrelated_fields", 404, `{"error":"not_found","message":"no row","statusText":"x"}`, errNotFound},
+}, append(contradictoryFinishReplies, contradictoryForbiddenReplies...)...)
 
 func TestFinishReplyStrict(t *testing.T) {
 	hash := strings.Repeat("ab", 32)
@@ -141,6 +167,90 @@ func TestExactBytesConflictContradictoryFinishStaysPending(t *testing.T) {
 			}
 			if x.counts().starts != 0 || x.counts().puts != 0 || x.counts().finishes != 0 {
 				t.Fatal("collision changed the site")
+			}
+		})
+	}
+}
+
+// The same 403 bodies through Run on the 409 exact-bytes path (an input
+// match, so finish is asked): the run stops as worker_auth_refused, nothing
+// is merged or retired, and pending.json on disk still holds the entry.
+func TestExactBytesConflictContradictoryForbiddenStaysPending(t *testing.T) {
+	for _, tc := range contradictoryForbiddenReplies {
+		t.Run(tc.name, func(t *testing.T) {
+			x := newExactConflictSite(t, func(w http.ResponseWriter, hash string) bool {
+				w.WriteHeader(tc.status)
+				_, _ = io.WriteString(w, strings.ReplaceAll(tc.body, "HASH", hash))
+				return true
+			})
+			c := mergeConfig(t, x.f)
+			c.SiteURL = x.srv.URL
+			s, err := Run(context.Background(), c, io.Discard)
+			st, stateErr := openState(c.StateDir)
+			if stateErr != nil {
+				t.Fatal(stateErr)
+			}
+			if err != ErrAuth || s.Merged != 0 || len(s.Retired) != 0 || x.counts().finishRequests != 1 {
+				t.Fatalf("a contradictory finish 403 was the publication's: %+v err=%v finishRequests=%d", s, err, x.counts().finishRequests)
+			}
+			if _, ok := st.pending[x.original.RawHash]; !ok || len(st.pending) != 1 {
+				t.Fatalf("the entry is gone from pending.json: %v", st.pending)
+			}
+			if n := x.counts(); n.starts != 0 || n.puts != 0 || n.finishes != 0 {
+				t.Fatal("collision changed the site")
+			}
+		})
+	}
+}
+
+// The contradictory 404 and 403 bodies on reconciliation: a journal entry
+// whose finish answers one is neither retired (not_found,
+// publication_forbidden) nor merged; pending.json on disk keeps it. A 404 is
+// site_protocol_invalid and the run goes on; a 403 stops it as
+// worker_auth_refused.
+func TestReconcileContradictoryErrorReplyKeepsEntry(t *testing.T) {
+	const other = "0000000000000000000000000000000000000000000000000000000000000abc"
+	const otherNight = "0000000000000000000000000000000000000000000000000000000000000def"
+	cases := append(append([]finishReplyCase{}, contradictoryFinishReplies...), contradictoryForbiddenReplies...)
+	for _, tc := range cases {
+		if tc.status != 404 && tc.status != 403 {
+			continue
+		}
+		t.Run(tc.name, func(t *testing.T) {
+			x := newExactConflictSite(t, func(w http.ResponseWriter, hash string) bool {
+				w.WriteHeader(tc.status)
+				_, _ = io.WriteString(w, strings.ReplaceAll(tc.body, "HASH", hash))
+				return true
+			})
+			c := mergeConfig(t, x.f)
+			c.SiteURL = x.srv.URL
+			st, err := openState(c.StateDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			st.pending[other] = publication{NightID: otherNight, Runs: 1}
+			if err = st.save(); err != nil {
+				t.Fatal(err)
+			}
+			s, err := Run(context.Background(), c, io.Discard)
+			if st, err2 := openState(c.StateDir); err2 != nil {
+				t.Fatal(err2)
+			} else if entry, ok := st.pending[other]; !ok || entry.NightID != otherNight {
+				t.Fatalf("a contradictory %d on reconciliation dropped the entry: pending=%v retired=%+v err=%v", tc.status, st.pending, s.Retired, err)
+			}
+			for _, r := range s.Retired {
+				if r.RawHash == other {
+					t.Fatalf("a contradictory %d retired the entry as %s", tc.status, r.Reason)
+				}
+			}
+			if s.Merged != 0 {
+				t.Fatalf("a contradictory %d counted merged: %+v", tc.status, s)
+			}
+			if tc.status == 403 && err != ErrAuth {
+				t.Fatalf("a contradictory 403 must stop the run as %v, got %v", ErrAuth, err)
+			}
+			if tc.status == 404 && (err == ErrAuth || x.counts().conflicts != 1) {
+				t.Fatalf("a contradictory 404 must not stop the run: err=%v conflicts=%d", err, x.counts().conflicts)
 			}
 		})
 	}
