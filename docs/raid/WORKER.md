@@ -101,7 +101,15 @@ matching role (a `baseline`, the worker's earlier merged output, possibly
 written by another worker token before a rotation) the worker does not ask
 `finish` at all: it is no app version, and its row may be another token's.
 Like `parts_pending`, the entry stays pending and the night fails with
-`upload_conflict` under backoff. A 403 from `finish` whose error is exactly
+`upload_conflict` under backoff. The worker records why in the journal entry,
+`"conflictReason": "baseline_match"`. `finish` answers per raw hash, so on a
+later run its `complete` for that hash names the baseline's row, not this
+publication: reconciliation does not count it merged, clears neither the
+night's failure nor its backoff, and rebuilds the entry like `parts_pending`
+(skipped while the night cools down; overdue after three runs as usual). Only
+the rebuild's own publication settles such an entry: its own start, uploads
+and `finish`, or the 409 checks above with an input original. An entry
+without the key (an ordinary lost start reply) still settles on `complete`. A 403 from `finish` whose error is exactly
 `forbidden` (the site keeps that row for another worker token) concerns that
 publication only and never stops the run: on this path the night is `upload_conflict`; on a pending entry's
 reconciliation the entry retires as `publication_forbidden` and the night comes
@@ -339,9 +347,14 @@ and parts compared with the hosted baseline say
 `external:forever-logs:<date>`.
 
 Rollback (operator): this change adds one failure reason, `app_version_kept`
-(above), and no field to `pending.json` or `failures.json`. An older binary's
+(above), one optional `pending.json` field, `conflictReason` (above, written
+only for a baseline collision), and no `failures.json` field. An older binary's
 state reader refuses `failures.json` entries with that reason: remove them
-before the rollback (they hold only the one-day skip). It reads the rest and
+before the rollback (they hold only the one-day skip). It ignores
+`conflictReason` and reads such an entry as an ordinary pending one, which a
+`complete` for the baseline's hash would settle: remove `pending.json` entries
+that carry the key before the rollback (the night comes back through
+`waiting`). It reads the rest and
 ignores the `score-config/` directory (remove it if you like; it is only a cache). The
 older binary scores with the built-in rules and the rules dir's baseline
 again. Nights already published under the hosted rules stay published. There

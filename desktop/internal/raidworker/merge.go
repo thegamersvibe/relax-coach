@@ -361,6 +361,14 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 						// rotation), whose finish the site forbids: never ask,
 						// keep the night pending under backoff.
 						if source.Role != appInputRole {
+							// Record the collision: finish's complete for this
+							// hash would name the baseline's row, so a later
+							// reconciliation must not take it as ours.
+							entry.ConflictReason = collisionBaselineMatch
+							st.pending[manifest.RawHash] = entry
+							if err := st.save(); err != nil {
+								return err
+							}
 							return errUploadConflict
 						}
 						fe := c.finish(ctx, manifest.RawHash)

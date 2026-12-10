@@ -64,6 +64,8 @@ func TestBaselineCollisionCompleteIsNotMerged(t *testing.T) {
 		overdue                                   bool
 	}
 	var lastRetry time.Time
+	// Runs 1 and 2 build the pack (the saved rules); runs 3 and 4 only ask
+	// finish, as the night cools down.
 	for run, w := range []want{
 		{conflicts: 1, finishRequests: 0, attempts: 1, runs: 0}, // the collision itself
 		{conflicts: 2, finishRequests: 1, attempts: 2, runs: 1}, // first reconciliation: one rebuild
@@ -76,7 +78,7 @@ func TestBaselineCollisionCompleteIsNotMerged(t *testing.T) {
 			t.Fatal(stateErr)
 		}
 		n := x.counts()
-		if s.ScoreConfig == nil || s.ScoreConfig.Rules != "hosted:7" {
+		if built := run < 2; built && (s.ScoreConfig == nil || s.ScoreConfig.Rules != "hosted:7") {
 			t.Fatalf("run %d fixture: the saved rules must build the pack: %+v", run+1, s.ScoreConfig)
 		}
 		if s.Merged != 0 || len(s.Retired) != 0 || err == nil {
@@ -190,13 +192,17 @@ func TestCollisionJournalEncodingCompatible(t *testing.T) {
 	if err != nil || string(b) != `{"nightId":"`+night+`","runs":2}` {
 		t.Fatalf("an unflagged entry changed its encoding: %s %v", b, err)
 	}
+	b, err = json.Marshal(publication{NightID: night, Runs: 2, ConflictReason: collisionBaselineMatch})
+	if err != nil || string(b) != `{"nightId":"`+night+`","runs":2,"conflictReason":"baseline_match"}` {
+		t.Fatalf("a collision entry's encoding: %s %v", b, err)
+	}
 	for name, body := range map[string]string{
 		"main":     `{"nightId":"` + night + `","runs":2}`,
 		"conflict": `{"nightId":"` + night + `","runs":2,"conflict":true}`,
 		"new":      `{"nightId":"` + night + `","runs":2,"conflictReason":"baseline_match"}`,
 	} {
 		var p publication
-		if err := json.Unmarshal([]byte(body), &p); err != nil || p.NightID != night || p.Runs != 2 || p.Conflict != (name == "conflict") {
+		if err := json.Unmarshal([]byte(body), &p); err != nil || p.NightID != night || p.Runs != 2 || p.Conflict != (name == "conflict") || (p.ConflictReason == collisionBaselineMatch) != (name == "new") {
 			t.Fatalf("%s journal entry: %+v %v", name, p, err)
 		}
 		// main's publication: nightId and runs only, read the same way.

@@ -148,6 +148,15 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 	for _, h := range hashes {
 		entry := st.pending[h]
 		e = cl.finish(ctx, h)
+		// An entry kept by a collision (a 409 whose matching original is a
+		// baseline, merge.go): finish's complete is the baseline's row, not
+		// this intent's, so it is not merged, clears no failure or backoff,
+		// and the entry is rebuilt like parts_pending. Only the rebuild's own
+		// publication settles it.
+		collision := e == nil && entry.ConflictReason != ""
+		if collision {
+			e = errUploadConflict
+		}
 		if e == nil {
 			s.Merged++
 		}
@@ -160,7 +169,7 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 			e = errUploadConflict
 		}
 		resumed := false
-		if (e == errPartsPending || conflict) && entry.NightID != "" {
+		if (e == errPartsPending || conflict || collision) && entry.NightID != "" {
 			f, failed := st.failures[entry.NightID]
 			// Allow the first reconciliation to recover a lost start reply.
 			// Repeated failed rebuilds honor backoff and yield the job slot.
