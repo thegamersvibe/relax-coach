@@ -260,8 +260,8 @@ func TestExactBytesConflictBaselineMatchStaysPending(t *testing.T) {
 	if stateErr != nil {
 		t.Fatal(stateErr)
 	}
-	if x.conflicts != 1 || x.finishRequests != 1 {
-		t.Fatalf("fixture: the baseline match must meet the conflict and ask finish once: conflicts=%d finish=%d err=%v %+v", x.conflicts, x.finishRequests, err, s)
+	if x.conflicts != 1 || x.finishRequests != 0 {
+		t.Fatalf("a baseline match must meet the conflict and never ask finish (its row may be another token's): conflicts=%d finish=%d err=%v %+v", x.conflicts, x.finishRequests, err, s)
 	}
 	if err == nil || s.Merged != 0 || len(s.Retired) != 0 || len(st.pending) != 1 {
 		t.Fatalf("a baseline match settled the night: %+v err=%v pending=%v", s, err, st.pending)
@@ -297,4 +297,100 @@ func TestExactBytesConflictFinishCompleteSettles(t *testing.T) {
 	if x.conflicts != 1 || x.f.starts != 0 || x.f.puts != 0 || !reflect.DeepEqual(x.original, x.f.sources[0].Manifest) {
 		t.Fatal("collision changed the existing representation")
 	}
+}
+
+// PR #144 round 4 should-fix: after a worker-token rotation the matching
+// complete original can be a baseline written by the OLD token. Its row is
+// another worker's, so the site answers finish with 403 forbidden. The role
+// is checked first: a non-input match is upload_conflict without asking
+// finish, and the run goes on (never worker_auth_refused).
+func TestRotatedTokenBaselineMatchNeverAsksFinish(t *testing.T) {
+	x := newExactConflictSite(t, func(w http.ResponseWriter, hash string) bool {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = io.WriteString(w, `{"error":"forbidden"}`)
+		return true
+	})
+	f := x.f
+	f.sources[0].Role = "baseline"
+	f.sources[0].Coverage = []string{sum([]byte("old root one")), sum([]byte("old root two"))}
+	c := mergeConfig(t, f)
+	c.SiteURL = x.srv.URL
+	s, err := Run(context.Background(), c, io.Discard)
+	st, stateErr := openState(c.StateDir)
+	if stateErr != nil {
+		t.Fatal(stateErr)
+	}
+	if err == ErrAuth || x.finishRequests != 0 {
+		t.Fatalf("the rotated-token baseline stopped the run or asked finish: err=%v finish=%d %+v", err, x.finishRequests, s)
+	}
+	if !failedWith(s, f.night, errUploadConflict) || len(st.pending) != 1 || s.Merged != 0 || len(s.Retired) != 0 {
+		t.Fatalf("want a pending upload_conflict, got %+v pending=%v", s, st.pending)
+	}
+}
+
+// A 403 from finish itself never stops the run, whoever's row it is: on the
+// 409 path (an input match whose finish is forbidden) the night stays a
+// pending upload_conflict; on reconciliation (a journal entry whose row the
+// site no longer lets this token finish) the entry retires as
+// publication_forbidden and the run goes on.
+func TestFinishForbiddenNeverStopsTheRun(t *testing.T) {
+	forbid := func(w http.ResponseWriter, hash string) bool {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = io.WriteString(w, `{"error":"forbidden"}`)
+		return true
+	}
+	t.Run("conflict_path", func(t *testing.T) {
+		x := newExactConflictSite(t, forbid)
+		c := mergeConfig(t, x.f)
+		c.SiteURL = x.srv.URL
+		s, err := Run(context.Background(), c, io.Discard)
+		st, stateErr := openState(c.StateDir)
+		if stateErr != nil {
+			t.Fatal(stateErr)
+		}
+		if err == ErrAuth || x.finishRequests != 1 {
+			t.Fatalf("finish 403 stopped the run: err=%v finish=%d", err, x.finishRequests)
+		}
+		if !failedWith(s, x.f.night, errUploadConflict) || len(st.pending) != 1 || s.Merged != 0 || len(s.Retired) != 0 {
+			t.Fatalf("want a pending upload_conflict, got %+v pending=%v", s, st.pending)
+		}
+	})
+	t.Run("reconciliation", func(t *testing.T) {
+		x := newExactConflictSite(t, forbid)
+		f := x.f
+		c := mergeConfig(t, f)
+		c.SiteURL = x.srv.URL
+		const other = "0000000000000000000000000000000000000000000000000000000000000abc"
+		st, err := openState(c.StateDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		st.pending[other] = publication{NightID: "0000000000000000000000000000000000000000000000000000000000000def", Runs: 1}
+		if err = st.save(); err != nil {
+			t.Fatal(err)
+		}
+		s, err := Run(context.Background(), c, io.Discard)
+		if err == ErrAuth {
+			t.Fatalf("finish 403 on reconciliation stopped the run: %+v", s)
+		}
+		st, err = openState(c.StateDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := st.pending[other]; ok {
+			t.Fatalf("the forbidden entry stayed pending: %v", st.pending)
+		}
+		found := false
+		for _, r := range s.Retired {
+			if r.RawHash == other && r.Reason == "publication_forbidden" {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("want %s retired as publication_forbidden, got %+v", other, s.Retired)
+		}
+		if x.conflicts != 1 {
+			t.Fatalf("the run did not go on to the offered night: conflicts=%d", x.conflicts)
+		}
+	})
 }
