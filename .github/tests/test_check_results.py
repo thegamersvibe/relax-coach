@@ -181,8 +181,11 @@ class WorkflowJobsReaderTests(unittest.TestCase):
 
 
 def read_workflow(path):
-    """The workflow's text as stored."""
-    return Path(path).read_text(encoding="utf-8")
+    """The workflow's text as stored: newline="" keeps CR and CRLF, so
+    workflow_jobs sees every line ending (text mode would turn a bare CR into
+    a newline)."""
+    with open(path, encoding="utf-8", newline="") as f:
+        return f.read()
 
 
 def _item(text):
@@ -200,9 +203,12 @@ def workflow_jobs(text):
     Anything else at job-header level, an indent of 1 or 3, a block scalar on
     a job key, a needs item that is empty, continued or deeper, or a missing
     or repeated needs, is refused rather than guessed. Lines end only at
-    "\n" (a trailing "\r" is dropped); any other character that a reader
-    could take as a line break is refused."""
-    lines = [l[:-1] if l.endswith("\r") else l for l in text.split("\n")]
+    "\n" (the "\r" of a "\r\n" is dropped); any other character that a
+    reader could take as a line break, a bare or final "\r" included, is
+    refused."""
+    parts = text.split("\n")
+    # only a line followed by "\n" can end in the "\r" of a CRLF
+    lines = [l[:-1] if l.endswith("\r") else l for l in parts[:-1]] + parts[-1:]
     for l in lines:
         if re.search("[\r\x0b\x0c\x1c-\x1e\x85\u2028\u2029]", l):
             raise ValueError("line break other than a newline: %r" % l)
