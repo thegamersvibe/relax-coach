@@ -256,16 +256,16 @@ ops; this change does not perform them.
 Create/revoke the token using the site's worker-token admin. Install its plaintext
 in a new owner-readable file (`chmod 600`); never put the token itself in a cron
 line, argument, URL, repository, or environment value. Environment configuration
-contains **only the file path**.
+contains **only the file path**. Logs contain counters, fixed error codes,
+content hashes/night IDs and retry deadlines, not player identities, signed
+capabilities, provider errors, or credentials.
 
 Rotating the worker token: drain `pending.json` first, with the same steps as
 switching worker binaries (above), then install the new token file and
 re-enable the schedule. The site keeps an unfinished publication for the
 token that started it, so the new token cannot finish or replace it: that
 night stays an `upload_conflict` under backoff until the site clears the old
-row. Logs contain counters, fixed error codes,
-content hashes/night IDs and retry deadlines, not player identities, signed
-capabilities, provider errors, or credentials.
+row.
 
 Example `/etc/raid-worker/env` (mode 0600, contains no token plaintext):
 
