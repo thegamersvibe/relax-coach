@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -325,8 +326,8 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 	if e = st.save(); e != nil {
 		return e
 	}
-	var started Started
-	e = c.call(ctx, "upload", map[string]any{"action": "start", "receipt": issued.Receipt, "manifest": manifest, "pack": pack.Manifest, "sourceResults": reports}, &started)
+	var reply json.RawMessage
+	e = c.call(ctx, "upload", map[string]any{"action": "start", "receipt": issued.Receipt, "manifest": manifest, "pack": pack.Manifest, "sourceResults": reports}, &reply)
 	if e == errUploadConflict {
 		// originals exposes only complete, whole-verified rows. Read it again
 		// after the collision; do not treat an arbitrary conflict as completion.
@@ -435,10 +436,12 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 		packObjects = append(packObjects, o.Object)
 	}
 	// Any other reply (no status, an unknown one, pending without valid
-	// upload descriptors) is outside the contract: the start stays
+	// upload descriptors, or one decodeStarted refuses: an error key, a
+	// duplicate or case-folded key) is outside the contract: the start stays
 	// unacknowledged on disk, so a later complete for the hash is not taken
 	// as this publication.
-	if started.RawHash != manifest.RawHash || !startAccepted(started, rawObjects, packObjects) {
+	started, e := decodeStarted(reply)
+	if e != nil || started.RawHash != manifest.RawHash || !startAccepted(started, rawObjects, packObjects) {
 		return ErrProtocol
 	}
 	if started.Status != "complete" {

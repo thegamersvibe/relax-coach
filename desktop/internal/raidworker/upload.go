@@ -143,19 +143,45 @@ func (c *client) uploadParts(ctx context.Context, hash, target string, ds []Uplo
 	return nil
 }
 
-// finishComplete accepts only a complete reply for hash, read with unique,
-// exactly named keys: it is publication proof (merge.go), so the last of
-// duplicate or case-folded keys must not decide it. A reserved key in another
-// case and an error key next to the status contradict the reply; both are
-// refused rather than ignored.
-func finishComplete(reply json.RawMessage, hash string) error {
+// strictReply reads a deciding 2xx reply: one JSON object with unique keys,
+// none of keys in another case and no error key. encoding/json would take the
+// last of duplicate keys, match a key in any case and drop an unknown error,
+// so such a reply contradicts itself and is refused rather than read.
+func strictReply(reply []byte, keys []string) (map[string]json.RawMessage, error) {
 	var fields map[string]json.RawMessage
-	var got, status string
-	if strictObject(reply, &fields) != nil || foldedReplyKey(fields) {
-		return ErrProtocol
+	if strictObject(reply, &fields) != nil || foldedReplyKey(fields, keys) {
+		return nil, ErrProtocol
 	}
 	if _, has := fields["error"]; has {
-		return ErrProtocol
+		return nil, ErrProtocol
+	}
+	return fields, nil
+}
+
+// decodeStarted reads a 2xx start reply as strictly as finish's complete
+// (strictReply over startReplyKeys): it settles (complete) or acknowledges
+// (pending) the start, so {"status":"complete","error":...} or a "Status"
+// twin must not reach startAccepted as a plain complete.
+func decodeStarted(reply json.RawMessage) (Started, error) {
+	var started Started
+	if _, e := strictReply(reply, startReplyKeys[:]); e != nil {
+		return Started{}, e
+	}
+	if json.Unmarshal(reply, &started) != nil {
+		return Started{}, ErrProtocol
+	}
+	return started, nil
+}
+
+// finishComplete accepts only a complete reply for hash, read with unique,
+// exactly named keys (strictReply): it is publication proof (merge.go), so the
+// last of duplicate or case-folded keys must not decide it, and an error key
+// next to the status contradicts it.
+func finishComplete(reply json.RawMessage, hash string) error {
+	var got, status string
+	fields, e := strictReply(reply, replyKeys[:])
+	if e != nil {
+		return e
 	}
 	if json.Unmarshal(fields["rawHash"], &got) != nil || json.Unmarshal(fields["status"], &status) != nil || got != hash || status != "complete" {
 		return ErrProtocol

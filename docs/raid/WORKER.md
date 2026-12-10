@@ -149,6 +149,10 @@ failed, and any other start error leave it set. So does a 200 reply that
 is neither `complete` nor `pending` with valid upload descriptors (raw and
 pack parts matching the proposed manifests, a usable night upload): it is
 `site_protocol_invalid`, checked before the acknowledgement is saved.
+The 200 start reply is read as strictly as `finish`'s `complete` (below), so
+duplicate keys, `status`, `rawHash`, `error`, `uploads`, `packUploads` or
+`nightUpload` in another case, or any `error` key beside the status make it
+`site_protocol_invalid` too.
 While it is set, reconciliation does not take `finish`'s `complete` as
 proof of this publication: `complete` answers for the raw hash, and that
 can be this token's earlier version of the same bytes. The entry is not
