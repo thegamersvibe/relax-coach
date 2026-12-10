@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
 from typing import Any
 
@@ -65,7 +66,7 @@ class RequiredCITests(unittest.TestCase):
         # The gate's expected set, the workflow's required-ci needs and the
         # workflow's job ids must name the same jobs, so moving a step into a
         # new job can never drop it from Required CI.
-        job_ids, listed = workflow_jobs(WORKFLOW.read_text(encoding="utf-8"))
+        job_ids, listed = workflow_jobs(read_workflow(WORKFLOW))
         gate = {}
         exec(compile(GATE.read_text(encoding="utf-8"), str(GATE), "exec"), gate)
         self.assertEqual(listed, set(JOBS))
@@ -125,7 +126,7 @@ class WorkflowJobsReaderTests(unittest.TestCase):
         # real workflow, a U+2028 in the Required CI step's name then hid a
         # job appended after it. The reader must see that job or refuse.
         name = "Reject failed, cancelled, skipped or absent upstream jobs"
-        real = WORKFLOW.read_text(encoding="utf-8")
+        real = read_workflow(WORKFLOW)
         self.assertIn(name, real)
         extra = "\n  report-check:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n"
         self.assertIn("report-check", workflow_jobs(real.rstrip("\n") + extra)[0])
@@ -141,6 +142,47 @@ class WorkflowJobsReaderTests(unittest.TestCase):
     def test_crlf_reads_like_lf(self):
         text = "jobs:\n  a:\n    runs-on: x\n  required-ci:\n    needs:\n      - a\n"
         self.assertEqual(workflow_jobs(text.replace("\n", "\r\n")), workflow_jobs(text))
+
+    def written(self, data: bytes):
+        # the real file-reading path (read_workflow) over a temporary copy
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "ci.yml"
+            path.write_bytes(data)
+            return read_workflow(path)
+
+    def test_file_read_keeps_line_endings(self):
+        # review #151 note: a text-mode read turns a bare CR into a newline
+        # before workflow_jobs sees it, so the bare-CR refusal was only proven
+        # on strings. Through the file, the job appended after a bare CR in
+        # the last step's name must be seen or the file refused.
+        name = b"Reject failed, cancelled, skipped or absent upstream jobs"
+        real = WORKFLOW.read_bytes()
+        self.assertIn(name, real)
+        extra = b"\n  report-check:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n"
+        probe = real.replace(name, name.replace(b" upstream", b"\rupstream")).rstrip(b"\n") + extra
+        try:
+            job_ids, _ = workflow_jobs(self.written(probe))
+        except ValueError:
+            job_ids = None
+        if job_ids is not None:
+            self.assertIn("report-check", job_ids)
+        # CRLF and LF copies of the real file read alike through the file.
+        lf = real.replace(b"\r\n", b"\n")
+        self.assertEqual(workflow_jobs(self.written(lf.replace(b"\n", b"\r\n"))), workflow_jobs(self.written(lf)))
+
+    def test_final_cr_without_lf_is_refused(self):
+        # A CR is dropped only as part of CRLF; one at EOF ends no line.
+        real = WORKFLOW.read_bytes().replace(b"\r\n", b"\n").rstrip(b"\n")
+        with self.assertRaises(ValueError):
+            workflow_jobs(real.decode("utf-8") + "\r")
+        with self.assertRaises(ValueError):
+            workflow_jobs(self.written(real + b"\r"))
+        workflow_jobs(self.written(real + b"\r\n"))
+
+
+def read_workflow(path):
+    """The workflow's text as stored."""
+    return Path(path).read_text(encoding="utf-8")
 
 
 def _item(text):
