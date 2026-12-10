@@ -8,7 +8,8 @@ import unittest
 from typing import Any
 
 GATE = Path(__file__).resolve().parents[1] / "scripts" / "check_results.py"
-JOBS = ("coach-lua", "desktop-go", "bundle-contract")
+JOBS = ("coach-lua", "desktop-go", "desktop-guards", "raid-cfg-mutants", "raid-fights-mutants", "raid-scoring-mutants", "bundle-contract")
+WORKFLOW = Path(__file__).resolve().parents[1] / "workflows" / "ci.yml"
 
 
 class RequiredCITests(unittest.TestCase):
@@ -58,6 +59,23 @@ class RequiredCITests(unittest.TestCase):
                 data = self.good()
                 data["desktop-go"] = row
                 self.assertEqual(self.run_gate(json.dumps(data)).returncode, 1)
+
+    def test_gate_and_workflow_agree_on_the_jobs(self):
+        # The gate's expected set, the workflow's required-ci needs and the
+        # workflow's job ids must name the same jobs, so moving a step into a
+        # new job can never drop it from Required CI.
+        text = WORKFLOW.read_text(encoding="utf-8")
+        lines = text.splitlines()
+        start = lines.index("  required-ci:")
+        needs = [l for l in lines[start:] if l.strip().startswith("needs:")][0]
+        listed = {j.strip() for j in needs.split("[", 1)[1].rsplit("]", 1)[0].split(",")}
+        job_ids = {l.strip()[:-1] for l in lines[lines.index("jobs:") + 1:]
+                   if l.startswith("  ") and not l.startswith("   ") and l.strip().endswith(":")}
+        gate = {}
+        exec(compile(GATE.read_text(encoding="utf-8"), str(GATE), "exec"), gate)
+        self.assertEqual(listed, set(JOBS))
+        self.assertEqual(gate["EXPECTED"], set(JOBS))
+        self.assertEqual(job_ids, set(JOBS) | {"required-ci"})
 
 
 if __name__ == "__main__":
