@@ -23,7 +23,13 @@ const (
 	exitCancelledByReentry
 	// The log ends 47 ms after the trash pull's last combat line (no exit).
 	endOfFileAfterPull
+	// exitThenSecondRun with a complete outdoor boss encounter (instance 0,
+	// no zone line) between the exit and the second run's zone-in 4 h later.
+	// The whole source ignores it: the exit put the parser outside.
+	exitThenOutdoorBossThenSecondRun
 )
+
+const outdoorBoss = "Field Warden" // the outdoor encounter's name; never in a night
 
 const (
 	firstExit  = "Synthetic Town"   // zone left by the first run
@@ -84,9 +90,20 @@ func zoneExitLog(t *testing.T, ending zoneExitEnding) []byte {
 	if ending == exitCancelledByReentry {
 		back = exit + c.ReentryGapMs/2
 	}
+	if ending == exitThenOutdoorBossThenSecondRun {
+		// A world boss pulled outside: a full encounter with no zone line.
+		warden := model.Actor{ID: "Creature-0-0-0-0-700009-00000009", Name: outdoorBoss, Flags: 0xa48}
+		pull := exit + 600000
+		line(pull, "ENCOUNTER_START", fixture.Number(700009), fixture.Text(outdoorBoss), "1", "40", "0")
+		line(pull+1, "COMBATANT_INFO", fixture.Combatant(model.Combatant{PlayerID: p.ID, Stats: make([]int64, 24)})...)
+		hit(pull+29000, p, warden)
+		swing(pull+30000, warden, p)
+		line(pull+60000, "ENCOUNTER_END", fixture.Number(700009), fixture.Text(outdoorBoss), "1", "40", "1", "60000")
+		back = exit + 4*3600000
+	}
 	line(back, "ZONE_CHANGE", "555", fixture.Text("Synthetic Hall"), "1")
 	encounter(back+1000, 700002)
-	if ending == exitThenSecondRun {
+	if ending == exitThenSecondRun || ending == exitThenOutdoorBossThenSecondRun {
 		line(back+200000, "ZONE_CHANGE", "0", fixture.Text(secondExit), "0")
 	}
 	return b.Bytes()
