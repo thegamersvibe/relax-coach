@@ -26,8 +26,12 @@ type PackCapture struct {
 	err   error
 }
 
-func NewPackCapture() *PackCapture {
-	f, err := os.CreateTemp("", "relax-browse-*")
+// NewPackCapture keeps the capture file in the OS temp directory.
+func NewPackCapture() *PackCapture { return packCaptureIn("") }
+
+// packCaptureIn keeps the capture file in dir ("" is the OS temp directory).
+func packCaptureIn(dir string) *PackCapture {
+	f, err := os.CreateTemp(dir, "relax-browse-*")
 	return &PackCapture{file: f, spans: map[string]packSpan{}, err: err}
 }
 func (s *PackCapture) Close() {
@@ -84,6 +88,11 @@ func (s *PackCapture) Load(id string) (model.Fight, error) {
 	} // verify gzip trailer before publication
 	return f, err
 }
+
+// encodePack encodes one browse pack. Tests replace it to inject a failure of
+// one format.
+var encodePack = (*browse.Registry).Encode
+
 func (b *Builder) buildPacks(p *Page, run fights.Run) {
 	if b.pack == nil || len(p.NightFile.Bytes) == 0 || run.Kind != model.RunRaid {
 		return
@@ -97,9 +106,13 @@ func (b *Builder) buildPacks(p *Page, run fights.Run) {
 	if extras == nil {
 		extras = &browse.Registry{}
 	}
-	for _, version := range []int{1, 2} {
+	formats := b.o.PackFormats
+	if formats == nil {
+		formats = []int{1, 2}
+	}
+	for _, version := range formats {
 		in.FormatVersion = version
-		pack, err := extras.Encode(in)
+		pack, err := encodePack(extras, in)
 		if err != nil {
 			if errors.Is(err, browse.ErrLimit) {
 				p.BrowseError = upload.ErrPackLimit.Error()

@@ -47,8 +47,11 @@ func (s *state) failNight(id string, err error, drops []DroppedSource) (NightFai
 	if f.Attempts < 1_000_000 {
 		f.Attempts++
 	}
+	// A changed trimmed identity and the pipeline pack refusals are
+	// deterministic for the same source bytes: wait up to a day between tries.
 	cap := time.Hour
-	if f.Reason == ErrNightIdentity.Error() {
+	switch f.Reason {
+	case ErrNightIdentity.Error(), ErrPipelineNight.Error(), ErrPackBuild.Error(), ErrPackLimit.Error():
 		cap = 24 * time.Hour
 	}
 	delay := time.Minute

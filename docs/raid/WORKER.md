@@ -101,9 +101,11 @@ carries it as `pack`). Precedence:
    scoring). `pack_writer_unavailable` no longer occurs on this path.
    * The pipeline's night file must equal the worker's own night byte for byte
      (exactly one published night). Otherwise: `pipeline_night_mismatch`.
-   * Any pack error of the pipeline (either format), a build error, no single
-     format-1 pack, or a manifest outside the contract shape (unknown field,
-     wrong revision/night, bad fight id, digest or path): `pack_build_failed`.
+   * Any pack error of the pipeline, a build error, no single format-1 pack, or
+     a manifest outside the contract shape (unknown field, wrong revision/night,
+     bad fight id, duplicate fight id, digest, path or total bytes):
+     `pack_build_failed`. A run-budget or memory-ceiling stop during the build
+     keeps its own reason (`budget_exhausted`, `memory_ceiling_exceeded`).
    * Contract limits: format 1 only; each object at most 1 MiB gzip and 1 MiB
      decompressed; the whole pack at most 20 MiB gzip and 20 MiB decompressed.
      A pipeline size refusal or any object/total over these: `pack_limit_exceeded`.
@@ -112,10 +114,21 @@ carries it as `pack`). Precedence:
 
 Every pack failure is decided before `upload start`: nothing is allocated or
 uploaded, and a night is never published without its pack. The codes above are
-durable night failures with the usual backoff and exit 5. Format 2 (pack extras:
-gear, positions, auras) has no route in this contract and is not built for
-worker merges; such nights show the log browser without extras. The pipeline
-keeps each fight in a temporary file under `TMPDIR` until the pack is written.
+durable night failures with exit 5; they are deterministic for the same source
+bytes, so their backoff is capped at one day like a changed night identity
+(see Retry and contract boundaries). Format 2 (pack extras: gear, positions,
+auras) has no route in this contract and is not built for worker merges (the
+worker asks the pipeline for format 1 only, so a format-2 problem cannot fail a
+merge); such nights show the log browser without extras.
+
+Pipeline temporary files (operator note): while the pack is built the pipeline
+keeps each detailed fight in one temporary capture file (`relax-browse-*`, gzip
+of the fight's events). It is created inside the merge attempt's own work
+directory, `<RAID_WORKER_STATE_DIR>/work-*/`, never in `TMPDIR`: it counts
+against the state volume, not a `/tmp` tmpfs or the container's memory. It is
+removed when the build returns, the work directory is removed after every
+attempt (success or failure), and the startup clean removes `work-*` left by a
+killed process. No `TMPDIR` setting is needed for it.
 
 The site validates the pack envelope, not its browser semantics.
 
@@ -306,7 +319,9 @@ It cannot predict actual queue contents.
 * Night failures do not stop independent nights. `failures.json` persists night
   ID, fixed reason, optional named difference `field`, attempts, dropped source
   hashes and `nextRetry` in UTC. Backoff starts at one minute and doubles, capped
-  at **one day for changed trimmed identity**, **one hour for every other reason**
+  at **one day for changed trimmed identity and the pipeline pack refusals**
+  (`pipeline_night_mismatch`, `pack_build_failed`, `pack_limit_exceeded`: the same
+  source bytes give the same result), **one hour for every other reason**
   (including equivalence differences). Cooling nights spend no job slots; the
   summary repeats their failure/deadline. Successful publication, including an
   exact-byte no-op, clears the failure. After a complete successful waiting-page

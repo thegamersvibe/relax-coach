@@ -425,10 +425,38 @@ not a new limit on the night roster or base pack. Each enemy retains at most 2,0
 auras, and each aura at most 1,000 stored intervals. Old nullable interval detail
 remains readable; newly overfull interval lists retain useful spans instead.
 
-Aura evidence: a ticked consumable or raid buff listed in a fight member's
+Aura evidence: a buff of the pull id set listed in a fight member's
 `COMBATANT_INFO` pull snapshot is present from the snapshot's own timestamp on
 (open at start, logged stacks, no counted application), even with no later
-transition; a snapshot logged after `StartMs` starts there, not at 0.
+transition; a snapshot logged after `StartMs` starts there, not at 0. The id
+set is every row of the two browse lists, ticked or not, plus the aura ids of
+every item of the EMBEDDED prep rules' catalogue (`AuraConfig.Catalogue`, set
+by `raidrules.Auras` at construction; never the hosted revision that scored the
+night, so one app version writes the same rows on every PC) that is neither
+retired nor a weapon buff, so flasks and food, which the lists do not carry,
+come from the catalogue. A row no event names takes the list's name,
+else the catalogue item's name when every item listing that aura has one name,
+else a neutral name for the items' category ("Food buff", "Elixir buff",
+"Flask buff", "Potion buff", "Scroll buff", "Other buff"; "Consumable buff"
+across categories), so a shared Well Fed aura never names a food the player
+did not eat. Snapshot ids outside the set write
+nothing. The consumable and raid-buff cells still read the ticked rows only.
+
+Retention: the wider id set only ADDS rows. A ticked id's snapshot builds its
+row as in 1.9.5. Any other id-set buff a snapshot lists becomes a
+snapshot-only row: only for a member with no row of that spell from an aura
+event or a ticked snapshot (it never changes a row 1.9.5 writes), and only in
+the room the 1.9.5 object leaves. The writer first builds and clips the fight
+exactly as 1.9.5 did (every cap and the byte ceilings), then adds
+snapshot-only rows in a fixed order (uptime, applications, first interval,
+then night player order, spell id and kind), skipping any row that would go over
+playerAuras, totalAuras, spells, auraIntervals or totalIntervals or whose
+member was clipped, and halving them while the part is over the byte caps.
+A skipped row marks the fight `truncated`. The extra hands the 1.9.5 object
+to the pack as `ExtraObject.Lean`; the pack commits the full objects only
+when every extra the all-lean commit keeps still fits, so a bigger auras part
+never pushes out the gear, positions or events extra.
+
 Consumable and raid-buff coverage need positive overlap with the combat window
 (`StartMs`..`EndMs`); a buff seen only in the retained tail stays in the
 timeline but is not fight evidence. Friendliness is decided once per unit

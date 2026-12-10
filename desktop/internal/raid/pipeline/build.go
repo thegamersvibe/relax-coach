@@ -30,7 +30,8 @@ type Night struct {
 	Status Status
 	// File is the canonical night file (empty unless StatusPublished).
 	File result.File
-	// Packs are the browse packs (format 1 then 2) of a published raid run.
+	// Packs are the browse packs of a published raid run, in Options.PackFormats
+	// order (format 1 then 2 by default).
 	Packs []upload.PackInput
 	// PackError is set when a published raid run has no complete pack set.
 	PackError string

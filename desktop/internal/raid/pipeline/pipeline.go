@@ -36,6 +36,12 @@ type Options struct {
 	RulesLine func(cfg.Config) string
 	// Comparison reads the officer prediction file chosen for one night.
 	Comparison func(path string, scores []model.NightScore, run fights.Run, c cfg.Config) (compare.Report, error)
+	// TempDir is where the browse-pack capture keeps each detailed fight until
+	// the packs are written. Empty is the OS temp directory (the app).
+	TempDir string
+	// PackFormats are the browse pack formats built for a published raid run,
+	// in order. Nil builds format 1 then format 2 (the app).
+	PackFormats []int
 }
 
 // The caller owns config deployment and file selection. All engine inputs here
@@ -83,7 +89,7 @@ func ReadPagesSelected(raw io.ReadSeeker, save []byte, c cfg.Config, o Options, 
 			details := s.Run.Details
 			builder := NewBuilder(*s.Run, func(i int) (int8, bool) { return details[i].OffsetH, true }, save, c, o)
 			if len(buildPacks) > 0 && buildPacks[0] && s.Run.Kind == model.RunRaid {
-				builder.pack = NewPackCapture()
+				builder.pack = packCaptureIn(o.TempDir)
 			}
 			builders = append(builders, builder)
 		}

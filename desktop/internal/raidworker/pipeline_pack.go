@@ -28,8 +28,8 @@ const (
 var ErrPipelineNight = errors.New("pipeline_night_mismatch")
 
 // ErrPackBuild: the pipeline built no usable format-1 pack (a build error, a
-// pack error of either format, no format-1 pack or a manifest outside the
-// contract's shape).
+// pack error, no single format-1 pack or a manifest outside the contract's
+// shape).
 var ErrPackBuild = errors.New("pack_build_failed")
 
 // ErrPackLimit: the pack exceeds the worker contract's size limits.
@@ -70,8 +70,12 @@ func pipelinePack(ctx context.Context, conf Config, rules cfg.Config, work, outp
 	}
 	defer f.Close()
 	ctx, m := withMemory(ctx, conf.MemoryBytes)
-	// No prep report: a merged night has no single uploader's prep (S2).
-	nights, e := buildNights(guardedFile{ctx, f}, nil, rules, pipeline.Options{Engine: Version, MaxFightBytes: memoryBytes(conf.MemoryBytes) / 32})
+	// No prep report: a merged night has no single uploader's prep (S2). Format
+	// 1 only: format 2 has no route in the worker contract, so it is not built
+	// and cannot fail the merge. The fight capture stays in this attempt's work
+	// dir on the state volume (removed with it, and by the startup clean after a
+	// kill), never in TMPDIR.
+	nights, e := buildNights(guardedFile{ctx, f}, nil, rules, pipeline.Options{Engine: Version, MaxFightBytes: memoryBytes(conf.MemoryBytes) / 32, TempDir: work, PackFormats: []int{1}})
 	if e != nil {
 		for _, known := range []error{ErrBudget, ErrMemory} {
 			if errors.Is(e, known) {
@@ -85,6 +89,15 @@ func pipelinePack(ctx context.Context, conf Config, rules cfg.Config, work, outp
 			return Pack{}, m.err
 		}
 		return Pack{}, ErrPackBuild
+	}
+	// guardedFile covers only the reads. Fight replay and pack encoding run
+	// after the last one, so the run budget and memory ceiling are checked
+	// again before the build counts: an exhausted run stages nothing.
+	if ctx.Err() != nil {
+		return Pack{}, ErrBudget
+	}
+	if e = m.check(0); e != nil {
+		return Pack{}, e
 	}
 	var published []pipeline.Night
 	for _, n := range nights {
