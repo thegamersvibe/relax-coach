@@ -116,7 +116,7 @@ test('an unscored combat log is scored through the Raids open route, which queue
  assert.equal($('raids-view').hidden,false,'the scored night is shown');
  assert.match($('raids-view').textContent,/Synthetic scored night/);
  assert.match($('raid-upload-status').textContent,/quiet for five minutes/,'queue status is read after scoring');
- assert.match(result($),/was scored on the Raids tab\. Raid nights it found were saved and queued/,saw($));
+ assert.match(result($),/was scored on the Raids tab\. The Raids page shows each night it found and whether it was saved and queued/,saw($));
  assert.equal($('raid-upload-queue').disabled,false,'action is released');
 });
 test('scoring that fails leaves the score-first message and the scoring error',async t=>{

@@ -124,13 +124,13 @@ $('raid-upload-queue').addEventListener('click',()=>{
  // nights itself, so this action queues nothing of its own.
  if (!nightPath.trim() && logPath.trim()) {
   if (!$('nav-raids')) {
-   uploadResult(unscoredText+' Scoring runs on the Raids tab, which appears only for an account with a character in the guild\'s top two ranks.');
+   uploadResult(unscoredText+' Scoring runs on the Raids tab of the selected account. Open the report of an account with a character in the guild\'s top two ranks, wait for it to load, then try again.');
    return;
   }
   uploadResult('Scoring this combat log first…');
   uploadAction(async()=>{
    const shown=await requestRaid(()=>rc.raidOpen(logPath));
-   uploadResult(shown ? 'This combat log was scored on the Raids tab. Raid nights it found were saved and queued for upload; the Raids page shows the result.' : unscoredText+' Scoring did not finish; see the message at the top of the page.');
+   uploadResult(shown ? 'This combat log was scored on the Raids tab. The Raids page shows each night it found and whether it was saved and queued for upload.' : unscoredText+' Scoring did not finish. If you just switched account or folder, wait for the report to load, then try again.');
    return rc.guildUploadStatus();
   });
   return;
