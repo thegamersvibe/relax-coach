@@ -19,7 +19,7 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "enabled = next != 0",
+    "old": "enabled = !leaving",
     "new": "enabled = true",
     "killed_by": "TestRunEndsAtZoneOut"
   },
@@ -229,8 +229,8 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "e.TimeMs-exitMs < p.ReentryGapMs",
-    "new": "e.TimeMs-exitMs <= p.ReentryGapMs",
+    "old": "if pendingExit && next == instance && e.TimeMs-exitMs < p.ReentryGapMs",
+    "new": "if pendingExit && next == instance && e.TimeMs-exitMs <= p.ReentryGapMs",
     "killed_by": "TestReentryGapBoundary"
   },
   {
@@ -259,14 +259,14 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "e.TimeMs-exitMs < p.ReentryGapMs",
-    "new": "e.TimeMs-exitMs >= 0",
+    "old": "if pendingExit && next == instance && e.TimeMs-exitMs < p.ReentryGapMs",
+    "new": "if pendingExit && next == instance && e.TimeMs-exitMs >= 0",
     "killed_by": "TestReentryGapBoundary"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "continue // repeated outside zones do not restart the re-entry clock",
-    "new": "exitMs = e.TimeMs\n\t\t\t\tcontinue",
+    "old": "return nil // repeated outside zones do not restart the re-entry clock",
+    "new": "exitMs = e.TimeMs\n\t\t\t\treturn nil",
     "killed_by": "TestReentryGapBoundary"
   },
   {
@@ -577,8 +577,8 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "header = e.Raw",
-    "new": "header = e.Raw\n repeats = map[string]int{}",
+    "old": "flush(e.TimeMs, true)\n\t\t\theader = e.Raw",
+    "new": "flush(e.TimeMs, true)\n\t\t\theader = e.Raw\n repeats = map[string]int{}",
     "killed_by": "TestRepeatBossIdentity"
   },
   {
@@ -733,26 +733,26 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "isPlayerDeath := e.IsDeath() && player(e.Dst.ID)",
-    "new": "isPlayerDeath := e.Kind == model.UnitDied && player(e.Dst.ID)",
+    "old": "if e.IsDeath() && player(e.Dst.ID) {",
+    "new": "if e.Kind == model.UnitDied && player(e.Dst.ID) {",
     "killed_by": "TestPlayerDeathScopeUsesModelDeathAndPlayerGUID"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "isPlayerDeath := e.IsDeath() && player(e.Dst.ID)",
-    "new": "isPlayerDeath := e.IsDeath()",
+    "old": "if e.IsDeath() && player(e.Dst.ID) {",
+    "new": "if e.IsDeath() {",
     "killed_by": "TestPlayerDeathScopeUsesModelDeathAndPlayerGUID"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "isPlayerDeath := e.IsDeath() && player(e.Dst.ID)",
-    "new": "isPlayerDeath := e.IsDeath() && player(e.Src.ID)",
+    "old": "if e.IsDeath() && player(e.Dst.ID) {",
+    "new": "if e.IsDeath() && player(e.Src.ID) {",
     "killed_by": "TestPlayerDeathScopeUsesModelDeathAndPlayerGUID"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "if isPlayerDeath {\n\t\t\tplayerDeaths = append",
-    "new": "if isPlayerDeath && enabled {\n\t\t\tplayerDeaths = append",
+    "old": "if e.IsDeath() && player(e.Dst.ID) {\n\t\t\tplayerDeaths = append",
+    "new": "if e.IsDeath() && player(e.Dst.ID) && enabled {\n\t\t\tplayerDeaths = append",
     "killed_by": "TestPlayerDeathsOutsideRuns"
   },
   {
@@ -763,20 +763,20 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "playerDeaths[len(playerDeaths)-1].inFight = true",
-    "new": "playerDeaths[len(playerDeaths)-1].inFight = false",
+    "old": "playerDeaths[death].inFight = true",
+    "new": "playerDeaths[death].inFight = false",
     "killed_by": "TestPlayerDeathsInRunsWithoutFight"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "playerDeaths[len(playerDeaths)-1].inFight = true",
-    "new": "playerDeaths[len(playerDeaths)-1].inFight = p.DetailsFor != nil",
+    "old": "playerDeaths[death].inFight = true",
+    "new": "playerDeaths[death].inFight = p.DetailsFor != nil",
     "killed_by": "TestPlayerDeathsInRunsWithoutFight"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "playerDeaths[len(playerDeaths)-1].inFight = true",
-    "new": "playerDeaths[len(playerDeaths)-1].inFight = e.TimeMs <= f.EndMs",
+    "old": "playerDeaths[death].inFight = true",
+    "new": "playerDeaths[death].inFight = e.TimeMs <= f.EndMs",
     "killed_by": "TestPlayerDeathsInRunsWithoutFight"
   },
   {
@@ -1216,5 +1216,47 @@
     "old": "unownedMoved := fact.selected && !slices.Equal(oldUnowned, f.Unowned)",
     "new": "unownedMoved := false && !slices.Equal(oldUnowned, f.Unowned)",
     "killed_by": "TestUnownedGuardianMeleeIsNotTankEvidence"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "outdoor := next == 0 || e.Zone.Difficulty == 0",
+    "new": "outdoor := next == 0",
+    "killed_by": "TestOutdoorExitRejoinsSameInstance"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "leaving := next == 0 || outdoor && instance != 0 && !(knownZone && difficulty == 0)",
+    "new": "leaving := outdoor",
+    "killed_by": "TestOutdoorZoneOutsideRunUnchanged"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "case zone && e.Zone.InstanceID == instance && e.Zone.Difficulty != 0 && e.TimeMs-exitMs < p.ReentryGapMs:",
+    "new": "case false:",
+    "killed_by": "TestHeaderInsideInstanceRejoins"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "e.TimeMs-lastMs < p.ReentryGapMs && sameLogFormat(header, e.Raw)",
+    "new": "sameLogFormat(header, e.Raw)",
+    "killed_by": "TestHeaderInsideInstanceStillSplits"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "&& sameLogFormat(header, e.Raw) {",
+    "new": "{",
+    "killed_by": "TestHeaderInsideInstanceStillSplits"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "case zone, e.Kind == model.Header, e.Kind == model.EncounterStart, e.Kind == model.EncounterEnd, combat(e), e.TimeMs-exitMs >= p.ReentryGapMs:",
+    "new": "case zone, e.Kind == model.Header, e.TimeMs-exitMs >= p.ReentryGapMs:",
+    "killed_by": "TestHeaderInsideInstanceStillSplits"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "f.Partial = true // cut by the header, as a header flush marks it",
+    "new": "f.Partial = false",
+    "killed_by": "TestHeaderInsideInstanceClosesTrashPull"
   }
 ]
