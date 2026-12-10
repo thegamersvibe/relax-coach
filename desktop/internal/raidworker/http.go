@@ -62,14 +62,11 @@ func (c *client) call(ctx context.Context, path string, body any, out any) error
 		return ErrProtocol
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		var v struct {
-			Error string `json:"error"`
+		code, ok := errorCode(b)
+		if !ok {
+			return ErrProtocol
 		}
-		// The trusted site emits a single string error. encoding/json accepts
-		// duplicate keys (including a partially decoded error on malformed JSON);
-		// this inherited 404 behavior is documented, not hardened in this change.
-		_ = json.Unmarshal(b, &v)
-		switch v.Error {
+		switch code {
 		case "not_found":
 			if resp.StatusCode == http.StatusNotFound {
 				return errNotFound
@@ -106,6 +103,27 @@ func (c *client) call(ctx context.Context, path string, body any, out any) error
 		return ErrProtocol
 	}
 	return nil
+}
+
+// errorCode reads an error reply's code. A JSON object must have unique keys
+// and, when it has an error, a string one: encoding/json would take the last
+// duplicate (or keep an earlier string past a later number), and finish's
+// not_found decides a publication (merge.go). Such a reply is not ok. A body
+// that is not a JSON object (a proxy's page) names no code.
+func errorCode(b []byte) (string, bool) {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(b, &fields) != nil || fields == nil {
+		return "", true
+	}
+	if strictObject(b, &fields) != nil {
+		return "", false
+	}
+	raw, has := fields["error"]
+	var code string
+	if has && (len(raw) == 0 || raw[0] != '"' || json.Unmarshal(raw, &code) != nil) {
+		return "", false
+	}
+	return code, true
 }
 func (c *client) download(ctx context.Context, d Download) (io.ReadCloser, error) {
 	if !safeURL(d.SignedURL) {

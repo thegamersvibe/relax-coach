@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -100,17 +101,23 @@ func (c *client) uploadParts(ctx context.Context, hash, target string, ds []Uplo
 	}
 	return nil
 }
-func (c *client) finish(ctx context.Context, hash string) error {
-	var r struct {
-		RawHash string `json:"rawHash"`
-		Status  string `json:"status"`
+
+// finishComplete accepts only a complete reply for hash, read with unique,
+// exactly named keys: it is publication proof (merge.go), so the last of
+// duplicate or case-folded keys must not decide it.
+func finishComplete(reply json.RawMessage, hash string) error {
+	var fields map[string]json.RawMessage
+	var got, status string
+	if strictObject(reply, &fields) != nil || json.Unmarshal(fields["rawHash"], &got) != nil || json.Unmarshal(fields["status"], &status) != nil || got != hash || status != "complete" {
+		return ErrProtocol
 	}
+	return nil
+}
+func (c *client) finish(ctx context.Context, hash string) error {
+	var r json.RawMessage
 	e := c.call(ctx, "upload", map[string]any{"action": "finish", "rawHash": hash}, &r)
 	if e == nil {
-		if r.RawHash != hash || r.Status != "complete" {
-			return ErrProtocol
-		}
-		return nil
+		return finishComplete(r, hash)
 	}
 	if e != ErrRetry {
 		return e
@@ -134,8 +141,5 @@ func (c *client) finish(ctx context.Context, hash string) error {
 	if e = c.call(ctx, "upload", map[string]any{"action": "finish", "rawHash": hash}, &r); e != nil {
 		return e
 	}
-	if r.RawHash != hash || r.Status != "complete" {
-		return ErrProtocol
-	}
-	return nil
+	return finishComplete(r, hash)
 }
