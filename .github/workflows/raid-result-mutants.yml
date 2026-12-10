@@ -1,13 +1,19 @@
 name: Raid result mutants
 
 # Night-file and raid-result regression mutants (tools/raid_result_mutants.py).
-# Runs only on pull requests that touch the raid packages or the tool itself.
+# Runs only on pull requests that touch a file the tool mutates, or the tool.
+# The paths below must cover every target file in the tool's MUTANTS list;
+# test/test_mutant_anchors.py fails when the tool gains a target outside them.
 # It is not part of the Required CI aggregate in ci.yml.
 on:
   pull_request:
     branches: [main]
     paths:
       - 'desktop/internal/raid/**'
+      - 'desktop/internal/raidworker/engine.go'
+      - 'desktop/raid_opening.go'
+      - 'desktop/raid_result.go'
+      - 'desktop/raid_result_paths.go'
       - 'tools/raid_result_mutants.py'
   workflow_dispatch:
 

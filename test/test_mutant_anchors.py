@@ -11,6 +11,7 @@ import glob
 import importlib.util
 import json
 import os
+import re
 import unittest
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -91,6 +92,29 @@ def stale(rows):
     return out
 
 
+def workflow_paths(rel):
+    """The on.pull_request.paths list of a workflow file (plain block list)."""
+    paths, inside = [], False
+    with open(os.path.join(ROOT, rel), encoding="utf-8") as f:
+        for line in f:
+            if line.strip() == "paths:":
+                inside = True
+                continue
+            if inside:
+                item = line.strip()
+                if not item.startswith("- "):
+                    break
+                paths.append(item[2:].strip().strip("'\""))
+    return paths
+
+
+def path_filter_matches(pattern, path):
+    """GitHub path-filter glob: ** crosses directories, * does not."""
+    rx = "".join(".*" if part == "**" else "[^/]*" if part == "*" else re.escape(part)
+                 for part in re.split(r"(\*\*|\*)", pattern))
+    return re.fullmatch(rx, path) is not None
+
+
 class MutantAnchorTests(unittest.TestCase):
     def test_every_mutant_tool_is_covered(self):
         found = {os.path.relpath(p, ROOT).replace(os.sep, "/") for pattern in ("tools/*_mutants.py", "test/*_mutants.py")
@@ -105,6 +129,13 @@ class MutantAnchorTests(unittest.TestCase):
                 bad = stale(rows)
                 self.assertEqual(bad, [], "\n" + "\n".join(bad))
 
+
+    def test_raid_result_workflow_covers_every_target(self):
+        paths = workflow_paths(".github/workflows/raid-result-mutants.yml")
+        self.assertIn("tools/raid_result_mutants.py", paths)
+        targets = sorted({file for _, file, _, _ in raid_result()})
+        missed = [t for t in targets if not any(path_filter_matches(p, t) for p in paths)]
+        self.assertEqual(missed, [], "raid_result_mutants.py targets outside the workflow's paths filter")
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
