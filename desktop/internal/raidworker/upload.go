@@ -70,30 +70,71 @@ func (c *client) put(ctx context.Context, url, path string) error {
 	}
 	return nil
 }
-func (c *client) uploadParts(ctx context.Context, hash, target string, ds []Upload, files []string, objects []Object) error {
-	if len(ds) != len(files) || len(ds) != len(objects) {
-		return ErrProtocol
+
+// validUploads reports whether a start reply's part descriptors are the ones
+// uploadParts acts on: one per object, in order, each confirmed or uploaded
+// (no signed URL) or missing (a safe signed URL).
+func validUploads(ds []Upload, objects []Object) bool {
+	if len(ds) != len(objects) {
+		return false
 	}
 	for i, d := range ds {
 		if d.Part != i || d.Object != objects[i] || d.Path == "" {
-			return ErrProtocol
+			return false
 		}
 		switch d.State {
+		case "confirmed", "uploaded":
+			if d.SignedURL != "" {
+				return false
+			}
+		case "missing":
+			if !safeURL(d.SignedURL) {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// validNightUpload reports whether a start reply's night descriptor is one
+// merge acts on. None at all is the site's retry (merge.go), not a refusal.
+func validNightUpload(d *DraftUpload) bool {
+	if d == nil {
+		return true
+	}
+	switch d.State {
+	case "missing":
+		return safeURL(d.SignedURL)
+	case "uploaded":
+		return d.SignedURL == ""
+	}
+	return false
+}
+
+// startAccepted reports whether a start reply for the proposed raw hash is
+// the site's acceptance: complete, or pending with valid upload descriptors.
+// Only then is the start acknowledged (state.go, StartUnacked).
+func startAccepted(started Started, rawObjects, packObjects []Object) bool {
+	if started.Status == "complete" {
+		return true
+	}
+	return started.Status == "pending" && validUploads(started.Uploads, rawObjects) && validUploads(started.PackUploads, packObjects) && validNightUpload(started.NightUpload)
+}
+
+func (c *client) uploadParts(ctx context.Context, hash, target string, ds []Upload, files []string, objects []Object) error {
+	if len(ds) != len(files) || !validUploads(ds, objects) {
+		return ErrProtocol
+	}
+	for i, d := range ds {
+		switch d.State {
 		case "confirmed":
-			if d.SignedURL != "" {
-				return ErrProtocol
-			}
 			continue
-		case "uploaded":
-			if d.SignedURL != "" {
-				return ErrProtocol
-			}
 		case "missing":
 			if e := c.put(ctx, d.SignedURL, files[i]); e != nil {
 				return e
 			}
-		default:
-			return ErrProtocol
 		}
 		if e := c.call(ctx, "upload", map[string]any{"action": "confirm", "rawHash": hash, "target": target, "part": i}, nil); e != nil {
 			return e

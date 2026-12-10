@@ -430,13 +430,22 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 		}
 		return e
 	}
-	if started.RawHash != manifest.RawHash {
+	packObjects := []Object{pack.Manifest.Browse}
+	for _, o := range pack.Manifest.Fights {
+		packObjects = append(packObjects, o.Object)
+	}
+	// Any other reply (no status, an unknown one, pending without valid
+	// upload descriptors) is outside the contract: the start stays
+	// unacknowledged on disk, so a later complete for the hash is not taken
+	// as this publication.
+	if started.RawHash != manifest.RawHash || !startAccepted(started, rawObjects, packObjects) {
 		return ErrProtocol
 	}
 	if started.Status != "complete" {
-		// The site accepted this start (pending, with upload keys): journal
-		// the acknowledgement before uploading, so a later complete for the
-		// hash settles it. A complete reply settles it below.
+		// The site accepted this start (pending, with valid upload
+		// descriptors): journal the acknowledgement before uploading, so a
+		// later complete for the hash settles it. A complete reply settles
+		// it below.
 		entry.StartUnacked = false
 		st.pending[manifest.RawHash] = entry
 		if e = st.save(); e != nil {
@@ -445,11 +454,7 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 		if e = c.uploadParts(ctx, manifest.RawHash, "raw", started.Uploads, rawFiles, rawObjects); e != nil {
 			return e
 		}
-		objects := []Object{pack.Manifest.Browse}
-		for _, o := range pack.Manifest.Fights {
-			objects = append(objects, o.Object)
-		}
-		if e = c.uploadParts(ctx, manifest.RawHash, "pack", started.PackUploads, pack.Files, objects); e != nil {
+		if e = c.uploadParts(ctx, manifest.RawHash, "pack", started.PackUploads, pack.Files, packObjects); e != nil {
 			return e
 		}
 		if started.NightUpload == nil {

@@ -145,12 +145,16 @@ acknowledges that start: an accepted reply (`complete`, or `pending` with
 upload keys, saved before any upload) or a 409 whose `originals` read
 succeeded and classified the matching original (`input` or `baseline`,
 above). A lost reply, a 409 whose reply was lost, a 409 whose `originals` read
-failed, and any other start error leave it set. While it is set,
-reconciliation does not take `finish`'s `complete` as proof of this
-publication: `complete` answers for the raw hash, and that can be this
-token's earlier version of the same bytes. The entry is not counted merged,
-its night's failure is not cleared and the entry is not removed. Instead the
-night is rebuilt as one job, under the same job-slot and backoff rules as
+failed, and any other start error leave it set. So does a 200 reply that
+is neither `complete` nor `pending` with valid upload descriptors (raw and
+pack parts matching the proposed manifests, a usable night upload): it is
+`site_protocol_invalid`, checked before the acknowledgement is saved.
+While it is set, reconciliation does not take `finish`'s `complete` as
+proof of this publication: `complete` answers for the raw hash, and that
+can be this token's earlier version of the same bytes. The entry is not
+counted merged, its night's failure is not cleared and the entry is not
+removed. Instead the night is rebuilt as one job, under the same
+job-slot and backoff rules as
 `parts_pending`, and `start` re-establishes the identity: the same manifest
 and pack on a complete row answer `complete` (merged once, nothing
 uploaded), the same manifest under another pack revision is a re-score
