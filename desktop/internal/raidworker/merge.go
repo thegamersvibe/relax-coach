@@ -334,17 +334,25 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 				for _, report := range reports {
 					if report.RawHash == manifest.RawHash && report.Status == "verified" {
 						// A complete original with these bytes proves the log
-						// exists, not that this night was published. Count it
-						// merged only with the site's proof: finish says our
-						// row for this hash is complete, or that the site holds
-						// no worker row for it (the complete original is the
-						// publication). Our own row still unfinished (a start
-						// from an earlier run, rebuilt here with another config
-						// and so another pack) stays pending, reported as the
-						// conflict.
-						if fe := c.finish(ctx, manifest.RawHash); fe == errPartsPending {
+						// exists, not that this night was published: its pack
+						// may come from other rules. Count it merged only when
+						// finish says our row for this hash is complete. Our
+						// row still unfinished (parts_pending) or no row of
+						// ours at all (not_found) stays pending, reported as
+						// the conflict; not_found marks the entry so the next
+						// reconciliation retries it instead of retiring it.
+						fe := c.finish(ctx, manifest.RawHash)
+						if fe == errNotFound {
+							entry := st.pending[manifest.RawHash]
+							entry.Conflict = true
+							st.pending[manifest.RawHash] = entry
+							if err := st.save(); err != nil {
+								return err
+							}
+						}
+						if fe == errPartsPending || fe == errNotFound {
 							return errUploadConflict
-						} else if fe != nil && fe != errNotFound {
+						} else if fe != nil {
 							return fe
 						}
 						delete(st.pending, manifest.RawHash)

@@ -151,8 +151,14 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 		if e == nil {
 			s.Merged++
 		}
+		// No worker row, but a 409 showed this night unpublished (merge.go):
+		// keep the entry and rebuild it like parts_pending.
+		conflict := e == errNotFound && entry.Conflict
+		if conflict {
+			e = errUploadConflict
+		}
 		resumed := false
-		if e == errPartsPending && entry.NightID != "" {
+		if (e == errPartsPending || conflict) && entry.NightID != "" {
 			f, failed := st.failures[entry.NightID]
 			// Allow the first reconciliation to recover a lost start reply.
 			// Repeated failed rebuilds honor backoff and yield the job slot.

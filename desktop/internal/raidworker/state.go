@@ -11,6 +11,9 @@ import (
 type publication struct {
 	NightID string `json:"nightId,omitempty"`
 	Runs    int    `json:"runs"`
+	// Conflict: a 409 start met an original with these bytes and finish
+	// answered not_found, so not_found is no proof for this entry.
+	Conflict bool `json:"conflict,omitempty"`
 }
 
 func (p *publication) UnmarshalJSON(b []byte) error {
