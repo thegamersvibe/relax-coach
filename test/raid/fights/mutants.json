@@ -1231,13 +1231,13 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "case zone && e.Zone.InstanceID == instance && e.Zone.Difficulty != 0 && e.TimeMs-exitMs < p.ReentryGapMs:",
+    "old": "case zone && e.Zone.InstanceID == instance && e.Zone.Difficulty != 0 && withinGap(exitMs, e.TimeMs):",
     "new": "case false:",
     "killed_by": "TestHeaderInsideInstanceRejoins"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "e.TimeMs-lastMs < p.ReentryGapMs && sameLogFormat(header, e.Raw)",
+    "old": "withinGap(lastMs, e.TimeMs) && sameLogFormat(header, e.Raw)",
     "new": "sameLogFormat(header, e.Raw)",
     "killed_by": "TestHeaderInsideInstanceStillSplits"
   },
@@ -1249,8 +1249,8 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "case zone, e.Kind == model.Header, e.Kind == model.EncounterStart, e.Kind == model.EncounterEnd, combat(e), e.TimeMs-exitMs >= p.ReentryGapMs:",
-    "new": "case zone, e.Kind == model.Header, e.TimeMs-exitMs >= p.ReentryGapMs:",
+    "old": "case zone, e.Kind == model.Header, e.Kind == model.EncounterStart, e.Kind == model.EncounterEnd, combat(e), !withinGap(exitMs, e.TimeMs):",
+    "new": "case zone, e.Kind == model.Header, !withinGap(exitMs, e.TimeMs):",
     "killed_by": "TestHeaderInsideInstanceStillSplits"
   },
   {
@@ -1279,20 +1279,20 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "if pendingExit && e.Enc.InstanceID.V == instance && e.TimeMs-exitMs < p.ReentryGapMs",
-    "new": "if pendingExit && e.Enc.InstanceID.V == instance && e.TimeMs-exitMs <= p.ReentryGapMs",
+    "old": "if pendingExit && e.Enc.InstanceID.V == instance && withinGap(exitMs, e.TimeMs)",
+    "new": "if pendingExit && e.Enc.InstanceID.V == instance && e.TimeMs >= exitMs && e.TimeMs-exitMs <= p.ReentryGapMs",
     "killed_by": "TestEncounterReentersSameInstance"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "if pendingExit && e.Enc.InstanceID.V == instance && e.TimeMs-exitMs < p.ReentryGapMs",
-    "new": "if pendingExit && e.TimeMs-exitMs < p.ReentryGapMs",
+    "old": "if pendingExit && e.Enc.InstanceID.V == instance && withinGap(exitMs, e.TimeMs)",
+    "new": "if pendingExit && withinGap(exitMs, e.TimeMs)",
     "killed_by": "TestEncounterEntersOtherInstanceAfterOutdoorExit"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "if pendingExit && e.Enc.InstanceID.V == instance && e.TimeMs-exitMs < p.ReentryGapMs",
-    "new": "if false && e.Enc.InstanceID.V == instance && e.TimeMs-exitMs < p.ReentryGapMs",
+    "old": "if pendingExit && e.Enc.InstanceID.V == instance && withinGap(exitMs, e.TimeMs)",
+    "new": "if false && e.Enc.InstanceID.V == instance && withinGap(exitMs, e.TimeMs)",
     "killed_by": "TestEncounterReentersSameInstance"
   },
   {
@@ -1309,9 +1309,57 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "instance, difficulty = e.Enc.InstanceID.V, e.Enc.Difficulty",
-    "new": "instance = e.Enc.InstanceID.V",
+    "old": "instance, difficulty = e.Enc.InstanceID.V, e.Enc.Difficulty\n\t\t\t\tr.InstanceName",
+    "new": "instance = e.Enc.InstanceID.V\n\t\t\t\tr.InstanceName",
     "killed_by": "TestEncounterEntryAfterEmptyVisit"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "instance, difficulty = e.Enc.InstanceID.V, e.Enc.Difficulty\n\t\t\tinferred = true",
+    "new": "instance = e.Enc.InstanceID.V\n\t\t\tinferred = true",
+    "killed_by": "TestInferredInstanceRunRejoinsAfterEveryOutdoorExit"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "instance, difficulty = e.Enc.InstanceID.V, e.Enc.Difficulty\n\t\t\tinferred = true",
+    "new": "instance = e.Enc.InstanceID.V\n\t\t\tinferred = true",
+    "killed_by": "TestInferredInstanceRunEncounterOnlyReturns"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "instance, difficulty = e.Enc.InstanceID.V, e.Enc.Difficulty\n\t\t\tinferred = true",
+    "new": "instance = e.Enc.InstanceID.V\n\t\t\tinferred = true",
+    "killed_by": "TestInferredInstanceRunHeaderPauseAfterReturn"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "return at >= from && at-from < p.ReentryGapMs",
+    "new": "return at-from < p.ReentryGapMs",
+    "killed_by": "TestEarlierClockNeverContinuesRun"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "withinGap(lastMs, e.TimeMs)",
+    "new": "e.TimeMs-lastMs < p.ReentryGapMs",
+    "killed_by": "TestEarlierClockNeverContinuesRun"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "e.Zone.Difficulty != 0 && withinGap(exitMs, e.TimeMs):",
+    "new": "e.Zone.Difficulty != 0 && e.TimeMs-exitMs < p.ReentryGapMs:",
+    "killed_by": "TestEarlierClockNeverContinuesRun"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "combat(e), !withinGap(exitMs, e.TimeMs):",
+    "new": "combat(e), e.TimeMs-exitMs >= p.ReentryGapMs:",
+    "killed_by": "TestEarlierClockNeverContinuesRun"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "e.Enc.InstanceID.V == instance && withinGap(exitMs, e.TimeMs) {",
+    "new": "e.Enc.InstanceID.V == instance && e.TimeMs-exitMs < p.ReentryGapMs {",
+    "killed_by": "TestEarlierClockNeverContinuesRun"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
