@@ -109,6 +109,7 @@ $('raid-upload-link').addEventListener('click',()=>uploadAction(rc.linkCompanion
 // raid-upload-status, so an outcome the user must read cannot live there.
 function uploadResult(text) { $('raid-upload-result').textContent=text; $('raid-upload-result').hidden=!text; }
 const unscoredText="This combat log hasn't been scored yet. Score it first, then upload.";
+const noRaidsText=unscoredText+' Scoring runs on the Raids tab of the selected account. Open the report of an account with a character in the guild\'s top two ranks, wait for it to load, then try again.';
 $('raid-upload-retry').addEventListener('click',()=>{
  uploadResult('');
  uploadAction(async()=>{
@@ -126,7 +127,7 @@ $('raid-upload-queue').addEventListener('click',()=>{
  // nights itself, so this action queues nothing of its own.
  if (!nightPath.trim() && logPath.trim()) {
   if (!$('nav-raids')) {
-   uploadResult(unscoredText+' Scoring runs on the Raids tab of the selected account. Open the report of an account with a character in the guild\'s top two ranks, wait for it to load, then try again.');
+   uploadResult(noRaidsText);
    return;
   }
   uploadResult('Scoring this combat log first…');
@@ -481,6 +482,8 @@ function displayRaids(result) {
     const button=document.createElement('button');button.id='nav-raids';button.className='navbtn';
     const text=document.createElement('span');text.textContent='Raids';button.append(text);
     $('nav-update').before(button);
+    // The Raids tab is here now, so the note saying it is missing is stale.
+    if ($('raid-upload-result').textContent===noRaidsText) uploadResult('');
   }
   syncRaidNavigation();
 }
