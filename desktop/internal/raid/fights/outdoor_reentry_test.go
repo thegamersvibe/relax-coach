@@ -137,3 +137,39 @@ func TestOutdoorStaysOutsideAfterExit(t *testing.T) {
 		})
 	}
 }
+
+// One night as newer logs write it: graveyard runs through the open-world
+// map (1, difficulty 0) and the legacy zero, and a /reload header, each back
+// into the same instance within the gap. One run with every pull.
+func TestOutdoorMixedExitsOneNight(t *testing.T) {
+	es := []model.Event{headerAt(0, headerRaw), raidZone(1)}
+	var pulls [][]model.Event
+	at := int64(1000)
+	for i, exit := range []func(ms int64) []model.Event{
+		func(ms int64) []model.Event { return []model.Event{outdoorZone(ms, 1, 0), outdoorZone(ms+5000, 1, 0)} },
+		func(ms int64) []model.Event { return []model.Event{outdoorZone(ms, 0, 0)} },
+		func(ms int64) []model.Event { return []model.Event{headerAt(ms, headerRaw)} },
+		func(ms int64) []model.Event { return []model.Event{outdoorZone(ms, 1, 0), outdoorZone(ms+1000, 0, 0)} },
+	} {
+		pull := instanceBoss(int64(7+i), at, 43, 20)
+		pulls = append(pulls, pull)
+		es = append(es, pull...)
+		out := pull[len(pull)-1].TimeMs + 100
+		es = append(es, exit(out)...)
+		at = out + 30000
+		es = append(es, raidZone(at))
+		at++
+	}
+	last := instanceBoss(11, at, 43, 20)
+	pulls = append(pulls, last)
+	es = append(es, last...)
+	r := only(t, build(t, es, params()))
+	if r.InstanceID != 43 || r.Kind != model.RunRaid || len(r.Fights) != len(pulls) || r.EndMs != last[len(last)-1].TimeMs {
+		t.Fatalf("instance=%d kind=%v fights=%d end=%d", r.InstanceID, r.Kind, len(r.Fights), r.EndMs)
+	}
+	for i, want := range pulls {
+		if r.Fights[i].Partial || !reflect.DeepEqual(r.Fights[i].Events, want) {
+			t.Fatalf("fight %d crossed an exit", i)
+		}
+	}
+}
