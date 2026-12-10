@@ -15,8 +15,11 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/upload"
 )
 
-// The worker contract's pack limits: format 1 only, each object at most 1 MiB
-// (gzip and its JSON), the whole pack at most 20 MiB (gzip and JSON).
+// The worker contract's pack limits, the app's format-2 limits for a pack with
+// no extras (upload/pack-limits.json slice and base): each object at most
+// 1 MiB (gzip and its JSON), the base objects (browse and fights, here the
+// whole pack) at most 20 MiB (gzip and JSON). Format 2's 64 MiB total and 4 MiB
+// extra-object caps only bind extras, which a worker pack never carries.
 const (
 	packObjectLimit int64 = 1 << 20
 	packTotalLimit  int64 = 20 << 20
@@ -27,9 +30,9 @@ const (
 // worker's own night byte for byte, so its pack would describe another night.
 var ErrPipelineNight = errors.New("pipeline_night_mismatch")
 
-// ErrPackBuild: the pipeline built no usable format-1 pack (a build error, a
-// pack error, no single format-1 pack or a manifest outside the contract's
-// shape).
+// ErrPackBuild: the pipeline built no usable format-2 pack (a build error, a
+// pack error, no single format-2 pack, a pack carrying extras or a manifest
+// outside the contract's shape).
 var ErrPackBuild = errors.New("pack_build_failed")
 
 // ErrPackLimit: the pack exceeds the worker contract's size limits.
@@ -42,8 +45,9 @@ var buildNights = pipeline.Build
 // publicationPack returns the pack published with the merged night.
 // RAID_WORKER_PACK_DIR, when set, is an operator override used exactly as
 // before (DirectoryPacks; a missing pack there is pack_writer_unavailable).
-// Otherwise the worker builds the app pipeline's format-1 pack for the trimmed
-// night log itself. Every failure is returned before any upload starts.
+// Otherwise the worker builds the app pipeline's format-2 pack, with no
+// extras, for the trimmed night log itself. Every failure is returned before
+// any upload starts.
 func publicationPack(ctx context.Context, conf Config, rules cfg.Config, work, output string, best Analysis) (Pack, error) {
 	if conf.PackDir != "" {
 		return DirectoryPacks{Dir: conf.PackDir}.Load(best)
@@ -71,11 +75,14 @@ func pipelinePack(ctx context.Context, conf Config, rules cfg.Config, work, outp
 	defer f.Close()
 	ctx, m := withMemory(ctx, conf.MemoryBytes)
 	// No prep report: a merged night has no single uploader's prep (S2). Format
-	// 1 only: format 2 has no route in the worker contract, so it is not built
-	// and cannot fail the merge. The fight capture stays in this attempt's work
-	// dir on the state volume (removed with it, and by the startup clean after a
-	// kill), never in TMPDIR.
-	nights, e := buildNights(guardedFile{ctx, f}, nil, rules, pipeline.Options{Engine: Version, MaxFightBytes: memoryBytes(conf.MemoryBytes) / 32, TempDir: work, PackFormats: []int{1}})
+	// 2 only, with no extras registry (Extras nil is the pipeline's empty
+	// registry): format 1 refuses a whole night for one death after its fight's
+	// duration (a tail death), format 2 keeps it, and the site's worker start
+	// accepts format 2 with extras []. Format 1 is not built, so it cannot fail
+	// the merge. The fight capture stays in this attempt's work dir on the state
+	// volume (removed with it, and by the startup clean after a kill), never in
+	// TMPDIR.
+	nights, e := buildNights(guardedFile{ctx, f}, nil, rules, pipeline.Options{Engine: Version, MaxFightBytes: memoryBytes(conf.MemoryBytes) / 32, TempDir: work, PackFormats: []int{2}})
 	if e != nil {
 		for _, known := range []error{ErrBudget, ErrMemory} {
 			if errors.Is(e, known) {
@@ -115,7 +122,7 @@ func pipelinePack(ctx context.Context, conf Config, rules cfg.Config, work, outp
 		}
 		return Pack{}, ErrPackBuild
 	}
-	var formatOne []upload.PackInput
+	var formatTwo []upload.PackInput
 	for _, p := range night.Packs {
 		var v struct {
 			FormatVersion int `json:"formatVersion"`
@@ -123,18 +130,19 @@ func pipelinePack(ctx context.Context, conf Config, rules cfg.Config, work, outp
 		if json.Unmarshal(p.Manifest, &v) != nil {
 			return Pack{}, ErrPackBuild
 		}
-		if v.FormatVersion == 1 {
-			formatOne = append(formatOne, p)
+		if v.FormatVersion == 2 {
+			formatTwo = append(formatTwo, p)
 		}
 	}
-	if len(formatOne) != 1 {
+	if len(formatTwo) != 1 {
 		return Pack{}, ErrPackBuild
 	}
-	return contractPack(work, formatOne[0], best)
+	return contractPack(work, formatTwo[0], best)
 }
 
-// contractPack checks one pipeline pack against the worker contract and writes
-// its objects for upload.
+// contractPack checks one pipeline pack against the worker contract (format 2,
+// extras exactly [], so every object is a base object) and writes its objects
+// for upload. A pack with extras fails the strict decode (EmptyExtras).
 func contractPack(work string, p upload.PackInput, best Analysis) (Pack, error) {
 	var m PackManifest
 	d := json.NewDecoder(bytes.NewReader(p.Manifest))
@@ -142,7 +150,7 @@ func contractPack(work string, p upload.PackInput, best Analysis) (Pack, error) 
 	if d.Decode(&m) != nil || d.Decode(new(any)) != io.EOF {
 		return Pack{}, ErrPackBuild
 	}
-	if m.FormatVersion != 1 || m.Revision != best.Revision || p.NightID != best.NightID || m.Fights == nil || len(m.Fights) > packMaxFights || len(p.Parts) != 1+len(m.Fights) {
+	if m.FormatVersion != 2 || m.Extras == nil || m.Revision != best.Revision || p.NightID != best.NightID || m.Fights == nil || len(m.Fights) > packMaxFights || len(p.Parts) != 1+len(m.Fights) {
 		return Pack{}, ErrPackBuild
 	}
 	descriptors := []Object{m.Browse}

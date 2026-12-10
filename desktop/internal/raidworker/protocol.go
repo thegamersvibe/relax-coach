@@ -123,8 +123,38 @@ type PackManifest struct {
 	Revision      string        `json:"revision"`
 	Browse        Object        `json:"browse"`
 	Fights        []FightObject `json:"fights"`
-	TotalBytes    int64         `json:"totalBytes"`
+	// Extras is format 2's extras list. A worker pack has no extras, so it is
+	// either absent (format 1, the RAID_WORKER_PACK_DIR override) or exactly []
+	// (format 2, the worker's own pack); see EmptyExtras.
+	Extras     *EmptyExtras `json:"extras,omitempty"`
+	TotalBytes int64        `json:"totalBytes"`
 }
+
+// EmptyExtras is a format-2 extras list that holds nothing: it is written as
+// [] and reads only an empty JSON array. Any extra object fails the decode, so
+// a pack carrying extras is refused locally (pack_build_failed) before any
+// upload starts. A JSON null leaves the pointer nil, which the format checks
+// refuse as a missing list.
+type EmptyExtras struct{}
+
+func (EmptyExtras) MarshalJSON() ([]byte, error) { return []byte("[]"), nil }
+func (*EmptyExtras) UnmarshalJSON(b []byte) error {
+	var list []json.RawMessage
+	if json.Unmarshal(b, &list) != nil || list == nil || len(list) != 0 {
+		return errPackExtras
+	}
+	return nil
+}
+
+var errPackExtras = errors.New("worker packs carry no extras")
+
+// hasExtrasKey reports whether a manifest names an extras key at all (null
+// included), which a format-1 manifest must not.
+func hasExtrasKey(manifest []byte) bool {
+	var envelope map[string]json.RawMessage
+	return json.Unmarshal(manifest, &envelope) != nil || envelope["extras"] != nil
+}
+
 type Upload struct {
 	Object
 	Part      int    `json:"part"`

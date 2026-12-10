@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -371,4 +373,63 @@ func canonical(t *testing.T, m map[string]json.RawMessage) map[string]any {
 		out[k] = x
 	}
 	return out
+}
+
+// RAID_WORKER_PACK_DIR keeps reading a format-1 pack exactly as before: the
+// override's control loads; an extras key (even [] or null) or format 2 in
+// the operator's manifest is refused as a protocol error, as any other
+// manifest outside the override's format-1 shape is.
+func TestDirectoryPacksStayFormatOne(t *testing.T) {
+	revision := strings.Repeat("d", 64)
+	write := func(t *testing.T, edit func(map[string]any)) string {
+		t.Helper()
+		c := Config{}
+		packFixture(t, &c, revision)
+		path := filepath.Join(c.PackDir, revision, "manifest.json")
+		var m map[string]any
+		b, err := os.ReadFile(path)
+		if err != nil || json.Unmarshal(b, &m) != nil {
+			t.Fatal(err)
+		}
+		edit(m)
+		if err := os.WriteFile(path, mustJSON(t, m), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return c.PackDir
+	}
+	control := write(t, func(map[string]any) {})
+	if p, err := (DirectoryPacks{Dir: control}).Load(Analysis{Revision: revision}); err != nil || p.Manifest.FormatVersion != 1 || p.Manifest.Extras != nil {
+		t.Fatalf("format-1 override refused: %v", err)
+	}
+	if b := mustJSON(t, PackManifest{FormatVersion: 1, Fights: []FightObject{}}); bytes.Contains(b, []byte("extras")) {
+		t.Fatalf("a format-1 manifest is sent with an extras key: %s", b)
+	}
+	for name, edit := range map[string]func(map[string]any){
+		"extras_empty_on_format_1": func(m map[string]any) { m["extras"] = []any{} },
+		"extras_null_on_format_1":  func(m map[string]any) { m["extras"] = nil },
+		"format_2_with_extras":     func(m map[string]any) { m["formatVersion"], m["extras"] = 2, []any{} },
+	} {
+		if _, err := (DirectoryPacks{Dir: write(t, edit)}).Load(Analysis{Revision: revision}); err != ErrProtocol {
+			t.Errorf("%s: %v, want %v", name, err, ErrProtocol)
+		}
+	}
+}
+
+// The worker's pack limits are the app's format-2 limits for the objects a
+// worker pack holds (base objects only): upload/pack-limits.json slice (each
+// object, gzip and JSON) and base (all base objects, gzip and JSON).
+func TestWorkerPackLimitsAreAppFormatTwoBaseLimits(t *testing.T) {
+	b, err := os.ReadFile("../raid/upload/pack-limits.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var app struct {
+		Slice, Base int64
+	}
+	if err := json.Unmarshal(b, &app); err != nil || app.Slice == 0 || app.Base == 0 {
+		t.Fatalf("app pack limits unreadable: %v", err)
+	}
+	if packObjectLimit != app.Slice || packTotalLimit != app.Base {
+		t.Fatalf("worker limits object=%d total=%d, app slice=%d base=%d", packObjectLimit, packTotalLimit, app.Slice, app.Base)
+	}
 }

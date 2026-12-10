@@ -11,8 +11,9 @@ import (
 )
 
 // PackProvider is the pack integration seam. By default the worker builds the
-// app pipeline's format-1 pack itself (pipeline_pack.go); DirectoryPacks is the
-// RAID_WORKER_PACK_DIR operator override. An override must hold a real
+// app pipeline's format-2 pack without extras itself (pipeline_pack.go);
+// DirectoryPacks is the RAID_WORKER_PACK_DIR operator override, which reads a
+// format-1 pack exactly as before (no extras key). An override must hold a real
 // revision-bound pack; an empty or synthesized browse payload is not a substitute.
 type PackProvider interface{ Load(Analysis) (Pack, error) }
 type Pack struct {
@@ -44,7 +45,7 @@ func (p DirectoryPacks) Load(a Analysis) (Pack, error) {
 	if d.Decode(&m) != nil {
 		return Pack{}, ErrProtocol
 	}
-	if m.FormatVersion != 1 || m.Revision != a.Revision || len(m.Fights) > 400 || m.Fights == nil {
+	if m.FormatVersion != 1 || hasExtrasKey(b) || m.Revision != a.Revision || len(m.Fights) > 400 || m.Fights == nil {
 		return Pack{}, ErrProtocol
 	}
 	descriptors := []Object{m.Browse}
