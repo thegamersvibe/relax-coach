@@ -394,3 +394,48 @@ func TestFinishForbiddenNeverStopsTheRun(t *testing.T) {
 		}
 	})
 }
+
+// A 403 on finish is the publication's own refusal only when the site names
+// it exactly "forbidden" (another worker token's row). Any other 403 there
+// (wrong_scope, an empty or malformed body) is the route refusing this
+// token's credentials: worker_auth_refused, which stops the run before any
+// pending entry is touched.
+func TestFinishCredentialForbiddenStopsTheRun(t *testing.T) {
+	for name, body := range map[string]string{
+		"wrong_scope": `{"error":"wrong_scope"}`,
+		"empty":       ``,
+		"not_json":    `forbidden`,
+		"folded":      `{"error":"forbidden","Error":"wrong_scope"}`,
+		"number":      `{"error":403}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			x := newExactConflictSite(t, func(w http.ResponseWriter, hash string) bool {
+				w.WriteHeader(http.StatusForbidden)
+				_, _ = io.WriteString(w, body)
+				return true
+			})
+			c := mergeConfig(t, x.f)
+			c.SiteURL = x.srv.URL
+			const other = "0000000000000000000000000000000000000000000000000000000000000abc"
+			st, err := openState(c.StateDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			st.pending[other] = publication{NightID: "0000000000000000000000000000000000000000000000000000000000000def", Runs: 1}
+			if err = st.save(); err != nil {
+				t.Fatal(err)
+			}
+			s, err := Run(context.Background(), c, io.Discard)
+			if err != ErrAuth {
+				t.Fatalf("a credential 403 on finish must stop the run as %v, got %v %+v", ErrAuth, err, s)
+			}
+			st, err = openState(c.StateDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := st.pending[other]; !ok || len(s.Retired) != 0 {
+				t.Fatalf("a credential 403 touched the journal: pending=%v retired=%+v", st.pending, s.Retired)
+			}
+		})
+	}
+}
