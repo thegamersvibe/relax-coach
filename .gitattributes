@@ -1,3 +1,5 @@
 # Preserve upstream and signed guide bytes on Windows/Linux checkouts.
 addon/Journey/** -text
 content/** -text
+# Byte-compared test golden: keep LF on every checkout.
+desktop/testdata/raid-pipeline-golden.json text eol=lf
