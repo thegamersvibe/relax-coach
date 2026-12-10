@@ -73,7 +73,10 @@ func (c *client) call(ctx context.Context, path string, body any, out any) error
 				return errUploadConflict
 			}
 		case "server_scored":
-			if resp.StatusCode == http.StatusConflict {
+			// The contract lets only upload finish send it (callers treat
+			// errServerScored as finish's answer); from any other call it
+			// is a protocol error.
+			if resp.StatusCode == http.StatusConflict && isFinishCall(path, body) {
 				return errServerScored
 			}
 		case "source_limit":
@@ -123,4 +126,10 @@ func (c *client) download(ctx context.Context, d Download) (io.ReadCloser, error
 		return nil, ErrTransfer
 	}
 	return resp.Body, nil
+}
+
+// isFinishCall reports an upload finish control call.
+func isFinishCall(path string, body any) bool {
+	m, ok := body.(map[string]any)
+	return ok && path == "upload" && m["action"] == "finish"
 }
