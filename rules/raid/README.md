@@ -387,7 +387,8 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   the listed kind. The bool is **listed**, not confidence: callers must report
   unlisted IDs even when group size above `Instances.RaidGroupSizeAbove` (5)
   identifies a raid. An unlisted five-player encounter is unknown, not an
-  invented dungeon listing. Only Stratholme (329, dungeon) is shipped.
+  invented dungeon listing. Shipped: Stratholme (329, dungeon), Hyjal Summit
+  (2981, raid) and The Barrow Deeps (3052, raid), each seen in a real log.
 - `Realms.Labels []string` starts with PvP-EU. `c.Profile("CLASS.spec")`
   returns `(Profile, bool)`. All `Profile.CastSignatures []Spell` are deliberately
   empty: none of the study's shared/hybrid spell lists establishes a validated
