@@ -243,7 +243,9 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	var held []heldEvent
 	// The new joins (header pause, encounter entry) need a line at or after
 	// the one they continue: an earlier clock (concatenated logs, a clock
-	// set back) is never within the gap.
+	// set back) is never within the gap. Held lines are not bounded below:
+	// a client writes lines it buffered before a /reload after the header,
+	// with their earlier clock.
 	withinGap := func(from, at int64) bool { return at >= from && at-from < p.ReentryGapMs }
 	var step func(e model.Event, death int) error
 	splitAtHeader := func() error {
@@ -267,7 +269,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			switch {
 			case zone && e.Zone.InstanceID == instance && e.Zone.Difficulty != 0 && withinGap(exitMs, e.TimeMs):
 				headerPending, held = false, nil // the zone line below continues the run
-			case zone, e.Kind == model.Header, e.Kind == model.EncounterStart, e.Kind == model.EncounterEnd, combat(e), !withinGap(exitMs, e.TimeMs):
+			case zone, e.Kind == model.Header, e.Kind == model.EncounterStart, e.Kind == model.EncounterEnd, combat(e), e.TimeMs-exitMs >= p.ReentryGapMs:
 				if err := splitAtHeader(); err != nil {
 					return err
 				}

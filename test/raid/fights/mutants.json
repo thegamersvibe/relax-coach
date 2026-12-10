@@ -1249,8 +1249,8 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "case zone, e.Kind == model.Header, e.Kind == model.EncounterStart, e.Kind == model.EncounterEnd, combat(e), !withinGap(exitMs, e.TimeMs):",
-    "new": "case zone, e.Kind == model.Header, !withinGap(exitMs, e.TimeMs):",
+    "old": "case zone, e.Kind == model.Header, e.Kind == model.EncounterStart, e.Kind == model.EncounterEnd, combat(e), e.TimeMs-exitMs >= p.ReentryGapMs:",
+    "new": "case zone, e.Kind == model.Header, e.TimeMs-exitMs >= p.ReentryGapMs:",
     "killed_by": "TestHeaderInsideInstanceStillSplits"
   },
   {
@@ -1351,8 +1351,8 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "combat(e), !withinGap(exitMs, e.TimeMs):",
-    "new": "combat(e), e.TimeMs-exitMs >= p.ReentryGapMs:",
+    "old": "combat(e), e.TimeMs-exitMs >= p.ReentryGapMs:",
+    "new": "combat(e), !withinGap(exitMs, e.TimeMs):",
     "killed_by": "TestEarlierClockNeverContinuesRun"
   },
   {
