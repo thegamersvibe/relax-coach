@@ -147,6 +147,39 @@ def workflow_paths(rel):
     return paths
 
 
+def read_text(path):
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
+def raid_result_kill_dependencies():
+    """Files the raid_result mutants' killing tests depend on, from the repo root.
+
+    Each MUTANTS row names a Go package (run from desktop/) and one test. In a
+    package under desktop/internal every *_test.go counts, since a test's
+    helpers can sit in any of them. The root package "." is the whole app, so
+    only the file that defines each named test counts there. The rules are the
+    canonical rules/raid/*.json, which the absorb-switch tests read directly,
+    and the embedded copy in desktop/raidrules/raid_rules, which the app code
+    under test scores with (raidrules' byte test keeps the two equal).
+    """
+    out = set()
+    for row in load("tools/raid_result_mutants.py").MUTANTS:
+        package, test = row[3], row[4]
+        folder = "desktop" if package == "." else "desktop/" + package[2:]
+        files = sorted(glob.glob(os.path.join(ROOT, folder, "*_test.go")))
+        if package == ".":
+            files = [p for p in files if re.search(r"^func %s\(" % re.escape(test), read_text(p), re.M)]
+            assert len(files) == 1, (test, files)
+        assert files, (package, test)
+        out.update(os.path.relpath(p, ROOT).replace(os.sep, "/") for p in files)
+    for folder in ("rules/raid", "desktop/raidrules/raid_rules"):
+        files = glob.glob(os.path.join(ROOT, folder, "*.json"))
+        assert files, folder
+        out.update(os.path.relpath(p, ROOT).replace(os.sep, "/") for p in files)
+    return sorted(out)
+
+
 def path_filter_matches(pattern, path):
     """GitHub path-filter glob: ** crosses directories, * does not."""
     rx = "".join(".*" if part == "**" else "[^/]*" if part == "*" else re.escape(part)
@@ -170,11 +203,14 @@ class MutantAnchorTests(unittest.TestCase):
 
 
     def test_raid_result_workflow_covers_every_target(self):
-        paths = workflow_paths(".github/workflows/raid-result-mutants.yml")
-        self.assertIn("tools/raid_result_mutants.py", paths)
+        self.maxDiff = None
+        workflow = ".github/workflows/raid-result-mutants.yml"
+        paths = workflow_paths(workflow)
         targets = sorted({file for _, file, _, _ in raid_result()})
+        targets += ["tools/raid_result_mutants.py", workflow]
+        targets += raid_result_kill_dependencies()
         missed = [t for t in targets if not any(path_filter_matches(p, t) for p in paths)]
-        self.assertEqual(missed, [], "raid_result_mutants.py targets outside the workflow's paths filter")
+        self.assertEqual(missed, [], "raid_result_mutants.py targets, kill tests or rules outside the workflow's paths filter")
 
 
 class WorkflowPathsTests(unittest.TestCase):
