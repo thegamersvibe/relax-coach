@@ -384,7 +384,19 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 		default:
 			return ErrProtocol
 		}
-		if e = c.finish(ctx, manifest.RawHash); e != nil {
+		if e = c.finish(ctx, manifest.RawHash); e == errServerScored {
+			// Settled: the site keeps its server-scored night. Retire the
+			// entry (never merged) and hold the night (holdServerScored).
+			delete(st.pending, manifest.RawHash)
+			if err := st.save(); err != nil {
+				return err
+			}
+			if err := st.holdServerScored(id); err != nil {
+				return err
+			}
+			s.Retired = append(s.Retired, RetiredPublication{manifest.RawHash, errServerScored.Error()})
+			return errServerScored
+		} else if e != nil {
 			return e
 		}
 	}

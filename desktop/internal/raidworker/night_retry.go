@@ -20,7 +20,7 @@ type NightFailure struct {
 	DroppedHashes []string  `json:"droppedHashes,omitempty"`
 }
 
-var failureReasons = []error{ErrConfig, ErrProtocol, ErrTransfer, ErrIntegrity, ErrRetry, ErrChanged, ErrMismatch, ErrBudget, ErrPackUnavailable, ErrPipelineNight, ErrPackBuild, ErrPackLimit, ErrMemory, ErrParseBudget, ErrMembership, ErrNightIdentity, ErrTrimDifference, errUploadConflict, errPartsPending, errNotFound}
+var failureReasons = []error{ErrConfig, ErrProtocol, ErrTransfer, ErrIntegrity, ErrRetry, ErrChanged, ErrMismatch, ErrBudget, ErrPackUnavailable, ErrPipelineNight, ErrPackBuild, ErrPackLimit, ErrMemory, ErrParseBudget, ErrMembership, ErrNightIdentity, ErrTrimDifference, errUploadConflict, errPartsPending, errNotFound, errServerScored}
 
 func validFailureReason(reason string) bool {
 	for _, e := range failureReasons {
@@ -103,6 +103,28 @@ func (s *state) failNight(id string, err error, drops []DroppedSource) (NightFai
 	}
 	s.failures[id] = f
 	return f, s.saveFailures()
+}
+
+// serverScoredRecheck is how long a server-scored night is skipped while
+// waiting still offers it: the site's waiting query does not look at who
+// scored a night, and the refused finish changes nothing, so without the hold
+// every run would rebuild and upload the night only to be refused again. The
+// switch can be turned off (the night is the app's again), so the night is
+// checked again once per window, the deterministic refusals' one-day cap.
+const serverScoredRecheck = 24 * time.Hour
+
+// holdServerScored marks night id server_scored in failures.json. It is a
+// settled outcome, not a failure: the waiting loop skips it quietly until the
+// mark expires, and the unseen cleanup drops it once waiting stops offering it.
+func (s *state) holdServerScored(id string) error {
+	f := s.failures[id]
+	f.NightID, f.Reason, f.Field, f.DroppedHashes = id, errServerScored.Error(), "", nil
+	if f.Attempts < 1_000_000 {
+		f.Attempts++
+	}
+	f.NextRetry = time.Now().UTC().Add(serverScoredRecheck)
+	s.failures[id] = f
+	return s.saveFailures()
 }
 
 func (s *state) clearFailure(id string) error {

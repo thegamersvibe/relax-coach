@@ -168,6 +168,16 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 				e = cl.mergePublication(ctx, c, st, entry.NightID, &s, h)
 			}
 		}
+		if e == errServerScored {
+			if resumed {
+				continue // retired, reported and held in mergePublication
+			}
+			if validHash(entry.NightID) {
+				if ce := st.holdServerScored(entry.NightID); ce != nil {
+					return s, ce
+				}
+			}
+		}
 		if e == ErrAuth || e == ErrLocal {
 			return s, e
 		}
@@ -180,7 +190,7 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 				return s, ce
 			}
 		}
-		if e == nil || e == errNotFound || e == ErrMismatch || e == ErrChanged || e == ErrSourceLimit {
+		if e == nil || e == errNotFound || e == ErrMismatch || e == ErrChanged || e == ErrSourceLimit || e == errServerScored {
 			if e != nil {
 				s.Retired = append(s.Retired, RetiredPublication{h, e.Error()})
 			}
@@ -280,6 +290,9 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 				continue
 			}
 			if f, ok := st.failures[id]; ok && time.Now().Before(f.NextRetry) {
+				if f.Reason == errServerScored.Error() {
+					continue // settled: the site scores this night; no job, not deferred
+				}
 				s.Failures = append(s.Failures, f)
 				s.Deferred++
 				if runErr == nil {
@@ -294,6 +307,9 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 			attempted[id] = true
 			jobs++
 			if e = cl.mergeReference(ctx, c, st, id, &s); e != nil {
+				if e == errServerScored {
+					continue // retired, reported and held in mergePublication
+				}
 				if e == ErrSourceLimit {
 					s.SourceLimited++
 					continue

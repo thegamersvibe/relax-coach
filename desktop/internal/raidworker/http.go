@@ -72,6 +72,10 @@ func (c *client) call(ctx context.Context, path string, body any, out any) error
 			if resp.StatusCode == http.StatusConflict {
 				return errUploadConflict
 			}
+		case "server_scored":
+			if resp.StatusCode == http.StatusConflict {
+				return errServerScored
+			}
 		case "source_limit":
 			if resp.StatusCode == http.StatusConflict {
 				return ErrSourceLimit
