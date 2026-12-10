@@ -25,10 +25,11 @@ type publication struct {
 	// publication: the entry retires as worker_version_kept, not merged
 	// (merge.go on the 409, worker.go on reconciliation). Any other answer
 	// keeps the entry pending (forbidden and not_found retire it on
-	// reconciliation as usual). Any non-empty value reads as a collision.
-	// Empty is omitted, so an entry without one is written as main writes
-	// it; older builds ignore the unknown key and read the entry as an
-	// ordinary one.
+	// reconciliation as usual). Only "baseline_match" authorizes that
+	// retirement: any other value (a later build's) keeps the entry pending
+	// on complete, reported as upload_conflict (worker.go). Empty is
+	// omitted, so an entry without one is written as main writes it; older
+	// builds ignore the unknown key and read the entry as an ordinary one.
 	ConflictReason string `json:"conflictReason,omitempty"`
 	// StartUnacked: start was sent for this entry and the site has not
 	// acknowledged it yet. Saved true before start is sent; cleared (saved

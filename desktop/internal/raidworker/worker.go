@@ -167,9 +167,26 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 		// never this intent's publication. It is not merged: the entry
 		// retires as worker_version_kept and the night is held, like the 409
 		// path does when it first meets the baseline.
-		if e == nil && entry.ConflictReason != "" {
+		if e == nil && entry.ConflictReason == collisionBaselineMatch {
 			if re := st.retireKept(&s, h, entry.NightID, errWorkerVersionKept); re != errWorkerVersionKept {
 				return s, re
+			}
+			continue
+		}
+		// Any other reason is one this build does not know (a later
+		// build's): complete authorizes nothing for it. The entry stays
+		// pending, not retired and not merged, and the night is reported as
+		// upload_conflict; waiting does not rebuild it in this run.
+		if e == nil && entry.ConflictReason != "" {
+			if entry.NightID == "" {
+				if runErr == nil {
+					runErr = errUploadConflict
+				}
+				continue
+			}
+			attempted[entry.NightID] = true
+			if ce := recordFailure(entry.NightID, errUploadConflict); ce != nil {
+				return s, ce
 			}
 			continue
 		}
