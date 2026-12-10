@@ -102,8 +102,7 @@ Precedence:
    `site_protocol_invalid`. Do not use test envelope fixtures in production.
 2. Unset (the default): the worker runs the app's own night and pack builder,
    `internal/raid/pipeline.Build`, on the exact trimmed night bytes it is about
-   to publish (no prep report; the rules from `RAID_WORKER_RULES_DIR`, as for
-   scoring). `pack_writer_unavailable` no longer occurs on this path.
+   to publish (no prep report; the run's scoring config, see Scoring config). `pack_writer_unavailable` no longer occurs on this path.
    * The pipeline's night file must equal the worker's own night byte for byte
      (exactly one published night). Otherwise: `pipeline_night_mismatch`.
    * The worker asks the pipeline for format 2 only (`PackFormats: [2]`) with no
@@ -176,6 +175,73 @@ not a dedicated-host latency claim. The test supplied a synthetic transport pack
 not the built-in pipeline pack, which this scale test does not measure. Its measured duration exceeds the former four-minute
 budget, so the default is now fifteen minutes. Production and the VPS are untested.
 
+## Scoring config (`score_config`)
+
+Every night a run scores uses one config: the officers' saved raid rules and
+the hosted foreverlogs baseline, read from the site's worker action
+`score_config` (`POST /api/raid-logs/worker/score/config`, the `raid_logs`
+token), laid over the built-in files in `RAID_WORKER_RULES_DIR`. It is the
+same config the app scores with, so a server night equals the app's night for
+the same bytes. It is used for the night, its pack and every check against
+the night (merge publication now; score jobs later).
+
+* One call per run, made when the first night has its sources. A run that
+  merges nothing makes no call.
+* The reply names the rules document (`revision`, `sha256`, `body`) and the
+  baseline (`version`, `sha256`, `body`), each `null` when none is saved: the
+  same rows `/api/companion/raid-rules` and `/api/companion/baseline` serve.
+  `sha256` is over exactly the body bytes those routes serve; the worker
+  recomputes it. Bodies are at most 256 KiB each (the app's limits).
+* Cache: `<RAID_WORKER_STATE_DIR>/score-config/rules.json` and
+  `baseline.json` (mode 0600, written by rename of a synced temp file) hold the
+  last bodies the site sent. The request names them (`have`); for the same
+  revision/version and sha256 the site answers `unchanged` and nothing is
+  downloaded again. A `null` removes the cached file. A damaged cache file is
+  ignored (the site sends the body again). The directory is only a cache:
+  deleting it costs one download.
+* The rules body goes through the app's hosted overlay from bytes
+  (`cfg.LoadHostedFS` over the rules dir, never the app's cache folder); the
+  baseline is served as `baseline-forever.json` over the rules dir and loaded
+  by the app's loader (`cfg.LoadFS`).
+* A rules document the loader refuses, or whose own revision is not the one
+  the site named: the built-in rules score, as the app does. A baseline the
+  loader refuses, or whose own version is not the one named: role baselines
+  only. Neither is a failure: the night publishes, and the run's summary says
+  so (below).
+* A site without the action (404 or 405, an older deploy): exactly the
+  behaviour before it: `cfg.Load(RAID_WORKER_RULES_DIR)`, the built-in rules
+  and whatever baseline that directory holds (the shipped `rules/raid` has
+  none: role baselines).
+* A site error (401/403: `worker_auth_refused`; 5xx/429: `retry_required`; a
+  malformed reply, a body whose sha256 differs, or `unchanged` for a document
+  the worker does not hold: `site_protocol_invalid`) is not a refusal: the
+  night is not scored with a guess, it is deferred and retried like any other
+  site failure.
+
+The run summary (the one JSON line per run) carries `score_config`:
+
+```json
+"score_config": {"rules": "hosted:7", "baseline": "hosted:2026-01-02.1"}
+```
+
+`rules` is `hosted:<revision>` or `built_in`; `baseline` is
+`hosted:<version>`, `role` (a refused snapshot) or `rules_dir` (the rules
+dir's own, as before). `notes`, only when something fell back, holds fixed
+codes: `score_config_unavailable`, `no_site_rules`, `no_site_baseline`,
+`rules_refused:<revision>`, `baseline_refused:<version>`. The night file says
+the same: its `configVersion` ends in `+rules.<revision>` under hosted rules,
+and parts compared with the hosted baseline say
+`external:forever-logs:<date>`.
+
+Rollback (operator): this change adds no failure reason and no field to
+`pending.json` or `failures.json`; an older binary reads both and ignores the
+`score-config/` directory (remove it if you like; it is only a cache). The
+older binary scores with the built-in rules and the rules dir's baseline
+again. Nights already published under the hosted rules stay published. There
+is no worker-side switch to ignore the site's documents: to score with the
+built-in rules, roll back the binary (or the officers remove their saved
+rules on the site, which the app follows too).
+
 ## Build
 
 From `desktop/`:
@@ -218,7 +284,7 @@ ops; this change does not perform them.
 | `RAID_WORKER_SITE_URL` | Required HTTPS site origin; HTTP is accepted only for literal loopback test addresses. No userinfo, query, or nonroot path. |
 | `RAID_WORKER_TOKEN_FILE` | Required path to a regular, owner-private file containing the `raid_logs` service token and optional trailing newline. Symlinks and group/world permissions are refused. |
 | `RAID_WORKER_STATE_DIR` | Required dedicated private state/scratch directory; created with mode 0700. One process per state directory. |
-| `RAID_WORKER_RULES_DIR` | Matching `rules/raid` directory; required when a merge is offered. |
+| `RAID_WORKER_RULES_DIR` | Matching `rules/raid` directory (the built-in rules the site's saved rules and baseline are laid over, see Scoring config); required when a merge is offered. |
 | `RAID_WORKER_PACK_DIR` | Optional operator override: a trusted pack root used instead of the built-in pipeline pack (see Browse pack). Unset by default: the worker builds the format-2 pack (no extras) itself. The override reads format 1. |
 | `RAID_WORKER_BUDGET` | Overall run budget, Go duration, default `15m`. Large merges can outlast the five-minute cron interval; the state lock excludes overlaps. |
 | `RAID_WORKER_REQUEST_TIMEOUT` | Per-request/per-part timeout, default `55s`. |
