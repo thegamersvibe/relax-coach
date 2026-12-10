@@ -22,6 +22,8 @@ type client struct {
 	configRead bool
 	config     *cfg.Config
 	configErr  error
+	// configID is the run's configIdentity, computed on first use.
+	configID string
 }
 
 func newClient(c Config, token string) *client {
@@ -113,6 +115,10 @@ func (c *client) call(ctx context.Context, path string, body any, out any) error
 			}
 		case "try_again", "not_ready":
 			return ErrRetry
+		case "invalid_action":
+			if resp.StatusCode == http.StatusBadRequest {
+				return errInvalidAction
+			}
 		}
 		return ErrProtocol
 	}
