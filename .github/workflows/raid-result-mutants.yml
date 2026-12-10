@@ -1,19 +1,27 @@
 name: Raid result mutants
 
 # Night-file and raid-result regression mutants (tools/raid_result_mutants.py).
-# Runs only on pull requests that touch a file the tool mutates, or the tool.
-# The paths below must cover every target file in the tool's MUTANTS list;
-# test/test_mutant_anchors.py fails when the tool gains a target outside them.
+# Runs only on pull requests that touch a file the tool mutates, a test or
+# rules file the killing tests depend on, the tool, or this workflow.
+# The paths below must cover every target file in the tool's MUTANTS list, the
+# test files of each package it runs (in the root package, the file defining
+# each named test), rules/raid and its embedded copy, the tool and this file;
+# test/test_mutant_anchors.py fails when one of them falls outside.
 # It is not part of the Required CI aggregate in ci.yml.
 on:
   pull_request:
     branches: [main]
     paths:
+      - '.github/workflows/raid-result-mutants.yml'
       - 'desktop/internal/raid/**'
       - 'desktop/internal/raidworker/engine.go'
+      - 'desktop/internal/raidworker/*_test.go'
+      - 'desktop/raid_*_test.go'
       - 'desktop/raid_opening.go'
       - 'desktop/raid_result.go'
       - 'desktop/raid_result_paths.go'
+      - 'desktop/raidrules/raid_rules/**'
+      - 'rules/raid/**'
       - 'tools/raid_result_mutants.py'
   workflow_dispatch:
 
