@@ -277,6 +277,7 @@ func TestServerScoredStrictReply(t *testing.T) {
 		"duplicate_number_after": {`{"error":"server_scored","error":42}`, ErrProtocol},
 		"duplicate_string_after": {`{"error":"upload_conflict","error":"server_scored"}`, ErrProtocol},
 		"duplicate_same":         {`{"error":"server_scored","error":"server_scored"}`, ErrProtocol},
+		"duplicate_other_code":   {`{"error":"server_scored","error":"sources_changed"}`, ErrProtocol},
 		"folded_key_only":        {`{"Error":"server_scored"}`, ErrProtocol},
 		"folded_key_twin":        {`{"ERROR":"other","error":"server_scored"}`, ErrProtocol},
 		"with_status":            {`{"error":"server_scored","status":"complete"}`, ErrProtocol},
