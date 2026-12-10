@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-func TestPublished190UpdatesToActual195AppOnly(t *testing.T) {
+func TestPublished190UpdatesToActual196AppOnly(t *testing.T) {
 	if Version != "1.9.0" {
 		t.Fatalf("not the published app: %s", Version)
 	}

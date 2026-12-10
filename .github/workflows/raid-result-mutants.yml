@@ -1,0 +1,42 @@
+name: Raid result mutants
+
+# Night-file and raid-result regression mutants (tools/raid_result_mutants.py).
+# Runs only on pull requests that touch a file the tool mutates, or the tool.
+# The paths below must cover every target file in the tool's MUTANTS list;
+# test/test_mutant_anchors.py fails when the tool gains a target outside them.
+# It is not part of the Required CI aggregate in ci.yml.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'desktop/internal/raid/**'
+      - 'desktop/internal/raidworker/engine.go'
+      - 'desktop/raid_opening.go'
+      - 'desktop/raid_result.go'
+      - 'desktop/raid_result_paths.go'
+      - 'tools/raid_result_mutants.py'
+  workflow_dispatch:
+
+# PR code runs only on disposable GitHub-hosted runners, without write access.
+permissions:
+  contents: read
+
+concurrency:
+  group: raid-result-mutants-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  raid-result-mutants:
+    name: Raid result mutants
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: desktop/go.mod
+          cache: false
+      - name: Raid result mutants
+        run: python3 -I -B tools/raid_result_mutants.py
