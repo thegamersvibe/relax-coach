@@ -108,7 +108,9 @@ func TestServerScoredMergeFinishRetires(t *testing.T) {
 	site, srv := newScoredSite(t, f, http.StatusConflict, serverScoredBody(t), f.expected)
 	c := mergeConfig(t, f)
 	c.SiteURL = srv.URL
+	before := time.Now()
 	s, err := Run(context.Background(), c, io.Discard)
+	after := time.Now()
 	if err != nil || s.Merged != 0 || !retiredServerScored(s, f.expected) || len(s.Pending) != 0 || len(s.Failures) != 0 || s.Deferred != 0 {
 		t.Fatalf("run 1: %+v %v", s, err)
 	}
@@ -121,6 +123,10 @@ func TestServerScoredMergeFinishRetires(t *testing.T) {
 	}
 	if hold, ok := st.failures[f.night]; !ok || hold.Reason != "server_scored" || !time.Now().Before(hold.NextRetry) {
 		t.Fatalf("night not held: %+v", st.failures)
+	}
+	// The hold is one day, set during the run (one second of slack).
+	if hold := st.failures[f.night].NextRetry; hold.Before(before.Add(24*time.Hour-time.Second)) || hold.After(after.Add(24*time.Hour+time.Second)) {
+		t.Fatalf("hold until %v; want 24h after the run (%v..%v)", hold, before, after)
 	}
 	finishes, starts, originals := site.counts(f.expected)
 	if finishes != 1 || starts != 1 {
@@ -252,5 +258,127 @@ func TestServerScoredMappedOnlyForFinish(t *testing.T) {
 				t.Fatalf("%s answering 409 server_scored: want %v, got %v", name, ErrProtocol, e)
 			}
 		})
+	}
+}
+
+// Only a reply that decodes strictly to one object with exactly one string
+// error "server_scored" (unique keys, no case-folded twin, no status or
+// rawHash beside it, nothing after it) is finish's server_scored. Any other
+// 409 body is a protocol error.
+func TestServerScoredStrictReply(t *testing.T) {
+	finish := map[string]any{"action": "finish", "rawHash": strings.Repeat("a", 64)}
+	for name, tc := range map[string]struct {
+		body string
+		want error
+	}{
+		"fixture":                {string(serverScoredBody(t)), errServerScored},
+		"compact":                {`{"error":"server_scored"}`, errServerScored},
+		"with_message":           {`{"error":"server_scored","message":"scored by the site"}`, errServerScored},
+		"duplicate_number_after": {`{"error":"server_scored","error":42}`, ErrProtocol},
+		"duplicate_string_after": {`{"error":"upload_conflict","error":"server_scored"}`, ErrProtocol},
+		"duplicate_same":         {`{"error":"server_scored","error":"server_scored"}`, ErrProtocol},
+		"folded_key_only":        {`{"Error":"server_scored"}`, ErrProtocol},
+		"folded_key_twin":        {`{"ERROR":"other","error":"server_scored"}`, ErrProtocol},
+		"with_status":            {`{"error":"server_scored","status":"complete"}`, ErrProtocol},
+		"with_raw_hash":          {`{"error":"server_scored","rawHash":"` + strings.Repeat("a", 64) + `"}`, ErrProtocol},
+		"wrong_type":             {`{"error":["server_scored"]}`, ErrProtocol},
+		"trailing_object":        {`{"error":"server_scored"}{"error":"server_scored"}`, ErrProtocol},
+		"trailing_text":          {`{"error":"server_scored"} x`, ErrProtocol},
+		"truncated":              {`{"error":"server_scored"`, ErrProtocol},
+		"not_object":             {`"server_scored"`, ErrProtocol},
+		"empty":                  {``, ErrProtocol},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusConflict)
+				_, _ = io.WriteString(w, tc.body)
+			}))
+			defer srv.Close()
+			c := newClient(Config{SiteURL: srv.URL, RequestTimeout: 5 * time.Second}, "test-token")
+			if e := c.call(context.Background(), "upload", finish, nil); e != tc.want {
+				t.Fatalf("finish 409 %s: want %v, got %v", tc.body, tc.want, e)
+			}
+		})
+	}
+}
+
+// A malformed 409 finish reply (the review's duplicate-key probe) retires
+// nothing: the journal entry is kept, the night is not held and the finish is
+// not counted as server_scored.
+func TestServerScoredMalformedFinishKeepsJournal(t *testing.T) {
+	f := newFakeSite(t, syntheticLog(t, true, false), syntheticLog(t, false, false))
+	hash := strings.Repeat("a", 64)
+	site, srv := newScoredSite(t, f, http.StatusConflict, []byte(`{"error":"server_scored","error":42}`), hash)
+	c := mergeConfig(t, f)
+	c.SiteURL = srv.URL
+	st, err := openState(c.StateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.pending[hash] = publication{NightID: f.night}
+	if err = st.save(); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Run(context.Background(), c, io.Discard)
+	if err == nil || len(s.Retired) != 0 || len(s.Pending) != 1 || s.Pending[0].RawHash != hash {
+		t.Fatalf("%+v %v", s, err)
+	}
+	st, err = openState(c.StateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, kept := st.pending[hash]; !kept {
+		t.Fatalf("malformed server_scored retired the entry: %+v", st.pending)
+	}
+	if hold, held := st.failures[f.night]; held && hold.Reason == "server_scored" {
+		t.Fatalf("malformed server_scored held the night: %+v", hold)
+	}
+	if finishes, _, _ := site.counts(hash); finishes != 1 {
+		t.Fatalf("finishes=%d", finishes)
+	}
+}
+
+// A pre-r1 hash-only journal entry ("true", no night ID) whose finish gets
+// server_scored is retired once. When waiting still offers its night in the
+// same run and the rebuild yields the same raw hash, finish is not sent again
+// (nor start): the night is held instead, and the next run sends nothing.
+func TestServerScoredLegacyEntryFinishedOnce(t *testing.T) {
+	f := newFakeSite(t, syntheticLog(t, true, false), syntheticLog(t, false, false))
+	site, srv := newScoredSite(t, f, http.StatusConflict, serverScoredBody(t), f.expected)
+	c := mergeConfig(t, f)
+	c.SiteURL = srv.URL
+	if _, err := openState(c.StateDir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(c.StateDir, "pending.json"), []byte(`{"`+f.expected+`":true}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	st, err := openState(c.StateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if entry, ok := st.pending[f.expected]; !ok || entry.NightID != "" {
+		t.Fatalf("legacy entry not read: %+v", st.pending)
+	}
+	s, err := Run(context.Background(), c, io.Discard)
+	if err != nil || s.Merged != 0 || !retiredServerScored(s, f.expected) || len(s.Pending) != 0 || len(s.Failures) != 0 || s.Deferred != 0 {
+		t.Fatalf("run 1: %+v %v", s, err)
+	}
+	if finishes, starts, _ := site.counts(f.expected); finishes != 1 || starts != 0 {
+		t.Fatalf("run 1: finishes=%d starts=%d for one hash", finishes, starts)
+	}
+	st, err = openState(c.StateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(st.pending) != 0 || st.failures[f.night].Reason != "server_scored" {
+		t.Fatalf("run 1: pending=%+v failures=%+v", st.pending, st.failures)
+	}
+	s, err = Run(context.Background(), c, io.Discard)
+	if err != nil || len(s.Retired) != 0 || len(s.Pending) != 0 || s.Deferred != 0 {
+		t.Fatalf("run 2: %+v %v", s, err)
+	}
+	if finishes, starts, _ := site.counts(f.expected); finishes != 1 || starts != 0 {
+		t.Fatalf("run 2: finishes=%d starts=%d", finishes, starts)
 	}
 }
