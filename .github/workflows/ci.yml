@@ -127,8 +127,6 @@ jobs:
           python3 -I -B tools/raidtest.py --mutants cfgembed
       - name: Relax Raid fights mutants
         run: python3 -I -B tools/raidtest.py --mutants fights
-      - name: Relax Raid scoring mutants
-        run: python3 -I -B tools/raidtest.py --mutants score
       - name: Relax Raid log discovery glue
         run: |
           go -C desktop test -count=1 -run '^TestRaidLog' .
@@ -140,6 +138,24 @@ jobs:
           NATIVE_HTML_OUT: ${{ runner.temp }}/relax-coach-native.html
           FARM_HTML_OUT: ${{ runner.temp }}/relax-coach-farm.html
         run: node --test desktop/*_ui_test.cjs
+
+  # The scoring mutants run 4-6.5 min on their own. Inside desktop-go they pushed a
+  # slow runner past its 45 min limit, so they get their own runner and timeout;
+  # Required CI still needs them.
+  raid-scoring-mutants:
+    name: Relax Raid scoring mutants
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: desktop/go.mod
+          cache: false
+      - name: Relax Raid scoring mutants
+        run: python3 -I -B tools/raidtest.py --mutants score
 
   bundle-contract:
     name: Bundle contract and Windows cross-build
@@ -183,7 +199,7 @@ jobs:
     # Keep this check name stable: the main ruleset requires its GitHub Actions result.
     name: Required CI
     if: ${{ always() }}
-    needs: [coach-lua, desktop-go, bundle-contract]
+    needs: [coach-lua, desktop-go, raid-scoring-mutants, bundle-contract]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

@@ -3,7 +3,7 @@ import json
 import os
 import sys
 
-EXPECTED = {"coach-lua", "desktop-go", "bundle-contract"}
+EXPECTED = {"coach-lua", "desktop-go", "raid-scoring-mutants", "bundle-contract"}
 
 
 def main():
