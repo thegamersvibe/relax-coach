@@ -354,8 +354,11 @@ func decodeConfigDoc(raw json.RawMessage, rules bool, cached *configDoc) (*confi
 		}
 		return cached, nil
 	}
+	// The body must be a JSON string: encoding/json leaves body untouched on
+	// null, which would read as the empty document. null is valid only for a
+	// whole document (nothing saved), never for its body.
 	var body string
-	if m["body"] == nil || json.Unmarshal(m["body"], &body) != nil {
+	if len(m["body"]) == 0 || m["body"][0] != '"' || json.Unmarshal(m["body"], &body) != nil {
 		return nil, ErrProtocol
 	}
 	limit := upload.BaselineMaxBytes

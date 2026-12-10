@@ -232,8 +232,10 @@ score jobs later).
   and whatever baseline that directory holds (the shipped `rules/raid` has
   none: role baselines).
 * A site error (401/403: `worker_auth_refused`; 5xx/429: `retry_required`; a
-  malformed reply, a body whose sha256 differs, or `unchanged` for a document
-  the worker does not hold: `site_protocol_invalid`) is not a refusal: the
+  malformed reply (a `body` that is not a JSON string, `null` included: `null`
+  is valid only for a whole document), a body whose sha256 differs, or
+  `unchanged` for a document the worker does not hold:
+  `site_protocol_invalid`) is not a refusal: the
   night is not scored with a guess, it is deferred and retried like any other
   site failure.
 
