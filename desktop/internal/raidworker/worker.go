@@ -171,7 +171,7 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 			f, failed := st.failures[entry.NightID]
 			// Allow the first reconciliation to recover a lost start reply.
 			// Repeated failed rebuilds honor backoff and yield the job slot.
-			if failed && entry.Runs > 1 && time.Now().Before(f.NextRetry) {
+			if failed && entry.Runs > 1 && f.coolingDown(time.Now()) {
 				s.Failures = append(s.Failures, f)
 				attempted[entry.NightID] = true
 				if runErr == nil {
@@ -201,7 +201,7 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 				return s, ce
 			}
 		}
-		if e == nil || e == errNotFound || e == ErrMismatch || e == ErrChanged || e == ErrSourceLimit || e == errPublicationStale {
+		if e == nil || e == errNotFound || e == errFinishForbidden || e == ErrMismatch || e == ErrChanged || e == ErrSourceLimit || e == errPublicationStale {
 			if e != nil {
 				s.Retired = append(s.Retired, RetiredPublication{h, e.Error()})
 			}
@@ -300,7 +300,7 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 			if attempted[id] {
 				continue
 			}
-			if f, ok := st.failures[id]; ok && time.Now().Before(f.NextRetry) {
+			if f, ok := st.failures[id]; ok && f.coolingDown(time.Now()) {
 				if f.Reason == errAppVersionKept.Error() {
 					continue // settled: the app's version stays; no job, not deferred
 				}

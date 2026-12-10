@@ -53,6 +53,19 @@ func (c *client) call(ctx context.Context, path string, body any, out any) error
 		return ErrTransfer
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == 403 && isFinish(path, body) {
+		// Only the RPC's own refusal, error exactly "forbidden" (the row is
+		// another worker token's), concerns the publication. Any other 403 on
+		// this route (wrong_scope, an empty or malformed body) refuses the
+		// token itself and stops the run below.
+		b, e := io.ReadAll(io.LimitReader(resp.Body, maxControlReplyBytes+1))
+		if e == nil && int64(len(b)) <= maxControlReplyBytes {
+			if code, ok := errorCode(b); ok && code == "forbidden" {
+				return errFinishForbidden
+			}
+		}
+		return ErrAuth
+	}
 	if resp.StatusCode == 401 || resp.StatusCode == 403 {
 		return ErrAuth
 	}
@@ -114,17 +127,18 @@ func (c *client) call(ctx context.Context, path string, body any, out any) error
 	return nil
 }
 
-// errorCode reads an error reply's code. A JSON object must have unique keys
-// and, when it has an error, a string one: encoding/json would take the last
-// duplicate (or keep an earlier string past a later number), and finish's
-// not_found decides a publication (merge.go). Such a reply is not ok. A body
-// that is not a JSON object (a proxy's page) names no code.
+// errorCode reads an error reply's code. A JSON object must have unique keys,
+// no reserved key in another case (foldedReplyKey) and, when it has an error,
+// a string one: encoding/json would take the last duplicate (or keep an
+// earlier string past a later number), and finish's not_found decides a
+// publication (merge.go). Such a reply is not ok. A body that is not a JSON
+// object (a proxy's page) names no code.
 func errorCode(b []byte) (string, bool) {
 	var fields map[string]json.RawMessage
 	if json.Unmarshal(b, &fields) != nil || fields == nil {
 		return "", true
 	}
-	if strictObject(b, &fields) != nil {
+	if strictObject(b, &fields) != nil || foldedReplyKey(fields) {
 		return "", false
 	}
 	raw, has := fields["error"]
@@ -152,4 +166,30 @@ func (c *client) download(ctx context.Context, d Download) (io.ReadCloser, error
 		return nil, ErrTransfer
 	}
 	return resp.Body, nil
+}
+
+// replyKeys are the keys a deciding reply (finish's complete, an error code)
+// is read by.
+var replyKeys = [...]string{"status", "rawHash", "error"}
+
+// foldedReplyKey reports whether fields names a reply key in another case
+// ("Status", "ERROR", "rawhash"), beside the exact key or instead of it. Such a
+// key is a second spelling a case-insensitive reader would take, so the reply
+// is ambiguous and decides nothing.
+func foldedReplyKey(fields map[string]json.RawMessage) bool {
+	for key := range fields {
+		for _, reserved := range replyKeys {
+			if key != reserved && strings.EqualFold(key, reserved) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// isFinish reports an upload finish control call, the one call whose 403
+// names a row owned by another worker token rather than refused credentials.
+func isFinish(path string, body any) bool {
+	m, ok := body.(map[string]any)
+	return ok && path == "upload" && m["action"] == "finish"
 }

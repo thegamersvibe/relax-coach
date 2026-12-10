@@ -94,14 +94,27 @@ later run proves it (`overdue` after three runs). Any other finish error is the
 night's failure, with the entry kept unless that error retires it. Other
 conflicts remain failures. None of this rewrites existing provenance.
 
-`not_found` (the site holds no worker row for the hash) means the complete
-verified original with these bytes is another uploader's, in practice the
-app's upload of the night, and the site keeps it. The app's version of the
+`not_found` (the site holds no worker row for the hash) with a matching
+original of role `input` means that original is an uploader's own log, in
+practice the app's upload of the night, and the site keeps it. With any other
+matching role (a `baseline`, the worker's earlier merged output, possibly
+written by another worker token before a rotation) the worker does not ask
+`finish` at all: it is no app version, and its row may be another token's.
+Like `parts_pending`, the entry stays pending and the night fails with
+`upload_conflict` under backoff. A 403 from `finish` whose error is exactly
+`forbidden` (the site keeps that row for another worker token) concerns that
+publication only and never stops the run: on this path the night is `upload_conflict`; on a pending entry's
+reconciliation the entry retires as `publication_forbidden` and the night comes
+back through `waiting`. Every other 401/403, on `finish` too (`wrong_scope`, an
+empty or malformed body), is still `worker_auth_refused` and stops the run
+before any journal entry is touched. The app's version of the
 night stays: the worker retires the journal entry in that same run with the
 terminal reason `app_version_kept`. It is reported in the run summary's
 `retired` (hash and reason), removed from `pending.json` before the run ends,
 never counted merged, never retried as a failure, and it does not make the run
-nonzero. The worker has no site action that reports run outcomes, so the run
+nonzero. `retired` cannot name the pack revision the site published for the
+kept version: the site's sources reply carries no pack revision, so the worker
+does not know it (a site follow-up). The worker has no site action that reports run outcomes, so the run
 summary is the record. Rescoring that night under the current rules is the
 score-job path's work (the site's score jobs), not this upload journal's.
 `publication_stale` (a separate worker change) and the upload `restart` action
@@ -127,9 +140,13 @@ comes back through `waiting` and settles as `app_version_kept` on that rebuild.
 
 A reply that decides any of this must be unambiguous. A site error reply that
 is a JSON object must have unique keys and a string `error`, and finish's
-`complete` reply is read with unique, exactly named keys. Anything else
-(duplicate or case-folded keys, `"error": 5`, `"error": null`) is
-`site_protocol_invalid`, never `complete` or `not_found`. This strict refusal
+`complete` reply is read with unique, exactly named keys and has no `error`
+key. Neither may name `status`, `rawHash` or `error` in another case
+(`Status`, `ERROR`), whether beside the exact key or instead of it. Anything
+else (duplicate or case-folded keys, an `error` next to `"status":
+"complete"`, `"error": 5`, `"error": null`) is `site_protocol_invalid`, never
+`complete` or `not_found`, and on the 409 path the entry stays pending.
+Unrelated extra fields on `complete` are ignored. This strict refusal
 applies to 2xx and 4xx replies only: a 5xx or 429 is `retry_required` whatever
 its body says or however long it is (its body is not read). A 2xx/4xx body
 that is not a JSON object (a proxy's error page) names no error and keeps its
@@ -743,7 +760,9 @@ It cannot predict actual queue contents.
   (`pipeline_night_mismatch`, `pack_build_failed`, `pack_limit_exceeded`: the same
   source bytes give the same result), **one hour for every other reason**
   (including equivalence differences). Cooling nights spend no job slots; the
-  summary repeats their failure/deadline. An `app_version_kept` mark is no
+  summary repeats their failure/deadline. No reason waits more than a day, so a
+  saved `nextRetry` more than two days ahead (a hand-edited file, a clock set
+  back) counts as due now: the night is rebuilt and marked again. An `app_version_kept` mark is no
   failure: its night is skipped quietly for one day, not deferred and not
   repeated in the summary (above). Successful publication, including an
   exact-byte no-op, clears the failure. After a complete successful waiting-page

@@ -35,6 +35,12 @@ var errInvalidAction = errors.New("invalid_action")
 // journaled when the site cannot restart it (no S-C.2).
 var errPublicationStale = errors.New("publication_stale")
 
+// errFinishForbidden is a 403 from upload finish: the site keeps that row for
+// another worker token (for example one written before a token rotation). It
+// concerns that one publication, never the run's credentials, so it does not
+// stop the run the way worker_auth_refused does.
+var errFinishForbidden = errors.New("publication_forbidden")
+
 // errAppVersionKept settles a publication whose rebuilt night bytes equal a
 // complete verified original that has no worker row (an app upload): start
 // answered 409 and finish not_found. The app's version of the night stays; it
