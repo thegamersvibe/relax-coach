@@ -50,7 +50,8 @@ var (
 	errNightInvalid      = errors.New("night_invalid")
 	errScoreIdentity     = errors.New("night_identity")
 	errNoSources         = errors.New("no_sources")
-	// errRouteMissing is a 405 from a score route: the site lacks it.
+	// errRouteMissing is a 405, or a 404 without the contract's
+	// {"error":"not_found"} body, from a score route: the site lacks it.
 	errRouteMissing = errors.New("score_route_missing")
 	// errLeaseShort is a lease too short to use when it arrives.
 	errLeaseShort = errors.New("lease_too_short")
@@ -567,8 +568,9 @@ func (c *client) scorePrep(ctx context.Context, reference string, src scoreSourc
 // shadowJob keeps the night, its pack and the field diff against the stored
 // night under <state>/shadow/<nightId>/ and settles the job done (with the
 // note no_published_night when the site has no stored night). It never calls
-// a publishing route. A site without score/night (404/405, S-C.1 not live)
-// answers errStoredUnavailable, which stops the score step unsettled.
+// a publishing route. A site without score/night (405, or 404 without the
+// contract's body: S-C.1 not live) answers errStoredUnavailable, which stops
+// the score step unsettled; 404 not_found (the job is gone) drops the job.
 func (c *client) shadowJob(ctx context.Context, st *state, j *ScoreJob, src scoreSource, withPrep bool, pack Pack, night []byte) (string, error) {
 	dir := filepath.Join(st.dir, "shadow", j.NightID)
 	if os.RemoveAll(dir) != nil || os.MkdirAll(filepath.Join(dir, "pack"), 0700) != nil {
@@ -595,8 +597,10 @@ func (c *client) shadowJob(ctx context.Context, st *state, j *ScoreJob, src scor
 	var note string
 	cause := c.scoreCall(ctx, j, "night", map[string]any{"jobId": j.JobID, "attempt": j.Attempt}, &stored, scoreNightMaxBytes)
 	switch {
-	case cause == errNotFound || cause == errRouteMissing:
+	case cause == errRouteMissing:
 		return "", errStoredUnavailable // no S-C.1 route: run-level
+	case cause == errNotFound:
+		return "", errNotFound // the job is gone: drop it, go on
 	case cause == errNightTooLarge:
 		report.Stored = "too_large"
 	case cause != nil:
@@ -889,7 +893,12 @@ func (c *client) scoreRequest(ctx context.Context, route string, body, out any, 
 		}
 		return ErrAuth
 	case 404:
-		return errNotFound
+		// The contract's job-gone refusal carries {"error":"not_found"};
+		// any other 404 (a framework page, no body) is a missing route.
+		if v.Error == "not_found" {
+			return errNotFound
+		}
+		return errRouteMissing
 	case 405:
 		return errRouteMissing
 	case 409:

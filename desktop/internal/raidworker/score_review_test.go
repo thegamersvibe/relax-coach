@@ -265,3 +265,38 @@ func TestScoreReleaseMatchesContractFixtures(t *testing.T) {
 		t.Fatal("the lease was not dropped locally before release")
 	}
 }
+
+// should-fix 2: score/night's 404 is told apart by its body. The contract's
+// 404 {"error":"not_found"} means the job is gone: that job is dropped (no
+// settle, no release) and the next one is scored. A 404 without that body
+// (a framework page, or none) or a 405 is a missing route: the score step
+// stops (stored_night_unavailable).
+func TestScoreNightJobGoneVersusRouteMissing(t *testing.T) {
+	f, z := shadowSite(t, 2)
+	z.releaseSupported = true
+	z.nightGone = z.jobs[0].id
+	s, e := Run(context.Background(), scoreConfig(t, f, ScoreShadow), io.Discard)
+	if e != nil {
+		t.Fatalf("job gone: run error %v", e)
+	}
+	if z.calls["release"] != 0 || len(z.results) != 1 || z.results[0]["jobId"] != z.jobs[1].id || z.results[0]["outcome"] != "done" || z.jobs[1].status != "done" {
+		t.Fatalf("job gone: calls %v results %v", z.calls, z.results)
+	}
+	if len(s.Score.Jobs) != 2 || s.Score.Jobs[0].Outcome != "left" || s.Score.Done != 1 || s.Score.Failed != 0 {
+		t.Fatalf("job gone: summary %+v", s.Score)
+	}
+	for _, c := range []struct {
+		status int
+		body   string
+	}{{404, ""}, {404, "<!DOCTYPE html><title>404: This page could not be found.</title>"}, {404, `{"error":"unknown"}`}, {405, ""}} {
+		f, z := shadowSite(t, 2)
+		z.nightStatus, z.nightBody = c.status, []byte(c.body)
+		s, e := Run(context.Background(), scoreConfig(t, f, ScoreShadow), io.Discard)
+		if e != ErrProtocol || z.calls["jobs"] != 1 || len(z.results) != 0 || z.jobs[1].attempts != 0 {
+			t.Fatalf("%d %q: run %v calls %v results %v", c.status, c.body, e, z.calls, z.results)
+		}
+		if len(s.Score.Jobs) != 1 || s.Score.Jobs[0].Code != "stored_night_unavailable" {
+			t.Fatalf("%d %q: summary %+v", c.status, c.body, s.Score)
+		}
+	}
+}

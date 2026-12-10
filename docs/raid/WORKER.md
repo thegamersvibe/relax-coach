@@ -383,7 +383,8 @@ no new code list.
 These are not settled, and the lease runs out instead:
 - a lost lease;
 - `superseded` (the site settled the job);
-- a gone job (`404`);
+- a gone job (`404` with the contract's `{"error":"not_found"}` body): that
+  job is dropped and the next one is leased;
 - a transient `try_again` or transfer error;
 - `publish_disabled` at `score/finish` (after uploads).
 
@@ -392,7 +393,8 @@ step stops for the run at the first one: the job is not settled and no other
 job is leased. Its lease is released if the job has not started (or, on a
 site without `score/release`, runs out); a started job's lease runs out
 (an attempt). At most the one lease is spent per run.
-- `score/night` answers 404 or 405 (S-C.1 is not live): summary code
+- `score/night` answers 405, or a 404 without the contract's
+  `{"error":"not_found"}` body (S-C.1 is not live): summary code
   `stored_night_unavailable`, run exit `site_protocol_invalid`. **Shadow must
   not run before S-C.1 is live**; set the mode only after it is.
 - `403 publish_disabled` at `score/publish` (the site's kill switch, not an

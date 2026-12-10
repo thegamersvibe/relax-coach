@@ -52,9 +52,13 @@ type fakeScore struct {
 	// 404, a site without it.
 	releaseSupported bool
 	releases         int
-	// nightStatus, when set, answers score/night with that status (404/405:
-	// no S-C.1 route).
+	// nightStatus, when set, answers score/night with that status and
+	// nightBody (404/405 without the contract's body: no S-C.1 route).
 	nightStatus int
+	nightBody   []byte
+	// nightGone answers score/night for that job 404 {"error":"not_found"}
+	// (the contract's job-gone refusal).
+	nightGone string
 	// sourceLimit answers score/source 409 source_limit.
 	sourceLimit bool
 	// preps are prep excerpts issued per source index (prep is source 0's).
@@ -221,8 +225,13 @@ func (f *fakeSite) serveScore(w http.ResponseWriter, r *http.Request) {
 		}
 		json.NewEncoder(w).Encode(map[string]any{"job": map[string]any{"jobId": j.id, "nightId": j.night, "rawHash": j.raw, "reason": "upload", "rulesRevision": nil, "attempt": j.attempts, "leaseUntil": j.leaseUntil.Format(time.RFC3339Nano)}, "sources": sources, "sourceSnapshot": sum([]byte("snapshot")), "expiresIn": 60})
 	case "night":
+		if z.nightGone == j.id {
+			scoreError(w, 404, "not_found")
+			return
+		}
 		if z.nightStatus != 0 {
 			w.WriteHeader(z.nightStatus)
+			_, _ = w.Write(z.nightBody)
 			return
 		}
 		if z.stored == nil {
