@@ -57,9 +57,10 @@ const rc = Object.freeze({
 });
 // Guild-upload replies carry their own sequence; a slow read cannot undo an opt-out.
 let uploadSnapshot = null, uploadSaving = false, uploadActionBusy = false, uploadReading = false, uploadNoticeAsked = false;
+const olderUpload = s => uploadSnapshot && typeof s.Seq === 'number' && s.Seq < uploadSnapshot.Seq;
 function displayUpload(s) {
   if (!s || typeof s.Enabled !== 'boolean') return;
-  if (uploadSnapshot && typeof s.Seq === 'number' && s.Seq < uploadSnapshot.Seq) return;
+  if (olderUpload(s)) return;
   uploadSnapshot = s;
   if (!uploadSaving) $('raid-upload-enabled').checked = s.Enabled;
   $('raid-upload-enabled').disabled = uploadSaving;
@@ -112,7 +113,8 @@ $('raid-upload-retry').addEventListener('click',()=>{
  uploadResult('');
  uploadAction(async()=>{
   const s=await rc.retryRaidUpload();
-  if (s && s.Pending===0) uploadResult('Nothing is queued to retry. A combat log is queued only after it is scored on the Raids tab.');
+  // Only a reply at least as new as the shown status may say the queue is empty.
+  if (s && s.Pending===0 && !olderUpload(s)) uploadResult('Nothing is queued to retry. A combat log is queued only after it is scored on the Raids tab.');
   return s;
  });
 });
