@@ -132,8 +132,9 @@ def _item(text):
 def workflow_jobs(text):
     """(job ids, required-ci needs) from a workflow, stdlib only. A job header
     may carry a trailing comment; needs may be a flow list or a block list.
-    Anything else at job-header level, or a missing or repeated needs, is
-    refused rather than guessed."""
+    Anything else at job-header level, an indent of 1 or 3, a block scalar on
+    a job key, a needs item that is empty, continued or deeper, or a missing
+    or repeated needs, is refused rather than guessed."""
     lines = [l for l in text.splitlines() if l.strip() and not l.strip().startswith("#")]
     if "jobs:" not in lines:
         raise ValueError("no top-level jobs")
@@ -142,6 +143,12 @@ def workflow_jobs(text):
     jobs, current, needs = {}, None, {}
     for i, line in enumerate(body):
         indent = len(line) - len(line.lstrip(" "))
+        if indent in (1, 3):
+            # a job's direct keys must sit at exactly 4 spaces
+            raise ValueError("odd indent in jobs: %r" % line)
+        if indent == 4 and re.search(r":\s*[|>][-+0-9]*\s*(#.*)?$", line):
+            # its content could read as job keys
+            raise ValueError("block scalar on a job key: %r" % line)
         if indent == 2:
             m = re.fullmatch(r"  ([A-Za-z0-9_-]+):\s*(#.*)?", line)
             if not m:
@@ -157,8 +164,11 @@ def workflow_jobs(text):
             elif value == "":
                 items = []
                 for nxt in body[i + 1:]:
-                    if not nxt.startswith("      - "):
+                    if len(nxt) - len(nxt.lstrip(" ")) <= 4:
                         break
+                    if not re.match(r"      - \S", nxt):
+                        # an empty item, a continuation or a deeper item
+                        raise ValueError("unreadable needs item: %r" % nxt)
                     items.append(_item(nxt.strip()[2:]))
                 if not items:
                     raise ValueError("empty block needs in %s" % current)
