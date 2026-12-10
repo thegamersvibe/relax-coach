@@ -221,6 +221,41 @@ func TestFlaggedConflictEntryRetiresAsAppVersionKept(t *testing.T) {
 	}
 }
 
+// PR #144 review r3, point 2: only the app's own upload is the app's version.
+// The site lists an app (non-worker) upload as role "input" and the worker's
+// earlier merged output as "baseline". A verified baseline holding the exact
+// output bytes, with finish answering not_found, is no app version to keep:
+// the entry stays pending and the night fails with upload_conflict, as with
+// parts_pending. Nothing is retired or marked app_version_kept.
+func TestExactBytesConflictBaselineMatchStaysPending(t *testing.T) {
+	x := newExactConflictSite(t, nil) // finish: the fake site's 404 not_found
+	f := x.f
+	f.sources[0].Role = "baseline"
+	f.sources[0].Coverage = []string{sum([]byte("old root one")), sum([]byte("old root two"))}
+	c := mergeConfig(t, f)
+	c.SiteURL = x.srv.URL
+	s, err := Run(context.Background(), c, io.Discard)
+	st, stateErr := openState(c.StateDir)
+	if stateErr != nil {
+		t.Fatal(stateErr)
+	}
+	if x.conflicts != 1 || x.finishRequests != 1 {
+		t.Fatalf("fixture: the baseline match must meet the conflict and ask finish once: conflicts=%d finish=%d err=%v %+v", x.conflicts, x.finishRequests, err, s)
+	}
+	if err == nil || s.Merged != 0 || len(s.Retired) != 0 || len(st.pending) != 1 {
+		t.Fatalf("a baseline match settled the night: %+v err=%v pending=%v", s, err, st.pending)
+	}
+	if _, ok := st.pending[x.original.RawHash]; !ok {
+		t.Fatalf("the entry for the matched hash is gone: %v", st.pending)
+	}
+	if !failedWith(s, f.night, errUploadConflict) || st.failures[f.night].Reason != errUploadConflict.Error() {
+		t.Fatalf("want %v, got failures=%+v marker=%+v", errUploadConflict, s.Failures, st.failures[f.night])
+	}
+	if f.starts != 0 || f.puts != 0 || f.finishes != 0 {
+		t.Fatal("collision changed the site")
+	}
+}
+
 // Control: after the 409, finish answers complete for this hash (the worker's
 // own row finished), which is the one proof that settles the night.
 func TestExactBytesConflictFinishCompleteSettles(t *testing.T) {
