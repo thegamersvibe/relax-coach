@@ -90,6 +90,15 @@ func pipelinePack(ctx context.Context, conf Config, rules cfg.Config, work, outp
 		}
 		return Pack{}, ErrPackBuild
 	}
+	// guardedFile covers only the reads. Fight replay and pack encoding run
+	// after the last one, so the run budget and memory ceiling are checked
+	// again before the build counts: an exhausted run stages nothing.
+	if ctx.Err() != nil {
+		return Pack{}, ErrBudget
+	}
+	if e = m.check(0); e != nil {
+		return Pack{}, e
+	}
 	var published []pipeline.Night
 	for _, n := range nights {
 		if n.Status == pipeline.StatusPublished {
