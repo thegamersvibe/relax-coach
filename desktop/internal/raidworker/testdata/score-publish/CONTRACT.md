@@ -43,6 +43,10 @@ no existing fixture's bytes changed).
    sends real pack ids); the app copy of the two fixtures needs the same edit.
 8. **`score_finish` repeats**: a repeat for an attempt that already finished answers the same 200 even after
    the switch was turned off or the lease ended (the job is `done`, so the fence cannot pass any more).
+9. **`publish_disabled` is not settled**: the refusal table said the worker settles `failed publish_disabled`,
+   while Admission says the job is not settled. Admission holds: the worker sends no `score/result`, leases no
+   more jobs this run, and the job's lease runs out (it was started, so it is not released). `publish_disabled`
+   is no longer in the list of codes the worker sends.
 
 Four worker operations plus one app-route refusal:
 
@@ -209,7 +213,7 @@ job itself with `score/result` `failed` and that code.
 | Status | Body | Operations | Worker reaction | Fixture |
 |---|---|---|---|---|
 | 400 | `invalid_control` | all | protocol error, settle `failed site_protocol_invalid` | `response-400-invalid-control.json` |
-| 403 | `publish_disabled` | publish, finish | settle `failed publish_disabled`; lease no more jobs this run | `response-403-publish-disabled.json` |
+| 403 | `publish_disabled` | publish, finish | no settle (see Admission); lease no more jobs this run; the started job's lease runs out | `response-403-publish-disabled.json` |
 | 404 | `not_found` | all | job gone; no settle | `response-404-not-found.json` |
 | 409 | `lease_lost` | all except restart | publish nothing more, no settle (the lease expires and 0035 re-queues it) | `response-409-lease-lost.json` |
 | 409 | `stale_attempt` | all except restart | same as `lease_lost` | `response-409-stale-attempt.json` |
@@ -251,7 +255,7 @@ worker A3 sends, for the officer status line and the alert cron:
 `pipeline_night_mismatch`, `pack_build_failed`, `pack_limit_exceeded`, `memory_ceiling_exceeded`,
 `engine_input_budget_exceeded`, `night_identity`, `no_published_night`, `night_too_large`,
 `raw_hash_mismatch`, `sources_changed`, `no_sources`, `source_limit`, `part_integrity_failed`,
-`transfer_incomplete`, `site_protocol_invalid`, `publish_disabled`, `upload_conflict`,
+`transfer_incomplete`, `site_protocol_invalid`, `upload_conflict`,
 `night_invalid`, `retry_required`, `stored_night_unavailable`.
 
 ## S-C.2: upload action `restart` (D1)
