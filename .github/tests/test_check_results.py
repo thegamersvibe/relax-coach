@@ -119,6 +119,29 @@ class WorkflowJobsReaderTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     workflow_jobs(text)
 
+    def test_line_breaks_are_newlines_only(self):
+        # review #150 note: str.splitlines() also breaks at U+2028 and
+        # similar characters, which a workflow can carry as content. In the
+        # real workflow, a U+2028 in the Required CI step's name then hid a
+        # job appended after it. The reader must see that job or refuse.
+        name = "Reject failed, cancelled, skipped or absent upstream jobs"
+        real = WORKFLOW.read_text(encoding="utf-8")
+        self.assertIn(name, real)
+        extra = "\n  report-check:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n"
+        self.assertIn("report-check", workflow_jobs(real.rstrip("\n") + extra)[0])
+        for char in ("\u2028", "\u2029", "\x85", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\r"):
+            with self.subTest(char=repr(char)):
+                probe = real.replace(name, name.replace(" upstream", char + "upstream")).rstrip("\n") + extra
+                try:
+                    job_ids, _ = workflow_jobs(probe)
+                except ValueError:
+                    continue
+                self.assertIn("report-check", job_ids)
+
+    def test_crlf_reads_like_lf(self):
+        text = "jobs:\n  a:\n    runs-on: x\n  required-ci:\n    needs:\n      - a\n"
+        self.assertEqual(workflow_jobs(text.replace("\n", "\r\n")), workflow_jobs(text))
+
 
 def _item(text):
     text = re.sub(r"\s+#.*$", "", text).strip()
