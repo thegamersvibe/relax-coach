@@ -51,6 +51,10 @@ func raidPipelineGoldenRecord(pages []raidPageModel) []raidPipelineGoldenNight {
 	return out
 }
 
+// raidPipelineGoldenVersion is the fixed engine label the golden is recorded
+// under; it is not a release version.
+const raidPipelineGoldenVersion = "0.0.0-golden"
+
 // TestRaidPipelineGoldenSyntheticNight is the permanent differential test of
 // the night/pack builder's move into internal/raid/pipeline: the app's own
 // read (embedded rules, release pack extras, packs on) of the deterministic
@@ -59,7 +63,12 @@ func raidPipelineGoldenRecord(pages []raidPageModel) []raidPipelineGoldenNight {
 // before the move. Two variants: no prep save, and a save whose report one
 // night member matches. A change here is a behaviour change: regenerate with
 // -update-pipeline-golden only with a field-level account of what moved.
+//
+// The app version reaches every pack manifest as its engine label, so the test
+// pins Version: a release bump must not move the golden.
 func TestRaidPipelineGoldenSyntheticNight(t *testing.T) {
+	defer func(v string) { Version = v }(Version)
+	Version = raidPipelineGoldenVersion
 	path, _ := syntheticNightFile(t, 6<<20, 60, 0)
 	raw := readFile(t, path)
 	c, err := raidConfig()

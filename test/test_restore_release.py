@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline 1.8.x/1.9.x -> 1.9.5 updater/restore and real bundle release gate.
+"""Offline 1.8.x/1.9.x -> 1.9.6 updater/restore and real bundle release gate.
 Requires actual release assets; never synthesizes an EXE, checksum or bundle.
 Published source is archived by commit. Only its new probe test is added.
 """
@@ -16,7 +16,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PUBLISHED = "acc906c1071297ac7358592feb85b19ea01af681"
-BASE = "2e054070ad2db3af935311827a25c07e3317f535"
+BASE = "5803a7bc8bba2b5e2d5cc497bd36f4d78616a088"
 
 def run(args, cwd=ROOT, env=None):
     print("+", " ".join(map(str, args)), flush=True)
@@ -27,7 +27,7 @@ def archive(commit, *paths):
 
 def main():
     assets = Path(os.environ.get("RC_ASSETS", ROOT / "dist")).resolve()
-    names = ["RelaxCoach.exe", "SHA256SUMS.txt", "RelaxCoach-RaidBundle-1.9.5.zip"]
+    names = ["RelaxCoach.exe", "SHA256SUMS.txt", "RelaxCoach-RaidBundle-1.9.6.zip"]
     hashes = {name: hashlib.sha256((assets / name).read_bytes()).hexdigest() for name in names}
     sums = (assets / "SHA256SUMS.txt").read_text()
     for name in names:
@@ -47,16 +47,16 @@ def main():
         shutil.copyfile(ROOT / "test/restore/published_190_probe_test.go", tmp / "desktop/zz_restore_published_probe_test.go")
         env = dict(os.environ, RC_ASSETS=str(assets), RC_PUBLISHED_GAME=str(tmp / "fixture/_forever_"))
         run(["go", "test", "-count=1", "-timeout", "3m", "-run", "^TestPublished190", "-v", "."], cwd=tmp / "desktop", env=env)
-        run(["go", "test", "-count=1", "-timeout", "3m", "-run", "^TestRestore(Published190Fixture|ReleaseBundleAllowlist|Published190ThenApply195)$", "-v", "."], cwd=ROOT / "desktop", env=env)
-    for tag in ["v1.8.0", "v1.8.1", "v1.8.2", "v1.9.1", "v1.9.2", "v1.9.3", "v1.9.4"]:
+        run(["go", "test", "-count=1", "-timeout", "3m", "-run", "^TestRestore(Published190Fixture|ReleaseBundleAllowlist|Published190ThenApply196)$", "-v", "."], cwd=ROOT / "desktop", env=env)
+    for tag in ["v1.8.0", "v1.8.1", "v1.8.2", "v1.9.1", "v1.9.2", "v1.9.3", "v1.9.4", "v1.9.5"]:
         with tempfile.TemporaryDirectory(prefix="published-app-", dir=os.environ.get("GOTMPDIR")) as tmp:
             tmp = Path(tmp)
             with tarfile.open(fileobj=io.BytesIO(archive(tag, "desktop"))) as donor:
                 donor.extractall(tmp, filter="data")
             shutil.copyfile(ROOT / "test/restore/published_app_probe_test.go", tmp / "desktop/zz_published_app_probe_test.go")
             env = dict(os.environ, RC_ASSETS=str(assets), RC_OLD_VERSION=tag.removeprefix("v"))
-            run(["go", "test", "-count=1", "-timeout", "3m", "-run", "^TestPublishedAppUpdatesToActual195$", "-v", "."], cwd=tmp / "desktop", env=env)
-        run(["bash", "scripts/check_old_app_accepts_bundle.sh", tag, str(assets / names[2]), "1.9.5"])
+            run(["go", "test", "-count=1", "-timeout", "3m", "-run", "^TestPublishedAppUpdatesToActual196$", "-v", "."], cwd=tmp / "desktop", env=env)
+        run(["bash", "scripts/check_old_app_accepts_bundle.sh", tag, str(assets / names[2]), "1.9.6"])
     print(json.dumps(dict(published=PUBLISHED, base=BASE, asset_sha256=hashes, raid_files=len(actual), result="PASS"), indent=2))
 
 if __name__ == "__main__":
