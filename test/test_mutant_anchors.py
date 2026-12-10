@@ -295,6 +295,8 @@ jobs:
     def test_refuses_unterminated_quote(self):
         with self.assertRaises(ValueError):
             self.read("on:\n  pull_request:\n    paths:\n      - 'a/**\n")
+        with self.assertRaises(ValueError):
+            self.read("on:\n  pull_request:\n    paths:\n      - 'a/**' b\n")
 
     def test_refuses_missing_or_ambiguous_blocks(self):
         for text in (
