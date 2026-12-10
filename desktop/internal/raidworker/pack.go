@@ -45,7 +45,7 @@ func (p DirectoryPacks) Load(a Analysis) (Pack, error) {
 	if d.Decode(&m) != nil {
 		return Pack{}, ErrProtocol
 	}
-	if m.FormatVersion != 1 || hasExtrasKey(b) || m.Revision != a.Revision || len(m.Fights) > 400 || m.Fights == nil {
+	if m.FormatVersion != 1 || hasExtrasKey(b) || m.Extras != nil || m.Revision != a.Revision || len(m.Fights) > 400 || m.Fights == nil {
 		return Pack{}, ErrProtocol
 	}
 	descriptors := []Object{m.Browse}

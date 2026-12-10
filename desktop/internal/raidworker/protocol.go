@@ -148,11 +148,32 @@ func (*EmptyExtras) UnmarshalJSON(b []byte) error {
 
 var errPackExtras = errors.New("worker packs carry no extras")
 
-// hasExtrasKey reports whether a manifest names an extras key at all (null
-// included), which a format-1 manifest must not.
-func hasExtrasKey(manifest []byte) bool {
+// extrasKeys reports how a manifest names its extras list. encoding/json
+// matches field names case-insensitively, so "Extras" or "EXTRAS" would fill
+// PackManifest.Extras too; only the exact lowercase key is the contract.
+// exact is true when the key "extras" is present (null included); variant is
+// true when any other casing of it is present. An unreadable envelope reports
+// both, so every caller refuses it.
+func extrasKeys(manifest []byte) (exact, variant bool) {
 	var envelope map[string]json.RawMessage
-	return json.Unmarshal(manifest, &envelope) != nil || envelope["extras"] != nil
+	if json.Unmarshal(manifest, &envelope) != nil {
+		return true, true
+	}
+	for k := range envelope {
+		if k == "extras" {
+			exact = true
+		} else if strings.EqualFold(k, "extras") {
+			variant = true
+		}
+	}
+	return exact, variant
+}
+
+// hasExtrasKey reports whether a manifest names an extras key in any casing
+// (null included), which a format-1 manifest must not.
+func hasExtrasKey(manifest []byte) bool {
+	exact, variant := extrasKeys(manifest)
+	return exact || variant
 }
 
 type Upload struct {
