@@ -20,16 +20,17 @@ import (
 )
 
 // fakeScore serves the score/* worker routes: site main a4a5d82's
-// score/jobs, score/source, score/result (0035 semantics) and the frozen S-C
-// contract's score/night, score/publish and score/finish
-// (testdata/score-publish/CONTRACT.md).
+// score/jobs, score/source, score/result (0035 semantics) and the S-C
+// contract's score/night, score/publish, score/finish and (amended after
+// review) score/release (testdata/score-publish/CONTRACT.md).
 type fakeScore struct {
 	jobs             []*fakeScoreJob
 	leaseFor         time.Duration
 	publishEnabled   bool
 	restartSupported bool
 	// restartMode is what S-C.2 restart does to the pending pack row
-	// (restartDelete when empty); see restart_modes_test.go.
+	// (restartDelete, the amended contract, when empty); see
+	// restart_modes_test.go.
 	restartMode string
 	// stored is score/night's stored night file; nil answers {"night":null}.
 	stored     []byte

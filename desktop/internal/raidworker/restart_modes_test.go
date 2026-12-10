@@ -9,26 +9,26 @@ import (
 	"testing"
 )
 
-// S-C.2 restart semantics the fake site can model (مانع A3 B1). The frozen
-// contract lets the site either delete the pending row or leave it in a
-// state the same worker's next start admits; the S-C lane settles which.
+// S-C.2 restart semantics the fake site models (مانع A3 B1).
 const (
-	// restartDelete (a): restart deletes the worker's own pending pack row.
+	// restartDelete: the contract as amended after review (CONTRACT.md
+	// "Amended after review" 1): restart deletes the worker's stale pack
+	// rows (their keys retired) and the next start from the same worker is
+	// admitted as a first start. The fake's default.
 	restartDelete = "delete"
-	// restartReadmit (b): restart marks the row abandoned (deleted_at) and
-	// the same worker's next start re-admits it as a first start.
-	restartReadmit = "readmit"
-	// restartBlock (c): today's SQL as frozen: the row is marked abandoned
-	// and keeps its primary key (0026:66), and start refuses any existing
-	// row with deleted_at not null (0028:397-398 upload_conflict).
+	// restartBlock: the semantics frozen before the amendment, kept to
+	// prove the worker degrades safely on such a site: the pack row is
+	// marked abandoned and keeps its key (0026:66), and start refuses any
+	// existing row with deleted_at set (0028:396-398 upload_conflict).
 	restartBlock = "block"
 )
 
-// D1 under each restart semantics: (a) and (b) publish in the same run;
-// (c) degrades safely: the entry is retired publication_stale with no
-// failure backoff, and later runs neither restart again nor loop.
+// D1 under each restart semantics: the amended one publishes in the same
+// run; the pre-amendment one degrades safely: the entry is retired
+// publication_stale with no failure backoff, and later runs neither restart
+// again nor loop.
 func TestRestartThenStartUnderEachSiteSemantics(t *testing.T) {
-	for _, mode := range []string{restartDelete, restartReadmit, restartBlock} {
+	for _, mode := range []string{restartDelete, restartBlock} {
 		t.Run(mode, func(t *testing.T) {
 			// Run 1 (another build): its start reaches the site and the reply
 			// is lost; the site keeps a pending merged row with that pack.

@@ -8,6 +8,35 @@ optional `prep`) is assumed. Change this only when both lanes agree, then copy t
 into both repos' tests. The app copy is `desktop/internal/raidworker/testdata/score-publish/`, byte-identical.
 The fake site in `score_mode_test.go` serves it.
 
+## Amended after review (S-C, 2026-12-10)
+
+Both lanes copy the fixtures again (`score-release-request.json`, `score-release-response.json` are new;
+no existing fixture's bytes changed).
+
+1. **`restart` deletes the stale pack reservation (B1).** The frozen text set the worker's pending pack row
+   `abandoned` with `deleted_at`. That row keeps its key `(night_id, revision)` (0026:66) and `start`
+   refuses any existing pack row whose `deleted_at` is set (0028:396-398), so restart then start
+   conflicted until retention; and retention never claims an `abandoned` pack row (it selects `pending`
+   or `complete` ones, `raidLogRetention.ts:111`), so the reservation and its objects would have stayed
+   forever. Now restart **deletes** those pack rows and moves every one of their object keys (and the
+   merged row's keys) to the merged row's `retired_keys`; retention removes retired keys by exact path
+   (`raidLogRetention.ts:131-137`) and `start` keeps them when it re-admits the row (0028:402-407). The
+   merged row stays (status `raw_hash_mismatch`, `terminal_at` set) as the audit trail, and the next
+   `start` from the same worker is admitted as a first start. Its `bundle` is kept, not cleared as the
+   frozen text said (a merged row must carry one, 0026:30-31); that `start` replaces it. The worker client
+   does not change.
+2. **New operation `score_release`** (see its section): hands back a lease the worker did not act on,
+   without spending an attempt. `score/jobs` already takes `{"limit": 1..10}` (default 10); a worker that
+   wants one job at a time sends `{"limit": 1}`.
+3. **`score_finish` over an existing pack key**: see check 6 in `score_finish`.
+4. **A server-scored night is never silently replaced** while the switch is on: the app confirm answers
+   `409 server_scored` (as frozen) and so does the merge path's upload `finish` for that night. With the
+   switch off (rollback), both replace it again and the night becomes `scored_by = 'app'`.
+5. **`superseded` counts only jobs finished through `score_finish`** (`published` or `kept_app_night`),
+   never a job a shadow worker settled `done` through `score/result`.
+6. **Oversized publish**: `score_publish` answers `413 night_too_large` when `night.bytes` is over 8 MiB
+   or `night.rawBytes` over 32 MiB (the existing fixture `response-413-night-too-large.json`).
+
 Four worker operations plus one app-route refusal:
 
 | Operation | Route | Kind | Part |
@@ -16,6 +45,7 @@ Four worker operations plus one app-route refusal:
 | `score_publish` | `POST /api/raid-logs/worker/score/publish` | issues upload capabilities | S-C |
 | `score_finish` | `POST /api/raid-logs/worker/score/finish` | saves night + pack, settles the job | S-C |
 | `restart` (upload action) | `POST /api/raid-logs/worker/upload` `{"action":"restart"}` | releases the worker's own incomplete merge reservation | **S-C.2** (the D1 fix needs it, see below) |
+| `score_release` | `POST /api/raid-logs/worker/score/release` | hands back an unused lease; no attempt spent | **S-C.2** (amended) |
 | app night confirm | `POST /api/raid-nights/confirm` | refusal `409 server_scored` | S-C |
 
 ## Admission (all worker operations)
@@ -33,8 +63,8 @@ The same rules as `handleScoreJob`:
   - `jobId`: a UUID.
   - `attempt`: an integer 1..3.
   - Hashes: 64 lowercase hex characters.
-- **Fence on every call except `restart`**: the job is `running`, its `lease_worker` is the caller, and its `lease_until` is later than now. Otherwise the answer is `409 lease_lost`. If the attempt is lower than the job's current attempt, the answer is `409 stale_attempt` (checked first).
-- **Kill switch**: settings row `server_scoring_publish`, default false. While it is false, `score_publish` and `score_finish` answer `403 publish_disabled`. Nothing is written, and the job is not settled. `score_night` and `restart` ignore the switch.
+- **Fence on every call except `restart`** (`score_release` included): the job is `running`, its `lease_worker` is the caller, and its `lease_until` is later than now. Otherwise the answer is `409 lease_lost`. If the attempt is lower than the job's current attempt, the answer is `409 stale_attempt` (checked first).
+- **Kill switch**: settings row `server_scoring_publish`, default false. While it is false, `score_publish` and `score_finish` answer `403 publish_disabled`. Nothing is written, and the job is not settled. `score_night`, `score_release` and `restart` ignore the switch.
 
 `publish_disabled` is the only 403 a worker must not treat as an auth failure. The worker reads the
 body of every 403 and maps only `{"error":"publish_disabled"}` to it; any other 401/403 stays
@@ -131,9 +161,15 @@ Request: `{"jobId": uuid, "attempt": int}`. Fixture `score-finish-request.json`.
    confirm, size limits included). If it refuses, the answer is `422 night_invalid`.
 3. The file's `nightId` must equal the job's `nightId`, otherwise `409 night_identity`. The pack
    `revision` must equal the file's `contentHash`, otherwise `422 night_invalid`.
-4. A later job for the same night already settled `done` gives `409 superseded`. The site settles
-   this job `failed` with `superseded`, as 0035 `result` does.
+4. A later job for the same night (created after this one) that already **finished through
+   `score_finish`** gives `409 superseded`. A job settled `done` through `score/result` (shadow) does not
+   count. The site settles this job `failed` with `superseded`, as 0035 `result` does.
 5. `sourceSnapshot` is compared again. A difference gives `409 sources_changed`.
+6. A `raid_night_packs` row already holding `(nightId, revision)`: if it is `complete`, not deleted and
+   its manifest equals the published one, it stays as it is (its objects are byte-equal by sha256) and
+   the attempt's pack objects are retired; any other existing row (a pending merge reservation, a
+   deleted row, another manifest) gives `409 upload_conflict`, nothing is written and the job is not
+   settled (the worker settles `failed upload_conflict`).
 
 **The no-regression rule.** The server night replaces a stored app night only if **either** the job's
 reference raw carried a prep excerpt, **or** the stored app night has preparation's stock unmeasured.
@@ -171,16 +207,33 @@ job itself with `score/result` `failed` and that code.
 | 409 | `lease_lost` | all except restart | publish nothing more, no settle (the lease expires and 0035 re-queues it) | `response-409-lease-lost.json` |
 | 409 | `stale_attempt` | all except restart | same as `lease_lost` | `response-409-stale-attempt.json` |
 | 409 | `sources_changed` | publish, finish | settle `failed sources_changed` | `response-409-sources-changed.json` |
-| 409 | `upload_conflict` | publish | settle `failed upload_conflict` | `response-409-upload-conflict.json` |
+| 409 | `upload_conflict` | publish, finish | settle `failed upload_conflict` | `response-409-upload-conflict.json` |
 | 409 | `parts_pending` | finish | settle `failed transfer_incomplete` | `response-409-parts-pending.json` |
 | 409 | `night_identity` | finish | settle `failed night_identity` | `response-409-night-identity.json` |
 | 409 | `superseded` | finish | no settle (the site settled it) | `response-409-superseded.json` |
-| 413 | `night_too_large` | night | shadow writes its own night and pack and settles `failed night_too_large` | `response-413-night-too-large.json` |
+| 413 | `night_too_large` | night, publish | night: shadow writes its own night and pack and settles `failed night_too_large`; publish: settle `failed night_too_large` | `response-413-night-too-large.json` |
 | 422 | `night_invalid` | finish | settle `failed night_invalid` | `response-422-night-invalid.json` |
 | 503 | `try_again` / `unavailable` | all | retry later: no settle, the lease expires | `response-503-try-again.json` |
-| 409 | `server_scored` | **app** `POST /api/raid-nights/confirm` | (the app, not the worker) an app night upload for a server-scored `nightId` while the switch is on | `app-confirm-409-server-scored.json` |
+| 409 | `server_scored` | **app** `POST /api/raid-nights/confirm`; the merge path's upload `finish` | (the app, not the worker) an app night upload for a server-scored `nightId` while the switch is on. The merge path's `finish` answers the same body; the worker journals it as a failed upload and does not retry that night | `app-confirm-409-server-scored.json` |
 
 `kept_app_night` is not a refusal. It is the 200 `outcome` above.
+
+## score_release (amended after review)
+
+Request: `{"jobId": uuid, "attempt": int}` (fixture `score-release-request.json`), the usual fence
+(`stale_attempt`, then `lease_lost`; `not_found` for a missing job). It ignores the kill switch.
+
+Response 200: `{"jobId": uuid, "status": "released"}` (fixture `score-release-response.json`).
+
+- In one transaction the job goes back to `queued` with `attempts` one lower (the attempt this lease
+  counted is handed back), `lease_until` null (leasable at once); `lease_worker` keeps the last holder.
+- If the night already has a queued job meanwhile (an upload enqueued one), the released job is closed
+  `failed` with `released_superseded` instead; the queued job covers the night. Still 200 `released`.
+- A second call answers `409 lease_lost` (the job is no longer running); the worker takes that as released.
+- **Worker obligation**: release only a lease it has not acted on, i.e. before any `score_publish`. A
+  released job is leased again with the same attempt number, so a call left over from the released lease
+  could pass the fence; the worker drops the lease locally before calling release. Reads
+  (`score/source`, `score_night`) before a release are harmless.
 
 ## score/result failure codes the worker sends
 
@@ -214,11 +267,15 @@ Request: `{"action": "restart", "rawHash": hex64}` on the existing `upload` rout
 `verifying`, not `complete`). In one transaction:
 
 - every object key moves to `retired_keys`, as the `raw_hash_mismatch` reset does (0028:396-405);
-- `confirmed`, `raw_sizes`, `finish_state`, the lease, `bundle` and the attempt state are cleared;
+- `confirmed`, `raw_sizes`, `finish_state`, the lease and the attempt state are cleared; `bundle` stays
+  (amended: a merged row must carry one, 0026:30-31) and the next `start` replaces it (0028:403);
 - every `raid_night_packs` row with that `upload_raw_hash` and this `worker_id` whose status is not
-  `complete` is set `abandoned` (`deleted_at = now()`), so retention removes its objects;
-- the row is then **deleted**, or left in a state that the next `start` from the same worker admits
-  exactly as a first start, with fresh keys and any valid bundle.
+  `complete` is **deleted** (amended: not set `abandoned`), and all its object keys (live and retired)
+  move to the merged row's `retired_keys`, so retention removes the objects by exact path;
+- the merged row is left `raw_hash_mismatch` with `terminal_at` set (the audit trail), which the next
+  `start` from the same worker admits exactly as a first start (0028:402-409), with fresh keys and any
+  valid bundle. A second `restart` before that `start` answers the same 200.
+- `restart → start → score_publish/finish` therefore meets no reservation; the site's SQL replay proves it.
 
 Response 200: `{"rawHash": hex64, "status": "restarted"}`. Fixture `upload-restart-response.json`.
 It is idempotent: with no row left, the answer is `404 not_found`, which the worker also takes as

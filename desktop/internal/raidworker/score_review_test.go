@@ -3,7 +3,12 @@ package raidworker
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -218,5 +223,44 @@ func TestScoreLeaseDeadlineUnderSiteClockSkew(t *testing.T) {
 	}
 	if len(z2.results) != 1 || z2.results[0]["outcome"] != "done" {
 		t.Fatalf("site behind: %v calls %v", z2.results, z2.calls)
+	}
+}
+
+// score_release as the amended contract's fixtures: the worker sends
+// score-release-request.json's shape and accepts score-release-response.json.
+func TestScoreReleaseMatchesContractFixtures(t *testing.T) {
+	read := func(name string) []byte {
+		b, e := os.ReadFile(filepath.Join("testdata", "score-publish", name))
+		if e != nil {
+			t.Fatal(e)
+		}
+		return b
+	}
+	request, response := read("score-release-request.json"), read("score-release-response.json")
+	var want struct {
+		JobID   string `json:"jobId"`
+		Attempt int    `json:"attempt"`
+	}
+	if json.Unmarshal(request, &want) != nil {
+		t.Fatal("request fixture")
+	}
+	var got []byte
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got, _ = io.ReadAll(r.Body)
+		if r.URL.Path != workerBase+"score/release" {
+			w.WriteHeader(404)
+			return
+		}
+		w.Write(response)
+	}))
+	defer server.Close()
+	c := newClient(configFor(t, server.URL), testToken)
+	j := &ScoreJob{JobID: want.JobID, Attempt: want.Attempt, deadline: time.Now().Add(time.Hour)}
+	ok, e := c.release(context.Background(), j)
+	if e != nil || !ok || !jsonEqual(t, got, request) {
+		t.Fatalf("release: ok=%t %v sent %s", ok, e, got)
+	}
+	if !j.deadline.IsZero() {
+		t.Fatal("the lease was not dropped locally before release")
 	}
 }

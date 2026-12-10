@@ -73,7 +73,7 @@ type fakeSite struct {
 	// upload_conflict until restart clears it (0028:458-459).
 	reservedPack []byte
 	restarts     int
-	// abandoned: a restart (score.restartMode readmit or block) set the
+	// abandoned: a restart under score.restartMode restartBlock set the
 	// reserved pack row abandoned (deleted_at) instead of deleting it.
 	abandoned          bool
 	abandonedConflicts int // starts refused because of an abandoned row
@@ -249,12 +249,11 @@ func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 		var hash string
 		_ = json.Unmarshal(body["rawHash"], &hash)
 		f.restarts++
-		switch f.score.restartMode {
-		case restartReadmit, restartBlock:
-			// The pack row keeps its key (night_id, revision) with
-			// deleted_at set (frozen S-C.2 "abandoned").
+		if f.score.restartMode == restartBlock {
+			// Pre-amendment S-C.2: the pack row keeps its key (night_id,
+			// revision) with deleted_at set.
 			f.abandoned = true
-		default: // restartDelete
+		} else { // restartDelete, the amended contract
 			f.reservedPack = nil
 		}
 		f.started = false
@@ -341,17 +340,12 @@ func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if f.abandoned {
-			if f.score == nil || f.score.restartMode != restartReadmit {
-				// Today's start (0028:397-398): an existing pack row with
-				// deleted_at not null is a conflict until retention.
-				f.abandonedConflicts++
-				w.WriteHeader(409)
-				_, _ = io.WriteString(w, `{"error":"upload_conflict"}`)
-				return
-			}
-			// Candidate (b): the same worker's abandoned row is admitted
-			// as a first start with the new pack.
-			f.abandoned, f.reservedPack = false, nil
+			// Today's start (0028:396-398): an existing pack row with
+			// deleted_at set is a conflict until retention.
+			f.abandonedConflicts++
+			w.WriteHeader(409)
+			_, _ = io.WriteString(w, `{"error":"upload_conflict"}`)
+			return
 		}
 		if !f.started {
 			f.starts++
