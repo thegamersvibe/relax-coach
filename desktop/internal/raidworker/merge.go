@@ -86,14 +86,17 @@ func sameSnapshot(a, b originals) bool {
 // mergeReference selects an initial reference, or preserves the issued baseline
 // and replaces only strictly more complete matched boss segments on growth.
 func (c *client) mergeReference(ctx context.Context, conf Config, st *state, id string, s *Summary) error {
-	return c.mergePublication(ctx, conf, st, id, s, "")
+	return c.mergePublication(ctx, conf, st, id, s, "", false)
 }
 
 // removeWork deletes a merge attempt's work dir once the attempt returns (a
 // test seam, like buildNights).
 var removeWork = os.RemoveAll
 
-func (c *client) mergePublication(ctx context.Context, conf Config, st *state, id string, s *Summary, resumeHash string) error {
+// reserved: the resume's finish answered parts_pending, the site's evidence
+// that it holds an incomplete row of ours for resumeHash. Only then may the
+// resume ask restart (D1 below).
+func (c *client) mergePublication(ctx context.Context, conf Config, st *state, id string, s *Summary, resumeHash string, reserved bool) error {
 	if !validHash(id) {
 		return ErrProtocol
 	}
@@ -178,7 +181,7 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 		return e
 	}
 	restarted := false
-	if old, ok := st.pending[resumeHash]; ok && !sameBuild(old, config) {
+	if old, ok := st.pending[resumeHash]; ok && reserved && !sameBuild(old, config) {
 		// D1: this resume rebuilt the night with this build and this run's
 		// score config. If either differs from the entry's (another worker
 		// build; officers saved new rules or a new baseline; an entry
@@ -187,6 +190,13 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 		// would answer upload_conflict until retention (0028:458-459).
 		// Release that row (S-C.2 restart) and start afresh; a site without
 		// restart retires the entry and the night returns through waiting.
+		// Without that evidence (an unacked entry whose finish answered
+		// complete, a legacy conflict entry whose finish answered
+		// not_found) there is no row of ours to release: start below
+		// re-establishes the identity, and its reply or 409 is classified
+		// as on a first try. Restart there would answer 400 invalid_action
+		// on a site without it (the rescore dropped as publication_stale)
+		// and 403 forbidden for a row that is not ours (a token refusal).
 		switch e = c.restart(ctx, resumeHash); e {
 		case nil, errNotFound:
 			s.Restarted++
@@ -195,10 +205,10 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 			return errPublicationStale
 		case errUploadConflict:
 			// The site has no pending row of ours to release (restart
-			// refuses a complete row, 0040:45), e.g. an unacked entry whose
-			// earlier start did complete. Nothing was restarted: start
-			// below re-establishes the identity (an accepted reply, or a
-			// 409 classified as usual).
+			// refuses a complete row, 0040:45), e.g. the row completed
+			// after finish answered parts_pending. Nothing was restarted:
+			// start below re-establishes the identity (an accepted reply,
+			// or a 409 classified as usual).
 		default:
 			return e
 		}

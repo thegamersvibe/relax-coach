@@ -266,27 +266,17 @@ func TestFlaggedConflictEntryRetiresAsAppVersionKept(t *testing.T) {
 	if err = st.save(); err != nil {
 		t.Fatal(err)
 	}
-	// With the score-mode change (A3) an entry journaled before the identity
-	// fields counts as built under another config: run 1 retires it as
-	// publication_stale (this site has no restart) before any rebuild. The
-	// night is still offered by waiting, so run 2 rebuilds it, meets the 409
-	// and finish not_found, and settles it as app_version_kept.
 	s, err := Run(context.Background(), c, io.Discard)
 	if st, err2 := openState(c.StateDir); err2 != nil {
 		t.Fatal(err2)
-	} else if err != nil || s.Merged != 0 || len(st.pending) != 0 || !retiredWith(s, hash, errPublicationStale.Error()) || x.counts().conflicts != 0 {
-		t.Fatalf("run 1: the pre-identity flagged entry must retire as publication_stale: %+v err=%v pending=%v conflicts=%d", s, err, st.pending, x.counts().conflicts)
-	}
-	s, err = Run(context.Background(), c, io.Discard)
-	if st, err2 := openState(c.StateDir); err2 != nil {
-		t.Fatal(err2)
 	} else if err != nil || s.Merged != 0 || s.Deferred != 0 || len(st.pending) != 0 || !retiredWith(s, hash, appVersionKept) {
-		t.Fatalf("run 2 did not settle the night as %s: %+v err=%v pending=%v", appVersionKept, s, err, st.pending)
+		t.Fatalf("flagged entry did not retire as %s: %+v err=%v pending=%v", appVersionKept, s, err, st.pending)
 	} else if st.failures[f.night].Reason != appVersionKept {
-		t.Fatalf("run 2 left no marker: %+v", st.failures)
+		t.Fatalf("flagged entry left no marker: %+v", st.failures)
 	}
-	if n := x.counts(); n.conflicts != 1 || n.starts != 0 || n.puts != 0 {
-		t.Fatalf("expected exactly one rebuild meeting the 409: conflicts=%d finish=%d", n.conflicts, n.finishRequests)
+	// One rebuild only: reconciliation's, never a second one from waiting.
+	if x.counts().conflicts != 1 || x.counts().finishRequests != 2 || x.counts().starts != 0 || x.counts().puts != 0 {
+		t.Fatalf("flagged entry rebuilt %d times, finish %d", x.counts().conflicts, x.counts().finishRequests)
 	}
 }
 

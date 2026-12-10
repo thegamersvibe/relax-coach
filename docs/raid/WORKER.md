@@ -188,9 +188,8 @@ A journal entry marked `conflict` by an earlier build (that build kept this
 case pending) is rebuilt on its next `not_found`; the original cannot be
 re-checked without the rebuild. The rebuild meets the same 409, original and
 `not_found`, and retires as `app_version_kept`. Such an entry also predates the
-`engine`/`config` identity fields, so this build first retires it as
-`publication_stale` (below) when the site has no `restart`; the night then
-comes back through `waiting` and settles as `app_version_kept` on that rebuild.
+`engine`/`config` identity fields, but `not_found` is no evidence of a row of
+ours, so that rebuild never asks `restart` (below).
 
 A reply that decides any of this must be unambiguous. A site error reply that
 is a JSON object must have unique keys and a string `error`, and finish's
@@ -635,11 +634,15 @@ through `waiting`, but its new start still meets the old reservation until
 retention. A site that answers `restart` but still refuses the fresh start
 (it kept the row as abandoned, the semantics before the amendment) is
 handled the same way: `publication_stale`, no backoff, no second restart
-(`TestRestartThenStartUnderEachSiteSemantics`). A `restart` that answers
-`upload_conflict` means the site holds no pending row of ours to release (its
-row is already complete, for example after a lost start reply): nothing is
-restarted, and the `start` that follows re-establishes the identity as usual
-(`TestUnackedStaleIdentityCompleteRowSettles`). Entries from the same build
+(`TestRestartThenStartUnderEachSiteSemantics`). `restart` is sent only on that
+`parts_pending` evidence of an incomplete row of ours: an entry whose start was
+never acknowledged and whose `finish` answers `complete`, or a legacy `conflict`
+entry whose `finish` answers `not_found`, goes straight to `start`, which
+re-establishes the identity and whose reply or 409 is classified as on a first
+try (`TestQAUnackedOldSite`, `TestQALegacyAppOwnedRow`). A `restart` that
+answers `upload_conflict` means the site holds no pending row of ours to
+release: nothing is restarted, and the `start` that follows is classified as
+usual (`TestRestartConflictFallsThroughToStart`). Entries from the same build
 and config resume as before. Any entry whose `finish` succeeds or answers
 `not_found` settles as before.
 
