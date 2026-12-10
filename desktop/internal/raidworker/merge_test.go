@@ -50,6 +50,7 @@ type fakeSite struct {
 	revision                 string
 	manifest                 Manifest
 	pack                     PackManifest // the last start's pack descriptor
+	packJSON                 []byte       // the same descriptor as the worker sent it
 	packParts                int
 	// stallOriginals, when it reports true, holds that originals call open
 	// until the worker gives up on it (its run budget or request timeout).
@@ -283,6 +284,7 @@ func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 		var pack PackManifest
 		_ = json.Unmarshal(body["pack"], &pack)
 		f.pack = pack
+		f.packJSON = append([]byte{}, body["pack"]...)
 		descriptor := func(target string, part int, o Object) Upload {
 			key := packPartKey(target, part)
 			state := "missing"
