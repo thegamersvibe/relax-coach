@@ -223,17 +223,34 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 				for _, report := range reports {
 					if report.RawHash == manifest.RawHash && report.Status == "verified" {
 						// A complete original with these bytes proves the log
-						// exists, not that this night was published. Count it
-						// merged only with the site's proof: finish says our
-						// row for this hash is complete, or that the site holds
-						// no worker row for it (the complete original is the
-						// publication). Our own row still unfinished (a start
-						// from an earlier run, rebuilt here with another config
-						// and so another pack) stays pending, reported as the
-						// conflict.
-						if fe := c.finish(ctx, manifest.RawHash); fe == errPartsPending {
+						// exists, not that this night was published: its pack
+						// may come from other rules. Count it merged only when
+						// finish says our row for this hash is complete. Our
+						// row still unfinished (parts_pending) stays pending,
+						// reported as the conflict. No row of ours at all
+						// (not_found): the original is another uploader's (the
+						// app's) and the site keeps it, so the app's version
+						// of the night stays. Retire the entry now as
+						// app_version_kept, terminal and never merged, and
+						// mark the night so later runs skip it while waiting
+						// still offers it. Rescoring the night under the
+						// current rules is the score-job path's, not this
+						// journal's.
+						fe := c.finish(ctx, manifest.RawHash)
+						if fe == errNotFound {
+							delete(st.pending, manifest.RawHash)
+							if err := st.save(); err != nil {
+								return err
+							}
+							if err := st.keepAppVersion(id); err != nil {
+								return err
+							}
+							s.Retired = append(s.Retired, RetiredPublication{manifest.RawHash, errAppVersionKept.Error()})
+							return errAppVersionKept
+						}
+						if fe == errPartsPending {
 							return errUploadConflict
-						} else if fe != nil && fe != errNotFound {
+						} else if fe != nil {
 							return fe
 						}
 						delete(st.pending, manifest.RawHash)

@@ -1,0 +1,254 @@
+package raidworker
+
+import (
+	"bytes"
+	"compress/gzip"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"testing"
+	"time"
+)
+
+// exactConflictSite is TestExistingExactBytesConflictIsNoop's exact-hash
+// fixture: source 0 already holds the night's exact output bytes under other
+// gzip descriptors, and every start answers 409 upload_conflict. finish, when
+// set, answers the site's finish replies; it returns false to leave a request
+// to the fake site.
+type exactConflictSite struct {
+	f                  *fakeSite
+	srv                *httptest.Server
+	original           Manifest
+	conflicts          int
+	finishRequests     int
+	readsAfterConflict int
+}
+
+func newExactConflictSite(t *testing.T, finish func(w http.ResponseWriter, hash string) bool) *exactConflictSite {
+	t.Helper()
+	raw := syntheticNightSegment(t, withNextSession(t, syntheticLog(t, true, false)))
+	f := newFakeSite(t, raw, syntheticLog(t, false, false))
+	var compressed bytes.Buffer
+	z := gzip.NewWriter(&compressed)
+	z.Comment = "independent synthetic producer"
+	if _, err := z.Write(raw); err != nil {
+		t.Fatal(err)
+	}
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	f.blobs["/source/0"] = compressed.Bytes()
+	object := Object{SHA256: sum(compressed.Bytes()), Bytes: int64(compressed.Len())}
+	f.sources[0].Manifest.Parts[0].Object, f.sources[0].Parts[0].Object = object, object
+	x := &exactConflictSite{f: f, original: f.sources[0].Manifest}
+	x.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		r.Body = io.NopCloser(bytes.NewReader(b))
+		var control struct {
+			Action  string `json:"action"`
+			RawHash string `json:"rawHash"`
+		}
+		_ = json.Unmarshal(b, &control)
+		if r.URL.Path == workerBase+"upload" {
+			switch control.Action {
+			case "start":
+				x.conflicts++
+				w.WriteHeader(http.StatusConflict)
+				_, _ = io.WriteString(w, `{"error":"upload_conflict"}`)
+				return
+			case "finish":
+				x.finishRequests++
+				if finish != nil && finish(w, control.RawHash) {
+					return
+				}
+			}
+		}
+		if r.URL.Path == workerBase+"originals" && x.conflicts > 0 {
+			x.readsAfterConflict++
+		}
+		f.serve(w, r)
+	}))
+	t.Cleanup(x.srv.Close)
+	return x
+}
+
+func failedWith(s Summary, night string, reason error) bool {
+	for _, failure := range s.Failures {
+		if failure.NightID == night && failure.Reason == reason.Error() {
+			return true
+		}
+	}
+	return false
+}
+
+// appVersionKept is the retirement reason of the app-night case (PR #144
+// round 3, SF2). Tests name it by its text so the reason stays fixed.
+const appVersionKept = "app_version_kept"
+
+func retiredWith(s Summary, hash, reason string) bool {
+	return len(s.Retired) == 1 && s.Retired[0].RawHash == hash && s.Retired[0].Reason == reason
+}
+
+// PR #144 round 3 (SF2), the reviewer's scenario: the officers saved rules
+// (hosted revision 7), so the worker's pipeline pack differs from the pack of
+// the complete verified original that holds the same raw bytes (an app
+// upload). start answers 409 and finish not_found: the site holds no worker
+// row for the hash. The app's version of the night stays: the journal entry
+// retires in that same run as app_version_kept (reported in retired, never
+// counted merged), pending.json is empty afterwards and the run exits 0.
+// The site keeps offering the night in waiting (0036's waiting query does not
+// change on a 409), so a later run must skip it without a rebuild and still
+// exit 0; after the one-day re-check window it is rebuilt once more; once
+// waiting stops offering it the marker is dropped.
+func TestExactBytesConflictUnderSavedRulesKeepsAppVersion(t *testing.T) {
+	x := newExactConflictSite(t, nil) // finish: the fake site's 404 not_found
+	f := x.f
+	f.scoreConfig = fixtureConfig(t)
+	c := pipelineMergeConfig(t, f)
+	c.SiteURL = x.srv.URL
+	hash := x.original.RawHash
+	sources := append([]Source{}, f.sources...)
+	unchanged := func(run string) {
+		t.Helper()
+		if f.starts != 0 || f.puts != 0 || f.finishes != 0 || !reflect.DeepEqual(f.sources, sources) {
+			t.Fatalf("%s changed the site: starts=%d puts=%d finishes=%d", run, f.starts, f.puts, f.finishes)
+		}
+	}
+
+	s, err := Run(context.Background(), c, io.Discard)
+	st, stateErr := openState(c.StateDir)
+	if stateErr != nil {
+		t.Fatal(stateErr)
+	}
+	if s.ScoreConfig == nil || s.ScoreConfig.Rules != "hosted:7" || x.conflicts != 1 || x.finishRequests != 1 {
+		t.Fatalf("run 1 fixture: the saved rules must build the pack and meet the conflict once: note=%+v conflicts=%d finish=%d err=%v", s.ScoreConfig, x.conflicts, x.finishRequests, err)
+	}
+	if err != nil || s.Merged != 0 || s.Deferred != 0 {
+		t.Fatalf("run 1: the kept app version is a settled outcome, not merged and not deferred: %+v err=%v", s, err)
+	}
+	if len(st.pending) != 0 || len(s.Pending) != 0 || !retiredWith(s, hash, appVersionKept) {
+		t.Fatalf("run 1 did not retire the entry as %s: pending=%v retired=%+v", appVersionKept, st.pending, s.Retired)
+	}
+	if failedWith(s, f.night, errUploadConflict) || st.failures[f.night].Reason != appVersionKept {
+		t.Fatalf("run 1: the night must be marked %s, not failed: failures=%+v marker=%+v", appVersionKept, s.Failures, st.failures[f.night])
+	}
+	unchanged("run 1")
+
+	// Run 2: waiting still offers the night. No rebuild, no originals read,
+	// no finish, nothing deferred, exit 0.
+	reads, finishes := x.readsAfterConflict, x.finishRequests
+	s, err = Run(context.Background(), c, io.Discard)
+	if st, stateErr = openState(c.StateDir); stateErr != nil {
+		t.Fatal(stateErr)
+	}
+	if err != nil || s.Merged != 0 || s.Deferred != 0 || len(s.Failures) != 0 || len(s.Retired) != 0 {
+		t.Fatalf("run 2: the kept night must be skipped quietly: %+v err=%v", s, err)
+	}
+	if x.conflicts != 1 || x.readsAfterConflict != reads || x.finishRequests != finishes || len(st.pending) != 0 {
+		t.Fatalf("run 2 rebuilt the kept night: conflicts=%d reads=%d finish=%d pending=%v", x.conflicts, x.readsAfterConflict, x.finishRequests, st.pending)
+	}
+	if st.failures[f.night].Reason != appVersionKept {
+		t.Fatalf("run 2 dropped the marker while waiting still offers the night: %+v", st.failures)
+	}
+	unchanged("run 2")
+
+	// Run 3: the re-check window has passed (new uploads could change the
+	// composition): one rebuild, the same outcome, still exit 0.
+	marker := st.failures[f.night]
+	if marker.NextRetry.Before(time.Now().Add(23 * time.Hour)) {
+		t.Fatalf("the marker's re-check window is shorter than a day: %v", marker.NextRetry)
+	}
+	marker.NextRetry = time.Now().UTC().Add(-time.Minute)
+	st.failures[f.night] = marker
+	if e := st.saveFailures(); e != nil {
+		t.Fatal(e)
+	}
+	s, err = Run(context.Background(), c, io.Discard)
+	if st, stateErr = openState(c.StateDir); stateErr != nil {
+		t.Fatal(stateErr)
+	}
+	if err != nil || s.Merged != 0 || x.conflicts != 2 || len(st.pending) != 0 || !retiredWith(s, hash, appVersionKept) || st.failures[f.night].Reason != appVersionKept {
+		t.Fatalf("run 3: the re-check must keep the app version again: %+v err=%v conflicts=%d pending=%v", s, err, x.conflicts, st.pending)
+	}
+	unchanged("run 3")
+
+	// Run 4: waiting no longer offers the night; the marker is dropped.
+	f.mu.Lock()
+	f.ready = false
+	f.mu.Unlock()
+	s, err = Run(context.Background(), c, io.Discard)
+	if st, stateErr = openState(c.StateDir); stateErr != nil {
+		t.Fatal(stateErr)
+	}
+	if err != nil || x.conflicts != 2 || len(st.failures) != 0 || len(st.pending) != 0 {
+		t.Fatalf("run 4: the marker must be dropped once waiting stops offering the night: %+v err=%v failures=%v", s, err, st.failures)
+	}
+}
+
+// A journal written by d1bee36 holds the entry with the conflict flag. Its
+// not_found takes the rebuild path (no original can be checked there); the
+// rebuild meets the same 409, the same verified original and not_found, and
+// retires the entry as app_version_kept in that run, reported once.
+func TestFlaggedConflictEntryRetiresAsAppVersionKept(t *testing.T) {
+	x := newExactConflictSite(t, nil)
+	f := x.f
+	f.scoreConfig = fixtureConfig(t)
+	c := pipelineMergeConfig(t, f)
+	c.SiteURL = x.srv.URL
+	hash := x.original.RawHash
+	st, err := openState(c.StateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.pending[hash] = publication{NightID: f.night, Runs: 1, Conflict: true}
+	if err = st.save(); err != nil {
+		t.Fatal(err)
+	}
+	// With the score-mode change (A3) an entry journaled before the identity
+	// fields counts as built under another config: run 1 retires it as
+	// publication_stale (this site has no restart) before any rebuild. The
+	// night is still offered by waiting, so run 2 rebuilds it, meets the 409
+	// and finish not_found, and settles it as app_version_kept.
+	s, err := Run(context.Background(), c, io.Discard)
+	if st, err2 := openState(c.StateDir); err2 != nil {
+		t.Fatal(err2)
+	} else if err != nil || s.Merged != 0 || len(st.pending) != 0 || !retiredWith(s, hash, errPublicationStale.Error()) || x.conflicts != 0 {
+		t.Fatalf("run 1: the pre-identity flagged entry must retire as publication_stale: %+v err=%v pending=%v conflicts=%d", s, err, st.pending, x.conflicts)
+	}
+	s, err = Run(context.Background(), c, io.Discard)
+	if st, err2 := openState(c.StateDir); err2 != nil {
+		t.Fatal(err2)
+	} else if err != nil || s.Merged != 0 || s.Deferred != 0 || len(st.pending) != 0 || !retiredWith(s, hash, appVersionKept) {
+		t.Fatalf("run 2 did not settle the night as %s: %+v err=%v pending=%v", appVersionKept, s, err, st.pending)
+	} else if st.failures[f.night].Reason != appVersionKept {
+		t.Fatalf("run 2 left no marker: %+v", st.failures)
+	}
+	if x.conflicts != 1 || f.starts != 0 || f.puts != 0 {
+		t.Fatalf("expected exactly one rebuild meeting the 409: conflicts=%d finish=%d", x.conflicts, x.finishRequests)
+	}
+}
+
+// Control: after the 409, finish answers complete for this hash (the worker's
+// own row finished), which is the one proof that settles the night.
+func TestExactBytesConflictFinishCompleteSettles(t *testing.T) {
+	x := newExactConflictSite(t, func(w http.ResponseWriter, hash string) bool {
+		_, _ = io.WriteString(w, `{"rawHash":"`+hash+`","status":"complete"}`)
+		return true
+	})
+	c := mergeConfig(t, x.f)
+	c.SiteURL = x.srv.URL
+	s, err := Run(context.Background(), c, io.Discard)
+	st, stateErr := openState(c.StateDir)
+	if stateErr != nil {
+		t.Fatal(stateErr)
+	}
+	if err != nil || s.Merged != 1 || len(st.pending) != 0 || len(st.failures) != 0 || x.finishRequests != 1 {
+		t.Fatalf("finish complete did not settle the conflict: %+v err=%v finishRequests=%d", s, err, x.finishRequests)
+	}
+	if x.conflicts != 1 || x.f.starts != 0 || x.f.puts != 0 || !reflect.DeepEqual(x.original, x.f.sources[0].Manifest) {
+		t.Fatal("collision changed the existing representation")
+	}
+}

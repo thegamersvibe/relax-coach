@@ -34,6 +34,12 @@ var errInvalidAction = errors.New("invalid_action")
 // errPublicationStale retires a pending publication another worker build
 // journaled when the site cannot restart it (no S-C.2).
 var errPublicationStale = errors.New("publication_stale")
+
+// errAppVersionKept settles a publication whose rebuilt night bytes equal a
+// complete verified original that has no worker row (an app upload): start
+// answered 409 and finish not_found. The app's version of the night stays; it
+// is terminal, reported in retired and never counted merged (merge.go).
+var errAppVersionKept = errors.New("app_version_kept")
 var ErrChanged = errors.New("sources_changed")
 var ErrMismatch = errors.New("raw_hash_mismatch")
 var ErrBudget = errors.New("budget_exhausted")

@@ -18,6 +18,12 @@ type publication struct {
 	// rules revision and sha256, baseline version and sha256). An entry
 	// without one predates the field.
 	Config string `json:"config,omitempty"`
+
+	// Conflict: written by an earlier build when a 409 start met an original
+	// with these bytes and finish answered not_found. No longer written (that
+	// case now retires as app_version_kept, merge.go); still read: not_found
+	// on a flagged entry rebuilds it, and the rebuild settles it.
+	Conflict bool `json:"conflict,omitempty"`
 }
 
 func (p *publication) UnmarshalJSON(b []byte) error {

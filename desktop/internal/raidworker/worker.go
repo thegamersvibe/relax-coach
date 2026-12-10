@@ -158,8 +158,16 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 		if e == nil {
 			s.Merged++
 		}
+		// An entry flagged by an earlier build (a 409 met an original with
+		// these bytes, then not_found): not_found proves nothing here and the
+		// original cannot be re-checked without the rebuild, so rebuild it
+		// like parts_pending. The rebuild's 409 path settles it.
+		conflict := e == errNotFound && entry.Conflict
+		if conflict {
+			e = errUploadConflict
+		}
 		resumed := false
-		if e == errPartsPending && entry.NightID != "" {
+		if (e == errPartsPending || conflict) && entry.NightID != "" {
 			f, failed := st.failures[entry.NightID]
 			// Allow the first reconciliation to recover a lost start reply.
 			// Repeated failed rebuilds honor backoff and yield the job slot.
@@ -175,6 +183,11 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 				attempted[entry.NightID] = true
 				e = cl.mergePublication(ctx, c, st, entry.NightID, &s, h)
 			}
+		}
+		if e == errAppVersionKept {
+			// Settled by the rebuild: entry retired and reported, night
+			// marked. Neither a failure nor merged.
+			continue
 		}
 		if e == ErrAuth || e == ErrLocal {
 			return s, e
@@ -288,6 +301,9 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 				continue
 			}
 			if f, ok := st.failures[id]; ok && time.Now().Before(f.NextRetry) {
+				if f.Reason == errAppVersionKept.Error() {
+					continue // settled: the app's version stays; no job, not deferred
+				}
 				s.Failures = append(s.Failures, f)
 				s.Deferred++
 				if runErr == nil {
@@ -302,6 +318,9 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 			attempted[id] = true
 			jobs++
 			if e = cl.mergeReference(ctx, c, st, id, &s); e != nil {
+				if e == errAppVersionKept {
+					continue // retired and reported in mergePublication
+				}
 				if e == ErrSourceLimit {
 					s.SourceLimited++
 					continue

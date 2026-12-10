@@ -20,7 +20,7 @@ type NightFailure struct {
 	DroppedHashes []string  `json:"droppedHashes,omitempty"`
 }
 
-var failureReasons = []error{ErrConfig, ErrProtocol, ErrTransfer, ErrIntegrity, ErrRetry, ErrChanged, ErrMismatch, ErrBudget, ErrPackUnavailable, ErrPipelineNight, ErrPackBuild, ErrPackLimit, ErrMemory, ErrParseBudget, ErrMembership, ErrNightIdentity, ErrTrimDifference, errUploadConflict, errPartsPending, errNotFound}
+var failureReasons = []error{ErrConfig, ErrProtocol, ErrTransfer, ErrIntegrity, ErrRetry, ErrChanged, ErrMismatch, ErrBudget, ErrPackUnavailable, ErrPipelineNight, ErrPackBuild, ErrPackLimit, ErrMemory, ErrParseBudget, ErrMembership, ErrNightIdentity, ErrTrimDifference, errUploadConflict, errPartsPending, errNotFound, errAppVersionKept}
 
 func validFailureReason(reason string) bool {
 	for _, e := range failureReasons {
@@ -103,6 +103,27 @@ func (s *state) failNight(id string, err error, drops []DroppedSource) (NightFai
 	}
 	s.failures[id] = f
 	return f, s.saveFailures()
+}
+
+// appVersionRecheck is how long a night whose app version was kept is skipped
+// while waiting still offers it: a 409 does not change the site's waiting
+// query, so without the mark every run would rebuild the night only to keep
+// the app's version again. New uploads can change the composition, so the
+// night is rebuilt once per window, the deterministic refusals' one-day cap.
+const appVersionRecheck = 24 * time.Hour
+
+// keepAppVersion marks night id as app_version_kept in failures.json. It is a
+// settled outcome, not a failure: the waiting loop skips it quietly until the
+// mark expires, and the unseen cleanup drops it once waiting stops offering it.
+func (s *state) keepAppVersion(id string) error {
+	f := s.failures[id]
+	f.NightID, f.Reason, f.Field, f.DroppedHashes = id, errAppVersionKept.Error(), "", nil
+	if f.Attempts < 1_000_000 {
+		f.Attempts++
+	}
+	f.NextRetry = time.Now().UTC().Add(appVersionRecheck)
+	s.failures[id] = f
+	return s.saveFailures()
 }
 
 func (s *state) clearFailure(id string) error {
