@@ -15,6 +15,11 @@ type originals struct {
 	Receipt string   `json:"receipt"`
 }
 
+// appInputRole is the role the site gives an uploader's own log (an app
+// upload, stored as a single original); the worker's merged output is listed
+// as "baseline". Only an input original can be the app's version of a night.
+const appInputRole = "input"
+
 func (c *client) sources(ctx context.Context, id string) (originals, error) {
 	var o originals
 	e := c.call(ctx, "originals", map[string]any{"nightId": id}, &o)
@@ -339,16 +344,19 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 						// finish says our row for this hash is complete. Our
 						// row still unfinished (parts_pending) stays pending,
 						// reported as the conflict. No row of ours at all
-						// (not_found): the original is another uploader's (the
-						// app's) and the site keeps it, so the app's version
-						// of the night stays. Retire the entry now as
-						// app_version_kept, terminal and never merged, and
-						// mark the night so later runs skip it while waiting
-						// still offers it. Rescoring the night under the
-						// current rules is the score-job path's, not this
-						// journal's.
+						// (not_found) with an input original: the original is
+						// an uploader's own log (the app's) and the site keeps
+						// it, so the app's version of the night stays. Retire
+						// the entry now as app_version_kept, terminal and
+						// never merged, and mark the night so later runs skip
+						// it while waiting still offers it. Rescoring the
+						// night under the current rules is the score-job
+						// path's, not this journal's. not_found with any other
+						// original (a baseline, the worker's earlier merged
+						// output) is no app version: it stays pending like
+						// parts_pending.
 						fe := c.finish(ctx, manifest.RawHash)
-						if fe == errNotFound {
+						if fe == errNotFound && source.Role == appInputRole {
 							delete(st.pending, manifest.RawHash)
 							if err := st.save(); err != nil {
 								return err
@@ -359,7 +367,7 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 							s.Retired = append(s.Retired, RetiredPublication{manifest.RawHash, errAppVersionKept.Error()})
 							return errAppVersionKept
 						}
-						if fe == errPartsPending {
+						if fe == errPartsPending || fe == errNotFound {
 							return errUploadConflict
 						} else if fe != nil {
 							return fe

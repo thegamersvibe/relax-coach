@@ -94,14 +94,19 @@ later run proves it (`overdue` after three runs). Any other finish error is the
 night's failure, with the entry kept unless that error retires it. Other
 conflicts remain failures. None of this rewrites existing provenance.
 
-`not_found` (the site holds no worker row for the hash) means the complete
-verified original with these bytes is another uploader's, in practice the
-app's upload of the night, and the site keeps it. The app's version of the
+`not_found` (the site holds no worker row for the hash) with a matching
+original of role `input` means that original is an uploader's own log, in
+practice the app's upload of the night, and the site keeps it. With any other
+matching role (a `baseline`, the worker's earlier merged output) `not_found`
+is no app version: like `parts_pending`, the entry stays pending and the night
+fails with `upload_conflict`. The app's version of the
 night stays: the worker retires the journal entry in that same run with the
 terminal reason `app_version_kept`. It is reported in the run summary's
 `retired` (hash and reason), removed from `pending.json` before the run ends,
 never counted merged, never retried as a failure, and it does not make the run
-nonzero. The worker has no site action that reports run outcomes, so the run
+nonzero. `retired` cannot name the pack revision the site published for the
+kept version: the site's sources reply carries no pack revision, so the worker
+does not know it (a site follow-up). The worker has no site action that reports run outcomes, so the run
 summary is the record. Rescoring that night under the current rules is the
 score-job path's work (the site's score jobs), not this upload journal's.
 `publication_stale` (a separate worker change) and the upload `restart` action
