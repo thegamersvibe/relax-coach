@@ -197,8 +197,11 @@ the worker uses the built-in rules or role baselines. It is used for the
 night, its pack and every check against the night (merge publication now;
 score jobs later).
 
-* One call per run, made when the first night has its sources. A run that
-  merges nothing makes no call.
+* One call per run, made on the run's first eligible night (a resumed
+  publication or a waiting night) once its sources are read, before anything
+  is built or uploaded. The call is not tied to a publication: a run can make
+  it and still merge no night (that night fails later, or the call fails). A
+  run with no eligible night makes no call.
 * The reply names the rules document (`revision`, `sha256`, `body`) and the
   baseline (`version`, `sha256`, `body`), each `null` when none is saved: the
   same rows `/api/companion/raid-rules` and `/api/companion/baseline` serve.
@@ -234,13 +237,17 @@ score jobs later).
   behaviour before it: `cfg.Load(RAID_WORKER_RULES_DIR)`, the built-in rules
   and whatever baseline that directory holds (the shipped `rules/raid` has
   none: role baselines).
-* A site error (401/403: `worker_auth_refused`; 5xx/429: `retry_required`; a
-  malformed reply (a `body` that is not a JSON string, `null` included: `null`
-  is valid only for a whole document), a body whose sha256 differs, or
-  `unchanged` for a document the worker does not hold:
-  `site_protocol_invalid`) is not a refusal: the
-  night is not scored with a guess, it is deferred and retried like any other
-  site failure.
+* A 401/403 (`worker_auth_refused`) stops the whole run at once, as every
+  other worker auth refusal does: no further night is tried, and it is not
+  the per-night retry path below.
+* Any other site error (5xx/429: `retry_required`; a malformed reply (a
+  `body` that is not a JSON string, `null` included: `null` is valid only for
+  a whole document), a body whose sha256 differs, or `unchanged` for a
+  document the worker does not hold: `site_protocol_invalid`) is not a
+  refusal: the night is not scored with a guess, it is deferred and retried
+  like any other site failure. The error stands for the rest of the run, so
+  later nights of that run are deferred with the same reason, without
+  another call.
 
 Known limit (fixed in the A3 change): a publication resumed from
 `pending.json` (an earlier run started it and did not finish) is rebuilt with
