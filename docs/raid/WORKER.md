@@ -402,6 +402,9 @@ site without `score/release`, runs out); a started job's lease runs out
 - the run's `score_config` failing (site error or unreadable documents): the
   run's error.
 - a lease too short to use when it arrives: `retry_required`.
+- the memory ceiling (`memory_ceiling_exceeded`): it stays met for the run,
+  so the job that met it is settled `failed memory_ceiling_exceeded` and no
+  later job is leased; run exit as for a memory-ceiling refusal.
 
 `kept_app_night` is a `done` outcome: the site kept a better app night.
 

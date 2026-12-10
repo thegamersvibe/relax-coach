@@ -183,6 +183,12 @@ func (c *client) runScoreJobs(ctx context.Context, conf Config, st *state, s *Su
 		if belowFloor(ctx, conf) {
 			return nil // too little run left for a job: lease none
 		}
+		if m := guard(ctx); m != nil && m.err != nil {
+			// The run's memory ceiling was met (it stays met for the run;
+			// the job that met it was settled failed): every later build
+			// would meet it, so the score step stops here.
+			return ErrMemory
+		}
 		j, e := c.leaseScoreJob(ctx)
 		if e != nil {
 			return e

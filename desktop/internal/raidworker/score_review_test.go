@@ -300,3 +300,31 @@ func TestScoreNightJobGoneVersusRouteMissing(t *testing.T) {
 		}
 	}
 }
+
+// should-fix 3: the memory ceiling is the run's (memoryGuard.err stays set),
+// so the job that meets it settles failed memory_ceiling_exceeded and the
+// score step stops: no later job is leased (none would be settled failed for
+// a ceiling it did not meet). The run reports the memory refusal.
+func TestScoreMemoryCeilingStopsScoreStep(t *testing.T) {
+	f, z := shadowSite(t, 3)
+	prev := buildNights
+	t.Cleanup(func() { buildNights = prev })
+	buildNights = func(r io.ReadSeeker, _ []byte, _ cfg.Config, _ pipeline.Options) ([]pipeline.Night, error) {
+		g, ok := r.(guardedFile)
+		if !ok || guard(g.ctx) == nil {
+			t.Fatal("no run memory guard")
+		}
+		guard(g.ctx).err = ErrMemory // as memoryGuard.check sets it
+		return nil, ErrMemory
+	}
+	s, e := Run(context.Background(), scoreConfig(t, f, ScoreShadow), io.Discard)
+	if e != ErrMemory {
+		t.Fatalf("run error %v", e)
+	}
+	if len(z.results) != 1 || z.results[0]["error"] != "memory_ceiling_exceeded" || z.results[0]["jobId"] != z.jobs[0].id {
+		t.Fatalf("results %v", z.results)
+	}
+	if z.calls["jobs"] != 1 || z.jobs[1].attempts != 0 || z.jobs[2].attempts != 0 || s.Score.Failed != 1 || s.Score.Leased != 1 {
+		t.Fatalf("later jobs touched: calls %v %+v", z.calls, s.Score)
+	}
+}
