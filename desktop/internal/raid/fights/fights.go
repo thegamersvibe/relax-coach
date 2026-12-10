@@ -348,7 +348,10 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			return nil
 		}
 		if !knownZone && !inferred && e.Kind == model.EncounterStart && e.Enc != nil && e.Enc.InstanceID.Present {
-			instance = e.Enc.InstanceID.V
+			// The encounter's difficulty too, as its zone line would give:
+			// with difficulty 0 a later open-world exit reads as the
+			// outdoor-map run above and splits the run.
+			instance, difficulty = e.Enc.InstanceID.V, e.Enc.Difficulty
 			inferred = true
 		}
 		if !initialized {
