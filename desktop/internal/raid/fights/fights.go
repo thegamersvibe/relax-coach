@@ -253,7 +253,10 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		}
 		if e.Kind == model.ZoneChange && e.Zone != nil {
 			next := e.Zone.InstanceID
-			if !enabled && knownZone && next == 0 {
+			// The open world: instance 0 in older logs, its map id with
+			// difficulty 0 in newer ones. Instances always have a difficulty.
+			outdoor := next == 0 || e.Zone.Difficulty == 0
+			if !enabled && knownZone && outdoor {
 				continue // repeated outside zones do not restart the re-entry clock
 			}
 			if pendingExit && next == instance && e.TimeMs-exitMs < p.ReentryGapMs {
@@ -267,7 +270,12 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 				}
 				continue
 			}
-			if enabled && instance != 0 && next == 0 && initialized {
+			// Leaving for outside: instance 0 from anywhere, or an open-world
+			// map from an instance (one with a difficulty, or inferred). An
+			// open-world map read from a header's unknown zone is collected
+			// as its own instance, as before.
+			leaving := next == 0 || outdoor && instance != 0 && !(knownZone && difficulty == 0)
+			if enabled && instance != 0 && leaving && initialized {
 				pendingExit, exitMs = true, e.TimeMs
 				r.LastOffset, r.LastLen = e.Offset, e.Len
 				finish() // re-entry joins runs, never fights across an exit
@@ -277,7 +285,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 				r.InstanceName = e.Zone.Name
 			}
 			knownZone = true
-			enabled = next != 0
+			enabled = !leaving
 			continue
 		}
 		if !enabled {
