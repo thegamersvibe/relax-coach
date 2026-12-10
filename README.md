@@ -32,7 +32,7 @@ There is deliberately no Coach-only `RelaxCoach-1.9.6.zip`: older apps must not 
 
 ## What's new in v1.9.6
 
-- **Buffs on at the pull reach the site.** Processing a night now writes each player's flask, elixirs, food and raid buffs that were already on when the pull started into the night's buff data, for every buff the officers' raid rules or the app's buff lists name. The site's Buffs tab can then show them as seen. Scores do not change. Process a night again with 1.9.6 and upload it to fill in its Buffs tab.
+- **Buffs on at the pull reach the site.** Processing a night now writes each player's flask, elixirs, food and raid buffs that were already on when the pull started into the night's buff data, for every buff the app's built-in raid rules or buff lists name. The site's Buffs tab can then show them as seen. Scores do not change. Nights first uploaded with 1.9.6 get these buff rows; nights already uploaded with an earlier app keep their current Buffs tab.
 - **Update from 1.9.5, 1.9.4, 1.9.3, 1.9.2, 1.9.1 or 1.8.x:** use **Updates → Update everything**, or **Check App Update → Update App** first, then **Updates → Check → Update**. On **1.9.0**, update the app first; it restores verified quarantined entries at startup. Close WoW and restart the app if saves are deferred, then update the bundle. Apps before 1.8.0 still need the app update first.
 - Coach and the Windows app are **1.9.6**; Coach changes only its version number. Relax Raid stays **0.3.0**, byte-for-byte unchanged; Relax Journey (`4.00.04`), guide content (`4.00.12`) and Relax Quest Planner (`0.4.0`) are unchanged.
 - **Not tested in game: alpha, owner's decision.** Offline checks do not establish native Windows or game acceptance.
@@ -402,7 +402,7 @@ logs are never changed or deleted. Settings can disable uploads. See the
 - Included Journey code: `4.00.04`; Relax package/Coach version: `1.9.6`; guide-content version: `4.00.12`. The original signed catalog and guide bytes are retained. The content's existing validity date is **18 December 2026**; this release does not remove expiry checks.
 - This is not a claim of complete coverage for every custom Forever class/spec/item or every leveling route. Some route entries are stubs.
 - The 1.9.6 offline suites exercise night-file writing, automatic upload queues, browse-pack upload and format fallback, per-fight admission, future-dated local feed recovery and restore safety. Real-asset updater/bundle checks run separately after release assets are built. Native Windows restore/update behavior and in-game behavior remain untested.
-- An intermittent blank native window occurred during earlier development. That earlier candidate passed ten restart/Refresh cycles and a more-than-three-minute minimize/restore test, but the root cause was not conclusively identified. This is not native acceptance evidence for 1.9.5. If the window is blank, close and reopen it and report the issue.
+- An intermittent blank native window occurred during earlier development. That earlier candidate passed ten restart/Refresh cycles and a more-than-three-minute minimize/restore test, but the root cause was not conclusively identified. This is not native acceptance evidence for 1.9.6. If the window is blank, close and reopen it and report the issue.
 
 ## Privacy and credits
 
