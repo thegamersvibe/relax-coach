@@ -108,12 +108,12 @@ func TestFlaggedCollisionEntryCompleteRetiresAsWorkerVersionKept(t *testing.T) {
 	if err = os.WriteFile(filepath.Join(c.StateDir, "pending.json"), []byte(journal), 0600); err != nil {
 		t.Fatal(err)
 	}
-	s, err := Run(context.Background(), c, io.Discard)
+	s, runErr := Run(context.Background(), c, io.Discard)
 	if st, err = openState(c.StateDir); err != nil {
 		t.Fatal(err)
 	}
-	if err != nil || s.Merged != 0 || s.Deferred != 0 || len(s.Failures) != 0 || len(s.Pending) != 0 {
-		t.Fatalf("the flagged entry's complete must settle it quietly, never merged: %+v", s)
+	if runErr != nil || s.Merged != 0 || s.Deferred != 0 || len(s.Failures) != 0 || len(s.Pending) != 0 {
+		t.Fatalf("the flagged entry's complete must settle it quietly (exit 0), never merged: %+v err=%v", s, runErr)
 	}
 	if len(st.pending) != 0 || !retiredWith(s, hash, workerVersionKept) {
 		t.Fatalf("the flagged entry did not retire as %s: pending=%v retired=%+v", workerVersionKept, st.pending, s.Retired)

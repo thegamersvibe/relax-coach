@@ -2,6 +2,7 @@ package raidworker
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"os"
@@ -179,17 +180,39 @@ func TestBaselineMatchUnfinishedRowStaysPending(t *testing.T) {
 // The collision is recorded before finish is asked, so a finish reply that
 // decides nothing (here a contradictory one, site_protocol_invalid) leaves a
 // flagged entry: the next run's complete for the hash then retires it as
-// worker_version_kept and never counts it merged.
+// worker_version_kept and never counts it merged. The fake's finish handler
+// reads pending.json itself when finish arrives (review r6, minor 3): the
+// entry must already carry conflictReason then, not only after Run returns.
 func TestBaselineMatchFlagRecordedBeforeFinish(t *testing.T) {
 	var mu sync.Mutex
 	reply := `{"rawHash":"HASH","status":"complete","error":"parts_pending"}`
+	stateDir := ""
+	var unrecorded []string // pending.json as finish found it, when unflagged
 	x, c := ownOldBinarySite(t, func(w http.ResponseWriter, hash string) bool {
 		mu.Lock()
-		body := reply
+		body, dir := reply, stateDir
 		mu.Unlock()
+		b, err := os.ReadFile(filepath.Join(dir, "pending.json"))
+		var journal map[string]map[string]json.RawMessage
+		if err != nil || json.Unmarshal(b, &journal) != nil || string(journal[hash]["conflictReason"]) != `"baseline_match"` {
+			mu.Lock()
+			unrecorded = append(unrecorded, string(b))
+			mu.Unlock()
+		}
 		_, _ = io.WriteString(w, strings.ReplaceAll(body, "HASH", hash))
 		return true
 	})
+	mu.Lock()
+	stateDir = c.StateDir
+	mu.Unlock()
+	finishedBeforeRecorded := func(run string) {
+		t.Helper()
+		mu.Lock()
+		defer mu.Unlock()
+		if len(unrecorded) != 0 {
+			t.Fatalf("%s: finish was asked before pending.json recorded the collision: %q", run, unrecorded)
+		}
+	}
 	hash := x.original.RawHash
 	s, err := Run(context.Background(), c, io.Discard)
 	st, stateErr := openState(c.StateDir)
@@ -202,6 +225,10 @@ func TestBaselineMatchFlagRecordedBeforeFinish(t *testing.T) {
 	if reason := string(journalEntry(t, c, hash)["conflictReason"]); reason != `"baseline_match"` {
 		t.Fatalf("run 1: pending.json does not record the collision: conflictReason=%s", reason)
 	}
+	if x.counts().finishRequests != 1 {
+		t.Fatalf("run 1 fixture: finish asked once: %+v", x.counts())
+	}
+	finishedBeforeRecorded("run 1")
 	mu.Lock()
 	reply = `{"rawHash":"HASH","status":"complete"}`
 	mu.Unlock()
@@ -212,6 +239,7 @@ func TestBaselineMatchFlagRecordedBeforeFinish(t *testing.T) {
 	if s.Merged != 0 || len(st.pending) != 0 || !retiredWith(s, hash, workerVersionKept) || st.failures[x.f.night].Reason != workerVersionKept {
 		t.Fatalf("run 2: the flagged entry's complete must retire it as %s: %+v err=%v pending=%v failures=%v", workerVersionKept, s, err, st.pending, st.failures)
 	}
+	finishedBeforeRecorded("run 2")
 }
 
 // PR #144 review r6, minor 2: only "baseline_match" authorizes
