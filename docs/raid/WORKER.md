@@ -635,7 +635,11 @@ through `waiting`, but its new start still meets the old reservation until
 retention. A site that answers `restart` but still refuses the fresh start
 (it kept the row as abandoned, the semantics before the amendment) is
 handled the same way: `publication_stale`, no backoff, no second restart
-(`TestRestartThenStartUnderEachSiteSemantics`). Entries from the same build
+(`TestRestartThenStartUnderEachSiteSemantics`). A `restart` that answers
+`upload_conflict` means the site holds no pending row of ours to release (its
+row is already complete, for example after a lost start reply): nothing is
+restarted, and the `start` that follows re-establishes the identity as usual
+(`TestUnackedStaleIdentityCompleteRowSettles`). Entries from the same build
 and config resume as before. Any entry whose `finish` succeeds or answers
 `not_found` settles as before.
 

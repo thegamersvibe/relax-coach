@@ -193,6 +193,12 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 			restarted = true
 		case errInvalidAction:
 			return errPublicationStale
+		case errUploadConflict:
+			// The site has no pending row of ours to release (restart
+			// refuses a complete row, 0040:45), e.g. an unacked entry whose
+			// earlier start did complete. Nothing was restarted: start
+			// below re-establishes the identity (an accepted reply, or a
+			// 409 classified as usual).
 		default:
 			return e
 		}
