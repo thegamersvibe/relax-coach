@@ -167,8 +167,9 @@ func TestMergePackDirOverrideWins(t *testing.T) {
 // failure reason, and no start or PUT at all.
 func requireNothingPublished(t *testing.T, f *fakeSite, s Summary, err, want error) {
 	t.Helper()
-	if !errors.Is(err, want) || f.starts != 0 || f.puts != 0 || s.Merged != 0 {
-		t.Fatalf("want %v with nothing uploaded; got %v starts=%d puts=%d merged=%d", want, err, f.starts, f.puts, s.Merged)
+	starts, puts, _ := f.published()
+	if !errors.Is(err, want) || starts != 0 || puts != 0 || s.Merged != 0 {
+		t.Fatalf("want %v with nothing uploaded; got %v starts=%d puts=%d merged=%d", want, err, starts, puts, s.Merged)
 	}
 	if len(s.Failures) != 1 || s.Failures[0].Reason != want.Error() {
 		t.Fatalf("failure reason: %+v", s.Failures)

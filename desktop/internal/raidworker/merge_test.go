@@ -56,6 +56,12 @@ type fakeSite struct {
 	// until the worker gives up on it (its run budget or request timeout).
 	stallOriginals func() bool
 	stalled        bool
+	// scoreConfig, when set, answers score/config as the site's worker
+	// action does (score_config_test.go); nil answers 404, a site without it.
+	scoreConfig    *fakeScoreConfig
+	configCalls    int      // score/config requests
+	configBodies   int      // documents sent with their body (downloads)
+	configRequests [][]byte // the request bodies, in order
 }
 
 func newFakeSite(t *testing.T, raws ...[]byte) *fakeSite {
@@ -79,6 +85,17 @@ func newFakeSite(t *testing.T, raws ...[]byte) *fakeSite {
 	}
 	return f
 }
+
+// published reads the start, PUT and finish counts under the fake's lock.
+// Handler goroutines write them, and a run that ends on a request the fake
+// never answered (a hijacked reply, a stalled or cancelled call) leaves no
+// reply that orders the test's read after those writes.
+func (f *fakeSite) published() (starts, puts, finishes int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.starts, f.puts, f.finishes
+}
+
 func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -144,6 +161,10 @@ func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		f.respond(w, "waiting", map[string]any{"nights": n, "next": next})
+		return
+	}
+	if strings.HasSuffix(r.URL.Path, scoreConfigPath) {
+		f.serveScoreConfig(w, r)
 		return
 	}
 	var body map[string]json.RawMessage
@@ -323,7 +344,9 @@ func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 		var hash string
 		_ = json.Unmarshal(body["rawHash"], &hash)
 		if hash != f.manifest.RawHash {
+			// The site's finish for a hash with no worker row (0028:616).
 			w.WriteHeader(404)
+			_, _ = io.WriteString(w, `{"error":"not_found"}`)
 			return
 		}
 		packConfirmed := f.packParts > 0

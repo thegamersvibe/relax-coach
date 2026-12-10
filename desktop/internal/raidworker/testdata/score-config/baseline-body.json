@@ -1,0 +1,84 @@
+{
+  "schema": 1,
+  "version": "2026-01-02.1",
+  "date": "2026-01-02",
+  "build": "1.2.3.45678",
+  "source": {
+    "name": "Forever Logs",
+    "url": "https://foreverlogs.gg/statistics/damage",
+    "fetchedUtc": "2026-01-02",
+    "how": "Synthetic fixture; no downloaded values",
+    "filters": {
+      "phase": 2,
+      "phaseName": "Synthetic",
+      "location": "Training Hall",
+      "difficulty": "all",
+      "bracket": "all",
+      "damageMode": "standard"
+    },
+    "terms": "Synthetic data only",
+    "unknown": []
+  },
+  "bosses": [
+    {
+      "bossId": 42,
+      "name": "Training Colossus",
+      "kills": 25,
+      "encounterId": 3062
+    },
+    {
+      "bossId": 43,
+      "name": "Split Target",
+      "kills": 25,
+      "encounterId": 3063
+    },
+    {
+      "bossId": 44,
+      "name": "Unmapped Target",
+      "kills": 25,
+      "encounterId": null
+    }
+  ],
+  "cells": [
+    {
+      "bossId": 42,
+      "metric": "dps",
+      "class": "WARRIOR",
+      "spec": "Fury",
+      "profile": "WARRIOR.fury",
+      "median": 200,
+      "p75": 250,
+      "entries": 15
+    },
+    {
+      "bossId": 42,
+      "metric": "hps",
+      "class": "PRIEST",
+      "spec": "Holy",
+      "profile": "PRIEST.holy",
+      "median": 100,
+      "p75": 150,
+      "entries": 20
+    },
+    {
+      "bossId": 42,
+      "metric": "dps",
+      "class": "PALADIN",
+      "spec": "Justicar",
+      "profile": null,
+      "median": 300,
+      "p75": 350,
+      "entries": 25
+    },
+    {
+      "bossId": 43,
+      "metric": "dps",
+      "class": "WARRIOR",
+      "spec": "Fury",
+      "profile": "WARRIOR.fury",
+      "median": 200,
+      "p75": 250,
+      "entries": 15
+    }
+  ]
+}

@@ -40,6 +40,7 @@ type Summary struct {
 	SourceLimited  int                  `json:"source_limit,omitempty"`
 	Fallbacks      int                  `json:"fallbacks,omitempty"`
 	Plan           []string             `json:"plan,omitempty"`
+	ScoreConfig    *ScoreConfig         `json:"score_config,omitempty"`
 	DryRun         bool                 `json:"dry_run"`
 	Verified       int                  `json:"verified"`
 	Mismatched     int                  `json:"mismatched"`
@@ -147,15 +148,65 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 	for _, h := range hashes {
 		entry := st.pending[h]
 		e = cl.finish(ctx, h)
+		// An entry whose start the site never acknowledged (a lost start
+		// reply, a 409 whose reply was lost or whose originals read failed):
+		// complete answers for the raw hash, so it may be this token's
+		// earlier version of the same bytes, not this publication. It is
+		// neither merged nor cleared: the night is rebuilt as one job like
+		// parts_pending (same slot and backoff), and its start
+		// re-establishes the identity (an accepted reply settles it; a 409
+		// is classified as on the first try).
+		unacked := e == nil && entry.StartUnacked
+		if unacked {
+			e = errStartUnacked
+		}
+		// An entry kept by a collision (a 409 whose matching original is a
+		// baseline, merge.go; also written by earlier builds that never asked
+		// finish there): finish answers complete only for this token's own
+		// row, so complete is this token's earlier version of the same bytes,
+		// never this intent's publication. It is not merged: the entry
+		// retires as worker_version_kept and the night is held, like the 409
+		// path does when it first meets the baseline.
+		if e == nil && entry.ConflictReason == collisionBaselineMatch {
+			if re := st.retireKept(&s, h, entry.NightID, errWorkerVersionKept); re != errWorkerVersionKept {
+				return s, re
+			}
+			continue
+		}
+		// Any other reason is one this build does not know (a later
+		// build's): complete authorizes nothing for it. The entry stays
+		// pending, not retired and not merged, and the night is reported as
+		// upload_conflict; waiting does not rebuild it in this run.
+		if e == nil && entry.ConflictReason != "" {
+			if entry.NightID == "" {
+				if runErr == nil {
+					runErr = errUploadConflict
+				}
+				continue
+			}
+			attempted[entry.NightID] = true
+			if ce := recordFailure(entry.NightID, errUploadConflict); ce != nil {
+				return s, ce
+			}
+			continue
+		}
 		if e == nil {
 			s.Merged++
 		}
+		// An entry flagged by an earlier build (a 409 met an original with
+		// these bytes, then not_found): not_found proves nothing here and the
+		// original cannot be re-checked without the rebuild, so rebuild it
+		// like parts_pending. The rebuild's 409 path settles it.
+		conflict := e == errNotFound && entry.Conflict
+		if conflict {
+			e = errUploadConflict
+		}
 		resumed := false
-		if e == errPartsPending && entry.NightID != "" {
+		if (e == errPartsPending || conflict || unacked) && entry.NightID != "" {
 			f, failed := st.failures[entry.NightID]
 			// Allow the first reconciliation to recover a lost start reply.
 			// Repeated failed rebuilds honor backoff and yield the job slot.
-			if failed && entry.Runs > 1 && time.Now().Before(f.NextRetry) {
+			if failed && entry.Runs > 1 && f.coolingDown(time.Now()) {
 				s.Failures = append(s.Failures, f)
 				attempted[entry.NightID] = true
 				if runErr == nil {
@@ -168,9 +219,20 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 				e = cl.mergePublication(ctx, c, st, entry.NightID, &s, h)
 			}
 		}
+		if e == errAppVersionKept || e == errWorkerVersionKept {
+			// Settled by the rebuild: entry retired and reported, night
+			// marked. Neither a failure nor merged.
+			continue
+		}
+		// server_scored is the site's definitive refusal for the night,
+		// whatever the entry's StartUnacked or ConflictReason (those checks
+		// above only read a complete or not_found). A rebuild retired,
+		// reported and held it in mergePublication. A finish here retires
+		// the entry below (never merged), holds its night, and remembers the
+		// hash so a rebuild in this run sends neither start nor finish.
 		if e == errServerScored {
 			if resumed {
-				continue // retired, reported and held in mergePublication
+				continue
 			}
 			if validHash(entry.NightID) {
 				if ce := st.holdServerScored(entry.NightID); ce != nil {
@@ -194,7 +256,7 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 				return s, ce
 			}
 		}
-		if e == nil || e == errNotFound || e == ErrMismatch || e == ErrChanged || e == ErrSourceLimit || e == errServerScored {
+		if e == nil || e == errNotFound || e == errFinishForbidden || e == ErrMismatch || e == ErrChanged || e == ErrSourceLimit || e == errServerScored {
 			if e != nil {
 				s.Retired = append(s.Retired, RetiredPublication{h, e.Error()})
 			}
@@ -293,9 +355,9 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 			if attempted[id] {
 				continue
 			}
-			if f, ok := st.failures[id]; ok && time.Now().Before(f.NextRetry) {
-				if f.Reason == errServerScored.Error() {
-					continue // settled: the site scores this night; no job, not deferred
+			if f, ok := st.failures[id]; ok && f.coolingDown(time.Now()) {
+				if settledNight(f.Reason) {
+					continue // settled: the site's or the kept version stays; no job, not deferred
 				}
 				s.Failures = append(s.Failures, f)
 				s.Deferred++
@@ -311,7 +373,7 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 			attempted[id] = true
 			jobs++
 			if e = cl.mergeReference(ctx, c, st, id, &s); e != nil {
-				if e == errServerScored {
+				if e == errServerScored || e == errAppVersionKept || e == errWorkerVersionKept {
 					continue // retired, reported and held in mergePublication
 				}
 				if e == ErrSourceLimit {

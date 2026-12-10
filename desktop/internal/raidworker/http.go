@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 )
 
 const workerBase = "/api/raid-logs/worker/"
@@ -16,10 +18,14 @@ type client struct {
 	base, token string
 	http        *http.Client
 	timeout     time.Duration
+	// The run's one score_config read (scoreRules), made on first use.
+	configRead bool
+	config     *cfg.Config
+	configErr  error
 }
 
 func newClient(c Config, token string) *client {
-	return &client{strings.TrimRight(c.SiteURL, "/"), token, &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, c.RequestTimeout}
+	return &client{base: strings.TrimRight(c.SiteURL, "/"), token: token, http: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, timeout: c.RequestTimeout}
 }
 func (c *client) call(ctx context.Context, path string, body any, out any) error {
 	method := "GET"
@@ -45,8 +51,28 @@ func (c *client) call(ctx context.Context, path string, body any, out any) error
 		return ErrTransfer
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == 403 && isFinish(path, body) {
+		// Only the RPC's own refusal, error exactly "forbidden" (the row is
+		// another worker token's) and no status or rawHash beside it,
+		// concerns the publication. Any other 403 on this route (wrong_scope,
+		// an empty, malformed or contradictory body) refuses the token
+		// itself and stops the run below.
+		b, e := io.ReadAll(io.LimitReader(resp.Body, maxControlReplyBytes+1))
+		if e == nil && int64(len(b)) <= maxControlReplyBytes {
+			if code, ok := errorCode(b); ok && code == "forbidden" {
+				return errFinishForbidden
+			}
+		}
+		return ErrAuth
+	}
 	if resp.StatusCode == 401 || resp.StatusCode == 403 {
 		return ErrAuth
+	}
+	// A 5xx or 429 is a retry whatever its body says or however long it is
+	// (a proxy or an overloaded site), never a protocol fault: no error code
+	// changes it, so the body is not read.
+	if resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests {
+		return ErrRetry
 	}
 	b, e := io.ReadAll(io.LimitReader(resp.Body, maxControlReplyBytes+1))
 	if e != nil {
@@ -56,16 +82,11 @@ func (c *client) call(ctx context.Context, path string, body any, out any) error
 		return ErrProtocol
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		var v struct {
-			Error string `json:"error"`
+		code, ok := errorCode(b)
+		if !ok {
+			return ErrProtocol // strict refusal: 2xx/4xx replies only reach here
 		}
-		// The trusted site emits a single string error. encoding/json accepts
-		// duplicate keys (including a partially decoded error on malformed JSON);
-		// this inherited 404 behavior is documented, not hardened in this change.
-		// server_scored is terminal for a publication, so it alone is read
-		// strictly (errorCode) below.
-		_ = json.Unmarshal(b, &v)
-		switch v.Error {
+		switch code {
 		case "not_found":
 			if resp.StatusCode == http.StatusNotFound {
 				return errNotFound
@@ -79,10 +100,10 @@ func (c *client) call(ctx context.Context, path string, body any, out any) error
 			// errServerScored as finish's answer); from any other call it
 			// is a protocol error. It retires the journal entry, so only a
 			// reply that is exactly one object with one string error
-			// server_scored settles it; a duplicate, case-folded or wrong-typed
-			// error, a status or rawHash beside it, or trailing data is a
-			// protocol error and the entry is kept.
-			if code, ok := errorCode(b); ok && code == "server_scored" && resp.StatusCode == http.StatusConflict && isFinishCall(path, body) {
+			// server_scored settles it (errorCode above: a duplicate,
+			// case-folded or wrong-typed error, a status or rawHash beside
+			// it, or trailing data is a protocol error and the entry is kept).
+			if resp.StatusCode == http.StatusConflict && isFinish(path, body) {
 				return errServerScored
 			}
 		case "source_limit":
@@ -104,9 +125,6 @@ func (c *client) call(ctx context.Context, path string, body any, out any) error
 		case "try_again", "not_ready":
 			return ErrRetry
 		}
-		if resp.StatusCode >= 500 || resp.StatusCode == 429 {
-			return ErrRetry
-		}
 		return ErrProtocol
 	}
 	if out != nil && json.Unmarshal(b, out) != nil {
@@ -119,8 +137,8 @@ func (c *client) call(ctx context.Context, path string, body any, out any) error
 // no reserved key in another case (foldedReplyKey) and, when it has an error,
 // a string one and no status or rawHash beside it (namesOutcome):
 // encoding/json would take the last duplicate (or keep an earlier string past
-// a later number), and finish's server_scored retires a publication
-// (merge.go, worker.go). Such a reply is not ok. A body that is not a JSON
+// a later number), and finish's not_found and forbidden decide a publication
+// and its server_scored retires one (merge.go, worker.go). Such a reply is not ok. A body that is not a JSON
 // object (a proxy's page) names no code.
 func errorCode(b []byte) (string, bool) {
 	var fields map[string]json.RawMessage
@@ -142,8 +160,11 @@ func errorCode(b []byte) (string, bool) {
 }
 
 // namesOutcome reports whether an error reply also carries status or
-// rawHash, in any case. Such a reply ({"error":"server_scored","status":
-// "complete"}) contradicts itself, so it never retires or settles a
+// rawHash, in any case. Such a reply ({"error":"not_found","status":
+// "complete"}) contradicts itself: it is no not_found (the 404 path refuses it
+// as site_protocol_invalid), no forbidden (a finish 403 then takes the
+// credential path) and no server_scored ({"error":"server_scored","status":
+// "complete"} is a protocol error), so it never retires or settles a
 // publication.
 func namesOutcome(fields map[string]json.RawMessage) bool {
 	for key := range fields {
@@ -153,38 +174,24 @@ func namesOutcome(fields map[string]json.RawMessage) bool {
 	}
 	return false
 }
-
-// strictObject decodes one JSON object with unique keys and nothing after it.
-func strictObject(raw []byte, out *map[string]json.RawMessage) error {
-	d := json.NewDecoder(bytes.NewReader(raw))
-	t, e := d.Token()
-	if e != nil || t != json.Delim('{') {
-		return ErrProtocol
+func (c *client) download(ctx context.Context, d Download) (io.ReadCloser, error) {
+	if !safeURL(d.SignedURL) {
+		return nil, ErrProtocol
 	}
-	m := map[string]json.RawMessage{}
-	for d.More() {
-		t, e = d.Token()
-		key, ok := t.(string)
-		if e != nil || !ok {
-			return ErrProtocol
-		}
-		var v json.RawMessage
-		if d.Decode(&v) != nil {
-			return ErrProtocol
-		}
-		if _, dup := m[key]; dup {
-			return ErrProtocol
-		}
-		m[key] = v
+	r, e := http.NewRequestWithContext(ctx, "GET", d.SignedURL, nil)
+	if e != nil {
+		return nil, ErrProtocol
 	}
-	if t, e = d.Token(); e != nil || t != json.Delim('}') {
-		return ErrProtocol
+	r.Header.Set("Accept-Encoding", "identity")
+	resp, e := c.http.Do(r)
+	if e != nil {
+		return nil, ErrTransfer
 	}
-	if _, e = d.Token(); e != io.EOF {
-		return ErrProtocol
+	if resp.StatusCode != 200 {
+		resp.Body.Close()
+		return nil, ErrTransfer
 	}
-	*out = m
-	return nil
+	return resp.Body, nil
 }
 
 // replyKeys are the keys a deciding reply (finish's complete, an error code)
@@ -206,28 +213,9 @@ func foldedReplyKey(fields map[string]json.RawMessage) bool {
 	return false
 }
 
-func (c *client) download(ctx context.Context, d Download) (io.ReadCloser, error) {
-	if !safeURL(d.SignedURL) {
-		return nil, ErrProtocol
-	}
-	r, e := http.NewRequestWithContext(ctx, "GET", d.SignedURL, nil)
-	if e != nil {
-		return nil, ErrProtocol
-	}
-	r.Header.Set("Accept-Encoding", "identity")
-	resp, e := c.http.Do(r)
-	if e != nil {
-		return nil, ErrTransfer
-	}
-	if resp.StatusCode != 200 {
-		resp.Body.Close()
-		return nil, ErrTransfer
-	}
-	return resp.Body, nil
-}
-
-// isFinishCall reports an upload finish control call.
-func isFinishCall(path string, body any) bool {
+// isFinish reports an upload finish control call, the one call whose 403
+// names a row owned by another worker token rather than refused credentials.
+func isFinish(path string, body any) bool {
 	m, ok := body.(map[string]any)
 	return ok && path == "upload" && m["action"] == "finish"
 }

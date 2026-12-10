@@ -32,6 +32,33 @@ var errUploadConflict = errors.New("upload_conflict")
 // for the publication, reported in retired and never counted merged; the
 // night is held (holdServerScored) because waiting keeps offering it.
 var errServerScored = errors.New("server_scored")
+
+// errStartUnacked marks, inside reconciliation only, a finish complete for an
+// entry whose start the site never acknowledged (StartUnacked, state.go): not
+// proof, so the entry is rebuilt or kept. It is never journaled or reported.
+var errStartUnacked = errors.New("start_unacknowledged")
+
+// errFinishForbidden is a 403 from upload finish: the site keeps that row for
+// another worker token (for example one written before a token rotation). It
+// concerns that one publication, never the run's credentials, so it does not
+// stop the run the way worker_auth_refused does.
+var errFinishForbidden = errors.New("publication_forbidden")
+
+// errAppVersionKept settles a publication whose rebuilt night bytes equal a
+// complete verified original that has no worker row (an app upload): start
+// answered 409 and finish not_found. The app's version of the night stays; it
+// is terminal, reported in retired and never counted merged (merge.go).
+var errAppVersionKept = errors.New("app_version_kept")
+
+// errWorkerVersionKept settles a publication whose rebuilt night bytes equal a
+// complete verified baseline that is this worker token's own row: start
+// answered 409 and finish complete, which the site answers only for this
+// token's row: this token's earlier version of the same bytes. That need not
+// be another worker binary or format: the same worker and the same raw
+// manifest give a different pack revision under other rules. That version
+// stays; it is terminal, reported in retired and never counted merged
+// (merge.go, worker.go). Rescoring it is the score-job path's work.
+var errWorkerVersionKept = errors.New("worker_version_kept")
 var ErrChanged = errors.New("sources_changed")
 var ErrMismatch = errors.New("raw_hash_mismatch")
 var ErrBudget = errors.New("budget_exhausted")

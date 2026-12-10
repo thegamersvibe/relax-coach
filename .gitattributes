@@ -3,3 +3,5 @@ addon/Journey/** -text
 content/** -text
 # Byte-compared test golden: keep LF on every checkout.
 desktop/testdata/raid-pipeline-golden.json text eol=lf
+# score_config fixtures: the tests hash these body bytes, so keep LF on every checkout.
+desktop/internal/raidworker/testdata/score-config/*-body.json text eol=lf

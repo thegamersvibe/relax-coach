@@ -8,14 +8,17 @@ import (
 	"path/filepath"
 	"reflect"
 	"sort"
-
-	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 )
 
 type originals struct {
 	Sources []Source `json:"originals"`
 	Receipt string   `json:"receipt"`
 }
+
+// appInputRole is the role the site gives an uploader's own log (an app
+// upload, stored as a single original); the worker's merged output is listed
+// as "baseline". Only an input original can be the app's version of a night.
+const appInputRole = "input"
 
 func (c *client) sources(ctx context.Context, id string) (originals, error) {
 	var o originals
@@ -92,11 +95,14 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 	if !validHash(id) {
 		return ErrProtocol
 	}
-	rules, e := cfg.Load(conf.RulesDir)
-	if e != nil {
-		return ErrConfig
-	}
 	issued, e := c.sources(ctx, id)
+	if e != nil {
+		return e
+	}
+	// The run's one config: the officers' saved rules and the hosted baseline
+	// from score_config, over the built-in files (score_config.go). Read once
+	// the night has sources, so a night that cannot be merged spends no call.
+	rules, e := c.scoreRules(ctx, conf, st, s)
 	if e != nil {
 		return e
 	}
@@ -321,6 +327,9 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 	}
 	entry := st.pending[manifest.RawHash]
 	entry.NightID = id
+	// Until the site acknowledges this start, a complete for the hash proves
+	// nothing about this publication (state.go, StartUnacked).
+	entry.StartUnacked = true
 	st.pending[manifest.RawHash] = entry
 	if e = st.save(); e != nil {
 		return e
@@ -341,11 +350,86 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 			if source.Manifest.RawHash == manifest.RawHash && source.Manifest.RawBytes == manifest.RawBytes {
 				for _, report := range reports {
 					if report.RawHash == manifest.RawHash && report.Status == "verified" {
+						// A complete original with these bytes proves the log
+						// exists, not that this night was published: its pack
+						// may come from other rules. finish answers for the
+						// raw hash, and complete only for this token's own
+						// row (the site forbids any other token's).
+						//
+						// A baseline (a worker's merged output) is never this
+						// intent's row: start would not 409 on our own row
+						// with the same manifest. Nor does the 409 imply
+						// another worker binary or format: the same worker
+						// and raw manifest give a different pack revision
+						// under other rules. Record the collision before
+						// asking, so a
+						// complete met later (reconciliation) is never taken
+						// as this publication. Then: complete is this token's
+						// earlier version of the same bytes. It stays: retire
+						// the entry now as worker_version_kept, terminal and
+						// never merged, and hold the night like
+						// app_version_kept. Rescoring it is the score-job
+						// path's work. forbidden is another token's row
+						// (before a rotation), not_found or parts_pending no
+						// finished row of ours: the entry stays pending as
+						// upload_conflict under backoff, and reconciliation
+						// settles it later (publication_forbidden retires).
+						// server_scored retires the entry and holds the
+						// night on either branch, as after the upload.
+						// Any other answer is the night's failure, as below.
+						// The 409 is classified here: the entry's start is
+						// acknowledged (StartUnacked cleared in the same save).
+						entry.StartUnacked = false
+						if source.Role != appInputRole {
+							entry.ConflictReason = collisionBaselineMatch
+							st.pending[manifest.RawHash] = entry
+							if err := st.save(); err != nil {
+								return err
+							}
+							fe := c.finish(ctx, manifest.RawHash)
+							if fe == nil {
+								return st.retireKept(s, manifest.RawHash, id, errWorkerVersionKept)
+							}
+							if fe == errServerScored {
+								return st.retireServerScored(s, manifest.RawHash, id)
+							}
+							if fe == errNotFound || fe == errPartsPending || fe == errFinishForbidden {
+								return errUploadConflict
+							}
+							return fe
+						}
+						// An input original. Count it merged only when finish
+						// says our row for this hash is complete. Our row still
+						// unfinished (parts_pending) stays pending, reported as
+						// the conflict. No row of ours at all (not_found): the
+						// original is an uploader's own log (the app's) and the
+						// site keeps it, so the app's version of the night
+						// stays. Retire the entry now as app_version_kept,
+						// terminal and never merged, and mark the night so
+						// later runs skip it while waiting still offers it.
+						// Rescoring the night under the current rules is the
+						// score-job path's, not this journal's.
+						st.pending[manifest.RawHash] = entry
+						if err := st.save(); err != nil {
+							return err
+						}
+						fe := c.finish(ctx, manifest.RawHash)
+						if fe == errNotFound {
+							return st.retireKept(s, manifest.RawHash, id, errAppVersionKept)
+						}
+						if fe == errServerScored {
+							return st.retireServerScored(s, manifest.RawHash, id)
+						}
+						if fe == errPartsPending || fe == errFinishForbidden {
+							return errUploadConflict
+						} else if fe != nil {
+							return fe
+						}
 						delete(st.pending, manifest.RawHash)
 						if err := st.save(); err != nil {
 							return err
 						}
-						s.Merged++ // already published; no PUT/confirm/finish or manifest rewrite
+						s.Merged++ // proved published; no PUT/confirm or manifest rewrite
 						return nil
 					}
 				}
@@ -367,6 +451,14 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 		return ErrProtocol
 	}
 	if started.Status != "complete" {
+		// The site accepted this start (pending, with upload keys): journal
+		// the acknowledgement before uploading, so a later complete for the
+		// hash settles it. A complete reply settles it below.
+		entry.StartUnacked = false
+		st.pending[manifest.RawHash] = entry
+		if e = st.save(); e != nil {
+			return e
+		}
 		if e = c.uploadParts(ctx, manifest.RawHash, "raw", started.Uploads, rawFiles, rawObjects); e != nil {
 			return e
 		}
@@ -396,15 +488,7 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 		if e = c.finish(ctx, manifest.RawHash); e == errServerScored {
 			// Settled: the site keeps its server-scored night. Retire the
 			// entry (never merged) and hold the night (holdServerScored).
-			delete(st.pending, manifest.RawHash)
-			if err := st.save(); err != nil {
-				return err
-			}
-			if err := st.holdServerScored(id); err != nil {
-				return err
-			}
-			s.Retired = append(s.Retired, RetiredPublication{manifest.RawHash, errServerScored.Error()})
-			return errServerScored
+			return st.retireServerScored(s, manifest.RawHash, id)
 		} else if e != nil {
 			return e
 		}

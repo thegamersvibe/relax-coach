@@ -20,7 +20,7 @@ type NightFailure struct {
 	DroppedHashes []string  `json:"droppedHashes,omitempty"`
 }
 
-var failureReasons = []error{ErrConfig, ErrProtocol, ErrTransfer, ErrIntegrity, ErrRetry, ErrChanged, ErrMismatch, ErrBudget, ErrPackUnavailable, ErrPipelineNight, ErrPackBuild, ErrPackLimit, ErrMemory, ErrParseBudget, ErrMembership, ErrNightIdentity, ErrTrimDifference, errUploadConflict, errPartsPending, errNotFound, errServerScored}
+var failureReasons = []error{ErrConfig, ErrProtocol, ErrTransfer, ErrIntegrity, ErrRetry, ErrChanged, ErrMismatch, ErrBudget, ErrPackUnavailable, ErrPipelineNight, ErrPackBuild, ErrPackLimit, ErrMemory, ErrParseBudget, ErrMembership, ErrNightIdentity, ErrTrimDifference, errUploadConflict, errPartsPending, errNotFound, errAppVersionKept, errWorkerVersionKept, errServerScored}
 
 func validFailureReason(reason string) bool {
 	for _, e := range failureReasons {
@@ -125,6 +125,96 @@ func (s *state) holdServerScored(id string) error {
 	f.NextRetry = time.Now().UTC().Add(serverScoredRecheck)
 	s.failures[id] = f
 	return s.saveFailures()
+}
+
+// appVersionRecheck is how long a night whose app version (or this worker's
+// earlier version) was kept is skipped while waiting still offers it: a 409
+// does not change the site's waiting query, so without the mark every run
+// would rebuild the night only to keep that version again. New uploads can
+// change the composition, so the night is rebuilt once per window, the
+// deterministic refusals' one-day cap.
+const appVersionRecheck = 24 * time.Hour
+
+// keptVersion reports whether reason is a settled kept version
+// (app_version_kept or worker_version_kept), not a failure.
+func keptVersion(reason string) bool {
+	return reason == errAppVersionKept.Error() || reason == errWorkerVersionKept.Error()
+}
+
+// keepVersion marks night id with kept, app_version_kept or
+// worker_version_kept, in failures.json. It is a settled outcome, not a
+// failure: the waiting loop skips it quietly until the mark expires, and the
+// unseen cleanup drops it once waiting stops offering it.
+func (s *state) keepVersion(id string, kept error) error {
+	f := s.failures[id]
+	f.NightID, f.Reason, f.Field, f.DroppedHashes = id, kept.Error(), "", nil
+	if f.Attempts < 1_000_000 {
+		f.Attempts++
+	}
+	f.NextRetry = time.Now().UTC().Add(appVersionRecheck)
+	s.failures[id] = f
+	return s.saveFailures()
+}
+
+// retireServerScored settles the journal entry hash as server_scored: the
+// site scores this night itself and keeps its version, so the entry is
+// terminal and never merged. The entry leaves pending.json first, then its
+// night id (when known) is held (holdServerScored), and the entry is reported
+// in retired. It returns errServerScored so callers settle the night without
+// a failure line.
+func (s *state) retireServerScored(sum *Summary, hash, id string) error {
+	delete(s.pending, hash)
+	if err := s.save(); err != nil {
+		return err
+	}
+	if id != "" {
+		if err := s.holdServerScored(id); err != nil {
+			return err
+		}
+	}
+	sum.Retired = append(sum.Retired, RetiredPublication{hash, errServerScored.Error()})
+	return errServerScored
+}
+
+// settledNight reports whether reason is a settled outcome the waiting loop
+// skips quietly while its mark holds: server_scored, app_version_kept or
+// worker_version_kept. None is a failure, and none is merged.
+func settledNight(reason string) bool {
+	return reason == errServerScored.Error() || keptVersion(reason)
+}
+
+// retireKept settles the journal entry hash as kept (errAppVersionKept or
+// errWorkerVersionKept): terminal and never merged. The entry leaves
+// pending.json first, then its night id (when known) is marked for the
+// one-day skip, and the entry is reported in retired. A crash between the
+// two saves only repeats the check on the night's next offer. It returns kept
+// so callers settle the night without a failure line.
+func (s *state) retireKept(sum *Summary, hash, id string, kept error) error {
+	delete(s.pending, hash)
+	if err := s.save(); err != nil {
+		return err
+	}
+	if id != "" {
+		if err := s.keepVersion(id, kept); err != nil {
+			return err
+		}
+	}
+	sum.Retired = append(sum.Retired, RetiredPublication{hash, kept.Error()})
+	return kept
+}
+
+// maxRetryAhead bounds a saved retry deadline. No reason waits longer than a
+// day: failNight caps every backoff at an hour or a day, and appVersionRecheck
+// and serverScoredRecheck are a day. A deadline further ahead (a hand-edited
+// failures.json, a clock set back after the mark) would skip the night
+// silently for that long, so it counts as due now and the night is rebuilt and
+// re-marked.
+const maxRetryAhead = 48 * time.Hour
+
+// coolingDown reports whether f's saved deadline still holds its night back
+// at now: it is ahead of now, and no more than maxRetryAhead ahead.
+func (f NightFailure) coolingDown(now time.Time) bool {
+	return now.Before(f.NextRetry) && !f.NextRetry.After(now.Add(maxRetryAhead))
 }
 
 func (s *state) clearFailure(id string) error {
