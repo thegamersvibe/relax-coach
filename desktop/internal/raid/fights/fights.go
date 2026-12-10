@@ -241,6 +241,10 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	// anything else ends the run at the header and reads them as before.
 	headerPending := false
 	var held []heldEvent
+	// The new joins (header pause, encounter entry) need a line at or after
+	// the one they continue: an earlier clock (concatenated logs, a clock
+	// set back) is never within the gap.
+	withinGap := func(from, at int64) bool { return at >= from && at-from < p.ReentryGapMs }
 	var step func(e model.Event, death int) error
 	splitAtHeader := func() error {
 		headerPending = false
@@ -261,9 +265,9 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		if headerPending {
 			zone := e.Kind == model.ZoneChange && e.Zone != nil
 			switch {
-			case zone && e.Zone.InstanceID == instance && e.Zone.Difficulty != 0 && e.TimeMs-exitMs < p.ReentryGapMs:
+			case zone && e.Zone.InstanceID == instance && e.Zone.Difficulty != 0 && withinGap(exitMs, e.TimeMs):
 				headerPending, held = false, nil // the zone line below continues the run
-			case zone, e.Kind == model.Header, e.Kind == model.EncounterStart, e.Kind == model.EncounterEnd, combat(e), e.TimeMs-exitMs >= p.ReentryGapMs:
+			case zone, e.Kind == model.Header, e.Kind == model.EncounterStart, e.Kind == model.EncounterEnd, combat(e), !withinGap(exitMs, e.TimeMs):
 				if err := splitAtHeader(); err != nil {
 					return err
 				}
@@ -273,9 +277,10 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			}
 		}
 		if e.Kind == model.Header {
-			// A header is a new session when it comes later than ReentryGapMs
-			// after the run's last line: that never continues the run.
-			if initialized && enabled && knownZone && instance != 0 && difficulty != 0 && e.TimeMs-lastMs < p.ReentryGapMs && sameLogFormat(header, e.Raw) {
+			// A header is a new session when it comes ReentryGapMs or more
+			// after the run's last line, or before it: that never continues
+			// the run.
+			if initialized && enabled && knownZone && instance != 0 && difficulty != 0 && withinGap(lastMs, e.TimeMs) && sameLogFormat(header, e.Raw) {
 				if f != nil && !f.Boss && e.TimeMs-lastCombat <= p.PullGapMs {
 					f.Partial = true // cut by the header, as a header flush marks it
 				}
@@ -334,7 +339,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		// a zone return would; any other starts that instance's run. Lines
 		// before the pull stay outside.
 		if !enabled && e.Kind == model.EncounterStart && e.Enc != nil && e.Enc.InstanceID.Present && e.Enc.InstanceID.V != 0 && e.Enc.Difficulty != 0 {
-			if pendingExit && e.Enc.InstanceID.V == instance && e.TimeMs-exitMs < p.ReentryGapMs {
+			if pendingExit && e.Enc.InstanceID.V == instance && withinGap(exitMs, e.TimeMs) {
 				pendingExit = false
 			} else {
 				flush(e.TimeMs, false)
