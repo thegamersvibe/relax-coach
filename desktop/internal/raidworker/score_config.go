@@ -375,9 +375,22 @@ func decodeConfigDoc(raw json.RawMessage, rules bool, cached *configDoc) (*confi
 	return d, nil
 }
 
-// readConfigCache returns the cached document, or nil when there is none or
-// it is not intact (then the site sends it again).
+// cacheDirUsable reports whether dir may hold the cache: absent, or a real
+// directory (os.Lstat: a symlink there is refused, never followed).
+func cacheDirUsable(dir string) bool {
+	info, e := os.Lstat(dir)
+	if errors.Is(e, fs.ErrNotExist) {
+		return true
+	}
+	return e == nil && info.IsDir()
+}
+
+// readConfigCache returns the cached document, or nil when there is none, it
+// is not intact, or the cache dir is refused (then the site sends it again).
 func readConfigCache(dir, name string, rules bool) *configDoc {
+	if !cacheDirUsable(dir) {
+		return nil
+	}
 	b, e := readRegular(filepath.Join(dir, name), scoreConfigReplyMax)
 	if e != nil {
 		return nil
@@ -390,8 +403,12 @@ func readConfigCache(dir, name string, rules bool) *configDoc {
 }
 
 // storeConfigCache keeps the site's current document (removes it for null),
-// by rename of a complete, synced temp file.
+// by rename of a complete, synced temp file. A refused cache dir (a symlink)
+// is neither written nor removed through.
 func storeConfigCache(dir, name string, d *configDoc, rules bool) error {
+	if !cacheDirUsable(dir) {
+		return ErrLocal
+	}
 	path := filepath.Join(dir, name)
 	if d == nil {
 		if e := os.Remove(path); e != nil && !errors.Is(e, fs.ErrNotExist) {

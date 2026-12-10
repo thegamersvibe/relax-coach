@@ -216,8 +216,11 @@ score jobs later).
   damaged cache file is ignored (not named in `have`; the site sends the body
   again). A cache file that cannot be written or removed does not stop the
   run: the night is scored with the documents just fetched, and the summary
-  notes `cache_write_failed:rules` or `cache_write_failed:baseline`. The
-  directory is only a cache: deleting it costs one download.
+  notes `cache_write_failed:rules` or `cache_write_failed:baseline`. A
+  `score-config` that is a symlink (or anything but a directory) is refused,
+  never followed: nothing is read, written or removed through it, the
+  documents are downloaded on every run, and the summary carries both notes.
+  The directory is only a cache: deleting it costs one download.
 * The rules body goes through the app's hosted overlay from bytes
   (`cfg.LoadHostedFS` over the rules dir, never the app's cache folder); the
   baseline is served as `baseline-forever.json` over the rules dir and loaded
