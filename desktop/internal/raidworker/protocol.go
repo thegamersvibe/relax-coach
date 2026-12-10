@@ -47,9 +47,10 @@ var errAppVersionKept = errors.New("app_version_kept")
 // errWorkerVersionKept settles a publication whose rebuilt night bytes equal a
 // complete verified baseline that is this worker token's own row: start
 // answered 409 and finish complete, which the site answers only for this
-// token's row. Same token and same raw bytes, so the 409 means another
-// manifest: an earlier publication by another worker binary or format. That
-// version stays; it is terminal, reported in retired and never counted merged
+// token's row: this token's earlier version of the same bytes. That need not
+// be another worker binary or format: the same worker and the same raw
+// manifest give a different pack revision under other rules. That version
+// stays; it is terminal, reported in retired and never counted merged
 // (merge.go, worker.go). Rescoring it is the score-job path's work.
 var errWorkerVersionKept = errors.New("worker_version_kept")
 var ErrChanged = errors.New("sources_changed")

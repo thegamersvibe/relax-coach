@@ -349,10 +349,11 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 						//
 						// A baseline (a worker's merged output) is never this
 						// intent's row: start would not 409 on our own row
-						// with the same manifest. Our own baseline with these
-						// raw bytes 409s only under another manifest, an
-						// earlier publication by another worker binary or
-						// format. Record the collision before asking, so a
+						// with the same manifest. Nor does the 409 imply
+						// another worker binary or format: the same worker
+						// and raw manifest give a different pack revision
+						// under other rules. Record the collision before
+						// asking, so a
 						// complete met later (reconciliation) is never taken
 						// as this publication. Then: complete is this token's
 						// earlier version of the same bytes. It stays: retire

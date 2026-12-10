@@ -101,9 +101,11 @@ practice the app's upload of the night, and the site keeps it.
 
 A matching original of any other role is a `baseline`: a worker's earlier
 merged output, this worker token's or (before a rotation) another token's.
-It is never this publication: the site answers 409 on this token's own row
-with these raw bytes only when the manifest differs, that is an earlier
-publication by another worker binary or format (parts split, index, prep).
+It is never this publication: start does not answer 409 for the row this
+start created. Nor does the 409 imply another worker binary or format: the
+same worker and the same raw manifest give a different pack revision under
+the original rules than under the saved rules, so the version the site holds
+can come from this same build.
 The worker first records the collision in the journal entry,
 `"conflictReason": "baseline_match"`, then asks `finish` for the hash.
 `finish` answers `complete` only for this token's own row, so `complete`
@@ -122,15 +124,41 @@ for a flagged entry settles it the same way: `complete` retires it as
 builds which never asked `finish` here kept pending),
 `publication_forbidden` and `not_found` retire it as usual, and
 `parts_pending` rebuilds it under backoff. A flagged entry is never counted
-merged. An entry without the key (an ordinary lost start reply) still
+merged. Only `baseline_match` authorizes that retirement: an entry with any
+other `conflictReason` (a later build's) is kept on `complete`, never retired
+and never merged, and its night fails as `upload_conflict`. An entry with
+neither key and no `startUnacked` (main's and earlier builds' entries) still
 settles on `complete`. A 403 from `finish` whose error is exactly
 `forbidden` (the site keeps that row for another worker token) concerns that
 publication only and never stops the run: on this path the night is `upload_conflict`; on a pending entry's
 reconciliation the entry retires as `publication_forbidden` and the night comes
 back through `waiting`. Every other 401/403, on `finish` too (`wrong_scope`, an
-empty or malformed body), is still `worker_auth_refused` and stops the run
-before any publication is started or retired; pending ages are already counted
-for the run.
+empty or malformed body), is still `worker_auth_refused` and stops the run:
+the entry it concerns stays in `pending.json` as it was, and no further work
+is done (no night is started, no entry retired). Retirements already made
+earlier in the same run (for example an entry retired on `not_found` before
+the 403) are not undone. Pending ages are already counted for the run.
+
+Unacknowledged start (`startUnacked`). The journal entry is saved with
+`"startUnacked": true` before `start` is sent, and keeps it until the site
+acknowledges that start: an accepted reply (`complete`, or `pending` with
+upload keys, saved before any upload) or a 409 whose `originals` read
+succeeded and classified the matching original (`input` or `baseline`,
+above). A lost reply, a 409 whose reply was lost, a 409 whose `originals` read
+failed, and any other start error leave it set. While it is set,
+reconciliation does not take `finish`'s `complete` as proof of this
+publication: `complete` answers for the raw hash, and that can be this
+token's earlier version of the same bytes. The entry is not counted merged,
+its night's failure is not cleared and the entry is not removed. Instead the
+night is rebuilt as one job, under the same job-slot and backoff rules as
+`parts_pending`, and `start` re-establishes the identity: the same manifest
+and pack on a complete row answer `complete` (merged once, nothing
+uploaded), the same manifest under another pack revision is a re-score
+answered `pending` with upload keys (uploaded, finished, merged once), and a
+409 is classified as above (`worker_version_kept`, `app_version_kept` or
+`upload_conflict`). Other `finish` answers are handled as for any entry.
+Entries written by main and earlier builds carry no key and settle on
+`complete` as before.
 
 With an input original and `not_found`, the app's version of the
 night stays: the worker retires the journal entry in that same run with the
@@ -365,15 +393,17 @@ and parts compared with the hosted baseline say
 `external:forever-logs:<date>`.
 
 Rollback (operator): this change adds two failure reasons, `app_version_kept`
-and `worker_version_kept` (above), one optional `pending.json` field,
-`conflictReason` (above, written only for a baseline collision), and no
-`failures.json` field. An older binary's state reader refuses
-`failures.json` entries with either reason: remove them before the rollback
-(they hold only the one-day skip). It ignores
-`conflictReason` and reads such an entry as an ordinary pending one, which a
-`complete` for the baseline's hash would settle: remove `pending.json` entries
-that carry the key before the rollback (the night comes back through
-`waiting`). It reads the rest and
+and `worker_version_kept` (above), two optional `pending.json` fields,
+`conflictReason` (written only for a baseline collision) and `startUnacked`
+(written while a start is unacknowledged, above), and no `failures.json`
+field. An older binary's state reader refuses `failures.json` entries with
+either reason: remove them before the rollback (they hold only the one-day
+skip). It ignores both `pending.json` fields and reads such an entry as an
+ordinary pending one, which a `complete` for its hash would count as merged.
+So do not roll back while `pending.json` holds an entry with `conflictReason`
+or `startUnacked`: let the drain (Switching worker binaries, below) settle it
+with this build, which retires it or rebuilds it under backoff, and never
+edit `pending.json` by hand. The older binary reads the rest and
 ignores the `score-config/` directory (remove it if you like; it is only a cache). The
 older binary scores with the built-in rules and the rules dir's baseline
 again. Nights already published under the hosted rules stay published. There
@@ -567,9 +597,11 @@ It cannot predict actual queue contents.
   operation, not an invented status/lease route: validated `not_found`, terminal
   mismatch and invalidated source snapshots retire the local entry, except a
   `not_found` on an entry marked `conflict` by an earlier build, which is
-  rebuilt (and retires as `app_version_kept`, above), and a `complete` on an
-  entry with `conflictReason`, which retires as `worker_version_kept` (above)
-  instead of counting merged; transport failures, malformed replies
+  rebuilt (and retires as `app_version_kept`, above), a `complete` on an
+  entry with `conflictReason` `baseline_match`, which retires as
+  `worker_version_kept` (above) instead of counting merged, and a `complete`
+  on an entry with `startUnacked`, which rebuilds the night instead (above);
+  transport failures, malformed replies
   (including duplicate keys or a non-string `error`) and foreign 404/5xx
   replies keep it. `retired` reports the hash and fixed reason. Definitive `sources_changed`/`source_limit`
   start refusals clear the intent immediately.
