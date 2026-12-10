@@ -383,28 +383,39 @@ that exits 0): an older binary would rebuild that night's pack as format 1. To
 retry a tail-death night immediately after rolling forward again, remove its
 `failures.json` entry.
 
-Switching worker binaries (any version change, forward or back). Every
-`pending.json` entry records the build that journaled it (`engine`, the worker
-version). An entry from an older binary has no `engine`, and is treated as
-another build. On resume, a different build's entry whose `finish` still answers
-`parts_pending` is not rebuilt against the old reservation. The site keeps the
-old build's pending merged row and its pack manifest, so a new `start` would get
-`upload_conflict` on every retry (0028:458-459, 396-398) until retention frees
-it seven days later. Instead the worker asks the site to release its own
-reservation, with upload action `restart` (S-C.2,
-`score-publish/CONTRACT.md` in the S2 handoff). It then rebuilds the publication
-in the same run, as one job. A site without `restart` answers
-`400 invalid_action`. The worker then drops the entry and reports it under
-`retired` with reason `publication_stale`. The night comes back through
-`waiting`, where its new start still meets the old reservation until retention.
-An entry whose `finish` succeeds, or answers `not_found`, settles as before,
-whatever build made it.
+Switching worker binaries, or officers saving new rules or a new baseline,
+while a publication is pending. Every `pending.json` entry records what built
+it:
+- `engine`: the worker version.
+- `config`: the score config identity. This is the applied rules
+  (`hosted:<revision>@<sha256>` or `built_in`) and the applied baseline
+  (`hosted:<version>@<sha256>`, `rules_dir` or `role`), as in the run's
+  `score_config` note.
+
+An entry without either field predates it and is treated as different. When a
+resumed entry's `finish` still answers `parts_pending`, the worker rebuilds the
+night with its own build and this run's score config. If either differs from
+the entry, the bytes may differ. The site still keeps the old pending merged
+row and its pack, so a plain new `start` would get `upload_conflict` on every
+run (0028:458-459, 396-398) until retention frees it seven days later.
+
+Instead, after the rebuild and before `start`, the worker asks the site to
+release its own reservation with upload action `restart` (S-C.2,
+`score-publish/CONTRACT.md` in the S2 handoff). It then starts afresh in the
+same run and counts the publication in the summary's `restarted`. A site
+without `restart` answers `400 invalid_action`. The worker then drops the entry,
+reports it under `retired` with reason `publication_stale`, and records no
+failure backoff. The night comes back through `waiting`, but its new start
+still meets the old reservation until retention. Entries from the same build
+and config resume as before. Any entry whose `finish` succeeds or answers
+`not_found` settles as before.
 
 Deploy rule: **until S-C.2 is live on the site**, keep draining before you
 switch binaries. Let the current binary complete a run that exits 0 with
 `pending.json` empty, then switch. Once the site serves `restart`, the drain
 is no longer needed: a stale entry is released and rebuilt on the first run of
-the new binary. Rolling back past this change: an older binary ignores the
+the new binary, or under the new rules. Until then, a rules or baseline save
+during a pending publication retires that publication (see above). Rolling back past this change: an older binary ignores the
 `engine` field and the `shadow/` directory, so the same drain rule applies to
 it.
 

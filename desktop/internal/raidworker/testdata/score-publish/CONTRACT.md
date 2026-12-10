@@ -203,8 +203,9 @@ worker A3 sends, for the officer status line and the alert cron:
 - No worker action can release that reservation; only retention frees it, after 7 days
   (`raidLogRetention.ts:111`).
 
-A new worker build makes a different pack (its engine label is in the pack), so an in-flight merge
-started by the old build can never be finished or rebuilt by the new one.
+A new worker build makes a different pack (its engine label is in the pack). So do officers' new rules
+or a new baseline saved between runs (the rebuild uses the run's current `score_config`). Either way, an
+in-flight merge started under the old build or config can never be finished or rebuilt by the new one.
 
 Request: `{"action": "restart", "rawHash": hex64}` on the existing `upload` route (the
 `raid_log_store` worker actions). Fixture `upload-restart-request.json`.
@@ -229,8 +230,12 @@ restarted.
 - `409 upload_conflict`: the row is `verifying` or `complete` (nothing to restart);
 - today's site answers `400 invalid_action` (fixture `response-400-invalid-action.json`).
 
-**Worker use (A3, D1).** It is called only on resume, for a `pending.json` entry built by a different
-worker build when `finish` answers `parts_pending`; the worker then rebuilds. If the site answers
+**Worker use (A3, D1).** It is called only on resume, when `finish` answers `parts_pending` for a
+`pending.json` entry built by a different worker build or under a different score config. The entry
+records `engine` (the worker version) and `config` (rules revision + sha256 and baseline version + sha256
+as applied); an entry missing either is treated as different. The worker rebuilds the night, calls
+`restart` after the rebuild and before `start`, then starts afresh. The route's semantics do not change
+with this; only the worker's reasons to call it widened. If the site answers
 `400 invalid_action` (S-C.2 not deployed), the worker drops the entry and lets the night return through
 `waiting`. That start still meets the stale reservation and journals `upload_conflict` until retention
 frees it. Until S-C.2 is live, WORKER.md's "drain pending.json before switching binaries" deploy rule
