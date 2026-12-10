@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"reflect"
 	"sort"
+
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 )
 
 type originals struct {
@@ -106,107 +108,15 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 		return ErrLocal
 	}
 	defer removeWork(work)
-	reports := []SourceResult{}
-	var best Analysis
-	var chosen Source
-	var reference string
-	var assembler *fightAssembler
-	verified := 0
-	mismatch := false
-	for i, source := range issued.Sources {
-		// Refresh expiring capabilities before each source, but never cross attempts.
-		fresh, e := c.sources(ctx, id)
-		if e != nil {
-			return e
-		}
-		if !sameSnapshot(issued, fresh) {
-			return ErrChanged
-		}
-		source = fresh.Sources[i]
-		path := filepath.Join(work, "input.log")
-		if source.Role == "baseline" {
-			path = filepath.Join(work, "baseline.log")
-		}
-		f, e := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_RDWR, 0600)
-		if e != nil {
-			return ErrLocal
-		}
-		observed, e := c.observeRefreshing(ctx, source, f, func() (Source, error) {
-			fresh, e := c.sources(ctx, id)
-			if e != nil {
-				return Source{}, e
-			}
-			if !sameSnapshot(issued, fresh) {
-				return Source{}, ErrChanged
-			}
-			return fresh.Sources[i], nil
-		})
-		if e != nil {
-			f.Close()
-			return e
-		}
-		if observed.Hash != source.Manifest.RawHash || observed.Bytes != source.Manifest.RawBytes {
-			reports = append(reports, SourceResult{source.Manifest.RawHash, "raw_hash_mismatch"})
-			mismatch = true
-			f.Close()
-			continue
-		}
-		if _, e = f.Seek(0, 0); e != nil {
-			f.Close()
-			return ErrLocal
-		}
-		runs, e := analyze(ctx, f, *rules, conf.MemoryBytes)
-		f.Close()
-		if e != nil {
-			return e
-		}
-		var candidate *Analysis
-		for _, a := range runs {
-			if a.matches(id) {
-				if candidate != nil {
-					return ErrProtocol
-				}
-				copy := a
-				candidate = &copy
-			}
-		}
-		status := "dropped"
-		if candidate != nil {
-			status = "verified"
-			verified++
-			if source.Role == "baseline" {
-				assembler, e = newFightAssembler(work, path, *candidate)
-				if e != nil {
-					return e
-				}
-				best = *candidate
-				chosen = source
-				reference = path
-			} else if assembler != nil {
-				if e = assembler.consider(ctx, path, *candidate); e != nil {
-					return e
-				}
-			} else if chosen.Manifest.RawHash == "" || candidate.better(best) {
-				best = *candidate
-				chosen = source
-				if reference != "" && os.Remove(reference) != nil {
-					return ErrLocal
-				}
-				reference = filepath.Join(work, "reference.log")
-				if os.Rename(path, reference) != nil {
-					return ErrLocal
-				}
-			}
-		} else {
-			if source.Role == "baseline" {
-				return ErrMembership
-			}
-			s.Dropped++
-			s.DroppedSources = append(s.DroppedSources, DroppedSource{id, source.Manifest.RawHash})
-		}
-		reports = append(reports, SourceResult{source.Manifest.RawHash, status})
+	b, e := c.buildNight(ctx, conf, *rules, work, id, issued, func() (originals, error) { return c.sources(ctx, id) }, 2, s, func(h string) {
+		s.Dropped++
+		s.DroppedSources = append(s.DroppedSources, DroppedSource{id, h})
+	})
+	if e != nil {
+		return e
 	}
-	if mismatch {
+	reports, best, chosen, output := b.reports, b.best, b.chosen, b.output
+	if b.mismatch {
 		// start validates its envelope before processing source_mismatch. These
 		// report-only descriptors describe actual synthetic bytes, and are NEVER
 		// uploaded: any response except the required persisted 409 is refused.
@@ -224,59 +134,6 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 		}
 		return e
 	}
-	if verified < 2 {
-		return ErrMembership
-	}
-	if assembler != nil {
-		path, changed, ce := assembler.compose(ctx)
-		if ce != nil {
-			return ce
-		}
-		if changed {
-			f, ce := os.Open(path)
-			if ce != nil {
-				return ErrLocal
-			}
-			runs, ce := analyze(ctx, f, *rules, conf.MemoryBytes)
-			f.Close()
-			if ce != nil {
-				return ce
-			}
-			var derived *Analysis
-			for _, a := range runs {
-				if a.matches(id) {
-					copy := a
-					derived = &copy
-					break
-				}
-			}
-			if derived == nil || !assembler.accepts(*derived) {
-				s.Fallbacks++
-			} else {
-				best = *derived
-				reference = path
-			}
-		}
-	}
-	// Output identity and scores belong to these exact night bytes, not the
-	// input file. Even a byte-identical composition takes this trimming path.
-	output, e := trimNight(ctx, work, reference, best)
-	if e != nil {
-		return e
-	}
-	f, e := os.Open(output)
-	if e != nil {
-		return ErrLocal
-	}
-	runs, e := analyze(ctx, f, *rules, conf.MemoryBytes)
-	f.Close()
-	if e != nil {
-		return e
-	}
-	if e = trimmedNightEquivalent(best, runs); e != nil {
-		return e
-	}
-	best = runs[0]
 	// The pack for exactly these night bytes: the operator's RAID_WORKER_PACK_DIR
 	// override when set, else the app pipeline's format-2 pack (no extras) for the trimmed
 	// log, whose night must equal best.Night. Any failure stops here, before start.
@@ -402,4 +259,188 @@ func gzipBytes(b []byte) []byte {
 	_, _ = w.Write(b)
 	_ = w.Close()
 	return out.Bytes()
+}
+
+// builtNight is one night built from its issued sources: the trimmed night
+// log (output), its analysis, the chosen reference source and the per-source
+// reports. mismatch means a source's bytes did not match its manifest; only
+// reports are set then.
+type builtNight struct {
+	reports  []SourceResult
+	best     Analysis
+	chosen   Source
+	output   string
+	dropped  []string
+	mismatch bool
+}
+
+// buildNight composes the issued sources as a merge does (a baseline keeps its
+// fights and takes only strictly more complete ones; otherwise the most
+// complete input is the reference), trims the result to the night and checks
+// the trimmed night is the same night. refresh re-reads the sources for fresh
+// capabilities; any change of the snapshot is sources_changed. At least
+// minVerified sources must contain the night (insufficient_matching_sources).
+func (c *client) buildNight(ctx context.Context, conf Config, rules cfg.Config, work, id string, issued originals, refresh func() (originals, error), minVerified int, s *Summary, onDrop func(rawHash string)) (builtNight, error) {
+	var dropped []string
+	reports := []SourceResult{}
+	var best Analysis
+	var chosen Source
+	var reference string
+	var assembler *fightAssembler
+	verified := 0
+	mismatch := false
+	for i, source := range issued.Sources {
+		// Refresh expiring capabilities before each source, but never cross attempts.
+		fresh, e := refresh()
+		if e != nil {
+			return builtNight{}, e
+		}
+		if !sameSnapshot(issued, fresh) {
+			return builtNight{}, ErrChanged
+		}
+		source = fresh.Sources[i]
+		path := filepath.Join(work, "input.log")
+		if source.Role == "baseline" {
+			path = filepath.Join(work, "baseline.log")
+		}
+		f, e := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_RDWR, 0600)
+		if e != nil {
+			return builtNight{}, ErrLocal
+		}
+		observed, e := c.observeRefreshing(ctx, source, f, func() (Source, error) {
+			fresh, e := refresh()
+			if e != nil {
+				return Source{}, e
+			}
+			if !sameSnapshot(issued, fresh) {
+				return Source{}, ErrChanged
+			}
+			return fresh.Sources[i], nil
+		})
+		if e != nil {
+			f.Close()
+			return builtNight{}, e
+		}
+		if observed.Hash != source.Manifest.RawHash || observed.Bytes != source.Manifest.RawBytes {
+			reports = append(reports, SourceResult{source.Manifest.RawHash, "raw_hash_mismatch"})
+			mismatch = true
+			f.Close()
+			continue
+		}
+		if _, e = f.Seek(0, 0); e != nil {
+			f.Close()
+			return builtNight{}, ErrLocal
+		}
+		runs, e := analyze(ctx, f, rules, conf.MemoryBytes)
+		f.Close()
+		if e != nil {
+			return builtNight{}, e
+		}
+		var candidate *Analysis
+		for _, a := range runs {
+			if a.matches(id) {
+				if candidate != nil {
+					return builtNight{}, ErrProtocol
+				}
+				copy := a
+				candidate = &copy
+			}
+		}
+		status := "dropped"
+		if candidate != nil {
+			status = "verified"
+			verified++
+			if source.Role == "baseline" {
+				assembler, e = newFightAssembler(work, path, *candidate)
+				if e != nil {
+					return builtNight{}, e
+				}
+				best = *candidate
+				chosen = source
+				reference = path
+			} else if assembler != nil {
+				if e = assembler.consider(ctx, path, *candidate); e != nil {
+					return builtNight{}, e
+				}
+			} else if chosen.Manifest.RawHash == "" || candidate.better(best) {
+				best = *candidate
+				chosen = source
+				if reference != "" && os.Remove(reference) != nil {
+					return builtNight{}, ErrLocal
+				}
+				reference = filepath.Join(work, "reference.log")
+				if os.Rename(path, reference) != nil {
+					return builtNight{}, ErrLocal
+				}
+			}
+		} else {
+			if source.Role == "baseline" {
+				return builtNight{}, ErrMembership
+			}
+			dropped = append(dropped, source.Manifest.RawHash)
+			if onDrop != nil {
+				onDrop(source.Manifest.RawHash)
+			}
+		}
+		reports = append(reports, SourceResult{source.Manifest.RawHash, status})
+	}
+	if mismatch {
+		return builtNight{reports: reports, mismatch: true}, nil
+	}
+	if verified < minVerified {
+		return builtNight{}, ErrMembership
+	}
+	if assembler != nil {
+		path, changed, ce := assembler.compose(ctx)
+		if ce != nil {
+			return builtNight{}, ce
+		}
+		if changed {
+			f, ce := os.Open(path)
+			if ce != nil {
+				return builtNight{}, ErrLocal
+			}
+			runs, ce := analyze(ctx, f, rules, conf.MemoryBytes)
+			f.Close()
+			if ce != nil {
+				return builtNight{}, ce
+			}
+			var derived *Analysis
+			for _, a := range runs {
+				if a.matches(id) {
+					copy := a
+					derived = &copy
+					break
+				}
+			}
+			if derived == nil || !assembler.accepts(*derived) {
+				if s != nil {
+					s.Fallbacks++
+				}
+			} else {
+				best = *derived
+				reference = path
+			}
+		}
+	}
+	// Output identity and scores belong to these exact night bytes, not the
+	// input file. Even a byte-identical composition takes this trimming path.
+	output, e := trimNight(ctx, work, reference, best)
+	if e != nil {
+		return builtNight{}, e
+	}
+	f, e := os.Open(output)
+	if e != nil {
+		return builtNight{}, ErrLocal
+	}
+	runs, e := analyze(ctx, f, rules, conf.MemoryBytes)
+	f.Close()
+	if e != nil {
+		return builtNight{}, e
+	}
+	if e = trimmedNightEquivalent(best, runs); e != nil {
+		return builtNight{}, e
+	}
+	best = runs[0]
+	return builtNight{reports: reports, best: best, chosen: chosen, output: output, dropped: dropped}, nil
 }
