@@ -235,6 +235,17 @@ to different bytes permits another attempt. No night bytes, paths, tickets or
 credentials are stored. Permissions, receipt failures, quota, 5xx and recoverable
 raw hash mismatches are not content-memoized.
 
+Night confirmation's **409 `server_scored`** means the site scores this night
+itself (its server-scoring switch is on) and keeps its own night file and browse
+pack. The status reads "Night file: This night is scored by the site; this PC's
+night file is not needed." The raw upload is unaffected and the job finishes;
+the night is not retried, and the refusal is remembered like the content
+refusals above (same bytes, seven days, version check, **Retry uploads** clears
+it), because the site refuses every app version of that night while the switch
+is on. Officers get no "Browse pack not uploaded" notice for it: the app's pack
+is not wanted. The site's server-scoring switch stays off until this handling
+ships in a released app and a deployed worker ([WORKER.md](WORKER.md)).
+
 ## Browse packs after scoring
 
 Opening, refreshing or selecting a saved raid night now captures the detailed
