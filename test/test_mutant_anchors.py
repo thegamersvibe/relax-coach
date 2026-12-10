@@ -116,6 +116,10 @@ def yaml_scalar(text):
         end = text.find(q, 1)
         if end < 0:
             raise ValueError("unterminated quoted item: %r" % text)
+        if q == '"' and "\\" in text[1:end + 1]:
+            # Double-quoted YAML decodes backslash escapes; this reader does
+            # not, so it refuses them instead of reading another path.
+            raise ValueError("backslash in a double-quoted item: %r" % text)
         rest = text[end + 1:].strip()
         if rest and not rest.startswith("#"):
             raise ValueError("text after a quoted item: %r" % text)
