@@ -86,22 +86,41 @@ app upload, or saved rules that differ from the built-in ones). So the worker
 asks the public `finish` for the output hash, and only `complete` (the worker's
 own row for that hash finished) counts. Then it settles as already published:
 clear the journal, count one handled merge, and perform no PUT, confirm or
-manifest rewrite. `not_found` (the site holds no worker row for the hash) and
-`parts_pending` (the worker's row is still unfinished, for example an earlier
-run's start now rebuilt with another pack) are not proof: the entry stays in
-`pending.json`, the night fails with `upload_conflict`, and both show in the
-run's `failures` and `pending` until a later run proves it. A `not_found`
-entry is marked `conflict` in `pending.json`, so the next reconciliation
-rebuilds it like `parts_pending` instead of retiring it, and it turns
-`overdue` after three runs. Any other finish error is the night's failure,
-with the entry kept unless that error retires it. Other conflicts remain
-failures. This no-op does not rewrite existing provenance.
+manifest rewrite. `parts_pending` (the worker's own row is still unfinished,
+for example an earlier run's start now rebuilt with another pack) is not
+proof: the entry stays in `pending.json`, the night fails with
+`upload_conflict`, and both show in the run's `failures` and `pending` until a
+later run proves it (`overdue` after three runs). Any other finish error is the
+night's failure, with the entry kept unless that error retires it. Other
+conflicts remain failures. None of this rewrites existing provenance.
 
-A single-log night that the app already uploaded under other rules therefore
-stays pending and reported: the worker does not treat the app's pack as the
-night's publication under the site's rules. The repair is the stale
-publication retirement (`publication_stale`, a separate worker change) with the
-site's upload `restart` action, not the worker accepting the app's pack.
+`not_found` (the site holds no worker row for the hash) means the complete
+verified original with these bytes is another uploader's, in practice the
+app's upload of the night, and the site keeps it. The app's version of the
+night stays: the worker retires the journal entry in that same run with the
+terminal reason `app_version_kept`. It is reported in the run summary's
+`retired` (hash and reason), removed from `pending.json` before the run ends,
+never counted merged, never retried as a failure, and it does not make the run
+nonzero. The worker has no site action that reports run outcomes, so the run
+summary is the record. Rescoring that night under the current rules is the
+score-job path's work (the site's score jobs), not this upload journal's.
+`publication_stale` (a separate worker change) and the upload `restart` action
+do not reach this case: the first fires only when a pending publication's
+identity changes, the second releases only the worker's own row, and here
+there is none.
+
+The site keeps offering such a night in `waiting` (a 409 changes nothing the
+waiting query reads), so the worker marks it in `failures.json` with reason
+`app_version_kept` and a re-check time one day ahead. Until then a run skips
+the night without a rebuild, a job slot or a `failures` line, and it is not
+deferred. After that one rebuild checks it again (new uploads may change the
+composition), with the same outcome unless the site changed. The mark is
+removed like any failure once `waiting` no longer offers the night.
+
+A journal entry marked `conflict` by an earlier build (that build kept this
+case pending) is rebuilt on its next `not_found`; the original cannot be
+re-checked without the rebuild. The rebuild meets the same 409, original and
+`not_found`, and retires as `app_version_kept`.
 
 A reply that decides any of this must be unambiguous. A site error reply that
 is a JSON object must have unique keys and a string `error`, and finish's
@@ -109,8 +128,9 @@ is a JSON object must have unique keys and a string `error`, and finish's
 (duplicate or case-folded keys, `"error": 5`, `"error": null`) is
 `site_protocol_invalid`, never `complete` or `not_found`. This strict refusal
 applies to 2xx and 4xx replies only: a 5xx or 429 is `retry_required` whatever
-its body says. A body that is not a JSON object (a proxy's error page) names no
-error and keeps its status class.
+its body says or however long it is (its body is not read). A 2xx/4xx body
+that is not a JSON object (a proxy's error page) names no error and keeps its
+status class.
 
 ## Browse pack
 
@@ -298,9 +318,11 @@ the same: its `configVersion` ends in `+rules.<revision>` under hosted rules,
 and parts compared with the hosted baseline say
 `external:forever-logs:<date>`.
 
-Rollback (operator): this change adds no failure reason and no field to
-`pending.json` or `failures.json`; an older binary reads both and ignores the
-`score-config/` directory (remove it if you like; it is only a cache). The
+Rollback (operator): this change adds one failure reason, `app_version_kept`
+(above), and no field to `pending.json` or `failures.json`. An older binary's
+state reader refuses `failures.json` entries with that reason: remove them
+before the rollback (they hold only the one-day skip). It reads the rest and
+ignores the `score-config/` directory (remove it if you like; it is only a cache). The
 older binary scores with the built-in rules and the rules dir's baseline
 again. Nights already published under the hosted rules stay published. There
 is no worker-side switch to ignore the site's documents: to score with the
@@ -349,7 +371,10 @@ Switching worker binaries (any version change, forward or back): drain
    may never come.
 3. Confirm `pending.json` is absent or an empty JSON object (`{}`). If it
    holds entries, start one more run by hand, let it finish, and check again.
-   If a publication stays pending, do not switch binaries; report it. If the
+   If a publication stays pending, do not switch binaries; report it. A night
+   whose app version was kept (`app_version_kept` in `retired`) is not
+   pending: its entry leaves `pending.json` in the run that meets it, so it
+   never holds the drain. If the
    file can't be read or isn't valid JSON, do not switch and do not edit it;
    report it.
 4. Never edit `pending.json` by hand.
@@ -361,7 +386,8 @@ old manifest. A new binary sends a different manifest and gets
 `upload_conflict`, so that night can stay unpublished across retries. A
 rebuild whose output hash and byte count equal an already verified original is
 no exception: the worker counts it merged only when `finish` answers
-`complete` for it (above), so an unfinished one stays in `pending.json`.
+`complete` for it (above), so an unfinished one of its own stays in
+`pending.json`; one with no worker row retires as `app_version_kept`.
 
 Install the binary and a matching copy of `rules/raid/`. Keep TLS CA certificates
 on the host. Deployment, service provisioning, and production execution belong to
@@ -478,8 +504,8 @@ It cannot predict actual queue contents.
   persist receipts or signed URLs. Reconcile using the existing public finish
   operation, not an invented status/lease route: validated `not_found`, terminal
   mismatch and invalidated source snapshots retire the local entry, except a
-  `not_found` on an entry marked `conflict` (a 409 that finish did not prove,
-  above), which stays and is rebuilt; transport failures, malformed replies
+  `not_found` on an entry marked `conflict` by an earlier build, which is
+  rebuilt (and retires as `app_version_kept`, above); transport failures, malformed replies
   (including duplicate keys or a non-string `error`) and foreign 404/5xx
   replies keep it. `retired` reports the hash and fixed reason. Definitive `sources_changed`/`source_limit`
   start refusals clear the intent immediately.
@@ -504,7 +530,9 @@ It cannot predict actual queue contents.
   (`pipeline_night_mismatch`, `pack_build_failed`, `pack_limit_exceeded`: the same
   source bytes give the same result), **one hour for every other reason**
   (including equivalence differences). Cooling nights spend no job slots; the
-  summary repeats their failure/deadline. Successful publication, including an
+  summary repeats their failure/deadline. An `app_version_kept` mark is no
+  failure: its night is skipped quietly for one day, not deferred and not
+  repeated in the summary (above). Successful publication, including an
   exact-byte no-op, clears the failure. After a complete successful waiting-page
   traversal, prune failures for absent nights unless a live publication journal
   still needs their retry deadline. Never infer absence from an incomplete page

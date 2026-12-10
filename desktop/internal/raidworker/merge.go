@@ -337,20 +337,29 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 						// exists, not that this night was published: its pack
 						// may come from other rules. Count it merged only when
 						// finish says our row for this hash is complete. Our
-						// row still unfinished (parts_pending) or no row of
-						// ours at all (not_found) stays pending, reported as
-						// the conflict; not_found marks the entry so the next
-						// reconciliation retries it instead of retiring it.
+						// row still unfinished (parts_pending) stays pending,
+						// reported as the conflict. No row of ours at all
+						// (not_found): the original is another uploader's (the
+						// app's) and the site keeps it, so the app's version
+						// of the night stays. Retire the entry now as
+						// app_version_kept, terminal and never merged, and
+						// mark the night so later runs skip it while waiting
+						// still offers it. Rescoring the night under the
+						// current rules is the score-job path's, not this
+						// journal's.
 						fe := c.finish(ctx, manifest.RawHash)
 						if fe == errNotFound {
-							entry := st.pending[manifest.RawHash]
-							entry.Conflict = true
-							st.pending[manifest.RawHash] = entry
+							delete(st.pending, manifest.RawHash)
 							if err := st.save(); err != nil {
 								return err
 							}
+							if err := st.keepAppVersion(id); err != nil {
+								return err
+							}
+							s.Retired = append(s.Retired, RetiredPublication{manifest.RawHash, errAppVersionKept.Error()})
+							return errAppVersionKept
 						}
-						if fe == errPartsPending || fe == errNotFound {
+						if fe == errPartsPending {
 							return errUploadConflict
 						} else if fe != nil {
 							return fe

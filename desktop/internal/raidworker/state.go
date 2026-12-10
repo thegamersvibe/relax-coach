@@ -11,8 +11,10 @@ import (
 type publication struct {
 	NightID string `json:"nightId,omitempty"`
 	Runs    int    `json:"runs"`
-	// Conflict: a 409 start met an original with these bytes and finish
-	// answered not_found, so not_found is no proof for this entry.
+	// Conflict: written by an earlier build when a 409 start met an original
+	// with these bytes and finish answered not_found. No longer written (that
+	// case now retires as app_version_kept, merge.go); still read: not_found
+	// on a flagged entry rebuilds it, and the rebuild settles it.
 	Conflict bool `json:"conflict,omitempty"`
 }
 

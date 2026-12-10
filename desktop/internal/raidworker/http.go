@@ -54,6 +54,12 @@ func (c *client) call(ctx context.Context, path string, body any, out any) error
 	if resp.StatusCode == 401 || resp.StatusCode == 403 {
 		return ErrAuth
 	}
+	// A 5xx or 429 is a retry whatever its body says or however long it is
+	// (a proxy or an overloaded site), never a protocol fault: no error code
+	// changes it, so the body is not read.
+	if resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests {
+		return ErrRetry
+	}
 	b, e := io.ReadAll(io.LimitReader(resp.Body, maxControlReplyBytes+1))
 	if e != nil {
 		return ErrTransfer
@@ -64,13 +70,7 @@ func (c *client) call(ctx context.Context, path string, body any, out any) error
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		code, ok := errorCode(b)
 		if !ok {
-			// Strict refusal applies to 2xx/4xx replies only: a 5xx or 429
-			// is a retry whatever its body says (a proxy or an overloaded
-			// site), never a protocol fault.
-			if resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests {
-				return ErrRetry
-			}
-			return ErrProtocol
+			return ErrProtocol // strict refusal: 2xx/4xx replies only reach here
 		}
 		switch code {
 		case "not_found":
@@ -98,9 +98,6 @@ func (c *client) call(ctx context.Context, path string, body any, out any) error
 				return errPartsPending
 			}
 		case "try_again", "not_ready":
-			return ErrRetry
-		}
-		if resp.StatusCode >= 500 || resp.StatusCode == 429 {
 			return ErrRetry
 		}
 		return ErrProtocol

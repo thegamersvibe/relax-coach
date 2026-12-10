@@ -26,6 +26,12 @@ var ErrRetry = errors.New("retry_required")
 var errNotFound = errors.New("publication_not_found")
 var errPartsPending = errors.New("publication_parts_pending")
 var errUploadConflict = errors.New("upload_conflict")
+
+// errAppVersionKept settles a publication whose rebuilt night bytes equal a
+// complete verified original that has no worker row (an app upload): start
+// answered 409 and finish not_found. The app's version of the night stays; it
+// is terminal, reported in retired and never counted merged (merge.go).
+var errAppVersionKept = errors.New("app_version_kept")
 var ErrChanged = errors.New("sources_changed")
 var ErrMismatch = errors.New("raw_hash_mismatch")
 var ErrBudget = errors.New("budget_exhausted")
