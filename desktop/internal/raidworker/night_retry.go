@@ -50,6 +50,14 @@ func failureReason(err error) error {
 // interrupt shutting the worker down) is not journaled, so the night keeps its
 // attempts and retry time. Any other failure, like a deterministic pack
 // refusal returned before the run ended, keeps its own reason and cap.
+//
+// Known limit (accepted on #137): ctx.Err() is read when the failure is
+// journaled, not when it happened. A transfer failure that happened just
+// before the run ended, such as an object GET answered 503 (download's
+// transfer_incomplete) with the shutdown or deadline arriving during the
+// merge's deferred cleanup, is attributed to the end: not journaled on a
+// shutdown, budget_exhausted at the deadline. The window is short and costs
+// at most one retry that is not counted.
 func journalCause(ctx context.Context, cause error) (error, bool) {
 	reason := failureReason(cause)
 	if ctx.Err() == nil || (reason != ErrTransfer && reason != ErrBudget) {
