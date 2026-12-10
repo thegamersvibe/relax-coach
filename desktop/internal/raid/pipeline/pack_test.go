@@ -101,7 +101,10 @@ func packFormats(t *testing.T, n Night) []int {
 func TestBuildPackCaptureDirectory(t *testing.T) {
 	osTemp := t.TempDir()
 	dir := t.TempDir()
-	t.Setenv("TMPDIR", osTemp)
+	// os.TempDir reads TMPDIR on Unix and TMP, then TEMP, on Windows.
+	for _, key := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(key, osTemp)
+	}
 	for _, tc := range []struct {
 		name, tempDir, want, never string
 	}{
