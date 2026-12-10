@@ -154,3 +154,41 @@ test('Retry with nothing queued says so and how a log gets queued',async t=>{
  pending=1;$('raid-upload-retry').click();await settle();
  assert.equal(result($),'','queued work retries without the empty-queue note');
 });
+
+// raidOpen renders read and parse failures (and a log without nights) as an
+// error page; Settings must not call that a scored log.
+test('scoring that renders an error page says it failed and what to do',async t=>{
+ const errorPage=readFileSync(process.env.NATIVE_HTML_OUT+'.raid-open-error','utf8');
+ const {$,calls}=await setup(t,{reportRefresh:officerReport,raidPage:()=>raidShell,guildUploadStatus:status,guildUploadNotice:()=>'',
+  queueRaidUpload:()=>assert.fail('no night file to queue'),raidOpen:()=>errorPage});
+ $('raw-upload-path').value=unscoredLog;$('night-upload-path').value='';
+ $('raid-upload-queue').click();await settle();await settle();
+ assert.equal(calls.filter(c=>c.method==='raidOpen').length,1);
+ assert.match($('raids-view').textContent,/no nights found in this combat log/,'the error page is shown');
+ assert.doesNotMatch(result($),/was scored/,'user saw: '+JSON.stringify(result($)));
+ assert.equal(result($),'Scoring failed: no nights found in this combat log. Nothing was queued. Fix the log or choose another one, then try again.');
+ assert.equal($('raid-upload-queue').disabled,false,'action is released');
+});
+test('a late empty Retry reply does not override a newer status with work pending',async t=>{
+ let state={...status(),Seq:1},reply;
+ const {$,timers}=await setup(t,{guildUploadStatus:()=>state,guildUploadNotice:()=>'',retryRaidUpload:()=>new Promise(r=>{reply=r})});
+ $('raid-upload-retry').click();await settle();
+ state={...status(),Pending:1,Message:'Waiting for the combat log to be quiet for five minutes.',Seq:3};
+ timers[0]();await settle();
+ assert.match($('raid-upload-status').textContent,/quiet for five minutes/);
+ reply({...status(),Pending:0,Seq:2});await settle();
+ assert.equal(result($),'','user saw: '+JSON.stringify(result($)));
+ assert.match($('raid-upload-status').textContent,/quiet for five minutes/,'older reply is not shown');
+});
+test('the no-Raids-tab note goes away once a refreshed report shows the Raids tab',async t=>{
+ let report={...officerReport(),HasRaids:false,RaidHTML:''};
+ const {$,timers}=await setup(t,{reportRefresh:()=>report,raidPage:()=>raidShell,guildUploadStatus:status,guildUploadNotice:()=>'',raidOpen:()=>assert.fail('scored without the Raids tab')});
+ assert.equal($('nav-raids'),null);
+ $('raw-upload-path').value=unscoredLog;$('night-upload-path').value='';
+ $('raid-upload-queue').click();await settle();
+ assert.match(result($),/Score it first.*Raids tab of the selected account/);
+ report={...officerReport(),Seq:2};
+ timers.forEach(fn=>fn());await settle();await settle();
+ assert.ok($('nav-raids'),'refreshed report shows the Raids tab');
+ assert.equal(result($),'','user saw: '+JSON.stringify(result($)));
+});

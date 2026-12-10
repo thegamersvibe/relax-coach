@@ -45,9 +45,46 @@ func TestNativeUploadUnscoredCopyRendered(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, text := range []string{`id="raid-upload-result"`, "leave the night file empty", "scored on the Raids tab"} {
+	// Scoring queues only eligible raid nights (queueSavedRaidPages skips the rest).
+	for _, text := range []string{`id="raid-upload-result"`, "leave the night file empty", "scored on the Raids tab", "its eligible raid nights are queued"} {
 		if !strings.Contains(html, text) {
 			t.Error("missing", text)
 		}
+	}
+}
+
+// raidOpen renders a read or parse failure, and a log with no nights, as an
+// error page rather than rejecting. Settings must tell that page from a scored
+// one, so only an error page without a night carries data-raid-failed; a scored
+// page keeps its save and upload notices without it. The UI test reads the
+// rendered error page written here.
+func TestNativeRaidUploadScoringErrorFixture(t *testing.T) {
+	game, _, b := raidOpeningFixture(t)
+	empty := filepath.Join(t.TempDir(), "empty.txt")
+	if err := os.WriteFile(empty, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	failed := raidCallHTML(t, b, "raidOpen", empty)
+	if out := os.Getenv("NATIVE_HTML_OUT"); out != "" {
+		if err := os.WriteFile(out+".raid-open-error", []byte(failed), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !strings.Contains(failed, "no nights found in this combat log") || !strings.Contains(failed, "data-raid-failed") {
+		t.Fatal("error page without a night has no failure marker")
+	}
+	if missing := raidCallHTML(t, b, "raidOpen", filepath.Join(t.TempDir(), "missing.txt")); !strings.Contains(missing, "data-raid-failed") {
+		t.Fatal("unreadable log has no failure marker")
+	}
+	path, _ := raidAutoLog(t, game)
+	if scored := raidCallHTML(t, b, "raidOpen", path); strings.Contains(scored, "data-raid-failed") || !strings.Contains(scored, `id="raid-night-select"`) {
+		t.Fatal("scored page carries the failure marker")
+	}
+	notice, err := renderRaidScreen(raidScreen{Page: &raidPageModel{}, Error: "Guild upload not queued: synthetic"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(notice, "data-raid-failed") || !strings.Contains(notice, "Guild upload not queued") {
+		t.Fatal("a scored page's upload notice reads as a failed scoring")
 	}
 }
