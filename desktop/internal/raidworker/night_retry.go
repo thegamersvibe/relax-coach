@@ -1,6 +1,7 @@
 package raidworker
 
 import (
+	"context"
 	"errors"
 	"time"
 )
@@ -30,15 +31,39 @@ func validFailureReason(reason string) bool {
 	return false
 }
 
-func (s *state) failNight(id string, err error, drops []DroppedSource) (NightFailure, error) {
-	f := s.failures[id]
-	f.NightID, f.Reason = id, ErrRetry.Error()
+// failureReason is the journal reason for err: its first known reason, else
+// retry_required.
+func failureReason(err error) error {
 	for _, allowed := range failureReasons {
 		if errors.Is(err, allowed) {
-			f.Reason = allowed.Error()
-			break
+			return allowed
 		}
 	}
+	return ErrRetry
+}
+
+// journalCause is what a failed merge is journaled as, given how the run's
+// context ended, and whether it is journaled at all. Only a failure the end
+// itself produced (a cut request, transfer_incomplete, or a budget check,
+// budget_exhausted) is the run's end rather than the night's: the budget
+// deadline journals it as budget_exhausted; a parent cancel (SIGTERM or an
+// interrupt shutting the worker down) is not journaled, so the night keeps its
+// attempts and retry time. Any other failure, like a deterministic pack
+// refusal returned before the run ended, keeps its own reason and cap.
+func journalCause(ctx context.Context, cause error) (error, bool) {
+	reason := failureReason(cause)
+	if ctx.Err() == nil || (reason != ErrTransfer && reason != ErrBudget) {
+		return cause, true
+	}
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return ErrBudget, true
+	}
+	return nil, false
+}
+
+func (s *state) failNight(id string, err error, drops []DroppedSource) (NightFailure, error) {
+	f := s.failures[id]
+	f.NightID, f.Reason = id, failureReason(err).Error()
 	f.Field = ""
 	var difference *trimDifference
 	if errors.As(err, &difference) {
