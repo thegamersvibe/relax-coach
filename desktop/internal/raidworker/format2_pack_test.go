@@ -420,6 +420,9 @@ func TestDirectoryPacksStayFormatOne(t *testing.T) {
 		// case-insensitive), so they are refused like the lowercase key.
 		"extras_capitalised_on_format_1": func(m map[string]any) { m["Extras"] = []any{} },
 		"extras_upper_on_format_1":       func(m map[string]any) { m["EXTRAS"] = []any{} },
+		// A null under a case variant leaves m.Extras nil; only the key scan
+		// refuses it.
+		"extras_capitalised_null_on_format_1": func(m map[string]any) { m["Extras"] = nil },
 	} {
 		if _, err := (DirectoryPacks{Dir: write(t, edit)}).Load(Analysis{Revision: revision}); err != ErrProtocol {
 			t.Errorf("%s: %v, want %v", name, err, ErrProtocol)
