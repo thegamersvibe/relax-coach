@@ -328,6 +328,22 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			enabled = !leaving
 			return nil
 		}
+		// Some logs write no zone line back into an instance: outside, a
+		// boss pull naming an instance (one with a difficulty) enters it.
+		// The instance just left, within ReentryGapMs, continues its run as
+		// a zone return would; any other starts that instance's run. Lines
+		// before the pull stay outside.
+		if !enabled && e.Kind == model.EncounterStart && e.Enc != nil && e.Enc.InstanceID.Present && e.Enc.InstanceID.V != 0 && e.Enc.Difficulty != 0 {
+			if pendingExit && e.Enc.InstanceID.V == instance && e.TimeMs-exitMs < p.ReentryGapMs {
+				pendingExit = false
+			} else {
+				flush(e.TimeMs, false)
+				instance, difficulty = e.Enc.InstanceID.V, e.Enc.Difficulty
+				r.InstanceName = "" // no zone line names it
+				inferred = true
+			}
+			enabled = true
+		}
 		if !enabled {
 			return nil
 		}
