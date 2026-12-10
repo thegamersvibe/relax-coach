@@ -292,6 +292,17 @@ jobs:
                 with self.assertRaises(ValueError):
                     self.read(text)
 
+    def test_refuses_backslash_in_double_quoted_item(self):
+        # YAML gives "\" escapes a meaning ("a\tb" is a tab, "a\\b" one
+        # backslash), which this reader does not decode; refuse any backslash
+        # inside a double-quoted item rather than read a different path.
+        for item in ('"a\\b/**"', '"a\\"b"', '"a\\tb"', '"a/\\\\b"'):
+            with self.subTest(item=item):
+                with self.assertRaises(ValueError):
+                    self.read("on:\n  pull_request:\n    paths:\n      - %s\n" % item)
+        # A single-quoted item has no escapes: a backslash there is literal.
+        self.assertEqual(self.read("on:\n  pull_request:\n    paths:\n      - 'a\\b'\n"), ["a\\b"])
+
     def test_refuses_unterminated_quote(self):
         with self.assertRaises(ValueError):
             self.read("on:\n  pull_request:\n    paths:\n      - 'a/**\n")
