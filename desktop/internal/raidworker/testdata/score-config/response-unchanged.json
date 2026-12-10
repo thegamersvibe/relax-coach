@@ -1,0 +1,12 @@
+{
+  "rules": {
+    "revision": 7,
+    "sha256": "136ebdde2a8f98ecf28a4bfd3de10445fca8433c65bb770bc7b89f8343fbf912",
+    "unchanged": true
+  },
+  "baseline": {
+    "version": "2026-01-02.1",
+    "sha256": "3d49152d5a909fc2eed7d77727b4dd870e909202a8ed13310aadb5b988014bec",
+    "unchanged": true
+  }
+}
