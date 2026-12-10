@@ -115,7 +115,8 @@ publication only and never stops the run: on this path the night is `upload_conf
 reconciliation the entry retires as `publication_forbidden` and the night comes
 back through `waiting`. Every other 401/403, on `finish` too (`wrong_scope`, an
 empty or malformed body), is still `worker_auth_refused` and stops the run
-before any journal entry is touched. The app's version of the
+before any publication is started or retired; pending ages are already counted
+for the run. The app's version of the
 night stays: the worker retires the journal entry in that same run with the
 terminal reason `app_version_kept`. It is reported in the run summary's
 `retired` (hash and reason), removed from `pending.json` before the run ends,
