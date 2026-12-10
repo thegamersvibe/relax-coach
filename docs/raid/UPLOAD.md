@@ -242,8 +242,9 @@ night file is not needed." The raw upload is unaffected and the job finishes;
 the night is not retried, and the refusal is remembered like the content
 refusals above (same bytes, seven days, version check, **Retry uploads** clears
 it), because the site refuses every app version of that night while the switch
-is on. Officers get no "Browse pack not uploaded" notice for it: the app's pack
-is not wanted. The site's server-scoring switch stays off until this handling
+is on. After the switch is turned off, press **Retry uploads** to upload those
+nights again before the seven days pass. Officers get no "Browse pack not
+uploaded" notice for it: the app's pack is not wanted. The site's server-scoring switch stays off until this handling
 ships in a released app and a deployed worker ([WORKER.md](WORKER.md)).
 
 ## Browse packs after scoring
