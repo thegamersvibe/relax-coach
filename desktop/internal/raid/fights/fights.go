@@ -100,6 +100,15 @@ type Run struct {
 	ClassAmbiguousPlayers   int                 // participants with at least two cast classes
 	ClassDisagreements      int                 // local conflicts plus cross-fight talent contradictions
 	TalentRejectedSnapshots int                 // member talent snapshots rejected by identity validation
+	// LastOffset and LastLen locate the last line this run consumed: the
+	// line before the event that ended it (a header, another instance's
+	// zone-in, a re-entry after ReentryGapMs, or EOF). When the group left the
+	// instance and no re-entry within ReentryGapMs cancelled it, that is the
+	// zone-exit line; after a cancel, the re-entry and the run's later lines.
+	// A trimmed copy that ends there reads the run's lines, and so its last
+	// pull, as the source did. Never part of the night file, the pack or a
+	// fight's identity.
+	LastOffset, LastLen int64 `json:"-"`
 }
 
 // Build consumes decoded events in file order. Wall time is used for windows,
@@ -249,13 +258,18 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			}
 			if pendingExit && next == instance && e.TimeMs-exitMs < p.ReentryGapMs {
 				pendingExit, enabled = false, true
+				r.LastOffset, r.LastLen = e.Offset, e.Len // the run goes on
 				continue
 			}
 			if enabled && knownZone && next == instance {
+				if initialized {
+					r.LastOffset, r.LastLen = e.Offset, e.Len
+				}
 				continue
 			}
 			if enabled && instance != 0 && next == 0 && initialized {
 				pendingExit, exitMs = true, e.TimeMs
+				r.LastOffset, r.LastLen = e.Offset, e.Len
 				finish() // re-entry joins runs, never fights across an exit
 			} else {
 				flush(e.TimeMs, false)
@@ -276,6 +290,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		if !initialized {
 			r.StartMs, r.OffsetH, initialized = e.TimeMs, e.OffsetH, true
 		}
+		r.LastOffset, r.LastLen = e.Offset, e.Len
 		start := e.Kind == model.EncounterStart && e.Enc != nil
 		stop := e.Kind == model.EncounterEnd && e.Enc != nil
 		if start {

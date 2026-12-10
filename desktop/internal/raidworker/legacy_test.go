@@ -57,7 +57,7 @@ func analyzeLegacy(ctx context.Context, raw io.Reader, c cfg.Config) ([]Analysis
 	var out []Analysis
 	var previousEnd int64
 	for _, run := range parsed.Runs {
-		first, length := nightRange(run.Fights)
+		first, length := nightRange(run)
 		start, end := previousEnd, first+length
 		previousEnd = end
 		if ctx.Err() != nil {
