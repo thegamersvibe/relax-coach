@@ -198,3 +198,61 @@ func TestServerScoredOfficerPackNotice(t *testing.T) {
 		})
 	}
 }
+
+// mixedNightTransport is an officer whose night confirms are refused per
+// night file name.
+type mixedNightTransport struct {
+	packTransport
+	refusals map[string]*Refusal
+}
+
+func (f *mixedNightTransport) UploadNight(ctx context.Context, n NightFile) (NightResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, "night")
+	if r := f.refusals[n.Name]; r != nil {
+		return NightResult{}, r
+	}
+	return NightResult{OK: true, Action: "insert", ID: "row"}, nil
+}
+
+// The pack notice is decided per night: a server-scored night in the same job
+// stays quiet, but it must not hide the notice for another night whose pack
+// really was not uploaded (its own refusal is cited), in either night order.
+func TestServerScoredMixedNightsPackNotice(t *testing.T) {
+	const packed, scored = "night-20260101-aaaaaaaa.json", "night-20260102-cccccccc.json"
+	for _, scoredFirst := range []bool{false, true} {
+		t.Run(map[bool]string{false: "packed_then_scored", true: "scored_then_packed"}[scoredFirst], func(t *testing.T) {
+			in := queuedPackInput(t)
+			in.Nights[0].Name = packed
+			other := nightKind(t, in.Nights[0], scored, "raid", strings.Repeat("c", 64))
+			if scoredFirst {
+				in.Nights = []NightFile{other, in.Nights[0]}
+			} else {
+				in.Nights = append(in.Nights, other)
+			}
+			invalid := &Refusal{Status: 400, Code: "invalid_schema"}
+			f := &mixedNightTransport{packTransport: packTransport{testTransport: testTransport{linked: true}, officer: true}, refusals: map[string]*Refusal{
+				packed: invalid,
+				scored: {Status: 409, Code: "server_scored"},
+			}}
+			m, err := NewManager(t.TempDir(), f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer m.Close()
+			if err = m.Enqueue(in); err != nil {
+				t.Fatal(err)
+			}
+			m.Start()
+			s := waitStatus(t, m, func(s Status) bool { return !s.Busy && s.Pending == 0 })
+			if got := f.seen(); got != "night,night,raw" {
+				t.Fatal("calls", got)
+			}
+			want := "Browse pack not uploaded: night file: " + invalid.Error() + " Night and raw uploads are kept."
+			if s.PackMessage != want {
+				t.Fatalf("pack notice %q; want %q", s.PackMessage, want)
+			}
+		})
+	}
+}
