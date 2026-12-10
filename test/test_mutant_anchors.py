@@ -12,6 +12,7 @@ import importlib.util
 import json
 import os
 import re
+import tempfile
 import unittest
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -92,19 +93,57 @@ def stale(rows):
     return out
 
 
+def yaml_lines(text):
+    """(indent, content) for each line that is not blank or a whole-line comment."""
+    out = []
+    for line in text.splitlines():
+        content = line.strip()
+        if content and not content.startswith("#"):
+            out.append((len(line) - len(line.lstrip(" ")), content))
+    return out
+
+
+def yaml_block_key(lines, start, end, key):
+    """Index of the one `key:` line among the direct children of lines[start:end],
+    which must open a nested block (nothing after the colon)."""
+    if start >= end:
+        raise ValueError("no block to look for %r in" % key)
+    indent = lines[start][0]
+    found = [i for i in range(start, end) if lines[i][0] == indent and re.match(r"""^["']?%s["']?\s*:""" % re.escape(key), lines[i][1])]
+    if len(found) != 1:
+        raise ValueError("want one %r key at indent %d, found %d" % (key, indent, len(found)))
+    i = found[0]
+    if re.sub(r"\s+#.*$", "", lines[i][1].split(":", 1)[1]).strip():
+        raise ValueError("%r is not a block (inline value): %r" % (key, lines[i][1]))
+    return i
+
+
+def yaml_block_end(lines, i):
+    """End (exclusive) of the block opened by lines[i]: the next line indented no
+    deeper than it that is not a `- ` item at the same indent."""
+    indent, j = lines[i][0], i + 1
+    while j < len(lines) and (lines[j][0] > indent or (lines[j][0] == indent and lines[j][1].startswith("- "))):
+        j += 1
+    return j
+
+
 def workflow_paths(rel):
-    """The on.pull_request.paths list of a workflow file (plain block list)."""
-    paths, inside = [], False
+    """The on.pull_request.paths list of a workflow file, found by indentation
+    under `on:` then `pull_request:`, so a `paths:` anywhere else (push,
+    paths-ignore, a job) is never read. Stdlib only; refuses (ValueError) a
+    missing or repeated key, or a paths value that is not a plain block list."""
     with open(os.path.join(ROOT, rel), encoding="utf-8") as f:
-        for line in f:
-            if line.strip() == "paths:":
-                inside = True
-                continue
-            if inside:
-                item = line.strip()
-                if not item.startswith("- "):
-                    break
-                paths.append(item[2:].strip().strip("'\""))
+        lines = yaml_lines(f.read())
+    on = yaml_block_key(lines, 0, len(lines), "on")
+    pr = yaml_block_key(lines, on + 1, yaml_block_end(lines, on), "pull_request")
+    key = yaml_block_key(lines, pr + 1, yaml_block_end(lines, pr), "paths")
+    paths = []
+    for indent, item in lines[key + 1:yaml_block_end(lines, key)]:
+        if not item.startswith("- "):
+            raise ValueError("paths holds a non-item line: %r" % item)
+        paths.append(re.sub(r"\s+#.*$", "", item[2:]).strip().strip("'\""))
+    if not paths:
+        raise ValueError("on.pull_request.paths is empty")
     return paths
 
 
@@ -136,6 +175,57 @@ class MutantAnchorTests(unittest.TestCase):
         targets = sorted({file for _, file, _, _ in raid_result()})
         missed = [t for t in targets if not any(path_filter_matches(p, t) for p in paths)]
         self.assertEqual(missed, [], "raid_result_mutants.py targets outside the workflow's paths filter")
+
+
+class WorkflowPathsTests(unittest.TestCase):
+    def read(self, text):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "workflow.yml")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text)
+            return workflow_paths(path)
+
+    def test_reads_pull_request_paths_not_an_earlier_paths_block(self):
+        text = """name: decoy
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'push/only/**'
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+    # paths:
+    paths:
+      - 'pr/one/**'
+      - "pr/two.go"  # trailing comment
+    types: [opened]
+  workflow_dispatch:
+jobs:
+  x:
+    paths:
+      - 'job/decoy'
+"""
+        self.assertEqual(self.read(text), ["pr/one/**", "pr/two.go"])
+
+    def test_sequence_at_key_indent(self):
+        text = "on:\n  pull_request:\n    paths:\n    - 'a/**'\n    - b.go\n    branches: [main]\n"
+        self.assertEqual(self.read(text), ["a/**", "b.go"])
+
+    def test_refuses_missing_or_ambiguous_blocks(self):
+        for text in (
+            "on:\n  push:\n    paths:\n      - 'a'\n",
+            "on:\n  pull_request:\n    branches: [main]\npaths:\n  - 'a'\n",
+            "on:\n  pull_request:\n    paths: ['a']\n",
+            "on:\n  pull_request:\n    paths:\n      - 'a'\n  pull_request:\n    paths:\n      - 'b'\n",
+            "on:\n  pull_request:\n    paths:\n      - 'a'\n    paths:\n      - 'b'\n",
+            "name: x\njobs:\n  pull_request:\n    paths:\n      - 'a'\n",
+        ):
+            with self.subTest(text=text):
+                with self.assertRaises(ValueError):
+                    self.read(text)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
