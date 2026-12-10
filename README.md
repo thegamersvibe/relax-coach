@@ -32,6 +32,7 @@ There is deliberately no Coach-only `RelaxCoach-1.9.7.zip`: older apps must not 
 
 ## What's new in v1.9.7
 
+- **Nights the guild site scores itself.** When the guild site scores a night itself and so turns down the app's night file, the upload status now reads "Night file: This night is scored by the site; this PC's night file is not needed." instead of an unexpected-response error. The raw log upload is unaffected, and the app does not retry that night file. Officers no longer get a "Browse pack not uploaded" notice for such a night; another night in the same upload whose night file was refused still shows its own notice. Until the site switches on its own scoring, nothing changes.
 - **Update from 1.9.6, 1.9.5, 1.9.4, 1.9.3, 1.9.2, 1.9.1 or 1.8.x:** use **Updates → Update everything**, or **Check App Update → Update App** first, then **Updates → Check → Update**. On **1.9.0**, update the app first; it restores verified quarantined entries at startup. Close WoW and restart the app if saves are deferred, then update the bundle. Apps before 1.8.0 still need the app update first.
 - Coach and the Windows app are **1.9.7**; Coach changes only its version number. Relax Raid stays **0.3.0**, byte-for-byte unchanged; Relax Journey (`4.00.04`), guide content (`4.00.12`) and Relax Quest Planner (`0.4.0`) are unchanged.
 - **Not tested in game: alpha, owner's decision.** Offline checks do not establish native Windows or game acceptance.
