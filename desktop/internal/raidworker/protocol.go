@@ -123,8 +123,59 @@ type PackManifest struct {
 	Revision      string        `json:"revision"`
 	Browse        Object        `json:"browse"`
 	Fights        []FightObject `json:"fights"`
-	TotalBytes    int64         `json:"totalBytes"`
+	// Extras is format 2's extras list. A worker pack has no extras, so it is
+	// either absent (format 1, the RAID_WORKER_PACK_DIR override) or exactly []
+	// (format 2, the worker's own pack); see EmptyExtras.
+	Extras     *EmptyExtras `json:"extras,omitempty"`
+	TotalBytes int64        `json:"totalBytes"`
 }
+
+// EmptyExtras is a format-2 extras list that holds nothing: it is written as
+// [] and reads only an empty JSON array. Any extra object fails the decode, so
+// a pack carrying extras is refused locally (pack_build_failed) before any
+// upload starts. A JSON null leaves the pointer nil, which the format checks
+// refuse as a missing list.
+type EmptyExtras struct{}
+
+func (EmptyExtras) MarshalJSON() ([]byte, error) { return []byte("[]"), nil }
+func (*EmptyExtras) UnmarshalJSON(b []byte) error {
+	var list []json.RawMessage
+	if json.Unmarshal(b, &list) != nil || list == nil || len(list) != 0 {
+		return errPackExtras
+	}
+	return nil
+}
+
+var errPackExtras = errors.New("worker packs carry no extras")
+
+// extrasKeys reports how a manifest names its extras list. encoding/json
+// matches field names case-insensitively, so "Extras" or "EXTRAS" would fill
+// PackManifest.Extras too; only the exact lowercase key is the contract.
+// exact is true when the key "extras" is present (null included); variant is
+// true when any other casing of it is present. An unreadable envelope reports
+// both, so every caller refuses it.
+func extrasKeys(manifest []byte) (exact, variant bool) {
+	var envelope map[string]json.RawMessage
+	if json.Unmarshal(manifest, &envelope) != nil {
+		return true, true
+	}
+	for k := range envelope {
+		if k == "extras" {
+			exact = true
+		} else if strings.EqualFold(k, "extras") {
+			variant = true
+		}
+	}
+	return exact, variant
+}
+
+// hasExtrasKey reports whether a manifest names an extras key in any casing
+// (null included), which a format-1 manifest must not.
+func hasExtrasKey(manifest []byte) bool {
+	exact, variant := extrasKeys(manifest)
+	return exact || variant
+}
+
 type Upload struct {
 	Object
 	Part      int    `json:"part"`

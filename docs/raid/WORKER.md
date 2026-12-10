@@ -86,29 +86,41 @@ Other conflicts remain failures. This no-op does not rewrite existing provenance
 
 ## Browse pack
 
-Each merge publishes one format-1 browse pack with its night (`upload start`
-carries it as `pack`). Precedence:
+Each merge publishes one browse pack with its night (`upload start` carries it
+as `pack`): by default a format-2 pack with `extras: []`, with the override a
+format-1 pack. The site's worker `start` accepts both (its `PackManifestSchema`
+is the union of format 1 and format 2; format 2's extras list has no minimum).
+Precedence:
 
 1. `RAID_WORKER_PACK_DIR` set: an explicit operator override, used exactly as
    before (`DirectoryPacks`): the pack must sit at `<dir>/<revision>/` with
    `manifest.json`, `browse.json.gz` and `fight-<id>.json.gz`; a missing pack
    there is `pack_writer_unavailable`, a malformed one `site_protocol_invalid`
-   or `part_integrity_failed`. The pipeline is not run. Do not use test
-   envelope fixtures in production.
+   or `part_integrity_failed`. The pipeline is not run. The override reads
+   format 1 only, unchanged: its layout has no extras objects, and a manifest
+   with `formatVersion` 2 or any `extras` key (even `[]` or `null`) is
+   `site_protocol_invalid`. Do not use test envelope fixtures in production.
 2. Unset (the default): the worker runs the app's own night and pack builder,
    `internal/raid/pipeline.Build`, on the exact trimmed night bytes it is about
    to publish (no prep report; the rules from `RAID_WORKER_RULES_DIR`, as for
    scoring). `pack_writer_unavailable` no longer occurs on this path.
    * The pipeline's night file must equal the worker's own night byte for byte
      (exactly one published night). Otherwise: `pipeline_night_mismatch`.
-   * Any pack error of the pipeline, a build error, no single format-1 pack, or
-     a manifest outside the contract shape (unknown field, wrong revision/night,
-     bad fight id, duplicate fight id, digest, path or total bytes):
-     `pack_build_failed`. A run-budget or memory-ceiling stop during the build
-     keeps its own reason (`budget_exhausted`, `memory_ceiling_exceeded`).
-   * Contract limits: format 1 only; each object at most 1 MiB gzip and 1 MiB
-     decompressed; the whole pack at most 20 MiB gzip and 20 MiB decompressed.
-     A pipeline size refusal or any object/total over these: `pack_limit_exceeded`.
+   * The worker asks the pipeline for format 2 only (`PackFormats: [2]`) with no
+     extras registry, so the pack holds the browse object and the fight slices
+     and its manifest says `"extras": []`.
+   * Any pack error of the pipeline, a build error, no single format-2 pack, a
+     pack with extras (a non-empty, missing or null `extras`), or a manifest
+     outside the contract shape (unknown field, wrong revision/night, bad fight
+     id, duplicate fight id, digest, path or total bytes): `pack_build_failed`.
+     A run-budget or memory-ceiling stop during the build keeps its own reason
+     (`budget_exhausted`, `memory_ceiling_exceeded`).
+   * Contract limits, the app's format-2 limits for base objects
+     (`internal/raid/upload/pack-limits.json` `slice` and `base`): each object at
+     most 1 MiB gzip and 1 MiB decompressed; the whole pack (all base objects)
+     at most 20 MiB gzip and 20 MiB decompressed. Format 2's 64 MiB total and
+     4 MiB extra-object limits bind only extras, which this pack never has. A
+     pipeline size refusal or any object/total over these: `pack_limit_exceeded`.
    * The pack's `engine` label is the worker build's version
      (`raidworker.Version`, see Build); an unstamped build says `raid-worker-dev`.
 
@@ -116,10 +128,11 @@ Every pack failure is decided before `upload start`: nothing is allocated or
 uploaded, and a night is never published without its pack. The codes above are
 durable night failures with exit 5; they are deterministic for the same source
 bytes, so their backoff is capped at one day like a changed night identity
-(see Retry and contract boundaries). Format 2 (pack extras: gear, positions,
-auras) has no route in this contract and is not built for worker merges (the
-worker asks the pipeline for format 1 only, so a format-2 problem cannot fail a
-merge); such nights show the log browser without extras.
+(see Retry and contract boundaries). Format 1 is not built for worker merges:
+it refuses a whole night when a death lies after its fight's logged duration (a
+tail death), which format 2 keeps, so such nights now publish. Pack extras
+(gear, positions, auras) are not built either; worker nights show the log
+browser without extras.
 
 Pipeline temporary files (operator note): while the pack is built the pipeline
 keeps each detailed fight in one temporary capture file (`relax-browse-*`, gzip
@@ -182,6 +195,43 @@ refuses `failures.json` entries with the new reasons (`pipeline_night_mismatch`,
 `pack_build_failed`, `pack_limit_exceeded`). Remove those entries (they hold only
 retry backoff) before starting the older binary.
 
+Rolling back from the format-2 pack to a format-1 worker (a build with the
+built-in pack but before format 2): no state change is needed. The format-2
+change adds no failure reason and no state field: `pending.json` holds night
+identities only and `failures.json` keeps the same reasons, so the older binary
+reads both. It then builds format 1 again, so a night with a tail death goes
+back to `pack_build_failed` (one-day backoff) and is not published. Nights
+already published with a format-2 pack stay published. Before the rollback,
+drain `pending.json` as described below: an older binary would rebuild a
+pending night's pack as format 1. To retry a tail-death night immediately after
+rolling forward again, remove its `failures.json` entry.
+
+Switching worker binaries (any version change, forward or back): drain
+`pending.json` first.
+
+1. Stop new scheduled runs: stop the timer (for example `systemctl stop` or
+   `systemctl disable --now` on the timer unit; `disable` alone does not stop
+   an active timer) or remove the cron entry.
+2. Let any worker run already in progress finish. Its exit code does not
+   matter: a night the old binary refuses (for example a tail death,
+   `pack_build_failed`) makes every run exit nonzero, so "a run that exits 0"
+   may never come.
+3. Confirm `pending.json` is absent or an empty JSON object (`{}`). If it
+   holds entries, start one more run by hand, let it finish, and check again.
+   If a publication stays pending, do not switch binaries; report it. If the
+   file can't be read or isn't valid JSON, do not switch and do not edit it;
+   report it.
+4. Never edit `pending.json` by hand.
+5. Install the new binary and its `rules/raid/`, then re-enable the schedule.
+
+Why: the worker version is the pack's `engine` label, so a publication whose
+`start` already reached the site holds an incomplete pack row reserved with the
+old manifest. A new binary sends a different manifest and gets
+`upload_conflict`, so that night can stay unpublished across retries. The only
+exception is a rebuild whose output hash and byte count equal an already
+verified original: the worker then treats the night as merged even though the
+new pack never finished. That behaviour predates the format-2 pack.
+
 Install the binary and a matching copy of `rules/raid/`. Keep TLS CA certificates
 on the host. Deployment, service provisioning, and production execution belong to
 ops; this change does not perform them.
@@ -194,7 +244,7 @@ ops; this change does not perform them.
 | `RAID_WORKER_TOKEN_FILE` | Required path to a regular, owner-private file containing the `raid_logs` service token and optional trailing newline. Symlinks and group/world permissions are refused. |
 | `RAID_WORKER_STATE_DIR` | Required dedicated private state/scratch directory; created with mode 0700. One process per state directory. |
 | `RAID_WORKER_RULES_DIR` | Matching `rules/raid` directory; required when a merge is offered. |
-| `RAID_WORKER_PACK_DIR` | Optional operator override: a trusted pack root used instead of the built-in pipeline pack (see Browse pack). Unset by default: the worker builds the format-1 pack itself. |
+| `RAID_WORKER_PACK_DIR` | Optional operator override: a trusted pack root used instead of the built-in pipeline pack (see Browse pack). Unset by default: the worker builds the format-2 pack (no extras) itself. The override reads format 1. |
 | `RAID_WORKER_BUDGET` | Overall run budget, Go duration, default `15m`. Large merges can outlast the five-minute cron interval; the state lock excludes overlaps. |
 | `RAID_WORKER_REQUEST_TIMEOUT` | Per-request/per-part timeout, default `55s`. |
 | `RAID_WORKER_MAX_JOBS` | Work limit per run, default `20`, range 1–1000. |

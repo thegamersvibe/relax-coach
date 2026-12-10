@@ -86,17 +86,6 @@ func packFormat(t *testing.T, p upload.PackInput) int {
 	return m.FormatVersion
 }
 
-func formatOne(t *testing.T, n pipeline.Night) upload.PackInput {
-	t.Helper()
-	for _, p := range n.Packs {
-		if packFormat(t, p) == 1 {
-			return p
-		}
-	}
-	t.Fatal("no format-1 pack")
-	return upload.PackInput{}
-}
-
 // strictManifest decodes a pack manifest as the worker contract states it.
 func strictManifest(t *testing.T, b []byte) PackManifest {
 	t.Helper()
@@ -104,7 +93,7 @@ func strictManifest(t *testing.T, b []byte) PackManifest {
 	d := json.NewDecoder(bytes.NewReader(b))
 	d.DisallowUnknownFields()
 	if err := d.Decode(&m); err != nil {
-		t.Fatalf("format-1 manifest does not match the worker contract: %v", err)
+		t.Fatalf("pack manifest does not match the worker contract: %v", err)
 	}
 	return m
 }
@@ -117,9 +106,10 @@ func withBuilder(t *testing.T, build func(io.ReadSeeker, []byte, cfg.Config, pip
 	t.Cleanup(func() { buildNights = old })
 }
 
-// (1) No override: the merge publishes the pipeline's format-1 pack, byte for
-// byte what pipeline.Build makes for the same trimmed night log.
-func TestMergePublishesPipelineFormatOnePack(t *testing.T) {
+// (1) No override: the merge publishes the pipeline's format-2 pack (no
+// extras), byte for byte what pipeline.Build makes for the same trimmed night
+// log.
+func TestMergePublishesPipelineFormatTwoPack(t *testing.T) {
 	f := newFakeSite(t, syntheticLog(t, true, false), syntheticLog(t, false, false))
 	s, err := Run(context.Background(), pipelineMergeConfig(t, f), io.Discard)
 	if err != nil || s.Merged != 1 || f.starts != 1 || f.finishes != 1 {
@@ -136,8 +126,8 @@ func TestMergePublishesPipelineFormatOnePack(t *testing.T) {
 	if !bytes.Equal(gunzipAll(t, draft), night.File.Bytes) {
 		t.Fatal("published night differs from pipeline.Build's night")
 	}
-	want := formatOne(t, night)
-	if m := strictManifest(t, want.Manifest); !reflect.DeepEqual(f.pack, m) || m.FormatVersion != 1 {
+	want := formatTwo(t, night)
+	if m := strictManifest(t, want.Manifest); !reflect.DeepEqual(f.pack, m) || m.FormatVersion != 2 || m.Extras == nil {
 		t.Fatalf("published pack manifest differs:\n got %+v\nwant %+v", f.pack, m)
 	}
 	if len(want.Parts) < 2 || f.packParts != len(want.Parts) {
@@ -231,16 +221,16 @@ func randomBytes(t *testing.T, n int) []byte {
 	return b
 }
 
-// rewriteFormatOne edits the published night's format-1 pack and re-derives
-// every digest, so only the property under test is wrong.
-func rewriteFormatOne(t *testing.T, ns []pipeline.Night, edit func(nightID, revision string, browse []byte) (browseGzip []byte, fights [][2]any, extra map[string]any)) []pipeline.Night {
+// rewriteFormatTwo edits the published night's format-2 pack (extras []) and
+// re-derives every digest, so only the property under test is wrong.
+func rewriteFormatTwo(t *testing.T, ns []pipeline.Night, edit func(nightID, revision string, browse []byte) (browseGzip []byte, fights [][2]any, extra map[string]any)) []pipeline.Night {
 	t.Helper()
 	for i := range ns {
 		if ns[i].Status != pipeline.StatusPublished {
 			continue
 		}
 		for j, p := range ns[i].Packs {
-			if packFormat(t, p) != 1 {
+			if packFormat(t, p) != 2 {
 				continue
 			}
 			m := strictManifest(t, p.Manifest)
@@ -252,7 +242,7 @@ func rewriteFormatOne(t *testing.T, ns []pipeline.Night, edit func(nightID, revi
 			}
 			prefix := "nights/" + p.NightID + "/" + m.Revision + "/"
 			out := upload.PackInput{NightID: p.NightID, Parts: []upload.PackPart{{Path: prefix + "browse.json.gz", Gzip: browse}}}
-			manifest := map[string]any{"formatVersion": 1, "revision": m.Revision, "browse": Object{SHA256: sum(browse), Bytes: int64(len(browse))}}
+			manifest := map[string]any{"formatVersion": 2, "extras": []any{}, "revision": m.Revision, "browse": Object{SHA256: sum(browse), Bytes: int64(len(browse))}}
 			total := int64(len(browse))
 			list := []FightObject{}
 			for _, fight := range fights {
@@ -282,7 +272,7 @@ func keepFights(ns []pipeline.Night, t *testing.T) [][2]any {
 			continue
 		}
 		for _, p := range n.Packs {
-			if packFormat(t, p) != 1 {
+			if packFormat(t, p) != 2 {
 				continue
 			}
 			out := [][2]any{}
@@ -296,7 +286,8 @@ func keepFights(ns []pipeline.Night, t *testing.T) [][2]any {
 }
 
 // (4) Any pack error, or a pack outside the worker contract (each object
-// <= 1 MiB, total <= 20 MiB, format 1 only), fails closed before start.
+// <= 1 MiB, total <= 20 MiB, format 2 without extras only), fails closed
+// before start.
 func TestMergeRefusesPackOutsideContract(t *testing.T) {
 	manyFights := func(t *testing.T, each func() []byte) [][2]any {
 		out := [][2]any{}
@@ -329,12 +320,12 @@ func TestMergeRefusesPackOutsideContract(t *testing.T) {
 			}
 			return ns, nil
 		}},
-		{"format_two_only", ErrPackBuild, func(t *testing.T, ns []pipeline.Night) ([]pipeline.Night, error) {
+		{"no_format_two", ErrPackBuild, func(t *testing.T, ns []pipeline.Night) ([]pipeline.Night, error) {
 			for i := range ns {
 				if ns[i].Status == pipeline.StatusPublished {
 					keep := []upload.PackInput{}
 					for _, p := range ns[i].Packs {
-						if packFormat(t, p) != 1 {
+						if packFormat(t, p) != 2 {
 							keep = append(keep, p)
 						}
 					}
@@ -345,8 +336,8 @@ func TestMergeRefusesPackOutsideContract(t *testing.T) {
 		}},
 		{"unknown_manifest_field", ErrPackBuild, func(t *testing.T, ns []pipeline.Night) ([]pipeline.Night, error) {
 			fights := keepFights(ns, t)
-			return rewriteFormatOne(t, ns, func(_, _ string, browse []byte) ([]byte, [][2]any, map[string]any) {
-				return browse, fights, map[string]any{"extras": []any{}}
+			return rewriteFormatTwo(t, ns, func(_, _ string, browse []byte) ([]byte, [][2]any, map[string]any) {
+				return browse, fights, map[string]any{"unknownField": true}
 			}), nil
 		}},
 		{"object_over_1MiB_gzip", ErrPackLimit, func(t *testing.T, ns []pipeline.Night) ([]pipeline.Night, error) {
@@ -355,12 +346,12 @@ func TestMergeRefusesPackOutsideContract(t *testing.T) {
 			if len(big) <= 1<<20 {
 				t.Fatal("fixture not over the object limit")
 			}
-			return rewriteFormatOne(t, ns, func(_, _ string, _ []byte) ([]byte, [][2]any, map[string]any) { return big, fights, nil }), nil
+			return rewriteFormatTwo(t, ns, func(_, _ string, _ []byte) ([]byte, [][2]any, map[string]any) { return big, fights, nil }), nil
 		}},
 		{"object_over_1MiB_raw", ErrPackLimit, func(t *testing.T, ns []pipeline.Night) ([]pipeline.Night, error) {
 			fights := keepFights(ns, t)
 			bomb := gz(make([]byte, 1<<20+1))
-			return rewriteFormatOne(t, ns, func(_, _ string, _ []byte) ([]byte, [][2]any, map[string]any) { return bomb, fights, nil }), nil
+			return rewriteFormatTwo(t, ns, func(_, _ string, _ []byte) ([]byte, [][2]any, map[string]any) { return bomb, fights, nil }), nil
 		}},
 		{"total_over_20MiB_gzip", ErrPackLimit, func(t *testing.T, ns []pipeline.Night) ([]pipeline.Night, error) {
 			// Incompressible parts: the gzip total passes 20 MiB while the
@@ -376,11 +367,11 @@ func TestMergeRefusesPackOutsideContract(t *testing.T) {
 			if total <= packTotalLimit || raw > packTotalLimit {
 				t.Fatalf("fixture does not isolate the gzip total: gzip=%d raw=%d", total, raw)
 			}
-			return rewriteFormatOne(t, ns, func(_, _ string, _ []byte) ([]byte, [][2]any, map[string]any) { return browse, fights, nil }), nil
+			return rewriteFormatTwo(t, ns, func(_, _ string, _ []byte) ([]byte, [][2]any, map[string]any) { return browse, fights, nil }), nil
 		}},
 		{"total_over_20MiB_raw", ErrPackLimit, func(t *testing.T, ns []pipeline.Night) ([]pipeline.Night, error) {
 			fights := manyFights(t, func() []byte { return gz(make([]byte, 1000*1000)) })
-			return rewriteFormatOne(t, ns, func(_, _ string, browse []byte) ([]byte, [][2]any, map[string]any) { return browse, fights, nil }), nil
+			return rewriteFormatTwo(t, ns, func(_, _ string, browse []byte) ([]byte, [][2]any, map[string]any) { return browse, fights, nil }), nil
 		}},
 	}
 	for _, tc := range cases {
@@ -425,23 +416,25 @@ func TestMergePackEngineIsWorkerVersion(t *testing.T) {
 	}
 }
 
-// contractPack refuses anything but format 1 on its own, even when the caller
-// hands it another format's manifest without extras.
+// contractPack refuses anything but format 2 on its own, even when the caller
+// hands it another format's manifest with extras [] (REVERSE of S1's format-1
+// pin: format 2 without extras is now the worker's pack).
 func TestContractPackRefusesOtherFormats(t *testing.T) {
 	night := publishedNight(t, syntheticNightSegment(t, syntheticLog(t, true, false)), Version)
-	best := Analysis{NightID: formatOne(t, night).NightID, Revision: strictManifest(t, formatOne(t, night).Manifest).Revision}
-	ok, err := contractPack(t.TempDir(), formatOne(t, night), best)
-	if err != nil || ok.Manifest.FormatVersion != 1 {
-		t.Fatalf("format 1 refused: %v", err)
+	best := Analysis{NightID: formatTwo(t, night).NightID, Revision: strictManifest(t, formatTwo(t, night).Manifest).Revision}
+	ok, err := contractPack(t.TempDir(), formatTwo(t, night), best)
+	if err != nil || ok.Manifest.FormatVersion != 2 {
+		t.Fatalf("format 2 refused: %v", err)
 	}
 	fights := keepFights([]pipeline.Night{night}, t)
-	for _, version := range []int{0, 2, 3} {
+	rewritten := slices.IndexFunc(night.Packs, func(p upload.PackInput) bool { return packFormat(t, p) == 2 })
+	for _, version := range []int{0, 1, 3} {
 		copied := night
 		copied.Packs = append([]upload.PackInput{}, night.Packs...)
-		ns := rewriteFormatOne(t, []pipeline.Night{copied}, func(_, _ string, browse []byte) ([]byte, [][2]any, map[string]any) {
+		ns := rewriteFormatTwo(t, []pipeline.Night{copied}, func(_, _ string, browse []byte) ([]byte, [][2]any, map[string]any) {
 			return browse, fights, map[string]any{"formatVersion": version}
 		})
-		if _, err := contractPack(t.TempDir(), ns[0].Packs[0], best); err != ErrPackBuild {
+		if _, err := contractPack(t.TempDir(), ns[0].Packs[rewritten], best); err != ErrPackBuild {
 			t.Fatalf("format %d: %v", version, err)
 		}
 	}
@@ -478,16 +471,16 @@ func TestPipelinePackCrashRetryIsIdempotent(t *testing.T) {
 	}
 }
 
-// editFormatOne changes the published night's format-1 pack in place after any
-// rewrite, for properties rewriteFormatOne keeps consistent (paths, bytes).
-func editFormatOne(t *testing.T, ns []pipeline.Night, edit func(p *upload.PackInput)) []pipeline.Night {
+// editFormatTwo changes the published night's format-2 pack in place after any
+// rewrite, for properties rewriteFormatTwo keeps consistent (paths, bytes).
+func editFormatTwo(t *testing.T, ns []pipeline.Night, edit func(p *upload.PackInput)) []pipeline.Night {
 	t.Helper()
 	for i := range ns {
 		if ns[i].Status != pipeline.StatusPublished {
 			continue
 		}
 		for j := range ns[i].Packs {
-			if packFormat(t, ns[i].Packs[j]) == 1 {
+			if packFormat(t, ns[i].Packs[j]) == 2 {
 				p := ns[i].Packs[j]
 				p.Parts = append([]upload.PackPart{}, p.Parts...)
 				edit(&p)
@@ -509,7 +502,7 @@ func TestMergeRefusesPackContractFields(t *testing.T) {
 	}{
 		{"total_bytes_mismatch", ErrPackBuild, func(t *testing.T, ns []pipeline.Night) ([]pipeline.Night, error) {
 			fights := keepFights(ns, t)
-			return rewriteFormatOne(t, ns, func(_, _ string, browse []byte) ([]byte, [][2]any, map[string]any) {
+			return rewriteFormatTwo(t, ns, func(_, _ string, browse []byte) ([]byte, [][2]any, map[string]any) {
 				total := int64(len(browse))
 				for _, f := range fights {
 					total += int64(len(f[1].([]byte)))
@@ -519,7 +512,7 @@ func TestMergeRefusesPackContractFields(t *testing.T) {
 		}},
 		{"other_revision", ErrPackBuild, func(t *testing.T, ns []pipeline.Night) ([]pipeline.Night, error) {
 			fights := keepFights(ns, t)
-			return rewriteFormatOne(t, ns, func(_, revision string, browse []byte) ([]byte, [][2]any, map[string]any) {
+			return rewriteFormatTwo(t, ns, func(_, revision string, browse []byte) ([]byte, [][2]any, map[string]any) {
 				other := strings.Repeat("0", len(revision))
 				if other == revision {
 					other = strings.Repeat("1", len(revision))
@@ -528,14 +521,14 @@ func TestMergeRefusesPackContractFields(t *testing.T) {
 			}), nil
 		}},
 		{"part_path", ErrPackBuild, func(t *testing.T, ns []pipeline.Night) ([]pipeline.Night, error) {
-			return editFormatOne(t, ns, func(p *upload.PackInput) {
+			return editFormatTwo(t, ns, func(p *upload.PackInput) {
 				p.Parts[0].Path = strings.Replace(p.Parts[0].Path, "browse.json.gz", "browse2.json.gz", 1)
 			}), nil
 		}},
 		{"part_digest", ErrPackBuild, func(t *testing.T, ns []pipeline.Night) ([]pipeline.Night, error) {
 			// Same length, still valid gzip of the same JSON (only the gzip
 			// header's mtime differs), so only the digest disagrees.
-			return editFormatOne(t, ns, func(p *upload.PackInput) {
+			return editFormatTwo(t, ns, func(p *upload.PackInput) {
 				b := append([]byte{}, p.Parts[0].Gzip...)
 				b[4] ^= 1
 				p.Parts[0].Gzip = b
@@ -546,7 +539,7 @@ func TestMergeRefusesPackContractFields(t *testing.T) {
 			if len(fights) == 0 {
 				t.Fatal("fixture has no fight")
 			}
-			return rewriteFormatOne(t, ns, func(_, _ string, browse []byte) ([]byte, [][2]any, map[string]any) {
+			return rewriteFormatTwo(t, ns, func(_, _ string, browse []byte) ([]byte, [][2]any, map[string]any) {
 				return browse, append(fights, fights[0]), nil
 			}), nil
 		}},
@@ -577,7 +570,7 @@ func TestMergeRefusesPackContractFields(t *testing.T) {
 // and same content, different digest.
 func TestPackDigestFixtureIsValidGzip(t *testing.T) {
 	night := publishedNight(t, syntheticNightSegment(t, syntheticLog(t, true, false)), Version)
-	part := formatOne(t, night).Parts[0].Gzip
+	part := formatTwo(t, night).Parts[0].Gzip
 	b := append([]byte{}, part...)
 	b[4] ^= 1
 	if len(b) != len(part) || sum(b) == sum(part) || !bytes.Equal(gunzipAll(t, b), gunzipAll(t, part)) {
@@ -585,10 +578,11 @@ func TestPackDigestFixtureIsValidGzip(t *testing.T) {
 	}
 }
 
-// S1: worker merges build format 1 only, so a format-2 failure (which the
-// pipeline reports as the night's PackError when format 2 is built) cannot
-// fail a worker merge. The app's options still build both (pipeline tests).
-func TestMergeBuildsFormatOneOnly(t *testing.T) {
+// A1 (REVERSE of S1's format-1 pin): worker merges build format 2 only, so a
+// format-1 failure (a tail death, which the pipeline reports as the night's
+// PackError when format 1 is built) cannot fail a worker merge. The app's
+// options still build both (pipeline tests).
+func TestMergeBuildsFormatTwoOnly(t *testing.T) {
 	f := newFakeSite(t, syntheticLog(t, true, false), syntheticLog(t, false, false))
 	var asked [][]int
 	withBuilder(t, func(r io.ReadSeeker, prep []byte, c cfg.Config, o pipeline.Options) ([]pipeline.Night, error) {
@@ -602,24 +596,24 @@ func TestMergeBuildsFormatOneOnly(t *testing.T) {
 				continue
 			}
 			for _, p := range ns[i].Packs {
-				if packFormat(t, p) != 1 {
+				if packFormat(t, p) != 2 {
 					t.Errorf("worker merge built format %d", packFormat(t, p))
 				}
 			}
-			// Inject a format-2-only failure: it applies only when the
-			// options build format 2, as the pipeline would report it.
-			if o.PackFormats == nil || slices.Contains(o.PackFormats, 2) {
-				ns[i].PackError = "Browse pack not built: synthetic format-2 failure. Night and raw uploads are kept."
+			// Inject a format-1-only failure: it applies only when the
+			// options build format 1, as the pipeline would report it.
+			if o.PackFormats == nil || slices.Contains(o.PackFormats, 1) {
+				ns[i].PackError = "Browse pack not built: synthetic format-1 failure. Night and raw uploads are kept."
 			}
 		}
 		return ns, nil
 	})
 	s, err := Run(context.Background(), pipelineMergeConfig(t, f), io.Discard)
 	if err != nil || s.Merged != 1 || f.starts != 1 || f.finishes != 1 {
-		t.Fatalf("format-2 failure failed a worker merge: %+v err=%v", s, err)
+		t.Fatalf("format-1 failure failed a worker merge: %+v err=%v", s, err)
 	}
-	if len(asked) != 1 || !reflect.DeepEqual(asked[0], []int{1}) {
-		t.Fatalf("worker asked for pack formats %v, want [[1]]", asked)
+	if len(asked) != 1 || !reflect.DeepEqual(asked[0], []int{2}) || asked[0] == nil {
+		t.Fatalf("worker asked for pack formats %v, want [[2]]", asked)
 	}
 }
 
