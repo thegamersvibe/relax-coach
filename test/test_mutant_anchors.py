@@ -300,7 +300,9 @@ jobs:
         # YAML gives "\" escapes a meaning ("a\tb" is a tab, "a\\b" one
         # backslash), which this reader does not decode; refuse any backslash
         # inside a double-quoted item rather than read a different path.
-        for item in ('"a\\b/**"', '"a\\"b"', '"a\\tb"', '"a/\\\\b"'):
+        # An escaped quote followed by #b: the item must not end at the escaped
+        # quote with "#b" read as a comment.
+        for item in ('"a\\b/**"', '"a\\"b"', '"a\\"#b"', '"a\\tb"', '"a/\\\\b"'):
             with self.subTest(item=item):
                 with self.assertRaises(ValueError):
                     self.read("on:\n  pull_request:\n    paths:\n      - %s\n" % item)
