@@ -47,6 +47,15 @@ no existing fixture's bytes changed).
    while Admission says the job is not settled. Admission holds: the worker sends no `score/result`, leases no
    more jobs this run, and the job's lease runs out (it was started, so it is not released). `publish_disabled`
    is no longer in the list of codes the worker sends.
+10. **`score_release` refuses a started job: `409 job_started`.** `score/source` records the start of the
+    lease's attempt on the job; once the attempt read its source, or has a `score_publish` row, release answers
+    `409 job_started` (fixture `response-409-job-started.json`). The lease stands and runs out as usual.
+11. **At most three releases per job: `409 release_limit`.** A fourth release answers `409 release_limit`
+    (fixture `response-409-release-limit.json`). The job is not failed: the lease stands, and its expiry
+    spends the attempt as usual.
+12. **The fence before the kill switch.** `score_publish` and `score_finish` check the fence (`stale_attempt`,
+    then `lease_lost`) first and the switch second: a stale or foreign call answers its 409, only a live lease
+    gets `403 publish_disabled`. A job with no `lease_until` fails the fence (`lease_lost`), release included.
 
 Four worker operations plus one app-route refusal:
 
@@ -75,7 +84,7 @@ The same rules as `handleScoreJob`:
   - `attempt`: an integer 1..3.
   - Hashes: 64 lowercase hex characters.
 - **Fence on every call except `restart`** (`score_release` included): the job is `running`, its `lease_worker` is the caller, and its `lease_until` is later than now. Otherwise the answer is `409 lease_lost`. If the attempt is lower than the job's current attempt, the answer is `409 stale_attempt` (checked first).
-- **Kill switch**: settings row `server_scoring_publish`, default false. While it is false, `score_publish` and `score_finish` answer `403 publish_disabled`. Nothing is written, and the job is not settled. `score_night`, `score_release` and `restart` ignore the switch.
+- **Kill switch**: settings row `server_scoring_publish`, default false. While it is false, `score_publish` and `score_finish` answer `403 publish_disabled` to a call that passed the fence (amendment 12). Nothing is written, and the job is not settled. `score_night`, `score_release` and `restart` ignore the switch.
 
 `publish_disabled` is the only 403 a worker must not treat as an auth failure. The worker reads the
 body of every 403 and maps only `{"error":"publish_disabled"}` to it; any other 401/403 stays
@@ -217,6 +226,8 @@ job itself with `score/result` `failed` and that code.
 | 404 | `not_found` | all | job gone; no settle | `response-404-not-found.json` |
 | 409 | `lease_lost` | all except restart | publish nothing more, no settle (the lease expires and 0035 re-queues it) | `response-409-lease-lost.json` |
 | 409 | `stale_attempt` | all except restart | same as `lease_lost` | `response-409-stale-attempt.json` |
+| 409 | `job_started` | release | do not release; the lease stands and runs out (amendment 10) | `response-409-job-started.json` |
+| 409 | `release_limit` | release | do not release; the lease stands and runs out (amendment 11) | `response-409-release-limit.json` |
 | 409 | `sources_changed` | publish, finish | settle `failed sources_changed` | `response-409-sources-changed.json` |
 | 409 | `upload_conflict` | publish, finish | settle `failed upload_conflict` | `response-409-upload-conflict.json` |
 | 409 | `parts_pending` | finish | settle `failed transfer_incomplete` | `response-409-parts-pending.json` |
@@ -241,10 +252,13 @@ Response 200: `{"jobId": uuid, "status": "released"}` (fixture `score-release-re
 - If the night already has a queued job meanwhile (an upload enqueued one), the released job is closed
   `failed` with `released_superseded` instead; the queued job covers the night. Still 200 `released`.
 - A second call answers `409 lease_lost` (the job is no longer running); the worker takes that as released.
+- After the fence: `409 job_started` once the lease's attempt called `score/source` or `score_publish`, then
+  `409 release_limit` when the job was already released three times. Neither changes the job; the worker
+  keeps no lease locally and the lease runs out (amendments 10, 11).
 - **Worker obligation**: release only a lease it has not acted on, i.e. before any `score_publish`. A
   released job is leased again with the same attempt number, so a call left over from the released lease
-  could pass the fence; the worker drops the lease locally before calling release. Reads
-  (`score/source`, `score_night`) before a release are harmless.
+  could pass the fence; the worker drops the lease locally before calling release. `score/source` starts the
+  attempt (release then answers `job_started`); `score_night` before a release is harmless.
 
 ## score/result failure codes the worker sends
 
