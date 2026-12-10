@@ -71,6 +71,10 @@ type fakeScore struct {
 	sourceJob string
 	// hangAt holds that route's reply until the worker gives up on it.
 	hangAt string
+	// releaseRefusal, when set, answers score/release 409 with the contract
+	// fixture of that name (job_started, release_limit): the job and its
+	// lease are unchanged.
+	releaseRefusal string
 }
 
 type fakeScoreJob struct {
@@ -191,6 +195,16 @@ func (f *fakeSite) serveScore(w http.ResponseWriter, r *http.Request) {
 	}
 	switch route {
 	case "release":
+		if z.releaseRefusal != "" {
+			b, e := os.ReadFile(filepath.Join("testdata", "score-publish", "response-409-"+strings.ReplaceAll(z.releaseRefusal, "_", "-")+".json"))
+			if e != nil {
+				panic(e)
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(409)
+			_, _ = w.Write(b)
+			return
+		}
 		// Back to queued, the attempt this lease counted handed back.
 		j.status, j.attempts, j.leaseUntil = "queued", j.attempts-1, time.Time{}
 		z.releases++
