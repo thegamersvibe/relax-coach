@@ -157,8 +157,14 @@ def workflow_jobs(text):
     may carry a trailing comment; needs may be a flow list or a block list.
     Anything else at job-header level, an indent of 1 or 3, a block scalar on
     a job key, a needs item that is empty, continued or deeper, or a missing
-    or repeated needs, is refused rather than guessed."""
-    lines = [l for l in text.splitlines() if l.strip() and not l.strip().startswith("#")]
+    or repeated needs, is refused rather than guessed. Lines end only at
+    "\n" (a trailing "\r" is dropped); any other character that a reader
+    could take as a line break is refused."""
+    lines = [l[:-1] if l.endswith("\r") else l for l in text.split("\n")]
+    for l in lines:
+        if re.search("[\r\x0b\x0c\x1c-\x1e\x85\u2028\u2029]", l):
+            raise ValueError("line break other than a newline: %r" % l)
+    lines = [l for l in lines if l.strip() and not l.strip().startswith("#")]
     if "jobs:" not in lines:
         raise ValueError("no top-level jobs")
     body = lines[lines.index("jobs:") + 1:]
