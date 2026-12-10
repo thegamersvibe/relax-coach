@@ -219,10 +219,13 @@ Switching worker binaries (any version change, forward or back): drain
 3. Confirm `pending.json` is absent or an empty JSON object (`{}`). If it
    holds entries, start one more run by hand, let it finish, and check again.
    If a publication stays pending, do not switch binaries; report it. If the
-   file can't be read or isn't valid JSON, do not switch and do not edit it;
-   report it.
+   file can't be read, isn't valid JSON, or isn't a JSON object (for example
+   `null` or `[]`), do not switch and do not edit it; report it.
 4. Never edit `pending.json` by hand.
-5. Install the new binary and its `rules/raid/`, then re-enable the schedule.
+5. Install the new binary and its `rules/raid/`, then re-enable the schedule:
+   `systemctl start` the timer unit if step 1 only stopped it, or
+   `systemctl enable --now` it if step 1 disabled it (`enable` alone does not
+   start it), or restore the cron entry.
 
 Why: the worker version is the pack's `engine` label, so a publication whose
 `start` already reached the site holds an incomplete pack row reserved with the
