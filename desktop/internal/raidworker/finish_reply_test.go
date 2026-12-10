@@ -26,9 +26,14 @@ var finishReplyCases = []struct {
 	{"case_folded_status", 200, `{"rawHash":"HASH","status":"pending","Status":"complete"}`, ErrProtocol},
 	{"duplicate_error", 404, `{"error":"parts_pending","error":"not_found"}`, ErrProtocol},
 	{"duplicate_error_number", 404, `{"error":"not_found","error":42}`, ErrProtocol},
-	{"error_number", 503, `{"error":5}`, ErrProtocol},
-	{"error_null", 503, `{"error":null}`, ErrProtocol},
 	{"error_number_404", 404, `{"error":5}`, ErrProtocol},
+	{"error_null_409", 409, `{"error":null}`, ErrProtocol},
+	// A 5xx or 429 stays a retry whatever its body says: a flaky proxy or
+	// an overloaded site is not a protocol fault (hermes's ruling on #144).
+	{"error_number_503_retries", 503, `{"error":5}`, ErrRetry},
+	{"error_null_503_retries", 503, `{"error":null}`, ErrRetry},
+	{"duplicate_error_502_retries", 502, `{"error":"not_found","error":"x"}`, ErrRetry},
+	{"error_number_429_retries", 429, `{"error":5}`, ErrRetry},
 	// Controls: the site's own replies, and bodies that name no error.
 	{"complete", 200, `{"rawHash":"HASH","status":"complete"}`, nil},
 	{"complete_extra_key", 200, `{"rawHash":"HASH","status":"complete","nightId":"x"}`, nil},
