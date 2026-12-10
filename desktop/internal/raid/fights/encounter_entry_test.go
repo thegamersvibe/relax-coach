@@ -163,3 +163,21 @@ func TestEncounterEntryEndsPendingRun(t *testing.T) {
 		t.Fatalf("runs=%d", len(r.Runs))
 	}
 }
+
+// An instance visited with no lines, then the open world, then a pull naming
+// another instance: the run takes no zone name and the encounter's
+// difficulty, so its trash keeps it and an open-world map still exits it.
+func TestEncounterEntryAfterEmptyVisit(t *testing.T) {
+	second := instanceBoss(8, 5000, 44, 20)
+	end := second[len(second)-1].TimeMs
+	es := []model.Event{raidZone(1), outdoorZone(100, 1, 0), hit(101)}
+	es = append(es, second...)
+	es = append(es, hit(end+5000), outdoorZone(end+6000, 1, 0), hit(end+6001))
+	r := only(t, build(t, es, params()))
+	if r.InstanceID != 44 || r.InstanceName != "" || len(r.Fights) != 2 || r.EndMs != end+6000 {
+		t.Fatalf("instance=%d name=%q fights=%d end=%d", r.InstanceID, r.InstanceName, len(r.Fights), r.EndMs)
+	}
+	if trash := r.Fights[1]; trash.Boss || trash.DifficultyID != 2 || trash.InstanceID != 44 || len(trash.Events) != 1 {
+		t.Fatalf("trash: difficulty=%d instance=%d events=%d", trash.DifficultyID, trash.InstanceID, len(trash.Events))
+	}
+}

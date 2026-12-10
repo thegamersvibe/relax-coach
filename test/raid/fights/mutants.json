@@ -1258,5 +1258,71 @@
     "old": "f.Partial = true // cut by the header, as a header flush marks it",
     "new": "f.Partial = false",
     "killed_by": "TestHeaderInsideInstanceClosesTrashPull"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if !enabled && e.Kind == model.EncounterStart && e.Enc != nil",
+    "new": "if false && e.Kind == model.EncounterStart && e.Enc != nil",
+    "killed_by": "TestEncounterEntersOtherInstanceAfterOutdoorExit"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "&& e.Enc.InstanceID.V != 0 && e.Enc.Difficulty != 0 {",
+    "new": "&& e.Enc.Difficulty != 0 {",
+    "killed_by": "TestOutdoorEncounterStaysOutside"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "&& e.Enc.InstanceID.V != 0 && e.Enc.Difficulty != 0 {",
+    "new": "&& e.Enc.InstanceID.V != 0 {",
+    "killed_by": "TestOutdoorEncounterStaysOutside"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if pendingExit && e.Enc.InstanceID.V == instance && e.TimeMs-exitMs < p.ReentryGapMs",
+    "new": "if pendingExit && e.Enc.InstanceID.V == instance && e.TimeMs-exitMs <= p.ReentryGapMs",
+    "killed_by": "TestEncounterReentersSameInstance"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if pendingExit && e.Enc.InstanceID.V == instance && e.TimeMs-exitMs < p.ReentryGapMs",
+    "new": "if pendingExit && e.TimeMs-exitMs < p.ReentryGapMs",
+    "killed_by": "TestEncounterEntersOtherInstanceAfterOutdoorExit"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if pendingExit && e.Enc.InstanceID.V == instance && e.TimeMs-exitMs < p.ReentryGapMs",
+    "new": "if false && e.Enc.InstanceID.V == instance && e.TimeMs-exitMs < p.ReentryGapMs",
+    "killed_by": "TestEncounterReentersSameInstance"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "pendingExit = false\n\t\t\t} else {\n\t\t\t\tflush(e.TimeMs, false)",
+    "new": "\t\t\t} else {\n\t\t\t\tflush(e.TimeMs, false)",
+    "killed_by": "TestEncounterReentersSameInstance"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "flush(e.TimeMs, false)\n\t\t\t\tinstance, difficulty = e.Enc.InstanceID.V, e.Enc.Difficulty",
+    "new": "instance, difficulty = e.Enc.InstanceID.V, e.Enc.Difficulty",
+    "killed_by": "TestEncounterEntersOtherInstanceAfterOutdoorExit"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "instance, difficulty = e.Enc.InstanceID.V, e.Enc.Difficulty",
+    "new": "instance = e.Enc.InstanceID.V",
+    "killed_by": "TestEncounterEntryAfterEmptyVisit"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "r.InstanceName = \"\" // no zone line names it",
+    "new": "// no zone line names it",
+    "killed_by": "TestEncounterEntryAfterEmptyVisit"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\tenabled = true\n\t\t}\n\t\tif !enabled {",
+    "new": "\t\t}\n\t\tif !enabled {",
+    "killed_by": "TestEncounterEntersOtherInstanceAfterOutdoorExit"
   }
 ]
