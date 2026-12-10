@@ -363,10 +363,13 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   non-tank night role) is inert until the log carries talent snapshots on trash
   pulls: the client writes them only at boss encounter start, so trash spec is
   always unknown and the night role decides.
-- `ReentryGapMs int64` = 1800000 (30 minutes, unproven: no log yet shows a
-  return): a ZONE_CHANGE out of an instance and back into the same instance id
-  within this gap, with no other instance in between, continues the run; lines
-  outside belong to no fight.
+- `ReentryGapMs int64` = 1800000 (30 minutes): a ZONE_CHANGE out of an
+  instance (to instance 0, or to an open-world map id with difficulty 0) and
+  back into the same instance id within this gap, with no other instance in
+  between, continues the run; lines outside belong to no fight. A real raid
+  log shows graveyard returns within a minute and `/reload` headers followed
+  by the same zone; a same-format header within the gap is such an exit (see
+  `docs/raid/NIGHT-FILE.md`).
 - `HealerRequiresNotTank bool` = true, `HealerMinHealingDamageRatio float64`
   = 1, `HealerStrictlyGreater bool` = true. Test tank first; otherwise compare
   effective healing with damage done using the configured strictness. No swing

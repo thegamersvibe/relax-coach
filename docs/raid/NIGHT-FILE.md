@@ -16,7 +16,15 @@ its first use; `formatVersion` stays 1. They change neither admission nor scores
 - `kind` is `raid`. A dungeon run has its own file (last section).
 - One file covers one run. Leaving and returning to the same instance continues that run only when
   zone-out to zone-in is strictly under the configured re-entry gap (default 30 minutes) and no
-  different non-zero instance was entered in between. A header starts a new run. Outside lines
+  different instance was entered in between. The open world is outside: older logs write it as
+  instance 0, newer ones as its map id with difficulty 0 (for example `ZONE_CHANGE,1,"<zone>",0`),
+  and both are exits. A header (a `/reload` or relog) inside an instance, with the run's log
+  version, build and advanced-logging setting and within the gap of the run's last line, is an
+  exit at the header: when the next zone line, within the gap, is the same instance, the run
+  continues and the lines between the header and that zone line belong to no fight. Any other
+  header, or anything else after it (another zone, another header, combat or an encounter before
+  a zone line, the gap running out), starts a new run as before, ending the old one at the
+  header. A changed log format never continues a run, since a run has one format. Outside lines
   belong to no fight; each exit closes the current fight/tail. The run's end boundary remains its
   final zone-out timestamp (the first zone-out if it never returns), not a later outside line or
   repeated outside-zone change. Empty instance visits produce no run file; a visit needs at least
