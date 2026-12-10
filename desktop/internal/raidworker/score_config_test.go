@@ -248,8 +248,9 @@ func TestScoreConfigOverlayParity(t *testing.T) {
 	wantNote(t, s, ScoreConfig{Rules: "hosted:7", Baseline: "hosted:2026-01-02.1"})
 }
 
-// A2 done-when: a document the app's loader refuses gives the built-in rules,
-// as the app does (raidrules.loadWithRules), and the night still publishes.
+// A2 done-when: a document the app's loader refuses gives the built-in rules
+// (the app's loader without the overlay), and the night still publishes. The
+// app itself would keep its last accepted cached rules (WORKER.md).
 func TestScoreConfigRefusedRulesScoreBuiltIn(t *testing.T) {
 	good := fixtureBytes(t, "rules-body.json")
 	for name, doc := range map[string]*siteDoc{

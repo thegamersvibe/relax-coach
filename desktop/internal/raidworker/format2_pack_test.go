@@ -248,6 +248,11 @@ func TestContractPackFormatTwoExtras(t *testing.T) {
 		"extras_null":        setManifestKey(t, p, "extras", nil, false),
 		"format_1":           setManifestKey(t, setManifestKey(t, p, "extras", nil, true), "formatVersion", 1, false),
 		"format_3":           setManifestKey(t, p, "formatVersion", 3, false),
+		// encoding/json matches field names case-insensitively: only the exact
+		// lowercase key counts as the extras list.
+		"extras_capitalised_only": setManifestKey(t, setManifestKey(t, p, "extras", nil, true), "Extras", []any{}, false),
+		"extras_upper_only":       setManifestKey(t, setManifestKey(t, p, "extras", nil, true), "EXTRAS", []any{}, false),
+		"extras_and_case_variant": setManifestKey(t, p, "Extras", []any{}, false),
 	} {
 		if _, err := contractPack(t.TempDir(), bad, best); err != ErrPackBuild {
 			t.Errorf("%s: %v, want %v", name, err, ErrPackBuild)
@@ -411,6 +416,13 @@ func TestDirectoryPacksStayFormatOne(t *testing.T) {
 		"extras_empty_on_format_1": func(m map[string]any) { m["extras"] = []any{} },
 		"extras_null_on_format_1":  func(m map[string]any) { m["extras"] = nil },
 		"format_2_with_extras":     func(m map[string]any) { m["formatVersion"], m["extras"] = 2, []any{} },
+		// Case variants decode into the same field (encoding/json is
+		// case-insensitive), so they are refused like the lowercase key.
+		"extras_capitalised_on_format_1": func(m map[string]any) { m["Extras"] = []any{} },
+		"extras_upper_on_format_1":       func(m map[string]any) { m["EXTRAS"] = []any{} },
+		// A null under a case variant leaves m.Extras nil; only the key scan
+		// refuses it.
+		"extras_capitalised_null_on_format_1": func(m map[string]any) { m["Extras"] = nil },
 	} {
 		if _, err := (DirectoryPacks{Dir: write(t, edit)}).Load(Analysis{Revision: revision}); err != ErrProtocol {
 			t.Errorf("%s: %v, want %v", name, err, ErrProtocol)

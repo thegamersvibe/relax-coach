@@ -173,6 +173,11 @@ func contractPack(work string, p upload.PackInput, best Analysis) (Pack, error) 
 	if d.Decode(&m) != nil || d.Decode(new(any)) != io.EOF {
 		return Pack{}, ErrPackBuild
 	}
+	// The extras list must be named exactly "extras" (lowercase), with no
+	// other casing beside it: encoding/json would fill m.Extras from either.
+	if exact, variant := extrasKeys(p.Manifest); !exact || variant {
+		return Pack{}, ErrPackBuild
+	}
 	if m.FormatVersion != 2 || m.Extras == nil || m.Revision != best.Revision || p.NightID != best.NightID || m.Fights == nil || len(m.Fights) > packMaxFights || len(p.Parts) != 1+len(m.Fights) {
 		return Pack{}, ErrPackBuild
 	}
