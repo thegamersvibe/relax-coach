@@ -1,72 +1,72 @@
 [
   {
-    "file": "desktop/raid_page.go",
+    "file": "desktop/internal/raid/pipeline/page.go",
     "old": "if run.Partial {",
     "new": "if !run.Partial {",
     "killed_by": "TestRaidPageHeaderAndLists"
   },
   {
-    "file": "desktop/raid_page.go",
+    "file": "desktop/internal/raid/pipeline/page.go",
     "old": "row.Rank = fmt.Sprint(s.Rank.V)",
     "new": "row.Rank = \"\"",
     "killed_by": "TestRaidPageHeaderAndLists"
   },
   {
-    "file": "desktop/raid_page.go",
+    "file": "desktop/internal/raid/pipeline/page.go",
     "old": "p.Unmatched = prep.Unmatched",
     "new": "p.Unmatched = nil",
     "killed_by": "TestRaidPageWipesAndProblems"
   },
   {
-    "file": "desktop/raid_page.go",
+    "file": "desktop/internal/raid/pipeline/page.go",
     "old": "p.Excluded += excluded",
     "new": "p.Excluded += 0 * excluded",
     "killed_by": "TestRaidPageWipesAndProblems"
   },
   {
-    "file": "desktop/raid_page.go",
+    "file": "desktop/internal/raid/pipeline/page.go",
     "old": "v.Following = append(v.Following, rows[i])",
     "new": "v.Following = append(v.Following, rows[i])[:0]",
     "killed_by": "TestRaidPageWipesAndProblems"
   },
   {
-    "file": "desktop/raid_page.go",
+    "file": "desktop/internal/raid/pipeline/page.go",
     "old": "if wipe.FirstDeath >= 0 && wipe.FirstDeath < len(rows) {",
     "new": "if wipe.FirstDeath < len(rows) {",
     "killed_by": "TestRaidPageWipeWithoutDeath"
   },
   {
-    "file": "desktop/raid_page.go",
+    "file": "desktop/internal/raid/pipeline/page.go",
     "old": "v.V/10, v.V%10",
     "new": "v.V/100, v.V%10",
     "killed_by": "TestRaidPageEvidence"
   },
   {
-    "file": "desktop/raid_deaths.go",
+    "file": "desktop/internal/raid/pipeline/deaths.go",
     "old": "d.SuggestedCause == \"\"",
     "new": "true",
     "killed_by": "TestRaidPageDeathLabels"
   },
   {
-    "file": "desktop/raid_deaths.go",
+    "file": "desktop/internal/raid/pipeline/deaths.go",
     "old": "(role == \"dps\" || role == \"healer\")",
     "new": "(role == role)",
     "killed_by": "TestRaidPageDeathLabels"
   },
   {
-    "file": "desktop/raid_deaths.go",
+    "file": "desktop/internal/raid/pipeline/deaths.go",
     "old": "e.Stream == model.SwingLanded && slices.Contains",
     "new": "true && slices.Contains",
     "killed_by": "TestRaidPageDeathLabels"
   },
   {
-    "file": "desktop/raid_evidence.go",
+    "file": "desktop/internal/raid/pipeline/evidence.go",
     "old": "Evidence: part.Evidence",
     "new": "Evidence: model.Evidence{}",
     "killed_by": "TestRaidPageEvidence"
   },
   {
-    "file": "desktop/raid_pipeline.go",
+    "file": "desktop/internal/raid/pipeline/pipeline.go",
     "old": "params.DetailsFor = func(model.Fight) bool { return true }",
     "new": "params.DetailsFor = func(model.Fight) bool { return false }",
     "killed_by": "TestRaidPageReadStream"
@@ -96,19 +96,19 @@
     "killed_by": "TestRaidPageComparisonPresentation"
   },
   {
-    "file": "desktop/raid_page.go",
+    "file": "desktop/internal/raid/pipeline/page.go",
     "old": "v.Duration = (time.Duration(f.DurationMs.V) * time.Millisecond).String()",
     "new": "v.Duration = \"unknown duration\"",
     "killed_by": "TestRaidPageWipesAndProblems"
   },
   {
-    "file": "desktop/raid_deaths.go",
+    "file": "desktop/internal/raid/pipeline/deaths.go",
     "old": "(role == \"dps\" || role == \"healer\")",
     "new": "role != \"tank\"",
     "killed_by": "TestRaidPageDeathLabels"
   },
   {
-    "file": "desktop/raid_deaths.go",
+    "file": "desktop/internal/raid/pipeline/deaths.go",
     "old": "if f.Boss && d.Cause",
     "new": "if true && d.Cause",
     "killed_by": "TestRaidPageDeathLabels"
@@ -132,55 +132,55 @@
     "killed_by": "TestRaidPageComparisonRereads"
   },
   {
-    "file": "desktop/raid_night_table.go",
+    "file": "desktop/internal/raid/pipeline/night_table.go",
     "old": "if summary.Role == \"\" {",
     "new": "if false {",
     "killed_by": "TestRaidPageNightExactDisplay"
   },
   {
-    "file": "desktop/raid_night_table.go",
+    "file": "desktop/internal/raid/pipeline/night_table.go",
     "old": "if summary.Split {",
     "new": "if false {",
     "killed_by": "TestRaidPageNightExactDisplay"
   },
   {
-    "file": "desktop/raid_night_table.go",
-    "old": "value = raidDecimal(points)",
+    "file": "desktop/internal/raid/pipeline/night_table.go",
+    "old": "value = Decimal(points)",
     "new": "value = points.FloatString(2)",
     "killed_by": "TestRaidPageNightExactDisplay"
   },
   {
-    "file": "desktop/raid_night_table.go",
+    "file": "desktop/internal/raid/pipeline/night_table.go",
     "old": "w = c.Scoring.Weights.Tank",
     "new": "w = c.Scoring.Weights.DPS",
     "killed_by": "TestRaidPageNightTable"
   },
   {
-    "file": "desktop/raid_night_table.go",
+    "file": "desktop/internal/raid/pipeline/night_table.go",
     "old": "w = c.Scoring.Weights.Healer",
     "new": "w = c.Scoring.Weights.DPS",
     "killed_by": "TestRaidPageNightTable"
   },
   {
-    "file": "desktop/raid_page.go",
-    "old": "row.NightParts, row.NightReason = raidNightParts(summary, c)",
+    "file": "desktop/internal/raid/pipeline/page.go",
+    "old": "row.NightParts, row.NightReason = NightParts(summary, c)",
     "new": "row.NightParts, row.NightReason = nil, \"\"",
     "killed_by": "TestRaidPageNightTable"
   },
   {
-    "file": "desktop/raid_page.go",
+    "file": "desktop/internal/raid/pipeline/page.go",
     "old": "p.Kills++",
     "new": "p.Kills += 0",
     "killed_by": "TestRaidPagePullOutcomeHeader"
   },
   {
-    "file": "desktop/raid_page.go",
+    "file": "desktop/internal/raid/pipeline/page.go",
     "old": "p.WipePulls++",
     "new": "p.WipePulls += 0",
     "killed_by": "TestRaidPagePullOutcomeHeader"
   },
   {
-    "file": "desktop/raid_render.go",
+    "file": "desktop/internal/raid/pipeline/night_table.go",
     "old": "if text == \"-0.0\" {",
     "new": "if false {",
     "killed_by": "TestRaidPageComparisonNumberDisplay"
@@ -192,7 +192,7 @@
     "killed_by": "TestRaidPageComparisonNumberDisplay"
   },
   {
-    "file": "desktop/raid_evidence.go",
+    "file": "desktop/internal/raid/pipeline/evidence.go",
     "old": "if part.Name == \"preparation\" {",
     "new": "if false {",
     "killed_by": "TestRaidPageReportedPreparation"
@@ -240,7 +240,7 @@
     "killed_by": "TestRaidPageOpenEmbedded"
   },
   {
-    "file": "desktop/raid_pipeline.go",
+    "file": "desktop/internal/raid/pipeline/pipeline.go",
     "old": "if index == selected {",
     "new": "if false && index == selected {",
     "killed_by": "TestRaidPageOfficerPicker"
@@ -282,19 +282,19 @@
     "killed_by": "TestRaidPageRouteErrors"
   },
   {
-    "file": "desktop/raid_render.go",
+    "file": "desktop/internal/raid/pipeline/night_table.go",
     "old": "if text == \"0.0\" && v.Sign() > 0 {",
     "new": "if false {",
     "killed_by": "TestRaidPageTinyDecimal"
   },
   {
-    "file": "desktop/raid_render.go",
+    "file": "desktop/internal/raid/pipeline/night_table.go",
     "old": "return \">-0.1\"",
     "new": "return \"0.0\"",
     "killed_by": "TestRaidPageTinyDecimal"
   },
   {
-    "file": "desktop/raid_render.go",
+    "file": "desktop/internal/raid/pipeline/night_table.go",
     "old": "if text == \"0.0\" && v.Sign() > 0 {",
     "new": "if text == \"0.0\" {",
     "killed_by": "TestRaidPageTinyDecimal"
@@ -420,51 +420,51 @@
     "killed_by": "TestRaidPagePickerOutcomeBinding"
   },
   {
-    "file": "desktop/raid_page.go",
+    "file": "desktop/internal/raid/pipeline/page.go",
     "old": "if names[d.Player] {",
     "new": "if true || names[d.Player] {",
     "killed_by": "TestRaidPageDeathsAreNightMembersOnly"
   },
   {
-    "file": "desktop/raid_page.go",
+    "file": "desktop/internal/raid/pipeline/page.go",
     "old": "roster := (result.Input{Kind: run.Kind, Fights: run.Fights, Roster: run.Roster}).NightRoster()",
     "new": "roster := (result.Input{Kind: model.RunRaid, Fights: run.Fights, Roster: run.Roster}).NightRoster()",
     "killed_by": "TestRaidPageNonRaidRunsMatchMain"
   },
   {
-    "file": "desktop/raid_page.go",
+    "file": "desktop/internal/raid/pipeline/page.go",
     "old": "score.NewNight(run.Kind, run.Fights, b.prep.Reports, c)",
     "new": "score.NewNight(model.RunRaid, run.Fights, b.prep.Reports, c)",
     "killed_by": "TestRaidPageNonRaidRunsMatchMain"
   },
   {
-    "file": "desktop/raid_page.go",
+    "file": "desktop/internal/raid/pipeline/page.go",
     "old": "score.NewNight(run.Kind, run.Fights, b.prep.Reports, c)",
     "new": "score.NewNight(model.RunRaid, run.Fights, b.prep.Reports, c)",
     "killed_by": "TestRaidPageNonRaidRunsMatchMain"
   },
   {
-    "file": "desktop/raid_page.go",
+    "file": "desktop/internal/raid/pipeline/page.go",
     "old": "\t\tif run.Kind != model.RunRaid {\n\t\t\trow.UnrankedReason = \"\"",
     "new": "\t\tif run.Kind == model.RunUnknown {\n\t\t\trow.UnrankedReason = \"\"",
     "killed_by": "TestRaidPageDungeonCardHasNoUnrankedLine",
     "rule": "a dungeon card has no Unranked line"
   },
   {
-    "file": "desktop/raid_page.go",
+    "file": "desktop/internal/raid/pipeline/page.go",
     "old": "\t\tif run.Kind != model.RunRaid {\n\t\t\trow.UnrankedReason = \"\"",
     "new": "\t\tif true {\n\t\t\trow.UnrankedReason = \"\"",
     "killed_by": "TestRaidPageDungeonCardHasNoUnrankedLine",
     "rule": "a raid card keeps its Unranked line"
   },
   {
-    "file": "desktop/raid_page.go",
+    "file": "desktop/internal/raid/pipeline/page.go",
     "old": "c.ConfigVersion(), \"complete\"",
     "new": "c.Scoring.Version, \"complete\"",
     "killed_by": "TestRaidPageRecordsTheRulesSource"
   },
   {
-    "file": "desktop/raid_page.go",
+    "file": "desktop/internal/raid/pipeline/page.go",
     "old": "ConfigVersion: b.c.ConfigVersion(), Build",
     "new": "ConfigVersion: b.c.Scoring.Version, Build",
     "killed_by": "TestRaidPageRecordsTheRulesSource"
@@ -525,15 +525,15 @@
     "killed_by": "TestStartupStatusLineUsesTheScoringConfig"
   },
   {
-    "file": "desktop/raid_page.go",
-    "old": "p.RulesRefused = rulesRefusedLine(startupRulesStatus, c.RulesSource())",
-    "new": "p.RulesRefused = rulesRefusedLine(startupRulesStatus, cfg.RulesSource{})",
+    "file": "desktop/raid_pipeline.go",
+    "old": "rulesRefusedLine(startupRulesStatus, c.RulesSource())",
+    "new": "rulesRefusedLine(startupRulesStatus, cfg.RulesSource{})",
     "killed_by": "TestRaidPageNamesTheRulesAfterARefusedDownload"
   },
   {
-    "file": "desktop/raid_page.go",
-    "old": "p.RulesRefused = rulesRefusedLine(startupRulesStatus, c.RulesSource())",
-    "new": "p.RulesRefused = rulesRefusedLine(\"\", c.RulesSource())",
+    "file": "desktop/raid_pipeline.go",
+    "old": "rulesRefusedLine(startupRulesStatus, c.RulesSource())",
+    "new": "rulesRefusedLine(\"\", c.RulesSource())",
     "killed_by": "TestRaidPageNamesTheRulesAfterARefusedDownload"
   },
   {
@@ -543,15 +543,15 @@
     "killed_by": "TestRaidPageNamesTheRulesAfterARefusedDownload"
   },
   {
-    "file": "desktop/raid_page.go",
+    "file": "desktop/internal/raid/pipeline/page.go",
     "old": "string `json:\",omitempty\"` // set only after a refused rules download",
     "new": "string // set only after a refused rules download",
     "killed_by": "TestRaidPageNonRaidRunsMatchMain"
   },
   {
-    "file": "desktop/raid_page.go",
-    "old": "p.RulesRefused = pageRulesLine(p.RulesRefused)",
-    "new": "_ = pageRulesLine(p.RulesRefused)",
+    "file": "desktop/raid_pipeline.go",
+    "old": "return pageRulesLine(rulesRefusedLine(startupRulesStatus, c.RulesSource()))",
+    "new": "return rulesRefusedLine(startupRulesStatus, c.RulesSource())",
     "killed_by": "TestRaidPageNamesTheRulesAfterARefusedDownload"
   },
   {

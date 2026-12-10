@@ -84,6 +84,10 @@ func (c *client) mergeReference(ctx context.Context, conf Config, st *state, id 
 	return c.mergePublication(ctx, conf, st, id, s, "")
 }
 
+// removeWork deletes a merge attempt's work dir once the attempt returns (a
+// test seam, like buildNights).
+var removeWork = os.RemoveAll
+
 func (c *client) mergePublication(ctx context.Context, conf Config, st *state, id string, s *Summary, resumeHash string) error {
 	if !validHash(id) {
 		return ErrProtocol
@@ -100,7 +104,7 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 	if e != nil {
 		return ErrLocal
 	}
-	defer os.RemoveAll(work)
+	defer removeWork(work)
 	reports := []SourceResult{}
 	var best Analysis
 	var chosen Source
@@ -272,7 +276,10 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 		return e
 	}
 	best = runs[0]
-	pack, e := (DirectoryPacks{Dir: conf.PackDir}).Load(best)
+	// The pack for exactly these night bytes: the operator's RAID_WORKER_PACK_DIR
+	// override when set, else the app pipeline's format-1 pack for the trimmed
+	// log, whose night must equal best.Night. Any failure stops here, before start.
+	pack, e := publicationPack(ctx, conf, *rules, work, output, best)
 	if e != nil {
 		return e
 	}

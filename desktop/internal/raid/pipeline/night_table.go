@@ -1,6 +1,7 @@
-package main
+package pipeline
 
 import (
+	"math/big"
 	"slices"
 	"strconv"
 	"strings"
@@ -9,11 +10,12 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
 )
 
-type raidNightPartView struct{ Name, Weight, Score string }
+// NightPartView is one row of a player's night-by-part table.
+type NightPartView struct{ Name, Weight, Score string }
 
 // NightRoleParts owns all arithmetic and role selection. Its empty-role/Split
 // states carry the reason; this is display wording only, not another scorer.
-func raidNightParts(summary score.NightSummary, c cfg.Config) ([]raidNightPartView, string) {
+func NightParts(summary score.NightSummary, c cfg.Config) ([]NightPartView, string) {
 	if summary.Role == "" {
 		if summary.Split {
 			return nil, "role split evenly, no part comparison"
@@ -26,7 +28,7 @@ func raidNightParts(summary score.NightSummary, c cfg.Config) ([]raidNightPartVi
 	} else if summary.Role == "healer" {
 		w = c.Scoring.Weights.Healer
 	}
-	rows := []raidNightPartView{}
+	rows := []NightPartView{}
 	for _, part := range []struct {
 		name   string
 		weight float64
@@ -35,13 +37,29 @@ func raidNightParts(summary score.NightSummary, c cfg.Config) ([]raidNightPartVi
 	} {
 		value := "not measured"
 		if points := summary.Parts[part.name]; points != nil {
-			value = raidDecimal(points)
+			value = Decimal(points)
 		}
 		weight := strconv.FormatFloat(part.weight, 'f', -1, 64) + "%"
 		if slices.Contains(summary.ExcludedParts, part.name) {
 			value, weight = "not built", "excluded"
 		}
-		rows = append(rows, raidNightPartView{Name: strings.ToUpper(part.name[:1]) + part.name[1:], Weight: weight, Score: value})
+		rows = append(rows, NightPartView{Name: strings.ToUpper(part.name[:1]) + part.name[1:], Weight: weight, Score: value})
 	}
 	return rows, ""
+}
+
+// Decimal formats a measured value to one decimal place for display.
+func Decimal(v *big.Rat) string {
+	if v == nil {
+		return "not measured"
+	}
+	text := v.FloatString(1)
+	// Preserve the sign and the fact of a measurement below display precision.
+	if text == "-0.0" {
+		return ">-0.1"
+	}
+	if text == "0.0" && v.Sign() > 0 {
+		return "<0.1"
+	}
+	return text
 }

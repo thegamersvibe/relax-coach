@@ -25,13 +25,13 @@ MUTANTS = [
     ("cleanup-unchecked-hash", "raid_result_paths.go", [("return fmt.Sprintf(\"%x\", sha256.Sum256(zeroed)) == v.ContentHash", "return fmt.Sprintf(\"%x\", sha256.Sum256(zeroed)) != \"\"")], ".", "TestRaidNoBossCleanupProtectsPaths"),
     ("linked-ancestor-string-compare", "raid_result_paths.go", [("parent, err := os.Stat(filepath.Dir(path))", "abs, err := filepath.Abs(dir)\n\tif err != nil { return nil, err }\n\tresolved, err := filepath.EvalSymlinks(abs)\n\tif err != nil { return nil, err }\n\tif resolved != abs { return nil, errors.New(\"refusing linked raids directory\") }\n\tparent, err := os.Stat(filepath.Dir(path))")], ".", "TestRaidLinkedAncestorSavesAndOpens"),
     ("parent-spelling-not-identity", "raid_result_paths.go", [("if !os.SameFile(folder, parent) {", "if !os.SameFile(folder, parent) || filepath.Clean(dir) != filepath.Dir(path) {")], ".", "TestRaidArtifactParentIdentity"),
-    ("drop-page-on-publication-refusal", "raid_page.go", [("p.LocalPageName = raidNoBossNightName(run)\n\t\t\tp.NightFileError = \"Night file not saved: \" + err.Error()", "return raidPageModel{}, err")], ".", "TestRaidPublicationRefusalKeepsPage"),
+    ("drop-page-on-publication-refusal", "internal/raid/pipeline/page.go", [("p.LocalPageName = NoBossNightName(run)\n\t\t\tp.NightFileError = \"Night file not saved: \" + err.Error()", "return Page{}, err")], ".", "TestRaidPublicationRefusalKeepsPage"),
     ("drop-page-on-save-refusal", "raid_opening.go", [("saveErr := saveRaidPages(pages, file)", "saveErr := saveRaidPages(pages, file)\n\tif saveErr != nil { return renderRaidScreen(raidScreen{Error: saveErr.Error()}) }")], ".", "TestRaidArtifactRefusalKeepsPage"),
     ("skip-page-on-night-refusal", "raid_result.go", [("if err := saveRaidNight(*p, dir, name, source); err != nil {\n\t\t\tnote(err)", "if err := saveRaidNight(*p, dir, name, source); err != nil {\n\t\t\tnote(err)\n\t\t\tcontinue")], ".", "TestRaidArtifactRefusalKeepsPage"),
     ("stop-after-first-night-refusal", "raid_result.go", [("if err := saveRaidNight(*p, dir, name, source); err != nil {\n\t\t\tnote(err)", "if err := saveRaidNight(*p, dir, name, source); err != nil {\n\t\t\tnote(err)\n\t\t\treturn err")], ".", "TestRaidRefusalDoesNotBlockOtherNights"),
     ("follow-officer-fallback", "raid_result.go", [("if _, err := raidArtifactTarget(dir, path, source); err != nil {", "if _, err := raidArtifactTarget(dir, path, source); false && err != nil {")], ".", "TestRaidFallbackPageProtectsPaths"),
-    ("drop-listed-no-boss-page", "raid_page.go", [("listed && kind == model.RunRaid {", "false && listed && kind == model.RunRaid {")], ".", "TestRaidNoBossListedTrashSavesLocalPage"),
-    ("save-unlisted-page", "raid_page.go", [("listed && kind == model.RunRaid {", "listed && kind == model.RunRaid || run.Kind == model.RunUnknown {")], ".", "TestRaidNoBossUnknownRunLocalPage"),
+    ("drop-listed-no-boss-page", "internal/raid/pipeline/page.go", [("listed && kind == model.RunRaid {", "false && listed && kind == model.RunRaid {")], ".", "TestRaidNoBossListedTrashSavesLocalPage"),
+    ("save-unlisted-page", "internal/raid/pipeline/page.go", [("listed && kind == model.RunRaid {", "listed && kind == model.RunRaid || run.Kind == model.RunUnknown {")], ".", "TestRaidNoBossUnknownRunLocalPage"),
     ("unknown-unranked-reason", RESULT+"validate.go", [("!model.KnownUnrankedReason(n.UnrankedReason) {", "false {")], "./internal/raid/result", "TestUnrankedReasonClosedListAtWriter"),
     ("reason-judged-flag-off", RESULT+"validate.go", [("if in.IncludeCoverageDetail && in.Kind == model.RunRaid && n.UnrankedReason", "if in.Kind == model.RunRaid && n.UnrankedReason")], "./internal/raid/result", "TestUnrankedReasonClosedListAtWriter"),
     ("reason-judged-dungeon", RESULT+"validate.go", [("if in.IncludeCoverageDetail && in.Kind == model.RunRaid && n.UnrankedReason", "if in.IncludeCoverageDetail && n.UnrankedReason")], "./internal/raid/result", "TestUnrankedReasonClosedListAtWriter"),
@@ -42,7 +42,7 @@ MUTANTS = [
     # Night-file producers must pass the absorb release switch, never a fixed
     # value. Negating it (rather than hard-wiring true) stays a live mutant
     # after score.AbsorbsReaderReady is flipped for release.
-    ("page-absorb-evidence-not-switch", "raid_page.go", [("b.night.IncludeAbsorbEvidence(score.AbsorbsReaderReady)", "b.night.IncludeAbsorbEvidence(!score.AbsorbsReaderReady)")], ".", "TestRaidPageAbsorbEvidenceFollowsReleaseSwitch"),
+    ("page-absorb-evidence-not-switch", "internal/raid/pipeline/page.go", [("b.night.IncludeAbsorbEvidence(score.AbsorbsReaderReady)", "b.night.IncludeAbsorbEvidence(!score.AbsorbsReaderReady)")], ".", "TestRaidPageAbsorbEvidenceFollowsReleaseSwitch"),
     ("worker-absorb-evidence-not-switch", "internal/raidworker/engine.go", [("v.night.IncludeAbsorbEvidence(score.AbsorbsReaderReady)", "v.night.IncludeAbsorbEvidence(!score.AbsorbsReaderReady)")], "./internal/raidworker", "TestEngineAbsorbEvidenceFollowsReleaseSwitch"),
     # Dynamic extras room: each extra is charged against format2Bytes minus the
     # pack's gzip bytes so far; an extra that does not fit is dropped alone.

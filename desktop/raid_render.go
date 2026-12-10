@@ -5,6 +5,8 @@ import (
 	"math/big"
 	"strconv"
 	"strings"
+
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/pipeline"
 )
 
 // Display-only: never change names used by parsing, scoring or matching.
@@ -17,20 +19,9 @@ func raidDisplayName(s string) string {
 	}, s)
 }
 
-func raidDecimal(v *big.Rat) string {
-	if v == nil {
-		return "not measured"
-	}
-	text := v.FloatString(1)
-	// Preserve the sign and the fact of a measurement below display precision.
-	if text == "-0.0" {
-		return ">-0.1"
-	}
-	if text == "0.0" && v.Sign() > 0 {
-		return "<0.1"
-	}
-	return text
-}
+// raidDecimal is the page's one-decimal display (pipeline.Decimal).
+var raidDecimal = pipeline.Decimal
+
 func raidPercent(v *big.Rat) string {
 	if v == nil {
 		return "not measured"

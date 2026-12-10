@@ -84,15 +84,55 @@ and raw byte count. Only then settle as already published: clear the journal,
 count one handled merge, and perform no PUT, confirm, finish or manifest rewrite.
 Other conflicts remain failures. This no-op does not rewrite existing provenance.
 
-The remaining gate prevents treating this base as a production-complete merge service:
+## Browse pack
 
-* The baseline has no `internal/raid/browse` writer. By default merge jobs return
-  `pack_writer_unavailable` **before start/upload**, rather than invent browse data.
-  `PackProvider`/`DirectoryPacks` is an explicit integration seam; a trusted producer
-  may supply revision-bound packs. The site currently validates the pack envelope,
-  not its browser semantics. Do not use test envelope fixtures in production.
+Each merge publishes one format-1 browse pack with its night (`upload start`
+carries it as `pack`). Precedence:
 
-Pack generation pending lane A. The worker's old whole-log event/byte caps are
+1. `RAID_WORKER_PACK_DIR` set: an explicit operator override, used exactly as
+   before (`DirectoryPacks`): the pack must sit at `<dir>/<revision>/` with
+   `manifest.json`, `browse.json.gz` and `fight-<id>.json.gz`; a missing pack
+   there is `pack_writer_unavailable`, a malformed one `site_protocol_invalid`
+   or `part_integrity_failed`. The pipeline is not run. Do not use test
+   envelope fixtures in production.
+2. Unset (the default): the worker runs the app's own night and pack builder,
+   `internal/raid/pipeline.Build`, on the exact trimmed night bytes it is about
+   to publish (no prep report; the rules from `RAID_WORKER_RULES_DIR`, as for
+   scoring). `pack_writer_unavailable` no longer occurs on this path.
+   * The pipeline's night file must equal the worker's own night byte for byte
+     (exactly one published night). Otherwise: `pipeline_night_mismatch`.
+   * Any pack error of the pipeline, a build error, no single format-1 pack, or
+     a manifest outside the contract shape (unknown field, wrong revision/night,
+     bad fight id, duplicate fight id, digest, path or total bytes):
+     `pack_build_failed`. A run-budget or memory-ceiling stop during the build
+     keeps its own reason (`budget_exhausted`, `memory_ceiling_exceeded`).
+   * Contract limits: format 1 only; each object at most 1 MiB gzip and 1 MiB
+     decompressed; the whole pack at most 20 MiB gzip and 20 MiB decompressed.
+     A pipeline size refusal or any object/total over these: `pack_limit_exceeded`.
+   * The pack's `engine` label is the worker build's version
+     (`raidworker.Version`, see Build); an unstamped build says `raid-worker-dev`.
+
+Every pack failure is decided before `upload start`: nothing is allocated or
+uploaded, and a night is never published without its pack. The codes above are
+durable night failures with exit 5; they are deterministic for the same source
+bytes, so their backoff is capped at one day like a changed night identity
+(see Retry and contract boundaries). Format 2 (pack extras: gear, positions,
+auras) has no route in this contract and is not built for worker merges (the
+worker asks the pipeline for format 1 only, so a format-2 problem cannot fail a
+merge); such nights show the log browser without extras.
+
+Pipeline temporary files (operator note): while the pack is built the pipeline
+keeps each detailed fight in one temporary capture file (`relax-browse-*`, gzip
+of the fight's events). It is created inside the merge attempt's own work
+directory, `<RAID_WORKER_STATE_DIR>/work-*/`, never in `TMPDIR`: it counts
+against the state volume, not a `/tmp` tmpfs or the container's memory. It is
+removed when the build returns, the work directory is removed after every
+attempt (success or failure), and the startup clean removes `work-*` left by a
+killed process. No `TMPDIR` setting is needed for it.
+
+The site validates the pack envelope, not its browser semantics.
+
+The worker's old whole-log event/byte caps are
 removed. PR #79 indexes final ownership first, then scores each detailed pull in
 a second pass. The worker retains only canonical result projections, offsets,
 coverage and per-fight safety hashes. Critical-event containment re-reads just the
@@ -120,7 +160,7 @@ runtime-committed memory 286,398,792 bytes. Whole test-child peak RSS was
 canonical night matched an independently generated complete source byte-for-byte.
 Another lane started a race suite during this measurement; wall time is contended,
 not a dedicated-host latency claim. The test supplied a synthetic transport pack,
-not the pending browse writer. Its measured duration exceeds the former four-minute
+not the built-in pipeline pack, which this scale test does not measure. Its measured duration exceeds the former four-minute
 budget, so the default is now fifteen minutes. Production and the VPS are untested.
 
 ## Build
@@ -128,8 +168,19 @@ budget, so the default is now fifteen minutes. Production and the VPS are untest
 From `desktop/`:
 
 ```sh
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o raid-worker ./cmd/raid-worker
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
+  -ldflags "-X github.com/thegamersvibe/relax-coach/desktop/internal/raidworker.Version=<version>" \
+  -o raid-worker ./cmd/raid-worker
 ```
+
+`<version>` is the worker's build version (e.g. the app release or commit it was
+built from). It becomes the `engine` label of every pack the worker builds;
+without `-X` the label is `raid-worker-dev`.
+
+Rolling back to a worker build older than the built-in pack: its state reader
+refuses `failures.json` entries with the new reasons (`pipeline_night_mismatch`,
+`pack_build_failed`, `pack_limit_exceeded`). Remove those entries (they hold only
+retry backoff) before starting the older binary.
 
 Install the binary and a matching copy of `rules/raid/`. Keep TLS CA certificates
 on the host. Deployment, service provisioning, and production execution belong to
@@ -143,7 +194,7 @@ ops; this change does not perform them.
 | `RAID_WORKER_TOKEN_FILE` | Required path to a regular, owner-private file containing the `raid_logs` service token and optional trailing newline. Symlinks and group/world permissions are refused. |
 | `RAID_WORKER_STATE_DIR` | Required dedicated private state/scratch directory; created with mode 0700. One process per state directory. |
 | `RAID_WORKER_RULES_DIR` | Matching `rules/raid` directory; required when a merge is offered. |
-| `RAID_WORKER_PACK_DIR` | Optional trusted pack root; absent means fail-closed merge deferral. |
+| `RAID_WORKER_PACK_DIR` | Optional operator override: a trusted pack root used instead of the built-in pipeline pack (see Browse pack). Unset by default: the worker builds the format-1 pack itself. |
 | `RAID_WORKER_BUDGET` | Overall run budget, Go duration, default `15m`. Large merges can outlast the five-minute cron interval; the state lock excludes overlaps. |
 | `RAID_WORKER_REQUEST_TIMEOUT` | Per-request/per-part timeout, default `55s`. |
 | `RAID_WORKER_MAX_JOBS` | Work limit per run, default `20`, range 1–1000. |
@@ -200,7 +251,7 @@ It cannot predict actual queue contents.
 | 2 | Usage/configuration/token-file error. |
 | 3 | Site refused worker authentication/authorization. |
 | 4 | Retry: timeout/cancellation, stale sources, transfer failure, local lock/state problem, or unsettled publication. |
-| 5 | Integrity/protocol/membership/parse-budget or memory-ceiling refusal, or unavailable pack writer. Operator attention is required. |
+| 5 | Integrity/protocol/membership/parse-budget or memory-ceiling refusal, an override pack missing (`pack_writer_unavailable`), or a built pack refused (`pipeline_night_mismatch`, `pack_build_failed`, `pack_limit_exceeded`). Operator attention is required. |
 
 ## Retry and contract boundaries
 
@@ -268,7 +319,9 @@ It cannot predict actual queue contents.
 * Night failures do not stop independent nights. `failures.json` persists night
   ID, fixed reason, optional named difference `field`, attempts, dropped source
   hashes and `nextRetry` in UTC. Backoff starts at one minute and doubles, capped
-  at **one day for changed trimmed identity**, **one hour for every other reason**
+  at **one day for changed trimmed identity and the pipeline pack refusals**
+  (`pipeline_night_mismatch`, `pack_build_failed`, `pack_limit_exceeded`: the same
+  source bytes give the same result), **one hour for every other reason**
   (including equivalence differences). Cooling nights spend no job slots; the
   summary repeats their failure/deadline. Successful publication, including an
   exact-byte no-op, clears the failure. After a complete successful waiting-page

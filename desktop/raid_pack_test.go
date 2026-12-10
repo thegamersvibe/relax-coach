@@ -69,11 +69,11 @@ func TestRaidPackUsesScoringParseAndWriterBytes(t *testing.T) {
 	run := full.Runs[0]
 	b := newRaidPageBuilder(run, func(i int) (int8, bool) { return run.Fights[i].Events[0].OffsetH, true }, nil, c)
 	for _, f := range run.Fights {
-		if err = b.fight(f, run.EndMs); err != nil {
+		if err = b.Fight(f, run.EndMs); err != nil {
 			t.Fatal(err)
 		}
 	}
-	original, err := b.page(run, parsed, "")
+	original, err := b.Page(run, parsed, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +83,7 @@ func TestRaidPackUsesScoringParseAndWriterBytes(t *testing.T) {
 	for _, got := range p.BrowsePacks {
 		var m struct{ FormatVersion int }
 		_ = json.Unmarshal(got.Manifest, &m)
-		want, err := raidBrowseExtras.Encode(browse.Input{Config: c, IncludeSpecs: result.SpecsReaderReady, IncludeCoverageDetail: result.CoverageDetailReady, Result: b.resultInput(run), NightFile: p.NightFile, Engine: Version, AdvancedLogging: run.Advanced, DeathWindowMs: c.Scoring.Death.WindowMs, FormatVersion: m.FormatVersion})
+		want, err := raidBrowseExtras.Encode(browse.Input{Config: c, IncludeSpecs: result.SpecsReaderReady, IncludeCoverageDetail: result.CoverageDetailReady, Result: b.ResultInput(run), NightFile: p.NightFile, Engine: Version, AdvancedLogging: run.Advanced, DeathWindowMs: c.Scoring.Death.WindowMs, FormatVersion: m.FormatVersion})
 		if err != nil || !bytes.Equal(got.Manifest, want.ManifestJSON) || len(got.Parts) != len(want.Parts) {
 			t.Fatal("writer manifest differs", err)
 		}

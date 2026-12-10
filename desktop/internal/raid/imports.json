@@ -14,5 +14,6 @@
   "result": ["model"],
   "browse": ["model", "result", "death", "cfg", "score"],
   "sr": ["model", "cfg"],
-  "upload": ["result"]
+  "upload": ["result"],
+  "pipeline": ["model", "cfg", "compare", "death", "fights", "logfmt", "prepread", "result", "score", "upload", "browse"]
 }

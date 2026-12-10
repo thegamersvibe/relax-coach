@@ -121,11 +121,14 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 		if !validHash(id) {
 			return ErrProtocol
 		}
-		f, e := st.failNight(id, cause, s.DroppedSources)
-		if e != nil {
-			return e
+		if journaled, ok := journalCause(ctx, cause); ok {
+			f, e := st.failNight(id, journaled, s.DroppedSources)
+			if e != nil {
+				return e
+			}
+			s.Failures = append(s.Failures, f)
+			cause = journaled
 		}
-		s.Failures = append(s.Failures, f)
 		if runErr == nil {
 			runErr = cause
 		}

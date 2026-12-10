@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -118,7 +119,11 @@ func (c *client) finish(ctx context.Context, hash string) error {
 	// this upload, so after reporting actual bytes it also retries its finish.
 	bad, ve := c.verify(ctx, Job{hash, "merged"})
 	if ve != nil {
-		if ve == ErrAuth {
+		// A verify cut short (the run's end or a stalled part) keeps its
+		// transfer class, so journalCause sees the cut, not a retry_required
+		// the night would be charged for. Other verify failures stay finish's
+		// own retry_required.
+		if ve == ErrAuth || errors.Is(ve, ErrTransfer) || errors.Is(ve, ErrBudget) {
 			return ve
 		}
 		return e

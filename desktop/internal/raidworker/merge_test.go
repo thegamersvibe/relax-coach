@@ -49,6 +49,12 @@ type fakeSite struct {
 	whole                    bool
 	revision                 string
 	manifest                 Manifest
+	pack                     PackManifest // the last start's pack descriptor
+	packParts                int
+	// stallOriginals, when it reports true, holds that originals call open
+	// until the worker gives up on it (its run budget or request timeout).
+	stallOriginals func() bool
+	stalled        bool
 }
 
 func newFakeSite(t *testing.T, raws ...[]byte) *fakeSite {
@@ -143,6 +149,19 @@ func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	if strings.HasSuffix(r.URL.Path, "originals") {
 		if f.sourceLimit(w, "sources") {
+			return
+		}
+		if f.stallOriginals != nil && f.stallOriginals() {
+			f.stalled = true
+			// Read the body to EOF so the server notices the client hang up.
+			_, _ = io.Copy(io.Discard, r.Body)
+			f.mu.Unlock()
+			select {
+			case <-r.Context().Done():
+			case <-time.After(30 * time.Second):
+			}
+			f.mu.Lock()
+			w.WriteHeader(503)
 			return
 		}
 		receipt := "test-receipt"
@@ -263,29 +282,40 @@ func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		var pack PackManifest
 		_ = json.Unmarshal(body["pack"], &pack)
-		descriptor := func(target string, o Object) Upload {
+		f.pack = pack
+		descriptor := func(target string, part int, o Object) Upload {
+			key := packPartKey(target, part)
 			state := "missing"
-			url := f.server.URL + "/put/" + target
-			if f.uploaded["/put/"+target] {
+			url := f.server.URL + "/put/" + key
+			if f.uploaded["/put/"+key] {
 				state = "uploaded"
 				url = ""
 			}
-			if f.confirmed[target] {
+			if f.confirmed[key] {
 				state = "confirmed"
 				url = ""
 			}
-			return Upload{Object: o, Part: 0, Path: "/put/" + target, State: state, SignedURL: url}
+			return Upload{Object: o, Part: part, Path: "/put/" + key, State: state, SignedURL: url}
 		}
+		// One descriptor per pack object (browse first, then fights), as the site
+		// issues them. Part 0 keeps the historical "/put/pack" path.
+		packUploads := []Upload{descriptor("pack", 0, pack.Browse)}
+		for i, o := range pack.Fights {
+			packUploads = append(packUploads, descriptor("pack", i+1, o.Object))
+		}
+		f.packParts = len(packUploads)
 		draft := &DraftUpload{Path: "/put/draft", State: "missing", SignedURL: f.server.URL + "/put/draft", MaxBytes: 8 << 20}
 		if f.uploaded["/put/draft"] {
 			draft.State = "uploaded"
 			draft.SignedURL = ""
 		}
-		f.respond(w, "start", Started{RawHash: f.expected, Status: "pending", Uploads: []Upload{descriptor("raw", f.manifest.Parts[0].Object)}, PackUploads: []Upload{descriptor("pack", pack.Browse)}, NightUpload: draft})
+		f.respond(w, "start", Started{RawHash: f.expected, Status: "pending", Uploads: []Upload{descriptor("raw", 0, f.manifest.Parts[0].Object)}, PackUploads: packUploads, NightUpload: draft})
 	case "confirm":
 		var target string
+		var part int
 		_ = json.Unmarshal(body["target"], &target)
-		f.confirmed[target] = true
+		_ = json.Unmarshal(body["part"], &part)
+		f.confirmed[packPartKey(target, part)] = true
 		f.respond(w, "confirm_"+target, map[string]any{"status": "pending"})
 	case "finish":
 		var hash string
@@ -294,7 +324,11 @@ func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(404)
 			return
 		}
-		if !f.confirmed["raw"] || !f.confirmed["pack"] || !f.uploaded["/put/draft"] {
+		packConfirmed := f.packParts > 0
+		for i := 0; i < f.packParts; i++ {
+			packConfirmed = packConfirmed && f.confirmed[packPartKey("pack", i)]
+		}
+		if !f.confirmed["raw"] || !packConfirmed || !f.uploaded["/put/draft"] {
 			w.WriteHeader(409)
 			io.WriteString(w, `{"error":"parts_pending"}`)
 			return
@@ -367,6 +401,22 @@ func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 	default:
 		w.WriteHeader(400)
 	}
+}
+
+// packPartKey names an upload target's part: part 0 keeps the bare target
+// ("raw", "pack"), later pack parts are "pack-<n>".
+func packPartKey(target string, part int) string {
+	if part == 0 {
+		return target
+	}
+	return fmt.Sprintf("%s-%d", target, part)
+}
+
+// packUploaded returns the bytes the worker PUT for pack part i, if any.
+func (f *fakeSite) packUploaded(i int) []byte {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.blobs["/put/"+packPartKey("pack", i)+"/read"]
 }
 func (f *fakeSite) terminal(hash, status string) {
 	f.terminalStatus[hash] = status
@@ -497,10 +547,13 @@ func TestCrashRetryEveryBoundaryIsIdempotent(t *testing.T) {
 		})
 	}
 }
+
+// An explicit RAID_WORKER_PACK_DIR override without this revision's pack still
+// defers the merge with pack_writer_unavailable (no fallback to the pipeline).
 func TestMissingPackFailsClosedAndFrozenDoesNothing(t *testing.T) {
 	f := newFakeSite(t, syntheticLog(t, true, false), syntheticLog(t, false, false))
 	c := mergeConfig(t, f)
-	c.PackDir = ""
+	c.PackDir = t.TempDir()
 	_, e := Run(context.Background(), c, io.Discard)
 	if e != ErrPackUnavailable || f.starts != 0 {
 		t.Fatalf("%v starts=%d", e, f.starts)

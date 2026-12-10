@@ -10,9 +10,10 @@ import (
 	"regexp"
 )
 
-// PackProvider is the W10 integration seam. No semantic browse writer exists at
-// this engine base. A deployment must provide a real revision-bound pack; an
-// empty or synthesized browse payload is not a substitute.
+// PackProvider is the pack integration seam. By default the worker builds the
+// app pipeline's format-1 pack itself (pipeline_pack.go); DirectoryPacks is the
+// RAID_WORKER_PACK_DIR operator override. An override must hold a real
+// revision-bound pack; an empty or synthesized browse payload is not a substitute.
 type PackProvider interface{ Load(Analysis) (Pack, error) }
 type Pack struct {
 	Manifest PackManifest
