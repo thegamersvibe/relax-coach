@@ -249,6 +249,33 @@ jobs:
         text = "on:\n  pull_request:\n    paths:\n    - 'a/**'\n    - b.go\n    branches: [main]\n"
         self.assertEqual(self.read(text), ["a/**", "b.go"])
 
+    def test_quoted_item_keeps_hash(self):
+        # A quoted item is taken whole: a " #" inside the quotes is part of the
+        # path, not a comment; a comment after the closing quote is dropped.
+        text = (
+            "on:\n  pull_request:\n    paths:\n"
+            "      - 'a #b/**'\n"
+            "      - \"c # d.go\"  # trailing comment\n"
+            "      - 'e.go'  # 'quoted' comment\n"
+            "      - f.go # plain comment\n"
+        )
+        self.assertEqual(self.read(text), ["a #b/**", "c # d.go", "e.go", "f.go"])
+
+    def test_refuses_tab_indentation(self):
+        # PyYAML refuses a tab in indentation; so does this reader.
+        for text in (
+            "on:\n  pull_request:\n    paths:\n    \t- 'a'\n",
+            "on:\n  pull_request:\n\tpaths:\n      - 'a'\n",
+            "on:\n\t pull_request:\n    paths:\n      - 'a'\n",
+        ):
+            with self.subTest(text=text):
+                with self.assertRaises(ValueError):
+                    self.read(text)
+
+    def test_refuses_unterminated_quote(self):
+        with self.assertRaises(ValueError):
+            self.read("on:\n  pull_request:\n    paths:\n      - 'a/**\n")
+
     def test_refuses_missing_or_ambiguous_blocks(self):
         for text in (
             "on:\n  push:\n    paths:\n      - 'a'\n",
