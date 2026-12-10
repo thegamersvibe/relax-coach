@@ -235,21 +235,61 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		seenEnds = map[int64]bool{}
 		anchor, position = "start", 0
 	}
-	for e := range events {
-		if err := p.stream.failed(); err != nil {
-			return Result{}, err
+	// A header inside an instance (a /reload or relog) is a pending exit at
+	// the header. Its lines up to the next zone line are held: a return to
+	// the same instance within ReentryGapMs drops them and continues the run;
+	// anything else ends the run at the header and reads them as before.
+	headerPending := false
+	var held []heldEvent
+	var step func(e model.Event, death int) error
+	splitAtHeader := func() error {
+		headerPending = false
+		flush(exitMs, true)
+		r.InstanceName = ""
+		inferred = false
+		instance, difficulty, enabled, knownZone = 0, 0, true, false
+		replay := held
+		held = nil
+		for _, h := range replay {
+			if err := step(h.e, h.death); err != nil {
+				return err
+			}
 		}
-		isPlayerDeath := e.IsDeath() && player(e.Dst.ID)
-		if isPlayerDeath {
-			playerDeaths = append(playerDeaths, playerDeathPosition{at: e.TimeMs})
+		return nil
+	}
+	step = func(e model.Event, death int) error {
+		if headerPending {
+			zone := e.Kind == model.ZoneChange && e.Zone != nil
+			switch {
+			case zone && e.Zone.InstanceID == instance && e.Zone.Difficulty != 0 && e.TimeMs-exitMs < p.ReentryGapMs:
+				headerPending, held = false, nil // the zone line below continues the run
+			case zone, e.Kind == model.Header, e.Kind == model.EncounterStart, e.Kind == model.EncounterEnd, combat(e), e.TimeMs-exitMs >= p.ReentryGapMs:
+				if err := splitAtHeader(); err != nil {
+					return err
+				}
+			default:
+				held = append(held, heldEvent{e, death})
+				return nil
+			}
 		}
 		if e.Kind == model.Header {
+			// A header is a new session when it comes later than ReentryGapMs
+			// after the run's last line: that never continues the run.
+			if initialized && enabled && knownZone && instance != 0 && difficulty != 0 && e.TimeMs-lastMs < p.ReentryGapMs && sameLogFormat(header, e.Raw) {
+				if f != nil && !f.Boss && e.TimeMs-lastCombat <= p.PullGapMs {
+					f.Partial = true // cut by the header, as a header flush marks it
+				}
+				finish() // a fight never spans a header
+				pendingExit, exitMs, headerPending, enabled = true, e.TimeMs, true, false
+				header = e.Raw
+				return nil
+			}
 			flush(e.TimeMs, true)
 			header = e.Raw
 			r.InstanceName = ""
 			inferred = false
 			instance, difficulty, enabled, knownZone = 0, 0, true, false
-			continue
+			return nil
 		}
 		if e.Kind == model.ZoneChange && e.Zone != nil {
 			next := e.Zone.InstanceID
@@ -257,18 +297,18 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			// difficulty 0 in newer ones. Instances always have a difficulty.
 			outdoor := next == 0 || e.Zone.Difficulty == 0
 			if !enabled && knownZone && outdoor {
-				continue // repeated outside zones do not restart the re-entry clock
+				return nil // repeated outside zones do not restart the re-entry clock
 			}
 			if pendingExit && next == instance && e.TimeMs-exitMs < p.ReentryGapMs {
 				pendingExit, enabled = false, true
 				r.LastOffset, r.LastLen = e.Offset, e.Len // the run goes on
-				continue
+				return nil
 			}
 			if enabled && knownZone && next == instance {
 				if initialized {
 					r.LastOffset, r.LastLen = e.Offset, e.Len
 				}
-				continue
+				return nil
 			}
 			// Leaving for outside: instance 0 from anywhere, or an open-world
 			// map from an instance (one with a difficulty, or inferred). An
@@ -286,10 +326,10 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			}
 			knownZone = true
 			enabled = !leaving
-			continue
+			return nil
 		}
 		if !enabled {
-			continue
+			return nil
 		}
 		if !knownZone && !inferred && e.Kind == model.EncounterStart && e.Enc != nil && e.Enc.InstanceID.Present {
 			instance = e.Enc.InstanceID.V
@@ -307,7 +347,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		if stop {
 			if seenEnds[e.Enc.ID] {
 				r.DuplicateEncounterEnds++
-				continue
+				return nil
 			}
 			seenEnds[e.Enc.ID] = true
 		}
@@ -341,14 +381,14 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			}
 		}
 		if f == nil {
-			continue
+			return nil
 		}
 		if p.MaxFightBytes > 0 && len(f.Events) > 0 && e.Offset+e.Len-f.Events[0].Offset > p.MaxFightBytes {
-			return Result{}, &FightTooLargeError{StartMs: f.StartMs, Name: f.Name, Limit: p.MaxFightBytes}
+			return &FightTooLargeError{StartMs: f.StartMs, Name: f.Name, Limit: p.MaxFightBytes}
 		}
 		f.Events = append(f.Events, e)
-		if isPlayerDeath {
-			playerDeaths[len(playerDeaths)-1].inFight = true
+		if death >= 0 {
+			playerDeaths[death].inFight = true
 		}
 		if !ended {
 			f.EndMs = max(f.StartMs, f.EndMs, e.TimeMs)
@@ -367,6 +407,20 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			f.Success, f.DurationMs = e.Enc.Success, e.Enc.FightMs
 			ended = true
 		}
+		return nil
+	}
+	for e := range events {
+		if err := p.stream.failed(); err != nil {
+			return Result{}, err
+		}
+		death := -1
+		if e.IsDeath() && player(e.Dst.ID) {
+			playerDeaths = append(playerDeaths, playerDeathPosition{at: e.TimeMs})
+			death = len(playerDeaths) - 1
+		}
+		if err := step(e, death); err != nil {
+			return Result{}, err
+		}
 	}
 	flush(lastMs, true)
 	if err := p.stream.failed(); err != nil {
@@ -374,6 +428,13 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	}
 	result.countPlayerDeaths(playerDeaths)
 	return result, nil
+}
+
+// heldEvent is a line read while a header waits for its zone line, with its
+// index in the player-death list (-1 when it is none).
+type heldEvent struct {
+	e     model.Event
+	death int
 }
 
 func combat(e model.Event) bool {

@@ -62,7 +62,8 @@ func TestHeaderInsideInstanceClosesTrashPull(t *testing.T) {
 }
 
 // What a header still ends: another instance, the open world, a return after
-// the gap, a changed log format, a second header or combat before any zone
+// the gap, a header a gap after the run's last line (a later session), a
+// changed log format, a second header or combat before any zone
 // line. The run ends at the header as before.
 func TestHeaderInsideInstanceStillSplits(t *testing.T) {
 	gap := params().ReentryGapMs
@@ -72,26 +73,30 @@ func TestHeaderInsideInstanceStillSplits(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		after func(h int64) []model.Event
+		late  int64 // the header's time after h
 	}{
 		{"other-instance", func(h int64) []model.Event {
 			return []model.Event{headerAt(h, headerRaw), modeltest.At(h).Zone(44, "Invented Vault", 9).Build()}
-		}},
+		}, 0},
 		{"outdoor-map", func(h int64) []model.Event {
 			return []model.Event{headerAt(h, headerRaw), outdoorZone(h, 1, 0), raidZone(h + 30000)}
-		}},
+		}, 0},
 		{"legacy-outside", func(h int64) []model.Event {
 			return []model.Event{headerAt(h, headerRaw), outdoorZone(h, 0, 0), raidZone(h + 30000)}
-		}},
-		{"after-gap", func(h int64) []model.Event { return []model.Event{headerAt(h, headerRaw), raidZone(h + gap)} }},
-		{"advanced-off", func(h int64) []model.Event { return []model.Event{headerAt(h, other), raidZone(h)} }},
-		{"newer-version", func(h int64) []model.Event { return []model.Event{headerAt(h, newer), raidZone(h)} }},
-		{"other-build", func(h int64) []model.Event { return []model.Event{headerAt(h, build2), raidZone(h)} }},
+		}, 0},
+		{"after-gap", func(h int64) []model.Event { return []model.Event{headerAt(h, headerRaw), raidZone(h + gap)} }, 0},
+		{"later-session", func(h int64) []model.Event {
+			return []model.Event{headerAt(h+gap-100, headerRaw), raidZone(h + gap - 99)}
+		}, gap - 100},
+		{"advanced-off", func(h int64) []model.Event { return []model.Event{headerAt(h, other), raidZone(h)} }, 0},
+		{"newer-version", func(h int64) []model.Event { return []model.Event{headerAt(h, newer), raidZone(h)} }, 0},
+		{"other-build", func(h int64) []model.Event { return []model.Event{headerAt(h, build2), raidZone(h)} }, 0},
 		{"second-header", func(h int64) []model.Event {
 			return []model.Event{headerAt(h, headerRaw), headerAt(h+5, headerRaw), raidZone(h + 5)}
-		}},
+		}, 0},
 		{"combat-before-zone", func(h int64) []model.Event {
 			return []model.Event{headerAt(h, headerRaw), hit(h + 5), raidZone(h + 20000)}
-		}},
+		}, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			first := instanceBoss(7, 1000, 43, 20)
@@ -101,8 +106,8 @@ func TestHeaderInsideInstanceStillSplits(t *testing.T) {
 			last := es[len(es)-1].TimeMs
 			es = append(es, instanceBoss(8, last+1000, 43, 20)...)
 			r := build(t, es, params())
-			if len(r.Runs) < 2 || r.Runs[0].EndMs != h || len(r.Runs[0].Fights) != 1 || r.Runs[0].Fights[0].Partial {
-				t.Fatalf("runs=%d first end=%d want %d", len(r.Runs), r.Runs[0].EndMs, h)
+			if len(r.Runs) < 2 || r.Runs[0].EndMs != h+tc.late || len(r.Runs[0].Fights) != 1 || r.Runs[0].Fights[0].Partial {
+				t.Fatalf("runs=%d first end=%d want %d", len(r.Runs), r.Runs[0].EndMs, h+tc.late)
 			}
 		})
 	}
