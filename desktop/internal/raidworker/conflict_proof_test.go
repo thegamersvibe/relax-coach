@@ -8,6 +8,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
@@ -421,7 +423,8 @@ func TestFinishForbiddenNeverStopsTheRun(t *testing.T) {
 // it exactly "forbidden" (another worker token's row). Any other 403 there
 // (wrong_scope, an empty or malformed body) is the route refusing this
 // token's credentials: worker_auth_refused, which stops the run before any
-// pending entry is touched.
+// publication is started or retired. The run has already counted every
+// pending age (Runs); the journal is otherwise unchanged.
 func TestFinishCredentialForbiddenStopsTheRun(t *testing.T) {
 	for name, body := range map[string]string{
 		"wrong_scope": `{"error":"wrong_scope"}`,
@@ -447,6 +450,21 @@ func TestFinishCredentialForbiddenStopsTheRun(t *testing.T) {
 			if err = st.save(); err != nil {
 				t.Fatal(err)
 			}
+			// A cooling failure for the offered night, so failures.json has
+			// contents to keep.
+			st.failures[x.f.night] = NightFailure{NightID: x.f.night, Reason: errUploadConflict.Error(), Attempts: 2, NextRetry: time.Now().UTC().Add(time.Hour).Truncate(time.Second)}
+			if err = st.saveFailures(); err != nil {
+				t.Fatal(err)
+			}
+			failuresBefore, err := os.ReadFile(filepath.Join(c.StateDir, "failures.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			pendingBefore := map[string]publication{}
+			for h, entry := range st.pending {
+				entry.Runs++ // the run counts every pending age before its ping
+				pendingBefore[h] = entry
+			}
 			s, err := Run(context.Background(), c, io.Discard)
 			if err != ErrAuth {
 				t.Fatalf("a credential 403 on finish must stop the run as %v, got %v %+v", ErrAuth, err, s)
@@ -455,8 +473,16 @@ func TestFinishCredentialForbiddenStopsTheRun(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, ok := st.pending[other]; !ok || len(s.Retired) != 0 {
+			if _, ok := st.pending[other]; !ok || len(s.Retired) != 0 || s.Merged != 0 {
 				t.Fatalf("a credential 403 touched the journal: pending=%v retired=%+v", st.pending, s.Retired)
+			}
+			// Apart from the age count, the journal is as it was: no entry
+			// added, dropped or changed, and failures.json byte for byte.
+			if !reflect.DeepEqual(st.pending, pendingBefore) {
+				t.Fatalf("a credential 403 changed pending.json beyond the run count: %+v, want %+v", st.pending, pendingBefore)
+			}
+			if failuresAfter, err := os.ReadFile(filepath.Join(c.StateDir, "failures.json")); err != nil || !bytes.Equal(failuresAfter, failuresBefore) {
+				t.Fatalf("a credential 403 changed failures.json: %s, want %s (%v)", failuresAfter, failuresBefore, err)
 			}
 		})
 	}
