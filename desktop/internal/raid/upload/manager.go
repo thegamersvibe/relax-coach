@@ -424,6 +424,10 @@ func (m *Manager) loop() {
 		identity, meErr := m.transport.Me(ctx)
 		err := meErr
 		var nightErr, rawErr error
+		// packErrNight is the first refusal of a night with a browse pack (refs
+		// or a deferred build) that is not server_scored: decided per night, so a
+		// server-scored night never hides another night's notice.
+		var packErrNight error
 		if err == nil && job != nil && !job.RawDone {
 			err = quietInput(job.Input)
 		}
@@ -447,6 +451,11 @@ func (m *Manager) loop() {
 				if e != nil && !retryable(nightErr) {
 					nightErr = e
 				}
+				// A server-scored night keeps the site's own pack: not a failed upload.
+				var refused *Refusal
+				if e != nil && packErrNight == nil && (len(night.PackRefs) != 0 || night.PackPending) && !(errors.As(e, &refused) && serverScored(refused.Status, refused.Code)) {
+					packErrNight = e
+				}
 			}
 			// The site alone decides night-file permission. A member's 403 must not
 			// discard a permitted raw upload or turn the local log into a cleanup target.
@@ -467,16 +476,8 @@ func (m *Manager) loop() {
 				err = nightErr
 			}
 		}
-		// A server-scored night keeps the site's own pack: not a failed upload.
-		var refused *Refusal
-		quietPack := errors.As(nightErr, &refused) && serverScored(refused.Status, refused.Code)
-		if nightErr != nil && !quietPack && identity.IsOfficer && (identity.Role == "officer" || identity.Role == "admin") {
-			for _, n := range job.Input.Nights {
-				if len(n.PackRefs) != 0 || n.PackPending {
-					m.packNotice("Browse pack not uploaded: night file: " + nightErr.Error() + " Night and raw uploads are kept.")
-					break
-				}
-			}
+		if packErrNight != nil && identity.IsOfficer && (identity.Role == "officer" || identity.Role == "admin") {
+			m.packNotice("Browse pack not uploaded: night file: " + packErrNight.Error() + " Night and raw uploads are kept.")
 		}
 		var packErr error
 		if meErr == nil && job != nil && ctx.Err() == nil {
