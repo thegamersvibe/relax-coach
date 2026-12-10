@@ -218,7 +218,10 @@ score jobs later).
 * The rules body goes through the app's hosted overlay from bytes
   (`cfg.LoadHostedFS` over the rules dir, never the app's cache folder); the
   baseline is served as `baseline-forever.json` over the rules dir and loaded
-  by the app's loader (`cfg.LoadFS`).
+  by the app's loader (`cfg.LoadFS`). The rules dir's own
+  `baseline-forever.json` is read only when the site sends no baseline (no
+  `score_config`, or none saved): a hosted baseline, accepted or refused,
+  replaces it unread, so a damaged local copy does not stop the run.
 * A rules document the loader refuses, or whose own revision is not the one
   the site named: the built-in rules score. A baseline the loader refuses, or
   whose own version is not the one named: role baselines only (a

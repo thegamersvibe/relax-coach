@@ -97,15 +97,18 @@ func (c *client) scoreRules(ctx context.Context, conf Config, st *state, s *Summ
 }
 
 func (c *client) readScoreConfig(ctx context.Context, conf Config, st *state) (*cfg.Config, ScoreConfig, error) {
-	builtIn, e := cfg.Load(conf.RulesDir)
-	if e != nil {
-		return nil, ScoreConfig{}, ErrConfig
-	}
 	dir := filepath.Join(st.dir, scoreConfigDir)
 	cachedRules := readConfigCache(dir, rulesCacheName, true)
 	cachedBaseline := readConfigCache(dir, baselineCacheName, false)
 	rules, baseline, e := c.fetchScoreConfig(ctx, cachedRules, cachedBaseline)
 	if e == errNoScoreConfig {
+		// The rules dir as it is, its own baseline-forever.json included, is
+		// loaded only when the site sends no config (here) or no baseline
+		// (applyScoreConfig); a hosted baseline replaces that file unread.
+		builtIn, e := cfg.Load(conf.RulesDir)
+		if e != nil {
+			return nil, ScoreConfig{}, ErrConfig
+		}
 		return builtIn, ScoreConfig{Rules: "built_in", Baseline: "rules_dir", Notes: []string{errNoScoreConfig.Error()}}, nil
 	}
 	if e != nil {
