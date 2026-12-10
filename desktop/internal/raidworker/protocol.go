@@ -38,6 +38,15 @@ var errFinishForbidden = errors.New("publication_forbidden")
 // answered 409 and finish not_found. The app's version of the night stays; it
 // is terminal, reported in retired and never counted merged (merge.go).
 var errAppVersionKept = errors.New("app_version_kept")
+
+// errWorkerVersionKept settles a publication whose rebuilt night bytes equal a
+// complete verified baseline that is this worker token's own row: start
+// answered 409 and finish complete, which the site answers only for this
+// token's row. Same token and same raw bytes, so the 409 means another
+// manifest: an earlier publication by another worker binary or format. That
+// version stays; it is terminal, reported in retired and never counted merged
+// (merge.go, worker.go). Rescoring it is the score-job path's work.
+var errWorkerVersionKept = errors.New("worker_version_kept")
 var ErrChanged = errors.New("sources_changed")
 var ErrMismatch = errors.New("raw_hash_mismatch")
 var ErrBudget = errors.New("budget_exhausted")
