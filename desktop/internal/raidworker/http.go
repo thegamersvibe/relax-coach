@@ -64,6 +64,12 @@ func (c *client) call(ctx context.Context, path string, body any, out any) error
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		code, ok := errorCode(b)
 		if !ok {
+			// Strict refusal applies to 2xx/4xx replies only: a 5xx or 429
+			// is a retry whatever its body says (a proxy or an overloaded
+			// site), never a protocol fault.
+			if resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests {
+				return ErrRetry
+			}
 			return ErrProtocol
 		}
 		switch code {

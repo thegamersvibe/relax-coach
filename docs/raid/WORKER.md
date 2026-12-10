@@ -107,8 +107,10 @@ A reply that decides any of this must be unambiguous. A site error reply that
 is a JSON object must have unique keys and a string `error`, and finish's
 `complete` reply is read with unique, exactly named keys. Anything else
 (duplicate or case-folded keys, `"error": 5`, `"error": null`) is
-`site_protocol_invalid`, never `complete` or `not_found`. A body that is not a
-JSON object (a proxy's error page) names no error and keeps its status class.
+`site_protocol_invalid`, never `complete` or `not_found`. This strict refusal
+applies to 2xx and 4xx replies only: a 5xx or 429 is `retry_required` whatever
+its body says. A body that is not a JSON object (a proxy's error page) names no
+error and keeps its status class.
 
 ## Browse pack
 
