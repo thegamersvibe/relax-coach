@@ -29,10 +29,6 @@ func TestEarlierClockNeverContinuesRun(t *testing.T) {
 		{"zone-line-earlier-than-header", func(s []model.Event) []model.Event {
 			return append([]model.Event{headerAt(last+100, headerRaw), raidZone(1001)}, s...)
 		}, 3000, 2},
-		{"held-line-earlier-than-header", func(s []model.Event) []model.Event {
-			quiet := modeltest.At(1000).Src(alia).Dst(alia).Build()
-			return append([]model.Event{headerAt(last+100, headerRaw), quiet, raidZone(last + 101)}, s...)
-		}, last + 2000, 2},
 		// An encounter-only return after an open-world exit.
 		{"encounter-earlier-than-exit", func(s []model.Event) []model.Event {
 			return append([]model.Event{outdoorZone(last+100, 1, 0)}, s...)
@@ -41,6 +37,13 @@ func TestEarlierClockNeverContinuesRun(t *testing.T) {
 		{"header-same-session", func(s []model.Event) []model.Event {
 			return append([]model.Event{headerAt(last+100, headerRaw), raidZone(last + 101)}, s...)
 		}, last + 2000, 1},
+		// A client can write lines it buffered before a /reload after the
+		// new header, with their earlier clock: they are held as before.
+		{"header-then-lines-stamped-before-it", func(s []model.Event) []model.Event {
+			h := last + 180000
+			early := []model.Event{modeltest.At(last + 1000).Src(alia).Dst(alia).Build(), modeltest.At(h - 3000).Src(bram).Dst(bram).Build()}
+			return append(append(append([]model.Event{headerAt(h, headerRaw)}, early...), raidZone(h)), s...)
+		}, last + 182000, 1},
 		{"header-next-day", func(s []model.Event) []model.Event {
 			return append([]model.Event{headerAt(3*day, headerRaw), raidZone(3*day + 1)}, s...)
 		}, 3*day + 2000, 2},
