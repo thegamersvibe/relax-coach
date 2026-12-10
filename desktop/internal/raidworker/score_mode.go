@@ -50,6 +50,10 @@ var (
 	errNightInvalid      = errors.New("night_invalid")
 	errScoreIdentity     = errors.New("night_identity")
 	errNoSources         = errors.New("no_sources")
+	// errRouteMissing is a 405 from a score route: the site lacks it.
+	errRouteMissing = errors.New("score_route_missing")
+	// errLeaseShort is a lease too short to use when it arrives.
+	errLeaseShort = errors.New("lease_too_short")
 )
 
 var (
@@ -69,9 +73,12 @@ type ScoreJob struct {
 	RulesRevision *int64    `json:"rulesRevision"`
 	Attempt       int       `json:"attempt"`
 	LeaseUntil    time.Time `json:"leaseUntil"`
-	// deadline is the earlier of leaseUntil and the lease length counted on
-	// the worker's own clock from the lease request (skew cannot extend it).
+	// deadline is the earlier of the lease length counted on the worker's
+	// own clock from the lease request and leaseUntil + scoreClockSkew.
 	deadline time.Time
+	// acted: score_publish accepted this lease (uploads may follow), so it
+	// can no longer be released.
+	acted bool
 }
 
 // ScoreJobResult is one job's line in the run summary: identities and codes.
@@ -93,6 +100,7 @@ type ScoreSummary struct {
 	KeptApp   int              `json:"kept_app_night"`
 	Shadowed  int              `json:"shadowed"`
 	LeaseLost int              `json:"lease_lost"`
+	Released  int              `json:"released"`
 	Jobs      []ScoreJobResult `json:"jobs,omitempty"`
 }
 
@@ -102,51 +110,95 @@ type scoreSource struct {
 	SourceSnapshot string   `json:"sourceSnapshot"`
 }
 
-// runScoreJobs leases up to slots score jobs and scores each in turn. It
-// returns only run-level errors (auth, local state, the run budget, a site
-// without the score queue); every job error is settled on the job or left to
-// its lease.
+// scoreJobMinBudget is the run budget a score job needs before it is leased:
+// four request timeouts, for the lease itself, score/source, one log part and
+// the settling call (score/result or score/finish). Every lease counts an
+// attempt on the site (0035:117-135), so with less left the worker leases
+// nothing rather than let a lease run out untouched.
+func scoreJobMinBudget(conf Config) time.Duration { return 4 * conf.RequestTimeout }
+
+// scoreClockSkew is how far the site's leaseUntil may run ahead of the lease
+// length the worker counts on its own clock: the deadline is the earlier of
+// (lease request time + leaseSeconds) on the worker's clock, which can only
+// be early, and leaseUntil + scoreClockSkew. A site clock up to this far
+// behind the worker's costs nothing; one further behind shortens the lease
+// the worker uses (it never lengthens it).
+const scoreClockSkew = 2 * time.Minute
+
+// scoreMaxSources is the site's cap on a night's sources (200 inputs and one
+// baseline, as the merge path).
+const scoreMaxSources = 201
+
+// scoreNow is the clock of the score step's budget check (a test seam).
+var scoreNow = time.Now
+
+// stopStep marks a run-level failure met inside a job (the run's score
+// config): the score step stops, and the job is not settled.
+type stopStep struct{ error }
+
+// runScoreJobs leases one score job at a time, up to slots, and only while
+// the run has scoreJobMinBudget left. It returns only run-level errors (auth,
+// local state, the run budget, a site without the score queue or score/night,
+// the run's score config); every job error is settled on the job, left to its
+// lease, or (a lease the worker has not acted on) released.
 func (c *client) runScoreJobs(ctx context.Context, conf Config, st *state, s *Summary, slots int) error {
 	if conf.ScoreMode != ScoreShadow && conf.ScoreMode != ScorePublish {
 		return nil
 	}
 	sum := &ScoreSummary{Mode: conf.ScoreMode}
 	s.Score = sum
-	if slots <= 0 {
-		return nil
-	}
-	var leased struct {
-		Jobs         []ScoreJob `json:"jobs"`
-		LeaseSeconds int        `json:"leaseSeconds"`
-	}
-	at := time.Now()
-	if e := c.scoreRequest(ctx, "jobs", map[string]any{"limit": min(slots, 10)}, &leased, maxControlReplyBytes); e != nil {
-		if e == errNotFound {
-			return ErrProtocol // no score queue on this site: a misconfigured mode
+	seen := map[string]bool{}
+	for ; slots > 0; slots-- {
+		if d, ok := ctx.Deadline(); ok && d.Sub(scoreNow()) < scoreJobMinBudget(conf) {
+			return nil // too little run left for a job: lease none
 		}
-		return e
-	}
-	if len(leased.Jobs) > min(slots, 10) || leased.LeaseSeconds < 1 {
-		return ErrProtocol
-	}
-	for i := range leased.Jobs {
-		j := &leased.Jobs[i]
-		if !jobIDShape.MatchString(j.JobID) || !validHash(j.NightID) || !validHash(j.RawHash) || j.Attempt < 1 || j.Attempt > 3 || j.LeaseUntil.IsZero() {
-			return ErrProtocol
+		j, e := c.leaseScoreJob(ctx)
+		if e != nil {
+			return e
 		}
-		j.deadline = at.Add(time.Duration(leased.LeaseSeconds) * time.Second)
-		if j.LeaseUntil.Before(j.deadline) {
-			j.deadline = j.LeaseUntil
+		if j == nil {
+			return nil // the queue is empty
 		}
-	}
-	sum.Leased = len(leased.Jobs)
-	for i := range leased.Jobs {
-		j := &leased.Jobs[i]
-		outcome, e := c.scoreJob(ctx, conf, st, s, j)
-		line := ScoreJobResult{JobID: j.JobID, NightID: j.NightID, Attempt: j.Attempt, Outcome: outcome}
+		sum.Leased++
+		if seen[j.JobID] {
+			// This run already handled the job (its lease was lost): hand
+			// the untouched lease back and stop rather than spend attempts.
+			if ok, re := c.release(ctx, j); re != nil {
+				return re
+			} else if ok {
+				sum.Released++
+			}
+			return nil
+		}
+		seen[j.JobID] = true
+		line := ScoreJobResult{JobID: j.JobID, NightID: j.NightID, Attempt: j.Attempt}
+		var outcome, note string
+		if time.Until(j.deadline) < scoreLeaseMargin {
+			// The lease is already too short to use (or the site clock is
+			// far behind): no call is made on it; hand it back.
+			e = errLeaseShort
+		} else {
+			outcome, note, e = c.scoreJob(ctx, conf, st, s, j)
+		}
+		line.Outcome, line.Code = outcome, note
 		if outcome == "shadow" {
 			sum.Shadowed++
 		}
+		// release hands back a lease the worker did not act on; the job is
+		// not settled. A site without score_release leaves it to expire.
+		release := func() error {
+			line.Outcome = "left"
+			ok, re := c.release(ctx, j)
+			if re == ErrAuth {
+				return re
+			}
+			if ok {
+				line.Outcome = "released"
+				sum.Released++
+			}
+			return nil
+		}
+		var stop stopStep
 		switch {
 		case e == nil:
 			sum.Done++
@@ -162,12 +214,44 @@ func (c *client) runScoreJobs(ctx context.Context, conf Config, st *state, s *Su
 			sum.LeaseLost++
 			line.Outcome = "lease_lost"
 		case ctx.Err() != nil || e == ErrBudget:
-			line.Outcome = "budget"
+			line.Code = ErrBudget.Error()
+			if !j.acted {
+				if re := release(); re != nil {
+					return re
+				}
+			} else {
+				line.Outcome = "budget"
+			}
 			sum.Jobs = append(sum.Jobs, line)
 			return ErrBudget
-		case e == errNotFound || e == errSuperseded || e == ErrRetry || e == ErrTransfer:
-			// Gone, settled by the site, or transient: the lease runs out and
-			// 0035 queues the job again.
+		case errors.As(e, &stop), e == errPublishDisabled && !j.acted, e == errStoredUnavailable, e == errRouteMissing, e == errLeaseShort:
+			// Run-level: the next job would meet the same. Stop the score
+			// step and hand the lease back unsettled.
+			cause := e
+			if errors.As(e, &stop) {
+				cause = stop.error
+			}
+			line.Code = scoreCode(cause)
+			if e == errLeaseShort {
+				line.Code = e.Error()
+			}
+			if re := release(); re != nil {
+				return re
+			}
+			sum.Jobs = append(sum.Jobs, line)
+			switch e {
+			case errPublishDisabled:
+				return nil // the site's switch is off: not a worker failure
+			case errStoredUnavailable, errRouteMissing:
+				return ErrProtocol // shadow/publish before S-C.1/S-C is live
+			case errLeaseShort:
+				return ErrRetry
+			}
+			return cause
+		case e == errNotFound || e == errSuperseded || e == ErrRetry || e == ErrTransfer || e == errPublishDisabled:
+			// Gone, settled by the site, transient, or (publish_disabled at
+			// finish, after uploads) acted on: the lease runs out and 0035
+			// queues the job again.
 			line.Outcome, line.Code = "left", scoreCode(e)
 		default:
 			line.Outcome, line.Code = "failed", scoreCode(e)
@@ -185,10 +269,65 @@ func (c *client) runScoreJobs(ctx context.Context, conf Config, st *state, s *Su
 		}
 		sum.Jobs = append(sum.Jobs, line)
 		if e == errPublishDisabled {
-			break // the switch is off: process no more, the rest keep their leases
+			return nil // at finish: lease no more jobs this run
 		}
 	}
 	return nil
+}
+
+// leaseScoreJob leases one job (score/jobs limit 1), or nil when none is
+// queued. The deadline is computed on the worker's clock (see scoreClockSkew).
+func (c *client) leaseScoreJob(ctx context.Context) (*ScoreJob, error) {
+	var leased struct {
+		Jobs         []ScoreJob `json:"jobs"`
+		LeaseSeconds int        `json:"leaseSeconds"`
+	}
+	at := time.Now()
+	if e := c.scoreRequest(ctx, "jobs", map[string]any{"limit": 1}, &leased, maxControlReplyBytes); e != nil {
+		if e == errNotFound || e == errRouteMissing {
+			return nil, ErrProtocol // no score queue on this site: a misconfigured mode
+		}
+		return nil, e
+	}
+	if len(leased.Jobs) > 1 || leased.LeaseSeconds < 1 {
+		return nil, ErrProtocol
+	}
+	if len(leased.Jobs) == 0 {
+		return nil, nil
+	}
+	j := &leased.Jobs[0]
+	if !jobIDShape.MatchString(j.JobID) || !validHash(j.NightID) || !validHash(j.RawHash) || j.Attempt < 1 || j.Attempt > 3 || j.LeaseUntil.IsZero() {
+		return nil, ErrProtocol
+	}
+	j.deadline = at.Add(time.Duration(leased.LeaseSeconds) * time.Second)
+	if site := j.LeaseUntil.Add(scoreClockSkew); site.Before(j.deadline) {
+		j.deadline = site
+	}
+	return j, nil
+}
+
+// release is score_release (amended S-C.2): it hands back a lease the worker
+// has not acted on (no score_publish accepted), so the job is queued again
+// without spending the attempt. The lease is dropped locally first, so no
+// later call can use it. lease_lost means already released or expired. A
+// site without the route (404, 405, 400 invalid_action) or a transient
+// failure leaves the lease to expire: harmless. It runs even when the run
+// budget is spent, bounded by one request timeout.
+func (c *client) release(ctx context.Context, j *ScoreJob) (bool, error) {
+	j.deadline = time.Time{}
+	var r struct {
+		JobID  string `json:"jobId"`
+		Status string `json:"status"`
+	}
+	switch e := c.scoreRequest(context.WithoutCancel(ctx), "release", map[string]any{"jobId": j.JobID, "attempt": j.Attempt}, &r, maxControlReplyBytes); e {
+	case nil:
+		return r.JobID == j.JobID && r.Status == "released", nil
+	case errLeaseLost:
+		return true, nil
+	case ErrAuth:
+		return false, e
+	}
+	return false, nil
 }
 
 // scoreCode is the fixed failure code of a job error.
@@ -222,24 +361,24 @@ func (c *client) settle(ctx context.Context, j *ScoreJob, outcome, code string) 
 	return nil
 }
 
-// scoreJob scores one leased job. The outcome is "shadow" (also with the
-// shadow's failure code), "published" or "kept_app_night".
-func (c *client) scoreJob(ctx context.Context, conf Config, st *state, s *Summary, j *ScoreJob) (string, error) {
-	src, e := c.scoreSources(ctx, j)
-	if e != nil {
-		return "", e
-	}
+// scoreJob scores one leased job. The outcome is "shadow", "published" or
+// "kept_app_night"; note is a code kept on a done job (no_published_night).
+func (c *client) scoreJob(ctx context.Context, conf Config, st *state, s *Summary, j *ScoreJob) (string, string, error) {
+	// The run's score config first: its failure is the run's, not the job's.
 	rules, e := c.scoreRules(ctx, conf, st, s)
 	if e != nil {
-		return "", e
+		if e == ErrAuth || e == ErrLocal || e == ErrBudget || ctx.Err() != nil {
+			return "", "", e
+		}
+		return "", "", stopStep{e}
 	}
-	prep, e := c.scorePrep(ctx, j, src)
+	src, e := c.scoreSources(ctx, j)
 	if e != nil {
-		return "", e
+		return "", "", e
 	}
 	work, e := os.MkdirTemp(st.dir, "work-")
 	if e != nil {
-		return "", ErrLocal
+		return "", "", ErrLocal
 	}
 	defer removeWork(work)
 	refresh := func() (originals, error) {
@@ -255,26 +394,32 @@ func (c *client) scoreJob(ctx context.Context, conf Config, st *state, s *Summar
 	// One source is its own night; two or more compose exactly as a merge.
 	b, e := c.buildNight(ctx, conf, *rules, work, j.NightID, originals{Sources: src.Sources}, refresh, 1, s, nil)
 	if e != nil {
-		return "", e
+		return "", "", e
 	}
 	if b.mismatch {
-		return "", ErrMismatch
+		return "", "", ErrMismatch
 	}
 	if b.best.NightID != j.NightID {
-		return "", errScoreIdentity
+		return "", "", errScoreIdentity
+	}
+	prep, e := c.scorePrep(ctx, b.chosen.Manifest.RawHash, src)
+	if e != nil {
+		return "", "", e
 	}
 	pack, night, e := pipelineBuild(ctx, conf, *rules, work, b.output, b.best, prep)
 	if e != nil {
-		return "", e
+		return "", "", e
 	}
 	if conf.ScoreMode == ScoreShadow {
-		return "shadow", c.shadowJob(ctx, st, j, src, prep != nil, pack, night)
+		note, e := c.shadowJob(ctx, st, j, src, prep != nil, pack, night)
+		return "shadow", note, e
 	}
-	return c.publishJob(ctx, work, j, src, s.ScoreConfig, pack, night)
+	outcome, e := c.publishJob(ctx, work, j, src, s.ScoreConfig, pack, night)
+	return outcome, "", e
 }
 
 // scoreSources is score/source for the lease, checked: the same job and
-// attempt, 1..10 sources, each with its partCount log parts (site main issues
+// attempt, 1..scoreMaxSources sources, each with its partCount log parts (site main issues
 // every raw object; the prep branch slices to partCount).
 func (c *client) scoreSources(ctx context.Context, j *ScoreJob) (scoreSource, error) {
 	var src scoreSource
@@ -287,7 +432,7 @@ func (c *client) scoreSources(ctx context.Context, j *ScoreJob) (scoreSource, er
 	if len(src.Sources) == 0 {
 		return src, errNoSources
 	}
-	if len(src.Sources) > 10 {
+	if len(src.Sources) > scoreMaxSources {
 		return src, ErrSourceLimit
 	}
 	for i := range src.Sources {
@@ -300,13 +445,24 @@ func (c *client) scoreSources(ctx context.Context, j *ScoreJob) (scoreSource, er
 	return src, nil
 }
 
-// scorePrep is the job's reference raw's prep excerpt, or nil when that
-// upload carried none. Its bytes must match the manifest's descriptor.
-func (c *client) scorePrep(ctx context.Context, j *ScoreJob, src scoreSource) ([]byte, error) {
+// scorePrep is the night's prep excerpt (plan S-A merged-night rule): the
+// composition's reference input's (reference, its raw hash), else the first
+// input by raw hash that carries one, else nil. Its bytes must match the
+// manifest's descriptor.
+func (c *client) scorePrep(ctx context.Context, reference string, src scoreSource) ([]byte, error) {
+	with := []Source{}
 	for _, s := range src.Sources {
-		if s.Manifest.RawHash != j.RawHash || s.Prep == nil {
-			continue
+		if s.Prep != nil {
+			with = append(with, s)
 		}
+	}
+	sort.SliceStable(with, func(a, b int) bool {
+		if ra, rb := with[a].Manifest.RawHash == reference, with[b].Manifest.RawHash == reference; ra != rb {
+			return ra
+		}
+		return with[a].Manifest.RawHash < with[b].Manifest.RawHash
+	})
+	for _, s := range with {
 		want := s.Manifest.Prep
 		if want == nil || s.Prep.Object != want.Object || want.Bytes < 1 || want.Bytes > prepMaxBytes || want.RawBytes < 1 || want.RawBytes > prepMaxBytes {
 			return nil, ErrIntegrity
@@ -338,21 +494,23 @@ func (c *client) scorePrep(ctx context.Context, j *ScoreJob, src scoreSource) ([
 }
 
 // shadowJob keeps the night, its pack and the field diff against the stored
-// night under <state>/shadow/<nightId>/ and settles the job. It never calls a
-// publishing route.
-func (c *client) shadowJob(ctx context.Context, st *state, j *ScoreJob, src scoreSource, withPrep bool, pack Pack, night []byte) error {
+// night under <state>/shadow/<nightId>/ and settles the job done (with the
+// note no_published_night when the site has no stored night). It never calls
+// a publishing route. A site without score/night (404/405, S-C.1 not live)
+// answers errStoredUnavailable, which stops the score step unsettled.
+func (c *client) shadowJob(ctx context.Context, st *state, j *ScoreJob, src scoreSource, withPrep bool, pack Pack, night []byte) (string, error) {
 	dir := filepath.Join(st.dir, "shadow", j.NightID)
 	if os.RemoveAll(dir) != nil || os.MkdirAll(filepath.Join(dir, "pack"), 0700) != nil {
-		return ErrLocal
+		return "", ErrLocal
 	}
 	manifest, e := json.Marshal(pack.Manifest)
 	if e != nil || os.WriteFile(filepath.Join(dir, "night.json.gz"), gzipBytes(night), 0600) != nil || os.WriteFile(filepath.Join(dir, "pack", "manifest.json"), manifest, 0600) != nil {
-		return ErrLocal
+		return "", ErrLocal
 	}
 	for _, f := range pack.Files {
 		b, e := os.ReadFile(f)
 		if e != nil || os.WriteFile(filepath.Join(dir, "pack", filepath.Base(f)), b, 0600) != nil {
-			return ErrLocal
+			return "", ErrLocal
 		}
 	}
 	report := shadowDiff{JobID: j.JobID, Attempt: j.Attempt, NightID: j.NightID, Engine: Version, Sources: len(src.Sources), Prep: withPrep, BuiltContentHash: pack.Manifest.Revision, Paths: []diffPath{}}
@@ -363,34 +521,36 @@ func (c *client) shadowJob(ctx context.Context, st *state, j *ScoreJob, src scor
 			File        json.RawMessage `json:"file"`
 		} `json:"night"`
 	}
+	var note string
 	cause := c.scoreCall(ctx, j, "night", map[string]any{"jobId": j.JobID, "attempt": j.Attempt}, &stored, scoreNightMaxBytes)
 	switch {
-	case cause == errNotFound:
-		report.Stored, cause = "unavailable", errStoredUnavailable // no S-C.1 route
+	case cause == errNotFound || cause == errRouteMissing:
+		return "", errStoredUnavailable // no S-C.1 route: run-level
 	case cause == errNightTooLarge:
 		report.Stored = "too_large"
 	case cause != nil:
-		return cause
+		return "", cause
 	case stored.Night == nil:
-		report.Stored, cause = "none", errNoPublishedNight
+		// Nothing stored to compare (plan A3): the shadow is still done.
+		report.Stored, note = "none", errNoPublishedNight.Error()
 	default:
 		report.Stored, report.StoredScoredBy = "present", stored.Night.ScoredBy
 		if !validHash(stored.Night.ContentHash) || (report.StoredScoredBy != "app" && report.StoredScoredBy != "server") {
-			return ErrProtocol
+			return "", ErrProtocol
 		}
 		report.StoredContentHash = stored.Night.ContentHash
 		if e := report.compare(night, stored.Night.File); e != nil {
-			return e
+			return "", e
 		}
 	}
 	b, e := json.MarshalIndent(report, "", "  ")
 	if e != nil || os.WriteFile(filepath.Join(dir, "diff.json"), append(b, '\n'), 0600) != nil {
-		return ErrLocal
+		return "", ErrLocal
 	}
 	if cause != nil {
-		return cause
+		return "", cause
 	}
-	return c.settle(ctx, j, "done", "")
+	return note, c.settle(ctx, j, "done", "")
 }
 
 // shadowDiff is diff.json: counts and field paths only. No value and no name
@@ -550,6 +710,7 @@ func (c *client) publishJob(ctx context.Context, work string, j *ScoreJob, src s
 	if e := c.scoreCall(ctx, j, "publish", body, &r, maxControlReplyBytes); e != nil {
 		return "", e
 	}
+	j.acted = true // capabilities issued: never released from here on
 	objects := []Object{pack.Manifest.Browse}
 	for _, f := range pack.Manifest.Fights {
 		objects = append(objects, f.Object)
@@ -655,6 +816,8 @@ func (c *client) scoreRequest(ctx context.Context, route string, body, out any, 
 		return ErrAuth
 	case 404:
 		return errNotFound
+	case 405:
+		return errRouteMissing
 	case 409:
 		switch v.Error {
 		case "lease_lost", "stale_attempt":
@@ -671,6 +834,8 @@ func (c *client) scoreRequest(ctx context.Context, route string, body, out any, 
 			return errSuperseded
 		case "no_sources":
 			return errNoSources
+		case "source_limit":
+			return ErrSourceLimit
 		case "sources_unverified", "not_ready":
 			return ErrRetry
 		}

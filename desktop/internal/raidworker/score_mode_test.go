@@ -43,6 +43,23 @@ type fakeScore struct {
 	publishes   [][]byte
 	published   []byte // the night file a successful finish stored
 	keptApp     bool
+	// limits records every score/jobs limit the worker sent.
+	limits []int
+	// siteSkew is the site clock's offset from the worker's.
+	siteSkew time.Duration
+	// releaseSupported serves score_release (amended S-C.2); false answers
+	// 404, a site without it.
+	releaseSupported bool
+	releases         int
+	// nightStatus, when set, answers score/night with that status (404/405:
+	// no S-C.1 route).
+	nightStatus int
+	// sourceLimit answers score/source 409 source_limit.
+	sourceLimit bool
+	// preps are prep excerpts issued per source index (prep is source 0's).
+	preps map[int][]byte
+	// onResult runs after each score/result.
+	onResult func()
 }
 
 type fakeScoreJob struct {
@@ -89,7 +106,7 @@ func (f *fakeSite) serveScore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	allowed := map[string][]string{
-		"jobs": {"limit"}, "source": {"jobId", "attempt"}, "night": {"jobId", "attempt"}, "finish": {"jobId", "attempt"},
+		"jobs": {"limit"}, "source": {"jobId", "attempt"}, "night": {"jobId", "attempt"}, "finish": {"jobId", "attempt"}, "release": {"jobId", "attempt"},
 		"result":  {"jobId", "attempt", "outcome", "error"},
 		"publish": {"jobId", "attempt", "sourceSnapshot", "night", "pack", "scored"},
 	}[route]
@@ -103,10 +120,15 @@ func (f *fakeSite) serveScore(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	now := time.Now()
+	now := time.Now().Add(z.siteSkew)
+	if route == "release" && !z.releaseSupported {
+		scoreError(w, 404, "not_found")
+		return
+	}
 	if route == "jobs" {
 		var limit int
 		_ = json.Unmarshal(body["limit"], &limit)
+		z.limits = append(z.limits, limit)
 		if limit < 1 || limit > 10 {
 			scoreError(w, 400, "invalid_control")
 			return
@@ -126,7 +148,7 @@ func (f *fakeSite) serveScore(w http.ResponseWriter, r *http.Request) {
 				out = append(out, map[string]any{"jobId": j.id, "nightId": j.night, "rawHash": j.raw, "reason": "upload", "rulesRevision": nil, "attempt": j.attempts, "leaseUntil": j.leaseUntil.Format(time.RFC3339Nano)})
 			}
 		}
-		json.NewEncoder(w).Encode(map[string]any{"jobs": out, "leaseSeconds": 900})
+		json.NewEncoder(w).Encode(map[string]any{"jobs": out, "leaseSeconds": int(z.leaseFor / time.Second)})
 		return
 	}
 	var id string
@@ -150,26 +172,44 @@ func (f *fakeSite) serveScore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch route {
+	case "release":
+		// Back to queued, the attempt this lease counted handed back.
+		j.status, j.attempts, j.leaseUntil = "queued", j.attempts-1, time.Time{}
+		z.releases++
+		json.NewEncoder(w).Encode(map[string]any{"jobId": j.id, "status": "released"})
 	case "source":
+		if z.sourceLimit {
+			scoreError(w, 409, "source_limit")
+			return
+		}
 		sources := []map[string]any{}
 		for i, s := range f.sources {
 			src := map[string]any{"manifest": s.Manifest, "parts": s.Parts, "role": s.Role, "coverage": s.Coverage}
+			prep := z.preps[i]
 			if i == 0 && z.prep != nil {
-				gz := zip(z.prep)
-				f.blobs["/prep/0"] = gz
+				prep = z.prep
+			}
+			if prep != nil {
+				gz := zip(prep)
+				blob := fmt.Sprintf("/prep/%d", i)
+				f.blobs[blob] = gz
 				object := Object{SHA256: sum(gz), Bytes: int64(len(gz))}
 				if z.badPrep {
 					object.SHA256 = sum([]byte("other"))
 				}
 				m := s.Manifest
-				m.Prep = &PrepObject{Object: object, RawBytes: int64(len(z.prep))}
+				m.Prep = &PrepObject{Object: object, RawBytes: int64(len(prep))}
 				src["manifest"] = m
-				src["prep"] = Download{Object: object, Path: "raw/prep", SignedURL: f.server.URL + "/prep/0"}
+				src["prep"] = Download{Object: object, Path: "raw/prep", SignedURL: f.server.URL + blob}
 			}
 			sources = append(sources, src)
 		}
 		json.NewEncoder(w).Encode(map[string]any{"job": map[string]any{"jobId": j.id, "nightId": j.night, "rawHash": j.raw, "reason": "upload", "rulesRevision": nil, "attempt": j.attempts, "leaseUntil": j.leaseUntil.Format(time.RFC3339Nano)}, "sources": sources, "sourceSnapshot": sum([]byte("snapshot")), "expiresIn": 60})
 	case "night":
+		if z.nightStatus != 0 {
+			w.WriteHeader(z.nightStatus)
+			return
+		}
 		if z.stored == nil {
 			json.NewEncoder(w).Encode(map[string]any{"night": nil})
 			return
@@ -265,6 +305,9 @@ func (f *fakeSite) serveScore(w http.ResponseWriter, r *http.Request) {
 			j.status, j.lastError = "queued", code // keeps lease_until (0035:202-203)
 		}
 		json.NewEncoder(w).Encode(map[string]any{"jobId": j.id, "status": j.status, "attempts": j.attempts})
+		if z.onResult != nil {
+			z.onResult()
+		}
 	}
 }
 
@@ -451,15 +494,21 @@ func TestScoreShadowWritesNameFreeDiffAndNeverPublishes(t *testing.T) {
 	}
 }
 
-func TestScoreShadowWithoutStoredNightFailsNoPublishedNight(t *testing.T) {
+// No stored night to compare is still a done shadow (plan A3), noted
+// no_published_night in the summary; never a failed job.
+func TestScoreShadowWithoutStoredNightSettlesDone(t *testing.T) {
 	f := newFakeSite(t, syntheticLog(t, true, false))
 	z := withScore(f, 1)
 	c := scoreConfig(t, f, ScoreShadow)
-	if _, e := Run(context.Background(), c, io.Discard); e != nil {
+	s, e := Run(context.Background(), c, io.Discard)
+	if e != nil {
 		t.Fatal(e)
 	}
-	if len(z.results) != 1 || z.results[0]["outcome"] != "failed" || z.results[0]["error"] != "no_published_night" || z.calls["publish"] != 0 {
+	if len(z.results) != 1 || z.results[0]["outcome"] != "done" || z.jobs[0].status != "done" || z.calls["publish"] != 0 {
 		t.Fatalf("results: %v calls: %v", z.results, z.calls)
+	}
+	if s.Score.Done != 1 || s.Score.Failed != 0 || len(s.Score.Jobs) != 1 || s.Score.Jobs[0].Code != "no_published_night" {
+		t.Fatalf("summary: %+v", s.Score)
 	}
 	if d, raw := readShadow(t, c, f.night); d["stored"] != "none" {
 		t.Fatalf("diff: %s", raw)
@@ -499,20 +548,30 @@ func TestScorePublishPublishesThroughFinish(t *testing.T) {
 	}
 }
 
-func TestScorePublishDisabledSettlesFailed(t *testing.T) {
-	f := newFakeSite(t, syntheticLog(t, true, false))
-	z := withScore(f, 2)
-	s, e := Run(context.Background(), scoreConfig(t, f, ScorePublish), io.Discard)
-	if e != nil {
-		t.Fatal("publish_disabled is not an auth failure:", e)
-	}
-	if f.puts != 0 || z.calls["finish"] != 0 || len(z.results) != 1 || z.results[0]["error"] != "publish_disabled" {
-		t.Fatalf("disabled: puts=%d calls=%v results=%v", f.puts, z.calls, z.results)
-	}
-	// The second job of the same lease batch is not processed: it keeps its
-	// lease, which runs out and queues it again.
-	if s.Score.Failed != 1 || z.calls["publish"] != 1 || len(s.Score.Jobs) != 1 {
-		t.Fatalf("summary: %+v calls %v", s.Score, z.calls)
+// publish_disabled stops the score step for the run: the job is not settled
+// and its lease is handed back (score_release) without spending the attempt;
+// no other job is leased. A site without release leaves the lease to expire.
+func TestScorePublishDisabledReleasesNotSettled(t *testing.T) {
+	for _, release := range []bool{true, false} {
+		f := newFakeSite(t, syntheticLog(t, true, false))
+		z := withScore(f, 2)
+		z.releaseSupported = release
+		s, e := Run(context.Background(), scoreConfig(t, f, ScorePublish), io.Discard)
+		if e != nil {
+			t.Fatal("publish_disabled is not an auth failure:", e)
+		}
+		if f.puts != 0 || z.calls["finish"] != 0 || len(z.results) != 0 || s.Score.Failed != 0 {
+			t.Fatalf("disabled: puts=%d calls=%v results=%v", f.puts, z.calls, z.results)
+		}
+		if z.calls["jobs"] != 1 || z.calls["publish"] != 1 || len(s.Score.Jobs) != 1 || s.Score.Jobs[0].Code != "publish_disabled" || z.jobs[1].attempts != 0 {
+			t.Fatalf("summary: %+v calls %v", s.Score, z.calls)
+		}
+		if release && (z.releases != 1 || z.jobs[0].attempts != 0 || z.jobs[0].status != "queued" || s.Score.Released != 1) {
+			t.Fatalf("not released: %+v %+v", *z.jobs[0], s.Score)
+		}
+		if !release && (z.jobs[0].status != "running" || s.Score.Jobs[0].Outcome != "left") {
+			t.Fatalf("without release: %+v %+v", *z.jobs[0], s.Score)
+		}
 	}
 }
 
@@ -544,11 +603,11 @@ func TestScoreLeaseLostPublishesNothing(t *testing.T) {
 	// A lease the worker already sees expired is not used for any call.
 	f := newFakeSite(t, full)
 	z := withScore(f, 1)
-	z.publishEnabled, z.leaseFor = true, time.Second
-	if _, e := Run(context.Background(), scoreConfig(t, f, ScorePublish), io.Discard); e != nil {
+	z.publishEnabled, z.leaseFor, z.releaseSupported = true, time.Second, true
+	if _, e := Run(context.Background(), scoreConfig(t, f, ScorePublish), io.Discard); e != ErrRetry {
 		t.Fatal(e)
 	}
-	if z.calls["publish"] != 0 || f.puts != 0 || len(z.results) != 0 {
+	if z.calls["source"] != 0 || z.calls["publish"] != 0 || f.puts != 0 || len(z.results) != 0 || z.calls["release"] != 1 {
 		t.Fatalf("used an expiring lease: %v", z.calls)
 	}
 }
