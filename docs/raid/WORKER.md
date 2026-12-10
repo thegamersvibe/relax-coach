@@ -97,9 +97,16 @@ conflicts remain failures. None of this rewrites existing provenance.
 `not_found` (the site holds no worker row for the hash) with a matching
 original of role `input` means that original is an uploader's own log, in
 practice the app's upload of the night, and the site keeps it. With any other
-matching role (a `baseline`, the worker's earlier merged output) `not_found`
-is no app version: like `parts_pending`, the entry stays pending and the night
-fails with `upload_conflict`. The app's version of the
+matching role (a `baseline`, the worker's earlier merged output, possibly
+written by another worker token before a rotation) the worker does not ask
+`finish` at all: it is no app version, and its row may be another token's.
+Like `parts_pending`, the entry stays pending and the night fails with
+`upload_conflict` under backoff. A 403 from `finish` (the site keeps that row
+for another worker token) concerns that publication only and never stops the
+run: on this path the night is `upload_conflict`; on a pending entry's
+reconciliation the entry retires as `publication_forbidden` and the night comes
+back through `waiting`. Every other 401/403 is still `worker_auth_refused` and
+stops the run. The app's version of the
 night stays: the worker retires the journal entry in that same run with the
 terminal reason `app_version_kept`. It is reported in the run summary's
 `retired` (hash and reason), removed from `pending.json` before the run ends,

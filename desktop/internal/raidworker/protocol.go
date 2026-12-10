@@ -27,6 +27,12 @@ var errNotFound = errors.New("publication_not_found")
 var errPartsPending = errors.New("publication_parts_pending")
 var errUploadConflict = errors.New("upload_conflict")
 
+// errFinishForbidden is a 403 from upload finish: the site keeps that row for
+// another worker token (for example one written before a token rotation). It
+// concerns that one publication, never the run's credentials, so it does not
+// stop the run the way worker_auth_refused does.
+var errFinishForbidden = errors.New("publication_forbidden")
+
 // errAppVersionKept settles a publication whose rebuilt night bytes equal a
 // complete verified original that has no worker row (an app upload): start
 // answered 409 and finish not_found. The app's version of the night stays; it

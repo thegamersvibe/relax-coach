@@ -51,6 +51,9 @@ func (c *client) call(ctx context.Context, path string, body any, out any) error
 		return ErrTransfer
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == 403 && isFinish(path, body) {
+		return errFinishForbidden
+	}
 	if resp.StatusCode == 401 || resp.StatusCode == 403 {
 		return ErrAuth
 	}
@@ -166,4 +169,11 @@ func foldedReplyKey(fields map[string]json.RawMessage) bool {
 		}
 	}
 	return false
+}
+
+// isFinish reports an upload finish control call, the one call whose 403
+// names a row owned by another worker token rather than refused credentials.
+func isFinish(path string, body any) bool {
+	m, ok := body.(map[string]any)
+	return ok && path == "upload" && m["action"] == "finish"
 }

@@ -355,8 +355,16 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 						// original (a baseline, the worker's earlier merged
 						// output) is no app version: it stays pending like
 						// parts_pending.
+						// Only an input can be the app's version, and only our
+						// own row can prove publication. A baseline is a worker's
+						// merged output, possibly another token's (before a
+						// rotation), whose finish the site forbids: never ask,
+						// keep the night pending under backoff.
+						if source.Role != appInputRole {
+							return errUploadConflict
+						}
 						fe := c.finish(ctx, manifest.RawHash)
-						if fe == errNotFound && source.Role == appInputRole {
+						if fe == errNotFound {
 							delete(st.pending, manifest.RawHash)
 							if err := st.save(); err != nil {
 								return err
@@ -367,7 +375,7 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 							s.Retired = append(s.Retired, RetiredPublication{manifest.RawHash, errAppVersionKept.Error()})
 							return errAppVersionKept
 						}
-						if fe == errPartsPending || fe == errNotFound {
+						if fe == errPartsPending || fe == errFinishForbidden {
 							return errUploadConflict
 						} else if fe != nil {
 							return fe
