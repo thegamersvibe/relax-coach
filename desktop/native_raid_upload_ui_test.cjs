@@ -93,3 +93,54 @@ test('off save failure restores the last backend preference',async t=>{
  $('raid-upload-enabled').checked=false;$('raid-upload-enabled').dispatchEvent(new dom.window.Event('change'));
  await settle();assert.equal($('raid-upload-enabled').checked,true);assert.match($('raid-upload-status').textContent,/Could not save/);
 });
+
+// A combat log that was never scored has no night file. The Settings upload
+// action must not end on a filename rule or a status line the next poll erases.
+const raidShell=readFileSync(process.env.NATIVE_HTML_OUT+'.raid-shell','utf8');
+const officerReport=()=>({HTML:'<p>Coach</p>',Game:'C:\\WoW',Account:'A#1',Accounts:[{ID:'A#1'}],HasRaids:true,RaidHTML:raidShell,Seq:1});
+const unscoredLog='C:\\Logs\\WoWCombatLog-synthetic.txt';
+// The action's own result line; a failure names what the user saw instead.
+const result=$=>{const e=$('raid-upload-result');return e&&!e.hidden?e.textContent:''};
+const saw=$=>'user saw: '+JSON.stringify($('raid-upload-status').textContent);
+test('an unscored combat log is scored through the Raids open route, which queues it',async t=>{
+ const scored=[];let state=status();
+ const scoredPage=raidShell.replace('Open a combat log','Synthetic scored night. Open a combat log');
+ const {$,calls}=await setup(t,{reportRefresh:officerReport,raidPage:()=>raidShell,guildUploadStatus:()=>state,guildUploadNotice:()=>'',
+  queueRaidUpload:()=>assert.fail('no night file to queue'),
+  raidOpen:path=>{scored.push(path);state={...status(),Pending:1,Message:'Waiting for the combat log to be quiet for five minutes.',Seq:5};return scoredPage}});
+ assert.ok($('nav-raids'),'fixture account has the Raids tab');
+ $('raw-upload-path').value=unscoredLog;$('night-upload-path').value='';
+ $('raid-upload-queue').click();await settle();await settle();
+ assert.deepEqual(scored,[unscoredLog],'the log is scored by the same route as Raids → Open path; '+saw($));
+ assert.equal(calls.filter(c=>c.method==='queueRaidUpload').length,0);
+ assert.equal($('raids-view').hidden,false,'the scored night is shown');
+ assert.match($('raids-view').textContent,/Synthetic scored night/);
+ assert.match($('raid-upload-status').textContent,/quiet for five minutes/,'queue status is read after scoring');
+ assert.match(result($),/scored/i,saw($));
+ assert.equal($('raid-upload-queue').disabled,false,'action is released');
+});
+test('without the Raids tab an unscored log gets the score-first message, kept across status polls',async t=>{
+ const {$,calls,timers}=await setup(t,{guildUploadStatus:status,guildUploadNotice:()=>'',queueRaidUpload:()=>assert.fail('queued without a night file'),raidOpen:()=>assert.fail('scored without the Raids tab')});
+ assert.equal($('nav-raids'),null);
+ $('raw-upload-path').value=unscoredLog;$('night-upload-path').value='';
+ $('raid-upload-queue').click();await settle();
+ timers.forEach(fn=>fn());await settle();
+ assert.match(result($),/This combat log hasn't been scored yet\. Score it first, then upload\./,saw($));
+ assert.match(result($),/Raids tab/);
+ assert.equal(calls.filter(c=>c.method==='raidOpen'||c.method==='queueRaidUpload').length,0);
+});
+test('a combat log typed into the night box is pointed at the right box',async t=>{
+ const {$,calls}=await setup(t,{guildUploadStatus:status,guildUploadNotice:()=>'',queueRaidUpload:()=>assert.fail('queued a log as a night')});
+ $('night-upload-path').value=unscoredLog;$('raw-upload-path').value='';
+ $('raid-upload-queue').click();await settle();
+ assert.match(result($),/combat log.*Combat log box.*night file empty/,saw($));
+ assert.equal(calls.filter(c=>c.method==='queueRaidUpload').length,0);
+});
+test('Retry with nothing queued says so and how a log gets queued',async t=>{
+ let pending=0;
+ const {$,timers}=await setup(t,{guildUploadStatus:status,guildUploadNotice:()=>'',retryRaidUpload:()=>({...status(),Pending:pending,Seq:2})});
+ $('raid-upload-retry').click();await settle();timers.forEach(fn=>fn());await settle();
+ assert.match(result($),/Nothing is queued to retry.*scored/,saw($));
+ pending=1;$('raid-upload-retry').click();await settle();
+ assert.equal(result($),'','queued work retries without the empty-queue note');
+});
