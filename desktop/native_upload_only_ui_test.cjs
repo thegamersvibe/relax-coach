@@ -79,3 +79,26 @@ test('the Upload log action follows the link and upload switch like the queue ac
   assert.equal($('raid-upload-queue').disabled,true);
  }
 });
+
+// A release that reopens a queue with an upload-only job drops it (Go writes
+// that recovered status). Settings shows the notice whether or not the
+// account has a Raids view; each place shows it once.
+const removed='An upload-only job from a newer version was removed; process the log on this PC. The local combat log is kept.';
+const removedStatus=()=>JSON.parse(readFileSync(process.env.NATIVE_HTML_OUT+'.upload-only-removed.json','utf8'));
+const showing=(root,text)=>[...root.querySelectorAll('[role=status]')].filter(e=>!e.hidden&&e.textContent===text).length;
+
+test('removed upload-only job: Settings shows the notice without a Raids view',async t=>{
+ assert.equal(removedStatus().PackMessage,removed);
+ const {$,timers}=await setup(t,{reportRefresh:()=>({HTML:'',HasRaids:false,Seq:1}),guildUploadStatus:removedStatus,guildUploadNotice:()=>''});
+ timers.forEach(fn=>fn());await settle();
+ assert.equal($('raids-view'),null);assert.equal($('raid-pack-status'),null);
+ assert.equal(showing($('settings-view'),removed),1,'Settings shows the removal notice');
+});
+
+test('removed upload-only job: with a Raids view each place shows it once',async t=>{
+ const shell=readFileSync(process.env.NATIVE_HTML_OUT+'.raid-shell','utf8');
+ const {$,timers}=await setup(t,{reportRefresh:()=>({HTML:'',HasRaids:true,RaidHTML:shell,Seq:1}),guildUploadStatus:removedStatus,guildUploadNotice:()=>''});
+ timers.forEach(fn=>fn());await settle();
+ assert.equal(showing($('raids-view'),removed),1,'Raids page shows it once');
+ assert.equal(showing($('settings-view'),removed),1,'Settings shows it once');
+});
