@@ -281,7 +281,9 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		if e.Kind == model.Header {
 			// A header is a new session when it comes ReentryGapMs or more
 			// after the run's last line, or before it: that never continues
-			// the run.
+			// the run. The last line is the last one the run read (lastMs),
+			// a zone line back into or within the instance included; outside
+			// and held lines are not the run's.
 			if initialized && enabled && knownZone && instance != 0 && difficulty != 0 && withinGap(lastMs, e.TimeMs) && sameLogFormat(header, e.Raw) {
 				if f != nil && !f.Boss && e.TimeMs-lastCombat <= p.PullGapMs {
 					f.Partial = true // cut by the header, as a header flush marks it
@@ -309,11 +311,13 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			if pendingExit && next == instance && withinGap(exitMs, e.TimeMs) {
 				pendingExit, enabled = false, true
 				r.LastOffset, r.LastLen = e.Offset, e.Len // the run goes on
+				lastMs = e.TimeMs
 				return nil
 			}
 			if enabled && knownZone && next == instance {
 				if initialized {
 					r.LastOffset, r.LastLen = e.Offset, e.Len
+					lastMs = e.TimeMs
 				}
 				return nil
 			}
