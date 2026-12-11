@@ -128,3 +128,24 @@ func TestReloadSameLoggerRejoins(t *testing.T) {
 		})
 	}
 }
+
+// A death after a quiet stretch (no line for longer than PullGapMs) is the
+// run's. A later session's header stamped before the run's corroborated
+// clock says nothing about this run's clock, so it never ends the run
+// before that death: trash at 1 s and 2 s, quiet, trash at 62 s and 63 s
+// with a death at 63.5 s, then a header stamped a day, an hour or a minute
+// before 2 s, or 1 ms before it.
+func TestEarlierSessionKeepsDeathAfterQuietGap(t *testing.T) {
+	hit := func(ms int64) model.Event { return modeltest.At(ms).Src(alia).Dst(giant).Damage(100, -1).Build() }
+	for _, at := range []int64{2000 - 86400000, 2000 - 3600000, 2000 - 60000, 1999} {
+		t.Run(fmt.Sprint(at), func(t *testing.T) {
+			es := []model.Event{headerAt(0, headerRaw), raidZone(1), hit(1000), hit(2000), hit(62000), hit(63000), scopeDeath(63500), headerAt(at, headerRaw)}
+			for _, mode := range deathModes {
+				r := deathResult(t, es, mode)
+				if len(r.Runs) == 0 || r.Runs[0].EndMs != 63500 || r.PlayerDeathsOutsideRuns != 0 {
+					t.Fatalf("%s: runs=%d ends=%v deaths outside=%d want the raid run first ending 63500 with the death", mode, len(r.Runs), runEnds(r), r.PlayerDeathsOutsideRuns)
+				}
+			}
+		})
+	}
+}
