@@ -83,3 +83,34 @@ func TestRunEndingComesBackPastPullGap(t *testing.T) {
 		}
 	}
 }
+
+// A burst of fight lines stamped an hour late inside a boss pull, then the
+// boss's END, a player death 550 ms after it, and a zone exit stamped 5 s
+// before that death (buffered lines). The END brings the clock back, so the
+// death counts and the run ends at it, not at the earlier-stamped exit. The
+// ending line's reset alone would end the run at the exit and drop the
+// death: the fight line's reset is what keeps it.
+func TestClockSpikedBurstThenEarlierStampedExitKeepsTailDeath(t *testing.T) {
+	const hour = int64(3600000)
+	boss := instanceBoss(7, 1000, 43, 20)
+	last := boss[len(boss)-1].TimeMs
+	for _, n := range []int{1, 2, 3} {
+		t.Run(fmt.Sprintf("burst-%d", n), func(t *testing.T) {
+			es := []model.Event{headerAt(0, headerRaw), raidZone(1)}
+			es = append(es, boss[:len(boss)-1]...)
+			for i := range n {
+				es = append(es, modeltest.At(1004+hour+int64(i)*1000).Src(alia).Dst(giant).Damage(100, -1).Build())
+			}
+			es = append(es, boss[len(boss)-1], scopeDeath(last+550), outdoorZone(last+550-5000, 0, 0))
+			for _, mode := range deathModes {
+				r := deathResult(t, es, mode)
+				if len(r.Runs) == 0 || r.Runs[0].InstanceID != 43 {
+					t.Fatalf("%s: runs=%d want the raid run first", mode, len(r.Runs))
+				}
+				if run := r.Runs[0]; run.EndMs != last+550 || r.PlayerDeathsOutsideRuns != 0 {
+					t.Fatalf("%s: end=%d deaths outside=%d want %d, 0", mode, run.EndMs, r.PlayerDeathsOutsideRuns, last+550)
+				}
+			}
+		})
+	}
+}

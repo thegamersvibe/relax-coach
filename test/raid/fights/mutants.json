@@ -1467,13 +1467,13 @@
     "file": "desktop/internal/raid/fights/fights.go",
     "old": "r.LastOffset, r.LastLen = e.Offset, e.Len\n\t\t\t\t\tlastMs = e.TimeMs\n",
     "new": "r.LastOffset, r.LastLen = e.Offset, e.Len\n\t\t\t\t\tlastMs, latestMs = e.TimeMs, max(latestMs, e.TimeMs)\n",
-    "killed_by": "TestClockSpikeAsLastRunLineKeepsRunEnd"
+    "killed_by": "TestNonFightLineNearRunClockKeepsRunEnd"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
     "old": "\t\tlastMs = e.TimeMs\n\t\tactors.observe(e)",
     "new": "\t\tlastMs, latestMs = e.TimeMs, max(latestMs, e.TimeMs)\n\t\tactors.observe(e)",
-    "killed_by": "TestClockSpikeAsLastRunLineKeepsRunEnd"
+    "killed_by": "TestNonFightLineNearRunClockKeepsRunEnd"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
@@ -1521,7 +1521,7 @@
     "file": "desktop/internal/raid/fights/fights.go",
     "old": "\t\t\tif latestMs-e.TimeMs > p.PullGapMs {\n\t\t\t\tlatestMs = e.TimeMs // the clock came back: the lines past it were a spike\n\t\t\t} else if e.TimeMs",
     "new": "\t\t\tif e.TimeMs",
-    "killed_by": "TestClockSpikedBurstKeepsRunEnd"
+    "killed_by": "TestClockSpikedBurstThenEarlierStampedExitKeepsTailDeath"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
@@ -1539,7 +1539,7 @@
     "file": "desktop/internal/raid/fights/fights.go",
     "old": "latestMs = e.TimeMs // the clock came back",
     "new": "latestMs = max(latestMs, e.TimeMs) // the clock came back",
-    "killed_by": "TestClockSpikedBurstKeepsRunEnd"
+    "killed_by": "TestClockSpikedBurstThenEarlierStampedExitKeepsTailDeath"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
