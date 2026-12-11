@@ -62,20 +62,24 @@ type uploadState struct {
 	QuotaUntil         time.Time            `json:"quotaUntil,omitempty"`
 }
 type Manager struct {
-	mu              sync.Mutex
-	dir             string
-	transport       Transport
-	state           uploadState
-	status          Status
-	ctx             context.Context
-	cancel          context.CancelFunc
-	active          context.CancelFunc
-	activeID        string
-	kick            chan struct{}
-	started, closed bool
-	wg              sync.WaitGroup
-	now             func() time.Time
-	packBuilder     func(context.Context, RawInput, NightFile) ([]PackInput, error)
+	mu                 sync.Mutex
+	dir                string
+	transport          Transport
+	state              uploadState
+	status             Status
+	ctx                context.Context
+	cancel             context.CancelFunc
+	active             context.CancelFunc
+	activeID           string
+	kick               chan struct{}
+	started, closed    bool
+	identityRequested  bool // read-only admission check, independent of uploads
+	identityGeneration uint64
+	identityRetryAfter time.Time
+	identityRetryDelay time.Duration
+	wg                 sync.WaitGroup
+	now                func() time.Time
+	packBuilder        func(context.Context, RawInput, NightFile) ([]PackInput, error)
 }
 
 func NewManager(dir string, t Transport) (*Manager, error) {
@@ -135,12 +139,39 @@ func (m *Manager) saveLocked(s uploadState) error {
 	m.status.Revision++
 	return nil
 }
+
+// Refresh the run-only reply before every consumer. The concrete client also
+// binds it to the current link, independently of persisted denial metadata.
+func (m *Manager) syncIdentityLocked() {
+	if source, ok := m.transport.(interface {
+		sessionIdentityState() (Identity, bool, uint64)
+	}); ok {
+		identity, linked, generation := source.sessionIdentityState()
+		if generation != m.identityGeneration {
+			// Only a link transition resets backoff. An absent identity after a
+			// failed check is still the same link and must not create a storm.
+			m.identityGeneration = generation
+			m.identityRetryAfter = time.Time{}
+			m.identityRetryDelay = 0
+		}
+		m.status.Role, m.status.IsOfficer, m.status.Linked = identity.Role, identity.IsOfficer, linked
+	} else if source, ok := m.transport.(interface{ SessionIdentity() (Identity, bool) }); ok {
+		identity, linked := source.SessionIdentity()
+		m.status.Role, m.status.IsOfficer, m.status.Linked = identity.Role, identity.IsOfficer, linked
+	} else {
+		m.status.Linked = m.transport.Linked()
+	}
+	if !m.status.Linked {
+		m.status.Role, m.status.IsOfficer = "", false
+	}
+}
+
 func (m *Manager) Status() Status {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.syncIdentityLocked()
 	s := m.status
 	s.PackMessage = m.state.PackNotice
-	s.Linked = m.transport.Linked()
 	if !s.Linked {
 		if link, ok := m.transport.(interface{ LinkNotice() string }); ok {
 			if notice := link.LinkNotice(); notice != "" {
@@ -155,6 +186,19 @@ func (m *Manager) Status() Status {
 	}
 	return s
 }
+
+// RequestIdentity schedules a read-only check for local admission, even with
+// uploads off. The worker serializes it with ordinary work; it never enables uploads.
+func (m *Manager) RequestIdentity() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.syncIdentityLocked()
+	if !m.closed && m.status.Linked && m.status.Role == "" {
+		m.identityRequested = true
+		m.wakeLocked()
+	}
+}
+
 func (m *Manager) TakeNotice() (string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -194,7 +238,7 @@ func (m *Manager) SetEnabled(enabled bool) error {
 			m.active()
 		}
 		m.status.Message = "Uploads are off. Local combat logs are kept."
-		m.wakeLocked() // only pending abandon controls may run while off
+		m.wakeLocked() // pending abandon controls and requested identity checks only
 	} else {
 		m.wakeLocked()
 	}
@@ -232,7 +276,8 @@ func (m *Manager) Enqueue(in RawInput) error {
 	if m.closed {
 		return errors.New("Application is closing.")
 	}
-	if !m.transport.Linked() {
+	m.syncIdentityLocked()
+	if !m.status.Linked {
 		return errors.New("Link this app before uploading.")
 	}
 	if !m.enabledLocked() {
@@ -379,7 +424,7 @@ func (m *Manager) loop() {
 		case <-timer.C:
 		}
 		m.abandonPending()
-		// An opt-out gates uploads and /me; only explicit retirement runs while off.
+		// An opt-out gates uploads. Local admission may request read-only /me.
 		m.mu.Lock()
 		// Persisted cooldowns survive restart; ordinary wakes cannot revive early.
 		if m.enabledLocked() {
@@ -400,12 +445,23 @@ func (m *Manager) loop() {
 				}
 			}
 		}
-		if m.closed || !m.enabledLocked() || !m.transport.Linked() || (m.nextJobLocked() == nil && m.status.Role != "") {
+		m.syncIdentityLocked()
+		identityGeneration := m.identityGeneration
+		var job *queued
+		if m.enabledLocked() {
+			job = m.nextJobLocked()
+		}
+		if m.closed || (!m.enabledLocked() && !m.identityRequested) || !m.status.Linked || (job == nil && m.status.Role != "") {
 			m.mu.Unlock()
 			continue
 		}
-		if remaining := m.state.QuotaUntil.Sub(m.now()); remaining > 0 {
+		if remaining := m.state.QuotaUntil.Sub(m.now()); job != nil && remaining > 0 {
 			m.status.Message = QuotaNotice
+			timer.Reset(remaining)
+			m.mu.Unlock()
+			continue
+		}
+		if remaining := m.identityRetryAfter.Sub(m.now()); remaining > 0 {
 			timer.Reset(remaining)
 			m.mu.Unlock()
 			continue
@@ -414,7 +470,6 @@ func (m *Manager) loop() {
 		m.active = cancel
 		m.status.Busy = true
 		m.status.Revision++
-		job := m.nextJobLocked()
 		if job != nil {
 			m.activeID = job.ID
 			ctx = context.WithValue(ctx, verificationKey{}, job.Verifying)
@@ -499,13 +554,30 @@ func (m *Manager) loop() {
 			m.mu.Unlock()
 			return
 		}
-		if !m.enabledLocked() {
+		m.syncIdentityLocked()
+		if identityGeneration != m.identityGeneration {
+			// Neither success nor failure from the previous link may settle a
+			// new admission request or impose a retry deadline on the new link.
+			m.wakeLocked()
 			m.mu.Unlock()
 			continue
 		}
 		if meErr == nil {
 			m.status.Role = identity.Role
 			m.status.IsOfficer = identity.IsOfficer
+			m.identityRequested = false
+			m.identityRetryAfter = time.Time{}
+			m.identityRetryDelay = 0
+		} else {
+			// Wakes (including admission refreshes) cannot bypass failed /me backoff.
+			m.status.Role, m.status.IsOfficer = "", false
+			m.identityRetryDelay = max(time.Minute, min(30*time.Minute, 2*m.identityRetryDelay))
+			m.identityRetryAfter = m.now().Add(m.identityRetryDelay)
+			timer.Reset(m.identityRetryDelay)
+		}
+		if !m.enabledLocked() {
+			m.mu.Unlock()
+			continue
 		}
 		if err == nil {
 			if job != nil {

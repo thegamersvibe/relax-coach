@@ -184,9 +184,22 @@ func newNativeBridge(a *App, disabled bool, s nativeServices) *nativeBridge {
 	if s.uploads != nil && rulesErr == nil {
 		s.uploads.SetPackBuilder(raidPackBuilder(rules))
 	}
+	a.mu.Lock()
+	a.raidSiteOfficer = nil
+	if s.uploads != nil {
+		a.raidSiteOfficer = func() bool {
+			s.uploads.RequestIdentity()
+			return raidSiteOfficerStatus(s.uploads.Status())
+		}
+	}
+	a.mu.Unlock()
 	ctx, cancel := context.WithCancel(context.Background())
 	// A refused hosted baseline shows on the guild upload line, like other start-up upload problems.
 	return &nativeBridge{app: a, services: s, ctx: ctx, cancel: cancel, disabled: disabled, raidRules: rules, raidRulesErr: rulesErr, uploadLinkMessage: s.baselineStatus()}
+}
+
+func raidSiteOfficerStatus(status upload.Status) bool {
+	return status.Linked && status.IsOfficer && (status.Role == "officer" || status.Role == "admin")
 }
 
 // Admission and Close share one lock, so Wait cannot race a late Add. Close
