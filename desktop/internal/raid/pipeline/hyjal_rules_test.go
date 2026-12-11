@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"io"
+	"maps"
 	"slices"
 	"testing"
 	"time"
@@ -237,5 +238,112 @@ func TestHyjalRulesBossUnitsAndAvoidableDeaths(t *testing.T) {
 	}
 	if d := death(hyjalTank, bandalar); d.Cause == "avoidable" || d.OwnerKind == model.OwnerPlayer {
 		t.Errorf("Wild Slash on a tank: %+v, want not avoidable", d)
+	}
+}
+
+// hyjalGharalisTanksLog is an invented Gharalis 3345 kill with two warrior
+// tanks: the Vehicle's swings land only on SampleT, Kathris's only on SampleK,
+// split vehicle:kathris (percent of all boss melee). SampleD shoots both units.
+func hyjalGharalisTanksLog(t *testing.T, vehicle, kathris int64) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	at := time.Date(2026, 1, 9, 19, 0, 0, 0, time.UTC)
+	line := func(ms int64, name string, f ...fixture.Field) {
+		if err := fixture.Write(&b, at.Add(time.Duration(ms)*time.Millisecond), 0, name, f...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	nums := func(v ...int64) []fixture.Field {
+		out := make([]fixture.Field, len(v))
+		for i, n := range v {
+			out[i] = fixture.Number(n)
+		}
+		return out
+	}
+	hit := func(ms int64, event string, src, dst, info model.Actor, max, amount int64, spell ...fixture.Field) {
+		f := append(append(append(fixture.Actor(src), fixture.Actor(dst)...), spell...), fixture.Advanced(model.Event{InfoUnit: info.ID, HP: model.Some(max * 9 / 10), HPMax: model.Some(max)})...)
+		f = append(f, nums(amount, amount, -1, 1, 0, 0, 0, 0, 0, 0)...)
+		if len(spell) > 0 {
+			f = append(f, "ST")
+		}
+		line(ms, event, f...)
+	}
+	kathrisTank := model.Actor{ID: "Player-999-FA0B0005", Name: "SampleK-TestRealm", Flags: 0x512}
+	unitV := model.Actor{ID: "Vehicle-0-0-0-0-250075-00000002", Name: "Gharalis the Abyssal", Flags: 0xa48}
+	unitK := model.Actor{ID: "Creature-0-0-0-0-254472-00000003", Name: "Kathris", Flags: 0xa48}
+	line(0, "COMBAT_LOG_VERSION", "20", "ADVANCED_LOG_ENABLED", "1", "BUILD_VERSION", fixture.Text("1.15.8"), "PROJECT_ID", "2")
+	line(1, "ZONE_CHANGE", "2981", fixture.Text("Synthetic Summit"), "242")
+	line(1000, "ENCOUNTER_START", "3345", fixture.Text("Gharalis the Abyssal"), "242", "20", "2981")
+	for _, p := range []struct {
+		a  model.Actor
+		id int64
+	}{{hyjalTank, 20569}, {kathrisTank, 20569}, {hyjalDps, 75}} {
+		line(1500, "SPELL_CAST_SUCCESS", append(append(fixture.Actor(p.a), fixture.Actor(model.Actor{})...), fixture.Number(p.id), fixture.Text("Invented Class Cast"), "0x1")...)
+	}
+	shot := []fixture.Field{fixture.Number(900401), fixture.Text("Invented Shot"), "0x1"}
+	for ms := int64(2000); ms <= 56000; ms += 2000 {
+		hit(ms, "SWING_DAMAGE_LANDED", unitV, hyjalTank, unitV, 1000000, vehicle*10)
+		hit(ms+10, "SWING_DAMAGE_LANDED", unitK, kathrisTank, unitK, 2000000, kathris*10)
+		hit(ms+20, "SWING_DAMAGE_LANDED", hyjalTank, unitV, hyjalTank, 10000, 50)
+		hit(ms+30, "SWING_DAMAGE_LANDED", kathrisTank, unitK, kathrisTank, 10000, 50)
+		hit(ms+40, "SPELL_DAMAGE", hyjalDps, unitV, unitV, 1000000, 300, shot...)
+		hit(ms+50, "SPELL_DAMAGE", hyjalDps, unitK, unitK, 2000000, 100, shot...)
+	}
+	line(61000, "ENCOUNTER_END", "3345", fixture.Text("Gharalis the Abyssal"), "242", "20", "1", "60000")
+	line(200000, "ZONE_CHANGE", "0", fixture.Text("Synthetic Town"), "0")
+	return b.Bytes()
+}
+
+// R1 side effect: with both units named, a Gharalis tank's 20% share is
+// measured over the Vehicle's plus Kathris's melee. The real night's Kathris
+// tank kept 32.9% to 51.1% of that total (Kathris took 15.8% to 32.1% of the
+// boss melee, and its tank also took Vehicle swings), so both stay tank.
+// The threshold is inclusive: a Kathris tank holding exactly 20% of the boss
+// melee stays tank, and at 85:15 the engine reads him as dps by design of the
+// share rule (rules/raid/scoring.json tank_min_melee_damage_share).
+func TestHyjalGharalisTankShareOverBothUnits(t *testing.T) {
+	c := testConfig(t)
+	for _, tc := range []struct {
+		vehicle, kathris int64
+		kathrisRole      string
+	}{
+		{70, 30, "tank"}, // the real night's kill and its 4th pull: about 68:32 and 69:31
+		{80, 20, "tank"}, // exactly the threshold
+		{85, 15, "dps"},  // below it: pinned, not endorsed
+	} {
+		raw := hyjalGharalisTanksLog(t, tc.vehicle, tc.kathris)
+		nights, err := Build(bytes.NewReader(raw), nil, c, Options{Engine: "test", PackFormats: []int{}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(nights) != 1 || nights[0].Status != StatusPublished {
+			t.Fatalf("%d:%d nights=%d %+v", tc.vehicle, tc.kathris, len(nights), nights)
+		}
+		var night struct {
+			Fights []struct {
+				ID          string `json:"id"`
+				EncounterID int64  `json:"encounterId"`
+			} `json:"fights"`
+			Players map[string]struct {
+				Fights map[string]struct {
+					Role string `json:"role"`
+				} `json:"fights"`
+			} `json:"players"`
+		}
+		if err := json.Unmarshal(nights[0].File.Bytes, &night); err != nil {
+			t.Fatal(err)
+		}
+		if len(night.Fights) != 1 || night.Fights[0].EncounterID != 3345 {
+			t.Fatalf("%d:%d fights=%+v", tc.vehicle, tc.kathris, night.Fights)
+		}
+		id := night.Fights[0].ID
+		got := map[string]string{}
+		for _, name := range []string{hyjalTank.Name, "SampleK-TestRealm", hyjalDps.Name} {
+			got[name] = night.Players[name].Fights[id].Role
+		}
+		want := map[string]string{hyjalTank.Name: "tank", "SampleK-TestRealm": tc.kathrisRole, hyjalDps.Name: "dps"}
+		if !maps.Equal(got, want) {
+			t.Errorf("%d:%d roles=%v, want %v", tc.vehicle, tc.kathris, got, want)
+		}
 	}
 }
