@@ -29,6 +29,10 @@ type pullSpec struct {
 	success   bool
 }
 
+// emptyEncounter is a boss pull no player took part in: the encounter lines
+// alone, which a raid night file drops.
+const emptyEncounter = 799999
+
 var (
 	nightPlayerA = model.Actor{ID: "Player-999-FA001ABC", Name: "SampleA-TestRealm"}
 	nightPlayerB = model.Actor{ID: "Player-999-FA002ABC", Name: "SampleB-TestRealm"}
@@ -64,9 +68,15 @@ func syntheticNightLog(t *testing.T, logger int, pulls []pullSpec) []byte {
 		size := fixture.Number(pull.size)
 		line(pull.atMs, "ENCOUNTER_START", fixture.Number(pull.encounter), fixture.Text("Practice Keeper"), "1", size, fixture.Number(pull.instance))
 		for _, who := range []model.Actor{a, p} {
+			if pull.encounter == emptyEncounter {
+				break
+			}
 			line(pull.atMs+1, "COMBATANT_INFO", fixture.Combatant(model.Combatant{PlayerID: who.ID, Stats: make([]int64, 24)})...)
 		}
 		for i, who := range []model.Actor{a, p} {
+			if pull.encounter == emptyEncounter {
+				break
+			}
 			fields := append(fixture.Actor(who), fixture.Actor(boss)...)
 			fields = append(fields, "900001", fixture.Text("Practice Bolt"), "0x4")
 			line(pull.atMs+1000+int64(i), "SPELL_CAST_SUCCESS", fields...)
@@ -154,6 +164,7 @@ func nightLogCases(t *testing.T) map[string][]byte {
 		"unfinished pull only":        syntheticNightLog(t, 0, []pullSpec{{555, 700001, 40, 1000, false, false}}),
 		"dungeon only":                syntheticNightLog(t, 0, []pullSpec{{329, 700004, 5, 1000, true, true}}),
 		"dungeon then raid":           syntheticNightLog(t, 0, []pullSpec{{329, 700004, 5, 1000, true, true}, {555, 700001, 40, 2000000, true, true}}),
+		"kill and an empty pull":      syntheticNightLog(t, 0, []pullSpec{{555, 700001, 40, 1000, true, true}, {555, emptyEncounter, 40, 200000, true, true}}),
 		"listed raid, unlisted later": syntheticNightLog(t, 1, []pullSpec{{2981, 700005, 40, 1000, true, true}, {555, 700001, 40, 2000000, true, true}}),
 	}
 }
