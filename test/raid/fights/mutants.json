@@ -1471,8 +1471,8 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "\t\tlastMs = e.TimeMs\n\t\tactors.observe(e)",
-    "new": "\t\tlastMs, latestMs = e.TimeMs, max(latestMs, e.TimeMs)\n\t\tactors.observe(e)",
+    "old": "\t\tlastMs = e.TimeMs\n\t\tfor _, id := range",
+    "new": "\t\tlastMs, latestMs = e.TimeMs, max(latestMs, e.TimeMs)\n\t\tfor _, id := range",
     "killed_by": "TestNonFightLineNearRunClockKeepsRunEnd"
   },
   {
@@ -1690,5 +1690,35 @@
     "old": "\t\t\t\t// (TestEndAfterSpikedLinesKeepsCorroboratedClock).\n\t\t\t\tif chained {\n\t\t\t\t\ttrustedMs = max(trustedMs, e.TimeMs)\n\t\t\t\t}\n",
     "new": "\t\t\t\t// (TestEndAfterSpikedLinesKeepsCorroboratedClock).\n\t\t\t\t\ttrustedMs = max(trustedMs, e.TimeMs)\n",
     "killed_by": "TestComeBackOffTheChainNotCorroborated"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "case named(e, roster): // the same raid",
+    "new": "case false: // the same raid",
+    "killed_by": "TestReloadWithSharedRosterJoins"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "case stranger && (e.TimeMs-strangerMs > p.PullGapMs || zone || e.Kind == model.Header):",
+    "new": "case stranger && e.TimeMs-strangerMs > p.PullGapMs:",
+    "killed_by": "TestReloadWithOtherRosterSplits"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "err = confirm(true) // no player named either way",
+    "new": "err = confirm(false) // no player named either way",
+    "killed_by": "TestReloadWithSharedRosterJoins"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if err := confirm(!stranger); err != nil {",
+    "new": "if err := confirm(true); err != nil {",
+    "killed_by": "TestReloadWithOtherRosterAtEndOfLogSplits"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "rejoin, held = true, []heldEvent{{e, death}} // see roster\n\t\t\t\treturn nil\n",
+    "new": "headerPending, held = false, nil\n",
+    "killed_by": "TestReloadWithOtherRosterSplits"
   }
 ]

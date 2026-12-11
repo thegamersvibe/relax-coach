@@ -71,12 +71,14 @@ func summarize(r Result, deathAt ...int64) []runSummary {
 // earlier ended the first run at its header and counted the first run's
 // death outside.
 //
-// One shape is a /reload by the rules, whoever logs: the first session
-// ends inside the instance (no exit) and the second's header comes within
-// ReentryGapMs after its last line, then a zone line back into the same
-// instance (a relog to another character in the raid writes exactly that).
-// It joins the first run, as TestHeaderInsideInstanceRejoins pins; nothing
-// is lost (one run with both bosses and both deaths).
+// One shape is a /reload by the rules: the first session ends inside the
+// instance (no exit) and the second's header comes within ReentryGapMs
+// after its last line, then a zone line back into the same instance (a
+// relog to another character in the raid writes exactly that). Both
+// sessions' boss lines name the same raid members, so it joins the first
+// run, as TestHeaderInsideInstanceRejoins pins; nothing is lost (one run
+// with both bosses and both deaths). Sessions with no player in common stay
+// apart (TestReloadWithOtherRosterSplits).
 func TestAppendedSessionKeepsEarlierRun(t *testing.T) {
 	first, second := loggerPlayer("Dara-Stone-PvP-EU"), loggerPlayer("Evan-Oak-PvP-EU")
 	for _, exitA := range []bool{false, true} {

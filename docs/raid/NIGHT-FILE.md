@@ -21,7 +21,13 @@ its first use; `formatVersion` stays 1. They change neither admission nor scores
   and both are exits. A header (a `/reload` or relog) inside an instance, with the run's log
   version, build and advanced-logging setting and within the gap of the run's last line, is an
   exit at the header: when the next zone line, within the gap, is the same instance, the run
-  continues and the lines between the header and that zone line belong to no fight. Any other
+  continues and the lines between the header and that zone line belong to no fight. It continues
+  only for the same raid: the first line after that zone line naming a player the run named
+  (source, target or combatant info; a relog to an alt keeps the others) confirms it, and when the
+  first `pull_gap_ms` of player fight lines names only other players (another session appended to
+  the log) the run ends at the header after all and those lines start a new run
+  (`TestReloadWithOtherRosterSplits`, `TestReloadWithSharedRosterJoins`). Lines naming no player
+  either way leave the run continued. Any other
   header, or anything else after it (another zone, another header, combat or an encounter before
   a zone line, the gap running out), starts a new run as before, ending the old one at the
   header. A changed log format never continues a run, since a run has one format. Some logs write
