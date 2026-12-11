@@ -37,3 +37,29 @@ func TestEndAfterSpikedLinesKeepsCorroboratedClock(t *testing.T) {
 		})
 	}
 }
+
+// The clock coming back is corroborated only when the chain reaches it: a
+// death stamped half an hour late after an hour-late burst comes back from
+// the burst but is still spiked, so it stays outside the run whatever the
+// exit's stamp.
+func TestComeBackOffTheChainNotCorroborated(t *testing.T) {
+	const hour = int64(3600000)
+	boss := instanceBoss(7, 1000, 43, 20)
+	end := boss[len(boss)-1].TimeMs
+	hit := func(ms int64) model.Event { return modeltest.At(ms).Src(giant).Dst(alia).Damage(100, -1).Build() }
+	for _, exit := range []int64{end - 1, end + 5000} {
+		t.Run(fmt.Sprint("exit-", exit-end), func(t *testing.T) {
+			es := append([]model.Event{headerAt(0, headerRaw), raidZone(1)}, boss...)
+			es = append(es, hit(end+hour), hit(end+hour+1000), scopeDeath(end+hour/2), outdoorZone(exit, 0, 0))
+			for _, mode := range deathModes {
+				r := deathResult(t, es, mode)
+				if len(r.Runs) == 0 || r.Runs[0].InstanceID != 43 {
+					t.Fatalf("%s: runs=%d want the raid run first", mode, len(r.Runs))
+				}
+				if run := r.Runs[0]; run.EndMs != max(end, exit) || r.PlayerDeathsOutsideRuns != 1 {
+					t.Fatalf("%s: end=%d deaths outside=%d want %d, 1", mode, run.EndMs, r.PlayerDeathsOutsideRuns, max(end, exit))
+				}
+			}
+		})
+	}
+}

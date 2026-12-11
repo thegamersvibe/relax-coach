@@ -486,6 +486,12 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		if f != nil || death >= 0 { // a fight line or a player death
 			if latestMs-e.TimeMs > p.PullGapMs {
 				latestMs = e.TimeMs // the clock came back: the lines past it were a spike
+				// A line the chain reaches (a boss END its START and fight
+				// length corroborate) is still corroborated
+				// (TestEndAfterSpikedLinesKeepsCorroboratedClock).
+				if chained {
+					trustedMs = max(trustedMs, e.TimeMs)
+				}
 			} else if e.TimeMs-clock <= p.PullGapMs {
 				latestMs = max(latestMs, e.TimeMs)
 				if chained {
