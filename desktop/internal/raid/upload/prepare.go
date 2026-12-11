@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -104,13 +105,42 @@ type nightMeta struct {
 var ErrNoRaidNight = errors.New("Only raid night files (night-*.json or raid-*.json) can be uploaded. Dungeon night files and their logs are skipped.")
 
 func isRaidNight(file NightFile) bool {
-	if filepath.Base(file.Name) != file.Name || strings.ContainsAny(file.Name, `\/`) || (!strings.HasPrefix(file.Name, "raid-") && !strings.HasPrefix(file.Name, "night-")) || !strings.HasSuffix(file.Name, ".json") || len(file.Bytes) == 0 || len(file.Bytes) > NightMaxRawBytes {
+	return len(file.Bytes) <= NightMaxRawBytes && raidNightShape(file)
+}
+
+// raidNightShape is isRaidNight without the size limit: a raid night's name
+// and kind.
+func raidNightShape(file NightFile) bool {
+	if filepath.Base(file.Name) != file.Name || strings.ContainsAny(file.Name, `\/`) || (!strings.HasPrefix(file.Name, "raid-") && !strings.HasPrefix(file.Name, "night-")) || !strings.HasSuffix(file.Name, ".json") || len(file.Bytes) == 0 {
 		return false
 	}
 	var header struct {
 		Kind string `json:"kind"`
 	}
 	return json.Unmarshal(file.Bytes, &header) == nil && header.Kind == "raid"
+}
+
+// nightTooLarge is a local skip like ErrNoRaidNight: a raid night file over
+// the site's decompressed night limit (the site's decompressed_too_large).
+type nightTooLarge struct{ bytes int }
+
+// megabytes is n bytes in MB (2^20 bytes), rounded up to one decimal so an
+// oversize file never reads as the limit itself.
+func megabytes(n int) float64 { return math.Ceil(math.Ldexp(float64(n), -20)*10) / 10 }
+
+func (e *nightTooLarge) Error() string {
+	return fmt.Sprintf("Night file is %.1f MB, over the site's %.1f MB limit.", megabytes(e.bytes), megabytes(NightMaxRawBytes))
+}
+
+// noRaidNight explains why files hold no raid night: a raid night over the
+// size limit reports its size, anything else is ErrNoRaidNight.
+func noRaidNight(files []NightFile) error {
+	for _, file := range files {
+		if len(file.Bytes) > NightMaxRawBytes && raidNightShape(file) {
+			return &nightTooLarge{len(file.Bytes)}
+		}
+	}
+	return ErrNoRaidNight
 }
 
 func raidNightFiles(files []NightFile) []NightFile {
@@ -127,10 +157,11 @@ func metadata(files []NightFile) ([]string, Digest, string, error) {
 	if len(files) == 0 {
 		return nil, Digest{}, "", &Refusal{Code: "no_boss_fight"}
 	}
-	files = raidNightFiles(files)
-	if len(files) == 0 {
-		return nil, Digest{}, "", ErrNoRaidNight
+	raid := raidNightFiles(files)
+	if len(raid) == 0 {
+		return nil, Digest{}, "", noRaidNight(files)
 	}
+	files = raid
 	ids := map[string]bool{}
 	var source Digest
 	logger := ""

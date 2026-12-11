@@ -23,6 +23,7 @@ on:
       - 'desktop/raidrules/raid_rules/**'
       - 'rules/raid/**'
       - 'tools/raid_result_mutants.py'
+      - 'test/test_raid_result_mutant_setup.py'
   workflow_dispatch:
 
 # PR code runs only on disposable GitHub-hosted runners, without write access.
@@ -46,5 +47,7 @@ jobs:
         with:
           go-version-file: desktop/go.mod
           cache: false
+      - name: Raid result mutant tool setup checks
+        run: python3 -I -B test/test_raid_result_mutant_setup.py
       - name: Raid result mutants
         run: python3 -I -B tools/raid_result_mutants.py

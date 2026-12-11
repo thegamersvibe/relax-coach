@@ -108,7 +108,9 @@ async function uploadAction(fn) {
   if (uploadActionBusy) return;
   uploadActionBusy = true;
   if (uploadSnapshot) displayUpload(uploadSnapshot);
-  try { const s = await fn(); uploadActionBusy = false; displayUpload(s); }
+  // A reply older than the shown status is not displayed; repaint the shown one
+  // so the controls disabled for this action are released now, not at the next poll.
+  try { const s = await fn(); uploadActionBusy = false; displayUpload(s); if (uploadSnapshot && uploadSnapshot !== s) displayUpload(uploadSnapshot); }
   catch(err) { uploadActionBusy = false; if (uploadSnapshot) displayUpload(uploadSnapshot); $('raid-upload-status').textContent = err.message; }
   finally { uploadActionBusy = false; }
 }
@@ -141,10 +143,16 @@ $('raid-upload-queue').addEventListener('click',()=>{
   uploadResult('Scoring this combat log first…');
   uploadAction(async()=>{
    const shown=await requestRaid(()=>rc.raidOpen(logPath));
-   // raidOpen renders a read or parse failure as a page without a night.
+   // raidOpen renders a read or parse failure as a page without a night;
+   // data-raid-failed="config" marks raid rules that did not load instead.
    const failed=shown && document.querySelector('#raids-view [data-raid-failed]');
-   if (failed) uploadResult('Scoring failed: '+failed.textContent.trim().replace(/\.$/,'')+'. Nothing was queued. Fix the log or choose another one, then try again.');
-   else uploadResult(shown ? 'This combat log was scored on the Raids tab. The Raids page shows each night it found and whether it was saved and queued for upload.' : unscoredText+' Scoring did not finish. A message at the top of the page gives the reason when there is one; after switching account or folder, wait for the report to load, then try again.');
+   const next=failed && failed.dataset.raidFailed==='config'
+    ? 'The raid rules could not be loaded, so no combat log can be scored. Restart Relax Coach to load them again; if this message stays, update the app.'
+    : 'Fix the log or choose another one, then try again.';
+   if (failed) uploadResult('Scoring failed: '+failed.textContent.trim().replace(/\.$/,'')+'. Nothing was queued. '+next);
+   // Not shown: superseded by a newer Raids view, refused or cancelled, so the
+   // outcome is unknown here and the log may well have been scored.
+   else uploadResult(shown ? 'This combat log was scored on the Raids tab. The Raids page shows each night it found and whether it was saved and queued for upload.' : "The scoring result wasn't shown here; check the Raids tab and the upload status before trying again. A message at the top of the page gives the reason when there is one; after switching account or folder, wait for the report to load first.");
    return rc.guildUploadStatus();
   });
   return;

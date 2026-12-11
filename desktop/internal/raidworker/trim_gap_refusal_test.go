@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -39,10 +41,36 @@ func refusedNight(t *testing.T, raw []byte, runs []Analysis, s Analysis, merge b
 	if !merge {
 		c = outputConfig(t, f, newNightOutputStore(), out)
 	}
-	sum, err := Run(context.Background(), c, io.Discard)
-	starts, _, finishes := f.published()
-	if err == nil || !strings.Contains(err.Error(), want) || sum.Merged != 0 || starts != 0 || finishes != 0 {
-		t.Fatalf("merged=%d starts=%d finishes=%d err=%v want refused with %q and nothing published", sum.Merged, starts, finishes, err, want)
+	res, err := Run(context.Background(), c, io.Discard)
+	starts, puts, finishes := f.published()
+	if err == nil || !strings.Contains(err.Error(), want) || res.Merged != 0 || starts != 0 || puts != 0 || finishes != 0 || len(f.uploaded) != 0 {
+		t.Fatalf("merged=%d starts=%d puts=%d finishes=%d uploads=%d err=%v want refused with %q and nothing published", res.Merged, starts, puts, finishes, len(f.uploaded), err, want)
+	}
+	// Nothing was started, so the publication journal holds nothing.
+	if b, err := os.ReadFile(filepath.Join(c.StateDir, "pending.json")); err == nil && strings.TrimSpace(string(b)) != "{}" || err != nil && !os.IsNotExist(err) {
+		t.Fatalf("publication journal after the refusal: %q err=%v want none", b, err)
+	}
+	// The refusal is the night's own: a sibling night of the same source
+	// still trims to its own content and publishes.
+	for _, sib := range runs {
+		if sib.NightID == s.NightID {
+			continue
+		}
+		out, reparsed := trimAndReparse(t, raw, sib)
+		if err := trimmedNightEquivalent(sib, reparsed); err != nil {
+			t.Fatalf("sibling %s: trim guard=%v", sib.NightID, err)
+		}
+		g := newFakeSite(t, syntheticLog(t, true, false), syntheticLog(t, false, false))
+		g.night = sib.NightID
+		g.expected, g.revision = sum(out), reparsed[0].Revision
+		sharedNightSource(t, g, raw, ids)
+		g.blobs["/source/1"] = z[0]
+		g.sources[1] = Source{Role: "input", Coverage: []string{m.RawHash}, Manifest: m, Parts: []Download{{Object: m.Parts[0].Object, Path: "/source/1", SignedURL: g.server.URL + "/source/1"}}}
+		gs, err := Run(context.Background(), mergeConfig(t, g), io.Discard)
+		gStarts, _, gFinishes := g.published()
+		if err != nil || gs.Merged != 1 || gStarts != 1 || gFinishes != 1 || !bytes.Equal(unzipForTest(t, g.blobs["/put/draft/read"]), reparsed[0].Night.Bytes) {
+			t.Fatalf("sibling %s: merged=%d starts=%d finishes=%d err=%v want it published with its own night", sib.NightID, gs.Merged, gStarts, gFinishes, err)
+		}
 	}
 }
 

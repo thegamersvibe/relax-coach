@@ -20,7 +20,10 @@ saved night JSON file with its source log. Accept **`night-*.json`** (the R10
 writer's basename) and legacy **`raid-*.json`**, but only JSON **`kind: "raid"`**
 is eligible. A filename alone does not classify a raid: dungeon/other kinds,
 random JSON filenames, and inputs without a complete boss are refused locally.
-Mixed inputs and restored queues keep only eligible raid nights.
+Mixed inputs and restored queues keep only eligible raid nights. A raid night
+over the site's night size limit is not eligible either; when it is the only
+one, the refusal names its size and the limit ("Night file is X MB, over the
+site's Y MB limit.") instead of the raid-only message.
 
 Off cancels active uploads and prevents subsequent upload, identity and linking
 requests. The sole exception is one best-effort abandon control for started raw
@@ -201,12 +204,18 @@ scores that log through the same route as Raids → **Open path** (`raidOpen`):
 the night file is saved and its eligible raid nights are queued exactly as
 after any scoring; the action adds no queue entry of its own. If scoring renders
 an error page (the log can't be read or parsed, or has no nights), the action
-says "Scoring failed: <error>. Nothing was queued." and what to do next. Without
+says "Scoring failed: <error>. Nothing was queued." and what to do next: fix
+or replace the log, or, when the raid rules themselves did not load, restart
+the app (the rules load once per start) and update it if that persists. When the
+scoring page is not shown (a newer Raids view replaced it, or the request was
+refused or cancelled), the action does not guess the outcome: it says the result
+wasn't shown and points to the Raids tab and the upload status. Without
 the Raids tab it says "This combat log hasn't been scored yet. Score it first,
 then upload." and queues nothing; that note goes away once a refreshed report
 shows the Raids tab. A combat log typed into the night box is pointed at the
 right box, and **Retry uploads** with nothing queued says so (only from a reply
-at least as new as the shown status). These results show on their own line,
+at least as new as the shown status; an older reply still releases the upload
+buttons at once). These results show on their own line,
 which the five-second status refresh does not overwrite.
 
 ## Device night transport (site PR #8 / W6)
@@ -251,6 +260,26 @@ them. Legacy entries without expiry/version metadata are absent too. Re-scoring
 to different bytes permits another attempt. No night bytes, paths, tickets or
 credentials are stored. Permissions, receipt failures, quota, 5xx and recoverable
 raw hash mismatches are not content-memoized.
+
+Night confirmation's **409 `server_scored`** means the site scores this night
+itself (its server-scoring switch is on) and keeps its own night file and browse
+pack. The status reads "Night file: This night is scored by the site; this PC's
+night file is not needed." The raw upload is unaffected and the job finishes;
+the night is not retried, and the refusal is remembered like the content
+refusals above (same bytes, seven days, version check, **Retry uploads** clears
+it), because the site refuses every app version of that night while the switch
+is on. **Retry uploads** alone does not send such a night again: its job
+finished and left the queue, and Retry only clears the memory and resumes jobs
+still queued. After the switch is turned off, press **Retry uploads** to clear
+the memory, then queue the night again before the seven days pass: open or
+re-score its combat log in the app, or use **Upload existing saved files** →
+**Queue saved raid night and log** with its night JSON file and combat log.
+Officers get no "Browse pack not uploaded" notice for a server-scored night:
+the app's pack is not wanted. The notice is decided per night, so another night
+of the same job whose night file was refused and whose pack was therefore not
+uploaded still shows it, citing that night's own refusal. The site's
+server-scoring switch stays off until this handling ships in a released app and
+a deployed worker ([WORKER.md](WORKER.md)).
 
 ## Browse packs after scoring
 

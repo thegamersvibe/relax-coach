@@ -97,6 +97,17 @@ func (c *client) call(ctx context.Context, path string, body any, out any) error
 			if resp.StatusCode == http.StatusConflict {
 				return errUploadConflict
 			}
+		case "server_scored":
+			// The contract lets only upload finish send it (callers treat
+			// errServerScored as finish's answer); from any other call it
+			// is a protocol error. It retires the journal entry, so only a
+			// reply that is exactly one object with one string error
+			// server_scored settles it (errorCode above: a duplicate,
+			// case-folded or wrong-typed error, a status or rawHash beside
+			// it, or trailing data is a protocol error and the entry is kept).
+			if resp.StatusCode == http.StatusConflict && isFinish(path, body) {
+				return errServerScored
+			}
 		case "source_limit":
 			if resp.StatusCode == http.StatusConflict {
 				return ErrSourceLimit
@@ -133,14 +144,14 @@ func (c *client) call(ctx context.Context, path string, body any, out any) error
 // a string one and no status or rawHash beside it (namesOutcome):
 // encoding/json would take the last duplicate (or keep an earlier string past
 // a later number), and finish's not_found and forbidden decide a publication
-// (merge.go, worker.go). Such a reply is not ok. A body that is not a JSON
+// and its server_scored retires one (merge.go, worker.go). Such a reply is not ok. A body that is not a JSON
 // object (a proxy's page) names no code.
 func errorCode(b []byte) (string, bool) {
 	var fields map[string]json.RawMessage
 	if json.Unmarshal(b, &fields) != nil || fields == nil {
 		return "", true
 	}
-	if strictObject(b, &fields) != nil || foldedReplyKey(fields) {
+	if strictObject(b, &fields) != nil || foldedReplyKey(fields, replyKeys[:]) {
 		return "", false
 	}
 	raw, has := fields["error"]
@@ -157,8 +168,10 @@ func errorCode(b []byte) (string, bool) {
 // namesOutcome reports whether an error reply also carries status or
 // rawHash, in any case. Such a reply ({"error":"not_found","status":
 // "complete"}) contradicts itself: it is no not_found (the 404 path refuses it
-// as site_protocol_invalid) and no forbidden (a finish 403 then takes the
-// credential path), so it never retires or settles a publication.
+// as site_protocol_invalid), no forbidden (a finish 403 then takes the
+// credential path) and no server_scored ({"error":"server_scored","status":
+// "complete"} is a protocol error), so it never retires or settles a
+// publication.
 func namesOutcome(fields map[string]json.RawMessage) bool {
 	for key := range fields {
 		if strings.EqualFold(key, "status") || strings.EqualFold(key, "rawHash") {
@@ -187,17 +200,21 @@ func (c *client) download(ctx context.Context, d Download) (io.ReadCloser, error
 	return resp.Body, nil
 }
 
-// replyKeys are the keys a deciding reply (finish's complete, an error code)
-// is read by.
+// replyKeys are the keys a deciding reply (finish's complete, restart's
+// restarted, an error code) is read by.
 var replyKeys = [...]string{"status", "rawHash", "error"}
 
-// foldedReplyKey reports whether fields names a reply key in another case
+// startReplyKeys are the keys a 2xx start reply is read by: Started's json
+// tags and error.
+var startReplyKeys = [...]string{"status", "rawHash", "error", "uploads", "packUploads", "nightUpload"}
+
+// foldedReplyKey reports whether fields names one of keys in another case
 // ("Status", "ERROR", "rawhash"), beside the exact key or instead of it. Such a
 // key is a second spelling a case-insensitive reader would take, so the reply
 // is ambiguous and decides nothing.
-func foldedReplyKey(fields map[string]json.RawMessage) bool {
+func foldedReplyKey(fields map[string]json.RawMessage, keys []string) bool {
 	for key := range fields {
-		for _, reserved := range replyKeys {
+		for _, reserved := range keys {
 			if key != reserved && strings.EqualFold(key, reserved) {
 				return true
 			}

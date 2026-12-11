@@ -29,10 +29,11 @@ func otherSession(t *testing.T, shift time.Duration, exit bool) []byte {
 // night file and pack, the trimmed copy) has the content each session's
 // night has alone, deaths included. Only the source file's size and hash
 // differ. Review repro (r5): a session stamped a day earlier zeroed the
-// first night's death. One shape is a /reload by the rules, whoever logs
-// (fights.TestAppendedSessionKeepsEarlierRun): the first session ends in
-// the instance and the second's header comes within ReentryGapMs after its
-// last line. It is one night with both bosses and both deaths.
+// first night's death. That includes the /reload shape (the first session
+// ends in the instance and the second's header comes within ReentryGapMs
+// after its last line): the two sessions name no player in common, so the
+// second is not the first raid's /reload (review r6 item 2, fights.
+// TestReloadWithOtherRosterSplits).
 func TestAppendedSessionKeepsEarlierNight(t *testing.T) {
 	for _, exitA := range []bool{false, true} {
 		for _, shift := range []time.Duration{-24 * time.Hour, -time.Hour, -30 * time.Second, time.Second, 30 * time.Second, 62 * time.Second, 5 * time.Minute, 29 * time.Minute, 31 * time.Minute, 24 * time.Hour} {
@@ -44,13 +45,6 @@ func TestAppendedSessionKeepsEarlierNight(t *testing.T) {
 					}
 					b := otherSession(t, shift, exitB)
 					all := bytes.Join([][]byte{a, b}, nil)
-					if reload := shift - 61550*time.Millisecond; !exitA && reload >= 0 && reload < 30*time.Minute {
-						runs, err := Analyze(context.Background(), bytes.NewReader(all), rules(t))
-						if err != nil || len(runs) != 1 || runs[0].Bosses != 2 || nightDeaths(t, runs[0].Night.Bytes) != 2 {
-							t.Fatalf("runs=%d err=%v want the /reload reading: one night, both bosses and deaths", len(runs), err)
-						}
-						return
-					}
 					var alone []Analysis
 					for _, raw := range [][]byte{a, b} {
 						runs, err := Analyze(context.Background(), bytes.NewReader(raw), rules(t))

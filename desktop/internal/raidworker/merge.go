@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -171,6 +172,15 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 	if os.WriteFile(draftPath, gzipBytes(best.Night.Bytes), 0600) != nil {
 		return ErrLocal
 	}
+	if st.scored[manifest.RawHash] {
+		// This run already retired the same output as server_scored (a
+		// hash-only legacy entry, which names no night to hold). Hold the
+		// night now; send neither start nor finish again.
+		if e = st.holdServerScored(id); e != nil {
+			return e
+		}
+		return errServerScored
+	}
 	// Journal before the first allocating call. A lost reply is resumed from the
 	// site's exact immutable descriptors, not by replaying saved signed URLs.
 	if resumeHash != "" && manifest.RawHash != resumeHash {
@@ -230,8 +240,8 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 	if e = st.save(); e != nil {
 		return e
 	}
-	var started Started
-	e = c.call(ctx, "upload", map[string]any{"action": "start", "receipt": issued.Receipt, "manifest": manifest, "pack": pack.Manifest, "sourceResults": reports}, &started)
+	var reply json.RawMessage
+	e = c.call(ctx, "upload", map[string]any{"action": "start", "receipt": issued.Receipt, "manifest": manifest, "pack": pack.Manifest, "sourceResults": reports}, &reply)
 	if e == errUploadConflict {
 		// originals exposes only complete, whole-verified rows. Read it again
 		// after the collision; do not treat an arbitrary conflict as completion.
@@ -270,6 +280,8 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 						// finished row of ours: the entry stays pending as
 						// upload_conflict under backoff, and reconciliation
 						// settles it later (publication_forbidden retires).
+						// server_scored retires the entry and holds the
+						// night on either branch, as after the upload.
 						// Any other answer is the night's failure, as below.
 						// The 409 is classified here: the entry's start is
 						// acknowledged (StartUnacked cleared in the same save).
@@ -283,6 +295,9 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 							fe := c.finish(ctx, manifest.RawHash)
 							if fe == nil {
 								return st.retireKept(s, manifest.RawHash, id, errWorkerVersionKept)
+							}
+							if fe == errServerScored {
+								return st.retireServerScored(s, manifest.RawHash, id)
 							}
 							if fe == errNotFound || fe == errPartsPending || fe == errFinishForbidden {
 								return errUploadConflict
@@ -307,6 +322,9 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 						fe := c.finish(ctx, manifest.RawHash)
 						if fe == errNotFound {
 							return st.retireKept(s, manifest.RawHash, id, errAppVersionKept)
+						}
+						if fe == errServerScored {
+							return st.retireServerScored(s, manifest.RawHash, id)
 						}
 						if fe == errPartsPending || fe == errFinishForbidden {
 							return errUploadConflict
@@ -347,7 +365,17 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 		}
 		return e
 	}
-	if started.RawHash != manifest.RawHash {
+	packObjects := []Object{pack.Manifest.Browse}
+	for _, o := range pack.Manifest.Fights {
+		packObjects = append(packObjects, o.Object)
+	}
+	// Any other reply (no status, an unknown one, pending without valid
+	// upload descriptors, or one decodeStarted refuses: an error key, a
+	// duplicate or case-folded key) is outside the contract: the start stays
+	// unacknowledged on disk, so a later complete for the hash is not taken
+	// as this publication.
+	started, e := decodeStarted(reply)
+	if e != nil || started.RawHash != manifest.RawHash || !startAccepted(started, rawObjects, packObjects) {
 		return ErrProtocol
 	}
 	if keepIdentity {
@@ -359,9 +387,10 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 		}
 	}
 	if started.Status != "complete" {
-		// The site accepted this start (pending, with upload keys): journal
-		// the acknowledgement before uploading, so a later complete for the
-		// hash settles it. A complete reply settles it below.
+		// The site accepted this start (pending, with valid upload
+		// descriptors): journal the acknowledgement before uploading, so a
+		// later complete for the hash settles it. A complete reply settles
+		// it below.
 		entry.StartUnacked = false
 		st.pending[manifest.RawHash] = entry
 		if e = st.save(); e != nil {
@@ -370,11 +399,7 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 		if e = c.uploadParts(ctx, manifest.RawHash, "raw", started.Uploads, rawFiles, rawObjects); e != nil {
 			return e
 		}
-		objects := []Object{pack.Manifest.Browse}
-		for _, o := range pack.Manifest.Fights {
-			objects = append(objects, o.Object)
-		}
-		if e = c.uploadParts(ctx, manifest.RawHash, "pack", started.PackUploads, pack.Files, objects); e != nil {
+		if e = c.uploadParts(ctx, manifest.RawHash, "pack", started.PackUploads, pack.Files, packObjects); e != nil {
 			return e
 		}
 		if started.NightUpload == nil {
@@ -393,7 +418,11 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 		default:
 			return ErrProtocol
 		}
-		if e = c.finish(ctx, manifest.RawHash); e != nil {
+		if e = c.finish(ctx, manifest.RawHash); e == errServerScored {
+			// Settled: the site keeps its server-scored night. Retire the
+			// entry (never merged) and hold the night (holdServerScored).
+			return st.retireServerScored(s, manifest.RawHash, id)
+		} else if e != nil {
 			return e
 		}
 	}

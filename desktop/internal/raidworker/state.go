@@ -78,6 +78,10 @@ type state struct {
 	dir      string
 	pending  map[string]publication
 	failures map[string]NightFailure
+	// scored holds the raw hashes this run retired as server_scored, in
+	// memory only: a hash-only legacy entry has no night to hold, so a rebuild
+	// of its night in the same run must not send finish for it again.
+	scored map[string]bool
 }
 
 func openState(dir string) (*state, error) {
