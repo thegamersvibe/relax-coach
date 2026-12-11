@@ -240,12 +240,12 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		// clock-spiked line of the run does not either (see latestMs).
 		// An ending line stamped more than PullGapMs before latestMs means
 		// the clock came back, as for a fight line (TestTerminalClockSpiked
-		// BurstThenEndingKeepsRunEnd), but only when it is stamped at or
-		// after the corroborated clock. One stamped before it (another
-		// session appended to the log, an exit stamped early) is not this
-		// run's clock and says nothing about the lines after trustedMs
-		// (TestEarlierSessionKeepsDeathAfterQuietGap).
-		if latestMs-end > p.PullGapMs && end >= trustedMs {
+		// BurstThenEndingKeepsRunEnd), wherever it is stamped: a burst after
+		// a quiet stretch reads like trash after one, so neither is kept past
+		// the corroborated clock (TestEndingBeforeCorroboratedEndDropsSpiked
+		// Burst; the trash is a known limit, TestQuietStretchAfterEarlier
+		// EndingIsOutsideTheRun).
+		if latestMs-end > p.PullGapMs {
 			latestMs = end
 		}
 		end = max(end, latestMs, trustedMs)

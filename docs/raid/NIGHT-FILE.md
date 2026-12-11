@@ -53,11 +53,16 @@ its first use; `formatVersion` stays 1. They change neither admission nor scores
   latest clock. The ending line never rolls back a corroborated clock, though: the run never ends
   before its latest fight line or player death that is within `pull_gap_ms` of a line the run's start
   reaches in steps of at most `pull_gap_ms` (a zone or encounter return starts the chain again), or
-  of a boss's START plus the fight length its END carries. A spiked line breaks the chain. An ending
-  line stamped before that corroborated clock is not the run's clock at all and resets nothing, so
-  lines after a quiet stretch stay in the run (`TestEarlierSessionKeepsDeathAfterQuietGap`). So an exit
+  of a boss's START plus the fight length its END carries. A spiked line breaks the chain. So an exit
   stamped early, or a later session appended to the log with an earlier clock, never drops a death
-  the run read (`TestEarlyStampedEndingKeepsCorroboratedClock`, `TestAppendedSessionKeepsEarlierRun`).
+  on that corroborated chain (`TestEarlyStampedEndingKeepsCorroboratedClock`,
+  `TestAppendedSessionKeepsEarlierRun`), and a spiked burst after the last boss END stays outside the
+  run wherever the ending line is stamped (`TestEndingBeforeCorroboratedEndDropsSpikedBurst`). Known
+  limit (issue #161, also before this rule): lines after a quiet stretch longer than `pull_gap_ms`
+  are off the chain and read exactly like such a burst, so an ending line stamped before them ends
+  the run at its corroborated clock and a death after the stretch is counted outside every run
+  (`TestQuietStretchAfterEarlierEndingIsOutsideTheRun`); the worker's trim guard then refuses the
+  night rather than upload it without the death (`TestAppendedSessionAfterQuietGapRefused`).
   Empty instance visits produce no run file; a visit needs at least
   one complete boss fight to produce one.
   All complete boss fights on both sides of an accepted return contribute to the same `nightId`.
