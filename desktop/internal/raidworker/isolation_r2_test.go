@@ -30,11 +30,11 @@ func TestFailureBackoffCapsByReason(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				// Deterministic for the same bytes: a changed trimmed identity and
+				// Deterministic for the same bytes: a changed trimmed identity, an ambiguous run clock and
 				// the three pipeline pack refusals wait up to a day, like identity.
 				cap := time.Hour
 				switch cause {
-				case ErrNightIdentity, ErrPipelineNight, ErrPackBuild, ErrPackLimit:
+				case ErrNightIdentity, ErrAmbiguousClock, ErrPipelineNight, ErrPackBuild, ErrPackLimit:
 					cap = 24 * time.Hour
 				}
 				want := min(time.Minute*time.Duration(1<<uint(attempt-1)), cap)

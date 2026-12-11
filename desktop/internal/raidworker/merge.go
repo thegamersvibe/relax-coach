@@ -519,6 +519,12 @@ func (c *client) buildNight(ctx context.Context, conf Config, rules cfg.Config, 
 		var candidate *Analysis
 		for _, a := range runs {
 			if a.matches(id) {
+				if a.Ambiguous {
+					// The app refuses this run, so this source's part of
+					// the night is unknown: fail the job; never report
+					// the source dropped and publish from the others.
+					return builtNight{}, ErrAmbiguousClock
+				}
 				if candidate != nil {
 					return builtNight{}, ErrProtocol
 				}
@@ -585,14 +591,7 @@ func (c *client) buildNight(ctx context.Context, conf Config, rules cfg.Config, 
 			if ce != nil {
 				return builtNight{}, ce
 			}
-			var derived *Analysis
-			for _, a := range runs {
-				if a.matches(id) {
-					copy := a
-					derived = &copy
-					break
-				}
-			}
+			derived := firstMatch(runs, id)
 			if derived == nil || !assembler.accepts(*derived) {
 				if s != nil {
 					s.Fallbacks++
@@ -621,6 +620,18 @@ func (c *client) buildNight(ctx context.Context, conf Config, rules cfg.Config, 
 	if e = trimmedNightEquivalent(best, runs); e != nil {
 		return builtNight{}, e
 	}
-	best = runs[0]
+	best = unambiguous(runs)[0] // the run the check accepted, never an ambiguous one
 	return builtNight{reports: reports, best: best, chosen: chosen, output: output, dropped: dropped}, nil
+}
+
+// firstMatch is the first run for night id whose clock is not ambiguous
+// (the composed re-analysis never takes an ambiguous run).
+func firstMatch(runs []Analysis, id string) *Analysis {
+	for _, a := range runs {
+		if a.matches(id) && !a.Ambiguous {
+			copy := a
+			return &copy
+		}
+	}
+	return nil
 }

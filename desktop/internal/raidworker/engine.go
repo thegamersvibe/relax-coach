@@ -26,7 +26,24 @@ type Analysis struct {
 	NightID, RawHash, Revision         string
 	Bosses, CoverageSum, CoverageCount int64
 	Advanced                           bool
-	Night                              result.File
+	// Ambiguous: the run's clock cannot be trusted (fights.Run
+	// AmbiguousClock), which the app pipeline refuses. Only buildNight's
+	// source loop sees such a run (to refuse the job); every other reader
+	// gets unambiguous(runs) and never sees it.
+	Ambiguous bool
+	Night     result.File
+}
+
+// unambiguous drops the runs with an ambiguous clock, as before they were
+// kept: every analysis reader except buildNight's source loop.
+func unambiguous(runs []Analysis) []Analysis {
+	out := runs[:0:0]
+	for _, a := range runs {
+		if !a.Ambiguous {
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 func (a Analysis) matches(id string) bool { return a.Advanced && a.Bosses > 0 && a.NightID == id }
@@ -65,8 +82,13 @@ type runProjection struct {
 
 // Analyze uses PR79's two-pass fights.Stream and exact score.Night accumulator.
 // Only the active pull has events. Source files, not event arrays, are replayed.
+// Runs with an ambiguous clock are left out, as the pipeline refuses them.
 func Analyze(ctx context.Context, raw io.Reader, c cfg.Config) ([]Analysis, error) {
-	return analyze(ctx, raw, c, defaultMemoryBytes)
+	runs, e := analyze(ctx, raw, c, defaultMemoryBytes)
+	if e != nil {
+		return nil, e
+	}
+	return unambiguous(runs), nil
 }
 func analyze(ctx context.Context, raw io.Reader, c cfg.Config, ceiling int64) ([]Analysis, error) {
 	ctx, m := withMemory(ctx, ceiling)
@@ -204,7 +226,10 @@ func analyze(ctx context.Context, raw io.Reader, c cfg.Config, ceiling int64) ([
 		if v == nil || len(v.spans) == 0 {
 			continue
 		}
-		a := Analysis{RawHash: parsed.Source.SHA256, Advanced: run.Advanced, Bosses: int64(len(v.spans)), spans: v.spans}
+		// An ambiguous clock is kept, marked, so a merge can refuse the
+		// night it names instead of dropping the source (the pipeline
+		// refuses it too).
+		a := Analysis{RawHash: parsed.Source.SHA256, Advanced: run.Advanced, Ambiguous: run.AmbiguousClock, Bosses: int64(len(v.spans)), spans: v.spans}
 		// The gap belongs to the later run, including its zone-in and prelude.
 		a.offset, a.length, a.first = start, end-start, first
 		scores := v.night.Result()

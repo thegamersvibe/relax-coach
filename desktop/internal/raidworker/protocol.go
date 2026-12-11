@@ -77,6 +77,11 @@ var ErrParseBudget = errors.New("engine_input_budget_exceeded")
 var ErrMembership = errors.New("insufficient_matching_sources")
 var ErrNightIdentity = errors.New("night identity changes when trimmed")
 var ErrTrimDifference = errors.New("trimmed night differs from source")
+
+// ErrAmbiguousClock fails a merge or score job when a source's run for the
+// night has an ambiguous clock (the app pipeline refuses that run): the night
+// is not published without the source, and the source is not dropped.
+var ErrAmbiguousClock = errors.New("ambiguous_run_clock")
 var ErrSourceLimit = errors.New("source_limit")
 
 type Object struct {
