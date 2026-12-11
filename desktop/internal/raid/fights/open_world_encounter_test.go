@@ -60,10 +60,9 @@ func TestEncounterOnOpenWorldMapStaysOutside(t *testing.T) {
 	}
 }
 
-// Documented, unchanged: a map id the log shows as the open world only after
-// the pull (no earlier difficulty-0 zone line names it) is read as an
-// instance when the pull names it, as before.
-func TestEncounterOnMapSeenOpenOnlyLaterUnchanged(t *testing.T) {
+// A map id the log shows as the open world only after the pull is not
+// listed in instances.json, so its pull opens no run either.
+func TestEncounterOnMapSeenOpenOnlyLaterStaysOutside(t *testing.T) {
 	first := instanceBoss(7, 1000, 43, 20)
 	out := first[len(first)-1].TimeMs + 100
 	warden := fieldWarden(out+600000, 1)
@@ -72,9 +71,9 @@ func TestEncounterOnMapSeenOpenOnlyLaterUnchanged(t *testing.T) {
 	es = append(es, outdoorZone(out, 0, 0))
 	es = append(es, warden...)
 	es = append(es, outdoorZone(end+10, 1, 0))
-	r := build(t, es, params())
-	if len(r.Runs) != 2 || r.Runs[1].InstanceID != 1 || len(r.Runs[1].Fights) != 1 || r.Runs[1].Fights[0].EncounterID != 9 {
-		t.Fatalf("runs=%d", len(r.Runs))
+	r := only(t, build(t, es, params()))
+	if r.InstanceID != 43 || len(r.Fights) != 1 || r.Fights[0].EncounterID != 7 || r.EndMs != out {
+		t.Fatalf("instance=%d fights=%d end=%d", r.InstanceID, len(r.Fights), r.EndMs)
 	}
 }
 
