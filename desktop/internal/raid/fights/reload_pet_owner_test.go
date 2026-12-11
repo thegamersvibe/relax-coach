@@ -35,6 +35,14 @@ func petOnly(es []model.Event, pet model.Actor) []model.Event {
 	return out
 }
 
+// npcSwing is the boss hitting dst, its advanced block describing the boss
+// with the zero owner field a creature's block carries.
+func npcSwing(ms int64, dst model.Actor) model.Event {
+	e := modeltest.At(ms).Src(giant).Dst(dst).Damage(10, -1).Owner("0000000000000000").Build()
+	e.InfoUnit = giant.ID
+	return e
+}
+
 var strangerPet = model.Actor{ID: "Pet-0-0-0-9-800004-00000002", Name: "Invented Wolf", Flags: 0x1111}
 
 // Review repro (#154 r6, item 2): the first session ends in the instance;
@@ -60,6 +68,10 @@ func TestReloadWithPetOnlyStrangerSplits(t *testing.T) {
 				b = slices.Insert(b, 2, petLine(b[1].TimeMs+1, strangerPet, other[logger.ID].ID))
 			case "pet-lines-only": // no combatant line, no death: no player named at all
 				b = slices.DeleteFunc(b, func(e model.Event) bool { return e.Kind == model.CombatantInfo || e.IsDeath() })
+				// The boss hits back, its advanced block carrying the zero
+				// owner field a creature's block has: it names no player.
+				a = slices.Insert(a, 3, npcSwing(a[2].TimeMs+1, alia))
+				b = slices.Insert(b, 2, npcSwing(b[1].TimeMs+1, strangerPet))
 			}
 			aDeath, bDeath := sessionDeath(a), sessionDeath(b)
 			for _, mode := range deathModes {
@@ -89,15 +101,22 @@ func TestReloadConfirmedByRunPlayersPet(t *testing.T) {
 		bram.ID:   groupPlayer("Dane-Fern-PvP-EU"),
 	}
 	wolf := model.Actor{ID: "Pet-0-0-0-9-800004-00000003", Name: "Invented Hound", Flags: 0x1111}
-	for _, kind := range []string{"owner-on-line", "owner-seen-in-run"} {
+	// hunter fights in the run only through the pet (its owner field names
+	// them) and is the first player named after the /reload.
+	hunter := groupPlayer("Hale-Rush-PvP-EU")
+	for _, kind := range []string{"owner-on-line", "owner-seen-in-run", "owner-only-through-pet"} {
 		t.Run(kind, func(t *testing.T) {
 			a := session(0, 7, logger, false)
 			b := recast(session((5*time.Minute).Milliseconds(), 8, logger, true), other)
-			if kind == "owner-on-line" {
+			switch kind {
+			case "owner-on-line":
 				b = slices.Insert(b, 2, petLine(b[1].TimeMs+1, wolf, logger.ID))
-			} else {
+			case "owner-seen-in-run":
 				a = slices.Insert(a, 3, petLine(a[2].TimeMs+1, wolf, logger.ID))
 				b = slices.Insert(b, 2, petLine(b[1].TimeMs+1, wolf, ""))
+			default:
+				a = slices.Insert(a, 3, petLine(a[2].TimeMs+1, wolf, hunter.ID))
+				b = slices.Insert(b, 2, modeltest.At(b[1].TimeMs+1).Src(hunter).Dst(giant).Damage(100, -1).Build())
 			}
 			for _, mode := range deathModes {
 				r := deathResult(t, append(slices.Clone(a), b...), mode)
@@ -130,20 +149,26 @@ func TestReloadUnconfirmedAtEndOfLogSplits(t *testing.T) {
 // next boss with the run's players. When the pet line's owner field names
 // the logger, the pet confirms the same raid: one run. Without an owner the
 // window runs out on the new member and the run ends at the header (two
-// runs, as on main before #154): a known limit, not loosened here.
+// runs, as on main before #154): a known limit, not loosened here. A
+// combatant line naming the new member starts that window as a fight line
+// does.
 func TestReloadNewMemberThenRosterPet(t *testing.T) {
 	logger := loggerPlayer("Dara-Stone-PvP-EU")
 	wolf := model.Actor{ID: "Pet-0-0-0-9-800004-00000004", Name: "Invented Cat", Flags: 0x1111}
+	member := groupPlayer("Gale-Moss-PvP-EU")
 	for _, tc := range []struct {
-		owner string
-		runs  int
-	}{{logger.ID, 1}, {"", 2}} {
-		t.Run(map[bool]string{true: "owner-logger", false: "no-owner"}[tc.owner != ""], func(t *testing.T) {
+		name, owner string
+		info        bool // the new member is named by a combatant line only
+		runs        int
+	}{{"owner-logger", logger.ID, false, 1}, {"no-owner", "", false, 2}, {"combatant-line-no-owner", "", true, 2}} {
+		t.Run(tc.name, func(t *testing.T) {
 			a := session(0, 7, logger, false)
 			at := a[len(a)-1].TimeMs + 60000
-			es := append(slices.Clone(a), headerAt(at, headerRaw), raidZone(at+1),
-				modeltest.At(at+2).Src(groupPlayer("Gale-Moss-PvP-EU")).Dst(giant).Damage(100, -1).Build(),
-				petLine(at+10003, wolf, tc.owner))
+			first := modeltest.At(at+2).Src(member).Dst(giant).Damage(100, -1).Build()
+			if tc.info {
+				first = modeltest.At(at + 2).Info(model.Combatant{PlayerID: member.ID}).Build()
+			}
+			es := append(slices.Clone(a), headerAt(at, headerRaw), raidZone(at+1), first, petLine(at+10003, wolf, tc.owner))
 			es = append(es, instanceBoss(8, at+21000, 43, 20)...)
 			for _, mode := range deathModes {
 				r := deathResult(t, es, mode)

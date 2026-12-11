@@ -170,8 +170,8 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	// trustedMs is the latest fight line or death within PullGapMs of a
 	// line the run's start reaches in steps of at most PullGapMs (chainMs;
 	// a zone or encounter return starts it again), or of a boss's START on
-	// that chain plus the fight length its END carries, when that agrees
-	// with the END's stamp within PullGapMs. A spiked line breaks that
+	// that chain plus the fight length its END carries, when that is at
+	// most PullGapMs after the END's stamp. A spiked line breaks that
 	// chain; a session appended to the log with an earlier clock, or an
 	// exit stamped early, ends no run before trustedMs
 	// (TestEarlyStampedEndingKeepsCorroboratedClock).
@@ -302,14 +302,31 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	// The zone line back into the instance joins only the same raid: it is
 	// held with the lines after it (rejoin) until one names a player the
 	// run's lines named (roster, whoever logs: a relog to an alt keeps the
-	// others). When the first pull_gap_ms of player fight lines names only
-	// others, or the next zone line or header comes after such lines, it is
-	// another session and the run ends at the header. No player named
-	// either way leaves the join as before (TestReloadWithOtherRosterSplits,
-	// TestReloadWithSharedRosterJoins).
+	// others). A line names the players it sources, takes or describes (a
+	// combatant line, a death), and the owner of a pet it names (petOwners).
+	// When the first pull_gap_ms of lines naming players names only others,
+	// or the next zone line, header or the log's end comes first, nothing
+	// confirmed the same raid: it is another session and the run ends at
+	// the header (TestReloadWithOtherRosterSplits,
+	// TestReloadWithPetOnlyStrangerSplits, TestReloadWithNoPlayerLinesSplits,
+	// TestReloadWithSharedRosterJoins, TestReloadConfirmedByRunPlayersPet).
 	roster := map[string]bool{}
 	rejoin, stranger := false, false
 	var strangerMs int64
+	// petOwners maps a unit to the player an advanced block's owner field
+	// names for it, as the log goes.
+	petOwners := map[string]string{}
+	// names gives the players e names ("" where none).
+	names := func(e model.Event) (ids [3]string) {
+		for i, id := range [3]string{e.Src.ID, e.Dst.ID, infoPlayer(e)} {
+			if player(id) {
+				ids[i] = id
+			} else {
+				ids[i] = petOwners[id]
+			}
+		}
+		return ids
+	}
 	// Every join (a zone return, a header pause, an encounter entry) needs a
 	// line at or after the one it continues: an earlier clock (concatenated
 	// logs, a clock set back) is never within the gap. Held lines are not
@@ -348,18 +365,20 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		return nil
 	}
 	step = func(e model.Event, death int) error {
+		if e.InfoUnit != "" && !player(e.InfoUnit) && player(e.InfoOwnerID) {
+			petOwners[e.InfoUnit] = e.InfoOwnerID
+		}
 		if rejoin {
 			var err error
 			zone := e.Kind == model.ZoneChange && e.Zone != nil
+			ids := names(e)
 			switch {
-			case named(e, roster): // the same raid
+			case roster[ids[0]] || roster[ids[1]] || roster[ids[2]]: // the same raid
 				err = confirm(true)
-			case stranger && (e.TimeMs-strangerMs > p.PullGapMs || zone || e.Kind == model.Header):
-				err = confirm(false) // another session's players only
-			case zone || e.Kind == model.Header:
-				err = confirm(true) // no player named either way
+			case zone || e.Kind == model.Header || stranger && e.TimeMs-strangerMs > p.PullGapMs:
+				err = confirm(false) // nothing confirmed it: another session
 			default:
-				if !stranger && combat(e) && (player(e.Src.ID) || player(e.Dst.ID)) {
+				if !stranger && ids != [3]string{} {
 					stranger, strangerMs = true, e.TimeMs
 				}
 				held = append(held, heldEvent{e, death})
@@ -503,8 +522,8 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		corroborated := max(trustedMs, chainMs)
 		clock := max(lastMs, latestMs) // the run's clock before this line
 		lastMs = e.TimeMs
-		for _, id := range []string{e.Src.ID, e.Dst.ID, infoPlayer(e)} {
-			if player(id) {
+		for _, id := range names(e) {
+			if id != "" {
 				roster[id] = true
 			}
 		}
@@ -525,9 +544,10 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		if stop && f != nil && f.Boss && f.EncounterID == e.Enc.ID && e.Enc.FightMs.Present {
 			clock = max(clock, f.StartMs+e.Enc.FightMs.V) // the END carries its fight's length
 			// It corroborates the END only from a START on the chain, and
-			// only when START plus that length agrees with the END's stamp:
-			// a START stamped late would otherwise vouch for a spiked END
-			// (TestSpikedStartDoesNotCorroborateEnd).
+			// only when START plus that length is at most PullGapMs after
+			// the END's stamp: a START stamped late would otherwise vouch
+			// for a spiked END (TestSpikedStartDoesNotCorroborateEnd,
+			// TestStartEndAgreementBoundary).
 			if bound := f.StartMs + e.Enc.FightMs.V; startChained && bound-e.TimeMs <= p.PullGapMs {
 				corroborated = max(corroborated, bound)
 			}
@@ -611,8 +631,8 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			return Result{}, err
 		}
 	}
-	if rejoin { // the log ends while a rejoin is held
-		if err := confirm(!stranger); err != nil {
+	if rejoin { // the log ends while a rejoin is held: nothing confirmed it
+		if err := confirm(false); err != nil {
 			return Result{}, err
 		}
 	}
@@ -629,11 +649,6 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 type heldEvent struct {
 	e     model.Event
 	death int
-}
-
-// named reports whether e names a player in roster.
-func named(e model.Event, roster map[string]bool) bool {
-	return roster[e.Src.ID] || roster[e.Dst.ID] || roster[infoPlayer(e)]
 }
 
 func infoPlayer(e model.Event) string {

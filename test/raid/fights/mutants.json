@@ -1615,7 +1615,7 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "\t\t\tcorroborated = max(corroborated, f.StartMs+e.Enc.FightMs.V)\n",
+    "old": "\t\t\t\tcorroborated = max(corroborated, bound)\n",
     "new": "",
     "killed_by": "TestEarlyStampedEndingKeepsCorroboratedClock"
   },
@@ -1693,32 +1693,98 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "case named(e, roster): // the same raid",
+    "old": "case roster[ids[0]] || roster[ids[1]] || roster[ids[2]]: // the same raid",
     "new": "case false: // the same raid",
     "killed_by": "TestReloadWithSharedRosterJoins"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "case stranger && (e.TimeMs-strangerMs > p.PullGapMs || zone || e.Kind == model.Header):",
-    "new": "case stranger && e.TimeMs-strangerMs > p.PullGapMs:",
+    "old": "case zone || e.Kind == model.Header || stranger && e.TimeMs-strangerMs > p.PullGapMs:",
+    "new": "case (zone || e.Kind == model.Header) && stranger || stranger && e.TimeMs-strangerMs > p.PullGapMs:",
+    "killed_by": "TestReloadWithNoPlayerLinesSplits"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "err = confirm(false) // nothing confirmed it: another session",
+    "new": "err = confirm(true) // nothing confirmed it: another session",
     "killed_by": "TestReloadWithOtherRosterSplits"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "err = confirm(true) // no player named either way",
-    "new": "err = confirm(false) // no player named either way",
-    "killed_by": "TestReloadWithSharedRosterJoins"
-  },
-  {
-    "file": "desktop/internal/raid/fights/fights.go",
-    "old": "if err := confirm(!stranger); err != nil {",
-    "new": "if err := confirm(true); err != nil {",
-    "killed_by": "TestReloadWithOtherRosterAtEndOfLogSplits"
+    "old": "if rejoin { // the log ends while a rejoin is held: nothing confirmed it\n\t\tif err := confirm(false); err != nil {",
+    "new": "if rejoin { // the log ends while a rejoin is held: nothing confirmed it\n\t\tif err := confirm(true); err != nil {",
+    "killed_by": "TestReloadUnconfirmedAtEndOfLogSplits"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
     "old": "rejoin, held = true, []heldEvent{{e, death}} // see roster\n\t\t\t\treturn nil\n",
     "new": "headerPending, held = false, nil\n",
     "killed_by": "TestReloadWithOtherRosterSplits"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "startChained && bound-e.TimeMs <= p.PullGapMs",
+    "new": "(startChained || true) && bound-e.TimeMs <= p.PullGapMs",
+    "killed_by": "TestSpikedStartDoesNotCorroborateEnd"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "startChained && bound-e.TimeMs <= p.PullGapMs",
+    "new": "startChained && bound >= 0",
+    "killed_by": "TestStartEndAgreementBoundary"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "startChained && bound-e.TimeMs <= p.PullGapMs",
+    "new": "startChained && bound-e.TimeMs < p.PullGapMs",
+    "killed_by": "TestStartEndAgreementBoundary"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\tstartChained = chained\n",
+    "new": "\t\t\tstartChained = true\n",
+    "killed_by": "TestSpikedStartDoesNotCorroborateEnd"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\tif start {\n\t\t\tstartChained = chained\n\t\t}\n",
+    "new": "",
+    "killed_by": "TestStartEndAgreementBoundary"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\tpetOwners[e.InfoUnit] = e.InfoOwnerID\n",
+    "new": "",
+    "killed_by": "TestReloadConfirmedByRunPlayersPet"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\t\tids[i] = petOwners[id]\n",
+    "new": "",
+    "killed_by": "TestReloadConfirmedByRunPlayersPet"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if e.InfoUnit != \"\" && !player(e.InfoUnit) && player(e.InfoOwnerID) {",
+    "new": "if e.InfoUnit != \"\" {",
+    "killed_by": "TestReloadWithPetOnlyStrangerSplits"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\tfor _, id := range names(e) {\n\t\t\tif id != \"\" {",
+    "new": "\t\tfor _, id := range [3]string{e.Src.ID, e.Dst.ID, infoPlayer(e)} {\n\t\t\tif player(id) {",
+    "killed_by": "TestReloadConfirmedByRunPlayersPet"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if !stranger && ids != [3]string{} {",
+    "new": "if false {",
+    "killed_by": "TestReloadNewMemberThenRosterPet"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if !stranger && ids != [3]string{} {",
+    "new": "if !stranger && combat(e) && (player(e.Src.ID) || player(e.Dst.ID)) {",
+    "killed_by": "TestReloadNewMemberThenRosterPet"
   }
 ]
