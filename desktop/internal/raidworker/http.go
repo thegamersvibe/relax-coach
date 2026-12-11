@@ -187,8 +187,8 @@ func (c *client) download(ctx context.Context, d Download) (io.ReadCloser, error
 	return resp.Body, nil
 }
 
-// replyKeys are the keys a deciding reply (finish's complete, an error code)
-// is read by.
+// replyKeys are the keys a deciding reply (finish's complete, restart's
+// restarted, an error code) is read by.
 var replyKeys = [...]string{"status", "rawHash", "error"}
 
 // startReplyKeys are the keys a 2xx start reply is read by: Started's json

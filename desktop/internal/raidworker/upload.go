@@ -145,19 +145,16 @@ func (c *client) uploadParts(ctx context.Context, hash, target string, ds []Uplo
 
 // restart releases this worker's own pending merged row for hash (S-C.2,
 // score-publish/CONTRACT.md): its keys are retired, its incomplete pack rows
-// abandoned, and the next start is admitted as a first start.
+// abandoned, and the next start is admitted as a first start. Its 2xx reply
+// is read as strictly as finish's complete (strictReply over replyKeys): a
+// restart retires keys and admits a first start, so {"status":"restarted",
+// "error":...} or a "Status" twin must not pass as a plain restarted.
 func (c *client) restart(ctx context.Context, hash string) error {
-	var r struct {
-		RawHash string `json:"rawHash"`
-		Status  string `json:"status"`
-	}
+	var r json.RawMessage
 	if e := c.call(ctx, "upload", map[string]any{"action": "restart", "rawHash": hash}, &r); e != nil {
 		return e
 	}
-	if r.RawHash != hash || r.Status != "restarted" {
-		return ErrProtocol
-	}
-	return nil
+	return replyStatus(r, hash, "restarted")
 }
 
 // strictReply reads a deciding 2xx reply: one JSON object with unique keys,
@@ -195,12 +192,18 @@ func decodeStarted(reply json.RawMessage) (Started, error) {
 // last of duplicate or case-folded keys must not decide it, and an error key
 // next to the status contradicts it.
 func finishComplete(reply json.RawMessage, hash string) error {
+	return replyStatus(reply, hash, "complete")
+}
+
+// replyStatus accepts only a reply for hash whose status is want, read by
+// strictReply over replyKeys (finish's complete, restart's restarted).
+func replyStatus(reply json.RawMessage, hash, want string) error {
 	var got, status string
 	fields, e := strictReply(reply, replyKeys[:])
 	if e != nil {
 		return e
 	}
-	if json.Unmarshal(fields["rawHash"], &got) != nil || json.Unmarshal(fields["status"], &status) != nil || got != hash || status != "complete" {
+	if json.Unmarshal(fields["rawHash"], &got) != nil || json.Unmarshal(fields["status"], &status) != nil || got != hash || status != want {
 		return ErrProtocol
 	}
 	return nil
