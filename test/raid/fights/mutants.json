@@ -1369,8 +1369,8 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "r.LastOffset, r.LastLen = e.Offset, e.Len\n\t\t\t\t\tlastMs, latestMs = e.TimeMs, max(latestMs, e.TimeMs)\n",
-    "new": "r.LastOffset, r.LastLen = e.Offset, e.Len\n\t\t\t\t\tlatestMs = max(latestMs, e.TimeMs)\n",
+    "old": "r.LastOffset, r.LastLen = e.Offset, e.Len\n\t\t\t\t\tlastMs = e.TimeMs\n",
+    "new": "r.LastOffset, r.LastLen = e.Offset, e.Len\n",
     "killed_by": "TestHeaderPauseMeasuredFromSameZoneLine"
   },
   {
@@ -1417,8 +1417,8 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "\t\tlastMs, latestMs = e.TimeMs, max(latestMs, e.TimeMs)\n\t\tactors.observe(e)",
-    "new": "\t\tlastMs = e.TimeMs\n\t\tactors.observe(e)",
+    "old": "if f != nil || death >= 0 {\n\t\t\tlatestMs = max(latestMs, e.TimeMs) // a fight line or a player death\n\t\t}\n",
+    "new": "",
     "killed_by": "TestRunEndNeverBeforeItsLastLine"
   },
   {
@@ -1438,5 +1438,53 @@
     "old": "\t\t} else {\n\t\t\tend = max(end, latestMs) // never before a line the run read\n\t\t}",
     "new": "\t\t}\n\t\tend = max(end, latestMs)",
     "killed_by": "TestPlayerDeathsOutsideRuns"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\tif headerPending {\n\t\t\t\t// A header's pause",
+    "new": "\t\t\tif false {\n\t\t\t\t// A header's pause",
+    "killed_by": "TestHeaderPauseEndsAfterItsDeath"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\tif headerPending {\n\t\t\t\t// A header's pause",
+    "new": "\t\t\tif true {\n\t\t\t\t// A header's pause",
+    "killed_by": "TestPlayerDeathsOutsideRuns"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "flush(exitMs, true) // while headerPending: the header's end, see flush\n\t\theaderPending = false",
+    "new": "headerPending = false\n\t\tflush(exitMs, true)",
+    "killed_by": "TestHeaderPauseEndsAfterItsDeath"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if f != nil || death >= 0 {\n\t\t\tlatestMs",
+    "new": "if f != nil {\n\t\t\tlatestMs",
+    "killed_by": "TestRunEndNeverBeforeItsFightOrDeath"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if f != nil || death >= 0 {\n\t\t\tlatestMs",
+    "new": "if death >= 0 {\n\t\t\tlatestMs",
+    "killed_by": "TestRunEndNeverBeforeItsFightOrDeath"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if f != nil || death >= 0 {\n\t\t\tlatestMs",
+    "new": "if true {\n\t\t\tlatestMs",
+    "killed_by": "TestClockSpikeOutsideFightsKeepsRunEnd"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "r.LastOffset, r.LastLen = e.Offset, e.Len\n\t\t\t\t\tlastMs = e.TimeMs\n",
+    "new": "r.LastOffset, r.LastLen = e.Offset, e.Len\n\t\t\t\t\tlastMs, latestMs = e.TimeMs, max(latestMs, e.TimeMs)\n",
+    "killed_by": "TestClockSpikeOutsideFightsKeepsRunEnd"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\tlastMs = e.TimeMs\n\t\tactors.observe(e)",
+    "new": "\t\tlastMs, latestMs = e.TimeMs, max(latestMs, e.TimeMs)\n\t\tactors.observe(e)",
+    "killed_by": "TestClockSpikeOutsideFightsKeepsRunEnd"
   }
 ]

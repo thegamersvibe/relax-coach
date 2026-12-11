@@ -55,3 +55,36 @@ func TestClockSpikeOutsideFightsKeepsRunEnd(t *testing.T) {
 		}
 	}
 }
+
+// The run's end never precedes its fight lines or player deaths, even when
+// those are the only lines that carry the latest clock: a boss's END line,
+// or a player death after the boss's tail (outside every fight), then a
+// same-instance zone line stamped before it, and the log ends.
+func TestRunEndNeverBeforeItsFightOrDeath(t *testing.T) {
+	first := instanceBoss(7, 1000, 43, 20)
+	last := first[len(first)-1].TimeMs
+	death := last + 3000 // past TailMs: in the run, in no fight
+	for _, tc := range []struct {
+		name    string
+		after   []model.Event
+		end     int64
+		noFight int64
+	}{
+		{"boss-end-line", []model.Event{raidZone(last - 1)}, last, 0},
+		{"death-outside-fights", []model.Event{scopeDeath(death), raidZone(death - 1)}, death, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			es := append([]model.Event{raidZone(1)}, first...)
+			es = append(es, tc.after...)
+			for _, mode := range deathModes {
+				r := deathResult(t, es, mode)
+				if len(r.Runs) != 1 || r.Runs[0].EndMs != tc.end {
+					t.Fatalf("%s: runs=%d end=%d want 1 run ending %d", mode, len(r.Runs), r.Runs[0].EndMs, tc.end)
+				}
+				if r.PlayerDeathsOutsideRuns != 0 || r.PlayerDeathsInRunsWithoutFight != tc.noFight {
+					t.Fatalf("%s: deaths outside=%d in no fight=%d want 0, %d", mode, r.PlayerDeathsOutsideRuns, r.PlayerDeathsInRunsWithoutFight, tc.noFight)
+				}
+			}
+		})
+	}
+}
