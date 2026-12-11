@@ -1,6 +1,8 @@
 package fights
 
 import (
+	"fmt"
+
 	"testing"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
@@ -125,5 +127,49 @@ func TestEncounterReturnEndsAtItsOwnLines(t *testing.T) {
 				t.Fatalf("runs=%d first run end=%d want one raid run with both bosses ending at %d", len(r.Runs), r.Runs[0].EndMs, last+5000)
 			}
 		})
+	}
+}
+
+// A burst of fight lines stamped an hour late inside a boss pull (the clock
+// spikes for several lines, then comes back) does not move the run's end
+// either: the first spiked line misses the bound, and the next ones are
+// within PullGapMs of it, but the boss's END line comes back more than
+// PullGapMs before them, so the burst no longer counts. The run ends where
+// it ended before the run tracked its latest clock (c47f3ec): at the boss's
+// END line (end of log) or at the line that ends the run. Review repro
+// (r3d): two damage lines at +1 h inside the pull ended the run at the
+// spike on every ending.
+func TestClockSpikedBurstKeepsRunEnd(t *testing.T) {
+	const hour = int64(3600000)
+	boss := instanceBoss(7, 1000, 43, 20)
+	last := boss[len(boss)-1].TimeMs
+	for _, n := range []int{1, 2, 3, 5} {
+		for _, tc := range []struct {
+			name string
+			tail []model.Event
+			end  int64
+		}{
+			{"eof", nil, last},
+			{"header", []model.Event{headerAt(last+1000, headerRaw)}, last + 1000},
+			{"other-instance", []model.Event{outdoorZone(last+1000, 42, 2)}, last + 1000},
+			{"zone-exit", []model.Event{outdoorZone(last+1000, 0, 0)}, last + 1000},
+		} {
+			t.Run(fmt.Sprintf("burst-%d/%s", n, tc.name), func(t *testing.T) {
+				es := []model.Event{headerAt(0, headerRaw), raidZone(1)}
+				es = append(es, boss[:len(boss)-1]...)
+				for i := range n {
+					es = append(es, modeltest.At(1004+hour+int64(i)*1000).Src(alia).Dst(giant).Damage(100, -1).Build())
+				}
+				es = append(es, boss[len(boss)-1])
+				es = append(es, tc.tail...)
+				r := build(t, es, params())
+				if len(r.Runs) == 0 || r.Runs[0].InstanceID != 43 {
+					t.Fatalf("runs=%d want the raid run first", len(r.Runs))
+				}
+				if run := r.Runs[0]; run.EndMs != tc.end || run.Fights[0].EndMs != last {
+					t.Fatalf("end=%d fight end=%d want %d, %d (the burst starts at %d)", run.EndMs, run.Fights[0].EndMs, tc.end, last, 1004+hour)
+				}
+			})
+		}
 	}
 }
