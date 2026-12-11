@@ -1,7 +1,9 @@
 package fights
 
 import (
+	"io"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
@@ -52,5 +54,35 @@ func TestListedRaidSmallGroupRunLendsNoAdmission(t *testing.T) {
 	run := only(t, build(t, big, p))
 	if run.Kind != model.RunRaid || !run.Listed || run.Fights[0].RunInstanceID != 43 {
 		t.Fatalf("full raid: kind=%v listed=%v run instance=%d", run.Kind, run.Listed, run.Fights[0].RunInstanceID)
+	}
+}
+
+// Stream hands each fight to its callback with the same run context as the
+// final result: a small group's run of a listed raid gives its streamed
+// fights no run instance.
+func TestListedRaidSmallGroupStreamLendsNoAdmission(t *testing.T) {
+	es := append([]model.Event{raidZone(1)}, instanceBoss(7, 1000, 43, 3)...)
+	es = append(es, instanceBoss(8, 200000, 43, 3)...)
+	decode := func(_ io.Reader, emit func(model.Event)) error {
+		for _, e := range es {
+			emit(e)
+		}
+		return nil
+	}
+	p := params()
+	p.InstanceKind = smallGuard(true)
+	var streamed []int64
+	r, err := Stream(strings.NewReader("synthetic"), decode, p, func(sf StreamedFight) error {
+		streamed = append(streamed, sf.Fight.RunInstanceID)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if run := only(t, r); run.Kind != model.RunUnknown || run.Listed {
+		t.Fatalf("kind=%v listed=%v want unknown, unlisted", run.Kind, run.Listed)
+	}
+	if !reflect.DeepEqual(streamed, []int64{0, 0}) {
+		t.Fatalf("streamed run instances=%v want [0 0]", streamed)
 	}
 }
