@@ -267,12 +267,14 @@ button:focus-visible,a:focus-visible,.smallprint:focus-visible,input:focus-visib
 <div class="actions"><button id="raid-upload-link" class="secondary">Link to relaxbro.app</button><button id="raid-upload-retry" class="secondary" disabled>Retry uploads</button></div>
 <p id="raid-upload-link-status" class="status" role="status" aria-live="polite"></p>
 <p id="raid-upload-status" class="status" role="status" aria-live="polite">Not linked. No uploads.</p>
+<p id="raid-upload-pack-status" class="status" role="status" aria-live="polite" hidden></p>
 <p id="raid-upload-result" class="status" role="status" aria-live="polite" hidden></p>
 <details><summary>Upload existing saved files</summary><p class="scope">Choose the night JSON already written by Relax Coach and the unchanged combat log it was scored from. If the combat log has not been scored yet, leave the night file empty: the log is scored first, as on the Raids tab, and its eligible raid nights are queued.</p>
 <p>Dungeon night files are not uploaded. Raw logs upload only when a raid night file exists for that log.</p>
 <label>Raid night JSON file (night-*.json or raid-*.json) <input id="night-upload-path" type="text" spellcheck="false"></label>
 <label>Combat log <input id="raw-upload-path" type="text" spellcheck="false"></label>
-<div class="actions"><button id="raid-upload-queue" class="secondary" disabled>Queue saved raid night and log</button></div></details>
+<p id="raid-upload-log-note" class="scope" hidden>Officers: Upload log sends only the combat log, and the site finds and scores its raid nights. Process on this PC scores the log here first, as on the Raids tab.</p>
+<div class="actions"><button id="raid-upload-log" disabled hidden>Upload log</button><button id="raid-upload-queue" class="secondary" disabled>Queue saved raid night and log</button></div></details>
 </div><div class="card updatecard"><h3>Item names</h3>
 <label><input id="wowhead-names" type="checkbox" checked disabled> Look up missing item names online (Wowhead)</label>
 <p class="scope">Sends only unnamed history item IDs to Wowhead for Forever names and quality, in the background. Local names always win. No characters, accounts, prices or saves are sent. Names are cached on this PC for 30 days (not-found results for 24 hours); turning this off stops requests, but valid cached names can still display.</p>

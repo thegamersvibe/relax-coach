@@ -28,6 +28,9 @@ func (m *Manager) progressContext(ctx context.Context, id string) context.Contex
 
 func (m *Manager) nextJobLocked() *queued {
 	for _, job := range m.state.Jobs {
+		if !m.serverScoring && uploadOnly(job) {
+			continue // never sent while server scoring is off
+		}
 		if !job.Stopped && !m.now().Before(job.RetryAfter) {
 			return &job
 		}
@@ -96,7 +99,7 @@ func retireJob(s *uploadState, job queued) {
 			s.Jobs[i].Stopped = true
 		}
 	}
-	_, source, _, err := metadata(job.Input.Nights)
+	_, source, _, err := inputMetadata(job.Input)
 	if err == nil && job.Started && !containsStringValue(s.Abandon, source.SHA256) {
 		s.Abandon = append(append([]string(nil), s.Abandon...), source.SHA256)
 	}

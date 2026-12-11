@@ -101,6 +101,10 @@ func (b *nativeBridge) uploadAction(method, arg string) (any, error) {
 		if err := m.Retry(); err != nil {
 			return nil, err
 		}
+	case "uploadRaidLog":
+		if err := b.uploadRaidLog(arg); err != nil {
+			return nil, err
+		}
 	case "queueRaidUpload":
 		var paths struct {
 			NightPath string `json:"nightPath"`
