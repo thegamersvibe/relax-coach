@@ -110,7 +110,9 @@ func TestInferredInstanceRunTrims(t *testing.T) {
 	}
 }
 
-// An inferred run that the group leaves for longer than ReentryGapMs: the
+// An inferred run of a listed instance (2981 here; a pull alone opens a new
+// run only for a listed one) that the group leaves for longer than
+// ReentryGapMs: the
 // trimmed copy of the next run cannot start outside, because no source line
 // puts a parser outside after an inferred instance (a lone map line after
 // the header reads as an open-world run). With outdoor combat ahead of an
@@ -128,7 +130,7 @@ func TestInferredInstanceRunAwayTrims(t *testing.T) {
 		{"zone_entry/outdoor_combat", inferredReturn{away: true, outdoorCombat: true}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			raw := inferredInstanceLog(t, tc.ret)
+			raw := listedHall(t, inferredInstanceLog(t, tc.ret))
 			runs, err := Analyze(context.Background(), bytes.NewReader(raw), rules(t))
 			if err != nil || len(runs) != 2 {
 				t.Fatalf("runs=%d want 2 err=%v", len(runs), err)

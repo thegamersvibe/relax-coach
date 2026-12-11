@@ -14,9 +14,9 @@ func fieldWarden(start, inst int64) []model.Event {
 	return es
 }
 
-// An outdoor boss naming a map id the log has already shown as the open
-// world (a difficulty-0 zone line) enters no run: between two real runs it
-// is in neither, and it opens none of its own.
+// An outdoor boss naming an unlisted map id the log has already shown as
+// the open world (a difficulty-0 zone line) enters no run: between two real
+// runs it is in neither, and it opens none of its own.
 func TestEncounterOnOpenWorldMapStaysOutside(t *testing.T) {
 	const hour = int64(3600000)
 	for _, tc := range []struct {
@@ -77,8 +77,8 @@ func TestEncounterOnMapSeenOpenOnlyLaterStaysOutside(t *testing.T) {
 	}
 }
 
-// A real instance, never shown as the open world, is still entered by its
-// encounter alone, also after other maps were shown as the open world.
+// A listed instance is still entered by its encounter alone, also after
+// other maps were shown as the open world.
 func TestEncounterEntryAfterOtherOpenWorldMaps(t *testing.T) {
 	first := instanceBoss(7, 1000, 43, 20)
 	out := first[len(first)-1].TimeMs + 100
@@ -86,7 +86,7 @@ func TestEncounterEntryAfterOtherOpenWorldMaps(t *testing.T) {
 	es := append([]model.Event{outdoorZone(0, 9, 0), raidZone(1)}, first...)
 	es = append(es, outdoorZone(out, 1, 0), outdoorZone(out+1, 0, 0))
 	es = append(es, second...)
-	r := build(t, es, params())
+	r := build(t, es, listed44())
 	if len(r.Runs) != 2 || r.Runs[1].InstanceID != 44 || len(r.Runs[1].Fights) != 1 {
 		t.Fatalf("runs=%d", len(r.Runs))
 	}

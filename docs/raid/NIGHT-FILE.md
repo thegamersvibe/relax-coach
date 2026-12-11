@@ -24,7 +24,11 @@ its first use; `formatVersion` stays 1. They change neither admission nor scores
   continues and the lines between the header and that zone line belong to no fight. Any other
   header, or anything else after it (another zone, another header, combat or an encounter before
   a zone line, the gap running out), starts a new run as before, ending the old one at the
-  header. A changed log format never continues a run, since a run has one format. Outside lines
+  header. A changed log format never continues a run, since a run has one format. Some logs write
+  no zone line back into an instance: outside, a boss pull (`ENCOUNTER_START` with an instance id
+  and a difficulty) naming the instance just left, within the gap, continues the run as a zone
+  return would. A boss pull alone opens a new run only for an instance listed in
+  `instances.json`; a new raid must be added there. Outside lines
   belong to no fight; each exit closes the current fight/tail. The run's end boundary remains its
   final zone-out timestamp (the first zone-out if it never returns), not a later outside line or
   repeated outside-zone change. Empty instance visits produce no run file; a visit needs at least

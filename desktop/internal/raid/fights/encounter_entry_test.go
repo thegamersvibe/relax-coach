@@ -25,13 +25,28 @@ func encounterEntryLog(z struct {
 	return first, second, out, es
 }
 
-// Another instance named by an encounter after the exit: the first run ends
-// at the exit, and the encounter opens that instance's run with its pull.
+// params with instance 44 listed in instances.json (a raid): a pull alone
+// opens a new run only for a listed instance.
+func listed44() Params {
+	p := params()
+	classify := p.InstanceKind
+	p.InstanceKind = func(id, size int64) (model.RunKind, bool) {
+		if id == 44 {
+			return model.RunRaid, true
+		}
+		return classify(id, size)
+	}
+	return p
+}
+
+// Another listed instance named by an encounter after the exit: the first
+// run ends at the exit, and the encounter opens that instance's run with its
+// pull.
 func TestEncounterEntersOtherInstanceAfterOutdoorExit(t *testing.T) {
 	for _, z := range outdoorZones {
 		t.Run(z.name, func(t *testing.T) {
 			first, second, out, es := encounterEntryLog(z, 30000, 44)
-			r := build(t, es, params())
+			r := build(t, es, listed44())
 			if len(r.Runs) != 2 {
 				t.Fatalf("runs=%d want 2: the outdoor pull was dropped or joined", len(r.Runs))
 			}
@@ -44,6 +59,20 @@ func TestEncounterEntersOtherInstanceAfterOutdoorExit(t *testing.T) {
 			}
 			if b.Fights[0].DifficultyID != 2 || b.InstanceName != "" {
 				t.Fatalf("second run: difficulty=%d name=%q", b.Fights[0].DifficultyID, b.InstanceName)
+			}
+		})
+	}
+}
+
+// The same pull naming an unlisted instance opens no run: the first run
+// ends at the exit and holds only its own pull.
+func TestEncounterOnUnlistedInstanceStaysOutside(t *testing.T) {
+	for _, z := range outdoorZones {
+		t.Run(z.name, func(t *testing.T) {
+			first, _, out, es := encounterEntryLog(z, 30000, 44)
+			r := only(t, build(t, es, params()))
+			if r.InstanceID != 43 || r.EndMs != out || len(r.Fights) != 1 || !reflect.DeepEqual(r.Fights[0].Events, first) {
+				t.Fatalf("instance=%d end=%d want %d fights=%d", r.InstanceID, r.EndMs, out, len(r.Fights))
 			}
 		})
 	}
@@ -97,7 +126,8 @@ func TestEncounterReentersSameInstance(t *testing.T) {
 }
 
 // Encounters that name no instance, instance 0, or an open-world map
-// (difficulty 0) stay outside, as before.
+// (difficulty 0) stay outside, as before, even when the instance the pull
+// would name is listed.
 func TestOutdoorEncounterStaysOutside(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -115,7 +145,7 @@ func TestOutdoorEncounterStaysOutside(t *testing.T) {
 			enc := *es[start].Enc
 			tc.edit(&enc)
 			es[start].Enc = &enc
-			r := only(t, build(t, es, params()))
+			r := only(t, build(t, es, listed44()))
 			if r.EndMs != out || len(r.Fights) != 1 {
 				t.Fatalf("end=%d want %d fights=%d", r.EndMs, out, len(r.Fights))
 			}
@@ -137,7 +167,7 @@ func TestEncounterEnteredRunFollowsZones(t *testing.T) {
 	es = append(es, outdoorZone(out2, 1, 0), hit(out2+1), inst44(out2+30000))
 	fourth := instanceBoss(10, out2+30001, 44, 20)
 	es = append(es, fourth...)
-	r := build(t, es, params())
+	r := build(t, es, listed44())
 	if len(r.Runs) != 2 {
 		t.Fatalf("runs=%d want 2", len(r.Runs))
 	}
@@ -160,7 +190,7 @@ func TestEncounterEntryEndsPendingRun(t *testing.T) {
 	es = append(es, outdoorZone(end+10, 1, 0), raidZone(out+60000))
 	third := instanceBoss(9, out+60001, 43, 20)
 	es = append(es, third...)
-	r := build(t, es, params())
+	r := build(t, es, listed44())
 	if len(r.Runs) != 3 || r.Runs[0].EndMs != out || r.Runs[1].InstanceID != 44 || r.Runs[1].EndMs != end+10 || r.Runs[2].InstanceID != 43 || len(r.Runs[2].Fights) != 1 {
 		t.Fatalf("runs=%d", len(r.Runs))
 	}
@@ -175,7 +205,7 @@ func TestEncounterEntryAfterEmptyVisit(t *testing.T) {
 	es := []model.Event{raidZone(1), outdoorZone(100, 1, 0), hit(101)}
 	es = append(es, second...)
 	es = append(es, hit(end+5000), outdoorZone(end+6000, 1, 0), hit(end+6001))
-	r := only(t, build(t, es, params()))
+	r := only(t, build(t, es, listed44()))
 	if r.InstanceID != 44 || r.InstanceName != "" || len(r.Fights) != 2 || r.EndMs != end+6000 {
 		t.Fatalf("instance=%d name=%q fights=%d end=%d", r.InstanceID, r.InstanceName, len(r.Fights), r.EndMs)
 	}
