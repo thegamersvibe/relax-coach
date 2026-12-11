@@ -1,6 +1,6 @@
 """tools/raid_result_mutants.py tells a mutant result from a setup failure.
 
-  python -I -B test/test_raid_result_mutants.py
+  python -I -B test/test_raid_result_mutant_setup.py
 
 The root package is the first to need golang.org/x/sys, so a module download
 that fails on the runner used to fail the first root mutant's `go test` with
@@ -65,7 +65,7 @@ class RaidResultMutantsSetup(unittest.TestCase):
         kinds = [k for k, _ in fake.calls]
         first = kinds.index("mutant")
         self.assertIn("download", kinds[:first])
-        built = {a[-1] for k, a in fake.calls[:first] if k == "build"}
+        built = {x for k, a in fake.calls[:first] if k == "build" for x in a[a.index("^$") + 1:]}
         self.assertEqual(built, {m[3] for m in tool.MUTANTS})
         self.assertEqual(kinds.count("mutant"), len(tool.MUTANTS))
 

@@ -63,6 +63,24 @@ MUTANTS = [
 ]
 
 
+def setup(attempts=3):
+    """Download the modules and build every package's tests unmutated, so a
+    runner's network or build failure stops the run as such instead of
+    turning the first mutant of a package into an ERROR row. A failed step is
+    retried; the last failure's output is printed."""
+    packages = sorted({package for *_, package, _ in MUTANTS})
+    steps = [["go", "mod", "download"], ["go", "test", "-count=1", "-run", "^$"] + packages]
+    for args in steps:
+        for attempt in range(attempts):
+            p = subprocess.run(args, cwd=ROOT / "desktop", text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=600)
+            if p.returncode == 0:
+                break
+        else:
+            print(f"setup failed after {attempts} attempts: {' '.join(args)}\n{p.stdout[-4000:]}", flush=True)
+            return False
+    return True
+
+
 def main():
     out = Path(os.environ.get("RAID_RESULT_MUTANTS_OUT", ROOT / "dist/raid-result-mutants"))
     out.mkdir(parents=True, exist_ok=True)
@@ -70,6 +88,8 @@ def main():
     for name, file, edits, _, _ in MUTANTS:
         for old, _ in edits:
             assert sources[file].decode().count(old) == 1, (name, old)
+    if not setup():
+        return 1
     rows = []
     with tempfile.TemporaryDirectory(prefix="raid-result-", dir=os.environ.get("GOTMPDIR")) as temp:
         temp = Path(temp)
@@ -89,6 +109,8 @@ def main():
             rows.append(row)
             (out / "summary.json").write_text(json.dumps(rows, indent=2)+"\n")
             print(json.dumps(row), flush=True)
+            if not killed:  # the job log is all a CI run keeps
+                print(p.stdout[-4000:], flush=True)
     for file, original in sources.items():
         assert hashlib.sha256((ROOT / "desktop" / file).read_bytes()).digest() == hashlib.sha256(original).digest()
     return int(len(rows) != len(MUTANTS) or any(r["status"] != "KILLED" for r in rows))
