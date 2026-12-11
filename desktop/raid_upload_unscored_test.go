@@ -2,10 +2,13 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 )
 
 // A combat log that was never scored has no night file. The Settings upload
@@ -70,10 +73,10 @@ func TestNativeRaidUploadScoringErrorFixture(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if !strings.Contains(failed, "no nights found in this combat log") || !strings.Contains(failed, "data-raid-failed") {
-		t.Fatal("error page without a night has no failure marker")
+	if !strings.Contains(failed, "no nights found in this combat log") || !strings.Contains(failed, `data-raid-failed="log"`) {
+		t.Fatal("error page without a night has no log failure marker")
 	}
-	if missing := raidCallHTML(t, b, "raidOpen", filepath.Join(t.TempDir(), "missing.txt")); !strings.Contains(missing, "data-raid-failed") {
+	if missing := raidCallHTML(t, b, "raidOpen", filepath.Join(t.TempDir(), "missing.txt")); !strings.Contains(missing, `data-raid-failed="log"`) {
 		t.Fatal("unreadable log has no failure marker")
 	}
 	path, _ := raidAutoLog(t, game)
@@ -86,5 +89,26 @@ func TestNativeRaidUploadScoringErrorFixture(t *testing.T) {
 	}
 	if strings.Contains(notice, "data-raid-failed") || !strings.Contains(notice, "Guild upload not queued") {
 		t.Fatal("a scored page's upload notice reads as a failed scoring")
+	}
+}
+
+// Raid rules that fail to load also render a page without a night, but fixing
+// or replacing the combat log cannot help there. The marker names the cause so
+// Settings gives the right next step. The UI test reads the page written here.
+func TestNativeRaidUploadConfigErrorFixture(t *testing.T) {
+	_, a, old := raidOpeningFixture(t)
+	old.Close()
+	b := newNativeBridge(a, true, nativeServices{raidConfig: func() (cfg.Config, error) {
+		return cfg.Config{}, errors.New("scoring.json: synthetic invalid rules")
+	}})
+	t.Cleanup(b.Close)
+	page := raidCallHTML(t, b, "raidOpen", filepath.Join(t.TempDir(), "any.txt"))
+	if out := os.Getenv("NATIVE_HTML_OUT"); out != "" {
+		if err := os.WriteFile(out+".raid-config-error", []byte(page), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !strings.Contains(page, "Raid configuration: scoring.json: synthetic invalid rules") || !strings.Contains(page, `data-raid-failed="config"`) {
+		t.Fatal("raid rules failure is not marked as a configuration error")
 	}
 }
