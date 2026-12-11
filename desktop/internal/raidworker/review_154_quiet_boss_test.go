@@ -7,6 +7,7 @@ import (
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/fixture"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/pipeline"
 )
 
 // quietBossLog is syntheticLog's two bosses (the second pulled 120 s after
@@ -47,24 +48,29 @@ func quietBossLog(t *testing.T, tail string) []byte {
 	return append(out, end.Bytes()...)
 }
 
-// The worker publishes the second boss's death (B1 at the publish level):
-// its START follows a quiet stretch longer than PullGapMs, but its own
-// lines and its END agree with it, so the END corroborates the clock and
-// the earlier-stamped tail ends the run at that END (241,000 ms), the
-// death inside it, in the night's source, its pack and the uploaded draft.
-// At 23c2020 the run ended at 81,000 ms and the night published no death.
-func TestQuietStretchBossDeathIsPublished(t *testing.T) {
+// B1 at the publish level, under the #166 item-3 rule: the second boss's
+// START follows a quiet stretch longer than PullGapMs and only its own
+// lines (at the START's offset) follow it, so its END corroborates nothing
+// and the earlier-stamped tail ends the run at 81,000 ms, the death
+// outside. The night would lose that death, so it is not published: the
+// worker builds no night for it and the pipeline refuses it. (At 23c2020
+// it was published with no death.)
+func TestQuietStretchBossNightIsRefused(t *testing.T) {
 	for _, tail := range []string{"eof-earlier-line", "new-session-header"} {
 		t.Run(tail, func(t *testing.T) {
 			raw := quietBossLog(t, tail)
 			end, outside := qClock(t, raw)
 			got := publishNights(t, raw)
-			if len(got) != 1 {
-				t.Fatalf("nights=%d want 1", len(got))
+			built, err := pipeline.Build(bytes.NewReader(raw), nil, rules(t), pipeline.Options{Engine: Version, PackFormats: []int{2}})
+			if err != nil {
+				t.Fatal(err)
 			}
-			n := got[0]
-			if end != 241000 || outside != 0 || n.source != 1 || packDeaths(t, raw) != 1 || n.draft != 1 || n.trim != nil || n.merged != 1 || n.starts != 1 || n.finis != 1 {
-				t.Fatalf("end=%d outside=%d %+v pack=%d want the run to end at the second boss's END with its death published", end, outside, n, packDeaths(t, raw))
+			var status []pipeline.Status
+			for _, n := range built {
+				status = append(status, n.Status)
+			}
+			if end != 81000 || outside != 1 || len(got) != 0 || len(built) == 0 || built[0].Status != pipeline.StatusRefused {
+				t.Fatalf("end=%d outside=%d nights=%+v pipeline=%v want the run ending at 81000 with its night refused", end, outside, got, status)
 			}
 		})
 	}

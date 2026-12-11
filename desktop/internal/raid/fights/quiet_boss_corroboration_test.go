@@ -30,19 +30,29 @@ func quietBossEvents(tail string) []model.Event {
 	return es
 }
 
-// Review of the #154 follow-up (B1), the reviewer's probe: a boss pulled
-// after a quiet stretch longer than PullGapMs has its START off the chain,
-// but its own lines follow the START and its END agrees with START plus
-// the fight length, so the END still corroborates the clock (as on main).
-// An earlier-stamped tail then ends the run at boss 8's END with its death
-// inside; at 23c2020 it ended at 71,146 ms with the death outside.
-func TestQuietStretchBossEndStillCorroborates(t *testing.T) {
-	for _, tail := range []string{"eof-earlier-line", "new-session-header", "control-none"} {
-		t.Run(tail, func(t *testing.T) {
+// Review of the #154 follow-up (B1), the reviewer's probe, under the
+// #166 item-3 rule: boss 8's START follows a quiet stretch longer than
+// PullGapMs, and only its own lines (at the START's offset from the chain)
+// follow it, so nothing trusted vouches for it and its END corroborates
+// nothing. An earlier-stamped tail ends the run at 71,146 ms with boss 8's
+// death outside it: that run is marked AmbiguousClock (its night is not
+// published) rather than published without the death. With no tail the run
+// ends at boss 8's END and is published as before.
+func TestQuietStretchBossClockIsAmbiguous(t *testing.T) {
+	for _, tc := range []struct {
+		tail      string
+		end       int64
+		ambiguous bool
+	}{
+		{"eof-earlier-line", 71146, true},
+		{"new-session-header", 71146, true},
+		{"control-none", 161292, false},
+	} {
+		t.Run(tc.tail, func(t *testing.T) {
 			for _, mode := range deathModes {
-				r := deathResult(t, quietBossEvents(tail), mode)
-				if len(r.Runs) != 1 || r.Runs[0].EndMs != 161292 || len(r.Runs[0].Fights) != 2 || r.PlayerDeathsOutsideRuns != 0 {
-					t.Fatalf("%s: runs=%d ends=%v deaths outside=%d want one run of 2 fights ending at boss 8's END 161292, no death outside", mode, len(r.Runs), runEnds(r), r.PlayerDeathsOutsideRuns)
+				r := deathResult(t, quietBossEvents(tc.tail), mode)
+				if len(r.Runs) != 1 || r.Runs[0].EndMs != tc.end || r.Runs[0].AmbiguousClock != tc.ambiguous {
+					t.Fatalf("%s: runs=%d ends=%v ambiguous=%v want one run ending at %d, ambiguous=%v", mode, len(r.Runs), runEnds(r), len(r.Runs) == 1 && r.Runs[0].AmbiguousClock, tc.end, tc.ambiguous)
 				}
 			}
 		})
@@ -82,60 +92,69 @@ func spikedPairEvents(body bool) []model.Event {
 // own lines come back more than PullGapMs before the START, so the START
 // vouches for no END; the clock-came-back reset then ends the run at the
 // exit, the spiked copy outside. With no line between them, nothing
-// confirms the off-chain START either.
+// confirms or contradicts the off-chain START: the run is marked
+// AmbiguousClock (#166 item 3).
 func TestSpikedStartEndPairCorroboratesNothing(t *testing.T) {
 	for _, tc := range []struct {
-		name    string
-		body    bool
-		outside int64
+		name      string
+		body      bool
+		outside   int64
+		ambiguous bool
 	}{
-		{"with-fight-lines", true, 1},
-		{"start-then-end", false, 0},
+		{"with-fight-lines", true, 1, false},
+		{"start-then-end", false, 0, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, mode := range deathModes {
 				r := deathResult(t, spikedPairEvents(tc.body), mode)
-				if len(r.Runs) != 1 || r.Runs[0].EndMs != 115000 || r.PlayerDeathsOutsideRuns != tc.outside {
-					t.Fatalf("%s: runs=%d ends=%v deaths outside=%d want one run ending at the exit 115000, %d outside", mode, len(r.Runs), runEnds(r), r.PlayerDeathsOutsideRuns, tc.outside)
+				if len(r.Runs) != 1 || r.Runs[0].EndMs != 115000 || r.PlayerDeathsOutsideRuns != tc.outside || r.Runs[0].AmbiguousClock != tc.ambiguous {
+					t.Fatalf("%s: runs=%d ends=%v deaths outside=%d want one run ending at the exit 115000, %d outside, ambiguous=%v", mode, len(r.Runs), runEnds(r), r.PlayerDeathsOutsideRuns, tc.outside, tc.ambiguous)
 				}
 			}
 		})
 	}
 }
 
-// offChainStartEvents is quietBossEvents' earlier-stamped tail with boss
-// 8's own lines (two combatant lines and a hit, 1 ms apart) moved so the
-// first is stamped delta ms from its START (111,146 ms).
-func offChainStartEvents(delta int64) []model.Event {
+// offChainStartEvents is boss 7 (chain to its END, 51,146 ms), boss 8
+// pulled 15 s later (66,146 ms, off the chain), its own lines (two
+// combatant lines and a hit, 1 ms apart) moved so the first is stamped at
+// first, and an earlier-stamped last line at 71,146 ms.
+func offChainStartEvents(first int64) []model.Event {
 	b1 := instanceBoss(7, 1000, 43, 20)
 	end1 := b1[len(b1)-1].TimeMs
-	b2 := instanceBoss(8, end1+60000, 43, 20)
+	b2 := instanceBoss(8, end1+15000, 43, 20)
 	for i := 1; i < len(b2)-1; i++ {
-		b2[i].TimeMs += delta - 1
+		b2[i].TimeMs = first + int64(i) - 1
 	}
 	es := append([]model.Event{headerAt(0, headerRaw), raidZone(1)}, b1...)
 	es = append(es, b2...)
 	return append(es, modeltest.At(end1+20000).Info(model.Combatant{PlayerID: bram.ID}).Build())
 }
 
-// Both checks on an off-chain START are inclusive at PullGapMs: a line of
-// its fight stamped PullGapMs after it, or PullGapMs before it, lets it
-// vouch for its END (the run ends there, 161,292 ms); 1 ms further out and
-// it does not (the tail ends the run at 71,146 ms).
+// #166 item 3: an off-chain START is vouched for only by a later line of
+// its fight stamped within PullGapMs of it and within PullGapMs of the
+// trusted clock before it (boss 7's END, 51,146 ms). Inclusive: a first
+// line at 61,146 ms vouches (the run ends at boss 8's END, 116,292 ms);
+// at 61,147 ms it shares only the START's offset, vouches for nothing, and
+// the earlier-stamped tail ends the run at 71,146 ms, marked AmbiguousClock.
+// A first line more than PullGapMs before the START (56,145 ms) shows the
+// START spiked: the run ends at the tail and is not ambiguous.
 func TestOffChainStartBoundaries(t *testing.T) {
 	for _, tc := range []struct {
-		delta, end int64
+		first, end int64
+		ambiguous  bool
 	}{
-		{10000, 161292},
-		{10001, 71146},
-		{-10000, 161292},
-		{-10001, 71146},
+		{61146, 116292, false},
+		{61147, 71146, true},
+		{66147, 71146, true},
+		{56146, 116292, false},
+		{56145, 71146, false},
 	} {
-		t.Run(fmt.Sprint("first-line", tc.delta), func(t *testing.T) {
+		t.Run(fmt.Sprint("first-line-at-", tc.first), func(t *testing.T) {
 			for _, mode := range deathModes {
-				r := deathResult(t, offChainStartEvents(tc.delta), mode)
-				if len(r.Runs) != 1 || r.Runs[0].EndMs != tc.end {
-					t.Fatalf("%s: runs=%d ends=%v want one run ending at %d", mode, len(r.Runs), runEnds(r), tc.end)
+				r := deathResult(t, offChainStartEvents(tc.first), mode)
+				if len(r.Runs) != 1 || r.Runs[0].EndMs != tc.end || r.Runs[0].AmbiguousClock != tc.ambiguous {
+					t.Fatalf("%s: runs=%d ends=%v ambiguous=%v want one run ending at %d, ambiguous=%v", mode, len(r.Runs), runEnds(r), len(r.Runs) == 1 && r.Runs[0].AmbiguousClock, tc.end, tc.ambiguous)
 				}
 			}
 		})

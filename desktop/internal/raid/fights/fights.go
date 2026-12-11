@@ -83,24 +83,29 @@ type Result struct {
 // Run is a segmentation result, not a night-score input. Conversion to the two
 // model types is checked by kind. Unknown runs remain visible but unscored.
 type Run struct {
-	nightRoles              map[string]string // frozen measured votes; not published in index mode
-	Kind                    model.RunKind
-	InstanceID              int64
-	InstanceName            string // Name on the opening zone-change line; empty when absent.
-	Listed                  bool
-	NightID                 string
-	StartMs, EndMs          int64
-	OffsetH                 int8
-	Partial                 bool
-	Logger                  model.Actor
-	Roster                  []model.Actor
-	Fights                  []model.Fight
-	Details                 []Detail // same order as Fights; model intentionally unchanged
-	Build                   string
-	LogVersion              int64
-	Advanced                bool
-	Source                  model.Source
-	DuplicateEncounterEnds  int64
+	nightRoles             map[string]string // frozen measured votes; not published in index mode
+	Kind                   model.RunKind
+	InstanceID             int64
+	InstanceName           string // Name on the opening zone-change line; empty when absent.
+	Listed                 bool
+	NightID                string
+	StartMs, EndMs         int64
+	OffsetH                int8
+	Partial                bool
+	Logger                 model.Actor
+	Roster                 []model.Actor
+	Fights                 []model.Fight
+	Details                []Detail // same order as Fights; model intentionally unchanged
+	Build                  string
+	LogVersion             int64
+	Advanced               bool
+	Source                 model.Source
+	DuplicateEncounterEnds int64
+	// AmbiguousClock: a boss START off the chain that nothing trusted
+	// vouches for has an END agreeing with it after the run's end. A quiet
+	// stretch before a real pull and a clock spike read the same there, so
+	// the night is not published (it could drop a death or count one twice).
+	AmbiguousClock          bool
 	ClassCasts              map[string][]string // complete run; distinct classes per Player GUID
 	ClassAmbiguousPlayers   int                 // participants with at least two cast classes
 	ClassDisagreements      int                 // local conflicts plus cross-fight talent contradictions
