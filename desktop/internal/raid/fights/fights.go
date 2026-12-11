@@ -135,6 +135,9 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	instance, difficulty := int64(0), int64(0)
 	enabled, knownZone, inferred := true, false, false
 	pendingExit := false
+	// Map ids the log has shown as the open world (a difficulty-0 zone
+	// line): an encounter naming one is an outdoor pull, never an entry.
+	openWorld := map[int64]bool{}
 	var exitMs, lastMs, lastCombat, encounterEndMs int64
 	var r Run
 	var f *model.Fight
@@ -241,11 +244,11 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	// anything else ends the run at the header and reads them as before.
 	headerPending := false
 	var held []heldEvent
-	// The new joins (header pause, encounter entry) need a line at or after
-	// the one they continue: an earlier clock (concatenated logs, a clock
-	// set back) is never within the gap. Held lines are not bounded below:
-	// a client writes lines it buffered before a /reload after the header,
-	// with their earlier clock.
+	// Every join (a zone return, a header pause, an encounter entry) needs a
+	// line at or after the one it continues: an earlier clock (concatenated
+	// logs, a clock set back) is never within the gap. Held lines are not
+	// bounded below: a client writes lines it buffered before a /reload
+	// after the header, with their earlier clock.
 	withinGap := func(from, at int64) bool { return at >= from && at-from < p.ReentryGapMs }
 	var step func(e model.Event, death int) error
 	splitAtHeader := func() error {
@@ -281,7 +284,9 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		if e.Kind == model.Header {
 			// A header is a new session when it comes ReentryGapMs or more
 			// after the run's last line, or before it: that never continues
-			// the run.
+			// the run. The last line is the last one the run read (lastMs),
+			// a zone line back into or within the instance included; outside
+			// and held lines are not the run's.
 			if initialized && enabled && knownZone && instance != 0 && difficulty != 0 && withinGap(lastMs, e.TimeMs) && sameLogFormat(header, e.Raw) {
 				if f != nil && !f.Boss && e.TimeMs-lastCombat <= p.PullGapMs {
 					f.Partial = true // cut by the header, as a header flush marks it
@@ -303,17 +308,22 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			// The open world: instance 0 in older logs, its map id with
 			// difficulty 0 in newer ones. Instances always have a difficulty.
 			outdoor := next == 0 || e.Zone.Difficulty == 0
+			if next != 0 && e.Zone.Difficulty == 0 {
+				openWorld[next] = true
+			}
 			if !enabled && knownZone && outdoor {
 				return nil // repeated outside zones do not restart the re-entry clock
 			}
-			if pendingExit && next == instance && e.TimeMs-exitMs < p.ReentryGapMs {
+			if pendingExit && next == instance && withinGap(exitMs, e.TimeMs) {
 				pendingExit, enabled = false, true
 				r.LastOffset, r.LastLen = e.Offset, e.Len // the run goes on
+				lastMs = e.TimeMs
 				return nil
 			}
 			if enabled && knownZone && next == instance {
 				if initialized {
 					r.LastOffset, r.LastLen = e.Offset, e.Len
+					lastMs = e.TimeMs
 				}
 				return nil
 			}
@@ -339,8 +349,10 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		// boss pull naming an instance (one with a difficulty) enters it.
 		// The instance just left, within ReentryGapMs, continues its run as
 		// a zone return would; any other starts that instance's run. Lines
-		// before the pull stay outside.
-		if !enabled && e.Kind == model.EncounterStart && e.Enc != nil && e.Enc.InstanceID.Present && e.Enc.InstanceID.V != 0 && e.Enc.Difficulty != 0 {
+		// before the pull stay outside. A map the log has already shown as
+		// the open world is not an instance: its boss stays outside. (A map
+		// shown as the open world only after the pull is read as before.)
+		if !enabled && e.Kind == model.EncounterStart && e.Enc != nil && e.Enc.InstanceID.Present && e.Enc.InstanceID.V != 0 && e.Enc.Difficulty != 0 && !openWorld[e.Enc.InstanceID.V] {
 			if pendingExit && e.Enc.InstanceID.V == instance && withinGap(exitMs, e.TimeMs) {
 				pendingExit = false
 			} else {

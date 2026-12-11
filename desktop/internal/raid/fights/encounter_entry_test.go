@@ -106,6 +106,8 @@ func TestOutdoorEncounterStaysOutside(t *testing.T) {
 		{"no-instance", func(e *model.Encounter) { e.InstanceID = model.Opt{} }},
 		{"instance-0", func(e *model.Encounter) { e.InstanceID = model.Some(0) }},
 		{"open-world-map", func(e *model.Encounter) { e.InstanceID, e.Difficulty = model.Some(1), 0 }},
+		// A map no zone line has shown: difficulty 0 alone keeps it outside.
+		{"unseen-map-difficulty-0", func(e *model.Encounter) { e.InstanceID, e.Difficulty = model.Some(44), 0 }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, second, out, es := encounterEntryLog(outdoorZones[1], 30000, 44)
