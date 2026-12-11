@@ -135,6 +135,9 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	instance, difficulty := int64(0), int64(0)
 	enabled, knownZone, inferred := true, false, false
 	pendingExit := false
+	// Map ids the log has shown as the open world (a difficulty-0 zone
+	// line): an encounter naming one is an outdoor pull, never an entry.
+	openWorld := map[int64]bool{}
 	var exitMs, lastMs, lastCombat, encounterEndMs int64
 	var r Run
 	var f *model.Fight
@@ -305,6 +308,9 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			// The open world: instance 0 in older logs, its map id with
 			// difficulty 0 in newer ones. Instances always have a difficulty.
 			outdoor := next == 0 || e.Zone.Difficulty == 0
+			if next != 0 && e.Zone.Difficulty == 0 {
+				openWorld[next] = true
+			}
 			if !enabled && knownZone && outdoor {
 				return nil // repeated outside zones do not restart the re-entry clock
 			}
@@ -343,8 +349,10 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		// boss pull naming an instance (one with a difficulty) enters it.
 		// The instance just left, within ReentryGapMs, continues its run as
 		// a zone return would; any other starts that instance's run. Lines
-		// before the pull stay outside.
-		if !enabled && e.Kind == model.EncounterStart && e.Enc != nil && e.Enc.InstanceID.Present && e.Enc.InstanceID.V != 0 && e.Enc.Difficulty != 0 {
+		// before the pull stay outside. A map the log has already shown as
+		// the open world is not an instance: its boss stays outside. (A map
+		// shown as the open world only after the pull is read as before.)
+		if !enabled && e.Kind == model.EncounterStart && e.Enc != nil && e.Enc.InstanceID.Present && e.Enc.InstanceID.V != 0 && e.Enc.Difficulty != 0 && !openWorld[e.Enc.InstanceID.V] {
 			if pendingExit && e.Enc.InstanceID.V == instance && withinGap(exitMs, e.TimeMs) {
 				pendingExit = false
 			} else {
