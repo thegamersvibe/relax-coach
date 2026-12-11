@@ -199,3 +199,62 @@ func TestRunClockComesBackPastPullGap(t *testing.T) {
 		})
 	}
 }
+
+// A line outside every fight with a clock spike (a combatant line or a
+// same-instance zone line stamped +2 h) as the run's last line, with no
+// fight line after it to bring the clock back, does not move the end of a
+// run ended by a header or another instance: a boss, the spiked line, then
+// the ending line 7 s after the boss's END.
+func TestClockSpikeAsLastRunLineKeepsRunEnd(t *testing.T) {
+	const hour = int64(3600000)
+	first := instanceBoss(7, 1000, 43, 20)
+	last := first[len(first)-1].TimeMs
+	for _, spike := range []struct {
+		name string
+		e    model.Event
+	}{
+		{"combatant-info", modeltest.At(last + 2*hour).Info(model.Combatant{PlayerID: bram.ID}).Build()},
+		{"same-instance-zone-line", raidZone(last + 2*hour)},
+	} {
+		for _, tail := range []struct {
+			name string
+			e    model.Event
+		}{
+			{"header", headerAt(last+7000, headerRaw)},
+			{"other-instance", outdoorZone(last+7000, 42, 2)},
+		} {
+			t.Run(spike.name+"/"+tail.name, func(t *testing.T) {
+				es := append([]model.Event{headerAt(0, headerRaw), raidZone(1)}, first...)
+				es = append(es, spike.e, tail.e)
+				r := build(t, es, params())
+				if len(r.Runs) == 0 || r.Runs[0].InstanceID != 43 || r.Runs[0].EndMs != last+7000 {
+					t.Fatalf("runs=%d end=%d want the raid run first ending %d (the spike is at %d)", len(r.Runs), r.Runs[0].EndMs, last+7000, last+2*hour)
+				}
+			})
+		}
+	}
+}
+
+// A new session stamped just before the previous run's end (within
+// PullGapMs, so no line of it resets the clock) ends at its own last line,
+// not at the previous run's latest clock: a boss, a new header 5 s before
+// its END, a zone line and trash, and the log ends.
+func TestRunEndIsOwnRunsClockJustBeforePreviousEnd(t *testing.T) {
+	hit := func(ms int64) model.Event { return modeltest.At(ms).Src(alia).Dst(giant).Damage(100, -1).Build() }
+	first := instanceBoss(7, 1000, 43, 20)
+	last := first[len(first)-1].TimeMs
+	es := append([]model.Event{raidZone(1)}, first...)
+	es = append(es, headerAt(last-5000, headerRaw), raidZone(last-4500), hit(last-4000), hit(last-3000))
+	r := build(t, es, params())
+	if len(r.Runs) != 2 || r.Runs[0].EndMs != last || r.Runs[1].EndMs != last-3000 {
+		t.Fatalf("runs=%d ends=%v want 2 runs ending %d and %d", len(r.Runs), runEnds(r), last, last-3000)
+	}
+}
+
+func runEnds(r Result) []int64 {
+	var ends []int64
+	for _, x := range r.Runs {
+		ends = append(ends, x.EndMs)
+	}
+	return ends
+}

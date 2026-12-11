@@ -1425,7 +1425,7 @@
     "file": "desktop/internal/raid/fights/fights.go",
     "old": "initialized, latestMs = e.TimeMs, e.OffsetH, true, e.TimeMs",
     "new": "initialized, latestMs = e.TimeMs, e.OffsetH, true, latestMs",
-    "killed_by": "TestRunEndIsOwnRunsClock"
+    "killed_by": "TestRunEndIsOwnRunsClockJustBeforePreviousEnd"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
@@ -1467,13 +1467,13 @@
     "file": "desktop/internal/raid/fights/fights.go",
     "old": "r.LastOffset, r.LastLen = e.Offset, e.Len\n\t\t\t\t\tlastMs = e.TimeMs\n",
     "new": "r.LastOffset, r.LastLen = e.Offset, e.Len\n\t\t\t\t\tlastMs, latestMs = e.TimeMs, max(latestMs, e.TimeMs)\n",
-    "killed_by": "TestClockSpikeOutsideFightsKeepsRunEnd"
+    "killed_by": "TestClockSpikeAsLastRunLineKeepsRunEnd"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
     "old": "\t\tlastMs = e.TimeMs\n\t\tactors.observe(e)",
     "new": "\t\tlastMs, latestMs = e.TimeMs, max(latestMs, e.TimeMs)\n\t\tactors.observe(e)",
-    "killed_by": "TestClockSpikeOutsideFightsKeepsRunEnd"
+    "killed_by": "TestClockSpikeAsLastRunLineKeepsRunEnd"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
@@ -1575,7 +1575,7 @@
     "file": "desktop/internal/raid/fights/fights.go",
     "old": "clock := max(lastMs, latestMs) // the run's clock before this line",
     "new": "clock := max(e.TimeMs, latestMs) // the run's clock before this line",
-    "killed_by": "TestClockSpikedDeathKeepsRunEnd"
+    "killed_by": "TestRunEndBoundMeasuredFromRunsClock"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
