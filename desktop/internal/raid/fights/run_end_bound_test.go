@@ -189,23 +189,34 @@ func TestClockSpikedBurstKeepsRunEnd(t *testing.T) {
 
 // A fight line stamped more than PullGapMs before the run's latest counted
 // clock means the clock came back: that clock is reset to it, and a run
-// ended by the end of the log ends there (never before its start). One
-// stamped exactly PullGapMs before it changes nothing. Trash at 20 s and
-// 25 s, then a line PullGapMs (or one more ms) before 25 s, and the log
-// ends.
+// ended by the end of the log ends there (never before its start, nor
+// before the run's corroborated clock). One stamped exactly PullGapMs
+// before it changes nothing. Trash at 20 s, then a burst stamped an hour
+// late at 20 s and 25 s (the first misses the bound, the second counts but
+// is not corroborated), then a line PullGapMs (or one more ms) before the
+// burst's 25 s, and the log ends. Without the burst, trash at 20 s and 25 s
+// is corroborated: a line back past PullGapMs never ends the run before it.
 func TestRunClockComesBackPastPullGap(t *testing.T) {
-	const gap = int64(10000) // params().PullGapMs
+	const gap, hour = int64(10000), int64(3600000) // params().PullGapMs
 	hit := func(ms int64) model.Event { return modeltest.At(ms).Src(alia).Dst(giant).Damage(100, -1).Build() }
 	for _, tc := range []struct {
-		name string
-		back int64
-		end  int64
+		name  string
+		shift int64 // the clock of the 20 s and 25 s lines after the first
+		back  int64
+		end   int64
 	}{
-		{"at-pull-gap", 25000 - gap, 25000},
-		{"past-pull-gap", 25000 - gap - 1, 20000},
+		{"at-pull-gap", hour, hour + 25000 - gap, hour + 25000},
+		{"past-pull-gap", hour, hour + 25000 - gap - 1, hour + 25000 - gap - 1},
+		{"corroborated/at-pull-gap", 0, 25000 - gap, 25000},
+		{"corroborated/past-pull-gap", 0, 25000 - gap - 1, 25000},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			r := only(t, build(t, []model.Event{raidZone(1), hit(20000), hit(25000), hit(tc.back)}, params()))
+			es := []model.Event{raidZone(1), hit(20000)}
+			if tc.shift != 0 {
+				es = append(es, hit(tc.shift+20000))
+			}
+			es = append(es, hit(tc.shift+25000), hit(tc.back))
+			r := only(t, build(t, es, params()))
 			if r.EndMs != tc.end {
 				t.Fatalf("end=%d want %d (the line back is at %d)", r.EndMs, tc.end, tc.back)
 			}

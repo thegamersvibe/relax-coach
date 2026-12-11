@@ -1399,19 +1399,19 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "\t\tend = max(end, latestMs)\n\t\tif !initialized {",
+    "old": "\t\tend = max(end, latestMs, trustedMs)\n\t\tif !initialized {",
     "new": "\t\tif !initialized {",
     "killed_by": "TestRunEndNeverBeforeItsLastLine"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "end = max(end, latestMs)\n\t\tif !initialized {",
-    "new": "end = max(end, lastMs)\n\t\tif !initialized {",
-    "killed_by": "TestRunEndNeverBeforeItsLastLine"
+    "old": "end = max(end, latestMs, trustedMs)\n\t\tif !initialized {",
+    "new": "end = max(end, lastMs, trustedMs)\n\t\tif !initialized {",
+    "killed_by": "TestRunClockComesBackPastPullGap"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "\t\tif f != nil || death >= 0 { // a fight line or a player death\n\t\t\tif latestMs-e.TimeMs > p.PullGapMs {\n\t\t\t\tlatestMs = e.TimeMs // the clock came back: the lines past it were a spike\n\t\t\t} else if e.TimeMs-clock <= p.PullGapMs {\n\t\t\t\tlatestMs = max(latestMs, e.TimeMs)\n\t\t\t}\n\t\t}\n",
+    "old": "\t\tif f != nil || death >= 0 { // a fight line or a player death\n\t\t\tif latestMs-e.TimeMs > p.PullGapMs {\n\t\t\t\tlatestMs = e.TimeMs // the clock came back: the lines past it were a spike\n\t\t\t} else if e.TimeMs-clock <= p.PullGapMs {\n\t\t\t\tlatestMs = max(latestMs, e.TimeMs)\n\t\t\t\tif chained {\n\t\t\t\t\ttrustedMs = max(trustedMs, e.TimeMs)\n\t\t\t\t}\n\t\t\t}\n\t\t}\n",
     "new": "",
     "killed_by": "TestRunEndNeverBeforeItsLastLine"
   },
@@ -1431,18 +1431,18 @@
     "file": "desktop/internal/raid/fights/fights.go",
     "old": "\t\t\tend, cut = exitMs, false\n\t\t\tpendingExit = false\n\t\t}\n",
     "new": "\t\t\tend, cut = exitMs, false\n\t\t\tpendingExit = false\n\t\t\tif !headerPending {\n\t\t\t\tlatestMs = 0\n\t\t\t}\n\t\t}\n",
-    "killed_by": "TestRunEndNeverBeforeItsLastLine"
+    "killed_by": "TestExitStampedBeforeUncorroboratedLinesKeepsThem"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
     "old": "\t\t\tend, cut = exitMs, false\n\t\t\tpendingExit = false\n\t\t}\n",
     "new": "\t\t\tend, cut = exitMs, false\n\t\t\tpendingExit = false\n\t\t\tif headerPending {\n\t\t\t\tlatestMs = 0\n\t\t\t}\n\t\t}\n",
-    "killed_by": "TestHeaderPauseEndsAfterItsDeath"
+    "killed_by": "TestExitStampedBeforeUncorroboratedLinesKeepsThem"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "\t\tif pendingExit {\n\t\t\t// Later outside lines (including headers/EOF) cannot move the exit.\n\t\t\tend, cut = exitMs, false\n\t\t\tpendingExit = false\n\t\t}\n\t\t// Never before a fight line, player death or zone return the run\n\t\t// read, even when the exit (a zone line or a header's pause) carries\n\t\t// an earlier clock. Outside lines never raise latestMs, and a\n\t\t// clock-spiked line of the run does not either (see latestMs).\n\t\t// An ending line stamped more than PullGapMs before latestMs means\n\t\t// the clock came back, as for a fight line (TestTerminalClockSpiked\n\t\t// BurstThenEndingKeepsRunEnd).\n\t\tif latestMs-end > p.PullGapMs {\n\t\t\tlatestMs = end\n\t\t}\n\t\tend = max(end, latestMs)\n",
-    "new": "\t\tend = max(end, latestMs)\n\t\tif pendingExit {\n\t\t\t// Later outside lines (including headers/EOF) cannot move the exit.\n\t\t\tend, cut = exitMs, false\n\t\t\tpendingExit = false\n\t\t}\n\t\t// Never before a fight line, player death or zone return the run\n\t\t// read, even when the exit (a zone line or a header's pause) carries\n\t\t// an earlier clock. Outside lines never raise latestMs, and a\n\t\t// clock-spiked line of the run does not either (see latestMs).\n\t\t// An ending line stamped more than PullGapMs before latestMs means\n\t\t// the clock came back, as for a fight line (TestTerminalClockSpiked\n\t\t// BurstThenEndingKeepsRunEnd).\n\t\tif latestMs-end > p.PullGapMs {\n\t\t\tlatestMs = end\n\t\t}\n",
+    "old": "\t\tif pendingExit {\n\t\t\t// Later outside lines (including headers/EOF) cannot move the exit.\n\t\t\tend, cut = exitMs, false\n\t\t\tpendingExit = false\n\t\t}\n\t\t// Never before a fight line, player death or zone return the run\n\t\t// read, even when the exit (a zone line or a header's pause) carries\n\t\t// an earlier clock. Outside lines never raise latestMs, and a\n\t\t// clock-spiked line of the run does not either (see latestMs).\n\t\t// An ending line stamped more than PullGapMs before latestMs means\n\t\t// the clock came back, as for a fight line (TestTerminalClockSpiked\n\t\t// BurstThenEndingKeepsRunEnd), but only when it is stamped at or\n\t\t// after the corroborated clock. One stamped before it (another\n\t\t// session appended to the log, an exit stamped early) is not this\n\t\t// run's clock and says nothing about the lines after trustedMs\n\t\t// (TestEarlierSessionKeepsDeathAfterQuietGap).\n\t\tif latestMs-end > p.PullGapMs && end >= trustedMs {\n\t\t\tlatestMs = end\n\t\t}\n\t\tend = max(end, latestMs, trustedMs)\n",
+    "new": "\t\tend = max(end, latestMs, trustedMs)\n\t\tif pendingExit {\n\t\t\t// Later outside lines (including headers/EOF) cannot move the exit.\n\t\t\tend, cut = exitMs, false\n\t\t\tpendingExit = false\n\t\t}\n\t\t// Never before a fight line, player death or zone return the run\n\t\t// read, even when the exit (a zone line or a header's pause) carries\n\t\t// an earlier clock. Outside lines never raise latestMs, and a\n\t\t// clock-spiked line of the run does not either (see latestMs).\n\t\t// An ending line stamped more than PullGapMs before latestMs means\n\t\t// the clock came back, as for a fight line (TestTerminalClockSpiked\n\t\t// BurstThenEndingKeepsRunEnd), but only when it is stamped at or\n\t\t// after the corroborated clock. One stamped before it (another\n\t\t// session appended to the log, an exit stamped early) is not this\n\t\t// run's clock and says nothing about the lines after trustedMs\n\t\t// (TestEarlierSessionKeepsDeathAfterQuietGap).\n\t\tif latestMs-end > p.PullGapMs && end >= trustedMs {\n\t\t\tlatestMs = end\n\t\t}\n",
     "killed_by": "TestPlayerDeathsOutsideRuns"
   },
   {
@@ -1585,20 +1585,20 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "\t\tif latestMs-end > p.PullGapMs {\n\t\t\tlatestMs = end\n\t\t}\n",
+    "old": "\t\tif latestMs-end > p.PullGapMs && end >= trustedMs {\n\t\t\tlatestMs = end\n\t\t}\n",
     "new": "",
     "killed_by": "TestTerminalClockSpikedBurstThenEndingKeepsRunEnd"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "if latestMs-end > p.PullGapMs {",
-    "new": "if latestMs-end >= p.PullGapMs {",
+    "old": "if latestMs-end > p.PullGapMs && end >= trustedMs {",
+    "new": "if latestMs-end >= p.PullGapMs && end >= trustedMs {",
     "killed_by": "TestRunEndingComesBackPastPullGap"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "if latestMs-end > p.PullGapMs {",
-    "new": "if latestMs-end > p.TailMs {",
+    "old": "if latestMs-end > p.PullGapMs && end >= trustedMs {",
+    "new": "if latestMs-end > p.TailMs && end >= trustedMs {",
     "killed_by": "TestRunEndingComesBackPastPullGap"
   },
   {
@@ -1609,8 +1609,74 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "r.InstanceID, r.EndMs = instance, max(r.StartMs, end)",
-    "new": "r.InstanceID, r.EndMs = instance, end",
-    "killed_by": "TestRunClockComesBackPastPullGap"
+    "old": "end = max(end, latestMs, trustedMs)\n",
+    "new": "end = max(end, latestMs)\n",
+    "killed_by": "TestMidStampedEndingKeepsCorroboratedClock"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\tcorroborated = max(corroborated, f.StartMs+e.Enc.FightMs.V)\n",
+    "new": "",
+    "killed_by": "TestEarlyStampedEndingKeepsCorroboratedClock"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\t\tif chained {\n\t\t\t\t\ttrustedMs = max(trustedMs, e.TimeMs)\n\t\t\t\t}\n",
+    "new": "\t\t\t\ttrustedMs = max(trustedMs, e.TimeMs)\n",
+    "killed_by": "TestTerminalClockSpikedBurstThenEndingKeepsRunEnd"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\t\tif chained {\n\t\t\t\t\ttrustedMs = max(trustedMs, e.TimeMs)\n\t\t\t\t}\n",
+    "new": "",
+    "killed_by": "TestMidStampedEndingKeepsCorroboratedClock"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\tif chained {\n\t\t\tchainMs = max(chainMs, e.TimeMs)\n\t\t}\n",
+    "new": "",
+    "killed_by": "TestMidStampedEndingKeepsCorroboratedClock"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\tif chained {\n\t\t\tchainMs = max(chainMs, e.TimeMs)\n\t\t}\n",
+    "new": "\t\tchainMs = max(chainMs, e.TimeMs)\n",
+    "killed_by": "TestTerminalClockSpikedBurstThenEndingKeepsRunEnd"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "trustedMs, chainMs = e.TimeMs, e.TimeMs",
+    "new": "trustedMs, chainMs = 0, 0",
+    "killed_by": "TestMidStampedEndingKeepsCorroboratedClock"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\t\tchainMs = max(chainMs, e.TimeMs) // the return restarts the chain\n\t\t\t\treturn nil",
+    "new": "\t\t\t\treturn nil",
+    "killed_by": "TestMidStampedEndingAfterReturnKeepsClock"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\t\tchainMs = max(chainMs, e.TimeMs) // the return restarts the chain\n\t\t\t\tpendingExit, enabled = false, true",
+    "new": "\t\t\t\tpendingExit, enabled = false, true",
+    "killed_by": "TestMidStampedEndingAfterReturnKeepsClock"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "chained := e.TimeMs-corroborated <= p.PullGapMs",
+    "new": "chained := e.TimeMs-corroborated <= p.PullGapMs*1000",
+    "killed_by": "TestTerminalClockSpikedBurstThenEndingKeepsRunEnd"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "chained := e.TimeMs-corroborated <= p.PullGapMs",
+    "new": "chained := e.TimeMs-corroborated < p.PullGapMs",
+    "killed_by": "TestMidStampedEndingKeepsCorroboratedClock"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if latestMs-end > p.PullGapMs && end >= trustedMs {",
+    "new": "if latestMs-end > p.PullGapMs {",
+    "killed_by": "TestEarlierSessionKeepsDeathAfterQuietGap"
   }
 ]

@@ -165,9 +165,16 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	// carries an earlier one; a later clock spike outside stays outside.
 	// Every ending line (an exit, a header, another instance, the last
 	// line at EOF) stamped more than PullGapMs before latestMs also means
-	// the clock came back: the run ends at it, so a burst of spiked lines
-	// just before it does not count either.
-	var latestMs int64
+	// the clock came back: a burst of spiked lines just before it does not
+	// count either. It never rolls back the corroborated clock, though:
+	// trustedMs is the latest fight line or death within PullGapMs of a
+	// line the run's start reaches in steps of at most PullGapMs (chainMs;
+	// a zone or encounter return starts it again), or of a boss's START
+	// plus the fight length its END carries. A spiked line breaks that
+	// chain; a session appended to the log with an earlier clock, or an
+	// exit stamped early, ends no run before trustedMs
+	// (TestEarlyStampedEndingKeepsCorroboratedClock).
+	var latestMs, trustedMs, chainMs int64
 	var r Run
 	var f *model.Fight
 	var facts []fightFacts
@@ -233,11 +240,15 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		// clock-spiked line of the run does not either (see latestMs).
 		// An ending line stamped more than PullGapMs before latestMs means
 		// the clock came back, as for a fight line (TestTerminalClockSpiked
-		// BurstThenEndingKeepsRunEnd).
-		if latestMs-end > p.PullGapMs {
+		// BurstThenEndingKeepsRunEnd), but only when it is stamped at or
+		// after the corroborated clock. One stamped before it (another
+		// session appended to the log, an exit stamped early) is not this
+		// run's clock and says nothing about the lines after trustedMs
+		// (TestEarlierSessionKeepsDeathAfterQuietGap).
+		if latestMs-end > p.PullGapMs && end >= trustedMs {
 			latestMs = end
 		}
-		end = max(end, latestMs)
+		end = max(end, latestMs, trustedMs)
 		if !initialized {
 			return
 		}
@@ -355,6 +366,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 				pendingExit, enabled = false, true
 				r.LastOffset, r.LastLen = e.Offset, e.Len // the run goes on
 				lastMs, latestMs = e.TimeMs, max(latestMs, e.TimeMs)
+				chainMs = max(chainMs, e.TimeMs) // the return restarts the chain
 				return nil
 			}
 			if enabled && knownZone && next == instance {
@@ -396,6 +408,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		if !enabled && e.Kind == model.EncounterStart && e.Enc != nil && e.Enc.InstanceID.Present && e.Enc.InstanceID.V != 0 && e.Enc.Difficulty != 0 {
 			_, listed := p.InstanceKind(e.Enc.InstanceID.V, e.Enc.GroupSize)
 			if pendingExit && e.Enc.InstanceID.V == instance && exitMap != instance && withinGap(exitMs, e.TimeMs) {
+				chainMs = max(chainMs, e.TimeMs) // the return restarts the chain
 				pendingExit, enabled = false, true
 			} else if listed {
 				flush(e.TimeMs, false)
@@ -418,6 +431,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		}
 		if !initialized {
 			r.StartMs, r.OffsetH, initialized, latestMs = e.TimeMs, e.OffsetH, true, e.TimeMs
+			trustedMs, chainMs = e.TimeMs, e.TimeMs
 		}
 		r.LastOffset, r.LastLen = e.Offset, e.Len
 		start := e.Kind == model.EncounterStart && e.Enc != nil
@@ -432,6 +446,8 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			}
 			seenEnds[e.Enc.ID] = true
 		}
+		// The chain's clock before this line (see trustedMs).
+		corroborated := max(trustedMs, chainMs)
 		clock := max(lastMs, latestMs) // the run's clock before this line
 		lastMs = e.TimeMs
 		actors.observe(e)
@@ -450,6 +466,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		}
 		if stop && f != nil && f.Boss && f.EncounterID == e.Enc.ID && e.Enc.FightMs.Present {
 			clock = max(clock, f.StartMs+e.Enc.FightMs.V) // the END carries its fight's length
+			corroborated = max(corroborated, f.StartMs+e.Enc.FightMs.V)
 		}
 		if stop && (f == nil || !f.Boss || f.EncounterID != e.Enc.ID) {
 			finish()
@@ -465,12 +482,19 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 				r.Partial = true
 			}
 		}
+		chained := e.TimeMs-corroborated <= p.PullGapMs
 		if f != nil || death >= 0 { // a fight line or a player death
 			if latestMs-e.TimeMs > p.PullGapMs {
 				latestMs = e.TimeMs // the clock came back: the lines past it were a spike
 			} else if e.TimeMs-clock <= p.PullGapMs {
 				latestMs = max(latestMs, e.TimeMs)
+				if chained {
+					trustedMs = max(trustedMs, e.TimeMs)
+				}
 			}
+		}
+		if chained {
+			chainMs = max(chainMs, e.TimeMs)
 		}
 		if f == nil {
 			return nil
