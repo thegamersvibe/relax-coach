@@ -1521,7 +1521,7 @@
     "file": "desktop/internal/raid/fights/fights.go",
     "old": "\t\t\tif latestMs-e.TimeMs > p.PullGapMs {\n\t\t\t\tlatestMs = e.TimeMs // the clock came back: the lines past it were a spike\n\t\t\t\t// A line the chain reaches (a boss END its START and fight\n\t\t\t\t// length corroborate) is still corroborated\n\t\t\t\t// (TestEndAfterSpikedLinesKeepsCorroboratedClock).\n\t\t\t\tif chained {\n\t\t\t\t\ttrustedMs = max(trustedMs, e.TimeMs)\n\t\t\t\t}\n\t\t\t} else if e.TimeMs",
     "new": "\t\t\tif e.TimeMs",
-    "killed_by": "TestClockSpikedBurstThenEarlierStampedExitKeepsTailDeath"
+    "killed_by": "TestComeBackOffTheChainResetsLatestClock"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
@@ -1539,7 +1539,7 @@
     "file": "desktop/internal/raid/fights/fights.go",
     "old": "latestMs = e.TimeMs // the clock came back",
     "new": "latestMs = max(latestMs, e.TimeMs) // the clock came back",
-    "killed_by": "TestClockSpikedBurstThenEarlierStampedExitKeepsTailDeath"
+    "killed_by": "TestComeBackOffTheChainResetsLatestClock"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",

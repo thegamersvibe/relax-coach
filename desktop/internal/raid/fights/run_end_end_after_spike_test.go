@@ -63,3 +63,34 @@ func TestComeBackOffTheChainNotCorroborated(t *testing.T) {
 		})
 	}
 }
+
+// Lines that bring the clock back from a burst reset the run's latest clock
+// to their own, even off the chain: trash after a quiet stretch (more than
+// pull_gap_ms after the boss END, so not corroborated) that follows an
+// hour-late burst, with the exit stamped within pull_gap_ms before its death,
+// ends the run at the death, as without the burst.
+func TestComeBackOffTheChainResetsLatestClock(t *testing.T) {
+	const hour = int64(3600000)
+	boss := instanceBoss(7, 1000, 43, 20)
+	end := boss[len(boss)-1].TimeMs
+	hit := func(ms int64) model.Event { return modeltest.At(ms).Src(alia).Dst(giant).Damage(100, -1).Build() }
+	trash := end + 15000
+	for _, burst := range []int{0, 1, 2} {
+		t.Run(fmt.Sprint("burst-", burst), func(t *testing.T) {
+			es := append([]model.Event{headerAt(0, headerRaw), raidZone(1)}, boss...)
+			for i := range burst {
+				es = append(es, hit(end+hour+int64(i)*1000))
+			}
+			es = append(es, hit(trash), scopeDeath(trash+500), outdoorZone(trash, 0, 0))
+			for _, mode := range deathModes {
+				r := deathResult(t, es, mode)
+				if len(r.Runs) == 0 || r.Runs[0].InstanceID != 43 {
+					t.Fatalf("%s: runs=%d want the raid run first", mode, len(r.Runs))
+				}
+				if run := r.Runs[0]; run.EndMs != trash+500 || r.PlayerDeathsOutsideRuns != 0 {
+					t.Fatalf("%s: end=%d deaths outside=%d want %d, 0", mode, run.EndMs, r.PlayerDeathsOutsideRuns, trash+500)
+				}
+			}
+		})
+	}
+}
