@@ -56,3 +56,36 @@ func TestTrailingEarlierZoneLineKeepsTailDeath(t *testing.T) {
 	}
 	checkRunsAndTrims(t, withZone, []int64{1})
 }
+
+// Review repro R3-2: tailDeathLog without its final exit, then a
+// same-instance zone line stamped before the recorded death and a /reload
+// header after that line but still before the death. The header pauses the
+// run and the log ends: the run ends at the header but not before the death,
+// so the night keeps the death, as without the two lines.
+func TestTrailingEarlierZoneLineAndHeaderKeepTailDeath(t *testing.T) {
+	raw := tailDeathLog(t, true)
+	exit := zoneExitLine(t, raw, "Synthetic Town")
+	if !bytes.HasSuffix(raw, exit) {
+		t.Fatal("fixture: tailDeathLog must end with its exit")
+	}
+	noExit := raw[:len(raw)-len(exit)]
+	at := time.Date(2026, 1, 2, 19, 0, 0, 0, time.UTC)
+	var zone, stamp bytes.Buffer
+	if err := fixture.Write(&zone, at.Add(61400*time.Millisecond), 0, "ZONE_CHANGE", "555", fixture.Text("Synthetic Hall"), "1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := fixture.Write(&stamp, at.Add(61450*time.Millisecond), 0, "ZONE_CHANGE", "555", fixture.Text("Synthetic Hall"), "1"); err != nil {
+		t.Fatal(err)
+	}
+	header := raw[:bytes.IndexByte(raw, '\n')+1]
+	reload := append(stamp.Bytes()[:bytes.Index(stamp.Bytes(), []byte("  ZONE_CHANGE,"))], header[bytes.Index(header, []byte("  COMBAT_LOG_VERSION,")):]...)
+	tail := append(append(append([]byte{}, noExit...), zone.Bytes()...), reload...)
+	want := packDeaths(t, noExit)
+	if want != 1 {
+		t.Fatalf("fixture: deaths without the two lines=%d want 1", want)
+	}
+	if got := packDeaths(t, tail); got != want {
+		t.Fatalf("deaths with a trailing earlier zone line and header=%d want %d", got, want)
+	}
+	checkRunsAndTrims(t, tail, []int64{1})
+}
