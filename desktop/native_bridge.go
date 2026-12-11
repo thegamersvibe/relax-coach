@@ -218,7 +218,9 @@ func (b *nativeBridge) Call(method string, args []json.RawMessage) (any, error) 
 	}
 	var arg string
 	switch method {
-	case "setRaidUpload", "queueRaidUpload", "uploadRaidLog", "raidOpen", "raidNight", "raidOfficerFile", "setWowheadNames", "setGame", "selectAccount", "applyAddon", "applyApp", "openExternal", "checkExtra", "applyExtra", "repairAppLinks":
+	case "uploadRaidLog": // one text argument, as below
+		fallthrough
+	case "setRaidUpload", "queueRaidUpload", "raidOpen", "raidNight", "raidOfficerFile", "setWowheadNames", "setGame", "selectAccount", "applyAddon", "applyApp", "openExternal", "checkExtra", "applyExtra", "repairAppLinks":
 		// A JSON string only: null would decode as "" (for repairAppLinks, "all").
 		if len(args) != 1 || !strings.HasPrefix(strings.TrimSpace(string(args[0])), `"`) || json.Unmarshal(args[0], &arg) != nil || len(arg) > 4096 || strings.IndexByte(arg, 0) >= 0 {
 			return nil, errors.New("expected one text argument")
