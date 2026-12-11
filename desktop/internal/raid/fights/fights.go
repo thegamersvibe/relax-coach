@@ -73,6 +73,11 @@ type Result struct {
 	DuplicateEncounterEnds         int64
 	PlayerDeathsOutsideRuns        int64 // Real Player- deaths outside every returned run's inclusive span.
 	PlayerDeathsInRunsWithoutFight int64 // Segmentation diagnostic; expected zero, independent of detail selection.
+	// Boss pulls read outside every run that name an instance (with a
+	// difficulty) instances.json does not list: no run opens for them, so a
+	// raid entered by boss pulls alone is not read until it is listed.
+	// Diagnostic only; it changes no run.
+	UnlistedInstancePulls int64
 }
 
 // Run is a segmentation result, not a night-score input. Conversion to the two
@@ -373,6 +378,8 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 				instance, difficulty = e.Enc.InstanceID.V, e.Enc.Difficulty
 				r.InstanceName = "" // no zone line names it
 				inferred, enabled = true, true
+			} else {
+				result.UnlistedInstancePulls++
 			}
 		}
 		if !enabled {

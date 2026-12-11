@@ -36,6 +36,7 @@ func readRaidPagesOnePass(raw io.Reader, save []byte, c cfg.Config) ([]raidPageM
 		}
 		page.OutsideRuns = result.PlayerDeathsOutsideRuns
 		page.MissingPulls = result.PlayerDeathsInRunsWithoutFight
+		page.UnlistedInstancePulls = result.UnlistedInstancePulls
 		pages = append(pages, page)
 	}
 	return pages, nil

@@ -28,7 +28,9 @@ its first use; `formatVersion` stays 1. They change neither admission nor scores
   no zone line back into an instance: outside, a boss pull (`ENCOUNTER_START` with an instance id
   and a difficulty) naming the instance just left, within the gap, continues the run as a zone
   return would. A boss pull alone opens a new run only for an instance listed in
-  `instances.json`; a new raid must be added there. Outside lines
+  `instances.json`; a new raid must be added there. Such pulls naming an unlisted instance are
+  counted file-wide on the app's raid page (Problems: boss pulls outside any run naming an
+  instance not in instances.json). Outside lines
   belong to no fight; each exit closes the current fight/tail. The run's end boundary remains its
   final zone-out timestamp (the first zone-out if it never returns), not a later outside line or
   repeated outside-zone change. A run that ends without a zone-out (end of log, a header or a

@@ -1486,5 +1486,17 @@
     "old": "\t\tlastMs = e.TimeMs\n\t\tactors.observe(e)",
     "new": "\t\tlastMs, latestMs = e.TimeMs, max(latestMs, e.TimeMs)\n\t\tactors.observe(e)",
     "killed_by": "TestClockSpikeOutsideFightsKeepsRunEnd"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "} else {\n\t\t\t\tresult.UnlistedInstancePulls++\n\t\t\t}",
+    "new": "}",
+    "killed_by": "TestUnlistedInstancePullsCounted"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "_, listed := p.InstanceKind(e.Enc.InstanceID.V, e.Enc.GroupSize)\n",
+    "new": "_, listed := p.InstanceKind(e.Enc.InstanceID.V, e.Enc.GroupSize)\n\t\t\tresult.UnlistedInstancePulls++\n",
+    "killed_by": "TestUnlistedInstancePullsCounted"
   }
 ]
