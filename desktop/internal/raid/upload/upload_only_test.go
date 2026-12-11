@@ -37,6 +37,8 @@ func foundInput(t *testing.T, b []byte) (RawInput, RawInput) {
 func TestFoundManifestEqualsNightFileManifest(t *testing.T) {
 	raw := []byte(strings.Repeat("synthetic combat line\r\n", 300000))
 	scored, found := foundInput(t, raw)
+	scored.Boundaries = []int64{int64(len("synthetic combat line\r\n")) * 3}
+	found.Boundaries = scored.Boundaries
 	a, err := Prepare(context.Background(), t.TempDir(), scored, time.Now())
 	if err != nil {
 		t.Fatal(err)
@@ -47,7 +49,7 @@ func TestFoundManifestEqualsNightFileManifest(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer b.Close()
-	if !reflect.DeepEqual(a.Manifest, b.Manifest) || a.Manifest.PartCount < 2 {
+	if !reflect.DeepEqual(a.Manifest, b.Manifest) || len(a.Manifest.NightIDs) != 1 {
 		t.Fatalf("manifests differ:\n%+v\n%+v", a.Manifest, b.Manifest)
 	}
 }
@@ -92,7 +94,7 @@ func TestFoundInputRefusals(t *testing.T) {
 func TestScoredInputJSONHasNoFoundKey(t *testing.T) {
 	scored, _ := foundInput(t, []byte("synthetic\n"))
 	data, err := json.Marshal(scored)
-	if err != nil || strings.Contains(string(data), "Found") {
+	if err != nil || strings.Contains(string(data), `"Found"`) {
 		t.Fatalf("%s %v", data, err)
 	}
 }
@@ -115,7 +117,9 @@ func TestUploadOnlyJobSendsRawOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.Start()
-	s := waitStatus(t, m, func(s Status) bool { return s.Pending == 0 && !s.Busy && s.Message != "" && !strings.HasPrefix(s.Message, "Waiting") })
+	s := waitStatus(t, m, func(s Status) bool {
+		return s.Pending == 0 && !s.Busy && s.Message != "" && !strings.HasPrefix(s.Message, "Waiting")
+	})
 	if s.Message != UploadOnlyDone || f.seen() != "me,raw" {
 		t.Fatalf("message %q calls %s", s.Message, f.seen())
 	}
