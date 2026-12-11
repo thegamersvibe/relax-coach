@@ -119,13 +119,16 @@ test('an unscored combat log is scored through the Raids open route, which queue
  assert.match(result($),/was scored on the Raids tab\. The Raids page shows each night it found and whether it was saved and queued/,saw($));
  assert.equal($('raid-upload-queue').disabled,false,'action is released');
 });
-test('scoring that fails leaves the score-first message and the scoring error',async t=>{
+// A result that was not shown is not known to be a failure: say only that.
+const notShown=/^The scoring result wasn't shown here; check the Raids tab and the upload status before trying again\./;
+test('scoring that throws points to the Raids tab and the upload status',async t=>{
  const {$,calls}=await setup(t,{reportRefresh:officerReport,raidPage:()=>raidShell,guildUploadStatus:status,guildUploadNotice:()=>'',
   queueRaidUpload:()=>assert.fail('no night file to queue'),raidOpen:()=>{throw new Error('combat log must be a regular file')}});
  $('raw-upload-path').value=unscoredLog;$('night-upload-path').value='';
  $('raid-upload-queue').click();await settle();await settle();
  assert.equal(calls.filter(c=>c.method==='raidOpen').length,1);
- assert.match(result($),/hasn't been scored yet\. Score it first, then upload\. Scoring did not finish/,saw($));
+ assert.match(result($),notShown,saw($));
+ assert.doesNotMatch(result($),/hasn't been scored|did not finish|queued/,'user saw: '+JSON.stringify(result($)));
  assert.match($('global-status').textContent,/regular file/);
  assert.equal($('raid-upload-queue').disabled,false,'action is released');
 });
@@ -191,4 +194,42 @@ test('the no-Raids-tab note goes away once a refreshed report shows the Raids ta
  timers.forEach(fn=>fn());await settle();await settle();
  assert.ok($('nav-raids'),'refreshed report shows the Raids tab');
  assert.equal(result($),'','user saw: '+JSON.stringify(result($)));
+});
+test('a Settings scoring request superseded by a newer Raids view does not say the log is unscored',async t=>{
+ let reply;
+ const scoredPage=raidShell.replace('Open a combat log','Synthetic scored night. Open a combat log');
+ const {$}=await setup(t,{reportRefresh:officerReport,raidPage:()=>scoredPage,guildUploadStatus:status,guildUploadNotice:()=>'',
+  queueRaidUpload:()=>assert.fail('no night file to queue'),raidOpen:()=>new Promise(r=>{reply=r})});
+ $('raw-upload-path').value=unscoredLog;$('night-upload-path').value='';
+ $('raid-upload-queue').click();await settle();
+ $('nav-raids').click();await settle();await settle();
+ assert.match($('raids-view').textContent,/Synthetic scored night/,'the newer Raids view is shown');
+ reply(raidShell);await settle();await settle();
+ assert.match(result($),notShown,saw($));
+ assert.doesNotMatch(result($),/hasn't been scored|did not finish|queued/,'user saw: '+JSON.stringify(result($)));
+ assert.equal($('raid-upload-queue').disabled,false,'action is released');
+});
+test('a raid rules failure says the rules did not load, not to fix the log',async t=>{
+ const configPage=readFileSync(process.env.NATIVE_HTML_OUT+'.raid-config-error','utf8');
+ const {$}=await setup(t,{reportRefresh:officerReport,raidPage:()=>raidShell,guildUploadStatus:status,guildUploadNotice:()=>'',
+  queueRaidUpload:()=>assert.fail('no night file to queue'),raidOpen:()=>configPage});
+ $('raw-upload-path').value=unscoredLog;$('night-upload-path').value='';
+ $('raid-upload-queue').click();await settle();await settle();
+ assert.match($('raids-view').textContent,/Raid configuration: scoring\.json: synthetic invalid rules/,'the error page is shown');
+ assert.equal(result($),'Scoring failed: Raid configuration: scoring.json: synthetic invalid rules. Nothing was queued. The raid rules could not be loaded, so no combat log can be scored. Restart Relax Coach to load them again; if this message stays, update the app.');
+ assert.doesNotMatch(result($),/Fix the log|choose another/);
+ assert.equal($('raid-upload-queue').disabled,false,'action is released');
+});
+test('a stale Retry reply releases Retry and Queue at once',async t=>{
+ let state={...status(),Seq:1},reply;
+ const {$,timers}=await setup(t,{guildUploadStatus:()=>state,guildUploadNotice:()=>'',retryRaidUpload:()=>new Promise(r=>{reply=r})});
+ $('raid-upload-retry').click();await settle();
+ assert.equal($('raid-upload-retry').disabled,true,'busy while the retry runs');
+ state={...status(),Pending:1,Message:'Waiting for the combat log to be quiet for five minutes.',Seq:3};
+ timers[0]();await settle();
+ reply({...status(),Pending:0,Seq:2});await settle();
+ assert.match($('raid-upload-status').textContent,/quiet for five minutes/,'older reply is not shown');
+ assert.equal($('raid-upload-retry').disabled,false,'Retry released without waiting for the next poll');
+ assert.equal($('raid-upload-queue').disabled,false,'Queue released without waiting for the next poll');
+ assert.equal($('raid-upload-link').disabled,false,'Link released without waiting for the next poll');
 });
