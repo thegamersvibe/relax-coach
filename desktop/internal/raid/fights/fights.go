@@ -374,8 +374,14 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		return nil
 	}
 	step = func(e model.Event, death int) error {
-		if e.InfoUnit != "" && !player(e.InfoUnit) && player(e.InfoOwnerID) {
-			petOwners[e.InfoUnit] = e.InfoOwnerID
+		if e.InfoUnit != "" && !player(e.InfoUnit) {
+			if player(e.InfoOwnerID) {
+				petOwners[e.InfoUnit] = e.InfoOwnerID
+			} else {
+				// A non-player owner (the zero GUID, a creature) clears a
+				// stale one (TestReloadPetOwnerClearedByNonPlayerOwner).
+				delete(petOwners, e.InfoUnit)
+			}
 		}
 		if rejoin {
 			var err error

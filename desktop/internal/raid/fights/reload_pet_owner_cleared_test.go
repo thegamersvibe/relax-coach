@@ -35,7 +35,7 @@ func TestReloadPetOwnerClearedByNonPlayerOwner(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			a := session(0, 7, logger, false)
 			a = append(a, petLine(a[len(a)-1].TimeMs+50, strangerPet, logger.ID))
-			b := recast(session((5 * time.Minute).Milliseconds(), 8, logger, true), other)
+			b := recast(session((5*time.Minute).Milliseconds(), 8, logger, true), other)
 			b = slices.Insert(b, 3, petLine(b[2].TimeMs, strangerPet, tc.owner))
 			for _, mode := range deathModes {
 				r := deathResult(t, append(slices.Clone(a), b...), mode)
