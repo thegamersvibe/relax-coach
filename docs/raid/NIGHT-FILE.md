@@ -31,7 +31,9 @@ its first use; `formatVersion` stays 1. They change neither admission nor scores
   `instances.json`; a new raid must be added there. Outside lines
   belong to no fight; each exit closes the current fight/tail. The run's end boundary remains its
   final zone-out timestamp (the first zone-out if it never returns), not a later outside line or
-  repeated outside-zone change. Empty instance visits produce no run file; a visit needs at least
+  repeated outside-zone change. A run that ends without a zone-out (end of log, a header, another
+  instance) never ends before a line it read, even when its last line carries an earlier clock.
+  Empty instance visits produce no run file; a visit needs at least
   one complete boss fight to produce one.
   All complete boss fights on both sides of an accepted return contribute to the same `nightId`.
 - Players are keyed by the character name **exactly as the log wrote it**, the whole string. The file

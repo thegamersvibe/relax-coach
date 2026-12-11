@@ -136,6 +136,12 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	enabled, knownZone, inferred := true, false, false
 	pendingExit := false
 	var exitMs, lastMs, lastCombat, encounterEndMs int64
+	// latestMs is the latest clock among the lines the run read (lastMs is
+	// the last one read, which can be earlier). A run that ends without an
+	// exit (EOF, a header, another instance) never ends before it, so an
+	// earlier-stamped last line drops none of the run's lines. A zone exit
+	// stays the run's end, as documented: a later clock spike stays outside.
+	var latestMs int64
 	var r Run
 	var f *model.Fight
 	var facts []fightFacts
@@ -194,6 +200,8 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			// Later outside lines (including headers/EOF) cannot move the exit.
 			end, cut = exitMs, false
 			pendingExit = false
+		} else {
+			end = max(end, latestMs) // never before a line the run read
 		}
 		if !initialized {
 			return
@@ -311,13 +319,13 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			if pendingExit && next == instance && withinGap(exitMs, e.TimeMs) {
 				pendingExit, enabled = false, true
 				r.LastOffset, r.LastLen = e.Offset, e.Len // the run goes on
-				lastMs = e.TimeMs
+				lastMs, latestMs = e.TimeMs, max(latestMs, e.TimeMs)
 				return nil
 			}
 			if enabled && knownZone && next == instance {
 				if initialized {
 					r.LastOffset, r.LastLen = e.Offset, e.Len
-					lastMs = e.TimeMs
+					lastMs, latestMs = e.TimeMs, max(latestMs, e.TimeMs)
 				}
 				return nil
 			}
@@ -368,7 +376,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			inferred = true
 		}
 		if !initialized {
-			r.StartMs, r.OffsetH, initialized = e.TimeMs, e.OffsetH, true
+			r.StartMs, r.OffsetH, initialized, latestMs = e.TimeMs, e.OffsetH, true, e.TimeMs
 		}
 		r.LastOffset, r.LastLen = e.Offset, e.Len
 		start := e.Kind == model.EncounterStart && e.Enc != nil
@@ -383,7 +391,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			}
 			seenEnds[e.Enc.ID] = true
 		}
-		lastMs = e.TimeMs
+		lastMs, latestMs = e.TimeMs, max(latestMs, e.TimeMs)
 		actors.observe(e)
 		actors.observeClass(e, p)
 		if start {
