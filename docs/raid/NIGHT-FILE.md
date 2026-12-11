@@ -24,10 +24,30 @@ its first use; `formatVersion` stays 1. They change neither admission nor scores
   continues and the lines between the header and that zone line belong to no fight. Any other
   header, or anything else after it (another zone, another header, combat or an encounter before
   a zone line, the gap running out), starts a new run as before, ending the old one at the
-  header. A changed log format never continues a run, since a run has one format. Outside lines
+  header. A changed log format never continues a run, since a run has one format. Some logs write
+  no zone line back into an instance: outside, a boss pull (`ENCOUNTER_START` with an instance id
+  and a difficulty) naming the instance just left, within the gap, continues the run as a zone
+  return would, unless the exit line named that id as the open world (difficulty 0): then the run
+  was a world boss's outdoor pull, and the next world boss there is no return. A boss pull alone opens a new run only for an instance listed in
+  `instances.json`; a new raid must be added there. Such pulls naming an unlisted id are counted
+  file-wide on the app's raid page (Problems: "N boss pulls outside any listed instance (possibly
+  a raid not in instances.json)"); a world boss naming its map id with a difficulty is counted
+  too, hence "possibly". Outside lines
   belong to no fight; each exit closes the current fight/tail. The run's end boundary remains its
   final zone-out timestamp (the first zone-out if it never returns), not a later outside line or
-  repeated outside-zone change. Empty instance visits produce no run file; a visit needs at least
+  repeated outside-zone change. A run that ends without a zone-out (end of log, a header or a
+  header's pause, another instance) ends at its last line. Either way a run never ends before a
+  fight line, player death or zone return it read, even when its last line or its zone-out carries
+  an earlier clock: a death the run read is never dropped by an exit stamped before it. Outside lines
+  never count here. Another line stamped later (a clock spike on a combatant or repeated
+  same-instance zone line) does not move the end, nor does a fight line or player death stamped more
+  than `pull_gap_ms` after the run's clock (the later of its previous line and the latest such line
+  already counted; a boss's END line counts from its START plus the fight length it carries): a death
+  with a clock spike stays past the run's end, where `death.Review` excludes it
+  (`TestRunEndClockSpike`). A fight line or player death stamped more than `pull_gap_ms` before the
+  latest such line means the clock came back: the latest clock is reset to it, so a burst of spiked
+  lines (each within `pull_gap_ms` of the one before) stops counting once the run's lines resume.
+  Empty instance visits produce no run file; a visit needs at least
   one complete boss fight to produce one.
   All complete boss fights on both sides of an accepted return contribute to the same `nightId`.
 - Players are keyed by the character name **exactly as the log wrote it**, the whole string. The file
