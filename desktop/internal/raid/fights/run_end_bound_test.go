@@ -1,0 +1,92 @@
+package fights
+
+import (
+	"testing"
+
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model/modeltest"
+)
+
+// A player death stamped an hour late inside a boss pull (a clock spike on
+// the death line) does not move the run's end, however the run ends: the
+// end stays the boss's END line (end of log) or the line that ends the run
+// (a header, another instance, a zone exit), and the spiked death stays
+// beyond the run's end, where death.Review excludes it
+// (TestRunEndClockSpike). Review repro (r3c): before the bound the end of
+// log, header and other-instance endings ran to the spike.
+func TestClockSpikedDeathKeepsRunEnd(t *testing.T) {
+	const hour = int64(3600000)
+	first := instanceBoss(7, 1000, 43, 20)
+	last := first[len(first)-1].TimeMs
+	spike := int64(1000) + hour
+	for _, tc := range []struct {
+		name string
+		tail []model.Event
+		end  int64
+	}{
+		{"eof", nil, last},
+		{"header", []model.Event{headerAt(last+1000, headerRaw)}, last + 1000},
+		{"other-instance", []model.Event{outdoorZone(last+1000, 42, 2)}, last + 1000},
+		{"zone-exit", []model.Event{outdoorZone(last+1000, 0, 0)}, last + 1000},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			es := []model.Event{headerAt(0, headerRaw), raidZone(1)}
+			es = append(es, first[:len(first)-1]...)
+			es = append(es, scopeDeath(spike), first[len(first)-1])
+			es = append(es, tc.tail...)
+			for _, mode := range deathModes {
+				r := deathResult(t, es, mode)
+				if len(r.Runs) == 0 || r.Runs[0].InstanceID != 43 {
+					t.Fatalf("%s: runs=%d want the raid run first", mode, len(r.Runs))
+				}
+				run := r.Runs[0]
+				if run.EndMs != tc.end || run.Fights[0].EndMs != last {
+					t.Fatalf("%s: end=%d fight end=%d want %d, %d (the spike is at %d)", mode, run.EndMs, run.Fights[0].EndMs, tc.end, last, spike)
+				}
+				if r.PlayerDeathsOutsideRuns != 1 {
+					t.Fatalf("%s: deaths outside=%d want the spiked death outside", mode, r.PlayerDeathsOutsideRuns)
+				}
+			}
+		})
+	}
+}
+
+// The bound is measured from the run's own clock: the later of its previous
+// line and the latest fight line or death already counted (a boss's END is
+// also measured from its START plus the fight length it carries). A pull
+// after a quiet gap longer than PullGapMs still counts once its lines run
+// on; a line stamped far back does not stop the next death from counting.
+// A death at PullGapMs after the run's clock counts, one past it does not.
+// Each shape ends with a same-instance zone line stamped before the death,
+// then the log ends.
+func TestRunEndBoundMeasuredFromRunsClock(t *testing.T) {
+	const gap = int64(10000) // params().PullGapMs
+	hit := func(ms int64) model.Event { return modeltest.At(ms).Src(alia).Dst(giant).Damage(100, -1).Build() }
+	boss := instanceBoss(7, 1000, 43, 20)
+	last := boss[len(boss)-1].TimeMs
+	for _, tc := range []struct {
+		name    string
+		es      []model.Event
+		death   int64
+		outside int64
+	}{
+		{"pull-after-quiet-gap", []model.Event{hit(1000), hit(2000), hit(62000), hit(63000)}, 63500, 0},
+		{"after-earlier-stamped-line", append(append([]model.Event{}, boss...), raidZone(10)), last + 550, 0},
+		{"at-pull-gap", append([]model.Event{}, boss...), last + gap, 0},
+		{"past-pull-gap", append([]model.Event{}, boss...), last + gap + 1, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			es := append([]model.Event{raidZone(1)}, tc.es...)
+			es = append(es, scopeDeath(tc.death), raidZone(tc.death-1))
+			for _, mode := range deathModes {
+				r := deathResult(t, es, mode)
+				if len(r.Runs) != 1 {
+					t.Fatalf("%s: runs=%d want 1", mode, len(r.Runs))
+				}
+				if got := r.Runs[0].EndMs >= tc.death; got != (tc.outside == 0) || r.PlayerDeathsOutsideRuns != tc.outside {
+					t.Fatalf("%s: end=%d death=%d deaths outside=%d want %d", mode, r.Runs[0].EndMs, tc.death, r.PlayerDeathsOutsideRuns, tc.outside)
+				}
+			}
+		})
+	}
+}
