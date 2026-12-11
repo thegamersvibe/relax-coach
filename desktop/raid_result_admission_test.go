@@ -15,7 +15,8 @@ import (
 func TestRaidNoBossListedTrashSavesLocalPage(t *testing.T) {
 	game, _, bridge := raidOpeningFixture(t)
 	bridge.raidRules.Instances.Instances = []cfg.Instance{{ID: 99, Name: "Training Instance", Kind: "raid"}}
-	raw := raidBossBoundaryLog(t, true, false, false, 0)
+	// Six players: a listed raid's small-group run reads as unlisted, with no notice.
+	raw := raidListedTrashLog(t, 6)
 	path := filepath.Join(game, "Logs", "WoWCombatLog-synthetic.txt")
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
 		t.Fatal(err)

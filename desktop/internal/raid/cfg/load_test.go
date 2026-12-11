@@ -94,7 +94,7 @@ func TestLoadConfig(t *testing.T) {
 	if len(c.Specs.Profiles) != 28 || len(c.SpecIDs.Classes) != 9 || len(c.Support.Effects) == 0 || len(c.Candidates.Encounters) != 22 || len(c.Encounters.Encounters) != 1 || c.Encounters.DefaultTargetRule != "boss_only" || len(c.Consumables.Categories) == 0 {
 		t.Fatal("missing catalogue")
 	}
-	if !reflect.DeepEqual(c.Realms.Labels, []string{"PvP-EU"}) || c.Instances.RaidGroupSizeAbove != 5 || len(c.Instances.Instances) != 3 || c.Instances.Instances[0].ID != 329 || c.Instances.Instances[0].Kind != "dungeon" {
+	if !reflect.DeepEqual(c.Realms.Labels, []string{"PvP-EU"}) || c.Instances.RaidGroupSizeAbove != 5 || len(c.Instances.Instances) != 41 || c.Instances.Instances[17].ID != 329 || c.Instances.Instances[17].Kind != "dungeon" {
 		t.Fatal("realm/instance seed")
 	}
 }

@@ -193,7 +193,7 @@ func (s *actorIndex) finish(r *Run, facts []fightFacts, p Params) {
 	}
 	for i := range r.Fights {
 		f, fact, d := &r.Fights[i], facts[i], &r.Details[i]
-		f.RunInstanceID = r.InstanceID
+		f.RunInstanceID = runInstance(r)
 		old, oldPlayers, oldUnowned := f.Owners, f.Players, f.Unowned
 		s.project(f, fact.touched, resolved, fact.members)
 		// A late-identified unowned guardian changes only a detailed fight's

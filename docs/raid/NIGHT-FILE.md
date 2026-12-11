@@ -209,7 +209,9 @@ boss fight, and also refuse `nightId` equal to SHA-256 of the empty string
 whatever the fights say. A cfg-listed raid with only trash also saves its local
 officer page with this notice, while retaining the existing "Unlisted instance
 run" label and unknown-run admission (no raid ranking or history). This
-pre-first-use ruling keeps `formatVersion` at 1.
+pre-first-use ruling keeps `formatVersion` at 1. A listed raid run whose
+largest group is at most `raid_group_size_above` reads as unlisted (no notice,
+no listed title, no admission): listing never makes a small farm a raid night.
 
 | Field | Type | Meaning |
 |---|---|---|

@@ -1446,6 +1446,24 @@
     "killed_by": "TestPlayerDeathsOutsideRuns"
   },
   {
+    "file": "desktop/internal/raid/fights/admission.go",
+    "old": "if r.Listed {\n\t\treturn r.InstanceID",
+    "new": "if true {\n\t\treturn r.InstanceID",
+    "killed_by": "TestListedRaidSmallGroupRunLendsNoAdmission"
+  },
+  {
+    "file": "desktop/internal/raid/fights/stream.go",
+    "old": "f.RunInstanceID = runInstance(run)",
+    "new": "f.RunInstanceID = run.InstanceID",
+    "killed_by": "TestListedRaidSmallGroupStreamLendsNoAdmission"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "f.RunInstanceID = runInstance(r)",
+    "new": "f.RunInstanceID = r.InstanceID",
+    "killed_by": "TestListedRaidSmallGroupRunLendsNoAdmission"
+  },
+  {
     "file": "desktop/internal/raid/fights/fights.go",
     "old": "if f != nil || death >= 0 { // a fight line or a player death",
     "new": "if f != nil { // a fight line or a player death",

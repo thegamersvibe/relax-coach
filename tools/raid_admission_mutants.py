@@ -30,7 +30,7 @@ MUTANTS = [
     ('charmed-player', 'internal/raid/fights/admission.go', 'player(a.ID) && a.Flags&0x7 != 0', 'player(a.ID) && a.Flags&0x7 != 0 && a.Flags&0x3000 == 0', './internal/raid/fights', 'TestObservedAdmissionMindControlledPlayer'),
     ('segmentation-instance-fallback', 'internal/raid/fights/actors.go', 'kind, _ := f.AdmissionKind(p.InstanceKind)', 'kind, _ := p.InstanceKind(f.InstanceID, f.AdmissionGroupSize())', '.', 'TestRaidListedInstanceFallback'),
     ('scoring-instance-fallback', 'internal/raid/score/score.go', 'fightKind, _ := f.AdmissionKind(c.InstanceKind)', 'fightKind, _ := c.InstanceKind(f.InstanceID, f.AdmissionGroupSize())', '.', 'TestRaidListedInstanceFallback'),
-    ('run-instance-context', 'internal/raid/fights/actors.go', 'f.RunInstanceID = r.InstanceID', 'f.RunInstanceID = 0', '.', 'TestRaidListedInstanceFallback'),
+    ('run-instance-context', 'internal/raid/fights/actors.go', 'f.RunInstanceID = runInstance(r)', 'f.RunInstanceID = 0', '.', 'TestRaidListedInstanceFallback'),
     ('real-instance-priority', 'internal/raid/model/admission.go', 'if f.InstanceID != 0 {', 'if false && f.InstanceID != 0 {', '.', 'TestRaidListedInstanceFallback'),
     ('boss-required', 'internal/raid/fights/fights.go', 'r.Kind == model.RunRaid && !admittedBoss', 'false && r.Kind == model.RunRaid && !admittedBoss', '.', 'TestRaidLabelRequiresAdmittedBoss'),
     ('boss-must-be-admitted', 'internal/raid/fights/fights.go', 'admittedBoss = admittedBoss || kind != model.RunUnknown', 'admittedBoss = admittedBoss || true || kind != model.RunUnknown', '.', 'TestRaidLabelRequiresAdmittedBoss'),

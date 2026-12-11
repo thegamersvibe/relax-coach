@@ -54,7 +54,7 @@ func TestRaidAutoUploadSkipsUnpublishedAndDungeon(t *testing.T) {
 			wantNotice := "no completed boss fight: not uploaded"
 			switch mode {
 			case "no_boss":
-				raw = raidBossBoundaryLog(t, true, false, false, 0)
+				raw = raidListedTrashLog(t, 6) // a listed raid's notice needs a raid-size group
 			case "partial_boss":
 				raw = raidBossBoundaryLog(t, true, true, true, 0)
 			case "dungeon":

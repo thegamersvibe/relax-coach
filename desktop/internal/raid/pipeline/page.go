@@ -210,9 +210,11 @@ func (b *Builder) Page(run fights.Run, parsed logfmt.ParseReport, officerPath st
 	} else if run.Kind != model.RunRaid {
 		p.NonRaidLabel = "Unlisted instance run"
 	}
-	for _, i := range c.Instances.Instances {
-		if i.ID == run.InstanceID {
-			p.Title = i.Name
+	if _, listed := runListing(c, run); listed {
+		for _, i := range c.Instances.Instances {
+			if i.ID == run.InstanceID {
+				p.Title = i.Name
+			}
 		}
 	}
 	if run.Partial {
@@ -240,7 +242,7 @@ func (b *Builder) Page(run fights.Run, parsed logfmt.ParseReport, officerPath st
 			p.LocalPageName = NoBossNightName(run)
 			p.NightFileError = "Night file not saved: " + err.Error()
 		}
-	} else if kind, listed := c.InstanceKind(run.InstanceID, 0); listed && kind == model.RunRaid {
+	} else if kind, listed := runListing(c, run); listed && kind == model.RunRaid {
 		// A listed raid without an admitted boss stays unknown in 1.9.2.
 		// Saving its local notice must not change that admission or its scores.
 		complete := false
@@ -363,3 +365,14 @@ func (b *Builder) Close() { b.pack.Close() }
 
 // Kind is the run kind the fights layer assigned to this page's run.
 func (p Page) Kind() model.RunKind { return p.kind }
+
+// runListing is the run's instance kind at its largest group (the fights
+// package's run decision): a small group's run of a listed raid reads as
+// unlisted, so it keeps its unlisted title and gets no listed-raid notice.
+func runListing(c cfg.Config, run fights.Run) (model.RunKind, bool) {
+	var size int64
+	for _, f := range run.Fights {
+		size = max(size, f.AdmissionGroupSize())
+	}
+	return c.InstanceKind(run.InstanceID, size)
+}

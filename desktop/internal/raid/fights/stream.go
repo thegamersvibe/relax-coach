@@ -118,7 +118,7 @@ func (s *streamState) emit(n, fight int, f model.Fight, d Detail, p Params) {
 		return
 	}
 	run := &s.first.Runs[s.kept[n]]
-	f.RunInstanceID = run.InstanceID       // set at run end by Read; final in the index pass
+	f.RunInstanceID = runInstance(run)     // set at run end by Read; final in the index pass
 	settleMeasuredRoles(f, d, run.Kind, p) // the index pass fixed the kind and classes
 	applyTrashNightRole(f, run, p)
 	if err := s.each(StreamedFight{Run: run, RunIndex: s.kept[n], FightIndex: fight, Fight: f}); err != nil {

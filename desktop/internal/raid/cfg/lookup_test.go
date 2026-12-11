@@ -32,9 +32,16 @@ func TestInstanceClassification(t *testing.T) {
 	change(t, dir, "instances.json", func(d map[string]any) {
 		d["instances"] = append(d["instances"].([]any), map[string]any{"id": 99999, "name": "Synthetic raid", "kind": "raid", "source": "synthetic test, not shipped data"})
 	})
-	kind, listed = load(t, dir).InstanceKind(99999, 1)
-	if kind != model.RunRaid || !listed {
-		t.Fatal("sourced listing must beat fallback group size")
+	listedRaid := load(t, dir)
+	for _, group := range []int64{0, 8} {
+		if kind, listed = listedRaid.InstanceKind(99999, group); kind != model.RunRaid || !listed {
+			t.Fatalf("group %d: sourced listing must beat fallback group size", group)
+		}
+	}
+	// A listed raid with a group at or under the configured threshold (7
+	// here) answers as unlisted: listing never makes a small group a raid.
+	if kind, listed = listedRaid.InstanceKind(99999, 7); kind != model.RunUnknown || listed {
+		t.Fatal("small-group guard ignored the configured threshold")
 	}
 }
 
