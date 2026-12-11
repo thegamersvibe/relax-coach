@@ -47,6 +47,10 @@ its first use; `formatVersion` stays 1. They change neither admission nor scores
   (`TestRunEndClockSpike`). A fight line or player death stamped more than `pull_gap_ms` before the
   latest such line means the clock came back: the latest clock is reset to it, so a burst of spiked
   lines (each within `pull_gap_ms` of the one before) stops counting once the run's lines resume.
+  The line that ends the run (a zone exit, a header, another instance's zone line, the last line at
+  the end of the log) stamped more than `pull_gap_ms` before the latest clock means the same: the run
+  ends at that line, so a burst just before it does not count either. Within `pull_gap_ms` the run
+  still never ends before its latest clock.
   Empty instance visits produce no run file; a visit needs at least
   one complete boss fight to produce one.
   All complete boss fights on both sides of an accepted return contribute to the same `nightId`.

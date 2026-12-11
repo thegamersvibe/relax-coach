@@ -93,17 +93,30 @@ func TestRunEndBoundMeasuredFromRunsClock(t *testing.T) {
 	}
 }
 
-// A line outside every fight that is no death (a combatant line) does not
-// raise the run's end even within PullGapMs of the run's clock: a boss, a
-// combatant line 5 s after its END (past TailMs), then a same-instance zone
-// line stamped before it, and the log ends at that zone line's clock.
+// A line outside every fight that is no death (a combatant line, a repeated
+// same-instance zone line) does not raise the run's end even within
+// PullGapMs of the run's clock: a boss, that line 5 s after its END (past
+// TailMs), then a same-instance zone line stamped before it, and the log
+// ends at that zone line's clock. Within PullGapMs the ending line's reset
+// does not apply, so this pins both lines (TestClockSpikeAsLastRunLine
+// KeepsRunEnd's +2 h lines are now also caught by that reset).
 func TestNonFightLineNearRunClockKeepsRunEnd(t *testing.T) {
 	first := instanceBoss(7, 1000, 43, 20)
 	last := first[len(first)-1].TimeMs
-	es := append([]model.Event{raidZone(1)}, first...)
-	es = append(es, modeltest.At(last+5000).Info(model.Combatant{PlayerID: bram.ID}).Build(), raidZone(last+4000))
-	if r := only(t, build(t, es, params())); r.EndMs != last+4000 {
-		t.Fatalf("end=%d want the zone line %d (the combatant line is at %d)", r.EndMs, last+4000, last+5000)
+	for _, tc := range []struct {
+		name string
+		line model.Event
+	}{
+		{"combatant-info", modeltest.At(last + 5000).Info(model.Combatant{PlayerID: bram.ID}).Build()},
+		{"same-instance-zone-line", raidZone(last + 5000)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			es := append([]model.Event{raidZone(1)}, first...)
+			es = append(es, tc.line, raidZone(last+4000))
+			if r := only(t, build(t, es, params())); r.EndMs != last+4000 {
+				t.Fatalf("end=%d want the zone line %d (the %s is at %d)", r.EndMs, last+4000, tc.name, last+5000)
+			}
+		})
 	}
 }
 
