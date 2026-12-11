@@ -196,6 +196,31 @@ func TestUploadOnlyNeedsLinkedUploads(t *testing.T) {
 	}
 }
 
+// The find pass refuses a log the app's scoring refuses: with a pull past the
+// per-fight limit (raidMaxFightBytes, made small here) both refuse it with the
+// same message, so upload-only never names a night the app and the worker
+// would not score, and the find pass is held to the same memory bound.
+func TestUploadOnlyFindPassKeepsTheFightLimit(t *testing.T) {
+	game, _, b := raidOpeningFixture(t)
+	path, raw := raidAutoLog(t, game)
+	if in, _, err := b.uploadOnlyInput(path); err != nil || in.Found == nil {
+		t.Fatalf("control: the find pass named no night: %+v %v", in.Found, err)
+	}
+	if _, err := readRaidPages(bytes.NewReader(raw), nil, b.raidRules); err != nil {
+		t.Fatalf("control: scoring refused the log: %v", err)
+	}
+	defer func(old int64) { raidMaxFightBytes = old }(raidMaxFightBytes)
+	raidMaxFightBytes = 256
+	_, want := readRaidPages(bytes.NewReader(raw), nil, b.raidRules)
+	if want == nil || !strings.Contains(want.Error(), "was not scored") {
+		t.Fatalf("scoring did not refuse a pull past the limit: %v", want)
+	}
+	in, _, err := b.uploadOnlyInput(path)
+	if err == nil || err.Error() != want.Error() || in.Found != nil {
+		t.Fatalf("find pass: found=%+v err=%v; scoring refused with %q", in.Found, err, want)
+	}
+}
+
 // raidLoggerNightsLog is one night per logger ("" = no logger identified), as
 // TestRaidAutoUploadSelectsLoggerGroup builds them.
 func raidLoggerNightsLog(t *testing.T, path string, first []byte, loggers []string) []byte {
