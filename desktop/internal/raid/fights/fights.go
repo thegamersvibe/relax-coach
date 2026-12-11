@@ -136,12 +136,15 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	enabled, knownZone, inferred := true, false, false
 	pendingExit, headerPending := false, false // headerPending: see the header pause below
 	var exitMs, lastMs, lastCombat, encounterEndMs int64
-	// latestMs is the latest clock among the lines the run read (lastMs is
-	// the last one read, which can be earlier). A run that ends without a
-	// zone exit (EOF, a header or a header's pause, another instance) never
-	// ends before it, so an earlier-stamped last line drops none of the
-	// run's lines. A zone exit stays the run's end, as documented: a later
-	// clock spike stays outside.
+	// latestMs is the latest clock among the run's fight lines, its player
+	// deaths and its zone return (lastMs is the last line read, which can
+	// be earlier). A run that ends without a zone exit (EOF, a header or a
+	// header's pause, another instance) never ends before it, so an
+	// earlier-stamped last line drops none of the run's fights or deaths.
+	// Other lines (a combatant line, a repeated same-instance zone line) do
+	// not raise it: one such line with a clock spike would stretch the run.
+	// A zone exit stays the run's end, as documented: a later clock spike
+	// stays outside.
 	var latestMs int64
 	var r Run
 	var f *model.Fight
@@ -332,7 +335,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			if enabled && knownZone && next == instance {
 				if initialized {
 					r.LastOffset, r.LastLen = e.Offset, e.Len
-					lastMs, latestMs = e.TimeMs, max(latestMs, e.TimeMs)
+					lastMs = e.TimeMs
 				}
 				return nil
 			}
@@ -398,7 +401,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			}
 			seenEnds[e.Enc.ID] = true
 		}
-		lastMs, latestMs = e.TimeMs, max(latestMs, e.TimeMs)
+		lastMs = e.TimeMs
 		actors.observe(e)
 		actors.observeClass(e, p)
 		if start {
@@ -426,6 +429,9 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			if partial {
 				r.Partial = true
 			}
+		}
+		if f != nil || death >= 0 {
+			latestMs = max(latestMs, e.TimeMs) // a fight line or a player death
 		}
 		if f == nil {
 			return nil
