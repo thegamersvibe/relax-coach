@@ -1,0 +1,55 @@
+package upload
+
+import (
+	"context"
+	"errors"
+)
+
+// ServerScoringLive is the release switch for upload-only: the app names the
+// nights with the find pass and sends the raw log alone, and the site's worker
+// scores it. Off in this release: the site publishes no worker score until its
+// server_scoring_publish setting is on, which no device-readable route exposes,
+// so an upload-only night would never get a published score. Off keeps the
+// 1.9.7 behavior: local scoring, night files and the raw upload. A later
+// release turns it on once the site publishes worker scores.
+const ServerScoringLive = false
+
+const (
+	// UploadOnlyDone is the one status line after an upload-only job.
+	UploadOnlyDone = "Uploaded. The site scores this night within about 10 minutes."
+	// UploadOnlyOff refuses an upload-only input while server scoring is off.
+	UploadOnlyOff = "Upload log is not available in this version. Process the log on this PC."
+)
+
+// ServerScoring reports whether this manager offers upload-only.
+func (m *Manager) ServerScoring() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.serverScoring
+}
+
+// SetServerScoring overrides ServerScoringLive for tests; the app never calls it.
+func (m *Manager) SetServerScoring(on bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.serverScoring = on
+	m.status.Revision++
+}
+
+// Officer asks the site for the linked device's role now: true only for an
+// officer or admin (isOfficer and the role both say so, as the pack and night
+// gates read it). The answer also refreshes Status.Role and IsOfficer.
+func (m *Manager) Officer(ctx context.Context) (bool, error) {
+	if !m.transport.Linked() {
+		return false, errors.New("Link this app before uploading.")
+	}
+	identity, err := m.transport.Me(ctx)
+	if err != nil {
+		return false, err
+	}
+	m.mu.Lock()
+	m.status.Role, m.status.IsOfficer = identity.Role, identity.IsOfficer
+	m.status.Revision++
+	m.mu.Unlock()
+	return identity.IsOfficer && (identity.Role == "officer" || identity.Role == "admin"), nil
+}

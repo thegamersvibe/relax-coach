@@ -96,7 +96,7 @@ func retireJob(s *uploadState, job queued) {
 			s.Jobs[i].Stopped = true
 		}
 	}
-	_, source, _, err := metadata(job.Input.Nights)
+	_, source, _, err := inputMetadata(job.Input)
 	if err == nil && job.Started && !containsStringValue(s.Abandon, source.SHA256) {
 		s.Abandon = append(append([]string(nil), s.Abandon...), source.SHA256)
 	}

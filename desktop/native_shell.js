@@ -27,6 +27,7 @@ const rc = Object.freeze({
   setRaidUpload: enabled => call('setRaidUpload',String(enabled)),
   retryRaidUpload: () => call('retryRaidUpload'),
   queueRaidUpload: paths => call('queueRaidUpload',JSON.stringify(paths)),
+  uploadRaidLog: path => call('uploadRaidLog',path),
   refresh: () => call('reportRefresh'),
   raidPage: () => call('raidPage'),
   raidOpen: path => call('raidOpen', path),
@@ -67,6 +68,13 @@ function displayUpload(s) {
   $('raid-upload-link').disabled = uploadActionBusy || !s.Enabled || s.Linking;
   $('raid-upload-retry').disabled = uploadActionBusy || !s.Linked || !s.Enabled || s.Busy;
   $('raid-upload-queue').disabled = uploadActionBusy || !s.Linked || !s.Enabled;
+  // Upload log (server scoring) is the officer default only in a build where
+  // the site scores uploads; otherwise the queue action stays as it was.
+  const uploadOnly = s.ServerScoring === true && s.IsOfficer === true && (s.Role === 'officer' || s.Role === 'admin');
+  $('raid-upload-log').hidden = !uploadOnly;
+  $('raid-upload-log-note').hidden = !uploadOnly;
+  $('raid-upload-log').disabled = uploadActionBusy || !s.Linked || !s.Enabled;
+  $('raid-upload-queue').textContent = uploadOnly ? 'Process on this PC' : 'Queue saved raid night and log';
   $('raid-upload-link-status').textContent = s.LinkMessage || '';
   if (!uploadSaving) $('raid-upload-status').textContent = s.Message || (s.Linked ? 'Linked.' : 'Not linked. No uploads.');
   const packStatus = $('raid-pack-status');
@@ -150,6 +158,18 @@ $('raid-upload-queue').addEventListener('click',()=>{
   return;
  }
  uploadAction(()=>rc.queueRaidUpload({nightPath,logPath:$('raw-upload-path').value}));
+});
+$('raid-upload-log').addEventListener('click',()=>{
+ const logPath=$('raw-upload-path').value;
+ uploadResult('');
+ if (!logPath.trim()) {
+  uploadResult('Put the combat log in the Combat log box.');
+  return;
+ }
+ uploadAction(async()=>{
+  try { return await rc.uploadRaidLog(logPath); }
+  catch(err) { uploadResult(err.message); throw err; }
+ });
 });
 setInterval(readUploadStatus,5000); // Local status only; all networking stays in Go.
 

@@ -86,7 +86,7 @@ func (c *Client) UploadRaw(ctx context.Context, in RawInput) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	_, source, _, err := metadata(in.Nights)
+	_, source, _, err := inputMetadata(in)
 	if err != nil {
 		return err
 	}

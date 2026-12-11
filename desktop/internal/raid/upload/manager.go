@@ -25,10 +25,12 @@ type Transport interface {
 }
 type Status struct {
 	Linked, Enabled, Busy, IsOfficer bool
-	Role, Message                    string
-	PackMessage                      string
-	Pending                          int
-	Revision                         uint64
+	// ServerScoring offers upload-only (ServerScoringLive in a release).
+	ServerScoring bool
+	Role, Message string
+	PackMessage   string
+	Pending       int
+	Revision      uint64
 }
 type queued struct {
 	NightsDone       []string          `json:"nightsDone,omitempty"` // current accepted keys for older readers
@@ -76,11 +78,12 @@ type Manager struct {
 	wg              sync.WaitGroup
 	now             func() time.Time
 	packBuilder     func(context.Context, RawInput, NightFile) ([]PackInput, error)
+	serverScoring   bool
 }
 
 func NewManager(dir string, t Transport) (*Manager, error) {
 	ctx, cancel := context.WithCancel(context.Background())
-	m := &Manager{dir: dir, transport: t, ctx: ctx, cancel: cancel, kick: make(chan struct{}, 1), now: time.Now}
+	m := &Manager{dir: dir, transport: t, ctx: ctx, cancel: cancel, kick: make(chan struct{}, 1), now: time.Now, serverScoring: ServerScoringLive}
 	p := filepath.Join(dir, "upload-state.json")
 	st, err := os.Lstat(p)
 	if err == nil {
@@ -106,7 +109,7 @@ func NewManager(dir string, t Transport) (*Manager, error) {
 		if len(nights) != len(job.Input.Nights) {
 			changed = true
 		}
-		if len(nights) == 0 {
+		if len(nights) == 0 && job.Input.Found == nil {
 			changed = true
 			continue
 		}
@@ -149,6 +152,7 @@ func (m *Manager) Status() Status {
 		}
 	}
 	s.Enabled = m.enabledLocked()
+	s.ServerScoring = m.serverScoring
 	s.Pending = len(m.state.Jobs)
 	if s.Enabled && m.now().Before(m.state.QuotaUntil) {
 		s.Message = QuotaNotice
@@ -216,8 +220,11 @@ func (m *Manager) wakeLocked() {
 	}
 }
 func (m *Manager) Enqueue(in RawInput) error {
-	if _, _, _, err := metadata(in.Nights); err != nil {
+	if _, _, _, err := inputMetadata(in); err != nil {
 		return err
+	}
+	if in.Found != nil && !m.ServerScoring() {
+		return errors.New(UploadOnlyOff)
 	}
 	in.Nights = raidNightFiles(in.Nights)
 	data, err := json.Marshal(in)
@@ -266,9 +273,9 @@ func (m *Manager) Enqueue(in RawInput) error {
 	// Same raw identity keeps its job and in-flight transfer. Only night work
 	// changes; the original manifest inputs remain frozen across restart.
 	for i, j := range m.state.Jobs {
-		if !j.Stopped && j.Input.Path == copyInput.Path && sameRaw(j.Input, copyInput) {
+		if !j.Stopped && j.Input.Path == copyInput.Path && sameRaw(j.Input, copyInput) && (j.Input.Found == nil) == (copyInput.Found == nil) {
 			copyInput.Nights = mergeNights(j.Input.Nights, copyInput.Nights)
-			if _, _, _, err := metadata(copyInput.Nights); err != nil {
+			if _, _, _, err := inputMetadata(copyInput); err != nil {
 				return err
 			}
 			s := m.state
@@ -348,7 +355,7 @@ func (m *Manager) Close() {
 	m.wg.Wait()
 }
 func quietInput(in RawInput) error {
-	_, source, _, err := metadata(in.Nights)
+	_, source, _, err := inputMetadata(in)
 	if err != nil {
 		return err
 	}
@@ -521,6 +528,9 @@ func (m *Manager) loop() {
 				} else {
 					m.cleanPacksLocked()
 					m.status.Message = "Raw combat log uploaded and confirmed. The local file is kept."
+					if job.Input.Found != nil && m.serverScoring {
+						m.status.Message = UploadOnlyDone
+					}
 					if nightErr != nil {
 						m.status.Message += " Night file: " + nightErr.Error()
 					}
