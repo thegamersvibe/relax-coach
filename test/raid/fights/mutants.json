@@ -1405,14 +1405,14 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "\t\t} else {\n\t\t\tend = max(end, latestMs) // never before a line the run read\n",
-    "new": "\t\t} else {\n",
+    "old": "\t\tend = max(end, latestMs)\n\t\tif !initialized {",
+    "new": "\t\tif !initialized {",
     "killed_by": "TestRunEndNeverBeforeItsLastLine"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "end = max(end, latestMs) // never before a line the run read",
-    "new": "end = max(end, lastMs) // never before a line the run read",
+    "old": "end = max(end, latestMs)\n\t\tif !initialized {",
+    "new": "end = max(end, lastMs)\n\t\tif !initialized {",
     "killed_by": "TestRunEndNeverBeforeItsLastLine"
   },
   {
@@ -1435,20 +1435,20 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "\t\t} else {\n\t\t\tend = max(end, latestMs) // never before a line the run read\n\t\t}",
-    "new": "\t\t}\n\t\tend = max(end, latestMs)",
-    "killed_by": "TestPlayerDeathsOutsideRuns"
+    "old": "\t\t\tend, cut = exitMs, false\n\t\t\tpendingExit = false\n\t\t}\n",
+    "new": "\t\t\tend, cut = exitMs, false\n\t\t\tpendingExit = false\n\t\t\tif !headerPending {\n\t\t\t\tlatestMs = 0\n\t\t\t}\n\t\t}\n",
+    "killed_by": "TestRunEndNeverBeforeItsLastLine"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "\t\t\tif headerPending {\n\t\t\t\t// A header's pause",
-    "new": "\t\t\tif false {\n\t\t\t\t// A header's pause",
+    "old": "\t\t\tend, cut = exitMs, false\n\t\t\tpendingExit = false\n\t\t}\n",
+    "new": "\t\t\tend, cut = exitMs, false\n\t\t\tpendingExit = false\n\t\t\tif headerPending {\n\t\t\t\tlatestMs = 0\n\t\t\t}\n\t\t}\n",
     "killed_by": "TestHeaderPauseEndsAfterItsDeath"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "\t\t\tif headerPending {\n\t\t\t\t// A header's pause",
-    "new": "\t\t\tif true {\n\t\t\t\t// A header's pause",
+    "old": "\t\tif pendingExit {\n\t\t\t// Later outside lines (including headers/EOF) cannot move the exit.\n\t\t\tend, cut = exitMs, false\n\t\t\tpendingExit = false\n\t\t}\n\t\t// Never before a fight line, player death or zone return the run\n\t\t// read, even when the exit (a zone line or a header's pause) carries\n\t\t// an earlier clock. Outside lines never raise latestMs, and a\n\t\t// clock-spiked line of the run does not either (see latestMs).\n\t\tend = max(end, latestMs)\n",
+    "new": "\t\tend = max(end, latestMs)\n\t\tif pendingExit {\n\t\t\t// Later outside lines (including headers/EOF) cannot move the exit.\n\t\t\tend, cut = exitMs, false\n\t\t\tpendingExit = false\n\t\t}\n\t\t// Never before a fight line, player death or zone return the run\n\t\t// read, even when the exit (a zone line or a header's pause) carries\n\t\t// an earlier clock. Outside lines never raise latestMs, and a\n\t\t// clock-spiked line of the run does not either (see latestMs).\n",
     "killed_by": "TestPlayerDeathsOutsideRuns"
   },
   {
