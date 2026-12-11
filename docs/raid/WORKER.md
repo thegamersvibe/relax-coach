@@ -244,21 +244,24 @@ reconciling a `pending.json` entry alike, whatever the entry's `conflict`,
   merge applies). Once `waiting` stops offering the night, the hold is dropped
   like any other entry. The hold is one record per night: two pending entries
   for the same night that both get the refusal are both retired (two lines in
-  `retired`) and share that record, whose attempts count one per retirement
-  (`retired` 2, one hold, attempts 2).
+  `retired`) and share that record. Each retirement adds one to its attempts
+  (capped at 1,000,000), and a hold the night already had keeps its count even
+  when its reason was another one, so with no earlier hold that is `retired` 2,
+  one hold, attempts 2.
 
 Only the exact 409 reply settles a publication, and its body is read strictly:
 exactly one JSON object with unique keys and nothing after it, one string
 `error` equal to `server_scored`, no case-folded twin of `error`, `status` or
 `rawHash`, and no `status` or `rawHash` beside it. Other keys beside `error`
 (a `message`, say) are ignored, as in every error reply: they cannot name a
-second code or an outcome. Any other 409 body on
-`finish` (a duplicate or wrong-typed `error`, trailing data, a decode error, for
-example `{"error":"server_scored","error":42}`) is a protocol fault
-(`site_protocol_invalid`) and keeps the entry. The same code with another
-status keeps today's handling: 401/403 stop the run (`worker_auth_refused`),
-5xx and 429 are retried, any other status is a protocol fault and keeps the
-entry.
+second code or an outcome. A malformed or unrecognised 409 body on `finish` (a
+duplicate or wrong-typed `error`, trailing data, a decode error, for example
+`{"error":"server_scored","error":42}`) is a protocol fault
+(`site_protocol_invalid`) and keeps the entry; a valid 409 with another known
+code, such as `parts_pending` or `sources_changed`, keeps its own handling.
+`server_scored` with another status keeps today's handling: 401/403 stop the
+run (`worker_auth_refused`), 5xx and 429 are retried, any other status is a
+protocol fault and keeps the entry.
 
 The site's server-scoring switch stays **off** until this handling ships in a
 released app and a deployed worker. An older worker treats the 409 as a protocol

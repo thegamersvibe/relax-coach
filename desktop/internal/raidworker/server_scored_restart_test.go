@@ -31,8 +31,8 @@ func heldOneDay(t *testing.T, dir, night string, before, after time.Time) {
 // differs, so a parts_pending finish restarts it: the parts_pending control)
 // gets a clean 409 server_scored from its reconciliation finish. It retires
 // once as server_scored, its night is held one day, the journal is empty, and
-// finish is sent once: no restart, no start, and the next run neither rebuilds
-// nor asks again. The duplicate-key variant of the same reply stays a protocol
+// finish is sent once: no restart, no start, no originals read (no rebuild),
+// and the next run neither rebuilds nor asks again. The duplicate-key variant of the same reply stays a protocol
 // error: the entry is kept, nothing is held and nothing is restarted.
 func TestServerScoredReconciliationProbeWithRestart(t *testing.T) {
 	for name, body := range map[string][]byte{
@@ -61,12 +61,14 @@ func TestServerScoredReconciliationProbeWithRestart(t *testing.T) {
 			before := time.Now()
 			s, err := Run(context.Background(), c, io.Discard)
 			after := time.Now()
-			finishes, starts, _ := site.counts(hash)
+			finishes, starts, originals := site.counts(hash)
 			if name == "parts_pending" {
 				// The control: the same entry and site restart it, so the
 				// probe's "no restart" below is the reply's doing.
-				if f.restarts != 1 || s.Restarted != 1 || len(s.Retired) != 0 || len(s.Pending) != 1 {
-					t.Fatalf("control did not restart: restarts=%d %+v %v", f.restarts, s, err)
+				// Its rebuild reads the originals, so the counter the clean
+				// case asserts zero is live here.
+				if f.restarts != 1 || s.Restarted != 1 || len(s.Retired) != 0 || len(s.Pending) != 1 || originals == 0 {
+					t.Fatalf("control did not restart: restarts=%d originals=%d %+v %v", f.restarts, originals, s, err)
 				}
 				return
 			}
@@ -90,8 +92,8 @@ func TestServerScoredReconciliationProbeWithRestart(t *testing.T) {
 				}
 				return
 			}
-			if f.restarts != 0 || finishes != 1 || starts != 0 {
-				t.Fatalf("finishes=%d starts=%d restarts=%d", finishes, starts, f.restarts)
+			if f.restarts != 0 || finishes != 1 || starts != 0 || originals != 0 {
+				t.Fatalf("finishes=%d starts=%d originals=%d restarts=%d", finishes, starts, originals, f.restarts)
 			}
 			if err != nil || s.Merged != 0 || s.Restarted != 0 || !retiredServerScored(s, hash) || len(s.Failures) != 0 || s.Deferred != 0 {
 				t.Fatalf("run 1: %+v %v", s, err)
@@ -101,8 +103,8 @@ func TestServerScoredReconciliationProbeWithRestart(t *testing.T) {
 			if err != nil || len(s.Retired) != 0 || s.Merged != 0 || s.Deferred != 0 || len(s.Failures) != 0 {
 				t.Fatalf("run 2: %+v %v", s, err)
 			}
-			if f2, s2, _ := site.counts(hash); f2 != 1 || s2 != 0 || f.restarts != 0 {
-				t.Fatalf("run 2 asked again: finishes=%d starts=%d restarts=%d", f2, s2, f.restarts)
+			if f2, s2, o2 := site.counts(hash); f2 != 1 || s2 != 0 || o2 != 0 || f.restarts != 0 {
+				t.Fatalf("run 2 asked again: finishes=%d starts=%d originals=%d restarts=%d", f2, s2, o2, f.restarts)
 			}
 		})
 	}
