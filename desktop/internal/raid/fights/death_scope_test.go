@@ -60,7 +60,13 @@ func TestPlayerDeathsOutsideRuns(t *testing.T) {
 		// not the current enabled flag or the first run alone.
 		{"later-span", []model.Event{scopeDeath(150), in, start, end, out}, 0, 1},
 		{"earlier-span", []model.Event{start, end, out, scopeDeath(150)}, 0, 1},
-		{"clock-spike-past-final-end", []model.Event{start, scopeDeath(400), end, out}, 1, 1},
+		// A death the run read stays in it even when the exit after it
+		// carries an earlier clock: only the run's own fight lines and
+		// deaths can end it after the exit, never an outside line, and
+		// only within PullGapMs of the run's clock (an hour-late death
+		// stays outside: TestClockSpikedDeathKeepsRunEnd/zone-exit).
+		{"clock-spike-past-final-end", []model.Event{start, scopeDeath(400), end, out}, 0, 1},
+		{"outside-line-past-final-end", []model.Event{start, end, out, scopeDeath(400)}, 1, 1},
 		{"same-time-deaths", []model.Event{scopeDeath(1), scopeDeath(1)}, 2, 0},
 	} {
 		for _, mode := range deathModes {
@@ -102,7 +108,9 @@ func TestPlayerDeathsInRunsWithoutFight(t *testing.T) {
 		{"same-time-different-membership", []model.Event{start, end, scopeDeath(300), out, scopeDeath(300)}, 1, 0},
 		{"empty-visit", []model.Event{scopeDeath(1)}, 0, 1},
 		{"earlier-span", []model.Event{start, end, out, scopeDeath(150)}, 1, 0},
-		{"clock-spike-outside-run", []model.Event{start, scopeDeath(400), end, out}, 0, 1},
+		// A death the boss fight read stays in its run although the exit
+		// after it carries an earlier clock (see TestPlayerDeathsOutsideRuns).
+		{"clock-spike-outside-run", []model.Event{start, scopeDeath(400), end, out}, 0, 0},
 		{"two-missing-lines", []model.Event{start, end, scopeDeath(3000), scopeDeath(3000)}, 2, 0},
 	} {
 		for _, mode := range deathModes {
