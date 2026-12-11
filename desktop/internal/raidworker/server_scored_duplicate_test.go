@@ -11,9 +11,12 @@ import (
 // The review's probe: a 409 finish naming server_scored and then another
 // known code under a duplicate key must not be read as either code. A lenient
 // decode took the last one (sources_changed, ErrChanged) and dropped the
-// journal entry. It is a protocol error: the entry is kept and nothing held.
+// journal entry. It is a protocol error: the entry is kept, nothing is merged
+// and nothing held. waiting offers no night, so the entry's finish is the
+// run's only job and Merged counts that entry alone.
 func TestServerScoredDuplicateOtherCodeKeepsJournal(t *testing.T) {
 	f := newFakeSite(t, syntheticLog(t, true, false), syntheticLog(t, false, false))
+	f.ready = false
 	hash := strings.Repeat("a", 64)
 	_, srv := newScoredSite(t, f, http.StatusConflict, []byte(`{"error":"server_scored","error":"sources_changed"}`), hash)
 	c := mergeConfig(t, f)
@@ -27,7 +30,7 @@ func TestServerScoredDuplicateOtherCodeKeepsJournal(t *testing.T) {
 		t.Fatal(err)
 	}
 	s, err := Run(context.Background(), c, io.Discard)
-	if err == nil || len(s.Retired) != 0 {
+	if err != ErrRetry || len(s.Retired) != 0 || s.Merged != 0 || len(s.Pending) != 1 {
 		t.Fatalf("%+v %v", s, err)
 	}
 	st, err = openState(c.StateDir)
@@ -37,7 +40,7 @@ func TestServerScoredDuplicateOtherCodeKeepsJournal(t *testing.T) {
 	if _, kept := st.pending[hash]; !kept {
 		t.Fatalf("duplicate-code reply dropped the entry: %+v", st.pending)
 	}
-	if hold, held := st.failures[f.night]; held && (hold.Reason == "server_scored" || hold.Reason == "sources_changed") {
-		t.Fatalf("duplicate-code reply settled the night: %+v", hold)
+	if len(st.failures) != 0 {
+		t.Fatalf("duplicate-code reply held a night: %+v", st.failures)
 	}
 }

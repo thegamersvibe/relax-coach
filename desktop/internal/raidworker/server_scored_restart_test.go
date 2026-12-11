@@ -4,7 +4,6 @@ import (
 	"context"
 	"io"
 	"net/http"
-	"strings"
 	"testing"
 	"time"
 )
@@ -28,17 +27,18 @@ func heldOneDay(t *testing.T, dir, night string, before, after time.Time) {
 }
 
 // The review's probe on the tree with score mode and restart (#145): a pending
-// entry another build journaled (its engine differs, so a parts_pending finish
-// would restart it) gets a clean 409 server_scored from its reconciliation
-// finish. It retires once as server_scored, its night is held one day, the
-// journal is empty, and finish is sent once: no restart, no start, and the
-// next run neither rebuilds nor asks again. The duplicate-key variant of the
-// same reply stays a protocol error: the entry is kept, nothing is held and
-// nothing is restarted.
+// entry another build journaled for the night's real output hash (its engine
+// differs, so a parts_pending finish restarts it: the parts_pending control)
+// gets a clean 409 server_scored from its reconciliation finish. It retires
+// once as server_scored, its night is held one day, the journal is empty, and
+// finish is sent once: no restart, no start, and the next run neither rebuilds
+// nor asks again. The duplicate-key variant of the same reply stays a protocol
+// error: the entry is kept, nothing is held and nothing is restarted.
 func TestServerScoredReconciliationProbeWithRestart(t *testing.T) {
 	for name, body := range map[string][]byte{
 		"clean":         nil, // the contract's fixture body
 		"duplicate_key": []byte(`{"error":"server_scored","error":"sources_changed"}`),
+		"parts_pending": []byte(`{"error":"parts_pending"}`), // control: the same entry restarts
 	} {
 		t.Run(name, func(t *testing.T) {
 			if body == nil {
@@ -46,7 +46,7 @@ func TestServerScoredReconciliationProbeWithRestart(t *testing.T) {
 			}
 			f := newFakeSite(t, syntheticLog(t, true, false), syntheticLog(t, false, false))
 			f.score = &fakeScore{calls: map[string]int{}, restartSupported: true, restartMode: restartDelete}
-			hash := strings.Repeat("a", 64)
+			hash := f.expected // the night's rebuild yields it, so a resume reaches restart
 			site, srv := newScoredSite(t, f, http.StatusConflict, body, hash)
 			c := mergeConfig(t, f)
 			c.SiteURL = srv.URL
@@ -62,12 +62,21 @@ func TestServerScoredReconciliationProbeWithRestart(t *testing.T) {
 			s, err := Run(context.Background(), c, io.Discard)
 			after := time.Now()
 			finishes, starts, _ := site.counts(hash)
+			if name == "parts_pending" {
+				// The control: the same entry and site restart it, so the
+				// probe's "no restart" below is the reply's doing.
+				if f.restarts != 1 || s.Restarted != 1 || len(s.Retired) != 0 || len(s.Pending) != 1 {
+					t.Fatalf("control did not restart: restarts=%d %+v %v", f.restarts, s, err)
+				}
+				return
+			}
 			if name == "duplicate_key" {
 				// finish reads the reply as ErrProtocol (TestServerScoredStrictReply);
-				// the kept entry fails the run (retry_required). The night
-				// itself still merges through waiting under its own hash.
-				if err != ErrRetry || len(s.Retired) != 0 || len(s.Pending) != 1 || f.restarts != 0 || finishes != 1 {
-					t.Fatalf("%+v %v", s, err)
+				// the entry is kept and nothing is restarted or merged. waiting
+				// still offers the night, and its rebuild (the same hash) meets
+				// the same reply: the night fails as site_protocol_invalid.
+				if err != ErrProtocol || len(s.Retired) != 0 || len(s.Pending) != 1 || s.Merged != 0 || s.Restarted != 0 || f.restarts != 0 || finishes == 0 {
+					t.Fatalf("%+v %v finishes=%d starts=%d", s, err, finishes, starts)
 				}
 				st, err = openState(c.StateDir)
 				if err != nil {

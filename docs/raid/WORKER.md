@@ -242,12 +242,17 @@ reconciling a `pending.json` entry alike, whatever the entry's `conflict`,
   After a day the night is rebuilt and checked once more, because the switch
   can be turned off again (the night then becomes the app's and an ordinary
   merge applies). Once `waiting` stops offering the night, the hold is dropped
-  like any other entry.
+  like any other entry. The hold is one record per night: two pending entries
+  for the same night that both get the refusal are both retired (two lines in
+  `retired`) and share that record, whose attempts count one per retirement
+  (`retired` 2, one hold, attempts 2).
 
 Only the exact 409 reply settles a publication, and its body is read strictly:
 exactly one JSON object with unique keys and nothing after it, one string
 `error` equal to `server_scored`, no case-folded twin of `error`, `status` or
-`rawHash`, and no `status` or `rawHash` beside it. Any other 409 body on
+`rawHash`, and no `status` or `rawHash` beside it. Other keys beside `error`
+(a `message`, say) are ignored, as in every error reply: they cannot name a
+second code or an outcome. Any other 409 body on
 `finish` (a duplicate or wrong-typed `error`, trailing data, a decode error, for
 example `{"error":"server_scored","error":42}`) is a protocol fault
 (`site_protocol_invalid`) and keeps the entry. The same code with another
