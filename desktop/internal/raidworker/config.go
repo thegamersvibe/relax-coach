@@ -16,6 +16,9 @@ type Config struct {
 	MemoryBytes                                     int64 // zero uses the 512 MiB default
 	MaxJobs                                         int
 	DryRun                                          bool
+	// ScoreMode is RAID_WORKER_SCORE_MODE: "off" (the default; "" reads as
+	// off), "shadow" or "publish" (score_mode.go).
+	ScoreMode string
 }
 
 func FromEnv(get func(string) string) (Config, error) {
@@ -38,6 +41,10 @@ func FromEnv(get func(string) string) (Config, error) {
 			return c, ErrConfig
 		}
 		c.MaxJobs = n
+	}
+	c.ScoreMode = ScoreOff
+	if s := get("RAID_WORKER_SCORE_MODE"); s != "" {
+		c.ScoreMode = s
 	}
 	c.MemoryBytes = defaultMemoryBytes
 	if s := get("RAID_WORKER_MEMORY_MIB"); s != "" {
@@ -62,6 +69,11 @@ func safeURL(s string) bool {
 }
 func (c Config) validate() error {
 	if n := memoryBytes(c.MemoryBytes); n < 64<<20 || n > 8192<<20 {
+		return ErrConfig
+	}
+	switch c.ScoreMode {
+	case "", ScoreOff, ScoreShadow, ScorePublish:
+	default:
 		return ErrConfig
 	}
 	u, e := url.Parse(c.SiteURL)

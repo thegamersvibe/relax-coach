@@ -4,10 +4,13 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
 	"sort"
+
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 )
 
 type originals struct {
@@ -84,14 +87,17 @@ func sameSnapshot(a, b originals) bool {
 // mergeReference selects an initial reference, or preserves the issued baseline
 // and replaces only strictly more complete matched boss segments on growth.
 func (c *client) mergeReference(ctx context.Context, conf Config, st *state, id string, s *Summary) error {
-	return c.mergePublication(ctx, conf, st, id, s, "")
+	return c.mergePublication(ctx, conf, st, id, s, "", false)
 }
 
 // removeWork deletes a merge attempt's work dir once the attempt returns (a
 // test seam, like buildNights).
 var removeWork = os.RemoveAll
 
-func (c *client) mergePublication(ctx context.Context, conf Config, st *state, id string, s *Summary, resumeHash string) error {
+// reserved: the resume's finish answered parts_pending, the site's evidence
+// that it holds an incomplete row of ours for resumeHash. Only then may the
+// resume ask restart (D1 below).
+func (c *client) mergePublication(ctx context.Context, conf Config, st *state, id string, s *Summary, resumeHash string, reserved bool) error {
 	if !validHash(id) {
 		return ErrProtocol
 	}
@@ -111,107 +117,15 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 		return ErrLocal
 	}
 	defer removeWork(work)
-	reports := []SourceResult{}
-	var best Analysis
-	var chosen Source
-	var reference string
-	var assembler *fightAssembler
-	verified := 0
-	mismatch := false
-	for i, source := range issued.Sources {
-		// Refresh expiring capabilities before each source, but never cross attempts.
-		fresh, e := c.sources(ctx, id)
-		if e != nil {
-			return e
-		}
-		if !sameSnapshot(issued, fresh) {
-			return ErrChanged
-		}
-		source = fresh.Sources[i]
-		path := filepath.Join(work, "input.log")
-		if source.Role == "baseline" {
-			path = filepath.Join(work, "baseline.log")
-		}
-		f, e := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_RDWR, 0600)
-		if e != nil {
-			return ErrLocal
-		}
-		observed, e := c.observeRefreshing(ctx, source, f, func() (Source, error) {
-			fresh, e := c.sources(ctx, id)
-			if e != nil {
-				return Source{}, e
-			}
-			if !sameSnapshot(issued, fresh) {
-				return Source{}, ErrChanged
-			}
-			return fresh.Sources[i], nil
-		})
-		if e != nil {
-			f.Close()
-			return e
-		}
-		if observed.Hash != source.Manifest.RawHash || observed.Bytes != source.Manifest.RawBytes {
-			reports = append(reports, SourceResult{source.Manifest.RawHash, "raw_hash_mismatch"})
-			mismatch = true
-			f.Close()
-			continue
-		}
-		if _, e = f.Seek(0, 0); e != nil {
-			f.Close()
-			return ErrLocal
-		}
-		runs, e := analyze(ctx, f, *rules, conf.MemoryBytes)
-		f.Close()
-		if e != nil {
-			return e
-		}
-		var candidate *Analysis
-		for _, a := range runs {
-			if a.matches(id) {
-				if candidate != nil {
-					return ErrProtocol
-				}
-				copy := a
-				candidate = &copy
-			}
-		}
-		status := "dropped"
-		if candidate != nil {
-			status = "verified"
-			verified++
-			if source.Role == "baseline" {
-				assembler, e = newFightAssembler(work, path, *candidate)
-				if e != nil {
-					return e
-				}
-				best = *candidate
-				chosen = source
-				reference = path
-			} else if assembler != nil {
-				if e = assembler.consider(ctx, path, *candidate); e != nil {
-					return e
-				}
-			} else if chosen.Manifest.RawHash == "" || candidate.better(best) {
-				best = *candidate
-				chosen = source
-				if reference != "" && os.Remove(reference) != nil {
-					return ErrLocal
-				}
-				reference = filepath.Join(work, "reference.log")
-				if os.Rename(path, reference) != nil {
-					return ErrLocal
-				}
-			}
-		} else {
-			if source.Role == "baseline" {
-				return ErrMembership
-			}
-			s.Dropped++
-			s.DroppedSources = append(s.DroppedSources, DroppedSource{id, source.Manifest.RawHash})
-		}
-		reports = append(reports, SourceResult{source.Manifest.RawHash, status})
+	b, e := c.buildNight(ctx, conf, *rules, work, id, issued, func() (originals, error) { return c.sources(ctx, id) }, 2, s, func(h string) {
+		s.Dropped++
+		s.DroppedSources = append(s.DroppedSources, DroppedSource{id, h})
+	})
+	if e != nil {
+		return e
 	}
-	if mismatch {
+	reports, best, chosen, output := b.reports, b.best, b.chosen, b.output
+	if b.mismatch {
 		// start validates its envelope before processing source_mismatch. These
 		// report-only descriptors describe actual synthetic bytes, and are NEVER
 		// uploaded: any response except the required persisted 409 is refused.
@@ -229,59 +143,6 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 		}
 		return e
 	}
-	if verified < 2 {
-		return ErrMembership
-	}
-	if assembler != nil {
-		path, changed, ce := assembler.compose(ctx)
-		if ce != nil {
-			return ce
-		}
-		if changed {
-			f, ce := os.Open(path)
-			if ce != nil {
-				return ErrLocal
-			}
-			runs, ce := analyze(ctx, f, *rules, conf.MemoryBytes)
-			f.Close()
-			if ce != nil {
-				return ce
-			}
-			var derived *Analysis
-			for _, a := range runs {
-				if a.matches(id) {
-					copy := a
-					derived = &copy
-					break
-				}
-			}
-			if derived == nil || !assembler.accepts(*derived) {
-				s.Fallbacks++
-			} else {
-				best = *derived
-				reference = path
-			}
-		}
-	}
-	// Output identity and scores belong to these exact night bytes, not the
-	// input file. Even a byte-identical composition takes this trimming path.
-	output, e := trimNight(ctx, work, reference, best)
-	if e != nil {
-		return e
-	}
-	f, e := os.Open(output)
-	if e != nil {
-		return ErrLocal
-	}
-	runs, e := analyze(ctx, f, *rules, conf.MemoryBytes)
-	f.Close()
-	if e != nil {
-		return e
-	}
-	if e = trimmedNightEquivalent(best, runs); e != nil {
-		return e
-	}
-	best = runs[0]
 	// The pack for exactly these night bytes: the operator's RAID_WORKER_PACK_DIR
 	// override when set, else the app pipeline's format-2 pack (no extras) for the trimmed
 	// log, whose night must equal best.Night. Any failure stops here, before start.
@@ -311,13 +172,67 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 	if os.WriteFile(draftPath, gzipBytes(best.Night.Bytes), 0600) != nil {
 		return ErrLocal
 	}
+	if st.scored[manifest.RawHash] {
+		// This run already retired the same output as server_scored (a
+		// hash-only legacy entry, which names no night to hold). Hold the
+		// night now; send neither start nor finish again.
+		if e = st.holdServerScored(id); e != nil {
+			return e
+		}
+		return errServerScored
+	}
 	// Journal before the first allocating call. A lost reply is resumed from the
 	// site's exact immutable descriptors, not by replaying saved signed URLs.
 	if resumeHash != "" && manifest.RawHash != resumeHash {
 		return ErrChanged
 	}
-	entry := st.pending[manifest.RawHash]
+	config, e := c.configIdentity(ctx, conf, st, s)
+	if e != nil {
+		return e
+	}
+	restarted := false
+	if old, ok := st.pending[resumeHash]; ok && reserved && !sameBuild(old, config) {
+		// D1: this resume rebuilt the night with this build and this run's
+		// score config. If either differs from the entry's (another worker
+		// build; officers saved new rules or a new baseline; an entry
+		// without the fields predates them), the bytes may differ while the
+		// site's pending merged row keeps the old pack, and every start
+		// would answer upload_conflict until retention (0028:458-459).
+		// Release that row (S-C.2 restart) and start afresh; a site without
+		// restart retires the entry and the night returns through waiting.
+		// Without that evidence (an unacked entry whose finish answered
+		// complete, a legacy conflict entry whose finish answered
+		// not_found) there is no row of ours to release: start below
+		// re-establishes the identity, and its reply or 409 is classified
+		// as on a first try. Restart there would answer 400 invalid_action
+		// on a site without it (the rescore dropped as publication_stale)
+		// and 403 forbidden for a row that is not ours (a token refusal).
+		switch e = c.restart(ctx, resumeHash); e {
+		case nil, errNotFound:
+			s.Restarted++
+			restarted = true
+		case errInvalidAction:
+			return errPublicationStale
+		case errUploadConflict:
+			// The site has no pending row of ours to release (restart
+			// refuses a complete row, 0040:45), e.g. the row completed
+			// after finish answered parts_pending. Nothing was restarted:
+			// start below re-establishes the identity (an accepted reply,
+			// or a 409 classified as usual).
+		default:
+			return e
+		}
+	}
+	entry, had := st.pending[manifest.RawHash]
 	entry.NightID = id
+	// An entry another build or config journaled keeps that identity until
+	// a start succeeds or restart released its row: a rebuild from waiting
+	// whose start then conflicts must leave the next resume able to see the
+	// difference and restart (D1).
+	keepIdentity := had && !restarted && !sameBuild(entry, config)
+	if !keepIdentity {
+		entry.Engine, entry.Config = Version, config
+	}
 	// Until the site acknowledges this start, a complete for the hash proves
 	// nothing about this publication (state.go, StartUnacked).
 	entry.StartUnacked = true
@@ -325,8 +240,8 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 	if e = st.save(); e != nil {
 		return e
 	}
-	var started Started
-	e = c.call(ctx, "upload", map[string]any{"action": "start", "receipt": issued.Receipt, "manifest": manifest, "pack": pack.Manifest, "sourceResults": reports}, &started)
+	var reply json.RawMessage
+	e = c.call(ctx, "upload", map[string]any{"action": "start", "receipt": issued.Receipt, "manifest": manifest, "pack": pack.Manifest, "sourceResults": reports}, &reply)
 	if e == errUploadConflict {
 		// originals exposes only complete, whole-verified rows. Read it again
 		// after the collision; do not treat an arbitrary conflict as completion.
@@ -365,6 +280,8 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 						// finished row of ours: the entry stays pending as
 						// upload_conflict under backoff, and reconciliation
 						// settles it later (publication_forbidden retires).
+						// server_scored retires the entry and holds the
+						// night on either branch, as after the upload.
 						// Any other answer is the night's failure, as below.
 						// The 409 is classified here: the entry's start is
 						// acknowledged (StartUnacked cleared in the same save).
@@ -378,6 +295,9 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 							fe := c.finish(ctx, manifest.RawHash)
 							if fe == nil {
 								return st.retireKept(s, manifest.RawHash, id, errWorkerVersionKept)
+							}
+							if fe == errServerScored {
+								return st.retireServerScored(s, manifest.RawHash, id)
 							}
 							if fe == errNotFound || fe == errPartsPending || fe == errFinishForbidden {
 								return errUploadConflict
@@ -403,6 +323,9 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 						if fe == errNotFound {
 							return st.retireKept(s, manifest.RawHash, id, errAppVersionKept)
 						}
+						if fe == errServerScored {
+							return st.retireServerScored(s, manifest.RawHash, id)
+						}
 						if fe == errPartsPending || fe == errFinishForbidden {
 							return errUploadConflict
 						} else if fe != nil {
@@ -418,6 +341,18 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 				}
 			}
 		}
+		if restarted {
+			// The site answered restart, yet still refuses the fresh start:
+			// it kept the released row (abandoned, deleted_at set) under the
+			// same key until retention. Retrying cannot succeed before then,
+			// so retire the entry as stale (no backoff); the night comes back
+			// through waiting, never another restart for it.
+			delete(st.pending, manifest.RawHash)
+			if err := st.save(); err != nil {
+				return err
+			}
+			return errPublicationStale
+		}
 	}
 	if e != nil {
 		if e == ErrSourceLimit || e == ErrChanged {
@@ -430,13 +365,32 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 		}
 		return e
 	}
-	if started.RawHash != manifest.RawHash {
+	packObjects := []Object{pack.Manifest.Browse}
+	for _, o := range pack.Manifest.Fights {
+		packObjects = append(packObjects, o.Object)
+	}
+	// Any other reply (no status, an unknown one, pending without valid
+	// upload descriptors, or one decodeStarted refuses: an error key, a
+	// duplicate or case-folded key) is outside the contract: the start stays
+	// unacknowledged on disk, so a later complete for the hash is not taken
+	// as this publication.
+	started, e := decodeStarted(reply)
+	if e != nil || started.RawHash != manifest.RawHash || !startAccepted(started, rawObjects, packObjects) {
 		return ErrProtocol
 	}
+	if keepIdentity {
+		// The site admitted this build's pack: the entry is ours now.
+		entry.Engine, entry.Config = Version, config
+		st.pending[manifest.RawHash] = entry
+		if e = st.save(); e != nil {
+			return e
+		}
+	}
 	if started.Status != "complete" {
-		// The site accepted this start (pending, with upload keys): journal
-		// the acknowledgement before uploading, so a later complete for the
-		// hash settles it. A complete reply settles it below.
+		// The site accepted this start (pending, with valid upload
+		// descriptors): journal the acknowledgement before uploading, so a
+		// later complete for the hash settles it. A complete reply settles
+		// it below.
 		entry.StartUnacked = false
 		st.pending[manifest.RawHash] = entry
 		if e = st.save(); e != nil {
@@ -445,11 +399,7 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 		if e = c.uploadParts(ctx, manifest.RawHash, "raw", started.Uploads, rawFiles, rawObjects); e != nil {
 			return e
 		}
-		objects := []Object{pack.Manifest.Browse}
-		for _, o := range pack.Manifest.Fights {
-			objects = append(objects, o.Object)
-		}
-		if e = c.uploadParts(ctx, manifest.RawHash, "pack", started.PackUploads, pack.Files, objects); e != nil {
+		if e = c.uploadParts(ctx, manifest.RawHash, "pack", started.PackUploads, pack.Files, packObjects); e != nil {
 			return e
 		}
 		if started.NightUpload == nil {
@@ -468,7 +418,11 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 		default:
 			return ErrProtocol
 		}
-		if e = c.finish(ctx, manifest.RawHash); e != nil {
+		if e = c.finish(ctx, manifest.RawHash); e == errServerScored {
+			// Settled: the site keeps its server-scored night. Retire the
+			// entry (never merged) and hold the night (holdServerScored).
+			return st.retireServerScored(s, manifest.RawHash, id)
+		} else if e != nil {
 			return e
 		}
 	}
@@ -485,4 +439,188 @@ func gzipBytes(b []byte) []byte {
 	_, _ = w.Write(b)
 	_ = w.Close()
 	return out.Bytes()
+}
+
+// builtNight is one night built from its issued sources: the trimmed night
+// log (output), its analysis, the chosen reference source and the per-source
+// reports. mismatch means a source's bytes did not match its manifest; only
+// reports are set then.
+type builtNight struct {
+	reports  []SourceResult
+	best     Analysis
+	chosen   Source
+	output   string
+	dropped  []string
+	mismatch bool
+}
+
+// buildNight composes the issued sources as a merge does (a baseline keeps its
+// fights and takes only strictly more complete ones; otherwise the most
+// complete input is the reference), trims the result to the night and checks
+// the trimmed night is the same night. refresh re-reads the sources for fresh
+// capabilities; any change of the snapshot is sources_changed. At least
+// minVerified sources must contain the night (insufficient_matching_sources).
+func (c *client) buildNight(ctx context.Context, conf Config, rules cfg.Config, work, id string, issued originals, refresh func() (originals, error), minVerified int, s *Summary, onDrop func(rawHash string)) (builtNight, error) {
+	var dropped []string
+	reports := []SourceResult{}
+	var best Analysis
+	var chosen Source
+	var reference string
+	var assembler *fightAssembler
+	verified := 0
+	mismatch := false
+	for i, source := range issued.Sources {
+		// Refresh expiring capabilities before each source, but never cross attempts.
+		fresh, e := refresh()
+		if e != nil {
+			return builtNight{}, e
+		}
+		if !sameSnapshot(issued, fresh) {
+			return builtNight{}, ErrChanged
+		}
+		source = fresh.Sources[i]
+		path := filepath.Join(work, "input.log")
+		if source.Role == "baseline" {
+			path = filepath.Join(work, "baseline.log")
+		}
+		f, e := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_RDWR, 0600)
+		if e != nil {
+			return builtNight{}, ErrLocal
+		}
+		observed, e := c.observeRefreshing(ctx, source, f, func() (Source, error) {
+			fresh, e := refresh()
+			if e != nil {
+				return Source{}, e
+			}
+			if !sameSnapshot(issued, fresh) {
+				return Source{}, ErrChanged
+			}
+			return fresh.Sources[i], nil
+		})
+		if e != nil {
+			f.Close()
+			return builtNight{}, e
+		}
+		if observed.Hash != source.Manifest.RawHash || observed.Bytes != source.Manifest.RawBytes {
+			reports = append(reports, SourceResult{source.Manifest.RawHash, "raw_hash_mismatch"})
+			mismatch = true
+			f.Close()
+			continue
+		}
+		if _, e = f.Seek(0, 0); e != nil {
+			f.Close()
+			return builtNight{}, ErrLocal
+		}
+		runs, e := analyze(ctx, f, rules, conf.MemoryBytes)
+		f.Close()
+		if e != nil {
+			return builtNight{}, e
+		}
+		var candidate *Analysis
+		for _, a := range runs {
+			if a.matches(id) {
+				if candidate != nil {
+					return builtNight{}, ErrProtocol
+				}
+				copy := a
+				candidate = &copy
+			}
+		}
+		status := "dropped"
+		if candidate != nil {
+			status = "verified"
+			verified++
+			if source.Role == "baseline" {
+				assembler, e = newFightAssembler(work, path, *candidate)
+				if e != nil {
+					return builtNight{}, e
+				}
+				best = *candidate
+				chosen = source
+				reference = path
+			} else if assembler != nil {
+				if e = assembler.consider(ctx, path, *candidate); e != nil {
+					return builtNight{}, e
+				}
+			} else if chosen.Manifest.RawHash == "" || candidate.better(best) {
+				best = *candidate
+				chosen = source
+				if reference != "" && os.Remove(reference) != nil {
+					return builtNight{}, ErrLocal
+				}
+				reference = filepath.Join(work, "reference.log")
+				if os.Rename(path, reference) != nil {
+					return builtNight{}, ErrLocal
+				}
+			}
+		} else {
+			if source.Role == "baseline" {
+				return builtNight{}, ErrMembership
+			}
+			dropped = append(dropped, source.Manifest.RawHash)
+			if onDrop != nil {
+				onDrop(source.Manifest.RawHash)
+			}
+		}
+		reports = append(reports, SourceResult{source.Manifest.RawHash, status})
+	}
+	if mismatch {
+		return builtNight{reports: reports, mismatch: true}, nil
+	}
+	if verified < minVerified {
+		return builtNight{}, ErrMembership
+	}
+	if assembler != nil {
+		path, changed, ce := assembler.compose(ctx)
+		if ce != nil {
+			return builtNight{}, ce
+		}
+		if changed {
+			f, ce := os.Open(path)
+			if ce != nil {
+				return builtNight{}, ErrLocal
+			}
+			runs, ce := analyze(ctx, f, rules, conf.MemoryBytes)
+			f.Close()
+			if ce != nil {
+				return builtNight{}, ce
+			}
+			var derived *Analysis
+			for _, a := range runs {
+				if a.matches(id) {
+					copy := a
+					derived = &copy
+					break
+				}
+			}
+			if derived == nil || !assembler.accepts(*derived) {
+				if s != nil {
+					s.Fallbacks++
+				}
+			} else {
+				best = *derived
+				reference = path
+			}
+		}
+	}
+	// Output identity and scores belong to these exact night bytes, not the
+	// input file. Even a byte-identical composition takes this trimming path.
+	output, e := trimNight(ctx, work, reference, best)
+	if e != nil {
+		return builtNight{}, e
+	}
+	f, e := os.Open(output)
+	if e != nil {
+		return builtNight{}, ErrLocal
+	}
+	runs, e := analyze(ctx, f, rules, conf.MemoryBytes)
+	f.Close()
+	if e != nil {
+		return builtNight{}, e
+	}
+	if e = trimmedNightEquivalent(best, runs); e != nil {
+		return builtNight{}, e
+	}
+	best = runs[0]
+	return builtNight{reports: reports, best: best, chosen: chosen, output: output, dropped: dropped}, nil
 }

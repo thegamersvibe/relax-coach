@@ -113,7 +113,7 @@ func TestResumeRequiresExactRebuiltHash(t *testing.T) {
 		t.Fatal(err)
 	}
 	var s Summary
-	err = newClient(c, testToken).mergePublication(context.Background(), c, st, f.night, &s, wrong)
+	err = newClient(c, testToken).mergePublication(context.Background(), c, st, f.night, &s, wrong, false)
 	if err != ErrChanged || f.starts != 0 || f.puts != 0 || s.Merged != 0 {
 		t.Fatal("rebuilt different bytes allocated under resumed intent", err)
 	}

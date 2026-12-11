@@ -39,14 +39,18 @@ type Summary struct {
 	Pending        []PendingIssue       `json:"pending,omitempty"`
 	SourceLimited  int                  `json:"source_limit,omitempty"`
 	Fallbacks      int                  `json:"fallbacks,omitempty"`
-	Plan           []string             `json:"plan,omitempty"`
-	ScoreConfig    *ScoreConfig         `json:"score_config,omitempty"`
-	DryRun         bool                 `json:"dry_run"`
-	Verified       int                  `json:"verified"`
-	Mismatched     int                  `json:"mismatched"`
-	Merged         int                  `json:"merged"`
-	Deferred       int                  `json:"deferred"`
-	Dropped        int                  `json:"dropped"`
+	// Restarted counts resumed publications released and started afresh
+	// because another build or score config journaled them (D1).
+	Restarted   int           `json:"restarted,omitempty"`
+	Plan        []string      `json:"plan,omitempty"`
+	ScoreConfig *ScoreConfig  `json:"score_config,omitempty"`
+	Score       *ScoreSummary `json:"score,omitempty"`
+	DryRun      bool          `json:"dry_run"`
+	Verified    int           `json:"verified"`
+	Mismatched  int           `json:"mismatched"`
+	Merged      int           `json:"merged"`
+	Deferred    int           `json:"deferred"`
+	Dropped     int           `json:"dropped"`
 }
 
 func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
@@ -57,6 +61,9 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 	if c.DryRun {
 		s.DryRun = true
 		s.Plan = []string{"authenticate worker", "verify queued whole files", "resume pending publications", "select initial references or compose best complete boss fights over required baselines"}
+		if c.ScoreMode == ScoreShadow || c.ScoreMode == ScorePublish {
+			s.Plan = append(s.Plan, "lease score jobs and score them ("+c.ScoreMode+")")
+		}
 		return s, nil
 	}
 	token, e := readToken(c.TokenFile)
@@ -216,13 +223,36 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 				jobs++
 				resumed = true
 				attempted[entry.NightID] = true
-				e = cl.mergePublication(ctx, c, st, entry.NightID, &s, h)
+				// Only parts_pending (409 object_missing maps to it too,
+				// http.go) is evidence of an incomplete row of ours, the one
+				// case a changed identity restarts (merge.go).
+				e = cl.mergePublication(ctx, c, st, entry.NightID, &s, h, e == errPartsPending)
 			}
 		}
 		if e == errAppVersionKept || e == errWorkerVersionKept {
 			// Settled by the rebuild: entry retired and reported, night
 			// marked. Neither a failure nor merged.
 			continue
+		}
+		// server_scored is the site's definitive refusal for the night,
+		// whatever the entry's StartUnacked or ConflictReason (those checks
+		// above only read a complete or not_found). A rebuild retired,
+		// reported and held it in mergePublication. A finish here retires
+		// the entry below (never merged), holds its night, and remembers the
+		// hash so a rebuild in this run sends neither start nor finish.
+		if e == errServerScored {
+			if resumed {
+				continue
+			}
+			if validHash(entry.NightID) {
+				if ce := st.holdServerScored(entry.NightID); ce != nil {
+					return s, ce
+				}
+			}
+			if st.scored == nil {
+				st.scored = map[string]bool{}
+			}
+			st.scored[h] = true
 		}
 		if e == ErrAuth || e == ErrLocal {
 			return s, e
@@ -231,12 +261,12 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 			if ce := st.clearFailure(entry.NightID); ce != nil {
 				return s, ce
 			}
-		} else if resumed && e != ErrSourceLimit {
+		} else if resumed && e != ErrSourceLimit && e != errPublicationStale {
 			if ce := recordFailure(entry.NightID, e); ce != nil {
 				return s, ce
 			}
 		}
-		if e == nil || e == errNotFound || e == errFinishForbidden || e == ErrMismatch || e == ErrChanged || e == ErrSourceLimit {
+		if e == nil || e == errNotFound || e == errFinishForbidden || e == ErrMismatch || e == ErrChanged || e == ErrSourceLimit || e == errServerScored || e == errPublicationStale {
 			if e != nil {
 				s.Retired = append(s.Retired, RetiredPublication{h, e.Error()})
 			}
@@ -336,8 +366,8 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 				continue
 			}
 			if f, ok := st.failures[id]; ok && f.coolingDown(time.Now()) {
-				if keptVersion(f.Reason) {
-					continue // settled: the kept version stays; no job, not deferred
+				if settledNight(f.Reason) {
+					continue // settled: the site's or the kept version stays; no job, not deferred
 				}
 				s.Failures = append(s.Failures, f)
 				s.Deferred++
@@ -353,8 +383,8 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 			attempted[id] = true
 			jobs++
 			if e = cl.mergeReference(ctx, c, st, id, &s); e != nil {
-				if e == errAppVersionKept || e == errWorkerVersionKept {
-					continue // retired and reported in mergePublication
+				if e == errServerScored || e == errAppVersionKept || e == errWorkerVersionKept {
+					continue // retired, reported and held in mergePublication
 				}
 				if e == ErrSourceLimit {
 					s.SourceLimited++
@@ -395,6 +425,16 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 		}
 		if e := st.saveFailures(); e != nil {
 			return s, e
+		}
+	}
+	// Score jobs come after verify and merge, on the run's remaining job
+	// slots. off (the default) leases none.
+	if e := cl.runScoreJobs(ctx, c, st, &s, c.MaxJobs-jobs); e != nil {
+		if e == ErrAuth || e == ErrLocal {
+			return s, e
+		}
+		if runErr == nil {
+			runErr = e
 		}
 	}
 	return s, runErr

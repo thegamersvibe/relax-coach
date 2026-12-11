@@ -11,6 +11,14 @@ import (
 type publication struct {
 	NightID string `json:"nightId,omitempty"`
 	Runs    int    `json:"runs"`
+	// Engine is the worker build that journaled this publication (Version).
+	// An entry without one predates the field.
+	Engine string `json:"engine,omitempty"`
+	// Config is the score config the night was built under (configIdentity:
+	// rules revision and sha256, baseline version and sha256). An entry
+	// without one predates the field.
+	Config string `json:"config,omitempty"`
+
 	// Conflict: written by an earlier build when a 409 start met an original
 	// with these bytes and finish answered not_found. No longer written (that
 	// case now retires as app_version_kept, merge.go); still read: not_found
@@ -70,6 +78,10 @@ type state struct {
 	dir      string
 	pending  map[string]publication
 	failures map[string]NightFailure
+	// scored holds the raw hashes this run retired as server_scored, in
+	// memory only: a hash-only legacy entry has no night to hold, so a rebuild
+	// of its night in the same run must not send finish for it again.
+	scored map[string]bool
 }
 
 func openState(dir string) (*state, error) {

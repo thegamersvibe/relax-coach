@@ -38,7 +38,7 @@ func TestLiveFailedPublicationBackoffDoesNotBlockHealthyNight(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	st.pending[hash] = publication{NightID: bad}
+	st.pending[hash] = publication{NightID: bad, Engine: Version, Config: builtInConfig} // this build's own entry
 	if err = st.save(); err != nil {
 		t.Fatal(err)
 	}
