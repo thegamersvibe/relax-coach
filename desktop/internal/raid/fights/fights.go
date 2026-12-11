@@ -312,7 +312,9 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	// others). A line names the players it sources, takes or describes (a
 	// combatant line, a death), and the owner of a pet it names (petOwners).
 	// When the first pull_gap_ms of lines naming players names only others,
-	// or the next zone line, header or the log's end comes first, nothing
+	// or the next zone line (other than one back into the same instance,
+	// TestReloadRepeatedSameInstanceZoneLineKeepsWaiting), header or the
+	// log's end comes first, nothing
 	// confirmed the same raid: it is another session and the run ends at
 	// the header (TestReloadWithOtherRosterSplits,
 	// TestReloadWithPetOnlyStrangerSplits, TestReloadWithNoPlayerLinesSplits,
@@ -378,11 +380,14 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		if rejoin {
 			var err error
 			zone := e.Kind == model.ZoneChange && e.Zone != nil
+			// A repeated zone line back into the same instance (an idle
+			// /reload writes it twice) names nobody and decides nothing.
+			again := zone && e.Zone.InstanceID == instance && e.Zone.Difficulty != 0
 			ids := names(e)
 			switch {
 			case roster[ids[0]] || roster[ids[1]] || roster[ids[2]]: // the same raid
 				err = confirm(true)
-			case zone || e.Kind == model.Header || stranger && e.TimeMs-strangerMs > p.PullGapMs:
+			case zone && !again || e.Kind == model.Header || stranger && e.TimeMs-strangerMs > p.PullGapMs:
 				err = confirm(false) // nothing confirmed it: another session
 			default:
 				if !stranger && ids != [3]string{} {
