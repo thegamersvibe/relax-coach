@@ -29,9 +29,10 @@ its first use; `formatVersion` stays 1. They change neither admission nor scores
   and a difficulty) naming the instance just left, within the gap, continues the run as a zone
   return would, unless the exit line named that id as the open world (difficulty 0): then the run
   was a world boss's outdoor pull, and the next world boss there is no return. A boss pull alone opens a new run only for an instance listed in
-  `instances.json`; a new raid must be added there. Such pulls naming an unlisted instance are
-  counted file-wide on the app's raid page (Problems: boss pulls outside any run naming an
-  instance not in instances.json). Outside lines
+  `instances.json`; a new raid must be added there. Such pulls naming an unlisted id are counted
+  file-wide on the app's raid page (Problems: "N boss pulls outside any listed instance (possibly
+  a raid not in instances.json)"); a world boss naming its map id with a difficulty is counted
+  too, hence "possibly". Outside lines
   belong to no fight; each exit closes the current fight/tail. The run's end boundary remains its
   final zone-out timestamp (the first zone-out if it never returns), not a later outside line or
   repeated outside-zone change. A run that ends without a zone-out (end of log, a header or a
