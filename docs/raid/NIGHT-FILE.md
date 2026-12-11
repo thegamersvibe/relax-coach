@@ -44,8 +44,9 @@ its first use; `formatVersion` stays 1. They change neither admission nor scores
   repeated outside-zone change. A run that ends without a zone-out (end of log, a header or a
   header's pause, another instance) ends at its last line. Either way a run never ends before a
   fight line, player death or zone return it read, even when its last line or its zone-out carries
-  an earlier clock: a death the run read is never dropped by an exit stamped before it. Outside lines
-  never count here. Another line stamped later (a clock spike on a combatant or repeated
+  an earlier clock: a death the run read on its corroborated clock (below) is never dropped by an
+  exit stamped before it; a death after a quiet stretch longer than `pull_gap_ms` can be (the known
+  limit, issue #161, below). Outside lines never count here. Another line stamped later (a clock spike on a combatant or repeated
   same-instance zone line) does not move the end, nor does a fight line or player death stamped more
   than `pull_gap_ms` after the run's clock (the later of its previous line and the latest such line
   already counted; a boss's END line counts from its START plus the fight length it carries): a death
