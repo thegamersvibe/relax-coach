@@ -104,3 +104,26 @@ func TestNonFightLineNearRunClockKeepsRunEnd(t *testing.T) {
 		t.Fatalf("end=%d want the zone line %d (the combatant line is at %d)", r.EndMs, last+4000, last+5000)
 	}
 }
+
+// A pull that rejoins the run it names (no zone line back) clears the
+// pending exit, as a zone return does: the run then ends at its own last
+// line (a combatant line after the pull, then the log ends) or at the line
+// that ends it (another instance), not at its latest fight line.
+func TestEncounterReturnEndsAtItsOwnLines(t *testing.T) {
+	_, second, _, es := encounterEntryLog(outdoorZones[0], 30000, 43)
+	last := second[len(second)-1].TimeMs
+	for _, tc := range []struct {
+		name string
+		tail model.Event
+	}{
+		{"eof", modeltest.At(last + 5000).Info(model.Combatant{PlayerID: bram.ID}).Build()},
+		{"other-instance", outdoorZone(last+5000, 42, 2)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := build(t, append(append([]model.Event{}, es...), tc.tail), params())
+			if len(r.Runs) == 0 || r.Runs[0].InstanceID != 43 || len(r.Runs[0].Fights) != 2 || r.Runs[0].EndMs != last+5000 {
+				t.Fatalf("runs=%d first run end=%d want one raid run with both bosses ending at %d", len(r.Runs), r.Runs[0].EndMs, last+5000)
+			}
+		})
+	}
+}

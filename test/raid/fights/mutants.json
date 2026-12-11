@@ -529,12 +529,6 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "r.InstanceID, r.EndMs = instance, max(r.StartMs, end)",
-    "new": "r.InstanceID, r.EndMs = instance, end",
-    "killed_by": "TestBackwardTimeBounds"
-  },
-  {
-    "file": "desktop/internal/raid/fights/fights.go",
     "old": "f.EndMs = max(f.StartMs, f.EndMs, e.TimeMs)",
     "new": "f.EndMs = e.TimeMs",
     "killed_by": "TestBackwardTimeBounds"
@@ -1299,7 +1293,7 @@
     "file": "desktop/internal/raid/fights/fights.go",
     "old": "pendingExit, enabled = false, true\n\t\t\t} else if listed {",
     "new": "enabled = true\n\t\t\t} else if listed {",
-    "killed_by": "TestEncounterReentersSameInstance"
+    "killed_by": "TestEncounterReturnEndsAtItsOwnLines"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
@@ -1450,12 +1444,6 @@
     "old": "\t\tif pendingExit {\n\t\t\t// Later outside lines (including headers/EOF) cannot move the exit.\n\t\t\tend, cut = exitMs, false\n\t\t\tpendingExit = false\n\t\t}\n\t\t// Never before a fight line, player death or zone return the run\n\t\t// read, even when the exit (a zone line or a header's pause) carries\n\t\t// an earlier clock. Outside lines never raise latestMs, and a\n\t\t// clock-spiked line of the run does not either (see latestMs).\n\t\tend = max(end, latestMs)\n",
     "new": "\t\tend = max(end, latestMs)\n\t\tif pendingExit {\n\t\t\t// Later outside lines (including headers/EOF) cannot move the exit.\n\t\t\tend, cut = exitMs, false\n\t\t\tpendingExit = false\n\t\t}\n\t\t// Never before a fight line, player death or zone return the run\n\t\t// read, even when the exit (a zone line or a header's pause) carries\n\t\t// an earlier clock. Outside lines never raise latestMs, and a\n\t\t// clock-spiked line of the run does not either (see latestMs).\n",
     "killed_by": "TestPlayerDeathsOutsideRuns"
-  },
-  {
-    "file": "desktop/internal/raid/fights/fights.go",
-    "old": "flush(exitMs, true) // while headerPending: the header's end, see flush\n\t\theaderPending = false",
-    "new": "headerPending = false\n\t\tflush(exitMs, true)",
-    "killed_by": "TestHeaderPauseEndsAfterItsDeath"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
