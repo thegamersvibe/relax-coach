@@ -362,7 +362,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 				pendingExit, enabled = false, true
 				r.LastOffset, r.LastLen = e.Offset, e.Len // the run goes on
 				lastMs, latestMs = e.TimeMs, max(latestMs, e.TimeMs)
-				chainMs = max(chainMs, e.TimeMs)
+				chainMs = max(chainMs, e.TimeMs) // the return restarts the chain
 				return nil
 			}
 			if enabled && knownZone && next == instance {
@@ -404,8 +404,8 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		if !enabled && e.Kind == model.EncounterStart && e.Enc != nil && e.Enc.InstanceID.Present && e.Enc.InstanceID.V != 0 && e.Enc.Difficulty != 0 {
 			_, listed := p.InstanceKind(e.Enc.InstanceID.V, e.Enc.GroupSize)
 			if pendingExit && e.Enc.InstanceID.V == instance && exitMap != instance && withinGap(exitMs, e.TimeMs) {
+				chainMs = max(chainMs, e.TimeMs) // the return restarts the chain
 				pendingExit, enabled = false, true
-				chainMs = max(chainMs, e.TimeMs)
 			} else if listed {
 				flush(e.TimeMs, false)
 				instance, difficulty = e.Enc.InstanceID.V, e.Enc.Difficulty
@@ -442,8 +442,9 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			}
 			seenEnds[e.Enc.ID] = true
 		}
-		clock := max(lastMs, latestMs)          // the run's clock before this line
-		corroborated := max(trustedMs, chainMs) // the chain's clock before it
+		// The chain's clock before this line (see trustedMs).
+		corroborated := max(trustedMs, chainMs)
+		clock := max(lastMs, latestMs) // the run's clock before this line
 		lastMs = e.TimeMs
 		actors.observe(e)
 		actors.observeClass(e, p)
