@@ -163,6 +163,10 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	// counts once the run's lines resume (TestClockSpikedBurstKeepsRunEnd).
 	// A zone exit ends the run at its clock, or at latestMs when the exit
 	// carries an earlier one; a later clock spike outside stays outside.
+	// Every ending line (an exit, a header, another instance, the last
+	// line at EOF) stamped more than PullGapMs before latestMs also means
+	// the clock came back: the run ends at it, so a burst of spiked lines
+	// just before it does not count either.
 	var latestMs int64
 	var r Run
 	var f *model.Fight
@@ -227,6 +231,12 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		// read, even when the exit (a zone line or a header's pause) carries
 		// an earlier clock. Outside lines never raise latestMs, and a
 		// clock-spiked line of the run does not either (see latestMs).
+		// An ending line stamped more than PullGapMs before latestMs means
+		// the clock came back, as for a fight line (TestTerminalClockSpiked
+		// BurstThenEndingKeepsRunEnd).
+		if latestMs-end > p.PullGapMs {
+			latestMs = end
+		}
 		end = max(end, latestMs)
 		if !initialized {
 			return

@@ -1441,8 +1441,8 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "\t\tif pendingExit {\n\t\t\t// Later outside lines (including headers/EOF) cannot move the exit.\n\t\t\tend, cut = exitMs, false\n\t\t\tpendingExit = false\n\t\t}\n\t\t// Never before a fight line, player death or zone return the run\n\t\t// read, even when the exit (a zone line or a header's pause) carries\n\t\t// an earlier clock. Outside lines never raise latestMs, and a\n\t\t// clock-spiked line of the run does not either (see latestMs).\n\t\tend = max(end, latestMs)\n",
-    "new": "\t\tend = max(end, latestMs)\n\t\tif pendingExit {\n\t\t\t// Later outside lines (including headers/EOF) cannot move the exit.\n\t\t\tend, cut = exitMs, false\n\t\t\tpendingExit = false\n\t\t}\n\t\t// Never before a fight line, player death or zone return the run\n\t\t// read, even when the exit (a zone line or a header's pause) carries\n\t\t// an earlier clock. Outside lines never raise latestMs, and a\n\t\t// clock-spiked line of the run does not either (see latestMs).\n",
+    "old": "\t\tif pendingExit {\n\t\t\t// Later outside lines (including headers/EOF) cannot move the exit.\n\t\t\tend, cut = exitMs, false\n\t\t\tpendingExit = false\n\t\t}\n\t\t// Never before a fight line, player death or zone return the run\n\t\t// read, even when the exit (a zone line or a header's pause) carries\n\t\t// an earlier clock. Outside lines never raise latestMs, and a\n\t\t// clock-spiked line of the run does not either (see latestMs).\n\t\t// An ending line stamped more than PullGapMs before latestMs means\n\t\t// the clock came back, as for a fight line (TestTerminalClockSpiked\n\t\t// BurstThenEndingKeepsRunEnd).\n\t\tif latestMs-end > p.PullGapMs {\n\t\t\tlatestMs = end\n\t\t}\n\t\tend = max(end, latestMs)\n",
+    "new": "\t\tend = max(end, latestMs)\n\t\tif pendingExit {\n\t\t\t// Later outside lines (including headers/EOF) cannot move the exit.\n\t\t\tend, cut = exitMs, false\n\t\t\tpendingExit = false\n\t\t}\n\t\t// Never before a fight line, player death or zone return the run\n\t\t// read, even when the exit (a zone line or a header's pause) carries\n\t\t// an earlier clock. Outside lines never raise latestMs, and a\n\t\t// clock-spiked line of the run does not either (see latestMs).\n\t\t// An ending line stamped more than PullGapMs before latestMs means\n\t\t// the clock came back, as for a fight line (TestTerminalClockSpiked\n\t\t// BurstThenEndingKeepsRunEnd).\n\t\tif latestMs-end > p.PullGapMs {\n\t\t\tlatestMs = end\n\t\t}\n",
     "killed_by": "TestPlayerDeathsOutsideRuns"
   },
   {
@@ -1467,13 +1467,13 @@
     "file": "desktop/internal/raid/fights/fights.go",
     "old": "r.LastOffset, r.LastLen = e.Offset, e.Len\n\t\t\t\t\tlastMs = e.TimeMs\n",
     "new": "r.LastOffset, r.LastLen = e.Offset, e.Len\n\t\t\t\t\tlastMs, latestMs = e.TimeMs, max(latestMs, e.TimeMs)\n",
-    "killed_by": "TestClockSpikeAsLastRunLineKeepsRunEnd"
+    "killed_by": "TestNonFightLineNearRunClockKeepsRunEnd"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
     "old": "\t\tlastMs = e.TimeMs\n\t\tactors.observe(e)",
     "new": "\t\tlastMs, latestMs = e.TimeMs, max(latestMs, e.TimeMs)\n\t\tactors.observe(e)",
-    "killed_by": "TestClockSpikeAsLastRunLineKeepsRunEnd"
+    "killed_by": "TestNonFightLineNearRunClockKeepsRunEnd"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
@@ -1521,7 +1521,7 @@
     "file": "desktop/internal/raid/fights/fights.go",
     "old": "\t\t\tif latestMs-e.TimeMs > p.PullGapMs {\n\t\t\t\tlatestMs = e.TimeMs // the clock came back: the lines past it were a spike\n\t\t\t} else if e.TimeMs",
     "new": "\t\t\tif e.TimeMs",
-    "killed_by": "TestClockSpikedBurstKeepsRunEnd"
+    "killed_by": "TestClockSpikedBurstThenEarlierStampedExitKeepsTailDeath"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
@@ -1539,7 +1539,7 @@
     "file": "desktop/internal/raid/fights/fights.go",
     "old": "latestMs = e.TimeMs // the clock came back",
     "new": "latestMs = max(latestMs, e.TimeMs) // the clock came back",
-    "killed_by": "TestClockSpikedBurstKeepsRunEnd"
+    "killed_by": "TestClockSpikedBurstThenEarlierStampedExitKeepsTailDeath"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
@@ -1582,5 +1582,35 @@
     "old": "clock = max(clock, f.StartMs+e.Enc.FightMs.V) // the END carries",
     "new": "clock = max(clock, 0) // the END carries",
     "killed_by": "TestRunEndNeverBeforeItsFightOrDeath"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\tif latestMs-end > p.PullGapMs {\n\t\t\tlatestMs = end\n\t\t}\n",
+    "new": "",
+    "killed_by": "TestTerminalClockSpikedBurstThenEndingKeepsRunEnd"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if latestMs-end > p.PullGapMs {",
+    "new": "if latestMs-end >= p.PullGapMs {",
+    "killed_by": "TestRunEndingComesBackPastPullGap"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if latestMs-end > p.PullGapMs {",
+    "new": "if latestMs-end > p.TailMs {",
+    "killed_by": "TestRunEndingComesBackPastPullGap"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\tlatestMs = end\n",
+    "new": "\t\t\tlatestMs = max(latestMs, end)\n",
+    "killed_by": "TestTerminalClockSpikedBurstThenEndingKeepsRunEnd"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "r.InstanceID, r.EndMs = instance, max(r.StartMs, end)",
+    "new": "r.InstanceID, r.EndMs = instance, end",
+    "killed_by": "TestRunClockComesBackPastPullGap"
   }
 ]
