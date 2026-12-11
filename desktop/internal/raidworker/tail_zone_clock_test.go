@@ -1,0 +1,58 @@
+package raidworker
+
+import (
+	"bytes"
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/fixture"
+)
+
+// packDeaths counts the deaths in the format-2 pack of raw's one published
+// night, over every fight slice.
+func packDeaths(t *testing.T, raw []byte) int {
+	t.Helper()
+	p := formatTwoOnly(t, raw)
+	deaths := 0
+	for _, part := range p.Parts {
+		if !strings.Contains(part.Path, "fight-") {
+			continue
+		}
+		var slice struct {
+			Deaths []json.RawMessage `json:"deaths"`
+		}
+		if err := json.Unmarshal(gunzipAll(t, part.Gzip), &slice); err != nil {
+			t.Fatal(err)
+		}
+		deaths += len(slice.Deaths)
+	}
+	return deaths
+}
+
+// Review repro (a): tailDeathLog without its final exit, then a same-instance
+// zone line stamped at 61,549 ms, 1 ms before the recorded death. The run
+// does not end before the death's line, so the night keeps the death and its
+// boss, as without the zone line.
+func TestTrailingEarlierZoneLineKeepsTailDeath(t *testing.T) {
+	raw := tailDeathLog(t, true)
+	exit := zoneExitLine(t, raw, "Synthetic Town")
+	if !bytes.HasSuffix(raw, exit) {
+		t.Fatal("fixture: tailDeathLog must end with its exit")
+	}
+	noExit := raw[:len(raw)-len(exit)]
+	var zone bytes.Buffer
+	if err := fixture.Write(&zone, time.Date(2026, 1, 2, 19, 0, 0, 0, time.UTC).Add(61549*time.Millisecond), 0, "ZONE_CHANGE", "555", fixture.Text("Synthetic Hall"), "1"); err != nil {
+		t.Fatal(err)
+	}
+	withZone := append(append([]byte{}, noExit...), zone.Bytes()...)
+	want := packDeaths(t, noExit)
+	if want != 1 {
+		t.Fatalf("fixture: deaths without the zone line=%d want 1", want)
+	}
+	if got := packDeaths(t, withZone); got != want {
+		t.Fatalf("deaths with a trailing earlier zone line=%d want %d", got, want)
+	}
+	checkRunsAndTrims(t, withZone, []int64{1})
+}
