@@ -229,8 +229,8 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "if pendingExit && next == instance && e.TimeMs-exitMs < p.ReentryGapMs",
-    "new": "if pendingExit && next == instance && e.TimeMs-exitMs <= p.ReentryGapMs",
+    "old": "if pendingExit && next == instance && withinGap(exitMs, e.TimeMs)",
+    "new": "if pendingExit && next == instance && e.TimeMs >= exitMs && e.TimeMs-exitMs <= p.ReentryGapMs",
     "killed_by": "TestReentryGapBoundary"
   },
   {
@@ -259,7 +259,7 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "if pendingExit && next == instance && e.TimeMs-exitMs < p.ReentryGapMs",
+    "old": "if pendingExit && next == instance && withinGap(exitMs, e.TimeMs)",
     "new": "if pendingExit && next == instance && e.TimeMs-exitMs >= 0",
     "killed_by": "TestReentryGapBoundary"
   },
@@ -1267,14 +1267,14 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "&& e.Enc.InstanceID.V != 0 && e.Enc.Difficulty != 0 {",
-    "new": "&& e.Enc.Difficulty != 0 {",
+    "old": "&& e.Enc.InstanceID.V != 0 && e.Enc.Difficulty != 0 && !openWorld[e.Enc.InstanceID.V] {",
+    "new": "&& e.Enc.Difficulty != 0 && !openWorld[e.Enc.InstanceID.V] {",
     "killed_by": "TestOutdoorEncounterStaysOutside"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "&& e.Enc.InstanceID.V != 0 && e.Enc.Difficulty != 0 {",
-    "new": "&& e.Enc.InstanceID.V != 0 {",
+    "old": "&& e.Enc.InstanceID.V != 0 && e.Enc.Difficulty != 0 && !openWorld[e.Enc.InstanceID.V] {",
+    "new": "&& e.Enc.InstanceID.V != 0 && !openWorld[e.Enc.InstanceID.V] {",
     "killed_by": "TestOutdoorEncounterStaysOutside"
   },
   {
@@ -1360,6 +1360,42 @@
     "old": "e.Enc.InstanceID.V == instance && withinGap(exitMs, e.TimeMs) {",
     "new": "e.Enc.InstanceID.V == instance && e.TimeMs-exitMs < p.ReentryGapMs {",
     "killed_by": "TestEarlierClockNeverContinuesRun"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if pendingExit && next == instance && withinGap(exitMs, e.TimeMs)",
+    "new": "if pendingExit && next == instance && e.TimeMs-exitMs < p.ReentryGapMs",
+    "killed_by": "TestReturnStampedBeforeExitStartsRun"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "r.LastOffset, r.LastLen = e.Offset, e.Len // the run goes on\n\t\t\t\tlastMs = e.TimeMs",
+    "new": "r.LastOffset, r.LastLen = e.Offset, e.Len // the run goes on",
+    "killed_by": "TestHeaderPauseMeasuredFromReturnLine"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "r.LastOffset, r.LastLen = e.Offset, e.Len\n\t\t\t\t\tlastMs = e.TimeMs\n",
+    "new": "r.LastOffset, r.LastLen = e.Offset, e.Len\n",
+    "killed_by": "TestHeaderPauseMeasuredFromSameZoneLine"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": " && !openWorld[e.Enc.InstanceID.V] {",
+    "new": " {",
+    "killed_by": "TestEncounterOnOpenWorldMapStaysOutside"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if next != 0 && e.Zone.Difficulty == 0 {",
+    "new": "if next != 0 && e.Zone.Difficulty == 0 && enabled {",
+    "killed_by": "TestEncounterOnOpenWorldMapStaysOutside"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if next != 0 && e.Zone.Difficulty == 0 {",
+    "new": "if next != 0 {",
+    "killed_by": "TestEncounterReentersSameInstance"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
