@@ -169,12 +169,16 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	// count either. It never rolls back the corroborated clock, though:
 	// trustedMs is the latest fight line or death within PullGapMs of a
 	// line the run's start reaches in steps of at most PullGapMs (chainMs;
-	// a zone or encounter return starts it again), or of a boss's START
-	// plus the fight length its END carries. A spiked line breaks that
+	// a zone or encounter return starts it again), or of a boss's START on
+	// that chain plus the fight length its END carries, when that agrees
+	// with the END's stamp within PullGapMs. A spiked line breaks that
 	// chain; a session appended to the log with an earlier clock, or an
 	// exit stamped early, ends no run before trustedMs
 	// (TestEarlyStampedEndingKeepsCorroboratedClock).
 	var latestMs, trustedMs, chainMs int64
+	// startChained: the current boss fight's START was on the chain. Only
+	// then does its END's fight length corroborate the END (see below).
+	startChained := false
 	var r Run
 	var f *model.Fight
 	var facts []fightFacts
@@ -520,7 +524,13 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		}
 		if stop && f != nil && f.Boss && f.EncounterID == e.Enc.ID && e.Enc.FightMs.Present {
 			clock = max(clock, f.StartMs+e.Enc.FightMs.V) // the END carries its fight's length
-			corroborated = max(corroborated, f.StartMs+e.Enc.FightMs.V)
+			// It corroborates the END only from a START on the chain, and
+			// only when START plus that length agrees with the END's stamp:
+			// a START stamped late would otherwise vouch for a spiked END
+			// (TestSpikedStartDoesNotCorroborateEnd).
+			if bound := f.StartMs + e.Enc.FightMs.V; startChained && bound-e.TimeMs <= p.PullGapMs {
+				corroborated = max(corroborated, bound)
+			}
 		}
 		if stop && (f == nil || !f.Boss || f.EncounterID != e.Enc.ID) {
 			finish()
@@ -537,6 +547,9 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			}
 		}
 		chained := e.TimeMs-corroborated <= p.PullGapMs
+		if start {
+			startChained = chained
+		}
 		if f != nil || death >= 0 { // a fight line or a player death
 			if latestMs-e.TimeMs > p.PullGapMs {
 				latestMs = e.TimeMs // the clock came back: the lines past it were a spike
