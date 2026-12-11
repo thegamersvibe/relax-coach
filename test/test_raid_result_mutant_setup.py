@@ -5,9 +5,10 @@
 The root package is the first to need golang.org/x/sys, so a module download
 that fails on the runner used to fail the first root mutant's `go test` with
 no test run, reported as a bare ERROR row with nothing in the job log to say
-why. The tool now downloads the modules and builds every package's tests
-unmutated first (retrying a failed attempt), and an ERROR row prints the end
-of its `go test` output. This runs the tool with `go` stubbed: no Go needed.
+why. The tool now builds every package's tests unmutated first (downloading
+what they need, retrying a failed attempt, never `go mod download`: that
+needs the whole module graph), and an ERROR row prints the end of its `go
+test` output. This runs the tool with `go` stubbed: no Go needed.
 """
 import contextlib
 import importlib.util
@@ -58,19 +59,19 @@ def run(fake):
 
 
 class RaidResultMutantsSetup(unittest.TestCase):
-    def test_modules_and_builds_come_before_any_mutant(self):
+    def test_builds_come_before_any_mutant(self):
         fake = FakeGo()
         tool, rc, _ = run(fake)
         self.assertEqual(rc, 0)
         kinds = [k for k, _ in fake.calls]
         first = kinds.index("mutant")
-        self.assertIn("download", kinds[:first])
+        self.assertNotIn("download", kinds)
         built = {x for k, a in fake.calls[:first] if k == "build" for x in a[a.index("^$") + 1:]}
         self.assertEqual(built, {m[3] for m in tool.MUTANTS})
         self.assertEqual(kinds.count("mutant"), len(tool.MUTANTS))
 
     def test_a_failed_setup_attempt_is_retried(self):
-        fake = FakeGo(fail={"download": ["go: golang.org/x/sys: dial tcp: i/o timeout\n"], "build": ["go: downloading golang.org/x/sys\nTLS handshake timeout\n"]})
+        fake = FakeGo(fail={"build": ["go: golang.org/x/sys: dial tcp: i/o timeout\n", "go: downloading golang.org/x/sys\nTLS handshake timeout\n"]})
         _, rc, _ = run(fake)
         self.assertEqual(rc, 0)
         self.assertEqual([k for k, _ in fake.calls].count("mutant"), len(load().MUTANTS))

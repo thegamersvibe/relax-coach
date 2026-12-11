@@ -64,21 +64,19 @@ MUTANTS = [
 
 
 def setup(attempts=3):
-    """Download the modules and build every package's tests unmutated, so a
-    runner's network or build failure stops the run as such instead of
-    turning the first mutant of a package into an ERROR row. A failed step is
-    retried; the last failure's output is printed."""
-    packages = sorted({package for *_, package, _ in MUTANTS})
-    steps = [["go", "mod", "download"], ["go", "test", "-count=1", "-run", "^$"] + packages]
-    for args in steps:
-        for attempt in range(attempts):
-            p = subprocess.run(args, cwd=ROOT / "desktop", text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=600)
-            if p.returncode == 0:
-                break
-        else:
-            print(f"setup failed after {attempts} attempts: {' '.join(args)}\n{p.stdout[-4000:]}", flush=True)
-            return False
-    return True
+    """Build every package's tests unmutated (downloading exactly the modules
+    they need), so a runner's network or build failure stops the run as such
+    instead of turning the first mutant of a package into an ERROR row. A
+    failed attempt is retried; the last failure's output is printed. Not `go
+    mod download`: that fetches the whole module graph, Windows-only
+    dependencies included."""
+    args = ["go", "test", "-count=1", "-run", "^$"] + sorted({package for *_, package, _ in MUTANTS})
+    for attempt in range(attempts):
+        p = subprocess.run(args, cwd=ROOT / "desktop", text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=600)
+        if p.returncode == 0:
+            return True
+    print(f"setup failed after {attempts} attempts: {' '.join(args)}\n{p.stdout[-4000:]}", flush=True)
+    return False
 
 
 def main():
