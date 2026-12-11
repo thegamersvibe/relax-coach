@@ -126,6 +126,7 @@ func ReadPagesSelected(raw io.ReadSeeker, save []byte, c cfg.Config, o Options, 
 		}
 		page.OutsideRuns = result.PlayerDeathsOutsideRuns
 		page.MissingPulls = result.PlayerDeathsInRunsWithoutFight
+		page.UnlistedInstancePulls = result.UnlistedInstancePulls
 		pages = append(pages, page)
 	}
 	return pages, nil
