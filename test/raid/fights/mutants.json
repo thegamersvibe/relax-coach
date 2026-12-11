@@ -1431,13 +1431,13 @@
     "file": "desktop/internal/raid/fights/fights.go",
     "old": "\t\t\tend, cut = exitMs, false\n\t\t\tpendingExit = false\n\t\t}\n",
     "new": "\t\t\tend, cut = exitMs, false\n\t\t\tpendingExit = false\n\t\t\tif !headerPending {\n\t\t\t\tlatestMs = 0\n\t\t\t}\n\t\t}\n",
-    "killed_by": "TestRunEndNeverBeforeItsLastLine"
+    "killed_by": "TestExitStampedBeforeUncorroboratedLinesKeepsThem"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
     "old": "\t\t\tend, cut = exitMs, false\n\t\t\tpendingExit = false\n\t\t}\n",
     "new": "\t\t\tend, cut = exitMs, false\n\t\t\tpendingExit = false\n\t\t\tif headerPending {\n\t\t\t\tlatestMs = 0\n\t\t\t}\n\t\t}\n",
-    "killed_by": "TestHeaderPauseEndsAfterItsDeath"
+    "killed_by": "TestExitStampedBeforeUncorroboratedLinesKeepsThem"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
@@ -1609,15 +1609,9 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "r.InstanceID, r.EndMs = instance, max(r.StartMs, end)",
-    "new": "r.InstanceID, r.EndMs = instance, end",
-    "killed_by": "TestRunClockComesBackPastPullGap"
-  },
-  {
-    "file": "desktop/internal/raid/fights/fights.go",
     "old": "end = max(end, latestMs, trustedMs)\n",
     "new": "end = max(end, latestMs)\n",
-    "killed_by": "TestEarlyStampedEndingKeepsCorroboratedClock"
+    "killed_by": "TestMidStampedEndingKeepsCorroboratedClock"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
@@ -1635,13 +1629,13 @@
     "file": "desktop/internal/raid/fights/fights.go",
     "old": "\t\t\t\tif chained {\n\t\t\t\t\ttrustedMs = max(trustedMs, e.TimeMs)\n\t\t\t\t}\n",
     "new": "",
-    "killed_by": "TestEarlyStampedEndingKeepsAcceptedFightLines"
+    "killed_by": "TestMidStampedEndingKeepsCorroboratedClock"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
     "old": "\t\tif chained {\n\t\t\tchainMs = max(chainMs, e.TimeMs)\n\t\t}\n",
     "new": "",
-    "killed_by": "TestEarlyStampedEndingChainBound"
+    "killed_by": "TestMidStampedEndingKeepsCorroboratedClock"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
@@ -1653,19 +1647,19 @@
     "file": "desktop/internal/raid/fights/fights.go",
     "old": "trustedMs, chainMs = e.TimeMs, e.TimeMs",
     "new": "trustedMs, chainMs = 0, 0",
-    "killed_by": "TestEarlyStampedEndingKeepsAcceptedFightLines"
+    "killed_by": "TestMidStampedEndingKeepsCorroboratedClock"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
     "old": "\t\t\t\tchainMs = max(chainMs, e.TimeMs) // the return restarts the chain\n\t\t\t\treturn nil",
     "new": "\t\t\t\treturn nil",
-    "killed_by": "TestEarlyStampedEndingAfterReturnKeepsClock"
+    "killed_by": "TestMidStampedEndingAfterReturnKeepsClock"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
     "old": "\t\t\t\tchainMs = max(chainMs, e.TimeMs) // the return restarts the chain\n\t\t\t\tpendingExit, enabled = false, true",
     "new": "\t\t\t\tpendingExit, enabled = false, true",
-    "killed_by": "TestEarlyStampedEndingAfterReturnKeepsClock"
+    "killed_by": "TestMidStampedEndingAfterReturnKeepsClock"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
@@ -1677,7 +1671,7 @@
     "file": "desktop/internal/raid/fights/fights.go",
     "old": "chained := e.TimeMs-corroborated <= p.PullGapMs",
     "new": "chained := e.TimeMs-corroborated < p.PullGapMs",
-    "killed_by": "TestEarlyStampedEndingChainBound"
+    "killed_by": "TestMidStampedEndingKeepsCorroboratedClock"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
