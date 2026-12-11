@@ -19,6 +19,9 @@ const (
 	UploadOnlyDone = "Uploaded. The site scores this night within about 10 minutes."
 	// UploadOnlyOff refuses an upload-only input while server scoring is off.
 	UploadOnlyOff = "Upload log is not available in this version. Process the log on this PC."
+	// UploadOnlyRemoved is the notice when a build with server scoring off
+	// loads an upload-only job a build with it on queued.
+	UploadOnlyRemoved = "An upload-only job from a newer version was removed; process the log on this PC. The local combat log is kept."
 )
 
 // ServerScoring reports whether this manager offers upload-only.

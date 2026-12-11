@@ -158,27 +158,134 @@ func TestServerScoringOffRefusesUploadOnly(t *testing.T) {
 	}
 }
 
-// An upload-only job is a raid job: a restart keeps it.
-func TestUploadOnlyJobSurvivesRestart(t *testing.T) {
+// foundQueue persists one upload-only job as a build with server scoring on
+// queues it, and returns the queue directory.
+func foundQueue(t *testing.T, f *testTransport) string {
+	t.Helper()
 	dir := t.TempDir()
-	f := &testTransport{linked: true}
-	m, err := NewManager(dir, f)
+	m, err := newManager(dir, f, true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.SetServerScoring(true)
 	_, found := foundInput(t, []byte("synthetic\n"))
 	if err = m.Enqueue(found); err != nil {
 		t.Fatal(err)
 	}
 	m.Close()
-	again, err := NewManager(dir, f)
+	return dir
+}
+
+// queuedJobs reads the persisted queue.
+func queuedJobs(t *testing.T, dir string) uploadState {
+	t.Helper()
+	var st uploadState
+	data, err := os.ReadFile(filepath.Join(dir, "upload-state.json"))
+	if err != nil || json.Unmarshal(data, &st) != nil {
+		t.Fatal("upload state", err)
+	}
+	return st
+}
+
+// An upload-only job is a raid job: a restart with server scoring on keeps it.
+func TestUploadOnlyJobSurvivesRestart(t *testing.T) {
+	f := &testTransport{linked: true}
+	dir := foundQueue(t, f)
+	again, err := newManager(dir, f, true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer again.Close()
-	if again.Status().Pending != 1 {
-		t.Fatalf("restart dropped the upload-only job: %+v", again.Status())
+	if s := again.Status(); s.Pending != 1 || s.PackMessage != "" {
+		t.Fatalf("restart with server scoring on dropped the upload-only job: %+v", s)
+	}
+}
+
+// A queue a build with server scoring on wrote, loaded by a build with it off
+// (a downgrade): the upload-only job is removed at load, the removal is saved
+// with a notice, and nothing is uploaded. The local log is untouched.
+func TestServerScoringOffDropsQueuedUploadOnlyJob(t *testing.T) {
+	f := &testTransport{linked: true}
+	dir := foundQueue(t, f)
+	f.calls = nil
+	m, err := newManager(dir, f, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	if s := m.Status(); s.Pending != 0 || s.PackMessage != UploadOnlyRemoved {
+		t.Fatalf("server scoring off kept the upload-only job: pending=%d notice=%q", s.Pending, s.PackMessage)
+	}
+	if st := queuedJobs(t, dir); len(st.Jobs) != 0 || st.PackNotice != UploadOnlyRemoved {
+		t.Fatalf("removal not saved: %+v", st)
+	}
+	m.Start()
+	waitStatus(t, m, func(s Status) bool { return s.Role != "" && !s.Busy })
+	if calls := f.seen(); strings.Contains(calls, "raw") || strings.Contains(calls, "night") {
+		t.Fatalf("removed upload-only job was uploaded: %s", calls)
+	}
+}
+
+// Removing upload-only jobs keeps every scored job queued beside them.
+func TestServerScoringOffKeepsScoredJobs(t *testing.T) {
+	f := &testTransport{linked: true}
+	dir := foundQueue(t, f)
+	on, err := newManager(dir, f, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scored := rawInput(t, []byte("other synthetic\n"))
+	if err = on.Enqueue(scored); err != nil {
+		t.Fatal(err)
+	}
+	on.Close()
+	off, err := newManager(dir, f, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer off.Close()
+	st := queuedJobs(t, dir)
+	if off.Status().Pending != 1 || len(st.Jobs) != 1 || st.Jobs[0].Input.Path != scored.Path || st.Jobs[0].Input.Found != nil {
+		kinds := []string{}
+		for _, j := range st.Jobs {
+			kinds = append(kinds, map[bool]string{true: "upload-only", false: "scored"}[j.Input.Found != nil])
+		}
+		t.Fatalf("want the scored job alone, queue holds %v", kinds)
+	}
+}
+
+// Defence in depth: a manager whose switch turns off with an upload-only job
+// already loaded never runs it.
+func TestServerScoringOffNeverRunsUploadOnlyJob(t *testing.T) {
+	f := &testTransport{linked: true}
+	m, err := newManager(t.TempDir(), f, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	_, found := foundInput(t, []byte("synthetic\n"))
+	if err = m.Enqueue(found); err != nil {
+		t.Fatal(err)
+	}
+	m.SetServerScoring(false)
+	m.Start()
+	waitStatus(t, m, func(s Status) bool { return s.Role != "" && !s.Busy })
+	time.Sleep(50 * time.Millisecond)
+	if calls := f.seen(); strings.Contains(calls, "raw") {
+		t.Fatalf("upload-only job ran with server scoring off: %s", calls)
+	}
+}
+
+// Defence in depth: the client refuses an upload-only input before any site
+// call while server scoring is off.
+func TestClientRefusesUploadOnlyWhenOff(t *testing.T) {
+	if ServerScoringLive {
+		t.Skip("server scoring is live in this build")
+	}
+	c, f := newRawContract(t)
+	_ = c.saveToken(testToken)
+	_, found := foundInput(t, []byte("synthetic\n"))
+	if err := c.UploadRaw(context.Background(), found); err == nil || err.Error() != UploadOnlyOff || len(f.calls) != 0 {
+		t.Fatalf("client sent an upload-only input with server scoring off: err=%v calls=%v", err, f.calls)
 	}
 }
 

@@ -82,8 +82,14 @@ type Manager struct {
 }
 
 func NewManager(dir string, t Transport) (*Manager, error) {
+	return newManager(dir, t, ServerScoringLive)
+}
+
+// newManager is NewManager with the server-scoring switch given, so a test
+// loads a queue as a build with the switch on or off would.
+func newManager(dir string, t Transport, serverScoring bool) (*Manager, error) {
 	ctx, cancel := context.WithCancel(context.Background())
-	m := &Manager{dir: dir, transport: t, ctx: ctx, cancel: cancel, kick: make(chan struct{}, 1), now: time.Now, serverScoring: ServerScoringLive}
+	m := &Manager{dir: dir, transport: t, ctx: ctx, cancel: cancel, kick: make(chan struct{}, 1), now: time.Now, serverScoring: serverScoring}
 	p := filepath.Join(dir, "upload-state.json")
 	st, err := os.Lstat(p)
 	if err == nil {
