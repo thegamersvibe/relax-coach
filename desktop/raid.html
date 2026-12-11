@@ -79,5 +79,5 @@
 <button id="raid-open" class="secondary" type="button">Open path</button><button data-raid-log class="secondary" type="button">Choose combat log…</button><button data-raid-newest class="secondary" type="button">Open newest log</button>
 {{if .Nights}}<label>Night <select id="raid-night-select">{{range .Nights}}<option value="{{.Index}}"{{if eq $.Selected .Index}} selected{{end}}>{{raidName .Label}}</option>{{end}}</select></label>{{end}}
 </div>{{end}}
-<div id="raids-body" class="pane">{{if .Error}}<p class="note" role="alert">{{template "raid-name" .Error}}</p>{{end}}{{if .Page}}{{template "raid-body" .Page}}{{else if not .Error}}<p>Open a combat log from this installation, or choose a file by path. Scoring saves a night file and officer page locally, and queues eligible raids for guild upload. The source log is never changed.</p>{{end}}</div></section>
+<div id="raids-body" class="pane">{{if .Error}}<p class="note" role="alert"{{if not .Page}} data-raid-failed{{end}}>{{template "raid-name" .Error}}</p>{{end}}{{if .Page}}{{template "raid-body" .Page}}{{else if not .Error}}<p>Open a combat log from this installation, or choose a file by path. Scoring saves a night file and officer page locally, and queues eligible raids for guild upload. The source log is never changed.</p>{{end}}</div></section>
 {{end}}

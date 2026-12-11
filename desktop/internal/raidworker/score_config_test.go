@@ -47,6 +47,8 @@ type fakeScoreConfig struct {
 	// status/reply, when status is set, answer every call instead.
 	status int
 	reply  []byte
+	// hang holds every reply until the worker gives up on it.
+	hang bool
 }
 
 func (f *fakeSite) serveScoreConfig(w http.ResponseWriter, r *http.Request) {
@@ -62,6 +64,10 @@ func (f *fakeSite) serveScoreConfig(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method != "POST" {
 		w.WriteHeader(405)
+		return
+	}
+	if sc.hang {
+		<-r.Context().Done()
 		return
 	}
 	if sc.status != 0 {

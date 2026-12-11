@@ -111,26 +111,26 @@ func TestResumedConflictAfterRulesSaveStaysPending(t *testing.T) {
 	if st, err = openState(c.StateDir); err != nil {
 		t.Fatal(err)
 	}
+	// With the score-mode change (A3) the pending entry records the config
+	// identity it was started under. Run 2 sees that the saved rules changed
+	// it, rebuilds, and asks the site to restart the stale reservation before
+	// any new start. This fake site has no restart action (404), so the
+	// worker retires the entry as publication_stale: it never sends the
+	// rebuilt start, so the 409 path is not reached and nothing can be
+	// counted merged. The night returns through waiting.
 	conflicted, reads := counted()
-	if conflicted != 1 || reads != 1 || s2.ScoreConfig == nil || s2.ScoreConfig.Rules != "hosted:7" {
-		t.Fatalf("fixture: run 2 must rebuild with the saved rules and meet the conflict once: conflicts=%d reads=%d note=%+v err=%v", conflicted, reads, s2.ScoreConfig, err2)
+	if conflicted != 0 || s2.ScoreConfig == nil || s2.ScoreConfig.Rules != "hosted:7" {
+		t.Fatalf("run 2 must see the changed config and not start again: conflicts=%d reads=%d note=%+v err=%v", conflicted, reads, s2.ScoreConfig, err2)
 	}
 	if s2.Merged != 0 {
 		t.Fatalf("run 2 counted an unfinished publication as merged: %+v err=%v", s2, err2)
-	}
-	if entry, ok := st.pending[f.expected]; !ok || entry.NightID != f.night {
-		t.Fatalf("run 2 dropped the pending publication: %v", st.pending)
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.puts != 0 || f.finishes != 0 || !reflect.DeepEqual(f.manifest, runOneManifest) || !reflect.DeepEqual(f.sources, original) {
 		t.Fatalf("run 2 changed the site: puts=%d finishes=%d", f.puts, f.finishes)
 	}
-	found := false
-	for _, failure := range s2.Failures {
-		found = found || failure.NightID == f.night && failure.Reason == errUploadConflict.Error()
-	}
-	if !found {
-		t.Fatalf("run 2 does not report the conflict: %+v", s2.Failures)
+	if len(s2.Retired) != 1 || s2.Retired[0].RawHash != f.expected || s2.Retired[0].Reason != errPublicationStale.Error() || len(st.pending) != 0 {
+		t.Fatalf("run 2 must retire the stale publication: retired=%+v pending=%v", s2.Retired, st.pending)
 	}
 }
