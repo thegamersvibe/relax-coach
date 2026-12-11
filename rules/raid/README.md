@@ -394,8 +394,19 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   the listed kind. The bool is **listed**, not confidence: callers must report
   unlisted IDs even when group size above `Instances.RaidGroupSizeAbove` (5)
   identifies a raid. An unlisted five-player encounter is unknown, not an
-  invented dungeon listing. Shipped: Stratholme (329, dungeon), Hyjal Summit
-  (2981, raid) and The Barrow Deeps (3052, raid), each seen in a real log.
+  invented dungeon listing. A listed raid with a group of 1 to
+  `RaidGroupSizeAbove` answers as the unlisted map would (unknown, not
+  listed): listing never makes a small farm a raid night, its pull-only
+  entry opens no run, and its run keeps the unlisted title. Group 0 (no size
+  evidence) keeps the listed kind. Shipped (1.2.0): every party and raid map
+  in the Forever client's Map table, 14 raids and 27 dungeons, kind from the
+  map's instance type (party is dungeon); each `source` names the client
+  build and the map's largest difficulty size. Left out: test and unused
+  maps, solo maps, maps in encrypted sections, and Blackrock Spire (229) on
+  purpose: one map holds LBRS (5) and UBRS (10) and the client calls it a
+  party map, so listing it would turn 10-player UBRS runs into dungeon runs;
+  unlisted, group size keeps deciding. A listed dungeon is a dungeon at any
+  size (a 10-player dungeon run is no longer an inferred raid).
   **New raid: add it to `instances.json`.** Until it is listed, a boss pull
   without a zone line into it opens no run (see `ReentryGapMs` above).
 - `Realms.Labels []string` starts with PvP-EU. `c.Profile("CLASS.spec")`

@@ -100,7 +100,7 @@ func TestSeedRaidInstances(t *testing.T) {
 			t.Fatalf("instance %d group 5: kind=%v listed=%v", want.ID, kind, listed)
 		}
 	}
-	if len(c.Instances.Instances) != 3 {
+	if len(c.Instances.Instances) != 41 {
 		t.Fatalf("instances=%d", len(c.Instances.Instances))
 	}
 }
