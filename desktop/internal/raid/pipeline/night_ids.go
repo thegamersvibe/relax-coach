@@ -26,11 +26,19 @@ type NightRef struct {
 // FightParams and no fight selected for detail (no scoring, deaths, packs or
 // night files) and, per raid run with at least one complete boss pull
 // the night file keeps, the id result.NightID gives, which is the id
-// result.Encode writes. A log with no raid night returns an empty list.
-func NightIDs(raw io.ReadSeeker, c cfg.Config) ([]NightRef, error) {
+// result.Encode writes. A log with no raid night returns an empty list. It
+// keeps the scoring read's limits from o (CheckLog, MaxFightBytes), so it
+// refuses with the same message a log the scoring read refuses for size.
+func NightIDs(raw io.ReadSeeker, c cfg.Config, o Options) ([]NightRef, error) {
+	if o.CheckLog != nil {
+		if err := o.CheckLog(raw); err != nil {
+			return nil, err
+		}
+	}
 	var parsed logfmt.ParseReport
 	params := FightParams(c)
 	params.DetailsFor = func(model.Fight) bool { return false }
+	params.MaxFightBytes = o.MaxFightBytes
 	read, err := fights.Stream(raw, func(r io.Reader, emit func(model.Event)) error {
 		for e := range logfmt.Decode(r, &parsed) {
 			emit(e)
@@ -38,7 +46,7 @@ func NightIDs(raw io.ReadSeeker, c cfg.Config) ([]NightRef, error) {
 		return parsed.ReadError
 	}, params, func(fights.StreamedFight) error { return nil })
 	if err != nil {
-		return nil, err
+		return nil, fightTooLarge(err)
 	}
 	out := []NightRef{}
 	for _, run := range read.Runs {

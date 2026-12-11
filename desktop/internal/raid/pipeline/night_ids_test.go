@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"reflect"
 	"sort"
@@ -144,7 +145,7 @@ func declaredByNightFiles(t *testing.T, raw []byte) []declared {
 
 func foundNights(t *testing.T, raw []byte) []declared {
 	t.Helper()
-	refs, err := NightIDs(bytes.NewReader(raw), testConfig(t))
+	refs, err := NightIDs(bytes.NewReader(raw), testConfig(t), Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,12 +188,55 @@ func TestNightIDsEqualTheNightFilesDeclared(t *testing.T) {
 	}
 }
 
+// The find pass keeps the scoring read's per-fight limit: past it both refuse
+// the log with the same message; within it (the app's 24 MiB) both name the
+// same nights.
+func TestNightIDsKeepTheFightLimit(t *testing.T) {
+	refused := 0
+	for name, raw := range nightLogCases(t) {
+		for _, limit := range []int64{200, 24 << 20} {
+			o := Options{MaxFightBytes: limit}
+			nights, buildErr := Build(bytes.NewReader(raw), nil, testConfig(t), o)
+			refs, err := NightIDs(bytes.NewReader(raw), testConfig(t), o)
+			if buildErr != nil {
+				refused++
+				if err == nil || err.Error() != buildErr.Error() || refs != nil {
+					t.Errorf("%s limit %d: scoring refused with %q, find pass refs=%+v err=%v", name, limit, buildErr, refs, err)
+				}
+				continue
+			}
+			published := 0
+			for _, n := range nights {
+				if n.Status == StatusPublished && n.Kind == model.RunRaid {
+					published++
+				}
+			}
+			if err != nil || len(refs) != published {
+				t.Errorf("%s limit %d: find pass refs=%d err=%v, scoring published %d raid nights", name, limit, len(refs), err, published)
+			}
+		}
+	}
+	if refused == 0 {
+		t.Fatal("no case passed the small limit; the refusal is untested")
+	}
+}
+
+// The find pass runs the scoring read's log check first and stops on its refusal.
+func TestNightIDsKeepTheLogCheck(t *testing.T) {
+	refusal := errors.New("synthetic log refusal")
+	raw := syntheticRaid(t)
+	refs, err := NightIDs(bytes.NewReader(raw), testConfig(t), Options{CheckLog: func(io.ReadSeeker) error { return refusal }})
+	if err != refusal || refs != nil {
+		t.Fatalf("refs=%+v err=%v", refs, err)
+	}
+}
+
 // Each id is the night-file contract (sha256 of the sorted complete boss pull
 // IDs), checked here without the shared function, so breaking that function
 // in both paths at once still fails.
 func TestNightIDsMatchTheContractDigest(t *testing.T) {
 	raw := syntheticNightLog(t, 0, []pullSpec{{555, 700001, 40, 1000, true, false}, {555, 700001, 40, 200000, true, true}})
-	refs, err := NightIDs(bytes.NewReader(raw), testConfig(t))
+	refs, err := NightIDs(bytes.NewReader(raw), testConfig(t), Options{})
 	if err != nil || len(refs) != 1 {
 		t.Fatalf("refs=%+v err=%v", refs, err)
 	}
@@ -239,7 +283,7 @@ func TestNightIDsNoRaidNight(t *testing.T) {
 		"unfinished pull":  syntheticNightLog(t, 0, []pullSpec{{555, 700001, 40, 1000, false, false}}),
 		"not a combat log": []byte("not a combat log\n"),
 	} {
-		refs, err := NightIDs(bytes.NewReader(raw), testConfig(t))
+		refs, err := NightIDs(bytes.NewReader(raw), testConfig(t), Options{})
 		if err != nil || len(refs) != 0 {
 			t.Errorf("%s: refs=%+v err=%v", name, refs, err)
 		}

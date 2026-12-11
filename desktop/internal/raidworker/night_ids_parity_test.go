@@ -33,7 +33,7 @@ func TestWorkerNightIDsEqualTheAppFindPass(t *testing.T) {
 				worker = append(worker, a.NightID)
 			}
 		}
-		refs, err := pipeline.NightIDs(bytes.NewReader(raw), c)
+		refs, err := pipeline.NightIDs(bytes.NewReader(raw), c, pipeline.Options{})
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}

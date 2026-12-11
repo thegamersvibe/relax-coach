@@ -68,10 +68,9 @@ func (b *nativeBridge) uploadOnlyInput(path string) (upload.RawInput, []string, 
 		return upload.RawInput{}, nil, err
 	}
 	defer file.Close()
-	if err := raidCheckLogSize(file); err != nil {
-		return upload.RawInput{}, nil, err
-	}
-	refs, err := pipeline.NightIDs(file, b.raidRules)
+	// The scoring read's limits (log size, one fight's bytes), so the find
+	// pass refuses what scoring refuses, with the same message.
+	refs, err := pipeline.NightIDs(file, b.raidRules, raidPipelineOptions())
 	if err != nil {
 		return upload.RawInput{}, nil, err
 	}
