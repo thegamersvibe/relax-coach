@@ -642,8 +642,15 @@ through `waiting`, but its new start still meets the old reservation until
 retention. A site that answers `restart` but still refuses the fresh start
 (it kept the row as abandoned, the semantics before the amendment) is
 handled the same way: `publication_stale`, no backoff, no second restart
-(`TestRestartThenStartUnderEachSiteSemantics`). `restart` is sent only on that
-`parts_pending` evidence of an incomplete row of ours: an entry whose start was
+(`TestRestartThenStartUnderEachSiteSemantics`). A `restart` reply is read as
+strictly as `finish`'s `complete`: unique keys, no `status`, `rawHash` or
+`error` in another case and no `error` beside `status: "restarted"`; anything
+else is `site_protocol_invalid`, the entry is kept and no `start` is sent
+(`TestRestartReplyStrictDecode`). `restart` is sent only on that
+`parts_pending` evidence of an incomplete row of ours. A `409 object_missing`
+from `finish` counts as the same evidence: the client maps it to the same
+internal parts-pending error as `parts_pending`, so it also restarts an entry
+with a changed identity. An entry whose start was
 never acknowledged and whose `finish` answers `complete`, or a legacy `conflict`
 entry whose `finish` answers `not_found`, goes straight to `start`, which
 re-establishes the identity and whose reply or 409 is classified as on a first
@@ -658,7 +665,10 @@ A rebuild from `waiting` of a night whose entry another build or config
 journaled keeps the entry's `engine` and `config` until its `start` succeeds
 (or `restart` released the row), so a start that conflicts with the old
 reservation leaves the next resume able to see the difference and restart
-(`TestWaitingRebuildKeepsPendingIdentity`).
+(`TestWaitingRebuildKeepsPendingIdentity`). "Succeeds" means the full start
+acceptance: a start reply the strict decode refuses, or one that is not an
+acceptance, keeps the old `engine` and `config` and `startUnacked`
+(`TestContradictoryStartKeepsPendingIdentity`).
 
 Deploy rule: **until S-C.2 is live on the site**, keep draining before you
 switch binaries, following the drain steps below. Once the site serves `restart`, the drain
