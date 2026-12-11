@@ -120,7 +120,7 @@ func TestAmbiguousSourceRefusesScoreJob(t *testing.T) {
 			if z.published != nil || z.calls["publish"] != 0 || z.calls["finish"] != 0 || s.Score.Published != 0 {
 				t.Fatalf("published: calls=%v results=%v summary=%+v err=%v", z.calls, z.results, s.Score, e)
 			}
-			if len(z.results) != 1 || z.results[0]["outcome"] != "failed" || z.results[0]["error"] != "ambiguous_run_clock" || z.jobs[0].status != "failed" {
+			if len(z.results) != 1 || z.results[0]["outcome"] != "failed" || z.results[0]["error"] != "ambiguous_run_clock" || z.jobs[0].lastError != "ambiguous_run_clock" || s.Score.Failed != 1 {
 				t.Fatalf("settled: results=%v status=%s err=%v", z.results, z.jobs[0].status, e)
 			}
 		})

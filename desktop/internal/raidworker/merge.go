@@ -519,6 +519,12 @@ func (c *client) buildNight(ctx context.Context, conf Config, rules cfg.Config, 
 		var candidate *Analysis
 		for _, a := range runs {
 			if a.matches(id) {
+				if a.Ambiguous {
+					// The app refuses this run, so this source's part of
+					// the night is unknown: fail the job; never report
+					// the source dropped and publish from the others.
+					return builtNight{}, ErrAmbiguousClock
+				}
 				if candidate != nil {
 					return builtNight{}, ErrProtocol
 				}
@@ -585,6 +591,7 @@ func (c *client) buildNight(ctx context.Context, conf Config, rules cfg.Config, 
 			if ce != nil {
 				return builtNight{}, ce
 			}
+			runs = unambiguous(runs)
 			var derived *Analysis
 			for _, a := range runs {
 				if a.matches(id) {
@@ -618,6 +625,7 @@ func (c *client) buildNight(ctx context.Context, conf Config, rules cfg.Config, 
 	if e != nil {
 		return builtNight{}, e
 	}
+	runs = unambiguous(runs)
 	if e = trimmedNightEquivalent(best, runs); e != nil {
 		return builtNight{}, e
 	}
