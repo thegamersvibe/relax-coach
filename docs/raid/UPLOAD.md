@@ -204,12 +204,18 @@ scores that log through the same route as Raids → **Open path** (`raidOpen`):
 the night file is saved and its eligible raid nights are queued exactly as
 after any scoring; the action adds no queue entry of its own. If scoring renders
 an error page (the log can't be read or parsed, or has no nights), the action
-says "Scoring failed: <error>. Nothing was queued." and what to do next. Without
+says "Scoring failed: <error>. Nothing was queued." and what to do next: fix
+or replace the log, or, when the raid rules themselves did not load, restart
+the app (the rules load once per start) and update it if that persists. When the
+scoring page is not shown (a newer Raids view replaced it, or the request was
+refused or cancelled), the action does not guess the outcome: it says the result
+wasn't shown and points to the Raids tab and the upload status. Without
 the Raids tab it says "This combat log hasn't been scored yet. Score it first,
 then upload." and queues nothing; that note goes away once a refreshed report
 shows the Raids tab. A combat log typed into the night box is pointed at the
 right box, and **Retry uploads** with nothing queued says so (only from a reply
-at least as new as the shown status). These results show on their own line,
+at least as new as the shown status; an older reply still releases the upload
+buttons at once). These results show on their own line,
 which the five-second status refresh does not overwrite.
 
 ## Device night transport (site PR #8 / W6)
