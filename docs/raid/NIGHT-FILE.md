@@ -53,7 +53,9 @@ its first use; `formatVersion` stays 1. They change neither admission nor scores
   latest clock. The ending line never rolls back a corroborated clock, though: the run never ends
   before its latest fight line or player death that is within `pull_gap_ms` of a line the run's start
   reaches in steps of at most `pull_gap_ms` (a zone or encounter return starts the chain again), or
-  of a boss's START plus the fight length its END carries. A spiked line breaks the chain. So an exit
+  of a boss's START plus the fight length its END carries. A spiked line breaks the chain. An ending
+  line stamped before that corroborated clock is not the run's clock at all and resets nothing, so
+  lines after a quiet stretch stay in the run (`TestEarlierSessionKeepsDeathAfterQuietGap`). So an exit
   stamped early, or a later session appended to the log with an earlier clock, never drops a death
   the run read (`TestEarlyStampedEndingKeepsCorroboratedClock`, `TestAppendedSessionKeepsEarlierRun`).
   Empty instance visits produce no run file; a visit needs at least
