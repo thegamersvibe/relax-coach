@@ -112,22 +112,19 @@ func TestInferredInstanceRunTrims(t *testing.T) {
 
 // An inferred run of a listed instance (2981 here; a pull alone opens a new
 // run only for a listed one) that the group leaves for longer than
-// ReentryGapMs: the
-// trimmed copy of the next run cannot start outside, because no source line
-// puts a parser outside after an inferred instance (a lone map line after
-// the header reads as an open-world run). With outdoor combat ahead of an
-// encounter-only entry, the copy reads that combat into the run, so the
-// equivalence check refuses that night (fail closed) rather than publish a
-// different one. Without outdoor combat, or with a zone-in, it reads back.
+// ReentryGapMs. No source line puts a parser outside after an inferred
+// instance (a lone map line after the header reads as an open-world run),
+// so the next run's trimmed copy leaves out the lines the source read
+// outside (the outdoor combat) and starts at the encounter-only entry or the
+// zone-in. Every run's copy reads back as the source night.
 func TestInferredInstanceRunAwayTrims(t *testing.T) {
 	for _, tc := range []struct {
-		name    string
-		ret     inferredReturn
-		refused bool // the second run's trimmed copy
+		name string
+		ret  inferredReturn
 	}{
-		{"encounter_entry/outdoor_combat", inferredReturn{byEncounter: true, away: true, outdoorCombat: true}, true},
-		{"encounter_entry/quiet", inferredReturn{byEncounter: true, away: true}, false},
-		{"zone_entry/outdoor_combat", inferredReturn{away: true, outdoorCombat: true}, false},
+		{"encounter_entry/outdoor_combat", inferredReturn{byEncounter: true, away: true, outdoorCombat: true}},
+		{"encounter_entry/quiet", inferredReturn{byEncounter: true, away: true}},
+		{"zone_entry/outdoor_combat", inferredReturn{away: true, outdoorCombat: true}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			raw := listedHall(t, inferredInstanceLog(t, tc.ret))
@@ -140,14 +137,7 @@ func TestInferredInstanceRunAwayTrims(t *testing.T) {
 					t.Fatalf("run %d: bosses=%d, or outdoor trash in the night", i, run.Bosses)
 				}
 				_, reparsed := trimAndReparse(t, raw, run)
-				err := trimmedNightEquivalent(run, reparsed)
-				if refused := i == 1 && tc.refused; refused {
-					if err == nil {
-						t.Fatalf("run %d: the trimmed copy was accepted", i)
-					}
-					continue
-				}
-				if err != nil {
+				if err := trimmedNightEquivalent(run, reparsed); err != nil {
 					t.Fatalf("run %d: %v (trimmed copy parses as %d runs)", i, err, len(reparsed))
 				}
 				assertWholeNightEqual(t, run, reparsed[0])

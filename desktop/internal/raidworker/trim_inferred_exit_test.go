@@ -30,47 +30,75 @@ func (l *clockLog) wardenPull(start int64) {
 // is inferred from its pull), an open-world map line (map 9, difficulty 0),
 // the outdoor Field Warden pull, then the Hyjal zone-in after ReentryGapMs,
 // boss 3338 and a legacy exit. Two Hyjal nights without the Warden.
-func inferredExitThenOutdoorBossLog(t *testing.T) []byte {
+// Variants: "legacy_line" adds an instance-0 zone line after the map line,
+// "header" a new header after the Warden pull, "encounter_entry" drops the
+// Hyjal zone-in (boss 3338 alone names the listed instance).
+func inferredExitThenOutdoorBossLog(t *testing.T, variant string) []byte {
 	t.Helper()
 	l := newClockLog(t)
 	l.header(0)
 	l.hyjalPull(1000, 3337)
 	l.zone(130000, 9, "Outside", 0)
+	if variant == "legacy_line" {
+		l.zone(140000, 0, "Synthetic Graveyard", 0)
+	}
 	l.wardenPull(730000)
-	l.zone(14530000, 2981, "Hyjal Summit", 242)
+	if variant == "header" {
+		l.header(14520000)
+	}
+	if variant != "encounter_entry" {
+		l.zone(14530000, 2981, "Hyjal Summit", 242)
+	}
 	l.hyjalPull(14531000, 3338)
 	l.zone(14730000, 0, "Exit", 0)
 	return l.b.Bytes()
 }
 
+var inferredExitVariants = []string{"zone_in", "legacy_line", "header", "encounter_entry"}
+
 // The second night's trimmed copy starts outside, as the source does after
 // the inferred run's exit, so it reads the same one run without the Warden.
 func TestInferredRunExitTrimKeepsOutdoorBossOut(t *testing.T) {
-	raw := inferredExitThenOutdoorBossLog(t)
-	runs, err := Analyze(context.Background(), bytes.NewReader(raw), rules(t))
-	if err != nil || len(runs) != 2 {
-		t.Fatalf("runs=%d want 2 err=%v", len(runs), err)
+	for _, variant := range inferredExitVariants {
+		t.Run(variant, func(t *testing.T) {
+			raw := inferredExitThenOutdoorBossLog(t, variant)
+			runs, err := Analyze(context.Background(), bytes.NewReader(raw), rules(t))
+			if err != nil || len(runs) != 2 {
+				t.Fatalf("runs=%d want 2 err=%v", len(runs), err)
+			}
+			for i, run := range runs {
+				if run.Bosses != 1 || bytes.Contains(run.Night.Bytes, []byte(outdoorWarden)) {
+					t.Fatalf("run %d: bosses=%d, or the outdoor boss in the night", i, run.Bosses)
+				}
+			}
+			checkRunsAndTrims(t, raw, []int64{1, 1})
+			trimmed, _ := trimAndReparse(t, raw, runs[1])
+			for _, line := range []string{"ENCOUNTER_START,3337,", "ENCOUNTER_END,3337,", outdoorWarden} {
+				if bytes.Contains(trimmed, []byte(line)) {
+					t.Fatalf("trimmed copy holds %q", line)
+				}
+			}
+		})
 	}
-	for i, run := range runs {
-		if run.Bosses != 1 || bytes.Contains(run.Night.Bytes, []byte(outdoorWarden)) {
-			t.Fatalf("run %d: bosses=%d, or the outdoor boss in the night", i, run.Bosses)
-		}
-	}
-	checkRunsAndTrims(t, raw, []int64{1, 1})
 }
 
 // The same log through the worker on the fake site: the second Hyjal night
 // trims to its own one run and publishes (one start, merged).
 func TestInferredRunExitNightPublishes(t *testing.T) {
-	raw := inferredExitThenOutdoorBossLog(t)
+	raw := inferredExitThenOutdoorBossLog(t, "zone_in")
 	runs, err := Analyze(context.Background(), bytes.NewReader(raw), rules(t))
 	if err != nil || len(runs) != 2 {
 		t.Fatalf("runs=%d want 2 err=%v", len(runs), err)
 	}
 	f := newFakeSite(t, syntheticLog(t, true, false), syntheticLog(t, false, false))
 	f.night = runs[1].NightID
-	trimmed, _ := trimAndReparse(t, raw, runs[1])
+	trimmed, reparsed := trimAndReparse(t, raw, runs[1])
 	f.expected, f.revision = sum(trimmed), runs[1].Revision
+	for _, a := range reparsed {
+		if a.matches(f.night) {
+			f.revision = a.Revision // the pack is the trimmed copy's
+		}
+	}
 	sharedNightSource(t, f, raw, []string{runs[0].NightID, f.night})
 	m, z := fixtureManifest(append(append([]byte{}, raw...), '\n'))
 	m.NightIDs = []string{runs[0].NightID, f.night}
@@ -97,7 +125,7 @@ func TestInferredRunExitNightPublishes(t *testing.T) {
 // after the inferred run's exit (the Warden pull) are left out, since the
 // source read none of them into a run.
 func TestInferredRunExitTrimCopiesNoBossLine(t *testing.T) {
-	raw := inferredExitThenOutdoorBossLog(t)
+	raw := inferredExitThenOutdoorBossLog(t, "zone_in")
 	runs, err := Analyze(context.Background(), bytes.NewReader(raw), rules(t))
 	if err != nil || len(runs) != 2 {
 		t.Fatalf("runs=%d want 2 err=%v", len(runs), err)

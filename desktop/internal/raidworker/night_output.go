@@ -39,6 +39,13 @@ const (
 	zoneInstance         // inside an instance (a zone with a difficulty)
 	zoneOpenWorld        // inside an open-world map read as its own instance
 	zoneOutside          // outside: lines belong to no run
+	// Inside an instance only the first boss pull after a header named (no
+	// zone line yet; fights.Build infers the instance from it).
+	zoneInferred
+	// Outside after an open-world map line left an inferred instance: no
+	// context line puts a parser there (the pull that inferred the
+	// instance would open a boss fight in the copy), see trimNight.
+	zoneOutsideInferred
 )
 
 // Always materialize the selected night, including the unchanged-reference and
@@ -53,6 +60,14 @@ const (
 // the instance's zone-in and then that exit). It is context only, never part of
 // the range (it is usually the previous run's last line): without it the copy
 // would start inside, and read outdoor encounters the source ignored as runs.
+// When the instance the parser left was inferred from a boss pull (a header,
+// no zone line, the pull, then an open-world map line), no context line can
+// restore the outside state: the pull would open a boss fight in the copy, and
+// the map line alone reads as an open-world run. The copy then leaves out the
+// range's first lines, which the source read outside and so into no run, up
+// to the first line the source reads again: a header, a zone line into an
+// instance, or the run's first fight line. The copy is still the file header
+// and one contiguous span of the source's own bytes.
 // Re-encoding and scoring read this same bounded file.
 func trimNight(ctx context.Context, dir, source string, a Analysis) (string, error) {
 	if a.offset < 0 || a.length <= 0 || a.length > maxRawBytes || a.offset > maxRawBytes-a.length {
@@ -75,13 +90,21 @@ func trimNight(ctx context.Context, dir, source string, a Analysis) (string, err
 	var zone, entered [2]int64
 	var zones [][2]int64
 	state := zoneUnknown
+	inferred := false // the first pull after the header was read (fights.Build infers once)
 	if a.offset > 0 {
 		var report logfmt.ParseReport
 		for event := range logfmt.Decode(contextReader{ctx, io.NewSectionReader(f, 0, a.offset)}, &report) {
 			if event.Kind == model.Header {
 				// A header resets the parser to inside, zone unknown.
 				headerOffset, headerLength = event.Offset, event.Len
-				zones, state = nil, zoneUnknown
+				zones, state, inferred = nil, zoneUnknown, false
+				continue
+			}
+			if event.Kind == model.EncounterStart && event.Enc != nil && event.Enc.InstanceID.Present && state == zoneUnknown && !inferred {
+				inferred = true
+				if event.Enc.InstanceID.V != 0 {
+					state = zoneInferred // instance 0 stays unknown: a map line is an open-world run
+				}
 				continue
 			}
 			if event.Kind != model.ZoneChange || event.Zone == nil {
@@ -98,6 +121,8 @@ func trimNight(ctx context.Context, dir, source string, a Analysis) (string, err
 				zones, state = [][2]int64{zone}, zoneOutside
 			case state == zoneInstance:
 				zones, state = [][2]int64{entered, zone}, zoneOutside
+			case state == zoneInferred, state == zoneOutsideInferred:
+				zones, state = nil, zoneOutsideInferred
 			default:
 				zones, state = nil, zoneOpenWorld // an outdoor instance, read inside
 			}
@@ -109,13 +134,35 @@ func trimNight(ctx context.Context, dir, source string, a Analysis) (string, err
 			return "", ErrTransfer
 		}
 	}
+	start, length := a.offset, a.length
+	if state == zoneOutsideInferred {
+		if a.first < a.offset || a.first >= a.offset+a.length {
+			return "", ErrIntegrity
+		}
+		start = a.first
+		var report logfmt.ParseReport
+		for event := range logfmt.Decode(contextReader{ctx, io.NewSectionReader(f, a.offset, a.first-a.offset)}, &report) {
+			inside := event.Kind == model.ZoneChange && event.Zone != nil && event.Zone.InstanceID != 0 && event.Zone.Difficulty != 0
+			if event.Kind == model.Header || inside {
+				start = a.offset + event.Offset
+				break
+			}
+		}
+		if ctx.Err() != nil {
+			return "", ErrBudget
+		}
+		if report.ReadError != nil {
+			return "", ErrTransfer
+		}
+		length -= start - a.offset
+	}
 	prefix := [][2]int64{{headerOffset, headerLength}}
 	prefix = append(prefix, zones...)
 	var prefixLength int64
 	for _, part := range prefix {
 		prefixLength += part[1]
 	}
-	if prefixLength > maxRawBytes-a.length {
+	if prefixLength > maxRawBytes-length {
 		return "", ErrParseBudget
 	}
 	path := filepath.Join(dir, "night.log")
@@ -137,11 +184,11 @@ func trimNight(ctx context.Context, dir, source string, a Analysis) (string, err
 			return "", ErrTransfer
 		}
 	}
-	n, err := io.Copy(w, io.NewSectionReader(f, a.offset, a.length))
+	n, err := io.Copy(w, io.NewSectionReader(f, start, length))
 	if err != nil {
 		return "", err
 	}
-	if n != a.length {
+	if n != length {
 		return "", ErrTransfer
 	}
 	if err := out.Close(); err != nil {
