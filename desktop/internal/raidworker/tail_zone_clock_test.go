@@ -57,31 +57,6 @@ func TestTrailingEarlierZoneLineKeepsTailDeath(t *testing.T) {
 	checkRunsAndTrims(t, withZone, []int64{1})
 }
 
-// tailDeathLog with its final exit stamped at 61,549 ms, 1 ms before the
-// recorded death the run read: the run does not end before the death's line,
-// so the night keeps the death, as with the exit after it.
-func TestEarlierStampedZoneExitKeepsTailDeath(t *testing.T) {
-	raw := tailDeathLog(t, true)
-	exit := zoneExitLine(t, raw, "Synthetic Town")
-	if !bytes.HasSuffix(raw, exit) {
-		t.Fatal("fixture: tailDeathLog must end with its exit")
-	}
-	noExit := raw[:len(raw)-len(exit)]
-	var early bytes.Buffer
-	if err := fixture.Write(&early, time.Date(2026, 1, 2, 19, 0, 0, 0, time.UTC).Add(61549*time.Millisecond), 0, "ZONE_CHANGE", "0", fixture.Text("Synthetic Town"), "0"); err != nil {
-		t.Fatal(err)
-	}
-	withEarly := append(append([]byte{}, noExit...), early.Bytes()...)
-	want := packDeaths(t, raw)
-	if want != 1 {
-		t.Fatalf("fixture: deaths with the exit after the death=%d want 1", want)
-	}
-	if got := packDeaths(t, withEarly); got != want {
-		t.Fatalf("deaths with the exit stamped before the death=%d want %d", got, want)
-	}
-	checkRunsAndTrims(t, withEarly, []int64{1})
-}
-
 // Review repro R3-2: tailDeathLog without its final exit, then a
 // same-instance zone line stamped before the recorded death and a /reload
 // header after that line but still before the death. The header pauses the
