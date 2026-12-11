@@ -100,6 +100,7 @@ type rowSite struct {
 	complete       bool
 	starts         [][2][]byte // every start's manifest and pack, in order
 	finishRequests int
+	restarts       int
 }
 
 func newRowSite(t *testing.T, rescore bool) (*rowSite, Config) {
@@ -117,6 +118,20 @@ func newRowSite(t *testing.T, rescore bool) (*rowSite, Config) {
 			Pack     json.RawMessage `json:"pack"`
 		}
 		_ = json.Unmarshal(b, &control)
+		if r.URL.Path == workerBase+"upload" && control.Action == "restart" {
+			// 0040:45: restart releases only a pending merged row; a complete
+			// one answers upload_conflict.
+			x.mu.Lock()
+			x.restarts++
+			complete := x.complete
+			x.mu.Unlock()
+			if complete {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusConflict)
+				_, _ = io.WriteString(w, `{"error":"upload_conflict"}`)
+				return
+			}
+		}
 		if r.URL.Path != workerBase+"upload" || (control.Action != "start" && control.Action != "finish") {
 			f.serve(w, r)
 			return

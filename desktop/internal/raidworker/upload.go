@@ -143,6 +143,23 @@ func (c *client) uploadParts(ctx context.Context, hash, target string, ds []Uplo
 	return nil
 }
 
+// restart releases this worker's own pending merged row for hash (S-C.2,
+// score-publish/CONTRACT.md): its keys are retired, its incomplete pack rows
+// abandoned, and the next start is admitted as a first start.
+func (c *client) restart(ctx context.Context, hash string) error {
+	var r struct {
+		RawHash string `json:"rawHash"`
+		Status  string `json:"status"`
+	}
+	if e := c.call(ctx, "upload", map[string]any{"action": "restart", "rawHash": hash}, &r); e != nil {
+		return e
+	}
+	if r.RawHash != hash || r.Status != "restarted" {
+		return ErrProtocol
+	}
+	return nil
+}
+
 // strictReply reads a deciding 2xx reply: one JSON object with unique keys,
 // none of keys in another case and no error key. encoding/json would take the
 // last of duplicate keys, match a key in any case and drop an unknown error,

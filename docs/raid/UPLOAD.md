@@ -195,6 +195,23 @@ a permanent tombstone. Retry uses the site's restart/replace flow with fresh key
 The site owns whole-file verification; part hashes and `partsDigest` cannot
 substitute for it. Optional worker index/pack production is out of scope.
 
+
+### Uploading a combat log that was never scored
+
+Only a scoring action writes night files and queues them. In Settings, **Upload
+existing saved files** with the night file left empty and a combat log chosen
+scores that log through the same route as Raids → **Open path** (`raidOpen`):
+the night file is saved and its eligible raid nights are queued exactly as
+after any scoring; the action adds no queue entry of its own. If scoring renders
+an error page (the log can't be read or parsed, or has no nights), the action
+says "Scoring failed: <error>. Nothing was queued." and what to do next. Without
+the Raids tab it says "This combat log hasn't been scored yet. Score it first,
+then upload." and queues nothing; that note goes away once a refreshed report
+shows the Raids tab. A combat log typed into the night box is pointed at the
+right box, and **Retry uploads** with nothing queued says so (only from a reply
+at least as new as the shown status). These results show on their own line,
+which the five-second status refresh does not overwrite.
+
 ## Device night transport (site PR #8 / W6)
 
 Pinned to site `42524674e20191c98b16b55dfa4ec04bfe84a852`:
