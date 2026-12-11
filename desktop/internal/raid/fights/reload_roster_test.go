@@ -86,15 +86,14 @@ func TestReloadWithOtherRosterAtEndOfLogSplits(t *testing.T) {
 }
 
 // Controls for the roster check. A /reload by the same raid joins (one run,
-// both bosses, both deaths): the same players; a relog to an alt whose own
-// fight line comes first, another raid member's line within pull_gap_ms
-// after it; and a reload whose lines name no player before the next header
-// (no evidence either way: the join stands).
+// both bosses, both deaths): the same players; and a relog to an alt whose
+// own fight line comes first, another raid member's line within pull_gap_ms
+// after it.
 func TestReloadWithSharedRosterJoins(t *testing.T) {
 	logger := loggerPlayer("Dara-Stone-PvP-EU")
 	alt := groupPlayer("Fenn-Stone-PvP-EU")
 	for _, shift := range []time.Duration{62 * time.Second, 5 * time.Minute, 29 * time.Minute} {
-		for _, kind := range []string{"same-roster", "alt-first", "no-player-lines"} {
+		for _, kind := range []string{"same-roster", "alt-first"} {
 			t.Run(shift.String()+"/"+kind, func(t *testing.T) {
 				a := session(0, 7, logger, false)
 				b := session(shift.Milliseconds(), 8, logger, true)
@@ -104,9 +103,6 @@ func TestReloadWithSharedRosterJoins(t *testing.T) {
 					// the alt's own swing first; alia's lines come 1 s later
 					at := b[1].TimeMs + 1
 					b = slices.Insert(b, 2, modeltest.At(at).Src(alt).Dst(giant).Damage(100, -1).Build())
-				case "no-player-lines":
-					b = []model.Event{b[0], b[1], headerAt(b[1].TimeMs+1000, headerRaw), raidZone(b[1].TimeMs + 1001)}
-					b = append(b, session(b[3].TimeMs+1000, 8, logger, true)[2:]...)
 				}
 				for _, mode := range deathModes {
 					r := deathResult(t, append(slices.Clone(a), b...), mode)
@@ -116,5 +112,27 @@ func TestReloadWithSharedRosterJoins(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// A reload whose lines name no player before the next header has nothing
+// confirming the same raid by the end of its window: it is read as another
+// session (two runs, each with its boss and death). Before the follow-up to
+// #154 the join stood when no player was named either way.
+func TestReloadWithNoPlayerLinesSplits(t *testing.T) {
+	logger := loggerPlayer("Dara-Stone-PvP-EU")
+	for _, shift := range []time.Duration{62 * time.Second, 5 * time.Minute, 29 * time.Minute} {
+		t.Run(shift.String(), func(t *testing.T) {
+			a := session(0, 7, logger, false)
+			b := session(shift.Milliseconds(), 8, logger, true)
+			b = []model.Event{b[0], b[1], headerAt(b[1].TimeMs+1000, headerRaw), raidZone(b[1].TimeMs + 1001)}
+			b = append(b, session(b[3].TimeMs+1000, 8, logger, true)[2:]...)
+			for _, mode := range deathModes {
+				r := deathResult(t, append(slices.Clone(a), b...), mode)
+				if len(r.Runs) != 2 || r.Runs[0].EndMs != b[0].TimeMs || r.PlayerDeathsOutsideRuns != 0 {
+					t.Fatalf("%s: runs=%d ends=%v deaths outside=%d want two runs, the first ending at the header %d", mode, len(r.Runs), runEnds(r), r.PlayerDeathsOutsideRuns, b[0].TimeMs)
+				}
+			}
+		})
 	}
 }
