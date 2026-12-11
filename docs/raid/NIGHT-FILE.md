@@ -44,7 +44,9 @@ its first use; `formatVersion` stays 1. They change neither admission nor scores
   than `pull_gap_ms` after the run's clock (the later of its previous line and the latest such line
   already counted; a boss's END line counts from its START plus the fight length it carries): a death
   with a clock spike stays past the run's end, where `death.Review` excludes it
-  (`TestRunEndClockSpike`).
+  (`TestRunEndClockSpike`). A fight line or player death stamped more than `pull_gap_ms` before the
+  latest such line means the clock came back: the latest clock is reset to it, so a burst of spiked
+  lines (each within `pull_gap_ms` of the one before) stops counting once the run's lines resume.
   Empty instance visits produce no run file; a visit needs at least
   one complete boss fight to produce one.
   All complete boss fights on both sides of an accepted return contribute to the same `nightId`.
