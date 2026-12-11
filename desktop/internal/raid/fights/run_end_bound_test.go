@@ -90,3 +90,17 @@ func TestRunEndBoundMeasuredFromRunsClock(t *testing.T) {
 		})
 	}
 }
+
+// A line outside every fight that is no death (a combatant line) does not
+// raise the run's end even within PullGapMs of the run's clock: a boss, a
+// combatant line 5 s after its END (past TailMs), then a same-instance zone
+// line stamped before it, and the log ends at that zone line's clock.
+func TestNonFightLineNearRunClockKeepsRunEnd(t *testing.T) {
+	first := instanceBoss(7, 1000, 43, 20)
+	last := first[len(first)-1].TimeMs
+	es := append([]model.Event{raidZone(1)}, first...)
+	es = append(es, modeltest.At(last+5000).Info(model.Combatant{PlayerID: bram.ID}).Build(), raidZone(last+4000))
+	if r := only(t, build(t, es, params())); r.EndMs != last+4000 {
+		t.Fatalf("end=%d want the zone line %d (the combatant line is at %d)", r.EndMs, last+4000, last+5000)
+	}
+}

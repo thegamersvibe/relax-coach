@@ -1417,7 +1417,7 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "if f != nil || death >= 0 {\n\t\t\tlatestMs = max(latestMs, e.TimeMs) // a fight line or a player death\n\t\t}\n",
+    "old": "if (f != nil || death >= 0) && e.TimeMs-clock <= p.PullGapMs {\n\t\t\tlatestMs = max(latestMs, e.TimeMs) // a fight line or a player death\n\t\t}\n",
     "new": "",
     "killed_by": "TestRunEndNeverBeforeItsLastLine"
   },
@@ -1459,21 +1459,21 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "if f != nil || death >= 0 {\n\t\t\tlatestMs",
-    "new": "if f != nil {\n\t\t\tlatestMs",
+    "old": "if (f != nil || death >= 0) && e.TimeMs-clock",
+    "new": "if (f != nil) && e.TimeMs-clock",
     "killed_by": "TestRunEndNeverBeforeItsFightOrDeath"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "if f != nil || death >= 0 {\n\t\t\tlatestMs",
-    "new": "if death >= 0 {\n\t\t\tlatestMs",
+    "old": "if (f != nil || death >= 0) && e.TimeMs-clock",
+    "new": "if (death >= 0) && e.TimeMs-clock",
     "killed_by": "TestRunEndNeverBeforeItsFightOrDeath"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "if f != nil || death >= 0 {\n\t\t\tlatestMs",
-    "new": "if true {\n\t\t\tlatestMs",
-    "killed_by": "TestClockSpikeOutsideFightsKeepsRunEnd"
+    "old": "if (f != nil || death >= 0) && e.TimeMs-clock",
+    "new": "if (true) && e.TimeMs-clock",
+    "killed_by": "TestNonFightLineNearRunClockKeepsRunEnd"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
@@ -1522,5 +1522,53 @@
     "old": "e.Enc.InstanceID.V == instance && exitMap != instance && withinGap",
     "new": "e.Enc.InstanceID.V == instance && exitMap == 0 && withinGap",
     "killed_by": "TestOutdoorInferredRunNotRejoinedByWorldBoss"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": " && e.TimeMs-clock <= p.PullGapMs {\n\t\t\tlatestMs",
+    "new": " {\n\t\t\tlatestMs",
+    "killed_by": "TestClockSpikedDeathKeepsRunEnd"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "e.TimeMs-clock <= p.PullGapMs {",
+    "new": "e.TimeMs-clock <= p.TailMs {",
+    "killed_by": "TestRunEndNeverBeforeItsFightOrDeath"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "e.TimeMs-clock <= p.PullGapMs {",
+    "new": "e.TimeMs-clock < p.PullGapMs {",
+    "killed_by": "TestRunEndBoundMeasuredFromRunsClock"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "e.TimeMs-clock <= p.PullGapMs {",
+    "new": "e.TimeMs-clock <= p.PullGapMs+1 {",
+    "killed_by": "TestRunEndBoundMeasuredFromRunsClock"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "clock := max(lastMs, latestMs) // the run's clock before this line",
+    "new": "clock := latestMs // the run's clock before this line",
+    "killed_by": "TestRunEndBoundMeasuredFromRunsClock"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "clock := max(lastMs, latestMs) // the run's clock before this line",
+    "new": "clock := lastMs // the run's clock before this line",
+    "killed_by": "TestRunEndBoundMeasuredFromRunsClock"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "clock := max(lastMs, latestMs) // the run's clock before this line",
+    "new": "clock := max(e.TimeMs, latestMs) // the run's clock before this line",
+    "killed_by": "TestClockSpikedDeathKeepsRunEnd"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "clock = max(clock, f.StartMs+e.Enc.FightMs.V) // the END carries",
+    "new": "clock = max(clock, 0) // the END carries",
+    "killed_by": "TestRunEndNeverBeforeItsFightOrDeath"
   }
 ]
