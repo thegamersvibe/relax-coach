@@ -241,11 +241,11 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	// anything else ends the run at the header and reads them as before.
 	headerPending := false
 	var held []heldEvent
-	// The new joins (header pause, encounter entry) need a line at or after
-	// the one they continue: an earlier clock (concatenated logs, a clock
-	// set back) is never within the gap. Held lines are not bounded below:
-	// a client writes lines it buffered before a /reload after the header,
-	// with their earlier clock.
+	// Every join (a zone return, a header pause, an encounter entry) needs a
+	// line at or after the one it continues: an earlier clock (concatenated
+	// logs, a clock set back) is never within the gap. Held lines are not
+	// bounded below: a client writes lines it buffered before a /reload
+	// after the header, with their earlier clock.
 	withinGap := func(from, at int64) bool { return at >= from && at-from < p.ReentryGapMs }
 	var step func(e model.Event, death int) error
 	splitAtHeader := func() error {
@@ -306,7 +306,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			if !enabled && knownZone && outdoor {
 				return nil // repeated outside zones do not restart the re-entry clock
 			}
-			if pendingExit && next == instance && e.TimeMs-exitMs < p.ReentryGapMs {
+			if pendingExit && next == instance && withinGap(exitMs, e.TimeMs) {
 				pendingExit, enabled = false, true
 				r.LastOffset, r.LastLen = e.Offset, e.Len // the run goes on
 				return nil
