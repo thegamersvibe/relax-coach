@@ -68,7 +68,8 @@ func TestSeedBalnazzarBossUnits(t *testing.T) {
 // Seeded raid instances, each seen in a real log: Hyjal Summit (2981,
 // difficulty 242, 20-player boss encounters) and The Barrow Deeps (3052,
 // difficulty 243, up to seven group members in one pull, above
-// raid_group_size_above). Listed raids are raids at any group size.
+// raid_group_size_above). Listed raids are raids above raid_group_size_above
+// and at group 0 (no size evidence); a smaller group reads as unlisted.
 func TestSeedRaidInstances(t *testing.T) {
 	t.Parallel()
 	c := load(t, seedDir)
@@ -89,10 +90,14 @@ func TestSeedRaidInstances(t *testing.T) {
 		if want.Kind != "raid" {
 			continue
 		}
-		for _, group := range []int64{0, 5, 20} {
+		for _, group := range []int64{0, 6, 20} {
 			if kind, listed := c.InstanceKind(want.ID, group); kind != model.RunRaid || !listed {
 				t.Fatalf("instance %d group %d: kind=%v listed=%v", want.ID, group, kind, listed)
 			}
+		}
+		// A group of five or fewer reads as the unlisted map would.
+		if kind, listed := c.InstanceKind(want.ID, 5); kind != model.RunUnknown || listed {
+			t.Fatalf("instance %d group 5: kind=%v listed=%v", want.ID, kind, listed)
 		}
 	}
 	if len(c.Instances.Instances) != 3 {
