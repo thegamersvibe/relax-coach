@@ -141,6 +141,8 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	enabled, knownZone, inferred := true, false, false
 	pendingExit, headerPending := false, false // headerPending: see the header pause below
 	var exitMs, lastMs, lastCombat, encounterEndMs int64
+	// exitMap is the map id the pending zone exit named (0 for a legacy exit).
+	var exitMap int64
 	// latestMs is the latest clock among the run's fight lines, its player
 	// deaths and its zone return (lastMs is the last line read, which can
 	// be earlier). A run that ends without a zone exit (EOF, a header or a
@@ -350,7 +352,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			// as its own instance, as before.
 			leaving := next == 0 || outdoor && instance != 0 && !(knownZone && difficulty == 0)
 			if enabled && instance != 0 && leaving && initialized {
-				pendingExit, exitMs = true, e.TimeMs
+				pendingExit, exitMs, exitMap = true, e.TimeMs, next
 				r.LastOffset, r.LastLen = e.Offset, e.Len
 				finish() // re-entry joins runs, never fights across an exit
 			} else {
@@ -365,13 +367,17 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		// Some logs write no zone line back into an instance: outside, a
 		// boss pull naming an instance (one with a difficulty) enters it.
 		// The instance just left, within ReentryGapMs, continues its run as
-		// a zone return would. Any other instance's pull opens a new run
-		// only when instances.json lists it: an outdoor boss can name a map
-		// id with a difficulty, and no zone line need show that map first.
+		// a zone return would, unless the exit named the run's own id as the
+		// open world (difficulty 0): then the run was outdoors (a world boss
+		// inferred it) and a pull there is no return. (A header's pause is
+		// never pending here: any pull ends it first.) Any other instance's
+		// pull opens a new run only when instances.json lists it: an outdoor
+		// boss can name a map id with a difficulty, and no zone line need
+		// show that map first.
 		// Lines before the pull stay outside.
 		if !enabled && e.Kind == model.EncounterStart && e.Enc != nil && e.Enc.InstanceID.Present && e.Enc.InstanceID.V != 0 && e.Enc.Difficulty != 0 {
 			_, listed := p.InstanceKind(e.Enc.InstanceID.V, e.Enc.GroupSize)
-			if pendingExit && e.Enc.InstanceID.V == instance && withinGap(exitMs, e.TimeMs) {
+			if pendingExit && e.Enc.InstanceID.V == instance && exitMap != instance && withinGap(exitMs, e.TimeMs) {
 				pendingExit, enabled = false, true
 			} else if listed {
 				flush(e.TimeMs, false)

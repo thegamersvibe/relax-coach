@@ -27,7 +27,8 @@ its first use; `formatVersion` stays 1. They change neither admission nor scores
   header. A changed log format never continues a run, since a run has one format. Some logs write
   no zone line back into an instance: outside, a boss pull (`ENCOUNTER_START` with an instance id
   and a difficulty) naming the instance just left, within the gap, continues the run as a zone
-  return would. A boss pull alone opens a new run only for an instance listed in
+  return would, unless the exit line named that id as the open world (difficulty 0): then the run
+  was a world boss's outdoor pull, and the next world boss there is no return. A boss pull alone opens a new run only for an instance listed in
   `instances.json`; a new raid must be added there. Such pulls naming an unlisted instance are
   counted file-wide on the app's raid page (Problems: boss pulls outside any run naming an
   instance not in instances.json). Outside lines
