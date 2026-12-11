@@ -77,8 +77,12 @@ function displayUpload(s) {
   $('raid-upload-queue').textContent = uploadOnly ? 'Process on this PC' : 'Queue saved raid night and log';
   $('raid-upload-link-status').textContent = s.LinkMessage || '';
   if (!uploadSaving) $('raid-upload-status').textContent = s.Message || (s.Linked ? 'Linked.' : 'Not linked. No uploads.');
-  const packStatus = $('raid-pack-status');
-  if (packStatus) { packStatus.textContent = s.PackMessage || ''; packStatus.hidden = !s.PackMessage; }
+  // Settings shows the queue notice too: the Raids page is absent for an
+  // account without a local Raids view.
+  for (const id of ['raid-pack-status','raid-upload-pack-status']) {
+    const packStatus = $(id);
+    if (packStatus) { packStatus.textContent = s.PackMessage || ''; packStatus.hidden = !s.PackMessage; }
+  }
   if (s.Linked && !uploadNoticeAsked) {
     uploadNoticeAsked = true;
     rc.guildUploadNotice().then(note=>{
