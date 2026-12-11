@@ -49,3 +49,37 @@ func TestTerminalClockSpikedBurstThenEndingKeepsRunEnd(t *testing.T) {
 		}
 	}
 }
+
+// The line that ends a run (another instance's zone line, a zone exit)
+// stamped more than PullGapMs before the run's latest counted clock means
+// the clock came back: the run ends at it (never before its start). One
+// stamped exactly PullGapMs before it keeps the run's latest clock. Trash
+// at 20 s and 25 s, then the ending line PullGapMs (or one more ms) before
+// 25 s.
+func TestRunEndingComesBackPastPullGap(t *testing.T) {
+	const gap = int64(10000) // params().PullGapMs
+	hit := func(ms int64) model.Event { return modeltest.At(ms).Src(alia).Dst(giant).Damage(100, -1).Build() }
+	for _, ending := range []struct {
+		name string
+		at   func(int64) model.Event
+	}{
+		{"other-instance", func(ms int64) model.Event { return outdoorZone(ms, 42, 2) }},
+		{"zone-exit", func(ms int64) model.Event { return outdoorZone(ms, 0, 0) }},
+	} {
+		for _, tc := range []struct {
+			name string
+			back int64
+			end  int64
+		}{
+			{"at-pull-gap", 25000 - gap, 25000},
+			{"past-pull-gap", 25000 - gap - 1, 20000},
+		} {
+			t.Run(ending.name+"/"+tc.name, func(t *testing.T) {
+				r := build(t, []model.Event{raidZone(1), hit(20000), hit(25000), ending.at(tc.back)}, params())
+				if len(r.Runs) == 0 || r.Runs[0].EndMs != tc.end {
+					t.Fatalf("runs=%d ends=%v want the raid run first ending %d (the ending line is at %d)", len(r.Runs), runEnds(r), tc.end, tc.back)
+				}
+			})
+		}
+	}
+}
