@@ -567,7 +567,11 @@ provisional. No profile contains a spell ID, item name or talent table.
 Candidate encounters contain the study's 22 named encounters and only identified
 ability-name leads. Unassigned Crystal Giant mechanics were not assigned to
 Amethrax from resemblance. The enabled registry holds encounter 478 (Balnazzar)
-with sourced NPC selectors and no enabled mechanics. Enabling a
+with sourced NPC selectors and no enabled mechanics, and two Hyjal Summit
+encounters from one real log (encounters-enabled 1.2.0): Bandalar 3337 with
+Wild Slash (avoidable for dps and healers), and Gharalis 3345 with both boss
+units (the Vehicle- boss 250075 and Kathris 254472) plus the Rotting Spit acid
+pool and Boiling Water (avoidable for every role). Enabling a
 mechanic requires affected-player and valid-response descriptions plus
 `EvidenceSource SpellSource` with kind `real_log`; datamining alone is refused.
 Unknown-ability reports belong to the event consumers, not the loader.

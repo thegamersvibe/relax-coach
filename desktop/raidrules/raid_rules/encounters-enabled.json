@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "version": "1.1.0",
-  "source": "DESIGN REQ-ENC-01/02; PHASE1-BRIEF R4. No validated raid mechanics yet. Default counts encounter boss units only; multi-boss overrides require sourced creature selectors.",
+  "version": "1.2.0",
+  "source": "DESIGN REQ-ENC-01/02; PHASE1-BRIEF R4. Default counts encounter boss units only; multi-boss overrides require sourced creature selectors. Mechanics are entered only for spells a real Forever log shows hitting players and whose Forever spell data shows they can be avoided; everything else stays out.",
   "default_target_rule": "boss_only",
   "encounters": [
     {
@@ -21,6 +21,93 @@
         }
       ],
       "mechanics": []
+    },
+    {
+      "id": 3337,
+      "name": "Bandalar, Summit Guardian",
+      "source": "Hyjal Summit (instance 2981). One real log, 4 pulls: the max-health rule picks the boss, so no boss-unit override. Only Wild Slash is entered: Heaven's Wrath always hits its marked player (only the splash on others can be avoided, which a per-spell rule cannot express), Thorns Aura reflects melee, and Entangling Roots does no damage.",
+      "boss_units": [],
+      "mechanics": [
+        {
+          "id": "hyjal-bandalar-wild-slash",
+          "spell": {
+            "name": "Wild Slash",
+            "id": 1250494,
+            "source": {
+              "kind": "forever_source",
+              "note": "Forever spell data, spell 1250494, read 11 Dec"
+            }
+          },
+          "avoidable": true,
+          "roles": [
+            "dps",
+            "healer"
+          ],
+          "affected_players": "non-tanks standing in the boss's frontal cone when the short cast ends (the log shows 24 hits on dps and 14 on tanks)",
+          "valid_response": "stay out of the front of the boss; only the tank stands there",
+          "evidence_source": {
+            "kind": "real_log",
+            "note": "Hyjal night 10-11 Dec (private log, not in repo)"
+          }
+        }
+      ]
+    },
+    {
+      "id": 3345,
+      "name": "Gharalis the Abyssal",
+      "source": "Hyjal Summit (instance 2981). One real log, 5 pulls: the boss is a Vehicle- unit (npc 250075) that took about 4.08M of the players' damage, beside Kathris (npc 254472, about 0.76M); the max-health rule picked only Kathris, so both are named. Rotting Spit's impact (1263733), Boiling Scream, Reeking Miasma, Piercing Wail and Vicious Bite are not entered: raid-wide, tank-only or not shown to be avoidable.",
+      "boss_units": [
+        {
+          "id": 250075,
+          "name": "Gharalis the Abyssal",
+          "source": "real log 10-11 Dec: Vehicle- unit, about 4.08M of the players' damage over 5 pulls"
+        },
+        {
+          "id": 254472,
+          "name": "Kathris",
+          "source": "real log 10-11 Dec: Creature- unit, about 0.76M of the players' damage; the max-health rule picked only this one"
+        }
+      ],
+      "mechanics": [
+        {
+          "id": "hyjal-gharalis-rotting-spit-pool",
+          "spell": {
+            "name": "Rotting Spit",
+            "id": 1263738,
+            "source": {
+              "kind": "forever_source",
+              "note": "Forever spell data, spell 1263738, read 11 Dec"
+            }
+          },
+          "avoidable": true,
+          "roles": [],
+          "affected_players": "anyone standing in the acid left on the ground (62 applications in the log, median stay 0.9 s, longest 4.4 s)",
+          "valid_response": "step out of the acid at once",
+          "evidence_source": {
+            "kind": "real_log",
+            "note": "Hyjal night 10-11 Dec (private log, not in repo)"
+          }
+        },
+        {
+          "id": "hyjal-gharalis-boiling-water",
+          "spell": {
+            "name": "Boiling Water",
+            "id": 1328846,
+            "source": {
+              "kind": "forever_source",
+              "note": "Forever spell data, spell 1328846, read 11 Dec"
+            }
+          },
+          "avoidable": true,
+          "roles": [],
+          "affected_players": "anyone still inside the water when it boils; the log shows the player as the damage source (20 deaths)",
+          "valid_response": "leave the water before it boils",
+          "evidence_source": {
+            "kind": "real_log",
+            "note": "Hyjal night 10-11 Dec (private log, not in repo)"
+          }
+        }
+      ]
     }
   ]
 }

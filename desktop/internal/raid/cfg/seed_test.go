@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
@@ -62,6 +63,47 @@ func TestSeedBalnazzarBossUnits(t *testing.T) {
 	}
 	if _, ok := c.Encounter(479); ok {
 		t.Error("no other encounter is seeded")
+	}
+}
+
+// Seeded Hyjal Summit rules (one real log, 10-11 Dec): Gharalis 3345 names its
+// Vehicle- boss (250075) and Kathris (254472); three mechanics are avoidable,
+// Wild Slash for non-tanks only, the other two for every role. Nothing else
+// on 3337 or 3345 is entered, and Old Gloomlurker 3338 has no entry.
+func TestSeedHyjalRules(t *testing.T) {
+	t.Parallel()
+	c := load(t, seedDir)
+	type mech struct {
+		id    string
+		spell int64
+		roles string
+	}
+	for _, want := range []struct {
+		id    int64
+		units []int64
+		mechs []mech
+	}{
+		{3337, nil, []mech{{"hyjal-bandalar-wild-slash", 1250494, "dps,healer"}}},
+		{3345, []int64{250075, 254472}, []mech{{"hyjal-gharalis-rotting-spit-pool", 1263738, ""}, {"hyjal-gharalis-boiling-water", 1328846, ""}}},
+	} {
+		e, ok := c.Encounter(want.id)
+		if !ok || len(e.BossUnits) != len(want.units) || len(e.Mechanics) != len(want.mechs) {
+			t.Fatalf("encounter %d: %+v %v", want.id, e, ok)
+		}
+		for i, u := range want.units {
+			if e.BossUnits[i].ID != u {
+				t.Errorf("encounter %d boss unit %d: %+v", want.id, i, e.BossUnits[i])
+			}
+		}
+		for i, m := range want.mechs {
+			got := e.Mechanics[i]
+			if got.ID != m.id || got.Spell.ID != m.spell || !got.Avoidable || strings.Join(got.Roles, ",") != m.roles || got.Spell.Source == nil || got.Spell.Source.Kind != "forever_source" || got.EvidenceSource.Kind != "real_log" {
+				t.Errorf("encounter %d mechanic %d: %+v", want.id, i, got)
+			}
+		}
+	}
+	if _, ok := c.Encounter(3338); ok {
+		t.Error("Old Gloomlurker 3338 has no confirmed avoidable mechanic and no entry")
 	}
 }
 
