@@ -69,8 +69,14 @@ func summarize(r Result, deathAt ...int64) []runSummary {
 // never changes the first session's run: the same runs, fights and deaths
 // as each session read alone. Review repro (r5): a session stamped a day
 // earlier ended the first run at its header and counted the first run's
-// death outside; one stamped minutes later in the same instance was joined
-// to the first run as a /reload.
+// death outside.
+//
+// One shape is a /reload by the rules, whoever logs: the first session
+// ends inside the instance (no exit) and the second's header comes within
+// ReentryGapMs after its last line, then a zone line back into the same
+// instance (a relog to another character in the raid writes exactly that).
+// It joins the first run, as TestHeaderInsideInstanceRejoins pins; nothing
+// is lost (one run with both bosses and both deaths).
 func TestAppendedSessionKeepsEarlierRun(t *testing.T) {
 	first, second := loggerPlayer("Dara-Stone-PvP-EU"), loggerPlayer("Evan-Oak-PvP-EU")
 	for _, exitA := range []bool{false, true} {
@@ -79,6 +85,15 @@ func TestAppendedSessionKeepsEarlierRun(t *testing.T) {
 				a := session(0, 7, first, exitA)
 				b := session(shift.Milliseconds(), 8, second, true)
 				aDeath, bDeath := sessionDeath(a), sessionDeath(b)
+				if reload := shift.Milliseconds() - a[len(a)-1].TimeMs; !exitA && reload >= 0 && reload < params().ReentryGapMs {
+					for _, mode := range deathModes {
+						r := deathResult(t, append(slices.Clone(a), b...), mode)
+						if len(r.Runs) != 1 || len(r.Runs[0].Fights) < 2 || r.PlayerDeathsOutsideRuns != 0 || r.Runs[0].EndMs < bDeath {
+							t.Fatalf("%s: runs=%d deaths outside=%d want the /reload reading: one run with both bosses and deaths", mode, len(r.Runs), r.PlayerDeathsOutsideRuns)
+						}
+					}
+					return
+				}
 				for _, mode := range deathModes {
 					alone := append(summarize(deathResult(t, a, mode), aDeath), summarize(deathResult(t, b, mode), bDeath)...)
 					deaths := deathResult(t, a, mode).PlayerDeathsOutsideRuns + deathResult(t, b, mode).PlayerDeathsOutsideRuns
