@@ -418,13 +418,15 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			switch {
 			case roster[ids[0]] || roster[ids[1]] || roster[ids[2]]: // the same raid
 				err = confirm(true)
-			case zone && !again && !(e.Zone.InstanceID == 0 || e.Zone.Difficulty == 0) ||
+			case zone && !again && e.Zone.InstanceID != 0 && e.Zone.Difficulty != 0 ||
 				e.Kind == model.Header && !sameLogFormat(header, e.Raw) ||
-				e.TimeMs-exitMs >= p.ReentryGapMs || stranger && e.TimeMs-strangerMs > p.PullGapMs:
-				// Another instance, a changed format, the re-entry gap
-				// running out or only strangers fighting: another session.
-				// An idle header or a trip outside and back keeps waiting
-				// (TestAIdleBoundariesKeepEarlierTrashDeath).
+				stranger && e.TimeMs-strangerMs > p.PullGapMs:
+				// Another instance, a changed format or only strangers
+				// fighting: another session. An idle header or a trip to
+				// the open world keeps waiting; once confirmed, the held
+				// lines replay under the usual header and re-entry rules
+				// (TestAIdleBoundariesKeepEarlierTrashDeath,
+				// TestReloadChangedFormatHeaderSplits).
 				err = confirm(false)
 			default:
 				// Only combat starts the stranger window; a sighting

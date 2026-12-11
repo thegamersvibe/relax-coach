@@ -1693,8 +1693,8 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "err = confirm(false) // nothing confirmed it: another session",
-    "new": "err = confirm(true) // nothing confirmed it: another session",
+    "old": "\t\t\t\terr = confirm(false)\n",
+    "new": "\t\t\t\terr = confirm(true)\n",
     "killed_by": "TestReloadWithOtherRosterSplits"
   },
   {
@@ -1747,8 +1747,8 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "\t\t\t\tids[i] = petOwners[id]\n",
-    "new": "",
+    "old": "\t\t\tid = petOwners[id]\n",
+    "new": "\t\t\tid = \"\"\n",
     "killed_by": "TestReloadConfirmedByRunPlayersPet"
   },
   {
@@ -1759,27 +1759,45 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "if !stranger && ids != [3]string{} {",
+    "old": "if !stranger && combat(e) && ids != [3]string{} {",
     "new": "if false {",
     "killed_by": "TestReloadNewMemberThenRosterPet"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "if !stranger && ids != [3]string{} {",
-    "new": "if !stranger && combat(e) && (player(e.Src.ID) || player(e.Dst.ID)) {",
+    "old": "if !stranger && combat(e) && ids != [3]string{} {",
+    "new": "if !stranger && ids != [3]string{} {",
     "killed_by": "TestReloadNewMemberThenRosterPet"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "case zone && !again || e.Kind == model.Header || stranger && e.TimeMs-strangerMs > p.PullGapMs:",
-    "new": "case (zone && !again || e.Kind == model.Header) && stranger || stranger && e.TimeMs-strangerMs > p.PullGapMs:",
+    "old": "\t\t\tcase zone && !again && e.Zone.InstanceID != 0 && e.Zone.Difficulty != 0 ||\n",
+    "new": "\t\t\tcase zone && !again ||\n",
+    "killed_by": "TestReloadRepeatedSameInstanceZoneLineKeepsWaiting"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\tcase zone && !again && e.Zone.InstanceID != 0 && e.Zone.Difficulty != 0 ||\n",
+    "new": "\t\t\tcase zone && e.Zone.InstanceID != 0 && e.Zone.Difficulty != 0 ||\n",
+    "killed_by": "TestReloadRepeatedSameInstanceZoneLineKeepsWaiting"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\tcase zone && !again && e.Zone.InstanceID != 0 && e.Zone.Difficulty != 0 ||\n",
+    "new": "\t\t\tcase zone && !again && e.Zone.InstanceID != 0 ||\n",
+    "killed_by": "TestReloadRepeatedSameInstanceZoneLineKeepsWaiting"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\t\te.Kind == model.Header && !sameLogFormat(header, e.Raw) ||\n",
+    "new": "\t\t\t\te.Kind == model.Header ||\n",
     "killed_by": "TestReloadIdleDoubleReloadJoinsOnRoster"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "case zone && !again || e.Kind == model.Header || stranger && e.TimeMs-strangerMs > p.PullGapMs:",
-    "new": "case zone && (!again || true) || e.Kind == model.Header || stranger && e.TimeMs-strangerMs > p.PullGapMs:",
-    "killed_by": "TestReloadRepeatedSameInstanceZoneLineKeepsWaiting"
+    "old": "\t\t\t\te.Kind == model.Header && !sameLogFormat(header, e.Raw) ||\n",
+    "new": "\t\t\t\tfalse ||\n",
+    "killed_by": "TestReloadChangedFormatHeaderSplits"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
@@ -1795,21 +1813,27 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "\t\t\t\tdelete(petOwners, e.InfoUnit)\n",
+    "old": "\t\t\tpetOwners[e.InfoUnit] = e.InfoOwnerID\n",
     "new": "",
     "killed_by": "TestReloadPetOwnerClearedByNonPlayerOwner"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "\t\t\tif player(e.InfoOwnerID) {\n\t\t\t\tpetOwners[e.InfoUnit] = e.InfoOwnerID\n",
-    "new": "\t\t\tif e.InfoOwnerID != \"\" {\n\t\t\t\tpetOwners[e.InfoUnit] = e.InfoOwnerID\n",
-    "killed_by": "TestReloadWithPetOnlyStrangerSplits"
+    "old": "\t\tif e.InfoUnit != \"\" && !player(e.InfoUnit) {\n\t\t\t// The owner",
+    "new": "\t\tif e.InfoUnit != \"\" && !player(e.InfoUnit) && player(e.InfoOwnerID) {\n\t\t\t// The owner",
+    "killed_by": "TestReloadPetOwnerClearedByNonPlayerOwner"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "if e.InfoUnit != \"\" && !player(e.InfoUnit) {\n\t\t\tif player(e.InfoOwnerID) {",
-    "new": "if e.InfoUnit != \"\" && !player(e.InfoUnit) {\n\t\t\tif true {",
-    "killed_by": "TestReloadWithPetOnlyStrangerSplits"
+    "old": "\t\t\tpetOwners[e.Dst.ID] = e.Src.ID\n",
+    "new": "",
+    "killed_by": "TestReloadSummonedPetConfirms"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if e.Kind == model.Summon && e.Dst.ID != \"\" && !player(e.Dst.ID) {",
+    "new": "if false {",
+    "killed_by": "TestReloadSummonedPetConfirms"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
@@ -1900,5 +1924,29 @@
     "old": "trustedMs, chainMs, unvouchedMs = e.TimeMs, e.TimeMs, 0",
     "new": "trustedMs, chainMs, unvouchedMs = 0, 0, 0",
     "killed_by": "TestMidStampedEndingKeepsCorroboratedClock"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\tpetOwners = map[string]string{}\n",
+    "new": "",
+    "killed_by": "TestReloadOwnerEndsWithItsRun"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\tcase e.TimeMs < corroborated-p.PullGapMs:\n",
+    "new": "\t\tcase e.TimeMs < corroborated-p.PullGapMs-1:\n",
+    "killed_by": "TestOffChainStartBoundaries"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\tcase e.TimeMs < corroborated-p.PullGapMs:\n",
+    "new": "\t\tcase false:\n",
+    "killed_by": "TestOffChainStartBoundaries"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\tfor seen := map[string]bool{}; id != \"\" && !player(id) && !seen[id]; {",
+    "new": "\t\tfor seen := map[string]bool{}; id != \"\" && !player(id) && !seen[id] && false; {",
+    "killed_by": "TestReloadConfirmedByRunPlayersPet"
   }
 ]
