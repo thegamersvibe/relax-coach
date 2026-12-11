@@ -26,8 +26,13 @@ its first use; `formatVersion` stays 1. They change neither admission nor scores
   (source, target or combatant info; a relog to an alt keeps the others) confirms it, and when the
   first `pull_gap_ms` of player fight lines names only other players (another session appended to
   the log) the run ends at the header after all and those lines start a new run
-  (`TestReloadWithOtherRosterSplits`, `TestReloadWithSharedRosterJoins`). Lines naming no player
-  either way leave the run continued. A pet names the player its advanced block last named as its
+  (`TestReloadWithOtherRosterSplits`, `TestReloadWithSharedRosterJoins`). A line naming a run
+  player is checked first, so the stranger window is not a deadline: it ends the wait only at a
+  later line naming no run player (a run player's line just past the window, with nothing
+  between, still joins). When nothing confirms the run by the
+  next zone line into another instance or outside, the next header, the end of the log or
+  `pull_gap_ms` after the first stranger line, the run ends at the header (an idle double
+  `/reload` with no player line between splits there, `TestReloadWithNoPlayerLinesSplits`). A pet names the player its advanced block last named as its
   owner; a later block for the same unit naming a non-player owner (the zero GUID or a creature)
   clears that, so the pet then names nobody (`TestReloadPetOwnerClearedByNonPlayerOwner`). A
   repeated zone line back into the same instance (an idle `/reload` writes it twice) names nobody
