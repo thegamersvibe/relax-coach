@@ -58,6 +58,13 @@ func TestSeedBalnazzarBossUnits(t *testing.T) {
 	if !ok || e.Name != "Balnazzar" || len(e.BossUnits) != 2 || e.BossUnits[0].ID != 10812 || e.BossUnits[1].ID != 10813 {
 		t.Fatalf("encounter 478: %+v %v", e, ok)
 	}
+	// A localized client logs other names: the selectors carry no name, so
+	// the NPC id alone picks the boss unit (the English label is in source).
+	for i, u := range e.BossUnits {
+		if u.Name != "" {
+			t.Errorf("encounter 478 boss unit %d carries a name: %+v", i, u)
+		}
+	}
 	if got := c.OutputTargets(478); got.Mode != "boss_only" {
 		t.Errorf("output stays boss-only: %+v", got)
 	}
@@ -66,8 +73,9 @@ func TestSeedBalnazzarBossUnits(t *testing.T) {
 	}
 }
 
-// Seeded Hyjal Summit rules (one real log, 10-11 Dec): Gharalis 3345 names its
-// Vehicle- boss (250075) and Kathris (254472); three mechanics are avoidable,
+// Seeded Hyjal Summit rules (one real log, 10-11 Dec): Gharalis 3345 lists its
+// Vehicle- boss (250075) and Kathris (254472) by NPC id, with no name (a
+// localized client logs other names); three mechanics are avoidable,
 // Wild Slash for non-tanks only, the other two for every role. Nothing else
 // on 3337 or 3345 is entered, and Old Gloomlurker 3338 has no entry.
 func TestSeedHyjalRules(t *testing.T) {
@@ -91,8 +99,8 @@ func TestSeedHyjalRules(t *testing.T) {
 			t.Fatalf("encounter %d: %+v %v", want.id, e, ok)
 		}
 		for i, u := range want.units {
-			if e.BossUnits[i].ID != u {
-				t.Errorf("encounter %d boss unit %d: %+v", want.id, i, e.BossUnits[i])
+			if e.BossUnits[i].ID != u || e.BossUnits[i].Name != "" {
+				t.Errorf("encounter %d boss unit %d: %+v, want id %d and no name", want.id, i, e.BossUnits[i], u)
 			}
 		}
 		for i, m := range want.mechs {

@@ -11,13 +11,11 @@
       "boss_units": [
         {
           "id": 10812,
-          "name": "Grand Crusader Dathrohan",
-          "source": "both real logs of the 19 November Stratholme run"
+          "source": "English label Grand Crusader Dathrohan; both real logs of the 19 November Stratholme run"
         },
         {
           "id": 10813,
-          "name": "Balnazzar",
-          "source": "Classic data; not seen in the Forever logs, harmless if it never appears"
+          "source": "English label Balnazzar; Classic data; not seen in the Forever logs, harmless if it never appears"
         }
       ],
       "mechanics": []
@@ -59,13 +57,11 @@
       "boss_units": [
         {
           "id": 250075,
-          "name": "Gharalis the Abyssal",
-          "source": "real log 10-11 Dec: Vehicle- unit, about 4.08M of the players' damage over 5 pulls"
+          "source": "English label Gharalis the Abyssal; real log 10-11 Dec: Vehicle- unit, about 4.08M of the players' damage over 5 pulls"
         },
         {
           "id": 254472,
-          "name": "Kathris",
-          "source": "real log 10-11 Dec: Creature- unit, about 0.76M of the players' damage; the max-health rule picked only this one"
+          "source": "English label Kathris; real log 10-11 Dec: Creature- unit, about 0.76M of the players' damage; the max-health rule picked only this one"
         }
       ],
       "mechanics": [

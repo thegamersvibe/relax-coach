@@ -394,6 +394,10 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   creature type, never a per-pull GUID. A selector requires `id > 0`;
   `Name` is an optional display/comment label, never matched. Use
   `selector.Matches(npcID)` for ID-only matching, including localized logs.
+  The fight engine's boss-unit match still compares a set `Name` with the
+  logged display name, which a client in another language changes, so the
+  enabled `boss_units` leave `name` out and keep the English label in
+  `source`.
   Repeating an NPC id within an encounter's boss selectors is refused.
 - Output policy is separate: `c.OutputTargets(encounterID) TargetRule` defaults
   to `boss_only`; `boss_and_units` adds explicitly listed units. Do not count
