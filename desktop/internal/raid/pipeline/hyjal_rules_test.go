@@ -129,7 +129,7 @@ func hyjalLog(t *testing.T) []byte {
 	return b.Bytes()
 }
 
-// R1: Gharalis 3345 names both units, so the fight's boss units hold the
+// R1: Gharalis 3345 lists both units, so the fight's boss units hold the
 // Vehicle- boss and Kathris, and damage to the Vehicle counts as boss damage.
 // R2: a death whose killing blow is Boiling Water is the player's own avoidable
 // death; Wild Slash is avoidable for a dps and never for a tank.
@@ -294,7 +294,7 @@ func hyjalGharalisTanksLog(t *testing.T, vehicle, kathris int64) []byte {
 	return b.Bytes()
 }
 
-// R1 side effect: with both units named, a Gharalis tank's 20% share is
+// R1 side effect: with both units listed, a Gharalis tank's 20% share is
 // measured over the Vehicle's plus Kathris's melee. The real night's Kathris
 // tank kept 32.9% to 51.1% of that total (Kathris took 15.8% to 32.1% of the
 // boss melee, and its tank also took Vehicle swings), so both stay tank.

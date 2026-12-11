@@ -53,7 +53,7 @@
     {
       "id": 3345,
       "name": "Gharalis the Abyssal",
-      "source": "Hyjal Summit (instance 2981). One real log, 5 pulls: the boss is a Vehicle- unit (npc 250075) that took about 4.08M of the players' damage, beside Kathris (npc 254472, about 0.76M); the max-health rule picked only Kathris, so both are named. Rotting Spit's impact (1263733), Boiling Scream, Reeking Miasma, Piercing Wail and Vicious Bite are not entered: raid-wide, tank-only or not shown to be avoidable.",
+      "source": "Hyjal Summit (instance 2981). One real log, 5 pulls: the boss is a Vehicle- unit (npc 250075) that took about 4.08M of the players' damage, beside Kathris (npc 254472, about 0.76M); the max-health rule picked only Kathris, so both are listed by NPC id. Rotting Spit's impact (1263733), Boiling Scream, Reeking Miasma, Piercing Wail and Vicious Bite are not entered: raid-wide, tank-only or not shown to be avoidable.",
       "boss_units": [
         {
           "id": 250075,

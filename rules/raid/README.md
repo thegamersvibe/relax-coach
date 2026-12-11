@@ -589,7 +589,7 @@ with sourced NPC selectors and no enabled mechanics, and two Hyjal Summit
 encounters from one real log (encounters-enabled 1.2.0): Bandalar 3337 with
 Wild Slash (avoidable for dps and healers), and Gharalis 3345 with both boss
 units (the Vehicle- boss 250075 and Kathris 254472) plus the Rotting Spit acid
-pool and Boiling Water (avoidable for every role). With both units named, a
+pool and Boiling Water (avoidable for every role). With both units listed, a
 Gharalis tank's 20% melee share is measured over both units' melee, so a
 Kathris tank below 20% of the combined melee reads as dps. Enabling a
 mechanic requires affected-player and valid-response descriptions plus
