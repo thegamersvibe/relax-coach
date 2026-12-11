@@ -1279,20 +1279,20 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "if pendingExit && e.Enc.InstanceID.V == instance && withinGap(exitMs, e.TimeMs)",
-    "new": "if pendingExit && e.Enc.InstanceID.V == instance && e.TimeMs >= exitMs && e.TimeMs-exitMs <= p.ReentryGapMs",
+    "old": "if pendingExit && e.Enc.InstanceID.V == instance && exitMap != instance && withinGap(exitMs, e.TimeMs)",
+    "new": "if pendingExit && e.Enc.InstanceID.V == instance && exitMap != instance && e.TimeMs >= exitMs && e.TimeMs-exitMs <= p.ReentryGapMs",
     "killed_by": "TestEncounterReentersSameInstance"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "if pendingExit && e.Enc.InstanceID.V == instance && withinGap(exitMs, e.TimeMs)",
-    "new": "if pendingExit && withinGap(exitMs, e.TimeMs)",
+    "old": "if pendingExit && e.Enc.InstanceID.V == instance && exitMap != instance && withinGap(exitMs, e.TimeMs)",
+    "new": "if pendingExit && exitMap != instance && withinGap(exitMs, e.TimeMs)",
     "killed_by": "TestEncounterEntersOtherInstanceAfterOutdoorExit"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "if pendingExit && e.Enc.InstanceID.V == instance && withinGap(exitMs, e.TimeMs)",
-    "new": "if false && e.Enc.InstanceID.V == instance && withinGap(exitMs, e.TimeMs)",
+    "old": "if pendingExit && e.Enc.InstanceID.V == instance && exitMap != instance && withinGap(exitMs, e.TimeMs)",
+    "new": "if false && e.Enc.InstanceID.V == instance && exitMap != instance && withinGap(exitMs, e.TimeMs)",
     "killed_by": "TestEncounterReentersSameInstance"
   },
   {
@@ -1351,8 +1351,8 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "e.Enc.InstanceID.V == instance && withinGap(exitMs, e.TimeMs) {",
-    "new": "e.Enc.InstanceID.V == instance && e.TimeMs-exitMs < p.ReentryGapMs {",
+    "old": "exitMap != instance && withinGap(exitMs, e.TimeMs) {",
+    "new": "exitMap != instance && e.TimeMs-exitMs < p.ReentryGapMs {",
     "killed_by": "TestEarlierClockNeverContinuesRun"
   },
   {
@@ -1498,5 +1498,29 @@
     "old": "_, listed := p.InstanceKind(e.Enc.InstanceID.V, e.Enc.GroupSize)\n",
     "new": "_, listed := p.InstanceKind(e.Enc.InstanceID.V, e.Enc.GroupSize)\n\t\t\tresult.UnlistedInstancePulls++\n",
     "killed_by": "TestUnlistedInstancePullsCounted"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "e.Enc.InstanceID.V == instance && exitMap != instance && withinGap",
+    "new": "e.Enc.InstanceID.V == instance && (exitMap != instance || true) && withinGap",
+    "killed_by": "TestOutdoorInferredRunNotRejoinedByWorldBoss"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "pendingExit, exitMs, exitMap = true, e.TimeMs, next",
+    "new": "pendingExit, exitMs = true, e.TimeMs",
+    "killed_by": "TestOutdoorInferredRunNotRejoinedByWorldBoss"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "pendingExit, exitMs, exitMap = true, e.TimeMs, next",
+    "new": "pendingExit, exitMs, exitMap = true, e.TimeMs, instance",
+    "killed_by": "TestOutdoorInferredRunNotRejoinedByWorldBoss"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "e.Enc.InstanceID.V == instance && exitMap != instance && withinGap",
+    "new": "e.Enc.InstanceID.V == instance && exitMap == 0 && withinGap",
+    "killed_by": "TestOutdoorInferredRunNotRejoinedByWorldBoss"
   }
 ]
