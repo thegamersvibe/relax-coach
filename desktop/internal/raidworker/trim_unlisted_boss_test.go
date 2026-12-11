@@ -3,6 +3,7 @@ package raidworker
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"testing"
 	"time"
@@ -109,4 +110,36 @@ func TestLaterRaidAfterUnlistedOutdoorBossPublishes(t *testing.T) {
 		t.Fatalf("raid 2 after an unlisted outdoor boss was not published: %+v %v", s, err)
 	}
 	assertNightOutput(t, f, want, []byte(nextSession), []string{f.sources[0].Manifest.RawHash, f.sources[1].Manifest.RawHash})
+}
+
+// The pages carry the file-wide count of boss pulls the listing gate left
+// outside (Field Warden naming unlisted map 1: one pull); the page JSON
+// names the count only when it is not zero, so logs without such a pull
+// keep their page bytes.
+func TestUnlistedOutdoorBossCountedOnPages(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		raw   []byte
+		pulls int64
+	}{
+		{"unlisted_map_1", unlistedBossLog(t, false), 1},
+		{"instance_0", zoneExitLog(t, exitThenOutdoorBossThenSecondRun), 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pages, err := pipeline.ReadPagesSelected(bytes.NewReader(tc.raw), nil, rules(t), pipeline.Options{Engine: Version}, "", -1)
+			if err != nil || len(pages) != 2 {
+				t.Fatalf("pages=%d err=%v", len(pages), err)
+			}
+			for i, p := range pages {
+				j, err := json.Marshal(p)
+				if err != nil {
+					t.Fatal(err)
+				}
+				named := bytes.Contains(j, []byte(`"UnlistedInstancePulls"`))
+				if p.UnlistedInstancePulls != tc.pulls || named != (tc.pulls != 0) {
+					t.Fatalf("page %d: unlisted pulls=%d named in JSON=%v want %d", i, p.UnlistedInstancePulls, named, tc.pulls)
+				}
+			}
+		})
+	}
 }

@@ -91,3 +91,56 @@ func TestEncounterEntryAfterOtherOpenWorldMaps(t *testing.T) {
 		t.Fatalf("runs=%d", len(r.Runs))
 	}
 }
+
+// A log that starts outdoors with no zone line: a world boss naming map 1
+// (difficulty 1) infers a run for "instance" 1. The client's map-1
+// difficulty-0 zone line then exits it and shows map 1 as the open world, so
+// a second world boss naming map 1 within ReentryGapMs is no return: it and
+// the outdoor trash after it stay outside, and the run ends at the exit. A
+// real instance left by the same map line still rejoins by its next pull.
+func TestOutdoorInferredRunNotRejoinedByWorldBoss(t *testing.T) {
+	warden := func(id, start int64) []model.Event {
+		es := fieldWarden(start, 1)
+		es[0].Enc.ID, es[len(es)-1].Enc.ID = id, id
+		return es
+	}
+	for _, tc := range []struct {
+		name     string
+		first    []model.Event
+		second   func(start int64) []model.Event
+		bosses   []int64
+		unlisted int64
+	}{
+		{"world-boss-on-the-exit-map", warden(9, 1000), func(at int64) []model.Event { return warden(10, at) }, []int64{9}, 1},
+		{"instance-left-by-map-1", instanceBoss(7, 1000, 43, 20), func(at int64) []model.Event { return instanceBoss(8, at, 43, 20) }, []int64{7, 8}, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			end1 := tc.first[len(tc.first)-1].TimeMs
+			exit := end1 + 100
+			second := tc.second(end1 + 600000)
+			end2 := second[len(second)-1].TimeMs
+			es := append([]model.Event{}, tc.first...)
+			es = append(es, outdoorZone(exit, 1, 0))
+			es = append(es, second...)
+			es = append(es, hit(end2+60000), hit(end2+60001))
+			res := build(t, es, params())
+			r := only(t, res)
+			var bosses []int64
+			for _, f := range r.Fights {
+				if f.Boss {
+					bosses = append(bosses, f.EncounterID)
+				}
+			}
+			want := len(tc.bosses)
+			if len(bosses) != want || bosses[0] != tc.bosses[0] || bosses[want-1] != tc.bosses[want-1] {
+				t.Fatalf("bosses=%v want %v", bosses, tc.bosses)
+			}
+			if tc.unlisted != 0 && (len(r.Fights) != 1 || r.EndMs != exit) {
+				t.Fatalf("fights=%d end=%d want 1 / %d: the outdoor run took the second pull or its trash", len(r.Fights), r.EndMs, exit)
+			}
+			if res.UnlistedInstancePulls != tc.unlisted {
+				t.Fatalf("unlisted pulls=%d want %d", res.UnlistedInstancePulls, tc.unlisted)
+			}
+		})
+	}
+}

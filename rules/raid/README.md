@@ -371,7 +371,8 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   by the same zone; a same-format header within the gap is such an exit (see
   `docs/raid/NIGHT-FILE.md`). Some logs write no zone line back in: outside,
   a boss pull (ENCOUNTER_START with an instance id and a difficulty) naming
-  the instance just left, within this gap, continues the run. A boss pull
+  the instance just left, within this gap, continues the run, unless the
+  exit line named that id as the open world (difficulty 0). A boss pull
   alone opens a new run only for an instance listed in `instances.json`, so
   an outdoor boss naming an unlisted map id stays outside.
 - `HealerRequiresNotTank bool` = true, `HealerMinHealingDamageRatio float64`

@@ -32,6 +32,7 @@ type Page struct {
 	Comparison                                              *compare.Report
 	ComparisonError                                         string
 	OutsideRuns, MissingPulls                               int64
+	UnlistedInstancePulls                                   int64 `json:",omitempty"` // file-wide diagnostic, see fights.Result
 	ClassAmbiguousPlayers, ClassDisagreements               int
 	TalentRejectedSnapshots                                 int
 	Deaths                                                  []DeathView

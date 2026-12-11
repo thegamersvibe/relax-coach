@@ -38,7 +38,7 @@
 <section class="card" id="raid-problems"><h3>Problems</h3>
 <p>Unmatched prep reports ({{len .Unmatched}}):</p><ul>{{range .Unmatched}}<li>{{template "raid-name" .Name}} · server stamp {{.Stamped}}</li>{{end}}</ul>
 <p>Deaths beyond the run end ({{.Excluded}}): not scored</p>
-<p>File-wide player deaths outside runs ({{.OutsideRuns}}): not scored</p><p>File-wide player deaths in runs without a fight ({{.MissingPulls}}): segmentation diagnostic</p>
+<p>File-wide player deaths outside runs ({{.OutsideRuns}}): not scored</p><p>File-wide player deaths in runs without a fight ({{.MissingPulls}}): segmentation diagnostic</p>{{if .UnlistedInstancePulls}}<p>{{.UnlistedInstancePulls}} boss pull{{if ne .UnlistedInstancePulls 1}}s{{end}} outside any listed instance (possibly a raid not in instances.json).</p>{{end}}
 <details><summary>Parse report</summary><p>Lines read: {{.Parsed.LinesRead}} · Parsed events: {{.Parsed.Parsed}} · Headers: {{.Parsed.HeadersSeen}}</p><ul>{{range $why,$count:=.Parsed.Skipped}}<li>{{$why}}: {{$count}}</li>{{end}}</ul></details>
 <details><summary>Prep diagnostics</summary>{{range .Warnings}}<p>{{.}}</p>{{end}}<ul>{{range $why,$count:=.PrepSkipped}}<li>{{$why}}: {{$count}}</li>{{end}}</ul></details></section>
 {{end}}
