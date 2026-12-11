@@ -74,6 +74,12 @@ or whole-reference fallback is allowed. A summon outside the retained bounds or
 a final trash pull whose partial state changes at EOF can still fail the full
 comparison; this is an explicit fail-closed limitation, not score loss.
 
+A source whose run for the night has an ambiguous clock (the app pipeline
+refuses that run) fails the merge or score job with reason
+`ambiguous_run_clock`. The source is never reported dropped and the night is
+never published from the other loggers without it; like a changed identity,
+the merge retries wait up to a day.
+
 `rawHash` is SHA-256 of the output bytes, `rawBytes` is their length, and
 `nightIds` contains only the published night. Deterministic gzip parts and their
 raw/compressed digests are rebuilt from the same output file. Every issued input
@@ -594,6 +600,7 @@ without `score/night` (S-C.1 not deployed) is a run-level stop (below).
 - `memory_ceiling_exceeded`, `engine_input_budget_exceeded`
 - `budget_exhausted` (a started job ran out of the run budget)
 - `night_identity` (also for the trim checks), `night_too_large`
+- `ambiguous_run_clock` (a source's run for the night has an ambiguous clock)
 - `raw_hash_mismatch`, `part_integrity_failed`, `insufficient_matching_sources`,
   `sources_changed`, `no_sources`, `source_limit`
 - `transfer_incomplete` (S-C `parts_pending`), `upload_conflict`, `night_invalid`
