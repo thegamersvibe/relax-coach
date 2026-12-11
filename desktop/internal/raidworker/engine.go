@@ -22,6 +22,7 @@ import (
 type Analysis struct {
 	spans                              []fightSpan
 	offset, length                     int64 // previous run's end through this run's last consumed line
+	first                              int64 // this run's first fight line (nightRange)
 	NightID, RawHash, Revision         string
 	Bosses, CoverageSum, CoverageCount int64
 	Advanced                           bool
@@ -205,7 +206,7 @@ func analyze(ctx context.Context, raw io.Reader, c cfg.Config, ceiling int64) ([
 		}
 		a := Analysis{RawHash: parsed.Source.SHA256, Advanced: run.Advanced, Bosses: int64(len(v.spans)), spans: v.spans}
 		// The gap belongs to the later run, including its zone-in and prelude.
-		a.offset, a.length = start, end-start
+		a.offset, a.length, a.first = start, end-start, first
 		scores := v.night.Result()
 		if score.Validate(scores) != nil {
 			return nil, ErrProtocol

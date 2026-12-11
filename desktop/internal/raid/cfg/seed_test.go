@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 )
 
 const seedDir = "../../../../rules/raid"
@@ -61,5 +62,40 @@ func TestSeedBalnazzarBossUnits(t *testing.T) {
 	}
 	if _, ok := c.Encounter(479); ok {
 		t.Error("no other encounter is seeded")
+	}
+}
+
+// Seeded raid instances, each seen in a real log: Hyjal Summit (2981,
+// difficulty 242, 20-player boss encounters) and The Barrow Deeps (3052,
+// difficulty 243, up to seven group members in one pull, above
+// raid_group_size_above). Listed raids are raids at any group size.
+func TestSeedRaidInstances(t *testing.T) {
+	t.Parallel()
+	c := load(t, seedDir)
+	for _, want := range []cfg.Instance{
+		{ID: 329, Name: "Stratholme", Kind: "dungeon"},
+		{ID: 2981, Name: "Hyjal Summit", Kind: "raid"},
+		{ID: 3052, Name: "The Barrow Deeps", Kind: "raid"},
+	} {
+		found := false
+		for _, i := range c.Instances.Instances {
+			if i.ID == want.ID {
+				found = i.Name == want.Name && i.Kind == want.Kind && i.Source != ""
+			}
+		}
+		if !found {
+			t.Fatalf("instance %d %q %s not seeded with a source", want.ID, want.Name, want.Kind)
+		}
+		if want.Kind != "raid" {
+			continue
+		}
+		for _, group := range []int64{0, 5, 20} {
+			if kind, listed := c.InstanceKind(want.ID, group); kind != model.RunRaid || !listed {
+				t.Fatalf("instance %d group %d: kind=%v listed=%v", want.ID, group, kind, listed)
+			}
+		}
+	}
+	if len(c.Instances.Instances) != 3 {
+		t.Fatalf("instances=%d", len(c.Instances.Instances))
 	}
 }

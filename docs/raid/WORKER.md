@@ -48,6 +48,14 @@ prepend the latest governing `COMBAT_LOG_VERSION` header before the boundary,
 recognized by the engine's decoder and copied verbatim. With one file header,
 this is the original opening header. Headers already inside the gap also remain
 verbatim. No engine changes or synthetic context lines are used.
+One exception to copying the whole gap: when the previous run's instance was
+inferred from its first boss pull (no zone line after the header) and the group
+left it by an open-world map line, no source line can put the copy's parser
+outside again (that pull would open a boss fight in the copy). The copy then
+starts at the first gap line the engine reads again (a header, a zone line into
+an instance, or the night's first fight line). The engine read the gap lines
+before it outside every run, so the night is unchanged; the copy stays the
+header plus one contiguous span of source bytes.
 
 Reparse and score the exact published bytes before selecting their pack. Require
 exactly one matching night and compare the **whole canonical night** with the same

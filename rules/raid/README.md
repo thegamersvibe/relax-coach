@@ -363,10 +363,18 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   non-tank night role) is inert until the log carries talent snapshots on trash
   pulls: the client writes them only at boss encounter start, so trash spec is
   always unknown and the night role decides.
-- `ReentryGapMs int64` = 1800000 (30 minutes, unproven: no log yet shows a
-  return): a ZONE_CHANGE out of an instance and back into the same instance id
-  within this gap, with no other instance in between, continues the run; lines
-  outside belong to no fight.
+- `ReentryGapMs int64` = 1800000 (30 minutes): a ZONE_CHANGE out of an
+  instance (to instance 0, or to an open-world map id with difficulty 0) and
+  back into the same instance id within this gap, with no other instance in
+  between, continues the run; lines outside belong to no fight. A real raid
+  log shows graveyard returns within a minute and `/reload` headers followed
+  by the same zone; a same-format header within the gap is such an exit (see
+  `docs/raid/NIGHT-FILE.md`). Some logs write no zone line back in: outside,
+  a boss pull (ENCOUNTER_START with an instance id and a difficulty) naming
+  the instance just left, within this gap, continues the run, unless the
+  exit line named that id as the open world (difficulty 0). A boss pull
+  alone opens a new run only for an instance listed in `instances.json`, so
+  an outdoor boss naming an unlisted map id stays outside.
 - `HealerRequiresNotTank bool` = true, `HealerMinHealingDamageRatio float64`
   = 1, `HealerStrictlyGreater bool` = true. Test tank first; otherwise compare
   effective healing with damage done using the configured strictness. No swing
@@ -387,7 +395,10 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   the listed kind. The bool is **listed**, not confidence: callers must report
   unlisted IDs even when group size above `Instances.RaidGroupSizeAbove` (5)
   identifies a raid. An unlisted five-player encounter is unknown, not an
-  invented dungeon listing. Only Stratholme (329, dungeon) is shipped.
+  invented dungeon listing. Shipped: Stratholme (329, dungeon), Hyjal Summit
+  (2981, raid) and The Barrow Deeps (3052, raid), each seen in a real log.
+  **New raid: add it to `instances.json`.** Until it is listed, a boss pull
+  without a zone line into it opens no run (see `ReentryGapMs` above).
 - `Realms.Labels []string` starts with PvP-EU. `c.Profile("CLASS.spec")`
   returns `(Profile, bool)`. All `Profile.CastSignatures []Spell` are deliberately
   empty: none of the study's shared/hybrid spell lists establishes a validated

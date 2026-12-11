@@ -1,7 +1,7 @@
 {
   "schema": 1,
-  "version": "1.0.0",
-  "source": "PHASE1-BRIEF R5: id 329, Stratholme, dungeon, seen in the first real log. Raid instance ids are not established; unlisted ids stay reported even when group size identifies a raid.",
+  "version": "1.1.0",
+  "source": "PHASE1-BRIEF R5: id 329, Stratholme, dungeon, seen in the first real log. Raid ids 2981 and 3052 are each seen in a real log; other raid instance ids are not established. Unlisted ids stay reported even when group size identifies a raid.",
   "raid_group_size_above": 5,
   "instances": [
     {
@@ -9,6 +9,18 @@
       "name": "Stratholme",
       "kind": "dungeon",
       "source": "seen in the first real log"
+    },
+    {
+      "id": 2981,
+      "name": "Hyjal Summit",
+      "kind": "raid",
+      "source": "seen in a real log: difficulty 242, three boss encounters (3337, 3338, 3345) with ENCOUNTER_START group size 20"
+    },
+    {
+      "id": 3052,
+      "name": "The Barrow Deeps",
+      "kind": "raid",
+      "source": "seen in a real log: difficulty 243 and no encounter lines; seven group members in one pull (32 of 37 pulls), above raid_group_size_above 5, which a five-player dungeon cannot hold"
     }
   ]
 }

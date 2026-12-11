@@ -73,6 +73,11 @@ type Result struct {
 	DuplicateEncounterEnds         int64
 	PlayerDeathsOutsideRuns        int64 // Real Player- deaths outside every returned run's inclusive span.
 	PlayerDeathsInRunsWithoutFight int64 // Segmentation diagnostic; expected zero, independent of detail selection.
+	// Boss pulls read outside every run that name an instance (with a
+	// difficulty) instances.json does not list: no run opens for them, so a
+	// raid entered by boss pulls alone is not read until it is listed.
+	// Diagnostic only; it changes no run.
+	UnlistedInstancePulls int64
 }
 
 // Run is a segmentation result, not a night-score input. Conversion to the two
@@ -134,8 +139,42 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	var header []string
 	instance, difficulty := int64(0), int64(0)
 	enabled, knownZone, inferred := true, false, false
-	pendingExit := false
+	pendingExit, headerPending := false, false // headerPending: see the header pause below
 	var exitMs, lastMs, lastCombat, encounterEndMs int64
+	// exitMap is the map id the pending zone exit named (0 for a legacy exit).
+	var exitMap int64
+	// latestMs is the latest clock among the run's fight lines, its player
+	// deaths and its zone return (lastMs is the last line read, which can
+	// be earlier). However the run ends (EOF, a header or a header's pause,
+	// another instance, a zone exit) it never ends before latestMs, so an
+	// earlier-stamped last line or exit drops none of the run's fights or
+	// deaths.
+	// Other lines (a combatant line, a repeated same-instance zone line) do
+	// not raise it: one such line with a clock spike would stretch the run.
+	// A fight line or death raises it only when stamped at most PullGapMs
+	// after the run's clock, the later of its previous line and latestMs
+	// (a boss's END also counts from its START plus the fight length it
+	// carries): one such line with a clock spike stays outside the run, as
+	// death.Review expects (TestRunEndClockSpike). PullGapMs, not TailMs: a
+	// death after a boss's tail is still the run's (TailMs <= PullGapMs).
+	// A fight line or death stamped more than PullGapMs before latestMs
+	// means the clock came back: latestMs is reset to it, so a burst of
+	// spiked lines (each within PullGapMs of the one before) no longer
+	// counts once the run's lines resume (TestClockSpikedBurstKeepsRunEnd).
+	// A zone exit ends the run at its clock, or at latestMs when the exit
+	// carries an earlier one; a later clock spike outside stays outside.
+	// Every ending line (an exit, a header, another instance, the last
+	// line at EOF) stamped more than PullGapMs before latestMs also means
+	// the clock came back: a burst of spiked lines just before it does not
+	// count either. It never rolls back the corroborated clock, though:
+	// trustedMs is the latest fight line or death within PullGapMs of a
+	// line the run's start reaches in steps of at most PullGapMs (chainMs;
+	// a zone or encounter return starts it again), or of a boss's START
+	// plus the fight length its END carries. A spiked line breaks that
+	// chain; a session appended to the log with an earlier clock, or an
+	// exit stamped early, ends no run before trustedMs
+	// (TestEarlyStampedEndingKeepsCorroboratedClock).
+	var latestMs, trustedMs, chainMs int64
 	var r Run
 	var f *model.Fight
 	var facts []fightFacts
@@ -195,6 +234,21 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			end, cut = exitMs, false
 			pendingExit = false
 		}
+		// Never before a fight line, player death or zone return the run
+		// read, even when the exit (a zone line or a header's pause) carries
+		// an earlier clock. Outside lines never raise latestMs, and a
+		// clock-spiked line of the run does not either (see latestMs).
+		// An ending line stamped more than PullGapMs before latestMs means
+		// the clock came back, as for a fight line (TestTerminalClockSpiked
+		// BurstThenEndingKeepsRunEnd), wherever it is stamped: a burst after
+		// a quiet stretch reads like trash after one, so neither is kept past
+		// the corroborated clock (TestEndingBeforeCorroboratedEndDropsSpiked
+		// Burst; the trash is a known limit, TestQuietStretchAfterEarlier
+		// EndingIsOutsideTheRun).
+		if latestMs-end > p.PullGapMs {
+			latestMs = end
+		}
+		end = max(end, latestMs, trustedMs)
 		if !initialized {
 			return
 		}
@@ -235,40 +289,148 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		seenEnds = map[int64]bool{}
 		anchor, position = "start", 0
 	}
-	for e := range events {
-		if err := p.stream.failed(); err != nil {
-			return Result{}, err
+	// A header inside an instance (a /reload or relog) is a pending exit at
+	// the header. Its lines up to the next zone line are held: a return to
+	// the same instance within ReentryGapMs drops them and continues the run;
+	// anything else ends the run at the header (never before a line the run
+	// read, see flush) and reads them as before.
+	var held []heldEvent
+	// The zone line back into the instance joins only the same raid: it is
+	// held with the lines after it (rejoin) until one names a player the
+	// run's lines named (roster, whoever logs: a relog to an alt keeps the
+	// others). When the first pull_gap_ms of player fight lines names only
+	// others, or the next zone line or header comes after such lines, it is
+	// another session and the run ends at the header. No player named
+	// either way leaves the join as before (TestReloadWithOtherRosterSplits,
+	// TestReloadWithSharedRosterJoins).
+	roster := map[string]bool{}
+	rejoin, stranger := false, false
+	var strangerMs int64
+	// Every join (a zone return, a header pause, an encounter entry) needs a
+	// line at or after the one it continues: an earlier clock (concatenated
+	// logs, a clock set back) is never within the gap. Held lines are not
+	// bounded below: a client writes lines it buffered before a /reload
+	// after the header, with their earlier clock.
+	withinGap := func(from, at int64) bool { return at >= from && at-from < p.ReentryGapMs }
+	var step func(e model.Event, death int) error
+	splitAtHeader := func() error {
+		flush(exitMs, true) // while headerPending: the header's end, see flush
+		headerPending = false
+		r.InstanceName = ""
+		inferred = false
+		instance, difficulty, enabled, knownZone = 0, 0, true, false
+		replay := held
+		held = nil
+		for _, h := range replay {
+			if err := step(h.e, h.death); err != nil {
+				return err
+			}
 		}
-		isPlayerDeath := e.IsDeath() && player(e.Dst.ID)
-		if isPlayerDeath {
-			playerDeaths = append(playerDeaths, playerDeathPosition{at: e.TimeMs})
+		return nil
+	}
+	confirm := func(join bool) error {
+		rejoin, stranger = false, false
+		if !join {
+			return splitAtHeader()
+		}
+		headerPending = false
+		replay := held // the zone line first: it continues the run
+		held = nil
+		for _, h := range replay {
+			if err := step(h.e, h.death); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	step = func(e model.Event, death int) error {
+		if rejoin {
+			var err error
+			zone := e.Kind == model.ZoneChange && e.Zone != nil
+			switch {
+			case named(e, roster): // the same raid
+				err = confirm(true)
+			case stranger && (e.TimeMs-strangerMs > p.PullGapMs || zone || e.Kind == model.Header):
+				err = confirm(false) // another session's players only
+			case zone || e.Kind == model.Header:
+				err = confirm(true) // no player named either way
+			default:
+				if !stranger && combat(e) && (player(e.Src.ID) || player(e.Dst.ID)) {
+					stranger, strangerMs = true, e.TimeMs
+				}
+				held = append(held, heldEvent{e, death})
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+		}
+		if headerPending {
+			zone := e.Kind == model.ZoneChange && e.Zone != nil
+			switch {
+			case zone && e.Zone.InstanceID == instance && e.Zone.Difficulty != 0 && withinGap(exitMs, e.TimeMs):
+				rejoin, held = true, []heldEvent{{e, death}} // see roster
+				return nil
+			case zone, e.Kind == model.Header, e.Kind == model.EncounterStart, e.Kind == model.EncounterEnd, combat(e), e.TimeMs-exitMs >= p.ReentryGapMs:
+				if err := splitAtHeader(); err != nil {
+					return err
+				}
+			default:
+				held = append(held, heldEvent{e, death})
+				return nil
+			}
 		}
 		if e.Kind == model.Header {
+			// A header is a new session when it comes ReentryGapMs or more
+			// after the run's last line, or before it: that never continues
+			// the run. The last line is the last one the run read (lastMs),
+			// a zone line back into or within the instance included; outside
+			// and held lines are not the run's.
+			if initialized && enabled && knownZone && instance != 0 && difficulty != 0 && withinGap(lastMs, e.TimeMs) && sameLogFormat(header, e.Raw) {
+				if f != nil && !f.Boss && e.TimeMs-lastCombat <= p.PullGapMs {
+					f.Partial = true // cut by the header, as a header flush marks it
+				}
+				finish() // a fight never spans a header
+				pendingExit, exitMs, headerPending, enabled = true, e.TimeMs, true, false
+				header = e.Raw
+				return nil
+			}
 			flush(e.TimeMs, true)
 			header = e.Raw
 			r.InstanceName = ""
 			inferred = false
 			instance, difficulty, enabled, knownZone = 0, 0, true, false
-			continue
+			return nil
 		}
 		if e.Kind == model.ZoneChange && e.Zone != nil {
 			next := e.Zone.InstanceID
-			if !enabled && knownZone && next == 0 {
-				continue // repeated outside zones do not restart the re-entry clock
+			// The open world: instance 0 in older logs, its map id with
+			// difficulty 0 in newer ones. Instances always have a difficulty.
+			outdoor := next == 0 || e.Zone.Difficulty == 0
+			if !enabled && knownZone && outdoor {
+				return nil // repeated outside zones do not restart the re-entry clock
 			}
-			if pendingExit && next == instance && e.TimeMs-exitMs < p.ReentryGapMs {
+			if pendingExit && next == instance && withinGap(exitMs, e.TimeMs) {
 				pendingExit, enabled = false, true
 				r.LastOffset, r.LastLen = e.Offset, e.Len // the run goes on
-				continue
+				lastMs, latestMs = e.TimeMs, max(latestMs, e.TimeMs)
+				chainMs = max(chainMs, e.TimeMs) // the return restarts the chain
+				return nil
 			}
 			if enabled && knownZone && next == instance {
 				if initialized {
 					r.LastOffset, r.LastLen = e.Offset, e.Len
+					lastMs = e.TimeMs
 				}
-				continue
+				return nil
 			}
-			if enabled && instance != 0 && next == 0 && initialized {
-				pendingExit, exitMs = true, e.TimeMs
+			// Leaving for outside: instance 0 from anywhere, or an open-world
+			// map from an instance (one with a difficulty, or inferred). An
+			// open-world map read from a header's unknown zone is collected
+			// as its own instance, as before.
+			leaving := next == 0 || outdoor && instance != 0 && !(knownZone && difficulty == 0)
+			if enabled && instance != 0 && leaving && initialized {
+				pendingExit, exitMs, exitMap = true, e.TimeMs, next
 				r.LastOffset, r.LastLen = e.Offset, e.Len
 				finish() // re-entry joins runs, never fights across an exit
 			} else {
@@ -277,18 +439,48 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 				r.InstanceName = e.Zone.Name
 			}
 			knownZone = true
-			enabled = next != 0
-			continue
+			enabled = !leaving
+			return nil
+		}
+		// Some logs write no zone line back into an instance: outside, a
+		// boss pull naming an instance (one with a difficulty) enters it.
+		// The instance just left, within ReentryGapMs, continues its run as
+		// a zone return would, unless the exit named the run's own id as the
+		// open world (difficulty 0): then the run was outdoors (a world boss
+		// inferred it) and a pull there is no return. (A header's pause is
+		// never pending here: any pull ends it first.) Any other instance's
+		// pull opens a new run only when instances.json lists it: an outdoor
+		// boss can name a map id with a difficulty, and no zone line need
+		// show that map first.
+		// Lines before the pull stay outside.
+		if !enabled && e.Kind == model.EncounterStart && e.Enc != nil && e.Enc.InstanceID.Present && e.Enc.InstanceID.V != 0 && e.Enc.Difficulty != 0 {
+			_, listed := p.InstanceKind(e.Enc.InstanceID.V, e.Enc.GroupSize)
+			if pendingExit && e.Enc.InstanceID.V == instance && exitMap != instance && withinGap(exitMs, e.TimeMs) {
+				chainMs = max(chainMs, e.TimeMs) // the return restarts the chain
+				pendingExit, enabled = false, true
+			} else if listed {
+				flush(e.TimeMs, false)
+				instance, difficulty = e.Enc.InstanceID.V, e.Enc.Difficulty
+				r.InstanceName = "" // no zone line names it
+				inferred, enabled = true, true
+			} else {
+				result.UnlistedInstancePulls++
+			}
 		}
 		if !enabled {
-			continue
+			return nil
 		}
 		if !knownZone && !inferred && e.Kind == model.EncounterStart && e.Enc != nil && e.Enc.InstanceID.Present {
-			instance = e.Enc.InstanceID.V
+			// The encounter's difficulty too, as its zone line would give:
+			// with difficulty 0 a later open-world exit reads as the
+			// outdoor-map run above and splits the run.
+			instance, difficulty = e.Enc.InstanceID.V, e.Enc.Difficulty
 			inferred = true
 		}
 		if !initialized {
-			r.StartMs, r.OffsetH, initialized = e.TimeMs, e.OffsetH, true
+			r.StartMs, r.OffsetH, initialized, latestMs = e.TimeMs, e.OffsetH, true, e.TimeMs
+			trustedMs, chainMs = e.TimeMs, e.TimeMs
+			roster = map[string]bool{}
 		}
 		r.LastOffset, r.LastLen = e.Offset, e.Len
 		start := e.Kind == model.EncounterStart && e.Enc != nil
@@ -299,11 +491,19 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		if stop {
 			if seenEnds[e.Enc.ID] {
 				r.DuplicateEncounterEnds++
-				continue
+				return nil
 			}
 			seenEnds[e.Enc.ID] = true
 		}
+		// The chain's clock before this line (see trustedMs).
+		corroborated := max(trustedMs, chainMs)
+		clock := max(lastMs, latestMs) // the run's clock before this line
 		lastMs = e.TimeMs
+		for _, id := range []string{e.Src.ID, e.Dst.ID, infoPlayer(e)} {
+			if player(id) {
+				roster[id] = true
+			}
+		}
 		actors.observe(e)
 		actors.observeClass(e, p)
 		if start {
@@ -317,6 +517,10 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		}
 		if start {
 			f = &model.Fight{Boss: true, EncounterID: e.Enc.ID, Name: e.Enc.Name, InstanceID: e.Enc.InstanceID.V, DifficultyID: e.Enc.Difficulty, GroupSize: int(e.Enc.GroupSize), StartMs: e.TimeMs}
+		}
+		if stop && f != nil && f.Boss && f.EncounterID == e.Enc.ID && e.Enc.FightMs.Present {
+			clock = max(clock, f.StartMs+e.Enc.FightMs.V) // the END carries its fight's length
+			corroborated = max(corroborated, f.StartMs+e.Enc.FightMs.V)
 		}
 		if stop && (f == nil || !f.Boss || f.EncounterID != e.Enc.ID) {
 			finish()
@@ -332,15 +536,35 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 				r.Partial = true
 			}
 		}
+		chained := e.TimeMs-corroborated <= p.PullGapMs
+		if f != nil || death >= 0 { // a fight line or a player death
+			if latestMs-e.TimeMs > p.PullGapMs {
+				latestMs = e.TimeMs // the clock came back: the lines past it were a spike
+				// A line the chain reaches (a boss END its START and fight
+				// length corroborate) is still corroborated
+				// (TestEndAfterSpikedLinesKeepsCorroboratedClock).
+				if chained {
+					trustedMs = max(trustedMs, e.TimeMs)
+				}
+			} else if e.TimeMs-clock <= p.PullGapMs {
+				latestMs = max(latestMs, e.TimeMs)
+				if chained {
+					trustedMs = max(trustedMs, e.TimeMs)
+				}
+			}
+		}
+		if chained {
+			chainMs = max(chainMs, e.TimeMs)
+		}
 		if f == nil {
-			continue
+			return nil
 		}
 		if p.MaxFightBytes > 0 && len(f.Events) > 0 && e.Offset+e.Len-f.Events[0].Offset > p.MaxFightBytes {
-			return Result{}, &FightTooLargeError{StartMs: f.StartMs, Name: f.Name, Limit: p.MaxFightBytes}
+			return &FightTooLargeError{StartMs: f.StartMs, Name: f.Name, Limit: p.MaxFightBytes}
 		}
 		f.Events = append(f.Events, e)
-		if isPlayerDeath {
-			playerDeaths[len(playerDeaths)-1].inFight = true
+		if death >= 0 {
+			playerDeaths[death].inFight = true
 		}
 		if !ended {
 			f.EndMs = max(f.StartMs, f.EndMs, e.TimeMs)
@@ -359,6 +583,25 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			f.Success, f.DurationMs = e.Enc.Success, e.Enc.FightMs
 			ended = true
 		}
+		return nil
+	}
+	for e := range events {
+		if err := p.stream.failed(); err != nil {
+			return Result{}, err
+		}
+		death := -1
+		if e.IsDeath() && player(e.Dst.ID) {
+			playerDeaths = append(playerDeaths, playerDeathPosition{at: e.TimeMs})
+			death = len(playerDeaths) - 1
+		}
+		if err := step(e, death); err != nil {
+			return Result{}, err
+		}
+	}
+	if rejoin { // the log ends while a rejoin is held
+		if err := confirm(!stranger); err != nil {
+			return Result{}, err
+		}
 	}
 	flush(lastMs, true)
 	if err := p.stream.failed(); err != nil {
@@ -366,6 +609,25 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	}
 	result.countPlayerDeaths(playerDeaths)
 	return result, nil
+}
+
+// heldEvent is a line read while a header waits for its zone line, with its
+// index in the player-death list (-1 when it is none).
+type heldEvent struct {
+	e     model.Event
+	death int
+}
+
+// named reports whether e names a player in roster.
+func named(e model.Event, roster map[string]bool) bool {
+	return roster[e.Src.ID] || roster[e.Dst.ID] || roster[infoPlayer(e)]
+}
+
+func infoPlayer(e model.Event) string {
+	if e.Info == nil {
+		return ""
+	}
+	return e.Info.PlayerID
 }
 
 func combat(e model.Event) bool {
