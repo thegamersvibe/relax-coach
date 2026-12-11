@@ -100,6 +100,13 @@ The full exported shapes and JSON tags are in
 
 All file structs embed `Metadata { Schema int; Version, Source string }`.
 
+### Hyjal Summit encounter rules (scoring 1.7.1)
+
+- No scoring value changed. encounters-enabled 1.2.0 changes Hyjal Summit
+  scores (both Gharalis boss units, three avoidable mechanics), so the scoring
+  version moves with it: a night's `configVersion` tells nights scored under
+  the new encounter rules (1.7.1) from older ones (1.7.0).
+
 ### Enchants (scoring 1.7.0)
 
 - `enchants.json` lists the slots whose worn item must carry a permanent
@@ -387,6 +394,10 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   creature type, never a per-pull GUID. A selector requires `id > 0`;
   `Name` is an optional display/comment label, never matched. Use
   `selector.Matches(npcID)` for ID-only matching, including localized logs.
+  The fight engine's boss-unit match still compares a set `Name` with the
+  logged display name, which a client in another language changes, so the
+  enabled `boss_units` leave `name` out and keep the English label in
+  `source`.
   Repeating an NPC id within an encounter's boss selectors is refused.
 - Output policy is separate: `c.OutputTargets(encounterID) TargetRule` defaults
   to `boss_only`; `boss_and_units` adds explicitly listed units. Do not count
@@ -574,7 +585,13 @@ provisional. No profile contains a spell ID, item name or talent table.
 Candidate encounters contain the study's 22 named encounters and only identified
 ability-name leads. Unassigned Crystal Giant mechanics were not assigned to
 Amethrax from resemblance. The enabled registry holds encounter 478 (Balnazzar)
-with sourced NPC selectors and no enabled mechanics. Enabling a
+with sourced NPC selectors and no enabled mechanics, and two Hyjal Summit
+encounters from one real log (encounters-enabled 1.2.0): Bandalar 3337 with
+Wild Slash (avoidable for dps and healers), and Gharalis 3345 with both boss
+units (the Vehicle- boss 250075 and Kathris 254472) plus the Rotting Spit acid
+pool and Boiling Water (avoidable for every role). With both units listed, a
+Gharalis tank's 20% melee share is measured over both units' melee, so a
+Kathris tank below 20% of the combined melee reads as dps. Enabling a
 mechanic requires affected-player and valid-response descriptions plus
 `EvidenceSource SpellSource` with kind `real_log`; datamining alone is refused.
 Unknown-ability reports belong to the event consumers, not the loader.

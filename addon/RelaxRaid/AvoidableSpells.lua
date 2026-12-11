@@ -2,4 +2,7 @@
 -- Only enabled mechanics with avoidable=true and a sourced spell ID.
 local _, RR = ...
 RR.avoidableSpells = {
+    [1250494] = true,
+    [1263738] = true,
+    [1328846] = true,
 }
