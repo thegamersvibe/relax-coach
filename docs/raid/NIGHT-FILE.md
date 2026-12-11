@@ -35,9 +35,11 @@ its first use; `formatVersion` stays 1. They change neither admission nor scores
   belong to no fight; each exit closes the current fight/tail. The run's end boundary remains its
   final zone-out timestamp (the first zone-out if it never returns), not a later outside line or
   repeated outside-zone change. A run that ends without a zone-out (end of log, a header or a
-  header's pause, another instance) ends at its last line, but never before a fight line, player
-  death or zone return it read, even when its last line carries an earlier clock. Another line
-  stamped later (a clock spike on a combatant or repeated same-instance zone line) does not move it.
+  header's pause, another instance) ends at its last line. Either way a run never ends before a
+  fight line, player death or zone return it read, even when its last line or its zone-out carries
+  an earlier clock: a death the run read is never dropped by an exit stamped before it. Outside lines
+  never count here, so a later clock spike outside still stays outside. Another line stamped later
+  (a clock spike on a combatant or repeated same-instance zone line) does not move the end.
   Empty instance visits produce no run file; a visit needs at least
   one complete boss fight to produce one.
   All complete boss fights on both sides of an accepted return contribute to the same `nightId`.
