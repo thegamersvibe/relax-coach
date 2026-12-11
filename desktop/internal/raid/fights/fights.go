@@ -150,6 +150,12 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	// earlier-stamped last line drops none of the run's fights or deaths.
 	// Other lines (a combatant line, a repeated same-instance zone line) do
 	// not raise it: one such line with a clock spike would stretch the run.
+	// A fight line or death raises it only when stamped at most PullGapMs
+	// after the run's clock, the later of its previous line and latestMs
+	// (a boss's END also counts from its START plus the fight length it
+	// carries): one such line with a clock spike stays outside the run, as
+	// death.Review expects (TestRunEndClockSpike). PullGapMs, not TailMs: a
+	// death after a boss's tail is still the run's (TailMs <= PullGapMs).
 	// A zone exit stays the run's end, as documented: a later clock spike
 	// stays outside.
 	var latestMs int64
@@ -414,6 +420,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			}
 			seenEnds[e.Enc.ID] = true
 		}
+		clock := max(lastMs, latestMs) // the run's clock before this line
 		lastMs = e.TimeMs
 		actors.observe(e)
 		actors.observeClass(e, p)
@@ -429,6 +436,9 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		if start {
 			f = &model.Fight{Boss: true, EncounterID: e.Enc.ID, Name: e.Enc.Name, InstanceID: e.Enc.InstanceID.V, DifficultyID: e.Enc.Difficulty, GroupSize: int(e.Enc.GroupSize), StartMs: e.TimeMs}
 		}
+		if stop && f != nil && f.Boss && f.EncounterID == e.Enc.ID && e.Enc.FightMs.Present {
+			clock = max(clock, f.StartMs+e.Enc.FightMs.V) // the END carries its fight's length
+		}
 		if stop && (f == nil || !f.Boss || f.EncounterID != e.Enc.ID) {
 			finish()
 			if len(r.Fights) == 0 {
@@ -443,7 +453,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 				r.Partial = true
 			}
 		}
-		if f != nil || death >= 0 {
+		if (f != nil || death >= 0) && e.TimeMs-clock <= p.PullGapMs {
 			latestMs = max(latestMs, e.TimeMs) // a fight line or a player death
 		}
 		if f == nil {
