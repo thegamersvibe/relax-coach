@@ -157,6 +157,10 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	// carries): one such line with a clock spike stays outside the run, as
 	// death.Review expects (TestRunEndClockSpike). PullGapMs, not TailMs: a
 	// death after a boss's tail is still the run's (TailMs <= PullGapMs).
+	// A fight line or death stamped more than PullGapMs before latestMs
+	// means the clock came back: latestMs is reset to it, so a burst of
+	// spiked lines (each within PullGapMs of the one before) no longer
+	// counts once the run's lines resume (TestClockSpikedBurstKeepsRunEnd).
 	// A zone exit ends the run at its clock, or at latestMs when the exit
 	// carries an earlier one; a later clock spike outside stays outside.
 	var latestMs int64
@@ -451,8 +455,12 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 				r.Partial = true
 			}
 		}
-		if (f != nil || death >= 0) && e.TimeMs-clock <= p.PullGapMs {
-			latestMs = max(latestMs, e.TimeMs) // a fight line or a player death
+		if f != nil || death >= 0 { // a fight line or a player death
+			if latestMs-e.TimeMs > p.PullGapMs {
+				latestMs = e.TimeMs // the clock came back: the lines past it were a spike
+			} else if e.TimeMs-clock <= p.PullGapMs {
+				latestMs = max(latestMs, e.TimeMs)
+			}
 		}
 		if f == nil {
 			return nil
