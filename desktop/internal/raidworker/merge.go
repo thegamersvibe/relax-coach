@@ -620,7 +620,7 @@ func (c *client) buildNight(ctx context.Context, conf Config, rules cfg.Config, 
 	if e = trimmedNightEquivalent(best, runs); e != nil {
 		return builtNight{}, e
 	}
-	best = runs[0]
+	best = unambiguous(runs)[0] // the run the check accepted, never an ambiguous one
 	return builtNight{reports: reports, best: best, chosen: chosen, output: output, dropped: dropped}, nil
 }
 
