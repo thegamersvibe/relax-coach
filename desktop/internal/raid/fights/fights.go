@@ -240,12 +240,12 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		// clock-spiked line of the run does not either (see latestMs).
 		// An ending line stamped more than PullGapMs before latestMs means
 		// the clock came back, as for a fight line (TestTerminalClockSpiked
-		// BurstThenEndingKeepsRunEnd), but only when it is stamped at or
-		// after the corroborated clock. One stamped before it (another
-		// session appended to the log, an exit stamped early) is not this
-		// run's clock and says nothing about the lines after trustedMs
-		// (TestEarlierSessionKeepsDeathAfterQuietGap).
-		if latestMs-end > p.PullGapMs && end >= trustedMs {
+		// BurstThenEndingKeepsRunEnd), wherever it is stamped: a burst after
+		// a quiet stretch reads like trash after one, so neither is kept past
+		// the corroborated clock (TestEndingBeforeCorroboratedEndDropsSpiked
+		// Burst; the trash is a known limit, TestQuietStretchAfterEarlier
+		// EndingIsOutsideTheRun).
+		if latestMs-end > p.PullGapMs {
 			latestMs = end
 		}
 		end = max(end, latestMs, trustedMs)
@@ -295,6 +295,17 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	// anything else ends the run at the header (never before a line the run
 	// read, see flush) and reads them as before.
 	var held []heldEvent
+	// The zone line back into the instance joins only the same raid: it is
+	// held with the lines after it (rejoin) until one names a player the
+	// run's lines named (roster, whoever logs: a relog to an alt keeps the
+	// others). When the first pull_gap_ms of player fight lines names only
+	// others, or the next zone line or header comes after such lines, it is
+	// another session and the run ends at the header. No player named
+	// either way leaves the join as before (TestReloadWithOtherRosterSplits,
+	// TestReloadWithSharedRosterJoins).
+	roster := map[string]bool{}
+	rejoin, stranger := false, false
+	var strangerMs int64
 	// Every join (a zone return, a header pause, an encounter entry) needs a
 	// line at or after the one it continues: an earlier clock (concatenated
 	// logs, a clock set back) is never within the gap. Held lines are not
@@ -317,12 +328,49 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		}
 		return nil
 	}
+	confirm := func(join bool) error {
+		rejoin, stranger = false, false
+		if !join {
+			return splitAtHeader()
+		}
+		headerPending = false
+		replay := held // the zone line first: it continues the run
+		held = nil
+		for _, h := range replay {
+			if err := step(h.e, h.death); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
 	step = func(e model.Event, death int) error {
+		if rejoin {
+			var err error
+			zone := e.Kind == model.ZoneChange && e.Zone != nil
+			switch {
+			case named(e, roster): // the same raid
+				err = confirm(true)
+			case stranger && (e.TimeMs-strangerMs > p.PullGapMs || zone || e.Kind == model.Header):
+				err = confirm(false) // another session's players only
+			case zone || e.Kind == model.Header:
+				err = confirm(true) // no player named either way
+			default:
+				if !stranger && combat(e) && (player(e.Src.ID) || player(e.Dst.ID)) {
+					stranger, strangerMs = true, e.TimeMs
+				}
+				held = append(held, heldEvent{e, death})
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+		}
 		if headerPending {
 			zone := e.Kind == model.ZoneChange && e.Zone != nil
 			switch {
 			case zone && e.Zone.InstanceID == instance && e.Zone.Difficulty != 0 && withinGap(exitMs, e.TimeMs):
-				headerPending, held = false, nil // the zone line below continues the run
+				rejoin, held = true, []heldEvent{{e, death}} // see roster
+				return nil
 			case zone, e.Kind == model.Header, e.Kind == model.EncounterStart, e.Kind == model.EncounterEnd, combat(e), e.TimeMs-exitMs >= p.ReentryGapMs:
 				if err := splitAtHeader(); err != nil {
 					return err
@@ -432,6 +480,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		if !initialized {
 			r.StartMs, r.OffsetH, initialized, latestMs = e.TimeMs, e.OffsetH, true, e.TimeMs
 			trustedMs, chainMs = e.TimeMs, e.TimeMs
+			roster = map[string]bool{}
 		}
 		r.LastOffset, r.LastLen = e.Offset, e.Len
 		start := e.Kind == model.EncounterStart && e.Enc != nil
@@ -450,6 +499,11 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		corroborated := max(trustedMs, chainMs)
 		clock := max(lastMs, latestMs) // the run's clock before this line
 		lastMs = e.TimeMs
+		for _, id := range []string{e.Src.ID, e.Dst.ID, infoPlayer(e)} {
+			if player(id) {
+				roster[id] = true
+			}
+		}
 		actors.observe(e)
 		actors.observeClass(e, p)
 		if start {
@@ -486,6 +540,12 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		if f != nil || death >= 0 { // a fight line or a player death
 			if latestMs-e.TimeMs > p.PullGapMs {
 				latestMs = e.TimeMs // the clock came back: the lines past it were a spike
+				// A line the chain reaches (a boss END its START and fight
+				// length corroborate) is still corroborated
+				// (TestEndAfterSpikedLinesKeepsCorroboratedClock).
+				if chained {
+					trustedMs = max(trustedMs, e.TimeMs)
+				}
 			} else if e.TimeMs-clock <= p.PullGapMs {
 				latestMs = max(latestMs, e.TimeMs)
 				if chained {
@@ -538,6 +598,11 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			return Result{}, err
 		}
 	}
+	if rejoin { // the log ends while a rejoin is held
+		if err := confirm(!stranger); err != nil {
+			return Result{}, err
+		}
+	}
 	flush(lastMs, true)
 	if err := p.stream.failed(); err != nil {
 		return Result{}, err
@@ -551,6 +616,18 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 type heldEvent struct {
 	e     model.Event
 	death int
+}
+
+// named reports whether e names a player in roster.
+func named(e model.Event, roster map[string]bool) bool {
+	return roster[e.Src.ID] || roster[e.Dst.ID] || roster[infoPlayer(e)]
+}
+
+func infoPlayer(e model.Event) string {
+	if e.Info == nil {
+		return ""
+	}
+	return e.Info.PlayerID
 }
 
 func combat(e model.Event) bool {

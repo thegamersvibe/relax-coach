@@ -57,9 +57,10 @@ const rc = Object.freeze({
 });
 // Guild-upload replies carry their own sequence; a slow read cannot undo an opt-out.
 let uploadSnapshot = null, uploadSaving = false, uploadActionBusy = false, uploadReading = false, uploadNoticeAsked = false;
+const olderUpload = s => uploadSnapshot && typeof s.Seq === 'number' && s.Seq < uploadSnapshot.Seq;
 function displayUpload(s) {
   if (!s || typeof s.Enabled !== 'boolean') return;
-  if (uploadSnapshot && typeof s.Seq === 'number' && s.Seq < uploadSnapshot.Seq) return;
+  if (olderUpload(s)) return;
   uploadSnapshot = s;
   if (!uploadSaving) $('raid-upload-enabled').checked = s.Enabled;
   $('raid-upload-enabled').disabled = uploadSaving;
@@ -99,14 +100,59 @@ async function uploadAction(fn) {
   if (uploadActionBusy) return;
   uploadActionBusy = true;
   if (uploadSnapshot) displayUpload(uploadSnapshot);
-  try { const s = await fn(); uploadActionBusy = false; displayUpload(s); }
+  // A reply older than the shown status is not displayed; repaint the shown one
+  // so the controls disabled for this action are released now, not at the next poll.
+  try { const s = await fn(); uploadActionBusy = false; displayUpload(s); if (uploadSnapshot && uploadSnapshot !== s) displayUpload(uploadSnapshot); }
   catch(err) { uploadActionBusy = false; if (uploadSnapshot) displayUpload(uploadSnapshot); $('raid-upload-status').textContent = err.message; }
   finally { uploadActionBusy = false; }
 }
 $('raid-upload-link').addEventListener('click',()=>uploadAction(rc.linkCompanion));
-$('raid-upload-retry').addEventListener('click',()=>uploadAction(rc.retryRaidUpload));
+// The Settings actions' own result line. The five-second status poll rewrites
+// raid-upload-status, so an outcome the user must read cannot live there.
+function uploadResult(text) { $('raid-upload-result').textContent=text; $('raid-upload-result').hidden=!text; }
+const unscoredText="This combat log hasn't been scored yet. Score it first, then upload.";
+const noRaidsText=unscoredText+' Scoring runs on the Raids tab of the selected account. Open the report of an account with a character in the guild\'s top two ranks, wait for it to load, then try again.';
+$('raid-upload-retry').addEventListener('click',()=>{
+ uploadResult('');
+ uploadAction(async()=>{
+  const s=await rc.retryRaidUpload();
+  // Only a reply at least as new as the shown status may say the queue is empty.
+  if (s && s.Pending===0 && !olderUpload(s)) uploadResult('Nothing is queued to retry. A combat log is queued only after it is scored on the Raids tab.');
+  return s;
+ });
+});
 $('raid-upload-queue').addEventListener('click',()=>{
- const nightPath=$('night-upload-path').value;
+ const nightPath=$('night-upload-path').value, logPath=$('raw-upload-path').value;
+ uploadResult('');
+ // A log that was never scored has no night file. Score it through the same
+ // route as Raids → Open path: scoring saves the night file and queues its raid
+ // nights itself, so this action queues nothing of its own.
+ if (!nightPath.trim() && logPath.trim()) {
+  if (!$('nav-raids')) {
+   uploadResult(noRaidsText);
+   return;
+  }
+  uploadResult('Scoring this combat log first…');
+  uploadAction(async()=>{
+   const shown=await requestRaid(()=>rc.raidOpen(logPath));
+   // raidOpen renders a read or parse failure as a page without a night;
+   // data-raid-failed="config" marks raid rules that did not load instead.
+   const failed=shown && document.querySelector('#raids-view [data-raid-failed]');
+   const next=failed && failed.dataset.raidFailed==='config'
+    ? 'The raid rules could not be loaded, so no combat log can be scored. Restart Relax Coach to load them again; if this message stays, update the app.'
+    : 'Fix the log or choose another one, then try again.';
+   if (failed) uploadResult('Scoring failed: '+failed.textContent.trim().replace(/\.$/,'')+'. Nothing was queued. '+next);
+   // Not shown: superseded by a newer Raids view, refused or cancelled, so the
+   // outcome is unknown here and the log may well have been scored.
+   else uploadResult(shown ? 'This combat log was scored on the Raids tab. The Raids page shows each night it found and whether it was saved and queued for upload.' : "The scoring result wasn't shown here; check the Raids tab and the upload status before trying again. A message at the top of the page gives the reason when there is one; after switching account or folder, wait for the report to load first.");
+   return rc.guildUploadStatus();
+  });
+  return;
+ }
+ if (/\.txt$/i.test(nightPath.trim()) && !logPath.trim()) {
+  uploadResult('That is a combat log. Put it in the Combat log box and leave the night file empty to score it first.');
+  return;
+ }
  if (!/(?:^|[\\/])(?:night|raid)-[^\\/]+\.json$/.test(nightPath)) {
   $('raid-upload-status').textContent='Only raid night files (night-*.json or raid-*.json) can be uploaded. Dungeon night files are skipped.';
   return;
@@ -444,6 +490,8 @@ function displayRaids(result) {
     const button=document.createElement('button');button.id='nav-raids';button.className='navbtn';
     const text=document.createElement('span');text.textContent='Raids';button.append(text);
     $('nav-update').before(button);
+    // The Raids tab is here now, so the note saying it is missing is stale.
+    if ($('raid-upload-result').textContent===noRaidsText) uploadResult('');
   }
   syncRaidNavigation();
 }
@@ -478,6 +526,7 @@ async function requestRaid(action) {
     $('raids-view').outerHTML=html;
     syncRaidNavigation();
     userNavigated=true;show('raids');
+    return true;
   } catch(err) {
     // A refusal owns its account's lock even when newer work superseded its HTML.
     if (isRaidRefusal(err)) lockRaids(err,key);

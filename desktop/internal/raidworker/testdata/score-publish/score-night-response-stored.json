@@ -1,0 +1,38 @@
+{
+  "night": {
+    "contentHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "scoredBy": "app",
+    "bytes": 455,
+    "file": {
+      "formatVersion": 1,
+      "kind": "raid",
+      "nightId": "6d85a89f76fcc0154ce6860f9e4d71a286e545a1bd352dfb5d7cb2ac855e6b50",
+      "contentHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "configVersion": "cfg-1",
+      "raid": {
+        "name": "Synthetic Hall",
+        "instanceId": 555
+      },
+      "start": {
+        "timeMs": 1767380400000,
+        "offsetH": 0
+      },
+      "fights": [
+        {
+          "id": "f1",
+          "type": "boss",
+          "name": "Practice Keeper"
+        }
+      ],
+      "loggers": [
+        "SampleA"
+      ],
+      "players": {
+        "SampleA-TestRealm": {
+          "class": "MAGE",
+          "fights": {}
+        }
+      }
+    }
+  }
+}

@@ -21,7 +21,13 @@ its first use; `formatVersion` stays 1. They change neither admission nor scores
   and both are exits. A header (a `/reload` or relog) inside an instance, with the run's log
   version, build and advanced-logging setting and within the gap of the run's last line, is an
   exit at the header: when the next zone line, within the gap, is the same instance, the run
-  continues and the lines between the header and that zone line belong to no fight. Any other
+  continues and the lines between the header and that zone line belong to no fight. It continues
+  only for the same raid: the first line after that zone line naming a player the run named
+  (source, target or combatant info; a relog to an alt keeps the others) confirms it, and when the
+  first `pull_gap_ms` of player fight lines names only other players (another session appended to
+  the log) the run ends at the header after all and those lines start a new run
+  (`TestReloadWithOtherRosterSplits`, `TestReloadWithSharedRosterJoins`). Lines naming no player
+  either way leave the run continued. Any other
   header, or anything else after it (another zone, another header, combat or an encounter before
   a zone line, the gap running out), starts a new run as before, ending the old one at the
   header. A changed log format never continues a run, since a run has one format. Some logs write
@@ -38,8 +44,9 @@ its first use; `formatVersion` stays 1. They change neither admission nor scores
   repeated outside-zone change. A run that ends without a zone-out (end of log, a header or a
   header's pause, another instance) ends at its last line. Either way a run never ends before a
   fight line, player death or zone return it read, even when its last line or its zone-out carries
-  an earlier clock: a death the run read is never dropped by an exit stamped before it. Outside lines
-  never count here. Another line stamped later (a clock spike on a combatant or repeated
+  an earlier clock: a death the run read on its corroborated clock (below) is never dropped by an
+  exit stamped before it; a death after a quiet stretch longer than `pull_gap_ms` can be (the known
+  limit, issue #161, below). Outside lines never count here. Another line stamped later (a clock spike on a combatant or repeated
   same-instance zone line) does not move the end, nor does a fight line or player death stamped more
   than `pull_gap_ms` after the run's clock (the later of its previous line and the latest such line
   already counted; a boss's END line counts from its START plus the fight length it carries): a death
@@ -53,11 +60,16 @@ its first use; `formatVersion` stays 1. They change neither admission nor scores
   latest clock. The ending line never rolls back a corroborated clock, though: the run never ends
   before its latest fight line or player death that is within `pull_gap_ms` of a line the run's start
   reaches in steps of at most `pull_gap_ms` (a zone or encounter return starts the chain again), or
-  of a boss's START plus the fight length its END carries. A spiked line breaks the chain. An ending
-  line stamped before that corroborated clock is not the run's clock at all and resets nothing, so
-  lines after a quiet stretch stay in the run (`TestEarlierSessionKeepsDeathAfterQuietGap`). So an exit
+  of a boss's START plus the fight length its END carries. A spiked line breaks the chain. So an exit
   stamped early, or a later session appended to the log with an earlier clock, never drops a death
-  the run read (`TestEarlyStampedEndingKeepsCorroboratedClock`, `TestAppendedSessionKeepsEarlierRun`).
+  on that corroborated chain (`TestEarlyStampedEndingKeepsCorroboratedClock`,
+  `TestAppendedSessionKeepsEarlierRun`), and a spiked burst after the last boss END stays outside the
+  run wherever the ending line is stamped (`TestEndingBeforeCorroboratedEndDropsSpikedBurst`). Known
+  limit (issue #161, also before this rule): lines after a quiet stretch longer than `pull_gap_ms`
+  are off the chain and read exactly like such a burst, so an ending line stamped before them ends
+  the run at its corroborated clock and a death after the stretch is counted outside every run
+  (`TestQuietStretchAfterEarlierEndingIsOutsideTheRun`); the worker's trim guard then refuses the
+  night rather than upload it without the death (`TestAppendedSessionAfterQuietGapRefused`).
   Empty instance visits produce no run file; a visit needs at least
   one complete boss fight to produce one.
   All complete boss fights on both sides of an accepted return contribute to the same `nightId`.
