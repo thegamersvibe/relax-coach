@@ -216,6 +216,50 @@ its body says or however long it is (its body is not read). A 2xx/4xx body
 that is not a JSON object (a proxy's error page) names no error and keeps its
 status class.
 
+## Server-scored nights (409 `server_scored`)
+
+When the site's server-scoring switch is on and a night is already scored by the
+site's server, upload `finish` for that night answers 409 `server_scored` (the
+same body the app's night confirm gets). The site keeps its version; the
+worker's merged night is not wanted. The worker treats it as terminal, on the
+merge path (including the `finish` asked after a start 409, above) and when
+reconciling a `pending.json` entry alike, whatever the entry's `conflict`,
+`conflictReason` or `startUnacked` marks:
+
+* the journal entry is removed and reported in `retired` with reason
+  `server_scored`; it is never counted in `merged`, and the run does not fail
+  for it;
+* `finish` is not sent again for that entry. A pre-r1 hash-only entry (the old
+  boolean journal) names no night, so reconciliation cannot hold one; if
+  `waiting` offers its night again in the same run and the rebuild yields the
+  same output hash, the worker sends neither `start` nor `finish` again, holds
+  the night then, and reports the hash in `retired` once;
+* the night is held in `failures.json` (reason `server_scored`, attempts and
+  `nextRetry` as for any entry) for one day. The site's `waiting` list does
+  not look at who scored a night and the refused `finish` changes nothing, so
+  the night stays on the list; while the hold lasts the waiting loop skips it
+  quietly (no job slot, not counted in `deferred`, not listed in `failures`).
+  After a day the night is rebuilt and checked once more, because the switch
+  can be turned off again (the night then becomes the app's and an ordinary
+  merge applies). Once `waiting` stops offering the night, the hold is dropped
+  like any other entry.
+
+Only the exact 409 reply settles a publication, and its body is read strictly:
+exactly one JSON object with unique keys and nothing after it, one string
+`error` equal to `server_scored`, no case-folded twin of `error`, `status` or
+`rawHash`, and no `status` or `rawHash` beside it. Any other 409 body on
+`finish` (a duplicate or wrong-typed `error`, trailing data, a decode error, for
+example `{"error":"server_scored","error":42}`) is a protocol fault
+(`site_protocol_invalid`) and keeps the entry. The same code with another
+status keeps today's handling: 401/403 stop the run (`worker_auth_refused`),
+5xx and 429 are retried, any other status is a protocol fault and keeps the
+entry.
+
+The site's server-scoring switch stays **off** until this handling ships in a
+released app and a deployed worker. An older worker treats the 409 as a protocol
+fault and re-sends `finish` on every run; an older app shows "unexpected
+response" and asks again on every upload.
+
 ## Browse pack
 
 Each merge publishes one browse pack with its night (`upload start` carries it
@@ -601,7 +645,9 @@ without `-X` the label is `raid-worker-dev`.
 Rolling back to a worker build older than the built-in pack: its state reader
 refuses `failures.json` entries with the new reasons (`pipeline_night_mismatch`,
 `pack_build_failed`, `pack_limit_exceeded`). Remove those entries (they hold only
-retry backoff) before starting the older binary.
+retry backoff) before starting the older binary. The same applies to a build
+older than the server-scored handling: remove `server_scored` entries (each is
+only a one-day hold) before starting it.
 
 Rolling back from the format-2 pack to a format-1 worker (a build with the
 built-in pack but before format 2): no state change is needed. The format-2
@@ -692,7 +738,8 @@ change, forward or back) needs `pending.json` drained first:
    holds entries, start one more run by hand, let it finish, and check again.
    If a publication stays pending, do not switch binaries; report it. A night
    whose app version or earlier worker version was kept (`app_version_kept`
-   or `worker_version_kept` in `retired`) is not pending: its entry leaves
+   or `worker_version_kept` in `retired`), or that the site scores itself
+   (`server_scored` in `retired`), is not pending: its entry leaves
    `pending.json` in the run that meets it, so it never holds the drain. If the file can't be read, isn't valid JSON, or
    isn't a JSON object (for example `null` or `[]`), do not switch and do not
    edit it; report it.
@@ -841,7 +888,10 @@ It cannot predict actual queue contents.
   on an entry with `startUnacked`, which rebuilds the night instead (above);
   transport failures, malformed replies
   (including duplicate keys or a non-string `error`) and foreign 404/5xx
-  replies keep it. `retired` reports the hash and fixed reason. Definitive `sources_changed`/`source_limit`
+  replies keep it. `retired` reports the hash and fixed reason. A finish 409
+  `server_scored` retires the entry too, whatever its `conflict`,
+  `conflictReason` or `startUnacked` marks, but only on a strictly decoded
+  reply (see Server-scored nights). Definitive `sources_changed`/`source_limit`
   start refusals clear the intent immediately.
   A live incomplete start rebuilds from its recorded night, independently of
   `waiting`, and obtains fresh `missing`/`uploaded`/`confirmed` descriptors.
@@ -866,9 +916,10 @@ It cannot predict actual queue contents.
   (including equivalence differences). Cooling nights spend no job slots; the
   summary repeats their failure/deadline. No reason waits more than a day, so a
   saved `nextRetry` more than two days ahead (a hand-edited file, a clock set
-  back) counts as due now: the night is rebuilt and marked again. An `app_version_kept` mark is no
-  failure: its night is skipped quietly for one day, not deferred and not
-  repeated in the summary (above). Successful publication, including an
+  back) counts as due now: the night is rebuilt and marked again. An `app_version_kept`,
+  `worker_version_kept` or `server_scored` mark is no failure: its night is
+  skipped quietly for one day, not deferred and not repeated in the summary
+  (above). Successful publication, including an
   exact-byte no-op, clears the failure. After a complete successful waiting-page
   traversal, prune failures for absent nights unless a live publication journal
   still needs their retry deadline. Never infer absence from an incomplete page

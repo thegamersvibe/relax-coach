@@ -27,6 +27,12 @@ var errNotFound = errors.New("publication_not_found")
 var errPartsPending = errors.New("publication_parts_pending")
 var errUploadConflict = errors.New("upload_conflict")
 
+// errServerScored is finish's 409 server_scored: the site scores this night
+// itself (its server-scoring switch is on) and keeps its version. Terminal
+// for the publication, reported in retired and never counted merged; the
+// night is held (holdServerScored) because waiting keeps offering it.
+var errServerScored = errors.New("server_scored")
+
 // errInvalidAction: the site does not know an upload action (400
 // invalid_action), e.g. restart before S-C.2.
 var errInvalidAction = errors.New("invalid_action")

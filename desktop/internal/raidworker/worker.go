@@ -234,6 +234,26 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 			// marked. Neither a failure nor merged.
 			continue
 		}
+		// server_scored is the site's definitive refusal for the night,
+		// whatever the entry's StartUnacked or ConflictReason (those checks
+		// above only read a complete or not_found). A rebuild retired,
+		// reported and held it in mergePublication. A finish here retires
+		// the entry below (never merged), holds its night, and remembers the
+		// hash so a rebuild in this run sends neither start nor finish.
+		if e == errServerScored {
+			if resumed {
+				continue
+			}
+			if validHash(entry.NightID) {
+				if ce := st.holdServerScored(entry.NightID); ce != nil {
+					return s, ce
+				}
+			}
+			if st.scored == nil {
+				st.scored = map[string]bool{}
+			}
+			st.scored[h] = true
+		}
 		if e == ErrAuth || e == ErrLocal {
 			return s, e
 		}
@@ -246,7 +266,7 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 				return s, ce
 			}
 		}
-		if e == nil || e == errNotFound || e == errFinishForbidden || e == ErrMismatch || e == ErrChanged || e == ErrSourceLimit || e == errPublicationStale {
+		if e == nil || e == errNotFound || e == errFinishForbidden || e == ErrMismatch || e == ErrChanged || e == ErrSourceLimit || e == errServerScored || e == errPublicationStale {
 			if e != nil {
 				s.Retired = append(s.Retired, RetiredPublication{h, e.Error()})
 			}
@@ -346,8 +366,8 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 				continue
 			}
 			if f, ok := st.failures[id]; ok && f.coolingDown(time.Now()) {
-				if keptVersion(f.Reason) {
-					continue // settled: the kept version stays; no job, not deferred
+				if settledNight(f.Reason) {
+					continue // settled: the site's or the kept version stays; no job, not deferred
 				}
 				s.Failures = append(s.Failures, f)
 				s.Deferred++
@@ -363,8 +383,8 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 			attempted[id] = true
 			jobs++
 			if e = cl.mergeReference(ctx, c, st, id, &s); e != nil {
-				if e == errAppVersionKept || e == errWorkerVersionKept {
-					continue // retired and reported in mergePublication
+				if e == errServerScored || e == errAppVersionKept || e == errWorkerVersionKept {
+					continue // retired, reported and held in mergePublication
 				}
 				if e == ErrSourceLimit {
 					s.SourceLimited++
