@@ -591,15 +591,7 @@ func (c *client) buildNight(ctx context.Context, conf Config, rules cfg.Config, 
 			if ce != nil {
 				return builtNight{}, ce
 			}
-			runs = unambiguous(runs)
-			var derived *Analysis
-			for _, a := range runs {
-				if a.matches(id) {
-					copy := a
-					derived = &copy
-					break
-				}
-			}
+			derived := firstMatch(runs, id)
 			if derived == nil || !assembler.accepts(*derived) {
 				if s != nil {
 					s.Fallbacks++
@@ -625,10 +617,21 @@ func (c *client) buildNight(ctx context.Context, conf Config, rules cfg.Config, 
 	if e != nil {
 		return builtNight{}, e
 	}
-	runs = unambiguous(runs)
 	if e = trimmedNightEquivalent(best, runs); e != nil {
 		return builtNight{}, e
 	}
 	best = runs[0]
 	return builtNight{reports: reports, best: best, chosen: chosen, output: output, dropped: dropped}, nil
+}
+
+// firstMatch is the first run for night id whose clock is not ambiguous
+// (the composed re-analysis never takes an ambiguous run).
+func firstMatch(runs []Analysis, id string) *Analysis {
+	for _, a := range runs {
+		if a.matches(id) && !a.Ambiguous {
+			copy := a
+			return &copy
+		}
+	}
+	return nil
 }

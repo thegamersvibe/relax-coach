@@ -148,3 +148,41 @@ func TestAmbiguousControlCleanSourcesPublish(t *testing.T) {
 		t.Fatalf("score: err=%v calls=%v results=%v summary=%+v", e, z.calls, z.results, sc.Score)
 	}
 }
+
+// The readers after a source's candidate never take an ambiguous run: the
+// composed re-analysis (firstMatch) and the trimmed-output check.
+func TestAmbiguousRunNeverPassesTrimOrComposition(t *testing.T) {
+	clean, ambiguous, _, id := ambiguousPair(t)
+	all, err := analyze(context.Background(), bytes.NewReader(ambiguous), rules(t), defaultMemoryBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var amb *Analysis
+	for i := range all {
+		if all[i].matches(id) {
+			amb = &all[i]
+		}
+	}
+	if amb == nil || !amb.Ambiguous {
+		t.Fatalf("the ambiguous log has no ambiguous run for the night: %+v", all)
+	}
+	if rr, err := Analyze(context.Background(), bytes.NewReader(ambiguous), rules(t)); err != nil || len(rr) != len(all)-1 {
+		t.Fatalf("Analyze kept the ambiguous run: %d of %d, %v", len(rr), len(all), err)
+	}
+	if e := trimmedNightEquivalent(*amb, []Analysis{*amb}); e != ErrNightIdentity {
+		t.Fatalf("an ambiguous trimmed run passed the trim check: %v", e)
+	}
+	if m := firstMatch([]Analysis{*amb}, id); m != nil {
+		t.Fatal("the composition took an ambiguous run")
+	}
+	c, err := Analyze(context.Background(), bytes.NewReader(clean), rules(t))
+	if err != nil || len(c) != 1 {
+		t.Fatal(err)
+	}
+	if m := firstMatch([]Analysis{*amb, c[0]}, id); m == nil || m.Ambiguous || m.RawHash != c[0].RawHash {
+		t.Fatalf("firstMatch: %+v", m)
+	}
+	if e := trimmedNightEquivalent(c[0], []Analysis{*amb, c[0]}); e != nil {
+		t.Fatalf("a clean trimmed run beside an ambiguous one: %v", e)
+	}
+}
