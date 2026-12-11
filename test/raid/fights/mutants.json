@@ -1345,12 +1345,6 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "e.Zone.Difficulty != 0 && withinGap(exitMs, e.TimeMs):",
-    "new": "e.Zone.Difficulty != 0 && e.TimeMs-exitMs < p.ReentryGapMs:",
-    "killed_by": "TestEarlierClockNeverContinuesRun"
-  },
-  {
-    "file": "desktop/internal/raid/fights/fights.go",
     "old": "combat(e), e.TimeMs-exitMs >= p.ReentryGapMs:",
     "new": "combat(e), !withinGap(exitMs, e.TimeMs):",
     "killed_by": "TestEarlierClockNeverContinuesRun"
