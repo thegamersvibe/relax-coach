@@ -100,6 +100,13 @@ The full exported shapes and JSON tags are in
 
 All file structs embed `Metadata { Schema int; Version, Source string }`.
 
+### Hyjal Summit encounter rules (scoring 1.7.1)
+
+- No scoring value changed. encounters-enabled 1.2.0 changes Hyjal Summit
+  scores (both Gharalis boss units, three avoidable mechanics), so the scoring
+  version moves with it: a night's `configVersion` tells nights scored under
+  the new encounter rules (1.7.1) from older ones (1.7.0).
+
 ### Enchants (scoring 1.7.0)
 
 - `enchants.json` lists the slots whose worn item must carry a permanent

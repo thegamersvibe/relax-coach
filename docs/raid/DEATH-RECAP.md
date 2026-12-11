@@ -130,7 +130,9 @@ recap marks such a hit as on the guild's avoidable list for any role, while the
 app's death review also checks the mechanic's `roles` (Wild Slash is avoidable
 for dps and healers only). The native `avoidable` flag still applies. Adding
 the Hyjal Summit mechanics moved the data version of `encounters-enabled.json`
-from 1.1.0 to 1.2.0; no JSON schema or scoring implementation changed.
+from 1.1.0 to 1.2.0, and the scoring version from 1.7.0 to 1.7.1 so that
+night files mark the new Hyjal scores; no JSON schema or scoring
+implementation changed.
 Regenerating the original Rules.lua leaves its bytes unchanged.
 
 ## Pinned API and field evidence
