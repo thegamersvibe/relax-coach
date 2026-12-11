@@ -151,7 +151,7 @@ func errorCode(b []byte) (string, bool) {
 	if json.Unmarshal(b, &fields) != nil || fields == nil {
 		return "", true
 	}
-	if strictObject(b, &fields) != nil || foldedReplyKey(fields) {
+	if strictObject(b, &fields) != nil || foldedReplyKey(fields, replyKeys[:]) {
 		return "", false
 	}
 	raw, has := fields["error"]
@@ -200,17 +200,21 @@ func (c *client) download(ctx context.Context, d Download) (io.ReadCloser, error
 	return resp.Body, nil
 }
 
-// replyKeys are the keys a deciding reply (finish's complete, an error code)
-// is read by.
+// replyKeys are the keys a deciding reply (finish's complete, restart's
+// restarted, an error code) is read by.
 var replyKeys = [...]string{"status", "rawHash", "error"}
 
-// foldedReplyKey reports whether fields names a reply key in another case
+// startReplyKeys are the keys a 2xx start reply is read by: Started's json
+// tags and error.
+var startReplyKeys = [...]string{"status", "rawHash", "error", "uploads", "packUploads", "nightUpload"}
+
+// foldedReplyKey reports whether fields names one of keys in another case
 // ("Status", "ERROR", "rawhash"), beside the exact key or instead of it. Such a
 // key is a second spelling a case-insensitive reader would take, so the reply
 // is ambiguous and decides nothing.
-func foldedReplyKey(fields map[string]json.RawMessage) bool {
+func foldedReplyKey(fields map[string]json.RawMessage, keys []string) bool {
 	for key := range fields {
-		for _, reserved := range replyKeys {
+		for _, reserved := range keys {
 			if key != reserved && strings.EqualFold(key, reserved) {
 				return true
 			}

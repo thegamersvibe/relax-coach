@@ -223,8 +223,9 @@ func Run(ctx context.Context, c Config, out io.Writer) (s Summary, err error) {
 				jobs++
 				resumed = true
 				attempted[entry.NightID] = true
-				// Only parts_pending is evidence of an incomplete row of
-				// ours, the one case a changed identity restarts (merge.go).
+				// Only parts_pending (409 object_missing maps to it too,
+				// http.go) is evidence of an incomplete row of ours, the one
+				// case a changed identity restarts (merge.go).
 				e = cl.mergePublication(ctx, c, st, entry.NightID, &s, h, e == errPartsPending)
 			}
 		}

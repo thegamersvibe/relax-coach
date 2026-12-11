@@ -20,7 +20,10 @@ saved night JSON file with its source log. Accept **`night-*.json`** (the R10
 writer's basename) and legacy **`raid-*.json`**, but only JSON **`kind: "raid"`**
 is eligible. A filename alone does not classify a raid: dungeon/other kinds,
 random JSON filenames, and inputs without a complete boss are refused locally.
-Mixed inputs and restored queues keep only eligible raid nights.
+Mixed inputs and restored queues keep only eligible raid nights. A raid night
+over the site's night size limit is not eligible either; when it is the only
+one, the refusal names its size and the limit ("Night file is X MB, over the
+site's Y MB limit.") instead of the raid-only message.
 
 Off cancels active uploads and prevents subsequent upload, identity and linking
 requests. The sole exception is one best-effort abandon control for started raw

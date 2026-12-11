@@ -145,12 +145,20 @@ acknowledges that start: an accepted reply (`complete`, or `pending` with
 upload keys, saved before any upload) or a 409 whose `originals` read
 succeeded and classified the matching original (`input` or `baseline`,
 above). A lost reply, a 409 whose reply was lost, a 409 whose `originals` read
-failed, and any other start error leave it set. While it is set,
-reconciliation does not take `finish`'s `complete` as proof of this
-publication: `complete` answers for the raw hash, and that can be this
-token's earlier version of the same bytes. The entry is not counted merged,
-its night's failure is not cleared and the entry is not removed. Instead the
-night is rebuilt as one job, under the same job-slot and backoff rules as
+failed, and any other start error leave it set. So does a 200 reply that
+is neither `complete` nor `pending` with valid upload descriptors (raw and
+pack parts matching the proposed manifests, a usable night upload): it is
+`site_protocol_invalid`, checked before the acknowledgement is saved.
+The 200 start reply is read as strictly as `finish`'s `complete` (below), so
+duplicate keys, `status`, `rawHash`, `error`, `uploads`, `packUploads` or
+`nightUpload` in another case, or any `error` key beside the status make it
+`site_protocol_invalid` too.
+While it is set, reconciliation does not take `finish`'s `complete` as
+proof of this publication: `complete` answers for the raw hash, and that
+can be this token's earlier version of the same bytes. The entry is not
+counted merged, its night's failure is not cleared and the entry is not
+removed. Instead the night is rebuilt as one job, under the same
+job-slot and backoff rules as
 `parts_pending`, and `start` re-establishes the identity: the same manifest
 and pack on a complete row answer `complete` (merged once, nothing
 uploaded), the same manifest under another pack revision is a re-score
@@ -680,8 +688,15 @@ through `waiting`, but its new start still meets the old reservation until
 retention. A site that answers `restart` but still refuses the fresh start
 (it kept the row as abandoned, the semantics before the amendment) is
 handled the same way: `publication_stale`, no backoff, no second restart
-(`TestRestartThenStartUnderEachSiteSemantics`). `restart` is sent only on that
-`parts_pending` evidence of an incomplete row of ours: an entry whose start was
+(`TestRestartThenStartUnderEachSiteSemantics`). A `restart` reply is read as
+strictly as `finish`'s `complete`: unique keys, no `status`, `rawHash` or
+`error` in another case and no `error` beside `status: "restarted"`; anything
+else is `site_protocol_invalid`, the entry is kept and no `start` is sent
+(`TestRestartReplyStrictDecode`). `restart` is sent only on that
+`parts_pending` evidence of an incomplete row of ours. A `409 object_missing`
+from `finish` counts as the same evidence: the client maps it to the same
+internal parts-pending error as `parts_pending`, so it also restarts an entry
+with a changed identity. An entry whose start was
 never acknowledged and whose `finish` answers `complete`, or a legacy `conflict`
 entry whose `finish` answers `not_found`, goes straight to `start`, which
 re-establishes the identity and whose reply or 409 is classified as on a first
@@ -696,7 +711,10 @@ A rebuild from `waiting` of a night whose entry another build or config
 journaled keeps the entry's `engine` and `config` until its `start` succeeds
 (or `restart` released the row), so a start that conflicts with the old
 reservation leaves the next resume able to see the difference and restart
-(`TestWaitingRebuildKeepsPendingIdentity`).
+(`TestWaitingRebuildKeepsPendingIdentity`). "Succeeds" means the full start
+acceptance: a start reply the strict decode refuses, or one that is not an
+acceptance, keeps the old `engine` and `config` and `startUnacked`
+(`TestContradictoryStartKeepsPendingIdentity`).
 
 Deploy rule: **until S-C.2 is live on the site**, keep draining before you
 switch binaries, following the drain steps below. Once the site serves `restart`, the drain
