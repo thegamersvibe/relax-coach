@@ -27,6 +27,7 @@ func TestReloadRepeatedSameInstanceZoneLineKeepsWaiting(t *testing.T) {
 		{"same-instance-repeated", raidZone(300002), 1},
 		{"other-instance", modeltest.At(300999).Zone(44, "Invented Keep", 9).Build(), 2},
 		{"outside", outdoorZone(300999, 0, 0), 1},
+		{"outside-map-id", outdoorZone(300999, 1, 0), 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a := session(0, 7, logger, false)

@@ -1778,7 +1778,7 @@
   {
     "file": "desktop/internal/raid/fights/fights.go",
     "old": "\t\t\tcase zone && !again && e.Zone.InstanceID != 0 && e.Zone.Difficulty != 0 ||\n",
-    "new": "\t\t\tcase zone && e.Zone.InstanceID != 0 && e.Zone.Difficulty != 0 ||\n",
+    "new": "\t\t\tcase zone && (!again || false) && e.Zone.InstanceID != 0 && e.Zone.Difficulty != 0 || zone && again ||\n",
     "killed_by": "TestReloadRepeatedSameInstanceZoneLineKeepsWaiting"
   },
   {
