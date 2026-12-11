@@ -145,9 +145,10 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	var exitMap int64
 	// latestMs is the latest clock among the run's fight lines, its player
 	// deaths and its zone return (lastMs is the last line read, which can
-	// be earlier). A run that ends without a zone exit (EOF, a header or a
-	// header's pause, another instance) never ends before it, so an
-	// earlier-stamped last line drops none of the run's fights or deaths.
+	// be earlier). However the run ends (EOF, a header or a header's pause,
+	// another instance, a zone exit) it never ends before latestMs, so an
+	// earlier-stamped last line or exit drops none of the run's fights or
+	// deaths.
 	// Other lines (a combatant line, a repeated same-instance zone line) do
 	// not raise it: one such line with a clock spike would stretch the run.
 	// A fight line or death raises it only when stamped at most PullGapMs
@@ -156,8 +157,8 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	// carries): one such line with a clock spike stays outside the run, as
 	// death.Review expects (TestRunEndClockSpike). PullGapMs, not TailMs: a
 	// death after a boss's tail is still the run's (TailMs <= PullGapMs).
-	// A zone exit stays the run's end, as documented: a later clock spike
-	// stays outside.
+	// A zone exit ends the run at its clock, or at latestMs when the exit
+	// carries an earlier one; a later clock spike outside stays outside.
 	var latestMs int64
 	var r Run
 	var f *model.Fight
@@ -217,15 +218,12 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			// Later outside lines (including headers/EOF) cannot move the exit.
 			end, cut = exitMs, false
 			pendingExit = false
-			if headerPending {
-				// A header's pause is no zone exit: the header can carry a
-				// clock before a line the run read (it is measured from
-				// lastMs), and the run never ends before that line.
-				end = max(end, latestMs)
-			}
-		} else {
-			end = max(end, latestMs) // never before a line the run read
 		}
+		// Never before a fight line, player death or zone return the run
+		// read, even when the exit (a zone line or a header's pause) carries
+		// an earlier clock. Outside lines never raise latestMs, and a
+		// clock-spiked line of the run does not either (see latestMs).
+		end = max(end, latestMs)
 		if !initialized {
 			return
 		}
