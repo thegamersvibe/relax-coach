@@ -32,7 +32,7 @@ its first use; `formatVersion` stays 1. They change neither admission nor scores
   between, still joins). When nothing confirms the run by the
   next zone line into another instance or outside, the next header, the end of the log or
   `pull_gap_ms` after the first stranger line, the run ends at the header (an idle double
-  `/reload` with no player line between splits there, `TestReloadWithNoPlayerLinesSplits`). A pet names the player its advanced block last named as its
+  `/reload` with no player line between splits there, `TestReloadIdleDoubleReloadJoinsOnRoster`). A pet names the player its advanced block last named as its
   owner; a later block for the same unit naming a non-player owner (the zero GUID or a creature)
   clears that, so the pet then names nobody (`TestReloadPetOwnerClearedByNonPlayerOwner`). A
   repeated zone line back into the same instance (an idle `/reload` writes it twice) names nobody

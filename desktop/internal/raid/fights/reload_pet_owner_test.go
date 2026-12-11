@@ -150,8 +150,9 @@ func TestReloadUnconfirmedAtEndOfLogSplits(t *testing.T) {
 // the logger, the pet confirms the same raid: one run. Without an owner the
 // window runs out on the new member and the run ends at the header (two
 // runs, as on main before #154): a known limit, not loosened here. A
-// combatant line naming the new member starts that window as a fight line
-// does.
+// combatant line naming the new member is a sighting, not combat: it starts
+// no window, so the logger's pet confirms the join before the boss
+// (TestANonCombatSightingsKeepEarlierTrashDeath).
 func TestReloadNewMemberThenRosterPet(t *testing.T) {
 	logger := loggerPlayer("Dara-Stone-PvP-EU")
 	wolf := model.Actor{ID: "Pet-0-0-0-9-800004-00000004", Name: "Invented Cat", Flags: 0x1111}
@@ -160,7 +161,7 @@ func TestReloadNewMemberThenRosterPet(t *testing.T) {
 		name, owner string
 		info        bool // the new member is named by a combatant line only
 		runs        int
-	}{{"owner-logger", logger.ID, false, 1}, {"no-owner", "", false, 2}, {"combatant-line-no-owner", "", true, 2}} {
+	}{{"owner-logger", logger.ID, false, 1}, {"no-owner", "", false, 2}, {"combatant-line-no-owner", "", true, 1}} {
 		t.Run(tc.name, func(t *testing.T) {
 			a := session(0, 7, logger, false)
 			at := a[len(a)-1].TimeMs + 60000

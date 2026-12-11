@@ -13,7 +13,9 @@ import (
 // repeated zone line back into the same instance (with a difficulty) names
 // nobody and decides nothing: the rejoin keeps waiting, and the same
 // players' pull confirms it (one run, both fights, both deaths). A zone line
-// to another instance still ends the wait and splits the run at the header.
+// to another instance still ends the wait and splits the run at the header;
+// one to the open world keeps it waiting too (pre-review of #166, A2), and
+// the same players' pull naming the instance returns to it.
 func TestReloadRepeatedSameInstanceZoneLineKeepsWaiting(t *testing.T) {
 	logger := loggerPlayer("Dara-Stone-PvP-EU")
 	for _, tc := range []struct {
@@ -24,7 +26,7 @@ func TestReloadRepeatedSameInstanceZoneLineKeepsWaiting(t *testing.T) {
 		{"same-instance", raidZone(300999), 1},
 		{"same-instance-repeated", raidZone(300002), 1},
 		{"other-instance", modeltest.At(300999).Zone(44, "Invented Keep", 9).Build(), 2},
-		{"outside", outdoorZone(300999, 0, 0), 2},
+		{"outside", outdoorZone(300999, 0, 0), 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a := session(0, 7, logger, false)

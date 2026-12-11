@@ -142,8 +142,12 @@ func offChainStartEvents(first int64, tail bool) []model.Event {
 // line at 61,146 ms vouches (the run ends at boss 8's END, 116,292 ms);
 // at 61,147 ms it shares only the START's offset, vouches for nothing, and
 // the earlier-stamped tail ends the run at 71,146 ms, marked AmbiguousClock.
-// A first line more than PullGapMs before the START (56,145 ms) shows the
-// START spiked: the run ends at the tail and is not ambiguous. With no
+// A first line more than PullGapMs before the START (56,145 ms) but on the
+// chain shows the START spiked: the run ends at the tail and is not
+// ambiguous. Lines more than PullGapMs before the chain too (all three below
+// 41,146 ms, first at 41,143) may be the spiked ones themselves: they show
+// nothing, and the run is ambiguous (pre-review of #166, B1); the third at
+// 41,146 (first at 41,144) is on the chain again. With no
 // tail the run ends at boss 8's END and nothing is lost: not ambiguous.
 // (The START at 66,146 ms is more than PullGapMs past every line
 // before it, so it is off the chain.)
@@ -159,6 +163,8 @@ func TestOffChainStartBoundaries(t *testing.T) {
 		{56146, 116292, false, true},
 		{56145, 71146, false, true},
 		{66147, 116292, false, false},
+		{41144, 71146, false, true},
+		{41143, 71146, true, true},
 	} {
 		t.Run(fmt.Sprint("first-line-at-", tc.first, "-tail-", tc.tail), func(t *testing.T) {
 			for _, mode := range deathModes {

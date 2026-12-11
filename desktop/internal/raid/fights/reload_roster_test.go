@@ -115,11 +115,12 @@ func TestReloadWithSharedRosterJoins(t *testing.T) {
 	}
 }
 
-// A reload whose lines name no player before the next header has nothing
-// confirming the same raid by the end of its window: it is read as another
-// session (two runs, each with its boss and death). Before the follow-up to
-// #154 the join stood when no player was named either way.
-func TestReloadWithNoPlayerLinesSplits(t *testing.T) {
+// A reload whose lines name no player before the next (idle, same-format)
+// header keeps waiting across it: the same raid's later lines confirm the
+// join (one run with both bosses and deaths), as on main 0a80e40. (Between
+// the follow-up to #154 and the review of #166 this split; the pre-review
+// showed that dropped the earlier trash and its death.)
+func TestReloadIdleDoubleReloadJoinsOnRoster(t *testing.T) {
 	logger := loggerPlayer("Dara-Stone-PvP-EU")
 	for _, shift := range []time.Duration{62 * time.Second, 5 * time.Minute, 29 * time.Minute} {
 		t.Run(shift.String(), func(t *testing.T) {
@@ -129,8 +130,8 @@ func TestReloadWithNoPlayerLinesSplits(t *testing.T) {
 			b = append(b, session(b[3].TimeMs+1000, 8, logger, true)[2:]...)
 			for _, mode := range deathModes {
 				r := deathResult(t, append(slices.Clone(a), b...), mode)
-				if len(r.Runs) != 2 || r.Runs[0].EndMs != b[0].TimeMs || r.PlayerDeathsOutsideRuns != 0 {
-					t.Fatalf("%s: runs=%d ends=%v deaths outside=%d want two runs, the first ending at the header %d", mode, len(r.Runs), runEnds(r), r.PlayerDeathsOutsideRuns, b[0].TimeMs)
+				if len(r.Runs) != 1 || len(r.Runs[0].Fights) != 2 || r.PlayerDeathsOutsideRuns != 0 {
+					t.Fatalf("%s: runs=%d ends=%v deaths outside=%d want one run with both bosses", mode, len(r.Runs), runEnds(r), r.PlayerDeathsOutsideRuns)
 				}
 			}
 		})

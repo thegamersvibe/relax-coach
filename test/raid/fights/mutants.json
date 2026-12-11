@@ -1773,7 +1773,7 @@
     "file": "desktop/internal/raid/fights/fights.go",
     "old": "case zone && !again || e.Kind == model.Header || stranger && e.TimeMs-strangerMs > p.PullGapMs:",
     "new": "case (zone && !again || e.Kind == model.Header) && stranger || stranger && e.TimeMs-strangerMs > p.PullGapMs:",
-    "killed_by": "TestReloadWithNoPlayerLinesSplits"
+    "killed_by": "TestReloadIdleDoubleReloadJoinsOnRoster"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",

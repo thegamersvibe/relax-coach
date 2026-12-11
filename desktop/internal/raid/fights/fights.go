@@ -251,6 +251,11 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		facts = append(facts, fact)
 		f, ended = nil, false
 	}
+	// petOwners links a unit to its owner as the run's lines show it (an
+	// advanced block's owner field, a summon's source), player or not, so
+	// a chain resolves (owner, below). A committed run's links end with it,
+	// as its actor index does (TestAClosedRunsDoNotLeakPetJoinEvidence).
+	petOwners := map[string]string{}
 	flush := func(end int64, cut bool) {
 		if pendingExit {
 			// Later outside lines (including headers/EOF) cannot move the exit.
@@ -309,6 +314,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		p.stream.record(runs, kept, actors)
 		runs++
 		r, facts, actors = Run{}, nil, newActorIndex()
+		petOwners = map[string]string{}
 		initialized, ended = false, false
 		seenEnds = map[int64]bool{}
 		anchor, position = "start", 0
@@ -330,22 +336,27 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	// log's end comes first, nothing
 	// confirmed the same raid: it is another session and the run ends at
 	// the header (TestReloadWithOtherRosterSplits,
-	// TestReloadWithPetOnlyStrangerSplits, TestReloadWithNoPlayerLinesSplits,
+	// TestReloadWithPetOnlyStrangerSplits, TestReloadIdleDoubleReloadJoinsOnRoster,
 	// TestReloadWithSharedRosterJoins, TestReloadConfirmedByRunPlayersPet).
 	roster := map[string]bool{}
 	rejoin, stranger := false, false
 	var strangerMs int64
-	// petOwners maps a unit to the player an advanced block's owner field
-	// names for it, as the log goes.
-	petOwners := map[string]string{}
+	// owner resolves a unit through petOwners to the player owning it, or
+	// "" (cycle-safe).
+	owner := func(id string) string {
+		for seen := map[string]bool{}; id != "" && !player(id) && !seen[id]; {
+			seen[id] = true
+			id = petOwners[id]
+		}
+		if player(id) {
+			return id
+		}
+		return ""
+	}
 	// names gives the players e names ("" where none).
 	names := func(e model.Event) (ids [3]string) {
 		for i, id := range [3]string{e.Src.ID, e.Dst.ID, infoPlayer(e)} {
-			if player(id) {
-				ids[i] = id
-			} else {
-				ids[i] = petOwners[id]
-			}
+			ids[i] = owner(id)
 		}
 		return ids
 	}
@@ -388,13 +399,14 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	}
 	step = func(e model.Event, death int) error {
 		if e.InfoUnit != "" && !player(e.InfoUnit) {
-			if player(e.InfoOwnerID) {
-				petOwners[e.InfoUnit] = e.InfoOwnerID
-			} else {
-				// A non-player owner (the zero GUID, a creature) clears a
-				// stale one (TestReloadPetOwnerClearedByNonPlayerOwner).
-				delete(petOwners, e.InfoUnit)
-			}
+			// The owner the block names replaces a stale one: the zero GUID
+			// or an NPC resolves to nobody
+			// (TestReloadPetOwnerClearedByNonPlayerOwner), a pet owned by a
+			// player to that player (TestAProvenPetOwnersKeepSecondBoss).
+			petOwners[e.InfoUnit] = e.InfoOwnerID
+		}
+		if e.Kind == model.Summon && e.Dst.ID != "" && !player(e.Dst.ID) {
+			petOwners[e.Dst.ID] = e.Src.ID
 		}
 		if rejoin {
 			var err error
@@ -406,10 +418,19 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			switch {
 			case roster[ids[0]] || roster[ids[1]] || roster[ids[2]]: // the same raid
 				err = confirm(true)
-			case zone && !again || e.Kind == model.Header || stranger && e.TimeMs-strangerMs > p.PullGapMs:
-				err = confirm(false) // nothing confirmed it: another session
+			case zone && !again && !(e.Zone.InstanceID == 0 || e.Zone.Difficulty == 0) ||
+				e.Kind == model.Header && !sameLogFormat(header, e.Raw) ||
+				e.TimeMs-exitMs >= p.ReentryGapMs || stranger && e.TimeMs-strangerMs > p.PullGapMs:
+				// Another instance, a changed format, the re-entry gap
+				// running out or only strangers fighting: another session.
+				// An idle header or a trip outside and back keeps waiting
+				// (TestAIdleBoundariesKeepEarlierTrashDeath).
+				err = confirm(false)
 			default:
-				if !stranger && ids != [3]string{} {
+				// Only combat starts the stranger window; a sighting
+				// (a cast, a combatant line, a death) does not
+				// (TestANonCombatSightingsKeepEarlierTrashDeath).
+				if !stranger && combat(e) && ids != [3]string{} {
 					stranger, strangerMs = true, e.TimeMs
 				}
 				held = append(held, heldEvent{e, death})
@@ -607,6 +628,10 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		case start:
 			startChained, startSeen, startSpiked = chained, false, false
 		case f == nil: // no fight, so no START to check
+		case e.TimeMs < corroborated-p.PullGapMs:
+			// Earlier than the chain too: this line may be the spiked one,
+			// so it shows nothing about the START
+			// (TestBClockRetainsOrRefuses, TestOffChainStartBoundaries).
 		case e.TimeMs < f.StartMs-p.PullGapMs:
 			startSpiked = true
 		case chained: // within PullGapMs of the clock before an off-chain START, so of the START too
