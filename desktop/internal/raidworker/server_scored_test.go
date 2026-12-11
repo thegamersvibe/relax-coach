@@ -383,3 +383,49 @@ func TestServerScoredLegacyEntryFinishedOnce(t *testing.T) {
 		t.Fatalf("run 2: finishes=%d starts=%d", finishes, starts)
 	}
 }
+
+// Two pending entries for one night that both get a clean 409 server_scored
+// each retire (two in retired) and share the night's one hold, which counts
+// one attempt per retirement: one failures.json record, attempts 2.
+func TestServerScoredTwoEntriesOneNightOneHold(t *testing.T) {
+	f := newFakeSite(t, syntheticLog(t, true, false), syntheticLog(t, false, false))
+	a, b := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	site, srv := newScoredSite(t, f, http.StatusConflict, serverScoredBody(t), a, b)
+	c := mergeConfig(t, f)
+	c.SiteURL = srv.URL
+	st, err := openState(c.StateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.pending[a] = publication{NightID: f.night}
+	st.pending[b] = publication{NightID: f.night}
+	if err = st.save(); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Run(context.Background(), c, io.Discard)
+	if err != nil || s.Merged != 0 || len(s.Retired) != 2 || len(s.Failures) != 0 || len(s.Pending) != 0 {
+		t.Fatalf("%+v %v", s, err)
+	}
+	for _, r := range s.Retired {
+		if r.Reason != errServerScored.Error() || (r.RawHash != a && r.RawHash != b) {
+			t.Fatalf("retired: %+v", s.Retired)
+		}
+	}
+	if s.Retired[0].RawHash == s.Retired[1].RawHash {
+		t.Fatalf("retired one hash twice: %+v", s.Retired)
+	}
+	if fa, _, _ := site.counts(a); fa != 1 {
+		t.Fatalf("finish for a sent %d times", fa)
+	}
+	if fb, _, _ := site.counts(b); fb != 1 {
+		t.Fatalf("finish for b sent %d times", fb)
+	}
+	st, err = openState(c.StateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hold, ok := st.failures[f.night]
+	if len(st.pending) != 0 || len(st.failures) != 1 || !ok || hold.Reason != errServerScored.Error() || hold.Attempts != 2 {
+		t.Fatalf("pending=%+v failures=%+v", st.pending, st.failures)
+	}
+}
