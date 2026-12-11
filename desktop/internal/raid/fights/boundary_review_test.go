@@ -10,6 +10,7 @@ func TestBackwardTimeBounds(t *testing.T) {
 		{hit(4000000), hit(400000), {Kind: model.Header, TimeMs: 400001}},
 		{hit(4000000), hit(400000)},
 		{boss(7, 4000000)[0], boss(7, 1000)[4]},
+		{raidZone(4000000), hit(4000001), outdoorZone(400000, 0, 0)}, // an exit stamped before the run
 	} {
 		r := only(t, build(t, es, params()))
 		if r.EndMs < r.StartMs {

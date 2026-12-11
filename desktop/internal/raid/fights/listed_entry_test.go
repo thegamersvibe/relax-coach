@@ -47,3 +47,19 @@ func TestEncounterOnUnlistedMapOpensNoRun(t *testing.T) {
 		})
 	}
 }
+
+// A pull naming instance 0 opens no run even if the classifier lists every
+// id: instance 0 is the open world.
+func TestEncounterNamingZeroOpensNoRun(t *testing.T) {
+	p := params()
+	p.InstanceKind = func(int64, int64) (model.RunKind, bool) { return model.RunRaid, true }
+	first := instanceBoss(7, 1000, 43, 20)
+	out := first[len(first)-1].TimeMs + 100
+	es := append([]model.Event{raidZone(1)}, first...)
+	es = append(es, outdoorZone(out, 0, 0))
+	es = append(es, instanceBoss(8, out+4*3600000, 0, 20)...)
+	r := only(t, build(t, es, p))
+	if r.InstanceID != 43 || len(r.Fights) != 1 || r.EndMs != out {
+		t.Fatalf("instance=%d fights=%d end=%d want 43 / 1 / %d", r.InstanceID, len(r.Fights), r.EndMs, out)
+	}
+}

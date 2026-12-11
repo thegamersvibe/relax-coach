@@ -1267,14 +1267,14 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "&& e.Enc.InstanceID.V != 0 && e.Enc.Difficulty != 0 && !openWorld[e.Enc.InstanceID.V] {",
-    "new": "&& e.Enc.Difficulty != 0 && !openWorld[e.Enc.InstanceID.V] {",
-    "killed_by": "TestOutdoorEncounterStaysOutside"
+    "old": "&& e.Enc.InstanceID.V != 0 && e.Enc.Difficulty != 0 {",
+    "new": "&& e.Enc.Difficulty != 0 {",
+    "killed_by": "TestEncounterNamingZeroOpensNoRun"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "&& e.Enc.InstanceID.V != 0 && e.Enc.Difficulty != 0 && !openWorld[e.Enc.InstanceID.V] {",
-    "new": "&& e.Enc.InstanceID.V != 0 && !openWorld[e.Enc.InstanceID.V] {",
+    "old": "&& e.Enc.InstanceID.V != 0 && e.Enc.Difficulty != 0 {",
+    "new": "&& e.Enc.InstanceID.V != 0 {",
     "killed_by": "TestOutdoorEncounterStaysOutside"
   },
   {
@@ -1297,8 +1297,8 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "pendingExit = false\n\t\t\t} else {\n\t\t\t\tflush(e.TimeMs, false)",
-    "new": "\t\t\t} else {\n\t\t\t\tflush(e.TimeMs, false)",
+    "old": "pendingExit, enabled = false, true\n\t\t\t} else if listed {",
+    "new": "enabled = true\n\t\t\t} else if listed {",
     "killed_by": "TestEncounterReentersSameInstance"
   },
   {
@@ -1363,33 +1363,33 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "r.LastOffset, r.LastLen = e.Offset, e.Len // the run goes on\n\t\t\t\tlastMs = e.TimeMs",
-    "new": "r.LastOffset, r.LastLen = e.Offset, e.Len // the run goes on",
+    "old": "r.LastOffset, r.LastLen = e.Offset, e.Len // the run goes on\n\t\t\t\tlastMs, latestMs = e.TimeMs, max(latestMs, e.TimeMs)",
+    "new": "r.LastOffset, r.LastLen = e.Offset, e.Len // the run goes on\n\t\t\t\tlatestMs = max(latestMs, e.TimeMs)",
     "killed_by": "TestHeaderPauseMeasuredFromReturnLine"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "r.LastOffset, r.LastLen = e.Offset, e.Len\n\t\t\t\t\tlastMs = e.TimeMs\n",
-    "new": "r.LastOffset, r.LastLen = e.Offset, e.Len\n",
+    "old": "r.LastOffset, r.LastLen = e.Offset, e.Len\n\t\t\t\t\tlastMs, latestMs = e.TimeMs, max(latestMs, e.TimeMs)\n",
+    "new": "r.LastOffset, r.LastLen = e.Offset, e.Len\n\t\t\t\t\tlatestMs = max(latestMs, e.TimeMs)\n",
     "killed_by": "TestHeaderPauseMeasuredFromSameZoneLine"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": " && !openWorld[e.Enc.InstanceID.V] {",
-    "new": " {",
-    "killed_by": "TestEncounterOnOpenWorldMapStaysOutside"
+    "old": "} else if listed {",
+    "new": "} else if listed || !listed {",
+    "killed_by": "TestEncounterOnUnlistedMapOpensNoRun"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "if next != 0 && e.Zone.Difficulty == 0 {",
-    "new": "if next != 0 && e.Zone.Difficulty == 0 && enabled {",
-    "killed_by": "TestEncounterOnOpenWorldMapStaysOutside"
+    "old": "_, listed := p.InstanceKind(e.Enc.InstanceID.V, e.Enc.GroupSize)",
+    "new": "_, listed := p.InstanceKind(instance, e.Enc.GroupSize)",
+    "killed_by": "TestEncounterOnUnlistedMapOpensNoRun"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "if next != 0 && e.Zone.Difficulty == 0 {",
-    "new": "if next != 0 {",
-    "killed_by": "TestEncounterReentersSameInstance"
+    "old": "} else if listed {",
+    "new": "} else if listed || e.Enc.GroupSize > 5 {",
+    "killed_by": "TestEncounterOnUnlistedMapOpensNoRun"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
@@ -1399,8 +1399,44 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "\t\t\tenabled = true\n\t\t}\n\t\tif !enabled {",
-    "new": "\t\t}\n\t\tif !enabled {",
+    "old": "\t\t\t\tinferred, enabled = true, true\n",
+    "new": "\t\t\t\tinferred = true\n",
     "killed_by": "TestEncounterEntersOtherInstanceAfterOutdoorExit"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t} else {\n\t\t\tend = max(end, latestMs) // never before a line the run read\n",
+    "new": "\t\t} else {\n",
+    "killed_by": "TestRunEndNeverBeforeItsLastLine"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "end = max(end, latestMs) // never before a line the run read",
+    "new": "end = max(end, lastMs) // never before a line the run read",
+    "killed_by": "TestRunEndNeverBeforeItsLastLine"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\tlastMs, latestMs = e.TimeMs, max(latestMs, e.TimeMs)\n\t\tactors.observe(e)",
+    "new": "\t\tlastMs = e.TimeMs\n\t\tactors.observe(e)",
+    "killed_by": "TestRunEndNeverBeforeItsLastLine"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "r.LastOffset, r.LastLen = e.Offset, e.Len // the run goes on\n\t\t\t\tlastMs, latestMs = e.TimeMs, max(latestMs, e.TimeMs)",
+    "new": "r.LastOffset, r.LastLen = e.Offset, e.Len // the run goes on\n\t\t\t\tlastMs = e.TimeMs",
+    "killed_by": "TestRunEndNeverBeforeItsReturnLine"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "initialized, latestMs = e.TimeMs, e.OffsetH, true, e.TimeMs",
+    "new": "initialized, latestMs = e.TimeMs, e.OffsetH, true, latestMs",
+    "killed_by": "TestRunEndIsOwnRunsClock"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t} else {\n\t\t\tend = max(end, latestMs) // never before a line the run read\n\t\t}",
+    "new": "\t\t}\n\t\tend = max(end, latestMs)",
+    "killed_by": "TestPlayerDeathsOutsideRuns"
   }
 ]

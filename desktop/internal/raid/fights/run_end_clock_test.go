@@ -39,3 +39,31 @@ func TestRunEndNeverBeforeItsLastLine(t *testing.T) {
 		})
 	}
 }
+
+// The rejoining zone line is a line the run read: a later same-instance
+// zone line stamped before it does not move the end back before it.
+func TestRunEndNeverBeforeItsReturnLine(t *testing.T) {
+	first := instanceBoss(7, 1000, 43, 20)
+	out := first[len(first)-1].TimeMs + 100
+	back := out + 30000
+	es := append([]model.Event{raidZone(1)}, first...)
+	es = append(es, outdoorZone(out, 0, 0), raidZone(back), raidZone(back-50))
+	r := only(t, build(t, es, params()))
+	if r.EndMs != back {
+		t.Fatalf("end=%d want the return line %d", r.EndMs, back)
+	}
+}
+
+// Each run's end comes from its own lines: a later session whose clock is
+// before the previous run's ends at its own last line.
+func TestRunEndIsOwnRunsClock(t *testing.T) {
+	first := instanceBoss(7, 5001000, 43, 20)
+	second := instanceBoss(8, 3000, 43, 20)
+	es := append([]model.Event{raidZone(5000000)}, first...)
+	es = append(es, headerAt(1000, headerRaw), raidZone(2000))
+	es = append(es, second...)
+	r := build(t, es, params())
+	if len(r.Runs) != 2 || r.Runs[1].EndMs != second[len(second)-1].TimeMs {
+		t.Fatalf("runs=%d second end=%d want %d", len(r.Runs), r.Runs[len(r.Runs)-1].EndMs, second[len(second)-1].TimeMs)
+	}
+}
