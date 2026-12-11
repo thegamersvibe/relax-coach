@@ -1723,33 +1723,87 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "startChained && bound-e.TimeMs <= p.PullGapMs",
-    "new": "(startChained || true) && bound-e.TimeMs <= p.PullGapMs",
+    "old": "(startChained || startSeen && !startSpiked) && bound-e.TimeMs <= p.PullGapMs",
+    "new": "(startChained || startSeen && !startSpiked || true) && bound-e.TimeMs <= p.PullGapMs",
     "killed_by": "TestSpikedStartDoesNotCorroborateEnd"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "startChained && bound-e.TimeMs <= p.PullGapMs",
-    "new": "startChained && bound >= 0",
+    "old": "(startChained || startSeen && !startSpiked) && bound-e.TimeMs <= p.PullGapMs",
+    "new": "(startChained || startSeen && !startSpiked) && bound >= 0",
     "killed_by": "TestStartEndAgreementBoundary"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "startChained && bound-e.TimeMs <= p.PullGapMs",
-    "new": "startChained && bound-e.TimeMs < p.PullGapMs",
+    "old": "(startChained || startSeen && !startSpiked) && bound-e.TimeMs <= p.PullGapMs",
+    "new": "(startChained || startSeen && !startSpiked) && bound-e.TimeMs < p.PullGapMs",
     "killed_by": "TestStartEndAgreementBoundary"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "\t\t\tstartChained = chained\n",
-    "new": "\t\t\tstartChained = true\n",
+    "old": "(startChained || startSeen && !startSpiked) && bound-e.TimeMs <= p.PullGapMs",
+    "new": "(startChained || false && startSeen && !startSpiked) && bound-e.TimeMs <= p.PullGapMs",
+    "killed_by": "TestQuietStretchBossEndStillCorroborates"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "(startChained || startSeen && !startSpiked) && bound-e.TimeMs <= p.PullGapMs",
+    "new": "(startChained || startSeen && (!startSpiked || true)) && bound-e.TimeMs <= p.PullGapMs",
+    "killed_by": "TestSpikedStartEndPairCorroboratesNothing"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "(startChained || startSeen && !startSpiked) && bound-e.TimeMs <= p.PullGapMs",
+    "new": "(startChained || (startSeen || true) && !startSpiked) && bound-e.TimeMs <= p.PullGapMs",
+    "killed_by": "TestSpikedStartEndPairCorroboratesNothing"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\tstartChained, startSeen, startSpiked = chained, false, false\n",
+    "new": "\t\t\tstartChained, startSeen, startSpiked = true, false, false\n",
     "killed_by": "TestSpikedStartDoesNotCorroborateEnd"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "\t\tif start {\n\t\t\tstartChained = chained\n\t\t}\n",
+    "old": "\t\t\tstartChained, startSeen, startSpiked = chained, false, false\n",
+    "new": "\t\t\tstartChained, startSeen, startSpiked = chained, true, false\n",
+    "killed_by": "TestSpikedStartEndPairCorroboratesNothing"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\tcase start:\n\t\t\tstartChained, startSeen, startSpiked = chained, false, false\n",
     "new": "",
-    "killed_by": "TestStartEndAgreementBoundary"
+    "killed_by": "TestSpikedStartEndPairCorroboratesNothing"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\tcase f == nil: // no fight, so no START to check\n",
+    "new": "",
+    "killed_by": "TestSpikedStartDoesNotCorroborateEnd"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\tcase e.TimeMs < f.StartMs-p.PullGapMs:\n",
+    "new": "\t\tcase e.TimeMs <= f.StartMs-p.PullGapMs:\n",
+    "killed_by": "TestOffChainStartBoundaries"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\tstartSpiked = true\n",
+    "new": "",
+    "killed_by": "TestSpikedStartEndPairCorroboratesNothing"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\tcase e.TimeMs-f.StartMs <= p.PullGapMs:\n",
+    "new": "\t\tcase e.TimeMs-f.StartMs < p.PullGapMs:\n",
+    "killed_by": "TestOffChainStartBoundaries"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\tstartSeen = true\n",
+    "new": "",
+    "killed_by": "TestQuietStretchBossEndStillCorroborates"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",

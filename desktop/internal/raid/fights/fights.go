@@ -169,16 +169,23 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	// count either. It never rolls back the corroborated clock, though:
 	// trustedMs is the latest fight line or death within PullGapMs of a
 	// line the run's start reaches in steps of at most PullGapMs (chainMs;
-	// a zone or encounter return starts it again), or of a boss's START on
-	// that chain plus the fight length its END carries, when that is at
-	// most PullGapMs after the END's stamp. A spiked line breaks that
+	// a zone or encounter return starts it again), or of a boss's START
+	// plus the fight length its END carries, when that is at most
+	// PullGapMs after the END's stamp and the START is trusted (see
+	// startChained). A spiked line breaks that
 	// chain; a session appended to the log with an earlier clock, or an
 	// exit stamped early, ends no run before trustedMs
 	// (TestEarlyStampedEndingKeepsCorroboratedClock).
 	var latestMs, trustedMs, chainMs int64
-	// startChained: the current boss fight's START was on the chain. Only
-	// then does its END's fight length corroborate the END (see below).
-	startChained := false
+	// A boss fight's START vouches for its END when it was on the chain
+	// (startChained). One off it (a boss pulled after a quiet stretch
+	// longer than PullGapMs) vouches too when a later line of its fight is
+	// stamped within PullGapMs of it (startSeen) and none more than
+	// PullGapMs before it (startSpiked: the clock came back past the
+	// START, so the START was spiked). See
+	// TestQuietStretchBossEndStillCorroborates and
+	// TestSpikedStartEndPairCorroboratesNothing.
+	startChained, startSeen, startSpiked := false, false, false
 	var r Run
 	var f *model.Fight
 	var facts []fightFacts
@@ -543,12 +550,13 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		}
 		if stop && f != nil && f.Boss && f.EncounterID == e.Enc.ID && e.Enc.FightMs.Present {
 			clock = max(clock, f.StartMs+e.Enc.FightMs.V) // the END carries its fight's length
-			// It corroborates the END only from a START on the chain, and
-			// only when START plus that length is at most PullGapMs after
-			// the END's stamp: a START stamped late would otherwise vouch
-			// for a spiked END (TestSpikedStartDoesNotCorroborateEnd,
+			// It corroborates the END only from a START that vouches for
+			// it (see startChained), and only when START plus that length
+			// is at most PullGapMs after the END's stamp: a START stamped
+			// late would otherwise vouch for a spiked END
+			// (TestSpikedStartDoesNotCorroborateEnd,
 			// TestStartEndAgreementBoundary).
-			if bound := f.StartMs + e.Enc.FightMs.V; startChained && bound-e.TimeMs <= p.PullGapMs {
+			if bound := f.StartMs + e.Enc.FightMs.V; (startChained || startSeen && !startSpiked) && bound-e.TimeMs <= p.PullGapMs {
 				corroborated = max(corroborated, bound)
 			}
 		}
@@ -567,8 +575,14 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			}
 		}
 		chained := e.TimeMs-corroborated <= p.PullGapMs
-		if start {
-			startChained = chained
+		switch {
+		case start:
+			startChained, startSeen, startSpiked = chained, false, false
+		case f == nil: // no fight, so no START to check
+		case e.TimeMs < f.StartMs-p.PullGapMs:
+			startSpiked = true
+		case e.TimeMs-f.StartMs <= p.PullGapMs:
+			startSeen = true
 		}
 		if f != nil || death >= 0 { // a fight line or a player death
 			if latestMs-e.TimeMs > p.PullGapMs {

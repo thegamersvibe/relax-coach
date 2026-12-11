@@ -1,6 +1,7 @@
 package fights
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
@@ -96,6 +97,45 @@ func TestSpikedStartEndPairCorroboratesNothing(t *testing.T) {
 				r := deathResult(t, spikedPairEvents(tc.body), mode)
 				if len(r.Runs) != 1 || r.Runs[0].EndMs != 115000 || r.PlayerDeathsOutsideRuns != tc.outside {
 					t.Fatalf("%s: runs=%d ends=%v deaths outside=%d want one run ending at the exit 115000, %d outside", mode, len(r.Runs), runEnds(r), r.PlayerDeathsOutsideRuns, tc.outside)
+				}
+			}
+		})
+	}
+}
+
+// offChainStartEvents is quietBossEvents' earlier-stamped tail with boss
+// 8's own lines (two combatant lines and a hit, 1 ms apart) moved so the
+// first is stamped delta ms from its START (111,146 ms).
+func offChainStartEvents(delta int64) []model.Event {
+	b1 := instanceBoss(7, 1000, 43, 20)
+	end1 := b1[len(b1)-1].TimeMs
+	b2 := instanceBoss(8, end1+60000, 43, 20)
+	for i := 1; i < len(b2)-1; i++ {
+		b2[i].TimeMs += delta - 1
+	}
+	es := append([]model.Event{headerAt(0, headerRaw), raidZone(1)}, b1...)
+	es = append(es, b2...)
+	return append(es, modeltest.At(end1+20000).Info(model.Combatant{PlayerID: bram.ID}).Build())
+}
+
+// Both checks on an off-chain START are inclusive at PullGapMs: a line of
+// its fight stamped PullGapMs after it, or PullGapMs before it, lets it
+// vouch for its END (the run ends there, 161,292 ms); 1 ms further out and
+// it does not (the tail ends the run at 71,146 ms).
+func TestOffChainStartBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		delta, end int64
+	}{
+		{10000, 161292},
+		{10001, 71146},
+		{-10000, 161292},
+		{-10001, 71146},
+	} {
+		t.Run(fmt.Sprint("first-line", tc.delta), func(t *testing.T) {
+			for _, mode := range deathModes {
+				r := deathResult(t, offChainStartEvents(tc.delta), mode)
+				if len(r.Runs) != 1 || r.Runs[0].EndMs != tc.end {
+					t.Fatalf("%s: runs=%d ends=%v want one run ending at %d", mode, len(r.Runs), runEnds(r), tc.end)
 				}
 			}
 		})
