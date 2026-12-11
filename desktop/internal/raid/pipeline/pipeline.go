@@ -44,6 +44,16 @@ type Options struct {
 	PackFormats []int
 }
 
+// fightTooLarge words a read refused for a pull past MaxFightBytes; other
+// errors pass through.
+func fightTooLarge(err error) error {
+	var large *fights.FightTooLargeError
+	if errors.As(err, &large) {
+		return fmt.Errorf("this combat log was not scored: the pull %s spans more than %d MiB of log, past what Relax reads for one fight without risking this PC's memory; the log is likely damaged or a fight never ended, so start a fresh combat log for the next night", fightLabel(large), large.Limit>>20)
+	}
+	return err
+}
+
 // The caller owns config deployment and file selection. All engine inputs here
 // come from one file. No stored night, history, upload, or inferred defaults.
 func ReadPages(raw io.ReadSeeker, save []byte, c cfg.Config, o Options) ([]Page, error) {
@@ -98,12 +108,8 @@ func ReadPagesSelected(raw io.ReadSeeker, save []byte, c cfg.Config, o Options, 
 		}
 		return builders[s.RunIndex].Fight(s.Fight, s.Run.EndMs)
 	})
-	var large *fights.FightTooLargeError
-	if errors.As(err, &large) {
-		return nil, fmt.Errorf("this combat log was not scored: the pull %s spans more than %d MiB of log, past what Relax reads for one fight without risking this PC's memory; the log is likely damaged or a fight never ended, so start a fresh combat log for the next night", fightLabel(large), large.Limit>>20)
-	}
 	if err != nil {
-		return nil, err
+		return nil, fightTooLarge(err)
 	}
 	if len(builders) != len(result.Runs) {
 		return nil, errors.New("raid: a run arrived without its fights")
@@ -120,6 +126,7 @@ func ReadPagesSelected(raw io.ReadSeeker, save []byte, c cfg.Config, o Options, 
 		}
 		page.OutsideRuns = result.PlayerDeathsOutsideRuns
 		page.MissingPulls = result.PlayerDeathsInRunsWithoutFight
+		page.UnlistedInstancePulls = result.UnlistedInstancePulls
 		pages = append(pages, page)
 	}
 	return pages, nil

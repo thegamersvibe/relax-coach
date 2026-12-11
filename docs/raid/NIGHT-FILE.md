@@ -16,10 +16,91 @@ its first use; `formatVersion` stays 1. They change neither admission nor scores
 - `kind` is `raid`. A dungeon run has its own file (last section).
 - One file covers one run. Leaving and returning to the same instance continues that run only when
   zone-out to zone-in is strictly under the configured re-entry gap (default 30 minutes) and no
-  different non-zero instance was entered in between. A header starts a new run. Outside lines
+  different instance was entered in between. The open world is outside: older logs write it as
+  instance 0, newer ones as its map id with difficulty 0 (for example `ZONE_CHANGE,1,"<zone>",0`),
+  and both are exits. A header (a `/reload` or relog) inside an instance, with the run's log
+  version, build and advanced-logging setting and within the gap of the run's last line, is an
+  exit at the header: when the next zone line, within the gap, is the same instance, the run
+  continues and the lines between the header and that zone line belong to no fight. It continues
+  only for the same raid: the first line after that zone line naming a player the run named
+  (source, target or combatant info; a relog to an alt keeps the others) confirms it, and when the
+  first `pull_gap_ms` of player fight lines names only other players (another session appended to
+  the log) the run ends at the header after all and those lines start a new run
+  (`TestReloadWithOtherRosterSplits`, `TestReloadWithSharedRosterJoins`). Only combat (damage, a
+  miss, an interrupt or a dispel, a pet's included) starts that stranger window; a cast, a
+  combatant line or a death naming only other players is a sighting and starts nothing
+  (`TestANonCombatSightingsKeepEarlierTrashDeath`). A line naming a run player is checked first,
+  so the stranger window is not a deadline: it ends the wait only at a later line naming no run
+  player (a run player's line just past the window, with nothing between, still joins). Lines
+  naming nobody decide nothing, and neither do an idle header with the run's log format, a zone
+  line back into the same instance (an idle `/reload` writes it twice) or a trip to the open
+  world: the run keeps waiting (`TestReloadRepeatedSameInstanceZoneLineKeepsWaiting`,
+  `TestReloadIdleDoubleReloadJoinsOnRoster`, `TestAIdleBoundariesKeepEarlierTrashDeath`). The
+  wait ends with a split at the header on a zone line into another instance, a header with another
+  log format (`TestReloadChangedFormatHeaderSplits`) or the stranger window running out, and at
+  the end of the log. A pet names the player that owns it: the owner its advanced block last
+  named, or the summoner of a `SPELL_SUMMON`, followed through chains (a pet owned by a pet). A
+  later block naming a non-player owner (the zero GUID or a creature) or an NPC's summon replaces
+  the link, so the pet then names nobody (`TestReloadPetOwnerClearedByNonPlayerOwner`,
+  `TestReloadSummonedPetConfirms`, `TestAProvenPetOwnersKeepSecondBoss`). These links end with
+  their run, as the run's actors do, so a closed run's pet never confirms a later join
+  (`TestReloadOwnerEndsWithItsRun`, `TestAClosedRunsDoNotLeakPetJoinEvidence`). Any other
+  header, or anything else after it (another zone, another header, combat or an encounter before
+  a zone line, the gap running out), starts a new run as before, ending the old one at the
+  header. A changed log format never continues a run, since a run has one format. Some logs write
+  no zone line back into an instance: outside, a boss pull (`ENCOUNTER_START` with an instance id
+  and a difficulty) naming the instance just left, within the gap, continues the run as a zone
+  return would, unless the exit line named that id as the open world (difficulty 0): then the run
+  was a world boss's outdoor pull, and the next world boss there is no return. A boss pull alone opens a new run only for an instance listed in
+  `instances.json`; a new raid must be added there. Such pulls naming an unlisted id are counted
+  file-wide on the app's raid page (Problems: "N boss pulls outside any listed instance (possibly
+  a raid not in instances.json)"); a world boss naming its map id with a difficulty is counted
+  too, hence "possibly". Outside lines
   belong to no fight; each exit closes the current fight/tail. The run's end boundary remains its
   final zone-out timestamp (the first zone-out if it never returns), not a later outside line or
-  repeated outside-zone change. Empty instance visits produce no run file; a visit needs at least
+  repeated outside-zone change. A run that ends without a zone-out (end of log, a header or a
+  header's pause, another instance) ends at its last line. Either way a run never ends before a
+  fight line, player death or zone return it read, even when its last line or its zone-out carries
+  an earlier clock: a death the run read on its corroborated clock (below) is never dropped by an
+  exit stamped before it; a death after a quiet stretch longer than `pull_gap_ms` can be (the known
+  limit, issue #161, below). Outside lines never count here. Another line stamped later (a clock spike on a combatant or repeated
+  same-instance zone line) does not move the end, nor does a fight line or player death stamped more
+  than `pull_gap_ms` after the run's clock (the later of its previous line and the latest such line
+  already counted; a boss's END line counts from its START plus the fight length it carries): a death
+  with a clock spike stays past the run's end, where `death.Review` excludes it
+  (`TestRunEndClockSpike`). A fight line or player death stamped more than `pull_gap_ms` before the
+  latest such line means the clock came back: the latest clock is reset to it, so a burst of spiked
+  lines (each within `pull_gap_ms` of the one before) stops counting once the run's lines resume.
+  The line that ends the run (a zone exit, a header, another instance's zone line, the last line at
+  the end of the log) stamped more than `pull_gap_ms` before the latest clock means the same: a burst
+  just before it does not count either. Within `pull_gap_ms` the run still never ends before its
+  latest clock. The ending line never rolls back a corroborated clock, though: the run never ends
+  before its latest fight line or player death that is within `pull_gap_ms` of a line the run's start
+  reaches in steps of at most `pull_gap_ms` (a zone or encounter return starts the chain again), or
+  of a boss's START plus the fight length its END carries. A spiked line breaks the chain. So an exit
+  stamped early, or a later session appended to the log with an earlier clock, never drops a death
+  on that corroborated chain (`TestEarlyStampedEndingKeepsCorroboratedClock`,
+  `TestAppendedSessionKeepsEarlierRun`), and a spiked burst after the last boss END stays outside the
+  run wherever the ending line is stamped (`TestEndingBeforeCorroboratedEndDropsSpikedBurst`). Known
+  limit (issue #161, also before this rule): lines after a quiet stretch longer than `pull_gap_ms`
+  are off the chain and read exactly like such a burst, so an ending line stamped before them ends
+  the run at its corroborated clock and a death after the stretch is counted outside every run
+  (`TestQuietStretchAfterEarlierEndingIsOutsideTheRun`); the worker's trim guard then refuses the
+  night rather than upload it without the death (`TestAppendedSessionAfterQuietGapRefused`).
+  A boss START off the chain (after a quiet stretch, or a spiked START) vouches for its END only
+  when a later line of the same fight agrees with the trusted clock before the START: it is
+  stamped within `pull_gap_ms` of that chain. A line that is close only to the START shares the
+  START's clock error and vouches for nothing, and a fight line on the chain but stamped more than
+  `pull_gap_ms` before the START shows the START spiked, so nothing vouches. A fight line stamped
+  more than `pull_gap_ms` before the chain too may be the spiked one itself: it shows nothing
+  either way (`TestBClockRetainsOrRefuses`). When nothing vouches for an
+  off-chain START that is not shown spiked, its END agrees with it, and the run ends before that
+  END, a quiet stretch before a real pull and a clock spike read the same: the run is not
+  published (the pipeline refuses the night, the worker builds none), so a death is never dropped
+  from a published night or counted in it twice (`TestOffChainStartBoundaries`,
+  `TestQuietStretchBossClockIsAmbiguous`, `TestQuietStretchBossNightIsRefused`,
+  `TestSpikedNeighbourDoesNotVouchForStart`).
+  Empty instance visits produce no run file; a visit needs at least
   one complete boss fight to produce one.
   All complete boss fights on both sides of an accepted return contribute to the same `nightId`.
 - Players are keyed by the character name **exactly as the log wrote it**, the whole string. The file

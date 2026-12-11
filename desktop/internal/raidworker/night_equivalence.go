@@ -35,7 +35,9 @@ func validDifferenceField(path string) bool {
 	return true
 }
 
+// An ambiguous run in the trimmed output is never accepted.
 func trimmedNightEquivalent(source Analysis, runs []Analysis) error {
+	runs = unambiguous(runs)
 	if len(runs) != 1 || !runs[0].matches(source.NightID) {
 		return ErrNightIdentity
 	}

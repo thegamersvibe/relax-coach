@@ -18,8 +18,14 @@ func TestExistingExactBytesConflictIsNoop(t *testing.T) {
 		exact  bool
 		status int
 	}{
-		{"complete_exact_hash", true, 409},
-		{"different_hash", false, 409},
+		// A complete original holds these exact bytes, and finish answers
+		// not_found (fakeSite: no worker row for the hash): the app's
+		// version of the night stays. The entry retires as app_version_kept
+		// in this run (conflict_proof_test.go), not counted merged.
+		{"exact_hash_not_found_keeps_app_version", true, 409},
+		// The originals read after the 409 holds no complete original with
+		// this hash, so finish is not asked and the night stays pending.
+		{"different_hash_stays_pending", false, 409},
 		{"wrong_status", true, 400},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -41,7 +47,7 @@ func TestExistingExactBytesConflictIsNoop(t *testing.T) {
 			object := Object{SHA256: sum(compressed.Bytes()), Bytes: int64(compressed.Len())}
 			f.sources[0].Manifest.Parts[0].Object, f.sources[0].Parts[0].Object = object, object
 			original := f.sources[0].Manifest
-			conflicts, readsAfterConflict := 0, 0
+			conflicts, readsAfterConflict, finishRequests := 0, 0, 0
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				b, _ := io.ReadAll(r.Body)
 				r.Body = io.NopCloser(bytes.NewReader(b))
@@ -59,6 +65,9 @@ func TestExistingExactBytesConflictIsNoop(t *testing.T) {
 					io.WriteString(w, `{"error":"upload_conflict"}`)
 					return
 				}
+				if control.Action == "finish" {
+					finishRequests++
+				}
 				if r.URL.Path == workerBase+"originals" && conflicts > 0 {
 					readsAfterConflict++
 				}
@@ -72,12 +81,21 @@ func TestExistingExactBytesConflictIsNoop(t *testing.T) {
 			if stateErr != nil {
 				t.Fatal(stateErr)
 			}
-			if tc.exact && tc.status == 409 {
-				if err != nil || s.Merged != 1 || len(st.pending) != 0 || len(st.failures) != 0 || readsAfterConflict != 1 {
-					t.Fatalf("exact completed bytes did not settle no-op: %+v %v reads=%d", s, err, readsAfterConflict)
+			kept := tc.exact && tc.status == 409
+			if kept {
+				if err != nil || s.Merged != 0 || len(st.pending) != 0 || !retiredWith(s, original.RawHash, appVersionKept) || readsAfterConflict != 1 {
+					t.Fatalf("app version not kept: %+v err=%v pending=%v reads=%d", s, err, st.pending, readsAfterConflict)
 				}
 			} else if err == nil || s.Merged != 0 || len(st.pending) != 1 {
-				t.Fatal("unproved conflict cleared publication intent", err)
+				t.Fatalf("unproved conflict cleared publication intent: %+v %v", s, err)
+			}
+			if tc.status == 409 && !kept {
+				if !failedWith(s, f.night, errUploadConflict) || readsAfterConflict != 1 {
+					t.Fatalf("conflict not reported as upload_conflict: %+v reads=%d", s.Failures, readsAfterConflict)
+				}
+			}
+			if want := map[bool]int{true: 1}[tc.exact && tc.status == 409]; finishRequests != want {
+				t.Fatalf("finish requests = %d, want %d", finishRequests, want)
 			}
 			if conflicts != 1 || f.starts != 0 || f.puts != 0 || f.finishes != 0 || !reflect.DeepEqual(original, f.sources[0].Manifest) {
 				t.Fatal("collision changed the existing representation")

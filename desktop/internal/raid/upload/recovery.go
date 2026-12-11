@@ -85,8 +85,8 @@ func recoveryDelay(failures int) time.Duration {
 
 // Compare raw identity, not the filename or the night JSON encoding.
 func sameRaw(a, b RawInput) bool {
-	_, left, _, le := metadata(a.Nights)
-	_, right, _, re := metadata(b.Nights)
+	_, left, _, le := inputMetadata(a)
+	_, right, _, re := inputMetadata(b)
 	return le == nil && re == nil && left.SHA256 == right.SHA256
 }
 

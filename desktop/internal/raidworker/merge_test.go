@@ -56,6 +56,29 @@ type fakeSite struct {
 	// until the worker gives up on it (its run budget or request timeout).
 	stallOriginals func() bool
 	stalled        bool
+	// scoreConfig, when set, answers score/config as the site's worker
+	// action does (score_config_test.go); nil answers 404, a site without it.
+	scoreConfig    *fakeScoreConfig
+	configCalls    int      // score/config requests
+	configBodies   int      // documents sent with their body (downloads)
+	configRequests [][]byte // the request bodies, in order
+	// paths records every request path, in order (score_mode_test.go).
+	paths []string
+	// score, when set, serves the score/* worker routes and the upload
+	// restart action (score_mode_test.go); nil answers them 404 (today's
+	// site without S-C, and no score queue).
+	score *fakeScore
+	// reservedPack, when set, is the pack JSON of an earlier start whose
+	// merged row is still pending: a start with any other pack answers
+	// upload_conflict until restart clears it (0028:458-459).
+	reservedPack []byte
+	restarts     int
+	// abandoned: a restart under score.restartMode restartBlock set the
+	// reserved pack row abandoned (deleted_at) instead of deleting it.
+	abandoned          bool
+	abandonedConflicts int // starts refused because of an abandoned row
+	finishBusy         int // finish answers 503 try_again this many times
+	startCalls         int // start actions received
 }
 
 func newFakeSite(t *testing.T, raws ...[]byte) *fakeSite {
@@ -79,10 +102,22 @@ func newFakeSite(t *testing.T, raws ...[]byte) *fakeSite {
 	}
 	return f
 }
+
+// published reads the start, PUT and finish counts under the fake's lock.
+// Handler goroutines write them, and a run that ends on a request the fake
+// never answered (a hijacked reply, a stalled or cancelled call) leaves no
+// reply that orders the test's read after those writes.
+func (f *fakeSite) published() (starts, puts, finishes int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.starts, f.puts, f.finishes
+}
+
 func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
+	f.paths = append(f.paths, r.URL.Path)
 	if b, ok := f.blobs[r.URL.Path]; ok {
 		if r.Header.Get("Authorization") != "" {
 			w.WriteHeader(403)
@@ -146,6 +181,18 @@ func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 		f.respond(w, "waiting", map[string]any{"nights": n, "next": next})
 		return
 	}
+	if strings.HasSuffix(r.URL.Path, scoreConfigPath) {
+		f.serveScoreConfig(w, r)
+		return
+	}
+	if strings.Contains(r.URL.Path, "/score/") {
+		if f.score == nil {
+			w.WriteHeader(404)
+			return
+		}
+		f.serveScore(w, r)
+		return
+	}
 	var body map[string]json.RawMessage
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	if strings.HasSuffix(r.URL.Path, "originals") {
@@ -185,6 +232,7 @@ func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 		"start":         {"action", "receipt", "manifest", "pack", "sourceResults"},
 		"confirm":       {"action", "rawHash", "target", "part"},
 		"finish":        {"action", "rawHash"},
+		"restart":       {"action", "rawHash"},
 	}[action]
 	allowed := map[string]bool{}
 	for _, k := range fields {
@@ -201,6 +249,30 @@ func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch action {
+	case "restart":
+		// S-C.2 (score-publish/CONTRACT.md). Without it the site answers
+		// 400 invalid_action, as today's raid_log_store does.
+		if f.score == nil || !f.score.restartSupported {
+			w.WriteHeader(400)
+			_, _ = io.WriteString(w, `{"error":"invalid_action"}`)
+			return
+		}
+		var hash string
+		_ = json.Unmarshal(body["rawHash"], &hash)
+		f.restarts++
+		if f.score.restartMode == restartBlock {
+			// Pre-amendment S-C.2: the pack row keeps its key (night_id,
+			// revision) with deleted_at set.
+			f.abandoned = true
+		} else { // restartDelete, the amended contract
+			f.reservedPack = nil
+		}
+		f.started = false
+		f.confirmed = map[string]bool{}
+		for k := range f.uploaded {
+			delete(f.uploaded, k)
+		}
+		f.respond(w, "restart", map[string]any{"rawHash": hash, "status": "restarted"})
 	case "verify_jobs":
 		jobs := []Job{}
 		if f.verifying {
@@ -235,6 +307,7 @@ func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 		f.whole = true
 		f.respond(w, "verify_result", map[string]any{"rawHash": f.manifest.RawHash, "status": "pending", "wholeFile": "verified"})
 	case "start":
+		f.startCalls++
 		if f.sourceLimit(w, "start") {
 			return
 		}
@@ -277,9 +350,22 @@ func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
+		if f.abandoned {
+			// Today's start (0028:396-398): an existing pack row with
+			// deleted_at set is a conflict until retention.
+			f.abandonedConflicts++
+			w.WriteHeader(409)
+			_, _ = io.WriteString(w, `{"error":"upload_conflict"}`)
+			return
+		}
 		if !f.started {
 			f.starts++
 			f.started = true
+		}
+		if f.reservedPack != nil && !bytes.Equal(f.reservedPack, body["pack"]) {
+			w.WriteHeader(409)
+			_, _ = io.WriteString(w, `{"error":"upload_conflict"}`)
+			return
 		}
 		var pack PackManifest
 		_ = json.Unmarshal(body["pack"], &pack)
@@ -320,10 +406,18 @@ func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 		f.confirmed[packPartKey(target, part)] = true
 		f.respond(w, "confirm_"+target, map[string]any{"status": "pending"})
 	case "finish":
+		if f.finishBusy > 0 {
+			f.finishBusy--
+			w.WriteHeader(503)
+			_, _ = io.WriteString(w, `{"error":"try_again"}`)
+			return
+		}
 		var hash string
 		_ = json.Unmarshal(body["rawHash"], &hash)
 		if hash != f.manifest.RawHash {
+			// The site's finish for a hash with no worker row (0028:616).
 			w.WriteHeader(404)
+			_, _ = io.WriteString(w, `{"error":"not_found"}`)
 			return
 		}
 		packConfirmed := f.packParts > 0

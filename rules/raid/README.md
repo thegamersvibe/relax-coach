@@ -100,6 +100,13 @@ The full exported shapes and JSON tags are in
 
 All file structs embed `Metadata { Schema int; Version, Source string }`.
 
+### Hyjal Summit encounter rules (scoring 1.7.1)
+
+- No scoring value changed. encounters-enabled 1.2.0 changes Hyjal Summit
+  scores (both Gharalis boss units, three avoidable mechanics), so the scoring
+  version moves with it: a night's `configVersion` tells nights scored under
+  the new encounter rules (1.7.1) from older ones (1.7.0).
+
 ### Enchants (scoring 1.7.0)
 
 - `enchants.json` lists the slots whose worn item must carry a permanent
@@ -363,10 +370,18 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   non-tank night role) is inert until the log carries talent snapshots on trash
   pulls: the client writes them only at boss encounter start, so trash spec is
   always unknown and the night role decides.
-- `ReentryGapMs int64` = 1800000 (30 minutes, unproven: no log yet shows a
-  return): a ZONE_CHANGE out of an instance and back into the same instance id
-  within this gap, with no other instance in between, continues the run; lines
-  outside belong to no fight.
+- `ReentryGapMs int64` = 1800000 (30 minutes): a ZONE_CHANGE out of an
+  instance (to instance 0, or to an open-world map id with difficulty 0) and
+  back into the same instance id within this gap, with no other instance in
+  between, continues the run; lines outside belong to no fight. A real raid
+  log shows graveyard returns within a minute and `/reload` headers followed
+  by the same zone; a same-format header within the gap is such an exit (see
+  `docs/raid/NIGHT-FILE.md`). Some logs write no zone line back in: outside,
+  a boss pull (ENCOUNTER_START with an instance id and a difficulty) naming
+  the instance just left, within this gap, continues the run, unless the
+  exit line named that id as the open world (difficulty 0). A boss pull
+  alone opens a new run only for an instance listed in `instances.json`, so
+  an outdoor boss naming an unlisted map id stays outside.
 - `HealerRequiresNotTank bool` = true, `HealerMinHealingDamageRatio float64`
   = 1, `HealerStrictlyGreater bool` = true. Test tank first; otherwise compare
   effective healing with damage done using the configured strictness. No swing
@@ -379,6 +394,10 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   creature type, never a per-pull GUID. A selector requires `id > 0`;
   `Name` is an optional display/comment label, never matched. Use
   `selector.Matches(npcID)` for ID-only matching, including localized logs.
+  The fight engine's boss-unit match still compares a set `Name` with the
+  logged display name, which a client in another language changes, so the
+  enabled `boss_units` leave `name` out and keep the English label in
+  `source`.
   Repeating an NPC id within an encounter's boss selectors is refused.
 - Output policy is separate: `c.OutputTargets(encounterID) TargetRule` defaults
   to `boss_only`; `boss_and_units` adds explicitly listed units. Do not count
@@ -387,7 +406,10 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   the listed kind. The bool is **listed**, not confidence: callers must report
   unlisted IDs even when group size above `Instances.RaidGroupSizeAbove` (5)
   identifies a raid. An unlisted five-player encounter is unknown, not an
-  invented dungeon listing. Only Stratholme (329, dungeon) is shipped.
+  invented dungeon listing. Shipped: Stratholme (329, dungeon), Hyjal Summit
+  (2981, raid) and The Barrow Deeps (3052, raid), each seen in a real log.
+  **New raid: add it to `instances.json`.** Until it is listed, a boss pull
+  without a zone line into it opens no run (see `ReentryGapMs` above).
 - `Realms.Labels []string` starts with PvP-EU. `c.Profile("CLASS.spec")`
   returns `(Profile, bool)`. All `Profile.CastSignatures []Spell` are deliberately
   empty: none of the study's shared/hybrid spell lists establishes a validated
@@ -563,7 +585,13 @@ provisional. No profile contains a spell ID, item name or talent table.
 Candidate encounters contain the study's 22 named encounters and only identified
 ability-name leads. Unassigned Crystal Giant mechanics were not assigned to
 Amethrax from resemblance. The enabled registry holds encounter 478 (Balnazzar)
-with sourced NPC selectors and no enabled mechanics. Enabling a
+with sourced NPC selectors and no enabled mechanics, and two Hyjal Summit
+encounters from one real log (encounters-enabled 1.2.0): Bandalar 3337 with
+Wild Slash (avoidable for dps and healers), and Gharalis 3345 with both boss
+units (the Vehicle- boss 250075 and Kathris 254472) plus the Rotting Spit acid
+pool and Boiling Water (avoidable for every role). With both units listed, a
+Gharalis tank's 20% melee share is measured over both units' melee, so a
+Kathris tank below 20% of the combined melee reads as dps. Enabling a
 mechanic requires affected-player and valid-response descriptions plus
 `EvidenceSource SpellSource` with kind `real_log`; datamining alone is refused.
 Unknown-ability reports belong to the event consumers, not the loader.

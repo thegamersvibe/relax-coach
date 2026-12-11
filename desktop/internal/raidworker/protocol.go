@@ -26,6 +26,47 @@ var ErrRetry = errors.New("retry_required")
 var errNotFound = errors.New("publication_not_found")
 var errPartsPending = errors.New("publication_parts_pending")
 var errUploadConflict = errors.New("upload_conflict")
+
+// errServerScored is finish's 409 server_scored: the site scores this night
+// itself (its server-scoring switch is on) and keeps its version. Terminal
+// for the publication, reported in retired and never counted merged; the
+// night is held (holdServerScored) because waiting keeps offering it.
+var errServerScored = errors.New("server_scored")
+
+// errInvalidAction: the site does not know an upload action (400
+// invalid_action), e.g. restart before S-C.2.
+var errInvalidAction = errors.New("invalid_action")
+
+// errPublicationStale retires a pending publication another worker build
+// journaled when the site cannot restart it (no S-C.2).
+var errPublicationStale = errors.New("publication_stale")
+
+// errStartUnacked marks, inside reconciliation only, a finish complete for an
+// entry whose start the site never acknowledged (StartUnacked, state.go): not
+// proof, so the entry is rebuilt or kept. It is never journaled or reported.
+var errStartUnacked = errors.New("start_unacknowledged")
+
+// errFinishForbidden is a 403 from upload finish: the site keeps that row for
+// another worker token (for example one written before a token rotation). It
+// concerns that one publication, never the run's credentials, so it does not
+// stop the run the way worker_auth_refused does.
+var errFinishForbidden = errors.New("publication_forbidden")
+
+// errAppVersionKept settles a publication whose rebuilt night bytes equal a
+// complete verified original that has no worker row (an app upload): start
+// answered 409 and finish not_found. The app's version of the night stays; it
+// is terminal, reported in retired and never counted merged (merge.go).
+var errAppVersionKept = errors.New("app_version_kept")
+
+// errWorkerVersionKept settles a publication whose rebuilt night bytes equal a
+// complete verified baseline that is this worker token's own row: start
+// answered 409 and finish complete, which the site answers only for this
+// token's row: this token's earlier version of the same bytes. That need not
+// be another worker binary or format: the same worker and the same raw
+// manifest give a different pack revision under other rules. That version
+// stays; it is terminal, reported in retired and never counted merged
+// (merge.go, worker.go). Rescoring it is the score-job path's work.
+var errWorkerVersionKept = errors.New("worker_version_kept")
 var ErrChanged = errors.New("sources_changed")
 var ErrMismatch = errors.New("raw_hash_mismatch")
 var ErrBudget = errors.New("budget_exhausted")
@@ -36,6 +77,11 @@ var ErrParseBudget = errors.New("engine_input_budget_exceeded")
 var ErrMembership = errors.New("insufficient_matching_sources")
 var ErrNightIdentity = errors.New("night identity changes when trimmed")
 var ErrTrimDifference = errors.New("trimmed night differs from source")
+
+// ErrAmbiguousClock fails a merge or score job when a source's run for the
+// night has an ambiguous clock (the app pipeline refuses that run): the night
+// is not published without the source, and the source is not dropped.
+var ErrAmbiguousClock = errors.New("ambiguous_run_clock")
 var ErrSourceLimit = errors.New("source_limit")
 
 type Object struct {
@@ -60,6 +106,14 @@ type Manifest struct {
 	FirstLineTime string    `json:"firstLineTime,omitempty"`
 	LastLineTime  string    `json:"lastLineTime,omitempty"`
 	Index         *Object   `json:"index,omitempty"`
+	// Prep is the uploader's prep excerpt (site raidLogManifest.ts prep):
+	// at most 1 MiB compressed, rawBytes its declared decompressed size.
+	Prep *PrepObject `json:"prep,omitempty"`
+}
+
+type PrepObject struct {
+	Object
+	RawBytes int64 `json:"rawBytes"`
 }
 
 // Reject malformed present optional fields rather than downgrading them to
@@ -105,6 +159,8 @@ type Source struct {
 	Manifest Manifest   `json:"manifest"`
 	Parts    []Download `json:"parts"`
 	Receipt  string     `json:"receipt,omitempty"`
+	// Prep is score/source's signed prep object (only there).
+	Prep *Download `json:"prep,omitempty"`
 }
 type Job struct {
 	RawHash string `json:"rawHash"`

@@ -19,7 +19,7 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "enabled = next != 0",
+    "old": "enabled = !leaving",
     "new": "enabled = true",
     "killed_by": "TestRunEndsAtZoneOut"
   },
@@ -229,8 +229,8 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "e.TimeMs-exitMs < p.ReentryGapMs",
-    "new": "e.TimeMs-exitMs <= p.ReentryGapMs",
+    "old": "if pendingExit && next == instance && withinGap(exitMs, e.TimeMs)",
+    "new": "if pendingExit && next == instance && e.TimeMs >= exitMs && e.TimeMs-exitMs <= p.ReentryGapMs",
     "killed_by": "TestReentryGapBoundary"
   },
   {
@@ -259,14 +259,14 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "e.TimeMs-exitMs < p.ReentryGapMs",
-    "new": "e.TimeMs-exitMs >= 0",
+    "old": "if pendingExit && next == instance && withinGap(exitMs, e.TimeMs)",
+    "new": "if pendingExit && next == instance && e.TimeMs-exitMs >= 0",
     "killed_by": "TestReentryGapBoundary"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "continue // repeated outside zones do not restart the re-entry clock",
-    "new": "exitMs = e.TimeMs\n\t\t\t\tcontinue",
+    "old": "return nil // repeated outside zones do not restart the re-entry clock",
+    "new": "exitMs = e.TimeMs\n\t\t\t\treturn nil",
     "killed_by": "TestReentryGapBoundary"
   },
   {
@@ -529,12 +529,6 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "r.InstanceID, r.EndMs = instance, max(r.StartMs, end)",
-    "new": "r.InstanceID, r.EndMs = instance, end",
-    "killed_by": "TestBackwardTimeBounds"
-  },
-  {
-    "file": "desktop/internal/raid/fights/fights.go",
     "old": "f.EndMs = max(f.StartMs, f.EndMs, e.TimeMs)",
     "new": "f.EndMs = e.TimeMs",
     "killed_by": "TestBackwardTimeBounds"
@@ -577,8 +571,8 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "header = e.Raw",
-    "new": "header = e.Raw\n repeats = map[string]int{}",
+    "old": "flush(e.TimeMs, true)\n\t\t\theader = e.Raw",
+    "new": "flush(e.TimeMs, true)\n\t\t\theader = e.Raw\n repeats = map[string]int{}",
     "killed_by": "TestRepeatBossIdentity"
   },
   {
@@ -733,26 +727,26 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "isPlayerDeath := e.IsDeath() && player(e.Dst.ID)",
-    "new": "isPlayerDeath := e.Kind == model.UnitDied && player(e.Dst.ID)",
+    "old": "if e.IsDeath() && player(e.Dst.ID) {",
+    "new": "if e.Kind == model.UnitDied && player(e.Dst.ID) {",
     "killed_by": "TestPlayerDeathScopeUsesModelDeathAndPlayerGUID"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "isPlayerDeath := e.IsDeath() && player(e.Dst.ID)",
-    "new": "isPlayerDeath := e.IsDeath()",
+    "old": "if e.IsDeath() && player(e.Dst.ID) {",
+    "new": "if e.IsDeath() {",
     "killed_by": "TestPlayerDeathScopeUsesModelDeathAndPlayerGUID"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "isPlayerDeath := e.IsDeath() && player(e.Dst.ID)",
-    "new": "isPlayerDeath := e.IsDeath() && player(e.Src.ID)",
+    "old": "if e.IsDeath() && player(e.Dst.ID) {",
+    "new": "if e.IsDeath() && player(e.Src.ID) {",
     "killed_by": "TestPlayerDeathScopeUsesModelDeathAndPlayerGUID"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "if isPlayerDeath {\n\t\t\tplayerDeaths = append",
-    "new": "if isPlayerDeath && enabled {\n\t\t\tplayerDeaths = append",
+    "old": "if e.IsDeath() && player(e.Dst.ID) {\n\t\t\tplayerDeaths = append",
+    "new": "if e.IsDeath() && player(e.Dst.ID) && enabled {\n\t\t\tplayerDeaths = append",
     "killed_by": "TestPlayerDeathsOutsideRuns"
   },
   {
@@ -763,20 +757,20 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "playerDeaths[len(playerDeaths)-1].inFight = true",
-    "new": "playerDeaths[len(playerDeaths)-1].inFight = false",
+    "old": "playerDeaths[death].inFight = true",
+    "new": "playerDeaths[death].inFight = false",
     "killed_by": "TestPlayerDeathsInRunsWithoutFight"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "playerDeaths[len(playerDeaths)-1].inFight = true",
-    "new": "playerDeaths[len(playerDeaths)-1].inFight = p.DetailsFor != nil",
+    "old": "playerDeaths[death].inFight = true",
+    "new": "playerDeaths[death].inFight = p.DetailsFor != nil",
     "killed_by": "TestPlayerDeathsInRunsWithoutFight"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "playerDeaths[len(playerDeaths)-1].inFight = true",
-    "new": "playerDeaths[len(playerDeaths)-1].inFight = e.TimeMs <= f.EndMs",
+    "old": "playerDeaths[death].inFight = true",
+    "new": "playerDeaths[death].inFight = e.TimeMs <= f.EndMs",
     "killed_by": "TestPlayerDeathsInRunsWithoutFight"
   },
   {
@@ -1216,5 +1210,743 @@
     "old": "unownedMoved := fact.selected && !slices.Equal(oldUnowned, f.Unowned)",
     "new": "unownedMoved := false && !slices.Equal(oldUnowned, f.Unowned)",
     "killed_by": "TestUnownedGuardianMeleeIsNotTankEvidence"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "outdoor := next == 0 || e.Zone.Difficulty == 0",
+    "new": "outdoor := next == 0",
+    "killed_by": "TestOutdoorExitRejoinsSameInstance"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "leaving := next == 0 || outdoor && instance != 0 && !(knownZone && difficulty == 0)",
+    "new": "leaving := outdoor",
+    "killed_by": "TestOutdoorZoneOutsideRunUnchanged"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "case zone && e.Zone.InstanceID == instance && e.Zone.Difficulty != 0 && withinGap(exitMs, e.TimeMs):",
+    "new": "case false:",
+    "killed_by": "TestHeaderInsideInstanceRejoins"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "withinGap(lastMs, e.TimeMs) && sameLogFormat(header, e.Raw)",
+    "new": "sameLogFormat(header, e.Raw)",
+    "killed_by": "TestHeaderInsideInstanceStillSplits"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "&& sameLogFormat(header, e.Raw) {",
+    "new": "{",
+    "killed_by": "TestHeaderInsideInstanceStillSplits"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "case zone, e.Kind == model.Header, e.Kind == model.EncounterStart, e.Kind == model.EncounterEnd, combat(e), e.TimeMs-exitMs >= p.ReentryGapMs:",
+    "new": "case zone, e.Kind == model.Header, e.TimeMs-exitMs >= p.ReentryGapMs:",
+    "killed_by": "TestHeaderInsideInstanceStillSplits"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "f.Partial = true // cut by the header, as a header flush marks it",
+    "new": "f.Partial = false",
+    "killed_by": "TestHeaderInsideInstanceClosesTrashPull"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if !enabled && e.Kind == model.EncounterStart && e.Enc != nil",
+    "new": "if false && e.Kind == model.EncounterStart && e.Enc != nil",
+    "killed_by": "TestEncounterEntersOtherInstanceAfterOutdoorExit"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "&& e.Enc.InstanceID.V != 0 && e.Enc.Difficulty != 0 {",
+    "new": "&& e.Enc.Difficulty != 0 {",
+    "killed_by": "TestEncounterNamingZeroOpensNoRun"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "&& e.Enc.InstanceID.V != 0 && e.Enc.Difficulty != 0 {",
+    "new": "&& e.Enc.InstanceID.V != 0 {",
+    "killed_by": "TestOutdoorEncounterStaysOutside"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if pendingExit && e.Enc.InstanceID.V == instance && exitMap != instance && withinGap(exitMs, e.TimeMs)",
+    "new": "if pendingExit && e.Enc.InstanceID.V == instance && exitMap != instance && e.TimeMs >= exitMs && e.TimeMs-exitMs <= p.ReentryGapMs",
+    "killed_by": "TestEncounterReentersSameInstance"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if pendingExit && e.Enc.InstanceID.V == instance && exitMap != instance && withinGap(exitMs, e.TimeMs)",
+    "new": "if pendingExit && exitMap != instance && withinGap(exitMs, e.TimeMs)",
+    "killed_by": "TestEncounterEntersOtherInstanceAfterOutdoorExit"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if pendingExit && e.Enc.InstanceID.V == instance && exitMap != instance && withinGap(exitMs, e.TimeMs)",
+    "new": "if false && e.Enc.InstanceID.V == instance && exitMap != instance && withinGap(exitMs, e.TimeMs)",
+    "killed_by": "TestEncounterReentersSameInstance"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "pendingExit, enabled = false, true\n\t\t\t} else if listed {",
+    "new": "enabled = true\n\t\t\t} else if listed {",
+    "killed_by": "TestEncounterReturnEndsAtItsOwnLines"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "flush(e.TimeMs, false)\n\t\t\t\tinstance, difficulty = e.Enc.InstanceID.V, e.Enc.Difficulty",
+    "new": "instance, difficulty = e.Enc.InstanceID.V, e.Enc.Difficulty",
+    "killed_by": "TestEncounterEntersOtherInstanceAfterOutdoorExit"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "instance, difficulty = e.Enc.InstanceID.V, e.Enc.Difficulty\n\t\t\t\tr.InstanceName",
+    "new": "instance = e.Enc.InstanceID.V\n\t\t\t\tr.InstanceName",
+    "killed_by": "TestEncounterEntryAfterEmptyVisit"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "instance, difficulty = e.Enc.InstanceID.V, e.Enc.Difficulty\n\t\t\tinferred = true",
+    "new": "instance = e.Enc.InstanceID.V\n\t\t\tinferred = true",
+    "killed_by": "TestInferredInstanceRunRejoinsAfterEveryOutdoorExit"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "instance, difficulty = e.Enc.InstanceID.V, e.Enc.Difficulty\n\t\t\tinferred = true",
+    "new": "instance = e.Enc.InstanceID.V\n\t\t\tinferred = true",
+    "killed_by": "TestInferredInstanceRunEncounterOnlyReturns"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "instance, difficulty = e.Enc.InstanceID.V, e.Enc.Difficulty\n\t\t\tinferred = true",
+    "new": "instance = e.Enc.InstanceID.V\n\t\t\tinferred = true",
+    "killed_by": "TestInferredInstanceRunHeaderPauseAfterReturn"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "return at >= from && at-from < p.ReentryGapMs",
+    "new": "return at-from < p.ReentryGapMs",
+    "killed_by": "TestEarlierClockNeverContinuesRun"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "withinGap(lastMs, e.TimeMs)",
+    "new": "e.TimeMs-lastMs < p.ReentryGapMs",
+    "killed_by": "TestEarlierClockNeverContinuesRun"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "combat(e), e.TimeMs-exitMs >= p.ReentryGapMs:",
+    "new": "combat(e), !withinGap(exitMs, e.TimeMs):",
+    "killed_by": "TestEarlierClockNeverContinuesRun"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "exitMap != instance && withinGap(exitMs, e.TimeMs) {",
+    "new": "exitMap != instance && e.TimeMs-exitMs < p.ReentryGapMs {",
+    "killed_by": "TestEarlierClockNeverContinuesRun"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if pendingExit && next == instance && withinGap(exitMs, e.TimeMs)",
+    "new": "if pendingExit && next == instance && e.TimeMs-exitMs < p.ReentryGapMs",
+    "killed_by": "TestReturnStampedBeforeExitStartsRun"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "r.LastOffset, r.LastLen = e.Offset, e.Len // the run goes on\n\t\t\t\tlastMs, latestMs = e.TimeMs, max(latestMs, e.TimeMs)",
+    "new": "r.LastOffset, r.LastLen = e.Offset, e.Len // the run goes on\n\t\t\t\tlatestMs = max(latestMs, e.TimeMs)",
+    "killed_by": "TestHeaderPauseMeasuredFromReturnLine"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "r.LastOffset, r.LastLen = e.Offset, e.Len\n\t\t\t\t\tlastMs = e.TimeMs\n",
+    "new": "r.LastOffset, r.LastLen = e.Offset, e.Len\n",
+    "killed_by": "TestHeaderPauseMeasuredFromSameZoneLine"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "} else if listed {",
+    "new": "} else if listed || !listed {",
+    "killed_by": "TestEncounterOnUnlistedMapOpensNoRun"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "_, listed := p.InstanceKind(e.Enc.InstanceID.V, e.Enc.GroupSize)",
+    "new": "_, listed := p.InstanceKind(instance, e.Enc.GroupSize)",
+    "killed_by": "TestEncounterOnUnlistedMapOpensNoRun"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "} else if listed {",
+    "new": "} else if listed || e.Enc.GroupSize > 5 {",
+    "killed_by": "TestEncounterOnUnlistedMapOpensNoRun"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "r.InstanceName = \"\" // no zone line names it",
+    "new": "// no zone line names it",
+    "killed_by": "TestEncounterEntryAfterEmptyVisit"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\t\tinferred, enabled = true, true\n",
+    "new": "\t\t\t\tinferred = true\n",
+    "killed_by": "TestEncounterEntersOtherInstanceAfterOutdoorExit"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\tend = max(end, latestMs, trustedMs)\n\t\tif !initialized {",
+    "new": "\t\tif !initialized {",
+    "killed_by": "TestRunEndNeverBeforeItsLastLine"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "end = max(end, latestMs, trustedMs)\n\t\tif !initialized {",
+    "new": "end = max(end, lastMs, trustedMs)\n\t\tif !initialized {",
+    "killed_by": "TestRunClockComesBackPastPullGap"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\tif f != nil || death >= 0 { // a fight line or a player death\n\t\t\tif latestMs-e.TimeMs > p.PullGapMs {\n\t\t\t\tlatestMs = e.TimeMs // the clock came back: the lines past it were a spike\n\t\t\t\t// A line the chain reaches (a boss END its START and fight\n\t\t\t\t// length corroborate) is still corroborated\n\t\t\t\t// (TestEndAfterSpikedLinesKeepsCorroboratedClock).\n\t\t\t\tif chained {\n\t\t\t\t\ttrustedMs = max(trustedMs, e.TimeMs)\n\t\t\t\t}\n\t\t\t} else if e.TimeMs-clock <= p.PullGapMs {\n\t\t\t\tlatestMs = max(latestMs, e.TimeMs)\n\t\t\t\tif chained {\n\t\t\t\t\ttrustedMs = max(trustedMs, e.TimeMs)\n\t\t\t\t}\n\t\t\t}\n\t\t}\n",
+    "new": "",
+    "killed_by": "TestRunEndNeverBeforeItsLastLine"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "r.LastOffset, r.LastLen = e.Offset, e.Len // the run goes on\n\t\t\t\tlastMs, latestMs = e.TimeMs, max(latestMs, e.TimeMs)",
+    "new": "r.LastOffset, r.LastLen = e.Offset, e.Len // the run goes on\n\t\t\t\tlastMs = e.TimeMs",
+    "killed_by": "TestRunEndNeverBeforeItsReturnLine"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "initialized, latestMs = e.TimeMs, e.OffsetH, true, e.TimeMs",
+    "new": "initialized, latestMs = e.TimeMs, e.OffsetH, true, latestMs",
+    "killed_by": "TestRunEndIsOwnRunsClockJustBeforePreviousEnd"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\tend, cut = exitMs, false\n\t\t\tpendingExit = false\n\t\t}\n",
+    "new": "\t\t\tend, cut = exitMs, false\n\t\t\tpendingExit = false\n\t\t\tif !headerPending {\n\t\t\t\tlatestMs = 0\n\t\t\t}\n\t\t}\n",
+    "killed_by": "TestExitStampedBeforeUncorroboratedLinesKeepsThem"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\tend, cut = exitMs, false\n\t\t\tpendingExit = false\n\t\t}\n",
+    "new": "\t\t\tend, cut = exitMs, false\n\t\t\tpendingExit = false\n\t\t\tif headerPending {\n\t\t\t\tlatestMs = 0\n\t\t\t}\n\t\t}\n",
+    "killed_by": "TestExitStampedBeforeUncorroboratedLinesKeepsThem"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\tif pendingExit {\n\t\t\t// Later outside lines (including headers/EOF) cannot move the exit.\n\t\t\tend, cut = exitMs, false\n\t\t\tpendingExit = false\n\t\t}\n\t\t// Never before a fight line, player death or zone return the run\n\t\t// read, even when the exit (a zone line or a header's pause) carries\n\t\t// an earlier clock. Outside lines never raise latestMs, and a\n\t\t// clock-spiked line of the run does not either (see latestMs).\n\t\t// An ending line stamped more than PullGapMs before latestMs means\n\t\t// the clock came back, as for a fight line (TestTerminalClockSpiked\n\t\t// BurstThenEndingKeepsRunEnd), wherever it is stamped: a burst after\n\t\t// a quiet stretch reads like trash after one, so neither is kept past\n\t\t// the corroborated clock (TestEndingBeforeCorroboratedEndDropsSpiked\n\t\t// Burst; the trash is a known limit, TestQuietStretchAfterEarlier\n\t\t// EndingIsOutsideTheRun).\n\t\tif latestMs-end > p.PullGapMs {\n\t\t\tlatestMs = end\n\t\t}\n\t\tend = max(end, latestMs, trustedMs)\n",
+    "new": "\t\tend = max(end, latestMs, trustedMs)\n\t\tif pendingExit {\n\t\t\t// Later outside lines (including headers/EOF) cannot move the exit.\n\t\t\tend, cut = exitMs, false\n\t\t\tpendingExit = false\n\t\t}\n\t\t// Never before a fight line, player death or zone return the run\n\t\t// read, even when the exit (a zone line or a header's pause) carries\n\t\t// an earlier clock. Outside lines never raise latestMs, and a\n\t\t// clock-spiked line of the run does not either (see latestMs).\n\t\t// An ending line stamped more than PullGapMs before latestMs means\n\t\t// the clock came back, as for a fight line (TestTerminalClockSpiked\n\t\t// BurstThenEndingKeepsRunEnd), wherever it is stamped: a burst after\n\t\t// a quiet stretch reads like trash after one, so neither is kept past\n\t\t// the corroborated clock (TestEndingBeforeCorroboratedEndDropsSpiked\n\t\t// Burst; the trash is a known limit, TestQuietStretchAfterEarlier\n\t\t// EndingIsOutsideTheRun).\n\t\tif latestMs-end > p.PullGapMs {\n\t\t\tlatestMs = end\n\t\t}\n",
+    "killed_by": "TestPlayerDeathsOutsideRuns"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if f != nil || death >= 0 { // a fight line or a player death",
+    "new": "if f != nil { // a fight line or a player death",
+    "killed_by": "TestRunEndNeverBeforeItsFightOrDeath"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if f != nil || death >= 0 { // a fight line or a player death",
+    "new": "if death >= 0 { // a fight line or a player death",
+    "killed_by": "TestRunEndNeverBeforeItsFightOrDeath"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if f != nil || death >= 0 { // a fight line or a player death",
+    "new": "if true { // a fight line or a player death",
+    "killed_by": "TestNonFightLineNearRunClockKeepsRunEnd"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "r.LastOffset, r.LastLen = e.Offset, e.Len\n\t\t\t\t\tlastMs = e.TimeMs\n",
+    "new": "r.LastOffset, r.LastLen = e.Offset, e.Len\n\t\t\t\t\tlastMs, latestMs = e.TimeMs, max(latestMs, e.TimeMs)\n",
+    "killed_by": "TestNonFightLineNearRunClockKeepsRunEnd"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\tlastMs = e.TimeMs\n\t\tfor _, id := range",
+    "new": "\t\tlastMs, latestMs = e.TimeMs, max(latestMs, e.TimeMs)\n\t\tfor _, id := range",
+    "killed_by": "TestNonFightLineNearRunClockKeepsRunEnd"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "} else {\n\t\t\t\tresult.UnlistedInstancePulls++\n\t\t\t}",
+    "new": "}",
+    "killed_by": "TestUnlistedInstancePullsCounted"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "_, listed := p.InstanceKind(e.Enc.InstanceID.V, e.Enc.GroupSize)\n",
+    "new": "_, listed := p.InstanceKind(e.Enc.InstanceID.V, e.Enc.GroupSize)\n\t\t\tresult.UnlistedInstancePulls++\n",
+    "killed_by": "TestUnlistedInstancePullsCounted"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "e.Enc.InstanceID.V == instance && exitMap != instance && withinGap",
+    "new": "e.Enc.InstanceID.V == instance && (exitMap != instance || true) && withinGap",
+    "killed_by": "TestOutdoorInferredRunNotRejoinedByWorldBoss"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "pendingExit, exitMs, exitMap = true, e.TimeMs, next",
+    "new": "pendingExit, exitMs = true, e.TimeMs",
+    "killed_by": "TestOutdoorInferredRunNotRejoinedByWorldBoss"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "pendingExit, exitMs, exitMap = true, e.TimeMs, next",
+    "new": "pendingExit, exitMs, exitMap = true, e.TimeMs, instance",
+    "killed_by": "TestOutdoorInferredRunNotRejoinedByWorldBoss"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "e.Enc.InstanceID.V == instance && exitMap != instance && withinGap",
+    "new": "e.Enc.InstanceID.V == instance && exitMap == 0 && withinGap",
+    "killed_by": "TestOutdoorInferredRunNotRejoinedByWorldBoss"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "} else if e.TimeMs-clock <= p.PullGapMs {\n\t\t\t\tlatestMs",
+    "new": "} else {\n\t\t\t\tlatestMs",
+    "killed_by": "TestRunEndBoundMeasuredFromRunsClock"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\tif latestMs-e.TimeMs > p.PullGapMs {\n\t\t\t\tlatestMs = e.TimeMs // the clock came back: the lines past it were a spike\n\t\t\t\t// A line the chain reaches (a boss END its START and fight\n\t\t\t\t// length corroborate) is still corroborated\n\t\t\t\t// (TestEndAfterSpikedLinesKeepsCorroboratedClock).\n\t\t\t\tif chained {\n\t\t\t\t\ttrustedMs = max(trustedMs, e.TimeMs)\n\t\t\t\t}\n\t\t\t} else if e.TimeMs",
+    "new": "\t\t\tif e.TimeMs",
+    "killed_by": "TestComeBackOffTheChainResetsLatestClock"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if latestMs-e.TimeMs > p.PullGapMs {",
+    "new": "if latestMs-e.TimeMs >= p.PullGapMs {",
+    "killed_by": "TestRunClockComesBackPastPullGap"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if latestMs-e.TimeMs > p.PullGapMs {",
+    "new": "if latestMs-e.TimeMs > p.TailMs {",
+    "killed_by": "TestRunClockComesBackPastPullGap"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "latestMs = e.TimeMs // the clock came back",
+    "new": "latestMs = max(latestMs, e.TimeMs) // the clock came back",
+    "killed_by": "TestComeBackOffTheChainResetsLatestClock"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "e.TimeMs-clock <= p.PullGapMs {",
+    "new": "e.TimeMs-clock <= p.TailMs {",
+    "killed_by": "TestRunEndNeverBeforeItsFightOrDeath"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "e.TimeMs-clock <= p.PullGapMs {",
+    "new": "e.TimeMs-clock < p.PullGapMs {",
+    "killed_by": "TestRunEndBoundMeasuredFromRunsClock"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "e.TimeMs-clock <= p.PullGapMs {",
+    "new": "e.TimeMs-clock <= p.PullGapMs+1 {",
+    "killed_by": "TestRunEndBoundMeasuredFromRunsClock"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "clock := max(lastMs, latestMs) // the run's clock before this line",
+    "new": "clock := latestMs // the run's clock before this line",
+    "killed_by": "TestRunEndBoundMeasuredFromRunsClock"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "clock := max(lastMs, latestMs) // the run's clock before this line",
+    "new": "clock := lastMs // the run's clock before this line",
+    "killed_by": "TestRunEndBoundMeasuredFromRunsClock"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "clock := max(lastMs, latestMs) // the run's clock before this line",
+    "new": "clock := max(e.TimeMs, latestMs) // the run's clock before this line",
+    "killed_by": "TestRunEndBoundMeasuredFromRunsClock"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "clock = max(clock, f.StartMs+e.Enc.FightMs.V) // the END carries",
+    "new": "clock = max(clock, 0) // the END carries",
+    "killed_by": "TestRunEndNeverBeforeItsFightOrDeath"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\tif latestMs-end > p.PullGapMs {\n\t\t\tlatestMs = end\n\t\t}\n",
+    "new": "",
+    "killed_by": "TestTerminalClockSpikedBurstThenEndingKeepsRunEnd"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if latestMs-end > p.PullGapMs {",
+    "new": "if latestMs-end >= p.PullGapMs {",
+    "killed_by": "TestRunEndingComesBackPastPullGap"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if latestMs-end > p.PullGapMs {",
+    "new": "if latestMs-end > p.TailMs {",
+    "killed_by": "TestRunEndingComesBackPastPullGap"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\tlatestMs = end\n",
+    "new": "\t\t\tlatestMs = max(latestMs, end)\n",
+    "killed_by": "TestTerminalClockSpikedBurstThenEndingKeepsRunEnd"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "end = max(end, latestMs, trustedMs)\n",
+    "new": "end = max(end, latestMs)\n",
+    "killed_by": "TestMidStampedEndingKeepsCorroboratedClock"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\t\tcorroborated = max(corroborated, bound)\n",
+    "new": "",
+    "killed_by": "TestEarlyStampedEndingKeepsCorroboratedClock"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\t\tlatestMs = max(latestMs, e.TimeMs)\n\t\t\t\tif chained {\n\t\t\t\t\ttrustedMs = max(trustedMs, e.TimeMs)\n\t\t\t\t}\n",
+    "new": "\t\t\t\tlatestMs = max(latestMs, e.TimeMs)\n\t\t\t\ttrustedMs = max(trustedMs, e.TimeMs)\n",
+    "killed_by": "TestTerminalClockSpikedBurstThenEndingKeepsRunEnd"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\t\tlatestMs = max(latestMs, e.TimeMs)\n\t\t\t\tif chained {\n\t\t\t\t\ttrustedMs = max(trustedMs, e.TimeMs)\n\t\t\t\t}\n",
+    "new": "\t\t\t\tlatestMs = max(latestMs, e.TimeMs)\n",
+    "killed_by": "TestMidStampedEndingKeepsCorroboratedClock"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\tif chained {\n\t\t\tchainMs = max(chainMs, e.TimeMs)\n\t\t}\n",
+    "new": "",
+    "killed_by": "TestMidStampedEndingKeepsCorroboratedClock"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\tif chained {\n\t\t\tchainMs = max(chainMs, e.TimeMs)\n\t\t}\n",
+    "new": "\t\tchainMs = max(chainMs, e.TimeMs)\n",
+    "killed_by": "TestTerminalClockSpikedBurstThenEndingKeepsRunEnd"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\t\tchainMs = max(chainMs, e.TimeMs) // the return restarts the chain\n\t\t\t\treturn nil",
+    "new": "\t\t\t\treturn nil",
+    "killed_by": "TestMidStampedEndingAfterReturnKeepsClock"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\t\tchainMs = max(chainMs, e.TimeMs) // the return restarts the chain\n\t\t\t\tpendingExit, enabled = false, true",
+    "new": "\t\t\t\tpendingExit, enabled = false, true",
+    "killed_by": "TestMidStampedEndingAfterReturnKeepsClock"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "chained := e.TimeMs-corroborated <= p.PullGapMs",
+    "new": "chained := e.TimeMs-corroborated <= p.PullGapMs*1000",
+    "killed_by": "TestTerminalClockSpikedBurstThenEndingKeepsRunEnd"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "chained := e.TimeMs-corroborated <= p.PullGapMs",
+    "new": "chained := e.TimeMs-corroborated < p.PullGapMs",
+    "killed_by": "TestMidStampedEndingKeepsCorroboratedClock"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if latestMs-end > p.PullGapMs {",
+    "new": "if latestMs-end > p.PullGapMs && end >= trustedMs {",
+    "killed_by": "TestEndingBeforeCorroboratedEndDropsSpikedBurst"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\t\t// (TestEndAfterSpikedLinesKeepsCorroboratedClock).\n\t\t\t\tif chained {\n\t\t\t\t\ttrustedMs = max(trustedMs, e.TimeMs)\n\t\t\t\t}\n",
+    "new": "\t\t\t\t// (TestEndAfterSpikedLinesKeepsCorroboratedClock).\n",
+    "killed_by": "TestEndAfterSpikedLinesKeepsCorroboratedClock"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\t\t// (TestEndAfterSpikedLinesKeepsCorroboratedClock).\n\t\t\t\tif chained {\n\t\t\t\t\ttrustedMs = max(trustedMs, e.TimeMs)\n\t\t\t\t}\n",
+    "new": "\t\t\t\t// (TestEndAfterSpikedLinesKeepsCorroboratedClock).\n\t\t\t\t\ttrustedMs = max(trustedMs, e.TimeMs)\n",
+    "killed_by": "TestComeBackOffTheChainNotCorroborated"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "case roster[ids[0]] || roster[ids[1]] || roster[ids[2]]: // the same raid",
+    "new": "case false: // the same raid",
+    "killed_by": "TestReloadWithSharedRosterJoins"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\t\terr = confirm(false)\n",
+    "new": "\t\t\t\terr = confirm(true)\n",
+    "killed_by": "TestReloadWithOtherRosterSplits"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if rejoin { // the log ends while a rejoin is held: nothing confirmed it\n\t\tif err := confirm(false); err != nil {",
+    "new": "if rejoin { // the log ends while a rejoin is held: nothing confirmed it\n\t\tif err := confirm(true); err != nil {",
+    "killed_by": "TestReloadUnconfirmedAtEndOfLogSplits"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "rejoin, held = true, []heldEvent{{e, death}} // see roster\n\t\t\t\treturn nil\n",
+    "new": "headerPending, held = false, nil\n",
+    "killed_by": "TestReloadWithOtherRosterSplits"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\tstartChained, startSeen, startSpiked = chained, false, false\n",
+    "new": "\t\t\tstartChained, startSeen, startSpiked = true, false, false\n",
+    "killed_by": "TestSpikedStartDoesNotCorroborateEnd"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\tstartChained, startSeen, startSpiked = chained, false, false\n",
+    "new": "\t\t\tstartChained, startSeen, startSpiked = chained, true, false\n",
+    "killed_by": "TestSpikedStartEndPairCorroboratesNothing"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\tcase start:\n\t\t\tstartChained, startSeen, startSpiked = chained, false, false\n",
+    "new": "",
+    "killed_by": "TestSpikedStartEndPairCorroboratesNothing"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\tcase f == nil: // no fight, so no START to check\n",
+    "new": "",
+    "killed_by": "TestSpikedStartDoesNotCorroborateEnd"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\tstartSpiked = true\n",
+    "new": "",
+    "killed_by": "TestSpikedStartEndPairCorroboratesNothing"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\tpetOwners[e.InfoUnit] = e.InfoOwnerID\n",
+    "new": "",
+    "killed_by": "TestReloadConfirmedByRunPlayersPet"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\tid = petOwners[id]\n",
+    "new": "\t\t\tid = \"\"\n",
+    "killed_by": "TestReloadConfirmedByRunPlayersPet"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\tfor _, id := range names(e) {\n\t\t\tif id != \"\" {",
+    "new": "\t\tfor _, id := range [3]string{e.Src.ID, e.Dst.ID, infoPlayer(e)} {\n\t\t\tif player(id) {",
+    "killed_by": "TestReloadConfirmedByRunPlayersPet"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if !stranger && combat(e) && ids != [3]string{} {",
+    "new": "if false {",
+    "killed_by": "TestReloadNewMemberThenRosterPet"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if !stranger && combat(e) && ids != [3]string{} {",
+    "new": "if !stranger && ids != [3]string{} {",
+    "killed_by": "TestReloadNewMemberThenRosterPet"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\tcase zone && !again && e.Zone.InstanceID != 0 && e.Zone.Difficulty != 0 ||\n",
+    "new": "\t\t\tcase zone && !again ||\n",
+    "killed_by": "TestReloadRepeatedSameInstanceZoneLineKeepsWaiting"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\tcase zone && !again && e.Zone.InstanceID != 0 && e.Zone.Difficulty != 0 ||\n",
+    "new": "\t\t\tcase zone && (!again || false) && e.Zone.InstanceID != 0 && e.Zone.Difficulty != 0 || zone && again ||\n",
+    "killed_by": "TestReloadRepeatedSameInstanceZoneLineKeepsWaiting"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\tcase zone && !again && e.Zone.InstanceID != 0 && e.Zone.Difficulty != 0 ||\n",
+    "new": "\t\t\tcase zone && !again && e.Zone.InstanceID != 0 ||\n",
+    "killed_by": "TestReloadRepeatedSameInstanceZoneLineKeepsWaiting"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\t\te.Kind == model.Header && !sameLogFormat(header, e.Raw) ||\n",
+    "new": "\t\t\t\te.Kind == model.Header ||\n",
+    "killed_by": "TestReloadIdleDoubleReloadJoinsOnRoster"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\t\te.Kind == model.Header && !sameLogFormat(header, e.Raw) ||\n",
+    "new": "\t\t\t\tfalse ||\n",
+    "killed_by": "TestReloadChangedFormatHeaderSplits"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "again := zone && e.Zone.InstanceID == instance",
+    "new": "again := false",
+    "killed_by": "TestReloadRepeatedSameInstanceZoneLineKeepsWaiting"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "again := zone && e.Zone.InstanceID == instance",
+    "new": "again := zone",
+    "killed_by": "TestReloadRepeatedSameInstanceZoneLineKeepsWaiting"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\tpetOwners[e.InfoUnit] = e.InfoOwnerID\n",
+    "new": "",
+    "killed_by": "TestReloadPetOwnerClearedByNonPlayerOwner"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\tif e.InfoUnit != \"\" && !player(e.InfoUnit) {\n\t\t\t// The owner",
+    "new": "\t\tif e.InfoUnit != \"\" && !player(e.InfoUnit) && player(e.InfoOwnerID) {\n\t\t\t// The owner",
+    "killed_by": "TestReloadPetOwnerClearedByNonPlayerOwner"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\tpetOwners[e.Dst.ID] = e.Src.ID\n",
+    "new": "",
+    "killed_by": "TestReloadSummonedPetConfirms"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if e.Kind == model.Summon && e.Dst.ID != \"\" && !player(e.Dst.ID) {",
+    "new": "if false {",
+    "killed_by": "TestReloadSummonedPetConfirms"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "bound-e.TimeMs <= p.PullGapMs {\n\t\t\t\tif startChained",
+    "new": "bound >= 0 {\n\t\t\t\tif startChained",
+    "killed_by": "TestStartEndAgreementBoundary"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "bound-e.TimeMs <= p.PullGapMs {\n\t\t\t\tif startChained",
+    "new": "bound-e.TimeMs < p.PullGapMs {\n\t\t\t\tif startChained",
+    "killed_by": "TestStartEndAgreementBoundary"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if startChained || startSeen && !startSpiked {",
+    "new": "if startChained || startSeen && !startSpiked || true {",
+    "killed_by": "TestSpikedStartDoesNotCorroborateEnd"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if startChained || startSeen && !startSpiked {",
+    "new": "if startChained || false && startSeen && !startSpiked {",
+    "killed_by": "TestOffChainStartBoundaries"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if startChained || startSeen && !startSpiked {",
+    "new": "if startChained || startSeen && (!startSpiked || true) {",
+    "killed_by": "TestOffChainStartBoundaries"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if startChained || startSeen && !startSpiked {",
+    "new": "if startChained || (startSeen || true) && !startSpiked {",
+    "killed_by": "TestQuietStretchBossClockIsAmbiguous"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "} else if !startSpiked {",
+    "new": "} else if true {",
+    "killed_by": "TestSpikedStartEndPairCorroboratesNothing"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "} else if !startSpiked {",
+    "new": "} else if false {",
+    "killed_by": "TestQuietStretchBossClockIsAmbiguous"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\t\t\tunvouchedMs = max(unvouchedMs, bound)\n",
+    "new": "",
+    "killed_by": "TestQuietStretchBossClockIsAmbiguous"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "r.AmbiguousClock = r.EndMs < unvouchedMs",
+    "new": "r.AmbiguousClock = r.EndMs <= unvouchedMs",
+    "killed_by": "TestOffChainStartBoundaries"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "r.AmbiguousClock = r.EndMs < unvouchedMs",
+    "new": "r.AmbiguousClock = false",
+    "killed_by": "TestQuietStretchBossClockIsAmbiguous"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\tcase chained: // within PullGapMs",
+    "new": "\t\tcase true: // within PullGapMs",
+    "killed_by": "TestQuietStretchBossClockIsAmbiguous"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\tstartSeen = true\n",
+    "new": "",
+    "killed_by": "TestOffChainStartBoundaries"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\tcase e.TimeMs < f.StartMs-p.PullGapMs:\n",
+    "new": "\t\tcase e.TimeMs <= f.StartMs-p.PullGapMs:\n",
+    "killed_by": "TestOffChainStartBoundaries"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "trustedMs, chainMs, unvouchedMs = e.TimeMs, e.TimeMs, 0",
+    "new": "trustedMs, chainMs, unvouchedMs = 0, 0, 0",
+    "killed_by": "TestMidStampedEndingKeepsCorroboratedClock"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\tpetOwners = map[string]string{}\n",
+    "new": "",
+    "killed_by": "TestReloadOwnerEndsWithItsRun"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\tcase e.TimeMs < corroborated-p.PullGapMs:\n",
+    "new": "\t\tcase e.TimeMs < corroborated-p.PullGapMs-1:\n",
+    "killed_by": "TestOffChainStartBoundaries"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\tcase e.TimeMs < corroborated-p.PullGapMs:\n",
+    "new": "\t\tcase false:\n",
+    "killed_by": "TestOffChainStartBoundaries"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\tfor seen := map[string]bool{}; id != \"\" && !player(id) && !seen[id]; {",
+    "new": "\t\tfor seen := map[string]bool{}; id != \"\" && !player(id) && !seen[id] && false; {",
+    "killed_by": "TestReloadConfirmedByRunPlayersPet"
   }
 ]

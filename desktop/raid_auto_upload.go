@@ -20,13 +20,8 @@ func (b *nativeBridge) queueSavedRaidPages(pages []raidPageModel, source *os.Fil
 	if s := m.Status(); !s.Linked || !s.Enabled {
 		return nil, nil
 	}
-	type candidate struct {
-		page   raidPageModel
-		logger string
-		start  int64
-	}
-	var candidates []candidate
-	counts := map[string]int{}
+	var saved []raidPageModel
+	var candidates []raidUploadCandidate
 	for _, p := range pages {
 		if p.SavedNight == "" || p.NightFile.Name == "" || len(p.NightFile.Bytes) == 0 {
 			continue
@@ -39,33 +34,19 @@ func (b *nativeBridge) queueSavedRaidPages(pages []raidPageModel, source *os.Fil
 		if json.Unmarshal(p.NightFile.Bytes, &header) != nil || header.Kind != "raid" {
 			continue
 		}
-		c := candidate{page: p, start: header.Start.TimeMs}
+		c := raidUploadCandidate{start: header.Start.TimeMs, date: p.Date}
 		if len(header.Loggers) == 1 && header.Loggers[0] != "" {
 			c.logger = header.Loggers[0]
-			counts[c.logger]++
 		}
-		candidates = append(candidates, c)
+		saved, candidates = append(saved, p), append(candidates, c)
 	}
 	// The site binds one logger and night list to the whole file's raw hash.
 	// Separate inputs for other characters would collide with that same upload.
-	logger := ""
-	var earliest int64
-	for _, c := range candidates {
-		if c.logger != "" && (counts[c.logger] > counts[logger] || counts[c.logger] == counts[logger] && c.start < earliest) {
-			logger, earliest = c.logger, c.start
-		}
-	}
+	_, keep, notices := raidUploadGroup(candidates)
 	in := upload.RawInput{Path: source.Name()}
-	var notices []string
-	for _, c := range candidates {
-		p := c.page
-		if c.logger == "" {
-			notices = append(notices, "Night "+p.Date+" not queued: no logger identified")
-		} else if c.logger != logger {
-			notices = append(notices, "Night "+p.Date+" not queued: logged by a different character than the rest of this log")
-		} else {
-			in.Nights = append(in.Nights, upload.NightFile{Name: filepath.Base(p.SavedNight), Bytes: p.NightFile.Bytes, Packs: p.BrowsePacks, PackError: p.BrowseError})
-		}
+	for _, i := range keep {
+		p := saved[i]
+		in.Nights = append(in.Nights, upload.NightFile{Name: filepath.Base(p.SavedNight), Bytes: p.NightFile.Bytes, Packs: p.BrowsePacks, PackError: p.BrowseError})
 	}
 	if len(in.Nights) == 0 {
 		return notices, nil

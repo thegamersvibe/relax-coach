@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -60,6 +61,18 @@ type RawInput struct {
 	Path       string
 	Nights     []NightFile
 	Boundaries []int64
+	// Found names the nights from the app's find pass instead of night files
+	// (upload-only). It never travels with Nights; a scored input omits it, so
+	// its persisted shape and job id are unchanged.
+	Found *Found `json:",omitempty"`
+}
+
+// Found is what upload-only reads from the find pass in place of the night
+// files' headers: the night ids, the single logger and the log's digest.
+type Found struct {
+	NightIDs []string
+	Logger   string
+	Source   Digest
 }
 type Prepared struct {
 	Manifest Manifest
@@ -92,13 +105,42 @@ type nightMeta struct {
 var ErrNoRaidNight = errors.New("Only raid night files (night-*.json or raid-*.json) can be uploaded. Dungeon night files and their logs are skipped.")
 
 func isRaidNight(file NightFile) bool {
-	if filepath.Base(file.Name) != file.Name || strings.ContainsAny(file.Name, `\/`) || (!strings.HasPrefix(file.Name, "raid-") && !strings.HasPrefix(file.Name, "night-")) || !strings.HasSuffix(file.Name, ".json") || len(file.Bytes) == 0 || len(file.Bytes) > NightMaxRawBytes {
+	return len(file.Bytes) <= NightMaxRawBytes && raidNightShape(file)
+}
+
+// raidNightShape is isRaidNight without the size limit: a raid night's name
+// and kind.
+func raidNightShape(file NightFile) bool {
+	if filepath.Base(file.Name) != file.Name || strings.ContainsAny(file.Name, `\/`) || (!strings.HasPrefix(file.Name, "raid-") && !strings.HasPrefix(file.Name, "night-")) || !strings.HasSuffix(file.Name, ".json") || len(file.Bytes) == 0 {
 		return false
 	}
 	var header struct {
 		Kind string `json:"kind"`
 	}
 	return json.Unmarshal(file.Bytes, &header) == nil && header.Kind == "raid"
+}
+
+// nightTooLarge is a local skip like ErrNoRaidNight: a raid night file over
+// the site's decompressed night limit (the site's decompressed_too_large).
+type nightTooLarge struct{ bytes int }
+
+// megabytes is n bytes in MB (2^20 bytes), rounded up to one decimal so an
+// oversize file never reads as the limit itself.
+func megabytes(n int) float64 { return math.Ceil(math.Ldexp(float64(n), -20)*10) / 10 }
+
+func (e *nightTooLarge) Error() string {
+	return fmt.Sprintf("Night file is %.1f MB, over the site's %.1f MB limit.", megabytes(e.bytes), megabytes(NightMaxRawBytes))
+}
+
+// noRaidNight explains why files hold no raid night: a raid night over the
+// size limit reports its size, anything else is ErrNoRaidNight.
+func noRaidNight(files []NightFile) error {
+	for _, file := range files {
+		if len(file.Bytes) > NightMaxRawBytes && raidNightShape(file) {
+			return &nightTooLarge{len(file.Bytes)}
+		}
+	}
+	return ErrNoRaidNight
 }
 
 func raidNightFiles(files []NightFile) []NightFile {
@@ -115,10 +157,11 @@ func metadata(files []NightFile) ([]string, Digest, string, error) {
 	if len(files) == 0 {
 		return nil, Digest{}, "", &Refusal{Code: "no_boss_fight"}
 	}
-	files = raidNightFiles(files)
-	if len(files) == 0 {
-		return nil, Digest{}, "", ErrNoRaidNight
+	raid := raidNightFiles(files)
+	if len(raid) == 0 {
+		return nil, Digest{}, "", noRaidNight(files)
 	}
+	files = raid
 	ids := map[string]bool{}
 	var source Digest
 	logger := ""
@@ -156,6 +199,41 @@ func metadata(files []NightFile) ([]string, Digest, string, error) {
 	return out, source, logger, nil
 }
 
+// inputMetadata is metadata for either input: night files, or the find
+// pass's ids held to the same rules (valid ids, at most 100, one named
+// logger, a source digest within the raw limit).
+func inputMetadata(in RawInput) ([]string, Digest, string, error) {
+	if in.Found == nil {
+		return metadata(in.Nights)
+	}
+	f := in.Found
+	if len(in.Nights) != 0 {
+		return nil, Digest{}, "", errors.New("Upload-only names its nights without night files.")
+	}
+	if len(f.NightIDs) == 0 {
+		return nil, Digest{}, "", &Refusal{Code: "no_boss_fight"}
+	}
+	ids := map[string]bool{}
+	for _, id := range f.NightIDs {
+		if !validHash(id) {
+			return nil, Digest{}, "", &Refusal{Code: "no_boss_fight"}
+		}
+		ids[id] = true
+	}
+	if !validHash(f.Source.SHA256) || f.Source.Bytes < 1 || f.Source.Bytes > RawMaxBytes || len(f.Logger) == 0 || len([]rune(f.Logger)) > 256 {
+		return nil, Digest{}, "", errors.New("Night file must identify its source log and single logger before raw upload.")
+	}
+	if len(ids) > 100 {
+		return nil, Digest{}, "", errors.New("Too many nights in one log.")
+	}
+	out := make([]string, 0, len(ids))
+	for id := range ids {
+		out = append(out, id)
+	}
+	sort.Strings(out)
+	return out, f.Source, f.Logger, nil
+}
+
 type contextReader struct {
 	ctx context.Context
 	r   io.Reader
@@ -171,7 +249,7 @@ func (r contextReader) Read(p []byte) (int, error) {
 // Prepare never writes to, renames or deletes the source. Disk staging and a
 // bounded member buffer avoid holding a whole log (or whole 40 MiB part) in RAM.
 func Prepare(ctx context.Context, dir string, in RawInput, now time.Time) (p *Prepared, err error) {
-	ids, source, logger, err := metadata(in.Nights)
+	ids, source, logger, err := inputMetadata(in)
 	if err != nil {
 		return nil, err
 	}

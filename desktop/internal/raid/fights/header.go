@@ -17,3 +17,13 @@ func readHeader(r *Run, raw []string) {
 		}
 	}
 }
+
+// sameLogFormat reports whether two headers give a run the same format
+// fields (log version, build, advanced logging). A run keeps one of each, so
+// it never continues across a header that changes them.
+func sameLogFormat(a, b []string) bool {
+	var x, y Run
+	readHeader(&x, a)
+	readHeader(&y, b)
+	return x.LogVersion == y.LogVersion && x.Build == y.Build && x.Advanced == y.Advanced
+}

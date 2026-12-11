@@ -127,9 +127,14 @@ func TestOpenWorldZoneAfterUnknownEncounter(t *testing.T) {
 	out := es[len(es)-1].TimeMs + 100
 	es = append(es, modeltest.At(out).Zone(0, "Invented Outside", 0).Build())
 	es = append(es, boss(8, out+1)...)
-	r := only(t, build(t, es, params()))
-	if len(r.Fights) != 1 || r.EndMs != out {
+	r := build(t, es, params())
+	if len(r.Runs) != 2 || len(r.Runs[0].Fights) != 1 || r.Runs[0].EndMs != out {
 		t.Fatal("an inferred zero instance kept outside encounters enabled")
+	}
+	// REVERSE: the outside pull names instance 42, so it enters it as its
+	// own run (encounter_entry_test.go); it used to be dropped.
+	if r.Runs[1].InstanceID != 42 || len(r.Runs[1].Fights) != 1 || r.Runs[1].StartMs != out+1 {
+		t.Fatal("the outside pull naming an instance did not open its run")
 	}
 }
 
@@ -167,8 +172,10 @@ func TestReentryFiveMinutesOneRun(t *testing.T) {
 			}
 			es = append(es, first...)
 			es = append(es, modeltest.At(out).Zone(0, "Invented Outside", 0).Build(), hit(out+1))
-			// Even encounter lines outside cannot create a fight or influence the run.
-			es = append(es, instanceBoss(9, out+2, 98, 40)...)
+			// Even encounter lines outside cannot create a fight or influence
+			// the run. REVERSE: an encounter naming another instance now
+			// enters it (encounter_entry_test.go), so this one names none.
+			es = append(es, instanceBoss(9, out+2, 0, 40)...)
 			es = append(es, modeltest.At(out+100000).Zone(0, "Invented Road", 0).Build(),
 				modeltest.At(back).Zone(tc.instance, "Invented Return", 2).Build())
 			es = append(es, second...)

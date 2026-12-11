@@ -12,10 +12,17 @@ import (
 	"testing"
 )
 
-type replyLimitTransport struct{ body io.Reader }
+type replyLimitTransport struct {
+	body   io.Reader
+	status int // 0: 200
+}
 
 func (t replyLimitTransport) RoundTrip(*http.Request) (*http.Response, error) {
-	return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(t.body)}, nil
+	status := t.status
+	if status == 0 {
+		status = 200
+	}
+	return &http.Response{StatusCode: status, Header: make(http.Header), Body: io.NopCloser(t.body)}, nil
 }
 
 type spacesReader struct{ count int64 }
@@ -32,13 +39,27 @@ func TestControlReplyLimitStopsAtOneOverflowByte(t *testing.T) {
 		spaces := &spacesReader{}
 		body := io.LimitReader(spaces, maxControlReplyBytes+extra)
 		cl := newClient(configFor(t, "http://127.0.0.1"), testToken)
-		cl.http.Transport = replyLimitTransport{body}
+		cl.http.Transport = replyLimitTransport{body: body}
 		err := cl.call(context.Background(), "originals", nil, nil)
 		if (extra == 0 && err != nil) || (extra > 0 && err != ErrProtocol) || spaces.count != maxControlReplyBytes+min(extra, 1) {
 			t.Fatalf("extra=%d read=%d limit=%d err=%v", extra, spaces.count, maxControlReplyBytes, err)
 		}
 	}
 	t.Logf("derived reply budget=%d bytes", maxControlReplyBytes)
+}
+
+// PR #144 round 3 (SF1): a 5xx or 429 is retry_required whatever its body,
+// including a body over the control reply cap (a proxy's page); a 4xx over
+// the cap stays site_protocol_invalid.
+func TestOverCapErrorReplyKeepsStatusClass(t *testing.T) {
+	for status, want := range map[int]error{503: ErrRetry, 502: ErrRetry, 429: ErrRetry, 404: ErrProtocol} {
+		spaces := &spacesReader{}
+		cl := newClient(configFor(t, "http://127.0.0.1"), testToken)
+		cl.http.Transport = replyLimitTransport{io.LimitReader(spaces, maxControlReplyBytes+1), status}
+		if err := cl.call(context.Background(), "upload", map[string]any{"action": "finish"}, nil); err != want {
+			t.Fatalf("status %d over the cap = %v, want %v", status, err, want)
+		}
+	}
 }
 
 // All source/part/night/text counts are pinned independently to #7's schema.
