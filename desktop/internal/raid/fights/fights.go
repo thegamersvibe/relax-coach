@@ -184,13 +184,20 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	var latestMs, trustedMs, chainMs int64
 	// A boss fight's START vouches for its END when it was on the chain
 	// (startChained). One off it (a boss pulled after a quiet stretch
-	// longer than PullGapMs) vouches too when a later line of its fight is
-	// stamped within PullGapMs of it (startSeen) and none more than
-	// PullGapMs before it (startSpiked: the clock came back past the
-	// START, so the START was spiked). See
-	// TestQuietStretchBossEndStillCorroborates and
+	// longer than PullGapMs, or a spiked START) vouches too when a later
+	// line of its fight is stamped within PullGapMs of the trusted clock
+	// before it (startSeen: the line agrees with the chain; a line near the
+	// START only shares its clock error, TestSpikedNeighbourDoesNotVouch
+	// ForStart in raidworker), and none more than PullGapMs before it
+	// (startSpiked: the clock came
+	// back past the START, so the START was spiked). An off-chain START
+	// nothing vouches for, not shown spiked, whose END agrees with it, is
+	// unvouchedMs: a run ending before it is AmbiguousClock (a quiet
+	// stretch and a clock spike read the same there). See
+	// TestQuietStretchBossClockIsAmbiguous, TestOffChainStartBoundaries and
 	// TestSpikedStartEndPairCorroboratesNothing.
 	startChained, startSeen, startSpiked := false, false, false
+	var unvouchedMs int64
 	var r Run
 	var f *model.Fight
 	var facts []fightFacts
@@ -273,6 +280,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		}
 		finish()
 		r.InstanceID, r.EndMs = instance, max(r.StartMs, end)
+		r.AmbiguousClock = r.EndMs < unvouchedMs
 		var size int64
 		admittedBoss := false
 		for _, f := range r.Fights {
@@ -393,7 +401,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			zone := e.Kind == model.ZoneChange && e.Zone != nil
 			// A repeated zone line back into the same instance (an idle
 			// /reload writes it twice) names nobody and decides nothing.
-			again := zone && e.Zone.InstanceID == instance && e.Zone.Difficulty != 0
+			again := zone && e.Zone.InstanceID == instance
 			ids := names(e)
 			switch {
 			case roster[ids[0]] || roster[ids[1]] || roster[ids[2]]: // the same raid
@@ -525,7 +533,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		}
 		if !initialized {
 			r.StartMs, r.OffsetH, initialized, latestMs = e.TimeMs, e.OffsetH, true, e.TimeMs
-			trustedMs, chainMs = e.TimeMs, e.TimeMs
+			trustedMs, chainMs, unvouchedMs = e.TimeMs, e.TimeMs, 0
 			roster = map[string]bool{}
 		}
 		r.LastOffset, r.LastLen = e.Offset, e.Len
@@ -572,8 +580,12 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			// late would otherwise vouch for a spiked END
 			// (TestSpikedStartDoesNotCorroborateEnd,
 			// TestStartEndAgreementBoundary).
-			if bound := f.StartMs + e.Enc.FightMs.V; (startChained || startSeen && !startSpiked) && bound-e.TimeMs <= p.PullGapMs {
-				corroborated = max(corroborated, bound)
+			if bound := f.StartMs + e.Enc.FightMs.V; bound-e.TimeMs <= p.PullGapMs {
+				if startChained || startSeen && !startSpiked {
+					corroborated = max(corroborated, bound)
+				} else if !startSpiked {
+					unvouchedMs = max(unvouchedMs, bound)
+				}
 			}
 		}
 		if stop && (f == nil || !f.Boss || f.EncounterID != e.Enc.ID) {
@@ -597,7 +609,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		case f == nil: // no fight, so no START to check
 		case e.TimeMs < f.StartMs-p.PullGapMs:
 			startSpiked = true
-		case e.TimeMs-f.StartMs <= p.PullGapMs:
+		case chained: // within PullGapMs of the clock before an off-chain START, so of the START too
 			startSeen = true
 		}
 		if f != nil || death >= 0 { // a fight line or a player death

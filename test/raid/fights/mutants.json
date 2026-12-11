@@ -1645,12 +1645,6 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "trustedMs, chainMs = e.TimeMs, e.TimeMs",
-    "new": "trustedMs, chainMs = 0, 0",
-    "killed_by": "TestMidStampedEndingKeepsCorroboratedClock"
-  },
-  {
-    "file": "desktop/internal/raid/fights/fights.go",
     "old": "\t\t\t\tchainMs = max(chainMs, e.TimeMs) // the return restarts the chain\n\t\t\t\treturn nil",
     "new": "\t\t\t\treturn nil",
     "killed_by": "TestMidStampedEndingAfterReturnKeepsClock"
@@ -1699,12 +1693,6 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "case zone || e.Kind == model.Header || stranger && e.TimeMs-strangerMs > p.PullGapMs:",
-    "new": "case (zone || e.Kind == model.Header) && stranger || stranger && e.TimeMs-strangerMs > p.PullGapMs:",
-    "killed_by": "TestReloadWithNoPlayerLinesSplits"
-  },
-  {
-    "file": "desktop/internal/raid/fights/fights.go",
     "old": "err = confirm(false) // nothing confirmed it: another session",
     "new": "err = confirm(true) // nothing confirmed it: another session",
     "killed_by": "TestReloadWithOtherRosterSplits"
@@ -1720,42 +1708,6 @@
     "old": "rejoin, held = true, []heldEvent{{e, death}} // see roster\n\t\t\t\treturn nil\n",
     "new": "headerPending, held = false, nil\n",
     "killed_by": "TestReloadWithOtherRosterSplits"
-  },
-  {
-    "file": "desktop/internal/raid/fights/fights.go",
-    "old": "(startChained || startSeen && !startSpiked) && bound-e.TimeMs <= p.PullGapMs",
-    "new": "(startChained || startSeen && !startSpiked || true) && bound-e.TimeMs <= p.PullGapMs",
-    "killed_by": "TestSpikedStartDoesNotCorroborateEnd"
-  },
-  {
-    "file": "desktop/internal/raid/fights/fights.go",
-    "old": "(startChained || startSeen && !startSpiked) && bound-e.TimeMs <= p.PullGapMs",
-    "new": "(startChained || startSeen && !startSpiked) && bound >= 0",
-    "killed_by": "TestStartEndAgreementBoundary"
-  },
-  {
-    "file": "desktop/internal/raid/fights/fights.go",
-    "old": "(startChained || startSeen && !startSpiked) && bound-e.TimeMs <= p.PullGapMs",
-    "new": "(startChained || startSeen && !startSpiked) && bound-e.TimeMs < p.PullGapMs",
-    "killed_by": "TestStartEndAgreementBoundary"
-  },
-  {
-    "file": "desktop/internal/raid/fights/fights.go",
-    "old": "(startChained || startSeen && !startSpiked) && bound-e.TimeMs <= p.PullGapMs",
-    "new": "(startChained || false && startSeen && !startSpiked) && bound-e.TimeMs <= p.PullGapMs",
-    "killed_by": "TestQuietStretchBossEndStillCorroborates"
-  },
-  {
-    "file": "desktop/internal/raid/fights/fights.go",
-    "old": "(startChained || startSeen && !startSpiked) && bound-e.TimeMs <= p.PullGapMs",
-    "new": "(startChained || startSeen && (!startSpiked || true)) && bound-e.TimeMs <= p.PullGapMs",
-    "killed_by": "TestSpikedStartEndPairCorroboratesNothing"
-  },
-  {
-    "file": "desktop/internal/raid/fights/fights.go",
-    "old": "(startChained || startSeen && !startSpiked) && bound-e.TimeMs <= p.PullGapMs",
-    "new": "(startChained || (startSeen || true) && !startSpiked) && bound-e.TimeMs <= p.PullGapMs",
-    "killed_by": "TestSpikedStartEndPairCorroboratesNothing"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
@@ -1783,27 +1735,9 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "\t\tcase e.TimeMs < f.StartMs-p.PullGapMs:\n",
-    "new": "\t\tcase e.TimeMs <= f.StartMs-p.PullGapMs:\n",
-    "killed_by": "TestOffChainStartBoundaries"
-  },
-  {
-    "file": "desktop/internal/raid/fights/fights.go",
     "old": "\t\t\tstartSpiked = true\n",
     "new": "",
     "killed_by": "TestSpikedStartEndPairCorroboratesNothing"
-  },
-  {
-    "file": "desktop/internal/raid/fights/fights.go",
-    "old": "\t\tcase e.TimeMs-f.StartMs <= p.PullGapMs:\n",
-    "new": "\t\tcase e.TimeMs-f.StartMs < p.PullGapMs:\n",
-    "killed_by": "TestOffChainStartBoundaries"
-  },
-  {
-    "file": "desktop/internal/raid/fights/fights.go",
-    "old": "\t\t\tstartSeen = true\n",
-    "new": "",
-    "killed_by": "TestQuietStretchBossEndStillCorroborates"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
@@ -1816,12 +1750,6 @@
     "old": "\t\t\t\tids[i] = petOwners[id]\n",
     "new": "",
     "killed_by": "TestReloadConfirmedByRunPlayersPet"
-  },
-  {
-    "file": "desktop/internal/raid/fights/fights.go",
-    "old": "if e.InfoUnit != \"\" && !player(e.InfoUnit) && player(e.InfoOwnerID) {",
-    "new": "if e.InfoUnit != \"\" {",
-    "killed_by": "TestReloadWithPetOnlyStrangerSplits"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
@@ -1840,5 +1768,137 @@
     "old": "if !stranger && ids != [3]string{} {",
     "new": "if !stranger && combat(e) && (player(e.Src.ID) || player(e.Dst.ID)) {",
     "killed_by": "TestReloadNewMemberThenRosterPet"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "case zone && !again || e.Kind == model.Header || stranger && e.TimeMs-strangerMs > p.PullGapMs:",
+    "new": "case (zone && !again || e.Kind == model.Header) && stranger || stranger && e.TimeMs-strangerMs > p.PullGapMs:",
+    "killed_by": "TestReloadWithNoPlayerLinesSplits"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "case zone && !again || e.Kind == model.Header || stranger && e.TimeMs-strangerMs > p.PullGapMs:",
+    "new": "case zone && (!again || true) || e.Kind == model.Header || stranger && e.TimeMs-strangerMs > p.PullGapMs:",
+    "killed_by": "TestReloadRepeatedSameInstanceZoneLineKeepsWaiting"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "again := zone && e.Zone.InstanceID == instance",
+    "new": "again := false",
+    "killed_by": "TestReloadRepeatedSameInstanceZoneLineKeepsWaiting"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "again := zone && e.Zone.InstanceID == instance",
+    "new": "again := zone",
+    "killed_by": "TestReloadRepeatedSameInstanceZoneLineKeepsWaiting"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\t\tdelete(petOwners, e.InfoUnit)\n",
+    "new": "",
+    "killed_by": "TestReloadPetOwnerClearedByNonPlayerOwner"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\tif player(e.InfoOwnerID) {\n\t\t\t\tpetOwners[e.InfoUnit] = e.InfoOwnerID\n",
+    "new": "\t\t\tif e.InfoOwnerID != \"\" {\n\t\t\t\tpetOwners[e.InfoUnit] = e.InfoOwnerID\n",
+    "killed_by": "TestReloadWithPetOnlyStrangerSplits"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if e.InfoUnit != \"\" && !player(e.InfoUnit) {\n\t\t\tif player(e.InfoOwnerID) {",
+    "new": "if e.InfoUnit != \"\" && !player(e.InfoUnit) {\n\t\t\tif true {",
+    "killed_by": "TestReloadWithPetOnlyStrangerSplits"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "bound-e.TimeMs <= p.PullGapMs {\n\t\t\t\tif startChained",
+    "new": "bound >= 0 {\n\t\t\t\tif startChained",
+    "killed_by": "TestStartEndAgreementBoundary"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "bound-e.TimeMs <= p.PullGapMs {\n\t\t\t\tif startChained",
+    "new": "bound-e.TimeMs < p.PullGapMs {\n\t\t\t\tif startChained",
+    "killed_by": "TestStartEndAgreementBoundary"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if startChained || startSeen && !startSpiked {",
+    "new": "if startChained || startSeen && !startSpiked || true {",
+    "killed_by": "TestSpikedStartDoesNotCorroborateEnd"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if startChained || startSeen && !startSpiked {",
+    "new": "if startChained || false && startSeen && !startSpiked {",
+    "killed_by": "TestOffChainStartBoundaries"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if startChained || startSeen && !startSpiked {",
+    "new": "if startChained || startSeen && (!startSpiked || true) {",
+    "killed_by": "TestOffChainStartBoundaries"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if startChained || startSeen && !startSpiked {",
+    "new": "if startChained || (startSeen || true) && !startSpiked {",
+    "killed_by": "TestQuietStretchBossClockIsAmbiguous"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "} else if !startSpiked {",
+    "new": "} else if true {",
+    "killed_by": "TestSpikedStartEndPairCorroboratesNothing"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "} else if !startSpiked {",
+    "new": "} else if false {",
+    "killed_by": "TestQuietStretchBossClockIsAmbiguous"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\t\t\tunvouchedMs = max(unvouchedMs, bound)\n",
+    "new": "",
+    "killed_by": "TestQuietStretchBossClockIsAmbiguous"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "r.AmbiguousClock = r.EndMs < unvouchedMs",
+    "new": "r.AmbiguousClock = r.EndMs <= unvouchedMs",
+    "killed_by": "TestOffChainStartBoundaries"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "r.AmbiguousClock = r.EndMs < unvouchedMs",
+    "new": "r.AmbiguousClock = false",
+    "killed_by": "TestQuietStretchBossClockIsAmbiguous"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\tcase chained: // within PullGapMs",
+    "new": "\t\tcase true: // within PullGapMs",
+    "killed_by": "TestQuietStretchBossClockIsAmbiguous"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\tstartSeen = true\n",
+    "new": "",
+    "killed_by": "TestOffChainStartBoundaries"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\tcase e.TimeMs < f.StartMs-p.PullGapMs:\n",
+    "new": "\t\tcase e.TimeMs <= f.StartMs-p.PullGapMs:\n",
+    "killed_by": "TestOffChainStartBoundaries"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "trustedMs, chainMs, unvouchedMs = e.TimeMs, e.TimeMs, 0",
+    "new": "trustedMs, chainMs, unvouchedMs = 0, 0, 0",
+    "killed_by": "TestMidStampedEndingKeepsCorroboratedClock"
   }
 ]

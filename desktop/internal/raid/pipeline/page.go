@@ -232,6 +232,11 @@ func (b *Builder) Page(run fights.Run, parsed logfmt.ParseReport, officerPath st
 			return Page{}, err
 		}
 		p.NightFile, err = result.Encode(b.ResultInput(run))
+		if err == nil && run.AmbiguousClock {
+			// A boss pulled after a quiet stretch and a clock spike read the
+			// same here: publishing could drop a death or count one twice.
+			p.NightFile, err = result.File{}, errAmbiguousClock
+		}
 		if errors.Is(err, result.ErrNoBossFight) {
 			p.NoBossNight = NoBossNightName(run)
 		} else if err != nil {
@@ -363,3 +368,7 @@ func (b *Builder) Close() { b.pack.Close() }
 
 // Kind is the run kind the fights layer assigned to this page's run.
 func (p Page) Kind() model.RunKind { return p.kind }
+
+// errAmbiguousClock refuses a run whose clock cannot be trusted (fights.Run
+// AmbiguousClock).
+var errAmbiguousClock = errors.New("the run's clock is ambiguous (a boss pulled after a quiet stretch reads like a clock spike), so a death could be lost or counted twice")

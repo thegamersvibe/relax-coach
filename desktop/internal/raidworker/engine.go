@@ -201,7 +201,7 @@ func analyze(ctx context.Context, raw io.Reader, c cfg.Config, ceiling int64) ([
 			return nil, e
 		}
 		v := projections[i]
-		if v == nil || len(v.spans) == 0 {
+		if v == nil || len(v.spans) == 0 || run.AmbiguousClock { // the pipeline refuses it too
 			continue
 		}
 		a := Analysis{RawHash: parsed.Source.SHA256, Advanced: run.Advanced, Bosses: int64(len(v.spans)), spans: v.spans}
