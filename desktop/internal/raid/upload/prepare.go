@@ -61,6 +61,18 @@ type RawInput struct {
 	Path       string
 	Nights     []NightFile
 	Boundaries []int64
+	// Found names the nights from the app's find pass instead of night files
+	// (upload-only). It never travels with Nights; a scored input omits it, so
+	// its persisted shape and job id are unchanged.
+	Found *Found `json:",omitempty"`
+}
+
+// Found is what upload-only reads from the find pass in place of the night
+// files' headers: the night ids, the single logger and the log's digest.
+type Found struct {
+	NightIDs []string
+	Logger   string
+	Source   Digest
 }
 type Prepared struct {
 	Manifest Manifest
@@ -187,6 +199,41 @@ func metadata(files []NightFile) ([]string, Digest, string, error) {
 	return out, source, logger, nil
 }
 
+// inputMetadata is metadata for either input: night files, or the find
+// pass's ids held to the same rules (valid ids, at most 100, one named
+// logger, a source digest within the raw limit).
+func inputMetadata(in RawInput) ([]string, Digest, string, error) {
+	if in.Found == nil {
+		return metadata(in.Nights)
+	}
+	f := in.Found
+	if len(in.Nights) != 0 {
+		return nil, Digest{}, "", errors.New("Upload-only names its nights without night files.")
+	}
+	if len(f.NightIDs) == 0 {
+		return nil, Digest{}, "", &Refusal{Code: "no_boss_fight"}
+	}
+	ids := map[string]bool{}
+	for _, id := range f.NightIDs {
+		if !validHash(id) {
+			return nil, Digest{}, "", &Refusal{Code: "no_boss_fight"}
+		}
+		ids[id] = true
+	}
+	if !validHash(f.Source.SHA256) || f.Source.Bytes < 1 || f.Source.Bytes > RawMaxBytes || len(f.Logger) == 0 || len([]rune(f.Logger)) > 256 {
+		return nil, Digest{}, "", errors.New("Night file must identify its source log and single logger before raw upload.")
+	}
+	if len(ids) > 100 {
+		return nil, Digest{}, "", errors.New("Too many nights in one log.")
+	}
+	out := make([]string, 0, len(ids))
+	for id := range ids {
+		out = append(out, id)
+	}
+	sort.Strings(out)
+	return out, f.Source, f.Logger, nil
+}
+
 type contextReader struct {
 	ctx context.Context
 	r   io.Reader
@@ -202,7 +249,7 @@ func (r contextReader) Read(p []byte) (int, error) {
 // Prepare never writes to, renames or deletes the source. Disk staging and a
 // bounded member buffer avoid holding a whole log (or whole 40 MiB part) in RAM.
 func Prepare(ctx context.Context, dir string, in RawInput, now time.Time) (p *Prepared, err error) {
-	ids, source, logger, err := metadata(in.Nights)
+	ids, source, logger, err := inputMetadata(in)
 	if err != nil {
 		return nil, err
 	}
