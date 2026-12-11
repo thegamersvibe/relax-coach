@@ -134,13 +134,14 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	var header []string
 	instance, difficulty := int64(0), int64(0)
 	enabled, knownZone, inferred := true, false, false
-	pendingExit := false
+	pendingExit, headerPending := false, false // headerPending: see the header pause below
 	var exitMs, lastMs, lastCombat, encounterEndMs int64
 	// latestMs is the latest clock among the lines the run read (lastMs is
-	// the last one read, which can be earlier). A run that ends without an
-	// exit (EOF, a header, another instance) never ends before it, so an
-	// earlier-stamped last line drops none of the run's lines. A zone exit
-	// stays the run's end, as documented: a later clock spike stays outside.
+	// the last one read, which can be earlier). A run that ends without a
+	// zone exit (EOF, a header or a header's pause, another instance) never
+	// ends before it, so an earlier-stamped last line drops none of the
+	// run's lines. A zone exit stays the run's end, as documented: a later
+	// clock spike stays outside.
 	var latestMs int64
 	var r Run
 	var f *model.Fight
@@ -200,6 +201,12 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			// Later outside lines (including headers/EOF) cannot move the exit.
 			end, cut = exitMs, false
 			pendingExit = false
+			if headerPending {
+				// A header's pause is no zone exit: the header can carry a
+				// clock before a line the run read (it is measured from
+				// lastMs), and the run never ends before that line.
+				end = max(end, latestMs)
+			}
 		} else {
 			end = max(end, latestMs) // never before a line the run read
 		}
@@ -246,8 +253,8 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	// A header inside an instance (a /reload or relog) is a pending exit at
 	// the header. Its lines up to the next zone line are held: a return to
 	// the same instance within ReentryGapMs drops them and continues the run;
-	// anything else ends the run at the header and reads them as before.
-	headerPending := false
+	// anything else ends the run at the header (never before a line the run
+	// read, see flush) and reads them as before.
 	var held []heldEvent
 	// Every join (a zone return, a header pause, an encounter entry) needs a
 	// line at or after the one it continues: an earlier clock (concatenated
@@ -257,8 +264,8 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	withinGap := func(from, at int64) bool { return at >= from && at-from < p.ReentryGapMs }
 	var step func(e model.Event, death int) error
 	splitAtHeader := func() error {
+		flush(exitMs, true) // while headerPending: the header's end, see flush
 		headerPending = false
-		flush(exitMs, true)
 		r.InstanceName = ""
 		inferred = false
 		instance, difficulty, enabled, knownZone = 0, 0, true, false
