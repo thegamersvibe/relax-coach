@@ -48,9 +48,14 @@ its first use; `formatVersion` stays 1. They change neither admission nor scores
   latest such line means the clock came back: the latest clock is reset to it, so a burst of spiked
   lines (each within `pull_gap_ms` of the one before) stops counting once the run's lines resume.
   The line that ends the run (a zone exit, a header, another instance's zone line, the last line at
-  the end of the log) stamped more than `pull_gap_ms` before the latest clock means the same: the run
-  ends at that line, so a burst just before it does not count either. Within `pull_gap_ms` the run
-  still never ends before its latest clock.
+  the end of the log) stamped more than `pull_gap_ms` before the latest clock means the same: a burst
+  just before it does not count either. Within `pull_gap_ms` the run still never ends before its
+  latest clock. The ending line never rolls back a corroborated clock, though: the run never ends
+  before its latest fight line or player death that is within `pull_gap_ms` of a line the run's start
+  reaches in steps of at most `pull_gap_ms` (a zone or encounter return starts the chain again), or
+  of a boss's START plus the fight length its END carries. A spiked line breaks the chain. So an exit
+  stamped early, or a later session appended to the log with an earlier clock, never drops a death
+  the run read (`TestEarlyStampedEndingKeepsCorroboratedClock`, `TestAppendedSessionKeepsEarlierRun`).
   Empty instance visits produce no run file; a visit needs at least
   one complete boss fight to produce one.
   All complete boss fights on both sides of an accepted return contribute to the same `nightId`.
