@@ -26,18 +26,25 @@ its first use; `formatVersion` stays 1. They change neither admission nor scores
   (source, target or combatant info; a relog to an alt keeps the others) confirms it, and when the
   first `pull_gap_ms` of player fight lines names only other players (another session appended to
   the log) the run ends at the header after all and those lines start a new run
-  (`TestReloadWithOtherRosterSplits`, `TestReloadWithSharedRosterJoins`). A line naming a run
-  player is checked first, so the stranger window is not a deadline: it ends the wait only at a
-  later line naming no run player (a run player's line just past the window, with nothing
-  between, still joins). When nothing confirms the run by the
-  next zone line into another instance or outside, the next header, the end of the log or
-  `pull_gap_ms` after the first stranger line, the run ends at the header (an idle double
-  `/reload` with no player line between splits there, `TestReloadIdleDoubleReloadJoinsOnRoster`). A pet names the player its advanced block last named as its
-  owner; a later block for the same unit naming a non-player owner (the zero GUID or a creature)
-  clears that, so the pet then names nobody (`TestReloadPetOwnerClearedByNonPlayerOwner`). A
-  repeated zone line back into the same instance (an idle `/reload` writes it twice) names nobody
-  and decides nothing: the run keeps waiting for a player line
-  (`TestReloadRepeatedSameInstanceZoneLineKeepsWaiting`). Any other
+  (`TestReloadWithOtherRosterSplits`, `TestReloadWithSharedRosterJoins`). Only combat (damage, a
+  miss, an interrupt or a dispel, a pet's included) starts that stranger window; a cast, a
+  combatant line or a death naming only other players is a sighting and starts nothing
+  (`TestANonCombatSightingsKeepEarlierTrashDeath`). A line naming a run player is checked first,
+  so the stranger window is not a deadline: it ends the wait only at a later line naming no run
+  player (a run player's line just past the window, with nothing between, still joins). Lines
+  naming nobody decide nothing, and neither do an idle header with the run's log format, a zone
+  line back into the same instance (an idle `/reload` writes it twice) or a trip to the open
+  world: the run keeps waiting (`TestReloadRepeatedSameInstanceZoneLineKeepsWaiting`,
+  `TestReloadIdleDoubleReloadJoinsOnRoster`, `TestAIdleBoundariesKeepEarlierTrashDeath`). The
+  wait ends with a split at the header on a zone line into another instance, a header with another
+  log format (`TestReloadChangedFormatHeaderSplits`) or the stranger window running out, and at
+  the end of the log. A pet names the player that owns it: the owner its advanced block last
+  named, or the summoner of a `SPELL_SUMMON`, followed through chains (a pet owned by a pet). A
+  later block naming a non-player owner (the zero GUID or a creature) or an NPC's summon replaces
+  the link, so the pet then names nobody (`TestReloadPetOwnerClearedByNonPlayerOwner`,
+  `TestReloadSummonedPetConfirms`, `TestAProvenPetOwnersKeepSecondBoss`). These links end with
+  their run, as the run's actors do, so a closed run's pet never confirms a later join
+  (`TestReloadOwnerEndsWithItsRun`, `TestAClosedRunsDoNotLeakPetJoinEvidence`). Any other
   header, or anything else after it (another zone, another header, combat or an encounter before
   a zone line, the gap running out), starts a new run as before, ending the old one at the
   header. A changed log format never continues a run, since a run has one format. Some logs write
@@ -83,8 +90,10 @@ its first use; `formatVersion` stays 1. They change neither admission nor scores
   A boss START off the chain (after a quiet stretch, or a spiked START) vouches for its END only
   when a later line of the same fight agrees with the trusted clock before the START: it is
   stamped within `pull_gap_ms` of that chain. A line that is close only to the START shares the
-  START's clock error and vouches for nothing, and a fight line stamped more than `pull_gap_ms`
-  before the START shows the START spiked, so nothing vouches. When nothing vouches for an
+  START's clock error and vouches for nothing, and a fight line on the chain but stamped more than
+  `pull_gap_ms` before the START shows the START spiked, so nothing vouches. A fight line stamped
+  more than `pull_gap_ms` before the chain too may be the spiked one itself: it shows nothing
+  either way (`TestBClockRetainsOrRefuses`). When nothing vouches for an
   off-chain START that is not shown spiked, its END agrees with it, and the run ends before that
   END, a quiet stretch before a real pull and a clock spike read the same: the run is not
   published (the pipeline refuses the night, the worker builds none), so a death is never dropped
