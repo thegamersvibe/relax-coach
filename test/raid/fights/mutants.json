@@ -1411,7 +1411,7 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "if (f != nil || death >= 0) && e.TimeMs-clock <= p.PullGapMs {\n\t\t\tlatestMs = max(latestMs, e.TimeMs) // a fight line or a player death\n\t\t}\n",
+    "old": "\t\tif f != nil || death >= 0 { // a fight line or a player death\n\t\t\tif latestMs-e.TimeMs > p.PullGapMs {\n\t\t\t\tlatestMs = e.TimeMs // the clock came back: the lines past it were a spike\n\t\t\t} else if e.TimeMs-clock <= p.PullGapMs {\n\t\t\t\tlatestMs = max(latestMs, e.TimeMs)\n\t\t\t}\n\t\t}\n",
     "new": "",
     "killed_by": "TestRunEndNeverBeforeItsLastLine"
   },
@@ -1447,20 +1447,20 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "if (f != nil || death >= 0) && e.TimeMs-clock",
-    "new": "if (f != nil) && e.TimeMs-clock",
+    "old": "if f != nil || death >= 0 { // a fight line or a player death",
+    "new": "if f != nil { // a fight line or a player death",
     "killed_by": "TestRunEndNeverBeforeItsFightOrDeath"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "if (f != nil || death >= 0) && e.TimeMs-clock",
-    "new": "if (death >= 0) && e.TimeMs-clock",
+    "old": "if f != nil || death >= 0 { // a fight line or a player death",
+    "new": "if death >= 0 { // a fight line or a player death",
     "killed_by": "TestRunEndNeverBeforeItsFightOrDeath"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "if (f != nil || death >= 0) && e.TimeMs-clock",
-    "new": "if (true) && e.TimeMs-clock",
+    "old": "if f != nil || death >= 0 { // a fight line or a player death",
+    "new": "if true { // a fight line or a player death",
     "killed_by": "TestNonFightLineNearRunClockKeepsRunEnd"
   },
   {
@@ -1513,9 +1513,33 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": " && e.TimeMs-clock <= p.PullGapMs {\n\t\t\tlatestMs",
-    "new": " {\n\t\t\tlatestMs",
-    "killed_by": "TestClockSpikedDeathKeepsRunEnd"
+    "old": "} else if e.TimeMs-clock <= p.PullGapMs {\n\t\t\t\tlatestMs",
+    "new": "} else {\n\t\t\t\tlatestMs",
+    "killed_by": "TestRunEndBoundMeasuredFromRunsClock"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\tif latestMs-e.TimeMs > p.PullGapMs {\n\t\t\t\tlatestMs = e.TimeMs // the clock came back: the lines past it were a spike\n\t\t\t} else if e.TimeMs",
+    "new": "\t\t\tif e.TimeMs",
+    "killed_by": "TestClockSpikedBurstKeepsRunEnd"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if latestMs-e.TimeMs > p.PullGapMs {",
+    "new": "if latestMs-e.TimeMs >= p.PullGapMs {",
+    "killed_by": "TestRunClockComesBackPastPullGap"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "if latestMs-e.TimeMs > p.PullGapMs {",
+    "new": "if latestMs-e.TimeMs > p.TailMs {",
+    "killed_by": "TestRunClockComesBackPastPullGap"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "latestMs = e.TimeMs // the clock came back",
+    "new": "latestMs = max(latestMs, e.TimeMs) // the clock came back",
+    "killed_by": "TestClockSpikedBurstKeepsRunEnd"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",

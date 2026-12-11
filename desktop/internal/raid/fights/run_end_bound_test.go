@@ -173,3 +173,29 @@ func TestClockSpikedBurstKeepsRunEnd(t *testing.T) {
 		}
 	}
 }
+
+// A fight line stamped more than PullGapMs before the run's latest counted
+// clock means the clock came back: that clock is reset to it, and a run
+// ended by the end of the log ends there (never before its start). One
+// stamped exactly PullGapMs before it changes nothing. Trash at 20 s and
+// 25 s, then a line PullGapMs (or one more ms) before 25 s, and the log
+// ends.
+func TestRunClockComesBackPastPullGap(t *testing.T) {
+	const gap = int64(10000) // params().PullGapMs
+	hit := func(ms int64) model.Event { return modeltest.At(ms).Src(alia).Dst(giant).Damage(100, -1).Build() }
+	for _, tc := range []struct {
+		name string
+		back int64
+		end  int64
+	}{
+		{"at-pull-gap", 25000 - gap, 25000},
+		{"past-pull-gap", 25000 - gap - 1, 20000},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := only(t, build(t, []model.Event{raidZone(1), hit(20000), hit(25000), hit(tc.back)}, params()))
+			if r.EndMs != tc.end {
+				t.Fatalf("end=%d want %d (the line back is at %d)", r.EndMs, tc.end, tc.back)
+			}
+		})
+	}
+}
