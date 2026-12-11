@@ -276,16 +276,18 @@ func TestServerScoringOffNeverRunsUploadOnlyJob(t *testing.T) {
 }
 
 // Defence in depth: the client refuses an upload-only input before any site
-// call while server scoring is off.
+// call unless the manager's switch says server scoring is on.
 func TestClientRefusesUploadOnlyWhenOff(t *testing.T) {
-	if ServerScoringLive {
-		t.Skip("server scoring is live in this build")
-	}
 	c, f := newRawContract(t)
 	_ = c.saveToken(testToken)
 	_, found := foundInput(t, []byte("synthetic\n"))
-	if err := c.UploadRaw(context.Background(), found); err == nil || err.Error() != UploadOnlyOff || len(f.calls) != 0 {
-		t.Fatalf("client sent an upload-only input with server scoring off: err=%v calls=%v", err, f.calls)
+	for _, ctx := range []context.Context{context.Background(), context.WithValue(context.Background(), serverScoringKey{}, false)} {
+		if err := c.UploadRaw(ctx, found); err == nil || err.Error() != UploadOnlyOff || len(f.calls) != 0 {
+			t.Fatalf("client sent an upload-only input with server scoring off: err=%v calls=%v", err, f.calls)
+		}
+	}
+	if err := c.UploadRaw(context.WithValue(context.Background(), serverScoringKey{}, true), found); err != nil || len(f.calls) == 0 {
+		t.Fatalf("client refused an upload-only input with server scoring on: err=%v calls=%v", err, f.calls)
 	}
 }
 

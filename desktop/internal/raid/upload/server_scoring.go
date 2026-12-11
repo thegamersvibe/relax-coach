@@ -24,6 +24,15 @@ const (
 	UploadOnlyRemoved = "An upload-only job from a newer version was removed; process the log on this PC. The local combat log is kept."
 )
 
+// serverScoringKey carries the manager's switch to the client: an upload-only
+// input is sent only when it says server scoring is on.
+type serverScoringKey struct{}
+
+// uploadOnly is a job that names its nights by the find pass (Found).
+func uploadOnly(job queued) bool {
+	return job.Input.Found != nil || job.RawInput != nil && job.RawInput.Found != nil
+}
+
 // ServerScoring reports whether this manager offers upload-only.
 func (m *Manager) ServerScoring() bool {
 	m.mu.Lock()

@@ -119,6 +119,13 @@ func newManager(dir string, t Transport, serverScoring bool) (*Manager, error) {
 			changed = true
 			continue
 		}
+		// An upload-only job a build with server scoring on queued (a
+		// downgrade): this build never sends one. The local log is kept.
+		if !serverScoring && uploadOnly(job) {
+			changed = true
+			s.PackNotice = UploadOnlyRemoved
+			continue
+		}
 		job.Input.Nights = nights
 		s.Jobs = append(s.Jobs, job)
 	}
@@ -424,6 +431,7 @@ func (m *Manager) loop() {
 			continue
 		}
 		ctx, cancel := context.WithCancel(m.ctx)
+		ctx = context.WithValue(ctx, serverScoringKey{}, m.serverScoring)
 		m.active = cancel
 		m.status.Busy = true
 		m.status.Revision++

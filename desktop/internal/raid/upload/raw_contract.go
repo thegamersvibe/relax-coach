@@ -83,6 +83,9 @@ func (c *Client) UploadRaw(ctx context.Context, in RawInput) error {
 	if !c.Linked() {
 		return errors.New("Link this app before uploading.")
 	}
+	if on, _ := ctx.Value(serverScoringKey{}).(bool); in.Found != nil && !on {
+		return errors.New(UploadOnlyOff)
+	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}

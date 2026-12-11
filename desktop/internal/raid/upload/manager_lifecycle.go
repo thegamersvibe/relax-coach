@@ -28,6 +28,9 @@ func (m *Manager) progressContext(ctx context.Context, id string) context.Contex
 
 func (m *Manager) nextJobLocked() *queued {
 	for _, job := range m.state.Jobs {
+		if !m.serverScoring && uploadOnly(job) {
+			continue // never sent while server scoring is off
+		}
 		if !job.Stopped && !m.now().Before(job.RetryAfter) {
 			return &job
 		}
