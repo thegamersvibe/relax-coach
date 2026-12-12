@@ -262,3 +262,31 @@ func TestExplainSurvivalToolOnlyFromReadyAtDeath(t *testing.T) {
 		}
 	}
 }
+
+// log-a: the mean of many per-fight medians with large denominators must not
+// overflow (it printed "role median 0%"); a loss that rounds to 0.0 is not
+// printed, and a part losing under one point is not advised on.
+func TestExplainActivityMedianManyFightsAndTinyLoss(t *testing.T) {
+	in := dpsInput(t)
+	base := in.Night.Fights[0]
+	in.Night.Fights = nil
+	for i := 0; i < 20; i++ {
+		fs := base
+		fs.Parts = append([]model.Part(nil), base.Parts...)
+		fs.Parts[1] = part("activity", 700, counts("active_ms", 30000, "fight_ms", 60000, "baseline_active_num", 1000003*(i+1), "baseline_active_den", 2000006*(i+1)+1, "baseline_players", 4))
+		in.Night.Fights = append(in.Night.Fights, fs)
+	}
+	in.Summary.Parts["mechanics"] = big.NewRat(4997, 50)
+	why, next := ExplainPlayer(in)
+	if !strings.HasSuffix(why[1], "(role median 50%)") {
+		t.Fatalf("activity line %q", why[1])
+	}
+	if why[2] != "Mechanics 99.9: died 20× (charged deaths); killed by Shadow Bolt (1); avoidable: not measured; survival tools: not measured" {
+		t.Fatalf("mechanics line %q", why[2])
+	}
+	for _, l := range next {
+		if strings.HasPrefix(l, "Avoid dying") {
+			t.Fatalf("advice on a sub-point loss: %q", l)
+		}
+	}
+}
