@@ -319,9 +319,10 @@ var bagSnapshot = map[string]bool{"potion_count": true, "food_count": true, "bet
 
 func gather(in ExplainInput, name string) partEvidence {
 	e := partEvidence{sum: map[string]int64{}, measured: map[string]bool{}, points: map[string][]int64{}, medianMs: new(big.Rat), equal: new(big.Rat), bossRef: new(big.Rat)}
+	counted, _ := countedFights(in)
 	for _, fs := range in.Night.Fights {
-		if fs.Role != in.Summary.Role {
-			continue
+		if counted[fs.FightID] == nil {
+			continue // not in the score: never in the explanation
 		}
 		for _, p := range fs.Parts {
 			if p.Name != name || !p.Tenths.Present {
@@ -402,14 +403,42 @@ func peerRange(lo, hi int64, noun string) string {
 	return ", " + n + " " + noun
 }
 
+// countedFights is the score's own selection of the night role's fights
+// that carry the night score, with their weights as scored (farm cap
+// included); capped reports whether the farm cap applied. A fight the score
+// left out (its core part unmeasured while another fight measured it) is in
+// no Why line and feeds no fix.
+func countedFights(in ExplainInput) (map[string]*big.Rat, bool) {
+	all := make([]model.Fight, 0, len(in.Fights))
+	for _, f := range in.Fights {
+		all = append(all, f)
+	}
+	return score.NightContributing(all, in.Night, in.Summary.Role, in.Config)
+}
+
+// admittedRules reports scoring rules (1.8.0 and later) whose scorer writes
+// the admitted avoidable evidence for every measured pull: no
+// avoidable_spell_* key is then an authoritative zero (every hit exempt),
+// never a reason to read the raw tally, which ignores the exemptions.
+func admittedRules(c cfg.Config) bool {
+	v := strings.Split(c.Scoring.Version, ".")
+	if len(v) < 2 {
+		return false
+	}
+	major, errMajor := strconv.Atoi(v[0])
+	minor, errMinor := strconv.Atoi(v[1])
+	return errMajor == nil && errMinor == nil && (major > 1 || major == 1 && minor >= 8)
+}
+
 // causeShare is one measure's share of a part's lost points over the night
 // role's counted fights: per fight, each measured measure loses its weight
 // times its missing tenths, over the fight's measured weight (the score's
 // makePart rule). nil when the part lost nothing.
 // admittedAvoidable reads the avoidable PR's admitted hits per ability
 // (avoidable_spell_<id>_hits and _damage, summed over the player's same-role
-// pulls), named from the night's encounter rules. ok is false when the keys
-// are absent (before that PR): the caller then uses the flat tally.
+// pulls), named from the night's encounter rules. ok is false only when the
+// keys are absent under rules before 1.8.0: the caller then uses the flat
+// tally. Under 1.8.0 rules ok is always true (admittedRules).
 func admittedAvoidable(in ExplainInput, sum map[string]int64) (map[string]AvoidHits, bool) {
 	names := map[int64]string{}
 	for _, f := range in.Fights {
@@ -441,7 +470,7 @@ func admittedAvoidable(in ExplainInput, sum map[string]int64) (map[string]AvoidH
 		h.Hits, h.Damage = h.Hits+v, h.Damage+sum["avoidable_spell_"+idText+"_damage"]
 		out[n] = h
 	}
-	return out, ok
+	return out, ok || admittedRules(in.Config)
 }
 
 // carrierHits is the charged carrier splash total, or the sum of the
@@ -476,8 +505,9 @@ func ownAvoidable(in ExplainInput) map[string]AvoidHits {
 func causeShare(in ExplainInput, part, measure string) *big.Rat {
 	weights := in.Config.Scoring.MeasureWeights[part]
 	num, den := new(big.Rat), new(big.Rat)
+	counted, _ := countedFights(in)
 	for _, fs := range in.Night.Fights {
-		if fs.Role != in.Summary.Role {
+		if counted[fs.FightID] == nil {
 			continue
 		}
 		for _, p := range fs.Parts {
@@ -650,7 +680,9 @@ func explainPlayer(in ExplainInput) (why, next, diag []string) {
 				}
 				c.loss = new(big.Rat).Mul(r.loss, share)
 				if share.Cmp(big.NewRat(1, 1)) < 0 {
-					c.text = f.text + " (−" + c.loss.FloatString(1) + " of the −" + l + " points on " + partTitle(r.name) + ")"
+					// No per-cause figure: the share is taken across fights
+					// without their weights, the part's loss with them.
+					c.text = f.text + " (a cause of the −" + l + " points on " + partTitle(r.name) + ")"
 				}
 			}
 			if c.loss.Cmp(minAdviceLoss) >= 0 || f.charged && c.loss.FloatString(1) != "0.0" {
@@ -674,18 +706,16 @@ func wipesLine(in ExplainInput) string {
 		all = append(all, f)
 	}
 	farm := score.FarmWipes(all, in.Config)
-	var bosses, wipes, farmed int64
+	counted, capped := countedFights(in)
+	var bosses, wipes int64
 	for _, fs := range in.Night.Fights {
 		f := in.Fights[fs.FightID]
-		if fs.Role != in.Summary.Role || !fs.Tenths.Present || !f.Boss {
+		if counted[fs.FightID] == nil || !f.Boss {
 			continue
 		}
 		bosses++
 		if f.Success == model.Some(0) {
 			wipes++
-			if farm[f.ID] {
-				farmed++
-			}
 		}
 	}
 	if wipes == 0 {
@@ -701,52 +731,51 @@ func wipesLine(in ExplainInput) string {
 			}
 			return "progress"
 		}
-		if farmed > 0 {
-			note = "; farm wipes after a kill tonight, together at most " + strconv.FormatFloat(n.FarmWipeCap*100, 'f', -1, 64) + "% of the boss weight"
+		// The cap is named only when it scaled the farm wipes down.
+		if capped {
+			note = "; farm wipes after a kill tonight, capped together at " + strconv.FormatFloat(n.FarmWipeCap*100, 'f', -1, 64) + "% of the boss weight"
 		}
 	}
-	return fmt.Sprintf("Wipes: %d of %d counted boss fights were wipes (", wipes, bosses) + wipeWeights(in, kind) + note + "; before the coverage factor)"
+	return fmt.Sprintf("Wipes: %d of %d counted boss fights were wipes (", wipes, bosses) + wipeWeights(in, counted, kind) + note + "; before the coverage factor)"
 }
 
-// wipeBase is the kind's wipe weight before the short-pull factor, as in
-// score's fightWeight: a progress wipe weighs a kill, a farm wipe the farm
-// weight, and the flat rule ("off") the wipe weight.
-func wipeBase(in ExplainInput, kind string) float64 {
-	n := in.Config.Scoring.Night
-	switch kind {
-	case "progress":
-		return n.KillWeight
-	case "farm":
-		return n.FarmWipeWeight
+// weightText shows a weight exactly: an integer, a decimal of up to three
+// places, else a fraction (a capped farm wipe of 1/12).
+func weightText(r *big.Rat) string {
+	if r.IsInt() {
+		return r.Num().String()
 	}
-	return n.WipeWeight
+	for places := 1; places <= 3; places++ {
+		d := r.FloatString(places)
+		if back, ok := new(big.Rat).SetString(d); ok && back.Cmp(r) == 0 {
+			return d
+		}
+	}
+	return r.String()
 }
 
-// wipeWeights lists the counted boss wipes by their actual weight under the
-// score's fightWeight rule: the kind's wipe weight, times
-// confidence.short_fight_weight for a low-confidence (short) pull. kind
-// names a wipe's group ("" for a single wipe weight).
-func wipeWeights(in ExplainInput, kind func(model.Fight) string) string {
+// wipeWeights lists the counted boss wipes by the weight the score gave
+// them (score.NightContributing: the kind's wipe weight, times
+// confidence.short_fight_weight for a low-confidence (short) pull, a farm
+// wipe after the cap). kind names a wipe's group ("" for a single wipe
+// weight).
+func wipeWeights(in ExplainInput, counted map[string]*big.Rat, kind func(model.Fight) string) string {
 	type group struct {
 		kind  string
 		short bool
 	}
 	n := map[group]int64{}
-	w := map[group]float64{}
+	w := map[group]*big.Rat{}
 	var order []group
 	for _, fs := range in.Night.Fights {
 		f := in.Fights[fs.FightID]
-		if fs.Role != in.Summary.Role || !fs.Tenths.Present || !f.Boss || f.Success != model.Some(0) {
+		if counted[fs.FightID] == nil || !f.Boss || f.Success != model.Some(0) {
 			continue
 		}
 		g := group{kind(f), slices.Contains(fs.Flags, "lowConfidenceFight")}
 		if _, ok := n[g]; !ok {
 			order = append(order, g)
-			weight := wipeBase(in, g.kind)
-			if g.short {
-				weight *= in.Config.Scoring.Confidence.ShortFightWeight
-			}
-			w[g] = weight
+			w[g] = counted[fs.FightID]
 		}
 		n[g]++
 	}
@@ -765,7 +794,7 @@ func wipeWeights(in ExplainInput, kind func(model.Fight) string) string {
 		if g.short {
 			label += " short"
 		}
-		label += " at " + strconv.FormatFloat(w[g], 'f', -1, 64)
+		label += " at " + weightText(w[g])
 		if i == 0 {
 			label += " of a kill"
 		}

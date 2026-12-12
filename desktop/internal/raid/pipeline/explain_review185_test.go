@@ -111,3 +111,50 @@ func TestReview185NoPerCausePoints(t *testing.T) {
 		t.Fatalf("next %q", next)
 	}
 }
+
+// #185 B3: the left-out fight adds nothing to a cause's share, the wipe
+// weights list only counted wipes, and a night whose core part no fight
+// measured keeps every fight (the score's coreless rule).
+func TestReview185ExcludedFightNotInSharesOrWeights(t *testing.T) {
+	in := dpsInput(t)
+	progress, kill, dropped := explainFight("f3", false), explainFight("f1", true), explainFight("f2", false)
+	progress.StartMs, kill.StartMs, dropped.StartMs = 0, 100000, 200000
+	for _, f := range []*model.Fight{&progress, &kill, &dropped} {
+		f.EncounterID = 3345
+	}
+	in.Fights = map[string]model.Fight{"f1": kill, "f2": dropped, "f3": progress}
+	in.Night.Fights[0].Parts[2] = part("mechanics", 700, counts("measured.deaths", 1, "points_tenths.deaths", 1000, "measured.avoidable", 1, "points_tenths.avoidable", 700, "avoidable_spell_1328846_hits", 3, "avoidable_spell_1328846_damage", 3000))
+	in.Summary.Parts["mechanics"] = rat(700)
+	in.Deaths = nil
+	counted := in.Night.Fights[0]
+	counted.FightID = "f3"
+	left := model.FightScore{FightID: "f2", PlayerID: "p", Role: "dps", Tenths: model.Some(0), UnrankedReason: model.CorePartReason("output"), Parts: []model.Part{
+		{Name: "output", Evidence: model.Evidence{Counts: counts("measured.boss_damage", 0)}},
+		part("mechanics", 0, counts("measured.deaths", 1, "points_tenths.deaths", 0, "owned_deaths", 3)),
+	}}
+	in.Night.Fights = append(in.Night.Fights, counted, left)
+	why, next := explainShown(in)
+	if got, want := wipesLine(in), "Wipes: 1 of 2 counted boss fights were wipes (1 progress at 1 of a kill; before the coverage factor)"; got != want {
+		t.Fatalf("wipes:\n%s\nwant:\n%s", got, want)
+	}
+	found := false
+	for _, l := range next {
+		if strings.HasPrefix(l, "Move out of Boiling Water: 6 hits") {
+			found = true
+			if strings.Contains(l, "a cause of") {
+				t.Fatalf("left-out deaths took a share: %q", l)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("why %q next %q", why, next)
+	}
+	// Coreless: no fight measured output, so the score keeps every fight.
+	for i := range in.Night.Fights {
+		in.Night.Fights[i].UnrankedReason = model.CorePartReason("output")
+		in.Night.Fights[i].Parts[0] = model.Part{Name: "output", Evidence: model.Evidence{Counts: counts("measured.boss_damage", 0)}}
+	}
+	if got := wipesLine(in); !strings.HasPrefix(got, "Wipes: 2 of 3 counted boss fights were wipes (") {
+		t.Fatalf("coreless wipes %q", got)
+	}
+}

@@ -105,7 +105,10 @@ func TestExplainExternalBaselineLine(t *testing.T) {
 // the ability, its hits and its share of the player's damage taken.
 func TestExplainAvoidableFromL2Data(t *testing.T) {
 	in := dpsInput(t)
-	in.Night.Fights[0].Parts[2] = part("mechanics", 300, counts("owned_deaths", 0, "measured.deaths", 1, "points_tenths.deaths", 1000, "measured.avoidable", 1, "points_tenths.avoidable", 0, "avoidable_damage", 9000, "avoidable_max_health", 10000))
+	f := in.Fights["f1"]
+	f.EncounterID = 3345
+	in.Fights["f1"] = f
+	in.Night.Fights[0].Parts[2] = part("mechanics", 300, counts("owned_deaths", 0, "measured.deaths", 1, "points_tenths.deaths", 1000, "measured.avoidable", 1, "points_tenths.avoidable", 0, "avoidable_damage", 9000, "avoidable_max_health", 10000, "avoidable_spell_1328846_hits", 3, "avoidable_spell_1328846_damage", 9000))
 	in.Summary.Parts["mechanics"] = rat(300)
 	in.Summary.Parts["output"] = rat(900)
 	in.Night.Fights[0].Parts[0].Evidence.Counts["alive_ms"] = 60000
@@ -113,10 +116,11 @@ func TestExplainAvoidableFromL2Data(t *testing.T) {
 	in.Avoidable = map[string]AvoidHits{"Boiling Water": {Hits: 3, Damage: 9000}, "Rotting Spit": {Hits: 1, Damage: 1000}}
 	in.DamageTaken = 50000
 	why, next := explainShown(in)
-	if l := lineOf(why, "Mechanics"); l != "Mechanics 30.0 (−15.6): avoidable: 3 hits of Boiling Water, 1 hit of Rotting Spit (90% of max health taken)" {
+	// Admitted hits only (the scorer's keys), not the raw tally (#185 B5).
+	if l := lineOf(why, "Mechanics"); l != "Mechanics 30.0 (−15.6): avoidable: 3 hits of Boiling Water (90% of max health taken)" {
 		t.Fatalf("mechanics line %q", l)
 	}
-	if next[0] != "Move out of Boiling Water: 3 hits, 18% of your damage taken (−15.6 points on Mechanics)" {
+	if next[0] != "Move out of Boiling Water: 3 hits (−15.6 points on Mechanics)" {
 		t.Fatalf("next raid %q", next)
 	}
 }
@@ -278,7 +282,7 @@ func TestExplainWipesLineFollowsProgressRule(t *testing.T) {
 		fs.FightID = id
 		in.Night.Fights = append(in.Night.Fights, fs)
 	}
-	if got, want := wipesLine(in), "Wipes: 3 of 4 counted boss fights were wipes (2 farm at 0.25 of a kill, 1 progress at 1; farm wipes after a kill tonight, together at most 20% of the boss weight; before the coverage factor)"; got != want {
+	if got, want := wipesLine(in), "Wipes: 3 of 4 counted boss fights were wipes (2 farm at 0.25 of a kill, 1 progress at 1; before the coverage factor)"; got != want {
 		t.Fatalf("tonight:\n%s\nwant:\n%s", got, want)
 	}
 	in.Config.Scoring.Night.ProgressRule = "off"
@@ -289,7 +293,7 @@ func TestExplainWipesLineFollowsProgressRule(t *testing.T) {
 	// short-fight weight.
 	in.Config.Scoring.Night.ProgressRule = "tonight"
 	in.Night.Fights[3].Flags = []string{"lowConfidenceFight"}
-	if got, want := wipesLine(in), "Wipes: 3 of 4 counted boss fights were wipes (1 farm at 0.25 of a kill, 1 farm short at 0.125, 1 progress at 1; farm wipes after a kill tonight, together at most 20% of the boss weight; before the coverage factor)"; got != want {
+	if got, want := wipesLine(in), "Wipes: 3 of 4 counted boss fights were wipes (1 farm at 0.25 of a kill, 1 farm short at 0.125, 1 progress at 1; before the coverage factor)"; got != want {
 		t.Fatalf("short farm:\n%s\nwant:\n%s", got, want)
 	}
 }

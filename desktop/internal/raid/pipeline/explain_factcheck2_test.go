@@ -114,7 +114,7 @@ func TestFactcheckNoSwingFiller(t *testing.T) {
 	if l := lineOf(why, "Mechanics"); !strings.HasSuffix(l, "; 2 aggro episodes") {
 		t.Fatalf("aggro %q", l)
 	}
-	if len(next) != 1 || !strings.HasPrefix(next[0], "Stay off the boss's threat: 2 aggro episodes (−") {
+	if len(next) != 1 || !strings.HasPrefix(next[0], "Stay off the boss's threat: 2 aggro episodes (a cause of the −") {
 		t.Fatalf("aggro fix %q", next)
 	}
 }
@@ -123,16 +123,18 @@ func TestFactcheckNoSwingFiller(t *testing.T) {
 // by the whole part's loss; a mechanics fix carries its measure's share.
 func TestFactcheckFixesRankedByCauseLoss(t *testing.T) {
 	in := dpsInput(t)
-	in.Night.Fights[0].Parts[2] = part("mechanics", 638, counts("owned_deaths", 1, "measured.deaths", 1, "points_tenths.deaths", 600, "measured.avoidable", 1, "points_tenths.avoidable", 700))
+	f := in.Fights["f1"]
+	f.EncounterID = 3345
+	in.Fights["f1"] = f
+	in.Night.Fights[0].Parts[2] = part("mechanics", 638, counts("owned_deaths", 1, "measured.deaths", 1, "points_tenths.deaths", 600, "measured.avoidable", 1, "points_tenths.avoidable", 700, "avoidable_spell_1328846_hits", 3, "avoidable_spell_1328846_damage", 3000))
 	in.Summary.Parts["mechanics"] = big.NewRat(6375, 100)
-	in.Avoidable = map[string]AvoidHits{"Boiling Water": {Hits: 3, Damage: 3000}}
-	in.DamageTaken = 10000
 	in.Night.Fights[0].Parts[4] = part("preparation", 500, counts("enchant_missing.back", 1, "measured.enchants", 1, "points_tenths.enchants", 500))
 	in.Summary.Parts["preparation"] = rat(500)
 	_, next := explainShown(in)
 	// Mechanics loses 8.1, of which avoidable (30 × 300 of 50 × 400 + 30 ×
-	// 300) is 2.5; preparation's 5.6 ranks first.
-	want := []string{"Prepare: enchant back (−5.6 points on Preparation)", "Move out of Boiling Water: 3 hits, 30% of your damage taken (−2.5 of the −8.1 points on Mechanics)"}
+	// 300) is 2.5; preparation's 5.6 ranks first. The avoidable share ranks
+	// but is not shown as points (#185 B6).
+	want := []string{"Prepare: enchant back (−5.6 points on Preparation)", "Move out of Boiling Water: 3 hits (a cause of the −8.1 points on Mechanics)"}
 	if !reflect.DeepEqual(next, want) {
 		t.Fatalf("next %q", next)
 	}
