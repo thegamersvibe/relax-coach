@@ -163,8 +163,43 @@ func TestRelinkQuotaUnderNewLinkWaits(t *testing.T) {
 	m.mu.Lock()
 	until := m.state.QuotaUntil
 	m.mu.Unlock()
-	if until.IsZero() {
-		t.Fatal("the quota wait was not armed")
+	if remaining := time.Until(until); remaining < 6*time.Hour-time.Minute || remaining > 6*time.Hour {
+		t.Fatalf("quota wait must be six hours, remaining=%v", remaining)
+	}
+	m.Wake()
+	time.Sleep(200 * time.Millisecond)
+	if n := s.count(relinkTokenB, "/upload/start"); n != 1 {
+		t.Fatal("wake bypassed the new link's quota wait; B starts", n)
+	}
+}
+
+// A relink can happen inside UploadRaw, after the manager sampled the
+// generation but before the HTTP client selected its token. The refusal must
+// follow the token actually sent, not that earlier snapshot.
+func TestRelinkQuotaAtRawTokenSelectionWaits(t *testing.T) {
+	c, s := newRelinkSite(t)
+	tr := &relinkAtRaw{Client: c, relink: func() { relinkB(t, c, s, relinkOfficerOn) }}
+	m, err := newManager(t.TempDir(), tr, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	if err := m.Enqueue(rawInput(t, []byte("synthetic scored"))); err != nil {
+		t.Fatal(err)
+	}
+	s.raw.mu.Lock()
+	s.raw.quota = true
+	s.raw.mu.Unlock()
+	m.Start()
+	waitStatus(t, m, func(st Status) bool { return !st.Busy && st.Message == QuotaNotice })
+	if n := s.count(relinkTokenB, "/upload/start"); n != 1 {
+		t.Fatal("new-token refusal misattributed to old generation; B starts", n)
+	}
+	m.mu.Lock()
+	until := m.state.QuotaUntil
+	m.mu.Unlock()
+	if remaining := time.Until(until); remaining < 6*time.Hour-time.Minute || remaining > 6*time.Hour {
+		t.Fatalf("quota wait must be six hours, remaining=%v", remaining)
 	}
 }
 
