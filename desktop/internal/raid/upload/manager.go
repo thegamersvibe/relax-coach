@@ -25,12 +25,22 @@ type Transport interface {
 }
 type Status struct {
 	Linked, Enabled, Busy, IsOfficer bool
-	// ServerScoring offers upload-only (ServerScoringLive in a release).
+	// ServerScoring offers upload-only: the build switch (ServerScoringLive)
+	// is on and this session's /me said the site's server scoring is on.
 	ServerScoring bool
-	Role, Message string
-	PackMessage   string
-	Pending       int
-	Revision      uint64
+	// UploadOnlyNote is Settings' short reason upload-only is not offered in
+	// a build with the switch on; empty in the default build.
+	UploadOnlyNote string
+	Role, Message  string
+	PackMessage    string
+	// RemovedLog is the combat log of the upload-only job whose removal
+	// PackMessage reports (UploadOnlyRemoved or UploadOnlySiteOffRemoved):
+	// the log stays on disk, and Settings and the Raids page offer to score it
+	// on this PC. Session only; empty once TakeRemovedLog used it, once another
+	// notice replaced the removal's, and after a restart.
+	RemovedLog string
+	Pending    int
+	Revision   uint64
 }
 type queued struct {
 	NightsDone       []string          `json:"nightsDone,omitempty"` // current accepted keys for older readers
@@ -78,7 +88,15 @@ type Manager struct {
 	wg              sync.WaitGroup
 	now             func() time.Time
 	packBuilder     func(context.Context, RawInput, NightFile) ([]PackInput, error)
-	serverScoring   bool
+	serverScoring   bool          // build switch (ServerScoringLive or a test override)
+	site            siteSwitch    // the site's switch as this session's latest /me answered it
+	removed         removedLog    // the removed upload-only job's log, this session only
+	retryBase       time.Duration // first backoff delay (a minute; tests shorten it)
+	meAsked         uint64        // /me requests started (worker and Officer), in order
+	meApplied       uint64        // the latest request whose answer was applied
+	refreshMe       bool          // Wake or Retry asked for a fresh /me with nothing queued
+	lastMe          time.Time     // when the latest /me was asked
+	lastRetryMe     time.Time     // when Retry last asked for a fresh /me
 }
 
 func NewManager(dir string, t Transport) (*Manager, error) {
@@ -89,7 +107,7 @@ func NewManager(dir string, t Transport) (*Manager, error) {
 // loads a queue as a build with the switch on or off would.
 func newManager(dir string, t Transport, serverScoring bool) (*Manager, error) {
 	ctx, cancel := context.WithCancel(context.Background())
-	m := &Manager{dir: dir, transport: t, ctx: ctx, cancel: cancel, kick: make(chan struct{}, 1), now: time.Now, serverScoring: serverScoring}
+	m := &Manager{dir: dir, transport: t, ctx: ctx, cancel: cancel, kick: make(chan struct{}, 1), now: time.Now, serverScoring: serverScoring, retryBase: time.Minute}
 	p := filepath.Join(dir, "upload-state.json")
 	st, err := os.Lstat(p)
 	if err == nil {
@@ -124,6 +142,7 @@ func newManager(dir string, t Transport, serverScoring bool) (*Manager, error) {
 		if !serverScoring && uploadOnly(job) {
 			changed = true
 			s.PackNotice = UploadOnlyRemoved
+			m.removed.keep(UploadOnlyRemoved, job)
 			continue
 		}
 		job.Input.Nights = nights
@@ -156,6 +175,7 @@ func (m *Manager) Status() Status {
 	defer m.mu.Unlock()
 	s := m.status
 	s.PackMessage = m.state.PackNotice
+	s.RemovedLog = m.removedLocked()
 	s.Linked = m.transport.Linked()
 	if !s.Linked {
 		if link, ok := m.transport.(interface{ LinkNotice() string }); ok {
@@ -165,7 +185,8 @@ func (m *Manager) Status() Status {
 		}
 	}
 	s.Enabled = m.enabledLocked()
-	s.ServerScoring = m.serverScoring
+	s.ServerScoring = m.offerLocked()
+	s.UploadOnlyNote = m.noteLocked()
 	s.Pending = len(m.state.Jobs)
 	if s.Enabled && m.now().Before(m.state.QuotaUntil) {
 		s.Message = QuotaNotice
@@ -223,6 +244,7 @@ func (m *Manager) Wake() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if !m.closed {
+		m.refreshLocked(false)
 		m.wakeLocked()
 	}
 }
@@ -400,7 +422,15 @@ func (m *Manager) loop() {
 	timer := time.NewTimer(time.Hour)
 	timer.Stop()
 	defer timer.Stop()
-	delay := time.Minute
+	delay := m.retryBase
+	// backoff retries a failed pass later: bounded, doubling, never busy.
+	backoff := func() {
+		timer.Reset(delay)
+		delay *= 2
+		if delay > 30*time.Minute {
+			delay = 30 * time.Minute
+		}
+	}
 	for {
 		select {
 		case <-m.ctx.Done():
@@ -430,7 +460,9 @@ func (m *Manager) loop() {
 				}
 			}
 		}
-		if m.closed || !m.enabledLocked() || !m.transport.Linked() || (m.nextJobLocked() == nil && m.status.Role != "") {
+		// A held upload-only job (site unknown or off) needs a fresh /me to go
+		// out or be removed, even with nothing else to send.
+		if m.closed || !m.enabledLocked() || !m.transport.Linked() || (m.nextJobLocked() == nil && m.status.Role != "" && !m.heldUploadOnlyLocked() && !m.refreshMe) {
 			m.mu.Unlock()
 			continue
 		}
@@ -441,10 +473,11 @@ func (m *Manager) loop() {
 			continue
 		}
 		ctx, cancel := context.WithCancel(m.ctx)
-		ctx = context.WithValue(ctx, serverScoringKey{}, m.serverScoring)
 		m.active = cancel
 		m.status.Busy = true
 		m.status.Revision++
+		m.refreshMe = false
+		meSeq := m.askMeLocked()
 		job := m.nextJobLocked()
 		if job != nil {
 			m.activeID = job.ID
@@ -453,8 +486,25 @@ func (m *Manager) loop() {
 		}
 		m.mu.Unlock()
 		identity, meErr := m.transport.Me(ctx)
+		// The site's switch read now, not the answer at enqueue, decides
+		// whether an upload-only job goes out; the client checks it again.
+		// Answers apply in request order: an older /me finishing after a newer
+		// one (Officer's) never overrides it, so the switch is the newest answer.
+		m.mu.Lock()
+		if m.applyMeLocked(meSeq) {
+			m.learnSiteLocked(identity, meErr)
+		}
+		siteOn := m.offerLocked()
+		m.mu.Unlock()
+		ctx = context.WithValue(ctx, serverScoringKey{}, siteOn)
 		err := meErr
 		var nightErr, rawErr error
+		// Not on: the upload-only job is not sent. Only an explicit off
+		// removes it (below); unknown holds it, and the status says so.
+		heldUploadOnly := err == nil && job != nil && uploadOnly(*job) && !siteOn
+		if heldUploadOnly {
+			err = errors.New(UploadOnlySiteHeld)
+		}
 		// Upload-only is an officer action: the role read now, not the one at
 		// enqueue, decides whether the raw log goes out (#163 a). A scored
 		// job's raw upload is every member's and is not gated here.
@@ -519,7 +569,7 @@ func (m *Manager) loop() {
 			m.packNotice("Browse pack not uploaded: night file: " + packErrNight.Error() + " Night and raw uploads are kept.")
 		}
 		var packErr error
-		if meErr == nil && job != nil && ctx.Err() == nil {
+		if meErr == nil && job != nil && !heldUploadOnly && ctx.Err() == nil {
 			packErr = m.uploadPacks(ctx, job, identity)
 			if errors.Is(packErr, errPackSuperseded) {
 				packErr = nil
@@ -542,16 +592,43 @@ func (m *Manager) loop() {
 			m.mu.Unlock()
 			continue
 		}
-		if meErr == nil {
+		if meErr == nil && meSeq == m.meApplied {
 			m.status.Role = identity.Role
 			m.status.IsOfficer = identity.IsOfficer
 		}
+		// The site's newest answer is off (this pass's /me or a newer one
+		// during the transfer, which stopped it): no upload-only job stays
+		// queued (#157's removal, with its own notice and Score on this PC);
+		// scored jobs are untouched.
+		if m.site == siteOff && m.serverScoring {
+			dropped, e := m.dropUploadOnlyLocked()
+			if e != nil {
+				// The job stays queued: show why and retry later, as other
+				// failures do (no wake, so no /me loop).
+				m.status.Message = e.Error()
+				backoff()
+				m.mu.Unlock()
+				continue
+			}
+			if heldUploadOnly || dropped && job != nil && uploadOnly(*job) {
+				m.status.Message = UploadOnlySiteOffRemoved
+				if m.nextJobLocked() != nil || len(m.state.Abandon) > 0 {
+					m.wakeLocked()
+				}
+				m.mu.Unlock()
+				continue
+			}
+		}
 		if refusedUploadOnly {
 			if e := m.refuseUploadOnlyLocked(*job); e != nil {
+				// The refused job stays queued: show why and retry later, as
+				// other failures do (no wake, so no /me loop).
 				m.status.Message = e.Error()
-			} else {
-				m.status.Message = UploadOnlyOfficersOnly
+				backoff()
+				m.mu.Unlock()
+				continue
 			}
+			m.status.Message = UploadOnlyOfficersOnly
 			if m.nextJobLocked() != nil || len(m.state.Abandon) > 0 {
 				m.wakeLocked()
 			}
@@ -648,14 +725,16 @@ func (m *Manager) loop() {
 			// Permission/format refusals require user action. Transient failures and
 			// files that are still changing retry with a bounded, non-busy backoff.
 			if !errors.As(err, &r) || retryable(err) {
-				timer.Reset(delay)
-				delay *= 2
-				if delay > 30*time.Minute {
-					delay = 30 * time.Minute
-				}
+				backoff()
 			}
 		} else {
-			delay = time.Minute
+			if meErr == nil && m.site == siteUnknown && m.heldUploadOnlyLocked() {
+				// The site answered but not whether it scores: ask again later
+				// (bounded, doubling); nothing else sets a timer for a held job.
+				backoff()
+			} else {
+				delay = m.retryBase
+			}
 			if m.nextJobLocked() != nil {
 				m.wakeLocked()
 			}

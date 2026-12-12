@@ -95,7 +95,7 @@ jobs:
           FARM_HTML_OUT: ${{ runner.temp }}/relax-coach-farm.html
         working-directory: desktop
         run: go test -race -count=1 -timeout 20m ./...
-      # The flag-on build of upload-only (#163); releases build without the tag.
+      # The flag-on build of upload-only (#163); 1.9.8+ releases build and test with this tag (release.sh).
       - name: Upload-only flag-on build tests
         working-directory: desktop
         run: go test -race -count=1 -timeout 20m -tags serverscoringlive ./internal/raid/upload/ && go test -race -count=1 -timeout 20m -tags serverscoringlive -run 'UploadOnly|ServerScoring|RaidAutoUpload|UploadRaidLog' .
@@ -231,9 +231,11 @@ jobs:
           GOOS: windows
           GOARCH: amd64
           CGO_ENABLED: '0'
+          GOFLAGS: ''
         run: |
           mkdir -p ../dist
-          go build -trimpath -ldflags '-H windowsgui' -o ../dist/RelaxCoach.exe .
+          # Same tag as scripts/release.sh: 1.9.8 app builds carry serverscoringlive.
+          go build -tags serverscoringlive -trimpath -ldflags '-H windowsgui' -o ../dist/RelaxCoach.exe .
       - name: Build a private guild archive (never upload or publish)
         run: python scripts/build_guild_bundle.py --exe dist/RelaxCoach.exe
       - name: Existing bundle contract tests

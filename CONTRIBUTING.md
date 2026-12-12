@@ -91,7 +91,8 @@ npm ci --prefix .github --ignore-scripts
 NODE_PATH="$PWD/.github/node_modules" node --test desktop/*_ui_test.cjs
 
 # Build/test locally only: nothing is installed, uploaded or published.
-(cd desktop && GOOS=windows GOARCH=amd64 CGO_ENABLED=0   go build -trimpath -ldflags '-H windowsgui' -o ../dist/RelaxCoach.exe .)
+# 1.9.8+ releases build with -tags serverscoringlive, as scripts/release.sh does.
+(cd desktop && GOOS=windows GOARCH=amd64 CGO_ENABLED=0   go build -tags serverscoringlive -trimpath -ldflags '-H windowsgui' -o ../dist/RelaxCoach.exe .)
 python scripts/build_guild_bundle.py --exe dist/RelaxCoach.exe
 python -I -B test/test_guild_bundle.py
 ```

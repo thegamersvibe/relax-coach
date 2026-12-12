@@ -20,6 +20,7 @@ type testTransport struct {
 	hold      chan struct{}
 	entered   chan struct{}
 	abandoned chan struct{}
+	site      bool // /me's serverScoring
 }
 
 func (f *testTransport) Linked() bool { return f.linked }
@@ -30,7 +31,7 @@ func (f *testTransport) add(s string) { f.mu.Lock(); f.calls = append(f.calls, s
 func (f *testTransport) reset() { f.mu.Lock(); f.calls = nil; f.mu.Unlock() }
 func (f *testTransport) Me(ctx context.Context) (Identity, error) {
 	f.add("me")
-	return Identity{Role: "member", IsOfficer: false}, nil
+	return Identity{Role: "member", IsOfficer: false, ServerScoring: f.site, ServerScoringOff: !f.site}, nil
 }
 func (f *testTransport) UploadNight(ctx context.Context, n NightFile) (NightResult, error) {
 	f.add("night")

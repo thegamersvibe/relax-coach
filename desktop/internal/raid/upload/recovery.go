@@ -49,6 +49,7 @@ func (m *Manager) Retry() error {
 	if err := m.saveLocked(s); err != nil {
 		return err
 	}
+	m.refreshLocked(true)
 	m.wakeLocked()
 	return nil
 }

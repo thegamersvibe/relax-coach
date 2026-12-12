@@ -8,8 +8,8 @@ import (
 )
 
 // The flag-on build (-tags serverscoringlive), end to end through the real
-// client and the HTTP fixture, with no SetServerScoring override: an officer's
-// Upload log sends the raw log alone, and a device demoted before the worker
+// client and the HTTP fixture, with no SetServerScoring override: once the
+// site's /me says server scoring is on, an officer's Upload log sends the raw log alone, and a device demoted before the worker
 // sends uploads nothing (#163 a) and keeps the refusal notice.
 func TestUploadOnlyLiveBuildEndToEnd(t *testing.T) {
 	if !upload.ServerScoringLive {
@@ -19,11 +19,14 @@ func TestUploadOnlyLiveBuildEndToEnd(t *testing.T) {
 	path, raw := raidAutoLog(t, game)
 	m, f, dir := raidAutoUploads(t, b, true, true)
 	raidUploadOnlyRole(f, "officer")
-	if s := b.uploadStatus(); !s.ServerScoring {
-		t.Fatal("the flag-on build does not offer upload-only")
+	if s := b.uploadStatus(); s.ServerScoring || s.UploadOnlyNote != upload.UploadOnlySiteOff {
+		t.Fatal("the flag-on build offers upload-only before the site answered")
 	}
 	if _, err := raidUploadOnlyCall(b, path); err != nil || raidUploadOnlyJobs(t, dir) != 1 {
 		t.Fatalf("officer upload-only not queued: %v", err)
+	}
+	if s := b.uploadStatus(); !s.ServerScoring || s.UploadOnlyNote != "" {
+		t.Fatal("the flag-on build does not offer upload-only with the site on")
 	}
 	m.Start()
 	raidAutoWait(t, func() bool { return m.Status().Pending == 0 && !m.Status().Busy })

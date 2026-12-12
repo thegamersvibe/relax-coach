@@ -28,8 +28,8 @@ func (m *Manager) progressContext(ctx context.Context, id string) context.Contex
 
 func (m *Manager) nextJobLocked() *queued {
 	for _, job := range m.state.Jobs {
-		if !m.serverScoring && uploadOnly(job) {
-			continue // never sent while server scoring is off
+		if !m.offerLocked() && uploadOnly(job) {
+			continue // never sent unless the build and this session's /me say server scoring is on
 		}
 		if !job.Stopped && !m.now().Before(job.RetryAfter) {
 			return &job

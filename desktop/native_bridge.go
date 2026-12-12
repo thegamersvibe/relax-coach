@@ -225,7 +225,7 @@ func (b *nativeBridge) Call(method string, args []json.RawMessage) (any, error) 
 		if len(args) != 1 || !strings.HasPrefix(strings.TrimSpace(string(args[0])), `"`) || json.Unmarshal(args[0], &arg) != nil || len(arg) > 4096 || strings.IndexByte(arg, 0) >= 0 {
 			return nil, errors.New("expected one text argument")
 		}
-	case "guildUploadStatus", "guildUploadNotice", "linkCompanion", "retryRaidUpload", "raidChooseLog", "raidChooseOfficer", "raidPage", "reportRefresh", "chooseGame", "checkAddon", "checkApp", "checkAppStartup", "appReady", "extraList", "appPlacement", "installAppCopy", "openInstalledApp", "afterAppUpdate", "gameState":
+	case "guildUploadStatus", "guildUploadNotice", "linkCompanion", "retryRaidUpload", "scoreRemovedLog", "raidChooseLog", "raidChooseOfficer", "raidPage", "reportRefresh", "chooseGame", "checkAddon", "checkApp", "checkAppStartup", "appReady", "extraList", "appPlacement", "installAppCopy", "openInstalledApp", "afterAppUpdate", "gameState":
 		if len(args) != 0 {
 			return nil, errors.New("this method takes no arguments")
 		}
@@ -235,6 +235,8 @@ func (b *nativeBridge) Call(method string, args []json.RawMessage) (any, error) 
 	switch method {
 	case "guildUploadStatus", "guildUploadNotice", "linkCompanion", "retryRaidUpload", "setRaidUpload", "queueRaidUpload", "uploadRaidLog":
 		return b.uploadAction(method, arg)
+	case "scoreRemovedLog":
+		return b.scoreRemovedLog()
 	case "raidPage":
 		return b.raidPage()
 	case "raidOpen", "raidNight", "raidOfficerFile":

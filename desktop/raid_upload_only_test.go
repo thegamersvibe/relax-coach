@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -16,18 +15,10 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/upload"
 )
 
-// raidUploadOnlyRole makes the fixture site answer /me with role.
+// raidUploadOnlyRole makes the fixture site answer /me with role, on a site
+// whose server scoring is on (raidUploadOnlySite sets the switch).
 func raidUploadOnlyRole(f *raidUploadServer, role string) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.extension = func(w http.ResponseWriter, r *http.Request, _ []byte) bool {
-		if r.URL.Path != "/api/companion/me" {
-			return false
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"role": role, "isOfficer": role == "officer" || role == "admin"})
-		return true
-	}
+	raidUploadOnlySite(f, role, true)
 }
 
 func raidUploadOnlyCalls(f *raidUploadServer, prefix string) int {
@@ -65,8 +56,9 @@ func raidUploadOnlyCall(b *nativeBridge, path string) (nativeUploadStatus, error
 	return s, nil
 }
 
-// This release ships with server scoring off: no upload-only action, nothing
-// starts, and a scored upload ends on today's line, never the upload-only one.
+// The default build (no serverscoringlive tag; 1.9.8 releases use the tag) has
+// server scoring off: no upload-only action, nothing starts, and a scored
+// upload ends on today's line, never the upload-only one.
 func TestUploadOnlyOffKeepsTodaysUpload(t *testing.T) {
 	if upload.ServerScoringLive {
 		t.Skip("flag-on build (-tags serverscoringlive)")
