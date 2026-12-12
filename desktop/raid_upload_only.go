@@ -101,16 +101,17 @@ func (b *nativeBridge) uploadOnlyInput(path string) (upload.RawInput, []string, 
 	return in, notices, nil
 }
 
-// uploadRaidLog is the officer's Upload log action: refuse unless server
-// scoring is live, uploads are linked and on, and the site says this device is
-// an officer's; then the find pass, then the raw upload alone.
+// uploadRaidLog is the officer's Upload log action: refuse unless the build's
+// server-scoring switch is on, uploads are linked and on, and a fresh /me says
+// the site scores uploaded logs and this device is an officer's; then the find
+// pass, then the raw upload alone.
 func (b *nativeBridge) uploadRaidLog(path string) (string, error) {
 	m := b.services.uploads
 	if m == nil {
 		return "", errors.New("Guild uploads are unavailable in this session.")
 	}
 	s := m.Status()
-	if !s.ServerScoring {
+	if !m.UploadOnlyBuild() {
 		return "", errors.New(raidUploadOnlyUnavailable)
 	}
 	if !s.Linked {
@@ -124,6 +125,10 @@ func (b *nativeBridge) uploadRaidLog(path string) (string, error) {
 	cancel()
 	if err != nil {
 		return "", err
+	}
+	// The same /me answered the site's switch: off or missing is not offered.
+	if !m.ServerScoring() {
+		return "", errors.New(upload.UploadOnlySiteOff)
 	}
 	if !officer {
 		return "", errors.New(raidUploadOnlyOfficersOnly)

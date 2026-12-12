@@ -114,7 +114,9 @@ go test -race -count=1 -timeout 20m ./...
 go vet ./...
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go vet ./...
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go test -c -o /private/evidence/app-update-tests.exe
-GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags '-H windowsgui' -o /private/evidence/RelaxCoach.exe
+GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -tags serverscoringlive -trimpath -buildvcs=false -ldflags '-H windowsgui' -o /private/evidence/RelaxCoach.exe
 ```
+
+1.9.8+ releases build (and test) with `-tags serverscoringlive`, as `scripts/release.sh` does; CI also tests the default build.
 
 Keep test binaries, generated reports, configuration and real-save fixtures outside the source tree. Supply the existing real-fixture environment explicitly when exercising those suites. Cross-compilation and DOM simulation are **not** a Windows update pass. Before installation/publication, separately run Windows pipe/process/junction tests and isolated actual-app success and forced-startup-failure rollback exercises, verify file hashes and preserved configuration/runtime manifests, and obtain independent whole-feature review.
