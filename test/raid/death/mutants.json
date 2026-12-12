@@ -800,5 +800,35 @@
     "new": "threatReset: nil,",
     "killed_by": "TestLostBossThreatReset",
     "rule": "the death engine reads the encounter's threat reset ids"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_avoidable.go",
+    "old": "if held.owner == model.OwnerPlayer {",
+    "new": "if false {",
+    "killed_by": "TestCarrierKillingBlowBeatsVictimMajority"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_lost_boss.go",
+    "old": "turn := lethalTurn(c, killing.Src.ID)",
+    "new": "turn := killingRun(c, killing.Src.ID)",
+    "killed_by": "TestLostBossThreatResetAtLethalTurn"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_lost_boss.go",
+    "old": "} else if turn >= 0 && c.view.f.Roles[e.Dst.ID] == \"tank\" {",
+    "new": "} else if turn >= 0 {",
+    "killed_by": "TestLostBossThreatResetAtLethalTurn"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_lost_boss.go",
+    "old": "\treturn first\n}",
+    "new": "\treturn turn\n}",
+    "killed_by": "TestLostBossThreatResetAtLethalTurn"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_lost_boss.go",
+    "old": "} else if turn >= 0 &&",
+    "new": "} else if true &&",
+    "killed_by": "TestLostBossSameTimestampOrder"
   }
 ]

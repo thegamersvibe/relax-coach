@@ -43,6 +43,12 @@ func avoidable(c *context) verdict {
 	if killing == nil || killing.Src.ID == "" {
 		return verdict{}
 	}
+	// A qualifying carrier killing blow on someone else is the carrier's,
+	// whatever spell holds the victim's majority.
+	held := carrier(c)
+	if held.owner == model.OwnerPlayer {
+		return held
+	}
 	for n, e := range spells {
 		// Environmental damage is never charged to the player or healers.
 		if e.Src.ID == "" {
@@ -54,7 +60,7 @@ func avoidable(c *context) verdict {
 			}
 		}
 	}
-	return carrier(c)
+	return held
 }
 
 // admitted judges the causal event itself (cfg.AvoidableHits, over the fight

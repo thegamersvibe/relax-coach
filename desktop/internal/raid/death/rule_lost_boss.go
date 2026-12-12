@@ -24,7 +24,7 @@ func lostBoss(c *context) verdict {
 	}
 	// An unresolved aggro recap is a terminal fallback, not proof of a cause.
 	unknown := verdict{cause: Unresolved, owner: model.OwnerUndecided, evidence: evidence, terminal: true}
-	turn := killingRun(c, killing.Src.ID)
+	turn := lethalTurn(c, killing.Src.ID)
 	at := c.view.events[turn].TimeMs
 	holder := ""
 	for i := turn - 1; i >= 0; i-- {
@@ -55,6 +55,27 @@ func lostBoss(c *context) verdict {
 		return verdict{cause: TankLostBoss, owner: model.OwnerPlayer, owners: []string{c.view.players[holder].Name}, evidence: evidence}
 	}
 	return unknown
+}
+
+// lethalTurn is the boss's turn that killed the victim: his first landed
+// swing after the boss's last melee on a tank in the window. When the boss
+// went back to a tank after an earlier visit, that visit is not the turn
+// that killed him; a boss bouncing between non-tanks keeps the first turn.
+func lethalTurn(c *context, bossID string) int {
+	first := killingRun(c, bossID)
+	turn := -1
+	for i := c.end; i > first; i-- {
+		e := c.view.events[i]
+		if !melee(e) || e.Src.ID != bossID {
+			continue
+		}
+		if e.Dst.ID == c.victim.ID {
+			turn = i
+		} else if turn >= 0 && c.view.f.Roles[e.Dst.ID] == "tank" {
+			return turn
+		}
+	}
+	return first
 }
 
 // threatReset: one of the encounter's threat-reset spells (any event of its
