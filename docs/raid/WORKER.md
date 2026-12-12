@@ -603,6 +603,8 @@ without `score/night` (S-C.1 not deployed) is a run-level stop (below).
 - `ambiguous_run_clock` (a source's run for the night has an ambiguous clock)
 - `raw_hash_mismatch`, `part_integrity_failed`, `insufficient_matching_sources`,
   `sources_changed`, `no_sources`, `source_limit`
+- `sources_unverified` (score_publish or score_finish refused the reported
+  `sourceResults`, 0043: deterministic, settled at once, not left for a retry)
 - `transfer_incomplete` (S-C `parts_pending`), `upload_conflict`, `night_invalid`
 - `site_protocol_invalid`, `retry_required` (any other cause)
 

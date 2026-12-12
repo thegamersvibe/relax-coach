@@ -50,6 +50,9 @@ var (
 	errNightInvalid      = errors.New("night_invalid")
 	errScoreIdentity     = errors.New("night_identity")
 	errNoSources         = errors.New("no_sources")
+	// errSourcesUnverified is the site's deterministic refusal of the
+	// reported sourceResults (0043): settled failed, never retried.
+	errSourcesUnverified = errors.New("sources_unverified")
 	// errRouteMissing is a 405, or a 404 without the contract's
 	// {"error":"not_found"} body, from a score route: the site lacks it.
 	errRouteMissing = errors.New("score_route_missing")
@@ -927,7 +930,9 @@ func (c *client) scoreRequest(ctx context.Context, route string, body, out any, 
 			return errNoSources
 		case "source_limit":
 			return ErrSourceLimit
-		case "sources_unverified", "not_ready":
+		case "sources_unverified":
+			return errSourcesUnverified
+		case "not_ready":
 			return ErrRetry
 		}
 	case 413:
