@@ -122,9 +122,11 @@ func views(f model.Fight, c cfg.Config) map[string]*playerView {
 // earlier are not.
 func activeAction(e model.Event) bool {
 	switch e.Kind {
-	case model.CastStart, model.CastSuccess, model.Missed, model.Interrupt, model.Dispel:
+	case model.CastStart, model.CastSuccess, model.Interrupt, model.Dispel:
 		return true
-	case model.Damage, model.Heal:
+	case model.Damage, model.Heal, model.Missed:
+		// A periodic tick (a DoT or HoT landing or missing) needs no action
+		// inside the pull.
 		return !e.Periodic
 	}
 	return false

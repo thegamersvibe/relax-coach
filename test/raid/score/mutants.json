@@ -1421,8 +1421,8 @@
   },
   {
     "file": "desktop/internal/raid/score/night.go",
-    "old": "return m.score(&m.allBoss, &m.allTrash, &m.allBoss, &m.allTrash, false, c)",
-    "new": "return m.score(&m.allBoss, &m.trash, &m.allBoss, &m.allTrash, false, c)",
+    "old": "return m.score(&m.allBoss, &m.allTrash, &m.allCovBoss, &m.allCovTrash, false, c)",
+    "new": "return m.score(&m.allBoss, &m.trash, &m.allCovBoss, &m.allCovTrash, false, c)",
     "killed_by": "TestAllCoreMissingNightFallsBack",
     "rule": "coreless night totals include trash fights"
   },
@@ -1547,8 +1547,8 @@
   },
   {
     "file": "desktop/internal/raid/score/night.go",
-    "old": "return m.score(&m.allBoss, &m.allTrash, &m.allBoss, &m.allTrash, false, c)",
-    "new": "return m.score(&m.allBoss, &m.allTrash, &m.allBoss, &m.covTrash, false, c)",
+    "old": "return m.score(&m.allBoss, &m.allTrash, &m.allCovBoss, &m.allCovTrash, false, c)",
+    "new": "return m.score(&m.allBoss, &m.allTrash, &m.allCovBoss, &m.covTrash, false, c)",
     "killed_by": "TestAllCoreMissingNightFallsBack",
     "rule": "coreless night coverage keeps every fight's coverage"
   },
@@ -1645,8 +1645,8 @@
   },
   {
     "file": "desktop/internal/raid/score/night.go",
-    "old": "return m.score(&m.allBoss, &m.allTrash, &m.allBoss, &m.allTrash, false, c)",
-    "new": "return m.score(&m.allBoss, &m.allTrash, &m.allBoss, &m.allTrash, dropped, c)",
+    "old": "return m.score(&m.allBoss, &m.allTrash, &m.allCovBoss, &m.allCovTrash, false, c)",
+    "new": "return m.score(&m.allBoss, &m.allTrash, &m.allCovBoss, &m.allCovTrash, dropped, c)",
     "killed_by": "TestAllCoreMissingNightFallsBack",
     "rule": "the all-core-missing fallback keeps the boss share"
   },
@@ -2409,8 +2409,8 @@
   },
   {
     "file": "desktop/internal/raid/score/view.go",
-    "old": "\tcase model.CastStart, model.CastSuccess, model.Missed, model.Interrupt, model.Dispel:\n\t\treturn true\n",
-    "new": "\tcase model.CastStart, model.Missed, model.Interrupt, model.Dispel:\n\t\treturn true\n",
+    "old": "\tcase model.CastStart, model.CastSuccess, model.Interrupt, model.Dispel:\n\t\treturn true\n",
+    "new": "\tcase model.CastStart, model.Interrupt, model.Dispel:\n\t\treturn true\n",
     "killed_by": "TestPassiveSourcePresenceIsNotEngagement",
     "rule": "E4 a cast is an active action"
   },
@@ -2525,5 +2525,33 @@
     "new": "\t\tg.add(cw, coverage, fs)\n",
     "killed_by": "TestE3ShortPullKeepsScoreWeight",
     "rule": "E3 a short pull keeps its score weight"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": "\tcase model.Damage, model.Heal, model.Missed:\n",
+    "new": "\tcase model.Missed:\n\t\treturn true\n\tcase model.Damage, model.Heal:\n",
+    "killed_by": "TestPeriodicMissIsNotEngagement",
+    "rule": "E4 a periodic miss is not engagement"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": "\t\t// inside the pull.\n\t\treturn !e.Periodic\n",
+    "new": "\t\t// inside the pull.\n\t\treturn !e.Periodic && e.Kind != model.Missed\n",
+    "killed_by": "TestPeriodicMissIsNotEngagement",
+    "rule": "E4 a direct miss is engagement"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\tallCov.add(cw, coverage, fs)\n",
+    "new": "\tallCov.add(w, coverage, fs)\n",
+    "killed_by": "TestCorelessShortPullCarriesNoCoverage",
+    "rule": "E3 coreless coverage reads the coverage weight"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "return m.score(&m.allBoss, &m.allTrash, &m.allCovBoss, &m.allCovTrash, false, c)",
+    "new": "return m.score(&m.allBoss, &m.allTrash, &m.allBoss, &m.allTrash, false, c)",
+    "killed_by": "TestCorelessShortPullCarriesNoCoverage",
+    "rule": "E3 coreless coverage reads the coverage groups"
   }
 ]

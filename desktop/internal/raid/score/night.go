@@ -21,16 +21,22 @@ type groupTotal struct{ weight, coverage, scored, points big.Rat }
 // count, not a weight, so a dropped boss at zero weight (wipe_weight 0) still
 // shows the night had boss fights.
 //
-// farm, covFarm and allFarm hold the farm wipes (E3) apart from the boss
-// groups, so the cap can scale them together once the night is complete.
+// allCovBoss, allCovTrash and allCovFarm hold every fight at its coverage
+// weight and give a coreless night's coverage, so a boss pull under
+// min_coverage_pull_ms gives no coverage there either (E3).
+//
+// farm, covFarm, allFarm and allCovFarm hold the farm wipes (E3) apart from
+// the boss groups, so the cap can scale them together once the night is
+// complete.
 type nightTotals struct {
-	boss, trash       groupTotal
-	covBoss, covTrash groupTotal
-	allBoss, allTrash groupTotal
-	farm, covFarm     groupTotal
-	allFarm           groupTotal
-	measured          map[string]bool
-	droppedBoss       int
+	boss, trash             groupTotal
+	covBoss, covTrash       groupTotal
+	allBoss, allTrash       groupTotal
+	allCovBoss, allCovTrash groupTotal
+	farm, covFarm           groupTotal
+	allFarm, allCovFarm     groupTotal
+	measured                map[string]bool
+	droppedBoss             int
 }
 
 func (g *groupTotal) scaled(k *big.Rat) groupTotal {
@@ -72,7 +78,8 @@ func (n *nightTotals) withFarm(c cfg.Config) nightTotals {
 	out.boss = n.boss.plus(n.farm.scaled(farmScale(&n.boss.weight, &n.farm.weight, c)))
 	out.covBoss = n.covBoss.plus(n.covFarm.scaled(farmScale(&n.covBoss.weight, &n.covFarm.weight, c)))
 	out.allBoss = n.allBoss.plus(n.allFarm.scaled(farmScale(&n.allBoss.weight, &n.allFarm.weight, c)))
-	out.farm, out.covFarm, out.allFarm = groupTotal{}, groupTotal{}, groupTotal{}
+	out.allCovBoss = n.allCovBoss.plus(n.allCovFarm.scaled(farmScale(&n.allCovBoss.weight, &n.allCovFarm.weight, c)))
+	out.farm, out.covFarm, out.allFarm, out.allCovFarm = groupTotal{}, groupTotal{}, groupTotal{}, groupTotal{}
 	return out
 }
 
@@ -87,11 +94,11 @@ func (g *groupTotal) add(w, coverage *big.Rat, fs model.FightScore) {
 }
 
 func (n *nightTotals) include(f model.Fight, fs model.FightScore, coverage *big.Rat, farm bool, c cfg.Config) {
-	g, cov, all := &n.trash, &n.covTrash, &n.allTrash
+	g, cov, all, allCov := &n.trash, &n.covTrash, &n.allTrash, &n.allCovTrash
 	if f.Boss {
-		g, cov, all = &n.boss, &n.covBoss, &n.allBoss
+		g, cov, all, allCov = &n.boss, &n.covBoss, &n.allBoss, &n.allCovBoss
 		if farm {
-			g, cov, all = &n.farm, &n.covFarm, &n.allFarm
+			g, cov, all, allCov = &n.farm, &n.covFarm, &n.allFarm, &n.allCovFarm
 		}
 	}
 	if n.measured == nil {
@@ -115,6 +122,7 @@ func (n *nightTotals) include(f model.Fight, fs model.FightScore, coverage *big.
 		cw = integer(0)
 	}
 	all.add(w, coverage, fs)
+	allCov.add(cw, coverage, fs)
 	// A fight that measured parts but not its role's core part drops out of
 	// the score: no weight or points there. It cannot unrank the night by
 	// itself, nor carry the night's score. Its weight stays in the coverage at
@@ -144,14 +152,14 @@ func (n *nightTotals) bossesDropped() bool {
 // result scores the core-measured fights only; its coverage counts every
 // fight at its weight, a core-less fight at zero coverage, so a night scored
 // from thin core evidence shows that coverage and cannot rank on it. When a
-// core part was measured in no fight (coreless), the night keeps a score and
-// coverage from every fight's measured parts and is shown unranked with the
-// core reason.
+// core part was measured in no fight (coreless), the night keeps a score
+// from every fight's measured parts and a coverage from every fight at its
+// coverage weight, and is shown unranked with the core reason.
 func (n *nightTotals) result(c cfg.Config, coreless bool) (model.Opt, int, *big.Rat) {
 	dropped := n.bossesDropped()
 	m := n.withFarm(c)
 	if coreless {
-		return m.score(&m.allBoss, &m.allTrash, &m.allBoss, &m.allTrash, false, c)
+		return m.score(&m.allBoss, &m.allTrash, &m.allCovBoss, &m.allCovTrash, false, c)
 	}
 	return m.score(&m.boss, &m.trash, &m.covBoss, &m.covTrash, dropped, c)
 }
