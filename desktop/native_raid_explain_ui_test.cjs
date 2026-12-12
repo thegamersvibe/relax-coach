@@ -23,18 +23,17 @@ async function setup(t){
  }});t.after(()=>dom.window.close());await settle();await settle();
  return {dom,$:id=>dom.window.document.getElementById(id)};
 }
-test('raid summary lists what wiped us, avoidable abilities and untracked usage',async t=>{
+test('raid summary lists what wiped us and no untracked or unmeasured filler',async t=>{
  const {$}=await setup(t);
  $('nav-raids').click();await settle();
  const s=$('raid-summary');
  assert.ok(s,'raid summary section');
  assert.equal(s.hidden,false);
  assert.match(s.textContent,/What wiped us/);
- assert.match(s.textContent,/Avoidable abilities/);
- assert.match(s.textContent,/Consumables used tonight in kills vs wipes: not tracked/);
+ assert.doesNotMatch(s.textContent,/not tracked|not measured|Consumables and defensives|\(unknown\)|no first death recorded/);
  assert.equal(s.querySelectorAll('script,[onclick]').length,0);
 });
-test('player detail shows next raid fixes and one why line per part',async t=>{
+test('player detail shows only log facts with their points',async t=>{
  const {$,dom}=await setup(t);
  $('nav-raids').click();await settle();
  const row=dom.window.document.querySelector('[data-raid-player="1"]');
@@ -42,8 +41,12 @@ test('player detail shows next raid fixes and one why line per part',async t=>{
  const d=$('raid-player-1');
  assert.equal(d.hidden,false);
  assert.match(d.textContent,/Why this score/);
- assert.match(d.textContent,/Next raid: fix this/);
  const why=[...d.querySelectorAll('.raid-why li')].map(li=>li.textContent);
- for(const part of ['Output','Activity','Mechanics','Utility','Preparation','Wipes'])assert.ok(why.some(l=>l.startsWith(part)),part+' line');
- assert.ok(d.querySelectorAll('.raid-next li').length>=1&&d.querySelectorAll('.raid-next li').length<=2);
+ assert.ok(why.length>=1,'why lines');
+ for(const l of why)assert.match(l,/^(Output|Activity|Mechanics|Preparation) \d+\.\d \(−\d+\.\d\): .*\d|^Wipes: \d+ of \d+ .*weighs|^Nothing to explain: /,l);
+ const next=[...d.querySelectorAll('.raid-next li')].map(li=>li.textContent);
+ assert.ok(next.length<=2);
+ assert.equal(/Next raid: fix this/.test(d.textContent),next.length>0,'the fix heading only with a fix');
+ for(const l of next)assert.match(l,/\d.* \(−\d+\.\d points on (Output|Activity|Mechanics|Preparation)\)$/,l);
+ assert.doesNotMatch(d.querySelector('.raid-why').textContent+next.join(' '),/not built|not measured|No concrete fix|\(unknown\)/);
 });
