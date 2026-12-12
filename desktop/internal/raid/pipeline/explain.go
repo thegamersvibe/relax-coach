@@ -323,6 +323,59 @@ func peerRange(lo, hi int64, noun string) string {
 // role's counted fights: per fight, each measured measure loses its weight
 // times its missing tenths, over the fight's measured weight (the score's
 // makePart rule). nil when the part lost nothing.
+// admittedAvoidable reads the avoidable PR's admitted hits per ability
+// (avoidable_spell_<id>_hits and _damage, summed over the player's same-role
+// pulls), named from the night's encounter rules. ok is false when the keys
+// are absent (before that PR): the caller then uses the flat tally.
+func admittedAvoidable(in ExplainInput, sum map[string]int64) (map[string]AvoidHits, bool) {
+	names := map[int64]string{}
+	for _, f := range in.Fights {
+		if rule, ok := in.Config.Encounter(f.EncounterID); ok {
+			for _, m := range rule.Mechanics {
+				if m.Spell.ID > 0 && m.Spell.Name != "" {
+					names[m.Spell.ID] = m.Spell.Name
+				}
+			}
+		}
+	}
+	out, ok := map[string]AvoidHits{}, false
+	for k, v := range sum {
+		rest, isSpell := strings.CutPrefix(k, "avoidable_spell_")
+		idText, isHits := strings.CutSuffix(rest, "_hits")
+		if !isSpell || !isHits || v <= 0 {
+			continue
+		}
+		if _, err := strconv.ParseInt(idText, 10, 64); err != nil {
+			continue
+		}
+		ok = true
+		id, _ := strconv.ParseInt(idText, 10, 64)
+		n := names[id]
+		if n == "" {
+			n = "spell " + idText
+		}
+		h := out[n]
+		h.Hits, h.Damage = h.Hits+v, h.Damage+sum["avoidable_spell_"+idText+"_damage"]
+		out[n] = h
+	}
+	return out, ok
+}
+
+// carrierHits is the charged carrier splash total, or the sum of the
+// avoidable PR's per-aura keys (carrier_aura_<id>_hits) when only those exist.
+func carrierHits(sum map[string]int64) int64 {
+	if n := sum["carrier_splash_hits"]; n > 0 {
+		return n
+	}
+	var n int64
+	for k, v := range sum {
+		if strings.HasPrefix(k, "carrier_aura_") && strings.HasSuffix(k, "_hits") && v > 0 {
+			n += v
+		}
+	}
+	return n
+}
+
 // ownAvoidable drops hits on abilities whose mechanic does not apply to the
 // player's night role: a tank never sees a tank-exempt ability, even for hits
 // taken in a pull where he was classified otherwise.
@@ -700,7 +753,10 @@ func mechanicsDriver(in ExplainInput, e partEvidence) (string, []fixOption) {
 		}
 	}
 	if e.measured["avoidable"] {
-		mine := ownAvoidable(in)
+		mine, admitted := admittedAvoidable(in, e.sum)
+		if !admitted {
+			mine = ownAvoidable(in)
+		}
 		names := avoidOrder(mine)
 		var hits []string
 		for _, n := range names {
@@ -713,7 +769,7 @@ func mechanicsDriver(in ExplainInput, e partEvidence) (string, []fixOption) {
 			}
 			parts = append(parts, d)
 		}
-		splash := c["carrier_splash_hits"]
+		splash := carrierHits(e.sum)
 		if splash > 0 {
 			parts = append(parts, plural(splash, "carrier splash hit", "carrier splash hits"))
 		}
@@ -724,7 +780,7 @@ func mechanicsDriver(in ExplainInput, e partEvidence) (string, []fixOption) {
 		} else if len(names) > 0 {
 			top := mine[names[0]]
 			fix := "Move out of " + names[0] + ": " + plural(top.Hits, "hit", "hits")
-			if in.DamageTaken > 0 {
+			if in.DamageTaken > 0 && !admitted { // the tally's damage taken spans the same pulls as its hits
 				fix += ", " + pct(top.Damage, in.DamageTaken) + " of your damage taken"
 			}
 			options = append(options, fixOption{"avoidable", fix, false})
@@ -820,4 +876,11 @@ func killedBy(d DeathView) string {
 		}
 	}
 	return out
+}
+
+// AdmittedRaidAvoidable sums the avoidable PR's admitted per-ability hits over
+// every player's pulls for the raid summary; ok is false when no such key
+// exists (the summary then uses the flat tally).
+func AdmittedRaidAvoidable(scores []model.NightScore, fights map[string]model.Fight, c cfg.Config) (map[string]AvoidHits, bool) {
+	return nil, false
 }

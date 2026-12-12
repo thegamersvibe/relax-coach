@@ -2,6 +2,7 @@ package pipeline
 
 import (
 	"math/big"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -65,5 +66,24 @@ func TestExplainNeverSaysReadyAtDeath(t *testing.T) {
 		if bad.MatchString(l) {
 			t.Fatalf("summary %q", l)
 		}
+	}
+}
+
+
+// With the avoidable PR's keys present, the raid-wide avoidable list sums the
+// admitted per-ability hits over every player's pulls, not the flat tally.
+func TestAdmittedRaidAvoidableSumsPerAbilityKeys(t *testing.T) {
+	f := explainFight("g1", false)
+	f.EncounterID = 3345
+	mech := func(hits, dmg int) model.FightScore {
+		return model.FightScore{FightID: "g1", Role: "dps", Tenths: model.Some(int64(900)), Parts: []model.Part{part("mechanics", 900, counts("avoidable_spell_1328846_hits", hits, "avoidable_spell_1328846_damage", dmg))}}
+	}
+	scores := []model.NightScore{{PlayerID: "p", Fights: []model.FightScore{mech(2, 4000)}}, {PlayerID: "q", Fights: []model.FightScore{mech(1, 1500)}}}
+	got, ok := AdmittedRaidAvoidable(scores, map[string]model.Fight{"g1": f}, testConfig(t))
+	if !ok || !reflect.DeepEqual(got, map[string]AvoidHits{"Boiling Water": {Hits: 3, Damage: 5500}}) {
+		t.Fatalf("admitted %v %+v", ok, got)
+	}
+	if _, ok := AdmittedRaidAvoidable([]model.NightScore{{PlayerID: "p"}}, nil, testConfig(t)); ok {
+		t.Fatal("no keys must fall back to the tally")
 	}
 }
