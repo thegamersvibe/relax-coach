@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -120,6 +122,87 @@ func TestHostedAvoidableVocabularyMatchesMechanics(t *testing.T) {
 			if doc.Avoidable.Abilities[0].Weight != 1 {
 				t.Fatal("omitted weight must default to 1")
 			}
+		}
+	}
+}
+
+// The officer vocabulary is exactly the shipped bundle's avoidable and carrier
+// mechanics: a mechanic switched off in the rules (Heaven's Wrath) cannot be
+// selected, because the loader would refuse the whole document for it.
+func TestHostedAvoidableVocabularyIsExactlyEnabledMechanics(t *testing.T) {
+	raw, err := fs.ReadFile(shippedRules, "encounters-enabled.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var enc cfg.Encounters
+	if err = json.Unmarshal(raw, &enc); err != nil {
+		t.Fatal(err)
+	}
+	type pair struct{ EncounterID, SpellID int64 }
+	var want []pair
+	for _, e := range enc.Encounters {
+		for _, m := range e.Mechanics {
+			if (m.Avoidable || m.Charge == cfg.ChargeCarrier) && m.Spell.ID > 0 {
+				want = append(want, pair{e.ID, m.Spell.ID})
+			}
+		}
+	}
+	vocabRaw, err := os.ReadFile("hosted-rules.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var vocab struct {
+		AvoidableAbilities []struct {
+			EncounterID int64 `json:"encounterId"`
+			SpellID     int64 `json:"spellId"`
+		} `json:"avoidableAbilities"`
+	}
+	if err = json.Unmarshal(vocabRaw, &vocab); err != nil {
+		t.Fatal(err)
+	}
+	var got []pair
+	for _, a := range vocab.AvoidableAbilities {
+		got = append(got, pair{a.EncounterID, a.SpellID})
+	}
+	cmp := func(a, b pair) int {
+		if a.EncounterID != b.EncounterID {
+			return int(a.EncounterID - b.EncounterID)
+		}
+		return int(a.SpellID - b.SpellID)
+	}
+	slices.SortFunc(want, cmp)
+	slices.SortFunc(got, cmp)
+	if !slices.Equal(got, want) {
+		t.Fatalf("officer vocabulary %v, enabled mechanics %v", got, want)
+	}
+	_, refusals := readHosted(avoidableDocument(t, `{"enabled":true,"abilities":[{"encounterId":3337,"spellId":1250396,"enabled":false}],"progressBosses":[]}`))
+	if len(refusals) != 1 || refusals[0].Reason != "unknown_avoidable_spell" || refusals[0].Path != "$.avoidable.abilities[0].spellId" {
+		t.Fatalf("Heaven's Wrath is off in the rules and must not be selectable: %+v", refusals)
+	}
+}
+
+// The officer section only switches and weights mechanics. The admission
+// fields (reaction_ms, min_reaction_ms, exempt_aura, lock_auras,
+// lock_after_ms) are not officer-editable and reach the scorer unchanged.
+func TestHostedAvoidableKeepsAdmissionFields(t *testing.T) {
+	base, err := cfg.LoadFS(shippedRules)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := hostedConfig(t, avoidableDocument(t, `{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1263738,"enabled":true,"weight":0.5}],"progressBosses":[]}`))
+	for _, view := range []*cfg.Config{c, func() *cfg.Config { s := c.Snapshot(); return &s }()} {
+		got, ok := view.Encounter(3345)
+		want, _ := base.Encounter(3345)
+		if !ok || !reflect.DeepEqual(got.Mechanics, want.Mechanics) {
+			t.Fatal("officer policy changed the loaded mechanics")
+		}
+		i := slices.IndexFunc(got.Mechanics, func(m cfg.Mechanic) bool { return m.Spell.ID == 1263738 })
+		if i < 0 {
+			t.Fatal("Rotting Spit missing")
+		}
+		m := got.Mechanics[i]
+		if m.ReactionMs == nil || m.MinReactionMs == nil || len(m.LockAuras) == 0 || m.LockAfterMs == nil {
+			t.Fatalf("admission fields lost through the overlay: %+v", m)
 		}
 	}
 }

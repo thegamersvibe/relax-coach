@@ -222,3 +222,51 @@ func TestOfficerAvoidableNeutralIsByteIdentical(t *testing.T) {
 		}
 	}
 }
+
+// Officer explanations report what the measure would have charged: hits after
+// the wipe call are never charged (cfg.WipeCall), so they are not "excluded"
+// or "weighted" either.
+func TestOfficerAvoidableAfterWipeCall(t *testing.T) {
+	wipe := []model.Event{fbDied(20000, fbP(3)), fbDied(20100, fbP(2)), fbDied(20200, fbP(5))}
+	mechanics := func(f model.Fight, c cfg.Config) model.Part {
+		t.Helper()
+		for _, ns := range score.Score([]model.Fight{f}, nil, nil, c) {
+			if ns.PlayerID != fbP(1).ID {
+				continue
+			}
+			for _, fs := range ns.Fights {
+				for _, p := range fs.Parts {
+					if p.Name == "mechanics" {
+						return p
+					}
+				}
+			}
+		}
+		t.Fatal("mechanics part absent")
+		return model.Part{}
+	}
+	t.Run("water_off", func(t *testing.T) {
+		c := officerConfig(t, `{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":false}],"progressBosses":[]}`)
+		f := fbFight(fbGharalis, append(wipe, fbHit(8000, fbP(1), fbP(1), fbWater, 3093), fbHit(25000, fbP(1), fbP(1), fbWater, 5000))...)
+		f.Success = model.Some(0)
+		p := mechanics(f, c)
+		if got := p.Evidence.Counts["officer_avoidable_damage.1328846"]; got != 3093 {
+			t.Fatalf("excluded damage %d, want 3093 (the hit after the wipe call was never charged)", got)
+		}
+		if !strings.Contains(p.Evidence.Text, "3093 damage excluded") {
+			t.Fatalf("explanation: %q", p.Evidence.Text)
+		}
+	})
+	t.Run("miasma_weighted", func(t *testing.T) {
+		c := officerConfig(t, `{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1298630,"enabled":true,"weight":0.5}],"progressBosses":[]}`)
+		f := fbFight(fbGharalis, append(wipe, fbAura(1000, model.AuraApplied, fbP(1), fbMiasmaAura), fbHit(8000, fbP(1), fbP(6), fbMiasma, 361), fbHit(25000, fbP(1), fbP(6), fbMiasma, 361))...)
+		f.Success = model.Some(0)
+		p := mechanics(f, c)
+		if got := p.Evidence.Counts["officer_carrier_hits.1298630"]; got != 1 {
+			t.Fatalf("weighted carrier hits %d, want 1", got)
+		}
+		if got := p.Evidence.Counts["carrier_splash_hits"]; got != 1 {
+			t.Fatalf("charged carrier hits %d, want 1", got)
+		}
+	})
+}

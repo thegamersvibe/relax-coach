@@ -2,7 +2,7 @@
   "about": "Schema 1 optional avoidable extension. Each section is raw JSON inserted as the top-level avoidable value in the unchanged legacy golden fixture. Empty refusals means accepted. Kept separate from the pinned legacy fixtures; shared with the app reader.",
   "cases": [
     {"name":"neutral","section":"{\"enabled\":true,\"abilities\":[],\"progressBosses\":[]}","refusals":[]},
-    {"name":"fraction and carrier","section":"{\"enabled\":false,\"abilities\":[{\"encounterId\":3345,\"spellId\":1328846,\"enabled\":false,\"weight\":0.5},{\"encounterId\":3337,\"spellId\":1250396,\"enabled\":true,\"weight\":1e0}],\"progressBosses\":[478,3337,3338,3345]}","refusals":[]},
+    {"name":"fraction and carrier","section":"{\"enabled\":false,\"abilities\":[{\"encounterId\":3345,\"spellId\":1328846,\"enabled\":false,\"weight\":0.5},{\"encounterId\":3345,\"spellId\":1298630,\"enabled\":true,\"weight\":1e0}],\"progressBosses\":[478,3337,3338,3345]}","refusals":[]},
     {"name":"zero weight","section":"{\"enabled\":true,\"abilities\":[{\"encounterId\":3345,\"spellId\":1298630,\"enabled\":true,\"weight\":0}],\"progressBosses\":[]}","refusals":[]},
     {"name":"weight underflow","section":"{\"enabled\":true,\"abilities\":[{\"encounterId\":3345,\"spellId\":1263738,\"enabled\":true,\"weight\":1e-9999}],\"progressBosses\":[]}","refusals":[]},
     {"name":"null extension","section":"null","refusals":[{"reason":"null_value","path":"$.avoidable"}]},
@@ -23,6 +23,7 @@
     {"name":"wrong boss","section":"{\"enabled\":true,\"abilities\":[{\"encounterId\":3337,\"spellId\":1328846,\"enabled\":true}],\"progressBosses\":[]}","refusals":[{"reason":"unknown_avoidable_spell","path":"$.avoidable.abilities[0].spellId"}]},
     {"name":"boss with no abilities","section":"{\"enabled\":true,\"abilities\":[{\"encounterId\":3338,\"spellId\":1250494,\"enabled\":true}],\"progressBosses\":[]}","refusals":[{"reason":"unknown_avoidable_spell","path":"$.avoidable.abilities[0].spellId"}]},
     {"name":"unknown spell","section":"{\"enabled\":true,\"abilities\":[{\"encounterId\":3345,\"spellId\":1,\"enabled\":true}],\"progressBosses\":[]}","refusals":[{"reason":"unknown_avoidable_spell","path":"$.avoidable.abilities[0].spellId"}]},
+    {"name":"switched-off mechanic is not ability","section":"{\"enabled\":true,\"abilities\":[{\"encounterId\":3337,\"spellId\":1250396,\"enabled\":false}],\"progressBosses\":[]}","refusals":[{"reason":"unknown_avoidable_spell","path":"$.avoidable.abilities[0].spellId"}]},
     {"name":"carrier aura is not ability","section":"{\"enabled\":true,\"abilities\":[{\"encounterId\":3345,\"spellId\":1298627,\"enabled\":true}],\"progressBosses\":[]}","refusals":[{"reason":"unknown_avoidable_spell","path":"$.avoidable.abilities[0].spellId"}]},
     {"name":"duplicate pair","section":"{\"enabled\":true,\"abilities\":[{\"encounterId\":3337,\"spellId\":1250494,\"enabled\":true},{\"encounterId\":3337,\"spellId\":1250494,\"enabled\":false}],\"progressBosses\":[]}","refusals":[{"reason":"duplicate_avoidable_ability","path":"$.avoidable.abilities[1].spellId"}]},
     {"name":"weight non-null","section":"{\"enabled\":true,\"abilities\":[{\"encounterId\":3345,\"spellId\":1328846,\"enabled\":true,\"weight\":null}],\"progressBosses\":[]}","refusals":[{"reason":"null_value","path":"$.avoidable.abilities[0].weight"}]},

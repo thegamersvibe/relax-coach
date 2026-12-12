@@ -22,7 +22,7 @@ func TestHostedAvoidableSharedSiteFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := fmt.Sprintf("%x", sha256.Sum256(raw)); got != "0f19e0527f0723af2ecade6e6a0bacb19cdf5b480ed2888c6b880b677c8d6c4d" {
+	if got := fmt.Sprintf("%x", sha256.Sum256(raw)); got != "71a606849c5f65caa509bc46ce7d8e885cd48e8ae11935208e41687580e970f8" {
 		t.Fatal("shared site fixture bytes changed")
 	}
 	var fixture struct {
@@ -34,7 +34,7 @@ func TestHostedAvoidableSharedSiteFixture(t *testing.T) {
 	if err = json.Unmarshal(raw, &fixture); err != nil {
 		t.Fatal(err)
 	}
-	if len(fixture.Cases) != 32 {
+	if len(fixture.Cases) != 33 {
 		t.Fatal("shared case inventory changed")
 	}
 	for _, tc := range fixture.Cases {
