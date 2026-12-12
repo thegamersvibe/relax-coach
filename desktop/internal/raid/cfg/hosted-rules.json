@@ -34,5 +34,13 @@
   "penaltyStep": 5,
   "penaltyMax": 100,
   "nameMaxUnits": 256,
-  "maxDepth": 16
+  "maxDepth": 16,
+  "avoidableEncounters": [478, 3337, 3338, 3345],
+  "avoidableAbilities": [
+    {"encounterId": 3337, "spellId": 1250494},
+    {"encounterId": 3337, "spellId": 1250396},
+    {"encounterId": 3345, "spellId": 1263738},
+    {"encounterId": 3345, "spellId": 1328846},
+    {"encounterId": 3345, "spellId": 1298630}
+  ]
 }

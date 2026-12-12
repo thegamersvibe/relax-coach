@@ -28,19 +28,21 @@ import (
 var hostedVocabularyJSON []byte
 
 type hostedVocabulary struct {
-	About           string         `json:"about"`
-	MaxBytes        int            `json:"maxBytes"`
-	Lists           map[string]int `json:"lists"`
-	Roles           []string       `json:"roles"`
-	Categories      []string       `json:"categories"`
-	ElixirGroups    []string       `json:"elixirGroups"`
-	EnchantSlots    []string       `json:"enchantSlots"`
-	SpecIDs         []string       `json:"specIds"`
-	AlcoholSpellIDs []int64        `json:"alcoholSpellIds"`
-	PenaltyStep     int64          `json:"penaltyStep"`
-	PenaltyMax      int64          `json:"penaltyMax"`
-	NameMaxUnits    int            `json:"nameMaxUnits"`
-	MaxDepth        int            `json:"maxDepth"`
+	About               string               `json:"about"`
+	MaxBytes            int                  `json:"maxBytes"`
+	Lists               map[string]int       `json:"lists"`
+	Roles               []string             `json:"roles"`
+	Categories          []string             `json:"categories"`
+	ElixirGroups        []string             `json:"elixirGroups"`
+	EnchantSlots        []string             `json:"enchantSlots"`
+	SpecIDs             []string             `json:"specIds"`
+	AlcoholSpellIDs     []int64              `json:"alcoholSpellIds"`
+	PenaltyStep         int64                `json:"penaltyStep"`
+	PenaltyMax          int64                `json:"penaltyMax"`
+	NameMaxUnits        int                  `json:"nameMaxUnits"`
+	MaxDepth            int                  `json:"maxDepth"`
+	AvoidableEncounters []int64              `json:"avoidableEncounters"`
+	AvoidableAbilities  []hostedAvoidableKey `json:"avoidableAbilities"`
 }
 
 var hostedVocab = func() hostedVocabulary {
@@ -83,6 +85,7 @@ type HostedRules struct {
 	RaidBuffs       []int64               // ticked class buffs, display only
 	EnchantSlots    []string
 	MissingPrepItem int64
+	Avoidable       *HostedAvoidable // nil: no override, exactly the built-in policy
 
 	schema    int64
 	specOrder []string // the document's spec order, for the refusal order
@@ -408,6 +411,7 @@ const (
 	hsArr
 	hsObj
 	hsMap
+	hsNumber
 )
 
 type hostedField struct {
@@ -457,6 +461,7 @@ var hostedDocumentShape = func() *hostedShapeSpec {
 		{"raidBuffs", hostedArr(hostedInt, "raidBuffs"), false},
 		{"enchants", &hostedShapeSpec{kind: hsObj, fields: []hostedField{{"slots", hostedArr(hostedString, ""), false}}}, false},
 		{"penalties", &hostedShapeSpec{kind: hsObj, fields: []hostedField{{"missingPrepItem", hostedInt, false}}}, false},
+		{"avoidable", hostedAvoidableShape, true},
 	}}
 }()
 
@@ -476,6 +481,10 @@ func hostedShape(n *hostedNode, s *hostedShapeSpec, path string, no func(reason,
 		}
 	case hsBool:
 		if n.kind != 'b' {
+			no("wrong_type", path)
+		}
+	case hsNumber:
+		if n.kind != 'n' {
 			no("wrong_type", path)
 		}
 	case hsInt:
@@ -599,6 +608,9 @@ func hostedDocument(root *hostedNode) *HostedRules {
 	specs := root.field("specs")
 	for k, key := range specs.keys {
 		doc.Specs[key] = hostedCard(specs.vals[k])
+	}
+	if a, ok := root.get("avoidable"); ok {
+		doc.Avoidable = readHostedAvoidable(a)
 	}
 	// Content checks need the schema and the documents' spec order.
 	doc.schema = root.field("schema").integer()
@@ -740,4 +752,5 @@ func hostedContent(doc *HostedRules, no func(reason, path string)) {
 	if p := doc.MissingPrepItem; p < 0 || p > hostedVocab.PenaltyMax || p%hostedVocab.PenaltyStep != 0 {
 		no("penalty", "$.penalties.missingPrepItem")
 	}
+	hostedAvoidableContent(doc.Avoidable, no)
 }
