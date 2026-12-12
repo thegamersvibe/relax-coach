@@ -2203,5 +2203,82 @@
     "new": "afterCall := func(e model.Event) bool { return call.Present }",
     "killed_by": "TestFalseBlameAfterWipeNotCharged",
     "rule": "hits before the wipe call stay charged"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if call.Present && e.TimeMs > call.V || tankLost(e.TimeMs) ||",
+    "new": "if tankLost(e.TimeMs) ||",
+    "killed_by": "TestAggroNotChargedAfterWipeCall",
+    "rule": "aggro: nothing charged after the wipe call"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "call.Present && e.TimeMs > call.V || tankLost(e.TimeMs)",
+    "new": "call.Present && e.TimeMs >= call.V || tankLost(e.TimeMs)",
+    "killed_by": "TestAggroNotChargedAfterWipeCall",
+    "rule": "aggro: a swing at the call's own ms is before the call (death parity)"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "|| tankLost(e.TimeMs) ||",
+    "new": "||",
+    "killed_by": "TestAggroNotChargedWhenTankLostBoss",
+    "rule": "aggro: no charge in a tank-lost-boss death"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "d.Player.ID == v.actor.ID && d.Cause == model.CauseLostBoss",
+    "new": "d.Player.ID == v.actor.ID",
+    "killed_by": "TestAggroNotChargedWhenTankLostBoss",
+    "rule": "aggro: only the lost-boss verdict frees the run, not any own death"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "died-at <= c.Scoring.Death.WindowMs",
+    "new": "died-at < 0",
+    "killed_by": "TestAggroNotChargedWhenTankLostBoss",
+    "rule": "aggro: the lost-boss verdict's window is skipped"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "grace = model.Some(e.TimeMs)",
+    "new": "_ = e",
+    "killed_by": "TestAggroTankDeathGrace",
+    "rule": "aggro: a tank death starts the grace"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "|| grace.Present && e.TimeMs-grace.V <= c.Scoring.Death.AggroTankDeathGraceMs {",
+    "new": "{",
+    "killed_by": "TestAggroTankDeathGrace",
+    "rule": "aggro: no charge within the tank-death grace"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "e.TimeMs-grace.V <= c.Scoring.Death.AggroTankDeathGraceMs",
+    "new": "e.TimeMs-grace.V < c.Scoring.Death.AggroTankDeathGraceMs",
+    "killed_by": "TestAggroTankDeathGrace",
+    "rule": "aggro: a swing at exactly the grace ms is free"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "grace = model.Opt{} // another tank has the boss",
+    "new": "_ = grace",
+    "killed_by": "TestAggroTankDeathGrace",
+    "rule": "aggro: another tank taking a boss swing ends the grace"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if bossMelee && !dead[e.Dst.ID] &&",
+    "new": "if bossMelee &&",
+    "killed_by": "TestAggroTankDeathGrace",
+    "rule": "aggro: a swing on the dead tank does not end the grace"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": " || e.Kind == model.Missed && e.SpellID == 0 && e.SpellName == \"\"",
+    "new": "",
+    "killed_by": "TestAggroTankDeathGrace",
+    "rule": "aggro: a missed swing on another tank ends the grace"
   }
 ]

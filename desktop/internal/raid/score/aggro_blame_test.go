@@ -66,6 +66,12 @@ func TestAggroNotChargedWhenTankLostBoss(t *testing.T) {
 	}
 	fbWant(t, fbCounts(t, f, 1, true), "aggro_episodes", 0)
 	fbWant(t, fbCounts(t, build(false), 1, true), "aggro_episodes", 1)
+	// A death of his the verdict owns to him (pulled aggro) keeps its charge.
+	pulled := fbFight(fbGharalis, fbHit(500, fbP(1), boss, 0, 500), fbHit(600, fbP(3), boss, 0, 500), fbSwing(2000, boss, fbP(1)), fbSwing(2500, boss, fbP(1)), fbDied(3000, fbP(1)))
+	if ds, _, _, err := death.Review(pulled, pulled.EndMs+60000, config(t)); err != nil || len(ds) != 1 || ds[0].Cause != model.CausePulledAggro {
+		t.Fatalf("fixture must be a pulled-aggro death: %+v %v", ds, err)
+	}
+	fbWant(t, fbCounts(t, pulled, 1, true), "aggro_episodes", 1)
 }
 
 // After any tank's death a non-tank's boss swings are not charged until

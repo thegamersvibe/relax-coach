@@ -2016,5 +2016,12 @@
     "new": "fieldCheck{\"lock_after_ms\", false}",
     "killed_by": "TestCarrierAndThreatResetRules",
     "rule": "lock window non-negative"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "fieldCheck{\"death.aggro_tank_death_grace_ms\", d.AggroTankDeathGraceMs <= 0}",
+    "new": "fieldCheck{\"death.aggro_tank_death_grace_ms\", d.AggroTankDeathGraceMs < 0}",
+    "killed_by": "TestAggroTankDeathGraceConfig",
+    "rule": "aggro grace must be positive"
   }
 ]
