@@ -320,3 +320,14 @@ func TestExplainNoConcreteFixLine(t *testing.T) {
 		t.Fatalf("next %q", next)
 	}
 }
+
+// A wipe E4 left out of the scores (fewer than half the players engaged) says
+// so in the raid summary instead of reading like an unexplained wipe.
+func TestRaidSummaryMarksNotEngagedWipes(t *testing.T) {
+	wipes := []WipeView{{Number: 1, Fight: "Old Gloomlurker", Duration: "7.5s", fightID: "f2"}, {Number: 2, Fight: "Old Gloomlurker", Duration: "40s", fightID: "f3"}}
+	s := RaidSummary(RaidSummaryInput{Wipes: wipes, Dropped: []model.DroppedPull{{FightID: "f2", Observed: 6, Present: 20}}})
+	want := []string{"Wipe 1 · Old Gloomlurker · 7.5s: not engaged (6 of 20 players observed), left out of the scores", "Wipe 2 · Old Gloomlurker · 40s: no first death recorded"}
+	if !reflect.DeepEqual(s.WipeCauses, want) {
+		t.Fatalf("wipes %q", s.WipeCauses)
+	}
+}
