@@ -155,14 +155,14 @@ func validatePart(p model.Part) error {
 	if strings.TrimSpace(p.Evidence.Text) == "" || p.Evidence.Counts == nil || utf8.RuneCountInString(p.Evidence.Text) > 200 || len(p.Evidence.AtMs) > 20 {
 		return fmt.Errorf("result: missing or oversized part evidence")
 	}
-	if model.IsForeverBaseline(p.Baseline) != p.BaselineEntries.Present || p.BaselineEntries.Present && p.BaselineEntries.V < 1 {
+	if model.IsExternalBaseline(p.Baseline) != p.BaselineEntries.Present || p.BaselineEntries.Present && p.BaselineEntries.V < 1 {
 		return fmt.Errorf("result: invalid baseline entries")
 	}
 	if p.Name == "output" || p.Name == "activity" {
 		switch p.Baseline {
 		case "own", "guild", "role":
 		default:
-			if p.Name != "output" || !model.IsForeverBaseline(p.Baseline) {
+			if p.Name != "output" || !model.IsExternalBaseline(p.Baseline) {
 				return fmt.Errorf("result: measured output/activity needs a known baseline")
 			}
 		}

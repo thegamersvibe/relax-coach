@@ -34,11 +34,11 @@ func ValidatePart(p model.Part) error {
 	switch p.Baseline {
 	case "", "own", "guild", "role":
 	default:
-		if p.Name != "output" || !model.IsForeverBaseline(p.Baseline) {
+		if p.Name != "output" || !model.IsExternalBaseline(p.Baseline) {
 			return fmt.Errorf("score: unknown %s baseline", p.Name)
 		}
 	}
-	if model.IsForeverBaseline(p.Baseline) != p.BaselineEntries.Present || p.BaselineEntries.Present && p.BaselineEntries.V < 1 {
+	if model.IsExternalBaseline(p.Baseline) != p.BaselineEntries.Present || p.BaselineEntries.Present && p.BaselineEntries.V < 1 {
 		return fmt.Errorf("score: invalid baseline entries")
 	}
 	if (p.Name == "output" || p.Name == "activity") && p.Baseline == "" {
