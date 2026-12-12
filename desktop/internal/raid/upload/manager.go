@@ -88,9 +88,10 @@ type Manager struct {
 	wg              sync.WaitGroup
 	now             func() time.Time
 	packBuilder     func(context.Context, RawInput, NightFile) ([]PackInput, error)
-	serverScoring   bool       // build switch (ServerScoringLive or a test override)
-	site            siteSwitch // the site's switch as this session's latest /me answered it
-	removed         removedLog // the removed upload-only job's log, this session only
+	serverScoring   bool          // build switch (ServerScoringLive or a test override)
+	site            siteSwitch    // the site's switch as this session's latest /me answered it
+	removed         removedLog    // the removed upload-only job's log, this session only
+	retryBase       time.Duration // first backoff delay (a minute; tests shorten it)
 }
 
 func NewManager(dir string, t Transport) (*Manager, error) {
@@ -101,7 +102,7 @@ func NewManager(dir string, t Transport) (*Manager, error) {
 // loads a queue as a build with the switch on or off would.
 func newManager(dir string, t Transport, serverScoring bool) (*Manager, error) {
 	ctx, cancel := context.WithCancel(context.Background())
-	m := &Manager{dir: dir, transport: t, ctx: ctx, cancel: cancel, kick: make(chan struct{}, 1), now: time.Now, serverScoring: serverScoring}
+	m := &Manager{dir: dir, transport: t, ctx: ctx, cancel: cancel, kick: make(chan struct{}, 1), now: time.Now, serverScoring: serverScoring, retryBase: time.Minute}
 	p := filepath.Join(dir, "upload-state.json")
 	st, err := os.Lstat(p)
 	if err == nil {
@@ -415,7 +416,7 @@ func (m *Manager) loop() {
 	timer := time.NewTimer(time.Hour)
 	timer.Stop()
 	defer timer.Stop()
-	delay := time.Minute
+	delay := m.retryBase
 	// backoff retries a failed pass later: bounded, doubling, never busy.
 	backoff := func() {
 		timer.Reset(delay)
@@ -483,7 +484,8 @@ func (m *Manager) loop() {
 		m.learnSiteLocked(identity, meErr)
 		siteOn := m.offerLocked()
 		m.mu.Unlock()
-		siteOff := meErr == nil && !identity.ServerScoring
+		// Only an explicit false removes upload-only jobs; an unknown answer holds them.
+		siteOff := meErr == nil && identity.ServerScoringOff
 		ctx = context.WithValue(ctx, serverScoringKey{}, siteOn)
 		err := meErr
 		var nightErr, rawErr error
@@ -711,7 +713,13 @@ func (m *Manager) loop() {
 				backoff()
 			}
 		} else {
-			delay = time.Minute
+			if meErr == nil && m.site == siteUnknown && m.heldUploadOnlyLocked() {
+				// The site answered but not whether it scores: ask again later
+				// (bounded, doubling); nothing else sets a timer for a held job.
+				backoff()
+			} else {
+				delay = m.retryBase
+			}
 			if m.nextJobLocked() != nil {
 				m.wakeLocked()
 			}

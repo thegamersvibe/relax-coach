@@ -18,7 +18,9 @@ command -v npm >/dev/null 2>&1 || { printf 'npm not found: install Node.js, then
 npm ci --prefix .github --ignore-scripts
 # 1.9.8+: the app is built (and tested) with serverscoringlive, so upload-only
 # is built in and still waits for the site's /me serverScoring. The tag is set
-# here, never taken from the caller: an inherited GOFLAGS is cleared.
+# here, never taken from the caller: an inherited GOFLAGS environment variable
+# is cleared. A persistent `go env -w GOFLAGS` is still read, but the -tags
+# given on the command line below override it.
 (cd desktop && GOFLAGS= go test -tags serverscoringlive -timeout 20m ./... && GOFLAGS= GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -tags serverscoringlive -trimpath -ldflags "-H windowsgui" -o ../dist/RelaxCoach.exe .)
 python3 scripts/build_guild_bundle.py --exe dist/RelaxCoach.exe --version "$V"
 if [[ "$RAID" == yes ]]; then

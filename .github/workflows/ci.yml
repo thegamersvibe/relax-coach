@@ -95,7 +95,7 @@ jobs:
           FARM_HTML_OUT: ${{ runner.temp }}/relax-coach-farm.html
         working-directory: desktop
         run: go test -race -count=1 -timeout 20m ./...
-      # The flag-on build of upload-only (#163); releases build without the tag.
+      # The flag-on build of upload-only (#163); 1.9.8+ releases build and test with this tag (release.sh).
       - name: Upload-only flag-on build tests
         working-directory: desktop
         run: go test -race -count=1 -timeout 20m -tags serverscoringlive ./internal/raid/upload/ && go test -race -count=1 -timeout 20m -tags serverscoringlive -run 'UploadOnly|ServerScoring|RaidAutoUpload|UploadRaidLog' .

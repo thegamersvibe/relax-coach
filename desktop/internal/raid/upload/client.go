@@ -468,10 +468,14 @@ func (c *Client) PollLink(ctx context.Context, link Link) (bool, error) {
 type Identity struct {
 	Role      string `json:"role"`
 	IsOfficer bool   `json:"isOfficer"`
-	// ServerScoring is the site's server_scoring_publish switch as /me
-	// answered it: true only for the JSON literal true (missing, null or any
-	// other value is off). It is never saved with the identity.
-	ServerScoring bool `json:"-"`
+	// ServerScoring and ServerScoringOff are the site's server_scoring_publish
+	// switch as /me answered it, in three states: the JSON literal true is on
+	// (ServerScoring), the literal false is off (ServerScoringOff), and
+	// anything else (missing, null, another type: a site that cannot read its
+	// switch, or one without the field) is unknown (both false). Neither is
+	// ever saved with the identity.
+	ServerScoring    bool `json:"-"`
+	ServerScoringOff bool `json:"-"`
 }
 
 // UnmarshalJSON reads /me strictly for the switch and as before for the role.
@@ -484,7 +488,8 @@ func (v *Identity) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, &w); err != nil {
 		return err
 	}
-	*v = Identity{Role: w.Role, IsOfficer: w.IsOfficer, ServerScoring: string(bytes.TrimSpace(w.ServerScoring)) == "true"}
+	site := string(bytes.TrimSpace(w.ServerScoring))
+	*v = Identity{Role: w.Role, IsOfficer: w.IsOfficer, ServerScoring: site == "true", ServerScoringOff: site == "false"}
 	return nil
 }
 

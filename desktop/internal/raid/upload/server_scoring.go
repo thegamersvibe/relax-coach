@@ -9,14 +9,17 @@ import (
 // build switch for upload-only. A build with it on still offers upload-only
 // only while the site says so: /api/companion/me's serverScoring (the site's
 // server_scoring_publish setting), read fresh this session. Unknown (no answer
-// yet, or the last /me failed) and off are not offered (fail closed). The
-// answer is never saved, so a restart waits for a new one.
+// yet, the last /me failed, or it answered neither true nor false) and off are
+// not offered (fail closed). The answer is never saved, so a restart waits for
+// a new one.
 //
-// A queued upload-only job when the site answers off is removed with a notice
-// that stays, as a build with the switch off removes one at load (#157): the
-// site will not score it, and the officer is told to process the log on this
-// PC. A failed /me is not an answer: the job is held (not sent, not removed)
-// and goes out once /me answers on.
+// A queued upload-only job when the site answers an explicit false is removed
+// with a notice that stays, as a build with the switch off removes one at load
+// (#157): the site will not score it, and the officer is told to process the
+// log on this PC. Anything else is not an answer: a failed /me, or a /me whose
+// serverScoring is missing, null or another type (the site could not read its
+// switch). The job is held (not sent, not removed), /me is asked again with
+// the usual backoff, and the job goes out once /me answers on.
 
 const (
 	// UploadOnlyDone is the one status line after an upload-only job. The
@@ -47,7 +50,7 @@ const (
 type siteSwitch uint8
 
 const (
-	siteUnknown siteSwitch = iota // no answer yet, or the last /me failed
+	siteUnknown siteSwitch = iota // no answer yet, the last /me failed, or it was neither true nor false
 	siteOn
 	siteOff
 )
@@ -93,15 +96,15 @@ func (m *Manager) noteLocked() string {
 	return ""
 }
 
-// learnSiteLocked records a /me answer (err == nil) or failure (unknown). It
-// wakes the worker when held upload-only jobs may now go out or be removed.
+// learnSiteLocked records a /me answer: on for true, off for an explicit
+// false, unknown for a failure or any other value. It wakes the worker when
+// held upload-only jobs may now go out or be removed.
 func (m *Manager) learnSiteLocked(identity Identity, err error) {
 	next := siteUnknown
-	if err == nil {
+	if err == nil && identity.ServerScoring {
+		next = siteOn
+	} else if err == nil && identity.ServerScoringOff {
 		next = siteOff
-		if identity.ServerScoring {
-			next = siteOn
-		}
 	}
 	if next == m.site {
 		return
