@@ -210,7 +210,7 @@ func TestUploadOnlyJobSurvivesRestart(t *testing.T) {
 func TestServerScoringOffDropsQueuedUploadOnlyJob(t *testing.T) {
 	f := &testTransport{linked: true}
 	dir := foundQueue(t, f)
-	f.calls = nil
+	f.reset()
 	m, err := newManager(dir, f, false)
 	if err != nil {
 		t.Fatal(err)
