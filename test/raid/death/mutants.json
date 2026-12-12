@@ -733,7 +733,7 @@
   },
   {
     "file": "desktop/internal/raid/death/rule_avoidable.go",
-    "old": "\treturn carrier(c)\n}",
+    "old": "\treturn held\n}",
     "new": "\treturn verdict{}\n}",
     "killed_by": "TestCarrierDeathOwnership",
     "rule": "E1b wired into avoidable rule"
