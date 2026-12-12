@@ -2,7 +2,15 @@
 
 A leveling coach for **World of Warcraft: Forever**, with a Windows application for reports and addon updates.
 
-This is a **legacy Coach-only archive**, not the current combined guild download. For Coach, Journey and guide content together, use `RelaxCoach-RaidBundle-1.9.8.zip` on [release v1.9.8](https://github.com/thegamersvibe/relax-coach/releases/tag/v1.9.8). A current release need not contain a Coach-only ZIP.
+This is a **legacy Coach-only archive**, not the current combined guild download. For Coach, Journey and guide content together, use `RelaxCoach-RaidBundle-1.9.9.zip` on [release v1.9.9](https://github.com/thegamersvibe/relax-coach/releases/tag/v1.9.9). A current release need not contain a Coach-only ZIP.
+
+## What's new in v1.9.9
+
+- **Upload log no longer stalls.** When the site's check fails or is replaced by a newer one, a queued upload resumes by itself once the site answers again, instead of waiting for **Retry**. The status line keeps a waiting upload's message and says when an upload is held after a restart. Upload log appears only for officers, and only once the site turns server scoring on.
+- **Score on this PC scores the log it checked.** If the combat log grows after the check, the app no longer scores the longer file.
+- **Update from 1.9.8, 1.9.7, 1.9.6, 1.9.5, 1.9.4, 1.9.3, 1.9.2, 1.9.1 or 1.8.x:** use **Updates → Update everything**, or **Check App Update → Update App** first, then **Updates → Check → Update**. On **1.9.0**, update the app first; it restores verified quarantined entries at startup. Close WoW and restart the app if saves are deferred, then update the bundle. Apps before 1.8.0 still need the app update first.
+- Coach and the Windows app are **1.9.9**; Coach changes only its version number. Relax Raid stays **0.3.1**, byte-for-byte unchanged; Relax Journey (`4.00.04`), guide content (`4.00.12`) and Relax Quest Planner (`0.4.0`) are unchanged.
+- **Not tested in game: alpha, owner's decision.** Offline checks do not establish native Windows or game acceptance.
 
 ## What's new in v1.9.8
 
