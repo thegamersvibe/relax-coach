@@ -492,7 +492,7 @@ change. The JSON `source` distinguishes measured evidence, rulings and guesses.
 | `death.summary_window_ms` | 10000 | Same as the death window |
 | `confidence.provisional_min_coverage` | 0.15 | Raid-1 architect ruling, starting value |
 | `count_penalties.owned_death` | 40 | Starting guess |
-| `count_penalties.boss_swing_taken` | 2 | Starting guess |
+| `count_penalties.boss_swing_taken` | retired | Replaced by `aggro_episode`; the loader refuses a penalty key no measure reads |
 | `count_penalties.better_item_in_bags` | 25 | Raid-1 architect ruling, per better-gear slot |
 | `new_at_60_seconds` | null (unchanged) | Prep-report label, not scored |
 
