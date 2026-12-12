@@ -65,7 +65,7 @@ func TestHostedAvoidableRefusesStaleBundle(t *testing.T) {
 	}
 	for i := range encounters.Encounters {
 		if encounters.Encounters[i].ID == 3345 {
-			encounters.Encounters[i].Mechanics = nil
+			encounters.Encounters[i].Mechanics = []cfg.Mechanic{}
 		}
 	}
 	raw, err := json.Marshal(encounters)
