@@ -14,6 +14,9 @@ type DeathView struct {
 	Time, Fight, Player, KilledBy, Cause, Filter, Confidence, Suggestion, OwnerKind string
 	Owners                                                                          []string
 	Evidence                                                                        []int64
+	// The killing hit and the player's max health from the log's advanced
+	// block; not serialized. Zero when the log does not carry them.
+	killAmount, killMaxHP int64
 }
 
 // WipeView is one wipe of the page.
@@ -67,6 +70,13 @@ func DeathRows(f model.Fight, deaths []model.Death, c cfg.Config) []DeathView {
 				continue
 			}
 			v.KilledBy = e.SpellName
+			v.killAmount, v.killMaxHP = 0, 0
+			if e.Amount.Present {
+				v.killAmount = e.Amount.V
+			}
+			if e.InfoUnit == d.Player.ID && e.HPMax.Present {
+				v.killMaxHP = e.HPMax.V
+			}
 			if e.Stream == model.SwingLanded {
 				v.KilledBy = "melee"
 			}
