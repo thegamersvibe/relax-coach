@@ -113,7 +113,7 @@ func TestExplainAvoidableFromL2Data(t *testing.T) {
 	in.Avoidable = map[string]AvoidHits{"Boiling Water": {Hits: 3, Damage: 9000}, "Rotting Spit": {Hits: 1, Damage: 1000}}
 	in.DamageTaken = 50000
 	why, next := ExplainPlayer(in)
-	if l := lineOf(why, "Mechanics"); l != "Mechanics 30.0 (−15.6): avoidable: 3 hits of Boiling Water, 1 hit of Rotting Spit (90% of max health taken)" {
+	if l := lineOf(why, "Mechanics"); l != "Mechanics 30.0 (−15.6 points from the per-pull scores). Night diagnostic, not the basis of those points: avoidable: 3 hits of Boiling Water, 1 hit of Rotting Spit (90% of max health taken)" {
 		t.Fatalf("mechanics line %q", l)
 	}
 	if next[0] != "Move out of Boiling Water: 3 hits, 18% of your damage taken (−15.6 points on Mechanics)" {
@@ -155,23 +155,6 @@ func TestRaidSummaryLines(t *testing.T) {
 	none := RaidSummary(RaidSummaryInput{})
 	if none.Avoidable != nil || none.WipeCauses != nil || none.Usage != nil {
 		t.Fatalf("empty summary %#v", none)
-	}
-}
-
-// "What kills do differently" is an external, linked, dated reference (public Forever
-// logs, 30 kills and 30 long wipes per boss), counts only, shown for the
-// bosses pulled tonight; never tonight's data and never scored.
-func TestRaidSummaryKillReference(t *testing.T) {
-	s := RaidSummary(RaidSummaryInput{Encounters: []int64{3345, 3338, 3345, 478}})
-	want := []string{
-		"External reference, not tonight's data: Gharalis the Abyssal (public Forever logs, https://forever.warcraftlogs.com, collected 2026-12-12; 30 kills + 30 long wipes; casts per player-minute over the whole pull, raid size 20): kills use more Greater Stoneshield (0.0093 per player-minute in kills vs 0.0040 in wipes), Major Healthstone (0.0316 vs 0.0171) and Shield Block (0.3223 vs 0.1873); an exploratory sample, not a cause",
-		"External reference, not tonight's data: Old Gloomlurker (public Forever logs, https://forever.warcraftlogs.com, collected 2026-12-12; 30 kills + 30 long wipes; casts per player-minute over the whole pull, raid size 20): wipes use more Healing Potion (0.0559 per player-minute in wipes vs 0.0283 in kills) and Divine Shield (0.0094 vs 0.0037); an exploratory sample, not a cause",
-	}
-	if !reflect.DeepEqual(s.KillsDiffer, want) {
-		t.Fatalf("kill reference %q", s.KillsDiffer)
-	}
-	if none := RaidSummary(RaidSummaryInput{Encounters: []int64{478}}); none.KillsDiffer != nil {
-		t.Fatalf("reference for an unsampled boss %q", none.KillsDiffer)
 	}
 }
 

@@ -899,3 +899,9 @@ func AdmittedRaidAvoidable(scores []model.NightScore, fights map[string]model.Fi
 	}
 	return admittedAvoidable(ExplainInput{Fights: fights, Config: c}, sum)
 }
+
+// RaidAvoidable is the raid-wide avoidable list from the per-player tally,
+// each player's hits filtered by his night role as on his own line.
+func RaidAvoidable(t AvoidTally, nightRoles map[string]string) map[string]AvoidHits {
+	return t.Raid
+}

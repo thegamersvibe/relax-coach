@@ -65,7 +65,7 @@ func TestFactcheckActivityDurationMatched(t *testing.T) {
 	fs2.Parts[1] = part("activity", 700, counts("active_ms", 78000, "fight_ms", 120000, "baseline_active_num", 3, "baseline_active_den", 4, "baseline_players", 4))
 	in.Night.Fights = append(in.Night.Fights, fs2)
 	why, next := ExplainPlayer(in)
-	if why[1] != "Activity 70.0 (−8.3): active 60.0% of the pull (casts, global cooldowns and melee) against a role median of 66.7% weighted by pull length" {
+	if why[1] != "Activity 70.0 (−8.3 points from the per-pull scores). Night diagnostic, not the basis of those points: active 60.0% of the pull (casts, global cooldowns and melee) against a role median of 66.7% weighted by pull length" {
 		t.Fatalf("activity line %q", why[1])
 	}
 	for _, l := range next {
@@ -126,7 +126,7 @@ func TestFactcheckChargedDeathsAndKillersSeparate(t *testing.T) {
 	in := dpsInput(t)
 	in.Deaths = []DeathView{{KilledBy: "Shadow Bolt"}, {KilledBy: "melee"}}
 	why, _ := ExplainPlayer(in)
-	if !slices.Contains(why, "Mechanics 60.0 (−8.9): 1 charged death of 2 deaths; killing blows over all 2: Shadow Bolt (1), melee (1)") {
+	if !slices.Contains(why, "Mechanics 60.0 (−8.9 points from the per-pull scores). Night diagnostic, not the basis of those points: 1 charged death of 2 deaths; killing blows over all 2: Shadow Bolt (1), melee (1)") {
 		t.Fatalf("mechanics line missing: %q", why)
 	}
 }

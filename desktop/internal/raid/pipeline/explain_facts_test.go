@@ -22,7 +22,7 @@ import (
 var filler = regexp.MustCompile(`not built|not measured|not tracked|No concrete fix|Nothing measured|unknown|no part comparison|no charged deaths|no hits|none ready|no first death|^No wipes|^[A-Z][a-z]+ \d+\.\d(: |$)`)
 
 var (
-	partLine  = regexp.MustCompile(`^(Output|Activity|Mechanics|Preparation) \d+\.\d \(−\d+\.\d\): .*\d`)
+	partLine  = regexp.MustCompile(`^(Output|Activity|Mechanics|Preparation) \d+\.\d \(−\d+\.\d points from the per-pull scores\)\. Night diagnostic, not the basis of those points: .*\d`)
 	wipesFact = regexp.MustCompile(`^Wipes: \d+ of \d+ counted boss fights were wipes \(\d+ (short )?at [0-9.]+ of a kill.*; before the coverage factor\)$`)
 	fixLine   = regexp.MustCompile(`^[A-Z][^:]+: .*\d.* \(−\d+\.\d (of the −\d+\.\d )?points on (Output|Activity|Mechanics|Preparation)\)$`)
 )
@@ -102,8 +102,8 @@ func TestExplainEveryLineHasAFactAndAConsequence(t *testing.T) {
 func TestExplainShowsOnlyPartsThatLostPoints(t *testing.T) {
 	why, next := ExplainPlayer(dpsInput(t))
 	want := []string{
-		"Output 0.0 (−38.9): 0.50× the same-role median boss damage, pooled over 1 boss pull (own boss damage ÷ role median rate × pull length; trash excluded; 4 same-role peers); alive 50% of those pulls, time dead counts as zero",
-		"Mechanics 60.0 (−8.9): 1 charged death of 1 death; killing blows over all 1: Shadow Bolt (1)",
+		"Output 0.0 (−38.9 points from the per-pull scores). Night diagnostic, not the basis of those points: 0.50× the same-role median boss damage, pooled over 1 boss pull (own boss damage ÷ role median rate × pull length; trash excluded; 4 same-role peers); alive 50% of those pulls, time dead counts as zero",
+		"Mechanics 60.0 (−8.9 points from the per-pull scores). Night diagnostic, not the basis of those points: 1 charged death of 1 death; killing blows over all 1: Shadow Bolt (1)",
 	}
 	if !reflect.DeepEqual(why, want) {
 		t.Fatalf("why:\n%s", strings.Join(why, "\n"))
