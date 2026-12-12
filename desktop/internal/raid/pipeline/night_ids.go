@@ -13,13 +13,15 @@ import (
 // NightRef names one raid night a log holds, as its night file would: the
 // nightId, the run's logger (empty when none was identified), the first kept
 // fight's start and the whole log's source digest. RunStartMs is the run's
-// start, which the page date shows.
+// start, which the page date shows. Refused is the night file's own refusal
+// of the night when the find pass can tell without scoring, else empty.
 type NightRef struct {
 	ID         string
 	Logger     string
 	StartMs    int64
 	Source     model.Source
 	RunStartMs int64
+	Refused    string
 }
 
 // NightIDs is the find pass: fights.Stream with the scoring path's
