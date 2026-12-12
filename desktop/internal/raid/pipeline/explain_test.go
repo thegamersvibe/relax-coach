@@ -165,7 +165,7 @@ func TestRaidSummaryLines(t *testing.T) {
 		{Number: 2, Fight: "Gharalis", Duration: "40s"},
 	}
 	avoid := map[string]AvoidHits{"Boiling Water": {Hits: 7, Damage: 21000}, "Rotting Spit": {Hits: 9, Damage: 4000}}
-	deaths := []DeathView{{Cause: "avoidable", KilledBy: "Boiling Water"}, {Cause: "avoidable", KilledBy: "Boiling Water"}, {Cause: "unavoidable", KilledBy: "melee"}}
+	deaths := []DeathView{{Cause: model.CauseAvoidable, Filter: "avoidable", KilledBy: "Boiling Water"}, {Cause: model.CauseAvoidable, Filter: "avoidable", KilledBy: "Boiling Water"}, {Cause: "unavoidable", KilledBy: "melee"}}
 	s := RaidSummary(RaidSummaryInput{Wipes: wipes, Deaths: deaths, Avoid: avoid, Labelled: true})
 	want := RaidSummaryView{
 		WipeCauses: []string{"Wipe 1 · Old Gloomlurker · 1m2s: first death P3 at 20:01:02.000, killed by Shadow Bolt (unavoidable)", "Wipe 2 · Gharalis · 40s: no first death recorded"},
@@ -209,7 +209,7 @@ func TestAvoidTallyLabelsBoilingWaterNotRottingSpit(t *testing.T) {
 	c := testConfig(t)
 	f := explainFight("g1", false)
 	f.EncounterID = 3345
-	f.Players = []model.Player{{ID: "p"}, {ID: "q"}}
+	f.Players = []model.Actor{{ID: "p"}, {ID: "q"}}
 	f.Events = []model.Event{
 		dmg("p", 1328846, "Boiling Water", 3000, 0),
 		dmg("p", 1328846, "Boiling Water", 3000, 1000),

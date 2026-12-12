@@ -37,7 +37,8 @@ type Page struct {
 	TalentRejectedSnapshots                                 int
 	Deaths                                                  []DeathView
 	Wipes                                                   []WipeView
-	NotEngaged                                              []NotEngagedView `json:",omitempty"` // scoring 1.8.0 dropped boss wipes (raid only)
+	NotEngaged                                              []NotEngagedView `json:",omitempty"`
+	Summary                                                 *RaidSummaryView `json:",omitempty"` // EXPLAIN raid summary (raid only) // scoring 1.8.0 dropped boss wipes (raid only)
 	Excluded                                                int
 	Unmatched                                               []model.PrepReport
 	Warnings                                                []string
@@ -66,6 +67,10 @@ type PlayerView struct {
 	NightReason                   string
 	ExcludedParts, UnrankedReason string
 	Flags                         []string
+	// EXPLAIN (raid nights, display only): one line per part and the top
+	// next-raid fixes, from the engine's parts, evidence and death rows.
+	Why  []string `json:",omitempty"`
+	Next []string `json:",omitempty"`
 }
 
 // Tenths formats a score in tenths, or absent when it was not measured.
@@ -115,6 +120,7 @@ type Builder struct {
 	// The night file needs every fight's deaths and wipes for the whole run.
 	deaths     []model.Death
 	nightWipes []model.Wipe
+	avoid      AvoidTally // EXPLAIN display tally, raid nights only
 }
 
 // NewBuilder seeds a run's builder. offsetH reports fight i's clock offset.
@@ -174,6 +180,9 @@ func (b *Builder) Fight(f model.Fight, runEndMs int64) error {
 			v.Following = append(v.Following, rows[i])
 		}
 		p.Wipes = append(p.Wipes, v)
+	}
+	if b.kind == model.RunRaid {
+		b.avoid.Add(f, c)
 	}
 	if b.night != nil {
 		// Scoring counts only deaths carrying this fight's ID.
@@ -279,6 +288,19 @@ func (b *Builder) Page(run fights.Run, parsed logfmt.ParseReport, officerPath st
 	p.PrepSkipped = prep.Diagnostics.Skipped
 	p.Unmatched = prep.Unmatched
 	p.Warnings = prep.Diagnostics.Warnings
+	explain := run.Kind == model.RunRaid
+	fightsByID := map[string]model.Fight{}
+	if explain {
+		var encounters []int64
+		for _, f := range run.Fights {
+			fightsByID[f.ID] = f
+			if f.Boss {
+				encounters = append(encounters, f.EncounterID)
+			}
+		}
+		s := RaidSummary(RaidSummaryInput{Wipes: p.Wipes, Deaths: p.Deaths, Avoid: b.avoid.Raid, Labelled: b.avoid.Labelled, Encounters: encounters})
+		p.Summary = &s
+	}
 	byID := map[string]model.NightScore{}
 	// Score has already admitted each fight; a non-raid label must not hide
 	// eligible trash evidence. Ranking remains governed by the run kind below.
@@ -306,6 +328,15 @@ func (b *Builder) Page(run fights.Run, parsed logfmt.ParseReport, officerPath st
 		}
 		row.NightParts, row.NightReason = NightParts(summary, c)
 		row.Fights, row.Flags = PlayerEvidence(s, run.Fights, c)
+		if explain {
+			var mine []DeathView
+			for _, d := range p.Deaths {
+				if d.Player == a.Name {
+					mine = append(mine, d)
+				}
+			}
+			row.Why, row.Next = ExplainPlayer(ExplainInput{Night: s, Summary: summary, Fights: fightsByID, Deaths: mine, Avoidable: b.avoid.Player[a.ID], DamageTaken: b.avoid.Taken[a.ID], Config: c})
+		}
 		if !s.Tenths.Present {
 			p.Unscored = append(p.Unscored, row)
 		} else if s.Rank.Present && run.Kind == model.RunRaid {
