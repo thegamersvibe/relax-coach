@@ -52,6 +52,15 @@ func TestCarrierAndThreatResetRules(t *testing.T) {
 		{"zero_window", "threat_reset_spell_ids", func(r map[string]any) { r["threat_reset_ms"] = 0 }},
 		{"zero_reset_id", "threat_reset_spell_ids", func(r map[string]any) { r["threat_reset_spell_ids"] = []any{0} }},
 		{"duplicate_reset_id", "threat_reset_spell_ids", func(r map[string]any) { r["threat_reset_spell_ids"] = []any{601, 601} }},
+		{"reaction_on_carrier", "mechanics[1].reaction_ms", carrier(func(m map[string]any) { m["reaction_ms"] = 2000 })},
+		{"zero_reaction", "mechanics[0].reaction_ms", plain(func(m map[string]any) { m["reaction_ms"] = 0 })},
+		{"reaction_not_avoidable", "mechanics[0].reaction_ms", plain(func(m map[string]any) { m["reaction_ms"] = 2000; m["avoidable"] = false })},
+		{"exempt_on_carrier", "mechanics[1].exempt_aura", carrier(func(m map[string]any) { m["exempt_aura"] = 701; m["exempt_after_ms"] = 1500 })},
+		{"exempt_aura_without_window", "mechanics[0].exempt_aura", plain(func(m map[string]any) { m["exempt_aura"] = 701 })},
+		{"exempt_window_without_aura", "mechanics[0].exempt_aura", plain(func(m map[string]any) { m["exempt_after_ms"] = 1500 })},
+		{"negative_exempt_aura", "mechanics[0].exempt_aura", plain(func(m map[string]any) { m["exempt_aura"] = -1; m["exempt_after_ms"] = 1500 })},
+		{"negative_exempt_window", "mechanics[0].exempt_after_ms", plain(func(m map[string]any) { m["exempt_aura"] = 701; m["exempt_after_ms"] = -1 })},
+		{"valid_admission", "", plain(func(m map[string]any) { m["reaction_ms"] = 2000; m["exempt_aura"] = 701; m["exempt_after_ms"] = 0 })},
 		{"valid_no_cap", "", carrier(func(m map[string]any) { m["max_charge_per_application"] = nil })},
 		{"valid_no_reset", "", func(r map[string]any) { delete(r, "threat_reset_spell_ids"); delete(r, "threat_reset_ms") }},
 		{"valid_zero_grace", "", carrier(func(m map[string]any) { m["grace_ms"] = 0 })},
@@ -88,5 +97,27 @@ func TestEncounterCopiesCarrierFields(t *testing.T) {
 	got := again.Mechanics[1]
 	if got.CarrierSpellIDs[0] != 502 || *got.GraceMs != 3000 || *got.LingerMs != 0 || *got.MaxChargePerApplication != 5 || again.ThreatResetSpellIDs[0] != 601 || *again.ThreatResetMs != 3000 {
 		t.Fatalf("snapshot changed: %+v %+v", got, again)
+	}
+}
+
+// Encounter returns a detached copy of the per-hit admission fields too.
+func TestEncounterCopiesAdmissionFields(t *testing.T) {
+	t.Parallel()
+	dir := copyValidationData(t)
+	change(t, dir, "encounters-enabled.json", func(d map[string]any) {
+		r := carrierRule()
+		m := r["mechanics"].([]any)[0].(map[string]any)
+		m["reaction_ms"], m["exempt_aura"], m["exempt_after_ms"] = 2000, 701, 1500
+		d["encounters"] = []any{r}
+	})
+	c := load(t, dir)
+	e, _ := c.Encounter(77)
+	if m := e.Mechanics[0]; m.ReactionMs == nil || *m.ReactionMs != 2000 || m.ExemptAura != 701 || m.ExemptAfterMs == nil || *m.ExemptAfterMs != 1500 {
+		t.Fatalf("loaded %+v", m)
+	}
+	*e.Mechanics[0].ReactionMs, *e.Mechanics[0].ExemptAfterMs = 9, 9
+	again, _ := c.Encounter(77)
+	if m := again.Mechanics[0]; *m.ReactionMs != 2000 || *m.ExemptAfterMs != 1500 {
+		t.Fatalf("snapshot changed: %+v", m)
 	}
 }

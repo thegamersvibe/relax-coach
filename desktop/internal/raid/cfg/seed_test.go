@@ -84,17 +84,19 @@ func TestSeedHyjalRules(t *testing.T) {
 	t.Parallel()
 	c := load(t, seedDir)
 	type mech struct {
-		id    string
-		spell int64
-		roles string
+		id               string
+		spell            int64
+		roles            string
+		reaction         int64 // 0: none
+		exemptAura, exAt int64 // exemptAura 0: none
 	}
 	for _, want := range []struct {
 		id    int64
 		units []int64
 		mechs []mech
 	}{
-		{3337, nil, []mech{{"hyjal-bandalar-wild-slash", 1250494, "dps,healer"}}},
-		{3345, []int64{250075, 254472}, []mech{{"hyjal-gharalis-rotting-spit-pool", 1263738, ""}, {"hyjal-gharalis-boiling-water", 1328846, ""}}},
+		{3337, nil, []mech{{"hyjal-bandalar-wild-slash", 1250494, "dps,healer", 0, 0, 0}}},
+		{3345, []int64{250075, 254472}, []mech{{"hyjal-gharalis-rotting-spit-pool", 1263738, "", 2000, 0, 0}, {"hyjal-gharalis-boiling-water", 1328846, "", 0, 1298627, 1500}}},
 	} {
 		e, ok := c.Encounter(want.id)
 		if !ok || len(e.BossUnits) != len(want.units) || len(e.Mechanics) != len(want.mechs)+1 {
@@ -107,6 +109,11 @@ func TestSeedHyjalRules(t *testing.T) {
 		}
 		for i, m := range want.mechs {
 			got := e.Mechanics[i]
+			reactionOK := (m.reaction == 0 && got.ReactionMs == nil) || (got.ReactionMs != nil && *got.ReactionMs == m.reaction)
+			exemptOK := (m.exemptAura == 0 && got.ExemptAura == 0 && got.ExemptAfterMs == nil) || (got.ExemptAura == m.exemptAura && got.ExemptAfterMs != nil && *got.ExemptAfterMs == m.exAt)
+			if !reactionOK || !exemptOK {
+				t.Errorf("encounter %d mechanic %d admission: %+v", want.id, i, got)
+			}
 			if got.ID != m.id || got.Spell.ID != m.spell || !got.Avoidable || got.Charge != "" || strings.Join(got.Roles, ",") != m.roles || got.Spell.Source == nil || got.Spell.Source.Kind != "forever_source" || got.EvidenceSource.Kind != "real_log" {
 				t.Errorf("encounter %d mechanic %d: %+v", want.id, i, got)
 			}

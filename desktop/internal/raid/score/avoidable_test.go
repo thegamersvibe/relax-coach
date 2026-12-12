@@ -1,6 +1,7 @@
 package score_test
 
 import (
+	"sort"
 	"testing"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
@@ -224,5 +225,38 @@ func TestAggroEpisodes(t *testing.T) {
 	solo.Events = append(solo.Events, swing(101000))
 	if got := avoidableCounts(t, solo, config(t), solo.Players[0]); got.Evidence.Counts["aggro_episodes"] != 0 {
 		t.Fatalf("no tank %+v", got)
+	}
+}
+
+// E7: only admitted hits count as avoidable damage: reaction_ms frees the
+// first hit of each stay, exempt_aura frees the dip that washes an aura off.
+func TestAvoidableHitAdmission(t *testing.T) {
+	f := fixture("dps")
+	a := f.Players[0]
+	boss := model.Actor{ID: f.BossUnits[0]}
+	f.Events = append(f.Events, maxHealth(a, 101000, 100000),
+		mt.At(103000).Src(boss).Dst(a).Spell(900, "Synthetic hit").Damage(20000, 0).Build(), // first of a stay
+		mt.At(104000).Src(boss).Dst(a).Spell(900, "Synthetic hit").Damage(10000, 0).Build(), // stayed: counts
+		mt.At(108000).Src(boss).Dst(a).Spell(900, "Synthetic hit").Damage(30000, 0).Build(), // new stay
+	)
+	m := perSpell(900)
+	m.ReactionMs = i64(2000)
+	if p := avoidableCounts(t, f, withRule(config(t), m), a); p.Evidence.Counts["avoidable_damage"] != 10000 || p.Evidence.Counts["points_tenths.avoidable"] != 950 {
+		t.Fatalf("reaction %+v", p)
+	}
+	f.Events = append(f.Events,
+		mt.At(102000).Src(boss).Dst(a).Spell(701, "Washable").Aura(model.AuraApplied, "DEBUFF").Build(),
+		mt.At(107000).Src(boss).Dst(a).Spell(701, "Washable").Aura(model.AuraRemoved, "DEBUFF").Build(),
+	)
+	sort.SliceStable(f.Events, func(i, j int) bool { return f.Events[i].TimeMs < f.Events[j].TimeMs })
+	m = perSpell(900)
+	m.ExemptAura, m.ExemptAfterMs = 701, i64(1000)
+	// 103000 and 104000 are held, 108000 is 1000 ms after the removal: all free.
+	if p := avoidableCounts(t, f, withRule(config(t), m), a); p.Evidence.Counts["avoidable_damage"] != 0 || p.Evidence.Counts["points_tenths.avoidable"] != 1000 {
+		t.Fatalf("exempt %+v", p)
+	}
+	m.ExemptAfterMs = i64(999)
+	if p := avoidableCounts(t, f, withRule(config(t), m), a); p.Evidence.Counts["avoidable_damage"] != 30000 {
+		t.Fatalf("exempt window %+v", p)
 	}
 }

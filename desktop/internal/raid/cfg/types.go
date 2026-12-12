@@ -273,6 +273,16 @@ type Mechanic struct {
 	GraceMs                 *int64  `json:"grace_ms,omitempty"`
 	LingerMs                *int64  `json:"linger_ms,omitempty"`
 	MaxChargePerApplication *int64  `json:"max_charge_per_application,omitempty"`
+	// Per-hit admission for an avoidable mechanic (E7: the log decides which
+	// hits a player could have avoided). ReactionMs: a hit counts only when
+	// the same player took a hit of the same spell at most ReactionMs earlier,
+	// so the first hit of a stay is the warning and only staying is charged.
+	// ExemptAura/ExemptAfterMs: a hit does not count while the player holds
+	// ExemptAura or within ExemptAfterMs of its removal (a required dip, such
+	// as washing a debuff off in the hazard).
+	ReactionMs    *int64 `json:"reaction_ms,omitempty"`
+	ExemptAura    int64  `json:"exempt_aura,omitempty"`
+	ExemptAfterMs *int64 `json:"exempt_after_ms,omitempty"`
 }
 
 // ChargeCarrier is Mechanic.Charge for a carrier mechanic.
