@@ -131,3 +131,9 @@ func TestForeverForeverLogsCellIgnoresWarcraftLogsSwitch(t *testing.T) {
 		}
 	}
 }
+
+func TestWarcraftLogsReaderSwitchOffUntilSiteReader(t *testing.T) {
+	if score.WarcraftLogsReaderReady {
+		t.Fatal("WarcraftLogsReaderReady is on: flip it only with the site night reader that accepts external:warcraft-logs:<date> and shows its attribution")
+	}
+}

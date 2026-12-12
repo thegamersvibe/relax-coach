@@ -1589,5 +1589,47 @@
     "old": "it.Category == \"flask\" && !it.Retired && len(it.AuraIDs) == 0",
     "new": "it.Category == \"flask\" && len(it.AuraIDs) == 0",
     "killed_by": "TestHostedAnyFlaskIgnoresARetiredUnseenFlask"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "\t\t\treturn nil, fmt.Errorf(\"bosses[%d].source: expected %s or %s\", i, ForeverSourceWarcraftLogs, ForeverSourceForeverLogs)\n",
+    "new": "",
+    "killed_by": "TestForeverBossSourceAttribution",
+    "rule": "L4b: any boss source admitted"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "case \"\", ForeverSourceForeverLogs, ForeverSourceWarcraftLogs:",
+    "new": "case \"\", ForeverSourceForeverLogs:",
+    "killed_by": "TestForeverBossSourceAttribution",
+    "rule": "L4b: warcraftlogs refused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "case \"\", ForeverSourceForeverLogs, ForeverSourceWarcraftLogs:",
+    "new": "case \"\", ForeverSourceWarcraftLogs:",
+    "killed_by": "TestForeverBossSourceAttribution",
+    "rule": "L4b: explicit foreverlogs refused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if s, ok := v[\"source\"]; ok && bytes.Equal(s, []byte(`\"\"`)) {",
+    "new": "if s, ok := v[\"source\"]; false && ok && bytes.Equal(s, []byte(`\"\"`)) {",
+    "killed_by": "TestForeverBossSourceAttribution",
+    "rule": "L4b: empty source reads as foreverlogs"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "\t\t\tif v.Source == \"\" {\n\t\t\t\treturn ForeverSourceForeverLogs\n\t\t\t}\n",
+    "new": "",
+    "killed_by": "TestForeverBossSourceAttribution",
+    "rule": "L4b: absent source not defaulted to foreverlogs"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "\t\tif v.BossID == bossID {\n\t\t\tif v.Source",
+    "new": "\t\tif true {\n\t\t\tif v.Source",
+    "killed_by": "TestForeverMergedProviders",
+    "rule": "L4b: source read from the wrong boss"
   }
 ]

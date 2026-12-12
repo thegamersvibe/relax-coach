@@ -998,7 +998,7 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_output.go",
-    "old": "if p, ok := foreverOutput(f, v, c, absorbEvidence); ok {",
+    "old": "if p, ok := foreverOutput(f, v, c, absorbEvidence, warcraftLogs); ok {",
     "new": "if p, ok := foreverOutput(f, v, c, absorbEvidence); false && ok {",
     "killed_by": "TestForeverOutputMedian"
   },
@@ -1080,15 +1080,15 @@
   },
   {
     "file": "desktop/internal/raid/score/validate.go",
-    "old": "if model.IsForeverBaseline(p.Baseline) != p.BaselineEntries.Present || p.BaselineEntries.Present && p.BaselineEntries.V < 1 {",
+    "old": "if model.IsExternalBaseline(p.Baseline) != p.BaselineEntries.Present || p.BaselineEntries.Present && p.BaselineEntries.V < 1 {",
     "new": "if false {",
     "killed_by": "TestForeverScoreValidation",
     "rule": "Forever r1: score_entries_unchecked"
   },
   {
     "file": "desktop/internal/raid/score/validate.go",
-    "old": "if p.Name != \"output\" || !model.IsForeverBaseline(p.Baseline) {",
-    "new": "if !model.IsForeverBaseline(p.Baseline) {",
+    "old": "if p.Name != \"output\" || !model.IsExternalBaseline(p.Baseline) {",
+    "new": "if !model.IsExternalBaseline(p.Baseline) {",
     "killed_by": "TestForeverScoreValidation",
     "rule": "Forever r1: score_ext_activity_ok"
   },
@@ -1729,8 +1729,8 @@
   },
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "output(f, v, all, deaths, c, n.absorbEvidence)",
-    "new": "output(f, v, all, deaths, c, true)",
+    "old": "output(f, v, all, deaths, c, n.absorbEvidence, n.warcraftLogs)",
+    "new": "output(f, v, all, deaths, c, true, n.warcraftLogs)",
     "killed_by": "TestForeverAbsorbEvidenceOmittedWhenFlagOff",
     "rule": "12c r1: Night ignores its absorb evidence switch"
   },
@@ -1964,5 +1964,61 @@
     "new": "decimal(c.Scoring.MeasureWeights[\"preparation\"][\"enchants\"]))",
     "killed_by": "TestAbsentUsedTakesItsOwnWeight",
     "rule": "an absent used measure takes its own weight out"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "const WarcraftLogsReaderReady = false",
+    "new": "const WarcraftLogsReaderReady = true",
+    "killed_by": "TestWarcraftLogsReaderSwitchOffUntilSiteReader",
+    "rule": "L4b: warcraftlogs release switch flipped before the site reader"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "\t\tif !warcraftLogs {\n\t\t\treturn partResult{}, false\n\t\t}\n",
+    "new": "",
+    "killed_by": "TestForeverWarcraftLogsCellBehindReaderSwitch",
+    "rule": "L4b: warcraftlogs cell applied with the switch off"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "\t\tattribution = \"external:warcraft-logs:\"\n",
+    "new": "",
+    "killed_by": "TestForeverWarcraftLogsCellBehindReaderSwitch",
+    "rule": "L4b: warcraftlogs cell relabelled as foreverlogs"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "if c.ForeverSource(cell.BossID) == cfg.ForeverSourceWarcraftLogs {",
+    "new": "if false {",
+    "killed_by": "TestForeverWarcraftLogsCellBehindReaderSwitch",
+    "rule": "L4b: per-boss source ignored by scoring"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "if c.ForeverSource(cell.BossID) == cfg.ForeverSourceWarcraftLogs {",
+    "new": "if c.ForeverSource(cell.BossID) != \"\" {",
+    "killed_by": "TestForeverForeverLogsCellIgnoresWarcraftLogsSwitch",
+    "rule": "L4b: foreverlogs cell gated or relabelled as warcraftlogs"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "func (n *Night) IncludeWarcraftLogsBaseline(on bool) { n.warcraftLogs = on }",
+    "new": "func (n *Night) IncludeWarcraftLogsBaseline(on bool) {}",
+    "killed_by": "TestForeverWarcraftLogsCellBehindReaderSwitch",
+    "rule": "L4b: warcraftlogs switch cannot turn on"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "output(f, v, all, deaths, c, n.absorbEvidence, n.warcraftLogs)",
+    "new": "output(f, v, all, deaths, c, n.absorbEvidence, true)",
+    "killed_by": "TestForeverWarcraftLogsCellBehindReaderSwitch",
+    "rule": "L4b: Night ignores its warcraftlogs switch"
+  },
+  {
+    "file": "desktop/internal/raid/score/validate.go",
+    "old": "if p.Name != \"output\" || !model.IsExternalBaseline(p.Baseline) {",
+    "new": "if p.Name != \"output\" || !model.IsForeverBaseline(p.Baseline) {",
+    "killed_by": "TestWarcraftLogsScoreValidation",
+    "rule": "L4b: warcraftlogs attribution refused by score validation"
   }
 ]
