@@ -299,7 +299,11 @@ func (b *Builder) Page(run fights.Run, parsed logfmt.ParseReport, officerPath st
 				encounters = append(encounters, f.EncounterID)
 			}
 		}
-		s := RaidSummary(RaidSummaryInput{Wipes: p.Wipes, Deaths: p.Deaths, Avoid: b.avoid.Raid, Labelled: b.avoid.Labelled, Encounters: encounters, Dropped: b.night.Dropped()})
+		avoid := b.avoid.Raid
+		if admitted, ok := AdmittedRaidAvoidable(prep.Scores, fightsByID, c); ok {
+			avoid = admitted // the avoidable PR's admitted hits, not the flat tally
+		}
+		s := RaidSummary(RaidSummaryInput{Wipes: p.Wipes, Deaths: p.Deaths, Avoid: avoid, Labelled: b.avoid.Labelled, Encounters: encounters, Dropped: b.night.Dropped()})
 		if len(s.WipeCauses)+len(s.Avoidable)+len(s.KillsDiffer)+len(s.Usage) > 0 {
 			p.Summary = &s // no lines: no empty summary card
 		}

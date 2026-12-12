@@ -882,5 +882,20 @@ func killedBy(d DeathView) string {
 // every player's pulls for the raid summary; ok is false when no such key
 // exists (the summary then uses the flat tally).
 func AdmittedRaidAvoidable(scores []model.NightScore, fights map[string]model.Fight, c cfg.Config) (map[string]AvoidHits, bool) {
-	return nil, false
+	sum := map[string]int64{}
+	for _, s := range scores {
+		for _, fs := range s.Fights {
+			for _, p := range fs.Parts {
+				if p.Name != "mechanics" {
+					continue
+				}
+				for k, v := range p.Evidence.Counts {
+					if strings.HasPrefix(k, "avoidable_spell_") {
+						sum[k] += v
+					}
+				}
+			}
+		}
+	}
+	return admittedAvoidable(ExplainInput{Fights: fights, Config: c}, sum)
 }

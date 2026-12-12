@@ -69,7 +69,6 @@ func TestExplainNeverSaysReadyAtDeath(t *testing.T) {
 	}
 }
 
-
 // With the avoidable PR's keys present, the raid-wide avoidable list sums the
 // admitted per-ability hits over every player's pulls, not the flat tally.
 func TestAdmittedRaidAvoidableSumsPerAbilityKeys(t *testing.T) {
