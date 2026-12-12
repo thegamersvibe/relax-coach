@@ -73,6 +73,10 @@ function displayUpload(s) {
   const uploadOnly = s.ServerScoring === true && s.IsOfficer === true && (s.Role === 'officer' || s.Role === 'admin');
   $('raid-upload-log').hidden = !uploadOnly;
   $('raid-upload-log-note').hidden = !uploadOnly;
+  // The night-file rules describe Process on this PC; with Upload log shown the
+  // note above says which action needs a night file (#163 d).
+  $('raid-upload-night-rule').hidden = uploadOnly;
+  $('raid-upload-raw-rule').hidden = uploadOnly;
   $('raid-upload-log').disabled = uploadActionBusy || !s.Linked || !s.Enabled;
   $('raid-upload-queue').textContent = uploadOnly ? 'Process on this PC' : 'Queue saved raid night and log';
   $('raid-upload-link-status').textContent = s.LinkMessage || '';
@@ -179,7 +183,9 @@ $('raid-upload-log').addEventListener('click',()=>{
   return;
  }
  uploadAction(async()=>{
-  try { return await rc.uploadRaidLog(logPath); }
+  // A partial success (a night left out) keeps its omission on the result
+  // line, which the status poll does not rewrite (#163 d).
+  try { const s = await rc.uploadRaidLog(logPath); if (s && s.Result) uploadResult(s.Result); return s; }
   catch(err) { uploadResult(err.message); throw err; }
  });
 });

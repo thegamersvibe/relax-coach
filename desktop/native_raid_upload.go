@@ -57,6 +57,9 @@ type nativeUploadStatus struct {
 	Linking     bool
 	LinkMessage string
 	Seq         uint64
+	// Result is an action's own outcome for the Settings result line, set
+	// only when it has more to say than the status line (#163 d).
+	Result string `json:",omitempty"`
 }
 
 func (b *nativeBridge) uploadStatus() nativeUploadStatus {
@@ -102,9 +105,13 @@ func (b *nativeBridge) uploadAction(method, arg string) (any, error) {
 			return nil, err
 		}
 	case "uploadRaidLog":
-		if err := b.uploadRaidLog(arg); err != nil {
+		result, err := b.uploadRaidLog(arg)
+		if err != nil {
 			return nil, err
 		}
+		s := b.uploadStatus()
+		s.Result = result
+		return s, nil
 	case "queueRaidUpload":
 		var paths struct {
 			NightPath string `json:"nightPath"`
