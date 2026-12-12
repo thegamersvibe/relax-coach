@@ -43,6 +43,9 @@ func TestSiteOffDuringActiveRawRemovesWithNotice(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("raw transfer did not start")
 	}
+	// Release the fake only at the end: the stop must come from the
+	// cancelled transfer, never from the fake finishing first.
+	defer close(f.hold)
 	f.set(false, nil)
 	if _, err := m.Officer(context.Background()); err != nil {
 		t.Fatal(err)
@@ -50,7 +53,6 @@ func TestSiteOffDuringActiveRawRemovesWithNotice(t *testing.T) {
 	if m.ServerScoring() {
 		t.Fatal("off answer not learned")
 	}
-	close(f.hold)
 	s := waitStatus(t, m, func(s Status) bool { return !s.Busy && s.Pending == 0 })
 	if s.PackMessage != UploadOnlySiteOffRemoved || s.RemovedLog == "" || s.Message != UploadOnlySiteOffRemoved {
 		t.Fatalf("switch off during the transfer: %+v", s)
@@ -71,11 +73,11 @@ func TestStaleMeDoesNotUndoDemotion(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("raw transfer did not start")
 	}
+	defer close(f.hold)
 	f.answer(Identity{Role: "member", ServerScoring: true})
 	if officer, err := m.Officer(context.Background()); err != nil || officer {
 		t.Fatalf("demotion not observed: %v %v", officer, err)
 	}
-	close(f.hold)
 	s := waitStatus(t, m, func(s Status) bool { return !s.Busy && s.Pending == 0 })
 	if s.Role != "member" || s.IsOfficer {
 		t.Fatalf("an older /me restored the officer role: %+v", s)

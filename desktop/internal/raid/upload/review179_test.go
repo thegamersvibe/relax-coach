@@ -105,8 +105,10 @@ func TestUploadOnlyUnknownDuringRawHolds(t *testing.T) {
 			} else {
 				f.set(true, errors.New("offline"))
 			}
+			// Release the fake only at the end: the stop must come from the
+			// cancelled transfer, never from the fake finishing first.
+			defer close(f.hold)
 			m.Officer(context.Background())
-			close(f.hold)
 			s := waitStatus(t, m, func(s Status) bool { return !s.Busy })
 			if s.Pending != 1 || s.ServerScoring || s.Message != UploadOnlySiteHeld {
 				t.Fatalf("switch offered=%t, pending=%d, message=%s", s.ServerScoring, s.Pending, s.Message)
