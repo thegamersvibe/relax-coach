@@ -217,7 +217,10 @@ func TestAggroEpisodes(t *testing.T) {
 	if got := avoidableCounts(t, f, c, a); got.Evidence.Counts["aggro_episodes"] != 3 {
 		t.Fatalf("no reset %+v", got)
 	}
-	// A resurrected tank makes swings episodes again.
+	// A resurrected tank makes swings episodes again. The lone tank's death
+	// calls the wipe under the shipped rules (nothing is charged after it), so
+	// the call is switched off here to reach the resurrection.
+	c.Scoring.Death.WipeAllTanksDead, c.Scoring.Death.WipeDeadShare = false, 0.9
 	f.Events = append(f.Events, model.Event{TimeMs: 145000, Kind: model.Resurrect, Src: a, Dst: tank})
 	if got := avoidableCounts(t, f, c, a); got.Evidence.Counts["aggro_episodes"] != 4 {
 		t.Fatalf("resurrected %+v", got)

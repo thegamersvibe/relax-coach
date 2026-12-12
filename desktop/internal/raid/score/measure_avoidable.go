@@ -101,13 +101,32 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 // aggroEpisodes counts the boss's landed melee runs on a non-tank while at
 // least one fight tank is alive. A swing within the encounter's threat-reset
 // window after a threat-reset spell is skipped; swings less than
-// death.pulled_aggro_ms apart are one episode.
-func aggroEpisodes(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Config) int64 {
+// death.pulled_aggro_ms apart are one episode. Nothing is charged after the
+// wipe call (cfg.WipeCall, the same cutoff as avoidable damage and the
+// deaths), nor in a death of his the death verdict owns to the tank
+// (model.CauseLostBoss): every swing in that verdict's window
+// (death.window_ms up to the death, where its evidence is read) is skipped.
+func aggroEpisodes(f model.Fight, v *playerView, rule cfg.EncounterRule, deaths []model.Death, c cfg.Config) int64 {
 	tanks := map[string]bool{}
 	for id, role := range f.Roles {
 		if role == "tank" {
 			tanks[id] = true
 		}
+	}
+	call := cfg.WipeCall(f, c.Scoring.Death)
+	var lostBoss []int64
+	for _, d := range deaths {
+		if d.FightID == f.ID && d.Player.ID == v.actor.ID && d.Cause == model.CauseLostBoss {
+			lostBoss = append(lostBoss, d.TimeMs)
+		}
+	}
+	tankLost := func(at int64) bool {
+		for _, died := range lostBoss {
+			if at <= died && died-at <= c.Scoring.Death.WindowMs {
+				return true
+			}
+		}
+		return false
 	}
 	dead := map[string]bool{}
 	var episodes int64
@@ -125,6 +144,9 @@ func aggroEpisodes(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.C
 			reset = model.Some(e.TimeMs)
 		}
 		if e.Kind != model.Damage || e.Stream != model.SwingLanded || e.Dst.ID != v.actor.ID || !slices.Contains(f.BossUnits, e.Src.ID) {
+			continue
+		}
+		if call.Present && e.TimeMs > call.V || tankLost(e.TimeMs) {
 			continue
 		}
 		alive := false
