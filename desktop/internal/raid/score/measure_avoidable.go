@@ -106,6 +106,9 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 // deaths), nor in a death of his the death verdict owns to the tank
 // (model.CauseLostBoss): every swing in that verdict's window
 // (death.window_ms up to the death, where its evidence is read) is skipped.
+// After any tank's death the swings are free until another living tank takes
+// a boss swing (landed or missed: he has the target) or
+// death.aggro_tank_death_grace_ms passes, inclusive.
 func aggroEpisodes(f model.Fight, v *playerView, rule cfg.EncounterRule, deaths []model.Death, c cfg.Config) int64 {
 	tanks := map[string]bool{}
 	for id, role := range f.Roles {
@@ -130,11 +133,16 @@ func aggroEpisodes(f model.Fight, v *playerView, rule cfg.EncounterRule, deaths 
 	}
 	dead := map[string]bool{}
 	var episodes int64
-	last, reset := model.Opt{}, model.Opt{}
+	last, reset, grace := model.Opt{}, model.Opt{}, model.Opt{}
 	for _, e := range ordered(f.Events) {
 		if tanks[e.Dst.ID] {
 			if e.IsDeath() {
 				dead[e.Dst.ID] = true
+				grace = model.Some(e.TimeMs)
+			}
+			bossMelee := e.Kind == model.Damage && e.Stream == model.SwingLanded || e.Kind == model.Missed && e.SpellID == 0 && e.SpellName == ""
+			if bossMelee && !dead[e.Dst.ID] && slices.Contains(f.BossUnits, e.Src.ID) {
+				grace = model.Opt{} // another tank has the boss
 			}
 			if e.Kind == model.Resurrect {
 				dead[e.Dst.ID] = false
@@ -146,7 +154,7 @@ func aggroEpisodes(f model.Fight, v *playerView, rule cfg.EncounterRule, deaths 
 		if e.Kind != model.Damage || e.Stream != model.SwingLanded || e.Dst.ID != v.actor.ID || !slices.Contains(f.BossUnits, e.Src.ID) {
 			continue
 		}
-		if call.Present && e.TimeMs > call.V || tankLost(e.TimeMs) {
+		if call.Present && e.TimeMs > call.V || tankLost(e.TimeMs) || grace.Present && e.TimeMs-grace.V <= c.Scoring.Death.AggroTankDeathGraceMs {
 			continue
 		}
 		alive := false
