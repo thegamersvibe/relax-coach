@@ -84,6 +84,19 @@ hold bossId, name, kills and nullable encounterId. Cells hold bossId, metric,
 class, spec, nullable profile, median, p75 and entries. The fixture is the exact
 machine-readable example.
 
+**Per-boss provider (1.9.8).** A boss record may also carry `source`, the
+provider its cells come from: `foreverlogs` or `warcraftlogs`. An absent key
+means `foreverlogs`, so every earlier file keeps loading unchanged. Any other
+value is refused, in any letter case or spelling, and so is an empty string or
+null. There is no per-cell `source`: one boss has one provider. The key
+loosens nothing else: the file-level `source` must still be the Forever Logs
+attribution, standard damage mode, the configured `min_entries` (a snapshot
+threshold is still refused), encounter exclusions and every boss and cell check
+apply to a `warcraftlogs` boss exactly as to any other. A merged file is
+therefore a Forever Logs snapshot in which some bosses are marked as coming
+from the other provider. A file using the key is refused by an app or worker
+older than 1.9.8, and by the site's snapshot reader until it learns the key.
+
 **Raw export discrepancy:** the supplied manual export's `source.fetchedUtc`
 is a date, not a timestamp, and it has no build. Optional top-level `date` must
 be `YYYY-MM-DD` and equal that source date; if absent it is derived from the
@@ -166,7 +179,8 @@ measure is unchanged and keeps crediting consumed absorbs to the caster
 ## Night/pack reader contract
 
 `model.Part.Baseline` carries `external:forever-logs:YYYY-MM-DD` when applied,
-otherwise the existing role value (unmeasured parts remain null). The new model
+or `external:warcraft-logs:YYYY-MM-DD` for a cell whose boss names
+`warcraftlogs` (the date is the snapshot's), otherwise the existing role value (unmeasured parts remain null). The new model
 field is `BaselineEntries` (`model.Opt`); the JSON name is **`baselineEntries`**,
 a positive integer present only for an applied external cell.
 
@@ -181,6 +195,15 @@ flag-off browse output have no new fields. The coverage-detail fields have
 their own gate, `IncludeCoverageDetail` (production switch
 `result.CoverageDetailReady`); the baseline fields stay behind `IncludeSpecs`,
 with no separate baseline flag.
+
+A `warcraftlogs` cell is applied only with the release switch
+`score.WarcraftLogsReaderReady` on (producers pass it to
+`Night.IncludeWarcraftLogsBaseline`; `score.Score` leaves it off). While it is
+off, the default until the site's night reader accepts
+`external:warcraft-logs:<date>` and shows that provider's attribution, such a
+cell is not used at all: the row keeps the role method and the night file is
+byte-identical to one scored without that boss in the snapshot. It is never
+relabelled as foreverlogs.
 
 The site reader/card lane must accept the dated baseline string and optional
 count, then display **“Source: foreverlogs.gg, <date>”** with a visible link to
