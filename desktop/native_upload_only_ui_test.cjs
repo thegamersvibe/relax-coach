@@ -249,3 +249,33 @@ test('Score on this PC is hidden without a removed log or without a Raids view',
   assert.equal(shown($('raid-score-removed')),false,JSON.stringify(state));
  }
 });
+
+// #172 with the 1.9.8 site switch: Retry with an empty queue names Upload log
+// only when Upload log is offered, i.e. the app's switch is on and the site
+// said it scores uploaded logs. Site off (Go's status) or not known yet keeps
+// the scored-only line, so the Retry line and the button agree.
+const siteRetryLine=async(t,s)=>{
+ const {$}=await setup(t,{guildUploadStatus:()=>({...s,Seq:1}),guildUploadNotice:()=>'',retryRaidUpload:()=>({...s,Seq:2})});
+ $('raid-upload-retry').click();await settle();
+ return {line:result($),offered:shown($('raid-upload-log'))};
+};
+
+test('Retry, empty queue, site switch off or unknown: the officer line does not name Upload log',async t=>{
+ const off=siteOffStatus();
+ assert.equal(off.ServerScoring,false);assert.equal(off.IsOfficer,true);assert.equal(off.UploadOnlyNote,siteOffNote);
+ // Unknown (no /me answer yet, null or another value): Go sends the same
+ // fields as off; a status without the field must not offer it either.
+ const unknown={...off};delete unknown.ServerScoring;
+ for (const s of [off,{...off,Role:'admin'},unknown]) {
+  const {line,offered}=await siteRetryLine(t,s);
+  assert.equal(offered,false,JSON.stringify(s));
+  assert.equal(line,'Nothing is queued to retry. A combat log is queued only after it is scored on the Raids tab.',JSON.stringify(s));
+  assert.doesNotMatch(line,/Upload log/);
+ }
+});
+
+test('Retry, empty queue, site switch on: the officer line names Upload log',async t=>{
+ const {line,offered}=await siteRetryLine(t,{...siteOffStatus(),ServerScoring:true,UploadOnlyNote:''});
+ assert.equal(offered,true);
+ assert.equal(line,'Nothing is queued to retry. A combat log is queued after it is scored on the Raids tab or sent with Upload log.');
+});
