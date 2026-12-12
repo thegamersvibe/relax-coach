@@ -57,6 +57,9 @@ func mechanics(f model.Fight, v *playerView, deaths []model.Death, c cfg.Config)
 		at = at[:20]
 	}
 	p.Evidence.AtMs = at
+	if lines := OfficerAvoidableExplanations(f.EncounterID, counts, c); len(lines) > 0 {
+		p.Evidence.Text = officerEvidenceSummary(lines)
+	}
 	return p
 }
 func utility(f model.Fight, v *playerView, c cfg.Config) partResult {

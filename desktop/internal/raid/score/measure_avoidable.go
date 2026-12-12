@@ -21,6 +21,13 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 		if len(m.Roles) != 0 && !slices.Contains(m.Roles, v.role) {
 			continue
 		}
+		weight, note := c.AvoidableAdjustment(f.EncounterID, m.Spell.ID)
+		if note != "" {
+			officerAvoidableCounts(f, v, m, counts)
+		}
+		if weight == 0 {
+			continue
+		}
 		if m.Avoidable && m.Spell.ID > 0 {
 			spells = append(spells, m)
 		}
@@ -37,25 +44,29 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 		var taken, maxHP int64
 		// Admitted hits only (cfg.AvoidableHits: sourced, non-melee, passing
 		// reaction_ms and the exempt aura); one hit counts once.
-		admitted := map[int]bool{}
+		admitted := map[int]float64{}
 		for _, m := range spells {
+			weight, _ := c.AvoidableAdjustment(f.EncounterID, m.Spell.ID)
 			for i := range cfg.AvoidableHits(f.Events, m) {
-				admitted[i] = true
+				admitted[i] = max(admitted[i], weight)
 			}
 		}
+		weightedTaken := integer(0)
 		for i, e := range f.Events {
 			if e.InfoUnit == v.actor.ID && e.HPMax.Present && e.HPMax.V > 0 {
 				maxHP = max(maxHP, e.HPMax.V)
 			}
-			if admitted[i] && e.Dst.ID == v.actor.ID {
-				taken += effective(e.Amount, e.Overkill)
+			if weight := admitted[i]; weight > 0 && e.Dst.ID == v.actor.ID {
+				damage := effective(e.Amount, e.Overkill)
+				taken += damage
+				weightedTaken = add(weightedTaken, mul(integer(damage), decimal(weight)))
 			}
 		}
 		counts["avoidable_damage"], counts["avoidable_max_health"] = taken, maxHP
 		if !ok || maxHP <= 0 {
 			return nil
 		}
-		value = sub(value, mul(decimal(perMaxHP), div(integer(taken), integer(maxHP))))
+		value = sub(value, mul(decimal(perMaxHP), div(weightedTaken, integer(maxHP))))
 	}
 	if len(carriers) > 0 {
 		splash, ok := c.Scoring.CountPenalties["carrier_splash_hit"]
@@ -64,10 +75,13 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 			players[p.ID] = true
 		}
 		var hits int64
+		weightedHits := integer(0)
 		for _, m := range carriers {
+			weight, _ := c.AvoidableAdjustment(f.EncounterID, m.Spell.ID)
 			for _, h := range cfg.CarrierHits(f.Events, m, players, f.Owners) {
 				if h.Charged && h.Carrier == v.actor.ID {
 					hits++
+					weightedHits = add(weightedHits, decimal(weight))
 				}
 			}
 		}
@@ -75,7 +89,7 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 		if !ok {
 			return nil
 		}
-		value = sub(value, mul(decimal(splash), integer(hits)))
+		value = sub(value, mul(decimal(splash), weightedHits))
 	}
 	return clamp(value)
 }

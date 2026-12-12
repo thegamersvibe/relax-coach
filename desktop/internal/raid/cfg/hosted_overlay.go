@@ -81,6 +81,7 @@ func LoadHostedFS(files fs.FS, raw []byte) (*Config, error) {
 	}
 	source := RulesSource{Hosted: true, Revision: doc.Revision, Saved: doc.Saved}
 	c.rules, c.snapshot.rules = source, source
+	c.avoidable, c.snapshot.avoidable = cloneHostedAvoidable(doc.Avoidable), cloneHostedAvoidable(doc.Avoidable)
 	unseen := unseenFlask(base.PrepRules.Catalogue)
 	c.unseenFlask, c.snapshot.unseenFlask = unseen, unseen
 	return c, nil
