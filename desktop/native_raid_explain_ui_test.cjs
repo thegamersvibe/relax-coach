@@ -48,7 +48,7 @@ test('player detail shows only log facts with their points',async t=>{
  assert.equal(/Why this score/.test(d.textContent),why.length>0,'the why heading only with a line');
  assert.doesNotMatch(d.textContent,/Night diagnostic|pooled over/);
  for(const l of why)assert.doesNotMatch(l,/Night diagnostic|pooled over/,l);
- for(const l of why)assert.match(l,/^Pull \d+ \((kill|wipe)\): .*\d.* against .*\d.*, −\d+\.\d$|^Wipes: \d+ of \d+ counted boss fights were wipes \(\d+ (short )?at [0-9.]+ of a kill.*; before the coverage factor\)$/,l);
+ for(const l of why)assert.match(l,/^Pull \d+ \((kill|wipe)\): .*\d.* against .*\d.*, −\d+\.\d$|^Wipes: \d+ of \d+ counted boss fights were wipes \(\d+ (\w+ )?(short )?at [0-9.]+ of a kill.*; before the coverage factor\)$/,l);
  const next=[...d.querySelectorAll('.raid-next li')].map(li=>li.textContent);
  assert.ok(next.length<=2);
  assert.equal(/Next raid: fix this/.test(d.textContent),next.length>0,'the fix heading only with a fix');

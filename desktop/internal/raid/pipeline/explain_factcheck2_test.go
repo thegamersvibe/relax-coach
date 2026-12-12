@@ -18,6 +18,7 @@ import (
 // pull), grouped, before the coverage factor.
 func TestFactcheckWipesLineShowsActualWeights(t *testing.T) {
 	in := dpsInput(t)
+	in.Config.Scoring.Night.ProgressRule = "off" // flat rule; progress and farm weights: TestExplainWipesLineFollowsProgressRule
 	in.Fights["f1"] = explainFight("f1", false)
 	why, _ := explainShown(in)
 	if l := why[len(why)-1]; l != "Wipes: 1 of 1 counted boss fights were wipes (1 at 0.5 of a kill; before the coverage factor)" {

@@ -136,6 +136,7 @@ func TestFactcheckChargedDeathsAndKillersSeparate(t *testing.T) {
 func TestFactcheckWipesLineNamesTheBaseWeight(t *testing.T) {
 	in := dpsInput(t)
 	in.Fights["f1"] = explainFight("f1", false)
+	in.Config.Scoring.Night.ProgressRule = "off" // E3's progress rule has its own wording
 	why, _ := explainShown(in)
 	if l := why[len(why)-1]; l != "Wipes: 1 of 1 counted boss fights were wipes (1 at 0.5 of a kill; before the coverage factor)" {
 		t.Fatalf("wipes line %q", l)

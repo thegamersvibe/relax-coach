@@ -333,6 +333,27 @@ hidden: the local raid page lists it under **Not engaged** with its counts
 list yet (no new key; night bytes move only through the dropped pull's
 missing fight rows).
 
+**Wipe weight (scoring 1.8.0, E3).** `scoring.night.progress_rule` decides how
+a boss wipe weighs. Under `tonight` (shipped) a wipe is a progress wipe and
+weighs `kill_weight`, unless the same encounter on the same difficulty was
+killed earlier in the same night: then it is a farm wipe and weighs
+`farm_wipe_weight` (0.25). A player's farm wipes together weigh at most
+`farm_wipe_cap` (0.2) of his total boss weight, the capped farm wipes
+included; above that they are scaled down evenly. So one kill and two farm
+wipes weigh 1, 1/8 and 1/8 (the farm wipes are 1/4 of 1.25), not 1/10 each. A player with only farm wipes keeps them at their weight. Under `off`
+every wipe weighs `wipe_weight`, as before. There is no kill history across
+nights yet: each night is judged on its own. No night-file key is added; the
+officer page's night-by-part table weighs fights the same way.
+
+**Short pulls and coverage (scoring 1.8.0, E3 ruling).** A boss pull shorter
+than `scoring.night.min_coverage_pull_ms` (10000, so 10 s) carries no coverage
+weight: beside a counted boss pull, a very short pull a player was not
+measured in cannot pull his night coverage under the ranking minimum. A
+player whose only boss pulls are all shorter than that has no boss data to
+rank on: he stays unranked, shown as `coverage below ranking minimum`. A
+short pull keeps its score weight. A pull of exactly `min_coverage_pull_ms` counts; 0
+switches the rule off.
+
 ### Source and duplicate ordering (W1/W2 rulings)
 
 When `sourceLog` is present it has exactly two required keys, and no others:

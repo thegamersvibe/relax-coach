@@ -44,6 +44,8 @@ type Night struct {
 	tankSeen []bool
 	// dropped lists the boss wipes left out of the night (scoring 1.8.0 E4).
 	dropped []model.DroppedPull
+	// farm marks the night's farm wipes (scoring 1.8.0 E3).
+	farm map[string]bool
 	// absorbEvidence adds compared_absorbs_excluded to external hps outputs.
 	// Off by default; see IncludeAbsorbEvidence.
 	absorbEvidence bool
@@ -95,7 +97,7 @@ func NewNight(runKind model.RunKind, fights []model.Fight, reports []model.PrepR
 		}
 	}
 	sort.Strings(ids)
-	n := &Night{c: c, kind: kind, runKind: runKind, matched: matched, ids: ids, index: map[string]int{}, out: make([]model.NightScore, len(ids)), sums: make([]nightTotals, len(ids)), roles: make([]map[string]*nightTotals, len(ids)), boss: map[string]bool{}, tankSeen: make([]bool, len(ids))}
+	n := &Night{c: c, kind: kind, runKind: runKind, matched: matched, ids: ids, index: map[string]int{}, out: make([]model.NightScore, len(ids)), sums: make([]nightTotals, len(ids)), roles: make([]map[string]*nightTotals, len(ids)), boss: map[string]bool{}, tankSeen: make([]bool, len(ids)), farm: FarmWipes(fights, c)}
 	for i, id := range ids {
 		n.index[id] = i
 		n.out[i].PlayerID = id
@@ -163,12 +165,12 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 			n.tankSeen[i] = true
 		}
 		out[i].Fights = append(out[i].Fights, fs)
-		sums[i].include(f, fs, coverage, c)
+		sums[i].include(f, fs, coverage, n.farm[f.ID], c)
 		roles := n.roles[i]
 		if roles[fs.Role] == nil {
 			roles[fs.Role] = &nightTotals{}
 		}
-		roles[fs.Role].include(f, fs, coverage, c)
+		roles[fs.Role].include(f, fs, coverage, n.farm[f.ID], c)
 		for _, p := range fs.Parts {
 			if p.Tenths.Present && p.Baseline != "" {
 				out[i].Baseline = p.Baseline

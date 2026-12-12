@@ -43,8 +43,8 @@
     "fight 2"
   ],
   "stream/all": [
-    "manifest ab56b0c2af466019363170c9b24d09cbf6536fd2202c51fc158928bdfe77f50f",
-    "parts 1eab1d861e3c7c0b35ea361cbf0e6fc8798271a8d067156295e7151af83f7a68",
+    "manifest bdd2eb6f48f43a2e8810752dea4e41ec44bdcf2d6f80b1b5a91530188859a131",
+    "parts 7c85de65f1157db72a5490ad5dbf2eba3259c580d296e1ccd88a17dcb179939b",
     "browse.json.gz 1",
     "fight 16",
     "x/auras 16",
@@ -52,8 +52,8 @@
     "x/positions 14"
   ],
   "stream/all-configured": [
-    "manifest 5b151cd68cdbb6bbd121a027423650b66dfc79e7e0467bcf8aa9e898002ced4b",
-    "parts fe8f26e970330c06f55fdfa44f41c83a9e855d64f2ffbfd7df7510aa90621e97",
+    "manifest d2ca18403dccb114878981dcd42972ecac2d284ae5c7bfa8dda7268b4706aebf",
+    "parts b20694849ed3922b6599a4d72828af3a79322136d10f34b440efbe16ca186a8e",
     "browse.json.gz 1",
     "fight 16",
     "x/auras 16",
@@ -61,29 +61,29 @@
     "x/positions 14"
   ],
   "stream/auras": [
-    "manifest 4b11b44ea27904b65a1c44df996fc2766fc3ebc3b23b63c470f17412e63593e0",
-    "parts 8a53e8d61e74fdc8b86e746dfcd62ddad303db4b3880ec785344eca31f09610f",
+    "manifest 5d7d99da0b25bd2740ac77c4d644a5ad140a3e3b65f0ef525cfa9fc21f9ba62d",
+    "parts 842dc9d0c359fc4c6af11e77bba65512e14cdac99ab4a3eb95b87556ad93c180",
     "browse.json.gz 1",
     "fight 16",
     "x/auras 16"
   ],
   "stream/auras-configured": [
-    "manifest 488d6547063ff3f0e374c19bb778bd33a68d255288735c492b9a85e1708b5395",
-    "parts 96ffa4d5e0aa9d49501646825de31264da712f7ca1661f1884e3908080bfcf06",
+    "manifest 190000f8e56e3a34f54dac83beccd00ad9564b0644d2d5ee040264e1ccf890f9",
+    "parts 241883cb46f32bfc9891c657741d3f6c5a09f96f1cbe186dfad7ae3bfd1a4a8f",
     "browse.json.gz 1",
     "fight 16",
     "x/auras 16"
   ],
   "stream/gear": [
-    "manifest cb58d2918dd25cb65021d2025980f108179f31617400bb8849cd2bce94f4235f",
-    "parts 57d29dbf3aad5b7f46bcb8e48864da8cfb57898173e1e8c3707bd200cc4f7389",
+    "manifest 523c155ec1c30129c276f7efe540f236a0f2a3003a33516c9e16c343f195fa1f",
+    "parts 43e27fb0981dd04c720a0c691247b41d9011befad86d4784841c372bc2c0abbc",
     "browse.json.gz 1",
     "fight 16",
     "x/gear 1"
   ],
   "stream/positions": [
-    "manifest c944415c56836e290ec6c15ae7b43fccf731b1c33f6f4e45a040b41bea7a3f0e",
-    "parts dc7db11be3bea6a22696bab49ad492ab21b6e08433be3e8faee9a6d5e738d383",
+    "manifest 10b6ca8d796f10556426b61f69376852752fe865bb2562ce3338bb83cabfbdac",
+    "parts 6781651dda6266ffdd0413b82820d33442b8ce70b2181c39d57ff4e0faaf65d4",
     "browse.json.gz 1",
     "fight 16",
     "x/positions 14"

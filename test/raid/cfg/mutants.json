@@ -2100,5 +2100,33 @@
     "new": "",
     "killed_by": "TestValidateScoring",
     "rule": "E4 threshold is a fraction"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "\t\tfieldCheck{\"night.progress_rule\", n.ProgressRule != \"tonight\" && n.ProgressRule != \"off\"},\n",
+    "new": "",
+    "killed_by": "TestValidateScoring",
+    "rule": "E3 progress_rule is tonight or off"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "\t\tfieldCheck{\"night.farm_wipe_weight\", n.FarmWipeWeight < 0 || n.FarmWipeWeight >= n.KillWeight},\n",
+    "new": "",
+    "killed_by": "TestValidateScoring",
+    "rule": "E3 farm weight below kill weight"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "\t\tfieldCheck{\"night.farm_wipe_cap\", n.FarmWipeCap < 0 || n.FarmWipeCap >= 1},\n",
+    "new": "",
+    "killed_by": "TestValidateScoring",
+    "rule": "E3 farm cap is a fraction below 1"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "\t\tfieldCheck{\"night.min_coverage_pull_ms\", n.MinCoveragePullMs < 0},\n",
+    "new": "",
+    "killed_by": "TestValidateScoring",
+    "rule": "E3 min_coverage_pull_ms is not negative"
   }
 ]

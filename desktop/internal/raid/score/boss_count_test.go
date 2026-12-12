@@ -19,6 +19,7 @@ import (
 func TestZeroWeightCorelessBossWipeKeepsScore(t *testing.T) {
 	stock, zero := config(t), config(t)
 	zero.Scoring.Night.WipeWeight = 0
+	zero.Scoring.Night.ProgressRule = "off" // E3: the flat wipe weight applies only under "off"
 	measured := fixture("dps", "dps")
 	p := measured.Players[0]
 	pull := measured

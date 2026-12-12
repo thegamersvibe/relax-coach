@@ -912,7 +912,7 @@
   },
   {
     "file": "desktop/internal/raid/score/night_parts.go",
-    "old": "w := fightWeight(f, fs, c)",
+    "old": "w := fightWeight(f, fs, farm[f.ID], c)",
     "new": "w := integer(1)",
     "killed_by": "TestNightRolePartsGroups"
   },
@@ -1351,13 +1351,6 @@
   },
   {
     "file": "desktop/internal/raid/score/night.go",
-    "old": "\t} else {\n\t\tcov.add(w, integer(0), fs)\n\t\tif f.Boss {",
-    "new": "\t} else {\n\t\tcov.add(w, integer(0), fs)\n\t\tif fs.Tenths.Present {\n\t\t\tcovered := mul(w, coverage)\n\t\t\tg.scored.Add(&g.scored, covered)\n\t\t\tg.points.Add(&g.points, mul(covered, div(integer(fs.Tenths.V), integer(10))))\n\t\t}\n\t\tif f.Boss {",
-    "killed_by": "TestCorelessFightAddsNoPoints",
-    "rule": "core-less fight adds no points (weight dropped, points leaked)"
-  },
-  {
-    "file": "desktop/internal/raid/score/night.go",
     "old": "n.measured[p.Name] = true",
     "new": "n.measured[p.Name] = p.Name != \"output\"",
     "killed_by": "TestCoreMissingInOneFightOnlyDropsThatFight",
@@ -1421,8 +1414,8 @@
   },
   {
     "file": "desktop/internal/raid/score/night.go",
-    "old": "return n.score(&n.allBoss, &n.allTrash, &n.allBoss, &n.allTrash, false, c)",
-    "new": "return n.score(&n.allBoss, &n.trash, &n.allBoss, &n.allTrash, false, c)",
+    "old": "return m.score(&m.allBoss, &m.allTrash, &m.allBoss, &m.allTrash, false, c)",
+    "new": "return m.score(&m.allBoss, &m.trash, &m.allBoss, &m.allTrash, false, c)",
     "killed_by": "TestAllCoreMissingNightFallsBack",
     "rule": "coreless night totals include trash fights"
   },
@@ -1470,7 +1463,7 @@
   },
   {
     "file": "desktop/internal/raid/score/night_parts.go",
-    "old": "role.include(byID[fs.FightID], fs, integer(0), c)",
+    "old": "role.include(byID[fs.FightID], fs, integer(0), farm[fs.FightID], c)",
     "new": "_ = byID",
     "killed_by": "TestNightTableUsesScoredFights",
     "rule": "night table judges the core over the role fights"
@@ -1481,13 +1474,6 @@
     "new": "out.ExcludedParts = slices.DeleteFunc(out.ExcludedParts, func(name string) bool { return false && out.Parts[name] != nil })",
     "killed_by": "TestNightTableExclusionKeepsMeasuredValue",
     "rule": "an exclusion in one fight never hides a measured value"
-  },
-  {
-    "file": "desktop/internal/raid/score/night.go",
-    "old": "\t} else {\n\t\tcov.add(w, integer(0), fs)\n\t\tif f.Boss {",
-    "new": "\t} else {\n\t\tcov.add(w, integer(0), fs)\n\t\tg.add(w, integer(0), fs)\n\t\tif f.Boss {",
-    "killed_by": "TestThinCoreNightKeepsMeasuredPartsScore",
-    "rule": "the score drops a core-less fight's weight, so a thin-core night keeps its score"
   },
   {
     "file": "desktop/internal/raid/score/night.go",
@@ -1547,45 +1533,24 @@
   },
   {
     "file": "desktop/internal/raid/score/night.go",
-    "old": "return n.score(&n.allBoss, &n.allTrash, &n.allBoss, &n.allTrash, false, c)",
-    "new": "return n.score(&n.allBoss, &n.allTrash, &n.allBoss, &n.covTrash, false, c)",
+    "old": "return m.score(&m.allBoss, &m.allTrash, &m.allBoss, &m.allTrash, false, c)",
+    "new": "return m.score(&m.allBoss, &m.allTrash, &m.allBoss, &m.covTrash, false, c)",
     "killed_by": "TestAllCoreMissingNightFallsBack",
     "rule": "coreless night coverage keeps every fight's coverage"
   },
   {
     "file": "desktop/internal/raid/score/night.go",
-    "old": "return n.score(&n.boss, &n.trash, &n.covBoss, &n.covTrash, n.bossesDropped(), c)",
-    "new": "return n.score(&n.boss, &n.trash, &n.boss, &n.trash, n.bossesDropped(), c)",
+    "old": "return m.score(&m.boss, &m.trash, &m.covBoss, &m.covTrash, dropped, c)",
+    "new": "return m.score(&m.boss, &m.trash, &m.boss, &m.trash, dropped, c)",
     "killed_by": "TestCorelessFightAddsNoPoints",
     "rule": "coverage keeps a core-less fight's weight"
   },
   {
     "file": "desktop/internal/raid/score/night.go",
-    "old": "return n.score(&n.boss, &n.trash, &n.covBoss, &n.covTrash, n.bossesDropped(), c)",
-    "new": "return n.score(&n.allBoss, &n.allTrash, &n.covBoss, &n.covTrash, n.bossesDropped(), c)",
+    "old": "return m.score(&m.boss, &m.trash, &m.covBoss, &m.covTrash, dropped, c)",
+    "new": "return m.score(&m.allBoss, &m.allTrash, &m.covBoss, &m.covTrash, dropped, c)",
     "killed_by": "TestCorelessFightAddsNoPoints",
     "rule": "the score reads the core-measured fights only"
-  },
-  {
-    "file": "desktop/internal/raid/score/night.go",
-    "old": "\t} else {\n\t\tcov.add(w, integer(0), fs)\n\t\tif f.Boss {",
-    "new": "\t} else {\n\t\tcov.add(w, coverage, fs)\n\t\tif f.Boss {",
-    "killed_by": "TestThinCoreNightKeepsMeasuredPartsScore",
-    "rule": "a core-less fight adds zero coverage"
-  },
-  {
-    "file": "desktop/internal/raid/score/night.go",
-    "old": "\t} else {\n\t\tcov.add(w, integer(0), fs)\n\t\tif f.Boss {",
-    "new": "\t} else {\n\t\tif f.Boss {",
-    "killed_by": "TestCoreGuardIsJudgedOverTheNight",
-    "rule": "a core-less fight keeps its weight in the coverage"
-  },
-  {
-    "file": "desktop/internal/raid/score/night.go",
-    "old": "\t\tg.add(w, coverage, fs)\n\t\tcov.add(w, coverage, fs)\n",
-    "new": "\t\tg.add(w, coverage, fs)\n",
-    "killed_by": "TestExactNightCoverageBeforeFloor",
-    "rule": "core-measured and partial fights count in the coverage"
   },
   {
     "file": "desktop/internal/raid/score/night.go",
@@ -1617,24 +1582,10 @@
   },
   {
     "file": "desktop/internal/raid/score/night.go",
-    "old": "\t\tcov.add(w, integer(0), fs)\n\t\tif f.Boss {\n\t\t\tn.droppedBoss++",
-    "new": "\t\tcov.add(w, integer(0), fs)\n\t\tif f.Boss && w.Sign() > 0 {\n\t\t\tn.droppedBoss++",
-    "killed_by": "TestZeroWeightCorelessBossWipeKeepsScore",
-    "rule": "a dropped zero-weight boss wipe is still counted"
-  },
-  {
-    "file": "desktop/internal/raid/score/night.go",
     "old": "\t\t\tn.droppedBoss++",
     "new": "",
     "killed_by": "TestThinCoreNightKeepsMeasuredPartsScore",
     "rule": "dropped boss fights are counted"
-  },
-  {
-    "file": "desktop/internal/raid/score/night.go",
-    "old": "\t\tcov.add(w, integer(0), fs)\n\t\tif f.Boss {\n\t\t\tn.droppedBoss++",
-    "new": "\t\tcov.add(w, integer(0), fs)\n\t\t{\n\t\t\tn.droppedBoss++",
-    "killed_by": "TestZeroWeightCorelessBossWipeKeepsScore",
-    "rule": "a dropped trash pull is not a boss fight"
   },
   {
     "file": "desktop/internal/raid/score/night.go",
@@ -1645,8 +1596,8 @@
   },
   {
     "file": "desktop/internal/raid/score/night.go",
-    "old": "return n.score(&n.allBoss, &n.allTrash, &n.allBoss, &n.allTrash, false, c)",
-    "new": "return n.score(&n.allBoss, &n.allTrash, &n.allBoss, &n.allTrash, n.bossesDropped(), c)",
+    "old": "return m.score(&m.allBoss, &m.allTrash, &m.allBoss, &m.allTrash, false, c)",
+    "new": "return m.score(&m.allBoss, &m.allTrash, &m.allBoss, &m.allTrash, dropped, c)",
     "killed_by": "TestAllCoreMissingNightFallsBack",
     "rule": "the all-core-missing fallback keeps the boss share"
   },
@@ -2420,5 +2371,145 @@
     "new": "\treturn true\n}\n",
     "killed_by": "TestPassiveSourcePresenceIsNotEngagement",
     "rule": "E4 aura changes and resource ticks are not active actions"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\t\t\tcase farm:\n",
+    "new": "\t\t\tcase false:\n",
+    "killed_by": "TestE3FarmWipeWeighsAQuarter",
+    "rule": "E3 farm wipes weigh farm_wipe_weight"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "case c.Scoring.Night.ProgressRule != \"tonight\":",
+    "new": "case true:",
+    "killed_by": "TestE3ProgressWipeWeighsAKill",
+    "rule": "E3 progress wipes weigh a kill"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "if f.Cmp(limit) <= 0 {",
+    "new": "if true {",
+    "killed_by": "TestE3FarmWipesAreCappedTogether",
+    "rule": "E3 farm wipes are capped together"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "f.Sign() == 0 || o.Sign() == 0",
+    "new": "f.Sign() == 0",
+    "killed_by": "TestE3OnlyFarmWipesAreNotCappedToZero",
+    "rule": "E3 nothing to cap against"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "ok && s < f.StartMs",
+    "new": "ok || s < f.StartMs",
+    "killed_by": "TestE3FarmWipesListsOnlyWipesAfterAKill",
+    "rule": "E3 farm only after an earlier kill"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "k := key{f.EncounterID, f.DifficultyID}",
+    "new": "k := key{f.EncounterID, 0}",
+    "killed_by": "TestE3ProgressIsPerDifficulty",
+    "rule": "E3 progress is per difficulty"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "ProgressRule != \"tonight\" {\n\t\treturn out",
+    "new": "ProgressRule == \"\" {\n\t\treturn out",
+    "killed_by": "TestE3FarmWipesListsOnlyWipesAfterAKill",
+    "rule": "E3 off lists no farm wipes"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "m := n.withFarm(c)",
+    "new": "m := *n",
+    "killed_by": "TestE3FarmWipeWeighsAQuarter",
+    "rule": "E3 farm wipes reach the score"
+  },
+  {
+    "file": "desktop/internal/raid/score/night_parts.go",
+    "old": "w = mul(w, scale)",
+    "new": "_ = scale",
+    "killed_by": "TestE3NightPartsFollowTheCap",
+    "rule": "E3 night table follows the cap"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\t} else {\n\t\tcov.add(cw, integer(0), fs)\n\t\tif f.Boss {",
+    "new": "\t} else {\n\t\tcov.add(cw, integer(0), fs)\n\t\tif fs.Tenths.Present {\n\t\t\tcovered := mul(w, coverage)\n\t\t\tg.scored.Add(&g.scored, covered)\n\t\t\tg.points.Add(&g.points, mul(covered, div(integer(fs.Tenths.V), integer(10))))\n\t\t}\n\t\tif f.Boss {",
+    "killed_by": "TestCorelessFightAddsNoPoints",
+    "rule": "core-less fight adds no points (weight dropped, points leaked)"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\t} else {\n\t\tcov.add(cw, integer(0), fs)\n\t\tif f.Boss {",
+    "new": "\t} else {\n\t\tcov.add(cw, integer(0), fs)\n\t\tg.add(w, integer(0), fs)\n\t\tif f.Boss {",
+    "killed_by": "TestThinCoreNightKeepsMeasuredPartsScore",
+    "rule": "the score drops a core-less fight's weight, so a thin-core night keeps its score"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\t} else {\n\t\tcov.add(cw, integer(0), fs)\n\t\tif f.Boss {",
+    "new": "\t} else {\n\t\tcov.add(cw, coverage, fs)\n\t\tif f.Boss {",
+    "killed_by": "TestThinCoreNightKeepsMeasuredPartsScore",
+    "rule": "a core-less fight adds zero coverage"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\t} else {\n\t\tcov.add(cw, integer(0), fs)\n\t\tif f.Boss {",
+    "new": "\t} else {\n\t\tif f.Boss {",
+    "killed_by": "TestCoreGuardIsJudgedOverTheNight",
+    "rule": "a core-less fight keeps its weight in the coverage"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\t\tg.add(w, coverage, fs)\n\t\tcov.add(cw, coverage, fs)\n",
+    "new": "\t\tg.add(w, coverage, fs)\n",
+    "killed_by": "TestExactNightCoverageBeforeFloor",
+    "rule": "core-measured and partial fights count in the coverage"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\t\tcov.add(cw, integer(0), fs)\n\t\tif f.Boss {\n\t\t\tn.droppedBoss++",
+    "new": "\t\tcov.add(cw, integer(0), fs)\n\t\tif f.Boss && w.Sign() > 0 {\n\t\t\tn.droppedBoss++",
+    "killed_by": "TestZeroWeightCorelessBossWipeKeepsScore",
+    "rule": "a dropped zero-weight boss wipe is still counted"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\t\tcov.add(cw, integer(0), fs)\n\t\tif f.Boss {\n\t\t\tn.droppedBoss++",
+    "new": "\t\tcov.add(cw, integer(0), fs)\n\t\t{\n\t\t\tn.droppedBoss++",
+    "killed_by": "TestZeroWeightCorelessBossWipeKeepsScore",
+    "rule": "a dropped trash pull is not a boss fight"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\t\tcw = integer(0)\n",
+    "new": "",
+    "killed_by": "TestE3ShortPullCarriesNoCoverageWeight",
+    "rule": "E3 a pull under min_coverage_pull_ms carries no coverage weight"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "d.V < c.Scoring.Night.MinCoveragePullMs {",
+    "new": "d.V <= c.Scoring.Night.MinCoveragePullMs {",
+    "killed_by": "TestE3ShortPullCarriesNoCoverageWeight",
+    "rule": "E3 a pull of exactly min_coverage_pull_ms counts"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\t\tcov.add(cw, coverage, fs)\n",
+    "new": "\t\tcov.add(w, coverage, fs)\n",
+    "killed_by": "TestE3ShortPullCarriesNoCoverageWeight",
+    "rule": "E3 coverage reads the coverage weight"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\t\tg.add(w, coverage, fs)\n",
+    "new": "\t\tg.add(cw, coverage, fs)\n",
+    "killed_by": "TestE3ShortPullKeepsScoreWeight",
+    "rule": "E3 a short pull keeps its score weight"
   }
 ]

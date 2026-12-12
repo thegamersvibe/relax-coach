@@ -42,13 +42,19 @@ func NightRoleParts(fights []model.Fight, night model.NightScore, c cfg.Config) 
 	}
 	// The table reads the same fights as the score: a fight lacking a core
 	// part is left out unless no fight of the role measured that part.
+	farm := FarmWipes(fights, c)
 	var role nightTotals
 	for _, fs := range night.Fights {
 		if fs.Role == out.Role {
-			role.include(byID[fs.FightID], fs, integer(0), c)
+			role.include(byID[fs.FightID], fs, integer(0), farm[fs.FightID], c)
 		}
 	}
 	coreless := role.rankReason(out.Role, c) != ""
+	// Farm wipes scale by the same cap factor as the score's fights.
+	scale := farmScale(&role.boss.weight, &role.farm.weight, c)
+	if coreless {
+		scale = farmScale(&role.allBoss.weight, &role.allFarm.weight, c)
+	}
 	sums := map[string]*nightTotals{}
 	for _, fs := range night.Fights {
 		if fs.Role != out.Role {
@@ -59,7 +65,10 @@ func NightRoleParts(fights []model.Fight, night model.NightScore, c cfg.Config) 
 			continue
 		}
 		f := byID[fs.FightID]
-		w := fightWeight(f, fs, c)
+		w := fightWeight(f, fs, farm[f.ID], c)
+		if farm[f.ID] {
+			w = mul(w, scale)
+		}
 		for _, p := range fs.Parts {
 			if !p.Tenths.Present {
 				continue
