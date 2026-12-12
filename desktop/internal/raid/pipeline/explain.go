@@ -384,7 +384,12 @@ func ExplainPlayer(in ExplainInput) (why []string, next []string) {
 }
 
 func wipesLine(in ExplainInput) string {
-	var bosses, wipes int64
+	all := make([]model.Fight, 0, len(in.Fights))
+	for _, f := range in.Fights {
+		all = append(all, f)
+	}
+	farm := score.FarmWipes(all, in.Config)
+	var bosses, wipes, farmed int64
 	for _, fs := range in.Night.Fights {
 		f := in.Fights[fs.FightID]
 		if fs.Role != in.Summary.Role || !fs.Tenths.Present || !f.Boss {
@@ -393,13 +398,27 @@ func wipesLine(in ExplainInput) string {
 		bosses++
 		if f.Success == model.Some(0) {
 			wipes++
+			if farm[f.ID] {
+				farmed++
+			}
 		}
 	}
 	line := fmt.Sprintf("Wipes: %d of %d counted boss fights were wipes", wipes, bosses)
-	if wipes > 0 {
-		line += " (each weighs " + strconv.FormatFloat(in.Config.Scoring.Night.WipeWeight, 'f', -1, 64) + " of a kill)"
+	if wipes == 0 {
+		return line
 	}
-	return line
+	n := in.Config.Scoring.Night
+	if n.ProgressRule != "tonight" {
+		return line + " (each weighs " + strconv.FormatFloat(n.WipeWeight, 'f', -1, 64) + " of a kill)"
+	}
+	var kinds []string
+	if progress := wipes - farmed; progress > 0 {
+		kinds = append(kinds, fmt.Sprintf("%d progress (each weighs as a kill)", progress))
+	}
+	if farmed > 0 {
+		kinds = append(kinds, fmt.Sprintf("%d farm after a kill tonight (each %s of a kill, together at most %s%% of the boss weight)", farmed, strconv.FormatFloat(n.FarmWipeWeight, 'f', -1, 64), strconv.FormatFloat(n.FarmWipeCap*100, 'f', -1, 64)))
+	}
+	return line + ": " + strings.Join(kinds, ", ")
 }
 
 // drive returns the part's driver text and its concrete fix, from evidence.
