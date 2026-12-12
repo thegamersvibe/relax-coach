@@ -4,11 +4,13 @@ import (
 	"testing"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
 )
 
 // Scoring 1.8.0 (E3 ruling): a boss pull shorter than
 // scoring.night.min_coverage_pull_ms carries no coverage weight, so a
-// 1.21 s progress wipe the player was not measured in cannot unrank him.
+// 1.21 s progress wipe the player was not measured in cannot unrank him
+// beside a counted boss pull (only short boss pulls: unranked, see below).
 // A pull of exactly min_coverage_pull_ms counts; 0 switches the rule off.
 
 // e3Short is a progress wipe of ms milliseconds whose events all fall
@@ -89,5 +91,39 @@ func TestE3ShortPullKeepsScoreWeight(t *testing.T) {
 	off := e3Night(t, c, k, w)
 	if on.Tenths != off.Tenths {
 		t.Fatalf("score moved %v -> %v", off.Tenths, on.Tenths)
+	}
+}
+
+// A player whose only boss pulls are all shorter than min_coverage_pull_ms
+// has no boss coverage weight left, so his night has no boss data to rank
+// on: he stays unranked (SF1 ruling: behaviour kept). A boss pull of
+// exactly min_coverage_pull_ms counts and ranks him.
+func TestE3OnlyShortBossPullsStayUnranked(t *testing.T) {
+	c := config(t)
+	for _, row := range []struct {
+		ms     int64
+		ranked bool
+	}{{c.Scoring.Night.MinCoveragePullMs - 1, false}, {c.Scoring.Night.MinCoveragePullMs, true}} {
+		f := at(fixture("dps", "dps", "dps", "dps", "dps"), 0, "s", 1)
+		f.DurationMs = model.Some(row.ms)
+		f.EndMs = f.StartMs + row.ms
+		for i := range f.Events {
+			f.Events[i].TimeMs = f.StartMs + row.ms/2
+		}
+		n := score.NewNight(model.RunRaid, []model.Fight{f}, nil, c)
+		n.Fight(f, nil)
+		ns := n.Result()[0]
+		if ns.Rank.Present != row.ranked {
+			t.Fatalf("all boss pulls %d ms: ranked %v, want %v (reason %q)", row.ms, ns.Rank.Present, row.ranked, ns.UnrankedReason)
+		}
+		if !row.ranked && ns.UnrankedReason != model.ReasonLowCoverage {
+			t.Fatalf("all boss pulls %d ms: reason %q", row.ms, ns.UnrankedReason)
+		}
+		if row.ranked && ns.UnrankedReason != "" {
+			t.Fatalf("all boss pulls %d ms: ranked with reason %q", row.ms, ns.UnrankedReason)
+		}
+	}
+	if c.Scoring.Night.MinCoveragePullMs-1 != 9999 {
+		t.Fatalf("rows assume the shipped 10000 ms, got %d", c.Scoring.Night.MinCoveragePullMs)
 	}
 }
