@@ -55,4 +55,5 @@ func scoreRemovedLogGrows(t *testing.T, hook *func(string)) {
 	if m.Status().Pending != 0 || raidUploadOnlyCalls(f, "/api/raid-logs/upload") != 0 {
 		t.Fatal("a log that grew after the check was queued or sent")
 	}
+	raidNoSavedNights(t)
 }

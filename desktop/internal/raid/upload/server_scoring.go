@@ -372,8 +372,13 @@ func (r RemovedLogSource) Check(f *os.File) error {
 	if !strings.EqualFold(hex.EncodeToString(h.Sum(nil)), r.SHA256) {
 		return changed
 	}
+	removedLogHashed(r.Path)
 	return nil
 }
+
+// removedLogHashed runs after Check hashed the file; tests use it to append
+// to the file while it is checked.
+var removedLogHashed = func(string) {}
 
 // removedLocked is the removed job's log while its removal notice is shown.
 func (m *Manager) removedLocked() string {
