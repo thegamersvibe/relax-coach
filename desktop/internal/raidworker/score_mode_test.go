@@ -32,6 +32,9 @@ type fakeScore struct {
 	// (restartDelete, the amended contract, when empty); see
 	// restart_modes_test.go.
 	restartMode string
+	// sourceHashes is the night's source_hashes: the logs it already covers,
+	// which score/publish refuses to see reported dropped.
+	sourceHashes []string
 	// stored is score/night's stored night file; nil answers {"night":null}.
 	stored     []byte
 	storedFrom string // "app" or "server"
