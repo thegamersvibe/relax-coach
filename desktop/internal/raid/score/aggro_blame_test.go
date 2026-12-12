@@ -114,3 +114,54 @@ func TestAggroTankDeathGrace(t *testing.T) {
 		})
 	}
 }
+
+// The tank-death grace is kept per boss unit. Two boss units: P3 tanks
+// boss1, P6 tanks boss2; P3 dies at 5000 and boss1 turns to P1 at 6000.
+// Boss2 still swinging at P6 does not end boss1's grace; boss1 itself
+// swinging at P6 does.
+func TestAggroTankDeathGracePerBossUnit(t *testing.T) {
+	b1 := fbBoss(fbGharalis)
+	b2 := model.Actor{ID: "Creature-0-0-0-0-254472-00000001", Name: "Synthetic boss 2", Flags: 0xa48}
+	for _, tc := range []struct {
+		name string
+		at   model.Event
+		want int64
+	}{
+		{"boss2 keeps hitting the off-tank", fbSwing(5500, b2, fbP(6)), 0},
+		{"control: boss1 swings the off-tank", fbSwing(5500, b1, fbP(6)), 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := fbFight(fbGharalis, fbSwing(1000, b1, fbP(3)), fbSwing(1500, b2, fbP(6)), fbDied(5000, fbP(3)), tc.at, fbSwing(6000, b1, fbP(1)))
+			f.BossUnits = append(f.BossUnits, b2.ID)
+			f.Roles[fbP(6).ID] = "tank"
+			fbWant(t, fbCounts(t, f, 1, true), "aggro_episodes", tc.want)
+		})
+	}
+}
+
+// When a death verdict says the tank lost the boss, the boss's swings on
+// every non-tank in that verdict's window are free, the survivors' too: the
+// boss turns from P3 to P2 (who dies, tank lost the boss) and swings P1 (who
+// survives) on the way. Without the verdict (P2 lives) P1 is charged.
+func TestAggroLostBossFreesSurvivors(t *testing.T) {
+	boss := fbBoss(fbGharalis)
+	build := func(dies bool) model.Fight {
+		ev := []model.Event{fbHit(500, fbP(3), boss, 0, 500), fbHit(600, fbP(1), boss, 0, 500), fbHit(600, fbP(2), boss, 0, 500), fbSwing(1000, boss, fbP(3)),
+			fbSwing(9000, boss, fbP(2)), fbSwing(9600, boss, fbP(1)), fbSwing(10000, boss, fbP(2)), fbSwing(10500, boss, fbP(2))}
+		if dies {
+			ev = append(ev, fbDied(10600, fbP(2)))
+		}
+		return fbFight(fbGharalis, ev...)
+	}
+	f := build(true)
+	ds, _, _, err := death.Review(f, f.EndMs+60000, config(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ds) != 1 || ds[0].Player.ID != fbP(2).ID || ds[0].Cause != model.CauseLostBoss {
+		t.Fatalf("fixture must be P2's tank-lost-boss death: %+v", ds)
+	}
+	fbWant(t, fbCounts(t, f, 1, true), "aggro_episodes", 0)
+	fbWant(t, fbCounts(t, f, 2, true), "aggro_episodes", 0)
+	fbWant(t, fbCounts(t, build(false), 1, true), "aggro_episodes", 1)
+}
