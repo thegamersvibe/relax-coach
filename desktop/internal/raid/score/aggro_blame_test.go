@@ -67,3 +67,44 @@ func TestAggroNotChargedWhenTankLostBoss(t *testing.T) {
 	fbWant(t, fbCounts(t, f, 1, true), "aggro_episodes", 0)
 	fbWant(t, fbCounts(t, build(false), 1, true), "aggro_episodes", 1)
 }
+
+// After any tank's death a non-tank's boss swings are not charged until
+// another tank takes a boss swing (landed or missed: he has the target) or
+// death.aggro_tank_death_grace_ms passes (inclusive). P3 (main tank) dies at
+// 5000; P6 is the off-tank.
+func TestAggroTankDeathGrace(t *testing.T) {
+	boss := fbBoss(fbGharalis)
+	if g := config(t).Scoring.Death.AggroTankDeathGraceMs; g != 5000 {
+		t.Fatalf("rows assume a 5000 ms grace, rules say %d", g)
+	}
+	missed := func(at int64, dst model.Actor) model.Event {
+		return fbEvent(at, model.Missed, boss, dst, 0)
+	}
+	every := func(from, to, step int64) []model.Event {
+		var ev []model.Event
+		for at := from; at <= to; at += step {
+			ev = append(ev, fbSwing(at, boss, fbP(1)))
+		}
+		return ev
+	}
+	for _, tc := range []struct {
+		name string
+		ev   []model.Event
+		want int64
+	}{
+		{"off-tank taunts 2 s later", []model.Event{fbSwing(5500, boss, fbP(1)), fbSwing(7500, boss, fbP(6))}, 0},
+		{"no taunt for 7 s: charged after the grace", every(6000, 12000, 1000), 1},
+		{"swing at exactly the grace ms", []model.Event{fbSwing(10000, boss, fbP(1))}, 0},
+		{"swing 1 ms after the grace", []model.Event{fbSwing(10001, boss, fbP(1))}, 1},
+		{"off-tank regains: grace ends", []model.Event{fbSwing(5500, boss, fbP(1)), fbSwing(6000, boss, fbP(6)), fbSwing(7000, boss, fbP(1))}, 1},
+		{"a missed swing on the off-tank regains too", []model.Event{fbSwing(5500, boss, fbP(1)), missed(6000, fbP(6)), fbSwing(7000, boss, fbP(1))}, 1},
+		{"a swing on the dead tank does not regain", []model.Event{fbSwing(6000, boss, fbP(3)), fbSwing(7000, boss, fbP(1))}, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ev := append([]model.Event{fbSwing(1000, boss, fbP(3)), fbSwing(1500, boss, fbP(6)), fbDied(5000, fbP(3))}, tc.ev...)
+			f := fbFight(fbGharalis, ev...)
+			f.Roles[fbP(6).ID] = "tank"
+			fbWant(t, fbCounts(t, f, 1, true), "aggro_episodes", tc.want)
+		})
+	}
+}
