@@ -56,8 +56,9 @@ func raidUploadOnlyCall(b *nativeBridge, path string) (nativeUploadStatus, error
 	return s, nil
 }
 
-// This release ships with server scoring off: no upload-only action, nothing
-// starts, and a scored upload ends on today's line, never the upload-only one.
+// The default build (no serverscoringlive tag; 1.9.8 releases use the tag) has
+// server scoring off: no upload-only action, nothing starts, and a scored
+// upload ends on today's line, never the upload-only one.
 func TestUploadOnlyOffKeepsTodaysUpload(t *testing.T) {
 	if upload.ServerScoringLive {
 		t.Skip("flag-on build (-tags serverscoringlive)")

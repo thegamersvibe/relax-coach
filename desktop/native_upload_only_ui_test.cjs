@@ -80,7 +80,7 @@ test('the Upload log action follows the link and upload switch like the queue ac
  }
 });
 
-// A release that reopens a queue with an upload-only job drops it (Go writes
+// A build with the switch off that reopens a queue with an upload-only job drops it (Go writes
 // that recovered status). Settings shows the notice whether or not the
 // account has a Raids view; each place shows it once.
 const removed='An upload-only job from a newer version was removed; process the log on this PC. The local combat log is kept.';
