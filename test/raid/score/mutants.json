@@ -2206,31 +2206,31 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "if call.Present && e.TimeMs > call.V || tankLost(e.TimeMs) ||",
-    "new": "if call.Present && false || tankLost(e.TimeMs) ||",
+    "old": "if call.Present && e.TimeMs > call.V || tankLost(e.Src.ID, e.TimeMs) ||",
+    "new": "if call.Present && false || tankLost(e.Src.ID, e.TimeMs) ||",
     "killed_by": "TestAggroNotChargedAfterWipeCall",
     "rule": "aggro: nothing charged after the wipe call"
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "call.Present && e.TimeMs > call.V || tankLost(e.TimeMs)",
-    "new": "call.Present && e.TimeMs >= call.V || tankLost(e.TimeMs)",
+    "old": "call.Present && e.TimeMs > call.V || tankLost(e.Src.ID, e.TimeMs)",
+    "new": "call.Present && e.TimeMs >= call.V || tankLost(e.Src.ID, e.TimeMs)",
     "killed_by": "TestAggroNotChargedAfterWipeCall",
     "rule": "aggro: a swing at the call's own ms is before the call (death parity)"
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "|| tankLost(e.TimeMs) ||",
-    "new": "|| tankLost(e.TimeMs) && false ||",
+    "old": "|| tankLost(e.Src.ID, e.TimeMs) ||",
+    "new": "|| tankLost(e.Src.ID, e.TimeMs) && false ||",
     "killed_by": "TestAggroNotChargedWhenTankLostBoss",
     "rule": "aggro: no charge in a tank-lost-boss death"
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "d.Player.ID == v.actor.ID && d.Cause == model.CauseLostBoss",
-    "new": "d.Player.ID == v.actor.ID",
-    "killed_by": "TestAggroNotChargedWhenTankLostBoss",
-    "rule": "aggro: only the lost-boss verdict frees the run, not any own death"
+    "old": "d.FightID == f.ID && d.Cause == model.CauseLostBoss",
+    "new": "d.FightID == f.ID && d.Player.ID == v.actor.ID && d.Cause == model.CauseLostBoss",
+    "killed_by": "TestAggroLostBossFreesSurvivors",
+    "rule": "aggro: a lost-boss verdict frees the survivors' swings too"
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
@@ -2241,28 +2241,28 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "grace = model.Some(e.TimeMs)",
-    "new": "_ = e",
+    "old": "\t\t\t\t\tgrace[unit] = e.TimeMs",
+    "new": "\t\t\t\t\t_ = unit",
     "killed_by": "TestAggroTankDeathGrace",
     "rule": "aggro: a tank death starts the grace"
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "|| grace.Present && e.TimeMs-grace.V <= c.Scoring.Death.AggroTankDeathGraceMs {",
-    "new": "|| grace.Present && false {",
+    "old": "|| inGrace && e.TimeMs-opened <= c.Scoring.Death.AggroTankDeathGraceMs {",
+    "new": "|| inGrace && opened < 0 {",
     "killed_by": "TestAggroTankDeathGrace",
     "rule": "aggro: no charge within the tank-death grace"
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "e.TimeMs-grace.V <= c.Scoring.Death.AggroTankDeathGraceMs",
-    "new": "e.TimeMs-grace.V < c.Scoring.Death.AggroTankDeathGraceMs",
+    "old": "e.TimeMs-opened <= c.Scoring.Death.AggroTankDeathGraceMs",
+    "new": "e.TimeMs-opened < c.Scoring.Death.AggroTankDeathGraceMs",
     "killed_by": "TestAggroTankDeathGrace",
     "rule": "aggro: a swing at exactly the grace ms is free"
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "grace = model.Opt{} // another tank has the boss",
+    "old": "delete(grace, e.Src.ID) // another tank has this boss unit",
     "new": "_ = grace",
     "killed_by": "TestAggroTankDeathGrace",
     "rule": "aggro: another tank taking a boss swing ends the grace"
@@ -2280,5 +2280,26 @@
     "new": "",
     "killed_by": "TestAggroTankDeathGrace",
     "rule": "aggro: a missed swing on another tank ends the grace"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "delete(grace, e.Src.ID) // another tank has this boss unit",
+    "new": "clear(grace) // another tank has this boss unit",
+    "killed_by": "TestAggroTankDeathGracePerBossUnit",
+    "rule": "aggro: the tank-death grace ends per boss unit"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if e.IsDeath() && verdict[e.Dst.ID][e.TimeMs] && killer[e.Dst.ID] != \"\" {",
+    "new": "if false {",
+    "killed_by": "TestAggroLostBossFreesSurvivors",
+    "rule": "aggro: a lost-boss death marks its boss unit's window"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "d.FightID == f.ID && d.Cause == model.CauseLostBoss",
+    "new": "d.FightID == f.ID",
+    "killed_by": "TestAggroNotChargedWhenTankLostBoss",
+    "rule": "aggro: only the lost-boss verdict frees the run, not any death"
   }
 ]
