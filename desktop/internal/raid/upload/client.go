@@ -175,6 +175,7 @@ type Client struct {
 	backoff           time.Duration
 	appVersion        string
 	siteSchemaVersion int
+	linkGen           uint64 // bumped by saveToken: each device link is a new generation
 }
 
 func NewClient(base, dir string) (*Client, error) {
@@ -236,11 +237,16 @@ func (c *Client) saveToken(token string) error {
 		return errors.New("could not save private site link")
 	}
 	c.token = token
+	c.linkGen++
 	c.linkNotice = ""
 	c.nightDenied = nil
 	_ = os.Remove(filepath.Join(c.dir, "night-permission.json"))
 	return nil
 }
+
+// linkGeneration names the current device link: the manager ties each /me
+// answer to it, and an upload-only send to the link whose answer allowed it.
+func (c *Client) linkGeneration() uint64 { c.mu.RLock(); defer c.mu.RUnlock(); return c.linkGen }
 func privateWrite(dir, name string, data []byte) error {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err

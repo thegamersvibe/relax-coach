@@ -63,13 +63,14 @@ const (
 	MeRefreshInterval = 30 * time.Second
 )
 
-// askMeLocked numbers a /me request; applyMeLocked reports whether its answer
-// is the newest so far (and records it, with the answer or its failure), so
-// answers apply in request order.
-func (m *Manager) askMeLocked() uint64 {
+// askMeLocked numbers a /me request and names the device link it asks for
+// (an answer is applied only while that link is current); applyMeLocked
+// reports whether its answer is the newest so far (and records it, with the
+// answer or its failure), so answers apply in request order.
+func (m *Manager) askMeLocked() (uint64, uint64) {
 	m.meAsked++
 	m.lastMe = m.now()
-	return m.meAsked
+	return m.meAsked, m.linkLocked()
 }
 
 func (m *Manager) applyMeLocked(seq uint64, identity Identity, err error) bool {
@@ -79,6 +80,31 @@ func (m *Manager) applyMeLocked(seq uint64, identity Identity, err error) bool {
 	m.meApplied = seq
 	m.meIdentity, m.meErr = identity, err
 	return true
+}
+
+// errLinkChanged: a /me answer or an upload-only send belongs to a device
+// link that is no longer the current one.
+var errLinkChanged = errors.New("The site link changed. Try again with the new link.")
+
+// linkLocked is the transport's device link generation (a Client's, which
+// saveToken bumps; 0 for a transport without one). When the link changed
+// since the applied /me, that answer (the role, the site's switch, the
+// fallback) is the old link's: it is forgotten, so it decides no upload-only
+// send, and the next pass asks /me again.
+func (m *Manager) linkLocked() uint64 {
+	var gen uint64
+	if l, ok := m.transport.(interface{ linkGeneration() uint64 }); ok {
+		gen = l.linkGeneration()
+	}
+	if gen != m.meGen {
+		m.meGen = gen
+		m.meIdentity, m.meErr = Identity{}, errLinkChanged
+		m.site = siteUnknown
+		m.status.Role, m.status.IsOfficer = "", false
+		m.heldUntil = time.Time{}
+		m.status.Revision++
+	}
+	return gen
 }
 
 // refreshLocked lets the next worker pass ask /me even with nothing queued:
@@ -124,6 +150,10 @@ type serverScoringKey struct{}
 // was an officer's or an admin's.
 type uploadOnlyOfficerKey struct{}
 
+// linkGenKey carries the device link whose /me allowed an upload-only send:
+// the client refuses it after a relink.
+type linkGenKey struct{}
+
 // uploadOnly is a job that names its nights by the find pass (Found).
 func uploadOnly(job queued) bool {
 	return job.Input.Found != nil || job.RawInput != nil && job.RawInput.Found != nil
@@ -134,6 +164,7 @@ func uploadOnly(job queued) bool {
 func (m *Manager) ServerScoring() bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.linkLocked()
 	return m.offerLocked()
 }
 
@@ -398,11 +429,15 @@ func (m *Manager) Officer(ctx context.Context) (bool, error) {
 		return false, errors.New("Link this app before uploading.")
 	}
 	m.mu.Lock()
-	seq := m.askMeLocked()
+	seq, gen := m.askMeLocked()
 	m.mu.Unlock()
 	identity, err := m.transport.Me(ctx)
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	// The link changed while this /me was out: the answer is the old link's.
+	if gen != m.linkLocked() {
+		return false, errLinkChanged
+	}
 	// A newer /me already answered: it stands, and this call reports it.
 	if !m.applyMeLocked(seq, identity, err) {
 		if err != nil {
