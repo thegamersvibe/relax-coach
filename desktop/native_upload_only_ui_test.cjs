@@ -152,3 +152,38 @@ test('partial success: the omitted night stays on the result line across polls',
  assert.equal(result($),answer.Result);
  assert.equal($('raid-upload-log').disabled,false,'action is released');
 });
+
+// 1.9.8: the app's switch is on but the site's server_scoring_publish is off
+// (or not known yet). Go writes that status: Upload log is hidden, an officer
+// sees the short reason, a member and the default build see nothing new.
+const siteOffStatus=()=>JSON.parse(readFileSync(process.env.NATIVE_HTML_OUT+'.upload-only-site-off.json','utf8'));
+const siteOffNote='Upload log is off until the site scores uploaded logs. Process the log on this PC.';
+
+test('site switch off: no Upload log, the officer sees why, today\'s queue button',async t=>{
+ const s=siteOffStatus();
+ assert.equal(s.ServerScoring,false);assert.equal(s.UploadOnlyNote,siteOffNote);
+ const {$,calls}=await setup(t,{guildUploadStatus:()=>({...s,Seq:1}),guildUploadNotice:()=>'',uploadRaidLog:()=>assert.fail('upload-only offered with the site off')});
+ assert.equal(shown($('raid-upload-log')),false,'Upload log is hidden');
+ assert.equal(shown($('raid-upload-log-note')),false);
+ assert.equal(shown($('raid-upload-log-off')),true,'the reason is shown');
+ assert.equal($('raid-upload-log-off').textContent,siteOffNote);
+ assert.equal($('raid-upload-queue').textContent,'Queue saved raid night and log');
+ assert.equal(calls.filter(c=>c.method==='uploadRaidLog').length,0);
+});
+
+test('site switch off: a member and the default build show no reason',async t=>{
+ for (const s of [{...siteOffStatus(),IsOfficer:false,Role:'member',Seq:1},officer(false),officer(true,{UploadOnlyNote:''})]) {
+  const {$}=await setup(t,{guildUploadStatus:()=>s,guildUploadNotice:()=>''});
+  assert.equal(shown($('raid-upload-log-off')),false,JSON.stringify(s));
+ }
+});
+
+test('site switch flips on during the session: the reason goes, Upload log comes',async t=>{
+ let state={...siteOffStatus(),Seq:1};
+ const {$,timers}=await setup(t,{guildUploadStatus:()=>state,guildUploadNotice:()=>''});
+ assert.equal(shown($('raid-upload-log-off')),true);
+ state=officer(true,{UploadOnlyNote:'',Seq:2});
+ timers.forEach(fn=>fn());await settle();
+ assert.equal(shown($('raid-upload-log-off')),false);
+ assert.equal(shown($('raid-upload-log')),true);
+});
