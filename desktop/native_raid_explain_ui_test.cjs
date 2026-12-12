@@ -46,7 +46,7 @@ test('player detail shows only log facts with their points',async t=>{
  assert.match(d.textContent,/weighted points lost against 100, before coverage and fight weights/);
  const why=[...d.querySelectorAll('.raid-why li')].map(li=>li.textContent);
  assert.ok(why.length>=1,'why lines');
- for(const l of why)assert.match(l,/^(Output|Activity|Mechanics|Preparation) \d+\.\d \(−\d+\.\d\): .*\d|^Wipes: \d+ of \d+ counted boss fights were wipes \(\d+ (\w+ )?(short )?at [0-9.]+ of a kill.*; before the coverage factor\)$/,l);
+ for(const l of why)assert.match(l,/^(Output|Activity|Mechanics|Preparation) \d+\.\d \(−\d+\.\d points from the per-pull scores\)\. Night diagnostic, not the basis of those points: .*\d|^Wipes: \d+ of \d+ counted boss fights were wipes \(\d+ (\w+ )?(short )?at [0-9.]+ of a kill.*; before the coverage factor\)$/,l);
  const next=[...d.querySelectorAll('.raid-next li')].map(li=>li.textContent);
  assert.ok(next.length<=2);
  assert.equal(/Next raid: fix this/.test(d.textContent),next.length>0,'the fix heading only with a fix');
