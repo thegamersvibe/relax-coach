@@ -129,7 +129,7 @@ func TestUploadOnlyJobSendsRawOnly(t *testing.T) {
 // input, and a scored upload never shows the upload-only line.
 func TestServerScoringOffRefusesUploadOnly(t *testing.T) {
 	if ServerScoringLive {
-		t.Fatal("this release must ship with server scoring off")
+		t.Skip("flag-on build (-tags serverscoringlive); TestServerScoringFlagIsABuildTag pins the default off")
 	}
 	f := &testTransport{linked: true}
 	dir := t.TempDir()
