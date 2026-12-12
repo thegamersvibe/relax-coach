@@ -2046,7 +2046,7 @@
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
     "old": "\t\tfor _, id := range revive[i] {\n\t\t\tif tanks[id] {\n\t\t\t\tdead[id] = false\n\t\t\t}\n\t\t}",
-    "new": "",
+    "new": "\t\tfor range revive[i] {\n\t\t}",
     "killed_by": "TestAggroEpisodes",
     "rule": "E1c resurrected tank"
   },
@@ -2581,20 +2581,6 @@
     "new": "afterCall := func(e model.Event) bool { return call.Present && e.TimeMs >= call.V }",
     "killed_by": "TestFalseBlameAvoidableCutoffAtWipeCallMs",
     "rule": "AVOID the wipe-call cutoff is strict"
-  },
-  {
-    "file": "desktop/internal/raid/cfg/clock.go",
-    "old": "\t\tcase at >= 0:\n\t\t\tout[at] = append(out[at], id)",
-    "new": "\t\tcase at >= 0:\n\t\t\tout[i] = append(out[i], id)",
-    "killed_by": "TestFalseBlameContradictedResurrectionKeepsTankDead",
-    "rule": "AVOID-d a contradicted resurrection waits for a positive sample"
-  },
-  {
-    "file": "desktop/internal/raid/cfg/clock.go",
-    "old": "\t\tcase !zero:\n",
-    "new": "\t\tcase true:\n",
-    "killed_by": "TestFalseBlameContradictedResurrectionKeepsTankDead",
-    "rule": "AVOID-d a 0 HP sample keeps the tank dead"
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",

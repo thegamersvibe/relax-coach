@@ -2159,8 +2159,8 @@
   },
   {
     "file": "desktop/internal/raid/cfg/avoidable_hits.go",
-    "old": "\t\tif locks.locked(e.Dst.ID, e.TimeMs) || corpse[i] {",
-    "new": "\t\tif locks.locked(e.Dst.ID, e.TimeMs) {",
+    "old": "\tcorpse := corpseHits(events)\n",
+    "new": "\tcorpse := map[int]bool{}\n",
     "killed_by": "TestAvoidableHitsFollowups",
     "rule": "AVOID-g a corpse hit is not admitted and no warning"
   },
@@ -2195,8 +2195,43 @@
   {
     "file": "desktop/internal/raid/cfg/validate.go",
     "old": "\t\tif !slices.Contains(countPenaltyKeys, id) {",
-    "new": "\t\tif false {",
+    "new": "\t\tif slices.Contains(countPenaltyKeys, \"\") {",
     "killed_by": "TestValidateScoring",
     "rule": "AVOID count_penalties keys are an allowlist"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/clock.go",
+    "old": "events[i].TimeMs < events[i-1].TimeMs",
+    "new": "false",
+    "killed_by": "TestMonotonic",
+    "rule": "AVOID-f a backward step breaks the clock (death and score read it)"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/clock.go",
+    "old": "events[i].TimeMs < events[i-1].TimeMs",
+    "new": "events[i].TimeMs <= events[i-1].TimeMs",
+    "killed_by": "TestMonotonic",
+    "rule": "AVOID-f equal stamps keep the clock"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/clock.go",
+    "old": "for i := 1; i < len(events); i++ {",
+    "new": "for i := 2; i < len(events); i++ {",
+    "killed_by": "TestMonotonic",
+    "rule": "AVOID-f the first adjacent pair is checked"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/clock.go",
+    "old": "\t\tcase !zero:\n",
+    "new": "\t\tcase !zero || at < 0:\n",
+    "killed_by": "TestRevivals",
+    "rule": "AVOID-d a contradicted resurrection never accepted revives no one"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/clock.go",
+    "old": "\t\tcase at >= 0:\n\t\t\tout[at] = append(out[at], id)",
+    "new": "\t\tcase at >= 0:\n\t\t\tout[i] = append(out[i], id)",
+    "killed_by": "TestRevivals",
+    "rule": "AVOID-d a contradicted resurrection revives at the positive sample"
   }
 ]

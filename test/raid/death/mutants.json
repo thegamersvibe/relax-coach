@@ -639,18 +639,6 @@
     "killed_by": "TestPulledAggroDoesNotAlsoMatchLostBoss"
   },
   {
-    "file": "desktop/internal/raid/cfg/clock.go",
-    "old": "events[i].TimeMs < events[i-1].TimeMs",
-    "new": "false",
-    "killed_by": "TestClockRollbackDeclinesEveryRule"
-  },
-  {
-    "file": "desktop/internal/raid/cfg/clock.go",
-    "old": "events[i].TimeMs < events[i-1].TimeMs",
-    "new": "events[i].TimeMs <= events[i-1].TimeMs",
-    "killed_by": "TestClockRollbackScope"
-  },
-  {
     "file": "desktop/internal/raid/death/death.go",
     "old": "runEndMs <= 0",
     "new": "runEndMs < 0",
@@ -679,12 +667,6 @@
     "old": "if e.TimeMs > at || at-e.TimeMs > c.params.WindowMs {\n\t\t\t\treturn unknown",
     "new": "if e.TimeMs > at || at-e.TimeMs > c.params.WindowMs {\n\t\t\t\tcontinue",
     "killed_by": "TestLostBossDoesNotSkipInvalidHolder"
-  },
-  {
-    "file": "desktop/internal/raid/cfg/clock.go",
-    "old": "for i := 1; i < len(events); i++ {",
-    "new": "for i := 2; i < len(events); i++ {",
-    "killed_by": "TestClockGuardFirstAdjacentPair"
   },
   {
     "file": "desktop/internal/raid/death/rule_lost_boss.go",
@@ -727,7 +709,7 @@
   {
     "file": "desktop/internal/raid/death/rule_carrier.go",
     "old": "\t\tif len(m.Roles) != 0 && !slices.Contains(m.Roles, c.view.f.Roles[who]) {\n\t\t\tcontinue\n\t\t}",
-    "new": "",
+    "new": "\t\t_ = who\n",
     "killed_by": "TestCarrierDeathOwnership",
     "rule": "E1b carrier ids only"
   },
@@ -834,8 +816,8 @@
   },
   {
     "file": "desktop/internal/raid/death/rule_carrier.go",
-    "old": "c.view.f.Roles[who]",
-    "new": "c.view.f.Roles[c.victim.ID]",
+    "old": "\t\twho := last.Carrier\n",
+    "new": "\t\twho := c.victim.ID\n",
     "killed_by": "TestCarrierDeathRoleIsCarrierRole",
     "rule": "AVOID-e carrier roles name the carrier"
   },
@@ -856,15 +838,8 @@
   {
     "file": "desktop/internal/raid/death/view.go",
     "old": "\t\tif slices.Contains(v.revive[i], id) {",
-    "new": "\t\tif v.events[i].Kind == model.Resurrect && v.events[i].Dst.ID == id {",
+    "new": "\t\tif slices.Contains([]string{v.events[i].Dst.ID}, id) && v.events[i].Kind == model.Resurrect {",
     "killed_by": "TestLostBossContradictedResurrection",
     "rule": "AVOID-d a contradicted resurrection is no lost-boss tank"
-  },
-  {
-    "file": "desktop/internal/raid/cfg/clock.go",
-    "old": "\t\tcase !zero:\n",
-    "new": "\t\tcase true:\n",
-    "killed_by": "TestLostBossContradictedResurrection",
-    "rule": "AVOID-d a 0 HP sample keeps the tank dead (death)"
   }
 ]
