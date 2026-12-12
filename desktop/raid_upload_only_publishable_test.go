@@ -99,9 +99,11 @@ func TestUploadOnlyOneRefusedNightRefusesTheLog(t *testing.T) {
 }
 
 // The done line reports what the client knows: the raw log was accepted. It
-// makes no claim that the site scores or publishes the night, nor when.
+// makes no claim that the site scores or publishes the night, nor when, and
+// (buiden, #170 5) none that it has not scored it yet: a raw the site
+// already had may be scored.
 func TestUploadOnlyDoneLineClaimsNoPublication(t *testing.T) {
-	for _, claim := range []string{"scores this night", "within", "minute", "published", "is scored"} {
+	for _, claim := range []string{"scor", "within", "minute", "publish", "yet"} {
 		if strings.Contains(strings.ToLower(upload.UploadOnlyDone), claim) {
 			t.Errorf("done line %q claims %q", upload.UploadOnlyDone, claim)
 		}

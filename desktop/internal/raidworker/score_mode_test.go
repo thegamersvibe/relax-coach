@@ -32,6 +32,9 @@ type fakeScore struct {
 	// (restartDelete, the amended contract, when empty); see
 	// restart_modes_test.go.
 	restartMode string
+	// sourceHashes is the night's source_hashes: the logs it already covers,
+	// which score/publish refuses to see reported dropped.
+	sourceHashes []string
 	// stored is score/night's stored night file; nil answers {"night":null}.
 	stored     []byte
 	storedFrom string // "app" or "server"
@@ -277,8 +280,9 @@ func (f *fakeSite) serveScore(w http.ResponseWriter, r *http.Request) {
 		}
 		// sourceResults is required (CONTRACT.md, amended 0043): missing or
 		// malformed is 400 invalid_control; not exactly the issued set with
-		// one verified source is 409 sources_unverified. Nothing is stored.
-		if code := checkSourceResults(body["sourceResults"], f.sources); code != "" {
+		// one verified source, or a baseline or a log the night covers
+		// reported dropped, is 409 sources_unverified. Nothing is stored.
+		if code := checkSourceResults(body["sourceResults"], f.sources, z.sourceHashes); code != "" {
 			scoreFixtureError(w, code)
 			return
 		}
@@ -850,18 +854,23 @@ func TestPendingEntryRecordsEngine(t *testing.T) {
 
 // checkSourceResults is the live site's sourceResults check at score_publish
 // (CONTRACT.md, amended 0043): "" when the body's sourceResults is one
-// {rawHash, status} per issued source with at least one verified, else the
-// refusal code.
-func checkSourceResults(raw json.RawMessage, issued []Source) string {
+// {rawHash, status} per issued source with at least one verified, no merged
+// input (a baseline) dropped and no log the night already covers (covered,
+// its source_hashes) dropped, else the refusal code.
+func checkSourceResults(raw json.RawMessage, issued []Source, covered []string) string {
 	var results []map[string]json.RawMessage
 	if len(raw) == 0 || json.Unmarshal(raw, &results) != nil || len(results) == 0 {
 		return "invalid_control"
 	}
-	want := map[string]bool{}
+	want, merged, night := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	for _, s := range issued {
 		want[s.Manifest.RawHash] = true
+		merged[s.Manifest.RawHash] = merged[s.Manifest.RawHash] || s.Role == "baseline"
 	}
-	got, verified := map[string]bool{}, false
+	for _, h := range covered {
+		night[h] = true
+	}
+	got, verified, keepsCovered := map[string]bool{}, false, true
 	for _, r := range results {
 		var hash, status string
 		if len(r) != 2 || json.Unmarshal(r["rawHash"], &hash) != nil || json.Unmarshal(r["status"], &status) != nil || !validHash(hash) {
@@ -871,6 +880,7 @@ func checkSourceResults(raw json.RawMessage, issued []Source) string {
 		case "verified":
 			verified = true
 		case "dropped":
+			keepsCovered = keepsCovered && !merged[hash] && !night[hash]
 		default:
 			return "invalid_control"
 		}
@@ -879,7 +889,7 @@ func checkSourceResults(raw json.RawMessage, issued []Source) string {
 		}
 		got[hash] = true
 	}
-	if len(got) != len(want) || !verified {
+	if len(got) != len(want) || !verified || !keepsCovered {
 		return "sources_unverified"
 	}
 	return ""

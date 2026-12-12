@@ -23,9 +23,10 @@ import (
 
 const (
 	// UploadOnlyDone is the one status line after an upload-only job. The
-	// client knows only that the raw log was accepted: no claim that or when
-	// the site scores or publishes a night (#163 c).
-	UploadOnlyDone = "Combat log uploaded and confirmed. The site has not scored it yet; its nights appear on the site only if the site can score them."
+	// client knows only that the raw log was accepted: no claim about whether
+	// or when the site scores or publishes a night (#163 c; a raw the site
+	// already had may be scored).
+	UploadOnlyDone = "Combat log uploaded and confirmed."
 	// UploadOnlyOff refuses an upload-only input while server scoring is off.
 	UploadOnlyOff = "Upload log is not available in this version. Process the log on this PC."
 	// UploadOnlyRemoved is the notice when a build with server scoring off

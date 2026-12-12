@@ -69,11 +69,31 @@ func TestServerScoringLiveBuildGates(t *testing.T) {
 // serverScoring). CI vets and tests both builds.
 func TestServerScoringFlagIsABuildTag(t *testing.T) {
 	off, err := os.ReadFile("server_scoring_off.go")
-	if err != nil || !strings.HasPrefix(string(off), "//go:build !serverscoringlive\n") || !strings.Contains(string(off), "const ServerScoringLive = false") {
-		t.Fatalf("default flag file: %v", err)
+	if err != nil || buildLine(off) != "//go:build !serverscoringlive" || !strings.Contains(string(off), "const ServerScoringLive = false") {
+		t.Fatalf("default flag file: %v first line %q", err, buildLine(off))
 	}
 	on, err := os.ReadFile("server_scoring_live.go")
-	if err != nil || !strings.HasPrefix(string(on), "//go:build serverscoringlive\n") || !strings.Contains(string(on), "const ServerScoringLive = true") {
-		t.Fatalf("flag-on file: %v", err)
+	if err != nil || buildLine(on) != "//go:build serverscoringlive" || !strings.Contains(string(on), "const ServerScoringLive = true") {
+		t.Fatalf("flag-on file: %v first line %q", err, buildLine(on))
+	}
+}
+
+// buildLine is a Go file's first line, the build constraint of the flag pair,
+// without its line ending (LF or CRLF: a Windows checkout).
+func buildLine(src []byte) string {
+	line, _, _ := strings.Cut(string(src), "\n")
+	return strings.TrimSuffix(line, "\r")
+}
+
+// buiden (#170, 2): a Windows checkout with CRLF line endings has the same
+// build constraints, so the flag test must not depend on the line ending.
+func TestServerScoringBuildLineIgnoresLineEndings(t *testing.T) {
+	for _, src := range []string{
+		"//go:build !serverscoringlive\n\npackage upload\n",
+		"//go:build !serverscoringlive\r\n\r\npackage upload\r\n",
+	} {
+		if got := buildLine([]byte(src)); got != "//go:build !serverscoringlive" {
+			t.Errorf("build line of %q is %q", src, got)
+		}
 	}
 }
