@@ -41,6 +41,9 @@ type Refusal struct {
 	Codes    []string
 	Retry    bool
 	Progress *FinishProgress
+	// Local provenance only: captured atomically with the request token.
+	linkGen   uint64
+	linkBound bool
 }
 
 // FinishProgress contains bounded part counters and the optional worker phase.
@@ -334,9 +337,10 @@ func (c *Client) request(ctx context.Context, method, path string, body any, out
 			req.Header.Set("Content-Type", "application/json")
 		}
 		token := ""
+		var gen uint64
 		if auth {
 			c.mu.RLock()
-			token = c.token
+			token, gen = c.token, c.linkGen
 			c.mu.RUnlock()
 			if token == "" {
 				return errors.New("Link this app before uploading.")
@@ -360,8 +364,11 @@ func (c *Client) request(ctx context.Context, method, path string, body any, out
 		}
 		if auth {
 			var refusal *Refusal
-			if errors.As(err, &refusal) && siteAuthRefusal(refusal) {
-				c.rejectToken(token)
+			if errors.As(err, &refusal) {
+				refusal.linkGen, refusal.linkBound = gen, true
+				if siteAuthRefusal(refusal) {
+					c.rejectToken(token)
+				}
 			}
 		}
 		if err == nil {
