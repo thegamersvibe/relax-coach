@@ -302,6 +302,16 @@ func (m *Manager) Enqueue(in RawInput) error {
 			return nil
 		}
 	}
+	// Upload-only never displaces pending scored work (#163 b): a queued scored
+	// job for the same unchanged log already sends this raw log, with its night
+	// files. A stopped one is not pending and may be replaced as below.
+	if copyInput.Found != nil {
+		for _, j := range m.state.Jobs {
+			if !j.Stopped && j.Input.Found == nil && j.Input.Path == copyInput.Path && sameRaw(j.Input, copyInput) {
+				return errors.New(UploadOnlyScoredQueued)
+			}
+		}
+	}
 	// A newly written result supersedes older queued snapshots of this source.
 	// Persist first; cancellation and completion must not discard the replacement.
 	s := m.state
