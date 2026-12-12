@@ -89,6 +89,18 @@ func (c *Client) UploadRaw(ctx context.Context, in RawInput) error {
 	if officer, _ := ctx.Value(uploadOnlyOfficerKey{}).(bool); in.Found != nil && !officer {
 		return errors.New(UploadOnlyOfficersOnly)
 	}
+	if in.Found != nil {
+		// Bound to the link whose /me allowed it, as night and pack uploads
+		// bind their token: a relink since refuses, and one during the
+		// transfer stops it at the next site request.
+		c.mu.RLock()
+		token, gen := c.token, c.linkGen
+		c.mu.RUnlock()
+		if want, ok := ctx.Value(linkGenKey{}).(uint64); ok && want != gen {
+			return errLinkChanged
+		}
+		ctx = context.WithValue(ctx, nightTokenKey{}, token)
+	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
