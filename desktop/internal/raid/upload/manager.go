@@ -445,6 +445,14 @@ func (m *Manager) loop() {
 		identity, meErr := m.transport.Me(ctx)
 		err := meErr
 		var nightErr, rawErr error
+		// Upload-only is an officer action: the role read now, not the one at
+		// enqueue, decides whether the raw log goes out (#163 a). A scored
+		// job's raw upload is every member's and is not gated here.
+		officer := meErr == nil && identity.IsOfficer && (identity.Role == "officer" || identity.Role == "admin")
+		refusedUploadOnly := err == nil && job != nil && uploadOnly(*job) && !officer
+		if refusedUploadOnly {
+			err = errors.New(UploadOnlyOfficersOnly)
+		}
 		// packErrNight is the first refusal of a night with a browse pack (refs
 		// or a deferred build) that is not server_scored: decided per night, so a
 		// server-scored night never hides another night's notice.
@@ -483,7 +491,7 @@ func (m *Manager) loop() {
 			if err == nil && !job.RawDone {
 				err = m.markStarted(job)
 				if err == nil {
-					err = m.transport.UploadRaw(context.WithValue(ctx, ownerRestartKey{}, true), *job.RawInput)
+					err = m.transport.UploadRaw(context.WithValue(context.WithValue(ctx, ownerRestartKey{}, true), uploadOnlyOfficerKey{}, officer), *job.RawInput)
 					rawErr = err
 					if err == nil {
 						err = m.updateJob(job, func(j *queued) { j.RawDone = true })
@@ -527,6 +535,18 @@ func (m *Manager) loop() {
 		if meErr == nil {
 			m.status.Role = identity.Role
 			m.status.IsOfficer = identity.IsOfficer
+		}
+		if refusedUploadOnly {
+			if e := m.refuseUploadOnlyLocked(*job); e != nil {
+				m.status.Message = e.Error()
+			} else {
+				m.status.Message = UploadOnlyOfficersOnly
+			}
+			if m.nextJobLocked() != nil || len(m.state.Abandon) > 0 {
+				m.wakeLocked()
+			}
+			m.mu.Unlock()
+			continue
 		}
 		if err == nil {
 			if job != nil {

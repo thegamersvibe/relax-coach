@@ -102,7 +102,7 @@ func TestScoredInputJSONHasNoFoundKey(t *testing.T) {
 // With server scoring live, an upload-only job sends the raw log alone (no
 // night file, no pack) and ends on the one upload-only line.
 func TestUploadOnlyJobSendsRawOnly(t *testing.T) {
-	f := &testTransport{linked: true}
+	f := &identityTransport{testTransport: &testTransport{linked: true}, identity: Identity{Role: "officer", IsOfficer: true}}
 	m, err := NewManager(t.TempDir(), f)
 	if err != nil {
 		t.Fatal(err)
@@ -286,7 +286,7 @@ func TestClientRefusesUploadOnlyWhenOff(t *testing.T) {
 			t.Fatalf("client sent an upload-only input with server scoring off: err=%v calls=%v", err, f.calls)
 		}
 	}
-	if err := c.UploadRaw(context.WithValue(context.Background(), serverScoringKey{}, true), found); err != nil || len(f.calls) == 0 {
+	if err := c.UploadRaw(context.WithValue(context.WithValue(context.Background(), serverScoringKey{}, true), uploadOnlyOfficerKey{}, true), found); err != nil || len(f.calls) == 0 {
 		t.Fatalf("client refused an upload-only input with server scoring on: err=%v calls=%v", err, f.calls)
 	}
 }

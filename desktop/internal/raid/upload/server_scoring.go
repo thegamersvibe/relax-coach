@@ -73,3 +73,23 @@ func (m *Manager) Officer(ctx context.Context) (bool, error) {
 	m.mu.Unlock()
 	return identity.IsOfficer && (identity.Role == "officer" || identity.Role == "admin"), nil
 }
+
+// refuseUploadOnlyLocked handles an upload-only job the send-time officer
+// check refused: it leaves the queue (a started transfer is retired, so its
+// site copy is abandoned once), and the refusal stays as the queue notice,
+// which Settings shows with or without a Raids view. The local log is kept.
+func (m *Manager) refuseUploadOnlyLocked(job queued) error {
+	s := m.state
+	if job.Started {
+		retireJob(&s, job)
+	}
+	jobs := make([]queued, 0, len(s.Jobs))
+	for _, j := range s.Jobs {
+		if j.ID != job.ID {
+			jobs = append(jobs, j)
+		}
+	}
+	s.Jobs = jobs
+	s.PackNotice = UploadOnlyOfficersOnly
+	return m.saveLocked(s)
+}
