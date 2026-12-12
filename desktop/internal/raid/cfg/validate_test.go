@@ -17,6 +17,12 @@ func TestValidateScoring(t *testing.T) {
 		{"wipe_not_lower", func(d map[string]any) { d["night"].(map[string]any)["wipe_weight"] = 1 }},
 		{"drop_wipe_above_one", func(d map[string]any) { d["night"].(map[string]any)["drop_wipe_observed_below"] = 1.5 }},
 		{"drop_wipe_negative", func(d map[string]any) { d["night"].(map[string]any)["drop_wipe_observed_below"] = -0.1 }},
+		{"progress_rule_unknown", func(d map[string]any) { d["night"].(map[string]any)["progress_rule"] = "guild_history" }},
+		{"progress_rule_empty", func(d map[string]any) { d["night"].(map[string]any)["progress_rule"] = "" }},
+		{"farm_wipe_negative", func(d map[string]any) { d["night"].(map[string]any)["farm_wipe_weight"] = -0.25 }},
+		{"farm_wipe_not_lower", func(d map[string]any) { d["night"].(map[string]any)["farm_wipe_weight"] = 1 }},
+		{"farm_cap_one", func(d map[string]any) { d["night"].(map[string]any)["farm_wipe_cap"] = 1 }},
+		{"farm_cap_negative", func(d map[string]any) { d["night"].(map[string]any)["farm_wipe_cap"] = -0.2 }},
 		{"trash_above_cap", func(d map[string]any) { d["night"].(map[string]any)["trash_share"] = .1 }},
 		{"boss_share", func(d map[string]any) { d["night"].(map[string]any)["min_boss_share"] = 1 }},
 		{"coverage", func(d map[string]any) { d["confidence"].(map[string]any)["min_coverage"] = 1.1 }},
@@ -55,12 +61,15 @@ func TestValidateScoring(t *testing.T) {
 	change(t, dir, "scoring.json", func(d map[string]any) {
 		d["night"].(map[string]any)["trash_share"] = 0
 		d["night"].(map[string]any)["drop_wipe_observed_below"] = 0
+		d["night"].(map[string]any)["progress_rule"] = "off"
+		d["night"].(map[string]any)["farm_wipe_weight"] = 0
+		d["night"].(map[string]any)["farm_wipe_cap"] = 0
 		d["fights"].(map[string]any)["healer_strictly_greater"] = false
 		d["gcd_ms"] = 1250
 		d["rounding_step"] = .5
 	})
 	c := load(t, dir)
-	if c.Scoring.Night.TrashShare != 0 || c.Scoring.Night.DropWipeObservedBelow != 0 || c.Scoring.Fights.HealerStrictlyGreater || *c.Scoring.GCDMs != 1250 {
+	if c.Scoring.Night.TrashShare != 0 || c.Scoring.Night.DropWipeObservedBelow != 0 || c.Scoring.Night.ProgressRule != "off" || c.Scoring.Night.FarmWipeWeight != 0 || c.Scoring.Night.FarmWipeCap != 0 || c.Scoring.Fights.HealerStrictlyGreater || *c.Scoring.GCDMs != 1250 {
 		t.Fatal("explicit values lost")
 	}
 }
