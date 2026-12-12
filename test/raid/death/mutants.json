@@ -830,5 +830,12 @@
     "old": "} else if turn >= 0 &&",
     "new": "} else if true &&",
     "killed_by": "TestLostBossSameTimestampOrder"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_lost_boss.go",
+    "old": "for i := killingHit(c); i > first; i-- {",
+    "new": "for i := c.end; i > first; i-- {",
+    "killed_by": "TestLostBossTurnCannotFollowKillingHit",
+    "rule": "the lethal turn is bounded at the killing hit"
   }
 ]

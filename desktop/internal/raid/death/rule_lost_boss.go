@@ -61,10 +61,12 @@ func lostBoss(c *context) verdict {
 // swing after the boss's last melee on a tank in the window. When the boss
 // went back to a tank after an earlier visit, that visit is not the turn
 // that killed him; a boss bouncing between non-tanks keeps the first turn.
+// The scan starts at the killing hit: boss lines logged after it (before the
+// death line) cannot make a later turn. Misses before it stay eligible.
 func lethalTurn(c *context, bossID string) int {
 	first := killingRun(c, bossID)
 	turn := -1
-	for i := c.end; i > first; i-- {
+	for i := killingHit(c); i > first; i-- {
 		e := c.view.events[i]
 		if !melee(e) || e.Src.ID != bossID {
 			continue
@@ -76,6 +78,17 @@ func lethalTurn(c *context, bossID string) int {
 		}
 	}
 	return first
+}
+
+// killingHit is the event index of the victim's last damage in the window,
+// the hit candidates reads as the killing blow.
+func killingHit(c *context) int {
+	for i := c.end; i > c.start; i-- {
+		if e := c.view.events[i]; damage(e) && e.Dst.ID == c.victim.ID {
+			return i
+		}
+	}
+	return c.start
 }
 
 // threatReset: one of the encounter's threat-reset spells (any event of its
