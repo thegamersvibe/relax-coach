@@ -25,8 +25,8 @@ func carrier(c *context) verdict {
 		if m.Charge != cfg.ChargeCarrier || !slices.Contains(m.CarrierSpellIDs, killing.SpellID) || (len(m.Roles) != 0 && !slices.Contains(m.Roles, c.view.f.Roles[c.victim.ID])) {
 			continue
 		}
-		var last *CarrierHit
-		hits := CarrierHits(c.view.events[:c.end+1], m, players, c.view.f.Owners)
+		var last *cfg.CarrierHit
+		hits := cfg.CarrierHits(c.view.events[:c.end+1], m, players, c.view.f.Owners)
 		for i := range hits {
 			e := c.view.events[hits[i].Index]
 			if hits[i].Victim == c.victim.ID && e.SpellID == killing.SpellID && e.TimeMs == killing.TimeMs && e.Src.ID == killing.Src.ID {

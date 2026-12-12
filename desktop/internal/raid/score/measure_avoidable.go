@@ -5,7 +5,6 @@ import (
 	"slices"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
-	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/death"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 )
 
@@ -59,7 +58,7 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 		}
 		var hits int64
 		for _, m := range carriers {
-			for _, h := range death.CarrierHits(f.Events, m, players, f.Owners) {
+			for _, h := range cfg.CarrierHits(f.Events, m, players, f.Owners) {
 				if h.Charged && h.Carrier == v.actor.ID {
 					hits++
 				}

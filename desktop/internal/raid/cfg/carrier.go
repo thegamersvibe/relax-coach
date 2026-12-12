@@ -1,13 +1,12 @@
-package death
+package cfg
 
 import (
 	"slices"
 
-	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 )
 
-// CarrierHit is one landed hit of a carrier mechanic's damage ids on a fight
+// CarrierHit is one landed (non-melee) hit of a carrier mechanic's damage ids on a fight
 // player. Index is the event's position in the events given to CarrierHits.
 type CarrierHit struct {
 	Index   int
@@ -24,14 +23,17 @@ type application struct {
 	charges              int64
 }
 
+// CarrierHits lives in cfg because both death (ownership) and score (the
+// splash count) read it, and neither may import the other.
+//
 // CarrierHits walks events in the given (log) order for one carrier mechanic.
 // players are the fight's player ids; owners maps pets to their owners. A hit
 // on a non-holder is charged to its source when the source holds the aura,
 // otherwise to the only holder; with several holders and no holding source
 // nobody is charged (benefit of the doubt). A holder still counts for LingerMs
 // after the aura's removal.
-func CarrierHits(events []model.Event, m cfg.Mechanic, players map[string]bool, owners map[string]string) []CarrierHit {
-	if m.Charge != cfg.ChargeCarrier || m.CarrierAura <= 0 || len(m.CarrierSpellIDs) == 0 || m.GraceMs == nil || m.LingerMs == nil {
+func CarrierHits(events []model.Event, m Mechanic, players map[string]bool, owners map[string]string) []CarrierHit {
+	if m.Charge != ChargeCarrier || m.CarrierAura <= 0 || len(m.CarrierSpellIDs) == 0 || m.GraceMs == nil || m.LingerMs == nil {
 		return nil
 	}
 	held := map[string]*application{}
@@ -52,7 +54,7 @@ func CarrierHits(events []model.Event, m cfg.Mechanic, players map[string]bool, 
 			}
 			continue
 		}
-		if !damage(e) || !players[e.Dst.ID] || !slices.Contains(m.CarrierSpellIDs, e.SpellID) {
+		if !(e.Kind == model.Damage && e.Stream != model.SwingSource) || !players[e.Dst.ID] || !slices.Contains(m.CarrierSpellIDs, e.SpellID) {
 			continue
 		}
 		holding := func(id string) bool {

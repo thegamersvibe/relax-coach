@@ -1645,5 +1645,54 @@
     "new": "",
     "killed_by": "TestEncounterCopiesCarrierFields",
     "rule": "detached grace"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/carrier.go",
+    "old": "if holding(e.Dst.ID) {",
+    "new": "if false {",
+    "killed_by": "TestCarrierHits",
+    "rule": "E1b own hit unavoidable"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/carrier.go",
+    "old": "if holding(src) {",
+    "new": "if false {",
+    "killed_by": "TestCarrierHits",
+    "rule": "E1b holding source first"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/carrier.go",
+    "old": "\t\t\t\tif h.Carrier != \"\" {\n\t\t\t\t\th.Carrier = \"\"\n\t\t\t\t\tbreak\n\t\t\t\t}",
+    "new": "",
+    "killed_by": "TestCarrierHits",
+    "rule": "E1b ambiguous holders charge nobody"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/carrier.go",
+    "old": "(a.removedMs < 0 || e.TimeMs-a.removedMs <= *m.LingerMs)",
+    "new": "(a.removedMs < 0)",
+    "killed_by": "TestCarrierHits",
+    "rule": "E1b linger"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/carrier.go",
+    "old": "(a.removedMs < 0 || e.TimeMs-a.removedMs <= *m.LingerMs)",
+    "new": "true",
+    "killed_by": "TestCarrierHits",
+    "rule": "E1b removal ends holding"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/carrier.go",
+    "old": "h.AfterGrace = e.TimeMs-a.appliedMs >= *m.GraceMs",
+    "new": "h.AfterGrace = true",
+    "killed_by": "TestCarrierHits",
+    "rule": "E1b grace"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/carrier.go",
+    "old": "if o := owners[src]; o != \"\" {",
+    "new": "if false {",
+    "killed_by": "TestCarrierHits",
+    "rule": "E1b pet owner"
   }
 ]
