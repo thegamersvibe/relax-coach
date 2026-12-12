@@ -331,3 +331,27 @@ func TestRaidSummaryMarksNotEngagedWipes(t *testing.T) {
 		t.Fatalf("wipes %q", s.WipeCauses)
 	}
 }
+
+// E3: the wipes line says how tonight's wipes weigh: progress wipes as a
+// kill, farm wipes (after a kill of the same boss and difficulty) at the farm
+// weight under the cap; "off" keeps the flat weight.
+func TestExplainWipesLineFollowsProgressRule(t *testing.T) {
+	in := dpsInput(t)
+	kill, w1, w2, w3 := explainFight("f1", true), explainFight("f2", false), explainFight("f3", false), explainFight("f4", false)
+	w1.StartMs, kill.StartMs, w2.StartMs, w3.StartMs = 0, 100000, 200000, 300000
+	in.Fights = map[string]model.Fight{"f1": kill, "f2": w1, "f3": w2, "f4": w3}
+	base := in.Night.Fights[0]
+	in.Night.Fights = nil
+	for _, id := range []string{"f2", "f1", "f3", "f4"} {
+		fs := base
+		fs.FightID = id
+		in.Night.Fights = append(in.Night.Fights, fs)
+	}
+	if got, want := wipesLine(in), "Wipes: 3 of 4 counted boss fights were wipes: 1 progress (each weighs as a kill), 2 farm after a kill tonight (each 0.25 of a kill, together at most 20% of the boss weight)"; got != want {
+		t.Fatalf("tonight:\n%s\nwant:\n%s", got, want)
+	}
+	in.Config.Scoring.Night.ProgressRule = "off"
+	if got, want := wipesLine(in), "Wipes: 3 of 4 counted boss fights were wipes (each weighs 0.5 of a kill)"; got != want {
+		t.Fatalf("off:\n%s\nwant:\n%s", got, want)
+	}
+}
