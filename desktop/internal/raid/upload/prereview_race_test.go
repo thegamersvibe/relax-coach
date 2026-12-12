@@ -82,8 +82,9 @@ func TestStaleMeDoesNotUndoDemotion(t *testing.T) {
 	}
 }
 
-// Idle with an empty queue, Wake re-reads /me (rate-limited), so Upload log
-// appears once the site turns its switch on.
+// Idle with an empty queue, Wake re-reads /me once MeRefreshInterval passed
+// since the last one (never sooner: Wake does not bypass cooldowns), so
+// Upload log appears once the site turns its switch on.
 func TestIdleWakeRefreshesSiteSwitch(t *testing.T) {
 	f := newSiteTransport(false)
 	m, err := newManager(t.TempDir(), f, true)
@@ -94,9 +95,19 @@ func TestIdleWakeRefreshesSiteSwitch(t *testing.T) {
 	m.Start()
 	waitStatus(t, m, func(s Status) bool { return !s.Busy && s.Role == "officer" })
 	f.set(true, nil)
+	calls := strings.Count(f.seen(), "me")
+	m.Wake()
+	time.Sleep(30 * time.Millisecond)
+	if got := strings.Count(f.seen(), "me"); got != calls || m.ServerScoring() {
+		t.Fatalf("Wake within the interval asked /me: %d -> %d", calls, got)
+	}
+	m.mu.Lock()
+	later := time.Now().Add(MeRefreshInterval + time.Second)
+	m.now = func() time.Time { return later }
+	m.mu.Unlock()
 	m.Wake()
 	waitStatus(t, m, func(s Status) bool { return !s.Busy && s.ServerScoring })
-	calls := strings.Count(f.seen(), "me")
+	calls = strings.Count(f.seen(), "me")
 	for i := 0; i < 3; i++ {
 		m.Wake()
 		time.Sleep(20 * time.Millisecond)

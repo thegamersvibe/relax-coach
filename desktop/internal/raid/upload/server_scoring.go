@@ -2,7 +2,13 @@ package upload
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"io"
+	"os"
+	"strings"
+	"time"
 )
 
 // ServerScoringLive (server_scoring_off.go / server_scoring_live.go) is the
@@ -44,7 +50,52 @@ const (
 	// UploadOnlySiteOffRemoved is the notice when the site answers off with an
 	// upload-only job queued.
 	UploadOnlySiteOffRemoved = "The site is not scoring uploaded logs, so the upload-only job was removed; process the log on this PC. The local combat log is kept."
+	// UploadOnlySiteHeld is the status while an upload-only job waits for the
+	// site to say whether it scores uploaded logs (unknown): kept, not sent.
+	UploadOnlySiteHeld = "Waiting for the site to say whether it scores uploaded logs. The upload-only job is kept and not sent yet; process the log on this PC if you need it now."
+	// RemovedLogChanged refuses Score on this PC when the file at the removed
+	// job's path is not the log that was queued.
+	RemovedLogChanged = "The log file changed since upload; open it again."
+	// MeRefreshInterval limits the /me that Wake and Retry ask for with
+	// nothing queued (so Upload log can appear once the site turns it on):
+	// Wake only when no /me was asked for that long (it never bypasses a
+	// cooldown), Retry (an owner action) at most once per interval.
+	MeRefreshInterval = 30 * time.Second
 )
+
+// askMeLocked numbers a /me request; applyMeLocked reports whether its answer
+// is the newest so far (and records it), so answers apply in request order.
+func (m *Manager) askMeLocked() uint64 {
+	m.meAsked++
+	m.lastMe = m.now()
+	return m.meAsked
+}
+
+func (m *Manager) applyMeLocked(seq uint64) bool {
+	if seq < m.meApplied {
+		return false
+	}
+	m.meApplied = seq
+	return true
+}
+
+// refreshLocked lets the next worker pass ask /me even with nothing queued:
+// for Wake when no /me was asked within MeRefreshInterval, for Retry when
+// Retry did not ask within it.
+func (m *Manager) refreshLocked(retry bool) {
+	now := m.now()
+	last := m.lastMe
+	if retry {
+		last = m.lastRetryMe
+	}
+	if !last.IsZero() && now.Sub(last) < MeRefreshInterval {
+		return
+	}
+	if retry {
+		m.lastRetryMe = now
+	}
+	m.refreshMe = true
+}
 
 // siteSwitch is the site's server_scoring_publish switch as this session's
 // latest /me answered it.
@@ -112,6 +163,17 @@ func (m *Manager) learnSiteLocked(identity Identity, err error) {
 	}
 	m.site = next
 	m.status.Revision++
+	// Off while an upload-only transfer runs: stop it (the worker removes
+	// the job with the notice and Score on this PC), so it does not finish
+	// after the site's rollback.
+	if next == siteOff && m.serverScoring && m.active != nil {
+		for _, job := range m.state.Jobs {
+			if job.ID == m.activeID && uploadOnly(job) {
+				m.active()
+				break
+			}
+		}
+	}
 	if next != siteUnknown && m.heldUploadOnlyLocked() && !m.closed {
 		m.wakeLocked()
 	}
@@ -165,19 +227,57 @@ func (m *Manager) dropUploadOnlyLocked() (bool, error) {
 // removedLog is the combat log of a removed upload-only job and the notice
 // that reported the removal. It is kept in memory only, beside the saved
 // notice: after a restart the notice stays and the path is gone, so the
-// officer uses the Combat log box instead.
-type removedLog struct{ notice, path string }
+// officer uses the Combat log box instead. The file's size, modification time
+// and the job's digest at removal say whether the file there is still that log.
+type removedLog struct {
+	notice, path string
+	size         int64
+	mod          time.Time
+	sha256       string
+}
 
 // keep records the first removed job's log (one button scores one log).
 func (r *removedLog) keep(notice string, job queued) {
 	if r.path != "" && r.notice == notice {
 		return
 	}
-	path := job.Input.Path
-	if path == "" && job.RawInput != nil {
-		path = job.RawInput.Path
+	in := job.Input
+	if in.Path == "" && job.RawInput != nil {
+		in = *job.RawInput
 	}
-	*r = removedLog{notice: notice, path: path}
+	next := removedLog{notice: notice, path: in.Path, size: -1}
+	if st, err := os.Stat(in.Path); err == nil && st.Mode().IsRegular() {
+		next.size, next.mod = st.Size(), st.ModTime()
+	}
+	if in.Found == nil && job.RawInput != nil {
+		in.Found = job.RawInput.Found
+	}
+	if in.Found != nil {
+		next.sha256 = in.Found.Source.SHA256
+	}
+	*r = next
+}
+
+// unchanged reports whether the file at the path is still the removed log:
+// same size and modification time, and the job's digest when it has one.
+func (r removedLog) unchanged() bool {
+	st, err := os.Stat(r.path)
+	if err != nil || !st.Mode().IsRegular() || r.size < 0 || st.Size() != r.size || !st.ModTime().Equal(r.mod) {
+		return false
+	}
+	if r.sha256 == "" {
+		return true
+	}
+	f, err := os.Open(r.path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, io.LimitReader(f, RawMaxBytes+1)); err != nil {
+		return false
+	}
+	return strings.EqualFold(hex.EncodeToString(h.Sum(nil)), r.sha256)
 }
 
 // removedLocked is the removed job's log while its removal notice is shown.
@@ -189,16 +289,22 @@ func (m *Manager) removedLocked() string {
 }
 
 // TakeRemovedLog returns the removed upload-only job's log for "Score on this
-// PC" and forgets it, so the action is offered once. The notice stays.
-func (m *Manager) TakeRemovedLog() string {
+// PC" and forgets it, so the action is offered once. The notice stays. A file
+// at that path that is not the removed log (changed or replaced since) is
+// refused with RemovedLogChanged.
+func (m *Manager) TakeRemovedLog() (string, error) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	path := m.removedLocked()
+	removed := m.removed
 	m.removed = removedLog{}
 	if path != "" {
 		m.status.Revision++
 	}
-	return path
+	m.mu.Unlock()
+	if path != "" && !removed.unchanged() {
+		return "", errors.New(RemovedLogChanged)
+	}
+	return path, nil
 }
 
 // SetServerScoring overrides ServerScoringLive for tests; the app never calls it.
@@ -216,16 +322,25 @@ func (m *Manager) Officer(ctx context.Context) (bool, error) {
 	if !m.transport.Linked() {
 		return false, errors.New("Link this app before uploading.")
 	}
+	m.mu.Lock()
+	seq := m.askMeLocked()
+	m.mu.Unlock()
 	identity, err := m.transport.Me(ctx)
 	m.mu.Lock()
+	defer m.mu.Unlock()
+	// A newer /me already answered: it stands, and this call reports it.
+	if !m.applyMeLocked(seq) {
+		if err != nil {
+			return false, err
+		}
+		return m.status.IsOfficer && (m.status.Role == "officer" || m.status.Role == "admin"), nil
+	}
 	m.learnSiteLocked(identity, err)
 	if err != nil {
-		m.mu.Unlock()
 		return false, err
 	}
 	m.status.Role, m.status.IsOfficer = identity.Role, identity.IsOfficer
 	m.status.Revision++
-	m.mu.Unlock()
 	return identity.IsOfficer && (identity.Role == "officer" || identity.Role == "admin"), nil
 }
 

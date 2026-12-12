@@ -92,6 +92,11 @@ type Manager struct {
 	site            siteSwitch    // the site's switch as this session's latest /me answered it
 	removed         removedLog    // the removed upload-only job's log, this session only
 	retryBase       time.Duration // first backoff delay (a minute; tests shorten it)
+	meAsked         uint64        // /me requests started (worker and Officer), in order
+	meApplied       uint64        // the latest request whose answer was applied
+	refreshMe       bool          // Wake or Retry asked for a fresh /me with nothing queued
+	lastMe          time.Time     // when the latest /me was asked
+	lastRetryMe     time.Time     // when Retry last asked for a fresh /me
 }
 
 func NewManager(dir string, t Transport) (*Manager, error) {
@@ -239,6 +244,7 @@ func (m *Manager) Wake() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if !m.closed {
+		m.refreshLocked(false)
 		m.wakeLocked()
 	}
 }
@@ -456,7 +462,7 @@ func (m *Manager) loop() {
 		}
 		// A held upload-only job (site unknown or off) needs a fresh /me to go
 		// out or be removed, even with nothing else to send.
-		if m.closed || !m.enabledLocked() || !m.transport.Linked() || (m.nextJobLocked() == nil && m.status.Role != "" && !m.heldUploadOnlyLocked()) {
+		if m.closed || !m.enabledLocked() || !m.transport.Linked() || (m.nextJobLocked() == nil && m.status.Role != "" && !m.heldUploadOnlyLocked() && !m.refreshMe) {
 			m.mu.Unlock()
 			continue
 		}
@@ -470,6 +476,8 @@ func (m *Manager) loop() {
 		m.active = cancel
 		m.status.Busy = true
 		m.status.Revision++
+		m.refreshMe = false
+		meSeq := m.askMeLocked()
 		job := m.nextJobLocked()
 		if job != nil {
 			m.activeID = job.ID
@@ -480,18 +488,22 @@ func (m *Manager) loop() {
 		identity, meErr := m.transport.Me(ctx)
 		// The site's switch read now, not the answer at enqueue, decides
 		// whether an upload-only job goes out; the client checks it again.
+		// Answers apply in request order: an older /me finishing after a newer
+		// one (Officer's) never overrides it, so the switch is the newest answer.
 		m.mu.Lock()
-		m.learnSiteLocked(identity, meErr)
+		if m.applyMeLocked(meSeq) {
+			m.learnSiteLocked(identity, meErr)
+		}
 		siteOn := m.offerLocked()
 		m.mu.Unlock()
-		// Only an explicit false removes upload-only jobs; an unknown answer holds them.
-		siteOff := meErr == nil && identity.ServerScoringOff
 		ctx = context.WithValue(ctx, serverScoringKey{}, siteOn)
 		err := meErr
 		var nightErr, rawErr error
-		siteOffUploadOnly := err == nil && job != nil && uploadOnly(*job) && !siteOn
-		if siteOffUploadOnly {
-			err = errors.New(UploadOnlySiteOffRemoved)
+		// Not on: the upload-only job is not sent. Only an explicit off
+		// removes it (below); unknown holds it, and the status says so.
+		heldUploadOnly := err == nil && job != nil && uploadOnly(*job) && !siteOn
+		if heldUploadOnly {
+			err = errors.New(UploadOnlySiteHeld)
 		}
 		// Upload-only is an officer action: the role read now, not the one at
 		// enqueue, decides whether the raw log goes out (#163 a). A scored
@@ -557,7 +569,7 @@ func (m *Manager) loop() {
 			m.packNotice("Browse pack not uploaded: night file: " + packErrNight.Error() + " Night and raw uploads are kept.")
 		}
 		var packErr error
-		if meErr == nil && job != nil && !siteOffUploadOnly && ctx.Err() == nil {
+		if meErr == nil && job != nil && !heldUploadOnly && ctx.Err() == nil {
 			packErr = m.uploadPacks(ctx, job, identity)
 			if errors.Is(packErr, errPackSuperseded) {
 				packErr = nil
@@ -580,14 +592,17 @@ func (m *Manager) loop() {
 			m.mu.Unlock()
 			continue
 		}
-		if meErr == nil {
+		if meErr == nil && meSeq == m.meApplied {
 			m.status.Role = identity.Role
 			m.status.IsOfficer = identity.IsOfficer
 		}
-		// The site answered off: no upload-only job stays queued (#157's
-		// removal, with its own notice); scored jobs are untouched.
-		if siteOff && m.serverScoring {
-			if _, e := m.dropUploadOnlyLocked(); e != nil {
+		// The site's newest answer is off (this pass's /me or a newer one
+		// during the transfer, which stopped it): no upload-only job stays
+		// queued (#157's removal, with its own notice and Score on this PC);
+		// scored jobs are untouched.
+		if m.site == siteOff && m.serverScoring {
+			dropped, e := m.dropUploadOnlyLocked()
+			if e != nil {
 				// The job stays queued: show why and retry later, as other
 				// failures do (no wake, so no /me loop).
 				m.status.Message = e.Error()
@@ -595,7 +610,7 @@ func (m *Manager) loop() {
 				m.mu.Unlock()
 				continue
 			}
-			if siteOffUploadOnly {
+			if heldUploadOnly || dropped && job != nil && uploadOnly(*job) {
 				m.status.Message = UploadOnlySiteOffRemoved
 				if m.nextJobLocked() != nil || len(m.state.Abandon) > 0 {
 					m.wakeLocked()

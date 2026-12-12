@@ -151,7 +151,10 @@ func (b *nativeBridge) scoreRemovedLog() (any, error) {
 	if m == nil {
 		return nil, errors.New("Guild uploads are unavailable in this session.")
 	}
-	path := m.TakeRemovedLog()
+	path, err := m.TakeRemovedLog()
+	if err != nil {
+		return nil, err
+	}
 	if path == "" {
 		return nil, errors.New("The removed job's combat log is no longer known. Put it in the Combat log box under Upload existing saved files and leave the night file empty.")
 	}

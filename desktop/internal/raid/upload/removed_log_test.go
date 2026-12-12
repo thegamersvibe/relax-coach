@@ -23,13 +23,13 @@ func TestUploadOnlySiteOffRemovalKeepsLogPath(t *testing.T) {
 	if _, err := os.Stat(in.Path); err != nil {
 		t.Fatalf("local log not kept: %v", err)
 	}
-	if got := m.TakeRemovedLog(); got != in.Path {
+	if got, err := m.TakeRemovedLog(); err != nil || got != in.Path {
 		t.Fatalf("TakeRemovedLog %q, want %q", got, in.Path)
 	}
 	if s := m.Status(); s.RemovedLog != "" || s.PackMessage != UploadOnlySiteOffRemoved {
 		t.Fatalf("after use: %+v", s)
 	}
-	if got := m.TakeRemovedLog(); got != "" {
+	if got, err := m.TakeRemovedLog(); err != nil || got != "" {
 		t.Fatalf("second take %q", got)
 	}
 	if _, err := os.Stat(in.Path); err != nil {
@@ -80,7 +80,13 @@ func TestRemovedLogFollowsItsNotice(t *testing.T) {
 	}
 	defer other.Close()
 	other.packNotice("Browse pack not uploaded: synthetic.")
-	if s := other.Status(); s.RemovedLog != "" || other.TakeRemovedLog() != "" {
+	if s := other.Status(); s.RemovedLog != "" || takeRemovedPath(other) != "" {
 		t.Fatalf("path outlived its notice: %+v", s)
 	}
+}
+
+// takeRemovedPath is TakeRemovedLog's path; a refusal counts as no path.
+func takeRemovedPath(m *Manager) string {
+	path, _ := m.TakeRemovedLog()
+	return path
 }
