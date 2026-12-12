@@ -121,6 +121,7 @@ func TestNightRolePartsGroups(t *testing.T) {
 	c := config(t)
 	c.Scoring.Night.KillWeight = 2
 	c.Scoring.Night.WipeWeight = .5
+	c.Scoring.Night.ProgressRule = "off" // E3: pins the flat wipe weight
 	c.Scoring.Confidence.ShortFightWeight = .25
 	c.Scoring.Night.TrashShare = .2
 	c.Scoring.Night.MaxTrashShare = .1

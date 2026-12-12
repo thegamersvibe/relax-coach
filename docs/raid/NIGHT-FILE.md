@@ -320,6 +320,40 @@ run or fight admission.
 
 `dataVersion` and `sourceLog` are optional additive fields: `formatVersion` remains 1.
 
+**Dropped pulls (scoring 1.8.0, E4).** In a raid night, a boss wipe in which
+fewer than `scoring.night.drop_wipe_observed_below` (0.5) of the players
+present are observed (an active own action inside the pull: a cast, an attack, a direct heal, an interrupt or a dispel; an aura falling off, a resource tick or a periodic tick is source presence, not engagement) leaves the night: it adds
+no player fight row, no weight and no coverage. There is no duration test (a
+29 s pull everyone fought is kept, with `confidence.short_fight_weight`).
+Kills, unknown outcomes and dungeon runs are never dropped; 0 switches the
+rule off. The fight itself stays in `fights` (the night id is unchanged); its
+roster entries carry no score for it. Each dropped pull is evidence, never
+hidden: the local raid page lists it under **Not engaged** with its counts
+(fight, duration, observed of present). The night file does not carry the
+list yet (no new key; night bytes move only through the dropped pull's
+missing fight rows).
+
+**Wipe weight (scoring 1.8.0, E3).** `scoring.night.progress_rule` decides how
+a boss wipe weighs. Under `tonight` (shipped) a wipe is a progress wipe and
+weighs `kill_weight`, unless the same encounter on the same difficulty was
+killed earlier in the same night: then it is a farm wipe and weighs
+`farm_wipe_weight` (0.25). A player's farm wipes together weigh at most
+`farm_wipe_cap` (0.2) of his total boss weight, the capped farm wipes
+included; above that they are scaled down evenly. So one kill and two farm
+wipes weigh 1, 1/8 and 1/8 (the farm wipes are 1/4 of 1.25), not 1/10 each. A player with only farm wipes keeps them at their weight. Under `off`
+every wipe weighs `wipe_weight`, as before. There is no kill history across
+nights yet: each night is judged on its own. No night-file key is added; the
+officer page's night-by-part table weighs fights the same way.
+
+**Short pulls and coverage (scoring 1.8.0, E3 ruling).** A boss pull shorter
+than `scoring.night.min_coverage_pull_ms` (10000, so 10 s) carries no coverage
+weight: beside a counted boss pull, a very short pull a player was not
+measured in cannot pull his night coverage under the ranking minimum. A
+player whose only boss pulls are all shorter than that has no boss data to
+rank on: he stays unranked, shown as `coverage below ranking minimum`. A
+short pull keeps its score weight. A pull of exactly `min_coverage_pull_ms` counts; 0
+switches the rule off.
+
 ### Source and duplicate ordering (W1/W2 rulings)
 
 When `sourceLog` is present it has exactly two required keys, and no others:
@@ -503,8 +537,10 @@ R6/R7 exchange model cause and owner constants, not file-format cause keys.
 A roster entry with only incoming damage/healing/health evidence and no owned
 source or caster action is unmeasured: no Output/Activity, no peer-baseline
 membership and no rank. An observed failed action can still be a genuine zero.
-DPS and tanks compare effective boss damage per millisecond alive to the role
-median (all hostile, unowned creatures for trash). Only landed swing amounts
+DPS and tanks compare effective boss damage per millisecond of the whole pull
+(scoring 1.8.0; before it, per millisecond alive) to the role median (all
+hostile, unowned creatures for trash). Time dead counts as zero, also between a
+death and a battle resurrection. Only landed swing amounts
 count; overkill is clamped at zero before subtraction. Pets use `Fight.Owners`.
 Healer output combines the team and individual halves: an unhealed death charges
 only its classifier-produced `OwnerKind=healers` / full logged `Owners` members.
@@ -521,7 +557,8 @@ not an invented individual baseline. The configured unhealed output cap applies.
 each completed cast (`gcd_energy_ms` for cast `PowerType` 3, else `gcd_ms`), plus
 a `gcd_ms` interval after each melee swing (landed stream or melee miss) by the
 player. Overlaps count once; intervals are clipped to time alive, with real
-deaths and resurrections but no feign deaths. Failed/incomplete casts, pet
+deaths and resurrections but no feign deaths. From scoring 1.8.0 the active
+share divides by the whole pull, not by time alive, so time dead is idle time. Failed/incomplete casts, pet
 uptime, auras and RANGE damage/miss events provide no activity. Shots already
 have `SPELL_CAST_SUCCESS` lines. A zero role median is unmeasured, not a free 70.
 A start older than the known spell cast time must not pair with a success. The
@@ -647,10 +684,10 @@ not zero. Reserved part metadata is **not** hidden in these maps.
 |---|---|
 | `enchant_slots_checked`, `enchant_slots_missing`, `enchant_missing.<slot>` | Scoring 1.7.0, preparation part. From the player's first gear snapshot in the fight: the slots that `enchants.json` requires an enchant on, how many are empty or have none, and one key with value 1 per such slot (`enchant_missing.head`). Written only when the check is measured. With no gear snapshot, an unknown gear-list layout or an unreadable enchant field the check is unmeasured and all of these are absent; it is never a zero. An empty required slot counts as missing. These are count keys, not a new object, because the first site reader refuses unknown keys but takes any integer count. |
 | `prep_items_required`, `prep_items_met`, `prep_items_missing`, `prep_missing.<item>` | Preparation part, written only when `used` is measured: the requirements the player's card ticks that could be read at the pull, how many were met, how many were not, and one key with value 1 per unmet one (`prep_missing.flask`, `prep_missing.elixir`, `prep_missing.elixir_group.<group>`, `prep_missing.food`, `prep_missing.weapon_buff`). Integer count keys for the same reason as the enchant keys. |
-| `boss_damage`, `alive_ms` | Effective boss damage (hostile creature damage in trash), and time alive in milliseconds. Divide for the exact output rate. |
-| `active_ms` | Union duration, clipped to alive intervals; divide by `alive_ms` for active share. |
+| `boss_damage`, `alive_ms`, `fight_ms` | Effective boss damage (hostile creature damage in trash), time alive, and the pull's scored duration in milliseconds (`fight_ms`, scoring 1.8.0). From 1.8.0 divide `boss_damage` by `fight_ms` for the exact output rate (before it, by `alive_ms`). `fight_ms` first appears in 1.8.0 night files; whole-pull scoring and the 1.8.0 configVersion land together, so no 1.7.1 night carries `fight_ms`. |
+| `active_ms` | Union duration, clipped to alive intervals; from scoring 1.8.0 divide by `fight_ms` for the active share (before it, by `alive_ms`). |
 | `baseline_players` | Eligible same-role peer count; also the healer equal-share divisor. |
-| `baseline_damage_num`, `baseline_damage_den` | Exact reduced fraction for role-median damage per millisecond alive. May be recorded even when insufficient peers prevent measurement. |
+| `baseline_damage_num`, `baseline_damage_den` | Exact reduced fraction for role-median damage per millisecond of the pull (scoring 1.8.0; before it, per millisecond alive). May be recorded even when insufficient peers prevent measurement. |
 | `baseline_active_num`, `baseline_active_den` | Exact reduced fraction for the role-median active share. |
 | `low_health_effective`, `team_low_health_effective` | Player's low-health effective healing plus consumed absorbs, and the healers' total. From scoring 1.7.0 only rows up to the end of combat count (the fight's `ENCOUNTER_END` line, else its own end); the tail after it counts nothing. |
 | `compared_absorbs_excluded` | External foreverlogs healer comparison only, and only once the absorb release switch (`score.AbsorbsReaderReady`) is on; absent before that: shield absorbs credited to this player as caster (pets folded) in the compared window, left **out** of `compared_total`; saturates at int64 maximum. |

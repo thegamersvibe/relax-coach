@@ -117,6 +117,7 @@ func TestRanksAndThresholds(t *testing.T) {
 }
 func TestNightWeightsAndConfidence(t *testing.T) {
 	c := config(t)
+	c.Scoring.Night.ProgressRule = "off" // E3: pins the flat wipe weight
 	c.Scoring.Weights.Tank = c.Scoring.Weights.DPS
 	c.Scoring.Weights.Tank.Output = 0
 	c.Scoring.Weights.Tank.Activity = 0

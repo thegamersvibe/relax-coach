@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "1.2.0",
+  "version": "1.3.0",
   "source": "DESIGN REQ-ENC-01/02; PHASE1-BRIEF R4. Default counts encounter boss units only; multi-boss overrides require sourced creature selectors. Mechanics are entered only for spells a real Forever log shows hitting players and whose Forever spell data shows they can be avoided; everything else stays out.",
   "default_target_rule": "boss_only",
   "encounters": [
@@ -23,7 +23,7 @@
     {
       "id": 3337,
       "name": "Bandalar, Summit Guardian",
-      "source": "Hyjal Summit (instance 2981). One real log, 4 pulls: the max-health rule picks the boss, so no boss-unit override. Only Wild Slash is entered: Heaven's Wrath always hits its marked player (only the splash on others can be avoided, which a per-spell rule cannot express), Thorns Aura reflects melee, and Entangling Roots does no damage.",
+      "source": "Hyjal Summit (instance 2981). One real log, 4 pulls: the max-health rule picks the boss, so no boss-unit override. Only Wild Slash is entered. Heaven's Wrath (explosion 1250396, mark 1250387) stays off: the log does not prove which marked player caused a splash (none of its 30 splash hits on unmarked players could be charged), and Entangling Roots can hold the marked player in place. Thorns Aura reflects melee, and Entangling Roots does no damage.",
       "boss_units": [],
       "mechanics": [
         {
@@ -45,15 +45,24 @@
           "valid_response": "stay out of the front of the boss; only the tank stands there",
           "evidence_source": {
             "kind": "real_log",
-            "note": "Hyjal night 10-11 Dec (private log, not in repo)"
+            "note": "Hyjal night 10-11 Dec (private log, not in repo). Post-nerf sample of 30 kills and 30 long wipes (12 Dec, private): the top three victims take 99.8% (kills) and 94.3% (wipes), the tanks; wipe/kill rate 1.10x. A tank frontal, so it is charged to non-tanks only (roles), never per spell id to everyone"
           }
         }
       ]
     },
     {
+      "id": 3338,
+      "name": "Old Gloomlurker",
+      "source": "Hyjal Summit (instance 2981). One real log, 11 pulls: the max-health rule picks the boss, so no boss-unit override. No avoidable mechanic is entered: Writhing Agony and Gruesome Wail are raid-wide (post-nerf sample of 30 kills and 30 long wipes, 12 Dec: top three victims 17-24%). Mournful Blow (1306438) drops the boss's threat, so boss melee on a non-tank within 3 s after it is not an aggro episode.",
+      "boss_units": [],
+      "mechanics": [],
+      "threat_reset_spell_ids": [1306438],
+      "threat_reset_ms": 3000
+    },
+    {
       "id": 3345,
       "name": "Gharalis the Abyssal",
-      "source": "Hyjal Summit (instance 2981). One real log, 5 pulls: the boss is a Vehicle- unit (npc 250075) that took about 4.08M of the players' damage, beside Kathris (npc 254472, about 0.76M); the max-health rule picked only Kathris, so both are listed by NPC id. Rotting Spit's impact (1263733), Boiling Scream, Reeking Miasma, Piercing Wail and Vicious Bite are not entered: raid-wide, tank-only or not shown to be avoidable.",
+      "source": "Hyjal Summit (instance 2981). One real log, 5 pulls: the boss is a Vehicle- unit (npc 250075) that took about 4.08M of the players' damage, beside Kathris (npc 254472, about 0.76M); the max-health rule picked only Kathris, so both are listed by NPC id. Rotting Spit's impact (1263733), Boiling Scream, Piercing Wail and Vicious Bite are not entered: raid-wide, tank-only or not shown to be avoidable. Reeking Miasma is a carrier mechanic: the carrier pulses damage on nearby players and the log names the carrier as the pulse's source, so a splash hit after a 3 s grace is charged to that source while he holds the aura (at most 5 per application); the carrier's own hit is free and a pulse whose source does not hold the aura is charged to nobody. Piercing Wail (1287735) stuns the players: no Gharalis hit is charged while the player (or the carrier) is stunned or within 1.5 s after the stun fades.",
       "boss_units": [
         {
           "id": 250075,
@@ -81,8 +90,12 @@
           "valid_response": "step out of the acid at once",
           "evidence_source": {
             "kind": "real_log",
-            "note": "Hyjal night 10-11 Dec (private log, not in repo)"
-          }
+            "note": "Hyjal night 10-11 Dec (private log, not in repo). Post-nerf sample of 30 kills and 30 long wipes (12 Dec, private): damage per player-minute 1.48x higher in wipes, but the interval includes no difference, so only staying is charged: a tick counts when the same player took one at most 2 s earlier (in the log, 25 of 41 ticks start a stay and are free, 12 of the 16 repeats are within 1.5 s). The earlier tick must be at least 0.5 s before (all 12 repeats in the log are 0.9-1.1 s apart, so a second pool landing within half a tick is one warning, not a stay)"
+          },
+          "reaction_ms": 2000,
+          "min_reaction_ms": 500,
+          "lock_auras": [1287735],
+          "lock_after_ms": 1500
         },
         {
           "id": "hyjal-gharalis-boiling-water",
@@ -97,11 +110,42 @@
           "avoidable": true,
           "roles": [],
           "affected_players": "anyone still inside the water when it boils; the log shows the player as the damage source (20 deaths)",
-          "valid_response": "leave the water before it boils",
+          "valid_response": "leave the water before it boils; a Reeking Miasma carrier dips in to wash it off and leaves",
           "evidence_source": {
             "kind": "real_log",
-            "note": "Hyjal night 10-11 Dec (private log, not in repo)"
-          }
+            "note": "Hyjal night 10-11 Dec (private log, not in repo). Post-nerf sample of 30 kills and 30 long wipes (12 Dec, private): damage per player-minute 6.19x higher in wipes, top three victims take 99% (kills) and 82% (wipes), 6 of 30 wipes start with it. The dip that washes Reeking Miasma off is free: in the log, 5 of 69 ticks land within 1.5 s of the player's Miasma removal, none while it is held and none between 1.5 and 3 s"
+          },
+          "exempt_aura": 1298627,
+          "exempt_after_ms": 1500,
+          "lock_auras": [1287735],
+          "lock_after_ms": 1500
+        },
+        {
+          "id": "hyjal-gharalis-reeking-miasma",
+          "spell": {
+            "name": "Reeking Miasma",
+            "id": 1298630,
+            "source": {
+              "kind": "real_log",
+              "note": "Hyjal night 10-11 Dec (private log, not in repo): the pulse's damage id, logged with the carrier as its source; carrier aura 1298627, 102 applications"
+            }
+          },
+          "avoidable": false,
+          "roles": [],
+          "affected_players": "the carrier and every player near the carrier, every 1.5 s while the aura lasts",
+          "valid_response": "the carrier leaves the group for the water at once; others keep away from the carrier",
+          "evidence_source": {
+            "kind": "real_log",
+            "note": "Hyjal night 10-11 Dec (private log, not in repo): 738 splash hits on others over 102 applications (median 4, 90th percentile 20 per application; 295 within 3 s); spread zero_share 0.01, so not avoidable per spell; carrier rule instead. Grace 3 s: the fastest tenth of carriers wash it off in 2.9 s (median 7.3 s, 100 applications). Post-nerf sample (12 Dec, private): broad damage (top three 30%), wipe/kill rate 1.08x, so no per-victim rule"
+          },
+          "charge": "carrier",
+          "carrier_aura": 1298627,
+          "carrier_spell_ids": [1298630],
+          "grace_ms": 3000,
+          "linger_ms": 0,
+          "max_charge_per_application": 5,
+          "lock_auras": [1287735],
+          "lock_after_ms": 1500
         }
       ]
     }

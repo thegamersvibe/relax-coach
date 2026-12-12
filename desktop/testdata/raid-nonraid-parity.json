@@ -83,7 +83,7 @@
      "Date": "3 Feb 2026",
      "Logger": "Nonraidmember-Example",
      "Duration": "4m39s",
-     "ConfigVersion": "1.7.1",
+     "ConfigVersion": "1.8.0",
      "LogStatus": "complete",
      "NonRaidLabel": "Dungeon run",
      "Dungeon": true,
@@ -129,6 +129,7 @@
              "baseline_damage_num": 1,
              "baseline_players": 1,
              "boss_damage": 300,
+             "fight_ms": 60000,
              "measured.boss_damage": 0
             },
             "AtMs": null
@@ -156,6 +157,7 @@
              "baseline_active_den": 40,
              "baseline_active_num": 1,
              "baseline_players": 1,
+             "fight_ms": 60000,
              "measured.active_time": 0
             },
             "AtMs": null
@@ -285,6 +287,7 @@
              "baseline_damage_num": 125,
              "baseline_players": 2,
              "boss_damage": 110,
+             "fight_ms": 6001,
              "measured.boss_damage": 1,
              "points_tenths.boss_damage": 532
             },
@@ -313,6 +316,7 @@
              "baseline_active_den": 6001,
              "baseline_active_num": 750,
              "baseline_players": 2,
+             "fight_ms": 6001,
              "measured.active_time": 1,
              "points_tenths.active_time": 1000
             },
@@ -492,6 +496,7 @@
              "baseline_damage_num": 1,
              "baseline_players": 1,
              "boss_damage": 200,
+             "fight_ms": 60000,
              "measured.boss_damage": 0
             },
             "AtMs": null
@@ -519,6 +524,7 @@
              "baseline_active_den": 40,
              "baseline_active_num": 1,
              "baseline_players": 1,
+             "fight_ms": 60000,
              "measured.active_time": 0
             },
             "AtMs": null
@@ -654,6 +660,7 @@
              "baseline_damage_num": 125,
              "baseline_players": 2,
              "boss_damage": 140,
+             "fight_ms": 6001,
              "measured.boss_damage": 1,
              "points_tenths.boss_damage": 820
             },
@@ -682,6 +689,7 @@
              "baseline_active_den": 6001,
              "baseline_active_num": 750,
              "baseline_players": 2,
+             "fight_ms": 6001,
              "measured.active_time": 1,
              "points_tenths.active_time": 0
             },
@@ -864,6 +872,7 @@
              "baseline_damage_num": 120,
              "baseline_players": 1,
              "boss_damage": 120,
+             "fight_ms": 6001,
              "measured.boss_damage": 0
             },
             "AtMs": null
@@ -891,6 +900,7 @@
              "baseline_active_den": 6001,
              "baseline_active_num": 1500,
              "baseline_players": 1,
+             "fight_ms": 6001,
              "measured.active_time": 0
             },
             "AtMs": null
@@ -1097,6 +1107,7 @@
              "baseline_active_den": 6001,
              "baseline_active_num": 1500,
              "baseline_players": 1,
+             "fight_ms": 6001,
              "measured.active_time": 0
             },
             "AtMs": null
@@ -1244,8 +1255,8 @@
      ]
     },
     "NightFile": {
-     "configVersion": "1.7.1",
-     "contentHash": "01ae6d03786e961129b6b577f2357e6e5415caf41e87b59d59d6f9dcac6a7d65",
+     "configVersion": "1.8.0",
+     "contentHash": "821620e4fb9e1e61b7d1bd17bb71857f68eae8734173957cb06e42355621ba42",
      "fights": [
       {
        "durationMs": 60000,
@@ -1353,6 +1364,7 @@
              "baseline_active_den": 6001,
              "baseline_active_num": 750,
              "baseline_players": 2,
+             "fight_ms": 6001,
              "measured.active_time": 1,
              "points_tenths.active_time": 0
             },
@@ -1394,6 +1406,7 @@
              "baseline_damage_num": 125,
              "baseline_players": 2,
              "boss_damage": 140,
+             "fight_ms": 6001,
              "measured.boss_damage": 1,
              "points_tenths.boss_damage": 820
             },
@@ -1484,6 +1497,7 @@
              "baseline_active_den": 6001,
              "baseline_active_num": 750,
              "baseline_players": 2,
+             "fight_ms": 6001,
              "measured.active_time": 1,
              "points_tenths.active_time": 1000
             },
@@ -1525,6 +1539,7 @@
              "baseline_damage_num": 125,
              "baseline_players": 2,
              "boss_damage": 110,
+             "fight_ms": 6001,
              "measured.boss_damage": 1,
              "points_tenths.boss_damage": 532
             },
@@ -1792,7 +1807,7 @@
      "Date": "3 Feb 2026",
      "Logger": "Nonraidmember-Example",
      "Duration": "4m39s",
-     "ConfigVersion": "1.7.1",
+     "ConfigVersion": "1.8.0",
      "LogStatus": "complete",
      "NonRaidLabel": "Dungeon run",
      "Dungeon": true,
@@ -1838,6 +1853,7 @@
              "baseline_damage_num": 1,
              "baseline_players": 1,
              "boss_damage": 300,
+             "fight_ms": 60000,
              "measured.boss_damage": 0
             },
             "AtMs": null
@@ -1865,6 +1881,7 @@
              "baseline_active_den": 40,
              "baseline_active_num": 1,
              "baseline_players": 1,
+             "fight_ms": 60000,
              "measured.active_time": 0
             },
             "AtMs": null
@@ -1994,6 +2011,7 @@
              "baseline_damage_num": 125,
              "baseline_players": 2,
              "boss_damage": 110,
+             "fight_ms": 6001,
              "measured.boss_damage": 1,
              "points_tenths.boss_damage": 532
             },
@@ -2022,6 +2040,7 @@
              "baseline_active_den": 6001,
              "baseline_active_num": 750,
              "baseline_players": 2,
+             "fight_ms": 6001,
              "measured.active_time": 1,
              "points_tenths.active_time": 1000
             },
@@ -2201,6 +2220,7 @@
              "baseline_damage_num": 1,
              "baseline_players": 1,
              "boss_damage": 200,
+             "fight_ms": 60000,
              "measured.boss_damage": 0
             },
             "AtMs": null
@@ -2228,6 +2248,7 @@
              "baseline_active_den": 40,
              "baseline_active_num": 1,
              "baseline_players": 1,
+             "fight_ms": 60000,
              "measured.active_time": 0
             },
             "AtMs": null
@@ -2363,6 +2384,7 @@
              "baseline_damage_num": 125,
              "baseline_players": 2,
              "boss_damage": 140,
+             "fight_ms": 6001,
              "measured.boss_damage": 1,
              "points_tenths.boss_damage": 820
             },
@@ -2391,6 +2413,7 @@
              "baseline_active_den": 6001,
              "baseline_active_num": 750,
              "baseline_players": 2,
+             "fight_ms": 6001,
              "measured.active_time": 1,
              "points_tenths.active_time": 0
             },
@@ -2573,6 +2596,7 @@
              "baseline_damage_num": 120,
              "baseline_players": 1,
              "boss_damage": 120,
+             "fight_ms": 6001,
              "measured.boss_damage": 0
             },
             "AtMs": null
@@ -2600,6 +2624,7 @@
              "baseline_active_den": 6001,
              "baseline_active_num": 1500,
              "baseline_players": 1,
+             "fight_ms": 6001,
              "measured.active_time": 0
             },
             "AtMs": null
@@ -2806,6 +2831,7 @@
              "baseline_active_den": 6001,
              "baseline_active_num": 1500,
              "baseline_players": 1,
+             "fight_ms": 6001,
              "measured.active_time": 0
             },
             "AtMs": null
@@ -2953,8 +2979,8 @@
      ]
     },
     "NightFile": {
-     "configVersion": "1.7.1",
-     "contentHash": "c4f02d05439cb05b111abb943f4522a048bd9e17ad1cf3e5c6dd01906739d057",
+     "configVersion": "1.8.0",
+     "contentHash": "3777c09e6071d402d5031081a529db4ab686f12657853d0f012d346f671f597f",
      "fights": [
       {
        "durationMs": 60000,
@@ -3062,6 +3088,7 @@
              "baseline_active_den": 6001,
              "baseline_active_num": 750,
              "baseline_players": 2,
+             "fight_ms": 6001,
              "measured.active_time": 1,
              "points_tenths.active_time": 0
             },
@@ -3103,6 +3130,7 @@
              "baseline_damage_num": 125,
              "baseline_players": 2,
              "boss_damage": 140,
+             "fight_ms": 6001,
              "measured.boss_damage": 1,
              "points_tenths.boss_damage": 820
             },
@@ -3193,6 +3221,7 @@
              "baseline_active_den": 6001,
              "baseline_active_num": 750,
              "baseline_players": 2,
+             "fight_ms": 6001,
              "measured.active_time": 1,
              "points_tenths.active_time": 1000
             },
@@ -3234,6 +3263,7 @@
              "baseline_damage_num": 125,
              "baseline_players": 2,
              "boss_damage": 110,
+             "fight_ms": 6001,
              "measured.boss_damage": 1,
              "points_tenths.boss_damage": 532
             },
@@ -3566,7 +3596,7 @@
      "Date": "3 Feb 2026",
      "Logger": "Nonraidmember-Example",
      "Duration": "3m20s",
-     "ConfigVersion": "1.7.1",
+     "ConfigVersion": "1.8.0",
      "LogStatus": "partial",
      "NonRaidLabel": "Dungeon run",
      "Dungeon": true,
@@ -3702,6 +3732,7 @@
              "baseline_damage_num": 1,
              "baseline_players": 1,
              "boss_damage": 300,
+             "fight_ms": 60000,
              "measured.boss_damage": 0
             },
             "AtMs": null
@@ -3729,6 +3760,7 @@
              "baseline_active_den": 40,
              "baseline_active_num": 1,
              "baseline_players": 1,
+             "fight_ms": 60000,
              "measured.active_time": 0
             },
             "AtMs": null
@@ -3992,6 +4024,7 @@
              "baseline_damage_num": 1,
              "baseline_players": 1,
              "boss_damage": 200,
+             "fight_ms": 60000,
              "measured.boss_damage": 0
             },
             "AtMs": null
@@ -4019,6 +4052,7 @@
              "baseline_active_den": 40,
              "baseline_active_num": 1,
              "baseline_players": 1,
+             "fight_ms": 60000,
              "measured.active_time": 0
             },
             "AtMs": null
@@ -4439,8 +4473,8 @@
      ]
     },
     "NightFile": {
-     "configVersion": "1.7.1",
-     "contentHash": "6b2e122a85b03cafdad11eb4df1f6687f1b2e9c667a1daf4cbca326af2267444",
+     "configVersion": "1.8.0",
+     "contentHash": "70b2387cbcf084a7768be378695c0ad2fea521ecb17e0a2af6f31054dcff5389",
      "fights": [
       {
        "durationMs": 6001,
@@ -4814,7 +4848,7 @@
      "Date": "3 Feb 2026",
      "Logger": "Nonraidmember-Example",
      "Duration": "3m20s",
-     "ConfigVersion": "1.7.1",
+     "ConfigVersion": "1.8.0",
      "LogStatus": "partial",
      "NonRaidLabel": "Dungeon run",
      "Dungeon": true,
@@ -4950,6 +4984,7 @@
              "baseline_damage_num": 1,
              "baseline_players": 1,
              "boss_damage": 300,
+             "fight_ms": 60000,
              "measured.boss_damage": 0
             },
             "AtMs": null
@@ -4977,6 +5012,7 @@
              "baseline_active_den": 40,
              "baseline_active_num": 1,
              "baseline_players": 1,
+             "fight_ms": 60000,
              "measured.active_time": 0
             },
             "AtMs": null
@@ -5240,6 +5276,7 @@
              "baseline_damage_num": 1,
              "baseline_players": 1,
              "boss_damage": 200,
+             "fight_ms": 60000,
              "measured.boss_damage": 0
             },
             "AtMs": null
@@ -5267,6 +5304,7 @@
              "baseline_active_den": 40,
              "baseline_active_num": 1,
              "baseline_players": 1,
+             "fight_ms": 60000,
              "measured.active_time": 0
             },
             "AtMs": null
@@ -5687,8 +5725,8 @@
      ]
     },
     "NightFile": {
-     "configVersion": "1.7.1",
-     "contentHash": "e625083bde2e737a2e33ec91b9c779c8dd0c8d9b01a926bb4a1dc7f1d8fe3f51",
+     "configVersion": "1.8.0",
+     "contentHash": "638e5e6d19016ba71a6a8257623b9dd3fb4c7d5ba068194396c53ec3ba94142a",
      "fights": [
       {
        "durationMs": 6001,
@@ -6125,7 +6163,7 @@
      "Date": "3 Feb 2026",
      "Logger": "Nonraidmember-Example",
      "Duration": "1m20s",
-     "ConfigVersion": "1.7.1",
+     "ConfigVersion": "1.8.0",
      "LogStatus": "partial",
      "NonRaidLabel": "Unlisted instance run",
      "Dungeon": false,
@@ -7573,7 +7611,7 @@
      "Date": "3 Feb 2026",
      "Logger": "Nonraidmember-Example",
      "Duration": "1m20s",
-     "ConfigVersion": "1.7.1",
+     "ConfigVersion": "1.8.0",
      "LogStatus": "partial",
      "NonRaidLabel": "Unlisted instance run",
      "Dungeon": false,
