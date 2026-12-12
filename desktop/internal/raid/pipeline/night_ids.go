@@ -59,7 +59,13 @@ func NightIDs(raw io.ReadSeeker, c cfg.Config, o Options) ([]NightRef, error) {
 		if !ok {
 			continue
 		}
-		out = append(out, NightRef{ID: id, Logger: run.Logger.Name, StartMs: firstKeptStart(run.Fights), Source: run.Source, RunStartMs: run.StartMs})
+		ref := NightRef{ID: id, Logger: run.Logger.Name, StartMs: firstKeptStart(run.Fights), Source: run.Source, RunStartMs: run.StartMs}
+		// The night file's score-free check on the same run (#163 c): a night
+		// it refuses is never written by the app nor published by the worker.
+		if err := result.ValidateFrame(result.Input{Kind: run.Kind, ConfigVersion: c.ConfigVersion(), Fights: run.Fights, Roster: run.Roster}); err != nil {
+			ref.Refused = err.Error()
+		}
+		out = append(out, ref)
 	}
 	return out, nil
 }

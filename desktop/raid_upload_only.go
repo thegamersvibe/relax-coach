@@ -74,11 +74,26 @@ func (b *nativeBridge) uploadOnlyInput(path string) (upload.RawInput, []string, 
 	if err != nil {
 		return upload.RawInput{}, nil, err
 	}
+	// A night its night file refuses is never published (the worker runs the
+	// same encoder) and today's scoring queues no night file for it, so it is
+	// neither queued nor counted for the logger choice (#163 c).
+	var refused []string
+	var publishable []pipeline.NightRef
+	for _, r := range refs {
+		date := time.UnixMilli(r.RunStartMs).UTC().Format("2 Jan 2006")
+		if r.Refused != "" {
+			refused = append(refused, "Night "+date+" not queued: its night file is refused ("+r.Refused+")")
+			continue
+		}
+		publishable = append(publishable, r)
+	}
+	refs = publishable
 	candidates := make([]raidUploadCandidate, len(refs))
 	for i, r := range refs {
 		candidates[i] = raidUploadCandidate{logger: r.Logger, start: r.StartMs, date: time.UnixMilli(r.RunStartMs).UTC().Format("2 Jan 2006")}
 	}
 	logger, keep, notices := raidUploadGroup(candidates)
+	notices = append(refused, notices...)
 	in := upload.RawInput{Path: file.Name()}
 	if len(keep) == 0 {
 		return in, notices, nil

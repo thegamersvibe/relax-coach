@@ -14,7 +14,7 @@ async function setup(t,handlers){
   })}}};
  }});t.after(()=>dom.window.close());await settle();await settle();return {dom,calls,timers,$:id=>dom.window.document.getElementById(id)};
 }
-const done='Uploaded. The site scores this night within about 10 minutes.';
+const done='Combat log uploaded and confirmed. The site has not scored it yet; its nights appear on the site only if the site can score them.';
 const officer=(live,extra)=>({Linked:true,Enabled:true,IsOfficer:true,Role:'officer',Busy:false,Pending:0,Message:'Linked.',Seq:1,ServerScoring:live,...extra});
 const log='C:\\Logs\\WoWCombatLog-synthetic.txt';
 const result=$=>{const e=$('raid-upload-result');return e&&!e.hidden?e.textContent:''};
