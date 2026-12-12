@@ -2094,7 +2094,7 @@
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
     "old": "if weight == 0 {",
-    "new": "if false {",
+    "new": "if weight < 0 {",
     "killed_by": "TestOfficerAvoidableGlobalAndProgress",
     "rule": "disabled avoidable is unmeasured not a free perfect score"
   },
