@@ -73,6 +73,11 @@ function displayUpload(s) {
   const uploadOnly = s.ServerScoring === true && s.IsOfficer === true && (s.Role === 'officer' || s.Role === 'admin');
   $('raid-upload-log').hidden = !uploadOnly;
   $('raid-upload-log-note').hidden = !uploadOnly;
+  // A build with the switch on while the site does not say it scores uploaded
+  // logs: an officer sees the short reason Go sends; the default build sends none.
+  const uploadOnlyOff = !uploadOnly && typeof s.UploadOnlyNote === 'string' && s.UploadOnlyNote !== '' && s.IsOfficer === true && (s.Role === 'officer' || s.Role === 'admin');
+  $('raid-upload-log-off').textContent = uploadOnlyOff ? s.UploadOnlyNote : '';
+  $('raid-upload-log-off').hidden = !uploadOnlyOff;
   // The night-file rules describe Process on this PC; with Upload log shown the
   // note above says which action needs a night file (#163 d).
   $('raid-upload-night-rule').hidden = uploadOnly;

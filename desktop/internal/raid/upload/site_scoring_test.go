@@ -31,6 +31,16 @@ func (f *siteTransport) set(on bool, err error) {
 	f.identity = Identity{Role: "officer", IsOfficer: true, ServerScoring: on}
 	f.meErr = err
 }
+
+// siteAnswered gives a manager this session's /me answer, as the app's Upload
+// log action does before it queues.
+func siteAnswered(t *testing.T, m *Manager) {
+	t.Helper()
+	if _, err := m.Officer(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func newSiteTransport(on bool) *siteTransport {
 	f := &siteTransport{testTransport: &testTransport{linked: true}}
 	f.set(on, nil)

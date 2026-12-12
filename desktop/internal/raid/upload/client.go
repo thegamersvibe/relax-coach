@@ -468,6 +468,24 @@ func (c *Client) PollLink(ctx context.Context, link Link) (bool, error) {
 type Identity struct {
 	Role      string `json:"role"`
 	IsOfficer bool   `json:"isOfficer"`
+	// ServerScoring is the site's server_scoring_publish switch as /me
+	// answered it: true only for the JSON literal true (missing, null or any
+	// other value is off). It is never saved with the identity.
+	ServerScoring bool `json:"-"`
+}
+
+// UnmarshalJSON reads /me strictly for the switch and as before for the role.
+func (v *Identity) UnmarshalJSON(b []byte) error {
+	var w struct {
+		Role          string          `json:"role"`
+		IsOfficer     bool            `json:"isOfficer"`
+		ServerScoring json.RawMessage `json:"serverScoring"`
+	}
+	if err := json.Unmarshal(b, &w); err != nil {
+		return err
+	}
+	*v = Identity{Role: w.Role, IsOfficer: w.IsOfficer, ServerScoring: string(bytes.TrimSpace(w.ServerScoring)) == "true"}
+	return nil
 }
 
 func (c *Client) Me(ctx context.Context) (Identity, error) {
@@ -475,11 +493,14 @@ func (c *Client) Me(ctx context.Context) (Identity, error) {
 	err := c.request(ctx, "GET", "/api/companion/me", nil, &v, true, true)
 	if err == nil {
 		c.mu.Lock()
-		if c.identity != v {
+		// The site's switch is not part of the identity: flipping it keeps a
+		// remembered night-file refusal.
+		who := Identity{Role: v.Role, IsOfficer: v.IsOfficer}
+		if c.identity != who {
 			c.nightDenied = nil
 			_ = os.Remove(filepath.Join(c.dir, "night-permission.json"))
 		}
-		c.identity = v
+		c.identity = who
 		c.mu.Unlock()
 	}
 	return v, err

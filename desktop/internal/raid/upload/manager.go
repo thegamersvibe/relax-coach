@@ -25,12 +25,16 @@ type Transport interface {
 }
 type Status struct {
 	Linked, Enabled, Busy, IsOfficer bool
-	// ServerScoring offers upload-only (ServerScoringLive in a release).
+	// ServerScoring offers upload-only: the build switch (ServerScoringLive)
+	// is on and this session's /me said the site's server scoring is on.
 	ServerScoring bool
-	Role, Message string
-	PackMessage   string
-	Pending       int
-	Revision      uint64
+	// UploadOnlyNote is Settings' short reason upload-only is not offered in
+	// a build with the switch on; empty in the default build.
+	UploadOnlyNote string
+	Role, Message  string
+	PackMessage    string
+	Pending        int
+	Revision       uint64
 }
 type queued struct {
 	NightsDone       []string          `json:"nightsDone,omitempty"` // current accepted keys for older readers
@@ -78,7 +82,8 @@ type Manager struct {
 	wg              sync.WaitGroup
 	now             func() time.Time
 	packBuilder     func(context.Context, RawInput, NightFile) ([]PackInput, error)
-	serverScoring   bool
+	serverScoring   bool       // build switch (ServerScoringLive or a test override)
+	site            siteSwitch // the site's switch as this session's latest /me answered it
 }
 
 func NewManager(dir string, t Transport) (*Manager, error) {
@@ -165,7 +170,8 @@ func (m *Manager) Status() Status {
 		}
 	}
 	s.Enabled = m.enabledLocked()
-	s.ServerScoring = m.serverScoring
+	s.ServerScoring = m.offerLocked()
+	s.UploadOnlyNote = m.noteLocked()
 	s.Pending = len(m.state.Jobs)
 	if s.Enabled && m.now().Before(m.state.QuotaUntil) {
 		s.Message = QuotaNotice
@@ -430,7 +436,9 @@ func (m *Manager) loop() {
 				}
 			}
 		}
-		if m.closed || !m.enabledLocked() || !m.transport.Linked() || (m.nextJobLocked() == nil && m.status.Role != "") {
+		// A held upload-only job (site unknown or off) needs a fresh /me to go
+		// out or be removed, even with nothing else to send.
+		if m.closed || !m.enabledLocked() || !m.transport.Linked() || (m.nextJobLocked() == nil && m.status.Role != "" && !m.heldUploadOnlyLocked()) {
 			m.mu.Unlock()
 			continue
 		}
@@ -441,7 +449,6 @@ func (m *Manager) loop() {
 			continue
 		}
 		ctx, cancel := context.WithCancel(m.ctx)
-		ctx = context.WithValue(ctx, serverScoringKey{}, m.serverScoring)
 		m.active = cancel
 		m.status.Busy = true
 		m.status.Revision++
@@ -453,8 +460,20 @@ func (m *Manager) loop() {
 		}
 		m.mu.Unlock()
 		identity, meErr := m.transport.Me(ctx)
+		// The site's switch read now, not the answer at enqueue, decides
+		// whether an upload-only job goes out; the client checks it again.
+		m.mu.Lock()
+		m.learnSiteLocked(identity, meErr)
+		siteOn := m.offerLocked()
+		m.mu.Unlock()
+		siteOff := meErr == nil && !identity.ServerScoring
+		ctx = context.WithValue(ctx, serverScoringKey{}, siteOn)
 		err := meErr
 		var nightErr, rawErr error
+		siteOffUploadOnly := err == nil && job != nil && uploadOnly(*job) && !siteOn
+		if siteOffUploadOnly {
+			err = errors.New(UploadOnlySiteOffRemoved)
+		}
 		// Upload-only is an officer action: the role read now, not the one at
 		// enqueue, decides whether the raw log goes out (#163 a). A scored
 		// job's raw upload is every member's and is not gated here.
@@ -519,7 +538,7 @@ func (m *Manager) loop() {
 			m.packNotice("Browse pack not uploaded: night file: " + packErrNight.Error() + " Night and raw uploads are kept.")
 		}
 		var packErr error
-		if meErr == nil && job != nil && ctx.Err() == nil {
+		if meErr == nil && job != nil && !siteOffUploadOnly && ctx.Err() == nil {
 			packErr = m.uploadPacks(ctx, job, identity)
 			if errors.Is(packErr, errPackSuperseded) {
 				packErr = nil
@@ -545,6 +564,22 @@ func (m *Manager) loop() {
 		if meErr == nil {
 			m.status.Role = identity.Role
 			m.status.IsOfficer = identity.IsOfficer
+		}
+		// The site answered off: no upload-only job stays queued (#157's
+		// removal, with its own notice); scored jobs are untouched.
+		if siteOff && m.serverScoring {
+			if _, e := m.dropUploadOnlyLocked(); e != nil {
+				m.status.Message = e.Error()
+			} else if siteOffUploadOnly {
+				m.status.Message = UploadOnlySiteOffRemoved
+			}
+			if siteOffUploadOnly {
+				if m.nextJobLocked() != nil || len(m.state.Abandon) > 0 {
+					m.wakeLocked()
+				}
+				m.mu.Unlock()
+				continue
+			}
 		}
 		if refusedUploadOnly {
 			if e := m.refuseUploadOnlyLocked(*job); e != nil {

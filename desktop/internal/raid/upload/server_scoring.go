@@ -6,7 +6,17 @@ import (
 )
 
 // ServerScoringLive (server_scoring_off.go / server_scoring_live.go) is the
-// release switch for upload-only.
+// build switch for upload-only. A build with it on still offers upload-only
+// only while the site says so: /api/companion/me's serverScoring (the site's
+// server_scoring_publish setting), read fresh this session. Unknown (no answer
+// yet, or the last /me failed) and off are not offered (fail closed). The
+// answer is never saved, so a restart waits for a new one.
+//
+// A queued upload-only job when the site answers off is removed with a notice
+// that stays, as a build with the switch off removes one at load (#157): the
+// site will not score it, and the officer is told to process the log on this
+// PC. A failed /me is not an answer: the job is held (not sent, not removed)
+// and goes out once /me answers on.
 
 const (
 	// UploadOnlyDone is the one status line after an upload-only job. The
@@ -24,6 +34,22 @@ const (
 	// UploadOnlyScoredQueued refuses an upload-only request for a log whose
 	// scored upload (night files and the same raw log) is already queued.
 	UploadOnlyScoredQueued = "This combat log is already queued with the night files scored on this PC; it uploads with them. Nothing was changed."
+	// UploadOnlySiteOff is the Settings reason and the Upload log refusal in a
+	// build with the switch on while the site does not say server scoring is on.
+	UploadOnlySiteOff = "Upload log is off until the site scores uploaded logs. Process the log on this PC."
+	// UploadOnlySiteOffRemoved is the notice when the site answers off with an
+	// upload-only job queued.
+	UploadOnlySiteOffRemoved = "The site is not scoring uploaded logs, so the upload-only job was removed; process the log on this PC. The local combat log is kept."
+)
+
+// siteSwitch is the site's server_scoring_publish switch as this session's
+// latest /me answered it.
+type siteSwitch uint8
+
+const (
+	siteUnknown siteSwitch = iota // no answer yet, or the last /me failed
+	siteOn
+	siteOff
 )
 
 // serverScoringKey carries the manager's switch to the client: an upload-only
@@ -40,11 +66,90 @@ func uploadOnly(job queued) bool {
 	return job.Input.Found != nil || job.RawInput != nil && job.RawInput.Found != nil
 }
 
-// ServerScoring reports whether this manager offers upload-only.
+// ServerScoring reports whether this manager offers upload-only now: the
+// build switch is on and this session's latest /me said the site's is on.
 func (m *Manager) ServerScoring() bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	return m.offerLocked()
+}
+
+// UploadOnlyBuild reports the build switch alone (ServerScoringLive, or the
+// test override), with no site answer.
+func (m *Manager) UploadOnlyBuild() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	return m.serverScoring
+}
+
+func (m *Manager) offerLocked() bool { return m.serverScoring && m.site == siteOn }
+
+// noteLocked is Settings' short reason upload-only is not offered: only in a
+// build with the switch on (the default build's Settings is unchanged).
+func (m *Manager) noteLocked() string {
+	if m.serverScoring && m.site != siteOn {
+		return UploadOnlySiteOff
+	}
+	return ""
+}
+
+// learnSiteLocked records a /me answer (err == nil) or failure (unknown). It
+// wakes the worker when held upload-only jobs may now go out or be removed.
+func (m *Manager) learnSiteLocked(identity Identity, err error) {
+	next := siteUnknown
+	if err == nil {
+		next = siteOff
+		if identity.ServerScoring {
+			next = siteOn
+		}
+	}
+	if next == m.site {
+		return
+	}
+	m.site = next
+	m.status.Revision++
+	if next != siteUnknown && m.heldUploadOnlyLocked() && !m.closed {
+		m.wakeLocked()
+	}
+}
+
+// heldUploadOnlyLocked: a build with the switch on has an upload-only job
+// waiting for the site's answer (unknown) or for its removal (off).
+func (m *Manager) heldUploadOnlyLocked() bool {
+	if !m.serverScoring || m.site == siteOn {
+		return false
+	}
+	for _, job := range m.state.Jobs {
+		if uploadOnly(job) {
+			return true
+		}
+	}
+	return false
+}
+
+// dropUploadOnlyLocked removes every upload-only job after the site answered
+// off (a started transfer is retired, so its site copy is abandoned once); the
+// notice stays, and the local logs are kept.
+func (m *Manager) dropUploadOnlyLocked() (bool, error) {
+	s := m.state
+	jobs := make([]queued, 0, len(s.Jobs))
+	dropped := false
+	for _, j := range s.Jobs {
+		if !uploadOnly(j) {
+			jobs = append(jobs, j)
+			continue
+		}
+		dropped = true
+		if j.Started {
+			retireJob(&s, j)
+		}
+	}
+	if !dropped {
+		return false, nil
+	}
+	s.Jobs = jobs
+	s.PackNotice = UploadOnlySiteOffRemoved
+	return true, m.saveLocked(s)
 }
 
 // SetServerScoring overrides ServerScoringLive for tests; the app never calls it.
@@ -63,10 +168,12 @@ func (m *Manager) Officer(ctx context.Context) (bool, error) {
 		return false, errors.New("Link this app before uploading.")
 	}
 	identity, err := m.transport.Me(ctx)
+	m.mu.Lock()
+	m.learnSiteLocked(identity, err)
 	if err != nil {
+		m.mu.Unlock()
 		return false, err
 	}
-	m.mu.Lock()
 	m.status.Role, m.status.IsOfficer = identity.Role, identity.IsOfficer
 	m.status.Revision++
 	m.mu.Unlock()

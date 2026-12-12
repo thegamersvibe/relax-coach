@@ -27,13 +27,14 @@ func jobKinds(st uploadState) (scored, nights, found, stopped int) {
 // the same unchanged log. The scored job (night files and raw) stays queued
 // as it was, and the upload-only request is refused with a line that says why.
 func TestUploadOnlyNeverDisplacesScoredJob(t *testing.T) {
-	f := &testTransport{linked: true}
+	f := &testTransport{linked: true, site: true}
 	dir := t.TempDir()
 	m, err := newManager(dir, f, true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer m.Close()
+	siteAnswered(t, m)
 	scored, found := foundInput(t, []byte("synthetic\n"))
 	if err = m.Enqueue(scored); err != nil {
 		t.Fatal(err)
@@ -59,13 +60,14 @@ func TestUploadOnlyNeverDisplacesScoredJob(t *testing.T) {
 // replaces it (the scored job sends the same raw log and its night files), so
 // the scored night is queued and nothing that was queued is lost.
 func TestScoredJobReplacesQueuedUploadOnlyJob(t *testing.T) {
-	f := &testTransport{linked: true}
+	f := &testTransport{linked: true, site: true}
 	dir := t.TempDir()
 	m, err := newManager(dir, f, true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer m.Close()
+	siteAnswered(t, m)
 	scored, found := foundInput(t, []byte("synthetic\n"))
 	if err = m.Enqueue(found); err != nil {
 		t.Fatal(err)
@@ -82,13 +84,14 @@ func TestScoredJobReplacesQueuedUploadOnlyJob(t *testing.T) {
 // A stopped scored job (retired after failures) is not pending work: an
 // upload-only request for the same log may replace it.
 func TestUploadOnlyMayReplaceStoppedScoredJob(t *testing.T) {
-	f := &testTransport{linked: true}
+	f := &testTransport{linked: true, site: true}
 	dir := t.TempDir()
 	m, err := newManager(dir, f, true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer m.Close()
+	siteAnswered(t, m)
 	scored, found := foundInput(t, []byte("synthetic\n"))
 	if err = m.Enqueue(scored); err != nil {
 		t.Fatal(err)
