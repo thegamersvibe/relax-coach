@@ -1935,8 +1935,8 @@
   },
   {
     "file": "desktop/internal/raid/cfg/avoidable_hits.go",
-    "old": "\t\tif locks.locked(e.Dst.ID, e.TimeMs) {\n\t\t\tcontinue\n\t\t}",
-    "new": "",
+    "old": "\t\tif locks.locked(e.Dst.ID, e.TimeMs) || corpse[i] {",
+    "new": "\t\tif corpse[i] {",
     "killed_by": "TestAvoidableHits",
     "rule": "false blame: no avoidable hit while movement-locked"
   },
@@ -1949,8 +1949,8 @@
   },
   {
     "file": "desktop/internal/raid/cfg/avoidable_hits.go",
-    "old": "\t\tl.held[e.Dst.ID]++",
-    "new": "",
+    "old": "\tcase model.AuraApplied, model.AuraRefresh:\n\t\tl.hold(e.Dst.ID, e.SpellID)",
+    "new": "\tcase model.AuraApplied, model.AuraRefresh:",
     "killed_by": "TestAvoidableHits",
     "rule": "false blame: a held lock aura locks"
   },
@@ -2040,21 +2040,21 @@
   },
   {
     "file": "desktop/internal/raid/cfg/avoidable_hits.go",
-    "old": "\t\tl.held[e.Dst.ID] = max(l.held[e.Dst.ID], 1)",
-    "new": "",
+    "old": "\tcase model.AuraApplied, model.AuraRefresh:\n\t\tl.hold(",
+    "new": "\tcase model.AuraApplied:\n\t\tl.hold(",
     "killed_by": "TestAvoidableHitsAuraEvidence",
     "rule": "false blame: a REFRESH proves the lock held"
   },
   {
     "file": "desktop/internal/raid/cfg/avoidable_hits.go",
-    "old": "\t\tl.held[e.Dst.ID] = max(l.held[e.Dst.ID], 1)",
-    "new": "\t\tl.held[e.Dst.ID]++",
+    "old": "\t\tdelete(l.held[e.Dst.ID], e.SpellID)",
+    "new": "\t\tdelete(l.held[e.Dst.ID], 0)",
     "killed_by": "TestAvoidableHitsAuraEvidence",
     "rule": "a REFRESH after an APPLY is the same lock: one REMOVE ends it"
   },
   {
     "file": "desktop/internal/raid/cfg/avoidable_hits.go",
-    "old": "\t\t\t\t\tl.held[c.PlayerID] = 1 // locked at the pull",
+    "old": "\t\t\t\t\tl.hold(c.PlayerID, id) // locked at the pull",
     "new": "",
     "killed_by": "TestAvoidableHitsAuraEvidence",
     "rule": "false blame: the pull snapshot proves the lock held"
@@ -2128,5 +2128,75 @@
     "new": "",
     "killed_by": "TestValidateScoring",
     "rule": "E3 min_coverage_pull_ms is not negative"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/clock.go",
+    "old": "if events[i].TimeMs < events[i-1].TimeMs {",
+    "new": "if events[i].TimeMs < events[0].TimeMs {",
+    "killed_by": "TestMonotonic",
+    "rule": "AVOID-f the clock check reads every adjacent pair"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/clock.go",
+    "old": "\t\t\tif x.HP.V > 0 {",
+    "new": "\t\t\tif x.HP.V >= 0 {",
+    "killed_by": "TestRevivals",
+    "rule": "AVOID-d a 0 HP sample contradicts a resurrection"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/clock.go",
+    "old": "\t\t\tif x.Dst.ID == id && (x.IsDeath() || x.Kind == model.Resurrect) {",
+    "new": "\t\t\tif x.Dst.ID == id && x.Kind == model.Resurrect {",
+    "killed_by": "TestRevivals",
+    "rule": "AVOID-d a later death ends the revival search"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/clock.go",
+    "old": "\t\t\tif x.InfoUnit != id || !x.HP.Present {",
+    "new": "\t\t\tif !x.HP.Present {",
+    "killed_by": "TestRevivals",
+    "rule": "AVOID-d only the player's own samples count"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "\t\tif locks.locked(e.Dst.ID, e.TimeMs) || corpse[i] {",
+    "new": "\t\tif locks.locked(e.Dst.ID, e.TimeMs) {",
+    "killed_by": "TestAvoidableHitsFollowups",
+    "rule": "AVOID-g a corpse hit is not admitted and no warning"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "\t\t\t\tfor j := d + 1; j < i; j++ {",
+    "new": "\t\t\t\tfor j := d + 1; j < len(events); j++ {",
+    "killed_by": "TestAvoidableHitsFollowups",
+    "rule": "AVOID-g a corpse ends at the resurrection"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "\t\tdelete(l.held[e.Dst.ID], e.SpellID)",
+    "new": "\t\tdelete(l.held, e.Dst.ID)",
+    "killed_by": "TestAvoidableHitsFollowups",
+    "rule": "AVOID-j removing one lock aura keeps the others"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "if m.MinReactionMs != nil && e.TimeMs-last < *m.MinReactionMs {",
+    "new": "if m.MinReactionMs != nil && e.TimeMs-last <= *m.MinReactionMs {",
+    "killed_by": "TestAvoidableHitsFollowups",
+    "rule": "AVOID a repeat at exactly min_reaction_ms is a new hit"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/carrier.go",
+    "old": "|| !players[e.Dst.ID] || !slices.Contains(m.CarrierSpellIDs, e.SpellID)",
+    "new": "|| !slices.Contains(m.CarrierSpellIDs, e.SpellID)",
+    "killed_by": "TestCarrierHitsFollowups",
+    "rule": "AVOID a splash on a pet is no carrier hit"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "\t\tif !slices.Contains(countPenaltyKeys, id) {",
+    "new": "\t\tif false {",
+    "killed_by": "TestValidateScoring",
+    "rule": "AVOID count_penalties keys are an allowlist"
   }
 ]

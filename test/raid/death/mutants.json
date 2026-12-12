@@ -639,13 +639,13 @@
     "killed_by": "TestPulledAggroDoesNotAlsoMatchLostBoss"
   },
   {
-    "file": "desktop/internal/raid/death/view.go",
+    "file": "desktop/internal/raid/cfg/clock.go",
     "old": "events[i].TimeMs < events[i-1].TimeMs",
     "new": "false",
     "killed_by": "TestClockRollbackDeclinesEveryRule"
   },
   {
-    "file": "desktop/internal/raid/death/view.go",
+    "file": "desktop/internal/raid/cfg/clock.go",
     "old": "events[i].TimeMs < events[i-1].TimeMs",
     "new": "events[i].TimeMs <= events[i-1].TimeMs",
     "killed_by": "TestClockRollbackScope"
@@ -681,7 +681,7 @@
     "killed_by": "TestLostBossDoesNotSkipInvalidHolder"
   },
   {
-    "file": "desktop/internal/raid/death/view.go",
+    "file": "desktop/internal/raid/cfg/clock.go",
     "old": "for i := 1; i < len(events); i++ {",
     "new": "for i := 2; i < len(events); i++ {",
     "killed_by": "TestClockGuardFirstAdjacentPair"
@@ -700,14 +700,14 @@
   },
   {
     "file": "desktop/internal/raid/death/view.go",
-    "old": "v.clock = monotonic(v.events)",
+    "old": "v.clock = cfg.Monotonic(v.events)",
     "new": "v.clock = true",
     "killed_by": "TestClockRollbackScope"
   },
   {
     "file": "desktop/internal/raid/death/view.go",
-    "old": "v.clock = monotonic(v.events)",
-    "new": "v.clock = len(v.events) < 2 || monotonic(v.events[:len(v.events)-1])",
+    "old": "v.clock = cfg.Monotonic(v.events)",
+    "new": "v.clock = len(v.events) < 2 || cfg.Monotonic(v.events[:len(v.events)-1])",
     "killed_by": "TestRollbackNeverPromotesLaterRule"
   },
   {
@@ -726,7 +726,7 @@
   },
   {
     "file": "desktop/internal/raid/death/rule_carrier.go",
-    "old": " || (len(m.Roles) != 0 && !slices.Contains(m.Roles, c.view.f.Roles[c.victim.ID]))",
+    "old": "\t\tif len(m.Roles) != 0 && !slices.Contains(m.Roles, c.view.f.Roles[who]) {\n\t\t\tcontinue\n\t\t}",
     "new": "",
     "killed_by": "TestCarrierDeathOwnership",
     "rule": "E1b carrier ids only"
@@ -831,5 +831,40 @@
     "new": "for i := c.end; i > first; i-- {",
     "killed_by": "TestLostBossTurnCannotFollowKillingHit",
     "rule": "the lethal turn is bounded at the killing hit"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_carrier.go",
+    "old": "c.view.f.Roles[who]",
+    "new": "c.view.f.Roles[c.victim.ID]",
+    "killed_by": "TestCarrierDeathRoleIsCarrierRole",
+    "rule": "AVOID-e carrier roles name the carrier"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_carrier.go",
+    "old": "\t\tif last.Own {\n\t\t\twho = c.victim.ID\n\t\t}",
+    "new": "",
+    "killed_by": "TestCarrierDeathRoleIsCarrierRole",
+    "rule": "AVOID-e the holder's own pulse reads his role"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_carrier.go",
+    "old": "case last.Carrier != \"\" && last.AfterGrace:",
+    "new": "case last.Carrier != \"\" && last.Charged:",
+    "killed_by": "TestCarrierDeathAfterCap",
+    "rule": "AVOID the cap limits splash points, not the death"
+  },
+  {
+    "file": "desktop/internal/raid/death/view.go",
+    "old": "\t\tif slices.Contains(v.revive[i], id) {",
+    "new": "\t\tif v.events[i].Kind == model.Resurrect && v.events[i].Dst.ID == id {",
+    "killed_by": "TestLostBossContradictedResurrection",
+    "rule": "AVOID-d a contradicted resurrection is no lost-boss tank"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/clock.go",
+    "old": "\t\tcase !zero:\n",
+    "new": "\t\tcase true:\n",
+    "killed_by": "TestLostBossContradictedResurrection",
+    "rule": "AVOID-d a 0 HP sample keeps the tank dead (death)"
   }
 ]
