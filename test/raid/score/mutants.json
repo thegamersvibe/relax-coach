@@ -2002,21 +2002,21 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "\t\t\t\tadmitted[i] = true\n",
-    "new": "\t\t\t\t_ = i\n",
+    "old": "\t\t\t\tadmitted[i] = max(admitted[i], weight)\n",
+    "new": "\t\t\t\t_, _ = i, weight\n",
     "killed_by": "TestAvoidableFractionOfMaxHealth",
     "rule": "E1a admitted hits are charged (environmental exclusion is now in cfg.AvoidableHits)"
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "taken += effective(e.Amount, e.Overkill)",
-    "new": "taken += e.Amount.V",
+    "old": "damage := effective(e.Amount, e.Overkill)",
+    "new": "damage := e.Amount.V",
     "killed_by": "TestAvoidableFractionOfMaxHealth",
     "rule": "E1a overkill excluded"
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "value = sub(value, mul(decimal(perMaxHP), div(integer(taken), integer(maxHP))))",
+    "old": "value = sub(value, mul(decimal(perMaxHP), div(weightedTaken, integer(maxHP))))",
     "new": "value = sub(value, mul(decimal(perMaxHP), integer(taken/maxHP)))",
     "killed_by": "TestAvoidableFractionOfMaxHealth",
     "rule": "E1a fraction exact"
@@ -2030,7 +2030,7 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "value = sub(value, mul(decimal(splash), integer(hits)))",
+    "old": "value = sub(value, mul(decimal(splash), weightedHits))",
     "new": "value = sub(value, decimal(splash))",
     "killed_by": "TestCarrierSplashCharged",
     "rule": "E1b per hit"
@@ -2086,9 +2086,51 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "if admitted[i] && e.Dst.ID == v.actor.ID {",
-    "new": "if (i >= 0 && e.SpellID == spells[0].Spell.ID) && e.Dst.ID == v.actor.ID {",
+    "old": "if weight := admitted[i]; weight > 0 && e.Dst.ID == v.actor.ID {",
+    "new": "if weight := 1.0; (i >= 0 && e.SpellID == spells[0].Spell.ID) && e.Dst.ID == v.actor.ID {",
     "killed_by": "TestAvoidableHitAdmission",
     "rule": "admitted hits only"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if weight == 0 {",
+    "new": "if false {",
+    "killed_by": "TestOfficerAvoidableGlobalAndProgress",
+    "rule": "disabled avoidable is unmeasured not a free perfect score"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "mul(integer(damage), decimal(weight))",
+    "new": "mul(integer(damage), decimal(weight*0+1))",
+    "killed_by": "TestOfficerAvoidableWeightAndOff",
+    "rule": "officer per-spell damage weight applies"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "weightedHits = add(weightedHits, decimal(weight))",
+    "new": "weightedHits = add(weightedHits, decimal(weight*0+1))",
+    "killed_by": "TestOfficerAvoidableCarrierAndAdmission",
+    "rule": "officer carrier weight applies"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "officerAvoidableCounts(f, v, m, counts)",
+    "new": "_ = counts",
+    "killed_by": "TestOfficerAvoidableWeightAndOff",
+    "rule": "override explanations preserve actual hit evidence"
+  },
+  {
+    "file": "desktop/internal/raid/score/officer_avoidable.go",
+    "old": "if amount <= 0 {",
+    "new": "if amount < 0 {",
+    "killed_by": "TestOfficerAvoidableWeightAndOff",
+    "rule": "no invented officer impact for unhit player"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mechanics.go",
+    "old": "p.Evidence.Text = officerEvidenceSummary(lines)",
+    "new": "_ = lines",
+    "killed_by": "TestOfficerAvoidableWeightAndOff",
+    "rule": "officer consequence reaches canonical evidence"
   }
 ]

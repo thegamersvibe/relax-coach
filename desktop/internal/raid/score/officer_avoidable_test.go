@@ -101,6 +101,92 @@ func TestOfficerAvoidableGlobalAndProgress(t *testing.T) {
 	}
 }
 
+func TestOfficerAvoidableCarrierAndAdmission(t *testing.T) {
+	f := officerWaterFight()
+	a, b := f.Players[0], f.Players[1]
+	boss := model.Actor{ID: f.BossUnits[0]}
+	c := officerConfig(t, `{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":false},{"encounterId":3345,"spellId":1298630,"enabled":true,"weight":0.5}],"progressBosses":[]}`)
+	rule, _ := c.Encounter(3345)
+	var carrier cfg.Mechanic
+	var water cfg.Mechanic
+	for _, m := range rule.Mechanics {
+		if m.Charge == cfg.ChargeCarrier {
+			carrier = m
+		}
+		if m.Spell.ID == 1328846 {
+			water = m
+		}
+	}
+	f.Events = append(f.Events,
+		mt.At(110000).Src(boss).Dst(a).Spell(carrier.CarrierAura, "Mark").Aura(model.AuraApplied, "DEBUFF").Build(),
+		mt.At(110001+*carrier.GraceMs).Src(a).Dst(b).Spell(carrier.CarrierSpellIDs[0], "Splash").Damage(1000, 0).Build(),
+	)
+	p := avoidableCounts(t, f, c, a)
+	if p.Evidence.Counts["points_tenths.avoidable"] != 950 || p.Evidence.Counts["carrier_splash_hits"] != 1 {
+		t.Fatalf("carrier weight: %+v", p)
+	}
+	lines := score.OfficerAvoidableExplanations(3345, p.Evidence.Counts, c)
+	if !strings.Contains(strings.Join(lines, " "), "Reeking Miasma: weight 0.5 set by officers; 1 splash hits weighted.") {
+		t.Fatalf("carrier explanation: %v", lines)
+	}
+	q := avoidableCounts(t, f, c, b)
+	if len(score.OfficerAvoidableExplanations(3345, q.Evidence.Counts, c)) != 0 {
+		t.Fatal("carrier victim received the carrier's officer charge")
+	}
+	// Required washing remains exempt even when this ability is switched off:
+	// do not invent an ignored penalty for a hit that never qualified.
+	exempt := officerWaterFight()
+	exempt.Events = append(exempt.Events[:len(exempt.Events)-1],
+		mt.At(102000).Src(boss).Dst(a).Spell(water.ExemptAura, "Required wash").Aura(model.AuraApplied, "DEBUFF").Build(),
+		mt.At(103000).Src(boss).Dst(a).Spell(water.Spell.ID, "Boiling Water").Damage(30000, 0).Build())
+	p = avoidableCounts(t, exempt, c, a)
+	if len(score.OfficerAvoidableExplanations(3345, p.Evidence.Counts, c)) != 0 {
+		t.Fatal("exempt hit was presented as an officer-forgiven mistake")
+	}
+}
+
+func TestOfficerAvoidableScopeAndExactWeights(t *testing.T) {
+	c := officerConfig(t, `{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":true,"weight":0.5},{"encounterId":3345,"spellId":1263738,"enabled":true,"weight":0.25},{"encounterId":3337,"spellId":1250494,"enabled":false}],"progressBosses":[]}`)
+	f := officerWaterFight()
+	a := f.Players[0]
+	boss := model.Actor{ID: f.BossUnits[0]}
+	f.Events = append(f.Events,
+		mt.At(105000).Src(boss).Dst(a).Spell(1263738, "Rotting Spit").Damage(10000, 0).Build(),
+		mt.At(106000).Src(boss).Dst(a).Spell(1263738, "Rotting Spit").Damage(10000, 0).Build())
+	p := avoidableCounts(t, f, c, a)
+	// Weight each ability before summing, preserve reaction admission, round once.
+	if p.Evidence.Counts["points_tenths.avoidable"] != 913 || p.Evidence.Counts["avoidable_damage"] != 40000 {
+		t.Fatalf("mixed weights: %+v", p)
+	}
+	f.EncounterID = 3337
+	f.Roles[a.ID] = "tank"
+	f.Events = append(f.Events, mt.At(107000).Src(boss).Dst(a).Spell(1250494, "Wild Slash").Damage(30000, 0).Build())
+	p = avoidableCounts(t, f, c, a)
+	if len(score.OfficerAvoidableExplanations(3337, p.Evidence.Counts, c)) != 0 {
+		t.Fatal("tank-exempt slash received an officer override explanation")
+	}
+}
+
+func TestOfficerAvoidableSummaryBoundAndNoDeathReclassification(t *testing.T) {
+	f := officerWaterFight()
+	a := f.Players[0]
+	off := officerConfig(t, `{"enabled":false,"abilities":[],"progressBosses":[]}`)
+	baseline := officerConfig(t, "")
+	ds := []model.Death{mt.DeathOf(a, f.ID, 104000, model.CauseAvoidable).Owner(model.OwnerPlayer, a.Name).Build()}
+	before := part(t, playerScore(t, score.Score([]model.Fight{f}, ds, nil, baseline), a), "mechanics")
+	after := part(t, playerScore(t, score.Score([]model.Fight{f}, ds, nil, off), a), "mechanics")
+	if before.Evidence.Counts["owned_deaths"] != after.Evidence.Counts["owned_deaths"] || before.Evidence.Counts["points_tenths.deaths"] != after.Evidence.Counts["points_tenths.deaths"] {
+		t.Fatal("avoidable switch suppressed generic death accountability")
+	}
+	if err := score.ValidatePart(after); err != nil {
+		t.Fatal(err)
+	}
+	counts := map[string]int64{"officer_avoidable_damage.1263738": 1234567, "officer_avoidable_damage.1328846": 2345678, "officer_carrier_hits.1298630": 12}
+	if lines := score.OfficerAvoidableExplanations(3345, counts, off); len(lines) != 3 {
+		t.Fatalf("full explanations dropped: %v", lines)
+	}
+}
+
 func TestOfficerAvoidableNeutralIsByteIdentical(t *testing.T) {
 	f := officerWaterFight()
 	base := officerConfig(t, "")
