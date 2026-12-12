@@ -189,7 +189,7 @@ func TestUploadOnlySiteOffDropsQueuedJob(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.set(false, nil)
-	f.calls = nil
+	f.reset()
 	m.Start()
 	s := waitStatus(t, m, func(s Status) bool { return s.Pending == 0 && !s.Busy && strings.Contains(s.Message, "uploaded") })
 	if calls := f.seen(); strings.Count(calls, "raw") != 1 || !strings.Contains(calls, "night") {
@@ -211,7 +211,7 @@ func TestUploadOnlySiteOffSendsNothing(t *testing.T) {
 	defer m.Close()
 	in := queuedJobs(t, dir).Jobs[0].Input
 	f.set(false, nil)
-	f.calls = nil
+	f.reset()
 	m.Start()
 	s := waitStatus(t, m, func(s Status) bool { return s.Pending == 0 && !s.Busy && s.Message != "" })
 	if calls := f.seen(); strings.Contains(calls, "raw") || strings.Contains(calls, "night") {
@@ -232,7 +232,7 @@ func TestUploadOnlySiteErrorHoldsQueuedJob(t *testing.T) {
 	m, dir := queueOnSite(t, f)
 	defer m.Close()
 	f.set(true, errors.New("offline"))
-	f.calls = nil
+	f.reset()
 	m.Start()
 	waitStatus(t, m, func(s Status) bool { return !s.Busy && strings.Contains(f.seen(), "me") && s.Message == "offline" })
 	if calls := f.seen(); strings.Contains(calls, "raw") {
@@ -266,7 +266,7 @@ func TestUploadOnlyRestartWaitsForSite(t *testing.T) {
 	if again.ServerScoring() || len(queuedJobs(t, dir).Jobs) != 1 {
 		t.Fatal("a cached 'on' from an earlier session was used, or the job was dropped at load")
 	}
-	f.calls = nil
+	f.reset()
 	again.Start()
 	waitStatus(t, again, func(s Status) bool { return s.Pending == 0 && !s.Busy && s.Message == UploadOnlyDone })
 	if calls := f.seen(); !strings.HasPrefix(calls, "me") || strings.Count(calls, "raw") != 1 {

@@ -47,7 +47,7 @@ func TestUploadOnlyRefusalSaveFailBacksOff(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.setRole("member")
-	f.calls = nil
+	f.reset()
 	readOnlyQueue(t, dir)
 	if n := meCallsFor(m, f.seen, 500*time.Millisecond); n > 3 {
 		t.Fatalf("/me asked %d times in 500ms with a failing save: hot loop", n)
@@ -64,7 +64,7 @@ func TestUploadOnlySiteOffSaveFailBacksOff(t *testing.T) {
 	m, dir := queueOnSite(t, f)
 	defer m.Close()
 	f.set(false, nil)
-	f.calls = nil
+	f.reset()
 	readOnlyQueue(t, dir)
 	if n := meCallsFor(m, f.seen, 500*time.Millisecond); n > 3 {
 		t.Fatalf("/me asked %d times in 500ms with a failing save: hot loop", n)

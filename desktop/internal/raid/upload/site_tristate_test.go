@@ -62,7 +62,7 @@ func TestUploadOnlySiteUnknownHoldsQueuedJob(t *testing.T) {
 			m, dir := queueOnSite(t, f)
 			defer m.Close()
 			f.answer(meAnswer(t, body))
-			f.calls = nil
+			f.reset()
 			m.Start()
 			s := waitStatus(t, m, func(s Status) bool { return strings.Contains(f.seen(), "me") && !s.Busy })
 			if calls := f.seen(); strings.Contains(calls, "raw") || strings.Contains(calls, "night") {
@@ -100,7 +100,7 @@ func TestUploadOnlySiteUnknownBacksOff(t *testing.T) {
 	defer m.Close()
 	m.retryBase = 20 * time.Millisecond
 	f.answer(meAnswer(t, `{"role":"officer","isOfficer":true,"serverScoring":null}`))
-	f.calls = nil
+	f.reset()
 	n := meCallsFor(m, f.seen, 500*time.Millisecond)
 	if n < 2 {
 		t.Fatalf("/me asked %d times in 500ms with a held job: no retry was set", n)
