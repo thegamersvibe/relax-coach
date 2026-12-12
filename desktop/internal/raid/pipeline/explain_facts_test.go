@@ -23,7 +23,7 @@ var filler = regexp.MustCompile(`not built|not measured|not tracked|No concrete 
 
 var (
 	partLine  = regexp.MustCompile(`^(Output|Activity|Mechanics|Preparation) \d+\.\d \(−\d+\.\d\): .*\d`)
-	wipesFact = regexp.MustCompile(`^Wipes: \d+ of \d+ counted boss fights were wipes[ :].*weigh`)
+	wipesFact = regexp.MustCompile(`^Wipes: \d+ of \d+ counted boss fights were wipes \(\d+ (\w+ )?(short )?at [0-9.]+ of a kill.*; before the coverage factor\)$`)
 	fixLine   = regexp.MustCompile(`^[A-Z][^:]+: .*\d.* \(−\d+\.\d (of the −\d+\.\d )?points on (Output|Activity|Mechanics|Preparation)\)$`)
 )
 

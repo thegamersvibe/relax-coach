@@ -316,12 +316,19 @@ func TestExplainWipesLineFollowsProgressRule(t *testing.T) {
 		fs.FightID = id
 		in.Night.Fights = append(in.Night.Fights, fs)
 	}
-	if got, want := wipesLine(in), "Wipes: 3 of 4 counted boss fights were wipes: 1 progress (base weight of a kill), 2 farm after a kill tonight (base weight 0.25 of a kill, together at most 20% of the boss weight); before the short-pull and coverage factors"; got != want {
+	if got, want := wipesLine(in), "Wipes: 3 of 4 counted boss fights were wipes (2 farm at 0.25 of a kill, 1 progress at 1; farm wipes after a kill tonight, together at most 20% of the boss weight; before the coverage factor)"; got != want {
 		t.Fatalf("tonight:\n%s\nwant:\n%s", got, want)
 	}
 	in.Config.Scoring.Night.ProgressRule = "off"
-	if got, want := wipesLine(in), "Wipes: 3 of 4 counted boss fights were wipes (base weight 0.5 of a kill, before the short-pull and coverage factors)"; got != want {
+	if got, want := wipesLine(in), "Wipes: 3 of 4 counted boss fights were wipes (3 at 0.5 of a kill; before the coverage factor)"; got != want {
 		t.Fatalf("off:\n%s\nwant:\n%s", got, want)
+	}
+	// A short (low-confidence) farm wipe weighs the farm weight times the
+	// short-fight weight.
+	in.Config.Scoring.Night.ProgressRule = "tonight"
+	in.Night.Fights[3].Flags = []string{"lowConfidenceFight"}
+	if got, want := wipesLine(in), "Wipes: 3 of 4 counted boss fights were wipes (1 farm at 0.25 of a kill, 1 farm short at 0.125, 1 progress at 1; farm wipes after a kill tonight, together at most 20% of the boss weight; before the coverage factor)"; got != want {
+		t.Fatalf("short farm:\n%s\nwant:\n%s", got, want)
 	}
 }
 
