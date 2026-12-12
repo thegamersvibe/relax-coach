@@ -33,12 +33,6 @@ func validate(in Input) error {
 			return fmt.Errorf("result: unknown fight outcome")
 		}
 	}
-	for _, d := range in.Dropped {
-		f, ok := fights[d.FightID]
-		if !ok || !f.Boss || f.Success != model.Some(0) || d.Observed < 0 || d.Present < 1 || d.Observed > d.Present {
-			return fmt.Errorf("result: dropped pull is not a boss wipe of this night")
-		}
-	}
 	seen := map[string]bool{}
 	for _, n := range in.Scores {
 		// The caller's roster is the publication boundary. Extra scored actors do

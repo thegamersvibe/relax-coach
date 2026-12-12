@@ -309,7 +309,6 @@ and does not write `87.0`), so the writer is its own small one, with a test per 
 | `players` | object: name → player | yes | One entry per roster member. Each entry stands alone, so the site can serve one raider's part without the rest. |
 | `wipes` | array of wipe summary | yes | One per wiped boss fight; empty when there were none. |
 | `assignments` | array of assignment | yes | Empty when none were set. |
-| `droppedPulls` | array | optional, gated | Scoring 1.8.0 (E4): boss wipes left out of the night, see below. Written only when `DroppedPullsReaderReady` is on (off until both strict site readers accept it); absent when empty. |
 | `softReserve` | | absent | Does not exist in format version 1. |
 
 `raid.name` retains the exact name from the zone-change line that opened the run,
@@ -329,9 +328,10 @@ no player fight row, no weight and no coverage. There is no duration test (a
 Kills, unknown outcomes and dungeon runs are never dropped; 0 switches the
 rule off. The fight itself stays in `fights` (the night id is unchanged); its
 roster entries carry no score for it. Each dropped pull is evidence, never
-hidden: the local raid page lists it under **Not engaged** with its counts,
-and `droppedPulls[]` holds `{fightId, encounterId, durationMs, observed,
-present}` in run order once the reader gate is on.
+hidden: the local raid page lists it under **Not engaged** with its counts
+(fight, duration, observed of present). The night file does not carry the
+list yet (no new key; night bytes move only through the dropped pull's
+missing fight rows).
 
 ### Source and duplicate ordering (W1/W2 rulings)
 
