@@ -405,10 +405,13 @@ func TestRaidPageRecordsTheRulesSource(t *testing.T) {
 
 // withdrawnSiteEnv and withdrawnHomeEnv make a re-run of this test binary one
 // start of the app: the rules refresh against that site, then the real raid
-// config load, with that folder as the user config folder.
+// config load, with that folder as the user config folder. With
+// withdrawnReopenEnv set, the app data folder takes files again between the
+// refresh and the config load of that start.
 const (
-	withdrawnSiteEnv = "COACH_TEST_WITHDRAWN_RULES_SITE"
-	withdrawnHomeEnv = "COACH_TEST_WITHDRAWN_RULES_HOME"
+	withdrawnSiteEnv   = "COACH_TEST_WITHDRAWN_RULES_SITE"
+	withdrawnHomeEnv   = "COACH_TEST_WITHDRAWN_RULES_HOME"
+	withdrawnReopenEnv = "COACH_TEST_WITHDRAWN_RULES_REOPEN"
 )
 
 var withdrawnScores = regexp.MustCompile(`withdrawn-start: scores (\S+)`)
@@ -429,6 +432,11 @@ func TestHostedRulesNoRulesNeverScoresAWithdrawnCache(t *testing.T) {
 		}
 		captureLog(t)
 		refreshHostedRules(context.Background(), hostedClient(t, site, true), dir, time.Second)
+		if os.Getenv(withdrawnReopenEnv) != "" {
+			if err := os.Chmod(filepath.Dir(dir), 0700); err != nil {
+				t.Fatal(err)
+			}
+		}
 		c, err := raidConfig()
 		if err != nil {
 			t.Fatal(err)
@@ -453,10 +461,11 @@ func TestHostedRulesNoRulesNeverScoresAWithdrawnCache(t *testing.T) {
 	}
 	shipped := raidPrepConfig(t)
 	builtIn := shipped.ConfigVersion()
-	start := func(step, site, want string) {
+	start := func(step, site, want string, env ...string) {
 		t.Helper()
 		cmd := exec.Command(os.Args[0], "-test.run=^TestHostedRulesNoRulesNeverScoresAWithdrawnCache$", "-test.count=1")
 		cmd.Env = append(os.Environ(), withdrawnSiteEnv+"="+site, withdrawnHomeEnv+"="+home)
+		cmd.Env = append(cmd.Env, env...)
 		out, err := cmd.CombinedOutput()
 		m := withdrawnScores.FindSubmatch(out)
 		if err != nil || m == nil {
@@ -496,6 +505,14 @@ func TestHostedRulesNoRulesNeverScoresAWithdrawnCache(t *testing.T) {
 	start("fresh start offline, nothing writable", offline.URL, builtIn)
 	if tag := raidrules.HostedRulesETag(dir); tag != "" {
 		t.Fatalf("a cache whose withdrawal could not be recorded sends the tag %s", tag)
+	}
+	// One 404 with nothing writable, then the app data folder takes files
+	// again before the raid config loads in that same start: nothing on disk
+	// records the withdrawal, so only this process's own mark keeps the cache
+	// from scoring (#174).
+	start("no_rules, app data writable again in the same start", noRules.URL, builtIn, withdrawnReopenEnv+"=1")
+	if _, err := os.Lstat(filepath.Join(appData, filepath.Base(dir)+".withdrawn")); !os.IsNotExist(err) {
+		t.Fatalf("a withdrawal mark was saved while the app data folder was read-only: %v", err)
 	}
 	chmod(0700, appData)
 	start("no_rules", noRules.URL, builtIn)
