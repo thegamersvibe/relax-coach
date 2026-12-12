@@ -27,7 +27,7 @@ type Config struct {
 	Instances   Instances
 	Enchants    Enchants
 	PrepRules   PrepRules
-	rules       RulesSource      // which preparation rules are laid over the files (LoadHostedFS)
+	rules       RulesSource      // which officer rules are laid over the files (LoadHostedFS)
 	unseenFlask bool             // officers' rules: the built-in files list a flask no log can show (LoadHostedFS)
 	avoidable   *HostedAvoidable // private officer policy; never changes mechanic evidence
 }

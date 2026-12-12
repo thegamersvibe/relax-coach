@@ -18,7 +18,7 @@ import (
 // loader (for example a ticked requirement no pull can meet).
 var ErrHostedRulesRefused = errors.New("hosted raid rules refused")
 
-// RulesSource says which preparation rules a config carries: the built-in
+// RulesSource says which officer rules a config carries: the built-in
 // files (zero value), or the officers' hosted document laid over them.
 type RulesSource struct {
 	Hosted   bool
@@ -26,7 +26,7 @@ type RulesSource struct {
 	Saved    string // the document's saved date, YYYY-MM-DD (hosted only)
 }
 
-// RulesSource reports where this config's preparation rules come from.
+// RulesSource reports where this config's officer rules come from.
 func (c *Config) RulesSource() RulesSource { return c.readOnly().rules }
 
 // ConfigVersion is what a night file records as its configVersion: the
@@ -43,7 +43,7 @@ func (c *Config) ConfigVersion() string {
 // LoadHostedFS loads the rule files at the root of files with the officers'
 // document raw laid over them, through the same loader as LoadFS. The files
 // must load on their own first. The document is translated into the shapes of
-// three built-in files and nothing else:
+// three built-in files, plus a separate avoidable scoring policy:
 //
 //	catalogue          -> prep-rules.json catalogue (one item per entry, keyed by
 //	                      its spell id, which is also its one aura id; weapon
@@ -59,6 +59,7 @@ func (c *Config) ConfigVersion() string {
 //	                      a spec card for an id with no app profile is left out
 //	enchants.slots     -> enchants.json enchantable_slots
 //	penalties          -> scoring.json count_penalties.missing_prep_item
+//	avoidable          -> optional scoring-only policy; mechanic facts stay built-in
 //
 // raidBuffs is read and checked but not applied: class buffs are display only.
 // Groups, dpsCards, known enchants and every content version stay built-in.

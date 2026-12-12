@@ -66,6 +66,8 @@ func OfficerAvoidableExplanations(encounterID int64, counts map[string]int64, c 
 		consequence := "weighted"
 		if weight == 0 {
 			consequence = "excluded"
+		} else if counts["measured.avoidable"] != 1 {
+			consequence = "not scored (avoidable unmeasured)"
 		}
 		lines = append(lines, fmt.Sprintf("%s: %s; %d %s %s.", m.Spell.Name, note, amount, unit, consequence))
 	}

@@ -2132,5 +2132,12 @@
     "new": "_ = lines",
     "killed_by": "TestOfficerAvoidableWeightAndOff",
     "rule": "officer consequence reaches canonical evidence"
+  },
+  {
+    "file": "desktop/internal/raid/score/officer_avoidable.go",
+    "old": "else if counts[\"measured.avoidable\"] != 1 {",
+    "new": "else if false {",
+    "killed_by": "TestOfficerAvoidableUnmeasuredExplanation",
+    "rule": "do not claim a weighted charge when avoidable was unmeasured"
   }
 ]
