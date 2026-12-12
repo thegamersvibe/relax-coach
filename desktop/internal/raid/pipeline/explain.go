@@ -34,6 +34,7 @@ type ExplainInput struct {
 	Deaths      []DeathView          // this player's death rows
 	Avoidable   map[string]AvoidHits // this player's avoidable hits by ability
 	DamageTaken int64                // this player's effective damage taken, same fights
+	AvoidRoles  map[string][]string  // labelled spell -> roles its mechanic applies to (AvoidTally.Roles)
 	// SurvivalReady counts deaths with a survival tool ready, by tool, from
 	// L2's event-level death data (E1d). nil until that data exists: no
 	// survival line and no survival advice without it.
@@ -108,6 +109,9 @@ type AvoidTally struct {
 	Raid     map[string]AvoidHits
 	Taken    map[string]int64
 	Labelled bool
+	// Roles maps a labelled spell to the roles its mechanic applies to (nil:
+	// every role).
+	Roles map[string][]string
 }
 
 // Add tallies one fight; non-boss pulls are skipped.
