@@ -333,6 +333,17 @@ hidden: the local raid page lists it under **Not engaged** with its counts
 list yet (no new key; night bytes move only through the dropped pull's
 missing fight rows).
 
+**Wipe weight (scoring 1.8.0, E3).** `scoring.night.progress_rule` decides how
+a boss wipe weighs. Under `tonight` (shipped) a wipe is a progress wipe and
+weighs `kill_weight`, unless the same encounter on the same difficulty was
+killed earlier in the same night: then it is a farm wipe and weighs
+`farm_wipe_weight` (0.25). A player's farm wipes together weigh at most
+`farm_wipe_cap` (0.2) of his boss weight; above that they are scaled down
+evenly. A player with only farm wipes keeps them at their weight. Under `off`
+every wipe weighs `wipe_weight`, as before. There is no kill history across
+nights yet: each night is judged on its own. No night-file key is added; the
+officer page's night-by-part table weighs fights the same way.
+
 ### Source and duplicate ordering (W1/W2 rulings)
 
 When `sourceLog` is present it has exactly two required keys, and no others:
