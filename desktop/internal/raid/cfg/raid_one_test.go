@@ -188,7 +188,7 @@ func TestRaidOneScoringSeed(t *testing.T) {
 	if !reflect.DeepEqual(s.MeasureWeights, wantWeights) {
 		t.Errorf("measure_weights = %v, want %v", s.MeasureWeights, wantWeights)
 	}
-	wantPenalties := map[string]float64{"owned_death": 40, "boss_swing_taken": 2, "better_item_in_bags": 25, "missing_prep_item": 25}
+	wantPenalties := map[string]float64{"owned_death": 40, "aggro_episode": 15, "avoidable_per_maxhp": 50, "carrier_splash_hit": 10, "better_item_in_bags": 25, "missing_prep_item": 25}
 	if !reflect.DeepEqual(s.CountPenalties, wantPenalties) {
 		t.Errorf("count_penalties = %v, want %v", s.CountPenalties, wantPenalties)
 	}
