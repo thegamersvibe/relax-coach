@@ -21,10 +21,14 @@ func TestRaidPageExplainSections(t *testing.T) {
 		t.Fatalf("raid summary %+v", p.Summary)
 	}
 	all := append(append(append([]pipeline.PlayerView{}, p.Ranked...), p.Provisional...), p.Unscored...)
-	explained := 0
+	// The fixture's only fight is a kill: no wipes line, and a part's night
+	// comparison is never a Why line (ruling on factcheck2), so no player
+	// has a Why line here.
 	for _, v := range all {
-		if len(v.Why) > 0 {
-			explained++
+		for _, l := range v.Why {
+			if !strings.HasPrefix(l, "Wipes: ") && !strings.HasPrefix(l, "Pull ") {
+				t.Fatalf("%s: Why line %q", v.Name, l)
+			}
 		}
 	}
 	scored := 0
@@ -33,8 +37,8 @@ func TestRaidPageExplainSections(t *testing.T) {
 			scored++
 		}
 	}
-	if explained == 0 || scored == 0 { // a player with no log fact gets no line (factcheck rule 1)
-		t.Fatalf("explained %d of %d players", explained, len(all))
+	if scored == 0 {
+		t.Fatalf("scored 0 of %d players", len(all))
 	}
 	html, err := renderRaidBody(p)
 	if err != nil {
@@ -51,14 +55,9 @@ func TestRaidPageExplainSections(t *testing.T) {
 			t.Fatalf("summary card missing %q", want)
 		}
 	}
-	for _, want := range []string{"Why this score", "Output "} {
-		if !strings.Contains(html, want) {
-			t.Fatalf("page missing %q", want)
-		}
-	}
 	// Owner ruling: no filler line is rendered in the summary or a "why" or
 	// "next raid" list.
-	for _, drop := range []string{"Consumables used tonight", "not tracked", "No concrete fix", "Nothing measured to fix", "no part comparison", "Utility: not built", "(unknown)", "no first death recorded", "Nothing to explain", "with it ready", "boss melee swing"} {
+	for _, drop := range []string{"Consumables used tonight", "not tracked", "No concrete fix", "Nothing measured to fix", "no part comparison", "Utility: not built", "(unknown)", "no first death recorded", "Nothing to explain", "with it ready", "boss melee swing", "Night diagnostic", "pooled over"} {
 		if strings.Contains(html, drop) {
 			t.Fatalf("page shows filler %q", drop)
 		}

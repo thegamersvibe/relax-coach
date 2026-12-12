@@ -61,7 +61,7 @@ func TestExplainUnmeasuredPartIsNeverAdvised(t *testing.T) {
 	in := dpsInput(t)
 	delete(in.Summary.Parts, "output")
 	in.Night.Fights[0].Parts[0] = model.Part{Name: "output", Evidence: model.Evidence{Counts: counts("boss_damage", 3000, "fight_ms", 60000, "alive_ms", 30000, "baseline_players", 1)}}
-	why, next := ExplainPlayer(in)
+	why, next := explainShown(in)
 	for _, line := range why {
 		if strings.HasPrefix(line, "Output") {
 			t.Fatalf("unmeasured output shown: %q", line)
@@ -83,8 +83,8 @@ func TestExplainHealerShareLine(t *testing.T) {
 	in.Night.Fights[0].Role = "healer"
 	in.Night.Fights[0].Parts[0] = part("output", 500, counts("low_health_effective", 1000, "team_low_health_effective", 4000, "baseline_players", 3, "measured.healer_team", 1, "measured.healer_individual", 1))
 	in.Summary.Parts["output"] = rat(500)
-	why, _ := ExplainPlayer(in)
-	if !strings.HasPrefix(why[0], "Output 50.0 (") || !strings.HasSuffix(why[0], "basis of those points: 25.0% of the healers' healing on players at or below 50% health (absorbs included), against an equal share of 33.3% matched per pull (3 healers)") {
+	why, _ := explainShown(in)
+	if !strings.HasPrefix(why[0], "Output 50.0 (") || !strings.HasSuffix(why[0], "25.0% of the healers' healing on players at or below 50% health (absorbs included), against an equal share of 33.3% matched per pull (3 healers)") {
 		t.Fatalf("healer line %q", why[0])
 	}
 }
@@ -95,8 +95,8 @@ func TestExplainExternalBaselineLine(t *testing.T) {
 	p.Baseline, p.BaselineEntries = "external:forever-logs:2026-12-01", model.Some(42)
 	in.Night.Fights[0].Parts[0] = p
 	in.Summary.Parts["output"] = rat(800)
-	why, _ := ExplainPlayer(in)
-	if !strings.HasSuffix(why[0], "basis of those points: 1.25× the forever-logs median for ROGUE.combat on Old Gloomlurker (baseline n=42, 2026-12-01)") {
+	why, _ := explainShown(in)
+	if !strings.HasSuffix(why[0], "1.25× the forever-logs median for ROGUE.combat on Old Gloomlurker (baseline n=42, 2026-12-01)") {
 		t.Fatalf("external line %q", why[0])
 	}
 }
@@ -112,8 +112,8 @@ func TestExplainAvoidableFromL2Data(t *testing.T) {
 	in.Deaths = nil
 	in.Avoidable = map[string]AvoidHits{"Boiling Water": {Hits: 3, Damage: 9000}, "Rotting Spit": {Hits: 1, Damage: 1000}}
 	in.DamageTaken = 50000
-	why, next := ExplainPlayer(in)
-	if l := lineOf(why, "Mechanics"); l != "Mechanics 30.0 (−15.6 points from the per-pull scores). Night diagnostic, not the basis of those points: avoidable: 3 hits of Boiling Water, 1 hit of Rotting Spit (90% of max health taken)" {
+	why, next := explainShown(in)
+	if l := lineOf(why, "Mechanics"); l != "Mechanics 30.0 (−15.6): avoidable: 3 hits of Boiling Water, 1 hit of Rotting Spit (90% of max health taken)" {
 		t.Fatalf("mechanics line %q", l)
 	}
 	if next[0] != "Move out of Boiling Water: 3 hits, 18% of your damage taken (−15.6 points on Mechanics)" {
@@ -126,12 +126,12 @@ func TestExplainNothingToFix(t *testing.T) {
 	for k := range in.Summary.Parts {
 		in.Summary.Parts[k] = rat(1000)
 	}
-	why, next := ExplainPlayer(in)
+	why, next := explainShown(in)
 	if why != nil || next != nil {
 		t.Fatalf("why %q next %q", why, next)
 	}
 	in.Summary = score.NightSummary{}
-	why, next = ExplainPlayer(in)
+	why, next = explainShown(in)
 	if why != nil || next != nil {
 		t.Fatalf("no-role explain %q / %q", why, next)
 	}
@@ -213,7 +213,7 @@ func TestExplainActivityMedianManyFightsAndTinyLoss(t *testing.T) {
 		in.Night.Fights = append(in.Night.Fights, fs)
 	}
 	in.Summary.Parts["mechanics"] = big.NewRat(4997, 50)
-	why, next := ExplainPlayer(in)
+	why, next := explainShown(in)
 	if l := lineOf(why, "Activity"); !strings.HasSuffix(l, "against a role median of 50.0% weighted by pull length") {
 		t.Fatalf("activity line %q", l)
 	}
@@ -237,7 +237,7 @@ func TestExplainNoAdviceAtOrAboveTheMedian(t *testing.T) {
 	in.Night.Fights[0].Parts[0].Evidence.Counts["boss_damage"] = 7200 // 1.2× the median
 	in.Night.Fights[0].Parts[1].Evidence.Counts["active_ms"] = 31000  // above the 50% median
 	in.Summary.Parts["output"] = rat(800)
-	_, next := ExplainPlayer(in)
+	_, next := explainShown(in)
 	if next != nil {
 		t.Fatalf("next %q", next)
 	}
@@ -247,7 +247,7 @@ func TestExplainNoAdviceAtOrAboveTheMedian(t *testing.T) {
 // is shown (the ruling drops the "no concrete fix" line).
 func TestExplainNoFixAtOrAboveTheReference(t *testing.T) {
 	in := explainVariants(t)["at or above the reference"]
-	if _, next := ExplainPlayer(in); next != nil {
+	if _, next := explainShown(in); next != nil {
 		t.Fatalf("next %q", next)
 	}
 }

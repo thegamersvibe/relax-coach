@@ -20,7 +20,7 @@ func TestFactcheckWipesLineShowsActualWeights(t *testing.T) {
 	in := dpsInput(t)
 	in.Config.Scoring.Night.ProgressRule = "off" // flat rule; progress and farm weights: TestExplainWipesLineFollowsProgressRule
 	in.Fights["f1"] = explainFight("f1", false)
-	why, _ := ExplainPlayer(in)
+	why, _ := explainShown(in)
 	if l := why[len(why)-1]; l != "Wipes: 1 of 1 counted boss fights were wipes (1 at 0.5 of a kill; before the coverage factor)" {
 		t.Fatalf("one wipe %q", l)
 	}
@@ -40,7 +40,7 @@ func TestFactcheckWipesLineShowsActualWeights(t *testing.T) {
 	fk.FightID = "k"
 	in.Fights["k"] = kill
 	in.Night.Fights = append(in.Night.Fights, fk)
-	why, _ = ExplainPlayer(in)
+	why, _ = explainShown(in)
 	if l := why[len(why)-1]; l != "Wipes: 3 of 4 counted boss fights were wipes (2 at 0.5 of a kill, 1 short at 0.25; before the coverage factor)" {
 		t.Fatalf("mixed wipes %q", l)
 	}
@@ -65,7 +65,7 @@ func TestFactcheckOutputBossOnlyPooled(t *testing.T) {
 	fst.Parts = append([]model.Part(nil), fst.Parts...)
 	fst.Parts[0] = part("output", 1000, counts("boss_damage", 60000, "fight_ms", 60000, "alive_ms", 0, "baseline_damage_num", 1, "baseline_damage_den", 10, "baseline_players", 9))
 	in.Night.Fights = append(in.Night.Fights, fs2, fst)
-	why, _ := ExplainPlayer(in)
+	why, _ := explainShown(in)
 	// 3000 + 18000 own against 6000 + 12000 at the median rate: 1.17×, not
 	// the 1.00× mean of ratios; the trash pull is out. Alive 150 of 180 s.
 	want := ": 1.17× the same-role median boss damage, pooled over 2 boss pulls (own boss damage ÷ role median rate × pull length; trash excluded; 4 same-role peers); alive 83% of those pulls, time dead counts as zero"
@@ -80,7 +80,7 @@ func TestFactcheckSharesToOneDecimal(t *testing.T) {
 	in.Night.Fights[0].Parts[1].Evidence.Counts["active_ms"] = 41322 // 68.87 %
 	in.Night.Fights[0].Parts[1].Evidence.Counts["baseline_active_num"] = 7342
 	in.Night.Fights[0].Parts[1].Evidence.Counts["baseline_active_den"] = 10000
-	why, _ := ExplainPlayer(in)
+	why, _ := explainShown(in)
 	if l := lineOf(why, "Activity"); !strings.HasSuffix(l, "active 68.9% of the pull (casts, global cooldowns and melee) against a role median of 73.4% weighted by pull length") {
 		t.Fatalf("activity %q", l)
 	}
@@ -90,7 +90,7 @@ func TestFactcheckSharesToOneDecimal(t *testing.T) {
 // (and E1d, its data, is cut from 1.9.8: TestExplainHasNoE1dInput).
 func TestFactcheckNoSurvivalToolFix(t *testing.T) {
 	in := dpsInput(t)
-	why, next := ExplainPlayer(in)
+	why, next := explainShown(in)
 	for _, l := range append(why, next...) {
 		if strings.HasPrefix(l, "Use ") || strings.Contains(l, "ready") {
 			t.Fatalf("survival-tool fix %q", l)
@@ -103,14 +103,14 @@ func TestFactcheckNoSurvivalToolFix(t *testing.T) {
 func TestFactcheckNoSwingFiller(t *testing.T) {
 	in := dpsInput(t)
 	in.Night.Fights[0].Parts[2] = part("mechanics", 600, counts("owned_deaths", 1, "measured.deaths", 1, "points_tenths.deaths", 600, "measured.boss_swings", 1, "points_tenths.boss_swings", 400, "boss_swings_taken", 3))
-	why, next := ExplainPlayer(in)
+	why, next := explainShown(in)
 	for _, l := range append(why, next...) {
 		if strings.Contains(l, "swing") || strings.HasPrefix(l, "Stay off") {
 			t.Fatalf("swing filler %q", l)
 		}
 	}
 	in.Night.Fights[0].Parts[2].Evidence.Counts["aggro_episodes"] = 2
-	why, next = ExplainPlayer(in)
+	why, next = explainShown(in)
 	if l := lineOf(why, "Mechanics"); !strings.HasSuffix(l, "; 2 aggro episodes") {
 		t.Fatalf("aggro %q", l)
 	}
@@ -129,7 +129,7 @@ func TestFactcheckFixesRankedByCauseLoss(t *testing.T) {
 	in.DamageTaken = 10000
 	in.Night.Fights[0].Parts[4] = part("preparation", 500, counts("enchant_missing.back", 1, "measured.enchants", 1, "points_tenths.enchants", 500))
 	in.Summary.Parts["preparation"] = rat(500)
-	_, next := ExplainPlayer(in)
+	_, next := explainShown(in)
 	// Mechanics loses 8.1, of which avoidable (30 × 300 of 50 × 400 + 30 ×
 	// 300) is 2.5; preparation's 5.6 ranks first.
 	want := []string{"Prepare: enchant back (−5.6 points on Preparation)", "Move out of Boiling Water: 3 hits, 30% of your damage taken (−2.5 of the −8.1 points on Mechanics)"}
@@ -174,7 +174,7 @@ func TestFactcheckNoPlaceholderAndActiveEngagement(t *testing.T) {
 	for k := range in.Summary.Parts {
 		in.Summary.Parts[k] = rat(1000)
 	}
-	if why, next := ExplainPlayer(in); why != nil || next != nil {
+	if why, next := explainShown(in); why != nil || next != nil {
 		t.Fatalf("why %q next %q", why, next)
 	}
 	s := RaidSummary(RaidSummaryInput{Wipes: []WipeView{{Number: 4, Fight: "Old Gloomlurker", Duration: "7.5s", fightID: "f4"}}, Dropped: []model.DroppedPull{{FightID: "f4", Observed: 7, Present: 20}}})
