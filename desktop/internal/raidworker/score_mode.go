@@ -492,7 +492,7 @@ func (c *client) scoreJob(ctx context.Context, conf Config, st *state, s *Summar
 		note, e := c.shadowJob(ctx, st, j, src, prep != nil, pack, night)
 		return "shadow", note, e
 	}
-	outcome, e := c.publishJob(ctx, work, j, src, s.ScoreConfig, pack, night)
+	outcome, e := c.publishJob(ctx, work, j, src, b.reports, s.ScoreConfig, pack, night)
 	return outcome, "", e
 }
 
@@ -775,7 +775,7 @@ type scorePublished struct {
 
 // publishJob is S-C's score_publish, the uploads, then score_finish. Nothing
 // is published before finish, and finish settles the job.
-func (c *client) publishJob(ctx context.Context, work string, j *ScoreJob, src scoreSource, note *ScoreConfig, pack Pack, night []byte) (string, error) {
+func (c *client) publishJob(ctx context.Context, work string, j *ScoreJob, src scoreSource, reports []SourceResult, note *ScoreConfig, pack Pack, night []byte) (string, error) {
 	draft := filepath.Join(work, "score-night.json.gz")
 	gz := gzipBytes(night)
 	if os.WriteFile(draft, gz, 0600) != nil {
@@ -783,9 +783,11 @@ func (c *client) publishJob(ctx context.Context, work string, j *ScoreJob, src s
 	}
 	body := map[string]any{
 		"jobId": j.JobID, "attempt": j.Attempt, "sourceSnapshot": src.SourceSnapshot,
-		"night":  map[string]any{"sha256": digest(gz), "bytes": len(gz), "rawBytes": len(night)},
-		"pack":   pack.Manifest,
-		"scored": provenance(note),
+		// Report every issued source; only verified membership earns coverage.
+		"sourceResults": reports,
+		"night":         map[string]any{"sha256": digest(gz), "bytes": len(gz), "rawBytes": len(night)},
+		"pack":          pack.Manifest,
+		"scored":        provenance(note),
 	}
 	var r scorePublished
 	// Acted from the moment score_publish is sent, not when its reply
