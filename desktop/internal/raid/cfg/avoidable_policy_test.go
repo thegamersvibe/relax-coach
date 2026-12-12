@@ -108,6 +108,9 @@ func TestHostedAvoidableStaleBundleDropsEntry(t *testing.T) {
 	if got, want := c.HostedAvoidableDropped(), []cfg.HostedRefusal{{Reason: "unknown_encounter", Path: "$.avoidable.progressBosses[0]"}}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("dropped %+v, want %+v", got, want)
 	}
+	if w, n := c.AvoidableAdjustment(3337, 1250494); w != 1 || n != "" {
+		t.Fatalf("dropped progress boss still applied: %v %q", w, n)
+	}
 }
 
 func TestHostedAvoidableVocabularyMatchesMechanics(t *testing.T) {
