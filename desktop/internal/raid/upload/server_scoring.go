@@ -373,6 +373,25 @@ func (r RemovedLogSource) Check(f *os.File) error {
 		return changed
 	}
 	removedLogHashed(r.Path)
+	// Look again after hashing: an append while the prefix was hashed changes
+	// the size (or the modification time) and is refused here.
+	if again, err := f.Stat(); err != nil || again.Size() != r.Size || !again.ModTime().Equal(r.ModTime) {
+		return changed
+	}
+	return nil
+}
+
+// Scored reports whether the bytes scored (their SHA-256 in hex and their
+// count, as the scoring read hashed them) are this log's: exactly Size bytes
+// with the job's digest. The checks before and after scoring look at the file,
+// not at what was scored, so only this binds the scored night to the job.
+func (r RemovedLogSource) Scored(sha256Hex string, n int64) error {
+	if r.Size < 0 || n != r.Size {
+		return errors.New(RemovedLogChanged)
+	}
+	if r.SHA256 != "" && !strings.EqualFold(sha256Hex, r.SHA256) {
+		return errors.New(RemovedLogChanged)
+	}
 	return nil
 }
 
