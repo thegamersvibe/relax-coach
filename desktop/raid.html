@@ -60,7 +60,7 @@
 {{range .Fights}}<h4>{{template "raid-name" .Name}} ({{.Outcome}}, {{.Duration}}) · {{.Role}} · {{.Score}} · {{.Coverage}}% measured</h4>
 <p>{{range .Flags}}{{.}} {{end}}</p><table class="farm-table"><thead><tr><th>Part</th><th>Weight</th><th>Score</th><th>Against</th><th>Evidence</th></tr></thead><tbody>
 {{range .Parts}}<tr><td>{{template "raid-name" .Name}}</td><td>{{.Weight}}</td><td>{{.Score}}<br>{{.Coverage}}% measured{{if .Provisional}} · provisional{{end}}</td><td>{{.Against}}</td>
-<td><details><summary>Show evidence</summary><p>{{.Evidence.Text}}</p>
+<td><details><summary>Show evidence</summary>{{if not .OfficerAvoidable}}<p>{{.Evidence.Text}}</p>{{end}}
 <ul>{{range .Measures}}<li>{{template "raid-name" .Name}}: {{.Score}}</li>{{end}}</ul>
 {{range .Preparation}}<p>{{.}}</p>{{end}}{{range .OfficerAvoidable}}<p>{{.}}</p>{{end}}
 <dl>{{range $key,$value:=.Evidence.Counts}}<dt>{{$key}}</dt><dd>{{$value}}</dd>{{end}}</dl>
