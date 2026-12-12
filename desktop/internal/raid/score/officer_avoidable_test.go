@@ -101,6 +101,22 @@ func TestOfficerAvoidableGlobalAndProgress(t *testing.T) {
 	}
 }
 
+func TestOfficerAvoidableUnmeasuredExplanation(t *testing.T) {
+	f := officerWaterFight()
+	a := f.Players[0]
+	c := officerConfig(t, `{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":true,"weight":0.5}],"progressBosses":[]}`)
+	for i := range f.Events {
+		f.Events[i].HPMax = model.Opt{}
+	}
+	p := avoidableCounts(t, f, c, a)
+	if p.Evidence.Counts["measured.avoidable"] != 0 {
+		t.Fatal("fixture must lack the max-health denominator")
+	}
+	if !strings.Contains(p.Evidence.Text, "30000 damage not scored (avoidable unmeasured)") {
+		t.Fatalf("claimed a weighted charge without a score: %q", p.Evidence.Text)
+	}
+}
+
 func TestOfficerAvoidableCarrierAndAdmission(t *testing.T) {
 	f := officerWaterFight()
 	a, b := f.Players[0], f.Players[1]
