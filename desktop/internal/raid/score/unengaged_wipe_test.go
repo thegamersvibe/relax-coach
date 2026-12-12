@@ -163,3 +163,32 @@ func TestDungeonWipeIsNotDropped(t *testing.T) {
 		t.Fatalf("dungeon wipe dropped: %+v", n.Dropped())
 	}
 }
+
+// Engagement counts active actions, not source presence (1.9.8 factcheck):
+// an aura falling off, a resource tick or a periodic self-heal names the
+// player as the source without the player doing anything in the pull. Only
+// a cast, an attack, a heal on someone else, an interrupt or a dispel counts.
+func TestPassiveSourcePresenceIsNotEngagement(t *testing.T) {
+	c := config(t)
+	kill := fixture("tank", "tank", "dps", "dps", "dps", "healer", "healer")
+	f := wipe(engaged(fixture("tank", "tank", "dps", "dps", "dps", "healer", "healer"), 3), "p") // 3 of 7 act
+	at := f.StartMs + 1000
+	for _, p := range f.Players[3:] {
+		f.Events = append(f.Events,
+			model.Event{TimeMs: at, Kind: model.AuraRemoved, Src: p, Dst: p, SpellID: 1, SpellName: "Drink"},
+			model.Event{TimeMs: at, Kind: model.Energize, Src: p, Dst: p, SpellID: 2, SpellName: "Mana Regeneration"},
+			model.Event{TimeMs: at, Kind: model.Heal, Periodic: true, Src: p, Dst: p, SpellID: 3, SpellName: "Regrowth", Amount: model.Some(10)},
+		)
+	}
+	_, dropped := dropNight([]model.Fight{kill, f}, c)
+	if len(dropped) != 1 || dropped[0].FightID != f.ID || dropped[0].Observed != 3 || dropped[0].Present != 7 {
+		t.Fatalf("passive presence counted as engagement: %+v", dropped)
+	}
+	// One active action each (a cast) makes the same four players engaged.
+	for _, p := range f.Players[3:] {
+		f.Events = append(f.Events, model.Event{TimeMs: at, Kind: model.CastSuccess, Src: p, Dst: p, SpellID: 4, SpellName: "Power Word: Fortitude"})
+	}
+	if _, dropped := dropNight([]model.Fight{kill, f}, c); len(dropped) != 0 {
+		t.Fatalf("active casts not counted: %+v", dropped)
+	}
+}
