@@ -140,20 +140,30 @@ func TestFactcheckFixesRankedByCauseLoss(t *testing.T) {
 
 // Rule 11: the kill reference is external, linked, dated, per player-minute
 // and names its sample.
-func TestFactcheckKillReferenceIsExternalAndLinked(t *testing.T) {
-	s := RaidSummary(RaidSummaryInput{Encounters: []int64{3338, 3345}})
-	if len(s.KillsDiffer) != 2 {
+// factcheck2 (external-provenance): a homepage link cannot certify an
+// external rate, and the specific sample reports and their uncertainty are
+// not in the app. No line is better than an unsupported one: the external
+// kill reference does not render.
+func TestFactcheckKillReferenceDoesNotRender(t *testing.T) {
+	if s := RaidSummary(RaidSummaryInput{Encounters: []int64{3338, 3345, 3062}}); s.KillsDiffer != nil {
 		t.Fatalf("kill reference %q", s.KillsDiffer)
 	}
-	for _, l := range s.KillsDiffer {
-		for _, want := range []string{"External reference, not tonight's data", "https://forever.warcraftlogs.com", "2026-12-12", "30 kills + 30 long wipes", "per player-minute"} {
-			if !strings.Contains(l, want) {
-				t.Errorf("%q lacks %q", l, want)
-			}
-		}
-		if strings.Contains(l, " casts in ") {
-			t.Errorf("raw cast totals %q", l)
-		}
+}
+
+// factcheck2 (role-eligibility): the raid-wide avoidable list applies the
+// same night-role exclusion as the player lines: a night tank's Wild Slash
+// hits from DPS-classified pulls are not raid avoidable mistakes.
+func TestRaidAvoidableRespectsNightRole(t *testing.T) {
+	f := explainFight("b1", false)
+	f.EncounterID = 3337
+	f.Players = []model.Actor{{ID: "t"}, {ID: "d"}}
+	f.Roles = map[string]string{"t": "dps", "d": "dps"}
+	f.Events = []model.Event{dmg("t", 1250494, "Wild Slash", 5000, 0), dmg("t", 1250494, "Wild Slash", 5000, 0), dmg("d", 1250494, "Wild Slash", 3000, 0)}
+	var tally AvoidTally
+	tally.Add(f, testConfig(t))
+	got := RaidAvoidable(tally, map[string]string{"t": "tank", "d": "dps"})
+	if !reflect.DeepEqual(got, map[string]AvoidHits{"Wild Slash": {Hits: 1, Damage: 3000}}) {
+		t.Fatalf("raid avoidable %+v", got)
 	}
 }
 

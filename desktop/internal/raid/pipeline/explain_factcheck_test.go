@@ -65,7 +65,7 @@ func TestFactcheckActivityDurationMatched(t *testing.T) {
 	fs2.Parts[1] = part("activity", 700, counts("active_ms", 78000, "fight_ms", 120000, "baseline_active_num", 3, "baseline_active_den", 4, "baseline_players", 4))
 	in.Night.Fights = append(in.Night.Fights, fs2)
 	why, next := ExplainPlayer(in)
-	if why[1] != "Activity 70.0 (−8.3): active 60.0% of the pull (casts, global cooldowns and melee) against a role median of 66.7% weighted by pull length" {
+	if why[1] != "Activity 70.0 (−8.3 points from the per-pull scores). Night diagnostic, not the basis of those points: active 60.0% of the pull (casts, global cooldowns and melee) against a role median of 66.7% weighted by pull length" {
 		t.Fatalf("activity line %q", why[1])
 	}
 	for _, l := range next {
@@ -97,7 +97,7 @@ func TestFactcheckHealerShareMatchedPerPull(t *testing.T) {
 	in.Summary.Parts["output"] = rat(500)
 	why, _ := ExplainPlayer(in)
 	// Equal shares: 4000/4 + 4000/2 = 3000 of 8000 = 38 %, not 1/4.
-	want := "): 25.0% of the healers' healing on players at or below 50% health (absorbs included), against an equal share of 37.5% matched per pull (2–4 healers)"
+	want := "basis of those points: 25.0% of the healers' healing on players at or below 50% health (absorbs included), against an equal share of 37.5% matched per pull (2–4 healers)"
 	if !strings.HasPrefix(why[0], "Output 50.0 (") || !strings.HasSuffix(why[0], want) {
 		t.Fatalf("healer line %q", why[0])
 	}
@@ -126,7 +126,7 @@ func TestFactcheckChargedDeathsAndKillersSeparate(t *testing.T) {
 	in := dpsInput(t)
 	in.Deaths = []DeathView{{KilledBy: "Shadow Bolt"}, {KilledBy: "melee"}}
 	why, _ := ExplainPlayer(in)
-	if !slices.Contains(why, "Mechanics 60.0 (−8.9): 1 charged death of 2 deaths; killing blows over all 2: Shadow Bolt (1), melee (1)") {
+	if !slices.Contains(why, "Mechanics 60.0 (−8.9 points from the per-pull scores). Night diagnostic, not the basis of those points: 1 charged death of 2 deaths; killing blows over all 2: Shadow Bolt (1), melee (1)") {
 		t.Fatalf("mechanics line missing: %q", why)
 	}
 }
