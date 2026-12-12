@@ -19,7 +19,7 @@ func TestRogueCarrierSplashIsARankedFix(t *testing.T) {
 	in.Night.Fights[0].Parts = []model.Part{part("mechanics", 960, counts("measured.avoidable", 1, "points_tenths.avoidable", 960, "carrier_splash_hits", 19))}
 	in.Summary.Parts = map[string]*big.Rat{"mechanics": rat(960)}
 	in.Deaths = nil
-	why, next := ExplainPlayer(in)
+	why, next := explainShown(in)
 	if l := lineOf(why, "Mechanics"); !strings.HasSuffix(l, "19 carrier splash hits") {
 		t.Fatalf("mechanics line %q", l)
 	}
@@ -59,7 +59,7 @@ func TestRogueTankExemptHitsNeverOnTankLine(t *testing.T) {
 	in.Avoidable = tally.Player["t"]
 	in.AvoidRoles = tally.Roles
 	in.DamageTaken = 20000
-	why, next := ExplainPlayer(in)
+	why, next := explainShown(in)
 	for _, l := range append(why, next...) {
 		if strings.Contains(l, "Wild Slash") {
 			t.Fatalf("tank-exempt hit on a tank's line %q", l)

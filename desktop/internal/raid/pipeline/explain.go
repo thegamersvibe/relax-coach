@@ -108,6 +108,9 @@ type AvoidTally struct {
 	// Roles maps a labelled spell to the roles its mechanic applies to (nil:
 	// every role).
 	Roles map[string][]string
+	// perFight keeps each boss pull's own tally, so the counted-pulls tally
+	// (Without) leaves out a pull dropped after the fact.
+	perFight map[string]*AvoidTally
 }
 
 // Add tallies one fight; non-boss pulls are skipped.
@@ -115,6 +118,78 @@ func (t *AvoidTally) Add(f model.Fight, c cfg.Config) {
 	if !f.Boss {
 		return
 	}
+	one := &AvoidTally{}
+	one.add(f, c)
+	t.merge(one)
+	if t.perFight == nil {
+		t.perFight = map[string]*AvoidTally{}
+	}
+	t.perFight[f.ID] = one
+}
+
+func (t *AvoidTally) merge(o *AvoidTally) {
+	t.Labelled = t.Labelled || o.Labelled
+	if t.Player == nil {
+		t.Player, t.Raid, t.Taken = map[string]map[string]AvoidHits{}, map[string]AvoidHits{}, map[string]int64{}
+	}
+	for n, r := range o.Roles {
+		if t.Roles == nil {
+			t.Roles = map[string][]string{}
+		}
+		t.Roles[n] = r
+	}
+	for id, hits := range o.Player {
+		if t.Player[id] == nil {
+			t.Player[id] = map[string]AvoidHits{}
+		}
+		for n, h := range hits {
+			p := t.Player[id][n]
+			p.Hits, p.Damage = p.Hits+h.Hits, p.Damage+h.Damage
+			t.Player[id][n] = p
+		}
+	}
+	for n, h := range o.Raid {
+		r := t.Raid[n]
+		r.Hits, r.Damage = r.Hits+h.Hits, r.Damage+h.Damage
+		t.Raid[n] = r
+	}
+	for id, n := range o.Taken {
+		t.Taken[id] += n
+	}
+}
+
+// Without is the tally over the counted pulls only: a pull left out of the
+// scores (dropped) adds nothing.
+func (t AvoidTally) Without(dropped []model.DroppedPull) AvoidTally {
+	skip := map[string]bool{}
+	for _, d := range dropped {
+		skip[d.FightID] = true
+	}
+	out := AvoidTally{Labelled: t.Labelled, Roles: t.Roles, Player: map[string]map[string]AvoidHits{}, Raid: map[string]AvoidHits{}, Taken: map[string]int64{}}
+	for id, one := range t.perFight {
+		if !skip[id] {
+			out.merge(one)
+		}
+	}
+	return out
+}
+
+// countedDeaths keeps the deaths of counted pulls (not a dropped pull).
+func countedDeaths(deaths []DeathView, dropped []model.DroppedPull) []DeathView {
+	skip := map[string]bool{}
+	for _, d := range dropped {
+		skip[d.FightID] = true
+	}
+	var out []DeathView
+	for _, d := range deaths {
+		if !skip[d.fightID] {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+func (t *AvoidTally) add(f model.Fight, c cfg.Config) {
 	// spells maps a labelled spell to the roles it applies to (nil: every
 	// role), from the mechanic's role restriction.
 	spells := map[int64][]string{}
@@ -238,6 +313,10 @@ type partEvidence struct {
 	points   map[string][]int64
 }
 
+// bagSnapshot names the counts that are a per-fight snapshot of the same
+// bags: the night value is the largest snapshot.
+var bagSnapshot = map[string]bool{"potion_count": true, "food_count": true, "better_gear_slots": true}
+
 func gather(in ExplainInput, name string) partEvidence {
 	e := partEvidence{sum: map[string]int64{}, measured: map[string]bool{}, points: map[string][]int64{}, medianMs: new(big.Rat), equal: new(big.Rat), bossRef: new(big.Rat)}
 	for _, fs := range in.Night.Fights {
@@ -251,7 +330,11 @@ func gather(in ExplainInput, name string) partEvidence {
 			e.fights++
 			c := p.Evidence.Counts
 			for k, v := range c {
-				e.sum[k] += v
+				if bagSnapshot[k] {
+					e.sum[k] = max(e.sum[k], v) // the same bag each fight: never a sum
+				} else {
+					e.sum[k] += v
+				}
 				if strings.HasPrefix(k, "measured.") && v == 1 {
 					m := strings.TrimPrefix(k, "measured.")
 					e.measured[m] = true
@@ -493,10 +576,22 @@ type explained struct {
 
 // ExplainPlayer returns one plain line per score part plus a wipes line, and
 // the top one or two next-raid fixes picked by the largest weighted loss.
+// ExplainPlayer renders a player's Why lines and Next-raid fixes. A part's
+// pooled night comparison is not an explanation of its points (the points
+// come from per-pull scores), so no part line is rendered: the part's number
+// stays in the night parts table, and its measured, player-controllable
+// causes still rank the Next-raid fixes.
 func ExplainPlayer(in ExplainInput) (why []string, next []string) {
+	why, next, _ = explainPlayer(in)
+	return why, next
+}
+
+// explainPlayer also returns the parts' night diagnostics (not rendered),
+// which the fix ranking and the tests read.
+func explainPlayer(in ExplainInput) (why, next, diag []string) {
 	s := in.Summary
 	if s.Role == "" {
-		return nil, nil // no scored role: the unranked reason says why
+		return nil, nil, nil // no scored role: the unranked reason says why
 	}
 	w := in.Config.Scoring.Weights.DPS
 	if s.Role == "tank" {
@@ -507,7 +602,9 @@ func ExplainPlayer(in ExplainInput) (why []string, next []string) {
 	weights := map[string]float64{"output": w.Output, "activity": w.Activity, "mechanics": w.Mechanics, "utility": w.Utility, "preparation": w.Preparation}
 	total := new(big.Rat)
 	for _, name := range explainParts {
-		if !slices.Contains(s.ExcludedParts, name) {
+		// The engine's basis: measured parts only (a part with no points,
+		// e.g. preparation without the addon, carries no weight).
+		if !slices.Contains(s.ExcludedParts, name) && s.Parts[name] != nil {
 			total.Add(total, new(big.Rat).SetFloat64(weights[name]))
 		}
 	}
@@ -529,10 +626,7 @@ func ExplainPlayer(in ExplainInput) (why []string, next []string) {
 		if r.driver == "" {
 			continue // points lost but no log fact names why
 		}
-		// The points come from per-pull scores (outcome, short-pull, boss and
-		// trash and coverage weights); the driver is a pooled night diagnostic,
-		// so the line says it is not the basis of those points (factcheck2).
-		why = append(why, partTitle(name)+" "+Decimal(points)+" (−"+l+" points from the per-pull scores). Night diagnostic, not the basis of those points: "+r.driver)
+		diag = append(diag, partTitle(name)+" "+Decimal(points)+" (−"+l+"): "+r.driver)
 		rows = append(rows, r)
 	}
 	if line := wipesLine(in); line != "" {
@@ -571,7 +665,7 @@ func ExplainPlayer(in ExplainInput) (why []string, next []string) {
 		}
 		next = append(next, c.text)
 	}
-	return why, next // no fact, no line: there is no "nothing to explain" placeholder
+	return why, next, diag // no fact, no line: there is no "nothing to explain" placeholder
 }
 
 func wipesLine(in ExplainInput) string {
@@ -778,13 +872,15 @@ func mechanicsDriver(in ExplainInput, e partEvidence) (string, []fixOption) {
 	deaths := c["owned_deaths"]
 	if e.measured["deaths"] {
 		if deaths > 0 {
-			d := plural(deaths, "charged death", "charged deaths")
-			if all := int64(len(in.Deaths)); all > 0 {
-				d += " of " + plural(all, "death", "deaths")
-				if k := killers(in.Deaths); k != "" {
-					d += "; killing blows over all " + strconv.FormatInt(all, 10) + ": " + k
-				}
+			// Deaths charged to the player include others' deaths he owns (a
+			// tank owns a lost boss's deaths): named apart from his own.
+			d := plural(deaths, "death charged to you", "deaths charged to you")
+			own := int64(len(in.Deaths))
+			d += " (your own deaths in counted boss pulls: " + strconv.FormatInt(own, 10)
+			if k := killers(in.Deaths); own > 0 && k != "" {
+				d += "; killing blows: " + k
 			}
+			d += ")"
 			parts = append(parts, d)
 		}
 	}

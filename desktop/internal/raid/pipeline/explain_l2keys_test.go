@@ -24,7 +24,7 @@ func TestExplainAvoidableUsesAdmittedPerAbilityKeys(t *testing.T) {
 	in.Deaths = nil
 	in.Avoidable = map[string]AvoidHits{"Boiling Water": {Hits: 5, Damage: 9000}}
 	in.DamageTaken = 50000
-	why, next := ExplainPlayer(in)
+	why, next := explainShown(in)
 	if l := lineOf(why, "Mechanics"); !strings.HasSuffix(l, "avoidable: 2 hits of Boiling Water (20% of max health taken)") {
 		t.Fatalf("mechanics line %q", l)
 	}
@@ -39,7 +39,7 @@ func TestExplainCarrierFromPerAuraKeys(t *testing.T) {
 	in.Night.Fights[0].Parts = []model.Part{part("mechanics", 960, counts("measured.avoidable", 1, "points_tenths.avoidable", 960, "carrier_aura_1263735_hits", 4))}
 	in.Summary.Parts = map[string]*big.Rat{"mechanics": rat(960)}
 	in.Deaths = nil
-	why, next := ExplainPlayer(in)
+	why, next := explainShown(in)
 	if l := lineOf(why, "Mechanics"); !strings.HasSuffix(l, "4 carrier splash hits") {
 		t.Fatalf("mechanics line %q", l)
 	}
@@ -54,7 +54,7 @@ func TestExplainCarrierFromPerAuraKeys(t *testing.T) {
 func TestExplainNeverSaysReadyAtDeath(t *testing.T) {
 	bad := regexp.MustCompile(`(?i)\bready\b|off cooldown|usable|available at death|had \S+ up`)
 	for name, in := range explainVariants(t) {
-		why, next := ExplainPlayer(in)
+		why, next := explainShown(in)
 		for _, l := range append(why, next...) {
 			if bad.MatchString(l) {
 				t.Fatalf("%s: %q", name, l)

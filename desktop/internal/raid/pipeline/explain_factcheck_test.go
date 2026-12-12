@@ -17,7 +17,7 @@ import (
 // fact and an executable response.
 func TestFactcheckNoGenericCoaching(t *testing.T) {
 	for name, in := range explainVariants(t) {
-		_, next := ExplainPlayer(in)
+		_, next := explainShown(in)
 		for _, l := range next {
 			for _, generic := range []string{"Stay alive", "Raise boss damage", "Heal more", "Keep casting", "Avoid dying"} {
 				if strings.HasPrefix(l, generic) {
@@ -29,7 +29,7 @@ func TestFactcheckNoGenericCoaching(t *testing.T) {
 	in := dpsInput(t)
 	in.Night.Fights[0].Parts[4] = part("preparation", 0, counts("enchant_missing.back", 1, "measured.enchants", 1, "points_tenths.enchants", 0))
 	in.Summary.Parts["preparation"] = rat(0)
-	_, next := ExplainPlayer(in)
+	_, next := explainShown(in)
 	if !reflect.DeepEqual(next, []string{"Prepare: enchant back (−11.1 points on Preparation)"}) {
 		t.Fatalf("next %q", next)
 	}
@@ -64,8 +64,8 @@ func TestFactcheckActivityDurationMatched(t *testing.T) {
 	// plain mean would be 62.5 %). Own: 30 s + 78 s of 180 s = 60 %.
 	fs2.Parts[1] = part("activity", 700, counts("active_ms", 78000, "fight_ms", 120000, "baseline_active_num", 3, "baseline_active_den", 4, "baseline_players", 4))
 	in.Night.Fights = append(in.Night.Fights, fs2)
-	why, next := ExplainPlayer(in)
-	if why[1] != "Activity 70.0 (−8.3 points from the per-pull scores). Night diagnostic, not the basis of those points: active 60.0% of the pull (casts, global cooldowns and melee) against a role median of 66.7% weighted by pull length" {
+	why, next := explainShown(in)
+	if why[1] != "Activity 70.0 (−8.3): active 60.0% of the pull (casts, global cooldowns and melee) against a role median of 66.7% weighted by pull length" {
 		t.Fatalf("activity line %q", why[1])
 	}
 	for _, l := range next {
@@ -75,7 +75,7 @@ func TestFactcheckActivityDurationMatched(t *testing.T) {
 	}
 	in.Night.Fights = in.Night.Fights[:1]
 	in.Night.Fights[0].Parts[1].Evidence.Counts["active_ms"] = 29900 // 49.8 % against 50 %
-	why, _ = ExplainPlayer(in)
+	why, _ = explainShown(in)
 	if !strings.Contains(why[1], "active 49.8% of the pull") || !strings.HasSuffix(why[1], "role median of 50.0% weighted by pull length") {
 		t.Fatalf("equal rounding not split: %q", why[1])
 	}
@@ -95,9 +95,9 @@ func TestFactcheckHealerShareMatchedPerPull(t *testing.T) {
 	in.Fights["f2"] = explainFight("f2", true)
 	in.Night.Fights = append(in.Night.Fights, fs2)
 	in.Summary.Parts["output"] = rat(500)
-	why, _ := ExplainPlayer(in)
+	why, _ := explainShown(in)
 	// Equal shares: 4000/4 + 4000/2 = 3000 of 8000 = 38 %, not 1/4.
-	want := "basis of those points: 25.0% of the healers' healing on players at or below 50% health (absorbs included), against an equal share of 37.5% matched per pull (2–4 healers)"
+	want := "25.0% of the healers' healing on players at or below 50% health (absorbs included), against an equal share of 37.5% matched per pull (2–4 healers)"
 	if !strings.HasPrefix(why[0], "Output 50.0 (") || !strings.HasSuffix(why[0], want) {
 		t.Fatalf("healer line %q", why[0])
 	}
@@ -113,7 +113,7 @@ func TestFactcheckOutputNamesItsScope(t *testing.T) {
 	fs2 := in.Night.Fights[0]
 	fs2.FightID = "t1"
 	in.Night.Fights = append(in.Night.Fights, fs2)
-	why, _ := ExplainPlayer(in)
+	why, _ := explainShown(in)
 	want := ": 0.50× the same-role median boss damage, pooled over 1 boss pull (own boss damage ÷ role median rate × pull length; trash excluded; 4 same-role peers); alive 50% of those pulls, time dead counts as zero"
 	if !strings.HasSuffix(why[0], want) {
 		t.Fatalf("output line %q", why[0])
@@ -125,8 +125,8 @@ func TestFactcheckOutputNamesItsScope(t *testing.T) {
 func TestFactcheckChargedDeathsAndKillersSeparate(t *testing.T) {
 	in := dpsInput(t)
 	in.Deaths = []DeathView{{KilledBy: "Shadow Bolt"}, {KilledBy: "melee"}}
-	why, _ := ExplainPlayer(in)
-	if !slices.Contains(why, "Mechanics 60.0 (−8.9 points from the per-pull scores). Night diagnostic, not the basis of those points: 1 charged death of 2 deaths; killing blows over all 2: Shadow Bolt (1), melee (1)") {
+	why, _ := explainShown(in)
+	if !slices.Contains(why, "Mechanics 60.0 (−8.9): 1 death charged to you (your own deaths in counted boss pulls: 2; killing blows: Shadow Bolt (1), melee (1))") {
 		t.Fatalf("mechanics line missing: %q", why)
 	}
 }
@@ -137,7 +137,7 @@ func TestFactcheckWipesLineNamesTheBaseWeight(t *testing.T) {
 	in := dpsInput(t)
 	in.Fights["f1"] = explainFight("f1", false)
 	in.Config.Scoring.Night.ProgressRule = "off" // E3's progress rule has its own wording
-	why, _ := ExplainPlayer(in)
+	why, _ := explainShown(in)
 	if l := why[len(why)-1]; l != "Wipes: 1 of 1 counted boss fights were wipes (1 at 0.5 of a kill; before the coverage factor)" {
 		t.Fatalf("wipes line %q", l)
 	}
