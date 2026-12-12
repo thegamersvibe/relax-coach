@@ -493,10 +493,22 @@ type explained struct {
 
 // ExplainPlayer returns one plain line per score part plus a wipes line, and
 // the top one or two next-raid fixes picked by the largest weighted loss.
+// ExplainPlayer renders a player's Why lines and Next-raid fixes. A part's
+// pooled night comparison is not an explanation of its points (the points
+// come from per-pull scores), so no part line is rendered: the part's number
+// stays in the night parts table, and its measured, player-controllable
+// causes still rank the Next-raid fixes.
 func ExplainPlayer(in ExplainInput) (why []string, next []string) {
+	why, next, _ = explainPlayer(in)
+	return why, next
+}
+
+// explainPlayer also returns the parts' night diagnostics (not rendered),
+// which the fix ranking and the tests read.
+func explainPlayer(in ExplainInput) (why, next, diag []string) {
 	s := in.Summary
 	if s.Role == "" {
-		return nil, nil // no scored role: the unranked reason says why
+		return nil, nil, nil // no scored role: the unranked reason says why
 	}
 	w := in.Config.Scoring.Weights.DPS
 	if s.Role == "tank" {
@@ -529,10 +541,7 @@ func ExplainPlayer(in ExplainInput) (why []string, next []string) {
 		if r.driver == "" {
 			continue // points lost but no log fact names why
 		}
-		// The points come from per-pull scores (outcome, short-pull, boss and
-		// trash and coverage weights); the driver is a pooled night diagnostic,
-		// so the line says it is not the basis of those points (factcheck2).
-		why = append(why, partTitle(name)+" "+Decimal(points)+" (−"+l+" points from the per-pull scores). Night diagnostic, not the basis of those points: "+r.driver)
+		diag = append(diag, partTitle(name)+" "+Decimal(points)+" (−"+l+"): "+r.driver)
 		rows = append(rows, r)
 	}
 	if line := wipesLine(in); line != "" {
@@ -571,7 +580,7 @@ func ExplainPlayer(in ExplainInput) (why []string, next []string) {
 		}
 		next = append(next, c.text)
 	}
-	return why, next // no fact, no line: there is no "nothing to explain" placeholder
+	return why, next, diag // no fact, no line: there is no "nothing to explain" placeholder
 }
 
 func wipesLine(in ExplainInput) string {

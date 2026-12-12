@@ -42,15 +42,17 @@ test('player detail shows only log facts with their points',async t=>{
  row.querySelector('button').click();
  const d=$('raid-player-1');
  assert.equal(d.hidden,false);
- assert.match(d.textContent,/Why this score/);
- assert.match(d.textContent,/weighted points lost against 100, before coverage and fight weights/);
  const why=[...d.querySelectorAll('.raid-why li')].map(li=>li.textContent);
- assert.ok(why.length>=1,'why lines');
+ // A part's pooled night comparison is not a Why line; the part's number is
+ // in the night parts table. The heading shows only with a line.
+ assert.equal(/Why this score/.test(d.textContent),why.length>0,'the why heading only with a line');
+ assert.doesNotMatch(d.textContent,/Night diagnostic|pooled over/);
  for(const l of why)assert.doesNotMatch(l,/Night diagnostic|pooled over/,l);
  for(const l of why)assert.match(l,/^Pull \d+ \((kill|wipe)\): .*\d.* against .*\d.*, −\d+\.\d$|^Wipes: \d+ of \d+ counted boss fights were wipes \(\d+ (short )?at [0-9.]+ of a kill.*; before the coverage factor\)$/,l);
  const next=[...d.querySelectorAll('.raid-next li')].map(li=>li.textContent);
  assert.ok(next.length<=2);
  assert.equal(/Next raid: fix this/.test(d.textContent),next.length>0,'the fix heading only with a fix');
- for(const l of next)assert.match(l,/\d.* \(−\d+\.\d points on (Output|Activity|Mechanics|Preparation)\)$/,l);
- assert.doesNotMatch(d.querySelector('.raid-why').textContent+next.join(' '),/not built|not measured|No concrete fix|\(unknown\)/);
+ for(const l of next)assert.match(l,/\d.* \(−\d+\.\d (of the −\d+\.\d )?points on (Output|Activity|Mechanics|Preparation)\)$/,l);
+ assert.equal(/weighted points lost against 100, before coverage and fight weights/.test(d.textContent),next.length>0,'the bracket note with the fixes');
+ assert.doesNotMatch(why.join(' ')+next.join(' '),/not built|not measured|No concrete fix|\(unknown\)/);
 });

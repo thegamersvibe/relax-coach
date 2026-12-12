@@ -22,7 +22,7 @@ import (
 var filler = regexp.MustCompile(`not built|not measured|not tracked|No concrete fix|Nothing measured|unknown|no part comparison|no charged deaths|no hits|none ready|no first death|^No wipes|^[A-Z][a-z]+ \d+\.\d(: |$)`)
 
 var (
-	partLine  = regexp.MustCompile(`^(Output|Activity|Mechanics|Preparation) \d+\.\d \(−\d+\.\d points from the per-pull scores\)\. Night diagnostic, not the basis of those points: .*\d`)
+	partLine  = regexp.MustCompile(`^(Output|Activity|Mechanics|Preparation) \d+\.\d \(−\d+\.\d\): .*\d`)
 	wipesFact = regexp.MustCompile(`^Wipes: \d+ of \d+ counted boss fights were wipes \(\d+ (short )?at [0-9.]+ of a kill.*; before the coverage factor\)$`)
 	fixLine   = regexp.MustCompile(`^[A-Z][^:]+: .*\d.* \(−\d+\.\d (of the −\d+\.\d )?points on (Output|Activity|Mechanics|Preparation)\)$`)
 )
@@ -56,7 +56,7 @@ func explainVariants(t *testing.T) map[string]ExplainInput {
 
 func TestExplainNeverShowsFillerLines(t *testing.T) {
 	for name, in := range explainVariants(t) {
-		why, next := ExplainPlayer(in)
+		why, next := explainShown(in)
 		for _, l := range append(why, next...) {
 			if filler.MatchString(l) {
 				t.Errorf("%s: filler line shown: %q", name, l)
@@ -65,7 +65,7 @@ func TestExplainNeverShowsFillerLines(t *testing.T) {
 	}
 	in := dpsInput(t)
 	in.Summary = score.NightSummary{}
-	if why, next := ExplainPlayer(in); why != nil || next != nil {
+	if why, next := explainShown(in); why != nil || next != nil {
 		t.Errorf("no scored fights: want no block, got %q / %q", why, next)
 	}
 	wipes := []WipeView{
@@ -83,7 +83,7 @@ func TestExplainNeverShowsFillerLines(t *testing.T) {
 
 func TestExplainEveryLineHasAFactAndAConsequence(t *testing.T) {
 	for name, in := range explainVariants(t) {
-		why, next := ExplainPlayer(in)
+		why, next := explainShown(in)
 		for _, l := range why {
 			if !partLine.MatchString(l) && !wipesFact.MatchString(l) {
 				t.Errorf("%s: why line without a fact and its points: %q", name, l)
@@ -100,10 +100,10 @@ func TestExplainEveryLineHasAFactAndAConsequence(t *testing.T) {
 // The dps example: utility (not built) and preparation (full score) are not
 // shown, and generic coaching is not a fix.
 func TestExplainShowsOnlyPartsThatLostPoints(t *testing.T) {
-	why, next := ExplainPlayer(dpsInput(t))
+	why, next := explainShown(dpsInput(t))
 	want := []string{
-		"Output 0.0 (−38.9 points from the per-pull scores). Night diagnostic, not the basis of those points: 0.50× the same-role median boss damage, pooled over 1 boss pull (own boss damage ÷ role median rate × pull length; trash excluded; 4 same-role peers); alive 50% of those pulls, time dead counts as zero",
-		"Mechanics 60.0 (−8.9 points from the per-pull scores). Night diagnostic, not the basis of those points: 1 charged death of 1 death; killing blows over all 1: Shadow Bolt (1)",
+		"Output 0.0 (−38.9): 0.50× the same-role median boss damage, pooled over 1 boss pull (own boss damage ÷ role median rate × pull length; trash excluded; 4 same-role peers); alive 50% of those pulls, time dead counts as zero",
+		"Mechanics 60.0 (−8.9): 1 charged death of 1 death; killing blows over all 1: Shadow Bolt (1)",
 	}
 	if !reflect.DeepEqual(why, want) {
 		t.Fatalf("why:\n%s", strings.Join(why, "\n"))
@@ -123,7 +123,7 @@ func TestExplainNoFactNoLine(t *testing.T) {
 	for k := range in.Summary.Parts {
 		in.Summary.Parts[k] = big.NewRat(100, 1)
 	}
-	why, next := ExplainPlayer(in)
+	why, next := explainShown(in)
 	if why != nil || next != nil {
 		t.Fatalf("nothing to explain: %q / %q", why, next)
 	}
@@ -155,4 +155,12 @@ func TestRaidSummaryUnavoidableOnlyWithEvidence(t *testing.T) {
 	if s.Usage != nil || s.Avoidable != nil {
 		t.Fatalf("untracked usage or unmeasured avoidable shown: %q / %q", s.Usage, s.Avoidable)
 	}
+}
+
+// explainShown is the rendered Why lines preceded by the parts' night
+// diagnostics (not rendered, read by the fix ranking), so the driver facts
+// stay pinned by the tests that read them.
+func explainShown(in ExplainInput) ([]string, []string) {
+	why, next, diag := explainPlayer(in)
+	return append(diag, why...), next
 }
