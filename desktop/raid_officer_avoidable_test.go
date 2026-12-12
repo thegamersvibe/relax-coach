@@ -21,6 +21,7 @@ func TestRaidOfficerAvoidableLinesRendered(t *testing.T) {
 					part := &list[i].Fights[j].Parts[k]
 					if part.Name == "mechanics" {
 						part.OfficerAvoidable = []string{want}
+						part.Evidence.Text = want
 						changed++
 					}
 				}
@@ -34,7 +35,7 @@ func TestRaidOfficerAvoidableLinesRendered(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(html, want) {
-		t.Fatal("officer policy explanations never reached the rendered app")
+	if got := strings.Count(html, want); got != changed {
+		t.Fatalf("officer policy explanations rendered %d times, want once per part (%d)", got, changed)
 	}
 }
