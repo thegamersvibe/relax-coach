@@ -518,24 +518,36 @@ func wipesLine(in ExplainInput) string {
 	if wipes == 0 {
 		return "" // no wipe weighed on the score
 	}
-	line := fmt.Sprintf("Wipes: %d of %d counted boss fights were wipes", wipes, bosses)
 	n := in.Config.Scoring.Night
-	const factors = "before the short-pull and coverage factors"
-	if n.ProgressRule != "tonight" {
-		return line + " (base weight " + strconv.FormatFloat(n.WipeWeight, 'f', -1, 64) + " of a kill, " + factors + ")"
+	kind := func(model.Fight) string { return "" }
+	note := ""
+	if n.ProgressRule == "tonight" {
+		kind = func(f model.Fight) string {
+			if farm[f.ID] {
+				return "farm"
+			}
+			return "progress"
+		}
+		if farmed > 0 {
+			note = "; farm wipes after a kill tonight, together at most " + strconv.FormatFloat(n.FarmWipeCap*100, 'f', -1, 64) + "% of the boss weight"
+		}
 	}
-	var kinds []string
-	if progress := wipes - farmed; progress > 0 {
-		kinds = append(kinds, fmt.Sprintf("%d progress (base weight of a kill)", progress))
-	}
-	if farmed > 0 {
-		kinds = append(kinds, fmt.Sprintf("%d farm after a kill tonight (base weight %s of a kill, together at most %s%% of the boss weight)", farmed, strconv.FormatFloat(n.FarmWipeWeight, 'f', -1, 64), strconv.FormatFloat(n.FarmWipeCap*100, 'f', -1, 64)))
-	}
-	return line + ": " + strings.Join(kinds, ", ") + "; " + factors
+	return fmt.Sprintf("Wipes: %d of %d counted boss fights were wipes (", wipes, bosses) + wipeWeights(in, kind) + note + "; before the coverage factor)"
 }
 
-// wipeBase is the kind's wipe weight before the short-pull factor.
-func wipeBase(in ExplainInput, kind string) float64 { return in.Config.Scoring.Night.WipeWeight }
+// wipeBase is the kind's wipe weight before the short-pull factor, as in
+// score's fightWeight: a progress wipe weighs a kill, a farm wipe the farm
+// weight, and the flat rule ("off") the wipe weight.
+func wipeBase(in ExplainInput, kind string) float64 {
+	n := in.Config.Scoring.Night
+	switch kind {
+	case "progress":
+		return n.KillWeight
+	case "farm":
+		return n.FarmWipeWeight
+	}
+	return n.WipeWeight
+}
 
 // wipeWeights lists the counted boss wipes by their actual weight under the
 // score's fightWeight rule: the kind's wipe weight, times
