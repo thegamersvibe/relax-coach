@@ -231,9 +231,11 @@ jobs:
           GOOS: windows
           GOARCH: amd64
           CGO_ENABLED: '0'
+          GOFLAGS: ''
         run: |
           mkdir -p ../dist
-          go build -trimpath -ldflags '-H windowsgui' -o ../dist/RelaxCoach.exe .
+          # Same tag as scripts/release.sh: 1.9.8 app builds carry serverscoringlive.
+          go build -tags serverscoringlive -trimpath -ldflags '-H windowsgui' -o ../dist/RelaxCoach.exe .
       - name: Build a private guild archive (never upload or publish)
         run: python scripts/build_guild_bundle.py --exe dist/RelaxCoach.exe
       - name: Existing bundle contract tests

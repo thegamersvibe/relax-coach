@@ -106,6 +106,10 @@ class ReleaseGateTests(unittest.TestCase):
         self.assertRegex(off, r"(?m)^const ServerScoringLive = false$")
         tagged = re.findall(r"(?<![-\w])-tags (\S+)", (ROOT / "scripts/release.sh").read_text())
         self.assertEqual(tagged, ["serverscoringlive", "serverscoringlive"], tagged)
+        # CI's private Windows build is the same binary the release builds.
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text()
+        builds = re.findall(r"(?m)^\s*go build .*RelaxCoach\.exe.*$", workflow)
+        self.assertTrue(builds and all("-tags serverscoringlive " in b for b in builds), builds)
 
     def test_failed_npm_install_stops_before_go(self):
         result, log = self.run_release("1.8.2", npm="exit 3\n")

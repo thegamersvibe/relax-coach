@@ -16,7 +16,10 @@ mkdir -p dist
 # dependencies first (no lifecycle scripts), or stop with the command to run.
 command -v npm >/dev/null 2>&1 || { printf 'npm not found: install Node.js, then run npm ci --prefix .github --ignore-scripts\n' >&2; exit 1; }
 npm ci --prefix .github --ignore-scripts
-(cd desktop && go test -timeout 20m ./... && GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-H windowsgui" -o ../dist/RelaxCoach.exe .)
+# 1.9.8+: the app is built (and tested) with serverscoringlive, so upload-only
+# is built in and still waits for the site's /me serverScoring. The tag is set
+# here, never taken from the caller: an inherited GOFLAGS is cleared.
+(cd desktop && GOFLAGS= go test -tags serverscoringlive -timeout 20m ./... && GOFLAGS= GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -tags serverscoringlive -trimpath -ldflags "-H windowsgui" -o ../dist/RelaxCoach.exe .)
 python3 scripts/build_guild_bundle.py --exe dist/RelaxCoach.exe --version "$V"
 if [[ "$RAID" == yes ]]; then
     [[ -f dist/SHA256SUMS.txt ]] || { printf 'Missing release checksums\n' >&2; exit 1; }
