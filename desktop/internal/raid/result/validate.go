@@ -9,29 +9,46 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 )
 
-func validate(in Input) error {
+// ValidateFrame is the part of the night file's check that needs no scores:
+// configVersion, roster identity and fight ids and outcomes. Encode runs it
+// first; the find pass runs it alone, so it never names a night whose night
+// file this refuses.
+func ValidateFrame(in Input) error {
+	_, _, err := validateFrame(in)
+	return err
+}
+
+func validateFrame(in Input) (map[string]bool, map[string]model.Fight, error) {
 	if strings.TrimSpace(in.ConfigVersion) == "" {
-		return fmt.Errorf("result: missing configVersion")
+		return nil, nil, fmt.Errorf("result: missing configVersion")
 	}
 	names, ids := map[string]bool{}, map[string]bool{}
 	for _, p := range in.Roster {
 		if p.Name == "" || p.ID == "" || names[p.Name] || ids[p.ID] {
-			return fmt.Errorf("result: missing or duplicate roster identity")
+			return nil, nil, fmt.Errorf("result: missing or duplicate roster identity")
 		}
 		names[p.Name], ids[p.ID] = true, true
 	}
 	fights := map[string]model.Fight{}
 	for _, f := range in.Fights {
 		if _, ok := fights[f.ID]; ok || f.ID == "" {
-			return fmt.Errorf("result: missing or duplicate fight id")
+			return nil, nil, fmt.Errorf("result: missing or duplicate fight id")
 		}
 		if f.Boss && !f.Partial && (f.EncounterID == 0 || !f.DurationMs.Present || !f.Success.Present) {
-			return fmt.Errorf("result: complete boss missing encounterId, durationMs or outcome")
+			return nil, nil, fmt.Errorf("result: complete boss missing encounterId, durationMs or outcome")
 		}
 		fights[f.ID] = f
 		if f.Success.Present && f.Success.V != 0 && f.Success.V != 1 {
-			return fmt.Errorf("result: unknown fight outcome")
+			return nil, nil, fmt.Errorf("result: unknown fight outcome")
 		}
+	}
+	return ids, fights, nil
+}
+
+func validate(in Input) error {
+	ids, fights, err := validateFrame(in)
+	if err != nil {
+		return err
 	}
 	seen := map[string]bool{}
 	for _, n := range in.Scores {

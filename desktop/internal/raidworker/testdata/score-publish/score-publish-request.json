@@ -28,5 +28,15 @@
     "engine": "raid-worker-dev",
     "rulesRevision": 7,
     "baselineVersion": "2026-12-01.1"
-  }
+  },
+  "sourceResults": [
+    {
+      "rawHash": "1111111111111111111111111111111111111111111111111111111111111111",
+      "status": "verified"
+    },
+    {
+      "rawHash": "2222222222222222222222222222222222222222222222222222222222222222",
+      "status": "dropped"
+    }
+  ]
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -74,6 +75,15 @@ func (b *nativeBridge) uploadOnlyInput(path string) (upload.RawInput, []string, 
 	if err != nil {
 		return upload.RawInput{}, nil, err
 	}
+	// The worker runs the same encoder and fails the whole log when any night's
+	// night file is refused (raidworker Analyze), so no night of such a log is
+	// ever published: upload-only queues none of it (#163 c).
+	for _, r := range refs {
+		if r.Refused != "" {
+			date := time.UnixMilli(r.RunStartMs).UTC().Format("2 Jan 2006")
+			return upload.RawInput{}, nil, errors.New("The server cannot score this combat log: the night file for " + date + " is refused (" + r.Refused + "). Nothing was queued; use Process on this PC.")
+		}
+	}
 	candidates := make([]raidUploadCandidate, len(refs))
 	for i, r := range refs {
 		candidates[i] = raidUploadCandidate{logger: r.Logger, start: r.StartMs, date: time.UnixMilli(r.RunStartMs).UTC().Format("2 Jan 2006")}
@@ -94,42 +104,54 @@ func (b *nativeBridge) uploadOnlyInput(path string) (upload.RawInput, []string, 
 // uploadRaidLog is the officer's Upload log action: refuse unless server
 // scoring is live, uploads are linked and on, and the site says this device is
 // an officer's; then the find pass, then the raw upload alone.
-func (b *nativeBridge) uploadRaidLog(path string) error {
+func (b *nativeBridge) uploadRaidLog(path string) (string, error) {
 	m := b.services.uploads
 	if m == nil {
-		return errors.New("Guild uploads are unavailable in this session.")
+		return "", errors.New("Guild uploads are unavailable in this session.")
 	}
 	s := m.Status()
 	if !s.ServerScoring {
-		return errors.New(raidUploadOnlyUnavailable)
+		return "", errors.New(raidUploadOnlyUnavailable)
 	}
 	if !s.Linked {
-		return errors.New("Link this app before uploading.")
+		return "", errors.New("Link this app before uploading.")
 	}
 	if !s.Enabled {
-		return errors.New("Uploads are off in Settings.")
+		return "", errors.New("Uploads are off in Settings.")
 	}
 	ctx, cancel := context.WithTimeout(b.ctx, 30*time.Second)
 	officer, err := m.Officer(ctx)
 	cancel()
 	if err != nil {
-		return err
+		return "", err
 	}
 	if !officer {
-		return errors.New(raidUploadOnlyOfficersOnly)
+		return "", errors.New(raidUploadOnlyOfficersOnly)
 	}
 	if strings.TrimSpace(path) == "" {
-		return errors.New("Put the combat log in the Combat log box.")
+		return "", errors.New("Put the combat log in the Combat log box.")
 	}
 	in, notices, err := b.uploadOnlyInput(path)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if in.Found == nil {
 		if len(notices) > 0 {
-			return errors.New(strings.Join(notices, "; ") + ".")
+			return "", errors.New(strings.Join(notices, "; ") + ".")
 		}
-		return errors.New(raidUploadOnlyNoRaidNight)
+		return "", errors.New(raidUploadOnlyNoRaidNight)
 	}
-	return b.queueRaidUpload(in)
+	if err = b.queueRaidUpload(in); err != nil {
+		return "", err
+	}
+	// A partial success says which nights it left out (#163 d): the status
+	// line reports only the queued upload.
+	if len(notices) == 0 {
+		return "", nil
+	}
+	nights := fmt.Sprintf("%d raid nights", len(in.Found.NightIDs))
+	if len(in.Found.NightIDs) == 1 {
+		nights = "1 raid night"
+	}
+	return "Queued " + nights + " logged by " + in.Found.Logger + ". " + strings.Join(notices, "; ") + ".", nil
 }

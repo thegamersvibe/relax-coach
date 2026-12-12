@@ -120,7 +120,8 @@ Request (fixture `score-publish-request.json`):
 { "jobId": uuid, "attempt": int, "sourceSnapshot": hex64,
   "night":  { "sha256": hex64, "bytes": int, "rawBytes": int },
   "pack":   PackManifest,
-  "scored": { "engine": string, "rulesRevision": int | null, "baselineVersion": string | null } }
+  "scored": { "engine": string, "rulesRevision": int | null, "baselineVersion": string | null },
+  "sourceResults": [ { "rawHash": hex64, "status": "verified" | "dropped" }, ... ] }
 ```
 
 **Fields**
@@ -137,6 +138,18 @@ Request (fixture `score-publish-request.json`):
   - `engine` is 1..64 printable ASCII characters, stored as `scored_engine`.
   - `rulesRevision` is stored as `scored_rules_revision`; `null` means built-in rules.
   - `baselineVersion` matches `^\d{4}-\d{2}-\d{2}\.[1-9][0-9]*$` or is `null`, and is stored as `scored_baseline`.
+- `sourceResults` (**required**, amended 0043): one entry per source `score/source` issued for this
+  lease, in issued order, 1..201 entries (`MERGE_SOURCE_MAX`). `verified`: the worker matched the source
+  to the night and scored it; `dropped`: the worker evaluated it and it is another raid (a stray log).
+  A raw hash mismatch is not a status: the worker fails the job before it publishes. The site refuses
+  `409 sources_unverified`, before anything is written, when the reported hashes are not exactly the
+  issued set (one missing, one extra, one repeated), when none is `verified`, when a merged input (the
+  night's stored merged raw, a baseline) is reported `dropped`, or when a log the night already covers (its
+  `source_hashes`) is reported `dropped`. The results are stored with the request;
+  `score_finish` reads them from there.
+  - A publish without `sourceResults` is `400 invalid_control`. `score_publish` is refused
+    (`403 publish_disabled`) while `server_scoring_publish` is off, and a worker that sends
+    `sourceResults` is deployed before it is switched on.
 
 Response 200 (fixture `score-publish-response.json`):
 
@@ -184,7 +197,9 @@ Request: `{"jobId": uuid, "attempt": int}`. Fixture `score-finish-request.json`.
 4. A later job for the same night (created after this one) that already **finished through
    `score_finish`** gives `409 superseded`. A job settled `done` through `score/result` (shadow) does not
    count. The site settles this job `failed` with `superseded`, as 0035 `result` does.
-5. `sourceSnapshot` is compared again. A difference gives `409 sources_changed`.
+5. `sourceSnapshot` is compared again. A difference gives `409 sources_changed`. The stored
+   `sourceResults` are checked again against the issued set as at publish (amended, 0043); an attempt
+   that fails, or was stored without them, gives `409 sources_unverified` and nothing is written.
 6. A `raid_night_packs` row already holding `(nightId, revision)`: if it is `complete`, not deleted and
    its manifest equals the published one, it stays as it is (its objects are byte-equal by sha256) and
    the attempt's pack objects are retired; any other existing row (a pending merge reservation, a
@@ -197,8 +212,25 @@ Otherwise nothing is saved, and the job settles `done` with the note `kept_app_n
 
 **On success, in one transaction:**
 
-- the night is saved through the night-save function, with `uploaded_by` set to the job raw's
-  uploader, `scored_by = 'server'`, and the `scored` columns from `score_publish`;
+- the night is saved through the night-save function, with `scored_by = 'server'` and the `scored`
+  columns from `score_publish`. Its provenance comes from the **verified** sources the worker reported
+  (amended, 0043), expanded to original coverage as the merge path's `finish` does (a merged input
+  contributes its `source_hashes`); `dropped` sources are recorded as evaluated, never covered:
+  - two or more originals: a merged night, with the columns the merge path's `finish` writes:
+    `source = 'merged'`, `source_log_count` and `source_hashes` from the originals,
+    `evaluated_source_hashes`, and `uploaded_by` null. No merged raw is stored on this path, so the
+    night's raw-log row is left as it is: while it holds the merge path's merged raw, that raw stays the
+    night's baseline for the logs it covers (its own `source_hashes`), and the night's other logs are
+    issued beside it;
+  - one original: `source = 'single'`, `uploaded_by` set to **that verified original's** uploader
+    (never the job raw's: the job raw can be the dropped one), with only the dropped sources in
+    `evaluated_source_hashes` (never its own); a night the merge path saved as merged keeps its
+    provenance and uploader;
+  - a dropped single original is terminal (`dropped`, no longer issued) once every night it declares
+    has evaluated it as nonmatching, as the merge path's `finish` does; a log that belongs to another
+    night it declares stays issued there, and a log that is a night's verified source is never
+    terminal (the night file's `sourceLog` is not consulted: score mode writes there the hash of the
+    night's trimmed bytes, not of an issued source);
 - the pack row is stored with `worker_id` set to the token and `status` `complete`;
 - the job is settled `done`;
 - then the attempt's Storage objects are retired, as confirm does.
@@ -214,8 +246,8 @@ Fixtures: `score-finish-response-published.json` and `score-finish-response-kept
 A repeat call for an attempt that already finished answers the same 200 (idempotent).
 
 **After a successful `score_finish` the worker never calls `score/result`; the job is already settled.**
-After `night_invalid`, `night_identity`, `parts_pending` or `sources_changed`, the worker settles the
-job itself with `score/result` `failed` and that code.
+After `night_invalid`, `night_identity`, `parts_pending`, `sources_changed` or `sources_unverified`, the
+worker settles the job itself with `score/result` `failed` and that code.
 
 ## Refusals (all fixtures in this folder)
 
@@ -229,6 +261,7 @@ job itself with `score/result` `failed` and that code.
 | 409 | `job_started` | release | do not release; the lease stands and runs out (amendment 10) | `response-409-job-started.json` |
 | 409 | `release_limit` | release | do not release; the lease stands and runs out (amendment 11) | `response-409-release-limit.json` |
 | 409 | `sources_changed` | publish, finish | settle `failed sources_changed` | `response-409-sources-changed.json` |
+| 409 | `sources_unverified` | publish, finish | settle `failed sources_unverified` (amended, 0043: the reported `sourceResults` are not the issued set, none is verified, a merged input is dropped, or a log the night covers is dropped) | `response-409-sources-unverified.json` |
 | 409 | `upload_conflict` | publish, finish | settle `failed upload_conflict` | `response-409-upload-conflict.json` |
 | 409 | `parts_pending` | finish | settle `failed transfer_incomplete` | `response-409-parts-pending.json` |
 | 409 | `night_identity` | finish | settle `failed night_identity` | `response-409-night-identity.json` |
@@ -268,7 +301,7 @@ worker A3 sends, for the officer status line and the alert cron:
 
 `pipeline_night_mismatch`, `pack_build_failed`, `pack_limit_exceeded`, `memory_ceiling_exceeded`,
 `engine_input_budget_exceeded`, `night_identity`, `no_published_night`, `night_too_large`,
-`raw_hash_mismatch`, `sources_changed`, `no_sources`, `source_limit`, `part_integrity_failed`,
+`raw_hash_mismatch`, `sources_changed`, `sources_unverified`, `no_sources`, `source_limit`, `part_integrity_failed`,
 `transfer_incomplete`, `site_protocol_invalid`, `upload_conflict`,
 `night_invalid`, `retry_required`, `stored_night_unavailable`.
 
