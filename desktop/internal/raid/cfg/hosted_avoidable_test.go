@@ -1,8 +1,12 @@
 package cfg_test
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
+	"os"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
@@ -11,6 +15,36 @@ import (
 func avoidableDocument(t *testing.T, section string) []byte {
 	t.Helper()
 	return editedGolden(t, func(d map[string]any) { d["avoidable"] = json.RawMessage(section) })
+}
+
+func TestHostedAvoidableSharedSiteFixture(t *testing.T) {
+	raw, err := os.ReadFile("testdata/hosted-rules/raid-rules-avoidable-cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := fmt.Sprintf("%x", sha256.Sum256(raw)); got != "0f19e0527f0723af2ecade6e6a0bacb19cdf5b480ed2888c6b880b677c8d6c4d" {
+		t.Fatal("shared site fixture bytes changed")
+	}
+	var fixture struct {
+		Cases []struct {
+			Name, Section string
+			Refusals      []cfg.HostedRefusal
+		}
+	}
+	if err = json.Unmarshal(raw, &fixture); err != nil {
+		t.Fatal(err)
+	}
+	if len(fixture.Cases) != 32 {
+		t.Fatal("shared case inventory changed")
+	}
+	for _, tc := range fixture.Cases {
+		t.Run(tc.Name, func(t *testing.T) {
+			_, got := readHosted(avoidableDocument(t, tc.Section))
+			if !slices.Equal(got, tc.Refusals) {
+				t.Fatalf("got %+v, want %+v", got, tc.Refusals)
+			}
+		})
+	}
 }
 
 func TestHostedAvoidableReader(t *testing.T) {
