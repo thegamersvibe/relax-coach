@@ -2301,5 +2301,26 @@
     "new": "d.FightID == f.ID",
     "killed_by": "TestAggroNotChargedWhenTankLostBoss",
     "rule": "aggro: only the lost-boss verdict frees the run, not any death"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "\t\t\topens[i] = killer[e.Dst.ID]\n",
+    "new": "\t\t\t_ = i\n",
+    "killed_by": "TestAggroLostBossOpensGrace",
+    "rule": "aggro: a lost-boss death opens its killing unit's grace"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "opens[i] = killer[e.Dst.ID]",
+    "new": "opens[i] = e.Dst.ID",
+    "killed_by": "TestAggroLostBossOpensGrace",
+    "rule": "aggro: the lost-boss grace is the killing boss unit's"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "grace[unit] = e.TimeMs // the tank lost this unit",
+    "new": "grace[unit] = e.TimeMs - 100000 // the tank lost this unit",
+    "killed_by": "TestAggroLostBossOpensGrace",
+    "rule": "aggro: the lost-boss grace runs from the death"
   }
 ]

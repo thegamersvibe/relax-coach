@@ -109,7 +109,9 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 // is read) are skipped, the survivors' included. The tank-death grace is kept
 // per boss unit: after a tank's death a unit's swings are free until that
 // same unit takes a swing (landed or missed: he has the target) at a living
-// tank, or death.aggro_tank_death_grace_ms passes, inclusive.
+// tank, or death.aggro_tank_death_grace_ms passes, inclusive. A lost-boss
+// death opens its killing unit's grace the same way (the tank is not back on
+// it yet), after the window above.
 func aggroEpisodes(f model.Fight, v *playerView, rule cfg.EncounterRule, deaths []model.Death, c cfg.Config) int64 {
 	tanks := map[string]bool{}
 	for id, role := range f.Roles {
@@ -130,12 +132,14 @@ func aggroEpisodes(f model.Fight, v *playerView, rule cfg.EncounterRule, deaths 
 	events := ordered(f.Events)
 	lostBoss := map[string][]int64{} // boss unit -> lost-boss deaths it killed
 	killer := map[string]string{}    // player -> the boss unit that last swung at him
-	for _, e := range events {
+	opens := map[int]string{}        // event index of a lost-boss death -> its killing unit
+	for i, e := range events {
 		if e.Kind == model.Damage && e.Stream == model.SwingLanded && slices.Contains(f.BossUnits, e.Src.ID) {
 			killer[e.Dst.ID] = e.Src.ID
 		}
 		if e.IsDeath() && verdict[e.Dst.ID][e.TimeMs] && killer[e.Dst.ID] != "" {
 			lostBoss[killer[e.Dst.ID]] = append(lostBoss[killer[e.Dst.ID]], e.TimeMs)
+			opens[i] = killer[e.Dst.ID]
 		}
 	}
 	tankLost := func(unit string, at int64) bool {
@@ -147,10 +151,13 @@ func aggroEpisodes(f model.Fight, v *playerView, rule cfg.EncounterRule, deaths 
 		return false
 	}
 	dead := map[string]bool{}
-	grace := map[string]int64{} // boss unit -> the tank death that opened its grace
+	grace := map[string]int64{} // boss unit -> the tank or lost-boss death that opened its grace
 	var episodes int64
 	last, reset := model.Opt{}, model.Opt{}
-	for _, e := range events {
+	for i, e := range events {
+		if unit, ok := opens[i]; ok {
+			grace[unit] = e.TimeMs // the tank lost this unit and is not back on it yet
+		}
 		if tanks[e.Dst.ID] {
 			if e.IsDeath() {
 				dead[e.Dst.ID] = true
