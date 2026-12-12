@@ -19,7 +19,16 @@ import (
 // bytes. Flipping this constant is the release step.
 const AbsorbsReaderReady = false
 
-func foreverOutput(f model.Fight, v *playerView, c cfg.Config, absorbEvidence bool) (partResult, bool) {
+// WarcraftLogsReaderReady is the release switch for snapshot cells attributed
+// to warcraftlogs (cfg.ForeverSourceWarcraftLogs). Producers pass it to
+// Night.IncludeWarcraftLogsBaseline. Such a cell writes the night baseline
+// external:warcraft-logs:<date>, which the site's night reader refuses until it
+// is taught it, so while this is false the cell is not applied at all and the
+// row keeps the role method, exactly as if the snapshot had no such boss.
+// Flipping it is the release step, after that site reader is deployed.
+const WarcraftLogsReaderReady = false
+
+func foreverOutput(f model.Fight, v *playerView, c cfg.Config, absorbEvidence, warcraftLogs bool) (partResult, bool) {
 	// The snapshot's population is kills, never wipes or unknown outcomes.
 	if !f.Boss || f.Success != model.Some(1) {
 		return partResult{}, false
@@ -31,6 +40,13 @@ func foreverOutput(f model.Fight, v *playerView, c cfg.Config, absorbEvidence bo
 	cell, date, ok := c.ForeverCell(f.EncounterID, f.Specs[v.actor.ID], metric)
 	if !ok {
 		return partResult{}, false
+	}
+	attribution := "external:forever-logs:"
+	if c.ForeverSource(cell.BossID) == cfg.ForeverSourceWarcraftLogs {
+		if !warcraftLogs {
+			return partResult{}, false
+		}
+		attribution = "external:warcraft-logs:"
 	}
 	total, ms, saturated, absorbs := foreverCompared(f, v.actor.ID, cell.BossID, metric)
 	if ms <= 0 {
@@ -64,7 +80,7 @@ func foreverOutput(f model.Fight, v *playerView, c cfg.Config, absorbEvidence bo
 	if !p.Tenths.Present {
 		return partResult{}, false
 	}
-	p.Baseline = "external:forever-logs:" + date
+	p.Baseline = attribution + date
 	p.BaselineEntries = model.Some(cell.Entries)
 	p.specBaselineApplied = true
 	return p, true

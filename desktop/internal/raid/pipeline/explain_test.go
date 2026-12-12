@@ -84,7 +84,7 @@ func TestExplainHealerShareLine(t *testing.T) {
 	in.Night.Fights[0].Parts[0] = part("output", 500, counts("low_health_effective", 1000, "team_low_health_effective", 4000, "baseline_players", 3, "measured.healer_team", 1, "measured.healer_individual", 1))
 	in.Summary.Parts["output"] = rat(500)
 	why, _ := ExplainPlayer(in)
-	if !strings.HasPrefix(why[0], "Output 50.0 (") || !strings.HasSuffix(why[0], "): 25% of the healers' healing on players at or below 50% health (absorbs included), against an equal share of 33% matched per pull (3 healers)") {
+	if !strings.HasPrefix(why[0], "Output 50.0 (") || !strings.HasSuffix(why[0], "): 25.0% of the healers' healing on players at or below 50% health (absorbs included), against an equal share of 33.3% matched per pull (3 healers)") {
 		t.Fatalf("healer line %q", why[0])
 	}
 }
@@ -127,7 +127,7 @@ func TestExplainNothingToFix(t *testing.T) {
 		in.Summary.Parts[k] = rat(1000)
 	}
 	why, next := ExplainPlayer(in)
-	if !reflect.DeepEqual(why, []string{NothingToExplain}) || next != nil {
+	if why != nil || next != nil {
 		t.Fatalf("why %q next %q", why, next)
 	}
 	in.Summary = score.NightSummary{}
@@ -158,14 +158,14 @@ func TestRaidSummaryLines(t *testing.T) {
 	}
 }
 
-// "What kills do differently" is a sample-based reference (public Forever
+// "What kills do differently" is an external, linked, dated reference (public Forever
 // logs, 30 kills and 30 long wipes per boss), counts only, shown for the
 // bosses pulled tonight; never tonight's data and never scored.
 func TestRaidSummaryKillReference(t *testing.T) {
 	s := RaidSummary(RaidSummaryInput{Encounters: []int64{3345, 3338, 3345, 478}})
 	want := []string{
-		"Gharalis the Abyssal (sample-based reference, n=30 kills, 30 wipes; not tonight's data): kills use more Greater Stoneshield (20 casts in kills vs 8 in wipes), Major Healthstone (67 vs 33) and Shield Block (713 vs 354)",
-		"Old Gloomlurker (sample-based reference, n=30 kills, 30 wipes; not tonight's data): wipes use more Healing Potion (105 casts in wipes vs 75 in kills) and Divine Shield (17 vs 9)",
+		"External reference, not tonight's data: Gharalis the Abyssal (public Forever logs, https://forever.warcraftlogs.com, collected 2026-12-12; 30 kills + 30 long wipes; casts per player-minute over the whole pull, raid size 20): kills use more Greater Stoneshield (0.0093 per player-minute in kills vs 0.0040 in wipes), Major Healthstone (0.0316 vs 0.0171) and Shield Block (0.3223 vs 0.1873); an exploratory sample, not a cause",
+		"External reference, not tonight's data: Old Gloomlurker (public Forever logs, https://forever.warcraftlogs.com, collected 2026-12-12; 30 kills + 30 long wipes; casts per player-minute over the whole pull, raid size 20): wipes use more Healing Potion (0.0559 per player-minute in wipes vs 0.0283 in kills) and Divine Shield (0.0094 vs 0.0037); an exploratory sample, not a cause",
 	}
 	if !reflect.DeepEqual(s.KillsDiffer, want) {
 		t.Fatalf("kill reference %q", s.KillsDiffer)
@@ -225,7 +225,7 @@ func TestExplainSurvivalToolOnlyFromReadyAtDeath(t *testing.T) {
 	if l := lineOf(why, "Mechanics"); !strings.HasSuffix(l, "; survival tools: died 2× with Divine Shield ready") {
 		t.Fatalf("mechanics line %q", l)
 	}
-	if !reflect.DeepEqual(next, []string{"Use Divine Shield: you died twice with it ready (−8.9 points on Mechanics)"}) {
+	if next != nil { // ready at death is a fact, not a fix (factcheck item 6)
 		t.Fatalf("next %q", next)
 	}
 	in.SurvivalReady = nil
@@ -252,7 +252,7 @@ func TestExplainActivityMedianManyFightsAndTinyLoss(t *testing.T) {
 	}
 	in.Summary.Parts["mechanics"] = big.NewRat(4997, 50)
 	why, next := ExplainPlayer(in)
-	if l := lineOf(why, "Activity"); !strings.HasSuffix(l, "against a role median of 50% weighted by pull length") {
+	if l := lineOf(why, "Activity"); !strings.HasSuffix(l, "against a role median of 50.0% weighted by pull length") {
 		t.Fatalf("activity line %q", l)
 	}
 	for _, l := range why {
@@ -295,7 +295,7 @@ func TestExplainNoFixAtOrAboveTheReference(t *testing.T) {
 func TestRaidSummaryMarksNotEngagedWipes(t *testing.T) {
 	wipes := []WipeView{{Number: 1, Fight: "Old Gloomlurker", Duration: "7.5s", fightID: "f2"}, {Number: 2, Fight: "Old Gloomlurker", Duration: "40s", fightID: "f3"}}
 	s := RaidSummary(RaidSummaryInput{Wipes: wipes, Dropped: []model.DroppedPull{{FightID: "f2", Observed: 6, Present: 20}}})
-	want := []string{"Wipe 1 · Old Gloomlurker · 7.5s: not engaged: 6 of 20 players were the source of any logged event in the pull (passive events included), under half; left out of the scores"}
+	want := []string{"Wipe 1 · Old Gloomlurker · 7.5s: not engaged: 6 of 20 players took an active action in the pull (a cast, an attack, a direct heal, an interrupt or a dispel), under half; left out of the scores"}
 	if !reflect.DeepEqual(s.WipeCauses, want) {
 		t.Fatalf("wipes %q", s.WipeCauses)
 	}

@@ -463,7 +463,9 @@ codes: `score_config_unavailable`, `no_site_rules`, `no_site_baseline`,
 `cache_write_failed:rules`, `cache_write_failed:baseline`. The night file says
 the same: its `configVersion` ends in `+rules.<revision>` under hosted rules,
 and parts compared with the hosted baseline say
-`external:forever-logs:<date>`.
+`external:forever-logs:<date>` (or `external:warcraft-logs:<date>` for a boss
+the snapshot attributes to warcraftlogs, once `score.WarcraftLogsReaderReady`
+is on; until then such a cell is not applied).
 
 Rollback (operator): this change adds two failure reasons, `app_version_kept`
 and `worker_version_kept` (above), two optional `pending.json` fields,

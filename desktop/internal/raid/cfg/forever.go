@@ -63,7 +63,19 @@ type ForeverBoss struct {
 	Name        string `json:"name"`
 	Kills       int64  `json:"kills"`
 	EncounterID *int64 `json:"encounterId"`
+	// Source names where this boss's cells come from: ForeverSourceForeverLogs
+	// (also when the key is absent, as in every file written before it) or
+	// ForeverSourceWarcraftLogs. Any other value, or an empty one, is refused.
+	Source string `json:"source,omitempty"`
 }
+
+// The two providers a snapshot boss may name. The file-level source stays the
+// Forever Logs attribution; a merged file marks its other bosses per boss.
+const (
+	ForeverSourceForeverLogs  = "foreverlogs"
+	ForeverSourceWarcraftLogs = "warcraftlogs"
+)
+
 type ForeverCell struct {
 	BossID  int64   `json:"bossId"`
 	Metric  string  `json:"metric"`
@@ -148,6 +160,16 @@ func decodeForever(raw []byte, c *Config) (*ForeverBaseline, error) {
 			return nil, fmt.Errorf("%s: cannot be empty", key)
 		}
 	}
+	// An explicit empty source would read as absent (foreverlogs): refuse it.
+	var rawBosses []map[string]json.RawMessage
+	if err := json.Unmarshal(fields["bosses"], &rawBosses); err != nil {
+		return nil, err
+	}
+	for i, v := range rawBosses {
+		if s, ok := v["source"]; ok && bytes.Equal(s, []byte(`""`)) {
+			return nil, fmt.Errorf("bosses[%d].source: cannot be empty", i)
+		}
+	}
 	if c.Scoring.ForeverBaseline == nil {
 		return nil, fmt.Errorf("forever_baseline: policy not configured")
 	}
@@ -194,6 +216,11 @@ func decodeForever(raw []byte, c *Config) (*ForeverBaseline, error) {
 			return nil, fmt.Errorf("bosses[%d]: invalid or duplicate boss", i)
 		}
 		bosses[v.BossID] = true
+		switch v.Source {
+		case "", ForeverSourceForeverLogs, ForeverSourceWarcraftLogs:
+		default:
+			return nil, fmt.Errorf("bosses[%d].source: expected %s or %s", i, ForeverSourceWarcraftLogs, ForeverSourceForeverLogs)
+		}
 		if v.EncounterID != nil {
 			id := *v.EncounterID
 			// 3063 intentionally maps to two source bosses and is never calibrated.
@@ -279,4 +306,22 @@ func (c *Config) ForeverCell(encounter int64, profile, metric string) (ForeverCe
 		}
 	}
 	return ForeverCell{}, "", false
+}
+
+// ForeverSource is the provider of a snapshot boss's cells (ForeverSourceForeverLogs
+// when the boss names none), or "" when there is no snapshot or no such boss.
+func (c *Config) ForeverSource(bossID int64) string {
+	c = c.readOnly()
+	if c.Forever == nil {
+		return ""
+	}
+	for _, v := range c.Forever.Bosses {
+		if v.BossID == bossID {
+			if v.Source == "" {
+				return ForeverSourceForeverLogs
+			}
+			return v.Source
+		}
+	}
+	return ""
 }

@@ -44,6 +44,10 @@ MUTANTS = [
     # after score.AbsorbsReaderReady is flipped for release.
     ("page-absorb-evidence-not-switch", "internal/raid/pipeline/page.go", [("b.night.IncludeAbsorbEvidence(score.AbsorbsReaderReady)", "b.night.IncludeAbsorbEvidence(!score.AbsorbsReaderReady)")], ".", "TestRaidPageAbsorbEvidenceFollowsReleaseSwitch"),
     ("worker-absorb-evidence-not-switch", "internal/raidworker/engine.go", [("v.night.IncludeAbsorbEvidence(score.AbsorbsReaderReady)", "v.night.IncludeAbsorbEvidence(!score.AbsorbsReaderReady)")], "./internal/raidworker", "TestEngineAbsorbEvidenceFollowsReleaseSwitch"),
+    # Same for the warcraftlogs attribution switch (negated: true today, and
+    # still a live mutant after score.WarcraftLogsReaderReady is flipped).
+    ("page-warcraftlogs-baseline-not-switch", "internal/raid/pipeline/page.go", [("b.night.IncludeWarcraftLogsBaseline(score.WarcraftLogsReaderReady)", "b.night.IncludeWarcraftLogsBaseline(!score.WarcraftLogsReaderReady)")], ".", "TestRaidPageWarcraftLogsBaselineFollowsReleaseSwitch"),
+    ("worker-warcraftlogs-baseline-not-switch", "internal/raidworker/engine.go", [("v.night.IncludeWarcraftLogsBaseline(score.WarcraftLogsReaderReady)", "v.night.IncludeWarcraftLogsBaseline(!score.WarcraftLogsReaderReady)")], "./internal/raidworker", "TestEngineWarcraftLogsBaselineFollowsReleaseSwitch"),
     # Dynamic extras room: each extra is charged against format2Bytes minus the
     # pack's gzip bytes so far; an extra that does not fit is dropped alone.
     # commitExtras commits each lane to a copy of the pack, which is discarded
