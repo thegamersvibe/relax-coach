@@ -37,7 +37,7 @@ func lostBoss(c *context) verdict {
 			break
 		}
 	}
-	if c.params.LostBossGapMs == nil || c.view.f.Roles[holder] != "tank" || !c.view.aliveBefore(holder, turn) {
+	if c.params.LostBossGapMs == nil || c.view.f.Roles[holder] != "tank" || !c.view.aliveBefore(holder, turn) || threatReset(c, turn) {
 		return unknown
 	}
 	var last model.Opt
@@ -55,4 +55,21 @@ func lostBoss(c *context) verdict {
 		return verdict{cause: TankLostBoss, owner: model.OwnerPlayer, owners: []string{c.view.players[holder].Name}, evidence: evidence}
 	}
 	return unknown
+}
+
+// threatReset: one of the encounter's threat-reset spells (any event of its
+// id, as the aggro measure reads it) at most threat_reset_ms before the
+// boss's turn, in log order up to the turn. The boss dropped its threat, so
+// the turn is not the tank's lost boss.
+func threatReset(c *context, turn int) bool {
+	if len(c.threatReset) == 0 || c.threatResetMs == nil {
+		return false
+	}
+	at := c.view.events[turn].TimeMs
+	for _, e := range c.view.events[:turn+1] {
+		if e.SpellID != 0 && slices.Contains(c.threatReset, e.SpellID) && e.TimeMs <= at && at-e.TimeMs <= *c.threatResetMs {
+			return true
+		}
+	}
+	return false
 }
