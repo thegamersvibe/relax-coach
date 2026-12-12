@@ -92,12 +92,9 @@ type Confidence struct {
 	MinCoverage            float64 `json:"min_coverage"`
 	ProvisionalMinCoverage float64 `json:"provisional_min_coverage"`
 	LowConfidenceFightMs   int64   `json:"low_confidence_fight_ms"`
-	// MinCoveragePullMs: a pull shorter than this gets zero weight in the
-	// night's coverage (a seconds-long reset wipe cannot unrank a player).
-	MinCoveragePullMs    int64   `json:"min_coverage_pull_ms"`
-	ShortFightWeight     float64 `json:"short_fight_weight"`
-	MinBaselinePlayers   int     `json:"min_baseline_players"`
-	MinMeasurablePlayers int     `json:"min_measurable_players"`
+	ShortFightWeight       float64 `json:"short_fight_weight"`
+	MinBaselinePlayers     int     `json:"min_baseline_players"`
+	MinMeasurablePlayers   int     `json:"min_measurable_players"`
 }
 type RatioPoint struct {
 	Ratio float64 `json:"ratio"`
