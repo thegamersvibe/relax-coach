@@ -48,7 +48,10 @@ type Page struct {
 	Dungeon                                                 bool
 	Bosses, WipePulls, Kills, Trash, PrepPlayers, Players   int
 	Ranked, Provisional, Unscored                           []PlayerView
-	kind                                                    model.RunKind
+	// Source is the digest and length of the bytes this page was scored from
+	// (ReadPagesSelected: every byte both passes read, which must match).
+	Source model.Source `json:"-"`
+	kind   model.RunKind
 }
 
 // NotEngagedView is a boss wipe left out of the scores because fewer than
