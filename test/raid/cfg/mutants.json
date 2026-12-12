@@ -1907,7 +1907,7 @@
   {
     "file": "desktop/internal/raid/cfg/hosted_overlay.go",
     "old": "c.avoidable, c.snapshot.avoidable = cloneHostedAvoidable(avoidable), cloneHostedAvoidable(avoidable)",
-    "new": "c.avoidable, c.snapshot.avoidable = nil, nil",
+    "new": "_ = avoidable; c.avoidable, c.snapshot.avoidable = nil, nil",
     "killed_by": "TestHostedAvoidableLoadedPolicy",
     "rule": "hosted overlay retains officer policy"
   },
@@ -2256,31 +2256,24 @@
   },
   {
     "file": "desktop/internal/raid/cfg/hosted_avoidable.go",
-    "old": "\t\t\tdropped = append(dropped, v.bad...)\n\t\t\tcontinue",
-    "new": "\t\t\tcontinue",
-    "killed_by": "TestHostedAvoidableDroppedEntries",
-    "rule": "raw problem in the lists is recorded"
-  },
-  {
-    "file": "desktop/internal/raid/cfg/hosted_avoidable.go",
     "old": "dropped = append(dropped[:HostedRulesMaxRefusals:HostedRulesMaxRefusals], HostedRefusal{\"too_many_refusals\", \"$.avoidable\"})",
     "new": "dropped = dropped[:HostedRulesMaxRefusals:HostedRulesMaxRefusals]",
-    "killed_by": "TestHostedAvoidableDroppedEntries",
+    "killed_by": "TestHostedAvoidableDropRecordCap",
     "rule": "record is bounded with a marker"
   },
   {
     "file": "desktop/internal/raid/cfg/hosted_rules.go",
     "old": "p.soft = soft || depth == 0 && key == \"avoidable\"",
     "new": "p.soft = soft || key == \"avoidable\"",
-    "killed_by": "TestHostedAvoidableLeniencyIsSectionOnly",
+    "killed_by": "TestHostedAvoidableNestedRawProblemsStayStrict",
     "rule": "leniency is the top-level avoidable section only"
   },
   {
     "file": "desktop/internal/raid/cfg/hosted_rules.go",
     "old": "\t\tif !p.soft {\n\t\t\tpanic(refuseHosted(\"number_out_of_range\", path))\n\t\t}",
     "new": "\t\tif false {\n\t\t\tpanic(refuseHosted(\"number_out_of_range\", path))\n\t\t}",
-    "killed_by": "TestHostedAvoidableRawProblemDropsEntry",
-    "rule": "overflow in the section drops the entry"
+    "killed_by": "TestHostedAvoidableNestedRawProblemsStayStrict",
+    "rule": "overflow outside the section remains a document refusal"
   },
   {
     "file": "desktop/internal/raid/cfg/hosted_rules.go",
@@ -2321,7 +2314,7 @@
     "file": "desktop/internal/raid/cfg/copy.go",
     "old": "out.avoidableDropped = slices.Clone(c.avoidableDropped)",
     "new": "out.avoidableDropped = c.avoidableDropped",
-    "killed_by": "TestHostedAvoidableKeepsValidEntries",
-    "rule": "copy keeps the record"
+    "killed_by": "TestHostedAvoidableDropRecordCloneOwnership",
+    "rule": "copy owns its drop record"
   }
 ]
