@@ -86,6 +86,9 @@ func (c *Client) UploadRaw(ctx context.Context, in RawInput) error {
 	if on, _ := ctx.Value(serverScoringKey{}).(bool); in.Found != nil && !on {
 		return errors.New(UploadOnlyOff)
 	}
+	if officer, _ := ctx.Value(uploadOnlyOfficerKey{}).(bool); in.Found != nil && !officer {
+		return errors.New(UploadOnlyOfficersOnly)
+	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}

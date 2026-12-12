@@ -49,6 +49,9 @@ func (m *Manager) Retry() error {
 	if err := m.saveLocked(s); err != nil {
 		return err
 	}
+	if m.refreshLocked(true) {
+		m.heldUntil = time.Time{} // an owner action asks a held job's /me now
+	}
 	m.wakeLocked()
 	return nil
 }

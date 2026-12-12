@@ -58,7 +58,7 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 		admitted := map[int]float64{}
 		for _, m := range spells {
 			weight, _ := c.AvoidableAdjustment(f.EncounterID, m.Spell.ID)
-			for i := range cfg.AvoidableHits(f.Events, m) {
+			for i := range cfg.AvoidableHits(f.Events, m, f.Combatants) {
 				admitted[i] = max(admitted[i], weight)
 			}
 		}
@@ -94,7 +94,7 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 		weightedHits := integer(0)
 		for _, m := range carriers {
 			weight, _ := c.AvoidableAdjustment(f.EncounterID, m.Spell.ID)
-			for _, h := range cfg.CarrierHits(f.Events, m, players, f.Owners) {
+			for _, h := range cfg.CarrierHits(f.Events, m, players, f.Owners, f.Combatants) {
 				if h.Charged && h.Carrier == v.actor.ID && !afterCall(f.Events[h.Index]) {
 					hits++
 					weightedHits = add(weightedHits, decimal(weight))
@@ -116,12 +116,15 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 // window after a threat-reset spell is skipped; swings less than
 // death.pulled_aggro_ms apart are one episode. Nothing is charged after the
 // wipe call (cfg.WipeCall, the same cutoff as avoidable damage and the
-// deaths), nor in a death of his the death verdict owns to the tank
-// (model.CauseLostBoss): every swing in that verdict's window
-// (death.window_ms up to the death, where its evidence is read) is skipped.
-// After any tank's death the swings are free until another living tank takes
-// a boss swing (landed or missed: he has the target) or
-// death.aggro_tank_death_grace_ms passes, inclusive.
+// deaths). When a death verdict owns any player's death to the tank
+// (model.CauseLostBoss), the killing boss unit's swings on every non-tank in
+// that verdict's window (death.window_ms up to the death, where its evidence
+// is read) are skipped, the survivors' included. The tank-death grace is kept
+// per boss unit: after a tank's death a unit's swings are free until that
+// same unit takes a swing (landed or missed: he has the target) at a living
+// tank, or death.aggro_tank_death_grace_ms passes, inclusive. A lost-boss
+// death opens its killing unit's grace the same way (the tank is not back on
+// it yet), after the window above.
 func aggroEpisodes(f model.Fight, v *playerView, rule cfg.EncounterRule, deaths []model.Death, c cfg.Config) int64 {
 	tanks := map[string]bool{}
 	for id, role := range f.Roles {
@@ -130,14 +133,30 @@ func aggroEpisodes(f model.Fight, v *playerView, rule cfg.EncounterRule, deaths 
 		}
 	}
 	call := cfg.WipeCall(f, c.Scoring.Death)
-	var lostBoss []int64
+	verdict := map[string]map[int64]bool{} // player -> times of his lost-boss deaths
 	for _, d := range deaths {
-		if d.FightID == f.ID && d.Player.ID == v.actor.ID && d.Cause == model.CauseLostBoss {
-			lostBoss = append(lostBoss, d.TimeMs)
+		if d.FightID == f.ID && d.Cause == model.CauseLostBoss {
+			if verdict[d.Player.ID] == nil {
+				verdict[d.Player.ID] = map[int64]bool{}
+			}
+			verdict[d.Player.ID][d.TimeMs] = true
 		}
 	}
-	tankLost := func(at int64) bool {
-		for _, died := range lostBoss {
+	events := ordered(f.Events)
+	lostBoss := map[string][]int64{} // boss unit -> lost-boss deaths it killed
+	killer := map[string]string{}    // player -> the boss unit that last swung at him
+	opens := map[int]string{}        // event index of a lost-boss death -> its killing unit
+	for i, e := range events {
+		if e.Kind == model.Damage && e.Stream == model.SwingLanded && slices.Contains(f.BossUnits, e.Src.ID) {
+			killer[e.Dst.ID] = e.Src.ID
+		}
+		if e.IsDeath() && verdict[e.Dst.ID][e.TimeMs] && killer[e.Dst.ID] != "" {
+			lostBoss[killer[e.Dst.ID]] = append(lostBoss[killer[e.Dst.ID]], e.TimeMs)
+			opens[i] = killer[e.Dst.ID]
+		}
+	}
+	tankLost := func(unit string, at int64) bool {
+		for _, died := range lostBoss[unit] {
 			if at <= died && died-at <= c.Scoring.Death.WindowMs {
 				return true
 			}
@@ -145,17 +164,23 @@ func aggroEpisodes(f model.Fight, v *playerView, rule cfg.EncounterRule, deaths 
 		return false
 	}
 	dead := map[string]bool{}
+	grace := map[string]int64{} // boss unit -> the tank or lost-boss death that opened its grace
 	var episodes int64
-	last, reset, grace := model.Opt{}, model.Opt{}, model.Opt{}
-	for _, e := range ordered(f.Events) {
+	last, reset := model.Opt{}, model.Opt{}
+	for i, e := range events {
+		if unit, ok := opens[i]; ok {
+			grace[unit] = e.TimeMs // the tank lost this unit and is not back on it yet
+		}
 		if tanks[e.Dst.ID] {
 			if e.IsDeath() {
 				dead[e.Dst.ID] = true
-				grace = model.Some(e.TimeMs)
+				for _, unit := range f.BossUnits {
+					grace[unit] = e.TimeMs
+				}
 			}
 			bossMelee := e.Kind == model.Damage && e.Stream == model.SwingLanded || e.Kind == model.Missed && e.SpellID == 0 && e.SpellName == ""
 			if bossMelee && !dead[e.Dst.ID] && slices.Contains(f.BossUnits, e.Src.ID) {
-				grace = model.Opt{} // another tank has the boss
+				delete(grace, e.Src.ID) // another tank has this boss unit
 			}
 			if e.Kind == model.Resurrect {
 				dead[e.Dst.ID] = false
@@ -167,7 +192,8 @@ func aggroEpisodes(f model.Fight, v *playerView, rule cfg.EncounterRule, deaths 
 		if e.Kind != model.Damage || e.Stream != model.SwingLanded || e.Dst.ID != v.actor.ID || !slices.Contains(f.BossUnits, e.Src.ID) {
 			continue
 		}
-		if call.Present && e.TimeMs > call.V || tankLost(e.TimeMs) || grace.Present && e.TimeMs-grace.V <= c.Scoring.Death.AggroTankDeathGraceMs {
+		opened, inGrace := grace[e.Src.ID]
+		if call.Present && e.TimeMs > call.V || tankLost(e.Src.ID, e.TimeMs) || inGrace && e.TimeMs-opened <= c.Scoring.Death.AggroTankDeathGraceMs {
 			continue
 		}
 		alive := false

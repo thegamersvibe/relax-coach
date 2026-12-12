@@ -71,7 +71,51 @@ func TestAvoidableHits(t *testing.T) {
 		{"before_lock_counts", locked, []model.Event{hitEvent(1000, 900, "a"), hitEvent(2000, 900, "a"), auraEvent(2500, 777, "a", model.AuraApplied), hitEvent(3000, 900, "a")}, []int{1}},
 	} {
 		got := []int(nil)
-		hits := cfg.AvoidableHits(tc.events, tc.m)
+		hits := cfg.AvoidableHits(tc.events, tc.m, nil)
+		for i := range tc.events {
+			if hits[i] {
+				got = append(got, i)
+			}
+		}
+		if !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// False blame: an exempt or lock aura is held from an APPLY, a REFRESH (its
+// APPLY may be missing) or the pull-start snapshot, until its REMOVE. A
+// REFRESH after an APPLY is the same aura: one REMOVE ends it.
+func TestAvoidableHitsAuraEvidence(t *testing.T) {
+	t.Parallel()
+	plain := cfg.Mechanic{ID: "pool", Spell: cfg.Spell{ID: 900}, Avoidable: true}
+	exempt := plain
+	exempt.ExemptAura, exempt.ExemptAfterMs = 701, func(v int64) *int64 { return &v }(1500)
+	locked := plain
+	locked.LockAuras, locked.LockAfterMs = []int64{777}, func(v int64) *int64 { return &v }(1000)
+	holds := func(who string, aura int64) []model.Combatant {
+		return []model.Combatant{{PlayerID: who, Auras: []model.Aura{{SpellID: 1}, {SpellID: aura}}}}
+	}
+	for _, tc := range []struct {
+		name   string
+		m      cfg.Mechanic
+		snap   []model.Combatant
+		events []model.Event
+		want   []int
+	}{
+		{"exempt_refresh", exempt, nil, []model.Event{auraEvent(1000, 701, "a", model.AuraRefresh), hitEvent(2000, 900, "a"), hitEvent(2000, 900, "b")}, []int{2}},
+		{"exempt_snapshot", exempt, holds("a", 701), []model.Event{hitEvent(2000, 900, "a"), hitEvent(2000, 900, "b")}, []int{1}},
+		{"exempt_snapshot_until_removed", exempt, holds("a", 701), []model.Event{auraEvent(3000, 701, "a", model.AuraRemoved), hitEvent(4500, 900, "a"), hitEvent(4501, 900, "a")}, []int{2}},
+		{"exempt_snapshot_other_aura", exempt, holds("a", 702), []model.Event{hitEvent(2000, 900, "a")}, []int{0}},
+		{"lock_refresh", locked, nil, []model.Event{auraEvent(500, 777, "a", model.AuraRefresh), hitEvent(1000, 900, "a"), hitEvent(1000, 900, "b")}, []int{2}},
+		{"lock_refresh_until_removed", locked, nil, []model.Event{auraEvent(500, 777, "a", model.AuraRefresh), auraEvent(1000, 777, "a", model.AuraRemoved), hitEvent(2000, 900, "a"), hitEvent(2001, 900, "a")}, []int{3}},
+		{"lock_refresh_after_apply_one_remove", locked, nil, []model.Event{auraEvent(500, 777, "a", model.AuraApplied), auraEvent(600, 777, "a", model.AuraRefresh), auraEvent(1000, 777, "a", model.AuraRemoved), hitEvent(2001, 900, "a")}, []int{3}},
+		{"lock_snapshot", locked, holds("a", 777), []model.Event{hitEvent(1000, 900, "a"), hitEvent(1000, 900, "b")}, []int{1}},
+		{"lock_snapshot_until_removed", locked, holds("a", 777), []model.Event{auraEvent(1000, 777, "a", model.AuraRemoved), hitEvent(2001, 900, "a")}, []int{1}},
+		{"lock_snapshot_other_aura", locked, holds("a", 778), []model.Event{hitEvent(1000, 900, "a")}, []int{0}},
+	} {
+		got := []int(nil)
+		hits := cfg.AvoidableHits(tc.events, tc.m, tc.snap)
 		for i := range tc.events {
 			if hits[i] {
 				got = append(got, i)

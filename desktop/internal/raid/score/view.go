@@ -14,9 +14,16 @@ type playerView struct {
 	role                                  string
 	alive                                 []interval
 	aliveMs, damage, activeMs, lowHealing int64
-	activityKnown                         bool
-	uncalibrated                          bool
-	observed                              bool
+	// fightMs is the whole pull (scoring 1.8.0): output and activity rates
+	// divide by it, never by time alive, so time dead counts as zero.
+	fightMs       int64
+	activityKnown bool
+	uncalibrated  bool
+	observed      bool
+	// engaged: an active own action inside the pull (scoring 1.8.0 E4); see
+	// activeAction. Source presence alone (an aura falling off, a resource
+	// tick) is observed, not engaged.
+	engaged bool
 }
 
 func duration(f model.Fight) model.Opt {
@@ -52,7 +59,7 @@ func views(f model.Fight, c cfg.Config) map[string]*playerView {
 	end := f.StartMs + max(int64(0), d.V)
 	for _, p := range f.Players {
 		profile, known := c.Profile(f.Specs[p.ID])
-		out[p.ID] = &playerView{actor: p, role: f.Roles[p.ID], uncalibrated: known && profile.Uncalibrated}
+		out[p.ID] = &playerView{actor: p, role: f.Roles[p.ID], uncalibrated: known && profile.Uncalibrated, fightMs: max(int64(0), d.V)}
 	}
 	events := ordered(f.Events)
 	for id, v := range out {
@@ -60,7 +67,10 @@ func views(f model.Fight, c cfg.Config) map[string]*playerView {
 		for _, e := range events {
 			if e.TimeMs >= f.StartMs && e.TimeMs <= end && (owner(f, e.Src.ID) == id || owner(f, e.Caster.ID) == id) {
 				v.observed = true
-				break
+				if owner(f, e.Src.ID) == id && activeAction(e) {
+					v.engaged = true
+					break
+				}
 			}
 		}
 		live, since := true, f.StartMs
@@ -104,4 +114,20 @@ func views(f model.Fight, c cfg.Config) map[string]*playerView {
 	}
 	lowHealthHealing(f, out, c)
 	return out
+}
+
+// activeAction reports an event that is the source doing something in the
+// pull: a cast, an attack (landed or missed), a direct heal, an interrupt or
+// a dispel. Aura changes, resource ticks and periodic ticks of something cast
+// earlier are not.
+func activeAction(e model.Event) bool {
+	switch e.Kind {
+	case model.CastStart, model.CastSuccess, model.Interrupt, model.Dispel:
+		return true
+	case model.Damage, model.Heal, model.Missed:
+		// A periodic tick (a DoT or HoT landing or missing) needs no action
+		// inside the pull.
+		return !e.Periodic
+	}
+	return false
 }

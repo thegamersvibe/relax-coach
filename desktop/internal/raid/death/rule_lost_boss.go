@@ -24,7 +24,7 @@ func lostBoss(c *context) verdict {
 	}
 	// An unresolved aggro recap is a terminal fallback, not proof of a cause.
 	unknown := verdict{cause: Unresolved, owner: model.OwnerUndecided, evidence: evidence, terminal: true}
-	turn := killingRun(c, killing.Src.ID)
+	turn := lethalTurn(c, killing.Src.ID)
 	at := c.view.events[turn].TimeMs
 	holder := ""
 	for i := turn - 1; i >= 0; i-- {
@@ -37,7 +37,7 @@ func lostBoss(c *context) verdict {
 			break
 		}
 	}
-	if c.params.LostBossGapMs == nil || c.view.f.Roles[holder] != "tank" || !c.view.aliveBefore(holder, turn) {
+	if c.params.LostBossGapMs == nil || c.view.f.Roles[holder] != "tank" || !c.view.aliveBefore(holder, turn) || threatReset(c, turn) {
 		return unknown
 	}
 	var last model.Opt
@@ -55,4 +55,57 @@ func lostBoss(c *context) verdict {
 		return verdict{cause: TankLostBoss, owner: model.OwnerPlayer, owners: []string{c.view.players[holder].Name}, evidence: evidence}
 	}
 	return unknown
+}
+
+// lethalTurn is the boss's turn that killed the victim: his first landed
+// swing after the boss's last melee on a tank in the window. When the boss
+// went back to a tank after an earlier visit, that visit is not the turn
+// that killed him; a boss bouncing between non-tanks keeps the first turn.
+// The scan starts at the killing hit: boss lines logged after it (before the
+// death line) cannot make a later turn. Misses before it stay eligible.
+// The killing hit is the boss's landed swing on the victim, so the turn is
+// set before any other target is read.
+func lethalTurn(c *context, bossID string) int {
+	first := killingRun(c, bossID)
+	turn := -1
+	for i := killingHit(c); i > first; i-- {
+		e := c.view.events[i]
+		if !melee(e) || e.Src.ID != bossID {
+			continue
+		}
+		if e.Dst.ID == c.victim.ID {
+			turn = i
+		} else if c.view.f.Roles[e.Dst.ID] == "tank" {
+			return turn
+		}
+	}
+	return first
+}
+
+// killingHit is the event index of the victim's last damage in the window,
+// the hit candidates reads as the killing blow.
+func killingHit(c *context) int {
+	for i := c.end; i > c.start; i-- {
+		if e := c.view.events[i]; damage(e) && e.Dst.ID == c.victim.ID {
+			return i
+		}
+	}
+	return c.start
+}
+
+// threatReset: one of the encounter's threat-reset spells (any event of its
+// id, as the aggro measure reads it) at most threat_reset_ms before the
+// boss's turn, in log order up to the turn. The boss dropped its threat, so
+// the turn is not the tank's lost boss.
+func threatReset(c *context, turn int) bool {
+	if len(c.threatReset) == 0 || c.threatResetMs == nil {
+		return false
+	}
+	at := c.view.events[turn].TimeMs
+	for _, e := range c.view.events[:turn+1] {
+		if e.SpellID != 0 && slices.Contains(c.threatReset, e.SpellID) && at-e.TimeMs <= *c.threatResetMs {
+			return true
+		}
+	}
+	return false
 }

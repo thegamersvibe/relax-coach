@@ -102,16 +102,18 @@ func TestScoredInputJSONHasNoFoundKey(t *testing.T) {
 // With server scoring live, an upload-only job sends the raw log alone (no
 // night file, no pack) and ends on the one upload-only line.
 func TestUploadOnlyJobSendsRawOnly(t *testing.T) {
-	f := &testTransport{linked: true}
+	f := &identityTransport{testTransport: &testTransport{linked: true}, identity: Identity{Role: "officer", IsOfficer: true, ServerScoring: true}}
 	m, err := NewManager(t.TempDir(), f)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer m.Close()
 	m.SetServerScoring(true)
+	siteAnswered(t, m)
 	if !m.Status().ServerScoring {
 		t.Fatal("status does not carry the server-scoring flag")
 	}
+	f.calls = nil
 	_, found := foundInput(t, []byte("synthetic\n"))
 	if err = m.Enqueue(found); err != nil {
 		t.Fatal(err)
@@ -129,7 +131,7 @@ func TestUploadOnlyJobSendsRawOnly(t *testing.T) {
 // input, and a scored upload never shows the upload-only line.
 func TestServerScoringOffRefusesUploadOnly(t *testing.T) {
 	if ServerScoringLive {
-		t.Fatal("this release must ship with server scoring off")
+		t.Skip("flag-on build (-tags serverscoringlive); TestServerScoringFlagIsABuildTag pins the default off")
 	}
 	f := &testTransport{linked: true}
 	dir := t.TempDir()
@@ -162,11 +164,13 @@ func TestServerScoringOffRefusesUploadOnly(t *testing.T) {
 // queues it, and returns the queue directory.
 func foundQueue(t *testing.T, f *testTransport) string {
 	t.Helper()
+	f.site = true
 	dir := t.TempDir()
 	m, err := newManager(dir, f, true)
 	if err != nil {
 		t.Fatal(err)
 	}
+	siteAnswered(t, m)
 	_, found := foundInput(t, []byte("synthetic\n"))
 	if err = m.Enqueue(found); err != nil {
 		t.Fatal(err)
@@ -206,7 +210,7 @@ func TestUploadOnlyJobSurvivesRestart(t *testing.T) {
 func TestServerScoringOffDropsQueuedUploadOnlyJob(t *testing.T) {
 	f := &testTransport{linked: true}
 	dir := foundQueue(t, f)
-	f.calls = nil
+	f.reset()
 	m, err := newManager(dir, f, false)
 	if err != nil {
 		t.Fatal(err)
@@ -256,12 +260,13 @@ func TestServerScoringOffKeepsScoredJobs(t *testing.T) {
 // Defence in depth: a manager whose switch turns off with an upload-only job
 // already loaded never runs it.
 func TestServerScoringOffNeverRunsUploadOnlyJob(t *testing.T) {
-	f := &testTransport{linked: true}
+	f := &testTransport{linked: true, site: true}
 	m, err := newManager(t.TempDir(), f, true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer m.Close()
+	siteAnswered(t, m)
 	_, found := foundInput(t, []byte("synthetic\n"))
 	if err = m.Enqueue(found); err != nil {
 		t.Fatal(err)
@@ -286,7 +291,7 @@ func TestClientRefusesUploadOnlyWhenOff(t *testing.T) {
 			t.Fatalf("client sent an upload-only input with server scoring off: err=%v calls=%v", err, f.calls)
 		}
 	}
-	if err := c.UploadRaw(context.WithValue(context.Background(), serverScoringKey{}, true), found); err != nil || len(f.calls) == 0 {
+	if err := c.UploadRaw(context.WithValue(context.WithValue(context.Background(), serverScoringKey{}, true), uploadOnlyOfficerKey{}, true), found); err != nil || len(f.calls) == 0 {
 		t.Fatalf("client refused an upload-only input with server scoring on: err=%v calls=%v", err, f.calls)
 	}
 }

@@ -13,13 +13,15 @@ import (
 // NightRef names one raid night a log holds, as its night file would: the
 // nightId, the run's logger (empty when none was identified), the first kept
 // fight's start and the whole log's source digest. RunStartMs is the run's
-// start, which the page date shows.
+// start, which the page date shows. Refused is the night file's own refusal
+// of the night when the find pass can tell without scoring, else empty.
 type NightRef struct {
 	ID         string
 	Logger     string
 	StartMs    int64
 	Source     model.Source
 	RunStartMs int64
+	Refused    string
 }
 
 // NightIDs is the find pass: fights.Stream with the scoring path's
@@ -57,7 +59,13 @@ func NightIDs(raw io.ReadSeeker, c cfg.Config, o Options) ([]NightRef, error) {
 		if !ok {
 			continue
 		}
-		out = append(out, NightRef{ID: id, Logger: run.Logger.Name, StartMs: firstKeptStart(run.Fights), Source: run.Source, RunStartMs: run.StartMs})
+		ref := NightRef{ID: id, Logger: run.Logger.Name, StartMs: firstKeptStart(run.Fights), Source: run.Source, RunStartMs: run.StartMs}
+		// The night file's score-free check on the same run (#163 c): a night
+		// it refuses is never written by the app nor published by the worker.
+		if err := result.ValidateFrame(result.Input{Kind: run.Kind, ConfigVersion: c.ConfigVersion(), Fights: run.Fights, Roster: run.Roster}); err != nil {
+			ref.Refused = err.Error()
+		}
+		out = append(out, ref)
 	}
 	return out, nil
 }

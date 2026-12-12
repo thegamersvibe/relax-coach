@@ -57,6 +57,9 @@ type nativeUploadStatus struct {
 	Linking     bool
 	LinkMessage string
 	Seq         uint64
+	// Result is an action's own outcome for the Settings result line, set
+	// only when it has more to say than the status line (#163 d).
+	Result string `json:",omitempty"`
 }
 
 func (b *nativeBridge) uploadStatus() nativeUploadStatus {
@@ -102,9 +105,13 @@ func (b *nativeBridge) uploadAction(method, arg string) (any, error) {
 			return nil, err
 		}
 	case "uploadRaidLog":
-		if err := b.uploadRaidLog(arg); err != nil {
+		result, err := b.uploadRaidLog(arg)
+		if err != nil {
 			return nil, err
 		}
+		s := b.uploadStatus()
+		s.Result = result
+		return s, nil
 	case "queueRaidUpload":
 		var paths struct {
 			NightPath string `json:"nightPath"`
@@ -133,6 +140,25 @@ func (b *nativeBridge) uploadAction(method, arg string) (any, error) {
 		}
 	}
 	return b.uploadStatus(), nil
+}
+
+// scoreRemovedLog is "Score on this PC" beside an upload-only removal notice:
+// the normal score-then-queue path (Raids → Open path with the removed job's
+// combat log, which saves its night files and queues its eligible raid
+// nights) for that log, once. The Raids view's own checks still apply.
+func (b *nativeBridge) scoreRemovedLog() (any, error) {
+	m := b.services.uploads
+	if m == nil {
+		return nil, errors.New("Guild uploads are unavailable in this session.")
+	}
+	path, err := m.TakeRemovedLog()
+	if err != nil {
+		return nil, err
+	}
+	if path == "" {
+		return nil, errors.New("The removed job's combat log is no longer known. Put it in the Combat log box under Upload existing saved files and leave the night file empty.")
+	}
+	return b.raidAction("raidOpen", path)
 }
 
 // The scoring adapter calls this after successfully writing raid-kind night files.

@@ -79,6 +79,7 @@ func TestCompareOriginalFightWeighting(t *testing.T) {
 	c := config(t)
 	c.Scoring.Night.KillWeight = 2
 	c.Scoring.Night.WipeWeight = .5
+	c.Scoring.Night.ProgressRule = "off" // E3: pins the flat wipe weight
 	// Both selected roles have a negative delta, so this isolates fight weighting.
 	for i, v := range []int64{800, 600, 1000, 400} {
 		parts(&ns[i], v, 0)

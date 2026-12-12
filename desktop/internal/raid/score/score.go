@@ -42,6 +42,10 @@ type Night struct {
 	boss    map[string]bool // judged boss fight IDs
 	// tankSeen marks players who tanked (observed and alive) in a judged boss fight.
 	tankSeen []bool
+	// dropped lists the boss wipes left out of the night (scoring 1.8.0 E4).
+	dropped []model.DroppedPull
+	// farm marks the night's farm wipes (scoring 1.8.0 E3).
+	farm map[string]bool
 	// absorbEvidence adds compared_absorbs_excluded to external hps outputs.
 	// Off by default; see IncludeAbsorbEvidence.
 	absorbEvidence bool
@@ -93,7 +97,7 @@ func NewNight(runKind model.RunKind, fights []model.Fight, reports []model.PrepR
 		}
 	}
 	sort.Strings(ids)
-	n := &Night{c: c, kind: kind, runKind: runKind, matched: matched, ids: ids, index: map[string]int{}, out: make([]model.NightScore, len(ids)), sums: make([]nightTotals, len(ids)), roles: make([]map[string]*nightTotals, len(ids)), boss: map[string]bool{}, tankSeen: make([]bool, len(ids))}
+	n := &Night{c: c, kind: kind, runKind: runKind, matched: matched, ids: ids, index: map[string]int{}, out: make([]model.NightScore, len(ids)), sums: make([]nightTotals, len(ids)), roles: make([]map[string]*nightTotals, len(ids)), boss: map[string]bool{}, tankSeen: make([]bool, len(ids)), farm: FarmWipes(fights, c)}
 	for i, id := range ids {
 		n.index[id] = i
 		n.out[i].PlayerID = id
@@ -112,6 +116,10 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 		return
 	}
 	all := views(f, c)
+	if d, drop := unengagedWipe(f, all, c); drop && n.runKind == model.RunRaid {
+		n.dropped = append(n.dropped, d)
+		return
+	}
 	n.boss[f.ID] = f.Boss
 	for _, id := range n.ids {
 		v := all[id]
@@ -157,18 +165,48 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 			n.tankSeen[i] = true
 		}
 		out[i].Fights = append(out[i].Fights, fs)
-		sums[i].include(f, fs, coverage, c)
+		sums[i].include(f, fs, coverage, n.farm[f.ID], c)
 		roles := n.roles[i]
 		if roles[fs.Role] == nil {
 			roles[fs.Role] = &nightTotals{}
 		}
-		roles[fs.Role].include(f, fs, coverage, c)
+		roles[fs.Role].include(f, fs, coverage, n.farm[f.ID], c)
 		for _, p := range fs.Parts {
 			if p.Tenths.Present && p.Baseline != "" {
 				out[i].Baseline = p.Baseline
 			}
 		}
 	}
+}
+
+// unengagedWipe reports a boss wipe that fewer than
+// scoring.night.drop_wipe_observed_below of the players present engaged in
+// (an active own action inside the pull, not source presence), at any length. Such a pull leaves the
+// night entirely: no fight rows, no weight, no coverage. Kills and unknown
+// outcomes are never dropped; a threshold of 0 switches the rule off. Only a
+// raid night drops (Night.Fight checks the run label); dungeon runs keep
+// every pull.
+func unengagedWipe(f model.Fight, all map[string]*playerView, c cfg.Config) (model.DroppedPull, bool) {
+	if !f.Boss || f.Success != model.Some(0) || len(f.Players) == 0 {
+		return model.DroppedPull{}, false
+	}
+	observed := 0
+	for _, p := range f.Players {
+		if v := all[p.ID]; v != nil && v.engaged {
+			observed++
+		}
+	}
+	if integer(int64(observed)).Cmp(mul(decimal(c.Scoring.Night.DropWipeObservedBelow), integer(int64(len(f.Players))))) >= 0 {
+		return model.DroppedPull{}, false
+	}
+	return model.DroppedPull{FightID: f.ID, EncounterID: f.EncounterID, StartMs: f.StartMs, DurationMs: f.DurationMs, Observed: observed, Present: len(f.Players)}, true
+}
+
+// Dropped lists the boss wipes Fight left out of the night (scoring 1.8.0),
+// in run order. The page lists each one as not engaged, so none is silently
+// hidden; the night file does not record them.
+func (n *Night) Dropped() []model.DroppedPull {
+	return append([]model.DroppedPull(nil), n.dropped...)
 }
 
 // admittedKind is main's ranking label: the last admitted fight's kind, and

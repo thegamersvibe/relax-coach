@@ -26,7 +26,7 @@ func carrier(c *context) verdict {
 			continue
 		}
 		var last *cfg.CarrierHit
-		hits := cfg.CarrierHits(c.view.events[:c.end+1], m, players, c.view.f.Owners)
+		hits := cfg.CarrierHits(c.view.events[:c.end+1], m, players, c.view.f.Owners, c.view.f.Combatants)
 		for i := range hits {
 			e := c.view.events[hits[i].Index]
 			if hits[i].Victim == c.victim.ID && e.SpellID == killing.SpellID && e.TimeMs == killing.TimeMs && e.Src.ID == killing.Src.ID {

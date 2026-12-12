@@ -50,6 +50,9 @@ var (
 	errNightInvalid      = errors.New("night_invalid")
 	errScoreIdentity     = errors.New("night_identity")
 	errNoSources         = errors.New("no_sources")
+	// errSourcesUnverified is the site's deterministic refusal of the
+	// reported sourceResults (0043): settled failed, never retried.
+	errSourcesUnverified = errors.New("sources_unverified")
 	// errRouteMissing is a 405, or a 404 without the contract's
 	// {"error":"not_found"} body, from a score route: the site lacks it.
 	errRouteMissing = errors.New("score_route_missing")
@@ -513,11 +516,15 @@ func (c *client) scoreSources(ctx context.Context, j *ScoreJob) (scoreSource, er
 	if len(src.Sources) > scoreMaxSources {
 		return src, ErrSourceLimit
 	}
+	// One issued source per raw hash, as the merge reader requires
+	// (merge.go): each one is reported once in sourceResults.
+	seen := map[string]bool{}
 	for i := range src.Sources {
 		m := &src.Sources[i]
-		if m.Manifest.PartCount < 1 || len(m.Parts) < m.Manifest.PartCount {
+		if m.Manifest.PartCount < 1 || len(m.Parts) < m.Manifest.PartCount || seen[m.Manifest.RawHash] {
 			return src, ErrProtocol
 		}
+		seen[m.Manifest.RawHash] = true
 		m.Parts = m.Parts[:m.Manifest.PartCount]
 	}
 	return src, nil
@@ -927,7 +934,9 @@ func (c *client) scoreRequest(ctx context.Context, route string, body, out any, 
 			return errNoSources
 		case "source_limit":
 			return ErrSourceLimit
-		case "sources_unverified", "not_ready":
+		case "sources_unverified":
+			return errSourcesUnverified
+		case "not_ready":
 			return ErrRetry
 		}
 	case 413:

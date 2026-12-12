@@ -733,7 +733,7 @@
   },
   {
     "file": "desktop/internal/raid/death/rule_avoidable.go",
-    "old": "\treturn carrier(c)\n}",
+    "old": "\treturn held\n}",
     "new": "\treturn verdict{}\n}",
     "killed_by": "TestCarrierDeathOwnership",
     "rule": "E1b wired into avoidable rule"
@@ -779,5 +779,57 @@
     "new": "admitted(c, m, n < 0)",
     "killed_by": "TestAvoidableDeathNeedsAdmittedHit",
     "rule": "killing blow judged as the killing blow"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_lost_boss.go",
+    "old": " || threatReset(c, turn) {",
+    "new": " {",
+    "killed_by": "TestLostBossThreatReset",
+    "rule": "false blame: a turn right after a threat reset is not the tank's lost boss"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_lost_boss.go",
+    "old": "at-e.TimeMs <= *c.threatResetMs",
+    "new": "at-e.TimeMs < *c.threatResetMs",
+    "killed_by": "TestLostBossThreatReset",
+    "rule": "threat_reset_ms inclusive (aggro parity)"
+  },
+  {
+    "file": "desktop/internal/raid/death/death.go",
+    "old": "threatReset: encounter.ThreatResetSpellIDs,",
+    "new": "threatReset: nil,",
+    "killed_by": "TestLostBossThreatReset",
+    "rule": "the death engine reads the encounter's threat reset ids"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_avoidable.go",
+    "old": "if held.owner == model.OwnerPlayer {",
+    "new": "if false {",
+    "killed_by": "TestCarrierKillingBlowBeatsVictimMajority"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_lost_boss.go",
+    "old": "turn := lethalTurn(c, killing.Src.ID)",
+    "new": "turn := killingRun(c, killing.Src.ID)",
+    "killed_by": "TestLostBossThreatResetAtLethalTurn"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_lost_boss.go",
+    "old": "} else if c.view.f.Roles[e.Dst.ID] == \"tank\" {",
+    "new": "} else {",
+    "killed_by": "TestLostBossThreatResetAtLethalTurn"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_lost_boss.go",
+    "old": "\treturn first\n}",
+    "new": "\treturn turn\n}",
+    "killed_by": "TestLostBossThreatResetAtLethalTurn"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_lost_boss.go",
+    "old": "for i := killingHit(c); i > first; i-- {",
+    "new": "for i := c.end; i > first; i-- {",
+    "killed_by": "TestLostBossTurnCannotFollowKillingHit",
+    "rule": "the lethal turn is bounded at the killing hit"
   }
 ]

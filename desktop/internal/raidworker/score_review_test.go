@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -171,7 +172,8 @@ func TestScoreSourceCapIsTheSites(t *testing.T) {
 	full, thin := syntheticLog(t, true, false), syntheticLog(t, false, false)
 	raws := [][]byte{full}
 	for i := 0; i < 10; i++ {
-		raws = append(raws, thin)
+		// Ten distinct logs: the site issues one source per raw hash.
+		raws = append(raws, bytes.ReplaceAll(thin, []byte("Player-999-FA001ABC"), []byte(fmt.Sprintf("Player-999-FA%03dABC", 100+i))))
 	}
 	f, z := shadowSite(t, 1, raws...)
 	if _, e := Run(context.Background(), scoreConfig(t, f, ScoreShadow), io.Discard); e != nil {

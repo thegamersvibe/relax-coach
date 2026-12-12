@@ -20,7 +20,7 @@ func officerAvoidableCounts(f model.Fight, v *playerView, m cfg.Mechanic, c cfg.
 	afterCall := func(e model.Event) bool { return call.Present && e.TimeMs > call.V }
 	if m.Avoidable {
 		var damage int64
-		for i := range cfg.AvoidableHits(f.Events, m) {
+		for i := range cfg.AvoidableHits(f.Events, m, f.Combatants) {
 			e := f.Events[i]
 			if e.Dst.ID == v.actor.ID && !afterCall(e) {
 				damage += effective(e.Amount, e.Overkill)
@@ -36,7 +36,7 @@ func officerAvoidableCounts(f model.Fight, v *playerView, m cfg.Mechanic, c cfg.
 			players[p.ID] = true
 		}
 		var hits int64
-		for _, h := range cfg.CarrierHits(f.Events, m, players, f.Owners) {
+		for _, h := range cfg.CarrierHits(f.Events, m, players, f.Owners, f.Combatants) {
 			if h.Charged && h.Carrier == v.actor.ID && !afterCall(f.Events[h.Index]) {
 				hits++
 			}
