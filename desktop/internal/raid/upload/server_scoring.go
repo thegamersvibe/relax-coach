@@ -83,8 +83,13 @@ func (m *Manager) applyMeLocked(seq uint64, identity Identity, err error) bool {
 
 // refreshLocked lets the next worker pass ask /me even with nothing queued:
 // for Wake when no /me was asked within MeRefreshInterval, for Retry when
-// Retry did not ask within it.
+// Retry did not ask within it. Only a build with the switch on asks: the
+// default build never reads the site's switch, so it keeps 1.9.7's Wake and
+// Retry (no extra /me).
 func (m *Manager) refreshLocked(retry bool) bool {
+	if !m.serverScoring {
+		return false
+	}
 	now := m.now()
 	last := m.lastMe
 	if retry {

@@ -494,6 +494,11 @@ func (m *Manager) loop() {
 			m.mu.Unlock()
 			continue
 		}
+		// A pass that runs only for a Wake or Retry /me refresh (nothing due,
+		// the role known, no held upload-only job) learns the answer and
+		// leaves the status line and the timers as they were: a pending job
+		// keeps its waiting line.
+		refreshOnly := m.nextJobLocked() == nil && m.status.Role != "" && !m.heldUploadOnlyLocked()
 		ctx, cancel := context.WithCancel(m.ctx)
 		m.active = cancel
 		m.status.Busy = true
@@ -647,6 +652,16 @@ func (m *Manager) loop() {
 			m.status.Role = identity.Role
 			m.status.IsOfficer = identity.IsOfficer
 		}
+		// The answer may have changed the queue's state since the pass began:
+		// an off answer with an upload-only job queued is handled below, as
+		// is a job held by an unknown answer.
+		if refreshOnly && job == nil && !m.heldUploadOnlyLocked() {
+			if m.nextJobLocked() != nil || len(m.state.Abandon) > 0 {
+				m.wakeLocked()
+			}
+			m.mu.Unlock()
+			continue
+		}
 		// An upload-only pass that did not finish is judged by the newest
 		// /me, which may have stopped it: not on holds the job (off removes
 		// it below), and a demotion refuses it. Neither counts as a failure.
@@ -726,6 +741,11 @@ func (m *Manager) loop() {
 						m.status.Message += " Night file: " + nightErr.Error()
 					}
 				}
+			} else if m.site == siteUnknown && m.heldUploadOnlyLocked() {
+				// Nothing was sent because the upload-only job is held (it is
+				// skipped until the site answers on): say so on every such
+				// pass, after a restart or the held backoff too.
+				m.status.Message = UploadOnlySiteHeld
 			} else {
 				m.status.Message = "Linked to relaxbro.app. Finished logs upload when a written night file is available."
 			}
