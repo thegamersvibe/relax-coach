@@ -49,6 +49,9 @@ type Night struct {
 	// absorbEvidence adds compared_absorbs_excluded to external hps outputs.
 	// Off by default; see IncludeAbsorbEvidence.
 	absorbEvidence bool
+	// warcraftLogs applies snapshot cells attributed to warcraftlogs.
+	// Off by default; see IncludeWarcraftLogsBaseline.
+	warcraftLogs bool
 }
 
 // IncludeAbsorbEvidence turns on the external-HPS evidence count
@@ -57,6 +60,13 @@ type Night struct {
 // write no such key, so night files keep main's bytes. Producers pass
 // AbsorbsReaderReady. Call it before Fight.
 func (n *Night) IncludeAbsorbEvidence(on bool) { n.absorbEvidence = on }
+
+// IncludeWarcraftLogsBaseline lets output compare against snapshot cells whose
+// boss is attributed to warcraftlogs, written as external:warcraft-logs:<date>.
+// Off by default: a Night that never calls it, and Score, leave those cells
+// unused (role method), so night files keep main's bytes. Producers pass
+// WarcraftLogsReaderReady. Call it before Fight.
+func (n *Night) IncludeWarcraftLogsBaseline(on bool) { n.warcraftLogs = on }
 
 // NewNight starts a run's scores. runKind is the run's label from
 // segmentation (fights.Run.Kind): only a raid run limits night scores to
@@ -127,7 +137,7 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 		}
 		specBaselineApplied := false
 		if !f.Partial && d.Present && d.V > 0 && v.observed {
-			parts := []partResult{output(f, v, all, deaths, c, n.absorbEvidence), activity(v, all, c), mechanics(f, v, deaths, c), utility(f, v, c), preparation(f, id, v.role, matched[v.actor.Name], c)}
+			parts := []partResult{output(f, v, all, deaths, c, n.absorbEvidence, n.warcraftLogs), activity(v, all, c), mechanics(f, v, deaths, c), utility(f, v, c), preparation(f, id, v.role, matched[v.actor.Name], c)}
 			for i := range parts {
 				if slices.Contains(c.Scoring.CoreParts[v.role], parts[i].Name) {
 					parts[i].NotBuilt = false
@@ -171,7 +181,7 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 
 // unengagedWipe reports a boss wipe that fewer than
 // scoring.night.drop_wipe_observed_below of the players present engaged in
-// (an own action inside the pull), at any length. Such a pull leaves the
+// (an active own action inside the pull, not source presence), at any length. Such a pull leaves the
 // night entirely: no fight rows, no weight, no coverage. Kills and unknown
 // outcomes are never dropped; a threshold of 0 switches the rule off. Only a
 // raid night drops (Night.Fight checks the run label); dungeon runs keep
@@ -182,7 +192,7 @@ func unengagedWipe(f model.Fight, all map[string]*playerView, c cfg.Config) (mod
 	}
 	observed := 0
 	for _, p := range f.Players {
-		if v := all[p.ID]; v != nil && v.observed {
+		if v := all[p.ID]; v != nil && v.engaged {
 			observed++
 		}
 	}
