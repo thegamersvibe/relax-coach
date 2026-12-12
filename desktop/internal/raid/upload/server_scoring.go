@@ -25,6 +25,9 @@ const (
 	// UploadOnlyOfficersOnly refuses an upload-only job the site no longer
 	// lets this device send: only officers upload a log for the server to score.
 	UploadOnlyOfficersOnly = "Only officers can upload raid logs for the server to process. The upload-only job was removed; process the log on this PC. The local combat log is kept."
+	// UploadOnlyScoredQueued refuses an upload-only request for a log whose
+	// scored upload (night files and the same raw log) is already queued.
+	UploadOnlyScoredQueued = "This combat log is already queued with the night files scored on this PC; it uploads with them. Nothing was changed."
 )
 
 // serverScoringKey carries the manager's switch to the client: an upload-only
