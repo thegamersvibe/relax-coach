@@ -90,7 +90,7 @@ func TestRaidOneMeasureWeightRanges(t *testing.T) {
 
 func TestRaidOneCountPenaltyRanges(t *testing.T) {
 	t.Parallel()
-	for _, id := range []string{"owned_death", "boss_swing_taken", "better_item_in_bags"} {
+	for _, id := range []string{"owned_death", "aggro_episode", "avoidable_per_maxhp", "carrier_splash_hit", "better_item_in_bags"} {
 		for _, value := range []float64{-.01, 0, 100, 100.01} {
 			path := "count_penalties." + id
 			t.Run(path+"/"+nameValue(value), func(t *testing.T) {

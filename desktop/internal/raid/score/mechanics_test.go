@@ -23,7 +23,7 @@ func TestMechanicsOwnership(t *testing.T) {
 	}
 	ns := score.Score([]model.Fight{f}, ds, nil, config(t))
 	p := part(t, playerScore(t, ns, a), "mechanics")
-	if p.Coverage != 70 || p.Evidence.Counts["points_tenths.deaths"] != 400 || p.Evidence.Counts["points_tenths.boss_swings"] != 960 || p.Evidence.Counts["owned_deaths"] != 2 || p.Tenths != model.Some(560) || p.Evidence.Counts["measured.avoidable"] != 0 {
+	if p.Coverage != 70 || p.Evidence.Counts["points_tenths.deaths"] != 400 || p.Evidence.Counts["points_tenths.boss_swings"] != 850 || p.Evidence.Counts["aggro_episodes"] != 1 || p.Evidence.Counts["owned_deaths"] != 2 || p.Tenths != model.Some(529) || p.Evidence.Counts["measured.avoidable"] != 0 {
 		t.Fatalf("mechanics %+v", p)
 	}
 	tank := part(t, playerScore(t, ns, b), "mechanics")

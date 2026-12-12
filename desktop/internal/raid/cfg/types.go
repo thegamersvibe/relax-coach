@@ -237,6 +237,11 @@ type EncounterRule struct {
 	BossUnits  []CreatureSelector `json:"boss_units"`
 	TargetRule *TargetRule        `json:"target_rule,omitempty"`
 	Mechanics  []Mechanic         `json:"mechanics"`
+	// ThreatResetSpellIDs drop the boss's threat: a boss swing on a non-tank
+	// within ThreatResetMs after one of them is not an aggro episode. Both are
+	// set together or both absent.
+	ThreatResetSpellIDs []int64 `json:"threat_reset_spell_ids,omitempty"`
+	ThreatResetMs       *int64  `json:"threat_reset_ms,omitempty"`
 }
 type CreatureSelector struct {
 	ID     int64  `json:"id"`
@@ -255,7 +260,24 @@ type Mechanic struct {
 	AffectedPlayers string      `json:"affected_players"`
 	ValidResponse   string      `json:"valid_response"`
 	EvidenceSource  SpellSource `json:"evidence_source"` // real Forever log evidence, not a datamine
+	// Charge "carrier": a hit from CarrierSpellIDs on a player who does not
+	// hold CarrierAura is charged to the one player holding it (the hit's
+	// source when that is a holder). The carrier's own hit is free. Hits within
+	// GraceMs of the application are free; LingerMs keeps a holder for that long
+	// after the aura's removal (an explosion logged just after the mark fades);
+	// MaxChargePerApplication caps the charges of one application (null: none).
+	// A carrier mechanic is never Avoidable per spell id.
+	Charge                  string  `json:"charge,omitempty"`
+	CarrierAura             int64   `json:"carrier_aura,omitempty"`
+	CarrierSpellIDs         []int64 `json:"carrier_spell_ids,omitempty"`
+	GraceMs                 *int64  `json:"grace_ms,omitempty"`
+	LingerMs                *int64  `json:"linger_ms,omitempty"`
+	MaxChargePerApplication *int64  `json:"max_charge_per_application,omitempty"`
 }
+
+// ChargeCarrier is Mechanic.Charge for a carrier mechanic.
+const ChargeCarrier = "carrier"
+
 type Consumables struct {
 	Metadata
 	Categories []string `json:"categories"`
