@@ -59,6 +59,9 @@ const rc = Object.freeze({
 // Guild-upload replies carry their own sequence; a slow read cannot undo an opt-out.
 let uploadSnapshot = null, uploadSaving = false, uploadActionBusy = false, uploadReading = false, uploadNoticeAsked = false;
 const olderUpload = s => uploadSnapshot && typeof s.Seq === 'number' && s.Seq < uploadSnapshot.Seq;
+// Upload log (server scoring) is offered to a linked site officer only in a
+// build where the site scores uploads.
+const uploadOnlyFor = s => s.ServerScoring === true && s.IsOfficer === true && (s.Role === 'officer' || s.Role === 'admin');
 function displayUpload(s) {
   if (!s || typeof s.Enabled !== 'boolean') return;
   if (olderUpload(s)) return;
@@ -70,7 +73,7 @@ function displayUpload(s) {
   $('raid-upload-queue').disabled = uploadActionBusy || !s.Linked || !s.Enabled;
   // Upload log (server scoring) is the officer default only in a build where
   // the site scores uploads; otherwise the queue action stays as it was.
-  const uploadOnly = s.ServerScoring === true && s.IsOfficer === true && (s.Role === 'officer' || s.Role === 'admin');
+  const uploadOnly = uploadOnlyFor(s);
   $('raid-upload-log').hidden = !uploadOnly;
   $('raid-upload-log-note').hidden = !uploadOnly;
   $('raid-upload-log').disabled = uploadActionBusy || !s.Linked || !s.Enabled;
@@ -129,7 +132,11 @@ $('raid-upload-retry').addEventListener('click',()=>{
  uploadAction(async()=>{
   const s=await rc.retryRaidUpload();
   // Only a reply at least as new as the shown status may say the queue is empty.
-  if (s && s.Pending===0 && !olderUpload(s)) uploadResult('Nothing is queued to retry. A combat log is queued only after it is scored on the Raids tab.');
+  // Upload log queues a log that was never scored here, so with it offered
+  // the line names both ways a log gets queued (#172).
+  if (s && s.Pending===0 && !olderUpload(s)) uploadResult(uploadOnlyFor(s)
+   ? 'Nothing is queued to retry. A combat log is queued after it is scored on the Raids tab or sent with Upload log.'
+   : 'Nothing is queued to retry. A combat log is queued only after it is scored on the Raids tab.');
   return s;
  });
 });
