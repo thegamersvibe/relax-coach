@@ -2003,7 +2003,7 @@
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
     "old": "\t\t\t\tadmitted[i] = true\n",
-    "new": "",
+    "new": "\t\t\t\t_ = i\n",
     "killed_by": "TestAvoidableFractionOfMaxHealth",
     "rule": "E1a admitted hits are charged (environmental exclusion is now in cfg.AvoidableHits)"
   },
@@ -2087,7 +2087,7 @@
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
     "old": "if admitted[i] && e.Dst.ID == v.actor.ID {",
-    "new": "if e.SpellID == spells[0].Spell.ID && e.Dst.ID == v.actor.ID {",
+    "new": "if (i >= 0 && e.SpellID == spells[0].Spell.ID) && e.Dst.ID == v.actor.ID {",
     "killed_by": "TestAvoidableHitAdmission",
     "rule": "admitted hits only"
   }

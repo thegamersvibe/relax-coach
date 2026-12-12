@@ -50,6 +50,7 @@ func TestAvoidableFractionOfMaxHealth(t *testing.T) {
 		mt.At(105000).Dst(a).Spell(900, "Synthetic hit").Damage(50000, 0).Build(),              // no source: environmental
 		mt.At(106000).Src(boss).Dst(a).Spell(901, "Other").Damage(50000, 0).Build(),
 		mt.At(107000).Src(boss).Dst(b).Spell(900, "Synthetic hit").Damage(100000, 75000).Build(), // b: 25000 of 50000
+		maxHealth(a, 107500, 60000), // a lower later reading: the fight maximum is kept
 	)
 	c := withRule(config(t), perSpell(900))
 	p := avoidableCounts(t, f, c, a)
@@ -219,6 +220,12 @@ func TestAggroEpisodes(t *testing.T) {
 	f.Events = append(f.Events, model.Event{TimeMs: 145000, Kind: model.Resurrect, Src: a, Dst: tank})
 	if got := avoidableCounts(t, f, c, a); got.Evidence.Counts["aggro_episodes"] != 4 {
 		t.Fatalf("resurrected %+v", got)
+	}
+	// A healer is not a tank: with no tank alive, nothing is aggro.
+	healOnly := fixture("dps", "healer")
+	healOnly.Events = append(healOnly.Events, swing(101000))
+	if got := avoidableCounts(t, healOnly, config(t), healOnly.Players[0]); got.Evidence.Counts["aggro_episodes"] != 0 {
+		t.Fatalf("healer is not a tank %+v", got)
 	}
 	// No tank in the fight: nothing is aggro.
 	solo := fixture("dps")
