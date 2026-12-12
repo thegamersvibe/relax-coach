@@ -2207,7 +2207,7 @@
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
     "old": "if call.Present && e.TimeMs > call.V || tankLost(e.TimeMs) ||",
-    "new": "if tankLost(e.TimeMs) ||",
+    "new": "if call.Present && false || tankLost(e.TimeMs) ||",
     "killed_by": "TestAggroNotChargedAfterWipeCall",
     "rule": "aggro: nothing charged after the wipe call"
   },
@@ -2221,7 +2221,7 @@
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
     "old": "|| tankLost(e.TimeMs) ||",
-    "new": "||",
+    "new": "|| tankLost(e.TimeMs) && false ||",
     "killed_by": "TestAggroNotChargedWhenTankLostBoss",
     "rule": "aggro: no charge in a tank-lost-boss death"
   },
@@ -2249,7 +2249,7 @@
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
     "old": "|| grace.Present && e.TimeMs-grace.V <= c.Scoring.Death.AggroTankDeathGraceMs {",
-    "new": "{",
+    "new": "|| grace.Present && false {",
     "killed_by": "TestAggroTankDeathGrace",
     "rule": "aggro: no charge within the tank-death grace"
   },
