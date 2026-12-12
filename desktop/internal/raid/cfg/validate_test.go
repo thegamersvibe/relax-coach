@@ -15,6 +15,8 @@ func TestValidateScoring(t *testing.T) {
 		{"negative_weight", func(d map[string]any) { d["weights"].(map[string]any)["healer"].(map[string]any)["output"] = -1 }},
 		{"zero_kill", func(d map[string]any) { d["night"].(map[string]any)["kill_weight"] = 0 }},
 		{"wipe_not_lower", func(d map[string]any) { d["night"].(map[string]any)["wipe_weight"] = 1 }},
+		{"drop_wipe_above_one", func(d map[string]any) { d["night"].(map[string]any)["drop_wipe_observed_below"] = 1.5 }},
+		{"drop_wipe_negative", func(d map[string]any) { d["night"].(map[string]any)["drop_wipe_observed_below"] = -0.1 }},
 		{"trash_above_cap", func(d map[string]any) { d["night"].(map[string]any)["trash_share"] = .1 }},
 		{"boss_share", func(d map[string]any) { d["night"].(map[string]any)["min_boss_share"] = 1 }},
 		{"coverage", func(d map[string]any) { d["confidence"].(map[string]any)["min_coverage"] = 1.1 }},
@@ -52,12 +54,13 @@ func TestValidateScoring(t *testing.T) {
 	dir := copyValidationData(t)
 	change(t, dir, "scoring.json", func(d map[string]any) {
 		d["night"].(map[string]any)["trash_share"] = 0
+		d["night"].(map[string]any)["drop_wipe_observed_below"] = 0
 		d["fights"].(map[string]any)["healer_strictly_greater"] = false
 		d["gcd_ms"] = 1250
 		d["rounding_step"] = .5
 	})
 	c := load(t, dir)
-	if c.Scoring.Night.TrashShare != 0 || c.Scoring.Fights.HealerStrictlyGreater || *c.Scoring.GCDMs != 1250 {
+	if c.Scoring.Night.TrashShare != 0 || c.Scoring.Night.DropWipeObservedBelow != 0 || c.Scoring.Fights.HealerStrictlyGreater || *c.Scoring.GCDMs != 1250 {
 		t.Fatal("explicit values lost")
 	}
 }

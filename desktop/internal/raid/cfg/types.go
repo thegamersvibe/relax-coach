@@ -76,6 +76,9 @@ type NightWeights struct {
 	MinBossShare  float64 `json:"min_boss_share"`
 	KillWeight    float64 `json:"kill_weight"`
 	WipeWeight    float64 `json:"wipe_weight"`
+	// DropWipeObservedBelow drops a boss wipe from the night when fewer than
+	// this share of the players present engaged in it; 0 switches it off.
+	DropWipeObservedBelow float64 `json:"drop_wipe_observed_below"`
 }
 type Confidence struct {
 	MinCoverage            float64 `json:"min_coverage"`
