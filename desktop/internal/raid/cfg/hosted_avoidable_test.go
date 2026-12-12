@@ -51,7 +51,7 @@ func TestHostedAvoidableReader(t *testing.T) {
 	for _, section := range []string{
 		`{"enabled":true,"abilities":[],"progressBosses":[]}`,
 		`{"enabled":false,"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":false}],"progressBosses":[478,3337,3338,3345]}`,
-		`{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":true,"weight":0.5},{"encounterId":3337,"spellId":1250396,"enabled":true,"weight":1e0},{"encounterId":3345,"spellId":1298630,"enabled":false,"weight":0}],"progressBosses":[]}`,
+		`{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":true,"weight":0.5},{"encounterId":3337,"spellId":1250494,"enabled":true,"weight":1e0},{"encounterId":3345,"spellId":1298630,"enabled":false,"weight":0}],"progressBosses":[]}`,
 	} {
 		if _, err := cfg.ReadHostedRules(avoidableDocument(t, section)); err != nil {
 			t.Fatalf("valid extension refused: %v", err)

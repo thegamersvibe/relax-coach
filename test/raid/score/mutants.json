@@ -2115,7 +2115,7 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "officerAvoidableCounts(f, v, m, counts)",
+    "old": "officerAvoidableCounts(f, v, m, c, counts)",
     "new": "_ = counts",
     "killed_by": "TestOfficerAvoidableWeightAndOff",
     "rule": "override explanations preserve actual hit evidence"
@@ -2252,5 +2252,19 @@
     "new": "afterCall := func(e model.Event) bool { return call.Present }",
     "killed_by": "TestFalseBlameAfterWipeNotCharged",
     "rule": "hits before the wipe call stay charged"
+  },
+  {
+    "file": "desktop/internal/raid/score/officer_avoidable.go",
+    "old": "if e.Dst.ID == v.actor.ID && !afterCall(e) {",
+    "new": "if e.Dst.ID == v.actor.ID {",
+    "killed_by": "TestOfficerAvoidableAfterWipeCall",
+    "rule": "officer excluded damage stops at the wipe call"
+  },
+  {
+    "file": "desktop/internal/raid/score/officer_avoidable.go",
+    "old": "if h.Charged && h.Carrier == v.actor.ID && !afterCall(f.Events[h.Index]) {",
+    "new": "if h.Charged && h.Carrier == v.actor.ID {",
+    "killed_by": "TestOfficerAvoidableAfterWipeCall",
+    "rule": "officer carrier hits stop at the wipe call"
   }
 ]

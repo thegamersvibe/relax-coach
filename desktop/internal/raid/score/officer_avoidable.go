@@ -12,13 +12,17 @@ import (
 
 // Keep raw, admitted facts even when officers exclude their scoring charge.
 // No keys are emitted for the neutral policy or for a player with no such hit.
-func officerAvoidableCounts(f model.Fight, v *playerView, m cfg.Mechanic, counts map[string]int64) {
+// Hits after the wipe call are never charged (cfg.WipeCall), so they are not
+// counted as excluded or weighted either.
+func officerAvoidableCounts(f model.Fight, v *playerView, m cfg.Mechanic, c cfg.Config, counts map[string]int64) {
 	suffix := strconv.FormatInt(m.Spell.ID, 10)
+	call := cfg.WipeCall(f, c.Scoring.Death)
+	afterCall := func(e model.Event) bool { return call.Present && e.TimeMs > call.V }
 	if m.Avoidable {
 		var damage int64
 		for i := range cfg.AvoidableHits(f.Events, m) {
 			e := f.Events[i]
-			if e.Dst.ID == v.actor.ID {
+			if e.Dst.ID == v.actor.ID && !afterCall(e) {
 				damage += effective(e.Amount, e.Overkill)
 			}
 		}
@@ -33,7 +37,7 @@ func officerAvoidableCounts(f model.Fight, v *playerView, m cfg.Mechanic, counts
 		}
 		var hits int64
 		for _, h := range cfg.CarrierHits(f.Events, m, players, f.Owners) {
-			if h.Charged && h.Carrier == v.actor.ID {
+			if h.Charged && h.Carrier == v.actor.ID && !afterCall(f.Events[h.Index]) {
 				hits++
 			}
 		}

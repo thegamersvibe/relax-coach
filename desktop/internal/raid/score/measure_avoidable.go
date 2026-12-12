@@ -30,7 +30,7 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 		}
 		weight, note := c.AvoidableAdjustment(f.EncounterID, m.Spell.ID)
 		if note != "" {
-			officerAvoidableCounts(f, v, m, counts)
+			officerAvoidableCounts(f, v, m, c, counts)
 		}
 		if weight == 0 {
 			continue
