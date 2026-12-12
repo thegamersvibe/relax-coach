@@ -28,7 +28,7 @@ func (f *siteTransport) Me(context.Context) (Identity, error) {
 func (f *siteTransport) set(on bool, err error) {
 	f.siteMu.Lock()
 	defer f.siteMu.Unlock()
-	f.identity = Identity{Role: "officer", IsOfficer: true, ServerScoring: on}
+	f.identity = Identity{Role: "officer", IsOfficer: true, ServerScoring: on, ServerScoringOff: !on} // an explicit answer
 	f.meErr = err
 }
 
