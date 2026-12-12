@@ -49,10 +49,10 @@ func evidenceCheck(ns []model.NightScore, c cfg.Config) error {
 				raw := map[string]float64{}
 				value := func(k string) float64 { return float64(x[k]) }
 				if x["measured.boss_damage"] == 1 {
-					raw["boss_damage"] = ratio(value("boss_damage") / value("alive_ms") / (value("baseline_damage_num") / value("baseline_damage_den")))
+					raw["boss_damage"] = ratio(value("boss_damage") / value("fight_ms") / (value("baseline_damage_num") / value("baseline_damage_den")))
 				}
 				if x["measured.active_time"] == 1 {
-					raw["active_time"] = ratio(value("active_ms") / value("alive_ms") / (value("baseline_active_num") / value("baseline_active_den")))
+					raw["active_time"] = ratio(value("active_ms") / value("fight_ms") / (value("baseline_active_num") / value("baseline_active_den")))
 				}
 				if x["measured.healer_team"] == 1 {
 					raw["healer_team"] = c.Scoring.CountStartScore

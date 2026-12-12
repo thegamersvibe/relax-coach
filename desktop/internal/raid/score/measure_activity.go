@@ -62,12 +62,14 @@ func activeTime(v *playerView, events []model.Event, c cfg.Config) (int64, bool)
 	return total, true
 }
 func activity(v *playerView, all map[string]*playerView, c cfg.Config) partResult {
-	counts := map[string]int64{"active_ms": v.activeMs, "alive_ms": v.aliveMs}
+	counts := map[string]int64{"active_ms": v.activeMs, "alive_ms": v.aliveMs, "fight_ms": v.fightMs}
 	value, n, base := roleRatio(v, all, func(p *playerView) *big.Rat {
-		if !p.activityKnown {
+		if !p.activityKnown || p.fightMs <= 0 {
 			return nil
 		}
-		return div(integer(p.activeMs), integer(p.aliveMs))
+		// Whole pull (scoring 1.8.0): active time (clipped to time alive)
+		// per millisecond of the fight, so time dead counts as idle.
+		return div(integer(p.activeMs), integer(p.fightMs))
 	}, c)
 	counts["baseline_players"] = int64(n)
 	if base != nil {
