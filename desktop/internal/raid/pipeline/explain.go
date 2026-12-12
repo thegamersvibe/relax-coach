@@ -725,7 +725,9 @@ func wipesLine(in ExplainInput) string {
 	n := in.Config.Scoring.Night
 	kind := func(model.Fight) string { return "" }
 	note := ""
-	if n.ProgressRule == "tonight" {
+	// Progress and farm wipes are a raid's (E3, #186); a dungeon's wipes
+	// weigh the flat wipe_weight, as its score.
+	if score.ProgressWeights(in.RunKind, in.Config) {
 		kind = func(f model.Fight) string {
 			if farm[f.ID] {
 				return "farm"

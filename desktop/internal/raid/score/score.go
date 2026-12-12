@@ -165,12 +165,12 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 			n.tankSeen[i] = true
 		}
 		out[i].Fights = append(out[i].Fights, fs)
-		sums[i].include(f, fs, coverage, n.farm[f.ID], c)
+		sums[i].include(f, fs, coverage, n.farm[f.ID], n.runKind, c)
 		roles := n.roles[i]
 		if roles[fs.Role] == nil {
 			roles[fs.Role] = &nightTotals{}
 		}
-		roles[fs.Role].include(f, fs, coverage, n.farm[f.ID], c)
+		roles[fs.Role].include(f, fs, coverage, n.farm[f.ID], n.runKind, c)
 		for _, p := range fs.Parts {
 			if p.Tenths.Present && p.Baseline != "" {
 				out[i].Baseline = p.Baseline

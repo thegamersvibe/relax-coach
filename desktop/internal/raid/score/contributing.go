@@ -13,8 +13,9 @@ import (
 // (night.go include and result): a fight that measured parts but not its
 // role's core part is left out unless no fight of the role measured that
 // part, and a fight with no score adds nothing. capped reports whether the
-// farm-wipe cap scaled the farm wipes down. c is read as given (the config
-// the night was scored with). Display only: it never scores.
+// farm-wipe cap scaled the farm wipes down. runKind and c are read as given
+// (the run kind and config the night was scored with). Display only: it
+// never scores.
 func NightContributing(runKind model.RunKind, fights []model.Fight, night model.NightScore, role string, c cfg.Config) (weights map[string]*big.Rat, capped bool) {
 	if role == "" {
 		return nil, false
@@ -27,7 +28,7 @@ func NightContributing(runKind model.RunKind, fights []model.Fight, night model.
 	var t nightTotals
 	for _, fs := range night.Fights {
 		if fs.Role == role {
-			t.include(byID[fs.FightID], fs, integer(0), farm[fs.FightID], c)
+			t.include(byID[fs.FightID], fs, integer(0), farm[fs.FightID], runKind, c)
 		}
 	}
 	coreless := t.rankReason(role, c) != ""
@@ -41,7 +42,7 @@ func NightContributing(runKind model.RunKind, fights []model.Fight, night model.
 			continue
 		}
 		f := byID[fs.FightID]
-		w := fightWeight(f, fs, farm[f.ID], c)
+		w := fightWeight(f, fs, farm[f.ID], runKind, c)
 		if farm[f.ID] {
 			w = mul(w, scale)
 			capped = capped || scale.Cmp(integer(1)) < 0
