@@ -102,3 +102,53 @@ test('removed upload-only job: with a Raids view each place shows it once',async
  assert.equal(showing($('raids-view'),removed),1,'Raids page shows it once');
  assert.equal(showing($('settings-view'),removed),1,'Settings shows it once');
 });
+
+// #163 (d): the always-visible Settings text agrees with the mode. Text inside
+// a hidden element is not shown, so it is not read.
+const visible=el=>{let t='';for(const n of el.childNodes){if(n.nodeType===3)t+=n.textContent;else if(n.nodeType===1&&!n.hidden&&n.tagName!=='SCRIPT')t+=visible(n);}return t.replace(/\s+/g,' ');};
+const uploadCard=$=>visible($('raid-upload-enabled').closest('.card'));
+const nightRequired=/Uploads wait until the file has been quiet for five minutes and a night file exists/;
+const rawRule=/(?:^|\. )Raw logs upload only when a raid night file exists for that log\./;
+
+test('Settings wording, server scoring off: a night file is required and nothing says only the log is sent',async t=>{
+ for (const s of [officer(false),officer(false,{IsOfficer:false,Role:'member'})]) {
+  const {$}=await setup(t,{guildUploadStatus:()=>s,guildUploadNotice:()=>''});
+  const text=uploadCard($);
+  assert.match(text,nightRequired);
+  assert.match(text,rawRule);
+  assert.doesNotMatch(text,/only the combat log|without one|Upload log/);
+ }
+});
+
+test('Settings wording, server scoring live: the officer text agrees with the Upload log note',async t=>{
+ const {$}=await setup(t,{guildUploadStatus:()=>officer(true),guildUploadNotice:()=>''});
+ const text=uploadCard($);
+ assert.match(text,/sends only the combat log/,'the Upload log note is shown');
+ assert.doesNotMatch(text,nightRequired,'no unconditional night-file requirement above the note');
+ assert.doesNotMatch(text,rawRule,'no unconditional raw-log rule above the note');
+ assert.match(text,/Process on this PC also waits for the night file/);
+ assert.doesNotMatch(text,/the site finds and scores/,'the note promises no score');
+});
+
+test('Settings wording, server scoring live: a member keeps today\'s text',async t=>{
+ const {$}=await setup(t,{guildUploadStatus:()=>officer(true,{IsOfficer:false,Role:'member'}),guildUploadNotice:()=>''});
+ const text=uploadCard($);
+ assert.match(text,nightRequired);
+ assert.match(text,rawRule);
+ assert.doesNotMatch(text,/only the combat log/);
+});
+
+// Go writes the answer of a partial upload-only success (one night left out).
+const partialStatus=()=>JSON.parse(readFileSync(process.env.NATIVE_HTML_OUT+'.upload-only-partial.json','utf8'));
+
+test('partial success: the omitted night stays on the result line across polls',async t=>{
+ const answer=partialStatus();
+ assert.match(answer.Result||'',/logged by a different character/,'Go answer carries the omission');
+ let state=officer(true);
+ const {$,timers}=await setup(t,{guildUploadStatus:()=>state,guildUploadNotice:()=>'',uploadRaidLog:()=>{state={...answer,Seq:5};return state}});
+ $('raw-upload-path').value=log;
+ $('raid-upload-log').click();await settle();
+ timers.forEach(fn=>fn());await settle();
+ assert.equal(result($),answer.Result);
+ assert.equal($('raid-upload-log').disabled,false,'action is released');
+});
