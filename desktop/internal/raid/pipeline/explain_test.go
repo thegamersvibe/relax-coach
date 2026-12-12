@@ -166,17 +166,99 @@ func TestRaidSummaryLines(t *testing.T) {
 	}
 	avoid := map[string]AvoidHits{"Boiling Water": {Hits: 7, Damage: 21000}, "Rotting Spit": {Hits: 9, Damage: 4000}}
 	deaths := []DeathView{{Cause: "avoidable", KilledBy: "Boiling Water"}, {Cause: "avoidable", KilledBy: "Boiling Water"}, {Cause: "unavoidable", KilledBy: "melee"}}
-	s := RaidSummary(wipes, deaths, avoid, true)
+	s := RaidSummary(RaidSummaryInput{Wipes: wipes, Deaths: deaths, Avoid: avoid, Labelled: true})
 	want := RaidSummaryView{
 		WipeCauses: []string{"Wipe 1 · Old Gloomlurker · 1m2s: first death P3 at 20:01:02.000, killed by Shadow Bolt (unavoidable)", "Wipe 2 · Gharalis · 40s: no first death recorded"},
 		Avoidable:  []string{"Boiling Water: 7 hits, 21000 damage", "Rotting Spit: 9 hits, 4000 damage", "Deaths to avoidable abilities: Boiling Water (2)"},
-		Usage:      []string{"Consumables used in kills vs wipes: not tracked", "Defensives used in kills vs wipes: not tracked"},
+		Usage:      []string{"Consumables used tonight in kills vs wipes: not tracked", "Defensives used tonight in kills vs wipes: not tracked"},
 	}
 	if !reflect.DeepEqual(s, want) {
 		t.Fatalf("summary %#v", s)
 	}
-	none := RaidSummary(nil, nil, nil, false)
+	none := RaidSummary(RaidSummaryInput{})
 	if !reflect.DeepEqual(none.Avoidable, []string{"Avoidable abilities: not measured (none enabled for these bosses in the rules)"}) || !reflect.DeepEqual(none.WipeCauses, []string{"No wipes."}) {
 		t.Fatalf("empty summary %#v", none)
+	}
+}
+
+// "What kills do differently" is a sample-based reference (public Forever
+// logs, 30 kills and 30 long wipes per boss), counts only, shown for the
+// bosses pulled tonight; never tonight's data and never scored.
+func TestRaidSummaryKillReference(t *testing.T) {
+	s := RaidSummary(RaidSummaryInput{Encounters: []int64{3345, 3338, 3345, 478}})
+	want := []string{
+		"Gharalis the Abyssal (sample-based reference, n=30 kills, 30 wipes; not tonight's data): kills use more Greater Stoneshield (20 casts in kills vs 8 in wipes), Major Healthstone (67 vs 33) and Shield Block (713 vs 354)",
+		"Old Gloomlurker (sample-based reference, n=30 kills, 30 wipes; not tonight's data): wipes use more Healing Potion (105 casts in wipes vs 75 in kills) and Divine Shield (17 vs 9)",
+	}
+	if !reflect.DeepEqual(s.KillsDiffer, want) {
+		t.Fatalf("kill reference %q", s.KillsDiffer)
+	}
+	if none := RaidSummary(RaidSummaryInput{Encounters: []int64{478}}); none.KillsDiffer != nil {
+		t.Fatalf("reference for an unsampled boss %q", none.KillsDiffer)
+	}
+}
+
+func dmg(dst string, spell int64, name string, amount, overkill int64) model.Event {
+	return model.Event{Kind: model.Damage, Stream: model.StreamNone, Src: model.Actor{ID: "Creature-1"}, Dst: model.Actor{ID: dst}, SpellID: spell, SpellName: name, Amount: model.Some(amount), Overkill: model.Some(overkill)}
+}
+
+// Boiling Water is labelled avoidable (Hyjal evidence) on Gharalis; Rotting
+// Spit counts only on event-level evidence, so a flat tally never counts it,
+// even when a rule lists it. Labels never touch scores.
+func TestAvoidTallyLabelsBoilingWaterNotRottingSpit(t *testing.T) {
+	c := testConfig(t)
+	f := explainFight("g1", false)
+	f.EncounterID = 3345
+	f.Players = []model.Player{{ID: "p"}, {ID: "q"}}
+	f.Events = []model.Event{
+		dmg("p", 1328846, "Boiling Water", 3000, 0),
+		dmg("p", 1328846, "Boiling Water", 3000, 1000),
+		dmg("p", 1263738, "Rotting Spit", 2000, 0),
+		dmg("p", 1263733, "Rotting Spit", 2000, 0),
+		dmg("q", 99, "Shadow Bolt", 4000, 0),
+		{Kind: model.Damage, Stream: model.SwingLanded, Src: model.Actor{ID: "Creature-1"}, Dst: model.Actor{ID: "p"}, Amount: model.Some(1000)},
+	}
+	var tally AvoidTally
+	tally.Add(f, c)
+	if got := tally.Player["p"]; !reflect.DeepEqual(got, map[string]AvoidHits{"Boiling Water": {Hits: 2, Damage: 5000}}) {
+		t.Fatalf("p avoidable %+v", got)
+	}
+	if tally.Taken["p"] != 10000 || tally.Taken["q"] != 4000 {
+		t.Fatalf("taken %+v", tally.Taken)
+	}
+	if !reflect.DeepEqual(tally.Raid, map[string]AvoidHits{"Boiling Water": {Hits: 2, Damage: 5000}}) || !tally.Labelled {
+		t.Fatalf("raid tally %+v labelled %v", tally.Raid, tally.Labelled)
+	}
+	kill := explainFight("k", true)
+	kill.EncounterID = 3345
+	kill.Events = f.Events
+	var none AvoidTally
+	none.Add(model.Fight{ID: "t", EncounterID: 3345, Events: f.Events}, c) // trash: not a boss pull
+	if len(none.Raid) != 0 {
+		t.Fatalf("trash counted %+v", none.Raid)
+	}
+}
+
+// Survival-tool advice only from L2's event-level "ready at death" data
+// (E1d); without it the line says not measured and nothing is advised.
+func TestExplainSurvivalToolOnlyFromReadyAtDeath(t *testing.T) {
+	in := dpsInput(t)
+	in.SurvivalReady = map[string]int64{"Divine Shield": 2}
+	why, next := ExplainPlayer(in)
+	if !strings.HasSuffix(why[2], "; survival tools: died 2× with Divine Shield ready") {
+		t.Fatalf("mechanics line %q", why[2])
+	}
+	if !reflect.DeepEqual(next, []string{
+		"Stay alive longer: you were alive for 50% of the pull and dead time counts as zero (output 0.50× the role median)",
+		"Use Divine Shield: you died twice with it ready",
+	}) {
+		t.Fatalf("next %q", next)
+	}
+	in.SurvivalReady = nil
+	_, next = ExplainPlayer(in)
+	for _, l := range next {
+		if strings.HasPrefix(l, "Use ") {
+			t.Fatalf("survival advice without ready-at-death data: %q", l)
+		}
 	}
 }

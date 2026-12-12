@@ -32,7 +32,7 @@ func TestRaidPageExplainSections(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`id="raid-summary"`, "Raid summary", "What wiped us", "Avoidable abilities", "Consumables used in kills vs wipes: not tracked", "Why this score", "Next raid: fix this", "Output "} {
+	for _, want := range []string{`id="raid-summary"`, "Raid summary", "What wiped us", "Avoidable abilities", "Consumables used tonight in kills vs wipes: not tracked", "Why this score", "Next raid: fix this", "Output "} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("page missing %q", want)
 		}
