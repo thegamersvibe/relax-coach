@@ -135,3 +135,33 @@ func TestScorePublishRequestMatchesContractFixture(t *testing.T) {
 		}
 	}
 }
+
+// S1: 409 sources_unverified (CONTRACT.md: publish, finish) is the site's
+// deterministic refusal of the reported sourceResults (not the issued set,
+// none verified, a merged input or a covered log reported dropped). The
+// worker settles the job failed sources_unverified itself, as for
+// sources_changed; it does not leave the lease to run out for a retry that
+// would report the same results.
+func TestScoreSourcesUnverifiedSettlesFailed(t *testing.T) {
+	for _, route := range []string{"publish", "finish"} {
+		t.Run(route, func(t *testing.T) {
+			f := newFakeSite(t, syntheticLog(t, true, false))
+			z := withScore(f, 1)
+			z.publishEnabled = true
+			z.routeRefusal = map[string]string{route: "sources_unverified"}
+			s, err := Run(context.Background(), scoreConfig(t, f, ScorePublish), io.Discard)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(z.results) != 1 || z.results[0]["outcome"] != "failed" || z.results[0]["error"] != "sources_unverified" {
+				t.Fatalf("refusal at %s not settled failed sources_unverified: results %v calls %v", route, z.results, z.calls)
+			}
+			if s.Score == nil || s.Score.Failed != 1 || len(s.Score.Jobs) != 1 || s.Score.Jobs[0].Outcome != "failed" || s.Score.Jobs[0].Code != "sources_unverified" {
+				t.Fatalf("summary %+v", s.Score)
+			}
+			if z.calls["publish"] != 1 || z.calls[route] != 1 || z.published != nil {
+				t.Fatalf("retried or published after the refusal: calls %v", z.calls)
+			}
+		})
+	}
+}
