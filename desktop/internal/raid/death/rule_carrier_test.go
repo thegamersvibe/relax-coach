@@ -20,7 +20,8 @@ func mark(at int64, who model.Actor, k model.Kind) model.Event {
 }
 
 // E1b death rule: the carrier's own killing splash is unavoidable; a killing
-// splash on anyone else is owned by the carrier once the grace has passed.
+// splash on anyone else is owned by its holding source once the grace has
+// passed; a boss-sourced splash is never moved to a holder.
 func TestCarrierDeathOwnership(t *testing.T) {
 	splashDeath := func(src, holder model.Actor, applied int64, extra ...model.Event) model.Fight {
 		ev := []model.Event{mark(applied, holder, model.AuraApplied), sample(8000, 800, 1000), sample(9000, 500, 1000)}
@@ -34,8 +35,8 @@ func TestCarrierDeathOwnership(t *testing.T) {
 	t.Run("carrier_source", func(t *testing.T) {
 		wantDeath(t, forChronologicalVictim(t, splashDeath(other, other, 1000), c), model.CauseAvoidable, "high", model.OwnerPlayer, "", other.Name)
 	})
-	t.Run("boss_source_one_holder", func(t *testing.T) {
-		wantDeath(t, forChronologicalVictim(t, splashDeath(boss, other, 1000), c), model.CauseAvoidable, "high", model.OwnerPlayer, "", other.Name)
+	t.Run("boss_source_no_fallback", func(t *testing.T) {
+		wantDeath(t, forChronologicalVictim(t, splashDeath(boss, other, 1000), c), model.CauseUnresolved, "low", model.OwnerUndecided, "")
 	})
 	t.Run("within_grace", func(t *testing.T) {
 		wantDeath(t, forChronologicalVictim(t, splashDeath(other, other, 8000), c), model.CauseUnresolved, "low", model.OwnerUndecided, "")
@@ -44,10 +45,10 @@ func TestCarrierDeathOwnership(t *testing.T) {
 		wantDeath(t, forChronologicalVictim(t, splashDeath(boss, other, 1000, mark(1000, tank, model.AuraApplied)), c), model.CauseUnresolved, "low", model.OwnerUndecided, "")
 	})
 	t.Run("removed_long_before", func(t *testing.T) {
-		wantDeath(t, forChronologicalVictim(t, splashDeath(boss, other, 1000, mark(9700, other, model.AuraRemoved)), c), model.CauseUnresolved, "low", model.OwnerUndecided, "")
+		wantDeath(t, forChronologicalVictim(t, splashDeath(other, other, 1000, mark(9700, other, model.AuraRemoved)), c), model.CauseUnresolved, "low", model.OwnerUndecided, "")
 	})
 	t.Run("removed_within_linger", func(t *testing.T) {
-		wantDeath(t, forChronologicalVictim(t, splashDeath(boss, other, 1000, mark(9850, other, model.AuraRemoved)), c), model.CauseAvoidable, "high", model.OwnerPlayer, "", other.Name)
+		wantDeath(t, forChronologicalVictim(t, splashDeath(other, other, 1000, mark(9850, other, model.AuraRemoved)), c), model.CauseAvoidable, "high", model.OwnerPlayer, "", other.Name)
 	})
 	t.Run("other_spell", func(t *testing.T) {
 		f := fight(mark(1000, other, model.AuraApplied), sample(8000, 800, 1000), sample(9000, 500, 1000), hit(9900, other, victim, 503, 600), died(10000, victim))

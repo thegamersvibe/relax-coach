@@ -2024,8 +2024,8 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "if h.Charged && h.Carrier == v.actor.ID {",
-    "new": "if h.Carrier == v.actor.ID {",
+    "old": "if h.Charged && h.Carrier == v.actor.ID && !afterCall(f.Events[h.Index]) {",
+    "new": "if h.Carrier == v.actor.ID && !afterCall(f.Events[h.Index]) {",
     "killed_by": "TestCarrierSplashCharged",
     "rule": "E1b grace and cap"
   },
@@ -2087,8 +2087,8 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "if admitted[i] && e.Dst.ID == v.actor.ID {",
-    "new": "if (i >= 0 && e.SpellID == spells[0].Spell.ID) && e.Dst.ID == v.actor.ID {",
+    "old": "if admitted[i] && e.Dst.ID == v.actor.ID && !afterCall(e) {",
+    "new": "if (i >= 0 && e.SpellID == spells[0].Spell.ID) && e.Dst.ID == v.actor.ID && !afterCall(e) {",
     "killed_by": "TestAvoidableHitAdmission",
     "rule": "admitted hits only"
   },
@@ -2182,5 +2182,26 @@
     "new": "counts[\"carrier_aura_\"+strconv.FormatInt(m.CarrierAura, 10)+\"_hits\"] += 2",
     "killed_by": "TestAvoidableEligibleHitsPerAbility",
     "rule": "per-aura carrier hits miscounted"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if admitted[i] && e.Dst.ID == v.actor.ID && !afterCall(e) {",
+    "new": "if admitted[i] && e.Dst.ID == v.actor.ID {",
+    "killed_by": "TestFalseBlameAfterWipeNotCharged",
+    "rule": "false blame: no avoidable damage after the wipe call"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if h.Charged && h.Carrier == v.actor.ID && !afterCall(f.Events[h.Index]) {",
+    "new": "if h.Charged && h.Carrier == v.actor.ID {",
+    "killed_by": "TestFalseBlameAfterWipeNotCharged",
+    "rule": "false blame: no carrier splash after the wipe call"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "afterCall := func(e model.Event) bool { return call.Present && e.TimeMs > call.V }",
+    "new": "afterCall := func(e model.Event) bool { return call.Present }",
+    "killed_by": "TestFalseBlameAfterWipeNotCharged",
+    "rule": "hits before the wipe call stay charged"
   }
 ]

@@ -80,42 +80,6 @@
   },
   {
     "file": "desktop/internal/raid/death/rule_wipe.go",
-    "old": "float64(len(dead))/float64(len(v.ids)) >= p.WipeDeadShare",
-    "new": "float64(len(dead))/float64(len(v.ids)) > p.WipeDeadShare",
-    "killed_by": "TestWipeShareFirstMomentAndStrictAfter"
-  },
-  {
-    "file": "desktop/internal/raid/death/rule_wipe.go",
-    "old": "p.WipeAllTanksDead && allRoleDead(\"tank\")",
-    "new": "false && allRoleDead(\"tank\")",
-    "killed_by": "TestWipeRoleTogglesAndNoVacuousRoles"
-  },
-  {
-    "file": "desktop/internal/raid/death/rule_wipe.go",
-    "old": "p.WipeAllHealersDead && allRoleDead(\"healer\")",
-    "new": "false && allRoleDead(\"healer\")",
-    "killed_by": "TestWipeRoleTogglesAndNoVacuousRoles"
-  },
-  {
-    "file": "desktop/internal/raid/death/rule_wipe.go",
-    "old": "return count > 0",
-    "new": "return count >= 0",
-    "killed_by": "TestWipeRoleTogglesAndNoVacuousRoles"
-  },
-  {
-    "file": "desktop/internal/raid/death/rule_wipe.go",
-    "old": "delete(dead, e.Dst.ID)",
-    "new": "dead[e.Dst.ID] = true",
-    "killed_by": "TestWipePetsFeignsDuplicatesAndResurrection"
-  },
-  {
-    "file": "desktop/internal/raid/death/rule_wipe.go",
-    "old": "if !e.IsDeath() {",
-    "new": "if e.Kind != model.UnitDied {",
-    "killed_by": "TestWipePetsFeignsDuplicatesAndResurrection"
-  },
-  {
-    "file": "desktop/internal/raid/death/rule_wipe.go",
     "old": "owner: model.OwnerNobody}",
     "new": "owner: model.OwnerPlayer, owners: []string{c.victim.Name}}",
     "killed_by": "TestWipePriorityAndSummary"
@@ -710,42 +674,42 @@
     "new": "for i := 1; i < len(v.events); i++ { for j := i; j > 0 && v.events[j].TimeMs < v.events[j-1].TimeMs; j-- { v.events[j],v.events[j-1] = v.events[j-1],v.events[j] } }",
     "killed_by": "TestSecondPostDeathClockRollback"
   },
-{
-  "file": "desktop/internal/raid/death/rule_lost_boss.go",
-  "old": "if e.TimeMs > at || at-e.TimeMs > c.params.WindowMs {\n\t\t\t\treturn unknown",
-  "new": "if e.TimeMs > at || at-e.TimeMs > c.params.WindowMs {\n\t\t\t\tcontinue",
-  "killed_by": "TestLostBossDoesNotSkipInvalidHolder"
-},
-{
-  "file": "desktop/internal/raid/death/view.go",
-  "old": "for i := 1; i < len(events); i++ {",
-  "new": "for i := 2; i < len(events); i++ {",
-  "killed_by": "TestClockGuardFirstAdjacentPair"
-},
-{
-  "file": "desktop/internal/raid/death/rule_lost_boss.go",
-  "old": "if e.TimeMs > at || at-e.TimeMs > c.params.WindowMs {",
-  "new": "if at-e.TimeMs > c.params.WindowMs {",
-  "killed_by": "TestLostBossRejectsFutureStampedHolder"
-},
-{
-  "file": "desktop/internal/raid/death/death.go",
-  "old": "if !c.view.clock {",
-  "new": "if false {",
-  "killed_by": "TestRollbackNeverPromotesLaterRule"
-},
-{
-  "file": "desktop/internal/raid/death/view.go",
-  "old": "v.clock = monotonic(v.events)",
-  "new": "v.clock = true",
-  "killed_by": "TestClockRollbackScope"
-},
-{
-  "file": "desktop/internal/raid/death/view.go",
-  "old": "v.clock = monotonic(v.events)",
-  "new": "v.clock = len(v.events) < 2 || monotonic(v.events[:len(v.events)-1])",
-  "killed_by": "TestRollbackNeverPromotesLaterRule"
-},
+  {
+    "file": "desktop/internal/raid/death/rule_lost_boss.go",
+    "old": "if e.TimeMs > at || at-e.TimeMs > c.params.WindowMs {\n\t\t\t\treturn unknown",
+    "new": "if e.TimeMs > at || at-e.TimeMs > c.params.WindowMs {\n\t\t\t\tcontinue",
+    "killed_by": "TestLostBossDoesNotSkipInvalidHolder"
+  },
+  {
+    "file": "desktop/internal/raid/death/view.go",
+    "old": "for i := 1; i < len(events); i++ {",
+    "new": "for i := 2; i < len(events); i++ {",
+    "killed_by": "TestClockGuardFirstAdjacentPair"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_lost_boss.go",
+    "old": "if e.TimeMs > at || at-e.TimeMs > c.params.WindowMs {",
+    "new": "if at-e.TimeMs > c.params.WindowMs {",
+    "killed_by": "TestLostBossRejectsFutureStampedHolder"
+  },
+  {
+    "file": "desktop/internal/raid/death/death.go",
+    "old": "if !c.view.clock {",
+    "new": "if false {",
+    "killed_by": "TestRollbackNeverPromotesLaterRule"
+  },
+  {
+    "file": "desktop/internal/raid/death/view.go",
+    "old": "v.clock = monotonic(v.events)",
+    "new": "v.clock = true",
+    "killed_by": "TestClockRollbackScope"
+  },
+  {
+    "file": "desktop/internal/raid/death/view.go",
+    "old": "v.clock = monotonic(v.events)",
+    "new": "v.clock = len(v.events) < 2 || monotonic(v.events[:len(v.events)-1])",
+    "killed_by": "TestRollbackNeverPromotesLaterRule"
+  },
   {
     "file": "desktop/internal/raid/death/rule_carrier.go",
     "old": "\t\tcase last.Own:\n\t\t\treturn verdict{cause: Unavoidable, owner: model.OwnerNobody}",
@@ -776,23 +740,44 @@
   },
   {
     "file": "desktop/internal/raid/death/rule_avoidable.go",
-    "old": "c.view.f.Roles[c.victim.ID])) && admitted(c, m) {",
+    "old": "c.view.f.Roles[c.victim.ID])) && admitted(c, m, n == 0) {",
     "new": "c.view.f.Roles[c.victim.ID])) {",
     "killed_by": "TestAvoidableDeathNeedsAdmittedHit",
     "rule": "E7 death needs admitted hit"
   },
   {
     "file": "desktop/internal/raid/death/rule_avoidable.go",
-    "old": "if i >= c.start && c.view.events[i].Dst.ID == c.victim.ID {",
-    "new": "if c.view.events[i].Dst.ID == c.victim.ID {",
+    "old": "for i := c.start; i <= c.end; i++ {",
+    "new": "for i := 0; i <= c.end; i++ {",
     "killed_by": "TestAvoidableDeathNeedsAdmittedHit",
     "rule": "inside the window"
   },
   {
     "file": "desktop/internal/raid/death/rule_avoidable.go",
-    "old": "if m.ReactionMs == nil && m.ExemptAura == 0 {\n\t\treturn true\n\t}",
-    "new": "if m.ReactionMs == nil && m.ExemptAura == 0 {\n\t\treturn false\n\t}",
+    "old": "if m.ReactionMs == nil && m.ExemptAura == 0 && len(m.LockAuras) == 0 {\n\t\treturn true\n\t}",
+    "new": "if m.ReactionMs == nil && m.ExemptAura == 0 && len(m.LockAuras) == 0 {\n\t\treturn false\n\t}",
     "killed_by": "TestAvoidableMechanicRoles",
     "rule": "unfiltered mechanics unchanged"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_avoidable.go",
+    "old": "return last >= 0 && hits[last]",
+    "new": "return spell > 0",
+    "killed_by": "TestAvoidableDeathNeedsAdmittedHit",
+    "rule": "false blame: the killing blow itself must be admitted"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_avoidable.go",
+    "old": "return spell > total-spell",
+    "new": "return spell > 0",
+    "killed_by": "TestAvoidableDeathNeedsAdmittedHit",
+    "rule": "false blame: majority from admitted damage only"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_avoidable.go",
+    "old": "admitted(c, m, n == 0)",
+    "new": "admitted(c, m, false)",
+    "killed_by": "TestAvoidableDeathNeedsAdmittedHit",
+    "rule": "killing blow judged as the killing blow"
   }
 ]

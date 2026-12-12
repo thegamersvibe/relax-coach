@@ -202,8 +202,8 @@ func TestFalseBlameLockEndsStay(t *testing.T) {
 	fbWant(t, fbCounts(t, f, 1, false), "avoidable_damage", 0)
 }
 
-// Heaven's Wrath is off until its carrier can be proven: the explosion is
-// logged from the boss, and a rooted carrier cannot run.
+// Heaven's Wrath is off until its carrier can be proven from the log, and a
+// rooted carrier cannot run.
 func TestFalseBlameWrathNotCharged(t *testing.T) {
 	f := fbFight(fbBandalar, fbAura(1000, model.AuraApplied, fbP(1), fbRoots), fbAura(2000, model.AuraApplied, fbP(1), fbWrathAura), fbHit(7200, fbBoss(fbBandalar), fbP(2), fbWrath, 2980), fbDied(7210, fbP(2)))
 	p := fbCounts(t, f, 1, true)

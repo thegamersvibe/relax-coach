@@ -35,9 +35,10 @@ func carrierHitsOf(events []model.Event, m cfg.Mechanic) []hitWant {
 	return out
 }
 
-// E1b attribution: own hit free, splash charged to the one holder (holding
-// source first, pets to their owners), ambiguous holders charge nobody, grace,
-// linger and the per-application cap.
+// E1b attribution: own hit free, splash charged to its holding source (pets
+// to their owners) and never to another holder in its place (no fallback, so
+// an absent, unheld or boss source charges nobody), a dead carrier's
+// application ends, grace, linger and the per-application cap.
 func TestCarrierHits(t *testing.T) {
 	t.Parallel()
 	one := int64(1)
@@ -48,15 +49,19 @@ func TestCarrierHits(t *testing.T) {
 		want   []hitWant
 	}{
 		{"own", carrierHitsMechanic(0, 0, nil), []model.Event{markEvent(1000, "a", model.AuraApplied), splashEvent(2000, "boss", "a")}, []hitWant{{own: true}}},
-		{"one_holder", carrierHitsMechanic(0, 0, nil), []model.Event{markEvent(1000, "a", model.AuraApplied), splashEvent(2000, "boss", "b")}, []hitWant{{carrier: "a", grace: true, charged: true}}},
+		{"boss_source_no_fallback", carrierHitsMechanic(0, 0, nil), []model.Event{markEvent(1000, "a", model.AuraApplied), splashEvent(2000, "boss", "b")}, []hitWant{{}}},
+		{"empty_source_no_fallback", carrierHitsMechanic(0, 0, nil), []model.Event{markEvent(1000, "a", model.AuraApplied), splashEvent(2000, "", "b")}, []hitWant{{}}},
+		{"holder_source", carrierHitsMechanic(0, 0, nil), []model.Event{markEvent(1000, "a", model.AuraApplied), splashEvent(2000, "a", "b")}, []hitWant{{carrier: "a", grace: true, charged: true}}},
+		{"cross_holder", carrierHitsMechanic(0, 0, nil), []model.Event{markEvent(1000, "a", model.AuraApplied), markEvent(1000, "b", model.AuraApplied), splashEvent(2000, "a", "b")}, []hitWant{{carrier: "a", grace: true, charged: true}}},
+		{"dead_carrier", carrierHitsMechanic(0, 0, nil), []model.Event{markEvent(1000, "a", model.AuraApplied), {TimeMs: 1500, Kind: model.UnitDied, Dst: model.Actor{ID: "a"}, DiedFlag: model.Some(0)}, splashEvent(2000, "a", "b")}, []hitWant{{}}},
 		{"holding_source_first", carrierHitsMechanic(0, 0, nil), []model.Event{markEvent(1000, "a", model.AuraApplied), markEvent(1000, "b", model.AuraApplied), splashEvent(2000, "b", "c")}, []hitWant{{carrier: "b", grace: true, charged: true}}},
 		{"pet_source", carrierHitsMechanic(0, 0, nil), []model.Event{markEvent(1000, "a", model.AuraApplied), markEvent(1000, "b", model.AuraApplied), splashEvent(2000, "pet", "c")}, []hitWant{{carrier: "a", grace: true, charged: true}}},
 		{"ambiguous", carrierHitsMechanic(0, 0, nil), []model.Event{markEvent(1000, "a", model.AuraApplied), markEvent(1000, "b", model.AuraApplied), splashEvent(2000, "boss", "c")}, []hitWant{{}}},
 		{"unheld", carrierHitsMechanic(0, 0, nil), []model.Event{splashEvent(2000, "boss", "c")}, []hitWant{{}}},
-		{"within_grace", carrierHitsMechanic(3000, 0, nil), []model.Event{markEvent(1000, "a", model.AuraApplied), splashEvent(3999, "boss", "b"), splashEvent(4000, "boss", "b")}, []hitWant{{carrier: "a"}, {carrier: "a", grace: true, charged: true}}},
-		{"removed", carrierHitsMechanic(0, 100, nil), []model.Event{markEvent(1000, "a", model.AuraApplied), markEvent(1900, "a", model.AuraRemoved), splashEvent(2000, "boss", "b"), splashEvent(2001, "boss", "b")}, []hitWant{{carrier: "a", grace: true, charged: true}, {}}},
-		{"held_no_linger", carrierHitsMechanic(0, 0, nil), []model.Event{markEvent(1000, "a", model.AuraApplied), markEvent(1900, "a", model.AuraRemoved), splashEvent(1901, "boss", "b")}, []hitWant{{}}},
-		{"cap", carrierHitsMechanic(0, 0, &one), []model.Event{markEvent(1000, "a", model.AuraApplied), splashEvent(2000, "boss", "b"), splashEvent(2100, "boss", "c"), markEvent(3000, "a", model.AuraRemoved), markEvent(4000, "a", model.AuraApplied), splashEvent(4100, "boss", "b")}, []hitWant{{carrier: "a", grace: true, charged: true}, {carrier: "a", grace: true}, {carrier: "a", grace: true, charged: true}}},
+		{"within_grace", carrierHitsMechanic(3000, 0, nil), []model.Event{markEvent(1000, "a", model.AuraApplied), splashEvent(3999, "a", "b"), splashEvent(4000, "a", "b")}, []hitWant{{carrier: "a"}, {carrier: "a", grace: true, charged: true}}},
+		{"removed", carrierHitsMechanic(0, 100, nil), []model.Event{markEvent(1000, "a", model.AuraApplied), markEvent(1900, "a", model.AuraRemoved), splashEvent(2000, "a", "b"), splashEvent(2001, "a", "b")}, []hitWant{{carrier: "a", grace: true, charged: true}, {}}},
+		{"held_no_linger", carrierHitsMechanic(0, 0, nil), []model.Event{markEvent(1000, "a", model.AuraApplied), markEvent(1900, "a", model.AuraRemoved), splashEvent(1901, "a", "b")}, []hitWant{{}}},
+		{"cap", carrierHitsMechanic(0, 0, &one), []model.Event{markEvent(1000, "a", model.AuraApplied), splashEvent(2000, "a", "b"), splashEvent(2100, "a", "c"), markEvent(3000, "a", model.AuraRemoved), markEvent(4000, "a", model.AuraApplied), splashEvent(4100, "a", "b")}, []hitWant{{carrier: "a", grace: true, charged: true}, {carrier: "a", grace: true}, {carrier: "a", grace: true, charged: true}}},
 		{"melee_ignored", carrierHitsMechanic(0, 0, nil), []model.Event{markEvent(1000, "a", model.AuraApplied), {TimeMs: 2000, Kind: model.Damage, SpellID: 502, Stream: model.SwingSource, Src: model.Actor{ID: "boss"}, Dst: model.Actor{ID: "b"}}}, nil},
 		{"not_carrier", cfg.Mechanic{ID: "x"}, []model.Event{markEvent(1000, "a", model.AuraApplied), splashEvent(2000, "boss", "b")}, nil},
 	} {
@@ -69,6 +74,34 @@ func TestCarrierHits(t *testing.T) {
 			if got[i] != tc.want[i] {
 				t.Errorf("%s[%d]: got %+v, want %+v", tc.name, i, got[i], tc.want[i])
 			}
+		}
+	}
+}
+
+// Movement locks: no charge while the carrier or the victim is locked or
+// within LockAfterMs of the lock's removal; a charge resumes after it.
+func TestCarrierHitsLocks(t *testing.T) {
+	t.Parallel()
+	m := carrierHitsMechanic(0, 0, nil)
+	after := int64(500)
+	m.LockAuras, m.LockAfterMs = []int64{777}, &after
+	lock := func(at int64, who string, k model.Kind) model.Event {
+		return model.Event{TimeMs: at, Kind: k, SpellID: 777, Src: model.Actor{ID: "boss"}, Dst: model.Actor{ID: who}}
+	}
+	for _, tc := range []struct {
+		name   string
+		events []model.Event
+		want   []hitWant
+	}{
+		{"carrier_locked", []model.Event{markEvent(1000, "a", model.AuraApplied), lock(1500, "a", model.AuraApplied), splashEvent(2000, "a", "b")}, []hitWant{{}}},
+		{"victim_locked", []model.Event{markEvent(1000, "a", model.AuraApplied), lock(1500, "b", model.AuraApplied), splashEvent(2000, "a", "b")}, []hitWant{{}}},
+		{"within_after", []model.Event{markEvent(1000, "a", model.AuraApplied), lock(1500, "a", model.AuraApplied), lock(1800, "a", model.AuraRemoved), splashEvent(2300, "a", "b")}, []hitWant{{}}},
+		{"after_lock", []model.Event{markEvent(1000, "a", model.AuraApplied), lock(1500, "a", model.AuraApplied), lock(1800, "a", model.AuraRemoved), splashEvent(2301, "a", "b")}, []hitWant{{carrier: "a", grace: true, charged: true}}},
+		{"other_locked", []model.Event{markEvent(1000, "a", model.AuraApplied), lock(1500, "c", model.AuraApplied), splashEvent(2000, "a", "b")}, []hitWant{{carrier: "a", grace: true, charged: true}}},
+	} {
+		got := carrierHitsOf(tc.events, m)
+		if len(got) != len(tc.want) || (len(got) > 0 && got[0] != tc.want[0]) {
+			t.Errorf("%s: got %+v, want %+v", tc.name, got, tc.want)
 		}
 	}
 }

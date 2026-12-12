@@ -283,6 +283,17 @@ type Mechanic struct {
 	ReactionMs    *int64 `json:"reaction_ms,omitempty"`
 	ExemptAura    int64  `json:"exempt_aura,omitempty"`
 	ExemptAfterMs *int64 `json:"exempt_after_ms,omitempty"`
+	// MinReactionMs (with ReactionMs): a repeat counts only when the earlier
+	// hit was at least this long before it, so two pools landing together are
+	// one warning, not a stay.
+	MinReactionMs *int64 `json:"min_reaction_ms,omitempty"`
+	// LockAuras/LockAfterMs: compulsory movement locks (a stun or root). A hit
+	// is not charged while the victim (or, for a carrier mechanic, the carrier)
+	// holds one of LockAuras or within LockAfterMs of its removal; the lock
+	// also ends a reaction stay, so the first hit after it is a fresh warning.
+	// Hits before the lock are judged as usual.
+	LockAuras   []int64 `json:"lock_auras,omitempty"`
+	LockAfterMs *int64  `json:"lock_after_ms,omitempty"`
 }
 
 // ChargeCarrier is Mechanic.Charge for a carrier mechanic.

@@ -1648,24 +1648,24 @@
   },
   {
     "file": "desktop/internal/raid/cfg/carrier.go",
-    "old": "if holding(e.Dst.ID) {",
-    "new": "if false {",
+    "old": "\t\tcase holding(e.Dst.ID):\n\t\t\th.Own = true",
+    "new": "\t\tcase false:\n\t\t\th.Own = true",
     "killed_by": "TestCarrierHits",
     "rule": "E1b own hit unavoidable"
   },
   {
     "file": "desktop/internal/raid/cfg/carrier.go",
-    "old": "if holding(src) {",
-    "new": "if false {",
+    "old": "case src != \"\" && src != e.Dst.ID && players[src] && holding(src):",
+    "new": "case src != \"\" && src != e.Dst.ID && players[src]:",
     "killed_by": "TestCarrierHits",
-    "rule": "E1b holding source first"
+    "rule": "charged source must hold the aura"
   },
   {
     "file": "desktop/internal/raid/cfg/carrier.go",
-    "old": "\t\t\t\tif h.Carrier != \"\" {\n\t\t\t\t\th.Carrier = \"\"\n\t\t\t\t\tbreak\n\t\t\t\t}",
-    "new": "",
+    "old": "case src != \"\" && src != e.Dst.ID && players[src] && holding(src):",
+    "new": "case src != \"\" && players[src] && holding(src):",
     "killed_by": "TestCarrierHits",
-    "rule": "E1b ambiguous holders charge nobody"
+    "rule": "a holder hitting himself is his own hit"
   },
   {
     "file": "desktop/internal/raid/cfg/carrier.go",
@@ -1862,5 +1862,159 @@
     "new": "\t\tif true {\n\t\t\tif v.Source",
     "killed_by": "TestForeverMergedProviders",
     "rule": "L4b: source read from the wrong boss"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/wipe_call.go",
+    "old": "float64(len(dead))/float64(len(ids)) >= p.WipeDeadShare",
+    "new": "float64(len(dead))/float64(len(ids)) > p.WipeDeadShare",
+    "killed_by": "TestWipeCall",
+    "rule": "shared wipe call (moved from death)"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/wipe_call.go",
+    "old": "p.WipeAllTanksDead && allRoleDead(\"tank\")",
+    "new": "false && allRoleDead(\"tank\")",
+    "killed_by": "TestWipeCall",
+    "rule": "shared wipe call (moved from death)"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/wipe_call.go",
+    "old": "p.WipeAllHealersDead && allRoleDead(\"healer\")",
+    "new": "false && allRoleDead(\"healer\")",
+    "killed_by": "TestWipeCall",
+    "rule": "shared wipe call (moved from death)"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/wipe_call.go",
+    "old": "return count > 0",
+    "new": "return count >= 0",
+    "killed_by": "TestWipeCall",
+    "rule": "shared wipe call (moved from death)"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/wipe_call.go",
+    "old": "delete(dead, e.Dst.ID)",
+    "new": "dead[e.Dst.ID] = true",
+    "killed_by": "TestWipeCall",
+    "rule": "shared wipe call (moved from death)"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/wipe_call.go",
+    "old": "if !e.IsDeath() {",
+    "new": "if e.Kind != model.UnitDied {",
+    "killed_by": "TestWipeCall",
+    "rule": "shared wipe call (moved from death)"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "delete(previous, e.Dst.ID) // a new life needs its own warning",
+    "new": "",
+    "killed_by": "TestAvoidableHits",
+    "rule": "false blame: a new life needs its own warning"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "delete(previous, e.Dst.ID) // a lock ends the stay either way",
+    "new": "",
+    "killed_by": "TestAvoidableHits",
+    "rule": "false blame: a movement lock ends the stay"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "if m.MinReactionMs != nil && e.TimeMs-last < *m.MinReactionMs {",
+    "new": "if false {",
+    "killed_by": "TestAvoidableHits",
+    "rule": "false blame: simultaneous hits are one warning"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "previous[e.Dst.ID] = last // still the same warning",
+    "new": "",
+    "killed_by": "TestAvoidableHits",
+    "rule": "false blame: the stay is timed from the first warning"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "\t\tif locks.locked(e.Dst.ID, e.TimeMs) {\n\t\t\tcontinue\n\t\t}",
+    "new": "",
+    "killed_by": "TestAvoidableHits",
+    "rule": "false blame: no avoidable hit while movement-locked"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "return ok && at-r <= l.afterMs",
+    "new": "return false",
+    "killed_by": "TestAvoidableHits",
+    "rule": "false blame: lock_after_ms after the lock fades"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "\t\tl.held[e.Dst.ID]++",
+    "new": "",
+    "killed_by": "TestAvoidableHits",
+    "rule": "false blame: a held lock aura locks"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/carrier.go",
+    "old": "delete(held, e.Dst.ID) // a dead carrier pulses no more",
+    "new": "",
+    "killed_by": "TestCarrierHits",
+    "rule": "false blame: a dead carrier owns no later splash"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/carrier.go",
+    "old": "if h.Carrier != \"\" && !locks.locked(h.Carrier, e.TimeMs) && !locks.locked(e.Dst.ID, e.TimeMs) {",
+    "new": "if h.Carrier != \"\" && !locks.locked(e.Dst.ID, e.TimeMs) {",
+    "killed_by": "TestCarrierHitsLocks",
+    "rule": "false blame: a locked carrier is not charged"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/carrier.go",
+    "old": "if h.Carrier != \"\" && !locks.locked(h.Carrier, e.TimeMs) && !locks.locked(e.Dst.ID, e.TimeMs) {",
+    "new": "if h.Carrier != \"\" && !locks.locked(h.Carrier, e.TimeMs) {",
+    "killed_by": "TestCarrierHitsLocks",
+    "rule": "false blame: a locked victim does not charge the carrier"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/carrier.go",
+    "old": "\t\t} else {\n\t\t\th.Carrier = \"\"\n\t\t}",
+    "new": "\t\t}",
+    "killed_by": "TestCarrierHitsLocks",
+    "rule": "false blame: a locked hit names no carrier"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "fieldCheck{\"min_reaction_ms\", m.MinReactionMs != nil && (m.ReactionMs == nil || *m.MinReactionMs <= 0 || *m.MinReactionMs > *m.ReactionMs)}",
+    "new": "fieldCheck{\"min_reaction_ms\", m.MinReactionMs != nil && (*m.MinReactionMs <= 0 || m.ReactionMs != nil && *m.MinReactionMs > *m.ReactionMs)}",
+    "killed_by": "TestCarrierAndThreatResetRules",
+    "rule": "min_reaction_ms needs reaction_ms"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "|| *m.MinReactionMs > *m.ReactionMs)}",
+    "new": ")}",
+    "killed_by": "TestCarrierAndThreatResetRules",
+    "rule": "min_reaction_ms within reaction_ms"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "|| !idsValid(m.LockAuras) ",
+    "new": "",
+    "killed_by": "TestCarrierAndThreatResetRules",
+    "rule": "lock auras unique positive ids"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "(!(m.Avoidable || m.Charge == ChargeCarrier) || ",
+    "new": "(",
+    "killed_by": "TestCarrierAndThreatResetRules",
+    "rule": "locks on avoidable or carrier mechanics only"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "fieldCheck{\"lock_after_ms\", m.LockAfterMs != nil && *m.LockAfterMs < 0}",
+    "new": "fieldCheck{\"lock_after_ms\", false}",
+    "killed_by": "TestCarrierAndThreatResetRules",
+    "rule": "lock window non-negative"
   }
 ]

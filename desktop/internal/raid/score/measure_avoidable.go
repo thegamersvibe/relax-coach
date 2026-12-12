@@ -10,7 +10,8 @@ import (
 )
 
 // avoidable measures the player's avoidable damage taken, as a fraction of
-// his max health, plus the carrier splash hits charged to him:
+// his max health, plus the carrier splash hits charged to him (neither after
+// the wipe call):
 // clamp(start - avoidable_per_maxhp*fraction - carrier_splash_hit*hits).
 // It is nil (unmeasured, never 100) when the encounter has no enabled mechanic
 // for his role, a needed penalty is unconfigured, or a per-spell mechanic
@@ -38,6 +39,10 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 		return nil
 	}
 	value := decimal(c.Scoring.CountStartScore)
+	// After the wipe call nothing is charged, as for the deaths there
+	// (cfg.WipeCall, the same cutoff).
+	call := cfg.WipeCall(f, c.Scoring.Death)
+	afterCall := func(e model.Event) bool { return call.Present && e.TimeMs > call.V }
 	if len(spells) > 0 {
 		perMaxHP, ok := c.Scoring.CountPenalties["avoidable_per_maxhp"]
 		var taken, maxHP int64
@@ -53,7 +58,7 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 			if e.InfoUnit == v.actor.ID && e.HPMax.Present && e.HPMax.V > 0 {
 				maxHP = max(maxHP, e.HPMax.V)
 			}
-			if admitted[i] && e.Dst.ID == v.actor.ID {
+			if admitted[i] && e.Dst.ID == v.actor.ID && !afterCall(e) {
 				hit := effective(e.Amount, e.Overkill)
 				taken += hit
 				key := "avoidable_spell_" + strconv.FormatInt(e.SpellID, 10)
@@ -78,7 +83,7 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 		var hits int64
 		for _, m := range carriers {
 			for _, h := range cfg.CarrierHits(f.Events, m, players, f.Owners) {
-				if h.Charged && h.Carrier == v.actor.ID {
+				if h.Charged && h.Carrier == v.actor.ID && !afterCall(f.Events[h.Index]) {
 					hits++
 					counts["carrier_aura_"+strconv.FormatInt(m.CarrierAura, 10)+"_hits"]++
 				}
