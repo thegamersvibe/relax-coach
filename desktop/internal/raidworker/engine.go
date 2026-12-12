@@ -15,6 +15,7 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/fights"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/logfmt"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/pipeline"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/result"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
 )
@@ -74,10 +75,12 @@ func (r contextReader) Read(p []byte) (int, error) {
 }
 
 type runProjection struct {
-	night  *score.Night
-	deaths []model.Death
-	wipes  []model.Wipe
-	spans  []fightSpan
+	avoid      pipeline.AvoidTally
+	deathViews []pipeline.DeathView
+	night      *score.Night
+	deaths     []model.Death
+	wipes      []model.Wipe
+	spans      []fightSpan
 }
 
 // Analyze uses PR79's two-pass fights.Stream and exact score.Night accumulator.
@@ -183,6 +186,8 @@ func analyze(ctx context.Context, raw io.Reader, c cfg.Config, ceiling int64) ([
 		if err != nil {
 			return ErrProtocol
 		}
+		v.deathViews = append(v.deathViews, pipeline.DeathRows(f, d, c)...)
+		v.avoid.Add(f, c)
 		v.deaths = append(v.deaths, d...)
 		v.wipes = append(v.wipes, w...)
 		v.night.Fight(f, d)
@@ -259,7 +264,11 @@ func analyze(ctx context.Context, raw io.Reader, c cfg.Config, ceiling int64) ([
 		if run.InstanceID != 0 {
 			instance = model.Some(run.InstanceID)
 		}
-		a.Night, e = result.Encode(result.Input{IncludeSpecs: result.SpecsReaderReady, IncludeCoverageDetail: result.CoverageDetailReady, Kind: run.Kind, ConfigVersion: c.ConfigVersion(), Build: run.Build, InstanceName: run.InstanceName, InstanceID: instance, OffsetH: run.OffsetH, Partial: run.Partial, Fights: run.Fights, Roster: run.Roster, Loggers: loggers, Scores: scores, Deaths: v.deaths, Wipes: v.wipes, Source: parsed.Source})
+		explain, err := pipeline.NightExplanations(run, scores, v.deathViews, v.avoid, v.night.Dropped(), c)
+		if err != nil {
+			return nil, ErrProtocol
+		}
+		a.Night, e = result.Encode(result.Input{Explain: explain, IncludeSpecs: result.SpecsReaderReady, IncludeCoverageDetail: result.CoverageDetailReady, Kind: run.Kind, ConfigVersion: c.ConfigVersion(), Build: run.Build, InstanceName: run.InstanceName, InstanceID: instance, OffsetH: run.OffsetH, Partial: run.Partial, Fights: run.Fights, Roster: run.Roster, Loggers: loggers, Scores: scores, Deaths: v.deaths, Wipes: v.wipes, Source: parsed.Source})
 		if e != nil {
 			return nil, ErrProtocol
 		}

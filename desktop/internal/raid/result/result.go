@@ -25,9 +25,17 @@ const CoverageDetailReady = true
 // On from 1.9.4, after the site reader for these fields shipped.
 const SpecsReaderReady = true
 
+// Explanation contains the exact live EXPLAIN lines, in display order.
+type Explanation struct {
+	Why  []string
+	Next []string
+}
+
 // Input is the scored run plus logged metadata. The caller retains score.Validate
 // before publication; result imports model only and does not run scoring.
 type Input struct {
+	// Explain is keyed by actor ID, never a display-name lookup.
+	Explain map[string]Explanation
 	// IncludeSpecs is the same reader-readiness gate as browse.Input.IncludeSpecs.
 	// Only the new optional baselineEntries field is gated; baseline already exists.
 	IncludeSpecs bool

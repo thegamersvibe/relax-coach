@@ -18,8 +18,8 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/upload"
 )
 
-// Page projection plus separately encoded canonical bytes. Display values never
-// become night-file fields or score input.
+// Page projection plus separately encoded canonical bytes. EXPLAIN lines are
+// also published as optional text; display values never become score input.
 type Page struct {
 	BrowsePacks                                             []upload.PackInput `json:"-"`
 	BrowseError                                             string
@@ -106,6 +106,7 @@ func BuildPageWithOfficer(run fights.Run, parsed logfmt.ParseReport, save []byte
 // seeded with the run's final fight metadata; Fight must then see each fight
 // with its events in run order, and Page takes the run's final Result.
 type Builder struct {
+	explain        map[string]result.Explanation // scoring-time lines shared by night and browse validation
 	pack           *PackCapture
 	p              Page
 	c              cfg.Config
@@ -249,6 +250,10 @@ func (b *Builder) Page(run fights.Run, parsed logfmt.ParseReport, officerPath st
 	if run.Kind != model.RunUnknown {
 		// Retain the scorer's publication guard at the application/writer boundary.
 		if err := score.Validate(prep.Scores); err != nil {
+			return Page{}, err
+		}
+		b.explain, err = NightExplanations(run, prep.Scores, p.Deaths, b.avoid, b.night.Dropped(), c)
+		if err != nil {
 			return Page{}, err
 		}
 		p.NightFile, err = result.Encode(b.ResultInput(run))
@@ -410,7 +415,7 @@ func (b *Builder) ResultInput(run fights.Run) result.Input {
 	if run.InstanceID != 0 {
 		instance = model.Some(run.InstanceID)
 	}
-	return result.Input{IncludeSpecs: result.SpecsReaderReady, IncludeCoverageDetail: result.CoverageDetailReady, Kind: run.Kind, ConfigVersion: b.c.ConfigVersion(), Build: run.Build, InstanceID: instance, Partial: run.Partial, Fights: b.encodeFights(run.Fights), Roster: run.Roster, Loggers: loggers, Scores: b.night.Result(), Deaths: b.deaths, Wipes: b.nightWipes, Source: run.Source, InstanceName: run.InstanceName, OffsetH: run.OffsetH}
+	return result.Input{Explain: b.explain, IncludeSpecs: result.SpecsReaderReady, IncludeCoverageDetail: result.CoverageDetailReady, Kind: run.Kind, ConfigVersion: b.c.ConfigVersion(), Build: run.Build, InstanceID: instance, Partial: run.Partial, Fights: b.encodeFights(run.Fights), Roster: run.Roster, Loggers: loggers, Scores: b.night.Result(), Deaths: b.deaths, Wipes: b.nightWipes, Source: run.Source, InstanceName: run.InstanceName, OffsetH: run.OffsetH}
 }
 
 // encodeFights gives each fight its own clock offset for the night file. A

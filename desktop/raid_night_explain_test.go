@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -29,6 +31,11 @@ func TestNightExplainGoldenStoredEqualsLive(t *testing.T) {
 	for _, p := range pages {
 		if len(p.NightFile.Bytes) == 0 {
 			continue
+		}
+		if dir := os.Getenv("NIGHT_EXPLAIN_FIXTURE_OUT"); dir != "" {
+			if err := os.WriteFile(filepath.Join(dir, "night-explain.json"), p.NightFile.Bytes, 0600); err != nil {
+				t.Fatal(err)
+			}
 		}
 		var file struct {
 			NightID string
