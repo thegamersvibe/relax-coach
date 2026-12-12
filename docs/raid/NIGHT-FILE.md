@@ -344,6 +344,12 @@ every wipe weighs `wipe_weight`, as before. There is no kill history across
 nights yet: each night is judged on its own. No night-file key is added; the
 officer page's night-by-part table weighs fights the same way.
 
+**Short pulls and coverage (scoring 1.8.0, E3 ruling).** A boss pull shorter
+than `scoring.night.min_coverage_pull_ms` (10000, so 10 s) carries no coverage
+weight: a very short pull a player was not measured in cannot pull his night
+coverage under the ranking minimum. Its score weight stays. A pull of exactly
+`min_coverage_pull_ms` counts; 0 switches the rule off.
+
 ### Source and duplicate ordering (W1/W2 rulings)
 
 When `sourceLog` is present it has exactly two required keys, and no others:

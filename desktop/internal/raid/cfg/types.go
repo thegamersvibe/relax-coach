@@ -87,6 +87,9 @@ type NightWeights struct {
 	// wipes together at this share of the player's boss weight.
 	FarmWipeWeight float64 `json:"farm_wipe_weight"`
 	FarmWipeCap    float64 `json:"farm_wipe_cap"`
+	// MinCoveragePullMs: a boss pull shorter than this carries no coverage
+	// weight (its score weight stays); 0 switches it off.
+	MinCoveragePullMs int64 `json:"min_coverage_pull_ms"`
 }
 type Confidence struct {
 	MinCoverage            float64 `json:"min_coverage"`

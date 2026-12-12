@@ -105,6 +105,13 @@ func (n *nightTotals) include(f model.Fight, fs model.FightScore, coverage *big.
 		}
 	}
 	w := fightWeight(f, fs, farm, c)
+	// A boss pull shorter than min_coverage_pull_ms carries no coverage
+	// weight: a very short pull cannot unrank a player. Its score weight
+	// stays.
+	cw := w
+	if d := duration(f); f.Boss && d.Present && d.V < c.Scoring.Night.MinCoveragePullMs {
+		cw = integer(0)
+	}
 	all.add(w, coverage, fs)
 	// A fight that measured parts but not its role's core part drops out of
 	// the score: no weight or points there. It cannot unrank the night by
@@ -114,9 +121,9 @@ func (n *nightTotals) include(f model.Fight, fs model.FightScore, coverage *big.
 	// zero coverage in both, as before the core rule.
 	if fs.UnrankedReason == "" || !measuredAny {
 		g.add(w, coverage, fs)
-		cov.add(w, coverage, fs)
+		cov.add(cw, coverage, fs)
 	} else {
-		cov.add(w, integer(0), fs)
+		cov.add(cw, integer(0), fs)
 		if f.Boss {
 			n.droppedBoss++
 		}
