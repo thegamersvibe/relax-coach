@@ -106,8 +106,10 @@ func (n *nightTotals) include(f model.Fight, fs model.FightScore, coverage *big.
 	}
 	w := fightWeight(f, fs, farm, c)
 	// A boss pull shorter than min_coverage_pull_ms carries no coverage
-	// weight: a very short pull cannot unrank a player. Its score weight
-	// stays.
+	// weight: beside a counted boss pull, a very short pull cannot pull a
+	// player's coverage under the ranking minimum. A player whose only boss
+	// pulls are all that short has no boss data to rank on and stays
+	// unranked. Its score weight stays.
 	cw := w
 	if d := duration(f); f.Boss && d.Present && d.V < c.Scoring.Night.MinCoveragePullMs {
 		cw = integer(0)
