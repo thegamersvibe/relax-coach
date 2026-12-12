@@ -266,8 +266,9 @@ type Mechanic struct {
 	EvidenceSource  SpellSource `json:"evidence_source"` // real Forever log evidence, not a datamine
 	// Charge "carrier": a hit from CarrierSpellIDs on a player who does not
 	// hold CarrierAura is charged to the one player holding it (the hit's
-	// source when that is a holder). The carrier's own hit is free. Hits within
-	// GraceMs of the application are free; LingerMs keeps a holder for that long
+	// source when that is a holder). The carrier's own hit is free. Hits less
+	// than GraceMs after the application are free (one at exactly GraceMs is
+	// charged); LingerMs keeps a holder for that long
 	// after the aura's removal (an explosion logged just after the mark fades);
 	// MaxChargePerApplication caps the charges of one application (null: none).
 	// A carrier mechanic is never Avoidable per spell id.
