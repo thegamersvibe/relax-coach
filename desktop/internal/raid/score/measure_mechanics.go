@@ -34,14 +34,20 @@ func mechanics(f model.Fight, v *playerView, deaths []model.Death, c cfg.Config)
 		}
 	}
 	counts["death_severity_num"], counts["death_severity_den"] = severity.Num().Int64(), severity.Denom().Int64()
-	measures := []measure{{"deaths", nil}, {"avoidable", nil}}
+	rule, _ := c.Encounter(f.EncounterID)
+	measures := []measure{{"deaths", nil}, {"avoidable", avoidable(f, v, rule, c, counts)}}
 	if penalty, ok := c.Scoring.CountPenalties["owned_death"]; ok && d.Present && d.V > 0 {
 		measures[0].value = clamp(sub(decimal(c.Scoring.CountStartScore), mul(decimal(penalty), severity)))
 	}
 	if v.role != "tank" {
+		// Aggro is priced per episode, not per swing (aggroEpisodes).
 		m := measure{"boss_swings", nil}
-		if penalty, ok := c.Scoring.CountPenalties["boss_swing_taken"]; ok {
-			m.value = clamp(sub(decimal(c.Scoring.CountStartScore), mul(decimal(penalty), integer(counts["boss_swings_taken"]))))
+		episodes := aggroEpisodes(f, v, rule, c)
+		if episodes > 0 { // emitted like boss_swings_taken: only when there is one
+			counts["aggro_episodes"] = episodes
+		}
+		if penalty, ok := c.Scoring.CountPenalties["aggro_episode"]; ok {
+			m.value = clamp(sub(decimal(c.Scoring.CountStartScore), mul(decimal(penalty), integer(episodes))))
 		}
 		measures = append(measures, m)
 	}

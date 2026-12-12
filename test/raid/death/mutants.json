@@ -745,5 +745,82 @@
   "old": "v.clock = monotonic(v.events)",
   "new": "v.clock = len(v.events) < 2 || monotonic(v.events[:len(v.events)-1])",
   "killed_by": "TestRollbackNeverPromotesLaterRule"
-}
+},
+  {
+    "file": "desktop/internal/raid/death/carrier.go",
+    "old": "if holding(e.Dst.ID) {",
+    "new": "if false {",
+    "killed_by": "TestCarrierDeathOwnership",
+    "rule": "E1b own hit unavoidable"
+  },
+  {
+    "file": "desktop/internal/raid/death/carrier.go",
+    "old": "if holding(src) {",
+    "new": "if false {",
+    "killed_by": "TestCarrierAmbiguousAndPet",
+    "rule": "E1b holding source first"
+  },
+  {
+    "file": "desktop/internal/raid/death/carrier.go",
+    "old": "\t\t\t\tif h.Carrier != \"\" {\n\t\t\t\t\th.Carrier = \"\"\n\t\t\t\t\tbreak\n\t\t\t\t}",
+    "new": "",
+    "killed_by": "TestCarrierDeathOwnership",
+    "rule": "E1b ambiguous holders charge nobody"
+  },
+  {
+    "file": "desktop/internal/raid/death/carrier.go",
+    "old": "(a.removedMs < 0 || e.TimeMs-a.removedMs <= *m.LingerMs)",
+    "new": "(a.removedMs < 0)",
+    "killed_by": "TestCarrierDeathOwnership",
+    "rule": "E1b linger"
+  },
+  {
+    "file": "desktop/internal/raid/death/carrier.go",
+    "old": "(a.removedMs < 0 || e.TimeMs-a.removedMs <= *m.LingerMs)",
+    "new": "true",
+    "killed_by": "TestCarrierDeathOwnership",
+    "rule": "E1b removal ends holding"
+  },
+  {
+    "file": "desktop/internal/raid/death/carrier.go",
+    "old": "h.AfterGrace = e.TimeMs-a.appliedMs >= *m.GraceMs",
+    "new": "h.AfterGrace = true",
+    "killed_by": "TestCarrierDeathOwnership",
+    "rule": "E1b grace"
+  },
+  {
+    "file": "desktop/internal/raid/death/carrier.go",
+    "old": "if o := owners[src]; o != \"\" {",
+    "new": "if false {",
+    "killed_by": "TestCarrierAmbiguousAndPet",
+    "rule": "E1b pet owner"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_carrier.go",
+    "old": "\t\tcase last.Own:\n\t\t\treturn verdict{cause: Unavoidable, owner: model.OwnerNobody}",
+    "new": "",
+    "killed_by": "TestCarrierDeathOwnership",
+    "rule": "E1b carrier own death unavoidable"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_carrier.go",
+    "old": "case last.Carrier != \"\" && last.AfterGrace:",
+    "new": "case last.Carrier != \"\":",
+    "killed_by": "TestCarrierDeathOwnership",
+    "rule": "E1b death within grace undecided"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_carrier.go",
+    "old": "if m.Charge != cfg.ChargeCarrier || !slices.Contains(m.CarrierSpellIDs, killing.SpellID)",
+    "new": "if m.Charge != cfg.ChargeCarrier",
+    "killed_by": "TestCarrierDeathOwnership",
+    "rule": "E1b carrier ids only"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_avoidable.go",
+    "old": "\treturn carrier(c)\n}",
+    "new": "\treturn verdict{}\n}",
+    "killed_by": "TestCarrierDeathOwnership",
+    "rule": "E1b wired into avoidable rule"
+  }
 ]

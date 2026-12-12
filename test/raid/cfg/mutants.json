@@ -1589,5 +1589,61 @@
     "old": "it.Category == \"flask\" && !it.Retired && len(it.AuraIDs) == 0",
     "new": "it.Category == \"flask\" && len(it.AuraIDs) == 0",
     "killed_by": "TestHostedAnyFlaskIgnoresARetiredUnseenFlask"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "fieldCheck{\"avoidable\", m.Avoidable}, ",
+    "new": "",
+    "killed_by": "TestCarrierAndThreatResetRules",
+    "rule": "carrier never avoidable"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "fieldCheck{\"grace_ms\", m.GraceMs == nil || *m.GraceMs < 0}",
+    "new": "fieldCheck{\"grace_ms\", m.GraceMs == nil}",
+    "killed_by": "TestCarrierAndThreatResetRules",
+    "rule": "grace non-negative"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "fieldCheck{\"max_charge_per_application\", m.MaxChargePerApplication != nil && *m.MaxChargePerApplication < 1}",
+    "new": "fieldCheck{\"max_charge_per_application\", false}",
+    "killed_by": "TestCarrierAndThreatResetRules",
+    "rule": "cap positive"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "if m.Charge != \"\" || m.CarrierAura != 0 ||",
+    "new": "if m.Charge != \"\" ||",
+    "killed_by": "TestCarrierAndThreatResetRules",
+    "rule": "carrier fields need charge"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "func idsValid(ids []int64) bool {\n\tseen := map[int64]bool{}\n\tfor _, id := range ids {\n\t\tif id <= 0 || seen[id] {",
+    "new": "func idsValid(ids []int64) bool {\n\tseen := map[int64]bool{}\n\tfor _, id := range ids {\n\t\tif id <= 0 {",
+    "killed_by": "TestCarrierAndThreatResetRules",
+    "rule": "unique ids"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "|| (e.ThreatResetMs != nil && *e.ThreatResetMs <= 0)",
+    "new": "",
+    "killed_by": "TestCarrierAndThreatResetRules",
+    "rule": "threat reset window positive"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/copy.go",
+    "old": "e.ThreatResetSpellIDs = slices.Clone(e.ThreatResetSpellIDs)",
+    "new": "",
+    "killed_by": "TestEncounterCopiesCarrierFields",
+    "rule": "detached threat reset ids"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/copy.go",
+    "old": "e.Mechanics[i].GraceMs = copyPointer(e.Mechanics[i].GraceMs)",
+    "new": "",
+    "killed_by": "TestEncounterCopiesCarrierFields",
+    "rule": "detached grace"
   }
 ]

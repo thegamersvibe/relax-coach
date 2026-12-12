@@ -1964,5 +1964,124 @@
     "new": "decimal(c.Scoring.MeasureWeights[\"preparation\"][\"enchants\"]))",
     "killed_by": "TestAbsentUsedTakesItsOwnWeight",
     "rule": "an absent used measure takes its own weight out"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if m.Avoidable && m.Spell.ID > 0 {",
+    "new": "if m.Avoidable {",
+    "killed_by": "TestAvoidableUnmeasured",
+    "rule": "E1a name-only mechanic never measured"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if len(m.Roles) != 0 && !slices.Contains(m.Roles, v.role) {",
+    "new": "if false {",
+    "killed_by": "TestAvoidableUnmeasured",
+    "rule": "E1a role filter"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if len(spells) == 0 && len(carriers) == 0 {\n\t\treturn nil\n\t}",
+    "new": "",
+    "killed_by": "TestAvoidableUnmeasured",
+    "rule": "E1a no mechanic is unmeasured, never 100"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if !ok || maxHP <= 0 {",
+    "new": "if !ok {",
+    "killed_by": "TestAvoidableUnmeasured",
+    "rule": "E1a no max health unmeasured"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "maxHP = max(maxHP, e.HPMax.V)",
+    "new": "maxHP = e.HPMax.V",
+    "killed_by": "TestAvoidableFractionOfMaxHealth",
+    "rule": "E1a highest max health"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "e.Stream != model.SwingSource && e.Dst.ID == v.actor.ID && e.Src.ID != \"\"",
+    "new": "e.Stream != model.SwingSource && e.Dst.ID == v.actor.ID",
+    "killed_by": "TestAvoidableFractionOfMaxHealth",
+    "rule": "E1a environmental not charged"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "taken += effective(e.Amount, e.Overkill)",
+    "new": "taken += e.Amount.V",
+    "killed_by": "TestAvoidableFractionOfMaxHealth",
+    "rule": "E1a overkill excluded"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "value = sub(value, mul(decimal(perMaxHP), div(integer(taken), integer(maxHP))))",
+    "new": "value = sub(value, mul(decimal(perMaxHP), integer(taken/maxHP)))",
+    "killed_by": "TestAvoidableFractionOfMaxHealth",
+    "rule": "E1a fraction exact"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if h.Charged && h.Carrier == v.actor.ID {",
+    "new": "if h.Carrier == v.actor.ID {",
+    "killed_by": "TestCarrierSplashCharged",
+    "rule": "E1b grace and cap"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "value = sub(value, mul(decimal(splash), integer(hits)))",
+    "new": "value = sub(value, decimal(splash))",
+    "killed_by": "TestCarrierSplashCharged",
+    "rule": "E1b per hit"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "splash, ok := c.Scoring.CountPenalties[\"carrier_splash_hit\"]",
+    "new": "splash, ok := c.Scoring.CountPenalties[\"carrier_splash_hit\"]\n\t\tok = true",
+    "killed_by": "TestCarrierSplashCharged",
+    "rule": "E1b unconfigured penalty"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "\t\tif e.Kind == model.Resurrect {\n\t\t\t\tdead[e.Dst.ID] = false\n\t\t\t}",
+    "new": "",
+    "killed_by": "TestAggroEpisodes",
+    "rule": "E1c resurrected tank"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if !alive || (reset.Present",
+    "new": "if (reset.Present",
+    "killed_by": "TestAggroEpisodes",
+    "rule": "E1c all tanks dead"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "e.TimeMs-reset.V <= *rule.ThreatResetMs",
+    "new": "e.TimeMs-reset.V < *rule.ThreatResetMs-500",
+    "killed_by": "TestAggroEpisodes",
+    "rule": "E1c threat reset window"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "e.TimeMs-last.V >= c.Scoring.Death.PulledAggroMs",
+    "new": "e.TimeMs-last.V > c.Scoring.Death.PulledAggroMs+1",
+    "killed_by": "TestAggroEpisodes",
+    "rule": "E1c episode gap"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if role == \"tank\" {",
+    "new": "if role != \"dps\" {",
+    "killed_by": "TestAggroEpisodes",
+    "rule": "E1c tanks only"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mechanics.go",
+    "old": "mul(decimal(penalty), integer(episodes))",
+    "new": "mul(decimal(penalty), integer(counts[\"boss_swings_taken\"]))",
+    "killed_by": "TestAggroEpisodes",
+    "rule": "E1c priced per episode"
   }
 ]

@@ -50,7 +50,13 @@ func copyEncounter(e EncounterRule) EncounterRule {
 	for i := range e.Mechanics {
 		e.Mechanics[i].Roles = slices.Clone(e.Mechanics[i].Roles)
 		e.Mechanics[i].Spell = copySpell(e.Mechanics[i].Spell)
+		e.Mechanics[i].CarrierSpellIDs = slices.Clone(e.Mechanics[i].CarrierSpellIDs)
+		e.Mechanics[i].GraceMs = copyPointer(e.Mechanics[i].GraceMs)
+		e.Mechanics[i].LingerMs = copyPointer(e.Mechanics[i].LingerMs)
+		e.Mechanics[i].MaxChargePerApplication = copyPointer(e.Mechanics[i].MaxChargePerApplication)
 	}
+	e.ThreatResetSpellIDs = slices.Clone(e.ThreatResetSpellIDs)
+	e.ThreatResetMs = copyPointer(e.ThreatResetMs)
 	return e
 }
 func (c *Config) clone() Config {

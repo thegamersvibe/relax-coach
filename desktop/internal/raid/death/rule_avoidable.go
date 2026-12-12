@@ -53,5 +53,5 @@ func avoidable(c *context) verdict {
 			}
 		}
 	}
-	return verdict{}
+	return carrier(c)
 }

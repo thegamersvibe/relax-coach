@@ -408,7 +408,40 @@ func (c *Config) validateEncounters() error {
 			if err := m.Spell.validate(); err != nil {
 				return fmt.Errorf("%sspell.%w", mp, err)
 			}
+			if err := m.validateCharge(mp); err != nil {
+				return err
+			}
+		}
+		if (len(e.ThreatResetSpellIDs) == 0) != (e.ThreatResetMs == nil) || (e.ThreatResetMs != nil && *e.ThreatResetMs <= 0) || !idsValid(e.ThreatResetSpellIDs) {
+			return fmt.Errorf("%sthreat_reset_spell_ids: positive unique ids with a positive threat_reset_ms, or neither", path)
 		}
 	}
 	return nil
+}
+
+// validateCharge: a carrier mechanic is never avoidable per spell id and
+// carries every carrier field; any other mechanic carries none.
+func (m Mechanic) validateCharge(mp string) error {
+	if m.Charge != ChargeCarrier {
+		if m.Charge != "" || m.CarrierAura != 0 || len(m.CarrierSpellIDs) != 0 || m.GraceMs != nil || m.LingerMs != nil || m.MaxChargePerApplication != nil {
+			return fmt.Errorf("%scharge: carrier fields need charge %q", mp, ChargeCarrier)
+		}
+		return nil
+	}
+	return checkFields(mp,
+		fieldCheck{"avoidable", m.Avoidable}, fieldCheck{"carrier_aura", m.CarrierAura <= 0},
+		fieldCheck{"carrier_spell_ids", len(m.CarrierSpellIDs) == 0 || !idsValid(m.CarrierSpellIDs)},
+		fieldCheck{"grace_ms", m.GraceMs == nil || *m.GraceMs < 0}, fieldCheck{"linger_ms", m.LingerMs == nil || *m.LingerMs < 0},
+		fieldCheck{"max_charge_per_application", m.MaxChargePerApplication != nil && *m.MaxChargePerApplication < 1})
+}
+
+func idsValid(ids []int64) bool {
+	seen := map[int64]bool{}
+	for _, id := range ids {
+		if id <= 0 || seen[id] {
+			return false
+		}
+		seen[id] = true
+	}
+	return true
 }

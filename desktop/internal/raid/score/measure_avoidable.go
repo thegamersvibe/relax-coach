@@ -1,0 +1,119 @@
+package score
+
+import (
+	"math/big"
+	"slices"
+
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/death"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+)
+
+// avoidable measures the player's avoidable damage taken, as a fraction of
+// his max health, plus the carrier splash hits charged to him:
+// clamp(start - avoidable_per_maxhp*fraction - carrier_splash_hit*hits).
+// It is nil (unmeasured, never 100) when the encounter has no enabled mechanic
+// for his role, a needed penalty is unconfigured, or a per-spell mechanic
+// applies and no advanced-log max health of his was seen in the fight.
+func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Config, counts map[string]int64) *big.Rat {
+	var spells []int64
+	var carriers []cfg.Mechanic
+	for _, m := range rule.Mechanics {
+		if len(m.Roles) != 0 && !slices.Contains(m.Roles, v.role) {
+			continue
+		}
+		if m.Avoidable && m.Spell.ID > 0 {
+			spells = append(spells, m.Spell.ID)
+		}
+		if m.Charge == cfg.ChargeCarrier {
+			carriers = append(carriers, m)
+		}
+	}
+	if len(spells) == 0 && len(carriers) == 0 {
+		return nil
+	}
+	value := decimal(c.Scoring.CountStartScore)
+	if len(spells) > 0 {
+		perMaxHP, ok := c.Scoring.CountPenalties["avoidable_per_maxhp"]
+		var taken, maxHP int64
+		for _, e := range f.Events {
+			if e.InfoUnit == v.actor.ID && e.HPMax.Present && e.HPMax.V > 0 {
+				maxHP = max(maxHP, e.HPMax.V)
+			}
+			// Environmental damage is never charged, as in the death rule.
+			if e.Kind == model.Damage && e.Stream != model.SwingSource && e.Dst.ID == v.actor.ID && e.Src.ID != "" && slices.Contains(spells, e.SpellID) {
+				taken += effective(e.Amount, e.Overkill)
+			}
+		}
+		counts["avoidable_damage"], counts["avoidable_max_health"] = taken, maxHP
+		if !ok || maxHP <= 0 {
+			return nil
+		}
+		value = sub(value, mul(decimal(perMaxHP), div(integer(taken), integer(maxHP))))
+	}
+	if len(carriers) > 0 {
+		splash, ok := c.Scoring.CountPenalties["carrier_splash_hit"]
+		players := map[string]bool{}
+		for _, p := range f.Players {
+			players[p.ID] = true
+		}
+		var hits int64
+		for _, m := range carriers {
+			for _, h := range death.CarrierHits(f.Events, m, players, f.Owners) {
+				if h.Charged && h.Carrier == v.actor.ID {
+					hits++
+				}
+			}
+		}
+		counts["carrier_splash_hits"] = hits
+		if !ok {
+			return nil
+		}
+		value = sub(value, mul(decimal(splash), integer(hits)))
+	}
+	return clamp(value)
+}
+
+// aggroEpisodes counts the boss's landed melee runs on a non-tank while at
+// least one fight tank is alive. A swing within the encounter's threat-reset
+// window after a threat-reset spell is skipped; swings less than
+// death.pulled_aggro_ms apart are one episode.
+func aggroEpisodes(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Config) int64 {
+	tanks := map[string]bool{}
+	for id, role := range f.Roles {
+		if role == "tank" {
+			tanks[id] = true
+		}
+	}
+	dead := map[string]bool{}
+	var episodes int64
+	last, reset := model.Opt{}, model.Opt{}
+	for _, e := range ordered(f.Events) {
+		if tanks[e.Dst.ID] {
+			if e.IsDeath() {
+				dead[e.Dst.ID] = true
+			}
+			if e.Kind == model.Resurrect {
+				dead[e.Dst.ID] = false
+			}
+		}
+		if e.SpellID != 0 && slices.Contains(rule.ThreatResetSpellIDs, e.SpellID) {
+			reset = model.Some(e.TimeMs)
+		}
+		if e.Kind != model.Damage || e.Stream != model.SwingLanded || e.Dst.ID != v.actor.ID || !slices.Contains(f.BossUnits, e.Src.ID) {
+			continue
+		}
+		alive := false
+		for id := range tanks {
+			alive = alive || !dead[id]
+		}
+		if !alive || (reset.Present && rule.ThreatResetMs != nil && e.TimeMs-reset.V <= *rule.ThreatResetMs) {
+			continue
+		}
+		if !last.Present || e.TimeMs-last.V >= c.Scoring.Death.PulledAggroMs {
+			episodes++
+		}
+		last = model.Some(e.TimeMs)
+	}
+	return episodes
+}
