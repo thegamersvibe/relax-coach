@@ -773,5 +773,26 @@
     "new": "\treturn verdict{}\n}",
     "killed_by": "TestCarrierDeathOwnership",
     "rule": "E1b wired into avoidable rule"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_avoidable.go",
+    "old": "c.view.f.Roles[c.victim.ID])) && admitted(c, m) {",
+    "new": "c.view.f.Roles[c.victim.ID])) {",
+    "killed_by": "TestAvoidableDeathNeedsAdmittedHit",
+    "rule": "E7 death needs admitted hit"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_avoidable.go",
+    "old": "if i >= c.start && c.view.events[i].Dst.ID == c.victim.ID {",
+    "new": "if c.view.events[i].Dst.ID == c.victim.ID {",
+    "killed_by": "TestAvoidableDeathNeedsAdmittedHit",
+    "rule": "inside the window"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_avoidable.go",
+    "old": "if m.ReactionMs == nil && m.ExemptAura == 0 {\n\t\treturn true\n\t}",
+    "new": "",
+    "killed_by": "TestAvoidableMechanicRoles",
+    "rule": "unfiltered mechanics unchanged"
   }
 ]

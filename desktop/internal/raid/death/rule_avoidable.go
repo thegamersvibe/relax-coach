@@ -3,6 +3,7 @@ package death
 import (
 	"slices"
 
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 )
 
@@ -48,10 +49,26 @@ func avoidable(c *context) verdict {
 			continue
 		}
 		for _, m := range c.mechanics {
-			if m.Spell.ID == e.SpellID && m.Avoidable && (len(m.Roles) == 0 || slices.Contains(m.Roles, c.view.f.Roles[c.victim.ID])) {
+			if m.Spell.ID == e.SpellID && m.Avoidable && (len(m.Roles) == 0 || slices.Contains(m.Roles, c.view.f.Roles[c.victim.ID])) && admitted(c, m) {
 				return verdict{cause: Avoidable, owner: model.OwnerPlayer, owners: []string{c.victim.Name}}
 			}
 		}
 	}
 	return carrier(c)
+}
+
+// admitted: the victim took an admitted hit of the mechanic's spell inside
+// the death window (cfg.AvoidableHits, over the fight so far so reaction_ms
+// and the exempt aura see earlier lines). Without admission fields every
+// sourced hit is admitted, as before.
+func admitted(c *context, m cfg.Mechanic) bool {
+	if m.ReactionMs == nil && m.ExemptAura == 0 {
+		return true
+	}
+	for i := range cfg.AvoidableHits(c.view.events[:c.end+1], m) {
+		if i >= c.start && c.view.events[i].Dst.ID == c.victim.ID {
+			return true
+		}
+	}
+	return false
 }

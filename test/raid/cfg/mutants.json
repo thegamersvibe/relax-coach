@@ -1694,5 +1694,131 @@
     "new": "if false {",
     "killed_by": "TestCarrierHits",
     "rule": "E1b pet owner"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "if !m.Avoidable || m.Spell.ID <= 0 {",
+    "new": "if m.Spell.ID <= 0 {",
+    "killed_by": "TestAvoidableHits",
+    "rule": "admission only for avoidable mechanics"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "e.Stream == model.SwingSource || e.SpellID != m.Spell.ID || e.Src.ID == \"\"",
+    "new": "e.SpellID != m.Spell.ID || e.Src.ID == \"\"",
+    "killed_by": "TestAvoidableHits",
+    "rule": "melee never admitted"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "e.SpellID != m.Spell.ID || e.Src.ID == \"\"",
+    "new": "e.SpellID != m.Spell.ID",
+    "killed_by": "TestAvoidableHits",
+    "rule": "environmental never admitted"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "(!seen || e.TimeMs-last > *m.ReactionMs)",
+    "new": "(!seen)",
+    "killed_by": "TestAvoidableHits",
+    "rule": "reaction window bound"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "(!seen || e.TimeMs-last > *m.ReactionMs)",
+    "new": "(e.TimeMs-last > *m.ReactionMs)",
+    "killed_by": "TestAvoidableHits",
+    "rule": "first hit of a stay free"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "\t\tprevious[e.Dst.ID] = e.TimeMs\n",
+    "new": "",
+    "killed_by": "TestAvoidableHits",
+    "rule": "previous hit tracked"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "\t\t\tif held[e.Dst.ID] {\n\t\t\t\tcontinue\n\t\t\t}\n",
+    "new": "",
+    "killed_by": "TestAvoidableHits",
+    "rule": "held aura exempt"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "e.TimeMs-at <= *m.ExemptAfterMs",
+    "new": "e.TimeMs-at < *m.ExemptAfterMs",
+    "killed_by": "TestAvoidableHits",
+    "rule": "exempt window inclusive"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "\t\t\t\theld[e.Dst.ID] = false\n",
+    "new": "",
+    "killed_by": "TestAvoidableHits",
+    "rule": "removal ends holding"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "if exempt && e.SpellID == m.ExemptAura {",
+    "new": "if e.SpellID == m.ExemptAura {",
+    "killed_by": "TestAvoidableHits",
+    "rule": "exempt only when configured"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "m.ReactionMs != nil && (!m.Avoidable || *m.ReactionMs <= 0)",
+    "new": "m.ReactionMs != nil && *m.ReactionMs <= 0",
+    "killed_by": "TestCarrierAndThreatResetRules",
+    "rule": "reaction needs avoidable"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "m.ReactionMs != nil && (!m.Avoidable || *m.ReactionMs <= 0)",
+    "new": "m.ReactionMs != nil && (!m.Avoidable || *m.ReactionMs < 0)",
+    "killed_by": "TestCarrierAndThreatResetRules",
+    "rule": "reaction positive"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "(!m.Avoidable || m.ExemptAura <= 0 || m.ExemptAfterMs == nil)",
+    "new": "(m.ExemptAura <= 0 || m.ExemptAfterMs == nil)",
+    "killed_by": "TestCarrierAndThreatResetRules",
+    "rule": "exempt needs avoidable"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "(!m.Avoidable || m.ExemptAura <= 0 || m.ExemptAfterMs == nil)",
+    "new": "(!m.Avoidable || m.ExemptAfterMs == nil)",
+    "killed_by": "TestCarrierAndThreatResetRules",
+    "rule": "exempt aura positive"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "(!m.Avoidable || m.ExemptAura <= 0 || m.ExemptAfterMs == nil)",
+    "new": "(!m.Avoidable || m.ExemptAura <= 0)",
+    "killed_by": "TestCarrierAndThreatResetRules",
+    "rule": "exempt pair"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "fieldCheck{\"exempt_after_ms\", m.ExemptAfterMs != nil && *m.ExemptAfterMs < 0}",
+    "new": "fieldCheck{\"exempt_after_ms\", false}",
+    "killed_by": "TestCarrierAndThreatResetRules",
+    "rule": "exempt window non-negative"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/copy.go",
+    "old": "\t\te.Mechanics[i].ReactionMs = copyPointer(e.Mechanics[i].ReactionMs)\n",
+    "new": "",
+    "killed_by": "TestEncounterCopiesAdmissionFields",
+    "rule": "detached reaction"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/copy.go",
+    "old": "\t\te.Mechanics[i].ExemptAfterMs = copyPointer(e.Mechanics[i].ExemptAfterMs)\n",
+    "new": "",
+    "killed_by": "TestEncounterCopiesAdmissionFields",
+    "rule": "detached exempt window"
   }
 ]

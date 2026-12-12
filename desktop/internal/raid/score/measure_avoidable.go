@@ -15,14 +15,14 @@ import (
 // for his role, a needed penalty is unconfigured, or a per-spell mechanic
 // applies and no advanced-log max health of his was seen in the fight.
 func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Config, counts map[string]int64) *big.Rat {
-	var spells []int64
+	var spells []cfg.Mechanic
 	var carriers []cfg.Mechanic
 	for _, m := range rule.Mechanics {
 		if len(m.Roles) != 0 && !slices.Contains(m.Roles, v.role) {
 			continue
 		}
 		if m.Avoidable && m.Spell.ID > 0 {
-			spells = append(spells, m.Spell.ID)
+			spells = append(spells, m)
 		}
 		if m.Charge == cfg.ChargeCarrier {
 			carriers = append(carriers, m)
@@ -35,12 +35,19 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 	if len(spells) > 0 {
 		perMaxHP, ok := c.Scoring.CountPenalties["avoidable_per_maxhp"]
 		var taken, maxHP int64
-		for _, e := range f.Events {
+		// Admitted hits only (cfg.AvoidableHits: sourced, non-melee, passing
+		// reaction_ms and the exempt aura); one hit counts once.
+		admitted := map[int]bool{}
+		for _, m := range spells {
+			for i := range cfg.AvoidableHits(f.Events, m) {
+				admitted[i] = true
+			}
+		}
+		for i, e := range f.Events {
 			if e.InfoUnit == v.actor.ID && e.HPMax.Present && e.HPMax.V > 0 {
 				maxHP = max(maxHP, e.HPMax.V)
 			}
-			// Environmental damage is never charged, as in the death rule.
-			if e.Kind == model.Damage && e.Stream != model.SwingSource && e.Dst.ID == v.actor.ID && e.Src.ID != "" && slices.Contains(spells, e.SpellID) {
+			if admitted[i] && e.Dst.ID == v.actor.ID {
 				taken += effective(e.Amount, e.Overkill)
 			}
 		}

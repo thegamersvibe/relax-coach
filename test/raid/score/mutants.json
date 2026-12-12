@@ -2002,10 +2002,10 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "e.Stream != model.SwingSource && e.Dst.ID == v.actor.ID && e.Src.ID != \"\"",
-    "new": "e.Stream != model.SwingSource && e.Dst.ID == v.actor.ID",
+    "old": "\t\t\t\tadmitted[i] = true\n",
+    "new": "",
     "killed_by": "TestAvoidableFractionOfMaxHealth",
-    "rule": "E1a environmental not charged"
+    "rule": "E1a admitted hits are charged (environmental exclusion is now in cfg.AvoidableHits)"
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
@@ -2083,5 +2083,12 @@
     "new": "mul(decimal(penalty), integer(counts[\"boss_swings_taken\"]))",
     "killed_by": "TestAggroEpisodes",
     "rule": "E1c priced per episode"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if admitted[i] && e.Dst.ID == v.actor.ID {",
+    "new": "if e.SpellID == spells[0].Spell.ID && e.Dst.ID == v.actor.ID {",
+    "killed_by": "TestAvoidableHitAdmission",
+    "rule": "admitted hits only"
   }
 ]

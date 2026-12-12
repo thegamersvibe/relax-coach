@@ -54,6 +54,8 @@ func copyEncounter(e EncounterRule) EncounterRule {
 		e.Mechanics[i].GraceMs = copyPointer(e.Mechanics[i].GraceMs)
 		e.Mechanics[i].LingerMs = copyPointer(e.Mechanics[i].LingerMs)
 		e.Mechanics[i].MaxChargePerApplication = copyPointer(e.Mechanics[i].MaxChargePerApplication)
+		e.Mechanics[i].ReactionMs = copyPointer(e.Mechanics[i].ReactionMs)
+		e.Mechanics[i].ExemptAfterMs = copyPointer(e.Mechanics[i].ExemptAfterMs)
 	}
 	e.ThreatResetSpellIDs = slices.Clone(e.ThreatResetSpellIDs)
 	e.ThreatResetMs = copyPointer(e.ThreatResetMs)

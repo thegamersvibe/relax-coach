@@ -411,6 +411,9 @@ func (c *Config) validateEncounters() error {
 			if err := m.validateCharge(mp); err != nil {
 				return err
 			}
+			if err := m.validateAdmission(mp); err != nil {
+				return err
+			}
 		}
 		if (len(e.ThreatResetSpellIDs) == 0) != (e.ThreatResetMs == nil) || (e.ThreatResetMs != nil && *e.ThreatResetMs <= 0) || !idsValid(e.ThreatResetSpellIDs) {
 			return fmt.Errorf("%sthreat_reset_spell_ids: positive unique ids with a positive threat_reset_ms, or neither", path)
@@ -433,6 +436,16 @@ func (m Mechanic) validateCharge(mp string) error {
 		fieldCheck{"carrier_spell_ids", len(m.CarrierSpellIDs) == 0 || !idsValid(m.CarrierSpellIDs)},
 		fieldCheck{"grace_ms", m.GraceMs == nil || *m.GraceMs < 0}, fieldCheck{"linger_ms", m.LingerMs == nil || *m.LingerMs < 0},
 		fieldCheck{"max_charge_per_application", m.MaxChargePerApplication != nil && *m.MaxChargePerApplication < 1})
+}
+
+// validateAdmission: per-hit admission fields belong to avoidable per-spell
+// mechanics only; reaction_ms is positive; exempt_aura and exempt_after_ms
+// come together, with a positive aura id and a non-negative window.
+func (m Mechanic) validateAdmission(mp string) error {
+	return checkFields(mp,
+		fieldCheck{"reaction_ms", m.ReactionMs != nil && (!m.Avoidable || *m.ReactionMs <= 0)},
+		fieldCheck{"exempt_aura", (m.ExemptAura != 0 || m.ExemptAfterMs != nil) && (!m.Avoidable || m.ExemptAura <= 0 || m.ExemptAfterMs == nil)},
+		fieldCheck{"exempt_after_ms", m.ExemptAfterMs != nil && *m.ExemptAfterMs < 0})
 }
 
 func idsValid(ids []int64) bool {
