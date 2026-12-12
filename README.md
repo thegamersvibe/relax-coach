@@ -10,15 +10,15 @@ Four **separate WoW Forever addons**, plus a native Windows report app:
 
 ## Download
 
-**[Download release v1.9.6](https://github.com/thegamersvibe/relax-coach/releases/tag/v1.9.6)**:
+**[Download release v1.9.7](https://github.com/thegamersvibe/relax-coach/releases/tag/v1.9.7)**:
 
-- `RelaxCoach-RaidBundle-1.9.6.zip` — the four independent addons (Coach, Journey, Relax Quest Planner 0.4.0, Relax Raid 0.3.0), Journey guide content **4.00.12**, the Windows app and optional installer/restore scripts. From v1.8.0 the combined download is named `RelaxCoach-RaidBundle-<version>.zip` because it adds the Relax Raid folder; v1.5.0 to v1.7.2 used `RelaxCoach-Bundle-<version>.zip`, and earlier releases `RelaxCoach-Guild-<version>.zip`.
+- `RelaxCoach-RaidBundle-1.9.7.zip` — the four independent addons (Coach, Journey, Relax Quest Planner 0.4.0, Relax Raid 0.3.1), Journey guide content **4.00.12**, the Windows app and optional installer/restore scripts. From v1.8.0 the combined download is named `RelaxCoach-RaidBundle-<version>.zip` because it adds the Relax Raid folder; v1.5.0 to v1.7.2 used `RelaxCoach-Bundle-<version>.zip`, and earlier releases `RelaxCoach-Guild-<version>.zip`.
 - `RelaxCoach.exe` — app-only download, for updating the application separately.
 - `SHA256SUMS.txt` — checksums for these release assets.
 
 **On app 1.9.0?** Use **Check App Update → Update App**; only the executable is updated by 1.9.0. The new app restores verified quarantined files at startup. Close WoW and restart the app if saved settings are deferred, then use **Updates → Check → Update** for the current bundle.
 
-**On app 1.9.5, 1.9.4, 1.9.3, 1.9.2, 1.9.1 or 1.8.x?** Use **Updates → Update everything**, or **Check App Update → Update App** first and then **Updates → Check → Update**. Because this release includes a new app, the app updates itself before it installs the newer addons. Restart WoW after adding or restoring addon folders so the client discovers them.
+**On app 1.9.6, 1.9.5, 1.9.4, 1.9.3, 1.9.2, 1.9.1 or 1.8.x?** Use **Updates → Update everything**, or **Check App Update → Update App** first and then **Updates → Check → Update**. Because this release includes a new app, the app updates itself before it installs the newer addons. Restart WoW after adding or restoring addon folders so the client discovers them.
 
 **On app 1.7.x?** Run **Check App Update → Update App** first, then **Updates → Check → Update** (or use **Updates → Update everything**). Apps before 1.8.0 do not know the new Relax Raid folder: they report this release as app-only and do not install it until the app has updated itself. After the addon update, exit WoW completely and start it again, because Relax Raid is a new addon folder.
 
@@ -28,7 +28,18 @@ Four **separate WoW Forever addons**, plus a native Windows report app:
 
 **On app 1.4.x?** Use **Check App Update → Update App** first, then close WoW and use **Check for updates → Update Addon**. Apps before 1.5.0 cannot install the bundle (from 1.5.0) and report it as an app-only release until the app is updated. App 1.4.0 needs one manual EXE replacement with Relax Coach closed before it can update itself.
 
-There is deliberately no Coach-only `RelaxCoach-1.9.6.zip`: older apps must not report a completed addon update while leaving the guide content behind. The previous app-only v1.4.1 release remains unchanged.
+There is deliberately no Coach-only `RelaxCoach-1.9.7.zip`: older apps must not report a completed addon update while leaving the guide content behind. The previous app-only v1.4.1 release remains unchanged.
+
+## What's new in v1.9.7
+
+- **Uploading a combat log that was never scored.** In **Settings → Upload existing saved files**, leave the night file empty and choose the combat log: **Queue saved raid night and log** now scores the log first, as the Raids tab does, and its eligible raid nights are queued for upload. Before, it showed an error and nothing was queued. Without the Raids tab it says "This combat log hasn't been scored yet. Score it first, then upload." If scoring fails, it says so and that nothing was queued; if the raid rules could not be loaded, it asks you to restart Relax Coach. **Retry uploads** with nothing queued now says "Nothing is queued to retry." A raid night file that is too large for the site now says how large it is and the site's limit, instead of "Only raid night files ... can be uploaded."
+- **Nights the guild site scores itself.** When the guild site scores a night itself and so turns down the app's night file, the upload status now reads "Night file: This night is scored by the site; this PC's night file is not needed." instead of an unexpected-response error. The raw log upload is unaffected, and the app does not retry that night file. Officers no longer get a "Browse pack not uploaded" notice for such a night; another night in the same upload whose night file was refused still shows its own notice. Until the site switches on its own scoring, nothing changes.
+- **One run per raid or dungeon visit.** A raid or dungeon run with graveyard trips or a /reload now shows as one run. Before, each graveyard run or /reload could start a new run, so one raid night could show as many runs. A boss pull right after a graveyard run now belongs to its run even when the combat log has no zone line for the return. Nights already saved on this PC keep their runs until the combat log is scored again.
+- **A /reload joins a run only when it is the same group.** After a /reload, the log continues the run only when a player from that run, or a run player's pet, shows up again; otherwise what follows is a separate run, so another group's raid is never added to yours. A death in a boss fight is counted once, even when the game logs the boss pull late.
+- **Hyjal Summit rules.** Gharalis the Abyssal now counts both of its boss units, so boss damage, boss melee and tank roles on that fight read both. Three Hyjal mechanics are now avoidable: Wild Slash on Bandalar (for damage dealers and healers; a tank in front of the boss is doing their job), and the Rotting Spit acid pool and Boiling Water on Gharalis (for everyone). A death to one of them counts as an avoidable death, and Relax Raid's Death Recap marks these three spells as on the guild's avoidable list. Hyjal nights score differently from 1.9.6, so the scoring version moves to **1.7.1**; no other scoring value changes.
+- **Update from 1.9.6, 1.9.5, 1.9.4, 1.9.3, 1.9.2, 1.9.1 or 1.8.x:** use **Updates → Update everything**, or **Check App Update → Update App** first, then **Updates → Check → Update**. On **1.9.0**, update the app first; it restores verified quarantined entries at startup. Close WoW and restart the app if saves are deferred, then update the bundle. Apps before 1.8.0 still need the app update first.
+- Coach and the Windows app are **1.9.7**; Coach changes only its version number. Relax Raid moves to **0.3.1**; its only change is that the in-game Death Recap marks the three Hyjal avoidable spells above as on the guild's avoidable list. Restart WoW after updating so the game loads it. Relax Journey (`4.00.04`), guide content (`4.00.12`) and Relax Quest Planner (`0.4.0`) are unchanged.
+- **Not tested in game: alpha, owner's decision.** Offline checks do not establish native Windows or game acceptance.
 
 ## What's new in v1.9.6
 
@@ -399,10 +410,10 @@ logs are never changed or deleted. Settings can disable uploads. See the
 - A process running with your own Windows rights that swaps folders inside your game folder during the restore could redirect a move; existing links are refused. Hardening remains deferred; this release does not fix that race.
 
 - Optional installed providers: GearQuest Forever for comparable item scores, ForeverDungeonJournal for dungeon information. Unknown or incomparable gear is shown as unscored, not assigned an invented score.
-- Included Journey code: `4.00.04`; Relax package/Coach version: `1.9.6`; guide-content version: `4.00.12`. The original signed catalog and guide bytes are retained. The content's existing validity date is **18 December 2026**; this release does not remove expiry checks.
+- Included Journey code: `4.00.04`; Relax package/Coach version: `1.9.7`; guide-content version: `4.00.12`. The original signed catalog and guide bytes are retained. The content's existing validity date is **18 December 2026**; this release does not remove expiry checks.
 - This is not a claim of complete coverage for every custom Forever class/spec/item or every leveling route. Some route entries are stubs.
-- The 1.9.6 offline suites exercise night-file writing, automatic upload queues, browse-pack upload and format fallback, per-fight admission, future-dated local feed recovery and restore safety. Real-asset updater/bundle checks run separately after release assets are built. Native Windows restore/update behavior and in-game behavior remain untested.
-- An intermittent blank native window occurred during earlier development. That earlier candidate passed ten restart/Refresh cycles and a more-than-three-minute minimize/restore test, but the root cause was not conclusively identified. This is not native acceptance evidence for 1.9.6. If the window is blank, close and reopen it and report the issue.
+- The 1.9.7 offline suites exercise night-file writing, automatic upload queues, browse-pack upload and format fallback, per-fight admission, future-dated local feed recovery and restore safety. Real-asset updater/bundle checks run separately after release assets are built. Native Windows restore/update behavior and in-game behavior remain untested.
+- An intermittent blank native window occurred during earlier development. That earlier candidate passed ten restart/Refresh cycles and a more-than-three-minute minimize/restore test, but the root cause was not conclusively identified. This is not native acceptance evidence for 1.9.7. If the window is blank, close and reopen it and report the issue.
 
 ## Privacy and credits
 
