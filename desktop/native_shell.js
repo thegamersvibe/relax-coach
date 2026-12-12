@@ -60,9 +60,12 @@ const rc = Object.freeze({
 // Guild-upload replies carry their own sequence; a slow read cannot undo an opt-out.
 let uploadSnapshot = null, uploadSaving = false, uploadActionBusy = false, uploadReading = false, uploadNoticeAsked = false;
 const olderUpload = s => uploadSnapshot && typeof s.Seq === 'number' && s.Seq < uploadSnapshot.Seq;
-// Upload log (server scoring) is offered to a linked site officer only in a
-// build where the site scores uploads.
-const uploadOnlyFor = s => s.ServerScoring === true && s.IsOfficer === true && (s.Role === 'officer' || s.Role === 'admin');
+// Upload log (server scoring) is offered to a linked site officer only when
+// Go's ServerScoring is true: the build's switch is on and this session's /me
+// said the site scores uploaded logs (off or not known yet is false). The
+// Upload log button and the empty-queue Retry line both follow it (#172).
+const uploadOfficer = s => s.IsOfficer === true && (s.Role === 'officer' || s.Role === 'admin');
+const uploadOnlyFor = s => s.ServerScoring === true && uploadOfficer(s);
 function displayUpload(s) {
   if (!s || typeof s.Enabled !== 'boolean') return;
   if (olderUpload(s)) return;
@@ -79,7 +82,7 @@ function displayUpload(s) {
   $('raid-upload-log-note').hidden = !uploadOnly;
   // A build with the switch on while the site does not say it scores uploaded
   // logs: an officer sees the short reason Go sends; the default build sends none.
-  const uploadOnlyOff = !uploadOnly && typeof s.UploadOnlyNote === 'string' && s.UploadOnlyNote !== '' && s.IsOfficer === true && (s.Role === 'officer' || s.Role === 'admin');
+  const uploadOnlyOff = !uploadOnly && typeof s.UploadOnlyNote === 'string' && s.UploadOnlyNote !== '' && uploadOfficer(s);
   $('raid-upload-log-off').textContent = uploadOnlyOff ? s.UploadOnlyNote : '';
   $('raid-upload-log-off').hidden = !uploadOnlyOff;
   // The night-file rules describe Process on this PC; with Upload log shown the
