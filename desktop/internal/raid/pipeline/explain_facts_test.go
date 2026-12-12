@@ -121,7 +121,7 @@ func TestExplainShowsOnlyPartsThatLostPoints(t *testing.T) {
 
 // A player with nothing factual to say gets no line: "nothing to explain"
 // is a placeholder, not a fact (factcheck rule 1).
-func TestExplainNothingToExplainIsOneLine(t *testing.T) {
+func TestExplainNoFactNoLine(t *testing.T) {
 	in := dpsInput(t)
 	for k := range in.Summary.Parts {
 		in.Summary.Parts[k] = big.NewRat(100, 1)

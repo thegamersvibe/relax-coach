@@ -62,7 +62,7 @@ var explainData []byte
 // Display labels only (never scoring), from explain.json: avoidLabels marks
 // abilities avoidable per encounter from log evidence; eventLevelOnly lists
 // spells counted only on event-level evidence, so a flat tally skips them even
-// when a rule lists them; killReference is the sample-based "what kills do
+// when a rule lists them; killReference is the external "what kills do
 // differently" line per encounter, never tonight's data.
 var avoidLabels, eventLevelOnly, killReference = func() (map[int64][]int64, map[int64]bool, map[int64]string) {
 	var v struct {
@@ -218,7 +218,12 @@ type partEvidence struct {
 	medianMs *big.Rat   // sum of median share × pull length (activity)
 	medianW  int64      // sum of the pull lengths medianMs weighs
 	equal    *big.Rat   // sum of each pull's team amount / its team size (healer)
-	boss     int        // pulls behind ratios that are boss pulls
+	// Boss output, pooled over boss pulls only (factcheck rule 3): own boss
+	// damage, the role median rate times each pull's length, alive and pull
+	// time, and the peers behind those medians.
+	bossN, bossOwn, bossMs, bossAlive int64
+	bossRef                           *big.Rat
+	bossPeersMin, bossPeersMax        int64
 
 	peersMin int64
 	peersMax int64
@@ -228,7 +233,7 @@ type partEvidence struct {
 }
 
 func gather(in ExplainInput, name string) partEvidence {
-	e := partEvidence{sum: map[string]int64{}, measured: map[string]bool{}, points: map[string][]int64{}, medianMs: new(big.Rat), equal: new(big.Rat)}
+	e := partEvidence{sum: map[string]int64{}, measured: map[string]bool{}, points: map[string][]int64{}, medianMs: new(big.Rat), equal: new(big.Rat), bossRef: new(big.Rat)}
 	for _, fs := range in.Night.Fights {
 		if fs.Role != in.Summary.Role {
 			continue
@@ -270,11 +275,17 @@ func gather(in ExplainInput, name string) partEvidence {
 					entries = "baseline n=" + strconv.FormatInt(p.BaselineEntries.V, 10) + ", "
 				}
 				e.external = append(e.external, line+" ("+entries+strings.TrimPrefix(p.Baseline, "external:forever-logs:")+")")
-			case name == "output" && c["fight_ms"] > 0 && c["baseline_damage_num"] > 0 && c["baseline_damage_den"] > 0:
-				own := big.NewRat(c["boss_damage"], c["fight_ms"])
-				e.ratios = append(e.ratios, new(big.Rat).Quo(own, big.NewRat(c["baseline_damage_num"], c["baseline_damage_den"])))
-				if f.Boss {
-					e.boss++
+			case name == "output" && f.Boss && c["fight_ms"] > 0 && c["baseline_damage_num"] > 0 && c["baseline_damage_den"] > 0:
+				e.bossN++
+				e.bossOwn += c["boss_damage"]
+				e.bossMs += c["fight_ms"]
+				e.bossAlive += c["alive_ms"]
+				e.bossRef.Add(e.bossRef, new(big.Rat).Mul(big.NewRat(c["baseline_damage_num"], c["baseline_damage_den"]), big.NewRat(c["fight_ms"], 1)))
+				if n := c["baseline_players"]; n > 0 {
+					if e.bossPeersMin == 0 || n < e.bossPeersMin {
+						e.bossPeersMin = n
+					}
+					e.bossPeersMax = max(e.bossPeersMax, n)
 				}
 			case name == "activity" && c["baseline_active_num"] > 0 && c["baseline_active_den"] > 0:
 				m := big.NewRat(c["baseline_active_num"], c["baseline_active_den"])
@@ -289,26 +300,60 @@ func gather(in ExplainInput, name string) partEvidence {
 	return e
 }
 
-func mean(v []*big.Rat) *big.Rat {
-	if len(v) == 0 {
-		return nil
-	}
-	s := new(big.Rat)
-	for _, x := range v {
-		s.Add(s, x)
-	}
-	return s.Quo(s, big.NewRat(int64(len(v)), 1))
-}
+func peers(e partEvidence, noun string) string { return peerRange(e.peersMin, e.peersMax, noun) }
 
-func peers(e partEvidence, noun string) string {
-	if e.peersMin == 0 {
+func peerRange(lo, hi int64, noun string) string {
+	if lo == 0 {
 		return ""
 	}
-	n := strconv.FormatInt(e.peersMin, 10)
-	if e.peersMax != e.peersMin {
-		n += "–" + strconv.FormatInt(e.peersMax, 10)
+	n := strconv.FormatInt(lo, 10)
+	if hi != lo {
+		n += "–" + strconv.FormatInt(hi, 10)
 	}
 	return ", " + n + " " + noun
+}
+
+// causeShare is one measure's share of a part's lost points over the night
+// role's counted fights: per fight, each measured measure loses its weight
+// times its missing tenths, over the fight's measured weight (the score's
+// makePart rule). nil when the part lost nothing.
+func causeShare(in ExplainInput, part, measure string) *big.Rat {
+	weights := in.Config.Scoring.MeasureWeights[part]
+	num, den := new(big.Rat), new(big.Rat)
+	for _, fs := range in.Night.Fights {
+		if fs.Role != in.Summary.Role {
+			continue
+		}
+		for _, p := range fs.Parts {
+			if p.Name != part || !p.Tenths.Present {
+				continue
+			}
+			c := p.Evidence.Counts
+			total, lost := new(big.Rat), map[string]*big.Rat{}
+			for m, w := range weights {
+				if c["measured."+m] != 1 || w <= 0 {
+					continue
+				}
+				wr := new(big.Rat).SetFloat64(w)
+				total.Add(total, wr)
+				lost[m] = new(big.Rat).Mul(wr, big.NewRat(max(int64(0), fullTenths-c["points_tenths."+m]), 1))
+			}
+			if total.Sign() == 0 {
+				continue
+			}
+			for m, l := range lost {
+				l.Quo(l, total)
+				den.Add(den, l)
+				if m == measure {
+					num.Add(num, l)
+				}
+			}
+		}
+	}
+	if den.Sign() == 0 {
+		return nil
+	}
+	return num.Quo(num, den)
 }
 
 // killers lists the player's killing abilities, most frequent first.
@@ -356,15 +401,18 @@ func avoidOrder(a map[string]AvoidHits) []string {
 	return names
 }
 
-// NothingToExplain is the one line shown for a scored player when no log
-// fact explains a lost point.
-const NothingToExplain = "Nothing to explain: no part lost a point on a fact in the log"
+// fixOption is a concrete next-raid change and the measure whose lost
+// points it addresses ("" when the whole part's loss is player-controllable,
+// as for preparation).
+type fixOption struct {
+	measure, text string
+}
 
 type explained struct {
 	name   string
 	loss   *big.Rat
-	driver string // the "why" text after the points
-	fix    string // the concrete next-raid change; empty when none applies
+	driver string      // the "why" text after the points
+	fixes  []fixOption // concrete next-raid changes; none when none applies
 }
 
 // ExplainPlayer returns one plain line per score part plus a wipes line, and
@@ -401,32 +449,50 @@ func ExplainPlayer(in ExplainInput) (why []string, next []string) {
 		if r.loss.Sign() <= 0 || l == "0.0" {
 			continue // no points lost: a full score restated is not a fact
 		}
-		r.driver, r.fix = drive(in, name, gather(in, name))
+		r.driver, r.fixes = drive(in, name, gather(in, name))
 		if r.driver == "" {
 			continue // points lost but no log fact names why
 		}
 		why = append(why, partTitle(name)+" "+Decimal(points)+" (−"+l+"): "+r.driver)
-		if r.fix != "" {
-			r.fix += " (−" + l + " points on " + partTitle(name) + ")"
-		}
 		rows = append(rows, r)
 	}
 	if line := wipesLine(in); line != "" {
 		why = append(why, line)
 	}
-	sort.SliceStable(rows, func(i, j int) bool { return rows[i].loss.Cmp(rows[j].loss) > 0 })
+	// Next raid: only measured, player-controllable causes, ranked by the
+	// points their own cause lost (a measure's share of its part's loss).
+	type candidate struct {
+		loss *big.Rat
+		text string
+	}
+	var cands []candidate
 	for _, r := range rows {
-		if len(next) == 2 || r.loss.Cmp(minAdviceLoss) < 0 {
+		l := r.loss.FloatString(1)
+		for _, f := range r.fixes {
+			c := candidate{loss: r.loss, text: f.text + " (−" + l + " points on " + partTitle(r.name) + ")"}
+			if f.measure != "" {
+				share := causeShare(in, r.name, f.measure)
+				if share == nil {
+					continue
+				}
+				c.loss = new(big.Rat).Mul(r.loss, share)
+				if share.Cmp(big.NewRat(1, 1)) < 0 {
+					c.text = f.text + " (−" + c.loss.FloatString(1) + " of the −" + l + " points on " + partTitle(r.name) + ")"
+				}
+			}
+			if c.loss.Cmp(minAdviceLoss) >= 0 {
+				cands = append(cands, c)
+			}
+		}
+	}
+	sort.SliceStable(cands, func(i, j int) bool { return cands[i].loss.Cmp(cands[j].loss) > 0 })
+	for _, c := range cands {
+		if len(next) == 2 {
 			break
 		}
-		if r.fix != "" {
-			next = append(next, r.fix)
-		}
+		next = append(next, c.text)
 	}
-	if len(why) == 0 {
-		why = []string{NothingToExplain}
-	}
-	return why, next
+	return why, next // no fact, no line: there is no "nothing to explain" placeholder
 }
 
 func wipesLine(in ExplainInput) string {
@@ -444,53 +510,106 @@ func wipesLine(in ExplainInput) string {
 	if wipes == 0 {
 		return "" // no wipe weighed on the score
 	}
-	return fmt.Sprintf("Wipes: %d of %d counted boss fights were wipes (base weight ", wipes, bosses) + strconv.FormatFloat(in.Config.Scoring.Night.WipeWeight, 'f', -1, 64) + " of a kill, before the short-pull and coverage factors)"
+	return fmt.Sprintf("Wipes: %d of %d counted boss fights were wipes (", wipes, bosses) + wipeWeights(in, func(model.Fight) string { return "" }) + "; before the coverage factor)"
 }
 
-// drive returns the part's driver text and its concrete fix, from evidence.
-func drive(in ExplainInput, name string, e partEvidence) (string, string) {
+// wipeBase is the kind's wipe weight before the short-pull factor.
+func wipeBase(in ExplainInput, kind string) float64 { return in.Config.Scoring.Night.WipeWeight }
+
+// wipeWeights lists the counted boss wipes by their actual weight under the
+// score's fightWeight rule: the kind's wipe weight, times
+// confidence.short_fight_weight for a low-confidence (short) pull. kind
+// names a wipe's group ("" for a single wipe weight).
+func wipeWeights(in ExplainInput, kind func(model.Fight) string) string {
+	type group struct {
+		kind  string
+		short bool
+	}
+	n := map[group]int64{}
+	w := map[group]float64{}
+	var order []group
+	for _, fs := range in.Night.Fights {
+		f := in.Fights[fs.FightID]
+		if fs.Role != in.Summary.Role || !fs.Tenths.Present || !f.Boss || f.Success != model.Some(0) {
+			continue
+		}
+		g := group{kind(f), slices.Contains(fs.Flags, "lowConfidenceFight")}
+		if _, ok := n[g]; !ok {
+			order = append(order, g)
+			weight := wipeBase(in, g.kind)
+			if g.short {
+				weight *= in.Config.Scoring.Confidence.ShortFightWeight
+			}
+			w[g] = weight
+		}
+		n[g]++
+	}
+	sort.SliceStable(order, func(i, j int) bool {
+		if order[i].kind != order[j].kind {
+			return order[i].kind < order[j].kind
+		}
+		return !order[i].short && order[j].short
+	})
+	var parts []string
+	for i, g := range order {
+		label := strconv.FormatInt(n[g], 10)
+		if g.kind != "" {
+			label += " " + g.kind
+		}
+		if g.short {
+			label += " short"
+		}
+		label += " at " + strconv.FormatFloat(w[g], 'f', -1, 64)
+		if i == 0 {
+			label += " of a kill"
+		}
+		parts = append(parts, label)
+	}
+	return strings.Join(parts, ", ")
+}
+
+// drive returns the part's driver text and its concrete fixes, from evidence.
+func drive(in ExplainInput, name string, e partEvidence) (string, []fixOption) {
 	c := e.sum
 	switch name {
 	case "output":
 		// A gap to an output reference is an outcome, not a fix: no advice.
 		if len(e.external) > 0 {
-			return strings.Join(e.external, "; "), ""
+			return strings.Join(e.external, "; "), nil
 		}
 		if c["team_low_health_effective"] > 0 {
-			d := pct(c["low_health_effective"], c["team_low_health_effective"]) + " of the healers' healing on players at or below " + lowHealth(in) + " health (absorbs included)"
+			d := ratPct1(big.NewRat(c["low_health_effective"], c["team_low_health_effective"])) + " of the healers' healing on players at or below " + lowHealth(in) + " health (absorbs included)"
 			if e.equal.Sign() > 0 {
-				d += ", against an equal share of " + ratPct(new(big.Rat).Quo(e.equal, big.NewRat(c["team_low_health_effective"], 1))) + " matched per pull" + strings.Replace(peers(e, "healers"), ", ", " (", 1) + ")"
+				d += ", against an equal share of " + ratPct1(new(big.Rat).Quo(e.equal, big.NewRat(c["team_low_health_effective"], 1))) + " matched per pull" + strings.Replace(peers(e, "healers"), ", ", " (", 1) + ")"
 			}
-			return d, ""
+			return d, nil
 		}
-		m := mean(e.ratios)
-		if m == nil {
-			return "", ""
+		// Boss pulls only, pooled (factcheck rule 3): trash and the equal
+		// weighting of per-pull ratios are not in this comparison.
+		if e.bossN == 0 || e.bossRef.Sign() <= 0 {
+			return "", nil
 		}
-		scope := plural(int64(e.fights), "pull", "pulls") + ": " + strconv.Itoa(e.boss) + " boss, " + strconv.Itoa(len(e.ratios)-e.boss) + " trash; each pull weighted equally" + strings.Replace(peers(e, "same-role peers"), ", ", "; ", 1)
-		d := ratio(m) + " the same-role median damage per second, mean of per-pull ratios (" + scope + ")"
-		if c["fight_ms"] > 0 && c["alive_ms"] < c["fight_ms"] {
-			d += "; alive " + pct(c["alive_ms"], c["fight_ms"]) + " of the pull, time dead counts as zero"
+		r := new(big.Rat).Quo(big.NewRat(e.bossOwn, 1), e.bossRef)
+		d := ratio(r) + " the same-role median boss damage, pooled over " + plural(e.bossN, "boss pull", "boss pulls") + " (own boss damage ÷ role median rate × pull length; trash excluded" + strings.Replace(peerRange(e.bossPeersMin, e.bossPeersMax, "same-role peers"), ", ", "; ", 1) + ")"
+		if e.bossMs > 0 && e.bossAlive < e.bossMs {
+			d += "; alive " + pct(e.bossAlive, e.bossMs) + " of those pulls, time dead counts as zero"
 		}
-		return d, ""
+		return d, nil
 	case "activity":
 		if c["fight_ms"] <= 0 {
-			return "", ""
+			return "", nil
 		}
 		own := big.NewRat(c["active_ms"], c["fight_ms"])
-		d := "active " + ratPct(own) + " of the pull (casts, global cooldowns and melee)"
+		d := "active " + ratPct1(own) + " of the pull (casts, global cooldowns and melee)"
 		if e.medianW > 0 {
 			m := new(big.Rat).Quo(e.medianMs, big.NewRat(e.medianW, 1))
-			o, r := ratPct(own), ratPct(m)
+			o, r := ratPct1(own), ratPct1(m)
 			if o == r {
-				o, r = ratPct1(own), ratPct1(m)
-			}
-			if o == r {
-				return "", "" // pooled time equals the median: no fact explains the per-pull loss
+				return "", nil // pooled time equals the median: no fact explains the per-pull loss
 			}
 			d = "active " + o + " of the pull (casts, global cooldowns and melee) against a role median of " + r + " weighted by pull length"
 		}
-		return d, "" // downtime is not shown to be voluntary: no advice
+		return d, nil // downtime is not shown to be voluntary: no advice
 	case "mechanics":
 		return mechanicsDriver(in, e)
 	case "preparation":
@@ -531,30 +650,19 @@ func drive(in ExplainInput, name string, e partEvidence) (string, string) {
 			parts = append(parts, "missing at the pull: "+strings.Join(missing, ", "))
 			fixes = append(fixes, "use "+strings.Join(missing, ", ")+" before the pull")
 		}
-		fix := ""
+		var fix []fixOption
 		if len(fixes) > 0 {
-			fix = "Prepare: " + strings.Join(fixes, "; ")
+			fix = []fixOption{{"", "Prepare: " + strings.Join(fixes, "; ")}}
 		}
 		return strings.Join(parts, "; "), fix
 	}
-	return "", ""
+	return "", nil
 }
 
-func mechanicsDriver(in ExplainInput, e partEvidence) (string, string) {
+func mechanicsDriver(in ExplainInput, e partEvidence) (string, []fixOption) {
 	c := e.sum
 	var parts []string
-	type option struct {
-		points int64
-		fix    string
-	}
-	var options []option
-	low := func(m string) int64 { // the measure's lowest points over the fights
-		v := e.points[m]
-		if len(v) == 0 {
-			return fullTenths
-		}
-		return slices.Min(v)
-	}
+	var options []fixOption
 	deaths := c["owned_deaths"]
 	if e.measured["deaths"] {
 		if deaths > 0 {
@@ -590,18 +698,15 @@ func mechanicsDriver(in ExplainInput, e partEvidence) (string, string) {
 			if in.DamageTaken > 0 {
 				fix += ", " + pct(top.Damage, in.DamageTaken) + " of your damage taken"
 			}
-			options = append(options, option{low("avoidable"), fix})
+			options = append(options, fixOption{"avoidable", fix})
 		}
 	}
-	if e.measured["boss_swings"] {
-		if n := max(c["aggro_episodes"], c["boss_swings_taken"]); n > 0 {
-			label := plural(c["boss_swings_taken"], "boss melee swing", "boss melee swings") + " taken"
-			if c["aggro_episodes"] > 0 {
-				label = plural(c["aggro_episodes"], "aggro episode", "aggro episodes")
-			}
-			parts = append(parts, label)
-			options = append(options, option{low("boss_swings"), "Stay off the boss's threat and melee: " + label})
-		}
+	// A bare count of boss melee swings taken has no consequence of its own
+	// (factcheck rule 1); an aggro episode is a player-controllable event.
+	if e.measured["boss_swings"] && c["aggro_episodes"] > 0 {
+		label := plural(c["aggro_episodes"], "aggro episode", "aggro episodes")
+		parts = append(parts, label)
+		options = append(options, fixOption{"boss_swings", "Stay off the boss's threat: " + label})
 	}
 	// Survival tools (defensive or potion ready at death) are L2's
 	// event-level data; without it there is no line number and no advice.
@@ -624,21 +729,12 @@ func mechanicsDriver(in ExplainInput, e partEvidence) (string, string) {
 			for _, k := range tools {
 				ready = append(ready, "died "+times(in.SurvivalReady[k])+" with "+k+" ready")
 			}
+			// A fact, not a fix: ready at death does not show the death was
+			// the player's biggest preventable cause (factcheck item 6).
 			parts = append(parts, "survival tools: "+strings.Join(ready, ", "))
-			n := in.SurvivalReady[tools[0]]
-			count := map[int64]string{1: "once", 2: "twice"}[n]
-			if count == "" {
-				count = times(n)
-			}
-			options = append(options, option{low("deaths"), "Use " + tools[0] + ": you died " + count + " with it ready"})
 		}
 	}
-	sort.SliceStable(options, func(i, j int) bool { return options[i].points < options[j].points })
-	fix := ""
-	if len(options) > 0 {
-		fix = options[0].fix
-	}
-	return strings.Join(parts, "; "), fix
+	return strings.Join(parts, "; "), options
 }
 
 // RaidSummary lists what wiped the raid (first death and its killing ability
@@ -655,7 +751,7 @@ func RaidSummary(in RaidSummaryInput) RaidSummaryView {
 	for _, w := range wipes {
 		line := fmt.Sprintf("Wipe %d · %s · %s: ", w.Number, w.Fight, w.Duration)
 		if d, ok := dropped[w.fightID]; ok && w.fightID != "" {
-			line += fmt.Sprintf("not engaged: %d of %d players were the source of any logged event in the pull (passive events included), under half; left out of the scores", d.Observed, d.Present)
+			line += fmt.Sprintf("not engaged: %d of %d players took an active action in the pull (a cast, an attack, a direct heal, an interrupt or a dispel), under half; left out of the scores", d.Observed, d.Present)
 		} else if w.HasFirst {
 			line += "first death " + w.First.Player + " at " + w.First.Time + killedBy(w.First)
 		} else {
