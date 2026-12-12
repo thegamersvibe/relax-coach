@@ -15,10 +15,20 @@ import (
 // bytes checked, or the action is refused with RemovedLogChanged and nothing is
 // saved for upload.
 func TestScoreRemovedLogRefusesLogThatGrewAfterCheck(t *testing.T) {
+	scoreRemovedLogGrows(t, &scoreRemovedLogChecked)
+}
+
+// The log grows while it is being scored (after the opened file passed the
+// check): the second check refuses it before anything is saved or queued.
+func TestScoreRemovedLogRefusesLogThatGrewWhileScored(t *testing.T) {
+	scoreRemovedLogGrows(t, &raidRemovedScored)
+}
+
+func scoreRemovedLogGrows(t *testing.T, hook *func(string)) {
 	b, m, f, path, raw := removedLogFixture(t)
 	lines := strings.SplitAfter(strings.TrimRight(string(raw), "\n"), "\n")
 	extra := lines[len(lines)-1] + "\n"
-	scoreRemovedLogChecked = func(p string) {
+	*hook = func(p string) {
 		if p != path {
 			t.Errorf("checked %q, want the removed log %q", p, path)
 		}
@@ -36,7 +46,7 @@ func TestScoreRemovedLogRefusesLogThatGrewAfterCheck(t *testing.T) {
 		later := time.Now().Add(-upload.QuietPeriod - 30*time.Second)
 		_ = os.Chtimes(p, later, later)
 	}
-	defer func() { scoreRemovedLogChecked = func(string) {} }()
+	defer func() { *hook = func(string) {} }()
 	_, err := b.Call("scoreRemovedLog", nil)
 	if err == nil || err.Error() != upload.RemovedLogChanged {
 		t.Fatalf("a log that grew after the check was scored: err=%v pending=%d", err, m.Status().Pending)
