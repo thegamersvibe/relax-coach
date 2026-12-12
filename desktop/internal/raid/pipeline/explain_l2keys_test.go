@@ -82,7 +82,14 @@ func TestAdmittedRaidAvoidableSumsPerAbilityKeys(t *testing.T) {
 	if !ok || !reflect.DeepEqual(got, map[string]AvoidHits{"Boiling Water": {Hits: 3, Damage: 5500}}) {
 		t.Fatalf("admitted %v %+v", ok, got)
 	}
-	if _, ok := AdmittedRaidAvoidable([]model.NightScore{{PlayerID: "p"}}, nil, testConfig(t)); ok {
-		t.Fatal("no keys must fall back to the tally")
+	// Under 1.8.0 rules no key is an authoritative zero (every hit exempt),
+	// never a fall back to the tally (#185 B5); older rules fall back.
+	if got, ok := AdmittedRaidAvoidable([]model.NightScore{{PlayerID: "p"}}, nil, testConfig(t)); !ok || len(got) != 0 {
+		t.Fatalf("no keys under 1.8.0: %v %+v", ok, got)
+	}
+	legacy := testConfig(t)
+	legacy.Scoring.Version = "1.7.1"
+	if _, ok := AdmittedRaidAvoidable([]model.NightScore{{PlayerID: "p"}}, nil, legacy); ok {
+		t.Fatal("no keys under older rules must fall back to the tally")
 	}
 }
