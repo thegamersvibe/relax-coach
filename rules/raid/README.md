@@ -110,6 +110,10 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   (after a kill of the same boss and difficulty tonight) weigh
   `farm_wipe_weight` (a quarter of a kill), capped together at `farm_wipe_cap`
   (a fifth) of the player's boss weight; `off` keeps `wipe_weight` (E3).
+  `night.min_coverage_pull_ms` (10 s): a shorter boss pull carries no
+  coverage weight. Both E3 rules apply to raid runs only, as E4 does: a
+  dungeon or other non-raid run weighs every boss wipe at `wipe_weight`, has
+  no farm wipes and keeps a short pull's coverage weight.
 - The version moves from 1.7.1 to 1.8.0 so a night's `configVersion` tells
   nights scored under these rules from older ones.
 
