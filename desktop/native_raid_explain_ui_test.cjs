@@ -29,7 +29,7 @@ test('raid summary lists what wiped us and no untracked or unmeasured filler',as
  const s=$('raid-summary');
  assert.ok(s,'raid summary section');
  assert.equal(s.hidden,false);
- assert.match(s.textContent,/What wiped us/);
+ assert.match(s.textContent,/First deaths: wipe timeline/);
  assert.doesNotMatch(s.textContent,/not tracked|not measured|Consumables and defensives|\(unknown\)|no first death recorded/);
  assert.equal(s.querySelectorAll('script,[onclick]').length,0);
 });
@@ -41,6 +41,7 @@ test('player detail shows only log facts with their points',async t=>{
  const d=$('raid-player-1');
  assert.equal(d.hidden,false);
  assert.match(d.textContent,/Why this score/);
+ assert.match(d.textContent,/weighted points lost against 100, before coverage and fight weights/);
  const why=[...d.querySelectorAll('.raid-why li')].map(li=>li.textContent);
  assert.ok(why.length>=1,'why lines');
  for(const l of why)assert.match(l,/^(Output|Activity|Mechanics|Preparation) \d+\.\d \(−\d+\.\d\): .*\d|^Wipes: \d+ of \d+ .*base weight|^Nothing to explain: /,l);
