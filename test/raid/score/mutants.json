@@ -999,7 +999,7 @@
   {
     "file": "desktop/internal/raid/score/measure_output.go",
     "old": "if p, ok := foreverOutput(f, v, c, absorbEvidence, warcraftLogs); ok {",
-    "new": "if p, ok := foreverOutput(f, v, c, absorbEvidence); false && ok {",
+    "new": "if p, ok := foreverOutput(f, v, c, absorbEvidence, warcraftLogs); false && ok {",
     "killed_by": "TestForeverOutputMedian"
   },
   {
