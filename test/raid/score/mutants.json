@@ -2301,5 +2301,12 @@
     "new": "d.FightID == f.ID",
     "killed_by": "TestAggroNotChargedWhenTankLostBoss",
     "rule": "aggro: only the lost-boss verdict frees the run, not any death"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "cfg.AvoidableHits(f.Events, m, f.Combatants)",
+    "new": "cfg.AvoidableHits(f.Events, m, nil)",
+    "killed_by": "TestFalseBlameSnapshotMiasmaDipIsFree",
+    "rule": "false blame: avoidable damage reads the pull snapshot"
   }
 ]

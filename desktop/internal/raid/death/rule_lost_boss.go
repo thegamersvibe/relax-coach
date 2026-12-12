@@ -67,7 +67,7 @@ func threatReset(c *context, turn int) bool {
 	}
 	at := c.view.events[turn].TimeMs
 	for _, e := range c.view.events[:turn+1] {
-		if e.SpellID != 0 && slices.Contains(c.threatReset, e.SpellID) && e.TimeMs <= at && at-e.TimeMs <= *c.threatResetMs {
+		if e.SpellID != 0 && slices.Contains(c.threatReset, e.SpellID) && at-e.TimeMs <= *c.threatResetMs {
 			return true
 		}
 	}

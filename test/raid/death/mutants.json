@@ -779,5 +779,26 @@
     "new": "admitted(c, m, n < 0)",
     "killed_by": "TestAvoidableDeathNeedsAdmittedHit",
     "rule": "killing blow judged as the killing blow"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_lost_boss.go",
+    "old": " || threatReset(c, turn) {",
+    "new": " {",
+    "killed_by": "TestLostBossThreatReset",
+    "rule": "false blame: a turn right after a threat reset is not the tank's lost boss"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_lost_boss.go",
+    "old": "at-e.TimeMs <= *c.threatResetMs",
+    "new": "at-e.TimeMs < *c.threatResetMs",
+    "killed_by": "TestLostBossThreatReset",
+    "rule": "threat_reset_ms inclusive (aggro parity)"
+  },
+  {
+    "file": "desktop/internal/raid/death/death.go",
+    "old": "threatReset: encounter.ThreatResetSpellIDs,",
+    "new": "threatReset: nil,",
+    "killed_by": "TestLostBossThreatReset",
+    "rule": "the death engine reads the encounter's threat reset ids"
   }
 ]

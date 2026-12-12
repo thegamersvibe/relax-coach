@@ -2023,5 +2023,75 @@
     "new": "fieldCheck{\"death.aggro_tank_death_grace_ms\", d.AggroTankDeathGraceMs < 0}",
     "killed_by": "TestAggroTankDeathGraceConfig",
     "rule": "aggro grace must be positive"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "\t\t\tcase model.AuraApplied, model.AuraRefresh:\n\t\t\t\theld[e.Dst.ID] = true",
+    "new": "\t\t\tcase model.AuraApplied:\n\t\t\t\theld[e.Dst.ID] = true",
+    "killed_by": "TestAvoidableHitsAuraEvidence",
+    "rule": "false blame: a REFRESH proves the exempt aura held"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "\t\t\t\theld[c.PlayerID] = true // held at the pull",
+    "new": "",
+    "killed_by": "TestAvoidableHitsAuraEvidence",
+    "rule": "false blame: the pull snapshot proves the exempt aura held"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "\t\tl.held[e.Dst.ID] = max(l.held[e.Dst.ID], 1)",
+    "new": "",
+    "killed_by": "TestAvoidableHitsAuraEvidence",
+    "rule": "false blame: a REFRESH proves the lock held"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "\t\tl.held[e.Dst.ID] = max(l.held[e.Dst.ID], 1)",
+    "new": "\t\tl.held[e.Dst.ID]++",
+    "killed_by": "TestAvoidableHitsAuraEvidence",
+    "rule": "a REFRESH after an APPLY is the same lock: one REMOVE ends it"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "\t\t\t\t\tl.held[c.PlayerID] = 1 // locked at the pull",
+    "new": "",
+    "killed_by": "TestAvoidableHitsAuraEvidence",
+    "rule": "false blame: the pull snapshot proves the lock held"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "\t\tif a.SpellID == aura {",
+    "new": "\t\tif a.SpellID != 0 {",
+    "killed_by": "TestAvoidableHitsAuraEvidence",
+    "rule": "only the configured aura in the snapshot counts"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "locks := newLocks(m, snapshot)",
+    "new": "locks := newLocks(m, nil)",
+    "killed_by": "TestAvoidableHitsAuraEvidence",
+    "rule": "false blame: admission reads the snapshot locks"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/carrier.go",
+    "old": "locks := newLocks(m, snapshot)",
+    "new": "locks := newLocks(m, nil)",
+    "killed_by": "TestCarrierHitsLockEvidence",
+    "rule": "false blame: carrier hits read the snapshot locks"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/carrier.go",
+    "old": "\t\t\th.Carrier = \"\" // a pulse on a corpse is nobody's charge",
+    "new": "",
+    "killed_by": "TestCarrierHits",
+    "rule": "false blame: a pulse on a dead victim is not charged and uses no cap"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/carrier.go",
+    "old": "\t\t\tdead[e.Dst.ID] = false\n",
+    "new": "",
+    "killed_by": "TestCarrierHits",
+    "rule": "a resurrected victim can be charged again"
   }
 ]
