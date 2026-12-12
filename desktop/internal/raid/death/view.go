@@ -1,8 +1,10 @@
 package death
 
 import (
+	"slices"
 	"strings"
 
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 )
 
@@ -12,24 +14,18 @@ type fightView struct {
 	players   map[string]model.Actor
 	ids       []string
 	timelines map[string][]model.Event
-	clock     bool // no backward timestamp step anywhere in log order
-}
-
-// monotonic checks every adjacent pair of the fight in log order. Equal
-// timestamps are valid; irrelevant events must not hide a clock step.
-func monotonic(events []model.Event) bool {
-	for i := 1; i < len(events); i++ {
-		if events[i].TimeMs < events[i-1].TimeMs {
-			return false
-		}
-	}
-	return true
+	// clock: no backward timestamp step anywhere in log order (cfg.Monotonic,
+	// the score's check too: every adjacent pair, equal stamps valid;
+	// irrelevant events must not hide a clock step).
+	clock  bool
+	revive map[int][]string // cfg.Revivals: who comes alive at each log line
 }
 
 func newView(f model.Fight) *fightView {
 	v := &fightView{f: f, events: append([]model.Event(nil), f.Events...), players: map[string]model.Actor{}, timelines: map[string][]model.Event{}}
 	// Fight.Events is log order. Positions must never be timestamp-sorted.
-	v.clock = monotonic(v.events)
+	v.clock = cfg.Monotonic(v.events)
+	v.revive = cfg.Revivals(v.events)
 	for _, p := range f.Players {
 		if !strings.HasPrefix(p.ID, "Player-") {
 			continue
@@ -93,17 +89,16 @@ func (v *fightView) alive(id string, at int64) bool {
 	return alive
 }
 
-// aliveBefore observes transitions only before a particular log line.
+// aliveBefore observes transitions only before a particular log line. A
+// resurrection his next health sample contradicts (0 HP) revives him only at
+// his first positive sample after it (cfg.Revivals, as the score's aggro).
 func (v *fightView) aliveBefore(id string, before int) bool {
 	alive := true
-	for _, e := range v.events[:before] {
-		if e.Dst.ID != id {
-			continue
-		}
-		if e.IsDeath() {
+	for i, e := range v.events[:before] {
+		if e.Dst.ID == id && e.IsDeath() {
 			alive = false
 		}
-		if e.Kind == model.Resurrect {
+		if slices.Contains(v.revive[i], id) {
 			alive = true
 		}
 	}
