@@ -152,3 +152,14 @@ func TestUnknownOutcomeIsNotDropped(t *testing.T) {
 		t.Fatalf("unknown outcome dropped: %+v", dropped)
 	}
 }
+
+// E4 is a raid-night rule: a dungeon run keeps every pull.
+func TestDungeonWipeIsNotDropped(t *testing.T) {
+	c := config(t)
+	f := wipe(engaged(fixture("dps", "dps", "dps", "dps"), 1), "d")
+	n := score.NewNight(model.RunDungeon, []model.Fight{f}, nil, c)
+	n.Fight(f, nil)
+	if len(n.Dropped()) != 0 || fightRows(n.Result(), f.ID) != 4 {
+		t.Fatalf("dungeon wipe dropped: %+v", n.Dropped())
+	}
+}

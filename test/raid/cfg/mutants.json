@@ -1589,5 +1589,12 @@
     "old": "it.Category == \"flask\" && !it.Retired && len(it.AuraIDs) == 0",
     "new": "it.Category == \"flask\" && len(it.AuraIDs) == 0",
     "killed_by": "TestHostedAnyFlaskIgnoresARetiredUnseenFlask"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "fieldCheck{\"night.drop_wipe_observed_below\", !fraction(n.DropWipeObservedBelow)},",
+    "new": "",
+    "killed_by": "TestValidateScoring",
+    "rule": "E4 threshold is a fraction"
   }
 ]

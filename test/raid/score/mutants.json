@@ -1992,5 +1992,40 @@
     "new": "\"alive_ms\": v.aliveMs}",
     "killed_by": "TestWholePullActivityDividesByFightDuration",
     "rule": "E2 activity evidence fight_ms"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "drop && n.runKind == model.RunRaid {",
+    "new": "drop {",
+    "killed_by": "TestDungeonWipeIsNotDropped",
+    "rule": "E4 raid nights only"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if !f.Boss || f.Success != model.Some(0) || len(f.Players) == 0 {",
+    "new": "if !f.Boss || len(f.Players) == 0 {",
+    "killed_by": "TestKillIsNeverDropped",
+    "rule": "E4 kills are never dropped"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "Cmp(mul(decimal(c.Scoring.Night.DropWipeObservedBelow), integer(int64(len(f.Players))))) >= 0 {",
+    "new": "Cmp(mul(decimal(c.Scoring.Night.DropWipeObservedBelow), integer(int64(len(f.Players))))) > 0 {",
+    "killed_by": "TestUnengagedWipeThresholdIsStrictlyBelow",
+    "rule": "E4 half observed is kept"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if v := all[p.ID]; v != nil && v.observed {",
+    "new": "if v := all[p.ID]; v != nil {",
+    "killed_by": "TestUnengagedWipeIsDroppedAtAnyLength",
+    "rule": "E4 counts observed players"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "\t\tn.dropped = append(n.dropped, d)\n\t\treturn\n",
+    "new": "\t\tn.dropped = append(n.dropped, d)\n",
+    "killed_by": "TestUnengagedWipeIsDroppedAtAnyLength",
+    "rule": "E4 a dropped pull adds no rows"
   }
 ]

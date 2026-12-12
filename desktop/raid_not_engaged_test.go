@@ -1,10 +1,11 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
-	"github.com/thegamersvibe/relax-coach/desktop/internal/logfmt"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/logfmt"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 )
 
@@ -32,7 +33,7 @@ func TestRaidNightNotEngagedPullsListed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(p.NotEngaged) != 1 || p.NotEngaged[0].Observed != 1 || p.NotEngaged[0].Present != 4 || p.NotEngaged[0].Duration != "5.1s" {
+	if len(p.NotEngaged) != 1 || p.NotEngaged[0].Observed != 1 || p.NotEngaged[0].Present != len(kill.Players) || p.NotEngaged[0].Duration != "5.1s" {
 		t.Fatalf("not engaged %+v", p.NotEngaged)
 	}
 	for _, v := range append(append(p.Ranked, p.Provisional...), p.Unscored...) {
@@ -46,7 +47,7 @@ func TestRaidNightNotEngagedPullsListed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`id="raid-not-engaged"`, "Not engaged (1)", "Training Colossus", "5.1s", "1 of 4 players acted", "left out of the scores"} {
+	for _, want := range []string{`id="raid-not-engaged"`, "Not engaged (1)", "Training Colossus", "5.1s", fmt.Sprintf("1 of %d players acted", len(kill.Players)), "left out of the scores"} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("page missing %q", want)
 		}

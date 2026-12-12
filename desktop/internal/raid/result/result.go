@@ -25,6 +25,12 @@ const CoverageDetailReady = true
 // On from 1.9.4, after the site reader for these fields shipped.
 const SpecsReaderReady = true
 
+// DroppedPullsReaderReady is the production switch for the optional root
+// droppedPulls (scoring 1.8.0, E4): the boss wipes scoring left out of the
+// night. Off until both strict site readers accept the key; with it off the
+// night bytes do not change.
+const DroppedPullsReaderReady = false
+
 // Input is the scored run plus logged metadata. The caller retains score.Validate
 // before publication; result imports model only and does not run scoring.
 type Input struct {
@@ -46,6 +52,10 @@ type Input struct {
 	Deaths                             []model.Death
 	Wipes                              []model.Wipe
 	Source                             model.Source
+	// Dropped are the boss wipes scoring left out (score.Night.Dropped),
+	// written as droppedPulls only when IncludeDroppedPulls is on.
+	Dropped             []model.DroppedPull
+	IncludeDroppedPulls bool
 }
 
 // File contains the canonical bytes and the contract's deterministic base name.
@@ -142,6 +152,13 @@ func Encode(in Input) (File, error) {
 	}
 	if err := attachDeaths(root, in, fights); err != nil {
 		return File{}, err
+	}
+	if in.IncludeDroppedPulls && in.Kind == model.RunRaid && len(in.Dropped) > 0 {
+		rows := []any{}
+		for _, d := range in.Dropped {
+			rows = append(rows, object{"fightId": d.FightID, "encounterId": d.EncounterID, "durationMs": optional(d.DurationMs), "observed": int64(d.Observed), "present": int64(d.Present)})
+		}
+		root["droppedPulls"] = rows
 	}
 	raw, err := canonical(root)
 	if err != nil {

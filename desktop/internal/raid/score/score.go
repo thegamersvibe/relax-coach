@@ -104,7 +104,7 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 		return
 	}
 	all := views(f, c)
-	if d, drop := unengagedWipe(f, all, c); drop {
+	if d, drop := unengagedWipe(f, all, c); drop && n.runKind == model.RunRaid {
 		n.dropped = append(n.dropped, d)
 		return
 	}
@@ -171,7 +171,9 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 // scoring.night.drop_wipe_observed_below of the players present engaged in
 // (an own action inside the pull), at any length. Such a pull leaves the
 // night entirely: no fight rows, no weight, no coverage. Kills and unknown
-// outcomes are never dropped; a threshold of 0 switches the rule off.
+// outcomes are never dropped; a threshold of 0 switches the rule off. Only a
+// raid night drops (Night.Fight checks the run label); dungeon runs keep
+// every pull.
 func unengagedWipe(f model.Fight, all map[string]*playerView, c cfg.Config) (model.DroppedPull, bool) {
 	if !f.Boss || f.Success != model.Some(0) || len(f.Players) == 0 {
 		return model.DroppedPull{}, false

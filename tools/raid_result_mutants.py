@@ -18,6 +18,8 @@ MUTANTS = [
     ("drop-night-run-offset", RESULT+"result.go", [("timePair(fights[0], in.OffsetH)", "timePair(fights[0], 0)")], "./internal/raid/result", "TestNoEventsUsesRunOffset"),
     ("missing-dungeon-instance", RESULT+"result.go", [("if !in.InstanceID.Present {", "if false && !in.InstanceID.Present {")], "./internal/raid/result", "TestDungeonRequiresInstanceID"),
     ("null-complete-boss", RESULT+"validate.go", [("if f.Boss && !f.Partial &&", "if false && f.Boss && !f.Partial &&")], "./internal/raid/result", "TestCompleteBossRequiresEndFields"),
+    ("dropped-pulls-ungated", RESULT+"result.go", [("if in.IncludeDroppedPulls && in.Kind == model.RunRaid && len(in.Dropped) > 0 {", "if in.Kind == model.RunRaid && len(in.Dropped) > 0 {")], "./internal/raid/result", "TestDroppedPullsGateOffIsByteIdentical"),
+    ("dropped-kill-accepted", RESULT+"validate.go", [("if !ok || !f.Boss || f.Success != model.Some(0) || d.Observed < 0", "if !ok || !f.Boss || d.Observed < 0")], "./internal/raid/result", "TestDroppedPullMustNameAKeptBossWipe"),
     ("follow-cleanup-folder", "raid_result_paths.go", [("folder, err := os.Lstat(dir)", "folder, err := os.Stat(dir)"), ("appRejectReparse(dir) != nil", "false")], ".", "TestRaidNoBossCleanupProtectsPaths"),
     ("follow-cleanup-file", "raid_result_paths.go", [("info, err := os.Lstat(path)", "info, err := os.Stat(path)"), ("appRejectReparse(path) != nil", "false")], ".", "TestRaidNoBossCleanupProtectsPaths"),
     ("cleanup-selected-source", "raid_result_paths.go", [("if os.SameFile(info, selected) {", "if false && os.SameFile(info, selected) {")], ".", "TestRaidNoBossCleanupProtectsSelectedArtifact"),
