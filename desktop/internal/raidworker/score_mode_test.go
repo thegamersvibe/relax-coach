@@ -275,6 +275,13 @@ func (f *fakeSite) serveScore(w http.ResponseWriter, r *http.Request) {
 			scoreError(w, 403, "publish_disabled")
 			return
 		}
+		// sourceResults is required (CONTRACT.md, amended 0043): missing or
+		// malformed is 400 invalid_control; not exactly the issued set with
+		// one verified source is 409 sources_unverified. Nothing is stored.
+		if code := checkSourceResults(body["sourceResults"], f.sources); code != "" {
+			scoreFixtureError(w, code)
+			return
+		}
 		request, _ := json.Marshal(body)
 		z.publishBodies = append(z.publishBodies, request)
 		z.publishes = append(z.publishes, append([]byte{}, body["pack"]...))
@@ -839,4 +846,57 @@ func TestPendingEntryRecordsEngine(t *testing.T) {
 			t.Fatalf("entry engine %q, want %q", entry.Engine, Version)
 		}
 	}
+}
+
+// checkSourceResults is the live site's sourceResults check at score_publish
+// (CONTRACT.md, amended 0043): "" when the body's sourceResults is one
+// {rawHash, status} per issued source with at least one verified, else the
+// refusal code.
+func checkSourceResults(raw json.RawMessage, issued []Source) string {
+	var results []map[string]json.RawMessage
+	if len(raw) == 0 || json.Unmarshal(raw, &results) != nil || len(results) == 0 {
+		return "invalid_control"
+	}
+	want := map[string]bool{}
+	for _, s := range issued {
+		want[s.Manifest.RawHash] = true
+	}
+	got, verified := map[string]bool{}, false
+	for _, r := range results {
+		var hash, status string
+		if len(r) != 2 || json.Unmarshal(r["rawHash"], &hash) != nil || json.Unmarshal(r["status"], &status) != nil || !validHash(hash) {
+			return "invalid_control"
+		}
+		switch status {
+		case "verified":
+			verified = true
+		case "dropped":
+		default:
+			return "invalid_control"
+		}
+		if got[hash] || !want[hash] {
+			return "sources_unverified"
+		}
+		got[hash] = true
+	}
+	if len(got) != len(want) || !verified {
+		return "sources_unverified"
+	}
+	return ""
+}
+
+// scoreFixtureError answers with the contract's refusal fixture for code, byte
+// for byte: 400 invalid_control or 409 <code>.
+func scoreFixtureError(w http.ResponseWriter, code string) {
+	status, name := 409, "response-409-"+strings.ReplaceAll(code, "_", "-")+".json"
+	if code == "invalid_control" {
+		status, name = 400, "response-400-invalid-control.json"
+	}
+	b, e := os.ReadFile(filepath.Join("testdata", "score-publish", name))
+	if e != nil {
+		panic(e)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_, _ = w.Write(b)
 }
