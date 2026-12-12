@@ -43,7 +43,7 @@ test('player detail shows only log facts with their points',async t=>{
  assert.match(d.textContent,/Why this score/);
  const why=[...d.querySelectorAll('.raid-why li')].map(li=>li.textContent);
  assert.ok(why.length>=1,'why lines');
- for(const l of why)assert.match(l,/^(Output|Activity|Mechanics|Preparation) \d+\.\d \(−\d+\.\d\): .*\d|^Wipes: \d+ of \d+ .*weighs|^Nothing to explain: /,l);
+ for(const l of why)assert.match(l,/^(Output|Activity|Mechanics|Preparation) \d+\.\d \(−\d+\.\d\): .*\d|^Wipes: \d+ of \d+ .*base weight|^Nothing to explain: /,l);
  const next=[...d.querySelectorAll('.raid-next li')].map(li=>li.textContent);
  assert.ok(next.length<=2);
  assert.equal(/Next raid: fix this/.test(d.textContent),next.length>0,'the fix heading only with a fix');

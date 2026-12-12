@@ -2,6 +2,7 @@ package pipeline
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -125,8 +126,8 @@ func TestFactcheckChargedDeathsAndKillersSeparate(t *testing.T) {
 	in := dpsInput(t)
 	in.Deaths = []DeathView{{KilledBy: "Shadow Bolt"}, {KilledBy: "melee"}}
 	why, _ := ExplainPlayer(in)
-	if why[2] != "Mechanics 60.0 (−8.9): 1 charged death of 2 deaths; killing blows over all 2: melee (1), Shadow Bolt (1)" {
-		t.Fatalf("mechanics line %q", why[2])
+	if !slices.Contains(why, "Mechanics 60.0 (−8.9): 1 charged death of 2 deaths; killing blows over all 2: Shadow Bolt (1), melee (1)") {
+		t.Fatalf("mechanics line missing: %q", why)
 	}
 }
 

@@ -101,22 +101,20 @@ func TestExplainEveryLineHasAFactAndAConsequence(t *testing.T) {
 }
 
 // The dps example: utility (not built) and preparation (full score) are not
-// shown; each fix carries the points its part lost.
+// shown, and generic coaching is not a fix.
 func TestExplainShowsOnlyPartsThatLostPoints(t *testing.T) {
 	why, next := ExplainPlayer(dpsInput(t))
 	want := []string{
-		"Output 0.0 (−38.9): 0.50× the role median boss damage per second of the whole pull (1 fight, 4 same-role peers); alive 50% of the pull, time dead counts as zero",
-		"Activity 70.0 (−8.3): active 50% of the pull (role median 50%)",
-		"Mechanics 60.0 (−8.9): died 1× (charged deaths); killed by Shadow Bolt (1)",
+		"Output 0.0 (−38.9): 0.50× the same-role median damage per second, mean of per-pull ratios (1 pull: 1 boss, 0 trash; each pull weighted equally; 4 same-role peers); alive 50% of the pull, time dead counts as zero",
+		"Mechanics 60.0 (−8.9): 1 charged death of 1 death; killing blows over all 1: Shadow Bolt (1)",
 	}
 	if !reflect.DeepEqual(why, want) {
 		t.Fatalf("why:\n%s", strings.Join(why, "\n"))
 	}
-	wantNext := []string{
-		"Stay alive longer: you were alive for 50% of the pull and dead time counts as zero (output 0.50× the role median) (−38.9 points on Output)",
-		"Avoid dying: died 1× (charged deaths); killed by Shadow Bolt (1) (−8.9 points on Mechanics)",
-	}
-	if !reflect.DeepEqual(next, wantNext) {
+	// Activity equals the role median pooled over the night: no fact explains
+	// its per-pull loss, so it is not shown. Staying alive and dying less are
+	// outcomes, not fixes (factcheck rule 1).
+	if next != nil {
 		t.Fatalf("next:\n%s", strings.Join(next, "\n"))
 	}
 }
@@ -149,8 +147,8 @@ func TestRaidSummaryUnavoidableOnlyWithEvidence(t *testing.T) {
 	}
 	s := RaidSummary(RaidSummaryInput{Wipes: wipes})
 	want := []string{
-		"Wipe 1 · Old Gloomlurker · 1m2s: first death P3 at 20:01:02.000, killed by Shadow Bolt for 18000 damage, 150% of max health (unavoidable or one-shot)",
-		"Wipe 2 · Old Gloomlurker · 1m3s: first death P3 at 20:01:02.000, killed by Shadow Bolt",
+		"Wipe 1 · Old Gloomlurker · 1m2s: first death P3 at 20:01:02.000, killing blow Shadow Bolt for 18000 damage, 150% of max health (unavoidable or one-shot)",
+		"Wipe 2 · Old Gloomlurker · 1m3s: first death P3 at 20:01:02.000, killing blow Shadow Bolt",
 		"Wipe 3 · Old Gloomlurker · 1m4s: first death P4 at 20:02:00.000",
 	}
 	if !reflect.DeepEqual(s.WipeCauses, want) {
