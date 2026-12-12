@@ -165,7 +165,7 @@ func (b *Builder) Fight(f model.Fight, runEndMs int64) error {
 	p.Deaths = append(p.Deaths, rows...)
 	p.Excluded += excluded
 	for _, wipe := range wipes {
-		v := WipeView{Number: len(p.Wipes) + 1, Fight: f.Name, Duration: "unknown duration"}
+		v := WipeView{Number: len(p.Wipes) + 1, Fight: f.Name, Duration: "unknown duration", fightID: f.ID}
 		if f.DurationMs.Present {
 			v.Duration = (time.Duration(f.DurationMs.V) * time.Millisecond).String()
 		}
@@ -298,7 +298,7 @@ func (b *Builder) Page(run fights.Run, parsed logfmt.ParseReport, officerPath st
 				encounters = append(encounters, f.EncounterID)
 			}
 		}
-		s := RaidSummary(RaidSummaryInput{Wipes: p.Wipes, Deaths: p.Deaths, Avoid: b.avoid.Raid, Labelled: b.avoid.Labelled, Encounters: encounters})
+		s := RaidSummary(RaidSummaryInput{Wipes: p.Wipes, Deaths: p.Deaths, Avoid: b.avoid.Raid, Labelled: b.avoid.Labelled, Encounters: encounters, Dropped: b.night.Dropped()})
 		p.Summary = &s
 	}
 	byID := map[string]model.NightScore{}

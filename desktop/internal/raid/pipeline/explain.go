@@ -50,11 +50,11 @@ type RaidSummaryInput struct {
 	Avoid      map[string]AvoidHits // raid-wide labelled avoidable hits
 	Labelled   bool                 // a boss of the night has a labelled avoidable ability
 	Encounters []int64              // boss encounters pulled tonight, in run order
+	Dropped    []model.DroppedPull  // boss wipes left out of the scores (E4)
 }
 
 // Display labels only (never scoring). Boiling Water on Gharalis is labelled
-// avoidable from the Hyjal evidence (handoff hyjal-avoidable-evidence.md:
-// clearest kill/wipe separation). Rotting Spit (pool tick 1263738, impact
+// avoidable from Hyjal log evidence (clearest kill/wipe separation). Rotting Spit (pool tick 1263738, impact
 // 1263733) counts only on event-level evidence, so a flat tally skips it even
 // when a rule lists it.
 var avoidLabels = map[int64][]int64{3345: {1328846}}
@@ -631,9 +631,15 @@ func mechanicsDriver(in ExplainInput, e partEvidence) (string, string) {
 func RaidSummary(in RaidSummaryInput) RaidSummaryView {
 	var s RaidSummaryView
 	wipes, deaths, avoid, enabled := in.Wipes, in.Deaths, in.Avoid, in.Labelled
+	dropped := map[string]model.DroppedPull{}
+	for _, d := range in.Dropped {
+		dropped[d.FightID] = d
+	}
 	for _, w := range wipes {
 		line := fmt.Sprintf("Wipe %d · %s · %s: ", w.Number, w.Fight, w.Duration)
-		if w.HasFirst {
+		if d, ok := dropped[w.fightID]; ok && w.fightID != "" {
+			line += fmt.Sprintf("not engaged (%d of %d players observed), left out of the scores", d.Observed, d.Present)
+		} else if w.HasFirst {
 			line += "first death " + w.First.Player + " at " + w.First.Time + ", killed by " + w.First.KilledBy + " (" + w.First.Cause + ")"
 		} else {
 			line += "no first death recorded"

@@ -23,6 +23,7 @@ type WipeView struct {
 	Fight, Window, Duration string
 	First                   DeathView
 	Following               []DeathView
+	fightID                 string // not serialized; joins E4's dropped pulls
 }
 
 // DeathRows are a fight's death rows for display.
