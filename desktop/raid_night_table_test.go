@@ -50,7 +50,7 @@ func TestRaidPageNightTable(t *testing.T) {
 			}
 			nights := score.Score(r.Fights, nil, nil, c)
 			for _, n := range nights {
-				summary, err := score.NightRoleParts(r.Fights, n, c)
+				summary, err := score.NightRoleParts(model.RunRaid, r.Fights, n, c)
 				if err != nil {
 					t.Fatal(err)
 				}

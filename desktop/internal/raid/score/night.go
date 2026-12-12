@@ -266,7 +266,7 @@ func rank(out []model.NightScore, coverage []*big.Rat, c cfg.Config) {
 // wipes of an encounter and difficulty killed earlier in the same night. It
 // is empty under "off". There is no kill history across nights: each night
 // is judged on its own.
-func FarmWipes(fights []model.Fight, c cfg.Config) map[string]bool {
+func FarmWipes(runKind model.RunKind, fights []model.Fight, c cfg.Config) map[string]bool {
 	out := map[string]bool{}
 	if c.Scoring.Night.ProgressRule != "tonight" {
 		return out

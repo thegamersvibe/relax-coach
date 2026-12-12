@@ -97,7 +97,7 @@ func NewNight(runKind model.RunKind, fights []model.Fight, reports []model.PrepR
 		}
 	}
 	sort.Strings(ids)
-	n := &Night{c: c, kind: kind, runKind: runKind, matched: matched, ids: ids, index: map[string]int{}, out: make([]model.NightScore, len(ids)), sums: make([]nightTotals, len(ids)), roles: make([]map[string]*nightTotals, len(ids)), boss: map[string]bool{}, tankSeen: make([]bool, len(ids)), farm: FarmWipes(fights, c)}
+	n := &Night{c: c, kind: kind, runKind: runKind, matched: matched, ids: ids, index: map[string]int{}, out: make([]model.NightScore, len(ids)), sums: make([]nightTotals, len(ids)), roles: make([]map[string]*nightTotals, len(ids)), boss: map[string]bool{}, tankSeen: make([]bool, len(ids)), farm: FarmWipes(runKind, fights, c)}
 	for i, id := range ids {
 		n.index[id] = i
 		n.out[i].PlayerID = id

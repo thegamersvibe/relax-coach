@@ -134,5 +134,5 @@ func raidComparisonFile(path string, scores []model.NightScore, run fights.Run, 
 	if err != nil {
 		return compare.Report{}, err
 	}
-	return compare.Compare(scores, run.Roster, c, officer, run.Fights)
+	return compare.Compare(scores, run.Roster, c, officer, run.Kind, run.Fights)
 }

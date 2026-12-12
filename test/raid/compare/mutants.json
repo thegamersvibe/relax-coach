@@ -103,14 +103,14 @@
   },
   {
     "file": "desktop/internal/raid/compare/compare.go",
-    "old": "score.NightRoleParts(fights, n, c)",
-    "new": "score.NightRoleParts(nil, n, c)",
+    "old": "score.NightRoleParts(runKind, fights, n, c)",
+    "new": "score.NightRoleParts(runKind, nil, n, c)",
     "killed_by": "TestCompareOriginalFightWeighting"
   },
   {
     "file": "desktop/internal/raid/compare/compare.go",
-    "old": "summary, err := score.NightRoleParts(fights, n, c)\n\t\tif err != nil {\n\t\t\treturn Report{}, err",
-    "new": "summary, err := score.NightRoleParts(fights, n, c)\n\t\tif err != nil {\n\t\t\treturn out, nil",
+    "old": "summary, err := score.NightRoleParts(runKind, fights, n, c)\n\t\tif err != nil {\n\t\t\treturn Report{}, err",
+    "new": "summary, err := score.NightRoleParts(runKind, fights, n, c)\n\t\tif err != nil {\n\t\t\treturn out, nil",
     "killed_by": "TestCompareRoleAvailability"
   },
   {

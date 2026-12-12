@@ -15,7 +15,7 @@ import (
 // part, and a fight with no score adds nothing. capped reports whether the
 // farm-wipe cap scaled the farm wipes down. c is read as given (the config
 // the night was scored with). Display only: it never scores.
-func NightContributing(fights []model.Fight, night model.NightScore, role string, c cfg.Config) (weights map[string]*big.Rat, capped bool) {
+func NightContributing(runKind model.RunKind, fights []model.Fight, night model.NightScore, role string, c cfg.Config) (weights map[string]*big.Rat, capped bool) {
 	if role == "" {
 		return nil, false
 	}
@@ -23,7 +23,7 @@ func NightContributing(fights []model.Fight, night model.NightScore, role string
 	for _, f := range fights {
 		byID[f.ID] = f
 	}
-	farm := FarmWipes(fights, c)
+	farm := FarmWipes(runKind, fights, c)
 	var t nightTotals
 	for _, fs := range night.Fights {
 		if fs.Role == role {

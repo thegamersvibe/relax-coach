@@ -17,7 +17,7 @@ func TestNightRolePartsSumAndPurity(t *testing.T) {
 	fights := []model.Fight{{ID: "one", Boss: true}, {ID: "two", Boss: true}, {ID: "three"}}
 	n := model.NightScore{PlayerID: "a", Fights: []model.FightScore{nightPartFight("one", "dps", 901), nightPartFight("two", "dps", 700), nightPartFight("three", "tank", 500)}}
 	before, _ := json.Marshal([]any{fights, n, c})
-	want, err := score.NightRoleParts(fights, n, c)
+	want, err := score.NightRoleParts(model.RunRaid, fights, n, c)
 	if err != nil || want.Role != "dps" || want.Parts["output"].Cmp(big.NewRat(1601, 20)) != 0 {
 		t.Fatalf("sum %+v %v", want, err)
 	}
@@ -27,12 +27,12 @@ func TestNightRolePartsSumAndPurity(t *testing.T) {
 	}
 	slices.Reverse(n.Fights)
 	slices.Reverse(fights)
-	got, err := score.NightRoleParts(fights, n, c)
+	got, err := score.NightRoleParts(model.RunRaid, fights, n, c)
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatal("input order changed summary")
 	}
 	got.Parts["output"].SetInt64(0)
-	again, err := score.NightRoleParts(fights, n, c)
+	again, err := score.NightRoleParts(model.RunRaid, fights, n, c)
 	if err != nil || !reflect.DeepEqual(again, want) {
 		t.Fatal("returned values alias subsequent results")
 	}

@@ -79,11 +79,11 @@ func TestThinCoreNightKeepsMeasuredPartsScore(t *testing.T) {
 				t.Fatalf("kind %v: score=%v coverage=%d rank=%v reason=%q, want the pull's score=%v at coverage=%d, unranked", kind, n.Tenths, n.Coverage, n.Rank, n.UnrankedReason, pull[0].Tenths, alone.Coverage)
 			}
 			// The officer table reads the same fights as the score.
-			got, err := score.NightRoleParts(fights, n, c)
+			got, err := score.NightRoleParts(model.RunRaid, fights, n, c)
 			if err != nil {
 				t.Fatal(err)
 			}
-			want, err := score.NightRoleParts(fights, model.NightScore{Fights: pull}, c)
+			want, err := score.NightRoleParts(model.RunRaid, fights, model.NightScore{Fights: pull}, c)
 			if err != nil {
 				t.Fatal(err)
 			}

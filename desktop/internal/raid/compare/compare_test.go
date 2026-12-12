@@ -44,7 +44,7 @@ func TestCompareRanksAndNames(t *testing.T) {
 	ns[5].Coverage = 27
 	c := config(t)
 	f := OfficerFile{Version: 1, Officer: "prediction", Top: []string{"dara-pvp-eu", roster[2].Name, "Cato", roster[5].Name}, Bottom: []string{roster[0].Name, roster[4].Name}}
-	got, err := Compare(ns, roster, c, f, fights)
+	got, err := Compare(ns, roster, c, f, model.RunRaid, fights)
 	if err != nil || got.Ranked != 5 || got.Officer != f.Officer || len(got.Top) != 4 || len(got.Bottom) != 2 {
 		t.Fatalf("rows: %+v %v", got, err)
 	}
@@ -64,13 +64,13 @@ func TestCompareRanksAndNames(t *testing.T) {
 	ns[0].Rank = model.Some(3)
 	ns[0].Coverage = 1
 	ns[5].Tenths = model.Opt{}
-	got, err = Compare(ns, roster, c, f, fights)
+	got, err = Compare(ns, roster, c, f, model.RunRaid, fights)
 	if err != nil || got.Bottom[0].Verdict != "disagreement" || got.Top[3].Status != "no rank: 27% measured" {
 		t.Fatal("rank recomputed or unscored name changed")
 	}
 	// Even boundary: rank 3 is lower half among four ranked players.
 	ns[4].Rank = model.Opt{}
-	got, err = Compare(ns, roster, c, f, fights)
+	got, err = Compare(ns, roster, c, f, model.RunRaid, fights)
 	if err != nil || got.Ranked != 4 || got.Top[1].Verdict != "disagreement" || got.Bottom[0].Verdict != "agreement" {
 		t.Fatal("even half boundary")
 	}
@@ -81,7 +81,7 @@ func TestCompareOwnFives(t *testing.T) {
 	// Scramble source order to expose accidental re-ranking or reliance on order.
 	ns[0], ns[11] = ns[11], ns[0]
 	f := officer("alia-stone-pvp-eu", roster[11].Name)
-	got, err := Compare(ns, roster, config(t), f, fights)
+	got, err := Compare(ns, roster, config(t), f, model.RunRaid, fights)
 	if err != nil || len(got.ScoreTop) != 4 || len(got.ScoreBottom) != 4 {
 		t.Fatalf("own five should be filtered, not backfilled: %+v %v", got, err)
 	}
@@ -96,7 +96,7 @@ func TestCompareOwnFives(t *testing.T) {
 		}
 	}
 	f = officer(roster[11].Name, "alia-stone-pvp-eu")
-	got, err = Compare(ns, roster, config(t), f, fights)
+	got, err = Compare(ns, roster, config(t), f, model.RunRaid, fights)
 	if err != nil || len(got.ScoreTop) != 4 || len(got.ScoreBottom) != 4 {
 		t.Fatal("names in either list must be excluded from both own fives")
 	}
@@ -105,7 +105,7 @@ func TestCompareOwnFives(t *testing.T) {
 			ns[i].Rank = model.Opt{}
 		}
 	}
-	got, err = Compare(ns, roster, config(t), f, fights)
+	got, err = Compare(ns, roster, config(t), f, model.RunRaid, fights)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +123,7 @@ func TestCompareMinimumAndInvalid(t *testing.T) {
 	f := officer(roster[0].Name, roster[3].Name)
 	c := config(t)
 	for _, n := range []int{0, 1, 2, 3, 4} {
-		got, err := Compare(ns[:n], roster, c, f, fights)
+		got, err := Compare(ns[:n], roster, c, f, model.RunRaid, fights)
 		if err != nil || got.Ranked != n {
 			t.Fatalf("threshold: %+v %v", got, err)
 		}
@@ -134,7 +134,7 @@ func TestCompareMinimumAndInvalid(t *testing.T) {
 			t.Fatal("four ranked players suppressed")
 		}
 	}
-	got, err := Compare(ns, roster, c, OfficerFile{}, fights)
+	got, err := Compare(ns, roster, c, OfficerFile{}, model.RunRaid, fights)
 	if err == nil || got.Ranked != 0 || len(got.Top)+len(got.Bottom) != 0 {
 		t.Fatal("invalid file compared")
 	}

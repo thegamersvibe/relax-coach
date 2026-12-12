@@ -23,7 +23,7 @@ type NightSummary struct {
 // NightRoleParts summarizes one player's fight scores using the original fight
 // metadata for comparison and the officer page's night table. The caller supplies
 // the same configuration used for scoring; exact parts are rounded only for display.
-func NightRoleParts(fights []model.Fight, night model.NightScore, c cfg.Config) (NightSummary, error) {
+func NightRoleParts(runKind model.RunKind, fights []model.Fight, night model.NightScore, c cfg.Config) (NightSummary, error) {
 	c = c.Snapshot()
 	out := NightSummary{Parts: map[string]*big.Rat{}}
 	byID := map[string]model.Fight{}
@@ -42,7 +42,7 @@ func NightRoleParts(fights []model.Fight, night model.NightScore, c cfg.Config) 
 	}
 	// The table reads the same fights as the score: a fight lacking a core
 	// part is left out unless no fight of the role measured that part.
-	farm := FarmWipes(fights, c)
+	farm := FarmWipes(runKind, fights, c)
 	var role nightTotals
 	for _, fs := range night.Fights {
 		if fs.Role == out.Role {

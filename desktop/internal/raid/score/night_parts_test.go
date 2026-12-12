@@ -24,7 +24,7 @@ func TestNightRolePartsUsesElectedRole(t *testing.T) {
 	n.Fights[3].Tenths = model.Opt{}
 	for _, flags := range [][]string{nil, {"lowConfidenceFight"}} {
 		n.Fights[0].Flags = flags
-		got, err := score.NightRoleParts(fights, n, c)
+		got, err := score.NightRoleParts(model.RunRaid, fights, n, c)
 		// Bosses tie 1/1/1; dps wins on all fights (2), whatever the weights.
 		if err != nil || got.Role != "dps" || got.Split || got.Parts["output"].Cmp(big.NewRat(80, 1)) != 0 {
 			t.Fatalf("elected role %+v %v", got, err)
@@ -32,16 +32,16 @@ func TestNightRolePartsUsesElectedRole(t *testing.T) {
 	}
 	n.Fights = n.Fights[:3]
 	n.Fights[2].Role = "tank"
-	got, err := score.NightRoleParts(fights, n, c)
+	got, err := score.NightRoleParts(model.RunRaid, fights, n, c)
 	if err != nil || got.Role != "tank" || got.Split {
 		t.Fatalf("boss tie broken by all fights %+v %v", got, err)
 	}
 	n.Fights = n.Fights[:2]
-	got, err = score.NightRoleParts(fights, n, c)
+	got, err = score.NightRoleParts(model.RunRaid, fights, n, c)
 	if err != nil || got.Role != "" || !got.Split || len(got.Parts) != 0 {
 		t.Fatalf("complete tie %+v %v", got, err)
 	}
-	got, err = score.NightRoleParts(fights, model.NightScore{PlayerID: "a"}, c)
+	got, err = score.NightRoleParts(model.RunRaid, fights, model.NightScore{PlayerID: "a"}, c)
 	if err != nil || got.Role != "" || got.Split || len(got.Parts) != 0 {
 		t.Fatalf("no role rows %+v %v", got, err)
 	}
@@ -77,7 +77,7 @@ func TestNightRolePartsMatchesScoredRole(t *testing.T) {
 			if len(nights) != 1 || len(nights[0].Fights) != len(fights) {
 				t.Fatal("need the same player in every scored fight")
 			}
-			got, err := score.NightRoleParts(fights, nights[0], c)
+			got, err := score.NightRoleParts(model.RunRaid, fights, nights[0], c)
 			varies := nights[0].UnrankedReason == "role varies"
 			if err != nil || got.Role != tc.wantRole || got.Split != varies || got.Split != (tc.wantRole == "") {
 				t.Fatalf("page role=%q split=%v; scored reason=%q error=%v", got.Role, got.Split, nights[0].UnrankedReason, err)
@@ -105,8 +105,8 @@ func TestNightRolePartsProbeTankBossDpsTrash(t *testing.T) {
 	if n.Tenths != tankOnly.Tenths || !n.Tenths.Present {
 		t.Fatalf("night not scored from the tank fight: %v vs %v", n.Tenths, tankOnly.Tenths)
 	}
-	got, err := score.NightRoleParts(fights, n, c)
-	want, werr := score.NightRoleParts(fights[:1], tankOnly, c)
+	got, err := score.NightRoleParts(model.RunRaid, fights, n, c)
+	want, werr := score.NightRoleParts(model.RunRaid, fights[:1], tankOnly, c)
 	if err != nil || werr != nil || got.Role != "tank" || got.Split || len(got.Parts) == 0 || len(got.Parts) != len(want.Parts) {
 		t.Fatalf("page summary %+v %v; tank-only %+v %v", got, err, want, werr)
 	}
@@ -133,14 +133,14 @@ func TestNightRolePartsGroups(t *testing.T) {
 	n.Fights[3].Parts[0].Tenths = model.Opt{}
 	n.Fights[0].Parts = append(n.Fights[0].Parts, model.Part{Name: "mechanics", Tenths: model.Some(641)}, model.Part{Name: "utility"})
 	n.Fights[2].Parts = append(n.Fights[2].Parts, model.Part{Name: "preparation", Tenths: model.Some(777)})
-	got, err := score.NightRoleParts(fights, n, c)
+	got, err := score.NightRoleParts(model.RunRaid, fights, n, c)
 	// Boss (90*2 + 30*.125)/2.125 = 1470/17. Join .95 boss + .05*50 = 1439/17.
 	if err != nil || got.Role != "dps" || got.Parts["output"].Cmp(big.NewRat(1439, 17)) != 0 || len(got.Parts) != 3 || got.Parts["mechanics"].Cmp(big.NewRat(641, 10)) != 0 || got.Parts["preparation"].Cmp(big.NewRat(777, 10)) != 0 {
 		t.Fatalf("exact groups %+v error %v", got, err)
 	}
 	// Retain a measured part from an otherwise unscored fight in the night role.
 	n.Fights[2].Tenths = model.Opt{}
-	got, err = score.NightRoleParts(fights, n, c)
+	got, err = score.NightRoleParts(model.RunRaid, fights, n, c)
 	if err != nil || got.Parts["output"].Cmp(big.NewRat(1439, 17)) != 0 {
 		t.Fatalf("measured part discarded %+v %v", got, err)
 	}
@@ -148,7 +148,7 @@ func TestNightRolePartsGroups(t *testing.T) {
 
 func TestNightRolePartsMissingMetadata(t *testing.T) {
 	n := model.NightScore{PlayerID: "a", Fights: []model.FightScore{nightPartFight("missing", "dps", 700)}}
-	got, err := score.NightRoleParts(nil, n, config(t))
+	got, err := score.NightRoleParts(model.RunRaid, nil, n, config(t))
 	if err == nil || got.Role != "" || len(got.Parts) != 0 {
 		t.Fatalf("missing metadata invented a group: %+v %v", got, err)
 	}
@@ -156,7 +156,7 @@ func TestNightRolePartsMissingMetadata(t *testing.T) {
 
 func TestNightRolePartsSingle(t *testing.T) {
 	n := model.NightScore{PlayerID: "a", Fights: []model.FightScore{nightPartFight("kill", "dps", 753)}}
-	got, err := score.NightRoleParts([]model.Fight{{ID: "kill", Boss: true, Success: model.Some(1)}}, n, config(t))
+	got, err := score.NightRoleParts(model.RunRaid, []model.Fight{{ID: "kill", Boss: true, Success: model.Some(1)}}, n, config(t))
 	if err != nil || got.Role != "dps" || got.Split || len(got.Parts) != 1 || got.Parts["output"].Cmp(big.NewRat(753, 10)) != 0 {
 		t.Fatalf("single summary %+v error %v", got, err)
 	}
