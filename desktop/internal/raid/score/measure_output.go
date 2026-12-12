@@ -63,12 +63,14 @@ func output(f model.Fight, v *playerView, all map[string]*playerView, deaths []m
 	if v.role == "healer" {
 		return healerOutput(f, v, all, deaths, c)
 	}
-	counts := map[string]int64{"boss_damage": v.damage, "alive_ms": v.aliveMs}
+	counts := map[string]int64{"boss_damage": v.damage, "alive_ms": v.aliveMs, "fight_ms": v.fightMs}
 	value, n, base := roleRatio(v, all, func(p *playerView) *big.Rat {
 		if p.uncalibrated {
 			return nil
 		}
-		return div(integer(p.damage), integer(p.aliveMs))
+		// Whole pull (scoring 1.8.0): damage per millisecond of the fight
+		// (Fight scores only pulls with a positive duration).
+		return div(integer(p.damage), integer(p.fightMs))
 	}, c)
 	p := makePart("output", []measure{{"boss_damage", value}}, c.Scoring.MeasureWeights["output"], counts, c)
 	counts["baseline_players"] = int64(n)

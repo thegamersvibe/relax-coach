@@ -14,9 +14,12 @@ type playerView struct {
 	role                                  string
 	alive                                 []interval
 	aliveMs, damage, activeMs, lowHealing int64
-	activityKnown                         bool
-	uncalibrated                          bool
-	observed                              bool
+	// fightMs is the whole pull (scoring 1.8.0): output and activity rates
+	// divide by it, never by time alive, so time dead counts as zero.
+	fightMs       int64
+	activityKnown bool
+	uncalibrated  bool
+	observed      bool
 }
 
 func duration(f model.Fight) model.Opt {
@@ -52,7 +55,7 @@ func views(f model.Fight, c cfg.Config) map[string]*playerView {
 	end := f.StartMs + max(int64(0), d.V)
 	for _, p := range f.Players {
 		profile, known := c.Profile(f.Specs[p.ID])
-		out[p.ID] = &playerView{actor: p, role: f.Roles[p.ID], uncalibrated: known && profile.Uncalibrated}
+		out[p.ID] = &playerView{actor: p, role: f.Roles[p.ID], uncalibrated: known && profile.Uncalibrated, fightMs: max(int64(0), d.V)}
 	}
 	events := ordered(f.Events)
 	for id, v := range out {
