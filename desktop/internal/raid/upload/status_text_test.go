@@ -38,8 +38,8 @@ func TestSwitchOffBuildRefreshAsksNoMe(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.Wake()
-	time.Sleep(60 * time.Millisecond)
-	s = settle(m, 0, func(Status) bool { return true })
+	workerDrained(t, m)
+	s = m.Status()
 	if got := strings.Count(f.seen(), "me"); got != calls {
 		t.Fatalf("switch-off build: Retry/Wake with nothing queued asked /me: %d -> %d", calls, got)
 	}
@@ -130,5 +130,21 @@ func TestUploadOnlyHeldStatusSameSession(t *testing.T) {
 	s := waitStatus(t, m, func(s Status) bool { return !s.Busy && strings.Contains(f.seen(), "me") })
 	if s.Pending != 1 || s.Message != UploadOnlySiteHeld {
 		t.Fatalf("held job: pending=%d message=%q", s.Pending, s.Message)
+	}
+}
+
+// workerDrained returns once every pass started before it has finished. The
+// worker takes one kick per pass from a buffer of one: the second of two
+// blocking sends goes through only after the worker took the first, so it is
+// back at the top of its loop and every earlier pass is done.
+func workerDrained(t *testing.T, m *Manager) {
+	t.Helper()
+	deadline := time.After(3 * time.Second)
+	for range 2 {
+		select {
+		case m.kick <- struct{}{}:
+		case <-deadline:
+			t.Fatalf("worker did not take its kicks: %+v", m.Status())
+		}
 	}
 }

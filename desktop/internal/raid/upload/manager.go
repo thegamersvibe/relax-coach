@@ -498,9 +498,10 @@ func (m *Manager) loop() {
 			continue
 		}
 		// A pass that runs only for a Wake or Retry /me refresh (nothing due,
-		// the role known, no held upload-only job) learns the answer and
-		// leaves the status line and the timers as they were: a pending job
-		// keeps its waiting line.
+		// the role known, no held upload-only job) learns the answer and,
+		// when the /me answered, leaves the status line and the timers as
+		// they were: a pending job keeps its waiting line. A failed refresh
+		// takes the normal error path (message, quota gate, backoff).
 		refreshOnly := m.nextJobLocked() == nil && m.status.Role != "" && !m.heldUploadOnlyLocked()
 		ctx, cancel := context.WithCancel(m.ctx)
 		m.active = cancel
@@ -675,8 +676,10 @@ func (m *Manager) loop() {
 		}
 		// The answer may have changed the queue's state since the pass began:
 		// an off answer with an upload-only job queued is handled below, as
-		// is a job held by an unknown answer.
-		if refreshOnly && job == nil && !m.heldUploadOnlyLocked() {
+		// is a job held by an unknown answer. Only an answered refresh ends
+		// here: a failed one (429 quota_exceeded, a 403 refusal, an unlinked
+		// token) keeps its message, QuotaUntil and backoff below.
+		if refreshOnly && meErr == nil && job == nil && !m.heldUploadOnlyLocked() {
 			if m.nextJobLocked() != nil || len(m.state.Abandon) > 0 {
 				m.wakeLocked()
 			}
