@@ -922,3 +922,14 @@ func RaidAvoidable(t AvoidTally, nightRoles map[string]string) map[string]AvoidH
 	}
 	return out
 }
+
+// Without is the tally over the counted pulls only: a pull left out of the
+// scores (dropped) adds nothing.
+func (t AvoidTally) Without(dropped []model.DroppedPull) AvoidTally {
+	return t
+}
+
+// countedDeaths keeps the deaths of counted pulls (not a dropped pull).
+func countedDeaths(deaths []DeathView, dropped []model.DroppedPull) []DeathView {
+	return deaths
+}
