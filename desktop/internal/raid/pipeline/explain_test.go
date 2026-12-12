@@ -127,7 +127,7 @@ func TestExplainNothingToFix(t *testing.T) {
 		in.Summary.Parts[k] = rat(1000)
 	}
 	why, next := ExplainPlayer(in)
-	if !reflect.DeepEqual(why, []string{NothingToExplain}) || next != nil {
+	if why != nil || next != nil {
 		t.Fatalf("why %q next %q", why, next)
 	}
 	in.Summary = score.NightSummary{}
@@ -164,8 +164,8 @@ func TestRaidSummaryLines(t *testing.T) {
 func TestRaidSummaryKillReference(t *testing.T) {
 	s := RaidSummary(RaidSummaryInput{Encounters: []int64{3345, 3338, 3345, 478}})
 	want := []string{
-		"Gharalis the Abyssal (sample-based reference, n=30 kills, 30 wipes; not tonight's data): kills use more Greater Stoneshield (20 casts in kills vs 8 in wipes), Major Healthstone (67 vs 33) and Shield Block (713 vs 354)",
-		"Old Gloomlurker (sample-based reference, n=30 kills, 30 wipes; not tonight's data): wipes use more Healing Potion (105 casts in wipes vs 75 in kills) and Divine Shield (17 vs 9)",
+		"External reference, not tonight's data: Gharalis the Abyssal (public Forever logs, https://forever.warcraftlogs.com, collected 2026-12-12; 30 kills + 30 long wipes; casts per player-minute over the whole pull, raid size 20): kills use more Greater Stoneshield (0.0093 per player-minute in kills vs 0.0040 in wipes), Major Healthstone (0.0316 vs 0.0171) and Shield Block (0.3223 vs 0.1873); an exploratory sample, not a cause",
+		"External reference, not tonight's data: Old Gloomlurker (public Forever logs, https://forever.warcraftlogs.com, collected 2026-12-12; 30 kills + 30 long wipes; casts per player-minute over the whole pull, raid size 20): wipes use more Healing Potion (0.0559 per player-minute in wipes vs 0.0283 in kills) and Divine Shield (0.0094 vs 0.0037); an exploratory sample, not a cause",
 	}
 	if !reflect.DeepEqual(s.KillsDiffer, want) {
 		t.Fatalf("kill reference %q", s.KillsDiffer)
@@ -225,7 +225,7 @@ func TestExplainSurvivalToolOnlyFromReadyAtDeath(t *testing.T) {
 	if l := lineOf(why, "Mechanics"); !strings.HasSuffix(l, "; survival tools: died 2× with Divine Shield ready") {
 		t.Fatalf("mechanics line %q", l)
 	}
-	if !reflect.DeepEqual(next, []string{"Use Divine Shield: you died twice with it ready (−8.9 points on Mechanics)"}) {
+	if next != nil { // ready at death is a fact, not a fix (factcheck item 6)
 		t.Fatalf("next %q", next)
 	}
 	in.SurvivalReady = nil

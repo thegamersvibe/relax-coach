@@ -31,21 +31,21 @@ func TestRaidPageExplainSections(t *testing.T) {
 			scored++
 		}
 	}
-	if explained < scored || explained == 0 {
+	if explained == 0 || scored == 0 { // a player with no log fact gets no line (factcheck rule 1)
 		t.Fatalf("explained %d of %d players", explained, len(all))
 	}
 	html, err := renderRaidBody(p)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`id="raid-summary"`, "Raid summary", "Why this score", "Output ", "Nothing to explain: "} {
+	for _, want := range []string{`id="raid-summary"`, "Raid summary", "Why this score", "Output "} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("page missing %q", want)
 		}
 	}
 	// Owner ruling: no filler line is rendered in the summary or a "why" or
 	// "next raid" list.
-	for _, drop := range []string{"Consumables used tonight", "not tracked", "No concrete fix", "Nothing measured to fix", "no part comparison", "Utility: not built", "(unknown)", "no first death recorded"} {
+	for _, drop := range []string{"Consumables used tonight", "not tracked", "No concrete fix", "Nothing measured to fix", "no part comparison", "Utility: not built", "(unknown)", "no first death recorded", "Nothing to explain", "with it ready", "boss melee swing"} {
 		if strings.Contains(html, drop) {
 			t.Fatalf("page shows filler %q", drop)
 		}

@@ -23,8 +23,8 @@ var filler = regexp.MustCompile(`not built|not measured|not tracked|No concrete 
 
 var (
 	partLine  = regexp.MustCompile(`^(Output|Activity|Mechanics|Preparation) \d+\.\d \(−\d+\.\d\): .*\d`)
-	wipesFact = regexp.MustCompile(`^Wipes: \d+ of \d+ counted boss fights were wipes .*weigh`)
-	fixLine   = regexp.MustCompile(`^[A-Z][^:]+: .*\d.* \(−\d+\.\d points on (Output|Activity|Mechanics|Preparation)\)$`)
+	wipesFact = regexp.MustCompile(`^Wipes: \d+ of \d+ counted boss fights were wipes \(\d+ (short )?at [0-9.]+ of a kill.*; before the coverage factor\)$`)
+	fixLine   = regexp.MustCompile(`^[A-Z][^:]+: .*\d.* \(−\d+\.\d (of the −\d+\.\d )?points on (Output|Activity|Mechanics|Preparation)\)$`)
 )
 
 func explainVariants(t *testing.T) map[string]ExplainInput {
@@ -88,7 +88,7 @@ func TestExplainEveryLineHasAFactAndAConsequence(t *testing.T) {
 	for name, in := range explainVariants(t) {
 		why, next := ExplainPlayer(in)
 		for _, l := range why {
-			if l != NothingToExplain && !partLine.MatchString(l) && !wipesFact.MatchString(l) {
+			if !partLine.MatchString(l) && !wipesFact.MatchString(l) {
 				t.Errorf("%s: why line without a fact and its points: %q", name, l)
 			}
 		}
@@ -105,7 +105,7 @@ func TestExplainEveryLineHasAFactAndAConsequence(t *testing.T) {
 func TestExplainShowsOnlyPartsThatLostPoints(t *testing.T) {
 	why, next := ExplainPlayer(dpsInput(t))
 	want := []string{
-		"Output 0.0 (−38.9): 0.50× the same-role median damage per second, mean of per-pull ratios (1 pull: 1 boss, 0 trash; each pull weighted equally; 4 same-role peers); alive 50% of the pull, time dead counts as zero",
+		"Output 0.0 (−38.9): 0.50× the same-role median boss damage, pooled over 1 boss pull (own boss damage ÷ role median rate × pull length; trash excluded; 4 same-role peers); alive 50% of those pulls, time dead counts as zero",
 		"Mechanics 60.0 (−8.9): 1 charged death of 1 death; killing blows over all 1: Shadow Bolt (1)",
 	}
 	if !reflect.DeepEqual(why, want) {
@@ -119,14 +119,15 @@ func TestExplainShowsOnlyPartsThatLostPoints(t *testing.T) {
 	}
 }
 
-// A player with nothing factual to say gets one line saying so, no filler.
+// A player with nothing factual to say gets no line: "nothing to explain"
+// is a placeholder, not a fact (factcheck rule 1).
 func TestExplainNothingToExplainIsOneLine(t *testing.T) {
 	in := dpsInput(t)
 	for k := range in.Summary.Parts {
 		in.Summary.Parts[k] = big.NewRat(100, 1)
 	}
 	why, next := ExplainPlayer(in)
-	if !reflect.DeepEqual(why, []string{NothingToExplain}) || next != nil {
+	if why != nil || next != nil {
 		t.Fatalf("nothing to explain: %q / %q", why, next)
 	}
 }

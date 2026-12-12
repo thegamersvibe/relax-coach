@@ -65,7 +65,7 @@ func TestFactcheckActivityDurationMatched(t *testing.T) {
 	fs2.Parts[1] = part("activity", 700, counts("active_ms", 78000, "fight_ms", 120000, "baseline_active_num", 3, "baseline_active_den", 4, "baseline_players", 4))
 	in.Night.Fights = append(in.Night.Fights, fs2)
 	why, next := ExplainPlayer(in)
-	if why[1] != "Activity 70.0 (−8.3): active 60% of the pull (casts, global cooldowns and melee) against a role median of 67% weighted by pull length" {
+	if why[1] != "Activity 70.0 (−8.3): active 60.0% of the pull (casts, global cooldowns and melee) against a role median of 66.7% weighted by pull length" {
 		t.Fatalf("activity line %q", why[1])
 	}
 	for _, l := range next {
@@ -97,7 +97,7 @@ func TestFactcheckHealerShareMatchedPerPull(t *testing.T) {
 	in.Summary.Parts["output"] = rat(500)
 	why, _ := ExplainPlayer(in)
 	// Equal shares: 4000/4 + 4000/2 = 3000 of 8000 = 38 %, not 1/4.
-	want := "): 25% of the healers' healing on players at or below 50% health (absorbs included), against an equal share of 38% matched per pull (2–4 healers)"
+	want := "): 25.0% of the healers' healing on players at or below 50% health (absorbs included), against an equal share of 37.5% matched per pull (2–4 healers)"
 	if !strings.HasPrefix(why[0], "Output 50.0 (") || !strings.HasSuffix(why[0], want) {
 		t.Fatalf("healer line %q", why[0])
 	}
@@ -114,7 +114,7 @@ func TestFactcheckOutputNamesItsScope(t *testing.T) {
 	fs2.FightID = "t1"
 	in.Night.Fights = append(in.Night.Fights, fs2)
 	why, _ := ExplainPlayer(in)
-	want := ": 0.50× the same-role median damage per second, mean of per-pull ratios (2 pulls: 1 boss, 1 trash; each pull weighted equally; 4 same-role peers); alive 50% of the pull, time dead counts as zero"
+	want := ": 0.50× the same-role median boss damage, pooled over 1 boss pull (own boss damage ÷ role median rate × pull length; trash excluded; 4 same-role peers); alive 50% of those pulls, time dead counts as zero"
 	if !strings.HasSuffix(why[0], want) {
 		t.Fatalf("output line %q", why[0])
 	}
@@ -137,7 +137,7 @@ func TestFactcheckWipesLineNamesTheBaseWeight(t *testing.T) {
 	in := dpsInput(t)
 	in.Fights["f1"] = explainFight("f1", false)
 	why, _ := ExplainPlayer(in)
-	if l := why[len(why)-1]; l != "Wipes: 1 of 1 counted boss fights were wipes (base weight 0.5 of a kill, before the short-pull and coverage factors)" {
+	if l := why[len(why)-1]; l != "Wipes: 1 of 1 counted boss fights were wipes (1 at 0.5 of a kill; before the coverage factor)" {
 		t.Fatalf("wipes line %q", l)
 	}
 }
@@ -166,7 +166,7 @@ func TestFactcheckSummaryTimelineAndDeathCounts(t *testing.T) {
 		"Wipe 1 · Old Gloomlurker · 38s: first death P3 at 20:01:02.000, killing blow melee for 7262 damage, 115% of max health (unavoidable or one-shot)",
 		"Wipe 2 · Bandalar · 1m10s: first death P4 at 20:02:00.000, killing blow Heaven's Wrath for 2660 damage, 47% of max health",
 		"Wipe 3 · Bandalar · 3m43s: first death P5 at 20:03:00.000, killing blow melee",
-		"Wipe 4 · Old Gloomlurker · 7.5s: not engaged: 6 of 20 players were the source of any logged event in the pull (passive events included), under half; left out of the scores",
+		"Wipe 4 · Old Gloomlurker · 7.5s: not engaged: 6 of 20 players took an active action in the pull (a cast, an attack, a direct heal, an interrupt or a dispel), under half; left out of the scores",
 	}
 	if !reflect.DeepEqual(s.WipeCauses, wantWipes) {
 		t.Fatalf("wipes:\n%s", strings.Join(s.WipeCauses, "\n"))
