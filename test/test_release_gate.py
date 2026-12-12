@@ -17,7 +17,7 @@ RAID_RELEASE = runpy.run_path(str(ROOT / "scripts/build_guild_bundle.py"))["raid
 
 class ReleaseGateTests(unittest.TestCase):
     def run_release(self, version, *, old_app=None, gate_rc=0, stale_asset=False, stale_sum=False,
-                    npm="exit 0\n", bare_path=False):
+                    npm="exit 0\n", bare_path=False, goflags=None):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root / "scripts").mkdir()
@@ -36,7 +36,7 @@ class ReleaseGateTests(unittest.TestCase):
             # replaced. Routing, version comparison and failure propagation
             # execute unchanged from release.sh, including inherited variables.
             stubs = {
-                "bin/go": 'printf "go|%s\\n" "$*" >> "$ORDER_LOG"\n',
+                "bin/go": 'printf "go|%s\\n" "$*" >> "$ORDER_LOG"\nprintf "goflags|%s\\n" "${GOFLAGS-unset}" >> "$ORDER_LOG.env"\n',
                 "bin/npm": 'printf "npm|%s\\n" "$*" >> "$ORDER_LOG"\n' +(npm or ""),
                 "bin/python3": 'if [[ "$1" == "-B" ]]; then exec "$REAL_PYTHON" "$@"; fi\nexit 0\n',
                 "bin/git": "printf 'v1.7.1\\n'\n",
@@ -66,10 +66,15 @@ class ReleaseGateTests(unittest.TestCase):
             env.update(APP_FIRST_VERSIONS="1.8.0", SKIP_OLD_APP="1", OLD_APP_MODE="accept")
             if old_app is not None:
                 env["OLD_APP"] = old_app
+            env.pop("GOFLAGS", None)
+            if goflags is not None:
+                env["GOFLAGS"] = goflags
             result = subprocess.run(["bash", "scripts/release.sh", version], cwd=root,
                                     env=env, text=True, capture_output=True)
             log = (root / "gate.log").read_text().splitlines() if (root / "gate.log").exists() else []
             self.order = (root / "order.log").read_text().splitlines() if (root / "order.log").exists() else []
+            envlog = root / "order.log.env"
+            self.goflags = envlog.read_text().splitlines() if envlog.exists() else []
             return result, log
 
     def test_ui_test_dependencies_install_before_go_tests(self):
@@ -77,6 +82,30 @@ class ReleaseGateTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.order[0], "npm|ci --prefix .github --ignore-scripts")
         self.assertTrue(self.order[1].startswith("go|test "), self.order)
+
+    def test_release_builds_and_tests_with_server_scoring_tag(self):
+        # 1.9.8 ruling: release app builds carry serverscoringlive (upload-only
+        # still waits for the site's /me serverScoring). The tag is explicit in
+        # release.sh, never taken from the caller's GOFLAGS.
+        for goflags in (None, "", "-tags=other", "-tags=serverscoringlive", "-mod=mod -tags=a,b"):
+            with self.subTest(goflags=goflags):
+                result, _ = self.run_release("1.9.8", goflags=goflags)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                go = [line for line in self.order if line.startswith("go|")]
+                self.assertEqual([line.split()[0] for line in go], ["go|test", "go|build"], go)
+                for line in go:
+                    self.assertIn(" -tags serverscoringlive ", line + " ", line)
+                self.assertEqual(self.goflags, ["goflags|", "goflags|"], "inherited GOFLAGS reached go")
+
+    def test_server_scoring_constant_follows_the_release_tag(self):
+        live = (ROOT / "desktop/internal/raid/upload/server_scoring_live.go").read_text()
+        off = (ROOT / "desktop/internal/raid/upload/server_scoring_off.go").read_text()
+        self.assertTrue(live.startswith("//go:build serverscoringlive\n"), live[:40])
+        self.assertTrue(off.startswith("//go:build !serverscoringlive\n"), off[:40])
+        self.assertRegex(live, r"(?m)^const ServerScoringLive = true$")
+        self.assertRegex(off, r"(?m)^const ServerScoringLive = false$")
+        tagged = re.findall(r"(?<![-\w])-tags (\S+)", (ROOT / "scripts/release.sh").read_text())
+        self.assertEqual(tagged, ["serverscoringlive", "serverscoringlive"], tagged)
 
     def test_failed_npm_install_stops_before_go(self):
         result, log = self.run_release("1.8.2", npm="exit 3\n")
