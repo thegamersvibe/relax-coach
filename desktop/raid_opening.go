@@ -131,12 +131,19 @@ func (b *nativeBridge) raidActionLockedFrom(method, arg string, save []byte, src
 	if selection.Night >= len(pages) {
 		return renderRaidScreen(raidScreen{Error: "invalid night selection"})
 	}
-	// Still the checked log after scoring: nothing is saved or queued for a
-	// log that grew or changed while it was read.
+	// The file is still the checked log after scoring, and the bytes scored
+	// are the removed job's: nothing is saved or queued for a log that grew or
+	// changed while it was read, or for bytes that differ from the job's even
+	// when the file was put back before this check.
 	if src != nil {
 		raidRemovedScored(src.Path)
 		if err := src.Check(file); err != nil {
 			return nil, err
+		}
+		for i := range pages {
+			if err := src.Scored(pages[i].Source.SHA256, pages[i].Source.Bytes); err != nil {
+				return nil, err
+			}
 		}
 	}
 	saveErr := saveRaidPages(pages, file)
