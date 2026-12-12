@@ -36,14 +36,15 @@ type fakeScore struct {
 	stored     []byte
 	storedFrom string // "app" or "server"
 	// loseLeaseAt expires the job's lease just before serving that route.
-	loseLeaseAt string
-	prep        []byte // the prep excerpt issued with source 0 (raw bytes)
-	badPrep     bool   // issue a prep whose bytes differ from its manifest
-	calls       map[string]int
-	results     []map[string]any
-	publishes   [][]byte
-	published   []byte // the night file a successful finish stored
-	keptApp     bool
+	loseLeaseAt   string
+	prep          []byte // the prep excerpt issued with source 0 (raw bytes)
+	badPrep       bool   // issue a prep whose bytes differ from its manifest
+	calls         map[string]int
+	results       []map[string]any
+	publishes     [][]byte
+	publishBodies [][]byte // complete score/publish requests, including per-source results
+	published     []byte   // the night file a successful finish stored
+	keptApp       bool
 	// limits records every score/jobs limit the worker sent.
 	limits []int
 	// siteSkew is the site clock's offset from the worker's.
@@ -123,7 +124,7 @@ func (f *fakeSite) serveScore(w http.ResponseWriter, r *http.Request) {
 	allowed := map[string][]string{
 		"jobs": {"limit"}, "source": {"jobId", "attempt"}, "night": {"jobId", "attempt"}, "finish": {"jobId", "attempt"}, "release": {"jobId", "attempt"},
 		"result":  {"jobId", "attempt", "outcome", "error"},
-		"publish": {"jobId", "attempt", "sourceSnapshot", "night", "pack", "scored"},
+		"publish": {"jobId", "attempt", "sourceSnapshot", "sourceResults", "night", "pack", "scored"},
 	}[route]
 	for k := range body {
 		ok := false
@@ -260,6 +261,8 @@ func (f *fakeSite) serveScore(w http.ResponseWriter, r *http.Request) {
 			scoreError(w, 403, "publish_disabled")
 			return
 		}
+		request, _ := json.Marshal(body)
+		z.publishBodies = append(z.publishBodies, request)
 		z.publishes = append(z.publishes, append([]byte{}, body["pack"]...))
 		var night struct {
 			SHA256          string

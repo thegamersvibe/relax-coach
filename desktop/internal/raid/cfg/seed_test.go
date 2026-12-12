@@ -77,8 +77,8 @@ func TestSeedBalnazzarBossUnits(t *testing.T) {
 // Vehicle- boss (250075) and Kathris (254472) by NPC id, with no name (a
 // localized client logs other names); three mechanics are avoidable per
 // spell, Wild Slash for non-tanks only, the other two for every role.
-// Heaven's Wrath (3337) and Reeking Miasma (3345) are carrier mechanics, never
-// avoidable per spell. Old Gloomlurker 3338 has no mechanic, only its threat
+// Reeking Miasma (3345) is a carrier mechanic, never avoidable per spell;
+// Heaven's Wrath (3337) is off (its carrier cannot be proven from the log). Old Gloomlurker 3338 has no mechanic, only its threat
 // reset (Mournful Blow, 3 s).
 func TestSeedHyjalRules(t *testing.T) {
 	t.Parallel()
@@ -91,15 +91,16 @@ func TestSeedHyjalRules(t *testing.T) {
 		exemptAura, exAt int64 // exemptAura 0: none
 	}
 	for _, want := range []struct {
-		id    int64
-		units []int64
-		mechs []mech
+		id       int64
+		units    []int64
+		mechs    []mech
+		carriers int
 	}{
-		{3337, nil, []mech{{"hyjal-bandalar-wild-slash", 1250494, "dps,healer", 0, 0, 0}}},
-		{3345, []int64{250075, 254472}, []mech{{"hyjal-gharalis-rotting-spit-pool", 1263738, "", 2000, 0, 0}, {"hyjal-gharalis-boiling-water", 1328846, "", 0, 1298627, 1500}}},
+		{3337, nil, []mech{{"hyjal-bandalar-wild-slash", 1250494, "dps,healer", 0, 0, 0}}, 0},
+		{3345, []int64{250075, 254472}, []mech{{"hyjal-gharalis-rotting-spit-pool", 1263738, "", 2000, 0, 0}, {"hyjal-gharalis-boiling-water", 1328846, "", 0, 1298627, 1500}}, 1},
 	} {
 		e, ok := c.Encounter(want.id)
-		if !ok || len(e.BossUnits) != len(want.units) || len(e.Mechanics) != len(want.mechs)+1 {
+		if !ok || len(e.BossUnits) != len(want.units) || len(e.Mechanics) != len(want.mechs)+want.carriers {
 			t.Fatalf("encounter %d: %+v %v", want.id, e, ok)
 		}
 		for i, u := range want.units {
@@ -128,7 +129,6 @@ func TestSeedHyjalRules(t *testing.T) {
 		aura, spell          int64
 		grace, linger, capAt int64 // capAt 0: no cap
 	}{
-		{3337, "hyjal-bandalar-heavens-wrath", 1250387, 1250396, 0, 100, 0},
 		{3345, "hyjal-gharalis-reeking-miasma", 1298627, 1298630, 3000, 0, 5},
 	} {
 		e, _ := c.Encounter(want.encounter)
@@ -137,6 +137,18 @@ func TestSeedHyjalRules(t *testing.T) {
 		if got.ID != want.id || got.Avoidable || got.Charge != "carrier" || got.CarrierAura != want.aura || len(got.CarrierSpellIDs) != 1 || got.CarrierSpellIDs[0] != want.spell ||
 			got.Spell.ID != want.spell || *got.GraceMs != want.grace || *got.LingerMs != want.linger || !capOK || len(got.Roles) != 0 || got.EvidenceSource.Kind != "real_log" {
 			t.Errorf("carrier mechanic %s: %+v", want.id, got)
+		}
+	}
+	// Movement locks and the pool's minimum reaction: every Gharalis mechanic
+	// is not charged during Piercing Wail (1287735) or 1.5 s after it; the
+	// pool's repeat must be at least 0.5 s after the earlier tick.
+	g, _ := c.Encounter(3345)
+	for _, m := range g.Mechanics {
+		if len(m.LockAuras) != 1 || m.LockAuras[0] != 1287735 || m.LockAfterMs == nil || *m.LockAfterMs != 1500 {
+			t.Errorf("Gharalis %s locks: %+v", m.ID, m)
+		}
+		if minOK := (m.Spell.ID == 1263738) == (m.MinReactionMs != nil && *m.MinReactionMs == 500); !minOK {
+			t.Errorf("Gharalis %s min_reaction_ms: %+v", m.ID, m)
 		}
 	}
 	e, ok := c.Encounter(3338)

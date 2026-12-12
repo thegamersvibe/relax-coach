@@ -61,6 +61,25 @@ func TestCarrierAndThreatResetRules(t *testing.T) {
 		{"negative_exempt_aura", "mechanics[0].exempt_aura", plain(func(m map[string]any) { m["exempt_aura"] = -1; m["exempt_after_ms"] = 1500 })},
 		{"negative_exempt_window", "mechanics[0].exempt_after_ms", plain(func(m map[string]any) { m["exempt_aura"] = 701; m["exempt_after_ms"] = -1 })},
 		{"valid_admission", "", plain(func(m map[string]any) { m["reaction_ms"] = 2000; m["exempt_aura"] = 701; m["exempt_after_ms"] = 0 })},
+		{"min_reaction_without_reaction", "mechanics[0].min_reaction_ms", plain(func(m map[string]any) { m["min_reaction_ms"] = 500 })},
+		{"zero_min_reaction", "mechanics[0].min_reaction_ms", plain(func(m map[string]any) { m["reaction_ms"] = 2000; m["min_reaction_ms"] = 0 })},
+		{"min_reaction_above_reaction", "mechanics[0].min_reaction_ms", plain(func(m map[string]any) { m["reaction_ms"] = 2000; m["min_reaction_ms"] = 2001 })},
+		{"lock_without_window", "mechanics[0].lock_auras", plain(func(m map[string]any) { m["lock_auras"] = []any{777} })},
+		{"lock_window_without_auras", "mechanics[0].lock_auras", plain(func(m map[string]any) { m["lock_after_ms"] = 1500 })},
+		{"lock_duplicate_ids", "mechanics[0].lock_auras", plain(func(m map[string]any) { m["lock_auras"] = []any{777, 777}; m["lock_after_ms"] = 1500 })},
+		{"lock_not_avoidable", "mechanics[0].lock_auras", plain(func(m map[string]any) {
+			m["avoidable"] = false
+			m["lock_auras"] = []any{777}
+			m["lock_after_ms"] = 1500
+		})},
+		{"negative_lock_window", "mechanics[0].lock_after_ms", plain(func(m map[string]any) { m["lock_auras"] = []any{777}; m["lock_after_ms"] = -1 })},
+		{"valid_locks", "", plain(func(m map[string]any) {
+			m["reaction_ms"] = 2000
+			m["min_reaction_ms"] = 2000
+			m["lock_auras"] = []any{777}
+			m["lock_after_ms"] = 0
+		})},
+		{"valid_carrier_locks", "", carrier(func(m map[string]any) { m["lock_auras"] = []any{777}; m["lock_after_ms"] = 1500 })},
 		{"valid_no_cap", "", carrier(func(m map[string]any) { m["max_charge_per_application"] = nil })},
 		{"valid_no_reset", "", func(r map[string]any) { delete(r, "threat_reset_spell_ids"); delete(r, "threat_reset_ms") }},
 		{"valid_zero_grace", "", carrier(func(m map[string]any) { m["grace_ms"] = 0 })},

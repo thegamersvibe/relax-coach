@@ -445,7 +445,10 @@ func (m Mechanic) validateAdmission(mp string) error {
 	return checkFields(mp,
 		fieldCheck{"reaction_ms", m.ReactionMs != nil && (!m.Avoidable || *m.ReactionMs <= 0)},
 		fieldCheck{"exempt_aura", (m.ExemptAura != 0 || m.ExemptAfterMs != nil) && (!m.Avoidable || m.ExemptAura <= 0 || m.ExemptAfterMs == nil)},
-		fieldCheck{"exempt_after_ms", m.ExemptAfterMs != nil && *m.ExemptAfterMs < 0})
+		fieldCheck{"exempt_after_ms", m.ExemptAfterMs != nil && *m.ExemptAfterMs < 0},
+		fieldCheck{"min_reaction_ms", m.MinReactionMs != nil && (m.ReactionMs == nil || *m.MinReactionMs <= 0 || *m.MinReactionMs > *m.ReactionMs)},
+		fieldCheck{"lock_auras", (len(m.LockAuras) != 0 || m.LockAfterMs != nil) && (!(m.Avoidable || m.Charge == ChargeCarrier) || len(m.LockAuras) == 0 || !idsValid(m.LockAuras) || m.LockAfterMs == nil)},
+		fieldCheck{"lock_after_ms", m.LockAfterMs != nil && *m.LockAfterMs < 0})
 }
 
 func idsValid(ids []int64) bool {

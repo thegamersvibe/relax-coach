@@ -27,25 +27,33 @@ type application struct {
 // splash count) read it, and neither may import the other.
 //
 // CarrierHits walks events in the given (log) order for one carrier mechanic.
-// players are the fight's player ids; owners maps pets to their owners. A hit
-// on a non-holder is charged to its source when the source holds the aura,
-// otherwise to the only holder; with several holders and no holding source
-// nobody is charged (benefit of the doubt). A holder still counts for LingerMs
-// after the aura's removal.
+// players are the fight's player ids; owners maps pets to their owners. The
+// hit's own source decides: a hit is charged to its source (a pet's owner)
+// when that source holds the aura and is not the victim; a holder's hit on
+// himself, or a hit on a holder with no other holding source, is his own and
+// free. A hit whose source does not hold the aura (absent, another player, an
+// unowned pet or unit) is charged to nobody: there is no fallback to another
+// holder. A holder still counts for LingerMs after the aura's removal, but
+// not after his death. Nothing is charged while the carrier or the victim is
+// movement-locked (LockAuras).
 func CarrierHits(events []model.Event, m Mechanic, players map[string]bool, owners map[string]string) []CarrierHit {
 	if m.Charge != ChargeCarrier || m.CarrierAura <= 0 || len(m.CarrierSpellIDs) == 0 || m.GraceMs == nil || m.LingerMs == nil {
 		return nil
 	}
 	held := map[string]*application{}
-	var order []string // holders in first-application order, for stable iteration
+	locks := newLocks(m)
 	var out []CarrierHit
 	for i, e := range events {
+		if locks.observe(e) {
+			continue
+		}
+		if e.IsDeath() {
+			delete(held, e.Dst.ID) // a dead carrier pulses no more
+			continue
+		}
 		if e.SpellID == m.CarrierAura && players[e.Dst.ID] {
 			switch e.Kind {
 			case model.AuraApplied:
-				if held[e.Dst.ID] == nil {
-					order = append(order, e.Dst.ID)
-				}
 				held[e.Dst.ID] = &application{appliedMs: e.TimeMs, removedMs: -1}
 			case model.AuraRemoved:
 				if a := held[e.Dst.ID]; a != nil && a.removedMs < 0 {
@@ -62,36 +70,27 @@ func CarrierHits(events []model.Event, m Mechanic, players map[string]bool, owne
 			return a != nil && a.appliedMs <= e.TimeMs && (a.removedMs < 0 || e.TimeMs-a.removedMs <= *m.LingerMs)
 		}
 		h := CarrierHit{Index: i, Victim: e.Dst.ID}
-		if holding(e.Dst.ID) {
-			h.Own = true
-			out = append(out, h)
-			continue
-		}
 		src := e.Src.ID
 		if o := owners[src]; o != "" {
 			src = o
 		}
-		if holding(src) {
+		switch {
+		case src != "" && src != e.Dst.ID && players[src] && holding(src):
 			h.Carrier = src
-		} else {
-			for _, id := range order {
-				if !holding(id) {
-					continue
-				}
-				if h.Carrier != "" {
-					h.Carrier = ""
-					break
-				}
-				h.Carrier = id
-			}
+		case holding(e.Dst.ID):
+			h.Own = true
+			out = append(out, h)
+			continue
 		}
-		if h.Carrier != "" {
+		if h.Carrier != "" && !locks.locked(h.Carrier, e.TimeMs) && !locks.locked(e.Dst.ID, e.TimeMs) {
 			a := held[h.Carrier]
 			h.AfterGrace = e.TimeMs-a.appliedMs >= *m.GraceMs
 			h.Charged = h.AfterGrace && (m.MaxChargePerApplication == nil || a.charges < *m.MaxChargePerApplication)
 			if h.Charged {
 				a.charges++
 			}
+		} else {
+			h.Carrier = ""
 		}
 		out = append(out, h)
 	}

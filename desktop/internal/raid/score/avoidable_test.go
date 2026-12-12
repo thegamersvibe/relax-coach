@@ -121,13 +121,14 @@ func TestCarrierSplashCharged(t *testing.T) {
 		splash(101500, a, b),    // within 1 s grace: free
 		splash(102000, a, a),    // own hit: free
 		splash(102100, a, b),    // charged 1
-		splash(102200, boss, h), // boss source, one holder: charged 2
+		splash(102200, a, h),    // charged 2
 		splash(102300, a, tank), // cap 2: not charged
 		mt.At(103000).Src(boss).Dst(a).Spell(501, "Mark").Aura(model.AuraRemoved, "DEBUFF").Build(),
 		mt.At(110000).Src(boss).Dst(b).Spell(501, "Mark").Aura(model.AuraApplied, "DEBUFF").Build(),
 		mt.At(112000).Src(boss).Dst(b).Spell(501, "Mark").Aura(model.AuraRemoved, "DEBUFF").Build(),
-		splash(112050, boss, a), // within 100 ms linger: charged to b
-		splash(112200, boss, a), // after linger: nobody
+		splash(112050, b, a),    // within 100 ms linger: charged to b
+		splash(112200, b, a),    // after linger: nobody
+		splash(112300, boss, a), // boss source: nobody (no fallback)
 	)
 	c := withRule(config(t), carrierMechanic(1000, 100, i64(2)))
 	want := map[model.Actor]int64{a: 2, b: 1, h: 0, tank: 0}

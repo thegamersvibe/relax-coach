@@ -43,13 +43,13 @@ func avoidable(c *context) verdict {
 	if killing == nil || killing.Src.ID == "" {
 		return verdict{}
 	}
-	for _, e := range spells {
+	for n, e := range spells {
 		// Environmental damage is never charged to the player or healers.
 		if e.Src.ID == "" {
 			continue
 		}
 		for _, m := range c.mechanics {
-			if m.Spell.ID == e.SpellID && m.Avoidable && (len(m.Roles) == 0 || slices.Contains(m.Roles, c.view.f.Roles[c.victim.ID])) && admitted(c, m) {
+			if m.Spell.ID == e.SpellID && m.Avoidable && (len(m.Roles) == 0 || slices.Contains(m.Roles, c.view.f.Roles[c.victim.ID])) && admitted(c, m, n == 0) {
 				return verdict{cause: Avoidable, owner: model.OwnerPlayer, owners: []string{c.victim.Name}}
 			}
 		}
@@ -57,18 +57,33 @@ func avoidable(c *context) verdict {
 	return carrier(c)
 }
 
-// admitted: the victim took an admitted hit of the mechanic's spell inside
-// the death window (cfg.AvoidableHits, over the fight so far so reaction_ms
-// and the exempt aura see earlier lines). Without admission fields every
-// sourced hit is admitted, as before.
-func admitted(c *context, m cfg.Mechanic) bool {
-	if m.ReactionMs == nil && m.ExemptAura == 0 {
+// admitted judges the causal event itself (cfg.AvoidableHits, over the fight
+// so far so reaction_ms and the exempt aura see earlier lines): the killing
+// blow must be an admitted hit, and a majority spell must hold the majority
+// with its admitted damage alone. An earlier admitted hit never lends its
+// admission to an exempt one. Without admission fields every sourced hit is
+// admitted, as before.
+func admitted(c *context, m cfg.Mechanic, killing bool) bool {
+	if m.ReactionMs == nil && m.ExemptAura == 0 && len(m.LockAuras) == 0 {
 		return true
 	}
-	for i := range cfg.AvoidableHits(c.view.events[:c.end+1], m) {
-		if i >= c.start && c.view.events[i].Dst.ID == c.victim.ID {
-			return true
+	hits := cfg.AvoidableHits(c.view.events[:c.end+1], m)
+	var spell, total int64
+	last := -1
+	for i := c.start; i <= c.end; i++ {
+		e := c.view.events[i]
+		if !damage(e) || e.Dst.ID != c.victim.ID {
+			continue
+		}
+		last = i
+		n := effective(e)
+		total += n
+		if hits[i] {
+			spell += n
 		}
 	}
-	return false
+	if killing {
+		return last >= 0 && hits[last]
+	}
+	return spell > total-spell
 }
