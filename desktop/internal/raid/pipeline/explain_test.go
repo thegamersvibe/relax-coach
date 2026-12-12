@@ -304,3 +304,19 @@ func TestExplainNoAdviceAtOrAboveTheMedian(t *testing.T) {
 		t.Fatalf("next %q", next)
 	}
 }
+
+// When every part that lost points is at or above its reference, say so
+// instead of leaving the block empty.
+func TestExplainNoConcreteFixLine(t *testing.T) {
+	in := dpsInput(t)
+	in.Night.Fights[0].Parts[0].Evidence.Counts["alive_ms"] = 60000
+	in.Night.Fights[0].Parts[0].Evidence.Counts["boss_damage"] = 7200
+	in.Night.Fights[0].Parts[1].Evidence.Counts["active_ms"] = 31000
+	in.Night.Fights[0].Parts[2].Evidence.Counts["owned_deaths"] = 0
+	in.Summary.Parts["output"], in.Summary.Parts["mechanics"] = rat(800), rat(1000)
+	in.Deaths = nil
+	_, next := ExplainPlayer(in)
+	if !reflect.DeepEqual(next, []string{"No concrete fix: at or above the role reference on every measured part that lost points"}) {
+		t.Fatalf("next %q", next)
+	}
+}
