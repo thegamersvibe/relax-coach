@@ -503,8 +503,10 @@ R6/R7 exchange model cause and owner constants, not file-format cause keys.
 A roster entry with only incoming damage/healing/health evidence and no owned
 source or caster action is unmeasured: no Output/Activity, no peer-baseline
 membership and no rank. An observed failed action can still be a genuine zero.
-DPS and tanks compare effective boss damage per millisecond alive to the role
-median (all hostile, unowned creatures for trash). Only landed swing amounts
+DPS and tanks compare effective boss damage per millisecond of the whole pull
+(scoring 1.8.0; before it, per millisecond alive) to the role median (all
+hostile, unowned creatures for trash). Time dead counts as zero, also between a
+death and a battle resurrection. Only landed swing amounts
 count; overkill is clamped at zero before subtraction. Pets use `Fight.Owners`.
 Healer output combines the team and individual halves: an unhealed death charges
 only its classifier-produced `OwnerKind=healers` / full logged `Owners` members.
@@ -521,7 +523,8 @@ not an invented individual baseline. The configured unhealed output cap applies.
 each completed cast (`gcd_energy_ms` for cast `PowerType` 3, else `gcd_ms`), plus
 a `gcd_ms` interval after each melee swing (landed stream or melee miss) by the
 player. Overlaps count once; intervals are clipped to time alive, with real
-deaths and resurrections but no feign deaths. Failed/incomplete casts, pet
+deaths and resurrections but no feign deaths. From scoring 1.8.0 the active
+share divides by the whole pull, not by time alive, so time dead is idle time. Failed/incomplete casts, pet
 uptime, auras and RANGE damage/miss events provide no activity. Shots already
 have `SPELL_CAST_SUCCESS` lines. A zero role median is unmeasured, not a free 70.
 A start older than the known spell cast time must not pair with a success. The
@@ -647,10 +650,10 @@ not zero. Reserved part metadata is **not** hidden in these maps.
 |---|---|
 | `enchant_slots_checked`, `enchant_slots_missing`, `enchant_missing.<slot>` | Scoring 1.7.0, preparation part. From the player's first gear snapshot in the fight: the slots that `enchants.json` requires an enchant on, how many are empty or have none, and one key with value 1 per such slot (`enchant_missing.head`). Written only when the check is measured. With no gear snapshot, an unknown gear-list layout or an unreadable enchant field the check is unmeasured and all of these are absent; it is never a zero. An empty required slot counts as missing. These are count keys, not a new object, because the first site reader refuses unknown keys but takes any integer count. |
 | `prep_items_required`, `prep_items_met`, `prep_items_missing`, `prep_missing.<item>` | Preparation part, written only when `used` is measured: the requirements the player's card ticks that could be read at the pull, how many were met, how many were not, and one key with value 1 per unmet one (`prep_missing.flask`, `prep_missing.elixir`, `prep_missing.elixir_group.<group>`, `prep_missing.food`, `prep_missing.weapon_buff`). Integer count keys for the same reason as the enchant keys. |
-| `boss_damage`, `alive_ms` | Effective boss damage (hostile creature damage in trash), and time alive in milliseconds. Divide for the exact output rate. |
-| `active_ms` | Union duration, clipped to alive intervals; divide by `alive_ms` for active share. |
+| `boss_damage`, `alive_ms`, `fight_ms` | Effective boss damage (hostile creature damage in trash), time alive, and the pull's scored duration in milliseconds (`fight_ms`, scoring 1.8.0). From 1.8.0 divide `boss_damage` by `fight_ms` for the exact output rate (before it, by `alive_ms`; `fight_ms` is absent there). |
+| `active_ms` | Union duration, clipped to alive intervals; from scoring 1.8.0 divide by `fight_ms` for the active share (before it, by `alive_ms`). |
 | `baseline_players` | Eligible same-role peer count; also the healer equal-share divisor. |
-| `baseline_damage_num`, `baseline_damage_den` | Exact reduced fraction for role-median damage per millisecond alive. May be recorded even when insufficient peers prevent measurement. |
+| `baseline_damage_num`, `baseline_damage_den` | Exact reduced fraction for role-median damage per millisecond of the pull (scoring 1.8.0; before it, per millisecond alive). May be recorded even when insufficient peers prevent measurement. |
 | `baseline_active_num`, `baseline_active_den` | Exact reduced fraction for the role-median active share. |
 | `low_health_effective`, `team_low_health_effective` | Player's low-health effective healing plus consumed absorbs, and the healers' total. From scoring 1.7.0 only rows up to the end of combat count (the fight's `ENCOUNTER_END` line, else its own end); the tail after it counts nothing. |
 | `compared_absorbs_excluded` | External foreverlogs healer comparison only, and only once the absorb release switch (`score.AbsorbsReaderReady`) is on; absent before that: shield absorbs credited to this player as caster (pets folded) in the compared window, left **out** of `compared_total`; saturates at int64 maximum. |

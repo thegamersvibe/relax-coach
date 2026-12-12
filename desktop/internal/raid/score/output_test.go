@@ -50,7 +50,9 @@ func TestOutputAliveAndStreams(t *testing.T) {
 	boss := model.Actor{ID: f.BossUnits[0]}
 	f.Events = append(f.Events, mt.At(120000).Dst(a).Died(1).Build(), mt.At(130000).Dst(a).Died(0).Build(), model.Event{TimeMs: 140000, Kind: model.Resurrect, Dst: a}, mt.At(150000).Src(a).Dst(boss).Damage(1000, 2000).Build())
 	p := part(t, playerScore(t, score.Score([]model.Fight{f}, nil, nil, config(t)), a), "output")
-	if p.Evidence.Counts["alive_ms"] != 50000 || p.Evidence.Counts["boss_damage"] != 6000 || p.Provisional || p.Tenths != model.Some(900) {
+	// Scoring 1.8.0 (E2) reverses the old per-time-alive 90: the rate is over
+	// the whole pull, so equal boss damage to the peers is the median (70).
+	if p.Evidence.Counts["alive_ms"] != 50000 || p.Evidence.Counts["fight_ms"] != 60000 || p.Evidence.Counts["boss_damage"] != 6000 || p.Provisional || p.Tenths != model.Some(700) {
 		t.Fatalf("alive %+v", p)
 	}
 }
