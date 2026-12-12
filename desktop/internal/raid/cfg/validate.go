@@ -107,6 +107,7 @@ func (s Scoring) validate() error {
 		fieldCheck{"death.window_ms", d.WindowMs <= 0},
 		fieldCheck{"death.raidwide_window_ms", d.RaidwideWindowMs <= 0 || d.RaidwideWindowMs > d.WindowMs},
 		fieldCheck{"death.pulled_aggro_ms", d.PulledAggroMs <= 0},
+		fieldCheck{"death.aggro_tank_death_grace_ms", d.AggroTankDeathGraceMs <= 0},
 		fieldCheck{"death.one_shot_window_ms", d.OneShotWindowMs <= 0 || d.OneShotWindowMs > d.WindowMs},
 		fieldCheck{"death.unhealed_min_ms", d.UnhealedMinMs <= 0 || d.UnhealedMinMs > d.WindowMs},
 		fieldCheck{"death.wipe_dead_share", d.WipeDeadShare <= 0 || !fraction(d.WipeDeadShare)},

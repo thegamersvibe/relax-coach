@@ -42,7 +42,7 @@ func mechanics(f model.Fight, v *playerView, deaths []model.Death, c cfg.Config)
 	if v.role != "tank" {
 		// Aggro is priced per episode, not per swing (aggroEpisodes).
 		m := measure{"boss_swings", nil}
-		episodes := aggroEpisodes(f, v, rule, c)
+		episodes := aggroEpisodes(f, v, rule, deaths, c)
 		if episodes > 0 { // emitted like boss_swings_taken: only when there is one
 			counts["aggro_episodes"] = episodes
 		}

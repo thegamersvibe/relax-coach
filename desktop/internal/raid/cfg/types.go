@@ -121,13 +121,17 @@ type Death struct {
 	RaidwideWindowMs   int64   `json:"raidwide_window_ms"`
 	WindowMs           int64   `json:"window_ms"`
 	PulledAggroMs      int64   `json:"pulled_aggro_ms"`
-	WipeDeadShare      float64 `json:"wipe_dead_share"`
-	WipeAllTanksDead   bool    `json:"wipe_all_tanks_dead"`
-	WipeAllHealersDead bool    `json:"wipe_all_healers_dead"`
-	OneShotWindowMs    int64   `json:"one_shot_window_ms"`
-	UnhealedMinMs      int64   `json:"unhealed_min_ms"`
-	LostBossGapMs      *int64  `json:"lost_boss_gap_ms"`
-	SummaryWindowMs    *int64  `json:"summary_window_ms"`
+	// AggroTankDeathGraceMs: after a tank's death, a non-tank's boss swings
+	// are free until another tank takes a boss swing or this many ms pass
+	// (inclusive).
+	AggroTankDeathGraceMs int64   `json:"aggro_tank_death_grace_ms"`
+	WipeDeadShare         float64 `json:"wipe_dead_share"`
+	WipeAllTanksDead      bool    `json:"wipe_all_tanks_dead"`
+	WipeAllHealersDead    bool    `json:"wipe_all_healers_dead"`
+	OneShotWindowMs       int64   `json:"one_shot_window_ms"`
+	UnhealedMinMs         int64   `json:"unhealed_min_ms"`
+	LostBossGapMs         *int64  `json:"lost_boss_gap_ms"`
+	SummaryWindowMs       *int64  `json:"summary_window_ms"`
 }
 type Toggles struct {
 	RequiredConsumables bool `json:"required_consumables"`
@@ -263,8 +267,9 @@ type Mechanic struct {
 	EvidenceSource  SpellSource `json:"evidence_source"` // real Forever log evidence, not a datamine
 	// Charge "carrier": a hit from CarrierSpellIDs on a player who does not
 	// hold CarrierAura is charged to the one player holding it (the hit's
-	// source when that is a holder). The carrier's own hit is free. Hits within
-	// GraceMs of the application are free; LingerMs keeps a holder for that long
+	// source when that is a holder). The carrier's own hit is free. Hits less
+	// than GraceMs after the application are free (one at exactly GraceMs is
+	// charged); LingerMs keeps a holder for that long
 	// after the aura's removal (an explosion logged just after the mark fades);
 	// MaxChargePerApplication caps the charges of one application (null: none).
 	// A carrier mechanic is never Avoidable per spell id.
