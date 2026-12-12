@@ -63,6 +63,8 @@ func lostBoss(c *context) verdict {
 // that killed him; a boss bouncing between non-tanks keeps the first turn.
 // The scan starts at the killing hit: boss lines logged after it (before the
 // death line) cannot make a later turn. Misses before it stay eligible.
+// The killing hit is the boss's landed swing on the victim, so the turn is
+// set before any other target is read.
 func lethalTurn(c *context, bossID string) int {
 	first := killingRun(c, bossID)
 	turn := -1
@@ -73,7 +75,7 @@ func lethalTurn(c *context, bossID string) int {
 		}
 		if e.Dst.ID == c.victim.ID {
 			turn = i
-		} else if turn >= 0 && c.view.f.Roles[e.Dst.ID] == "tank" {
+		} else if c.view.f.Roles[e.Dst.ID] == "tank" {
 			return turn
 		}
 	}

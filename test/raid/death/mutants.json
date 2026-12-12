@@ -815,8 +815,8 @@
   },
   {
     "file": "desktop/internal/raid/death/rule_lost_boss.go",
-    "old": "} else if turn >= 0 && c.view.f.Roles[e.Dst.ID] == \"tank\" {",
-    "new": "} else if turn >= 0 {",
+    "old": "} else if c.view.f.Roles[e.Dst.ID] == \"tank\" {",
+    "new": "} else {",
     "killed_by": "TestLostBossThreatResetAtLethalTurn"
   },
   {
@@ -824,12 +824,6 @@
     "old": "\treturn first\n}",
     "new": "\treturn turn\n}",
     "killed_by": "TestLostBossThreatResetAtLethalTurn"
-  },
-  {
-    "file": "desktop/internal/raid/death/rule_lost_boss.go",
-    "old": "} else if turn >= 0 &&",
-    "new": "} else if true &&",
-    "killed_by": "TestLostBossSameTimestampOrder"
   },
   {
     "file": "desktop/internal/raid/death/rule_lost_boss.go",
