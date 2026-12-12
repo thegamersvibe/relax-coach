@@ -1964,5 +1964,33 @@
     "new": "decimal(c.Scoring.MeasureWeights[\"preparation\"][\"enchants\"]))",
     "killed_by": "TestAbsentUsedTakesItsOwnWeight",
     "rule": "an absent used measure takes its own weight out"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_output.go",
+    "old": "div(integer(p.damage), integer(p.fightMs))",
+    "new": "div(integer(p.damage), integer(p.aliveMs))",
+    "killed_by": "TestWholePullOutputDividesByFightDuration",
+    "rule": "E2 output over the whole pull"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_activity.go",
+    "old": "div(integer(p.activeMs), integer(p.fightMs))",
+    "new": "div(integer(p.activeMs), integer(p.aliveMs))",
+    "killed_by": "TestWholePullActivityDividesByFightDuration",
+    "rule": "E2 activity over the whole pull"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_output.go",
+    "old": "\"alive_ms\": v.aliveMs, \"fight_ms\": v.fightMs}",
+    "new": "\"alive_ms\": v.aliveMs}",
+    "killed_by": "TestWholePullOutputDividesByFightDuration",
+    "rule": "E2 output evidence fight_ms"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_activity.go",
+    "old": "\"alive_ms\": v.aliveMs, \"fight_ms\": v.fightMs}",
+    "new": "\"alive_ms\": v.aliveMs}",
+    "killed_by": "TestWholePullActivityDividesByFightDuration",
+    "rule": "E2 activity evidence fight_ms"
   }
 ]

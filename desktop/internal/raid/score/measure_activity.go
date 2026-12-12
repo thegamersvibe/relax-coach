@@ -64,7 +64,7 @@ func activeTime(v *playerView, events []model.Event, c cfg.Config) (int64, bool)
 func activity(v *playerView, all map[string]*playerView, c cfg.Config) partResult {
 	counts := map[string]int64{"active_ms": v.activeMs, "alive_ms": v.aliveMs, "fight_ms": v.fightMs}
 	value, n, base := roleRatio(v, all, func(p *playerView) *big.Rat {
-		if !p.activityKnown || p.fightMs <= 0 {
+		if !p.activityKnown {
 			return nil
 		}
 		// Whole pull (scoring 1.8.0): active time (clipped to time alive)
