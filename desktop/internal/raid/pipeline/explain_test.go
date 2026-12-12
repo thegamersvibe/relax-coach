@@ -149,7 +149,7 @@ func TestExplainNothingToFix(t *testing.T) {
 		in.Summary.Parts[k] = rat(1000)
 	}
 	_, next := ExplainPlayer(in)
-	if !reflect.DeepEqual(next, []string{"Nothing measured to fix: every measured part is at 100"}) {
+	if !reflect.DeepEqual(next, []string{"Nothing measured to fix: every measured part is within a point of 100"}) {
 		t.Fatalf("next %q", next)
 	}
 	in.Summary = score.NightSummary{}
@@ -290,3 +290,4 @@ func TestExplainActivityMedianManyFightsAndTinyLoss(t *testing.T) {
 		}
 	}
 }
+

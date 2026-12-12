@@ -142,6 +142,14 @@ func pct(num, den int64) string {
 
 func ratio(v *big.Rat) string { return v.FloatString(2) + "×" }
 
+// ratPct formats a share held as an exact rational (no int64 overflow).
+func ratPct(v *big.Rat) string {
+	return new(big.Rat).Mul(v, big.NewRat(100, 1)).FloatString(0) + "%"
+}
+
+// minAdviceLoss is the smallest weighted loss (points) worth a next-raid line.
+var minAdviceLoss = big.NewRat(1, 1)
+
 func times(n int64) string { return strconv.FormatInt(n, 10) + "×" }
 
 func plural(n int64, one, many string) string {
@@ -342,8 +350,8 @@ func ExplainPlayer(in ExplainInput) (why []string, next []string) {
 		}
 		r.driver, r.fix = drive(in, name, e)
 		head := partTitle(name) + " " + Decimal(points)
-		if r.loss.Sign() > 0 {
-			head += " (−" + r.loss.FloatString(1) + ")"
+		if l := r.loss.FloatString(1); r.loss.Sign() > 0 && l != "0.0" {
+			head += " (−" + l + ")"
 		}
 		if r.driver != "" {
 			head += ": " + r.driver
@@ -354,7 +362,7 @@ func ExplainPlayer(in ExplainInput) (why []string, next []string) {
 	why = append(why, wipesLine(in))
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].loss.Cmp(rows[j].loss) > 0 })
 	for _, r := range rows {
-		if len(next) == 2 || r.loss.Sign() <= 0 {
+		if len(next) == 2 || r.loss.Cmp(minAdviceLoss) < 0 {
 			break
 		}
 		if r.fix != "" {
@@ -364,10 +372,10 @@ func ExplainPlayer(in ExplainInput) (why []string, next []string) {
 	if len(next) == 0 {
 		lost := false
 		for _, r := range rows {
-			lost = lost || r.loss.Sign() > 0
+			lost = lost || r.loss.Cmp(minAdviceLoss) >= 0
 		}
 		if len(rows) > 0 && !lost {
-			next = []string{"Nothing measured to fix: every measured part is at 100"}
+			next = []string{"Nothing measured to fix: every measured part is within a point of 100"}
 		}
 	}
 	return why, next
@@ -431,7 +439,7 @@ func drive(in ExplainInput, name string, e partEvidence) (string, string) {
 		d := "active " + active + " of the pull"
 		fix := "Keep casting through the pull: active " + active
 		if m := mean(e.medians); m != nil {
-			median := pct(m.Num().Int64(), m.Denom().Int64())
+			median := ratPct(m)
 			d += " (role median " + median + ")"
 			fix += " against a role median of " + median
 		}
