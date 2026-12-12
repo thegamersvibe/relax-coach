@@ -115,16 +115,18 @@ func (t *AvoidTally) Add(f model.Fight, c cfg.Config) {
 	if !f.Boss {
 		return
 	}
-	spells := map[int64]bool{}
+	// spells maps a labelled spell to the roles it applies to (nil: every
+	// role), from the mechanic's role restriction.
+	spells := map[int64][]string{}
 	if rule, ok := c.Encounter(f.EncounterID); ok {
 		for _, m := range rule.Mechanics {
 			if m.Avoidable && !eventLevelOnly[m.Spell.ID] {
-				spells[m.Spell.ID] = true
+				spells[m.Spell.ID] = m.Roles
 			}
 		}
 	}
 	for _, id := range avoidLabels[f.EncounterID] {
-		spells[id] = true
+		spells[id] = nil
 	}
 	t.Labelled = t.Labelled || len(spells) > 0
 	if t.Player == nil {
@@ -140,7 +142,8 @@ func (t *AvoidTally) Add(f model.Fight, c cfg.Config) {
 		}
 		n := max(int64(0), nonneg(e.Amount)-nonneg(e.Overkill))
 		t.Taken[e.Dst.ID] += n
-		if e.Src.ID == "" || !spells[e.SpellID] || e.Stream != model.StreamNone {
+		roles, labelled := spells[e.SpellID]
+		if e.Src.ID == "" || !labelled || e.Stream != model.StreamNone || (len(roles) > 0 && !slices.Contains(roles, f.Roles[e.Dst.ID])) {
 			continue
 		}
 		if t.Player[e.Dst.ID] == nil {
@@ -183,6 +186,19 @@ func ratPct(v *big.Rat) string {
 // minAdviceLoss is the smallest weighted loss (points) worth a next-raid line.
 var minAdviceLoss = big.NewRat(1, 1)
 
+// ratPct1 is ratPct with one decimal, for two values that round equal.
+func ratPct1(v *big.Rat) string {
+	return new(big.Rat).Mul(v, big.NewRat(100, 1)).FloatString(1) + "%"
+}
+
+// lowHealth names the healer part's low-health threshold.
+func lowHealth(in ExplainInput) string {
+	if f := in.Config.Scoring.Healer.LowHealthFraction; f != nil {
+		return strconv.FormatFloat(*f*100, 'f', -1, 64) + "%"
+	}
+	return "the low-health threshold"
+}
+
 func times(n int64) string { return strconv.FormatInt(n, 10) + "×" }
 
 func plural(n int64, one, many string) string {
@@ -199,6 +215,11 @@ type partEvidence struct {
 	sum      map[string]int64
 	ratios   []*big.Rat // per-fight own/median ratio
 	medians  []*big.Rat // per-fight role median share (activity)
+	medianMs *big.Rat   // sum of median share × pull length (activity)
+	medianW  int64      // sum of the pull lengths medianMs weighs
+	equal    *big.Rat   // sum of each pull's team amount / its team size (healer)
+	boss     int        // pulls behind ratios that are boss pulls
+
 	peersMin int64
 	peersMax int64
 	external []string
@@ -207,7 +228,7 @@ type partEvidence struct {
 }
 
 func gather(in ExplainInput, name string) partEvidence {
-	e := partEvidence{sum: map[string]int64{}, measured: map[string]bool{}, points: map[string][]int64{}}
+	e := partEvidence{sum: map[string]int64{}, measured: map[string]bool{}, points: map[string][]int64{}, medianMs: new(big.Rat), equal: new(big.Rat)}
 	for _, fs := range in.Night.Fights {
 		if fs.Role != in.Summary.Role {
 			continue
@@ -235,6 +256,9 @@ func gather(in ExplainInput, name string) partEvidence {
 				e.peersMax = max(e.peersMax, n)
 			}
 			f := in.Fights[fs.FightID]
+			if n := c["baseline_players"]; n > 0 && c["team_low_health_effective"] > 0 {
+				e.equal.Add(e.equal, big.NewRat(c["team_low_health_effective"], n))
+			}
 			switch {
 			case strings.HasPrefix(p.Baseline, "external:forever-logs:") && c["compared_ms"] > 0 && c["baseline_median_num"] > 0 && c["baseline_median_den"] > 0:
 				rate := big.NewRat(c["compared_total"]*time.Second.Milliseconds(), c["compared_ms"])
@@ -249,8 +273,16 @@ func gather(in ExplainInput, name string) partEvidence {
 			case name == "output" && c["fight_ms"] > 0 && c["baseline_damage_num"] > 0 && c["baseline_damage_den"] > 0:
 				own := big.NewRat(c["boss_damage"], c["fight_ms"])
 				e.ratios = append(e.ratios, new(big.Rat).Quo(own, big.NewRat(c["baseline_damage_num"], c["baseline_damage_den"])))
+				if f.Boss {
+					e.boss++
+				}
 			case name == "activity" && c["baseline_active_num"] > 0 && c["baseline_active_den"] > 0:
-				e.medians = append(e.medians, big.NewRat(c["baseline_active_num"], c["baseline_active_den"]))
+				m := big.NewRat(c["baseline_active_num"], c["baseline_active_den"])
+				e.medians = append(e.medians, m)
+				if c["fight_ms"] > 0 {
+					e.medianMs.Add(e.medianMs, new(big.Rat).Mul(m, big.NewRat(c["fight_ms"], 1)))
+					e.medianW += c["fight_ms"]
+				}
 			}
 		}
 	}
@@ -422,17 +454,18 @@ func wipesLine(in ExplainInput) string {
 	}
 	line := fmt.Sprintf("Wipes: %d of %d counted boss fights were wipes", wipes, bosses)
 	n := in.Config.Scoring.Night
+	const factors = "before the short-pull and coverage factors"
 	if n.ProgressRule != "tonight" {
-		return line + " (each weighs " + strconv.FormatFloat(n.WipeWeight, 'f', -1, 64) + " of a kill)"
+		return line + " (base weight " + strconv.FormatFloat(n.WipeWeight, 'f', -1, 64) + " of a kill, " + factors + ")"
 	}
 	var kinds []string
 	if progress := wipes - farmed; progress > 0 {
-		kinds = append(kinds, fmt.Sprintf("%d progress (each weighs as a kill)", progress))
+		kinds = append(kinds, fmt.Sprintf("%d progress (base weight of a kill)", progress))
 	}
 	if farmed > 0 {
-		kinds = append(kinds, fmt.Sprintf("%d farm after a kill tonight (each %s of a kill, together at most %s%% of the boss weight)", farmed, strconv.FormatFloat(n.FarmWipeWeight, 'f', -1, 64), strconv.FormatFloat(n.FarmWipeCap*100, 'f', -1, 64)))
+		kinds = append(kinds, fmt.Sprintf("%d farm after a kill tonight (base weight %s of a kill, together at most %s%% of the boss weight)", farmed, strconv.FormatFloat(n.FarmWipeWeight, 'f', -1, 64), strconv.FormatFloat(n.FarmWipeCap*100, 'f', -1, 64)))
 	}
-	return line + ": " + strings.Join(kinds, ", ")
+	return line + ": " + strings.Join(kinds, ", ") + "; " + factors
 }
 
 // drive returns the part's driver text and its concrete fix, from evidence.
@@ -440,57 +473,45 @@ func drive(in ExplainInput, name string, e partEvidence) (string, string) {
 	c := e.sum
 	switch name {
 	case "output":
+		// A gap to an output reference is an outcome, not a fix: no advice.
 		if len(e.external) > 0 {
-			fix := "Raise boss damage: " + e.external[0]
-			if m := mean(e.ratios); m != nil && m.Cmp(big.NewRat(1, 1)) >= 0 {
-				fix = ""
-			}
-			return strings.Join(e.external, "; "), fix
+			return strings.Join(e.external, "; "), ""
 		}
 		if c["team_low_health_effective"] > 0 {
-			share, equal := pct(c["low_health_effective"], c["team_low_health_effective"]), "?"
-			if n := e.peersMax; n > 0 {
-				equal = pct(1, n)
+			d := pct(c["low_health_effective"], c["team_low_health_effective"]) + " of the healers' healing on players at or below " + lowHealth(in) + " health (absorbs included)"
+			if e.equal.Sign() > 0 {
+				d += ", against an equal share of " + ratPct(new(big.Rat).Quo(e.equal, big.NewRat(c["team_low_health_effective"], 1))) + " matched per pull" + strings.Replace(peers(e, "healers"), ", ", " (", 1) + ")"
 			}
-			d := share + " of the healers' low-health healing (equal share " + equal + peers(e, "healers") + ")"
-			if n := e.peersMax; n > 0 && c["low_health_effective"]*n >= c["team_low_health_effective"] {
-				return d, "" // at or above an equal share
-			}
-			return d, "Heal more of the low-health damage: " + share + " of the healers' low-health healing against an equal share of " + equal
+			return d, ""
 		}
 		m := mean(e.ratios)
 		if m == nil {
 			return "", ""
 		}
-		d := ratio(m) + " the role median boss damage per second of the whole pull (" + plural(int64(e.fights), "fight", "fights") + peers(e, "same-role peers") + ")"
-		alive := ""
+		scope := plural(int64(e.fights), "pull", "pulls") + ": " + strconv.Itoa(e.boss) + " boss, " + strconv.Itoa(len(e.ratios)-e.boss) + " trash; each pull weighted equally" + strings.Replace(peers(e, "same-role peers"), ", ", "; ", 1)
+		d := ratio(m) + " the same-role median damage per second, mean of per-pull ratios (" + scope + ")"
 		if c["fight_ms"] > 0 && c["alive_ms"] < c["fight_ms"] {
-			alive = pct(c["alive_ms"], c["fight_ms"])
-			d += "; alive " + alive + " of the pull, time dead counts as zero"
+			d += "; alive " + pct(c["alive_ms"], c["fight_ms"]) + " of the pull, time dead counts as zero"
 		}
-		if m.Cmp(big.NewRat(1, 1)) >= 0 {
-			return d, "" // at or above the role median: nothing concrete to raise
-		}
-		if alive != "" && c["alive_ms"]*10 < c["fight_ms"]*9 {
-			return d, "Stay alive longer: you were alive for " + alive + " of the pull and dead time counts as zero (output " + ratio(m) + " the role median)"
-		}
-		return d, "Raise boss damage: " + ratio(m) + " the role median per second of the pull"
+		return d, ""
 	case "activity":
 		if c["fight_ms"] <= 0 {
 			return "", ""
 		}
-		active := pct(c["active_ms"], c["fight_ms"])
-		d := "active " + active + " of the pull"
-		fix := "Keep casting through the pull: active " + active
-		if m := mean(e.medians); m != nil {
-			median := ratPct(m)
-			d += " (role median " + median + ")"
-			fix += " against a role median of " + median
-			if big.NewRat(c["active_ms"], c["fight_ms"]).Cmp(m) >= 0 {
-				fix = "" // at or above the role median
+		own := big.NewRat(c["active_ms"], c["fight_ms"])
+		d := "active " + ratPct(own) + " of the pull (casts, global cooldowns and melee)"
+		if e.medianW > 0 {
+			m := new(big.Rat).Quo(e.medianMs, big.NewRat(e.medianW, 1))
+			o, r := ratPct(own), ratPct(m)
+			if o == r {
+				o, r = ratPct1(own), ratPct1(m)
 			}
+			if o == r {
+				return "", "" // pooled time equals the median: no fact explains the per-pull loss
+			}
+			d = "active " + o + " of the pull (casts, global cooldowns and melee) against a role median of " + r + " weighted by pull length"
 		}
-		return d, fix
+		return d, "" // downtime is not shown to be voluntary: no advice
 	case "mechanics":
 		return mechanicsDriver(in, e)
 	case "preparation":
@@ -558,12 +579,14 @@ func mechanicsDriver(in ExplainInput, e partEvidence) (string, string) {
 	deaths := c["owned_deaths"]
 	if e.measured["deaths"] {
 		if deaths > 0 {
-			d := "died " + times(deaths) + " (charged deaths)"
-			if k := killers(in.Deaths); k != "" {
-				d += "; killed by " + k
+			d := plural(deaths, "charged death", "charged deaths")
+			if all := int64(len(in.Deaths)); all > 0 {
+				d += " of " + plural(all, "death", "deaths")
+				if k := killers(in.Deaths); k != "" {
+					d += "; killing blows over all " + strconv.FormatInt(all, 10) + ": " + k
+				}
 			}
 			parts = append(parts, d)
-			options = append(options, option{low("deaths"), "Avoid dying: " + d})
 		}
 	}
 	if e.measured["avoidable"] {
@@ -628,12 +651,7 @@ func mechanicsDriver(in ExplainInput, e partEvidence) (string, string) {
 			if count == "" {
 				count = times(n)
 			}
-			// The concrete tool replaces the generic deaths fix.
-			for i := range options {
-				if strings.HasPrefix(options[i].fix, "Avoid dying: ") {
-					options[i].fix = "Use " + tools[0] + ": you died " + count + " with it ready"
-				}
-			}
+			options = append(options, option{low("deaths"), "Use " + tools[0] + ": you died " + count + " with it ready"})
 		}
 	}
 	sort.SliceStable(options, func(i, j int) bool { return options[i].points < options[j].points })
@@ -658,7 +676,7 @@ func RaidSummary(in RaidSummaryInput) RaidSummaryView {
 	for _, w := range wipes {
 		line := fmt.Sprintf("Wipe %d · %s · %s: ", w.Number, w.Fight, w.Duration)
 		if d, ok := dropped[w.fightID]; ok && w.fightID != "" {
-			line += fmt.Sprintf("not engaged (%d of %d players observed), left out of the scores", d.Observed, d.Present)
+			line += fmt.Sprintf("not engaged: %d of %d players were the source of any logged event in the pull (passive events included), under half; left out of the scores", d.Observed, d.Present)
 		} else if w.HasFirst {
 			line += "first death " + w.First.Player + " at " + w.First.Time + killedBy(w.First)
 		} else {
@@ -681,8 +699,21 @@ func RaidSummary(in RaidSummaryInput) RaidSummaryView {
 			avoidable = append(avoidable, d)
 		}
 	}
-	if len(avoidable) > 0 {
-		s.Avoidable = append(s.Avoidable, "Deaths to avoidable abilities: "+killers(avoidable))
+	// Killing blows by each labelled ability over the boss-pull deaths, and
+	// how many of those the classifier charged as avoidable: two sets, named.
+	for _, n := range avoidOrder(avoid) {
+		var all, charged int64
+		for _, d := range deaths {
+			if d.KilledBy == n && d.Fight != "trash" {
+				all++
+				if d.Filter == "avoidable" || d.Cause == model.CauseAvoidable {
+					charged++
+				}
+			}
+		}
+		if all > 0 {
+			s.Avoidable = append(s.Avoidable, fmt.Sprintf("%s was the killing blow in %s; %d of them classified avoidable and charged", n, plural(all, "boss-pull death", "boss-pull deaths"), charged))
+		}
 	}
 	seen := map[int64]bool{}
 	for _, id := range in.Encounters {
@@ -703,15 +734,12 @@ func killedBy(d DeathView) string {
 	if d.KilledBy == "" || d.KilledBy == "unknown" {
 		return ""
 	}
-	out := ", killed by " + d.KilledBy
-	switch d.Cause {
-	case "", "unknown", model.CauseUnresolved:
-	case model.CauseUnavoidable:
-		if d.killAmount > 0 && d.killMaxHP > 0 {
-			out += fmt.Sprintf(" for %d damage, %s of max health (%s)", d.killAmount, pct(d.killAmount, d.killMaxHP), d.Cause)
+	out := ", killing blow " + d.KilledBy
+	if d.killAmount > 0 && d.killMaxHP > 0 {
+		out += fmt.Sprintf(" for %d damage, %s of max health", d.killAmount, pct(d.killAmount, d.killMaxHP))
+		if d.Cause == model.CauseUnavoidable && d.killAmount >= d.killMaxHP {
+			out += " (" + d.Cause + ")"
 		}
-	default:
-		out += " (" + d.Cause + ")"
 	}
 	return out
 }
