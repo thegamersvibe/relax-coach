@@ -165,3 +165,35 @@ func TestAggroLostBossFreesSurvivors(t *testing.T) {
 	fbWant(t, fbCounts(t, f, 2, true), "aggro_episodes", 0)
 	fbWant(t, fbCounts(t, build(false), 1, true), "aggro_episodes", 1)
 }
+
+// A lost-boss death opens the killing boss unit's grace like a tank death:
+// P2 dies at 10600 (tank lost the boss) and the boss turns to P1 at 11000
+// with the tank not back on it, so P1 is not charged. Control: the boss
+// swings the living tank P3 at 10800 first (the tank has it back), so P1's
+// swing at 11000 is charged.
+func TestAggroLostBossOpensGrace(t *testing.T) {
+	boss := fbBoss(fbGharalis)
+	for _, tc := range []struct {
+		name string
+		back []model.Event
+		want int64
+	}{
+		{"boss turns to P1 after the lost-boss death", nil, 0},
+		{"control: the boss swings the living tank first", []model.Event{fbSwing(10800, boss, fbP(3))}, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ev := []model.Event{fbHit(500, fbP(3), boss, 0, 500), fbHit(600, fbP(1), boss, 0, 500), fbHit(600, fbP(2), boss, 0, 500), fbSwing(1000, boss, fbP(3)),
+				fbSwing(9000, boss, fbP(2)), fbSwing(10000, boss, fbP(2)), fbSwing(10500, boss, fbP(2)), fbDied(10600, fbP(2))}
+			ev = append(append(ev, tc.back...), fbSwing(11000, boss, fbP(1)), fbSwing(11500, boss, fbP(1)))
+			f := fbFight(fbGharalis, ev...)
+			ds, _, _, err := death.Review(f, f.EndMs+60000, config(t))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(ds) != 1 || ds[0].Player.ID != fbP(2).ID || ds[0].Cause != model.CauseLostBoss {
+				t.Fatalf("fixture must be P2's tank-lost-boss death: %+v", ds)
+			}
+			fbWant(t, fbCounts(t, f, 1, true), "aggro_episodes", tc.want)
+		})
+	}
+}
