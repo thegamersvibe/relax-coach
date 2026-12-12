@@ -49,6 +49,7 @@ func TestCarrierHits(t *testing.T) {
 		want   []hitWant
 	}{
 		{"own", carrierHitsMechanic(0, 0, nil), []model.Event{markEvent(1000, "a", model.AuraApplied), splashEvent(2000, "boss", "a")}, []hitWant{{own: true}}},
+		{"own_self_source", carrierHitsMechanic(0, 0, nil), []model.Event{markEvent(1000, "a", model.AuraApplied), splashEvent(2000, "a", "a")}, []hitWant{{own: true}}},
 		{"boss_source_no_fallback", carrierHitsMechanic(0, 0, nil), []model.Event{markEvent(1000, "a", model.AuraApplied), splashEvent(2000, "boss", "b")}, []hitWant{{}}},
 		{"empty_source_no_fallback", carrierHitsMechanic(0, 0, nil), []model.Event{markEvent(1000, "a", model.AuraApplied), splashEvent(2000, "", "b")}, []hitWant{{}}},
 		{"holder_source", carrierHitsMechanic(0, 0, nil), []model.Event{markEvent(1000, "a", model.AuraApplied), splashEvent(2000, "a", "b")}, []hitWant{{carrier: "a", grace: true, charged: true}}},

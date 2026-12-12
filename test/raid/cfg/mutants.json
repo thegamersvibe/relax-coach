@@ -1943,7 +1943,7 @@
   {
     "file": "desktop/internal/raid/cfg/avoidable_hits.go",
     "old": "return ok && at-r <= l.afterMs",
-    "new": "return false",
+    "new": "return ok && at-r < 0",
     "killed_by": "TestAvoidableHits",
     "rule": "false blame: lock_after_ms after the lock fades"
   },
