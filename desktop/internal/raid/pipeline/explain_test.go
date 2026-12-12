@@ -72,7 +72,7 @@ func TestExplainUnmeasuredPartIsNeverAdvised(t *testing.T) {
 			t.Fatalf("advice on an unmeasured part: %q", line)
 		}
 	}
-	if next[0] != "Avoid dying: died 1× (charged deaths); killed by Shadow Bolt (1) (−8.9 points on Mechanics)" {
+	if next != nil {
 		t.Fatalf("next raid %q", next)
 	}
 }
@@ -84,7 +84,7 @@ func TestExplainHealerShareLine(t *testing.T) {
 	in.Night.Fights[0].Parts[0] = part("output", 500, counts("low_health_effective", 1000, "team_low_health_effective", 4000, "baseline_players", 3, "measured.healer_team", 1, "measured.healer_individual", 1))
 	in.Summary.Parts["output"] = rat(500)
 	why, _ := ExplainPlayer(in)
-	if !strings.HasPrefix(why[0], "Output 50.0 (") || !strings.HasSuffix(why[0], "): 25% of the healers' low-health healing (equal share 33%, 3 healers)") {
+	if !strings.HasPrefix(why[0], "Output 50.0 (") || !strings.HasSuffix(why[0], "): 25% of the healers' healing on players at or below 50% health (absorbs included), against an equal share of 33% matched per pull (3 healers)") {
 		t.Fatalf("healer line %q", why[0])
 	}
 }
@@ -113,8 +113,8 @@ func TestExplainAvoidableFromL2Data(t *testing.T) {
 	in.Avoidable = map[string]AvoidHits{"Boiling Water": {Hits: 3, Damage: 9000}, "Rotting Spit": {Hits: 1, Damage: 1000}}
 	in.DamageTaken = 50000
 	why, next := ExplainPlayer(in)
-	if why[2] != "Mechanics 30.0 (−15.6): avoidable: 3 hits of Boiling Water, 1 hit of Rotting Spit (90% of max health taken)" {
-		t.Fatalf("mechanics line %q", why[2])
+	if l := lineOf(why, "Mechanics"); l != "Mechanics 30.0 (−15.6): avoidable: 3 hits of Boiling Water, 1 hit of Rotting Spit (90% of max health taken)" {
+		t.Fatalf("mechanics line %q", l)
 	}
 	if next[0] != "Move out of Boiling Water: 3 hits, 18% of your damage taken (−15.6 points on Mechanics)" {
 		t.Fatalf("next raid %q", next)
@@ -146,8 +146,8 @@ func TestRaidSummaryLines(t *testing.T) {
 	deaths := []DeathView{{Cause: model.CauseAvoidable, Filter: "avoidable", KilledBy: "Boiling Water"}, {Cause: model.CauseAvoidable, Filter: "avoidable", KilledBy: "Boiling Water"}, {Cause: "unavoidable", KilledBy: "melee"}}
 	s := RaidSummary(RaidSummaryInput{Wipes: wipes, Deaths: deaths, Avoid: avoid, Labelled: true})
 	want := RaidSummaryView{
-		WipeCauses: []string{"Wipe 1 · Old Gloomlurker · 1m2s: first death P3 at 20:01:02.000, killed by Shadow Bolt (unhealed over time)"},
-		Avoidable:  []string{"Boiling Water: 7 hits, 21000 damage", "Rotting Spit: 9 hits, 4000 damage", "Deaths to avoidable abilities: Boiling Water (2)"},
+		WipeCauses: []string{"Wipe 1 · Old Gloomlurker · 1m2s: first death P3 at 20:01:02.000, killing blow Shadow Bolt"},
+		Avoidable:  []string{"Boiling Water: 7 hits, 21000 damage", "Rotting Spit: 9 hits, 4000 damage", "Boiling Water was the killing blow in 2 boss-pull deaths; 2 of them classified avoidable and charged"},
 	}
 	if !reflect.DeepEqual(s, want) {
 		t.Fatalf("summary %#v", s)
@@ -222,13 +222,10 @@ func TestExplainSurvivalToolOnlyFromReadyAtDeath(t *testing.T) {
 	in := dpsInput(t)
 	in.SurvivalReady = map[string]int64{"Divine Shield": 2}
 	why, next := ExplainPlayer(in)
-	if !strings.HasSuffix(why[2], "; survival tools: died 2× with Divine Shield ready") {
-		t.Fatalf("mechanics line %q", why[2])
+	if l := lineOf(why, "Mechanics"); !strings.HasSuffix(l, "; survival tools: died 2× with Divine Shield ready") {
+		t.Fatalf("mechanics line %q", l)
 	}
-	if !reflect.DeepEqual(next, []string{
-		"Stay alive longer: you were alive for 50% of the pull and dead time counts as zero (output 0.50× the role median) (−38.9 points on Output)",
-		"Use Divine Shield: you died twice with it ready (−8.9 points on Mechanics)",
-	}) {
+	if !reflect.DeepEqual(next, []string{"Use Divine Shield: you died twice with it ready (−8.9 points on Mechanics)"}) {
 		t.Fatalf("next %q", next)
 	}
 	in.SurvivalReady = nil
@@ -250,13 +247,13 @@ func TestExplainActivityMedianManyFightsAndTinyLoss(t *testing.T) {
 	for i := 0; i < 20; i++ {
 		fs := base
 		fs.Parts = append([]model.Part(nil), base.Parts...)
-		fs.Parts[1] = part("activity", 700, counts("active_ms", 30000, "fight_ms", 60000, "baseline_active_num", 1000003*(i+1), "baseline_active_den", 2000006*(i+1)+1, "baseline_players", 4))
+		fs.Parts[1] = part("activity", 700, counts("active_ms", 25000, "fight_ms", 60000, "baseline_active_num", 1000003*(i+1), "baseline_active_den", 2000006*(i+1)+1, "baseline_players", 4))
 		in.Night.Fights = append(in.Night.Fights, fs)
 	}
 	in.Summary.Parts["mechanics"] = big.NewRat(4997, 50)
 	why, next := ExplainPlayer(in)
-	if !strings.HasSuffix(why[1], "(role median 50%)") {
-		t.Fatalf("activity line %q", why[1])
+	if l := lineOf(why, "Activity"); !strings.HasSuffix(l, "against a role median of 50% weighted by pull length") {
+		t.Fatalf("activity line %q", l)
 	}
 	for _, l := range why {
 		if strings.HasPrefix(l, "Mechanics") {
@@ -279,7 +276,7 @@ func TestExplainNoAdviceAtOrAboveTheMedian(t *testing.T) {
 	in.Night.Fights[0].Parts[1].Evidence.Counts["active_ms"] = 31000  // above the 50% median
 	in.Summary.Parts["output"] = rat(800)
 	_, next := ExplainPlayer(in)
-	if !reflect.DeepEqual(next, []string{"Avoid dying: died 1× (charged deaths); killed by Shadow Bolt (1) (−8.9 points on Mechanics)"}) {
+	if next != nil {
 		t.Fatalf("next %q", next)
 	}
 }
@@ -298,7 +295,7 @@ func TestExplainNoFixAtOrAboveTheReference(t *testing.T) {
 func TestRaidSummaryMarksNotEngagedWipes(t *testing.T) {
 	wipes := []WipeView{{Number: 1, Fight: "Old Gloomlurker", Duration: "7.5s", fightID: "f2"}, {Number: 2, Fight: "Old Gloomlurker", Duration: "40s", fightID: "f3"}}
 	s := RaidSummary(RaidSummaryInput{Wipes: wipes, Dropped: []model.DroppedPull{{FightID: "f2", Observed: 6, Present: 20}}})
-	want := []string{"Wipe 1 · Old Gloomlurker · 7.5s: not engaged (6 of 20 players observed), left out of the scores"}
+	want := []string{"Wipe 1 · Old Gloomlurker · 7.5s: not engaged: 6 of 20 players were the source of any logged event in the pull (passive events included), under half; left out of the scores"}
 	if !reflect.DeepEqual(s.WipeCauses, want) {
 		t.Fatalf("wipes %q", s.WipeCauses)
 	}
@@ -319,11 +316,21 @@ func TestExplainWipesLineFollowsProgressRule(t *testing.T) {
 		fs.FightID = id
 		in.Night.Fights = append(in.Night.Fights, fs)
 	}
-	if got, want := wipesLine(in), "Wipes: 3 of 4 counted boss fights were wipes: 1 progress (each weighs as a kill), 2 farm after a kill tonight (each 0.25 of a kill, together at most 20% of the boss weight)"; got != want {
+	if got, want := wipesLine(in), "Wipes: 3 of 4 counted boss fights were wipes: 1 progress (base weight of a kill), 2 farm after a kill tonight (base weight 0.25 of a kill, together at most 20% of the boss weight); before the short-pull and coverage factors"; got != want {
 		t.Fatalf("tonight:\n%s\nwant:\n%s", got, want)
 	}
 	in.Config.Scoring.Night.ProgressRule = "off"
-	if got, want := wipesLine(in), "Wipes: 3 of 4 counted boss fights were wipes (each weighs 0.5 of a kill)"; got != want {
+	if got, want := wipesLine(in), "Wipes: 3 of 4 counted boss fights were wipes (base weight 0.5 of a kill, before the short-pull and coverage factors)"; got != want {
 		t.Fatalf("off:\n%s\nwant:\n%s", got, want)
 	}
+}
+
+// lineOf returns the why line for a part, or "" when it is not shown.
+func lineOf(why []string, part string) string {
+	for _, l := range why {
+		if strings.HasPrefix(l, part+" ") {
+			return l
+		}
+	}
+	return ""
 }
