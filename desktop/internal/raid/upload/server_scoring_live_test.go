@@ -36,23 +36,24 @@ func TestServerScoringLiveBuildGates(t *testing.T) {
 	m.Start()
 	waitStatus(t, m, func(s Status) bool { return s.Pending == 0 && !s.Busy && strings.Contains(s.Message, "uploaded") })
 
+	f.reset()
 	_, other := foundInput(t, []byte("other synthetic\n"))
 	if err = m.Enqueue(other); err != nil {
 		t.Fatal(err)
 	}
-	f.calls = nil
 	m.Wake()
 	s := waitStatus(t, m, func(s Status) bool { return s.Pending == 0 && !s.Busy && s.Message == UploadOnlyDone })
 	if calls := f.seen(); !strings.Contains(calls, "raw") || strings.Contains(calls, "night") {
 		t.Fatalf("an officer's upload-only job did not send the raw log alone: %s (%+v)", calls, s)
 	}
 
+	// Demote before queueing: the running loop may take a queued job at once.
+	f.setRole("member")
+	f.reset()
 	_, third := foundInput(t, []byte("third synthetic\n"))
 	if err = m.Enqueue(third); err != nil {
 		t.Fatal(err)
 	}
-	f.setRole("member")
-	f.calls = nil
 	m.Wake()
 	s = waitStatus(t, m, func(s Status) bool { return s.Pending == 0 && !s.Busy && s.Role == "member" })
 	if calls := f.seen(); strings.Contains(calls, "raw") || s.Message != UploadOnlyOfficersOnly {

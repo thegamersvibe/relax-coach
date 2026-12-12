@@ -48,7 +48,7 @@ func TestUploadOnlyRechecksOfficerAtSend(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.setRole("member")
-	f.calls = nil
+	f.reset()
 	m.Start()
 	s := waitStatus(t, m, func(s Status) bool { return s.Pending == 0 && !s.Busy && s.Role == "member" })
 	if calls := f.seen(); strings.Contains(calls, "raw") {
@@ -105,7 +105,7 @@ func TestUploadOnlyStartedThenDemotedIsAbandoned(t *testing.T) {
 	m.Close()
 
 	f.setRole("member")
-	f.calls = nil
+	f.reset()
 	again, err := newManager(dir, f, true)
 	if err != nil {
 		t.Fatal(err)
