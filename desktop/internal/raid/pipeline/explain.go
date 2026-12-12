@@ -283,7 +283,9 @@ func peers(e partEvidence, noun string) string {
 func killers(deaths []DeathView) string {
 	n := map[string]int{}
 	for _, d := range deaths {
-		n[d.KilledBy]++
+		if d.KilledBy != "" && d.KilledBy != "unknown" {
+			n[d.KilledBy]++
+		}
 	}
 	names := make([]string, 0, len(n))
 	for k := range n {
@@ -338,10 +340,7 @@ type explained struct {
 func ExplainPlayer(in ExplainInput) (why []string, next []string) {
 	s := in.Summary
 	if s.Role == "" {
-		if s.Split {
-			return []string{"Role split evenly: no part comparison"}, nil
-		}
-		return []string{"No scored fights: no part comparison"}, nil
+		return nil, nil // no scored role: the unranked reason says why
 	}
 	w := in.Config.Scoring.Weights.DPS
 	if s.Role == "tank" {
@@ -358,45 +357,31 @@ func ExplainPlayer(in ExplainInput) (why []string, next []string) {
 	}
 	var rows []explained
 	for _, name := range explainParts {
-		e := gather(in, name)
-		if slices.Contains(s.ExcludedParts, name) {
-			line := partTitle(name) + ": not built"
-			if name == "utility" {
-				var interrupts, dispels int64
-				for _, fs := range in.Night.Fights {
-					for _, p := range fs.Parts {
-						if p.Name == "utility" && fs.Role == s.Role {
-							interrupts += p.Evidence.Counts["interrupts"]
-							dispels += p.Evidence.Counts["dispels"]
-						}
-					}
-				}
-				line += fmt.Sprintf(" (interrupts %d, dispels %d counted, not scored)", interrupts, dispels)
-			}
-			why = append(why, line)
-			continue
-		}
 		points := s.Parts[name]
-		if points == nil {
-			why = append(why, partTitle(name)+": not measured (no counted fight measured it)")
-			continue
+		if slices.Contains(s.ExcludedParts, name) || points == nil {
+			continue // not built or not measured: no fact to show
 		}
 		r := explained{name: name, loss: new(big.Rat)}
 		if total.Sign() > 0 {
 			r.loss.Mul(new(big.Rat).Quo(new(big.Rat).SetFloat64(weights[name]), total), new(big.Rat).Sub(big.NewRat(100, 1), points))
 		}
-		r.driver, r.fix = drive(in, name, e)
-		head := partTitle(name) + " " + Decimal(points)
-		if l := r.loss.FloatString(1); r.loss.Sign() > 0 && l != "0.0" {
-			head += " (−" + l + ")"
+		l := r.loss.FloatString(1)
+		if r.loss.Sign() <= 0 || l == "0.0" {
+			continue // no points lost: a full score restated is not a fact
 		}
-		if r.driver != "" {
-			head += ": " + r.driver
+		r.driver, r.fix = drive(in, name, gather(in, name))
+		if r.driver == "" {
+			continue // points lost but no log fact names why
 		}
-		why = append(why, head)
+		why = append(why, partTitle(name)+" "+Decimal(points)+" (−"+l+"): "+r.driver)
+		if r.fix != "" {
+			r.fix += " (−" + l + " points on " + partTitle(name) + ")"
+		}
 		rows = append(rows, r)
 	}
-	why = append(why, wipesLine(in))
+	if line := wipesLine(in); line != "" {
+		why = append(why, line)
+	}
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].loss.Cmp(rows[j].loss) > 0 })
 	for _, r := range rows {
 		if len(next) == 2 || r.loss.Cmp(minAdviceLoss) < 0 {
@@ -406,16 +391,8 @@ func ExplainPlayer(in ExplainInput) (why []string, next []string) {
 			next = append(next, r.fix)
 		}
 	}
-	if len(next) == 0 {
-		lost := false
-		for _, r := range rows {
-			lost = lost || r.loss.Cmp(minAdviceLoss) >= 0
-		}
-		if len(rows) > 0 && !lost {
-			next = []string{"Nothing measured to fix: every measured part is within a point of 100"}
-		} else if lost {
-			next = []string{"No concrete fix in the measured evidence: the parts that lost points are at or above the role reference or name no single cause"}
-		}
+	if len(why) == 0 {
+		why = []string{NothingToExplain}
 	}
 	return why, next
 }
@@ -432,11 +409,10 @@ func wipesLine(in ExplainInput) string {
 			wipes++
 		}
 	}
-	line := fmt.Sprintf("Wipes: %d of %d counted boss fights were wipes", wipes, bosses)
-	if wipes > 0 {
-		line += " (each weighs " + strconv.FormatFloat(in.Config.Scoring.Night.WipeWeight, 'f', -1, 64) + " of a kill)"
+	if wipes == 0 {
+		return "" // no wipe weighed on the score
 	}
-	return line
+	return fmt.Sprintf("Wipes: %d of %d counted boss fights were wipes (each weighs ", wipes, bosses) + strconv.FormatFloat(in.Config.Scoring.Night.WipeWeight, 'f', -1, 64) + " of a kill)"
 }
 
 // drive returns the part's driver text and its concrete fix, from evidence.
@@ -568,11 +544,7 @@ func mechanicsDriver(in ExplainInput, e partEvidence) (string, string) {
 			}
 			parts = append(parts, d)
 			options = append(options, option{low("deaths"), "Avoid dying: " + d})
-		} else {
-			parts = append(parts, "no charged deaths")
 		}
-	} else {
-		parts = append(parts, "deaths: not measured")
 	}
 	if e.measured["avoidable"] {
 		names := avoidOrder(in.Avoidable)
@@ -580,19 +552,16 @@ func mechanicsDriver(in ExplainInput, e partEvidence) (string, string) {
 		for _, n := range names {
 			hits = append(hits, plural(in.Avoidable[n].Hits, "hit", "hits")+" of "+n)
 		}
-		d := "avoidable: "
-		if len(hits) == 0 {
-			d += "no hits"
-		} else {
-			d += strings.Join(hits, ", ")
-		}
-		if c["avoidable_max_health"] > 0 {
-			d += " (" + pct(c["avoidable_damage"], c["avoidable_max_health"]) + " of max health taken)"
+		if len(hits) > 0 {
+			d := "avoidable: " + strings.Join(hits, ", ")
+			if c["avoidable_max_health"] > 0 {
+				d += " (" + pct(c["avoidable_damage"], c["avoidable_max_health"]) + " of max health taken)"
+			}
+			parts = append(parts, d)
 		}
 		if n := c["carrier_splash_hits"]; n > 0 {
-			d += "; " + plural(n, "carrier splash hit", "carrier splash hits")
+			parts = append(parts, plural(n, "carrier splash hit", "carrier splash hits"))
 		}
-		parts = append(parts, d)
 		if len(names) > 0 {
 			top := in.Avoidable[names[0]]
 			fix := "Move out of " + names[0] + ": " + plural(top.Hits, "hit", "hits")
@@ -601,8 +570,6 @@ func mechanicsDriver(in ExplainInput, e partEvidence) (string, string) {
 			}
 			options = append(options, option{low("avoidable"), fix})
 		}
-	} else {
-		parts = append(parts, "avoidable: not measured")
 	}
 	if e.measured["boss_swings"] {
 		if n := max(c["aggro_episodes"], c["boss_swings_taken"]); n > 0 {
@@ -616,9 +583,7 @@ func mechanicsDriver(in ExplainInput, e partEvidence) (string, string) {
 	}
 	// Survival tools (defensive or potion ready at death) are L2's
 	// event-level data; without it there is no line number and no advice.
-	if in.SurvivalReady == nil {
-		parts = append(parts, "survival tools: not measured")
-	} else {
+	if in.SurvivalReady != nil {
 		tools := make([]string, 0, len(in.SurvivalReady))
 		for k, v := range in.SurvivalReady {
 			if v > 0 {
@@ -632,9 +597,7 @@ func mechanicsDriver(in ExplainInput, e partEvidence) (string, string) {
 			}
 			return tools[i] < tools[j]
 		})
-		if len(tools) == 0 {
-			parts = append(parts, "survival tools: none ready at a death")
-		} else {
+		if len(tools) > 0 {
 			var ready []string
 			for _, k := range tools {
 				ready = append(ready, "died "+times(in.SurvivalReady[k])+" with "+k+" ready")
@@ -677,27 +640,19 @@ func RaidSummary(in RaidSummaryInput) RaidSummaryView {
 		if d, ok := dropped[w.fightID]; ok && w.fightID != "" {
 			line += fmt.Sprintf("not engaged (%d of %d players observed), left out of the scores", d.Observed, d.Present)
 		} else if w.HasFirst {
-			line += "first death " + w.First.Player + " at " + w.First.Time + ", killed by " + w.First.KilledBy + " (" + w.First.Cause + ")"
+			line += "first death " + w.First.Player + " at " + w.First.Time + killedBy(w.First)
 		} else {
-			line += "no first death recorded"
+			continue // no first death recorded: no fact to show
 		}
 		s.WipeCauses = append(s.WipeCauses, line)
 	}
-	if len(s.WipeCauses) == 0 {
-		s.WipeCauses = []string{"No wipes."}
-	}
-	if !enabled {
-		s.Avoidable = []string{"Avoidable abilities: not measured (none enabled for these bosses in the rules)"}
-	} else {
+	if enabled {
 		names := avoidOrder(avoid)
 		for i, n := range names {
 			if i == 5 {
 				break
 			}
 			s.Avoidable = append(s.Avoidable, fmt.Sprintf("%s: %s, %d damage", n, plural(avoid[n].Hits, "hit", "hits"), avoid[n].Damage))
-		}
-		if len(names) == 0 {
-			s.Avoidable = []string{"Avoidable abilities: no hits"}
 		}
 	}
 	var avoidable []DeathView
@@ -716,6 +671,27 @@ func RaidSummary(in RaidSummaryInput) RaidSummaryView {
 		}
 		seen[id] = true
 	}
-	s.Usage = []string{"Consumables used tonight in kills vs wipes: not tracked", "Defensives used tonight in kills vs wipes: not tracked"}
+	// Consumable and defensive use in kills vs wipes is not tracked yet:
+	// nothing is shown for it.
 	return s
+}
+
+// killedBy names a death's killing ability and its cause. An unknown killer
+// or cause is not shown; "unavoidable or one-shot" only with its evidence,
+// the killing hit against the player's max health.
+func killedBy(d DeathView) string {
+	if d.KilledBy == "" || d.KilledBy == "unknown" {
+		return ""
+	}
+	out := ", killed by " + d.KilledBy
+	switch d.Cause {
+	case "", "unknown", model.CauseUnresolved:
+	case model.CauseUnavoidable:
+		if d.killAmount > 0 && d.killMaxHP > 0 {
+			out += fmt.Sprintf(" for %d damage, %s of max health (%s)", d.killAmount, pct(d.killAmount, d.killMaxHP), d.Cause)
+		}
+	default:
+		out += " (" + d.Cause + ")"
+	}
+	return out
 }

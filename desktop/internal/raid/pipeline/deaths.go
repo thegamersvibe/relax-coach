@@ -70,6 +70,13 @@ func DeathRows(f model.Fight, deaths []model.Death, c cfg.Config) []DeathView {
 				continue
 			}
 			v.KilledBy = e.SpellName
+			v.killAmount, v.killMaxHP = 0, 0
+			if e.Amount.Present {
+				v.killAmount = e.Amount.V
+			}
+			if e.InfoUnit == d.Player.ID && e.HPMax.Present {
+				v.killMaxHP = e.HPMax.V
+			}
 			if e.Stream == model.SwingLanded {
 				v.KilledBy = "melee"
 			}
