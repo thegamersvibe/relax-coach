@@ -30,3 +30,19 @@ func TestLostBossThreatResetAtLethalTurn(t *testing.T) {
 	wantDeath(t, forChronologicalVictim(t, build(tank), config()), model.CauseLostBoss, "high", model.OwnerPlayer, "", tank.Name)
 	wantDeath(t, forChronologicalVictim(t, build(other), withRule), model.CauseLostBoss, "high", model.OwnerPlayer, "", tank.Name)
 }
+
+// The boss swings at another dps (6000), then kills the victim (9000). Lines
+// logged after the killing hit, a boss swing on the tank and the victim's
+// dodge, do not make a later lethal turn: the turn is the killing hit and the
+// holder is the other dps, so the tank did not lose the boss.
+func TestLostBossTurnCannotFollowKillingHit(t *testing.T) {
+	build := func(trailing bool) model.Fight {
+		ev := []model.Event{hit(500, tank, boss, 91, 1), swing(2000, boss, tank, 1), swing(6000, boss, other, 1), swing(9000, boss, victim, 100)}
+		if trailing {
+			ev = append(ev, swing(9000, boss, tank, 1), model.Event{TimeMs: 9000, Kind: model.Missed, Src: boss, Dst: victim})
+		}
+		return fight(append(ev, died(9010, victim))...)
+	}
+	wantDeath(t, forChronologicalVictim(t, build(true), config()), model.CauseUnresolved, "low", model.OwnerUndecided, "")
+	wantDeath(t, forChronologicalVictim(t, build(false), config()), model.CauseUnresolved, "low", model.OwnerUndecided, "")
+}

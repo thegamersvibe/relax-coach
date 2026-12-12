@@ -46,3 +46,22 @@ func TestFalseBlameThreatResetJudgedAtLethalTurn(t *testing.T) {
 	fbWant(t, fbCounts(t, build(true), 3, true), "owned_deaths", 0)
 	fbWant(t, fbCounts(t, build(false), 3, true), "owned_deaths", 1)
 }
+
+// P3 tanks. The boss swings at P2 (6000), then kills P1 with an overkill swing
+// at 9000. After it, at the same millisecond, the boss hits P3 and P1 dodges;
+// P1's death line follows at 9010. Lines after the killing hit do not turn
+// the boss: P1's death is not the tank's lost boss, with or without them.
+func TestFalseBlameTurnCannotFollowKillingHit(t *testing.T) {
+	boss := fbBoss(fbGloomlurker)
+	build := func(trailing bool) model.Fight {
+		kill := fbSwing(9000, boss, fbP(1))
+		kill.Amount, kill.Overkill = model.Some(9000), model.Some(1000)
+		ev := []model.Event{fbSwing(6000, boss, fbP(2)), kill}
+		if trailing {
+			ev = append(ev, fbSwing(9000, boss, fbP(3)), fbEvent(9000, model.Missed, boss, fbP(1), 0))
+		}
+		return fbFight(fbGloomlurker, append(ev, fbDied(9010, fbP(1)))...)
+	}
+	fbWant(t, fbCounts(t, build(true), 3, true), "owned_deaths", 0)
+	fbWant(t, fbCounts(t, build(false), 3, true), "owned_deaths", 0)
+}
