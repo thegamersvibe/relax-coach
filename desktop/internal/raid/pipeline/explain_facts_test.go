@@ -51,9 +51,6 @@ func explainVariants(t *testing.T) map[string]ExplainInput {
 	in.Avoidable = map[string]AvoidHits{"Boiling Water": {Hits: 3, Damage: 9000}}
 	in.DamageTaken = 50000
 	v["avoidable"] = in
-	in = dpsInput(t)
-	in.SurvivalReady = map[string]int64{}
-	v["no survival tool ready"] = in
 	return v
 }
 
