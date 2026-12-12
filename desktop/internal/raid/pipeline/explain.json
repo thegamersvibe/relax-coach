@@ -1,0 +1,29 @@
+{
+  "avoid_labels": [
+    {
+      "encounter": 3345,
+      "spells": [
+        1328846
+      ],
+      "note": "Boiling Water on Gharalis the Abyssal: display label from Hyjal log evidence (clearest kill/wipe separation); never scoring"
+    }
+  ],
+  "event_level_only": {
+    "spells": [
+      1263738,
+      1263733
+    ],
+    "note": "Rotting Spit pool tick and impact: counted only on event-level evidence, so a flat tally skips them"
+  },
+  "kill_reference": [
+    {
+      "encounter": 3345,
+      "text": "Gharalis the Abyssal (sample-based reference, n=30 kills, 30 wipes; not tonight's data): kills use more Greater Stoneshield (20 casts in kills vs 8 in wipes), Major Healthstone (67 vs 33) and Shield Block (713 vs 354)"
+    },
+    {
+      "encounter": 3338,
+      "text": "Old Gloomlurker (sample-based reference, n=30 kills, 30 wipes; not tonight's data): wipes use more Healing Potion (105 casts in wipes vs 75 in kills) and Divine Shield (17 vs 9)"
+    }
+  ],
+  "kill_reference_note": "Sample-based reference (public Forever logs, 30 kills and 30 long wipes per boss; whole-pull casts, counts only). Shown as reference, never as tonight's data, never scored."
+}

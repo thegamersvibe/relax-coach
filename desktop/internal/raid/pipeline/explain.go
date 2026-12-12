@@ -1,12 +1,15 @@
 package pipeline
 
 import (
+	_ "embed"
+	"encoding/json"
 	"fmt"
 	"math/big"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
@@ -53,12 +56,50 @@ type RaidSummaryInput struct {
 	Dropped    []model.DroppedPull  // boss wipes left out of the scores (E4)
 }
 
-// Display labels only (never scoring). Boiling Water on Gharalis is labelled
-// avoidable from Hyjal log evidence (clearest kill/wipe separation). Rotting Spit (pool tick 1263738, impact
-// 1263733) counts only on event-level evidence, so a flat tally skips it even
-// when a rule lists it.
-var avoidLabels = map[int64][]int64{3345: {1328846}}
-var eventLevelOnly = map[int64]bool{1263738: true, 1263733: true}
+//go:embed explain.json
+var explainData []byte
+
+// Display labels only (never scoring), from explain.json: avoidLabels marks
+// abilities avoidable per encounter from log evidence; eventLevelOnly lists
+// spells counted only on event-level evidence, so a flat tally skips them even
+// when a rule lists them; killReference is the sample-based "what kills do
+// differently" line per encounter, never tonight's data.
+var avoidLabels, eventLevelOnly, killReference = func() (map[int64][]int64, map[int64]bool, map[int64]string) {
+	var v struct {
+		AvoidLabels []struct {
+			Encounter int64   `json:"encounter"`
+			Spells    []int64 `json:"spells"`
+		} `json:"avoid_labels"`
+		EventLevelOnly struct {
+			Spells []int64 `json:"spells"`
+		} `json:"event_level_only"`
+		KillReference []struct {
+			Encounter int64  `json:"encounter"`
+			Text      string `json:"text"`
+		} `json:"kill_reference"`
+	}
+	if err := json.Unmarshal(explainData, &v); err != nil {
+		panic(err)
+	}
+	labels, only, ref := map[int64][]int64{}, map[int64]bool{}, map[int64]string{}
+	for _, a := range v.AvoidLabels {
+		labels[a.Encounter] = append(labels[a.Encounter], a.Spells...)
+	}
+	for _, id := range v.EventLevelOnly.Spells {
+		only[id] = true
+	}
+	for _, k := range v.KillReference {
+		ref[k.Encounter] = k.Text
+	}
+	return labels, only, ref
+}()
+
+// tenthsPerPoint and fullTenths bound a measure's points in tenths.
+const (
+	tenthsPerPoint = 10
+	fullPoints     = 100
+	fullTenths     = fullPoints * tenthsPerPoint
+)
 
 // AvoidTally counts labelled avoidable hits per player and raid-wide over the
 // night's boss pulls, and each player's effective damage taken in them.
@@ -119,14 +160,6 @@ func nonneg(o model.Opt) int64 {
 		return 0
 	}
 	return max(int64(0), o.V)
-}
-
-// killReference is sample-based (public Forever logs, seed 20261212, 30 kills
-// and 30 long wipes per boss; whole-pull casts, counts only) from the handoff
-// hyjal-avoidable-evidence.md. Shown as reference, never as tonight's data.
-var killReference = map[int64]string{
-	3345: "Gharalis the Abyssal (sample-based reference, n=30 kills, 30 wipes; not tonight's data): kills use more Greater Stoneshield (20 casts in kills vs 8 in wipes), Major Healthstone (67 vs 33) and Shield Block (713 vs 354)",
-	3338: "Old Gloomlurker (sample-based reference, n=30 kills, 30 wipes; not tonight's data): wipes use more Healing Potion (105 casts in wipes vs 75 in kills) and Divine Shield (17 vs 9)",
 }
 
 var explainParts = []string{"output", "activity", "mechanics", "utility", "preparation"}
@@ -204,7 +237,7 @@ func gather(in ExplainInput, name string) partEvidence {
 			f := in.Fights[fs.FightID]
 			switch {
 			case strings.HasPrefix(p.Baseline, "external:forever-logs:") && c["compared_ms"] > 0 && c["baseline_median_num"] > 0 && c["baseline_median_den"] > 0:
-				rate := big.NewRat(c["compared_total"]*1000, c["compared_ms"])
+				rate := big.NewRat(c["compared_total"]*time.Second.Milliseconds(), c["compared_ms"])
 				r := new(big.Rat).Quo(rate, big.NewRat(c["baseline_median_num"], c["baseline_median_den"]))
 				e.ratios = append(e.ratios, r)
 				line := ratio(r) + " the forever-logs median for " + f.Specs[fs.PlayerID] + " on " + f.Name
@@ -537,7 +570,7 @@ func mechanicsDriver(in ExplainInput, e partEvidence) (string, string) {
 	low := func(m string) int64 { // the measure's lowest points over the fights
 		v := e.points[m]
 		if len(v) == 0 {
-			return 1000
+			return fullTenths
 		}
 		return slices.Min(v)
 	}
