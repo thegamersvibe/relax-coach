@@ -322,7 +322,7 @@ run or fight admission.
 
 **Dropped pulls (scoring 1.8.0, E4).** In a raid night, a boss wipe in which
 fewer than `scoring.night.drop_wipe_observed_below` (0.5) of the players
-present are observed (an own action inside the pull) leaves the night: it adds
+present are observed (an active own action inside the pull: a cast, an attack, a direct heal, an interrupt or a dispel; an aura falling off, a resource tick or a periodic tick is source presence, not engagement) leaves the night: it adds
 no player fight row, no weight and no coverage. There is no duration test (a
 29 s pull everyone fought is kept, with `confidence.short_fight_weight`).
 Kills, unknown outcomes and dungeon runs are never dropped; 0 switches the

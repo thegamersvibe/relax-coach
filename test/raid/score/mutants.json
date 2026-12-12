@@ -2016,10 +2016,10 @@
   },
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "if v := all[p.ID]; v != nil && v.observed {",
+    "old": "if v := all[p.ID]; v != nil && v.engaged {",
     "new": "if v := all[p.ID]; v != nil {",
     "killed_by": "TestUnengagedWipeIsDroppedAtAnyLength",
-    "rule": "E4 counts observed players"
+    "rule": "E4 counts engaged players"
   },
   {
     "file": "desktop/internal/raid/score/score.go",
@@ -2027,5 +2027,33 @@
     "new": "\t\tn.dropped = append(n.dropped, d)\n",
     "killed_by": "TestUnengagedWipeIsDroppedAtAnyLength",
     "rule": "E4 a dropped pull adds no rows"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "\t\tif v := all[p.ID]; v != nil && v.engaged {\n",
+    "new": "\t\tif v := all[p.ID]; v != nil && v.observed {\n",
+    "killed_by": "TestPassiveSourcePresenceIsNotEngagement",
+    "rule": "E4 engagement counts active actions, not source presence"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": "\t\treturn !e.Periodic\n",
+    "new": "\t\treturn true\n",
+    "killed_by": "TestPassiveSourcePresenceIsNotEngagement",
+    "rule": "E4 a periodic tick is not an active action"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": "\tcase model.CastStart, model.CastSuccess, model.Missed, model.Interrupt, model.Dispel:\n\t\treturn true\n",
+    "new": "\tcase model.CastStart, model.Missed, model.Interrupt, model.Dispel:\n\t\treturn true\n",
+    "killed_by": "TestPassiveSourcePresenceIsNotEngagement",
+    "rule": "E4 a cast is an active action"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": "\treturn false\n}\n",
+    "new": "\treturn true\n}\n",
+    "killed_by": "TestPassiveSourcePresenceIsNotEngagement",
+    "rule": "E4 aura changes and resource ticks are not active actions"
   }
 ]

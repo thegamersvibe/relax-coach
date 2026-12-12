@@ -190,8 +190,9 @@ type Fight struct {
 
 // DroppedPull records a boss wipe that scoring left out of the night because
 // fewer than scoring.night.drop_wipe_observed_below of the players present
-// engaged in it (scoring 1.8.0). Observed players owned an action inside the
-// pull; Present is the pull's player list. Kills are never dropped.
+// engaged in it (scoring 1.8.0). Observed players took an active action inside
+// the pull (a cast, an attack, a direct heal, an interrupt or a dispel; not an
+// aura change or a resource tick); Present is the pull's player list. Kills are never dropped.
 type DroppedPull struct {
 	FightID     string
 	EncounterID int64

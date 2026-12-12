@@ -169,7 +169,7 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 
 // unengagedWipe reports a boss wipe that fewer than
 // scoring.night.drop_wipe_observed_below of the players present engaged in
-// (an own action inside the pull), at any length. Such a pull leaves the
+// (an active own action inside the pull, not source presence), at any length. Such a pull leaves the
 // night entirely: no fight rows, no weight, no coverage. Kills and unknown
 // outcomes are never dropped; a threshold of 0 switches the rule off. Only a
 // raid night drops (Night.Fight checks the run label); dungeon runs keep
@@ -180,7 +180,7 @@ func unengagedWipe(f model.Fight, all map[string]*playerView, c cfg.Config) (mod
 	}
 	observed := 0
 	for _, p := range f.Players {
-		if v := all[p.ID]; v != nil && v.observed {
+		if v := all[p.ID]; v != nil && v.engaged {
 			observed++
 		}
 	}
