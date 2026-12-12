@@ -13,8 +13,9 @@ import (
 // (CONTRACT.md, amended 0043): a merged input (a baseline) reported dropped,
 // or a log the night already covers reported dropped, is 409
 // sources_unverified with nothing stored. Each case publishes the contract's
-// request fixture (real night, pack and scored) with only the lease and the
-// sourceResults filled in, so the role check is the only reason to refuse.
+// request fixture (real night, pack and scored) with only the lease, the
+// issued sourceSnapshot and the sourceResults filled in, so the role check is
+// the only reason to refuse.
 
 // leaseScoreJob leases the fake's one score job through the worker's client.
 func leaseScoreJob(t *testing.T, f *fakeSite) (*client, ScoreJob) {
@@ -29,9 +30,21 @@ func leaseScoreJob(t *testing.T, f *fakeSite) (*client, ScoreJob) {
 	return c, jobs.Jobs[0]
 }
 
-// contractPublish is score-publish-request.json for job j with results as
-// its sourceResults.
-func contractPublish(t *testing.T, j ScoreJob, results ...map[string]string) map[string]json.RawMessage {
+// issuedSnapshot is the sourceSnapshot the fake's score/source hands out for
+// job j. A publish must echo it (CONTRACT.md: a different sourceSnapshot is
+// 409 sources_changed), so the fixture's placeholder value is replaced.
+func issuedSnapshot(t *testing.T, c *client, j ScoreJob) string {
+	t.Helper()
+	var src scoreSource
+	if err := c.scoreRequest(context.Background(), "source", map[string]any{"jobId": j.JobID, "attempt": j.Attempt}, &src, 1<<20); err != nil || src.SourceSnapshot == "" {
+		t.Fatalf("score/source: %v %q", err, src.SourceSnapshot)
+	}
+	return src.SourceSnapshot
+}
+
+// contractPublish is score-publish-request.json for job j with snapshot as
+// its sourceSnapshot and results as its sourceResults.
+func contractPublish(t *testing.T, j ScoreJob, snapshot string, results ...map[string]string) map[string]json.RawMessage {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join("testdata", "score-publish", "score-publish-request.json"))
 	if err != nil {
@@ -41,7 +54,7 @@ func contractPublish(t *testing.T, j ScoreJob, results ...map[string]string) map
 	if err := json.Unmarshal(b, &body); err != nil {
 		t.Fatal(err)
 	}
-	for key, v := range map[string]any{"jobId": j.JobID, "attempt": j.Attempt, "sourceResults": results} {
+	for key, v := range map[string]any{"jobId": j.JobID, "attempt": j.Attempt, "sourceSnapshot": snapshot, "sourceResults": results} {
 		if body[key], err = json.Marshal(v); err != nil {
 			t.Fatal(err)
 		}
@@ -60,14 +73,15 @@ func publishRole(t *testing.T, f *fakeSite, refused, accepted []map[string]strin
 	t.Helper()
 	z := f.score
 	c, j := leaseScoreJob(t, f)
+	snapshot := issuedSnapshot(t, c, j)
 	ctx := context.Background()
-	if err := c.scoreRequest(ctx, "publish", contractPublish(t, j, refused...), nil, 1<<20); err != errSourcesUnverified {
+	if err := c.scoreRequest(ctx, "publish", contractPublish(t, j, snapshot, refused...), nil, 1<<20); err != errSourcesUnverified {
 		t.Fatalf("publish %v answered %v, want 409 sources_unverified", refused, err)
 	}
 	if len(z.publishBodies) != 0 || len(z.publishes) != 0 {
 		t.Fatalf("the fake recorded a refused publish: %d bodies", len(z.publishBodies))
 	}
-	if err := c.scoreRequest(ctx, "publish", contractPublish(t, j, accepted...), nil, 1<<20); err != nil {
+	if err := c.scoreRequest(ctx, "publish", contractPublish(t, j, snapshot, accepted...), nil, 1<<20); err != nil {
 		t.Fatalf("control publish %v answered %v", accepted, err)
 	}
 	if len(z.publishBodies) != 1 {
