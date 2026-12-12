@@ -64,18 +64,20 @@ const (
 )
 
 // askMeLocked numbers a /me request; applyMeLocked reports whether its answer
-// is the newest so far (and records it), so answers apply in request order.
+// is the newest so far (and records it, with the answer or its failure), so
+// answers apply in request order.
 func (m *Manager) askMeLocked() uint64 {
 	m.meAsked++
 	m.lastMe = m.now()
 	return m.meAsked
 }
 
-func (m *Manager) applyMeLocked(seq uint64) bool {
+func (m *Manager) applyMeLocked(seq uint64, identity Identity, err error) bool {
 	if seq < m.meApplied {
 		return false
 	}
 	m.meApplied = seq
+	m.meIdentity, m.meErr = identity, err
 	return true
 }
 
@@ -174,7 +176,7 @@ func (m *Manager) noteLocked() string {
 
 // learnSiteLocked records a /me answer: on for true, off for an explicit
 // false, unknown for a failure or any other value. It wakes the worker when
-// held upload-only jobs may now go out or be removed.
+// queued upload-only jobs may now go out (on) or be removed (off).
 func (m *Manager) learnSiteLocked(identity Identity, err error) {
 	next := siteUnknown
 	if err == nil && identity.ServerScoring {
@@ -185,6 +187,9 @@ func (m *Manager) learnSiteLocked(identity Identity, err error) {
 	if next == m.site {
 		return
 	}
+	// Read before the switch changes: once it is on, no job counts as held,
+	// and a job held while unknown would wait for an unrelated wake.
+	queued := m.uploadOnlyQueuedLocked()
 	m.site = next
 	m.status.Revision++
 	// Not on while an upload-only transfer runs: stop it, so it does not
@@ -193,7 +198,7 @@ func (m *Manager) learnSiteLocked(identity Identity, err error) {
 	if next != siteOn && m.serverScoring {
 		m.stopUploadOnlyLocked()
 	}
-	if next != siteUnknown && m.heldUploadOnlyLocked() && !m.closed {
+	if next != siteUnknown && queued && !m.closed {
 		m.wakeLocked()
 	}
 }
@@ -201,7 +206,13 @@ func (m *Manager) learnSiteLocked(identity Identity, err error) {
 // heldUploadOnlyLocked: a build with the switch on has an upload-only job
 // waiting for the site's answer (unknown) or for its removal (off).
 func (m *Manager) heldUploadOnlyLocked() bool {
-	if !m.serverScoring || m.site == siteOn {
+	return m.site != siteOn && m.uploadOnlyQueuedLocked()
+}
+
+// uploadOnlyQueuedLocked: a build with the switch on has an upload-only job
+// queued, whatever the site's switch says.
+func (m *Manager) uploadOnlyQueuedLocked() bool {
+	if !m.serverScoring {
 		return false
 	}
 	for _, job := range m.state.Jobs {
@@ -348,7 +359,7 @@ func (m *Manager) Officer(ctx context.Context) (bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	// A newer /me already answered: it stands, and this call reports it.
-	if !m.applyMeLocked(seq) {
+	if !m.applyMeLocked(seq, identity, err) {
 		if err != nil {
 			return false, err
 		}

@@ -98,6 +98,8 @@ type Manager struct {
 	lastMe          time.Time     // when the latest /me was asked
 	lastRetryMe     time.Time     // when Retry last asked for a fresh /me
 	heldUntil       time.Time     // a held upload-only job's /me backoff: ordinary wakes wait for it
+	meIdentity      Identity      // the newest applied /me answer (worker or Officer)
+	meErr           error         // the newest applied /me's failure, if it failed
 }
 
 func NewManager(dir string, t Transport) (*Manager, error) {
@@ -303,6 +305,9 @@ func (m *Manager) Enqueue(in RawInput) error {
 	id := hex.EncodeToString(h[:])
 	for _, j := range m.state.Jobs {
 		if j.ID == id && !j.Stopped && reflect.DeepEqual(j.Input, copyInput) {
+			// Asking again tries again: a job a non-retryable failure left
+			// has no timer. An ordinary wake: cooldowns still hold.
+			m.wakeLocked()
 			return nil
 		}
 	}
@@ -510,12 +515,18 @@ func (m *Manager) loop() {
 		// The role is the newest answer's too: the worker's own /me, when a
 		// newer one (Officer's) has answered, does not decide the send.
 		m.mu.Lock()
-		if m.applyMeLocked(meSeq) {
+		if m.applyMeLocked(meSeq, identity, meErr) {
 			m.learnSiteLocked(identity, meErr)
 			if meErr == nil {
 				m.status.Role, m.status.IsOfficer = identity.Role, identity.IsOfficer
 				m.status.Revision++
 			}
+		} else if meErr != nil && ctx.Err() == nil {
+			// The worker's own /me failed after a newer one answered: the
+			// failure is not this session's answer, so the newest answer
+			// (and its failure, if it failed) decides this pass. A cancelled
+			// pass keeps its own error.
+			identity, meErr = m.meIdentity, m.meErr
 		}
 		siteOn := m.offerLocked()
 		officer := m.officerLocked()
@@ -639,7 +650,8 @@ func (m *Manager) loop() {
 		// An upload-only pass that did not finish is judged by the newest
 		// /me, which may have stopped it: not on holds the job (off removes
 		// it below), and a demotion refuses it. Neither counts as a failure.
-		// This pass's own failed /me keeps its message and ordinary backoff.
+		// This pass's failed /me (its own, or a newer failure that superseded
+		// it) keeps its message and backoff.
 		ownMeFailed := meErr != nil && !errors.Is(meErr, context.Canceled)
 		if job != nil && uploadOnly(*job) && err != nil && !heldUploadOnly && !refusedUploadOnly && !ownMeFailed {
 			if !m.offerLocked() {
@@ -781,7 +793,13 @@ func (m *Manager) loop() {
 			if heldUploadOnly {
 				holdBackoff()
 			} else if !errors.As(err, &r) || retryable(err) {
-				backoff()
+				if ownMeFailed && m.site == siteUnknown && m.heldUploadOnlyLocked() {
+					// A failed /me (offline) leaves the upload-only job held:
+					// ordinary wakes wait for this backoff too.
+					holdBackoff()
+				} else {
+					backoff()
+				}
 			}
 		} else {
 			if meErr == nil && m.site == siteUnknown && m.heldUploadOnlyLocked() {
