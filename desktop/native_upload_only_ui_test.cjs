@@ -187,3 +187,65 @@ test('site switch flips on during the session: the reason goes, Upload log comes
  assert.equal(shown($('raid-upload-log-off')),false);
  assert.equal(shown($('raid-upload-log')),true);
 });
+
+// The site answered off (or a build with the switch off loaded the queue) and
+// the upload-only job was removed. Go keeps the removed job's log path in the
+// status (RemovedLog); "Score on this PC" beside the notice, in Settings and on
+// the Raids page, runs the normal score-then-queue path for that log in one
+// click (scoreRemovedLog, which opens it as Raids → Open path does).
+const siteOffRemovedStatus=()=>JSON.parse(readFileSync(process.env.NATIVE_HTML_OUT+'.upload-only-site-off-removed.json','utf8'));
+const siteOffRemoved='The site is not scoring uploaded logs, so the upload-only job was removed; process the log on this PC. The local combat log is kept.';
+const raidShell=()=>readFileSync(process.env.NATIVE_HTML_OUT+'.raid-shell','utf8');
+const scoredPage='<section id="raids-view" hidden><p id="raid-pack-status" class="note status" role="status" hidden></p><p>synthetic scored night</p></section>';
+
+test('removed upload-only job: Score on this PC sits beside the notice in Settings and on the Raids page',async t=>{
+ for (const fixture of [siteOffRemovedStatus,removedStatus]) {
+  const s=fixture();
+  assert.match(s.RemovedLog||'',/WoWCombatLog-synthetic\.txt$/,'Go status carries the removed log');
+  const {$,timers}=await setup(t,{reportRefresh:()=>({HTML:'',HasRaids:true,RaidHTML:raidShell(),Seq:1}),guildUploadStatus:()=>({...s,Seq:1}),guildUploadNotice:()=>''});
+  timers.forEach(fn=>fn());await settle();
+  for (const [notice,button] of [['raid-upload-pack-status','raid-upload-score-removed'],['raid-pack-status','raid-score-removed']]) {
+   assert.equal(shown($(button)),true,button+' shown');
+   assert.equal($(button).textContent,'Score on this PC');
+   assert.equal($(notice).nextElementSibling,$(button),button+' is next to the notice');
+  }
+ }
+ assert.equal(siteOffRemovedStatus().PackMessage,siteOffRemoved);
+});
+
+test('removed upload-only job: one click runs the normal score path for that log, then the button goes',async t=>{
+ for (const button of ['raid-upload-score-removed','raid-score-removed']) {
+  let state={...siteOffRemovedStatus(),Seq:1};const scored=[];
+  const {$,calls,timers}=await setup(t,{reportRefresh:()=>({HTML:'',HasRaids:true,RaidHTML:raidShell(),Seq:1}),guildUploadStatus:()=>state,guildUploadNotice:()=>'',
+   scoreRemovedLog:()=>{scored.push(1);state={...state,RemovedLog:'',Pending:1,Seq:state.Seq+1};return scoredPage},
+   raidOpen:()=>assert.fail('the removed log is scored by Go from its own status, not from a path box'),
+   queueRaidUpload:()=>assert.fail('no night file is queued by hand'),uploadRaidLog:()=>assert.fail('not an upload-only action')});
+  timers.forEach(fn=>fn());await settle();
+  $(button).click();await settle();await settle();
+  assert.equal(scored.length,1,button+' calls the bridge once');
+  assert.equal(calls.filter(c=>c.method==='scoreRemovedLog').length,1);
+  assert.deepEqual(calls.find(c=>c.method==='scoreRemovedLog').params,[]);
+  assert.match(result($),/scored on the Raids tab/,'the normal score path\'s outcome line');
+  assert.equal(shown($('raid-upload-score-removed')),false,'Settings button gone after use');
+  assert.equal(shown($('raid-score-removed')),false,'Raids button gone after use');
+  timers.forEach(fn=>fn());await settle();
+  assert.equal(shown($('raid-upload-score-removed')),false,'stays gone across polls');
+ }
+});
+
+test('Score on this PC is hidden without a removed log or without a Raids view',async t=>{
+ const s=siteOffRemovedStatus();
+ const cases=[
+  [{...s,RemovedLog:'',Seq:1},true],                 // no path (after use, after restart, other notice)
+  [{...s,RemovedLog:undefined,Seq:1},true],          // an older status shape
+  [{...s,PackMessage:'',Seq:1},true],                // no notice shown
+  [{...s,Seq:1},false],                              // no Raids view: the normal score path cannot run
+  [officer(false),true],
+ ];
+ for (const [state,hasRaids] of cases) {
+  const {$,timers}=await setup(t,{reportRefresh:()=>({HTML:'',HasRaids:hasRaids,RaidHTML:hasRaids?raidShell():undefined,Seq:1}),guildUploadStatus:()=>state,guildUploadNotice:()=>'',scoreRemovedLog:()=>assert.fail('hidden button clicked')});
+  timers.forEach(fn=>fn());await settle();
+  assert.equal(shown($('raid-upload-score-removed')),false,JSON.stringify(state));
+  assert.equal(shown($('raid-score-removed')),false,JSON.stringify(state));
+ }
+});
