@@ -72,6 +72,29 @@ test('server scoring live: a known member keeps today\'s default',async t=>{
  assert.equal($('raid-upload-queue').textContent,'Queue saved raid night and log');
 });
 
+// #172: Retry with an empty queue must not say a log is queued only after
+// scoring when Upload log (which queues an unscored log) is offered.
+const retryLine=async(t,s)=>{
+ const {$}=await setup(t,{guildUploadStatus:()=>s,guildUploadNotice:()=>'',retryRaidUpload:()=>({...s,Seq:2})});
+ $('raid-upload-retry').click();await settle();
+ return result($);
+};
+const scoredOnly='Nothing is queued to retry. A combat log is queued only after it is scored on the Raids tab.';
+
+test('Retry, empty queue, server scoring live: the officer line names Upload log too',async t=>{
+ for (const role of ['officer','admin']) {
+  const line=await retryLine(t,officer(true,{Role:role}));
+  assert.equal(line,'Nothing is queued to retry. A combat log is queued after it is scored on the Raids tab or sent with Upload log.');
+  assert.doesNotMatch(line,/only after it is scored/);
+ }
+});
+
+test('Retry, empty queue: flag off and members keep today\'s line',async t=>{
+ for (const s of [officer(false),officer(false,{IsOfficer:false,Role:'member'}),officer(true,{IsOfficer:false,Role:'member'})]) {
+  assert.equal(await retryLine(t,s),scoredOnly);
+ }
+});
+
 test('the Upload log action follows the link and upload switch like the queue action',async t=>{
  for (const s of [officer(true,{Linked:false}),officer(true,{Enabled:false})]) {
   const {$}=await setup(t,{guildUploadStatus:()=>s,guildUploadNotice:()=>''});
