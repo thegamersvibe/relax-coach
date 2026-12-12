@@ -516,11 +516,15 @@ func (c *client) scoreSources(ctx context.Context, j *ScoreJob) (scoreSource, er
 	if len(src.Sources) > scoreMaxSources {
 		return src, ErrSourceLimit
 	}
+	// One issued source per raw hash, as the merge reader requires
+	// (merge.go): each one is reported once in sourceResults.
+	seen := map[string]bool{}
 	for i := range src.Sources {
 		m := &src.Sources[i]
-		if m.Manifest.PartCount < 1 || len(m.Parts) < m.Manifest.PartCount {
+		if m.Manifest.PartCount < 1 || len(m.Parts) < m.Manifest.PartCount || seen[m.Manifest.RawHash] {
 			return src, ErrProtocol
 		}
+		seen[m.Manifest.RawHash] = true
 		m.Parts = m.Parts[:m.Manifest.PartCount]
 	}
 	return src, nil
