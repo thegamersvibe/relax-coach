@@ -376,6 +376,8 @@ func ExplainPlayer(in ExplainInput) (why []string, next []string) {
 		}
 		if len(rows) > 0 && !lost {
 			next = []string{"Nothing measured to fix: every measured part is within a point of 100"}
+		} else if lost {
+			next = []string{"No concrete fix in the measured evidence: the parts that lost points are at or above the role reference or name no single cause"}
 		}
 	}
 	return why, next

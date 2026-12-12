@@ -316,7 +316,7 @@ func TestExplainNoConcreteFixLine(t *testing.T) {
 	in.Summary.Parts["output"], in.Summary.Parts["mechanics"] = rat(800), rat(1000)
 	in.Deaths = nil
 	_, next := ExplainPlayer(in)
-	if !reflect.DeepEqual(next, []string{"No concrete fix: at or above the role reference on every measured part that lost points"}) {
+	if !reflect.DeepEqual(next, []string{"No concrete fix in the measured evidence: the parts that lost points are at or above the role reference or name no single cause"}) {
 		t.Fatalf("next %q", next)
 	}
 }
