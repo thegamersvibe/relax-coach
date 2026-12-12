@@ -88,7 +88,6 @@ func (s Scoring) validate() error {
 		fieldCheck{"confidence.min_coverage", !fraction(c.MinCoverage)},
 		fieldCheck{"confidence.provisional_min_coverage", c.ProvisionalMinCoverage <= 0 || c.ProvisionalMinCoverage >= c.MinCoverage},
 		fieldCheck{"confidence.low_confidence_fight_ms", c.LowConfidenceFightMs <= 0},
-		fieldCheck{"confidence.min_coverage_pull_ms", c.MinCoveragePullMs <= 0},
 		fieldCheck{"confidence.short_fight_weight", c.ShortFightWeight <= 0 || c.ShortFightWeight > 1},
 		fieldCheck{"confidence.min_measurable_players", c.MinMeasurablePlayers < 2},
 		fieldCheck{"confidence.min_baseline_players", c.MinBaselinePlayers < c.MinMeasurablePlayers},

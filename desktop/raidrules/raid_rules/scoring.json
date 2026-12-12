@@ -45,7 +45,6 @@
     "min_coverage": 0.6,
     "provisional_min_coverage": 0.15,
     "low_confidence_fight_ms": 45000,
-    "min_coverage_pull_ms": 10000,
     "short_fight_weight": 0.5,
     "min_baseline_players": 3,
     "min_measurable_players": 2
