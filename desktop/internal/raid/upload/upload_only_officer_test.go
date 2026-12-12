@@ -24,7 +24,7 @@ func (f *roleTransport) Me(context.Context) (Identity, error) {
 func (f *roleTransport) setRole(role string) {
 	f.roleMu.Lock()
 	defer f.roleMu.Unlock()
-	f.identity = Identity{Role: role, IsOfficer: role == "officer" || role == "admin"}
+	f.identity = Identity{Role: role, IsOfficer: role == "officer" || role == "admin", ServerScoring: true}
 }
 
 // #163 (a): the officer check runs again at send time. A device that was an
@@ -87,6 +87,7 @@ func TestUploadOnlyStartedThenDemotedIsAbandoned(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	siteAnswered(t, m)
 	_, found := foundInput(t, []byte("synthetic\n"))
 	if err = m.Enqueue(found); err != nil {
 		t.Fatal(err)

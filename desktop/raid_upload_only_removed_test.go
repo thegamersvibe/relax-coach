@@ -45,6 +45,10 @@ func TestUploadOnlyRemovedNoticeReachesSettings(t *testing.T) {
 	if s.Pending != 0 || s.PackMessage != upload.UploadOnlyRemoved || raidUploadOnlyJobs(t, dir) != 0 {
 		t.Fatalf("release build kept the upload-only job or lost its notice: %+v", s)
 	}
+	// The status carries the removed job's log for "Score on this PC".
+	if s.RemovedLog != path {
+		t.Fatalf("removed log %q, want %q", s.RemovedLog, path)
+	}
 	if kept, err := os.ReadFile(path); err != nil || string(kept) != string(raw) {
 		t.Fatal("local combat log changed", err)
 	}

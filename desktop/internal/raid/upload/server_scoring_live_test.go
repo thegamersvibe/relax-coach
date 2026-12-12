@@ -6,10 +6,10 @@ import (
 	"testing"
 )
 
-// The flag-on build (-tags serverscoringlive) is the binary a release ships
-// once the site publishes worker scores. These tests run the #163 gates
-// through the real constructor, NewManager, with no test override: a new
-// manager offers upload-only, an officer's job sends the raw log alone, and
+// The flag-on build (-tags serverscoringlive) is the binary 1.9.8 ships.
+// These tests run the #163 gates through the real constructor, NewManager,
+// with no test override: a new manager offers upload-only once the site's /me
+// says server scoring is on, an officer's job sends the raw log alone, and
 // the send-time officer check and the scored-work guard hold.
 func TestServerScoringLiveBuildGates(t *testing.T) {
 	if !ServerScoringLive {
@@ -23,8 +23,12 @@ func TestServerScoringLiveBuildGates(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer m.Close()
+	if m.Status().ServerScoring {
+		t.Fatal("the flag-on build offers upload-only before the site answered")
+	}
+	siteAnswered(t, m)
 	if !m.Status().ServerScoring {
-		t.Fatal("the flag-on build starts with server scoring off")
+		t.Fatal("the flag-on build does not offer upload-only with the site on")
 	}
 	scored, found := foundInput(t, []byte("synthetic\n"))
 	if err = m.Enqueue(scored); err != nil {
@@ -61,9 +65,9 @@ func TestServerScoringLiveBuildGates(t *testing.T) {
 	}
 }
 
-// The flag is a build tag, never a runtime setting: the default build is off
-// and the tagged build is on, so a release turns it on only by changing the
-// default in a reviewed PR. CI vets and tests both builds.
+// The app's flag is a build tag, never a local setting: the default build is
+// off and the tagged build is on (and then also follows the site's /me
+// serverScoring). CI vets and tests both builds.
 func TestServerScoringFlagIsABuildTag(t *testing.T) {
 	off, err := os.ReadFile("server_scoring_off.go")
 	if err != nil || buildLine(off) != "//go:build !serverscoringlive" || !strings.Contains(string(off), "const ServerScoringLive = false") {

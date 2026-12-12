@@ -160,7 +160,7 @@ func TestRaidOneScoringSeed(t *testing.T) {
 	s := load(t, seedDir).Scoring
 	got := scoringObject(t, s)
 	for key, want := range map[string]any{
-		"schema": float64(2), "version": "1.7.1", "rounding_step": .1, "gcd_ms": float64(1500),
+		"schema": float64(2), "version": "1.8.0", "rounding_step": .1, "gcd_ms": float64(1500),
 		"gcd_energy_ms": float64(1000), "new_at_60_seconds": nil,
 	} {
 		if actual, ok := got[key]; !ok || !reflect.DeepEqual(actual, want) {
@@ -188,7 +188,7 @@ func TestRaidOneScoringSeed(t *testing.T) {
 	if !reflect.DeepEqual(s.MeasureWeights, wantWeights) {
 		t.Errorf("measure_weights = %v, want %v", s.MeasureWeights, wantWeights)
 	}
-	wantPenalties := map[string]float64{"owned_death": 40, "boss_swing_taken": 2, "better_item_in_bags": 25, "missing_prep_item": 25}
+	wantPenalties := map[string]float64{"owned_death": 40, "aggro_episode": 15, "avoidable_per_maxhp": 50, "carrier_splash_hit": 10, "better_item_in_bags": 25, "missing_prep_item": 25}
 	if !reflect.DeepEqual(s.CountPenalties, wantPenalties) {
 		t.Errorf("count_penalties = %v, want %v", s.CountPenalties, wantPenalties)
 	}

@@ -37,6 +37,8 @@ type Page struct {
 	TalentRejectedSnapshots                                 int
 	Deaths                                                  []DeathView
 	Wipes                                                   []WipeView
+	NotEngaged                                              []NotEngagedView `json:",omitempty"`
+	Summary                                                 *RaidSummaryView `json:",omitempty"` // EXPLAIN raid summary (raid only) // scoring 1.8.0 dropped boss wipes (raid only)
 	Excluded                                                int
 	Unmatched                                               []model.PrepReport
 	Warnings                                                []string
@@ -48,6 +50,14 @@ type Page struct {
 	Ranked, Provisional, Unscored                           []PlayerView
 	kind                                                    model.RunKind
 }
+
+// NotEngagedView is a boss wipe left out of the scores because fewer than
+// scoring.night.drop_wipe_observed_below of the players present acted in it.
+type NotEngagedView struct {
+	Fight, Duration   string
+	Observed, Present int
+}
+
 type PlayerView struct {
 	Key                           int
 	Name, Role, Score, Rank       string
@@ -57,6 +67,10 @@ type PlayerView struct {
 	NightReason                   string
 	ExcludedParts, UnrankedReason string
 	Flags                         []string
+	// EXPLAIN (raid nights, display only): one line per part and the top
+	// next-raid fixes, from the engine's parts, evidence and death rows.
+	Why  []string `json:",omitempty"`
+	Next []string `json:",omitempty"`
 }
 
 // Tenths formats a score in tenths, or absent when it was not measured.
@@ -106,6 +120,7 @@ type Builder struct {
 	// The night file needs every fight's deaths and wipes for the whole run.
 	deaths     []model.Death
 	nightWipes []model.Wipe
+	avoid      AvoidTally // EXPLAIN display tally, raid nights only
 }
 
 // NewBuilder seeds a run's builder. offsetH reports fight i's clock offset.
@@ -151,7 +166,7 @@ func (b *Builder) Fight(f model.Fight, runEndMs int64) error {
 	p.Deaths = append(p.Deaths, rows...)
 	p.Excluded += excluded
 	for _, wipe := range wipes {
-		v := WipeView{Number: len(p.Wipes) + 1, Fight: f.Name, Duration: "unknown duration"}
+		v := WipeView{Number: len(p.Wipes) + 1, Fight: f.Name, Duration: "unknown duration", fightID: f.ID}
 		if f.DurationMs.Present {
 			v.Duration = (time.Duration(f.DurationMs.V) * time.Millisecond).String()
 		}
@@ -166,6 +181,9 @@ func (b *Builder) Fight(f model.Fight, runEndMs int64) error {
 			v.Following = append(v.Following, rows[i])
 		}
 		p.Wipes = append(p.Wipes, v)
+	}
+	if b.kind == model.RunRaid {
+		b.avoid.Add(f, c)
 	}
 	if b.night != nil {
 		// Scoring counts only deaths carrying this fight's ID.
@@ -226,6 +244,7 @@ func (b *Builder) Page(run fights.Run, parsed logfmt.ParseReport, officerPath st
 	}
 	prep := b.prep
 	prep.Scores = b.night.Result()
+	p.NotEngaged = notEngagedViews(run.Fights, b.night.Dropped())
 	var err error
 	if run.Kind != model.RunUnknown {
 		// Retain the scorer's publication guard at the application/writer boundary.
@@ -270,6 +289,40 @@ func (b *Builder) Page(run fights.Run, parsed logfmt.ParseReport, officerPath st
 	p.PrepSkipped = prep.Diagnostics.Skipped
 	p.Unmatched = prep.Unmatched
 	p.Warnings = prep.Diagnostics.Warnings
+	explain := run.Kind == model.RunRaid
+	// Counted pulls only: a boss wipe left out of the scores (not engaged)
+	// adds no hit or death to any summary or player line.
+	var dropped []model.DroppedPull
+	if b.night != nil {
+		dropped = b.night.Dropped()
+	}
+	countedAvoid := b.avoid.Without(dropped)
+	fightsByID := map[string]model.Fight{}
+	if explain {
+		var encounters []int64
+		for _, f := range run.Fights {
+			fightsByID[f.ID] = f
+			if f.Boss {
+				encounters = append(encounters, f.EncounterID)
+			}
+		}
+		// The raid-wide list applies each player's night-role exclusion, as
+		// his own line does.
+		nightRoles := map[string]string{}
+		for _, ns := range prep.Scores {
+			if sum, err := score.NightRoleParts(run.Fights, ns, c); err == nil {
+				nightRoles[ns.PlayerID] = sum.Role
+			}
+		}
+		avoid := RaidAvoidable(countedAvoid, nightRoles)
+		if admitted, ok := AdmittedRaidAvoidable(prep.Scores, fightsByID, c); ok {
+			avoid = admitted // the avoidable PR's admitted hits, not the flat tally
+		}
+		s := RaidSummary(RaidSummaryInput{Wipes: p.Wipes, Deaths: countedDeaths(p.Deaths, dropped), Avoid: avoid, Labelled: countedAvoid.Labelled, Encounters: encounters, Dropped: b.night.Dropped()})
+		if len(s.WipeCauses)+len(s.Avoidable)+len(s.KillsDiffer)+len(s.Usage) > 0 {
+			p.Summary = &s // no lines: no empty summary card
+		}
+	}
 	byID := map[string]model.NightScore{}
 	// Score has already admitted each fight; a non-raid label must not hide
 	// eligible trash evidence. Ranking remains governed by the run kind below.
@@ -297,6 +350,16 @@ func (b *Builder) Page(run fights.Run, parsed logfmt.ParseReport, officerPath st
 		}
 		row.NightParts, row.NightReason = NightParts(summary, c)
 		row.Fights, row.Flags = PlayerEvidence(s, run.Fights, c)
+		if explain {
+			var mine []DeathView
+			// His own deaths in counted boss pulls (no trash, no dropped pull).
+			for _, d := range countedDeaths(p.Deaths, dropped) {
+				if d.Player == a.Name && d.Fight != "trash" {
+					mine = append(mine, d)
+				}
+			}
+			row.Why, row.Next = ExplainPlayer(ExplainInput{Night: s, Summary: summary, Fights: fightsByID, Deaths: mine, Avoidable: countedAvoid.Player[a.ID], AvoidRoles: countedAvoid.Roles, DamageTaken: countedAvoid.Taken[a.ID], Config: c})
+		}
 		if !s.Tenths.Present {
 			p.Unscored = append(p.Unscored, row)
 		} else if s.Rank.Present && run.Kind == model.RunRaid {
@@ -321,6 +384,23 @@ func (b *Builder) Page(run fights.Run, parsed logfmt.ParseReport, officerPath st
 }
 
 // ResultInput is the night-file input of the run this builder has seen.
+// notEngagedViews names the dropped pulls in run order.
+func notEngagedViews(all []model.Fight, dropped []model.DroppedPull) []NotEngagedView {
+	names := map[string]string{}
+	for _, f := range all {
+		names[f.ID] = f.Name
+	}
+	var out []NotEngagedView
+	for _, d := range dropped {
+		v := NotEngagedView{Fight: names[d.FightID], Duration: "unknown duration", Observed: d.Observed, Present: d.Present}
+		if d.DurationMs.Present {
+			v.Duration = (time.Duration(d.DurationMs.V) * time.Millisecond).String()
+		}
+		out = append(out, v)
+	}
+	return out
+}
+
 func (b *Builder) ResultInput(run fights.Run) result.Input {
 	loggers := []string{}
 	if run.Logger.Name != "" {
