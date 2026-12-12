@@ -9,15 +9,13 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/upload"
 )
 
-// raidDuplicateNameLog is the upload fixture log with a second player who
-// shares the member's name under another player id, in the same pull.
-func raidDuplicateNameLog(t *testing.T, game string) (string, []byte) {
+// withDuplicateName copies the first member cast of raw under a second player
+// id sharing the member's name, so the first pull's roster has the name twice.
+func withDuplicateName(t *testing.T, raw []byte) []byte {
 	t.Helper()
-	path, raw := raidAutoLog(t, game)
-	lines := bytes.SplitAfter(raw, []byte("\n"))
 	var out []byte
 	added := false
-	for _, l := range lines {
+	for _, l := range bytes.SplitAfter(raw, []byte("\n")) {
 		out = append(out, l...)
 		if !added && bytes.Contains(l, []byte("SPELL_CAST_SUCCESS")) && bytes.Contains(l, []byte("Player-999-FA001ABC")) {
 			out = append(out, bytes.ReplaceAll(l, []byte("Player-999-FA001ABC"), []byte("Player-999-FA009ABC"))...)
@@ -27,6 +25,15 @@ func raidDuplicateNameLog(t *testing.T, game string) (string, []byte) {
 	if !added {
 		t.Fatal("control: no member cast to copy")
 	}
+	return out
+}
+
+// raidDuplicateNameLog is the upload fixture log with a second player who
+// shares the member's name under another player id, in the same pull.
+func raidDuplicateNameLog(t *testing.T, game string) (string, []byte) {
+	t.Helper()
+	path, raw := raidAutoLog(t, game)
+	out := withDuplicateName(t, raw)
 	if err := os.WriteFile(path, out, 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -34,11 +41,11 @@ func raidDuplicateNameLog(t *testing.T, game string) (string, []byte) {
 	return path, out
 }
 
-// #163 (c): upload-only never names a night the night file refuses. The app's
-// scoring writes no night file for a duplicate roster name, and the worker
-// runs the same encoder, so the find pass does not queue that night: the
-// action says why instead of promising a score.
-func TestUploadOnlySkipsANightTheNightFileRefuses(t *testing.T) {
+// #163 (c): upload-only never queues a log the server cannot score. The
+// app's scoring writes no night file for a duplicate roster name, and the
+// worker runs the same encoder and fails the whole log (raidworker Analyze),
+// so the action refuses the log and says why instead of promising a score.
+func TestUploadOnlyRefusesALogTheNightFileRefuses(t *testing.T) {
 	game, _, b := raidOpeningFixture(t)
 	path, raw := raidDuplicateNameLog(t, game)
 	pages, err := readRaidPages(bytes.NewReader(raw), nil, b.raidRules)
@@ -55,15 +62,8 @@ func TestUploadOnlySkipsANightTheNightFileRefuses(t *testing.T) {
 	if !refusedByScoring {
 		t.Fatal("control: scoring did not refuse the night file for its roster")
 	}
-	in, notices, err := b.uploadOnlyInput(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if in.Found != nil {
-		t.Fatalf("find pass queued a night the night file refuses: %+v", in.Found)
-	}
-	if len(notices) != 1 || !strings.Contains(notices[0], "not queued") || !strings.Contains(notices[0], "duplicate roster identity") {
-		t.Fatalf("notices %q", notices)
+	if in, _, err := b.uploadOnlyInput(path); err == nil || in.Found != nil || !strings.Contains(err.Error(), "duplicate roster identity") || !strings.Contains(err.Error(), "Process on this PC") {
+		t.Fatalf("find pass: %+v %v", in.Found, err)
 	}
 	m, f, dir := raidAutoUploads(t, b, true, true)
 	m.SetServerScoring(true)
@@ -72,7 +72,29 @@ func TestUploadOnlySkipsANightTheNightFileRefuses(t *testing.T) {
 		t.Fatalf("upload-only action: %v", err)
 	}
 	if raidUploadOnlyJobs(t, dir) != 0 || raidUploadOnlyCalls(f, "/api/raid-logs") != 0 {
-		t.Fatal("a night the night file refuses was queued")
+		t.Fatal("a log the night file refuses was queued")
+	}
+}
+
+// One refused night refuses the whole log, also when its other nights would
+// score: the worker fails the log as a whole.
+func TestUploadOnlyOneRefusedNightRefusesTheLog(t *testing.T) {
+	game, _, b := raidOpeningFixture(t)
+	path, first := raidAutoLog(t, game)
+	raidLoggerNightsLog(t, path, first, []string{"Alia-PvP-EU", "Alia-PvP-EU"})
+	clean, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if in, _, err := b.uploadOnlyInput(path); err != nil || in.Found == nil || len(in.Found.NightIDs) != 2 {
+		t.Fatalf("control: two clean nights: %+v %v", in.Found, err)
+	}
+	if err := os.WriteFile(path, withDuplicateName(t, clean), 0600); err != nil {
+		t.Fatal(err)
+	}
+	raidAutoQuiet(t, path)
+	if in, _, err := b.uploadOnlyInput(path); err == nil || in.Found != nil || !strings.Contains(err.Error(), "duplicate roster identity") {
+		t.Fatalf("one refused night of two: %+v %v", in.Found, err)
 	}
 }
 
