@@ -36,6 +36,15 @@ func TestAvoidableDeathNeedsAdmittedHit(t *testing.T) {
 		f := fight(sample(8000, 800, 1000), hit(8500, boss, victim, 81, 100), sample(9000, 500, 1000), hit(9900, boss, victim, 81, 100), died(10000, victim))
 		wantDeath(t, forChronologicalVictim(t, f, c), model.CauseUnresolved, "low", model.OwnerUndecided, "")
 	})
+	t.Run("reaction_admitted_before_window", func(t *testing.T) {
+		c := config()
+		mechanic(&c, 81)
+		c.Encounters.Encounters[0].Mechanics[0].ReactionMs = ms(2000)
+		// The stay at 1-2.5 s ended before the death window; the hit at 29.9 s
+		// starts a new stay.
+		f := fight(hit(1000, boss, victim, 81, 1), hit(2500, boss, victim, 81, 1), sample(28000, 800, 1000), sample(29000, 500, 1000), hit(29900, boss, victim, 81, 100), died(30000, victim))
+		wantDeath(t, forChronologicalVictim(t, f, c), model.CauseUnresolved, "low", model.OwnerUndecided, "")
+	})
 	t.Run("exempt_dip", func(t *testing.T) {
 		c := config()
 		mechanic(&c, 81)

@@ -762,8 +762,8 @@
   },
   {
     "file": "desktop/internal/raid/death/rule_carrier.go",
-    "old": "if m.Charge != cfg.ChargeCarrier || !slices.Contains(m.CarrierSpellIDs, killing.SpellID)",
-    "new": "if m.Charge != cfg.ChargeCarrier",
+    "old": " || (len(m.Roles) != 0 && !slices.Contains(m.Roles, c.view.f.Roles[c.victim.ID]))",
+    "new": "",
     "killed_by": "TestCarrierDeathOwnership",
     "rule": "E1b carrier ids only"
   },
@@ -791,7 +791,7 @@
   {
     "file": "desktop/internal/raid/death/rule_avoidable.go",
     "old": "if m.ReactionMs == nil && m.ExemptAura == 0 {\n\t\treturn true\n\t}",
-    "new": "",
+    "new": "if m.ReactionMs == nil && m.ExemptAura == 0 {\n\t\treturn false\n\t}",
     "killed_by": "TestAvoidableMechanicRoles",
     "rule": "unfiltered mechanics unchanged"
   }

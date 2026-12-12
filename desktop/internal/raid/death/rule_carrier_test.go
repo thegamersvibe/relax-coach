@@ -53,6 +53,11 @@ func TestCarrierDeathOwnership(t *testing.T) {
 		f := fight(mark(1000, other, model.AuraApplied), sample(8000, 800, 1000), sample(9000, 500, 1000), hit(9900, other, victim, 503, 600), died(10000, victim))
 		wantDeath(t, forChronologicalVictim(t, f, c), model.CauseUnresolved, "low", model.OwnerUndecided, "")
 	})
+	t.Run("role_not_listed", func(t *testing.T) {
+		c := carrierConfig(3000)
+		c.Encounters.Encounters[0].Mechanics[0].Roles = []string{"tank"}
+		wantDeath(t, forChronologicalVictim(t, splashDeath(other, other, 1000), c), model.CauseUnresolved, "low", model.OwnerUndecided, "")
+	})
 	t.Run("not_configured", func(t *testing.T) {
 		wantDeath(t, forChronologicalVictim(t, splashDeath(other, other, 1000), config()), model.CauseUnresolved, "low", model.OwnerUndecided, "")
 	})
