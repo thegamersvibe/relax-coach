@@ -68,8 +68,10 @@ func output(f model.Fight, v *playerView, all map[string]*playerView, deaths []m
 		if p.uncalibrated {
 			return nil
 		}
-		// Whole pull (scoring 1.8.0): damage per millisecond of the fight
-		// (Fight scores only pulls with a positive duration).
+		// Whole pull (scoring 1.8.0): damage per millisecond of the fight.
+		// fightMs is positive here because roleRatio only asks players alive
+		// in the pull (p.aliveMs > 0 for peers, v.aliveMs > 0 for the player),
+		// and time alive never exceeds the pull's length.
 		return div(integer(p.damage), integer(p.fightMs))
 	}, c)
 	p := makePart("output", []measure{{"boss_damage", value}}, c.Scoring.MeasureWeights["output"], counts, c)

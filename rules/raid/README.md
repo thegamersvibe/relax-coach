@@ -100,6 +100,19 @@ The full exported shapes and JSON tags are in
 
 All file structs embed `Metadata { Schema int; Version, Source string }`.
 
+### Owner rulings after Hyjal (scoring 1.8.0)
+
+- Output and activity divide by the whole pull, not time alive (E2).
+- `night.drop_wipe_observed_below` (0.5) leaves out a boss wipe that fewer
+  than half of the players present engaged in, at any length, never a kill
+  (E4).
+- `night.progress_rule` (`tonight`): progress wipes weigh a kill; farm wipes
+  (after a kill of the same boss and difficulty tonight) weigh
+  `farm_wipe_weight` (a quarter of a kill), capped together at `farm_wipe_cap`
+  (a fifth) of the player's boss weight; `off` keeps `wipe_weight` (E3).
+- The version moves from 1.7.1 to 1.8.0 so a night's `configVersion` tells
+  nights scored under these rules from older ones.
+
 ### Hyjal Summit encounter rules (scoring 1.7.1)
 
 - No scoring value changed. encounters-enabled 1.2.0 changes Hyjal Summit
