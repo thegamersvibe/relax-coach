@@ -22,6 +22,7 @@ func TestCompareNoScoredFightsReason(t *testing.T) {
 				ns[5].Fights = nil
 			} else {
 				c.Scoring.Night.WipeWeight = 0
+				c.Scoring.Night.ProgressRule = "off" // E3: a zero flat wipe weight needs "off"
 				fights = append(fights, model.Fight{ID: "wipe", Boss: true, Success: model.Some(0)})
 				ns[5].Fights[0].FightID = "wipe"
 			}

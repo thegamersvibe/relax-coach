@@ -79,6 +79,14 @@ type NightWeights struct {
 	// DropWipeObservedBelow drops a boss wipe from the night when fewer than
 	// this share of the players present engaged in it; 0 switches it off.
 	DropWipeObservedBelow float64 `json:"drop_wipe_observed_below"`
+	// ProgressRule "tonight" weighs a boss wipe as a kill unless the same
+	// encounter and difficulty was killed earlier in the night (a farm wipe);
+	// "off" keeps the flat WipeWeight for every wipe.
+	ProgressRule string `json:"progress_rule"`
+	// FarmWipeWeight is a farm wipe's weight; FarmWipeCap caps the farm
+	// wipes together at this share of the player's boss weight.
+	FarmWipeWeight float64 `json:"farm_wipe_weight"`
+	FarmWipeCap    float64 `json:"farm_wipe_cap"`
 }
 type Confidence struct {
 	MinCoverage            float64 `json:"min_coverage"`
