@@ -31,6 +31,7 @@ const rc = Object.freeze({
   refresh: () => call('reportRefresh'),
   raidPage: () => call('raidPage'),
   raidOpen: path => call('raidOpen', path),
+  scoreRemovedLog: () => call('scoreRemovedLog'),
   raidNight: index => call('raidNight', index),
   raidOfficerFile: path => call('raidOfficerFile', path),
   raidChooseLog: () => call('raidChooseLog'),
@@ -91,6 +92,13 @@ function displayUpload(s) {
   for (const id of ['raid-pack-status','raid-upload-pack-status']) {
     const packStatus = $(id);
     if (packStatus) { packStatus.textContent = s.PackMessage || ''; packStatus.hidden = !s.PackMessage; }
+  }
+  // A removed upload-only job's log (Go keeps its path while the notice is
+  // shown): Score on this PC runs the normal score path, which needs the Raids view.
+  const removedLog = !!s.PackMessage && typeof s.RemovedLog === 'string' && s.RemovedLog !== '' && !!$('nav-raids');
+  for (const id of ['raid-score-removed','raid-upload-score-removed']) {
+    const button = $(id);
+    if (button) { button.hidden = !removedLog; button.disabled = uploadActionBusy; }
   }
   if (s.Linked && !uploadNoticeAsked) {
     uploadNoticeAsked = true;
@@ -153,9 +161,26 @@ $('raid-upload-queue').addEventListener('click',()=>{
    uploadResult(noRaidsText);
    return;
   }
+  scoreThenQueue(()=>rc.raidOpen(logPath));
+  return;
+ }
+ if (/\.txt$/i.test(nightPath.trim()) && !logPath.trim()) {
+  uploadResult('That is a combat log. Put it in the Combat log box and leave the night file empty to score it first.');
+  return;
+ }
+ if (!/(?:^|[\\/])(?:night|raid)-[^\\/]+\.json$/.test(nightPath)) {
+  $('raid-upload-status').textContent='Only raid night files (night-*.json or raid-*.json) can be uploaded. Dungeon night files are skipped.';
+  return;
+ }
+ uploadAction(()=>rc.queueRaidUpload({nightPath,logPath:$('raw-upload-path').value}));
+});
+// Scores a log through the Raids view (open: Raids → Open path, or the removed
+// upload-only job's log): scoring saves the night file and queues its raid
+// nights itself, so nothing else is queued here.
+function scoreThenQueue(open) {
   uploadResult('Scoring this combat log first…');
   uploadAction(async()=>{
-   const shown=await requestRaid(()=>rc.raidOpen(logPath));
+   const shown=await requestRaid(open);
    // raidOpen renders a read or parse failure as a page without a night;
    // data-raid-failed="config" marks raid rules that did not load instead.
    const failed=shown && document.querySelector('#raids-view [data-raid-failed]');
@@ -168,17 +193,9 @@ $('raid-upload-queue').addEventListener('click',()=>{
    else uploadResult(shown ? 'This combat log was scored on the Raids tab. The Raids page shows each night it found and whether it was saved and queued for upload.' : "The scoring result wasn't shown here; check the Raids tab and the upload status before trying again. A message at the top of the page gives the reason when there is one; after switching account or folder, wait for the report to load first.");
    return rc.guildUploadStatus();
   });
-  return;
- }
- if (/\.txt$/i.test(nightPath.trim()) && !logPath.trim()) {
-  uploadResult('That is a combat log. Put it in the Combat log box and leave the night file empty to score it first.');
-  return;
- }
- if (!/(?:^|[\\/])(?:night|raid)-[^\\/]+\.json$/.test(nightPath)) {
-  $('raid-upload-status').textContent='Only raid night files (night-*.json or raid-*.json) can be uploaded. Dungeon night files are skipped.';
-  return;
- }
- uploadAction(()=>rc.queueRaidUpload({nightPath,logPath:$('raw-upload-path').value}));
+}
+document.addEventListener('click',event=>{
+ if (event.target.closest('#raid-score-removed, #raid-upload-score-removed')) { uploadResult(''); scoreThenQueue(rc.scoreRemovedLog); }
 });
 $('raid-upload-log').addEventListener('click',()=>{
  const logPath=$('raw-upload-path').value;

@@ -134,12 +134,14 @@ func (m *Manager) dropUploadOnlyLocked() (bool, error) {
 	s := m.state
 	jobs := make([]queued, 0, len(s.Jobs))
 	dropped := false
+	var removed removedLog
 	for _, j := range s.Jobs {
 		if !uploadOnly(j) {
 			jobs = append(jobs, j)
 			continue
 		}
 		dropped = true
+		removed.keep(UploadOnlySiteOffRemoved, j)
 		if j.Started {
 			retireJob(&s, j)
 		}
@@ -149,7 +151,50 @@ func (m *Manager) dropUploadOnlyLocked() (bool, error) {
 	}
 	s.Jobs = jobs
 	s.PackNotice = UploadOnlySiteOffRemoved
-	return true, m.saveLocked(s)
+	if err := m.saveLocked(s); err != nil {
+		return true, err
+	}
+	m.removed = removed
+	return true, nil
+}
+
+// removedLog is the combat log of a removed upload-only job and the notice
+// that reported the removal. It is kept in memory only, beside the saved
+// notice: after a restart the notice stays and the path is gone, so the
+// officer uses the Combat log box instead.
+type removedLog struct{ notice, path string }
+
+// keep records the first removed job's log (one button scores one log).
+func (r *removedLog) keep(notice string, job queued) {
+	if r.path != "" && r.notice == notice {
+		return
+	}
+	path := job.Input.Path
+	if path == "" && job.RawInput != nil {
+		path = job.RawInput.Path
+	}
+	*r = removedLog{notice: notice, path: path}
+}
+
+// removedLocked is the removed job's log while its removal notice is shown.
+func (m *Manager) removedLocked() string {
+	if m.removed.path == "" || m.state.PackNotice != m.removed.notice {
+		return ""
+	}
+	return m.removed.path
+}
+
+// TakeRemovedLog returns the removed upload-only job's log for "Score on this
+// PC" and forgets it, so the action is offered once. The notice stays.
+func (m *Manager) TakeRemovedLog() string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	path := m.removedLocked()
+	m.removed = removedLog{}
+	if path != "" {
+		m.status.Revision++
+	}
+	return path
 }
 
 // SetServerScoring overrides ServerScoringLive for tests; the app never calls it.

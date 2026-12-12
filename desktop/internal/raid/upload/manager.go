@@ -33,8 +33,14 @@ type Status struct {
 	UploadOnlyNote string
 	Role, Message  string
 	PackMessage    string
-	Pending        int
-	Revision       uint64
+	// RemovedLog is the combat log of the upload-only job whose removal
+	// PackMessage reports (UploadOnlyRemoved or UploadOnlySiteOffRemoved):
+	// the log stays on disk, and Settings and the Raids page offer to score it
+	// on this PC. Session only; empty once TakeRemovedLog used it, once another
+	// notice replaced the removal's, and after a restart.
+	RemovedLog string
+	Pending    int
+	Revision   uint64
 }
 type queued struct {
 	NightsDone       []string          `json:"nightsDone,omitempty"` // current accepted keys for older readers
@@ -84,6 +90,7 @@ type Manager struct {
 	packBuilder     func(context.Context, RawInput, NightFile) ([]PackInput, error)
 	serverScoring   bool       // build switch (ServerScoringLive or a test override)
 	site            siteSwitch // the site's switch as this session's latest /me answered it
+	removed         removedLog // the removed upload-only job's log, this session only
 }
 
 func NewManager(dir string, t Transport) (*Manager, error) {
@@ -129,6 +136,7 @@ func newManager(dir string, t Transport, serverScoring bool) (*Manager, error) {
 		if !serverScoring && uploadOnly(job) {
 			changed = true
 			s.PackNotice = UploadOnlyRemoved
+			m.removed.keep(UploadOnlyRemoved, job)
 			continue
 		}
 		job.Input.Nights = nights
@@ -161,6 +169,7 @@ func (m *Manager) Status() Status {
 	defer m.mu.Unlock()
 	s := m.status
 	s.PackMessage = m.state.PackNotice
+	s.RemovedLog = m.removedLocked()
 	s.Linked = m.transport.Linked()
 	if !s.Linked {
 		if link, ok := m.transport.(interface{ LinkNotice() string }); ok {
