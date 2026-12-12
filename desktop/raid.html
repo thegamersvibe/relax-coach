@@ -62,7 +62,7 @@
 {{range .Parts}}<tr><td>{{template "raid-name" .Name}}</td><td>{{.Weight}}</td><td>{{.Score}}<br>{{.Coverage}}% measured{{if .Provisional}} · provisional{{end}}</td><td>{{.Against}}</td>
 <td><details><summary>Show evidence</summary><p>{{.Evidence.Text}}</p>
 <ul>{{range .Measures}}<li>{{template "raid-name" .Name}}: {{.Score}}</li>{{end}}</ul>
-{{range .Preparation}}<p>{{.}}</p>{{end}}
+{{range .Preparation}}<p>{{.}}</p>{{end}}{{range .OfficerAvoidable}}<p>{{.}}</p>{{end}}
 <dl>{{range $key,$value:=.Evidence.Counts}}<dt>{{$key}}</dt><dd>{{$value}}</dd>{{end}}</dl>
 <ul>{{range .Evidence.AtMs}}<li>Log wall time (ms): {{.}}</li>{{end}}</ul>
 <p class="subtle">prep_stamped_s is the earliest stored receipt (server seconds), not necessarily first receipt; prep_sender_clock_s is the sender's clock. fight_end_utc_s is log wall time minus its zone offset. PC clock error cannot be corrected.</p>
