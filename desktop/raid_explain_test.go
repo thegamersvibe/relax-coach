@@ -15,7 +15,9 @@ func TestRaidPageExplainSections(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Summary == nil || p.Summary.Usage != nil {
+	// One kill, no wipe and no labelled hit: nothing to summarise, so no
+	// empty summary card.
+	if p.Summary != nil {
 		t.Fatalf("raid summary %+v", p.Summary)
 	}
 	all := append(append(append([]pipeline.PlayerView{}, p.Ranked...), p.Provisional...), p.Unscored...)
@@ -38,7 +40,18 @@ func TestRaidPageExplainSections(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`id="raid-summary"`, "Raid summary", "Why this score", "Output "} {
+	withSummary := p
+	withSummary.Summary = &pipeline.RaidSummaryView{WipeCauses: []string{"Wipe 1 · Training Colossus · 1:00: first death P1 at 0:30"}}
+	summary, err := renderRaidBody(withSummary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`id="raid-summary"`, "Raid summary", "First deaths: wipe timeline", "first death P1 at 0:30"} {
+		if !strings.Contains(summary, want) {
+			t.Fatalf("summary card missing %q", want)
+		}
+	}
+	for _, want := range []string{"Why this score", "Output "} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("page missing %q", want)
 		}

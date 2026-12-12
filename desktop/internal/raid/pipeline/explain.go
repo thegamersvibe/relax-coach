@@ -34,11 +34,8 @@ type ExplainInput struct {
 	Deaths      []DeathView          // this player's death rows
 	Avoidable   map[string]AvoidHits // this player's avoidable hits by ability
 	DamageTaken int64                // this player's effective damage taken, same fights
-	// SurvivalReady counts deaths with a survival tool ready, by tool, from
-	// L2's event-level death data (E1d). nil until that data exists: no
-	// survival line and no survival advice without it.
-	SurvivalReady map[string]int64
-	Config        cfg.Config
+	AvoidRoles  map[string][]string  // labelled spell -> roles its mechanic applies to (AvoidTally.Roles)
+	Config      cfg.Config
 }
 
 // RaidSummaryView is the night's raid-wide summary.
@@ -108,6 +105,9 @@ type AvoidTally struct {
 	Raid     map[string]AvoidHits
 	Taken    map[string]int64
 	Labelled bool
+	// Roles maps a labelled spell to the roles its mechanic applies to (nil:
+	// every role).
+	Roles map[string][]string
 }
 
 // Add tallies one fight; non-boss pulls are skipped.
@@ -122,6 +122,12 @@ func (t *AvoidTally) Add(f model.Fight, c cfg.Config) {
 		for _, m := range rule.Mechanics {
 			if m.Avoidable && !eventLevelOnly[m.Spell.ID] {
 				spells[m.Spell.ID] = m.Roles
+				if len(m.Roles) > 0 {
+					if t.Roles == nil {
+						t.Roles = map[string][]string{}
+					}
+					t.Roles[m.Spell.Name] = m.Roles
+				}
 			}
 		}
 	}
@@ -317,6 +323,20 @@ func peerRange(lo, hi int64, noun string) string {
 // role's counted fights: per fight, each measured measure loses its weight
 // times its missing tenths, over the fight's measured weight (the score's
 // makePart rule). nil when the part lost nothing.
+// ownAvoidable drops hits on abilities whose mechanic does not apply to the
+// player's night role: a tank never sees a tank-exempt ability, even for hits
+// taken in a pull where he was classified otherwise.
+func ownAvoidable(in ExplainInput) map[string]AvoidHits {
+	out := map[string]AvoidHits{}
+	for n, h := range in.Avoidable {
+		if roles := in.AvoidRoles[n]; len(roles) > 0 && !slices.Contains(roles, in.Summary.Role) {
+			continue
+		}
+		out[n] = h
+	}
+	return out
+}
+
 func causeShare(in ExplainInput, part, measure string) *big.Rat {
 	weights := in.Config.Scoring.MeasureWeights[part]
 	num, den := new(big.Rat), new(big.Rat)
@@ -406,6 +426,9 @@ func avoidOrder(a map[string]AvoidHits) []string {
 // as for preparation).
 type fixOption struct {
 	measure, text string
+	// charged: a counted, player-caused event (a charged carrier splash) is
+	// advised whenever it lost points, even under the one-point floor.
+	charged bool
 }
 
 type explained struct {
@@ -480,7 +503,7 @@ func ExplainPlayer(in ExplainInput) (why []string, next []string) {
 					c.text = f.text + " (−" + c.loss.FloatString(1) + " of the −" + l + " points on " + partTitle(r.name) + ")"
 				}
 			}
-			if c.loss.Cmp(minAdviceLoss) >= 0 {
+			if c.loss.Cmp(minAdviceLoss) >= 0 || f.charged && c.loss.FloatString(1) != "0.0" {
 				cands = append(cands, c)
 			}
 		}
@@ -685,7 +708,7 @@ func drive(in ExplainInput, name string, e partEvidence) (string, []fixOption) {
 		}
 		var fix []fixOption
 		if len(fixes) > 0 {
-			fix = []fixOption{{"", "Prepare: " + strings.Join(fixes, "; ")}}
+			fix = []fixOption{{"", "Prepare: " + strings.Join(fixes, "; "), false}}
 		}
 		return strings.Join(parts, "; "), fix
 	}
@@ -710,10 +733,11 @@ func mechanicsDriver(in ExplainInput, e partEvidence) (string, []fixOption) {
 		}
 	}
 	if e.measured["avoidable"] {
-		names := avoidOrder(in.Avoidable)
+		mine := ownAvoidable(in)
+		names := avoidOrder(mine)
 		var hits []string
 		for _, n := range names {
-			hits = append(hits, plural(in.Avoidable[n].Hits, "hit", "hits")+" of "+n)
+			hits = append(hits, plural(mine[n].Hits, "hit", "hits")+" of "+n)
 		}
 		if len(hits) > 0 {
 			d := "avoidable: " + strings.Join(hits, ", ")
@@ -722,16 +746,21 @@ func mechanicsDriver(in ExplainInput, e partEvidence) (string, []fixOption) {
 			}
 			parts = append(parts, d)
 		}
-		if n := c["carrier_splash_hits"]; n > 0 {
-			parts = append(parts, plural(n, "carrier splash hit", "carrier splash hits"))
+		splash := c["carrier_splash_hits"]
+		if splash > 0 {
+			parts = append(parts, plural(splash, "carrier splash hit", "carrier splash hits"))
 		}
-		if len(names) > 0 {
-			top := in.Avoidable[names[0]]
+		// One avoidable fix: the charged carrier splash or the top labelled
+		// ability, whichever has more hits (both draw on the same measure).
+		if splash > 0 && (len(names) == 0 || splash >= mine[names[0]].Hits) {
+			options = append(options, fixOption{"avoidable", "Keep carrier splash off the raid: " + plural(splash, "carrier splash hit", "carrier splash hits"), true})
+		} else if len(names) > 0 {
+			top := mine[names[0]]
 			fix := "Move out of " + names[0] + ": " + plural(top.Hits, "hit", "hits")
 			if in.DamageTaken > 0 {
 				fix += ", " + pct(top.Damage, in.DamageTaken) + " of your damage taken"
 			}
-			options = append(options, fixOption{"avoidable", fix})
+			options = append(options, fixOption{"avoidable", fix, false})
 		}
 	}
 	// A bare count of boss melee swings taken has no consequence of its own
@@ -739,33 +768,7 @@ func mechanicsDriver(in ExplainInput, e partEvidence) (string, []fixOption) {
 	if e.measured["boss_swings"] && c["aggro_episodes"] > 0 {
 		label := plural(c["aggro_episodes"], "aggro episode", "aggro episodes")
 		parts = append(parts, label)
-		options = append(options, fixOption{"boss_swings", "Stay off the boss's threat: " + label})
-	}
-	// Survival tools (defensive or potion ready at death) are L2's
-	// event-level data; without it there is no line number and no advice.
-	if in.SurvivalReady != nil {
-		tools := make([]string, 0, len(in.SurvivalReady))
-		for k, v := range in.SurvivalReady {
-			if v > 0 {
-				tools = append(tools, k)
-			}
-		}
-		sort.Slice(tools, func(i, j int) bool {
-			a, b := in.SurvivalReady[tools[i]], in.SurvivalReady[tools[j]]
-			if a != b {
-				return a > b
-			}
-			return tools[i] < tools[j]
-		})
-		if len(tools) > 0 {
-			var ready []string
-			for _, k := range tools {
-				ready = append(ready, "died "+times(in.SurvivalReady[k])+" with "+k+" ready")
-			}
-			// A fact, not a fix: ready at death does not show the death was
-			// the player's biggest preventable cause (factcheck item 6).
-			parts = append(parts, "survival tools: "+strings.Join(ready, ", "))
-		}
+		options = append(options, fixOption{"boss_swings", "Stay off the boss's threat: " + label, false})
 	}
 	return strings.Join(parts, "; "), options
 }

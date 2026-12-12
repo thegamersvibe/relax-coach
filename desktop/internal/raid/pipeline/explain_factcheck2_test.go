@@ -86,12 +86,12 @@ func TestFactcheckSharesToOneDecimal(t *testing.T) {
 	}
 }
 
-// Rule 10 and 11: a survival tool "ready at death" is not a next-raid fix.
+// Rule 10 and 11: a survival tool "ready at death" is not a next-raid fix
+// (and E1d, its data, is cut from 1.9.8: TestExplainHasNoE1dInput).
 func TestFactcheckNoSurvivalToolFix(t *testing.T) {
 	in := dpsInput(t)
-	in.SurvivalReady = map[string]int64{"Divine Shield": 2}
-	_, next := ExplainPlayer(in)
-	for _, l := range next {
+	why, next := ExplainPlayer(in)
+	for _, l := range append(why, next...) {
 		if strings.HasPrefix(l, "Use ") || strings.Contains(l, "ready") {
 			t.Fatalf("survival-tool fix %q", l)
 		}

@@ -216,27 +216,6 @@ func TestAvoidTallyLabelsBoilingWaterNotRottingSpit(t *testing.T) {
 	}
 }
 
-// Survival-tool advice only from L2's event-level "ready at death" data
-// (E1d); without it nothing is shown and nothing is advised.
-func TestExplainSurvivalToolOnlyFromReadyAtDeath(t *testing.T) {
-	in := dpsInput(t)
-	in.SurvivalReady = map[string]int64{"Divine Shield": 2}
-	why, next := ExplainPlayer(in)
-	if l := lineOf(why, "Mechanics"); !strings.HasSuffix(l, "; survival tools: died 2× with Divine Shield ready") {
-		t.Fatalf("mechanics line %q", l)
-	}
-	if next != nil { // ready at death is a fact, not a fix (factcheck item 6)
-		t.Fatalf("next %q", next)
-	}
-	in.SurvivalReady = nil
-	_, next = ExplainPlayer(in)
-	for _, l := range next {
-		if strings.HasPrefix(l, "Use ") {
-			t.Fatalf("survival advice without ready-at-death data: %q", l)
-		}
-	}
-}
-
 // log-a: the mean of many per-fight medians with large denominators must not
 // overflow (it printed "role median 0%"); a loss that rounds to 0.0 is not
 // printed, and a part losing under one point is not advised on.
