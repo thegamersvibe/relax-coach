@@ -105,13 +105,14 @@ func (n *nightTotals) include(f model.Fight, fs model.FightScore, coverage *big.
 		}
 	}
 	w := fightWeight(f, fs, farm, c)
-	all.add(w, coverage, fs)
-	// A pull under min_coverage_pull_ms weighs nothing in the coverage: a
-	// seconds-long reset wipe cannot unrank a player.
+	// A boss pull shorter than min_coverage_pull_ms carries no coverage
+	// weight: a very short pull cannot unrank a player. Its score weight
+	// stays.
 	cw := w
-	if f.DurationMs.Present && f.DurationMs.V < c.Scoring.Confidence.MinCoveragePullMs {
+	if d := duration(f); f.Boss && d.Present && d.V < c.Scoring.Night.MinCoveragePullMs {
 		cw = integer(0)
 	}
+	all.add(w, coverage, fs)
 	// A fight that measured parts but not its role's core part drops out of
 	// the score: no weight or points there. It cannot unrank the night by
 	// itself, nor carry the night's score. Its weight stays in the coverage at

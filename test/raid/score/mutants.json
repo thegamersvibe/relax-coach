@@ -2176,13 +2176,6 @@
     "rule": "E3 night table follows the cap"
   },
   {
-    "file": "desktop/internal/raid/score/night.go",
-    "old": "\t\tcw = integer(0)\n",
-    "new": "\t\t_ = cw\n",
-    "killed_by": "TestPullUnderMinCoverageLengthHasNoCoverageWeight",
-    "rule": "a pull under min_coverage_pull_ms has no coverage weight"
-  },
-  {
     "file": "desktop/internal/raid/score/measure_output.go",
     "old": "p.role == v.role && p.aliveMs > 0 && p.observed",
     "new": "p.role == v.role && p.observed",
@@ -2195,5 +2188,33 @@
     "new": "!f.Partial && d.Present && d.V >= 0 && v.observed",
     "killed_by": "TestZeroLengthPullIsNotScored",
     "rule": "E2 review: a zero-length pull is never scored"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\t\tcw = integer(0)\n",
+    "new": "",
+    "killed_by": "TestE3ShortPullCarriesNoCoverageWeight",
+    "rule": "E3 a pull under min_coverage_pull_ms carries no coverage weight"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "d.V < c.Scoring.Night.MinCoveragePullMs {",
+    "new": "d.V <= c.Scoring.Night.MinCoveragePullMs {",
+    "killed_by": "TestE3ShortPullCarriesNoCoverageWeight",
+    "rule": "E3 a pull of exactly min_coverage_pull_ms counts"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\t\tcov.add(cw, coverage, fs)\n",
+    "new": "\t\tcov.add(w, coverage, fs)\n",
+    "killed_by": "TestE3ShortPullCarriesNoCoverageWeight",
+    "rule": "E3 coverage reads the coverage weight"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\t\tg.add(w, coverage, fs)\n",
+    "new": "\t\tg.add(cw, coverage, fs)\n",
+    "killed_by": "TestE3ShortPullKeepsScoreWeight",
+    "rule": "E3 a short pull keeps its score weight"
   }
 ]
