@@ -28,6 +28,8 @@ func TestAvoidableHits(t *testing.T) {
 	reaction.ReactionMs = func(v int64) *int64 { return &v }(2000)
 	exempt := plain
 	exempt.ExemptAura, exempt.ExemptAfterMs = 701, func(v int64) *int64 { return &v }(1500)
+	halfExempt := plain
+	halfExempt.ExemptAura = 900 // no exempt_after_ms: the aura id is not read at all
 	notAvoidable := plain
 	notAvoidable.Avoidable = false
 	melee := hitEvent(1000, 900, "a")
@@ -45,6 +47,7 @@ func TestAvoidableHits(t *testing.T) {
 		{"reaction", reaction, []model.Event{hitEvent(1000, 900, "a"), hitEvent(2000, 900, "a"), hitEvent(2500, 900, "b"), hitEvent(4000, 900, "a"), hitEvent(6001, 900, "a"), hitEvent(6500, 900, "b")}, []int{1, 3}},
 		{"reaction_counts_uncounted_previous", reaction, []model.Event{hitEvent(1000, 900, "a"), hitEvent(3000, 900, "a"), hitEvent(5001, 900, "a")}, []int{1}},
 		{"exempt", exempt, []model.Event{auraEvent(1000, 701, "a", model.AuraApplied), hitEvent(2000, 900, "a"), hitEvent(2000, 900, "b"), auraEvent(3000, 701, "a", model.AuraRemoved), hitEvent(4500, 900, "a"), hitEvent(4501, 900, "a")}, []int{2, 5}},
+		{"exempt_needs_both_fields", halfExempt, []model.Event{hitEvent(1000, 900, "a"), auraEvent(1500, 900, "a", model.AuraApplied), hitEvent(2000, 900, "a")}, []int{0, 2}},
 		{"exempt_other_aura", exempt, []model.Event{auraEvent(1000, 702, "a", model.AuraApplied), hitEvent(2000, 900, "a")}, []int{1}},
 	} {
 		got := []int(nil)

@@ -1691,7 +1691,7 @@
   {
     "file": "desktop/internal/raid/cfg/carrier.go",
     "old": "if o := owners[src]; o != \"\" {",
-    "new": "if false {",
+    "new": "if o := owners[src]; false && o != \"\" {",
     "killed_by": "TestCarrierHits",
     "rule": "E1b pet owner"
   },
@@ -1719,14 +1719,14 @@
   {
     "file": "desktop/internal/raid/cfg/avoidable_hits.go",
     "old": "(!seen || e.TimeMs-last > *m.ReactionMs)",
-    "new": "(!seen)",
+    "new": "(!seen || last < -1)",
     "killed_by": "TestAvoidableHits",
     "rule": "reaction window bound"
   },
   {
     "file": "desktop/internal/raid/cfg/avoidable_hits.go",
     "old": "(!seen || e.TimeMs-last > *m.ReactionMs)",
-    "new": "(e.TimeMs-last > *m.ReactionMs)",
+    "new": "(e.TimeMs-last > *m.ReactionMs || !seen && false)",
     "killed_by": "TestAvoidableHits",
     "rule": "first hit of a stay free"
   },
