@@ -14,6 +14,9 @@ type DeathView struct {
 	Time, Fight, Player, KilledBy, Cause, Filter, Confidence, Suggestion, OwnerKind string
 	Owners                                                                          []string
 	Evidence                                                                        []int64
+	// The killing hit and the player's max health from the log's advanced
+	// block; not serialized. Zero when the log does not carry them.
+	killAmount, killMaxHP int64
 }
 
 // WipeView is one wipe of the page.

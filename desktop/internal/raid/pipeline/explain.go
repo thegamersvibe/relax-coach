@@ -322,6 +322,10 @@ func avoidOrder(a map[string]AvoidHits) []string {
 	return names
 }
 
+// NothingToExplain is the one line shown for a scored player when no log
+// fact explains a lost point.
+const NothingToExplain = "Nothing to explain: no part lost a point on a fact in the log"
+
 type explained struct {
 	name   string
 	loss   *big.Rat
