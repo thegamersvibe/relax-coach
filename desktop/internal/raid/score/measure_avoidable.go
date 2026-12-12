@@ -50,7 +50,7 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 		// reaction_ms and the exempt aura); one hit counts once.
 		admitted := map[int]bool{}
 		for _, m := range spells {
-			for i := range cfg.AvoidableHits(f.Events, m) {
+			for i := range cfg.AvoidableHits(f.Events, m, f.Combatants) {
 				admitted[i] = true
 			}
 		}
@@ -82,7 +82,7 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 		}
 		var hits int64
 		for _, m := range carriers {
-			for _, h := range cfg.CarrierHits(f.Events, m, players, f.Owners) {
+			for _, h := range cfg.CarrierHits(f.Events, m, players, f.Owners, f.Combatants) {
 				if h.Charged && h.Carrier == v.actor.ID && !afterCall(f.Events[h.Index]) {
 					hits++
 					counts["carrier_aura_"+strconv.FormatInt(m.CarrierAura, 10)+"_hits"]++

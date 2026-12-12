@@ -10,8 +10,10 @@ import (
 // one avoidable per-spell mechanic: landed, sourced (never environmental),
 // non-melee damage of its spell id that passes ReactionMs (and
 // MinReactionMs), the exempt aura and the movement locks. Death (ownership)
-// and score (avoidable damage) both read it.
-func AvoidableHits(events []model.Event, m Mechanic) map[int]bool {
+// and score (avoidable damage) both read it. An aura (exempt or lock) is held
+// from an APPLY or a REFRESH, or from the fight's pull-start snapshot
+// (snapshot: the fight's COMBATANT_INFO), until its REMOVE.
+func AvoidableHits(events []model.Event, m Mechanic, snapshot []model.Combatant) map[int]bool {
 	out := map[int]bool{}
 	if !m.Avoidable || m.Spell.ID <= 0 {
 		return out
@@ -20,7 +22,14 @@ func AvoidableHits(events []model.Event, m Mechanic) map[int]bool {
 	previous := map[string]int64{} // player -> last hit of the spell in this stay
 	held := map[string]bool{}
 	removed := map[string]int64{}
-	locks := newLocks(m)
+	if exempt {
+		for _, c := range snapshot {
+			if snapshotHolds(c, m.ExemptAura) {
+				held[c.PlayerID] = true // held at the pull
+			}
+		}
+	}
+	locks := newLocks(m, snapshot)
 	for i, e := range events {
 		if locks.observe(e) {
 			delete(previous, e.Dst.ID) // a lock ends the stay either way
@@ -32,7 +41,7 @@ func AvoidableHits(events []model.Event, m Mechanic) map[int]bool {
 		}
 		if exempt && e.SpellID == m.ExemptAura {
 			switch e.Kind {
-			case model.AuraApplied:
+			case model.AuraApplied, model.AuraRefresh:
 				held[e.Dst.ID] = true
 			case model.AuraRemoved:
 				held[e.Dst.ID] = false
@@ -76,15 +85,33 @@ type lockState struct {
 	removed map[string]int64
 }
 
-func newLocks(m Mechanic) *lockState {
+func newLocks(m Mechanic, snapshot []model.Combatant) *lockState {
 	l := &lockState{held: map[string]int{}, removed: map[string]int64{}}
 	if len(m.LockAuras) != 0 && m.LockAfterMs != nil {
 		l.auras, l.afterMs = m.LockAuras, *m.LockAfterMs
+		for _, c := range snapshot {
+			for _, id := range l.auras {
+				if snapshotHolds(c, id) {
+					l.held[c.PlayerID] = 1 // locked at the pull
+				}
+			}
+		}
 	}
 	return l
 }
 
-// observe records a lock aura's application or removal; true when e is one.
+// snapshotHolds: the pull-start snapshot lists the aura on the player.
+func snapshotHolds(c model.Combatant, aura int64) bool {
+	for _, a := range c.Auras {
+		if a.SpellID == aura {
+			return true
+		}
+	}
+	return false
+}
+
+// observe records a lock aura's application, refresh or removal; true when e
+// is one. A REFRESH proves the lock is held even when its APPLY was not seen.
 func (l *lockState) observe(e model.Event) bool {
 	if len(l.auras) == 0 || e.SpellID == 0 || !slices.Contains(l.auras, e.SpellID) {
 		return false
@@ -92,6 +119,8 @@ func (l *lockState) observe(e model.Event) bool {
 	switch e.Kind {
 	case model.AuraApplied:
 		l.held[e.Dst.ID]++
+	case model.AuraRefresh:
+		l.held[e.Dst.ID] = max(l.held[e.Dst.ID], 1)
 	case model.AuraRemoved:
 		if l.held[e.Dst.ID] > 0 {
 			l.held[e.Dst.ID]--

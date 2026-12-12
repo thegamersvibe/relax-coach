@@ -67,7 +67,7 @@ func admitted(c *context, m cfg.Mechanic, killing bool) bool {
 	if m.ReactionMs == nil && m.ExemptAura == 0 && len(m.LockAuras) == 0 {
 		return true
 	}
-	hits := cfg.AvoidableHits(c.view.events[:c.end+1], m)
+	hits := cfg.AvoidableHits(c.view.events[:c.end+1], m, c.view.f.Combatants)
 	var spell, total int64
 	last := -1
 	for i := c.start; i <= c.end; i++ {

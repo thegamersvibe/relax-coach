@@ -4,6 +4,8 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
+
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model/modeltest"
 )
@@ -92,4 +94,36 @@ func TestAmbiguousAggroHasNoSuggestionAndBossSwingEvidence(t *testing.T) {
 	f = meleeDeath()
 	f.Events[5] = hit(9900, boss, victim, 81, 100)
 	wantDeath(t, forChronologicalVictim(t, f, config()), model.CauseUnresolved, "low", model.OwnerUndecided, "")
+}
+
+// Right after one of the encounter's threat-reset spells (threat_reset_ms,
+// inclusive, before the boss's turn) the boss dropped its threat: the turn is
+// not the tank's lost boss. The boss turns at 9000; the rule is 3000 ms.
+func TestLostBossThreatReset(t *testing.T) {
+	const reset int64 = 555
+	withRule := config()
+	withRule.Encounters.Encounters = []cfg.EncounterRule{{ID: 71, ThreatResetSpellIDs: []int64{reset}, ThreatResetMs: ptr(3000)}}
+	for _, tc := range []struct {
+		name  string
+		at    int64
+		c     cfg.Config
+		cause string
+	}{
+		{"just before the turn", 8500, withRule, model.CauseUnresolved},
+		{"exactly threat_reset_ms before", 6000, withRule, model.CauseUnresolved},
+		{"1 ms too early", 5999, withRule, model.CauseLostBoss},
+		{"after the turn", 9500, withRule, model.CauseLostBoss},
+		{"no rule for the encounter", 8500, config(), model.CauseLostBoss},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := meleeDeath()
+			f.Events = append(f.Events, swing(8000, boss, tank, 1), hit(tc.at, boss, tank, reset, 1))
+			d := forChronologicalVictim(t, f, tc.c)
+			if tc.cause == model.CauseUnresolved {
+				wantDeath(t, d, tc.cause, "low", model.OwnerUndecided, "")
+			} else {
+				wantDeath(t, d, tc.cause, "high", model.OwnerPlayer, "", tank.Name)
+			}
+		})
+	}
 }

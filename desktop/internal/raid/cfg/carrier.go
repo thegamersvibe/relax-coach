@@ -35,13 +35,16 @@ type application struct {
 // unowned pet or unit) is charged to nobody: there is no fallback to another
 // holder. A holder still counts for LingerMs after the aura's removal, but
 // not after his death. Nothing is charged while the carrier or the victim is
-// movement-locked (LockAuras).
-func CarrierHits(events []model.Event, m Mechanic, players map[string]bool, owners map[string]string) []CarrierHit {
+// movement-locked (LockAuras, held from an APPLY, a REFRESH or the pull-start
+// snapshot), nor for a hit on a victim who is already dead (until he is
+// resurrected): such a hit names no carrier and uses none of the cap.
+func CarrierHits(events []model.Event, m Mechanic, players map[string]bool, owners map[string]string, snapshot []model.Combatant) []CarrierHit {
 	if m.Charge != ChargeCarrier || m.CarrierAura <= 0 || len(m.CarrierSpellIDs) == 0 || m.GraceMs == nil || m.LingerMs == nil {
 		return nil
 	}
 	held := map[string]*application{}
-	locks := newLocks(m)
+	locks := newLocks(m, snapshot)
+	dead := map[string]bool{}
 	var out []CarrierHit
 	for i, e := range events {
 		if locks.observe(e) {
@@ -49,7 +52,11 @@ func CarrierHits(events []model.Event, m Mechanic, players map[string]bool, owne
 		}
 		if e.IsDeath() {
 			delete(held, e.Dst.ID) // a dead carrier pulses no more
+			dead[e.Dst.ID] = true
 			continue
+		}
+		if e.Kind == model.Resurrect {
+			dead[e.Dst.ID] = false
 		}
 		if e.SpellID == m.CarrierAura && players[e.Dst.ID] {
 			switch e.Kind {
@@ -81,6 +88,9 @@ func CarrierHits(events []model.Event, m Mechanic, players map[string]bool, owne
 			h.Own = true
 			out = append(out, h)
 			continue
+		}
+		if dead[e.Dst.ID] {
+			h.Carrier = "" // a pulse on a corpse is nobody's charge
 		}
 		if h.Carrier != "" && !locks.locked(h.Carrier, e.TimeMs) && !locks.locked(e.Dst.ID, e.TimeMs) {
 			a := held[h.Carrier]
