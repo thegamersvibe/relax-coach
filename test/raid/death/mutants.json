@@ -741,7 +741,7 @@
   {
     "file": "desktop/internal/raid/death/rule_avoidable.go",
     "old": "c.view.f.Roles[c.victim.ID])) && admitted(c, m, n == 0) {",
-    "new": "c.view.f.Roles[c.victim.ID])) {",
+    "new": "c.view.f.Roles[c.victim.ID])) && (n >= 0 || admitted(c, m, n == 0)) {",
     "killed_by": "TestAvoidableDeathNeedsAdmittedHit",
     "rule": "E7 death needs admitted hit"
   },
@@ -762,7 +762,7 @@
   {
     "file": "desktop/internal/raid/death/rule_avoidable.go",
     "old": "return last >= 0 && hits[last]",
-    "new": "return spell > 0",
+    "new": "return last >= 0 && spell > 0",
     "killed_by": "TestAvoidableDeathNeedsAdmittedHit",
     "rule": "false blame: the killing blow itself must be admitted"
   },
@@ -776,7 +776,7 @@
   {
     "file": "desktop/internal/raid/death/rule_avoidable.go",
     "old": "admitted(c, m, n == 0)",
-    "new": "admitted(c, m, false)",
+    "new": "admitted(c, m, n < 0)",
     "killed_by": "TestAvoidableDeathNeedsAdmittedHit",
     "rule": "killing blow judged as the killing blow"
   }

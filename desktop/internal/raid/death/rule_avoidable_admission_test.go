@@ -87,6 +87,14 @@ func TestAvoidableDeathNeedsAdmittedHit(t *testing.T) {
 			t.Errorf("exempt damage made the majority: %+v", d)
 		}
 	})
+	t.Run("majority_ignores_damage_before_window", func(t *testing.T) {
+		c := config()
+		mechanic(&c, 81)
+		c.Encounters.Encounters[0].Mechanics[0].ExemptAura, c.Encounters.Encounters[0].Mechanics[0].ExemptAfterMs = 701, ms(1500)
+		// In the window 81 has 300 of 500; the big hit at 1 s is outside it.
+		f := fight(hit(1000, boss, victim, 99, 5000), sample(28000, 800, 1000), sample(29000, 500, 1000), hit(29500, boss, victim, 81, 300), hit(29900, boss, victim, 99, 200), died(30000, victim))
+		wantDeath(t, forChronologicalVictim(t, f, c), model.CauseAvoidable, "high", model.OwnerPlayer, "", victim.Name)
+	})
 	t.Run("majority_admitted", func(t *testing.T) {
 		c := config()
 		mechanic(&c, 81)
