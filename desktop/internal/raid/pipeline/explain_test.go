@@ -291,3 +291,16 @@ func TestExplainActivityMedianManyFightsAndTinyLoss(t *testing.T) {
 	}
 }
 
+// A fix is a concrete change: a player at or above the role median on a part
+// gets no "raise it" line for that part, even when it loses points.
+func TestExplainNoAdviceAtOrAboveTheMedian(t *testing.T) {
+	in := dpsInput(t)
+	in.Night.Fights[0].Parts[0].Evidence.Counts["alive_ms"] = 60000
+	in.Night.Fights[0].Parts[0].Evidence.Counts["boss_damage"] = 7200 // 1.2× the median
+	in.Night.Fights[0].Parts[1].Evidence.Counts["active_ms"] = 31000  // above the 50% median
+	in.Summary.Parts["output"] = rat(800)
+	_, next := ExplainPlayer(in)
+	if !reflect.DeepEqual(next, []string{"Avoid dying: died 1× (charged deaths); killed by Shadow Bolt (1)"}) {
+		t.Fatalf("next %q", next)
+	}
+}
