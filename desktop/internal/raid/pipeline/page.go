@@ -290,6 +290,13 @@ func (b *Builder) Page(run fights.Run, parsed logfmt.ParseReport, officerPath st
 	p.Unmatched = prep.Unmatched
 	p.Warnings = prep.Diagnostics.Warnings
 	explain := run.Kind == model.RunRaid
+	// Counted pulls only: a boss wipe left out of the scores (not engaged)
+	// adds no hit or death to any summary or player line.
+	var dropped []model.DroppedPull
+	if b.night != nil {
+		dropped = b.night.Dropped()
+	}
+	countedAvoid := b.avoid.Without(dropped)
 	fightsByID := map[string]model.Fight{}
 	if explain {
 		var encounters []int64
@@ -307,11 +314,11 @@ func (b *Builder) Page(run fights.Run, parsed logfmt.ParseReport, officerPath st
 				nightRoles[ns.PlayerID] = sum.Role
 			}
 		}
-		avoid := RaidAvoidable(b.avoid, nightRoles)
+		avoid := RaidAvoidable(countedAvoid, nightRoles)
 		if admitted, ok := AdmittedRaidAvoidable(prep.Scores, fightsByID, c); ok {
 			avoid = admitted // the avoidable PR's admitted hits, not the flat tally
 		}
-		s := RaidSummary(RaidSummaryInput{Wipes: p.Wipes, Deaths: p.Deaths, Avoid: avoid, Labelled: b.avoid.Labelled, Encounters: encounters, Dropped: b.night.Dropped()})
+		s := RaidSummary(RaidSummaryInput{Wipes: p.Wipes, Deaths: countedDeaths(p.Deaths, dropped), Avoid: avoid, Labelled: countedAvoid.Labelled, Encounters: encounters, Dropped: b.night.Dropped()})
 		if len(s.WipeCauses)+len(s.Avoidable)+len(s.KillsDiffer)+len(s.Usage) > 0 {
 			p.Summary = &s // no lines: no empty summary card
 		}
@@ -345,12 +352,13 @@ func (b *Builder) Page(run fights.Run, parsed logfmt.ParseReport, officerPath st
 		row.Fights, row.Flags = PlayerEvidence(s, run.Fights, c)
 		if explain {
 			var mine []DeathView
-			for _, d := range p.Deaths {
-				if d.Player == a.Name {
+			// His own deaths in counted boss pulls (no trash, no dropped pull).
+			for _, d := range countedDeaths(p.Deaths, dropped) {
+				if d.Player == a.Name && d.Fight != "trash" {
 					mine = append(mine, d)
 				}
 			}
-			row.Why, row.Next = ExplainPlayer(ExplainInput{Night: s, Summary: summary, Fights: fightsByID, Deaths: mine, Avoidable: b.avoid.Player[a.ID], AvoidRoles: b.avoid.Roles, DamageTaken: b.avoid.Taken[a.ID], Config: c})
+			row.Why, row.Next = ExplainPlayer(ExplainInput{Night: s, Summary: summary, Fights: fightsByID, Deaths: mine, Avoidable: countedAvoid.Player[a.ID], AvoidRoles: countedAvoid.Roles, DamageTaken: countedAvoid.Taken[a.ID], Config: c})
 		}
 		if !s.Tenths.Present {
 			p.Unscored = append(p.Unscored, row)

@@ -103,7 +103,7 @@ func TestExplainShowsOnlyPartsThatLostPoints(t *testing.T) {
 	why, next := explainShown(dpsInput(t))
 	want := []string{
 		"Output 0.0 (−38.9): 0.50× the same-role median boss damage, pooled over 1 boss pull (own boss damage ÷ role median rate × pull length; trash excluded; 4 same-role peers); alive 50% of those pulls, time dead counts as zero",
-		"Mechanics 60.0 (−8.9): 1 charged death of 1 death; killing blows over all 1: Shadow Bolt (1)",
+		"Mechanics 60.0 (−8.9): 1 death charged to you (your own deaths in counted boss pulls: 1; killing blows: Shadow Bolt (1))",
 	}
 	if !reflect.DeepEqual(why, want) {
 		t.Fatalf("why:\n%s", strings.Join(why, "\n"))

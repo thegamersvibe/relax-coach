@@ -126,7 +126,7 @@ func TestFactcheckChargedDeathsAndKillersSeparate(t *testing.T) {
 	in := dpsInput(t)
 	in.Deaths = []DeathView{{KilledBy: "Shadow Bolt"}, {KilledBy: "melee"}}
 	why, _ := explainShown(in)
-	if !slices.Contains(why, "Mechanics 60.0 (−8.9): 1 charged death of 2 deaths; killing blows over all 2: Shadow Bolt (1), melee (1)") {
+	if !slices.Contains(why, "Mechanics 60.0 (−8.9): 1 death charged to you (your own deaths in counted boss pulls: 2; killing blows: Shadow Bolt (1), melee (1))") {
 		t.Fatalf("mechanics line missing: %q", why)
 	}
 }
