@@ -37,11 +37,24 @@ func TestHostedAvoidableSharedSiteFixture(t *testing.T) {
 	if len(fixture.Cases) != 33 {
 		t.Fatal("shared case inventory changed")
 	}
+	base, err := cfg.ReadHostedRules(hostedFixture(t, "raid-prep-rules-v1.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// What the site's save refuses in the section is exactly what the app
+	// drops from it, reason and path in order; the rest of the document is
+	// read as if the section were not there.
 	for _, tc := range fixture.Cases {
 		t.Run(tc.Name, func(t *testing.T) {
-			_, got := readHosted(avoidableDocument(t, tc.Section))
-			if !slices.Equal(got, tc.Refusals) {
-				t.Fatalf("got %+v, want %+v", got, tc.Refusals)
+			doc, refused := readHosted(avoidableDocument(t, tc.Section))
+			if refused != nil {
+				t.Fatalf("whole document refused over the avoidable section: %+v", refused)
+			}
+			if !slices.Equal(doc.AvoidableDropped, tc.Refusals) {
+				t.Fatalf("dropped %+v, want %+v", doc.AvoidableDropped, tc.Refusals)
+			}
+			if doc.Revision != base.Revision || len(doc.Catalogue) != len(base.Catalogue) || !reflect.DeepEqual(doc.Specs, base.Specs) {
+				t.Fatal("the rest of the document was not kept")
 			}
 		})
 	}
@@ -59,7 +72,9 @@ func TestHostedAvoidableReader(t *testing.T) {
 	}
 }
 
-func TestHostedAvoidableRefusals(t *testing.T) {
+// Each refusal drops only its entry (or, for the section's own shape, the
+// section); the document is kept.
+func TestHostedAvoidableDroppedEntries(t *testing.T) {
 	for _, tc := range []struct{ section, reason, path string }{
 		{`null`, "null_value", "$.avoidable"},
 		{`[]`, "wrong_type", "$.avoidable"},
@@ -82,18 +97,25 @@ func TestHostedAvoidableRefusals(t *testing.T) {
 		{`{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":true,"weight":1.001}],"progressBosses":[]}`, "avoidable_weight", "$.avoidable.abilities[0].weight"},
 	} {
 		t.Run(tc.reason+tc.path+tc.section, func(t *testing.T) {
-			_, got := readHosted(avoidableDocument(t, tc.section))
+			doc, refused := readHosted(avoidableDocument(t, tc.section))
+			if refused != nil {
+				t.Fatalf("whole document refused: %+v", refused)
+			}
 			want := []cfg.HostedRefusal{{Reason: tc.reason, Path: tc.path}}
-			if !reflect.DeepEqual(got, want) {
-				t.Fatalf("got %+v, want %+v", got, want)
+			if !reflect.DeepEqual(doc.AvoidableDropped, want) {
+				t.Fatalf("dropped %+v, want %+v", doc.AvoidableDropped, want)
 			}
 		})
 	}
 }
 
-func TestHostedAvoidableRefusalOrder(t *testing.T) {
+func TestHostedAvoidableDroppedOrder(t *testing.T) {
 	section := `{"enabled":true,"abilities":[{"encounterId":999,"spellId":1,"enabled":true,"weight":2}],"progressBosses":[999,3337,3337]}`
-	_, got := readHosted(avoidableDocument(t, section))
+	doc, refused := readHosted(avoidableDocument(t, section))
+	if refused != nil {
+		t.Fatalf("whole document refused: %+v", refused)
+	}
+	got := doc.AvoidableDropped
 	want := []cfg.HostedRefusal{
 		{Reason: "unknown_encounter", Path: "$.avoidable.abilities[0].encounterId"},
 		{Reason: "avoidable_weight", Path: "$.avoidable.abilities[0].weight"},

@@ -215,3 +215,34 @@ func TestRaidRulesFetchStopsAtTheCallerDeadline(t *testing.T) {
 		t.Fatal("a timeout must not unlink")
 	}
 }
+
+// The site serves the officers' avoidable section only to a reader that says
+// it reads it (1.9.8.1 and later); an older app is served the document without
+// it. The app always says so, on every rules request.
+func TestRaidRulesRequestDeclaresAvoidableReader(t *testing.T) {
+	var got []string
+	c, _ := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		got = append(got, strings.Join(r.Header.Values("X-Raid-Rules-Reader"), "|"))
+		serveBaseline(w, rulesBody, baselineTag(rulesBody))
+	})
+	if err := c.saveToken(testToken); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.FetchRaidRules(context.Background(), ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.FetchRaidRules(context.Background(), baselineTag(rulesBody)); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0] != "avoidable-1" || got[1] != "avoidable-1" {
+		t.Fatalf("reader header %q", got)
+	}
+	// The baseline read is unchanged: it carries no rules reader.
+	got = nil
+	if _, err := c.FetchBaseline(context.Background(), ""); err != nil && !errors.Is(err, ErrBaselineRefused) {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0] != "" {
+		t.Fatalf("baseline request reader header %q", got)
+	}
+}

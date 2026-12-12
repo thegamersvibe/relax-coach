@@ -45,7 +45,9 @@ func TestHostedAvoidableLoadedPolicy(t *testing.T) {
 	}
 }
 
-func TestHostedAvoidableRefusesStaleBundle(t *testing.T) {
+// A pair the loaded bundle does not have drops that entry, never the document:
+// the officers' other rules and the rest of the policy still apply.
+func TestHostedAvoidableStaleBundleDropsEntry(t *testing.T) {
 	files := fstest.MapFS{}
 	entries, err := fs.ReadDir(shippedRules, ".")
 	if err != nil {
@@ -78,10 +80,19 @@ func TestHostedAvoidableRefusesStaleBundle(t *testing.T) {
 	if _, err = cfg.LoadFS(files); err != nil {
 		t.Fatalf("stale bundle itself must remain valid: %v", err)
 	}
-	doc := avoidableDocument(t, `{"enabled":false,"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":false}],"progressBosses":[]}`)
+	doc := avoidableDocument(t, `{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":false},{"encounterId":3337,"spellId":1250494,"enabled":true,"weight":0.5}],"progressBosses":[]}`)
 	c, err := cfg.LoadHostedFS(files, doc)
-	if c != nil || !errors.Is(err, cfg.ErrHostedRulesRefused) {
-		t.Fatalf("stale selectable mechanic accepted: config=%v error=%v", c != nil, err)
+	if err != nil || !c.RulesSource().Hosted {
+		t.Fatalf("document refused over a stale avoidable entry: %v", err)
+	}
+	if got, want := c.HostedAvoidableDropped(), []cfg.HostedRefusal{{Reason: "unknown_avoidable_spell", Path: "$.avoidable.abilities[0].spellId"}}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("dropped %+v, want %+v", got, want)
+	}
+	if w, n := c.AvoidableAdjustment(3337, 1250494); w != 0.5 || n != "weight 0.5 set by officers" {
+		t.Fatalf("kept entry not applied: %v %q", w, n)
+	}
+	if w, n := c.AvoidableAdjustment(3345, 1328846); w != 1 || n != "" {
+		t.Fatalf("dropped entry still applied: %v %q", w, n)
 	}
 	// A progress boss must also exist in the actually loaded bundle.
 	encounters.Encounters = encounters.Encounters[:1]
@@ -92,8 +103,11 @@ func TestHostedAvoidableRefusesStaleBundle(t *testing.T) {
 	files["encounters-enabled.json"] = &fstest.MapFile{Data: raw}
 	doc = avoidableDocument(t, `{"enabled":true,"abilities":[],"progressBosses":[3337]}`)
 	c, err = cfg.LoadHostedFS(files, doc)
-	if c != nil || !errors.Is(err, cfg.ErrHostedRulesRefused) {
-		t.Fatalf("stale progress boss accepted: config=%v error=%v", c != nil, err)
+	if err != nil || !c.RulesSource().Hosted {
+		t.Fatalf("document refused over a stale progress boss: %v", err)
+	}
+	if got, want := c.HostedAvoidableDropped(), []cfg.HostedRefusal{{Reason: "unknown_encounter", Path: "$.avoidable.progressBosses[0]"}}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("dropped %+v, want %+v", got, want)
 	}
 }
 
