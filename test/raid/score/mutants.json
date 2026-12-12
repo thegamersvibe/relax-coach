@@ -2059,7 +2059,7 @@
   {
     "file": "desktop/internal/raid/score/night.go",
     "old": "ok && s < f.StartMs",
-    "new": "ok",
+    "new": "ok || s < f.StartMs",
     "killed_by": "TestE3FarmWipesListsOnlyWipesAfterAKill",
     "rule": "E3 farm only after an earlier kill"
   },

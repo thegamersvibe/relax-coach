@@ -109,6 +109,11 @@ func TestE3FarmWipeWeighsAQuarter(t *testing.T) {
 	k, w := e3Kill(0, "b"), e3Wipe(200000, "a")
 	// One farm wipe is exactly 20 % of 1.25: at the cap, not scaled.
 	e3Check(t, e3Night(t, c, k, w), map[string]*big.Rat{k.ID: r(1, 1), w.ID: r(1, 4)})
+	// Under the cap (0.25 of 2.25 kills+wipe) the quarter is the weight
+	// itself, not the cap: a farm wipe weighed as a kill would be capped to
+	// 0.5 here instead.
+	k1, k2, w2 := e3Kill(0, "b"), e3Kill(200000, "c"), e3Wipe(400000, "a")
+	e3Check(t, e3Night(t, c, k1, k2, w2), map[string]*big.Rat{k1.ID: r(1, 1), k2.ID: r(1, 1), w2.ID: r(1, 4)})
 }
 
 func TestE3FarmWipesAreCappedTogether(t *testing.T) {
