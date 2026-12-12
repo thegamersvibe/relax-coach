@@ -203,8 +203,8 @@ func unengagedWipe(f model.Fight, all map[string]*playerView, c cfg.Config) (mod
 }
 
 // Dropped lists the boss wipes Fight left out of the night (scoring 1.8.0),
-// in run order. The night file records them as evidence; they are never
-// silently hidden.
+// in run order. The page lists each one as not engaged, so none is silently
+// hidden; the night file does not record them.
 func (n *Night) Dropped() []model.DroppedPull {
 	return append([]model.DroppedPull(nil), n.dropped...)
 }

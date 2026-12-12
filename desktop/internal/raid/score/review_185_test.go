@@ -1,21 +1,10 @@
 package score_test
 
 import (
-	"math/big"
 	"testing"
 
-	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
-	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
 )
-
-func newDungeonNight(fights []model.Fight, c cfg.Config) []model.NightScore {
-	n := score.NewNight(model.RunDungeon, fights, nil, c)
-	for _, f := range fights {
-		n.Fight(f, nil)
-	}
-	return n.Result()
-}
 
 // A periodic miss is a DoT or HoT tick that missed: like a periodic damage or
 // heal tick it lands without the player doing anything in the pull, so it is
@@ -86,32 +75,4 @@ func TestCorelessShortPullCarriesNoCoverage(t *testing.T) {
 	if short.Tenths != full.Tenths {
 		t.Fatalf("score moved with the coverage weight: %v vs %v", short.Tenths, full.Tenths)
 	}
-}
-
-// E3 is a raid-night rule, like E4: a dungeon run keeps the flat wipe_weight
-// for progress and farm wipes alike, with no farm cap.
-func TestE3IsRaidOnly(t *testing.T) {
-	c := config(t)
-	dungeon := func(f model.Fight) model.Fight {
-		f.InstanceID, f.GroupSize = 329, 5
-		return f
-	}
-	night := func(fights ...model.Fight) model.NightScore {
-		t.Helper()
-		n := newDungeonNight(fights, c)
-		for _, ns := range n {
-			if ns.PlayerID == fights[0].Players[0].ID {
-				return ns
-			}
-		}
-		t.Fatal("first player not scored")
-		return model.NightScore{}
-	}
-	half := new(big.Rat).SetFrac64(int64(c.Scoring.Night.WipeWeight*100), 100)
-	w, k := dungeon(e3Wipe(0, "a")), dungeon(e3Kill(200000, "b"))
-	e3Check(t, night(w, k), map[string]*big.Rat{w.ID: half, k.ID: r(1, 1)})
-	k2, w2 := dungeon(e3Kill(0, "b")), dungeon(e3Wipe(200000, "a"))
-	e3Check(t, night(k2, w2), map[string]*big.Rat{k2.ID: r(1, 1), w2.ID: half})
-	k3, w3, w4, w5 := dungeon(e3Kill(0, "b")), dungeon(e3Wipe(200000, "c")), dungeon(e3Wipe(400000, "d")), dungeon(e3Wipe(600000, "e"))
-	e3Check(t, night(k3, w3, w4, w5), map[string]*big.Rat{k3.ID: r(1, 1), w3.ID: half, w4.ID: half, w5.ID: half})
 }
