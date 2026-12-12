@@ -407,6 +407,14 @@ func (m *Manager) loop() {
 	timer.Stop()
 	defer timer.Stop()
 	delay := time.Minute
+	// backoff retries a failed pass later: bounded, doubling, never busy.
+	backoff := func() {
+		timer.Reset(delay)
+		delay *= 2
+		if delay > 30*time.Minute {
+			delay = 30 * time.Minute
+		}
+	}
 	for {
 		select {
 		case <-m.ctx.Done():
@@ -569,11 +577,15 @@ func (m *Manager) loop() {
 		// removal, with its own notice); scored jobs are untouched.
 		if siteOff && m.serverScoring {
 			if _, e := m.dropUploadOnlyLocked(); e != nil {
+				// The job stays queued: show why and retry later, as other
+				// failures do (no wake, so no /me loop).
 				m.status.Message = e.Error()
-			} else if siteOffUploadOnly {
-				m.status.Message = UploadOnlySiteOffRemoved
+				backoff()
+				m.mu.Unlock()
+				continue
 			}
 			if siteOffUploadOnly {
+				m.status.Message = UploadOnlySiteOffRemoved
 				if m.nextJobLocked() != nil || len(m.state.Abandon) > 0 {
 					m.wakeLocked()
 				}
@@ -583,10 +595,14 @@ func (m *Manager) loop() {
 		}
 		if refusedUploadOnly {
 			if e := m.refuseUploadOnlyLocked(*job); e != nil {
+				// The refused job stays queued: show why and retry later, as
+				// other failures do (no wake, so no /me loop).
 				m.status.Message = e.Error()
-			} else {
-				m.status.Message = UploadOnlyOfficersOnly
+				backoff()
+				m.mu.Unlock()
+				continue
 			}
+			m.status.Message = UploadOnlyOfficersOnly
 			if m.nextJobLocked() != nil || len(m.state.Abandon) > 0 {
 				m.wakeLocked()
 			}
@@ -683,11 +699,7 @@ func (m *Manager) loop() {
 			// Permission/format refusals require user action. Transient failures and
 			// files that are still changing retry with a bounded, non-busy backoff.
 			if !errors.As(err, &r) || retryable(err) {
-				timer.Reset(delay)
-				delay *= 2
-				if delay > 30*time.Minute {
-					delay = 30 * time.Minute
-				}
+				backoff()
 			}
 		} else {
 			delay = time.Minute
