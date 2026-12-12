@@ -84,7 +84,7 @@ func TestExplainHealerShareLine(t *testing.T) {
 	in.Night.Fights[0].Parts[0] = part("output", 500, counts("low_health_effective", 1000, "team_low_health_effective", 4000, "baseline_players", 3, "measured.healer_team", 1, "measured.healer_individual", 1))
 	in.Summary.Parts["output"] = rat(500)
 	why, _ := ExplainPlayer(in)
-	if !strings.HasPrefix(why[0], "Output 50.0 (") || !strings.HasSuffix(why[0], "): 25.0% of the healers' healing on players at or below 50% health (absorbs included), against an equal share of 33.3% matched per pull (3 healers)") {
+	if !strings.HasPrefix(why[0], "Output 50.0 (") || !strings.HasSuffix(why[0], "basis of those points: 25.0% of the healers' healing on players at or below 50% health (absorbs included), against an equal share of 33.3% matched per pull (3 healers)") {
 		t.Fatalf("healer line %q", why[0])
 	}
 }
@@ -96,7 +96,7 @@ func TestExplainExternalBaselineLine(t *testing.T) {
 	in.Night.Fights[0].Parts[0] = p
 	in.Summary.Parts["output"] = rat(800)
 	why, _ := ExplainPlayer(in)
-	if !strings.HasSuffix(why[0], "): 1.25× the forever-logs median for ROGUE.combat on Old Gloomlurker (baseline n=42, 2026-12-01)") {
+	if !strings.HasSuffix(why[0], "basis of those points: 1.25× the forever-logs median for ROGUE.combat on Old Gloomlurker (baseline n=42, 2026-12-01)") {
 		t.Fatalf("external line %q", why[0])
 	}
 }

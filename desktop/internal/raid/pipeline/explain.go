@@ -529,7 +529,10 @@ func ExplainPlayer(in ExplainInput) (why []string, next []string) {
 		if r.driver == "" {
 			continue // points lost but no log fact names why
 		}
-		why = append(why, partTitle(name)+" "+Decimal(points)+" (−"+l+"): "+r.driver)
+		// The points come from per-pull scores (outcome, short-pull, boss and
+		// trash and coverage weights); the driver is a pooled night diagnostic,
+		// so the line says it is not the basis of those points (factcheck2).
+		why = append(why, partTitle(name)+" "+Decimal(points)+" (−"+l+" points from the per-pull scores). Night diagnostic, not the basis of those points: "+r.driver)
 		rows = append(rows, r)
 	}
 	if line := wipesLine(in); line != "" {
@@ -849,13 +852,10 @@ func RaidSummary(in RaidSummaryInput) RaidSummaryView {
 			s.Avoidable = append(s.Avoidable, fmt.Sprintf("%s was the killing blow in %s; %d of them classified avoidable and charged", n, plural(all, "boss-pull death", "boss-pull deaths"), charged))
 		}
 	}
-	seen := map[int64]bool{}
-	for _, id := range in.Encounters {
-		if line, ok := killReference[id]; ok && !seen[id] {
-			s.KillsDiffer = append(s.KillsDiffer, line)
-		}
-		seen[id] = true
-	}
+	// The external kill reference (killReference) does not render: a homepage
+	// link cannot certify an external rate, and the specific sample reports
+	// and their uncertainty are not in the app (factcheck2). No line is
+	// better than an unsupported one.
 	// Consumable and defensive use in kills vs wipes is not tracked yet:
 	// nothing is shown for it.
 	return s
@@ -903,5 +903,13 @@ func AdmittedRaidAvoidable(scores []model.NightScore, fights map[string]model.Fi
 // RaidAvoidable is the raid-wide avoidable list from the per-player tally,
 // each player's hits filtered by his night role as on his own line.
 func RaidAvoidable(t AvoidTally, nightRoles map[string]string) map[string]AvoidHits {
-	return t.Raid
+	out := map[string]AvoidHits{}
+	for id, hits := range t.Player {
+		for n, h := range ownAvoidable(ExplainInput{Avoidable: hits, AvoidRoles: t.Roles, Summary: score.NightSummary{Role: nightRoles[id]}}) {
+			r := out[n]
+			r.Hits, r.Damage = r.Hits+h.Hits, r.Damage+h.Damage
+			out[n] = r
+		}
+	}
+	return out
 }

@@ -299,7 +299,15 @@ func (b *Builder) Page(run fights.Run, parsed logfmt.ParseReport, officerPath st
 				encounters = append(encounters, f.EncounterID)
 			}
 		}
-		avoid := b.avoid.Raid
+		// The raid-wide list applies each player's night-role exclusion, as
+		// his own line does.
+		nightRoles := map[string]string{}
+		for _, ns := range prep.Scores {
+			if sum, err := score.NightRoleParts(run.Fights, ns, c); err == nil {
+				nightRoles[ns.PlayerID] = sum.Role
+			}
+		}
+		avoid := RaidAvoidable(b.avoid, nightRoles)
 		if admitted, ok := AdmittedRaidAvoidable(prep.Scores, fightsByID, c); ok {
 			avoid = admitted // the avoidable PR's admitted hits, not the flat tally
 		}

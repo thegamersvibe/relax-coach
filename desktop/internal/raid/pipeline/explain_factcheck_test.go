@@ -97,7 +97,7 @@ func TestFactcheckHealerShareMatchedPerPull(t *testing.T) {
 	in.Summary.Parts["output"] = rat(500)
 	why, _ := ExplainPlayer(in)
 	// Equal shares: 4000/4 + 4000/2 = 3000 of 8000 = 38 %, not 1/4.
-	want := "): 25.0% of the healers' healing on players at or below 50% health (absorbs included), against an equal share of 37.5% matched per pull (2–4 healers)"
+	want := "basis of those points: 25.0% of the healers' healing on players at or below 50% health (absorbs included), against an equal share of 37.5% matched per pull (2–4 healers)"
 	if !strings.HasPrefix(why[0], "Output 50.0 (") || !strings.HasSuffix(why[0], want) {
 		t.Fatalf("healer line %q", why[0])
 	}
