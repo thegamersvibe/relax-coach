@@ -76,6 +76,10 @@ type fakeScore struct {
 	// fixture of that name (job_started, release_limit): the job and its
 	// lease are unchanged.
 	releaseRefusal string
+	// routeRefusal answers that route 409 with the contract fixture of that
+	// code (response-409-<code>.json), byte for byte, once the lease checks
+	// pass: nothing is written.
+	routeRefusal map[string]string
 }
 
 type fakeScoreJob struct {
@@ -192,6 +196,16 @@ func (f *fakeSite) serveScore(w http.ResponseWriter, r *http.Request) {
 	}
 	if j.status != "running" || attempt != j.attempts || !j.leaseUntil.After(now) {
 		scoreError(w, 409, "lease_lost")
+		return
+	}
+	if code := z.routeRefusal[route]; code != "" {
+		b, e := os.ReadFile(filepath.Join("testdata", "score-publish", "response-409-"+strings.ReplaceAll(code, "_", "-")+".json"))
+		if e != nil {
+			panic(e)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(409)
+		_, _ = w.Write(b)
 		return
 	}
 	switch route {
