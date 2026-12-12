@@ -179,6 +179,11 @@ var relinkCases = []relinkCase{
 // officer/on starts a raw upload and PUTs it; a refusal is B's own /me's.
 func relinkVerdict(t *testing.T, m *Manager, s *relinkSite, tc relinkCase) {
 	t.Helper()
+	// Watch the site, not Status, until B is asked or a raw PUT lands:
+	// Status also notices a relink, and the worker and client must on their own.
+	for deadline := time.Now().Add(5 * time.Second); s.puts() == 0 && s.count(relinkTokenB, "/api/companion/me") == 0 && time.Now().Before(deadline); {
+		time.Sleep(time.Millisecond)
+	}
 	settle(m, 5*time.Second, func(st Status) bool {
 		if st.Busy {
 			return false
@@ -320,5 +325,69 @@ func TestUploadOnlyRawBindsToken(t *testing.T) {
 	}
 	if err == nil || s.count(relinkTokenB, "/api/raid-logs/") != 0 {
 		t.Fatalf("an upload-only transfer went on with a changed link: err=%v B=%v", err, s.calls[relinkTokenB])
+	}
+}
+
+// A relink forgets the old link's answer at once: Settings no longer shows
+// A's role or switch, and the next Officer check asks B.
+func TestUploadOnlyRelinkForgetsOldAnswer(t *testing.T) {
+	c, s := newRelinkSite(t)
+	m, _ := relinkQueue(t, c)
+	relinkB(t, c, s, relinkMember)
+	if st := m.Status(); st.ServerScoring || st.IsOfficer || st.Role != "" {
+		t.Fatalf("status keeps the old link's answer after a relink: %+v", st)
+	}
+	if ok, err := m.Officer(context.Background()); ok || err != nil || s.count(relinkTokenB, "/api/companion/me") != 1 {
+		t.Fatalf("Officer after a relink: %t %v B_me=%d", ok, err, s.count(relinkTokenB, "/api/companion/me"))
+	}
+}
+
+// A's /me left the upload-only job held (site unknown) with an hour's
+// backoff; a relink then Wake asks B's /me now, and B officer/on uploads.
+func TestUploadOnlyRelinkAsksNewLinkDespiteHold(t *testing.T) {
+	c, s := newRelinkSite(t)
+	m, _ := relinkQueue(t, c)
+	s.mu.Lock()
+	s.me[testToken] = relinkOfficerUnknown
+	s.mu.Unlock()
+	m.Start()
+	waitStatus(t, m, func(st Status) bool { return !st.Busy && st.Message == UploadOnlySiteHeld })
+	relinkB(t, c, s, relinkOfficerOn)
+	m.Wake()
+	relinkVerdict(t, m, s, relinkCase{"held-then-relink", relinkOfficerOn, true})
+	if s.count(relinkTokenB, "/api/companion/me") == 0 {
+		t.Fatal("B's /me was never asked")
+	}
+}
+
+// An Officer check whose /me was asked for A and answers officer/on after the
+// link changed to B: the answer is A's, so it neither reports nor applies.
+func TestUploadOnlyRelinkOfficerAnswerNotApplied(t *testing.T) {
+	c, s := newRelinkSite(t)
+	m, err := newManager(t.TempDir(), c, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	s.mu.Lock()
+	s.holdPath = "/api/companion/me"
+	s.mu.Unlock()
+	type answer struct {
+		ok  bool
+		err error
+	}
+	done := make(chan answer, 1)
+	go func() { ok, err := m.Officer(context.Background()); done <- answer{ok, err} }()
+	relinkWaitEntered(t, s)
+	relinkB(t, c, s, relinkMember)
+	close(s.release)
+	var a answer
+	select {
+	case a = <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("Officer did not return")
+	}
+	if st := m.Status(); a.ok || st.ServerScoring || st.IsOfficer || st.Role != "" {
+		t.Fatalf("A's answer applied after the relink: ok=%t err=%v status=%+v", a.ok, a.err, st)
 	}
 }

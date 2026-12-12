@@ -100,6 +100,7 @@ type Manager struct {
 	heldUntil       time.Time     // a held upload-only job's /me backoff: ordinary wakes wait for it
 	meIdentity      Identity      // the newest applied /me answer (worker or Officer)
 	meErr           error         // the newest applied /me's failure, if it failed
+	meGen           uint64        // the device link the applied answer belongs to (linkLocked)
 }
 
 func NewManager(dir string, t Transport) (*Manager, error) {
@@ -176,6 +177,7 @@ func (m *Manager) saveLocked(s uploadState) error {
 func (m *Manager) Status() Status {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.linkLocked() // not the old link's role or switch after a relink
 	s := m.status
 	s.PackMessage = m.state.PackNotice
 	s.RemovedLog = m.removedLocked()
@@ -455,6 +457,7 @@ func (m *Manager) loop() {
 		m.abandonPending()
 		// An opt-out gates uploads and /me; only explicit retirement runs while off.
 		m.mu.Lock()
+		m.linkLocked() // a relink forgets the old link's answer: this pass asks /me again
 		// Persisted cooldowns survive restart; ordinary wakes cannot revive early.
 		if m.enabledLocked() {
 			s := m.state
@@ -499,7 +502,7 @@ func (m *Manager) loop() {
 		m.status.Busy = true
 		m.status.Revision++
 		m.refreshMe = false
-		meSeq := m.askMeLocked()
+		meSeq, meGen := m.askMeLocked()
 		job := m.nextJobLocked()
 		if job != nil {
 			m.activeID = job.ID
@@ -515,7 +518,12 @@ func (m *Manager) loop() {
 		// The role is the newest answer's too: the worker's own /me, when a
 		// newer one (Officer's) has answered, does not decide the send.
 		m.mu.Lock()
-		if m.applyMeLocked(meSeq, identity, meErr) {
+		if m.linkLocked() != meGen {
+			// The link changed while this /me was out: the answer is the old
+			// link's. It is not applied and decides nothing (no fallback
+			// either); the pass ends below and the next asks the new link.
+			identity, meErr = Identity{}, errLinkChanged
+		} else if m.applyMeLocked(meSeq, identity, meErr) {
 			m.learnSiteLocked(identity, meErr)
 			if meErr == nil {
 				m.status.Role, m.status.IsOfficer = identity.Role, identity.IsOfficer
@@ -588,9 +596,12 @@ func (m *Manager) loop() {
 			// either during the send stops it (stopUploadOnlyLocked).
 			if err == nil && !job.RawDone && uploadOnly(*job) {
 				m.mu.Lock()
+				relinked := m.linkLocked() != meGen
 				siteOn, officer = m.offerLocked(), m.officerLocked()
 				m.mu.Unlock()
-				if !siteOn {
+				if relinked {
+					err = errLinkChanged
+				} else if !siteOn {
 					heldUploadOnly = true
 					err = errors.New(UploadOnlySiteHeld)
 				} else if !officer {
@@ -602,6 +613,7 @@ func (m *Manager) loop() {
 				err = m.markStarted(job)
 				if err == nil {
 					sendCtx := context.WithValue(context.WithValue(ctx, ownerRestartKey{}, true), serverScoringKey{}, siteOn)
+					sendCtx = context.WithValue(sendCtx, linkGenKey{}, meGen)
 					err = m.transport.UploadRaw(context.WithValue(sendCtx, uploadOnlyOfficerKey{}, officer), *job.RawInput)
 					rawErr = err
 					if err == nil {
@@ -643,7 +655,16 @@ func (m *Manager) loop() {
 			m.mu.Unlock()
 			continue
 		}
-		if meErr == nil && meSeq == m.meApplied {
+		relinked := m.linkLocked() != meGen
+		if relinked && err != nil {
+			// The link changed during this pass: nothing it learned or refused
+			// is the new link's. No failure counted, no backoff: the next pass
+			// asks /me with the new link.
+			m.wakeLocked()
+			m.mu.Unlock()
+			continue
+		}
+		if meErr == nil && meSeq == m.meApplied && !relinked {
 			m.status.Role = identity.Role
 			m.status.IsOfficer = identity.IsOfficer
 		}
@@ -802,7 +823,9 @@ func (m *Manager) loop() {
 				}
 			}
 		} else {
-			if meErr == nil && m.site == siteUnknown && m.heldUploadOnlyLocked() {
+			if relinked {
+				m.wakeLocked() // the next pass asks /me with the new link
+			} else if meErr == nil && m.site == siteUnknown && m.heldUploadOnlyLocked() {
 				// The site answered but not whether it scores: ask again later
 				// (bounded, doubling); nothing else sets a timer for a held job.
 				holdBackoff()
