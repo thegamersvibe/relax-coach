@@ -2,7 +2,6 @@ package cfg_test
 
 import (
 	"encoding/json"
-	"errors"
 	"io/fs"
 	"os"
 	"reflect"
@@ -189,9 +188,10 @@ func TestHostedAvoidableVocabularyIsExactlyEnabledMechanics(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Fatalf("officer vocabulary %v, enabled mechanics %v", got, want)
 	}
-	_, refusals := readHosted(avoidableDocument(t, `{"enabled":true,"abilities":[{"encounterId":3337,"spellId":1250396,"enabled":false}],"progressBosses":[]}`))
-	if len(refusals) != 1 || refusals[0].Reason != "unknown_avoidable_spell" || refusals[0].Path != "$.avoidable.abilities[0].spellId" {
-		t.Fatalf("Heaven's Wrath is off in the rules and must not be selectable: %+v", refusals)
+	// Not selectable: an entry for it is dropped (recorded), never applied.
+	doc, refusals := readHosted(avoidableDocument(t, `{"enabled":true,"abilities":[{"encounterId":3337,"spellId":1250396,"enabled":false}],"progressBosses":[]}`))
+	if refusals != nil || len(doc.Avoidable.Abilities) != 0 || len(doc.AvoidableDropped) != 1 || doc.AvoidableDropped[0].Reason != "unknown_avoidable_spell" || doc.AvoidableDropped[0].Path != "$.avoidable.abilities[0].spellId" {
+		t.Fatalf("Heaven's Wrath is off in the rules and must not be selectable: %+v %+v", refusals, doc)
 	}
 }
 

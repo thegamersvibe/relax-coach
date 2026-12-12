@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
@@ -220,6 +221,7 @@ func loadWithRules(root fs.FS, path func() (string, error)) (*cfg.Config, error)
 				if !canMarkWithdrawn(filepath.Dir(name)) {
 					log.Print("hosted raid rules: the app data folder cannot be written, so the cached copy is not trusted; scoring with the built-in rules")
 				} else if c, err := cfg.LoadHostedFS(root, raw); err == nil {
+					logAvoidableDropped(c)
 					return c, nil
 				} else {
 					log.Print("hosted raid rules: the cached copy is not used; scoring with the built-in rules")
@@ -228,4 +230,26 @@ func loadWithRules(root fs.FS, path func() (string, error)) (*cfg.Config, error)
 		}
 	}
 	return cfg.LoadFS(root)
+}
+
+// logAvoidableDropped says which officer avoidable entries of the cached
+// document are not applied, and why (the rest of the rules score).
+func logAvoidableDropped(c *cfg.Config) {
+	dropped := c.HostedAvoidableDropped()
+	if len(dropped) == 0 {
+		return
+	}
+	noun := "entries"
+	if len(dropped) == 1 {
+		noun = "entry"
+	}
+	parts := make([]string, 0, 4)
+	for i, r := range dropped {
+		if i == 3 {
+			parts = append(parts, fmt.Sprintf("and %d more", len(dropped)-i))
+			break
+		}
+		parts = append(parts, r.Reason+" at "+r.Path)
+	}
+	log.Printf("hosted raid rules revision %d: %d officer avoidable %s not applied (%s)", c.RulesSource().Revision, len(dropped), noun, strings.Join(parts, "; "))
 }

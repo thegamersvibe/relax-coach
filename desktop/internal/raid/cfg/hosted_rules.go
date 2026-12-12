@@ -86,6 +86,11 @@ type HostedRules struct {
 	EnchantSlots    []string
 	MissingPrepItem int64
 	Avoidable       *HostedAvoidable // nil: no override, exactly the built-in policy
+	// AvoidableDropped lists what was left out of the avoidable section, as
+	// the site's save would refuse it (reason, path). One bad entry drops
+	// only that entry; a section whose own shape is wrong is dropped whole.
+	// Never a reason to refuse the document.
+	AvoidableDropped []HostedRefusal
 
 	schema    int64
 	specOrder []string // the document's spec order, for the refusal order
@@ -202,13 +207,18 @@ type hostedNode struct {
 	str   string
 	raw   string
 	b     bool
+	// bad: raw problems inside the avoidable section (a repeated key, a
+	// number out of range). They drop the entry or section that holds them
+	// instead of refusing the document.
+	bad []HostedRefusal
 }
 
 type hostedSyntax struct{}
 
 type hostedParser struct {
-	s []byte
-	i int
+	s    []byte
+	i    int
+	soft bool // inside the top-level avoidable value: see hostedNode.bad
 }
 
 var hostedNumber = regexp.MustCompile(`^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?`)
@@ -282,7 +292,8 @@ func (p *hostedParser) value(path string, depth int) *hostedNode {
 			field := path + "." + key
 			// The app's uniqueKeys: a key repeated after lower-casing and
 			// trimming in one object is refused.
-			if seen[normalized(key)] {
+			duplicate := seen[normalized(key)]
+			if duplicate && !p.soft {
 				panic(refuseHosted("duplicate_key", field))
 			}
 			seen[normalized(key)] = true
@@ -290,7 +301,17 @@ func (p *hostedParser) value(path string, depth int) *hostedNode {
 			if p.next() != ':' {
 				panic(hostedSyntax{})
 			}
-			n.keys, n.vals = append(n.keys, key), append(n.vals, p.value(field, depth+1))
+			// The top-level avoidable value is read softly: a raw problem in it
+			// drops only the entry or section that holds it (readHostedAvoidable).
+			soft := p.soft
+			p.soft = soft || depth == 0 && key == "avoidable"
+			v := p.value(field, depth+1)
+			p.soft = soft
+			if duplicate {
+				n.bad = append(n.bad, HostedRefusal{"duplicate_key", field})
+			} else {
+				n.keys, n.vals = append(n.keys, key), append(n.vals, v)
+			}
 			p.ws()
 			switch p.next() {
 			case '}':
@@ -338,7 +359,10 @@ func (p *hostedParser) value(path string, depth int) *hostedNode {
 	p.i += len(m)
 	// Every number is also read as a float64; one that overflows is refused.
 	if f, _ := strconv.ParseFloat(string(m), 64); math.IsInf(f, 0) {
-		panic(refuseHosted("number_out_of_range", path))
+		if !p.soft {
+			panic(refuseHosted("number_out_of_range", path))
+		}
+		return &hostedNode{kind: 'n', raw: string(m), bad: []HostedRefusal{{"number_out_of_range", path}}}
 	}
 	return &hostedNode{kind: 'n', raw: string(m)}
 }
@@ -412,6 +436,7 @@ const (
 	hsObj
 	hsMap
 	hsNumber
+	hsAny // anything, null included: read on its own (the avoidable section)
 )
 
 type hostedField struct {
@@ -461,7 +486,9 @@ var hostedDocumentShape = func() *hostedShapeSpec {
 		{"raidBuffs", hostedArr(hostedInt, "raidBuffs"), false},
 		{"enchants", &hostedShapeSpec{kind: hsObj, fields: []hostedField{{"slots", hostedArr(hostedString, ""), false}}}, false},
 		{"penalties", &hostedShapeSpec{kind: hsObj, fields: []hostedField{{"missingPrepItem", hostedInt, false}}}, false},
-		{"avoidable", hostedAvoidableShape, true},
+		// Shape-checked on its own by readHostedAvoidable: its problems drop
+		// entries, never the document.
+		{"avoidable", &hostedShapeSpec{kind: hsAny}, true},
 	}}
 }()
 
@@ -470,6 +497,9 @@ var hostedDocumentShape = func() *hostedShapeSpec {
 var hostedIntLiteral = regexp.MustCompile(`^-?(?:0|[1-9][0-9]*)$`)
 
 func hostedShape(n *hostedNode, s *hostedShapeSpec, path string, no func(reason, at string)) {
+	if s.kind == hsAny {
+		return
+	}
 	if n.kind == 'z' {
 		no("null_value", path)
 		return
@@ -610,7 +640,7 @@ func hostedDocument(root *hostedNode) *HostedRules {
 		doc.Specs[key] = hostedCard(specs.vals[k])
 	}
 	if a, ok := root.get("avoidable"); ok {
-		doc.Avoidable = readHostedAvoidable(a)
+		doc.Avoidable, doc.AvoidableDropped = readHostedAvoidable(a)
 	}
 	// Content checks need the schema and the documents' spec order.
 	doc.schema = root.field("schema").integer()
@@ -752,5 +782,4 @@ func hostedContent(doc *HostedRules, no func(reason, path string)) {
 	if p := doc.MissingPrepItem; p < 0 || p > hostedVocab.PenaltyMax || p%hostedVocab.PenaltyStep != 0 {
 		no("penalty", "$.penalties.missingPrepItem")
 	}
-	hostedAvoidableContent(doc.Avoidable, no)
 }

@@ -3,9 +3,12 @@ package upload
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -244,5 +247,25 @@ func TestRaidRulesRequestDeclaresAvoidableReader(t *testing.T) {
 	}
 	if len(got) != 1 || got[0] != "" {
 		t.Fatalf("baseline request reader header %q", got)
+	}
+}
+
+// The header and token are the ones the site's reader floor checks: the shared
+// fixture raid-rules-reader/reader.json (a byte-identical copy of the site's).
+func TestRaidRulesReaderMatchesSiteFixture(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "cfg", "testdata", "hosted-rules", "raid-rules-reader", "reader.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var r struct {
+		Header          string `json:"header"`
+		AvoidableReader string `json:"avoidableReader"`
+		Floor           string `json:"floor"`
+	}
+	if err := json.Unmarshal(b, &r); err != nil {
+		t.Fatal(err)
+	}
+	if r.Header != RaidRulesReaderHeader || r.AvoidableReader != RaidRulesReader || r.Floor != "1.9.8.1" {
+		t.Fatalf("fixture %+v; app %q %q", r, RaidRulesReaderHeader, RaidRulesReader)
 	}
 }

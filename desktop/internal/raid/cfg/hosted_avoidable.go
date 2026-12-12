@@ -12,6 +12,10 @@ type HostedAvoidable struct {
 	Enabled        bool
 	Abilities      []HostedAvoidableAbility
 	ProgressBosses []int64
+
+	// The document index of each kept ability and progress boss, so a later
+	// drop (LoadHostedFS) names the entry's path in the document.
+	abilityAt, bossAt []int
 }
 
 type HostedAvoidableAbility struct {
@@ -26,55 +30,110 @@ type hostedAvoidableKey struct {
 	SpellID     int64 `json:"spellId"`
 }
 
+// The section's own shape; its entries are checked one by one.
 var hostedAvoidableShape = &hostedShapeSpec{kind: hsObj, fields: []hostedField{
 	{"enabled", hostedBool, false},
-	{"abilities", hostedArr(&hostedShapeSpec{kind: hsObj, fields: []hostedField{
-		{"encounterId", hostedInt, false}, {"spellId", hostedInt, false},
-		{"enabled", hostedBool, false}, {"weight", &hostedShapeSpec{kind: hsNumber}, true},
-	}}, ""), false},
-	{"progressBosses", hostedArr(hostedInt, ""), false},
+	{"abilities", hostedArr(&hostedShapeSpec{kind: hsAny}, ""), false},
+	{"progressBosses", hostedArr(&hostedShapeSpec{kind: hsAny}, ""), false},
 }}
 
-func readHostedAvoidable(n *hostedNode) *HostedAvoidable {
-	a := &HostedAvoidable{Enabled: n.field("enabled").b, ProgressBosses: n.field("progressBosses").integers()}
-	for _, row := range n.field("abilities").items {
-		r := HostedAvoidableAbility{EncounterID: row.field("encounterId").integer(), SpellID: row.field("spellId").integer(), Enabled: row.field("enabled").b, Weight: 1}
-		if w, ok := row.get("weight"); ok {
-			r.Weight, _ = strconv.ParseFloat(w.raw, 64)
-		}
-		a.Abilities = append(a.Abilities, r)
+var hostedAvoidableEntryShape = &hostedShapeSpec{kind: hsObj, fields: []hostedField{
+	{"encounterId", hostedInt, false}, {"spellId", hostedInt, false},
+	{"enabled", hostedBool, false}, {"weight", &hostedShapeSpec{kind: hsNumber}, true},
+}}
+
+// hostedBad lists the raw problems the parser left in n and below it.
+func hostedBad(n *hostedNode) []HostedRefusal {
+	out := slices.Clone(n.bad)
+	for _, v := range n.vals {
+		out = append(out, hostedBad(v)...)
 	}
-	return a
+	for _, v := range n.items {
+		out = append(out, hostedBad(v)...)
+	}
+	return out
 }
 
-func hostedAvoidableContent(a *HostedAvoidable, no func(string, string)) {
-	if a == nil {
-		return
+// readHostedAvoidable reads the section and drops what the site's save would
+// refuse, with the same reason and path: a problem in one ability or progress
+// boss drops only that entry; a problem in the section's own shape drops the
+// section (nil: the built-in policy). The officers' other rules never depend
+// on it, so it is never a reason to refuse the document.
+func readHostedAvoidable(n *hostedNode) (*HostedAvoidable, []HostedRefusal) {
+	const at = "$.avoidable"
+	dropped := slices.Clone(n.bad)
+	for k, key := range n.keys {
+		v := n.vals[k]
+		if (key == "abilities" || key == "progressBosses") && v.kind == 'a' {
+			dropped = append(dropped, v.bad...)
+			continue
+		}
+		dropped = append(dropped, hostedBad(v)...)
 	}
+	dropped = append(dropped, collectHostedRefusals(func(no func(string, string)) { hostedShape(n, hostedAvoidableShape, at, no) })...)
+	if len(dropped) > 0 {
+		return nil, capDropped(dropped)
+	}
+	a := &HostedAvoidable{Enabled: n.field("enabled").b}
 	seen := map[hostedAvoidableKey]bool{}
-	for i, r := range a.Abilities {
-		at := fmt.Sprintf("$.avoidable.abilities[%d]", i)
-		key := hostedAvoidableKey{r.EncounterID, r.SpellID}
-		if !slices.Contains(hostedVocab.AvoidableEncounters, r.EncounterID) {
-			no("unknown_encounter", at+".encounterId")
-		} else if !slices.Contains(hostedVocab.AvoidableAbilities, key) {
-			no("unknown_avoidable_spell", at+".spellId")
-		} else if seen[key] {
-			no("duplicate_avoidable_ability", at+".spellId")
+	for i, row := range n.field("abilities").items {
+		path := fmt.Sprintf("%s.abilities[%d]", at, i)
+		bad := hostedBad(row)
+		bad = append(bad, collectHostedRefusals(func(no func(string, string)) { hostedShape(row, hostedAvoidableEntryShape, path, no) })...)
+		var r HostedAvoidableAbility
+		if len(bad) == 0 {
+			r = HostedAvoidableAbility{EncounterID: row.field("encounterId").integer(), SpellID: row.field("spellId").integer(), Enabled: row.field("enabled").b, Weight: 1}
+			if w, ok := row.get("weight"); ok {
+				r.Weight, _ = strconv.ParseFloat(w.raw, 64)
+			}
+			key := hostedAvoidableKey{r.EncounterID, r.SpellID}
+			if !slices.Contains(hostedVocab.AvoidableEncounters, r.EncounterID) {
+				bad = append(bad, HostedRefusal{"unknown_encounter", path + ".encounterId"})
+			} else if !slices.Contains(hostedVocab.AvoidableAbilities, key) {
+				bad = append(bad, HostedRefusal{"unknown_avoidable_spell", path + ".spellId"})
+			} else if seen[key] {
+				bad = append(bad, HostedRefusal{"duplicate_avoidable_ability", path + ".spellId"})
+			}
+			seen[key] = true
+			if r.Weight < 0 || r.Weight > 1 {
+				bad = append(bad, HostedRefusal{"avoidable_weight", path + ".weight"})
+			}
 		}
-		seen[key] = true
-		if r.Weight < 0 || r.Weight > 1 {
-			no("avoidable_weight", at+".weight")
+		if len(bad) > 0 {
+			dropped = append(dropped, bad...)
+			continue
 		}
+		a.Abilities, a.abilityAt = append(a.Abilities, r), append(a.abilityAt, i)
 	}
 	bosses := map[int64]bool{}
-	for i, id := range a.ProgressBosses {
-		at := fmt.Sprintf("$.avoidable.progressBosses[%d]", i)
-		if !slices.Contains(hostedVocab.AvoidableEncounters, id) {
-			no("unknown_encounter", at)
-		} else if bosses[id] {
-			no("duplicate_progress_boss", at)
+	for i, item := range n.field("progressBosses").items {
+		path := fmt.Sprintf("%s.progressBosses[%d]", at, i)
+		bad := hostedBad(item)
+		bad = append(bad, collectHostedRefusals(func(no func(string, string)) { hostedShape(item, hostedInt, path, no) })...)
+		var id int64
+		if len(bad) == 0 {
+			id = item.integer()
+			if !slices.Contains(hostedVocab.AvoidableEncounters, id) {
+				bad = append(bad, HostedRefusal{"unknown_encounter", path})
+			} else if bosses[id] {
+				bad = append(bad, HostedRefusal{"duplicate_progress_boss", path})
+			}
+			bosses[id] = true
 		}
-		bosses[id] = true
+		if len(bad) > 0 {
+			dropped = append(dropped, bad...)
+			continue
+		}
+		a.ProgressBosses, a.bossAt = append(a.ProgressBosses, id), append(a.bossAt, i)
 	}
+	return a, capDropped(dropped)
+}
+
+// capDropped bounds the record as a refusal list is bounded: at most
+// HostedRulesMaxRefusals, then one too_many_refusals at the section.
+func capDropped(dropped []HostedRefusal) []HostedRefusal {
+	if len(dropped) > HostedRulesMaxRefusals {
+		dropped = append(dropped[:HostedRulesMaxRefusals:HostedRulesMaxRefusals], HostedRefusal{"too_many_refusals", "$.avoidable"})
+	}
+	return dropped
 }

@@ -1406,8 +1406,14 @@
   },
   {
     "file": "desktop/internal/raid/cfg/hosted_rules.go",
-    "old": "if seen[normalized(key)] {",
-    "new": "if seen[key] {",
+    "old": "if duplicate && !p.soft {",
+    "new": "if duplicate && false {",
+    "killed_by": "TestHostedRulesSharedBadCases"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "duplicate := seen[normalized(key)]",
+    "new": "duplicate := seen[key]",
     "killed_by": "TestHostedRulesSharedBadCases"
   },
   {
@@ -1832,42 +1838,42 @@
     "file": "desktop/internal/raid/cfg/hosted_avoidable.go",
     "old": "r.Weight < 0 || r.Weight > 1",
     "new": "r.Weight > 1",
-    "killed_by": "TestHostedAvoidableRefusals",
+    "killed_by": "TestHostedAvoidableDroppedEntries",
     "rule": "officer negative weight refused"
   },
   {
     "file": "desktop/internal/raid/cfg/hosted_avoidable.go",
     "old": "r.Weight < 0 || r.Weight > 1",
     "new": "r.Weight < 0",
-    "killed_by": "TestHostedAvoidableRefusals",
+    "killed_by": "TestHostedAvoidableDroppedEntries",
     "rule": "officer amplifying weight refused"
   },
   {
     "file": "desktop/internal/raid/cfg/hosted_avoidable.go",
     "old": "!slices.Contains(hostedVocab.AvoidableEncounters, r.EncounterID)",
     "new": "false",
-    "killed_by": "TestHostedAvoidableRefusals",
+    "killed_by": "TestHostedAvoidableDroppedEntries",
     "rule": "officer unknown boss refused"
   },
   {
     "file": "desktop/internal/raid/cfg/hosted_avoidable.go",
     "old": "!slices.Contains(hostedVocab.AvoidableAbilities, key)",
     "new": "false",
-    "killed_by": "TestHostedAvoidableRefusals",
+    "killed_by": "TestHostedAvoidableDroppedEntries",
     "rule": "officer cross-boss or unknown spell refused"
   },
   {
     "file": "desktop/internal/raid/cfg/hosted_avoidable.go",
     "old": "else if seen[key] {",
     "new": "else if false {",
-    "killed_by": "TestHostedAvoidableRefusals",
+    "killed_by": "TestHostedAvoidableDroppedEntries",
     "rule": "officer duplicate pair refused"
   },
   {
     "file": "desktop/internal/raid/cfg/hosted_avoidable.go",
     "old": "else if bosses[id] {",
     "new": "else if false {",
-    "killed_by": "TestHostedAvoidableRefusals",
+    "killed_by": "TestHostedAvoidableDroppedEntries",
     "rule": "officer duplicate progress boss refused"
   },
   {
@@ -1900,7 +1906,7 @@
   },
   {
     "file": "desktop/internal/raid/cfg/hosted_overlay.go",
-    "old": "c.avoidable, c.snapshot.avoidable = cloneHostedAvoidable(doc.Avoidable), cloneHostedAvoidable(doc.Avoidable)",
+    "old": "c.avoidable, c.snapshot.avoidable = cloneHostedAvoidable(avoidable), cloneHostedAvoidable(avoidable)",
     "new": "c.avoidable, c.snapshot.avoidable = nil, nil",
     "killed_by": "TestHostedAvoidableLoadedPolicy",
     "rule": "hosted overlay retains officer policy"
@@ -1911,13 +1917,6 @@
     "new": "out.avoidable = nil",
     "killed_by": "TestHostedAvoidableLoadedPolicy",
     "rule": "snapshot retains officer policy"
-  },
-  {
-    "file": "desktop/internal/raid/cfg/avoidable_policy.go",
-    "old": "if len(out) > 0 {",
-    "new": "if false {",
-    "killed_by": "TestHostedAvoidableRefusesStaleBundle",
-    "rule": "stale bundle cannot silently accept officer policy"
   },
   {
     "file": "desktop/internal/raid/cfg/forever.go",
@@ -2226,5 +2225,103 @@
     "new": "",
     "killed_by": "TestValidateScoring",
     "rule": "E3 min_coverage_pull_ms is not negative"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_avoidable.go",
+    "old": "\t\tif len(bad) > 0 {\n\t\t\tdropped = append(dropped, bad...)\n\t\t\tcontinue\n\t\t}\n\t\ta.Abilities",
+    "new": "\t\tif false {\n\t\t\tdropped = append(dropped, bad...)\n\t\t\tcontinue\n\t\t}\n\t\ta.Abilities",
+    "killed_by": "TestHostedAvoidableKeepsValidEntries",
+    "rule": "a bad ability entry is dropped, not kept"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_avoidable.go",
+    "old": "\t\tif len(bad) > 0 {\n\t\t\tdropped = append(dropped, bad...)\n\t\t\tcontinue\n\t\t}\n\t\ta.ProgressBosses",
+    "new": "\t\tif false {\n\t\t\tdropped = append(dropped, bad...)\n\t\t\tcontinue\n\t\t}\n\t\ta.ProgressBosses",
+    "killed_by": "TestHostedAvoidableKeepsValidEntries",
+    "rule": "a bad progress boss is dropped, not kept"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_avoidable.go",
+    "old": "\tif len(dropped) > 0 {\n\t\treturn nil, capDropped(dropped)\n\t}",
+    "new": "\tif false {\n\t\treturn nil, capDropped(dropped)\n\t}",
+    "killed_by": "TestHostedAvoidableSectionDropKeepsBuiltInPolicy",
+    "rule": "a malformed section is dropped whole"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_avoidable.go",
+    "old": "bad := hostedBad(row)",
+    "new": "bad := []HostedRefusal(nil)",
+    "killed_by": "TestHostedAvoidableRawProblemDropsEntry",
+    "rule": "raw problem in an entry drops it"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_avoidable.go",
+    "old": "\t\t\tdropped = append(dropped, v.bad...)\n\t\t\tcontinue",
+    "new": "\t\t\tcontinue",
+    "killed_by": "TestHostedAvoidableDroppedEntries",
+    "rule": "raw problem in the lists is recorded"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_avoidable.go",
+    "old": "dropped = append(dropped[:HostedRulesMaxRefusals:HostedRulesMaxRefusals], HostedRefusal{\"too_many_refusals\", \"$.avoidable\"})",
+    "new": "dropped = dropped[:HostedRulesMaxRefusals:HostedRulesMaxRefusals]",
+    "killed_by": "TestHostedAvoidableDroppedEntries",
+    "rule": "record is bounded with a marker"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "p.soft = soft || depth == 0 && key == \"avoidable\"",
+    "new": "p.soft = soft || key == \"avoidable\"",
+    "killed_by": "TestHostedAvoidableLeniencyIsSectionOnly",
+    "rule": "leniency is the top-level avoidable section only"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "\t\tif !p.soft {\n\t\t\tpanic(refuseHosted(\"number_out_of_range\", path))\n\t\t}",
+    "new": "\t\tif false {\n\t\t\tpanic(refuseHosted(\"number_out_of_range\", path))\n\t\t}",
+    "killed_by": "TestHostedAvoidableRawProblemDropsEntry",
+    "rule": "overflow in the section drops the entry"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "\t\tdoc.Avoidable, doc.AvoidableDropped = readHostedAvoidable(a)",
+    "new": "\t\tdoc.Avoidable, _ = readHostedAvoidable(a)",
+    "killed_by": "TestHostedAvoidableKeepsValidEntries",
+    "rule": "dropped entries are recorded"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_policy.go",
+    "old": "\t\t\tdropped = append(dropped, HostedRefusal{\"unknown_avoidable_spell\", at + \".spellId\"})\n\t\t\tcontinue",
+    "new": "\t\t\tdropped = append(dropped, HostedRefusal{\"unknown_avoidable_spell\", at + \".spellId\"})",
+    "killed_by": "TestHostedAvoidableStaleBundleDropsEntry",
+    "rule": "stale-bundle ability is dropped, not applied"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_policy.go",
+    "old": "dropped = append(dropped, HostedRefusal{\"unknown_encounter\", fmt.Sprintf(\"$.avoidable.progressBosses[%d]\", entryAt(a.bossAt, i))})\n\t\t\tcontinue",
+    "new": "dropped = append(dropped, HostedRefusal{\"unknown_encounter\", fmt.Sprintf(\"$.avoidable.progressBosses[%d]\", entryAt(a.bossAt, i))})",
+    "killed_by": "TestHostedAvoidableStaleBundleDropsEntry",
+    "rule": "stale-bundle progress boss is dropped"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_policy.go",
+    "old": "return slices.Clone(c.readOnly().avoidableDropped)",
+    "new": "return c.readOnly().avoidableDropped",
+    "killed_by": "TestHostedAvoidableKeepsValidEntries",
+    "rule": "the record is a copy"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_overlay.go",
+    "old": "c.avoidableDropped, c.snapshot.avoidableDropped = slices.Clone(dropped), slices.Clone(dropped)",
+    "new": "c.avoidableDropped, c.snapshot.avoidableDropped = slices.Clone(dropped), nil",
+    "killed_by": "TestHostedAvoidableKeepsValidEntries",
+    "rule": "snapshot keeps the record"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/copy.go",
+    "old": "out.avoidableDropped = slices.Clone(c.avoidableDropped)",
+    "new": "out.avoidableDropped = c.avoidableDropped",
+    "killed_by": "TestHostedAvoidableKeepsValidEntries",
+    "rule": "copy keeps the record"
   }
 ]

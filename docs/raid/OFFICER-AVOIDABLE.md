@@ -13,7 +13,9 @@ The hosted `Raid rules` schema 1 document may include an optional `avoidable` ob
 }
 ```
 
-All three object keys are required when the section is present. Ability entries require integer-literal `encounterId`, integer-literal `spellId`, and boolean `enabled`; `weight` is optional and defaults to 1. Weights are finite numbers in [0,1]. Unknown keys, nulls, duplicate ability pairs, duplicate progress bosses, unknown bosses, and unknown or wrong-boss spells are refused. The selectable pairs are mirrored with the site's vocabulary in `desktop/internal/raid/cfg/hosted-rules.json` and are exactly the avoidable and carrier mechanics enabled in `rules/raid/encounters-enabled.json`: Wild Slash (Bandalar), Rotting Spit, Boiling Water and Reeking Miasma (Gharalis). Heaven's Wrath is off in the rules, so it is not selectable. A selected mechanic must also exist in the actual loaded rule bundle.
+All three object keys are required when the section is present. Ability entries require integer-literal `encounterId`, integer-literal `spellId`, and boolean `enabled`; `weight` is optional and defaults to 1. Weights are finite numbers in [0,1]. The site's save refuses unknown keys, nulls, duplicate ability pairs, duplicate progress bosses, unknown bosses, and unknown or wrong-boss spells. The selectable pairs are mirrored with the site's vocabulary in `desktop/internal/raid/cfg/hosted-rules.json` and are exactly the avoidable and carrier mechanics enabled in `rules/raid/encounters-enabled.json`: Wild Slash (Bandalar), Rotting Spit, Boiling Water and Reeking Miasma (Gharalis). Heaven's Wrath is off in the rules, so it is not selectable. A selected mechanic must also exist in the actual loaded rule bundle.
+
+The app never refuses the hosted document over this section. An ability entry or progress boss it cannot apply (any of the reasons above, a raw duplicate key or an out-of-range number inside it, or a pair the loaded bundle does not have) is dropped and the rest is kept; a section whose own shape is wrong is dropped whole (the built-in policy applies). The officers' other rules always apply. Each drop is recorded with the site's reason and path: `cfg.Config.HostedAvoidableDropped`, a desktop log line naming the entries, and the worker's `score_config` note `avoidable_dropped:<n>`.
 
 Absent section, omitted abilities, and explicit weight 1 preserve the built-in behavior. Global off takes precedence over progress bosses, which take precedence over per-ability settings. Progress bosses exclude avoidable scoring on both kills and wipes. This section does not change night wipe weighting or its cap.
 
@@ -23,6 +25,6 @@ Explanations describe actual admitted hits only, up to the wipe call (hits after
 
 The scoring content version is unchanged. The existing hosted revision and saved date remain the provenance, including the `+rules.<revision>` config-version suffix.
 
-## Rollout
+## Reader floor
 
-Older released apps reject unknown keys. Do not start serving this extension to them before the new reader is active. Reader acceptance is additive, not a promise that an old binary accepts the new document. No database migration or production action is part of this app change.
+Relax Coach before 1.9.8.1 refuses a whole hosted document with this section: the desktop app keeps its previous cached rules and the raid worker scores with the built-in rules. From 1.9.8.1, every rules request (the app's `GET /api/companion/raid-rules` and the worker's `score/config`) sends `X-Raid-Rules-Reader: avoidable-1`, and the site serves the section only to a request that sends it; any other request gets the same revision without the section. `desktop/internal/raid/cfg/testdata/hosted-rules/raid-rules-reader/` is a byte-identical copy of the site's fixture for this contract. No database migration or production action is part of this app change.
