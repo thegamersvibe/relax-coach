@@ -1631,5 +1631,12 @@
     "new": "\t\tif true {\n\t\t\tif v.Source",
     "killed_by": "TestForeverMergedProviders",
     "rule": "L4b: source read from the wrong boss"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "fieldCheck{\"night.drop_wipe_observed_below\", !fraction(n.DropWipeObservedBelow)},",
+    "new": "",
+    "killed_by": "TestValidateScoring",
+    "rule": "E4 threshold is a fraction"
   }
 ]

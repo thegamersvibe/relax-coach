@@ -2048,5 +2048,68 @@
     "new": "if p.Name != \"output\" || !model.IsForeverBaseline(p.Baseline) {",
     "killed_by": "TestWarcraftLogsScoreValidation",
     "rule": "L4b: warcraftlogs attribution refused by score validation"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "drop && n.runKind == model.RunRaid {",
+    "new": "drop {",
+    "killed_by": "TestDungeonWipeIsNotDropped",
+    "rule": "E4 raid nights only"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if !f.Boss || f.Success != model.Some(0) || len(f.Players) == 0 {",
+    "new": "if !f.Boss || len(f.Players) == 0 {",
+    "killed_by": "TestKillIsNeverDropped",
+    "rule": "E4 kills are never dropped"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "Cmp(mul(decimal(c.Scoring.Night.DropWipeObservedBelow), integer(int64(len(f.Players))))) >= 0 {",
+    "new": "Cmp(mul(decimal(c.Scoring.Night.DropWipeObservedBelow), integer(int64(len(f.Players))))) > 0 {",
+    "killed_by": "TestUnengagedWipeThresholdIsStrictlyBelow",
+    "rule": "E4 half observed is kept"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if v := all[p.ID]; v != nil && v.engaged {",
+    "new": "if v := all[p.ID]; v != nil {",
+    "killed_by": "TestUnengagedWipeIsDroppedAtAnyLength",
+    "rule": "E4 counts engaged players"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "\t\tn.dropped = append(n.dropped, d)\n\t\treturn\n",
+    "new": "\t\tn.dropped = append(n.dropped, d)\n",
+    "killed_by": "TestUnengagedWipeIsDroppedAtAnyLength",
+    "rule": "E4 a dropped pull adds no rows"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "\t\tif v := all[p.ID]; v != nil && v.engaged {\n",
+    "new": "\t\tif v := all[p.ID]; v != nil && v.observed {\n",
+    "killed_by": "TestPassiveSourcePresenceIsNotEngagement",
+    "rule": "E4 engagement counts active actions, not source presence"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": "\t\treturn !e.Periodic\n",
+    "new": "\t\treturn true\n",
+    "killed_by": "TestPassiveSourcePresenceIsNotEngagement",
+    "rule": "E4 a periodic tick is not an active action"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": "\tcase model.CastStart, model.CastSuccess, model.Missed, model.Interrupt, model.Dispel:\n\t\treturn true\n",
+    "new": "\tcase model.CastStart, model.Missed, model.Interrupt, model.Dispel:\n\t\treturn true\n",
+    "killed_by": "TestPassiveSourcePresenceIsNotEngagement",
+    "rule": "E4 a cast is an active action"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": "\treturn false\n}\n",
+    "new": "\treturn true\n}\n",
+    "killed_by": "TestPassiveSourcePresenceIsNotEngagement",
+    "rule": "E4 aura changes and resource ticks are not active actions"
   }
 ]

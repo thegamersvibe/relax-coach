@@ -42,6 +42,8 @@ type Night struct {
 	boss    map[string]bool // judged boss fight IDs
 	// tankSeen marks players who tanked (observed and alive) in a judged boss fight.
 	tankSeen []bool
+	// dropped lists the boss wipes left out of the night (scoring 1.8.0 E4).
+	dropped []model.DroppedPull
 	// absorbEvidence adds compared_absorbs_excluded to external hps outputs.
 	// Off by default; see IncludeAbsorbEvidence.
 	absorbEvidence bool
@@ -112,6 +114,10 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 		return
 	}
 	all := views(f, c)
+	if d, drop := unengagedWipe(f, all, c); drop && n.runKind == model.RunRaid {
+		n.dropped = append(n.dropped, d)
+		return
+	}
 	n.boss[f.ID] = f.Boss
 	for _, id := range n.ids {
 		v := all[id]
@@ -169,6 +175,36 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 			}
 		}
 	}
+}
+
+// unengagedWipe reports a boss wipe that fewer than
+// scoring.night.drop_wipe_observed_below of the players present engaged in
+// (an active own action inside the pull, not source presence), at any length. Such a pull leaves the
+// night entirely: no fight rows, no weight, no coverage. Kills and unknown
+// outcomes are never dropped; a threshold of 0 switches the rule off. Only a
+// raid night drops (Night.Fight checks the run label); dungeon runs keep
+// every pull.
+func unengagedWipe(f model.Fight, all map[string]*playerView, c cfg.Config) (model.DroppedPull, bool) {
+	if !f.Boss || f.Success != model.Some(0) || len(f.Players) == 0 {
+		return model.DroppedPull{}, false
+	}
+	observed := 0
+	for _, p := range f.Players {
+		if v := all[p.ID]; v != nil && v.engaged {
+			observed++
+		}
+	}
+	if integer(int64(observed)).Cmp(mul(decimal(c.Scoring.Night.DropWipeObservedBelow), integer(int64(len(f.Players))))) >= 0 {
+		return model.DroppedPull{}, false
+	}
+	return model.DroppedPull{FightID: f.ID, EncounterID: f.EncounterID, StartMs: f.StartMs, DurationMs: f.DurationMs, Observed: observed, Present: len(f.Players)}, true
+}
+
+// Dropped lists the boss wipes Fight left out of the night (scoring 1.8.0),
+// in run order. The night file records them as evidence; they are never
+// silently hidden.
+func (n *Night) Dropped() []model.DroppedPull {
+	return append([]model.DroppedPull(nil), n.dropped...)
 }
 
 // admittedKind is main's ranking label: the last admitted fight's kind, and

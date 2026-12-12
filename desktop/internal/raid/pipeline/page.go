@@ -37,6 +37,7 @@ type Page struct {
 	TalentRejectedSnapshots                                 int
 	Deaths                                                  []DeathView
 	Wipes                                                   []WipeView
+	NotEngaged                                              []NotEngagedView `json:",omitempty"` // scoring 1.8.0 dropped boss wipes (raid only)
 	Excluded                                                int
 	Unmatched                                               []model.PrepReport
 	Warnings                                                []string
@@ -48,6 +49,14 @@ type Page struct {
 	Ranked, Provisional, Unscored                           []PlayerView
 	kind                                                    model.RunKind
 }
+
+// NotEngagedView is a boss wipe left out of the scores because fewer than
+// scoring.night.drop_wipe_observed_below of the players present acted in it.
+type NotEngagedView struct {
+	Fight, Duration   string
+	Observed, Present int
+}
+
 type PlayerView struct {
 	Key                           int
 	Name, Role, Score, Rank       string
@@ -226,6 +235,7 @@ func (b *Builder) Page(run fights.Run, parsed logfmt.ParseReport, officerPath st
 	}
 	prep := b.prep
 	prep.Scores = b.night.Result()
+	p.NotEngaged = notEngagedViews(run.Fights, b.night.Dropped())
 	var err error
 	if run.Kind != model.RunUnknown {
 		// Retain the scorer's publication guard at the application/writer boundary.
@@ -321,6 +331,23 @@ func (b *Builder) Page(run fights.Run, parsed logfmt.ParseReport, officerPath st
 }
 
 // ResultInput is the night-file input of the run this builder has seen.
+// notEngagedViews names the dropped pulls in run order.
+func notEngagedViews(all []model.Fight, dropped []model.DroppedPull) []NotEngagedView {
+	names := map[string]string{}
+	for _, f := range all {
+		names[f.ID] = f.Name
+	}
+	var out []NotEngagedView
+	for _, d := range dropped {
+		v := NotEngagedView{Fight: names[d.FightID], Duration: "unknown duration", Observed: d.Observed, Present: d.Present}
+		if d.DurationMs.Present {
+			v.Duration = (time.Duration(d.DurationMs.V) * time.Millisecond).String()
+		}
+		out = append(out, v)
+	}
+	return out
+}
+
 func (b *Builder) ResultInput(run fights.Run) result.Input {
 	loggers := []string{}
 	if run.Logger.Name != "" {

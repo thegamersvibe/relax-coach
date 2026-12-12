@@ -20,6 +20,10 @@ type playerView struct {
 	activityKnown bool
 	uncalibrated  bool
 	observed      bool
+	// engaged: an active own action inside the pull (scoring 1.8.0 E4); see
+	// activeAction. Source presence alone (an aura falling off, a resource
+	// tick) is observed, not engaged.
+	engaged bool
 }
 
 func duration(f model.Fight) model.Opt {
@@ -63,7 +67,10 @@ func views(f model.Fight, c cfg.Config) map[string]*playerView {
 		for _, e := range events {
 			if e.TimeMs >= f.StartMs && e.TimeMs <= end && (owner(f, e.Src.ID) == id || owner(f, e.Caster.ID) == id) {
 				v.observed = true
-				break
+				if owner(f, e.Src.ID) == id && activeAction(e) {
+					v.engaged = true
+					break
+				}
 			}
 		}
 		live, since := true, f.StartMs
@@ -107,4 +114,18 @@ func views(f model.Fight, c cfg.Config) map[string]*playerView {
 	}
 	lowHealthHealing(f, out, c)
 	return out
+}
+
+// activeAction reports an event that is the source doing something in the
+// pull: a cast, an attack (landed or missed), a direct heal, an interrupt or
+// a dispel. Aura changes, resource ticks and periodic ticks of something cast
+// earlier are not.
+func activeAction(e model.Event) bool {
+	switch e.Kind {
+	case model.CastStart, model.CastSuccess, model.Missed, model.Interrupt, model.Dispel:
+		return true
+	case model.Damage, model.Heal:
+		return !e.Periodic
+	}
+	return false
 }
