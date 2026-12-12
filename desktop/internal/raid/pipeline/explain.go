@@ -406,7 +406,11 @@ func drive(in ExplainInput, name string, e partEvidence) (string, string) {
 	switch name {
 	case "output":
 		if len(e.external) > 0 {
-			return strings.Join(e.external, "; "), "Raise boss damage: " + e.external[0]
+			fix := "Raise boss damage: " + e.external[0]
+			if m := mean(e.ratios); m != nil && m.Cmp(big.NewRat(1, 1)) >= 0 {
+				fix = ""
+			}
+			return strings.Join(e.external, "; "), fix
 		}
 		if c["team_low_health_effective"] > 0 {
 			share, equal := pct(c["low_health_effective"], c["team_low_health_effective"]), "?"
@@ -414,7 +418,9 @@ func drive(in ExplainInput, name string, e partEvidence) (string, string) {
 				equal = pct(1, n)
 			}
 			d := share + " of the healers' low-health healing (equal share " + equal + peers(e, "healers") + ")"
-			d = strings.Replace(d, "("+equal+", ", "("+equal+", ", 1)
+			if n := e.peersMax; n > 0 && c["low_health_effective"]*n >= c["team_low_health_effective"] {
+				return d, "" // at or above an equal share
+			}
 			return d, "Heal more of the low-health damage: " + share + " of the healers' low-health healing against an equal share of " + equal
 		}
 		m := mean(e.ratios)
@@ -426,6 +432,9 @@ func drive(in ExplainInput, name string, e partEvidence) (string, string) {
 		if c["fight_ms"] > 0 && c["alive_ms"] < c["fight_ms"] {
 			alive = pct(c["alive_ms"], c["fight_ms"])
 			d += "; alive " + alive + " of the pull, time dead counts as zero"
+		}
+		if m.Cmp(big.NewRat(1, 1)) >= 0 {
+			return d, "" // at or above the role median: nothing concrete to raise
 		}
 		if alive != "" && c["alive_ms"]*10 < c["fight_ms"]*9 {
 			return d, "Stay alive longer: you were alive for " + alive + " of the pull and dead time counts as zero (output " + ratio(m) + " the role median)"
@@ -442,6 +451,9 @@ func drive(in ExplainInput, name string, e partEvidence) (string, string) {
 			median := ratPct(m)
 			d += " (role median " + median + ")"
 			fix += " against a role median of " + median
+			if big.NewRat(c["active_ms"], c["fight_ms"]).Cmp(m) >= 0 {
+				fix = "" // at or above the role median
+			}
 		}
 		return d, fix
 	case "mechanics":
