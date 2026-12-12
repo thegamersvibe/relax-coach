@@ -22,11 +22,19 @@ const (
 	// UploadOnlyRemoved is the notice when a build with server scoring off
 	// loads an upload-only job a build with it on queued.
 	UploadOnlyRemoved = "An upload-only job from a newer version was removed; process the log on this PC. The local combat log is kept."
+	// UploadOnlyOfficersOnly refuses an upload-only job the site no longer
+	// lets this device send: only officers upload a log for the server to score.
+	UploadOnlyOfficersOnly = "Only officers can upload raid logs for the server to process. The upload-only job was removed; process the log on this PC. The local combat log is kept."
 )
 
 // serverScoringKey carries the manager's switch to the client: an upload-only
 // input is sent only when it says server scoring is on.
 type serverScoringKey struct{}
+
+// uploadOnlyOfficerKey carries the manager's send-time officer check to the
+// client: an upload-only input is sent only when it says the fresh /me answer
+// was an officer's or an admin's.
+type uploadOnlyOfficerKey struct{}
 
 // uploadOnly is a job that names its nights by the find pass (Found).
 func uploadOnly(job queued) bool {
