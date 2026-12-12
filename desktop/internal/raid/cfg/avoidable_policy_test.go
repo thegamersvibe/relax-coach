@@ -1,0 +1,125 @@
+package cfg_test
+
+import (
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"reflect"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
+)
+
+func TestHostedAvoidableLoadedPolicy(t *testing.T) {
+	section := `{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":true,"weight":0.5},{"encounterId":3337,"spellId":1250494,"enabled":false,"weight":0.75}],"progressBosses":[3337]}`
+	c := hostedConfig(t, avoidableDocument(t, section))
+	for _, tc := range []struct {
+		enc, spell int64
+		weight     float64
+		note       string
+	}{
+		{3345, 1328846, 0.5, "weight 0.5 set by officers"},
+		{3337, 1250494, 0, "turned off by officers (progress boss)"},
+		{3337, 1250396, 0, "turned off by officers (progress boss)"},
+		{3345, 1298630, 1, ""},
+		{3345, 1250494, 1, ""}, // exact pair, not a spell-only lookup
+	} {
+		for _, view := range []*cfg.Config{c, func() *cfg.Config { s := c.Snapshot(); return &s }()} {
+			w, note := view.AvoidableAdjustment(tc.enc, tc.spell)
+			if w != tc.weight || note != tc.note {
+				t.Fatalf("policy %d/%d: %v %q", tc.enc, tc.spell, w, note)
+			}
+		}
+	}
+	global := hostedConfig(t, avoidableDocument(t, strings.Replace(section, `"enabled":true`, `"enabled":false`, 1)))
+	if w, n := global.AvoidableAdjustment(3337, 1250494); w != 0 || n != "turned off by officers (global)" {
+		t.Fatalf("global precedence: %v %q", w, n)
+	}
+	base := hostedConfig(t, hostedFixture(t, "raid-prep-rules-v1.json"))
+	if !reflect.DeepEqual(c.Encounters, base.Encounters) || !reflect.DeepEqual(c.Scoring, base.Scoring) || c.ConfigVersion() != base.ConfigVersion() {
+		t.Fatal("policy changed original mechanics, scoring settings, or revision")
+	}
+}
+
+func TestHostedAvoidableRefusesStaleBundle(t *testing.T) {
+	files := fstest.MapFS{}
+	entries, err := fs.ReadDir(shippedRules, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		b, err := fs.ReadFile(shippedRules, e.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[e.Name()] = &fstest.MapFile{Data: b}
+	}
+	var encounters cfg.Encounters
+	if err := json.Unmarshal(files["encounters-enabled.json"].Data, &encounters); err != nil {
+		t.Fatal(err)
+	}
+	for i := range encounters.Encounters {
+		if encounters.Encounters[i].ID == 3345 {
+			encounters.Encounters[i].Mechanics = nil
+		}
+	}
+	raw, err := json.Marshal(encounters)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files["encounters-enabled.json"] = &fstest.MapFile{Data: raw}
+	if _, err = cfg.LoadFS(files); err != nil {
+		t.Fatalf("stale bundle itself must remain valid: %v", err)
+	}
+	doc := avoidableDocument(t, `{"enabled":false,"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":false}],"progressBosses":[]}`)
+	c, err := cfg.LoadHostedFS(files, doc)
+	if c != nil || !errors.Is(err, cfg.ErrHostedRulesRefused) {
+		t.Fatalf("stale selectable mechanic accepted: config=%v error=%v", c != nil, err)
+	}
+	// A progress boss must also exist in the actually loaded bundle.
+	encounters.Encounters = encounters.Encounters[:1]
+	raw, err = json.Marshal(encounters)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files["encounters-enabled.json"] = &fstest.MapFile{Data: raw}
+	doc = avoidableDocument(t, `{"enabled":true,"abilities":[],"progressBosses":[3337]}`)
+	c, err = cfg.LoadHostedFS(files, doc)
+	if c != nil || !errors.Is(err, cfg.ErrHostedRulesRefused) {
+		t.Fatalf("stale progress boss accepted: config=%v error=%v", c != nil, err)
+	}
+}
+
+func TestHostedAvoidableVocabularyMatchesMechanics(t *testing.T) {
+	raw, err := fs.ReadFile(fs.FS(shippedRules), "encounters-enabled.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var enc cfg.Encounters
+	if err = json.Unmarshal(raw, &enc); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range enc.Encounters {
+		for _, m := range e.Mechanics {
+			if !m.Avoidable && m.Charge != cfg.ChargeCarrier {
+				continue
+			}
+			section, err := json.Marshal(map[string]any{"enabled": true, "progressBosses": []int64{e.ID}, "abilities": []map[string]any{{"encounterId": e.ID, "spellId": m.Spell.ID, "enabled": true}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			doc, err := cfg.ReadHostedRules(avoidableDocument(t, string(section)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if doc.Avoidable.Abilities[0].Weight != 1 {
+				t.Fatal("omitted weight must default to 1")
+			}
+		}
+	}
+}
