@@ -481,14 +481,19 @@ type Identity struct {
 // UnmarshalJSON reads /me strictly for the switch and as before for the role.
 func (v *Identity) UnmarshalJSON(b []byte) error {
 	var w struct {
-		Role          string          `json:"role"`
-		IsOfficer     bool            `json:"isOfficer"`
-		ServerScoring json.RawMessage `json:"serverScoring"`
+		Role      string `json:"role"`
+		IsOfficer bool   `json:"isOfficer"`
 	}
 	if err := json.Unmarshal(b, &w); err != nil {
 		return err
 	}
-	site := string(bytes.TrimSpace(w.ServerScoring))
+	// Only the exact key is the switch: a struct tag would also match
+	// "ServerScoring" or "SERVERSCORING" (encoding/json folds case).
+	var keys map[string]json.RawMessage
+	if err := json.Unmarshal(b, &keys); err != nil {
+		return err
+	}
+	site := string(bytes.TrimSpace(keys["serverScoring"]))
 	*v = Identity{Role: w.Role, IsOfficer: w.IsOfficer, ServerScoring: site == "true", ServerScoringOff: site == "false"}
 	return nil
 }

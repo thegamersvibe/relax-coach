@@ -82,19 +82,20 @@ func (m *Manager) applyMeLocked(seq uint64) bool {
 // refreshLocked lets the next worker pass ask /me even with nothing queued:
 // for Wake when no /me was asked within MeRefreshInterval, for Retry when
 // Retry did not ask within it.
-func (m *Manager) refreshLocked(retry bool) {
+func (m *Manager) refreshLocked(retry bool) bool {
 	now := m.now()
 	last := m.lastMe
 	if retry {
 		last = m.lastRetryMe
 	}
 	if !last.IsZero() && now.Sub(last) < MeRefreshInterval {
-		return
+		return false
 	}
 	if retry {
 		m.lastRetryMe = now
 	}
 	m.refreshMe = true
+	return true
 }
 
 // siteSwitch is the site's server_scoring_publish switch as this session's
@@ -139,6 +140,29 @@ func (m *Manager) UploadOnlyBuild() bool {
 
 func (m *Manager) offerLocked() bool { return m.serverScoring && m.site == siteOn }
 
+// officerLocked is the newest applied /me's role (worker or Officer): an
+// officer or an admin. It decides an upload-only send, not the worker's own
+// answer, which a newer one may have superseded.
+func (m *Manager) officerLocked() bool {
+	return m.status.IsOfficer && (m.status.Role == "officer" || m.status.Role == "admin")
+}
+
+// stopUploadOnlyLocked cancels a running upload-only pass after a newer /me
+// no longer allows it (the switch is not on, or the role is not an officer's):
+// the worker then holds the job (unknown), removes it (off) or refuses it
+// (demotion), and no further raw bytes go out.
+func (m *Manager) stopUploadOnlyLocked() {
+	if m.active == nil {
+		return
+	}
+	for _, job := range m.state.Jobs {
+		if job.ID == m.activeID && uploadOnly(job) {
+			m.active()
+			return
+		}
+	}
+}
+
 // noteLocked is Settings' short reason upload-only is not offered: only in a
 // build with the switch on (the default build's Settings is unchanged).
 func (m *Manager) noteLocked() string {
@@ -163,16 +187,11 @@ func (m *Manager) learnSiteLocked(identity Identity, err error) {
 	}
 	m.site = next
 	m.status.Revision++
-	// Off while an upload-only transfer runs: stop it (the worker removes
-	// the job with the notice and Score on this PC), so it does not finish
-	// after the site's rollback.
-	if next == siteOff && m.serverScoring && m.active != nil {
-		for _, job := range m.state.Jobs {
-			if job.ID == m.activeID && uploadOnly(job) {
-				m.active()
-				break
-			}
-		}
+	// Not on while an upload-only transfer runs: stop it, so it does not
+	// finish after the site's rollback. Off removes the job (the notice and
+	// Score on this PC); unknown holds it (fail closed: kept, not sent).
+	if next != siteOn && m.serverScoring {
+		m.stopUploadOnlyLocked()
 	}
 	if next != siteUnknown && m.heldUploadOnlyLocked() && !m.closed {
 		m.wakeLocked()
@@ -341,7 +360,12 @@ func (m *Manager) Officer(ctx context.Context) (bool, error) {
 	}
 	m.status.Role, m.status.IsOfficer = identity.Role, identity.IsOfficer
 	m.status.Revision++
-	return identity.IsOfficer && (identity.Role == "officer" || identity.Role == "admin"), nil
+	officer := m.officerLocked()
+	if !officer {
+		// A demotion stops a running upload-only send; the worker refuses it.
+		m.stopUploadOnlyLocked()
+	}
+	return officer, nil
 }
 
 // refuseUploadOnlyLocked handles an upload-only job the send-time officer

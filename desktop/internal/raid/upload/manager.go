@@ -97,6 +97,7 @@ type Manager struct {
 	refreshMe       bool          // Wake or Retry asked for a fresh /me with nothing queued
 	lastMe          time.Time     // when the latest /me was asked
 	lastRetryMe     time.Time     // when Retry last asked for a fresh /me
+	heldUntil       time.Time     // a held upload-only job's /me backoff: ordinary wakes wait for it
 }
 
 func NewManager(dir string, t Transport) (*Manager, error) {
@@ -431,12 +432,20 @@ func (m *Manager) loop() {
 			delay = 30 * time.Minute
 		}
 	}
+	// holdBackoff is backoff for a held upload-only job (site unknown): an
+	// ordinary wake does not ask /me again before the timer.
+	holdBackoff := func() {
+		m.heldUntil = m.now().Add(delay)
+		backoff()
+	}
 	for {
+		timed := false
 		select {
 		case <-m.ctx.Done():
 			return
 		case <-m.kick:
 		case <-timer.C:
+			timed = true
 		}
 		m.abandonPending()
 		// An opt-out gates uploads and /me; only explicit retirement runs while off.
@@ -466,6 +475,14 @@ func (m *Manager) loop() {
 			m.mu.Unlock()
 			continue
 		}
+		// A held job's backoff is a cooldown: an ordinary Wake (or a Retry
+		// within MeRefreshInterval) waits for the timer; a new /me answer
+		// that turns the site on or off is not held (heldUploadOnlyLocked
+		// or site changes), and other queued work still goes out.
+		if !timed && m.site == siteUnknown && m.heldUploadOnlyLocked() && m.nextJobLocked() == nil && m.now().Before(m.heldUntil) {
+			m.mu.Unlock()
+			continue
+		}
 		if remaining := m.state.QuotaUntil.Sub(m.now()); remaining > 0 {
 			m.status.Message = QuotaNotice
 			timer.Reset(remaining)
@@ -490,11 +507,18 @@ func (m *Manager) loop() {
 		// whether an upload-only job goes out; the client checks it again.
 		// Answers apply in request order: an older /me finishing after a newer
 		// one (Officer's) never overrides it, so the switch is the newest answer.
+		// The role is the newest answer's too: the worker's own /me, when a
+		// newer one (Officer's) has answered, does not decide the send.
 		m.mu.Lock()
 		if m.applyMeLocked(meSeq) {
 			m.learnSiteLocked(identity, meErr)
+			if meErr == nil {
+				m.status.Role, m.status.IsOfficer = identity.Role, identity.IsOfficer
+				m.status.Revision++
+			}
 		}
 		siteOn := m.offerLocked()
+		officer := m.officerLocked()
 		m.mu.Unlock()
 		ctx = context.WithValue(ctx, serverScoringKey{}, siteOn)
 		err := meErr
@@ -505,10 +529,9 @@ func (m *Manager) loop() {
 		if heldUploadOnly {
 			err = errors.New(UploadOnlySiteHeld)
 		}
-		// Upload-only is an officer action: the role read now, not the one at
-		// enqueue, decides whether the raw log goes out (#163 a). A scored
+		// Upload-only is an officer action: the newest /me's role, not the one
+		// at enqueue, decides whether the raw log goes out (#163 a). A scored
 		// job's raw upload is every member's and is not gated here.
-		officer := meErr == nil && identity.IsOfficer && (identity.Role == "officer" || identity.Role == "admin")
 		refusedUploadOnly := err == nil && job != nil && uploadOnly(*job) && !officer
 		if refusedUploadOnly {
 			err = errors.New(UploadOnlyOfficersOnly)
@@ -548,10 +571,27 @@ func (m *Manager) loop() {
 			}
 			// The site alone decides night-file permission. A member's 403 must not
 			// discard a permitted raw upload or turn the local log into a cleanup target.
+			// Checked again just before the raw send: a newer /me (Officer's)
+			// may have answered since this pass's. Not on holds the job (off
+			// removes it below); a demotion refuses it. A /me that changes
+			// either during the send stops it (stopUploadOnlyLocked).
+			if err == nil && !job.RawDone && uploadOnly(*job) {
+				m.mu.Lock()
+				siteOn, officer = m.offerLocked(), m.officerLocked()
+				m.mu.Unlock()
+				if !siteOn {
+					heldUploadOnly = true
+					err = errors.New(UploadOnlySiteHeld)
+				} else if !officer {
+					refusedUploadOnly = true
+					err = errors.New(UploadOnlyOfficersOnly)
+				}
+			}
 			if err == nil && !job.RawDone {
 				err = m.markStarted(job)
 				if err == nil {
-					err = m.transport.UploadRaw(context.WithValue(context.WithValue(ctx, ownerRestartKey{}, true), uploadOnlyOfficerKey{}, officer), *job.RawInput)
+					sendCtx := context.WithValue(context.WithValue(ctx, ownerRestartKey{}, true), serverScoringKey{}, siteOn)
+					err = m.transport.UploadRaw(context.WithValue(sendCtx, uploadOnlyOfficerKey{}, officer), *job.RawInput)
 					rawErr = err
 					if err == nil {
 						err = m.updateJob(job, func(j *queued) { j.RawDone = true })
@@ -569,7 +609,7 @@ func (m *Manager) loop() {
 			m.packNotice("Browse pack not uploaded: night file: " + packErrNight.Error() + " Night and raw uploads are kept.")
 		}
 		var packErr error
-		if meErr == nil && job != nil && !heldUploadOnly && ctx.Err() == nil {
+		if meErr == nil && job != nil && !heldUploadOnly && !refusedUploadOnly && ctx.Err() == nil {
 			packErr = m.uploadPacks(ctx, job, identity)
 			if errors.Is(packErr, errPackSuperseded) {
 				packErr = nil
@@ -595,6 +635,20 @@ func (m *Manager) loop() {
 		if meErr == nil && meSeq == m.meApplied {
 			m.status.Role = identity.Role
 			m.status.IsOfficer = identity.IsOfficer
+		}
+		// An upload-only pass that did not finish is judged by the newest
+		// /me, which may have stopped it: not on holds the job (off removes
+		// it below), and a demotion refuses it. Neither counts as a failure.
+		// This pass's own failed /me keeps its message and ordinary backoff.
+		ownMeFailed := meErr != nil && !errors.Is(meErr, context.Canceled)
+		if job != nil && uploadOnly(*job) && err != nil && !heldUploadOnly && !refusedUploadOnly && !ownMeFailed {
+			if !m.offerLocked() {
+				heldUploadOnly, rawErr = true, nil
+				err = errors.New(UploadOnlySiteHeld)
+			} else if !m.officerLocked() {
+				refusedUploadOnly, rawErr = true, nil
+				err = errors.New(UploadOnlyOfficersOnly)
+			}
 		}
 		// The site's newest answer is off (this pass's /me or a newer one
 		// during the transfer, which stopped it): no upload-only job stays
@@ -724,14 +778,16 @@ func (m *Manager) loop() {
 			var r *Refusal
 			// Permission/format refusals require user action. Transient failures and
 			// files that are still changing retry with a bounded, non-busy backoff.
-			if !errors.As(err, &r) || retryable(err) {
+			if heldUploadOnly {
+				holdBackoff()
+			} else if !errors.As(err, &r) || retryable(err) {
 				backoff()
 			}
 		} else {
 			if meErr == nil && m.site == siteUnknown && m.heldUploadOnlyLocked() {
 				// The site answered but not whether it scores: ask again later
 				// (bounded, doubling); nothing else sets a timer for a held job.
-				backoff()
+				holdBackoff()
 			} else {
 				delay = m.retryBase
 			}
