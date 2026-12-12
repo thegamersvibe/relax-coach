@@ -41,35 +41,18 @@ func NightRoleParts(runKind model.RunKind, fights []model.Fight, night model.Nig
 	if out.Role == "" {
 		return out, nil
 	}
-	// The table reads the same fights as the score: a fight lacking a core
-	// part is left out unless no fight of the role measured that part.
-	farm := FarmWipes(runKind, fights, c)
-	var role nightTotals
+	// The table reads the score's own contributing-fight set (countedRole):
+	// a fight lacking a core part is left out unless no fight of the role
+	// measured that part, and farm wipes carry the score's cap factor.
+	set := countedRole(runKind, fights, byID, night, out.Role, c)
 	for _, fs := range night.Fights {
 		if fs.Role == out.Role {
-			role.include(byID[fs.FightID], fs, integer(0), farm[fs.FightID], runKind, c)
+			out.ExcludedParts = append(out.ExcludedParts, fs.ExcludedParts()...)
 		}
-	}
-	coreless := role.rankReason(out.Role, c) != ""
-	// Farm wipes scale by the same cap factor as the score's fights.
-	scale := farmScale(&role.boss.weight, &role.farm.weight, c)
-	if coreless {
-		scale = farmScale(&role.allBoss.weight, &role.allFarm.weight, c)
 	}
 	sums := map[string]*nightTotals{}
-	for _, fs := range night.Fights {
-		if fs.Role != out.Role {
-			continue
-		}
-		out.ExcludedParts = append(out.ExcludedParts, fs.ExcludedParts()...)
-		if fs.UnrankedReason != "" && !coreless {
-			continue
-		}
-		f := byID[fs.FightID]
-		w := fightWeight(f, fs, farm[f.ID], runKind, c)
-		if farm[f.ID] {
-			w = mul(w, scale)
-		}
+	for _, cf := range set.Fights {
+		f, fs, w := cf.Fight, cf.Score, cf.Weight
 		for _, p := range fs.Parts {
 			if !p.Tenths.Present {
 				continue
@@ -88,7 +71,7 @@ func NightRoleParts(runKind model.RunKind, fights []model.Fight, night model.Nig
 	// The shares follow the score: when the night's bosses all dropped out
 	// for a missing core part, the trash carries the whole table, as it
 	// carries the whole score, even under a zero trash share.
-	dropped := !coreless && role.bossesDropped()
+	dropped := !set.Coreless && set.Totals.bossesDropped()
 	for name, sum := range sums {
 		boss, trash := nightShares(sum.trash.weight.Sign() > 0, c)
 		if dropped {

@@ -1,0 +1,51 @@
+[
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "\t\tif counted[fs.FightID] == nil || !f.Boss {\n",
+    "new": "\t\tif !f.Boss {\n",
+    "killed_by": "TestReview185ExcludedFightNotExplained",
+    "rule": "the wipes line counts only the counted fights"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "if score.ProgressWeights(in.RunKind, in.Config) {",
+    "new": "if in.Config.Scoring.Night.ProgressRule == \"tonight\" {",
+    "killed_by": "TestExplainWipesLineIsFlatInADungeon",
+    "rule": "progress and farm wipe groups are a raid run only (#186)"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "\t\tif capped {\n",
+    "new": "\t\tif capped || true {\n",
+    "killed_by": "TestReview185FarmCapOnlyWhenItApplies",
+    "rule": "the cap is named only when it applied"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "return score.NightContributing(in.RunKind, all, in.Night, in.Summary.Role, in.Config)",
+    "new": "return score.NightContributing(model.RunRaid, all, in.Night, in.Summary.Role, in.Config)",
+    "killed_by": "TestExplainWipesLineIsFlatInADungeon",
+    "rule": "EXPLAIN reads the contributing set with the run kind"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "if counted[fs.FightID] == nil || !f.Boss || f.Success != model.Some(0) {",
+    "new": "if !f.Boss || f.Success != model.Some(0) {",
+    "killed_by": "TestReview185ExcludedFightNotInSharesOrWeights",
+    "rule": "wipe weights list only the counted wipes"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "\t\t\tw[g] = counted[fs.FightID]\n",
+    "new": "\t\t\tw[g] = big.NewRat(1, 1)\n",
+    "killed_by": "TestFactcheckWipesLineShowsActualWeights",
+    "rule": "wipe weights show the weight the score gave"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "\t\t\tif farm[f.ID] {\n\t\t\t\treturn \"farm\"",
+    "new": "\t\t\tif !farm[f.ID] {\n\t\t\t\treturn \"farm\"",
+    "killed_by": "TestExplainWipesLineFollowsProgressRule",
+    "rule": "farm wipes are named farm"
+  }
+]
