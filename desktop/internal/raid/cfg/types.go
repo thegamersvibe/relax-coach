@@ -120,13 +120,17 @@ type Death struct {
 	RaidwideWindowMs   int64   `json:"raidwide_window_ms"`
 	WindowMs           int64   `json:"window_ms"`
 	PulledAggroMs      int64   `json:"pulled_aggro_ms"`
-	WipeDeadShare      float64 `json:"wipe_dead_share"`
-	WipeAllTanksDead   bool    `json:"wipe_all_tanks_dead"`
-	WipeAllHealersDead bool    `json:"wipe_all_healers_dead"`
-	OneShotWindowMs    int64   `json:"one_shot_window_ms"`
-	UnhealedMinMs      int64   `json:"unhealed_min_ms"`
-	LostBossGapMs      *int64  `json:"lost_boss_gap_ms"`
-	SummaryWindowMs    *int64  `json:"summary_window_ms"`
+	// AggroTankDeathGraceMs: after a tank's death, a non-tank's boss swings
+	// are free until another tank takes a boss swing or this many ms pass
+	// (inclusive).
+	AggroTankDeathGraceMs int64   `json:"aggro_tank_death_grace_ms"`
+	WipeDeadShare         float64 `json:"wipe_dead_share"`
+	WipeAllTanksDead      bool    `json:"wipe_all_tanks_dead"`
+	WipeAllHealersDead    bool    `json:"wipe_all_healers_dead"`
+	OneShotWindowMs       int64   `json:"one_shot_window_ms"`
+	UnhealedMinMs         int64   `json:"unhealed_min_ms"`
+	LostBossGapMs         *int64  `json:"lost_boss_gap_ms"`
+	SummaryWindowMs       *int64  `json:"summary_window_ms"`
 }
 type Toggles struct {
 	RequiredConsumables bool `json:"required_consumables"`
@@ -237,6 +241,11 @@ type EncounterRule struct {
 	BossUnits  []CreatureSelector `json:"boss_units"`
 	TargetRule *TargetRule        `json:"target_rule,omitempty"`
 	Mechanics  []Mechanic         `json:"mechanics"`
+	// ThreatResetSpellIDs drop the boss's threat: a boss swing on a non-tank
+	// within ThreatResetMs after one of them is not an aggro episode. Both are
+	// set together or both absent.
+	ThreatResetSpellIDs []int64 `json:"threat_reset_spell_ids,omitempty"`
+	ThreatResetMs       *int64  `json:"threat_reset_ms,omitempty"`
 }
 type CreatureSelector struct {
 	ID     int64  `json:"id"`
@@ -255,7 +264,46 @@ type Mechanic struct {
 	AffectedPlayers string      `json:"affected_players"`
 	ValidResponse   string      `json:"valid_response"`
 	EvidenceSource  SpellSource `json:"evidence_source"` // real Forever log evidence, not a datamine
+	// Charge "carrier": a hit from CarrierSpellIDs on a player who does not
+	// hold CarrierAura is charged to the one player holding it (the hit's
+	// source when that is a holder). The carrier's own hit is free. Hits less
+	// than GraceMs after the application are free (one at exactly GraceMs is
+	// charged); LingerMs keeps a holder for that long
+	// after the aura's removal (an explosion logged just after the mark fades);
+	// MaxChargePerApplication caps the charges of one application (null: none).
+	// A carrier mechanic is never Avoidable per spell id.
+	Charge                  string  `json:"charge,omitempty"`
+	CarrierAura             int64   `json:"carrier_aura,omitempty"`
+	CarrierSpellIDs         []int64 `json:"carrier_spell_ids,omitempty"`
+	GraceMs                 *int64  `json:"grace_ms,omitempty"`
+	LingerMs                *int64  `json:"linger_ms,omitempty"`
+	MaxChargePerApplication *int64  `json:"max_charge_per_application,omitempty"`
+	// Per-hit admission for an avoidable mechanic (E7: the log decides which
+	// hits a player could have avoided). ReactionMs: a hit counts only when
+	// the same player took a hit of the same spell at most ReactionMs earlier,
+	// so the first hit of a stay is the warning and only staying is charged.
+	// ExemptAura/ExemptAfterMs: a hit does not count while the player holds
+	// ExemptAura or within ExemptAfterMs of its removal (a required dip, such
+	// as washing a debuff off in the hazard).
+	ReactionMs    *int64 `json:"reaction_ms,omitempty"`
+	ExemptAura    int64  `json:"exempt_aura,omitempty"`
+	ExemptAfterMs *int64 `json:"exempt_after_ms,omitempty"`
+	// MinReactionMs (with ReactionMs): a repeat counts only when the earlier
+	// hit was at least this long before it, so two pools landing together are
+	// one warning, not a stay.
+	MinReactionMs *int64 `json:"min_reaction_ms,omitempty"`
+	// LockAuras/LockAfterMs: compulsory movement locks (a stun or root). A hit
+	// is not charged while the victim (or, for a carrier mechanic, the carrier)
+	// holds one of LockAuras or within LockAfterMs of its removal; the lock
+	// also ends a reaction stay, so the first hit after it is a fresh warning.
+	// Hits before the lock are judged as usual.
+	LockAuras   []int64 `json:"lock_auras,omitempty"`
+	LockAfterMs *int64  `json:"lock_after_ms,omitempty"`
 }
+
+// ChargeCarrier is Mechanic.Charge for a carrier mechanic.
+const ChargeCarrier = "carrier"
+
 type Consumables struct {
 	Metadata
 	Categories []string `json:"categories"`

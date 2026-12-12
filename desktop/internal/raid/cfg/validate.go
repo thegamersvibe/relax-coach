@@ -107,6 +107,7 @@ func (s Scoring) validate() error {
 		fieldCheck{"death.window_ms", d.WindowMs <= 0},
 		fieldCheck{"death.raidwide_window_ms", d.RaidwideWindowMs <= 0 || d.RaidwideWindowMs > d.WindowMs},
 		fieldCheck{"death.pulled_aggro_ms", d.PulledAggroMs <= 0},
+		fieldCheck{"death.aggro_tank_death_grace_ms", d.AggroTankDeathGraceMs <= 0},
 		fieldCheck{"death.one_shot_window_ms", d.OneShotWindowMs <= 0 || d.OneShotWindowMs > d.WindowMs},
 		fieldCheck{"death.unhealed_min_ms", d.UnhealedMinMs <= 0 || d.UnhealedMinMs > d.WindowMs},
 		fieldCheck{"death.wipe_dead_share", d.WipeDeadShare <= 0 || !fraction(d.WipeDeadShare)},
@@ -408,7 +409,56 @@ func (c *Config) validateEncounters() error {
 			if err := m.Spell.validate(); err != nil {
 				return fmt.Errorf("%sspell.%w", mp, err)
 			}
+			if err := m.validateCharge(mp); err != nil {
+				return err
+			}
+			if err := m.validateAdmission(mp); err != nil {
+				return err
+			}
+		}
+		if (len(e.ThreatResetSpellIDs) == 0) != (e.ThreatResetMs == nil) || (e.ThreatResetMs != nil && *e.ThreatResetMs <= 0) || !idsValid(e.ThreatResetSpellIDs) {
+			return fmt.Errorf("%sthreat_reset_spell_ids: positive unique ids with a positive threat_reset_ms, or neither", path)
 		}
 	}
 	return nil
+}
+
+// validateCharge: a carrier mechanic is never avoidable per spell id and
+// carries every carrier field; any other mechanic carries none.
+func (m Mechanic) validateCharge(mp string) error {
+	if m.Charge != ChargeCarrier {
+		if m.Charge != "" || m.CarrierAura != 0 || len(m.CarrierSpellIDs) != 0 || m.GraceMs != nil || m.LingerMs != nil || m.MaxChargePerApplication != nil {
+			return fmt.Errorf("%scharge: carrier fields need charge %q", mp, ChargeCarrier)
+		}
+		return nil
+	}
+	return checkFields(mp,
+		fieldCheck{"avoidable", m.Avoidable}, fieldCheck{"carrier_aura", m.CarrierAura <= 0},
+		fieldCheck{"carrier_spell_ids", len(m.CarrierSpellIDs) == 0 || !idsValid(m.CarrierSpellIDs)},
+		fieldCheck{"grace_ms", m.GraceMs == nil || *m.GraceMs < 0}, fieldCheck{"linger_ms", m.LingerMs == nil || *m.LingerMs < 0},
+		fieldCheck{"max_charge_per_application", m.MaxChargePerApplication != nil && *m.MaxChargePerApplication < 1})
+}
+
+// validateAdmission: per-hit admission fields belong to avoidable per-spell
+// mechanics only; reaction_ms is positive; exempt_aura and exempt_after_ms
+// come together, with a positive aura id and a non-negative window.
+func (m Mechanic) validateAdmission(mp string) error {
+	return checkFields(mp,
+		fieldCheck{"reaction_ms", m.ReactionMs != nil && (!m.Avoidable || *m.ReactionMs <= 0)},
+		fieldCheck{"exempt_aura", (m.ExemptAura != 0 || m.ExemptAfterMs != nil) && (!m.Avoidable || m.ExemptAura <= 0 || m.ExemptAfterMs == nil)},
+		fieldCheck{"exempt_after_ms", m.ExemptAfterMs != nil && *m.ExemptAfterMs < 0},
+		fieldCheck{"min_reaction_ms", m.MinReactionMs != nil && (m.ReactionMs == nil || *m.MinReactionMs <= 0 || *m.MinReactionMs > *m.ReactionMs)},
+		fieldCheck{"lock_auras", (len(m.LockAuras) != 0 || m.LockAfterMs != nil) && (!(m.Avoidable || m.Charge == ChargeCarrier) || len(m.LockAuras) == 0 || !idsValid(m.LockAuras) || m.LockAfterMs == nil)},
+		fieldCheck{"lock_after_ms", m.LockAfterMs != nil && *m.LockAfterMs < 0})
+}
+
+func idsValid(ids []int64) bool {
+	seen := map[int64]bool{}
+	for _, id := range ids {
+		if id <= 0 || seen[id] {
+			return false
+		}
+		seen[id] = true
+	}
+	return true
 }

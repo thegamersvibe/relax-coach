@@ -1966,6 +1966,133 @@
     "rule": "an absent used measure takes its own weight out"
   },
   {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if m.Avoidable && m.Spell.ID > 0 {",
+    "new": "if m.Avoidable {",
+    "killed_by": "TestAvoidableUnmeasured",
+    "rule": "E1a name-only mechanic never measured"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if len(m.Roles) != 0 && !slices.Contains(m.Roles, v.role) {",
+    "new": "if false {",
+    "killed_by": "TestAvoidableUnmeasured",
+    "rule": "E1a role filter"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if len(spells) == 0 && len(carriers) == 0 {\n\t\treturn nil\n\t}",
+    "new": "",
+    "killed_by": "TestAvoidableUnmeasured",
+    "rule": "E1a no mechanic is unmeasured, never 100"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if !ok || maxHP <= 0 {",
+    "new": "if !ok {",
+    "killed_by": "TestAvoidableUnmeasured",
+    "rule": "E1a no max health unmeasured"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "maxHP = max(maxHP, e.HPMax.V)",
+    "new": "maxHP = e.HPMax.V",
+    "killed_by": "TestAvoidableFractionOfMaxHealth",
+    "rule": "E1a highest max health"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "\t\t\t\tadmitted[i] = true\n",
+    "new": "\t\t\t\t_ = i\n",
+    "killed_by": "TestAvoidableFractionOfMaxHealth",
+    "rule": "E1a admitted hits are charged (environmental exclusion is now in cfg.AvoidableHits)"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "hit := effective(e.Amount, e.Overkill)",
+    "new": "hit := e.Amount.V",
+    "killed_by": "TestAvoidableFractionOfMaxHealth",
+    "reanchored_from": 296,
+    "rule": "E1a overkill excluded"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "value = sub(value, mul(decimal(perMaxHP), div(integer(taken), integer(maxHP))))",
+    "new": "value = sub(value, mul(decimal(perMaxHP), integer(taken/maxHP)))",
+    "killed_by": "TestAvoidableFractionOfMaxHealth",
+    "rule": "E1a fraction exact"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if h.Charged && h.Carrier == v.actor.ID && !afterCall(f.Events[h.Index]) {",
+    "new": "if h.Carrier == v.actor.ID && !afterCall(f.Events[h.Index]) {",
+    "killed_by": "TestCarrierSplashCharged",
+    "rule": "E1b grace and cap"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "value = sub(value, mul(decimal(splash), integer(hits)))",
+    "new": "value = sub(value, decimal(splash))",
+    "killed_by": "TestCarrierSplashCharged",
+    "rule": "E1b per hit"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "splash, ok := c.Scoring.CountPenalties[\"carrier_splash_hit\"]",
+    "new": "splash, ok := c.Scoring.CountPenalties[\"carrier_splash_hit\"]\n\t\tok = true",
+    "killed_by": "TestCarrierSplashCharged",
+    "rule": "E1b unconfigured penalty"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "\t\tif e.Kind == model.Resurrect {\n\t\t\t\tdead[e.Dst.ID] = false\n\t\t\t}",
+    "new": "",
+    "killed_by": "TestAggroEpisodes",
+    "rule": "E1c resurrected tank"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if !alive || (reset.Present",
+    "new": "if (reset.Present",
+    "killed_by": "TestAggroEpisodes",
+    "rule": "E1c all tanks dead"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "e.TimeMs-reset.V <= *rule.ThreatResetMs",
+    "new": "e.TimeMs-reset.V < *rule.ThreatResetMs-500",
+    "killed_by": "TestAggroEpisodes",
+    "rule": "E1c threat reset window"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "e.TimeMs-last.V >= c.Scoring.Death.PulledAggroMs",
+    "new": "e.TimeMs-last.V > c.Scoring.Death.PulledAggroMs+1",
+    "killed_by": "TestAggroEpisodes",
+    "rule": "E1c episode gap"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if role == \"tank\" {",
+    "new": "if role != \"dps\" {",
+    "killed_by": "TestAggroEpisodes",
+    "rule": "E1c tanks only"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mechanics.go",
+    "old": "mul(decimal(penalty), integer(episodes))",
+    "new": "mul(decimal(penalty), integer(counts[\"boss_swings_taken\"]))",
+    "killed_by": "TestAggroEpisodes",
+    "rule": "E1c priced per episode"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if admitted[i] && e.Dst.ID == v.actor.ID && !afterCall(e) {",
+    "new": "if (i >= 0 && e.SpellID == spells[0].Spell.ID) && e.Dst.ID == v.actor.ID && !afterCall(e) {",
+    "killed_by": "TestAvoidableHitAdmission",
+    "rule": "admitted hits only"
+  },
+  {
     "file": "desktop/internal/raid/score/forever.go",
     "old": "const WarcraftLogsReaderReady = false",
     "new": "const WarcraftLogsReaderReady = true",
@@ -2020,5 +2147,187 @@
     "new": "if p.Name != \"output\" || !model.IsForeverBaseline(p.Baseline) {",
     "killed_by": "TestWarcraftLogsScoreValidation",
     "rule": "L4b: warcraftlogs attribution refused by score validation"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "\t\t\t\tcounts[key+\"_hits\"]++\n",
+    "new": "",
+    "killed_by": "TestAvoidableEligibleHitsPerAbility",
+    "rule": "per-ability eligible hits missing"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "counts[key+\"_damage\"] += hit",
+    "new": "counts[key+\"_damage\"] += e.Amount.V",
+    "killed_by": "TestAvoidableEligibleHitsPerAbility",
+    "rule": "per-ability damage counts overkill"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if hit > 0 {",
+    "new": "if true {",
+    "killed_by": "TestAvoidableEligibleHitsPerAbility",
+    "rule": "zero per-ability damage written"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "key := \"avoidable_spell_\" + strconv.FormatInt(e.SpellID, 10)",
+    "new": "key := \"avoidable_spell_\" + strconv.FormatInt(e.SpellID%100, 10)",
+    "killed_by": "TestAvoidableEligibleHitsPerAbility",
+    "rule": "per-ability key not the spell id"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "counts[\"carrier_aura_\"+strconv.FormatInt(m.CarrierAura, 10)+\"_hits\"]++",
+    "new": "counts[\"carrier_aura_\"+strconv.FormatInt(m.CarrierAura, 10)+\"_hits\"] += 2",
+    "killed_by": "TestAvoidableEligibleHitsPerAbility",
+    "rule": "per-aura carrier hits miscounted"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if admitted[i] && e.Dst.ID == v.actor.ID && !afterCall(e) {",
+    "new": "if admitted[i] && e.Dst.ID == v.actor.ID {",
+    "killed_by": "TestFalseBlameAfterWipeNotCharged",
+    "rule": "false blame: no avoidable damage after the wipe call"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if h.Charged && h.Carrier == v.actor.ID && !afterCall(f.Events[h.Index]) {",
+    "new": "if h.Charged && h.Carrier == v.actor.ID {",
+    "killed_by": "TestFalseBlameAfterWipeNotCharged",
+    "rule": "false blame: no carrier splash after the wipe call"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "afterCall := func(e model.Event) bool { return call.Present && e.TimeMs > call.V }",
+    "new": "afterCall := func(e model.Event) bool { return call.Present }",
+    "killed_by": "TestFalseBlameAfterWipeNotCharged",
+    "rule": "hits before the wipe call stay charged"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if call.Present && e.TimeMs > call.V || tankLost(e.Src.ID, e.TimeMs) ||",
+    "new": "if call.Present && false || tankLost(e.Src.ID, e.TimeMs) ||",
+    "killed_by": "TestAggroNotChargedAfterWipeCall",
+    "rule": "aggro: nothing charged after the wipe call"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "call.Present && e.TimeMs > call.V || tankLost(e.Src.ID, e.TimeMs)",
+    "new": "call.Present && e.TimeMs >= call.V || tankLost(e.Src.ID, e.TimeMs)",
+    "killed_by": "TestAggroNotChargedAfterWipeCall",
+    "rule": "aggro: a swing at the call's own ms is before the call (death parity)"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "|| tankLost(e.Src.ID, e.TimeMs) ||",
+    "new": "|| tankLost(e.Src.ID, e.TimeMs) && false ||",
+    "killed_by": "TestAggroNotChargedWhenTankLostBoss",
+    "rule": "aggro: no charge in a tank-lost-boss death"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "d.FightID == f.ID && d.Cause == model.CauseLostBoss",
+    "new": "d.FightID == f.ID && d.Player.ID == v.actor.ID && d.Cause == model.CauseLostBoss",
+    "killed_by": "TestAggroLostBossFreesSurvivors",
+    "rule": "aggro: a lost-boss verdict frees the survivors' swings too"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "died-at <= c.Scoring.Death.WindowMs",
+    "new": "died-at < 0",
+    "killed_by": "TestAggroNotChargedWhenTankLostBoss",
+    "rule": "aggro: the lost-boss verdict's window is skipped"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "\t\t\t\t\tgrace[unit] = e.TimeMs",
+    "new": "\t\t\t\t\t_ = unit",
+    "killed_by": "TestAggroTankDeathGrace",
+    "rule": "aggro: a tank death starts the grace"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "|| inGrace && e.TimeMs-opened <= c.Scoring.Death.AggroTankDeathGraceMs {",
+    "new": "|| inGrace && opened < 0 {",
+    "killed_by": "TestAggroTankDeathGrace",
+    "rule": "aggro: no charge within the tank-death grace"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "e.TimeMs-opened <= c.Scoring.Death.AggroTankDeathGraceMs",
+    "new": "e.TimeMs-opened < c.Scoring.Death.AggroTankDeathGraceMs",
+    "killed_by": "TestAggroTankDeathGrace",
+    "rule": "aggro: a swing at exactly the grace ms is free"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "delete(grace, e.Src.ID) // another tank has this boss unit",
+    "new": "_ = grace",
+    "killed_by": "TestAggroTankDeathGrace",
+    "rule": "aggro: another tank taking a boss swing ends the grace"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if bossMelee && !dead[e.Dst.ID] &&",
+    "new": "if bossMelee &&",
+    "killed_by": "TestAggroTankDeathGrace",
+    "rule": "aggro: a swing on the dead tank does not end the grace"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": " || e.Kind == model.Missed && e.SpellID == 0 && e.SpellName == \"\"",
+    "new": "",
+    "killed_by": "TestAggroTankDeathGrace",
+    "rule": "aggro: a missed swing on another tank ends the grace"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "delete(grace, e.Src.ID) // another tank has this boss unit",
+    "new": "clear(grace) // another tank has this boss unit",
+    "killed_by": "TestAggroTankDeathGracePerBossUnit",
+    "rule": "aggro: the tank-death grace ends per boss unit"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if e.IsDeath() && verdict[e.Dst.ID][e.TimeMs] && killer[e.Dst.ID] != \"\" {",
+    "new": "if false {",
+    "killed_by": "TestAggroLostBossFreesSurvivors",
+    "rule": "aggro: a lost-boss death marks its boss unit's window"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "d.FightID == f.ID && d.Cause == model.CauseLostBoss",
+    "new": "d.FightID == f.ID",
+    "killed_by": "TestAggroNotChargedWhenTankLostBoss",
+    "rule": "aggro: only the lost-boss verdict frees the run, not any death"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "cfg.AvoidableHits(f.Events, m, f.Combatants)",
+    "new": "cfg.AvoidableHits(f.Events, m, nil)",
+    "killed_by": "TestFalseBlameSnapshotMiasmaDipIsFree",
+    "rule": "false blame: avoidable damage reads the pull snapshot"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "\t\t\topens[i] = killer[e.Dst.ID]\n",
+    "new": "\t\t\t_ = i\n",
+    "killed_by": "TestAggroLostBossOpensGrace",
+    "rule": "aggro: a lost-boss death opens its killing unit's grace"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "opens[i] = killer[e.Dst.ID]",
+    "new": "opens[i] = e.Dst.ID",
+    "killed_by": "TestAggroLostBossOpensGrace",
+    "rule": "aggro: the lost-boss grace is the killing boss unit's"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "grace[unit] = e.TimeMs // the tank lost this unit",
+    "new": "grace[unit] = e.TimeMs - 100000 // the tank lost this unit",
+    "killed_by": "TestAggroLostBossOpensGrace",
+    "rule": "aggro: the lost-boss grace runs from the death"
   }
 ]

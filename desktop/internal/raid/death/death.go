@@ -55,6 +55,10 @@ type context struct {
 	start, end int // absolute event indices; end identifies this UNIT_DIED line
 	window     []model.Event
 	wipeCall   model.Opt
+	// The encounter's threat reset (threat_reset_spell_ids within
+	// threat_reset_ms): the boss turning then is not the tank's loss.
+	threatReset   []int64
+	threatResetMs *int64
 }
 
 // Review returns deaths in stable time order, summaries of wiped boss fights,
@@ -86,7 +90,7 @@ func Review(f model.Fight, runEndMs int64, config cfg.Config) ([]model.Death, []
 			excluded++
 			continue
 		}
-		c := context{view: v, params: snapshot.Scoring.Death, victim: p, at: e.TimeMs, end: i, mechanics: encounter.Mechanics, wipeCall: call}
+		c := context{view: v, params: snapshot.Scoring.Death, victim: p, at: e.TimeMs, end: i, mechanics: encounter.Mechanics, wipeCall: call, threatReset: encounter.ThreatResetSpellIDs, threatResetMs: encounter.ThreatResetMs}
 		c.start, c.window = v.deathWindow(p.ID, c.at-c.params.WindowMs, i)
 		deaths = append(deaths, classify(&c))
 	}
