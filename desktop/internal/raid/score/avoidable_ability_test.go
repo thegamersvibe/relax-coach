@@ -29,6 +29,7 @@ func TestAvoidableEligibleHitsPerAbility(t *testing.T) {
 		hit(102600, 901, d, 50000, 0),   // not a mechanic
 		hit(102700, 910, d, 7000, 0),    // every role
 		hit(102800, 910, tank, 6000, 0), // every role: the tank's one eligible hit
+		hit(102900, 910, e, 0, 0),       // a fully absorbed hit: counted, but no damage key
 		mt.At(103000).Src(boss).Dst(e).Spell(501, "Mark").Aura(model.AuraApplied, "DEBUFF").Build(),
 		mt.At(103100).Src(e).Dst(d).Spell(502, "Synthetic splash").Damage(5000, 0).Build(),    // charged to e
 		mt.At(103200).Src(e).Dst(tank).Spell(502, "Synthetic splash").Damage(5000, 0).Build(), // charged to e
@@ -42,7 +43,7 @@ func TestAvoidableEligibleHitsPerAbility(t *testing.T) {
 	}{
 		{tank, map[string]int64{"avoidable_spell_910_hits": 1, "avoidable_spell_910_damage": 6000}},
 		{d, map[string]int64{"avoidable_spell_900_hits": 2, "avoidable_spell_900_damage": 13000, "avoidable_spell_910_hits": 1, "avoidable_spell_910_damage": 7000}},
-		{e, map[string]int64{"carrier_aura_501_hits": 2}},
+		{e, map[string]int64{"carrier_aura_501_hits": 2, "avoidable_spell_910_hits": 1}},
 	} {
 		got := avoidableCounts(t, f, c, tc.p).Evidence.Counts
 		for _, k := range []string{"avoidable_spell_900_hits", "avoidable_spell_900_damage", "avoidable_spell_901_hits", "avoidable_spell_910_hits", "avoidable_spell_910_damage", "carrier_aura_501_hits"} {

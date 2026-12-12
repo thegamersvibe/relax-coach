@@ -3,6 +3,7 @@ package score
 import (
 	"math/big"
 	"slices"
+	"strconv"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
@@ -14,6 +15,11 @@ import (
 // It is nil (unmeasured, never 100) when the encounter has no enabled mechanic
 // for his role, a needed penalty is unconfigured, or a per-spell mechanic
 // applies and no advanced-log max health of his was seen in the fight.
+// The part data also carries the same eligible numbers per ability, so an
+// explanation never shows a mechanic's all-hit total: avoidable_spell_<id>_hits
+// and _damage (admitted hits on him of an eligible per-spell mechanic) and
+// carrier_aura_<id>_hits (splash hits charged to him as that aura's holder),
+// each written only when above zero.
 func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Config, counts map[string]int64) *big.Rat {
 	var spells []cfg.Mechanic
 	var carriers []cfg.Mechanic
@@ -48,7 +54,13 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 				maxHP = max(maxHP, e.HPMax.V)
 			}
 			if admitted[i] && e.Dst.ID == v.actor.ID {
-				taken += effective(e.Amount, e.Overkill)
+				hit := effective(e.Amount, e.Overkill)
+				taken += hit
+				key := "avoidable_spell_" + strconv.FormatInt(e.SpellID, 10)
+				counts[key+"_hits"]++
+				if hit > 0 {
+					counts[key+"_damage"] += hit
+				}
 			}
 		}
 		counts["avoidable_damage"], counts["avoidable_max_health"] = taken, maxHP
@@ -68,6 +80,7 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 			for _, h := range cfg.CarrierHits(f.Events, m, players, f.Owners) {
 				if h.Charged && h.Carrier == v.actor.ID {
 					hits++
+					counts["carrier_aura_"+strconv.FormatInt(m.CarrierAura, 10)+"_hits"]++
 				}
 			}
 		}

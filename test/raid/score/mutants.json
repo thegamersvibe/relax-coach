@@ -2009,9 +2009,10 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "taken += effective(e.Amount, e.Overkill)",
-    "new": "taken += e.Amount.V",
+    "old": "hit := effective(e.Amount, e.Overkill)",
+    "new": "hit := e.Amount.V",
     "killed_by": "TestAvoidableFractionOfMaxHealth",
+    "reanchored_from": 296,
     "rule": "E1a overkill excluded"
   },
   {
@@ -2146,5 +2147,40 @@
     "new": "if p.Name != \"output\" || !model.IsForeverBaseline(p.Baseline) {",
     "killed_by": "TestWarcraftLogsScoreValidation",
     "rule": "L4b: warcraftlogs attribution refused by score validation"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "\t\t\t\tcounts[key+\"_hits\"]++\n",
+    "new": "",
+    "killed_by": "TestAvoidableEligibleHitsPerAbility",
+    "rule": "per-ability eligible hits missing"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "counts[key+\"_damage\"] += hit",
+    "new": "counts[key+\"_damage\"] += e.Amount.V",
+    "killed_by": "TestAvoidableEligibleHitsPerAbility",
+    "rule": "per-ability damage counts overkill"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if hit > 0 {",
+    "new": "if true {",
+    "killed_by": "TestAvoidableEligibleHitsPerAbility",
+    "rule": "zero per-ability damage written"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "key := \"avoidable_spell_\" + strconv.FormatInt(e.SpellID, 10)",
+    "new": "key := \"avoidable_spell_\" + strconv.FormatInt(e.SpellID%100, 10)",
+    "killed_by": "TestAvoidableEligibleHitsPerAbility",
+    "rule": "per-ability key not the spell id"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "counts[\"carrier_aura_\"+strconv.FormatInt(m.CarrierAura, 10)+\"_hits\"]++",
+    "new": "counts[\"carrier_aura_\"+strconv.FormatInt(m.CarrierAura, 10)+\"_hits\"] += 2",
+    "killed_by": "TestAvoidableEligibleHitsPerAbility",
+    "rule": "per-aura carrier hits miscounted"
   }
 ]
