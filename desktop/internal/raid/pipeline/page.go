@@ -300,7 +300,9 @@ func (b *Builder) Page(run fights.Run, parsed logfmt.ParseReport, officerPath st
 			}
 		}
 		s := RaidSummary(RaidSummaryInput{Wipes: p.Wipes, Deaths: p.Deaths, Avoid: b.avoid.Raid, Labelled: b.avoid.Labelled, Encounters: encounters, Dropped: b.night.Dropped()})
-		p.Summary = &s
+		if len(s.WipeCauses)+len(s.Avoidable)+len(s.KillsDiffer)+len(s.Usage) > 0 {
+			p.Summary = &s // no lines: no empty summary card
+		}
 	}
 	byID := map[string]model.NightScore{}
 	// Score has already admitted each fight; a non-raid label must not hide
@@ -336,7 +338,7 @@ func (b *Builder) Page(run fights.Run, parsed logfmt.ParseReport, officerPath st
 					mine = append(mine, d)
 				}
 			}
-			row.Why, row.Next = ExplainPlayer(ExplainInput{Night: s, Summary: summary, Fights: fightsByID, Deaths: mine, Avoidable: b.avoid.Player[a.ID], DamageTaken: b.avoid.Taken[a.ID], Config: c})
+			row.Why, row.Next = ExplainPlayer(ExplainInput{Night: s, Summary: summary, Fights: fightsByID, Deaths: mine, Avoidable: b.avoid.Player[a.ID], AvoidRoles: b.avoid.Roles, DamageTaken: b.avoid.Taken[a.ID], Config: c})
 		}
 		if !s.Tenths.Present {
 			p.Unscored = append(p.Unscored, row)
