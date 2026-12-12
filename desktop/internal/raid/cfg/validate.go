@@ -81,6 +81,7 @@ func (s Scoring) validate() error {
 		fieldCheck{"night.min_boss_share", !fraction(n.MinBossShare) || !same(n.MaxTrashShare+n.MinBossShare, 1)},
 		fieldCheck{"night.kill_weight", n.KillWeight <= 0 || n.KillWeight > 1},
 		fieldCheck{"night.wipe_weight", n.WipeWeight < 0 || n.WipeWeight >= n.KillWeight},
+		fieldCheck{"night.drop_wipe_observed_below", !fraction(n.DropWipeObservedBelow)},
 		fieldCheck{"confidence.min_coverage", !fraction(c.MinCoverage)},
 		fieldCheck{"confidence.provisional_min_coverage", c.ProvisionalMinCoverage <= 0 || c.ProvisionalMinCoverage >= c.MinCoverage},
 		fieldCheck{"confidence.low_confidence_fight_ms", c.LowConfidenceFightMs <= 0},
