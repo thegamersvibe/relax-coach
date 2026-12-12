@@ -431,6 +431,8 @@ func (m *Manager) loop() {
 	timer.Stop()
 	defer timer.Stop()
 	delay := m.retryBase
+	// A refresh failure temporarily replaces the queue's status, not its work.
+	var refreshFailure, beforeRefreshFailure string
 	// backoff retries a failed pass later: bounded, doubling, never busy.
 	backoff := func() {
 		timer.Reset(delay)
@@ -679,7 +681,25 @@ func (m *Manager) loop() {
 		// is a job held by an unknown answer. Only an answered refresh ends
 		// here: a failed one (429 quota_exceeded, a 403 refusal, an unlinked
 		// token) keeps its message, QuotaUntil and backoff below.
+		if !refreshOnly || job != nil {
+			refreshFailure, beforeRefreshFailure = "", ""
+		} else if meErr != nil {
+			if refreshFailure == "" || m.status.Message != refreshFailure {
+				beforeRefreshFailure = m.status.Message
+			}
+			refreshFailure = meErr.Error()
+		}
 		if refreshOnly && meErr == nil && job == nil && !m.heldUploadOnlyLocked() {
+			// Clear only the failure this refresh replaced. A pending job
+			// gets its waiting line back; unrelated newer notices stay put.
+			if refreshFailure != "" && m.status.Message == refreshFailure {
+				if len(m.state.Jobs) > 0 {
+					m.status.Message = beforeRefreshFailure
+				} else {
+					m.status.Message = "Linked to relaxbro.app. Finished logs upload when a written night file is available."
+				}
+			}
+			refreshFailure, beforeRefreshFailure = "", ""
 			if m.nextJobLocked() != nil || len(m.state.Abandon) > 0 {
 				m.wakeLocked()
 			}
