@@ -71,6 +71,9 @@ func LoadHostedFS(files fs.FS, raw []byte) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := validateHostedAvoidable(doc.Avoidable, base); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrHostedRulesRefused, err)
+	}
 	overlay, err := doc.overlay(files, base)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrHostedRulesRefused, err)
