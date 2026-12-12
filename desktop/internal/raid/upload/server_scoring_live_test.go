@@ -74,10 +74,11 @@ func TestServerScoringFlagIsABuildTag(t *testing.T) {
 	}
 }
 
-// buildLine is a Go file's first line, the build constraint of the flag pair.
+// buildLine is a Go file's first line, the build constraint of the flag pair,
+// without its line ending (LF or CRLF: a Windows checkout).
 func buildLine(src []byte) string {
 	line, _, _ := strings.Cut(string(src), "\n")
-	return line
+	return strings.TrimSuffix(line, "\r")
 }
 
 // buiden (#170, 2): a Windows checkout with CRLF line endings has the same
