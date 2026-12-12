@@ -2090,5 +2090,19 @@
     "new": "_ = scale",
     "killed_by": "TestE3NightPartsFollowTheCap",
     "rule": "E3 night table follows the cap"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_output.go",
+    "old": "p.role == v.role && p.aliveMs > 0 && p.observed",
+    "new": "p.role == v.role && p.observed",
+    "killed_by": "TestWholePullOutputPeersMustBeAlive",
+    "rule": "E2 review: whole-pull peers must be alive in the pull"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "!f.Partial && d.Present && d.V > 0 && v.observed",
+    "new": "!f.Partial && d.Present && d.V >= 0 && v.observed",
+    "killed_by": "TestZeroLengthPullIsNotScored",
+    "rule": "E2 review: a zero-length pull is never scored"
   }
 ]
