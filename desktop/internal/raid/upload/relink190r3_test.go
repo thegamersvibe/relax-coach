@@ -60,9 +60,12 @@ func TestUploadOnlyRelinkNoPutWithoutOfficer(t *testing.T) {
 			relinkB(t, c, s, tc.me)
 			m.Wake()
 			close(s.release)
-			settle(m, 5*time.Second, func(st Status) bool {
+			settled := settle(m, 5*time.Second, func(st Status) bool {
 				return !st.Busy && s.count(relinkTokenB, "/api/companion/me") != 0
 			})
+			if settled.Busy || s.count(relinkTokenB, "/api/companion/me") == 0 {
+				t.Fatal("worker did not settle after asking the new link")
+			}
 			time.Sleep(200 * time.Millisecond) // a late PUT would show here
 			st := m.Status()
 			if s.puts() != 0 || relinkStored(s) != 0 || s.count(relinkTokenB, "/upload/start") != 0 {
