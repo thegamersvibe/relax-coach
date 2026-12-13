@@ -1838,42 +1838,42 @@
     "file": "desktop/internal/raid/cfg/hosted_avoidable.go",
     "old": "r.Weight < 0 || r.Weight > 1",
     "new": "r.Weight > 1",
-    "killed_by": "TestHostedAvoidableDroppedEntryCount",
+    "killed_by": "TestHostedAvoidableDroppedEntries",
     "rule": "officer negative weight refused"
   },
   {
     "file": "desktop/internal/raid/cfg/hosted_avoidable.go",
     "old": "r.Weight < 0 || r.Weight > 1",
     "new": "r.Weight < 0",
-    "killed_by": "TestHostedAvoidableDroppedEntryCount",
+    "killed_by": "TestHostedAvoidableDroppedEntries",
     "rule": "officer amplifying weight refused"
   },
   {
     "file": "desktop/internal/raid/cfg/hosted_avoidable.go",
     "old": "!slices.Contains(hostedVocab.AvoidableEncounters, r.EncounterID)",
     "new": "false",
-    "killed_by": "TestHostedAvoidableDroppedEntryCount",
+    "killed_by": "TestHostedAvoidableDroppedEntries",
     "rule": "officer unknown boss refused"
   },
   {
     "file": "desktop/internal/raid/cfg/hosted_avoidable.go",
     "old": "!slices.Contains(hostedVocab.AvoidableAbilities, key)",
     "new": "false",
-    "killed_by": "TestHostedAvoidableDroppedEntryCount",
+    "killed_by": "TestHostedAvoidableDroppedEntries",
     "rule": "officer cross-boss or unknown spell refused"
   },
   {
     "file": "desktop/internal/raid/cfg/hosted_avoidable.go",
     "old": "else if seen[key] {",
     "new": "else if false {",
-    "killed_by": "TestHostedAvoidableDroppedEntryCount",
+    "killed_by": "TestHostedAvoidableDroppedEntries",
     "rule": "officer duplicate pair refused"
   },
   {
     "file": "desktop/internal/raid/cfg/hosted_avoidable.go",
     "old": "else if bosses[id] {",
     "new": "else if false {",
-    "killed_by": "TestHostedAvoidableDroppedEntryCount",
+    "killed_by": "TestHostedAvoidableDroppedEntries",
     "rule": "officer duplicate progress boss refused"
   },
   {
