@@ -41,6 +41,7 @@ func TestCorpseEndsAtTheRevivalNotTheResurrectLine(t *testing.T) {
 		// contradicted one never accepted keeps the corpse up to its line.
 		{"confirmed_rez_live_tick_warns", reaction, []model.Event{died(2000, "a"), rez(4100, "a"), hp(4200, "a", 8000), hitEvent(4500, 900, "a"), hitEvent(5300, 900, "a")}, []int{4}},
 		{"contradicted_never_accepted", plain, []model.Event{died(2000, "a"), hitEvent(3000, 900, "a"), rez(4100, "a"), hp(4200, "a", 0)}, nil},
+		{"contradicted_then_died_again", plain, []model.Event{died(2000, "a"), hitEvent(3000, 900, "a"), rez(4100, "a"), hp(4200, "a", 0), died(5000, "a")}, nil},
 	} {
 		got := []int(nil)
 		hits := cfg.AvoidableHits(tc.events, tc.m, nil)

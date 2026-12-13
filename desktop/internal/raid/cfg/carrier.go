@@ -36,8 +36,8 @@ type application struct {
 // holder. A holder still counts for LingerMs after the aura's removal, but
 // not after his death. Nothing is charged while the carrier or the victim is
 // movement-locked (LockAuras, held from an APPLY, a REFRESH or the pull-start
-// snapshot), nor for a hit on a victim who is already dead (until he is
-// resurrected): such a hit names no carrier and uses none of the cap.
+// snapshot), nor for a hit on a victim who is already dead (until he comes
+// alive again by Revivals): such a hit names no carrier and uses none of the cap.
 func CarrierHits(events []model.Event, m Mechanic, players map[string]bool, owners map[string]string, snapshot []model.Combatant) []CarrierHit {
 	if m.Charge != ChargeCarrier || m.CarrierAura <= 0 || len(m.CarrierSpellIDs) == 0 || m.GraceMs == nil || m.LingerMs == nil {
 		return nil
@@ -45,8 +45,12 @@ func CarrierHits(events []model.Event, m Mechanic, players map[string]bool, owne
 	held := map[string]*application{}
 	locks := newLocks(m, snapshot)
 	dead := map[string]bool{}
+	revive := Revivals(events) // a contradicted resurrection revives at his first positive sample
 	var out []CarrierHit
 	for i, e := range events {
+		for _, id := range revive[i] {
+			dead[id] = false
+		}
 		if locks.observe(e) {
 			continue
 		}
@@ -54,9 +58,6 @@ func CarrierHits(events []model.Event, m Mechanic, players map[string]bool, owne
 			delete(held, e.Dst.ID) // a dead carrier pulses no more
 			dead[e.Dst.ID] = true
 			continue
-		}
-		if e.Kind == model.Resurrect {
-			dead[e.Dst.ID] = false
 		}
 		if e.SpellID == m.CarrierAura && players[e.Dst.ID] {
 			switch e.Kind {

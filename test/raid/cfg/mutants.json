@@ -2089,7 +2089,7 @@
   },
   {
     "file": "desktop/internal/raid/cfg/carrier.go",
-    "old": "\t\t\tdead[e.Dst.ID] = false\n",
+    "old": "\t\t\tdead[id] = false\n",
     "new": "",
     "killed_by": "TestCarrierHits",
     "rule": "a resurrected victim can be charged again"
@@ -2166,10 +2166,10 @@
   },
   {
     "file": "desktop/internal/raid/cfg/avoidable_hits.go",
-    "old": "\t\t\t\tfor j := d + 1; j < i; j++ {",
-    "new": "\t\t\t\tfor j := d + 1; j < len(events); j++ {",
+    "old": "\t\tfor j := died[id] + 1; j < to; j++ {",
+    "new": "\t\tfor j := died[id] + 1; j < len(events); j++ {",
     "killed_by": "TestAvoidableHitsFollowups",
-    "rule": "AVOID-g a corpse ends at the resurrection"
+    "rule": "AVOID-g a corpse ends where the player comes alive"
   },
   {
     "file": "desktop/internal/raid/cfg/avoidable_hits.go",
@@ -2233,5 +2233,40 @@
     "new": "\t\tcase at >= 0:\n\t\t\tout[i] = append(out[i], id)",
     "killed_by": "TestRevivals",
     "rule": "AVOID-d a contradicted resurrection revives at the positive sample"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "\trevive := Revivals(events)\n\tdied := map[string]int{}",
+    "new": "\trevive := map[int][]string{}\n\tdied := map[string]int{}",
+    "killed_by": "TestCorpseEndsAtTheRevivalNotTheResurrectLine",
+    "rule": "AVOID-g' a corpse ends at the revival, not the contradicted resurrection line"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "\tfor id, r := range rezLine {\n\t\tmark(id, r)\n\t}",
+    "new": "",
+    "killed_by": "TestCorpseEndsAtTheRevivalNotTheResurrectLine",
+    "rule": "AVOID-g' a contradicted resurrection never accepted keeps the corpse up to its line"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "\t\t\tif r, ok := rezLine[e.Dst.ID]; ok {\n\t\t\t\tmark(e.Dst.ID, r)",
+    "new": "\t\t\tif r, ok := rezLine[e.Dst.ID]; ok {\n\t\t\t\t_ = r",
+    "killed_by": "TestCorpseEndsAtTheRevivalNotTheResurrectLine",
+    "rule": "AVOID-g' a later death keeps the corpse up to the contradicted resurrection line"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/carrier.go",
+    "old": "\trevive := Revivals(events) //",
+    "new": "\trevive := map[int][]string{} //",
+    "killed_by": "TestCorpseEndsAtTheRevivalNotTheResurrectLine",
+    "rule": "AVOID-g' a pulse on a revived victim is charged again"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/carrier.go",
+    "old": "\t\tfor _, id := range revive[i] {\n\t\t\tdead[id] = false\n\t\t}",
+    "new": "\t\tif e.Kind == model.Resurrect {\n\t\t\tdead[e.Dst.ID] = false\n\t\t}",
+    "killed_by": "TestCorpseEndsAtTheRevivalNotTheResurrectLine",
+    "rule": "AVOID-g' a pulse on a contradicted-resurrection corpse is nobody's charge"
   }
 ]
