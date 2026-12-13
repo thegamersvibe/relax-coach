@@ -19,12 +19,19 @@ func officerAvoidableCounts(f model.Fight, v *playerView, m cfg.Mechanic, c cfg.
 	call := cfg.WipeCall(f, c.Scoring.Death)
 	afterCall := func(e model.Event) bool { return call.Present && e.TimeMs > call.V }
 	if m.Avoidable {
-		var damage int64
+		var hits, damage int64
 		for i := range cfg.AvoidableHits(f.Events, m, f.Combatants) {
 			e := f.Events[i]
 			if e.Dst.ID == v.actor.ID && !afterCall(e) {
+				hits++
 				damage += effective(e.Amount, e.Overkill)
 			}
+		}
+		// The classification count, kept apart from the scoring counts
+		// (avoidable_spell_<id>_*, absent for an excluded ability): the raid
+		// summary's top abilities and death review read it (pipeline).
+		if hits > 0 {
+			counts["officer_avoidable_hits."+suffix] = hits
 		}
 		if damage > 0 {
 			counts["officer_avoidable_damage."+suffix] = damage

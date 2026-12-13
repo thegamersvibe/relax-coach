@@ -67,20 +67,26 @@ func hostedBad(n *hostedNode) []HostedRefusal {
 // weight is out of range, so a later entry for the same pair is dropped as a
 // duplicate: the site's save checks in the same order and lists both, and a
 // repeated pair is never applied (fail-closed).
-func readHostedAvoidable(n *hostedNode) (*HostedAvoidable, []HostedRefusal) {
+//
+// entries counts the entries not applied, however many refusals each has: a
+// section dropped whole counts every ability and progress boss it carried
+// (at least 1: its global switch is not applied either).
+func readHostedAvoidable(n *hostedNode) (_ *HostedAvoidable, _ []HostedRefusal, entries int) {
 	const at = "$.avoidable"
 	dropped := slices.Clone(n.bad)
+	carried := 0
 	for k, key := range n.keys {
 		v := n.vals[k]
 		if (key == "abilities" || key == "progressBosses") && v.kind == 'a' {
 			dropped = append(dropped, v.bad...)
+			carried += len(v.items)
 			continue
 		}
 		dropped = append(dropped, hostedBad(v)...)
 	}
 	dropped = append(dropped, collectHostedRefusals(func(no func(string, string)) { hostedShape(n, hostedAvoidableShape, at, no) })...)
 	if len(dropped) > 0 {
-		return nil, capDropped(dropped)
+		return nil, capDropped(dropped), max(carried, 1)
 	}
 	a := &HostedAvoidable{Enabled: n.field("enabled").b}
 	seen := map[hostedAvoidableKey]bool{}
@@ -109,6 +115,7 @@ func readHostedAvoidable(n *hostedNode) (*HostedAvoidable, []HostedRefusal) {
 		}
 		if len(bad) > 0 {
 			dropped = append(dropped, bad...)
+			entries++
 			continue
 		}
 		a.Abilities, a.abilityAt = append(a.Abilities, r), append(a.abilityAt, i)
@@ -130,11 +137,12 @@ func readHostedAvoidable(n *hostedNode) (*HostedAvoidable, []HostedRefusal) {
 		}
 		if len(bad) > 0 {
 			dropped = append(dropped, bad...)
+			entries++
 			continue
 		}
 		a.ProgressBosses, a.bossAt = append(a.ProgressBosses, id), append(a.bossAt, i)
 	}
-	return a, capDropped(dropped)
+	return a, capDropped(dropped), entries
 }
 
 // capDropped bounds the record as a refusal list is bounded: at most

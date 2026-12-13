@@ -67,6 +67,14 @@ func (c *Config) HostedAvoidableDropped() []HostedRefusal {
 	return slices.Clone(c.readOnly().avoidableDropped)
 }
 
+// HostedAvoidableDroppedEntries is how many officer avoidable entries are not
+// applied: one per entry however many refusals it has, and every entry of a
+// section dropped whole (at least 1). Unlike the refusal record it is never
+// capped. The desktop log and the worker's avoidable_dropped:<n> report it.
+func (c *Config) HostedAvoidableDroppedEntries() int {
+	return c.readOnly().avoidableDroppedEntries
+}
+
 // AvoidableAdjustment returns the penalty multiplier and officer explanation.
 // The built-in policy is unchanged unless a hosted document explicitly reduces
 // it. Disabled measures are excluded, not awarded a perfect score. This is a

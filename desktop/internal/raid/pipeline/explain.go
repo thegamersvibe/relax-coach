@@ -1047,8 +1047,26 @@ func AdmittedRaidAvoidable(scores []model.NightScore, fights map[string]model.Fi
 				if p.Name != "mechanics" {
 					continue
 				}
+				// The raid summary states classification facts, not the
+				// officers' scoring: an ability the policy touched is read
+				// from its own classification count (officer_avoidable_hits.<id>
+				// and _damage.<id>, every admitted hit before the wipe call),
+				// since its scoring counts are weighted out or absent.
+				officer := map[string]bool{}
 				for k, v := range p.Evidence.Counts {
-					if strings.HasPrefix(k, "avoidable_spell_") {
+					if id, ok := strings.CutPrefix(k, "officer_avoidable_hits."); ok {
+						officer[id] = true
+						sum["avoidable_spell_"+id+"_hits"] += v
+						sum["avoidable_spell_"+id+"_damage"] += p.Evidence.Counts["officer_avoidable_damage."+id]
+					}
+				}
+				for k, v := range p.Evidence.Counts {
+					rest, ok := strings.CutPrefix(k, "avoidable_spell_")
+					if !ok {
+						continue
+					}
+					id, _, _ := strings.Cut(rest, "_")
+					if !officer[id] {
 						sum[k] += v
 					}
 				}

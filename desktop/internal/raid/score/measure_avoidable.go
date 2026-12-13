@@ -15,7 +15,9 @@ import (
 // clamp(start - avoidable_per_maxhp*fraction - carrier_splash_hit*hits).
 // It is nil (unmeasured, never 100) when the encounter has no enabled mechanic
 // for his role, a needed penalty is unconfigured, or a per-spell mechanic
-// applies and no advanced-log max health of his was seen in the fight.
+// applies and no advanced-log max health of his was seen in the fight. That
+// last case holds under any officer policy: a mechanic switched off or to
+// weight 0 still needs the max health it would have needed built in.
 // The part data also carries the same eligible numbers per ability, so an
 // explanation never shows a mechanic's all-hit total: avoidable_spell_<id>_hits
 // and _damage (admitted hits on him of an eligible per-spell mechanic) and
@@ -24,10 +26,14 @@ import (
 func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Config, counts map[string]int64) *big.Rat {
 	var spells []cfg.Mechanic
 	var carriers []cfg.Mechanic
+	// needsMaxHP: the built-in policy measures this player only with his max
+	// health (a per-spell mechanic applies), whatever officers weight it.
+	needsMaxHP := false
 	for _, m := range rule.Mechanics {
 		if len(m.Roles) != 0 && !slices.Contains(m.Roles, v.role) {
 			continue
 		}
+		needsMaxHP = needsMaxHP || m.Avoidable && m.Spell.ID > 0
 		weight, note := c.AvoidableAdjustment(f.EncounterID, m.Spell.ID)
 		if note != "" {
 			officerAvoidableCounts(f, v, m, c, counts)
@@ -83,6 +89,12 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 			return nil
 		}
 		value = sub(value, mul(decimal(perMaxHP), div(weightedTaken, integer(maxHP))))
+	} else if needsMaxHP && !seenMaxHP(f, v) {
+		// Officers switched every per-spell mechanic off or to weight 0. A
+		// fight the built-in policy leaves unmeasured (no max health of his
+		// in the log) stays unmeasured: the switches only lower a charge and
+		// never turn the carrier splash alone into a measured penalty.
+		return nil
 	}
 	if len(carriers) > 0 {
 		splash, ok := c.Scoring.CountPenalties["carrier_splash_hit"]
@@ -109,6 +121,17 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 		value = sub(value, mul(decimal(splash), weightedHits))
 	}
 	return clamp(value)
+}
+
+// seenMaxHP reports an advanced-log max health of the player in the fight,
+// the per-spell avoidable denominator.
+func seenMaxHP(f model.Fight, v *playerView) bool {
+	for _, e := range f.Events {
+		if e.InfoUnit == v.actor.ID && e.HPMax.Present && e.HPMax.V > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // aggroEpisodes counts the boss's landed melee runs on a non-tank while at

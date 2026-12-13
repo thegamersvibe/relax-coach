@@ -74,6 +74,7 @@ func LoadHostedFS(files fs.FS, raw []byte) (*Config, error) {
 	}
 	// Entries the loaded bundle cannot apply are dropped, never the document.
 	avoidable, dropped := applicableHostedAvoidable(doc.Avoidable, base)
+	entries := doc.avoidableDroppedEntries + len(dropped) // one record per entry here
 	dropped = capDropped(append(slices.Clone(doc.AvoidableDropped), dropped...))
 	overlay, err := doc.overlay(files, base)
 	if err != nil {
@@ -87,6 +88,7 @@ func LoadHostedFS(files fs.FS, raw []byte) (*Config, error) {
 	c.rules, c.snapshot.rules = source, source
 	c.avoidable, c.snapshot.avoidable = cloneHostedAvoidable(avoidable), cloneHostedAvoidable(avoidable)
 	c.avoidableDropped, c.snapshot.avoidableDropped = slices.Clone(dropped), slices.Clone(dropped)
+	c.avoidableDroppedEntries, c.snapshot.avoidableDroppedEntries = entries, entries
 	unseen := unseenFlask(base.PrepRules.Catalogue)
 	c.unseenFlask, c.snapshot.unseenFlask = unseen, unseen
 	return c, nil

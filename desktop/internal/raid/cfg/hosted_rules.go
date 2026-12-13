@@ -93,6 +93,9 @@ type HostedRules struct {
 	// a value deeper than maxDepth, which refuse it wherever they are. One
 	// entry with two problems has two records.
 	AvoidableDropped []HostedRefusal
+	// avoidableDroppedEntries counts the entries left out, one per entry
+	// whatever its records (a section dropped whole: each entry it carried).
+	avoidableDroppedEntries int
 
 	schema    int64
 	specOrder []string // the document's spec order, for the refusal order
@@ -694,7 +697,7 @@ func hostedDocument(root *hostedNode) *HostedRules {
 		doc.Specs[key] = hostedCard(specs.vals[k])
 	}
 	if a, ok := root.get("avoidable"); ok {
-		doc.Avoidable, doc.AvoidableDropped = readHostedAvoidable(a)
+		doc.Avoidable, doc.AvoidableDropped, doc.avoidableDroppedEntries = readHostedAvoidable(a)
 	}
 	// Content checks need the schema and the documents' spec order.
 	doc.schema = root.field("schema").integer()

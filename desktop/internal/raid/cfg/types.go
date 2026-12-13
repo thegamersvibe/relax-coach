@@ -33,6 +33,9 @@ type Config struct {
 	// avoidableDropped: why officer avoidable entries the hosted document
 	// carried are not applied, one refusal each (HostedAvoidableDropped).
 	avoidableDropped []HostedRefusal
+	// avoidableDroppedEntries: how many entries those refusals left out
+	// (HostedAvoidableDroppedEntries).
+	avoidableDroppedEntries int
 }
 
 type Scoring struct {

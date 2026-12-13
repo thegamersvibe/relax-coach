@@ -2616,5 +2616,26 @@
     "new": "return m.score(&m.allBoss, &m.allTrash, &m.allBoss, &m.allTrash, false, c)",
     "killed_by": "TestCorelessShortPullCarriesNoCoverage",
     "rule": "E3 coreless coverage reads the coverage groups"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "} else if needsMaxHP && !seenMaxHP(f, v) {",
+    "new": "} else if false && needsMaxHP && !seenMaxHP(f, v) {",
+    "killed_by": "TestOfficerAvoidableNeverMeasuresAnUnmeasuredFight",
+    "rule": "officer switches never measure a fight the built-in policy leaves unmeasured"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "needsMaxHP = needsMaxHP || m.Avoidable && m.Spell.ID > 0",
+    "new": "needsMaxHP = needsMaxHP || m.Avoidable && m.Spell.ID > 0 && m.Charge == cfg.ChargeCarrier",
+    "killed_by": "TestOfficerAvoidableNeverMeasuresAnUnmeasuredFight",
+    "rule": "the max-health need comes from every per-spell mechanic, whatever its weight"
+  },
+  {
+    "file": "desktop/internal/raid/score/officer_avoidable.go",
+    "old": "counts[\"officer_avoidable_hits.\"+suffix] = hits",
+    "new": "_ = hits",
+    "killed_by": "TestOfficerAvoidableKeepsClassificationCount",
+    "rule": "classification count survives the officers' scoring exclusion"
   }
 ]
