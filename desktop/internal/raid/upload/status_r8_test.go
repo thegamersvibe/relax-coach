@@ -346,3 +346,12 @@ func TestStatusR8C6ReenableEndsRefusalSameQueueLine(t *testing.T) {
 func TestStatusR8bRetryDeadlineIdentityReduced(t *testing.T) {
 	r7Run(t, 0, 0, strings.Fields("raw-fail~ enqueue-scored-quiet~ enable~ relink~ me-fail~ enqueue-scored-quiet~ me-on~ officer~"))
 }
+
+// r8c: the race-live flake (seed 1797199429209053783, step 183), reduced. The
+// job's pass fails /me under gen 0 and sets a new retry deadline; the worker
+// settles (^, no look), then the relink moves to gen 1. The deadline is the gen-0
+// pass's output, so the relink ends it: the queue line (production, right).
+// The reference had stamped it with the gen at its first look (1).
+func TestStatusR8cDeadlineBelongsToItsPass(t *testing.T) {
+	r7Run(t, 0, 0, strings.Fields("me-fail officer raw-block ^relink~"))
+}

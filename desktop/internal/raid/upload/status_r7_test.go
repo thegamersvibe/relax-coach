@@ -89,12 +89,28 @@ type r7Transport struct {
 	blockSeq   atomic.Uint64                        // held sends so far: the held transfer's id
 	jobPasses  atomic.Uint64                        // /me asks made by a worker pass that took a job
 	meOK       atomic.Uint64                        // answered /me asks (the worker's or Officer's)
+	enables    atomic.Uint64                        // off->on enable switches so far (the enable event)
+	// The newest worker request (a pass's /me or send) as it went out: the
+	// link generation and enable count it went out under. A retry deadline is
+	// an output of the pass whose request failed, so it belongs to these.
+	reqGen, reqEnables atomic.Uint64
+}
+
+// r8OfficerKey marks Officer's /me in the property test: not a worker request.
+type r8OfficerKey struct{}
+
+func (x *r7Transport) workerRequest(ctx context.Context) {
+	if ctx.Value(r8OfficerKey{}) == nil {
+		x.reqGen.Store(x.gen.Load())
+		x.reqEnables.Store(x.enables.Load())
+	}
 }
 
 // Me counts the observations the reference's clear rule needs: a pass that
 // took a job (its context carries the transfer's progress callback) and an
 // answered /me.
 func (x *r7Transport) Me(ctx context.Context) (Identity, error) {
+	x.workerRequest(ctx)
 	if ctx.Value(finishProgressKey{}) != nil {
 		x.jobPasses.Add(1)
 	}
@@ -105,9 +121,15 @@ func (x *r7Transport) Me(ctx context.Context) (Identity, error) {
 	return id, err
 }
 
+func (x *r7Transport) UploadNight(ctx context.Context, n NightFile) (NightResult, error) {
+	x.workerRequest(ctx)
+	return x.siteTransport.UploadNight(ctx, n)
+}
+
 func (x *r7Transport) linkGeneration() uint64 { return x.gen.Load() }
 func (x *r7Transport) LinkNotice() string     { return x.linkNotice }
 func (x *r7Transport) UploadRaw(ctx context.Context, in RawInput) error {
+	x.workerRequest(ctx)
 	if x.blockNext.CompareAndSwap(true, false) {
 		if report, ok := ctx.Value(finishProgressKey{}).(func(FinishProgress)); ok {
 			report(FinishProgress{VerifiedParts: 1, TotalParts: 2})
@@ -150,18 +172,25 @@ type r7Snap struct {
 	retryAt       time.Time // the worker's retry backoff deadline
 	retrySeq      uint64    // which deadline it is (a re-set equal deadline is a new one)
 	blockSeq      uint64    // the held transfer's id (test transport)
+	enables       uint64    // off->on enable switches so far (test transport)
+	reqGen        uint64    // the newest worker request's link generation (test transport)
+	reqEnables    uint64    // and the enable count it went out under
 	busy          bool      // a worker pass is running
 	// Set by the reference, not read from production:
 	epoch        uint64 // enablement epochs the reference has seen (disable->enable)
 	retryCurrent bool   // the retry deadline was first seen under this gen and epoch
 }
 
-// r8Retry follows the worker's retry deadline: it counts only under the link
-// generation and enablement epoch it was first seen in (design page, row 7).
+// r8Retry follows the worker's retry deadline (design page, row 7). The
+// deadline is an async output of the pass that produced it, so it carries the
+// link generation and enablement of that pass's request, not of the moment the
+// reference first sees it: a relink or a re-enable landing between the request
+// and the reference's look still ends it.
 type r8Retry struct {
 	at         time.Time
 	seq        uint64
-	gen, epoch uint64
+	gen, epoch uint64 // the producing request's link generation; the epoch first seen
+	enables    uint64 // the producing request's enable count
 }
 
 func (r *r8Retry) current(s r7Snap) bool {
@@ -170,9 +199,9 @@ func (r *r8Retry) current(s r7Snap) bool {
 		return false
 	}
 	if !s.retryAt.Equal(r.at) || s.retrySeq != r.seq {
-		*r = r8Retry{at: s.retryAt, seq: s.retrySeq, gen: s.gen, epoch: s.epoch}
+		*r = r8Retry{at: s.retryAt, seq: s.retrySeq, gen: s.reqGen, epoch: s.epoch, enables: s.reqEnables}
 	}
-	return r.gen == s.gen && r.epoch == s.epoch
+	return r.gen == s.gen && r.epoch == s.epoch && r.enables == s.enables
 }
 
 func r7Take(m *Manager, x *r7Transport) r7Snap {
@@ -185,6 +214,7 @@ func r7Take(m *Manager, x *r7Transport) r7Snap {
 		quotaUntil: m.state.QuotaUntil, now: m.now(), activeID: m.activeID, progress: m.progress,
 		notice: m.notice, gen: x.gen.Load(), revision: m.status.Revision, retryAt: m.retryAt, retrySeq: m.retrySeq,
 		blockSeq: x.blockSeq.Load(), busy: m.status.Busy,
+		enables: x.enables.Load(), reqGen: x.reqGen.Load(), reqEnables: x.reqEnables.Load(),
 	}
 }
 
@@ -489,7 +519,7 @@ func r7Run(t *testing.T, seed int64, steps int, replay []string) {
 		}},
 		{"wake", func() { m.Wake() }},
 		{"retry", func() { setClock(clock.Add(MeRefreshInterval + time.Second)); _ = m.Retry() }},
-		{"officer", func() { _, _ = m.Officer(context.Background()) }},
+		{"officer", func() { _, _ = m.Officer(context.WithValue(context.Background(), r8OfficerKey{}, true)) }},
 		{"unlink", func() { m.mu.Lock(); x.testTransport.linked = false; m.mu.Unlock() }},
 		{"unlink-notice", func() {
 			m.mu.Lock()
@@ -506,7 +536,15 @@ func r7Run(t *testing.T, seed int64, steps int, replay []string) {
 			m.mu.Unlock()
 		}},
 		{"disable", func() { _ = m.SetEnabled(false) }},
-		{"enable", func() { _ = m.SetEnabled(true) }},
+		{"enable", func() {
+			m.mu.Lock()
+			off := !m.enabledLocked()
+			if off {
+				x.enables.Add(1) // counted before the switch: a request after it sees the new count
+			}
+			m.mu.Unlock()
+			_ = m.SetEnabled(true)
+		}},
 		{"time-minute", func() { setClock(clock.Add(time.Minute)) }},
 		// Macro, the backoff path: /me fails, then a ready job's pass fails, the
 		// worker backs off, Officer's answered /me ends the failed-/me notice
@@ -612,11 +650,16 @@ func r7Run(t *testing.T, seed int64, steps int, replay []string) {
 			name string
 			do   func()
 		}
-		settle, fromPlan := false, false
+		// pre (replay only, "^event"): the worker settles before the event, with
+		// no look in between, so a pass the previous step left running ends
+		// before the event lands. Pins an interleaving a random run hits by timing.
+		settle, fromPlan, pre := false, false, false
 		if replay != nil {
 			tok := replay[step]
 			settle = strings.HasSuffix(tok, "~")
 			tok = strings.TrimSuffix(tok, "~")
+			pre = strings.HasPrefix(tok, "^")
+			tok = strings.TrimPrefix(tok, "^")
 			name, rest, _ := strings.Cut(tok, "#")
 			picks = nil
 			for _, f := range strings.Split(rest, ",") {
@@ -654,11 +697,17 @@ func r7Run(t *testing.T, seed int64, steps int, replay []string) {
 			e = events[rng.Intn(len(events))]
 		}
 		token = nil
+		if pre {
+			r7Quiesce(m, x)
+		}
 		e.do()
 		if replay == nil {
 			settle = fromPlan || rng.Intn(3) != 0
 		}
 		rec := e.name
+		if pre {
+			rec = "^" + rec
+		}
 		if len(token) > 0 {
 			rec += "#" + strings.Join(token, ",")
 		}
