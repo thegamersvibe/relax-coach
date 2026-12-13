@@ -98,6 +98,9 @@ type Manager struct {
 	lastMe          time.Time     // when the latest /me was asked
 	lastRetryMe     time.Time     // when Retry last asked for a fresh /me
 	heldUntil       time.Time     // a held upload-only job's /me backoff: ordinary wakes wait for it
+	meIdentity      Identity      // the newest applied /me answer (worker or Officer)
+	meErr           error         // the newest applied /me's failure, if it failed
+	meGen           uint64        // the device link the applied answer belongs to (linkLocked)
 }
 
 func NewManager(dir string, t Transport) (*Manager, error) {
@@ -174,6 +177,7 @@ func (m *Manager) saveLocked(s uploadState) error {
 func (m *Manager) Status() Status {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.linkLocked() // not the old link's role or switch after a relink
 	s := m.status
 	s.PackMessage = m.state.PackNotice
 	s.RemovedLog = m.removedLocked()
@@ -245,6 +249,7 @@ func (m *Manager) Wake() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if !m.closed {
+		m.linkLocked() // a successful relink stops active upload-only work without UI polling
 		m.refreshLocked(false)
 		m.wakeLocked()
 	}
@@ -303,6 +308,9 @@ func (m *Manager) Enqueue(in RawInput) error {
 	id := hex.EncodeToString(h[:])
 	for _, j := range m.state.Jobs {
 		if j.ID == id && !j.Stopped && reflect.DeepEqual(j.Input, copyInput) {
+			// Asking again tries again: a job a non-retryable failure left
+			// has no timer. An ordinary wake: cooldowns still hold.
+			m.wakeLocked()
 			return nil
 		}
 	}
@@ -450,6 +458,7 @@ func (m *Manager) loop() {
 		m.abandonPending()
 		// An opt-out gates uploads and /me; only explicit retirement runs while off.
 		m.mu.Lock()
+		m.linkLocked() // a relink forgets the old link's answer: this pass asks /me again
 		// Persisted cooldowns survive restart; ordinary wakes cannot revive early.
 		if m.enabledLocked() {
 			s := m.state
@@ -494,7 +503,7 @@ func (m *Manager) loop() {
 		m.status.Busy = true
 		m.status.Revision++
 		m.refreshMe = false
-		meSeq := m.askMeLocked()
+		meSeq, meGen := m.askMeLocked()
 		job := m.nextJobLocked()
 		if job != nil {
 			m.activeID = job.ID
@@ -510,12 +519,23 @@ func (m *Manager) loop() {
 		// The role is the newest answer's too: the worker's own /me, when a
 		// newer one (Officer's) has answered, does not decide the send.
 		m.mu.Lock()
-		if m.applyMeLocked(meSeq) {
+		if m.linkLocked() != meGen {
+			// The link changed while this /me was out: the answer is the old
+			// link's. It is not applied and decides nothing (no fallback
+			// either); the pass ends below and the next asks the new link.
+			identity, meErr = Identity{}, errLinkChanged
+		} else if m.applyMeLocked(meSeq, identity, meErr) {
 			m.learnSiteLocked(identity, meErr)
 			if meErr == nil {
 				m.status.Role, m.status.IsOfficer = identity.Role, identity.IsOfficer
 				m.status.Revision++
 			}
+		} else if meErr != nil && ctx.Err() == nil {
+			// The worker's own /me failed after a newer one answered: the
+			// failure is not this session's answer, so the newest answer
+			// (and its failure, if it failed) decides this pass. A cancelled
+			// pass keeps its own error.
+			identity, meErr = m.meIdentity, m.meErr
 		}
 		siteOn := m.offerLocked()
 		officer := m.officerLocked()
@@ -523,6 +543,10 @@ func (m *Manager) loop() {
 		ctx = context.WithValue(ctx, serverScoringKey{}, siteOn)
 		err := meErr
 		var nightErr, rawErr error
+		// errGen, nightGen: the link generation when the request behind err
+		// (nightErr) went out. Only an error from the old link is dropped
+		// after a relink; the new link's refusal (a quota) is handled as usual.
+		errGen, nightGen := meGen, meGen
 		// Not on: the upload-only job is not sent. Only an explicit off
 		// removes it (below); unknown holds it, and the status says so.
 		heldUploadOnly := err == nil && job != nil && uploadOnly(*job) && !siteOn
@@ -552,16 +576,17 @@ func (m *Manager) loop() {
 				if nightAccepted(*job, night) {
 					continue
 				}
+				gen := m.transportGen()
 				_, e := m.transport.UploadNight(ctx, night)
 				if e == nil {
 					e = m.updateJob(job, func(j *queued) { acceptNight(j, night) })
 				}
 				if quotaExceeded(e) {
-					err = e
+					err, errGen = e, gen
 					break
 				}
 				if e != nil && !retryable(nightErr) {
-					nightErr = e
+					nightErr, nightGen = e, gen
 				}
 				// A server-scored night keeps the site's own pack: not a failed upload.
 				var refused *Refusal
@@ -577,9 +602,12 @@ func (m *Manager) loop() {
 			// either during the send stops it (stopUploadOnlyLocked).
 			if err == nil && !job.RawDone && uploadOnly(*job) {
 				m.mu.Lock()
+				relinked := m.linkLocked() != meGen
 				siteOn, officer = m.offerLocked(), m.officerLocked()
 				m.mu.Unlock()
-				if !siteOn {
+				if relinked {
+					err = errLinkChanged
+				} else if !siteOn {
 					heldUploadOnly = true
 					err = errors.New(UploadOnlySiteHeld)
 				} else if !officer {
@@ -591,6 +619,8 @@ func (m *Manager) loop() {
 				err = m.markStarted(job)
 				if err == nil {
 					sendCtx := context.WithValue(context.WithValue(ctx, ownerRestartKey{}, true), serverScoringKey{}, siteOn)
+					sendCtx = context.WithValue(sendCtx, linkGenKey{}, meGen)
+					errGen = m.transportGen()
 					err = m.transport.UploadRaw(context.WithValue(sendCtx, uploadOnlyOfficerKey{}, officer), *job.RawInput)
 					rawErr = err
 					if err == nil {
@@ -602,7 +632,7 @@ func (m *Manager) loop() {
 			// Next start skips the already-complete raw objects; a permanent night
 			// refusal (notably a member's 403) does not keep the queue alive forever.
 			if err == nil && retryable(nightErr) {
-				err = nightErr
+				err, errGen = nightErr, nightGen
 			}
 		}
 		if packErrNight != nil && identity.IsOfficer && (identity.Role == "officer" || identity.Role == "admin") {
@@ -610,12 +640,13 @@ func (m *Manager) loop() {
 		}
 		var packErr error
 		if meErr == nil && job != nil && !heldUploadOnly && !refusedUploadOnly && ctx.Err() == nil {
+			packGen := m.transportGen()
 			packErr = m.uploadPacks(ctx, job, identity)
 			if errors.Is(packErr, errPackSuperseded) {
 				packErr = nil
 			}
 			if err == nil {
-				err = packErr
+				err, errGen = packErr, packGen
 			}
 		}
 		cancel()
@@ -632,14 +663,33 @@ func (m *Manager) loop() {
 			m.mu.Unlock()
 			continue
 		}
-		if meErr == nil && meSeq == m.meApplied {
+		currentGen := m.linkLocked()
+		relinked := currentGen != meGen
+		// A request may select its token after the operation started, or
+		// retry under a newer link. Prefer the actual HTTP refusal's origin.
+		var refusal *Refusal
+		if errors.As(err, &refusal) && refusal.linkBound {
+			errGen = refusal.linkGen
+		}
+		if relinked && err != nil && (errGen != currentGen || errors.Is(err, errLinkChanged)) {
+			// The link changed during this pass and err is the old link's
+			// (its /me, a request sent with its token, the relink's stop): not
+			// the new link's. No failure counted, no backoff: the next pass
+			// asks /me with the new link. A refusal to a request sent under
+			// the new link takes the usual path below (a quota waits).
+			m.wakeLocked()
+			m.mu.Unlock()
+			continue
+		}
+		if meErr == nil && meSeq == m.meApplied && !relinked {
 			m.status.Role = identity.Role
 			m.status.IsOfficer = identity.IsOfficer
 		}
 		// An upload-only pass that did not finish is judged by the newest
 		// /me, which may have stopped it: not on holds the job (off removes
 		// it below), and a demotion refuses it. Neither counts as a failure.
-		// This pass's own failed /me keeps its message and ordinary backoff.
+		// This pass's failed /me (its own, or a newer failure that superseded
+		// it) keeps its message and backoff.
 		ownMeFailed := meErr != nil && !errors.Is(meErr, context.Canceled)
 		if job != nil && uploadOnly(*job) && err != nil && !heldUploadOnly && !refusedUploadOnly && !ownMeFailed {
 			if !m.offerLocked() {
@@ -781,10 +831,18 @@ func (m *Manager) loop() {
 			if heldUploadOnly {
 				holdBackoff()
 			} else if !errors.As(err, &r) || retryable(err) {
-				backoff()
+				if ownMeFailed && m.site == siteUnknown && m.heldUploadOnlyLocked() {
+					// A failed /me (offline) leaves the upload-only job held:
+					// ordinary wakes wait for this backoff too.
+					holdBackoff()
+				} else {
+					backoff()
+				}
 			}
 		} else {
-			if meErr == nil && m.site == siteUnknown && m.heldUploadOnlyLocked() {
+			if relinked {
+				m.wakeLocked() // the next pass asks /me with the new link
+			} else if meErr == nil && m.site == siteUnknown && m.heldUploadOnlyLocked() {
 				// The site answered but not whether it scores: ask again later
 				// (bounded, doubling); nothing else sets a timer for a held job.
 				holdBackoff()
