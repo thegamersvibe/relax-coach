@@ -2707,5 +2707,12 @@
     "new": "runKind != model.RunDungeon && f.Boss && d.Present",
     "killed_by": "TestE3NonRaidKindsKeepShortPullCoverage",
     "rule": "E3 raid-only: an unknown run kind keeps short-pull coverage"
+  },
+  {
+    "file": "desktop/internal/raid/score/night_parts.go",
+    "old": "role.include(byID[fs.FightID], fs, integer(0), farm[fs.FightID], runKind, c)",
+    "new": "role.include(byID[fs.FightID], fs, integer(0), farm[fs.FightID], model.RunRaid, c)",
+    "killed_by": "TestE3NightRolePartsDroppedBossesUseTheRunKind",
+    "rule": "E3 raid-only: the officer table decides dropped bosses with the night's run kind"
   }
 ]
