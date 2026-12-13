@@ -2,6 +2,7 @@ package upload
 
 import (
 	"context"
+	"errors"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -101,13 +102,13 @@ func TestStatusR8ReferenceCallsNoProduction(t *testing.T) {
 		t.Fatal(err)
 	}
 	reference := map[string]bool{"r8UploadOnly": true, "r8QueueRow": true, "r7QueueLine": true, "r7Derive": true, "active": true, "current": true}
-	seen := 0
+	seen := map[string]bool{}
 	for _, decl := range file.Decls {
 		fn, ok := decl.(*ast.FuncDecl)
 		if !ok || !reference[fn.Name.Name] {
 			continue
 		}
-		seen++
+		seen[fn.Name.Name] = true
 		ast.Inspect(fn.Body, func(n ast.Node) bool {
 			call, ok := n.(*ast.CallExpr)
 			if !ok {
@@ -126,7 +127,153 @@ func TestStatusR8ReferenceCallsNoProduction(t *testing.T) {
 			return true
 		})
 	}
-	if seen != len(reference) {
-		t.Fatalf("found %d of %d reference functions", seen, len(reference))
+	if len(seen) != len(reference) {
+		t.Fatalf("found %d of %d reference functions", len(seen), len(reference))
+	}
+}
+
+// r8GenTransport is a site transport whose link generation the test moves.
+type r8GenTransport struct {
+	*siteTransport
+	gen    atomic.Uint64
+	refuse error // when set, every raw send is refused with it
+	sends  atomic.Int32
+}
+
+func (x *r8GenTransport) linkGeneration() uint64 { return x.gen.Load() }
+func (x *r8GenTransport) UploadRaw(ctx context.Context, in RawInput) error {
+	x.sends.Add(1)
+	if x.refuse != nil {
+		return x.refuse
+	}
+	return x.siteTransport.UploadRaw(ctx, in)
+}
+
+// r8InBackoff: a failed /me puts a ready job in the worker's retry backoff;
+// Officer's answered /me then ends the failed-/me notice (Mani's R1 setup).
+func r8InBackoff(t *testing.T) (*Manager, *r8GenTransport) {
+	t.Helper()
+	x := &r8GenTransport{siteTransport: newSiteTransport(true)}
+	m, err := newManager(t.TempDir(), x, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(m.Close)
+	m.retryBase = time.Hour
+	offline := errors.New("synthetic offline")
+	x.set(true, offline)
+	r5Queue(t, m, rawInput(t, []byte("synthetic r8 backoff\n")))
+	m.Start()
+	waitStatus(t, m, func(s Status) bool { return !s.Busy && s.Message == offline.Error() })
+	x.set(true, nil)
+	if _, err := m.Officer(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	return m, x
+}
+
+func r8RetryLine(m *Manager) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return "An upload attempt failed; retrying at " + m.retryAt.Local().Format("15:04") + ". The local file is kept."
+}
+
+const r8RetryNow = "Retrying the upload now."
+
+func r8IsRetry(line string) bool {
+	return line == r8RetryNow || strings.HasPrefix(line, "An upload attempt failed; retrying at ")
+}
+
+// Row 7 (design page): the backoff line says when, from the deadline.
+func TestStatusR8BackoffRowSaysWhen(t *testing.T) {
+	m, _ := r8InBackoff(t)
+	if s, want := m.Status(), r8RetryLine(m); s.Message != want {
+		t.Fatalf("ready job in the worker's backoff: %q, want %q", s.Message, want)
+	}
+}
+
+// R1b: a relink (new link generation) ends the old link's retry deadline.
+func TestStatusR8R1bRelinkEndsRetryLine(t *testing.T) {
+	m, x := r8InBackoff(t)
+	if s := m.Status(); !r8IsRetry(s.Message) {
+		t.Fatalf("before the relink: %q, want the retry line", s.Message)
+	}
+	x.gen.Add(1)
+	if s := m.Status(); r8IsRetry(s.Message) {
+		t.Fatalf("after a relink: %q, want no retry line under the new link", s.Message)
+	}
+}
+
+// R1c: a manual wake releases the worker early; once it runs the retried
+// pass, the retry line is gone.
+func TestStatusR8R1cManualWakeEndsRetryLine(t *testing.T) {
+	m, _ := r8InBackoff(t)
+	m.Wake()
+	s := waitStatus(t, m, func(s Status) bool { return !s.Busy && s.Pending == 0 })
+	if r8IsRetry(s.Message) || s.Message != r5Uploaded {
+		t.Fatalf("after the retried pass: %+v, want %q and no retry line", s, r5Uploaded)
+	}
+}
+
+// R1d: the deadline has passed and the worker has not run yet: "Retrying the
+// upload now.", never the quiet-wait line.
+func TestStatusR8R1dDeadlinePassedRetryingNow(t *testing.T) {
+	m, _ := r8InBackoff(t)
+	m.mu.Lock()
+	due := m.retryAt.Add(time.Second)
+	m.now = func() time.Time { return due }
+	m.mu.Unlock()
+	if s := m.Status(); s.Message != r8RetryNow {
+		t.Fatalf("deadline passed, worker not run: %q, want %q", s.Message, r8RetryNow)
+	}
+}
+
+// C6: disable->enable (a new enablement epoch) ends a refusal's notice. Re-
+// enabling resumes the stopped job (resumeJobs), so the same site may refuse
+// it again: that is a NEW event (a later notice id, a second send). The old
+// refusal itself never shows after re-enable, read straight away or later.
+func TestStatusR8C6ReenableEndsRefusal(t *testing.T) {
+	reason := &Refusal{Status: 400, Code: "bad_request"}
+	x := &r8GenTransport{siteTransport: newSiteTransport(true), refuse: reason}
+	m, err := newManager(t.TempDir(), x, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(m.Close)
+	m.retryBase = time.Hour
+	r5Queue(t, m, rawInput(t, []byte("synthetic r8 refusal\n")))
+	m.Start()
+	refused := reason.Error() + " This upload has stopped; local files are kept."
+	waitStatus(t, m, func(s Status) bool { return !s.Busy && s.Message == refused })
+	m.mu.Lock()
+	old := m.notice.seq
+	m.mu.Unlock()
+	if err := m.SetEnabled(false); err != nil {
+		t.Fatal(err)
+	}
+	check := func(when string) {
+		t.Helper()
+		m.mu.Lock()
+		seq := m.notice.seq
+		m.mu.Unlock()
+		if s := m.Status(); s.Message == refused && seq == old {
+			t.Fatalf("%s: the old refusal (notice %d) shows again: %+v", when, old, s)
+		}
+	}
+	m.mu.Lock() // re-enable and read before the worker can run a pass
+	if err := m.setEnabledLocked(true); err != nil {
+		m.mu.Unlock()
+		t.Fatal(err)
+	}
+	n := m.notice
+	m.mu.Unlock()
+	if n.seq == old && n.text != "" {
+		t.Fatalf("right after re-enable: the old refusal %d is still the notice", old)
+	}
+	check("right after re-enable")
+	r5Wakes(t, m)
+	check("after the resumed job's pass")
+	if s := m.Status(); s.Message == refused && x.sends.Load() < 2 {
+		t.Fatalf("refusal shown with no new send: %+v", s)
 	}
 }

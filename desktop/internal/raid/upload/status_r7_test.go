@@ -26,7 +26,7 @@ func r7UnderlyingLocked(m *Manager) string {
 		if row.name == "quota" || row.name == "relink" || row.name == "off" {
 			continue
 		}
-		if line, ok := row.line(m); ok {
+		if line, ok := row.line(m, statusView{linked: m.transport.Linked()}); ok {
 			return line
 		}
 	}
@@ -150,6 +150,27 @@ type r7Snap struct {
 	retryAt       time.Time // the worker's retry backoff deadline
 	blockSeq      uint64    // the held transfer's id (test transport)
 	busy          bool      // a worker pass is running
+	// Set by the reference, not read from production:
+	epoch        uint64 // enablement epochs the reference has seen (disable->enable)
+	retryCurrent bool   // the retry deadline was first seen under this gen and epoch
+}
+
+// r8Retry follows the worker's retry deadline: it counts only under the link
+// generation and enablement epoch it was first seen in (design page, row 7).
+type r8Retry struct {
+	at         time.Time
+	gen, epoch uint64
+}
+
+func (r *r8Retry) current(s r7Snap) bool {
+	if s.retryAt.IsZero() {
+		*r = r8Retry{}
+		return false
+	}
+	if !s.retryAt.Equal(r.at) {
+		*r = r8Retry{at: s.retryAt, gen: s.gen, epoch: s.epoch}
+	}
+	return r.gen == s.gen && r.epoch == s.epoch
 }
 
 func r7Take(m *Manager, x *r7Transport) r7Snap {
@@ -177,23 +198,17 @@ func r8UploadOnly(j queued) bool {
 	return j.Input.Found != nil || (j.RawInput != nil && j.RawInput.Found != nil)
 }
 
-// r8QueueRow is the reference "queue" row (STATE precedence table): the
-// queue's line, or for a ready job while the worker's retry backoff runs, the
-// retry line with the minutes left (rounded up).
-func r8QueueRow(s r7Snap) string {
-	line := r7QueueLine(s)
-	if line != "Waiting for the combat log to be quiet for five minutes." || !s.now.Before(s.retryAt) {
-		return line
+// r8QueueRow is the reference "backoff" row (design page row 7): a ready
+// active job and a current retry deadline. Before the deadline the line says
+// when (local HH:MM); after it, until the worker starts the pass, "now".
+func r8QueueRow(s r7Snap) (string, bool) {
+	if !s.retryCurrent || r7QueueLine(s) != "Waiting for the combat log to be quiet for five minutes." {
+		return "", false
 	}
-	left := s.retryAt.Sub(s.now)
-	minutes := int(left / time.Minute)
-	if left%time.Minute != 0 {
-		minutes++
+	if !s.now.Before(s.retryAt) {
+		return "Retrying the upload now.", true
 	}
-	if minutes <= 1 {
-		return "Waiting to retry the combat log upload in 1 minute. The local file is kept."
-	}
-	return "Waiting to retry the combat log upload in " + strconv.Itoa(minutes) + " minutes. The local file is kept."
+	return "An upload attempt failed; retrying at " + s.retryAt.Local().Format("15:04") + ". The local file is kept.", true
 }
 
 // r7QueueLine is the reference queue line, written from the queue rules
@@ -249,7 +264,10 @@ func r7Derive(s r7Snap, noticeActive, progressCurrent bool) (string, string) {
 	case noticeActive:
 		return s.notice.text, "notice"
 	}
-	if line := r8QueueRow(s); line != r7QueueLine(s) {
+	if line, ok := r8QueueRow(s); ok {
+		if line == "Retrying the upload now." {
+			return line, "retry-now"
+		}
 		return line, "queue-retry"
 	}
 	return r7QueueLine(s), "queue"
@@ -259,8 +277,9 @@ func r7Derive(s r7Snap, noticeActive, progressCurrent bool) (string, string) {
 // generation and the queue line it was recorded against are current, and
 // once inactive it never shows again.
 type r7Shadow struct {
-	cur  statusNotice
-	dead bool
+	cur   statusNotice
+	dead  bool
+	epoch uint64 // the enablement epoch it was first seen in
 }
 
 // r7Progress follows the running transfer's progress: it is current only
@@ -287,9 +306,14 @@ func (p *r7Progress) current(s r7Snap) bool {
 
 func (sh *r7Shadow) active(s r7Snap) bool {
 	if s.notice != sh.cur {
-		*sh = r7Shadow{cur: s.notice}
+		*sh = r7Shadow{cur: s.notice, epoch: s.epoch}
 	}
 	if sh.cur.text == "" || sh.dead {
+		return false
+	}
+	// C6: a refusal or stopped notice ends at disable->enable.
+	if sh.epoch != s.epoch && strings.HasSuffix(sh.cur.text, "This upload has stopped; local files are kept.") {
+		sh.dead = true
 		return false
 	}
 	if sh.cur.gen != s.gen || sh.cur.basis != r7QueueLine(s) {
@@ -329,7 +353,8 @@ func TestStatusR7Property(t *testing.T) {
 	// relink land while a transfer is held in its send (relink-mid-transfer;
 	// required in the 10,000-step run only: a 2,000-step race run reaches it
 	// about once, and TestStatusR7bProgressEndsAtLinkChange pins it anyway).
-	for _, row := range []string{"quota", "relink", "off", "unlinked", "progress", "notice", "queue", "queue-retry", "notice-dropped", "relink-mid-transfer", "late-checkpoint-after-relink", "stop-job", "replace-job"} {
+	for _, row := range []string{"quota", "relink", "off", "unlinked", "progress", "notice", "queue", "queue-retry", // retry-now: rare in random runs; pinned by TestStatusR8R1dDeadlinePassedRetryingNow
+		"notice-dropped", "relink-mid-transfer", "late-checkpoint-after-relink", "stop-job", "replace-job"} {
 		if (row == "relink-mid-transfer" || row == "late-checkpoint-after-relink") && r7Race {
 			continue
 		}
@@ -384,6 +409,8 @@ func r7Run(t *testing.T, seed int64, steps int, replay []string) {
 	var shadow r7Shadow
 	var prog r7Progress
 	var lastNotice statusNotice
+	var retry r8Retry
+	epoch, prevEnabled := uint64(0), true
 	var allowJob, allowMe, prevJob, prevMe uint64
 	var history []string
 	logs := 0
@@ -472,6 +499,15 @@ func r7Run(t *testing.T, seed int64, steps int, replay []string) {
 		{"disable", func() { _ = m.SetEnabled(false) }},
 		{"enable", func() { _ = m.SetEnabled(true) }},
 		{"time-minute", func() { setClock(clock.Add(time.Minute)) }},
+		// The retry deadline passes before the worker runs (no kick).
+		{"deadline-pass", func() {
+			m.mu.Lock()
+			at := m.retryAt
+			m.mu.Unlock()
+			if !at.IsZero() && clock.Before(at) {
+				setClock(at.Add(time.Second))
+			}
+		}},
 		// The worker's backoff timer fires: the clock reaches its deadline
 		// and the worker takes a kick (the timer's own pass).
 		{"backoff-tick", func() {
@@ -597,6 +633,12 @@ func r7Run(t *testing.T, seed int64, steps int, replay []string) {
 				break
 			}
 		}
+		if snap.enabled && !prevEnabled {
+			epoch++
+		}
+		prevEnabled = snap.enabled
+		snap.epoch = epoch
+		snap.retryCurrent = retry.current(snap)
 		// The reference's own clear rule (STATE clear-conditions table): a
 		// notice may go only when its link generation changed, the queue's
 		// line moved off its basis, a pass that took a job answered, or, for
@@ -605,7 +647,7 @@ func r7Run(t *testing.T, seed int64, steps int, replay []string) {
 		// first seen (lenient: a pass already under way may explain it).
 		if snap.notice != lastNotice {
 			if lastNotice.text != "" && !shadow.dead && snap.notice.text == "" {
-				explained := snap.gen != lastNotice.gen || r7QueueLine(snap) != lastNotice.basis ||
+				explained := snap.gen != lastNotice.gen || r7QueueLine(snap) != lastNotice.basis || snap.epoch != shadow.epoch ||
 					x.jobPasses.Load() > allowJob || lastNotice.meFailed && x.meOK.Load() > allowMe
 				if !explained && !r8Ignored("R2") {
 					t.Fatalf("seed %d step %d (rerun: R7_SEED=%d) [class R2]: notice %q cleared with no clear condition; line %q\nevents %s",
@@ -687,7 +729,7 @@ func r8Class(s r7Snap, got, want, row string, history []string) string {
 		return "progress-at-link-change"
 	case got == UploadOnlySiteHeld && allStopped:
 		return "stopped-job"
-	case row == "queue-retry" && got == "Waiting for the combat log to be quiet for five minutes.":
+	case (row == "queue-retry" || row == "retry-now") && got == "Waiting for the combat log to be quiet for five minutes.":
 		return "R1"
 	}
 	return "other"

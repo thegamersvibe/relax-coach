@@ -6,10 +6,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"sync"
 	"time"
 )
@@ -101,7 +101,10 @@ type Manager struct {
 	lastMe          time.Time     // when the latest /me was asked
 	lastRetryMe     time.Time     // when Retry last asked for a fresh /me
 	heldUntil       time.Time     // a held upload-only job's /me backoff: ordinary wakes wait for it
-	retryAt         time.Time     // the worker's retry backoff deadline (live state; the "retry" queue line)
+	retryAt         time.Time     // the worker's retry deadline (row "backoff"), stamped below
+	retryGen        uint64        // the link generation the deadline was set under
+	retryEpoch      uint64        // the enablement epoch the deadline was set under
+	epoch           uint64        // enablement epoch: each disable->enable starts a new one
 	noticeSeq       uint64        // the last event notice's id
 	meIdentity      Identity      // the newest applied /me answer (worker or Officer)
 	meErr           error         // the newest applied /me's failure, if it failed
@@ -197,36 +200,44 @@ const (
 //	progress  a transfer is running and reported its progress   the progress
 //	          under the current link (a link change clears it)
 //	notice    the event notice is active (statusNotice)         its text
-//	queue     always                                            queueLineLocked: queueNoticeLocked,
-//	          or, for a ready job while the worker's retry      retryLine (with when)
-//	          backoff runs, the retry line with its deadline
+//	backoff   a ready active job and the worker's retry         retryLine (retrying at HH:MM), or
+//	          deadline, stamped with the current link gen and   retryNowLine once the deadline
+//	          enablement epoch, with the retried pass not       has passed
+//	          started yet
+//	queue     always                                            queueNoticeLocked
+//
+// Status reads the link once (statusView): the line and Status.Linked agree.
+
+// statusView is what Status reads once per call.
+type statusView struct{ linked bool }
 
 var statusRows = []struct {
 	name string
-	line func(*Manager) (string, bool)
+	line func(*Manager, statusView) (string, bool)
 }{
-	{"relink", func(m *Manager) (string, bool) {
-		if link, ok := m.transport.(interface{ LinkNotice() string }); ok && !m.transport.Linked() {
+	{"relink", func(m *Manager, v statusView) (string, bool) {
+		if link, ok := m.transport.(interface{ LinkNotice() string }); ok && !v.linked {
 			notice := link.LinkNotice()
 			return notice, notice != ""
 		}
 		return "", false
 	}},
-	{"off", func(m *Manager) (string, bool) { return offLine, !m.enabledLocked() }},
-	{"unlinked", func(m *Manager) (string, bool) { return unlinkedLine, !m.transport.Linked() }},
+	{"off", func(m *Manager, _ statusView) (string, bool) { return offLine, !m.enabledLocked() }},
+	{"unlinked", func(m *Manager, v statusView) (string, bool) { return unlinkedLine, !v.linked }},
 	// Nothing is sent until the PC is linked: unlinked outranks the quota.
-	{"quota", func(m *Manager) (string, bool) {
+	{"quota", func(m *Manager, _ statusView) (string, bool) {
 		return QuotaNotice, m.enabledLocked() && m.now().Before(m.state.QuotaUntil)
 	}},
-	{"progress", func(m *Manager) (string, bool) { return m.progress, m.activeID != "" && m.progress != "" }},
-	{"notice", (*Manager).noticeLocked},
-	{"queue", func(m *Manager) (string, bool) { return m.queueLineLocked(), true }},
+	{"progress", func(m *Manager, _ statusView) (string, bool) { return m.progress, m.activeID != "" && m.progress != "" }},
+	{"notice", func(m *Manager, _ statusView) (string, bool) { return m.noticeLocked() }},
+	{"backoff", func(m *Manager, _ statusView) (string, bool) { return m.backoffLineLocked() }},
+	{"queue", func(m *Manager, _ statusView) (string, bool) { return m.queueNoticeLocked(), true }},
 }
 
 // lineLocked derives the status line from live state and the event notice.
-func (m *Manager) lineLocked() string {
+func (m *Manager) lineLocked(v statusView) string {
 	for _, row := range statusRows {
-		if line, ok := row.line(m); ok {
+		if line, ok := row.line(m, v); ok {
 			return line
 		}
 	}
@@ -316,10 +327,11 @@ func (m *Manager) Status() Status {
 	defer m.mu.Unlock()
 	m.linkLocked() // not the old link's role or switch after a relink
 	s := m.status
-	s.Message = m.lineLocked()
+	v := statusView{linked: m.transport.Linked()}
+	s.Message = m.lineLocked(v)
 	s.PackMessage = m.state.PackNotice
 	s.RemovedLog = m.removedLocked()
-	s.Linked = m.transport.Linked()
+	s.Linked = v.linked
 	s.Enabled = m.enabledLocked()
 	s.ServerScoring = m.offerLocked()
 	s.UploadOnlyNote = m.noteLocked()
@@ -342,11 +354,16 @@ func (m *Manager) TakeNotice() (string, error) {
 func (m *Manager) SetEnabled(enabled bool) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	return m.setEnabledLocked(enabled)
+}
+
+func (m *Manager) setEnabledLocked(enabled bool) error {
 	if m.closed {
 		return errors.New("Application is closing.")
 	}
 	s := m.state
 	s.Enabled = &enabled
+	reenabled := enabled && !m.enabledLocked()
 	if enabled && !m.enabledLocked() {
 		resumeJobs(&s, time.Time{})
 	}
@@ -359,6 +376,15 @@ func (m *Manager) SetEnabled(enabled bool) error {
 	}
 	if err := m.saveLocked(s); err != nil {
 		return err
+	}
+	if reenabled {
+		// A new enablement epoch: the old retry deadline no longer applies,
+		// and a refusal or stopped notice from before is not this epoch's.
+		m.epoch++
+		m.retryAt = time.Time{}
+		if strings.HasSuffix(m.notice.text, stoppedText) {
+			m.notice = statusNotice{}
+		}
 	}
 	if !enabled {
 		if m.active != nil {
@@ -561,7 +587,7 @@ func (m *Manager) loop() {
 	// backoff retries a failed pass later: bounded, doubling, never busy.
 	backoff := func() {
 		timer.Reset(delay)
-		m.retryAt = m.now().Add(delay)
+		m.retryAt, m.retryGen, m.retryEpoch = m.now().Add(delay), m.transportGen(), m.epoch
 		delay *= 2
 		if delay > 30*time.Minute {
 			delay = 30 * time.Minute
@@ -1029,25 +1055,31 @@ func (m *Manager) loop() {
 
 const quietLine = "Waiting for the combat log to be quiet for five minutes."
 
-// queueLineLocked is the "queue" row: the queue's own line, except that a
-// ready job waits for the worker's retry backoff (live state, retryAt) after a
-// failed pass, which the line says, with when. The event notice's basis stays
-// queueNoticeLocked: a running backoff does not make a notice stale.
-func (m *Manager) queueLineLocked() string {
-	line := m.queueNoticeLocked()
-	if line == quietLine && m.now().Before(m.retryAt) {
-		return retryLine(m.retryAt.Sub(m.now()))
+// stoppedText ends a refusal or stopped notice.
+const stoppedText = "This upload has stopped; local files are kept."
+
+// retryNowLine: the retry deadline has passed and the worker has not started
+// the retried pass yet.
+const retryNowLine = "Retrying the upload now."
+
+// backoffLineLocked is the "backoff" row: a ready active job waits for the
+// worker's retry deadline (live state, retryAt) after a failed pass. The
+// deadline counts only under the link generation and enablement epoch it was
+// set in; the worker clears it when it starts the retried pass. The event
+// notice's basis stays queueNoticeLocked: a backoff does not make it stale.
+func (m *Manager) backoffLineLocked() (string, bool) {
+	if m.retryAt.IsZero() || m.retryGen != m.transportGen() || m.retryEpoch != m.epoch || m.queueNoticeLocked() != quietLine {
+		return "", false
 	}
-	return line
+	if !m.now().Before(m.retryAt) {
+		return retryNowLine, true
+	}
+	return retryLine(m.retryAt), true
 }
 
-// retryLine is the retry line with the wait left, in whole minutes rounded up.
-func retryLine(wait time.Duration) string {
-	minutes := int((wait + time.Minute - 1) / time.Minute)
-	if minutes <= 1 {
-		return "Waiting to retry the combat log upload in 1 minute. The local file is kept."
-	}
-	return fmt.Sprintf("Waiting to retry the combat log upload in %d minutes. The local file is kept.", minutes)
+// retryLine says when the worker retries, in local time.
+func retryLine(at time.Time) string {
+	return "An upload attempt failed; retrying at " + at.Local().Format("15:04") + ". The local file is kept."
 }
 
 // queuedLocked: the job is still in the queue.
