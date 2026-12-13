@@ -2268,5 +2268,26 @@
     "new": "\t\t_ = revive[i]\n\t\tif e.Kind == model.Resurrect {\n\t\t\tdead[e.Dst.ID] = false\n\t\t}",
     "killed_by": "TestCorpseEndsAtTheRevivalNotTheResurrectLine",
     "rule": "AVOID-g' a pulse on a contradicted-resurrection corpse is nobody's charge"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "\t\t\t\tdelete(died, id)\n\t\t\t\tdelete(rezLine, id)\n",
+    "new": "\t\t\t\tdelete(died, id)\n",
+    "killed_by": "TestCorpseWindowEdges",
+    "rule": "AVOID-g' a revival clears the resurrection line (H3)"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "for j := died[id] + 1; j < to; j++ {",
+    "new": "for j := died[id] + 1; j <= to; j++ {",
+    "killed_by": "TestCorpseWindowEdges",
+    "rule": "AVOID-g' the reviving line itself is alive (H7)"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "\t\t\tif _, ok := died[e.Dst.ID]; ok {\n\t\t\t\trezLine[e.Dst.ID] = i\n\t\t\t}",
+    "new": "\t\t\trezLine[e.Dst.ID] = i",
+    "killed_by": "TestCorpseWindowEdges",
+    "rule": "AVOID-g' a RESURRECT on a living player is no resurrection line (H5)"
   }
 ]
