@@ -161,7 +161,7 @@ func newManager(dir string, t Transport, serverScoring bool) (*Manager, error) {
 			return nil, err
 		}
 	}
-	m.messageLocked("Link to relaxbro.app to upload finished raid combat logs.")
+	m.messageLocked(unlinkedLine)
 	return m, nil
 }
 func (m *Manager) enabledLocked() bool { return m.state.Enabled == nil || *m.state.Enabled }
@@ -185,6 +185,8 @@ func (m *Manager) messageLocked(text string) {
 	m.messageRevision++
 }
 
+const unlinkedLine = "Link to relaxbro.app to upload finished raid combat logs."
+
 // settleLineLocked ends every worker wake, on every exit path, so the line is
 // a function of live state when the worker leaves it. It keeps the line this
 // wake wrote (messageRevision moved past own), a newer writer's line (owned),
@@ -193,6 +195,9 @@ func (m *Manager) messageLocked(text string) {
 // Otherwise it writes the current queue's notice.
 func (m *Manager) settleLineLocked(own uint64, owned, mayKeep bool) {
 	notice := m.queueNoticeLocked()
+	if !m.transport.Linked() {
+		notice = unlinkedLine // nothing in the queue moves until this PC is linked
+	}
 	switch {
 	case m.messageRevision != own, owned:
 	case mayKeep && m.messageRevision == m.lineRevision && notice == m.lineBasis:
