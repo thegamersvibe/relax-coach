@@ -2284,14 +2284,14 @@
   {
     "file": "desktop/internal/raid/score/officer_avoidable.go",
     "old": "if e.Dst.ID == v.actor.ID && !afterCall(e) {",
-    "new": "if e.Dst.ID == v.actor.ID {",
+    "new": "if e.Dst.ID == v.actor.ID && (true || !afterCall(e)) {",
     "killed_by": "TestOfficerAvoidableAfterWipeCall",
     "rule": "officer excluded damage stops at the wipe call"
   },
   {
     "file": "desktop/internal/raid/score/officer_avoidable.go",
     "old": "if h.Charged && h.Carrier == v.actor.ID && !afterCall(f.Events[h.Index]) {",
-    "new": "if h.Charged && h.Carrier == v.actor.ID {",
+    "new": "if h.Charged && h.Carrier == v.actor.ID && (true || !afterCall(f.Events[h.Index])) {",
     "killed_by": "TestOfficerAvoidableAfterWipeCall",
     "rule": "officer carrier hits stop at the wipe call"
   },
