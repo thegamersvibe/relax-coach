@@ -343,9 +343,10 @@ included; above that they are scaled down evenly. So one kill and two farm
 wipes weigh 1, 1/8 and 1/8 (the farm wipes together are 0.25, a fifth of the
 1.25 total), not 1/10 each. A player with only farm wipes keeps them at their weight. Under `off`
 every wipe weighs `wipe_weight`, as before. There is no kill history across
-nights yet: each night is judged on its own. Progress and farm wipes apply to
-raid runs only, as E4 does: a dungeon or other non-raid run weighs every boss
-wipe at `wipe_weight` and has no farm wipes. No night-file key is added; the
+nights yet: each night is judged on its own. From scoring 1.8.1, progress and
+farm wipes apply to raid runs only, as E4 does: a dungeon or other non-raid run
+weighs every boss wipe at `wipe_weight` and has no farm wipes (1.8.0 applied
+them to every run). No night-file key is added; the
 officer page's night-by-part table weighs fights the same way.
 
 **Short pulls and coverage (scoring 1.8.0, E3 ruling).** A boss pull shorter
@@ -355,8 +356,9 @@ measured in cannot pull his night coverage under the ranking minimum. A
 player whose only boss pulls are all shorter than that has no boss data to
 rank on: he stays unranked, shown as `coverage below ranking minimum`. A
 short pull keeps its score weight. A pull of exactly `min_coverage_pull_ms` counts; 0
-switches the rule off. The rule applies to raid runs only: a dungeon or other
-non-raid run keeps every pull's coverage weight.
+switches the rule off. From scoring 1.8.1 the rule applies to raid runs only: a
+dungeon or other non-raid run keeps every pull's coverage weight (1.8.0 applied
+it to every run).
 
 ### Source and duplicate ordering (W1/W2 rulings)
 
