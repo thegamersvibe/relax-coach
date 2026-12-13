@@ -100,6 +100,14 @@ The full exported shapes and JSON tags are in
 
 All file structs embed `Metadata { Schema int; Version, Source string }`.
 
+### Raid-only wipe weighting (scoring 1.8.1)
+
+- `night.progress_rule` and `night.min_coverage_pull_ms` apply to raid runs
+  only. Dungeons and other non-raid runs keep `wipe_weight` for every boss
+  wipe and every pull's coverage weight, as before 1.8.0.
+- The version moves from 1.8.0 to 1.8.1 so a night's `configVersion` tells
+  dungeon nights scored under these rules from 1.8.0 nights.
+
 ### Owner rulings after Hyjal (scoring 1.8.0)
 
 - Output and activity divide by the whole pull, not time alive (E2).
