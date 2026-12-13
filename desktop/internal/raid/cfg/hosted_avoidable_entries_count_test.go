@@ -11,7 +11,7 @@ import (
 // entry counts once however many refusals it has, a section dropped whole
 // counts every entry it carried (at least 1), entries the bundle cannot apply
 // add to it, and the count is never capped like the refusal record.
-func TestHostedAvoidableDroppedEntries(t *testing.T) {
+func TestHostedAvoidableDroppedEntryCount(t *testing.T) {
 	many := strings.TrimSuffix(strings.Repeat(`{"encounterId":3345,"spellId":1,"enabled":true},`, cfg.HostedRulesMaxRefusals+5), ",")
 	for _, tc := range []struct {
 		name, section     string
