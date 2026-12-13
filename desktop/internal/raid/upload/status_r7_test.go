@@ -73,17 +73,35 @@ func TestStatusR7MessageIsDerivedOnly(t *testing.T) {
 }
 
 // r7Transport is a linked site with a device link generation, a relink
-// notice, and a scripted raw result.
+// notice, and a scripted raw result. After blockNext, the next raw send
+// reports transfer progress and holds until released or cancelled.
 type r7Transport struct {
 	*siteTransport
 	gen        atomic.Uint64
 	linkNotice string // read and written under the manager's lock
 	rawErr     atomic.Pointer[error]
+	blockNext  atomic.Bool
+	blocked    atomic.Bool
+	release    chan struct{}
 }
 
 func (x *r7Transport) linkGeneration() uint64 { return x.gen.Load() }
 func (x *r7Transport) LinkNotice() string     { return x.linkNotice }
 func (x *r7Transport) UploadRaw(ctx context.Context, in RawInput) error {
+	if x.blockNext.CompareAndSwap(true, false) {
+		if report, ok := ctx.Value(finishProgressKey{}).(func(FinishProgress)); ok {
+			report(FinishProgress{VerifiedParts: 1, TotalParts: 2})
+		}
+		x.blocked.Store(true)
+		select {
+		case <-x.release:
+		case <-ctx.Done():
+		}
+		x.blocked.Store(false)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+	}
 	if e := x.rawErr.Load(); e != nil && *e != nil {
 		x.add("raw")
 		return *e
@@ -132,7 +150,7 @@ func r7QueueLine(s r7Snap) string {
 	offer := s.serverScoring && s.site == siteOn
 	anyUploadOnly := false
 	for _, j := range s.jobs {
-		anyUploadOnly = anyUploadOnly || uploadOnly(j)
+		anyUploadOnly = anyUploadOnly || uploadOnly(j) && !j.Stopped // a stopped job is not held
 	}
 	if s.serverScoring && anyUploadOnly && s.site == siteUnknown {
 		return UploadOnlySiteHeld
@@ -163,17 +181,17 @@ func r7QueueLine(s r7Snap) string {
 
 // r7Derive is the reference line: the precedence, highest first, over live
 // state and the event notice when it is active.
-func r7Derive(s r7Snap, noticeActive bool) (string, string) {
+func r7Derive(s r7Snap, noticeActive, progressCurrent bool) (string, string) {
 	switch {
-	case s.enabled && s.now.Before(s.quotaUntil):
-		return QuotaNotice, "quota"
 	case !s.linked && s.linkNotice != "":
 		return s.linkNotice, "relink"
 	case !s.enabled:
 		return "Uploads are off. Local combat logs are kept.", "off"
 	case !s.linked:
 		return r5LinkLine, "unlinked"
-	case s.activeID != "" && s.progress != "":
+	case s.now.Before(s.quotaUntil):
+		return QuotaNotice, "quota"
+	case s.activeID != "" && s.progress != "" && progressCurrent:
 		return s.progress, "progress"
 	case noticeActive:
 		return s.notice.text, "notice"
@@ -187,6 +205,25 @@ func r7Derive(s r7Snap, noticeActive bool) (string, string) {
 type r7Shadow struct {
 	cur  statusNotice
 	dead bool
+}
+
+// r7Progress follows the running transfer's progress: it is current only
+// under the link generation it was first seen in (a link change ends it).
+type r7Progress struct {
+	key string
+	gen uint64
+}
+
+func (p *r7Progress) current(s r7Snap) bool {
+	key := s.activeID + "\x00" + s.progress
+	if s.activeID == "" || s.progress == "" {
+		*p = r7Progress{}
+		return false
+	}
+	if key != p.key {
+		*p = r7Progress{key: key, gen: s.gen}
+	}
+	return p.gen == s.gen
 }
 
 func (sh *r7Shadow) active(s r7Snap) bool {
@@ -224,9 +261,10 @@ func TestStatusR7Property(t *testing.T) {
 		}
 	}
 	t.Logf("steps=%d base seed=%d rows hit: %v", steps, base, r7Rows)
-	// The run must reach every row but progress (a transfer's own pass, read
-	// only between passes here) and see stale notices dropped.
-	for _, row := range []string{"quota", "relink", "off", "unlinked", "notice", "queue", "notice-dropped"} {
+	// The run must reach every row, see stale notices dropped, and see a
+	// transfer's progress outlive its link generation in production state
+	// (progress-ended counts steps where only the link change hides it).
+	for _, row := range []string{"quota", "relink", "off", "unlinked", "progress", "notice", "queue", "notice-dropped", "progress-ended"} {
 		if r7Rows[row] == 0 && os.Getenv("R7_SEED") == "" {
 			t.Errorf("row %s never reached in %d steps", row, steps)
 		}
@@ -238,7 +276,7 @@ var r7Rows map[string]int
 
 func r7Run(t *testing.T, seed int64, steps int) {
 	rng := rand.New(rand.NewSource(seed))
-	x := &r7Transport{siteTransport: newSiteTransport(true)}
+	x := &r7Transport{siteTransport: newSiteTransport(true), release: make(chan struct{}, 1)}
 	dir := t.TempDir()
 	m, err := newManager(dir, x, true)
 	if err != nil {
@@ -255,6 +293,7 @@ func r7Run(t *testing.T, seed int64, steps int) {
 	}
 	m.Start()
 	var shadow r7Shadow
+	var prog r7Progress
 	var history []string
 	logs := 0
 	newLog := func(quiet bool) string {
@@ -308,6 +347,13 @@ func r7Run(t *testing.T, seed int64, steps int) {
 		{"raw-ok", func() { var e error; x.rawErr.Store(&e) }},
 		{"raw-fail", func() { e := error(errors.New("synthetic raw failure")); x.rawErr.Store(&e) }},
 		{"raw-refused", func() { e := error(&Refusal{Status: 400, Code: "bad_request"}); x.rawErr.Store(&e) }},
+		{"raw-block", func() { x.blockNext.Store(true) }},
+		{"raw-release", func() {
+			select {
+			case x.release <- struct{}{}:
+			default:
+			}
+		}},
 		{"wake", func() { m.Wake() }},
 		{"retry", func() { setClock(clock.Add(MeRefreshInterval + time.Second)); _ = m.Retry() }},
 		{"officer", func() { _, _ = m.Officer(context.Background()) }},
@@ -333,7 +379,7 @@ func r7Run(t *testing.T, seed int64, steps int) {
 		history = append(history, e.name)
 		e.do()
 		if rng.Intn(3) != 0 {
-			r7Quiesce(m)
+			r7Quiesce(m, x)
 		}
 		var got Status
 		var snap, after r7Snap
@@ -345,8 +391,12 @@ func r7Run(t *testing.T, seed int64, steps int) {
 			}
 		}
 		wasDead := shadow.dead
-		want, row := r7Derive(snap, shadow.active(snap))
+		current := prog.current(snap)
+		want, row := r7Derive(snap, shadow.active(snap), current)
 		r7Rows[row]++
+		if !current && snap.activeID != "" && snap.progress != "" {
+			r7Rows["progress-ended"]++
+		}
 		if shadow.dead && !wasDead {
 			r7Rows["notice-dropped"]++
 		}
@@ -365,12 +415,13 @@ func r7Run(t *testing.T, seed int64, steps int) {
 	}
 }
 
-// r7Quiesce waits until the worker has no kick queued and no pass running.
-func r7Quiesce(m *Manager) {
+// r7Quiesce waits until the worker has no kick queued and no pass running,
+// or its pass is held in a blocked raw send.
+func r7Quiesce(m *Manager, x *r7Transport) {
 	deadline := time.Now().Add(3 * time.Second)
 	for idle := 0; idle < 3 && time.Now().Before(deadline); {
 		m.mu.Lock()
-		busy := m.status.Busy || len(m.kick) > 0
+		busy := (m.status.Busy || len(m.kick) > 0) && !x.blocked.Load()
 		m.mu.Unlock()
 		if busy {
 			idle = 0
