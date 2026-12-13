@@ -352,14 +352,10 @@ func TestStatusR7Property(t *testing.T) {
 	}
 	t.Logf("steps=%d base seed=%d rows hit: %v", steps, base, r7Rows)
 	// The run must reach every row, see stale notices dropped, and see a
-	// relink land while a transfer is held in its send (relink-mid-transfer;
-	// required in the 10,000-step run only: a 2,000-step race run reaches it
-	// about once, and TestStatusR7bProgressEndsAtLinkChange pins it anyway).
+	// relink land while a transfer is held in its send, in every build (the
+	// backoff-path and relink-path macros make the rare paths common).
 	for _, row := range []string{"quota", "relink", "off", "unlinked", "progress", "notice", "queue", "queue-retry", "retry-now",
 		"notice-dropped", "relink-mid-transfer", "late-checkpoint-after-relink", "stop-job", "replace-job"} {
-		if (row == "relink-mid-transfer" || row == "late-checkpoint-after-relink") && r7Race {
-			continue
-		}
 		if r7Rows[row] == 0 && os.Getenv("R7_SEED") == "" {
 			t.Errorf("row %s never reached in %d steps", row, steps)
 		}
@@ -475,6 +471,13 @@ func r7Run(t *testing.T, seed int64, steps int, replay []string) {
 		// queued so a transfer can start. Releases are rarer, so relinks and
 		// other events land while it runs.
 		{"raw-block", func() { x.blockNext.Store(true); enqueue(false, true); m.Wake() }},
+		// The held send (if any) is released now.
+		{"release-held", func() {
+			select {
+			case x.release <- struct{}{}:
+			default:
+			}
+		}},
 		{"raw-release", func() {
 			if pick(3) != 0 {
 				return
@@ -511,8 +514,16 @@ func r7Run(t *testing.T, seed int64, steps int, replay []string) {
 		// backoff timer fires.
 		{"backoff-path", func() {
 			if replay == nil {
-				plan = append(plan, "time-hours", "enable", "relink", "raw-ok", "me-fail", "enqueue-scored-quiet",
-					"me-on", "officer", "time-minute", "time-minute", "deadline-pass", "backoff-tick")
+				plan = append(plan, "release-held", "time-hours", "enable", "relink", "raw-ok", "me-fail", "enqueue-scored-quiet",
+					"me-on", "officer", "time-minute", "time-minute", "time-minute", "time-minute",
+					"deadline-pass", "time-minute", "backoff-tick")
+			}
+		}},
+		// Macro, the relink path: a send is held after its progress, the link
+		// changes under it, then the held send reports a late checkpoint.
+		{"relink-path", func() {
+			if replay == nil {
+				plan = append(plan, "time-hours", "enable", "raw-ok", "raw-block", "relink", "late-checkpoint")
 			}
 		}},
 		// The retry deadline passes before the worker runs (no kick).
@@ -629,9 +640,13 @@ func r7Run(t *testing.T, seed int64, steps int, replay []string) {
 				}
 			}
 			plan = plan[1:]
-		} else if rng.Intn(25) == 0 {
+		} else if v := rng.Intn(50); v < 4 {
+			macro := "backoff-path" // 2 picks in 50
+			if v >= 2 {
+				macro = "relink-path" // 2 picks in 50
+			}
 			for _, c := range events {
-				if c.name == "backoff-path" {
+				if c.name == macro {
 					e = c
 				}
 			}
