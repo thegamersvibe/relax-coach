@@ -46,6 +46,10 @@ func TestValidateScoring(t *testing.T) {
 		{"death_window", func(d map[string]any) { d["death"].(map[string]any)["window_ms"] = 0 }},
 		{"death_share", func(d map[string]any) { d["death"].(map[string]any)["wipe_dead_share"] = 2 }},
 		{"null_optional_negative", func(d map[string]any) { d["new_at_60_seconds"] = -1 }},
+		// A count_penalties key no measure reads (a typo, a retired key) is
+		// refused: it would leave its measure silently unmeasured.
+		{"count_penalty_typo", func(d map[string]any) { d["count_penalties"].(map[string]any)["aggro_episodes"] = 15 }},
+		{"count_penalty_retired", func(d map[string]any) { d["count_penalties"].(map[string]any)["boss_swing_taken"] = 2 }},
 		{"bad_optional_health", func(d map[string]any) { d["healer"].(map[string]any)["low_health_fraction"] = 2 }},
 		{"bad_measure_weight", func(d map[string]any) { d["measure_weights"] = map[string]any{"output": map[string]any{"damage": -1}} }},
 		{"bad_count_penalty", func(d map[string]any) { d["count_penalties"] = map[string]any{"owned_death": -1} }},

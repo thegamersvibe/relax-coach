@@ -34,6 +34,10 @@ func maxHealth(p model.Actor, ms, hp int64) model.Event {
 
 func avoidableCounts(t *testing.T, f model.Fight, c cfg.Config, p model.Actor) model.Part {
 	t.Helper()
+	// The tests append lines after the fixture's activity at 110000; a log is
+	// in time order (a backward step leaves the avoidable measure unmeasured).
+	f.Events = append([]model.Event(nil), f.Events...)
+	sort.SliceStable(f.Events, func(i, j int) bool { return f.Events[i].TimeMs < f.Events[j].TimeMs })
 	return part(t, playerScore(t, score.Score([]model.Fight{f}, nil, nil, c), p), "mechanics")
 }
 

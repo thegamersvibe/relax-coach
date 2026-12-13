@@ -14,8 +14,12 @@ import (
 // the wipe call):
 // clamp(start - avoidable_per_maxhp*fraction - carrier_splash_hit*hits).
 // It is nil (unmeasured, never 100) when the encounter has no enabled mechanic
-// for his role, a needed penalty is unconfigured, or a per-spell mechanic
-// applies and no advanced-log max health of his was seen in the fight.
+// for his role, a needed penalty is unconfigured, the fight's log order has a
+// backward clock step (cfg.Monotonic: the death engine refuses such a fight,
+// and admission reads time differences), a per-spell mechanic applies and no
+// advanced-log max health of his was seen in the fight, or an admitted hit on
+// him has no damage amount. A carrier mechanic's roles name who can be charged
+// (the carrier, as in the death rule).
 // The part data also carries the same eligible numbers per ability, so an
 // explanation never shows a mechanic's all-hit total: avoidable_spell_<id>_hits
 // and _damage (admitted hits on him of an eligible per-spell mechanic) and
@@ -35,7 +39,7 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 			carriers = append(carriers, m)
 		}
 	}
-	if len(spells) == 0 && len(carriers) == 0 {
+	if len(spells) == 0 && len(carriers) == 0 || !cfg.Monotonic(f.Events) {
 		return nil
 	}
 	value := decimal(c.Scoring.CountStartScore)
@@ -46,6 +50,7 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 	if len(spells) > 0 {
 		perMaxHP, ok := c.Scoring.CountPenalties["avoidable_per_maxhp"]
 		var taken, maxHP int64
+		missing := false
 		// Admitted hits only (cfg.AvoidableHits: sourced, non-melee, passing
 		// reaction_ms and the exempt aura); one hit counts once.
 		admitted := map[int]bool{}
@@ -59,6 +64,7 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 				maxHP = max(maxHP, e.HPMax.V)
 			}
 			if admitted[i] && e.Dst.ID == v.actor.ID && !afterCall(e) {
+				missing = missing || !e.Amount.Present
 				hit := effective(e.Amount, e.Overkill)
 				taken += hit
 				key := "avoidable_spell_" + strconv.FormatInt(e.SpellID, 10)
@@ -69,7 +75,7 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 			}
 		}
 		counts["avoidable_damage"], counts["avoidable_max_health"] = taken, maxHP
-		if !ok || maxHP <= 0 {
+		if !ok || maxHP <= 0 || missing {
 			return nil
 		}
 		value = sub(value, mul(decimal(perMaxHP), div(integer(taken), integer(maxHP))))
@@ -111,7 +117,9 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 // same unit takes a swing (landed or missed: he has the target) at a living
 // tank, or death.aggro_tank_death_grace_ms passes, inclusive. A lost-boss
 // death opens its killing unit's grace the same way (the tank is not back on
-// it yet), after the window above.
+// it yet), after the window above. A tank is alive again from a resurrection
+// unless his next health sample reads 0; then from his first positive sample
+// after it (cfg.Revivals, as the death engine's lost-boss check).
 func aggroEpisodes(f model.Fight, v *playerView, rule cfg.EncounterRule, deaths []model.Death, c cfg.Config) int64 {
 	tanks := map[string]bool{}
 	for id, role := range f.Roles {
@@ -130,6 +138,7 @@ func aggroEpisodes(f model.Fight, v *playerView, rule cfg.EncounterRule, deaths 
 		}
 	}
 	events := ordered(f.Events)
+	revive := cfg.Revivals(events)   // a resurrection his next sample contradicts waits for a positive one
 	lostBoss := map[string][]int64{} // boss unit -> lost-boss deaths it killed
 	killer := map[string]string{}    // player -> the boss unit that last swung at him
 	opens := map[int]string{}        // event index of a lost-boss death -> its killing unit
@@ -155,6 +164,11 @@ func aggroEpisodes(f model.Fight, v *playerView, rule cfg.EncounterRule, deaths 
 	var episodes int64
 	last, reset := model.Opt{}, model.Opt{}
 	for i, e := range events {
+		for _, id := range revive[i] {
+			if tanks[id] {
+				dead[id] = false
+			}
+		}
 		if unit, ok := opens[i]; ok {
 			grace[unit] = e.TimeMs // the tank lost this unit and is not back on it yet
 		}
@@ -168,9 +182,6 @@ func aggroEpisodes(f model.Fight, v *playerView, rule cfg.EncounterRule, deaths 
 			bossMelee := e.Kind == model.Damage && e.Stream == model.SwingLanded || e.Kind == model.Missed && e.SpellID == 0 && e.SpellName == ""
 			if bossMelee && !dead[e.Dst.ID] && slices.Contains(f.BossUnits, e.Src.ID) {
 				delete(grace, e.Src.ID) // another tank has this boss unit
-			}
-			if e.Kind == model.Resurrect {
-				dead[e.Dst.ID] = false
 			}
 		}
 		if e.SpellID != 0 && slices.Contains(rule.ThreatResetSpellIDs, e.SpellID) {

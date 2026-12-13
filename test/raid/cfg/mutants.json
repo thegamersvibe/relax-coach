@@ -1935,8 +1935,8 @@
   },
   {
     "file": "desktop/internal/raid/cfg/avoidable_hits.go",
-    "old": "\t\tif locks.locked(e.Dst.ID, e.TimeMs) {\n\t\t\tcontinue\n\t\t}",
-    "new": "",
+    "old": "\t\tif locks.locked(e.Dst.ID, e.TimeMs) || corpse[i] {",
+    "new": "\t\tif corpse[i] {",
     "killed_by": "TestAvoidableHits",
     "rule": "false blame: no avoidable hit while movement-locked"
   },
@@ -1949,8 +1949,8 @@
   },
   {
     "file": "desktop/internal/raid/cfg/avoidable_hits.go",
-    "old": "\t\tl.held[e.Dst.ID]++",
-    "new": "",
+    "old": "\tcase model.AuraApplied, model.AuraRefresh:\n\t\tl.hold(e.Dst.ID, e.SpellID)",
+    "new": "\tcase model.AuraApplied, model.AuraRefresh:",
     "killed_by": "TestAvoidableHits",
     "rule": "false blame: a held lock aura locks"
   },
@@ -2040,21 +2040,21 @@
   },
   {
     "file": "desktop/internal/raid/cfg/avoidable_hits.go",
-    "old": "\t\tl.held[e.Dst.ID] = max(l.held[e.Dst.ID], 1)",
-    "new": "",
+    "old": "\tcase model.AuraApplied, model.AuraRefresh:\n\t\tl.hold(",
+    "new": "\tcase model.AuraApplied:\n\t\tl.hold(",
     "killed_by": "TestAvoidableHitsAuraEvidence",
     "rule": "false blame: a REFRESH proves the lock held"
   },
   {
     "file": "desktop/internal/raid/cfg/avoidable_hits.go",
-    "old": "\t\tl.held[e.Dst.ID] = max(l.held[e.Dst.ID], 1)",
-    "new": "\t\tl.held[e.Dst.ID]++",
+    "old": "\t\tdelete(l.held[e.Dst.ID], e.SpellID)",
+    "new": "\t\tdelete(l.held[e.Dst.ID], 0)",
     "killed_by": "TestAvoidableHitsAuraEvidence",
     "rule": "a REFRESH after an APPLY is the same lock: one REMOVE ends it"
   },
   {
     "file": "desktop/internal/raid/cfg/avoidable_hits.go",
-    "old": "\t\t\t\t\tl.held[c.PlayerID] = 1 // locked at the pull",
+    "old": "\t\t\t\t\tl.hold(c.PlayerID, id) // locked at the pull",
     "new": "",
     "killed_by": "TestAvoidableHitsAuraEvidence",
     "rule": "false blame: the pull snapshot proves the lock held"
@@ -2089,10 +2089,10 @@
   },
   {
     "file": "desktop/internal/raid/cfg/carrier.go",
-    "old": "\t\t\tdead[e.Dst.ID] = false\n",
-    "new": "",
+    "old": "\tcorpses := Corpses(events) // shared with avoidable hits\n",
+    "new": "\tcorpses := corpseHits(events) // shared with avoidable hits\n",
     "killed_by": "TestCarrierHits",
-    "rule": "a resurrected victim can be charged again"
+    "rule": "AVOID-g' a pulse on any corpse is nobody's charge, a resurrection line or not"
   },
   {
     "file": "desktop/internal/raid/cfg/validate.go",
@@ -2128,5 +2128,173 @@
     "new": "",
     "killed_by": "TestValidateScoring",
     "rule": "E3 min_coverage_pull_ms is not negative"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/clock.go",
+    "old": "if events[i].TimeMs < events[i-1].TimeMs {",
+    "new": "if events[i].TimeMs < events[0].TimeMs {",
+    "killed_by": "TestMonotonic",
+    "rule": "AVOID-f the clock check reads every adjacent pair"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/clock.go",
+    "old": "\t\t\tif x.HP.V > 0 {",
+    "new": "\t\t\tif x.HP.V >= 0 {",
+    "killed_by": "TestRevivals",
+    "rule": "AVOID-d a 0 HP sample contradicts a resurrection"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/clock.go",
+    "old": "\t\t\tif x.Dst.ID == id && (x.IsDeath() || x.Kind == model.Resurrect) {",
+    "new": "\t\t\tif x.Dst.ID == id && x.Kind == model.Resurrect {",
+    "killed_by": "TestRevivals",
+    "rule": "AVOID-d a later death ends the revival search"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/clock.go",
+    "old": "\t\t\tif x.InfoUnit != id || !x.HP.Present {",
+    "new": "\t\t\tif !x.HP.Present {",
+    "killed_by": "TestRevivals",
+    "rule": "AVOID-d only the player's own samples count"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "\tcorpse := corpseHits(events)\n",
+    "new": "\tcorpse := map[int]bool{}\n",
+    "killed_by": "TestAvoidableHitsFollowups",
+    "rule": "AVOID-g a corpse hit is not admitted and no warning"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/clock.go",
+    "old": "\t\t\t\topen[id].rez = true // Revivals revives only at a resurrection\n\t\t\t\tend(id)\n",
+    "new": "\t\t\t\topen[id].rez = true // Revivals revives only at a resurrection\n",
+    "killed_by": "TestAvoidableHitsFollowups",
+    "rule": "AVOID-g a corpse ends where the player comes alive"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "\t\tdelete(l.held[e.Dst.ID], e.SpellID)",
+    "new": "\t\tdelete(l.held, e.Dst.ID)",
+    "killed_by": "TestAvoidableHitsFollowups",
+    "rule": "AVOID-j removing one lock aura keeps the others"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "if m.MinReactionMs != nil && e.TimeMs-last < *m.MinReactionMs {",
+    "new": "if m.MinReactionMs != nil && e.TimeMs-last <= *m.MinReactionMs {",
+    "killed_by": "TestAvoidableHitsFollowups",
+    "rule": "AVOID a repeat at exactly min_reaction_ms is a new hit"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/carrier.go",
+    "old": "|| !players[e.Dst.ID] || !slices.Contains(m.CarrierSpellIDs, e.SpellID)",
+    "new": "|| !slices.Contains(m.CarrierSpellIDs, e.SpellID)",
+    "killed_by": "TestCarrierHitsFollowups",
+    "rule": "AVOID a splash on a pet is no carrier hit"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "\t\tif !slices.Contains(countPenaltyKeys, id) {",
+    "new": "\t\tif slices.Contains(countPenaltyKeys, \"\") {",
+    "killed_by": "TestValidateScoring",
+    "rule": "AVOID count_penalties keys are an allowlist"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/clock.go",
+    "old": "events[i].TimeMs < events[i-1].TimeMs",
+    "new": "false",
+    "killed_by": "TestMonotonic",
+    "rule": "AVOID-f a backward step breaks the clock (death and score read it)"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/clock.go",
+    "old": "events[i].TimeMs < events[i-1].TimeMs",
+    "new": "events[i].TimeMs <= events[i-1].TimeMs",
+    "killed_by": "TestMonotonic",
+    "rule": "AVOID-f equal stamps keep the clock"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/clock.go",
+    "old": "for i := 1; i < len(events); i++ {",
+    "new": "for i := 2; i < len(events); i++ {",
+    "killed_by": "TestMonotonic",
+    "rule": "AVOID-f the first adjacent pair is checked"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/clock.go",
+    "old": "\t\tcase !zero:\n",
+    "new": "\t\tcase !zero || at < 0:\n",
+    "killed_by": "TestRevivals",
+    "rule": "AVOID-d a contradicted resurrection never accepted revives no one"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/clock.go",
+    "old": "\t\tcase at >= 0:\n\t\t\tout[at] = append(out[at], id)",
+    "new": "\t\tcase at >= 0:\n\t\t\tout[i] = append(out[i], id)",
+    "killed_by": "TestRevivals",
+    "rule": "AVOID-d a contradicted resurrection revives at the positive sample"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/clock.go",
+    "old": "\trevive := Revivals(events)\n\ttype corpse struct {",
+    "new": "\trevive := map[int][]string{}\n\ttype corpse struct {",
+    "killed_by": "TestCorpseEndsAtTheRevivalNotTheResurrectLine",
+    "rule": "AVOID-g' the corpse ends at Revivals"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/clock.go",
+    "old": "\tfor id := range open {\n\t\tend(id)\n\t}\n",
+    "new": "",
+    "killed_by": "TestCorpseAfterANeverAcceptedResurrectionRunsToTheFightEnd",
+    "rule": "AVOID-g' a never-accepted resurrection leaves the corpse to the fight end"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/clock.go",
+    "old": "\t\t\tif open[id] != nil {\n\t\t\t\tend(id)\n\t\t\t}\n\t\t\topen[id] = &corpse{}",
+    "new": "\t\t\topen[id] = &corpse{}",
+    "killed_by": "TestCorpseEndsAtTheRevivalNotTheResurrectLine",
+    "rule": "AVOID-g' a never-accepted resurrection leaves the corpse to the next death"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/carrier.go",
+    "old": "\tcorpses := Corpses(events) // shared with avoidable hits\n",
+    "new": "\tcorpses := map[int]bool{} // shared with avoidable hits\n",
+    "killed_by": "TestCorpseEndsAtTheRevivalNotTheResurrectLine",
+    "rule": "AVOID-g' the carrier reads the shared corpse state"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/clock.go",
+    "old": "\t\t\tif e.Kind == model.Resurrect {\n\t\t\t\tc.rez = true\n\t\t\t}",
+    "new": "\t\t\tif e.Kind == model.Resurrect {\n\t\t\t\tc.rez = true\n\t\t\t\tend(id)\n\t\t\t\tcontinue\n\t\t\t}",
+    "killed_by": "TestCorpseAfterANeverAcceptedResurrectionRunsToTheFightEnd",
+    "rule": "AVOID-g' a contradicted resurrection is no revival: ticks after it are not charged (ruling)"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/clock.go",
+    "old": "\t\tdelete(open, id)\n",
+    "new": "",
+    "killed_by": "TestCorpseWindowEdges",
+    "rule": "AVOID-g' a revival clears the corpse (H3)"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/clock.go",
+    "old": "\t\t\t\topen[id].rez = true // Revivals revives only at a resurrection\n",
+    "new": "\t\t\t\topen[id].rez = true // Revivals revives only at a resurrection\n\t\t\t\topen[id].lines = append(open[id].lines, i)\n",
+    "killed_by": "TestCorpseWindowEdges",
+    "rule": "AVOID-g' the reviving line itself is alive (H7)"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/clock.go",
+    "old": "\t\tif c := open[id]; c != nil {\n\t\t\tc.lines = append(c.lines, i)",
+    "new": "\t\tif e.Kind == model.Resurrect && open[id] == nil {\n\t\t\topen[id] = &corpse{}\n\t\t}\n\t\tif c := open[id]; c != nil {\n\t\t\tc.lines = append(c.lines, i)",
+    "killed_by": "TestCorpseWindowEdges",
+    "rule": "AVOID-g' a RESURRECT on a living player opens no corpse (H5)"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "\t\tif rez {\n\t\t\tout[i] = true",
+    "new": "\t\tif rez || !rez {\n\t\t\tout[i] = true",
+    "killed_by": "TestCorpseWindowEdges",
+    "rule": "AVOID-g a death with no later resurrection line keeps the hit (self-resurrection may be omitted)"
   }
 ]
