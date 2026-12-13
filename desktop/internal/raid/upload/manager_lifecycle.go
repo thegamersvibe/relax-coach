@@ -20,7 +20,7 @@ func (m *Manager) progressContext(ctx context.Context, id string) context.Contex
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		if !m.closed && m.enabledLocked() && m.activeID == id && ctx.Err() == nil {
-			m.status.Message = progress.text()
+			m.messageLocked(progress.text())
 			m.status.Revision++
 		}
 	})
@@ -81,11 +81,11 @@ func (m *Manager) failedJobLocked(job queued, failure error) bool {
 			s.Jobs[i].RetryAfter = m.now().Add(recoveryDelay(s.Jobs[i].Failures))
 		}
 		if err := m.saveLocked(s); err != nil {
-			m.status.Message = err.Error()
+			m.messageLocked(err.Error())
 			return false
 		}
 		if stop {
-			m.status.Message += " This upload has stopped; local files are kept."
+			m.messageLocked(m.status.Message + " This upload has stopped; local files are kept.")
 		}
 		return stop
 	}

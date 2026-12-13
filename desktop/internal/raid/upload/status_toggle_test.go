@@ -14,6 +14,28 @@ import (
 const toggleLinked = "Linked to relaxbro.app. Finished logs upload when a written night file is available."
 const toggleOff = "Uploads are off. Local combat logs are kept."
 
+type toggleUnlinkedTransport struct{ *siteTransport }
+
+func (f toggleUnlinkedTransport) Linked() bool       { return false }
+func (f toggleUnlinkedTransport) LinkNotice() string { return "Synthetic link expired." }
+
+func TestStatusToggleLinkNoticePrecedence(t *testing.T) {
+	f := toggleUnlinkedTransport{newSiteTransport(true)}
+	m, err := NewManager(t.TempDir(), f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	for _, enabled := range []bool{false, true} {
+		if err := m.SetEnabled(enabled); err != nil {
+			t.Fatal(err)
+		}
+		if s := m.Status(); s.Message != f.LinkNotice() {
+			t.Fatalf("settings hid link notice: %+v", s)
+		}
+	}
+}
+
 func TestStatusToggleIdle(t *testing.T) {
 	for _, live := range []bool{false, true} {
 		t.Run(map[bool]string{false: "default", true: "live"}[live], func(t *testing.T) {
@@ -161,8 +183,15 @@ func TestStatusToggleQuotaSaveRecovery(t *testing.T) {
 }
 
 func TestStatusTogglePendingExpiry(t *testing.T) {
-	for _, found := range []bool{false, true} {
-		t.Run(map[bool]string{false: "scored", true: "upload-only"}[found], func(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		found, newer bool
+	}{
+		{"scored", false, false}, {"upload-only", true, false},
+		{"scored-newer", false, true}, {"upload-only-newer", true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			found := tc.found
 			f := newSiteTransport(true)
 			m, err := newManager(t.TempDir(), f, true)
 			if err != nil {
@@ -202,9 +231,22 @@ func TestStatusTogglePendingExpiry(t *testing.T) {
 			}
 			f.set(true, &Refusal{Status: 403, Code: "blocked"})
 			recoveryRefresh(t, m, f, at)
+			want := errSourceBusy.Error()
+			if tc.newer {
+				progress := FinishProgress{VerifiedParts: 1, TotalParts: 2}
+				m.mu.Lock()
+				m.activeID = "synthetic-progress"
+				m.mu.Unlock()
+				ctx := m.progressContext(context.Background(), "synthetic-progress")
+				ctx.Value(finishProgressKey{}).(func(FinishProgress))(progress)
+				m.mu.Lock()
+				m.activeID = ""
+				m.mu.Unlock()
+				want = progress.text()
+			}
 			f.set(true, nil)
 			s := recoveryRefresh(t, m, f, at.Add(MeRefreshInterval+time.Second))
-			if s.Pending != 1 || s.Message != errSourceBusy.Error() || strings.Contains(f.seen(), "raw") {
+			if s.Pending != 1 || s.Message != want || strings.Contains(f.seen(), "raw") {
 				t.Errorf("recovery lost waiting line/sent early: %+v calls=%s", s, f.seen())
 			}
 			if after := queuedJobs(t, m.dir); !reflect.DeepEqual(before.Jobs, after.Jobs) {
