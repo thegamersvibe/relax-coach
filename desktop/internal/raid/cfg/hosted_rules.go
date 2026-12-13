@@ -209,8 +209,12 @@ type hostedNode struct {
 	b     bool
 	// bad: raw problems inside the avoidable section (a repeated key, a
 	// number out of range). They drop the entry or section that holds them
-	// instead of refusing the document.
+	// instead of refusing the document. An unpaired surrogate or a value
+	// deeper than maxDepth is not one of them: it refuses the whole document,
+	// inside the section too.
 	bad []HostedRefusal
+	// nbad: the refusals stored in bad here and below (see hostedParser.mute).
+	nbad int
 }
 
 type hostedSyntax struct{}
@@ -219,6 +223,35 @@ type hostedParser struct {
 	s    []byte
 	i    int
 	soft bool // inside the top-level avoidable value: see hostedNode.bad
+	// mute: past the point where a refusal can still be listed, refusals are
+	// left out instead of stored. Each entry (and the section's own part) is
+	// read by whether it has any refusal, and its refusals form one run in
+	// the drop record, which keeps only the first HostedRulesMaxRefusals of
+	// it plus a marker (capDropped). So once a node below an entry holds
+	// more than that many, the rest of that node cannot change what is
+	// dropped or what is listed; storing them would only cost memory.
+	mute bool
+	// list: the value being read is the section's abilities or
+	// progressBosses array, whose items are entries read one by one, so its
+	// own count never mutes them.
+	list bool
+}
+
+// hostedMaxPath bounds a path the parser builds and stores, so a long key
+// cannot make every value under it carry a copy (memory quadratic in the
+// document). Longer paths are cut on a character boundary and end in "…";
+// only the text of a diagnostic changes, never what is accepted or refused.
+const hostedMaxPath = 256
+
+func clipHostedPath(s string) string {
+	if len(s) <= hostedMaxPath {
+		return s
+	}
+	cut := hostedMaxPath
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + "…"
 }
 
 var hostedNumber = regexp.MustCompile(`^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?`)
@@ -277,6 +310,9 @@ func (p *hostedParser) value(path string, depth int) *hostedNode {
 	case c == '{':
 		p.i++
 		n := &hostedNode{kind: 'o'}
+		// Below the section's entries a node's own count may mute the rest.
+		canMute := p.soft && depth >= 2
+		p.list = false
 		seen := map[string]bool{}
 		p.ws()
 		if p.peek() == '}' {
@@ -289,7 +325,7 @@ func (p *hostedParser) value(path string, depth int) *hostedNode {
 				panic(hostedSyntax{})
 			}
 			key := p.string(path + ".<key>")
-			field := path + "." + key
+			field := clipHostedPath(path + "." + key)
 			// The app's uniqueKeys: a key repeated after lower-casing and
 			// trimming in one object is refused.
 			duplicate := seen[normalized(key)]
@@ -303,14 +339,21 @@ func (p *hostedParser) value(path string, depth int) *hostedNode {
 			}
 			// The top-level avoidable value is read softly: a raw problem in it
 			// drops only the entry or section that holds it (readHostedAvoidable).
-			soft := p.soft
+			soft, mute := p.soft, p.mute
 			p.soft = soft || depth == 0 && key == "avoidable"
+			p.mute = mute || canMute && n.nbad > HostedRulesMaxRefusals
+			p.list = p.soft && depth == 1 && (key == "abilities" || key == "progressBosses")
 			v := p.value(field, depth+1)
-			p.soft = soft
+			p.soft, p.mute, p.list = soft, mute, false
 			if duplicate {
-				n.bad = append(n.bad, HostedRefusal{"duplicate_key", field})
+				// A node's own refusals come first in its run (hostedBad).
+				if !mute && len(n.bad) <= HostedRulesMaxRefusals {
+					n.bad = append(n.bad, HostedRefusal{"duplicate_key", field})
+					n.nbad++
+				}
 			} else {
 				n.keys, n.vals = append(n.keys, key), append(n.vals, v)
+				n.nbad += v.nbad
 			}
 			p.ws()
 			switch p.next() {
@@ -324,13 +367,19 @@ func (p *hostedParser) value(path string, depth int) *hostedNode {
 	case c == '[':
 		p.i++
 		n := &hostedNode{kind: 'a'}
+		canMute := p.soft && depth >= 2 && !p.list
+		p.list = false
 		p.ws()
 		if p.peek() == ']' {
 			p.i++
 			return n
 		}
 		for {
-			n.items = append(n.items, p.value(fmt.Sprintf("%s[%d]", path, len(n.items)), depth+1))
+			mute := p.mute
+			p.mute = mute || canMute && n.nbad > HostedRulesMaxRefusals
+			v := p.value(clipHostedPath(fmt.Sprintf("%s[%d]", path, len(n.items))), depth+1)
+			p.mute = mute
+			n.items, n.nbad = append(n.items, v), n.nbad+v.nbad
 			p.ws()
 			switch p.next() {
 			case ']':
@@ -362,7 +411,10 @@ func (p *hostedParser) value(path string, depth int) *hostedNode {
 		if !p.soft {
 			panic(refuseHosted("number_out_of_range", path))
 		}
-		return &hostedNode{kind: 'n', raw: string(m), bad: []HostedRefusal{{"number_out_of_range", path}}}
+		if p.mute {
+			return &hostedNode{kind: 'n', raw: string(m)}
+		}
+		return &hostedNode{kind: 'n', raw: string(m), bad: []HostedRefusal{{"number_out_of_range", path}}, nbad: 1}
 	}
 	return &hostedNode{kind: 'n', raw: string(m)}
 }
