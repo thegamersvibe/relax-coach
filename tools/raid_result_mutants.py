@@ -59,6 +59,14 @@ MUTANTS = [
     ("extras-room-refusal-stops-later-lanes", "internal/raid/browse/extras.go", [("commitExtra(&candidate, order, run, full[i], bounds) != nil {\n\t\t\tcontinue\n", "commitExtra(&candidate, order, run, full[i], bounds) != nil {\n\t\t\treturn out, kept\n")], "./internal/raid/browse", "TestExtraRoomFreedByDroppedExtraGoesToLaterOnes"),
     ("extras-room-charges-base", "internal/raid/browse/encode.go", [("\tif jsonTotal+len(part.JSON) > bounds.PackBytes || gzipTotal+len(part.Gzip) > bounds.PackBytes {", "\tif jsonTotal+len(part.JSON) > bounds.PackBytes || gzipTotal+len(part.Gzip) > bounds.PackBytes || gzipTotal+len(part.Gzip) > bounds.Format2Bytes {")], "./internal/raid/browse", "TestExtraRoomLeavesBaseBehaviourUnchanged"),
     ("upload-total-excludes-extras", "internal/raid/upload/pack.go", [("\t\tcompressed += desc.Bytes\n", "\t\tif i <= len(m.Fights) {\n\t\t\tcompressed += desc.Bytes\n\t\t}\n")], "./internal/raid/upload", "TestBrowsePackTotalIsTheWholePackMeasure"),
+    # Stored EXPLAIN (optional players[name].explain): both producers write the
+    # live lines for every row, ranked or not, with Next kept, and an empty
+    # explanation leaves the legacy bytes.
+    ("explain-ranked-only", "internal/raid/pipeline/night_explain.go", [("if len(why)+len(next) > 0 {", "if len(why)+len(next) > 0 && s.Rank.Present {")], "./internal/raidworker", "TestNightExplainStoredNextUnrankedAndDroppedPull"),
+    ("explain-worker-omitted", "internal/raidworker/engine.go", [("result.Input{Explain: explain, ", "result.Input{Explain: func() map[string]result.Explanation { _ = explain; return nil }(), ")], "./internal/raidworker", "TestNightExplainStoredNextUnrankedAndDroppedPull"),
+    ("explain-next-dropped", RESULT+"projection.go", [("\"next\": stringsArray(e.Next)", "\"next\": stringsArray(nil)")], "./internal/raidworker", "TestNightExplainStoredNextUnrankedAndDroppedPull"),
+    ("explain-not-projected", RESULT+"projection.go", [("in.Kind == model.RunRaid && len(e.Why)+len(e.Next) > 0 {", "false {")], "./internal/raid/result", "TestNightExplainAdditiveAndEmpty"),
+    ("explain-empty-written", RESULT+"projection.go", [("in.Kind == model.RunRaid && len(e.Why)+len(e.Next) > 0 {", "in.Kind == model.RunRaid && e.Why != nil || in.Kind == model.RunRaid && len(in.Explain) > 0 {")], "./internal/raid/result", "TestNightExplainAdditiveAndEmpty"),
     # Review nit 2: a shield id outside the reader's spellId range joins the
     # Unknown absorb row; 2^53-1 keeps its own row.
     ("absorb-negative-shield-id-own-row", "internal/raid/browse/metrics.go", [("e.ExtraSpellID.V > 0 && e.ExtraSpellID.V <= maxSafe", "e.ExtraSpellID.V != 0 && e.ExtraSpellID.V <= maxSafe")], "./internal/raid/browse", "TestAbsorbsOutOfRangeShieldIDJoinsUnknownRow"),
