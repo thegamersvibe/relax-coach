@@ -20,7 +20,7 @@ func (m *Manager) progressContext(ctx context.Context, id string) context.Contex
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		if !m.closed && m.enabledLocked() && m.activeID == id && ctx.Err() == nil {
-			m.messageLocked(progress.text())
+			m.progress = progress.text() // live state of this transfer: the "progress" row
 			m.status.Revision++
 		}
 	})
@@ -64,7 +64,8 @@ func (m *Manager) markStarted(job *queued) error {
 }
 
 // Raw retries are bounded across worker wakes and restarts, not just HTTP calls.
-func (m *Manager) failedJobLocked(job queued, failure error) bool {
+// record re-records the pass's failure notice after this save.
+func (m *Manager) failedJobLocked(job queued, failure error, record func(string)) bool {
 	if errors.Is(failure, context.Canceled) {
 		return false
 	}
@@ -81,11 +82,13 @@ func (m *Manager) failedJobLocked(job queued, failure error) bool {
 			s.Jobs[i].RetryAfter = m.now().Add(recoveryDelay(s.Jobs[i].Failures))
 		}
 		if err := m.saveLocked(s); err != nil {
-			m.messageLocked(err.Error())
+			record(err.Error())
 			return false
 		}
 		if stop {
-			m.messageLocked(m.status.Message + " This upload has stopped; local files are kept.")
+			record(failure.Error() + " This upload has stopped; local files are kept.")
+		} else {
+			record(failure.Error())
 		}
 		return stop
 	}

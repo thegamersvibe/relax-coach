@@ -2,9 +2,6 @@ package upload
 
 import (
 	"context"
-	"go/ast"
-	"go/parser"
-	"go/token"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,91 +10,6 @@ import (
 	"testing"
 	"time"
 )
-
-// Every exit of a worker wake settles the status line through one function.
-// The exits are enumerated from the source so a new exit without it fails.
-func TestStatusR5EveryExitSettles(t *testing.T) {
-	fset := token.NewFileSet()
-	file, err := parser.ParseFile(fset, "manager.go", nil, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var body *ast.BlockStmt
-	ast.Inspect(file, func(n ast.Node) bool {
-		if fn, ok := n.(*ast.FuncDecl); ok && fn.Name.Name == "loop" && fn.Recv != nil {
-			for _, s := range fn.Body.List {
-				if f, ok := s.(*ast.ForStmt); ok && f.Cond == nil {
-					body = f.Body
-				}
-			}
-		}
-		return true
-	})
-	if body == nil {
-		t.Fatal("worker loop not found")
-	}
-	settles := func(list []ast.Stmt, i int) bool {
-		if i < 2 {
-			return false
-		}
-		call := func(s ast.Stmt, name string) bool {
-			e, ok := s.(*ast.ExprStmt)
-			if !ok {
-				return false
-			}
-			c, ok := e.X.(*ast.CallExpr)
-			if !ok {
-				return false
-			}
-			sel, ok := c.Fun.(*ast.SelectorExpr)
-			return ok && sel.Sel.Name == name
-		}
-		return call(list[i-2], "settleLineLocked") && call(list[i-1], "Unlock")
-	}
-	var exits []string
-	var walk func(n ast.Node, locked bool)
-	walk = func(n ast.Node, locked bool) {
-		ast.Inspect(n, func(c ast.Node) bool {
-			switch v := c.(type) {
-			case *ast.FuncLit, *ast.ForStmt, *ast.RangeStmt:
-				return false // their returns and continues are not the wake's
-			case *ast.SelectStmt:
-				return false // the wait before the wake takes the lock
-			case *ast.BlockStmt:
-				for i, s := range v.List {
-					switch b := s.(type) {
-					case *ast.BranchStmt:
-						if b.Tok == token.CONTINUE {
-							exits = append(exits, fset.Position(b.Pos()).String())
-							if !settles(v.List, i) {
-								t.Errorf("exit without settleLineLocked: %s", fset.Position(b.Pos()))
-							}
-						}
-					case *ast.ReturnStmt:
-						exits = append(exits, fset.Position(b.Pos()).String())
-						if !settles(v.List, i) {
-							t.Errorf("exit without settleLineLocked: %s", fset.Position(b.Pos()))
-						}
-					}
-				}
-			}
-			return true
-		})
-	}
-	walk(body, true)
-	exits = append(exits, fset.Position(body.Rbrace).String()+" (end of wake)")
-	if !settles(body.List, len(body.List)) {
-		t.Errorf("the wake's last exit does not settle")
-	}
-	for _, e := range exits {
-		t.Log("exit", e)
-	}
-	// The STATE exit table lists these; a new exit must be added there and
-	// walked below.
-	if len(exits) != 16 {
-		t.Fatalf("exits=%d, the exit table lists 16", len(exits))
-	}
-}
 
 // r5ExitTransport scripts one hook per /me (nil skips), records the line the
 // previous wake left at the start of each /me, and can fail the raw send or
@@ -117,7 +29,7 @@ func (x *r5ExitTransport) linkGeneration() uint64 { return x.gen.Load() }
 func (x *r5ExitTransport) Me(ctx context.Context) (Identity, error) {
 	if x.m != nil {
 		x.m.mu.Lock()
-		line := x.m.status.Message
+		line := r7UnderlyingLocked(x.m)
 		x.m.mu.Unlock()
 		x.mu.Lock()
 		x.lines = append(x.lines, line)
@@ -178,7 +90,7 @@ func r5ExitManager(t *testing.T) (*Manager, *r5ExitTransport) {
 func r5Line(m *Manager) string {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.status.Message
+	return r7UnderlyingLocked(m)
 }
 
 func r5BreakSaves(t *testing.T, m *Manager) func() {

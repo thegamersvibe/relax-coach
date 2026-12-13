@@ -127,8 +127,10 @@ func TestStatusToggleNewerNotice(t *testing.T) {
 			m.mu.Unlock()
 			f := m.transport.(*siteTransport)
 			f.set(true, nil)
-			if s := recoveryRefresh(t, m, f, at.Add(MeRefreshInterval+time.Second)); s.Message != progress.text() {
-				t.Fatalf("newer progress overwritten: %+v", s)
+			// r7: progress is shown only while its transfer runs; this one
+			// ended, so recovery shows the empty queue's line (was: kept).
+			if s := recoveryRefresh(t, m, f, at.Add(MeRefreshInterval+time.Second)); s.Message != toggleLinked {
+				t.Fatalf("stale progress or failure after recovery: %+v", s)
 			}
 		})
 	}
@@ -164,7 +166,7 @@ func TestStatusToggleQuotaSaveRecovery(t *testing.T) {
 	waitStatus(t, m, func(s Status) bool { return !s.Busy })
 	m.mu.Lock()
 	until := m.state.QuotaUntil
-	underlying := m.status.Message
+	underlying := r7UnderlyingLocked(m)
 	m.dir = original
 	m.mu.Unlock()
 	if !strings.Contains(underlying, "Could not save") || !until.After(at) {
@@ -242,7 +244,8 @@ func TestStatusTogglePendingExpiry(t *testing.T) {
 				m.mu.Lock()
 				m.activeID = ""
 				m.mu.Unlock()
-				want = progress.text()
+				// r7: the ended transfer's progress goes; want stays the
+				// queue's waiting line (was: the progress line kept).
 			}
 			f.set(true, nil)
 			s := recoveryRefresh(t, m, f, at.Add(MeRefreshInterval+time.Second))

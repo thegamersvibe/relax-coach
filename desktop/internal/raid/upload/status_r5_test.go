@@ -453,8 +453,8 @@ func r5Transition(t *testing.T, pass, site, job string, fail, newer bool) {
 	switch {
 	case selectedAfter:
 		want = errSourceBusy.Error() // the job is now sent and its file is still written
-	case fail && newer:
-		want = progress // a newer writer owns the recovered failure's line
+	case fail && newer && progress == "":
+		t.Fatal("newer notice not written")
 	case refreshKind && !fail && !dropped && !heldAfter:
 		// Nothing changed: the worker's settled line stays. A line written
 		// outside a pass with no /me failure to supersede owns nothing, so

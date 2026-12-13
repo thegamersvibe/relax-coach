@@ -242,6 +242,7 @@ func (m *Manager) learnSiteLocked(identity Identity, err error) {
 	queued := m.uploadOnlyQueuedLocked()
 	m.site = next
 	m.status.Revision++
+	m.noticeLocked() // the queue's line may have changed: a stale event notice goes
 	// Not on while an upload-only transfer runs: stop it, so it does not
 	// finish after the site's rollback. Off removes the job (the notice and
 	// Score on this PC); unknown holds it (fail closed: kept, not sent).
@@ -393,6 +394,7 @@ func (m *Manager) SetServerScoring(on bool) {
 	defer m.mu.Unlock()
 	m.serverScoring = on
 	m.status.Revision++
+	m.noticeLocked()
 }
 
 // Officer asks the site for the linked device's role now: true only for an
@@ -425,6 +427,9 @@ func (m *Manager) Officer(ctx context.Context) (bool, error) {
 	}
 	m.status.Role, m.status.IsOfficer = identity.Role, identity.IsOfficer
 	m.status.Revision++
+	if m.notice.meFailed {
+		m.notice = statusNotice{} // a /me answered: a failed /me's notice ends
+	}
 	officer := m.officerLocked()
 	if !officer {
 		// A demotion stops a running upload-only send; the worker refuses it.

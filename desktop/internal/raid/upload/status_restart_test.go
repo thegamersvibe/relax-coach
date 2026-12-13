@@ -68,7 +68,8 @@ func TestStatusRestartRecovery(t *testing.T) {
 						m.mu.Lock()
 						m.activeID = ""
 						m.mu.Unlock()
-						want = progress.text()
+						// r7: the ended transfer's progress goes; want stays
+						// the queue's line (was: the progress line kept).
 					}
 					switch answer {
 					case "unknown":
