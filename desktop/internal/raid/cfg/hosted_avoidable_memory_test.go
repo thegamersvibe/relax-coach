@@ -14,6 +14,10 @@ import (
 // refusal with its full path costs a quarter of a GB (quadratic: the 256 KiB
 // cap would reach GBs, in the desktop app and in the worker). STATE.md has
 // the measured numbers behind the ceiling.
+//
+// The race detector roughly quadruples what the same read allocates (34-35 MB
+// measured), so under -race the ceiling is raceAllocFactor (4) times larger:
+// still well under the bug, which the detector only inflates.
 const hostedParseAllocCeiling = 32 << 20
 
 // One avoidable ability carries a long unknown key whose value is an array
@@ -56,7 +60,7 @@ func TestHostedAvoidableLongKeyRefusalsBoundedMemory(t *testing.T) {
 	if got := doc.AvoidableDropped[cfg.HostedRulesMaxRefusals]; got != (cfg.HostedRefusal{Reason: "too_many_refusals", Path: "$.avoidable"}) {
 		t.Fatalf("missing truncation marker: %+v", got)
 	}
-	if alloc > hostedParseAllocCeiling {
-		t.Fatalf("reading a %d-byte document allocated %d bytes, ceiling %d", len(raw), alloc, hostedParseAllocCeiling)
+	if ceiling := uint64(hostedParseAllocCeiling * raceAllocFactor); alloc > ceiling {
+		t.Fatalf("reading a %d-byte document allocated %d bytes, ceiling %d", len(raw), alloc, ceiling)
 	}
 }
