@@ -13,6 +13,8 @@ import (
 	"time"
 )
 
+const startupLinkPrompt = "Link to relaxbro.app to upload finished raid combat logs."
+
 const NoticeText = "Relax Coach uploads your raid combat log to the guild site so officers can review the night. Only officers can see it. Turn off in Settings."
 
 // Transport keeps the worker independent of the writer and the native window.
@@ -159,7 +161,7 @@ func newManager(dir string, t Transport, serverScoring bool) (*Manager, error) {
 			return nil, err
 		}
 	}
-	m.messageLocked("Link to relaxbro.app to upload finished raid combat logs.")
+	m.messageLocked(startupLinkPrompt)
 	return m, nil
 }
 func (m *Manager) enabledLocked() bool { return m.state.Enabled == nil || *m.state.Enabled }
@@ -724,7 +726,10 @@ func (m *Manager) loop() {
 		} else {
 			preserveNotice = refreshFailure != 0 && m.messageRevision != refreshFailure
 			if refreshFailure != 0 && m.messageRevision == refreshFailure {
-				if len(m.state.Jobs) > 0 {
+				// A restart loads jobs but no waiting notice. Its constructor
+				// prompt is stale after /me succeeds, unlike a real queue notice.
+				// Newer writers still win via the ownership check above.
+				if len(m.state.Jobs) > 0 && beforeRefreshFailure != startupLinkPrompt {
 					m.messageLocked(beforeRefreshFailure)
 					preserveNotice = true
 				} else {
