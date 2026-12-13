@@ -249,6 +249,7 @@ func (m *Manager) Wake() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if !m.closed {
+		m.linkLocked() // a successful relink stops active upload-only work without UI polling
 		m.refreshLocked(false)
 		m.wakeLocked()
 	}
