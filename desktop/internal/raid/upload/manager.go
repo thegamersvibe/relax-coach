@@ -80,6 +80,8 @@ type Manager struct {
 	state           uploadState
 	status          Status
 	messageRevision uint64 // status-line ownership, independent of identity/queue revisions
+	lineRevision    uint64 // messageRevision the worker last settled (settleLineLocked)
+	lineBasis       string // queue notice the settled line was left against
 	ctx             context.Context
 	cancel          context.CancelFunc
 	active          context.CancelFunc
@@ -181,6 +183,23 @@ func (m *Manager) saveLocked(s uploadState) error {
 func (m *Manager) messageLocked(text string) {
 	m.status.Message = text
 	m.messageRevision++
+}
+
+// settleLineLocked ends every worker wake, on every exit path, so the line is
+// a function of live state when the worker leaves it. It keeps the line this
+// wake wrote (messageRevision moved past own), a newer writer's line (owned),
+// or, on an exit that writes nothing of its own (mayKeep), the line the worker
+// last settled while the queue notice it was left against is unchanged.
+// Otherwise it writes the current queue's notice.
+func (m *Manager) settleLineLocked(own uint64, owned, mayKeep bool) {
+	notice := m.queueNoticeLocked()
+	switch {
+	case m.messageRevision != own, owned:
+	case mayKeep && m.messageRevision == m.lineRevision && notice == m.lineBasis:
+	default:
+		m.messageLocked(notice)
+	}
+	m.lineRevision, m.lineBasis = m.messageRevision, notice
 }
 
 // queueNoticeLocked derives a recovered notice from live state, after removals.
@@ -508,6 +527,14 @@ func (m *Manager) loop() {
 		m.abandonPending()
 		// An opt-out gates uploads and /me; only explicit retirement runs while off.
 		m.mu.Lock()
+		// Every exit of this wake settles the line (settleLineLocked). own:
+		// writes after it are this wake's; passMessage: the line as the pass
+		// found it; owned: a writer newer than the last /me failure owns the
+		// line, unless it raced a pass that then removed jobs.
+		own, passMessage, queueChanged := m.messageRevision, m.messageRevision, false
+		owned := func() bool {
+			return refreshFailure != 0 && m.messageRevision != refreshFailure && (!queueChanged || m.messageRevision == passMessage)
+		}
 		m.linkLocked() // a relink forgets the old link's answer: this pass asks /me again
 		// Persisted cooldowns survive restart; ordinary wakes cannot revive early.
 		if m.enabledLocked() {
@@ -531,6 +558,7 @@ func (m *Manager) loop() {
 		// A held upload-only job (site unknown or off) needs a fresh /me to go
 		// out or be removed, even with nothing else to send.
 		if m.closed || !m.enabledLocked() || !m.transport.Linked() || (m.nextJobLocked() == nil && m.status.Role != "" && !m.heldUploadOnlyLocked() && !m.refreshMe) {
+			m.settleLineLocked(own, owned(), true)
 			m.mu.Unlock()
 			continue
 		}
@@ -539,11 +567,13 @@ func (m *Manager) loop() {
 		// that turns the site on or off is not held (heldUploadOnlyLocked
 		// or site changes), and other queued work still goes out.
 		if !timed && m.site == siteUnknown && m.heldUploadOnlyLocked() && m.nextJobLocked() == nil && m.now().Before(m.heldUntil) {
+			m.settleLineLocked(own, owned(), true)
 			m.mu.Unlock()
 			continue
 		}
 		if remaining := m.state.QuotaUntil.Sub(m.now()); remaining > 0 {
 			timer.Reset(remaining)
+			m.settleLineLocked(own, owned(), true)
 			m.mu.Unlock()
 			continue
 		}
@@ -558,8 +588,7 @@ func (m *Manager) loop() {
 		m.status.Busy = true
 		m.status.Revision++
 		m.refreshMe = false
-		// The line as this pass found it: a later write raced this pass.
-		passMessage := m.messageRevision
+		passMessage = m.messageRevision
 		meSeq, meGen := m.askMeLocked()
 		job := m.nextJobLocked()
 		if job != nil {
@@ -712,11 +741,14 @@ func (m *Manager) loop() {
 		m.activeID = ""
 		m.status.Busy = false
 		m.status.Revision++
+		own = m.messageRevision // a write during the transfer raced this pass
 		if m.closed {
+			m.settleLineLocked(own, owned(), true)
 			m.mu.Unlock()
 			return
 		}
 		if !m.enabledLocked() {
+			m.settleLineLocked(own, owned(), true)
 			m.mu.Unlock()
 			continue
 		}
@@ -735,6 +767,7 @@ func (m *Manager) loop() {
 			// asks /me with the new link. A refusal to a request sent under
 			// the new link takes the usual path below (a quota waits).
 			m.wakeLocked()
+			m.settleLineLocked(own, owned(), true)
 			m.mu.Unlock()
 			continue
 		}
@@ -766,7 +799,6 @@ func (m *Manager) loop() {
 		// during the transfer, which stopped it): no upload-only job stays
 		// queued (#157's removal, with its own notice and Score on this PC);
 		// scored jobs are untouched.
-		queueChanged := false
 		if m.site == siteOff && m.serverScoring {
 			dropped, e := m.dropUploadOnlyLocked()
 			queueChanged = dropped
@@ -775,6 +807,7 @@ func (m *Manager) loop() {
 				// failures do (no wake, so no /me loop).
 				m.messageLocked(e.Error())
 				backoff()
+				m.settleLineLocked(own, owned(), false)
 				m.mu.Unlock()
 				continue
 			}
@@ -783,6 +816,7 @@ func (m *Manager) loop() {
 				if m.nextJobLocked() != nil || len(m.state.Abandon) > 0 {
 					m.wakeLocked()
 				}
+				m.settleLineLocked(own, owned(), false)
 				m.mu.Unlock()
 				continue
 			}
@@ -793,6 +827,7 @@ func (m *Manager) loop() {
 				// other failures do (no wake, so no /me loop).
 				m.messageLocked(e.Error())
 				backoff()
+				m.settleLineLocked(own, owned(), false)
 				m.mu.Unlock()
 				continue
 			}
@@ -800,6 +835,7 @@ func (m *Manager) loop() {
 			if m.nextJobLocked() != nil || len(m.state.Abandon) > 0 {
 				m.wakeLocked()
 			}
+			m.settleLineLocked(own, owned(), false)
 			m.mu.Unlock()
 			continue
 		}
@@ -810,17 +846,17 @@ func (m *Manager) loop() {
 		// newer than the failure and older than this pass keeps it (a write
 		// that raced this pass may describe a job the pass removed).
 		recovered := meErr == nil && refreshFailure != 0
-		preserveNotice := recovered && m.messageRevision != refreshFailure && (!queueChanged || m.messageRevision == passMessage)
+		preserveNotice := recovered && owned()
 		if meErr == nil {
 			refreshFailure = 0
 		}
-		if refreshOnly && meErr == nil && job == nil && !m.heldUploadOnlyLocked() && !queueChanged {
-			if recovered && !preserveNotice {
-				m.messageLocked(m.queueNoticeLocked())
-			}
+		if refreshOnly && meErr == nil && job == nil && !m.heldUploadOnlyLocked() {
+			// A recovered failure's line goes; otherwise the line stays only
+			// while the queue it was left against is unchanged.
 			if m.nextJobLocked() != nil || len(m.state.Abandon) > 0 {
 				m.wakeLocked()
 			}
+			m.settleLineLocked(own, preserveNotice, !recovered)
 			m.mu.Unlock()
 			continue
 		}
@@ -849,8 +885,6 @@ func (m *Manager) loop() {
 						m.messageLocked(m.status.Message + " Night file: " + nightErr.Error())
 					}
 				}
-			} else if !preserveNotice {
-				m.messageLocked(m.queueNoticeLocked())
 			}
 		}
 		if err != nil {
@@ -870,6 +904,7 @@ func (m *Manager) loop() {
 					}
 				}
 				timer.Reset(QuotaBackoff)
+				m.settleLineLocked(own, preserveNotice, false)
 				m.mu.Unlock()
 				continue
 			}
@@ -878,6 +913,7 @@ func (m *Manager) loop() {
 				if m.nextJobLocked() != nil {
 					m.wakeLocked()
 				}
+				m.settleLineLocked(own, preserveNotice, false)
 				m.mu.Unlock()
 				continue
 			}
@@ -905,6 +941,7 @@ func (m *Manager) loop() {
 				} else if m.nextJobLocked() != nil {
 					m.wakeLocked()
 				}
+				m.settleLineLocked(own, preserveNotice, false)
 				m.mu.Unlock()
 				continue
 			}
@@ -912,6 +949,7 @@ func (m *Manager) loop() {
 				if m.failedJobLocked(*job, err) {
 					timer.Stop()
 					m.wakeLocked()
+					m.settleLineLocked(own, preserveNotice, false)
 					m.mu.Unlock()
 					continue
 				}
@@ -944,6 +982,7 @@ func (m *Manager) loop() {
 				m.wakeLocked()
 			}
 		}
+		m.settleLineLocked(own, preserveNotice, false)
 		m.mu.Unlock()
 	}
 }
