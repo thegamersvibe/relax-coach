@@ -262,9 +262,13 @@ func TestStatusR7Property(t *testing.T) {
 	}
 	t.Logf("steps=%d base seed=%d rows hit: %v", steps, base, r7Rows)
 	// The run must reach every row, see stale notices dropped, and see a
-	// transfer's progress outlive its link generation in production state
-	// (progress-ended counts steps where only the link change hides it).
-	for _, row := range []string{"quota", "relink", "off", "unlinked", "progress", "notice", "queue", "notice-dropped", "progress-ended"} {
+	// relink land while a transfer is held in its send (relink-mid-transfer;
+	// required in the 10,000-step run only: a 2,000-step race run reaches it
+	// about once, and TestStatusR7bProgressEndsAtLinkChange pins it anyway).
+	for _, row := range []string{"quota", "relink", "off", "unlinked", "progress", "notice", "queue", "notice-dropped", "relink-mid-transfer"} {
+		if row == "relink-mid-transfer" && r7Race {
+			continue
+		}
 		if r7Rows[row] == 0 && os.Getenv("R7_SEED") == "" {
 			t.Errorf("row %s never reached in %d steps", row, steps)
 		}
@@ -347,8 +351,14 @@ func r7Run(t *testing.T, seed int64, steps int) {
 		{"raw-ok", func() { var e error; x.rawErr.Store(&e) }},
 		{"raw-fail", func() { e := error(errors.New("synthetic raw failure")); x.rawErr.Store(&e) }},
 		{"raw-refused", func() { e := error(&Refusal{Status: 400, Code: "bad_request"}); x.rawErr.Store(&e) }},
-		{"raw-block", func() { x.blockNext.Store(true) }},
+		// The next send blocks after reporting progress; a quiet scored job is
+		// queued so a transfer can start. Releases are rarer, so relinks and
+		// other events land while it runs.
+		{"raw-block", func() { x.blockNext.Store(true); enqueue(false, true); m.Wake() }},
 		{"raw-release", func() {
+			if rng.Intn(3) != 0 {
+				return
+			}
 			select {
 			case x.release <- struct{}{}:
 			default:
@@ -367,6 +377,9 @@ func r7Run(t *testing.T, seed int64, steps int) {
 			m.mu.Lock()
 			x.testTransport.linked, x.linkNotice = true, ""
 			x.gen.Add(1)
+			if x.blocked.Load() {
+				r7Rows["relink-mid-transfer"]++
+			}
 			m.mu.Unlock()
 		}},
 		{"disable", func() { _ = m.SetEnabled(false) }},
@@ -394,9 +407,6 @@ func r7Run(t *testing.T, seed int64, steps int) {
 		current := prog.current(snap)
 		want, row := r7Derive(snap, shadow.active(snap), current)
 		r7Rows[row]++
-		if !current && snap.activeID != "" && snap.progress != "" {
-			r7Rows["progress-ended"]++
-		}
 		if shadow.dead && !wasDead {
 			r7Rows["notice-dropped"]++
 		}
