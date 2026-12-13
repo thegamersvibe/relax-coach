@@ -13,10 +13,12 @@ import (
 // and score (avoidable damage) both read it. An aura (exempt or lock) is held
 // from an APPLY or a REFRESH, or from the fight's pull-start snapshot
 // (snapshot: the fight's COMBATANT_INFO), until its REMOVE. A hit on a
-// corpse (after the player's death and before he comes alive again by
-// Revivals) is neither admitted nor warning history: a death ends a stay. A
-// hit after a death with no later resurrection line keeps the earlier
-// reading (the log may omit a self-resurrection).
+// corpse (Corpses: after the player's death and before he comes alive again
+// by Revivals; a resurrection the log contradicts and never accepts leaves
+// him a corpse to his next death or the fight end) is neither admitted nor
+// warning history: a death ends a stay. A hit after a death with no later
+// resurrection line keeps the earlier reading (the log may omit a
+// self-resurrection).
 func AvoidableHits(events []model.Event, m Mechanic, snapshot []model.Combatant) map[int]bool {
 	out := map[int]bool{}
 	if !m.Avoidable || m.Spell.ID <= 0 {
@@ -82,46 +84,15 @@ func AvoidableHits(events []model.Event, m Mechanic, snapshot []model.Combatant)
 	return out
 }
 
-// corpseHits: the damage lines on a player between his death and the line
-// where he comes alive again (Revivals: a resurrection his next health sample
-// contradicts revives him only at his first positive sample). A death with no
-// later resurrection line marks nothing. A resurrection line that is
-// contradicted and never accepted still marks the hits up to that line.
+// corpseHits: the lines on a player's corpse (Corpses) that a RESURRECT line
+// names him on before the corpse ends. A death with no later resurrection
+// line marks nothing: the log may omit a self-resurrection.
 func corpseHits(events []model.Event) map[int]bool {
 	out := map[int]bool{}
-	revive := Revivals(events)
-	died := map[string]int{}    // player -> index of his death, not revived yet
-	rezLine := map[string]int{} // player -> his last resurrection line since that death
-	mark := func(id string, to int) {
-		for j := died[id] + 1; j < to; j++ {
-			if events[j].Kind == model.Damage && events[j].Dst.ID == id {
-				out[j] = true
-			}
+	for i, rez := range Corpses(events) {
+		if rez {
+			out[i] = true
 		}
-	}
-	for i, e := range events {
-		for _, id := range revive[i] {
-			if _, ok := died[id]; ok {
-				mark(id, i)
-				delete(died, id)
-				delete(rezLine, id)
-			}
-		}
-		switch {
-		case e.IsDeath():
-			if r, ok := rezLine[e.Dst.ID]; ok {
-				mark(e.Dst.ID, r)
-				delete(rezLine, e.Dst.ID)
-			}
-			died[e.Dst.ID] = i
-		case e.Kind == model.Resurrect:
-			if _, ok := died[e.Dst.ID]; ok {
-				rezLine[e.Dst.ID] = i
-			}
-		}
-	}
-	for id, r := range rezLine {
-		mark(id, r)
 	}
 	return out
 }
