@@ -28,6 +28,27 @@ func officerCarrierFight(t *testing.T, c cfg.Config) model.Fight {
 	return f
 }
 
+// The classification count stays when officers exclude the scoring charge:
+// the raid summary's death review and top abilities read it, never the
+// scoring counts (absent for an excluded ability).
+func TestOfficerAvoidableKeepsClassificationCount(t *testing.T) {
+	f := officerWaterFight()
+	for _, section := range []string{
+		`{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":false}],"progressBosses":[]}`,
+		`{"enabled":true,"abilities":[],"progressBosses":[3345]}`,
+		`{"enabled":false,"abilities":[],"progressBosses":[]}`,
+		`{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":true,"weight":0.5}],"progressBosses":[]}`,
+	} {
+		p := avoidableCounts(t, f, officerConfig(t, section), f.Players[0])
+		if p.Evidence.Counts["officer_avoidable_hits.1328846"] != 1 || p.Evidence.Counts["officer_avoidable_damage.1328846"] != 30000 {
+			t.Errorf("%s: classification count %+v", section, p.Evidence.Counts)
+		}
+	}
+	if p := avoidableCounts(t, f, officerConfig(t, ""), f.Players[0]); p.Evidence.Counts["officer_avoidable_hits.1328846"] != 0 {
+		t.Errorf("built-in policy wrote an officer key: %+v", p.Evidence.Counts)
+	}
+}
+
 // Owner ruling: a fight the built-in policy leaves unmeasured (no max health
 // in the log) stays unmeasured under any officer policy. Switching every
 // damage ability off or to weight 0 must never turn it into a measured
@@ -57,8 +78,8 @@ func TestOfficerAvoidableNeverMeasuresAnUnmeasuredFight(t *testing.T) {
 			t.Errorf("%s: unmeasured fight has avoidable points", section)
 		}
 		// With max health in the log the fight was measured all along: the
-		// carrier charge still scores (5 points), as before the ruling.
-		if q := avoidableCounts(t, f, c, a); q.Evidence.Counts["points_tenths.avoidable"] != 950 {
+		// carrier charge still scores (10 points), as before the ruling.
+		if q := avoidableCounts(t, f, c, a); q.Evidence.Counts["points_tenths.avoidable"] != 900 {
 			t.Errorf("%s: measured carrier fight changed: %+v", section, q.Evidence.Counts)
 		}
 	}
