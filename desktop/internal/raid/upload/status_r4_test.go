@@ -9,6 +9,57 @@ import (
 	"time"
 )
 
+// A new independent progress writer still owns the line even when recovery
+// removes the old Found job. Queue-derived notices only replace owned failures.
+func TestStatusR4NewerNoticeAfterRemoval(t *testing.T) {
+	f := newSiteTransport(true)
+	m, _ := queueOnSite(t, f)
+	defer m.Close()
+	failure := &Refusal{Status: 403, Code: "blocked"}
+	f.set(true, failure)
+	m.Start()
+	waitStatus(t, m, func(s Status) bool { return !s.Busy && s.Message == failure.Error() })
+	progress := FinishProgress{VerifiedParts: 1, TotalParts: 2}
+	m.mu.Lock()
+	m.activeID = "synthetic-r4-progress"
+	m.mu.Unlock()
+	ctx := m.progressContext(context.Background(), "synthetic-r4-progress")
+	ctx.Value(finishProgressKey{}).(func(FinishProgress))(progress)
+	m.mu.Lock()
+	m.activeID = ""
+	m.mu.Unlock()
+	f.set(false, nil)
+	s := recoveryRefresh(t, m, f, time.Now().Add(MeRefreshInterval+time.Second))
+	if s.Pending != 0 || s.Message != progress.text() || s.PackMessage != UploadOnlySiteOffRemoved || strings.Contains(f.seen(), "raw") {
+		t.Fatalf("removal overwrote newer owner: %+v calls=%s", s, f.seen())
+	}
+}
+
+func TestStatusR4QueueNoticeStates(t *testing.T) {
+	at := time.Now()
+	for _, tc := range []struct {
+		name string
+		jobs []queued
+		want string
+	}{
+		{"empty", nil, toggleLinked},
+		{"queued", []queued{{}}, "Waiting for the combat log to be quiet for five minutes."},
+		{"quiet", []queued{{RetryAfter: at.Add(time.Minute)}}, errSourceBusy.Error()},
+		{"verification", []queued{{Verifying: true, RetryAfter: at.Add(time.Minute)}}, "Waiting for combat log verification. The local file is kept."},
+		{"retry", []queued{{Failures: 1, RetryAfter: at.Add(time.Minute)}}, "Waiting to retry the combat log upload. The local file is kept."},
+		{"pack", []queued{{RawDone: true, PackFailures: 1, RetryAfter: at.Add(time.Minute)}}, "Waiting to retry the combat log upload. The local file is kept."},
+		{"stopped", []queued{{Stopped: true}}, "This upload has stopped; local files are kept."},
+		{"stopped-before-quiet", []queued{{Stopped: true}, {RetryAfter: at.Add(time.Minute)}}, errSourceBusy.Error()},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := &Manager{state: uploadState{Jobs: tc.jobs}, now: func() time.Time { return at }}
+			if got := m.queueNoticeLocked(); got != tc.want {
+				t.Fatalf("current state notice=%q want=%q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestStatusR4CurrentQueueRecovery(t *testing.T) {
 	for _, found := range []bool{false, true} {
 		for _, restart := range []bool{false, true} {

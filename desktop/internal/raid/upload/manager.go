@@ -13,8 +13,6 @@ import (
 	"time"
 )
 
-const startupLinkPrompt = "Link to relaxbro.app to upload finished raid combat logs."
-
 const NoticeText = "Relax Coach uploads your raid combat log to the guild site so officers can review the night. Only officers can see it. Turn off in Settings."
 
 // Transport keeps the worker independent of the writer and the native window.
@@ -161,7 +159,7 @@ func newManager(dir string, t Transport, serverScoring bool) (*Manager, error) {
 			return nil, err
 		}
 	}
-	m.messageLocked(startupLinkPrompt)
+	m.messageLocked("Link to relaxbro.app to upload finished raid combat logs.")
 	return m, nil
 }
 func (m *Manager) enabledLocked() bool { return m.state.Enabled == nil || *m.state.Enabled }
@@ -183,6 +181,34 @@ func (m *Manager) saveLocked(s uploadState) error {
 func (m *Manager) messageLocked(text string) {
 	m.status.Message = text
 	m.messageRevision++
+}
+
+// queueNoticeLocked derives a recovered notice from live state, after removals.
+// RetryAfter without transfer/verification failures is the quiet-file wait.
+// Neither persisted job text nor a prior /me error is a source of status truth.
+func (m *Manager) queueNoticeLocked() string {
+	if m.site == siteUnknown && m.heldUploadOnlyLocked() {
+		return UploadOnlySiteHeld
+	}
+	for _, j := range m.state.Jobs {
+		if j.Stopped {
+			continue
+		}
+		if j.Verifying {
+			return "Waiting for combat log verification. The local file is kept."
+		}
+		if j.RetryAfter.After(m.now()) {
+			if !j.RawDone && j.Failures == 0 && j.PackFailures == 0 {
+				return errSourceBusy.Error()
+			}
+			return "Waiting to retry the combat log upload. The local file is kept."
+		}
+		return "Waiting for the combat log to be quiet for five minutes."
+	}
+	if len(m.state.Jobs) > 0 {
+		return "This upload has stopped; local files are kept."
+	}
+	return "Linked to relaxbro.app. Finished logs upload when a written night file is available."
 }
 
 func (m *Manager) Status() Status {
@@ -449,7 +475,6 @@ func (m *Manager) loop() {
 	delay := m.retryBase
 	// A refresh failure temporarily replaces the queue's status, not its work.
 	var refreshFailure uint64
-	var beforeRefreshFailure string
 	// backoff retries a failed pass later: bounded, doubling, never busy.
 	backoff := func() {
 		timer.Reset(delay)
@@ -713,38 +738,6 @@ func (m *Manager) loop() {
 		// is a job held by an unknown answer. Only an answered refresh ends
 		// here: a failed one (429 quota_exceeded, a 403 refusal, an unlinked
 		// token) keeps its message, QuotaUntil and backoff below.
-		// A no-job failure owns a temporary notice, including held upload-only
-		// work whose deadline is still in the future. Identity/Busy changes do
-		// not own the line; a newer status writer does, even with identical text.
-		preserveNotice := false
-		if job != nil {
-			refreshFailure, beforeRefreshFailure = 0, ""
-		} else if meErr != nil {
-			if refreshFailure == 0 || m.messageRevision != refreshFailure {
-				beforeRefreshFailure = m.status.Message
-			}
-		} else {
-			preserveNotice = refreshFailure != 0 && m.messageRevision != refreshFailure
-			if refreshFailure != 0 && m.messageRevision == refreshFailure {
-				// A restart loads jobs but no waiting notice. Its constructor
-				// prompt is stale after /me succeeds, unlike a real queue notice.
-				// Newer writers still win via the ownership check above.
-				if len(m.state.Jobs) > 0 && beforeRefreshFailure != startupLinkPrompt {
-					m.messageLocked(beforeRefreshFailure)
-					preserveNotice = true
-				} else {
-					m.messageLocked("Linked to relaxbro.app. Finished logs upload when a written night file is available.")
-				}
-			}
-			refreshFailure, beforeRefreshFailure = 0, ""
-		}
-		if refreshOnly && meErr == nil && job == nil && !m.heldUploadOnlyLocked() {
-			if m.nextJobLocked() != nil || len(m.state.Abandon) > 0 {
-				m.wakeLocked()
-			}
-			m.mu.Unlock()
-			continue
-		}
 		// An upload-only pass that did not finish is judged by the newest
 		// /me, which may have stopped it: not on holds the job (off removes
 		// it below), and a demotion refuses it. Neither counts as a failure.
@@ -799,6 +792,24 @@ func (m *Manager) loop() {
 			m.mu.Unlock()
 			continue
 		}
+		// Recover only after the newest site's hold/removal decisions. Every
+		// /me failure owns its line, even when a job was selected. Never save
+		// text to restore: errors and job notices can outlive their queue state.
+		recovered := meErr == nil && refreshFailure != 0
+		preserveNotice := recovered && m.messageRevision != refreshFailure
+		if meErr == nil {
+			refreshFailure = 0
+		}
+		if refreshOnly && meErr == nil && job == nil && !m.heldUploadOnlyLocked() {
+			if recovered && !preserveNotice {
+				m.messageLocked(m.queueNoticeLocked())
+			}
+			if m.nextJobLocked() != nil || len(m.state.Abandon) > 0 {
+				m.wakeLocked()
+			}
+			m.mu.Unlock()
+			continue
+		}
 		if err == nil {
 			if job != nil {
 				s := m.state
@@ -824,21 +835,13 @@ func (m *Manager) loop() {
 						m.messageLocked(m.status.Message + " Night file: " + nightErr.Error())
 					}
 				}
-			} else if preserveNotice {
-				// Keep the restored queue notice; admission and hold timers below
-				// still use the newest /me and the unchanged job deadline.
-			} else if m.site == siteUnknown && m.heldUploadOnlyLocked() {
-				// Nothing was sent because the upload-only job is held (it is
-				// skipped until the site answers on): say so on every such
-				// pass, after a restart or the held backoff too.
-				m.messageLocked(UploadOnlySiteHeld)
-			} else {
-				m.messageLocked("Linked to relaxbro.app. Finished logs upload when a written night file is available.")
+			} else if !preserveNotice {
+				m.messageLocked(m.queueNoticeLocked())
 			}
 		}
 		if err != nil {
 			m.messageLocked(err.Error())
-			if job == nil && meErr != nil {
+			if meErr != nil {
 				refreshFailure = m.messageRevision
 			}
 			if quotaExceeded(err) {
@@ -848,7 +851,7 @@ func (m *Manager) loop() {
 					// Retain the in-memory gate even if persistence fails.
 					m.state.QuotaUntil = s.QuotaUntil
 					m.messageLocked(QuotaNotice + " " + e.Error())
-					if job == nil && meErr != nil {
+					if meErr != nil {
 						refreshFailure = m.messageRevision
 					}
 				}
