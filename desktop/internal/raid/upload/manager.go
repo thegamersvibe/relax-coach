@@ -79,6 +79,7 @@ type Manager struct {
 	transport       Transport
 	state           uploadState
 	status          Status
+	messageRevision uint64 // status-line ownership, independent of identity/queue revisions
 	ctx             context.Context
 	cancel          context.CancelFunc
 	active          context.CancelFunc
@@ -158,7 +159,7 @@ func newManager(dir string, t Transport, serverScoring bool) (*Manager, error) {
 			return nil, err
 		}
 	}
-	m.status.Message = "Link to relaxbro.app to upload finished raid combat logs."
+	m.messageLocked("Link to relaxbro.app to upload finished raid combat logs.")
 	return m, nil
 }
 func (m *Manager) enabledLocked() bool { return m.state.Enabled == nil || *m.state.Enabled }
@@ -174,11 +175,24 @@ func (m *Manager) saveLocked(s uploadState) error {
 	m.status.Revision++
 	return nil
 }
+
+// messageLocked gives each status writer its own ownership, even for equal text.
+// Identity, queue persistence and Busy revisions do not transfer that ownership.
+func (m *Manager) messageLocked(text string) {
+	m.status.Message = text
+	m.messageRevision++
+}
+
 func (m *Manager) Status() Status {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.linkLocked() // not the old link's role or switch after a relink
 	s := m.status
+	if !m.enabledLocked() {
+		// Settings owns this overlay, not the underlying queue/session notice.
+		// An unlinked transport's notice below retains its existing precedence.
+		s.Message = "Uploads are off. Local combat logs are kept."
+	}
 	s.PackMessage = m.state.PackNotice
 	s.RemovedLog = m.removedLocked()
 	s.Linked = m.transport.Linked()
@@ -236,7 +250,6 @@ func (m *Manager) SetEnabled(enabled bool) error {
 		if m.active != nil {
 			m.active()
 		}
-		m.status.Message = "Uploads are off. Local combat logs are kept."
 		m.wakeLocked() // only pending abandon controls may run while off
 	} else {
 		m.wakeLocked()
@@ -383,7 +396,7 @@ func (m *Manager) Enqueue(in RawInput) error {
 	if cancelActive && m.active != nil {
 		m.active()
 	}
-	m.status.Message = "Waiting for the combat log to be quiet for five minutes."
+	m.messageLocked("Waiting for the combat log to be quiet for five minutes.")
 	m.wakeLocked()
 	return nil
 }
@@ -433,7 +446,8 @@ func (m *Manager) loop() {
 	defer timer.Stop()
 	delay := m.retryBase
 	// A refresh failure temporarily replaces the queue's status, not its work.
-	var refreshFailure, beforeRefreshFailure string
+	var refreshFailure uint64
+	var beforeRefreshFailure string
 	// backoff retries a failed pass later: bounded, doubling, never busy.
 	backoff := func() {
 		timer.Reset(delay)
@@ -466,7 +480,7 @@ func (m *Manager) loop() {
 			s := m.state
 			if resumeJobs(&s, m.now()) {
 				if e := m.saveLocked(s); e != nil {
-					m.status.Message = e.Error()
+					m.messageLocked(e.Error())
 				}
 			}
 			for _, j := range m.state.Jobs {
@@ -495,7 +509,6 @@ func (m *Manager) loop() {
 			continue
 		}
 		if remaining := m.state.QuotaUntil.Sub(m.now()); remaining > 0 {
-			m.status.Message = QuotaNotice
 			timer.Reset(remaining)
 			m.mu.Unlock()
 			continue
@@ -698,25 +711,29 @@ func (m *Manager) loop() {
 		// is a job held by an unknown answer. Only an answered refresh ends
 		// here: a failed one (429 quota_exceeded, a 403 refusal, an unlinked
 		// token) keeps its message, QuotaUntil and backoff below.
-		if !refreshOnly || job != nil {
-			refreshFailure, beforeRefreshFailure = "", ""
+		// A no-job failure owns a temporary notice, including held upload-only
+		// work whose deadline is still in the future. Identity/Busy changes do
+		// not own the line; a newer status writer does, even with identical text.
+		preserveNotice := false
+		if job != nil {
+			refreshFailure, beforeRefreshFailure = 0, ""
 		} else if meErr != nil {
-			if refreshFailure == "" || m.status.Message != refreshFailure {
+			if refreshFailure == 0 || m.messageRevision != refreshFailure {
 				beforeRefreshFailure = m.status.Message
 			}
-			refreshFailure = meErr.Error()
-		}
-		if refreshOnly && meErr == nil && job == nil && !m.heldUploadOnlyLocked() {
-			// Clear only the failure this refresh replaced. A pending job
-			// gets its waiting line back; unrelated newer notices stay put.
-			if refreshFailure != "" && m.status.Message == refreshFailure {
+		} else {
+			preserveNotice = refreshFailure != 0 && m.messageRevision != refreshFailure
+			if refreshFailure != 0 && m.messageRevision == refreshFailure {
 				if len(m.state.Jobs) > 0 {
-					m.status.Message = beforeRefreshFailure
+					m.messageLocked(beforeRefreshFailure)
+					preserveNotice = true
 				} else {
-					m.status.Message = "Linked to relaxbro.app. Finished logs upload when a written night file is available."
+					m.messageLocked("Linked to relaxbro.app. Finished logs upload when a written night file is available.")
 				}
 			}
-			refreshFailure, beforeRefreshFailure = "", ""
+			refreshFailure, beforeRefreshFailure = 0, ""
+		}
+		if refreshOnly && meErr == nil && job == nil && !m.heldUploadOnlyLocked() {
 			if m.nextJobLocked() != nil || len(m.state.Abandon) > 0 {
 				m.wakeLocked()
 			}
@@ -747,13 +764,13 @@ func (m *Manager) loop() {
 			if e != nil {
 				// The job stays queued: show why and retry later, as other
 				// failures do (no wake, so no /me loop).
-				m.status.Message = e.Error()
+				m.messageLocked(e.Error())
 				backoff()
 				m.mu.Unlock()
 				continue
 			}
 			if heldUploadOnly || dropped && job != nil && uploadOnly(*job) {
-				m.status.Message = UploadOnlySiteOffRemoved
+				m.messageLocked(UploadOnlySiteOffRemoved)
 				if m.nextJobLocked() != nil || len(m.state.Abandon) > 0 {
 					m.wakeLocked()
 				}
@@ -765,12 +782,12 @@ func (m *Manager) loop() {
 			if e := m.refuseUploadOnlyLocked(*job); e != nil {
 				// The refused job stays queued: show why and retry later, as
 				// other failures do (no wake, so no /me loop).
-				m.status.Message = e.Error()
+				m.messageLocked(e.Error())
 				backoff()
 				m.mu.Unlock()
 				continue
 			}
-			m.status.Message = UploadOnlyOfficersOnly
+			m.messageLocked(UploadOnlyOfficersOnly)
 			if m.nextJobLocked() != nil || len(m.state.Abandon) > 0 {
 				m.wakeLocked()
 			}
@@ -794,32 +811,41 @@ func (m *Manager) loop() {
 					err = e
 				} else {
 					m.cleanPacksLocked()
-					m.status.Message = "Raw combat log uploaded and confirmed. The local file is kept."
+					m.messageLocked("Raw combat log uploaded and confirmed. The local file is kept.")
 					if job.Input.Found != nil && m.serverScoring {
-						m.status.Message = UploadOnlyDone
+						m.messageLocked(UploadOnlyDone)
 					}
 					if nightErr != nil {
-						m.status.Message += " Night file: " + nightErr.Error()
+						m.messageLocked(m.status.Message + " Night file: " + nightErr.Error())
 					}
 				}
+			} else if preserveNotice {
+				// Keep the restored queue notice; admission and hold timers below
+				// still use the newest /me and the unchanged job deadline.
 			} else if m.site == siteUnknown && m.heldUploadOnlyLocked() {
 				// Nothing was sent because the upload-only job is held (it is
 				// skipped until the site answers on): say so on every such
 				// pass, after a restart or the held backoff too.
-				m.status.Message = UploadOnlySiteHeld
+				m.messageLocked(UploadOnlySiteHeld)
 			} else {
-				m.status.Message = "Linked to relaxbro.app. Finished logs upload when a written night file is available."
+				m.messageLocked("Linked to relaxbro.app. Finished logs upload when a written night file is available.")
 			}
 		}
 		if err != nil {
-			m.status.Message = err.Error()
+			m.messageLocked(err.Error())
+			if job == nil && meErr != nil {
+				refreshFailure = m.messageRevision
+			}
 			if quotaExceeded(err) {
 				s := m.state
 				s.QuotaUntil = m.now().Add(QuotaBackoff)
 				if e := m.saveLocked(s); e != nil {
 					// Retain the in-memory gate even if persistence fails.
 					m.state.QuotaUntil = s.QuotaUntil
-					m.status.Message = QuotaNotice + " " + e.Error()
+					m.messageLocked(QuotaNotice + " " + e.Error())
+					if job == nil && meErr != nil {
+						refreshFailure = m.messageRevision
+					}
 				}
 				timer.Reset(QuotaBackoff)
 				m.mu.Unlock()
@@ -853,7 +879,7 @@ func (m *Manager) loop() {
 				}
 				timer.Reset(wait)
 				if e := m.saveLocked(s); e != nil {
-					m.status.Message = e.Error()
+					m.messageLocked(e.Error())
 				} else if m.nextJobLocked() != nil {
 					m.wakeLocked()
 				}
