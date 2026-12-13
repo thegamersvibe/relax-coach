@@ -355,7 +355,9 @@ func TestStatusR7Property(t *testing.T) {
 	// about once, and TestStatusR7bProgressEndsAtLinkChange pins it anyway).
 	for _, row := range []string{"quota", "relink", "off", "unlinked", "progress", "notice", "queue", "queue-retry", // retry-now: rare in random runs; pinned by TestStatusR8R1dDeadlinePassedRetryingNow
 		"notice-dropped", "relink-mid-transfer", "late-checkpoint-after-relink", "stop-job", "replace-job"} {
-		if (row == "relink-mid-transfer" || row == "late-checkpoint-after-relink") && r7Race {
+		// queue-retry: about 8 per 10,000 random steps (the stamp must be current), so the
+		// race build's 2,000 steps miss it; TestStatusR8BackoffRowSaysWhen pins it there.
+		if (row == "relink-mid-transfer" || row == "late-checkpoint-after-relink" || row == "queue-retry") && r7Race {
 			continue
 		}
 		if r7Rows[row] == 0 && os.Getenv("R7_SEED") == "" {
