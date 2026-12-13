@@ -2316,5 +2316,26 @@
     "new": "out.avoidableDropped = c.avoidableDropped",
     "killed_by": "TestHostedAvoidableDropRecordCloneOwnership",
     "rule": "copy owns its drop record"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "p.soft, p.mute, p.list = soft, mute, false",
+    "new": "p.mute, p.list = mute, false",
+    "killed_by": "TestHostedAvoidableLeniencyEndsAfterSection",
+    "rule": "leniency ends after the avoidable value"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "p.list = p.soft && depth == 1 && (key == \"abilities\" || key == \"progressBosses\")",
+    "new": "p.list = false",
+    "killed_by": "TestHostedAvoidableBoundedRefusalsStayPerEntry",
+    "rule": "refusal storage stops per entry, never across entries"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "field := clipHostedPath(path + \".\" + key)",
+    "new": "field := path + \".\" + key",
+    "killed_by": "TestHostedAvoidableLongKeyRefusalsBoundedMemory",
+    "rule": "stored paths are bounded"
   }
 ]
