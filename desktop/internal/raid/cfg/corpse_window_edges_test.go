@@ -48,15 +48,18 @@ func TestCorpseWindowEdges(t *testing.T) {
 		want   []int
 	}{
 		// A live hit before the first death; the contradicted resurrection is
-		// accepted at 5000. The revival ends that resurrection line, so the
-		// end of the log does not mark from the start up to it.
-		{"revival_clears_the_resurrection_line", []model.Event{hp(500, "a", 8000), hitEvent(1000, 900, "a"), died(2000, "a"), rez(3000, "a"), hp(3100, "a", 0), hp(5000, "a", 8000)}, []int{1}},
+		// accepted at 5000. The revival ends the corpse: neither the hit
+		// before the death nor the one after the revival is a corpse hit.
+		{"revival_clears_the_resurrection_line", []model.Event{hp(500, "a", 8000), hitEvent(1000, 900, "a"), died(2000, "a"), rez(3000, "a"), hp(3100, "a", 0), hp(5000, "a", 8000), hitEvent(5500, 900, "a")}, []int{1, 6}},
 		// The accepting sample is the damage line itself (victim info at
 		// 8000 HP): he is alive on that line, so the hit counts.
 		{"accepting_line_is_alive", []model.Event{died(2000, "a"), rez(3000, "a"), hp(3100, "a", 0), liveHitWithInfo}, []int{3}},
-		// A RESURRECT naming a living player, then his death: the hit before
-		// both is a live hit.
-		{"resurrect_on_a_living_player", []model.Event{hp(500, "a", 8000), hitEvent(1000, 900, "a"), rez(1500, "a"), died(2000, "a")}, []int{1}},
+		// A RESURRECT naming a living player, then his death: the hits before
+		// the death are live hits.
+		{"resurrect_on_a_living_player", []model.Event{hp(500, "a", 8000), hitEvent(1000, 900, "a"), rez(1500, "a"), hitEvent(1700, 900, "a"), died(2000, "a")}, []int{1, 3}},
+		// A death with no later resurrection line: the log may omit a
+		// self-resurrection, so the hit keeps the plain reading.
+		{"no_resurrection_line_keeps_the_hit", []model.Event{died(2000, "a"), hitEvent(3000, 900, "a")}, []int{1}},
 	} {
 		if got := admitted(tc.events, plain); !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
@@ -64,18 +67,21 @@ func TestCorpseWindowEdges(t *testing.T) {
 	}
 }
 
-// PENDING RULING (hermes): death, RESURRECT, a 0 HP sample (contradicted),
-// an avoidable tick, then the fight ends with no positive sample. مانع's
-// recommendation: the corpse runs to his next death or the fight end, so the
-// tick is not admitted. At d4430f2 the corpse stops at the RESURRECT line and
-// the tick is admitted ([3]); the carrier, whose dead set clears only on a
-// revival, already treats him as a corpse there.
+// Ruling (hermes, 13 Dec): a resurrection the log contradicts (his next
+// sample reads 0) and never accepts does not revive him. The corpse runs to
+// his next death or the fight end, so a tick after it is not admitted; the
+// carrier reads the same corpse state.
 func TestCorpseAfterANeverAcceptedResurrectionRunsToTheFightEnd(t *testing.T) {
-	t.Skip("pending ruling")
 	died, rez, hp := corpseEdgeEvents()
 	plain := cfg.Mechanic{ID: "pool", Spell: cfg.Spell{ID: 900}, Avoidable: true}
 	events := []model.Event{died(2000, "a"), rez(3000, "a"), hp(3100, "a", 0), hitEvent(4500, 900, "a")}
 	if got := admitted(events, plain); got != nil {
 		t.Errorf("tick after a never-accepted resurrection: got %v, want none", got)
+	}
+	// He dies again: the corpse ran to that death, and the hit after the
+	// second death (no resurrection line follows it) keeps the plain reading.
+	again := []model.Event{died(2000, "a"), rez(3000, "a"), hp(3100, "a", 0), hitEvent(4500, 900, "a"), died(5000, "a"), hitEvent(5500, 900, "a")}
+	if got := admitted(again, plain); !reflect.DeepEqual(got, []int{5}) {
+		t.Errorf("never-accepted resurrection, then died again: got %v, want [5]", got)
 	}
 }
