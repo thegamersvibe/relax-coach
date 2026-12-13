@@ -487,6 +487,35 @@ func TestStatusR5ExitWalk(t *testing.T) {
 			t.Fatalf("stopped job line after refresh: %+v", s)
 		}
 	})
+	// The quiet wait's own line is the queue's line, so a skipped settle only
+	// shows when that exit writes something else: a failed save.
+	t.Run("E14-quiet-wait-save-error", func(t *testing.T) {
+		m, x := r5ExitManager(t)
+		if _, err := m.Officer(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		_, in := foundInput(t, []byte("synthetic r5 exit quiet save\n"))
+		at := time.Now()
+		if err := os.Chtimes(in.Path, at, at); err != nil {
+			t.Fatal(err)
+		}
+		r5Queue(t, m, in)
+		restore := r5BreakSaves(t, m)
+		defer restore()
+		m.Start()
+		waitStatus(t, m, func(s Status) bool { return !s.Busy && strings.Contains(x.seen(), "me") && s.Message == saveErr })
+		r5KeepsAcrossQuotaWake(t, m, restore, saveErr)
+	})
+	t.Run("E15-failed-job-stop-gate-wake", func(t *testing.T) {
+		m, x := r5ExitManager(t)
+		refusal := &Refusal{Status: 400, Code: "bad_request"}
+		x.rawErr = refusal
+		r5Queue(t, m, rawInput(t, []byte("synthetic r5 exit stop gate\n")))
+		want := refusal.Error() + " This upload has stopped; local files are kept."
+		m.Start()
+		waitStatus(t, m, func(s Status) bool { return !s.Busy && strings.Contains(x.seen(), "raw") && s.Message == want })
+		r5KeepsAcrossQuotaWake(t, m, func() {}, want)
+	})
 	t.Run("E16-tail", func(t *testing.T) {
 		t.Run("success", func(t *testing.T) {
 			m, x := r5ExitManager(t)
