@@ -232,18 +232,19 @@ func loadWithRules(root fs.FS, path func() (string, error)) (*cfg.Config, error)
 	return cfg.LoadFS(root)
 }
 
-// logAvoidableDropped says that officer avoidable entries of the cached
+// logAvoidableDropped says how many officer avoidable entries of the cached
 // document are not applied, and why (the rest of the rules score). The count
-// is of refusals (reason and path), not entries: one entry with two problems
-// counts 2, and a long record ends in one too_many_refusals.
+// is of entries (cfg.Config.HostedAvoidableDroppedEntries: one entry with two
+// problems counts 1, a section dropped whole counts each entry); the reasons
+// are the first refusals of the record.
 func logAvoidableDropped(c *cfg.Config) {
-	dropped := c.HostedAvoidableDropped()
+	dropped, entries := c.HostedAvoidableDropped(), c.HostedAvoidableDroppedEntries()
 	if len(dropped) == 0 {
 		return
 	}
-	noun := "refusals"
-	if len(dropped) == 1 {
-		noun = "refusal"
+	noun := "entries"
+	if entries == 1 {
+		noun = "entry"
 	}
 	parts := make([]string, 0, 4)
 	for i, r := range dropped {
@@ -253,5 +254,5 @@ func logAvoidableDropped(c *cfg.Config) {
 		}
 		parts = append(parts, r.Reason+" at "+r.Path)
 	}
-	log.Printf("hosted raid rules revision %d: officer avoidable entries not applied, %d %s (%s)", c.RulesSource().Revision, len(dropped), noun, strings.Join(parts, "; "))
+	log.Printf("hosted raid rules revision %d: %d officer avoidable %s not applied (%s)", c.RulesSource().Revision, entries, noun, strings.Join(parts, "; "))
 }
