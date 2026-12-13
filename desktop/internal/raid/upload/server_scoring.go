@@ -100,6 +100,7 @@ func (m *Manager) linkLocked() uint64 {
 		m.site = siteUnknown
 		m.status.Role, m.status.IsOfficer = "", false
 		m.heldUntil = time.Time{}
+		m.progress = "" // a transfer's progress is the old link's
 		m.status.Revision++
 		if m.serverScoring {
 			m.stopUploadOnlyLocked()

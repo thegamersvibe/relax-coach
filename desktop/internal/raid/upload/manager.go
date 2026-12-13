@@ -187,20 +187,18 @@ const (
 // go stale; the only stored text is the event notice (row "notice").
 //
 //	row       applies when                                      line
-//	quota     uploads are on and the quota gate is closed       QuotaNotice
 //	relink    unlinked and the transport has a relink notice    that notice
 //	off       uploads are off in Settings                       offLine
 //	unlinked  unlinked                                          unlinkedLine
+//	quota     the quota gate is closed (uploads are on)         QuotaNotice
 //	progress  a transfer is running and reported its progress   the progress
+//	          under the current link (a link change clears it)
 //	notice    the event notice is active (statusNotice)         its text
 //	queue     always                                            queueNoticeLocked
 var statusRows = []struct {
 	name string
 	line func(*Manager) (string, bool)
 }{
-	{"quota", func(m *Manager) (string, bool) {
-		return QuotaNotice, m.enabledLocked() && m.now().Before(m.state.QuotaUntil)
-	}},
 	{"relink", func(m *Manager) (string, bool) {
 		if link, ok := m.transport.(interface{ LinkNotice() string }); ok && !m.transport.Linked() {
 			notice := link.LinkNotice()
@@ -210,6 +208,10 @@ var statusRows = []struct {
 	}},
 	{"off", func(m *Manager) (string, bool) { return offLine, !m.enabledLocked() }},
 	{"unlinked", func(m *Manager) (string, bool) { return unlinkedLine, !m.transport.Linked() }},
+	// Nothing is sent until the PC is linked: unlinked outranks the quota.
+	{"quota", func(m *Manager) (string, bool) {
+		return QuotaNotice, m.enabledLocked() && m.now().Before(m.state.QuotaUntil)
+	}},
 	{"progress", func(m *Manager) (string, bool) { return m.progress, m.activeID != "" && m.progress != "" }},
 	{"notice", (*Manager).noticeLocked},
 	{"queue", func(m *Manager) (string, bool) { return m.queueNoticeLocked(), true }},
@@ -265,8 +267,13 @@ func (m *Manager) noticeLocked() (string, bool) {
 // RetryAfter without transfer/verification failures is the quiet-file wait.
 // Neither persisted job text nor a prior /me error is a source of status truth.
 func (m *Manager) queueNoticeLocked() string {
-	if m.site == siteUnknown && m.heldUploadOnlyLocked() {
-		return UploadOnlySiteHeld
+	if m.site == siteUnknown && m.serverScoring {
+		// Only a job still pending is held: a stopped one is not sent at all.
+		for _, j := range m.state.Jobs {
+			if uploadOnly(j) && !j.Stopped {
+				return UploadOnlySiteHeld
+			}
+		}
 	}
 	for _, j := range m.state.Jobs {
 		if j.Stopped {
