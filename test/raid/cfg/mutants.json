@@ -2090,7 +2090,7 @@
   {
     "file": "desktop/internal/raid/cfg/carrier.go",
     "old": "\t\t\tdead[id] = false\n",
-    "new": "",
+    "new": "\t\t\t_ = id\n",
     "killed_by": "TestCarrierHits",
     "rule": "a resurrected victim can be charged again"
   },
@@ -2265,7 +2265,7 @@
   {
     "file": "desktop/internal/raid/cfg/carrier.go",
     "old": "\t\tfor _, id := range revive[i] {\n\t\t\tdead[id] = false\n\t\t}",
-    "new": "\t\tif e.Kind == model.Resurrect {\n\t\t\tdead[e.Dst.ID] = false\n\t\t}",
+    "new": "\t\t_ = revive[i]\n\t\tif e.Kind == model.Resurrect {\n\t\t\tdead[e.Dst.ID] = false\n\t\t}",
     "killed_by": "TestCorpseEndsAtTheRevivalNotTheResurrectLine",
     "rule": "AVOID-g' a pulse on a contradicted-resurrection corpse is nobody's charge"
   }
