@@ -376,5 +376,12 @@
     "old": "if strings.ContainsFunc(name, unicode.IsControl) {",
     "new": "if strings.ContainsFunc(name, func(r rune) bool { return r == 0 && unicode.IsControl(r) }) {",
     "killed_by": "TestOfficerNameControls"
+  },
+  {
+    "file": "desktop/internal/raid/compare/compare.go",
+    "old": "score.NightRoleParts(runKind, fights, n, c)",
+    "new": "score.NightRoleParts(model.RunRaid, fights, n, c)",
+    "killed_by": "TestCompareReadsPartsWithTheRunKind",
+    "rule": "E3 raid-only: Compare reads a non-raid night's parts with its run kind"
   }
 ]
