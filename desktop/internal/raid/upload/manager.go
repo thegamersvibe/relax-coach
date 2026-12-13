@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -100,6 +101,8 @@ type Manager struct {
 	lastMe          time.Time     // when the latest /me was asked
 	lastRetryMe     time.Time     // when Retry last asked for a fresh /me
 	heldUntil       time.Time     // a held upload-only job's /me backoff: ordinary wakes wait for it
+	retryAt         time.Time     // the worker's retry backoff deadline (live state; the "retry" queue line)
+	noticeSeq       uint64        // the last event notice's id
 	meIdentity      Identity      // the newest applied /me answer (worker or Officer)
 	meErr           error         // the newest applied /me's failure, if it failed
 	meGen           uint64        // the device link the applied answer belongs to (linkLocked)
@@ -194,7 +197,12 @@ const (
 //	progress  a transfer is running and reported its progress   the progress
 //	          under the current link (a link change clears it)
 //	notice    the event notice is active (statusNotice)         its text
-//	queue     always                                            queueNoticeLocked
+//	queue     always                                            queueLineLocked: queueNoticeLocked,
+//	          or, for a ready job while the worker's retry      retryLine (with when)
+//	          backoff runs, the retry line with its deadline
+//
+// Status runs the notice's clear conditions on every read, whichever row
+// wins, so a notice made stale under a higher row never comes back.
 var statusRows = []struct {
 	name string
 	line func(*Manager) (string, bool)
@@ -214,11 +222,12 @@ var statusRows = []struct {
 	}},
 	{"progress", func(m *Manager) (string, bool) { return m.progress, m.activeID != "" && m.progress != "" }},
 	{"notice", (*Manager).noticeLocked},
-	{"queue", func(m *Manager) (string, bool) { return m.queueNoticeLocked(), true }},
+	{"queue", func(m *Manager) (string, bool) { return m.queueLineLocked(), true }},
 }
 
 // lineLocked derives the status line from live state and the event notice.
 func (m *Manager) lineLocked() string {
+	m.noticeLocked() // its clear conditions apply whichever row wins
 	for _, row := range statusRows {
 		if line, ok := row.line(m); ok {
 			return line
@@ -235,10 +244,11 @@ func (m *Manager) lineLocked() string {
 //   - the queue's own line (queueNoticeLocked) is no longer the one it was
 //     recorded against: a job was added, removed, stopped, held or released,
 //     or a wait ended, so the event no longer describes this queue;
-//   - a later worker pass that is not a refresh-only pass gets a /me answer
-//     (that pass records its own outcome, or none);
+//   - a later worker pass that took a job gets a /me answer (that pass
+//     records its own outcome, or none);
 //   - for a failed /me only: any /me (the worker's or Officer's) succeeds.
 type statusNotice struct {
+	seq      uint64 // the event's id: an equal later event is a new one
 	text     string
 	meFailed bool   // a failed /me: a successful one clears it
 	gen      uint64 // the device link generation it was recorded under
@@ -247,7 +257,8 @@ type statusNotice struct {
 
 // recordLocked makes text the event notice, against the queue as it is now.
 func (m *Manager) recordLocked(text string, meFailed bool) {
-	m.notice = statusNotice{text: text, meFailed: meFailed, gen: m.transportGen(), basis: m.queueNoticeLocked()}
+	m.noticeSeq++
+	m.notice = statusNotice{seq: m.noticeSeq, text: text, meFailed: meFailed, gen: m.transportGen(), basis: m.queueNoticeLocked()}
 }
 
 // noticeLocked is the active event notice; a stale one is cleared for good.
@@ -270,7 +281,7 @@ func (m *Manager) queueNoticeLocked() string {
 	if m.site == siteUnknown && m.serverScoring {
 		// Only a job still pending is held: a stopped one is not sent at all.
 		for _, j := range m.state.Jobs {
-			if uploadOnly(j) && !j.Stopped {
+			if pendingUploadOnly(j) {
 				return UploadOnlySiteHeld
 			}
 		}
@@ -295,7 +306,7 @@ func (m *Manager) queueNoticeLocked() string {
 			}
 			return "Waiting to retry the combat log upload. The local file is kept."
 		}
-		return "Waiting for the combat log to be quiet for five minutes."
+		return quietLine
 	}
 	if len(m.state.Jobs) > 0 {
 		return "This upload has stopped; local files are kept."
@@ -553,6 +564,7 @@ func (m *Manager) loop() {
 	// backoff retries a failed pass later: bounded, doubling, never busy.
 	backoff := func() {
 		timer.Reset(delay)
+		m.retryAt = m.now().Add(delay)
 		delay *= 2
 		if delay > 30*time.Minute {
 			delay = 30 * time.Minute
@@ -625,6 +637,7 @@ func (m *Manager) loop() {
 		m.active = cancel
 		m.status.Busy = true
 		m.status.Revision++
+		m.retryAt = time.Time{} // the backoff (if any) has ended: this pass is the retry
 		m.refreshMe = false
 		m.progress = ""
 		meSeq, meGen := m.askMeLocked()
@@ -811,9 +824,11 @@ func (m *Manager) loop() {
 			m.status.IsOfficer = identity.IsOfficer
 		}
 		// The event notice's pass-clear conditions (statusNotice): a full
-		// pass's own outcome replaces it (recorded below, or none); an
-		// answered refresh-only pass ends only a failed /me's notice.
-		if !refreshOnly || meErr == nil && m.notice.meFailed {
+		// pass that took a job replaces it with its own outcome (recorded
+		// below, or none); a pass with no job (a refresh, or the /me a relink
+		// asks for) ends only a failed /me's notice. So a send confirmed
+		// under the new link's token keeps its result (hermes r8 ruling).
+		if !refreshOnly && job != nil || meErr == nil && m.notice.meFailed {
 			m.notice = statusNotice{}
 		}
 		// The answer may have changed the queue's state since the pass began:
@@ -916,6 +931,14 @@ func (m *Manager) loop() {
 			// The failure is this pass's event (a failed /me's until a /me
 			// answers); each branch below records it after its own saves.
 			failure := func(text string) { m.recordLocked(text, meErr != nil) }
+			if job != nil && errors.Is(err, context.Canceled) && !m.queuedLocked(job.ID) {
+				// A replacement superseded this transfer (Enqueue cancelled
+				// it): its cancellation is not an outcome. The next pass sends
+				// the replacement.
+				m.wakeLocked()
+				m.mu.Unlock()
+				continue
+			}
 			failure(err.Error())
 			if quotaExceeded(err) {
 				s := m.state
@@ -1005,4 +1028,37 @@ func (m *Manager) loop() {
 		}
 		m.mu.Unlock()
 	}
+}
+
+const quietLine = "Waiting for the combat log to be quiet for five minutes."
+
+// queueLineLocked is the "queue" row: the queue's own line, except that a
+// ready job waits for the worker's retry backoff (live state, retryAt) after a
+// failed pass, which the line says, with when. The event notice's basis stays
+// queueNoticeLocked: a running backoff does not make a notice stale.
+func (m *Manager) queueLineLocked() string {
+	line := m.queueNoticeLocked()
+	if line == quietLine && m.now().Before(m.retryAt) {
+		return retryLine(m.retryAt.Sub(m.now()))
+	}
+	return line
+}
+
+// retryLine is the retry line with the wait left, in whole minutes rounded up.
+func retryLine(wait time.Duration) string {
+	minutes := int((wait + time.Minute - 1) / time.Minute)
+	if minutes <= 1 {
+		return "Waiting to retry the combat log upload in 1 minute. The local file is kept."
+	}
+	return fmt.Sprintf("Waiting to retry the combat log upload in %d minutes. The local file is kept.", minutes)
+}
+
+// queuedLocked: the job is still in the queue.
+func (m *Manager) queuedLocked(id string) bool {
+	for _, j := range m.state.Jobs {
+		if j.ID == id {
+			return true
+		}
+	}
+	return false
 }

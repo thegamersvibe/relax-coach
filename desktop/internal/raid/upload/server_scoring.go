@@ -268,7 +268,7 @@ func (m *Manager) uploadOnlyQueuedLocked() bool {
 		return false
 	}
 	for _, job := range m.state.Jobs {
-		if uploadOnly(job) {
+		if pendingUploadOnly(job) {
 			return true
 		}
 	}
@@ -458,3 +458,9 @@ func (m *Manager) refuseUploadOnlyLocked(job queued) error {
 	s.PackNotice = UploadOnlyOfficersOnly
 	return m.saveLocked(s)
 }
+
+// pendingUploadOnly is the one predicate for a held upload-only job, shared by
+// the held set (uploadOnlyQueuedLocked, heldUploadOnlyLocked), the queue line
+// and pass selection (nextJobLocked): a stopped job is not pending, so it is
+// never held, never makes an idle wake a full pass, and is never sent.
+func pendingUploadOnly(j queued) bool { return uploadOnly(j) && !j.Stopped }

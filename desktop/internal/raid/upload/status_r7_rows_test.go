@@ -145,9 +145,10 @@ func TestStatusR7NoticeClears(t *testing.T) {
 		if _, err := m.Officer(context.Background()); err != nil {
 			t.Fatal(err)
 		}
-		m.mu.Lock()
-		want := m.queueNoticeLocked()
-		m.mu.Unlock()
+		// r8: the worker is still in its retry backoff after the failed /me,
+		// so the queue's line is the retry line with when (proxy R1), not
+		// the quiet line.
+		want := "Waiting to retry the combat log upload in 60 minutes. The local file is kept."
 		if s := m.Status(); s.Message != want || s.Message == failure.Error() || s.Pending != 1 {
 			t.Fatalf("after a /me answered: %+v, want the queue's line %q", s, want)
 		}

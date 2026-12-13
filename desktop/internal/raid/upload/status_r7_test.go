@@ -10,6 +10,7 @@ import (
 	"math/rand"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -83,6 +84,24 @@ type r7Transport struct {
 	blockNext  atomic.Bool
 	blocked    atomic.Bool
 	release    chan struct{}
+	report     atomic.Pointer[func(FinishProgress)] // the held send's progress callback
+	reportGen  atomic.Uint64                        // the link generation it reported under
+	jobPasses  atomic.Uint64                        // /me asks made by a worker pass that took a job
+	meOK       atomic.Uint64                        // answered /me asks (the worker's or Officer's)
+}
+
+// Me counts the observations the reference's clear rule needs: a pass that
+// took a job (its context carries the transfer's progress callback) and an
+// answered /me.
+func (x *r7Transport) Me(ctx context.Context) (Identity, error) {
+	if ctx.Value(finishProgressKey{}) != nil {
+		x.jobPasses.Add(1)
+	}
+	id, err := x.siteTransport.Me(ctx)
+	if err == nil {
+		x.meOK.Add(1)
+	}
+	return id, err
 }
 
 func (x *r7Transport) linkGeneration() uint64 { return x.gen.Load() }
@@ -91,6 +110,8 @@ func (x *r7Transport) UploadRaw(ctx context.Context, in RawInput) error {
 	if x.blockNext.CompareAndSwap(true, false) {
 		if report, ok := ctx.Value(finishProgressKey{}).(func(FinishProgress)); ok {
 			report(FinishProgress{VerifiedParts: 1, TotalParts: 2})
+			x.report.Store(&report)
+			x.reportGen.Store(x.gen.Load())
 		}
 		x.blocked.Store(true)
 		select {
@@ -124,6 +145,7 @@ type r7Snap struct {
 	notice        statusNotice
 	gen           uint64
 	revision      uint64
+	retryAt       time.Time // the worker's retry backoff deadline
 }
 
 func r7Take(m *Manager, x *r7Transport) r7Snap {
@@ -134,23 +156,49 @@ func r7Take(m *Manager, x *r7Transport) r7Snap {
 		jobs: append([]queued(nil), m.state.Jobs...), site: m.site, serverScoring: m.serverScoring,
 		enabled: m.enabledLocked(), linked: m.transport.Linked(), linkNotice: x.linkNotice,
 		quotaUntil: m.state.QuotaUntil, now: m.now(), activeID: m.activeID, progress: m.progress,
-		notice: m.notice, gen: x.gen.Load(), revision: m.status.Revision,
+		notice: m.notice, gen: x.gen.Load(), revision: m.status.Revision, retryAt: m.retryAt,
 	}
 }
 
 func (s r7Snap) same(o r7Snap) bool {
 	return s.revision == o.revision && s.site == o.site && s.enabled == o.enabled && s.linked == o.linked &&
 		s.linkNotice == o.linkNotice && s.quotaUntil.Equal(o.quotaUntil) && s.now.Equal(o.now) &&
-		s.activeID == o.activeID && s.progress == o.progress && s.gen == o.gen && len(s.jobs) == len(o.jobs)
+		s.activeID == o.activeID && s.progress == o.progress && s.gen == o.gen && len(s.jobs) == len(o.jobs) &&
+		s.retryAt.Equal(o.retryAt)
+}
+
+// r8UploadOnly: the job carries a find-pass input (spec: an upload-only job).
+func r8UploadOnly(j queued) bool {
+	return j.Input.Found != nil || (j.RawInput != nil && j.RawInput.Found != nil)
+}
+
+// r8QueueRow is the reference "queue" row (STATE precedence table): the
+// queue's line, or for a ready job while the worker's retry backoff runs, the
+// retry line with the minutes left (rounded up).
+func r8QueueRow(s r7Snap) string {
+	line := r7QueueLine(s)
+	if line != "Waiting for the combat log to be quiet for five minutes." || !s.now.Before(s.retryAt) {
+		return line
+	}
+	left := s.retryAt.Sub(s.now)
+	minutes := int(left / time.Minute)
+	if left%time.Minute != 0 {
+		minutes++
+	}
+	if minutes <= 1 {
+		return "Waiting to retry the combat log upload in 1 minute. The local file is kept."
+	}
+	return "Waiting to retry the combat log upload in " + strconv.Itoa(minutes) + " minutes. The local file is kept."
 }
 
 // r7QueueLine is the reference queue line, written from the queue rules
-// (UPLOAD.md status), independently of queueNoticeLocked.
+// (UPLOAD.md status), independently of queueNoticeLocked. A stopped job is
+// never held, never selected and never sets the line.
 func r7QueueLine(s r7Snap) string {
 	offer := s.serverScoring && s.site == siteOn
 	anyUploadOnly := false
 	for _, j := range s.jobs {
-		anyUploadOnly = anyUploadOnly || uploadOnly(j) && !j.Stopped // a stopped job is not held
+		anyUploadOnly = anyUploadOnly || r8UploadOnly(j) && !j.Stopped
 	}
 	if s.serverScoring && anyUploadOnly && s.site == siteUnknown {
 		return UploadOnlySiteHeld
@@ -159,9 +207,9 @@ func r7QueueLine(s r7Snap) string {
 		switch {
 		case j.Stopped:
 			continue
-		case uploadOnly(j) && !offer && s.serverScoring:
+		case r8UploadOnly(j) && !offer && s.serverScoring:
 			return UploadOnlySiteOff
-		case uploadOnly(j) && !offer:
+		case r8UploadOnly(j) && !offer:
 			return UploadOnlyOff
 		case j.Verifying:
 			return "Waiting for combat log verification. The local file is kept."
@@ -195,6 +243,9 @@ func r7Derive(s r7Snap, noticeActive, progressCurrent bool) (string, string) {
 		return s.progress, "progress"
 	case noticeActive:
 		return s.notice.text, "notice"
+	}
+	if line := r8QueueRow(s); line != r7QueueLine(s) {
+		return line, "queue-retry"
 	}
 	return r7QueueLine(s), "queue"
 }
@@ -253,9 +304,14 @@ func TestStatusR7Property(t *testing.T) {
 		fmt.Sscan(v, &base)
 		steps = perSeed
 	}
+	if v := os.Getenv("R7_EVENTS"); v != "" {
+		// Replays one recorded event list (the tokens a failure prints).
+		r7Run(t, 0, 0, strings.Fields(v))
+		return
+	}
 	for done, i := 0, int64(0); done < steps; done, i = done+perSeed, i+1 {
 		seed := base + i
-		r7Run(t, seed, perSeed)
+		r7Run(t, seed, perSeed, nil)
 		if t.Failed() {
 			return
 		}
@@ -265,8 +321,8 @@ func TestStatusR7Property(t *testing.T) {
 	// relink land while a transfer is held in its send (relink-mid-transfer;
 	// required in the 10,000-step run only: a 2,000-step race run reaches it
 	// about once, and TestStatusR7bProgressEndsAtLinkChange pins it anyway).
-	for _, row := range []string{"quota", "relink", "off", "unlinked", "progress", "notice", "queue", "notice-dropped", "relink-mid-transfer"} {
-		if row == "relink-mid-transfer" && r7Race {
+	for _, row := range []string{"quota", "relink", "off", "unlinked", "progress", "notice", "queue", "queue-retry", "notice-dropped", "relink-mid-transfer", "late-checkpoint-after-relink", "stop-job", "replace-job"} {
+		if (row == "relink-mid-transfer" || row == "late-checkpoint-after-relink") && r7Race {
 			continue
 		}
 		if r7Rows[row] == 0 && os.Getenv("R7_SEED") == "" {
@@ -278,8 +334,29 @@ func TestStatusR7Property(t *testing.T) {
 // r7Rows counts the reference rows the property run reached.
 var r7Rows map[string]int
 
-func r7Run(t *testing.T, seed int64, steps int) {
+// r7Run runs steps seeded random events, or replays a recorded token list.
+// A token is the event name, then "#" and the event's own random picks, and a
+// trailing "~" when the step waits for the worker to settle.
+func r7Run(t *testing.T, seed int64, steps int, replay []string) {
+	if r7Rows == nil {
+		r7Rows = map[string]int{} // a replay test runs without the property test
+	}
 	rng := rand.New(rand.NewSource(seed))
+	var picks []int // the current replayed token's picks
+	var token []string
+	pick := func(n int) int {
+		if replay != nil {
+			if len(picks) == 0 {
+				return 0
+			}
+			v := picks[0]
+			picks = picks[1:]
+			return v % n
+		}
+		v := rng.Intn(n)
+		token = append(token, fmt.Sprint(v))
+		return v
+	}
 	x := &r7Transport{siteTransport: newSiteTransport(true), release: make(chan struct{}, 1)}
 	dir := t.TempDir()
 	m, err := newManager(dir, x, true)
@@ -298,6 +375,8 @@ func r7Run(t *testing.T, seed int64, steps int) {
 	m.Start()
 	var shadow r7Shadow
 	var prog r7Progress
+	var lastNotice statusNotice
+	var allowJob, allowMe, prevJob, prevMe uint64
 	var history []string
 	logs := 0
 	newLog := func(quiet bool) string {
@@ -340,7 +419,7 @@ func r7Run(t *testing.T, seed int64, steps int) {
 	}{
 		{"enqueue-scored-quiet", func() { enqueue(false, true) }},
 		{"enqueue-scored-busy", func() { enqueue(false, false) }},
-		{"enqueue-upload-only", func() { enqueue(true, rng.Intn(2) == 0) }},
+		{"enqueue-upload-only", func() { enqueue(true, pick(2) == 0) }},
 		{"me-on", func() { x.answer(identity("officer", siteOn)) }},
 		{"me-off", func() { x.answer(identity("officer", siteOff)) }},
 		{"me-unknown", func() { x.answer(identity("officer", siteUnknown)) }},
@@ -356,7 +435,7 @@ func r7Run(t *testing.T, seed int64, steps int) {
 		// other events land while it runs.
 		{"raw-block", func() { x.blockNext.Store(true); enqueue(false, true); m.Wake() }},
 		{"raw-release", func() {
-			if rng.Intn(3) != 0 {
+			if pick(3) != 0 {
 				return
 			}
 			select {
@@ -385,13 +464,120 @@ func r7Run(t *testing.T, seed int64, steps int) {
 		{"disable", func() { _ = m.SetEnabled(false) }},
 		{"enable", func() { _ = m.SetEnabled(true) }},
 		{"time-minute", func() { setClock(clock.Add(time.Minute)) }},
+		// The worker's backoff timer fires: the clock reaches its deadline
+		// and the worker takes a kick (the timer's own pass).
+		{"backoff-tick", func() {
+			m.mu.Lock()
+			at := m.retryAt
+			m.mu.Unlock()
+			if !at.IsZero() && clock.Before(at) {
+				setClock(at.Add(time.Second))
+			}
+			select {
+			case m.kick <- struct{}{}:
+			default:
+			}
+		}},
+		// A job is stopped (as a terminal refusal stops one), saved.
+		{"stop-job", func() {
+			m.mu.Lock()
+			defer m.mu.Unlock()
+			var open []int
+			for i, j := range m.state.Jobs {
+				if !j.Stopped && j.ID != m.activeID {
+					open = append(open, i)
+				}
+			}
+			if len(open) == 0 {
+				return
+			}
+			s := m.state
+			s.Jobs = append([]queued(nil), s.Jobs...)
+			s.Jobs[open[pick(len(open))]].Stopped = true
+			if m.saveLocked(s) == nil {
+				r7Rows["stop-job"]++
+			}
+		}},
+		// A newer result for a queued source replaces its job (and cancels
+		// it when it is the running transfer).
+		{"replace-job", func() {
+			m.mu.Lock()
+			var paths []string
+			for _, j := range m.state.Jobs {
+				paths = append(paths, j.Input.Path)
+			}
+			m.mu.Unlock()
+			if len(paths) == 0 {
+				return
+			}
+			path := paths[pick(len(paths))]
+			logs++
+			in := pxdInputAt(t, path, []byte(fmt.Sprintf("synthetic r8 replacement %d %d\n", seed, logs)))
+			if m.Enqueue(in) == nil {
+				r7Rows["replace-job"]++
+			}
+		}},
+		// The held send reports a checkpoint again, possibly after a relink.
+		{"late-checkpoint", func() {
+			report := x.report.Load()
+			if report == nil || !x.blocked.Load() {
+				return
+			}
+			m.mu.Lock()
+			old := m.activeID != "" && m.transportGen() != x.reportGen.Load()
+			m.mu.Unlock()
+			if old {
+				r7Rows["late-checkpoint-after-relink"]++
+			}
+			(*report)(FinishProgress{VerifiedParts: 1, TotalParts: 2})
+		}},
 		{"time-hours", func() { setClock(clock.Add(QuotaBackoff + time.Hour)) }},
 	}
+	if replay != nil {
+		steps = len(replay)
+	}
 	for step := 0; step < steps; step++ {
-		e := events[rng.Intn(len(events))]
-		history = append(history, e.name)
+		var e struct {
+			name string
+			do   func()
+		}
+		settle := false
+		if replay != nil {
+			tok := replay[step]
+			settle = strings.HasSuffix(tok, "~")
+			tok = strings.TrimSuffix(tok, "~")
+			name, rest, _ := strings.Cut(tok, "#")
+			picks = nil
+			for _, f := range strings.Split(rest, ",") {
+				if v, err := strconv.Atoi(f); err == nil {
+					picks = append(picks, v)
+				}
+			}
+			for _, c := range events {
+				if c.name == name {
+					e = c
+				}
+			}
+			if e.do == nil {
+				t.Fatalf("replay: unknown event %q", name)
+			}
+		} else {
+			e = events[rng.Intn(len(events))]
+		}
+		token = nil
 		e.do()
-		if rng.Intn(3) != 0 {
+		if replay == nil {
+			settle = rng.Intn(3) != 0
+		}
+		rec := e.name
+		if len(token) > 0 {
+			rec += "#" + strings.Join(token, ",")
+		}
+		if settle {
+			rec += "~"
+		}
+		history = append(history, rec)
+		if settle {
 			r7Quiesce(m, x)
 		}
 		var got Status
@@ -403,6 +589,24 @@ func r7Run(t *testing.T, seed int64, steps int) {
 				break
 			}
 		}
+		// The reference's own clear rule (STATE clear-conditions table): a
+		// notice may go only when its link generation changed, the queue's
+		// line moved off its basis, a pass that took a job answered, or, for
+		// a failed /me, a /me answered. Any other disappearance is a wiped
+		// result. Counters are taken from the step before the notice was
+		// first seen (lenient: a pass already under way may explain it).
+		if snap.notice != lastNotice {
+			if lastNotice.text != "" && !shadow.dead && snap.notice.text == "" {
+				explained := snap.gen != lastNotice.gen || r7QueueLine(snap) != lastNotice.basis ||
+					x.jobPasses.Load() > allowJob || lastNotice.meFailed && x.meOK.Load() > allowMe
+				if !explained && !r8Ignored("R2") {
+					t.Fatalf("seed %d step %d (rerun: R7_SEED=%d) [class R2]: notice %q cleared with no clear condition; line %q\nevents %s",
+						seed, step, seed, lastNotice.text, got.Message, strings.Join(history, " "))
+				}
+			}
+			lastNotice, allowJob, allowMe = snap.notice, prevJob, prevMe
+		}
+		prevJob, prevMe = x.jobPasses.Load(), x.meOK.Load()
 		wasDead := shadow.dead
 		current := prog.current(snap)
 		want, row := r7Derive(snap, shadow.active(snap), current)
@@ -415,9 +619,9 @@ func r7Run(t *testing.T, seed int64, steps int) {
 			// notice seen later is a new event, even with the same text.
 			shadow = r7Shadow{cur: after.notice}
 		}
-		if got.Message != want {
-			t.Fatalf("seed %d step %d (rerun: R7_SEED=%d): line %q, want %q\nnotice %+v\nevents %s",
-				seed, step, seed, got.Message, want, snap.notice, strings.Join(history, " "))
+		if got.Message != want && !r8Ignored(r8Class(snap, got.Message, want, row, history)) {
+			t.Fatalf("seed %d step %d (rerun: R7_SEED=%d) [class %s]: line %q, want %q\nnotice %+v\nevents %s",
+				seed, step, seed, r8Class(snap, got.Message, want, row, history), got.Message, want, snap.notice, strings.Join(history, " "))
 		}
 		if strings.Contains(got.Message, "being written") && got.Pending == 0 {
 			t.Fatalf("seed %d step %d: waiting line with an empty queue", seed, step)
@@ -440,4 +644,47 @@ func r7Quiesce(m *Manager, x *r7Transport) {
 		}
 		time.Sleep(200 * time.Microsecond)
 	}
+}
+
+// r8Class names the known bug a mismatch matches (r8/model-sees.log).
+func r8Class(s r7Snap, got, want, row string, history []string) string {
+	last := ""
+	if len(history) > 0 {
+		last = history[len(history)-1]
+	}
+	allStopped := true
+	for _, j := range s.jobs {
+		if r8UploadOnly(j) && !j.Stopped {
+			allStopped = false
+		}
+	}
+	switch {
+	case (row == "unlinked" || row == "relink") && got == QuotaNotice:
+		return "P2"
+	case got != want && s.progress != "" && got == s.progress && strings.HasPrefix(last, "late-checkpoint"):
+		return "R4"
+	case got != want && s.progress != "" && got == s.progress:
+		for _, j := range s.jobs {
+			if j.ID == s.activeID && r8UploadOnly(j) {
+				return "P1"
+			}
+		}
+		return "progress-at-link-change"
+	case got == UploadOnlySiteHeld && allStopped:
+		return "stopped-job"
+	case row == "queue-retry" && got == "Waiting for the combat log to be quiet for five minutes.":
+		return "R1"
+	}
+	return "other"
+}
+
+// r8Ignored: R8_IGNORE (model-sees searches on older production only) lists
+// bug classes already found, so a seed goes on to the next class.
+func r8Ignored(class string) bool {
+	for _, c := range strings.Split(os.Getenv("R8_IGNORE"), ",") {
+		if c != "" && c == class {
+			return true
+		}
+	}
+	return false
 }

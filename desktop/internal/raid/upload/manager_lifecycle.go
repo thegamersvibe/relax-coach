@@ -8,6 +8,7 @@ import (
 )
 
 func (m *Manager) progressContext(ctx context.Context, id string) context.Context {
+	gen := m.transportGen() // progress is this link's: a later link drops it
 	ctx = context.WithValue(ctx, rawSuccessKey{}, func() error {
 		m.mu.Lock()
 		defer m.mu.Unlock()
@@ -19,7 +20,7 @@ func (m *Manager) progressContext(ctx context.Context, id string) context.Contex
 	return context.WithValue(ctx, finishProgressKey{}, func(progress FinishProgress) {
 		m.mu.Lock()
 		defer m.mu.Unlock()
-		if !m.closed && m.enabledLocked() && m.activeID == id && ctx.Err() == nil {
+		if !m.closed && m.enabledLocked() && m.activeID == id && ctx.Err() == nil && m.transportGen() == gen {
 			m.progress = progress.text() // live state of this transfer: the "progress" row
 			m.status.Revision++
 		}
@@ -28,7 +29,10 @@ func (m *Manager) progressContext(ctx context.Context, id string) context.Contex
 
 func (m *Manager) nextJobLocked() *queued {
 	for _, job := range m.state.Jobs {
-		if !m.offerLocked() && uploadOnly(job) {
+		if job.Stopped {
+			continue
+		}
+		if !m.offerLocked() && pendingUploadOnly(job) {
 			continue // never sent unless the build and this session's /me say server scoring is on
 		}
 		if !job.Stopped && !m.now().Before(job.RetryAfter) {
