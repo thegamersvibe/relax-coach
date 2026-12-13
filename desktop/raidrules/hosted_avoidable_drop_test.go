@@ -39,7 +39,7 @@ func TestHostedRulesStoreKeepsDocumentOverOneAvoidableEntry(t *testing.T) {
 	if w, n := c.AvoidableAdjustment(3345, 1328846); w != 0.5 || n != "weight 0.5 set by officers" {
 		t.Fatalf("kept entry: %v %q", w, n)
 	}
-	if got := logs.String(); !strings.Contains(got, "hosted raid rules revision 3: officer avoidable entries not applied, 1 refusal (unknown_avoidable_spell at $.avoidable.abilities[0].spellId)") {
+	if got := logs.String(); !strings.Contains(got, "hosted raid rules revision 3: 1 officer avoidable entry not applied (unknown_avoidable_spell at $.avoidable.abilities[0].spellId)") {
 		t.Fatalf("log %q", got)
 	}
 }

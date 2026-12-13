@@ -20,10 +20,17 @@ func goldenWith(t *testing.T, members string) []byte {
 // Leniency ends with the avoidable value: a key repeated at the top level
 // after it is refused like anywhere else in the document.
 func TestHostedAvoidableLeniencyEndsAfterSection(t *testing.T) {
-	raw := goldenWith(t, `"avoidable":{"enabled":true,"abilities":[],"progressBosses":[]},"revision":2`)
-	_, refused := readHosted(raw)
-	if want := []cfg.HostedRefusal{{Reason: "duplicate_key", Path: "$.revision"}}; !reflect.DeepEqual(refused, want) {
-		t.Fatalf("got %+v, want %+v", refused, want)
+	for _, tc := range []struct{ name, members, path string }{
+		{"another key", `"avoidable":{"enabled":true,"abilities":[],"progressBosses":[]},"revision":2`, "$.revision"},
+		{"the section again", `"avoidable":{"enabled":true,"abilities":[],"progressBosses":[]},"avoidable":{"enabled":true,"abilities":[],"progressBosses":[]}`, "$.avoidable"},
+		{"after a bad entry", `"avoidable":{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":true,"enabled":true}],"progressBosses":[]},"revision":2`, "$.revision"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, refused := readHosted(goldenWith(t, tc.members))
+			if want := []cfg.HostedRefusal{{Reason: "duplicate_key", Path: tc.path}}; !reflect.DeepEqual(refused, want) {
+				t.Fatalf("got %+v, want %+v", refused, want)
+			}
+		})
 	}
 }
 
