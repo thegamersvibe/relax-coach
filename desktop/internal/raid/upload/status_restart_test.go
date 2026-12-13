@@ -91,7 +91,7 @@ func TestStatusRestartRecovery(t *testing.T) {
 					}
 					if answer == "unknown" || future {
 						if answer == "on" {
-							want = toggleLinked
+							want = errSourceBusy.Error()
 						}
 						if s.Pending != 1 || s.Message != want || strings.Contains(f.seen(), "raw") {
 							t.Fatalf("held recovery: %+v want=%q calls=%s", s, want, f.seen())
