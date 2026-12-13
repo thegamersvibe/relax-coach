@@ -99,7 +99,7 @@ func (c *Client) UploadRaw(ctx context.Context, in RawInput) error {
 		if want, ok := ctx.Value(linkGenKey{}).(uint64); ok && want != gen {
 			return errLinkChanged
 		}
-		ctx = context.WithValue(ctx, nightTokenKey{}, token)
+		ctx = context.WithValue(context.WithValue(ctx, nightTokenKey{}, token), rawLinkKey{}, gen)
 	}
 	if err := ctx.Err(); err != nil {
 		return err

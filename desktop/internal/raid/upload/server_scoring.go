@@ -90,12 +90,10 @@ var errLinkChanged = errors.New("The site link changed. Try again with the new l
 // saveToken bumps; 0 for a transport without one). When the link changed
 // since the applied /me, that answer (the role, the site's switch, the
 // fallback) is the old link's: it is forgotten, so it decides no upload-only
-// send, and the next pass asks /me again.
+// send, and the next pass asks /me again. A running upload-only transfer is
+// the old link's too: it is stopped, as a site rollback stops it.
 func (m *Manager) linkLocked() uint64 {
-	var gen uint64
-	if l, ok := m.transport.(interface{ linkGeneration() uint64 }); ok {
-		gen = l.linkGeneration()
-	}
+	gen := m.transportGen()
 	if gen != m.meGen {
 		m.meGen = gen
 		m.meIdentity, m.meErr = Identity{}, errLinkChanged
@@ -103,8 +101,20 @@ func (m *Manager) linkLocked() uint64 {
 		m.status.Role, m.status.IsOfficer = "", false
 		m.heldUntil = time.Time{}
 		m.status.Revision++
+		if m.serverScoring {
+			m.stopUploadOnlyLocked()
+		}
 	}
 	return gen
+}
+
+// transportGen is the transport's device link generation now, with no other
+// effect: the worker reads it as each request goes out.
+func (m *Manager) transportGen() uint64 {
+	if l, ok := m.transport.(interface{ linkGeneration() uint64 }); ok {
+		return l.linkGeneration()
+	}
+	return 0
 }
 
 // refreshLocked lets the next worker pass ask /me even with nothing queued:
@@ -153,6 +163,10 @@ type uploadOnlyOfficerKey struct{}
 // linkGenKey carries the device link whose /me allowed an upload-only send:
 // the client refuses it after a relink.
 type linkGenKey struct{}
+
+// rawLinkKey is the device link an upload-only transfer started with: the
+// client refuses its storage PUT once the link changed.
+type rawLinkKey struct{}
 
 // uploadOnly is a job that names its nights by the find pass (Found).
 func uploadOnly(job queued) bool {
