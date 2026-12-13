@@ -456,10 +456,10 @@ func r5Transition(t *testing.T, pass, site, job string, fail, newer bool) {
 	case fail && newer:
 		want = progress // a newer writer owns the recovered failure's line
 	case refreshKind && !fail && !dropped && !heldAfter:
-		want = settledLine // nothing changed: the refresh keeps its line
-		if newer {
-			want = progress
-		}
+		// Nothing changed: the worker's settled line stays. A line written
+		// outside a pass with no /me failure to supersede owns nothing, so
+		// the newer notice yields to the queue's line.
+		want = settledLine
 	default:
 		want = derived()
 	}
