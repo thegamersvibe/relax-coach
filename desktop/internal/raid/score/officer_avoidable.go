@@ -14,22 +14,55 @@ import (
 // No keys are emitted for the neutral policy or for a player with no such hit.
 // Hits after the wipe call are never charged (cfg.WipeCall), so they are not
 // counted as excluded or weighted either.
-func officerAvoidableCounts(f model.Fight, v *playerView, m cfg.Mechanic, c cfg.Config, counts map[string]int64) {
-	suffix := strconv.FormatInt(m.Spell.ID, 10)
+//
+// officerAdmitted collects, per spell, the union of the event indexes the
+// player's officer-touched mechanics admit (cfg.AvoidableHits), in first-seen
+// order: two mechanics on one spell admit a shared hit once, as the built-in
+// scorer's admitted map does. officerAvoidableHits writes the counts from it.
+type officerAdmitted struct {
+	spells []int64
+	order  map[int64][]int
+	seen   map[int64]map[int]bool
+}
+
+func (o *officerAdmitted) add(f model.Fight, m cfg.Mechanic) {
+	if !m.Avoidable || m.Spell.ID <= 0 {
+		return
+	}
+	if o.order == nil {
+		o.order, o.seen = map[int64][]int{}, map[int64]map[int]bool{}
+	}
+	seen := o.seen[m.Spell.ID]
+	if seen == nil {
+		seen = map[int]bool{}
+		o.seen[m.Spell.ID] = seen
+		o.spells = append(o.spells, m.Spell.ID)
+	}
+	for i := range cfg.AvoidableHits(f.Events, m, f.Combatants) {
+		if !seen[i] {
+			seen[i] = true
+			o.order[m.Spell.ID] = append(o.order[m.Spell.ID], i)
+		}
+	}
+}
+
+// officerAvoidableHits writes the classification count once per spell, kept
+// apart from the scoring counts (avoidable_spell_<id>_*, absent for an
+// excluded ability): the raid summary's top abilities and death review read it
+// (pipeline). It equals the built-in per-spell count for the same night.
+func officerAvoidableHits(f model.Fight, v *playerView, o officerAdmitted, c cfg.Config, counts map[string]int64) {
 	call := cfg.WipeCall(f, c.Scoring.Death)
 	afterCall := func(e model.Event) bool { return call.Present && e.TimeMs > call.V }
-	if m.Avoidable {
+	for _, spell := range o.spells {
 		var hits, damage int64
-		for i := range cfg.AvoidableHits(f.Events, m, f.Combatants) {
+		for _, i := range o.order[spell] {
 			e := f.Events[i]
 			if e.Dst.ID == v.actor.ID && !afterCall(e) {
 				hits++
 				damage += effective(e.Amount, e.Overkill)
 			}
 		}
-		// The classification count, kept apart from the scoring counts
-		// (avoidable_spell_<id>_*, absent for an excluded ability): the raid
-		// summary's top abilities and death review read it (pipeline).
+		suffix := strconv.FormatInt(spell, 10)
 		if hits > 0 {
 			counts["officer_avoidable_hits."+suffix] = hits
 		}
@@ -37,6 +70,13 @@ func officerAvoidableCounts(f model.Fight, v *playerView, m cfg.Mechanic, c cfg.
 			counts["officer_avoidable_damage."+suffix] = damage
 		}
 	}
+}
+
+// officerCarrierCounts keeps the carrier splash hits charged to the player.
+func officerCarrierCounts(f model.Fight, v *playerView, m cfg.Mechanic, c cfg.Config, counts map[string]int64) {
+	suffix := strconv.FormatInt(m.Spell.ID, 10)
+	call := cfg.WipeCall(f, c.Scoring.Death)
+	afterCall := func(e model.Event) bool { return call.Present && e.TimeMs > call.V }
 	if m.Charge == cfg.ChargeCarrier {
 		players := map[string]bool{}
 		for _, p := range f.Players {

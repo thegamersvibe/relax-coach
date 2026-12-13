@@ -29,6 +29,7 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 	// needsMaxHP: the built-in policy measures this player only with his max
 	// health (a per-spell mechanic applies), whatever officers weight it.
 	needsMaxHP := false
+	var officer officerAdmitted
 	for _, m := range rule.Mechanics {
 		if len(m.Roles) != 0 && !slices.Contains(m.Roles, v.role) {
 			continue
@@ -36,7 +37,8 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 		needsMaxHP = needsMaxHP || m.Avoidable && m.Spell.ID > 0
 		weight, note := c.AvoidableAdjustment(f.EncounterID, m.Spell.ID)
 		if note != "" {
-			officerAvoidableCounts(f, v, m, c, counts)
+			officer.add(f, m)
+			officerCarrierCounts(f, v, m, c, counts)
 		}
 		if weight == 0 {
 			continue
@@ -48,6 +50,7 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 			carriers = append(carriers, m)
 		}
 	}
+	officerAvoidableHits(f, v, officer, c, counts)
 	if len(spells) == 0 && len(carriers) == 0 {
 		return nil
 	}

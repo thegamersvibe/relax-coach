@@ -2115,8 +2115,8 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "officerAvoidableCounts(f, v, m, c, counts)",
-    "new": "_ = counts",
+    "old": "officerAvoidableHits(f, v, officer, c, counts)",
+    "new": "_ = officer",
     "killed_by": "TestOfficerAvoidableWeightAndOff",
     "rule": "override explanations preserve actual hit evidence"
   },
@@ -2637,5 +2637,19 @@
     "new": "_ = hits",
     "killed_by": "TestOfficerAvoidableKeepsClassificationCount",
     "rule": "classification count survives the officers' scoring exclusion"
+  },
+  {
+    "file": "desktop/internal/raid/score/officer_avoidable.go",
+    "old": "\t\to.spells = append(o.spells, m.Spell.ID)\n\t}\n",
+    "new": "\t\to.spells = append(o.spells, m.Spell.ID)\n\t}\n\to.order[m.Spell.ID], seen = nil, map[int]bool{}\n",
+    "killed_by": "TestOfficerAvoidableDuplicateSpellCountsTheUnion",
+    "rule": "the classification count is the union over mechanics on one spell, not the last mechanic only (overwrite)"
+  },
+  {
+    "file": "desktop/internal/raid/score/officer_avoidable.go",
+    "old": "\t\tif !seen[i] {",
+    "new": "\t\tif true {",
+    "killed_by": "TestOfficerAvoidableDuplicateSpellCountsAHitOnce",
+    "rule": "a hit two mechanics on one spell admit counts once (no naive +=)"
   }
 ]
