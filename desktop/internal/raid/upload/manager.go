@@ -194,6 +194,13 @@ func (m *Manager) queueNoticeLocked() string {
 		if j.Stopped {
 			continue
 		}
+		if uploadOnly(j) && !m.offerLocked() {
+			// Not selected until the site answers on (off removes it).
+			if m.serverScoring {
+				return UploadOnlySiteOff
+			}
+			return UploadOnlyOff
+		}
 		if j.Verifying {
 			return "Waiting for combat log verification. The local file is kept."
 		}
@@ -551,6 +558,8 @@ func (m *Manager) loop() {
 		m.status.Busy = true
 		m.status.Revision++
 		m.refreshMe = false
+		// The line as this pass found it: a later write raced this pass.
+		passMessage := m.messageRevision
 		meSeq, meGen := m.askMeLocked()
 		job := m.nextJobLocked()
 		if job != nil {
@@ -757,8 +766,10 @@ func (m *Manager) loop() {
 		// during the transfer, which stopped it): no upload-only job stays
 		// queued (#157's removal, with its own notice and Score on this PC);
 		// scored jobs are untouched.
+		queueChanged := false
 		if m.site == siteOff && m.serverScoring {
 			dropped, e := m.dropUploadOnlyLocked()
+			queueChanged = dropped
 			if e != nil {
 				// The job stays queued: show why and retry later, as other
 				// failures do (no wake, so no /me loop).
@@ -795,12 +806,15 @@ func (m *Manager) loop() {
 		// Recover only after the newest site's hold/removal decisions. Every
 		// /me failure owns its line, even when a job was selected. Never save
 		// text to restore: errors and job notices can outlive their queue state.
+		// A removal makes the line a function of the queue left: only a writer
+		// newer than the failure and older than this pass keeps it (a write
+		// that raced this pass may describe a job the pass removed).
 		recovered := meErr == nil && refreshFailure != 0
-		preserveNotice := recovered && m.messageRevision != refreshFailure
+		preserveNotice := recovered && m.messageRevision != refreshFailure && (!queueChanged || m.messageRevision == passMessage)
 		if meErr == nil {
 			refreshFailure = 0
 		}
-		if refreshOnly && meErr == nil && job == nil && !m.heldUploadOnlyLocked() {
+		if refreshOnly && meErr == nil && job == nil && !m.heldUploadOnlyLocked() && !queueChanged {
 			if recovered && !preserveNotice {
 				m.messageLocked(m.queueNoticeLocked())
 			}
