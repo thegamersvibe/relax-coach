@@ -30,8 +30,10 @@ func TestStatusR4NewerNoticeAfterRemoval(t *testing.T) {
 	m.mu.Unlock()
 	f.set(false, nil)
 	s := recoveryRefresh(t, m, f, time.Now().Add(MeRefreshInterval+time.Second))
-	if s.Pending != 0 || s.Message != progress.text() || s.PackMessage != UploadOnlySiteOffRemoved || strings.Contains(f.seen(), "raw") {
-		t.Fatalf("removal overwrote newer owner: %+v calls=%s", s, f.seen())
+	// r7: progress is shown only while its transfer runs; this one ended,
+	// so the empty queue's line shows (was: the progress line kept).
+	if s.Pending != 0 || s.Message != toggleLinked || s.PackMessage != UploadOnlySiteOffRemoved || strings.Contains(f.seen(), "raw") {
+		t.Fatalf("removal left a stale line: %+v calls=%s", s, f.seen())
 	}
 }
 
