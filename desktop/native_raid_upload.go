@@ -145,21 +145,28 @@ func (b *nativeBridge) uploadAction(method, arg string) (any, error) {
 // scoreRemovedLog is "Score on this PC" beside an upload-only removal notice:
 // the normal score-then-queue path (Raids → Open path with the removed job's
 // combat log, which saves its night files and queues its eligible raid
-// nights) for that log, once. The Raids view's own checks still apply.
+// nights) for that log, once. The Raids view's own checks still apply. Only
+// the bytes checked against the removed job are scored (raidOpenRemoved): a
+// log that grew or changed since is refused.
 func (b *nativeBridge) scoreRemovedLog() (any, error) {
 	m := b.services.uploads
 	if m == nil {
 		return nil, errors.New("Guild uploads are unavailable in this session.")
 	}
-	path, err := m.TakeRemovedLog()
+	src, err := m.TakeRemovedLogSource()
 	if err != nil {
 		return nil, err
 	}
-	if path == "" {
+	if src.Path == "" {
 		return nil, errors.New("The removed job's combat log is no longer known. Put it in the Combat log box under Upload existing saved files and leave the night file empty.")
 	}
-	return b.raidAction("raidOpen", path)
+	scoreRemovedLogChecked(src.Path)
+	return b.raidOpenRemoved(src)
 }
+
+// scoreRemovedLogChecked runs after Score on this PC checked the removed log
+// and before it is scored; tests use it to change the file in between.
+var scoreRemovedLogChecked = func(string) {}
 
 // The scoring adapter calls this after successfully writing raid-kind night files.
 // The seam accepts bytes and filename, not result/scorer types; HTTP is asynchronous.

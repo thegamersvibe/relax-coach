@@ -336,24 +336,77 @@ func (r *removedLog) keep(notice string, job queued) {
 // unchanged reports whether the file at the path is still the removed log:
 // same size and modification time, and the job's digest when it has one.
 func (r removedLog) unchanged() bool {
-	st, err := os.Stat(r.path)
-	if err != nil || !st.Mode().IsRegular() || r.size < 0 || st.Size() != r.size || !st.ModTime().Equal(r.mod) {
-		return false
-	}
-	if r.sha256 == "" {
-		return true
-	}
 	f, err := os.Open(r.path)
 	if err != nil {
 		return false
 	}
 	defer f.Close()
-	h := sha256.New()
-	if _, err := io.Copy(h, io.LimitReader(f, RawMaxBytes+1)); err != nil {
-		return false
-	}
-	return strings.EqualFold(hex.EncodeToString(h.Sum(nil)), r.sha256)
+	return r.source().Check(f) == nil
 }
+
+func (r removedLog) source() RemovedLogSource {
+	return RemovedLogSource{Path: r.path, Size: r.size, ModTime: r.mod, SHA256: r.sha256}
+}
+
+// RemovedLogSource is a removed upload-only job's combat log as it was at
+// removal. Score on this PC scores exactly these bytes, or nothing: the file
+// it opens must pass Check before and after it is scored, and only the first
+// Size bytes are read.
+type RemovedLogSource struct {
+	Path    string
+	Size    int64
+	ModTime time.Time
+	SHA256  string // the job's digest; empty when the job had none
+}
+
+// Check reports whether f (the file opened at Path) is still that log: a
+// regular file of the same size and modification time whose first Size bytes
+// have the job's digest. It reads through a section, so f's offset is kept.
+func (r RemovedLogSource) Check(f *os.File) error {
+	changed := errors.New(RemovedLogChanged)
+	st, err := f.Stat()
+	if err != nil || !st.Mode().IsRegular() || r.Size < 0 || st.Size() != r.Size || !st.ModTime().Equal(r.ModTime) {
+		return changed
+	}
+	if r.SHA256 == "" {
+		return nil
+	}
+	if r.Size > RawMaxBytes {
+		return changed
+	}
+	h := sha256.New()
+	if n, err := io.Copy(h, io.NewSectionReader(f, 0, r.Size)); err != nil || n != r.Size {
+		return changed
+	}
+	if !strings.EqualFold(hex.EncodeToString(h.Sum(nil)), r.SHA256) {
+		return changed
+	}
+	removedLogHashed(r.Path)
+	// Look again after hashing: an append while the prefix was hashed changes
+	// the size (or the modification time) and is refused here.
+	if again, err := f.Stat(); err != nil || again.Size() != r.Size || !again.ModTime().Equal(r.ModTime) {
+		return changed
+	}
+	return nil
+}
+
+// Scored reports whether the bytes scored (their SHA-256 in hex and their
+// count, as the scoring read hashed them) are this log's: exactly Size bytes
+// with the job's digest. The checks before and after scoring look at the file,
+// not at what was scored, so only this binds the scored night to the job.
+func (r RemovedLogSource) Scored(sha256Hex string, n int64) error {
+	if r.Size < 0 || n != r.Size {
+		return errors.New(RemovedLogChanged)
+	}
+	if r.SHA256 != "" && !strings.EqualFold(sha256Hex, r.SHA256) {
+		return errors.New(RemovedLogChanged)
+	}
+	return nil
+}
+
+// removedLogHashed runs after Check hashed the file; tests use it to append
+// to the file while it is checked.
+var removedLogHashed = func(string) {}
 
 // removedLocked is the removed job's log while its removal notice is shown.
 func (m *Manager) removedLocked() string {
@@ -368,6 +421,14 @@ func (m *Manager) removedLocked() string {
 // at that path that is not the removed log (changed or replaced since) is
 // refused with RemovedLogChanged.
 func (m *Manager) TakeRemovedLog() (string, error) {
+	src, err := m.TakeRemovedLogSource()
+	return src.Path, err
+}
+
+// TakeRemovedLogSource is TakeRemovedLog with the size, modification time and
+// digest the file was checked against, so the caller scores only those bytes
+// (RemovedLogSource.Check). Path is "" when no removed log is known.
+func (m *Manager) TakeRemovedLogSource() (RemovedLogSource, error) {
 	m.mu.Lock()
 	path := m.removedLocked()
 	removed := m.removed
@@ -376,10 +437,13 @@ func (m *Manager) TakeRemovedLog() (string, error) {
 		m.status.Revision++
 	}
 	m.mu.Unlock()
-	if path != "" && !removed.unchanged() {
-		return "", errors.New(RemovedLogChanged)
+	if path == "" {
+		return RemovedLogSource{}, nil
 	}
-	return path, nil
+	if !removed.unchanged() {
+		return RemovedLogSource{}, errors.New(RemovedLogChanged)
+	}
+	return removed.source(), nil
 }
 
 // SetServerScoring overrides ServerScoringLive for tests; the app never calls it.
