@@ -208,6 +208,11 @@ func r7Take(m *Manager, x *r7Transport) r7Snap {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.linkLocked()
+	return r7TakeLocked(m, x)
+}
+
+// r7TakeLocked is r7Take for a caller already holding the manager's lock.
+func r7TakeLocked(m *Manager, x *r7Transport) r7Snap {
 	return r7Snap{
 		jobs: append([]queued(nil), m.state.Jobs...), site: m.site, serverScoring: m.serverScoring,
 		enabled: m.enabledLocked(), linked: m.transport.Linked(), linkNotice: x.linkNotice,
@@ -437,6 +442,10 @@ func r7Run(t *testing.T, seed int64, steps int, replay []string) {
 	var shadow r7Shadow
 	var prog r7Progress
 	var lastNotice statusNotice
+	// basisMoved: during this step a test event's own save (under the lock)
+	// left the queue line off the last seen notice's basis — C2 held at that
+	// moment, even if the worker moved the line back before the next look.
+	basisMoved := false
 	var retry r8Retry
 	epoch, prevEnabled := uint64(0), true
 	var allowJob, allowMe, prevJob, prevMe uint64
@@ -605,6 +614,9 @@ func r7Run(t *testing.T, seed int64, steps int, replay []string) {
 			s.Jobs[open[pick(len(open))]].Stopped = true
 			if m.saveLocked(s) == nil {
 				r7Rows["stop-job"]++
+				if lastNotice.text != "" && r7QueueLine(r7TakeLocked(m, x)) != lastNotice.basis {
+					basisMoved = true
+				}
 			}
 		}},
 		// A newer result for a queued source replaces its job (and cancels
@@ -653,13 +665,17 @@ func r7Run(t *testing.T, seed int64, steps int, replay []string) {
 		// pre (replay only, "^event"): the worker settles before the event, with
 		// no look in between, so a pass the previous step left running ends
 		// before the event lands. Pins an interleaving a random run hits by timing.
-		settle, fromPlan, pre := false, false, false
+		// kick (replay only, "event!"): the worker is woken right after the event,
+		// so with "~" its pass runs between the event and the look.
+		settle, fromPlan, pre, kick := false, false, false, false
 		if replay != nil {
 			tok := replay[step]
 			settle = strings.HasSuffix(tok, "~")
 			tok = strings.TrimSuffix(tok, "~")
 			pre = strings.HasPrefix(tok, "^")
 			tok = strings.TrimPrefix(tok, "^")
+			kick = strings.HasSuffix(tok, "!")
+			tok = strings.TrimSuffix(tok, "!")
 			name, rest, _ := strings.Cut(tok, "#")
 			picks = nil
 			for _, f := range strings.Split(rest, ",") {
@@ -701,6 +717,12 @@ func r7Run(t *testing.T, seed int64, steps int, replay []string) {
 			r7Quiesce(m, x)
 		}
 		e.do()
+		if kick {
+			select {
+			case m.kick <- struct{}{}:
+			default:
+			}
+		}
 		if replay == nil {
 			settle = fromPlan || rng.Intn(3) != 0
 		}
@@ -710,6 +732,9 @@ func r7Run(t *testing.T, seed int64, steps int, replay []string) {
 		}
 		if len(token) > 0 {
 			rec += "#" + strings.Join(token, ",")
+		}
+		if kick {
+			rec += "!"
 		}
 		if settle {
 			rec += "~"
@@ -741,7 +766,7 @@ func r7Run(t *testing.T, seed int64, steps int, replay []string) {
 		// first seen (lenient: a pass already under way may explain it).
 		if snap.notice != lastNotice {
 			if lastNotice.text != "" && !shadow.dead && snap.notice.text == "" {
-				explained := snap.gen != lastNotice.gen || r7QueueLine(snap) != lastNotice.basis || snap.epoch != shadow.epoch ||
+				explained := snap.gen != lastNotice.gen || r7QueueLine(snap) != lastNotice.basis || basisMoved || snap.epoch != shadow.epoch ||
 					x.jobPasses.Load() > allowJob || lastNotice.meFailed && x.meOK.Load() > allowMe
 				if !explained && !r8Ignored("R2") {
 					t.Fatalf("seed %d step %d (rerun: R7_SEED=%d) [class R2]: notice %q cleared with no clear condition; line %q\nevents %s",
@@ -755,6 +780,7 @@ func r7Run(t *testing.T, seed int64, steps int, replay []string) {
 			}
 		}
 		prevJob, prevMe = x.jobPasses.Load(), x.meOK.Load()
+		basisMoved = false
 		wasDead := shadow.dead
 		current := prog.current(snap)
 		want, row := r7Derive(snap, shadow.active(snap), current)

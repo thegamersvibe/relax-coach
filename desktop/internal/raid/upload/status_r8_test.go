@@ -355,3 +355,14 @@ func TestStatusR8bRetryDeadlineIdentityReduced(t *testing.T) {
 func TestStatusR8cDeadlineBelongsToItsPass(t *testing.T) {
 	r7Run(t, 0, 0, strings.Fields("me-fail officer raw-block ^relink~"))
 }
+
+// r8c: plain full run seed 1797202702991093745 step 194 (class R2), reduced
+// and settled. The second stop-job's save stops the last job, so the queue line
+// moves to the stopped line and C2 ends the "uploaded" notice at that save.
+// The pass woken right after it (!) resumes both jobs, whose cooldown is due
+// (production stops a job with a cooldown), so the look sees the old basis
+// again. The clear was explained at the save; the reference had compared the
+// queue line only at its looks.
+func TestStatusR8cBasisMovedAtStopSave(t *testing.T) {
+	r7Run(t, 0, 0, strings.Fields("enqueue-scored-busy~ enqueue-scored-busy~ raw-block~ time-minute~ unlink-notice~ release-held~ stop-job#0~ stop-job#0!~"))
+}
