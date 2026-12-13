@@ -9,16 +9,20 @@ import (
 
 func init() { Register(2, avoidable) }
 
-// candidates keeps the last landed damage and the strictly-majority spell.
-// Iterating the window, not a map, gives a stable representative source.
+// candidates keeps the last landed damage and the strictly-majority spell,
+// over the victim's damage in the window that is not on his corpse
+// (c.view.corpse, cfg.CorpseHits): a hit taken while dead is neither the
+// killing blow nor in the majority total, for every mechanic. Iterating the
+// window, not a map, gives a stable representative source.
 func candidates(c *context) (killing *model.Event, spells []model.Event) {
 	amounts := map[int64]int64{}
 	var total int64
-	for i, e := range c.window {
-		if !damage(e) || e.Dst.ID != c.victim.ID {
+	for j, e := range c.view.events[c.start : c.end+1] {
+		i := c.start + j
+		if !damage(e) || e.Dst.ID != c.victim.ID || c.view.corpse[i] {
 			continue
 		}
-		killing = &c.window[i]
+		killing = &c.view.events[i]
 		n := effective(e)
 		amounts[e.SpellID] += n
 		total += n
@@ -67,8 +71,9 @@ func avoidable(c *context) verdict {
 // so far so reaction_ms and the exempt aura see earlier lines): the killing
 // blow must be an admitted hit, and a majority spell must hold the majority
 // with its admitted damage alone. An earlier admitted hit never lends its
-// admission to an exempt one. Without admission fields every sourced hit is
-// admitted, as before.
+// admission to an exempt one. The total leaves out the corpse lines, as in
+// candidates. Without admission fields every sourced hit is admitted, as
+// before: candidates already chose the spell from live damage only.
 func admitted(c *context, m cfg.Mechanic, killing bool) bool {
 	if m.ReactionMs == nil && m.ExemptAura == 0 && len(m.LockAuras) == 0 {
 		return true
@@ -78,7 +83,7 @@ func admitted(c *context, m cfg.Mechanic, killing bool) bool {
 	last := -1
 	for i := c.start; i <= c.end; i++ {
 		e := c.view.events[i]
-		if !damage(e) || e.Dst.ID != c.victim.ID {
+		if !damage(e) || e.Dst.ID != c.victim.ID || c.view.corpse[i] {
 			continue
 		}
 		last = i

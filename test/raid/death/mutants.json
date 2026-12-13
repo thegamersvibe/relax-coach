@@ -116,8 +116,8 @@
   },
   {
     "file": "desktop/internal/raid/death/rule_avoidable.go",
-    "old": "killing = &c.window[i]",
-    "new": "if killing == nil { killing = &c.window[i] }",
+    "old": "killing = &c.view.events[i]",
+    "new": "if killing == nil { killing = &c.view.events[i] }",
     "killed_by": "TestAvoidableKillingHitOrMajority"
   },
   {
@@ -841,5 +841,26 @@
     "new": "\t\tif slices.Contains([]string{v.events[i].Dst.ID}, id) && v.events[i].Kind == model.Resurrect {",
     "killed_by": "TestLostBossContradictedResurrection",
     "rule": "AVOID-d a contradicted resurrection is no lost-boss tank"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_avoidable.go",
+    "old": "\t\tif !damage(e) || e.Dst.ID != c.victim.ID || c.view.corpse[i] {\n\t\t\tcontinue\n\t\t}\n\t\tkilling = &c.view.events[i]\n",
+    "new": "\t\tif !damage(e) || e.Dst.ID != c.victim.ID {\n\t\t\tcontinue\n\t\t}\n\t\tkilling = &c.view.events[i]\n",
+    "killed_by": "TestCorpseMaskLeavesTheMajorityTotal",
+    "rule": "AVOID-g'' corpse hits leave the candidates (majority total and killing blow), buiden 1"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_avoidable.go",
+    "old": "\t\tif !damage(e) || e.Dst.ID != c.victim.ID || c.view.corpse[i] {\n\t\t\tcontinue\n\t\t}\n\t\tlast = i\n",
+    "new": "\t\tif !damage(e) || e.Dst.ID != c.victim.ID {\n\t\t\tcontinue\n\t\t}\n\t\tlast = i\n",
+    "killed_by": "TestCorpseMaskLeavesTheMajorityTotal",
+    "rule": "AVOID-g'' corpse hits leave the admitted majority total, buiden 1"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_avoidable.go",
+    "old": "\t\tif !damage(e) || e.Dst.ID != c.victim.ID || c.view.corpse[i] {\n\t\t\tcontinue\n\t\t}\n\t\tkilling = &c.view.events[i]\n",
+    "new": "\t\tif !damage(e) || e.Dst.ID != c.victim.ID {\n\t\t\tcontinue\n\t\t}\n\t\tkilling = &c.view.events[i]\n\t\tif c.view.corpse[i] {\n\t\t\tcontinue\n\t\t}\n",
+    "killed_by": "TestCorpseMaskHoldsForAFieldlessMechanic",
+    "rule": "AVOID-g'' a corpse killing blow owns no death for a mechanic with no admission fields (only candidates guard it), buiden 2"
   }
 ]
