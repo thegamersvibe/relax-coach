@@ -148,6 +148,7 @@ type r7Snap struct {
 	gen           uint64
 	revision      uint64
 	retryAt       time.Time // the worker's retry backoff deadline
+	retrySeq      uint64    // which deadline it is (a re-set equal deadline is a new one)
 	blockSeq      uint64    // the held transfer's id (test transport)
 	busy          bool      // a worker pass is running
 	// Set by the reference, not read from production:
@@ -159,6 +160,7 @@ type r7Snap struct {
 // generation and enablement epoch it was first seen in (design page, row 7).
 type r8Retry struct {
 	at         time.Time
+	seq        uint64
 	gen, epoch uint64
 }
 
@@ -167,8 +169,8 @@ func (r *r8Retry) current(s r7Snap) bool {
 		*r = r8Retry{}
 		return false
 	}
-	if !s.retryAt.Equal(r.at) {
-		*r = r8Retry{at: s.retryAt, gen: s.gen, epoch: s.epoch}
+	if !s.retryAt.Equal(r.at) || s.retrySeq != r.seq {
+		*r = r8Retry{at: s.retryAt, seq: s.retrySeq, gen: s.gen, epoch: s.epoch}
 	}
 	return r.gen == s.gen && r.epoch == s.epoch
 }
@@ -181,7 +183,7 @@ func r7Take(m *Manager, x *r7Transport) r7Snap {
 		jobs: append([]queued(nil), m.state.Jobs...), site: m.site, serverScoring: m.serverScoring,
 		enabled: m.enabledLocked(), linked: m.transport.Linked(), linkNotice: x.linkNotice,
 		quotaUntil: m.state.QuotaUntil, now: m.now(), activeID: m.activeID, progress: m.progress,
-		notice: m.notice, gen: x.gen.Load(), revision: m.status.Revision, retryAt: m.retryAt,
+		notice: m.notice, gen: x.gen.Load(), revision: m.status.Revision, retryAt: m.retryAt, retrySeq: m.retrySeq,
 		blockSeq: x.blockSeq.Load(), busy: m.status.Busy,
 	}
 }
@@ -190,7 +192,7 @@ func (s r7Snap) same(o r7Snap) bool {
 	return s.revision == o.revision && s.site == o.site && s.enabled == o.enabled && s.linked == o.linked &&
 		s.linkNotice == o.linkNotice && s.quotaUntil.Equal(o.quotaUntil) && s.now.Equal(o.now) &&
 		s.activeID == o.activeID && s.progress == o.progress && s.gen == o.gen && len(s.jobs) == len(o.jobs) &&
-		s.retryAt.Equal(o.retryAt)
+		s.retryAt.Equal(o.retryAt) && s.retrySeq == o.retrySeq
 }
 
 // r8UploadOnly: the job carries a find-pass input (spec: an upload-only job).
@@ -353,11 +355,9 @@ func TestStatusR7Property(t *testing.T) {
 	// relink land while a transfer is held in its send (relink-mid-transfer;
 	// required in the 10,000-step run only: a 2,000-step race run reaches it
 	// about once, and TestStatusR7bProgressEndsAtLinkChange pins it anyway).
-	for _, row := range []string{"quota", "relink", "off", "unlinked", "progress", "notice", "queue", "queue-retry", // retry-now: rare in random runs; pinned by TestStatusR8R1dDeadlinePassedRetryingNow
+	for _, row := range []string{"quota", "relink", "off", "unlinked", "progress", "notice", "queue", "queue-retry", "retry-now",
 		"notice-dropped", "relink-mid-transfer", "late-checkpoint-after-relink", "stop-job", "replace-job"} {
-		// queue-retry: about 8 per 10,000 random steps (the stamp must be current), so the
-		// race build's 2,000 steps miss it; TestStatusR8BackoffRowSaysWhen pins it there.
-		if (row == "relink-mid-transfer" || row == "late-checkpoint-after-relink" || row == "queue-retry") && r7Race {
+		if (row == "relink-mid-transfer" || row == "late-checkpoint-after-relink") && r7Race {
 			continue
 		}
 		if r7Rows[row] == 0 && os.Getenv("R7_SEED") == "" {
@@ -415,6 +415,10 @@ func r7Run(t *testing.T, seed int64, steps int, replay []string) {
 	epoch, prevEnabled := uint64(0), true
 	var allowJob, allowMe, prevJob, prevMe uint64
 	var history []string
+	// plan: events the backoff-path macro queued; the generator takes them
+	// before random picks. Each is an ordinary recorded event, so a replay
+	// uses the recorded tokens, never the plan.
+	var plan []string
 	logs := 0
 	newLog := func(quiet bool) string {
 		logs++
@@ -501,6 +505,16 @@ func r7Run(t *testing.T, seed int64, steps int, replay []string) {
 		{"disable", func() { _ = m.SetEnabled(false) }},
 		{"enable", func() { _ = m.SetEnabled(true) }},
 		{"time-minute", func() { setClock(clock.Add(time.Minute)) }},
+		// Macro, the backoff path: /me fails, then a ready job's pass fails, the
+		// worker backs off, Officer's answered /me ends the failed-/me notice
+		// (row 7), time moves inside the window, the deadline passes, then the
+		// backoff timer fires.
+		{"backoff-path", func() {
+			if replay == nil {
+				plan = append(plan, "time-hours", "enable", "relink", "raw-ok", "me-fail", "enqueue-scored-quiet",
+					"me-on", "officer", "time-minute", "time-minute", "deadline-pass", "backoff-tick")
+			}
+		}},
 		// The retry deadline passes before the worker runs (no kick).
 		{"deadline-pass", func() {
 			m.mu.Lock()
@@ -587,7 +601,7 @@ func r7Run(t *testing.T, seed int64, steps int, replay []string) {
 			name string
 			do   func()
 		}
-		settle := false
+		settle, fromPlan := false, false
 		if replay != nil {
 			tok := replay[step]
 			settle = strings.HasSuffix(tok, "~")
@@ -607,13 +621,27 @@ func r7Run(t *testing.T, seed int64, steps int, replay []string) {
 			if e.do == nil {
 				t.Fatalf("replay: unknown event %q", name)
 			}
+		} else if len(plan) > 0 {
+			fromPlan = true
+			for _, c := range events {
+				if c.name == plan[0] {
+					e = c
+				}
+			}
+			plan = plan[1:]
+		} else if rng.Intn(25) == 0 {
+			for _, c := range events {
+				if c.name == "backoff-path" {
+					e = c
+				}
+			}
 		} else {
 			e = events[rng.Intn(len(events))]
 		}
 		token = nil
 		e.do()
 		if replay == nil {
-			settle = rng.Intn(3) != 0
+			settle = fromPlan || rng.Intn(3) != 0
 		}
 		rec := e.name
 		if len(token) > 0 {

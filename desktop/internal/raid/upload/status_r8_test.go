@@ -7,6 +7,7 @@ import (
 	"go/parser"
 	"go/token"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -276,4 +277,72 @@ func TestStatusR8C6ReenableEndsRefusal(t *testing.T) {
 	if s := m.Status(); s.Message == refused && x.sends.Load() < 2 {
 		t.Fatalf("refusal shown with no new send: %+v", s)
 	}
+}
+
+// C6 past C2: the queue line comes from the first active job. A busy job B
+// queued first keeps that line; job A behind it is refused and stopped. On
+// re-enable A resumes behind B, so the queue line (the notice's basis) is
+// unchanged and only C6 can end the old refusal. Read before the worker runs.
+func TestStatusR8C6ReenableEndsRefusalSameQueueLine(t *testing.T) {
+	reason := &Refusal{Status: 400, Code: "bad_request"}
+	x := &r8GenTransport{siteTransport: newSiteTransport(true), refuse: reason}
+	dir := t.TempDir()
+	m, err := newManager(dir, x, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(m.Close)
+	m.retryBase = time.Hour
+	queue := func(name string, quiet bool) {
+		path := filepath.Join(dir, name, "WoWCombatLog.txt")
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("synthetic r8 c6 "+name+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		in, _ := foundInput(t, b)
+		at := time.Now()
+		if quiet {
+			at = at.Add(-2 * QuietPeriod)
+		}
+		_ = os.Chtimes(in.Path, at, at)
+		r5Queue(t, m, in)
+	}
+	m.Start()
+	queue("b-busy", false)
+	waitStatus(t, m, func(s Status) bool { return !s.Busy && s.Message == errSourceBusy.Error() })
+	queue("a-quiet", true)
+	refused := reason.Error() + " This upload has stopped; local files are kept."
+	waitStatus(t, m, func(s Status) bool { return !s.Busy && s.Message == refused })
+	if err := m.SetEnabled(false); err != nil {
+		t.Fatal(err)
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	old := m.notice
+	if err := m.setEnabledLocked(true); err != nil {
+		t.Fatal(err)
+	}
+	if line := m.queueNoticeLocked(); line != old.basis {
+		t.Fatalf("setup: the queue line changed at re-enable (%q -> %q); C2 would clear it", old.basis, line)
+	}
+	if m.notice.seq == old.seq && m.notice.text != "" {
+		t.Fatalf("after re-enable with an unchanged queue line: the old refusal (notice %d) is still the notice", old.seq)
+	}
+	if line := m.lineLocked(statusView{linked: m.transport.Linked()}); line == refused {
+		t.Fatalf("after re-enable: the old refusal still shows: %q", line)
+	}
+}
+
+// r8b: the generator's backoff macro found the reference keyed the retry
+// deadline on its value. A raw failure at gen 0 sets a deadline; after a
+// relink a failed /me pass sets a NEW deadline with the same value (clock not
+// moved). Production shows row 7 (right); the reference now keys on retrySeq.
+func TestStatusR8bRetryDeadlineIdentityReduced(t *testing.T) {
+	r7Run(t, 0, 0, strings.Fields("raw-fail~ enqueue-scored-quiet~ enable~ relink~ me-fail~ enqueue-scored-quiet~ me-on~ officer~"))
 }

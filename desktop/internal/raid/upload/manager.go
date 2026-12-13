@@ -102,6 +102,7 @@ type Manager struct {
 	lastRetryMe     time.Time     // when Retry last asked for a fresh /me
 	heldUntil       time.Time     // a held upload-only job's /me backoff: ordinary wakes wait for it
 	retryAt         time.Time     // the worker's retry deadline (row "backoff"), stamped below
+	retrySeq        uint64        // counts deadlines set: an equal later deadline is a new one
 	retryGen        uint64        // the link generation the deadline was set under
 	retryEpoch      uint64        // the enablement epoch the deadline was set under
 	epoch           uint64        // enablement epoch: each disable->enable starts a new one
@@ -588,6 +589,7 @@ func (m *Manager) loop() {
 	backoff := func() {
 		timer.Reset(delay)
 		m.retryAt, m.retryGen, m.retryEpoch = m.now().Add(delay), m.transportGen(), m.epoch
+		m.retrySeq++
 		delay *= 2
 		if delay > 30*time.Minute {
 			delay = 30 * time.Minute
