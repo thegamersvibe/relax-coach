@@ -200,9 +200,7 @@ const (
 //	queue     always                                            queueLineLocked: queueNoticeLocked,
 //	          or, for a ready job while the worker's retry      retryLine (with when)
 //	          backoff runs, the retry line with its deadline
-//
-// Status runs the notice's clear conditions on every read, whichever row
-// wins, so a notice made stale under a higher row never comes back.
+
 var statusRows = []struct {
 	name string
 	line func(*Manager) (string, bool)
@@ -227,7 +225,6 @@ var statusRows = []struct {
 
 // lineLocked derives the status line from live state and the event notice.
 func (m *Manager) lineLocked() string {
-	m.noticeLocked() // its clear conditions apply whichever row wins
 	for _, row := range statusRows {
 		if line, ok := row.line(m); ok {
 			return line

@@ -13,11 +13,12 @@ import (
 )
 
 // buiden's PR #192 seed (R7_SEED=1797185994150866421, step 230), reduced by
-// delta debugging to 7 events. A refused job's notice was recorded while a
-// busy job set the queue's line; uploads went off, the busy job's wait ended
-// under the off row (the queue's line changed: the notice is stale), then
-// uploads came back on. 2a7565a showed the old refusal again: its staleness
-// check ran only when the notice row was reached.
+// delta debugging to 7 events. A raw job is refused (notice id n) while a
+// busy job sets the queue's line; uploads go off, the busy job's wait ends,
+// uploads come back on, and the next pass sends the now-quiet job to the same
+// refusing site: a NEW refusal (notice id > n) with the same text. Production
+// was right; the reference equated equal-valued notices (no event id) and
+// wanted the queue's line. statusNotice now carries an event id (seq).
 func TestStatusR8BuidenSeedReduced(t *testing.T) {
 	r7Run(t, 0, 0, strings.Fields("enqueue-scored-busy~ raw-release#0~ raw-block raw-refused~ disable~ time-minute~ enable~"))
 }

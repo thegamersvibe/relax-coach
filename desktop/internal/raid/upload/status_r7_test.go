@@ -86,6 +86,7 @@ type r7Transport struct {
 	release    chan struct{}
 	report     atomic.Pointer[func(FinishProgress)] // the held send's progress callback
 	reportGen  atomic.Uint64                        // the link generation it reported under
+	blockSeq   atomic.Uint64                        // held sends so far: the held transfer's id
 	jobPasses  atomic.Uint64                        // /me asks made by a worker pass that took a job
 	meOK       atomic.Uint64                        // answered /me asks (the worker's or Officer's)
 }
@@ -112,6 +113,7 @@ func (x *r7Transport) UploadRaw(ctx context.Context, in RawInput) error {
 			report(FinishProgress{VerifiedParts: 1, TotalParts: 2})
 			x.report.Store(&report)
 			x.reportGen.Store(x.gen.Load())
+			x.blockSeq.Add(1)
 		}
 		x.blocked.Store(true)
 		select {
@@ -146,6 +148,8 @@ type r7Snap struct {
 	gen           uint64
 	revision      uint64
 	retryAt       time.Time // the worker's retry backoff deadline
+	blockSeq      uint64    // the held transfer's id (test transport)
+	busy          bool      // a worker pass is running
 }
 
 func r7Take(m *Manager, x *r7Transport) r7Snap {
@@ -157,6 +161,7 @@ func r7Take(m *Manager, x *r7Transport) r7Snap {
 		enabled: m.enabledLocked(), linked: m.transport.Linked(), linkNotice: x.linkNotice,
 		quotaUntil: m.state.QuotaUntil, now: m.now(), activeID: m.activeID, progress: m.progress,
 		notice: m.notice, gen: x.gen.Load(), revision: m.status.Revision, retryAt: m.retryAt,
+		blockSeq: x.blockSeq.Load(), busy: m.status.Busy,
 	}
 }
 
@@ -266,15 +271,18 @@ type r7Progress struct {
 }
 
 func (p *r7Progress) current(s r7Snap) bool {
-	key := s.activeID + "\x00" + s.progress
-	if s.activeID == "" || s.progress == "" {
+	// r8: a transfer (the running job and its held send) keeps the link
+	// generation it was first seen under, even while its progress is
+	// cleared: a checkpoint it reports after a link change is the old link's.
+	if s.activeID == "" {
 		*p = r7Progress{}
 		return false
 	}
+	key := s.activeID + "\x00" + strconv.FormatUint(s.blockSeq, 10)
 	if key != p.key {
 		*p = r7Progress{key: key, gen: s.gen}
 	}
-	return p.gen == s.gen
+	return s.progress != "" && p.gen == s.gen
 }
 
 func (sh *r7Shadow) active(s r7Snap) bool {
@@ -604,7 +612,11 @@ func r7Run(t *testing.T, seed int64, steps int, replay []string) {
 						seed, step, seed, lastNotice.text, got.Message, strings.Join(history, " "))
 				}
 			}
-			lastNotice, allowJob, allowMe = snap.notice, prevJob, prevMe
+			lastNotice, allowJob, allowMe = snap.notice, x.jobPasses.Load(), x.meOK.Load()
+			if snap.busy {
+				// A pass already under way may be the one that ends it.
+				allowJob, allowMe = prevJob, prevMe
+			}
 		}
 		prevJob, prevMe = x.jobPasses.Load(), x.meOK.Load()
 		wasDead := shadow.dead
@@ -618,6 +630,9 @@ func r7Run(t *testing.T, seed int64, steps int, replay []string) {
 			// Cleared by Status (a stale notice is dropped for good): a
 			// notice seen later is a new event, even with the same text.
 			shadow = r7Shadow{cur: after.notice}
+		}
+		if os.Getenv("R8_TRACE") != "" {
+			t.Logf("step %d %s row=%s line=%q want=%q notice=%+v jobs=%d", step, history[len(history)-1], row, got.Message, want, snap.notice, len(snap.jobs))
 		}
 		if got.Message != want && !r8Ignored(r8Class(snap, got.Message, want, row, history)) {
 			t.Fatalf("seed %d step %d (rerun: R7_SEED=%d) [class %s]: line %q, want %q\nnotice %+v\nevents %s",
