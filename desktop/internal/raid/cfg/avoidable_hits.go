@@ -28,7 +28,7 @@ func AvoidableHits(events []model.Event, m Mechanic, snapshot []model.Combatant)
 	previous := map[string]int64{} // player -> last hit of the spell in this stay
 	held := map[string]bool{}
 	removed := map[string]int64{}
-	corpse := corpseHits(events)
+	corpse := CorpseHits(events)
 	if exempt {
 		for _, c := range snapshot {
 			if snapshotHolds(c, m.ExemptAura) {
@@ -84,10 +84,13 @@ func AvoidableHits(events []model.Event, m Mechanic, snapshot []model.Combatant)
 	return out
 }
 
-// corpseHits: the lines on a player's corpse (Corpses) that a RESURRECT line
-// names him on before the corpse ends. A death with no later resurrection
-// line marks nothing: the log may omit a self-resurrection.
-func corpseHits(events []model.Event) map[int]bool {
+// CorpseHits is the corpse mask of avoidable damage: the lines on a player's
+// corpse (Corpses, which ends at the effective revival of Revivals) that a
+// RESURRECT line names him on before the corpse ends. A death with no later
+// resurrection line marks nothing: the log may omit a self-resurrection (the
+// carrier, reading Corpses, treats him as dead there). AvoidableHits and the
+// death rule's avoidable attribution both read it.
+func CorpseHits(events []model.Event) map[int]bool {
 	out := map[int]bool{}
 	for i, rez := range Corpses(events) {
 		if rez {

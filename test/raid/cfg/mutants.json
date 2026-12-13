@@ -2090,7 +2090,7 @@
   {
     "file": "desktop/internal/raid/cfg/carrier.go",
     "old": "\tcorpses := Corpses(events) // shared with avoidable hits\n",
-    "new": "\tcorpses := corpseHits(events) // shared with avoidable hits\n",
+    "new": "\tcorpses := CorpseHits(events) // shared with avoidable hits\n",
     "killed_by": "TestCarrierHits",
     "rule": "AVOID-g' a pulse on any corpse is nobody's charge, a resurrection line or not"
   },
@@ -2159,7 +2159,7 @@
   },
   {
     "file": "desktop/internal/raid/cfg/avoidable_hits.go",
-    "old": "\tcorpse := corpseHits(events)\n",
+    "old": "\tcorpse := CorpseHits(events)\n",
     "new": "\tcorpse := map[int]bool{}\n",
     "killed_by": "TestAvoidableHitsFollowups",
     "rule": "AVOID-g a corpse hit is not admitted and no warning"
@@ -2296,5 +2296,12 @@
     "new": "\t\tif rez || !rez {\n\t\t\tout[i] = true",
     "killed_by": "TestCorpseWindowEdges",
     "rule": "AVOID-g a death with no later resurrection line keeps the hit (self-resurrection may be omitted)"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/clock.go",
+    "old": "\t\tcase !zero:\n\t\t\tout[i] = append(out[i], id)\n",
+    "new": "\t\tcase true || !zero:\n\t\t\tout[i] = append(out[i], id)\n",
+    "killed_by": "TestCorpseEndsAtTheRevivalNotTheResurrectLine",
+    "rule": "AVOID-g'' the corpse ends at the effective revival, not the raw RESURRECT line, buiden 3"
   }
 ]

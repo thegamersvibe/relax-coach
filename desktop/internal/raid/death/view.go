@@ -19,6 +19,7 @@ type fightView struct {
 	// irrelevant events must not hide a clock step).
 	clock  bool
 	revive map[int][]string // cfg.Revivals: who comes alive at each log line
+	corpse map[int]bool     // cfg.CorpseHits: lines on a corpse, left out of avoidable attribution
 }
 
 func newView(f model.Fight) *fightView {
@@ -26,6 +27,7 @@ func newView(f model.Fight) *fightView {
 	// Fight.Events is log order. Positions must never be timestamp-sorted.
 	v.clock = cfg.Monotonic(v.events)
 	v.revive = cfg.Revivals(v.events)
+	v.corpse = cfg.CorpseHits(v.events)
 	for _, p := range f.Players {
 		if !strings.HasPrefix(p.ID, "Player-") {
 			continue
