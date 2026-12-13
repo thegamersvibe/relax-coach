@@ -63,20 +63,58 @@ const (
 	MeRefreshInterval = 30 * time.Second
 )
 
-// askMeLocked numbers a /me request; applyMeLocked reports whether its answer
-// is the newest so far (and records it), so answers apply in request order.
-func (m *Manager) askMeLocked() uint64 {
+// askMeLocked numbers a /me request and names the device link it asks for
+// (an answer is applied only while that link is current); applyMeLocked
+// reports whether its answer is the newest so far (and records it, with the
+// answer or its failure), so answers apply in request order.
+func (m *Manager) askMeLocked() (uint64, uint64) {
 	m.meAsked++
 	m.lastMe = m.now()
-	return m.meAsked
+	return m.meAsked, m.linkLocked()
 }
 
-func (m *Manager) applyMeLocked(seq uint64) bool {
+func (m *Manager) applyMeLocked(seq uint64, identity Identity, err error) bool {
 	if seq < m.meApplied {
 		return false
 	}
 	m.meApplied = seq
+	m.meIdentity, m.meErr = identity, err
 	return true
+}
+
+// errLinkChanged: a /me answer or an upload-only send belongs to a device
+// link that is no longer the current one.
+var errLinkChanged = errors.New("The site link changed. Try again with the new link.")
+
+// linkLocked is the transport's device link generation (a Client's, which
+// saveToken bumps; 0 for a transport without one). When the link changed
+// since the applied /me, that answer (the role, the site's switch, the
+// fallback) is the old link's: it is forgotten, so it decides no upload-only
+// send, and the next pass asks /me again. A running upload-only transfer is
+// the old link's too: it is stopped, as a site rollback stops it.
+func (m *Manager) linkLocked() uint64 {
+	gen := m.transportGen()
+	if gen != m.meGen {
+		m.meGen = gen
+		m.meIdentity, m.meErr = Identity{}, errLinkChanged
+		m.site = siteUnknown
+		m.status.Role, m.status.IsOfficer = "", false
+		m.heldUntil = time.Time{}
+		m.status.Revision++
+		if m.serverScoring {
+			m.stopUploadOnlyLocked()
+		}
+	}
+	return gen
+}
+
+// transportGen is the transport's device link generation now, with no other
+// effect: the worker reads it as each request goes out.
+func (m *Manager) transportGen() uint64 {
+	if l, ok := m.transport.(interface{ linkGeneration() uint64 }); ok {
+		return l.linkGeneration()
+	}
+	return 0
 }
 
 // refreshLocked lets the next worker pass ask /me even with nothing queued:
@@ -117,6 +155,14 @@ type serverScoringKey struct{}
 // was an officer's or an admin's.
 type uploadOnlyOfficerKey struct{}
 
+// linkGenKey carries the device link whose /me allowed an upload-only send:
+// the client refuses it after a relink.
+type linkGenKey struct{}
+
+// rawLinkKey is the device link an upload-only transfer started with: the
+// client refuses its storage PUT once the link changed.
+type rawLinkKey struct{}
+
 // uploadOnly is a job that names its nights by the find pass (Found).
 func uploadOnly(job queued) bool {
 	return job.Input.Found != nil || job.RawInput != nil && job.RawInput.Found != nil
@@ -127,6 +173,7 @@ func uploadOnly(job queued) bool {
 func (m *Manager) ServerScoring() bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.linkLocked()
 	return m.offerLocked()
 }
 
@@ -174,7 +221,7 @@ func (m *Manager) noteLocked() string {
 
 // learnSiteLocked records a /me answer: on for true, off for an explicit
 // false, unknown for a failure or any other value. It wakes the worker when
-// held upload-only jobs may now go out or be removed.
+// queued upload-only jobs may now go out (on) or be removed (off).
 func (m *Manager) learnSiteLocked(identity Identity, err error) {
 	next := siteUnknown
 	if err == nil && identity.ServerScoring {
@@ -185,6 +232,9 @@ func (m *Manager) learnSiteLocked(identity Identity, err error) {
 	if next == m.site {
 		return
 	}
+	// Read before the switch changes: once it is on, no job counts as held,
+	// and a job held while unknown would wait for an unrelated wake.
+	queued := m.uploadOnlyQueuedLocked()
 	m.site = next
 	m.status.Revision++
 	// Not on while an upload-only transfer runs: stop it, so it does not
@@ -193,7 +243,7 @@ func (m *Manager) learnSiteLocked(identity Identity, err error) {
 	if next != siteOn && m.serverScoring {
 		m.stopUploadOnlyLocked()
 	}
-	if next != siteUnknown && m.heldUploadOnlyLocked() && !m.closed {
+	if next != siteUnknown && queued && !m.closed {
 		m.wakeLocked()
 	}
 }
@@ -201,7 +251,13 @@ func (m *Manager) learnSiteLocked(identity Identity, err error) {
 // heldUploadOnlyLocked: a build with the switch on has an upload-only job
 // waiting for the site's answer (unknown) or for its removal (off).
 func (m *Manager) heldUploadOnlyLocked() bool {
-	if !m.serverScoring || m.site == siteOn {
+	return m.site != siteOn && m.uploadOnlyQueuedLocked()
+}
+
+// uploadOnlyQueuedLocked: a build with the switch on has an upload-only job
+// queued, whatever the site's switch says.
+func (m *Manager) uploadOnlyQueuedLocked() bool {
+	if !m.serverScoring {
 		return false
 	}
 	for _, job := range m.state.Jobs {
@@ -342,13 +398,17 @@ func (m *Manager) Officer(ctx context.Context) (bool, error) {
 		return false, errors.New("Link this app before uploading.")
 	}
 	m.mu.Lock()
-	seq := m.askMeLocked()
+	seq, gen := m.askMeLocked()
 	m.mu.Unlock()
 	identity, err := m.transport.Me(ctx)
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	// The link changed while this /me was out: the answer is the old link's.
+	if gen != m.linkLocked() {
+		return false, errLinkChanged
+	}
 	// A newer /me already answered: it stands, and this call reports it.
-	if !m.applyMeLocked(seq) {
+	if !m.applyMeLocked(seq, identity, err) {
 		if err != nil {
 			return false, err
 		}

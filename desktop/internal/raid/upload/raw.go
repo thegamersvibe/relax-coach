@@ -174,6 +174,12 @@ func (c *Client) transfer(ctx context.Context, p *Prepared, remote rawRemote) er
 				if e != nil {
 					return errors.New("Staged upload part is unavailable.")
 				}
+				// The signed URL carries no device token: an upload-only
+				// transfer checks its link again right before the PUT.
+				if gen, ok := ctx.Value(rawLinkKey{}).(uint64); ok && gen != c.linkGeneration() {
+					_ = f.Close()
+					return errLinkChanged
+				}
 				err = c.put(ctx, part.URL, f, m.Parts[i].Bytes)
 				_ = f.Close()
 				// Ambiguous PUT stays pending. On the next start, the site distinguishes
