@@ -2686,5 +2686,26 @@
     "new": "\tout.Coreless = false\n",
     "killed_by": "TestNightTableUsesScoredFights",
     "rule": "the set reads the coreless rule from the role totals"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "\t\tsums[i].include(f, fs, coverage, n.farm[f.ID], n.runKind, c)",
+    "new": "\t\tsums[i].include(f, fs, coverage, n.farm[f.ID], model.RunRaid, c)",
+    "killed_by": "TestE3NonRaidSplitRoleNightKeepsTheFlatWipeWeight",
+    "rule": "E3 raid-only: the all-roles totals read the night's run kind"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\treturn runKind == model.RunRaid && c.Scoring",
+    "new": "\treturn runKind != model.RunDungeon && c.Scoring",
+    "killed_by": "TestE3NonRaidKindsKeepTheFlatWipeWeight",
+    "rule": "E3 raid-only: an unknown run kind keeps the flat wipe weight"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "runKind == model.RunRaid && f.Boss && d.Present",
+    "new": "runKind != model.RunDungeon && f.Boss && d.Present",
+    "killed_by": "TestE3NonRaidKindsKeepShortPullCoverage",
+    "rule": "E3 raid-only: an unknown run kind keeps short-pull coverage"
   }
 ]
