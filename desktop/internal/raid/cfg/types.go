@@ -30,8 +30,8 @@ type Config struct {
 	rules       RulesSource      // which officer rules are laid over the files (LoadHostedFS)
 	unseenFlask bool             // officers' rules: the built-in files list a flask no log can show (LoadHostedFS)
 	avoidable   *HostedAvoidable // private officer policy; never changes mechanic evidence
-	// avoidableDropped: officer avoidable entries the hosted document carried
-	// that are not applied, and why (HostedAvoidableDropped).
+	// avoidableDropped: why officer avoidable entries the hosted document
+	// carried are not applied, one refusal each (HostedAvoidableDropped).
 	avoidableDropped []HostedRefusal
 }
 

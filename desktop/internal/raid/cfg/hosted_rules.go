@@ -89,7 +89,9 @@ type HostedRules struct {
 	// AvoidableDropped lists what was left out of the avoidable section, as
 	// the site's save would refuse it (reason, path). One bad entry drops
 	// only that entry; a section whose own shape is wrong is dropped whole.
-	// Never a reason to refuse the document.
+	// Never a reason to refuse the document, except an unpaired surrogate or
+	// a value deeper than maxDepth, which refuse it wherever they are. One
+	// entry with two problems has two records.
 	AvoidableDropped []HostedRefusal
 
 	schema    int64

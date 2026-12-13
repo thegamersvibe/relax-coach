@@ -461,8 +461,9 @@ dir's own, as before). `notes`, only when something fell back, holds fixed
 codes: `score_config_unavailable`, `no_site_rules`, `no_site_baseline`,
 `rules_refused:<revision>`, `baseline_refused:<version>`,
 `cache_write_failed:rules`, `cache_write_failed:baseline`, and
-`avoidable_dropped:<n>` (hosted rules applied, `n` officer avoidable entries
-not applied; see `docs/raid/OFFICER-AVOIDABLE.md`). The night file says
+`avoidable_dropped:<n>` (hosted rules applied, some officer avoidable entries
+not applied; `n` counts refusals, reason and path, not entries, at most 51
+with the `too_many_refusals` marker; see `docs/raid/OFFICER-AVOIDABLE.md`). The night file says
 the same: its `configVersion` ends in `+rules.<revision>` under hosted rules,
 and parts compared with the hosted baseline say
 `external:forever-logs:<date>` (or `external:warcraft-logs:<date>` for a boss

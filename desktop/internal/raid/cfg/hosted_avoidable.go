@@ -58,7 +58,15 @@ func hostedBad(n *hostedNode) []HostedRefusal {
 // refuse, with the same reason and path: a problem in one ability or progress
 // boss drops only that entry; a problem in the section's own shape drops the
 // section (nil: the built-in policy). The officers' other rules never depend
-// on it, so it is never a reason to refuse the document.
+// on it, so it is never a reason to refuse the document, with two exceptions
+// the parser applies everywhere: an unpaired surrogate escape or a value
+// nested deeper than maxDepth, even inside one entry, refuses the whole
+// document.
+//
+// An entry with a well-formed boss and ability claims that pair even when its
+// weight is out of range, so a later entry for the same pair is dropped as a
+// duplicate: the site's save checks in the same order and lists both, and a
+// repeated pair is never applied (fail-closed).
 func readHostedAvoidable(n *hostedNode) (*HostedAvoidable, []HostedRefusal) {
 	const at = "$.avoidable"
 	dropped := slices.Clone(n.bad)

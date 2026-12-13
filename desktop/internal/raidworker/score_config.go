@@ -180,7 +180,8 @@ func applyScoreConfig(root fs.FS, rules, baseline *configDoc) (*cfg.Config, Scor
 		if e == nil && c.RulesSource().Hosted && c.RulesSource().Revision == rules.Revision {
 			note.Rules = "hosted:" + strconv.FormatInt(rules.Revision, 10)
 			// Officer avoidable entries this bundle cannot apply are dropped,
-			// never the document; the count is recorded.
+			// never the document; the number of refusals (reason and path,
+			// not entries; capped as the record is) is recorded.
 			if n := len(c.HostedAvoidableDropped()); n > 0 {
 				note.Notes = append(note.Notes, "avoidable_dropped:"+strconv.Itoa(n))
 			}
