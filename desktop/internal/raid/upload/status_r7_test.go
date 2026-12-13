@@ -211,6 +211,23 @@ func r7Take(m *Manager, x *r7Transport) r7Snap {
 	return r7TakeLocked(m, x)
 }
 
+// r8SiteLearnMovedBasis: the site answer changed between the two looks, and the
+// queue line under the new answer, with the job list of either look, is off
+// the notice's basis (C2 at the learn).
+func r8SiteLearnMovedBasis(prev, now r7Snap, basis string) bool {
+	if prev.site == now.site {
+		return false
+	}
+	for _, jobs := range [][]queued{prev.jobs, now.jobs} {
+		s := now
+		s.jobs = jobs
+		if r7QueueLine(s) != basis {
+			return true
+		}
+	}
+	return false
+}
+
 // r7TakeLocked is r7Take for a caller already holding the manager's lock.
 func r7TakeLocked(m *Manager, x *r7Transport) r7Snap {
 	return r7Snap{
@@ -449,6 +466,12 @@ func r7Run(t *testing.T, seed int64, steps int, replay []string) {
 	var retry r8Retry
 	epoch, prevEnabled := uint64(0), true
 	var allowJob, allowMe, prevJob, prevMe uint64
+	// prevSnap: the last look. A site answer that differs from it was learned
+	// in between, and the learn checks C2 with the new answer against the
+	// queue as it was then (some list between the two looks): the queue line
+	// may have left the notice's basis there even when the next look shows
+	// the old line again (a removal the answer starts comes later).
+	var prevSnap r7Snap
 	var history []string
 	// plan: events the backoff-path macro queued; the generator takes them
 	// before random picks. Each is an ordinary recorded event, so a replay
@@ -767,6 +790,7 @@ func r7Run(t *testing.T, seed int64, steps int, replay []string) {
 		if snap.notice != lastNotice {
 			if lastNotice.text != "" && !shadow.dead && snap.notice.text == "" {
 				explained := snap.gen != lastNotice.gen || r7QueueLine(snap) != lastNotice.basis || basisMoved || snap.epoch != shadow.epoch ||
+					r8SiteLearnMovedBasis(prevSnap, snap, lastNotice.basis) ||
 					x.jobPasses.Load() > allowJob || lastNotice.meFailed && x.meOK.Load() > allowMe
 				if !explained && !r8Ignored("R2") {
 					t.Fatalf("seed %d step %d (rerun: R7_SEED=%d) [class R2]: notice %q cleared with no clear condition; line %q\nevents %s",
@@ -781,6 +805,7 @@ func r7Run(t *testing.T, seed int64, steps int, replay []string) {
 		}
 		prevJob, prevMe = x.jobPasses.Load(), x.meOK.Load()
 		basisMoved = false
+		prevSnap = snap
 		wasDead := shadow.dead
 		current := prog.current(snap)
 		want, row := r7Derive(snap, shadow.active(snap), current)

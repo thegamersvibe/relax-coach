@@ -366,3 +366,12 @@ func TestStatusR8cDeadlineBelongsToItsPass(t *testing.T) {
 func TestStatusR8cBasisMovedAtStopSave(t *testing.T) {
 	r7Run(t, 0, 0, strings.Fields("enqueue-scored-busy~ enqueue-scored-busy~ raw-block~ time-minute~ unlink-notice~ release-held~ stop-job#0~ stop-job#0!~"))
 }
+
+// r8e: plain full run seed 1797204018920817900 step 188 (class R2; also red at
+// 9918175), reduced. Officer's /me says the site is off while an upload-only job
+// is queued: learning it, the queue line becomes the off line and C2 ends the
+// notice. The worker then removes the job and the next look shows the old line
+// again. The reference now counts C2 at a site learn between two looks.
+func TestStatusR8cSiteLearnMovedBasis(t *testing.T) {
+	r7Run(t, 0, 0, strings.Fields("raw-block~ enqueue-scored-busy~ enqueue-upload-only#1~ replace-job#0~ stop-job#0~ enqueue-scored-busy~ me-off~ officer~"))
+}
