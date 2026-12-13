@@ -2709,9 +2709,9 @@
     "rule": "E3 raid-only: an unknown run kind keeps short-pull coverage"
   },
   {
-    "file": "desktop/internal/raid/score/night_parts.go",
-    "old": "role.include(byID[fs.FightID], fs, integer(0), farm[fs.FightID], runKind, c)",
-    "new": "role.include(byID[fs.FightID], fs, integer(0), farm[fs.FightID], model.RunRaid, c)",
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "w, kept := out.Totals.include(f, fs, integer(0), farm[f.ID], runKind, c)",
+    "new": "w, kept := out.Totals.include(f, fs, integer(0), farm[f.ID], model.RunRaid, c)",
     "killed_by": "TestE3NightRolePartsDroppedBossesUseTheRunKind",
     "rule": "E3 raid-only: the officer table decides dropped bosses with the night's run kind"
   }
