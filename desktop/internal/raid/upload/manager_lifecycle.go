@@ -64,7 +64,7 @@ func (m *Manager) markStarted(job *queued) error {
 }
 
 // Raw retries are bounded across worker wakes and restarts, not just HTTP calls.
-// record re-records the pass's failure notice after this save.
+// record re-records the pass's failure notice when this save changed it.
 func (m *Manager) failedJobLocked(job queued, failure error, record func(string)) bool {
 	if errors.Is(failure, context.Canceled) {
 		return false
@@ -87,9 +87,9 @@ func (m *Manager) failedJobLocked(job queued, failure error, record func(string)
 		}
 		if stop {
 			record(failure.Error() + " This upload has stopped; local files are kept.")
-		} else {
-			record(failure.Error())
 		}
+		// Not stopped: the queue's line is unchanged (no wait was set), so
+		// the failure the pass recorded still stands.
 		return stop
 	}
 	return false
