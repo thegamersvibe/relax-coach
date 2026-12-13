@@ -550,6 +550,10 @@ func (m *Manager) loop() {
 		ctx = context.WithValue(ctx, serverScoringKey{}, siteOn)
 		err := meErr
 		var nightErr, rawErr error
+		// errGen, nightGen: the link generation when the request behind err
+		// (nightErr) went out. Only an error from the old link is dropped
+		// after a relink; the new link's refusal (a quota) is handled as usual.
+		errGen, nightGen := meGen, meGen
 		// Not on: the upload-only job is not sent. Only an explicit off
 		// removes it (below); unknown holds it, and the status says so.
 		heldUploadOnly := err == nil && job != nil && uploadOnly(*job) && !siteOn
@@ -579,16 +583,17 @@ func (m *Manager) loop() {
 				if nightAccepted(*job, night) {
 					continue
 				}
+				gen := m.transportGen()
 				_, e := m.transport.UploadNight(ctx, night)
 				if e == nil {
 					e = m.updateJob(job, func(j *queued) { acceptNight(j, night) })
 				}
 				if quotaExceeded(e) {
-					err = e
+					err, errGen = e, gen
 					break
 				}
 				if e != nil && !retryable(nightErr) {
-					nightErr = e
+					nightErr, nightGen = e, gen
 				}
 				// A server-scored night keeps the site's own pack: not a failed upload.
 				var refused *Refusal
@@ -622,6 +627,7 @@ func (m *Manager) loop() {
 				if err == nil {
 					sendCtx := context.WithValue(context.WithValue(ctx, ownerRestartKey{}, true), serverScoringKey{}, siteOn)
 					sendCtx = context.WithValue(sendCtx, linkGenKey{}, meGen)
+					errGen = m.transportGen()
 					err = m.transport.UploadRaw(context.WithValue(sendCtx, uploadOnlyOfficerKey{}, officer), *job.RawInput)
 					rawErr = err
 					if err == nil {
@@ -633,7 +639,7 @@ func (m *Manager) loop() {
 			// Next start skips the already-complete raw objects; a permanent night
 			// refusal (notably a member's 403) does not keep the queue alive forever.
 			if err == nil && retryable(nightErr) {
-				err = nightErr
+				err, errGen = nightErr, nightGen
 			}
 		}
 		if packErrNight != nil && identity.IsOfficer && (identity.Role == "officer" || identity.Role == "admin") {
@@ -641,12 +647,13 @@ func (m *Manager) loop() {
 		}
 		var packErr error
 		if meErr == nil && job != nil && !heldUploadOnly && !refusedUploadOnly && ctx.Err() == nil {
+			packGen := m.transportGen()
 			packErr = m.uploadPacks(ctx, job, identity)
 			if errors.Is(packErr, errPackSuperseded) {
 				packErr = nil
 			}
 			if err == nil {
-				err = packErr
+				err, errGen = packErr, packGen
 			}
 		}
 		cancel()
@@ -663,11 +670,20 @@ func (m *Manager) loop() {
 			m.mu.Unlock()
 			continue
 		}
-		relinked := m.linkLocked() != meGen
-		if relinked && err != nil {
-			// The link changed during this pass: nothing it learned or refused
-			// is the new link's. No failure counted, no backoff: the next pass
-			// asks /me with the new link.
+		currentGen := m.linkLocked()
+		relinked := currentGen != meGen
+		// A request may select its token after the operation started, or
+		// retry under a newer link. Prefer the actual HTTP refusal's origin.
+		var refusal *Refusal
+		if errors.As(err, &refusal) && refusal.linkBound {
+			errGen = refusal.linkGen
+		}
+		if relinked && err != nil && (errGen != currentGen || errors.Is(err, errLinkChanged)) {
+			// The link changed during this pass and err is the old link's
+			// (its /me, a request sent with its token, the relink's stop): not
+			// the new link's. No failure counted, no backoff: the next pass
+			// asks /me with the new link. A refusal to a request sent under
+			// the new link takes the usual path below (a quota waits).
 			m.wakeLocked()
 			m.mu.Unlock()
 			continue
