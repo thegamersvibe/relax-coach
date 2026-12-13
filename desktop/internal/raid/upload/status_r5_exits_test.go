@@ -194,6 +194,36 @@ func r5BreakSaves(t *testing.T, m *Manager) func() {
 	return func() { m.mu.Lock(); m.dir = original; m.mu.Unlock() }
 }
 
+// r5KeepsAcrossQuotaWake repairs saves, closes the quota gate and wakes the
+// worker. The gate's exit may keep a line only if the exit before it settled
+// that line against the same queue, so a skipped settle rewrites it. The
+// kick channel holds one: the second drain returns after the first wake ran.
+func r5KeepsAcrossQuotaWake(t *testing.T, m *Manager, restore func(), want string) {
+	t.Helper()
+	// Close the gate in memory before saves work again: a wake left in the
+	// kick buffer must not run a pass in between.
+	// A pass in flight (Busy, set in the wake's first lock hold) has passed
+	// the gate already: wait it out under the lock.
+	deadline := time.Now().Add(3 * time.Second)
+	m.mu.Lock()
+	for m.status.Busy {
+		m.mu.Unlock()
+		if time.Now().After(deadline) {
+			t.Fatal("pass did not finish")
+		}
+		time.Sleep(time.Millisecond)
+		m.mu.Lock()
+	}
+	m.state.QuotaUntil = time.Now().Add(time.Hour)
+	m.mu.Unlock()
+	restore()
+	workerDrained(t, m)
+	workerDrained(t, m)
+	if got := r5Line(m); got != want {
+		t.Fatalf("line after the quota gate's wake: %q, want %q", got, want)
+	}
+}
+
 func r5Queue(t *testing.T, m *Manager, in RawInput) {
 	t.Helper()
 	if err := m.Enqueue(in); err != nil {
@@ -281,14 +311,33 @@ func TestStatusR5ExitWalk(t *testing.T) {
 	t.Run("E05-disabled-during-pass", func(t *testing.T) {
 		m, x := r5ExitManager(t)
 		r5Settled(t, m, toggleLinked)
-		r5Progress(t, m)
+		// A stale line written during /me (before the pass's own mark), then
+		// a disable without SetEnabled's wake: the next wake would settle the
+		// line too, so this checks the line the disabled exit itself leaves.
+		// No kick may be left over: a later wake (E01) would settle the line
+		// and hide what the disabled exit left.
+		for deadline := time.Now().Add(3 * time.Second); len(m.kick) > 0; time.Sleep(time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatal("worker kept a kick")
+			}
+		}
+		time.Sleep(20 * time.Millisecond)
+		m.mu.Lock() // the wake that took the last kick has finished
+		m.mu.Unlock()
 		x.script(func() {
-			if err := m.SetEnabled(false); err != nil {
+			r5Progress(t, m)
+			m.mu.Lock()
+			s := m.state
+			off := false
+			s.Enabled = &off
+			err := m.saveLocked(s)
+			m.mu.Unlock()
+			if err != nil {
 				t.Error(err)
 			}
 		})
+		// Busy clears and the exit settles under one lock hold.
 		recoveryRefresh(t, m, x.siteTransport, later(1))
-		workerDrained(t, m)
 		if got := r5Line(m); got != toggleLinked || m.Status().Enabled {
 			t.Fatalf("disabled pass left %q", got)
 		}
@@ -327,6 +376,7 @@ func TestStatusR5ExitWalk(t *testing.T) {
 		if s = m.Status(); s.Message != saveErr || s.Pending != 1 {
 			t.Fatalf("removal save error: %+v", s)
 		}
+		r5KeepsAcrossQuotaWake(t, m, restore, saveErr)
 	})
 	t.Run("E08-off-removal", func(t *testing.T) {
 		m, x := onSite(t)
@@ -340,10 +390,13 @@ func TestStatusR5ExitWalk(t *testing.T) {
 			t.Fatalf("removal line after refresh: %+v", s)
 		}
 	})
+	restores := map[*Manager]func(){}
 	demoted := func(t *testing.T, breakSave bool) (*Manager, *r5ExitTransport) {
 		m, x := onSite(t)
 		if breakSave {
-			t.Cleanup(r5BreakSaves(t, m))
+			restore := r5BreakSaves(t, m)
+			t.Cleanup(restore)
+			restores[m] = restore
 		}
 		x.answer(Identity{Role: "member", ServerScoring: true})
 		m.Start()
@@ -356,6 +409,7 @@ func TestStatusR5ExitWalk(t *testing.T) {
 		if s := m.Status(); s.Message != saveErr || s.Pending != 1 || strings.Contains(x.seen(), "raw") {
 			t.Fatalf("refusal save error: %+v", s)
 		}
+		r5KeepsAcrossQuotaWake(t, m, restores[m], saveErr)
 	})
 	t.Run("E10-demotion", func(t *testing.T) {
 		m, x := demoted(t, false)
@@ -396,6 +450,13 @@ func TestStatusR5ExitWalk(t *testing.T) {
 		workerDrained(t, m)
 		if got := r5Line(m); got != quota.Error() || m.Status().Message != QuotaNotice {
 			t.Fatalf("quota exceeded left %q status=%+v", got, m.Status())
+		}
+		// The quota gate's wake (mayKeep) keeps the line only if this exit
+		// settled it.
+		workerDrained(t, m)
+		workerDrained(t, m)
+		if got := r5Line(m); got != quota.Error() {
+			t.Fatalf("quota line after the gate's wake: %q", got)
 		}
 	})
 	// E13 (pack retry) is not walked here: see STATE.
