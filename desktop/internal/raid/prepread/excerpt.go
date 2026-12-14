@@ -63,9 +63,76 @@ type selected struct {
 // no excerpt (nil): never a partial or salvaged one. The caller bounds the
 // result's size.
 func Excerpt(data []byte, runs []ExcerptRun) ([]byte, ExcerptReport) {
-	_ = project
-	_ = reparses
-	return nil, ExcerptReport{Omitted: map[string]int{}}
+	rep := ExcerptReport{Omitted: map[string]int{}}
+	declared := false
+	for _, r := range runs {
+		if r.FirstS < 0 || r.LastS < r.FirstS || r.LastS > limits.MaxStamp {
+			rep.Reason = ExcerptScopeInvalid
+			return nil, rep
+		}
+		declared = declared || r.Declared
+	}
+	if !declared {
+		rep.Reason = ExcerptScopeInvalid
+		return nil, rep
+	}
+	root, err := parseLiteral(data)
+	if err != nil {
+		rep.Reason = ExcerptStoreInvalid
+		return nil, rep
+	}
+	bodies, why := scanStore(root)
+	if why != "" {
+		rep.Reason = ExcerptStoreInvalid
+		return nil, rep
+	}
+	pick := map[bodyID]selected{}
+	for _, b := range bodies {
+		r, why := decodeBody(b.body)
+		if why != "" || nameKey(r.Name) != b.key {
+			continue // the reader skips it too; it never travels
+		}
+		qualify := -1
+		count := 0
+		for j, run := range runs {
+			if !anyIn(b.receipts, run) {
+				continue
+			}
+			name, ok := matchRoster(r.Name, run.Names)
+			if !ok || contains(run.Refused, name) {
+				continue
+			}
+			qualify = j
+			count++
+		}
+		if count == 0 || !runs[qualify].Declared && count == 1 {
+			continue
+		}
+		if count > 1 {
+			rep.Omitted[ExcerptAmbiguousRun]++
+			continue
+		}
+		r.Stamped = b.receipts[0]
+		for _, at := range b.receipts {
+			if at < r.Stamped {
+				r.Stamped = at
+			}
+		}
+		if !inside(r.Stamped, runs[qualify]) {
+			rep.Omitted[ExcerptChronology]++
+			continue
+		}
+		pick[bodyID{b.day, b.key, b.index}] = selected{qualify, r}
+	}
+	if len(pick) == 0 {
+		rep.Reason = ExcerptNoReports
+		return nil, rep
+	}
+	out := project(root, pick, runs, &rep)
+	if !reparses(out, bodies, pick, runs) {
+		return nil, ExcerptReport{Reason: ExcerptProjectionMismatch, Omitted: map[string]int{}}
+	}
+	return out, rep
 }
 
 func inside(at int64, run ExcerptRun) bool {
