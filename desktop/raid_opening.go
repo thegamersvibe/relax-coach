@@ -51,6 +51,7 @@ var raidRemovedScored = func(string) {}
 var raidRemovedChecked = func(string) {}
 
 func (b *nativeBridge) raidActionFrom(method, arg string, src *upload.RemovedLogSource) (any, error) {
+	b.askSiteOfficer()
 	b.app.mu.Lock()
 	defer b.app.mu.Unlock()
 	b.app.rescanAccountsLocked()
@@ -180,6 +181,7 @@ func (b *nativeBridge) raidActionLockedFrom(method, arg string, save []byte, src
 // including an account switch away and back or a different night opened meanwhile.
 func (b *nativeBridge) chooseRaidFile(kind string) (any, error) {
 	a := b.app
+	b.askSiteOfficer()
 	a.mu.Lock()
 	a.rescanAccountsLocked()
 	_, err := a.raidSaveLocked()
@@ -201,6 +203,7 @@ func (b *nativeBridge) chooseRaidFile(kind string) (any, error) {
 		return renderRaidScreen(raidScreen{Error: "file chooser is unavailable; paste the file path instead"})
 	}
 	path, pickErr := b.services.chooseFile(b.ctx, kind)
+	b.askSiteOfficer() // the picker may have stayed open past the action age
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if err := b.ctx.Err(); err != nil {

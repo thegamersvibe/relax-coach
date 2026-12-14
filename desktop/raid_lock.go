@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"io"
 	"math"
@@ -89,8 +90,22 @@ func raidAdmission(data []byte, now time.Time) error {
 	return errRaidRankLocked
 }
 
+// The linked site's officer or admin role also opens Raids, from a /me no
+// older than these: the tab from the newest answer held (the report asks
+// again in the background every raidSiteAskEvery), each action from one
+// asked again when the held answer is older (askSiteOfficer). The server
+// gates nights and packs on its own.
+const raidSiteViewMaxAge = 10 * time.Minute
+const raidSiteActionMaxAge = 2 * time.Minute
+const raidSiteAskEvery = 5 * time.Minute
+
 // Called under App.mu. Never consult another account or a last-good save.
-func (a *App) raidSaveLocked() ([]byte, error) {
+func (a *App) raidSaveLocked() ([]byte, error) { return a.raidSaveWithinLocked(raidSiteActionMaxAge) }
+
+// raidSaveWithinLocked admits on the in-game reading (unchanged) or on the
+// linked site's officer answer no older than siteMaxAge; the save must still
+// exist and parse, because the page reads it.
+func (a *App) raidSaveWithinLocked(siteMaxAge time.Duration) ([]byte, error) {
 	available := false
 	for _, account := range a.accounts {
 		if account.ID == a.account {
@@ -119,11 +134,52 @@ func (a *App) raidSaveLocked() ([]byte, error) {
 		now = a.raidNow()
 	}
 	if err := raidAdmission(data, now); err != nil {
-		return nil, err
+		if a.raidSiteOfficer == nil || len(data) > raidSaveMaxBytes || !a.raidSiteOfficer(siteMaxAge) {
+			return nil, err
+		}
+		if _, perr := raidSaveVariables(data); perr != nil {
+			return nil, err
+		}
 	}
 	return data, nil
 }
-func (a *App) raidAllowedLocked() bool { _, err := a.raidSaveLocked(); return err == nil }
+func (a *App) raidAllowedLocked() bool {
+	_, err := a.raidSaveWithinLocked(raidSiteViewMaxAge)
+	return err == nil
+}
+
+// askSiteOfficer asks the linked site's /me again before a Raids action when
+// the answer held is not a fresh officer one. Never under App.mu: it is network.
+func (b *nativeBridge) askSiteOfficer() {
+	m := b.services.uploads
+	if m == nil || m.SiteOfficerNow(raidSiteActionMaxAge) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(b.ctx, 5*time.Second)
+	defer cancel()
+	_, _ = m.Officer(ctx)
+}
+
+// kickSiteOfficerLocked (b.mu held) asks the linked site's /me in the
+// background, at most every raidSiteAskEvery, so the tab can open for a site
+// officer and closes after a failed or non-officer answer. Close joins it.
+func (b *nativeBridge) kickSiteOfficerLocked() {
+	m := b.services.uploads
+	if m == nil || b.closed || b.siteAsking || (!b.siteAskedAt.IsZero() && time.Since(b.siteAskedAt) < raidSiteAskEvery) || m.SiteOfficerNow(raidSiteAskEvery) {
+		return
+	}
+	b.siteAsking, b.siteAskedAt = true, time.Now()
+	b.workers.Add(1)
+	go func() {
+		defer b.workers.Done()
+		ctx, cancel := context.WithTimeout(b.ctx, 5*time.Second)
+		_, _ = m.Officer(ctx)
+		cancel()
+		b.mu.Lock()
+		b.siteAsking = false
+		b.mu.Unlock()
+	}()
+}
 
 // Admission is checked on each call, not from the rendered report. Holding the
 // selection lock through rendering prevents an account change crossing the read.

@@ -100,6 +100,7 @@ type Manager struct {
 	heldUntil       time.Time     // a held upload-only job's /me backoff: ordinary wakes wait for it
 	meIdentity      Identity      // the newest applied /me answer (worker or Officer)
 	meErr           error         // the newest applied /me's failure, if it failed
+	meAt            time.Time     // when the newest applied /me answered (SiteOfficerNow's age)
 	meGen           uint64        // the device link the applied answer belongs to (linkLocked)
 }
 

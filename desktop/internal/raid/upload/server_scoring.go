@@ -78,7 +78,7 @@ func (m *Manager) applyMeLocked(seq uint64, identity Identity, err error) bool {
 		return false
 	}
 	m.meApplied = seq
-	m.meIdentity, m.meErr = identity, err
+	m.meIdentity, m.meErr, m.meAt = identity, err, m.now()
 	return true
 }
 
@@ -96,7 +96,7 @@ func (m *Manager) linkLocked() uint64 {
 	gen := m.transportGen()
 	if gen != m.meGen {
 		m.meGen = gen
-		m.meIdentity, m.meErr = Identity{}, errLinkChanged
+		m.meIdentity, m.meErr, m.meAt = Identity{}, errLinkChanged, time.Time{}
 		m.site = siteUnknown
 		m.status.Role, m.status.IsOfficer = "", false
 		m.heldUntil = time.Time{}
@@ -492,9 +492,27 @@ func (m *Manager) Officer(ctx context.Context) (bool, error) {
 	return officer, nil
 }
 
-// SiteOfficerNow reports whether the linked site's fresh /me says officer or
-// admin (red-first stub: never).
-func (m *Manager) SiteOfficerNow(maxAge time.Duration) bool { return false }
+// SiteOfficerNow reports whether the newest applied /me, for the current
+// device link, said officer or admin (isOfficer and the role both) and was
+// answered at most maxAge ago. It never asks the site (Officer does) and has
+// no last-good fallback, unlike Status.IsOfficer: a failed newest /me, a
+// relink (linkLocked forgets the old link's answer), an unlinked app, no
+// answer yet or an older answer never grant.
+func (m *Manager) SiteOfficerNow(maxAge time.Duration) bool {
+	if maxAge <= 0 || !m.transport.Linked() {
+		return false
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.linkLocked()
+	if m.meErr != nil || m.meAt.IsZero() {
+		return false
+	}
+	if age := m.now().Sub(m.meAt); age < 0 || age > maxAge {
+		return false
+	}
+	return m.meIdentity.IsOfficer && (m.meIdentity.Role == "officer" || m.meIdentity.Role == "admin")
+}
 
 // refuseUploadOnlyLocked handles an upload-only job the send-time officer
 // check refused: it leaves the queue (a started transfer is retired, so its
