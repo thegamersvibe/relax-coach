@@ -1981,8 +1981,8 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "if len(spells) == 0 && len(carriers) == 0 || !cfg.Monotonic(f.Events) {",
-    "new": "if !cfg.Monotonic(f.Events) {",
+    "old": "if len(spells) == 0 && len(carriers) == 0 {\n\t\treturn nil\n\t}",
+    "new": "",
     "killed_by": "TestAvoidableUnmeasured",
     "rule": "E1a no mechanic is unmeasured, never 100"
   },
@@ -2675,15 +2675,15 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "if len(spells) == 0 && len(carriers) == 0 || !cfg.Monotonic(f.Events) {",
-    "new": "if len(spells) == 0 && len(carriers) == 0 {",
+    "old": "if !cfg.Monotonic(f.Events) {",
+    "new": "if false {",
     "killed_by": "TestFalseBlameBackwardClockCannotCharge",
     "rule": "AVOID-f a backward clock leaves avoidable unmeasured"
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "if len(spells) == 0 && len(carriers) == 0 || !cfg.Monotonic(f.Events) {",
-    "new": "if len(spells) == 0 && len(carriers) == 0 {",
+    "old": "if !cfg.Monotonic(f.Events) {",
+    "new": "if false {",
     "killed_by": "TestFalseBlameBackwardClockChargesNoSplash",
     "rule": "AVOID-f a backward clock charges no splash"
   },
@@ -2707,5 +2707,40 @@
     "new": "\trevive := cfg.Revivals(nil)",
     "killed_by": "TestFalseBlameContradictedResurrectionKeepsTankDead",
     "rule": "AVOID-d a confirmed resurrection revives the tank"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if !cfg.Monotonic(f.Events) {",
+    "new": "if false {",
+    "killed_by": "TestOfficerAvoidableBackwardClockWritesNoOfficerCount",
+    "rule": "a backward-clock fight writes no officer count (the built-in per-ability count is absent too)"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if e := f.Events[i]; e.Dst.ID == v.actor.ID && !afterCall(e) && !e.Amount.Present {",
+    "new": "if e := f.Events[i]; false && e.Dst.ID == v.actor.ID && !afterCall(e) && !e.Amount.Present {",
+    "killed_by": "TestOfficerAvoidableExcludedMissingAmountStaysUnmeasured",
+    "rule": "an officer-excluded ability's no-amount hit keeps avoidable unmeasured"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "\t\tmissing := excludedMissing\n",
+    "new": "\t\tmissing := false\n",
+    "killed_by": "TestOfficerAvoidableExcludedMissingAmountStaysUnmeasured",
+    "rule": "the excluded no-amount hit counts while another ability is still weighted"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "} else if excludedMissing {",
+    "new": "} else if false {",
+    "killed_by": "TestOfficerAvoidableExcludedMissingAmountStaysUnmeasured",
+    "rule": "the excluded no-amount hit counts when every per-spell ability is switched off"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "\t\t\t\texcluded = append(excluded, m)\n",
+    "new": "\t\t\t\t_ = m\n",
+    "killed_by": "TestOfficerAvoidableExcludedMissingAmountStaysUnmeasured",
+    "rule": "every weight-0 per-spell mechanic is checked for a no-amount hit"
   }
 ]

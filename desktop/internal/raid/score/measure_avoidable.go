@@ -22,7 +22,11 @@ import (
 // (the carrier, as in the death rule). The penalty and max-health conditions
 // hold under any officer policy: eligibility is the built-in mechanic set's,
 // so a mechanic switched off or to weight 0 still needs the max health and the
-// penalty it would have needed built in.
+// penalty it would have needed built in, and an admitted hit with no amount of
+// a mechanic switched off or to weight 0 still leaves the part unmeasured. A
+// fight with a backward clock step writes no count at all, the officers'
+// classification counts included (they equal the built-in per-ability counts,
+// which such a fight never writes).
 // The part data also carries the same eligible numbers per ability, so an
 // explanation never shows a mechanic's all-hit total: avoidable_spell_<id>_hits
 // and _damage (admitted hits on him of an eligible per-spell mechanic) and
@@ -36,7 +40,11 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 	// policy needs his max health and avoidable_per_maxhp) and needsSplash (a
 	// carrier mechanic applies, so it needs carrier_splash_hit).
 	needsMaxHP, needsSplash := false, false
+	if !cfg.Monotonic(f.Events) {
+		return nil
+	}
 	var officer officerAdmitted
+	var excluded []cfg.Mechanic // per-spell mechanics officers weight 0
 	for _, m := range rule.Mechanics {
 		if len(m.Roles) != 0 && !slices.Contains(m.Roles, v.role) {
 			continue
@@ -49,6 +57,9 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 			officerCarrierCounts(f, v, m, c, counts)
 		}
 		if weight == 0 {
+			if m.Spell.ID > 0 && m.Avoidable {
+				excluded = append(excluded, m)
+			}
 			continue
 		}
 		if m.Avoidable && m.Spell.ID > 0 {
@@ -59,7 +70,7 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 		}
 	}
 	officerAvoidableHits(f, v, officer, c, counts)
-	if len(spells) == 0 && len(carriers) == 0 || !cfg.Monotonic(f.Events) {
+	if len(spells) == 0 && len(carriers) == 0 {
 		return nil
 	}
 	value := decimal(c.Scoring.CountStartScore)
@@ -67,10 +78,11 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 	// (cfg.WipeCall, the same cutoff).
 	call := cfg.WipeCall(f, c.Scoring.Death)
 	afterCall := func(e model.Event) bool { return call.Present && e.TimeMs > call.V }
+	excludedMissing := missingAmount(f, v, excluded, afterCall)
 	if len(spells) > 0 {
 		perMaxHP, ok := c.Scoring.CountPenalties["avoidable_per_maxhp"]
 		var taken, maxHP int64
-		missing := false
+		missing := excludedMissing
 		// Admitted hits only (cfg.AvoidableHits: sourced, non-melee, passing
 		// reaction_ms and the exempt aura); one hit counts once.
 		admitted := map[int]float64{}
@@ -109,6 +121,10 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 		// unmeasured: the switches only lower a charge and never turn the
 		// carrier splash alone into a measured penalty.
 		return nil
+	} else if excludedMissing {
+		// The same for a switched-off ability's hit with no amount: the
+		// built-in policy leaves the fight unmeasured.
+		return nil
 	}
 	if len(carriers) == 0 && needsSplash && !hasPenalty(c, "carrier_splash_hit") {
 		// Officers switched the carrier mechanic off or to weight 0 and the
@@ -141,6 +157,20 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 		value = sub(value, mul(decimal(splash), weightedHits))
 	}
 	return clamp(value)
+}
+
+// missingAmount reports an admitted hit (cfg.AvoidableHits) on the player,
+// before the wipe call, with no damage amount, of one of the given per-spell
+// mechanics: the built-in policy leaves such a fight unmeasured.
+func missingAmount(f model.Fight, v *playerView, mechanics []cfg.Mechanic, afterCall func(model.Event) bool) bool {
+	for _, x := range mechanics {
+		for i := range cfg.AvoidableHits(f.Events, x, f.Combatants) {
+			if e := f.Events[i]; e.Dst.ID == v.actor.ID && !afterCall(e) && !e.Amount.Present {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // hasPenalty reports a configured count penalty.
