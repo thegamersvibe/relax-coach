@@ -72,34 +72,89 @@ func storedRevision4(t *testing.T) string {
 	return dir
 }
 
-// The legacy rename (last) fails after the extended file was replaced: the
-// cache is not used (the built-in rules score, no officer weight under
-// revision 4's label) and no tag is sent, so the next start downloads again;
-// that download restores the officers' rules.
-func TestHostedRulesFailedLegacyRenameDropsTheWholeCache(t *testing.T) {
+// Review round 4 blocker 3: the legacy file's rename fails (a reader holds it
+// open on Windows). The store fails and the last committed rules keep
+// scoring: revision 4 with Boiling Water at 0.5 and revision 4's tag, never
+// the built-in rules and never revision 5 or 4 without its weights. The next
+// download that succeeds scores revision 5.
+func TestHostedRulesFailedLegacyRenameKeepsTheCommittedRevision(t *testing.T) {
 	for _, next := range []string{"with-avoidable.json", "older-reader.json"} {
 		dir := storedRevision4(t)
 		failRenameTo(t, hostedRulesName)
-		_, err := StoreHostedRules(dir, revision5(t, next))
-		if !errors.Is(err, ErrHostedRulesNotKept) {
-			t.Errorf("%s: store error %v, want ErrHostedRulesNotKept (the cached copy was not kept)", next, err)
+		if _, err := StoreHostedRules(dir, revision5(t, next)); err == nil {
+			t.Errorf("%s: the store succeeded with the legacy file held", next)
 		}
-		c := loaded(t, dir)
-		w, note := c.AvoidableAdjustment(3345, 1328846)
-		if c.RulesSource().Hosted || w != 1 || note != "" {
-			t.Errorf("%s: after a failed legacy rename: %+v, Boiling Water %v %q; want the built-in rules, not revision 4 without its weights", next, c.RulesSource(), w, note)
-		}
-		if tag := HostedRulesETag(dir); tag != "" {
-			t.Errorf("%s: tag %s after a failed store, want none (the next start downloads again)", next, tag)
-		}
+		assertCommittedRevision4(t, next, dir)
 		renameFile = os.Rename
 		if _, err := StoreHostedRules(dir, revision5(t, next)); err != nil {
 			t.Fatalf("%s: the next download: %v", next, err)
 		}
-		c = loaded(t, dir)
+		c := loaded(t, dir)
 		if w, _ := c.AvoidableAdjustment(3345, 1328846); c.RulesSource().Revision != 5 || w != 1 {
 			t.Errorf("%s: after the next download: revision %d weight %v, want 5 and 1", next, c.RulesSource().Revision, w)
 		}
+	}
+}
+
+// assertCommittedRevision4 checks that dir still scores the committed
+// revision 4 (with-avoidable.json: Boiling Water at 0.5) with its tag.
+func assertCommittedRevision4(t *testing.T, label, dir string) {
+	t.Helper()
+	c := loaded(t, dir)
+	w, note := c.AvoidableAdjustment(3345, 1328846)
+	if src := c.RulesSource(); !src.Hosted || src.Revision != 4 || w != 0.5 || note != "weight 0.5 set by officers" {
+		t.Errorf("%s: %+v, Boiling Water %v %q; want the committed revision 4 with Boiling Water at 0.5", label, src, w, note)
+	}
+	if got, want := HostedRulesETag(dir), quotedHash(readerFixture(t, "with-avoidable.json")); got != want {
+		t.Errorf("%s: tag %s, want the committed revision 4's %s", label, got, want)
+	}
+}
+
+// Review round 4 blocker 2, the reviewer's Windows repros: the cache holds
+// revision 4 with Boiling Water at 0.5 and a reader holds the legacy file
+// open during the store. A same-revision document (the older-reader copy, or
+// revision 4 with Boiling Water at 0.25) is not stored, and nothing of it
+// scores: revision 4 at 0.5 with its tag keeps winning.
+func TestHostedRulesHeldLegacyFileNeverActivatesTheStore(t *testing.T) {
+	water25 := bytes.Replace(readerFixture(t, "with-avoidable.json"), []byte(`"weight": 0.5`), []byte(`"weight": 0.25`), 1)
+	if bytes.Equal(water25, readerFixture(t, "with-avoidable.json")) {
+		t.Fatal("fixture: no weight")
+	}
+	for name, doc := range map[string][]byte{"older-reader rev 4": readerFixture(t, "older-reader.json"), "rev 4 Water 0.25": water25} {
+		dir := storedRevision4(t)
+		failRenameTo(t, hostedRulesName)
+		if _, err := StoreHostedRules(dir, doc); err == nil {
+			t.Errorf("%s: the store succeeded with the legacy file held", name)
+		}
+		assertCommittedRevision4(t, name, dir)
+		renameFile = os.Rename
+	}
+}
+
+// Every rename after the legacy file's fails (the store's commit): the store
+// fails and never activates the new rules; the committed revision 4 keeps
+// scoring with its tag.
+func TestHostedRulesFailedCommitKeepsTheCommittedRevision(t *testing.T) {
+	for _, next := range []string{"with-avoidable.json", "older-reader.json"} {
+		dir := storedRevision4(t)
+		old, oldDelay := renameFile, renameRetryDelay
+		legacyDone := false
+		renameFile = func(from, to string) error {
+			if legacyDone {
+				return errInjected
+			}
+			if err := old(from, to); err != nil {
+				return err
+			}
+			legacyDone = filepath.Base(to) == hostedRulesName
+			return nil
+		}
+		renameRetryDelay = time.Millisecond
+		if _, err := StoreHostedRules(dir, revision5(t, next)); err == nil {
+			t.Errorf("%s: the store succeeded with its commit failing", next)
+		}
+		renameFile, renameRetryDelay = old, oldDelay
+		assertCommittedRevision4(t, next, dir)
 	}
 }
 
