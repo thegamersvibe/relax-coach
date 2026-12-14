@@ -63,20 +63,25 @@ func stripAvoidable(raw []byte) ([]byte, bool) {
 	return raw, false
 }
 
-// extendedRules is the extended cache in dir when it is a regular file and the
-// legacy file is exactly its copy without the section (the pair one store
-// wrote). After an older app stored a newer revision under the legacy name
-// only, the extended copy is stale and never read.
-func extendedRules(dir string) ([]byte, bool) {
-	ext, ok := readRegular(filepath.Join(dir, hostedRulesExtendedName), cfg.HostedRulesMaxBytes())
-	if !ok {
-		return nil, false
+// cachedPair reads the cache in dir as one revision. With no extended file
+// it is the legacy file alone (ext nil). With one, the two files must be the
+// pair one store wrote: the legacy file is exactly the extended copy without
+// the section, so both carry the same revision. Anything else (a store that
+// failed between its renames, an older app that stored a newer revision under
+// the legacy name only, an extended entry that is not a readable regular
+// file) is no cache at all: broken is true and neither file is read, so a
+// revision label never scores without its officers' choices.
+func cachedPair(dir string) (ext, legacy []byte, ok, broken bool) {
+	extPath := filepath.Join(dir, hostedRulesExtendedName)
+	legacy, ok = readRegular(filepath.Join(dir, hostedRulesName), cfg.HostedRulesMaxBytes())
+	if _, err := os.Lstat(extPath); errors.Is(err, fs.ErrNotExist) {
+		return nil, legacy, ok, false
 	}
-	legacy, ok := readRegular(filepath.Join(dir, hostedRulesName), cfg.HostedRulesMaxBytes())
-	if stripped, has := stripAvoidable(ext); !ok || !has || !bytes.Equal(stripped, legacy) {
-		return nil, false
+	ext, extOK := readRegular(extPath, cfg.HostedRulesMaxBytes())
+	if stripped, _ := stripAvoidable(ext); !extOK || !ok || !bytes.Equal(stripped, legacy) {
+		return nil, nil, false, true
 	}
-	return ext, true
+	return ext, legacy, true, false
 }
 
 // ErrHostedRulesRefused: a document this app's own loader does not accept
@@ -109,9 +114,9 @@ func HostedRulesETag(dir string) string {
 	if rulesWithdrawn(dir) || !canMarkWithdrawn(dir) {
 		return ""
 	}
-	b, ok := extendedRules(dir)
-	if !ok {
-		b, ok = readRegular(filepath.Join(dir, hostedRulesName), cfg.HostedRulesMaxBytes())
+	ext, b, ok, _ := cachedPair(dir)
+	if ext != nil {
+		b = ext // the document as downloaded; a refused copy gets no tag
 	}
 	if !ok {
 		return ""
@@ -122,24 +127,22 @@ func HostedRulesETag(dir string) string {
 	return quotedHash(b)
 }
 
-// StoreHostedRules keeps raw as the cache only if the loader accepts it, by
-// rename of a complete, synced temp file. It returns the document's revision.
-// A document with the avoidable section is written whole to the extended
-// file first, then without the section to the legacy file; one without it
-// removes any extended copy first, then is written to the legacy file.
+// StoreHostedRules keeps raw as the cache only if the loader accepts it. It
+// returns the document's revision. The cache changes all or nothing (see
+// cachedPair): both files are first written as complete, synced temp files;
+// then the extended file is replaced (the whole document, or when it has no
+// section and an extended file exists, the same bytes as the legacy file),
+// and the legacy file, which carries the revision every release reads, is
+// renamed last. A failed first rename leaves the cache as it was (a plain
+// error: the cached copy is kept); a failed last rename leaves two files of
+// different revisions, which are never read (ErrHostedRulesNotKept). A
+// document without the section then removes the extended copy; when that
+// remove fails, the copy is the legacy file's twin and harmless.
 func StoreHostedRules(dir string, raw []byte) (int64, error) {
 	c, err := checkRules(raw)
-	if err == nil {
-		if legacy, has := stripAvoidable(raw); has {
-			if _, err = checkRules(legacy); err == nil {
-				if err = writeCache(dir, hostedRulesExtendedName, ".rules-*", raw); err != nil {
-					return 0, err
-				}
-				raw = legacy
-			}
-		} else if err = removeRegular(dir, hostedRulesExtendedName); err != nil {
-			return 0, err
-		}
+	legacy, has := stripAvoidable(raw)
+	if err == nil && has {
+		_, err = checkRules(legacy)
 	}
 	if err != nil {
 		if errors.Is(err, ErrHostedRulesRefused) {
@@ -147,8 +150,44 @@ func StoreHostedRules(dir string, raw []byte) (int64, error) {
 		}
 		return 0, fmt.Errorf("%w: %w", ErrHostedRulesRefused, err)
 	}
-	if err = writeCache(dir, hostedRulesName, ".rules-*", raw); err != nil {
+	if err = os.MkdirAll(dir, 0700); err != nil {
 		return 0, err
+	}
+	if err = plainFolder(dir); err != nil {
+		return 0, err
+	}
+	for _, name := range []string{hostedRulesExtendedName, hostedRulesName} {
+		if st, err := os.Lstat(filepath.Join(dir, name)); err == nil && !st.Mode().IsRegular() {
+			return 0, errors.New("hosted cache " + name + " is not a regular file")
+		}
+	}
+	_, extErr := os.Lstat(filepath.Join(dir, hostedRulesExtendedName))
+	extThere := extErr == nil
+	var extTemp string
+	if has || extThere {
+		if extTemp, err = stageCache(dir, raw); err != nil {
+			return 0, err
+		}
+		defer os.Remove(extTemp)
+	}
+	legacyTemp, err := stageCache(dir, legacy)
+	if err != nil {
+		return 0, err
+	}
+	defer os.Remove(legacyTemp)
+	if extTemp != "" {
+		if err = renameRetried(extTemp, filepath.Join(dir, hostedRulesExtendedName)); err != nil {
+			return 0, err // nothing replaced: the cached copy is kept
+		}
+	}
+	if err = renameRetried(legacyTemp, filepath.Join(dir, hostedRulesName)); err != nil {
+		if extTemp == "" {
+			return 0, err
+		}
+		return 0, fmt.Errorf("%w: %w", ErrHostedRulesNotKept, err)
+	}
+	if !has && extThere {
+		_ = removeRegular(dir, hostedRulesExtendedName) // a twin of the legacy file if left
 	}
 	if err = clearWithdrawn(dir); err != nil {
 		return 0, fmt.Errorf("%w: %w", ErrWithdrawalNotLifted, err)
@@ -265,6 +304,45 @@ func ClearHostedRules(dir string) error {
 	return err
 }
 
+// stageCache writes raw to a complete, synced 0600 temp file in dir and
+// returns its name; the caller renames it into place or removes it.
+func stageCache(dir string, raw []byte) (string, error) {
+	f, err := os.CreateTemp(dir, ".rules-*")
+	if err != nil {
+		return "", err
+	}
+	if err = f.Chmod(0600); err == nil {
+		err = writeSnapshot(f, raw)
+	}
+	if err == nil {
+		err = f.Sync()
+	}
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		_ = os.Remove(f.Name())
+		return "", err
+	}
+	return f.Name(), nil
+}
+
+// renameRetried renames from onto to, trying 5 times about 100 ms apart: on
+// Windows a reader (an antivirus scan, the indexer) holding the target open
+// makes a replace fail for a moment.
+func renameRetried(from, to string) error {
+	var err error
+	for i := range 5 {
+		if i > 0 {
+			time.Sleep(renameRetryDelay)
+		}
+		if err = renameFile(from, to); err == nil {
+			return nil
+		}
+	}
+	return err
+}
+
 // removeHostedRules removes both cache files, the extended one first;
 // anything there that is not a regular file is left.
 func removeHostedRules(dir string) error {
@@ -311,19 +389,30 @@ func hostedRulesPath() (string, error) {
 func loadWithRules(root fs.FS, path func() (string, error)) (*cfg.Config, error) {
 	if path != nil {
 		if name, err := path(); err == nil {
-			raw, ok := extendedRules(filepath.Dir(name))
-			if !ok {
-				raw, ok = readRegular(name, cfg.HostedRulesMaxBytes())
-			}
+			ext, legacy, ok, broken := cachedPair(filepath.Dir(name))
 			if rulesWithdrawn(filepath.Dir(name)) {
 				log.Print("hosted raid rules: the site has no saved rules; scoring with the built-in rules")
+			} else if broken {
+				log.Print("hosted raid rules: the two cached files are not one revision, so the cached copy is not used until the next download; scoring with the built-in rules")
 			} else if ok {
 				if !canMarkWithdrawn(filepath.Dir(name)) {
 					log.Print("hosted raid rules: the app data folder cannot be written, so the cached copy is not trusted; scoring with the built-in rules")
-				} else if c, err := cfg.LoadHostedFS(root, raw); err == nil {
-					logAvoidableDropped(c)
-					return c, nil
 				} else {
+					var c *cfg.Config
+					var err error = errors.New("no extended copy")
+					if ext != nil {
+						c, err = cfg.LoadHostedFS(root, ext)
+					}
+					if err != nil && ext != nil {
+						log.Print("hosted raid rules: the cached officer avoidable copy is not used; scoring with the same revision without it")
+					}
+					if err != nil {
+						c, err = cfg.LoadHostedFS(root, legacy)
+					}
+					if err == nil {
+						logAvoidableDropped(c)
+						return c, nil
+					}
 					log.Print("hosted raid rules: the cached copy is not used; scoring with the built-in rules")
 				}
 			}

@@ -83,6 +83,10 @@ func refreshHostedRules(ctx context.Context, src hostedRulesSource, dir string, 
 			log.Print("hosted raid rules: saved the download, but the site's earlier withdrawal could not be lifted; the built-in rules score")
 			return ""
 		}
+		if errors.Is(err, raidrules.ErrHostedRulesNotKept) {
+			log.Print("hosted raid rules: could not save the download, and the cached copy is not used until the next download; the built-in rules score")
+			return ""
+		}
 		log.Print("hosted raid rules: could not save the download; kept the cached copy")
 	}
 	return ""
