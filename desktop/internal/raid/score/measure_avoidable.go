@@ -45,6 +45,10 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 	}
 	var officer officerAdmitted
 	var excluded []cfg.Mechanic // per-spell mechanics officers weight 0
+	// Officer carrier counts wait for the carrier stage: written exactly when
+	// the built-in carrier counts are (never on a part returned unmeasured
+	// before it).
+	var officerCarriers []cfg.Mechanic
 	for _, m := range rule.Mechanics {
 		if len(m.Roles) != 0 && !slices.Contains(m.Roles, v.role) {
 			continue
@@ -54,7 +58,7 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 		weight, note := c.AvoidableAdjustment(f.EncounterID, m.Spell.ID)
 		if note != "" {
 			officer.add(f, m)
-			officerCarrierCounts(f, v, m, c, counts)
+			officerCarriers = append(officerCarriers, m)
 		}
 		if weight == 0 {
 			if m.Spell.ID > 0 && m.Avoidable {
@@ -132,6 +136,9 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 		// part unmeasured, so the per-spell damage never scores alone.
 		return nil
 	}
+	for _, m := range officerCarriers {
+		officerCarrierCounts(f, v, m, c, counts)
+	}
 	if len(carriers) > 0 {
 		splash, ok := c.Scoring.CountPenalties["carrier_splash_hit"]
 		players := map[string]bool{}
@@ -143,6 +150,8 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 		for _, m := range carriers {
 			weight, _ := c.AvoidableAdjustment(f.EncounterID, m.Spell.ID)
 			for _, h := range cfg.CarrierHits(f.Events, m, players, f.Owners, f.Combatants) {
+				// No amount check (ruling): splash counts that the carrier stood
+				// on people; only amount-based avoidable damage goes unmeasured.
 				if h.Charged && h.Carrier == v.actor.ID && !afterCall(f.Events[h.Index]) {
 					hits++
 					weightedHits = add(weightedHits, decimal(weight))

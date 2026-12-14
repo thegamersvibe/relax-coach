@@ -419,8 +419,9 @@ func weighAvoidable(in ExplainInput, encounter int64, c map[string]int64, out ma
 		if out[key] == nil {
 			out[key] = new(big.Rat)
 		}
-		w := new(big.Rat)
-		w.SetFloat64(weight)
+		// The weight's decimal spelling, as the scorer reads it (score
+		// decimal): 10 hits at 0.1 weigh exactly 1.
+		w, _ := new(big.Rat).SetString(strconv.FormatFloat(weight, 'f', -1, 64))
 		out[key].Add(out[key], w.Mul(w, big.NewRat(hits, 1)))
 	}
 	rule, _ := in.Config.Encounter(encounter)
