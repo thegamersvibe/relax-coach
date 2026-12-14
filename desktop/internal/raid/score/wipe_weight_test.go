@@ -165,12 +165,12 @@ func TestE3OnlyFarmWipesAreNotCappedToZero(t *testing.T) {
 func TestE3FarmWipesListsOnlyWipesAfterAKill(t *testing.T) {
 	c := config(t)
 	w0, k, w1 := e3Wipe(0, "a"), e3Kill(200000, "b"), e3Wipe(400000, "c")
-	got := score.FarmWipes([]model.Fight{w0, k, w1}, c)
+	got := score.FarmWipes(model.RunRaid, []model.Fight{w0, k, w1}, c)
 	if len(got) != 1 || !got[w1.ID] {
 		t.Fatalf("farm wipes %v", got)
 	}
 	c.Scoring.Night.ProgressRule = "off"
-	if got := score.FarmWipes([]model.Fight{w0, k, w1}, c); len(got) != 0 {
+	if got := score.FarmWipes(model.RunRaid, []model.Fight{w0, k, w1}, c); len(got) != 0 {
 		t.Fatalf("off: farm wipes %v", got)
 	}
 }
@@ -181,7 +181,7 @@ func TestE3NightPartsFollowTheCap(t *testing.T) {
 	k, w1, w2, w3 := e3Kill(0, "b"), e3Wipe(200000, "c"), e3Wipe(400000, "d"), e3Wipe(600000, "e")
 	fights := []model.Fight{k, w1, w2, w3}
 	ns := e3Night(t, c, fights...)
-	sum, err := score.NightRoleParts(fights, ns, c)
+	sum, err := score.NightRoleParts(model.RunRaid, fights, ns, c)
 	if err != nil {
 		t.Fatal(err)
 	}

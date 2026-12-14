@@ -93,7 +93,10 @@ func (g *groupTotal) add(w, coverage *big.Rat, fs model.FightScore) {
 	}
 }
 
-func (n *nightTotals) include(f model.Fight, fs model.FightScore, coverage *big.Rat, farm bool, c cfg.Config) {
+// include adds one fight row. runKind is the run's label the night is
+// scored with: E3's wipe weights and short-pull coverage rule apply to a raid
+// run only (see ProgressWeights).
+func (n *nightTotals) include(f model.Fight, fs model.FightScore, coverage *big.Rat, farm bool, runKind model.RunKind, c cfg.Config) {
 	g, cov, all, allCov := &n.trash, &n.covTrash, &n.allTrash, &n.allCovTrash
 	if f.Boss {
 		g, cov, all, allCov = &n.boss, &n.covBoss, &n.allBoss, &n.allCovBoss
@@ -111,14 +114,15 @@ func (n *nightTotals) include(f model.Fight, fs model.FightScore, coverage *big.
 			measuredAny = true
 		}
 	}
-	w := fightWeight(f, fs, farm, c)
+	w := fightWeight(f, fs, farm, runKind, c)
 	// A boss pull shorter than min_coverage_pull_ms carries no coverage
 	// weight: beside a counted boss pull, a very short pull cannot pull a
 	// player's coverage under the ranking minimum. A player whose only boss
 	// pulls are all that short has no boss data to rank on and stays
-	// unranked. Its score weight stays.
+	// unranked. Its score weight stays. Raid runs only (E3, #186): a
+	// dungeon's short boss pull keeps its coverage weight.
 	cw := w
-	if d := duration(f); f.Boss && d.Present && d.V < c.Scoring.Night.MinCoveragePullMs {
+	if d := duration(f); runKind == model.RunRaid && f.Boss && d.Present && d.V < c.Scoring.Night.MinCoveragePullMs {
 		cw = integer(0)
 	}
 	all.add(w, coverage, fs)
@@ -213,16 +217,25 @@ func nightShares(hasTrash bool, c cfg.Config) (boss, trash *big.Rat) {
 	return sub(integer(1), trash), trash
 }
 
+// ProgressWeights reports whether a run weighs its boss wipes by progress
+// (scoring 1.8.0 E3, progress_rule "tonight"): a raid run only, as E4's
+// drop rule is raid-only. Every other run keeps the flat wipe_weight, has no
+// farm wipes and so no farm-wipe cap.
+func ProgressWeights(runKind model.RunKind, c cfg.Config) bool {
+	return runKind == model.RunRaid && c.Scoring.Night.ProgressRule == "tonight"
+}
+
 // fightWeight is shared by score aggregation and the transient comparison.
-// Under progress_rule "tonight" a progress wipe weighs as a kill and a farm
-// wipe weighs farm_wipe_weight (before the cap); "off" keeps wipe_weight.
-func fightWeight(f model.Fight, fs model.FightScore, farm bool, c cfg.Config) *big.Rat {
+// When ProgressWeights holds a progress wipe weighs as a kill and a farm
+// wipe weighs farm_wipe_weight (before the cap); otherwise ("off", or a
+// non-raid run) a wipe weighs wipe_weight.
+func fightWeight(f model.Fight, fs model.FightScore, farm bool, runKind model.RunKind, c cfg.Config) *big.Rat {
 	w := integer(1)
 	if f.Boss {
 		w = decimal(c.Scoring.Night.KillWeight)
 		if f.Success == model.Some(0) {
 			switch {
-			case c.Scoring.Night.ProgressRule != "tonight":
+			case !ProgressWeights(runKind, c):
 				w = decimal(c.Scoring.Night.WipeWeight)
 			case farm:
 				w = decimal(c.Scoring.Night.FarmWipeWeight)
@@ -262,13 +275,13 @@ func rank(out []model.NightScore, coverage []*big.Rat, c cfg.Config) {
 	}
 }
 
-// FarmWipes lists the night's farm wipes under progress_rule "tonight": boss
-// wipes of an encounter and difficulty killed earlier in the same night. It
-// is empty under "off". There is no kill history across nights: each night
-// is judged on its own.
-func FarmWipes(fights []model.Fight, c cfg.Config) map[string]bool {
+// FarmWipes lists a raid night's farm wipes under progress_rule "tonight":
+// boss wipes of an encounter and difficulty killed earlier in the same night.
+// It is empty under "off" and for a non-raid run (ProgressWeights). There is
+// no kill history across nights: each night is judged on its own.
+func FarmWipes(runKind model.RunKind, fights []model.Fight, c cfg.Config) map[string]bool {
 	out := map[string]bool{}
-	if c.Scoring.Night.ProgressRule != "tonight" {
+	if !ProgressWeights(runKind, c) {
 		return out
 	}
 	type key struct{ encounter, difficulty int64 }

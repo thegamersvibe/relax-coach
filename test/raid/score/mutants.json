@@ -912,7 +912,7 @@
   },
   {
     "file": "desktop/internal/raid/score/night_parts.go",
-    "old": "w := fightWeight(f, fs, farm[f.ID], c)",
+    "old": "w := fightWeight(f, fs, farm[f.ID], runKind, c)",
     "new": "w := integer(1)",
     "killed_by": "TestNightRolePartsGroups"
   },
@@ -1470,7 +1470,7 @@
   },
   {
     "file": "desktop/internal/raid/score/night_parts.go",
-    "old": "role.include(byID[fs.FightID], fs, integer(0), farm[fs.FightID], c)",
+    "old": "role.include(byID[fs.FightID], fs, integer(0), farm[fs.FightID], runKind, c)",
     "new": "_ = byID",
     "killed_by": "TestNightTableUsesScoredFights",
     "rule": "night table judges the core over the role fights"
@@ -1981,20 +1981,6 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "if len(spells) == 0 && len(carriers) == 0 || !cfg.Monotonic(f.Events) {",
-    "new": "if !cfg.Monotonic(f.Events) {",
-    "killed_by": "TestAvoidableUnmeasured",
-    "rule": "E1a no mechanic is unmeasured, never 100"
-  },
-  {
-    "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "if !ok || maxHP <= 0 || missing {",
-    "new": "if !ok || missing {",
-    "killed_by": "TestAvoidableUnmeasured",
-    "rule": "E1a no max health unmeasured"
-  },
-  {
-    "file": "desktop/internal/raid/score/measure_avoidable.go",
     "old": "maxHP = max(maxHP, e.HPMax.V)",
     "new": "maxHP = e.HPMax.V",
     "killed_by": "TestAvoidableFractionOfMaxHealth",
@@ -2042,13 +2028,6 @@
     "new": "splash, ok := c.Scoring.CountPenalties[\"carrier_splash_hit\"]\n\t\tok = true",
     "killed_by": "TestCarrierSplashCharged",
     "rule": "E1b unconfigured penalty"
-  },
-  {
-    "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "\t\tfor _, id := range revive[i] {\n\t\t\tif tanks[id] {\n\t\t\t\tdead[id] = false\n\t\t\t}\n\t\t}",
-    "new": "\t\tfor range revive[i] {\n\t\t}",
-    "killed_by": "TestAggroEpisodes",
-    "rule": "E1c resurrected tank"
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
@@ -2430,7 +2409,7 @@
   },
   {
     "file": "desktop/internal/raid/score/night.go",
-    "old": "case c.Scoring.Night.ProgressRule != \"tonight\":",
+    "old": "case !ProgressWeights(runKind, c):",
     "new": "case true:",
     "killed_by": "TestE3ProgressWipeWeighsAKill",
     "rule": "E3 progress wipes weigh a kill"
@@ -2465,8 +2444,8 @@
   },
   {
     "file": "desktop/internal/raid/score/night.go",
-    "old": "ProgressRule != \"tonight\" {\n\t\treturn out",
-    "new": "ProgressRule == \"\" {\n\t\treturn out",
+    "old": "if !ProgressWeights(runKind, c) {\n\t\treturn out",
+    "new": "if false {\n\t\treturn out",
     "killed_by": "TestE3FarmWipesListsOnlyWipesAfterAKill",
     "rule": "E3 off lists no farm wipes"
   },
@@ -2553,6 +2532,132 @@
     "new": "return m.score(&m.allBoss, &m.allTrash, &m.allBoss, &m.allTrash, false, c)",
     "killed_by": "TestCorelessShortPullCarriesNoCoverage",
     "rule": "E3 coreless coverage reads the coverage groups"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\treturn runKind == model.RunRaid && c.Scoring.Night.ProgressRule == \"tonight\"\n",
+    "new": "\treturn c.Scoring.Night.ProgressRule == \"tonight\"\n",
+    "killed_by": "TestE3DungeonProgressWipeKeepsTheFlatWeight",
+    "rule": "E3 progress weights are raid-only (#186)"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\treturn runKind == model.RunRaid && c.Scoring.Night.ProgressRule == \"tonight\"\n",
+    "new": "\treturn runKind == model.RunRaid || c.Scoring.Night.ProgressRule == \"tonight\"\n",
+    "killed_by": "TestE3OffKeepsTheFlatWipeWeight",
+    "rule": "E3 progress weights need both a raid run and progress_rule tonight"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "if d := duration(f); runKind == model.RunRaid && f.Boss && d.Present",
+    "new": "if d := duration(f); f.Boss && d.Present",
+    "killed_by": "TestE3DungeonShortPullKeepsItsCoverage",
+    "rule": "E3 short-pull coverage rule is raid-only (#186)"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\t\t\tcase !ProgressWeights(runKind, c):\n",
+    "new": "\t\t\tcase c.Scoring.Night.ProgressRule != \"tonight\":\n",
+    "killed_by": "TestE3DungeonProgressWipeKeepsTheFlatWeight",
+    "rule": "fightWeight reads the raid-only progress guard"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\tout := map[string]bool{}\n\tif !ProgressWeights(runKind, c) {\n",
+    "new": "\tout := map[string]bool{}\n\tif c.Scoring.Night.ProgressRule != \"tonight\" {\n",
+    "killed_by": "TestE3FarmWipesAreRaidOnly",
+    "rule": "FarmWipes is empty for a non-raid run"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "roles[fs.Role].include(f, fs, coverage, n.farm[f.ID], n.runKind, c)",
+    "new": "roles[fs.Role].include(f, fs, coverage, n.farm[f.ID], model.RunRaid, c)",
+    "killed_by": "TestE3DungeonShortPullKeepsItsCoverage",
+    "rule": "Night scores the role totals with its run kind"
+  },
+  {
+    "file": "desktop/internal/raid/score/night_parts.go",
+    "old": "w := fightWeight(f, fs, farm[f.ID], runKind, c)",
+    "new": "w := fightWeight(f, fs, farm[f.ID], model.RunRaid, c)",
+    "killed_by": "TestE3DungeonNightTableAndContributingFollowTheScore",
+    "rule": "night table weighs fights with the run kind"
+  },
+  {
+    "file": "desktop/internal/raid/score/night_parts.go",
+    "old": "farm := FarmWipes(runKind, fights, c)",
+    "new": "farm := FarmWipes(model.RunRaid, fights, c)",
+    "killed_by": "TestE3DungeonNightTableAndContributingFollowTheScore",
+    "rule": "night table reads farm wipes with the run kind"
+  },
+  {
+    "file": "desktop/internal/raid/score/contributing.go",
+    "old": "w := fightWeight(f, fs, farm[f.ID], runKind, c)",
+    "new": "w := fightWeight(f, fs, farm[f.ID], model.RunRaid, c)",
+    "killed_by": "TestE3DungeonNightTableAndContributingFollowTheScore",
+    "rule": "contributing weights use the run kind"
+  },
+  {
+    "file": "desktop/internal/raid/score/contributing.go",
+    "old": "farm := FarmWipes(runKind, fights, c)",
+    "new": "farm := FarmWipes(model.RunRaid, fights, c)",
+    "killed_by": "TestE3DungeonNightTableAndContributingFollowTheScore",
+    "rule": "contributing reads farm wipes with the run kind"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "farm: FarmWipes(runKind, fights, c)}",
+    "new": "farm: FarmWipes(model.RunRaid, fights, c)}",
+    "killed_by": "TestE3DungeonFarmWipesKeepTheFlatWeightUncapped",
+    "rule": "Night reads farm wipes with its run kind"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "\t\tsums[i].include(f, fs, coverage, n.farm[f.ID], n.runKind, c)",
+    "new": "\t\tsums[i].include(f, fs, coverage, n.farm[f.ID], model.RunRaid, c)",
+    "killed_by": "TestE3NonRaidSplitRoleNightKeepsTheFlatWipeWeight",
+    "rule": "E3 raid-only: the all-roles totals read the night's run kind"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\treturn runKind == model.RunRaid && c.Scoring",
+    "new": "\treturn runKind != model.RunDungeon && c.Scoring",
+    "killed_by": "TestE3NonRaidKindsKeepTheFlatWipeWeight",
+    "rule": "E3 raid-only: an unknown run kind keeps the flat wipe weight"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "runKind == model.RunRaid && f.Boss && d.Present",
+    "new": "runKind != model.RunDungeon && f.Boss && d.Present",
+    "killed_by": "TestE3NonRaidKindsKeepShortPullCoverage",
+    "rule": "E3 raid-only: an unknown run kind keeps short-pull coverage"
+  },
+  {
+    "file": "desktop/internal/raid/score/night_parts.go",
+    "old": "role.include(byID[fs.FightID], fs, integer(0), farm[fs.FightID], runKind, c)",
+    "new": "role.include(byID[fs.FightID], fs, integer(0), farm[fs.FightID], model.RunRaid, c)",
+    "killed_by": "TestE3NightRolePartsDroppedBossesUseTheRunKind",
+    "rule": "E3 raid-only: the officer table decides dropped bosses with the night's run kind"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if len(spells) == 0 && len(carriers) == 0 || !cfg.Monotonic(f.Events) {",
+    "new": "if !cfg.Monotonic(f.Events) {",
+    "killed_by": "TestAvoidableUnmeasured",
+    "rule": "E1a no mechanic is unmeasured, never 100"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if !ok || maxHP <= 0 || missing {",
+    "new": "if !ok || missing {",
+    "killed_by": "TestAvoidableUnmeasured",
+    "rule": "E1a no max health unmeasured"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "\t\tfor _, id := range revive[i] {\n\t\t\tif tanks[id] {\n\t\t\t\tdead[id] = false\n\t\t\t}\n\t\t}",
+    "new": "\t\tfor range revive[i] {\n\t\t}",
+    "killed_by": "TestAggroEpisodes",
+    "rule": "E1c resurrected tank"
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",

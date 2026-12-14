@@ -22,7 +22,7 @@ func TestCompareWeightedParts(t *testing.T) {
 	c := config(t)
 	c.Scoring.Weights.DPS = cfg.PartWeights{Output: 10, Activity: 20, Mechanics: 35, Utility: 25, Preparation: 10}
 	f := officer(roster[3].Name, roster[0].Name)
-	got, err := Compare(ns, roster, c, f, fights)
+	got, err := Compare(ns, roster, c, f, model.RunRaid, fights)
 	if err != nil || len(got.Top) != 1 || len(got.Bottom) != 1 {
 		t.Fatalf("compare: %+v %v", got, err)
 	}
@@ -37,7 +37,7 @@ func TestCompareWeightedParts(t *testing.T) {
 		t.Fatalf("bottom: %+v", b)
 	}
 	c.Scoring.Weights.DPS = cfg.PartWeights{Output: 1, Activity: 14, Mechanics: 50, Utility: 25, Preparation: 10}
-	got, err = Compare(ns, roster, c, f, fights)
+	got, err = Compare(ns, roster, c, f, model.RunRaid, fights)
 	if err != nil || got.Top[0].Part == nil || got.Top[0].Part.Name != "mechanics" {
 		t.Fatal("configured role weights ignored")
 	}
@@ -49,29 +49,29 @@ func TestCompareRoleAvailability(t *testing.T) {
 	f := officer(roster[3].Name, roster[0].Name)
 	ns[3].Fights[0].Role = "tank"
 	ns[3].Fights[0].Parts[0].Tenths = model.Some(500) // below the eventual tank median
-	got, err := Compare(ns, roster, c, f, fights)
+	got, err := Compare(ns, roster, c, f, model.RunRaid, fights)
 	if err != nil || got.Top[0].Part != nil || got.Top[0].PartReason != "no comparison in his role" {
 		t.Fatal("lone role fabricated median")
 	}
 	// Two ranked tanks suffice, but each part independently requires two values.
 	ns[2].Fights[0].Role = "tank"
 	ns[2].Fights[0].Parts[0].Tenths = model.Opt{}
-	got, err = Compare(ns, roster, c, f, fights)
+	got, err = Compare(ns, roster, c, f, model.RunRaid, fights)
 	if err != nil || got.Top[0].Part != nil || got.Top[0].PartReason != "no comparison in his role" {
 		t.Fatal("unmeasured peer fabricated zero")
 	}
 	ns[2].Fights[0].Parts[0].Tenths = model.Some(700)
-	got, err = Compare(ns, roster, c, f, fights)
+	got, err = Compare(ns, roster, c, f, model.RunRaid, fights)
 	if err != nil || got.Top[0].Part == nil || got.Top[0].Part.Median.Cmp(big.NewRat(60, 1)) != 0 || got.Top[0].Part.Weight.Cmp(big.NewRat(10, 1)) != 0 {
 		t.Fatal("two measured ranked tanks should compare")
 	}
 	ns[3].Fights = append(ns[3].Fights, model.FightScore{FightID: "second", Role: "healer", Tenths: model.Some(600)})
 	fights = append(fights, model.Fight{ID: "second", Boss: true, Success: model.Some(1)})
-	got, err = Compare(ns, roster, c, f, fights)
+	got, err = Compare(ns, roster, c, f, model.RunRaid, fights)
 	if err != nil || got.Top[0].Part != nil || got.Top[0].PartReason != "role split evenly, no part comparison" {
 		t.Fatal("even role split fabricated explanation")
 	}
-	got, err = Compare(ns, roster, c, f, nil)
+	got, err = Compare(ns, roster, c, f, model.RunRaid, nil)
 	if err == nil || got.Ranked != 0 || len(got.Top)+len(got.Bottom) != 0 {
 		t.Fatal("missing original fights returned partial comparison")
 	}
@@ -85,7 +85,7 @@ func TestComparePartTiesAndExactMedian(t *testing.T) {
 		parts(&ns[i], p[0], p[1])
 	}
 	c.Scoring.Weights.DPS = cfg.PartWeights{Output: 20, Mechanics: 40, Activity: 20, Utility: 10, Preparation: 10}
-	got, err := Compare(ns, roster, c, f, fights)
+	got, err := Compare(ns, roster, c, f, model.RunRaid, fights)
 	if err != nil || got.Top[0].Part == nil || got.Top[0].Part.Name != "mechanics" || got.Bottom[0].Part.Name != "mechanics" {
 		t.Fatal("equal impact must choose larger role weight")
 	}
@@ -94,7 +94,7 @@ func TestComparePartTiesAndExactMedian(t *testing.T) {
 		ns[i].Fights[0].Parts[1].Tenths = ns[i].Fights[0].Parts[0].Tenths
 	}
 	for range 20 {
-		got, err = Compare(ns, roster, c, f, fights)
+		got, err = Compare(ns, roster, c, f, model.RunRaid, fights)
 		if err != nil || got.Top[0].Part == nil || got.Top[0].Part.Name != "mechanics" || got.Bottom[0].Part.Name != "mechanics" {
 			t.Fatal("equal impact/weight must choose ASCII part name")
 		}
@@ -104,7 +104,7 @@ func TestComparePartTiesAndExactMedian(t *testing.T) {
 	parts(&ns[2], 601, 600)
 	parts(&ns[0], 800, 800)
 	parts(&ns[3], 400, 400)
-	got, err = Compare(ns, roster, c, f, fights)
+	got, err = Compare(ns, roster, c, f, model.RunRaid, fights)
 	if err != nil || got.Top[0].Part == nil || got.Top[0].Part.Name != "output" || got.Top[0].Part.Median.Cmp(big.NewRat(1201, 20)) != 0 || got.Top[0].Part.Impact.Cmp(big.NewRat(-1203, 2)) != 0 {
 		t.Fatal("median rounded before choosing part")
 	}
@@ -117,7 +117,7 @@ func TestComparePartTiesAndExactMedian(t *testing.T) {
 	extra[4].Fights[0].Role = "healer"
 	ns = append(ns, extra[4])
 	roster = append(roster, rr[4])
-	got, err = Compare(ns, roster, c, f, fights)
+	got, err = Compare(ns, roster, c, f, model.RunRaid, fights)
 	if err != nil || got.Top[0].Part == nil || got.Top[0].Part.Median.Cmp(big.NewRat(60, 1)) != 0 {
 		t.Fatal("odd role median")
 	}

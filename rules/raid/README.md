@@ -100,6 +100,26 @@ The full exported shapes and JSON tags are in
 
 All file structs embed `Metadata { Schema int; Version, Source string }`.
 
+### Avoidable damage follow-ups (scoring 1.8.2)
+
+- A hit on a corpse is not avoidable damage and no warning. The corpse runs
+  from the player's death to the line where `cfg.Revivals` revives him; a
+  resurrection his next health sample contradicts and that is never
+  accepted leaves him a corpse to his next death or the fight end. Avoidable
+  hits and carrier hits read the same corpse state (`cfg.Corpses`).
+- The other avoidable false-blame follow-ups of #197 (wipe call, stuns,
+  other players' auras, per-aura locks) ship with it.
+- The version moves from 1.8.1 to 1.8.2 so a night's `configVersion` tells
+  nights scored under these rules from 1.8.1 nights.
+
+### Raid-only wipe weighting (scoring 1.8.1)
+
+- `night.progress_rule` and `night.min_coverage_pull_ms` apply to raid runs
+  only. Dungeons and other non-raid runs keep `wipe_weight` for every boss
+  wipe and every pull's coverage weight, as before 1.8.0.
+- The version moves from 1.8.0 to 1.8.1 so a night's `configVersion` tells
+  dungeon nights scored under these rules from 1.8.0 nights.
+
 ### Owner rulings after Hyjal (scoring 1.8.0)
 
 - Output and activity divide by the whole pull, not time alive (E2).
@@ -110,6 +130,10 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   (after a kill of the same boss and difficulty tonight) weigh
   `farm_wipe_weight` (a quarter of a kill), capped together at `farm_wipe_cap`
   (a fifth) of the player's boss weight; `off` keeps `wipe_weight` (E3).
+  `night.min_coverage_pull_ms` (10 s): a shorter boss pull carries no
+  coverage weight. Both E3 rules apply to raid runs only, as E4 does: a
+  dungeon or other non-raid run weighs every boss wipe at `wipe_weight`, has
+  no farm wipes and keeps a short pull's coverage weight.
 - The version moves from 1.7.1 to 1.8.0 so a night's `configVersion` tells
   nights scored under these rules from older ones.
 

@@ -19,7 +19,7 @@ func TestNightRolePartsConfigSnapshot(t *testing.T) {
 	}
 	fights := []model.Fight{{ID: "kill", Boss: true, Success: model.Some(1)}}
 	n := model.NightScore{PlayerID: "a", Fights: []model.FightScore{nightPartFight("kill", "dps", 900)}}
-	want, err := score.NightRoleParts(fights, n, *c)
+	want, err := score.NightRoleParts(model.RunRaid, fights, n, *c)
 	if err != nil || want.Role != "dps" || want.Split || len(want.Parts) != 1 || want.Parts["output"].Cmp(big.NewRat(90, 1)) != 0 {
 		t.Fatalf("snapshot fixture: %+v %v", want, err)
 	}
@@ -28,14 +28,14 @@ func TestNightRolePartsConfigSnapshot(t *testing.T) {
 	c.Scoring.Night.KillWeight = 0
 	c.Scoring.RatioPoints = nil
 	clear(c.Scoring.MeasureWeights)
-	got, err := score.NightRoleParts(fights, n, *c)
+	got, err := score.NightRoleParts(model.RunRaid, fights, n, *c)
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("summary read the editable view instead of the validated snapshot: %+v %v", got, err)
 	}
 	// A detached snapshot is intentionally editable and has no hidden defaults.
 	detached := c.Snapshot()
 	detached.Scoring.Night.KillWeight = 0
-	got, err = score.NightRoleParts(fights, n, detached)
+	got, err = score.NightRoleParts(model.RunRaid, fights, n, detached)
 	// The role is a fight count, not a weight; the zero-weight kill adds no part.
 	if err != nil || got.Role != "dps" || got.Split || len(got.Parts) != 0 {
 		t.Fatalf("caller-constructed snapshot ignored: %+v %v", got, err)
