@@ -147,7 +147,7 @@ func (b *nativeBridge) raidActionLockedFrom(method, arg string, save []byte, src
 		}
 	}
 	saveErr := saveRaidPages(pages, file)
-	uploadNotices, uploadErr := b.queueSavedRaidPages(pages, file)
+	uploadNotices, uploadErr := b.queueSavedRaidPages(pages, file, save)
 	selection.Path = file.Name()
 	if method == "raidOpen" || method == "raidNight" {
 		a.raidSelection = &selection

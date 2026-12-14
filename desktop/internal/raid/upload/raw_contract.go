@@ -37,14 +37,22 @@ func (w rawWire) start(ctx context.Context, m Manifest) (rawStart, error) {
 	if err := validateSummary(v.rawSummary, m); err != nil {
 		return rawStart{}, err
 	}
-	if v.MaxPartBytes != PartMaxBytes || v.MaxRawBytes != RawMaxBytes || len(v.Uploads) != m.PartCount {
+	if v.MaxPartBytes != PartMaxBytes || v.MaxRawBytes != RawMaxBytes || len(v.Uploads) != rawObjects(m) {
 		return rawStart{}, &Refusal{Code: "unexpected_response"}
 	}
 	out := rawStart{rawSummary: v.rawSummary}
 	for i, p := range v.Uploads {
 		prefix := fmt.Sprintf("raw/%s/part-%03d-", m.RawHash, i)
+		var object Digest
+		if i < m.PartCount {
+			object = m.Parts[i].Digest
+		} else {
+			// The site's prep object: raw/<rawHash>/prep.json-<attempt>.gz.
+			prefix = fmt.Sprintf("raw/%s/prep.json-", m.RawHash)
+			object = Digest{SHA256: m.Prep.SHA256, Bytes: m.Prep.Bytes}
+		}
 		suffix, ok := strings.CutPrefix(p.Path, prefix)
-		if p.Part != i || p.SHA256 != m.Parts[i].SHA256 || p.Bytes != m.Parts[i].Bytes || !ok || !attemptSuffix.MatchString(suffix) {
+		if p.Part != i || p.SHA256 != object.SHA256 || p.Bytes != object.Bytes || !ok || !attemptSuffix.MatchString(suffix) {
 			return rawStart{}, &Refusal{Code: "unexpected_response"}
 		}
 		confirmed := contains(v.Confirmed, i)
@@ -115,6 +123,14 @@ func (c *Client) UploadRaw(ctx context.Context, in RawInput) error {
 	}
 	if err = c.rawAllowed(source.SHA256); err != nil {
 		return err
+	}
+	// The excerpt goes only with a first upload. A raw this app already saw
+	// complete (by a build that sent no prep, or with another capture) gets
+	// its manifest built fresh without prep: the site refuses any start that
+	// differs from the stored row (upload_conflict), and fresh night ids let
+	// it see a re-split. A stored manifest is never replayed.
+	if in.Prep != nil && c.rawComplete(source.SHA256) {
+		in.Prep = nil
 	}
 	p, err := Prepare(ctx, filepath.Join(c.dir, "staging"), in, time.Now())
 	if err != nil {

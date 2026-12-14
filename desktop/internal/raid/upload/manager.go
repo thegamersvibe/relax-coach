@@ -167,6 +167,7 @@ func newManager(dir string, t Transport, serverScoring bool) (*Manager, error) {
 			return nil, err
 		}
 	}
+	m.cleanPrepLocked(prepStaleAge)
 	return m, nil
 }
 func (m *Manager) enabledLocked() bool { return m.state.Enabled == nil || *m.state.Enabled }
@@ -181,6 +182,7 @@ func (m *Manager) saveLocked(s uploadState) error {
 	m.state = s
 	m.status.Revision++
 	m.noticeLocked() // a changed queue may have made the event notice stale
+	m.cleanPrepLocked(0)
 	return nil
 }
 
@@ -422,15 +424,25 @@ func (m *Manager) Enqueue(in RawInput) error {
 		return errors.New(UploadOnlyOff)
 	}
 	in.Nights = raidNightFiles(in.Nights)
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	// The excerpt is frozen before the job exists, so every retry, restart
+	// or relink sends these exact bytes; failure or oversize: no prep. It is
+	// frozen under m.mu so cleanPrepLocked never sees it before its job; a
+	// copy this call does not keep goes at the next clean.
+	if in.Prep == nil && len(in.PrepExcerpt) > 0 {
+		if d, e := FreezePrep(m.dir, in.PrepExcerpt); e == nil {
+			in.Prep = d
+		}
+	}
+	in.PrepExcerpt = nil
 	data, err := json.Marshal(in)
 	if err != nil {
 		return errors.New("Could not prepare upload queue.")
 	}
 	var copyInput RawInput
 	_ = json.Unmarshal(data, &copyInput)
-
-	m.mu.Lock()
-	defer m.mu.Unlock()
 	if m.closed {
 		return errors.New("Application is closing.")
 	}
@@ -473,6 +485,9 @@ func (m *Manager) Enqueue(in RawInput) error {
 	for i, j := range m.state.Jobs {
 		if !j.Stopped && j.Input.Path == copyInput.Path && sameRaw(j.Input, copyInput) && (j.Input.Found == nil) == (copyInput.Found == nil) {
 			copyInput.Nights = mergeNights(j.Input.Nights, copyInput.Nights)
+			// The queued manifest is frozen: a later capture never adds,
+			// replaces or drops its prep.
+			copyInput.Prep = j.Input.Prep
 			if _, _, _, err := inputMetadata(copyInput); err != nil {
 				return err
 			}
