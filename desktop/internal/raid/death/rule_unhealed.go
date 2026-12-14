@@ -72,8 +72,9 @@ func unhealed(c *context) verdict {
 		return verdict{}
 	}
 	from := c.view.events[start].TimeMs
-	for _, e := range c.window {
-		if e.TimeMs < from || e.Dst.ID != c.victim.ID {
+	for i := c.start; i <= c.end; i++ {
+		e := c.view.events[i]
+		if e.TimeMs < from || e.Dst.ID != c.victim.ID || c.view.corpse[i] { // no protection of a corpse (cfg.CorpseHits)
 			continue
 		}
 		if e.Kind == model.Heal && effective(e) > 0 || e.Kind == model.Absorb && nonnegative(e.Amount) > 0 || damage(e) && nonnegative(e.Absorbed) > 0 {

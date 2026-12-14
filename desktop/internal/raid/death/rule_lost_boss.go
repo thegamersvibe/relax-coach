@@ -30,7 +30,7 @@ func lostBoss(c *context) verdict {
 	holder := ""
 	for i := turn - 1; i >= 0; i-- {
 		e := c.view.events[i]
-		if melee(e) && e.Src.ID == killing.Src.ID {
+		if melee(e) && e.Src.ID == killing.Src.ID && !c.view.corpse[i] { // a swing on a corpse holds no boss (cfg.CorpseHits)
 			if e.TimeMs > at || at-e.TimeMs > c.params.WindowMs {
 				return unknown
 			}
@@ -71,7 +71,7 @@ func lethalTurn(c *context, bossID string) int {
 	turn := -1
 	for i := killingHit(c); i > first; i-- {
 		e := c.view.events[i]
-		if !melee(e) || e.Src.ID != bossID {
+		if !melee(e) || e.Src.ID != bossID || c.view.corpse[i] { // a corpse is no target (cfg.CorpseHits)
 			continue
 		}
 		if e.Dst.ID == c.victim.ID {

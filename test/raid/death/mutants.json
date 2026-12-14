@@ -933,5 +933,33 @@
     "new": "\tif rez {\n\t\treturn c.end\n\t}",
     "killed_by": "TestCorpseUntilMatchesCfgCorpseHits",
     "rule": "UNHEALED a never-accepted rez leaves him a corpse through his death line (cfg.Corpses), #197 r4 follow-up"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_lost_boss.go",
+    "old": "e.Src.ID == killing.Src.ID && !c.view.corpse[i] { // a swing on a corpse holds no boss",
+    "new": "e.Src.ID == killing.Src.ID { // a swing on a corpse holds no boss",
+    "killed_by": "TestLostBossHolderIgnoresCorpseSwing",
+    "rule": "LOSTBOSS the holder scan skips a swing on a corpse (cfg.CorpseHits), r2 F1"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_lost_boss.go",
+    "old": "e.Src.ID != bossID || c.view.corpse[i] { // a corpse is no target",
+    "new": "e.Src.ID != bossID { // a corpse is no target",
+    "killed_by": "TestLethalTurnIgnoresCorpseSwing",
+    "rule": "LOSTBOSS the lethal turn skips a swing on a corpse (cfg.CorpseHits), r2 F1"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_carrier.go",
+    "old": "hits := cfg.CarrierHits(c.view.events, m,",
+    "new": "hits := cfg.CarrierHits(c.view.events[:c.end+1], m,",
+    "killed_by": "TestCarrierDeathReadsTheWholeFight",
+    "rule": "CARRIER the death reads the whole fight's corpse state, as the score, r2 F2"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_unhealed.go",
+    "old": "e.Dst.ID != c.victim.ID || c.view.corpse[i] { // no protection of a corpse",
+    "new": "e.Dst.ID != c.victim.ID { // no protection of a corpse",
+    "killed_by": "TestUnhealedCorpseAbsorbDoesNotClearTheLiveRun",
+    "rule": "UNHEALED a heal/absorb on the corpse clears no live run (cfg.CorpseHits), r2 N1"
   }
 ]
