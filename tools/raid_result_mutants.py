@@ -67,6 +67,10 @@ MUTANTS = [
     ("explain-next-dropped", RESULT+"projection.go", [("\"next\": stringsArray(e.Next)", "\"next\": stringsArray(nil)")], "./internal/raidworker", "TestNightExplainStoredNextUnrankedAndDroppedPull"),
     ("explain-not-projected", RESULT+"projection.go", [("in.Kind == model.RunRaid && len(e.Why)+len(e.Next) > 0 {", "false {")], "./internal/raid/result", "TestNightExplainAdditiveAndEmpty"),
     ("explain-empty-written", RESULT+"projection.go", [("in.Kind == model.RunRaid && len(e.Why)+len(e.Next) > 0 {", "in.Kind == model.RunRaid && e.Why != nil || in.Kind == model.RunRaid && len(in.Explain) > 0 {")], "./internal/raid/result", "TestNightExplainAdditiveAndEmpty"),
+    # The one avoidable fix compares the carrier splash with the most-hit
+    # ability over every listed one; taking the first (most damage) instead
+    # names the wrong ability.
+    ("explain-avoid-pick-first-name", "internal/raid/pipeline/explain.go", [("if pick == \"\" || mine[n].Hits > mine[pick].Hits {", "if pick == \"\" {")], "./internal/raid/pipeline", "TestExplainAvoidFixPicksMostHitsNotMostDamage"),
     # Review nit 2: a shield id outside the reader's spellId range joins the
     # Unknown absorb row; 2^53-1 keeps its own row.
     ("absorb-negative-shield-id-own-row", "internal/raid/browse/metrics.go", [("e.ExtraSpellID.V > 0 && e.ExtraSpellID.V <= maxSafe", "e.ExtraSpellID.V != 0 && e.ExtraSpellID.V <= maxSafe")], "./internal/raid/browse", "TestAbsorbsOutOfRangeShieldIDJoinsUnknownRow"),
