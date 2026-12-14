@@ -52,15 +52,15 @@ func TestServerScoringLiveBuildGates(t *testing.T) {
 	}
 
 	// Demote before queueing: the running loop may take a queued job at once.
-	f.setRole("member")
+	f.setRole("raider")
 	f.reset()
 	_, third := foundInput(t, []byte("third synthetic\n"))
 	if err = m.Enqueue(third); err != nil {
 		t.Fatal(err)
 	}
 	m.Wake()
-	s = waitStatus(t, m, func(s Status) bool { return s.Pending == 0 && !s.Busy && s.Role == "member" })
-	if calls := f.seen(); strings.Contains(calls, "raw") || s.Message != UploadOnlyOfficersOnly {
+	s = waitStatus(t, m, func(s Status) bool { return s.Pending == 0 && !s.Busy && s.Role == "raider" })
+	if calls := f.seen(); strings.Contains(calls, "raw") || s.Message != UploadOnlyMembersOnly {
 		t.Fatalf("(a) a demoted device's upload-only job: calls %s, message %q", calls, s.Message)
 	}
 }

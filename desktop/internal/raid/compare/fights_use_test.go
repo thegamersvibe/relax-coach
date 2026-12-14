@@ -50,7 +50,7 @@ func TestCompareFightsUseGuardControls(t *testing.T) {
 		`_ = &fights`,
 		`consume := func(v any) {}; consume(fights)`,
 		`fights = append(fights, model.Fight{})`,
-		`forward := score.NightRoleParts; _, _ = forward(fights, scores[0], c)`,
+		`forward := score.NightRoleParts; _, _ = forward(runKind, fights, scores[0], c)`,
 	} {
 		t.Run(insert, func(t *testing.T) {
 			src["compare.go"] = strings.Replace(original, "out := Report{Officer: officer.Officer}", insert+"; out := Report{Officer: officer.Officer}", 1)
@@ -65,16 +65,21 @@ func TestCompareFightsUseGuardControls(t *testing.T) {
 		t.Fatal("guard missed another fight type in another file")
 	}
 	delete(src, "side.go")
-	src["compare.go"] = strings.Replace(original, "score.NightRoleParts(fights, n, c)", "score.NightRoleParts(nil, n, c)", 1)
+	src["compare.go"] = strings.Replace(original, "score.NightRoleParts(runKind, fights, n, c)", "score.NightRoleParts(runKind, nil, n, c)", 1)
 	if err := checkFightsUse(src); err == nil {
 		t.Fatal("guard missed failure to forward fights")
+	}
+	src["compare.go"] = strings.Replace(original, "score.NightRoleParts(runKind, fights, n, c)", "score.NightRoleParts(model.RunRaid, fights, n, c)", 1)
+	if err := checkFightsUse(src); err == nil {
+		t.Fatal("guard missed a run kind other than Compare's")
 	}
 }
 
 // This intentionally inspects every production file, not just compare.go.
-// A fight slice may exist only as Compare's fifth argument. Every reference
-// to that binding must be the direct first argument of NightRoleParts. Aliases,
-// indexing, range, reflection, len, reassignment and helpers therefore fail.
+// A fight slice may exist only as Compare's sixth argument. Every reference
+// to that binding must be the direct second argument of NightRoleParts, after
+// Compare's run kind. Aliases, indexing, range, reflection, len, reassignment
+// and helpers therefore fail.
 func checkFightsUse(sources map[string]string) error {
 	fightTypes, calls, comparisons := 0, 0, 0
 	for path, src := range sources {
@@ -101,7 +106,7 @@ func checkFightsUse(sources map[string]string) error {
 			id, ok := e.(*ast.Ident)
 			return ok && id.Obj == nil && imports[id.Name] == "github.com/thegamersvibe/relax-coach/desktop/internal/raid/"+base
 		}
-		var parameter *ast.Ident
+		var parameter, kind *ast.Ident
 		var fightType ast.Expr
 		for _, decl := range file.Decls {
 			fn, ok := decl.(*ast.FuncDecl)
@@ -109,22 +114,29 @@ func checkFightsUse(sources map[string]string) error {
 				continue
 			}
 			comparisons++
-			if len(fn.Type.Params.List) != 5 {
-				return fmt.Errorf("Compare must have five inputs")
+			if len(fn.Type.Params.List) != 6 {
+				return fmt.Errorf("Compare must have six inputs")
 			}
-			field := fn.Type.Params.List[4]
+			kindField := fn.Type.Params.List[4]
+			if len(kindField.Names) != 1 {
+				return fmt.Errorf("fifth input must name the run kind")
+			}
+			if sel, ok := kindField.Type.(*ast.SelectorExpr); !ok || sel.Sel.Name != "RunKind" || !isPackage(sel.X, "model") {
+				return fmt.Errorf("fifth input must be model.RunKind")
+			}
+			field := fn.Type.Params.List[5]
 			if len(field.Names) != 1 {
-				return fmt.Errorf("fifth input must name the fight slice")
+				return fmt.Errorf("sixth input must name the fight slice")
 			}
 			array, ok := field.Type.(*ast.ArrayType)
 			if !ok || array.Len != nil {
-				return fmt.Errorf("fifth input must be a slice")
+				return fmt.Errorf("sixth input must be a slice")
 			}
 			sel, ok := array.Elt.(*ast.SelectorExpr)
 			if !ok || sel.Sel.Name != "Fight" || !isPackage(sel.X, "model") {
-				return fmt.Errorf("fifth input must be []model.Fight")
+				return fmt.Errorf("sixth input must be []model.Fight")
 			}
-			parameter, fightType = field.Names[0], sel
+			parameter, kind, fightType = field.Names[0], kindField.Names[0], sel
 		}
 		var bad error
 		var stack []ast.Node
@@ -141,13 +153,19 @@ func checkFightsUse(sources map[string]string) error {
 			if sel, ok := node.(*ast.SelectorExpr); ok && sel.Sel.Name == "Fight" && isPackage(sel.X, "model") {
 				fightTypes++
 				if node != fightType {
-					bad = fmt.Errorf("%s: model.Fight outside fifth input", path)
+					bad = fmt.Errorf("%s: model.Fight outside sixth input", path)
 				}
 			}
 			if id, ok := node.(*ast.Ident); ok && parameter != nil && id.Obj == parameter.Obj && id != parameter {
 				call, ok := parent.(*ast.CallExpr)
 				valid := false
-				if ok && len(call.Args) == 3 && call.Args[0] == id {
+				// NightRoleParts(runKind, fights, ...): the run kind is
+				// Compare's own, forwarded as given.
+				var first *ast.Ident
+				if ok && len(call.Args) == 4 {
+					first, _ = call.Args[0].(*ast.Ident)
+				}
+				if ok && first != nil && kind != nil && first.Obj == kind.Obj && call.Args[1] == id {
 					if sel, ok := call.Fun.(*ast.SelectorExpr); ok && isPackage(sel.X, "score") && sel.Sel.Name == "NightRoleParts" {
 						valid = true
 						calls++

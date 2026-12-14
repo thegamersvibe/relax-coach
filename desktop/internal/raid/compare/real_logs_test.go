@@ -96,7 +96,7 @@ func TestRealLogsComparison(t *testing.T) {
 				}
 			}
 			rows += len(ns)
-			got, err := compare.Compare(ns, roster, c, officer, run.Fights)
+			got, err := compare.Compare(ns, roster, c, officer, model.RunRaid, run.Fights)
 			if err != nil {
 				t.Fatal("private comparison failed")
 			}
@@ -108,7 +108,7 @@ func TestRealLogsComparison(t *testing.T) {
 			if got.Ranked != 0 || got.NoReportReason != "fewer than 4 ranked players" || len(got.Top)+len(got.Bottom)+len(got.ScoreTop)+len(got.ScoreBottom) != 0 {
 				t.Fatal("private unranked night produced a report")
 			}
-			again, err := compare.Compare(ns, roster, c, officer, run.Fights)
+			again, err := compare.Compare(ns, roster, c, officer, model.RunRaid, run.Fights)
 			if err != nil || !reflect.DeepEqual(got, again) {
 				t.Fatal("private comparison nondeterminism")
 			}

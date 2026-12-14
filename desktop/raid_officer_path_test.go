@@ -99,7 +99,7 @@ func raidOfficerPathCheck(src []byte) (int, error) {
 		return 0, bad
 	}
 	call, ok := last.Results[0].(*ast.CallExpr)
-	if !ok || len(call.Args) != 5 {
+	if !ok || len(call.Args) != 6 {
 		return 0, bad
 	}
 	compareSelector, ok := call.Fun.(*ast.SelectorExpr)

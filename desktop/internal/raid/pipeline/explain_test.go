@@ -50,6 +50,7 @@ func dpsInput(t *testing.T) ExplainInput {
 		Fights:  map[string]model.Fight{"f1": f},
 		Deaths:  []DeathView{{Fight: "Old Gloomlurker", Player: "P1", KilledBy: "Shadow Bolt", Cause: "unavoidable"}},
 		Config:  testConfig(t),
+		RunKind: model.RunRaid, // a raid night: E3's progress and farm weights apply (#186)
 	}
 }
 
@@ -295,6 +296,31 @@ func TestExplainWipesLineFollowsProgressRule(t *testing.T) {
 	in.Night.Fights[3].Flags = []string{"lowConfidenceFight"}
 	if got, want := wipesLine(in), "Wipes: 3 of 4 counted boss fights were wipes (1 farm at 0.25 of a kill, 1 farm short at 0.125, 1 progress at 1; before the coverage factor)"; got != want {
 		t.Fatalf("short farm:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+// #186: in a dungeon run the wipes line shows the flat wipe weight the score
+// gave (E3 is raid-only), never progress or farm weights, and it matches
+// score.NightContributing for that run kind.
+func TestExplainWipesLineIsFlatInADungeon(t *testing.T) {
+	in := dpsInput(t)
+	in.RunKind = model.RunDungeon
+	kill, w1, w2, w3 := explainFight("f1", true), explainFight("f2", false), explainFight("f3", false), explainFight("f4", false)
+	w1.StartMs, kill.StartMs, w2.StartMs, w3.StartMs = 0, 100000, 200000, 300000
+	in.Fights = map[string]model.Fight{"f1": kill, "f2": w1, "f3": w2, "f4": w3}
+	base := in.Night.Fights[0]
+	in.Night.Fights = nil
+	for _, id := range []string{"f2", "f1", "f3", "f4"} {
+		fs := base
+		fs.FightID = id
+		in.Night.Fights = append(in.Night.Fights, fs)
+	}
+	if got, want := wipesLine(in), "Wipes: 3 of 4 counted boss fights were wipes (3 at 0.5 of a kill; before the coverage factor)"; got != want {
+		t.Fatalf("dungeon:\n%s\nwant:\n%s", got, want)
+	}
+	in.Night.Fights[3].Flags = []string{"lowConfidenceFight"}
+	if got, want := wipesLine(in), "Wipes: 3 of 4 counted boss fights were wipes (2 at 0.5 of a kill, 1 short at 0.25; before the coverage factor)"; got != want {
+		t.Fatalf("dungeon short:\n%s\nwant:\n%s", got, want)
 	}
 }
 
