@@ -199,3 +199,56 @@ func TestRaidSiteOfficerTabOpensFromReport(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 }
+
+func raidSiteMeCalls(s *raidSiteFixture) int {
+	s.f.mu.Lock()
+	defer s.f.mu.Unlock()
+	n := 0
+	for _, c := range s.f.calls {
+		if c == "GET /api/companion/me" {
+			n++
+		}
+	}
+	return n
+}
+
+// An in-game officer never makes the app ask the site: no /me on a Raids
+// action, a night choice or the report, even with a linked member device.
+func TestRaidInGameOfficerMakesNoSiteCalls(t *testing.T) {
+	_, _, b := raidOpeningFixture(t)
+	s := raidSiteSetup(t, b, "member")
+	if page, tab := raidSiteOpen(t, b); !page || !tab {
+		t.Fatalf("in-game officer: page %v tab %v, want open", page, tab)
+	}
+	_, _ = b.raidAction("raidNight", "0")
+	_ = accountProjection(t, b)
+	if n := raidSiteMeCalls(s); n != 0 {
+		t.Fatalf("in-game officer made %d /me calls", n)
+	}
+}
+
+// The site is asked with App.mu released; a relink before it is re-taken
+// refuses the action although that /me said officer. The new link's own
+// answer then counts.
+func TestRaidSiteRelinkBetweenAskAndRelockRefuses(t *testing.T) {
+	game, _, b := raidOpeningFixture(t)
+	raidRankSave(t, game, "A#1", raidMemberSave())
+	s := raidSiteSetup(t, b, "officer")
+	relinked := false
+	raidSiteAsked = func() {
+		if !relinked {
+			relinked = true
+			s.relink(t)
+		}
+	}
+	t.Cleanup(func() { raidSiteAsked = func() {} })
+	if _, err := b.raidPage(); err == nil {
+		t.Fatal("relink between the site answer and the re-check still admitted")
+	}
+	if !relinked {
+		t.Fatal("fixture: the site was not asked with App.mu released")
+	}
+	if _, err := b.raidPage(); err != nil {
+		t.Fatalf("new link's officer answer did not admit: %v", err)
+	}
+}

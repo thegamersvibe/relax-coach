@@ -186,3 +186,7 @@ func (b *nativeBridge) kickSiteOfficerLocked() {
 func (b *nativeBridge) raidPage() (any, error) {
 	return b.raidAction("raidPage", "")
 }
+
+// raidSiteAsked runs after the site was asked and before App.mu is re-taken
+// (red-first: not wired yet).
+var raidSiteAsked = func() {}
