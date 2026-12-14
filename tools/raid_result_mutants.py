@@ -59,6 +59,10 @@ MUTANTS = [
     ("extras-room-refusal-stops-later-lanes", "internal/raid/browse/extras.go", [("commitExtra(&candidate, order, run, full[i], bounds) != nil {\n\t\t\tcontinue\n", "commitExtra(&candidate, order, run, full[i], bounds) != nil {\n\t\t\treturn out, kept\n")], "./internal/raid/browse", "TestExtraRoomFreedByDroppedExtraGoesToLaterOnes"),
     ("extras-room-charges-base", "internal/raid/browse/encode.go", [("\tif jsonTotal+len(part.JSON) > bounds.PackBytes || gzipTotal+len(part.Gzip) > bounds.PackBytes {", "\tif jsonTotal+len(part.JSON) > bounds.PackBytes || gzipTotal+len(part.Gzip) > bounds.PackBytes || gzipTotal+len(part.Gzip) > bounds.Format2Bytes {")], "./internal/raid/browse", "TestExtraRoomLeavesBaseBehaviourUnchanged"),
     ("upload-total-excludes-extras", "internal/raid/upload/pack.go", [("\t\tcompressed += desc.Bytes\n", "\t\tif i <= len(m.Fights) {\n\t\t\tcompressed += desc.Bytes\n\t\t}\n")], "./internal/raid/upload", "TestBrowsePackTotalIsTheWholePackMeasure"),
+    # The one avoidable fix compares the carrier splash with the ability with
+    # the most weighted hits over every listed one; taking the first (most
+    # damage) instead names the wrong ability.
+    ("explain-avoid-pick-first-name-weighted", "internal/raid/pipeline/explain.go", [("if pick == \"\" || w.Cmp(topW) > 0 {", "if pick == \"\" {")], "./internal/raid/pipeline", "TestExplainAvoidableFixPicksMostWeightedHits"),
     # Review nit 2: a shield id outside the reader's spellId range joins the
     # Unknown absorb row; 2^53-1 keeps its own row.
     ("absorb-negative-shield-id-own-row", "internal/raid/browse/metrics.go", [("e.ExtraSpellID.V > 0 && e.ExtraSpellID.V <= maxSafe", "e.ExtraSpellID.V != 0 && e.ExtraSpellID.V <= maxSafe")], "./internal/raid/browse", "TestAbsorbsOutOfRangeShieldIDJoinsUnknownRow"),
