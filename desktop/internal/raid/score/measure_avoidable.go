@@ -74,9 +74,12 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 		}
 	}
 	officerAvoidableHits(f, v, officer, c, counts)
-	if len(spells) == 0 && len(carriers) == 0 {
-		return nil
-	}
+	// Officers took every applying mechanic out of the charge (switched off
+	// globally, a progress boss, or each one off or at weight 0): the part
+	// is unmeasured, but it still passes the built-in gates below, so the
+	// evidence names each excluded ability, the carrier included, exactly
+	// when the built-in policy would have measured the part.
+	allOut := len(spells) == 0 && len(carriers) == 0
 	value := decimal(c.Scoring.CountStartScore)
 	// After the wipe call nothing is charged, as for the deaths there
 	// (cfg.WipeCall, the same cutoff).
@@ -138,6 +141,9 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 	}
 	for _, m := range officerCarriers {
 		officerCarrierCounts(f, v, m, c, counts)
+	}
+	if allOut {
+		return nil
 	}
 	if len(carriers) > 0 {
 		splash, ok := c.Scoring.CountPenalties["carrier_splash_hit"]
