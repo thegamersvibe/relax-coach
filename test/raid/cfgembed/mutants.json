@@ -25,8 +25,8 @@
   },
   {
     "file": "desktop/raidrules/hosted_rules.go",
-    "old": "if raw, ok := readRegular(name, cfg.HostedRulesMaxBytes()); ok {",
-    "new": "if raw, err := os.ReadFile(name); err == nil {",
+    "old": "raw, ok = readRegular(name, cfg.HostedRulesMaxBytes())",
+    "new": "raw, ok = func() ([]byte, bool) { b, err := os.ReadFile(name); return b, err == nil }()",
     "killed_by": "TestConfigFallsBackToTheBuiltInFiles"
   },
   {
@@ -79,14 +79,14 @@
   },
   {
     "file": "desktop/raidrules/hosted_rules.go",
-    "old": "readRegular(filepath.Join(dir, hostedRulesName), cfg.HostedRulesMaxBytes())",
-    "new": "readRegular(filepath.Join(dir, hostedRulesName), cfg.HostedRulesMaxBytes()-1)",
+    "old": "b, ok = readRegular(filepath.Join(dir, hostedRulesName), cfg.HostedRulesMaxBytes())",
+    "new": "b, ok = readRegular(filepath.Join(dir, hostedRulesName), cfg.HostedRulesMaxBytes()-1)",
     "killed_by": "TestHostedCacheReadsStopAfterTheLimit"
   },
   {
     "file": "desktop/raidrules/hosted_rules.go",
-    "old": "if raw, ok := readRegular(name, cfg.HostedRulesMaxBytes()); ok {",
-    "new": "if raw, ok := readRegular(name, cfg.HostedRulesMaxBytes()-1); ok {",
+    "old": "raw, ok = readRegular(name, cfg.HostedRulesMaxBytes())",
+    "new": "raw, ok = readRegular(name, cfg.HostedRulesMaxBytes()-1)",
     "killed_by": "TestHostedCacheReadsStopAfterTheLimit"
   },
   {
@@ -142,5 +142,12 @@
     "old": "\tif !st.Mode().IsRegular() {\n\t\treturn errors.New(\"hosted raid rules cache is not a regular file\")\n\t}\n\tif err := plainFolder(dir)",
     "new": "\t_ = st\n\tif err := plainFolder(dir)",
     "killed_by": "TestHostedRulesClearLeavesWhatIsNotARegularFile"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "\t\t\t\traw = legacy\n",
+    "new": "\t\t\t\t_ = legacy\n",
+    "killed_by": "TestHostedRulesRollbackReaderLoadsLegacyCache",
+    "rule": "the extended rules never go under the old cache filename a 1.9.9 reader refuses"
   }
 ]
