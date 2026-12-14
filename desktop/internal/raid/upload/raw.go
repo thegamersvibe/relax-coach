@@ -38,6 +38,24 @@ func contains(values []int, n int) bool {
 	}
 	return false
 }
+
+// rawObjects is the number of raw objects the site counts for m: its parts
+// and, when declared, the prep object after them (site rawObjects).
+func rawObjects(m Manifest) int {
+	if m.Prep != nil {
+		return m.PartCount + 1
+	}
+	return m.PartCount
+}
+
+// objectBytes is the compressed size of raw object i.
+func objectBytes(m Manifest, i int) int64 {
+	if i == m.PartCount && m.Prep != nil {
+		return m.Prep.Bytes
+	}
+	return m.Parts[i].Bytes
+}
+
 func validateSummary(s rawSummary, m Manifest) error {
 	if s.RawHash == m.RawHash {
 		if err := rawStatusRefusal(s.Status); err != nil {
@@ -49,18 +67,21 @@ func validateSummary(s rawSummary, m Manifest) error {
 	}
 	seen := map[int]bool{}
 	for _, part := range s.Confirmed {
-		if part < 0 || part >= m.PartCount || seen[part] {
+		if part < 0 || part >= rawObjects(m) || seen[part] {
 			return &Refusal{Code: "unexpected_response"}
 		}
 		seen[part] = true
 	}
-	if (s.Status == "complete" || s.Status == "verifying") && len(s.Confirmed) != m.PartCount {
+	if (s.Status == "complete" || s.Status == "verifying") && len(s.Confirmed) != rawObjects(m) {
 		return &Refusal{Code: "unexpected_response"}
 	}
 	return nil
 }
 func validManifest(m Manifest) bool {
 	if m.FormatVersion != 1 || !validHash(m.RawHash) || m.RawBytes < 1 || m.RawBytes > RawMaxBytes || m.PartCount < 1 || m.PartCount > MaxParts || len(m.Parts) != m.PartCount || len(m.NightIDs) < 1 || len(m.NightIDs) > 100 || len([]rune(m.Logger)) < 1 || len([]rune(m.Logger)) > 256 {
+		return false
+	}
+	if m.Prep != nil && !validPrep(m.Prep) {
 		return false
 	}
 	ids := map[string]bool{}
@@ -130,7 +151,7 @@ func (c *Client) transfer(ctx context.Context, p *Prepared, remote rawRemote) er
 		// Only a validated verifying start or complete verified prefix sets this
 		// durable flag. Poll finish directly; never reissue immutable uploads.
 		state.rawSummary = rawSummary{RawHash: m.RawHash, Status: "verifying"}
-		for i := 0; i < m.PartCount; i++ {
+		for i := 0; i < rawObjects(m); i++ {
 			state.Confirmed = append(state.Confirmed, i)
 		}
 	} else {
@@ -145,7 +166,7 @@ func (c *Client) transfer(ctx context.Context, p *Prepared, remote rawRemote) er
 	if state.Status == "complete" {
 		return c.recordStep(ctx, state.rawSummary)
 	}
-	for i := 0; i < m.PartCount; i++ {
+	for i := 0; i < rawObjects(m); i++ {
 		rejected := map[string]bool{}
 		if contains(state.Confirmed, i) {
 			continue
@@ -170,7 +191,7 @@ func (c *Client) transfer(ctx context.Context, p *Prepared, remote rawRemote) er
 				return &Refusal{Code: "unexpected_response"}
 			}
 			if part.State == "missing" {
-				f, e := os.Open(p.parts[i])
+				f, e := os.Open(p.objectPath(i))
 				if e != nil {
 					return errors.New("Staged upload part is unavailable.")
 				}
@@ -180,7 +201,7 @@ func (c *Client) transfer(ctx context.Context, p *Prepared, remote rawRemote) er
 					_ = f.Close()
 					return errLinkChanged
 				}
-				err = c.put(ctx, part.URL, f, m.Parts[i].Bytes)
+				err = c.put(ctx, part.URL, f, objectBytes(m, i))
 				_ = f.Close()
 				// Ambiguous PUT stays pending. On the next start, the site distinguishes
 				// an existing attempt (confirm next, no URL) from a missing one.

@@ -37,14 +37,22 @@ func (w rawWire) start(ctx context.Context, m Manifest) (rawStart, error) {
 	if err := validateSummary(v.rawSummary, m); err != nil {
 		return rawStart{}, err
 	}
-	if v.MaxPartBytes != PartMaxBytes || v.MaxRawBytes != RawMaxBytes || len(v.Uploads) != m.PartCount {
+	if v.MaxPartBytes != PartMaxBytes || v.MaxRawBytes != RawMaxBytes || len(v.Uploads) != rawObjects(m) {
 		return rawStart{}, &Refusal{Code: "unexpected_response"}
 	}
 	out := rawStart{rawSummary: v.rawSummary}
 	for i, p := range v.Uploads {
 		prefix := fmt.Sprintf("raw/%s/part-%03d-", m.RawHash, i)
+		var object Digest
+		if i < m.PartCount {
+			object = m.Parts[i].Digest
+		} else {
+			// The site's prep object: raw/<rawHash>/prep.json-<attempt>.gz.
+			prefix = fmt.Sprintf("raw/%s/prep.json-", m.RawHash)
+			object = Digest{SHA256: m.Prep.SHA256, Bytes: m.Prep.Bytes}
+		}
 		suffix, ok := strings.CutPrefix(p.Path, prefix)
-		if p.Part != i || p.SHA256 != m.Parts[i].SHA256 || p.Bytes != m.Parts[i].Bytes || !ok || !attemptSuffix.MatchString(suffix) {
+		if p.Part != i || p.SHA256 != object.SHA256 || p.Bytes != object.Bytes || !ok || !attemptSuffix.MatchString(suffix) {
 			return rawStart{}, &Refusal{Code: "unexpected_response"}
 		}
 		confirmed := contains(v.Confirmed, i)

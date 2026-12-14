@@ -442,6 +442,19 @@ func Prepare(ctx context.Context, dir string, in RawInput, now time.Time) (p *Pr
 	if err = p.verify(ctx); err != nil {
 		return p, err
 	}
+	if in.Prep != nil {
+		// dir is <upload state>/staging; frozen excerpts live beside it.
+		gz, e := frozenPrep(filepath.Dir(dir), *in.Prep)
+		if e != nil {
+			return p, e
+		}
+		p.prep = filepath.Join(p.dir, "prep.json.gz")
+		if e = os.WriteFile(p.prep, gz, 0600); e != nil {
+			return p, errors.New("Cannot stage the preparation excerpt.")
+		}
+		d := *in.Prep
+		p.Manifest.Prep = &d
+	}
 	return p, nil
 }
 

@@ -268,6 +268,14 @@ func (m *Manager) Enqueue(in RawInput) error {
 		return errors.New(UploadOnlyOff)
 	}
 	in.Nights = raidNightFiles(in.Nights)
+	// The excerpt is frozen before the job exists, so every retry, restart
+	// or relink sends these exact bytes; failure or oversize: no prep.
+	if in.Prep == nil && len(in.PrepExcerpt) > 0 {
+		if d, e := FreezePrep(m.dir, in.PrepExcerpt); e == nil {
+			in.Prep = d
+		}
+	}
+	in.PrepExcerpt = nil
 	data, err := json.Marshal(in)
 	if err != nil {
 		return errors.New("Could not prepare upload queue.")
@@ -319,6 +327,9 @@ func (m *Manager) Enqueue(in RawInput) error {
 	for i, j := range m.state.Jobs {
 		if !j.Stopped && j.Input.Path == copyInput.Path && sameRaw(j.Input, copyInput) && (j.Input.Found == nil) == (copyInput.Found == nil) {
 			copyInput.Nights = mergeNights(j.Input.Nights, copyInput.Nights)
+			// The queued manifest is frozen: a later capture never adds,
+			// replaces or drops its prep.
+			copyInput.Prep = j.Input.Prep
 			if _, _, _, err := inputMetadata(copyInput); err != nil {
 				return err
 			}
