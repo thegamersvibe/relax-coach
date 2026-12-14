@@ -1,0 +1,124 @@
+package death_test
+
+import (
+	"testing"
+
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model/modeltest"
+)
+
+// #203 and the corpse-state audit at the death rules: the pulled-aggro
+// killing run, the raid-wide check, the one-shot window and the unhealed
+// owners read the shared corpse state (c.view.corpse = cfg.CorpseHits,
+// c.view.revive = cfg.Revivals), never the raw RESURRECT line or a hit on a
+// corpse.
+
+func rezOf(at int64, who model.Actor) model.Event {
+	e := modeltest.At(at).Src(tank).Dst(who).Spell(20748, "Synthetic resurrection").Build()
+	e.Kind = model.Resurrect
+	return e
+}
+func sampleOf(at int64, who model.Actor, hp int64) model.Event {
+	return model.Event{TimeMs: at, InfoUnit: who.ID, HP: model.Some(hp), HPMax: model.Some(10000)}
+}
+
+// #203: the victim opens on the boss at 50 (the tank at 100), dies at 2000,
+// and the boss swings at his corpse at 9800, inside the 10000 ms opener. His
+// resurrection at 10000 is accepted; swings at 12000 and 12500 kill him. The
+// corpse swing starts no killing run: no pulled aggro. Control: the same
+// swing on a living victim starts it (pulled aggro).
+func TestPulledAggroCorpseSwingStartsNoRun(t *testing.T) {
+	opener := []model.Event{hit(50, victim, boss, cmOther, 100), hit(100, tank, boss, cmOther, 100)}
+	kill := []model.Event{swing(12000, boss, victim, 900), swing(12500, boss, victim, 900), died(12510, victim)}
+	corpse := append(append(append([]model.Event{}, opener...), hit(1990, boss, victim, cmOther, 9000), died(2000, victim), swing(9800, boss, victim, 900), rezAt(10000), sample(10100, 5000, 10000)), kill...)
+	if d := lastDeath(t, fight(corpse...), 12510); d.Cause == model.CausePulledAggro {
+		t.Fatalf("cause=%q owners=%v: pulled aggro from a corpse swing", d.Cause, d.Owners)
+	}
+	live := append(append(append([]model.Event{}, opener...), swing(9800, boss, victim, 900)), kill...)
+	if d := lastDeath(t, fight(live...), 12510); d.Cause != model.CausePulledAggro {
+		t.Fatalf("live control: cause=%q, want %q", d.Cause, model.CausePulledAggro)
+	}
+}
+
+// Raid-wide, the living (fightView.alive): `other` died at 500 and a
+// RESURRECT at 1000 is contradicted (0 HP at 1100): he is not alive when a
+// boss spell hits the victim, the tank and a healer at 5000, so 3 of the 4
+// living players are hit (0.75 >= 0.7): raid-wide, unavoidable. Control:
+// accepted, 3 of 5 (0.6 < 0.7): not raid-wide.
+func TestRaidwideAliveReadsTheEffectiveRevival(t *testing.T) {
+	c := corpseMaskConfig()
+	c.Scoring.Death.RaidwideShare = .7
+	for _, tc := range []struct {
+		name   string
+		hp     int64
+		raidwd bool
+	}{
+		{"contradicted", 0, true},
+		{"accepted_control", 5000, false},
+	} {
+		f := fight(died(500, other), rezOf(1000, other), sampleOf(1100, other, tc.hp),
+			hit(5000, boss, victim, cmOther, 6000), hit(5000, boss, tank, cmOther, 6000), hit(5000, boss, healer, cmOther, 6000), died(5010, victim))
+		if d := forVictim(t, f, c); (d.Cause == model.CauseUnavoidable) != tc.raidwd {
+			t.Errorf("%s: cause=%q, raid-wide want %v", tc.name, d.Cause, tc.raidwd)
+		}
+	}
+}
+
+// Raid-wide, the hit players: `other` died at 500 (his resurrection at 9000
+// is accepted, after the window), so a hit on him at 5000 is on his corpse
+// and no raid-wide evidence: 2 living players hit, not raid-wide. Control:
+// the third hit on the living healer makes 3 of 4: raid-wide.
+func TestRaidwideIgnoresCorpseHits(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		third  model.Actor
+		raidwd bool
+	}{
+		{"corpse_hit", other, false},
+		{"live_control", healer, true},
+	} {
+		f := fight(died(500, other), hit(5000, boss, victim, cmOther, 6000), hit(5000, boss, tank, cmOther, 6000), hit(5000, boss, tc.third, cmOther, 6000), died(5010, victim),
+			rezOf(9000, other), sampleOf(9100, other, 5000))
+		if d := forVictim(t, f, corpseMaskConfig()); (d.Cause == model.CauseUnavoidable) != tc.raidwd {
+			t.Errorf("%s: cause=%q, raid-wide want %v", tc.name, d.Cause, tc.raidwd)
+		}
+	}
+}
+
+// One-shot: the victim died at 2000; a 4500 hit on his corpse at 4500 lies in
+// the 1500 ms one-shot window of his death at 5810, before his accepted
+// resurrection at 5000. Only the live 6000 counts (max health 10000): no
+// one-shot. Control: the same hits on a living victim make 10500: one-shot.
+func TestOneShotIgnoresCorpseDamage(t *testing.T) {
+	tail := []model.Event{hit(4500, boss, victim, cmOther, 4500), hit(5800, boss, victim, cmOther, 6000), died(5810, victim)}
+	corpse := append([]model.Event{hit(1990, boss, victim, cmOther, 9000), died(2000, victim), rezAt(5000), sample(5100, 10000, 10000)}, tail...)
+	if d := lastDeath(t, fight(sorted(corpse...)...), 5810); d.Cause == model.CauseUnavoidable {
+		t.Fatalf("cause=%q: one-shot from a corpse hit", d.Cause)
+	}
+	live := append([]model.Event{sample(100, 10000, 10000)}, tail...)
+	if d := lastDeath(t, fight(live...), 5810); d.Cause != model.CauseUnavoidable {
+		t.Fatalf("live control: cause=%q, want %q", d.Cause, model.CauseUnavoidable)
+	}
+}
+
+// Unhealed owners (context.alive): the healer died at 500 and a RESURRECT at
+// 1000 is contradicted (0 HP at 1100): at the victim's death after a long
+// unhealed stretch only healer2 is alive, so only healer2 owns it. Control:
+// accepted, both healers own it.
+func TestUnhealedOwnersReadTheEffectiveRevival(t *testing.T) {
+	stretch := []model.Event{hit(3200, boss, victim, cmOther, 2000), sample(3200, 3000, 10000), hit(5000, boss, victim, cmOther, 2000), sample(5000, 1000, 10000),
+		hit(7500, boss, victim, cmOther, 1000), died(7510, victim)}
+	for _, tc := range []struct {
+		name   string
+		hp     int64
+		owners []string
+	}{
+		{"contradicted", 0, []string{healer2.Name}},
+		{"accepted_control", 5000, []string{healer.Name, healer2.Name}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := fight(append([]model.Event{sample(100, 8000, 10000), died(500, healer), rezOf(1000, healer), sampleOf(1100, healer, tc.hp)}, stretch...)...)
+			wantDeath(t, lastDeath(t, f, 7510), model.CauseUnhealed, "high", model.OwnerHealers, "", tc.owners...)
+		})
+	}
+}
