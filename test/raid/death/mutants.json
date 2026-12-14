@@ -368,10 +368,10 @@
   },
   {
     "file": "desktop/internal/raid/death/view.go",
-    "old": "alive := true\n\tfor _, e := range c.view.events[:c.end+1] {",
-    "new": "alive := true\n\tfor _, e := range c.view.events {",
+    "old": "alive := true\n\tfor i, e := range c.view.events[:c.end+1] {",
+    "new": "alive := true\n\tfor i, e := range c.view.events {",
     "killed_by": "TestDeathLineCutsHealthAndHealerState",
-    "reanchored": "round-2 original-order survival"
+    "reanchored": "corpse-state rules (#202-#204): same mutation on the cfg.Revivals reader"
   },
   {
     "file": "desktop/internal/raid/death/view.go",
@@ -837,10 +837,11 @@
   },
   {
     "file": "desktop/internal/raid/death/view.go",
-    "old": "\t\tif slices.Contains(v.revive[i], id) {",
-    "new": "\t\tif slices.Contains([]string{v.events[i].Dst.ID}, id) && v.events[i].Kind == model.Resurrect {",
+    "old": "range v.events[:before] {\n\t\tif e.Dst.ID == id && e.IsDeath() {\n\t\t\talive = false\n\t\t}\n\t\tif slices.Contains(v.revive[i], id) {",
+    "new": "range v.events[:before] {\n\t\tif e.Dst.ID == id && e.IsDeath() {\n\t\t\talive = false\n\t\t}\n\t\tif slices.Contains([]string{v.events[i].Dst.ID}, id) && v.events[i].Kind == model.Resurrect {",
     "killed_by": "TestLostBossContradictedResurrection",
-    "rule": "AVOID-d a contradicted resurrection is no lost-boss tank"
+    "rule": "AVOID-d a contradicted resurrection is no lost-boss tank",
+    "reanchored": "corpse-state rules (#202-#204): same mutation on the cfg.Revivals reader"
   },
   {
     "file": "desktop/internal/raid/death/rule_avoidable.go",
@@ -894,21 +895,21 @@
   {
     "file": "desktop/internal/raid/death/view.go",
     "old": "\t\t\tcontinue\n\t\t}\n\t\tif e.Dst.ID == id && e.IsDeath() {\n\t\t\talive = false\n\t\t}\n\t\tif slices.Contains(v.revive[i], id) {",
-    "new": "\t\t\tcontinue\n\t\t}\n\t\tif e.Dst.ID == id && e.IsDeath() {\n\t\t\talive = false\n\t\t}\n\t\tif e.Dst.ID == id && e.Kind == model.Resurrect {",
+    "new": "\t\t\tcontinue\n\t\t}\n\t\tif e.Dst.ID == id && e.IsDeath() {\n\t\t\talive = false\n\t\t}\n\t\tif e.Dst.ID == id && e.Kind == model.Resurrect && i >= 0 {",
     "killed_by": "TestRaidwideAliveReadsTheEffectiveRevival",
     "rule": "RAIDWIDE the living are counted at the effective revival (cfg.Revivals), corpse audit"
   },
   {
     "file": "desktop/internal/raid/death/view.go",
     "old": "\t\tif slices.Contains(c.view.revive[i], id) {",
-    "new": "\t\tif e.Dst.ID == id && e.Kind == model.Resurrect {",
+    "new": "\t\tif e.Dst.ID == id && e.Kind == model.Resurrect && i >= 0 {",
     "killed_by": "TestUnhealedOwnersReadTheEffectiveRevival",
     "rule": "UNHEALED owners are the healers alive at the effective revival (cfg.Revivals), corpse audit"
   },
   {
     "file": "desktop/internal/raid/death/rule_unavoidable.go",
     "old": "\t\tif c.view.corpse[i] {\n\t\t\tcontinue // a hit on a corpse",
-    "new": "\t\tif false {\n\t\t\tcontinue // a hit on a corpse",
+    "new": "\t\tif false && i < 0 {\n\t\t\tcontinue // a hit on a corpse",
     "killed_by": "TestRaidwideIgnoresCorpseHits",
     "rule": "RAIDWIDE a hit on a corpse (cfg.CorpseHits) is no raid-wide evidence, corpse audit"
   },

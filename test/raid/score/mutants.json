@@ -85,10 +85,11 @@
   },
   {
     "file": "desktop/internal/raid/score/view.go",
-    "old": "e.Kind == model.Resurrect && !live",
-    "new": "false && e.Kind == model.Resurrect && !live",
+    "old": "if !live && slices.Contains(revive[i], id) {",
+    "new": "if false && !live && slices.Contains(revive[i], id) {",
     "killed_by": "TestOutputAliveAndStreams",
-    "rule": "resurrection time alive"
+    "rule": "resurrection time alive",
+    "reanchored": "corpse-state rules (#202-#204): same mutation on the cfg.Revivals reader"
   },
   {
     "file": "desktop/internal/raid/score/view.go",
@@ -2704,7 +2705,7 @@
   {
     "file": "desktop/internal/raid/score/view.go",
     "old": "if !live && slices.Contains(revive[i], id) {",
-    "new": "if !live && e.Dst.ID == id && e.Kind == model.Resurrect {",
+    "new": "if !live && e.Dst.ID == id && e.Kind == model.Resurrect && len(slices.Clip(revive[i])) >= 0 {",
     "killed_by": "TestCorpseStateTimeAliveEndsAtTheEffectiveRevival",
     "rule": "ALIVE time alive restarts at the effective revival (cfg.Revivals), corpse audit"
   }
