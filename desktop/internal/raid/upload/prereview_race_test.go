@@ -59,8 +59,8 @@ func TestSiteOffDuringActiveRawRemovesWithNotice(t *testing.T) {
 	}
 }
 
-// An older /me that finishes after a newer demotion must not restore the
-// officer role: answers apply in request order.
+// An older /me that finishes after a newer one leaving the member set must not
+// restore the officer role: answers apply in request order.
 func TestStaleMeDoesNotUndoDemotion(t *testing.T) {
 	f := newSiteTransport(true)
 	f.hold = make(chan struct{})
@@ -74,12 +74,12 @@ func TestStaleMeDoesNotUndoDemotion(t *testing.T) {
 		t.Fatal("raw transfer did not start")
 	}
 	defer close(f.hold)
-	f.answer(Identity{Role: "member", ServerScoring: true})
+	f.answer(Identity{Role: "raider", ServerScoring: true})
 	if officer, err := m.Officer(context.Background()); err != nil || officer {
 		t.Fatalf("demotion not observed: %v %v", officer, err)
 	}
 	s := waitStatus(t, m, func(s Status) bool { return !s.Busy && s.Pending == 0 })
-	if s.Role != "member" || s.IsOfficer {
+	if s.Role != "raider" || s.IsOfficer {
 		t.Fatalf("an older /me restored the officer role: %+v", s)
 	}
 }
