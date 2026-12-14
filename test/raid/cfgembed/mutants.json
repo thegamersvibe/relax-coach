@@ -167,7 +167,7 @@
   {
     "file": "desktop/raidrules/hosted_rules.go",
     "old": "\tnow.Next = sha256Hex(legacy)\n\tif err = writeCommit(dir, now); err != nil {\n\t\treturn 0, err\n\t}\n",
-    "new": "\tif err = writeCommit(dir, rulesCommit{Schema: 1, Document: sha256Hex(raw), Legacy: sha256Hex(legacy)}); err != nil {\n\t\treturn 0, err\n\t}\n",
+    "new": "\t_ = now\n\tif err = writeCommit(dir, rulesCommit{Schema: 1, Document: sha256Hex(raw), Legacy: sha256Hex(legacy)}); err != nil {\n\t\treturn 0, err\n\t}\n",
     "killed_by": "TestHostedRulesFailedLegacyRenameKeepsTheCommittedRevision",
     "rule": "r4 B3: the manifest naming the new pair is written last; a failed legacy rename keeps the committed revision"
   },
@@ -202,7 +202,7 @@
   {
     "file": "desktop/raidrules/hosted_rules.go",
     "old": "\tnow.Next = sha256Hex(legacy)\n\tif err = writeCommit(dir, now); err != nil {\n\t\treturn 0, err\n\t}\n",
-    "new": "\tif err = writeCommit(dir, rulesCommit{Schema: 1, Document: sha256Hex(raw), Legacy: sha256Hex(legacy)}); err != nil {\n\t\treturn 0, err\n\t}\n",
+    "new": "\t_ = now\n\tif err = writeCommit(dir, rulesCommit{Schema: 1, Document: sha256Hex(raw), Legacy: sha256Hex(legacy)}); err != nil {\n\t\treturn 0, err\n\t}\n",
     "killed_by": "TestHostedRulesHeldLegacyFileNeverActivatesTheStore",
     "rule": "r4 B2: a held legacy file never activates the store (the reviewer's two Windows repros)"
   },

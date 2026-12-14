@@ -62,7 +62,7 @@ MUTANTS = [
     # The one avoidable fix compares the carrier splash with the ability with
     # the most weighted hits over every listed one; taking the first (most
     # damage) instead names the wrong ability.
-    ("explain-avoid-pick-first-name-weighted", "internal/raid/pipeline/explain.go", [("if pick == \"\" || d.Cmp(topD) > 0 {", "if pick == \"\" {")], "./internal/raid/pipeline", "TestExplainAvoidableFixRanksByDamage"),
+    ("explain-avoid-pick-first-name-weighted", "internal/raid/pipeline/explain.go", [("if pick == \"\" || d.Cmp(topD) > 0 {", "if pick == \"\" || topD == nil {")], "./internal/raid/pipeline", "TestExplainAvoidableFixRanksByDamage"),
     # Review nit 2: a shield id outside the reader's spellId range joins the
     # Unknown absorb row; 2^53-1 keeps its own row.
     ("absorb-negative-shield-id-own-row", "internal/raid/browse/metrics.go", [("e.ExtraSpellID.V > 0 && e.ExtraSpellID.V <= maxSafe", "e.ExtraSpellID.V != 0 && e.ExtraSpellID.V <= maxSafe")], "./internal/raid/browse", "TestAbsorbsOutOfRangeShieldIDJoinsUnknownRow"),
