@@ -19,19 +19,19 @@
   },
   {
     "file": "desktop/raidrules/hosted_rules.go",
-    "old": "\t\t\t\t} else if c, err := cfg.LoadHostedFS(root, raw); err == nil {",
-    "new": "\t\t\t\t} else if c, err := cfg.LoadHostedFS(root, raw); err == nil && false {",
+    "old": "\t\t\t\t\tif err == nil {\n\t\t\t\t\t\tlogAvoidableDropped(c)",
+    "new": "\t\t\t\t\tif err == nil && false {\n\t\t\t\t\t\tlogAvoidableDropped(c)",
     "killed_by": "TestConfigLaysTheCachedRulesOverTheBuiltInFiles"
   },
   {
     "file": "desktop/raidrules/hosted_rules.go",
-    "old": "raw, ok = readRegular(name, cfg.HostedRulesMaxBytes())",
-    "new": "raw, ok = func() ([]byte, bool) { b, err := os.ReadFile(name); return b, err == nil }()",
+    "old": "legacy, ok = readRegular(legacyPath, cfg.HostedRulesMaxBytes())",
+    "new": "legacy, ok = func() ([]byte, bool) { b, err := os.ReadFile(legacyPath); return b, err == nil }()",
     "killed_by": "TestConfigFallsBackToTheBuiltInFiles"
   },
   {
     "file": "desktop/raidrules/hosted_rules.go",
-    "old": "\treturn os.Remove(path)",
+    "old": "\treturn removeFile(path)",
     "new": "\treturn nil",
     "killed_by": "TestHostedRulesClear"
   },
@@ -79,15 +79,16 @@
   },
   {
     "file": "desktop/raidrules/hosted_rules.go",
-    "old": "b, ok = readRegular(filepath.Join(dir, hostedRulesName), cfg.HostedRulesMaxBytes())",
-    "new": "b, ok = readRegular(filepath.Join(dir, hostedRulesName), cfg.HostedRulesMaxBytes()-1)",
+    "old": "legacy, ok = readRegular(legacyPath, cfg.HostedRulesMaxBytes())",
+    "new": "legacy, ok = readRegular(legacyPath, cfg.HostedRulesMaxBytes()-1)",
     "killed_by": "TestHostedCacheReadsStopAfterTheLimit"
   },
   {
     "file": "desktop/raidrules/hosted_rules.go",
-    "old": "raw, ok = readRegular(name, cfg.HostedRulesMaxBytes())",
-    "new": "raw, ok = readRegular(name, cfg.HostedRulesMaxBytes()-1)",
-    "killed_by": "TestHostedCacheReadsStopAfterTheLimit"
+    "old": "ext, extOK := readRegular(extPath, cfg.HostedRulesMaxBytes())",
+    "new": "ext, extOK := readRegular(extPath, cfg.HostedRulesMaxBytes()-1)",
+    "killed_by": "TestHostedRulesExtendedCacheAtTheLimitIsRead",
+    "rule": "the extended cache file has its own read limit (the legacy read is row 14)"
   },
   {
     "file": "desktop/raidrules/hosted.go",
@@ -103,8 +104,8 @@
   },
   {
     "file": "desktop/raidrules/hosted_rules.go",
-    "old": "\tif err := plainFolder(dir); err != nil {\n\t\treturn err\n\t}\n\treturn os.Remove(path)",
-    "new": "\treturn os.Remove(path)",
+    "old": "\tif err := plainFolder(dir); err != nil {\n\t\treturn err\n\t}\n\treturn removeFile(path)",
+    "new": "\treturn removeFile(path)",
     "killed_by": "TestHostedCacheWritesRefuseALinkedFolder"
   },
   {
@@ -121,8 +122,8 @@
   },
   {
     "file": "desktop/raidrules/hosted_rules.go",
-    "old": "\tif err = writeCache(dir, hostedRulesName, \".rules-*\", raw); err != nil {\n\t\treturn 0, err\n\t}\n\tif err = clearWithdrawn(dir); err != nil {\n\t\treturn 0, fmt.Errorf(\"%w: %w\", ErrWithdrawalNotLifted, err)\n\t}\n",
-    "new": "\tif err = clearWithdrawn(dir); err != nil {\n\t\treturn 0, fmt.Errorf(\"%w: %w\", ErrWithdrawalNotLifted, err)\n\t}\n\tif err = writeCache(dir, hostedRulesName, \".rules-*\", raw); err != nil {\n\t\treturn 0, err\n\t}\n",
+    "old": "\t_, extErr := os.Lstat(filepath.Join(dir, hostedRulesExtendedName))\n",
+    "new": "\tif err = clearWithdrawn(dir); err != nil {\n\t\treturn 0, err\n\t}\n\t_, extErr := os.Lstat(filepath.Join(dir, hostedRulesExtendedName))\n",
     "killed_by": "TestHostedRulesFailedStoreKeepsTheWithdrawal"
   },
   {
@@ -145,8 +146,8 @@
   },
   {
     "file": "desktop/raidrules/hosted_rules.go",
-    "old": "\t\t\t\traw = legacy\n",
-    "new": "\t\t\t\t_ = legacy\n",
+    "old": "\tlegacyTemp, err := stageCache(dir, legacy)",
+    "new": "\tlegacyTemp, err := stageCache(dir, raw)",
     "killed_by": "TestHostedRulesRollbackReaderLoadsLegacyCache",
     "rule": "the extended rules never go under the old cache filename a 1.9.9 reader refuses"
   },
@@ -155,5 +156,47 @@
     "old": "r.Reason+\" at \"+logText(r.Path)",
     "new": "r.Reason+\" at \"+r.Path",
     "killed_by": "TestHostedAvoidableDroppedPathIsBoundedAndEscaped"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "if stripped, _ := stripAvoidable(ext); !extOK || !ok || !bytes.Equal(stripped, legacy) {",
+    "new": "if stripped, _ := stripAvoidable(ext); !extOK || !ok || bytes.Equal(stripped, nil) {",
+    "killed_by": "TestHostedRulesStaleExtendedCopyIsNotRead",
+    "rule": "r3 B2: two cache files of different revisions are no cache"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "return 0, fmt.Errorf(\"%w: %w\", ErrHostedRulesNotKept, err)",
+    "new": "return 0, err",
+    "killed_by": "TestHostedRulesFailedLegacyRenameDropsTheWholeCache",
+    "rule": "r3 B2: a failed last rename reports the cached copy as not kept"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "\tif extTemp != \"\" {\n\t\tif err = renameRetried(extTemp, filepath.Join(dir, hostedRulesExtendedName)); err != nil {\n\t\t\treturn 0, err // nothing replaced: the cached copy is kept\n\t\t}\n\t}\n\tif err = renameRetried(legacyTemp, filepath.Join(dir, hostedRulesName)); err != nil {\n\t\tif extTemp == \"\" {\n\t\t\treturn 0, err\n\t\t}\n\t\treturn 0, fmt.Errorf(\"%w: %w\", ErrHostedRulesNotKept, err)\n\t}\n",
+    "new": "\tif err = renameRetried(legacyTemp, filepath.Join(dir, hostedRulesName)); err != nil {\n\t\treturn 0, err\n\t}\n\tif extTemp != \"\" {\n\t\tif err = renameRetried(extTemp, filepath.Join(dir, hostedRulesExtendedName)); err != nil {\n\t\t\treturn 0, fmt.Errorf(\"%w: %w\", ErrHostedRulesNotKept, err)\n\t\t}\n\t}\n",
+    "killed_by": "TestHostedRulesFailedFirstRenameKeepsTheCachedRevision",
+    "rule": "r3 B2: the legacy file (the revision label) is renamed last"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "for i := range 5 {",
+    "new": "for i := range 1 {",
+    "killed_by": "TestHostedRulesRenameIsRetried",
+    "rule": "r3 B2: a cache rename is tried 5 times"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "if has || extThere {",
+    "new": "if has {",
+    "killed_by": "TestHostedRulesFailedRemoveStillScoresTheNewRevision",
+    "rule": "r3 B2: a store without the section first replaces the extended file with the legacy file's twin"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "\t\t\t\t\tif err != nil {\n\t\t\t\t\t\tc, err = cfg.LoadHostedFS(root, legacy)\n\t\t\t\t\t}\n",
+    "new": "\t\t\t\t\tif err != nil && ext == nil {\n\t\t\t\t\t\tc, err = cfg.LoadHostedFS(root, legacy)\n\t\t\t\t\t}\n",
+    "killed_by": "TestHostedRulesCorruptExtendedCopyFallsBackToLegacy",
+    "rule": "r3 NB1: a corrupt extended copy falls back to the same revision's legacy file"
   }
 ]

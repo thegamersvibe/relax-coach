@@ -1920,8 +1920,8 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "if len(spells) == 0 && len(carriers) == 0 {\n\t\treturn nil\n\t}",
-    "new": "",
+    "old": "if allOut {\n\t\treturn nil\n\t}",
+    "new": "if false && allOut {\n\t\treturn nil\n\t}",
     "killed_by": "TestAvoidableUnmeasured",
     "rule": "E1a no mechanic is unmeasured, never 100"
   },
