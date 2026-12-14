@@ -12,8 +12,9 @@ func init() { Register(2, avoidable) }
 // candidates keeps the last landed damage and the strictly-majority spell,
 // over the victim's damage in the window that is not on his corpse
 // (c.view.corpse, cfg.CorpseHits): a hit taken while dead is neither the
-// killing blow nor in the majority total, for every mechanic. Iterating the
-// window, not a map, gives a stable representative source.
+// killing blow, nor in the majority total, nor the majority representative,
+// for every mechanic. Iterating the lines, not a map, gives a stable
+// representative source.
 func candidates(c *context) (killing *model.Event, spells []model.Event) {
 	amounts := map[int64]int64{}
 	var total int64
@@ -31,8 +32,9 @@ func candidates(c *context) (killing *model.Event, spells []model.Event) {
 		return nil, nil
 	}
 	spells = append(spells, *killing)
-	for _, e := range c.window {
-		if !damage(e) || e.Dst.ID != c.victim.ID || e.SpellID == killing.SpellID {
+	for j, e := range c.view.events[c.start : c.end+1] {
+		i := c.start + j
+		if !damage(e) || e.Dst.ID != c.victim.ID || c.view.corpse[i] || e.SpellID == killing.SpellID {
 			continue
 		}
 		if amounts[e.SpellID] > total-amounts[e.SpellID] {
