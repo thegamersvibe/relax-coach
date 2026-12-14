@@ -100,6 +100,7 @@ func (m *Manager) linkLocked() uint64 {
 		m.site = siteUnknown
 		m.status.Role, m.status.IsOfficer = "", false
 		m.heldUntil = time.Time{}
+		m.progress = "" // a transfer's progress is the old link's
 		m.status.Revision++
 		if m.serverScoring {
 			m.stopUploadOnlyLocked()
@@ -119,8 +120,13 @@ func (m *Manager) transportGen() uint64 {
 
 // refreshLocked lets the next worker pass ask /me even with nothing queued:
 // for Wake when no /me was asked within MeRefreshInterval, for Retry when
-// Retry did not ask within it.
+// Retry did not ask within it. Only a build with the switch on asks: the
+// default build never reads the site's switch, so it keeps 1.9.7's Wake and
+// Retry (no extra /me).
 func (m *Manager) refreshLocked(retry bool) bool {
+	if !m.serverScoring {
+		return false
+	}
 	now := m.now()
 	last := m.lastMe
 	if retry {
@@ -237,6 +243,7 @@ func (m *Manager) learnSiteLocked(identity Identity, err error) {
 	queued := m.uploadOnlyQueuedLocked()
 	m.site = next
 	m.status.Revision++
+	m.noticeLocked() // the queue's line may have changed: a stale event notice goes
 	// Not on while an upload-only transfer runs: stop it, so it does not
 	// finish after the site's rollback. Off removes the job (the notice and
 	// Score on this PC); unknown holds it (fail closed: kept, not sent).
@@ -261,7 +268,7 @@ func (m *Manager) uploadOnlyQueuedLocked() bool {
 		return false
 	}
 	for _, job := range m.state.Jobs {
-		if uploadOnly(job) {
+		if pendingUploadOnly(job) {
 			return true
 		}
 	}
@@ -452,6 +459,7 @@ func (m *Manager) SetServerScoring(on bool) {
 	defer m.mu.Unlock()
 	m.serverScoring = on
 	m.status.Revision++
+	m.noticeLocked()
 }
 
 // Officer asks the site for the linked device's role now: true only for an
@@ -484,6 +492,9 @@ func (m *Manager) Officer(ctx context.Context) (bool, error) {
 	}
 	m.status.Role, m.status.IsOfficer = identity.Role, identity.IsOfficer
 	m.status.Revision++
+	if m.notice.meFailed {
+		m.notice = statusNotice{} // a /me answered: a failed /me's notice ends
+	}
 	officer := m.officerLocked()
 	if !officer {
 		// A demotion stops a running upload-only send; the worker refuses it.
@@ -511,3 +522,9 @@ func (m *Manager) refuseUploadOnlyLocked(job queued) error {
 	s.PackNotice = UploadOnlyOfficersOnly
 	return m.saveLocked(s)
 }
+
+// pendingUploadOnly is the one predicate for a held upload-only job, shared by
+// the held set (uploadOnlyQueuedLocked, heldUploadOnlyLocked), the queue line
+// and pass selection (nextJobLocked): a stopped job is not pending, so it is
+// never held, never makes an idle wake a full pass, and is never sent.
+func pendingUploadOnly(j queued) bool { return uploadOnly(j) && !j.Stopped }
