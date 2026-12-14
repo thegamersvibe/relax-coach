@@ -12,9 +12,10 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 )
 
-// Review round 3 blocker 2: the two cache files are one revision or no cache.
-// A store that fails between its two renames, or a failed remove, never
-// leaves a revision label scoring without its officers' weights.
+// Review rounds 3 and 4 blocker 2: the cache is what the manifest commits. A
+// store that fails at any step, or a failed remove, never leaves a revision
+// label scoring without its officers' weights, and never drops the committed
+// rules.
 
 var errInjected = errors.New("injected: the file is in use")
 
@@ -158,28 +159,30 @@ func TestHostedRulesFailedCommitKeepsTheCommittedRevision(t *testing.T) {
 	}
 }
 
-// The first rename (the extended file) fails: nothing was replaced, so the
-// cached revision 4 still scores with its weights, as "kept the cached copy"
-// says, and keeps its tag.
-func TestHostedRulesFailedFirstRenameKeepsTheCachedRevision(t *testing.T) {
+// The rename that keeps the new document fails: nothing the manifest names
+// was replaced, so the committed revision 4 still scores with its weights and
+// its tag, as "kept the cached copy" says, and no temp file is left.
+func TestHostedRulesFailedDocumentRenameKeepsTheCachedRevision(t *testing.T) {
 	dir := storedRevision4(t)
-	failRenameTo(t, hostedRulesExtendedName)
+	old, oldDelay := renameFile, renameRetryDelay
+	renameFile = func(from, to string) error {
+		if strings.HasPrefix(filepath.Base(to), hostedRulesDocPrefix) {
+			return errInjected
+		}
+		return old(from, to)
+	}
+	renameRetryDelay = time.Millisecond
+	t.Cleanup(func() { renameFile, renameRetryDelay = old, oldDelay })
 	_, err := StoreHostedRules(dir, revision5(t, "with-avoidable.json"))
-	if err == nil || errors.Is(err, ErrHostedRulesNotKept) || errors.Is(err, ErrHostedRulesRefused) {
+	if err == nil || errors.Is(err, ErrHostedRulesRefused) {
 		t.Fatalf("store error %v, want a plain failure with the cache kept", err)
 	}
-	c := loaded(t, dir)
-	if w, _ := c.AvoidableAdjustment(3345, 1328846); c.RulesSource().Revision != 4 || w != 0.5 {
-		t.Errorf("revision %d weight %v, want the kept revision 4 at 0.5", c.RulesSource().Revision, w)
-	}
-	if got, want := HostedRulesETag(dir), quotedHash(readerFixture(t, "with-avoidable.json")); got != want {
-		t.Errorf("tag %s, want revision 4's %s", got, want)
-	}
+	assertCommittedRevision4(t, "document rename", dir)
 	assertNoTemps(t, dir)
 }
 
-// A store without the section whose final remove of the extended copy fails:
-// the extended file already holds the same revision, so revision 5 scores,
+// A store without the section whose removal of the earlier stored document
+// fails: the commit already names the new document, so revision 5 scores,
 // without officer weights, and nothing of revision 4 is read.
 func TestHostedRulesFailedRemoveStillScoresTheNewRevision(t *testing.T) {
 	dir := storedRevision4(t)
@@ -217,12 +220,13 @@ func TestHostedRulesRenameIsRetried(t *testing.T) {
 	}
 }
 
-// Review round 3 non-blocking 1: an extended copy the loader refuses (an
-// unpaired surrogate as a weight), paired with a valid legacy file of the same
-// revision, scores with the legacy file, not the built-in rules.
+// Review round 3 non-blocking 1: a stored document that is damaged (an
+// unpaired surrogate as a weight, so it no longer has its committed sha256),
+// with the committed legacy file of the same revision, scores with the legacy
+// file, not the built-in rules, and gets no tag (the next start downloads).
 func TestHostedRulesCorruptExtendedCopyFallsBackToLegacy(t *testing.T) {
 	dir := storedRevision4(t)
-	ext := filepath.Join(dir, hostedRulesExtendedName)
+	ext := docPath(dir, sha256Hex(readerFixture(t, "with-avoidable.json")))
 	b, err := os.ReadFile(ext)
 	if err != nil {
 		t.Fatal(err)
@@ -241,6 +245,39 @@ func TestHostedRulesCorruptExtendedCopyFallsBackToLegacy(t *testing.T) {
 	if w, note := c.AvoidableAdjustment(3345, 1328846); !c.RulesSource().Hosted || c.RulesSource().Revision != 4 || w != 1 || note != "" {
 		t.Errorf("%+v, Boiling Water %v %q; want the legacy revision 4 (no section)", c.RulesSource(), w, note)
 	}
+	if tag := HostedRulesETag(dir); tag != "" {
+		t.Errorf("tag %s, want none for a damaged document", tag)
+	}
+}
+
+// Review round 4 blocker 2: the manifest is the commit. A manifest that names
+// a document that is not there, or that is not a valid manifest, is no cache
+// at all: the built-in rules score, no tag, the next start downloads again.
+func TestHostedRulesUnverifiablePairIsNoCache(t *testing.T) {
+	for name, damage := range map[string]func(t *testing.T, dir string){
+		"document missing": func(t *testing.T, dir string) {
+			if err := os.Remove(docPath(dir, sha256Hex(readerFixture(t, "with-avoidable.json")))); err != nil {
+				t.Fatal(err)
+			}
+			// and the legacy file is not the committed one either
+			writeFile(t, filepath.Join(dir, hostedRulesName), rulesGolden(t))
+		},
+		"manifest not valid": func(t *testing.T, dir string) {
+			writeFile(t, filepath.Join(dir, hostedRulesCommitName), []byte(`{"schema":1,"document":"x"}`))
+		},
+	} {
+		dir := storedRevision4(t)
+		damage(t, dir)
+		if c := loaded(t, dir); c.RulesSource().Hosted {
+			t.Errorf("%s: %+v, want the built-in rules", name, c.RulesSource())
+		}
+		if tag := HostedRulesETag(dir); tag != "" {
+			t.Errorf("%s: tag %s, want none", name, tag)
+		}
+		if HostedRulesInUse(dir) {
+			t.Errorf("%s: reported in use", name)
+		}
+	}
 }
 
 func assertNoTemps(t *testing.T, dir string) {
@@ -253,20 +290,17 @@ func assertNoTemps(t *testing.T, dir string) {
 	}
 }
 
-// The extended file has its own read limit: a pair at the limit (the extended
-// copy padded to exactly the hosted maximum) is read and scores the officers'
-// weights; the tag is the extended copy's.
+// The stored document has its own read limit: a document padded to exactly
+// the hosted maximum is stored, read and scores the officers' weights; the
+// tag is the document's.
 func TestHostedRulesExtendedCacheAtTheLimitIsRead(t *testing.T) {
 	dir := t.TempDir()
 	ext := padded(t, readerFixture(t, "with-avoidable.json"), cfg.HostedRulesMaxBytes())
-	legacy, has := stripAvoidable(ext)
-	if !has {
-		t.Fatal("fixture: no section")
+	if _, err := StoreHostedRules(dir, ext); err != nil {
+		t.Fatal(err)
 	}
-	writeFile(t, filepath.Join(dir, hostedRulesExtendedName), ext)
-	writeFile(t, filepath.Join(dir, hostedRulesName), legacy)
 	if got := HostedRulesETag(dir); got != quotedSHA(ext) {
-		t.Errorf("tag %s, want the extended copy's", got)
+		t.Errorf("tag %s, want the document's", got)
 	}
 	c := loaded(t, dir)
 	if w, _ := c.AvoidableAdjustment(3345, 1328846); c.RulesSource().Revision != 4 || w != 0.5 {
@@ -275,7 +309,7 @@ func TestHostedRulesExtendedCacheAtTheLimitIsRead(t *testing.T) {
 }
 
 // The loader reads the rules cache at the path it is given (as before the
-// pair): the legacy file there, paired with the extended file beside it.
+// manifest): the legacy file there, with the manifest beside it.
 func TestHostedRulesLoaderReadsTheGivenPath(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "elsewhere.json")

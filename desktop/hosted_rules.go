@@ -63,7 +63,7 @@ func refreshHostedRules(ctx context.Context, src hostedRulesSource, dir string, 
 	case errors.Is(err, upload.ErrRaidRulesRefused):
 		return refusedRules(nil)
 	case err != nil:
-		log.Printf("hosted raid rules: kept the cached copy (%s)", baselineFailure(err))
+		log.Printf("hosted raid rules: %s (%s)", keptOrBuiltIn(dir), baselineFailure(err))
 		return ""
 	case reply.NoRules:
 		if err := raidrules.ClearHostedRules(dir); err != nil {
@@ -83,13 +83,18 @@ func refreshHostedRules(ctx context.Context, src hostedRulesSource, dir string, 
 			log.Print("hosted raid rules: saved the download, but the site's earlier withdrawal could not be lifted; the built-in rules score")
 			return ""
 		}
-		if errors.Is(err, raidrules.ErrHostedRulesNotKept) {
-			log.Print("hosted raid rules: could not save the download, and the cached copy is not used until the next download; the built-in rules score")
-			return ""
-		}
-		log.Print("hosted raid rules: could not save the download; kept the cached copy")
+		log.Print("hosted raid rules: could not save the download; " + keptOrBuiltIn(dir))
 	}
 	return ""
+}
+
+// keptOrBuiltIn says which rules score after a refresh that changed nothing:
+// the cached copy, or (when no cached copy scores) the built-in rules.
+func keptOrBuiltIn(dir string) string {
+	if raidrules.HostedRulesInUse(dir) {
+		return "kept the cached copy"
+	}
+	return "no cached copy is used; the built-in rules score"
 }
 
 // storeHostedRules is raidrules.StoreHostedRules (a test seam).

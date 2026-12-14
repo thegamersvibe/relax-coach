@@ -9,9 +9,9 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 )
 
-// extendedCacheName is the cache file of the extended rules (reader token
-// avoidable-1): older apps never read it.
-const extendedCacheName = "raid-prep-rules-avoidable-1.json"
+// storedDocument is the document dir's cache keeps for raw (older apps never
+// read it).
+func storedDocument(dir string, raw []byte) string { return docPath(dir, sha256Hex(raw)) }
 
 func readerFixture(t *testing.T, name string) []byte {
 	t.Helper()
@@ -43,7 +43,7 @@ func TestHostedRulesRollbackReaderLoadsLegacyCache(t *testing.T) {
 	if doc, err := cfg.ReadHostedRules(legacy); err != nil || doc.Avoidable != nil {
 		t.Fatalf("legacy cache carries the section: %v", err)
 	}
-	extended, err := os.ReadFile(filepath.Join(dir, extendedCacheName))
+	extended, err := os.ReadFile(storedDocument(dir, full))
 	if err != nil || !bytes.Equal(extended, full) {
 		t.Fatalf("extended cache: %d bytes, %v", len(extended), err)
 	}
@@ -61,17 +61,17 @@ func TestHostedRulesRollbackReaderLoadsLegacyCache(t *testing.T) {
 }
 
 // After a rollback the older app stores a newer revision under the legacy
-// name only. Upgraded again, this app never reads the stale extended copy of
-// an older revision, nor one file without the other: the two files are not
-// one revision, so the cache is not used (the built-in rules score) and no
-// tag is sent, until the next download replaces both.
+// name only. Upgraded again, this app never reads the stale stored document of
+// an older revision, nor the legacy file alone: the legacy file is not the
+// committed one, so the cache is not used (the built-in rules score) and no
+// tag is sent, until the next download commits both.
 func TestHostedRulesStaleExtendedCopyIsNotRead(t *testing.T) {
 	dir := t.TempDir()
 	full := readerFixture(t, "with-avoidable.json")
 	if _, err := StoreHostedRules(dir, full); err != nil {
 		t.Fatal(err)
 	}
-	if b, err := os.ReadFile(filepath.Join(dir, extendedCacheName)); err != nil || !bytes.Equal(b, full) {
+	if b, err := os.ReadFile(storedDocument(dir, full)); err != nil || !bytes.Equal(b, full) {
 		t.Fatalf("control: the extended copy is the stored document: %d bytes, %v", len(b), err)
 	}
 	if err := writeCache(dir, hostedRulesName, ".rules-*", rulesGolden(t)); err != nil {
@@ -79,7 +79,7 @@ func TestHostedRulesStaleExtendedCopyIsNotRead(t *testing.T) {
 	}
 	c, err := cachedWithRules(embedded, nil, rulesAt(filepath.Join(dir, hostedRulesName)))()
 	if err != nil || c.RulesSource().Hosted {
-		t.Fatalf("config: %+v, %v (want the built-in rules: the two files are not one revision)", c.RulesSource(), err)
+		t.Fatalf("config: %+v, %v (want the built-in rules: the legacy file is not the committed one)", c.RulesSource(), err)
 	}
 	if w, n := c.AvoidableAdjustment(3345, 1328846); w != 1 || n != "" {
 		t.Fatalf("stale extended copy read: %v %q", w, n)
@@ -89,22 +89,23 @@ func TestHostedRulesStaleExtendedCopyIsNotRead(t *testing.T) {
 	}
 }
 
-// A document without the section replaces both files: no extended copy of an
-// earlier revision is left, and clearing removes both.
+// A document without the section replaces the stored document: no stored
+// document of an earlier revision is left, and clearing removes the legacy
+// file, the manifest and the stored document.
 func TestHostedRulesStoreWithoutSectionRemovesExtendedCopy(t *testing.T) {
 	dir := t.TempDir()
 	full := readerFixture(t, "with-avoidable.json")
 	if _, err := StoreHostedRules(dir, full); err != nil {
 		t.Fatal(err)
 	}
-	if b, err := os.ReadFile(filepath.Join(dir, extendedCacheName)); err != nil || !bytes.Equal(b, full) {
-		t.Fatalf("control: the extended copy is the stored document: %d bytes, %v", len(b), err)
+	if b, err := os.ReadFile(storedDocument(dir, full)); err != nil || !bytes.Equal(b, full) {
+		t.Fatalf("control: the stored document is the stored bytes: %d bytes, %v", len(b), err)
 	}
 	if _, err := StoreHostedRules(dir, readerFixture(t, "older-reader.json")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Lstat(filepath.Join(dir, extendedCacheName)); !os.IsNotExist(err) {
-		t.Fatalf("extended copy left: %v", err)
+	if _, err := os.Lstat(storedDocument(dir, full)); !os.IsNotExist(err) {
+		t.Fatalf("stored document of the earlier revision left: %v", err)
 	}
 	if _, err := StoreHostedRules(dir, readerFixture(t, "with-avoidable.json")); err != nil {
 		t.Fatal(err)
@@ -112,9 +113,7 @@ func TestHostedRulesStoreWithoutSectionRemovesExtendedCopy(t *testing.T) {
 	if err := ClearHostedRules(dir); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{hostedRulesName, extendedCacheName} {
-		if _, err := os.Lstat(filepath.Join(dir, name)); !os.IsNotExist(err) {
-			t.Fatalf("%s left after clear: %v", name, err)
-		}
+	if es, _ := os.ReadDir(dir); len(es) != 0 {
+		t.Fatalf("%d entries left after clear (first %s)", len(es), es[0].Name())
 	}
 }

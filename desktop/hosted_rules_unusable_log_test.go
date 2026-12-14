@@ -71,3 +71,22 @@ func TestHostedRulesNeverSaysKeptForAnUnusableCache(t *testing.T) {
 		assertNoSecrets(t, site.URL, logs.String())
 	})
 }
+
+// A save that fails with a usable cache keeps it, and says so: the store
+// never replaces what the manifest commits before its own commit.
+func TestHostedRulesSaysKeptForAUsableCacheAfterAFailedSave(t *testing.T) {
+	logs := captureLog(t)
+	dir, _ := goodRulesCache(t)
+	old := storeHostedRules
+	storeHostedRules = func(string, []byte) (int64, error) { return 0, errors.New("the file is in use") }
+	t.Cleanup(func() { storeHostedRules = old })
+	body := rulesRevision(t, "4")
+	site := newHostedSite(t, serveSnapshot(body, hostedTag(body)))
+	if status := refreshHostedRules(context.Background(), hostedClient(t, site.URL, true), dir, time.Second); status != "" {
+		t.Fatalf("status %q", status)
+	}
+	if want := "hosted raid rules: could not save the download; kept the cached copy"; !strings.Contains(logs.String(), want) {
+		t.Errorf("log %q, want %q", logs.String(), want)
+	}
+	assertNoSecrets(t, site.URL, logs.String())
+}
