@@ -106,6 +106,49 @@ func (a *App) raidSaveLocked() ([]byte, error) { return a.raidSaveWithinLocked(r
 // linked site's officer answer no older than siteMaxAge; the save must still
 // exist and parse, because the page reads it.
 func (a *App) raidSaveWithinLocked(siteMaxAge time.Duration) ([]byte, error) {
+	data, err, siteOK := a.raidInGameLocked()
+	if err == nil {
+		return data, nil
+	}
+	if siteOK && a.raidSiteOfficer != nil && a.raidSiteOfficer(siteMaxAge) {
+		return data, nil
+	}
+	return nil, err
+}
+
+// raidSiteAskLocked: the in-game reading refuses a save the site path could
+// open, and the held site answer is not a fresh officer one for maxAge. Only
+// then is the site asked; an in-game officer never causes a /me.
+func (a *App) raidSiteAskLocked(maxAge time.Duration) bool {
+	_, err, siteOK := a.raidInGameLocked()
+	return err != nil && siteOK && a.raidSiteOfficer != nil && !a.raidSiteOfficer(maxAge)
+}
+
+// raidInGameLocked reads the selected account's save and runs the in-game
+// admission (unchanged). siteOK: the in-game reading refused, but the save
+// exists, fits its budget and parses, so the site path may open it.
+func (a *App) raidInGameLocked() ([]byte, error, bool) {
+	data, err := a.raidSaveDataLocked()
+	if err != nil {
+		return nil, err, false
+	}
+	now := time.Now()
+	if a.raidNow != nil {
+		now = a.raidNow()
+	}
+	if err := raidAdmission(data, now); err != nil {
+		if len(data) > raidSaveMaxBytes {
+			return nil, err, false
+		}
+		if _, perr := raidSaveVariables(data); perr != nil {
+			return nil, err, false
+		}
+		return data, err, true
+	}
+	return data, nil, false
+}
+
+func (a *App) raidSaveDataLocked() ([]byte, error) {
 	available := false
 	for _, account := range a.accounts {
 		if account.ID == a.account {
@@ -129,18 +172,6 @@ func (a *App) raidSaveWithinLocked(siteMaxAge time.Duration) ([]byte, error) {
 	if err != nil {
 		return nil, errRaidRankLocked
 	}
-	now := time.Now()
-	if a.raidNow != nil {
-		now = a.raidNow()
-	}
-	if err := raidAdmission(data, now); err != nil {
-		if a.raidSiteOfficer == nil || len(data) > raidSaveMaxBytes || !a.raidSiteOfficer(siteMaxAge) {
-			return nil, err
-		}
-		if _, perr := raidSaveVariables(data); perr != nil {
-			return nil, err
-		}
-	}
 	return data, nil
 }
 func (a *App) raidAllowedLocked() bool {
@@ -148,8 +179,32 @@ func (a *App) raidAllowedLocked() bool {
 	return err == nil
 }
 
-// askSiteOfficer asks the linked site's /me again before a Raids action when
-// the answer held is not a fresh officer one. Never under App.mu: it is network.
+// raidAdmitLocked is raidSaveLocked for a Raids action (App.mu held). When
+// the in-game reading refuses and the held site answer is not fresh, it
+// releases App.mu, asks the site's /me, re-takes App.mu and checks again from
+// scratch: a relink or a failed or non-officer answer in between refuses
+// (SiteOfficerNow forgets an old link's answer). relocked reports the gap,
+// so callers re-check anything they read before it.
+func (b *nativeBridge) raidAdmitLocked() (save []byte, relocked bool, err error) {
+	a := b.app
+	if b.services.uploads == nil || !a.raidSiteAskLocked(raidSiteActionMaxAge) {
+		save, err = a.raidSaveLocked()
+		return save, false, err
+	}
+	a.mu.Unlock()
+	b.askSiteOfficer()
+	raidSiteAsked()
+	a.mu.Lock()
+	a.rescanAccountsLocked()
+	save, err = a.raidSaveLocked()
+	return save, true, err
+}
+
+// raidSiteAsked runs after the site was asked and before App.mu is re-taken;
+// tests use it to relink in between.
+var raidSiteAsked = func() {}
+
+// askSiteOfficer asks the linked site's /me again. Never under App.mu: it is network.
 func (b *nativeBridge) askSiteOfficer() {
 	m := b.services.uploads
 	if m == nil || m.SiteOfficerNow(raidSiteActionMaxAge) {
@@ -160,12 +215,19 @@ func (b *nativeBridge) askSiteOfficer() {
 	_, _ = m.Officer(ctx)
 }
 
-// kickSiteOfficerLocked (b.mu held) asks the linked site's /me in the
-// background, at most every raidSiteAskEvery, so the tab can open for a site
-// officer and closes after a failed or non-officer answer. Close joins it.
+// kickSiteOfficerLocked (b.mu held, App.mu not) asks the linked site's /me in
+// the background, at most every raidSiteAskEvery and only while the in-game
+// reading refuses a save the site path could open, so the tab can open for a
+// site officer and closes after a failed or non-officer answer. Close joins it.
 func (b *nativeBridge) kickSiteOfficerLocked() {
 	m := b.services.uploads
-	if m == nil || b.closed || b.siteAsking || (!b.siteAskedAt.IsZero() && time.Since(b.siteAskedAt) < raidSiteAskEvery) || m.SiteOfficerNow(raidSiteAskEvery) {
+	if m == nil || b.closed || b.siteAsking || (!b.siteAskedAt.IsZero() && time.Since(b.siteAskedAt) < raidSiteAskEvery) {
+		return
+	}
+	b.app.mu.Lock()
+	ask := b.app.raidSiteAskLocked(raidSiteAskEvery)
+	b.app.mu.Unlock()
+	if !ask {
 		return
 	}
 	b.siteAsking, b.siteAskedAt = true, time.Now()
@@ -186,7 +248,3 @@ func (b *nativeBridge) kickSiteOfficerLocked() {
 func (b *nativeBridge) raidPage() (any, error) {
 	return b.raidAction("raidPage", "")
 }
-
-// raidSiteAsked runs after the site was asked and before App.mu is re-taken
-// (red-first: not wired yet).
-var raidSiteAsked = func() {}

@@ -51,11 +51,10 @@ var raidRemovedScored = func(string) {}
 var raidRemovedChecked = func(string) {}
 
 func (b *nativeBridge) raidActionFrom(method, arg string, src *upload.RemovedLogSource) (any, error) {
-	b.askSiteOfficer()
 	b.app.mu.Lock()
 	defer b.app.mu.Unlock()
 	b.app.rescanAccountsLocked()
-	save, err := b.app.raidSaveLocked()
+	save, _, err := b.raidAdmitLocked()
 	if err != nil {
 		b.app.raidSelection = nil
 		b.app.raidRevision++
@@ -181,10 +180,9 @@ func (b *nativeBridge) raidActionLockedFrom(method, arg string, save []byte, src
 // including an account switch away and back or a different night opened meanwhile.
 func (b *nativeBridge) chooseRaidFile(kind string) (any, error) {
 	a := b.app
-	b.askSiteOfficer()
 	a.mu.Lock()
 	a.rescanAccountsLocked()
-	_, err := a.raidSaveLocked()
+	_, _, err := b.raidAdmitLocked()
 	revision, game, account := a.raidRevision, a.game, a.account
 	if err != nil {
 		a.mu.Unlock()
@@ -203,7 +201,6 @@ func (b *nativeBridge) chooseRaidFile(kind string) (any, error) {
 		return renderRaidScreen(raidScreen{Error: "file chooser is unavailable; paste the file path instead"})
 	}
 	path, pickErr := b.services.chooseFile(b.ctx, kind)
-	b.askSiteOfficer() // the picker may have stayed open past the action age
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if err := b.ctx.Err(); err != nil {
@@ -216,8 +213,12 @@ func (b *nativeBridge) chooseRaidFile(kind string) (any, error) {
 		return nil, errRaidPickerStale
 	}
 	// Admission is rechecked after every picker outcome, failures included, and
-	// before the revision check so a stale choice cannot hide a real lock.
-	save, err := a.raidSaveLocked()
+	// before the revision check so a stale choice cannot hide a real lock. The
+	// picker may have stayed open past the site answer's action age.
+	save, relocked, err := b.raidAdmitLocked()
+	if relocked && (game != a.game || account != a.account) {
+		return nil, errRaidPickerStale
+	}
 	if err != nil {
 		a.raidSelection = nil
 		a.raidRevision++
