@@ -62,21 +62,30 @@ func TestHostedRulesRollbackReaderLoadsLegacyCache(t *testing.T) {
 
 // After a rollback the older app stores a newer revision under the legacy
 // name only. Upgraded again, this app never reads the stale extended copy of
-// an older revision: it reads the legacy file until the next download.
+// an older revision, nor one file without the other: the two files are not
+// one revision, so the cache is not used (the built-in rules score) and no
+// tag is sent, until the next download replaces both.
 func TestHostedRulesStaleExtendedCopyIsNotRead(t *testing.T) {
 	dir := t.TempDir()
-	if _, err := StoreHostedRules(dir, readerFixture(t, "with-avoidable.json")); err != nil {
+	full := readerFixture(t, "with-avoidable.json")
+	if _, err := StoreHostedRules(dir, full); err != nil {
 		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, extendedCacheName)); err != nil || !bytes.Equal(b, full) {
+		t.Fatalf("control: the extended copy is the stored document: %d bytes, %v", len(b), err)
 	}
 	if err := writeCache(dir, hostedRulesName, ".rules-*", rulesGolden(t)); err != nil {
 		t.Fatal(err)
 	}
 	c, err := cachedWithRules(embedded, nil, rulesAt(filepath.Join(dir, hostedRulesName)))()
-	if err != nil || c.RulesSource().Revision != 3 {
-		t.Fatalf("config: %+v, %v (want the legacy revision 3)", c.RulesSource(), err)
+	if err != nil || c.RulesSource().Hosted {
+		t.Fatalf("config: %+v, %v (want the built-in rules: the two files are not one revision)", c.RulesSource(), err)
 	}
 	if w, n := c.AvoidableAdjustment(3345, 1328846); w != 1 || n != "" {
 		t.Fatalf("stale extended copy read: %v %q", w, n)
+	}
+	if tag := HostedRulesETag(dir); tag != "" {
+		t.Fatalf("tag %s, want none (download again)", tag)
 	}
 }
 
@@ -84,8 +93,12 @@ func TestHostedRulesStaleExtendedCopyIsNotRead(t *testing.T) {
 // earlier revision is left, and clearing removes both.
 func TestHostedRulesStoreWithoutSectionRemovesExtendedCopy(t *testing.T) {
 	dir := t.TempDir()
-	if _, err := StoreHostedRules(dir, readerFixture(t, "with-avoidable.json")); err != nil {
+	full := readerFixture(t, "with-avoidable.json")
+	if _, err := StoreHostedRules(dir, full); err != nil {
 		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, extendedCacheName)); err != nil || !bytes.Equal(b, full) {
+		t.Fatalf("control: the extended copy is the stored document: %d bytes, %v", len(b), err)
 	}
 	if _, err := StoreHostedRules(dir, readerFixture(t, "older-reader.json")); err != nil {
 		t.Fatal(err)
