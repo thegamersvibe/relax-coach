@@ -115,14 +115,16 @@ func TestFalseBlameRealRevivalLongUnhealedStillCharged(t *testing.T) {
 }
 
 // 4. A health sample on the corpse (before the revival) is no evidence about
-// the live stretch: the same charge as 3, but with one live sample left it is
-// low confidence (min_health_samples=2), not high from a corpse sample.
+// the live stretch: with it left out one live sample remains, below
+// min_health_samples=2, so the stretch of 3 is low confidence and stays
+// unresolved (suggested unhealed): P4 keeps output 1000. A 0 HP corpse
+// sample must not lift it to a high-confidence healer death.
 func TestFalseBlameCorpseSampleIsNoHealthEvidence(t *testing.T) {
 	boss := fbBoss(fbBandalar)
 	f := fbFight(fbBandalar, fbDied(2000, fbP(1)), fbHPAt(2500, fbP(1), 0), fbRez(2900, fbP(1)), fbHPAt(3000, fbP(1), 5000),
 		fbHit(3200, boss, fbP(1), fbOther, 2000), fbHit(5000, boss, fbP(1), fbOther, 2000), fbHit(7500, boss, fbP(1), fbOther, 1000), fbDied(7510, fbP(1)))
-	ds := fbHealerWant(t, f, 1, 0, 0)
-	if n := len(ds); n != 2 || ds[1].Cause != model.CauseUnhealed || ds[1].Confidence != "low" {
-		t.Errorf("deaths=%d %+v, want the second unhealed, low", n, ds)
+	ds := fbHealerWant(t, f, 0, 1000, 0)
+	if n := len(ds); n != 2 || ds[1].Cause != death.Unresolved || ds[1].SuggestedCause != model.CauseUnhealed {
+		t.Errorf("deaths=%d %+v, want the second unresolved, suggested unhealed", n, ds)
 	}
 }
