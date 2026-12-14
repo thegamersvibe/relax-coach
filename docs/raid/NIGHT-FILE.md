@@ -428,7 +428,9 @@ A boss fight is named by its encounter line. A pull is named after its first
 NPC: the first named `Creature-` or `Vehicle-` unit in its lines, target before
 source. A player, a `Pet-` unit, a unit a player controls (totems, guardians,
 mind control) or owns, and a pet or guardian whose owner is unknown never name
-a pull. An empty fight name is written as `Encounter <id>` when an encounter id
+a pull. Ownership is read from the whole run, including lines after the pull,
+so a streamed and a one-pass read name it alike. A bare `nil` zone name counts
+as no name. An empty fight name is written as `Encounter <id>` when an encounter id
 exists, otherwise `Unnamed fight`; it is never `null`. Complete bosses must have an
 encounter id, server duration and outcome, or the writer refuses publication.
 

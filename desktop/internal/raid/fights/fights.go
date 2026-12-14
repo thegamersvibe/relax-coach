@@ -230,7 +230,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		owners := p.stream.owners(runs, actors)
 		owners.project(f, fact.touched, owners.resolved(), fact.members)
 		if !f.Boss {
-			f.Name = pullName(f.Events, f.Owners, f.Unowned)
+			f.Name = pullName(fact.names, f.Owners, f.Unowned)
 		}
 		selectBosses(f, p)
 		d := indexDetail(*f, p)
@@ -518,7 +518,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			} else {
 				flush(e.TimeMs, false)
 				instance, difficulty = next, e.Zone.Difficulty
-				r.InstanceName = e.Zone.Name
+				r.InstanceName = runName("", e.Zone.Name)
 			}
 			knownZone = true
 			enabled = !leaving
@@ -625,9 +625,10 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		}
 		if f == nil && combat(e) {
 			partial := len(r.Fights) == 0 && e.TimeMs-r.StartMs <= p.PullGapMs
-			// Provisional (a too-large refusal names it); finish names
-			// the pull from all its lines and owners.
-			f = &model.Fight{StartMs: e.TimeMs, InstanceID: instance, DifficultyID: difficulty, Partial: partial, Name: pullName([]model.Event{e}, nil, nil)}
+			// Unnamed until its owners are known (finish and the run end
+			// name it), so a too-large refusal words a trash pull by its
+			// start only.
+			f = &model.Fight{StartMs: e.TimeMs, InstanceID: instance, DifficultyID: difficulty, Partial: partial}
 			if partial {
 				r.Partial = true
 			}
@@ -739,10 +740,10 @@ func infoPlayer(e model.Event) string {
 // last zone name the log wrote for the run's instance id. The game can write a
 // placeholder name and correct it a moment later with the same id; a line
 // back into the instance (a repeat or an accepted return) carries the newer
-// name. A line without a name keeps the one before. Another instance id never
-// reaches here: it opens its own run.
+// name. A line without a name (empty, or a bare nil token) keeps the one
+// before. Another instance id never reaches here: it opens its own run.
 func runName(current, logged string) string {
-	if logged == "" {
+	if logged == "" || logged == "nil" {
 		return current
 	}
 	return logged
@@ -753,19 +754,35 @@ func runName(current, logged string) string {
 // a Pet- unit, a unit a player controls (flag 0x100: totems, guardians,
 // mind control), one a player owns and an unowned pet or guardian never name
 // a pull; with no NPC the name is empty and the night file writes its
-// existing fallback.
-func pullName(events []model.Event, owners map[string]string, unowned []string) string {
-	npc := func(a model.Actor) bool {
-		return creature(a.ID) && a.Name != "" && a.Flags&0x100 == 0 && !player(a.OwnerID) && !player(owners[a.ID]) && !slices.Contains(unowned, a.ID)
-	}
-	for _, e := range events {
-		for _, a := range [2]model.Actor{e.Dst, e.Src} {
-			if npc(a) {
-				return a.Name
-			}
+// existing fallback. owners and unowned are the fight's projection; the run
+// end calls it again with the final ones, so every read mode agrees.
+func pullName(candidates []model.Actor, owners map[string]string, unowned []string) string {
+	for _, a := range candidates {
+		if !player(owners[a.ID]) && !slices.Contains(unowned, a.ID) {
+			return a.Name
 		}
 	}
 	return ""
+}
+
+// nameCandidates keeps, per unit, its first line that passes pullName's
+// line-local checks, in line order: compact evidence that outlives the
+// fight's released events. Ownership depends only on the unit id and is
+// checked later against the run's final facts, so the first candidate that
+// passes it is the unit a scan of every line would find.
+func nameCandidates(events []model.Event) []model.Actor {
+	var out []model.Actor
+	seen := map[string]bool{}
+	for _, e := range events {
+		for _, a := range [2]model.Actor{e.Dst, e.Src} {
+			if seen[a.ID] || !creature(a.ID) || a.Name == "" || a.Flags&0x100 != 0 || player(a.OwnerID) {
+				continue
+			}
+			seen[a.ID] = true
+			out = append(out, model.Actor{ID: a.ID, Name: a.Name})
+		}
+	}
+	return out
 }
 
 func combat(e model.Event) bool {
