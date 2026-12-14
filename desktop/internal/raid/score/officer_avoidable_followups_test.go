@@ -1,6 +1,7 @@
 package score_test
 
 import (
+	"sort"
 	"strings"
 	"testing"
 
@@ -43,6 +44,7 @@ func TestOfficerAvoidableBackwardClockWritesNoOfficerCount(t *testing.T) {
 	builtIn := officerConfig(t, "")
 	ordered := officerCarrierFight(t, builtIn)
 	ordered.Events = append([]model.Event(nil), ordered.Events...)
+	sort.SliceStable(ordered.Events, func(i, j int) bool { return ordered.Events[i].TimeMs < ordered.Events[j].TimeMs })
 	a, b := ordered.Players[0], ordered.Players[1]
 	// The same lines plus one stamped before the line ahead of it.
 	step := ordered
