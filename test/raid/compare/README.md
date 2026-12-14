@@ -7,11 +7,11 @@ module dependency and no page, path picker or stored-night change.
 ```go
 ParseOfficer(data []byte) (OfficerFile, error)
 Compare(scores []model.NightScore, roster []model.Actor, c cfg.Config,
-    officer OfficerFile, fights []model.Fight) (Report, error)
+    officer OfficerFile, runKind model.RunKind, fights []model.Fight) (Report, error)
 ```
 
-The caller chooses/reads the officer file and supplies the same run and config
-used to score it. Neither function performs I/O. Invalid officer data returns
+The caller chooses/reads the officer file and supplies the same run, run kind
+(`fights.Run.Kind`) and config used to score it. Neither function performs I/O. Invalid officer data returns
 an error and no comparison, including typed files passed directly to Compare.
 Parsing enforces case-sensitive keys, one JSON object, no duplicate keys,
 valid Unicode without replacement, version 1, and 1–5 distinct nonempty names
@@ -39,10 +39,11 @@ logged name then ID; bottom five runs worst first.
 Night roles and exact part scores come only from `score.NightRoleParts`, which
 takes a detached config snapshot at entry just like `score.Score`.
 `TestCompareFightsUseGuard` parses every production file: the only permitted
-fight type is Compare's fifth parameter, and its only permitted reference is
-the direct first argument of that score function. Guard controls reject reads,
-indexing, iteration, aliases, mutation, forwarding through other functions,
-another fight type in another file and a missing forwarding call.
+fight type is Compare's sixth parameter, and its only permitted reference is
+the direct second argument of that score function, whose first argument must be
+Compare's own run kind. Guard controls reject reads, indexing, iteration,
+aliases, mutation, forwarding through other functions, another fight type in
+another file, a run kind other than Compare's and a missing forwarding call.
 
 For disagreements, each measured part needs two ranked same-night-role peers
 with values (the player included). Medians, configured decimal weights and

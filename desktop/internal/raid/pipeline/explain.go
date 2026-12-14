@@ -36,6 +36,7 @@ type ExplainInput struct {
 	DamageTaken int64                // this player's effective damage taken, same fights
 	AvoidRoles  map[string][]string  // labelled spell -> roles its mechanic applies to (AvoidTally.Roles)
 	Config      cfg.Config
+	RunKind     model.RunKind // the run's label (fights.Run.Kind), as the night was scored with
 }
 
 // RaidSummaryView is the night's raid-wide summary.
@@ -413,7 +414,7 @@ func countedFights(in ExplainInput) (map[string]*big.Rat, bool) {
 	for _, f := range in.Fights {
 		all = append(all, f)
 	}
-	return score.NightContributing(all, in.Night, in.Summary.Role, in.Config)
+	return score.NightContributing(in.RunKind, all, in.Night, in.Summary.Role, in.Config)
 }
 
 // admittedRules reports scoring rules (1.8.0 and later) whose scorer writes
@@ -705,7 +706,7 @@ func wipesLine(in ExplainInput) string {
 	for _, f := range in.Fights {
 		all = append(all, f)
 	}
-	farm := score.FarmWipes(all, in.Config)
+	farm := score.FarmWipes(in.RunKind, all, in.Config)
 	counted, capped := countedFights(in)
 	var bosses, wipes int64
 	for _, fs := range in.Night.Fights {
@@ -724,7 +725,9 @@ func wipesLine(in ExplainInput) string {
 	n := in.Config.Scoring.Night
 	kind := func(model.Fight) string { return "" }
 	note := ""
-	if n.ProgressRule == "tonight" {
+	// Progress and farm wipes are a raid's (E3, #186); a dungeon's wipes
+	// weigh the flat wipe_weight, as its score.
+	if score.ProgressWeights(in.RunKind, in.Config) {
 		kind = func(f model.Fight) string {
 			if farm[f.ID] {
 				return "farm"

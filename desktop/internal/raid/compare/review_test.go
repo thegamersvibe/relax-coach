@@ -32,11 +32,11 @@ func TestCompareNoScoredFightsReason(t *testing.T) {
 			if !noScores {
 				wantRole, wantReason = "dps", "no comparison in his role"
 			}
-			summary, err := score.NightRoleParts(fights, ns[5], c)
+			summary, err := score.NightRoleParts(model.RunRaid, fights, ns[5], c)
 			if err != nil || summary.Role != wantRole || summary.Split || len(summary.Parts) != 0 {
 				t.Fatalf("fixture summary: %+v %v", summary, err)
 			}
-			got, err := Compare(ns, roster, c, officer(roster[5].Name, roster[0].Name), fights)
+			got, err := Compare(ns, roster, c, officer(roster[5].Name, roster[0].Name), model.RunRaid, fights)
 			if err != nil || len(got.Top) != 1 {
 				t.Fatalf("compare: %+v %v", got, err)
 			}
@@ -85,7 +85,7 @@ func TestComparePartExplainsDisagreement(t *testing.T) {
 			}
 			ns[pick].Fights[0].Parts[0].Tenths = model.Some(tc.output)
 			ns[pick].Fights[0].Parts[1].Tenths = model.Some(tc.activity)
-			got, err := Compare(ns, roster, c, officer(roster[5].Name, roster[0].Name), fights)
+			got, err := Compare(ns, roster, c, officer(roster[5].Name, roster[0].Name), model.RunRaid, fights)
 			if err != nil || len(got.Top) != 1 || len(got.Bottom) != 1 {
 				t.Fatalf("compare: %+v %v", got, err)
 			}
