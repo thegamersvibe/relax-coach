@@ -8,6 +8,7 @@ package pipeline
 import (
 	"fmt"
 	"reflect"
+	"sort"
 	"testing"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
@@ -75,6 +76,11 @@ func probeNight() []model.Fight {
 			f.Events = append(f.Events, mt.At(int64(203000+i*3000)).Src(boss).Dst(p).Spell(1250494, "Wild Slash").Damage(int64(10000+i), 0).Build())
 		}
 		out = append(out, f)
+	}
+	// A log is in time order; a backward stamp would leave every part
+	// unmeasured (cfg.Monotonic) and the comparison vacuous.
+	for i := range out {
+		sort.SliceStable(out[i].Events, func(a, b int) bool { return out[i].Events[a].TimeMs < out[i].Events[b].TimeMs })
 	}
 	return out
 }
