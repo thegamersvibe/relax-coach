@@ -937,13 +937,21 @@ func mechanicsDriver(in ExplainInput, e partEvidence) (string, []fixOption) {
 		if splash > 0 {
 			parts = append(parts, plural(splash, "carrier splash hit", "carrier splash hits"))
 		}
-		// One avoidable fix: the charged carrier splash or the top labelled
-		// ability, whichever has more hits (both draw on the same measure).
-		if splash > 0 && (len(names) == 0 || splash >= mine[names[0]].Hits) {
+		// One avoidable fix: the charged carrier splash or the labelled
+		// ability with the most hits over all of them, whichever has more
+		// hits (both draw on the same measure). Ties keep the listed order
+		// (damage, then hits, then name).
+		pick := ""
+		for _, n := range names {
+			if pick == "" || mine[n].Hits > mine[pick].Hits {
+				pick = n
+			}
+		}
+		if splash > 0 && (pick == "" || splash >= mine[pick].Hits) {
 			options = append(options, fixOption{"avoidable", "Keep carrier splash off the raid: " + plural(splash, "carrier splash hit", "carrier splash hits"), true})
-		} else if len(names) > 0 {
-			top := mine[names[0]]
-			fix := "Move out of " + names[0] + ": " + plural(top.Hits, "hit", "hits")
+		} else if pick != "" {
+			top := mine[pick]
+			fix := "Move out of " + pick + ": " + plural(top.Hits, "hit", "hits")
 			if in.DamageTaken > 0 && !admitted { // the tally's damage taken spans the same pulls as its hits
 				fix += ", " + pct(top.Damage, in.DamageTaken) + " of your damage taken"
 			}
