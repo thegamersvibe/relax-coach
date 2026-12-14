@@ -1036,27 +1036,32 @@ func mechanicsDriver(in ExplainInput, e partEvidence) (string, []fixOption) {
 		if splash > 0 {
 			parts = append(parts, plural(splash, "carrier splash hit", "carrier splash hits"))
 		}
-		// One avoidable fix: the charged carrier splash or the labelled
-		// ability with the most hits over all of them, whichever has more
-		// hits (both draw on the same measure), each hit at its officer
-		// weight (1 built in) when the weights are recorded. Ties keep the
-		// listed order (damage, then hits, then name). Only pulls that lost
-		// avoidable points drive it (e.driver); the line names the night's
-		// factual hits. The flat tally (rules before 1.8.0) has no per-pull
-		// split and drives as before.
-		drv, dnames, dsplash := mine, names, carrierHits(e.driver)
+		// One avoidable fix, as on the release base: the labelled ability
+		// that did the most damage (then most hits, then name) against the
+		// charged carrier splash, whichever has more hits (both draw on the
+		// same measure). An ability that did no damage never drives it.
+		// When officer weights are recorded, damage and hits count at the
+		// ability's weight (1 built in, so the built-in pick is the base's).
+		// Only pulls that lost avoidable points drive it (e.driver); the
+		// line names the night's factual hits. The flat tally (rules before
+		// 1.8.0) has no per-pull split and drives as before.
+		drv, dsplash := mine, carrierHits(e.driver)
 		if admitted {
 			drv, _ = admittedAvoidable(in, e.driver)
-			dnames = avoidOrder(drv)
 		}
-		splashW, pick, topW, weighted := big.NewRat(dsplash, 1), "", (*big.Rat)(nil), false
-		for _, n := range dnames {
-			w, ok := big.NewRat(drv[n].Hits, 1), false
+		splashW, pick, topW, topD, weighted := big.NewRat(dsplash, 1), "", (*big.Rat)(nil), (*big.Rat)(nil), false
+		for _, n := range avoidOrder(drv) {
+			if drv[n].Damage <= 0 {
+				continue
+			}
+			w, d, ok := big.NewRat(drv[n].Hits, 1), big.NewRat(drv[n].Damage, 1), false
 			if wh := weightedHits(in, e, n); admitted && wh != nil {
+				// the ability's weight: its weighted hits over its hits
+				d.Mul(d, new(big.Rat).Quo(wh, w))
 				w, ok = wh, true
 			}
-			if pick == "" || w.Cmp(topW) > 0 {
-				pick, topW, weighted = n, w, ok
+			if pick == "" || d.Cmp(topD) > 0 {
+				pick, topW, topD, weighted = n, w, d, ok
 			}
 		}
 		if weighted {
