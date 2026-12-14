@@ -4,12 +4,14 @@ import (
 	"encoding/json"
 	"io/fs"
 	"os"
+	"strings"
 	"testing"
 	"testing/fstest"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 	mt "github.com/thegamersvibe/relax-coach/desktop/internal/raid/model/modeltest"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
 )
 
 // spitStayFight is the fight of مانع's proxy198h dupspell probe: three
@@ -170,5 +172,17 @@ func TestOfficerAvoidableDuplicateSpellCountsAHitOnce(t *testing.T) {
 				got["officer_avoidable_hits.1328846"], got["officer_avoidable_damage.1328846"],
 				builtIn["avoidable_spell_1328846_hits"], builtIn["avoidable_spell_1328846_damage"])
 		}
+	}
+}
+
+// buiden review (non-blocking): the officer lines are per ability, not per
+// mechanic. Two mechanics on Boiling Water give one line.
+func TestOfficerAvoidableExplanationsOnceAnAbility(t *testing.T) {
+	f := officerWaterFight()
+	c := twinMechanicConfig(t, `{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":true,"weight":0.5}],"progressBosses":[]}`, false)
+	got := avoidableCounts(t, f, c, f.Players[0]).Evidence.Counts
+	lines := score.OfficerAvoidableExplanations(3345, got, c)
+	if len(lines) != 1 || !strings.HasPrefix(lines[0], "Boiling Water: weight 0.5 set by officers; 30000 damage weighted.") {
+		t.Fatalf("officer lines %q, want one Boiling Water line", lines)
 	}
 }
