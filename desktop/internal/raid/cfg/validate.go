@@ -3,6 +3,7 @@ package cfg
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 )
 
@@ -165,9 +166,16 @@ func (s Scoring) validate() error {
 		if !nonblank(id) || !scoreValue(v) {
 			return fmt.Errorf("count_penalties.%s: penalty must be in [0,100]", id)
 		}
+		if !slices.Contains(countPenaltyKeys, id) {
+			return fmt.Errorf("count_penalties.%s: no measure reads this penalty", id)
+		}
 	}
 	return nil
 }
+
+// countPenaltyKeys are the count_penalties a measure reads. Any other key (a
+// typo, a retired key) is refused: its measure would be silently unmeasured.
+var countPenaltyKeys = []string{"aggro_episode", "avoidable_per_maxhp", "better_item_in_bags", "carrier_splash_hit", "missing_prep_item", "owned_death"}
 
 func stringsUnique(values []string) bool {
 	seen := map[string]bool{}
