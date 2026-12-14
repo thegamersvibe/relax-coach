@@ -47,5 +47,12 @@
     "new": "\t\t\tif !farm[f.ID] {\n\t\t\t\treturn \"farm\"",
     "killed_by": "TestExplainWipesLineFollowsProgressRule",
     "rule": "farm wipes are named farm"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "w, _ := new(big.Rat).SetString(strconv.FormatFloat(weight, 'f', -1, 64))",
+    "new": "w := new(big.Rat).SetFloat64(weight)",
+    "killed_by": "TestExplainAvoidableWeighsDecimalWeights",
+    "rule": "F2: explain weighs an officer weight by its decimal spelling, as the scorer"
   }
 ]

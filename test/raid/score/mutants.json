@@ -2903,5 +2903,26 @@
     "new": "w, kept := out.Totals.include(f, fs, integer(0), farm[f.ID], model.RunRaid, c)",
     "killed_by": "TestE3NightRolePartsDroppedBossesUseTheRunKind",
     "rule": "E3 raid-only: the officer table decides dropped bosses with the night's run kind"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "\t\t\tofficerCarriers = append(officerCarriers, m)\n",
+    "new": "\t\t\tofficerCarriers = append(officerCarriers, m)\n\t\t\tofficerCarrierCounts(f, v, m, c, counts)\n",
+    "killed_by": "TestOfficerCarrierCountOnlyWithBuiltInCarrierCount",
+    "rule": "F1: the officer carrier count is not written in the mechanic loop, before an unmeasured return"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "\tfor _, m := range officerCarriers {\n\t\tofficerCarrierCounts(f, v, m, c, counts)\n\t}\n",
+    "new": "",
+    "killed_by": "TestOfficerCarrierCountOnlyWithBuiltInCarrierCount",
+    "rule": "F1: the officer carrier count is still written at the carrier stage"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if h.Charged && h.Carrier == v.actor.ID && !afterCall(f.Events[h.Index]) {",
+    "new": "if h.Charged && h.Carrier == v.actor.ID && !afterCall(f.Events[h.Index]) && f.Events[h.Index].Amount.Present {",
+    "killed_by": "TestCarrierSplashWithoutAmountStillCounts",
+    "rule": "ruling: a carrier splash hit with no amount still counts toward splash"
   }
 ]
