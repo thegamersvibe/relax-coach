@@ -85,9 +85,30 @@
   },
   {
     "file": "desktop/internal/raid/pipeline/explain.go",
-    "old": "drv, dnames, dsplash := mine, names, carrierHits(e.driver)",
-    "new": "drv, dnames, dsplash := mine, names, carrierHits(e.sum)",
+    "old": "drv, dsplash := mine, carrierHits(e.driver)",
+    "new": "drv, dsplash := mine, carrierHits(e.sum)",
     "killed_by": "TestExplainAvoidableLosslessSplashNeverDrives",
     "rule": "r3 B1: a pull that lost nothing never drives the carrier splash fix"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "if pick == \"\" || d.Cmp(topD) > 0 {",
+    "new": "if pick == \"\" || w.Cmp(topW) > 0 {",
+    "killed_by": "TestExplainAvoidableDamageFirstWithinALosingPull",
+    "rule": "r4 B1: within the losing pulls the fix ranks the abilities by damage first, as the release base"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "\t\t\tif drv[n].Damage <= 0 {\n\t\t\t\tcontinue\n\t\t\t}\n",
+    "new": "",
+    "killed_by": "TestExplainAvoidableZeroDamageNeverDrives",
+    "rule": "r4 B1: an ability that did no damage never drives the fix"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "\t\t\t\td.Mul(d, new(big.Rat).Quo(wh, w))\n",
+    "new": "",
+    "killed_by": "TestExplainAvoidableFixRanksByDamage",
+    "rule": "r4 B1: an officer weight scales the ability's damage"
   }
 ]
