@@ -215,3 +215,19 @@ func TestUnhealedCorpseAbsorbDoesNotClearTheLiveRun(t *testing.T) {
 		t.Fatalf("live absorbed-hit control: cause %s, want not unhealed", d.Cause)
 	}
 }
+
+// Carrier, death side (r2 F2): the carrier died at 500; a RESURRECT at 700
+// has no sample of his until after the victim's death at 10000, and that one
+// (11000, 0 HP) contradicts it, so his mark at 1000 sits on a corpse
+// (cfg.Corpses over the whole fight, as the score reads it) and the splash at
+// 9900 is no carrier's. Control: a positive sample accepts the resurrection
+// and the splash is his.
+func TestCarrierDeathReadsTheWholeFight(t *testing.T) {
+	c := carrierConfig(3000)
+	f := func(hp int64) model.Fight {
+		return fight(died(500, other), rezOf(700, other), mark(1000, other, model.AuraApplied), sample(8000, 800, 1000), sample(9000, 500, 1000),
+			hit(9900, other, victim, 502, 600), died(10000, victim), sampleOf(11000, other, hp))
+	}
+	wantDeath(t, forChronologicalVictim(t, f(0), c), model.CauseUnresolved, "low", model.OwnerUndecided, "")
+	wantDeath(t, forChronologicalVictim(t, f(5000), c), model.CauseAvoidable, "high", model.OwnerPlayer, "", other.Name)
+}
