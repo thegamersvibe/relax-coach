@@ -102,3 +102,38 @@ func TestCorpseMaskEndsAtTheEffectiveRevival(t *testing.T) {
 		t.Fatalf("cause/owner = %s/%s %v, want not avoidable", d.Cause, d.OwnerKind, d.Owners)
 	}
 }
+
+// مانع r3 (ported from his probe): the majority spell's representative comes
+// from the same masked lines. A sourced corpse line of the live-majority
+// spell must not become the representative and charge the victim when the
+// live majority hits are unsourced (no charge without the corpse line).
+func TestCorpseMaskRepresentativeCreatesNoCharge(t *testing.T) {
+	live := modeltest.At(4000).Dst(victim).Spell(cmSlash, "Synthetic ability").Damage(900, -1).Build()
+	base := []model.Event{died(2000, victim)}
+	tail := []model.Event{rezAt(3500), sample(3600, 3000, 10000), live, hit(4500, boss, victim, cmOther, 100), died(4510, victim)}
+	control := lastDeath(t, fight(append(append([]model.Event{}, base...), tail...)...), 4510)
+	if control.Cause == model.CauseAvoidable {
+		t.Fatalf("control (no corpse line) is already avoidable")
+	}
+	withCorpse := append(append(append([]model.Event{}, base...), hit(3000, boss, victim, cmSlash, 500)), tail...)
+	if d := lastDeath(t, fight(withCorpse...), 4510); d.Cause == model.CauseAvoidable {
+		t.Fatalf("a corpse line charged the death: %s/%s %v (without it %s/%s)", d.Cause, d.OwnerKind, d.Owners, control.Cause, control.OwnerKind)
+	}
+}
+
+// The reverse direction: an unsourced corpse line of the live-majority
+// mechanic must not become the representative and, by its empty source,
+// skip the charge the live hits earn.
+func TestCorpseMaskMajorityRepresentativeIgnoresCorpse(t *testing.T) {
+	unsourced := modeltest.At(3000).Dst(victim).Spell(cmSlash, "Synthetic ability").Damage(500, -1).Build()
+	base := []model.Event{died(2000, victim)}
+	tail := []model.Event{rezAt(3500), sample(3600, 3000, 10000), hit(4000, boss, victim, cmSlash, 900), hit(4500, boss, victim, cmOther, 100), died(4510, victim)}
+	control := lastDeath(t, fight(append(append([]model.Event{}, base...), tail...)...), 4510)
+	if control.Cause != model.CauseAvoidable {
+		t.Fatalf("control (no corpse line): cause %s, want avoidable", control.Cause)
+	}
+	withCorpse := append(append(append([]model.Event{}, base...), unsourced), tail...)
+	if d := lastDeath(t, fight(withCorpse...), 4510); d.Cause != model.CauseAvoidable {
+		t.Fatalf("corpse line changed the verdict: cause/owner %s/%s, want avoidable/player as without it", d.Cause, d.OwnerKind)
+	}
+}

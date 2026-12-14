@@ -862,5 +862,12 @@
     "new": "\t\tif !damage(e) || e.Dst.ID != c.victim.ID {\n\t\t\tcontinue\n\t\t}\n\t\tkilling = &c.view.events[i]\n\t\tif c.view.corpse[i] {\n\t\t\tcontinue\n\t\t}\n",
     "killed_by": "TestCorpseMaskHoldsForAFieldlessMechanic",
     "rule": "AVOID-g'' a corpse killing blow owns no death for a mechanic with no admission fields (only candidates guard it), buiden 2"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_avoidable.go",
+    "old": "\t\tif !damage(e) || e.Dst.ID != c.victim.ID || c.view.corpse[i] || e.SpellID == killing.SpellID {\n",
+    "new": "\t\tif !damage(e) || e.Dst.ID != c.victim.ID || i < 0 || e.SpellID == killing.SpellID {\n",
+    "killed_by": "TestCorpseMaskRepresentativeCreatesNoCharge",
+    "rule": "AVOID-g'' corpse hits never become the majority representative (مانع r3)"
   }
 ]
