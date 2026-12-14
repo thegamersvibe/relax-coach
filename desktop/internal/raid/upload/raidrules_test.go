@@ -220,7 +220,7 @@ func TestRaidRulesFetchStopsAtTheCallerDeadline(t *testing.T) {
 }
 
 // The site serves the officers' avoidable section only to a reader that says
-// it reads it (1.9.10 and later); an older app is served the document without
+// it reads it (1.9.11 and later); an older app is served the document without
 // it. The app always says so, on every rules request.
 func TestRaidRulesRequestDeclaresAvoidableReader(t *testing.T) {
 	var got []string
@@ -252,8 +252,9 @@ func TestRaidRulesRequestDeclaresAvoidableReader(t *testing.T) {
 
 // The header and token are the ones the site's reader floor checks: the shared
 // fixture raid-rules-reader/reader.json (a byte-identical copy of the site's).
-// The floor is 1.9.10: 1.9.9 refuses $.avoidable (unknown_key), and 1.9.10 is
-// the first release that keeps the extended rules in their own cache file.
+// The floor is 1.9.11: 1.9.10 and older refuse $.avoidable (unknown_key), and
+// 1.9.11 is the first release that reads it and keeps the extended rules in
+// their own cache file.
 func TestRaidRulesReaderMatchesSiteFixture(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join("..", "cfg", "testdata", "hosted-rules", "raid-rules-reader", "reader.json"))
 	if err != nil {
@@ -267,7 +268,7 @@ func TestRaidRulesReaderMatchesSiteFixture(t *testing.T) {
 	if err := json.Unmarshal(b, &r); err != nil {
 		t.Fatal(err)
 	}
-	if r.Header != RaidRulesReaderHeader || r.AvoidableReader != RaidRulesReader || r.Floor != "1.9.10" {
+	if r.Header != RaidRulesReaderHeader || r.AvoidableReader != RaidRulesReader || r.Floor != "1.9.11" {
 		t.Fatalf("fixture %+v; app %q %q", r, RaidRulesReaderHeader, RaidRulesReader)
 	}
 }
