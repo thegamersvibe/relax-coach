@@ -101,19 +101,22 @@ func officerCarrierCounts(f model.Fight, v *playerView, m cfg.Mechanic, c cfg.Co
 func OfficerAvoidableExplanations(encounterID int64, counts map[string]int64, c cfg.Config) []string {
 	rule, _ := c.Encounter(encounterID)
 	var lines []string
+	done := map[string]bool{} // one line per ability and count, however many mechanics share it
 	for _, m := range rule.Mechanics {
 		weight, note := c.AvoidableAdjustment(encounterID, m.Spell.ID)
 		if note == "" {
 			continue
 		}
 		suffix := strconv.FormatInt(m.Spell.ID, 10)
-		amount, unit := counts["officer_avoidable_damage."+suffix], "damage"
+		key, unit := "officer_avoidable_damage."+suffix, "damage"
 		if m.Charge == cfg.ChargeCarrier {
-			amount, unit = counts["officer_carrier_hits."+suffix], "splash hits"
+			key, unit = "officer_carrier_hits."+suffix, "splash hits"
 		}
-		if amount <= 0 {
+		amount := counts[key]
+		if amount <= 0 || done[key] {
 			continue
 		}
+		done[key] = true
 		consequence := "weighted"
 		if weight == 0 {
 			consequence = "excluded"

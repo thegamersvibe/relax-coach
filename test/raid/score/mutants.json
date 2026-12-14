@@ -2122,8 +2122,8 @@
   },
   {
     "file": "desktop/internal/raid/score/officer_avoidable.go",
-    "old": "if amount <= 0 {",
-    "new": "if amount < 0 {",
+    "old": "if amount <= 0 || done[key] {",
+    "new": "if amount < 0 || done[key] {",
     "killed_by": "TestOfficerAvoidableWeightAndOff",
     "rule": "no invented officer impact for unhit player"
   },
@@ -2665,5 +2665,12 @@
     "new": "if false && len(carriers) == 0 && needsSplash && !hasPenalty(c, \"carrier_splash_hit\") {",
     "killed_by": "TestOfficerAvoidableNeverScoresAPartMissingItsPenalty",
     "rule": "an officer switch never scores per-spell damage alone when the bundle has no carrier_splash_hit"
+  },
+  {
+    "file": "desktop/internal/raid/score/officer_avoidable.go",
+    "old": "\t\tdone[key] = true\n",
+    "new": "\n",
+    "killed_by": "TestOfficerAvoidableExplanationsOnceAnAbility",
+    "rule": "one officer line per ability, however many mechanics share it"
   }
 ]
