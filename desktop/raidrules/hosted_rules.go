@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -323,6 +324,15 @@ func loadWithRules(root fs.FS, path func() (string, error)) (*cfg.Config, error)
 	return cfg.LoadFS(root)
 }
 
+// logText is s for a log line: control characters, quotes, backslashes and
+// invalid UTF-8 escaped (strconv.Quote without its quotes), so a key from the
+// document can never start a second line; paths are already clipped by the
+// loader (cfg clipHostedPath).
+func logText(s string) string {
+	q := strconv.Quote(s)
+	return q[1 : len(q)-1]
+}
+
 // logAvoidableDropped says how many officer avoidable entries of the cached
 // document are not applied, and why (the rest of the rules score). The count
 // is of entries (cfg.Config.HostedAvoidableDroppedEntries: one entry with two
@@ -343,7 +353,7 @@ func logAvoidableDropped(c *cfg.Config) {
 			parts = append(parts, fmt.Sprintf("and %d more", len(dropped)-i))
 			break
 		}
-		parts = append(parts, r.Reason+" at "+r.Path)
+		parts = append(parts, r.Reason+" at "+logText(r.Path))
 	}
 	log.Printf("hosted raid rules revision %d: %d officer avoidable %s not applied (%s)", c.RulesSource().Revision, entries, noun, strings.Join(parts, "; "))
 }

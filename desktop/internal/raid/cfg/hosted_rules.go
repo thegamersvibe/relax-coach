@@ -600,7 +600,7 @@ func hostedShape(n *hostedNode, s *hostedShapeSpec, path string, no func(reason,
 		}
 		for k, key := range n.keys {
 			if !slices.Contains(s.keys, key) {
-				no(s.unknown, path+"."+key)
+				no(s.unknown, clipHostedPath(path+"."+key))
 			} else {
 				hostedShape(n.vals[k], s.elem, path+"."+key, no)
 			}
@@ -613,7 +613,7 @@ func hostedShape(n *hostedNode, s *hostedShapeSpec, path string, no func(reason,
 		// Keys are case sensitive: "Revision" is an unknown key, never an alias.
 		for _, key := range n.keys {
 			if !slices.ContainsFunc(s.fields, func(f hostedField) bool { return f.name == key }) {
-				no("unknown_key", path+"."+key)
+				no("unknown_key", clipHostedPath(path+"."+key))
 			}
 		}
 		for _, f := range s.fields {

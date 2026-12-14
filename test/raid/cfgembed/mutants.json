@@ -149,5 +149,11 @@
     "new": "\t\t\t\t_ = legacy\n",
     "killed_by": "TestHostedRulesRollbackReaderLoadsLegacyCache",
     "rule": "the extended rules never go under the old cache filename a 1.9.9 reader refuses"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "r.Reason+\" at \"+logText(r.Path)",
+    "new": "r.Reason+\" at \"+r.Path",
+    "killed_by": "TestHostedAvoidableDroppedPathIsBoundedAndEscaped"
   }
 ]
