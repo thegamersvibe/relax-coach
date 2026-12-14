@@ -145,3 +145,36 @@ func TestLostBossEvidenceIgnoresCorpseSwings(t *testing.T) {
 		}
 	}
 }
+
+// Unhealed, no healer alive (#197 r4 follow-up, Astra 5): both healers died
+// before the stretch and the first one's RESURRECT at 1000 is contradicted
+// (0 HP at 1100), so no healer was alive through it and the death is not the
+// healers'. Control: accepted, the revived healer owns it.
+func TestUnhealedNeedsALivingHealerAfterAContradictedRez(t *testing.T) {
+	stretch := []model.Event{hit(3200, boss, victim, cmOther, 2000), sample(3200, 3000, 10000), hit(5000, boss, victim, cmOther, 2000), sample(5000, 1000, 10000),
+		hit(7500, boss, victim, cmOther, 1000), died(7510, victim)}
+	head := func(hp int64) []model.Event {
+		return []model.Event{sample(100, 8000, 10000), died(500, healer), died(600, healer2), rezOf(1000, healer), sampleOf(1100, healer, hp)}
+	}
+	if d := lastDeath(t, fight(append(head(0), stretch...)...), 7510); d.Cause == model.CauseUnhealed || d.OwnerKind == model.OwnerHealers {
+		t.Fatalf("contradicted: cause/owner = %s/%s %v, want no healer death", d.Cause, d.OwnerKind, d.Owners)
+	}
+	wantDeath(t, lastDeath(t, fight(append(head(5000), stretch...)...), 7510), model.CauseUnhealed, "high", model.OwnerHealers, "", healer.Name)
+}
+
+// Unhealed after a revival (#197 r4 follow-up, Astra 4, intended): a heal on
+// the corpse (2600, after a corpse hit at 2500) is not a heal of the live run
+// that starts at 3200 after the accepted resurrection, so a long unhealed live
+// run is still the healers'. Control: the same heal inside the live run
+// (4000) clears it.
+func TestUnhealedCorpseHealDoesNotClearTheLiveRun(t *testing.T) {
+	heal := func(at int64) model.Event { return modeltest.At(at).Src(healer).Dst(victim).Heal(500, 0).Build() }
+	live := []model.Event{rezAt(2900), sample(3000, 5000, 10000), hit(3200, boss, victim, cmOther, 2000), sample(3200, 3000, 10000),
+		hit(5000, boss, victim, cmOther, 2000), sample(5000, 1000, 10000), hit(7500, boss, victim, cmOther, 1000), died(7510, victim)}
+	corpse := []model.Event{died(2000, victim), hit(2500, boss, victim, cmSlash, 900), heal(2600)}
+	wantDeath(t, lastDeath(t, fight(append(corpse, live...)...), 7510), model.CauseUnhealed, "high", model.OwnerHealers, "", healer.Name, healer2.Name)
+	inRun := append(append([]model.Event{died(2000, victim)}, live[:4]...), append([]model.Event{heal(4000)}, live[4:]...)...)
+	if d := lastDeath(t, fight(inRun...), 7510); d.Cause == model.CauseUnhealed {
+		t.Fatalf("live-run heal control: cause %s, want not unhealed", d.Cause)
+	}
+}
