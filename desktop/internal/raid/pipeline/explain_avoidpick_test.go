@@ -45,9 +45,10 @@ func TestExplainAvoidFixPicksMostHitsNotMostDamage(t *testing.T) {
 		t.Fatalf("admitted: avoidable fix %q (next %q), want Move out of Rotting Spit: 6 hits", got, next)
 	}
 
-	// The flat tally (no admitted keys): the line names B with B's share of
-	// the damage taken.
+	// The flat tally (no admitted keys, rules before 1.8.0): the line names
+	// B with B's share of the damage taken.
 	in = avoidInput(t, nil)
+	in.Config.Scoring.Version = "1.7.0"
 	in.Avoidable = map[string]AvoidHits{"Boiling Water": {Hits: 3, Damage: 9000}, "Rotting Spit": {Hits: 6, Damage: 3000}}
 	in.DamageTaken = 50000
 	_, next, _ = explainPlayer(in)
