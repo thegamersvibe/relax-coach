@@ -75,7 +75,7 @@ func refreshHostedRules(ctx context.Context, src hostedRulesSource, dir string, 
 	case reply.NotModified:
 		return ""
 	}
-	if _, err = raidrules.StoreHostedRules(dir, reply.Body); err != nil {
+	if _, err = storeHostedRules(dir, reply.Body); err != nil {
 		if errors.Is(err, raidrules.ErrHostedRulesRefused) {
 			return refusedRules(reply.Body)
 		}
@@ -87,6 +87,9 @@ func refreshHostedRules(ctx context.Context, src hostedRulesSource, dir string, 
 	}
 	return ""
 }
+
+// storeHostedRules is raidrules.StoreHostedRules (a test seam).
+var storeHostedRules = raidrules.StoreHostedRules
 
 // A revision the status line may show: a positive integer of at most 16 digits
 // that the site's reader could accept (1 to 2^53-1).
