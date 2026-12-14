@@ -1023,25 +1023,31 @@ func mechanicsDriver(in ExplainInput, e partEvidence) (string, []fixOption) {
 		if splash > 0 {
 			parts = append(parts, plural(splash, "carrier splash hit", "carrier splash hits"))
 		}
-		// One avoidable fix: the charged carrier splash or the top labelled
-		// ability, whichever has more hits (both draw on the same measure),
-		// each hit at its officer weight (1 built in) when the weights are
-		// recorded.
-		splashW, topW := big.NewRat(splash, 1), (*big.Rat)(nil)
-		if len(names) > 0 {
-			topW = big.NewRat(mine[names[0]].Hits, 1)
-			if w := weightedHits(in, e, names[0]); admitted && w != nil {
-				topW = w
-				if sw := e.weighted["carrier_splash_hits"]; sw != nil {
-					splashW = sw
-				}
+		// One avoidable fix: the charged carrier splash or the labelled
+		// ability with the most hits over all of them, whichever has more
+		// hits (both draw on the same measure), each hit at its officer
+		// weight (1 built in) when the weights are recorded. Ties keep the
+		// listed order (damage, then hits, then name).
+		splashW, pick, topW, weighted := big.NewRat(splash, 1), "", (*big.Rat)(nil), false
+		for _, n := range names {
+			w, ok := big.NewRat(mine[n].Hits, 1), false
+			if wh := weightedHits(in, e, n); admitted && wh != nil {
+				w, ok = wh, true
+			}
+			if pick == "" || w.Cmp(topW) > 0 {
+				pick, topW, weighted = n, w, ok
 			}
 		}
-		if splash > 0 && (len(names) == 0 || splashW.Cmp(topW) >= 0) {
+		if weighted {
+			if sw := e.weighted["carrier_splash_hits"]; sw != nil {
+				splashW = sw
+			}
+		}
+		if splash > 0 && (pick == "" || splashW.Cmp(topW) >= 0) {
 			options = append(options, fixOption{"avoidable", "Keep carrier splash off the raid: " + plural(splash, "carrier splash hit", "carrier splash hits"), true})
-		} else if len(names) > 0 {
-			top := mine[names[0]]
-			fix := "Move out of " + names[0] + ": " + plural(top.Hits, "hit", "hits")
+		} else if pick != "" {
+			top := mine[pick]
+			fix := "Move out of " + pick + ": " + plural(top.Hits, "hit", "hits")
 			if in.DamageTaken > 0 && !admitted { // the tally's damage taken spans the same pulls as its hits
 				fix += ", " + pct(top.Damage, in.DamageTaken) + " of your damage taken"
 			}
