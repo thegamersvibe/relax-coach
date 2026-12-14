@@ -11,7 +11,8 @@ import (
 
 // officerSections are officer policies that touch the Gharalis abilities:
 // the water off, at weight 0 or halved, the carrier off, carrier and water off,
-// and the boss in progress.
+// the boss in progress, and every per-spell ability off (the carrier alone
+// stays weighted).
 var officerSections = []string{
 	`{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":false}],"progressBosses":[]}`,
 	`{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":true,"weight":0}],"progressBosses":[]}`,
@@ -19,6 +20,7 @@ var officerSections = []string{
 	`{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1298630,"enabled":false}],"progressBosses":[]}`,
 	`{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1298630,"enabled":false},{"encounterId":3345,"spellId":1328846,"enabled":false}],"progressBosses":[]}`,
 	`{"enabled":true,"abilities":[],"progressBosses":[3345]}`,
+	`{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1263738,"enabled":false},{"encounterId":3345,"spellId":1328846,"enabled":false}],"progressBosses":[]}`,
 }
 
 func officerKeys(counts map[string]int64) []string {
