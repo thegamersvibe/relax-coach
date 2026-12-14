@@ -492,6 +492,10 @@ func (m *Manager) Officer(ctx context.Context) (bool, error) {
 	return officer, nil
 }
 
+// SiteOfficerNow reports whether the linked site's fresh /me says officer or
+// admin (red-first stub: never).
+func (m *Manager) SiteOfficerNow(maxAge time.Duration) bool { return false }
+
 // refuseUploadOnlyLocked handles an upload-only job the send-time officer
 // check refused: it leaves the queue (a started transfer is retired, so its
 // site copy is abandoned once), and the refusal stays as the queue notice,
