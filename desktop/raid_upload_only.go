@@ -98,6 +98,9 @@ func (b *nativeBridge) uploadOnlyInput(path string) (upload.RawInput, []string, 
 		found.NightIDs = append(found.NightIDs, refs[i].ID)
 	}
 	in.Found = found
+	// The excerpt's save is the selected account's, read now; its scope is
+	// this same open file, bound by the digest the find pass named.
+	in.PrepExcerpt = b.raidPrepExcerpt(in, file, b.app.selectedRaidSave())
 	return in, notices, nil
 }
 

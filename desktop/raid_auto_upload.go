@@ -12,7 +12,9 @@ import (
 // persists a detached snapshot and wakes the existing asynchronous worker; no
 // membership lookup, quiet wait, raw-log compression or HTTP work runs on the page path.
 // Keep enqueue ordered with scoring so an older action cannot replace a re-score.
-func (b *nativeBridge) queueSavedRaidPages(pages []raidPageModel, source *os.File) ([]string, error) {
+// save is the RelaxRaid.lua snapshot these pages were scored with; the prep
+// excerpt comes from it, never from a later read.
+func (b *nativeBridge) queueSavedRaidPages(pages []raidPageModel, source *os.File, save []byte) ([]string, error) {
 	m := b.services.uploads
 	if m == nil {
 		return nil, nil
@@ -51,5 +53,6 @@ func (b *nativeBridge) queueSavedRaidPages(pages []raidPageModel, source *os.Fil
 	if len(in.Nights) == 0 {
 		return notices, nil
 	}
+	in.PrepExcerpt = b.raidPrepExcerpt(in, source, save)
 	return notices, b.queueRaidUpload(in)
 }

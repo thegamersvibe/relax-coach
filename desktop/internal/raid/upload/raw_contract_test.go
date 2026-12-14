@@ -59,6 +59,10 @@ func newRawContract(t *testing.T) (*Client, *rawContractFake) {
 	return c, f
 }
 func (f *rawContractFake) key(i int) string {
+	if i == f.manifest.PartCount {
+		// Site 0036: the optional prep object after the parts.
+		return fmt.Sprintf("raw/%s/prep.json-00000000-0000-4000-8000-%012x.gz", f.manifest.RawHash, f.generation[i]+1)
+	}
 	return fmt.Sprintf("raw/%s/part-%03d-00000000-0000-4000-8000-%012x.gz", f.manifest.RawHash, i, f.generation[i]+1)
 }
 func (f *rawContractFake) summary() map[string]any {
@@ -75,7 +79,7 @@ func (f *rawContractFake) summary() map[string]any {
 // Keep the entire start response in this one place for contract revisions.
 func (f *rawContractFake) startReply() map[string]any {
 	uploads := []map[string]any{}
-	for i, d := range f.manifest.Parts {
+	for i, d := range f.objectDigests() {
 		key := f.keys[i]
 		state := "missing"
 		if contains(f.confirmed, i) {
@@ -97,6 +101,18 @@ func (f *rawContractFake) startReply() map[string]any {
 		f.patchStart(v)
 	}
 	return v
+}
+
+// objectDigests is the site's rawObjects: the parts, then the prep object.
+func (f *rawContractFake) objectDigests() []Digest {
+	out := []Digest{}
+	for _, d := range f.manifest.Parts {
+		out = append(out, d.Digest)
+	}
+	if p := f.manifest.Prep; p != nil {
+		out = append(out, Digest{SHA256: p.SHA256, Bytes: p.Bytes})
+	}
+	return out
 }
 func (f *rawContractFake) serve(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
@@ -191,7 +207,15 @@ func (f *rawContractFake) serve(w http.ResponseWriter, r *http.Request) {
 			refuse(400, "no_boss_fight")
 			return
 		}
-		if len(body) != 8 || m.FormatVersion != 1 || m.RawHash == EmptyHash || len(m.RawHash) != 64 || m.RawBytes < 1 || m.RawBytes > 2147483648 || m.PartCount < 1 || m.PartCount > 60 || len(m.Parts) != m.PartCount {
+		keys := 8
+		if m.Prep != nil {
+			keys = 9
+			if p := m.Prep; !hashPattern.MatchString(p.SHA256) || p.Bytes < 1 || p.Bytes > 1048576 || p.RawBytes < 1 || p.RawBytes > 1048576 {
+				refuse(400, "invalid_manifest")
+				return
+			}
+		}
+		if len(body) != keys || m.FormatVersion != 1 || m.RawHash == EmptyHash || len(m.RawHash) != 64 || m.RawBytes < 1 || m.RawBytes > 2147483648 || m.PartCount < 1 || m.PartCount > 60 || len(m.Parts) != m.PartCount {
 			refuse(400, "invalid_manifest")
 			return
 		}
@@ -229,8 +253,8 @@ func (f *rawContractFake) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		if f.starts == 0 {
 			f.manifest = m
-			f.generation = make([]int, m.PartCount)
-			f.keys = make([]string, m.PartCount)
+			f.generation = make([]int, len(f.objectDigests()))
+			f.keys = make([]string, len(f.objectDigests()))
 			for i := range f.keys {
 				f.keys[i] = f.key(i)
 			}
@@ -294,7 +318,7 @@ func (f *rawContractFake) serve(w http.ResponseWriter, r *http.Request) {
 				refuse(409, "object_missing")
 				return
 			}
-			d := f.manifest.Parts[part]
+			d := f.objectDigests()[part]
 			if int64(len(object)) != d.Bytes || sum(object) != d.SHA256 {
 				f.generation[part]++
 				f.keys[part] = f.key(part)
@@ -306,10 +330,18 @@ func (f *rawContractFake) serve(w http.ResponseWriter, r *http.Request) {
 				refuse(400, "invalid_gzip")
 				return
 			}
-			_, err = io.Copy(io.Discard, z)
+			n, err := io.Copy(io.Discard, z)
 			_ = z.Close()
 			if err != nil {
 				refuse(400, "invalid_gzip")
+				return
+			}
+			// Site confirm bounds the prep object by its declared rawBytes
+			// exactly: one byte more or less retires the attempt.
+			if part == f.manifest.PartCount && n != f.manifest.Prep.RawBytes {
+				f.generation[part]++
+				f.keys[part] = f.key(part)
+				refuse(400, "raw_part_size_mismatch")
 				return
 			}
 			f.confirmed = append(f.confirmed, part)

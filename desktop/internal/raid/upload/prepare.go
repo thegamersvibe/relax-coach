@@ -53,6 +53,10 @@ type Manifest struct {
 	PartsDigest   string       `json:"partsDigest"`
 	NightIDs      []string     `json:"nightIds"`
 	Logger        string       `json:"logger"`
+	// Prep is the optional bounded prep excerpt (EXTRACTION-CONTRACT v1). It
+	// is absent, not empty, when there is none, so a manifest without prep is
+	// byte for byte the earlier one.
+	Prep *PrepDescriptor `json:"prep,omitempty"`
 }
 
 // Boundaries are optional raw line-boundary offsets from the existing parser.
@@ -65,6 +69,20 @@ type RawInput struct {
 	// (upload-only). It never travels with Nights; a scored input omits it, so
 	// its persisted shape and job id are unchanged.
 	Found *Found `json:",omitempty"`
+	// Prep names the excerpt frozen for this job (FreezePrep) by its exact
+	// descriptor. Omitted when there is none, so older jobs keep their shape
+	// and id, and a retry never captures a new one.
+	Prep *PrepDescriptor `json:",omitempty"`
+	// PrepExcerpt is the caller's freshly built excerpt (prepread.Excerpt),
+	// never persisted: Enqueue freezes it (FreezePrep) and records Prep.
+	PrepExcerpt []byte `json:"-"`
+}
+
+// InputScope is the declared night ids and source digest the manifest for in
+// will carry, for binding a prep excerpt's scope to the queued upload.
+func InputScope(in RawInput) ([]string, Digest, error) {
+	ids, source, _, err := inputMetadata(in)
+	return ids, source, err
 }
 
 // Found is what upload-only reads from the find pass in place of the night
@@ -80,6 +98,16 @@ type Prepared struct {
 	parts    []string
 	source   string
 	snapshot os.FileInfo
+	prep     string // staged frozen prep object, when the manifest declares one
+}
+
+// objectPath is raw object i in the site's ordinal space: the parts, then the
+// prep object (this uploader sends no index).
+func (p *Prepared) objectPath(i int) string {
+	if i == len(p.parts) {
+		return p.prep
+	}
+	return p.parts[i]
 }
 
 func (p *Prepared) Close() error { return os.RemoveAll(p.dir) }
