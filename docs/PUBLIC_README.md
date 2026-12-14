@@ -2,7 +2,18 @@
 
 A leveling coach for **World of Warcraft: Forever**, with a Windows application for reports and addon updates.
 
-This is a **legacy Coach-only archive**, not the current combined guild download. For Coach, Journey and guide content together, use `RelaxCoach-RaidBundle-1.9.9.zip` on [release v1.9.9](https://github.com/thegamersvibe/relax-coach/releases/tag/v1.9.9). A current release need not contain a Coach-only ZIP.
+This is a **legacy Coach-only archive**, not the current combined guild download. For Coach, Journey and guide content together, use `RelaxCoach-RaidBundle-1.9.10.zip` on [release v1.9.10](https://github.com/thegamersvibe/relax-coach/releases/tag/v1.9.10). A current release need not contain a Coach-only ZIP.
+
+## What's new in v1.9.10
+
+- **The upload status line shows the current state.** Retry and Wake keep a waiting upload's message instead of replacing it with the linked line, and an upload held until the site says whether it scores uploaded logs says so on every pass, also after a restart. After a queue removal or a restart, the line follows the queue instead of keeping an old message. The standard build no longer asks the site again on Retry or Wake when nothing is queued.
+- **Dungeon wipes weigh as before.** v1.9.8 applied the new wipe weighting to boss wipes in dungeons too. From v1.9.10 it applies to raids only: in a dungeon (or a run the app could not label) a boss wipe weighs half a kill again, there are no farm wipes, and a short boss pull counts toward coverage.
+- **Avoidable damage only counts hits on a player who is up.** A resurrection the log contradicts (his next health reading is 0) does not bring him back; until his health shows again, he dies again or the fight ends, hits on him are not avoidable damage, carrier splash on him is nobody's charge, and his death is not blamed on a hit he took as a corpse. A fight whose log clock steps backwards, or an admitted hit with no damage amount, leaves avoidable damage unmeasured for that fight instead of a clean 100. Removing one movement-lock aura keeps a player locked while he still holds another.
+- **The officer page's night table and Why this score read the same fights as the score.** No score changes.
+- **Scoring version 1.8.2.** The scoring rules move from **1.8.0** to **1.8.2**, so a night file shows which rules scored it. A raid night's score changes only where the avoidable-damage cases above occur. Nights already saved on this PC keep their scores until the combat log is scored again.
+- **Update from 1.9.9, 1.9.8, 1.9.7, 1.9.6, 1.9.5, 1.9.4, 1.9.3, 1.9.2, 1.9.1 or 1.8.x:** use **Updates → Update everything**, or **Check App Update → Update App** first, then **Updates → Check → Update**. On **1.9.0**, update the app first; it restores verified quarantined entries at startup. Close WoW and restart the app if saves are deferred, then update the bundle. Apps before 1.8.0 still need the app update first.
+- Coach and the Windows app are **1.9.10**; Coach changes only its version number. Relax Raid stays **0.3.1**, byte-for-byte unchanged; Relax Journey (`4.00.04`), guide content (`4.00.12`) and Relax Quest Planner (`0.4.0`) are unchanged.
+- **Not tested in game: alpha, owner's decision.** Offline checks do not establish native Windows or game acceptance.
 
 ## What's new in v1.9.9
 
