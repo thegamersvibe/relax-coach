@@ -312,7 +312,12 @@ type partEvidence struct {
 	external []string
 	measured map[string]bool
 	points   map[string][]int64
-	// weighted is the avoidable hit counts times each fight's officer weight
+	// driver is the avoidable counts of the pulls where avoidable damage
+	// cost points (points_tenths.avoidable below full): the only hits the
+	// fix choice reads. A pull that lost no avoidable points drives no fix;
+	// its hits stay in the factual tally (sum).
+	driver map[string]int64
+	// weighted is driver's hit counts times each fight's officer weight
 	// (cfg.AvoidableAdjustment; 1 built in), keyed as the counts
 	// (avoidable_spell_<id>_hits, carrier_splash_hits): the fix choice weighs
 	// what each charge cost.
@@ -331,7 +336,7 @@ func avoidableKey(k string) bool {
 var bagSnapshot = map[string]bool{"potion_count": true, "food_count": true, "better_gear_slots": true}
 
 func gather(in ExplainInput, name string) partEvidence {
-	e := partEvidence{sum: map[string]int64{}, measured: map[string]bool{}, points: map[string][]int64{}, weighted: map[string]*big.Rat{}, medianMs: new(big.Rat), equal: new(big.Rat), bossRef: new(big.Rat)}
+	e := partEvidence{sum: map[string]int64{}, measured: map[string]bool{}, points: map[string][]int64{}, driver: map[string]int64{}, weighted: map[string]*big.Rat{}, medianMs: new(big.Rat), equal: new(big.Rat), bossRef: new(big.Rat)}
 	counted, _ := countedFights(in)
 	for _, fs := range in.Night.Fights {
 		if counted[fs.FightID] == nil {
@@ -345,12 +350,16 @@ func gather(in ExplainInput, name string) partEvidence {
 			c := p.Evidence.Counts
 			f := in.Fights[fs.FightID]
 			avoidMeasured := c["measured.avoidable"] == 1
-			if avoidMeasured {
+			avoidLost := avoidMeasured && c["points_tenths.avoidable"] < fullTenths
+			if avoidLost {
 				weighAvoidable(in, f.EncounterID, c, e.weighted)
 			}
 			for k, v := range c {
 				if avoidableKey(k) && !avoidMeasured {
 					continue
+				}
+				if avoidLost && avoidableKey(k) {
+					e.driver[k] += v
 				}
 				if bagSnapshot[k] {
 					e.sum[k] = max(e.sum[k], v) // the same bag each fight: never a sum
@@ -1031,10 +1040,18 @@ func mechanicsDriver(in ExplainInput, e partEvidence) (string, []fixOption) {
 		// ability with the most hits over all of them, whichever has more
 		// hits (both draw on the same measure), each hit at its officer
 		// weight (1 built in) when the weights are recorded. Ties keep the
-		// listed order (damage, then hits, then name).
-		splashW, pick, topW, weighted := big.NewRat(splash, 1), "", (*big.Rat)(nil), false
-		for _, n := range names {
-			w, ok := big.NewRat(mine[n].Hits, 1), false
+		// listed order (damage, then hits, then name). Only pulls that lost
+		// avoidable points drive it (e.driver); the line names the night's
+		// factual hits. The flat tally (rules before 1.8.0) has no per-pull
+		// split and drives as before.
+		drv, dnames, dsplash := mine, names, carrierHits(e.driver)
+		if admitted {
+			drv, _ = admittedAvoidable(in, e.driver)
+			dnames = avoidOrder(drv)
+		}
+		splashW, pick, topW, weighted := big.NewRat(dsplash, 1), "", (*big.Rat)(nil), false
+		for _, n := range dnames {
+			w, ok := big.NewRat(drv[n].Hits, 1), false
 			if wh := weightedHits(in, e, n); admitted && wh != nil {
 				w, ok = wh, true
 			}
@@ -1047,7 +1064,7 @@ func mechanicsDriver(in ExplainInput, e partEvidence) (string, []fixOption) {
 				splashW = sw
 			}
 		}
-		if splash > 0 && (pick == "" || splashW.Cmp(topW) >= 0) {
+		if dsplash > 0 && (pick == "" || splashW.Cmp(topW) >= 0) {
 			options = append(options, fixOption{"avoidable", "Keep carrier splash off the raid: " + plural(splash, "carrier splash hit", "carrier splash hits"), true})
 		} else if pick != "" {
 			top := mine[pick]
