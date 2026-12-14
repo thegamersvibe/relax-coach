@@ -3,9 +3,11 @@ package main
 import (
 	"bytes"
 	"compress/gzip"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -141,5 +143,50 @@ func TestRaidPrepExcerptBindsTheQueuedRawDigest(t *testing.T) {
 	grown := append(append([]byte(nil), raw...), raw[len(raw)-80:]...)
 	if got := b.raidPrepExcerpt(in, bytes.NewReader(grown), save); got != nil {
 		t.Fatalf("excerpt for other raw bytes:\n%s", got)
+	}
+}
+
+// The only real RelaxRaid.lua available (pulled 2026-12-14, sanitized: every
+// string replaced with invented text, structure and numbers kept) holds a
+// valid prep store with 0 nights. Upload-only with it queues exactly what it
+// queues with no save at all: no prep field, no frozen file, the same status,
+// and no error or warning. Real-data parity is not exercisable from it.
+func TestRaidUploadOnlyRealEmptyStoreFixture(t *testing.T) {
+	fixture, err := os.ReadFile(filepath.Join("testdata", "raidsave", "real-empty-prep-store.lua"))
+	if err != nil || !bytes.Contains(fixture, []byte(`["nights"] = {`)) {
+		t.Fatalf("fixture %v", err)
+	}
+	run := func(save []byte) (nativeUploadStatus, upload.RawInput, string, []byte) {
+		game, _, b := raidOpeningFixture(t)
+		if save != nil {
+			raidRankSave(t, game, "A#1", string(save))
+		}
+		path, raw := raidAutoLog(t, game)
+		m, f, dir := raidAutoUploads(t, b, true, true)
+		m.SetServerScoring(true)
+		raidUploadOnlyRole(f, "officer")
+		s, err := raidUploadOnlyCall(b, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, in := raidAutoQueued(t, dir)
+		if b.raidPrepExcerpt(in, bytes.NewReader(raw), save) != nil {
+			t.Fatal("excerpt from a store with no nights")
+		}
+		return s, in, dir, raw
+	}
+	s, in, dir, _ := run(fixture)
+	base, baseIn, _, _ := run(nil)
+	if in.Prep != nil || in.PrepExcerpt != nil || in.Found == nil {
+		t.Fatalf("queued %+v", in)
+	}
+	if entries, _ := os.ReadDir(filepath.Join(dir, "prep")); len(entries) != 0 {
+		t.Fatal("frozen prep file for an empty store")
+	}
+	if !reflect.DeepEqual(s, base) || !reflect.DeepEqual(in.Nights, baseIn.Nights) || !reflect.DeepEqual(in.Found, baseIn.Found) {
+		t.Fatalf("empty store changes the upload:\n%+v\n%+v", s, base)
+	}
+	if text := strings.ToLower(fmt.Sprintf("%+v", s)); strings.Contains(text, "prep") || strings.Contains(text, "warn") {
+		t.Fatalf("status surfaces prep: %+v", s)
 	}
 }
