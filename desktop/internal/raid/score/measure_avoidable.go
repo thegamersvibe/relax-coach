@@ -15,9 +15,10 @@ import (
 // clamp(start - avoidable_per_maxhp*fraction - carrier_splash_hit*hits).
 // It is nil (unmeasured, never 100) when the encounter has no enabled mechanic
 // for his role, a needed penalty is unconfigured, or a per-spell mechanic
-// applies and no advanced-log max health of his was seen in the fight. That
-// last case holds under any officer policy: a mechanic switched off or to
-// weight 0 still needs the max health it would have needed built in.
+// applies and no advanced-log max health of his was seen in the fight. The
+// last two hold under any officer policy: eligibility is the built-in
+// mechanic set's, so a mechanic switched off or to weight 0 still needs the
+// max health and the penalty it would have needed built in.
 // The part data also carries the same eligible numbers per ability, so an
 // explanation never shows a mechanic's all-hit total: avoidable_spell_<id>_hits
 // and _damage (admitted hits on him of an eligible per-spell mechanic) and
@@ -26,15 +27,18 @@ import (
 func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Config, counts map[string]int64) *big.Rat {
 	var spells []cfg.Mechanic
 	var carriers []cfg.Mechanic
-	// needsMaxHP: the built-in policy measures this player only with his max
-	// health (a per-spell mechanic applies), whatever officers weight it.
-	needsMaxHP := false
+	// Eligibility comes from the built-in mechanic set, whatever officers
+	// weight it: needsMaxHP (a per-spell mechanic applies, so the built-in
+	// policy needs his max health and avoidable_per_maxhp) and needsSplash (a
+	// carrier mechanic applies, so it needs carrier_splash_hit).
+	needsMaxHP, needsSplash := false, false
 	var officer officerAdmitted
 	for _, m := range rule.Mechanics {
 		if len(m.Roles) != 0 && !slices.Contains(m.Roles, v.role) {
 			continue
 		}
 		needsMaxHP = needsMaxHP || m.Avoidable && m.Spell.ID > 0
+		needsSplash = needsSplash || m.Charge == cfg.ChargeCarrier
 		weight, note := c.AvoidableAdjustment(f.EncounterID, m.Spell.ID)
 		if note != "" {
 			officer.add(f, m)
@@ -92,11 +96,18 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 			return nil
 		}
 		value = sub(value, mul(decimal(perMaxHP), div(weightedTaken, integer(maxHP))))
-	} else if needsMaxHP && !seenMaxHP(f, v) {
+	} else if needsMaxHP && (!seenMaxHP(f, v) || !hasPenalty(c, "avoidable_per_maxhp")) {
 		// Officers switched every per-spell mechanic off or to weight 0. A
 		// fight the built-in policy leaves unmeasured (no max health of his
-		// in the log) stays unmeasured: the switches only lower a charge and
-		// never turn the carrier splash alone into a measured penalty.
+		// in the log, or no avoidable_per_maxhp in the bundle) stays
+		// unmeasured: the switches only lower a charge and never turn the
+		// carrier splash alone into a measured penalty.
+		return nil
+	}
+	if len(carriers) == 0 && needsSplash && !hasPenalty(c, "carrier_splash_hit") {
+		// Officers switched the carrier mechanic off or to weight 0 and the
+		// bundle has no carrier_splash_hit: the built-in policy leaves this
+		// part unmeasured, so the per-spell damage never scores alone.
 		return nil
 	}
 	if len(carriers) > 0 {
@@ -124,6 +135,12 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 		value = sub(value, mul(decimal(splash), weightedHits))
 	}
 	return clamp(value)
+}
+
+// hasPenalty reports a configured count penalty.
+func hasPenalty(c cfg.Config, key string) bool {
+	_, ok := c.Scoring.CountPenalties[key]
+	return ok
 }
 
 // seenMaxHP reports an advanced-log max health of the player in the fight,

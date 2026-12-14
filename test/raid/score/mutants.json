@@ -2651,5 +2651,19 @@
     "new": "\t\tif true {",
     "killed_by": "TestOfficerAvoidableDuplicateSpellCountsAHitOnce",
     "rule": "a hit two mechanics on one spell admit counts once (no naive +=)"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "needsMaxHP && (!seenMaxHP(f, v) || !hasPenalty(c, \"avoidable_per_maxhp\"))",
+    "new": "needsMaxHP && !seenMaxHP(f, v)",
+    "killed_by": "TestOfficerAvoidableNeverScoresAPartMissingItsPenalty",
+    "rule": "an officer switch never scores the carrier alone when the bundle has no avoidable_per_maxhp"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if len(carriers) == 0 && needsSplash && !hasPenalty(c, \"carrier_splash_hit\") {",
+    "new": "if false && len(carriers) == 0 && needsSplash && !hasPenalty(c, \"carrier_splash_hit\") {",
+    "killed_by": "TestOfficerAvoidableNeverScoresAPartMissingItsPenalty",
+    "rule": "an officer switch never scores per-spell damage alone when the bundle has no carrier_splash_hit"
   }
 ]
