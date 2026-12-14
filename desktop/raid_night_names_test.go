@@ -23,6 +23,10 @@ var (
 	namesBoss  = model.Actor{ID: "Creature-0-9999-3052-1-424350-0000000001", Name: "Synthetic Barrow Warden", Flags: 0xa48}
 	namesGhoul = model.Actor{ID: "Creature-0-9999-3052-1-424351-0000000002", Name: "Synthetic Barrow Ghoul", Flags: 0xa48}
 	namesBrute = model.Actor{ID: "Creature-0-9999-3052-1-424352-0000000005", Name: "Synthetic Barrow Brute", Flags: 0xa48}
+	namesHound = model.Actor{ID: "Creature-0-9999-3052-1-424353-0000000006", Name: "Synthetic Barrow Hound", Flags: 0xa48}
+	// The same player on a line that carries no unit flags: the GUID alone
+	// must keep the player's name off the pull.
+	namesBare = model.Actor{ID: namesTank.ID, Name: namesTank.Name}
 )
 
 type namesLog struct {
@@ -209,6 +213,9 @@ func TestRaidTrashPullNeverNamedAfterPlayer(t *testing.T) {
 	// 5. Unchanged: the first unit is an NPC.
 	l.swing(60*time.Second, namesTank, namesBrute)
 	l.swing(time.Second, namesBrute, namesTank)
+	// 6. The NPC swings first at a player line without flags.
+	l.swing(60*time.Second, namesHound, namesBare)
+	l.swing(time.Second, namesTank, namesHound)
 	pages, nights := readNamesNights(t, l.raw.Bytes(), c)
 	if len(nights) != 1 {
 		t.Fatalf("runs=%d want 1", len(nights))
@@ -217,7 +224,7 @@ func TestRaidTrashPullNeverNamedAfterPlayer(t *testing.T) {
 	for _, f := range nights[0].Fights {
 		got = append(got, f.Type+":"+f.Name)
 	}
-	want := []string{"boss:" + namesBoss.Name, "pull:" + namesGhoul.Name, "pull:Unnamed fight", "pull:Unnamed fight", "pull:Unnamed fight", "pull:" + namesBrute.Name}
+	want := []string{"boss:" + namesBoss.Name, "pull:" + namesGhoul.Name, "pull:Unnamed fight", "pull:Unnamed fight", "pull:Unnamed fight", "pull:" + namesBrute.Name, "pull:" + namesHound.Name}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Errorf("pull names:\n got  %q\n want %q", got, want)
 	}
