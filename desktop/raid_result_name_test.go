@@ -10,7 +10,10 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/fixture"
 )
 
-func TestRaidNightFileRetainsOpeningZoneName(t *testing.T) {
+// The night file and the listing name the run by the last zone name the log
+// wrote for its instance id (fights.runName); the configured label only titles
+// a run the log names nowhere and never enters the night file.
+func TestRaidNightFileNamesRunByLastZoneLine(t *testing.T) {
 	c := raidPrepConfig(t)
 	const configured = "Configured Label Must Not Leak"
 	const instance int64 = 99
@@ -34,9 +37,11 @@ func TestRaidNightFileRetainsOpeningZoneName(t *testing.T) {
 		{"opened", []step{zone, boss}, []any{logged}},
 		{"no-opening-line", []step{boss}, []any{nil}},
 		{"line-without-name", []step{{kind: "zone", instance: instance}, boss}, []any{nil}},
-		{"same-zone-does-not-replace", []step{zone, boss, rename, boss}, []any{logged}},
-		{"accepted-return-keeps-opening", []step{zone, boss, outside, rename, boss}, []any{logged}},
-		{"return-does-not-invent-opening", []step{boss, outside, rename, boss}, []any{nil}},
+		{"same-zone-replaces", []step{zone, boss, rename, boss}, []any{"Later Logged Label"}},
+		{"same-zone-without-name-keeps", []step{zone, boss, {kind: "zone", instance: instance}, boss}, []any{logged}},
+		{"accepted-return-renames", []step{zone, boss, outside, rename, boss}, []any{"Later Logged Label"}},
+		{"outside-does-not-rename", []step{zone, boss, outside}, []any{logged}},
+		{"return-names-inferred-run", []step{boss, outside, rename, boss}, []any{"Later Logged Label"}},
 		{"expired-return-opens-new-run", []step{zone, boss, outside, {kind: "zone", name: "New Opening", instance: instance, gap: time.Hour}, boss}, []any{logged, "New Opening"}},
 		{"different-instance", []step{zone, boss, {kind: "zone", name: "Other Training Halls", instance: 99001}, boss}, []any{logged, "Other Training Halls"}},
 		{"header-forgets-name", []step{zone, boss, header, boss}, []any{logged, nil}},
@@ -90,8 +95,16 @@ func TestRaidNightFileRetainsOpeningZoneName(t *testing.T) {
 					t.Error("repeated read changed canonical bytes")
 				}
 			}
-			if pages[0].Title != configured {
-				t.Fatal("configured display title changed or fixture lacks a configured label")
+			for i, page := range pages {
+				// The listing title is the night file's name; the configured
+				// label only when the night file has none.
+				want := configured
+				if name, ok := tc.want[i].(string); ok {
+					want = name
+				}
+				if page.Title != want {
+					t.Errorf("run %d listing title=%q want %q", i, page.Title, want)
+				}
 			}
 		})
 	}
