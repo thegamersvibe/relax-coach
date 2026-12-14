@@ -197,3 +197,36 @@ func assertNoTemps(t *testing.T, dir string) {
 		}
 	}
 }
+
+// The extended file has its own read limit: a pair at the limit (the extended
+// copy padded to exactly the hosted maximum) is read and scores the officers'
+// weights; the tag is the extended copy's.
+func TestHostedRulesExtendedCacheAtTheLimitIsRead(t *testing.T) {
+	dir := t.TempDir()
+	ext := padded(t, readerFixture(t, "with-avoidable.json"), cfg.HostedRulesMaxBytes())
+	legacy, has := stripAvoidable(ext)
+	if !has {
+		t.Fatal("fixture: no section")
+	}
+	writeFile(t, filepath.Join(dir, hostedRulesExtendedName), ext)
+	writeFile(t, filepath.Join(dir, hostedRulesName), legacy)
+	if got := HostedRulesETag(dir); got != quotedSHA(ext) {
+		t.Errorf("tag %s, want the extended copy's", got)
+	}
+	c := loaded(t, dir)
+	if w, _ := c.AvoidableAdjustment(3345, 1328846); c.RulesSource().Revision != 4 || w != 0.5 {
+		t.Errorf("revision %d weight %v, want 4 and 0.5", c.RulesSource().Revision, w)
+	}
+}
+
+// The loader reads the rules cache at the path it is given (as before the
+// pair): the legacy file there, paired with the extended file beside it.
+func TestHostedRulesLoaderReadsTheGivenPath(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "elsewhere.json")
+	writeFile(t, path, rulesGolden(t))
+	c, err := cachedWithRules(embedded, nil, rulesAt(path))()
+	if err != nil || !c.RulesSource().Hosted || c.RulesSource().Revision != 3 {
+		t.Fatalf("%+v, %v; want the cache at the given path (revision 3)", c.RulesSource(), err)
+	}
+}
