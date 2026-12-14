@@ -100,6 +100,18 @@ The full exported shapes and JSON tags are in
 
 All file structs embed `Metadata { Schema int; Version, Source string }`.
 
+### Avoidable damage follow-ups (scoring 1.8.2)
+
+- A hit on a corpse is not avoidable damage and no warning. The corpse runs
+  from the player's death to the line where `cfg.Revivals` revives him; a
+  resurrection his next health sample contradicts and that is never
+  accepted leaves him a corpse to his next death or the fight end. Avoidable
+  hits and carrier hits read the same corpse state (`cfg.Corpses`).
+- The other avoidable false-blame follow-ups of #197 (wipe call, stuns,
+  other players' auras, per-aura locks) ship with it.
+- The version moves from 1.8.1 to 1.8.2 so a night's `configVersion` tells
+  nights scored under these rules from 1.8.1 nights.
+
 ### Raid-only wipe weighting (scoring 1.8.1)
 
 - `night.progress_rule` and `night.min_coverage_pull_ms` apply to raid runs
@@ -504,7 +516,7 @@ change. The JSON `source` distinguishes measured evidence, rulings and guesses.
 | `death.summary_window_ms` | 10000 | Same as the death window |
 | `confidence.provisional_min_coverage` | 0.15 | Raid-1 architect ruling, starting value |
 | `count_penalties.owned_death` | 40 | Starting guess |
-| `count_penalties.boss_swing_taken` | 2 | Starting guess |
+| `count_penalties.boss_swing_taken` | retired | Replaced by `aggro_episode`; the loader refuses a penalty key no measure reads |
 | `count_penalties.better_item_in_bags` | 25 | Raid-1 architect ruling, per better-gear slot |
 | `new_at_60_seconds` | null (unchanged) | Prep-report label, not scored |
 

@@ -9,9 +9,13 @@ import (
 
 // carrier judges a killing blow from a carrier mechanic's damage ids, inside
 // the avoidable rule's order: on the aura holder it is unavoidable; on anyone
-// else it is owned by the one carrier charged for that hit, once the carrier's
-// grace has passed. Within the grace, or with no single carrier, it decides
-// nothing and later rules judge the death.
+// else it is owned by the one carrier charged for that hit, once GraceMs has
+// passed since his application (a hit at exactly GraceMs is his), even past
+// the per-application cap (the cap limits splash points, not the death).
+// Earlier, or with no single carrier, it decides nothing and later rules
+// judge the death. The mechanic's roles name who can be charged: the
+// carrier's role (the holder's own for his own pulse), as in the score's
+// splash count; the victim's role does not matter.
 func carrier(c *context) verdict {
 	killing, _ := candidates(c)
 	if killing == nil || killing.Src.ID == "" {
@@ -22,7 +26,7 @@ func carrier(c *context) verdict {
 		players[id] = true
 	}
 	for _, m := range c.mechanics {
-		if m.Charge != cfg.ChargeCarrier || !slices.Contains(m.CarrierSpellIDs, killing.SpellID) || (len(m.Roles) != 0 && !slices.Contains(m.Roles, c.view.f.Roles[c.victim.ID])) {
+		if m.Charge != cfg.ChargeCarrier || !slices.Contains(m.CarrierSpellIDs, killing.SpellID) {
 			continue
 		}
 		var last *cfg.CarrierHit
@@ -33,8 +37,17 @@ func carrier(c *context) verdict {
 				last = &hits[i]
 			}
 		}
+		if last == nil {
+			continue
+		}
+		who := last.Carrier
+		if last.Own {
+			who = c.victim.ID
+		}
+		if len(m.Roles) != 0 && !slices.Contains(m.Roles, c.view.f.Roles[who]) {
+			continue
+		}
 		switch {
-		case last == nil:
 		case last.Own:
 			return verdict{cause: Unavoidable, owner: model.OwnerNobody}
 		case last.Carrier != "" && last.AfterGrace:

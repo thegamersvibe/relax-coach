@@ -1981,20 +1981,6 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "if len(spells) == 0 && len(carriers) == 0 {\n\t\treturn nil\n\t}",
-    "new": "",
-    "killed_by": "TestAvoidableUnmeasured",
-    "rule": "E1a no mechanic is unmeasured, never 100"
-  },
-  {
-    "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "if !ok || maxHP <= 0 {",
-    "new": "if !ok {",
-    "killed_by": "TestAvoidableUnmeasured",
-    "rule": "E1a no max health unmeasured"
-  },
-  {
-    "file": "desktop/internal/raid/score/measure_avoidable.go",
     "old": "maxHP = max(maxHP, e.HPMax.V)",
     "new": "maxHP = e.HPMax.V",
     "killed_by": "TestAvoidableFractionOfMaxHealth",
@@ -2042,13 +2028,6 @@
     "new": "splash, ok := c.Scoring.CountPenalties[\"carrier_splash_hit\"]\n\t\tok = true",
     "killed_by": "TestCarrierSplashCharged",
     "rule": "E1b unconfigured penalty"
-  },
-  {
-    "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "\t\tif e.Kind == model.Resurrect {\n\t\t\t\tdead[e.Dst.ID] = false\n\t\t\t}",
-    "new": "",
-    "killed_by": "TestAggroEpisodes",
-    "rule": "E1c resurrected tank"
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
@@ -2714,5 +2693,61 @@
     "new": "w, kept := out.Totals.include(f, fs, integer(0), farm[f.ID], model.RunRaid, c)",
     "killed_by": "TestE3NightRolePartsDroppedBossesUseTheRunKind",
     "rule": "E3 raid-only: the officer table decides dropped bosses with the night's run kind"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if len(spells) == 0 && len(carriers) == 0 || !cfg.Monotonic(f.Events) {",
+    "new": "if !cfg.Monotonic(f.Events) {",
+    "killed_by": "TestAvoidableUnmeasured",
+    "rule": "E1a no mechanic is unmeasured, never 100"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if !ok || maxHP <= 0 || missing {",
+    "new": "if !ok || missing {",
+    "killed_by": "TestAvoidableUnmeasured",
+    "rule": "E1a no max health unmeasured"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "\t\tfor _, id := range revive[i] {\n\t\t\tif tanks[id] {\n\t\t\t\tdead[id] = false\n\t\t\t}\n\t\t}",
+    "new": "\t\tfor range revive[i] {\n\t\t}",
+    "killed_by": "TestAggroEpisodes",
+    "rule": "E1c resurrected tank"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if len(spells) == 0 && len(carriers) == 0 || !cfg.Monotonic(f.Events) {",
+    "new": "if len(spells) == 0 && len(carriers) == 0 {",
+    "killed_by": "TestFalseBlameBackwardClockCannotCharge",
+    "rule": "AVOID-f a backward clock leaves avoidable unmeasured"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if len(spells) == 0 && len(carriers) == 0 || !cfg.Monotonic(f.Events) {",
+    "new": "if len(spells) == 0 && len(carriers) == 0 {",
+    "killed_by": "TestFalseBlameBackwardClockChargesNoSplash",
+    "rule": "AVOID-f a backward clock charges no splash"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if !ok || maxHP <= 0 || missing {",
+    "new": "if !ok || maxHP <= 0 {",
+    "killed_by": "TestFalseBlameMissingAmountIsUnmeasured",
+    "rule": "AVOID-h a hit with no amount is unmeasured"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "afterCall := func(e model.Event) bool { return call.Present && e.TimeMs > call.V }",
+    "new": "afterCall := func(e model.Event) bool { return call.Present && e.TimeMs >= call.V }",
+    "killed_by": "TestFalseBlameAvoidableCutoffAtWipeCallMs",
+    "rule": "AVOID the wipe-call cutoff is strict"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "\trevive := cfg.Revivals(events)",
+    "new": "\trevive := cfg.Revivals(nil)",
+    "killed_by": "TestFalseBlameContradictedResurrectionKeepsTankDead",
+    "rule": "AVOID-d a confirmed resurrection revives the tank"
   }
 ]
