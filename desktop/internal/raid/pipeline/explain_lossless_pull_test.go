@@ -83,8 +83,11 @@ func TestExplainAvoidableOfficerFixOnlyFromPullsThatLostPoints(t *testing.T) {
 // ability or the carrier splash, under the built-in rules and under an
 // officer policy, even when another mechanic (deaths) lost points.
 func TestExplainAvoidableLosslessPullNamesNothing(t *testing.T) {
-	section := `{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1263738,"enabled":true,"weight":2}],"progressBosses":[]}`
+	section := `{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1263738,"enabled":true,"weight":0.5}],"progressBosses":[]}`
 	for name, c := range map[string]cfg.Config{"built in": testConfig(t), "officer": proxy198Config(t, section)} {
+		if w, note := c.AvoidableAdjustment(3345, 1263738); name == "officer" && (w != 0.5 || note != "weight 0.5 set by officers") {
+			t.Fatalf("officer: Rotting Spit weight %v %q, want 0.5 applied", w, note)
+		}
 		in := twoPullGharalis(t, c, 60)
 		in.Night.Fights = in.Night.Fights[:1]
 		delete(in.Fights, "f2")
