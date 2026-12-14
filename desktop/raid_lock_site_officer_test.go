@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -250,5 +251,82 @@ func TestRaidSiteRelinkBetweenAskAndRelockRefuses(t *testing.T) {
 	}
 	if _, err := b.raidPage(); err != nil {
 		t.Fatalf("new link's officer answer did not admit: %v", err)
+	}
+}
+
+// While App.mu is released for the site's /me, the account or the selection
+// may change. The action must then be refused as stale, with nothing scored
+// and the selection untouched, not run against the new account's save (here
+// an in-game officer's, which would admit on its own).
+func TestRaidSiteActionStaleAfterRelock(t *testing.T) {
+	for _, tc := range []struct {
+		name, method string
+		selected     bool
+		change       func(t *testing.T, a *App, b *nativeBridge)
+	}{
+		{"open/account", "raidOpen", false, raidSwitchToB},
+		{"night/account", "raidNight", true, raidSwitchToB},
+		{"officer/account", "raidOfficerFile", true, raidSwitchToB},
+		{"night/selection", "raidNight", true, func(t *testing.T, a *App, b *nativeBridge) {
+			a.mu.Lock()
+			a.raidRevision++
+			a.mu.Unlock()
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			game, a, b := raidOpeningFixture(t)
+			raidRankSave(t, game, "A#1", raidMemberSave())
+			accountSave(t, game, "B#2", "Beta")
+			raidRankSave(t, game, "B#2", officerSave())
+			log := filepath.Join(game, "Logs", "WoWCombatLog-fixture.txt")
+			raidOpeningLog(t, log, 99)
+			raidSiteSetup(t, b, "officer")
+			var sel *raidSelection
+			if tc.selected {
+				sel = &raidSelection{Game: a.game, Account: "A#1", Path: log}
+				a.mu.Lock()
+				a.raidSelection = sel
+				a.mu.Unlock()
+			}
+			arg := log
+			switch tc.method {
+			case "raidNight":
+				arg = "0"
+			case "raidOfficerFile":
+				arg = filepath.Join(game, "officer-fixture.txt")
+			}
+			changed := false
+			raidSiteAsked = func() {
+				if !changed {
+					changed = true
+					tc.change(t, a, b)
+				}
+			}
+			t.Cleanup(func() { raidSiteAsked = func() {} })
+			_, err := b.raidAction(tc.method, arg)
+			if !changed {
+				t.Fatal("fixture: the site was not asked with App.mu released")
+			}
+			if !errors.Is(err, errRaidPickerStale) {
+				t.Fatalf("change while asking the site: err %v, want stale", err)
+			}
+			a.mu.Lock()
+			defer a.mu.Unlock()
+			if a.raidSelection != sel {
+				t.Fatal("a stale action replaced or cleared the selection")
+			}
+		})
+	}
+}
+
+func raidSwitchToB(t *testing.T, a *App, b *nativeBridge) {
+	t.Helper()
+	if _, err := b.selectAccount("B#2"); err != nil {
+		t.Fatal(err)
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.account != "B#2" {
+		t.Fatalf("fixture: account is %q", a.account)
 	}
 }
