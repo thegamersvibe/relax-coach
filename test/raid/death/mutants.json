@@ -55,10 +55,11 @@
     "reanchored": "round-2 original-order lower bound"
   },
   {
-    "file": "desktop/internal/raid/death/view.go",
-    "old": "for _, e := range v.events[start : end+1] {",
-    "new": "for _, e := range v.events[start : end+1] { if e.TimeMs >= v.events[end].TimeMs { continue }",
-    "killed_by": "TestEffectiveHealingAndAbsorbs"
+    "file": "desktop/internal/raid/death/rule_unhealed.go",
+    "old": "\t\te := c.view.events[i]\n\t\tif e.TimeMs < from || e.Dst.ID != c.victim.ID || c.view.corpse[i] {",
+    "new": "\t\te := c.view.events[i]\n\t\tif e.TimeMs >= c.view.events[c.end].TimeMs {\n\t\t\tcontinue\n\t\t}\n\t\tif e.TimeMs < from || e.Dst.ID != c.victim.ID || c.view.corpse[i] {",
+    "killed_by": "TestEffectiveHealingAndAbsorbs",
+    "reanchored": "r2 N1: the unhealed heal/absorb check reads the log lines (corpse-masked), not c.window; same mutation (lines at the death millisecond dropped)"
   },
   {
     "file": "desktop/internal/raid/death/view.go",
@@ -962,5 +963,12 @@
     "new": "e.Dst.ID != c.victim.ID { // no protection of a corpse",
     "killed_by": "TestUnhealedCorpseAbsorbDoesNotClearTheLiveRun",
     "rule": "UNHEALED a heal/absorb on the corpse clears no live run (cfg.CorpseHits), r2 N1"
+  },
+  {
+    "file": "desktop/internal/raid/death/view.go",
+    "old": "for _, e := range v.events[start : end+1] {",
+    "new": "for _, e := range v.events[start : end+1] { if e.TimeMs >= v.events[end].TimeMs { continue }",
+    "killed_by": "TestDeathWindowKeepsTheDeathMillisecond",
+    "rule": "WINDOW deathWindow keeps the victim lines at the death millisecond (recap evidence); was row #10 before r2"
   }
 ]
