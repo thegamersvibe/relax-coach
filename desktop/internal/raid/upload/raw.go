@@ -81,9 +81,6 @@ func validManifest(m Manifest) bool {
 	if m.FormatVersion != 1 || !validHash(m.RawHash) || m.RawBytes < 1 || m.RawBytes > RawMaxBytes || m.PartCount < 1 || m.PartCount > MaxParts || len(m.Parts) != m.PartCount || len(m.NightIDs) < 1 || len(m.NightIDs) > 100 || len([]rune(m.Logger)) < 1 || len([]rune(m.Logger)) > 256 {
 		return false
 	}
-	if m.Prep != nil && !validPrep(m.Prep) {
-		return false
-	}
 	ids := map[string]bool{}
 	for _, id := range m.NightIDs {
 		if !validHash(id) || ids[id] {

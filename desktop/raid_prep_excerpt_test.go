@@ -124,3 +124,22 @@ func TestUploadOnlyQueuesBoundedPrepExcerpt(t *testing.T) {
 		t.Fatalf("upload-only prep %+v\n%s", in, got)
 	}
 }
+
+// The excerpt's scope is bound to the queued upload's own raw: a reader whose
+// bytes differ from the digest the night ids came from yields no excerpt.
+func TestRaidPrepExcerptBindsTheQueuedRawDigest(t *testing.T) {
+	game, _, b := raidOpeningFixture(t)
+	save := []byte(raidExcerptSave(raidExcerptStore()))
+	raidRankSave(t, game, "A#1", string(save))
+	path, raw := raidAutoLog(t, game)
+	_, _, dir := raidAutoUploads(t, b, true, true)
+	raidCallHTML(t, b, "raidOpen", path)
+	_, in := raidAutoQueued(t, dir)
+	if b.raidPrepExcerpt(in, bytes.NewReader(raw), save) == nil {
+		t.Fatal("the same raw yields no excerpt")
+	}
+	grown := append(append([]byte(nil), raw...), raw[len(raw)-80:]...)
+	if got := b.raidPrepExcerpt(in, bytes.NewReader(grown), save); got != nil {
+		t.Fatalf("excerpt for other raw bytes:\n%s", got)
+	}
+}

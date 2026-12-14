@@ -120,6 +120,19 @@ func TestFrozenPrepIntegrity(t *testing.T) {
 		}
 	}
 	path := filepath.Join(dir, prepDir, d.SHA256+".gz")
+	// Another valid excerpt of the same lengths under this name: only the
+	// hash tells it apart.
+	other := prepGzip([]byte(strings.Replace(prepFixture, "nights={}", "nights={ }", 1)[1:]))
+	if int64(len(other)) == d.Bytes {
+		good, _ := os.ReadFile(path)
+		_ = os.WriteFile(path, other, 0600)
+		if _, err := frozenPrep(dir, *d); err != errPrepIntegrity {
+			t.Fatal("substituted frozen prep accepted")
+		}
+		_ = os.WriteFile(path, good, 0600)
+	} else {
+		t.Fatalf("substitute fixture is %d bytes, want %d", len(other), d.Bytes)
+	}
 	gz, _ := os.ReadFile(path)
 	gz[len(gz)/2] ^= 1
 	_ = os.WriteFile(path, gz, 0600)
