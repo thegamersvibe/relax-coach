@@ -1,6 +1,7 @@
 package death_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
@@ -120,5 +121,27 @@ func TestUnhealedOwnersReadTheEffectiveRevival(t *testing.T) {
 			f := fight(append([]model.Event{sample(100, 8000, 10000), died(500, healer), rezOf(1000, healer), sampleOf(1100, healer, tc.hp)}, stretch...)...)
 			wantDeath(t, lastDeath(t, f, 7510), model.CauseUnhealed, "high", model.OwnerHealers, "", tc.owners...)
 		})
+	}
+}
+
+// Lost-boss evidence (the boss swings listed on an aggro death): a swing on
+// the victim's corpse (died at 3000, swung at 4000, his resurrection at 6000
+// accepted) is no evidence; the death keeps the two live swings. Control:
+// without the earlier death the same 4000 swing is listed.
+func TestLostBossEvidenceIgnoresCorpseSwings(t *testing.T) {
+	live := []model.Event{hit(7000, tank, boss, 91, 1), hit(7100, victim, boss, 92, 1), modeltest.At(7500).Src(healer).Dst(victim).Heal(1, 0).Build(),
+		sample(8000, 800, 1000), swing(9000, boss, victim, 100), sample(9500, 500, 1000), swing(9900, boss, victim, 100), died(10000, victim)}
+	for _, tc := range []struct {
+		name string
+		head []model.Event
+		want []int64
+	}{
+		{"corpse_swing", []model.Event{died(3000, victim), swing(4000, boss, victim, 100), rezAt(6000), sample(6100, 500, 1000)}, []int64{9000, 9900}},
+		{"live_control", []model.Event{swing(4000, boss, victim, 100)}, []int64{4000, 9000, 9900}},
+	} {
+		d := lastDeath(t, fight(append(append([]model.Event{}, tc.head...), live...)...), 10000)
+		if d.Cause != model.CauseUnresolved || !slices.Equal(d.Evidence, tc.want) {
+			t.Errorf("%s: cause=%q evidence=%v, want unresolved %v", tc.name, d.Cause, d.Evidence, tc.want)
+		}
 	}
 }
