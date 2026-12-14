@@ -35,7 +35,7 @@ func TestRaidAutoUploadTieUsesStartNotPageOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	m, _, stateDir := raidAutoUploads(t, b, true, true)
-	notices, err := b.queueSavedRaidPages([]raidPageModel{pages[1], pages[0]}, source)
+	notices, err := b.queueSavedRaidPages([]raidPageModel{pages[1], pages[0]}, source, nil)
 	wantNotice := "Night " + pages[1].Date + " not queued: logged by a different character than the rest of this log"
 	if err != nil || !reflect.DeepEqual(notices, []string{wantNotice}) || m.Status().Pending != 1 {
 		t.Fatal("tie must use the earliest night, not page order", notices, err)
@@ -222,7 +222,7 @@ func TestRaidAutoUploadNightWithTwoLoggersIsNotQueued(t *testing.T) {
 		t.Fatal(err)
 	}
 	m, _, stateDir := raidAutoUploads(t, b, true, true)
-	notices, err := b.queueSavedRaidPages(pages, source)
+	notices, err := b.queueSavedRaidPages(pages, source, nil)
 	want := []string{"Night " + pages[1].Date + " not queued: no logger identified"}
 	if err != nil || !reflect.DeepEqual(notices, want) || m.Status().Pending != 1 {
 		t.Fatal("a night listing two loggers must be skipped as unidentified", notices, err)

@@ -91,6 +91,24 @@ func raidAdmission(data []byte, now time.Time) error {
 
 // Called under App.mu. Never consult another account or a last-good save.
 func (a *App) raidSaveLocked() ([]byte, error) {
+	data, err := a.readRaidSaveLocked()
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	if a.raidNow != nil {
+		now = a.raidNow()
+	}
+	if err := raidAdmission(data, now); err != nil {
+		return nil, err
+	}
+	return data, nil
+}
+
+// readRaidSaveLocked reads the selected account's RelaxRaid.lua, at most one
+// byte over the bound, as one stable snapshot: a file that changes size or
+// time while read is refused. Called under App.mu; never another account.
+func (a *App) readRaidSaveLocked() ([]byte, error) {
 	available := false
 	for _, account := range a.accounts {
 		if account.ID == a.account {
@@ -110,16 +128,17 @@ func (a *App) raidSaveLocked() ([]byte, error) {
 		return nil, errRaidRankLocked
 	}
 	defer f.Close()
+	before, err := f.Stat()
+	if err != nil {
+		return nil, errRaidRankLocked
+	}
 	data, err := io.ReadAll(io.LimitReader(f, raidSaveMaxBytes+1))
 	if err != nil {
 		return nil, errRaidRankLocked
 	}
-	now := time.Now()
-	if a.raidNow != nil {
-		now = a.raidNow()
-	}
-	if err := raidAdmission(data, now); err != nil {
-		return nil, err
+	after, err := f.Stat()
+	if err != nil || after.Size() != before.Size() || !after.ModTime().Equal(before.ModTime()) || int64(len(data)) != after.Size() {
+		return nil, errRaidRankLocked
 	}
 	return data, nil
 }

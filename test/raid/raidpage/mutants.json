@@ -631,5 +631,12 @@
     "old": "{{if not .OfficerAvoidable}}<p>{{.Evidence.Text}}</p>{{end}}",
     "new": "<p>{{.Evidence.Text}}</p>",
     "killed_by": "TestRaidOfficerAvoidableLinesRendered"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/page.go",
+    "old": "Config: c, RunKind: run.Kind})",
+    "new": "Config: c})",
+    "killed_by": "TestRaidPageWipesLineFollowsTheRunKind",
+    "rule": "EXPLAIN reads the run kind the night was scored with (#186)"
   }
 ]

@@ -105,6 +105,7 @@ type fightFacts struct {
 	members      map[string]bool // fight-local evidence, retained after events are released
 	selected     bool
 	bossEvidence []model.Event // distinct creature/source pairs and max HP only
+	names        []model.Actor // pull-name candidates in line order (nameCandidates)
 }
 
 func collectFightFacts(f model.Fight) fightFacts {
@@ -116,7 +117,7 @@ func collectFightFacts(f model.Fight) fightFacts {
 			}
 		}
 	}
-	return fightFacts{touched: keys(touched), roles: collectRoleEvidence(f.Events), members: observedMembers(f)}
+	return fightFacts{touched: keys(touched), roles: collectRoleEvidence(f.Events), members: observedMembers(f), names: nameCandidates(f.Events)}
 }
 func (s *actorIndex) project(f *model.Fight, touched []string, resolved map[string]string, participants map[string]bool) {
 	f.Owners, f.Players, f.Unowned = map[string]string{}, nil, nil
@@ -196,6 +197,12 @@ func (s *actorIndex) finish(r *Run, facts []fightFacts, p Params) {
 		f.RunInstanceID = r.InstanceID
 		old, oldPlayers, oldUnowned := f.Owners, f.Players, f.Unowned
 		s.project(f, fact.touched, resolved, fact.members)
+		if !f.Boss {
+			// Named again from the run's final ownership: a unit a later
+			// line shows to be a guardian or a player's summon names no
+			// pull, in Build, Read and Stream alike.
+			f.Name = pullName(fact.names, f.Owners, f.Unowned)
+		}
 		// A late-identified unowned guardian changes only a detailed fight's
 		// melee evidence (makeDetail); index fights read f.Unowned at run end.
 		unownedMoved := fact.selected && !slices.Equal(oldUnowned, f.Unowned)

@@ -214,7 +214,7 @@ func TestNightTableUsesScoredFights(t *testing.T) {
 	summary := func(fights []model.Fight) score.NightSummary {
 		t.Helper()
 		n := score.Score(fights, nil, nil, c)[0]
-		s, err := score.NightRoleParts(fights, n, c)
+		s, err := score.NightRoleParts(model.RunRaid, fights, n, c)
 		if err != nil {
 			t.Fatal(err)
 		}

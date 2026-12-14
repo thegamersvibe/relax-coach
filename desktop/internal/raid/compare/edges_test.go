@@ -16,7 +16,7 @@ func TestCompareMatchingEdges(t *testing.T) {
 	c := config(t)
 	roster = append(roster, model.Actor{ID: "case-peer", Name: "alia-stone-pvp-eu"}, model.Actor{ID: "absent-score", Name: "Mira-PvP-EU"}, model.Actor{ID: "unicode", Name: "Élan-PvP-EU"}, roster[0])
 	f := OfficerFile{Version: 1, Top: []string{roster[0].Name, "Mira-PvP-EU", "élan-PvP-EU", " Cato-PvP-EU", "player-2"}, Bottom: []string{roster[3].Name}}
-	got, err := Compare(ns, roster, c, f, fights)
+	got, err := Compare(ns, roster, c, f, model.RunRaid, fights)
 	if err != nil || len(got.Top) != 5 || got.Top[0].PlayerID != ns[0].PlayerID || got.Top[0].Verdict != "agreement" {
 		t.Fatal("exact spelling lost to folded collision or repeated roster entry")
 	}
@@ -29,13 +29,13 @@ func TestCompareMatchingEdges(t *testing.T) {
 		}
 	}
 	f.Top = []string{"ALIA-STONE-PVP-EU"}
-	got, err = Compare(ns, roster, c, f, fights)
+	got, err = Compare(ns, roster, c, f, model.RunRaid, fights)
 	if err != nil || got.Top[0].Status != "not in this night" {
 		t.Fatal("ambiguous folded name matched")
 	}
 	roster = append(roster, model.Actor{ID: "duplicate-name", Name: roster[0].Name})
 	f.Top = []string{roster[0].Name}
-	got, err = Compare(ns, roster, c, f, fights)
+	got, err = Compare(ns, roster, c, f, model.RunRaid, fights)
 	if err != nil || got.Top[0].Status != "not in this night" {
 		t.Fatal("ambiguous roster identity compared")
 	}
@@ -60,7 +60,7 @@ func TestCompareAllRoleWeights(t *testing.T) {
 					ns[i].Fights[0].Role = role
 					ns[i].Fights[0].Parts = []model.Part{{Name: name, Tenths: model.Some(v)}}
 				}
-				got, err := Compare(ns, roster, c, officer(roster[3].Name, roster[0].Name), fights)
+				got, err := Compare(ns, roster, c, officer(roster[3].Name, roster[0].Name), model.RunRaid, fights)
 				want, _ := new(big.Rat).SetString(weight)
 				if err != nil || got.Top[0].Part == nil || got.Top[0].Part.Weight.Cmp(want) != 0 || got.Top[0].Part.Role != role {
 					t.Fatal("role weight or authored decimal not preserved")
@@ -89,7 +89,7 @@ func TestCompareOriginalFightWeighting(t *testing.T) {
 	ns[3].Fights = append(ns[3].Fights, model.FightScore{FightID: "trash", Role: "tank", Tenths: model.Some(900), Parts: []model.Part{{Name: "output", Tenths: model.Some(900)}}})
 	fights = append(fights, model.Fight{ID: "trash"})
 	f := officer(roster[3].Name, roster[0].Name)
-	got, err := Compare(ns, roster, c, f, fights)
+	got, err := Compare(ns, roster, c, f, model.RunRaid, fights)
 	if err != nil || got.Top[0].Part == nil || got.Top[0].Part.Role != "dps" || got.Top[0].Part.Median.Cmp(big.NewRat(60, 1)) != 0 {
 		t.Fatal("kill weight did not select DPS night role")
 	}
@@ -99,7 +99,7 @@ func TestCompareOriginalFightWeighting(t *testing.T) {
 	fights[0].Success = model.Some(0)
 	fights = append(fights, model.Fight{ID: "kill2", Boss: true, Success: model.Some(1)})
 	ns[3].Fights = append(ns[3].Fights, model.FightScore{FightID: "kill2", Role: "dps", Tenths: model.Some(0), Parts: []model.Part{{Name: "output", Tenths: model.Some(0)}}})
-	got, err = Compare(ns, roster, c, f, fights)
+	got, err = Compare(ns, roster, c, f, model.RunRaid, fights)
 	if err != nil || got.Top[0].Part == nil || got.Top[0].Part.Role != "dps" || got.Top[0].Part.Score.Cmp(big.NewRat(8, 1)) != 0 || got.Top[0].Part.Median.Cmp(big.NewRat(60, 1)) != 0 {
 		t.Fatalf("original wipe/kill weights did not reach night summary: %+v %v", got.Top[0].Part, err)
 	}
@@ -111,17 +111,17 @@ func TestComparePurityAndOrder(t *testing.T) {
 	c := config(t)
 	f := officer(roster[5].Name, roster[0].Name)
 	before, _ := json.Marshal([]any{ns, roster, c, f, fights})
-	first, err := Compare(ns, roster, c, f, fights)
+	first, err := Compare(ns, roster, c, f, model.RunRaid, fights)
 	if err != nil {
 		t.Fatal(err)
 	}
-	again, err := Compare(ns, roster, c, f, fights)
+	again, err := Compare(ns, roster, c, f, model.RunRaid, fights)
 	after, _ := json.Marshal([]any{ns, roster, c, f, fights})
 	if err != nil || !bytes.Equal(before, after) || !reflect.DeepEqual(first, again) {
 		t.Fatal("comparison mutated input or is nondeterministic")
 	}
 	first.Top[0].Part.Score.SetInt64(0)
-	again, err = Compare(ns, roster, c, f, fights)
+	again, err = Compare(ns, roster, c, f, model.RunRaid, fights)
 	if err != nil || again.Top[0].Part.Score.Sign() == 0 {
 		t.Fatal("returned rationals alias later results")
 	}
@@ -130,14 +130,14 @@ func TestComparePurityAndOrder(t *testing.T) {
 		ns[i].Rank = model.Some(1)
 	}
 	f = officer("Missing-PvP-EU", "Absent-PvP-EU")
-	a, err := Compare(ns, roster, c, f, fights)
+	a, err := Compare(ns, roster, c, f, model.RunRaid, fights)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for i, j := 0, len(ns)-1; i < j; i, j = i+1, j-1 {
 		ns[i], ns[j] = ns[j], ns[i]
 	}
-	b, err := Compare(ns, roster, c, f, fights)
+	b, err := Compare(ns, roster, c, f, model.RunRaid, fights)
 	if err != nil || !reflect.DeepEqual(a, b) {
 		t.Fatal("rank tie order depends on input order")
 	}

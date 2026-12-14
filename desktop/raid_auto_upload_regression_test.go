@@ -55,12 +55,12 @@ func TestRaidAutoUploadAdmissionSkipsWithoutRefusal(t *testing.T) {
 				input = nil
 			}
 			m, f, _ := raidAutoUploads(t, b, true, true)
-			notices, err := b.queueSavedRaidPages(input, source)
+			notices, err := b.queueSavedRaidPages(input, source, nil)
 			if err != nil || len(notices) != 0 || m.Status().Pending != 0 {
 				t.Fatalf("ineligible input must skip without a queue refusal: notices=%v err=%v pending=%d", notices, err, m.Status().Pending)
 			}
 			// The same real manager must accept the unmodified written control.
-			if notices, err = b.queueSavedRaidPages(pages, source); err != nil || len(notices) != 0 || m.Status().Pending != 1 {
+			if notices, err = b.queueSavedRaidPages(pages, source, nil); err != nil || len(notices) != 0 || m.Status().Pending != 1 {
 				t.Fatal("eligible control was not queued", notices, err)
 			}
 			f.mu.Lock()
