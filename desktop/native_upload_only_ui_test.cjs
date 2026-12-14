@@ -302,3 +302,44 @@ test('Retry, empty queue, site switch on: the officer line names Upload log',asy
  assert.equal(offered,true);
  assert.equal(line,'Nothing is queued to retry. A combat log is queued after it is scored on the Raids tab or sent with Upload log.');
 });
+
+// Upload log is every linked guild member's while the site scores uploaded
+// logs; while it does not (off, unknown, or the default build), a member keeps
+// today's default, as an officer does.
+const member=(live,extra)=>officer(live,{IsOfficer:false,Role:'member',...extra});
+
+test('server scoring live: a member gets Upload log, as an officer does',async t=>{
+ const {$}=await setup(t,{guildUploadStatus:()=>member(true),guildUploadNotice:()=>''});
+ assert.equal(shown($('raid-upload-log')),true,'Upload log is offered to a member');
+ assert.equal(shown($('raid-upload-log-note')),true);
+ assert.doesNotMatch($('raid-upload-log-note').textContent,/officer/i,'the note a member sees does not address officers');
+ assert.equal($('raid-upload-queue').textContent,'Process on this PC');
+ assert.equal(shown($('raid-upload-log-off')),false);
+});
+
+test('site switch off or unknown: a member sees the short reason and today\'s queue button',async t=>{
+ const off={...siteOffStatus(),IsOfficer:false,Role:'member',Seq:1};
+ const unknown={...off};delete unknown.ServerScoring;
+ for (const s of [off,unknown]) {
+  const {$}=await setup(t,{guildUploadStatus:()=>s,guildUploadNotice:()=>'',uploadRaidLog:()=>assert.fail('upload-only offered with the site off')});
+  assert.equal(shown($('raid-upload-log')),false,JSON.stringify(s));
+  assert.equal(shown($('raid-upload-log-off')),true,JSON.stringify(s));
+  assert.equal($('raid-upload-log-off').textContent,siteOffNote);
+  assert.equal($('raid-upload-queue').textContent,'Queue saved raid night and log');
+ }
+});
+
+test('Retry, empty queue, site switch on: the member line names Upload log',async t=>{
+ const {line,offered}=await siteRetryLine(t,{...siteOffStatus(),IsOfficer:false,Role:'member',ServerScoring:true,UploadOnlyNote:''});
+ assert.equal(offered,true);
+ assert.equal(line,'Nothing is queued to retry. A combat log is queued after it is scored on the Raids tab or sent with Upload log.');
+});
+
+test('a member without the site switch (default build) keeps today\'s default',async t=>{
+ for (const s of [member(false),member(false,{ServerScoring:undefined})]) {
+  const {$}=await setup(t,{guildUploadStatus:()=>s,guildUploadNotice:()=>''});
+  assert.equal(shown($('raid-upload-log')),false,JSON.stringify(s));
+  assert.equal(shown($('raid-upload-log-off')),false,JSON.stringify(s));
+  assert.equal($('raid-upload-queue').textContent,'Queue saved raid night and log');
+ }
+});
