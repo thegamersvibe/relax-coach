@@ -93,7 +93,7 @@
   {
     "file": "desktop/internal/raid/pipeline/explain.go",
     "old": "if pick == \"\" || d.Cmp(topD) > 0 {",
-    "new": "if pick == \"\" || w.Cmp(topW) > 0 {",
+    "new": "if pick == \"\" || w.Cmp(topW) > 0 && topD != nil {",
     "killed_by": "TestExplainAvoidableDamageFirstWithinALosingPull",
     "rule": "r4 B1: within the losing pulls the fix ranks the abilities by damage first, as the release base"
   },

@@ -64,6 +64,12 @@ func TestExplainAvoidableFixOnlyFromPullsThatLostPoints(t *testing.T) {
 			t.Errorf("built in, spit damage %d: why %q, want the factual tally %q", dmg, why, baseTwoPullMechanics)
 		}
 	}
+	// With the fix ranked by damage (review r4 blocker 1) only a lossless
+	// pull whose ability did more damage tells the rules apart: 6 Rotting
+	// Spit hits of 200000 in the pull that lost nothing still drive nothing.
+	if _, next := explainShown(twoPullGharalis(t, testConfig(t), 200000)); !slices.Equal(next, baseTwoPullNext) {
+		t.Errorf("built in, lossless spit damage 200000: next %q, want %q", next, baseTwoPullNext)
+	}
 }
 
 // The same probe under an officer policy (Rotting Spit at weight 0.5, so its
@@ -76,6 +82,12 @@ func TestExplainAvoidableOfficerFixOnlyFromPullsThatLostPoints(t *testing.T) {
 		if avoid := avoidableAdvice(next); len(avoid) != 1 || !strings.HasPrefix(avoid[0], "Move out of Boiling Water: 2 hits") {
 			t.Errorf("officer policy, spit damage %d: avoidable advice %q, want Move out of Boiling Water: 2 hits", dmg, avoid)
 		}
+	}
+	// Rotting Spit's 200000 at weight 0.5 (100000) outweighs Boiling Water's
+	// 60000, but it was taken in the pull that lost nothing.
+	_, next := explainShown(twoPullGharalis(t, c, 200000))
+	if avoid := avoidableAdvice(next); len(avoid) != 1 || !strings.HasPrefix(avoid[0], "Move out of Boiling Water: 2 hits") {
+		t.Errorf("officer policy, lossless spit damage 200000: avoidable advice %q, want Move out of Boiling Water: 2 hits", avoid)
 	}
 }
 
