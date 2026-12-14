@@ -158,6 +158,7 @@ func newManager(dir string, t Transport, serverScoring bool) (*Manager, error) {
 			return nil, err
 		}
 	}
+	m.cleanPrepLocked(prepStaleAge)
 	m.status.Message = "Link to relaxbro.app to upload finished raid combat logs."
 	return m, nil
 }
@@ -172,6 +173,7 @@ func (m *Manager) saveLocked(s uploadState) error {
 	}
 	m.state = s
 	m.status.Revision++
+	m.cleanPrepLocked(0)
 	return nil
 }
 func (m *Manager) Status() Status {
@@ -268,8 +270,13 @@ func (m *Manager) Enqueue(in RawInput) error {
 		return errors.New(UploadOnlyOff)
 	}
 	in.Nights = raidNightFiles(in.Nights)
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	// The excerpt is frozen before the job exists, so every retry, restart
-	// or relink sends these exact bytes; failure or oversize: no prep.
+	// or relink sends these exact bytes; failure or oversize: no prep. It is
+	// frozen under m.mu so cleanPrepLocked never sees it before its job; a
+	// copy this call does not keep goes at the next clean.
 	if in.Prep == nil && len(in.PrepExcerpt) > 0 {
 		if d, e := FreezePrep(m.dir, in.PrepExcerpt); e == nil {
 			in.Prep = d
@@ -282,9 +289,6 @@ func (m *Manager) Enqueue(in RawInput) error {
 	}
 	var copyInput RawInput
 	_ = json.Unmarshal(data, &copyInput)
-
-	m.mu.Lock()
-	defer m.mu.Unlock()
 	if m.closed {
 		return errors.New("Application is closing.")
 	}

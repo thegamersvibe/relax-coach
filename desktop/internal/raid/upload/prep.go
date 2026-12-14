@@ -5,10 +5,13 @@ import (
 	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
+	"time"
 )
 
 // PrepDescriptor is the raw manifest's optional prep object, byte for byte
@@ -72,6 +75,50 @@ func FreezePrep(dir string, raw []byte) (*PrepDescriptor, error) {
 		return nil, errors.New("Could not store the preparation excerpt.")
 	}
 	return d, nil
+}
+
+// rawComplete reports whether this app holds a complete receipt for the raw
+// (raw-<hash>.json written by record, by this build or an older one).
+func (c *Client) rawComplete(hash string) bool {
+	path := filepath.Join(c.dir, "raw-"+hash+".json")
+	st, err := os.Lstat(path)
+	if err != nil || !st.Mode().IsRegular() || st.Size() > int64(limits.Response) {
+		return false
+	}
+	data, err := os.ReadFile(path)
+	var s rawSummary
+	return err == nil && json.Unmarshal(data, &s) == nil && s.RawHash == hash && s.Status == "complete"
+}
+
+// prepStaleAge: at start, unreferenced frozen copies older than this go.
+const prepStaleAge = 7 * 24 * time.Hour
+
+// cleanPrepLocked deletes frozen prep copies no live (queued, not stopped)
+// job references. A job that succeeds, is refused or gives up leaves the
+// queue or stops, so its copy goes at the save that ends it. minAge > 0 (the
+// start sweep) only removes copies at least that old. Enqueue freezes under
+// m.mu, so a copy is never seen before its job.
+func (m *Manager) cleanPrepLocked(minAge time.Duration) {
+	live := map[string]bool{}
+	for _, j := range m.state.Jobs {
+		if !j.Stopped && j.Input.Prep != nil {
+			live[j.Input.Prep.SHA256+".gz"] = true
+		}
+	}
+	dir := filepath.Join(m.dir, prepDir)
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if live[e.Name()] || !e.Type().IsRegular() || !strings.HasSuffix(e.Name(), ".gz") {
+			continue
+		}
+		if minAge > 0 {
+			info, err := e.Info()
+			if err != nil || m.now().Sub(info.ModTime()) < minAge {
+				continue
+			}
+		}
+		_ = os.Remove(filepath.Join(dir, e.Name()))
+	}
 }
 
 // frozenPrep reads a frozen excerpt back and proves it is the one the

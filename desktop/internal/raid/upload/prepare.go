@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"log"
 	"math"
 	"os"
 	"path/filepath"
@@ -446,7 +447,9 @@ func Prepare(ctx context.Context, dir string, in RawInput, now time.Time) (p *Pr
 		// dir is <upload state>/staging; frozen excerpts live beside it.
 		gz, e := frozenPrep(filepath.Dir(dir), *in.Prep)
 		if e != nil {
-			return p, e
+			// Optional data: never fail or stall the raw upload over it.
+			log.Printf("raid upload: frozen prep excerpt missing or damaged; uploading without it")
+			return p, nil
 		}
 		p.prep = filepath.Join(p.dir, "prep.json.gz")
 		if e = os.WriteFile(p.prep, gz, 0600); e != nil {

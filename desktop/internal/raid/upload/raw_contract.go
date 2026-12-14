@@ -124,6 +124,14 @@ func (c *Client) UploadRaw(ctx context.Context, in RawInput) error {
 	if err = c.rawAllowed(source.SHA256); err != nil {
 		return err
 	}
+	// The excerpt goes only with a first upload. A raw this app already saw
+	// complete (by a build that sent no prep, or with another capture) gets
+	// its manifest built fresh without prep: the site refuses any start that
+	// differs from the stored row (upload_conflict), and fresh night ids let
+	// it see a re-split. A stored manifest is never replayed.
+	if in.Prep != nil && c.rawComplete(source.SHA256) {
+		in.Prep = nil
+	}
 	p, err := Prepare(ctx, filepath.Join(c.dir, "staging"), in, time.Now())
 	if err != nil {
 		return err
