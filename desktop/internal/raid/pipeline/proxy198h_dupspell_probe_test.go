@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"reflect"
+	"sort"
 	"testing"
 	"testing/fstest"
 
@@ -101,6 +102,10 @@ func dupSpellFight() model.Fight {
 	for _, ms := range []int64{105000, 106000, 125000} {
 		f.Events = append(f.Events, mt.At(ms).Src(boss).Dst(tk).Spell(1263738, "Rotting Spit").Damage(5000, 0).Build())
 	}
+	// Lines in log (time) order, as a real log writes them: an earlier stamp
+	// after a later one is a backward clock step (cfg.Monotonic), which leaves
+	// the fight unmeasured (#197).
+	sort.SliceStable(f.Events, func(i, j int) bool { return f.Events[i].TimeMs < f.Events[j].TimeMs })
 	return f
 }
 

@@ -11,6 +11,7 @@ package pipeline
 import (
 	"encoding/json"
 	"os"
+	"sort"
 	"strings"
 	"testing"
 
@@ -58,6 +59,10 @@ func proxy198WaterFight() model.Fight {
 	hp := mt.At(101000).Src(a).Dst(a).Heal(1, 0).Build()
 	hp.InfoUnit, hp.HPMax = a.ID, model.Some(100000)
 	f.Events = append(f.Events, hp, mt.At(103000).Src(boss).Dst(a).Spell(1328846, "Boiling Water").Damage(30000, 0).Build())
+	// Lines in log (time) order, as a real log writes them: an earlier stamp
+	// after a later one is a backward clock step (cfg.Monotonic), which leaves
+	// the fight unmeasured (#197).
+	sort.SliceStable(f.Events, func(i, j int) bool { return f.Events[i].TimeMs < f.Events[j].TimeMs })
 	return f
 }
 
