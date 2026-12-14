@@ -113,3 +113,19 @@ func avoidableAdvice(next []string) []string {
 	}
 	return out
 }
+
+// The carrier splash obeys the same rule: 3 charged splashes on the pull that
+// lost nothing never outweigh the 2 Boiling Water hits of the pull that lost
+// points, built in or under an officer policy.
+func TestExplainAvoidableLosslessSplashNeverDrives(t *testing.T) {
+	section := `{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1263738,"enabled":true,"weight":0.5}],"progressBosses":[]}`
+	for name, c := range map[string]cfg.Config{"built in": testConfig(t), "officer": proxy198Config(t, section)} {
+		in := twoPullGharalis(t, c, 60)
+		in.Night.Fights[0].Parts[2].Evidence.Counts["carrier_splash_hits"] = 3
+		in.Night.Fights[0].Parts[2].Evidence.Counts["carrier_aura_1298627_hits"] = 3
+		_, next := explainShown(in)
+		if avoid := avoidableAdvice(next); len(avoid) != 1 || !strings.HasPrefix(avoid[0], "Move out of Boiling Water: 2 hits") {
+			t.Errorf("%s: avoidable advice %q, want Move out of Boiling Water: 2 hits", name, avoid)
+		}
+	}
+}
