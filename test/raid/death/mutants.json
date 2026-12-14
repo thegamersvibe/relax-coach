@@ -926,5 +926,12 @@
     "new": "e.Dst.ID == c.victim.ID {\n\t\t\tevidence = append",
     "killed_by": "TestLostBossEvidenceIgnoresCorpseSwings",
     "rule": "LOSTBOSS a boss swing on the corpse (cfg.CorpseHits) is no aggro evidence, corpse audit"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_unhealed.go",
+    "old": "\tif rez {\n\t\treturn c.end + 1\n\t}",
+    "new": "\tif rez {\n\t\treturn c.end\n\t}",
+    "killed_by": "TestCorpseUntilMatchesCfgCorpseHits",
+    "rule": "UNHEALED a never-accepted rez leaves him a corpse through his death line (cfg.Corpses), #197 r4 follow-up"
   }
 ]

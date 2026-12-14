@@ -14,9 +14,10 @@ func healthSample(e model.Event, id string) bool {
 
 // corpseUntil is the first line at which the victim is no longer a corpse of
 // his previous death: his revival there (c.view.revive, cfg.Revivals), else
-// his death on this line (a resurrection the log contradicts and never
-// accepts). As cfg.CorpseHits, nothing is a corpse line without a previous
-// death or with no RESURRECT line naming him before the corpse ends.
+// the line after his death (a resurrection the log contradicts and never
+// accepts: as cfg.Corpses he is a corpse through his death line). As
+// cfg.CorpseHits, nothing is a corpse line without a previous death or with
+// no RESURRECT line naming him before the corpse ends.
 func corpseUntil(c *context) int {
 	id, prev := c.victim.ID, -1
 	for i := c.end - 1; i >= 0; i-- {
@@ -37,7 +38,7 @@ func corpseUntil(c *context) int {
 		rez = rez || e.Dst.ID == id && e.Kind == model.Resurrect
 	}
 	if rez {
-		return c.end
+		return c.end + 1
 	}
 	return c.start
 }
