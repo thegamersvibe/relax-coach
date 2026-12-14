@@ -296,8 +296,8 @@
   },
   {
     "file": "desktop/internal/raid/death/rule_unhealed.go",
-    "old": "c.at-c.window[start].TimeMs < c.params.UnhealedMinMs",
-    "new": "c.at-c.window[start].TimeMs <= c.params.UnhealedMinMs",
+    "old": "c.at-c.view.events[start].TimeMs < c.params.UnhealedMinMs",
+    "new": "c.at-c.view.events[start].TimeMs <= c.params.UnhealedMinMs",
     "killed_by": "TestUnhealedThresholds"
   },
   {
@@ -869,5 +869,19 @@
     "new": "\t\tif !damage(e) || e.Dst.ID != c.victim.ID || i < 0 || e.SpellID == killing.SpellID {\n",
     "killed_by": "TestCorpseMaskRepresentativeCreatesNoCharge",
     "rule": "AVOID-g'' corpse hits never become the majority representative (مانع r3)"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_unhealed.go",
+    "old": "&& e.Dst.ID == c.victim.ID && !c.view.corpse[i] {",
+    "new": "&& e.Dst.ID == c.victim.ID {",
+    "killed_by": "TestUnhealedCorpseHitStartsNoRun",
+    "rule": "UNHEALED corpse damage starts no unhealed run (cfg.CorpseHits), buiden r2"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_unhealed.go",
+    "old": "if !healthSample(e, c.victim.ID) || i < alive {",
+    "new": "if !healthSample(e, c.victim.ID) {",
+    "killed_by": "TestUnhealedCorpseSampleIsNoEvidence",
+    "rule": "UNHEALED a corpse-time health sample is no full-health reading nor a sample (cfg.Revivals), buiden r2"
   }
 ]
