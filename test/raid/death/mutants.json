@@ -883,5 +883,40 @@
     "new": "if !healthSample(e, c.victim.ID) || alive < 0 {",
     "killed_by": "TestUnhealedCorpseSampleIsNoEvidence",
     "rule": "UNHEALED a corpse-time health sample is no full-health reading nor a sample (cfg.Revivals), buiden r2"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_pulled_aggro.go",
+    "old": "e.Dst.ID == c.victim.ID && !c.view.corpse[i] {",
+    "new": "e.Dst.ID == c.victim.ID {",
+    "killed_by": "TestPulledAggroCorpseSwingStartsNoRun",
+    "rule": "PULLED a boss swing on the corpse (cfg.CorpseHits) starts no killing run, #203"
+  },
+  {
+    "file": "desktop/internal/raid/death/view.go",
+    "old": "\t\t\tcontinue\n\t\t}\n\t\tif e.Dst.ID == id && e.IsDeath() {\n\t\t\talive = false\n\t\t}\n\t\tif slices.Contains(v.revive[i], id) {",
+    "new": "\t\t\tcontinue\n\t\t}\n\t\tif e.Dst.ID == id && e.IsDeath() {\n\t\t\talive = false\n\t\t}\n\t\tif e.Dst.ID == id && e.Kind == model.Resurrect {",
+    "killed_by": "TestRaidwideAliveReadsTheEffectiveRevival",
+    "rule": "RAIDWIDE the living are counted at the effective revival (cfg.Revivals), corpse audit"
+  },
+  {
+    "file": "desktop/internal/raid/death/view.go",
+    "old": "\t\tif slices.Contains(c.view.revive[i], id) {",
+    "new": "\t\tif e.Dst.ID == id && e.Kind == model.Resurrect {",
+    "killed_by": "TestUnhealedOwnersReadTheEffectiveRevival",
+    "rule": "UNHEALED owners are the healers alive at the effective revival (cfg.Revivals), corpse audit"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_unavoidable.go",
+    "old": "\t\tif c.view.corpse[i] {\n\t\t\tcontinue // a hit on a corpse",
+    "new": "\t\tif false {\n\t\t\tcontinue // a hit on a corpse",
+    "killed_by": "TestRaidwideIgnoresCorpseHits",
+    "rule": "RAIDWIDE a hit on a corpse (cfg.CorpseHits) is no raid-wide evidence, corpse audit"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_unavoidable.go",
+    "old": "e.Dst.ID == c.victim.ID && !c.view.corpse[i] && e.TimeMs >= c.at-c.params.OneShotWindowMs",
+    "new": "e.Dst.ID == c.victim.ID && e.TimeMs >= c.at-c.params.OneShotWindowMs",
+    "killed_by": "TestOneShotIgnoresCorpseDamage",
+    "rule": "ONESHOT damage on the corpse (cfg.CorpseHits) is left out of the window, corpse audit"
   }
 ]

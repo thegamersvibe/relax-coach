@@ -2588,5 +2588,19 @@
     "new": "\trevive := cfg.Revivals(nil)",
     "killed_by": "TestFalseBlameContradictedResurrectionKeepsTankDead",
     "rule": "AVOID-d a confirmed resurrection revives the tank"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "!slices.Contains(f.BossUnits, e.Src.ID) || corpse[i] {",
+    "new": "!slices.Contains(f.BossUnits, e.Src.ID) || (false && corpse[i]) {",
+    "killed_by": "TestCorpseStateAggroEpisodeIgnoresCorpseSwing",
+    "rule": "AGGRO a boss swing on the corpse (cfg.CorpseHits) is no aggro episode, corpse audit"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": "if !live && slices.Contains(revive[i], id) {",
+    "new": "if !live && e.Dst.ID == id && e.Kind == model.Resurrect {",
+    "killed_by": "TestCorpseStateTimeAliveEndsAtTheEffectiveRevival",
+    "rule": "ALIVE time alive restarts at the effective revival (cfg.Revivals), corpse audit"
   }
 ]

@@ -2303,5 +2303,19 @@
     "new": "\t\tcase true || !zero:\n\t\t\tout[i] = append(out[i], id)\n",
     "killed_by": "TestCorpseEndsAtTheRevivalNotTheResurrectLine",
     "rule": "AVOID-g'' the corpse ends at the effective revival, not the raw RESURRECT line, buiden 3"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/wipe_call.go",
+    "old": "\t\tfor _, id := range revive[i] {\n\t\t\tdelete(dead, id)\n\t\t}",
+    "new": "\t\tif e.Kind == model.Resurrect {\n\t\t\tdelete(dead, e.Dst.ID)\n\t\t}",
+    "killed_by": "TestWipeCallReadsTheEffectiveRevival",
+    "rule": "WIPE a dead player is alive again at the effective revival (cfg.Revivals), not the raw RESURRECT line, #202"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/carrier.go",
+    "old": "case e.Kind == model.AuraApplied && !dead:",
+    "new": "case e.Kind == model.AuraApplied && (true || !dead):",
+    "killed_by": "TestCarrierAuraOnACorpseMakesNoCarrier",
+    "rule": "CARRIER an aura applied to a corpse (cfg.Corpses) makes no carrier, #204"
   }
 ]
