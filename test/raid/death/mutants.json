@@ -880,7 +880,7 @@
   {
     "file": "desktop/internal/raid/death/rule_unhealed.go",
     "old": "if !healthSample(e, c.victim.ID) || i < alive {",
-    "new": "if !healthSample(e, c.victim.ID) {",
+    "new": "if !healthSample(e, c.victim.ID) || alive < 0 {",
     "killed_by": "TestUnhealedCorpseSampleIsNoEvidence",
     "rule": "UNHEALED a corpse-time health sample is no full-health reading nor a sample (cfg.Revivals), buiden r2"
   }
