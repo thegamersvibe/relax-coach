@@ -1,16 +1,57 @@
 package death
 
-import "github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+import (
+	"slices"
+
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+)
 
 func init() { Register(6, unhealed) }
 
 func healthSample(e model.Event, id string) bool {
 	return e.InfoUnit == id && e.HPMax.Present && e.HPMax.V > 0
 }
+
+// corpseUntil is the first line at which the victim is no longer a corpse of
+// his previous death: his revival there (c.view.revive, cfg.Revivals), else
+// his death on this line (a resurrection the log contradicts and never
+// accepts). As cfg.CorpseHits, nothing is a corpse line without a previous
+// death or with no RESURRECT line naming him before the corpse ends.
+func corpseUntil(c *context) int {
+	id, prev := c.victim.ID, -1
+	for i := c.end - 1; i >= 0; i-- {
+		if c.view.events[i].Dst.ID == id && c.view.events[i].IsDeath() {
+			prev = i
+			break
+		}
+	}
+	if prev < 0 {
+		return c.start
+	}
+	rez := false
+	for i := prev + 1; i < c.end; i++ {
+		if slices.Contains(c.view.revive[i], id) {
+			return i
+		}
+		e := c.view.events[i]
+		rez = rez || e.Dst.ID == id && e.Kind == model.Resurrect
+	}
+	if rez {
+		return c.end
+	}
+	return c.start
+}
+
+// unhealed reads the victim's lines of the window (absolute positions) but
+// never his corpse: damage on it (c.view.corpse, cfg.CorpseHits, as the
+// avoidable rule) starts no run, and a health sample before his revival is
+// neither a full-health reading nor a sample.
 func unhealed(c *context) verdict {
 	latestFull, samples := -1, 0
-	for i, e := range c.window {
-		if !healthSample(e, c.victim.ID) {
+	alive := corpseUntil(c)
+	for i := c.start; i <= c.end; i++ {
+		e := c.view.events[i]
+		if !healthSample(e, c.victim.ID) || i < alive {
 			continue
 		}
 		samples++
@@ -19,16 +60,17 @@ func unhealed(c *context) verdict {
 		}
 	}
 	start := -1
-	for i, e := range c.window {
-		if i > latestFull && damage(e) && e.Dst.ID == c.victim.ID {
+	for i := c.start; i <= c.end; i++ {
+		e := c.view.events[i]
+		if i > latestFull && damage(e) && e.Dst.ID == c.victim.ID && !c.view.corpse[i] {
 			start = i
 			break
 		}
 	}
-	if start < 0 || c.at-c.window[start].TimeMs < c.params.UnhealedMinMs {
+	if start < 0 || c.at-c.view.events[start].TimeMs < c.params.UnhealedMinMs {
 		return verdict{}
 	}
-	from := c.window[start].TimeMs
+	from := c.view.events[start].TimeMs
 	for _, e := range c.window {
 		if e.TimeMs < from || e.Dst.ID != c.victim.ID {
 			continue

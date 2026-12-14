@@ -13,14 +13,15 @@ func TestNormalizedDuplicates(t *testing.T) {
 	t.Parallel()
 	// json.Marshal sorts uppercase keys first; exercise authored reverse order too.
 	dir := copyValidationData(t)
-	// Construct the empty map explicitly: the shipped seed now has penalties.
-	change(t, dir, "scoring.json", func(d map[string]any) { d["count_penalties"] = map[string]any{} })
+	// A free-form map (count_penalties keys are an allowlist, so a case
+	// variant there is refused as unknown before it is a duplicate).
+	change(t, dir, "scoring.json", func(d map[string]any) { d["measure_weights"].(map[string]any)["utility"] = map[string]any{} })
 	path := filepath.Join(dir, "scoring.json")
 	b, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	bad := bytes.Replace(b, []byte(`"count_penalties":{}`), []byte(`"count_penalties":{"owned_death": 1, "OWNED_DEATH": 2}`), 1)
+	bad := bytes.Replace(b, []byte(`"utility":{}`), []byte(`"utility":{"marker": 50, "MARKER": 50}`), 1)
 	if bytes.Equal(b, bad) {
 		t.Fatal("missing duplicate-key fixture anchor")
 	}
@@ -102,7 +103,7 @@ func TestNormalizedDuplicates(t *testing.T) {
 				d["encounters"] = []any{r}
 			}},
 			{"map_keys", "scoring.json", func(d map[string]any, f func(string) string) {
-				d["count_penalties"] = map[string]any{"owned_death": 1, f("owned_death"): 2}
+				d["measure_weights"].(map[string]any)["utility"] = map[string]any{"marker": 50, f("marker"): 50}
 			}},
 			{"nested_map_keys", "scoring.json", func(d map[string]any, f func(string) string) {
 				d["measure_weights"] = map[string]any{"output": map[string]any{"damage": 50, f("damage"): 50}}
