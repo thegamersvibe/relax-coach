@@ -22,6 +22,9 @@ func TestHostedAvoidableDroppedEntryCount(t *testing.T) {
 		{"entry and boss", `{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1}],"progressBosses":[1,3345]}`, 2, 2},
 		{"section shape", `{"enabled":"yes","abilities":[{"encounterId":3345,"spellId":1328846,"enabled":false},{"encounterId":3345,"spellId":1263738,"enabled":false}],"progressBosses":[3338]}`, 3, 1},
 		{"empty section shape", `{"enabled":"yes","abilities":[],"progressBosses":[]}`, 1, 1},
+		// buiden review (non-blocking): a repeated array's entries count too.
+		{"duplicate abilities", `{"enabled":true,"abilities":[],"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":false},{"encounterId":3345,"spellId":1263738,"enabled":false}],"progressBosses":[]}`, 2, 1},
+		{"duplicate progress bosses", `{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":false}],"progressBosses":[3338],"progressBosses":[3345,3338]}`, 4, 1},
 		{"over the record cap", `{"enabled":true,"abilities":[` + many + `],"progressBosses":[]}`, cfg.HostedRulesMaxRefusals + 5, cfg.HostedRulesMaxRefusals + 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
