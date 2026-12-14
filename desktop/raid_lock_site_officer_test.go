@@ -300,6 +300,9 @@ func TestRaidSiteActionStaleAfterRelock(t *testing.T) {
 				if !changed {
 					changed = true
 					tc.change(t, a, b)
+					a.mu.Lock()
+					sel = a.raidSelection // as the change left it
+					a.mu.Unlock()
 				}
 			}
 			t.Cleanup(func() { raidSiteAsked = func() {} })
@@ -313,7 +316,7 @@ func TestRaidSiteActionStaleAfterRelock(t *testing.T) {
 			a.mu.Lock()
 			defer a.mu.Unlock()
 			if a.raidSelection != sel {
-				t.Fatal("a stale action replaced or cleared the selection")
+				t.Fatal("a stale action changed the selection after the change")
 			}
 		})
 	}

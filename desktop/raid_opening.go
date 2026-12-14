@@ -54,7 +54,14 @@ func (b *nativeBridge) raidActionFrom(method, arg string, src *upload.RemovedLog
 	b.app.mu.Lock()
 	defer b.app.mu.Unlock()
 	b.app.rescanAccountsLocked()
-	save, _, err := b.raidAdmitLocked()
+	// App.mu may be released while the site is asked: an account or
+	// selection change in that gap makes this request stale, refused before
+	// anything is cleared or scored.
+	revision, game, account, selection := b.app.raidRevision, b.app.game, b.app.account, b.app.raidSelection
+	save, relocked, err := b.raidAdmitLocked()
+	if relocked && (revision != b.app.raidRevision || game != b.app.game || account != b.app.account || selection != b.app.raidSelection) {
+		return nil, errRaidPickerStale
+	}
 	if err != nil {
 		b.app.raidSelection = nil
 		b.app.raidRevision++
