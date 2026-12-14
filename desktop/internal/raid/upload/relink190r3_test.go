@@ -42,7 +42,7 @@ func TestUploadOnlyRelinkNoPutAfterUnknown(t *testing.T) {
 	}
 }
 
-// The same with no Officer call: B's own /me (member, officer/off,
+// The same with no Officer call: B's own /me (a non-member role, officer/off,
 // officer/unknown) decides, and A's started transfer sends no PUT.
 func TestUploadOnlyRelinkNoPutWithoutOfficer(t *testing.T) {
 	for _, tc := range relinkCases {
@@ -83,7 +83,7 @@ func TestUploadOnlyRawNoPutAfterRelink(t *testing.T) {
 	s.mu.Lock()
 	s.holdPath = "/api/raid-logs/upload/start"
 	s.mu.Unlock()
-	ctx := context.WithValue(context.WithValue(context.Background(), serverScoringKey{}, true), uploadOnlyOfficerKey{}, true)
+	ctx := context.WithValue(context.WithValue(context.Background(), serverScoringKey{}, true), uploadOnlyMemberKey{}, true)
 	done := make(chan error, 1)
 	go func() { done <- c.UploadRaw(ctx, found) }()
 	relinkWaitEntered(t, s)

@@ -126,17 +126,18 @@ func TestUploadOnlyOfficerSendsRawWithNightIDs(t *testing.T) {
 	}
 }
 
-// Members are refused before anything starts: no find pass (a missing file is
-// not even opened), no queue.
+// Roles outside the member set (member, officer, admin), or none, are refused
+// before anything starts: no find pass (a missing file is not even opened), no
+// queue.
 func TestUploadOnlyMembersRefused(t *testing.T) {
 	game, _, b := raidOpeningFixture(t)
 	path, _ := raidAutoLog(t, game)
-	for _, role := range []string{"member", "raider"} {
+	for _, role := range []string{"raider", ""} {
 		m, f, dir := raidAutoUploads(t, b, true, true)
 		m.SetServerScoring(true)
 		raidUploadOnlyRole(f, role)
 		for _, p := range []string{path, filepath.Join(game, "missing.txt")} {
-			if _, err := raidUploadOnlyCall(b, p); err == nil || err.Error() != raidUploadOnlyOfficersOnly {
+			if _, err := raidUploadOnlyCall(b, p); err == nil || err.Error() != raidUploadOnlyMembersOnly {
 				t.Fatalf("%s: %v", role, err)
 			}
 		}

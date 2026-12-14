@@ -310,7 +310,7 @@ func TestStatusR5ExitWalk(t *testing.T) {
 			t.Cleanup(restore)
 			restores[m] = restore
 		}
-		x.answer(Identity{Role: "member", ServerScoring: true})
+		x.answer(Identity{Role: "raider", ServerScoring: true})
 		m.Start()
 		waitStatus(t, m, func(s Status) bool { return !s.Busy && strings.Contains(x.seen(), "me") })
 		workerDrained(t, m)
@@ -326,10 +326,10 @@ func TestStatusR5ExitWalk(t *testing.T) {
 	t.Run("E10-demotion", func(t *testing.T) {
 		m, x := demoted(t, false)
 		s := m.Status()
-		if s.Message != UploadOnlyOfficersOnly || s.Pending != 0 || strings.Contains(x.seen(), "raw") {
+		if s.Message != UploadOnlyMembersOnly || s.Pending != 0 || strings.Contains(x.seen(), "raw") {
 			t.Fatalf("demotion: %+v calls=%s", s, x.seen())
 		}
-		if s = recoveryRefresh(t, m, x.siteTransport, later(1)); s.Message != UploadOnlyOfficersOnly {
+		if s = recoveryRefresh(t, m, x.siteTransport, later(1)); s.Message != UploadOnlyMembersOnly {
 			t.Fatalf("demotion line after refresh: %+v", s)
 		}
 	})

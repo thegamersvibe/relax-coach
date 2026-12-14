@@ -38,9 +38,10 @@ const (
 	// UploadOnlyRemoved is the notice when a build with server scoring off
 	// loads an upload-only job a build with it on queued.
 	UploadOnlyRemoved = "An upload-only job from a newer version was removed; process the log on this PC. The local combat log is kept."
-	// UploadOnlyOfficersOnly refuses an upload-only job the site no longer
-	// lets this device send: only officers upload a log for the server to score.
-	UploadOnlyOfficersOnly = "Only officers can upload raid logs for the server to process. The upload-only job was removed; process the log on this PC. The local combat log is kept."
+	// UploadOnlyMembersOnly refuses an upload-only job the site no longer
+	// lets this device send: only a guild member (member, officer or admin)
+	// uploads a log for the server to score.
+	UploadOnlyMembersOnly = "Only guild members can upload raid logs for the server to process. The upload-only job was removed; process the log on this PC. The local combat log is kept."
 	// UploadOnlyScoredQueued refuses an upload-only request for a log whose
 	// scored upload (night files and the same raw log) is already queued.
 	UploadOnlyScoredQueued = "This combat log is already queued with the night files scored on this PC; it uploads with them. Nothing was changed."
@@ -156,10 +157,10 @@ const (
 // input is sent only when it says server scoring is on.
 type serverScoringKey struct{}
 
-// uploadOnlyOfficerKey carries the manager's send-time officer check to the
+// uploadOnlyMemberKey carries the manager's send-time member check to the
 // client: an upload-only input is sent only when it says the fresh /me answer
-// was an officer's or an admin's.
-type uploadOnlyOfficerKey struct{}
+// was a guild member's (member, officer or admin).
+type uploadOnlyMemberKey struct{}
 
 // linkGenKey carries the device link whose /me allowed an upload-only send:
 // the client refuses it after a relink.
@@ -193,15 +194,21 @@ func (m *Manager) UploadOnlyBuild() bool {
 
 func (m *Manager) offerLocked() bool { return m.serverScoring && m.site == siteOn }
 
-// officerLocked is the newest applied /me's role (worker or Officer): an
-// officer or an admin. It decides an upload-only send, not the worker's own
-// answer, which a newer one may have superseded.
-func (m *Manager) officerLocked() bool {
-	return m.status.IsOfficer && (m.status.Role == "officer" || m.status.Role == "admin")
+// MemberRole reports whether a /me role is a guild member's: member, officer
+// or admin (the site's profiles.role values). Upload-only is every member's
+// while the site's switch is on; any other or missing role is refused (fail
+// closed).
+func MemberRole(role string) bool {
+	return role == "member" || role == "officer" || role == "admin"
 }
 
+// memberLocked is the newest applied /me's role (worker or Officer): a guild
+// member's. It decides an upload-only send, not the worker's own answer,
+// which a newer one may have superseded.
+func (m *Manager) memberLocked() bool { return MemberRole(m.status.Role) }
+
 // stopUploadOnlyLocked cancels a running upload-only pass after a newer /me
-// no longer allows it (the switch is not on, or the role is not an officer's):
+// no longer allows it (the switch is not on, or the role is not a member's):
 // the worker then holds the job (unknown), removes it (off) or refuses it
 // (demotion), and no further raw bytes go out.
 func (m *Manager) stopUploadOnlyLocked() {
@@ -495,15 +502,15 @@ func (m *Manager) Officer(ctx context.Context) (bool, error) {
 	if m.notice.meFailed {
 		m.notice = statusNotice{} // a /me answered: a failed /me's notice ends
 	}
-	officer := m.officerLocked()
-	if !officer {
-		// A demotion stops a running upload-only send; the worker refuses it.
+	if !m.memberLocked() {
+		// A role outside the member set stops a running upload-only send; the
+		// worker refuses it.
 		m.stopUploadOnlyLocked()
 	}
-	return officer, nil
+	return m.status.IsOfficer && (m.status.Role == "officer" || m.status.Role == "admin"), nil
 }
 
-// refuseUploadOnlyLocked handles an upload-only job the send-time officer
+// refuseUploadOnlyLocked handles an upload-only job the send-time member
 // check refused: it leaves the queue (a started transfer is retired, so its
 // site copy is abandoned once), and the refusal stays as the queue notice,
 // which Settings shows with or without a Raids view. The local log is kept.
@@ -519,7 +526,7 @@ func (m *Manager) refuseUploadOnlyLocked(job queued) error {
 		}
 	}
 	s.Jobs = jobs
-	s.PackNotice = UploadOnlyOfficersOnly
+	s.PackNotice = UploadOnlyMembersOnly
 	return m.saveLocked(s)
 }
 

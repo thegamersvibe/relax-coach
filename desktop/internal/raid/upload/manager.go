@@ -700,7 +700,7 @@ func (m *Manager) loop() {
 			identity, meErr = m.meIdentity, m.meErr
 		}
 		siteOn := m.offerLocked()
-		officer := m.officerLocked()
+		member := m.memberLocked()
 		m.mu.Unlock()
 		ctx = context.WithValue(ctx, serverScoringKey{}, siteOn)
 		err := meErr
@@ -715,12 +715,13 @@ func (m *Manager) loop() {
 		if heldUploadOnly {
 			err = errors.New(UploadOnlySiteHeld)
 		}
-		// Upload-only is an officer action: the newest /me's role, not the one
-		// at enqueue, decides whether the raw log goes out (#163 a). A scored
-		// job's raw upload is every member's and is not gated here.
-		refusedUploadOnly := err == nil && job != nil && uploadOnly(*job) && !officer
+		// Upload-only is every guild member's while the site's switch is on:
+		// the newest /me's role, not the one at enqueue, decides whether the
+		// raw log goes out (#163 a); a role outside the member set is refused.
+		// A scored job's raw upload is not gated here.
+		refusedUploadOnly := err == nil && job != nil && uploadOnly(*job) && !member
 		if refusedUploadOnly {
-			err = errors.New(UploadOnlyOfficersOnly)
+			err = errors.New(UploadOnlyMembersOnly)
 		}
 		// packErrNight is the first refusal of a night with a browse pack (refs
 		// or a deferred build) that is not server_scored: decided per night, so a
@@ -760,21 +761,21 @@ func (m *Manager) loop() {
 			// discard a permitted raw upload or turn the local log into a cleanup target.
 			// Checked again just before the raw send: a newer /me (Officer's)
 			// may have answered since this pass's. Not on holds the job (off
-			// removes it below); a demotion refuses it. A /me that changes
-			// either during the send stops it (stopUploadOnlyLocked).
+			// removes it below); a non-member role refuses it. A /me that
+			// changes either during the send stops it (stopUploadOnlyLocked).
 			if err == nil && !job.RawDone && uploadOnly(*job) {
 				m.mu.Lock()
 				relinked := m.linkLocked() != meGen
-				siteOn, officer = m.offerLocked(), m.officerLocked()
+				siteOn, member = m.offerLocked(), m.memberLocked()
 				m.mu.Unlock()
 				if relinked {
 					err = errLinkChanged
 				} else if !siteOn {
 					heldUploadOnly = true
 					err = errors.New(UploadOnlySiteHeld)
-				} else if !officer {
+				} else if !member {
 					refusedUploadOnly = true
-					err = errors.New(UploadOnlyOfficersOnly)
+					err = errors.New(UploadOnlyMembersOnly)
 				}
 			}
 			if err == nil && !job.RawDone {
@@ -783,7 +784,7 @@ func (m *Manager) loop() {
 					sendCtx := context.WithValue(context.WithValue(ctx, ownerRestartKey{}, true), serverScoringKey{}, siteOn)
 					sendCtx = context.WithValue(sendCtx, linkGenKey{}, meGen)
 					errGen = m.transportGen()
-					err = m.transport.UploadRaw(context.WithValue(sendCtx, uploadOnlyOfficerKey{}, officer), *job.RawInput)
+					err = m.transport.UploadRaw(context.WithValue(sendCtx, uploadOnlyMemberKey{}, member), *job.RawInput)
 					rawErr = err
 					if err == nil {
 						err = m.updateJob(job, func(j *queued) { j.RawDone = true })
@@ -871,9 +872,9 @@ func (m *Manager) loop() {
 			if !m.offerLocked() {
 				heldUploadOnly, rawErr = true, nil
 				err = errors.New(UploadOnlySiteHeld)
-			} else if !m.officerLocked() {
+			} else if !m.memberLocked() {
 				refusedUploadOnly, rawErr = true, nil
-				err = errors.New(UploadOnlyOfficersOnly)
+				err = errors.New(UploadOnlyMembersOnly)
 			}
 		}
 		// The site's newest answer is off (this pass's /me or a newer one
@@ -908,7 +909,7 @@ func (m *Manager) loop() {
 				m.mu.Unlock()
 				continue
 			}
-			m.recordLocked(UploadOnlyOfficersOnly, false)
+			m.recordLocked(UploadOnlyMembersOnly, false)
 			if m.nextJobLocked() != nil || len(m.state.Abandon) > 0 {
 				m.wakeLocked()
 			}
