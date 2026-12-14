@@ -167,8 +167,15 @@ func writeCache(dir, name, pattern string, raw []byte) error {
 	if err != nil {
 		return err
 	}
-	return os.Rename(f.Name(), target)
+	return renameFile(f.Name(), target)
 }
+
+// renameFile and removeFile are the cache's only renames and removes (test
+// seams for a file another process holds open).
+var (
+	renameFile = os.Rename
+	removeFile = os.Remove
+)
 
 // snapshotDate is the snapshot date of a file the loader accepts.
 func snapshotDate(path string, regularOnly bool) (string, bool) {

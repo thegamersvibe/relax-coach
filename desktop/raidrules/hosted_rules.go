@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 )
@@ -155,6 +156,13 @@ func StoreHostedRules(dir string, raw []byte) (int64, error) {
 	return c.RulesSource().Revision, nil
 }
 
+// ErrHostedRulesNotKept: a store failed after it had replaced part of the
+// cache, so the cached copy is not used until the next download.
+var ErrHostedRulesNotKept = errors.New("hosted raid rules: the download could not be saved and the cached copy is not kept")
+
+// renameRetryDelay is the wait between tries of a cache rename.
+var renameRetryDelay = 100 * time.Millisecond
+
 // ErrWithdrawalNotLifted: a new document was stored, but the site's earlier
 // withdrawal could not be lifted, so the cache stays withdrawn.
 var ErrWithdrawalNotLifted = errors.New("hosted raid rules: the withdrawal could not be lifted")
@@ -283,7 +291,7 @@ func removeRegular(dir, name string) error {
 	if err := plainFolder(dir); err != nil {
 		return err
 	}
-	return os.Remove(path)
+	return removeFile(path)
 }
 
 // hostedRulesPath is the cache file the config load lays over the built-in files.
