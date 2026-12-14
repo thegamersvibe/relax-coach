@@ -252,6 +252,8 @@ func TestRaidRulesRequestDeclaresAvoidableReader(t *testing.T) {
 
 // The header and token are the ones the site's reader floor checks: the shared
 // fixture raid-rules-reader/reader.json (a byte-identical copy of the site's).
+// The floor is 1.9.10: 1.9.9 refuses $.avoidable (unknown_key), and 1.9.10 is
+// the first release that keeps the extended rules in their own cache file.
 func TestRaidRulesReaderMatchesSiteFixture(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join("..", "cfg", "testdata", "hosted-rules", "raid-rules-reader", "reader.json"))
 	if err != nil {
@@ -265,7 +267,7 @@ func TestRaidRulesReaderMatchesSiteFixture(t *testing.T) {
 	if err := json.Unmarshal(b, &r); err != nil {
 		t.Fatal(err)
 	}
-	if r.Header != RaidRulesReaderHeader || r.AvoidableReader != RaidRulesReader || r.Floor != "1.9.8.1" {
+	if r.Header != RaidRulesReaderHeader || r.AvoidableReader != RaidRulesReader || r.Floor != "1.9.10" {
 		t.Fatalf("fixture %+v; app %q %q", r, RaidRulesReaderHeader, RaidRulesReader)
 	}
 }
