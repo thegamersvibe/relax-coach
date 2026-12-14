@@ -20,6 +20,14 @@ type fightView struct {
 	clock  bool
 	revive map[int][]string // cfg.Revivals: who comes alive at each log line
 	corpse map[int]bool     // cfg.CorpseHits: lines on a corpse, left out of avoidable attribution
+	life   map[string][]lifeTurn
+}
+
+// lifeTurn is one of a player's transitions in log order: his death line
+// (dead) or his revival (v.revive, cfg.Revivals), at that line's timestamp.
+type lifeTurn struct {
+	at    int64
+	alive bool
 }
 
 func newView(f model.Fight) *fightView {
@@ -28,6 +36,17 @@ func newView(f model.Fight) *fightView {
 	v.clock = cfg.Monotonic(v.events)
 	v.revive = cfg.Revivals(v.events)
 	v.corpse = cfg.CorpseHits(v.events)
+	// Each player's deaths and revivals, indexed once: fightView.alive is
+	// asked per player per raid-wide candidate.
+	v.life = map[string][]lifeTurn{}
+	for i, e := range v.events {
+		if e.Dst.ID != "" && e.IsDeath() {
+			v.life[e.Dst.ID] = append(v.life[e.Dst.ID], lifeTurn{at: e.TimeMs})
+		}
+		for _, id := range v.revive[i] {
+			v.life[id] = append(v.life[id], lifeTurn{at: e.TimeMs, alive: true})
+		}
+	}
 	for _, p := range f.Players {
 		if !strings.HasPrefix(p.ID, "Player-") {
 			continue
@@ -78,15 +97,9 @@ func (v *fightView) deathWindow(id string, from int64, end int) (int, []model.Ev
 // raw RESURRECT line.
 func (v *fightView) alive(id string, at int64) bool {
 	alive := true
-	for i, e := range v.events {
-		if e.TimeMs > at {
-			continue
-		}
-		if e.Dst.ID == id && e.IsDeath() {
-			alive = false
-		}
-		if slices.Contains(v.revive[i], id) {
-			alive = true
+	for _, t := range v.life[id] {
+		if t.at <= at {
+			alive = t.alive
 		}
 	}
 	return alive

@@ -894,10 +894,11 @@
   },
   {
     "file": "desktop/internal/raid/death/view.go",
-    "old": "\t\t\tcontinue\n\t\t}\n\t\tif e.Dst.ID == id && e.IsDeath() {\n\t\t\talive = false\n\t\t}\n\t\tif slices.Contains(v.revive[i], id) {",
-    "new": "\t\t\tcontinue\n\t\t}\n\t\tif e.Dst.ID == id && e.IsDeath() {\n\t\t\talive = false\n\t\t}\n\t\tif e.Dst.ID == id && e.Kind == model.Resurrect && i >= 0 {",
+    "old": "\t\tfor _, id := range v.revive[i] {\n\t\t\tv.life[id] = append(v.life[id], lifeTurn{at: e.TimeMs, alive: true})\n\t\t}",
+    "new": "\t\tif id := e.Dst.ID; id != \"\" && e.Kind == model.Resurrect && len(v.revive[i]) >= 0 {\n\t\t\tv.life[id] = append(v.life[id], lifeTurn{at: e.TimeMs, alive: true})\n\t\t}",
     "killed_by": "TestRaidwideAliveReadsTheEffectiveRevival",
-    "rule": "RAIDWIDE the living are counted at the effective revival (cfg.Revivals), corpse audit"
+    "rule": "RAIDWIDE the living are counted at the effective revival (cfg.Revivals), corpse audit",
+    "reanchored": "r2 N3: fightView.alive reads a per-player index built from cfg.Revivals; same mutation (raw RESURRECT revives)"
   },
   {
     "file": "desktop/internal/raid/death/view.go",
