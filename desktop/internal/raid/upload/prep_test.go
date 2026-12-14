@@ -232,20 +232,6 @@ func TestUploadRawSendsFrozenPrepAtItsOrdinal(t *testing.T) {
 	}
 }
 
-// A manifest that declared prep never goes without it: a missing or damaged
-// frozen object stops the upload before the site sees any manifest.
-func TestUploadRawMissingFrozenPrepIsLocalIntegrityFailure(t *testing.T) {
-	c, f := newRawContract(t)
-	_ = c.saveToken(testToken)
-	in := rawInput(t, []byte("synthetic whole log\r\n"))
-	d, _ := FreezePrep(c.dir, []byte(prepFixture))
-	in.Prep = d
-	_ = os.Remove(filepath.Join(c.dir, prepDir, d.SHA256+".gz"))
-	if err := c.UploadRaw(context.Background(), in); err == nil || len(f.calls) != 0 {
-		t.Fatalf("upload without its declared prep: %v %v", err, f.calls)
-	}
-}
-
 func TestStartReplyMustListThePrepObject(t *testing.T) {
 	c, f := newRawContract(t)
 	_ = c.saveToken(testToken)

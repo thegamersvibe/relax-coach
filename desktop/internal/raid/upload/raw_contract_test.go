@@ -29,6 +29,8 @@ type rawContractFake struct {
 	t                                           *testing.T
 	url                                         string
 	manifest                                    Manifest
+	onStart                                     func(Manifest) // sees every start manifest
+	quietConflict                               bool           // a changed manifest conflicts like the site, without failing the test
 	keys                                        []string
 	generation                                  []int
 	objects                                     map[string][]byte
@@ -233,6 +235,9 @@ func (f *rawContractFake) serve(w http.ResponseWriter, r *http.Request) {
 			refuse(400, "invalid_manifest")
 			return
 		}
+		if f.onStart != nil {
+			f.onStart(m)
+		}
 		if f.quota {
 			refuse(429, "quota_exceeded")
 			return
@@ -259,7 +264,9 @@ func (f *rawContractFake) serve(w http.ResponseWriter, r *http.Request) {
 				f.keys[i] = f.key(i)
 			}
 		} else if !reflect.DeepEqual(m, f.manifest) {
-			f.t.Error("resume manifest changed")
+			if !f.quietConflict {
+				f.t.Error("resume manifest changed")
+			}
 			refuse(409, "upload_conflict")
 			return
 		}
