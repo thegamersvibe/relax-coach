@@ -104,6 +104,11 @@ func probeSummary(t *testing.T, section string) (map[string]AvoidHits, []string)
 func TestProxy198hNightSummaryClassificationTrue(t *testing.T) {
 	wantAvoid, wantLines := probeSummary(t, "")
 	t.Logf("built-in: %v\n%q", wantAvoid, wantLines)
+	// The built-in control must classify something, or every comparison
+	// below holds vacuously (review round 3, non-blocking 5).
+	if len(wantAvoid) == 0 || len(wantLines) == 0 {
+		t.Fatalf("built-in control is empty: %v %q", wantAvoid, wantLines)
+	}
 	ab := func(enc, spell int64, en bool, w string) string {
 		s := fmt.Sprintf(`{"encounterId":%d,"spellId":%d,"enabled":%t`, enc, spell, en)
 		if w != "" {
