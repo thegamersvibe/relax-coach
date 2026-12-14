@@ -918,5 +918,12 @@
     "new": "e.Dst.ID == c.victim.ID && e.TimeMs >= c.at-c.params.OneShotWindowMs",
     "killed_by": "TestOneShotIgnoresCorpseDamage",
     "rule": "ONESHOT damage on the corpse (cfg.CorpseHits) is left out of the window, corpse audit"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_lost_boss.go",
+    "old": "e.Dst.ID == c.victim.ID && !c.view.corpse[i] {\n\t\t\tevidence = append",
+    "new": "e.Dst.ID == c.victim.ID {\n\t\t\tevidence = append",
+    "killed_by": "TestLostBossEvidenceIgnoresCorpseSwings",
+    "rule": "LOSTBOSS a boss swing on the corpse (cfg.CorpseHits) is no aggro evidence, corpse audit"
   }
 ]

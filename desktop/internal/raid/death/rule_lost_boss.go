@@ -13,9 +13,10 @@ func lostBoss(c *context) verdict {
 	if killing == nil || pulledAggro(c).cause != "" {
 		return verdict{}
 	}
-	evidence := []int64{}
-	for _, e := range c.window {
-		if damage(e) && e.Stream == model.SwingLanded && slices.Contains(c.view.f.BossUnits, e.Src.ID) && e.Dst.ID == c.victim.ID {
+	evidence := []int64{} // boss swings on the victim, not on his corpse (c.view.corpse, cfg.CorpseHits)
+	for i := c.start; i <= c.end; i++ {
+		e := c.view.events[i]
+		if damage(e) && e.Stream == model.SwingLanded && slices.Contains(c.view.f.BossUnits, e.Src.ID) && e.Dst.ID == c.victim.ID && !c.view.corpse[i] {
 			evidence = append(evidence, e.TimeMs)
 			if len(evidence) > 10 {
 				evidence = evidence[1:]
