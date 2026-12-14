@@ -63,7 +63,8 @@ func stripAvoidable(raw []byte) ([]byte, bool) {
 	return raw, false
 }
 
-// cachedPair reads the cache in dir as one revision. With no extended file
+// cachedPair reads the cache at legacyPath (with the extended file beside it)
+// as one revision. With no extended file
 // it is the legacy file alone (ext nil). With one, the two files must be the
 // pair one store wrote: the legacy file is exactly the extended copy without
 // the section, so both carry the same revision. Anything else (a store that
@@ -71,9 +72,9 @@ func stripAvoidable(raw []byte) ([]byte, bool) {
 // the legacy name only, an extended entry that is not a readable regular
 // file) is no cache at all: broken is true and neither file is read, so a
 // revision label never scores without its officers' choices.
-func cachedPair(dir string) (ext, legacy []byte, ok, broken bool) {
-	extPath := filepath.Join(dir, hostedRulesExtendedName)
-	legacy, ok = readRegular(filepath.Join(dir, hostedRulesName), cfg.HostedRulesMaxBytes())
+func cachedPair(legacyPath string) (ext, legacy []byte, ok, broken bool) {
+	extPath := filepath.Join(filepath.Dir(legacyPath), hostedRulesExtendedName)
+	legacy, ok = readRegular(legacyPath, cfg.HostedRulesMaxBytes())
 	if _, err := os.Lstat(extPath); errors.Is(err, fs.ErrNotExist) {
 		return nil, legacy, ok, false
 	}
@@ -114,7 +115,7 @@ func HostedRulesETag(dir string) string {
 	if rulesWithdrawn(dir) || !canMarkWithdrawn(dir) {
 		return ""
 	}
-	ext, b, ok, _ := cachedPair(dir)
+	ext, b, ok, _ := cachedPair(filepath.Join(dir, hostedRulesName))
 	if ext != nil {
 		b = ext // the document as downloaded; a refused copy gets no tag
 	}
@@ -389,7 +390,7 @@ func hostedRulesPath() (string, error) {
 func loadWithRules(root fs.FS, path func() (string, error)) (*cfg.Config, error) {
 	if path != nil {
 		if name, err := path(); err == nil {
-			ext, legacy, ok, broken := cachedPair(filepath.Dir(name))
+			ext, legacy, ok, broken := cachedPair(name)
 			if rulesWithdrawn(filepath.Dir(name)) {
 				log.Print("hosted raid rules: the site has no saved rules; scoring with the built-in rules")
 			} else if broken {

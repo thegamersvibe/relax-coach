@@ -54,5 +54,40 @@
     "new": "w := new(big.Rat).SetFloat64(weight)",
     "killed_by": "TestExplainAvoidableWeighsDecimalWeights",
     "rule": "F2: explain weighs an officer weight by its decimal spelling, as the scorer"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "\t\t\t\tif avoidableKey(k) && !avoidMeasured {\n\t\t\t\t\tcontinue\n\t\t\t\t}\n",
+    "new": "",
+    "killed_by": "TestExplainAvoidableReadsOnlyMeasuredFights",
+    "rule": "explain reads avoidable hits only from fights where avoidable damage was scored"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "\t\t\t\t\tadd(k, v, w)\n",
+    "new": "\t\t\t\t\tadd(k, v, 1)\n\t\t\t\t\t_ = w\n",
+    "killed_by": "TestExplainAvoidableDriverWeighsOfficerWeight",
+    "rule": "the avoidable fix weighs each hit by its officer weight"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "avoidLost := avoidMeasured && c[\"points_tenths.avoidable\"] < fullTenths",
+    "new": "avoidLost := avoidMeasured",
+    "killed_by": "TestExplainAvoidableFixOnlyFromPullsThatLostPoints",
+    "rule": "r3 B1: the fix comes only from pulls that lost avoidable points (built in: the release base's advice)"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "\t\t\tdrv, _ = admittedAvoidable(in, e.driver)\n",
+    "new": "\t\t\tdrv, _ = admittedAvoidable(in, e.sum)\n",
+    "killed_by": "TestExplainAvoidableOfficerFixOnlyFromPullsThatLostPoints",
+    "rule": "r3 B1: under an officer policy the fix is chosen from the lost-points pulls' hits"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "drv, dnames, dsplash := mine, names, carrierHits(e.driver)",
+    "new": "drv, dnames, dsplash := mine, names, carrierHits(e.sum)",
+    "killed_by": "TestExplainAvoidableLosslessSplashNeverDrives",
+    "rule": "r3 B1: a pull that lost nothing never drives the carrier splash fix"
   }
 ]

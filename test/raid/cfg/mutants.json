@@ -2533,5 +2533,12 @@
     "new": "\t\tcase true || !zero:\n\t\t\tout[i] = append(out[i], id)\n",
     "killed_by": "TestCorpseEndsAtTheRevivalNotTheResurrectLine",
     "rule": "AVOID-g'' the corpse ends at the effective revival, not the raw RESURRECT line, buiden 3"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_policy.go",
+    "old": "return r.Weight, \"weight \" + strconv.FormatFloat(r.Weight, 'g', -1, 64) + \" set by officers\"",
+    "new": "return 1, \"weight \" + strconv.FormatFloat(r.Weight, 'g', -1, 64) + \" set by officers\"",
+    "killed_by": "TestHostedReaderFloorParityWithSite",
+    "rule": "a reader at the floor applies the officers' weights from the site's fixture"
   }
 ]

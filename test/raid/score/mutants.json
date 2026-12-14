@@ -2924,5 +2924,19 @@
     "new": "if h.Charged && h.Carrier == v.actor.ID && !afterCall(f.Events[h.Index]) && f.Events[h.Index].Amount.Present {",
     "killed_by": "TestCarrierSplashWithoutAmountStillCounts",
     "rule": "ruling: a carrier splash hit with no amount still counts toward splash"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "\tallOut := len(spells) == 0 && len(carriers) == 0\n",
+    "new": "\tallOut := len(spells) == 0 && len(carriers) == 0\n\tif allOut {\n\t\treturn nil\n\t}\n",
+    "killed_by": "TestOfficerExclusionEvidenceNamesTheCarrier",
+    "rule": "r3 NB6: with every ability out of the charge the evidence still names the carrier"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "\tif allOut {\n\t\treturn nil\n\t}\n",
+    "new": "\tif false && allOut {\n\t\treturn nil\n\t}\n",
+    "killed_by": "TestOfficerExclusionEvidenceNamesTheCarrier",
+    "rule": "r3 NB6: scoring unchanged, the part stays unmeasured with every ability out"
   }
 ]
