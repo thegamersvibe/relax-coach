@@ -220,7 +220,7 @@ func TestRaidRulesFetchStopsAtTheCallerDeadline(t *testing.T) {
 }
 
 // The site serves the officers' avoidable section only to a reader that says
-// it reads it (1.9.8.1 and later); an older app is served the document without
+// it reads it (1.9.10 and later); an older app is served the document without
 // it. The app always says so, on every rules request.
 func TestRaidRulesRequestDeclaresAvoidableReader(t *testing.T) {
 	var got []string

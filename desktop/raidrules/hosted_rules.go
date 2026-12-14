@@ -1,6 +1,8 @@
 package raidrules
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -14,8 +16,66 @@ import (
 )
 
 // The officers' raid rules, as last downloaded and accepted, live in the app's
-// private data folder beside the hosted baseline cache.
-const hostedRulesName = "raid-prep-rules.json"
+// private data folder beside the hosted baseline cache. hostedRulesName is the
+// file every release reads; a document with the officers' avoidable section
+// is kept whole in hostedRulesExtendedName and, without the section, under
+// hostedRulesName, so an older app (rollback, offline start) still loads the
+// same revision instead of refusing $.avoidable.
+const (
+	hostedRulesName         = "raid-prep-rules.json"
+	hostedRulesExtendedName = "raid-prep-rules-avoidable-1.json"
+)
+
+// stripAvoidable returns raw without its top-level "avoidable" member, every
+// other byte kept, and whether it had one: for the site's fixtures exactly the
+// copy the site serves a reader below the floor.
+func stripAvoidable(raw []byte) ([]byte, bool) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+		return raw, false
+	}
+	prev, first := dec.InputOffset(), true
+	for dec.More() {
+		tok, err := dec.Token()
+		if err != nil {
+			return raw, false
+		}
+		var v json.RawMessage
+		if err = dec.Decode(&v); err != nil {
+			return raw, false
+		}
+		end := dec.InputOffset()
+		if key, _ := tok.(string); key == "avoidable" {
+			if first { // drop the comma that follows it instead
+				for end < int64(len(raw)) && strings.IndexByte(" \t\r\n", raw[end]) >= 0 {
+					end++
+				}
+				if end < int64(len(raw)) && raw[end] == ',' {
+					end++
+				}
+			}
+			return append(append([]byte(nil), raw[:prev]...), raw[end:]...), true
+		}
+		prev, first = end, false
+	}
+	return raw, false
+}
+
+// extendedRules is the extended cache in dir when it is a regular file and the
+// legacy file is exactly its copy without the section (the pair one store
+// wrote). After an older app stored a newer revision under the legacy name
+// only, the extended copy is stale and never read.
+func extendedRules(dir string) ([]byte, bool) {
+	ext, ok := readRegular(filepath.Join(dir, hostedRulesExtendedName), cfg.HostedRulesMaxBytes())
+	if !ok {
+		return nil, false
+	}
+	legacy, ok := readRegular(filepath.Join(dir, hostedRulesName), cfg.HostedRulesMaxBytes())
+	if stripped, has := stripAvoidable(ext); !ok || !has || !bytes.Equal(stripped, legacy) {
+		return nil, false
+	}
+	return ext, true
+}
 
 // ErrHostedRulesRefused: a document this app's own loader does not accept
 // with the built-in files. The cache is left exactly as it was.
@@ -47,7 +107,10 @@ func HostedRulesETag(dir string) string {
 	if rulesWithdrawn(dir) || !canMarkWithdrawn(dir) {
 		return ""
 	}
-	b, ok := readRegular(filepath.Join(dir, hostedRulesName), cfg.HostedRulesMaxBytes())
+	b, ok := extendedRules(dir)
+	if !ok {
+		b, ok = readRegular(filepath.Join(dir, hostedRulesName), cfg.HostedRulesMaxBytes())
+	}
 	if !ok {
 		return ""
 	}
@@ -59,8 +122,23 @@ func HostedRulesETag(dir string) string {
 
 // StoreHostedRules keeps raw as the cache only if the loader accepts it, by
 // rename of a complete, synced temp file. It returns the document's revision.
+// A document with the avoidable section is written whole to the extended
+// file first, then without the section to the legacy file; one without it
+// removes any extended copy first, then is written to the legacy file.
 func StoreHostedRules(dir string, raw []byte) (int64, error) {
 	c, err := checkRules(raw)
+	if err == nil {
+		if legacy, has := stripAvoidable(raw); has {
+			if _, err = checkRules(legacy); err == nil {
+				if err = writeCache(dir, hostedRulesExtendedName, ".rules-*", raw); err != nil {
+					return 0, err
+				}
+				raw = legacy
+			}
+		} else if err = removeRegular(dir, hostedRulesExtendedName); err != nil {
+			return 0, err
+		}
+	}
 	if err != nil {
 		if errors.Is(err, ErrHostedRulesRefused) {
 			return 0, err
@@ -178,10 +256,19 @@ func ClearHostedRules(dir string) error {
 	return err
 }
 
-// removeHostedRules removes the cache file; anything there that is not a
-// regular file is left.
+// removeHostedRules removes both cache files, the extended one first;
+// anything there that is not a regular file is left.
 func removeHostedRules(dir string) error {
-	path := filepath.Join(dir, hostedRulesName)
+	if err := removeRegular(dir, hostedRulesExtendedName); err != nil {
+		return err
+	}
+	return removeRegular(dir, hostedRulesName)
+}
+
+// removeRegular removes dir/name; a missing file is not an error, and
+// anything there that is not a regular file is left.
+func removeRegular(dir, name string) error {
+	path := filepath.Join(dir, name)
 	st, err := os.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -215,9 +302,13 @@ func hostedRulesPath() (string, error) {
 func loadWithRules(root fs.FS, path func() (string, error)) (*cfg.Config, error) {
 	if path != nil {
 		if name, err := path(); err == nil {
+			raw, ok := extendedRules(filepath.Dir(name))
+			if !ok {
+				raw, ok = readRegular(name, cfg.HostedRulesMaxBytes())
+			}
 			if rulesWithdrawn(filepath.Dir(name)) {
 				log.Print("hosted raid rules: the site has no saved rules; scoring with the built-in rules")
-			} else if raw, ok := readRegular(name, cfg.HostedRulesMaxBytes()); ok {
+			} else if ok {
 				if !canMarkWithdrawn(filepath.Dir(name)) {
 					log.Print("hosted raid rules: the app data folder cannot be written, so the cached copy is not trusted; scoring with the built-in rules")
 				} else if c, err := cfg.LoadHostedFS(root, raw); err == nil {
