@@ -2619,8 +2619,8 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "} else if needsMaxHP && !seenMaxHP(f, v) {",
-    "new": "} else if false && needsMaxHP && !seenMaxHP(f, v) {",
+    "old": "} else if needsMaxHP && (!seenMaxHP(f, v) || !hasPenalty(c, \"avoidable_per_maxhp\")) {",
+    "new": "} else if false && needsMaxHP && (!seenMaxHP(f, v) || !hasPenalty(c, \"avoidable_per_maxhp\")) {",
     "killed_by": "TestOfficerAvoidableNeverMeasuresAnUnmeasuredFight",
     "rule": "officer switches never measure a fight the built-in policy leaves unmeasured"
   },
