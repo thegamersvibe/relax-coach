@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/death"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model/modeltest"
 )
@@ -176,5 +177,41 @@ func TestUnhealedCorpseHealDoesNotClearTheLiveRun(t *testing.T) {
 	inRun := append(append([]model.Event{died(2000, victim)}, live[:4]...), append([]model.Event{heal(4000)}, live[4:]...)...)
 	if d := lastDeath(t, fight(inRun...), 7510); d.Cause == model.CauseUnhealed {
 		t.Fatalf("live-run heal control: cause %s, want not unhealed", d.Cause)
+	}
+}
+
+// Lost boss, holder (r2 F1): the tank died at 7000; the boss's last swing
+// before its turn to the victim lands on his corpse at 8000; he is revived at
+// 8500 (accepted, alive before the turn). A swing on a corpse holds no boss,
+// so no tank lost it. Control: the same swing on the living tank (no death,
+// no rez) is the tank's lost boss.
+func TestLostBossHolderIgnoresCorpseSwing(t *testing.T) {
+	tail := []model.Event{swing(9000, boss, victim, 1), died(10000, victim)}
+	corpse := reviewFight(append([]model.Event{hit(1000, tank, boss, 91, 1), died(7000, tank), swing(8000, boss, tank, 1), res(8500, tank)}, tail...)...)
+	if d := forVictim(t, corpse, config()); d.Cause == death.TankLostBoss || len(d.Owners) != 0 {
+		t.Fatalf("corpse swing: cause=%s owners=%v, want no lost boss", d.Cause, d.Owners)
+	}
+	live := reviewFight(append([]model.Event{hit(1000, tank, boss, 91, 1), swing(8000, boss, tank, 1)}, tail...)...)
+	wantDeath(t, forVictim(t, live, config()), death.TankLostBoss, "high", model.OwnerPlayer, "", tank.Name)
+}
+
+// Unhealed, absorbs (r2 N1): a hit on the corpse that an absorb soaked
+// (logged at 2900 before the accepted resurrection at the same millisecond)
+// is not protection of the live run that starts at 2900, so the long
+// unhealed stretch is still the healers'. Control: the same absorbed hit
+// after the resurrection clears it.
+func TestUnhealedCorpseAbsorbDoesNotClearTheLiveRun(t *testing.T) {
+	absorbed := func(at int64) model.Event {
+		e := hit(at, boss, victim, cmOther, 100)
+		e.Absorbed = model.Some(500)
+		return e
+	}
+	live := []model.Event{rezAt(2900), sample(2900, 5000, 10000), hit(2900, boss, victim, cmOther, 1000), sample(2900, 4000, 10000),
+		hit(5000, boss, victim, cmOther, 2000), sample(5000, 2000, 10000), hit(7500, boss, victim, cmOther, 2000), died(7510, victim)}
+	corpse := append([]model.Event{died(2000, victim), absorbed(2900)}, live...)
+	wantDeath(t, lastDeath(t, fight(corpse...), 7510), model.CauseUnhealed, "high", model.OwnerHealers, "", healer.Name, healer2.Name)
+	inRun := append(append([]model.Event{died(2000, victim)}, live[:4]...), append([]model.Event{absorbed(3000)}, live[4:]...)...)
+	if d := lastDeath(t, fight(inRun...), 7510); d.Cause == model.CauseUnhealed {
+		t.Fatalf("live absorbed-hit control: cause %s, want not unhealed", d.Cause)
 	}
 }

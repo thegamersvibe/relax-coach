@@ -134,3 +134,24 @@ func TestCorpseStateCarrierAuraAcceptedRezControl(t *testing.T) {
 	fbWant(t, p1, "carrier_splash_hits", 1)
 	fbWant(t, p1, "owned_deaths", 1)
 }
+
+// r2 F2: P1 dies at 1000; a RESURRECT at 1500 has no sample until after P2's
+// death, and that sample (7000, 0 HP) contradicts it: P1 stays a corpse. The
+// Miasma aura on him at 2000 makes no carrier in the score (whole fight), and
+// the death review agrees: P2's death at 6010 is not P1's. Control: the
+// resurrection accepted by a later positive sample charges both.
+func TestCorpseStateCarrierDeathAgreesWithScore(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		hp   int64
+		want int64
+	}{{"contradicted_after_the_death", 0, 0}, {"accepted_control", 5000, 1}} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := fbFight(fbGharalis, fbDied(1000, fbP(1)), fbRez(1500, fbP(1)), fbAura(2000, model.AuraApplied, fbP(1), fbMiasmaAura),
+				fbHit(6000, fbP(1), fbP(2), fbMiasma, 361), fbDied(6010, fbP(2)), fbHPAt(7000, fbP(1), tc.hp))
+			p1 := fbCounts(t, f, 1, true)
+			fbWant(t, p1, "carrier_splash_hits", tc.want)
+			fbWant(t, p1, "owned_deaths", tc.want)
+		})
+	}
+}
