@@ -72,19 +72,20 @@ func (v *fightView) deathWindow(id string, from int64, end int) (int, []model.Ev
 	}
 	return start, window
 }
+
+// alive observes transitions at or before a time: a death line ends a life,
+// and he is alive again where cfg.Revivals revives him (v.revive), not at the
+// raw RESURRECT line.
 func (v *fightView) alive(id string, at int64) bool {
 	alive := true
-	for _, e := range v.timelines[id] {
+	for i, e := range v.events {
 		if e.TimeMs > at {
 			continue
 		}
-		if e.Dst.ID != id {
-			continue
-		}
-		if e.IsDeath() {
+		if e.Dst.ID == id && e.IsDeath() {
 			alive = false
 		}
-		if e.Kind == model.Resurrect {
+		if slices.Contains(v.revive[i], id) {
 			alive = true
 		}
 	}
@@ -106,16 +107,18 @@ func (v *fightView) aliveBefore(id string, before int) bool {
 	}
 	return alive
 }
+
+// alive is fightView.alive over the lines up to this death (cfg.Revivals).
 func (c *context) alive(id string, at int64) bool {
 	alive := true
-	for _, e := range c.view.events[:c.end+1] {
-		if e.TimeMs > at || e.Dst.ID != id {
+	for i, e := range c.view.events[:c.end+1] {
+		if e.TimeMs > at {
 			continue
 		}
-		if e.IsDeath() {
+		if e.Dst.ID == id && e.IsDeath() {
 			alive = false
 		}
-		if e.Kind == model.Resurrect {
+		if slices.Contains(c.view.revive[i], id) {
 			alive = true
 		}
 	}
