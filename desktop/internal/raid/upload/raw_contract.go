@@ -86,8 +86,8 @@ func (c *Client) UploadRaw(ctx context.Context, in RawInput) error {
 	if on, _ := ctx.Value(serverScoringKey{}).(bool); in.Found != nil && !on {
 		return errors.New(UploadOnlyOff)
 	}
-	if officer, _ := ctx.Value(uploadOnlyOfficerKey{}).(bool); in.Found != nil && !officer {
-		return errors.New(UploadOnlyOfficersOnly)
+	if member, _ := ctx.Value(uploadOnlyMemberKey{}).(bool); in.Found != nil && !member {
+		return errors.New(UploadOnlyMembersOnly)
 	}
 	if in.Found != nil {
 		// Bound to the link whose /me allowed it, as night and pack uploads

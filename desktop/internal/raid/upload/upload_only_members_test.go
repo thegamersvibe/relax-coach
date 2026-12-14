@@ -227,10 +227,10 @@ func TestUploadOnlyNonMemberRoleRefused(t *testing.T) {
 	f.reset()
 	m.Start()
 	s := waitStatus(t, m, func(s Status) bool { return s.Pending == 0 && !s.Busy && s.Role == "raider" })
-	if strings.Contains(f.seen(), "raw") || s.Message != UploadOnlyOfficersOnly {
+	if strings.Contains(f.seen(), "raw") || s.Message != UploadOnlyMembersOnly {
 		t.Fatalf("non-member role: calls %s, status %+v", f.seen(), s)
 	}
-	if st := queuedJobs(t, dir); len(st.Jobs) != 0 || st.PackNotice != UploadOnlyOfficersOnly {
+	if st := queuedJobs(t, dir); len(st.Jobs) != 0 || st.PackNotice != UploadOnlyMembersOnly {
 		t.Fatalf("non-member role: queue %+v", st)
 	}
 }

@@ -33,20 +33,20 @@ func (f *heldMe) Me(ctx context.Context) (Identity, error) {
 }
 
 func (f *heldMe) UploadRaw(ctx context.Context, in RawInput) error {
-	v, _ := ctx.Value(uploadOnlyOfficerKey{}).(bool)
+	v, _ := ctx.Value(uploadOnlyMemberKey{}).(bool)
 	f.key <- v
 	return f.siteTransport.UploadRaw(ctx, in)
 }
 
-// The newest /me governs the send: officer -> member (newer) sends nothing and
-// removes the job with the officers-only refusal; member -> officer (newer)
-// sends the raw log.
+// The newest /me governs the send: officer -> raider (newer, outside the member
+// set) sends nothing and removes the job with the members-only refusal;
+// raider -> officer (newer) sends the raw log.
 func TestUploadOnlyNewestRoleAtSend(t *testing.T) {
 	role := func(officer bool) Identity {
 		if officer {
 			return Identity{Role: "officer", IsOfficer: true, ServerScoring: true}
 		}
-		return Identity{Role: "member", ServerScoring: true}
+		return Identity{Role: "raider", ServerScoring: true}
 	}
 	for _, oldOfficer := range []bool{true, false} {
 		t.Run(role(oldOfficer).Role+"-to-"+role(!oldOfficer).Role, func(t *testing.T) {
@@ -77,7 +77,7 @@ func TestUploadOnlyNewestRoleAtSend(t *testing.T) {
 				}
 				t.Fatalf("newer role=%s, raw sent=%t, officer key=%v, message=%s", s.Role, sent, key, s.Message)
 			}
-			if oldOfficer && s.Message != UploadOnlyOfficersOnly {
+			if oldOfficer && s.Message != UploadOnlyMembersOnly {
 				t.Fatalf("demotion message = %q", s.Message)
 			}
 		})

@@ -9,7 +9,7 @@ import (
 
 // The flag-on build (-tags serverscoringlive), end to end through the real
 // client and the HTTP fixture, with no SetServerScoring override: once the
-// site's /me says server scoring is on, an officer's Upload log sends the raw log alone, and a device demoted before the worker
+// site's /me says server scoring is on, an officer's Upload log sends the raw log alone, and a device whose role leaves the member set before the worker
 // sends uploads nothing (#163 a) and keeps the refusal notice.
 func TestUploadOnlyLiveBuildEndToEnd(t *testing.T) {
 	if !upload.ServerScoringLive {
@@ -52,14 +52,14 @@ func TestUploadOnlyLiveBuildDemotedBeforeSend(t *testing.T) {
 	if _, err := raidUploadOnlyCall(b, path); err != nil || raidUploadOnlyJobs(t, dir) != 1 {
 		t.Fatalf("officer upload-only not queued: %v", err)
 	}
-	raidUploadOnlyRole(f, "member")
+	raidUploadOnlyRole(f, "raider")
 	m.Start()
-	raidAutoWait(t, func() bool { return m.Status().Pending == 0 && !m.Status().Busy && m.Status().Role == "member" })
+	raidAutoWait(t, func() bool { return m.Status().Pending == 0 && !m.Status().Busy && m.Status().Role == "raider" })
 	if n := raidUploadOnlyCalls(f, "/api/raid-logs/upload"); n != 0 {
 		t.Fatalf("a demoted device sent its upload-only job (%d raw calls)", n)
 	}
 	s := b.uploadStatus()
-	if s.Message != upload.UploadOnlyOfficersOnly || s.PackMessage != upload.UploadOnlyOfficersOnly || strings.Contains(s.Message, "uploaded") {
+	if s.Message != upload.UploadOnlyMembersOnly || s.PackMessage != upload.UploadOnlyMembersOnly || strings.Contains(s.Message, "uploaded") {
 		t.Fatalf("refusal not reported: %q / %q", s.Message, s.PackMessage)
 	}
 }

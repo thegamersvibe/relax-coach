@@ -48,7 +48,7 @@ test('server scoring live: Upload log is the officer default, Process on this PC
 });
 
 test('server scoring live: a refusal stays on the result line across polls',async t=>{
- for (const refusal of ['Only officers can upload raid logs for the server to process.','No raid night in this log.']) {
+ for (const refusal of ['Only guild members can upload raid logs for the server to process.','No raid night in this log.']) {
   const {$,timers}=await setup(t,{guildUploadStatus:()=>officer(true),guildUploadNotice:()=>'',uploadRaidLog:()=>{throw new Error(refusal)}});
   $('raw-upload-path').value=log;
   $('raid-upload-log').click();await settle();
@@ -66,10 +66,12 @@ test('server scoring live: an empty log box asks for the log and calls nothing',
  assert.equal(calls.filter(c=>c.method==='uploadRaidLog').length,0);
 });
 
-test('server scoring live: a known member keeps today\'s default',async t=>{
- const {$}=await setup(t,{guildUploadStatus:()=>officer(true,{IsOfficer:false,Role:'member'}),guildUploadNotice:()=>''});
- assert.equal(shown($('raid-upload-log')),false);
- assert.equal($('raid-upload-queue').textContent,'Queue saved raid night and log');
+test('server scoring live: a role outside the member set keeps today\'s default',async t=>{
+ for (const role of ['raider','']) {
+  const {$}=await setup(t,{guildUploadStatus:()=>officer(true,{IsOfficer:false,Role:role}),guildUploadNotice:()=>''});
+  assert.equal(shown($('raid-upload-log')),false,role);
+  assert.equal($('raid-upload-queue').textContent,'Queue saved raid night and log');
+ }
 });
 
 // #172: Retry with an empty queue must not say a log is queued only after
@@ -89,8 +91,8 @@ test('Retry, empty queue, server scoring live: the officer line names Upload log
  }
 });
 
-test('Retry, empty queue: flag off and members keep today\'s line',async t=>{
- for (const s of [officer(false),officer(false,{IsOfficer:false,Role:'member'}),officer(true,{IsOfficer:false,Role:'member'})]) {
+test('Retry, empty queue: flag off, and roles outside the member set, keep today\'s line',async t=>{
+ for (const s of [officer(false),officer(false,{IsOfficer:false,Role:'member'}),officer(true,{IsOfficer:false,Role:'raider'})]) {
   assert.equal(await retryLine(t,s),scoredOnly);
  }
 });
@@ -143,18 +145,20 @@ test('Settings wording, server scoring off: a night file is required and nothing
  }
 });
 
-test('Settings wording, server scoring live: the officer text agrees with the Upload log note',async t=>{
- const {$}=await setup(t,{guildUploadStatus:()=>officer(true),guildUploadNotice:()=>''});
- const text=uploadCard($);
- assert.match(text,/sends only the combat log/,'the Upload log note is shown');
- assert.doesNotMatch(text,nightRequired,'no unconditional night-file requirement above the note');
- assert.doesNotMatch(text,rawRule,'no unconditional raw-log rule above the note');
- assert.match(text,/Process on this PC also waits for the night file/);
- assert.doesNotMatch(text,/the site finds and scores/,'the note promises no score');
+test('Settings wording, server scoring live: the member and officer text agrees with the Upload log note',async t=>{
+ for (const s of [officer(true),officer(true,{IsOfficer:false,Role:'member'})]) {
+  const {$}=await setup(t,{guildUploadStatus:()=>s,guildUploadNotice:()=>''});
+  const text=uploadCard($);
+  assert.match(text,/sends only the combat log/,'the Upload log note is shown');
+  assert.doesNotMatch(text,nightRequired,'no unconditional night-file requirement above the note');
+  assert.doesNotMatch(text,rawRule,'no unconditional raw-log rule above the note');
+  assert.match(text,/Process on this PC also waits for the night file/);
+  assert.doesNotMatch(text,/the site finds and scores/,'the note promises no score');
+ }
 });
 
-test('Settings wording, server scoring live: a member keeps today\'s text',async t=>{
- const {$}=await setup(t,{guildUploadStatus:()=>officer(true,{IsOfficer:false,Role:'member'}),guildUploadNotice:()=>''});
+test('Settings wording, server scoring live: a role outside the member set keeps today\'s text',async t=>{
+ const {$}=await setup(t,{guildUploadStatus:()=>officer(true,{IsOfficer:false,Role:'raider'}),guildUploadNotice:()=>''});
  const text=uploadCard($);
  assert.match(text,nightRequired);
  assert.match(text,rawRule);
@@ -177,8 +181,8 @@ test('partial success: the omitted night stays on the result line across polls',
 });
 
 // 1.9.8: the app's switch is on but the site's server_scoring_publish is off
-// (or not known yet). Go writes that status: Upload log is hidden, an officer
-// sees the short reason, a member and the default build see nothing new.
+// (or not known yet). Go writes that status: Upload log is hidden, a guild
+// member sees the short reason, the default build sees nothing new.
 const siteOffStatus=()=>JSON.parse(readFileSync(process.env.NATIVE_HTML_OUT+'.upload-only-site-off.json','utf8'));
 const siteOffNote='Upload log is off until the site scores uploaded logs. Process the log on this PC.';
 
@@ -194,8 +198,8 @@ test('site switch off: no Upload log, the officer sees why, today\'s queue butto
  assert.equal(calls.filter(c=>c.method==='uploadRaidLog').length,0);
 });
 
-test('site switch off: a member and the default build show no reason',async t=>{
- for (const s of [{...siteOffStatus(),IsOfficer:false,Role:'member',Seq:1},officer(false),officer(true,{UploadOnlyNote:''})]) {
+test('site switch off: a role outside the member set and the default build show no reason',async t=>{
+ for (const s of [{...siteOffStatus(),IsOfficer:false,Role:'raider',Seq:1},officer(false),officer(true,{UploadOnlyNote:''})]) {
   const {$}=await setup(t,{guildUploadStatus:()=>s,guildUploadNotice:()=>''});
   assert.equal(shown($('raid-upload-log-off')),false,JSON.stringify(s));
  }
