@@ -232,10 +232,16 @@ func (b *Builder) Page(run fights.Run, parsed logfmt.ParseReport, officerPath st
 	} else if run.Kind != model.RunRaid {
 		p.NonRaidLabel = "Unlisted instance run"
 	}
+	// The listing names the run as its night file does (fights.runName via
+	// run.InstanceName); the configured label, then the id, only when the log
+	// names it nowhere (raid.name null).
 	for _, i := range c.Instances.Instances {
 		if i.ID == run.InstanceID {
 			p.Title = i.Name
 		}
+	}
+	if run.InstanceName != "" {
+		p.Title = run.InstanceName
 	}
 	if run.Partial {
 		p.LogStatus = "partial"
