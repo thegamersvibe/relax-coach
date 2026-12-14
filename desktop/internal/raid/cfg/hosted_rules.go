@@ -218,6 +218,10 @@ type hostedNode struct {
 	// deeper than maxDepth is not one of them: it refuses the whole document,
 	// inside the section too.
 	bad []HostedRefusal
+	// dupItems: the items of repeated abilities/progressBosses arrays of the
+	// avoidable section, which the parser does not keep; the drop count
+	// still counts them (readHostedAvoidable).
+	dupItems int
 	// nbad: the refusals stored in bad here and below (see hostedParser.mute).
 	nbad int
 }
@@ -355,6 +359,9 @@ func (p *hostedParser) value(path string, depth int) *hostedNode {
 				if !mute && len(n.bad) <= HostedRulesMaxRefusals {
 					n.bad = append(n.bad, HostedRefusal{"duplicate_key", field})
 					n.nbad++
+				}
+				if soft && depth == 1 && (key == "abilities" || key == "progressBosses") && v.kind == 'a' {
+					n.dupItems += len(v.items)
 				}
 			} else {
 				n.keys, n.vals = append(n.keys, key), append(n.vals, v)

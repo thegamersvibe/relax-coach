@@ -2351,5 +2351,12 @@
     "new": "\t\t\tdropped = append(dropped, bad...)\n\t\t\tentries += len(bad)\n\t\t\tcontinue\n\t\t}\n\t\ta.Abilities",
     "killed_by": "TestHostedAvoidableDroppedEntryCount",
     "rule": "an entry counts once however many refusals it has"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_avoidable.go",
+    "old": "carried := n.dupItems",
+    "new": "carried := 0",
+    "killed_by": "TestHostedAvoidableDroppedEntryCount",
+    "rule": "a repeated avoidable array still counts its entries as dropped"
   }
 ]

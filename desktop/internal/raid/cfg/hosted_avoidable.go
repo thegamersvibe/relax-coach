@@ -69,12 +69,13 @@ func hostedBad(n *hostedNode) []HostedRefusal {
 // repeated pair is never applied (fail-closed).
 //
 // entries counts the entries not applied, however many refusals each has: a
-// section dropped whole counts every ability and progress boss it carried
-// (at least 1: its global switch is not applied either).
+// section dropped whole counts every ability and progress boss it carried,
+// a repeated array's included (at least 1: its global switch is not applied
+// either).
 func readHostedAvoidable(n *hostedNode) (_ *HostedAvoidable, _ []HostedRefusal, entries int) {
 	const at = "$.avoidable"
 	dropped := slices.Clone(n.bad)
-	carried := 0
+	carried := n.dupItems
 	for k, key := range n.keys {
 		v := n.vals[k]
 		if (key == "abilities" || key == "progressBosses") && v.kind == 'a' {
