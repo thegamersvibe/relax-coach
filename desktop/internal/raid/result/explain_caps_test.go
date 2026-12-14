@@ -170,3 +170,13 @@ func TestNightExplainCapsNoOpWithinLimits(t *testing.T) {
 		t.Fatalf("lines within the caps changed: %+v", e)
 	}
 }
+
+// Invalid UTF-8 is refused by the canonical encoder as before; the cut must
+// not panic or slice past the line on the way there.
+func TestNightExplainCapsInvalidUTF8StillRefused(t *testing.T) {
+	in := syntheticNight(t)
+	in.Explain = map[string]Explanation{in.NightRoster()[0].ID: {Why: []string{strings.Repeat("a", 238) + "\xff\xff\xff\xff"}}}
+	if _, err := Encode(in); err == nil || !strings.Contains(err.Error(), "invalid UTF-8") {
+		t.Fatalf("err=%v, want the invalid UTF-8 refusal", err)
+	}
+}
