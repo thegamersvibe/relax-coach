@@ -125,7 +125,7 @@ func TestRaidPageUsesRunKind(t *testing.T) {
 					t.Fatal(err)
 				}
 				if tc.boss {
-					for _, want := range []string{"<h2>Raids</h2>", "<h3>Raids &gt; <bdi>Unlisted instance 99</bdi>, 1 Jan 2026</h3>", "Scoring " + c.Scoring.Version + " · Baseline: same role, same fight (first raid, no history)"} {
+					for _, want := range []string{"<h2>Raids</h2>", "<h3>Raids &gt; <bdi>Synthetic Instance</bdi>, 1 Jan 2026</h3>", "Scoring " + c.Scoring.Version + " · Baseline: same role, same fight (first raid, no history)"} {
 						if !strings.Contains(screen, want) {
 							t.Errorf("raid control changed: missing %q", want)
 						}

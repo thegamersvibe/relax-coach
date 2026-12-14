@@ -70,8 +70,9 @@ Existing saved files are not rewritten automatically.
 
 ## Phase-one metadata
 
-- Pass `InstanceName` from the zone-change line that opened the segmented run.
-  Preserve it exactly, including across an accepted re-entry. Missing logged
+- Pass `InstanceName` as segmentation gives it: the last zone-change name the
+  log wrote for the run's instance id, exact, a later named line (a repeat or
+  an accepted re-entry) replacing an earlier one. Missing logged
   names yield `raid.name: null` (or dungeon `name: null`); never substitute a
   configured instance label.
 - R6 provides death evidence timestamps, but no sentence/count summary. The

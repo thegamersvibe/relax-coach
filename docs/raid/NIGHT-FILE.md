@@ -302,7 +302,7 @@ and does not write `87.0`), so the writer is its own small one, with a test per 
 | `dataVersion` | string | optional | Shared item database release tag, present only when a measure read it; otherwise absent (4A row 18). |
 | `sourceLog` | object | optional | `{sha256, bytes}` of the entire unchanged raw log, including lines outside runs. No path or PC identifier (4A row 19). |
 | `gameBuild` | string or null | yes | Game build from the log header, as written; `null` if the log has none. |
-| `raid` | object | yes | `{"name": string or null, "instanceId": integer or null}`: the name from the zone-change line that opened this run. |
+| `raid` | object | yes | `{"name": string or null, "instanceId": integer or null}`: the last zone-change name the log wrote for this run's instance id. |
 | `start` | time pair | yes | Start of the first fight. |
 | `loggers` | array of strings | yes | Characters whose logs this file was built from, names as logged. |
 | `fights` | array of fight | yes | In start order. |
@@ -311,11 +311,16 @@ and does not write `87.0`), so the writer is its own small one, with a test per 
 | `assignments` | array of assignment | yes | Empty when none were set. |
 | `softReserve` | | absent | Does not exist in format version 1. |
 
-`raid.name` retains the exact name from the zone-change line that opened the run,
-without normalization. It is `null` only when there is no such line carrying a
-name (for example, the log begins inside the instance). Repeated zone lines and
-an accepted re-entry do not replace that opening name. Never substitute the
-configured instance label. The engine retains this metadata without changing
+`raid.name` is the exact name from the last zone-change line the log wrote for
+the run's instance id, without normalization. The game can write a placeholder
+name and correct it a moment later with the same id, so a repeated zone line or
+an accepted re-entry carrying a name replaces the earlier one; a zone line
+without a name keeps it. A zone line for another instance id opens another run
+and never renames this one. It is `null` only when no such line carries a name
+(for example, the log begins inside the instance). Never substitute the
+configured instance label. The app's night listing shows the same name; only
+when it is `null` does the listing fall back to the configured label, then
+`Unlisted instance <id>`. The engine retains this metadata without changing
 run or fight admission.
 
 `dataVersion` and `sourceLog` are optional additive fields: `formatVersion` remains 1.
@@ -413,8 +418,12 @@ Build and streaming Read, including index-only reads. They are not copied into
 | `outcome` | string or null | yes | `kill` or `wipe` from the end line's success field; `null` for a pull or a fight without an end line. |
 | `partial` | boolean | yes | The log starts or ends inside the fight. |
 
-An empty fight name is written as `Encounter <id>` when an encounter id exists,
-otherwise `Unnamed fight`; it is never `null`. Complete bosses must have an
+A boss fight is named by its encounter line. A pull is named after its first
+NPC: the first named `Creature-` or `Vehicle-` unit in its lines, target before
+source. A player, a `Pet-` unit, a unit a player controls (totems, guardians,
+mind control) or owns, and a pet or guardian whose owner is unknown never name
+a pull. An empty fight name is written as `Encounter <id>` when an encounter id
+exists, otherwise `Unnamed fight`; it is never `null`. Complete bosses must have an
 encounter id, server duration and outcome, or the writer refuses publication.
 
 ## Player (`players[<name as logged>]`)
@@ -915,7 +924,7 @@ built the same way, from the run's sorted complete boss fight ids, excluding tra
 |---|---|
 | File name | `dungeon-YYYYMMDD-<first 8 of the run's id>.json`, same date rule |
 | `kind` | `dungeon` |
-| `raid` | Absent; replaced by `instanceId` (integer) and `name` (string or null, with the same opening-zone name rule as `raid.name`) |
+| `raid` | Absent; replaced by `instanceId` (integer) and `name` (string or null, with the same last-zone name rule as `raid.name`) |
 | `partial` | Boolean at top level: the log starts mid-fight; an EOF/header cut affects the open fight, not this flag |
 | Fight `type` | `boss` or `pull`, as in the night file |
 | Player `night` | Replaced by `run`: `{"score": number or null, "coverage": number}`, no rank |
