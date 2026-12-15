@@ -107,7 +107,7 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   moves past both so a night's `configVersion` tells these nights from
   1.8.3 and 1.10.0 nights.
 
-### Bear lookup (scoring 1.10.0, 1.9.12)
+### Bear lookup (scoring 1.10.0, 1.9.11)
 
 - The feral talent tree has one spec id, so a bear tank and a cat are both
   `DRUID.feral`. On a boss kill such a player's outside cell follows his form
