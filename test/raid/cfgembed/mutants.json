@@ -219,5 +219,47 @@
     "new": "\tif !exists || !valid {\n\t\treturn legacy, legacy, legacyOK, false\n\t}",
     "killed_by": "TestHostedRulesUnverifiablePairIsNoCache",
     "rule": "r4 B2: an unverifiable manifest is no cache (built-in rules, no tag)"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "\tif !singleObject(b) {\n",
+    "new": "\tif false && !singleObject(b) {\n",
+    "killed_by": "TestHostedRulesUnverifiablePairIsNoCache",
+    "rule": "r5 B2: the manifest is checked as one object before it is decoded"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "\t_, err := dec.Token()\n\treturn err == io.EOF\n",
+    "new": "\t_, err := dec.Token()\n\treturn err == io.EOF || err != nil\n",
+    "killed_by": "TestHostedRulesUnverifiablePairIsNoCache",
+    "rule": "r5 B2: nothing may follow the manifest object (a trailing })"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "if err != nil || !isKey || seen[strings.ToLower(key)] {",
+    "new": "if err != nil || !isKey {",
+    "killed_by": "TestHostedRulesUnverifiablePairIsNoCache",
+    "rule": "r5 B2: a duplicate manifest member is refused"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "\tremoveOtherDocuments(dir, now.Document)\n",
+    "new": "",
+    "killed_by": "TestHostedRulesFailedSavesLeaveOneUncommittedDocument",
+    "rule": "r5 n1: a save removes the documents earlier failed saves left"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "isDoc && isJSON && validHex(h, false) && h != keep {",
+    "new": "isDoc && isJSON && h != keep {",
+    "killed_by": "TestHostedRulesCleanupKeepsOtherNames",
+    "rule": "r5 n2: cleanup only removes sha256-named documents"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "if m, exists, _ := readCommit(dir); doc == nil && exists {",
+    "new": "if m, exists, _ := readCommit(dir); false && doc == nil && exists {",
+    "killed_by": "TestHostedRulesDamagedDocumentStaysUntaggedAfterAFailedSave",
+    "rule": "r5 n3: a damaged document's fallback stays untagged after a failed save"
   }
 ]
