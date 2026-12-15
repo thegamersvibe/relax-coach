@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log"
 	"os"
@@ -83,12 +84,43 @@ func readCommit(dir string) (m rulesCommit, exists, ok bool) {
 	if !read {
 		return m, true, false
 	}
+	if !singleObject(b) {
+		return rulesCommit{}, true, false
+	}
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.DisallowUnknownFields()
-	if dec.Decode(&m) != nil || dec.More() || m.Schema != 1 || !validHex(m.Document, true) || !validHex(m.Legacy, m.Document == "") || !validHex(m.Next, true) {
+	if dec.Decode(&m) != nil || m.Schema != 1 || !validHex(m.Document, true) || !validHex(m.Legacy, m.Document == "") || !validHex(m.Next, true) {
 		return rulesCommit{}, true, false
 	}
 	return m, true, true
+}
+
+// singleObject reports whether b is one JSON object, each member name once
+// (compared as encoding/json matches them, case-insensitively), and nothing
+// but white space after it.
+func singleObject(b []byte) bool {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+		return false
+	}
+	seen := map[string]bool{}
+	for dec.More() {
+		tok, err := dec.Token()
+		key, isKey := tok.(string)
+		if err != nil || !isKey || seen[strings.ToLower(key)] {
+			return false
+		}
+		seen[strings.ToLower(key)] = true
+		var v json.RawMessage
+		if dec.Decode(&v) != nil {
+			return false
+		}
+	}
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('}') {
+		return false
+	}
+	_, err := dec.Token()
+	return err == io.EOF
 }
 
 // stripAvoidable returns raw without its top-level "avoidable" member, every
@@ -269,6 +301,9 @@ func StoreHostedRules(dir string, raw []byte) (int64, error) {
 			return 0, err // the last committed rules keep scoring
 		}
 	}
+	// Documents of earlier failed saves are not committed: only the
+	// manifest's document is ever read.
+	removeOtherDocuments(dir, now.Document)
 	if err = keepDocument(dir, raw); err != nil {
 		return 0, err
 	}
@@ -296,12 +331,18 @@ func StoreHostedRules(dir string, raw []byte) (int64, error) {
 
 // currentCommit is the manifest of the copy that scores now (Document ""
 // when none does), its document kept under its sha256 name: the committed
-// document, or (an older cache with no manifest, or a damaged document) the
-// legacy file itself. It also returns the committed legacy bytes.
+// document, or (an older cache with no manifest) the legacy file itself; with
+// a damaged document the manifest as it is, so the fallback stays untagged.
+// It also returns the committed legacy bytes.
 func currentCommit(dir string) (rulesCommit, []byte, error) {
 	doc, legacy, ok, _ := committedRules(filepath.Join(dir, hostedRulesName))
 	if !ok {
 		return rulesCommit{Schema: 1}, nil, nil
+	}
+	if m, exists, _ := readCommit(dir); doc == nil && exists {
+		// a damaged document: the legacy fallback stays untagged (the
+		// manifest keeps naming the damaged one) until a save succeeds
+		return rulesCommit{Schema: 1, Document: m.Document, Legacy: m.Legacy}, legacy, nil
 	}
 	if doc == nil {
 		doc = legacy
@@ -369,7 +410,9 @@ func removeOtherDocuments(dir, keep string) {
 	}
 	for _, e := range es {
 		n := e.Name()
-		if strings.HasPrefix(n, hostedRulesDocPrefix) && strings.HasSuffix(n, ".json") && n != filepath.Base(docPath(dir, keep)) {
+		h, isDoc := strings.CutPrefix(n, hostedRulesDocPrefix)
+		h, isJSON := strings.CutSuffix(h, ".json")
+		if isDoc && isJSON && validHex(h, false) && h != keep { // only the names this cache writes
 			_ = removeRegular(dir, n)
 		}
 	}
