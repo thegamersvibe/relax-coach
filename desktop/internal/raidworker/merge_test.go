@@ -62,6 +62,7 @@ type fakeSite struct {
 	configCalls    int      // score/config requests
 	configBodies   int      // documents sent with their body (downloads)
 	configRequests [][]byte // the request bodies, in order
+	configReaders  []string // each request's X-Raid-Rules-Reader values, in order
 	// paths records every request path, in order (score_mode_test.go).
 	paths []string
 	// score, when set, serves the score/* worker routes and the upload

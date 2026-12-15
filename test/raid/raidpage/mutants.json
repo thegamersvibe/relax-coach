@@ -477,7 +477,7 @@
   },
   {
     "file": "desktop/hosted_rules.go",
-    "old": "\t\t\treturn refusedRules(reply.Body)",
+    "old": "\t\t\treturn refusedRules(dir, reply.Body)",
     "new": "\t\t\treturn \"\"",
     "killed_by": "TestHostedRulesRefusedDownloadKeepsTheCache"
   },
@@ -619,6 +619,18 @@
     "old": "{{range .Why}}<li>{{raidName .}}</li>",
     "new": "{{range .Why}}<li>{{.}}</li>",
     "killed_by": "TestRaidExplainStringsDropInvisibleCharacters"
+  },
+  {
+    "file": "desktop/raid.html",
+    "old": "{{range .OfficerAvoidable}}<p>{{.}}</p>{{end}}",
+    "new": "{{with .OfficerAvoidable}}<p>{{index . 0}}</p>{{end}}",
+    "killed_by": "TestRaidOfficerAvoidableLinesRendered"
+  },
+  {
+    "file": "desktop/raid.html",
+    "old": "{{if not .OfficerAvoidable}}<p>{{.Evidence.Text}}</p>{{end}}",
+    "new": "<p>{{.Evidence.Text}}</p>",
+    "killed_by": "TestRaidOfficerAvoidableLinesRendered"
   },
   {
     "file": "desktop/internal/raid/pipeline/page.go",
