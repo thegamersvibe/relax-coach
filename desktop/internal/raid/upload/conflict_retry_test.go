@@ -161,8 +161,8 @@ func TestReceiptKeepsSentPrepAndResendReplaysIt(t *testing.T) {
 			if json.Unmarshal(data, &old) != nil || old.RawHash != hash || old.Status != "complete" {
 				t.Fatalf("older reader: %s", data)
 			}
-			// The job ended: its frozen copy is gone. A re-capture freezes new bytes.
-			_ = os.Remove(filepath.Join(c.dir, prepDir, first.SHA256+".gz"))
+			// The job ended; the complete receipt keeps its frozen copy
+			// (TestCompleteReceiptKeepsItsFrozenPrep). A re-capture freezes new bytes.
 			second, _ := FreezePrep(c.dir, []byte(strings.Replace(prepFixture, "nights={}", "nights={} ", 1)))
 			in.Prep = second
 			newID := strings.Repeat("c", 64)
