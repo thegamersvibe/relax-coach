@@ -50,7 +50,7 @@ func TestFightWithEveryNewField(t *testing.T) {
 		modeltest.At(62001).Pos(1000, 50).Build(), // the last line, ending at byte 1050
 	}
 	f := modeltest.NewFight("f1", enc, events...).RunInstance(329).Partial().Players(tank, healer).Combatants(combatant).ObservedGroupSize(2).
-		Owner(pet, healer).Unowned("Pet-0-unknown").BossUnits(boss).Role(tank, "tank").Role(healer, "healer").
+		Owner(pet, healer).Unowned("Pet-0-unknown").BossUnits(boss).Role(tank, "tank").Role(healer, "healer").OffTank(healer).
 		Spec(tank, "WARRIOR.protection").Class(tank, "WARRIOR").Class(healer, "PRIEST").TalentClass(tank, "WARRIOR").Range().Build()
 	allSet(t, f)
 	if !f.Boss || f.InstanceID != 329 || f.DifficultyID != 1 || f.DurationMs != model.Some(61000) || f.StartMs != 800 || f.EndMs != 62001 {
