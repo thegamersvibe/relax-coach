@@ -275,7 +275,25 @@ func privateWrite(dir, name string, data []byte) error {
 	if err != nil {
 		return err
 	}
-	return os.Rename(f.Name(), filepath.Join(dir, name))
+	return renameReplacing(f.Name(), filepath.Join(dir, name))
+}
+
+// renameReplacing moves a closed temp file over its target. On Windows another
+// process (a virus scanner reading a file it has just seen closed) can hold the
+// temp file for a few milliseconds, so the move fails with a sharing violation.
+// Such errors are retried for a short, fixed time; nothing else is retried, and
+// the file and its permissions are never touched between attempts.
+func renameReplacing(from, to string) error {
+	err := os.Rename(from, to)
+	for wait, spent := time.Millisecond, time.Duration(0); err != nil && transientRename(err) && spent < renameRetryBudget; wait *= 2 {
+		if wait > 50*time.Millisecond {
+			wait = 50 * time.Millisecond
+		}
+		time.Sleep(wait)
+		spent += wait
+		err = os.Rename(from, to)
+	}
+	return err
 }
 func pause(ctx context.Context, d time.Duration) error {
 	t := time.NewTimer(d)
