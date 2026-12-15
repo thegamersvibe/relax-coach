@@ -87,6 +87,10 @@ MUTANTS = [
     ("upload-saved-prep-vanished-guard-removed", "internal/raid/upload/raw_contract.go", [("\t\tif verifying, _ := ctx.Value(verificationKey{}).(bool); !verifying {\n\t\t\treturn false, ErrPrepVanished\n\t\t}\n", "")], "./internal/raid/upload", "TestSavedPrepVanishedStopsBeforeAnyStart"),
     # A retire abandons the row the saved choice describes: the choice goes too.
     ("upload-retire-keeps-start-prep", "internal/raid/upload/manager_lifecycle.go", [("\t\t\ts.Jobs[i].StartPrep = nil\n", "")], "./internal/raid/upload", "TestRetiredJobWithSweptPrepResumesPrepLess"),
+    # #177: the fake's score/publish refuses a missing or different
+    # sourceSnapshot (409 sources_changed), so a worker that drops the issued
+    # snapshot no longer publishes through the fake.
+    ("worker-publish-drops-snapshot", "internal/raidworker/score_mode.go", [("\"jobId\": j.JobID, \"attempt\": j.Attempt, \"sourceSnapshot\": src.SourceSnapshot,", "\"jobId\": j.JobID, \"attempt\": j.Attempt, \"sourceSnapshot\": \"\",")], "./internal/raidworker", "TestScorePublishPublishesThroughFinish"),
     ('reader-header-renamed', 'internal/raid/upload/raidrules.go', [('RaidRulesReaderHeader = "X-Raid-Rules-Reader"', 'RaidRulesReaderHeader = "X-Raid-Rules-Readers"')], './internal/raid/upload', 'TestRaidRulesReaderMatchesSiteFixture'),
 ]
 
