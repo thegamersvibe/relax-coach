@@ -232,10 +232,16 @@ func (b *Builder) Page(run fights.Run, parsed logfmt.ParseReport, officerPath st
 	} else if run.Kind != model.RunRaid {
 		p.NonRaidLabel = "Unlisted instance run"
 	}
+	// The listing names the run as its night file does (fights.runName via
+	// run.InstanceName); the configured label, then the id, only when the log
+	// names it nowhere (raid.name null).
 	for _, i := range c.Instances.Instances {
 		if i.ID == run.InstanceID {
 			p.Title = i.Name
 		}
+	}
+	if run.InstanceName != "" {
+		p.Title = run.InstanceName
 	}
 	if run.Partial {
 		p.LogStatus = "partial"
@@ -313,7 +319,7 @@ func (b *Builder) Page(run fights.Run, parsed logfmt.ParseReport, officerPath st
 		// his own line does.
 		nightRoles := map[string]string{}
 		for _, ns := range prep.Scores {
-			if sum, err := score.NightRoleParts(run.Fights, ns, c); err == nil {
+			if sum, err := score.NightRoleParts(run.Kind, run.Fights, ns, c); err == nil {
 				nightRoles[ns.PlayerID] = sum.Role
 			}
 		}
@@ -334,7 +340,7 @@ func (b *Builder) Page(run fights.Run, parsed logfmt.ParseReport, officerPath st
 	}
 	for i, a := range roster {
 		s := byID[a.ID]
-		summary, err := score.NightRoleParts(run.Fights, s, c)
+		summary, err := score.NightRoleParts(run.Kind, run.Fights, s, c)
 		if err != nil {
 			return Page{}, err
 		}
@@ -361,7 +367,7 @@ func (b *Builder) Page(run fights.Run, parsed logfmt.ParseReport, officerPath st
 					mine = append(mine, d)
 				}
 			}
-			row.Why, row.Next = ExplainPlayer(ExplainInput{Night: s, Summary: summary, Fights: fightsByID, Deaths: mine, Avoidable: countedAvoid.Player[a.ID], AvoidRoles: countedAvoid.Roles, DamageTaken: countedAvoid.Taken[a.ID], Config: c})
+			row.Why, row.Next = ExplainPlayer(ExplainInput{Night: s, Summary: summary, Fights: fightsByID, Deaths: mine, Avoidable: countedAvoid.Player[a.ID], AvoidRoles: countedAvoid.Roles, DamageTaken: countedAvoid.Taken[a.ID], Config: c, RunKind: run.Kind})
 		}
 		if !s.Tenths.Present {
 			p.Unscored = append(p.Unscored, row)

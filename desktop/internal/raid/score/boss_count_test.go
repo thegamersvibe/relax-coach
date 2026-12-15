@@ -83,11 +83,11 @@ func TestNightTableAfterBossesDropWithZeroTrashShare(t *testing.T) {
 		if len(rows) != 1 || n.Tenths != rows[0].Tenths || !n.Tenths.Present {
 			t.Fatalf("score: night %v, want the pull's %+v", n.Tenths, rows)
 		}
-		got, err := score.NightRoleParts(fights, n, c)
+		got, err := score.NightRoleParts(model.RunRaid, fights, n, c)
 		if err != nil {
 			t.Fatal(err)
 		}
-		want, err := score.NightRoleParts(fights, model.NightScore{Fights: rows}, stock)
+		want, err := score.NightRoleParts(model.RunRaid, fights, model.NightScore{Fights: rows}, stock)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -116,15 +116,15 @@ func TestAllCoreMissingNightTableKeepsBossShare(t *testing.T) {
 		if n.UnrankedReason != model.CorePartReason("output") || !n.Tenths.Present {
 			t.Fatalf("fixture: night %v reason=%q", n.Tenths, n.UnrankedReason)
 		}
-		got, err := score.NightRoleParts(fights, n, c)
+		got, err := score.NightRoleParts(model.RunRaid, fights, n, c)
 		if err != nil {
 			t.Fatal(err)
 		}
-		want, err := score.NightRoleParts(fights, w, free)
+		want, err := score.NightRoleParts(model.RunRaid, fights, w, free)
 		if err != nil {
 			t.Fatal(err)
 		}
-		pullOnly, err := score.NightRoleParts(fights, model.NightScore{Fights: rowsOf(n, pull.ID)}, c)
+		pullOnly, err := score.NightRoleParts(model.RunRaid, fights, model.NightScore{Fights: rowsOf(n, pull.ID)}, c)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -19,6 +19,7 @@ const (
 	relinkOfficerOff     = `{"role":"officer","isOfficer":true,"serverScoring":false}`
 	relinkOfficerUnknown = `{"role":"officer","isOfficer":true}`
 	relinkMember         = `{"role":"member","isOfficer":false,"serverScoring":true}`
+	relinkNonMember      = `{"role":"raider","isOfficer":false,"serverScoring":true}`
 	relinkMalformed      = `{"role":`
 )
 
@@ -165,17 +166,18 @@ func relinkQueue(t *testing.T, c Transport) (*Manager, RawInput) {
 // must then do.
 type relinkCase struct {
 	name, me string
-	send     bool // only B officer/on uploads
+	send     bool // only B member/on or officer/on uploads
 }
 
 var relinkCases = []relinkCase{
-	{"member", relinkMember, false},
+	{"non-member", relinkNonMember, false},
 	{"officer-off", relinkOfficerOff, false},
 	{"officer-unknown", relinkOfficerUnknown, false},
 	{"officer-on", relinkOfficerOn, true},
+	{"member-on", relinkMember, true},
 }
 
-// relinkVerdict waits for the job to be decided, then checks it: only B
+// relinkVerdict waits for the job to be decided, then checks it: only B member or
 // officer/on starts a raw upload and PUTs it; a refusal is B's own /me's.
 func relinkVerdict(t *testing.T, m *Manager, s *relinkSite, tc relinkCase) {
 	t.Helper()
@@ -227,8 +229,8 @@ func relinkVerdict(t *testing.T, m *Manager, s *relinkSite, tc relinkCase) {
 // log is enqueued again; a link for device B completes, then Wake; A's held
 // /me returns a body the client cannot read. The superseded failure falls back
 // to the newest applied answer, which is A's: it must not authorize B's send.
-// B's own /me decides: member, officer/off and officer/unknown send nothing;
-// officer/on (the control) uploads.
+// B's own /me decides: a non-member role, officer/off and officer/unknown send nothing;
+// officer/on and member/on (the controls) upload.
 func TestUploadOnlyRelinkMalformedMeRefusesB(t *testing.T) {
 	for _, tc := range relinkCases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -311,7 +313,7 @@ func TestUploadOnlyRawBindsToken(t *testing.T) {
 	s.mu.Lock()
 	s.holdPath = "/api/raid-logs/upload/start"
 	s.mu.Unlock()
-	ctx := context.WithValue(context.WithValue(context.Background(), serverScoringKey{}, true), uploadOnlyOfficerKey{}, true)
+	ctx := context.WithValue(context.WithValue(context.Background(), serverScoringKey{}, true), uploadOnlyMemberKey{}, true)
 	done := make(chan error, 1)
 	go func() { done <- c.UploadRaw(ctx, found) }()
 	relinkWaitEntered(t, s)

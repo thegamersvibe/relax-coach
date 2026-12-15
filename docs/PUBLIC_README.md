@@ -2,7 +2,22 @@
 
 A leveling coach for **World of Warcraft: Forever**, with a Windows application for reports and addon updates.
 
-This is a **legacy Coach-only archive**, not the current combined guild download. For Coach, Journey and guide content together, use `RelaxCoach-RaidBundle-1.9.9.zip` on [release v1.9.9](https://github.com/thegamersvibe/relax-coach/releases/tag/v1.9.9). A current release need not contain a Coach-only ZIP.
+This is a **legacy Coach-only archive**, not the current combined guild download. For Coach, Journey and guide content together, use `RelaxCoach-RaidBundle-1.9.10.zip` on [release v1.9.10](https://github.com/thegamersvibe/relax-coach/releases/tag/v1.9.10). A current release need not contain a Coach-only ZIP.
+
+## What's new in v1.9.10
+
+- **The upload status line shows the current state.** Retry and Wake keep a waiting upload's message instead of replacing it with the linked line, and an upload held until the site says whether it scores uploaded logs says so on every pass, also after a restart. After a queue removal or a restart, the line follows the queue instead of keeping an old message. The standard build no longer asks the site again on Retry or Wake when nothing is queued.
+- **Dungeon wipes weigh as before.** v1.9.8 applied the new wipe weighting to boss wipes in dungeons too. From v1.9.10 it applies to raids only: in a dungeon (or a run the app could not label) a boss wipe weighs half a kill again, there are no farm wipes, and a short boss pull counts toward coverage.
+- **Avoidable damage only counts hits on a player who is up.** A resurrection the log contradicts (his next health reading is 0) does not bring him back; until his health shows again, he dies again or the fight ends, hits on him are not avoidable damage, carrier splash on him is nobody's charge, and his death is not blamed on a hit he took as a corpse. A fight whose log clock steps backwards, or an admitted hit with no damage amount, leaves avoidable damage unmeasured for that fight instead of a clean 100. Removing one movement-lock aura keeps a player locked while he still holds another.
+- **The officer page's night table and Why this score read the same fights as the score.** No score changes.
+- **Night names follow the log.** A run is named by the last zone name the log wrote for it, in the night file and in the night list, so on non-English game clients the night list now shows the raid's localized zone name. A pull is named after its first NPC, never after a player. No score changes. Nights already on the site keep their old names until they are saved or scored again.
+- **Upload log for every guild member.** Once the guild site scores uploads itself, **Upload log** appears for every linked guild member, not only officers and admins. While the site's switch is off or cannot be confirmed, nothing changes.
+- **Uploads carry the raid's prep data.** A combat-log upload now also sends a small excerpt of the Relax Raid prep reports for the players in that raid, so the guild site can score preparation from the addon's data. It holds only those players' reports from that raid's time window, never settings, ranks or the whole save, and it is capped at 1 MiB. If the excerpt cannot be built safely, the log is uploaded without it.
+- **Known limit:** re-uploading a night first uploaded from another PC or an older app version may be refused; upload it from the PC that first sent it.
+- **Scoring version 1.8.2.** The scoring rules move from **1.8.0** to **1.8.2**, so a night file shows which rules scored it. A raid night's score changes only where the avoidable-damage cases above occur. Nights already saved on this PC keep their scores until the combat log is scored again.
+- **Update from 1.9.9, 1.9.8, 1.9.7, 1.9.6, 1.9.5, 1.9.4, 1.9.3, 1.9.2, 1.9.1 or 1.8.x:** use **Updates → Update everything**, or **Check App Update → Update App** first, then **Updates → Check → Update**. On **1.9.0**, update the app first; it restores verified quarantined entries at startup. Close WoW and restart the app if saves are deferred, then update the bundle. Apps before 1.8.0 still need the app update first.
+- Coach and the Windows app are **1.9.10**; Coach changes only its version number. Relax Raid stays **0.3.1**, byte-for-byte unchanged; Relax Journey (`4.00.04`), guide content (`4.00.12`) and Relax Quest Planner (`0.4.0`) are unchanged.
+- **Not tested in game: alpha, owner's decision.** Offline checks do not establish native Windows or game acceptance.
 
 ## What's new in v1.9.9
 

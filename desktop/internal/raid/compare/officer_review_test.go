@@ -7,6 +7,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 )
 
 func TestOfficerBOM(t *testing.T) {
@@ -39,7 +41,7 @@ func TestOfficerTrimNames(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(got, want) || !bytes.Equal(data, before) {
 		t.Fatalf("trim both lists, preserving order, spelling and officer label: %+v %v", got, err)
 	}
-	report, err := Compare(ns, roster, config(t), got, fights)
+	report, err := Compare(ns, roster, config(t), got, model.RunRaid, fights)
 	if err != nil || len(report.Top) != 2 || len(report.Bottom) != 1 || report.Top[0].PlayerID != ns[3].PlayerID || report.Top[1].PlayerID != ns[2].PlayerID || report.Bottom[0].PlayerID != ns[0].PlayerID {
 		t.Fatalf("trimmed parsed names did not resolve: %+v %v", report, err)
 	}
@@ -80,7 +82,7 @@ func TestOfficerNameByteLimit(t *testing.T) {
 					if err == nil || !reflect.DeepEqual(got, OfficerFile{}) {
 						t.Errorf("overlong name accepted: error=%v", err)
 					}
-					r, err := Compare(nil, nil, config(t), f, nil)
+					r, err := Compare(nil, nil, config(t), f, model.RunRaid, nil)
 					if err == nil || !reflect.DeepEqual(r, Report{}) {
 						t.Errorf("typed file bypassed the name byte limit: %+v %v", r, err)
 					}

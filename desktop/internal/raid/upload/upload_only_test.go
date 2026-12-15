@@ -291,7 +291,7 @@ func TestClientRefusesUploadOnlyWhenOff(t *testing.T) {
 			t.Fatalf("client sent an upload-only input with server scoring off: err=%v calls=%v", err, f.calls)
 		}
 	}
-	if err := c.UploadRaw(context.WithValue(context.WithValue(context.Background(), serverScoringKey{}, true), uploadOnlyOfficerKey{}, true), found); err != nil || len(f.calls) == 0 {
+	if err := c.UploadRaw(context.WithValue(context.WithValue(context.Background(), serverScoringKey{}, true), uploadOnlyMemberKey{}, true), found); err != nil || len(f.calls) == 0 {
 		t.Fatalf("client refused an upload-only input with server scoring on: err=%v calls=%v", err, f.calls)
 	}
 }

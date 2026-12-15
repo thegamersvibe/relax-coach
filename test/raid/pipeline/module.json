@@ -1,0 +1,8 @@
+{
+  "kind": "go",
+  "limit": 120,
+  "source": "desktop/internal/raid/pipeline/",
+  "test": ["go", "-C", "desktop", "test", "-race", "-count=1", "./internal/raid/pipeline/..."],
+  "depends": ["model", "cfg", "score", "compare", "death", "fights", "logfmt", "prepread", "result"],
+  "inputs": ["rules/raid/"]
+}

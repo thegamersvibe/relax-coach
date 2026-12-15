@@ -79,11 +79,11 @@
      "Warnings": [
       "literal assignment"
      ],
-     "Title": "Stratholme",
+     "Title": "Synthetic Parity Instance",
      "Date": "3 Feb 2026",
      "Logger": "Nonraidmember-Example",
      "Duration": "4m39s",
-     "ConfigVersion": "1.8.0",
+     "ConfigVersion": "1.8.2",
      "LogStatus": "complete",
      "NonRaidLabel": "Dungeon run",
      "Dungeon": true,
@@ -1255,8 +1255,8 @@
      ]
     },
     "NightFile": {
-     "configVersion": "1.8.0",
-     "contentHash": "821620e4fb9e1e61b7d1bd17bb71857f68eae8734173957cb06e42355621ba42",
+     "configVersion": "1.8.2",
+     "contentHash": "4c7983669f9f82d1405febf01faa45c86be921dd3c497002591825d9b688f083",
      "fights": [
       {
        "durationMs": 60000,
@@ -1803,11 +1803,11 @@
      "Warnings": [
       "literal assignment"
      ],
-     "Title": "Stratholme",
+     "Title": "Synthetic Parity Instance",
      "Date": "3 Feb 2026",
      "Logger": "Nonraidmember-Example",
      "Duration": "4m39s",
-     "ConfigVersion": "1.8.0",
+     "ConfigVersion": "1.8.2",
      "LogStatus": "complete",
      "NonRaidLabel": "Dungeon run",
      "Dungeon": true,
@@ -2979,8 +2979,8 @@
      ]
     },
     "NightFile": {
-     "configVersion": "1.8.0",
-     "contentHash": "3777c09e6071d402d5031081a529db4ab686f12657853d0f012d346f671f597f",
+     "configVersion": "1.8.2",
+     "contentHash": "26fed0c42b06ed2211c3e0e552c916c2365b402a82787b00f783e60a6a6d3206",
      "fights": [
       {
        "durationMs": 60000,
@@ -3592,11 +3592,11 @@
      "Warnings": [
       "literal assignment"
      ],
-     "Title": "Stratholme",
+     "Title": "Synthetic Parity Instance",
      "Date": "3 Feb 2026",
      "Logger": "Nonraidmember-Example",
      "Duration": "3m20s",
-     "ConfigVersion": "1.8.0",
+     "ConfigVersion": "1.8.2",
      "LogStatus": "partial",
      "NonRaidLabel": "Dungeon run",
      "Dungeon": true,
@@ -4473,8 +4473,8 @@
      ]
     },
     "NightFile": {
-     "configVersion": "1.8.0",
-     "contentHash": "70b2387cbcf084a7768be378695c0ad2fea521ecb17e0a2af6f31054dcff5389",
+     "configVersion": "1.8.2",
+     "contentHash": "0096116cf69dcc205a91d53e29217bd8a11b062af7d6bc103ae12c3005f574b2",
      "fights": [
       {
        "durationMs": 6001,
@@ -4844,11 +4844,11 @@
      "Warnings": [
       "literal assignment"
      ],
-     "Title": "Stratholme",
+     "Title": "Synthetic Parity Instance",
      "Date": "3 Feb 2026",
      "Logger": "Nonraidmember-Example",
      "Duration": "3m20s",
-     "ConfigVersion": "1.8.0",
+     "ConfigVersion": "1.8.2",
      "LogStatus": "partial",
      "NonRaidLabel": "Dungeon run",
      "Dungeon": true,
@@ -5725,8 +5725,8 @@
      ]
     },
     "NightFile": {
-     "configVersion": "1.8.0",
-     "contentHash": "638e5e6d19016ba71a6a8257623b9dd3fb4c7d5ba068194396c53ec3ba94142a",
+     "configVersion": "1.8.2",
+     "contentHash": "0bd7488f52091d46c65ea527a71d13cd933b38c5de4e9dadcf185ca2623e24c2",
      "fights": [
       {
        "durationMs": 6001,
@@ -6159,11 +6159,11 @@
      "Warnings": [
       "literal assignment"
      ],
-     "Title": "Unlisted instance 99",
+     "Title": "Synthetic Parity Instance",
      "Date": "3 Feb 2026",
      "Logger": "Nonraidmember-Example",
      "Duration": "1m20s",
-     "ConfigVersion": "1.8.0",
+     "ConfigVersion": "1.8.2",
      "LogStatus": "partial",
      "NonRaidLabel": "Unlisted instance run",
      "Dungeon": false,
@@ -7607,11 +7607,11 @@
      "Warnings": [
       "literal assignment"
      ],
-     "Title": "Unlisted instance 99",
+     "Title": "Synthetic Parity Instance",
      "Date": "3 Feb 2026",
      "Logger": "Nonraidmember-Example",
      "Duration": "1m20s",
-     "ConfigVersion": "1.8.0",
+     "ConfigVersion": "1.8.2",
      "LogStatus": "partial",
      "NonRaidLabel": "Unlisted instance run",
      "Dungeon": false,

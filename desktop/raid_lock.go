@@ -128,7 +128,7 @@ func (a *App) raidSiteAskLocked(maxAge time.Duration) bool {
 // admission (unchanged). siteOK: the in-game reading refused, but the save
 // exists, fits its budget and parses, so the site path may open it.
 func (a *App) raidInGameLocked() ([]byte, error, bool) {
-	data, err := a.raidSaveDataLocked()
+	data, err := a.readRaidSaveLocked()
 	if err != nil {
 		return nil, err, false
 	}
@@ -148,7 +148,10 @@ func (a *App) raidInGameLocked() ([]byte, error, bool) {
 	return data, nil, false
 }
 
-func (a *App) raidSaveDataLocked() ([]byte, error) {
+// readRaidSaveLocked reads the selected account's RelaxRaid.lua, at most one
+// byte over the bound, as one stable snapshot: a file that changes size or
+// time while read is refused. Called under App.mu; never another account.
+func (a *App) readRaidSaveLocked() ([]byte, error) {
 	available := false
 	for _, account := range a.accounts {
 		if account.ID == a.account {
@@ -168,8 +171,16 @@ func (a *App) raidSaveDataLocked() ([]byte, error) {
 		return nil, errRaidRankLocked
 	}
 	defer f.Close()
+	before, err := f.Stat()
+	if err != nil {
+		return nil, errRaidRankLocked
+	}
 	data, err := io.ReadAll(io.LimitReader(f, raidSaveMaxBytes+1))
 	if err != nil {
+		return nil, errRaidRankLocked
+	}
+	after, err := f.Stat()
+	if err != nil || after.Size() != before.Size() || !after.ModTime().Equal(before.ModTime()) || int64(len(data)) != after.Size() {
 		return nil, errRaidRankLocked
 	}
 	return data, nil

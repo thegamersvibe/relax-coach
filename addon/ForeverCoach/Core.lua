@@ -2,7 +2,7 @@
 local ADDON, FC = ...
 FC = FC or {}
 _G.ForeverCoach = FC
-FC.VERSION = "1.9.9"
+FC.VERSION = "1.9.10"
 FC.SCHEMA = 1
 
 local function safe(f, ...)

@@ -12,9 +12,9 @@ import (
 )
 
 const (
-	raidUploadOnlyUnavailable  = upload.UploadOnlyOff
-	raidUploadOnlyOfficersOnly = "Only officers can upload raid logs for the server to process."
-	raidUploadOnlyNoRaidNight  = "No raid night in this log."
+	raidUploadOnlyUnavailable = upload.UploadOnlyOff
+	raidUploadOnlyMembersOnly = "Only guild members can upload raid logs for the server to process."
+	raidUploadOnlyNoRaidNight = "No raid night in this log."
 )
 
 // raidUploadCandidate is one raid night a raw upload may name.
@@ -98,13 +98,16 @@ func (b *nativeBridge) uploadOnlyInput(path string) (upload.RawInput, []string, 
 		found.NightIDs = append(found.NightIDs, refs[i].ID)
 	}
 	in.Found = found
+	// The excerpt's save is the selected account's, read now; its scope is
+	// this same open file, bound by the digest the find pass named.
+	in.PrepExcerpt = b.raidPrepExcerpt(in, file, b.app.selectedRaidSave())
 	return in, notices, nil
 }
 
-// uploadRaidLog is the officer's Upload log action: refuse unless the build's
-// server-scoring switch is on, uploads are linked and on, and a fresh /me says
-// the site scores uploaded logs and this device is an officer's; then the find
-// pass, then the raw upload alone.
+// uploadRaidLog is a guild member's Upload log action: refuse unless the
+// build's server-scoring switch is on, uploads are linked and on, and a fresh
+// /me says the site scores uploaded logs and this device is a guild member's;
+// then the find pass, then the raw upload alone.
 func (b *nativeBridge) uploadRaidLog(path string) (string, error) {
 	m := b.services.uploads
 	if m == nil {
@@ -121,7 +124,7 @@ func (b *nativeBridge) uploadRaidLog(path string) (string, error) {
 		return "", errors.New("Uploads are off in Settings.")
 	}
 	ctx, cancel := context.WithTimeout(b.ctx, 30*time.Second)
-	officer, err := m.Officer(ctx)
+	_, err := m.Officer(ctx)
 	cancel()
 	if err != nil {
 		return "", err
@@ -130,8 +133,9 @@ func (b *nativeBridge) uploadRaidLog(path string) (string, error) {
 	if !m.ServerScoring() {
 		return "", errors.New(upload.UploadOnlySiteOff)
 	}
-	if !officer {
-		return "", errors.New(raidUploadOnlyOfficersOnly)
+	// Every guild member (member, officer or admin) may; any other role may not.
+	if !upload.MemberRole(m.Status().Role) {
+		return "", errors.New(raidUploadOnlyMembersOnly)
 	}
 	if strings.TrimSpace(path) == "" {
 		return "", errors.New("Put the combat log in the Combat log box.")

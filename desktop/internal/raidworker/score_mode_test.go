@@ -41,6 +41,7 @@ type fakeScore struct {
 	// loseLeaseAt expires the job's lease just before serving that route.
 	loseLeaseAt   string
 	prep          []byte // the prep excerpt issued with source 0 (raw bytes)
+	prepGz        []byte // when set, the exact gzip object issued for prep (the app's)
 	badPrep       bool   // issue a prep whose bytes differ from its manifest
 	calls         map[string]int
 	results       []map[string]any
@@ -242,6 +243,9 @@ func (f *fakeSite) serveScore(w http.ResponseWriter, r *http.Request) {
 			}
 			if prep != nil {
 				gz := zip(prep)
+				if i == 0 && z.prepGz != nil {
+					gz = z.prepGz
+				}
 				blob := fmt.Sprintf("/prep/%d", i)
 				f.blobs[blob] = gz
 				object := Object{SHA256: sum(gz), Bytes: int64(len(gz))}

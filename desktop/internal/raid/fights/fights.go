@@ -86,7 +86,7 @@ type Run struct {
 	nightRoles             map[string]string // frozen measured votes; not published in index mode
 	Kind                   model.RunKind
 	InstanceID             int64
-	InstanceName           string // Name on the opening zone-change line; empty when absent.
+	InstanceName           string // runName: the last zone name for the run's instance id; empty when absent.
 	Listed                 bool
 	NightID                string
 	StartMs, EndMs         int64
@@ -229,6 +229,9 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		fact := collectFightFacts(*f)
 		owners := p.stream.owners(runs, actors)
 		owners.project(f, fact.touched, owners.resolved(), fact.members)
+		if !f.Boss {
+			f.Name = pullName(fact.names, f.Owners, f.Unowned)
+		}
 		selectBosses(f, p)
 		d := indexDetail(*f, p)
 		fact.selected = p.DetailsFor != nil && p.DetailsFor(*f)
@@ -489,12 +492,14 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			}
 			if pendingExit && next == instance && withinGap(exitMs, e.TimeMs) {
 				pendingExit, enabled = false, true
+				r.InstanceName = runName(r.InstanceName, e.Zone.Name)
 				r.LastOffset, r.LastLen = e.Offset, e.Len // the run goes on
 				lastMs, latestMs = e.TimeMs, max(latestMs, e.TimeMs)
 				chainMs = max(chainMs, e.TimeMs) // the return restarts the chain
 				return nil
 			}
 			if enabled && knownZone && next == instance {
+				r.InstanceName = runName(r.InstanceName, e.Zone.Name)
 				if initialized {
 					r.LastOffset, r.LastLen = e.Offset, e.Len
 					lastMs = e.TimeMs
@@ -513,7 +518,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			} else {
 				flush(e.TimeMs, false)
 				instance, difficulty = next, e.Zone.Difficulty
-				r.InstanceName = e.Zone.Name
+				r.InstanceName = runName("", e.Zone.Name)
 			}
 			knownZone = true
 			enabled = !leaving
@@ -620,7 +625,10 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		}
 		if f == nil && combat(e) {
 			partial := len(r.Fights) == 0 && e.TimeMs-r.StartMs <= p.PullGapMs
-			f = &model.Fight{StartMs: e.TimeMs, InstanceID: instance, DifficultyID: difficulty, Partial: partial, Name: e.Dst.Name}
+			// Unnamed until its owners are known (finish and the run end
+			// name it), so a too-large refusal words a trash pull by its
+			// start only.
+			f = &model.Fight{StartMs: e.TimeMs, InstanceID: instance, DifficultyID: difficulty, Partial: partial}
 			if partial {
 				r.Partial = true
 			}
@@ -725,6 +733,56 @@ func infoPlayer(e model.Event) string {
 		return ""
 	}
 	return e.Info.PlayerID
+}
+
+// runName is the run's name rule, the one the night file's raid.name and the
+// night listing (pipeline Page.Title) both read through Run.InstanceName: the
+// last zone name the log wrote for the run's instance id. The game can write a
+// placeholder name and correct it a moment later with the same id; a line
+// back into the instance (a repeat or an accepted return) carries the newer
+// name. A line without a name (empty, or a bare nil token) keeps the one
+// before. Another instance id never reaches here: it opens its own run.
+func runName(current, logged string) string {
+	if logged == "" || logged == "nil" {
+		return current
+	}
+	return logged
+}
+
+// pullName names a trash pull after its first NPC: the first Creature- or
+// Vehicle- unit with a name, target before source, in line order. A player,
+// a Pet- unit, a unit a player controls (flag 0x100: totems, guardians,
+// mind control), one a player owns and an unowned pet or guardian never name
+// a pull; with no NPC the name is empty and the night file writes its
+// existing fallback. owners and unowned are the fight's projection; the run
+// end calls it again with the final ones, so every read mode agrees.
+func pullName(candidates []model.Actor, owners map[string]string, unowned []string) string {
+	for _, a := range candidates {
+		if !player(owners[a.ID]) && !slices.Contains(unowned, a.ID) {
+			return a.Name
+		}
+	}
+	return ""
+}
+
+// nameCandidates keeps, per unit, its first line that passes pullName's
+// line-local checks, in line order: compact evidence that outlives the
+// fight's released events. Ownership depends only on the unit id and is
+// checked later against the run's final facts, so the first candidate that
+// passes it is the unit a scan of every line would find.
+func nameCandidates(events []model.Event) []model.Actor {
+	var out []model.Actor
+	seen := map[string]bool{}
+	for _, e := range events {
+		for _, a := range [2]model.Actor{e.Dst, e.Src} {
+			if seen[a.ID] || !creature(a.ID) || a.Name == "" || a.Flags&0x100 != 0 || player(a.OwnerID) {
+				continue
+			}
+			seen[a.ID] = true
+			out = append(out, model.Actor{ID: a.ID, Name: a.Name})
+		}
+	}
+	return out
 }
 
 func combat(e model.Event) bool {
