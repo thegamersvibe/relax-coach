@@ -265,6 +265,22 @@ func TestHostedRulesUnverifiablePairIsNoCache(t *testing.T) {
 		"manifest not valid": func(t *testing.T, dir string) {
 			writeFile(t, filepath.Join(dir, hostedRulesCommitName), []byte(`{"schema":1,"document":"x"}`))
 		},
+		// Review r5 blocker 2: the manifest is one JSON object and nothing after it,
+		// with each member once.
+		"manifest with a trailing }": func(t *testing.T, dir string) {
+			editCommit(t, dir, func(b []byte) []byte { return append(b, '}') })
+		},
+		"manifest with trailing bytes": func(t *testing.T, dir string) {
+			editCommit(t, dir, func(b []byte) []byte { return append(b, " x"...) })
+		},
+		"manifest with a second object": func(t *testing.T, dir string) {
+			editCommit(t, dir, func(b []byte) []byte { return append(b, b...) })
+		},
+		"manifest with a duplicate document member": func(t *testing.T, dir string) {
+			editCommit(t, dir, func(b []byte) []byte {
+				return bytes.Replace(b, []byte(`{`), []byte(`{"document":"not a hash",`), 1)
+			})
+		},
 	} {
 		dir := storedRevision4(t)
 		damage(t, dir)
@@ -277,6 +293,33 @@ func TestHostedRulesUnverifiablePairIsNoCache(t *testing.T) {
 		if HostedRulesInUse(dir) {
 			t.Errorf("%s: reported in use", name)
 		}
+	}
+}
+
+// editCommit rewrites dir's commit manifest with edit applied to its bytes.
+func editCommit(t *testing.T, dir string, edit func([]byte) []byte) {
+	t.Helper()
+	path := filepath.Join(dir, hostedRulesCommitName)
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, path, edit(bytes.TrimSpace(b)))
+}
+
+// A valid manifest written another way (members reordered, spaced, a final
+// newline) still commits the pair: the cache scores with its tag.
+func TestHostedRulesManifestLayoutIsFree(t *testing.T) {
+	dir := storedRevision4(t)
+	m, _, ok := readCommit(dir)
+	if !ok {
+		t.Fatal("control: manifest not read")
+	}
+	writeFile(t, filepath.Join(dir, hostedRulesCommitName),
+		[]byte("{ \"legacy\": \""+m.Legacy+"\",\n  \"document\": \""+m.Document+"\", \"schema\": 1 }\n"))
+	assertCommittedRevision4(t, "reordered manifest", dir)
+	if !HostedRulesInUse(dir) {
+		t.Error("reordered manifest: not in use")
 	}
 }
 

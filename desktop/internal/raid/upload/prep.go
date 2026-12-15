@@ -36,6 +36,11 @@ const prepDir = "prep"
 // site's 1 MiB limit, so the raw upload goes without prep.
 var ErrPrepOversize = errors.New("prep_oversize")
 
+// ErrPrepVanished: the start declared prep and the site asked for the prep
+// object, but its staged bytes are gone. The site row is pending with prep,
+// so a prep-less start would conflict: the upload stops (terminal) instead.
+var ErrPrepVanished = errors.New("The preparation excerpt this upload declared disappeared before it was sent. The upload has stopped; the local combat log is kept.")
+
 // errPrepIntegrity: a manifest declares prep but its frozen bytes are gone or
 // differ. The upload stops; it never drops the prep or captures it again.
 var errPrepIntegrity = errors.New("The frozen preparation excerpt for this upload is missing or damaged. The upload was not sent.")
@@ -77,38 +82,124 @@ func FreezePrep(dir string, raw []byte) (*PrepDescriptor, error) {
 	return d, nil
 }
 
-// rawComplete reports whether this app holds a complete receipt for the raw
-// (raw-<hash>.json written by record, by this build or an older one).
-func (c *Client) rawComplete(hash string) bool {
-	path := filepath.Join(c.dir, "raw-"+hash+".json")
-	st, err := os.Lstat(path)
-	if err != nil || !st.Mode().IsRegular() || st.Size() > int64(limits.Response) {
-		return false
-	}
-	data, err := os.ReadFile(path)
-	var s rawSummary
-	return err == nil && json.Unmarshal(data, &s) == nil && s.RawHash == hash && s.Status == "complete"
+// rawReceipt is the local receipt raw-<hash>.json: the site's summary and,
+// once complete, the prep descriptor of the manifest the site completed
+// (absent when that manifest had none, and in receipts from <=1.9.10). It
+// is set from the sent manifest only, never from a site reply. Older
+// readers decode it as a rawSummary and ignore prep.
+type rawReceipt struct {
+	rawSummary
+	Prep *PrepDescriptor `json:"prep,omitempty"`
 }
 
-// prepStaleAge: at start, unreferenced frozen copies older than this go.
+// completeReceipt reports whether this app holds a complete receipt for the
+// raw (written by record, by this build or an older one) and the prep it
+// recorded as sent; an invalid recorded descriptor counts as none.
+func (c *Client) completeReceipt(hash string) (*PrepDescriptor, bool) {
+	return readCompleteReceipt(c.dir, hash)
+}
+
+func readCompleteReceipt(dir, hash string) (*PrepDescriptor, bool) {
+	d, complete, _ := readReceiptPrep(dir, hash)
+	return d, complete
+}
+
+// readReceiptPrep is readCompleteReceipt plus the read error: err is set
+// only when the receipt exists but could not be read (locked, I/O), so a
+// sweep can tell "no receipt" from "receipt not readable right now".
+func readReceiptPrep(dir, hash string) (*PrepDescriptor, bool, error) {
+	path := filepath.Join(dir, "raw-"+hash+".json")
+	st, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	if !st.Mode().IsRegular() || st.Size() > int64(limits.Response) {
+		return nil, false, nil
+	}
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	var s rawReceipt
+	if json.Unmarshal(data, &s) != nil || s.RawHash != hash || s.Status != "complete" {
+		return nil, false, nil
+	}
+	if !validPrep(s.Prep) {
+		return nil, true, nil
+	}
+	return s.Prep, true, nil
+}
+
+// prepStaleAge: at start, frozen copies older than this go unless a job
+// that is not stopped, or a complete receipt, references them.
 const prepStaleAge = 7 * 24 * time.Hour
 
-// cleanPrepLocked deletes frozen prep copies no live (queued, not stopped)
-// job references. A job that succeeds, is refused or gives up leaves the
-// queue or stops, so its copy goes at the save that ends it. minAge > 0 (the
-// start sweep) only removes copies at least that old. Enqueue freezes under
-// m.mu, so a copy is never seen before its job.
+// cleanPrepLocked deletes frozen prep copies. Every job still in state is
+// live: a stopped job can be resumed (its RetryAfter, or the owner's Retry)
+// and must then send the same excerpt. So a save (minAge 0) deletes only
+// copies no job in state references: a job that succeeds or is refused
+// leaves the queue, and its copy goes at the save that ends it. The start
+// sweep (minAge > 0) also takes copies that only stopped jobs reference, once
+// they are at least minAge old; a resumed job then goes without prep. Only
+// <64 lowercase hex>.gz regular files in a real prep directory are touched;
+// a copy a complete receipt (raw-<hash>.json naming that hash) records as
+// sent is kept by every sweep, so a re-send can replay it with its bytes; it
+// becomes collectable when that receipt goes;
+// a symlinked prep directory is never followed. Enqueue freezes under m.mu,
+// so a copy is never seen before its job.
 func (m *Manager) cleanPrepLocked(minAge time.Duration) {
-	live := map[string]bool{}
+	live, stopped := map[string]bool{}, map[string]bool{}
 	for _, j := range m.state.Jobs {
-		if !j.Stopped && j.Input.Prep != nil {
+		if j.Input.Prep == nil {
+			continue
+		}
+		if j.Stopped {
+			stopped[j.Input.Prep.SHA256+".gz"] = true
+		} else {
 			live[j.Input.Prep.SHA256+".gz"] = true
 		}
 	}
 	dir := filepath.Join(m.dir, prepDir)
-	entries, _ := os.ReadDir(dir)
+	if st, err := os.Lstat(dir); err != nil || !st.IsDir() {
+		return
+	}
+	// Fail closed: a copy is deleted only when every receipt was read. A
+	// receipt held open by another program (scanner, backup) or a directory
+	// read error skips this sweep; the next save or start sweeps again.
+	receipts, err := os.ReadDir(m.dir)
+	if err != nil {
+		return
+	}
+	for _, e := range receipts {
+		name, raw := strings.CutPrefix(e.Name(), "raw-")
+		hash, isJSON := strings.CutSuffix(name, ".json")
+		if !raw || !isJSON || !e.Type().IsRegular() || !hashPattern.MatchString(hash) {
+			continue
+		}
+		d, _, err := readReceiptPrep(m.dir, hash)
+		if err != nil {
+			return
+		}
+		if d != nil {
+			live[d.SHA256+".gz"] = true
+		}
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
 	for _, e := range entries {
-		if live[e.Name()] || !e.Type().IsRegular() || !strings.HasSuffix(e.Name(), ".gz") {
+		name := e.Name()
+		if live[name] || !e.Type().IsRegular() || !strings.HasSuffix(name, ".gz") || !hashPattern.MatchString(strings.TrimSuffix(name, ".gz")) {
+			continue
+		}
+		if stopped[name] && minAge <= 0 {
 			continue
 		}
 		if minAge > 0 {

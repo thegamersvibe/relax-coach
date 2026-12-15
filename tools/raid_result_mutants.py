@@ -62,12 +62,21 @@ MUTANTS = [
     # The one avoidable fix compares the carrier splash with the ability with
     # the most weighted hits over every listed one; taking the first (most
     # damage) instead names the wrong ability.
-    ("explain-avoid-pick-first-name-weighted", "internal/raid/pipeline/explain.go", [("if pick == \"\" || d.Cmp(topD) > 0 {", "if pick == \"\" || topD == nil {")], "./internal/raid/pipeline", "TestExplainAvoidableFixRanksByDamage"),
+    ("explain-avoid-pick-first-name-weighted", "internal/raid/pipeline/explain.go", [("\t\t\t\tbetter = c > 0 || c == 0 && n < pick\n", "\t\t\t\tbetter = false && (c > 0 || c == 0 && n < pick)\n")], "./internal/raid/pipeline", "TestExplainAvoidableFixRanksByDamage"),
     # Review nit 2: a shield id outside the reader's spellId range joins the
     # Unknown absorb row; 2^53-1 keeps its own row.
     ("absorb-negative-shield-id-own-row", "internal/raid/browse/metrics.go", [("e.ExtraSpellID.V > 0 && e.ExtraSpellID.V <= maxSafe", "e.ExtraSpellID.V != 0 && e.ExtraSpellID.V <= maxSafe")], "./internal/raid/browse", "TestAbsorbsOutOfRangeShieldIDJoinsUnknownRow"),
     ("absorb-huge-shield-id-own-row", "internal/raid/browse/metrics.go", [("e.ExtraSpellID.V > 0 && e.ExtraSpellID.V <= maxSafe", "e.ExtraSpellID.V > 0")], "./internal/raid/browse", "TestAbsorbsOutOfRangeShieldIDJoinsUnknownRow"),
     ("absorb-max-shield-id-unknown", "internal/raid/browse/metrics.go", [("e.ExtraSpellID.V > 0 && e.ExtraSpellID.V <= maxSafe", "e.ExtraSpellID.V > 0 && e.ExtraSpellID.V < maxSafe")], "./internal/raid/browse", "TestAbsorbsOutOfRangeShieldIDJoinsUnknownRow"),
+    # A job's later passes (verification included) declare the prep choice its
+    # successful start saved; rebuilding it from the stored input expects one
+    # object more after a prep-less start and abandons a complete raw.
+    ("upload-saved-start-prep-ignored", "internal/raid/upload/raw_contract.go", [("\t\tin.Prep = saved.Prep\n", "\t\t_ = saved\n")], "./internal/raid/upload", "TestNoPrepFallbackVerifiesAndCompletes"),
+    # A saved excerpt whose frozen copy is gone stops a pass that may send
+    # objects before any start; only verification (no object sent) declares it.
+    ("upload-saved-prep-vanished-guard-removed", "internal/raid/upload/raw_contract.go", [("\t\tif verifying, _ := ctx.Value(verificationKey{}).(bool); !verifying {\n\t\t\treturn false, ErrPrepVanished\n\t\t}\n", "")], "./internal/raid/upload", "TestSavedPrepVanishedStopsBeforeAnyStart"),
+    # A retire abandons the row the saved choice describes: the choice goes too.
+    ("upload-retire-keeps-start-prep", "internal/raid/upload/manager_lifecycle.go", [("\t\t\ts.Jobs[i].StartPrep = nil\n", "")], "./internal/raid/upload", "TestRetiredJobWithSweptPrepResumesPrepLess"),
     ('reader-header-renamed', 'internal/raid/upload/raidrules.go', [('RaidRulesReaderHeader = "X-Raid-Rules-Reader"', 'RaidRulesReaderHeader = "X-Raid-Rules-Readers"')], './internal/raid/upload', 'TestRaidRulesReaderMatchesSiteFixture'),
 ]
 

@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Read/modify/write is serialized across the game and account preferences.
@@ -88,7 +89,24 @@ func writeCoachConfig(change func(map[string]json.RawMessage) error) error {
 	}
 	// Write and sync the complete temporary document before replacing the old file.
 	// Rename atomicity is platform-dependent; replacement failures reach the caller.
-	return os.Rename(temp, p)
+	return replaceConfig(temp, p)
+}
+
+// Windows refuses to replace config.json while any other handle on it lacks
+// FILE_SHARE_DELETE (an antivirus or indexer scan of the file just written).
+// Such holds are brief, so retry a few times; anything else fails at once.
+const (
+	configReplaceTries = 5
+	configReplaceWait  = 125 * time.Millisecond
+)
+
+func replaceConfig(temp, p string) error {
+	err := os.Rename(temp, p)
+	for try := 1; try < configReplaceTries && err != nil && configReplaceBusy(err); try++ {
+		time.Sleep(configReplaceWait)
+		err = os.Rename(temp, p)
+	}
+	return err
 }
 
 func savedAccount(game string) (string, error) {

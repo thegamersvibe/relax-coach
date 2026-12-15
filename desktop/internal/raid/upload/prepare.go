@@ -447,7 +447,9 @@ func Prepare(ctx context.Context, dir string, in RawInput, now time.Time) (p *Pr
 		// dir is <upload state>/staging; frozen excerpts live beside it.
 		gz, e := frozenPrep(filepath.Dir(dir), *in.Prep)
 		if e != nil {
-			// Optional data: never fail or stall the raw upload over it.
+			// Optional data: never fail or stall the raw upload over it. A
+			// manifest never declares prep without staged bytes (a replayed
+			// receipt descriptor included): the site may ask for the object.
 			log.Printf("raid upload: frozen prep excerpt missing or damaged; uploading without it")
 			return p, nil
 		}
