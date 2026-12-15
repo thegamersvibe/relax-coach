@@ -613,8 +613,8 @@
   },
   {
     "file": "desktop/internal/raid/fights/actors.go",
-    "old": "\t\t\t\tf.Roles = map[string]string{}\n\t\t\t\t*d = makeDetail",
-    "new": "\t\t\t\t*d = makeDetail",
+    "old": "\t\t\t\tf.Roles = map[string]string{}\n\t\t\t\tf.OffTanks",
+    "new": "\t\t\t\tf.OffTanks",
     "killed_by": "TestLateBossSelectionClearsStaleRoles"
   },
   {
@@ -1171,8 +1171,8 @@
   },
   {
     "file": "desktop/internal/raid/fights/night_roles.go",
-    "old": "\trefuseShareTanks(f, d.shareTanks, p)\n}",
-    "new": "\t_ = d.shareTanks\n}",
+    "old": "\trefuseShareTanks(f, d.shareTanks, p)\n\tmarkOffTanks",
+    "new": "\t_ = d.shareTanks\n\tmarkOffTanks",
     "killed_by": "TestMeasuredTankUnknownSpecNeedsTankClass"
   },
   {

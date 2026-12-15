@@ -1220,8 +1220,8 @@
   },
   {
     "file": "desktop/internal/raid/score/core_parts.go",
-    "old": "range c.Scoring.CoreParts[fs.Role]",
-    "new": "range []string{\"output\"}",
+    "old": "list := c.Scoring.CoreParts[fs.Role]",
+    "new": "list := []string{\"output\"}",
     "killed_by": "TestFightCoreFollowsConfiguredList",
     "rule": "per-fight core list is configured, not hard-coded"
   },

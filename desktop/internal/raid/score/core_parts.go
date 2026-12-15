@@ -11,11 +11,11 @@ import (
 // fight of the role measured that part, such a fight adds no weight, coverage
 // or points to the night; it never unranks the night by itself.
 func coreReason(fs model.FightScore, c cfg.Config) string {
-	required := c.Scoring.CoreParts[fs.Role]
+	list := c.Scoring.CoreParts[fs.Role]
 	if slices.Contains(fs.Flags, model.FlagOffTank) {
-		required = []string{"mechanics"} // R2: an off-tank pull has no output
+		list = []string{"mechanics"} // R2: an off-tank pull has no output
 	}
-	for _, required := range required {
+	for _, required := range list {
 		measured := false
 		for _, p := range fs.Parts {
 			if p.Name == required && p.Tenths.Present {
