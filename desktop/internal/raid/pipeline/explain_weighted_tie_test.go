@@ -36,3 +36,16 @@ func TestExplainAvoidableWeightedDamageTieRanksByHits(t *testing.T) {
 		}
 	}
 }
+
+// When weighted damage and weighted hits both tie, the name decides:
+// Rotting Spit 2 hits / 120000 at weight 0.5 and Boiling Water 1 hit / 60000
+// both weigh 60000 on 1 hit -> Boiling Water.
+func TestExplainAvoidableWeightedFullTieRanksByName(t *testing.T) {
+	mech := part("mechanics", 500, counts("measured.deaths", 1, "points_tenths.deaths", 1000, "measured.avoidable", 1, "points_tenths.avoidable", 500,
+		"avoidable_spell_1328846_hits", 1, "avoidable_spell_1328846_damage", 60000, "avoidable_spell_1263738_hits", 2, "avoidable_spell_1263738_damage", 120000,
+		"avoidable_damage", 180000, "avoidable_max_health", 200000))
+	policy := `{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1263738,"enabled":true,"weight":0.5}],"progressBosses":[]}`
+	if _, next := explainShown(gharalisInput(t, policy, mech)); !hasPrefix(next, "Move out of Boiling Water: 1 hit") {
+		t.Errorf("next %q, want Move out of Boiling Water: 1 hit", next)
+	}
+}
