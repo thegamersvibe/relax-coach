@@ -15,8 +15,8 @@ import (
 
 // 1.9.12 part reasons (D1-D4): the night writer over the real engine's
 // result. Synthetic fixtures only, shaped after the 13 Dec 3483 pull (N3) and
-// the r3 all-unclear night. This file compiles on the bear branch head
-// 44c3a25d as well, so the gate-off goldens are generated there.
+// the r3 all-unclear night. This file compiles on main 14646de6 (scoring
+// config 1.10.1) as well, so the gate-off goldens are generated there.
 
 // partReasonsNight scores the fights as one raid night and returns the night
 // writer's input with the production reader switches for the shipped keys.
@@ -61,8 +61,8 @@ func mixedNight(t *testing.T) result.Input {
 	return partReasonsNight(t, druidConfig(t, ""), druidFight("DRUID.feral", unclearPull), g)
 }
 
-// The gate-off night files are pinned to the bear branch head's (44c3a25d)
-// bytes: RELAX_WRITE_PART_REASONS_GOLDEN=1 writes them, and was run there.
+// The gate-off night files are pinned to main 14646de6's bytes (scoring
+// config 1.10.1): RELAX_WRITE_PART_REASONS_GOLDEN=1 writes them.
 var partReasonsGateOffGoldens = []struct {
 	name  string
 	night func(*testing.T) result.Input
@@ -72,7 +72,7 @@ var partReasonsGateOffGoldens = []struct {
 }
 
 // P3: with the reader gate off (its zero value, as result.PartReasonsReady
-// ships in 1.9.12), the N3 nights' files are byte-identical to 44c3a25d's.
+// ships in 1.9.12), the N3 nights' files are byte-identical to 14646de6's.
 func TestPartReasons_GateOff(t *testing.T) {
 	for _, g := range partReasonsGateOffGoldens {
 		file, err := result.Encode(g.night(t))
@@ -96,7 +96,7 @@ func TestPartReasons_GateOff(t *testing.T) {
 			t.Fatal(err)
 		}
 		if !bytes.Equal(file.Bytes, want) {
-			t.Fatalf("%s: gate-off night file differs from 44c3a25d's (%d bytes, golden %d)", g.name, len(file.Bytes), len(want))
+			t.Fatalf("%s: gate-off night file differs from 14646de6's (%d bytes, golden %d)", g.name, len(file.Bytes), len(want))
 		}
 	}
 }
