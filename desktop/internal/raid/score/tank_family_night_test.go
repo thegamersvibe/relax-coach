@@ -94,6 +94,31 @@ func TestNightRole_TankNightRoleUnchanged(t *testing.T) {
 	}
 }
 
+// R3 (1.9.11): the lone-tank check counts anyone who held a boss. T is not
+// lone when D (night role dps) tanked a boss pull; without D's tank pulls
+// (D tanks trash only) T stays lone. The ranking group stays the night role.
+func TestLoneTank_CountsAnyBossHolder(t *testing.T) {
+	c := tankMechanicsConfig(t)
+	fights := twoTankNight(5, 6)
+	got := score.Score(fights, nil, nil, c)
+	tank := playerScore(t, got, fights[0].Players[0])
+	if !tank.Rank.Present || tank.UnrankedReason != "" {
+		t.Fatalf("T with a dps-night boss holder: rank=%v reason=%q", tank.Rank, tank.UnrankedReason)
+	}
+	checkStream(t, model.RunRaid, fights, c)
+
+	alone := twoTankNight(0, 6)
+	trash := fixture("dps", "tank", "dps", "dps")
+	trash.ID, trash.Boss = "tank-family-trash", false
+	alone = append(alone, trash)
+	got = score.Score(alone, nil, nil, c)
+	tank = playerScore(t, got, alone[0].Players[0])
+	if tank.Rank.Present || tank.UnrankedReason != model.ReasonLoneTank {
+		t.Fatalf("T alone on every boss: rank=%v reason=%q", tank.Rank, tank.UnrankedReason)
+	}
+	checkStream(t, model.RunRaid, alone, c)
+}
+
 // A tied election ("role varies") still scores from every fight (sums),
 // as before 1.9.11: (5*70 + 5*100)/10 = 85.0.
 func TestRoleVaries_Unchanged(t *testing.T) {
