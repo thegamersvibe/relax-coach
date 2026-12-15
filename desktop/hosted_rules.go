@@ -61,7 +61,7 @@ func refreshHostedRules(ctx context.Context, src hostedRulesSource, dir string, 
 	reply, err := src.FetchRaidRules(ctx, raidrules.HostedRulesETag(dir))
 	switch {
 	case errors.Is(err, upload.ErrRaidRulesRefused):
-		return refusedRules(nil)
+		return refusedRules(dir, nil)
 	case err != nil:
 		log.Printf("hosted raid rules: %s (%s)", keptOrBuiltIn(dir), baselineFailure(err))
 		return ""
@@ -77,7 +77,7 @@ func refreshHostedRules(ctx context.Context, src hostedRulesSource, dir string, 
 	}
 	if _, err = storeHostedRules(dir, reply.Body); err != nil {
 		if errors.Is(err, raidrules.ErrHostedRulesRefused) {
-			return refusedRules(reply.Body)
+			return refusedRules(dir, reply.Body)
 		}
 		if errors.Is(err, raidrules.ErrWithdrawalNotLifted) {
 			log.Print("hosted raid rules: saved the download, but the site's earlier withdrawal could not be lifted; the built-in rules score")
@@ -104,8 +104,9 @@ var storeHostedRules = raidrules.StoreHostedRules
 // that the site's reader could accept (1 to 2^53-1).
 var rulesRevisionShape = regexp.MustCompile(`^[1-9][0-9]{0,15}$`)
 
-// refusedRules is the one status line for a download that is not kept.
-func refusedRules(body []byte) string {
+// refusedRules is the one status line for a download that is not kept; the
+// log says which rules score (keptOrBuiltIn).
+func refusedRules(dir string, body []byte) string {
 	revision := "(unknown revision)"
 	var v struct {
 		Revision json.RawMessage `json:"revision"`
@@ -116,7 +117,7 @@ func refusedRules(body []byte) string {
 		}
 	}
 	line := "raid rules " + revision + " refused"
-	log.Print("hosted " + line + "; kept the cached copy")
+	log.Print("hosted " + line + "; " + keptOrBuiltIn(dir))
 	return line
 }
 

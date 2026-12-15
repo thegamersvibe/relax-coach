@@ -92,8 +92,8 @@
   },
   {
     "file": "desktop/internal/raid/pipeline/explain.go",
-    "old": "if pick == \"\" || d.Cmp(topD) > 0 {",
-    "new": "if pick == \"\" || w.Cmp(topW) > 0 && topD != nil {",
+    "old": "\t\t\t\tc := d.Cmp(topD)\n",
+    "new": "\t\t\t\tc := w.Cmp(topW) + 0*d.Cmp(topD)\n",
     "killed_by": "TestExplainAvoidableDamageFirstWithinALosingPull",
     "rule": "r4 B1: within the losing pulls the fix ranks the abilities by damage first, as the release base"
   },
@@ -110,6 +110,20 @@
     "new": "",
     "killed_by": "TestExplainAvoidableFixRanksByDamage",
     "rule": "r4 B1: an officer weight scales the ability's damage"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "\t\t\t\tif c == 0 {\n\t\t\t\t\tc = w.Cmp(topW)\n\t\t\t\t}\n",
+    "new": "",
+    "killed_by": "TestExplainAvoidableWeightedDamageTieHitsBeforeName",
+    "rule": "r5 B1: a tie in weighted damage goes to more weighted hits"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "\t\t\t\tbetter = c > 0 || c == 0 && n < pick\n",
+    "new": "\t\t\t\tbetter = c > 0\n",
+    "killed_by": "TestExplainAvoidableWeightedFullTieRanksByName",
+    "rule": "r5 B1: a full weighted tie goes to the name"
   },
   {
     "file": "desktop/internal/raid/pipeline/explain.go",

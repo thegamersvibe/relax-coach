@@ -477,7 +477,7 @@
   },
   {
     "file": "desktop/hosted_rules.go",
-    "old": "\t\t\treturn refusedRules(reply.Body)",
+    "old": "\t\t\treturn refusedRules(dir, reply.Body)",
     "new": "\t\t\treturn \"\"",
     "killed_by": "TestHostedRulesRefusedDownloadKeepsTheCache"
   },

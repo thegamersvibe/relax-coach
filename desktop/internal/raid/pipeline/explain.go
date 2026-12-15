@@ -1091,7 +1091,18 @@ func mechanicsDriver(in ExplainInput, e partEvidence) (string, []fixOption) {
 				d.Mul(d, new(big.Rat).Quo(wh, w))
 				w, ok = wh, true
 			}
-			if pick == "" || d.Cmp(topD) > 0 {
+			// most weighted damage, then most weighted hits, then name
+			// (avoidOrder walks raw damage, hits, name: at weight 1 the
+			// first of a tie already wins)
+			better := pick == ""
+			if !better {
+				c := d.Cmp(topD)
+				if c == 0 {
+					c = w.Cmp(topW)
+				}
+				better = c > 0 || c == 0 && n < pick
+			}
+			if better {
 				pick, topW, topD, weighted = n, w, d, ok
 			}
 		}
