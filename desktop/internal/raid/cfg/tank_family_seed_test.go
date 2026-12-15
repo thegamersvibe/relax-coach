@@ -1,0 +1,27 @@
+package cfg_test
+
+import (
+	"strings"
+	"testing"
+)
+
+// Scoring 1.9.0 (1.9.11 tank roles) moves the version so a night file's
+// configVersion tells nights scored with tank-family pulls in every night
+// role, the any-boss-holder lone-tank check and the coverage rulings from
+// 1.8.2 nights; the source states each ruling.
+func TestScoringTankFamilyVersionAndProvenance(t *testing.T) {
+	t.Parallel()
+	s := load(t, seedDir).Scoring
+	if s.Version != "1.9.0" {
+		t.Fatalf("scoring version = %s, want 1.9.0", s.Version)
+	}
+	for _, want := range []string{
+		"Scoring 1.9.0",
+		"a raid boss pull a player tanked counts in his night score whatever his night role",
+		"the lone-tank check counts every player who held a boss",
+	} {
+		if !strings.Contains(s.Source, want) {
+			t.Errorf("scoring source lacks %q", want)
+		}
+	}
+}
