@@ -240,7 +240,9 @@ func (n *Night) Result() []model.NightScore {
 	nightTanks := 0
 	for i := range out {
 		roles[i], varies[i] = electNightRole(out[i].Fights, func(id string) bool { return n.boss[id] })
-		if roles[i] == "tank" && n.tankSeen[i] {
+		// R3 (1.9.11): anyone who held a boss is a second tank, whatever
+		// his night role; the ranking group stays the night role.
+		if n.tankSeen[i] {
 			nightTanks++
 		}
 	}
@@ -267,7 +269,7 @@ func (n *Night) Result() []model.NightScore {
 		if varies[i] {
 			out[i].UnrankedReason = model.ReasonRoleVaries
 		} else if out[i].UnrankedReason == "" && out[i].Tenths.Present && roles[i] == "tank" && n.runKind == model.RunRaid {
-			// A lone tank is one with no OTHER night-role tank who tanked a boss.
+			// A lone tank is one with no OTHER player who tanked a boss.
 			// Dungeons and other non-raid runs have one tank by design.
 			others := nightTanks
 			if n.tankSeen[i] {
