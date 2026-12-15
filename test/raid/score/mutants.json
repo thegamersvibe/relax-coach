@@ -1276,10 +1276,10 @@
   },
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "if others == 0 {",
-    "new": "if false && others == 0 {",
+    "old": "if others == 0 && !n.tankCell[i] {",
+    "new": "if false && others == 0 && !n.tankCell[i] {",
     "killed_by": "TestLoneTankReasonEvenAboveCoverageCut",
-    "rule": "lone tank cannot rank at any coverage"
+    "rule": "lone tank without an outside cell cannot rank at any coverage"
   },
   {
     "file": "desktop/internal/raid/score/score.go",
