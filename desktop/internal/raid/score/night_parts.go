@@ -46,7 +46,7 @@ func NightRoleParts(runKind model.RunKind, fights []model.Fight, night model.Nig
 	// measured that part, and farm wipes carry the score's cap factor.
 	set := countedRole(runKind, fights, byID, night, out.Role, c)
 	for _, fs := range night.Fights {
-		if fs.Role == out.Role {
+		if inNightRole(runKind, byID[fs.FightID], fs, out.Role) {
 			out.ExcludedParts = append(out.ExcludedParts, fs.ExcludedParts()...)
 		}
 	}

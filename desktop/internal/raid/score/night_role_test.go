@@ -67,7 +67,9 @@ func TestNightRoleRankingAndTies(t *testing.T) {
 					f.DurationMs = model.Some(30000)
 				}
 				fights = append(fights, f)
-				if role == tc.role {
+				// 1.9.11 R1: a boss pull he tanked also counts in a night
+				// role other than tank; any other off-role pull does not.
+				if role == tc.role || tc.role != "" && tc.role != "tank" && role == "tank" && f.Boss {
 					selected = append(selected, f)
 				}
 			}

@@ -28,19 +28,21 @@ import (
 var hostedVocabularyJSON []byte
 
 type hostedVocabulary struct {
-	About           string         `json:"about"`
-	MaxBytes        int            `json:"maxBytes"`
-	Lists           map[string]int `json:"lists"`
-	Roles           []string       `json:"roles"`
-	Categories      []string       `json:"categories"`
-	ElixirGroups    []string       `json:"elixirGroups"`
-	EnchantSlots    []string       `json:"enchantSlots"`
-	SpecIDs         []string       `json:"specIds"`
-	AlcoholSpellIDs []int64        `json:"alcoholSpellIds"`
-	PenaltyStep     int64          `json:"penaltyStep"`
-	PenaltyMax      int64          `json:"penaltyMax"`
-	NameMaxUnits    int            `json:"nameMaxUnits"`
-	MaxDepth        int            `json:"maxDepth"`
+	About               string               `json:"about"`
+	MaxBytes            int                  `json:"maxBytes"`
+	Lists               map[string]int       `json:"lists"`
+	Roles               []string             `json:"roles"`
+	Categories          []string             `json:"categories"`
+	ElixirGroups        []string             `json:"elixirGroups"`
+	EnchantSlots        []string             `json:"enchantSlots"`
+	SpecIDs             []string             `json:"specIds"`
+	AlcoholSpellIDs     []int64              `json:"alcoholSpellIds"`
+	PenaltyStep         int64                `json:"penaltyStep"`
+	PenaltyMax          int64                `json:"penaltyMax"`
+	NameMaxUnits        int                  `json:"nameMaxUnits"`
+	MaxDepth            int                  `json:"maxDepth"`
+	AvoidableEncounters []int64              `json:"avoidableEncounters"`
+	AvoidableAbilities  []hostedAvoidableKey `json:"avoidableAbilities"`
 }
 
 var hostedVocab = func() hostedVocabulary {
@@ -83,6 +85,17 @@ type HostedRules struct {
 	RaidBuffs       []int64               // ticked class buffs, display only
 	EnchantSlots    []string
 	MissingPrepItem int64
+	Avoidable       *HostedAvoidable // nil: no override, exactly the built-in policy
+	// AvoidableDropped lists what was left out of the avoidable section, as
+	// the site's save would refuse it (reason, path). One bad entry drops
+	// only that entry; a section whose own shape is wrong is dropped whole.
+	// Never a reason to refuse the document, except an unpaired surrogate or
+	// a value deeper than maxDepth, which refuse it wherever they are. One
+	// entry with two problems has two records.
+	AvoidableDropped []HostedRefusal
+	// avoidableDroppedEntries counts the entries left out, one per entry
+	// whatever its records (a section dropped whole: each entry it carried).
+	avoidableDroppedEntries int
 
 	schema    int64
 	specOrder []string // the document's spec order, for the refusal order
@@ -199,13 +212,55 @@ type hostedNode struct {
 	str   string
 	raw   string
 	b     bool
+	// bad: raw problems inside the avoidable section (a repeated key, a
+	// number out of range). They drop the entry or section that holds them
+	// instead of refusing the document. An unpaired surrogate or a value
+	// deeper than maxDepth is not one of them: it refuses the whole document,
+	// inside the section too.
+	bad []HostedRefusal
+	// dupItems: the items of repeated abilities/progressBosses arrays of the
+	// avoidable section, which the parser does not keep; the drop count
+	// still counts them (readHostedAvoidable).
+	dupItems int
+	// nbad: the refusals stored in bad here and below (see hostedParser.mute).
+	nbad int
 }
 
 type hostedSyntax struct{}
 
 type hostedParser struct {
-	s []byte
-	i int
+	s    []byte
+	i    int
+	soft bool // inside the top-level avoidable value: see hostedNode.bad
+	// mute: past the point where a refusal can still be listed, refusals are
+	// left out instead of stored. Each entry (and the section's own part) is
+	// read by whether it has any refusal, and its refusals form one run in
+	// the drop record, which keeps only the first HostedRulesMaxRefusals of
+	// it plus a marker (capDropped). So once a node below an entry holds
+	// more than that many, the rest of that node cannot change what is
+	// dropped or what is listed; storing them would only cost memory.
+	mute bool
+	// list: the value being read is the section's abilities or
+	// progressBosses array, whose items are entries read one by one, so its
+	// own count never mutes them.
+	list bool
+}
+
+// hostedMaxPath bounds a path the parser builds and stores, so a long key
+// cannot make every value under it carry a copy (memory quadratic in the
+// document). Longer paths are cut on a character boundary and end in "…";
+// only the text of a diagnostic changes, never what is accepted or refused.
+const hostedMaxPath = 256
+
+func clipHostedPath(s string) string {
+	if len(s) <= hostedMaxPath {
+		return s
+	}
+	cut := hostedMaxPath
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + "…"
 }
 
 var hostedNumber = regexp.MustCompile(`^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?`)
@@ -264,6 +319,9 @@ func (p *hostedParser) value(path string, depth int) *hostedNode {
 	case c == '{':
 		p.i++
 		n := &hostedNode{kind: 'o'}
+		// Below the section's entries a node's own count may mute the rest.
+		canMute := p.soft && depth >= 2
+		p.list = false
 		seen := map[string]bool{}
 		p.ws()
 		if p.peek() == '}' {
@@ -276,10 +334,11 @@ func (p *hostedParser) value(path string, depth int) *hostedNode {
 				panic(hostedSyntax{})
 			}
 			key := p.string(path + ".<key>")
-			field := path + "." + key
+			field := clipHostedPath(path + "." + key)
 			// The app's uniqueKeys: a key repeated after lower-casing and
 			// trimming in one object is refused.
-			if seen[normalized(key)] {
+			duplicate := seen[normalized(key)]
+			if duplicate && !p.soft {
 				panic(refuseHosted("duplicate_key", field))
 			}
 			seen[normalized(key)] = true
@@ -287,7 +346,27 @@ func (p *hostedParser) value(path string, depth int) *hostedNode {
 			if p.next() != ':' {
 				panic(hostedSyntax{})
 			}
-			n.keys, n.vals = append(n.keys, key), append(n.vals, p.value(field, depth+1))
+			// The top-level avoidable value is read softly: a raw problem in it
+			// drops only the entry or section that holds it (readHostedAvoidable).
+			soft, mute := p.soft, p.mute
+			p.soft = soft || depth == 0 && key == "avoidable"
+			p.mute = mute || canMute && n.nbad > HostedRulesMaxRefusals
+			p.list = p.soft && depth == 1 && (key == "abilities" || key == "progressBosses")
+			v := p.value(field, depth+1)
+			p.soft, p.mute, p.list = soft, mute, false
+			if duplicate {
+				// A node's own refusals come first in its run (hostedBad).
+				if !mute && len(n.bad) <= HostedRulesMaxRefusals {
+					n.bad = append(n.bad, HostedRefusal{"duplicate_key", field})
+					n.nbad++
+				}
+				if soft && depth == 1 && (key == "abilities" || key == "progressBosses") && v.kind == 'a' {
+					n.dupItems += len(v.items)
+				}
+			} else {
+				n.keys, n.vals = append(n.keys, key), append(n.vals, v)
+				n.nbad += v.nbad
+			}
 			p.ws()
 			switch p.next() {
 			case '}':
@@ -300,13 +379,19 @@ func (p *hostedParser) value(path string, depth int) *hostedNode {
 	case c == '[':
 		p.i++
 		n := &hostedNode{kind: 'a'}
+		canMute := p.soft && depth >= 2 && !p.list
+		p.list = false
 		p.ws()
 		if p.peek() == ']' {
 			p.i++
 			return n
 		}
 		for {
-			n.items = append(n.items, p.value(fmt.Sprintf("%s[%d]", path, len(n.items)), depth+1))
+			mute := p.mute
+			p.mute = mute || canMute && n.nbad > HostedRulesMaxRefusals
+			v := p.value(clipHostedPath(fmt.Sprintf("%s[%d]", path, len(n.items))), depth+1)
+			p.mute = mute
+			n.items, n.nbad = append(n.items, v), n.nbad+v.nbad
 			p.ws()
 			switch p.next() {
 			case ']':
@@ -335,7 +420,13 @@ func (p *hostedParser) value(path string, depth int) *hostedNode {
 	p.i += len(m)
 	// Every number is also read as a float64; one that overflows is refused.
 	if f, _ := strconv.ParseFloat(string(m), 64); math.IsInf(f, 0) {
-		panic(refuseHosted("number_out_of_range", path))
+		if !p.soft {
+			panic(refuseHosted("number_out_of_range", path))
+		}
+		if p.mute {
+			return &hostedNode{kind: 'n', raw: string(m)}
+		}
+		return &hostedNode{kind: 'n', raw: string(m), bad: []HostedRefusal{{"number_out_of_range", path}}, nbad: 1}
 	}
 	return &hostedNode{kind: 'n', raw: string(m)}
 }
@@ -408,6 +499,8 @@ const (
 	hsArr
 	hsObj
 	hsMap
+	hsNumber
+	hsAny // anything, null included: read on its own (the avoidable section)
 )
 
 type hostedField struct {
@@ -457,6 +550,9 @@ var hostedDocumentShape = func() *hostedShapeSpec {
 		{"raidBuffs", hostedArr(hostedInt, "raidBuffs"), false},
 		{"enchants", &hostedShapeSpec{kind: hsObj, fields: []hostedField{{"slots", hostedArr(hostedString, ""), false}}}, false},
 		{"penalties", &hostedShapeSpec{kind: hsObj, fields: []hostedField{{"missingPrepItem", hostedInt, false}}}, false},
+		// Shape-checked on its own by readHostedAvoidable: its problems drop
+		// entries, never the document.
+		{"avoidable", &hostedShapeSpec{kind: hsAny}, true},
 	}}
 }()
 
@@ -465,6 +561,9 @@ var hostedDocumentShape = func() *hostedShapeSpec {
 var hostedIntLiteral = regexp.MustCompile(`^-?(?:0|[1-9][0-9]*)$`)
 
 func hostedShape(n *hostedNode, s *hostedShapeSpec, path string, no func(reason, at string)) {
+	if s.kind == hsAny {
+		return
+	}
 	if n.kind == 'z' {
 		no("null_value", path)
 		return
@@ -476,6 +575,10 @@ func hostedShape(n *hostedNode, s *hostedShapeSpec, path string, no func(reason,
 		}
 	case hsBool:
 		if n.kind != 'b' {
+			no("wrong_type", path)
+		}
+	case hsNumber:
+		if n.kind != 'n' {
 			no("wrong_type", path)
 		}
 	case hsInt:
@@ -504,7 +607,7 @@ func hostedShape(n *hostedNode, s *hostedShapeSpec, path string, no func(reason,
 		}
 		for k, key := range n.keys {
 			if !slices.Contains(s.keys, key) {
-				no(s.unknown, path+"."+key)
+				no(s.unknown, clipHostedPath(path+"."+key))
 			} else {
 				hostedShape(n.vals[k], s.elem, path+"."+key, no)
 			}
@@ -517,7 +620,7 @@ func hostedShape(n *hostedNode, s *hostedShapeSpec, path string, no func(reason,
 		// Keys are case sensitive: "Revision" is an unknown key, never an alias.
 		for _, key := range n.keys {
 			if !slices.ContainsFunc(s.fields, func(f hostedField) bool { return f.name == key }) {
-				no("unknown_key", path+"."+key)
+				no("unknown_key", clipHostedPath(path+"."+key))
 			}
 		}
 		for _, f := range s.fields {
@@ -599,6 +702,9 @@ func hostedDocument(root *hostedNode) *HostedRules {
 	specs := root.field("specs")
 	for k, key := range specs.keys {
 		doc.Specs[key] = hostedCard(specs.vals[k])
+	}
+	if a, ok := root.get("avoidable"); ok {
+		doc.Avoidable, doc.AvoidableDropped, doc.avoidableDroppedEntries = readHostedAvoidable(a)
 	}
 	// Content checks need the schema and the documents' spec order.
 	doc.schema = root.field("schema").integer()

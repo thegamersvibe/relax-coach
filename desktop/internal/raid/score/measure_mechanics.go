@@ -1,6 +1,7 @@
 package score
 
 import (
+	"math/big"
 	"slices"
 	"sort"
 
@@ -8,7 +9,33 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 )
 
-func mechanics(f model.Fight, v *playerView, deaths []model.Death, c cfg.Config) partResult {
+// tankMechanicsWeights drops boss_swings, which never applies to a tank, and
+// scales the other mechanics measures back to the full weight (1.9.11 C1):
+// a tank's coverage counts only the measures that apply to the role, and the
+// score (a weighted mean of the same measures) does not move.
+func tankMechanicsWeights(weights map[string]*big.Rat) map[string]*big.Rat {
+	all, applicable := integer(0), integer(0)
+	for name, w := range weights {
+		all = add(all, w)
+		if name != "boss_swings" {
+			applicable = add(applicable, w)
+		}
+	}
+	if applicable.Sign() <= 0 || weights["boss_swings"] == nil {
+		return weights
+	}
+	out := make(map[string]*big.Rat, len(weights))
+	for name, w := range weights {
+		if name != "boss_swings" {
+			out[name] = div(mul(w, all), applicable)
+		}
+	}
+	return out
+}
+
+// mechanics builds the mechanics part; raid is a raid run, where a tank's
+// coverage leaves out boss_swings (1.9.11 C1). Other runs keep their rule.
+func mechanics(f model.Fight, v *playerView, deaths []model.Death, c cfg.Config, raid bool) partResult {
 	counts := map[string]int64{"owned_deaths": 0, "unresolved_deaths": 0, "boss_swings_taken": 0}
 	var at []int64
 	severity := integer(0)
@@ -51,12 +78,19 @@ func mechanics(f model.Fight, v *playerView, deaths []model.Death, c cfg.Config)
 		}
 		measures = append(measures, m)
 	}
-	p := makePart("mechanics", measures, c.Scoring.MeasureWeights["mechanics"], counts, c)
+	weights := exactWeights(c.Scoring.MeasureWeights["mechanics"])
+	if v.role == "tank" && raid {
+		weights = tankMechanicsWeights(weights)
+	}
+	p := makePartExact("mechanics", measures, weights, counts, c)
 	sort.Slice(at, func(i, j int) bool { return at[i] < at[j] })
 	if len(at) > 20 {
 		at = at[:20]
 	}
 	p.Evidence.AtMs = at
+	if lines := OfficerAvoidableExplanations(f.EncounterID, counts, c); len(lines) > 0 {
+		p.Evidence.Text = officerEvidenceSummary(lines)
+	}
 	return p
 }
 func utility(f model.Fight, v *playerView, c cfg.Config) partResult {

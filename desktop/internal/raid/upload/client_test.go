@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -92,7 +93,9 @@ func TestLinkStoreAndOfficerContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st.Mode().Perm() != 0600 {
+	// Windows has no POSIX mode bits (Go reports 0666 for any writable file);
+	// there the token is DPAPI-encrypted per user (token_windows.go).
+	if runtime.GOOS != "windows" && st.Mode().Perm() != 0600 {
 		t.Fatalf("token mode %o", st.Mode().Perm())
 	}
 	reloaded, err := NewClient(s.URL, c.dir)

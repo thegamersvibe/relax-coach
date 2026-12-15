@@ -83,8 +83,9 @@ func TestLoneTankJudgedPerNightTrueLoneTank(t *testing.T) {
 			pulls:  [][]string{{"dps", "tank", "dps"}},
 		},
 		{
-			// Tanked one boss, but his night role is dps: not a night-role tank.
-			name: "boss-tank-with-dps-night-role", want: lone,
+			// Tanked one boss with a dps night role: since 1.9.11 (R3) anyone
+			// who held a boss is a second tank, whatever his night role.
+			name: "boss-tank-with-dps-night-role", want: "",
 			bosses: [][]string{{"tank", "tank", "dps"}, {"tank", "dps", "dps"}, {"tank", "dps", "dps"}},
 		},
 		{

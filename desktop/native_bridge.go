@@ -72,6 +72,9 @@ type nativeBridge struct {
 	// AH Profit price sync (native_prices.go): last outcome and the wake-up channel.
 	prices     ahpSyncStatus
 	pricesKick chan struct{}
+	// Background /me for the Raids tab (kickSiteOfficerLocked); under mu.
+	siteAsking  bool
+	siteAskedAt time.Time
 }
 
 type nativeReport struct {
@@ -186,7 +189,16 @@ func newNativeBridge(a *App, disabled bool, s nativeServices) *nativeBridge {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	// A refused hosted baseline shows on the guild upload line, like other start-up upload problems.
-	return &nativeBridge{app: a, services: s, ctx: ctx, cancel: cancel, disabled: disabled, raidRules: rules, raidRulesErr: rulesErr, uploadLinkMessage: s.baselineStatus()}
+	b := &nativeBridge{app: a, services: s, ctx: ctx, cancel: cancel, disabled: disabled, raidRules: rules, raidRulesErr: rulesErr, uploadLinkMessage: s.baselineStatus()}
+	// Raids also opens for the linked site's officer: only the upload
+	// manager's fresh /me answer decides, never Status' last-good role.
+	a.mu.Lock()
+	a.raidSiteOfficer = func(maxAge time.Duration) bool {
+		m := b.services.uploads
+		return m != nil && m.SiteOfficerNow(maxAge)
+	}
+	a.mu.Unlock()
+	return b
 }
 
 // Admission and Close share one lock, so Wait cannot race a late Add. Close
@@ -336,6 +348,7 @@ func (b *nativeBridge) reportLocked() (nativeReport, error) {
 	}
 	b.reportSeq++
 	seq := b.reportSeq
+	b.kickSiteOfficerLocked()
 	enabled := savedWowheadNames()
 	b.app.mu.Lock()
 	if b.app.wowhead != nil {
