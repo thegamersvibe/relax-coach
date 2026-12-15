@@ -762,6 +762,7 @@ func explainPlayer(in ExplainInput) (why, next, diag []string) {
 	if line := wipesLine(in); line != "" {
 		why = append(why, line)
 	}
+	why = append(why, noPeerLines(in)...)
 	// Next raid: only measured, player-controllable causes, ranked by the
 	// points their own cause lost (a measure's share of its part's loss).
 	type candidate struct {
@@ -798,6 +799,36 @@ func explainPlayer(in ExplainInput) (why, next, diag []string) {
 		next = append(next, c.text)
 	}
 	return why, next, diag // no fact, no line: there is no "nothing to explain" placeholder
+}
+
+// noPeerLines is the 1.9.11 C2 card fact: one line per counted pull where a
+// role-relative part was not applicable because no other player of the role
+// was on the pull, naming only the parts that were not applicable.
+func noPeerLines(in ExplainInput) []string {
+	counted, _ := countedFights(in)
+	var lines []string
+	for _, fs := range in.Night.Fights {
+		if counted[fs.FightID] == nil {
+			continue
+		}
+		var names []string
+		for _, p := range fs.Parts {
+			if (p.Name == "output" || p.Name == "activity") && p.Evidence.Counts[score.NoRolePeer] == 1 {
+				names = append(names, p.Name)
+			}
+		}
+		parts := ""
+		switch len(names) {
+		case 0:
+			continue
+		case 1:
+			parts = partTitle(names[0])
+		default:
+			parts = "Output and activity"
+		}
+		lines = append(lines, parts+" not scored: no other "+fs.Role+" on this pull to compare with")
+	}
+	return lines
 }
 
 func wipesLine(in ExplainInput) string {

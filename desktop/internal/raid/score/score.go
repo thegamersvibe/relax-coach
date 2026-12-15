@@ -140,7 +140,7 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 		}
 		specBaselineApplied := false
 		if !f.Partial && d.Present && d.V > 0 && v.observed {
-			parts := []partResult{output(f, v, all, deaths, c, n.absorbEvidence, n.warcraftLogs), activity(v, all, c), mechanics(f, v, deaths, c, n.runKind == model.RunRaid), utility(f, v, c), preparation(f, id, v.role, matched[v.actor.Name], c)}
+			parts := []partResult{output(f, v, all, deaths, c, n.absorbEvidence, n.warcraftLogs, n.runKind == model.RunRaid), activity(v, all, c, n.runKind == model.RunRaid), mechanics(f, v, deaths, c, n.runKind == model.RunRaid), utility(f, v, c), preparation(f, id, v.role, matched[v.actor.Name], c)}
 			for i := range parts {
 				if slices.Contains(c.Scoring.CoreParts[v.role], parts[i].Name) {
 					parts[i].NotBuilt = false

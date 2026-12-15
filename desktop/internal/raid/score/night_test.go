@@ -60,7 +60,7 @@ func TestCorrectedCoverageTable(t *testing.T) {
 				want = tc.without
 			}
 			for _, n := range score.Score([]model.Fight{f}, nil, rs, config(t)) {
-				if n.Coverage != want || !n.Tenths.Present || n.Rank.Present != (want >= 60) {
+				if n.Coverage != want || !n.Tenths.Present || n.Rank.Present != (want >= 60 && tc.label != "Lone tank") { // a lone tank stays unranked by the lone-tank guard (R3)
 					t.Fatalf("roles=%v prep=%v want=%d got=%+v", tc.roles, prep, want, n)
 				}
 			}
