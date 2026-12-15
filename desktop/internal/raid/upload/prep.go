@@ -105,29 +105,26 @@ func readCompleteReceipt(dir, hash string) (*PrepDescriptor, bool) {
 }
 
 // readReceiptPrep is readCompleteReceipt plus the read error: err is set
-// only when the receipt exists but could not be read (locked, I/O), so a
-// sweep can tell "no receipt" from "receipt not readable right now".
+// when the receipt exists but is unreadable by readReceipt (the rule record
+// and AbandonRaw use: locked, I/O, torn by a crash mid-write, garbage) or its
+// prep does not decode, so a sweep can tell "no receipt" from "receipt not
+// readable" and keep the copies. A foreign file is no receipt, as before.
 func readReceiptPrep(dir, hash string) (*PrepDescriptor, bool, error) {
-	path := filepath.Join(dir, "raw-"+hash+".json")
-	st, err := os.Lstat(path)
-	if errors.Is(err, os.ErrNotExist) {
+	r, err := readReceipt(dir, hash)
+	if errors.Is(err, errReceiptForeign) {
 		return nil, false, nil
 	}
 	if err != nil {
 		return nil, false, err
 	}
-	if !st.Mode().IsRegular() || st.Size() > int64(limits.Response) {
+	if r == nil {
 		return nil, false, nil
 	}
-	data, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, false, nil
+	s := rawReceipt{rawSummary: r.rawSummary}
+	if len(r.Prep) > 0 && json.Unmarshal(r.Prep, &s.Prep) != nil {
+		return nil, false, errReceiptUnreadable
 	}
-	if err != nil {
-		return nil, false, err
-	}
-	var s rawReceipt
-	if json.Unmarshal(data, &s) != nil || s.RawHash != hash || s.Status != "complete" {
+	if s.Status != "complete" {
 		return nil, false, nil
 	}
 	if !validPrep(s.Prep) {

@@ -99,28 +99,71 @@ func validManifest(m Manifest) bool {
 	return rawBytes == m.RawBytes && m.PartsDigest == orderedPartsDigest(m.Parts)
 }
 
+// A receipt raw-<hash>.json that exists but is not usable is one of two
+// kinds. errReceiptUnreadable: it could not be read (locked, I/O) or read
+// but does not parse (torn by a crash mid-write, garbage bytes), so what it
+// records is unknown. errReceiptForeign: it is not this raw's receipt (not a
+// regular file, over the size limit, gone between stat and read, or naming
+// another raw). record and AbandonRaw refuse both; the prep sweep keeps
+// every copy on the first and treats the second as no receipt.
+var (
+	errReceiptUnreadable = errors.New("receipt unreadable")
+	errReceiptForeign    = errors.New("not this raw's receipt")
+)
+
+// receiptFile is raw-<hash>.json as every reader first decodes it: the
+// summary, and prep left raw for the readers that need it (rawReceipt).
+// json.RawMessage accepts any JSON value, so this parses exactly when the
+// summary does.
+type receiptFile struct {
+	rawSummary
+	Prep json.RawMessage `json:"prep,omitempty"`
+}
+
+// readReceipt is the one rule for reading a local receipt, shared by record,
+// AbandonRaw and the prep sweep (readReceiptPrep): a missing receipt is
+// (nil, nil); otherwise a usable receipt or one of the errors above.
+func readReceipt(dir, hash string) (*receiptFile, error) {
+	path := filepath.Join(dir, "raw-"+hash+".json")
+	st, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, errReceiptUnreadable
+	}
+	if !st.Mode().IsRegular() || st.Size() > int64(limits.Response) {
+		return nil, errReceiptForeign
+	}
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, errReceiptForeign
+	}
+	if err != nil {
+		return nil, errReceiptUnreadable
+	}
+	var r receiptFile
+	if json.Unmarshal(data, &r) != nil {
+		return nil, errReceiptUnreadable
+	}
+	if r.RawHash != hash {
+		return nil, errReceiptForeign
+	}
+	return &r, nil
+}
+
 // record writes the local receipt. prep is the descriptor the transferred
 // manifest declared; a complete receipt keeps it so a later re-send can
 // replay what the site stored (rawReceipt).
 func (c *Client) record(s rawSummary, prep *PrepDescriptor) error {
 	// A speculative start (or pending reply) cannot erase a verified receipt.
 	if s.Status != "complete" {
-		path := filepath.Join(c.dir, "raw-"+s.RawHash+".json")
-		st, err := os.Lstat(path)
-		if err == nil {
-			if !st.Mode().IsRegular() || st.Size() > int64(limits.Response) {
-				return errors.New("Could not read upload confirmation.")
-			}
-			data, e := os.ReadFile(path)
-			var previous rawSummary
-			if e != nil || json.Unmarshal(data, &previous) != nil || previous.RawHash != s.RawHash {
-				return errors.New("Could not read upload confirmation.")
-			}
-			if previous.Status == "complete" {
-				return nil
-			}
-		} else if !errors.Is(err, os.ErrNotExist) {
+		previous, err := readReceipt(c.dir, s.RawHash)
+		if err != nil {
 			return errors.New("Could not read upload confirmation.")
+		}
+		if previous != nil && previous.Status == "complete" {
+			return nil
 		}
 	}
 	receipt := rawReceipt{rawSummary: s}
