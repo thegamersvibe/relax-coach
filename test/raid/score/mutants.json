@@ -1248,17 +1248,17 @@
   },
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "if roles[i] == \"tank\" && n.tankSeen[i] {",
-    "new": "if n.tankSeen[i] {",
-    "killed_by": "TestLoneTankJudgedPerNightTrueLoneTank",
-    "rule": "S1: only night-role tanks count as peers"
+    "old": "if n.tankSeen[i] {\n\t\t\tnightTanks++",
+    "new": "if roles[i] == \"tank\" && n.tankSeen[i] {\n\t\t\tnightTanks++",
+    "killed_by": "TestLoneTank_CountsAnyBossHolder",
+    "rule": "R3 (1.9.11): anyone who held a boss is a second tank, whatever his night role"
   },
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "if roles[i] == \"tank\" && n.tankSeen[i] {",
-    "new": "if roles[i] == \"tank\" {",
+    "old": "if n.tankSeen[i] {\n\t\t\tnightTanks++",
+    "new": "if true {\n\t\t\tnightTanks++",
     "killed_by": "TestLoneTankJudgedPerNightTrueLoneTank",
-    "rule": "S1: a night-role tank must have tanked a boss"
+    "rule": "S1: a second tank must have tanked a boss"
   },
   {
     "file": "desktop/internal/raid/score/score.go",
@@ -1668,8 +1668,8 @@
   },
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "output(f, v, all, deaths, c, n.absorbEvidence, n.warcraftLogs)",
-    "new": "output(f, v, all, deaths, c, true, n.warcraftLogs)",
+    "old": "output(f, v, all, deaths, c, n.absorbEvidence, n.warcraftLogs, n.runKind == model.RunRaid)",
+    "new": "output(f, v, all, deaths, c, true, n.warcraftLogs, n.runKind == model.RunRaid)",
     "killed_by": "TestForeverAbsorbEvidenceOmittedWhenFlagOff",
     "rule": "12c r1: Night ignores its absorb evidence switch"
   },
@@ -2152,8 +2152,8 @@
   },
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "output(f, v, all, deaths, c, n.absorbEvidence, n.warcraftLogs)",
-    "new": "output(f, v, all, deaths, c, n.absorbEvidence, true)",
+    "old": "output(f, v, all, deaths, c, n.absorbEvidence, n.warcraftLogs, n.runKind == model.RunRaid)",
+    "new": "output(f, v, all, deaths, c, n.absorbEvidence, true, n.runKind == model.RunRaid)",
     "killed_by": "TestForeverWarcraftLogsCellBehindReaderSwitch",
     "rule": "L4b: Night ignores its warcraftlogs switch"
   },
@@ -2663,8 +2663,8 @@
   },
   {
     "file": "desktop/internal/raid/score/night.go",
-    "old": "\t\tif fs.Role != role {\n\t\t\tcontinue\n\t\t}\n\t\tf := byID[fs.FightID]",
-    "new": "\t\tif false && fs.Role != role {\n\t\t\tcontinue\n\t\t}\n\t\tf := byID[fs.FightID]",
+    "old": "return fs.Role == role || role != \"\"",
+    "new": "return true || role != \"\"",
     "killed_by": "TestNightRolePartsGroups"
   },
   {
