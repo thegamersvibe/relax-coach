@@ -214,6 +214,15 @@ func (b *FightBuilder) Role(p model.Actor, role string) *FightBuilder {
 	return b
 }
 
+// OffTank marks a dps player as an off-tank of the pull (1.9.11 R2).
+func (b *FightBuilder) OffTank(p model.Actor) *FightBuilder {
+	if b.f.OffTanks == nil {
+		b.f.OffTanks = map[string]bool{}
+	}
+	b.f.OffTanks[p.ID] = true
+	return b
+}
+
 // Spec sets a player's spec id, e.g. "PALADIN.holy".
 func (b *FightBuilder) Spec(p model.Actor, spec string) *FightBuilder {
 	if b.f.Specs == nil {

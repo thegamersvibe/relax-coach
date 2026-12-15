@@ -27,13 +27,23 @@ type Config struct {
 	Instances   Instances
 	Enchants    Enchants
 	PrepRules   PrepRules
-	rules       RulesSource // which preparation rules are laid over the files (LoadHostedFS)
-	unseenFlask bool        // officers' rules: the built-in files list a flask no log can show (LoadHostedFS)
+	rules       RulesSource      // which officer rules are laid over the files (LoadHostedFS)
+	unseenFlask bool             // officers' rules: the built-in files list a flask no log can show (LoadHostedFS)
+	avoidable   *HostedAvoidable // private officer policy; never changes mechanic evidence
+	// avoidableDropped: why officer avoidable entries the hosted document
+	// carried are not applied, one refusal each (HostedAvoidableDropped).
+	avoidableDropped []HostedRefusal
+	// avoidableDroppedEntries: how many entries those refusals left out
+	// (HostedAvoidableDroppedEntries).
+	avoidableDroppedEntries int
 }
 
 type Scoring struct {
 	Metadata
-	ForeverBaseline *ForeverPolicy      `json:"forever_baseline,omitempty"`
+	ForeverBaseline *ForeverPolicy `json:"forever_baseline,omitempty"`
+	// DruidForm is the bear/cat decision on a pull's form time (1.9.12).
+	// Absent: every DRUID.feral pull is unclear (no outside cell).
+	DruidForm       *DruidFormPolicy    `json:"druid_form,omitempty"`
 	CoreParts       map[string][]string `json:"core_parts"` // each role requires these measured parts to rank
 	Weights         RoleWeights         `json:"weights"`
 	Night           NightWeights        `json:"night"`
@@ -167,6 +177,14 @@ type Specs struct {
 	// TankCapable lists the CLASS.spec profiles that can ever tank. A known
 	// fight spec outside this list is never a measured tank.
 	TankCapable []string `json:"tank_capable"`
+	// DruidForms picks a DRUID.feral player's outside cell by form (1.9.12).
+	// Absent: no form is ever known, so such a player gets no outside cell.
+	DruidForms *DruidForms `json:"druid_forms,omitempty"`
+	// TankMarkers (1.9.11 R2) are the auras that make add melee taken tank
+	// work: Defensive Stance, Bear Form, Dire Bear Form, Righteous Fury. Bear
+	// form ids (druid_forms.bear.auras) are read from the druid form timeline;
+	// the rest from COMBATANT_INFO and aura applied/removed. Absent: none.
+	TankMarkers []int64 `json:"tank_markers,omitempty"`
 }
 type SpecIDs struct {
 	Metadata

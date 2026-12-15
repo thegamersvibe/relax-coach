@@ -8,6 +8,7 @@ import (
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
 )
 
 // FightView is one fight of a player's evidence.
@@ -26,6 +27,7 @@ type PartView struct {
 	Evidence                     model.Evidence
 	Measures                     []MeasureView
 	Preparation                  []string
+	OfficerAvoidable             []string `json:",omitempty"`
 }
 
 // MeasureView is one measure of a part.
@@ -67,6 +69,12 @@ func PlayerEvidence(n model.NightScore, fights []model.Fight, c cfg.Config) ([]F
 			pv := PartView{Name: part.Name, Weight: strconv.FormatFloat(weights[part.Name], 'f', -1, 64) + "%", Score: Tenths(part.Tenths, "not measured"), Coverage: part.Coverage, Provisional: part.Provisional, Evidence: part.Evidence}
 			if part.NotBuilt {
 				pv.Score, pv.Weight = "not built", "excluded"
+			}
+			if part.OutputNotApplicable() {
+				pv.Score, pv.Weight = model.OutputFormUnclear, "excluded"
+			}
+			if part.Name == "mechanics" {
+				pv.OfficerAvoidable = score.OfficerAvoidableExplanations(f.EncounterID, part.Evidence.Counts, c)
 			}
 			if part.Name == "preparation" {
 				for _, category := range []string{"potion", "food", "flask", "elixir"} {

@@ -217,8 +217,8 @@
   },
   {
     "file": "desktop/raid_opening.go",
-    "old": "save, err := a.raidSaveLocked()\n\tif err != nil {",
-    "new": "save, err := a.raidSaveLocked()\n\tif false && err != nil {",
+    "old": "\tsave, relocked, err := b.raidAdmitLocked()\n\tif relocked && (game != a.game || account != a.account) {\n\t\treturn nil, errRaidPickerStale\n\t}\n\tif err != nil {",
+    "new": "\tsave, relocked, err := b.raidAdmitLocked()\n\tif relocked && (game != a.game || account != a.account) {\n\t\treturn nil, errRaidPickerStale\n\t}\n\tif false && err != nil {",
     "killed_by": "TestRaidPagePickerRechecksAdmission"
   },
   {
@@ -259,8 +259,8 @@
   },
   {
     "file": "desktop/raid_opening.go",
-    "old": "save, err := a.raidSaveLocked()\n\tif err != nil {\n\t\ta.raidSelection = nil",
-    "new": "save, err := a.raidSaveLocked()\n\tif err != nil {\n\t\t// retained stale night",
+    "old": "\tsave, relocked, err := b.raidAdmitLocked()\n\tif relocked && (game != a.game || account != a.account) {\n\t\treturn nil, errRaidPickerStale\n\t}\n\tif err != nil {\n\t\ta.raidSelection = nil",
+    "new": "\tsave, relocked, err := b.raidAdmitLocked()\n\tif relocked && (game != a.game || account != a.account) {\n\t\treturn nil, errRaidPickerStale\n\t}\n\tif err != nil {\n\t\t// retained stale night",
     "killed_by": "TestRaidPageCancelledPickerRechecksAdmission"
   },
   {
@@ -415,8 +415,8 @@
   },
   {
     "file": "desktop/raid_opening.go",
-    "old": "\tsave, err := a.raidSaveLocked()\n\tif err != nil {\n\t\ta.raidSelection = nil\n\t\ta.raidRevision++\n\t\treturn nil, err\n\t}\n\tif revision != a.raidRevision {\n\t\treturn nil, errRaidPickerStale\n\t}",
-    "new": "\tif revision != a.raidRevision {\n\t\treturn nil, errRaidPickerStale\n\t}\n\tsave, err := a.raidSaveLocked()\n\tif err != nil {\n\t\ta.raidSelection = nil\n\t\ta.raidRevision++\n\t\treturn nil, err\n\t}",
+    "old": "\tsave, relocked, err := b.raidAdmitLocked()\n\tif relocked && (game != a.game || account != a.account) {\n\t\treturn nil, errRaidPickerStale\n\t}\n\tif err != nil {\n\t\ta.raidSelection = nil\n\t\ta.raidRevision++\n\t\treturn nil, err\n\t}\n\tif revision != a.raidRevision {\n\t\treturn nil, errRaidPickerStale\n\t}",
+    "new": "\tif revision != a.raidRevision {\n\t\treturn nil, errRaidPickerStale\n\t}\n\tsave, relocked, err := b.raidAdmitLocked()\n\tif relocked && (game != a.game || account != a.account) {\n\t\treturn nil, errRaidPickerStale\n\t}\n\tif err != nil {\n\t\ta.raidSelection = nil\n\t\ta.raidRevision++\n\t\treturn nil, err\n\t}",
     "killed_by": "TestRaidPagePickerOutcomeBinding"
   },
   {
@@ -445,15 +445,15 @@
   },
   {
     "file": "desktop/internal/raid/pipeline/page.go",
-    "old": "\t\tif run.Kind != model.RunRaid {\n\t\t\trow.UnrankedReason = \"\"",
-    "new": "\t\tif run.Kind == model.RunUnknown {\n\t\t\trow.UnrankedReason = \"\"",
+    "old": "\tif kind != model.RunRaid {\n\t\treturn \"\", \"\"",
+    "new": "\tif kind == model.RunUnknown {\n\t\treturn \"\", \"\"",
     "killed_by": "TestRaidPageDungeonCardHasNoUnrankedLine",
     "rule": "a dungeon card has no Unranked line"
   },
   {
     "file": "desktop/internal/raid/pipeline/page.go",
-    "old": "\t\tif run.Kind != model.RunRaid {\n\t\t\trow.UnrankedReason = \"\"",
-    "new": "\t\tif true {\n\t\t\trow.UnrankedReason = \"\"",
+    "old": "\tif kind != model.RunRaid {\n\t\treturn \"\", \"\"",
+    "new": "\tif true {\n\t\treturn \"\", \"\"",
     "killed_by": "TestRaidPageDungeonCardHasNoUnrankedLine",
     "rule": "a raid card keeps its Unranked line"
   },
@@ -477,7 +477,7 @@
   },
   {
     "file": "desktop/hosted_rules.go",
-    "old": "\t\t\treturn refusedRules(reply.Body)",
+    "old": "\t\t\treturn refusedRules(dir, reply.Body)",
     "new": "\t\t\treturn \"\"",
     "killed_by": "TestHostedRulesRefusedDownloadKeepsTheCache"
   },
@@ -621,10 +621,43 @@
     "killed_by": "TestRaidExplainStringsDropInvisibleCharacters"
   },
   {
+    "file": "desktop/raid.html",
+    "old": "{{range .OfficerAvoidable}}<p>{{.}}</p>{{end}}",
+    "new": "{{with .OfficerAvoidable}}<p>{{index . 0}}</p>{{end}}",
+    "killed_by": "TestRaidOfficerAvoidableLinesRendered"
+  },
+  {
+    "file": "desktop/raid.html",
+    "old": "{{if not .OfficerAvoidable}}<p>{{.Evidence.Text}}</p>{{end}}",
+    "new": "<p>{{.Evidence.Text}}</p>",
+    "killed_by": "TestRaidOfficerAvoidableLinesRendered"
+  },
+  {
     "file": "desktop/internal/raid/pipeline/page.go",
     "old": "Config: c, RunKind: run.Kind})",
     "new": "Config: c})",
     "killed_by": "TestRaidPageWipesLineFollowsTheRunKind",
     "rule": "EXPLAIN reads the run kind the night was scored with (#186)"
+  },
+  {
+    "file": "desktop/raid.html",
+    "old": "{{if .NoRank}}<p>{{.NoRank}}</p>{{else if .UnrankedReason}}",
+    "new": "{{if false}}<p>{{.NoRank}}</p>{{else if .UnrankedReason}}",
+    "killed_by": "TestRaidPageNoRankFormUnclear",
+    "rule": "1.9.12 r3: the player card shows the all-unclear sentence"
+  },
+  {
+    "file": "desktop/raid.html",
+    "old": "{{if .NoRank}}<br>{{.NoRank}}{{else if .UnrankedReason}}",
+    "new": "{{if false}}<br>{{.NoRank}}{{else if .UnrankedReason}}",
+    "killed_by": "TestRaidPageNoRankFormUnclear",
+    "rule": "1.9.12 r3: the player row shows the all-unclear sentence"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/page.go",
+    "old": "\tNoRank string `json:\",omitempty\"`\n",
+    "new": "\tNoRank string\n",
+    "killed_by": "TestRaidPageNonRaidRunsMatchMain",
+    "rule": "1.9.12 r3: an empty NoRank leaves the page bytes as on main"
   }
 ]

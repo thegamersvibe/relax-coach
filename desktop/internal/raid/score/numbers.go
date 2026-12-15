@@ -74,6 +74,9 @@ type partResult struct {
 	// Set only when this row used an external spec+boss baseline cell
 	// with at least 15 entries; a profile or role-peer baseline is not one.
 	specBaselineApplied bool
+	// notApplicable: a DRUID.feral output on an unclear-form pull (N3). It
+	// leaves the denominator exactly like a not-built part.
+	notApplicable bool
 }
 
 func floor(a *big.Rat) int {
@@ -86,11 +89,15 @@ type measure struct {
 }
 
 func makePart(name string, measures []measure, weights map[string]float64, counts map[string]int64, c cfg.Config) partResult {
+	return makePartExact(name, measures, exactWeights(weights), counts, c)
+}
+
+func exactWeights(weights map[string]float64) map[string]*big.Rat {
 	exact := make(map[string]*big.Rat, len(weights))
 	for key, value := range weights {
 		exact[key] = decimal(value)
 	}
-	return makePartExact(name, measures, exact, counts, c)
+	return exact
 }
 
 // Decimal shares must cross into integer rationals before scaling by 100.
@@ -136,7 +143,7 @@ func partWeights(role string, c cfg.Config) map[string]float64 {
 func combine(parts []partResult, weights map[string]float64, c cfg.Config) (model.Opt, int, *big.Rat) {
 	measured, weighted, available := integer(0), integer(0), integer(0)
 	for _, p := range parts {
-		if p.NotBuilt {
+		if p.NotBuilt || p.notApplicable {
 			continue
 		}
 		weight := decimal(weights[p.Name])

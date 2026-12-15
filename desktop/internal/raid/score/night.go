@@ -57,6 +57,48 @@ func (g *groupTotal) plus(o groupTotal) groupTotal {
 	return out
 }
 
+// plus is the union of two sets of a player's totals (each group, the
+// measured parts and the dropped boss count): the totals include gives for
+// both sets of fights, in any order.
+func (n *nightTotals) plus(o *nightTotals) nightTotals {
+	out := nightTotals{measured: map[string]bool{}, droppedBoss: n.droppedBoss + o.droppedBoss}
+	for _, g := range []struct{ dst, a, b *groupTotal }{
+		{&out.boss, &n.boss, &o.boss}, {&out.trash, &n.trash, &o.trash},
+		{&out.covBoss, &n.covBoss, &o.covBoss}, {&out.covTrash, &n.covTrash, &o.covTrash},
+		{&out.allBoss, &n.allBoss, &o.allBoss}, {&out.allTrash, &n.allTrash, &o.allTrash},
+		{&out.allCovBoss, &n.allCovBoss, &o.allCovBoss}, {&out.allCovTrash, &n.allCovTrash, &o.allCovTrash},
+		{&out.farm, &n.farm, &o.farm}, {&out.covFarm, &n.covFarm, &o.covFarm},
+		{&out.allFarm, &n.allFarm, &o.allFarm}, {&out.allCovFarm, &n.allCovFarm, &o.allCovFarm},
+	} {
+		*g.dst = g.a.plus(*g.b)
+	}
+	for _, m := range []map[string]bool{n.measured, o.measured} {
+		for k, v := range m {
+			out.measured[k] = out.measured[k] || v
+		}
+	}
+	return out
+}
+
+// bossTankPull is a raid boss pull the player tanked (1.9.11 R1).
+func bossTankPull(runKind model.RunKind, f model.Fight, fs model.FightScore) bool {
+	return runKind == model.RunRaid && f.Boss && fs.Role == "tank"
+}
+
+// inNightRole reports whether a fight row counts in a night role's totals:
+// the role's own rows and, on a raid run, every boss pull the player tanked
+// when the night role is not tank (1.9.11 R1) and every boss pull he
+// off-tanked when the night role is not dps (R2).
+func inNightRole(runKind model.RunKind, f model.Fight, fs model.FightScore, role string) bool {
+	return fs.Role == role || role != "" && (role != "tank" && bossTankPull(runKind, f, fs) || role != "dps" && offTankPull(runKind, f, fs))
+}
+
+// offTankPull is a raid boss pull a dps-role player off-tanked (1.9.11 R2);
+// like a boss tank pull it counts in any night role.
+func offTankPull(runKind model.RunKind, f model.Fight, fs model.FightScore) bool {
+	return runKind == model.RunRaid && f.Boss && fs.Role == "dps" && slices.Contains(fs.Flags, model.FlagOffTank)
+}
+
 // farmScale is the factor that caps farm weight f at the configured share of
 // the boss weight o+f: 1 when under the cap, when there is no farm weight, or
 // when there is no other boss weight to cap against.
@@ -195,10 +237,10 @@ func countedRole(runKind model.RunKind, fights []model.Fight, byID map[string]mo
 	}
 	var rows []row
 	for _, fs := range night.Fights {
-		if fs.Role != role {
+		f := byID[fs.FightID]
+		if !inNightRole(runKind, f, fs, role) {
 			continue
 		}
-		f := byID[fs.FightID]
 		w, kept := out.Totals.include(f, fs, integer(0), farm[f.ID], runKind, c)
 		rows = append(rows, row{countedFight{f, fs, w, farm[f.ID]}, kept})
 	}

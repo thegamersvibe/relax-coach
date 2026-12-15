@@ -40,7 +40,13 @@ type Params struct {
 	// TankCapableClasses (classes with a tank_capable spec): on raid runs an
 	// unknown spec lets the melee share make a tank only for these classes; an
 	// unknown class never.
-	TankCapableClasses          []string
+	TankCapableClasses []string
+	// TankStanceMarkers and BearSpans (1.9.11 R2) mark the add melee a player
+	// takes as tank work: a stance aura seeded from COMBATANT_INFO and moved by
+	// aura applied/removed, or his bear time from the druid form timeline
+	// ([from, to) ms). Both empty: no player is ever an off-tank.
+	TankStanceMarkers           []int64
+	BearSpans                   func(f model.Fight, playerID string) [][2]int64
 	HealerRequiresNotTank       bool
 	HealerMinHealingDamageRatio float64
 	HealerStrictlyGreater       bool
@@ -756,13 +762,22 @@ func runName(current, logged string) string {
 // a pull; with no NPC the name is empty and the night file writes its
 // existing fallback. owners and unowned are the fight's projection; the run
 // end calls it again with the final ones, so every read mode agrees.
+// unowned is sorted (project sorts it), so each candidate is a binary
+// search, not a scan: a pull with thousands of unowned guardians would
+// otherwise cost candidates x guardians (TestPullNameStaysFastAt16kGuardians).
 func pullName(candidates []model.Actor, owners map[string]string, unowned []string) string {
 	for _, a := range candidates {
-		if !player(owners[a.ID]) && !slices.Contains(unowned, a.ID) {
+		if !player(owners[a.ID]) && !sortedContains(unowned, a.ID) {
 			return a.Name
 		}
 	}
 	return ""
+}
+
+// sortedContains reports whether the ascending list ids holds id.
+func sortedContains(ids []string, id string) bool {
+	i := sort.Search(len(ids), func(i int) bool { return ids[i] >= id })
+	return i < len(ids) && ids[i] == id
 }
 
 // nameCandidates keeps, per unit, its first line that passes pullName's

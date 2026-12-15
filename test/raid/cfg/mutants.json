@@ -1406,8 +1406,14 @@
   },
   {
     "file": "desktop/internal/raid/cfg/hosted_rules.go",
-    "old": "if seen[normalized(key)] {",
-    "new": "if seen[key] {",
+    "old": "if duplicate && !p.soft {",
+    "new": "if duplicate && false {",
+    "killed_by": "TestHostedRulesSharedBadCases"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "duplicate := seen[normalized(key)]",
+    "new": "duplicate := seen[key]",
     "killed_by": "TestHostedRulesSharedBadCases"
   },
   {
@@ -1822,6 +1828,97 @@
     "rule": "detached exempt window"
   },
   {
+    "file": "desktop/internal/raid/cfg/hosted_avoidable.go",
+    "old": "Weight: 1}",
+    "new": "Weight: 0}",
+    "killed_by": "TestHostedAvoidableVocabularyMatchesMechanics",
+    "rule": "officer omitted weight defaults to one"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_avoidable.go",
+    "old": "r.Weight < 0 || r.Weight > 1",
+    "new": "r.Weight > 1",
+    "killed_by": "TestHostedAvoidableDroppedEntries",
+    "rule": "officer negative weight refused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_avoidable.go",
+    "old": "r.Weight < 0 || r.Weight > 1",
+    "new": "r.Weight < 0",
+    "killed_by": "TestHostedAvoidableDroppedEntries",
+    "rule": "officer amplifying weight refused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_avoidable.go",
+    "old": "!slices.Contains(hostedVocab.AvoidableEncounters, r.EncounterID)",
+    "new": "false",
+    "killed_by": "TestHostedAvoidableDroppedEntries",
+    "rule": "officer unknown boss refused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_avoidable.go",
+    "old": "!slices.Contains(hostedVocab.AvoidableAbilities, key)",
+    "new": "false",
+    "killed_by": "TestHostedAvoidableDroppedEntries",
+    "rule": "officer cross-boss or unknown spell refused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_avoidable.go",
+    "old": "else if seen[key] {",
+    "new": "else if false {",
+    "killed_by": "TestHostedAvoidableDroppedEntries",
+    "rule": "officer duplicate pair refused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_avoidable.go",
+    "old": "else if bosses[id] {",
+    "new": "else if false {",
+    "killed_by": "TestHostedAvoidableDroppedEntries",
+    "rule": "officer duplicate progress boss refused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_policy.go",
+    "old": "if !a.Enabled {",
+    "new": "if false {",
+    "killed_by": "TestHostedAvoidableLoadedPolicy",
+    "rule": "officer global disable wins"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_policy.go",
+    "old": "if slices.Contains(a.ProgressBosses, encounterID) {",
+    "new": "if false {",
+    "killed_by": "TestHostedAvoidableLoadedPolicy",
+    "rule": "officer progress boss disabled"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_policy.go",
+    "old": "r.EncounterID != encounterID || r.SpellID != spellID",
+    "new": "r.EncounterID != encounterID && r.SpellID != spellID",
+    "killed_by": "TestHostedAvoidableLoadedPolicy",
+    "rule": "officer lookup is an exact boss spell pair"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_policy.go",
+    "old": "return r.Weight, \"weight \"",
+    "new": "return 1, \"weight \"",
+    "killed_by": "TestHostedAvoidableLoadedPolicy",
+    "rule": "officer weight reaches score policy"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_overlay.go",
+    "old": "c.avoidable, c.snapshot.avoidable = cloneHostedAvoidable(avoidable), cloneHostedAvoidable(avoidable)",
+    "new": "_ = avoidable; c.avoidable, c.snapshot.avoidable = nil, nil",
+    "killed_by": "TestHostedAvoidableLoadedPolicy",
+    "rule": "hosted overlay retains officer policy"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/copy.go",
+    "old": "out.avoidable = cloneHostedAvoidable(c.avoidable)",
+    "new": "out.avoidable = nil",
+    "killed_by": "TestHostedAvoidableLoadedPolicy",
+    "rule": "snapshot retains officer policy"
+  },
+  {
     "file": "desktop/internal/raid/cfg/forever.go",
     "old": "\t\t\treturn nil, fmt.Errorf(\"bosses[%d].source: expected %s or %s\", i, ForeverSourceWarcraftLogs, ForeverSourceForeverLogs)\n",
     "new": "",
@@ -1893,10 +1990,11 @@
   },
   {
     "file": "desktop/internal/raid/cfg/wipe_call.go",
-    "old": "delete(dead, e.Dst.ID)",
-    "new": "dead[e.Dst.ID] = true",
+    "old": "delete(dead, id)",
+    "new": "dead[id] = true",
     "killed_by": "TestWipeCall",
-    "rule": "shared wipe call (moved from death)"
+    "rule": "shared wipe call (moved from death)",
+    "reanchored": "corpse-state rules (#202-#204): same mutation on the cfg.Revivals reader"
   },
   {
     "file": "desktop/internal/raid/cfg/wipe_call.go",
@@ -2130,6 +2228,139 @@
     "rule": "E3 min_coverage_pull_ms is not negative"
   },
   {
+    "file": "desktop/internal/raid/cfg/hosted_avoidable.go",
+    "old": "\t\tif len(bad) > 0 {\n\t\t\tdropped = append(dropped, bad...)\n\t\t\tentries++\n\t\t\tcontinue\n\t\t}\n\t\ta.Abilities",
+    "new": "\t\tif false {\n\t\t\tdropped = append(dropped, bad...)\n\t\t\tentries++\n\t\t\tcontinue\n\t\t}\n\t\ta.Abilities",
+    "killed_by": "TestHostedAvoidableKeepsValidEntries",
+    "rule": "a bad ability entry is dropped, not kept"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_avoidable.go",
+    "old": "\t\tif len(bad) > 0 {\n\t\t\tdropped = append(dropped, bad...)\n\t\t\tentries++\n\t\t\tcontinue\n\t\t}\n\t\ta.ProgressBosses",
+    "new": "\t\tif false {\n\t\t\tdropped = append(dropped, bad...)\n\t\t\tentries++\n\t\t\tcontinue\n\t\t}\n\t\ta.ProgressBosses",
+    "killed_by": "TestHostedAvoidableKeepsValidEntries",
+    "rule": "a bad progress boss is dropped, not kept"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_avoidable.go",
+    "old": "\tif len(dropped) > 0 {\n\t\treturn nil, capDropped(dropped), max(carried, 1)\n\t}",
+    "new": "\tif false {\n\t\treturn nil, capDropped(dropped), max(carried, 1)\n\t}",
+    "killed_by": "TestHostedAvoidableSectionDropKeepsBuiltInPolicy",
+    "rule": "a malformed section is dropped whole"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_avoidable.go",
+    "old": "bad := hostedBad(row)",
+    "new": "bad := []HostedRefusal(nil)",
+    "killed_by": "TestHostedAvoidableRawProblemDropsEntry",
+    "rule": "raw problem in an entry drops it"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_avoidable.go",
+    "old": "dropped = append(dropped[:HostedRulesMaxRefusals:HostedRulesMaxRefusals], HostedRefusal{\"too_many_refusals\", \"$.avoidable\"})",
+    "new": "dropped = dropped[:HostedRulesMaxRefusals:HostedRulesMaxRefusals]",
+    "killed_by": "TestHostedAvoidableDropRecordCap",
+    "rule": "record is bounded with a marker"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "p.soft = soft || depth == 0 && key == \"avoidable\"",
+    "new": "p.soft = soft || key == \"avoidable\"",
+    "killed_by": "TestHostedAvoidableNestedRawProblemsStayStrict",
+    "rule": "leniency is the top-level avoidable section only"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "\t\tif !p.soft {\n\t\t\tpanic(refuseHosted(\"number_out_of_range\", path))\n\t\t}",
+    "new": "\t\tif false {\n\t\t\tpanic(refuseHosted(\"number_out_of_range\", path))\n\t\t}",
+    "killed_by": "TestHostedAvoidableNestedRawProblemsStayStrict",
+    "rule": "overflow outside the section remains a document refusal"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "\t\tdoc.Avoidable, doc.AvoidableDropped, doc.avoidableDroppedEntries = readHostedAvoidable(a)",
+    "new": "\t\tdoc.Avoidable, _, doc.avoidableDroppedEntries = readHostedAvoidable(a)",
+    "killed_by": "TestHostedAvoidableKeepsValidEntries",
+    "rule": "dropped entries are recorded"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_policy.go",
+    "old": "\t\t\tdropped = append(dropped, HostedRefusal{\"unknown_avoidable_spell\", at + \".spellId\"})\n\t\t\tcontinue",
+    "new": "\t\t\tdropped = append(dropped, HostedRefusal{\"unknown_avoidable_spell\", at + \".spellId\"})",
+    "killed_by": "TestHostedAvoidableStaleBundleDropsEntry",
+    "rule": "stale-bundle ability is dropped, not applied"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_policy.go",
+    "old": "dropped = append(dropped, HostedRefusal{\"unknown_encounter\", fmt.Sprintf(\"$.avoidable.progressBosses[%d]\", entryAt(a.bossAt, i))})\n\t\t\tcontinue",
+    "new": "dropped = append(dropped, HostedRefusal{\"unknown_encounter\", fmt.Sprintf(\"$.avoidable.progressBosses[%d]\", entryAt(a.bossAt, i))})",
+    "killed_by": "TestHostedAvoidableStaleBundleDropsEntry",
+    "rule": "stale-bundle progress boss is dropped"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_policy.go",
+    "old": "return slices.Clone(c.readOnly().avoidableDropped)",
+    "new": "return c.readOnly().avoidableDropped",
+    "killed_by": "TestHostedAvoidableKeepsValidEntries",
+    "rule": "the record is a copy"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_overlay.go",
+    "old": "c.avoidableDropped, c.snapshot.avoidableDropped = slices.Clone(dropped), slices.Clone(dropped)",
+    "new": "c.avoidableDropped, c.snapshot.avoidableDropped = slices.Clone(dropped), nil",
+    "killed_by": "TestHostedAvoidableKeepsValidEntries",
+    "rule": "snapshot keeps the record"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/copy.go",
+    "old": "out.avoidableDropped = slices.Clone(c.avoidableDropped)",
+    "new": "out.avoidableDropped = c.avoidableDropped",
+    "killed_by": "TestHostedAvoidableDropRecordCloneOwnership",
+    "rule": "copy owns its drop record"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "p.soft, p.mute, p.list = soft, mute, false",
+    "new": "p.mute, p.list = mute, false",
+    "killed_by": "TestHostedAvoidableLeniencyEndsAfterSection",
+    "rule": "leniency ends after the avoidable value"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "p.list = p.soft && depth == 1 && (key == \"abilities\" || key == \"progressBosses\")",
+    "new": "p.list = false",
+    "killed_by": "TestHostedAvoidableBoundedRefusalsStayPerEntry",
+    "rule": "refusal storage stops per entry, never across entries"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_rules.go",
+    "old": "field := clipHostedPath(path + \".\" + key)",
+    "new": "field := path + \".\" + key",
+    "killed_by": "TestHostedAvoidableLongKeyRefusalsBoundedMemory",
+    "rule": "stored paths are bounded"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_avoidable.go",
+    "old": "return nil, capDropped(dropped), max(carried, 1)",
+    "new": "return nil, capDropped(dropped), 1",
+    "killed_by": "TestHostedAvoidableDroppedEntryCount",
+    "rule": "a section dropped whole counts each entry it carried"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_avoidable.go",
+    "old": "\t\t\tdropped = append(dropped, bad...)\n\t\t\tentries++\n\t\t\tcontinue\n\t\t}\n\t\ta.Abilities",
+    "new": "\t\t\tdropped = append(dropped, bad...)\n\t\t\tentries += len(bad)\n\t\t\tcontinue\n\t\t}\n\t\ta.Abilities",
+    "killed_by": "TestHostedAvoidableDroppedEntryCount",
+    "rule": "an entry counts once however many refusals it has"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/hosted_avoidable.go",
+    "old": "carried := n.dupItems",
+    "new": "carried := 0",
+    "killed_by": "TestHostedAvoidableDroppedEntryCount",
+    "rule": "a repeated avoidable array still counts its entries as dropped"
+  },
+  {
     "file": "desktop/internal/raid/cfg/clock.go",
     "old": "if events[i].TimeMs < events[i-1].TimeMs {",
     "new": "if events[i].TimeMs < events[0].TimeMs {",
@@ -2303,5 +2534,68 @@
     "new": "\t\tcase true || !zero:\n\t\t\tout[i] = append(out[i], id)\n",
     "killed_by": "TestCorpseEndsAtTheRevivalNotTheResurrectLine",
     "rule": "AVOID-g'' the corpse ends at the effective revival, not the raw RESURRECT line, buiden 3"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_policy.go",
+    "old": "return r.Weight, \"weight \" + strconv.FormatFloat(r.Weight, 'g', -1, 64) + \" set by officers\"",
+    "new": "return 1, \"weight \" + strconv.FormatFloat(r.Weight, 'g', -1, 64) + \" set by officers\"",
+    "killed_by": "TestHostedReaderFloorParityWithSite",
+    "rule": "a reader at the floor applies the officers' weights from the site's fixture"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/druid_form.go",
+    "old": "if !(p.MinFormShare > 0 && p.MinFormShare <= 1) {",
+    "new": "if !(p.MinFormShare >= 0 && p.MinFormShare <= 1) {",
+    "killed_by": "TestDruidForm_RulesValidate",
+    "rule": "1.9.12 bear lookup: min_form_share 0 fails closed"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/druid_form.go",
+    "old": "if !(p.DominantShare > 0.5 && p.DominantShare <= 1) {",
+    "new": "if !(p.DominantShare >= 0.5 && p.DominantShare <= 1) {",
+    "killed_by": "TestDruidForm_RulesValidate",
+    "rule": "1.9.12 bear lookup: dominant_share 0.5 fails closed"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/druid_form.go",
+    "old": "if o, seen := owner[id]; seen {",
+    "new": "if o, seen := owner[id]; seen && o == \"\" {",
+    "killed_by": "TestDruidForm_RulesValidate",
+    "rule": "1.9.12 bear lookup: an id in both forms or twice fails closed"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/druid_form.go",
+    "old": "\t\t\tif len(list.ids) == 0 {\n",
+    "new": "\t\t\tif false && len(list.ids) == 0 {\n",
+    "killed_by": "TestDruidForm_RulesValidate",
+    "rule": "1.9.12 bear lookup: an empty list fails closed"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "\tif err := c.Specs.DruidForms.validate(); err != nil {\n",
+    "new": "\tif err := error(nil); err != nil {\n",
+    "killed_by": "TestDruidForm_RulesValidate",
+    "rule": "1.9.12 bear lookup: specs.json druid_forms is validated on load"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "\tif err := s.DruidForm.validate(); err != nil {\n",
+    "new": "\tif err := error(nil); err != nil {\n",
+    "killed_by": "TestDruidForm_RulesValidate",
+    "rule": "1.9.12 bear lookup: scoring.json druid_form is validated on load"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/wipe_call.go",
+    "old": "\t\tfor _, id := range revive[i] {\n\t\t\tdelete(dead, id)\n\t\t}",
+    "new": "\t\tif e.Kind == model.Resurrect && len(revive[i]) >= 0 {\n\t\t\tdelete(dead, e.Dst.ID)\n\t\t}",
+    "killed_by": "TestWipeCallReadsTheEffectiveRevival",
+    "rule": "WIPE a dead player is alive again at the effective revival (cfg.Revivals), not the raw RESURRECT line, #202"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/carrier.go",
+    "old": "case e.Kind == model.AuraApplied && !dead:",
+    "new": "case e.Kind == model.AuraApplied && (true || !dead):",
+    "killed_by": "TestCarrierAuraOnACorpseMakesNoCarrier",
+    "rule": "CARRIER an aura applied to a corpse (cfg.Corpses) makes no carrier, #204"
   }
 ]
