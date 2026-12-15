@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"os"
 	"path/filepath"
 	"time"
@@ -198,6 +199,11 @@ func (c *Client) transfer(ctx context.Context, p *Prepared, remote rawRemote) er
 			}
 			if part.State == "missing" {
 				f, e := os.Open(p.objectPath(i))
+				if e != nil && i == m.PartCount && m.Prep != nil {
+					// The start declared prep: never fall back prep-less.
+					log.Printf("raid upload: staged preparation excerpt vanished after the start declared it; upload stopped")
+					return ErrPrepVanished
+				}
 				if e != nil {
 					return errors.New("Staged upload part is unavailable.")
 				}

@@ -128,10 +128,12 @@ func (c *Client) UploadRaw(ctx context.Context, in RawInput) error {
 	// beyond nightIds (upload_conflict; 0048 admits new night ids). A new
 	// capture goes only with a first upload. A raw this app holds a complete
 	// receipt for re-sends the prep the receipt recorded as sent (none for
-	// a prep-less row or a <=1.9.10 receipt); the rest of the manifest,
-	// night ids included, is always built fresh.
+	// a prep-less row or a <=1.9.10 receipt), and only with its frozen
+	// bytes (the sweeps keep them for the receipt; if they are gone anyway,
+	// Prepare declares no prep); the rest of the manifest, night ids
+	// included, is always built fresh.
 	if prep, complete := c.completeReceipt(source.SHA256); complete {
-		in.Prep, in.replayPrep = prep, prep != nil
+		in.Prep = prep
 	}
 	carried, err := c.prepareAndTransfer(ctx, in)
 	// Without a receipt (another PC, a lost receipt) the stored row may be a
@@ -139,7 +141,7 @@ func (c *Client) UploadRaw(ctx context.Context, in RawInput) error {
 	// refused upload_conflict is retried once, fresh and prep-less.
 	var refusal *Refusal
 	if carried && errors.As(err, &refusal) && refusal.Code == "upload_conflict" {
-		in.Prep, in.replayPrep = nil, false
+		in.Prep = nil
 		_, err = c.prepareAndTransfer(ctx, in)
 	}
 	return err

@@ -36,6 +36,11 @@ const prepDir = "prep"
 // site's 1 MiB limit, so the raw upload goes without prep.
 var ErrPrepOversize = errors.New("prep_oversize")
 
+// ErrPrepVanished: the start declared prep and the site asked for the prep
+// object, but its staged bytes are gone. The site row is pending with prep,
+// so a prep-less start would conflict: the upload stops (terminal) instead.
+var ErrPrepVanished = errors.New("The preparation excerpt this upload declared disappeared before it was sent. The upload has stopped; the local combat log is kept.")
+
 // errPrepIntegrity: a manifest declares prep but its frozen bytes are gone or
 // differ. The upload stops; it never drops the prep or captures it again.
 var errPrepIntegrity = errors.New("The frozen preparation excerpt for this upload is missing or damaged. The upload was not sent.")
@@ -91,7 +96,11 @@ type rawReceipt struct {
 // raw (written by record, by this build or an older one) and the prep it
 // recorded as sent; an invalid recorded descriptor counts as none.
 func (c *Client) completeReceipt(hash string) (*PrepDescriptor, bool) {
-	path := filepath.Join(c.dir, "raw-"+hash+".json")
+	return readCompleteReceipt(c.dir, hash)
+}
+
+func readCompleteReceipt(dir, hash string) (*PrepDescriptor, bool) {
+	path := filepath.Join(dir, "raw-"+hash+".json")
 	st, err := os.Lstat(path)
 	if err != nil || !st.Mode().IsRegular() || st.Size() > int64(limits.Response) {
 		return nil, false
@@ -108,7 +117,7 @@ func (c *Client) completeReceipt(hash string) (*PrepDescriptor, bool) {
 }
 
 // prepStaleAge: at start, frozen copies older than this go unless a job
-// that is not stopped references them.
+// that is not stopped, or a complete receipt, references them.
 const prepStaleAge = 7 * 24 * time.Hour
 
 // cleanPrepLocked deletes frozen prep copies. Every job still in state is
@@ -119,6 +128,9 @@ const prepStaleAge = 7 * 24 * time.Hour
 // sweep (minAge > 0) also takes copies that only stopped jobs reference, once
 // they are at least minAge old; a resumed job then goes without prep. Only
 // <64 lowercase hex>.gz regular files in a real prep directory are touched;
+// a copy a complete receipt (raw-<hash>.json naming that hash) records as
+// sent is kept by every sweep, so a re-send can replay it with its bytes; it
+// becomes collectable when that receipt goes;
 // a symlinked prep directory is never followed. Enqueue freezes under m.mu,
 // so a copy is never seen before its job.
 func (m *Manager) cleanPrepLocked(minAge time.Duration) {
@@ -136,6 +148,17 @@ func (m *Manager) cleanPrepLocked(minAge time.Duration) {
 	dir := filepath.Join(m.dir, prepDir)
 	if st, err := os.Lstat(dir); err != nil || !st.IsDir() {
 		return
+	}
+	receipts, _ := os.ReadDir(m.dir)
+	for _, e := range receipts {
+		name, raw := strings.CutPrefix(e.Name(), "raw-")
+		hash, isJSON := strings.CutSuffix(name, ".json")
+		if !raw || !isJSON || !e.Type().IsRegular() || !hashPattern.MatchString(hash) {
+			continue
+		}
+		if d, _ := readCompleteReceipt(m.dir, hash); d != nil {
+			live[d.SHA256+".gz"] = true
+		}
 	}
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
