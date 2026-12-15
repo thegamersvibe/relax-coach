@@ -31,12 +31,17 @@ type swing struct {
 	crit     bool
 	crushing bool
 	source   bool // the SWING_DAMAGE copy of a landed hit (never counted)
+	spell    bool // a SPELL_MISSED line, not melee
 }
 
 func swingEvents(swings []swing) []model.Event {
 	var out []model.Event
 	for i, s := range swings {
 		b := modeltest.At(int64(2000 + i)).Src(s.src).Dst(s.dst)
+		if s.spell {
+			out = append(out, b.Spell(9001, "Cleave").Miss(s.miss).Sub(model.SubSpellMissed).Build())
+			continue
+		}
 		if s.miss != "" {
 			out = append(out, b.Miss(s.miss).Sub(model.SubSwingMissed).Build())
 			continue
@@ -129,6 +134,8 @@ func TestTankSwingWhyLines(t *testing.T) {
 		repeat(2, swing{src: swingBoss, dst: swingTank, miss: "DODGE"}),
 		repeat(10, hit),
 		[]swing{{src: swingBoss, dst: swingTank, amount: 120, crushing: true}},
+		// Boss spells are not swings: a dodged spell never counts.
+		[]swing{{src: swingBoss, dst: swingTank, miss: "DODGE", spell: true}},
 		// Add melee never counts (boss units only), avoided or landed.
 		repeat(9, swing{src: swingAdd, dst: swingTank, miss: "PARRY"}),
 		repeat(9, swing{src: swingAdd, dst: swingTank, amount: 999, crit: true, crushing: true, blocked: 9}),
@@ -183,15 +190,17 @@ func TestTankSwingWhyEdges(t *testing.T) {
 	}
 }
 
-// Only counted pulls feed the facts: a pull the night left out (not in the
-// score's contributing set) adds nothing.
+// Only counted pulls feed the facts: a tank row the night left out (no
+// score, so not in the score's contributing set) adds nothing.
 func TestTankSwingWhyCountedPullsOnly(t *testing.T) {
 	in := swingInput(t, "tank", "tank", map[string][]swing{
 		"f1": repeat(4, swing{src: swingBoss, dst: swingTank, amount: 50}),
 		"f2": repeat(6, swing{src: swingBoss, dst: swingTank, miss: "DODGE"}),
 	})
-	// f2 has no row in the night: not counted.
-	in.Night.Fights = in.Night.Fights[:1]
+	in.Night.Fights[1].Tenths, in.Night.Fights[1].Parts = model.Opt{}, []model.Part{{Name: "mechanics"}}
+	if counted, _ := countedFights(in); counted["f1"] == nil || counted["f2"] != nil {
+		t.Fatalf("fixture: counted = %v", counted)
+	}
 	why, _ := ExplainPlayer(in)
 	if got := tankLines(why); len(got) == 0 || got[0] != "Avoided 0 of 4 boss swings (0.0%)" {
 		t.Fatalf("why = %q", got)

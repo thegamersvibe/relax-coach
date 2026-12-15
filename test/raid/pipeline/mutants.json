@@ -159,5 +159,82 @@
     "new": "\tif s.OutputFormUnclearOnEveryPull() {",
     "killed_by": "TestRankStatusFormUnclear",
     "rule": "1.9.12 r3: a non-raid run shows no no-rank line"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
+    "old": "var avoidWords = []string{\"DODGE\", \"PARRY\", \"MISS\", \"BLOCK\"}",
+    "new": "var avoidWords = []string{\"DODGE\", \"PARRY\", \"MISS\", \"BLOCK\", \"ABSORB\"}",
+    "killed_by": "TestTankSwingWhyLines",
+    "rule": "tank judging B: a fully absorbed swing is not avoided"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
+    "old": "case e.Kind == model.Missed && e.Sub == model.SubSwingMissed:",
+    "new": "case e.Kind == model.Missed:",
+    "killed_by": "TestTankSwingWhyLines",
+    "rule": "tank judging B: spell misses are not swings"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
+    "old": "case e.Kind == model.Damage && e.Stream == model.SwingLanded:",
+    "new": "case e.Kind == model.Damage && e.Stream != model.StreamNone:",
+    "killed_by": "TestTankSwingWhyLines",
+    "rule": "tank judging B: the SWING_DAMAGE copy is never counted"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
+    "old": "if e.Dst.ID != id || !slices.Contains(f.BossUnits, e.Src.ID) {",
+    "new": "if e.Dst.ID != id {",
+    "killed_by": "TestTankSwingWhyLines",
+    "rule": "tank judging B: boss units only, never add melee"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
+    "old": "if !ok || counted[fs.FightID] == nil || fs.Role != \"tank\" || !f.Boss {",
+    "new": "if !ok || counted[fs.FightID] == nil || !f.Boss {",
+    "killed_by": "TestTankSwingWhyTankRowsOnly",
+    "rule": "tank judging B: tank rows only"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
+    "old": "if !ok || counted[fs.FightID] == nil || fs.Role != \"tank\" || !f.Boss {",
+    "new": "if !ok || counted[fs.FightID] == nil && false || fs.Role != \"tank\" || !f.Boss {",
+    "killed_by": "TestTankSwingWhyCountedPullsOnly",
+    "rule": "tank judging B: counted pulls only"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
+    "old": "\tif sf.landed == 0 {\n\t\treturn lines\n\t}",
+    "new": "\tif sf.landed < 0 {\n\t\treturn lines\n\t}",
+    "killed_by": "TestTankSwingWhyEdges",
+    "rule": "tank judging B: no landed hit, no hit lines"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
+    "old": "\tif sf.swings == 0 {\n\t\treturn nil\n\t}",
+    "new": "\tif sf.swings < 0 {\n\t\treturn nil\n\t}",
+    "killed_by": "TestTankSwingWhyEdges",
+    "rule": "tank judging B: no boss swing, no line"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
+    "old": "\tif sf.partlyBlocked > 0 {",
+    "new": "\tif sf.partlyBlocked >= 0 {",
+    "killed_by": "TestTankSwingWhyEdges",
+    "rule": "tank judging B: no partial block, no block clause"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
+    "old": "sf.hitTotal.Add(sf.hitTotal, big.NewInt(int64(e.Blocked)))",
+    "new": "_ = e.Blocked",
+    "killed_by": "TestTankSwingWhyLines",
+    "rule": "tank judging B: the hit size includes the blocked amount"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "\twhy = append(why, tankSwingLines(in)...)\n",
+    "new": "",
+    "killed_by": "TestTankSwingWhyLines",
+    "rule": "tank judging B: the facts are rendered"
   }
 ]

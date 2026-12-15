@@ -3142,5 +3142,33 @@
     "new": "} else if out[i].UnrankedReason == \"\" && out[i].Tenths.Present && totals.offTankOnly() && false {",
     "killed_by": "TestOffTankCoverage_AllBossPullsOffTank",
     "rule": "1.9.12 off-tank coverage: an off-tank-only night is not enough measured data, never low coverage"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if others == 0 && !n.tankCell[i] {",
+    "new": "if others == 0 {",
+    "killed_by": "TestLoneTankCellTA1ScoredFromCellRanks",
+    "rule": "tank judging A: an outside cell on a tanked boss kill lifts the lone-tank reason"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if others == 0 && !n.tankCell[i] {",
+    "new": "if others == 0 && !n.tankCell[i] && false {",
+    "killed_by": "TestLoneTankCellTA2NoCellStaysLone",
+    "rule": "tank judging A: without a cell a lone tank keeps the reason"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "\t\tif fs.Role == \"tank\" {\n\t\t\tfor _, p := range fs.Parts {",
+    "new": "\t\tif true {\n\t\t\tfor _, p := range fs.Parts {",
+    "killed_by": "TestLoneTankCellDpsRowNeverLifts",
+    "rule": "tank judging A: only his tank rows can lift the reason"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "p.Name == \"output\" && p.Tenths.Present && model.IsExternalBaseline(p.Baseline)",
+    "new": "p.Name == \"output\" && p.Tenths.Present",
+    "killed_by": "TestLoneTankCellTrashOutputNeverLifts",
+    "rule": "tank judging A: output against a peer is not an outside cell"
   }
 ]

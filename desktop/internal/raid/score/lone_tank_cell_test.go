@@ -147,15 +147,44 @@ func TestLoneTankCellTA6CoreReasonFirst(t *testing.T) {
 	}
 }
 
-// Only a boss kill can lift the reason: a trash pull of the same encounter
-// id (no boss, so no outside cell) next to a lone boss wipe keeps it.
+// Only an outside cell lifts the reason: output scored against a peer on a
+// trash pull (a second tank who never tanked a boss) next to a lone boss wipe
+// keeps it.
 func TestLoneTankCellTrashOutputNeverLifts(t *testing.T) {
 	c := foreverConfig(t)
 	c.Scoring.Confidence.MinCoverage = .5
 	wipe := cellTankFight("wipe", 0, "tank", "dps", "dps")
-	trash := cellTankFight("trash", 1, "tank", "dps", "dps")
+	trash := cellTankFight("trash", 1, "tank", "tank", "dps")
 	trash.Boss = false
+	if p := tankOutput(t, loneCellTank(t, c, model.RunRaid, trash, wipe), 0); !p.Tenths.Present || p.Baseline != "role" {
+		t.Fatalf("fixture: trash output not scored against the peer: %+v", p)
+	}
 	n := loneCellTank(t, c, model.RunRaid, wipe, trash)
+	if n.UnrankedReason != model.ReasonLoneTank {
+		t.Fatalf("coverage=%d rank=%v reason=%q, want lone tank", n.Coverage, n.Rank, n.UnrankedReason)
+	}
+}
+
+// Only his TANK rows count: a cell-scored kill he played as dps (nobody held
+// the boss) never lifts the reason for his tank night.
+func TestLoneTankCellDpsRowNeverLifts(t *testing.T) {
+	c := foreverConfig(t)
+	c.Scoring.Confidence.MinCoverage = .5
+	kill := cellTankFight("kill", 1, "dps", "dps", "dps")
+	n := loneCellTank(t, c, model.RunRaid, cellTankFight("wipe-1", 0, "tank", "dps", "dps"), cellTankFight("wipe-2", 0, "tank", "dps", "dps"), kill)
+	var dpsRow model.FightScore
+	for _, fs := range n.Fights {
+		if fs.FightID == "kill" {
+			dpsRow = fs
+		}
+	}
+	scored := false
+	for _, p := range dpsRow.Parts {
+		scored = scored || p.Name == "output" && p.Tenths.Present && model.IsExternalBaseline(p.Baseline)
+	}
+	if dpsRow.Role != "dps" || !scored {
+		t.Fatalf("fixture: the dps kill row is not cell-scored: %+v", dpsRow)
+	}
 	if n.UnrankedReason != model.ReasonLoneTank {
 		t.Fatalf("coverage=%d rank=%v reason=%q, want lone tank", n.Coverage, n.Rank, n.UnrankedReason)
 	}

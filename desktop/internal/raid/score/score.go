@@ -190,7 +190,8 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 		if f.Boss && v.role == "tank" && v.observed && v.aliveMs > 0 {
 			n.tankSeen[i] = true
 		}
-		if f.Boss && f.Success == model.Some(1) && fs.Role == "tank" {
+		// An outside cell scores output on boss kills only (foreverOutput).
+		if fs.Role == "tank" {
 			for _, p := range fs.Parts {
 				if p.Name == "output" && p.Tenths.Present && model.IsExternalBaseline(p.Baseline) {
 					n.tankCell[i] = true

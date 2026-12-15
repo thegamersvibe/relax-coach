@@ -29,9 +29,8 @@ type swingFacts struct {
 
 func gatherSwings(in ExplainInput) swingFacts {
 	sf := swingFacts{avoided: map[string]int64{}, hitTotal: new(big.Int)}
-	if in.Summary.Role != "tank" {
-		return sf
-	}
+	// The counted pulls are the night role's; a tank row among them is the
+	// tank's pull.
 	counted, _ := countedFights(in)
 	for _, fs := range in.Night.Fights {
 		f, ok := in.Fights[fs.FightID]
