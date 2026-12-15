@@ -110,8 +110,11 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   points, no peer fallback, no cat or bear cell; it leaves the weight like a
   not-built part, and the card says "Output not scored: form changed during
   this pull". Activity, mechanics, utility and preparation score as usual and
-  the pull stays in the night; the night still needs output measured on some
-  pull to rank. Every other spec is unchanged.
+  the pull stays in the night. A dps or healer night still needs output
+  measured on some pull to rank; a tank ranks on mechanics as usual. When every
+  candidate pull of a dps or healer night was form-unclear, the night has no
+  rank and the card says "No rank: output couldn't be scored on any pull (form
+  unclear)". Every other spec is unchanged.
 - Form time is read from the form auras and form-only casts in log order. A
   removal of a form he is not in leaves his current form. Deaths are not
   modelled: a form with no logged removal counts to the end of the pull, which
@@ -119,7 +122,9 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
 - `specs.json` `druid_forms` lists the bear and cat form auras and form-only
   abilities; `scoring.json` `druid_form` holds `min_form_share` (0.5) and
   `dominant_share` (0.8). Both are optional; when either is absent a feral
-  druid's form is never decided and he gets no outside cell.
+  druid's form is never decided, so (after N3, with a snapshot loaded) his
+  output is not applicable on
+  every boss kill.
 - The output part of such a pull carries `druid_form_bear_ms`,
   `druid_form_cat_ms` and `druid_form_unknown_ms` (and `druid_form_unclear`)
   only when a snapshot is loaded, so nights without one keep their bytes.
