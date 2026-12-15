@@ -54,7 +54,14 @@ func (b *nativeBridge) raidActionFrom(method, arg string, src *upload.RemovedLog
 	b.app.mu.Lock()
 	defer b.app.mu.Unlock()
 	b.app.rescanAccountsLocked()
-	save, err := b.app.raidSaveLocked()
+	// App.mu may be released while the site is asked: an account or
+	// selection change in that gap makes this request stale, refused before
+	// anything is cleared or scored.
+	revision, game, account, selection := b.app.raidRevision, b.app.game, b.app.account, b.app.raidSelection
+	save, relocked, err := b.raidAdmitLocked()
+	if relocked && (revision != b.app.raidRevision || game != b.app.game || account != b.app.account || selection != b.app.raidSelection) {
+		return nil, errRaidPickerStale
+	}
 	if err != nil {
 		b.app.raidSelection = nil
 		b.app.raidRevision++
@@ -182,8 +189,14 @@ func (b *nativeBridge) chooseRaidFile(kind string) (any, error) {
 	a := b.app
 	a.mu.Lock()
 	a.rescanAccountsLocked()
-	_, err := a.raidSaveLocked()
-	revision, game, account := a.raidRevision, a.game, a.account
+	// Snapshot before the first admission: it may release App.mu to ask the
+	// site, and a change in that gap makes the picker's start stale.
+	revision, game, account, selection := a.raidRevision, a.game, a.account, a.raidSelection
+	_, relocked, err := b.raidAdmitLocked()
+	if relocked && (revision != a.raidRevision || game != a.game || account != a.account || selection != a.raidSelection) {
+		a.mu.Unlock()
+		return nil, errRaidPickerStale
+	}
 	if err != nil {
 		a.mu.Unlock()
 		return nil, err
@@ -213,8 +226,12 @@ func (b *nativeBridge) chooseRaidFile(kind string) (any, error) {
 		return nil, errRaidPickerStale
 	}
 	// Admission is rechecked after every picker outcome, failures included, and
-	// before the revision check so a stale choice cannot hide a real lock.
-	save, err := a.raidSaveLocked()
+	// before the revision check so a stale choice cannot hide a real lock. The
+	// picker may have stayed open past the site answer's action age.
+	save, relocked, err := b.raidAdmitLocked()
+	if relocked && (game != a.game || account != a.account) {
+		return nil, errRaidPickerStale
+	}
 	if err != nil {
 		a.raidSelection = nil
 		a.raidRevision++
