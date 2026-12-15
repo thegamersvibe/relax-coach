@@ -20,7 +20,7 @@ func TestCorrectedCoverageTable(t *testing.T) {
 		label         string
 		roles         []string
 		with, without int
-	}{{"Two or more DPS", []string{"dps", "dps"}, 90, 84}, {"Two or more healers", []string{"healer", "healer"}, 89, 82}, {"Lone healer", []string{"healer"}, 40, 34}, {"Two or more tanks", []string{"tank", "tank"}, 78, 71}, {"Lone tank", []string{"tank"}, 37, 30}}
+	}{{"Two or more DPS", []string{"dps", "dps"}, 90, 84}, {"Two or more healers", []string{"healer", "healer"}, 89, 82}, {"Lone healer", []string{"healer"}, 78, 66}, {"Two or more tanks", []string{"tank", "tank"}, 78, 71}, {"Lone tank", []string{"tank"}, 63, 51}}
 	raw, err := os.ReadFile("../../../../docs/raid/NIGHT-FILE.md")
 	if err != nil {
 		t.Fatal(err)
@@ -95,16 +95,17 @@ func TestRanksAndThresholds(t *testing.T) {
 		}
 	}
 	// A lone tank measures deaths only: mechanics coverage .625 (1.9.11
-	// C1), so 23.2*.625 = 14.5 sits under .15 and 24*.625 = 15 on it.
-	c.Scoring.Weights.Tank.Mechanics = 23.2
-	c.Scoring.Weights.Tank.Utility = 36.8
+	// C1) over a denominator without output and activity (C2, 100-30), so
+	// 16*.625/70 sits under .15 and 16.8*.625/70 = .15 on it.
+	c.Scoring.Weights.Tank.Mechanics = 16
+	c.Scoring.Weights.Tank.Utility = 44
 	lone := fixture("tank")
 	n := score.Score([]model.Fight{lone}, nil, nil, c)[0]
 	if n.Coverage != 14 || n.Tenths.Present || n.Rank.Present {
 		t.Fatalf("under .15 %+v", n)
 	}
-	c.Scoring.Weights.Tank.Mechanics = 24
-	c.Scoring.Weights.Tank.Utility = 36
+	c.Scoring.Weights.Tank.Mechanics = 16.8
+	c.Scoring.Weights.Tank.Utility = 43.2
 	n = score.Score([]model.Fight{lone}, nil, nil, c)[0]
 	if n.Coverage != 15 || !n.Tenths.Present || n.Rank.Present {
 		t.Fatalf("at .15 %+v", n)
@@ -159,8 +160,8 @@ func TestNightWeightsAndConfidence(t *testing.T) {
 func TestFractionalCoverageThreshold(t *testing.T) {
 	c := enchantWeightOnUsed(config(t))
 	c.Scoring.MeasureWeights["utility"] = map[string]float64{"future": 100}
-	c.Scoring.Weights.Tank.Mechanics = 24 // 24*.625 = 15 (1.9.11 C1)
-	c.Scoring.Weights.Tank.Utility = 36
+	c.Scoring.Weights.Tank.Mechanics = 16.8 // 16.8*.625/70 = .15 (1.9.11 C1, C2)
+	c.Scoring.Weights.Tank.Utility = 43.2
 	c.Scoring.Confidence.ProvisionalMinCoverage = .151
 	n := score.Score([]model.Fight{fixture("tank")}, nil, nil, c)[0]
 	if n.Tenths.Present || n.Fights[0].Tenths.Present || n.Coverage != 15 {

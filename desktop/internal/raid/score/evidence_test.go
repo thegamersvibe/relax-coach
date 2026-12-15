@@ -110,6 +110,14 @@ func evidenceCheck(ns []model.NightScore, c cfg.Config) error {
 				if _, ok := c.Scoring.CountPenalties["missing_prep_item"]; ok && p.Name == "preparation" && x["measured.enchants"] == 0 {
 					share = (100 - inner["enchants"]) / 100
 				}
+				// 1.9.11 C2: a part with no role peer on the pull leaves the
+				// denominator; a lone healer's output keeps its team half.
+				if x["no_role_peer"] == 1 {
+					share = 0
+				}
+				if p.Name == "output" && f.Role == "healer" && x["baseline_players"] <= 1 && x["measured.healer_team"] == 1 {
+					share = inner["healer_team"] / (inner["healer_team"] + inner["healer_individual"])
+				}
 				if len(inner) > 0 || slices.Contains(c.Scoring.CoreParts[f.Role], p.Name) {
 					available += weights[p.Name] * share
 				}
@@ -198,12 +206,14 @@ func TestCoverageWeightedNight(t *testing.T) {
 			b.ID = "low"
 			ns := score.Score([]model.Fight{a, b}, nil, nil, c)
 			n := playerScore(t, ns, a.Players[0])
-			// Exact coverage is 51.875/75 and 21.875/75 (tank mechanics at
-			// .625, 1.9.11 C1); the denominator cancels.
+			// Exact coverage is 51.875/75 and 21.875/45 (tank mechanics at
+			// .625, 1.9.11 C1; the lone tank's output and activity leave his
+			// denominator, C2).
 			x, y := n.Fights[0], n.Fights[1]
-			want := int64(math.Round((float64(x.Tenths.V)*51.875 + float64(y.Tenths.V)*21.875) / 73.75))
-			if n.Tenths != model.Some(want) || n.Coverage != 49 {
-				t.Fatalf("night coverage weighting got %v/%d want %d/49", n.Tenths, n.Coverage, want)
+			wx, wy := 51.875/75, 21.875/45
+			want := int64(math.Round((float64(x.Tenths.V)*wx + float64(y.Tenths.V)*wy) / (wx + wy)))
+			if n.Tenths != model.Some(want) || n.Coverage != 58 {
+				t.Fatalf("night coverage weighting got %v/%d want %d/58", n.Tenths, n.Coverage, want)
 			}
 		})
 	}

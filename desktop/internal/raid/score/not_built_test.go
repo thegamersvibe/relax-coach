@@ -22,7 +22,7 @@ func TestNotBuiltCoverageMaxima(t *testing.T) {
 		{"healer_full", []string{"healer", "healer"}, true, 65, 82, true},
 		{"healer_no_low_health", []string{"healer", "healer"}, false, 52, 66, true},
 		{"tank_peers", []string{"tank", "tank"}, false, 53, 71, true},
-		{"lone_tank", []string{"tank"}, false, 22, 30, false},
+		{"lone_tank", []string{"tank"}, false, 32, 51, false}, // output and activity leave (1.9.11 C2)
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := fixture(tc.roles...)
@@ -57,7 +57,7 @@ func TestNotBuiltUtilityAutoReturn(t *testing.T) {
 		m["measure_weights"].(map[string]any)["utility"] = map[string]any{"future": 100}
 	})
 	after := score.Score([]model.Fight{f}, nil, nil, c)[0]
-	if !part(t, before, "utility").NotBuilt || before.Coverage != 30 || part(t, after, "utility").NotBuilt || after.Coverage != 22 || before.Tenths != after.Tenths {
+	if !part(t, before, "utility").NotBuilt || before.Coverage != 51 || part(t, after, "utility").NotBuilt || after.Coverage != 32 || before.Tenths != after.Tenths {
 		t.Fatal("a configured utility measure must automatically rejoin the denominator, without inventing a score")
 	}
 	delete(c.Scoring.MeasureWeights, "utility")
