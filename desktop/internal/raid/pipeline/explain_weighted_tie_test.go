@@ -49,3 +49,17 @@ func TestExplainAvoidableWeightedFullTieRanksByName(t *testing.T) {
 		t.Errorf("next %q, want Move out of Boiling Water: 1 hit", next)
 	}
 }
+
+// The mirror of the review probe, where the name would pick the other
+// ability: Boiling Water 2 hits / 120000 at weight 0.5 and Rotting Spit
+// 3 hits / 60000 both weigh 60000; Rotting Spit's 3 weighted hits beat
+// Boiling Water's 1, so hits decide before the name.
+func TestExplainAvoidableWeightedDamageTieHitsBeforeName(t *testing.T) {
+	mech := part("mechanics", 500, counts("measured.deaths", 1, "points_tenths.deaths", 1000, "measured.avoidable", 1, "points_tenths.avoidable", 500,
+		"avoidable_spell_1328846_hits", 2, "avoidable_spell_1328846_damage", 120000, "avoidable_spell_1263738_hits", 3, "avoidable_spell_1263738_damage", 60000,
+		"avoidable_damage", 180000, "avoidable_max_health", 200000))
+	policy := `{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":true,"weight":0.5}],"progressBosses":[]}`
+	if _, next := explainShown(gharalisInput(t, policy, mech)); !hasPrefix(next, "Move out of Rotting Spit: 3 hits") {
+		t.Errorf("next %q, want Move out of Rotting Spit: 3 hits", next)
+	}
+}
