@@ -2,7 +2,6 @@ package upload
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"log"
 	"os"
@@ -79,19 +78,13 @@ func (c *Client) AbandonRaw(ctx context.Context, hash string) (err error) {
 	} else if !errors.Is(e, os.ErrNotExist) {
 		return errors.New("Could not read stopped upload state.")
 	}
-	path := filepath.Join(c.dir, "raw-"+hash+".json")
-	st, e := os.Lstat(path)
-	if errors.Is(e, os.ErrNotExist) {
+	state, e := readReceipt(c.dir, hash)
+	if e != nil {
+		return errors.New("Could not read upload state.")
+	}
+	if state == nil {
 		return nil
 	} // no start was attempted
-	if e != nil || !st.Mode().IsRegular() || st.Size() > int64(limits.Response) {
-		return errors.New("Could not read upload state.")
-	}
-	data, e := os.ReadFile(path)
-	var state rawSummary
-	if e != nil || json.Unmarshal(data, &state) != nil || state.RawHash != hash {
-		return errors.New("Could not read upload state.")
-	}
 	if state.Status == "complete" {
 		return nil
 	}
