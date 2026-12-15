@@ -3114,5 +3114,12 @@
     "new": "if !live && e.Dst.ID == id && e.Kind == model.Resurrect && len(slices.Clip(revive[i])) >= 0 {",
     "killed_by": "TestCorpseStateTimeAliveEndsAtTheEffectiveRevival",
     "rule": "ALIVE time alive restarts at the effective revival (cfg.Revivals), corpse audit"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "\tfor _, e := range f.Events {\n",
+    "new": "\tfor _, e := range slices.SortedStableFunc(slices.Values(f.Events), func(a, b model.Event) int { return int(a.TimeMs - b.TimeMs) }) {\n",
+    "killed_by": "TestDruidForm_BackwardStampCountsAtTheLastStamp",
+    "rule": "1.9.12 bear FU1 (ruling a): form events are read in log order, never sorted by time"
   }
 ]
