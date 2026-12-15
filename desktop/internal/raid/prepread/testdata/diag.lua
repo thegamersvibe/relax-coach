@@ -1,2 +1,2 @@
 -- Synthetic client output; regenerate with test/raid/prepread_fixtures/generate.py --write
-RelaxRaidDB = {["prep"]={["nights"]={},["version"]=2},["version"]=1}
+RelaxRaidDB = {["prep"]={["diag"]={["armed"]=1,["blocked_outgoingRestricted"]=5,["day"]=20833},["nights"]={[1]={["day"]=20832,["reports"]={["alia-stone-pvp-eu"]={[1]="1\t0.2.0\tAlia-Stone-PvP-EU\tMAGE\t60\tu\tready\t1800000001\t-\tn\tn"}},["windows"]={[1]={["openedAt"]=1800000001,["reports"]={["alia-stone-pvp-eu"]={["receivedAt"]=1800000001,["report"]=1}}}}}},["version"]=2},["version"]=1}

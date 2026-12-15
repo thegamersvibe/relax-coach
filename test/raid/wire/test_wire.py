@@ -893,6 +893,7 @@ class DiagLedgerTests(unittest.TestCase):
         c.fire("READY_CHECK")
         c.advance(2)
         self.assertEqual(diag(c)["armed"], 999999)
+        c.advance(130)  # let that request expire, so the next ready check arms a new one
         c.wall += 86400
         c.fire("READY_CHECK")
         c.advance(2)
