@@ -100,7 +100,7 @@ The full exported shapes and JSON tags are in
 
 All file structs embed `Metadata { Schema int; Version, Source string }`.
 
-### Off-tank coverage (scoring 1.10.1, 1.9.12)
+### Off-tank coverage (scoring 1.10.2, 1.9.12)
 
 - On a raid run, an off-tank pull (a boss pull where a dps-role player is
   flagged off-tank, 1.9.11 R2) carries no coverage weight in whichever night
@@ -120,8 +120,9 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   an off-tank pull merged into a tank or healer night is neutral there too.
   An unknown-role player is never flagged. Dungeons and other non-raid runs
   are unchanged.
-- The version moves from 1.10.0 to 1.10.1 so a night's `configVersion` tells
-  these nights apart.
+- The version moves to 1.10.2, past the 1.10.1 merge (corpse state with tank
+  roles and the bear lookup) that ships in 1.9.11, so a night's
+  `configVersion` tells these nights apart.
 
 ### Bear lookup (scoring 1.10.0, 1.9.12)
 
