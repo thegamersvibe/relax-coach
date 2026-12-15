@@ -74,6 +74,8 @@ func (c *Config) clone() Config {
 	if s.ForeverBaseline != nil {
 		s.ForeverBaseline.ExcludedEncounters = slices.Clone(s.ForeverBaseline.ExcludedEncounters)
 	}
+	s.DruidForm = copyPointer(s.DruidForm)
+	out.Specs.DruidForms = out.Specs.DruidForms.clone()
 	s.RatioPoints = slices.Clone(s.RatioPoints)
 	s.Assignments = slices.Clone(s.Assignments)
 	s.NewAt60Seconds = copyPointer(s.NewAt60Seconds)

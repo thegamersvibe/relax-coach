@@ -986,8 +986,8 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_output.go",
-    "old": "if p, ok := foreverOutput(f, v, c, absorbEvidence, warcraftLogs); ok {",
-    "new": "if p, ok := foreverOutput(f, v, c, absorbEvidence, warcraftLogs); false && ok {",
+    "old": "if p, ok := foreverOutput(f, v, c, absorbEvidence, warcraftLogs, profile); ok {",
+    "new": "if p, ok := foreverOutput(f, v, c, absorbEvidence, warcraftLogs, profile); false && ok {",
     "killed_by": "TestForeverOutputMedian"
   },
   {
@@ -2938,5 +2938,110 @@
     "new": "\tif false && allOut {\n\t\treturn nil\n\t}\n",
     "killed_by": "TestOfficerExclusionEvidenceNamesTheCarrier",
     "rule": "r3 NB6: scoring unchanged, the part stays unmeasured with every ability out"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "\tcase bearShare.Cmp(dominant) >= 0:\n",
+    "new": "\tcase bearShare.Cmp(dominant) > 0:\n",
+    "killed_by": "TestDruidForm_ThresholdEdges",
+    "rule": "1.9.12 bear lookup: bear share exactly dominant_share is a bear pull"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "\tcase bearShare.Cmp(sub(integer(1), dominant)) <= 0:\n",
+    "new": "\tcase bearShare.Cmp(sub(integer(1), dominant)) < 0:\n",
+    "killed_by": "TestDruidForm_ThresholdEdges",
+    "rule": "1.9.12 bear lookup: cat share exactly dominant_share is a cat pull"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": ".Cmp(decimal(policy.MinFormShare)) < 0 {",
+    "new": ".Cmp(decimal(policy.MinFormShare)) <= 0 {",
+    "killed_by": "TestDruidForm_ThresholdEdges",
+    "rule": "1.9.12 bear lookup: form share exactly min_form_share passes"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "\t\t\t\t\tif e.Kind == model.AuraRemoved {\n\t\t\t\t\t\tfill = x\n",
+    "new": "\t\t\t\t\tif false && e.Kind == model.AuraRemoved {\n\t\t\t\t\t\tfill = x\n",
+    "killed_by": "TestDruidForm_PrePullBearFromFirstRemoved",
+    "rule": "1.9.12 bear lookup: a first Removed X back-fills the pull start as X"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "\t\t\t\t\tmove(e.TimeMs, x)\n",
+    "new": "\t\t\t\t\tmove(e.TimeMs, formNone)\n",
+    "killed_by": "TestDruidForm_PrePullBearFromAbilitiesOnly",
+    "rule": "1.9.12 bear lookup: a form-only cast back-fills an unknown start as its form"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "\t\t\t\t} else if state != x {\n",
+    "new": "\t\t\t\t} else if false && state != x {\n",
+    "killed_by": "TestDruidForm_ConflictIsUnclear",
+    "rule": "1.9.12 bear lookup: a form-only cast against the aura state makes the pull unclear"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "e.Kind == model.CastSuccess && e.Src.ID == id:",
+    "new": "e.Kind == model.CastSuccess:",
+    "killed_by": "TestDruidForm_PetSameNameIgnored",
+    "rule": "1.9.12 bear lookup: only the druid's own casts count"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "e.Kind == model.AuraRemoved) && e.Dst.ID == id:",
+    "new": "e.Kind == model.AuraRemoved):",
+    "killed_by": "TestDruidForm_PetSameNameIgnored",
+    "rule": "1.9.12 bear lookup: only form auras on the druid count"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "\treturn form.profile\n",
+    "new": "\treturn f.Specs[id]\n",
+    "killed_by": "TestDruidForm_BearPullUsesBearCell",
+    "rule": "1.9.12 bear lookup: a DRUID.feral player's outside cell follows his form"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "f.Specs[id] != feralSpec || ",
+    "new": "",
+    "killed_by": "TestDruidForm_OtherSpecsUntouched",
+    "rule": "1.9.12 bear lookup: only DRUID.feral players get the form lookup and evidence"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": " || c.Forever == nil {",
+    "new": " {",
+    "killed_by": "TestDruidForm_EvidenceCounts",
+    "rule": "1.9.12 bear lookup: no snapshot: no form evidence, night files unchanged"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "\tif r.profile == \"\" {\n",
+    "new": "\tif false && r.profile == \"\" {\n",
+    "killed_by": "TestDruidForm_HalfAndHalfIsUnclear",
+    "rule": "1.9.12 bear lookup: an unclear pull is marked druid_form_unclear"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "\tcase slices.Contains(forms.Cat.Auras, id):\n\t\treturn formCat\n",
+    "new": "\tcase slices.Contains(forms.Cat.Auras, id):\n\t\treturn formBear\n",
+    "killed_by": "TestDruidForm_CatPullKeepsFeralCell",
+    "rule": "1.9.12 bear lookup: cat form time is cat"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_output.go",
+    "old": "\t\tform.counts(p.Evidence.Counts)\n",
+    "new": "",
+    "killed_by": "TestDruidForm_EvidenceCounts",
+    "rule": "1.9.12 bear lookup: the form time is written on the output part"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "c.ForeverCell(f.EncounterID, profile, metric)",
+    "new": "c.ForeverCell(f.EncounterID, f.Specs[v.actor.ID], metric)",
+    "killed_by": "TestDruidForm_BearPullUsesBearCell",
+    "rule": "1.9.12 bear lookup: the lookup uses the form profile, not f.Specs"
   }
 ]

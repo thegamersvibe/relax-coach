@@ -110,5 +110,19 @@
     "new": "",
     "killed_by": "TestExplainAvoidableFixRanksByDamage",
     "rule": "r4 B1: an officer weight scales the ability's damage"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "\t\t\t\tif bear {\n\t\t\t\t\tprofile = \"DRUID.bear\"\n",
+    "new": "\t\t\t\tif false && bear {\n\t\t\t\t\tprofile = \"DRUID.bear\"\n",
+    "killed_by": "TestDruidForm_ExplainAndCounts",
+    "rule": "1.9.12 bear lookup: a bear pull's Why line names the bear cell"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "if name == \"output\" && c[\"druid_form_unclear\"] == 1 {",
+    "new": "if false && name == \"output\" && c[\"druid_form_unclear\"] == 1 {",
+    "killed_by": "TestDruidForm_ExplainAndCounts",
+    "rule": "1.9.12 bear lookup: an unclear pull says no outside comparison was made"
   }
 ]

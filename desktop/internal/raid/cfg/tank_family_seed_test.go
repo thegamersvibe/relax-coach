@@ -12,8 +12,8 @@ import (
 func TestScoringTankFamilyVersionAndProvenance(t *testing.T) {
 	t.Parallel()
 	s := load(t, seedDir).Scoring
-	if s.Version != "1.9.0" {
-		t.Fatalf("scoring version = %s, want 1.9.0", s.Version)
+	if s.Version != "1.10.0" { // 1.9.12 bear lookup merged on top (1.9.0 -> 1.10.0)
+		t.Fatalf("scoring version = %s, want 1.10.0", s.Version)
 	}
 	for _, want := range []string{
 		"Scoring 1.9.0",

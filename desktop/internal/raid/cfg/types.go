@@ -40,7 +40,10 @@ type Config struct {
 
 type Scoring struct {
 	Metadata
-	ForeverBaseline *ForeverPolicy      `json:"forever_baseline,omitempty"`
+	ForeverBaseline *ForeverPolicy `json:"forever_baseline,omitempty"`
+	// DruidForm is the bear/cat decision on a pull's form time (1.9.12).
+	// Absent: every DRUID.feral pull is unclear (no outside cell).
+	DruidForm       *DruidFormPolicy    `json:"druid_form,omitempty"`
 	CoreParts       map[string][]string `json:"core_parts"` // each role requires these measured parts to rank
 	Weights         RoleWeights         `json:"weights"`
 	Night           NightWeights        `json:"night"`
@@ -174,6 +177,9 @@ type Specs struct {
 	// TankCapable lists the CLASS.spec profiles that can ever tank. A known
 	// fight spec outside this list is never a measured tank.
 	TankCapable []string `json:"tank_capable"`
+	// DruidForms picks a DRUID.feral player's outside cell by form (1.9.12).
+	// Absent: no form is ever known, so such a player gets no outside cell.
+	DruidForms *DruidForms `json:"druid_forms,omitempty"`
 }
 type SpecIDs struct {
 	Metadata

@@ -56,8 +56,24 @@ func roleRatio(v *playerView, all map[string]*playerView, value func(*playerView
 	}
 	return ratioPoints(div(x, base), c), n, base
 }
+
+// output is the output part. A DRUID.feral player on a boss kill (with a
+// snapshot) gets his outside cell from his form time (druid_form.go) and the
+// form time as evidence, on the cell path and the no-cell path alike.
 func output(f model.Fight, v *playerView, all map[string]*playerView, deaths []model.Death, c cfg.Config, absorbEvidence, warcraftLogs, raid bool) partResult {
-	if p, ok := foreverOutput(f, v, c, absorbEvidence, warcraftLogs); ok {
+	form, isDruid := druidForm(f, v.actor.ID, c)
+	p := outputFor(f, v, all, deaths, c, absorbEvidence, warcraftLogs, raid, lookupProfile(f, v.actor.ID, form, isDruid))
+	if isDruid {
+		if p.Evidence.Counts == nil {
+			p.Evidence.Counts = map[string]int64{}
+		}
+		form.counts(p.Evidence.Counts)
+	}
+	return p
+}
+
+func outputFor(f model.Fight, v *playerView, all map[string]*playerView, deaths []model.Death, c cfg.Config, absorbEvidence, warcraftLogs, raid bool, profile string) partResult {
+	if p, ok := foreverOutput(f, v, c, absorbEvidence, warcraftLogs, profile); ok {
 		return p
 	}
 	if v.role == "healer" {
