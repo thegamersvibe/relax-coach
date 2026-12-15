@@ -62,6 +62,12 @@ MUTANTS = [
     # unreadable to the prep sweep, as to record and AbandonRaw: it keeps
     # every frozen copy. Reclassifying it as foreign (no receipt) deletes them.
     ("prep-sweep-unparseable-deletes", "internal/raid/upload/raw.go", [("if json.Unmarshal(data, &r) != nil {\n\t\treturn nil, errReceiptUnreadable\n", "if json.Unmarshal(data, &r) != nil {\n\t\treturn nil, errReceiptForeign\n")], "./internal/raid/upload", "TestPrepSweepKeepsCopiesOnUnparseableReceipt"),
+    # #215 Low-3: a receipt Lstat error other than "not there" is unreadable
+    # too (the sweep keeps every copy); as "no receipt" the sweep deletes. A
+    # state folder that cannot be listed skips the sweep. (Linux permissions;
+    # the tests skip as root.)
+    ("prep-sweep-delete-on-lstat-error", "internal/raid/upload/raw.go", [("\tif err != nil {\n\t\treturn nil, errReceiptUnreadable\n\t}\n\tif !st.Mode().IsRegular()", "\tif err != nil {\n\t\treturn nil, errReceiptForeign\n\t}\n\tif !st.Mode().IsRegular()")], "./internal/raid/upload", "TestReadReceiptLstatErrorIsUnreadable"),
+    ("prep-sweep-unlisted-state-folder-sweeps", "internal/raid/upload/prep.go", [("\treceipts, err := os.ReadDir(m.dir)\n\tif err != nil {\n\t\treturn\n\t}", "\treceipts, err := os.ReadDir(m.dir)\n\tif err != nil {\n\t\terr = nil\n\t}")], "./internal/raid/upload", "TestPrepSweepKeepsCopiesWhenTheStateFolderCannotBeListed"),
     ("upload-total-excludes-extras", "internal/raid/upload/pack.go", [("\t\tcompressed += desc.Bytes\n", "\t\tif i <= len(m.Fights) {\n\t\t\tcompressed += desc.Bytes\n\t\t}\n")], "./internal/raid/upload", "TestBrowsePackTotalIsTheWholePackMeasure"),
     # The one avoidable fix compares the carrier splash with the ability with
     # the most weighted hits over every listed one; taking the first (most
