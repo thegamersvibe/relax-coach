@@ -9,11 +9,15 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
 
 func TestCLIAgedJournalExitsRetryWithHash(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the raid worker is a Linux one-shot service; on Windows lockState refuses every run (internal/raidworker/lock_windows.go)")
+	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/ping") {
 			io.WriteString(w, `{"ok":true}`)

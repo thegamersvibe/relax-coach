@@ -26,7 +26,7 @@ func TestAppPartialLockWriteAllowsRetry(t *testing.T) {
 	}
 	target := filepath.Join(t.TempDir(), "RelaxCoach.exe")
 	old, candidate := appTestPE(), appTestPE()
-	old[513], candidate[513] = 1, 2
+	old[appTestPEMark], candidate[appTestPEMark] = 1, 2
 	if err := os.WriteFile(target, old, 0700); err != nil {
 		t.Fatal(err)
 	}
