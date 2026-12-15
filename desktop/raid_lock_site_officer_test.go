@@ -14,9 +14,10 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/upload"
 )
 
-// raidSiteFixture is a linked app (uploads off: the site path needs no
-// upload switch) whose fixture site answers /me with the role set by
-// setRole, fails /me while fail is set, and approves one relink.
+// raidSiteFixture is a linked app (uploads on: Off sends no /me, so the site
+// path is closed; raidSiteSetupOff) whose fixture site answers /me with the
+// role set by setRole, fails /me while fail is set, and approves one relink.
+// The upload worker is not started: every /me is the Raids path's.
 type raidSiteFixture struct {
 	mu     sync.Mutex
 	role   string
@@ -35,6 +36,17 @@ func (s *raidSiteFixture) setFail() { s.mu.Lock(); s.fail = true; s.mu.Unlock() 
 
 func raidSiteSetup(t *testing.T, b *nativeBridge, role string) *raidSiteFixture {
 	t.Helper()
+	return raidSiteSetupEnabled(t, b, role, true)
+}
+
+// raidSiteSetupOff is raidSiteSetup with uploads Off in Settings.
+func raidSiteSetupOff(t *testing.T, b *nativeBridge, role string) *raidSiteFixture {
+	t.Helper()
+	return raidSiteSetupEnabled(t, b, role, false)
+}
+
+func raidSiteSetupEnabled(t *testing.T, b *nativeBridge, role string, enabled bool) *raidSiteFixture {
+	t.Helper()
 	s := &raidSiteFixture{role: role, f: newRaidUploadServer(t)}
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "device-token"), []byte("synthetic-device"), 0600); err != nil {
@@ -44,7 +56,7 @@ func raidSiteSetup(t *testing.T, b *nativeBridge, role string) *raidSiteFixture 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := m.SetEnabled(false); err != nil {
+	if err := m.SetEnabled(enabled); err != nil {
 		t.Fatal(err)
 	}
 	s.m, s.linker = m, linker

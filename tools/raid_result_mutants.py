@@ -83,6 +83,8 @@ MUTANTS = [
     ("upload-retire-keeps-start-prep", "internal/raid/upload/manager_lifecycle.go", [("\t\t\ts.Jobs[i].StartPrep = nil\n", "")], "./internal/raid/upload", "TestRetiredJobWithSweptPrepResumesPrepLess"),
     # A canceled pass (uploads Off, then On) must not save its start choice onto the resumed job.
     ("upload-start-prep-save-ignores-cancel", "internal/raid/upload/pack_queue.go", [(" || (ctx != nil && ctx.Err() != nil)", "")], "./internal/raid/upload", "TestCanceledStartDoesNotSaveItsPrepChoice"),
+    # Uploads Off: Officer (the only /me outside the worker) sends nothing.
+    ("upload-officer-off-check-removed", "internal/raid/upload/server_scoring.go", [("\tif !m.enabledLocked() {\n\t\tm.mu.Unlock()\n\t\treturn false, errUploadsOff\n\t}\n", "")], "./internal/raid/upload", "TestOfficerOffSendsNoMeAndNeverGrants"),
     ('reader-header-renamed', 'internal/raid/upload/raidrules.go', [('RaidRulesReaderHeader = "X-Raid-Rules-Reader"', 'RaidRulesReaderHeader = "X-Raid-Rules-Readers"')], './internal/raid/upload', 'TestRaidRulesReaderMatchesSiteFixture'),
 ]
 
