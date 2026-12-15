@@ -1,7 +1,6 @@
 package pipeline
 
 import (
-	"maps"
 	"strings"
 	"testing"
 
@@ -9,8 +8,8 @@ import (
 )
 
 // 1.9.12 bear lookup, B5: the Why lines for a DRUID.feral player's output.
-// A bear pull names the bear cell and the bear time; an unclear pull says no
-// outside comparison was made. Evidence counts are what the engine writes on
+// A bear pull names the bear cell and the bear time; an unclear pull (output
+// not applicable, N3) is named with its form shares. Evidence counts are what the engine writes on
 // the output part (druid_form_bear_ms, _cat_ms, _unknown_ms).
 
 func druidInput(t *testing.T, p model.Part, tenths int64) ExplainInput {
@@ -43,25 +42,37 @@ func TestDruidForm_ExplainAndCounts(t *testing.T) {
 		t.Fatalf("cat line %q", why)
 	}
 
-	// 13 Dec 3483 shape: bear 52% / cat 46%, unclear. The role output stays;
-	// the line says no outside comparison was made.
-	role := dpsInput(t).Night.Fights[0].Parts[0]
-	c := maps.Clone(role.Evidence.Counts)
-	c["druid_form_bear_ms"], c["druid_form_cat_ms"], c["druid_form_unknown_ms"], c["druid_form_unclear"] = 31200, 27600, 1200, 1
-	role.Evidence.Counts = c
-	why, _ = explainShown(druidInput(t, role, 0))
-	unclear := "Old Gloomlurker: Druid form unclear on this pull (bear 52%, cat 46%): no outside comparison"
+	// 13 Dec 3483 shape: bear 52% / cat 46%, unclear. Since the N3 ruling the
+	// unclear pull's output is not applicable (no points, no peer path); the
+	// note names that pull beside the night's scored output from another pull.
+	unclearIn := func(bear, cat, unknown int) ExplainInput {
+		in := druidInput(t, dpsInput(t).Night.Fights[0].Parts[0], 0)
+		f2 := explainFight("f2", true)
+		f2.Specs = map[string]string{"p": "DRUID.feral"}
+		in.Fights["f2"] = f2
+		fs2 := in.Night.Fights[0]
+		fs2.FightID = "f2"
+		fs2.Parts = append([]model.Part(nil), fs2.Parts...)
+		fs2.Parts[0] = model.Part{Name: "output", Evidence: model.Evidence{Text: "Output not scored: form changed during this pull",
+			Counts: counts("druid_form_bear_ms", bear, "druid_form_cat_ms", cat, "druid_form_unknown_ms", unknown, "druid_form_unclear", 1)}}
+		in.Night.Fights = append(in.Night.Fights, fs2)
+		return in
+	}
+	why, _ = explainShown(unclearIn(31200, 27600, 1200))
+	unclear := "Old Gloomlurker: Output not scored: form changed during this pull (bear 52%, cat 46%)"
 	if len(why) == 0 || !strings.Contains(why[0], unclear) || !strings.Contains(why[0], "the same-role median boss damage") {
 		t.Fatalf("unclear line %q, want %q after the role line", why, unclear)
+	}
+	for _, line := range why {
+		if strings.Contains(line, "no outside comparison") {
+			t.Fatalf("pre-N3 note %q", line)
+		}
 	}
 
 	// A conflicting pull (a form-only cast against the aura state) is unclear
 	// whatever its form time.
-	c = maps.Clone(c)
-	c["druid_form_bear_ms"], c["druid_form_cat_ms"], c["druid_form_unknown_ms"], c["druid_form_unclear"] = 0, 60000, 0, 1
-	role.Evidence.Counts = c
-	why, _ = explainShown(druidInput(t, role, 0))
-	if len(why) == 0 || !strings.Contains(why[0], "Old Gloomlurker: Druid form unclear on this pull (bear 0%, cat 100%): no outside comparison") {
+	why, _ = explainShown(unclearIn(0, 60000, 0))
+	if len(why) == 0 || !strings.Contains(why[0], "Old Gloomlurker: Output not scored: form changed during this pull (bear 0%, cat 100%)") {
 		t.Fatalf("conflict line %q", why)
 	}
 
