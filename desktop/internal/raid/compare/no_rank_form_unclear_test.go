@@ -10,13 +10,13 @@ import (
 // every candidate pull was form-unclear gets the exact all-unclear status;
 // every other no-rank night keeps "no rank: N% measured".
 func TestCompareNoRankFormUnclear(t *testing.T) {
-	ns, roster, fights := fixture(4)
+	ns, roster, fights := fixture(6)
 	na := model.Part{Name: "output", Evidence: model.Evidence{Text: model.OutputFormUnclear, Counts: map[string]int64{"druid_form_unclear": 1}}}
-	ns[3].Rank, ns[3].Coverage, ns[3].UnrankedReason = model.Opt{}, 61, model.CorePartReason("output")
-	ns[3].Fights[0].Parts = []model.Part{na}
-	ns[2].Rank, ns[2].Coverage, ns[2].UnrankedReason = model.Opt{}, 61, model.CorePartReason("output")
-	ns[2].Fights[0].Parts = []model.Part{{Name: "output", Evidence: model.Evidence{Text: "Measured values only; unavailable measures are excluded.", Counts: map[string]int64{}}}}
-	got, err := Compare(ns, roster, config(t), OfficerFile{Version: 1, Top: []string{roster[3].Name, roster[2].Name}}, model.RunRaid, fights)
+	ns[5].Rank, ns[5].Coverage, ns[5].UnrankedReason = model.Opt{}, 61, model.CorePartReason("output")
+	ns[5].Fights[0].Parts = []model.Part{na}
+	ns[4].Rank, ns[4].Coverage, ns[4].UnrankedReason = model.Opt{}, 61, model.CorePartReason("output")
+	ns[4].Fights[0].Parts = []model.Part{{Name: "output", Evidence: model.Evidence{Text: "Measured values only; unavailable measures are excluded.", Counts: map[string]int64{}}}}
+	got, err := Compare(ns, roster, config(t), OfficerFile{Version: 1, Top: []string{roster[5].Name, roster[4].Name}, Bottom: []string{roster[0].Name}}, model.RunRaid, fights)
 	if err != nil {
 		t.Fatal(err)
 	}
