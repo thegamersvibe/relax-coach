@@ -39,7 +39,10 @@ type Night struct {
 	out     []model.NightScore
 	sums    []nightTotals
 	roles   []map[string]*nightTotals
-	boss    map[string]bool // judged boss fight IDs
+	// bossTank holds each player's boss pulls with role tank on a raid run
+	// (1.9.11 R1): Result adds them to a night role other than tank.
+	bossTank []nightTotals
+	boss     map[string]bool // judged boss fight IDs
 	// tankSeen marks players who tanked (observed and alive) in a judged boss fight.
 	tankSeen []bool
 	// dropped lists the boss wipes left out of the night (scoring 1.8.0 E4).
@@ -97,7 +100,7 @@ func NewNight(runKind model.RunKind, fights []model.Fight, reports []model.PrepR
 		}
 	}
 	sort.Strings(ids)
-	n := &Night{c: c, kind: kind, runKind: runKind, matched: matched, ids: ids, index: map[string]int{}, out: make([]model.NightScore, len(ids)), sums: make([]nightTotals, len(ids)), roles: make([]map[string]*nightTotals, len(ids)), boss: map[string]bool{}, tankSeen: make([]bool, len(ids)), farm: FarmWipes(runKind, fights, c)}
+	n := &Night{c: c, kind: kind, runKind: runKind, matched: matched, ids: ids, index: map[string]int{}, out: make([]model.NightScore, len(ids)), sums: make([]nightTotals, len(ids)), roles: make([]map[string]*nightTotals, len(ids)), bossTank: make([]nightTotals, len(ids)), boss: map[string]bool{}, tankSeen: make([]bool, len(ids)), farm: FarmWipes(runKind, fights, c)}
 	for i, id := range ids {
 		n.index[id] = i
 		n.out[i].PlayerID = id
@@ -171,6 +174,9 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 			roles[fs.Role] = &nightTotals{}
 		}
 		roles[fs.Role].include(f, fs, coverage, n.farm[f.ID], n.runKind, c)
+		if bossTankPull(n.runKind, f, fs) {
+			n.bossTank[i].include(f, fs, coverage, n.farm[f.ID], n.runKind, c)
+		}
 		for _, p := range fs.Parts {
 			if p.Tenths.Present && p.Baseline != "" {
 				out[i].Baseline = p.Baseline
@@ -242,6 +248,12 @@ func (n *Night) Result() []model.NightScore {
 		totals := &n.sums[i]
 		if roles[i] != "" {
 			totals = n.roles[i][roles[i]]
+			// R1 (1.9.11): boss pulls he tanked count in any night role,
+			// each at its own role's score, weights and core part.
+			if roles[i] != "tank" {
+				merged := totals.plus(&n.bossTank[i])
+				totals = &merged
+			}
 		}
 		core := totals.rankReason(roles[i], n.c)
 		out[i].Tenths, out[i].Coverage, coverage[i] = totals.result(n.c, core != "")
