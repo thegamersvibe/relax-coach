@@ -105,7 +105,8 @@ nothing: `day` (UTC day number) plus integer counts saturating at 999999 for
 first gate, in send-check order, that kept the pump from sending: `prefix`,
 `instance`, `restriction0`..`restriction5`, `encounter`, `raid`,
 `combatLockdown`, `playerCombat`, `chatLockdown`, `outgoingRestricted`, counted
-once per blocked pump tick) and `putRefused_<logger|raid|invalid|forged>`. A new
+once per blocked pump tick; the pump ticks once a second, so these counts are
+seconds spent blocked, not send attempts) and `putRefused_<logger|raid|invalid|forged>`. A new
 UTC day starts a fresh ledger. It carries no names. Load keeps only these keys
 with valid integers and drops a ledger without a valid `day`; a newer save is
 never touched. The app's prep reader and the prep excerpt read only
