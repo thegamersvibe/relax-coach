@@ -383,5 +383,12 @@
     "new": "score.NightRoleParts(model.RunRaid, fights, n, c)",
     "killed_by": "TestCompareReadsPartsWithTheRunKind",
     "rule": "E3 raid-only: Compare reads a non-raid night's parts with its run kind"
+  },
+  {
+    "file": "desktop/internal/raid/compare/compare.go",
+    "old": "\t\t\t\t\tif n.OutputFormUnclearOnEveryPull() {\n",
+    "new": "\t\t\t\t\tif false && n.OutputFormUnclearOnEveryPull() {\n",
+    "killed_by": "TestCompareNoRankFormUnclear",
+    "rule": "1.9.12 r3: the all-unclear no-rank status"
   }
 ]

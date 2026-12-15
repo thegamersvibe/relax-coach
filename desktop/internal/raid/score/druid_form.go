@@ -111,13 +111,16 @@ func druidFormTimeline(f model.Fight, id string, c cfg.Config) druidFormResult {
 	if forms != nil {
 		for _, e := range f.Events {
 			if e.TimeMs > end {
-				break
+				continue // log order, not time order: a later line can be in the window
 			}
 			switch {
 			case (e.Kind == model.AuraApplied || e.Kind == model.AuraRemoved) && e.Dst.ID == id:
 				x := formOfAura(forms, e.SpellID)
 				if x == formUnknown {
 					continue
+				}
+				if e.Kind == model.AuraRemoved && state != formUnknown && state != x {
+					continue // the shift's Applied came first: he is in the new form
 				}
 				fill := state
 				if state == formUnknown {

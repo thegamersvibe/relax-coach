@@ -263,6 +263,17 @@ type Evidence struct {
 }
 
 // Part is one scored part. Scores are integers so rounding happens once, in score.
+// OutputFormUnclear is the card label of a DRUID.feral player's output on a
+// pull whose form is unclear (1.9.12 bear lookup, N3): the part is not
+// applicable there and leaves the weight like a not-built part.
+const OutputFormUnclear = "Output not scored: form changed during this pull"
+
+// OutputNotApplicable reports the N3 not-applicable output part. It is derived
+// from the part's fields, so stored results keep their shape.
+func (p Part) OutputNotApplicable() bool {
+	return p.Name == "output" && !p.Tenths.Present && !p.NotBuilt && p.Evidence.Text == OutputFormUnclear
+}
+
 type Part struct {
 	Name            string
 	Tenths          Opt // score times 10; unset means not measured (4A row 7)

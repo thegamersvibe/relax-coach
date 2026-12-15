@@ -163,24 +163,12 @@ func wantCell(t *testing.T, p model.Part, median int64, what string) {
 	}
 }
 
-// wantNoCell fails unless p took the no-cell path: the same output as with no
-// snapshot at all (the druid_form_* evidence aside), never the cat cell.
+// wantNoCell fails unless p is an unclear pull's output: never an outside
+// cell (bear or cat) and, since the N3 ruling, no peer fallback either: the
+// output part is not applicable on that pull (wantNotApplicable).
 func wantNoCell(t *testing.T, f model.Fight, c cfg.Config, p model.Part, what string) {
 	t.Helper()
-	if strings.HasPrefix(p.Baseline, "external:") || p.Evidence.Counts["baseline_median_num"] != 0 {
-		t.Fatalf("%s: unclear form used an outside cell: baseline %q counts %v", what, p.Baseline, p.Evidence.Counts)
-	}
-	if p.Evidence.Counts["druid_form_unclear"] != 1 {
-		t.Fatalf("%s: unclear pull not marked druid_form_unclear: %v", what, p.Evidence.Counts)
-	}
-	none := c
-	none.Forever = nil
-	want, _ := druidOutput(t, f, none, false)
-	got := p
-	got.Evidence.Counts = withoutFormCounts(p.Evidence.Counts)
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("%s: unclear output differs from the no-snapshot output:\n got %+v\nwant %+v", what, got, want)
-	}
+	wantNotApplicable(t, p, what)
 }
 
 func withoutFormCounts(c map[string]int64) map[string]int64 {
