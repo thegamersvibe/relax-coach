@@ -50,9 +50,11 @@ func TestPrivateWriteWaitsOutBriefHolder(t *testing.T) {
 	if err := renameReplacing(from, to); err != nil {
 		t.Fatal("rename did not wait out a brief holder:", err)
 	}
-	if after := daclString(t, to); after != before {
+	after := daclString(t, to)
+	if after != before {
 		t.Fatalf("security changed across the retry:\nbefore %s\nafter  %s", before, after)
 	}
+	t.Logf("owner and DACL kept across the retry: %s", after)
 }
 
 func TestPrivateWriteGivesUpOnLastingHolder(t *testing.T) {
