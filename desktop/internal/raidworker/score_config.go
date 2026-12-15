@@ -179,6 +179,12 @@ func applyScoreConfig(root fs.FS, rules, baseline *configDoc) (*cfg.Config, Scor
 		c, e := cfg.LoadHostedFS(root, rules.Body)
 		if e == nil && c.RulesSource().Hosted && c.RulesSource().Revision == rules.Revision {
 			note.Rules = "hosted:" + strconv.FormatInt(rules.Revision, 10)
+			// Officer avoidable entries this bundle cannot apply are dropped,
+			// never the document; the number of entries not applied is
+			// recorded (a section dropped whole: each entry it carried).
+			if n := c.HostedAvoidableDroppedEntries(); n > 0 {
+				note.Notes = append(note.Notes, "avoidable_dropped:"+strconv.Itoa(n))
+			}
 			return c, note, nil
 		}
 		if e != nil && !errors.Is(e, cfg.ErrHostedRulesRefused) {
@@ -268,6 +274,8 @@ func (c *client) fetchScoreConfig(ctx context.Context, rules, baseline *configDo
 	}
 	r.Header.Set("Authorization", "Bearer "+c.token)
 	r.Header.Set("Content-Type", "application/json")
+	// As the app: this worker applies the officers' avoidable section.
+	r.Header.Set(upload.RaidRulesReaderHeader, upload.RaidRulesReader)
 	resp, e := c.http.Do(r)
 	if e != nil {
 		return nil, nil, ErrTransfer

@@ -48,7 +48,7 @@ func (c *Client) FetchBaseline(ctx context.Context, etag string) (BaselineReply,
 // their sha256 (the ETag), shared by the hosted baseline and the hosted raid
 // rules: at most max bytes, Accept-Encoding identity, a weak tag only when it
 // names the bytes, and no answer (a 401 included) that unlinks the app.
-func (c *Client) fetchHashed(ctx context.Context, path, etag string, max int, notLinked, refused error) (hashedReply, error) {
+func (c *Client) fetchHashed(ctx context.Context, path, etag string, max int, notLinked, refused error, header ...string) (hashedReply, error) {
 	c.mu.RLock()
 	token := c.token
 	c.mu.RUnlock()
@@ -64,6 +64,9 @@ func (c *Client) fetchHashed(ctx context.Context, path, etag string, max int, no
 	// The exact bytes, never compressed: the ETag names them, and an edge
 	// that compresses would weaken it (as the signed downloads do).
 	req.Header.Set("Accept-Encoding", "identity")
+	for i := 0; i+1 < len(header); i += 2 {
+		req.Header.Set(header[i], header[i+1])
+	}
 	if baselineTagPattern.MatchString(etag) {
 		req.Header.Set("If-None-Match", etag)
 	}

@@ -67,6 +67,8 @@ func copyEncounter(e EncounterRule) EncounterRule {
 func (c *Config) clone() Config {
 	out := *c
 	out.snapshot = nil
+	out.avoidable = cloneHostedAvoidable(c.avoidable)
+	out.avoidableDropped = slices.Clone(c.avoidableDropped)
 	s := &out.Scoring
 	s.ForeverBaseline = copyPointer(s.ForeverBaseline)
 	if s.ForeverBaseline != nil {

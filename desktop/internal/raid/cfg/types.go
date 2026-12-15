@@ -27,8 +27,15 @@ type Config struct {
 	Instances   Instances
 	Enchants    Enchants
 	PrepRules   PrepRules
-	rules       RulesSource // which preparation rules are laid over the files (LoadHostedFS)
-	unseenFlask bool        // officers' rules: the built-in files list a flask no log can show (LoadHostedFS)
+	rules       RulesSource      // which officer rules are laid over the files (LoadHostedFS)
+	unseenFlask bool             // officers' rules: the built-in files list a flask no log can show (LoadHostedFS)
+	avoidable   *HostedAvoidable // private officer policy; never changes mechanic evidence
+	// avoidableDropped: why officer avoidable entries the hosted document
+	// carried are not applied, one refusal each (HostedAvoidableDropped).
+	avoidableDropped []HostedRefusal
+	// avoidableDroppedEntries: how many entries those refusals left out
+	// (HostedAvoidableDroppedEntries).
+	avoidableDroppedEntries int
 }
 
 type Scoring struct {

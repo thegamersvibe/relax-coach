@@ -899,21 +899,9 @@
     "killed_by": "TestPrepUTCClockSelection"
   },
   {
-    "file": "desktop/internal/raid/score/night.go",
-    "old": "\t\tif fs.Role != role {\n\t\t\tcontinue\n\t\t}\n\t\tf := byID[fs.FightID]",
-    "new": "\t\tif false && fs.Role != role {\n\t\t\tcontinue\n\t\t}\n\t\tf := byID[fs.FightID]",
-    "killed_by": "TestNightRolePartsGroups"
-  },
-  {
     "file": "desktop/internal/raid/score/night_parts.go",
     "old": "if !p.Tenths.Present {",
     "new": "if false && !p.Tenths.Present {",
-    "killed_by": "TestNightRolePartsGroups"
-  },
-  {
-    "file": "desktop/internal/raid/score/night.go",
-    "old": "rows = append(rows, row{countedFight{f, fs, w, farm[f.ID]}, kept})",
-    "new": "rows = append(rows, row{countedFight{f, fs, integer(1), farm[f.ID]}, kept && w != nil})",
     "killed_by": "TestNightRolePartsGroups"
   },
   {
@@ -1344,13 +1332,6 @@
   },
   {
     "file": "desktop/internal/raid/score/night.go",
-    "old": "\tkept = fs.UnrankedReason == \"\" || !measuredAny\n",
-    "new": "\tkept = true || fs.UnrankedReason == \"\" || !measuredAny\n",
-    "killed_by": "TestThinCoreNightKeepsMeasuredPartsScore",
-    "rule": "a core-less fight beside core-measured fights adds no weight or points to the score"
-  },
-  {
-    "file": "desktop/internal/raid/score/night.go",
     "old": "\t} else {\n\t\tcov.add(cw, integer(0), fs)\n\t\tif f.Boss {",
     "new": "\t} else {\n\t\tcov.add(cw, integer(0), fs)\n\t\tif fs.Tenths.Present {\n\t\t\tcovered := mul(w, coverage)\n\t\t\tg.scored.Add(&g.scored, covered)\n\t\t\tg.points.Add(&g.points, mul(covered, div(integer(fs.Tenths.V), integer(10))))\n\t\t}\n\t\tif f.Boss {",
     "killed_by": "TestCorelessFightAddsNoPoints",
@@ -1455,27 +1436,6 @@
     "rule": "no night score gives the generic reason before the core reason"
   },
   {
-    "file": "desktop/internal/raid/score/night.go",
-    "old": "if !r.kept && !out.Coreless {",
-    "new": "if false && !out.Coreless {",
-    "killed_by": "TestNightTableUsesScoredFights",
-    "rule": "night table leaves out core-less fights when the core was measured"
-  },
-  {
-    "file": "desktop/internal/raid/score/night.go",
-    "old": "if !r.kept && !out.Coreless {",
-    "new": "if !r.kept && (true || !out.Coreless) {",
-    "killed_by": "TestNightTableUsesScoredFights",
-    "rule": "night table keeps core-less fights when no fight measured the core"
-  },
-  {
-    "file": "desktop/internal/raid/score/night.go",
-    "old": "w, kept := out.Totals.include(f, fs, integer(0), farm[f.ID], runKind, c)",
-    "new": "w, kept := (&nightTotals{}).include(f, fs, integer(0), farm[f.ID], runKind, c)",
-    "killed_by": "TestNightTableUsesScoredFights",
-    "rule": "night table judges the core over the role fights"
-  },
-  {
     "file": "desktop/internal/raid/score/night_parts.go",
     "old": "out.ExcludedParts = slices.DeleteFunc(out.ExcludedParts, func(name string) bool { return out.Parts[name] != nil })",
     "new": "out.ExcludedParts = slices.DeleteFunc(out.ExcludedParts, func(name string) bool { return false && out.Parts[name] != nil })",
@@ -1488,13 +1448,6 @@
     "new": "\t} else {\n\t\tcov.add(cw, integer(0), fs)\n\t\tg.add(w, integer(0), fs)\n\t\tif f.Boss {",
     "killed_by": "TestThinCoreNightKeepsMeasuredPartsScore",
     "rule": "the score drops a core-less fight's weight, so a thin-core night keeps its score"
-  },
-  {
-    "file": "desktop/internal/raid/score/night.go",
-    "old": "\tkept = fs.UnrankedReason == \"\" || !measuredAny\n",
-    "new": "\tkept = fs.UnrankedReason == \"\" || !measuredAny && false\n",
-    "killed_by": "TestExactNightCoverageBeforeFloor",
-    "rule": "a fight that measured nothing keeps its weight at zero coverage"
   },
   {
     "file": "desktop/internal/raid/score/night.go",
@@ -1649,20 +1602,6 @@
     "new": "return m.score(&m.allBoss, &m.allTrash, &m.allCovBoss, &m.allCovTrash, dropped, c)",
     "killed_by": "TestAllCoreMissingNightFallsBack",
     "rule": "the all-core-missing fallback keeps the boss share"
-  },
-  {
-    "file": "desktop/internal/raid/score/night_parts.go",
-    "old": "dropped := !set.Coreless && set.Totals.bossesDropped()",
-    "new": "dropped := false",
-    "killed_by": "TestNightTableAfterBossesDropWithZeroTrashShare",
-    "rule": "the table gives the trash the whole share when bosses all dropped out"
-  },
-  {
-    "file": "desktop/internal/raid/score/night_parts.go",
-    "old": "dropped := !set.Coreless && set.Totals.bossesDropped()",
-    "new": "dropped := set.Totals.bossesDropped()",
-    "killed_by": "TestAllCoreMissingNightTableKeepsBossShare",
-    "rule": "the all-core-missing table keeps the boss share"
   },
   {
     "file": "desktop/internal/raid/score/forever.go",
@@ -1981,6 +1920,20 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if allOut {\n\t\treturn nil\n\t}",
+    "new": "if false && allOut {\n\t\treturn nil\n\t}",
+    "killed_by": "TestAvoidableUnmeasured",
+    "rule": "E1a no mechanic is unmeasured, never 100"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if !ok || maxHP <= 0 || missing {",
+    "new": "if !ok || missing {",
+    "killed_by": "TestAvoidableUnmeasured",
+    "rule": "E1a no max health unmeasured"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
     "old": "maxHP = max(maxHP, e.HPMax.V)",
     "new": "maxHP = e.HPMax.V",
     "killed_by": "TestAvoidableFractionOfMaxHealth",
@@ -1988,8 +1941,8 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "\t\t\t\tadmitted[i] = true\n",
-    "new": "\t\t\t\t_ = i\n",
+    "old": "\t\t\t\tadmitted[i] = max(admitted[i], weight)\n",
+    "new": "\t\t\t\t_, _ = i, weight\n",
     "killed_by": "TestAvoidableFractionOfMaxHealth",
     "rule": "E1a admitted hits are charged (environmental exclusion is now in cfg.AvoidableHits)"
   },
@@ -2003,7 +1956,7 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "value = sub(value, mul(decimal(perMaxHP), div(integer(taken), integer(maxHP))))",
+    "old": "value = sub(value, mul(decimal(perMaxHP), div(weightedTaken, integer(maxHP))))",
     "new": "value = sub(value, mul(decimal(perMaxHP), integer(taken/maxHP)))",
     "killed_by": "TestAvoidableFractionOfMaxHealth",
     "rule": "E1a fraction exact"
@@ -2017,7 +1970,7 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "value = sub(value, mul(decimal(splash), integer(hits)))",
+    "old": "value = sub(value, mul(decimal(splash), weightedHits))",
     "new": "value = sub(value, decimal(splash))",
     "killed_by": "TestCarrierSplashCharged",
     "rule": "E1b per hit"
@@ -2028,6 +1981,13 @@
     "new": "splash, ok := c.Scoring.CountPenalties[\"carrier_splash_hit\"]\n\t\tok = true",
     "killed_by": "TestCarrierSplashCharged",
     "rule": "E1b unconfigured penalty"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "\t\tfor _, id := range revive[i] {\n\t\t\tif tanks[id] {\n\t\t\t\tdead[id] = false\n\t\t\t}\n\t\t}",
+    "new": "\t\tfor range revive[i] {\n\t\t}",
+    "killed_by": "TestAggroEpisodes",
+    "rule": "E1c resurrected tank"
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
@@ -2066,10 +2026,59 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "if admitted[i] && e.Dst.ID == v.actor.ID && !afterCall(e) {",
-    "new": "if (i >= 0 && e.SpellID == spells[0].Spell.ID) && e.Dst.ID == v.actor.ID && !afterCall(e) {",
+    "old": "if weight := admitted[i]; weight > 0 && e.Dst.ID == v.actor.ID && !afterCall(e) {",
+    "new": "if weight := 1.0; (i >= 0 && e.SpellID == spells[0].Spell.ID) && e.Dst.ID == v.actor.ID && !afterCall(e) {",
     "killed_by": "TestAvoidableHitAdmission",
     "rule": "admitted hits only"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if weight == 0 {",
+    "new": "if weight < 0 {",
+    "killed_by": "TestOfficerAvoidableGlobalAndProgress",
+    "rule": "disabled avoidable is unmeasured not a free perfect score"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "mul(integer(hit), decimal(weight))",
+    "new": "mul(integer(hit), decimal(weight*0+1))",
+    "killed_by": "TestOfficerAvoidableWeightAndOff",
+    "rule": "officer per-spell damage weight applies"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "weightedHits = add(weightedHits, decimal(weight))",
+    "new": "weightedHits = add(weightedHits, decimal(weight*0+1))",
+    "killed_by": "TestOfficerAvoidableCarrierAndAdmission",
+    "rule": "officer carrier weight applies"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "officerAvoidableHits(f, v, officer, c, counts)",
+    "new": "_ = officer",
+    "killed_by": "TestOfficerAvoidableWeightAndOff",
+    "rule": "override explanations preserve actual hit evidence"
+  },
+  {
+    "file": "desktop/internal/raid/score/officer_avoidable.go",
+    "old": "if amount <= 0 || done[key] {",
+    "new": "if amount < 0 || done[key] {",
+    "killed_by": "TestOfficerAvoidableWeightAndOff",
+    "rule": "no invented officer impact for unhit player"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mechanics.go",
+    "old": "p.Evidence.Text = officerEvidenceSummary(lines)",
+    "new": "_ = lines",
+    "killed_by": "TestOfficerAvoidableWeightAndOff",
+    "rule": "officer consequence reaches canonical evidence"
+  },
+  {
+    "file": "desktop/internal/raid/score/officer_avoidable.go",
+    "old": "else if counts[\"measured.avoidable\"] != 1 {",
+    "new": "else if false {",
+    "killed_by": "TestOfficerAvoidableUnmeasuredExplanation",
+    "rule": "do not claim a weighted charge when avoidable was unmeasured"
   },
   {
     "file": "desktop/internal/raid/score/measure_output.go",
@@ -2192,8 +2201,8 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "if admitted[i] && e.Dst.ID == v.actor.ID && !afterCall(e) {",
-    "new": "if admitted[i] && e.Dst.ID == v.actor.ID {",
+    "old": "if weight := admitted[i]; weight > 0 && e.Dst.ID == v.actor.ID && !afterCall(e) {",
+    "new": "if weight := admitted[i]; weight > 0 && e.Dst.ID == v.actor.ID {",
     "killed_by": "TestFalseBlameAfterWipeNotCharged",
     "rule": "false blame: no avoidable damage after the wipe call"
   },
@@ -2210,6 +2219,20 @@
     "new": "afterCall := func(e model.Event) bool { return call.Present }",
     "killed_by": "TestFalseBlameAfterWipeNotCharged",
     "rule": "hits before the wipe call stay charged"
+  },
+  {
+    "file": "desktop/internal/raid/score/officer_avoidable.go",
+    "old": "if e.Dst.ID == v.actor.ID && !afterCall(e) {",
+    "new": "if e.Dst.ID == v.actor.ID && (true || !afterCall(e)) {",
+    "killed_by": "TestOfficerAvoidableAfterWipeCall",
+    "rule": "officer excluded damage stops at the wipe call"
+  },
+  {
+    "file": "desktop/internal/raid/score/officer_avoidable.go",
+    "old": "if h.Charged && h.Carrier == v.actor.ID && !afterCall(f.Events[h.Index]) {",
+    "new": "if h.Charged && h.Carrier == v.actor.ID && (true || !afterCall(f.Events[h.Index])) {",
+    "killed_by": "TestOfficerAvoidableAfterWipeCall",
+    "rule": "officer carrier hits stop at the wipe call"
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
@@ -2409,13 +2432,6 @@
   },
   {
     "file": "desktop/internal/raid/score/night.go",
-    "old": "case !ProgressWeights(runKind, c):",
-    "new": "case true:",
-    "killed_by": "TestE3ProgressWipeWeighsAKill",
-    "rule": "E3 progress wipes weigh a kill"
-  },
-  {
-    "file": "desktop/internal/raid/score/night.go",
     "old": "if f.Cmp(limit) <= 0 {",
     "new": "if true {",
     "killed_by": "TestE3FarmWipesAreCappedTogether",
@@ -2444,24 +2460,10 @@
   },
   {
     "file": "desktop/internal/raid/score/night.go",
-    "old": "if !ProgressWeights(runKind, c) {\n\t\treturn out",
-    "new": "if false {\n\t\treturn out",
-    "killed_by": "TestE3FarmWipesListsOnlyWipesAfterAKill",
-    "rule": "E3 off lists no farm wipes"
-  },
-  {
-    "file": "desktop/internal/raid/score/night.go",
     "old": "m := n.withFarm(c)",
     "new": "m := *n",
     "killed_by": "TestE3FarmWipeWeighsAQuarter",
     "rule": "E3 farm wipes reach the score"
-  },
-  {
-    "file": "desktop/internal/raid/score/night.go",
-    "old": "\t\t\tr.f.Weight = mul(r.f.Weight, out.FarmScale)\n",
-    "new": "\t\t\t_ = out.FarmScale\n",
-    "killed_by": "TestE3NightPartsFollowTheCap",
-    "rule": "E3 night table follows the cap"
   },
   {
     "file": "desktop/internal/raid/score/measure_output.go",
@@ -2532,6 +2534,214 @@
     "new": "return m.score(&m.allBoss, &m.allTrash, &m.allBoss, &m.allTrash, false, c)",
     "killed_by": "TestCorelessShortPullCarriesNoCoverage",
     "rule": "E3 coreless coverage reads the coverage groups"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "} else if needsMaxHP && (!seenMaxHP(f, v) || !hasPenalty(c, \"avoidable_per_maxhp\")) {",
+    "new": "} else if false && needsMaxHP && (!seenMaxHP(f, v) || !hasPenalty(c, \"avoidable_per_maxhp\")) {",
+    "killed_by": "TestOfficerAvoidableNeverMeasuresAnUnmeasuredFight",
+    "rule": "officer switches never measure a fight the built-in policy leaves unmeasured"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "needsMaxHP = needsMaxHP || m.Avoidable && m.Spell.ID > 0",
+    "new": "needsMaxHP = needsMaxHP || m.Avoidable && m.Spell.ID > 0 && m.Charge == cfg.ChargeCarrier",
+    "killed_by": "TestOfficerAvoidableNeverMeasuresAnUnmeasuredFight",
+    "rule": "the max-health need comes from every per-spell mechanic, whatever its weight"
+  },
+  {
+    "file": "desktop/internal/raid/score/officer_avoidable.go",
+    "old": "counts[\"officer_avoidable_hits.\"+suffix] = hits",
+    "new": "_ = hits",
+    "killed_by": "TestOfficerAvoidableKeepsClassificationCount",
+    "rule": "classification count survives the officers' scoring exclusion"
+  },
+  {
+    "file": "desktop/internal/raid/score/officer_avoidable.go",
+    "old": "\t\to.spells = append(o.spells, m.Spell.ID)\n\t}\n",
+    "new": "\t\to.spells = append(o.spells, m.Spell.ID)\n\t}\n\to.order[m.Spell.ID], seen = nil, map[int]bool{}\n",
+    "killed_by": "TestOfficerAvoidableDuplicateSpellCountsTheUnion",
+    "rule": "the classification count is the union over mechanics on one spell, not the last mechanic only (overwrite)"
+  },
+  {
+    "file": "desktop/internal/raid/score/officer_avoidable.go",
+    "old": "\t\tif !seen[i] {",
+    "new": "\t\tif true {",
+    "killed_by": "TestOfficerAvoidableDuplicateSpellCountsAHitOnce",
+    "rule": "a hit two mechanics on one spell admit counts once (no naive +=)"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "needsMaxHP && (!seenMaxHP(f, v) || !hasPenalty(c, \"avoidable_per_maxhp\"))",
+    "new": "needsMaxHP && !seenMaxHP(f, v)",
+    "killed_by": "TestOfficerAvoidableNeverScoresAPartMissingItsPenalty",
+    "rule": "an officer switch never scores the carrier alone when the bundle has no avoidable_per_maxhp"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if len(carriers) == 0 && needsSplash && !hasPenalty(c, \"carrier_splash_hit\") {",
+    "new": "if false && len(carriers) == 0 && needsSplash && !hasPenalty(c, \"carrier_splash_hit\") {",
+    "killed_by": "TestOfficerAvoidableNeverScoresAPartMissingItsPenalty",
+    "rule": "an officer switch never scores per-spell damage alone when the bundle has no carrier_splash_hit"
+  },
+  {
+    "file": "desktop/internal/raid/score/officer_avoidable.go",
+    "old": "\t\tdone[key] = true\n",
+    "new": "\n",
+    "killed_by": "TestOfficerAvoidableExplanationsOnceAnAbility",
+    "rule": "one officer line per ability, however many mechanics share it"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if !cfg.Monotonic(f.Events) {",
+    "new": "if false {",
+    "killed_by": "TestFalseBlameBackwardClockCannotCharge",
+    "rule": "AVOID-f a backward clock leaves avoidable unmeasured"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if !cfg.Monotonic(f.Events) {",
+    "new": "if false {",
+    "killed_by": "TestFalseBlameBackwardClockChargesNoSplash",
+    "rule": "AVOID-f a backward clock charges no splash"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if !ok || maxHP <= 0 || missing {",
+    "new": "if !ok || maxHP <= 0 {",
+    "killed_by": "TestFalseBlameMissingAmountIsUnmeasured",
+    "rule": "AVOID-h a hit with no amount is unmeasured"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "afterCall := func(e model.Event) bool { return call.Present && e.TimeMs > call.V }",
+    "new": "afterCall := func(e model.Event) bool { return call.Present && e.TimeMs >= call.V }",
+    "killed_by": "TestFalseBlameAvoidableCutoffAtWipeCallMs",
+    "rule": "AVOID the wipe-call cutoff is strict"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "\trevive := cfg.Revivals(events)",
+    "new": "\trevive := cfg.Revivals(nil)",
+    "killed_by": "TestFalseBlameContradictedResurrectionKeepsTankDead",
+    "rule": "AVOID-d a confirmed resurrection revives the tank"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if !cfg.Monotonic(f.Events) {",
+    "new": "if false {",
+    "killed_by": "TestOfficerAvoidableBackwardClockWritesNoOfficerCount",
+    "rule": "a backward-clock fight writes no officer count (the built-in per-ability count is absent too)"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "if e := f.Events[i]; e.Dst.ID == v.actor.ID && !afterCall(e) && !e.Amount.Present {",
+    "new": "if e := f.Events[i]; false && e.Dst.ID == v.actor.ID && !afterCall(e) && !e.Amount.Present {",
+    "killed_by": "TestOfficerAvoidableExcludedMissingAmountStaysUnmeasured",
+    "rule": "an officer-excluded ability's no-amount hit keeps avoidable unmeasured"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "\t\tmissing := excludedMissing\n",
+    "new": "\t\tmissing := false\n",
+    "killed_by": "TestOfficerAvoidableExcludedMissingAmountStaysUnmeasured",
+    "rule": "the excluded no-amount hit counts while another ability is still weighted"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "} else if excludedMissing {",
+    "new": "} else if false {",
+    "killed_by": "TestOfficerAvoidableExcludedMissingAmountStaysUnmeasured",
+    "rule": "the excluded no-amount hit counts when every per-spell ability is switched off"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "\t\t\t\texcluded = append(excluded, m)\n",
+    "new": "\t\t\t\t_ = m\n",
+    "killed_by": "TestOfficerAvoidableExcludedMissingAmountStaysUnmeasured",
+    "rule": "every weight-0 per-spell mechanic is checked for a no-amount hit"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\t\tif fs.Role != role {\n\t\t\tcontinue\n\t\t}\n\t\tf := byID[fs.FightID]",
+    "new": "\t\tif false && fs.Role != role {\n\t\t\tcontinue\n\t\t}\n\t\tf := byID[fs.FightID]",
+    "killed_by": "TestNightRolePartsGroups"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "rows = append(rows, row{countedFight{f, fs, w, farm[f.ID]}, kept})",
+    "new": "rows = append(rows, row{countedFight{f, fs, integer(1), farm[f.ID]}, kept && w != nil})",
+    "killed_by": "TestNightRolePartsGroups"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\tkept = fs.UnrankedReason == \"\" || !measuredAny\n",
+    "new": "\tkept = true || fs.UnrankedReason == \"\" || !measuredAny\n",
+    "killed_by": "TestThinCoreNightKeepsMeasuredPartsScore",
+    "rule": "a core-less fight beside core-measured fights adds no weight or points to the score"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "if !r.kept && !out.Coreless {",
+    "new": "if false && !out.Coreless {",
+    "killed_by": "TestNightTableUsesScoredFights",
+    "rule": "night table leaves out core-less fights when the core was measured"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "if !r.kept && !out.Coreless {",
+    "new": "if !r.kept && (true || !out.Coreless) {",
+    "killed_by": "TestNightTableUsesScoredFights",
+    "rule": "night table keeps core-less fights when no fight measured the core"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "w, kept := out.Totals.include(f, fs, integer(0), farm[f.ID], runKind, c)",
+    "new": "w, kept := (&nightTotals{}).include(f, fs, integer(0), farm[f.ID], runKind, c)",
+    "killed_by": "TestNightTableUsesScoredFights",
+    "rule": "night table judges the core over the role fights"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\tkept = fs.UnrankedReason == \"\" || !measuredAny\n",
+    "new": "\tkept = fs.UnrankedReason == \"\" || !measuredAny && false\n",
+    "killed_by": "TestExactNightCoverageBeforeFloor",
+    "rule": "a fight that measured nothing keeps its weight at zero coverage"
+  },
+  {
+    "file": "desktop/internal/raid/score/night_parts.go",
+    "old": "dropped := !set.Coreless && set.Totals.bossesDropped()",
+    "new": "dropped := false",
+    "killed_by": "TestNightTableAfterBossesDropWithZeroTrashShare",
+    "rule": "the table gives the trash the whole share when bosses all dropped out"
+  },
+  {
+    "file": "desktop/internal/raid/score/night_parts.go",
+    "old": "dropped := !set.Coreless && set.Totals.bossesDropped()",
+    "new": "dropped := set.Totals.bossesDropped()",
+    "killed_by": "TestAllCoreMissingNightTableKeepsBossShare",
+    "rule": "the all-core-missing table keeps the boss share"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "case !ProgressWeights(runKind, c):",
+    "new": "case true:",
+    "killed_by": "TestE3ProgressWipeWeighsAKill",
+    "rule": "E3 progress wipes weigh a kill"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "if !ProgressWeights(runKind, c) {\n\t\treturn out",
+    "new": "if false {\n\t\treturn out",
+    "killed_by": "TestE3FarmWipesListsOnlyWipesAfterAKill",
+    "rule": "E3 off lists no farm wipes"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\t\t\tr.f.Weight = mul(r.f.Weight, out.FarmScale)\n",
+    "new": "\t\t\t_ = out.FarmScale\n",
+    "killed_by": "TestE3NightPartsFollowTheCap",
+    "rule": "E3 night table follows the cap"
   },
   {
     "file": "desktop/internal/raid/score/night.go",
@@ -2696,58 +2906,37 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "if len(spells) == 0 && len(carriers) == 0 || !cfg.Monotonic(f.Events) {",
-    "new": "if !cfg.Monotonic(f.Events) {",
-    "killed_by": "TestAvoidableUnmeasured",
-    "rule": "E1a no mechanic is unmeasured, never 100"
+    "old": "\t\t\tofficerCarriers = append(officerCarriers, m)\n",
+    "new": "\t\t\tofficerCarriers = append(officerCarriers, m)\n\t\t\tofficerCarrierCounts(f, v, m, c, counts)\n",
+    "killed_by": "TestOfficerCarrierCountOnlyWithBuiltInCarrierCount",
+    "rule": "F1: the officer carrier count is not written in the mechanic loop, before an unmeasured return"
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "if !ok || maxHP <= 0 || missing {",
-    "new": "if !ok || missing {",
-    "killed_by": "TestAvoidableUnmeasured",
-    "rule": "E1a no max health unmeasured"
+    "old": "\tfor _, m := range officerCarriers {\n\t\tofficerCarrierCounts(f, v, m, c, counts)\n\t}\n",
+    "new": "",
+    "killed_by": "TestOfficerCarrierCountOnlyWithBuiltInCarrierCount",
+    "rule": "F1: the officer carrier count is still written at the carrier stage"
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "\t\tfor _, id := range revive[i] {\n\t\t\tif tanks[id] {\n\t\t\t\tdead[id] = false\n\t\t\t}\n\t\t}",
-    "new": "\t\tfor range revive[i] {\n\t\t}",
-    "killed_by": "TestAggroEpisodes",
-    "rule": "E1c resurrected tank"
+    "old": "if h.Charged && h.Carrier == v.actor.ID && !afterCall(f.Events[h.Index]) {",
+    "new": "if h.Charged && h.Carrier == v.actor.ID && !afterCall(f.Events[h.Index]) && f.Events[h.Index].Amount.Present {",
+    "killed_by": "TestCarrierSplashWithoutAmountStillCounts",
+    "rule": "ruling: a carrier splash hit with no amount still counts toward splash"
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "if len(spells) == 0 && len(carriers) == 0 || !cfg.Monotonic(f.Events) {",
-    "new": "if len(spells) == 0 && len(carriers) == 0 {",
-    "killed_by": "TestFalseBlameBackwardClockCannotCharge",
-    "rule": "AVOID-f a backward clock leaves avoidable unmeasured"
+    "old": "\tallOut := len(spells) == 0 && len(carriers) == 0\n",
+    "new": "\tallOut := len(spells) == 0 && len(carriers) == 0\n\tif allOut {\n\t\treturn nil\n\t}\n",
+    "killed_by": "TestOfficerExclusionEvidenceNamesTheCarrier",
+    "rule": "r3 NB6: with every ability out of the charge the evidence still names the carrier"
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "if len(spells) == 0 && len(carriers) == 0 || !cfg.Monotonic(f.Events) {",
-    "new": "if len(spells) == 0 && len(carriers) == 0 {",
-    "killed_by": "TestFalseBlameBackwardClockChargesNoSplash",
-    "rule": "AVOID-f a backward clock charges no splash"
-  },
-  {
-    "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "if !ok || maxHP <= 0 || missing {",
-    "new": "if !ok || maxHP <= 0 {",
-    "killed_by": "TestFalseBlameMissingAmountIsUnmeasured",
-    "rule": "AVOID-h a hit with no amount is unmeasured"
-  },
-  {
-    "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "afterCall := func(e model.Event) bool { return call.Present && e.TimeMs > call.V }",
-    "new": "afterCall := func(e model.Event) bool { return call.Present && e.TimeMs >= call.V }",
-    "killed_by": "TestFalseBlameAvoidableCutoffAtWipeCallMs",
-    "rule": "AVOID the wipe-call cutoff is strict"
-  },
-  {
-    "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "\trevive := cfg.Revivals(events)",
-    "new": "\trevive := cfg.Revivals(nil)",
-    "killed_by": "TestFalseBlameContradictedResurrectionKeepsTankDead",
-    "rule": "AVOID-d a confirmed resurrection revives the tank"
+    "old": "\tif allOut {\n\t\treturn nil\n\t}\n",
+    "new": "\tif false && allOut {\n\t\treturn nil\n\t}\n",
+    "killed_by": "TestOfficerExclusionEvidenceNamesTheCarrier",
+    "rule": "r3 NB6: scoring unchanged, the part stays unmeasured with every ability out"
   }
 ]

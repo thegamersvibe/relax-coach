@@ -215,7 +215,7 @@ func TestHostedRulesRefusedStatusShowsOnlyARevision(t *testing.T) {
 		`1e3`:                "raid rules (unknown revision) refused",
 		`"https://site.inv"`: "raid rules (unknown revision) refused",
 	} {
-		if got := refusedRules([]byte(`{"schema":1,"revision":` + revision + `}`)); got != want {
+		if got := refusedRules(t.TempDir(), []byte(`{"schema":1,"revision":`+revision+`}`)); got != want {
 			t.Errorf("revision %s: %q, want %q", revision, got, want)
 		}
 	}
