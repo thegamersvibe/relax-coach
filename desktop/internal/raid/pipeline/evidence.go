@@ -70,6 +70,9 @@ func PlayerEvidence(n model.NightScore, fights []model.Fight, c cfg.Config) ([]F
 			if part.NotBuilt {
 				pv.Score, pv.Weight = "not built", "excluded"
 			}
+			if part.OutputNotApplicable() {
+				pv.Score, pv.Weight = model.OutputFormUnclear, "excluded"
+			}
 			if part.Name == "mechanics" {
 				pv.OfficerAvoidable = score.OfficerAvoidableExplanations(f.EncounterID, part.Evidence.Counts, c)
 			}

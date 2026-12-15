@@ -3043,5 +3043,47 @@
     "new": "c.ForeverCell(f.EncounterID, f.Specs[v.actor.ID], metric)",
     "killed_by": "TestDruidForm_BearPullUsesBearCell",
     "rule": "1.9.12 bear lookup: the lookup uses the form profile, not f.Specs"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "if e.Kind == model.AuraRemoved && state != formUnknown && state != x {",
+    "new": "if false && e.Kind == model.AuraRemoved && state != formUnknown && state != x {",
+    "killed_by": "TestDruidForm_RemovedOtherFormKeepsCurrent",
+    "rule": "1.9.12 r2 F1: a Removed of a form he is not in keeps his current form"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "if e.Kind == model.AuraRemoved && state != formUnknown && state != x {",
+    "new": "if e.Kind == model.AuraRemoved && state != x {",
+    "killed_by": "TestDruidForm_RemovedWhileUnknownStillBackfills",
+    "rule": "1.9.12 r2 F1: a Removed while the form is unknown still back-fills"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "\t\t\t\tcontinue // log order, not time order: a later line can be in the window\n",
+    "new": "\t\t\t\tbreak\n",
+    "killed_by": "TestDruidForm_EventPastEndDoesNotStopTheWalk",
+    "rule": "1.9.12 r2 F2: an event past the pull end does not stop the walk"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_output.go",
+    "old": "\tif isDruid && form.profile == \"\" {\n",
+    "new": "\tif false && isDruid && form.profile == \"\" {\n",
+    "killed_by": "TestDruidForm_UnclearOutputNotApplicable",
+    "rule": "1.9.12 N3: an unclear-form druid's output is not applicable (no peer path)"
+  },
+  {
+    "file": "desktop/internal/raid/score/numbers.go",
+    "old": "if p.NotBuilt || p.notApplicable {",
+    "new": "if p.NotBuilt {",
+    "killed_by": "TestDruidForm_UnclearOutputNotApplicable",
+    "rule": "1.9.12 N3: a not-applicable output leaves the denominator like a not-built part"
+  },
+  {
+    "file": "desktop/internal/raid/score/core_parts.go",
+    "old": "(p.Tenths.Present || p.OutputNotApplicable())",
+    "new": "p.Tenths.Present",
+    "killed_by": "TestDruidForm_UnclearOutputNotApplicable",
+    "rule": "1.9.12 N3: a not-applicable output does not drop the pull by the core rule"
   }
 ]

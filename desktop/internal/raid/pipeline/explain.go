@@ -310,8 +310,8 @@ type partEvidence struct {
 	peersMin int64
 	peersMax int64
 	external []string
-	// formUnclear: the boss kills where a DRUID.feral player's form was
-	// unclear, so no outside comparison was made (1.9.12 bear lookup).
+	// formUnclear: the counted boss kills where a DRUID.feral player's form
+	// was unclear, so his output was not scored there (1.9.12 bear lookup, N3).
 	formUnclear []string
 	measured    map[string]bool
 	points      map[string][]int64
@@ -346,6 +346,11 @@ func gather(in ExplainInput, name string) partEvidence {
 			continue // not in the score: never in the explanation
 		}
 		for _, p := range fs.Parts {
+			if p.Name == name && p.OutputNotApplicable() {
+				c := p.Evidence.Counts
+				e.formUnclear = append(e.formUnclear, in.Fights[fs.FightID].Name+": "+model.OutputFormUnclear+" (bear "+pct(c["druid_form_bear_ms"], druidFormMs(c))+", cat "+pct(c["druid_form_cat_ms"], druidFormMs(c))+")")
+				continue
+			}
 			if p.Name != name || !p.Tenths.Present {
 				continue
 			}
@@ -385,9 +390,6 @@ func gather(in ExplainInput, name string) partEvidence {
 			}
 			if n := c["baseline_players"]; n > 0 && c["team_low_health_effective"] > 0 {
 				e.equal.Add(e.equal, big.NewRat(c["team_low_health_effective"], n))
-			}
-			if name == "output" && c["druid_form_unclear"] == 1 {
-				e.formUnclear = append(e.formUnclear, f.Name+": Druid form unclear on this pull (bear "+pct(c["druid_form_bear_ms"], druidFormMs(c))+", cat "+pct(c["druid_form_cat_ms"], druidFormMs(c))+"): no outside comparison")
 			}
 			switch {
 			case strings.HasPrefix(p.Baseline, "external:forever-logs:") && c["compared_ms"] > 0 && c["baseline_median_num"] > 0 && c["baseline_median_den"] > 0:

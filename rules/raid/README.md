@@ -105,8 +105,17 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
 - The feral talent tree has one spec id, so a bear tank and a cat are both
   `DRUID.feral`. On a boss kill such a player's outside cell follows his form
   time on the pull: `DRUID.bear` on a bear pull, `DRUID.feral` on a cat pull,
-  and no outside cell when the form is unclear (never the cat cell); the
-  output part then takes the no-cell path. Every other spec is unchanged.
+  and no outside cell when the form is unclear (never the cat cell). On an
+  unclear pull his output part is not applicable (hermes ruling N3): no
+  points, no peer fallback, no cat or bear cell; it leaves the weight like a
+  not-built part, and the card says "Output not scored: form changed during
+  this pull". Activity, mechanics, utility and preparation score as usual and
+  the pull stays in the night; the night still needs output measured on some
+  pull to rank. Every other spec is unchanged.
+- Form time is read from the form auras and form-only casts in log order. A
+  removal of a form he is not in leaves his current form. Deaths are not
+  modelled: a form with no logged removal counts to the end of the pull, which
+  can only inflate that form's share and cannot flip the cell.
 - `specs.json` `druid_forms` lists the bear and cat form auras and form-only
   abilities; `scoring.json` `druid_form` holds `min_form_share` (0.5) and
   `dominant_share` (0.8). Both are optional; when either is absent a feral

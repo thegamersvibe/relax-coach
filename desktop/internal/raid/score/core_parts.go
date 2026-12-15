@@ -7,12 +7,14 @@ import (
 
 // coreReason marks one fight that lacks a core part of its role. When another
 // fight of the role measured that part, such a fight adds no weight, coverage
-// or points to the night; it never unranks the night by itself.
+// or points to the night; it never unranks the night by itself. A part that is
+// not applicable on the pull (N3: unclear druid form) does not drop it; the
+// night still needs the part measured on some pull to rank (rankReason).
 func coreReason(fs model.FightScore, c cfg.Config) string {
 	for _, required := range c.Scoring.CoreParts[fs.Role] {
 		measured := false
 		for _, p := range fs.Parts {
-			if p.Name == required && p.Tenths.Present {
+			if p.Name == required && (p.Tenths.Present || p.OutputNotApplicable()) {
 				measured = true
 			}
 		}

@@ -59,9 +59,16 @@ func roleRatio(v *playerView, all map[string]*playerView, value func(*playerView
 
 // output is the output part. A DRUID.feral player on a boss kill (with a
 // snapshot) gets his outside cell from his form time (druid_form.go) and the
-// form time as evidence, on the cell path and the no-cell path alike.
+// form time as evidence. On a pull where his form is unclear his output is
+// not applicable (N3): no points, no peer fallback, no cell, and it leaves the
+// weight like a not-built part (combine); only the form time is evidence.
 func output(f model.Fight, v *playerView, all map[string]*playerView, deaths []model.Death, c cfg.Config, absorbEvidence, warcraftLogs bool) partResult {
 	form, isDruid := druidForm(f, v.actor.ID, c)
+	if isDruid && form.profile == "" {
+		counts := map[string]int64{}
+		form.counts(counts)
+		return partResult{Part: model.Part{Name: "output", Evidence: model.Evidence{Text: model.OutputFormUnclear, Counts: counts}}, coverage: integer(0), notApplicable: true}
+	}
 	p := outputFor(f, v, all, deaths, c, absorbEvidence, warcraftLogs, lookupProfile(f, v.actor.ID, form, isDruid))
 	if isDruid {
 		if p.Evidence.Counts == nil {
