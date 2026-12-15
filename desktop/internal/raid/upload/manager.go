@@ -64,6 +64,12 @@ type queued struct {
 	RetryAfter       time.Time `json:"retryAfter,omitempty"`
 	Verifying        bool      `json:"verifying,omitempty"`
 	VerifyPolls      int       `json:"verifyPolls,omitempty"`
+	// StartPrep is the prep choice of this job's successful start (nil
+	// inside: none, as after the prep-less conflict retry). Verification,
+	// summary validation and the receipt use it, never a rebuilt choice.
+	// Absent in jobs saved before 1.9.11 (and by older readers dropped on
+	// their next save): such a job's next pass starts once to derive it.
+	StartPrep *startPrep `json:"startPrep,omitempty"`
 }
 type uploadState struct {
 	PackFormatOneUntil map[string]time.Time `json:"packFormatOneUntil,omitempty"`
@@ -684,7 +690,9 @@ func (m *Manager) loop() {
 		job := m.nextJobLocked()
 		if job != nil {
 			m.activeID = job.ID
-			ctx = context.WithValue(ctx, verificationKey{}, job.Verifying)
+			// A verifying job polls finish only with the choice its start
+			// saved; without one (an older job) this pass starts once.
+			ctx = context.WithValue(ctx, verificationKey{}, job.Verifying && job.StartPrep != nil)
 			ctx = m.progressContext(ctx, job.ID)
 		}
 		m.mu.Unlock()
@@ -798,6 +806,7 @@ func (m *Manager) loop() {
 				if err == nil {
 					sendCtx := context.WithValue(context.WithValue(ctx, ownerRestartKey{}, true), serverScoringKey{}, siteOn)
 					sendCtx = context.WithValue(sendCtx, linkGenKey{}, meGen)
+					sendCtx = m.startPrepContext(sendCtx, job)
 					errGen = m.transportGen()
 					err = m.transport.UploadRaw(context.WithValue(sendCtx, uploadOnlyMemberKey{}, member), *job.RawInput)
 					rawErr = err

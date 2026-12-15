@@ -67,6 +67,23 @@ func (m *Manager) markStarted(job *queued) error {
 	return context.Canceled
 }
 
+// startPrepContext hands the raw upload the job's saved start choice, or,
+// when it has none yet, the hook that saves the choice of the start this
+// upload makes (before any object is sent).
+func (m *Manager) startPrepContext(ctx context.Context, job *queued) context.Context {
+	if job.StartPrep != nil {
+		return context.WithValue(ctx, startPrepKey{}, *job.StartPrep)
+	}
+	return context.WithValue(ctx, startPrepSaveKey{}, func(prep *PrepDescriptor) error {
+		choice := startPrep{}
+		if prep != nil {
+			d := *prep
+			choice.Prep = &d
+		}
+		return m.updateJob(job, func(j *queued) { j.StartPrep = &choice })
+	})
+}
+
 // Raw retries are bounded across worker wakes and restarts, not just HTTP calls.
 // record re-records the pass's failure notice when this save changed it.
 func (m *Manager) failedJobLocked(job queued, failure error, record func(string)) bool {
