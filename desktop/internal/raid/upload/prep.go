@@ -100,20 +100,40 @@ func (c *Client) completeReceipt(hash string) (*PrepDescriptor, bool) {
 }
 
 func readCompleteReceipt(dir, hash string) (*PrepDescriptor, bool) {
+	d, complete, _ := readReceiptPrep(dir, hash)
+	return d, complete
+}
+
+// readReceiptPrep is readCompleteReceipt plus the read error: err is set
+// only when the receipt exists but could not be read (locked, I/O), so a
+// sweep can tell "no receipt" from "receipt not readable right now".
+func readReceiptPrep(dir, hash string) (*PrepDescriptor, bool, error) {
 	path := filepath.Join(dir, "raw-"+hash+".json")
 	st, err := os.Lstat(path)
-	if err != nil || !st.Mode().IsRegular() || st.Size() > int64(limits.Response) {
-		return nil, false
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	if !st.Mode().IsRegular() || st.Size() > int64(limits.Response) {
+		return nil, false, nil
 	}
 	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
 	var s rawReceipt
-	if err != nil || json.Unmarshal(data, &s) != nil || s.RawHash != hash || s.Status != "complete" {
-		return nil, false
+	if json.Unmarshal(data, &s) != nil || s.RawHash != hash || s.Status != "complete" {
+		return nil, false, nil
 	}
 	if !validPrep(s.Prep) {
-		return nil, true
+		return nil, true, nil
 	}
-	return s.Prep, true
+	return s.Prep, true, nil
 }
 
 // prepStaleAge: at start, frozen copies older than this go unless a job
@@ -149,18 +169,31 @@ func (m *Manager) cleanPrepLocked(minAge time.Duration) {
 	if st, err := os.Lstat(dir); err != nil || !st.IsDir() {
 		return
 	}
-	receipts, _ := os.ReadDir(m.dir)
+	// Fail closed: a copy is deleted only when every receipt was read. A
+	// receipt held open by another program (scanner, backup) or a directory
+	// read error skips this sweep; the next save or start sweeps again.
+	receipts, err := os.ReadDir(m.dir)
+	if err != nil {
+		return
+	}
 	for _, e := range receipts {
 		name, raw := strings.CutPrefix(e.Name(), "raw-")
 		hash, isJSON := strings.CutSuffix(name, ".json")
 		if !raw || !isJSON || !e.Type().IsRegular() || !hashPattern.MatchString(hash) {
 			continue
 		}
-		if d, _ := readCompleteReceipt(m.dir, hash); d != nil {
+		d, _, err := readReceiptPrep(m.dir, hash)
+		if err != nil {
+			return
+		}
+		if d != nil {
 			live[d.SHA256+".gz"] = true
 		}
 	}
-	entries, _ := os.ReadDir(dir)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
 	for _, e := range entries {
 		name := e.Name()
 		if live[name] || !e.Type().IsRegular() || !strings.HasSuffix(name, ".gz") || !hashPattern.MatchString(strings.TrimSuffix(name, ".gz")) {
