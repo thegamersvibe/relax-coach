@@ -77,38 +77,73 @@ func FreezePrep(dir string, raw []byte) (*PrepDescriptor, error) {
 	return d, nil
 }
 
-// rawComplete reports whether this app holds a complete receipt for the raw
-// (raw-<hash>.json written by record, by this build or an older one).
-func (c *Client) rawComplete(hash string) bool {
+// rawReceipt is the local receipt raw-<hash>.json: the site's summary and,
+// once complete, the prep descriptor of the manifest the site completed
+// (absent when that manifest had none, and in receipts from <=1.9.10). It
+// is set from the sent manifest only, never from a site reply. Older
+// readers decode it as a rawSummary and ignore prep.
+type rawReceipt struct {
+	rawSummary
+	Prep *PrepDescriptor `json:"prep,omitempty"`
+}
+
+// completeReceipt reports whether this app holds a complete receipt for the
+// raw (written by record, by this build or an older one) and the prep it
+// recorded as sent; an invalid recorded descriptor counts as none.
+func (c *Client) completeReceipt(hash string) (*PrepDescriptor, bool) {
 	path := filepath.Join(c.dir, "raw-"+hash+".json")
 	st, err := os.Lstat(path)
 	if err != nil || !st.Mode().IsRegular() || st.Size() > int64(limits.Response) {
-		return false
+		return nil, false
 	}
 	data, err := os.ReadFile(path)
-	var s rawSummary
-	return err == nil && json.Unmarshal(data, &s) == nil && s.RawHash == hash && s.Status == "complete"
+	var s rawReceipt
+	if err != nil || json.Unmarshal(data, &s) != nil || s.RawHash != hash || s.Status != "complete" {
+		return nil, false
+	}
+	if !validPrep(s.Prep) {
+		return nil, true
+	}
+	return s.Prep, true
 }
 
-// prepStaleAge: at start, unreferenced frozen copies older than this go.
+// prepStaleAge: at start, frozen copies older than this go unless a job
+// that is not stopped references them.
 const prepStaleAge = 7 * 24 * time.Hour
 
-// cleanPrepLocked deletes frozen prep copies no live (queued, not stopped)
-// job references. A job that succeeds, is refused or gives up leaves the
-// queue or stops, so its copy goes at the save that ends it. minAge > 0 (the
-// start sweep) only removes copies at least that old. Enqueue freezes under
-// m.mu, so a copy is never seen before its job.
+// cleanPrepLocked deletes frozen prep copies. Every job still in state is
+// live: a stopped job can be resumed (its RetryAfter, or the owner's Retry)
+// and must then send the same excerpt. So a save (minAge 0) deletes only
+// copies no job in state references: a job that succeeds or is refused
+// leaves the queue, and its copy goes at the save that ends it. The start
+// sweep (minAge > 0) also takes copies that only stopped jobs reference, once
+// they are at least minAge old; a resumed job then goes without prep. Only
+// <64 lowercase hex>.gz regular files in a real prep directory are touched;
+// a symlinked prep directory is never followed. Enqueue freezes under m.mu,
+// so a copy is never seen before its job.
 func (m *Manager) cleanPrepLocked(minAge time.Duration) {
-	live := map[string]bool{}
+	live, stopped := map[string]bool{}, map[string]bool{}
 	for _, j := range m.state.Jobs {
-		if !j.Stopped && j.Input.Prep != nil {
+		if j.Input.Prep == nil {
+			continue
+		}
+		if j.Stopped {
+			stopped[j.Input.Prep.SHA256+".gz"] = true
+		} else {
 			live[j.Input.Prep.SHA256+".gz"] = true
 		}
 	}
 	dir := filepath.Join(m.dir, prepDir)
+	if st, err := os.Lstat(dir); err != nil || !st.IsDir() {
+		return
+	}
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
-		if live[e.Name()] || !e.Type().IsRegular() || !strings.HasSuffix(e.Name(), ".gz") {
+		name := e.Name()
+		if live[name] || !e.Type().IsRegular() || !strings.HasSuffix(name, ".gz") || !hashPattern.MatchString(strings.TrimSuffix(name, ".gz")) {
+			continue
+		}
+		if stopped[name] && minAge <= 0 {
 			continue
 		}
 		if minAge > 0 {

@@ -77,6 +77,10 @@ type RawInput struct {
 	// PrepExcerpt is the caller's freshly built excerpt (prepread.Excerpt),
 	// never persisted: Enqueue freezes it (FreezePrep) and records Prep.
 	PrepExcerpt []byte `json:"-"`
+	// replayPrep: Prep is the descriptor a complete receipt recorded as
+	// sent (UploadRaw), never persisted. Its frozen bytes may be gone; the
+	// manifest still declares it, so it equals the stored row.
+	replayPrep bool
 }
 
 // InputScope is the declared night ids and source digest the manifest for in
@@ -446,6 +450,14 @@ func Prepare(ctx context.Context, dir string, in RawInput, now time.Time) (p *Pr
 	if in.Prep != nil {
 		// dir is <upload state>/staging; frozen excerpts live beside it.
 		gz, e := frozenPrep(filepath.Dir(dir), *in.Prep)
+		if e != nil && in.replayPrep {
+			// The site already holds this object for the complete row; the
+			// copy went when the job that sent it ended. Declare it with
+			// nothing staged: a complete start transfers nothing.
+			d := *in.Prep
+			p.Manifest.Prep = &d
+			return p, nil
+		}
 		if e != nil {
 			// Optional data: never fail or stall the raw upload over it.
 			log.Printf("raid upload: frozen prep excerpt missing or damaged; uploading without it")

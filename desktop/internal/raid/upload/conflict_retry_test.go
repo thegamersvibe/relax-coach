@@ -87,7 +87,7 @@ func TestConflictRetriesOncePrepLessWithoutReceipt(t *testing.T) {
 			if split && (!containsString(sent[1].NightIDs, newID) || f.redeclares != 1) {
 				t.Fatalf("retry must carry the fresh night ids: %+v redeclares %d", sent[1].NightIDs, f.redeclares)
 			}
-			if !c.rawComplete(hash) {
+			if _, ok := c.completeReceipt(hash); !ok {
 				t.Fatal("the retried upload left no complete receipt")
 			}
 		})
@@ -354,4 +354,34 @@ func TestCleanPrepOnlyHexNamesAndNoSymlinkFollow(t *testing.T) {
 			t.Fatalf("cleanup followed the symlinked prep dir: %v", err)
 		}
 	})
+}
+
+// Guard (passes on the base too): a raw first stored WITH an excerpt by
+// 1.9.10, whose receipt therefore records no prep, is re-sent prep-less;
+// the site (0042/0048) compares prep and answers upload_conflict, and the
+// app does not retry an upload that declared no prep. Only a site change
+// (ignore prep in the re-declare compare) re-admits these nights.
+func TestPre1911ReceiptOfAnExcerptNightStillConflicts(t *testing.T) {
+	c, f := newRawContract(t)
+	_ = c.saveToken(testToken)
+	in := rawInput(t, []byte("synthetic whole log\r\n"))
+	first, _ := FreezePrep(c.dir, []byte(prepFixture))
+	in.Prep = first
+	if err := c.UploadRaw(context.Background(), in); err != nil || !f.complete {
+		t.Fatal(err)
+	}
+	hash := f.manifest.RawHash
+	old, _ := json.Marshal(rawSummary{RawHash: hash, Status: "complete", Confirmed: []int{0, 1}}) // the 1.9.10 receipt shape
+	if err := os.WriteFile(receiptPath(c, hash), old, 0600); err != nil {
+		t.Fatal(err)
+	}
+	f.redeclare = true
+	var sent []Manifest
+	f.onStart = func(m Manifest) { sent = append(sent, m) }
+	f.quietConflict = true
+	err := c.UploadRaw(context.Background(), in)
+	var r *Refusal
+	if !errors.As(err, &r) || r.Code != "upload_conflict" || len(sent) != 1 || sent[0].Prep != nil {
+		t.Fatalf("err %v, sent preps %v", err, sentPreps(sent))
+	}
 }
