@@ -104,11 +104,15 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
 
 - On a raid run, an off-tank pull (a boss pull where a dps-role player is
   flagged off-tank, 1.9.11 R2) carries no coverage weight in whichever night
-  role it counts. It builds no output or activity, so with the stock weights
-  and no prep report it covers at most half of the pull; counting it pushed a
-  dps who off-tanked several bosses under the 0.60 ranking minimum. It keeps
-  its score weight, the same way a boss pull under `min_coverage_pull_ms`
-  does, so night scores do not move; a night's coverage, and so its rank, can.
+  role it counts. It builds no output or activity, and utility (no configured
+  measures) leaves the denominator, so with the stock weights and no prep
+  report only mechanics can cover it: about 51% in the tests (14 of 27.5,
+  mechanics 20 plus the 7.5 of preparation left in the denominator), at most
+  about 73% (20 of 27.5) with every mechanics measure covered. Counting it
+  pushed a dps who off-tanked several bosses under the 0.60 ranking minimum.
+  It keeps its score weight, the same way a boss pull under
+  `min_coverage_pull_ms` does, so night scores do not move; a night's
+  coverage, and so its rank, can.
   The rule is neutral both ways: an off-tank pull can neither lower nor raise
   the coverage.
 - A night role whose boss pulls were all off-tank pulls has no boss coverage
