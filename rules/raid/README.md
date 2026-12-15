@@ -100,6 +100,23 @@ The full exported shapes and JSON tags are in
 
 All file structs embed `Metadata { Schema int; Version, Source string }`.
 
+### Bear lookup (scoring 1.10.0, 1.9.12)
+
+- The feral talent tree has one spec id, so a bear tank and a cat are both
+  `DRUID.feral`. On a boss kill such a player's outside cell follows his form
+  time on the pull: `DRUID.bear` on a bear pull, `DRUID.feral` on a cat pull,
+  and no outside cell when the form is unclear (never the cat cell); the
+  output part then takes the no-cell path. Every other spec is unchanged.
+- `specs.json` `druid_forms` lists the bear and cat form auras and form-only
+  abilities; `scoring.json` `druid_form` holds `min_form_share` (0.5) and
+  `dominant_share` (0.8). Both are optional; when either is absent a feral
+  druid's form is never decided and he gets no outside cell.
+- The output part of such a pull carries `druid_form_bear_ms`,
+  `druid_form_cat_ms` and `druid_form_unknown_ms` (and `druid_form_unclear`)
+  only when a snapshot is loaded, so nights without one keep their bytes.
+- The version moves from 1.8.2 to 1.10.0 (the spec's target, on top of
+  1.9.11) so a night's `configVersion` tells these nights apart.
+
 ### Avoidable damage follow-ups (scoring 1.8.2)
 
 - A hit on a corpse is not avoidable damage and no warning. The corpse runs
