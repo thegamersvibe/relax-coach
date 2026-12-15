@@ -48,6 +48,10 @@ type Night struct {
 	boss    map[string]bool // judged boss fight IDs
 	// tankSeen marks players who tanked (observed and alive) in a judged boss fight.
 	tankSeen []bool
+	// tankCell marks players whose output, on a boss kill they tanked, was
+	// scored against an outside baseline cell (n >= min_entries): such a tank
+	// was measured against someone, so "no second tank" no longer applies.
+	tankCell []bool
 	// dropped lists the boss wipes left out of the night (scoring 1.8.0 E4).
 	dropped []model.DroppedPull
 	// farm marks the night's farm wipes (scoring 1.8.0 E3).
@@ -103,7 +107,7 @@ func NewNight(runKind model.RunKind, fights []model.Fight, reports []model.PrepR
 		}
 	}
 	sort.Strings(ids)
-	n := &Night{c: c, kind: kind, runKind: runKind, matched: matched, ids: ids, index: map[string]int{}, out: make([]model.NightScore, len(ids)), sums: make([]nightTotals, len(ids)), roles: make([]map[string]*nightTotals, len(ids)), bossTank: make([]nightTotals, len(ids)), offTank: make([]nightTotals, len(ids)), boss: map[string]bool{}, tankSeen: make([]bool, len(ids)), farm: FarmWipes(runKind, fights, c)}
+	n := &Night{c: c, kind: kind, runKind: runKind, matched: matched, ids: ids, index: map[string]int{}, out: make([]model.NightScore, len(ids)), sums: make([]nightTotals, len(ids)), roles: make([]map[string]*nightTotals, len(ids)), bossTank: make([]nightTotals, len(ids)), offTank: make([]nightTotals, len(ids)), boss: map[string]bool{}, tankSeen: make([]bool, len(ids)), tankCell: make([]bool, len(ids)), farm: FarmWipes(runKind, fights, c)}
 	for i, id := range ids {
 		n.index[id] = i
 		n.out[i].PlayerID = id
@@ -185,6 +189,13 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 		// player really tanked (acted and was alive) make him a second tank.
 		if f.Boss && v.role == "tank" && v.observed && v.aliveMs > 0 {
 			n.tankSeen[i] = true
+		}
+		if f.Boss && f.Success == model.Some(1) && fs.Role == "tank" {
+			for _, p := range fs.Parts {
+				if p.Name == "output" && p.Tenths.Present && model.IsExternalBaseline(p.Baseline) {
+					n.tankCell[i] = true
+				}
+			}
 		}
 		out[i].Fights = append(out[i].Fights, fs)
 		sums[i].include(f, fs, coverage, n.farm[f.ID], n.runKind, c)
@@ -308,7 +319,10 @@ func (n *Night) Result() []model.NightScore {
 			if n.tankSeen[i] {
 				others--
 			}
-			if others == 0 {
+			// Lone-tank rank (tank judging A): an outside cell that scored
+			// his output on a boss kill he tanked lifts the label; the
+			// coverage gate in rank then decides.
+			if others == 0 && !n.tankCell[i] {
 				out[i].UnrankedReason = model.ReasonLoneTank
 			}
 		}
