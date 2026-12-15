@@ -781,6 +781,7 @@ func explainPlayer(in ExplainInput) (why, next, diag []string) {
 		why = append(why, line)
 	}
 	why = append(why, noPeerLines(in)...)
+	why = append(why, offTankLines(in)...)
 	// Next raid: only measured, player-controllable causes, ranked by the
 	// points their own cause lost (a measure's share of its part's loss).
 	type candidate struct {
@@ -845,6 +846,19 @@ func noPeerLines(in ExplainInput) []string {
 			parts = "Output and activity"
 		}
 		lines = append(lines, parts+" not scored: no other "+fs.Role+" on this pull to compare with")
+	}
+	return lines
+}
+
+// offTankLines is the 1.9.11 R2 card fact: one line per counted pull the
+// player off-tanked adds on.
+func offTankLines(in ExplainInput) []string {
+	counted, _ := countedFights(in)
+	var lines []string
+	for _, fs := range in.Night.Fights {
+		if counted[fs.FightID] != nil && slices.Contains(fs.Flags, model.FlagOffTank) {
+			lines = append(lines, "Off-tanking adds: Output and Activity not scored on this pull")
+		}
 	}
 	return lines
 }

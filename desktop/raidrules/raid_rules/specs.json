@@ -11,6 +11,7 @@
     "DRUID.feral",
     "DRUID.bear"
   ],
+  "tank_markers": [71, 5487, 9634, 25780],
   "druid_forms": {
     "bear": {
       "auras": [5487, 9634],

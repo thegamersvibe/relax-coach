@@ -87,9 +87,16 @@ func bossTankPull(runKind model.RunKind, f model.Fight, fs model.FightScore) boo
 
 // inNightRole reports whether a fight row counts in a night role's totals:
 // the role's own rows and, on a raid run, every boss pull the player tanked
-// when the night role is not tank (1.9.11 R1).
+// when the night role is not tank (1.9.11 R1) and every boss pull he
+// off-tanked when the night role is not dps (R2).
 func inNightRole(runKind model.RunKind, f model.Fight, fs model.FightScore, role string) bool {
-	return fs.Role == role || role != "" && role != "tank" && bossTankPull(runKind, f, fs)
+	return fs.Role == role || role != "" && (role != "tank" && bossTankPull(runKind, f, fs) || role != "dps" && offTankPull(runKind, f, fs))
+}
+
+// offTankPull is a raid boss pull a dps-role player off-tanked (1.9.11 R2);
+// like a boss tank pull it counts in any night role.
+func offTankPull(runKind model.RunKind, f model.Fight, fs model.FightScore) bool {
+	return runKind == model.RunRaid && f.Boss && fs.Role == "dps" && slices.Contains(fs.Flags, model.FlagOffTank)
 }
 
 // farmScale is the factor that caps farm weight f at the configured share of

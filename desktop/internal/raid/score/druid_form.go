@@ -29,6 +29,9 @@ const (
 type druidFormResult struct {
 	bearMs, catMs, unknownMs int64
 	profile                  string // "DRUID.bear", "DRUID.feral" or "" (unclear)
+	// bearSpans are the pull's bear time as [from, to) ms, back-fill
+	// included; the last one ends one ms past the pull end (1.9.11 R2).
+	bearSpans [][2]int64
 }
 
 func (r druidFormResult) counts(into map[string]int64) {
@@ -93,11 +96,15 @@ func druidFormTimeline(f model.Fight, id string, c cfg.Config) druidFormResult {
 	start, end := f.StartMs, f.StartMs+f.DurationMs.V
 	var spent [4]int64
 	state, last, conflict := formUnknown, start, false
+	var bear [][2]int64
 	clip := func(t int64) int64 { return min(max(t, start), end) }
 	move := func(t int64, fill druidFormState) {
 		t = clip(t)
 		if t > last {
 			spent[fill] += t - last
+			if fill == formBear {
+				bear = append(bear, [2]int64{last, t})
+			}
 			last = t
 		}
 	}
@@ -139,7 +146,10 @@ func druidFormTimeline(f model.Fight, id string, c cfg.Config) druidFormResult {
 		}
 	}
 	move(end, state)
-	r := druidFormResult{bearMs: spent[formBear], catMs: spent[formCat]}
+	if n := len(bear); n > 0 && bear[n-1][1] == end {
+		bear[n-1][1] = end + 1 // a hit at the pull's last ms is inside
+	}
+	r := druidFormResult{bearMs: spent[formBear], catMs: spent[formCat], bearSpans: bear}
 	r.unknownMs = f.DurationMs.V - r.bearMs - r.catMs
 	if forms == nil || policy == nil || conflict {
 		return r

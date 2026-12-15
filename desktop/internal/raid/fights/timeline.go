@@ -46,6 +46,8 @@ func makeDetail(f model.Fight, p Params) Detail {
 	}
 	melee, swings := map[string]int64{}, map[string]int64{}
 	var total, swingTotal int64
+	marked := newTankMarks(f, p)
+	d.addMelee = map[string]int64{}
 	var casts []model.Event
 	for _, e := range f.Events {
 		src, dst := owner(e.Src.ID), owner(e.Dst.ID)
@@ -66,6 +68,7 @@ func makeDetail(f model.Fight, p Params) Detail {
 				}
 			}
 		}
+		marked.update(e)
 		power, powerMax, powerType := e.Power, e.PowerMax, e.PowerType
 		if (powerMax.Present && powerMax.V == 0) || (powerType.Present && powerType.V == healthCostPowerType) {
 			power, powerMax, powerType = model.Opt{}, model.Opt{}, model.Opt{} // no bar, or a health-cost cast
@@ -100,6 +103,17 @@ func makeDetail(f model.Fight, p Params) Detail {
 				f.Owners[e.Src.ID] == "" && !unowned[e.Src.ID] && (!f.Boss || boss[e.Src.ID]) {
 				total += amount
 				melee[e.Dst.ID] += amount
+			}
+			// Add melee (1.9.11 R2): the same eligible hostile melee from a
+			// non-boss unit on a boss pull. Only hits taken under a tank
+			// marker are tank work; the denominator is all of it.
+			if f.Boss && e.Stream == model.SwingLanded && (d.Timelines[dst] != nil || e.Dst.Flags&0x10 != 0) &&
+				creature(e.Src.ID) && e.Src.Flags&0x40 != 0 && !pet(e.Src) &&
+				f.Owners[e.Src.ID] == "" && !unowned[e.Src.ID] && !boss[e.Src.ID] {
+				d.addTotal += amount
+				if marked.at(e.Dst.ID, e.TimeMs) {
+					d.addMelee[e.Dst.ID] += amount
+				}
 			}
 		}
 		if e.Kind == model.Heal && e.Amount.Present {

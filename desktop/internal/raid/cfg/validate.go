@@ -330,6 +330,11 @@ func (c *Config) validate() error {
 	if err := c.Specs.DruidForms.validate(); err != nil {
 		return err
 	}
+	for i, id := range c.Specs.TankMarkers {
+		if id <= 0 || slices.Contains(c.Specs.TankMarkers[:i], id) {
+			return fmt.Errorf("specs tank_markers: %d must be a positive spell id, listed once", id)
+		}
+	}
 	if err := c.validateEncounters(); err != nil {
 		return err
 	}

@@ -26,6 +26,11 @@ func (n NightScore) ExcludedParts() []string {
 
 // Unranked reasons are a closed, name-free list. The scorer emits only these
 // values, and an opted-in writer refuses anything else before publication.
+// FlagOffTank marks a raid boss pull where a dps-role player tanked adds
+// under a tank marker (1.9.11 R2). It is an in-app fight flag: the night
+// file's fight flags stay the closed list, so result projection drops it.
+const FlagOffTank = "offTank"
+
 const (
 	ReasonRoleVaries     = "role varies"
 	ReasonLoneTank       = "no second tank to compare with"
