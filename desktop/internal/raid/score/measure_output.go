@@ -39,7 +39,7 @@ func ratioPoints(r *big.Rat, c cfg.Config) *big.Rat {
 func roleRatio(v *playerView, all map[string]*playerView, value func(*playerView) *big.Rat, c cfg.Config) (*big.Rat, int, *big.Rat) {
 	var peers []*big.Rat
 	for _, p := range all {
-		if p.role == v.role && p.aliveMs > 0 && p.observed {
+		if p.role == v.role && p.aliveMs > 0 && p.observed && !p.offTank {
 			if x := value(p); x != nil {
 				peers = append(peers, x)
 			}

@@ -127,6 +127,11 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 		return
 	}
 	n.boss[f.ID] = f.Boss
+	if n.runKind == model.RunRaid && f.Boss {
+		for id, v := range all {
+			v.offTank = v.role == "dps" && f.OffTanks[id]
+		}
+	}
 	for _, id := range n.ids {
 		v := all[id]
 		if v == nil || (v.role != "tank" && v.role != "healer" && v.role != "dps") {

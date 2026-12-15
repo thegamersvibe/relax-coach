@@ -15,7 +15,8 @@ import (
 
 // offTankLog is one raid boss kill: O (protection warrior) holds the boss, P
 // (arms warrior, Defensive Stance 71 seeded from COMBATANT_INFO) takes 60% of
-// the add melee, D is a plain damage dealer.
+// the add melee, D and E are plain damage dealers (an off-tank is no dps
+// peer, so D needs E to be compared with).
 func offTankLog(t *testing.T, c cfg.Config) []byte {
 	t.Helper()
 	var b bytes.Buffer
@@ -52,6 +53,7 @@ func offTankLog(t *testing.T, c cfg.Config) []byte {
 	o := model.Actor{ID: "Player-999-0F0F0001", Name: "OffparityO-TestRealm", Flags: 0x514}
 	p := model.Actor{ID: "Player-999-0F0F0002", Name: "OffparityP-TestRealm", Flags: 0x514}
 	d := model.Actor{ID: "Player-999-0F0F0003", Name: "OffparityD-TestRealm", Flags: 0x514}
+	e := model.Actor{ID: "Player-999-0F0F0004", Name: "OffparityE-TestRealm", Flags: 0x514}
 	swing := func(ms int64, src, dst model.Actor, amount int64) {
 		f := append(fixture.Actor(src), fixture.Actor(dst)...)
 		f = append(f, fixture.Advanced(model.Event{InfoUnit: dst.ID, HP: model.Some(5000), HPMax: model.Some(10000)})...)
@@ -64,7 +66,8 @@ func offTankLog(t *testing.T, c cfg.Config) []byte {
 	line(1001, "COMBATANT_INFO", fixture.Combatant(model.Combatant{PlayerID: p.ID, Stats: make([]int64, 24), Talents: talents(0),
 		Auras: []model.Aura{{CasterID: p.ID, SpellID: 71, Stacks: 1}}})...)
 	line(1001, "COMBATANT_INFO", fixture.Combatant(model.Combatant{PlayerID: d.ID, Stats: make([]int64, 24), Talents: talents(1)})...)
-	for i, src := range []model.Actor{o, p, d} {
+	line(1001, "COMBATANT_INFO", fixture.Combatant(model.Combatant{PlayerID: e.ID, Stats: make([]int64, 24), Talents: talents(1)})...)
+	for i, src := range []model.Actor{o, p, d, e} {
 		ms := int64(2000 + 10*i)
 		swing(ms, src, boss, 1000)
 		swing(ms+1, src, add, 100)
@@ -77,6 +80,7 @@ func offTankLog(t *testing.T, c cfg.Config) []byte {
 	swing(59000, o, boss, 1000)
 	swing(59001, p, boss, 1000)
 	swing(59002, d, boss, 1000)
+	swing(59003, e, boss, 1500)
 	line(61000, "ENCOUNTER_END", fixture.Number(700001), fixture.Text(boss.Name), "3", "10", "1", "60000")
 	line(400000, "ZONE_CHANGE", "0", fixture.Text("Synthetic Town"), "0")
 	return b.Bytes()

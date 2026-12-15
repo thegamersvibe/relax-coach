@@ -24,6 +24,10 @@ type playerView struct {
 	// activeAction. Source presence alone (an aura falling off, a resource
 	// tick) is observed, not engaged.
 	engaged bool
+	// offTank: a dps flagged off-tank on this raid boss pull (1.9.11 R2).
+	// His output and activity are not scored here, so he is not a dps peer
+	// for anyone else's role median either.
+	offTank bool
 }
 
 func duration(f model.Fight) model.Opt {

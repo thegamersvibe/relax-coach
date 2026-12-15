@@ -16,10 +16,11 @@ const NoRolePeer = "no_role_peer"
 
 // hasRolePeer reports another player of v's role alive and observed on the
 // pull. A peer whose own value is unknown still counts: the part is then not
-// measurable (missing, as before), not without a peer.
+// measurable (missing, as before), not without a peer. An off-tank (1.9.11
+// R2) is not a dps peer: roleRatio leaves him out of the median too.
 func hasRolePeer(v *playerView, all map[string]*playerView) bool {
 	for _, p := range all {
-		if p != v && p.role == v.role && p.aliveMs > 0 && p.observed {
+		if p != v && p.role == v.role && p.aliveMs > 0 && p.observed && !p.offTank {
 			return true
 		}
 	}

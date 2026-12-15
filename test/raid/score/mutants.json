@@ -3085,5 +3085,19 @@
     "new": "p.Tenths.Present",
     "killed_by": "TestDruidForm_UnclearOutputNotApplicable",
     "rule": "1.9.12 N3: a not-applicable output does not drop the pull by the core rule"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_output.go",
+    "old": "if p.role == v.role && p.aliveMs > 0 && p.observed && !p.offTank {",
+    "new": "if p.role == v.role && p.aliveMs > 0 && p.observed {",
+    "killed_by": "TestOffTank_LeavesDpsPeerMedian",
+    "rule": "1.9.11 R2: an off-tank is not in the dps peer median"
+  },
+  {
+    "file": "desktop/internal/raid/score/no_peer.go",
+    "old": "if p != v && p.role == v.role && p.aliveMs > 0 && p.observed && !p.offTank {",
+    "new": "if p != v && p.role == v.role && p.aliveMs > 0 && p.observed {",
+    "killed_by": "TestOffTank_OnlyDpsPeerOffTankIsNoRolePeer",
+    "rule": "1.9.11 R2: an off-tank is not a dps peer for the no-peer rule"
   }
 ]
