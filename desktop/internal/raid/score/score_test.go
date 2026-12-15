@@ -72,6 +72,12 @@ func TestLoneTankCoverage(t *testing.T) {
 			t.Fatalf("prep %+v", p)
 		}
 	}
+	// A tank has no boss swings measure. Since 1.9.11 C1 its weight is out of
+	// a raid tank's mechanics, so only a dungeon run (C1 is raid only) still
+	// shows a built one: deaths alone measured is 50/100 of mechanics.
+	if m := partOf(t, fightOf(t, model.RunDungeon, f, 0, c), "mechanics"); m.Coverage != 50 || m.Evidence.Counts["measured.boss_swings"] != 0 {
+		t.Fatalf("dungeon tank mechanics %d %+v", m.Coverage, m.Evidence.Counts)
+	}
 	c.Scoring.Confidence.ProvisionalMinCoverage = .52
 	if got := score.Score([]model.Fight{f}, nil, nil, c)[0]; got.Tenths.Present || got.Coverage != 51 {
 		t.Fatalf("below threshold %+v", got)
