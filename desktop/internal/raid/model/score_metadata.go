@@ -40,6 +40,36 @@ var scoredParts = []string{"output", "activity", "mechanics", "utility", "prepar
 // CorePartReason names a core part the night never measured.
 func CorePartReason(part string) string { return reasonCorePartPrefix + part }
 
+// NoRankFormUnclear is the display text of a dps or healer night whose output
+// was not scored on any pull because every candidate pull was form-unclear
+// (1.9.12 bear lookup, hermes ruling 15 Dec). Display only: the night's
+// UnrankedReason stays CorePartReason("output").
+const NoRankFormUnclear = "No rank: output couldn't be scored on any pull (form unclear)"
+
+// OutputFormUnclearOnEveryPull reports that case: the night is unranked for a
+// missing output core part, and every pull where output was tried (an output
+// part with evidence) was not applicable for unclear form, at least one. A
+// pull where nothing was tried (partial, unobserved) is not a candidate. A
+// tank night never gets this reason (its core part is mechanics).
+func (n NightScore) OutputFormUnclearOnEveryPull() bool {
+	if n.UnrankedReason != CorePartReason("output") {
+		return false
+	}
+	unclear := 0
+	for _, f := range n.Fights {
+		for _, p := range f.Parts {
+			if p.Name != "output" || p.Evidence.Text == "" {
+				continue
+			}
+			if !p.OutputNotApplicable() {
+				return false
+			}
+			unclear++
+		}
+	}
+	return unclear > 0
+}
+
 // UnrankedReasons returns every value the scorer may emit, in a fresh slice.
 func UnrankedReasons() []string {
 	out := []string{ReasonRoleVaries, ReasonLoneTank, ReasonNotEnoughData, ReasonLowCoverage}

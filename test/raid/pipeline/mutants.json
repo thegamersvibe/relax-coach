@@ -145,5 +145,19 @@
     "new": "if false && p.Name == name && p.OutputNotApplicable() {",
     "killed_by": "TestDruidForm_ExplainAndCounts",
     "rule": "1.9.12 N3: the Why line names each unclear pull whose output was not scored"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/page.go",
+    "old": "\tif s.OutputFormUnclearOnEveryPull() {\n\t\treturn \"\", model.NoRankFormUnclear\n",
+    "new": "\tif false && s.OutputFormUnclearOnEveryPull() {\n\t\treturn \"\", model.NoRankFormUnclear\n",
+    "killed_by": "TestRankStatusFormUnclear",
+    "rule": "1.9.12 r3: the card's all-unclear no-rank sentence"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/page.go",
+    "old": "\tif kind != model.RunRaid {\n\t\treturn \"\", \"\"\n\t}\n\tif s.OutputFormUnclearOnEveryPull() {",
+    "new": "\tif s.OutputFormUnclearOnEveryPull() {",
+    "killed_by": "TestRankStatusFormUnclear",
+    "rule": "1.9.12 r3: a non-raid run shows no no-rank line"
   }
 ]

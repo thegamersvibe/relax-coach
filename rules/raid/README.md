@@ -123,8 +123,7 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   abilities; `scoring.json` `druid_form` holds `min_form_share` (0.5) and
   `dominant_share` (0.8). Both are optional; when either is absent a feral
   druid's form is never decided, so (after N3, with a snapshot loaded) his
-  output is not applicable on
-  every boss kill.
+  output is not applicable on every boss kill.
 - The output part of such a pull carries `druid_form_bear_ms`,
   `druid_form_cat_ms` and `druid_form_unknown_ms` (and `druid_form_unclear`)
   only when a snapshot is loaded, so nights without one keep their bytes.

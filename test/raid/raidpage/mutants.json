@@ -445,15 +445,15 @@
   },
   {
     "file": "desktop/internal/raid/pipeline/page.go",
-    "old": "\t\tif run.Kind != model.RunRaid {\n\t\t\trow.UnrankedReason = \"\"",
-    "new": "\t\tif run.Kind == model.RunUnknown {\n\t\t\trow.UnrankedReason = \"\"",
+    "old": "\tif kind != model.RunRaid {\n\t\treturn \"\", \"\"",
+    "new": "\tif kind == model.RunUnknown {\n\t\treturn \"\", \"\"",
     "killed_by": "TestRaidPageDungeonCardHasNoUnrankedLine",
     "rule": "a dungeon card has no Unranked line"
   },
   {
     "file": "desktop/internal/raid/pipeline/page.go",
-    "old": "\t\tif run.Kind != model.RunRaid {\n\t\t\trow.UnrankedReason = \"\"",
-    "new": "\t\tif true {\n\t\t\trow.UnrankedReason = \"\"",
+    "old": "\tif kind != model.RunRaid {\n\t\treturn \"\", \"\"",
+    "new": "\tif true {\n\t\treturn \"\", \"\"",
     "killed_by": "TestRaidPageDungeonCardHasNoUnrankedLine",
     "rule": "a raid card keeps its Unranked line"
   },
@@ -638,5 +638,19 @@
     "new": "Config: c})",
     "killed_by": "TestRaidPageWipesLineFollowsTheRunKind",
     "rule": "EXPLAIN reads the run kind the night was scored with (#186)"
+  },
+  {
+    "file": "desktop/raid.html",
+    "old": "{{if .NoRank}}<p>{{.NoRank}}</p>{{else if .UnrankedReason}}",
+    "new": "{{if false}}<p>{{.NoRank}}</p>{{else if .UnrankedReason}}",
+    "killed_by": "TestRaidPageNoRankFormUnclear",
+    "rule": "1.9.12 r3: the player card shows the all-unclear sentence"
+  },
+  {
+    "file": "desktop/raid.html",
+    "old": "{{if .NoRank}}<br>{{.NoRank}}{{else if .UnrankedReason}}",
+    "new": "{{if false}}<br>{{.NoRank}}{{else if .UnrankedReason}}",
+    "killed_by": "TestRaidPageNoRankFormUnclear",
+    "rule": "1.9.12 r3: the player row shows the all-unclear sentence"
   }
 ]
