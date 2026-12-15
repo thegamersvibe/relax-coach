@@ -184,5 +184,17 @@
     "old": "Seq: seq}, err",
     "new": "Seq: seq / seq}, err",
     "killed_by": "TestRaidLockReportSeq"
+  },
+  {
+    "file": "desktop/internal/raid/upload/server_scoring.go",
+    "old": "\tif !m.enabledLocked() {\n\t\tm.mu.Unlock()\n\t\treturn false, errUploadsOff\n",
+    "new": "\tif false && !m.enabledLocked() {\n\t\tm.mu.Unlock()\n\t\treturn false, errUploadsOff\n",
+    "killed_by": "TestRaidLockSiteOffSendsNoMe"
+  },
+  {
+    "file": "desktop/internal/raid/upload/server_scoring.go",
+    "old": "\tm.linkLocked()\n\tif !m.enabledLocked() {\n\t\treturn false\n\t}\n",
+    "new": "\tm.linkLocked()\n\tif false && !m.enabledLocked() {\n\t\treturn false\n\t}\n",
+    "killed_by": "TestRaidLockSiteOffDropsHeldOfficer"
   }
 ]

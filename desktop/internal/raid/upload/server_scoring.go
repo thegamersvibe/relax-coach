@@ -469,14 +469,24 @@ func (m *Manager) SetServerScoring(on bool) {
 	m.noticeLocked()
 }
 
+// errUploadsOff: Officer refuses to ask the site while uploads are Off.
+var errUploadsOff = errors.New("Uploads are off in Settings.")
+
 // Officer asks the site for the linked device's role now: true only for an
 // officer or admin (isOfficer and the role both say so, as the pack and night
 // gates read it). The answer also refreshes Status.Role and IsOfficer.
+// Officer is the only /me outside the upload worker (which checks Off on each
+// pass): while uploads are Off it sends nothing and reports not-officer with
+// errUploadsOff, so no caller makes an identity request (docs/raid/UPLOAD.md).
 func (m *Manager) Officer(ctx context.Context) (bool, error) {
 	if !m.transport.Linked() {
 		return false, errors.New("Link this app before uploading.")
 	}
 	m.mu.Lock()
+	if !m.enabledLocked() {
+		m.mu.Unlock()
+		return false, errUploadsOff
+	}
 	seq, gen := m.askMeLocked()
 	m.mu.Unlock()
 	identity, err := m.transport.Me(ctx)
@@ -515,7 +525,8 @@ func (m *Manager) Officer(ctx context.Context) (bool, error) {
 // answered at most maxAge ago. It never asks the site (Officer does) and has
 // no last-good fallback, unlike Status.IsOfficer: a failed newest /me, a
 // relink (linkLocked forgets the old link's answer), an unlinked app, no
-// answer yet or an older answer never grant.
+// answer yet or an older answer never grant. While uploads are Off it never
+// grants either: an answer held from before Off does not open Raids.
 func (m *Manager) SiteOfficerNow(maxAge time.Duration) bool {
 	if maxAge <= 0 || !m.transport.Linked() {
 		return false
@@ -523,6 +534,9 @@ func (m *Manager) SiteOfficerNow(maxAge time.Duration) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.linkLocked()
+	if !m.enabledLocked() {
+		return false
+	}
 	if m.meErr != nil || m.meAt.IsZero() {
 		return false
 	}
