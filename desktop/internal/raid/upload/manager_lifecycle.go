@@ -121,6 +121,10 @@ func retireJob(s *uploadState, job queued) {
 	for i := range s.Jobs {
 		if s.Jobs[i].ID == job.ID {
 			s.Jobs[i].Stopped = true
+			// The saved start choice describes the site row this retire
+			// abandons (and the start sweep may take the stopped job's
+			// frozen copy): a resumed job derives its choice afresh.
+			s.Jobs[i].StartPrep = nil
 		}
 	}
 	_, source, _, err := inputMetadata(job.Input)

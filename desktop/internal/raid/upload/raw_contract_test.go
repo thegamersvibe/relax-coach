@@ -253,6 +253,14 @@ func (f *rawContractFake) serve(w http.ResponseWriter, r *http.Request) {
 			f.confirmed = nil
 			f.finishVerified = 0
 			f.manifest = m
+			// The new row's object count follows its manifest (a restart
+			// may drop or add prep).
+			n := len(f.objectDigests())
+			for len(f.generation) < n {
+				f.generation = append(f.generation, 0)
+				f.keys = append(f.keys, "")
+			}
+			f.generation, f.keys = f.generation[:n], f.keys[:n]
 			for i := range f.generation {
 				f.generation[i]++
 				f.keys[i] = f.key(i)

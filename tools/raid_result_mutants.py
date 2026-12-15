@@ -72,6 +72,11 @@ MUTANTS = [
     # successful start saved; rebuilding it from the stored input expects one
     # object more after a prep-less start and abandons a complete raw.
     ("upload-saved-start-prep-ignored", "internal/raid/upload/raw_contract.go", [("\t\tin.Prep = saved.Prep\n", "\t\t_ = saved\n")], "./internal/raid/upload", "TestNoPrepFallbackVerifiesAndCompletes"),
+    # A saved excerpt whose frozen copy is gone stops a pass that may send
+    # objects before any start; only verification (no object sent) declares it.
+    ("upload-saved-prep-vanished-guard-removed", "internal/raid/upload/raw_contract.go", [("\t\tif verifying, _ := ctx.Value(verificationKey{}).(bool); !verifying {\n\t\t\treturn false, ErrPrepVanished\n\t\t}\n", "")], "./internal/raid/upload", "TestSavedPrepVanishedStopsBeforeAnyStart"),
+    # A retire abandons the row the saved choice describes: the choice goes too.
+    ("upload-retire-keeps-start-prep", "internal/raid/upload/manager_lifecycle.go", [("\t\t\ts.Jobs[i].StartPrep = nil\n", "")], "./internal/raid/upload", "TestRetiredJobWithSweptPrepResumesPrepLess"),
     ('reader-header-renamed', 'internal/raid/upload/raidrules.go', [('RaidRulesReaderHeader = "X-Raid-Rules-Reader"', 'RaidRulesReaderHeader = "X-Raid-Rules-Readers"')], './internal/raid/upload', 'TestRaidRulesReaderMatchesSiteFixture'),
 ]
 
