@@ -85,10 +85,11 @@
   },
   {
     "file": "desktop/internal/raid/score/view.go",
-    "old": "e.Kind == model.Resurrect && !live",
-    "new": "false && e.Kind == model.Resurrect && !live",
+    "old": "if !live && slices.Contains(revive[i], id) {",
+    "new": "if false && !live && slices.Contains(revive[i], id) {",
     "killed_by": "TestOutputAliveAndStreams",
-    "rule": "resurrection time alive"
+    "rule": "resurrection time alive",
+    "reanchored": "corpse-state rules (#202-#204): same mutation on the cfg.Revivals reader"
   },
   {
     "file": "desktop/internal/raid/score/view.go",
@@ -1220,8 +1221,8 @@
   },
   {
     "file": "desktop/internal/raid/score/core_parts.go",
-    "old": "range c.Scoring.CoreParts[fs.Role]",
-    "new": "range []string{\"output\"}",
+    "old": "list := c.Scoring.CoreParts[fs.Role]",
+    "new": "list := []string{\"output\"}",
     "killed_by": "TestFightCoreFollowsConfiguredList",
     "rule": "per-fight core list is configured, not hard-coded"
   },
@@ -1248,17 +1249,17 @@
   },
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "if roles[i] == \"tank\" && n.tankSeen[i] {",
-    "new": "if n.tankSeen[i] {",
-    "killed_by": "TestLoneTankJudgedPerNightTrueLoneTank",
-    "rule": "S1: only night-role tanks count as peers"
+    "old": "if n.tankSeen[i] {\n\t\t\tnightTanks++",
+    "new": "if roles[i] == \"tank\" && n.tankSeen[i] {\n\t\t\tnightTanks++",
+    "killed_by": "TestLoneTank_CountsAnyBossHolder",
+    "rule": "R3 (1.9.11): anyone who held a boss is a second tank, whatever his night role"
   },
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "if roles[i] == \"tank\" && n.tankSeen[i] {",
-    "new": "if roles[i] == \"tank\" {",
+    "old": "if n.tankSeen[i] {\n\t\t\tnightTanks++",
+    "new": "if true {\n\t\t\tnightTanks++",
     "killed_by": "TestLoneTankJudgedPerNightTrueLoneTank",
-    "rule": "S1: a night-role tank must have tanked a boss"
+    "rule": "S1: a second tank must have tanked a boss"
   },
   {
     "file": "desktop/internal/raid/score/score.go",
@@ -1668,8 +1669,8 @@
   },
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "output(f, v, all, deaths, c, n.absorbEvidence, n.warcraftLogs)",
-    "new": "output(f, v, all, deaths, c, true, n.warcraftLogs)",
+    "old": "output(f, v, all, deaths, c, n.absorbEvidence, n.warcraftLogs, n.runKind == model.RunRaid)",
+    "new": "output(f, v, all, deaths, c, true, n.warcraftLogs, n.runKind == model.RunRaid)",
     "killed_by": "TestForeverAbsorbEvidenceOmittedWhenFlagOff",
     "rule": "12c r1: Night ignores its absorb evidence switch"
   },
@@ -2152,8 +2153,8 @@
   },
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "output(f, v, all, deaths, c, n.absorbEvidence, n.warcraftLogs)",
-    "new": "output(f, v, all, deaths, c, n.absorbEvidence, true)",
+    "old": "output(f, v, all, deaths, c, n.absorbEvidence, n.warcraftLogs, n.runKind == model.RunRaid)",
+    "new": "output(f, v, all, deaths, c, n.absorbEvidence, true, n.runKind == model.RunRaid)",
     "killed_by": "TestForeverWarcraftLogsCellBehindReaderSwitch",
     "rule": "L4b: Night ignores its warcraftlogs switch"
   },
@@ -2663,8 +2664,8 @@
   },
   {
     "file": "desktop/internal/raid/score/night.go",
-    "old": "\t\tif fs.Role != role {\n\t\t\tcontinue\n\t\t}\n\t\tf := byID[fs.FightID]",
-    "new": "\t\tif false && fs.Role != role {\n\t\t\tcontinue\n\t\t}\n\t\tf := byID[fs.FightID]",
+    "old": "return fs.Role == role || role != \"\"",
+    "new": "return true || role != \"\"",
     "killed_by": "TestNightRolePartsGroups"
   },
   {
@@ -3085,5 +3086,33 @@
     "new": "p.Tenths.Present",
     "killed_by": "TestDruidForm_UnclearOutputNotApplicable",
     "rule": "1.9.12 N3: a not-applicable output does not drop the pull by the core rule"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_output.go",
+    "old": "if p.role == v.role && p.aliveMs > 0 && p.observed && !p.offTank {",
+    "new": "if p.role == v.role && p.aliveMs > 0 && p.observed {",
+    "killed_by": "TestOffTank_LeavesDpsPeerMedian",
+    "rule": "1.9.11 R2: an off-tank is not in the dps peer median"
+  },
+  {
+    "file": "desktop/internal/raid/score/no_peer.go",
+    "old": "if p != v && p.role == v.role && p.aliveMs > 0 && p.observed && !p.offTank {",
+    "new": "if p != v && p.role == v.role && p.aliveMs > 0 && p.observed {",
+    "killed_by": "TestOffTank_OnlyDpsPeerOffTankIsNoRolePeer",
+    "rule": "1.9.11 R2: an off-tank is not a dps peer for the no-peer rule"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "!slices.Contains(f.BossUnits, e.Src.ID) || corpse[i] {",
+    "new": "!slices.Contains(f.BossUnits, e.Src.ID) || (false && corpse[i]) {",
+    "killed_by": "TestCorpseStateAggroEpisodeIgnoresCorpseSwing",
+    "rule": "AGGRO a boss swing on the corpse (cfg.CorpseHits) is no aggro episode, corpse audit"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": "if !live && slices.Contains(revive[i], id) {",
+    "new": "if !live && e.Dst.ID == id && e.Kind == model.Resurrect && len(slices.Clip(revive[i])) >= 0 {",
+    "killed_by": "TestCorpseStateTimeAliveEndsAtTheEffectiveRevival",
+    "rule": "ALIVE time alive restarts at the effective revival (cfg.Revivals), corpse audit"
   }
 ]

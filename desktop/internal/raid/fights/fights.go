@@ -40,7 +40,13 @@ type Params struct {
 	// TankCapableClasses (classes with a tank_capable spec): on raid runs an
 	// unknown spec lets the melee share make a tank only for these classes; an
 	// unknown class never.
-	TankCapableClasses          []string
+	TankCapableClasses []string
+	// TankStanceMarkers and BearSpans (1.9.11 R2) mark the add melee a player
+	// takes as tank work: a stance aura seeded from COMBATANT_INFO and moved by
+	// aura applied/removed, or his bear time from the druid form timeline
+	// ([from, to) ms). Both empty: no player is ever an off-tank.
+	TankStanceMarkers           []int64
+	BearSpans                   func(f model.Fight, playerID string) [][2]int64
 	HealerRequiresNotTank       bool
 	HealerMinHealingDamageRatio float64
 	HealerStrictlyGreater       bool

@@ -36,7 +36,7 @@ func lowHealthHealing(f model.Fight, all map[string]*playerView, c cfg.Config) {
 		}
 	}
 }
-func healerOutput(f model.Fight, v *playerView, all map[string]*playerView, deaths []model.Death, c cfg.Config) partResult {
+func healerOutput(f model.Fight, v *playerView, all map[string]*playerView, deaths []model.Death, c cfg.Config, raid bool) partResult {
 	n, total := 0, int64(0)
 	for _, p := range all {
 		if p.role == "healer" && p.aliveMs > 0 && p.observed && !p.uncalibrated {
@@ -74,6 +74,20 @@ func healerOutput(f model.Fight, v *playerView, all map[string]*playerView, deat
 	counts := map[string]int64{"alive_ms": v.aliveMs, "low_health_effective": v.lowHealing, "team_low_health_effective": total, "baseline_players": int64(n), "unhealed_deaths": unhealed}
 	weights := map[string]*big.Rat{"healer_team": mul(decimal(c.Scoring.Healer.TeamShare), integer(100)), "healer_individual": mul(decimal(c.Scoring.Healer.IndividualShare), integer(100))}
 	p := makePartExact("output", []measure{{"healer_team", team}, {"healer_individual", individual}}, weights, counts, c)
+	// 1.9.11 C2: with no other healer on a raid pull the individual measure
+	// (low-health healing against the other healers) has no one to compare
+	// with and leaves the part (the share of an absent preparation measure);
+	// the team measure is not peer-relative and keeps its weight.
+	if raid && !hasRolePeer(v, all) && team != nil && individual == nil {
+		left := weights["healer_team"]
+		p.share = div(left, add(left, weights["healer_individual"]))
+		p.coverage, p.Coverage, p.Tenths = integer(0), 0, model.Opt{}
+		if exact := clamp(mul(div(p.measured, left), integer(100))); exact.Cmp(integer(1)) >= 0 {
+			p.coverage = exact
+			p.Coverage = floor(exact)
+			p.Tenths = points(div(p.weighted, p.measured), c)
+		}
+	}
 	if p.Tenths.Present {
 		p.Baseline = "role"
 		p.Provisional = n < c.Scoring.Confidence.MinBaselinePlayers

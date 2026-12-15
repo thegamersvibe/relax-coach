@@ -51,6 +51,7 @@ func explainVariants(t *testing.T) map[string]ExplainInput {
 	in.Avoidable = map[string]AvoidHits{"Boiling Water": {Hits: 3, Damage: 9000}}
 	in.DamageTaken = 50000
 	v["avoidable"] = in
+	v["lone tank (1.9.11 C2)"] = noPeerInput(t, "tank", "output", "activity")
 	return v
 }
 
@@ -85,7 +86,7 @@ func TestExplainEveryLineHasAFactAndAConsequence(t *testing.T) {
 	for name, in := range explainVariants(t) {
 		why, next := explainShown(in)
 		for _, l := range why {
-			if !partLine.MatchString(l) && !wipesFact.MatchString(l) {
+			if !partLine.MatchString(l) && !wipesFact.MatchString(l) && !noPeerLine.MatchString(l) {
 				t.Errorf("%s: why line without a fact and its points: %q", name, l)
 			}
 		}

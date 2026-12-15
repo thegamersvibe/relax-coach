@@ -100,13 +100,20 @@ The full exported shapes and JSON tags are in
 
 All file structs embed `Metadata { Schema int; Version, Source string }`.
 
+### Merge of 1.8.3 and 1.10.0 (scoring 1.10.1)
+
+- The corpse state rules (1.8.3, below) and the bear lookup and tank roles
+  (1.10.0 and 1.9.0) apply together; no scoring value changed. The version
+  moves past both so a night's `configVersion` tells these nights from
+  1.8.3 and 1.10.0 nights.
+
 ### Bear lookup (scoring 1.10.0, 1.9.12)
 
 - The feral talent tree has one spec id, so a bear tank and a cat are both
   `DRUID.feral`. On a boss kill such a player's outside cell follows his form
   time on the pull: `DRUID.bear` on a bear pull, `DRUID.feral` on a cat pull,
   and no outside cell when the form is unclear (never the cat cell). On an
-  unclear pull his output part is not applicable (hermes ruling N3): no
+  unclear pull his output part is not applicable (owner ruling N3): no
   points, no peer fallback, no cat or bear cell; it leaves the weight like a
   not-built part, and the card says "Output not scored: form changed during
   this pull". Activity, mechanics, utility and preparation score as usual and
@@ -127,8 +134,33 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
 - The output part of such a pull carries `druid_form_bear_ms`,
   `druid_form_cat_ms` and `druid_form_unknown_ms` (and `druid_form_unclear`)
   only when a snapshot is loaded, so nights without one keep their bytes.
-- The version moves from 1.8.2 to 1.10.0 (the spec's target, on top of
-  1.9.11) so a night's `configVersion` tells these nights apart.
+- The version moves from 1.9.0 (tank roles, below) to 1.10.0 so a night's
+  `configVersion` tells these nights apart.
+
+### Tank roles (scoring 1.9.0)
+
+- On a raid run, a boss pull a player tanked counts in his night score
+  whatever his night role, at that pull's own role score, weights and core
+  part. The night-role election still counts fight rows by their role, and a
+  role-varies night still uses every fight.
+- On a raid run, the lone-tank check counts every player who held a boss
+  (tank role on a boss pull, observed and alive), whatever his night role.
+  The ranking group stays the night role.
+- Dungeons and other non-raid runs are unchanged.
+- The version moves from 1.8.2 to 1.9.0 so a night's `configVersion` tells
+
+### Corpse state in every rule (scoring 1.8.3)
+
+- The wipe call, the pulled-aggro rule and the carrier read the same corpse
+  state as the avoidable rule: a dead player is alive again where
+  `cfg.Revivals` revives him (not at the raw RESURRECT line), and a hit, a
+  boss swing or a carrier aura on his corpse (`cfg.Corpses` /
+  `cfg.CorpseHits`) counts for nothing (#202, #203, #204).
+- The other readers follow: aggro episodes, the raid-wide check (who is
+  alive, who was hit), the one-shot window, the unhealed rule's owners and
+  the score's time alive.
+- The version moves from 1.8.2 to 1.8.3 so a night's `configVersion` tells
+  nights scored under these rules from 1.8.2 nights.
 
 ### Avoidable damage follow-ups (scoring 1.8.2)
 

@@ -89,11 +89,15 @@ type measure struct {
 }
 
 func makePart(name string, measures []measure, weights map[string]float64, counts map[string]int64, c cfg.Config) partResult {
+	return makePartExact(name, measures, exactWeights(weights), counts, c)
+}
+
+func exactWeights(weights map[string]float64) map[string]*big.Rat {
 	exact := make(map[string]*big.Rat, len(weights))
 	for key, value := range weights {
 		exact[key] = decimal(value)
 	}
-	return makePartExact(name, measures, exact, counts, c)
+	return exact
 }
 
 // Decimal shares must cross into integer rationals before scaling by 100.

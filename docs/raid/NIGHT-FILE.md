@@ -180,20 +180,22 @@ Scoring and local cards are not gated; old readers receive only accepted keys.
   Partial/unscored fights (nothing measured) keep their weight at zero
   coverage in both.
 - **Lone tank (night level, raids only).** A player whose night role is tank
-  is a lone tank when no OTHER player whose night role is also tank tanked one
-  of the night's boss fights, that is, held the tank role in that boss fight,
-  acted in it and was alive in it. Trash pulls never count. A lone tank is
-  unranked with `no second tank to compare with`, even above the coverage
-  threshold. On a two-tank night that guard never unranks a tank, whether he
-  solo-tanked a trash pull or a boss. **The 0.60 coverage floor still
-  applies:** in a single-tanked boss his peer-relative parts (output,
-  activity) have no peer and are unmeasured, so that boss lowers his night
-  coverage, and below 0.60 he is unranked with `coverage below ranking
-  minimum`. Stock rules, two tanks and three DPS, no prep reports, the second
-  tank absent from the last boss: 5 bosses give 0.55 (unranked), 8 give 0.58
-  (unranked), 12 give 0.60 (ranked); with prep reports 5 bosses give 0.63
-  (ranked). Dungeons, trash-only and unknown runs never get the lone-tank
-  reason (one tank per dungeon by design); the run kind is the one
+  is a lone tank when no OTHER player held a boss on the night, that is, held
+  the tank role in one of the night's boss fights, acted in it and was alive
+  in it, whatever that other player's night role (scoring 1.9.0). Trash pulls
+  never count. A lone tank is unranked with `no second tank to compare with`,
+  even above the coverage threshold. On a two-tank night that guard never
+  unranks a tank, whether he solo-tanked a trash pull or a boss. A boss pull a
+  player tanked counts in his night score and parts whatever his night role
+  (raids only; the night-role election is unchanged). **The 0.60 coverage
+  floor still applies:** in a single-tanked boss his peer-relative parts
+  (output, activity) have no peer; they are not applicable there and leave
+  that pull's denominator (below), so that boss still lowers his night
+  coverage, by less than a missing part would. Stock rules, two tanks and
+  three DPS, no prep reports, the second tank absent from the last boss: 3
+  bosses give 0.64, 5 give 0.67, 12 give 0.69 (all ranked); with prep reports
+  5 bosses give 0.75. Dungeons, trash-only and unknown runs never get the
+  lone-tank reason (one tank per dungeon by design); the run kind is the one
   segmentation assigned, not a fight's own admission.
 - Reason order: `role varies`; then `not enough measured data` (no night
   score); then a core part missing all night; then the lone-tank reason; then
@@ -546,6 +548,16 @@ to binary-float subtraction for compatibility.
 Only same-role-in-this-fight baselines are available, never spec or history.
 Output and activity need at least two eligible role peers and a positive
 baseline. Two peers give a provisional part; one gives no relative measure.
+On a raid pull where the player is alive and no other player of his role is
+alive and observed (scoring 1.9.0), an unmeasured output or activity part is
+not applicable: it carries the evidence count `no_role_peer` = 1 and leaves
+the fight's coverage denominator, like a part with no configured measure; it
+is not a zero and not missing. A lone healer's output keeps its team half
+(not peer-relative) and only the individual half leaves. An outside baseline
+cell that scores the output (a kill) makes it applicable again. The card
+shows one line per such pull, naming only those parts, for example `Output
+and activity not scored: no other tank on this pull to compare with`.
+Dungeons keep the earlier rule.
 REQ-SCO-13 excludes profiles explicitly flagged `uncalibrated` from all Output
 measures and output-peer baselines (including healer halves), not merely their
 label. Other parts remain measurable. An unknown spec retains the phase-one
@@ -589,7 +601,10 @@ mechanics (30) remain unavailable. Only `OwnerKind=player` with the full logged
 name in `Owners` permits a death charge. Unresolved, unhealed and after-wipe
 causes are not charged here. The configured death penalty scales linearly from
 full at the pull to half at the end. Non-tanks lose the configured penalty per
-landed boss swing; scores floor at zero. Utility counts interrupts and dispels
+landed boss swing; scores floor at zero. Boss swings never apply to a tank: on
+a raid run a tank's mechanics coverage counts deaths and avoidable only, their
+weights scaled back to the full mechanics weight (scoring 1.9.0), so the score
+does not move and only the coverage weight does. Utility counts interrupts and dispels
 but has no measured score. Idle trash is visible through active/alive evidence;
 no new flag is added to the closed format-version-1 flag list.
 
@@ -642,7 +657,7 @@ snapshot is excluded. The part's coverage is the measured weight over the
 weight left of the part's actual total, at most 100. No eligible report lowers coverage
 in the same way as no report; it does not invent a zero preparation score.
 
-The fixture-night coverage table under the 1.7.0 rules (one boss fight; with /
+The fixture-night coverage table under the 1.9.0 rules (one boss fight; with /
 without readable stock and checked gear; no gear snapshot in the log, so the
 enchants measure is unmeasured in both columns and out of the denominator).
 `TestCorrectedCoverageTable` computes
@@ -653,9 +668,9 @@ every value and fails if this table differs:
 |---|---|---|
 | Two or more DPS | 0.90 | 0.84 |
 | Two or more healers | 0.89 | 0.82 |
-| Lone healer | 0.40 | 0.34 |
-| Two or more tanks | 0.72 | 0.65 |
-| Lone tank | 0.31 | 0.24 |
+| Lone healer | 0.78 | 0.66 |
+| Two or more tanks | 0.78 | 0.71 |
+| Lone tank | 0.63 | 0.51 |
 <!-- coverage-table:end -->
 
 Measurable peer output and activity are prerequisites for the non-lone rows.

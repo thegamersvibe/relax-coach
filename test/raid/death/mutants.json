@@ -55,10 +55,11 @@
     "reanchored": "round-2 original-order lower bound"
   },
   {
-    "file": "desktop/internal/raid/death/view.go",
-    "old": "for _, e := range v.events[start : end+1] {",
-    "new": "for _, e := range v.events[start : end+1] { if e.TimeMs >= v.events[end].TimeMs { continue }",
-    "killed_by": "TestEffectiveHealingAndAbsorbs"
+    "file": "desktop/internal/raid/death/rule_unhealed.go",
+    "old": "\t\te := c.view.events[i]\n\t\tif e.TimeMs < from || e.Dst.ID != c.victim.ID || c.view.corpse[i] {",
+    "new": "\t\te := c.view.events[i]\n\t\tif e.TimeMs >= c.view.events[c.end].TimeMs {\n\t\t\tcontinue\n\t\t}\n\t\tif e.TimeMs < from || e.Dst.ID != c.victim.ID || c.view.corpse[i] {",
+    "killed_by": "TestEffectiveHealingAndAbsorbs",
+    "reanchored": "r2 N1: the unhealed heal/absorb check reads the log lines (corpse-masked), not c.window; same mutation (lines at the death millisecond dropped)"
   },
   {
     "file": "desktop/internal/raid/death/view.go",
@@ -368,10 +369,10 @@
   },
   {
     "file": "desktop/internal/raid/death/view.go",
-    "old": "alive := true\n\tfor _, e := range c.view.events[:c.end+1] {",
-    "new": "alive := true\n\tfor _, e := range c.view.events {",
+    "old": "alive := true\n\tfor i, e := range c.view.events[:c.end+1] {",
+    "new": "alive := true\n\tfor i, e := range c.view.events {",
     "killed_by": "TestDeathLineCutsHealthAndHealerState",
-    "reanchored": "round-2 original-order survival"
+    "reanchored": "corpse-state rules (#202-#204): same mutation on the cfg.Revivals reader"
   },
   {
     "file": "desktop/internal/raid/death/view.go",
@@ -837,10 +838,11 @@
   },
   {
     "file": "desktop/internal/raid/death/view.go",
-    "old": "\t\tif slices.Contains(v.revive[i], id) {",
-    "new": "\t\tif slices.Contains([]string{v.events[i].Dst.ID}, id) && v.events[i].Kind == model.Resurrect {",
+    "old": "range v.events[:before] {\n\t\tif e.Dst.ID == id && e.IsDeath() {\n\t\t\talive = false\n\t\t}\n\t\tif slices.Contains(v.revive[i], id) {",
+    "new": "range v.events[:before] {\n\t\tif e.Dst.ID == id && e.IsDeath() {\n\t\t\talive = false\n\t\t}\n\t\tif slices.Contains([]string{v.events[i].Dst.ID}, id) && v.events[i].Kind == model.Resurrect {",
     "killed_by": "TestLostBossContradictedResurrection",
-    "rule": "AVOID-d a contradicted resurrection is no lost-boss tank"
+    "rule": "AVOID-d a contradicted resurrection is no lost-boss tank",
+    "reanchored": "corpse-state rules (#202-#204): same mutation on the cfg.Revivals reader"
   },
   {
     "file": "desktop/internal/raid/death/rule_avoidable.go",
@@ -883,5 +885,90 @@
     "new": "if !healthSample(e, c.victim.ID) || alive < 0 {",
     "killed_by": "TestUnhealedCorpseSampleIsNoEvidence",
     "rule": "UNHEALED a corpse-time health sample is no full-health reading nor a sample (cfg.Revivals), buiden r2"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_pulled_aggro.go",
+    "old": "e.Dst.ID == c.victim.ID && !c.view.corpse[i] {",
+    "new": "e.Dst.ID == c.victim.ID {",
+    "killed_by": "TestPulledAggroCorpseSwingStartsNoRun",
+    "rule": "PULLED a boss swing on the corpse (cfg.CorpseHits) starts no killing run, #203"
+  },
+  {
+    "file": "desktop/internal/raid/death/view.go",
+    "old": "\t\tfor _, id := range v.revive[i] {\n\t\t\tv.life[id] = append(v.life[id], lifeTurn{at: e.TimeMs, alive: true})\n\t\t}",
+    "new": "\t\tif id := e.Dst.ID; id != \"\" && e.Kind == model.Resurrect && len(v.revive[i]) >= 0 {\n\t\t\tv.life[id] = append(v.life[id], lifeTurn{at: e.TimeMs, alive: true})\n\t\t}",
+    "killed_by": "TestRaidwideAliveReadsTheEffectiveRevival",
+    "rule": "RAIDWIDE the living are counted at the effective revival (cfg.Revivals), corpse audit",
+    "reanchored": "r2 N3: fightView.alive reads a per-player index built from cfg.Revivals; same mutation (raw RESURRECT revives)"
+  },
+  {
+    "file": "desktop/internal/raid/death/view.go",
+    "old": "\t\tif slices.Contains(c.view.revive[i], id) {",
+    "new": "\t\tif e.Dst.ID == id && e.Kind == model.Resurrect && i >= 0 {",
+    "killed_by": "TestUnhealedOwnersReadTheEffectiveRevival",
+    "rule": "UNHEALED owners are the healers alive at the effective revival (cfg.Revivals), corpse audit"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_unavoidable.go",
+    "old": "\t\tif c.view.corpse[i] {\n\t\t\tcontinue // a hit on a corpse",
+    "new": "\t\tif false && i < 0 {\n\t\t\tcontinue // a hit on a corpse",
+    "killed_by": "TestRaidwideIgnoresCorpseHits",
+    "rule": "RAIDWIDE a hit on a corpse (cfg.CorpseHits) is no raid-wide evidence, corpse audit"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_unavoidable.go",
+    "old": "e.Dst.ID == c.victim.ID && !c.view.corpse[i] && e.TimeMs >= c.at-c.params.OneShotWindowMs",
+    "new": "e.Dst.ID == c.victim.ID && e.TimeMs >= c.at-c.params.OneShotWindowMs",
+    "killed_by": "TestOneShotIgnoresCorpseDamage",
+    "rule": "ONESHOT damage on the corpse (cfg.CorpseHits) is left out of the window, corpse audit"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_lost_boss.go",
+    "old": "e.Dst.ID == c.victim.ID && !c.view.corpse[i] {\n\t\t\tevidence = append",
+    "new": "e.Dst.ID == c.victim.ID {\n\t\t\tevidence = append",
+    "killed_by": "TestLostBossEvidenceIgnoresCorpseSwings",
+    "rule": "LOSTBOSS a boss swing on the corpse (cfg.CorpseHits) is no aggro evidence, corpse audit"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_unhealed.go",
+    "old": "\tif rez {\n\t\treturn c.end + 1\n\t}",
+    "new": "\tif rez {\n\t\treturn c.end\n\t}",
+    "killed_by": "TestCorpseUntilMatchesCfgCorpseHits",
+    "rule": "UNHEALED a never-accepted rez leaves him a corpse through his death line (cfg.Corpses), #197 r4 follow-up"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_lost_boss.go",
+    "old": "e.Src.ID == killing.Src.ID && !c.view.corpse[i] { // a swing on a corpse holds no boss",
+    "new": "e.Src.ID == killing.Src.ID { // a swing on a corpse holds no boss",
+    "killed_by": "TestLostBossHolderIgnoresCorpseSwing",
+    "rule": "LOSTBOSS the holder scan skips a swing on a corpse (cfg.CorpseHits), r2 F1"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_lost_boss.go",
+    "old": "e.Src.ID != bossID || c.view.corpse[i] { // a corpse is no target",
+    "new": "e.Src.ID != bossID { // a corpse is no target",
+    "killed_by": "TestLethalTurnIgnoresCorpseSwing",
+    "rule": "LOSTBOSS the lethal turn skips a swing on a corpse (cfg.CorpseHits), r2 F1"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_carrier.go",
+    "old": "hits := cfg.CarrierHits(c.view.events, m,",
+    "new": "hits := cfg.CarrierHits(c.view.events[:c.end+1], m,",
+    "killed_by": "TestCarrierDeathReadsTheWholeFight",
+    "rule": "CARRIER the death reads the whole fight's corpse state, as the score, r2 F2"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_unhealed.go",
+    "old": "e.Dst.ID != c.victim.ID || c.view.corpse[i] { // no protection of a corpse",
+    "new": "e.Dst.ID != c.victim.ID { // no protection of a corpse",
+    "killed_by": "TestUnhealedCorpseAbsorbDoesNotClearTheLiveRun",
+    "rule": "UNHEALED a heal/absorb on the corpse clears no live run (cfg.CorpseHits), r2 N1"
+  },
+  {
+    "file": "desktop/internal/raid/death/view.go",
+    "old": "for _, e := range v.events[start : end+1] {",
+    "new": "for _, e := range v.events[start : end+1] { if e.TimeMs >= v.events[end].TimeMs { continue }",
+    "killed_by": "TestDeathWindowKeepsTheDeathMillisecond",
+    "rule": "WINDOW deathWindow keeps the victim lines at the death millisecond (recap evidence); was row #10 before r2"
   }
 ]

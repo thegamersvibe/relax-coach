@@ -76,6 +76,7 @@ func (c *Config) clone() Config {
 	}
 	s.DruidForm = copyPointer(s.DruidForm)
 	out.Specs.DruidForms = out.Specs.DruidForms.clone()
+	out.Specs.TankMarkers = slices.Clone(out.Specs.TankMarkers)
 	s.RatioPoints = slices.Clone(s.RatioPoints)
 	s.Assignments = slices.Clone(s.Assignments)
 	s.NewAt60Seconds = copyPointer(s.NewAt60Seconds)

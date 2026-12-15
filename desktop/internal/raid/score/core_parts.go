@@ -1,6 +1,8 @@
 package score
 
 import (
+	"slices"
+
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 )
@@ -11,7 +13,11 @@ import (
 // not applicable on the pull (N3: unclear druid form) does not drop it; the
 // night still needs the part measured on some pull to rank (rankReason).
 func coreReason(fs model.FightScore, c cfg.Config) string {
-	for _, required := range c.Scoring.CoreParts[fs.Role] {
+	list := c.Scoring.CoreParts[fs.Role]
+	if slices.Contains(fs.Flags, model.FlagOffTank) {
+		list = []string{"mechanics"} // R2: an off-tank pull has no output
+	}
+	for _, required := range list {
 		measured := false
 		for _, p := range fs.Parts {
 			if p.Name == required && (p.Tenths.Present || p.OutputNotApplicable()) {

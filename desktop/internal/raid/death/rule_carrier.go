@@ -30,8 +30,13 @@ func carrier(c *context) verdict {
 			continue
 		}
 		var last *cfg.CarrierHit
-		hits := cfg.CarrierHits(c.view.events[:c.end+1], m, players, c.view.f.Owners, c.view.f.Combatants)
+		// The whole fight, as the score reads it: a resurrection contradicted
+		// only after this death still leaves the carrier a corpse (cfg.Corpses).
+		hits := cfg.CarrierHits(c.view.events, m, players, c.view.f.Owners, c.view.f.Combatants)
 		for i := range hits {
+			if hits[i].Index > c.end {
+				break
+			}
 			e := c.view.events[hits[i].Index]
 			if hits[i].Victim == c.victim.ID && e.SpellID == killing.SpellID && e.TimeMs == killing.TimeMs && e.Src.ID == killing.Src.ID {
 				last = &hits[i]

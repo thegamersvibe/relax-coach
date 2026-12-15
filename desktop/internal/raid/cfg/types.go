@@ -180,6 +180,11 @@ type Specs struct {
 	// DruidForms picks a DRUID.feral player's outside cell by form (1.9.12).
 	// Absent: no form is ever known, so such a player gets no outside cell.
 	DruidForms *DruidForms `json:"druid_forms,omitempty"`
+	// TankMarkers (1.9.11 R2) are the auras that make add melee taken tank
+	// work: Defensive Stance, Bear Form, Dire Bear Form, Righteous Fury. Bear
+	// form ids (druid_forms.bear.auras) are read from the druid form timeline;
+	// the rest from COMBATANT_INFO and aura applied/removed. Absent: none.
+	TankMarkers []int64 `json:"tank_markers,omitempty"`
 }
 type SpecIDs struct {
 	Metadata

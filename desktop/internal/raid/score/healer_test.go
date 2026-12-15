@@ -53,7 +53,9 @@ func TestHealerUnmeasuredAndCap(t *testing.T) {
 	f := fixture("healer")
 	c := config(t)
 	p := part(t, score.Score([]model.Fight{f}, nil, nil, c)[0], "output")
-	if p.Coverage != 50 || p.Tenths != model.Some(1000) || p.Evidence.Counts["measured.healer_individual"] != 0 {
+	// 1.9.11 C2: with no other healer the individual measure leaves the
+	// part; the team half is the whole of what is left.
+	if p.Coverage != 100 || p.Tenths != model.Some(1000) || p.Evidence.Counts["measured.healer_individual"] != 0 {
 		t.Fatalf("lone healer %+v", p)
 	}
 	f = healingFixture()

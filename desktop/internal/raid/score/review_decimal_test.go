@@ -64,7 +64,9 @@ func TestSecondHealerDecimalCoverage(t *testing.T) {
 		want             int
 	}{{.29, .71, 29}, {.57, .43, 57}, {.58, .42, 58}} {
 		c := decimalHealerConfig(t, x.team, x.individual, 100)
-		n := score.Score([]model.Fight{fixture("healer")}, nil, nil, c)[0]
+		// Two healers and no low-health healing: the individual half is
+		// unmeasured, not without a peer (a lone healer drops it, 1.9.11 C2).
+		n := score.Score([]model.Fight{fixture("healer", "healer")}, nil, nil, c)[0]
 		p := part(t, n, "output")
 		if p.Coverage != x.want || n.Fights[0].Coverage != x.want || n.Coverage != x.want {
 			t.Errorf("share=%g coverage part/fight/night=%d/%d/%d want=%d", x.team, p.Coverage, n.Fights[0].Coverage, n.Coverage, x.want)

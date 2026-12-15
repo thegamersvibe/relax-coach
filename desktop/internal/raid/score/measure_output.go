@@ -39,7 +39,7 @@ func ratioPoints(r *big.Rat, c cfg.Config) *big.Rat {
 func roleRatio(v *playerView, all map[string]*playerView, value func(*playerView) *big.Rat, c cfg.Config) (*big.Rat, int, *big.Rat) {
 	var peers []*big.Rat
 	for _, p := range all {
-		if p.role == v.role && p.aliveMs > 0 && p.observed {
+		if p.role == v.role && p.aliveMs > 0 && p.observed && !p.offTank {
 			if x := value(p); x != nil {
 				peers = append(peers, x)
 			}
@@ -62,14 +62,14 @@ func roleRatio(v *playerView, all map[string]*playerView, value func(*playerView
 // form time as evidence. On a pull where his form is unclear his output is
 // not applicable (N3): no points, no peer fallback, no cell, and it leaves the
 // weight like a not-built part (combine); only the form time is evidence.
-func output(f model.Fight, v *playerView, all map[string]*playerView, deaths []model.Death, c cfg.Config, absorbEvidence, warcraftLogs bool) partResult {
+func output(f model.Fight, v *playerView, all map[string]*playerView, deaths []model.Death, c cfg.Config, absorbEvidence, warcraftLogs, raid bool) partResult {
 	form, isDruid := druidForm(f, v.actor.ID, c)
 	if isDruid && form.profile == "" {
 		counts := map[string]int64{}
 		form.counts(counts)
 		return partResult{Part: model.Part{Name: "output", Evidence: model.Evidence{Text: model.OutputFormUnclear, Counts: counts}}, coverage: integer(0), notApplicable: true}
 	}
-	p := outputFor(f, v, all, deaths, c, absorbEvidence, warcraftLogs, lookupProfile(f, v.actor.ID, form, isDruid))
+	p := outputFor(f, v, all, deaths, c, absorbEvidence, warcraftLogs, raid, lookupProfile(f, v.actor.ID, form, isDruid))
 	if isDruid {
 		if p.Evidence.Counts == nil {
 			p.Evidence.Counts = map[string]int64{}
@@ -79,12 +79,12 @@ func output(f model.Fight, v *playerView, all map[string]*playerView, deaths []m
 	return p
 }
 
-func outputFor(f model.Fight, v *playerView, all map[string]*playerView, deaths []model.Death, c cfg.Config, absorbEvidence, warcraftLogs bool, profile string) partResult {
+func outputFor(f model.Fight, v *playerView, all map[string]*playerView, deaths []model.Death, c cfg.Config, absorbEvidence, warcraftLogs, raid bool, profile string) partResult {
 	if p, ok := foreverOutput(f, v, c, absorbEvidence, warcraftLogs, profile); ok {
 		return p
 	}
 	if v.role == "healer" {
-		return healerOutput(f, v, all, deaths, c)
+		return healerOutput(f, v, all, deaths, c, raid)
 	}
 	counts := map[string]int64{"boss_damage": v.damage, "alive_ms": v.aliveMs, "fight_ms": v.fightMs}
 	value, n, base := roleRatio(v, all, func(p *playerView) *big.Rat {
@@ -107,5 +107,5 @@ func outputFor(f model.Fight, v *playerView, all map[string]*playerView, deaths 
 		p.Baseline = "role"
 		p.Provisional = n < c.Scoring.Confidence.MinBaselinePlayers
 	}
-	return p
+	return withoutPeer(p, v, all, raid)
 }
