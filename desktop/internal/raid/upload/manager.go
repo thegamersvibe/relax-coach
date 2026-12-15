@@ -117,6 +117,7 @@ type Manager struct {
 	meErr           error         // the newest applied /me's failure, if it failed
 	meAt            time.Time     // when the newest applied /me answered (SiteOfficerNow's age)
 	meGen           uint64        // the device link the applied answer belongs to (linkLocked)
+	officerStops    map[uint64]context.CancelFunc // Officer /me requests out now: Off cancels them
 }
 
 func NewManager(dir string, t Transport) (*Manager, error) {
@@ -399,6 +400,10 @@ func (m *Manager) setEnabledLocked(enabled bool) error {
 	if !enabled {
 		if m.active != nil {
 			m.active()
+		}
+		for seq, stop := range m.officerStops {
+			stop()
+			delete(m.officerStops, seq)
 		}
 		m.wakeLocked() // only pending abandon controls may run while off
 	} else {
