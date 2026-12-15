@@ -29,10 +29,13 @@ func melee(e model.Event) bool {
 	return damage(e) && e.Stream == model.SwingLanded || e.Kind == model.Missed && e.SpellID == 0 && e.SpellName == ""
 }
 
+// killingRun is the first boss melee on the victim in his window that is not
+// on his corpse (c.view.corpse, cfg.CorpseHits, as the avoidable rule): a
+// swing taken while dead starts no run.
 func killingRun(c *context, bossID string) int {
 	for i := c.start; i <= c.end; i++ {
 		e := c.view.events[i]
-		if melee(e) && e.Src.ID == bossID && e.Dst.ID == c.victim.ID {
+		if melee(e) && e.Src.ID == bossID && e.Dst.ID == c.victim.ID && !c.view.corpse[i] {
 			return i
 		}
 	}

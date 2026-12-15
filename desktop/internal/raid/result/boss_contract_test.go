@@ -72,7 +72,7 @@ func TestCompleteBossFieldsPresentInGoldenAndWipeOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := fmt.Sprintf("%x", sha256.Sum256(golden)); got != "12786eda72bb5ce6a5a81954d61f41069fc847e04ec8e53ea27487f477fc1aa4" {
+	if got := fmt.Sprintf("%x", sha256.Sum256(golden)); got != "79a75e4a23b38b085976b61a57f465f9a08bb71ea69021d0d88415190c4abc09" {
 		t.Fatalf("reviewed golden bytes changed: %s", got)
 	}
 	wipe, err := result.Encode(result.Input{Kind: model.RunRaid, ConfigVersion: "1.5.0", Fights: []model.Fight{{ID: strings.Repeat("c", 64), Boss: true, EncounterID: 42, StartMs: 1000, EndMs: 61000, DurationMs: model.Some(60000), Success: model.Some(0), Players: []model.Actor{mt.Player("InventedMember-Example")}}}})

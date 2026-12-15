@@ -100,6 +100,19 @@ The full exported shapes and JSON tags are in
 
 All file structs embed `Metadata { Schema int; Version, Source string }`.
 
+### Corpse state in every rule (scoring 1.8.3)
+
+- The wipe call, the pulled-aggro rule and the carrier read the same corpse
+  state as the avoidable rule: a dead player is alive again where
+  `cfg.Revivals` revives him (not at the raw RESURRECT line), and a hit, a
+  boss swing or a carrier aura on his corpse (`cfg.Corpses` /
+  `cfg.CorpseHits`) counts for nothing (#202, #203, #204).
+- The other readers follow: aggro episodes, the raid-wide check (who is
+  alive, who was hit), the one-shot window, the unhealed rule's owners and
+  the score's time alive.
+- The version moves from 1.8.2 to 1.8.3 so a night's `configVersion` tells
+  nights scored under these rules from 1.8.2 nights.
+
 ### Avoidable damage follow-ups (scoring 1.8.2)
 
 - A hit on a corpse is not avoidable damage and no warning. The corpse runs

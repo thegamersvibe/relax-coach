@@ -1,6 +1,7 @@
 package score
 
 import (
+	"slices"
 	"sort"
 	"strings"
 
@@ -62,6 +63,7 @@ func views(f model.Fight, c cfg.Config) map[string]*playerView {
 		out[p.ID] = &playerView{actor: p, role: f.Roles[p.ID], uncalibrated: known && profile.Uncalibrated, fightMs: max(int64(0), d.V)}
 	}
 	events := ordered(f.Events)
+	revive := cfg.Revivals(events) // alive again at the effective revival, not the raw RESURRECT line
 	for id, v := range out {
 		// Incoming damage/healing and target health alone are not own actions.
 		for _, e := range events {
@@ -74,16 +76,16 @@ func views(f model.Fight, c cfg.Config) map[string]*playerView {
 			}
 		}
 		live, since := true, f.StartMs
-		for _, e := range events {
-			if e.Dst.ID != id || e.TimeMs < f.StartMs {
+		for i, e := range events {
+			if e.TimeMs < f.StartMs {
 				continue
 			}
 			at := min(end, e.TimeMs)
-			if e.IsDeath() && live {
+			if e.Dst.ID == id && e.IsDeath() && live {
 				v.alive = append(v.alive, interval{since, at})
 				live = false
 			}
-			if e.Kind == model.Resurrect && !live {
+			if !live && slices.Contains(revive[i], id) {
 				since = at
 				live = true
 			}
