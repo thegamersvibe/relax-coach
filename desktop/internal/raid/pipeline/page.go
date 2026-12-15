@@ -71,7 +71,7 @@ type PlayerView struct {
 	ExcludedParts, UnrankedReason string
 	// NoRank replaces the Unranked line with a whole no-rank sentence
 	// (RankStatus); empty for every other night.
-	NoRank string
+	NoRank string `json:",omitempty"`
 	Flags  []string
 	// EXPLAIN (raid nights, display only): one line per part and the top
 	// next-raid fixes, from the engine's parts, evidence and death rows.

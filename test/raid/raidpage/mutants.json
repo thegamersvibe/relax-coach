@@ -652,5 +652,12 @@
     "new": "{{if false}}<br>{{.NoRank}}{{else if .UnrankedReason}}",
     "killed_by": "TestRaidPageNoRankFormUnclear",
     "rule": "1.9.12 r3: the player row shows the all-unclear sentence"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/page.go",
+    "old": "\tNoRank string `json:\",omitempty\"`\n",
+    "new": "\tNoRank string\n",
+    "killed_by": "TestRaidPageNonRaidRunsMatchMain",
+    "rule": "1.9.12 r3: an empty NoRank leaves the page bytes as on main"
   }
 ]
