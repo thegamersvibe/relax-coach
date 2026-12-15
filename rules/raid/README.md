@@ -100,6 +100,29 @@ The full exported shapes and JSON tags are in
 
 All file structs embed `Metadata { Schema int; Version, Source string }`.
 
+### Off-tank coverage (scoring 1.10.1, 1.9.12)
+
+- On a raid run, an off-tank pull (a boss pull where a dps-role player is
+  flagged off-tank, 1.9.11 R2) carries no coverage weight in whichever night
+  role it counts. It builds no output or activity, so with the stock weights
+  and no prep report it covers at most half of the pull; counting it pushed a
+  dps who off-tanked several bosses under the 0.60 ranking minimum. It keeps
+  its score weight, the same way a boss pull under `min_coverage_pull_ms`
+  does, so night scores do not move; a night's coverage, and so its rank, can.
+  The rule is neutral both ways: an off-tank pull can neither lower nor raise
+  the coverage.
+- A night role whose boss pulls were all off-tank pulls has no boss coverage
+  to judge. It keeps its score and is unranked as `not enough measured data`,
+  never as `coverage below ranking minimum`. A core part missing all night
+  keeps its precedence (a dps who off-tanked every boss and played no trash
+  never measured output).
+- Tank rows are never off-tank pulls, so a real tank's coverage is unchanged;
+  an off-tank pull merged into a tank or healer night is neutral there too.
+  An unknown-role player is never flagged. Dungeons and other non-raid runs
+  are unchanged.
+- The version moves from 1.10.0 to 1.10.1 so a night's `configVersion` tells
+  these nights apart.
+
 ### Bear lookup (scoring 1.10.0, 1.9.12)
 
 - The feral talent tree has one spec id, so a bear tank and a cat are both
