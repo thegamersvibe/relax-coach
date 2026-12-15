@@ -47,7 +47,7 @@ func TestDruidForm_ExplainAndCounts(t *testing.T) {
 	// the line says no outside comparison was made.
 	role := dpsInput(t).Night.Fights[0].Parts[0]
 	c := maps.Clone(role.Evidence.Counts)
-	c["druid_form_bear_ms"], c["druid_form_cat_ms"], c["druid_form_unknown_ms"] = 31200, 27600, 1200
+	c["druid_form_bear_ms"], c["druid_form_cat_ms"], c["druid_form_unknown_ms"], c["druid_form_unclear"] = 31200, 27600, 1200, 1
 	role.Evidence.Counts = c
 	why, _ = explainShown(druidInput(t, role, 0))
 	unclear := "Old Gloomlurker: Druid form unclear on this pull (bear 52%, cat 46%): no outside comparison"
@@ -58,7 +58,7 @@ func TestDruidForm_ExplainAndCounts(t *testing.T) {
 	// A conflicting pull (a form-only cast against the aura state) is unclear
 	// whatever its form time.
 	c = maps.Clone(c)
-	c["druid_form_bear_ms"], c["druid_form_cat_ms"], c["druid_form_unknown_ms"], c["druid_form_conflict"] = 0, 60000, 0, 1
+	c["druid_form_bear_ms"], c["druid_form_cat_ms"], c["druid_form_unknown_ms"], c["druid_form_unclear"] = 0, 60000, 0, 1
 	role.Evidence.Counts = c
 	why, _ = explainShown(druidInput(t, role, 0))
 	if len(why) == 0 || !strings.Contains(why[0], "Old Gloomlurker: Druid form unclear on this pull (bear 0%, cat 100%): no outside comparison") {

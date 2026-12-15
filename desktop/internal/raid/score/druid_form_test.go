@@ -158,6 +158,9 @@ func wantCell(t *testing.T, p model.Part, median int64, what string) {
 	if p.Baseline != foreverAttribution || p.Evidence.Counts["baseline_median_num"] != median || p.Evidence.Counts["baseline_median_den"] != 1 {
 		t.Fatalf("%s: want the cell with median %d, got baseline %q counts %v", what, median, p.Baseline, p.Evidence.Counts)
 	}
+	if _, unclear := p.Evidence.Counts["druid_form_unclear"]; unclear {
+		t.Fatalf("%s: a decided pull marked unclear: %v", what, p.Evidence.Counts)
+	}
 }
 
 // wantNoCell fails unless p took the no-cell path: the same output as with no
@@ -166,6 +169,9 @@ func wantNoCell(t *testing.T, f model.Fight, c cfg.Config, p model.Part, what st
 	t.Helper()
 	if strings.HasPrefix(p.Baseline, "external:") || p.Evidence.Counts["baseline_median_num"] != 0 {
 		t.Fatalf("%s: unclear form used an outside cell: baseline %q counts %v", what, p.Baseline, p.Evidence.Counts)
+	}
+	if p.Evidence.Counts["druid_form_unclear"] != 1 {
+		t.Fatalf("%s: unclear pull not marked druid_form_unclear: %v", what, p.Evidence.Counts)
 	}
 	none := c
 	none.Forever = nil
@@ -343,7 +349,7 @@ func TestDruidForm_PetSameNameIgnored(t *testing.T) {
 	want, _ := druidOutput(t, plain, c, false)
 	got, _ := druidOutput(t, noisy, c, false)
 	wantCell(t, got, feralMedian, "pet noise")
-	wantFormCounts(t, got, n, 0, 0, "pet noise")
+	wantFormCounts(t, got, 0, n, 0, "pet noise")
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("pet/other casts changed the druid's output:\n got %+v\nwant %+v", got, want)
 	}
