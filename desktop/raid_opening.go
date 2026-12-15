@@ -189,8 +189,14 @@ func (b *nativeBridge) chooseRaidFile(kind string) (any, error) {
 	a := b.app
 	a.mu.Lock()
 	a.rescanAccountsLocked()
-	_, _, err := b.raidAdmitLocked()
-	revision, game, account := a.raidRevision, a.game, a.account
+	// Snapshot before the first admission: it may release App.mu to ask the
+	// site, and a change in that gap makes the picker's start stale.
+	revision, game, account, selection := a.raidRevision, a.game, a.account, a.raidSelection
+	_, relocked, err := b.raidAdmitLocked()
+	if relocked && (revision != a.raidRevision || game != a.game || account != a.account || selection != a.raidSelection) {
+		a.mu.Unlock()
+		return nil, errRaidPickerStale
+	}
 	if err != nil {
 		a.mu.Unlock()
 		return nil, err
