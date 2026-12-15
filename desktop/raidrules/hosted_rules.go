@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log"
 	"os"
@@ -83,12 +84,43 @@ func readCommit(dir string) (m rulesCommit, exists, ok bool) {
 	if !read {
 		return m, true, false
 	}
+	if !singleObject(b) {
+		return rulesCommit{}, true, false
+	}
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.DisallowUnknownFields()
-	if dec.Decode(&m) != nil || dec.More() || m.Schema != 1 || !validHex(m.Document, true) || !validHex(m.Legacy, m.Document == "") || !validHex(m.Next, true) {
+	if dec.Decode(&m) != nil || m.Schema != 1 || !validHex(m.Document, true) || !validHex(m.Legacy, m.Document == "") || !validHex(m.Next, true) {
 		return rulesCommit{}, true, false
 	}
 	return m, true, true
+}
+
+// singleObject reports whether b is one JSON object, each member name once
+// (compared as encoding/json matches them, case-insensitively), and nothing
+// but white space after it.
+func singleObject(b []byte) bool {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+		return false
+	}
+	seen := map[string]bool{}
+	for dec.More() {
+		tok, err := dec.Token()
+		key, isKey := tok.(string)
+		if err != nil || !isKey || seen[strings.ToLower(key)] {
+			return false
+		}
+		seen[strings.ToLower(key)] = true
+		var v json.RawMessage
+		if dec.Decode(&v) != nil {
+			return false
+		}
+	}
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('}') {
+		return false
+	}
+	_, err := dec.Token()
+	return err == io.EOF
 }
 
 // stripAvoidable returns raw without its top-level "avoidable" member, every
