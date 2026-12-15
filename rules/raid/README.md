@@ -100,6 +100,19 @@ The full exported shapes and JSON tags are in
 
 All file structs embed `Metadata { Schema int; Version, Source string }`.
 
+### Tank roles (scoring 1.9.0)
+
+- On a raid run, a boss pull a player tanked counts in his night score
+  whatever his night role, at that pull's own role score, weights and core
+  part. The night-role election still counts fight rows by their role, and a
+  role-varies night still uses every fight.
+- On a raid run, the lone-tank check counts every player who held a boss
+  (tank role on a boss pull, observed and alive), whatever his night role.
+  The ranking group stays the night role.
+- Dungeons and other non-raid runs are unchanged.
+- The version moves from 1.8.2 to 1.9.0 so a night's `configVersion` tells
+  nights scored under these rules from 1.8.2 nights.
+
 ### Avoidable damage follow-ups (scoring 1.8.2)
 
 - A hit on a corpse is not avoidable damage and no warning. The corpse runs
