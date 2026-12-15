@@ -256,9 +256,18 @@ func StoreHostedRules(dir string, raw []byte) (int64, error) {
 			return 0, errors.New("hosted cache " + name + " is not a regular file")
 		}
 	}
-	now, err := currentCommit(dir)
+	now, committedLegacy, err := currentCommit(dir)
 	if err != nil {
 		return 0, err
+	}
+	// A store that failed after replacing the legacy file left it as that
+	// store's Next. Put the committed legacy file back before this store
+	// records its own Next, so the files on disk always match the commit
+	// record and the committed rules keep scoring whatever this store does.
+	if now.Document != "" {
+		if err = restoreLegacy(dir, committedLegacy); err != nil {
+			return 0, err // the last committed rules keep scoring
+		}
 	}
 	if err = keepDocument(dir, raw); err != nil {
 		return 0, err
@@ -288,19 +297,34 @@ func StoreHostedRules(dir string, raw []byte) (int64, error) {
 // currentCommit is the manifest of the copy that scores now (Document ""
 // when none does), its document kept under its sha256 name: the committed
 // document, or (an older cache with no manifest, or a damaged document) the
-// legacy file itself.
-func currentCommit(dir string) (rulesCommit, error) {
+// legacy file itself. It also returns the committed legacy bytes.
+func currentCommit(dir string) (rulesCommit, []byte, error) {
 	doc, legacy, ok, _ := committedRules(filepath.Join(dir, hostedRulesName))
 	if !ok {
-		return rulesCommit{Schema: 1}, nil
+		return rulesCommit{Schema: 1}, nil, nil
 	}
 	if doc == nil {
 		doc = legacy
 	}
 	if err := keepDocument(dir, doc); err != nil {
-		return rulesCommit{}, err
+		return rulesCommit{}, nil, err
 	}
-	return rulesCommit{Schema: 1, Document: sha256Hex(doc), Legacy: sha256Hex(legacy)}, nil
+	return rulesCommit{Schema: 1, Document: sha256Hex(doc), Legacy: sha256Hex(legacy)}, legacy, nil
+}
+
+// restoreLegacy makes the legacy file hold legacy (the committed copy),
+// unless it already does.
+func restoreLegacy(dir string, legacy []byte) error {
+	path := filepath.Join(dir, hostedRulesName)
+	if b, ok := readRegular(path, cfg.HostedRulesMaxBytes()); ok && bytes.Equal(b, legacy) {
+		return nil
+	}
+	restored, err := stageCache(dir, legacy)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(restored)
+	return renameRetried(restored, path)
 }
 
 // keepDocument stores b under its sha256 name, unless that file already holds it.

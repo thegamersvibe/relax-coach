@@ -122,8 +122,8 @@
   },
   {
     "file": "desktop/raidrules/hosted_rules.go",
-    "old": "\tnow, err := currentCommit(dir)\n",
-    "new": "\tif err = clearWithdrawn(dir); err != nil {\n\t\treturn 0, err\n\t}\n\tnow, err := currentCommit(dir)\n",
+    "old": "\tnow, committedLegacy, err := currentCommit(dir)\n",
+    "new": "\tif err = clearWithdrawn(dir); err != nil {\n\t\treturn 0, err\n\t}\n\tnow, committedLegacy, err := currentCommit(dir)\n",
     "killed_by": "TestHostedRulesFailedStoreKeepsTheWithdrawal"
   },
   {
