@@ -14,7 +14,7 @@ MUTANTS = [
     ("page-first-raid", "raid.html", '{{if not .NonRaidLabel}}<p>Scoring', '{{if true}}<p>Scoring', ".", "TestRaidPageUsesRunKind"),
     ("page-screen-kind", "raid.html", '{{if and .Page .Page.NonRaidLabel}}{{.Page.NonRaidLabel}}{{else}}Raids{{end}}', 'Raids', ".", "TestRaidPageUsesRunKind"),
     ("page-run-label", "internal/raid/pipeline/page.go", "byID[s.PlayerID] = s", "if run.Kind != model.RunUnknown { byID[s.PlayerID] = s }", ".", "TestRaidLabelRequiresAdmittedBoss"),
-    ("page-listing-size", "internal/raid/pipeline/page.go", "size = max(size, f.AdmissionGroupSize())", "size = max(size, 0)", ".", "TestRaidPageListedSmallGroupReadsUnlisted"),
+    ("page-listing-size", "internal/raid/pipeline/page.go", "return c.InstanceKind(run.InstanceID, size)", "return c.InstanceKind(run.InstanceID, 0)", ".", "TestRaidPageListedSmallGroupReadsUnlisted"),
     ("page-title-listing", "internal/raid/pipeline/page.go", "if _, listed := runListing(c, run); listed {", "if true {", ".", "TestRaidPageListedSmallGroupReadsUnlisted"),
     ("page-notice-listing", "internal/raid/pipeline/page.go", "} else if kind, listed := runListing(c, run); listed && kind == model.RunRaid {", "} else if kind, listed := c.InstanceKind(run.InstanceID, 0); listed && kind == model.RunRaid {", ".", "TestRaidPageListedSmallGroupReadsUnlisted"),
     ("page-title-log-name", "internal/raid/pipeline/page.go", "if run.InstanceName != \"\" {\n\t\tp.Title = run.InstanceName", "if false {\n\t\tp.Title = run.InstanceName", ".", "TestRaidPageListedSmallGroupReadsUnlisted"),
