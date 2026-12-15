@@ -25,6 +25,9 @@ func savedGame() string {
 	if p == "" {
 		return ""
 	}
+	// Never read while a writer replaces the file (see writeCoachConfig).
+	configMu.Lock()
+	defer configMu.Unlock()
 	b, err := os.ReadFile(p)
 	if err != nil {
 		return ""

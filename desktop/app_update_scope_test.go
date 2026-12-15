@@ -45,7 +45,7 @@ func TestAppTransactionNeverWritesOversizeRecord(t *testing.T) {
 	old := appTestPE()
 	os.WriteFile(target, old, 0700)
 	candidate := appTestPE()
-	candidate[513] = 2
+	candidate[appTestPEMark] = 2
 	_, err := prepareAppTransaction(target, "1.4.1", "1.5.0", candidate, []string{"-game", strings.Repeat("\x01", 4096)}, os.Getpid(), "p")
 	if err == nil {
 		t.Fatal("oversize record accepted")

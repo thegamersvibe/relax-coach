@@ -17,9 +17,9 @@ func TestAppApplyReadinessAndOriginalBinding(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			target := filepath.Join(t.TempDir(), "RelaxCoach.exe")
 			old := appTestPE()
-			old[513] = 1
+			old[appTestPEMark] = 1
 			candidate := appTestPE()
-			candidate[513] = 2
+			candidate[appTestPEMark] = 2
 			os.WriteFile(target, old, 0700)
 			rt := appRuntimeState{Target: target, SHA: appDigest(old), Version: "1.4.1", PID: os.Getpid(), Started: "start"}
 			ctx, cancel := context.WithCancel(context.Background())
