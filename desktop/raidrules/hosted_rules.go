@@ -301,6 +301,9 @@ func StoreHostedRules(dir string, raw []byte) (int64, error) {
 			return 0, err // the last committed rules keep scoring
 		}
 	}
+	// Documents of earlier failed saves are not committed: only the
+	// manifest's document is ever read.
+	removeOtherDocuments(dir, now.Document)
 	if err = keepDocument(dir, raw); err != nil {
 		return 0, err
 	}
@@ -328,12 +331,18 @@ func StoreHostedRules(dir string, raw []byte) (int64, error) {
 
 // currentCommit is the manifest of the copy that scores now (Document ""
 // when none does), its document kept under its sha256 name: the committed
-// document, or (an older cache with no manifest, or a damaged document) the
-// legacy file itself. It also returns the committed legacy bytes.
+// document, or (an older cache with no manifest) the legacy file itself; with
+// a damaged document the manifest as it is, so the fallback stays untagged.
+// It also returns the committed legacy bytes.
 func currentCommit(dir string) (rulesCommit, []byte, error) {
 	doc, legacy, ok, _ := committedRules(filepath.Join(dir, hostedRulesName))
 	if !ok {
 		return rulesCommit{Schema: 1}, nil, nil
+	}
+	if m, exists, _ := readCommit(dir); doc == nil && exists {
+		// a damaged document: the legacy fallback stays untagged (the
+		// manifest keeps naming the damaged one) until a save succeeds
+		return rulesCommit{Schema: 1, Document: m.Document, Legacy: m.Legacy}, legacy, nil
 	}
 	if doc == nil {
 		doc = legacy
@@ -401,7 +410,9 @@ func removeOtherDocuments(dir, keep string) {
 	}
 	for _, e := range es {
 		n := e.Name()
-		if strings.HasPrefix(n, hostedRulesDocPrefix) && strings.HasSuffix(n, ".json") && n != filepath.Base(docPath(dir, keep)) {
+		h, isDoc := strings.CutPrefix(n, hostedRulesDocPrefix)
+		h, isJSON := strings.CutSuffix(h, ".json")
+		if isDoc && isJSON && validHex(h, false) && h != keep { // only the names this cache writes
 			_ = removeRegular(dir, n)
 		}
 	}
