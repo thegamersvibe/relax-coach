@@ -109,6 +109,10 @@ func (m *Manager) updateJobIf(job *queued, currentOnly bool, change func(*queued
 // updatePassJob is updateJobIf for a save that belongs to one pass: when the
 // pass's ctx is canceled (SetEnabled(false) cancels it under m.mu) the save is
 // refused, even if the same job ID was resumed and is active again.
+// This is deliberately ANY cancel of the pass, not only Off: an upload-only
+// stop, Enqueue replacing the active job and Close cancel it too. The next
+// pass then decides prep again and the #214 conflict retry covers a different
+// answer; a dropped save is safe, a stale one is not. Do not narrow it to Off.
 func (m *Manager) updatePassJob(ctx context.Context, job *queued, currentOnly bool, change func(*queued)) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
