@@ -32,18 +32,23 @@ type fakeScore struct {
 	// (restartDelete, the amended contract, when empty); see
 	// restart_modes_test.go.
 	restartMode string
+	// sourceHashes is the night's source_hashes: the logs it already covers,
+	// which score/publish refuses to see reported dropped.
+	sourceHashes []string
 	// stored is score/night's stored night file; nil answers {"night":null}.
 	stored     []byte
 	storedFrom string // "app" or "server"
 	// loseLeaseAt expires the job's lease just before serving that route.
-	loseLeaseAt string
-	prep        []byte // the prep excerpt issued with source 0 (raw bytes)
-	badPrep     bool   // issue a prep whose bytes differ from its manifest
-	calls       map[string]int
-	results     []map[string]any
-	publishes   [][]byte
-	published   []byte // the night file a successful finish stored
-	keptApp     bool
+	loseLeaseAt   string
+	prep          []byte // the prep excerpt issued with source 0 (raw bytes)
+	prepGz        []byte // when set, the exact gzip object issued for prep (the app's)
+	badPrep       bool   // issue a prep whose bytes differ from its manifest
+	calls         map[string]int
+	results       []map[string]any
+	publishes     [][]byte
+	publishBodies [][]byte // complete score/publish requests, including per-source results
+	published     []byte   // the night file a successful finish stored
+	keptApp       bool
 	// limits records every score/jobs limit the worker sent.
 	limits []int
 	// siteSkew is the site clock's offset from the worker's.
@@ -75,6 +80,10 @@ type fakeScore struct {
 	// fixture of that name (job_started, release_limit): the job and its
 	// lease are unchanged.
 	releaseRefusal string
+	// routeRefusal answers that route 409 with the contract fixture of that
+	// code (response-409-<code>.json), byte for byte, once the lease checks
+	// pass: nothing is written.
+	routeRefusal map[string]string
 }
 
 type fakeScoreJob struct {
@@ -123,7 +132,7 @@ func (f *fakeSite) serveScore(w http.ResponseWriter, r *http.Request) {
 	allowed := map[string][]string{
 		"jobs": {"limit"}, "source": {"jobId", "attempt"}, "night": {"jobId", "attempt"}, "finish": {"jobId", "attempt"}, "release": {"jobId", "attempt"},
 		"result":  {"jobId", "attempt", "outcome", "error"},
-		"publish": {"jobId", "attempt", "sourceSnapshot", "night", "pack", "scored"},
+		"publish": {"jobId", "attempt", "sourceSnapshot", "sourceResults", "night", "pack", "scored"},
 	}[route]
 	for k := range body {
 		ok := false
@@ -193,6 +202,16 @@ func (f *fakeSite) serveScore(w http.ResponseWriter, r *http.Request) {
 		scoreError(w, 409, "lease_lost")
 		return
 	}
+	if code := z.routeRefusal[route]; code != "" {
+		b, e := os.ReadFile(filepath.Join("testdata", "score-publish", "response-409-"+strings.ReplaceAll(code, "_", "-")+".json"))
+		if e != nil {
+			panic(e)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(409)
+		_, _ = w.Write(b)
+		return
+	}
 	switch route {
 	case "release":
 		if z.releaseRefusal != "" {
@@ -224,6 +243,9 @@ func (f *fakeSite) serveScore(w http.ResponseWriter, r *http.Request) {
 			}
 			if prep != nil {
 				gz := zip(prep)
+				if i == 0 && z.prepGz != nil {
+					gz = z.prepGz
+				}
 				blob := fmt.Sprintf("/prep/%d", i)
 				f.blobs[blob] = gz
 				object := Object{SHA256: sum(gz), Bytes: int64(len(gz))}
@@ -260,6 +282,16 @@ func (f *fakeSite) serveScore(w http.ResponseWriter, r *http.Request) {
 			scoreError(w, 403, "publish_disabled")
 			return
 		}
+		// sourceResults is required (CONTRACT.md, amended 0043): missing or
+		// malformed is 400 invalid_control; not exactly the issued set with
+		// one verified source, or a baseline or a log the night covers
+		// reported dropped, is 409 sources_unverified. Nothing is stored.
+		if code := checkSourceResults(body["sourceResults"], f.sources, z.sourceHashes); code != "" {
+			scoreFixtureError(w, code)
+			return
+		}
+		request, _ := json.Marshal(body)
+		z.publishBodies = append(z.publishBodies, request)
 		z.publishes = append(z.publishes, append([]byte{}, body["pack"]...))
 		var night struct {
 			SHA256          string
@@ -822,4 +854,63 @@ func TestPendingEntryRecordsEngine(t *testing.T) {
 			t.Fatalf("entry engine %q, want %q", entry.Engine, Version)
 		}
 	}
+}
+
+// checkSourceResults is the live site's sourceResults check at score_publish
+// (CONTRACT.md, amended 0043): "" when the body's sourceResults is one
+// {rawHash, status} per issued source with at least one verified, no merged
+// input (a baseline) dropped and no log the night already covers (covered,
+// its source_hashes) dropped, else the refusal code.
+func checkSourceResults(raw json.RawMessage, issued []Source, covered []string) string {
+	var results []map[string]json.RawMessage
+	if len(raw) == 0 || json.Unmarshal(raw, &results) != nil || len(results) == 0 {
+		return "invalid_control"
+	}
+	want, merged, night := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	for _, s := range issued {
+		want[s.Manifest.RawHash] = true
+		merged[s.Manifest.RawHash] = merged[s.Manifest.RawHash] || s.Role == "baseline"
+	}
+	for _, h := range covered {
+		night[h] = true
+	}
+	got, verified, keepsCovered := map[string]bool{}, false, true
+	for _, r := range results {
+		var hash, status string
+		if len(r) != 2 || json.Unmarshal(r["rawHash"], &hash) != nil || json.Unmarshal(r["status"], &status) != nil || !validHash(hash) {
+			return "invalid_control"
+		}
+		switch status {
+		case "verified":
+			verified = true
+		case "dropped":
+			keepsCovered = keepsCovered && !merged[hash] && !night[hash]
+		default:
+			return "invalid_control"
+		}
+		if got[hash] || !want[hash] {
+			return "sources_unverified"
+		}
+		got[hash] = true
+	}
+	if len(got) != len(want) || !verified || !keepsCovered {
+		return "sources_unverified"
+	}
+	return ""
+}
+
+// scoreFixtureError answers with the contract's refusal fixture for code, byte
+// for byte: 400 invalid_control or 409 <code>.
+func scoreFixtureError(w http.ResponseWriter, code string) {
+	status, name := 409, "response-409-"+strings.ReplaceAll(code, "_", "-")+".json"
+	if code == "invalid_control" {
+		status, name = 400, "response-400-invalid-control.json"
+	}
+	b, e := os.ReadFile(filepath.Join("testdata", "score-publish", name))
+	if e != nil {
+		panic(e)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_, _ = w.Write(b)
 }

@@ -26,8 +26,25 @@ its first use; `formatVersion` stays 1. They change neither admission nor scores
   (source, target or combatant info; a relog to an alt keeps the others) confirms it, and when the
   first `pull_gap_ms` of player fight lines names only other players (another session appended to
   the log) the run ends at the header after all and those lines start a new run
-  (`TestReloadWithOtherRosterSplits`, `TestReloadWithSharedRosterJoins`). Lines naming no player
-  either way leave the run continued. Any other
+  (`TestReloadWithOtherRosterSplits`, `TestReloadWithSharedRosterJoins`). Only combat (damage, a
+  miss, an interrupt or a dispel, a pet's included) starts that stranger window; a cast, a
+  combatant line or a death naming only other players is a sighting and starts nothing
+  (`TestANonCombatSightingsKeepEarlierTrashDeath`). A line naming a run player is checked first,
+  so the stranger window is not a deadline: it ends the wait only at a later line naming no run
+  player (a run player's line just past the window, with nothing between, still joins). Lines
+  naming nobody decide nothing, and neither do an idle header with the run's log format, a zone
+  line back into the same instance (an idle `/reload` writes it twice) or a trip to the open
+  world: the run keeps waiting (`TestReloadRepeatedSameInstanceZoneLineKeepsWaiting`,
+  `TestReloadIdleDoubleReloadJoinsOnRoster`, `TestAIdleBoundariesKeepEarlierTrashDeath`). The
+  wait ends with a split at the header on a zone line into another instance, a header with another
+  log format (`TestReloadChangedFormatHeaderSplits`) or the stranger window running out, and at
+  the end of the log. A pet names the player that owns it: the owner its advanced block last
+  named, or the summoner of a `SPELL_SUMMON`, followed through chains (a pet owned by a pet). A
+  later block naming a non-player owner (the zero GUID or a creature) or an NPC's summon replaces
+  the link, so the pet then names nobody (`TestReloadPetOwnerClearedByNonPlayerOwner`,
+  `TestReloadSummonedPetConfirms`, `TestAProvenPetOwnersKeepSecondBoss`). These links end with
+  their run, as the run's actors do, so a closed run's pet never confirms a later join
+  (`TestReloadOwnerEndsWithItsRun`, `TestAClosedRunsDoNotLeakPetJoinEvidence`). Any other
   header, or anything else after it (another zone, another header, combat or an encounter before
   a zone line, the gap running out), starts a new run as before, ending the old one at the
   header. A changed log format never continues a run, since a run has one format. Some logs write
@@ -70,6 +87,19 @@ its first use; `formatVersion` stays 1. They change neither admission nor scores
   the run at its corroborated clock and a death after the stretch is counted outside every run
   (`TestQuietStretchAfterEarlierEndingIsOutsideTheRun`); the worker's trim guard then refuses the
   night rather than upload it without the death (`TestAppendedSessionAfterQuietGapRefused`).
+  A boss START off the chain (after a quiet stretch, or a spiked START) vouches for its END only
+  when a later line of the same fight agrees with the trusted clock before the START: it is
+  stamped within `pull_gap_ms` of that chain. A line that is close only to the START shares the
+  START's clock error and vouches for nothing, and a fight line on the chain but stamped more than
+  `pull_gap_ms` before the START shows the START spiked, so nothing vouches. A fight line stamped
+  more than `pull_gap_ms` before the chain too may be the spiked one itself: it shows nothing
+  either way (`TestBClockRetainsOrRefuses`). When nothing vouches for an
+  off-chain START that is not shown spiked, its END agrees with it, and the run ends before that
+  END, a quiet stretch before a real pull and a clock spike read the same: the run is not
+  published (the pipeline refuses the night, the worker builds none), so a death is never dropped
+  from a published night or counted in it twice (`TestOffChainStartBoundaries`,
+  `TestQuietStretchBossClockIsAmbiguous`, `TestQuietStretchBossNightIsRefused`,
+  `TestSpikedNeighbourDoesNotVouchForStart`).
   Empty instance visits produce no run file; a visit needs at least
   one complete boss fight to produce one.
   All complete boss fights on both sides of an accepted return contribute to the same `nightId`.
@@ -274,7 +304,7 @@ and does not write `87.0`), so the writer is its own small one, with a test per 
 | `dataVersion` | string | optional | Shared item database release tag, present only when a measure read it; otherwise absent (4A row 18). |
 | `sourceLog` | object | optional | `{sha256, bytes}` of the entire unchanged raw log, including lines outside runs. No path or PC identifier (4A row 19). |
 | `gameBuild` | string or null | yes | Game build from the log header, as written; `null` if the log has none. |
-| `raid` | object | yes | `{"name": string or null, "instanceId": integer or null}`: the name from the zone-change line that opened this run. |
+| `raid` | object | yes | `{"name": string or null, "instanceId": integer or null}`: the last zone-change name the log wrote for this run's instance id. |
 | `start` | time pair | yes | Start of the first fight. |
 | `loggers` | array of strings | yes | Characters whose logs this file was built from, names as logged. |
 | `fights` | array of fight | yes | In start order. |
@@ -283,14 +313,59 @@ and does not write `87.0`), so the writer is its own small one, with a test per 
 | `assignments` | array of assignment | yes | Empty when none were set. |
 | `softReserve` | | absent | Does not exist in format version 1. |
 
-`raid.name` retains the exact name from the zone-change line that opened the run,
-without normalization. It is `null` only when there is no such line carrying a
-name (for example, the log begins inside the instance). Repeated zone lines and
-an accepted re-entry do not replace that opening name. Never substitute the
-configured instance label. The engine retains this metadata without changing
+`raid.name` is the exact name from the last zone-change line the log wrote for
+the run's instance id, without normalization. The game can write a placeholder
+name and correct it a moment later with the same id, so a repeated zone line or
+an accepted re-entry carrying a name replaces the earlier one; a zone line
+without a name keeps it. A zone line for another instance id opens another run
+and never renames this one. It is `null` only when no such line carries a name
+(for example, the log begins inside the instance). Never substitute the
+configured instance label. The app's night listing shows the same name; only
+when it is `null` does the listing fall back to the configured label, then
+`Unlisted instance <id>`. The engine retains this metadata without changing
 run or fight admission.
 
 `dataVersion` and `sourceLog` are optional additive fields: `formatVersion` remains 1.
+
+**Dropped pulls (scoring 1.8.0, E4).** In a raid night, a boss wipe in which
+fewer than `scoring.night.drop_wipe_observed_below` (0.5) of the players
+present are observed (an active own action inside the pull: a cast, an attack, a direct heal, an interrupt or a dispel; an aura falling off, a resource tick or a periodic tick is source presence, not engagement) leaves the night: it adds
+no player fight row, no weight and no coverage. There is no duration test (a
+29 s pull everyone fought is kept, with `confidence.short_fight_weight`).
+Kills, unknown outcomes and dungeon runs are never dropped; 0 switches the
+rule off. The fight itself stays in `fights` (the night id is unchanged); its
+roster entries carry no score for it. Each dropped pull is evidence, never
+hidden: the local raid page lists it under **Not engaged** with its counts
+(fight, duration, observed of present). The night file does not carry the
+list yet (no new key; night bytes move only through the dropped pull's
+missing fight rows).
+
+**Wipe weight (scoring 1.8.0, E3).** `scoring.night.progress_rule` decides how
+a boss wipe weighs. Under `tonight` (shipped) a wipe is a progress wipe and
+weighs `kill_weight`, unless the same encounter on the same difficulty was
+killed earlier in the same night: then it is a farm wipe and weighs
+`farm_wipe_weight` (0.25). A player's farm wipes together weigh at most
+`farm_wipe_cap` (0.2) of his total boss weight, the capped farm wipes
+included; above that they are scaled down evenly. So one kill and two farm
+wipes weigh 1, 1/8 and 1/8 (the farm wipes together are 0.25, a fifth of the
+1.25 total), not 1/10 each. A player with only farm wipes keeps them at their weight. Under `off`
+every wipe weighs `wipe_weight`, as before. There is no kill history across
+nights yet: each night is judged on its own. From scoring 1.8.1, progress and
+farm wipes apply to raid runs only, as E4 does: a dungeon or other non-raid run
+weighs every boss wipe at `wipe_weight` and has no farm wipes (1.8.0 applied
+them to every run). No night-file key is added; the
+officer page's night-by-part table weighs fights the same way.
+
+**Short pulls and coverage (scoring 1.8.0, E3 ruling).** A boss pull shorter
+than `scoring.night.min_coverage_pull_ms` (10000, so 10 s) carries no coverage
+weight: beside a counted boss pull, a very short pull a player was not
+measured in cannot pull his night coverage under the ranking minimum. A
+player whose only boss pulls are all shorter than that has no boss data to
+rank on: he stays unranked, shown as `coverage below ranking minimum`. A
+short pull keeps its score weight. A pull of exactly `min_coverage_pull_ms` counts; 0
+switches the rule off. From scoring 1.8.1 the rule applies to raid runs only: a
+dungeon or other non-raid run keeps every pull's coverage weight (1.8.0 applied
+it to every run).
 
 ### Source and duplicate ordering (W1/W2 rulings)
 
@@ -351,8 +426,14 @@ Build and streaming Read, including index-only reads. They are not copied into
 | `outcome` | string or null | yes | `kill` or `wipe` from the end line's success field; `null` for a pull or a fight without an end line. |
 | `partial` | boolean | yes | The log starts or ends inside the fight. |
 
-An empty fight name is written as `Encounter <id>` when an encounter id exists,
-otherwise `Unnamed fight`; it is never `null`. Complete bosses must have an
+A boss fight is named by its encounter line. A pull is named after its first
+NPC: the first named `Creature-` or `Vehicle-` unit in its lines, target before
+source. A player, a `Pet-` unit, a unit a player controls (totems, guardians,
+mind control) or owns, and a pet or guardian whose owner is unknown never name
+a pull. Ownership is read from the whole run, including lines after the pull,
+so a streamed and a one-pass read name it alike. A bare `nil` zone name counts
+as no name. An empty fight name is written as `Encounter <id>` when an encounter id
+exists, otherwise `Unnamed fight`; it is never `null`. Complete bosses must have an
 encounter id, server duration and outcome, or the writer refuses publication.
 
 ## Player (`players[<name as logged>]`)
@@ -475,8 +556,10 @@ R6/R7 exchange model cause and owner constants, not file-format cause keys.
 A roster entry with only incoming damage/healing/health evidence and no owned
 source or caster action is unmeasured: no Output/Activity, no peer-baseline
 membership and no rank. An observed failed action can still be a genuine zero.
-DPS and tanks compare effective boss damage per millisecond alive to the role
-median (all hostile, unowned creatures for trash). Only landed swing amounts
+DPS and tanks compare effective boss damage per millisecond of the whole pull
+(scoring 1.8.0; before it, per millisecond alive) to the role median (all
+hostile, unowned creatures for trash). Time dead counts as zero, also between a
+death and a battle resurrection. Only landed swing amounts
 count; overkill is clamped at zero before subtraction. Pets use `Fight.Owners`.
 Healer output combines the team and individual halves: an unhealed death charges
 only its classifier-produced `OwnerKind=healers` / full logged `Owners` members.
@@ -493,7 +576,8 @@ not an invented individual baseline. The configured unhealed output cap applies.
 each completed cast (`gcd_energy_ms` for cast `PowerType` 3, else `gcd_ms`), plus
 a `gcd_ms` interval after each melee swing (landed stream or melee miss) by the
 player. Overlaps count once; intervals are clipped to time alive, with real
-deaths and resurrections but no feign deaths. Failed/incomplete casts, pet
+deaths and resurrections but no feign deaths. From scoring 1.8.0 the active
+share divides by the whole pull, not by time alive, so time dead is idle time. Failed/incomplete casts, pet
 uptime, auras and RANGE damage/miss events provide no activity. Shots already
 have `SPELL_CAST_SUCCESS` lines. A zero role median is unmeasured, not a free 70.
 A start older than the known spell cast time must not pair with a success. The
@@ -619,10 +703,10 @@ not zero. Reserved part metadata is **not** hidden in these maps.
 |---|---|
 | `enchant_slots_checked`, `enchant_slots_missing`, `enchant_missing.<slot>` | Scoring 1.7.0, preparation part. From the player's first gear snapshot in the fight: the slots that `enchants.json` requires an enchant on, how many are empty or have none, and one key with value 1 per such slot (`enchant_missing.head`). Written only when the check is measured. With no gear snapshot, an unknown gear-list layout or an unreadable enchant field the check is unmeasured and all of these are absent; it is never a zero. An empty required slot counts as missing. These are count keys, not a new object, because the first site reader refuses unknown keys but takes any integer count. |
 | `prep_items_required`, `prep_items_met`, `prep_items_missing`, `prep_missing.<item>` | Preparation part, written only when `used` is measured: the requirements the player's card ticks that could be read at the pull, how many were met, how many were not, and one key with value 1 per unmet one (`prep_missing.flask`, `prep_missing.elixir`, `prep_missing.elixir_group.<group>`, `prep_missing.food`, `prep_missing.weapon_buff`). Integer count keys for the same reason as the enchant keys. |
-| `boss_damage`, `alive_ms` | Effective boss damage (hostile creature damage in trash), and time alive in milliseconds. Divide for the exact output rate. |
-| `active_ms` | Union duration, clipped to alive intervals; divide by `alive_ms` for active share. |
+| `boss_damage`, `alive_ms`, `fight_ms` | Effective boss damage (hostile creature damage in trash), time alive, and the pull's scored duration in milliseconds (`fight_ms`, scoring 1.8.0). From 1.8.0 divide `boss_damage` by `fight_ms` for the exact output rate (before it, by `alive_ms`). `fight_ms` first appears in 1.8.0 night files; whole-pull scoring and the 1.8.0 configVersion land together, so no 1.7.1 night carries `fight_ms`. |
+| `active_ms` | Union duration, clipped to alive intervals; from scoring 1.8.0 divide by `fight_ms` for the active share (before it, by `alive_ms`). |
 | `baseline_players` | Eligible same-role peer count; also the healer equal-share divisor. |
-| `baseline_damage_num`, `baseline_damage_den` | Exact reduced fraction for role-median damage per millisecond alive. May be recorded even when insufficient peers prevent measurement. |
+| `baseline_damage_num`, `baseline_damage_den` | Exact reduced fraction for role-median damage per millisecond of the pull (scoring 1.8.0; before it, per millisecond alive). May be recorded even when insufficient peers prevent measurement. |
 | `baseline_active_num`, `baseline_active_den` | Exact reduced fraction for the role-median active share. |
 | `low_health_effective`, `team_low_health_effective` | Player's low-health effective healing plus consumed absorbs, and the healers' total. From scoring 1.7.0 only rows up to the end of combat count (the fight's `ENCOUNTER_END` line, else its own end); the tail after it counts nothing. |
 | `compared_absorbs_excluded` | External foreverlogs healer comparison only, and only once the absorb release switch (`score.AbsorbsReaderReady`) is on; absent before that: shield absorbs credited to this player as caster (pets folded) in the compared window, left **out** of `compared_total`; saturates at int64 maximum. |
@@ -850,7 +934,7 @@ built the same way, from the run's sorted complete boss fight ids, excluding tra
 |---|---|
 | File name | `dungeon-YYYYMMDD-<first 8 of the run's id>.json`, same date rule |
 | `kind` | `dungeon` |
-| `raid` | Absent; replaced by `instanceId` (integer) and `name` (string or null, with the same opening-zone name rule as `raid.name`) |
+| `raid` | Absent; replaced by `instanceId` (integer) and `name` (string or null, with the same last-zone name rule as `raid.name`) |
 | `partial` | Boolean at top level: the log starts mid-fight; an EOF/header cut affects the open fight, not this flag |
 | Fight `type` | `boss` or `pull`, as in the night file |
 | Player `night` | Replaced by `run`: `{"score": number or null, "coverage": number}`, no rank |

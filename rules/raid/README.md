@@ -100,6 +100,50 @@ The full exported shapes and JSON tags are in
 
 All file structs embed `Metadata { Schema int; Version, Source string }`.
 
+### Avoidable damage follow-ups (scoring 1.8.2)
+
+- A hit on a corpse is not avoidable damage and no warning. The corpse runs
+  from the player's death to the line where `cfg.Revivals` revives him; a
+  resurrection his next health sample contradicts and that is never
+  accepted leaves him a corpse to his next death or the fight end. Avoidable
+  hits and carrier hits read the same corpse state (`cfg.Corpses`).
+- The other avoidable false-blame follow-ups of #197 (wipe call, stuns,
+  other players' auras, per-aura locks) ship with it.
+- The version moves from 1.8.1 to 1.8.2 so a night's `configVersion` tells
+  nights scored under these rules from 1.8.1 nights.
+
+### Raid-only wipe weighting (scoring 1.8.1)
+
+- `night.progress_rule` and `night.min_coverage_pull_ms` apply to raid runs
+  only. Dungeons and other non-raid runs keep `wipe_weight` for every boss
+  wipe and every pull's coverage weight, as before 1.8.0.
+- The version moves from 1.8.0 to 1.8.1 so a night's `configVersion` tells
+  dungeon nights scored under these rules from 1.8.0 nights.
+
+### Owner rulings after Hyjal (scoring 1.8.0)
+
+- Output and activity divide by the whole pull, not time alive (E2).
+- `night.drop_wipe_observed_below` (0.5) leaves out a boss wipe that fewer
+  than half of the players present engaged in, at any length, never a kill
+  (E4).
+- `night.progress_rule` (`tonight`): progress wipes weigh a kill; farm wipes
+  (after a kill of the same boss and difficulty tonight) weigh
+  `farm_wipe_weight` (a quarter of a kill), capped together at `farm_wipe_cap`
+  (a fifth) of the player's boss weight; `off` keeps `wipe_weight` (E3).
+  `night.min_coverage_pull_ms` (10 s): a shorter boss pull carries no
+  coverage weight. Both E3 rules apply to raid runs only, as E4 does: a
+  dungeon or other non-raid run weighs every boss wipe at `wipe_weight`, has
+  no farm wipes and keeps a short pull's coverage weight.
+- The version moves from 1.7.1 to 1.8.0 so a night's `configVersion` tells
+  nights scored under these rules from older ones.
+
+### Hyjal Summit encounter rules (scoring 1.7.1)
+
+- No scoring value changed. encounters-enabled 1.2.0 changes Hyjal Summit
+  scores (both Gharalis boss units, three avoidable mechanics), so the scoring
+  version moves with it: a night's `configVersion` tells nights scored under
+  the new encounter rules (1.7.1) from older ones (1.7.0).
+
 ### Enchants (scoring 1.7.0)
 
 - `enchants.json` lists the slots whose worn item must carry a permanent
@@ -387,6 +431,10 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   creature type, never a per-pull GUID. A selector requires `id > 0`;
   `Name` is an optional display/comment label, never matched. Use
   `selector.Matches(npcID)` for ID-only matching, including localized logs.
+  The fight engine's boss-unit match still compares a set `Name` with the
+  logged display name, which a client in another language changes, so the
+  enabled `boss_units` leave `name` out and keep the English label in
+  `source`.
   Repeating an NPC id within an encounter's boss selectors is refused.
 - Output policy is separate: `c.OutputTargets(encounterID) TargetRule` defaults
   to `boss_only`; `boss_and_units` adds explicitly listed units. Do not count
@@ -479,7 +527,7 @@ change. The JSON `source` distinguishes measured evidence, rulings and guesses.
 | `death.summary_window_ms` | 10000 | Same as the death window |
 | `confidence.provisional_min_coverage` | 0.15 | Raid-1 architect ruling, starting value |
 | `count_penalties.owned_death` | 40 | Starting guess |
-| `count_penalties.boss_swing_taken` | 2 | Starting guess |
+| `count_penalties.boss_swing_taken` | retired | Replaced by `aggro_episode`; the loader refuses a penalty key no measure reads |
 | `count_penalties.better_item_in_bags` | 25 | Raid-1 architect ruling, per better-gear slot |
 | `new_at_60_seconds` | null (unchanged) | Prep-report label, not scored |
 
@@ -585,7 +633,13 @@ provisional. No profile contains a spell ID, item name or talent table.
 Candidate encounters contain the study's 22 named encounters and only identified
 ability-name leads. Unassigned Crystal Giant mechanics were not assigned to
 Amethrax from resemblance. The enabled registry holds encounter 478 (Balnazzar)
-with sourced NPC selectors and no enabled mechanics. Enabling a
+with sourced NPC selectors and no enabled mechanics, and two Hyjal Summit
+encounters from one real log (encounters-enabled 1.2.0): Bandalar 3337 with
+Wild Slash (avoidable for dps and healers), and Gharalis 3345 with both boss
+units (the Vehicle- boss 250075 and Kathris 254472) plus the Rotting Spit acid
+pool and Boiling Water (avoidable for every role). With both units listed, a
+Gharalis tank's 20% melee share is measured over both units' melee, so a
+Kathris tank below 20% of the combined melee reads as dps. Enabling a
 mechanic requires affected-player and valid-response descriptions plus
 `EvidenceSource SpellSource` with kind `real_log`; datamining alone is refused.
 Unknown-ability reports belong to the event consumers, not the loader.

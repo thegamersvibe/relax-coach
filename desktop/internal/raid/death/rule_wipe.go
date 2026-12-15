@@ -16,37 +16,9 @@ func afterWipe(c *context) verdict {
 
 // With a monotonic clock (classify declines any step), a call on a later line
 // is never strictly earlier than this death, so time order equals log order.
+// cfg.WipeCall is shared with the score's avoidable measure.
 func wipeCall(v *fightView, p cfg.Death) model.Opt {
-	dead := map[string]bool{}
-	for _, e := range v.events {
-		if _, ok := v.players[e.Dst.ID]; !ok {
-			continue
-		}
-		if e.Kind == model.Resurrect {
-			delete(dead, e.Dst.ID)
-		}
-		if !e.IsDeath() {
-			continue
-		}
-		dead[e.Dst.ID] = true
-		allRoleDead := func(role string) bool {
-			count := 0
-			for _, id := range v.ids {
-				if v.f.Roles[id] != role {
-					continue
-				}
-				count++
-				if !dead[id] {
-					return false
-				}
-			}
-			return count > 0
-		}
-		if p.WipeDeadShare > 0 && float64(len(dead))/float64(len(v.ids)) >= p.WipeDeadShare || p.WipeAllTanksDead && allRoleDead("tank") || p.WipeAllHealersDead && allRoleDead("healer") {
-			return model.Some(e.TimeMs)
-		}
-	}
-	return model.Opt{}
+	return cfg.WipeCall(v.f, p)
 }
 func summaries(v *fightView, deaths []model.Death, p cfg.Death) []model.Wipe {
 	if !v.f.Boss || v.f.Success != model.Some(0) || p.SummaryWindowMs == nil {

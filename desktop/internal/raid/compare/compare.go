@@ -29,9 +29,9 @@ type Entry struct {
 	PartReason                 string
 }
 
-// Compare takes the scores, roster and config of one run plus the officer's
+// Compare takes the scores, roster, config and kind of one run plus the officer's
 // prediction and the original fights. It never re-ranks or edits those inputs.
-func Compare(scores []model.NightScore, roster []model.Actor, c cfg.Config, officer OfficerFile, fights []model.Fight) (Report, error) {
+func Compare(scores []model.NightScore, roster []model.Actor, c cfg.Config, officer OfficerFile, runKind model.RunKind, fights []model.Fight) (Report, error) {
 	if err := officer.validate(); err != nil {
 		return Report{}, err
 	}
@@ -69,7 +69,7 @@ func Compare(scores []model.NightScore, roster []model.Actor, c cfg.Config, offi
 		if !n.Rank.Present {
 			continue
 		}
-		summary, err := score.NightRoleParts(fights, n, c)
+		summary, err := score.NightRoleParts(runKind, fights, n, c)
 		if err != nil {
 			return Report{}, err
 		}

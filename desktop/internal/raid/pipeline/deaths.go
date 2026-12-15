@@ -14,6 +14,12 @@ type DeathView struct {
 	Time, Fight, Player, KilledBy, Cause, Filter, Confidence, Suggestion, OwnerKind string
 	Owners                                                                          []string
 	Evidence                                                                        []int64
+	// The killing hit and the player's max health from the log's advanced
+	// block; not serialized. Zero when the log does not carry them.
+	killAmount, killMaxHP int64
+	// fightID is the death's fight (not serialized): a death in a pull left
+	// out of the scores is not counted.
+	fightID string
 }
 
 // WipeView is one wipe of the page.
@@ -23,6 +29,7 @@ type WipeView struct {
 	Fight, Window, Duration string
 	First                   DeathView
 	Following               []DeathView
+	fightID                 string // not serialized; joins E4's dropped pulls
 }
 
 // DeathRows are a fight's death rows for display.
@@ -32,7 +39,7 @@ func DeathRows(f model.Fight, deaths []model.Death, c cfg.Config) []DeathView {
 	used := map[int]bool{}
 	out := []DeathView{}
 	for _, d := range deaths {
-		v := DeathView{Time: time.UnixMilli(d.TimeMs).UTC().Format("15:04:05.000"), Fight: f.Name, Player: d.Player.Name, KilledBy: "unknown", Cause: d.Cause, Filter: "other", Confidence: d.Confidence, Suggestion: d.SuggestedCause, OwnerKind: d.OwnerKind, Owners: d.Owners, Evidence: d.Evidence}
+		v := DeathView{fightID: f.ID, Time: time.UnixMilli(d.TimeMs).UTC().Format("15:04:05.000"), Fight: f.Name, Player: d.Player.Name, KilledBy: "unknown", Cause: d.Cause, Filter: "other", Confidence: d.Confidence, Suggestion: d.SuggestedCause, OwnerKind: d.OwnerKind, Owners: d.Owners, Evidence: d.Evidence}
 		if !f.Boss {
 			v.Fight = "trash"
 		}
@@ -66,6 +73,13 @@ func DeathRows(f model.Fight, deaths []model.Death, c cfg.Config) []DeathView {
 				continue
 			}
 			v.KilledBy = e.SpellName
+			v.killAmount, v.killMaxHP = 0, 0
+			if e.Amount.Present {
+				v.killAmount = e.Amount.V
+			}
+			if e.InfoUnit == d.Player.ID && e.HPMax.Present {
+				v.killMaxHP = e.HPMax.V
+			}
 			if e.Stream == model.SwingLanded {
 				v.KilledBy = "melee"
 			}

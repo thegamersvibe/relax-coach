@@ -595,5 +595,36 @@
     "old": "if markErr := markWithdrawn(dir); markErr != nil {",
     "new": "if markErr := error(nil); markErr != nil {",
     "killed_by": "TestHostedRulesNoRulesNeverScoresAWithdrawnCache"
+  },
+  {
+    "file": "desktop/raid.html",
+    "old": "{{range .WipeCauses}}<li>{{raidName .}}</li>",
+    "new": "{{range .WipeCauses}}<li>{{.}}</li>",
+    "killed_by": "TestRaidExplainStringsDropInvisibleCharacters"
+  },
+  {
+    "file": "desktop/raid.html",
+    "old": "{{range .Avoidable}}<li>{{raidName .}}</li>",
+    "new": "{{range .Avoidable}}<li>{{.}}</li>",
+    "killed_by": "TestRaidExplainStringsDropInvisibleCharacters"
+  },
+  {
+    "file": "desktop/raid.html",
+    "old": "{{range .Next}}<li>{{raidName .}}</li>",
+    "new": "{{range .Next}}<li>{{.}}</li>",
+    "killed_by": "TestRaidExplainStringsDropInvisibleCharacters"
+  },
+  {
+    "file": "desktop/raid.html",
+    "old": "{{range .Why}}<li>{{raidName .}}</li>",
+    "new": "{{range .Why}}<li>{{.}}</li>",
+    "killed_by": "TestRaidExplainStringsDropInvisibleCharacters"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/page.go",
+    "old": "Config: c, RunKind: run.Kind})",
+    "new": "Config: c})",
+    "killed_by": "TestRaidPageWipesLineFollowsTheRunKind",
+    "rule": "EXPLAIN reads the run kind the night was scored with (#186)"
   }
 ]

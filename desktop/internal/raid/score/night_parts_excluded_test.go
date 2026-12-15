@@ -23,7 +23,7 @@ func TestNightTableExclusionKeepsMeasuredValue(t *testing.T) {
 		{FightID: "boss-built", PlayerID: "p", Role: "dps", Tenths: model.Some(700), Parts: []model.Part{measured("output", 800), measured("activity", 600), unbuilt("utility")}},
 		{FightID: "boss-unbuilt", PlayerID: "p", Role: "dps", Tenths: model.Some(700), Parts: []model.Part{measured("output", 700), unbuilt("activity"), unbuilt("utility")}},
 	}}
-	got, err := score.NightRoleParts(fights, night, c)
+	got, err := score.NightRoleParts(model.RunRaid, fights, night, c)
 	if err != nil {
 		t.Fatal(err)
 	}

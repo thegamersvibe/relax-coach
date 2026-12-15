@@ -15,6 +15,16 @@ func TestValidateScoring(t *testing.T) {
 		{"negative_weight", func(d map[string]any) { d["weights"].(map[string]any)["healer"].(map[string]any)["output"] = -1 }},
 		{"zero_kill", func(d map[string]any) { d["night"].(map[string]any)["kill_weight"] = 0 }},
 		{"wipe_not_lower", func(d map[string]any) { d["night"].(map[string]any)["wipe_weight"] = 1 }},
+		{"drop_wipe_above_one", func(d map[string]any) { d["night"].(map[string]any)["drop_wipe_observed_below"] = 1.5 }},
+		{"drop_wipe_negative", func(d map[string]any) { d["night"].(map[string]any)["drop_wipe_observed_below"] = -0.1 }},
+		{"progress_rule_unknown", func(d map[string]any) { d["night"].(map[string]any)["progress_rule"] = "guild_history" }},
+		{"progress_rule_empty", func(d map[string]any) { d["night"].(map[string]any)["progress_rule"] = "" }},
+		{"farm_wipe_negative", func(d map[string]any) { d["night"].(map[string]any)["farm_wipe_weight"] = -0.25 }},
+		{"farm_wipe_not_lower", func(d map[string]any) { d["night"].(map[string]any)["farm_wipe_weight"] = 1 }},
+		{"farm_cap_one", func(d map[string]any) { d["night"].(map[string]any)["farm_wipe_cap"] = 1 }},
+		{"farm_cap_negative", func(d map[string]any) { d["night"].(map[string]any)["farm_wipe_cap"] = -0.2 }},
+		{"min_coverage_pull_negative", func(d map[string]any) { d["night"].(map[string]any)["min_coverage_pull_ms"] = -1 }},
+		{"min_coverage_pull_missing", func(d map[string]any) { delete(d["night"].(map[string]any), "min_coverage_pull_ms") }},
 		{"trash_above_cap", func(d map[string]any) { d["night"].(map[string]any)["trash_share"] = .1 }},
 		{"boss_share", func(d map[string]any) { d["night"].(map[string]any)["min_boss_share"] = 1 }},
 		{"coverage", func(d map[string]any) { d["confidence"].(map[string]any)["min_coverage"] = 1.1 }},
@@ -36,6 +46,10 @@ func TestValidateScoring(t *testing.T) {
 		{"death_window", func(d map[string]any) { d["death"].(map[string]any)["window_ms"] = 0 }},
 		{"death_share", func(d map[string]any) { d["death"].(map[string]any)["wipe_dead_share"] = 2 }},
 		{"null_optional_negative", func(d map[string]any) { d["new_at_60_seconds"] = -1 }},
+		// A count_penalties key no measure reads (a typo, a retired key) is
+		// refused: it would leave its measure silently unmeasured.
+		{"count_penalty_typo", func(d map[string]any) { d["count_penalties"].(map[string]any)["aggro_episodes"] = 15 }},
+		{"count_penalty_retired", func(d map[string]any) { d["count_penalties"].(map[string]any)["boss_swing_taken"] = 2 }},
 		{"bad_optional_health", func(d map[string]any) { d["healer"].(map[string]any)["low_health_fraction"] = 2 }},
 		{"bad_measure_weight", func(d map[string]any) { d["measure_weights"] = map[string]any{"output": map[string]any{"damage": -1}} }},
 		{"bad_count_penalty", func(d map[string]any) { d["count_penalties"] = map[string]any{"owned_death": -1} }},
@@ -52,12 +66,17 @@ func TestValidateScoring(t *testing.T) {
 	dir := copyValidationData(t)
 	change(t, dir, "scoring.json", func(d map[string]any) {
 		d["night"].(map[string]any)["trash_share"] = 0
+		d["night"].(map[string]any)["drop_wipe_observed_below"] = 0
+		d["night"].(map[string]any)["progress_rule"] = "off"
+		d["night"].(map[string]any)["farm_wipe_weight"] = 0
+		d["night"].(map[string]any)["farm_wipe_cap"] = 0
+		d["night"].(map[string]any)["min_coverage_pull_ms"] = 0
 		d["fights"].(map[string]any)["healer_strictly_greater"] = false
 		d["gcd_ms"] = 1250
 		d["rounding_step"] = .5
 	})
 	c := load(t, dir)
-	if c.Scoring.Night.TrashShare != 0 || c.Scoring.Fights.HealerStrictlyGreater || *c.Scoring.GCDMs != 1250 {
+	if c.Scoring.Night.TrashShare != 0 || c.Scoring.Night.DropWipeObservedBelow != 0 || c.Scoring.Night.ProgressRule != "off" || c.Scoring.Night.FarmWipeWeight != 0 || c.Scoring.Night.FarmWipeCap != 0 || c.Scoring.Night.MinCoveragePullMs != 0 || c.Scoring.Fights.HealerStrictlyGreater || *c.Scoring.GCDMs != 1250 {
 		t.Fatal("explicit values lost")
 	}
 }

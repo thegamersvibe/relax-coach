@@ -58,6 +58,43 @@ type File struct {
 // A complete wipe counts; trash and partial bosses do not.
 var ErrNoBossFight = errors.New("result: no complete boss fight")
 
+// keptFights are the fights a night file keeps, in start order: a raid keeps
+// only fights with players.
+func keptFights(kind model.RunKind, all []model.Fight) []model.Fight {
+	fights := []model.Fight{}
+	for _, f := range all {
+		if kind != model.RunRaid || len(f.Players) > 0 {
+			fights = append(fights, f)
+		}
+	}
+	sort.SliceStable(fights, func(i, j int) bool { return fights[i].StartMs < fights[j].StartMs })
+	return fights
+}
+
+// NightID is the nightId Encode writes for a run of this kind and these
+// fights: the sha256 of the sorted IDs of the complete boss pulls the night
+// file keeps, newline joined. ok is false when it keeps none (Encode's
+// ErrNoBossFight). The app's find pass calls it and the worker names nights
+// through Encode, so neither can drift from the night file.
+func NightID(kind model.RunKind, all []model.Fight) (string, bool) {
+	return nightIDOf(keptFights(kind, all))
+}
+
+func nightIDOf(fights []model.Fight) (string, bool) {
+	ids := []string{}
+	for _, f := range fights {
+		if f.Boss && !f.Partial {
+			ids = append(ids, f.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return "", false
+	}
+	sort.Strings(ids)
+	sum := sha256.Sum256([]byte(strings.Join(ids, "\n")))
+	return hex.EncodeToString(sum[:]), true
+}
+
 // Encode returns a detached, deterministic file. It never changes scores, ranks,
 // nonempty names or source metadata and never writes to disk. With no complete boss fight
 // it returns an empty File and ErrNoBossFight, never the empty-set night identity.
@@ -71,27 +108,15 @@ func Encode(in Input) (File, error) {
 	if in.Kind != model.RunRaid && in.Kind != model.RunDungeon {
 		return File{}, fmt.Errorf("result: unknown run kind")
 	}
-	fights := []model.Fight{}
-	for _, f := range in.Fights {
-		if in.Kind != model.RunRaid || len(f.Players) > 0 {
-			fights = append(fights, f)
-		}
-	}
-	sort.SliceStable(fights, func(i, j int) bool { return fights[i].StartMs < fights[j].StartMs })
-	ids := []string{}
+	fights := keptFights(in.Kind, in.Fights)
 	fightRows := []any{}
 	for _, f := range fights {
-		if f.Boss && !f.Partial {
-			ids = append(ids, f.ID)
-		}
 		fightRows = append(fightRows, fightObject(f, in.OffsetH))
 	}
-	if len(ids) == 0 {
+	nightID, ok := nightIDOf(fights)
+	if !ok {
 		return File{}, ErrNoBossFight
 	}
-	sort.Strings(ids)
-	idSum := sha256.Sum256([]byte(strings.Join(ids, "\n")))
-	nightID := hex.EncodeToString(idSum[:])
 	players := object{}
 	for _, p := range in.NightRoster() {
 		players[p.Name] = playerObject(p, in, fights)

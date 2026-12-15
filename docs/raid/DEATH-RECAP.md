@@ -125,10 +125,15 @@ expired links cannot reopen a different death.
 `avoidable=true` and `spell.id` has the existing `{kind,note}` source metadata.
 The output is deduplicated and sorted. Name-only spells and candidate encounters
 never supply guessed IDs. `--check` compares both generated outputs without
-writing. The current enabled mechanics arrays are empty, so the generated table
-is empty. The native `avoidable` flag still applies. No JSON schema/data version
-or scoring implementation changed. Regenerating the original Rules.lua leaves
-its bytes unchanged.
+writing. The table lists every avoidable spell id with no role: the in-game
+recap marks such a hit as on the guild's avoidable list for any role, while the
+app's death review also checks the mechanic's `roles` (Wild Slash is avoidable
+for dps and healers only). The native `avoidable` flag still applies. Adding
+the Hyjal Summit mechanics moved the data version of `encounters-enabled.json`
+from 1.1.0 to 1.2.0, and the scoring version from 1.7.0 to 1.7.1 so that
+night files mark the new Hyjal scores; no JSON schema or scoring
+implementation changed.
+Regenerating the original Rules.lua leaves its bytes unchanged.
 
 ## Pinned API and field evidence
 

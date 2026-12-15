@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"log"
 	"math"
 	"os"
 	"path/filepath"
@@ -53,6 +54,10 @@ type Manifest struct {
 	PartsDigest   string       `json:"partsDigest"`
 	NightIDs      []string     `json:"nightIds"`
 	Logger        string       `json:"logger"`
+	// Prep is the optional bounded prep excerpt (EXTRACTION-CONTRACT v1). It
+	// is absent, not empty, when there is none, so a manifest without prep is
+	// byte for byte the earlier one.
+	Prep *PrepDescriptor `json:"prep,omitempty"`
 }
 
 // Boundaries are optional raw line-boundary offsets from the existing parser.
@@ -61,6 +66,32 @@ type RawInput struct {
 	Path       string
 	Nights     []NightFile
 	Boundaries []int64
+	// Found names the nights from the app's find pass instead of night files
+	// (upload-only). It never travels with Nights; a scored input omits it, so
+	// its persisted shape and job id are unchanged.
+	Found *Found `json:",omitempty"`
+	// Prep names the excerpt frozen for this job (FreezePrep) by its exact
+	// descriptor. Omitted when there is none, so older jobs keep their shape
+	// and id, and a retry never captures a new one.
+	Prep *PrepDescriptor `json:",omitempty"`
+	// PrepExcerpt is the caller's freshly built excerpt (prepread.Excerpt),
+	// never persisted: Enqueue freezes it (FreezePrep) and records Prep.
+	PrepExcerpt []byte `json:"-"`
+}
+
+// InputScope is the declared night ids and source digest the manifest for in
+// will carry, for binding a prep excerpt's scope to the queued upload.
+func InputScope(in RawInput) ([]string, Digest, error) {
+	ids, source, _, err := inputMetadata(in)
+	return ids, source, err
+}
+
+// Found is what upload-only reads from the find pass in place of the night
+// files' headers: the night ids, the single logger and the log's digest.
+type Found struct {
+	NightIDs []string
+	Logger   string
+	Source   Digest
 }
 type Prepared struct {
 	Manifest Manifest
@@ -68,6 +99,16 @@ type Prepared struct {
 	parts    []string
 	source   string
 	snapshot os.FileInfo
+	prep     string // staged frozen prep object, when the manifest declares one
+}
+
+// objectPath is raw object i in the site's ordinal space: the parts, then the
+// prep object (this uploader sends no index).
+func (p *Prepared) objectPath(i int) string {
+	if i == len(p.parts) {
+		return p.prep
+	}
+	return p.parts[i]
 }
 
 func (p *Prepared) Close() error { return os.RemoveAll(p.dir) }
@@ -187,6 +228,41 @@ func metadata(files []NightFile) ([]string, Digest, string, error) {
 	return out, source, logger, nil
 }
 
+// inputMetadata is metadata for either input: night files, or the find
+// pass's ids held to the same rules (valid ids, at most 100, one named
+// logger, a source digest within the raw limit).
+func inputMetadata(in RawInput) ([]string, Digest, string, error) {
+	if in.Found == nil {
+		return metadata(in.Nights)
+	}
+	f := in.Found
+	if len(in.Nights) != 0 {
+		return nil, Digest{}, "", errors.New("Upload-only names its nights without night files.")
+	}
+	if len(f.NightIDs) == 0 {
+		return nil, Digest{}, "", &Refusal{Code: "no_boss_fight"}
+	}
+	ids := map[string]bool{}
+	for _, id := range f.NightIDs {
+		if !validHash(id) {
+			return nil, Digest{}, "", &Refusal{Code: "no_boss_fight"}
+		}
+		ids[id] = true
+	}
+	if !validHash(f.Source.SHA256) || f.Source.Bytes < 1 || f.Source.Bytes > RawMaxBytes || len(f.Logger) == 0 || len([]rune(f.Logger)) > 256 {
+		return nil, Digest{}, "", errors.New("Night file must identify its source log and single logger before raw upload.")
+	}
+	if len(ids) > 100 {
+		return nil, Digest{}, "", errors.New("Too many nights in one log.")
+	}
+	out := make([]string, 0, len(ids))
+	for id := range ids {
+		out = append(out, id)
+	}
+	sort.Strings(out)
+	return out, f.Source, f.Logger, nil
+}
+
 type contextReader struct {
 	ctx context.Context
 	r   io.Reader
@@ -202,7 +278,7 @@ func (r contextReader) Read(p []byte) (int, error) {
 // Prepare never writes to, renames or deletes the source. Disk staging and a
 // bounded member buffer avoid holding a whole log (or whole 40 MiB part) in RAM.
 func Prepare(ctx context.Context, dir string, in RawInput, now time.Time) (p *Prepared, err error) {
-	ids, source, logger, err := metadata(in.Nights)
+	ids, source, logger, err := inputMetadata(in)
 	if err != nil {
 		return nil, err
 	}
@@ -366,6 +442,21 @@ func Prepare(ctx context.Context, dir string, in RawInput, now time.Time) (p *Pr
 	}
 	if err = p.verify(ctx); err != nil {
 		return p, err
+	}
+	if in.Prep != nil {
+		// dir is <upload state>/staging; frozen excerpts live beside it.
+		gz, e := frozenPrep(filepath.Dir(dir), *in.Prep)
+		if e != nil {
+			// Optional data: never fail or stall the raw upload over it.
+			log.Printf("raid upload: frozen prep excerpt missing or damaged; uploading without it")
+			return p, nil
+		}
+		p.prep = filepath.Join(p.dir, "prep.json.gz")
+		if e = os.WriteFile(p.prep, gz, 0600); e != nil {
+			return p, errors.New("Cannot stage the preparation excerpt.")
+		}
+		d := *in.Prep
+		p.Manifest.Prep = &d
 	}
 	return p, nil
 }

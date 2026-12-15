@@ -22,8 +22,9 @@ type NightSummary struct {
 
 // NightRoleParts summarizes one player's fight scores using the original fight
 // metadata for comparison and the officer page's night table. The caller supplies
-// the same configuration used for scoring; exact parts are rounded only for display.
-func NightRoleParts(fights []model.Fight, night model.NightScore, c cfg.Config) (NightSummary, error) {
+// the same run kind (fights.Run.Kind, as given to NewNight) and configuration
+// used for scoring; exact parts are rounded only for display.
+func NightRoleParts(runKind model.RunKind, fights []model.Fight, night model.NightScore, c cfg.Config) (NightSummary, error) {
 	c = c.Snapshot()
 	out := NightSummary{Parts: map[string]*big.Rat{}}
 	byID := map[string]model.Fight{}
@@ -40,26 +41,18 @@ func NightRoleParts(fights []model.Fight, night model.NightScore, c cfg.Config) 
 	if out.Role == "" {
 		return out, nil
 	}
-	// The table reads the same fights as the score: a fight lacking a core
-	// part is left out unless no fight of the role measured that part.
-	var role nightTotals
+	// The table reads the score's own contributing-fight set (countedRole):
+	// a fight lacking a core part is left out unless no fight of the role
+	// measured that part, and farm wipes carry the score's cap factor.
+	set := countedRole(runKind, fights, byID, night, out.Role, c)
 	for _, fs := range night.Fights {
 		if fs.Role == out.Role {
-			role.include(byID[fs.FightID], fs, integer(0), c)
+			out.ExcludedParts = append(out.ExcludedParts, fs.ExcludedParts()...)
 		}
 	}
-	coreless := role.rankReason(out.Role, c) != ""
 	sums := map[string]*nightTotals{}
-	for _, fs := range night.Fights {
-		if fs.Role != out.Role {
-			continue
-		}
-		out.ExcludedParts = append(out.ExcludedParts, fs.ExcludedParts()...)
-		if fs.UnrankedReason != "" && !coreless {
-			continue
-		}
-		f := byID[fs.FightID]
-		w := fightWeight(f, fs, c)
+	for _, cf := range set.Fights {
+		f, fs, w := cf.Fight, cf.Score, cf.Weight
 		for _, p := range fs.Parts {
 			if !p.Tenths.Present {
 				continue
@@ -78,7 +71,7 @@ func NightRoleParts(fights []model.Fight, night model.NightScore, c cfg.Config) 
 	// The shares follow the score: when the night's bosses all dropped out
 	// for a missing core part, the trash carries the whole table, as it
 	// carries the whole score, even under a zero trash share.
-	dropped := !coreless && role.bossesDropped()
+	dropped := !set.Coreless && set.Totals.bossesDropped()
 	for name, sum := range sums {
 		boss, trash := nightShares(sum.trash.weight.Sign() > 0, c)
 		if dropped {

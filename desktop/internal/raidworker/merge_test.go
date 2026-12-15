@@ -344,8 +344,13 @@ func (f *fakeSite) serve(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 				if !found {
+					// The contract's refusal, byte for byte (score-publish fixtures).
+					b, e := os.ReadFile(filepath.Join("testdata", "score-publish", "response-409-sources-unverified.json"))
+					if e != nil {
+						panic(e)
+					}
 					w.WriteHeader(409)
-					io.WriteString(w, `{"error":"sources_unverified"}`)
+					_, _ = w.Write(b)
 					return
 				}
 			}

@@ -49,6 +49,9 @@ func (m *Manager) Retry() error {
 	if err := m.saveLocked(s); err != nil {
 		return err
 	}
+	if m.refreshLocked(true) {
+		m.heldUntil = time.Time{} // an owner action asks a held job's /me now
+	}
 	m.wakeLocked()
 	return nil
 }
@@ -85,8 +88,8 @@ func recoveryDelay(failures int) time.Duration {
 
 // Compare raw identity, not the filename or the night JSON encoding.
 func sameRaw(a, b RawInput) bool {
-	_, left, _, le := metadata(a.Nights)
-	_, right, _, re := metadata(b.Nights)
+	_, left, _, le := inputMetadata(a)
+	_, right, _, re := inputMetadata(b)
 	return le == nil && re == nil && left.SHA256 == right.SHA256
 }
 

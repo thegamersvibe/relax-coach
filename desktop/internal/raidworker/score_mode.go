@@ -50,6 +50,9 @@ var (
 	errNightInvalid      = errors.New("night_invalid")
 	errScoreIdentity     = errors.New("night_identity")
 	errNoSources         = errors.New("no_sources")
+	// errSourcesUnverified is the site's deterministic refusal of the
+	// reported sourceResults (0043): settled failed, never retried.
+	errSourcesUnverified = errors.New("sources_unverified")
 	// errRouteMissing is a 405, or a 404 without the contract's
 	// {"error":"not_found"} body, from a score route: the site lacks it.
 	errRouteMissing = errors.New("score_route_missing")
@@ -492,7 +495,7 @@ func (c *client) scoreJob(ctx context.Context, conf Config, st *state, s *Summar
 		note, e := c.shadowJob(ctx, st, j, src, prep != nil, pack, night)
 		return "shadow", note, e
 	}
-	outcome, e := c.publishJob(ctx, work, j, src, s.ScoreConfig, pack, night)
+	outcome, e := c.publishJob(ctx, work, j, src, b.reports, s.ScoreConfig, pack, night)
 	return outcome, "", e
 }
 
@@ -513,11 +516,15 @@ func (c *client) scoreSources(ctx context.Context, j *ScoreJob) (scoreSource, er
 	if len(src.Sources) > scoreMaxSources {
 		return src, ErrSourceLimit
 	}
+	// One issued source per raw hash, as the merge reader requires
+	// (merge.go): each one is reported once in sourceResults.
+	seen := map[string]bool{}
 	for i := range src.Sources {
 		m := &src.Sources[i]
-		if m.Manifest.PartCount < 1 || len(m.Parts) < m.Manifest.PartCount {
+		if m.Manifest.PartCount < 1 || len(m.Parts) < m.Manifest.PartCount || seen[m.Manifest.RawHash] {
 			return src, ErrProtocol
 		}
+		seen[m.Manifest.RawHash] = true
 		m.Parts = m.Parts[:m.Manifest.PartCount]
 	}
 	return src, nil
@@ -775,7 +782,7 @@ type scorePublished struct {
 
 // publishJob is S-C's score_publish, the uploads, then score_finish. Nothing
 // is published before finish, and finish settles the job.
-func (c *client) publishJob(ctx context.Context, work string, j *ScoreJob, src scoreSource, note *ScoreConfig, pack Pack, night []byte) (string, error) {
+func (c *client) publishJob(ctx context.Context, work string, j *ScoreJob, src scoreSource, reports []SourceResult, note *ScoreConfig, pack Pack, night []byte) (string, error) {
 	draft := filepath.Join(work, "score-night.json.gz")
 	gz := gzipBytes(night)
 	if os.WriteFile(draft, gz, 0600) != nil {
@@ -783,9 +790,11 @@ func (c *client) publishJob(ctx context.Context, work string, j *ScoreJob, src s
 	}
 	body := map[string]any{
 		"jobId": j.JobID, "attempt": j.Attempt, "sourceSnapshot": src.SourceSnapshot,
-		"night":  map[string]any{"sha256": digest(gz), "bytes": len(gz), "rawBytes": len(night)},
-		"pack":   pack.Manifest,
-		"scored": provenance(note),
+		// Report every issued source; only verified membership earns coverage.
+		"sourceResults": reports,
+		"night":         map[string]any{"sha256": digest(gz), "bytes": len(gz), "rawBytes": len(night)},
+		"pack":          pack.Manifest,
+		"scored":        provenance(note),
 	}
 	var r scorePublished
 	// Acted from the moment score_publish is sent, not when its reply
@@ -925,7 +934,9 @@ func (c *client) scoreRequest(ctx context.Context, route string, body, out any, 
 			return errNoSources
 		case "source_limit":
 			return ErrSourceLimit
-		case "sources_unverified", "not_ready":
+		case "sources_unverified":
+			return errSourcesUnverified
+		case "not_ready":
 			return ErrRetry
 		}
 	case 413:

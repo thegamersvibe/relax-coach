@@ -27,9 +27,11 @@ const rc = Object.freeze({
   setRaidUpload: enabled => call('setRaidUpload',String(enabled)),
   retryRaidUpload: () => call('retryRaidUpload'),
   queueRaidUpload: paths => call('queueRaidUpload',JSON.stringify(paths)),
+  uploadRaidLog: path => call('uploadRaidLog',path),
   refresh: () => call('reportRefresh'),
   raidPage: () => call('raidPage'),
   raidOpen: path => call('raidOpen', path),
+  scoreRemovedLog: () => call('scoreRemovedLog'),
   raidNight: index => call('raidNight', index),
   raidOfficerFile: path => call('raidOfficerFile', path),
   raidChooseLog: () => call('raidChooseLog'),
@@ -58,6 +60,13 @@ const rc = Object.freeze({
 // Guild-upload replies carry their own sequence; a slow read cannot undo an opt-out.
 let uploadSnapshot = null, uploadSaving = false, uploadActionBusy = false, uploadReading = false, uploadNoticeAsked = false;
 const olderUpload = s => uploadSnapshot && typeof s.Seq === 'number' && s.Seq < uploadSnapshot.Seq;
+// Upload log (server scoring) is offered to every linked guild member (member,
+// officer or admin) only when Go's ServerScoring is true: the build's switch is
+// on and this session's /me said the site scores uploaded logs (off or not
+// known yet is false). The Upload log button and the empty-queue Retry line
+// both follow it (#172).
+const uploadMember = s => s.Role === 'member' || s.Role === 'officer' || s.Role === 'admin';
+const uploadOnlyFor = s => s.ServerScoring === true && uploadMember(s);
 function displayUpload(s) {
   if (!s || typeof s.Enabled !== 'boolean') return;
   if (olderUpload(s)) return;
@@ -67,10 +76,37 @@ function displayUpload(s) {
   $('raid-upload-link').disabled = uploadActionBusy || !s.Enabled || s.Linking;
   $('raid-upload-retry').disabled = uploadActionBusy || !s.Linked || !s.Enabled || s.Busy;
   $('raid-upload-queue').disabled = uploadActionBusy || !s.Linked || !s.Enabled;
+  // Upload log (server scoring) is the member default only in a build where
+  // the site scores uploads; otherwise the queue action stays as it was.
+  const uploadOnly = uploadOnlyFor(s);
+  $('raid-upload-log').hidden = !uploadOnly;
+  $('raid-upload-log-note').hidden = !uploadOnly;
+  // A build with the switch on while the site does not say it scores uploaded
+  // logs: a member sees the short reason Go sends; the default build sends none.
+  const uploadOnlyOff = !uploadOnly && typeof s.UploadOnlyNote === 'string' && s.UploadOnlyNote !== '' && uploadMember(s);
+  $('raid-upload-log-off').textContent = uploadOnlyOff ? s.UploadOnlyNote : '';
+  $('raid-upload-log-off').hidden = !uploadOnlyOff;
+  // The night-file rules describe Process on this PC; with Upload log shown the
+  // note above says which action needs a night file (#163 d).
+  $('raid-upload-night-rule').hidden = uploadOnly;
+  $('raid-upload-raw-rule').hidden = uploadOnly;
+  $('raid-upload-log').disabled = uploadActionBusy || !s.Linked || !s.Enabled;
+  $('raid-upload-queue').textContent = uploadOnly ? 'Process on this PC' : 'Queue saved raid night and log';
   $('raid-upload-link-status').textContent = s.LinkMessage || '';
   if (!uploadSaving) $('raid-upload-status').textContent = s.Message || (s.Linked ? 'Linked.' : 'Not linked. No uploads.');
-  const packStatus = $('raid-pack-status');
-  if (packStatus) { packStatus.textContent = s.PackMessage || ''; packStatus.hidden = !s.PackMessage; }
+  // Settings shows the queue notice too: the Raids page is absent for an
+  // account without a local Raids view.
+  for (const id of ['raid-pack-status','raid-upload-pack-status']) {
+    const packStatus = $(id);
+    if (packStatus) { packStatus.textContent = s.PackMessage || ''; packStatus.hidden = !s.PackMessage; }
+  }
+  // A removed upload-only job's log (Go keeps its path while the notice is
+  // shown): Score on this PC runs the normal score path, which needs the Raids view.
+  const removedLog = !!s.PackMessage && typeof s.RemovedLog === 'string' && s.RemovedLog !== '' && !!$('nav-raids');
+  for (const id of ['raid-score-removed','raid-upload-score-removed']) {
+    const button = $(id);
+    if (button) { button.hidden = !removedLog; button.disabled = uploadActionBusy; }
+  }
   if (s.Linked && !uploadNoticeAsked) {
     uploadNoticeAsked = true;
     rc.guildUploadNotice().then(note=>{
@@ -117,7 +153,11 @@ $('raid-upload-retry').addEventListener('click',()=>{
  uploadAction(async()=>{
   const s=await rc.retryRaidUpload();
   // Only a reply at least as new as the shown status may say the queue is empty.
-  if (s && s.Pending===0 && !olderUpload(s)) uploadResult('Nothing is queued to retry. A combat log is queued only after it is scored on the Raids tab.');
+  // Upload log queues a log that was never scored here, so with it offered
+  // the line names both ways a log gets queued (#172).
+  if (s && s.Pending===0 && !olderUpload(s)) uploadResult(uploadOnlyFor(s)
+   ? 'Nothing is queued to retry. A combat log is queued after it is scored on the Raids tab or sent with Upload log.'
+   : 'Nothing is queued to retry. A combat log is queued only after it is scored on the Raids tab.');
   return s;
  });
 });
@@ -132,9 +172,26 @@ $('raid-upload-queue').addEventListener('click',()=>{
    uploadResult(noRaidsText);
    return;
   }
+  scoreThenQueue(()=>rc.raidOpen(logPath));
+  return;
+ }
+ if (/\.txt$/i.test(nightPath.trim()) && !logPath.trim()) {
+  uploadResult('That is a combat log. Put it in the Combat log box and leave the night file empty to score it first.');
+  return;
+ }
+ if (!/(?:^|[\\/])(?:night|raid)-[^\\/]+\.json$/.test(nightPath)) {
+  $('raid-upload-status').textContent='Only raid night files (night-*.json or raid-*.json) can be uploaded. Dungeon night files are skipped.';
+  return;
+ }
+ uploadAction(()=>rc.queueRaidUpload({nightPath,logPath:$('raw-upload-path').value}));
+});
+// Scores a log through the Raids view (open: Raids → Open path, or the removed
+// upload-only job's log): scoring saves the night file and queues its raid
+// nights itself, so nothing else is queued here.
+function scoreThenQueue(open) {
   uploadResult('Scoring this combat log first…');
   uploadAction(async()=>{
-   const shown=await requestRaid(()=>rc.raidOpen(logPath));
+   const shown=await requestRaid(open);
    // raidOpen renders a read or parse failure as a page without a night;
    // data-raid-failed="config" marks raid rules that did not load instead.
    const failed=shown && document.querySelector('#raids-view [data-raid-failed]');
@@ -147,17 +204,23 @@ $('raid-upload-queue').addEventListener('click',()=>{
    else uploadResult(shown ? 'This combat log was scored on the Raids tab. The Raids page shows each night it found and whether it was saved and queued for upload.' : "The scoring result wasn't shown here; check the Raids tab and the upload status before trying again. A message at the top of the page gives the reason when there is one; after switching account or folder, wait for the report to load first.");
    return rc.guildUploadStatus();
   });
+}
+document.addEventListener('click',event=>{
+ if (event.target.closest('#raid-score-removed, #raid-upload-score-removed')) { uploadResult(''); scoreThenQueue(rc.scoreRemovedLog); }
+});
+$('raid-upload-log').addEventListener('click',()=>{
+ const logPath=$('raw-upload-path').value;
+ uploadResult('');
+ if (!logPath.trim()) {
+  uploadResult('Put the combat log in the Combat log box.');
   return;
  }
- if (/\.txt$/i.test(nightPath.trim()) && !logPath.trim()) {
-  uploadResult('That is a combat log. Put it in the Combat log box and leave the night file empty to score it first.');
-  return;
- }
- if (!/(?:^|[\\/])(?:night|raid)-[^\\/]+\.json$/.test(nightPath)) {
-  $('raid-upload-status').textContent='Only raid night files (night-*.json or raid-*.json) can be uploaded. Dungeon night files are skipped.';
-  return;
- }
- uploadAction(()=>rc.queueRaidUpload({nightPath,logPath:$('raw-upload-path').value}));
+ uploadAction(async()=>{
+  // A partial success (a night left out) keeps its omission on the result
+  // line, which the status poll does not rewrite (#163 d).
+  try { const s = await rc.uploadRaidLog(logPath); if (s && s.Result) uploadResult(s.Result); return s; }
+  catch(err) { uploadResult(err.message); throw err; }
+ });
 });
 setInterval(readUploadStatus,5000); // Local status only; all networking stays in Go.
 

@@ -56,19 +56,23 @@ func roleRatio(v *playerView, all map[string]*playerView, value func(*playerView
 	}
 	return ratioPoints(div(x, base), c), n, base
 }
-func output(f model.Fight, v *playerView, all map[string]*playerView, deaths []model.Death, c cfg.Config, absorbEvidence bool) partResult {
-	if p, ok := foreverOutput(f, v, c, absorbEvidence); ok {
+func output(f model.Fight, v *playerView, all map[string]*playerView, deaths []model.Death, c cfg.Config, absorbEvidence, warcraftLogs bool) partResult {
+	if p, ok := foreverOutput(f, v, c, absorbEvidence, warcraftLogs); ok {
 		return p
 	}
 	if v.role == "healer" {
 		return healerOutput(f, v, all, deaths, c)
 	}
-	counts := map[string]int64{"boss_damage": v.damage, "alive_ms": v.aliveMs}
+	counts := map[string]int64{"boss_damage": v.damage, "alive_ms": v.aliveMs, "fight_ms": v.fightMs}
 	value, n, base := roleRatio(v, all, func(p *playerView) *big.Rat {
 		if p.uncalibrated {
 			return nil
 		}
-		return div(integer(p.damage), integer(p.aliveMs))
+		// Whole pull (scoring 1.8.0): damage per millisecond of the fight.
+		// fightMs is positive here because roleRatio only asks players alive
+		// in the pull (p.aliveMs > 0 for peers, v.aliveMs > 0 for the player),
+		// and time alive never exceeds the pull's length.
+		return div(integer(p.damage), integer(p.fightMs))
 	}, c)
 	p := makePart("output", []measure{{"boss_damage", value}}, c.Scoring.MeasureWeights["output"], counts, c)
 	counts["baseline_players"] = int64(n)

@@ -57,6 +57,19 @@ func TestDeathWindowUsesPreviousDeathNotResurrection(t *testing.T) {
 		if len(ds) != 2 {
 			t.Fatalf("deaths=%d", len(ds))
 		}
+		// The window still starts at the preceding death, not at the res: the
+		// 2001 hit stays in the evidence either way.
+		if !reflect.DeepEqual(ds[1].Evidence, []int64{2001, 9999}) {
+			t.Fatalf("res=%v evidence: %v", res, ds[1].Evidence)
+		}
+		if res {
+			// With the res line the 2001 hit and the 2000 sample are on his
+			// corpse (cfg.CorpseHits, cfg.Revivals): they start no unhealed
+			// run and are no health sample (buiden r2), so 9999 -> 10000 is
+			// too short.
+			wantDeath(t, ds[1], death.Unresolved, "low", model.OwnerUndecided, "")
+			continue
+		}
 		wantDeath(t, ds[1], death.Unhealed, "high", model.OwnerHealers, "", healer.Name, healer2.Name)
 	}
 	f := slowDeath(6000)

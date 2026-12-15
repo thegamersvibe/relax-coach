@@ -20,12 +20,77 @@ type groupTotal struct{ weight, coverage, scored, points big.Rat }
 // boss fights that dropped out of the score for a missing core part; it is a
 // count, not a weight, so a dropped boss at zero weight (wipe_weight 0) still
 // shows the night had boss fights.
+//
+// allCovBoss, allCovTrash and allCovFarm hold every fight at its coverage
+// weight and give a coreless night's coverage, so a boss pull under
+// min_coverage_pull_ms gives no coverage there either (E3).
+//
+// farm, covFarm, allFarm and allCovFarm hold the farm wipes (E3) apart from
+// the boss groups, so the cap can scale them together once the night is
+// complete.
 type nightTotals struct {
-	boss, trash       groupTotal
-	covBoss, covTrash groupTotal
-	allBoss, allTrash groupTotal
-	measured          map[string]bool
-	droppedBoss       int
+	boss, trash             groupTotal
+	covBoss, covTrash       groupTotal
+	allBoss, allTrash       groupTotal
+	allCovBoss, allCovTrash groupTotal
+	farm, covFarm           groupTotal
+	allFarm, allCovFarm     groupTotal
+	measured                map[string]bool
+	droppedBoss             int
+}
+
+func (g *groupTotal) scaled(k *big.Rat) groupTotal {
+	var out groupTotal
+	out.weight.Mul(&g.weight, k)
+	out.coverage.Mul(&g.coverage, k)
+	out.scored.Mul(&g.scored, k)
+	out.points.Mul(&g.points, k)
+	return out
+}
+
+func (g *groupTotal) plus(o groupTotal) groupTotal {
+	var out groupTotal
+	out.weight.Add(&g.weight, &o.weight)
+	out.coverage.Add(&g.coverage, &o.coverage)
+	out.scored.Add(&g.scored, &o.scored)
+	out.points.Add(&g.points, &o.points)
+	return out
+}
+
+// farmScale is the factor that caps farm weight f at the configured share of
+// the boss weight o+f: 1 when under the cap, when there is no farm weight, or
+// when there is no other boss weight to cap against.
+func farmScale(o, f *big.Rat, c cfg.Config) *big.Rat {
+	if f.Sign() == 0 || o.Sign() == 0 {
+		return integer(1)
+	}
+	share := decimal(c.Scoring.Night.FarmWipeCap)
+	limit := mul(div(share, sub(integer(1), share)), o)
+	if f.Cmp(limit) <= 0 {
+		return integer(1)
+	}
+	return div(limit, f)
+}
+
+// scoreFarmScale is the farm-wipe cap factor of the fights that give the
+// score: over the core-measured boss fights, or over every boss fight on a
+// coreless night (result). The score and countedRole both read it.
+func (n *nightTotals) scoreFarmScale(coreless bool, c cfg.Config) *big.Rat {
+	if coreless {
+		return farmScale(&n.allBoss.weight, &n.allFarm.weight, c)
+	}
+	return farmScale(&n.boss.weight, &n.farm.weight, c)
+}
+
+// withFarm merges the capped farm wipes into each boss group.
+func (n *nightTotals) withFarm(c cfg.Config) nightTotals {
+	out := *n
+	out.boss = n.boss.plus(n.farm.scaled(n.scoreFarmScale(false, c)))
+	out.covBoss = n.covBoss.plus(n.covFarm.scaled(farmScale(&n.covBoss.weight, &n.covFarm.weight, c)))
+	out.allBoss = n.allBoss.plus(n.allFarm.scaled(n.scoreFarmScale(true, c)))
+	out.allCovBoss = n.allCovBoss.plus(n.allCovFarm.scaled(farmScale(&n.allCovBoss.weight, &n.allCovFarm.weight, c)))
+	out.farm, out.covFarm, out.allFarm, out.allCovFarm = groupTotal{}, groupTotal{}, groupTotal{}, groupTotal{}
+	return out
 }
 
 func (g *groupTotal) add(w, coverage *big.Rat, fs model.FightScore) {
@@ -38,10 +103,18 @@ func (g *groupTotal) add(w, coverage *big.Rat, fs model.FightScore) {
 	}
 }
 
-func (n *nightTotals) include(f model.Fight, fs model.FightScore, coverage *big.Rat, c cfg.Config) {
-	g, cov, all := &n.trash, &n.covTrash, &n.allTrash
+// include adds one fight row and returns its weight (fightWeight, before
+// the farm cap) and whether the row carries the core-measured score (kept).
+// runKind is the run's label the night is scored with: E3's wipe weights
+// and short-pull coverage rule apply to a raid run only (see
+// ProgressWeights).
+func (n *nightTotals) include(f model.Fight, fs model.FightScore, coverage *big.Rat, farm bool, runKind model.RunKind, c cfg.Config) (w *big.Rat, kept bool) {
+	g, cov, all, allCov := &n.trash, &n.covTrash, &n.allTrash, &n.allCovTrash
 	if f.Boss {
-		g, cov, all = &n.boss, &n.covBoss, &n.allBoss
+		g, cov, all, allCov = &n.boss, &n.covBoss, &n.allBoss, &n.allCovBoss
+		if farm {
+			g, cov, all, allCov = &n.farm, &n.covFarm, &n.allFarm, &n.allCovFarm
+		}
 	}
 	if n.measured == nil {
 		n.measured = map[string]bool{}
@@ -53,23 +126,94 @@ func (n *nightTotals) include(f model.Fight, fs model.FightScore, coverage *big.
 			measuredAny = true
 		}
 	}
-	w := fightWeight(f, fs, c)
+	w = fightWeight(f, fs, farm, runKind, c)
+	// A boss pull shorter than min_coverage_pull_ms carries no coverage
+	// weight: beside a counted boss pull, a very short pull cannot pull a
+	// player's coverage under the ranking minimum. A player whose only boss
+	// pulls are all that short has no boss data to rank on and stays
+	// unranked. Its score weight stays. Raid runs only (E3, #186): a
+	// dungeon's short boss pull keeps its coverage weight.
+	cw := w
+	if d := duration(f); runKind == model.RunRaid && f.Boss && d.Present && d.V < c.Scoring.Night.MinCoveragePullMs {
+		cw = integer(0)
+	}
 	all.add(w, coverage, fs)
+	allCov.add(cw, coverage, fs)
 	// A fight that measured parts but not its role's core part drops out of
 	// the score: no weight or points there. It cannot unrank the night by
 	// itself, nor carry the night's score. Its weight stays in the coverage at
 	// zero coverage, so the night shows how little of it was measured. A
 	// fight that measured nothing (partial, unobserved) keeps its weight at
 	// zero coverage in both, as before the core rule.
-	if fs.UnrankedReason == "" || !measuredAny {
+	kept = fs.UnrankedReason == "" || !measuredAny
+	if kept {
 		g.add(w, coverage, fs)
-		cov.add(w, coverage, fs)
+		cov.add(cw, coverage, fs)
 	} else {
-		cov.add(w, integer(0), fs)
+		cov.add(cw, integer(0), fs)
 		if f.Boss {
 			n.droppedBoss++
 		}
 	}
+	return w, kept
+}
+
+// countedFight is one fight of a player's night role as the night score
+// counted it: Weight is its weight as scored (the kind's weight, the
+// short-pull factor and the farm-wipe cap).
+type countedFight struct {
+	Fight  model.Fight
+	Score  model.FightScore
+	Weight *big.Rat
+	Farm   bool
+}
+
+// roleNight is the contributing-fight set of one player's night role, the
+// fights the night score reads, in night order: on a night whose core part
+// some fight measured, the fights that kept it (include's kept); on a
+// coreless night, every fight. Totals is the role's night as include built
+// it and FarmScale the cap factor applied to its farm wipes (1 when
+// uncapped).
+type roleNight struct {
+	Fights    []countedFight
+	Coreless  bool
+	FarmScale *big.Rat
+	Totals    nightTotals
+}
+
+// countedRole builds a scored night's contributing-fight set for one role in
+// one walk, with the score's own selection (include), coreless rule
+// (rankReason) and farm-wipe cap (scoreFarmScale). NightContributing and
+// NightRoleParts read it, never a selection of their own. byID holds every
+// fight of the night; runKind and c are those the night was scored with.
+func countedRole(runKind model.RunKind, fights []model.Fight, byID map[string]model.Fight, night model.NightScore, role string, c cfg.Config) roleNight {
+	farm := FarmWipes(runKind, fights, c)
+	var out roleNight
+	type row struct {
+		f    countedFight
+		kept bool
+	}
+	var rows []row
+	for _, fs := range night.Fights {
+		if fs.Role != role {
+			continue
+		}
+		f := byID[fs.FightID]
+		w, kept := out.Totals.include(f, fs, integer(0), farm[f.ID], runKind, c)
+		rows = append(rows, row{countedFight{f, fs, w, farm[f.ID]}, kept})
+	}
+	out.Coreless = out.Totals.rankReason(role, c) != ""
+	out.FarmScale = out.Totals.scoreFarmScale(out.Coreless, c)
+	for _, r := range rows {
+		if !r.kept && !out.Coreless {
+			continue
+		}
+		if r.f.Farm {
+			r.f.Weight = mul(r.f.Weight, out.FarmScale)
+		}
+		out.Fights = append(out.Fights, r.f)
+	}
+	return out
 }
 
 // bossesDropped reports a night whose boss fights all dropped out of the score
@@ -78,20 +222,22 @@ func (n *nightTotals) include(f model.Fight, fs model.FightScore, coverage *big.
 // gives its score share to the core-measured trash. A night with no boss fight
 // at all is not one, nor one whose kept bosses all weigh zero.
 func (n *nightTotals) bossesDropped() bool {
-	return n.droppedBoss > 0 && n.boss.weight.Sign() == 0
+	return n.droppedBoss > 0 && n.boss.weight.Sign() == 0 && n.farm.weight.Sign() == 0
 }
 
 // result scores the core-measured fights only; its coverage counts every
 // fight at its weight, a core-less fight at zero coverage, so a night scored
 // from thin core evidence shows that coverage and cannot rank on it. When a
-// core part was measured in no fight (coreless), the night keeps a score and
-// coverage from every fight's measured parts and is shown unranked with the
-// core reason.
+// core part was measured in no fight (coreless), the night keeps a score
+// from every fight's measured parts and a coverage from every fight at its
+// coverage weight, and is shown unranked with the core reason.
 func (n *nightTotals) result(c cfg.Config, coreless bool) (model.Opt, int, *big.Rat) {
+	dropped := n.bossesDropped()
+	m := n.withFarm(c)
 	if coreless {
-		return n.score(&n.allBoss, &n.allTrash, &n.allBoss, &n.allTrash, false, c)
+		return m.score(&m.allBoss, &m.allTrash, &m.allCovBoss, &m.allCovTrash, false, c)
 	}
-	return n.score(&n.boss, &n.trash, &n.covBoss, &n.covTrash, n.bossesDropped(), c)
+	return m.score(&m.boss, &m.trash, &m.covBoss, &m.covTrash, dropped, c)
 }
 
 // score gives the night score of b and t, and the coverage of cb and ct.
@@ -143,13 +289,29 @@ func nightShares(hasTrash bool, c cfg.Config) (boss, trash *big.Rat) {
 	return sub(integer(1), trash), trash
 }
 
+// ProgressWeights reports whether a run weighs its boss wipes by progress
+// (scoring 1.8.0 E3, progress_rule "tonight"): a raid run only, as E4's
+// drop rule is raid-only. Every other run keeps the flat wipe_weight, has no
+// farm wipes and so no farm-wipe cap.
+func ProgressWeights(runKind model.RunKind, c cfg.Config) bool {
+	return runKind == model.RunRaid && c.Scoring.Night.ProgressRule == "tonight"
+}
+
 // fightWeight is shared by score aggregation and the transient comparison.
-func fightWeight(f model.Fight, fs model.FightScore, c cfg.Config) *big.Rat {
+// When ProgressWeights holds a progress wipe weighs as a kill and a farm
+// wipe weighs farm_wipe_weight (before the cap); otherwise ("off", or a
+// non-raid run) a wipe weighs wipe_weight.
+func fightWeight(f model.Fight, fs model.FightScore, farm bool, runKind model.RunKind, c cfg.Config) *big.Rat {
 	w := integer(1)
 	if f.Boss {
 		w = decimal(c.Scoring.Night.KillWeight)
 		if f.Success == model.Some(0) {
-			w = decimal(c.Scoring.Night.WipeWeight)
+			switch {
+			case !ProgressWeights(runKind, c):
+				w = decimal(c.Scoring.Night.WipeWeight)
+			case farm:
+				w = decimal(c.Scoring.Night.FarmWipeWeight)
+			}
 		}
 	}
 	if slices.Contains(fs.Flags, "lowConfidenceFight") {
@@ -183,4 +345,35 @@ func rank(out []model.NightScore, coverage []*big.Rat, c cfg.Config) {
 			out[i].UnrankedReason = model.ReasonLowCoverage
 		}
 	}
+}
+
+// FarmWipes lists a raid night's farm wipes under progress_rule "tonight":
+// boss wipes of an encounter and difficulty killed earlier in the same night.
+// It is empty under "off" and for a non-raid run (ProgressWeights). There is
+// no kill history across nights: each night is judged on its own.
+func FarmWipes(runKind model.RunKind, fights []model.Fight, c cfg.Config) map[string]bool {
+	out := map[string]bool{}
+	if !ProgressWeights(runKind, c) {
+		return out
+	}
+	type key struct{ encounter, difficulty int64 }
+	firstKill := map[key]int64{}
+	for _, f := range fights {
+		if !f.Boss || f.Success != model.Some(1) {
+			continue
+		}
+		k := key{f.EncounterID, f.DifficultyID}
+		if s, ok := firstKill[k]; !ok || f.StartMs < s {
+			firstKill[k] = f.StartMs
+		}
+	}
+	for _, f := range fights {
+		if !f.Boss || f.Success != model.Some(0) {
+			continue
+		}
+		if s, ok := firstKill[key{f.EncounterID, f.DifficultyID}]; ok && s < f.StartMs {
+			out[f.ID] = true
+		}
+	}
+	return out
 }

@@ -8,6 +8,7 @@ import (
 )
 
 func (m *Manager) progressContext(ctx context.Context, id string) context.Context {
+	gen := m.transportGen() // progress is this link's: a later link drops it
 	ctx = context.WithValue(ctx, rawSuccessKey{}, func() error {
 		m.mu.Lock()
 		defer m.mu.Unlock()
@@ -19,8 +20,8 @@ func (m *Manager) progressContext(ctx context.Context, id string) context.Contex
 	return context.WithValue(ctx, finishProgressKey{}, func(progress FinishProgress) {
 		m.mu.Lock()
 		defer m.mu.Unlock()
-		if !m.closed && m.enabledLocked() && m.activeID == id && ctx.Err() == nil {
-			m.status.Message = progress.text()
+		if !m.closed && m.enabledLocked() && m.activeID == id && ctx.Err() == nil && m.transportGen() == gen {
+			m.progress = progress.text() // live state of this transfer: the "progress" row
 			m.status.Revision++
 		}
 	})
@@ -28,6 +29,12 @@ func (m *Manager) progressContext(ctx context.Context, id string) context.Contex
 
 func (m *Manager) nextJobLocked() *queued {
 	for _, job := range m.state.Jobs {
+		if job.Stopped {
+			continue
+		}
+		if !m.offerLocked() && pendingUploadOnly(job) {
+			continue // never sent unless the build and this session's /me say server scoring is on
+		}
 		if !job.Stopped && !m.now().Before(job.RetryAfter) {
 			return &job
 		}
@@ -61,7 +68,8 @@ func (m *Manager) markStarted(job *queued) error {
 }
 
 // Raw retries are bounded across worker wakes and restarts, not just HTTP calls.
-func (m *Manager) failedJobLocked(job queued, failure error) bool {
+// record re-records the pass's failure notice when this save changed it.
+func (m *Manager) failedJobLocked(job queued, failure error, record func(string)) bool {
 	if errors.Is(failure, context.Canceled) {
 		return false
 	}
@@ -78,12 +86,14 @@ func (m *Manager) failedJobLocked(job queued, failure error) bool {
 			s.Jobs[i].RetryAfter = m.now().Add(recoveryDelay(s.Jobs[i].Failures))
 		}
 		if err := m.saveLocked(s); err != nil {
-			m.status.Message = err.Error()
+			record(err.Error())
 			return false
 		}
 		if stop {
-			m.status.Message += " This upload has stopped; local files are kept."
+			record(failure.Error() + " This upload has stopped; local files are kept.")
 		}
+		// Not stopped: the queue's line is unchanged (no wait was set), so
+		// the failure the pass recorded still stands.
 		return stop
 	}
 	return false
@@ -96,7 +106,7 @@ func retireJob(s *uploadState, job queued) {
 			s.Jobs[i].Stopped = true
 		}
 	}
-	_, source, _, err := metadata(job.Input.Nights)
+	_, source, _, err := inputMetadata(job.Input)
 	if err == nil && job.Started && !containsStringValue(s.Abandon, source.SHA256) {
 		s.Abandon = append(append([]string(nil), s.Abandon...), source.SHA256)
 	}

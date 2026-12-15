@@ -20,7 +20,7 @@ type NightFailure struct {
 	DroppedHashes []string  `json:"droppedHashes,omitempty"`
 }
 
-var failureReasons = []error{ErrConfig, ErrProtocol, ErrTransfer, ErrIntegrity, ErrRetry, ErrChanged, ErrMismatch, ErrBudget, ErrPackUnavailable, ErrPipelineNight, ErrPackBuild, ErrPackLimit, ErrMemory, ErrParseBudget, ErrMembership, ErrNightIdentity, ErrTrimDifference, errUploadConflict, errPartsPending, errNotFound, errAppVersionKept, errWorkerVersionKept, errServerScored}
+var failureReasons = []error{ErrConfig, ErrProtocol, ErrTransfer, ErrIntegrity, ErrRetry, ErrChanged, ErrMismatch, ErrBudget, ErrPackUnavailable, ErrPipelineNight, ErrPackBuild, ErrPackLimit, ErrMemory, ErrParseBudget, ErrMembership, ErrNightIdentity, ErrTrimDifference, ErrAmbiguousClock, errUploadConflict, errPartsPending, errNotFound, errAppVersionKept, errWorkerVersionKept, errServerScored}
 
 func validFailureReason(reason string) bool {
 	for _, e := range failureReasons {
@@ -80,11 +80,11 @@ func (s *state) failNight(id string, err error, drops []DroppedSource) (NightFai
 	if f.Attempts < 1_000_000 {
 		f.Attempts++
 	}
-	// A changed trimmed identity and the pipeline pack refusals are
+	// A changed trimmed identity, an ambiguous run clock and the pipeline pack refusals are
 	// deterministic for the same source bytes: wait up to a day between tries.
 	cap := time.Hour
 	switch f.Reason {
-	case ErrNightIdentity.Error(), ErrPipelineNight.Error(), ErrPackBuild.Error(), ErrPackLimit.Error():
+	case ErrNightIdentity.Error(), ErrAmbiguousClock.Error(), ErrPipelineNight.Error(), ErrPackBuild.Error(), ErrPackLimit.Error():
 		cap = 24 * time.Hour
 	}
 	delay := time.Minute
