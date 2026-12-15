@@ -123,9 +123,11 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   rank and the card says "No rank: output couldn't be scored on any pull (form
   unclear)". Every other spec is unchanged.
 - Form time is read from the form auras and form-only casts in log order. A
-  removal of a form he is not in leaves his current form. Deaths are not
-  modelled: a form with no logged removal counts to the end of the pull, which
-  can only inflate that form's share and cannot flip the cell.
+  removal of a form he is not in leaves his current form. A line stamped
+  before the previous one counts at the previous stamp; events are never
+  sorted by time. Deaths are not modelled: a form with no logged removal
+  counts to the end of the pull, which can only inflate that form's share and
+  cannot flip the cell.
 - `specs.json` `druid_forms` lists the bear and cat form auras and form-only
   abilities; `scoring.json` `druid_form` holds `min_form_share` (0.5) and
   `dominant_share` (0.8). Both are optional; when either is absent a feral

@@ -99,7 +99,9 @@ func druidFormTimeline(f model.Fight, id string, c cfg.Config) druidFormResult {
 	var bear [][2]int64
 	clip := func(t int64) int64 { return min(max(t, start), end) }
 	move := func(t int64, fill druidFormState) {
-		t = clip(t)
+		// Log order (FU1): a line stamped before the last one counts at
+		// the last stamp, so the time between keeps the old form.
+		t = max(clip(t), last)
 		if t > last {
 			spent[fill] += t - last
 			if fill == formBear {
