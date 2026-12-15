@@ -85,10 +85,11 @@
   },
   {
     "file": "desktop/internal/raid/score/view.go",
-    "old": "e.Kind == model.Resurrect && !live",
-    "new": "false && e.Kind == model.Resurrect && !live",
+    "old": "if !live && slices.Contains(revive[i], id) {",
+    "new": "if false && !live && slices.Contains(revive[i], id) {",
     "killed_by": "TestOutputAliveAndStreams",
-    "rule": "resurrection time alive"
+    "rule": "resurrection time alive",
+    "reanchored": "corpse-state rules (#202-#204): same mutation on the cfg.Revivals reader"
   },
   {
     "file": "desktop/internal/raid/score/view.go",
@@ -3099,5 +3100,19 @@
     "new": "if p != v && p.role == v.role && p.aliveMs > 0 && p.observed {",
     "killed_by": "TestOffTank_OnlyDpsPeerOffTankIsNoRolePeer",
     "rule": "1.9.11 R2: an off-tank is not a dps peer for the no-peer rule"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "!slices.Contains(f.BossUnits, e.Src.ID) || corpse[i] {",
+    "new": "!slices.Contains(f.BossUnits, e.Src.ID) || (false && corpse[i]) {",
+    "killed_by": "TestCorpseStateAggroEpisodeIgnoresCorpseSwing",
+    "rule": "AGGRO a boss swing on the corpse (cfg.CorpseHits) is no aggro episode, corpse audit"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": "if !live && slices.Contains(revive[i], id) {",
+    "new": "if !live && e.Dst.ID == id && e.Kind == model.Resurrect && len(slices.Clip(revive[i])) >= 0 {",
+    "killed_by": "TestCorpseStateTimeAliveEndsAtTheEffectiveRevival",
+    "rule": "ALIVE time alive restarts at the effective revival (cfg.Revivals), corpse audit"
   }
 ]

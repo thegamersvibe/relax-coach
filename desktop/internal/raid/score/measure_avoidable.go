@@ -220,7 +220,8 @@ func seenMaxHP(f model.Fight, v *playerView) bool {
 // death opens its killing unit's grace the same way (the tank is not back on
 // it yet), after the window above. A tank is alive again from a resurrection
 // unless his next health sample reads 0; then from his first positive sample
-// after it (cfg.Revivals, as the death engine's lost-boss check).
+// after it (cfg.Revivals, as the death engine's lost-boss check). A swing on
+// the player's own corpse (cfg.CorpseHits, as the death rules) is no aggro.
 func aggroEpisodes(f model.Fight, v *playerView, rule cfg.EncounterRule, deaths []model.Death, c cfg.Config) int64 {
 	tanks := map[string]bool{}
 	for id, role := range f.Roles {
@@ -240,6 +241,7 @@ func aggroEpisodes(f model.Fight, v *playerView, rule cfg.EncounterRule, deaths 
 	}
 	events := ordered(f.Events)
 	revive := cfg.Revivals(events)   // a resurrection his next sample contradicts waits for a positive one
+	corpse := cfg.CorpseHits(events) // a swing on his corpse is no aggro (the death rules' mask)
 	lostBoss := map[string][]int64{} // boss unit -> lost-boss deaths it killed
 	killer := map[string]string{}    // player -> the boss unit that last swung at him
 	opens := map[int]string{}        // event index of a lost-boss death -> its killing unit
@@ -288,7 +290,7 @@ func aggroEpisodes(f model.Fight, v *playerView, rule cfg.EncounterRule, deaths 
 		if e.SpellID != 0 && slices.Contains(rule.ThreatResetSpellIDs, e.SpellID) {
 			reset = model.Some(e.TimeMs)
 		}
-		if e.Kind != model.Damage || e.Stream != model.SwingLanded || e.Dst.ID != v.actor.ID || !slices.Contains(f.BossUnits, e.Src.ID) {
+		if e.Kind != model.Damage || e.Stream != model.SwingLanded || e.Dst.ID != v.actor.ID || !slices.Contains(f.BossUnits, e.Src.ID) || corpse[i] {
 			continue
 		}
 		opened, inGrace := grace[e.Src.ID]

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"os"
 	"path/filepath"
 	"time"
@@ -97,28 +98,80 @@ func validManifest(m Manifest) bool {
 	}
 	return rawBytes == m.RawBytes && m.PartsDigest == orderedPartsDigest(m.Parts)
 }
-func (c *Client) record(s rawSummary) error {
+
+// A receipt raw-<hash>.json that exists but is not usable is one of two
+// kinds. errReceiptUnreadable: it could not be read (locked, I/O) or read
+// but does not parse (torn by a crash mid-write, garbage bytes), so what it
+// records is unknown. errReceiptForeign: it is not this raw's receipt (not a
+// regular file, over the size limit, gone between stat and read, or naming
+// another raw). record and AbandonRaw refuse both; the prep sweep keeps
+// every copy on the first and treats the second as no receipt.
+var (
+	errReceiptUnreadable = errors.New("receipt unreadable")
+	errReceiptForeign    = errors.New("not this raw's receipt")
+)
+
+// receiptFile is raw-<hash>.json as every reader first decodes it: the
+// summary, and prep left raw for the readers that need it (rawReceipt).
+// json.RawMessage accepts any JSON value, so this parses exactly when the
+// summary does.
+type receiptFile struct {
+	rawSummary
+	Prep json.RawMessage `json:"prep,omitempty"`
+}
+
+// readReceipt is the one rule for reading a local receipt, shared by record,
+// AbandonRaw and the prep sweep (readReceiptPrep): a missing receipt is
+// (nil, nil); otherwise a usable receipt or one of the errors above.
+func readReceipt(dir, hash string) (*receiptFile, error) {
+	path := filepath.Join(dir, "raw-"+hash+".json")
+	st, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, errReceiptUnreadable
+	}
+	if !st.Mode().IsRegular() || st.Size() > int64(limits.Response) {
+		return nil, errReceiptForeign
+	}
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, errReceiptForeign
+	}
+	if err != nil {
+		return nil, errReceiptUnreadable
+	}
+	var r receiptFile
+	if json.Unmarshal(data, &r) != nil {
+		return nil, errReceiptUnreadable
+	}
+	if r.RawHash != hash {
+		return nil, errReceiptForeign
+	}
+	return &r, nil
+}
+
+// record writes the local receipt. prep is the descriptor the transferred
+// manifest declared; a complete receipt keeps it so a later re-send can
+// replay what the site stored (rawReceipt).
+func (c *Client) record(s rawSummary, prep *PrepDescriptor) error {
 	// A speculative start (or pending reply) cannot erase a verified receipt.
 	if s.Status != "complete" {
-		path := filepath.Join(c.dir, "raw-"+s.RawHash+".json")
-		st, err := os.Lstat(path)
-		if err == nil {
-			if !st.Mode().IsRegular() || st.Size() > int64(limits.Response) {
-				return errors.New("Could not read upload confirmation.")
-			}
-			data, e := os.ReadFile(path)
-			var previous rawSummary
-			if e != nil || json.Unmarshal(data, &previous) != nil || previous.RawHash != s.RawHash {
-				return errors.New("Could not read upload confirmation.")
-			}
-			if previous.Status == "complete" {
-				return nil
-			}
-		} else if !errors.Is(err, os.ErrNotExist) {
+		previous, err := readReceipt(c.dir, s.RawHash)
+		if err != nil {
 			return errors.New("Could not read upload confirmation.")
 		}
+		if previous != nil && previous.Status == "complete" {
+			return nil
+		}
 	}
-	data, _ := json.Marshal(s)
+	receipt := rawReceipt{rawSummary: s}
+	if s.Status == "complete" && prep != nil {
+		d := *prep
+		receipt.Prep = &d
+	}
+	data, _ := json.Marshal(receipt)
 	if err := privateWrite(c.dir, "raw-"+s.RawHash+".json", data); err != nil {
 		return errors.New("Could not record upload confirmation. The local log is kept.")
 	}
@@ -139,7 +192,7 @@ func (c *Client) transfer(ctx context.Context, p *Prepared, remote rawRemote) er
 		return err
 	}
 	// Persist before start: a lost response can still leave a pending site row.
-	if err := c.record(rawSummary{RawHash: m.RawHash, Status: "pending"}); err != nil {
+	if err := c.record(rawSummary{RawHash: m.RawHash, Status: "pending"}, nil); err != nil {
 		return err
 	}
 	var state rawStart
@@ -160,8 +213,15 @@ func (c *Client) transfer(ctx context.Context, p *Prepared, remote rawRemote) er
 	if err = validateSummary(state.rawSummary, m); err != nil {
 		return err
 	}
+	// The start succeeded with m's prep choice: a managed job saves it
+	// before anything else, so its later passes declare the same.
+	if save, ok := ctx.Value(startPrepSaveKey{}).(func(*PrepDescriptor) error); ok {
+		if err = save(m.Prep); err != nil {
+			return err
+		}
+	}
 	if state.Status == "complete" {
-		return c.recordStep(ctx, state.rawSummary)
+		return c.recordStep(ctx, state.rawSummary, m.Prep)
 	}
 	for i := 0; i < rawObjects(m); i++ {
 		rejected := map[string]bool{}
@@ -189,6 +249,11 @@ func (c *Client) transfer(ctx context.Context, p *Prepared, remote rawRemote) er
 			}
 			if part.State == "missing" {
 				f, e := os.Open(p.objectPath(i))
+				if e != nil && i == m.PartCount && m.Prep != nil {
+					// The start declared prep: never fall back prep-less.
+					log.Printf("raid upload: staged preparation excerpt vanished after the start declared it; upload stopped")
+					return ErrPrepVanished
+				}
 				if e != nil {
 					return errors.New("Staged upload part is unavailable.")
 				}
@@ -215,7 +280,7 @@ func (c *Client) transfer(ctx context.Context, p *Prepared, remote rawRemote) er
 					return &Refusal{Code: "unexpected_response"}
 				}
 				state.rawSummary = summary
-				if err = c.recordStep(ctx, summary); err != nil {
+				if err = c.recordStep(ctx, summary, m.Prep); err != nil {
 					return err
 				}
 				break
@@ -253,10 +318,10 @@ func (c *Client) transfer(ctx context.Context, p *Prepared, remote rawRemote) er
 	if done.Status != "complete" {
 		return &Refusal{Status: 409, Code: "parts_pending"}
 	}
-	return c.recordStep(ctx, done)
+	return c.recordStep(ctx, done, m.Prep)
 }
-func (c *Client) recordStep(ctx context.Context, summary rawSummary) error {
-	if err := c.record(summary); err != nil {
+func (c *Client) recordStep(ctx context.Context, summary rawSummary, prep *PrepDescriptor) error {
+	if err := c.record(summary, prep); err != nil {
 		return err
 	}
 	return rawStepSucceeded(ctx)

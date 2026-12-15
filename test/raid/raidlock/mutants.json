@@ -1,8 +1,8 @@
 [
   {
     "file": "desktop/raid_lock.go",
-    "old": "if len(data) > raidSaveMaxBytes {",
-    "new": "if false && len(data) > raidSaveMaxBytes {",
+    "old": "func raidAdmission(data []byte, now time.Time) error {\n\tif len(data) > raidSaveMaxBytes {",
+    "new": "func raidAdmission(data []byte, now time.Time) error {\n\tif false && len(data) > raidSaveMaxBytes {",
     "killed_by": "TestRaidLockBudgetAndOptionalGuild"
   },
   {
@@ -31,8 +31,8 @@
   },
   {
     "file": "desktop/raid_opening.go",
-    "old": "save, err := b.app.raidSaveLocked()\n\tif err != nil {",
-    "new": "save, err := b.app.raidSaveLocked()\n\tif false && err != nil {",
+    "old": "\tif err != nil {\n\t\tb.app.raidSelection = nil",
+    "new": "\tif false && err != nil {\n\t\tb.app.raidSelection = nil",
     "killed_by": "TestRaidLockSelectedAccount"
   },
   {
@@ -184,5 +184,17 @@
     "old": "Seq: seq}, err",
     "new": "Seq: seq / seq}, err",
     "killed_by": "TestRaidLockReportSeq"
+  },
+  {
+    "file": "desktop/internal/raid/upload/server_scoring.go",
+    "old": "\tif !m.enabledLocked() {\n\t\tm.mu.Unlock()\n\t\treturn false, errUploadsOff\n",
+    "new": "\tif false && !m.enabledLocked() {\n\t\tm.mu.Unlock()\n\t\treturn false, errUploadsOff\n",
+    "killed_by": "TestRaidLockSiteOffSendsNoMe"
+  },
+  {
+    "file": "desktop/internal/raid/upload/server_scoring.go",
+    "old": "\tm.linkLocked()\n\tif !m.enabledLocked() {\n\t\treturn false\n\t}\n",
+    "new": "\tm.linkLocked()\n\tif false && !m.enabledLocked() {\n\t\treturn false\n\t}\n",
+    "killed_by": "TestRaidLockSiteOffDropsHeldOfficer"
   }
 ]
