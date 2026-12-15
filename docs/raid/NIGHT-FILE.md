@@ -589,7 +589,10 @@ mechanics (30) remain unavailable. Only `OwnerKind=player` with the full logged
 name in `Owners` permits a death charge. Unresolved, unhealed and after-wipe
 causes are not charged here. The configured death penalty scales linearly from
 full at the pull to half at the end. Non-tanks lose the configured penalty per
-landed boss swing; scores floor at zero. Utility counts interrupts and dispels
+landed boss swing; scores floor at zero. Boss swings never apply to a tank: on
+a raid run a tank's mechanics coverage counts deaths and avoidable only, their
+weights scaled back to the full mechanics weight (scoring 1.9.0), so the score
+does not move and only the coverage weight does. Utility counts interrupts and dispels
 but has no measured score. Idle trash is visible through active/alive evidence;
 no new flag is added to the closed format-version-1 flag list.
 
@@ -654,8 +657,8 @@ every value and fails if this table differs:
 | Two or more DPS | 0.90 | 0.84 |
 | Two or more healers | 0.89 | 0.82 |
 | Lone healer | 0.40 | 0.34 |
-| Two or more tanks | 0.72 | 0.65 |
-| Lone tank | 0.31 | 0.24 |
+| Two or more tanks | 0.78 | 0.71 |
+| Lone tank | 0.37 | 0.30 |
 <!-- coverage-table:end -->
 
 Measurable peer output and activity are prerequisites for the non-lone rows.
