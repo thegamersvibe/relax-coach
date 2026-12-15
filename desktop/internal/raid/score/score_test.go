@@ -57,7 +57,7 @@ func TestLoneTankCoverage(t *testing.T) {
 	for _, tc := range []struct {
 		reports []model.PrepReport
 		cov     int
-	}{{nil, 24}, {[]model.PrepReport{stock(f.Players[0])}, 31}} {
+	}{{nil, 30}, {[]model.PrepReport{stock(f.Players[0])}, 37}} {
 		got := score.Score([]model.Fight{f}, nil, tc.reports, c)
 		if len(got) != 1 || got[0].Coverage != tc.cov || !got[0].Tenths.Present || got[0].Rank.Present {
 			t.Fatalf("want provisional %d got %+v", tc.cov, got)
@@ -72,8 +72,8 @@ func TestLoneTankCoverage(t *testing.T) {
 			t.Fatalf("prep %+v", p)
 		}
 	}
-	c.Scoring.Confidence.ProvisionalMinCoverage = .25
-	if got := score.Score([]model.Fight{f}, nil, nil, c)[0]; got.Tenths.Present || got.Coverage != 24 {
+	c.Scoring.Confidence.ProvisionalMinCoverage = .31
+	if got := score.Score([]model.Fight{f}, nil, nil, c)[0]; got.Tenths.Present || got.Coverage != 30 {
 		t.Fatalf("below threshold %+v", got)
 	}
 	f.Events = nil

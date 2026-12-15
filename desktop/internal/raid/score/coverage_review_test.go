@@ -49,12 +49,16 @@ func TestStockSingleTankedBossLowersCoverage(t *testing.T) {
 		ranked       bool
 		wantedReason string
 	}{
-		{"5 bosses, no prep", 5, true, false, 57, 65, false, model.ReasonLowCoverage},
-		{"5 bosses, prep", 5, true, true, 64, 72, true, ""},
-		{"7 bosses, no prep", 7, true, false, 59, 65, false, model.ReasonLowCoverage},
-		{"8 bosses, no prep", 8, true, false, 60, 65, true, ""},
-		{"12 bosses, no prep", 12, true, false, 62, 65, true, ""},
-		{"control: every boss two-tank, no prep", 5, false, false, 65, 65, true, ""},
+		// 1.9.11 C1: a tank's mechanics coverage leaves out boss_swings, so a
+		// paired boss is 51.875/72.5 = .7155 and the single-tanked one
+		// 21.875/72.5 = .3017 without prep (.7845/.3707 with stock prep).
+		{"3 bosses, no prep", 3, true, false, 57, 71, false, model.ReasonLowCoverage},
+		{"5 bosses, no prep", 5, true, false, 63, 71, true, ""},
+		{"5 bosses, prep", 5, true, true, 70, 78, true, ""},
+		{"7 bosses, no prep", 7, true, false, 65, 71, true, ""},
+		{"8 bosses, no prep", 8, true, false, 66, 71, true, ""},
+		{"12 bosses, no prep", 12, true, false, 68, 71, true, ""},
+		{"control: every boss two-tank, no prep", 5, false, false, 71, 71, true, ""},
 	} {
 		var fs []model.Fight
 		for i := 0; i < tc.bosses; i++ {

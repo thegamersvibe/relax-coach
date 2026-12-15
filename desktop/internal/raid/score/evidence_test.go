@@ -82,6 +82,24 @@ func evidenceCheck(ns []model.NightScore, c cfg.Config) error {
 					raw["bag_gear"] = c.Scoring.CountStartScore - c.Scoring.CountPenalties["better_item_in_bags"]*value("better_gear_slots")
 				}
 				inner := c.Scoring.MeasureWeights[p.Name]
+				if p.Name == "mechanics" && f.Role == "tank" && inner["boss_swings"] > 0 {
+					// 1.9.11 C1: boss_swings never applies to a tank; the
+					// other measures are scaled back to the full weight.
+					all, applicable := 0.0, 0.0
+					for key, v := range inner {
+						all += v
+						if key != "boss_swings" {
+							applicable += v
+						}
+					}
+					scaled := map[string]float64{}
+					for key, v := range inner {
+						if key != "boss_swings" {
+							scaled[key] = v * all / applicable
+						}
+					}
+					inner = scaled
+				}
 				if p.Name == "output" && f.Role == "healer" {
 					inner = map[string]float64{"healer_team": c.Scoring.Healer.TeamShare * 100, "healer_individual": c.Scoring.Healer.IndividualShare * 100}
 				}
@@ -180,11 +198,12 @@ func TestCoverageWeightedNight(t *testing.T) {
 			b.ID = "low"
 			ns := score.Score([]model.Fight{a, b}, nil, nil, c)
 			n := playerScore(t, ns, a.Players[0])
-			// Exact coverage is 47.5/75 and 17.5/75; the denominator cancels.
+			// Exact coverage is 51.875/75 and 21.875/75 (tank mechanics at
+			// .625, 1.9.11 C1); the denominator cancels.
 			x, y := n.Fights[0], n.Fights[1]
-			want := int64(math.Round((float64(x.Tenths.V)*47.5 + float64(y.Tenths.V)*17.5) / 65))
-			if n.Tenths != model.Some(want) || n.Coverage != 43 {
-				t.Fatalf("night coverage weighting got %v/%d want %d/43", n.Tenths, n.Coverage, want)
+			want := int64(math.Round((float64(x.Tenths.V)*51.875 + float64(y.Tenths.V)*21.875) / 73.75))
+			if n.Tenths != model.Some(want) || n.Coverage != 49 {
+				t.Fatalf("night coverage weighting got %v/%d want %d/49", n.Tenths, n.Coverage, want)
 			}
 		})
 	}

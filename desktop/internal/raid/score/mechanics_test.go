@@ -27,7 +27,7 @@ func TestMechanicsOwnership(t *testing.T) {
 		t.Fatalf("mechanics %+v", p)
 	}
 	tank := part(t, playerScore(t, ns, b), "mechanics")
-	if tank.Coverage != 50 || tank.Tenths != model.Some(1000) {
+	if tank.Coverage != 62 || tank.Tenths != model.Some(1000) {
 		t.Fatalf("tank %+v", tank)
 	}
 	if _, ok := tank.Evidence.Counts["measured.boss_swings"]; ok {
