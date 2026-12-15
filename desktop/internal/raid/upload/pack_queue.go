@@ -103,9 +103,16 @@ func (m *Manager) updatePackJob(job *queued, change func(*queued)) error {
 	return m.updateJobIf(job, true, change)
 }
 func (m *Manager) updateJobIf(job *queued, currentOnly bool, change func(*queued)) error {
+	return m.updatePassJob(nil, job, currentOnly, change)
+}
+
+// updatePassJob is updateJobIf for a save that belongs to one pass: when the
+// pass's ctx is canceled (SetEnabled(false) cancels it under m.mu) the save is
+// refused, even if the same job ID was resumed and is active again.
+func (m *Manager) updatePassJob(ctx context.Context, job *queued, currentOnly bool, change func(*queued)) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.closed || !m.enabledLocked() || m.activeID != job.ID {
+	if m.closed || !m.enabledLocked() || m.activeID != job.ID || (ctx != nil && ctx.Err() != nil) {
 		return context.Canceled
 	}
 	s := m.state
