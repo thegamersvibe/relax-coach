@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"strings"
@@ -70,12 +71,16 @@ func TestPartReasons_LabelIsWhyLine(t *testing.T) {
 			"replacesNightText": "Unranked: " + model.CorePartReason("output"),
 			"unrankedReason":    model.CorePartReason("output"),
 			"perPullCases":      out,
+			"fixture":           "desktop/internal/raid/score/testdata/go-night-part-reasons-v1.json (S6 source; gate on, r3 all-unclear night)",
 		}
-		b, err := json.MarshalIndent(doc, "", "  ")
-		if err != nil {
+		var b bytes.Buffer
+		enc := json.NewEncoder(&b)
+		enc.SetEscapeHTML(false)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(doc); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(path, append(b, '\n'), 0o644); err != nil {
+		if err := os.WriteFile(path, b.Bytes(), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
