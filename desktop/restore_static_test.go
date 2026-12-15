@@ -7,6 +7,7 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -67,6 +68,11 @@ func TestRestoreBoundRootRevalidation(t *testing.T) {
 	defer root.Close()
 	old := game + "-old"
 	if err = os.Rename(game, old); err != nil {
+		if runtime.GOOS == "windows" {
+			// The OS itself refuses to rename a folder that has an open root handle,
+			// so the swap this test simulates cannot happen there.
+			t.Skipf("Windows refuses to swap a folder held by os.OpenRoot: %v", err)
+		}
 		t.Fatal(err)
 	}
 	addonPut(t, game, dst+"/Core.lua", "foreign")
