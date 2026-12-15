@@ -55,6 +55,7 @@ func (f *fakeSite) serveScoreConfig(w http.ResponseWriter, r *http.Request) {
 	f.configCalls++
 	raw, _ := io.ReadAll(r.Body)
 	f.configRequests = append(f.configRequests, raw)
+	f.configReaders = append(f.configReaders, strings.Join(r.Header.Values("X-Raid-Rules-Reader"), "|"))
 	sc := f.scoreConfig
 	if sc == nil {
 		w.Header().Set("Content-Type", "text/html")
@@ -491,4 +492,40 @@ func TestScoreConfigFrozenFixtures(t *testing.T) {
 			t.Errorf("accepted %s: %v", bad, err)
 		}
 	}
+}
+
+// withAvoidable is the frozen rules document with an officer avoidable section
+// laid in (same revision).
+func withAvoidable(t *testing.T, section string) []byte {
+	t.Helper()
+	var d map[string]any
+	if err := json.Unmarshal(fixtureBytes(t, "rules-body.json"), &d); err != nil {
+		t.Fatal(err)
+	}
+	d["avoidable"] = json.RawMessage(section)
+	b, err := json.Marshal(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// The worker build is part of the reader floor: it tells the site it reads the
+// avoidable section, and one entry its bundle cannot apply drops that entry,
+// never the officers' rules (no fall back to the built-in rules). The night
+// equals the app's night under the same document.
+func TestScoreConfigAvoidableEntryDroppedKeepsHostedRules(t *testing.T) {
+	doc := withAvoidable(t, `{"enabled":true,"abilities":[{"encounterId":3337,"spellId":1250396,"enabled":false},{"encounterId":3345,"spellId":1328846,"enabled":true,"weight":0.5}],"progressBosses":[]}`)
+	sc := fixtureConfig(t)
+	sc.rules = &siteDoc{int64(7), doc}
+	f, c := scoreConfigSite(t, sc)
+	s := runMerged(t, f, c)
+	if len(f.configReaders) != 1 || f.configReaders[0] != "avoidable-1" {
+		t.Fatalf("score_config reader header %q", f.configReaders)
+	}
+	want := appNight(t, f.uploadedRaw(t), appConfig(t, doc, sc.baseline.body))
+	if got := f.workerNight(t); !bytes.Equal(got, want) {
+		t.Fatalf("worker night is not the app's night under the same document:\n%.400s", got)
+	}
+	wantNote(t, s, ScoreConfig{Rules: "hosted:7", Baseline: "hosted:2026-01-02.1", Notes: []string{"avoidable_dropped:1"}})
 }

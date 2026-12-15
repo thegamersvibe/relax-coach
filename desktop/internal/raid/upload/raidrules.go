@@ -17,6 +17,16 @@ var ErrRaidRulesNotLinked = errors.New("not linked; no hosted raid rules request
 // the cache.
 var ErrRaidRulesRefused = errors.New("hosted raid rules download refused")
 
+// RaidRulesReaderHeader names, on every rules request (the app's and the
+// score worker's), which optional sections this reader applies. The site
+// serves the officers' avoidable section only to a request that names
+// RaidRulesReader; an older app or worker, which would refuse the whole
+// document for it, is served the document without it.
+const (
+	RaidRulesReaderHeader = "X-Raid-Rules-Reader"
+	RaidRulesReader       = "avoidable-1"
+)
+
 // RaidRulesReply is one answer to GET /api/companion/raid-rules.
 type RaidRulesReply struct {
 	NotModified bool   // 304 for the tag that was sent
@@ -30,7 +40,7 @@ type RaidRulesReply struct {
 // JSON error is no_rules is the site saying nothing is saved yet (NoRules);
 // every other answer that is not 200 or 304 is a *Refusal, and none unlinks.
 func (c *Client) FetchRaidRules(ctx context.Context, etag string) (RaidRulesReply, error) {
-	r, err := c.fetchHashed(ctx, "/api/companion/raid-rules", etag, RaidRulesMaxBytes, ErrRaidRulesNotLinked, ErrRaidRulesRefused)
+	r, err := c.fetchHashed(ctx, "/api/companion/raid-rules", etag, RaidRulesMaxBytes, ErrRaidRulesNotLinked, ErrRaidRulesRefused, RaidRulesReaderHeader, RaidRulesReader)
 	var refusal *Refusal
 	if errors.As(err, &refusal) && refusal.Status == 404 && refusal.Code == "no_rules" {
 		return RaidRulesReply{NoRules: true}, nil

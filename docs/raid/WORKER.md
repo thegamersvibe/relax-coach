@@ -460,7 +460,11 @@ The run summary (the one JSON line per run) carries `score_config`:
 dir's own, as before). `notes`, only when something fell back, holds fixed
 codes: `score_config_unavailable`, `no_site_rules`, `no_site_baseline`,
 `rules_refused:<revision>`, `baseline_refused:<version>`,
-`cache_write_failed:rules`, `cache_write_failed:baseline`. The night file says
+`cache_write_failed:rules`, `cache_write_failed:baseline`, and
+`avoidable_dropped:<n>` (hosted rules applied, `n` officer avoidable entries
+not applied: an entry counts once however many problems it has, and a section
+dropped whole counts each entry it carried, at least 1; see
+`docs/raid/OFFICER-AVOIDABLE.md`). The night file says
 the same: its `configVersion` ends in `+rules.<revision>` under hosted rules,
 and parts compared with the hosted baseline say
 `external:forever-logs:<date>` (or `external:warcraft-logs:<date>` for a boss

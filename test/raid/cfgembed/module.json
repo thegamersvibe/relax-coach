@@ -1,5 +1,6 @@
 {
   "kind": "go",
+  "limit": 60,
   "source": "desktop/raidrules/",
   "inputs": [
     "rules/raid/",
