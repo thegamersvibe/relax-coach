@@ -257,7 +257,7 @@ func TestStartupStatusLineNamesTheRulesInUse(t *testing.T) {
 	refused := bytes.Replace(rulesRevision(t, "9"), []byte(`"schema": 1`), []byte(`"schema": 2`), 1)
 	site := newHostedSite(t, serveSnapshot(refused, hostedTag(refused)))
 	startupBaselineStatus = ""
-	startupRulesStatus = refreshHostedRules(context.Background(), hostedClient(t, site.URL, true), dir, time.Second)
+	startupRulesStatus = refreshHostedRules(context.Background(), unhurried{hostedClient(t, site.URL, true)}, dir, time.Second)
 	// The cache is what the app then loads and scores with.
 	loaded, err := cfg.LoadHostedFS(os.DirFS(filepath.Join("..", "rules", "raid")), rulesCacheBytes(t, dir))
 	if err != nil {

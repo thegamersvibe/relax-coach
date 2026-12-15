@@ -109,6 +109,7 @@ type Manager struct {
 	noticeSeq       uint64        // the last event notice's id
 	meIdentity      Identity      // the newest applied /me answer (worker or Officer)
 	meErr           error         // the newest applied /me's failure, if it failed
+	meAt            time.Time     // when the newest applied /me answered (SiteOfficerNow's age)
 	meGen           uint64        // the device link the applied answer belongs to (linkLocked)
 }
 
