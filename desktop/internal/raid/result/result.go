@@ -33,7 +33,10 @@ type Input struct {
 	IncludeSpecs bool
 	// IncludeCoverageDetail is an explicit reader gate, off by default. It never
 	// changes scoring, coverage or ranking, only optional publication fields.
-	IncludeCoverageDetail              bool
+	IncludeCoverageDetail bool
+	// IncludePartReasons is the reader gate for partReasons and noRankCause
+	// (production: PartReasonsReady). Off by default; it never changes scores.
+	IncludePartReasons                 bool
 	Kind                               model.RunKind
 	ConfigVersion, Build, InstanceName string
 	InstanceID                         model.Opt
