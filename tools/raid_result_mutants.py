@@ -81,6 +81,8 @@ MUTANTS = [
     ("upload-saved-prep-vanished-guard-removed", "internal/raid/upload/raw_contract.go", [("\t\tif verifying, _ := ctx.Value(verificationKey{}).(bool); !verifying {\n\t\t\treturn false, ErrPrepVanished\n\t\t}\n", "")], "./internal/raid/upload", "TestSavedPrepVanishedStopsBeforeAnyStart"),
     # A retire abandons the row the saved choice describes: the choice goes too.
     ("upload-retire-keeps-start-prep", "internal/raid/upload/manager_lifecycle.go", [("\t\t\ts.Jobs[i].StartPrep = nil\n", "")], "./internal/raid/upload", "TestRetiredJobWithSweptPrepResumesPrepLess"),
+    # A canceled pass (uploads Off, then On) must not save its start choice onto the resumed job.
+    ("upload-start-prep-save-ignores-cancel", "internal/raid/upload/pack_queue.go", [(" || (ctx != nil && ctx.Err() != nil)", "")], "./internal/raid/upload", "TestCanceledStartDoesNotSaveItsPrepChoice"),
     ('reader-header-renamed', 'internal/raid/upload/raidrules.go', [('RaidRulesReaderHeader = "X-Raid-Rules-Reader"', 'RaidRulesReaderHeader = "X-Raid-Rules-Readers"')], './internal/raid/upload', 'TestRaidRulesReaderMatchesSiteFixture'),
 ]
 
