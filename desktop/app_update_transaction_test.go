@@ -187,9 +187,9 @@ func appFixture(t *testing.T) (appTransaction, []byte, []byte) {
 	t.Helper()
 	target := filepath.Join(t.TempDir(), "RelaxCoach.exe")
 	old := appTestPE()
-	old[513] = 1
+	old[appTestPEMark] = 1
 	newBytes := appTestPE()
-	newBytes[513] = 2
+	newBytes[appTestPEMark] = 2
 	if err := os.WriteFile(target, old, 0700); err != nil {
 		t.Fatal(err)
 	}
