@@ -1192,8 +1192,8 @@
   },
   {
     "file": "desktop/internal/raid/score/numbers.go",
-    "old": "if p.NotBuilt {",
-    "new": "if false && p.NotBuilt {",
+    "old": "if p.NotBuilt || p.notApplicable {",
+    "new": "if false && p.NotBuilt || p.notApplicable {",
     "killed_by": "TestNotBuiltExactMaxima",
     "rule": "unbuilt parts leave role denominator"
   },
