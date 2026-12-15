@@ -279,8 +279,9 @@ func privateWrite(dir, name string, data []byte) error {
 }
 
 // renameReplacing moves a closed temp file over its target. On Windows another
-// process (a virus scanner reading a file it has just seen closed) can hold the
-// temp file for a few milliseconds, so the move fails with a sharing violation.
+// process (for example a scanner reading a file it has just seen closed) can
+// hold the temp file for a few milliseconds, so the move fails with a sharing
+// violation.
 // Such errors are retried for a short, fixed time; nothing else is retried, and
 // the file and its permissions are never touched between attempts.
 func renameReplacing(from, to string) error {
