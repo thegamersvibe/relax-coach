@@ -1,0 +1,103 @@
+package pipeline
+
+import (
+	"math/big"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+)
+
+// Tank judging B, facts only: boss-unit melee at a tank, pooled over his
+// counted boss pulls on a tank row. These lines are Why text; they never
+// score, never feed a Next fix and never change a part's diagnostics.
+// Boss units are f.BossUnits, the same filter as the boss_swings_taken count.
+
+// avoidWords are the SWING_MISSED words that are an avoided swing, in the
+// order the line lists them. ABSORB (a fully absorbed swing), RESIST, IMMUNE,
+// EVADE and the rest are swings that were not avoided.
+var avoidWords = []string{"DODGE", "PARRY", "MISS", "BLOCK"}
+
+type swingFacts struct {
+	swings, landed  int64
+	avoided         map[string]int64
+	crits, crushing int64
+	partlyBlocked   int64
+	hitTotal        *big.Int // amount + absorbed + blocked over landed hits
+}
+
+func gatherSwings(in ExplainInput) swingFacts {
+	sf := swingFacts{avoided: map[string]int64{}, hitTotal: new(big.Int)}
+	if in.Summary.Role != "tank" {
+		return sf
+	}
+	counted, _ := countedFights(in)
+	for _, fs := range in.Night.Fights {
+		f, ok := in.Fights[fs.FightID]
+		if !ok || counted[fs.FightID] == nil || fs.Role != "tank" || !f.Boss {
+			continue
+		}
+		id := in.Night.PlayerID
+		for _, e := range f.Events {
+			if e.Dst.ID != id || !slices.Contains(f.BossUnits, e.Src.ID) {
+				continue
+			}
+			switch {
+			case e.Kind == model.Missed && e.Sub == model.SubSwingMissed:
+				sf.swings++
+				if slices.Contains(avoidWords, e.MissType) {
+					sf.avoided[e.MissType]++
+				}
+			case e.Kind == model.Damage && e.Stream == model.SwingLanded:
+				sf.swings++
+				sf.landed++
+				if e.Crit {
+					sf.crits++
+				}
+				if e.Crushing {
+					sf.crushing++
+				}
+				if e.Blocked > 0 {
+					sf.partlyBlocked++
+				}
+				sf.hitTotal.Add(sf.hitTotal, big.NewInt(nonneg(e.Amount)))
+				sf.hitTotal.Add(sf.hitTotal, big.NewInt(nonneg(e.Absorbed)))
+				sf.hitTotal.Add(sf.hitTotal, big.NewInt(int64(e.Blocked)))
+			}
+		}
+	}
+	return sf
+}
+
+// tankSwingLines renders the facts; no boss swing at him, no line.
+func tankSwingLines(in ExplainInput) []string {
+	sf := gatherSwings(in)
+	if sf.swings == 0 {
+		return nil
+	}
+	var avoided int64
+	var split []string
+	for _, w := range avoidWords {
+		if n := sf.avoided[w]; n > 0 {
+			avoided += n
+			split = append(split, strings.ToLower(w)+" "+strconv.FormatInt(n, 10))
+		}
+	}
+	line := "Avoided " + strconv.FormatInt(avoided, 10) + " of " + strconv.FormatInt(sf.swings, 10) + " boss swings (" + ratPct1(big.NewRat(avoided, sf.swings)) + ")"
+	if len(split) > 0 {
+		line += ": " + strings.Join(split, ", ")
+	}
+	lines := []string{line}
+	if sf.landed == 0 {
+		return lines
+	}
+	hits := strconv.FormatInt(sf.landed, 10)
+	lines = append(lines, plural(sf.crits, "crit", "crits")+" and "+plural(sf.crushing, "crushing blow", "crushing blows")+" from "+hits+" boss hits")
+	avg := new(big.Rat).SetFrac(sf.hitTotal, big.NewInt(sf.landed))
+	line = "Boss hits averaged " + avg.FloatString(0) + " damage before absorbs and blocks"
+	if sf.partlyBlocked > 0 {
+		line += "; " + strconv.FormatInt(sf.partlyBlocked, 10) + " of " + hits + " partly blocked"
+	}
+	return append(lines, line)
+}

@@ -86,7 +86,7 @@ func swingInput(t *testing.T, nightRole, rowRole string, pulls map[string][]swin
 func tankLines(why []string) []string {
 	var out []string
 	for _, l := range why {
-		if strings.Contains(l, "boss swings") || strings.Contains(l, "boss hits") {
+		if low := strings.ToLower(l); strings.Contains(low, "boss swings") || strings.Contains(low, "boss hits") {
 			out = append(out, l)
 		}
 	}

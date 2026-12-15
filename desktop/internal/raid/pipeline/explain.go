@@ -784,6 +784,7 @@ func explainPlayer(in ExplainInput) (why, next, diag []string) {
 	}
 	why = append(why, noPeerLines(in)...)
 	why = append(why, offTankLines(in)...)
+	why = append(why, tankSwingLines(in)...)
 	// Next raid: only measured, player-controllable causes, ranked by the
 	// points their own cause lost (a measure's share of its part's loss).
 	type candidate struct {
