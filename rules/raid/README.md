@@ -113,7 +113,7 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   `DRUID.feral`. On a boss kill such a player's outside cell follows his form
   time on the pull: `DRUID.bear` on a bear pull, `DRUID.feral` on a cat pull,
   and no outside cell when the form is unclear (never the cat cell). On an
-  unclear pull his output part is not applicable (hermes ruling N3): no
+  unclear pull his output part is not applicable (owner ruling N3): no
   points, no peer fallback, no cat or bear cell; it leaves the weight like a
   not-built part, and the card says "Output not scored: form changed during
   this pull". Activity, mechanics, utility and preparation score as usual and
