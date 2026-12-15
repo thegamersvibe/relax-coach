@@ -124,6 +124,14 @@ func (c *Client) UploadRaw(ctx context.Context, in RawInput) error {
 	if err = c.rawAllowed(source.SHA256); err != nil {
 		return err
 	}
+	// A job whose start succeeded keeps that start's prep choice: every
+	// later pass (the verifying one included) declares exactly it, so the
+	// object count, the summaries and the receipt match the site row.
+	if saved, ok := ctx.Value(startPrepKey{}).(startPrep); ok {
+		in.Prep = saved.Prep
+		_, err = c.prepareAndTransfer(ctx, in, true)
+		return err
+	}
 	// The site refuses any start whose manifest differs from the stored row
 	// beyond nightIds (upload_conflict; 0048 admits new night ids). A new
 	// capture goes only with a first upload. A raw this app holds a complete
@@ -135,26 +143,47 @@ func (c *Client) UploadRaw(ctx context.Context, in RawInput) error {
 	if prep, complete := c.completeReceipt(source.SHA256); complete {
 		in.Prep = prep
 	}
-	carried, err := c.prepareAndTransfer(ctx, in)
+	carried, err := c.prepareAndTransfer(ctx, in, false)
 	// Without a receipt (another PC, a lost receipt) the stored row may be a
 	// prep-less one from <=1.9.9: an upload that declared prep and was
 	// refused upload_conflict is retried once, fresh and prep-less.
 	var refusal *Refusal
 	if carried && errors.As(err, &refusal) && refusal.Code == "upload_conflict" {
 		in.Prep = nil
-		_, err = c.prepareAndTransfer(ctx, in)
+		_, err = c.prepareAndTransfer(ctx, in, false)
 	}
 	return err
 }
 
+// startPrep is a start's prep choice as a job saves it (Prep nil: none).
+type startPrep struct {
+	Prep *PrepDescriptor `json:"prep,omitempty"`
+}
+
+// startPrepKey carries the job's saved startPrep; startPrepSaveKey the
+// func(*PrepDescriptor) error that saves the choice of a successful start.
+type startPrepKey struct{}
+type startPrepSaveKey struct{}
+
 // prepareAndTransfer builds a fresh manifest for in and transfers it,
-// reporting whether that manifest declared prep.
-func (c *Client) prepareAndTransfer(ctx context.Context, in RawInput) (bool, error) {
+// reporting whether that manifest declared prep. saved: in.Prep is the
+// job's saved start choice, declared as is. Verification sends no object,
+// so it declares the saved descriptor even if the frozen copy is gone; a
+// pass that may send objects stops instead (ErrPrepVanished), never
+// changing the choice.
+func (c *Client) prepareAndTransfer(ctx context.Context, in RawInput, saved bool) (bool, error) {
 	p, err := Prepare(ctx, filepath.Join(c.dir, "staging"), in, time.Now())
 	if err != nil {
 		return false, err
 	}
 	defer p.Close()
+	if saved && in.Prep != nil && p.Manifest.Prep == nil {
+		if verifying, _ := ctx.Value(verificationKey{}).(bool); !verifying {
+			return false, ErrPrepVanished
+		}
+		d := *in.Prep
+		p.Manifest.Prep = &d
+	}
 	carried := p.Manifest.Prep != nil
 	return carried, c.transfer(ctx, p, rawWire{c})
 }

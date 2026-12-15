@@ -170,6 +170,13 @@ func (c *Client) transfer(ctx context.Context, p *Prepared, remote rawRemote) er
 	if err = validateSummary(state.rawSummary, m); err != nil {
 		return err
 	}
+	// The start succeeded with m's prep choice: a managed job saves it
+	// before anything else, so its later passes declare the same.
+	if save, ok := ctx.Value(startPrepSaveKey{}).(func(*PrepDescriptor) error); ok {
+		if err = save(m.Prep); err != nil {
+			return err
+		}
+	}
 	if state.Status == "complete" {
 		return c.recordStep(ctx, state.rawSummary, m.Prep)
 	}
