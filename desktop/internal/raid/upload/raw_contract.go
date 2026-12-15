@@ -124,18 +124,37 @@ func (c *Client) UploadRaw(ctx context.Context, in RawInput) error {
 	if err = c.rawAllowed(source.SHA256); err != nil {
 		return err
 	}
-	// The excerpt goes only with a first upload. A raw this app already saw
-	// complete (by a build that sent no prep, or with another capture) gets
-	// its manifest built fresh without prep: the site refuses any start that
-	// differs from the stored row (upload_conflict), and fresh night ids let
-	// it see a re-split. A stored manifest is never replayed.
-	if in.Prep != nil && c.rawComplete(source.SHA256) {
-		in.Prep = nil
+	// The site refuses any start whose manifest differs from the stored row
+	// beyond nightIds (upload_conflict; 0048 admits new night ids). A new
+	// capture goes only with a first upload. A raw this app holds a complete
+	// receipt for re-sends the prep the receipt recorded as sent (none for
+	// a prep-less row or a <=1.9.10 receipt), and only with its frozen
+	// bytes (the sweeps keep them for the receipt; if they are gone anyway,
+	// Prepare declares no prep); the rest of the manifest, night ids
+	// included, is always built fresh.
+	if prep, complete := c.completeReceipt(source.SHA256); complete {
+		in.Prep = prep
 	}
+	carried, err := c.prepareAndTransfer(ctx, in)
+	// Without a receipt (another PC, a lost receipt) the stored row may be a
+	// prep-less one from <=1.9.9: an upload that declared prep and was
+	// refused upload_conflict is retried once, fresh and prep-less.
+	var refusal *Refusal
+	if carried && errors.As(err, &refusal) && refusal.Code == "upload_conflict" {
+		in.Prep = nil
+		_, err = c.prepareAndTransfer(ctx, in)
+	}
+	return err
+}
+
+// prepareAndTransfer builds a fresh manifest for in and transfers it,
+// reporting whether that manifest declared prep.
+func (c *Client) prepareAndTransfer(ctx context.Context, in RawInput) (bool, error) {
 	p, err := Prepare(ctx, filepath.Join(c.dir, "staging"), in, time.Now())
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer p.Close()
-	return c.transfer(ctx, p, rawWire{c})
+	carried := p.Manifest.Prep != nil
+	return carried, c.transfer(ctx, p, rawWire{c})
 }

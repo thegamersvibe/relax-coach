@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"os"
 	"path/filepath"
 	"time"
@@ -97,7 +98,11 @@ func validManifest(m Manifest) bool {
 	}
 	return rawBytes == m.RawBytes && m.PartsDigest == orderedPartsDigest(m.Parts)
 }
-func (c *Client) record(s rawSummary) error {
+
+// record writes the local receipt. prep is the descriptor the transferred
+// manifest declared; a complete receipt keeps it so a later re-send can
+// replay what the site stored (rawReceipt).
+func (c *Client) record(s rawSummary, prep *PrepDescriptor) error {
 	// A speculative start (or pending reply) cannot erase a verified receipt.
 	if s.Status != "complete" {
 		path := filepath.Join(c.dir, "raw-"+s.RawHash+".json")
@@ -118,7 +123,12 @@ func (c *Client) record(s rawSummary) error {
 			return errors.New("Could not read upload confirmation.")
 		}
 	}
-	data, _ := json.Marshal(s)
+	receipt := rawReceipt{rawSummary: s}
+	if s.Status == "complete" && prep != nil {
+		d := *prep
+		receipt.Prep = &d
+	}
+	data, _ := json.Marshal(receipt)
 	if err := privateWrite(c.dir, "raw-"+s.RawHash+".json", data); err != nil {
 		return errors.New("Could not record upload confirmation. The local log is kept.")
 	}
@@ -139,7 +149,7 @@ func (c *Client) transfer(ctx context.Context, p *Prepared, remote rawRemote) er
 		return err
 	}
 	// Persist before start: a lost response can still leave a pending site row.
-	if err := c.record(rawSummary{RawHash: m.RawHash, Status: "pending"}); err != nil {
+	if err := c.record(rawSummary{RawHash: m.RawHash, Status: "pending"}, nil); err != nil {
 		return err
 	}
 	var state rawStart
@@ -161,7 +171,7 @@ func (c *Client) transfer(ctx context.Context, p *Prepared, remote rawRemote) er
 		return err
 	}
 	if state.Status == "complete" {
-		return c.recordStep(ctx, state.rawSummary)
+		return c.recordStep(ctx, state.rawSummary, m.Prep)
 	}
 	for i := 0; i < rawObjects(m); i++ {
 		rejected := map[string]bool{}
@@ -189,6 +199,11 @@ func (c *Client) transfer(ctx context.Context, p *Prepared, remote rawRemote) er
 			}
 			if part.State == "missing" {
 				f, e := os.Open(p.objectPath(i))
+				if e != nil && i == m.PartCount && m.Prep != nil {
+					// The start declared prep: never fall back prep-less.
+					log.Printf("raid upload: staged preparation excerpt vanished after the start declared it; upload stopped")
+					return ErrPrepVanished
+				}
 				if e != nil {
 					return errors.New("Staged upload part is unavailable.")
 				}
@@ -215,7 +230,7 @@ func (c *Client) transfer(ctx context.Context, p *Prepared, remote rawRemote) er
 					return &Refusal{Code: "unexpected_response"}
 				}
 				state.rawSummary = summary
-				if err = c.recordStep(ctx, summary); err != nil {
+				if err = c.recordStep(ctx, summary, m.Prep); err != nil {
 					return err
 				}
 				break
@@ -253,10 +268,10 @@ func (c *Client) transfer(ctx context.Context, p *Prepared, remote rawRemote) er
 	if done.Status != "complete" {
 		return &Refusal{Status: 409, Code: "parts_pending"}
 	}
-	return c.recordStep(ctx, done)
+	return c.recordStep(ctx, done, m.Prep)
 }
-func (c *Client) recordStep(ctx context.Context, summary rawSummary) error {
-	if err := c.record(summary); err != nil {
+func (c *Client) recordStep(ctx context.Context, summary rawSummary, prep *PrepDescriptor) error {
+	if err := c.record(summary, prep); err != nil {
 		return err
 	}
 	return rawStepSucceeded(ctx)

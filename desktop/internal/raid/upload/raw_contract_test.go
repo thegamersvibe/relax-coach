@@ -31,6 +31,8 @@ type rawContractFake struct {
 	manifest                                    Manifest
 	onStart                                     func(Manifest) // sees every start manifest
 	quietConflict                               bool           // a changed manifest conflicts like the site, without failing the test
+	redeclare                                   bool           // site 0048: a complete row admits a manifest that differs only in nightIds
+	redeclares                                  int
 	keys                                        []string
 	generation                                  []int
 	objects                                     map[string][]byte
@@ -263,6 +265,15 @@ func (f *rawContractFake) serve(w http.ResponseWriter, r *http.Request) {
 			for i := range f.keys {
 				f.keys[i] = f.key(i)
 			}
+		} else if f.redeclare && f.complete && redeclares(m, f.manifest) {
+			// Site 0048: a complete row whose manifest differs only in
+			// nightIds appends the new ids and answers complete, no transfer.
+			for _, id := range m.NightIDs {
+				if !containsString(f.manifest.NightIDs, id) {
+					f.manifest.NightIDs = append(f.manifest.NightIDs, id)
+				}
+			}
+			f.redeclares++
 		} else if !reflect.DeepEqual(m, f.manifest) {
 			if !f.quietConflict {
 				f.t.Error("resume manifest changed")
