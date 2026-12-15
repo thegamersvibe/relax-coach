@@ -27,10 +27,10 @@ func (f *roleTransport) setRole(role string) {
 	f.identity = Identity{Role: role, IsOfficer: role == "officer" || role == "admin", ServerScoring: true}
 }
 
-// #163 (a): the officer check runs again at send time. A device that was an
-// officer when the upload-only job was queued and is a member when the worker
-// sends it uploads nothing; the job is handled as refused (removed, with a
-// notice that stays), and a member's scored raw upload still goes out.
+// #163 (a): the member check runs again at send time. A device that was a
+// member when the upload-only job was queued and has a role outside the member
+// set when the worker sends it uploads nothing; the job is handled as refused
+// (removed, with a notice that stays), and its scored raw upload still goes out.
 func TestUploadOnlyRechecksOfficerAtSend(t *testing.T) {
 	f := &roleTransport{testTransport: &testTransport{linked: true}}
 	f.setRole("officer")
@@ -47,24 +47,24 @@ func TestUploadOnlyRechecksOfficerAtSend(t *testing.T) {
 	if err = m.Enqueue(found); err != nil {
 		t.Fatal(err)
 	}
-	f.setRole("member")
+	f.setRole("raider")
 	f.reset()
 	m.Start()
-	s := waitStatus(t, m, func(s Status) bool { return s.Pending == 0 && !s.Busy && s.Role == "member" })
+	s := waitStatus(t, m, func(s Status) bool { return s.Pending == 0 && !s.Busy && s.Role == "raider" })
 	if calls := f.seen(); strings.Contains(calls, "raw") {
 		t.Fatalf("a member's upload-only job was sent: %s", calls)
 	}
-	if s.Message != UploadOnlyOfficersOnly || s.PackMessage != UploadOnlyOfficersOnly {
+	if s.Message != UploadOnlyMembersOnly || s.PackMessage != UploadOnlyMembersOnly {
 		t.Fatalf("refusal not reported: message %q notice %q", s.Message, s.PackMessage)
 	}
-	if st := queuedJobs(t, dir); len(st.Jobs) != 0 || st.PackNotice != UploadOnlyOfficersOnly {
+	if st := queuedJobs(t, dir); len(st.Jobs) != 0 || st.PackNotice != UploadOnlyMembersOnly {
 		t.Fatalf("refused upload-only job kept or notice not saved: %+v", st)
 	}
 	if strings.Contains(s.Message, "scores this night") || s.Message == UploadOnlyDone {
 		t.Fatalf("refused job ended on the upload-only done line: %q", s.Message)
 	}
 
-	// A member's scored raw upload is unchanged.
+	// A scored raw upload is unchanged.
 	scored := rawInput(t, []byte("other synthetic\n"))
 	if err = m.Enqueue(scored); err != nil {
 		t.Fatal(err)
@@ -105,7 +105,7 @@ func TestUploadOnlyStartedThenDemotedIsAbandoned(t *testing.T) {
 	m.mu.Unlock()
 	m.Close()
 
-	f.setRole("member")
+	f.setRole("raider")
 	f.reset()
 	again, err := newManager(dir, f, true)
 	if err != nil {
@@ -113,7 +113,7 @@ func TestUploadOnlyStartedThenDemotedIsAbandoned(t *testing.T) {
 	}
 	defer again.Close()
 	again.Start()
-	waitStatus(t, again, func(s Status) bool { return s.Pending == 0 && !s.Busy && s.Role == "member" })
+	waitStatus(t, again, func(s Status) bool { return s.Pending == 0 && !s.Busy && s.Role == "raider" })
 	again.Wake()
 	waitStatus(t, again, func(Status) bool { return strings.Contains(f.seen(), "abandon") })
 	if calls := f.seen(); strings.Contains(calls, "raw") {
@@ -122,18 +122,18 @@ func TestUploadOnlyStartedThenDemotedIsAbandoned(t *testing.T) {
 }
 
 // The client sends an upload-only input only when the manager vouched, at send
-// time, that the device is an officer's; a scored input needs no such word.
+// time, that the device is a guild member's; a scored input needs no such word.
 func TestClientRefusesUploadOnlyWithoutOfficerCheck(t *testing.T) {
 	c, f := newRawContract(t)
 	_ = c.saveToken(testToken)
 	_, found := foundInput(t, []byte("synthetic\n"))
 	on := context.WithValue(context.Background(), serverScoringKey{}, true)
-	for _, ctx := range []context.Context{on, context.WithValue(on, uploadOnlyOfficerKey{}, false)} {
-		if err := c.UploadRaw(ctx, found); err == nil || err.Error() != UploadOnlyOfficersOnly || len(f.calls) != 0 {
+	for _, ctx := range []context.Context{on, context.WithValue(on, uploadOnlyMemberKey{}, false)} {
+		if err := c.UploadRaw(ctx, found); err == nil || err.Error() != UploadOnlyMembersOnly || len(f.calls) != 0 {
 			t.Fatalf("client sent an upload-only input without the officer check: err=%v calls=%v", err, f.calls)
 		}
 	}
-	if err := c.UploadRaw(context.WithValue(on, uploadOnlyOfficerKey{}, true), found); err != nil || len(f.calls) == 0 {
+	if err := c.UploadRaw(context.WithValue(on, uploadOnlyMemberKey{}, true), found); err != nil || len(f.calls) == 0 {
 		t.Fatalf("client refused a vouched upload-only input: err=%v calls=%v", err, f.calls)
 	}
 }

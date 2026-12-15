@@ -276,7 +276,7 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(runner.load_modules(self.t.root)["a"]["limit"], 60)
         root = os.path.dirname(os.path.dirname(RUNNER))
         modules = runner.load_modules(root)
-        self.assertEqual({name: s["limit"] for name, s in modules.items() if "limit" in s}, {"cfg": 60, "score": 90})
+        self.assertEqual({name: s["limit"] for name, s in modules.items() if "limit" in s}, {"cfg": 60, "cfgembed": 60, "pipeline": 120, "score": 90})
 
     def test_failing_module_fails(self):
         self.t.write("lib/f/x.py", "VALUE = 2\n")

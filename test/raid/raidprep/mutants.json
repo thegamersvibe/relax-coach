@@ -19,14 +19,14 @@
   },
   {
     "file": "desktop/internal/raid/pipeline/prep.go",
-    "old": "firstS := firstUTC / msPerSecond",
-    "new": "firstS := (firstUTC+msPerSecond-1) / msPerSecond",
+    "old": "return firstUTC / msPerSecond, (lastUTC",
+    "new": "return (firstUTC+msPerSecond-1) / msPerSecond, (lastUTC",
     "killed_by": "TestRaidPrepUTCWindowAndScore"
   },
   {
     "file": "desktop/internal/raid/pipeline/prep.go",
-    "old": "lastS := (lastUTC + msPerSecond - 1) / msPerSecond",
-    "new": "lastS := lastUTC / msPerSecond",
+    "old": "(lastUTC + msPerSecond - 1) / msPerSecond, nil",
+    "new": "lastUTC / msPerSecond, nil",
     "killed_by": "TestRaidPrepUTCWindowAndScore"
   },
   {

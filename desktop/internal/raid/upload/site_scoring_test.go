@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // siteTransport answers /me with an identity and the site's server-scoring
@@ -231,6 +232,8 @@ func TestUploadOnlySiteErrorHoldsQueuedJob(t *testing.T) {
 	f := newSiteTransport(true)
 	m, dir := queueOnSite(t, f)
 	defer m.Close()
+	// The held job's backoff asks /me again (ordinary wakes wait for it, #184).
+	m.retryBase = 20 * time.Millisecond
 	f.set(true, errors.New("offline"))
 	f.reset()
 	m.Start()
@@ -245,7 +248,6 @@ func TestUploadOnlySiteErrorHoldsQueuedJob(t *testing.T) {
 		t.Fatal("a failed /me kept upload-only offered")
 	}
 	f.set(true, nil)
-	m.Wake()
 	s := waitStatus(t, m, func(s Status) bool { return s.Pending == 0 && !s.Busy && s.Message == UploadOnlyDone })
 	if calls := f.seen(); strings.Count(calls, "raw") != 1 || !s.ServerScoring {
 		t.Fatalf("held job not sent once the site answered on: %s %+v", calls, s)

@@ -38,9 +38,10 @@ const (
 	// UploadOnlyRemoved is the notice when a build with server scoring off
 	// loads an upload-only job a build with it on queued.
 	UploadOnlyRemoved = "An upload-only job from a newer version was removed; process the log on this PC. The local combat log is kept."
-	// UploadOnlyOfficersOnly refuses an upload-only job the site no longer
-	// lets this device send: only officers upload a log for the server to score.
-	UploadOnlyOfficersOnly = "Only officers can upload raid logs for the server to process. The upload-only job was removed; process the log on this PC. The local combat log is kept."
+	// UploadOnlyMembersOnly refuses an upload-only job the site no longer
+	// lets this device send: only a guild member (member, officer or admin)
+	// uploads a log for the server to score.
+	UploadOnlyMembersOnly = "Only guild members can upload raid logs for the server to process. The upload-only job was removed; process the log on this PC. The local combat log is kept."
 	// UploadOnlyScoredQueued refuses an upload-only request for a log whose
 	// scored upload (night files and the same raw log) is already queued.
 	UploadOnlyScoredQueued = "This combat log is already queued with the night files scored on this PC; it uploads with them. Nothing was changed."
@@ -63,26 +64,70 @@ const (
 	MeRefreshInterval = 30 * time.Second
 )
 
-// askMeLocked numbers a /me request; applyMeLocked reports whether its answer
-// is the newest so far (and records it), so answers apply in request order.
-func (m *Manager) askMeLocked() uint64 {
+// askMeLocked numbers a /me request and names the device link it asks for
+// (an answer is applied only while that link is current); applyMeLocked
+// reports whether its answer is the newest so far (and records it, with the
+// answer or its failure), so answers apply in request order.
+func (m *Manager) askMeLocked() (uint64, uint64) {
 	m.meAsked++
 	m.lastMe = m.now()
-	return m.meAsked
+	return m.meAsked, m.linkLocked()
 }
 
-func (m *Manager) applyMeLocked(seq uint64) bool {
+func (m *Manager) applyMeLocked(seq uint64, identity Identity, err error) bool {
 	if seq < m.meApplied {
 		return false
 	}
 	m.meApplied = seq
+	m.meIdentity, m.meErr = identity, err
 	return true
+}
+
+// errLinkChanged: a /me answer or an upload-only send belongs to a device
+// link that is no longer the current one.
+var errLinkChanged = errors.New("The site link changed. Try again with the new link.")
+
+// linkLocked is the transport's device link generation (a Client's, which
+// saveToken bumps; 0 for a transport without one). When the link changed
+// since the applied /me, that answer (the role, the site's switch, the
+// fallback) is the old link's: it is forgotten, so it decides no upload-only
+// send, and the next pass asks /me again. A running upload-only transfer is
+// the old link's too: it is stopped, as a site rollback stops it.
+func (m *Manager) linkLocked() uint64 {
+	gen := m.transportGen()
+	if gen != m.meGen {
+		m.meGen = gen
+		m.meIdentity, m.meErr = Identity{}, errLinkChanged
+		m.site = siteUnknown
+		m.status.Role, m.status.IsOfficer = "", false
+		m.heldUntil = time.Time{}
+		m.progress = "" // a transfer's progress is the old link's
+		m.status.Revision++
+		if m.serverScoring {
+			m.stopUploadOnlyLocked()
+		}
+	}
+	return gen
+}
+
+// transportGen is the transport's device link generation now, with no other
+// effect: the worker reads it as each request goes out.
+func (m *Manager) transportGen() uint64 {
+	if l, ok := m.transport.(interface{ linkGeneration() uint64 }); ok {
+		return l.linkGeneration()
+	}
+	return 0
 }
 
 // refreshLocked lets the next worker pass ask /me even with nothing queued:
 // for Wake when no /me was asked within MeRefreshInterval, for Retry when
-// Retry did not ask within it.
+// Retry did not ask within it. Only a build with the switch on asks: the
+// default build never reads the site's switch, so it keeps 1.9.7's Wake and
+// Retry (no extra /me).
 func (m *Manager) refreshLocked(retry bool) bool {
+	if !m.serverScoring {
+		return false
+	}
 	now := m.now()
 	last := m.lastMe
 	if retry {
@@ -112,10 +157,18 @@ const (
 // input is sent only when it says server scoring is on.
 type serverScoringKey struct{}
 
-// uploadOnlyOfficerKey carries the manager's send-time officer check to the
+// uploadOnlyMemberKey carries the manager's send-time member check to the
 // client: an upload-only input is sent only when it says the fresh /me answer
-// was an officer's or an admin's.
-type uploadOnlyOfficerKey struct{}
+// was a guild member's (member, officer or admin).
+type uploadOnlyMemberKey struct{}
+
+// linkGenKey carries the device link whose /me allowed an upload-only send:
+// the client refuses it after a relink.
+type linkGenKey struct{}
+
+// rawLinkKey is the device link an upload-only transfer started with: the
+// client refuses its storage PUT once the link changed.
+type rawLinkKey struct{}
 
 // uploadOnly is a job that names its nights by the find pass (Found).
 func uploadOnly(job queued) bool {
@@ -127,6 +180,7 @@ func uploadOnly(job queued) bool {
 func (m *Manager) ServerScoring() bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.linkLocked()
 	return m.offerLocked()
 }
 
@@ -140,15 +194,21 @@ func (m *Manager) UploadOnlyBuild() bool {
 
 func (m *Manager) offerLocked() bool { return m.serverScoring && m.site == siteOn }
 
-// officerLocked is the newest applied /me's role (worker or Officer): an
-// officer or an admin. It decides an upload-only send, not the worker's own
-// answer, which a newer one may have superseded.
-func (m *Manager) officerLocked() bool {
-	return m.status.IsOfficer && (m.status.Role == "officer" || m.status.Role == "admin")
+// MemberRole reports whether a /me role is a guild member's: member, officer
+// or admin (the site's profiles.role values). Upload-only is every member's
+// while the site's switch is on; any other or missing role is refused (fail
+// closed).
+func MemberRole(role string) bool {
+	return role == "member" || role == "officer" || role == "admin"
 }
 
+// memberLocked is the newest applied /me's role (worker or Officer): a guild
+// member's. It decides an upload-only send, not the worker's own answer,
+// which a newer one may have superseded.
+func (m *Manager) memberLocked() bool { return MemberRole(m.status.Role) }
+
 // stopUploadOnlyLocked cancels a running upload-only pass after a newer /me
-// no longer allows it (the switch is not on, or the role is not an officer's):
+// no longer allows it (the switch is not on, or the role is not a member's):
 // the worker then holds the job (unknown), removes it (off) or refuses it
 // (demotion), and no further raw bytes go out.
 func (m *Manager) stopUploadOnlyLocked() {
@@ -174,7 +234,7 @@ func (m *Manager) noteLocked() string {
 
 // learnSiteLocked records a /me answer: on for true, off for an explicit
 // false, unknown for a failure or any other value. It wakes the worker when
-// held upload-only jobs may now go out or be removed.
+// queued upload-only jobs may now go out (on) or be removed (off).
 func (m *Manager) learnSiteLocked(identity Identity, err error) {
 	next := siteUnknown
 	if err == nil && identity.ServerScoring {
@@ -185,15 +245,19 @@ func (m *Manager) learnSiteLocked(identity Identity, err error) {
 	if next == m.site {
 		return
 	}
+	// Read before the switch changes: once it is on, no job counts as held,
+	// and a job held while unknown would wait for an unrelated wake.
+	queued := m.uploadOnlyQueuedLocked()
 	m.site = next
 	m.status.Revision++
+	m.noticeLocked() // the queue's line may have changed: a stale event notice goes
 	// Not on while an upload-only transfer runs: stop it, so it does not
 	// finish after the site's rollback. Off removes the job (the notice and
 	// Score on this PC); unknown holds it (fail closed: kept, not sent).
 	if next != siteOn && m.serverScoring {
 		m.stopUploadOnlyLocked()
 	}
-	if next != siteUnknown && m.heldUploadOnlyLocked() && !m.closed {
+	if next != siteUnknown && queued && !m.closed {
 		m.wakeLocked()
 	}
 }
@@ -201,11 +265,17 @@ func (m *Manager) learnSiteLocked(identity Identity, err error) {
 // heldUploadOnlyLocked: a build with the switch on has an upload-only job
 // waiting for the site's answer (unknown) or for its removal (off).
 func (m *Manager) heldUploadOnlyLocked() bool {
-	if !m.serverScoring || m.site == siteOn {
+	return m.site != siteOn && m.uploadOnlyQueuedLocked()
+}
+
+// uploadOnlyQueuedLocked: a build with the switch on has an upload-only job
+// queued, whatever the site's switch says.
+func (m *Manager) uploadOnlyQueuedLocked() bool {
+	if !m.serverScoring {
 		return false
 	}
 	for _, job := range m.state.Jobs {
-		if uploadOnly(job) {
+		if pendingUploadOnly(job) {
 			return true
 		}
 	}
@@ -280,24 +350,77 @@ func (r *removedLog) keep(notice string, job queued) {
 // unchanged reports whether the file at the path is still the removed log:
 // same size and modification time, and the job's digest when it has one.
 func (r removedLog) unchanged() bool {
-	st, err := os.Stat(r.path)
-	if err != nil || !st.Mode().IsRegular() || r.size < 0 || st.Size() != r.size || !st.ModTime().Equal(r.mod) {
-		return false
-	}
-	if r.sha256 == "" {
-		return true
-	}
 	f, err := os.Open(r.path)
 	if err != nil {
 		return false
 	}
 	defer f.Close()
-	h := sha256.New()
-	if _, err := io.Copy(h, io.LimitReader(f, RawMaxBytes+1)); err != nil {
-		return false
-	}
-	return strings.EqualFold(hex.EncodeToString(h.Sum(nil)), r.sha256)
+	return r.source().Check(f) == nil
 }
+
+func (r removedLog) source() RemovedLogSource {
+	return RemovedLogSource{Path: r.path, Size: r.size, ModTime: r.mod, SHA256: r.sha256}
+}
+
+// RemovedLogSource is a removed upload-only job's combat log as it was at
+// removal. Score on this PC scores exactly these bytes, or nothing: the file
+// it opens must pass Check before and after it is scored, and only the first
+// Size bytes are read.
+type RemovedLogSource struct {
+	Path    string
+	Size    int64
+	ModTime time.Time
+	SHA256  string // the job's digest; empty when the job had none
+}
+
+// Check reports whether f (the file opened at Path) is still that log: a
+// regular file of the same size and modification time whose first Size bytes
+// have the job's digest. It reads through a section, so f's offset is kept.
+func (r RemovedLogSource) Check(f *os.File) error {
+	changed := errors.New(RemovedLogChanged)
+	st, err := f.Stat()
+	if err != nil || !st.Mode().IsRegular() || r.Size < 0 || st.Size() != r.Size || !st.ModTime().Equal(r.ModTime) {
+		return changed
+	}
+	if r.SHA256 == "" {
+		return nil
+	}
+	if r.Size > RawMaxBytes {
+		return changed
+	}
+	h := sha256.New()
+	if n, err := io.Copy(h, io.NewSectionReader(f, 0, r.Size)); err != nil || n != r.Size {
+		return changed
+	}
+	if !strings.EqualFold(hex.EncodeToString(h.Sum(nil)), r.SHA256) {
+		return changed
+	}
+	removedLogHashed(r.Path)
+	// Look again after hashing: an append while the prefix was hashed changes
+	// the size (or the modification time) and is refused here.
+	if again, err := f.Stat(); err != nil || again.Size() != r.Size || !again.ModTime().Equal(r.ModTime) {
+		return changed
+	}
+	return nil
+}
+
+// Scored reports whether the bytes scored (their SHA-256 in hex and their
+// count, as the scoring read hashed them) are this log's: exactly Size bytes
+// with the job's digest. The checks before and after scoring look at the file,
+// not at what was scored, so only this binds the scored night to the job.
+func (r RemovedLogSource) Scored(sha256Hex string, n int64) error {
+	if r.Size < 0 || n != r.Size {
+		return errors.New(RemovedLogChanged)
+	}
+	if r.SHA256 != "" && !strings.EqualFold(sha256Hex, r.SHA256) {
+		return errors.New(RemovedLogChanged)
+	}
+	return nil
+}
+
+// removedLogHashed runs after Check hashed the file; tests use it to append
+// to the file while it is checked.
+var removedLogHashed = func(string) {}
 
 // removedLocked is the removed job's log while its removal notice is shown.
 func (m *Manager) removedLocked() string {
@@ -312,6 +435,14 @@ func (m *Manager) removedLocked() string {
 // at that path that is not the removed log (changed or replaced since) is
 // refused with RemovedLogChanged.
 func (m *Manager) TakeRemovedLog() (string, error) {
+	src, err := m.TakeRemovedLogSource()
+	return src.Path, err
+}
+
+// TakeRemovedLogSource is TakeRemovedLog with the size, modification time and
+// digest the file was checked against, so the caller scores only those bytes
+// (RemovedLogSource.Check). Path is "" when no removed log is known.
+func (m *Manager) TakeRemovedLogSource() (RemovedLogSource, error) {
 	m.mu.Lock()
 	path := m.removedLocked()
 	removed := m.removed
@@ -320,10 +451,13 @@ func (m *Manager) TakeRemovedLog() (string, error) {
 		m.status.Revision++
 	}
 	m.mu.Unlock()
-	if path != "" && !removed.unchanged() {
-		return "", errors.New(RemovedLogChanged)
+	if path == "" {
+		return RemovedLogSource{}, nil
 	}
-	return path, nil
+	if !removed.unchanged() {
+		return RemovedLogSource{}, errors.New(RemovedLogChanged)
+	}
+	return removed.source(), nil
 }
 
 // SetServerScoring overrides ServerScoringLive for tests; the app never calls it.
@@ -332,6 +466,7 @@ func (m *Manager) SetServerScoring(on bool) {
 	defer m.mu.Unlock()
 	m.serverScoring = on
 	m.status.Revision++
+	m.noticeLocked()
 }
 
 // Officer asks the site for the linked device's role now: true only for an
@@ -342,13 +477,17 @@ func (m *Manager) Officer(ctx context.Context) (bool, error) {
 		return false, errors.New("Link this app before uploading.")
 	}
 	m.mu.Lock()
-	seq := m.askMeLocked()
+	seq, gen := m.askMeLocked()
 	m.mu.Unlock()
 	identity, err := m.transport.Me(ctx)
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	// The link changed while this /me was out: the answer is the old link's.
+	if gen != m.linkLocked() {
+		return false, errLinkChanged
+	}
 	// A newer /me already answered: it stands, and this call reports it.
-	if !m.applyMeLocked(seq) {
+	if !m.applyMeLocked(seq, identity, err) {
 		if err != nil {
 			return false, err
 		}
@@ -360,15 +499,18 @@ func (m *Manager) Officer(ctx context.Context) (bool, error) {
 	}
 	m.status.Role, m.status.IsOfficer = identity.Role, identity.IsOfficer
 	m.status.Revision++
-	officer := m.officerLocked()
-	if !officer {
-		// A demotion stops a running upload-only send; the worker refuses it.
+	if m.notice.meFailed {
+		m.notice = statusNotice{} // a /me answered: a failed /me's notice ends
+	}
+	if !m.memberLocked() {
+		// A role outside the member set stops a running upload-only send; the
+		// worker refuses it.
 		m.stopUploadOnlyLocked()
 	}
-	return officer, nil
+	return m.status.IsOfficer && (m.status.Role == "officer" || m.status.Role == "admin"), nil
 }
 
-// refuseUploadOnlyLocked handles an upload-only job the send-time officer
+// refuseUploadOnlyLocked handles an upload-only job the send-time member
 // check refused: it leaves the queue (a started transfer is retired, so its
 // site copy is abandoned once), and the refusal stays as the queue notice,
 // which Settings shows with or without a Raids view. The local log is kept.
@@ -384,6 +526,12 @@ func (m *Manager) refuseUploadOnlyLocked(job queued) error {
 		}
 	}
 	s.Jobs = jobs
-	s.PackNotice = UploadOnlyOfficersOnly
+	s.PackNotice = UploadOnlyMembersOnly
 	return m.saveLocked(s)
 }
+
+// pendingUploadOnly is the one predicate for a held upload-only job, shared by
+// the held set (uploadOnlyQueuedLocked, heldUploadOnlyLocked), the queue line
+// and pass selection (nextJobLocked): a stopped job is not pending, so it is
+// never held, never makes an idle wake a full pass, and is never sent.
+func pendingUploadOnly(j queued) bool { return uploadOnly(j) && !j.Stopped }

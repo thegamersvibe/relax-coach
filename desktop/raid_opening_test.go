@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -38,7 +39,7 @@ func raidOpeningLog(t *testing.T, path string, instances ...int64) {
 	var raw bytes.Buffer
 	at := time.Date(2026, 12, 9, 20, 0, 0, 0, time.UTC)
 	for _, instance := range instances {
-		fixture.Write(&raw, at, 3, "ZONE_CHANGE", fixture.Number(instance), fixture.Text("Training Instance"), fixture.Number(1))
+		fixture.Write(&raw, at, 3, "ZONE_CHANGE", fixture.Number(instance), fixture.Text(fmt.Sprintf("Training Instance %d", instance)), fixture.Number(1))
 		fixture.Write(&raw, at, 3, "ENCOUNTER_START", fixture.Number(42), fixture.Text("Training Colossus"), fixture.Number(1), fixture.Number(10), fixture.Number(instance))
 		fixture.Write(&raw, at.Add(time.Second), 3, "SPELL_CAST_SUCCESS", raidFixtureMemberCast()...)
 		at = at.Add(time.Minute)
@@ -82,7 +83,7 @@ func TestRaidPageOpenEmbedded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Unlisted instance 99", "Scoring " + c.Scoring.Version, `id="raid-night-select"`, `data-raid-officer`} {
+	for _, want := range []string{"Training Instance 99", "Scoring " + c.Scoring.Version, `id="raid-night-select"`, `data-raid-officer`} {
 		if !strings.Contains(html, want) {
 			t.Fatalf("missing %q", want)
 		}
@@ -96,7 +97,7 @@ func TestRaidPageOpenEmbedded(t *testing.T) {
 		t.Fatal("unavailable notice remains")
 	}
 	html = raidCallHTML(t, b, "raidNight", "1")
-	if !strings.Contains(html, "Raids &gt; <bdi>Unlisted instance 88") {
+	if !strings.Contains(html, "Raids &gt; <bdi>Training Instance 88") {
 		t.Fatal("night selection lost")
 	}
 	html = raidCallHTML(t, b, "raidNight", "-1")
@@ -106,7 +107,7 @@ func TestRaidPageOpenEmbedded(t *testing.T) {
 	// Manual path bypasses discovery and opening is read-only.
 	manual := filepath.Join(t.TempDir(), "selected.txt")
 	raidOpeningLog(t, manual, 77)
-	if !strings.Contains(raidCallHTML(t, b, "raidOpen", manual), "Unlisted instance 77") {
+	if !strings.Contains(raidCallHTML(t, b, "raidOpen", manual), "Training Instance 77") {
 		t.Fatal("manual path ignored")
 	}
 	after, _ := os.ReadFile(log)

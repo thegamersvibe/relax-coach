@@ -3,7 +3,10 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
 	"strconv"
+
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/upload"
 )
 
 // Only the chosen combat-log location and night index survive a request, in
@@ -28,6 +31,26 @@ type raidScreen struct {
 }
 
 func (b *nativeBridge) raidAction(method, arg string) (any, error) {
+	return b.raidActionFrom(method, arg, nil)
+}
+
+// raidOpenRemoved is raidOpen for Score on this PC: the opened file must
+// still be the removed job's log (size, modification time, digest), only its
+// checked bytes are scored, and it is checked again before anything is saved
+// or queued, so a log that grew or changed in between is refused.
+func (b *nativeBridge) raidOpenRemoved(src upload.RemovedLogSource) (any, error) {
+	return b.raidActionFrom("raidOpen", src.Path, &src)
+}
+
+// raidRemovedScored runs after a removed log was scored and before its second
+// check; tests use it to change the file while it is read.
+var raidRemovedScored = func(string) {}
+
+// raidRemovedChecked runs after the opened removed log passed its first check
+// and before it is scored; tests use it to change the file in between.
+var raidRemovedChecked = func(string) {}
+
+func (b *nativeBridge) raidActionFrom(method, arg string, src *upload.RemovedLogSource) (any, error) {
 	b.app.mu.Lock()
 	defer b.app.mu.Unlock()
 	b.app.rescanAccountsLocked()
@@ -37,11 +60,17 @@ func (b *nativeBridge) raidAction(method, arg string) (any, error) {
 		b.app.raidRevision++
 		return nil, err
 	}
-	return b.raidActionLocked(method, arg, save)
+	return b.raidActionLockedFrom(method, arg, save, src)
 }
 
 // Caller holds the selected-account lock through file reading and rendering.
 func (b *nativeBridge) raidActionLocked(method, arg string, save []byte) (any, error) {
+	return b.raidActionLockedFrom(method, arg, save, nil)
+}
+
+// raidActionLockedFrom is raidActionLocked; a non-nil src binds a raidOpen to
+// those checked bytes (raidOpenRemoved).
+func (b *nativeBridge) raidActionLockedFrom(method, arg string, save []byte, src *upload.RemovedLogSource) (any, error) {
 	if b.raidRulesErr != nil {
 		return renderRaidScreen(raidScreen{Error: "Raid configuration: " + b.raidRulesErr.Error(), ConfigError: true})
 	}
@@ -78,13 +107,21 @@ func (b *nativeBridge) raidActionLocked(method, arg string, save []byte) (any, e
 		return renderRaidScreen(raidScreen{Error: err.Error()})
 	}
 	defer file.Close()
+	var scored io.ReadSeeker = file
+	if src != nil {
+		if err := src.Check(file); err != nil {
+			return nil, err
+		}
+		scored = io.NewSectionReader(file, 0, src.Size)
+		raidRemovedChecked(src.Path)
+	}
 	buildPacks := false
 	if m := b.services.uploads; m != nil {
 		m.SetPackBuilder(raidPackBuilder(b.raidRules))
 		status := m.Status()
 		buildPacks = status.Linked && status.Enabled && status.IsOfficer && (status.Role == "officer" || status.Role == "admin")
 	}
-	pages, err := readRaidPagesSelected(file, save, b.raidRules, officerPath, selection.Night, buildPacks)
+	pages, err := readRaidPagesSelected(scored, save, b.raidRules, officerPath, selection.Night, buildPacks)
 	if err != nil {
 		return renderRaidScreen(raidScreen{Error: err.Error()})
 	}
@@ -94,8 +131,23 @@ func (b *nativeBridge) raidActionLocked(method, arg string, save []byte) (any, e
 	if selection.Night >= len(pages) {
 		return renderRaidScreen(raidScreen{Error: "invalid night selection"})
 	}
+	// The file is still the checked log after scoring, and the bytes scored
+	// are the removed job's: nothing is saved or queued for a log that grew or
+	// changed while it was read, or for bytes that differ from the job's even
+	// when the file was put back before this check.
+	if src != nil {
+		raidRemovedScored(src.Path)
+		if err := src.Check(file); err != nil {
+			return nil, err
+		}
+		for i := range pages {
+			if err := src.Scored(pages[i].Source.SHA256, pages[i].Source.Bytes); err != nil {
+				return nil, err
+			}
+		}
+	}
 	saveErr := saveRaidPages(pages, file)
-	uploadNotices, uploadErr := b.queueSavedRaidPages(pages, file)
+	uploadNotices, uploadErr := b.queueSavedRaidPages(pages, file, save)
 	selection.Path = file.Name()
 	if method == "raidOpen" || method == "raidNight" {
 		a.raidSelection = &selection

@@ -60,12 +60,13 @@ const rc = Object.freeze({
 // Guild-upload replies carry their own sequence; a slow read cannot undo an opt-out.
 let uploadSnapshot = null, uploadSaving = false, uploadActionBusy = false, uploadReading = false, uploadNoticeAsked = false;
 const olderUpload = s => uploadSnapshot && typeof s.Seq === 'number' && s.Seq < uploadSnapshot.Seq;
-// Upload log (server scoring) is offered to a linked site officer only when
-// Go's ServerScoring is true: the build's switch is on and this session's /me
-// said the site scores uploaded logs (off or not known yet is false). The
-// Upload log button and the empty-queue Retry line both follow it (#172).
-const uploadOfficer = s => s.IsOfficer === true && (s.Role === 'officer' || s.Role === 'admin');
-const uploadOnlyFor = s => s.ServerScoring === true && uploadOfficer(s);
+// Upload log (server scoring) is offered to every linked guild member (member,
+// officer or admin) only when Go's ServerScoring is true: the build's switch is
+// on and this session's /me said the site scores uploaded logs (off or not
+// known yet is false). The Upload log button and the empty-queue Retry line
+// both follow it (#172).
+const uploadMember = s => s.Role === 'member' || s.Role === 'officer' || s.Role === 'admin';
+const uploadOnlyFor = s => s.ServerScoring === true && uploadMember(s);
 function displayUpload(s) {
   if (!s || typeof s.Enabled !== 'boolean') return;
   if (olderUpload(s)) return;
@@ -75,14 +76,14 @@ function displayUpload(s) {
   $('raid-upload-link').disabled = uploadActionBusy || !s.Enabled || s.Linking;
   $('raid-upload-retry').disabled = uploadActionBusy || !s.Linked || !s.Enabled || s.Busy;
   $('raid-upload-queue').disabled = uploadActionBusy || !s.Linked || !s.Enabled;
-  // Upload log (server scoring) is the officer default only in a build where
+  // Upload log (server scoring) is the member default only in a build where
   // the site scores uploads; otherwise the queue action stays as it was.
   const uploadOnly = uploadOnlyFor(s);
   $('raid-upload-log').hidden = !uploadOnly;
   $('raid-upload-log-note').hidden = !uploadOnly;
   // A build with the switch on while the site does not say it scores uploaded
-  // logs: an officer sees the short reason Go sends; the default build sends none.
-  const uploadOnlyOff = !uploadOnly && typeof s.UploadOnlyNote === 'string' && s.UploadOnlyNote !== '' && uploadOfficer(s);
+  // logs: a member sees the short reason Go sends; the default build sends none.
+  const uploadOnlyOff = !uploadOnly && typeof s.UploadOnlyNote === 'string' && s.UploadOnlyNote !== '' && uploadMember(s);
   $('raid-upload-log-off').textContent = uploadOnlyOff ? s.UploadOnlyNote : '';
   $('raid-upload-log-off').hidden = !uploadOnlyOff;
   // The night-file rules describe Process on this PC; with Upload log shown the

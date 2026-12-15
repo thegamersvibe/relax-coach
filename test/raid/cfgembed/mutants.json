@@ -13,25 +13,25 @@
   },
   {
     "file": "desktop/raidrules/hosted_rules.go",
-    "old": "\tif _, err := checkRules(b); err != nil {\n\t\treturn \"\"\n\t}",
+    "old": "\tif _, err := checkRules(doc); err != nil {\n\t\treturn \"\"\n\t}",
     "new": "",
     "killed_by": "TestHostedRulesETagOnlyForAUsableCache"
   },
   {
     "file": "desktop/raidrules/hosted_rules.go",
-    "old": "\t\t\t\t} else if c, err := cfg.LoadHostedFS(root, raw); err == nil {",
-    "new": "\t\t\t\t} else if c, err := cfg.LoadHostedFS(root, raw); err == nil && false {",
+    "old": "\t\t\t\t\tif err == nil {\n\t\t\t\t\t\tlogAvoidableDropped(c)",
+    "new": "\t\t\t\t\tif err == nil && false {\n\t\t\t\t\t\tlogAvoidableDropped(c)",
     "killed_by": "TestConfigLaysTheCachedRulesOverTheBuiltInFiles"
   },
   {
     "file": "desktop/raidrules/hosted_rules.go",
-    "old": "if raw, ok := readRegular(name, cfg.HostedRulesMaxBytes()); ok {",
-    "new": "if raw, err := os.ReadFile(name); err == nil {",
+    "old": "legacy, legacyOK := readRegular(legacyPath, cfg.HostedRulesMaxBytes())",
+    "new": "legacy, legacyOK := func() ([]byte, bool) { b, err := os.ReadFile(legacyPath); return b, err == nil }()",
     "killed_by": "TestConfigFallsBackToTheBuiltInFiles"
   },
   {
     "file": "desktop/raidrules/hosted_rules.go",
-    "old": "\treturn os.Remove(path)",
+    "old": "\treturn removeFile(path)",
     "new": "\treturn nil",
     "killed_by": "TestHostedRulesClear"
   },
@@ -79,15 +79,16 @@
   },
   {
     "file": "desktop/raidrules/hosted_rules.go",
-    "old": "readRegular(filepath.Join(dir, hostedRulesName), cfg.HostedRulesMaxBytes())",
-    "new": "readRegular(filepath.Join(dir, hostedRulesName), cfg.HostedRulesMaxBytes()-1)",
+    "old": "legacy, legacyOK := readRegular(legacyPath, cfg.HostedRulesMaxBytes())",
+    "new": "legacy, legacyOK := readRegular(legacyPath, cfg.HostedRulesMaxBytes()-1)",
     "killed_by": "TestHostedCacheReadsStopAfterTheLimit"
   },
   {
     "file": "desktop/raidrules/hosted_rules.go",
-    "old": "if raw, ok := readRegular(name, cfg.HostedRulesMaxBytes()); ok {",
-    "new": "if raw, ok := readRegular(name, cfg.HostedRulesMaxBytes()-1); ok {",
-    "killed_by": "TestHostedCacheReadsStopAfterTheLimit"
+    "old": "if d, read := readRegular(docPath(dir, m.Document), cfg.HostedRulesMaxBytes()); read && sha256Hex(d) == m.Document {",
+    "new": "if d, read := readRegular(docPath(dir, m.Document), cfg.HostedRulesMaxBytes()-1); read && sha256Hex(d) == m.Document {",
+    "killed_by": "TestHostedRulesExtendedCacheAtTheLimitIsRead",
+    "rule": "the stored document has its own read limit (the legacy read is row 14)"
   },
   {
     "file": "desktop/raidrules/hosted.go",
@@ -103,8 +104,8 @@
   },
   {
     "file": "desktop/raidrules/hosted_rules.go",
-    "old": "\tif err := plainFolder(dir); err != nil {\n\t\treturn err\n\t}\n\treturn os.Remove(path)",
-    "new": "\treturn os.Remove(path)",
+    "old": "\tif err := plainFolder(dir); err != nil {\n\t\treturn err\n\t}\n\treturn removeFile(path)",
+    "new": "\treturn removeFile(path)",
     "killed_by": "TestHostedCacheWritesRefuseALinkedFolder"
   },
   {
@@ -121,8 +122,8 @@
   },
   {
     "file": "desktop/raidrules/hosted_rules.go",
-    "old": "\tif err = writeCache(dir, hostedRulesName, \".rules-*\", raw); err != nil {\n\t\treturn 0, err\n\t}\n\tif err = clearWithdrawn(dir); err != nil {\n\t\treturn 0, fmt.Errorf(\"%w: %w\", ErrWithdrawalNotLifted, err)\n\t}\n",
-    "new": "\tif err = clearWithdrawn(dir); err != nil {\n\t\treturn 0, fmt.Errorf(\"%w: %w\", ErrWithdrawalNotLifted, err)\n\t}\n\tif err = writeCache(dir, hostedRulesName, \".rules-*\", raw); err != nil {\n\t\treturn 0, err\n\t}\n",
+    "old": "\tnow, committedLegacy, err := currentCommit(dir)\n",
+    "new": "\tif err = clearWithdrawn(dir); err != nil {\n\t\treturn 0, err\n\t}\n\tnow, committedLegacy, err := currentCommit(dir)\n",
     "killed_by": "TestHostedRulesFailedStoreKeepsTheWithdrawal"
   },
   {
@@ -142,5 +143,81 @@
     "old": "\tif !st.Mode().IsRegular() {\n\t\treturn errors.New(\"hosted raid rules cache is not a regular file\")\n\t}\n\tif err := plainFolder(dir)",
     "new": "\t_ = st\n\tif err := plainFolder(dir)",
     "killed_by": "TestHostedRulesClearLeavesWhatIsNotARegularFile"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "\tlegacyTemp, err := stageCache(dir, legacy)",
+    "new": "\tlegacyTemp, err := stageCache(dir, raw)",
+    "killed_by": "TestHostedRulesRollbackReaderLoadsLegacyCache",
+    "rule": "the extended rules never go under the old cache filename a 1.9.9 reader refuses"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "r.Reason+\" at \"+logText(r.Path)",
+    "new": "r.Reason+\" at \"+r.Path",
+    "killed_by": "TestHostedAvoidableDroppedPathIsBoundedAndEscaped"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "if lh != m.Legacy && lh != m.Next {",
+    "new": "if false {",
+    "killed_by": "TestHostedRulesStaleExtendedCopyIsNotRead",
+    "rule": "r4 B2: a legacy file the manifest does not commit is no cache"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "\tnow.Next = sha256Hex(legacy)\n\tif err = writeCommit(dir, now); err != nil {\n\t\treturn 0, err\n\t}\n",
+    "new": "\t_ = now\n\tif err = writeCommit(dir, rulesCommit{Schema: 1, Document: sha256Hex(raw), Legacy: sha256Hex(legacy)}); err != nil {\n\t\treturn 0, err\n\t}\n",
+    "killed_by": "TestHostedRulesFailedLegacyRenameKeepsTheCommittedRevision",
+    "rule": "r4 B3: the manifest naming the new pair is written last; a failed legacy rename keeps the committed revision"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "\treturn renameRetried(temp, path)\n",
+    "new": "\t_ = renameRetried(temp, path)\n\treturn nil\n",
+    "killed_by": "TestHostedRulesFailedDocumentRenameKeepsTheCachedRevision",
+    "rule": "r4 B2: a store whose document could not be kept fails before anything is committed"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "for i := range 5 {",
+    "new": "for i := range 1 {",
+    "killed_by": "TestHostedRulesRenameIsRetried",
+    "rule": "r3 B2: a cache rename is tried 5 times"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "\tremoveOtherDocuments(dir, sha256Hex(raw))\n",
+    "new": "\tif err = removeRegular(dir, filepath.Base(docPath(dir, now.Document))); err != nil && now.Document != \"\" && now.Document != sha256Hex(raw) {\n\t\treturn 0, err\n\t}\n\tremoveOtherDocuments(dir, sha256Hex(raw))\n",
+    "killed_by": "TestHostedRulesFailedRemoveStillScoresTheNewRevision",
+    "rule": "r4 B2: removing the earlier stored document is best effort after the commit"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "\tif lh == m.Legacy {\n\t\treturn nil, legacy, true, false\n\t}",
+    "new": "\tif false {\n\t\treturn nil, legacy, true, false\n\t}",
+    "killed_by": "TestHostedRulesCorruptExtendedCopyFallsBackToLegacy",
+    "rule": "r3 NB1 / r4 B2: a damaged stored document falls back to the committed legacy file"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "\tnow.Next = sha256Hex(legacy)\n\tif err = writeCommit(dir, now); err != nil {\n\t\treturn 0, err\n\t}\n",
+    "new": "\t_ = now\n\tif err = writeCommit(dir, rulesCommit{Schema: 1, Document: sha256Hex(raw), Legacy: sha256Hex(legacy)}); err != nil {\n\t\treturn 0, err\n\t}\n",
+    "killed_by": "TestHostedRulesHeldLegacyFileNeverActivatesTheStore",
+    "rule": "r4 B2: a held legacy file never activates the store (the reviewer's two Windows repros)"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "if lh != m.Legacy && lh != m.Next {",
+    "new": "if lh != m.Legacy {",
+    "killed_by": "TestHostedRulesFailedCommitKeepsTheCommittedRevision",
+    "rule": "r4 B2: until the commit, the legacy file a store in progress wrote still reads the committed document"
+  },
+  {
+    "file": "desktop/raidrules/hosted_rules.go",
+    "old": "\tif !exists {\n\t\treturn legacy, legacy, legacyOK, false\n\t}",
+    "new": "\tif !exists || !valid {\n\t\treturn legacy, legacy, legacyOK, false\n\t}",
+    "killed_by": "TestHostedRulesUnverifiablePairIsNoCache",
+    "rule": "r4 B2: an unverifiable manifest is no cache (built-in rules, no tag)"
   }
 ]

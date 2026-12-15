@@ -22,31 +22,10 @@ type PrepResult struct {
 // Prep matches the prep store to a run's night window. offsetH reports fight i's
 // first decoded event's clock offset, so index-only fights can be used.
 func Prep(data []byte, fights []model.Fight, offsetH func(int) (int8, bool)) (PrepResult, error) {
-	const msPerSecond = int64(time.Second / time.Millisecond)
-	const msPerHour = int64(time.Hour / time.Millisecond)
-	if len(fights) == 0 {
-		return PrepResult{}, errors.New("prep requires at least one fight")
+	firstS, lastS, err := prepWindow(fights, offsetH)
+	if err != nil {
+		return PrepResult{}, err
 	}
-	var firstUTC, lastUTC int64
-	for i, f := range fights {
-		hours, ok := offsetH(i)
-		if !ok {
-			return PrepResult{}, errors.New("prep requires the first event's clock offset")
-		}
-		offset := int64(hours) * msPerHour
-		start, end := f.StartMs-offset, f.EndMs-offset
-		if start < 0 || end < start {
-			return PrepResult{}, errors.New("invalid prep fight bounds")
-		}
-		if i == 0 || start < firstUTC {
-			firstUTC = start
-		}
-		if i == 0 || end > lastUTC {
-			lastUTC = end
-		}
-	}
-	firstS := firstUTC / msPerSecond
-	lastS := (lastUTC + msPerSecond - 1) / msPerSecond
 	// Parse owns the two-hour lookback. Passing WindowStartS here would apply it
 	// twice. These arguments yield [floor(first UTC - 2h), ceil(last UTC)].
 	reports, diagnostics := prepread.Parse(data, firstS, lastS)
@@ -58,4 +37,35 @@ func Prep(data []byte, fights []model.Fight, offsetH func(int) (int8, bool)) (Pr
 	}
 	matched, unmatched := score.MatchPrep(reports, names)
 	return PrepResult{WindowStartS: firstS - 2*int64(time.Hour/time.Second), WindowEndS: lastS, Reports: reports, Matched: matched, Unmatched: unmatched, Diagnostics: diagnostics}, nil
+}
+
+// prepWindow is the run's prep window as Prep and the excerpt scope (PrepScope)
+// both use it: each fight's UTC milliseconds are its wall-clock milliseconds
+// minus its first event's offset hours; firstS floors the earliest start and
+// lastS ceils the latest end, in seconds, without the lookback.
+func prepWindow(fights []model.Fight, offsetH func(int) (int8, bool)) (int64, int64, error) {
+	const msPerSecond = int64(time.Second / time.Millisecond)
+	const msPerHour = int64(time.Hour / time.Millisecond)
+	if len(fights) == 0 {
+		return 0, 0, errors.New("prep requires at least one fight")
+	}
+	var firstUTC, lastUTC int64
+	for i, f := range fights {
+		hours, ok := offsetH(i)
+		if !ok {
+			return 0, 0, errors.New("prep requires the first event's clock offset")
+		}
+		offset := int64(hours) * msPerHour
+		start, end := f.StartMs-offset, f.EndMs-offset
+		if start < 0 || end < start {
+			return 0, 0, errors.New("invalid prep fight bounds")
+		}
+		if i == 0 || start < firstUTC {
+			firstUTC = start
+		}
+		if i == 0 || end > lastUTC {
+			lastUTC = end
+		}
+	}
+	return firstUTC / msPerSecond, (lastUTC + msPerSecond - 1) / msPerSecond, nil
 }

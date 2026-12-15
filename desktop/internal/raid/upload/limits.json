@@ -9,5 +9,6 @@
   "readerBytes": 65536,
   "lineCapacity": 4096,
   "baselineBytes": 262144,
-  "raidRulesBytes": 262144
+  "raidRulesBytes": 262144,
+  "prepBytes": 1048576
 }
