@@ -100,7 +100,16 @@ The full exported shapes and JSON tags are in
 
 All file structs embed `Metadata { Schema int; Version, Source string }`.
 
-### Tank survival (W3, inert until melee cells ship; scoring stays 1.10.1)
+### 3489 melee unit (scoring 1.10.3)
+
+- Encounter 3489 lists its melee unit 271308 in `melee_units` (below): the
+  player who takes its swings can hold the boss and score as a tank, and the
+  dps peer group loses him. 271308 is never a damage target, so a night with
+  no 271308 tank is unchanged but for its `configVersion`. The version moves
+  past 1.10.2 so a night's `configVersion` tells these nights apart. W3
+  (next section) stays inert.
+
+### Tank survival (W3, inert until melee cells ship)
 
 - `tank_survival` splits a raid tank's mechanics as deaths 50, avoidable 30,
   boss swings avoided 10 and crits plus crushing blows 10 on a raid boss pull
@@ -119,15 +128,14 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
 - A cell under `min_cell_kills` kills, or a zero median, is missing; a pull
   whose boss has no cell leaves O and E; a measure with no expected event all
   night drops out and its weight is spread over the others. With neither
-  measure scored a tank's pull is exactly the 1.10.1 pull (62.5 / 37.5).
+  measure scored a tank's pull is exactly the pull before W3 (62.5 / 37.5).
 - The cells are `baseline-melee.json`, a file of their own beside
   `baseline-forever.json` (schema 1: `version` dated by `source.fetchedUtc`,
   `cells` of `encounterId`, `profile`, `metric` `avoided` or `crit_crush`,
   `median` in [0, 1) and `kills`; unknown or missing keys refused). An app
   that predates it never reads it. The app fetches it, and scoring uses it,
   only when `score.MeleeCellsReady` is on; until then it moves no published
-  byte, so the scoring version stays 1.10.1 and moves when the cells are
-  switched on.
+  byte, and switching the cells on moves the scoring version again.
 
 ### Off-tank coverage (scoring 1.10.2, 1.9.12)
 
@@ -762,7 +770,8 @@ boss 259902, which casts and does no melee, as the one damage target, as
 before the entry. 271308, the only unit that swings at the tanks, is a melee
 unit: without it the pull has no boss melee and no one holds the boss. It
 changes only who holds the boss and the swings he takes (tank role, W3); a
-non-tank's night is byte for byte what it was. Enabling a
+non-tank's night is byte for byte what it was but for its `configVersion`
+(scoring 1.10.3). Enabling a
 mechanic requires affected-player and valid-response descriptions plus
 `EvidenceSource SpellSource` with kind `real_log`; datamining alone is refused.
 Unknown-ability reports belong to the event consumers, not the loader.
