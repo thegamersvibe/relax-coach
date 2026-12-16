@@ -136,6 +136,25 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   that predates it never reads it. The app fetches it, and scoring uses it,
   only when `score.MeleeCellsReady` is on; until then it moves no published
   byte, and switching the cells on moves the scoring version again.
+- Before `score.MeleeCellsReady` is switched on (each with a failing test
+  first):
+  - M1: the worker reads the same validated melee cells as the app, their
+    digest is part of the worker's applied and rebuild identity, the app and
+    the worker publish the same night bytes for the same input, and a resume
+    after a cells change is shown. Both rules trees ship the file.
+  - L1: decide whether the dormant reads stay. With the flag off the app
+    still loads a valid cached cells file, and a malformed local
+    `baseline-melee.json` still fails the worker's config load.
+  - H4: the worker's higher-coverage replacement of a log must not accept an
+    incoming log that loses W3 evidence the kept log has. Today the compared
+    projection carries no crushing flag and no swing misses, so a replacement
+    that drops a crushing blow or a PARRY (or another missed swing) on a boss
+    swing passes and moves the tank's avoided or crit-plus-crushing value. The
+    check must compare, per boss swing at the tank, the count of swings, the
+    landed hits with crit or crushing, and each missed swing's outcome; keep
+    the old log when they disagree, and verify again after composing. The
+    off-state bytes stay as they are; a flag flip or a same-file parity test
+    does not satisfy it.
 
 ### Off-tank coverage (scoring 1.10.2, 1.9.12)
 
