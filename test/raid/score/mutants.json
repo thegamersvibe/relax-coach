@@ -3380,5 +3380,19 @@
     "new": "held = nil",
     "killed_by": "TestW3Night_ScoresBothMeasures",
     "rule": "W3 a held tank pull gets the night value"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "if e.Dst.ID != player || corpse[i] || !slices.Contains(f.BossUnits, e.Src.ID) && !slices.Contains(f.MeleeUnits, e.Src.ID) {",
+    "new": "if e.Dst.ID != player || !slices.Contains(f.BossUnits, e.Src.ID) && !slices.Contains(f.MeleeUnits, e.Src.ID) {",
+    "killed_by": "TestW3Night_CorpseHitIsNoRoll",
+    "rule": "W3 a swing on the tank's corpse is no roll (cfg.CorpseHits)"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "if e.Dst.ID != player || corpse[i] || !slices.Contains(f.BossUnits, e.Src.ID) && !slices.Contains(f.MeleeUnits, e.Src.ID) {",
+    "new": "if e.Dst.ID != player || corpse[i] || !slices.Contains(f.BossUnits, e.Src.ID) {",
+    "killed_by": "TestW3Night_MeleeUnitSwingsCount",
+    "rule": "W3 a melee unit's swings are boss melee"
   }
 ]

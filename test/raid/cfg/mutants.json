@@ -2821,5 +2821,19 @@
     "new": "if p.MinCellKills < 0 {",
     "killed_by": "TestTankSurvival_Refusals",
     "rule": "W3 min_cell_kills at least 1"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "validateSelectors(e.MeleeUnits, path+\"melee_units\")",
+    "new": "validateSelectors(nil, path+\"melee_units\")",
+    "killed_by": "TestMeleeUnitsRefused",
+    "rule": "melee_units are validated selectors"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "return b.ID == u.ID",
+    "new": "return b.ID == -u.ID",
+    "killed_by": "TestMeleeUnitsRefused",
+    "rule": "a melee unit is never also a boss unit"
   }
 ]
