@@ -3145,15 +3145,15 @@
   },
   {
     "file": "desktop/internal/raid/score/tank_survival.go",
-    "old": "if e.Dst.ID != player || !slices.Contains(f.BossUnits, e.Src.ID) {",
-    "new": "if e.Dst.ID != player {",
+    "old": "if e.Dst.ID != player || corpse[i] || !slices.Contains(f.BossUnits, e.Src.ID) && !slices.Contains(f.MeleeUnits, e.Src.ID) {",
+    "new": "if e.Dst.ID != player || corpse[i] {",
     "killed_by": "TestW3_OnlyBossMeleeAtHim",
     "rule": "W3 TW3-6 add melee excluded (boss units only)"
   },
   {
     "file": "desktop/internal/raid/score/tank_survival.go",
-    "old": "if e.Dst.ID != player || !slices.Contains(f.BossUnits, e.Src.ID) {",
-    "new": "if !slices.Contains(f.BossUnits, e.Src.ID) {",
+    "old": "if e.Dst.ID != player || corpse[i] || !slices.Contains(f.BossUnits, e.Src.ID) && !slices.Contains(f.MeleeUnits, e.Src.ID) {",
+    "new": "if corpse[i] || !slices.Contains(f.BossUnits, e.Src.ID) && !slices.Contains(f.MeleeUnits, e.Src.ID) {",
     "killed_by": "TestW3_OnlyBossMeleeAtHim",
     "rule": "W3 only boss melee at him, not at another player"
   },
@@ -3384,7 +3384,7 @@
   {
     "file": "desktop/internal/raid/score/tank_survival.go",
     "old": "if e.Dst.ID != player || corpse[i] || !slices.Contains(f.BossUnits, e.Src.ID) && !slices.Contains(f.MeleeUnits, e.Src.ID) {",
-    "new": "if e.Dst.ID != player || !slices.Contains(f.BossUnits, e.Src.ID) && !slices.Contains(f.MeleeUnits, e.Src.ID) {",
+    "new": "if e.Dst.ID != player || corpse[i] && i < 0 || !slices.Contains(f.BossUnits, e.Src.ID) && !slices.Contains(f.MeleeUnits, e.Src.ID) {",
     "killed_by": "TestW3Night_CorpseHitIsNoRoll",
     "rule": "W3 a swing on the tank's corpse is no roll (cfg.CorpseHits)"
   },
