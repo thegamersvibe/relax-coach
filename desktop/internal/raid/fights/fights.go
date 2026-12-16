@@ -296,12 +296,14 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		r.InstanceID, r.EndMs = instance, max(r.StartMs, end)
 		r.AmbiguousClock = r.EndMs < unvouchedMs
 		var size int64
+		// Only a boss admitted as a raid fight keeps a raid the run's size
+		// inferred: a listed dungeon's boss (RunDungeon) admits no raid.
 		admittedBoss := false
 		for _, f := range r.Fights {
 			f.RunInstanceID = instance
 			if f.Boss {
 				kind, _ := f.AdmissionKind(p.InstanceKind)
-				admittedBoss = admittedBoss || kind != model.RunUnknown
+				admittedBoss = admittedBoss || kind == model.RunRaid
 			}
 			if f.AdmissionGroupSize() > size {
 				size = f.AdmissionGroupSize()
