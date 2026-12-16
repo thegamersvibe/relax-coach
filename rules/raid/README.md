@@ -103,9 +103,15 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
 ### 3489 melee unit (scoring 1.10.3)
 
 - Encounter 3489 lists its melee unit 271308 in `melee_units` (below): the
-  player who takes its swings can hold the boss and score as a tank, and the
-  dps peer group loses him. 271308 is never a damage target, so a night with
-  no 271308 tank is unchanged but for its `configVersion`. The version moves
+  player who takes its swings can hold the boss and score as a tank, and he
+  leaves the dps peer group. That is the chosen behavior: on a pull where a
+  tank-capable player holds 271308, the other dps rows compare without him,
+  so their Output peer baseline and provisional flag can move, and a lone dps
+  left has no Output at all. `melee_units` does not add to the existing
+  damage-target set: boss selection runs before melee selection, so on a pull
+  where the caster's max health is missing, 271308 can still be picked as the
+  boss unit, as before 1.10.3. A night with no 271308 tank is unchanged but
+  for its `configVersion`. The version moves
   past 1.10.2 so a night's `configVersion` tells these nights apart. W3
   (next section) stays inert.
 
@@ -585,8 +591,9 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   `source`.
   Repeating an NPC id within an encounter's boss selectors is refused.
 - `EncounterRule.MeleeUnits []CreatureSelector` (`melee_units`, optional, the
-  same selector rules) are boss-side units that swing at the tanks without
-  being damage targets. The fight lists them in `Fight.MeleeUnits`; only the
+  same selector rules) are boss-side units that swing at the tanks. They do
+  not add to the damage-target set (boss selection runs first, unchanged, and
+  a unit it picked is no melee unit). The fight lists them in `Fight.MeleeUnits`; only the
   tank role (melee share, boss-swing night roles) and W3 read them. Boss
   damage, Output, aggro and the death rules read `BossUnits` alone. A melee
   unit that is also a boss unit is refused.
@@ -786,11 +793,14 @@ Kathris tank below 20% of the combined melee reads as dps. Encounters-enabled
 1.4.0 adds Khalith the Dreadspinner 3489 (The Barrow Deeps) with no boss unit,
 one melee unit and no mechanic. The highest-max-health rule still picks the
 boss 259902, which casts and does no melee, as the one damage target, as
-before the entry. 271308, the only unit that swings at the tanks, is a melee
-unit: without it the pull has no boss melee and no one holds the boss. It
-changes only who holds the boss and the swings he takes (tank role, W3); a
-non-tank's night is byte for byte what it was but for its `configVersion`
-(scoring 1.10.3). Enabling a
+before the entry (when the caster's max health is missing from the log, the
+same unchanged rule can pick 271308 instead). 271308, the only unit that
+swings at the tanks, is a melee unit: without it the pull has no boss melee
+and no one holds the boss. It changes who holds the boss and the swings he
+takes (tank role, W3), and so the dps peer group, which the holder leaves:
+the other dps rows' Output baseline and provisional flag can move, and a lone
+dps left has no Output. A night where nobody tanks 271308 is byte for byte
+what it was but for its `configVersion` (scoring 1.10.3). Enabling a
 mechanic requires affected-player and valid-response descriptions plus
 `EvidenceSource SpellSource` with kind `real_log`; datamining alone is refused.
 Unknown-ability reports belong to the event consumers, not the loader.

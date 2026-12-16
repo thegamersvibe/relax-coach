@@ -561,6 +561,15 @@ cell that scores the output (a kill) makes it applicable again. The card
 shows one line per such pull, naming only those parts, for example `Output
 and activity not scored: no other tank on this pull to compare with`.
 Dungeons keep the earlier rule.
+Encounter 3489 (scoring 1.10.3): the player who holds its melee unit 271308
+scores as a tank, so he is not a dps peer. The other dps rows on that pull
+compare without him: their output and activity peer count drops by one, which
+can move the baseline and set the provisional flag, and a lone dps left gets
+no relative output or activity (not applicable, as above). A pull where nobody
+tanks 271308 keeps the 1.10.2 rows. `melee_units` adds nothing to the damage
+target set, which is chosen first as before; on a pull where the caster's max
+health is missing from the log, that unchanged rule can still pick 271308 as
+the boss unit.
 REQ-SCO-13 excludes profiles explicitly flagged `uncalibrated` from all Output
 measures and output-peer baselines (including healer halves), not merely their
 label. Other parts remain measurable. An unknown spec retains the phase-one
