@@ -3267,14 +3267,14 @@
     "old": "case \"DRUID.feral\", \"DRUID.bear\":",
     "new": "case \"DRUID.bear\":",
     "killed_by": "TestW3_SurvivalProfileFollowsHeldMelee",
-    "rule": "W3 RESULT-T2 1a a feral druid holding boss melee uses the bear cell"
+    "rule": "W3 Feral ruling: a feral druid holding boss melee uses the bear cell"
   },
   {
     "file": "desktop/internal/raid/score/tank_survival.go",
     "old": "if role != \"tank\" {",
     "new": "if role == \"\" {",
     "killed_by": "TestW3_SurvivalProfileFollowsHeldMelee",
-    "rule": "W3 RESULT-T2 1a no boss melee held, no melee cell"
+    "rule": "W3 Feral ruling: no boss melee held, no melee cell"
   },
   {
     "file": "desktop/internal/raid/score/tank_survival.go",

@@ -224,7 +224,7 @@ func TestW3Night_DungeonUnchanged(t *testing.T) {
 	}
 }
 
-// RESULT-T2 item 1 = a, in the night: a DRUID.feral tank holding boss melee
+// 16 Dec Feral ruling, in the night: a DRUID.feral tank holding boss melee
 // is scored against the bear cell.
 func TestW3Night_FeralTankUsesBearCell(t *testing.T) {
 	f := w3Pull("a", 10, 10, 2)

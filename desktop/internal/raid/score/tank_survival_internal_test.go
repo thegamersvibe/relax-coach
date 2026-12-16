@@ -212,7 +212,7 @@ func TestW3_NightPooling(t *testing.T) {
 	}
 }
 
-// RESULT-T2 item 1 = (a), hermes 16 Dec: the melee cell follows the role he
+// 16 Dec Feral ruling: the melee cell follows the role he
 // got from holding boss melee, not his spec label or form. A DRUID.feral tank
 // row uses the bear cell whatever his form time; a DRUID.feral row that did
 // not hold boss melee (not tank) has no survival cell at all. Other tanks use

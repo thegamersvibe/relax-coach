@@ -246,7 +246,7 @@ func (p *survivalPool) add(t meleeTally, avoidedRate, critCrushRate *big.Rat) {
 // holds the tank role there (boss melee held, the raid role rule). A druid
 // tank, DRUID.feral or DRUID.bear, uses the bear cell whatever his form time:
 // the role comes from the boss melee he held, not from his spec label
-// (hermes 16 Dec, RESULT-T2 item 1 = a). Others use their own spec.
+// (16 Dec Feral ruling). Others use their own spec.
 func survivalProfile(f model.Fight, id, role string) string {
 	if role != "tank" {
 		return ""

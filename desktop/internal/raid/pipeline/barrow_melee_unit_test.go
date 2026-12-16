@@ -80,7 +80,7 @@ func barrowMeleeLog(t *testing.T) []byte {
 	return b.Bytes()
 }
 
-// T3 (hermes ruling 16 Dec, RESULT-T2 item 2): encounter 3489 lists the melee
+// T3 (16 Dec ruling, the 3489 melee unit): encounter 3489 lists the melee
 // unit 271308 beside the caster 259902, so the tank's boss swings count even
 // though the caster has the highest max health. The caster stays a boss unit
 // (its damage is still boss damage for the dps rows).
