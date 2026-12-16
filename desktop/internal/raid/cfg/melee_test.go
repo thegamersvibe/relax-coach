@@ -173,3 +173,30 @@ func TestMelee_Refusals(t *testing.T) {
 		t.Errorf("no policy: err = %v, want ErrMeleeBaseline", err)
 	}
 }
+
+// WithMelee lays cached melee bytes on a loaded config (the app's hosted
+// cache), checked against that config's own rules; the original is untouched.
+func TestMelee_WithMeleeOnALoadedConfig(t *testing.T) {
+	t.Parallel()
+	raw, _ := json.Marshal(meleeFixture(t))
+	base, err := cfg.LoadFS(meleeFiles(t, w3Rules(t), nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := base.WithMelee(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := c.MeleeCell(3486, "WARRIOR.protection", "avoided"); !ok || got != 0.3 {
+		t.Fatalf("WithMelee cell = %v, %v", got, ok)
+	}
+	if s := c.Snapshot(); s.Melee == nil || len(s.Melee.Cells) != 5 {
+		t.Fatal("snapshot lost the melee cells")
+	}
+	if base.Melee != nil || base.Snapshot().Melee != nil {
+		t.Fatal("WithMelee changed the original")
+	}
+	if _, err := base.WithMelee([]byte(`{"schema":2}`)); !errors.Is(err, cfg.ErrMeleeBaseline) {
+		t.Fatalf("bad bytes: %v", err)
+	}
+}

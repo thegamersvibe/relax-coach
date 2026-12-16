@@ -161,3 +161,17 @@ func (c *Config) MeleeCell(encounter int64, profile, metric string) (float64, bo
 	}
 	return 0, false
 }
+
+// WithMelee is a copy of the loaded config with raw as its melee cells,
+// checked against its own rules (DecodeMelee); c itself is untouched.
+func (c *Config) WithMelee(raw []byte) (*Config, error) {
+	inner := c.readOnly().clone()
+	b, err := DecodeMelee(raw, &inner)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrMeleeBaseline, err)
+	}
+	inner.Melee = b
+	view := inner.clone()
+	view.snapshot = &inner
+	return &view, nil
+}
