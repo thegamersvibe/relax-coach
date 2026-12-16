@@ -19,6 +19,8 @@ func TestScoringTankFamilyVersionAndProvenance(t *testing.T) {
 		"Scoring 1.9.0",
 		"a raid boss pull a player tanked counts in his night score whatever his night role",
 		"the lone-tank check counts every player who held a boss",
+		"Scoring 1.8.3",
+		"Scoring 1.10.1",
 	} {
 		if !strings.Contains(s.Source, want) {
 			t.Errorf("scoring source lacks %q", want)

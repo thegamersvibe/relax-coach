@@ -197,5 +197,85 @@
     "old": "if not P or not S or not registered or P.read(IsInRaid) ~= true then return end",
     "new": "if not P or not S or not registered then return end",
     "killed_by": "test_outside_raid_cannot_seed_receive_assembly"
+  },
+  {
+    "id": "PE1",
+    "note": "prep-empty F1: blocked pump never stores the own copy",
+    "file": "addon/RelaxRaid/Wire.lua",
+    "old": "        storeOwn(P)\n",
+    "new": "\n",
+    "killed_by": "test_outgoing_addon_chat_restricted_still_stores_own_report"
+  },
+  {
+    "id": "PE2",
+    "note": "prep-empty F1: own copy built during an observed encounter",
+    "file": "addon/RelaxRaid/Wire.lua",
+    "old": "if encounter or P.read(IsInRaid) ~= true or",
+    "new": "if P.read(IsInRaid) ~= true or",
+    "killed_by": "test_combat_or_encounter_stores_and_sends_nothing"
+  },
+  {
+    "id": "PE3",
+    "note": "prep-empty F1: own copy built in player combat",
+    "file": "addon/RelaxRaid/Wire.lua",
+    "old": "        or P.read(UnitAffectingCombat, \"player\") ~= false then return end",
+    "new": "        then return end",
+    "killed_by": "test_combat_or_encounter_stores_and_sends_nothing"
+  },
+  {
+    "id": "PE4",
+    "note": "prep-empty F1: readable combat/encounter restriction state ignored",
+    "file": "addon/RelaxRaid/Wire.lua",
+    "old": "if type(v) == \"number\" and v ~= 0 then return end",
+    "new": "if false then return end",
+    "killed_by": "test_combat_or_encounter_stores_and_sends_nothing"
+  },
+  {
+    "id": "PE5",
+    "note": "prep-empty F1: own copy rebuilt on every pump tick",
+    "file": "addon/RelaxRaid/Wire.lua",
+    "old": "            storedOwn[reason] = at\n",
+    "new": "\n",
+    "killed_by": "test_own_copy_stored_once_combat_ends_while_chat_stays_blocked"
+  },
+  {
+    "id": "PE6",
+    "note": "prep-empty F1: unregistered prefix no longer arms the request",
+    "file": "addon/RelaxRaid/Wire.lua",
+    "old": "if not RR.loaded or not P or not P.reasons[reason]",
+    "new": "if not RR.loaded or not registered or not P or not P.reasons[reason]",
+    "killed_by": "test_unregistered_prefix_ready_check_still_stores_own_report"
+  },
+  {
+    "id": "PE7",
+    "note": "prep-empty F1: unregistered prefix reaches the send path",
+    "file": "addon/RelaxRaid/Wire.lua",
+    "old": "if not registered or not Wire.allowed() then\n",
+    "new": "if not Wire.allowed() then\n",
+    "killed_by": "test_bad_prefix_registration_is_silent"
+  },
+  {
+    "id": "PE8",
+    "note": "prep-empty F2: blocked pump records no gate",
+    "file": "addon/RelaxRaid/Wire.lua",
+    "old": "        Wire.count(\"blocked_\" .. (registered and blockedGate(P) or \"prefix\"))\n",
+    "new": "\n",
+    "killed_by": "test_blocked_pump_names_its_gate_in_the_save"
+  },
+  {
+    "id": "PE9",
+    "note": "prep-empty F2: refused own put leaves no reason",
+    "file": "addon/RelaxRaid/Wire.lua",
+    "old": "if S.refusal then Wire.count(\"putRefused_\" .. S.refusal) end",
+    "new": "",
+    "killed_by": "test_ledger_counts_sent_received_and_refused_puts"
+  },
+  {
+    "id": "PE10",
+    "note": "prep-empty F2: armed never counted",
+    "file": "addon/RelaxRaid/Wire.lua",
+    "old": "armedAt[reason] = at; Wire.count(\"armed\")",
+    "new": "armedAt[reason] = at",
+    "killed_by": "test_blocked_pump_names_its_gate_in_the_save"
   }
 ]

@@ -1990,10 +1990,11 @@
   },
   {
     "file": "desktop/internal/raid/cfg/wipe_call.go",
-    "old": "delete(dead, e.Dst.ID)",
-    "new": "dead[e.Dst.ID] = true",
+    "old": "delete(dead, id)",
+    "new": "dead[id] = true",
     "killed_by": "TestWipeCall",
-    "rule": "shared wipe call (moved from death)"
+    "rule": "shared wipe call (moved from death)",
+    "reanchored": "corpse-state rules (#202-#204): same mutation on the cfg.Revivals reader"
   },
   {
     "file": "desktop/internal/raid/cfg/wipe_call.go",
@@ -2582,5 +2583,19 @@
     "new": "\tif err := error(nil); err != nil {\n",
     "killed_by": "TestDruidForm_RulesValidate",
     "rule": "1.9.12 bear lookup: scoring.json druid_form is validated on load"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/wipe_call.go",
+    "old": "\t\tfor _, id := range revive[i] {\n\t\t\tdelete(dead, id)\n\t\t}",
+    "new": "\t\tif e.Kind == model.Resurrect && len(revive[i]) >= 0 {\n\t\t\tdelete(dead, e.Dst.ID)\n\t\t}",
+    "killed_by": "TestWipeCallReadsTheEffectiveRevival",
+    "rule": "WIPE a dead player is alive again at the effective revival (cfg.Revivals), not the raw RESURRECT line, #202"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/carrier.go",
+    "old": "case e.Kind == model.AuraApplied && !dead:",
+    "new": "case e.Kind == model.AuraApplied && (true || !dead):",
+    "killed_by": "TestCarrierAuraOnACorpseMakesNoCarrier",
+    "rule": "CARRIER an aura applied to a corpse (cfg.Corpses) makes no carrier, #204"
   }
 ]
