@@ -15,7 +15,7 @@ import (
 // Unknown runs and index-only fights are not judged; dungeon scores have no rank.
 //
 // Score has no segmented run, so it labels the run from the fights' own
-// admission (the last admitted fight); producers holding a fights.Run use
+// admission (see admittedKind); producers holding a fights.Run use
 // NewNight with the kind segmentation assigned.
 func Score(fights []model.Fight, deaths []model.Death, reports []model.PrepReport, c cfg.Config) []model.NightScore {
 	n := NewNight(admittedKind(fights, c), fights, reports, c)
@@ -31,7 +31,7 @@ func Score(fights []model.Fight, deaths []model.Death, reports []model.PrepRepor
 // Fight must then see every fight with its events, in run order.
 type Night struct {
 	c       cfg.Config
-	kind    model.RunKind // main's ranking label, from fight admission
+	kind    model.RunKind // ranking label, from fight admission (admittedKind)
 	runKind model.RunKind // segmentation's run label (fights.Run.Kind)
 	matched map[string][]model.PrepReport
 	ids     []string
@@ -237,17 +237,24 @@ func (n *Night) Dropped() []model.DroppedPull {
 	return append([]model.DroppedPull(nil), n.dropped...)
 }
 
-// admittedKind is main's ranking label: the last admitted fight's kind, and
-// unknown for a raid label without an admitted boss fight.
+// admittedKind is the ranking label from fight admission: raid when any
+// admitted boss fight is a raid fight (R11, 1.9.13: a mixed night whose last
+// boss reports a dungeon still ranks its raid boss pulls); otherwise the last
+// admitted fight's kind, and unknown for a raid label without an admitted
+// boss fight.
 func admittedKind(fights []model.Fight, c cfg.Config) model.RunKind {
 	kind := model.RunUnknown
-	admittedBoss := false
+	admittedBoss, raidBoss := false, false
 	for _, f := range fights {
 		k, _ := f.AdmissionKind(c.InstanceKind)
 		if k != model.RunUnknown {
 			kind = k
 			admittedBoss = admittedBoss || f.Boss
+			raidBoss = raidBoss || k == model.RunRaid && f.Boss
 		}
+	}
+	if raidBoss {
+		return model.RunRaid
 	}
 	if kind == model.RunRaid && !admittedBoss {
 		return model.RunUnknown

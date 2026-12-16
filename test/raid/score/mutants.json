@@ -3114,5 +3114,40 @@
     "new": "if !live && e.Dst.ID == id && e.Kind == model.Resurrect && len(slices.Clip(revive[i])) >= 0 {",
     "killed_by": "TestCorpseStateTimeAliveEndsAtTheEffectiveRevival",
     "rule": "ALIVE time alive restarts at the effective revival (cfg.Revivals), corpse audit"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if raidBoss {",
+    "new": "if false && raidBoss {",
+    "killed_by": "TestR11MixedNightUnscoredOffTankGetsReason",
+    "rule": "R11: a raid boss fight anywhere in the night ranks it"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "raidBoss = raidBoss || k == model.RunRaid && f.Boss",
+    "new": "raidBoss = raidBoss || f.Boss",
+    "killed_by": "TestR11DungeonOnlyNightStaysUnranked",
+    "rule": "R11: only a raid-admitted boss fight ranks the night"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "raidBoss = raidBoss || k == model.RunRaid && f.Boss",
+    "new": "raidBoss = raidBoss || k == model.RunRaid",
+    "killed_by": "TestR11RaidTrashThenDungeonBossStaysUnranked",
+    "rule": "R11: raid trash alone does not rank the night"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "raidBoss = raidBoss || k == model.RunRaid && f.Boss",
+    "new": "raidBoss = k == model.RunRaid && f.Boss",
+    "killed_by": "TestR11MixedNightUnscoredOffTankGetsReason",
+    "rule": "R11: a later dungeon boss does not clear the raid label"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if raidBoss {",
+    "new": "if false && raidBoss {",
+    "killed_by": "TestR11SegmentedMixedNightNeverSilent",
+    "rule": "R11: segmented mixed night is ranked (producer path)"
   }
 ]
