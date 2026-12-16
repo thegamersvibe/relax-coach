@@ -3230,7 +3230,7 @@
   {
     "file": "desktop/internal/raid/score/tank_survival.go",
     "old": "return div(add(integer(p.o), k), add(p.e, k)), true",
-    "new": "return div(integer(p.o), p.e), true",
+    "new": "return div(add(integer(p.o), sub(k, k)), add(p.e, sub(k, k))), true",
     "killed_by": "TestW3_ShrinkInExpectedUnits",
     "rule": "W3 option 3 value = (O + k) / (E + k)"
   },

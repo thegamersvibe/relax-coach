@@ -2615,14 +2615,14 @@
   {
     "file": "desktop/internal/raid/cfg/tank_survival.go",
     "old": "if math.Abs(sum-100) > 1e-9 {",
-    "new": "if sum > 100+1e-9 {",
+    "new": "if math.Abs(sum-100) > 1e-9 && sum > 100 {",
     "killed_by": "TestTankSurvival_Refusals",
     "rule": "W3 B+1 split sums to 100 (under refused)"
   },
   {
     "file": "desktop/internal/raid/cfg/tank_survival.go",
     "old": "if math.Abs(sum-100) > 1e-9 {",
-    "new": "if sum < 100-1e-9 {",
+    "new": "if math.Abs(sum-100) > 1e-9 && sum < 100 {",
     "killed_by": "TestTankSurvival_Refusals",
     "rule": "W3 B+1 split sums to 100 (over refused)"
   },
@@ -2636,7 +2636,7 @@
   {
     "file": "desktop/internal/raid/cfg/tank_survival.go",
     "old": "if !slices.Equal(slices.Sorted(maps.Keys(p.MechanicsWeights)), slices.Sorted(slices.Values(want))) {",
-    "new": "if len(p.MechanicsWeights) != len(want) {",
+    "new": "if !slices.Equal(slices.Sorted(maps.Keys(p.MechanicsWeights)), slices.Sorted(slices.Values(want))) && len(p.MechanicsWeights) != len(want) {",
     "killed_by": "TestTankSurvival_Refusals",
     "rule": "W3 exactly the four named measures"
   },
