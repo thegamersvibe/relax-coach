@@ -100,14 +100,15 @@ The full exported shapes and JSON tags are in
 
 All file structs embed `Metadata { Schema int; Version, Source string }`.
 
-### Tank survival (scoring 1.11.0, inert until melee cells ship)
+### Tank survival (W3, inert until melee cells ship; scoring stays 1.10.1)
 
 - `tank_survival` splits a raid tank's mechanics as deaths 50, avoidable 30,
   boss swings avoided 10 and crits plus crushing blows 10 on a raid boss pull
   where he held the tank role and took a boss swing. Avoided counts MISS,
-  DODGE, PARRY and full BLOCK over all boss-unit swings; crit plus crushing
-  counts landed boss hits with either flag (once) over landed boss hits. Adds
-  never count.
+  DODGE, PARRY and full BLOCK over all swings from boss units and the
+  encounter's melee units; crit plus crushing counts landed hits with either
+  flag (once) over those landed hits. Adds never count, nor a swing on his
+  corpse (`cfg.CorpseHits`, the mask of avoidable damage and aggro).
 - Both are pooled over the night as observed against expected: expected is
   each pull's swings (or landed hits) times that boss's median rate for his
   profile in the melee cells (a Feral druid holding boss melee uses the bear
@@ -124,8 +125,9 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   `cells` of `encounterId`, `profile`, `metric` `avoided` or `crit_crush`,
   `median` in [0, 1) and `kills`; unknown or missing keys refused). An app
   that predates it never reads it. The app fetches it, and scoring uses it,
-  only when `score.MeleeCellsReady` is on; until then no night moves but its
-  `configVersion`.
+  only when `score.MeleeCellsReady` is on; until then it moves no published
+  byte, so the scoring version stays 1.10.1 and moves when the cells are
+  switched on.
 
 ### Merge of 1.8.3 and 1.10.0 (scoring 1.10.1)
 
@@ -525,6 +527,12 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   enabled `boss_units` leave `name` out and keep the English label in
   `source`.
   Repeating an NPC id within an encounter's boss selectors is refused.
+- `EncounterRule.MeleeUnits []CreatureSelector` (`melee_units`, optional, the
+  same selector rules) are boss-side units that swing at the tanks without
+  being damage targets. The fight lists them in `Fight.MeleeUnits`; only the
+  tank role (melee share, boss-swing night roles) and W3 read them. Boss
+  damage, Output, aggro and the death rules read `BossUnits` alone. A melee
+  unit that is also a boss unit is refused.
 - Output policy is separate: `c.OutputTargets(encounterID) TargetRule` defaults
   to `boss_only`; `boss_and_units` adds explicitly listed units. Do not count
   those added output targets in the tank's boss-swing denominator.
@@ -718,13 +726,13 @@ units (the Vehicle- boss 250075 and Kathris 254472) plus the Rotting Spit acid
 pool and Boiling Water (avoidable for every role). With both units listed, a
 Gharalis tank's 20% melee share is measured over both units' melee, so a
 Kathris tank below 20% of the combined melee reads as dps. Encounters-enabled
-1.4.0 adds Khalith the Dreadspinner 3489 (The Barrow Deeps) with two boss units
-and no mechanic: the listed boss 259902, which casts and does no melee, and
-271308, the only unit that swings at the tanks. Without 271308 the
-highest-max-health rule picks 259902 alone and the pull has no boss melee, so
-no one holds the boss. The outside comparison's damage window still ends at
-the death of the snapshot's own boss unit; the second unit changes only who
-holds the boss and the swings he takes. Enabling a
+1.4.0 adds Khalith the Dreadspinner 3489 (The Barrow Deeps) with no boss unit,
+one melee unit and no mechanic. The highest-max-health rule still picks the
+boss 259902, which casts and does no melee, as the one damage target, as
+before the entry. 271308, the only unit that swings at the tanks, is a melee
+unit: without it the pull has no boss melee and no one holds the boss. It
+changes only who holds the boss and the swings he takes (tank role, W3); a
+non-tank's night is byte for byte what it was. Enabling a
 mechanic requires affected-player and valid-response descriptions plus
 `EvidenceSource SpellSource` with kind `real_log`; datamining alone is refused.
 Unknown-ability reports belong to the event consumers, not the loader.
