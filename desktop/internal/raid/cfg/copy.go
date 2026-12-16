@@ -42,6 +42,7 @@ func copyProfile(p Profile) Profile {
 }
 func copyEncounter(e EncounterRule) EncounterRule {
 	e.BossUnits = slices.Clone(e.BossUnits)
+	e.MeleeUnits = slices.Clone(e.MeleeUnits)
 	e.TargetRule = copyPointer(e.TargetRule)
 	if e.TargetRule != nil {
 		e.TargetRule.Units = slices.Clone(e.TargetRule.Units)

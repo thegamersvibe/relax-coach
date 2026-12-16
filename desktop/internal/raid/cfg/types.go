@@ -271,10 +271,15 @@ type Encounters struct {
 // identify NPC ids only, not names or per-pull GUIDs. TargetRule is a separate
 // output policy and MUST NOT change which units supply the tank swing denominator.
 type EncounterRule struct {
-	ID         int64              `json:"id"`
-	Name       string             `json:"name"`
-	Source     string             `json:"source"`
-	BossUnits  []CreatureSelector `json:"boss_units"`
+	ID        int64              `json:"id"`
+	Name      string             `json:"name"`
+	Source    string             `json:"source"`
+	BossUnits []CreatureSelector `json:"boss_units"`
+	// MeleeUnits are boss-side units whose swings are the tank's boss melee
+	// (melee exposure and the tank role) without being damage targets: boss
+	// damage, Output, aggro and the death rules read BossUnits alone. A unit
+	// is never in both lists.
+	MeleeUnits []CreatureSelector `json:"melee_units,omitempty"`
 	TargetRule *TargetRule        `json:"target_rule,omitempty"`
 	Mechanics  []Mechanic         `json:"mechanics"`
 	// ThreatResetSpellIDs drop the boss's threat: a boss swing on a non-tank

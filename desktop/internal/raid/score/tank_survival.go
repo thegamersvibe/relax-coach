@@ -153,12 +153,16 @@ type meleeTally struct {
 // every other word is a swing he did not avoid (B+3).
 var avoidedMiss = []string{"MISS", "DODGE", "PARRY", "BLOCK"}
 
-// bossMelee counts the boss-unit melee at player in f: the landed stream only
-// (never the SWING_DAMAGE source copy), swing misses only, adds excluded.
+// bossMelee counts the boss melee at player in f (boss units and the
+// encounter's melee units): the landed stream only (never the SWING_DAMAGE
+// source copy), swing misses only, adds excluded. A swing on his corpse
+// (cfg.CorpseHits, the mask avoidable_hits and the aggro count use) is no
+// roll: landed or missed, it is not his to avoid.
 func bossMelee(f model.Fight, player string) meleeTally {
 	var t meleeTally
-	for _, e := range f.Events {
-		if e.Dst.ID != player || !slices.Contains(f.BossUnits, e.Src.ID) {
+	corpse := cfg.CorpseHits(f.Events)
+	for i, e := range f.Events {
+		if e.Dst.ID != player || corpse[i] || !slices.Contains(f.BossUnits, e.Src.ID) && !slices.Contains(f.MeleeUnits, e.Src.ID) {
 			continue
 		}
 		switch {

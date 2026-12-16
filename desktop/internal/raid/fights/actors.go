@@ -210,7 +210,7 @@ func (s *actorIndex) finish(r *Run, facts []fightFacts, p Params) {
 		// melee evidence (makeDetail); index fights read f.Unowned at run end.
 		unownedMoved := fact.selected && !slices.Equal(oldUnowned, f.Unowned)
 		if unownedMoved || !maps.Equal(old, f.Owners) || !slices.EqualFunc(oldPlayers, f.Players, func(a, b model.Actor) bool { return a.ID == b.ID }) {
-			f.BossUnits = nil
+			f.BossUnits, f.MeleeUnits = nil, nil
 			if fact.selected && p.stream.streaming() {
 				// Stream projected with the first pass's final owners and members.
 				p.stream.fail(errChangedBetweenPasses)
@@ -303,6 +303,39 @@ func keys(m map[string]bool) []string {
 }
 
 func selectBosses(f *model.Fight, p Params) {
+	selectBossUnits(f, p)
+	selectMeleeUnits(f, p)
+}
+
+// selectMeleeUnits lists the pull's creatures that match the encounter's
+// melee units and are not boss units.
+func selectMeleeUnits(f *model.Fight, p Params) {
+	if !f.Boss || p.MeleeUnits == nil {
+		return
+	}
+	rules := p.MeleeUnits(f.EncounterID)
+	if len(rules) == 0 {
+		return
+	}
+	seen := map[string]bool{}
+	for _, e := range f.Events {
+		for _, a := range []model.Actor{e.Src, e.Dst} {
+			if !creature(a.ID) || seen[a.ID] || slices.Contains(f.BossUnits, a.ID) {
+				continue
+			}
+			seen[a.ID] = true
+			for _, rule := range rules {
+				if matches(a, rule) {
+					f.MeleeUnits = append(f.MeleeUnits, a.ID)
+					break
+				}
+			}
+		}
+	}
+	sort.Strings(f.MeleeUnits)
+}
+
+func selectBossUnits(f *model.Fight, p Params) {
 	if !f.Boss {
 		return
 	}

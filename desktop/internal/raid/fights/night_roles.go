@@ -82,7 +82,7 @@ func (r roleEvidence) measured(f model.Fight, p Params) map[string]string {
 		if timelines[owner(pair[1])] == nil {
 			n = r.friendlyMelee[pair]
 		}
-		if f.Owners[pair[0]] == "" && !slices.Contains(f.Unowned, pair[0]) && (!f.Boss || slices.Contains(f.BossUnits, pair[0])) {
+		if f.Owners[pair[0]] == "" && !slices.Contains(f.Unowned, pair[0]) && (!f.Boss || slices.Contains(f.BossUnits, pair[0]) || slices.Contains(f.MeleeUnits, pair[0])) {
 			melee[pair[1]] += n
 			total += n
 		}
