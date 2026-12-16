@@ -157,6 +157,7 @@ func wholeNight(x Extra) Extra { return extraFunc{kind: x.Kind(), write: x.Write
 // for each lane alone and all three together, retained and replayed, and on a
 // night with an unsliced pull: the bytes must be identical.
 func TestStreamedLanesMatchWholeNightDispatch(t *testing.T) {
+	t.Parallel() // reads no mutable package state, env, cwd or shared files
 	sel := selection401Night(t)
 	if p := encodeWith(t, sel, nil); len(p.Manifest.Fights) != 400 || len(sel.Result.Fights) != 401 {
 		t.Fatal("fixture lost its unsliced pull")

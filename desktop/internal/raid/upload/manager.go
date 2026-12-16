@@ -97,26 +97,27 @@ type Manager struct {
 	wg              sync.WaitGroup
 	now             func() time.Time
 	packBuilder     func(context.Context, RawInput, NightFile) ([]PackInput, error)
-	serverScoring   bool          // build switch (ServerScoringLive or a test override)
-	site            siteSwitch    // the site's switch as this session's latest /me answered it
-	removed         removedLog    // the removed upload-only job's log, this session only
-	retryBase       time.Duration // first backoff delay (a minute; tests shorten it)
-	meAsked         uint64        // /me requests started (worker and Officer), in order
-	meApplied       uint64        // the latest request whose answer was applied
-	refreshMe       bool          // Wake or Retry asked for a fresh /me with nothing queued
-	lastMe          time.Time     // when the latest /me was asked
-	lastRetryMe     time.Time     // when Retry last asked for a fresh /me
-	heldUntil       time.Time     // a held upload-only job's /me backoff: ordinary wakes wait for it
-	retryAt         time.Time     // the worker's retry deadline (row "backoff"), stamped below
-	retrySeq        uint64        // counts deadlines set: an equal later deadline is a new one
-	retryGen        uint64        // the link generation the deadline was set under
-	retryEpoch      uint64        // the enablement epoch the deadline was set under
-	epoch           uint64        // enablement epoch: each disable->enable starts a new one
-	noticeSeq       uint64        // the last event notice's id
-	meIdentity      Identity      // the newest applied /me answer (worker or Officer)
-	meErr           error         // the newest applied /me's failure, if it failed
-	meAt            time.Time     // when the newest applied /me answered (SiteOfficerNow's age)
-	meGen           uint64        // the device link the applied answer belongs to (linkLocked)
+	serverScoring   bool                          // build switch (ServerScoringLive or a test override)
+	site            siteSwitch                    // the site's switch as this session's latest /me answered it
+	removed         removedLog                    // the removed upload-only job's log, this session only
+	retryBase       time.Duration                 // first backoff delay (a minute; tests shorten it)
+	meAsked         uint64                        // /me requests started (worker and Officer), in order
+	meApplied       uint64                        // the latest request whose answer was applied
+	refreshMe       bool                          // Wake or Retry asked for a fresh /me with nothing queued
+	lastMe          time.Time                     // when the latest /me was asked
+	lastRetryMe     time.Time                     // when Retry last asked for a fresh /me
+	heldUntil       time.Time                     // a held upload-only job's /me backoff: ordinary wakes wait for it
+	retryAt         time.Time                     // the worker's retry deadline (row "backoff"), stamped below
+	retrySeq        uint64                        // counts deadlines set: an equal later deadline is a new one
+	retryGen        uint64                        // the link generation the deadline was set under
+	retryEpoch      uint64                        // the enablement epoch the deadline was set under
+	epoch           uint64                        // enablement epoch: each disable->enable starts a new one
+	noticeSeq       uint64                        // the last event notice's id
+	meIdentity      Identity                      // the newest applied /me answer (worker or Officer)
+	meErr           error                         // the newest applied /me's failure, if it failed
+	meAt            time.Time                     // when the newest applied /me answered (SiteOfficerNow's age)
+	meGen           uint64                        // the device link the applied answer belongs to (linkLocked)
+	officerStops    map[uint64]context.CancelFunc // Officer /me requests out now: Off cancels them
 }
 
 func NewManager(dir string, t Transport) (*Manager, error) {
@@ -399,6 +400,10 @@ func (m *Manager) setEnabledLocked(enabled bool) error {
 	if !enabled {
 		if m.active != nil {
 			m.active()
+		}
+		for seq, stop := range m.officerStops {
+			stop()
+			delete(m.officerStops, seq)
 		}
 		m.wakeLocked() // only pending abandon controls may run while off
 	} else {

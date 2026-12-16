@@ -34,17 +34,19 @@ func revisionN(t *testing.T, n int) []byte {
 // Review r5 non-blocking 1: failed saves do not pile up documents. After any
 // number of failed saves the folder holds the committed document and at most
 // the one the last save wrote, and the committed revision keeps scoring.
+// Three saves are enough: without the cleanup they leave four documents. (Each
+// save is two full rules loads, slow under -race.)
 func TestHostedRulesFailedSavesLeaveOneUncommittedDocument(t *testing.T) {
 	dir := storedRevision4(t)
 	failRenameTo(t, hostedRulesName)
-	for n := 5; n < 11; n++ {
+	for n := 5; n < 8; n++ {
 		if _, err := StoreHostedRules(dir, revisionN(t, n)); err == nil {
 			t.Fatalf("revision %d: store succeeded with the legacy file held", n)
 		}
 	}
-	assertCommittedRevision4(t, "after 6 failed saves", dir)
+	assertCommittedRevision4(t, "after 3 failed saves", dir)
 	if docs := storedDocuments(t, dir); len(docs) > 2 {
-		t.Errorf("%d documents after 6 failed saves, want at most 2: %v", len(docs), docs)
+		t.Errorf("%d documents after 3 failed saves, want at most 2: %v", len(docs), docs)
 	}
 }
 

@@ -129,6 +129,34 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   byte, so the scoring version stays 1.10.1 and moves when the cells are
   switched on.
 
+### Off-tank coverage (scoring 1.10.2, 1.9.12)
+
+- On a raid run, an off-tank pull (a boss pull where a dps-role player is
+  flagged off-tank, 1.9.11 R2) carries no coverage weight in whichever night
+  role it counts. It builds no output or activity, and utility (no configured
+  measures) leaves the denominator, so with the stock weights and no prep
+  report only mechanics can cover it: about 51% in the tests (14 of 27.5,
+  mechanics 20 plus the 7.5 of preparation left in the denominator), at most
+  about 73% (20 of 27.5) with every mechanics measure covered. Counting it
+  pushed a dps who off-tanked several bosses under the 0.60 ranking minimum.
+  It keeps its score weight, the same way a boss pull under
+  `min_coverage_pull_ms` does, so night scores do not move; a night's
+  coverage, and so its rank, can.
+  The rule is neutral both ways: an off-tank pull can neither lower nor raise
+  the coverage.
+- A night role whose boss pulls were all off-tank pulls has no boss coverage
+  to judge. It keeps its score and is unranked as `not enough measured data`,
+  never as `coverage below ranking minimum`. A core part missing all night
+  keeps its precedence (a dps who off-tanked every boss and played no trash
+  never measured output).
+- Tank rows are never off-tank pulls, so a real tank's coverage is unchanged;
+  an off-tank pull merged into a tank or healer night is neutral there too.
+  An unknown-role player is never flagged. Dungeons and other non-raid runs
+  are unchanged.
+- The version moves to 1.10.2, past the 1.10.1 merge (corpse state with tank
+  roles and the bear lookup) that ships in 1.9.11, so a night's
+  `configVersion` tells these nights apart.
+
 ### Merge of 1.8.3 and 1.10.0 (scoring 1.10.1)
 
 - The corpse state rules (1.8.3, below) and the bear lookup and tank roles
@@ -136,7 +164,7 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   moves past both so a night's `configVersion` tells these nights from
   1.8.3 and 1.10.0 nights.
 
-### Bear lookup (scoring 1.10.0, 1.9.12)
+### Bear lookup (scoring 1.10.0, 1.9.11)
 
 - The feral talent tree has one spec id, so a bear tank and a cat are both
   `DRUID.feral`. On a boss kill such a player's outside cell follows his form
@@ -152,9 +180,11 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   rank and the card says "No rank: output couldn't be scored on any pull (form
   unclear)". Every other spec is unchanged.
 - Form time is read from the form auras and form-only casts in log order. A
-  removal of a form he is not in leaves his current form. Deaths are not
-  modelled: a form with no logged removal counts to the end of the pull, which
-  can only inflate that form's share and cannot flip the cell.
+  removal of a form he is not in leaves his current form. A line stamped
+  before the previous one counts at the previous stamp; events are never
+  sorted by time. Deaths are not modelled: a form with no logged removal
+  counts to the end of the pull, which can only inflate that form's share and
+  cannot flip the cell.
 - `specs.json` `druid_forms` lists the bear and cat form auras and form-only
   abilities; `scoring.json` `druid_form` holds `min_form_share` (0.5) and
   `dominant_share` (0.8). Both are optional; when either is absent a feral

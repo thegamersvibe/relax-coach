@@ -312,13 +312,18 @@ func (n *Night) Result() []model.NightScore {
 		out[i].Tenths, out[i].Coverage, coverage[i] = totals.result(n.c, core != "")
 		out[i].Rank = model.Opt{}
 		// Reason order: not enough measured data (no night score; set by
-		// rank), then a core part missing all night, then lone tank.
+		// rank), then a core part missing all night, then not enough
+		// measured data for a night whose boss pulls were all off-tanked
+		// (1.9.12), then lone tank.
 		out[i].UnrankedReason = ""
 		if out[i].Tenths.Present {
 			out[i].UnrankedReason = core
 		}
 		if varies[i] {
 			out[i].UnrankedReason = model.ReasonRoleVaries
+		} else if out[i].UnrankedReason == "" && out[i].Tenths.Present && totals.offTankOnly() {
+			// 1.9.12: every boss pull off-tanked leaves no boss coverage.
+			out[i].UnrankedReason = model.ReasonNotEnoughData
 		} else if out[i].UnrankedReason == "" && out[i].Tenths.Present && roles[i] == "tank" && n.runKind == model.RunRaid {
 			// A lone tank is one with no OTHER player who tanked a boss.
 			// Dungeons and other non-raid runs have one tank by design.

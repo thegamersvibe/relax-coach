@@ -94,6 +94,7 @@ func TestAurasUptime(t *testing.T) {
 	}
 }
 func TestAurasFortyPlayerSizes(t *testing.T) {
+	t.Parallel() // reads no mutable package state, env, cwd or shared files
 	in := fortyPlayerNight(t)
 	for _, enriched := range []bool{false, true} {
 		if enriched {

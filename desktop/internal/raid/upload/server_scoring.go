@@ -478,6 +478,7 @@ var errUploadsOff = errors.New("Uploads are off in Settings.")
 // Officer is the only /me outside the upload worker (which checks Off on each
 // pass): while uploads are Off it sends nothing and reports not-officer with
 // errUploadsOff, so no caller makes an identity request (docs/raid/UPLOAD.md).
+// Off also cancels an Officer /me already out, including its retries.
 func (m *Manager) Officer(ctx context.Context) (bool, error) {
 	if !m.transport.Linked() {
 		return false, errors.New("Link this app before uploading.")
@@ -488,10 +489,25 @@ func (m *Manager) Officer(ctx context.Context) (bool, error) {
 		return false, errUploadsOff
 	}
 	seq, gen := m.askMeLocked()
+	// Off cancels this /me (its transfer and any retry backoff), so turning
+	// uploads Off sends no further identity request for it.
+	epoch := m.epoch
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	if m.officerStops == nil {
+		m.officerStops = map[uint64]context.CancelFunc{}
+	}
+	m.officerStops[seq] = stop
 	m.mu.Unlock()
 	identity, err := m.transport.Me(ctx)
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	delete(m.officerStops, seq)
+	// Uploads went Off (or Off and On again) while this /me was out: its
+	// answer, or the cancel's error, is not applied and reports not-officer.
+	if !m.enabledLocked() || epoch != m.epoch {
+		return false, errUploadsOff
+	}
 	// The link changed while this /me was out: the answer is the old link's.
 	if gen != m.linkLocked() {
 		return false, errLinkChanged

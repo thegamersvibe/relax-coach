@@ -2482,10 +2482,11 @@
   },
   {
     "file": "desktop/internal/raid/score/night.go",
-    "old": "\t\tcw = integer(0)\n",
-    "new": "",
+    "old": "MinCoveragePullMs {\n\t\tcw = integer(0)\n",
+    "new": "MinCoveragePullMs {\n",
     "killed_by": "TestE3ShortPullCarriesNoCoverageWeight",
-    "rule": "E3 a pull under min_coverage_pull_ms carries no coverage weight"
+    "rule": "E3 a pull under min_coverage_pull_ms carries no coverage weight",
+    "reanchored_from": 180
   },
   {
     "file": "desktop/internal/raid/score/night.go",
@@ -3102,6 +3103,69 @@
     "rule": "1.9.11 R2: an off-tank is not a dps peer for the no-peer rule"
   },
   {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\t\tn.offTankPulls++\n\t\tcw = integer(0)",
+    "new": "\t\tn.offTankPulls++\n\t\t_ = cw",
+    "killed_by": "TestOffTankCoverage_DpsNotPushedUnderMinimum",
+    "rule": "1.9.12 off-tank coverage: an off-tank pull carries no coverage weight"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\t\tn.offTankPulls++\n\t\tcw = integer(0)",
+    "new": "\t\tn.offTankPulls++\n\t\t_ = cw",
+    "killed_by": "TestOffTankCoverage_RealTank",
+    "rule": "1.9.12 off-tank coverage: an off-tank pull merged into a tank night is neutral too"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "return n.offTankPulls > 0 && n.offTankPulls == n.bossPulls",
+    "new": "return n.offTankPulls > 0",
+    "killed_by": "TestOffTankCoverage_OneBossOnly",
+    "rule": "1.9.12 off-tank coverage: only a night whose boss pulls were ALL off-tanked is not measured"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "return n.offTankPulls > 0 && n.offTankPulls == n.bossPulls",
+    "new": "return n.offTankPulls == n.bossPulls",
+    "killed_by": "TestOffTankCoverage_NoBossRowKeepsCoverageReason",
+    "rule": "1.9.12 off-tank coverage: a night with no boss row is not an off-tank-only night"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "if f.Boss {\n\t\tn.bossPulls++",
+    "new": "if true {\n\t\tn.bossPulls++",
+    "killed_by": "TestOffTankCoverage_AllBossPullsOffTank",
+    "rule": "1.9.12 off-tank coverage: bossPulls counts boss rows only, not trash"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "} else if out[i].UnrankedReason == \"\" && out[i].Tenths.Present && totals.offTankOnly() {",
+    "new": "} else if out[i].UnrankedReason == \"\" && out[i].Tenths.Present && totals.offTankOnly() && false {",
+    "killed_by": "TestOffTankCoverage_AllBossPullsOffTank",
+    "rule": "1.9.12 off-tank coverage: an off-tank-only night is not enough measured data, never low coverage"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "bossPulls: n.bossPulls + o.bossPulls",
+    "new": "bossPulls: n.bossPulls + 0*o.bossPulls",
+    "killed_by": "TestOffTankCoverage_HealerNightMergesOffTankPulls",
+    "rule": "1.9.12 off-tank coverage: merged totals count the boss pulls of both sides, so a healer or tank night with its own boss pulls is not off-tank-only"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if roles[i] != \"dps\" {",
+    "new": "if false {",
+    "killed_by": "TestOffTankCoverage_HealerNightMergesOffTankPulls",
+    "rule": "1.9.11 R2 / 1.9.12: off-tank pulls merge into a healer or tank night at their score weight"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "if f.Boss {\n\t\tn.bossPulls++",
+    "new": "if f.Boss && cw.Sign() != 0 {\n\t\tn.bossPulls++",
+    "killed_by": "TestOffTankCoverage_ShortOrdinaryBossKeepsCoverageReason",
+    "rule": "1.9.12 off-tank coverage: a short ordinary boss pull still counts as a boss pull, so the night is not off-tank-only"
+  },
+  {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
     "old": "!slices.Contains(f.BossUnits, e.Src.ID) || corpse[i] {",
     "new": "!slices.Contains(f.BossUnits, e.Src.ID) || (false && corpse[i]) {",
@@ -3114,6 +3178,13 @@
     "new": "if !live && e.Dst.ID == id && e.Kind == model.Resurrect && len(slices.Clip(revive[i])) >= 0 {",
     "killed_by": "TestCorpseStateTimeAliveEndsAtTheEffectiveRevival",
     "rule": "ALIVE time alive restarts at the effective revival (cfg.Revivals), corpse audit"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "\tfor _, e := range f.Events {\n",
+    "new": "\tfor _, e := range slices.SortedStableFunc(slices.Values(f.Events), func(a, b model.Event) int { return int(a.TimeMs - b.TimeMs) }) {\n",
+    "killed_by": "TestDruidForm_BackwardStampCountsAtTheLastStamp",
+    "rule": "1.9.12 bear FU1 (ruling a): form events are read in log order, never sorted by time"
   },
   {
     "file": "desktop/internal/raid/score/tank_survival.go",

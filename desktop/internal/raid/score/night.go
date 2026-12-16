@@ -28,6 +28,9 @@ type groupTotal struct{ weight, coverage, scored, points big.Rat }
 // farm, covFarm, allFarm and allCovFarm hold the farm wipes (E3) apart from
 // the boss groups, so the cap can scale them together once the night is
 // complete.
+//
+// bossPulls and offTankPulls count the boss rows included and the off-tank
+// pulls among them (1.9.12): counts, not weights, like droppedBoss.
 type nightTotals struct {
 	boss, trash             groupTotal
 	covBoss, covTrash       groupTotal
@@ -37,6 +40,7 @@ type nightTotals struct {
 	allFarm, allCovFarm     groupTotal
 	measured                map[string]bool
 	droppedBoss             int
+	bossPulls, offTankPulls int
 }
 
 func (g *groupTotal) scaled(k *big.Rat) groupTotal {
@@ -61,7 +65,7 @@ func (g *groupTotal) plus(o groupTotal) groupTotal {
 // measured parts and the dropped boss count): the totals include gives for
 // both sets of fights, in any order.
 func (n *nightTotals) plus(o *nightTotals) nightTotals {
-	out := nightTotals{measured: map[string]bool{}, droppedBoss: n.droppedBoss + o.droppedBoss}
+	out := nightTotals{measured: map[string]bool{}, droppedBoss: n.droppedBoss + o.droppedBoss, bossPulls: n.bossPulls + o.bossPulls, offTankPulls: n.offTankPulls + o.offTankPulls}
 	for _, g := range []struct{ dst, a, b *groupTotal }{
 		{&out.boss, &n.boss, &o.boss}, {&out.trash, &n.trash, &o.trash},
 		{&out.covBoss, &n.covBoss, &o.covBoss}, {&out.covTrash, &n.covTrash, &o.covTrash},
@@ -179,6 +183,16 @@ func (n *nightTotals) include(f model.Fight, fs model.FightScore, coverage *big.
 	if d := duration(f); runKind == model.RunRaid && f.Boss && d.Present && d.V < c.Scoring.Night.MinCoveragePullMs {
 		cw = integer(0)
 	}
+	// An off-tank pull (1.9.12) is neutral for coverage: it builds no output
+	// or activity, so counting it would push a dps assigned to off-tank under
+	// the ranking minimum. Its score weight stays, as for a short pull.
+	if f.Boss {
+		n.bossPulls++
+	}
+	if offTankPull(runKind, f, fs) {
+		n.offTankPulls++
+		cw = integer(0)
+	}
 	all.add(w, coverage, fs)
 	allCov.add(cw, coverage, fs)
 	// A fight that measured parts but not its role's core part drops out of
@@ -256,6 +270,14 @@ func countedRole(runKind model.RunKind, fights []model.Fight, byID map[string]mo
 		out.Fights = append(out.Fights, r.f)
 	}
 	return out
+}
+
+// offTankOnly reports a night whose boss pulls were all off-tank pulls
+// (1.9.12): none gives coverage, so there is no boss data to judge its
+// coverage on. Result leaves it unranked as not enough measured data, never
+// as coverage below the ranking minimum.
+func (n *nightTotals) offTankOnly() bool {
+	return n.offTankPulls > 0 && n.offTankPulls == n.bossPulls
 }
 
 // bossesDropped reports a night whose boss fights all dropped out of the score

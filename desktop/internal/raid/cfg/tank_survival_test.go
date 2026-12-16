@@ -63,10 +63,10 @@ func TestTankSurvival_Admitted(t *testing.T) {
 	if c.Scoring.TankSurvival.MechanicsWeights["deaths"] != 50 || c.Scoring.TankSurvival.ShrinkX != 0.2 {
 		t.Fatal("Snapshot shares tank_survival with the loaded config")
 	}
-	// Scoring 1.10.1 ships the ruled block, inert until melee cells are read
+	// Scoring 1.10.2 ships the ruled block, inert until melee cells are read
 	// (score.MeleeCellsReady); it moves no published byte, so no version move.
 	shipped := load(t, seedDir).Scoring
-	if shipped.Version != "1.10.1" || shipped.TankSurvival == nil || shipped.TankSurvival.ShrinkX != 0.2 || shipped.TankSurvival.MinCellKills != 15 || len(shipped.TankSurvival.MechanicsWeights) != 4 {
+	if shipped.Version != "1.10.2" || shipped.TankSurvival == nil || shipped.TankSurvival.ShrinkX != 0.2 || shipped.TankSurvival.MinCellKills != 15 || len(shipped.TankSurvival.MechanicsWeights) != 4 {
 		t.Fatalf("shipped scoring %s tank_survival = %+v", shipped.Version, shipped.TankSurvival)
 	}
 	for k, v := range want {

@@ -350,13 +350,20 @@ func TestHostedBaselineOfflineAndHangingSiteUseTheCache(t *testing.T) {
 	})
 	t.Cleanup(func() { close(release) }) // runs before the server closes
 	limit := 300 * time.Millisecond
+	before := logs.Len()
 	start := time.Now()
 	status := refreshHostedBaseline(context.Background(), hostedClient(t, hanging.URL, true), dir, limit)
 	if took := time.Since(start); took > limit+2*time.Second {
 		t.Fatalf("start-up waited %v past a %v limit", took, limit)
 	}
-	if status != "" || !bytes.Equal(cacheBytes(t, dir), good) || hanging.hits.Load() != 1 {
-		t.Fatalf("hanging: %q", status)
+	// One request at most: under load (-race) the limit can pass before the
+	// request reaches the site, so 0 hits is not a failure; a retry is. The
+	// timeout line shows the request was made and ran into the limit.
+	if hits := hanging.hits.Load(); status != "" || !bytes.Equal(cacheBytes(t, dir), good) || hits > 1 {
+		t.Fatalf("hanging: %q, hits %d", status, hits)
+	}
+	if got := logs.String()[before:]; !strings.Contains(got, "hosted baseline: kept the cached copy (timeout)") {
+		t.Fatalf("hanging: no timeout line: %q", got)
 	}
 	assertNoSecrets(t, hanging.URL, logs.String())
 }

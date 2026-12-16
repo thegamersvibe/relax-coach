@@ -12,6 +12,7 @@ import (
 // The opted-in browse writer publishes only the night writer's closed reason
 // list (model.KnownUnrankedReason), and never a reason on a ranked row.
 func TestCoverageDetailReasonClosedListAndUnranked(t *testing.T) {
+	t.Parallel() // reads no mutable package state, env, cwd or shared files
 	encode := func(t *testing.T, n result.Input, detail bool) (Pack, error) {
 		t.Helper()
 		file, err := result.Encode(n) // the night file itself is written flag-off
