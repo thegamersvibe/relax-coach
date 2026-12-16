@@ -140,6 +140,7 @@ func NewBuilder(run fights.Run, offsetH func(int) (int8, bool), save []byte, c c
 		b.night = score.NewNight(run.Kind, run.Fights, b.prep.Reports, c)
 		b.night.IncludeAbsorbEvidence(score.AbsorbsReaderReady)
 		b.night.IncludeWarcraftLogsBaseline(score.WarcraftLogsReaderReady)
+		b.night.IncludeMeleeCells(score.MeleeCellsReady)
 	}
 	return b
 }

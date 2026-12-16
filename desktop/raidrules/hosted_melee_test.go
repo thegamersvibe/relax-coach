@@ -34,7 +34,7 @@ func TestStoreHostedMeleeCachesAValidDownload(t *testing.T) {
 	if st, _ := os.Stat(filepath.Join(dir, "baseline-melee.json")); st.Mode().Perm() != 0600 {
 		t.Fatalf("cache mode %v", st.Mode())
 	}
-	if HostedMeleeETag(dir) != quotedSHA(b) {
+	if HostedMeleeETag(dir) != quotedHash(b) {
 		t.Fatal("no tag for an accepted cache")
 	}
 	if _, err := os.Stat(filepath.Join(dir, hostedName)); !errors.Is(err, os.ErrNotExist) {

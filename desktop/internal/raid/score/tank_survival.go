@@ -4,12 +4,143 @@ import (
 	"math/big"
 	"slices"
 
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 )
 
-// W3 tank survival (15 Dec tank-judging plan B+3 and B+7): the counting and
-// observed-vs-expected layer. Scoring these into points waits on the melee
-// cells and their points rule; nothing here is read by Score yet.
+// W3 tank survival (15 Dec tank-judging plan B+1, B+3, B+7; D2 = a, 16 Dec):
+// boss_avoided and boss_crit_crush, night-pooled observed-vs-expected against
+// the per-boss melee cells, shrunk toward expected, scored on ratio_points
+// (avoided O/E, crit+crush E/O) and written as the same night value into the
+// mechanics part of every raid boss pull where he held the tank role and took
+// a boss swing. Read only behind IncludeMeleeCells(MeleeCellsReady).
+
+// MeleeCellsReady is the W3 release switch. Producers pass it to
+// Night.IncludeMeleeCells, and the app fetches baseline-melee.json only while
+// it is on. It stays false until a snapshot with melee cells is served and
+// the site reads the two new mechanics measures; with it false no request is
+// sent and night files keep main's bytes. Flipping it is the release step.
+const MeleeCellsReady = false
+
+// IncludeMeleeCells turns on W3 tank survival for a raid night whose rules
+// carry melee cells and tank_survival. Off by default: a Night that never
+// calls it, and Score, score tanks as before. Producers pass
+// MeleeCellsReady. Call it before Fight.
+func (n *Night) IncludeMeleeCells(on bool) { n.melee = on }
+
+// w3Pull is a tank row whose totals wait for the night's survival value.
+type w3Pull struct {
+	i, row int
+	f      model.Fight // without events
+	parts  []partResult
+	mech   mechanicsInput
+}
+
+// holdSurvival pools id's boss melee on f and keeps the row for Result when
+// W3 is on, f is a raid boss pull, he holds the tank role and took a boss
+// swing; otherwise nil (the row is final now).
+func (n *Night) holdSurvival(f model.Fight, id, role string, parts []partResult, mech mechanicsInput) *w3Pull {
+	c := n.c
+	if !n.melee || n.runKind != model.RunRaid || !f.Boss || role != "tank" || c.Melee == nil || c.Scoring.TankSurvival == nil {
+		return nil
+	}
+	t := bossMelee(f, id)
+	if t.swings == 0 {
+		return nil
+	}
+	profile := survivalProfile(f, id, role)
+	n.survival[n.index[id]].add(t, meleeRate(c, f.EncounterID, profile, cfg.MeleeMetricAvoided), meleeRate(c, f.EncounterID, profile, cfg.MeleeMetricCritCrush))
+	return &w3Pull{parts: slices.Clone(parts), mech: mech}
+}
+
+func meleeRate(c cfg.Config, encounter int64, profile, metric string) *big.Rat {
+	v, ok := c.MeleeCell(encounter, profile, metric)
+	if !ok {
+		return nil
+	}
+	return decimal(v)
+}
+
+// survivalPoints is player i's night value per measure: nil when N/A (no
+// expected event all night).
+func (n *Night) survivalPoints(i int) (avoided, critCrush *big.Rat) {
+	c := n.c
+	x := decimal(c.Scoring.TankSurvival.ShrinkX)
+	if s, ok := n.survival[i].avoided.shrunk(x); ok {
+		avoided = ratioPoints(s, c)
+	}
+	if s, ok := n.survival[i].critCrush.shrunk(x); ok {
+		critCrush = ratioPoints(div(integer(1), s), c)
+	}
+	return avoided, critCrush
+}
+
+// finishSurvival writes the night values into the held rows and adds the rows
+// to the totals, once. With neither measure scored the row is left exactly as
+// it was built (C1, 62.5 / 37.5).
+func (n *Night) finishSurvival() {
+	if n.finalized {
+		return
+	}
+	n.finalized = true
+	c := n.c
+	for _, h := range n.w3 {
+		fs := n.out[h.i].Fights[h.row]
+		avoided, critCrush := n.survivalPoints(h.i)
+		if avoided != nil || critCrush != nil {
+			in := h.mech
+			in.measures = slices.Clone(in.measures)
+			applicable := []string{"deaths", "avoidable"}
+			if avoided != nil {
+				in.measures = append(in.measures, measure{"boss_avoided", avoided})
+				applicable = append(applicable, "boss_avoided")
+			}
+			if critCrush != nil {
+				in.measures = append(in.measures, measure{"boss_crit_crush", critCrush})
+				applicable = append(applicable, "boss_crit_crush")
+			}
+			in.weights = survivalWeights(c.Scoring.TankSurvival.MechanicsWeights, applicable)
+			parts := slices.Clone(h.parts)
+			for k := range parts {
+				if parts[k].Name == "mechanics" {
+					parts[k] = in.part(c)
+				}
+			}
+			fs.Parts = nil
+			var coverage *big.Rat
+			fs.Tenths, fs.Coverage, coverage = combine(parts, partWeights(fs.Role, c), c)
+			for _, p := range parts {
+				fs.Parts = append(fs.Parts, p.Part)
+			}
+			fs.UnrankedReason = coreReason(fs, c)
+			n.out[h.i].Fights[h.row] = fs
+			n.includeRow(h.i, h.f, fs, coverage)
+			continue
+		}
+		_, _, coverage := combine(h.parts, partWeights(fs.Role, c), c)
+		n.includeRow(h.i, h.f, fs, coverage)
+	}
+}
+
+// survivalWeights is the tank_survival split over the applicable measures,
+// scaled back to the full weight (a measure with no cell drops out, B+3).
+func survivalWeights(weights map[string]float64, applicable []string) map[string]*big.Rat {
+	all, sum := integer(0), integer(0)
+	for name, w := range weights {
+		all = add(all, decimal(w))
+		if slices.Contains(applicable, name) {
+			sum = add(sum, decimal(w))
+		}
+	}
+	out := map[string]*big.Rat{}
+	if sum.Sign() <= 0 {
+		return out
+	}
+	for _, name := range applicable {
+		out[name] = div(mul(decimal(weights[name]), all), sum)
+	}
+	return out
+}
 
 // meleeTally is one pull's boss melee at one player. Every boss swing is one
 // roll: a miss (avoided when MISS, DODGE, PARRY or a full BLOCK) or a landed

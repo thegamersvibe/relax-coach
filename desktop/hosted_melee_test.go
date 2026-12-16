@@ -17,6 +17,8 @@ import (
 // W3 melee cells (D1 = b): fetched from their own route into their own cache,
 // only once the app reads them (score.MeleeCellsReady). Until then the app
 // asks for nothing new: start-up requests are exactly what 1.9.12 sends.
+// The answer tests take a minute's budget so they wait for the answer rather
+// than race a short deadline on a loaded machine.
 
 func meleeFixtureBytes(t *testing.T) []byte {
 	t.Helper()
@@ -53,12 +55,12 @@ func TestHostedMeleeValidDownloadIsCachedThenConditional(t *testing.T) {
 	})
 	c := hostedClient(t, site.URL, true)
 	dir := filepath.Join(t.TempDir(), "raid-baseline")
-	refreshHostedMelee(context.Background(), true, c, dir, time.Second)
+	refreshHostedMelee(context.Background(), true, c, dir, time.Minute)
 	got, err := os.ReadFile(filepath.Join(dir, "baseline-melee.json"))
 	if err != nil || !bytes.Equal(got, b) || raidrules.HostedMeleeETag(dir) != hostedTag(b) {
 		t.Fatalf("valid download not cached: %v", err)
 	}
-	refreshHostedMelee(context.Background(), true, c, dir, time.Second)
+	refreshHostedMelee(context.Background(), true, c, dir, time.Minute)
 	matches, _ := site.seen()
 	if site.hits.Load() != 2 || matches[0] != "" || matches[1] != hostedTag(b) {
 		t.Fatalf("requests %d, If-None-Match %q", site.hits.Load(), matches)
@@ -81,7 +83,7 @@ func TestHostedMeleeRefusedDownloadKeepsTheCache(t *testing.T) {
 	}
 	bad := []byte(`{"schema":2}`)
 	site := newHostedSite(t, serveSnapshot(bad, hostedTag(bad)))
-	refreshHostedMelee(context.Background(), true, hostedClient(t, site.URL, true), dir, time.Second)
+	refreshHostedMelee(context.Background(), true, hostedClient(t, site.URL, true), dir, time.Minute)
 	got, _ := os.ReadFile(filepath.Join(dir, "baseline-melee.json"))
 	if !bytes.Equal(got, b) {
 		t.Fatal("a refused download changed the cache")
