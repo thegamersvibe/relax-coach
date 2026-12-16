@@ -48,6 +48,7 @@ func storedParts(t *testing.T, fp EventFight, parts int, why string) {
 
 // Point 1: 400,000 rows (16 full parts) are stored; 400,001 rows are not.
 func TestEventFightRowsCap(t *testing.T) {
+	t.Parallel() // reads no mutable package state, env, cwd or shared files
 	if testing.Short() {
 		t.Skip("builds a 400,001-row fight")
 	}
