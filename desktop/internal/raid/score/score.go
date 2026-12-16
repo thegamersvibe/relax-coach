@@ -247,6 +247,14 @@ func admittedKind(fights []model.Fight, c cfg.Config) model.RunKind {
 	admittedBoss, raidBoss := false, false
 	for _, f := range fights {
 		k, _ := f.AdmissionKind(c.InstanceKind)
+		// A raid boss with no size evidence (reports 0, nobody acting)
+		// decides nothing: inside a listed dungeon's run an empty pull of a
+		// listed raid map still reads raid (AdmissionKind's run shortcut)
+		// and, first or last, would rank the dungeon (#162 B, Astra's R11
+		// case).
+		if k == model.RunRaid && f.Boss && f.AdmissionGroupSize() <= 0 {
+			continue
+		}
 		if k != model.RunUnknown {
 			kind = k
 			admittedBoss = admittedBoss || f.Boss
