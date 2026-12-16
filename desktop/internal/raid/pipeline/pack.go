@@ -110,9 +110,13 @@ func (b *Builder) buildPacks(p *Page, run fights.Run) {
 	if formats == nil {
 		formats = []int{1, 2}
 	}
+	// BrowseError is the last format's failure: a later format that builds
+	// clears an earlier one's (format 1 refuses tail deaths; format 2 carries
+	// them), so a night with a pack shows no "not built".
 	for _, version := range formats {
 		in.FormatVersion = version
 		pack, err := encodePack(extras, in)
+		p.BrowseError = ""
 		if err != nil {
 			if errors.Is(err, browse.ErrLimit) {
 				p.BrowseError = upload.ErrPackLimit.Error()

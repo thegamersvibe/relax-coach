@@ -28,6 +28,8 @@ type raidScreen struct {
 	Selected       int
 	LogPath, Error string
 	ConfigError    bool
+	// AddonWarning: the installed Relax Raid is older than this app ships (raidAddonWarning).
+	AddonWarning string
 }
 
 func (b *nativeBridge) raidAction(method, arg string) (any, error) {
@@ -79,7 +81,7 @@ func (b *nativeBridge) raidActionLocked(method, arg string, save []byte) (any, e
 // those checked bytes (raidOpenRemoved).
 func (b *nativeBridge) raidActionLockedFrom(method, arg string, save []byte, src *upload.RemovedLogSource) (any, error) {
 	if b.raidRulesErr != nil {
-		return renderRaidScreen(raidScreen{Error: "Raid configuration: " + b.raidRulesErr.Error(), ConfigError: true})
+		return renderRaidScreenFor(b.app.game, raidScreen{Error: "Raid configuration: " + b.raidRulesErr.Error(), ConfigError: true})
 	}
 	a := b.app
 	if s := a.raidSelection; s != nil && (s.Game != a.game || s.Account != a.account) {
@@ -97,21 +99,21 @@ func (b *nativeBridge) raidActionLockedFrom(method, arg string, save []byte, src
 	case "raidNight":
 		index, err := strconv.Atoi(arg)
 		if err != nil || index < 0 {
-			return renderRaidScreen(raidScreen{Error: "invalid night selection"})
+			return renderRaidScreenFor(b.app.game, raidScreen{Error: "invalid night selection"})
 		}
 		selection.Night = index
 	case "raidOfficerFile":
 		if arg == "" {
-			return renderRaidScreen(raidScreen{Error: "choose an officer file path"})
+			return renderRaidScreenFor(b.app.game, raidScreen{Error: "choose an officer file path"})
 		}
 		officerPath = arg
 	}
 	if a.raidSelection == nil && method != "raidOpen" {
-		return renderRaidScreen(raidScreen{})
+		return renderRaidScreenFor(b.app.game, raidScreen{})
 	}
 	file, err := openRaidLog(a.game, selection.Path)
 	if err != nil {
-		return renderRaidScreen(raidScreen{Error: err.Error()})
+		return renderRaidScreenFor(b.app.game, raidScreen{Error: err.Error()})
 	}
 	defer file.Close()
 	var scored io.ReadSeeker = file
@@ -130,13 +132,13 @@ func (b *nativeBridge) raidActionLockedFrom(method, arg string, save []byte, src
 	}
 	pages, err := readRaidPagesSelected(scored, save, b.raidRules, officerPath, selection.Night, buildPacks)
 	if err != nil {
-		return renderRaidScreen(raidScreen{Error: err.Error()})
+		return renderRaidScreenFor(b.app.game, raidScreen{Error: err.Error()})
 	}
 	if len(pages) == 0 {
-		return renderRaidScreen(raidScreen{Error: "no nights found in this combat log"})
+		return renderRaidScreenFor(b.app.game, raidScreen{Error: "no nights found in this combat log"})
 	}
 	if selection.Night >= len(pages) {
-		return renderRaidScreen(raidScreen{Error: "invalid night selection"})
+		return renderRaidScreenFor(b.app.game, raidScreen{Error: "invalid night selection"})
 	}
 	// The file is still the checked log after scoring, and the bytes scored
 	// are the removed job's: nothing is saved or queued for a log that grew or
@@ -179,7 +181,7 @@ func (b *nativeBridge) raidActionLockedFrom(method, arg string, save []byte, src
 	for index, p := range pages {
 		view.Nights = append(view.Nights, raidNightChoice{Index: index, Label: fmt.Sprintf("%s — %s", p.Title, p.Date)})
 	}
-	return renderRaidScreen(view)
+	return renderRaidScreenFor(b.app.game, view)
 }
 
 // Like the existing folder chooser, the native picker runs on the UI thread.
@@ -203,15 +205,15 @@ func (b *nativeBridge) chooseRaidFile(kind string) (any, error) {
 	}
 	if b.raidRulesErr != nil {
 		a.mu.Unlock()
-		return renderRaidScreen(raidScreen{Error: "Raid configuration: " + b.raidRulesErr.Error(), ConfigError: true})
+		return renderRaidScreenFor(game, raidScreen{Error: "Raid configuration: " + b.raidRulesErr.Error(), ConfigError: true})
 	}
 	if kind == "officer" && a.raidSelection == nil {
 		a.mu.Unlock()
-		return renderRaidScreen(raidScreen{Error: "open a night before choosing an officer file"})
+		return renderRaidScreenFor(game, raidScreen{Error: "open a night before choosing an officer file"})
 	}
 	a.mu.Unlock()
 	if b.services.chooseFile == nil {
-		return renderRaidScreen(raidScreen{Error: "file chooser is unavailable; paste the file path instead"})
+		return renderRaidScreenFor(game, raidScreen{Error: "file chooser is unavailable; paste the file path instead"})
 	}
 	path, pickErr := b.services.chooseFile(b.ctx, kind)
 	a.mu.Lock()
