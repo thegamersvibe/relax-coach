@@ -77,9 +77,10 @@ type heldPart struct {
 }
 
 type heldRow struct {
-	Role  string               `json:"role"`
-	Score json.Number          `json:"score"`
-	Parts map[string]*heldPart `json:"parts"`
+	Role     string               `json:"role"`
+	Score    json.Number          `json:"score"`
+	Coverage json.Number          `json:"coverage"`
+	Parts    map[string]*heldPart `json:"parts"`
 }
 
 // heldRows builds the night and returns each player's 3489 fight row.
@@ -186,6 +187,11 @@ func TestBarrow3489HeldNightMovesTheDpsRows(t *testing.T) {
 		}
 		if got, want := outputOf(rows[barrowDps.Name]), (dpsOutput{role: "dps", fight: "100.0"}); got != want {
 			t.Fatalf("SampleD: %+v, want %+v (no Output, fight 100)", got, want)
+		}
+		// With no dps peer, output and activity are not applicable: they
+		// leave the coverage denominator rather than count as missing.
+		if got := rows[barrowDps.Name].Coverage.String(); got != "0.50" {
+			t.Fatalf("SampleD coverage %s, want 0.50 (output and activity not applicable)", got)
 		}
 	})
 }
