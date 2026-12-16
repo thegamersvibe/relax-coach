@@ -144,8 +144,8 @@ func TestRestoreRealStartupHealthTransaction(t *testing.T) {
 	game, _, dst := restoreOne(t)
 	target := filepath.Join(t.TempDir(), "RelaxCoach.exe")
 	old, candidate := appTestPE(), appTestPE()
-	old[513] = 1
-	candidate[513] = 2
+	old[appTestPEMark] = 1
+	candidate[appTestPEMark] = 2
 	if e := os.WriteFile(target, old, 0700); e != nil {
 		t.Fatal(e)
 	}

@@ -334,5 +334,33 @@
     "old": "out = append(out, CorePartReason(part))",
     "new": "out = append(out, part)",
     "killed_by": "TestUnrankedReasonsClosedList"
+  },
+  {
+    "file": "desktop/internal/raid/model/score_metadata.go",
+    "old": "\tif n.UnrankedReason != CorePartReason(\"output\") {\n\t\treturn false\n\t}\n\tunclear := 0\n",
+    "new": "\tunclear := 0\n",
+    "killed_by": "TestOutputFormUnclearOnEveryPull",
+    "rule": "1.9.12 r3: the all-unclear text needs the missing-output core reason"
+  },
+  {
+    "file": "desktop/internal/raid/model/score_metadata.go",
+    "old": "\t\t\tif p.Name != \"output\" || p.Evidence.Text == \"\" {\n",
+    "new": "\t\t\tif p.Name != \"output\" {\n",
+    "killed_by": "TestOutputFormUnclearOnEveryPull",
+    "rule": "1.9.12 r3: a pull where nothing was tried is not a candidate"
+  },
+  {
+    "file": "desktop/internal/raid/model/score_metadata.go",
+    "old": "\t\t\tif !p.OutputNotApplicable() {\n\t\t\t\treturn false\n\t\t\t}\n",
+    "new": "\t\t\tif false && !p.OutputNotApplicable() {\n\t\t\t\treturn false\n\t\t\t}\n",
+    "killed_by": "TestOutputFormUnclearOnEveryPull",
+    "rule": "1.9.12 r3: one tried pull that was not form-unclear keeps the usual text"
+  },
+  {
+    "file": "desktop/internal/raid/model/score_metadata.go",
+    "old": "\treturn unclear > 0\n}",
+    "new": "\treturn true\n}",
+    "killed_by": "TestOutputFormUnclearOnEveryPull",
+    "rule": "1.9.12 r3: at least one form-unclear pull"
   }
 ]

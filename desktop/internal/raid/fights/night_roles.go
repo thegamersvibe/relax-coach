@@ -112,9 +112,11 @@ func settleMeasuredRoles(f model.Fight, d Detail, kind model.RunKind, p Params) 
 	if !raidRoleRules(kind) {
 		clear(f.Roles)
 		maps.Copy(f.Roles, d.swingRoles)
+		clear(f.OffTanks)
 		return
 	}
 	refuseShareTanks(f, d.shareTanks, p)
+	markOffTanks(f, d, p)
 }
 
 // refuseShareTanks: with an unknown spec the melee share makes a tank only

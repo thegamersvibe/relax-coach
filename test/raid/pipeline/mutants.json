@@ -47,5 +47,117 @@
     "new": "\t\t\tif !farm[f.ID] {\n\t\t\t\treturn \"farm\"",
     "killed_by": "TestExplainWipesLineFollowsProgressRule",
     "rule": "farm wipes are named farm"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "w, _ := new(big.Rat).SetString(strconv.FormatFloat(weight, 'f', -1, 64))",
+    "new": "w := new(big.Rat).SetFloat64(weight)",
+    "killed_by": "TestExplainAvoidableWeighsDecimalWeights",
+    "rule": "F2: explain weighs an officer weight by its decimal spelling, as the scorer"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "\t\t\t\tif avoidableKey(k) && !avoidMeasured {\n\t\t\t\t\tcontinue\n\t\t\t\t}\n",
+    "new": "",
+    "killed_by": "TestExplainAvoidableReadsOnlyMeasuredFights",
+    "rule": "explain reads avoidable hits only from fights where avoidable damage was scored"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "\t\t\t\t\tadd(k, v, w)\n",
+    "new": "\t\t\t\t\tadd(k, v, 1)\n\t\t\t\t\t_ = w\n",
+    "killed_by": "TestExplainAvoidableDriverWeighsOfficerWeight",
+    "rule": "the avoidable fix weighs each hit by its officer weight"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "avoidLost := avoidMeasured && c[\"points_tenths.avoidable\"] < fullTenths",
+    "new": "avoidLost := avoidMeasured",
+    "killed_by": "TestExplainAvoidableFixOnlyFromPullsThatLostPoints",
+    "rule": "r3 B1: the fix comes only from pulls that lost avoidable points (built in: the release base's advice)"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "\t\t\tdrv, _ = admittedAvoidable(in, e.driver)\n",
+    "new": "\t\t\tdrv, _ = admittedAvoidable(in, e.sum)\n",
+    "killed_by": "TestExplainAvoidableOfficerFixOnlyFromPullsThatLostPoints",
+    "rule": "r3 B1: under an officer policy the fix is chosen from the lost-points pulls' hits"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "drv, dsplash := mine, carrierHits(e.driver)",
+    "new": "drv, dsplash := mine, carrierHits(e.sum)",
+    "killed_by": "TestExplainAvoidableLosslessSplashNeverDrives",
+    "rule": "r3 B1: a pull that lost nothing never drives the carrier splash fix"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "\t\t\t\tc := d.Cmp(topD)\n",
+    "new": "\t\t\t\tc := w.Cmp(topW) + 0*d.Cmp(topD)\n",
+    "killed_by": "TestExplainAvoidableDamageFirstWithinALosingPull",
+    "rule": "r4 B1: within the losing pulls the fix ranks the abilities by damage first, as the release base"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "\t\t\tif drv[n].Damage <= 0 {\n\t\t\t\tcontinue\n\t\t\t}\n",
+    "new": "",
+    "killed_by": "TestExplainAvoidableZeroDamageNeverDrives",
+    "rule": "r4 B1: an ability that did no damage never drives the fix"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "\t\t\t\td.Mul(d, new(big.Rat).Quo(wh, w))\n",
+    "new": "",
+    "killed_by": "TestExplainAvoidableFixRanksByDamage",
+    "rule": "r4 B1: an officer weight scales the ability's damage"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "\t\t\t\tif c == 0 {\n\t\t\t\t\tc = w.Cmp(topW)\n\t\t\t\t}\n",
+    "new": "",
+    "killed_by": "TestExplainAvoidableWeightedDamageTieHitsBeforeName",
+    "rule": "r5 B1: a tie in weighted damage goes to more weighted hits"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "\t\t\t\tbetter = c > 0 || c == 0 && n < pick\n",
+    "new": "\t\t\t\tbetter = c > 0\n",
+    "killed_by": "TestExplainAvoidableWeightedFullTieRanksByName",
+    "rule": "r5 B1: a full weighted tie goes to the name"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "\t\t\t\tif bear {\n\t\t\t\t\tprofile = \"DRUID.bear\"\n",
+    "new": "\t\t\t\tif false && bear {\n\t\t\t\t\tprofile = \"DRUID.bear\"\n",
+    "killed_by": "TestDruidForm_ExplainAndCounts",
+    "rule": "1.9.12 bear lookup: a bear pull's Why line names the bear cell"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/evidence.go",
+    "old": "\t\t\tif part.OutputNotApplicable() {\n\t\t\t\tpv.Score, pv.Weight = model.OutputFormUnclear, \"excluded\"\n",
+    "new": "\t\t\tif false && part.OutputNotApplicable() {\n\t\t\t\tpv.Score, pv.Weight = model.OutputFormUnclear, \"excluded\"\n",
+    "killed_by": "TestDruidForm_CardLabelForUnclearOutput",
+    "rule": "1.9.12 N3: the card labels an unclear-form output and excludes its weight"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "if p.Name == name && p.OutputNotApplicable() {",
+    "new": "if false && p.Name == name && p.OutputNotApplicable() {",
+    "killed_by": "TestDruidForm_ExplainAndCounts",
+    "rule": "1.9.12 N3: the Why line names each unclear pull whose output was not scored"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/page.go",
+    "old": "\tif s.OutputFormUnclearOnEveryPull() {\n\t\treturn \"\", model.NoRankFormUnclear\n",
+    "new": "\tif false && s.OutputFormUnclearOnEveryPull() {\n\t\treturn \"\", model.NoRankFormUnclear\n",
+    "killed_by": "TestRankStatusFormUnclear",
+    "rule": "1.9.12 r3: the card's all-unclear no-rank sentence"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/page.go",
+    "old": "\tif kind != model.RunRaid {\n\t\treturn \"\", \"\"\n\t}\n\tif s.OutputFormUnclearOnEveryPull() {",
+    "new": "\tif s.OutputFormUnclearOnEveryPull() {",
+    "killed_by": "TestRankStatusFormUnclear",
+    "rule": "1.9.12 r3: a non-raid run shows no no-rank line"
   }
 ]

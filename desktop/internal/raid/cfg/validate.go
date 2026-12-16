@@ -49,6 +49,9 @@ func (s Scoring) validate() error {
 			seen[id] = true
 		}
 	}
+	if err := s.DruidForm.validate(); err != nil {
+		return err
+	}
 	for _, role := range []string{"dps", "healer", "tank"} {
 		if len(s.CoreParts[role]) == 0 {
 			return fmt.Errorf("core_parts.%s: needs at least one part", role)
@@ -323,6 +326,14 @@ func (c *Config) validate() error {
 			return fmt.Errorf("specs.json: tank_capable[%d]: unknown/duplicate profile %q", i, id)
 		}
 		tankCapable[id] = true
+	}
+	if err := c.Specs.DruidForms.validate(); err != nil {
+		return err
+	}
+	for i, id := range c.Specs.TankMarkers {
+		if id <= 0 || slices.Contains(c.Specs.TankMarkers[:i], id) {
+			return fmt.Errorf("specs tank_markers: %d must be a positive spell id, listed once", id)
+		}
 	}
 	if err := c.validateEncounters(); err != nil {
 		return err

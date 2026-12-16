@@ -180,10 +180,13 @@ type Fight struct {
 	Unowned        []string          // pet or guardian ids whose owner is not known
 	BossUnits      []string          // unit ids
 	Roles          map[string]string // player id -> "tank", "healer" or "dps"
-	Specs          map[string]string // player id -> spec id "<CLASS>.<spec>" (PLAN 4A row 16); missing means unknown
-	Classes        map[string]string // player id -> resolved fight class; missing means unknown
-	TalentClasses  map[string]string // retained provenance for night-level precedence; not a wire field
-	Offset, Len    int64             // the fight's byte range in the source log: first line's Offset to last line's end
+	// OffTanks (1.9.11 R2): dps-role players who tanked adds on this raid boss
+	// pull under a tank marker; output and activity are not built for them.
+	OffTanks      map[string]bool   `json:",omitempty"`
+	Specs         map[string]string // player id -> spec id "<CLASS>.<spec>" (PLAN 4A row 16); missing means unknown
+	Classes       map[string]string // player id -> resolved fight class; missing means unknown
+	TalentClasses map[string]string // retained provenance for night-level precedence; not a wire field
+	Offset, Len   int64             // the fight's byte range in the source log: first line's Offset to last line's end
 
 	ObservedGroupSize int // distinct group-affiliated Player GUIDs plus this fight's combatants
 }
@@ -260,6 +263,17 @@ type Evidence struct {
 }
 
 // Part is one scored part. Scores are integers so rounding happens once, in score.
+// OutputFormUnclear is the card label of a DRUID.feral player's output on a
+// pull whose form is unclear (1.9.12 bear lookup, N3): the part is not
+// applicable there and leaves the weight like a not-built part.
+const OutputFormUnclear = "Output not scored: form changed during this pull"
+
+// OutputNotApplicable reports the N3 not-applicable output part. It is derived
+// from the part's fields, so stored results keep their shape.
+func (p Part) OutputNotApplicable() bool {
+	return p.Name == "output" && !p.Tenths.Present && !p.NotBuilt && p.Evidence.Text == OutputFormUnclear
+}
+
 type Part struct {
 	Name            string
 	Tenths          Opt // score times 10; unset means not measured (4A row 7)

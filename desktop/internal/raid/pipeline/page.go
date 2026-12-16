@@ -69,7 +69,10 @@ type PlayerView struct {
 	NightParts                    []NightPartView
 	NightReason                   string
 	ExcludedParts, UnrankedReason string
-	Flags                         []string
+	// NoRank replaces the Unranked line with a whole no-rank sentence
+	// (RankStatus); empty for every other night.
+	NoRank string `json:",omitempty"`
+	Flags  []string
 	// EXPLAIN (raid nights, display only): one line per part and the top
 	// next-raid fixes, from the engine's parts, evidence and death rows.
 	Why  []string `json:",omitempty"`
@@ -356,11 +359,8 @@ func (b *Builder) Page(run fights.Run, parsed logfmt.ParseReport, officerPath st
 			role = "split evenly"
 		}
 		row := PlayerView{Key: i, Name: a.Name, Role: role, Score: Tenths(s.Tenths, "not enough data"), Coverage: s.Coverage}
-		row.ExcludedParts, row.UnrankedReason = strings.Join(s.ExcludedParts(), ", "), s.UnrankedReason
-		// Only a raid ranks; a dungeon or unlisted run has no "Unranked" line.
-		if run.Kind != model.RunRaid {
-			row.UnrankedReason = ""
-		}
+		row.ExcludedParts = strings.Join(s.ExcludedParts(), ", ")
+		row.UnrankedReason, row.NoRank = RankStatus(s, run.Kind)
 		row.NightParts, row.NightReason = NightParts(summary, c)
 		row.Fights, row.Flags = PlayerEvidence(s, run.Fights, c)
 		if explain {
@@ -397,6 +397,20 @@ func (b *Builder) Page(run fights.Run, parsed logfmt.ParseReport, officerPath st
 }
 
 // ResultInput is the night-file input of the run this builder has seen.
+// RankStatus is a night's no-rank display: the Unranked reason, or for a dps
+// or healer night whose every candidate pull was form-unclear the whole
+// sentence model.NoRankFormUnclear instead. Only a raid ranks; a dungeon or
+// unlisted run shows neither.
+func RankStatus(s model.NightScore, kind model.RunKind) (unranked, noRank string) {
+	if kind != model.RunRaid {
+		return "", ""
+	}
+	if s.OutputFormUnclearOnEveryPull() {
+		return "", model.NoRankFormUnclear
+	}
+	return s.UnrankedReason, ""
+}
+
 // notEngagedViews names the dropped pulls in run order.
 func notEngagedViews(all []model.Fight, dropped []model.DroppedPull) []NotEngagedView {
 	names := map[string]string{}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -74,7 +75,8 @@ func TestCensusRefusesRepoOutputAndOverwrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	stat, err := os.Stat(out)
-	if err != nil || stat.Mode().Perm() != 0600 {
+	// Windows has no POSIX mode bits: Go reports 0666 for any writable file.
+	if err != nil || (runtime.GOOS != "windows" && stat.Mode().Perm() != 0600) {
 		t.Fatal(stat, err)
 	}
 	if err := run([]string{log, out}, &bytes.Buffer{}); err == nil {

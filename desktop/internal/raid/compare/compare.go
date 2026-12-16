@@ -92,6 +92,9 @@ func Compare(scores []model.NightScore, roster []model.Actor, c cfg.Config, offi
 				named[a.ID] = true
 				if !e.Rank.Present {
 					e.Status = fmt.Sprintf("no rank: %d%% measured", e.Coverage)
+					if n.OutputFormUnclearOnEveryPull() {
+						e.Status = model.NoRankFormUnclear
+					}
 					continue
 				}
 				e.Verdict = "agreement"

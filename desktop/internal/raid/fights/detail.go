@@ -39,6 +39,10 @@ type Detail struct {
 	// are final only at run end): swingRoles is the non-raid rule's full role
 	// map, shareTanks the role each unknown-spec share tank has without tank.
 	swingRoles, shareTanks map[string]string
+	// addMelee is each recipient's add melee taken under a tank marker on a
+	// boss pull, addTotal all eligible add melee on it (1.9.11 R2).
+	addMelee map[string]int64
+	addTotal int64
 }
 type Sample struct {
 	Power, PowerMax, PowerType model.Opt

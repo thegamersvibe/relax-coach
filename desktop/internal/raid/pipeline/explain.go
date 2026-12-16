@@ -310,8 +310,28 @@ type partEvidence struct {
 	peersMin int64
 	peersMax int64
 	external []string
-	measured map[string]bool
-	points   map[string][]int64
+	// formUnclear: the counted boss kills where a DRUID.feral player's form
+	// was unclear, so his output was not scored there (1.9.12 bear lookup, N3).
+	formUnclear []string
+	measured    map[string]bool
+	points      map[string][]int64
+	// driver is the avoidable counts of the pulls where avoidable damage
+	// cost points (points_tenths.avoidable below full): the only hits the
+	// fix choice reads. A pull that lost no avoidable points drives no fix;
+	// its hits stay in the factual tally (sum).
+	driver map[string]int64
+	// weighted is driver's hit counts times each fight's officer weight
+	// (cfg.AvoidableAdjustment; 1 built in), keyed as the counts
+	// (avoidable_spell_<id>_hits, carrier_splash_hits): the fix choice weighs
+	// what each charge cost.
+	weighted map[string]*big.Rat
+}
+
+// avoidableKey names the avoidable part's evidence counts, read only from
+// fights where avoidable damage was scored (measured.avoidable 1): a fight
+// that left it unmeasured never feeds an avoidable line or fix.
+func avoidableKey(k string) bool {
+	return strings.HasPrefix(k, "avoidable_") || strings.HasPrefix(k, "carrier_")
 }
 
 // bagSnapshot names the counts that are a per-fight snapshot of the same
@@ -319,19 +339,36 @@ type partEvidence struct {
 var bagSnapshot = map[string]bool{"potion_count": true, "food_count": true, "better_gear_slots": true}
 
 func gather(in ExplainInput, name string) partEvidence {
-	e := partEvidence{sum: map[string]int64{}, measured: map[string]bool{}, points: map[string][]int64{}, medianMs: new(big.Rat), equal: new(big.Rat), bossRef: new(big.Rat)}
+	e := partEvidence{sum: map[string]int64{}, measured: map[string]bool{}, points: map[string][]int64{}, driver: map[string]int64{}, weighted: map[string]*big.Rat{}, medianMs: new(big.Rat), equal: new(big.Rat), bossRef: new(big.Rat)}
 	counted, _ := countedFights(in)
 	for _, fs := range in.Night.Fights {
 		if counted[fs.FightID] == nil {
 			continue // not in the score: never in the explanation
 		}
 		for _, p := range fs.Parts {
+			if p.Name == name && p.OutputNotApplicable() {
+				c := p.Evidence.Counts
+				e.formUnclear = append(e.formUnclear, in.Fights[fs.FightID].Name+": "+model.OutputFormUnclear+" (bear "+pct(c["druid_form_bear_ms"], druidFormMs(c))+", cat "+pct(c["druid_form_cat_ms"], druidFormMs(c))+")")
+				continue
+			}
 			if p.Name != name || !p.Tenths.Present {
 				continue
 			}
 			e.fights++
 			c := p.Evidence.Counts
+			f := in.Fights[fs.FightID]
+			avoidMeasured := c["measured.avoidable"] == 1
+			avoidLost := avoidMeasured && c["points_tenths.avoidable"] < fullTenths
+			if avoidLost {
+				weighAvoidable(in, f.EncounterID, c, e.weighted)
+			}
 			for k, v := range c {
+				if avoidableKey(k) && !avoidMeasured {
+					continue
+				}
+				if avoidLost && avoidableKey(k) {
+					e.driver[k] += v
+				}
 				if bagSnapshot[k] {
 					e.sum[k] = max(e.sum[k], v) // the same bag each fight: never a sum
 				} else {
@@ -351,7 +388,6 @@ func gather(in ExplainInput, name string) partEvidence {
 				}
 				e.peersMax = max(e.peersMax, n)
 			}
-			f := in.Fights[fs.FightID]
 			if n := c["baseline_players"]; n > 0 && c["team_low_health_effective"] > 0 {
 				e.equal.Add(e.equal, big.NewRat(c["team_low_health_effective"], n))
 			}
@@ -360,12 +396,20 @@ func gather(in ExplainInput, name string) partEvidence {
 				rate := big.NewRat(c["compared_total"]*time.Second.Milliseconds(), c["compared_ms"])
 				r := new(big.Rat).Quo(rate, big.NewRat(c["baseline_median_num"], c["baseline_median_den"]))
 				e.ratios = append(e.ratios, r)
-				line := ratio(r) + " the forever-logs median for " + f.Specs[fs.PlayerID] + " on " + f.Name
+				profile, bear := f.Specs[fs.PlayerID], druidBearPull(c)
+				if bear {
+					profile = "DRUID.bear"
+				}
+				line := ratio(r) + " the forever-logs median for " + profile + " on " + f.Name
 				entries := ""
 				if p.BaselineEntries.Present {
 					entries = "baseline n=" + strconv.FormatInt(p.BaselineEntries.V, 10) + ", "
 				}
-				e.external = append(e.external, line+" ("+entries+strings.TrimPrefix(p.Baseline, "external:forever-logs:")+")")
+				line += " (" + entries + strings.TrimPrefix(p.Baseline, "external:forever-logs:") + ")"
+				if bear {
+					line += ". Compared with bear tanks (Guardian) on this boss: in bear form " + pct(c["druid_form_bear_ms"], druidFormMs(c)) + " of the pull"
+				}
+				e.external = append(e.external, line)
 			case name == "output" && f.Boss && c["fight_ms"] > 0 && c["baseline_damage_num"] > 0 && c["baseline_damage_den"] > 0:
 				e.bossN++
 				e.bossOwn += c["boss_damage"]
@@ -389,6 +433,75 @@ func gather(in ExplainInput, name string) partEvidence {
 		}
 	}
 	return e
+}
+
+// weighAvoidable adds one measured fight's avoidable hits times their officer
+// weight: per ability its own weight, per carrier aura the weight of the
+// carrier mechanic holding it (all carrier splash hits at 1 when the fight has
+// no per-aura keys).
+func weighAvoidable(in ExplainInput, encounter int64, c map[string]int64, out map[string]*big.Rat) {
+	add := func(key string, hits int64, weight float64) {
+		if out[key] == nil {
+			out[key] = new(big.Rat)
+		}
+		// The weight's decimal spelling, as the scorer reads it (score
+		// decimal): 10 hits at 0.1 weigh exactly 1.
+		w, _ := new(big.Rat).SetString(strconv.FormatFloat(weight, 'f', -1, 64))
+		out[key].Add(out[key], w.Mul(w, big.NewRat(hits, 1)))
+	}
+	rule, _ := in.Config.Encounter(encounter)
+	aura := false
+	for k, v := range c {
+		if v <= 0 {
+			continue
+		}
+		if rest, ok := strings.CutPrefix(k, "avoidable_spell_"); ok {
+			if idText, ok := strings.CutSuffix(rest, "_hits"); ok {
+				if id, err := strconv.ParseInt(idText, 10, 64); err == nil {
+					w, _ := in.Config.AvoidableAdjustment(encounter, id)
+					add(k, v, w)
+				}
+			}
+			continue
+		}
+		rest, ok := strings.CutPrefix(k, "carrier_aura_")
+		idText, isHits := strings.CutSuffix(rest, "_hits")
+		auraID, err := strconv.ParseInt(idText, 10, 64)
+		if !ok || !isHits || err != nil {
+			continue
+		}
+		aura = true
+		w := 1.0
+		for _, m := range rule.Mechanics {
+			if m.Charge == cfg.ChargeCarrier && m.CarrierAura == auraID {
+				w, _ = in.Config.AvoidableAdjustment(encounter, m.Spell.ID)
+				break
+			}
+		}
+		add("carrier_splash_hits", v, w)
+	}
+	if n := c["carrier_splash_hits"]; !aura && n > 0 {
+		add("carrier_splash_hits", n, 1)
+	}
+}
+
+// weightedHits is a name's weighted admitted hits (weighAvoidable) over its
+// ability ids; nil when no weight was recorded (the flat tally).
+func weightedHits(in ExplainInput, e partEvidence, name string) *big.Rat {
+	var out *big.Rat
+	for k, w := range e.weighted {
+		rest, ok := strings.CutPrefix(k, "avoidable_spell_")
+		idText, isHits := strings.CutSuffix(rest, "_hits")
+		id, err := strconv.ParseInt(idText, 10, 64)
+		if !ok || !isHits || err != nil || avoidName(in, id, idText) != name {
+			continue
+		}
+		if out == nil {
+			out = new(big.Rat)
+		}
+		out.Add(out, w)
+	}
+	return out
 }
 
 func peers(e partEvidence, noun string) string { return peerRange(e.peersMin, e.peersMax, noun) }
@@ -441,16 +554,6 @@ func admittedRules(c cfg.Config) bool {
 // keys are absent under rules before 1.8.0: the caller then uses the flat
 // tally. Under 1.8.0 rules ok is always true (admittedRules).
 func admittedAvoidable(in ExplainInput, sum map[string]int64) (map[string]AvoidHits, bool) {
-	names := map[int64]string{}
-	for _, f := range in.Fights {
-		if rule, ok := in.Config.Encounter(f.EncounterID); ok {
-			for _, m := range rule.Mechanics {
-				if m.Spell.ID > 0 && m.Spell.Name != "" {
-					names[m.Spell.ID] = m.Spell.Name
-				}
-			}
-		}
-	}
 	out, ok := map[string]AvoidHits{}, false
 	for k, v := range sum {
 		rest, isSpell := strings.CutPrefix(k, "avoidable_spell_")
@@ -463,15 +566,27 @@ func admittedAvoidable(in ExplainInput, sum map[string]int64) (map[string]AvoidH
 		}
 		ok = true
 		id, _ := strconv.ParseInt(idText, 10, 64)
-		n := names[id]
-		if n == "" {
-			n = "spell " + idText
-		}
+		n := avoidName(in, id, idText)
 		h := out[n]
 		h.Hits, h.Damage = h.Hits+v, h.Damage+sum["avoidable_spell_"+idText+"_damage"]
 		out[n] = h
 	}
 	return out, ok || admittedRules(in.Config)
+}
+
+// avoidName is an ability's name from the night's encounter rules, or
+// "spell <id>".
+func avoidName(in ExplainInput, id int64, idText string) string {
+	for _, f := range in.Fights {
+		if rule, ok := in.Config.Encounter(f.EncounterID); ok {
+			for _, m := range rule.Mechanics {
+				if m.Spell.ID == id && m.Spell.Name != "" {
+					return m.Spell.Name
+				}
+			}
+		}
+	}
+	return "spell " + idText
 }
 
 // carrierHits is the charged carrier splash total, or the sum of the
@@ -653,7 +768,11 @@ func explainPlayer(in ExplainInput) (why, next, diag []string) {
 		if r.loss.Sign() <= 0 || l == "0.0" {
 			continue // no points lost: a full score restated is not a fact
 		}
-		r.driver, r.fixes = drive(in, name, gather(in, name))
+		e := gather(in, name)
+		r.driver, r.fixes = drive(in, name, e)
+		if len(e.formUnclear) > 0 {
+			r.driver = strings.TrimPrefix(strings.Join(append([]string{r.driver}, e.formUnclear...), "; "), "; ")
+		}
 		if r.driver == "" {
 			continue // points lost but no log fact names why
 		}
@@ -663,6 +782,8 @@ func explainPlayer(in ExplainInput) (why, next, diag []string) {
 	if line := wipesLine(in); line != "" {
 		why = append(why, line)
 	}
+	why = append(why, noPeerLines(in)...)
+	why = append(why, offTankLines(in)...)
 	// Next raid: only measured, player-controllable causes, ranked by the
 	// points their own cause lost (a measure's share of its part's loss).
 	type candidate struct {
@@ -699,6 +820,49 @@ func explainPlayer(in ExplainInput) (why, next, diag []string) {
 		next = append(next, c.text)
 	}
 	return why, next, diag // no fact, no line: there is no "nothing to explain" placeholder
+}
+
+// noPeerLines is the 1.9.11 C2 card fact: one line per counted pull where a
+// role-relative part was not applicable because no other player of the role
+// was on the pull, naming only the parts that were not applicable.
+func noPeerLines(in ExplainInput) []string {
+	counted, _ := countedFights(in)
+	var lines []string
+	for _, fs := range in.Night.Fights {
+		if counted[fs.FightID] == nil {
+			continue
+		}
+		var names []string
+		for _, p := range fs.Parts {
+			if (p.Name == "output" || p.Name == "activity") && p.Evidence.Counts[score.NoRolePeer] == 1 {
+				names = append(names, p.Name)
+			}
+		}
+		parts := ""
+		switch len(names) {
+		case 0:
+			continue
+		case 1:
+			parts = partTitle(names[0])
+		default:
+			parts = "Output and activity"
+		}
+		lines = append(lines, parts+" not scored: no other "+fs.Role+" on this pull to compare with")
+	}
+	return lines
+}
+
+// offTankLines is the 1.9.11 R2 card fact: one line per counted pull the
+// player off-tanked adds on.
+func offTankLines(in ExplainInput) []string {
+	counted, _ := countedFights(in)
+	var lines []string
+	for _, fs := range in.Night.Fights {
+		if counted[fs.FightID] != nil && slices.Contains(fs.Flags, model.FlagOffTank) {
+			lines = append(lines, "Off-tanking adds: Output and Activity not scored on this pull")
+		}
+	}
+	return lines
 }
 
 func wipesLine(in ExplainInput) string {
@@ -804,6 +968,19 @@ func wipeWeights(in ExplainInput, counted map[string]*big.Rat, kind func(model.F
 		parts = append(parts, label)
 	}
 	return strings.Join(parts, ", ")
+}
+
+// druidFormMs is the pull length behind a DRUID.feral player's form counts.
+func druidFormMs(c map[string]int64) int64 {
+	return c["druid_form_bear_ms"] + c["druid_form_cat_ms"] + c["druid_form_unknown_ms"]
+}
+
+// druidBearPull: the counts are a DRUID.feral player's on a pull judged bear,
+// so the outside cell used was DRUID.bear (1.9.12). Only a decided pull uses a
+// cell, and a decided pull's dominant form is the larger one.
+func druidBearPull(c map[string]int64) bool {
+	_, ok := c["druid_form_bear_ms"]
+	return ok && c["druid_form_unclear"] == 0 && c["druid_form_bear_ms"] > c["druid_form_cat_ms"]
 }
 
 // drive returns the part's driver text and its concrete fixes, from evidence.
@@ -937,13 +1114,55 @@ func mechanicsDriver(in ExplainInput, e partEvidence) (string, []fixOption) {
 		if splash > 0 {
 			parts = append(parts, plural(splash, "carrier splash hit", "carrier splash hits"))
 		}
-		// One avoidable fix: the charged carrier splash or the top labelled
-		// ability, whichever has more hits (both draw on the same measure).
-		if splash > 0 && (len(names) == 0 || splash >= mine[names[0]].Hits) {
+		// One avoidable fix, as on the release base: the labelled ability
+		// that did the most damage (then most hits, then name) against the
+		// charged carrier splash, whichever has more hits (both draw on the
+		// same measure). An ability that did no damage never drives it.
+		// When officer weights are recorded, damage and hits count at the
+		// ability's weight (1 built in, so the built-in pick is the base's).
+		// Only pulls that lost avoidable points drive it (e.driver); the
+		// line names the night's factual hits. The flat tally (rules before
+		// 1.8.0) has no per-pull split and drives as before.
+		drv, dsplash := mine, carrierHits(e.driver)
+		if admitted {
+			drv, _ = admittedAvoidable(in, e.driver)
+		}
+		splashW, pick, topW, topD, weighted := big.NewRat(dsplash, 1), "", (*big.Rat)(nil), (*big.Rat)(nil), false
+		for _, n := range avoidOrder(drv) {
+			if drv[n].Damage <= 0 {
+				continue
+			}
+			w, d, ok := big.NewRat(drv[n].Hits, 1), big.NewRat(drv[n].Damage, 1), false
+			if wh := weightedHits(in, e, n); admitted && wh != nil {
+				// the ability's weight: its weighted hits over its hits
+				d.Mul(d, new(big.Rat).Quo(wh, w))
+				w, ok = wh, true
+			}
+			// most weighted damage, then most weighted hits, then name
+			// (avoidOrder walks raw damage, hits, name: at weight 1 the
+			// first of a tie already wins)
+			better := pick == ""
+			if !better {
+				c := d.Cmp(topD)
+				if c == 0 {
+					c = w.Cmp(topW)
+				}
+				better = c > 0 || c == 0 && n < pick
+			}
+			if better {
+				pick, topW, topD, weighted = n, w, d, ok
+			}
+		}
+		if weighted {
+			if sw := e.weighted["carrier_splash_hits"]; sw != nil {
+				splashW = sw
+			}
+		}
+		if dsplash > 0 && (pick == "" || splashW.Cmp(topW) >= 0) {
 			options = append(options, fixOption{"avoidable", "Keep carrier splash off the raid: " + plural(splash, "carrier splash hit", "carrier splash hits"), true})
-		} else if len(names) > 0 {
-			top := mine[names[0]]
-			fix := "Move out of " + names[0] + ": " + plural(top.Hits, "hit", "hits")
+		} else if pick != "" {
+			top := mine[pick]
+			fix := "Move out of " + pick + ": " + plural(top.Hits, "hit", "hits")
 			if in.DamageTaken > 0 && !admitted { // the tally's damage taken spans the same pulls as its hits
 				fix += ", " + pct(top.Damage, in.DamageTaken) + " of your damage taken"
 			}
@@ -1050,8 +1269,26 @@ func AdmittedRaidAvoidable(scores []model.NightScore, fights map[string]model.Fi
 				if p.Name != "mechanics" {
 					continue
 				}
+				// The raid summary states classification facts, not the
+				// officers' scoring: an ability the policy touched is read
+				// from its own classification count (officer_avoidable_hits.<id>
+				// and _damage.<id>, every admitted hit before the wipe call),
+				// since its scoring counts are weighted out or absent.
+				officer := map[string]bool{}
 				for k, v := range p.Evidence.Counts {
-					if strings.HasPrefix(k, "avoidable_spell_") {
+					if id, ok := strings.CutPrefix(k, "officer_avoidable_hits."); ok {
+						officer[id] = true
+						sum["avoidable_spell_"+id+"_hits"] += v
+						sum["avoidable_spell_"+id+"_damage"] += p.Evidence.Counts["officer_avoidable_damage."+id]
+					}
+				}
+				for k, v := range p.Evidence.Counts {
+					rest, ok := strings.CutPrefix(k, "avoidable_spell_")
+					if !ok {
+						continue
+					}
+					id, _, _ := strings.Cut(rest, "_")
+					if !officer[id] {
 						sum[k] += v
 					}
 				}

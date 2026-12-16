@@ -21,7 +21,7 @@ import (
 func TestTrimKeepsLateOwnershipAfterCancelledExit(t *testing.T) {
 	raw, summon := lateOwnershipLog(t)
 	runs, err := Analyze(context.Background(), bytes.NewReader(raw), rules(t))
-	if err != nil || len(runs) != 1 || runs[0].CoverageSum != 24 {
+	if err != nil || len(runs) != 1 || runs[0].CoverageSum != 51 { // lone tank, 1.9.11 C1/C2
 		t.Fatal("late-owner fixture invalid", err)
 	}
 	trimmed, actual := trimAndAnalyze(t, raw, runs[0])

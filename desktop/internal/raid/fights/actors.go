@@ -177,6 +177,9 @@ func (s *actorIndex) project(f *model.Fight, touched []string, resolved map[stri
 	if f.Roles == nil {
 		f.Roles = map[string]string{}
 	}
+	if f.OffTanks == nil {
+		f.OffTanks = map[string]bool{}
+	}
 }
 func (s *actorIndex) finish(r *Run, facts []fightFacts, p Params) {
 	r.Logger, r.Advanced = s.logger, r.Advanced || s.advanced
@@ -214,6 +217,7 @@ func (s *actorIndex) finish(r *Run, facts []fightFacts, p Params) {
 			} else if fact.selected {
 				selectBosses(f, p)
 				f.Roles = map[string]string{}
+				f.OffTanks = map[string]bool{}
 				*d = makeDetail(*f, p)
 				f.Specs = d.Specs
 			} else {
