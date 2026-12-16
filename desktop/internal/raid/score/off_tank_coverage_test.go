@@ -13,11 +13,14 @@ import (
 
 // 1.9.12 off-tank coverage: an off-tank pull (1.9.11 R2, a dps flagged
 // offTank on a raid boss pull) carries no coverage weight. It builds no output
-// or activity, so with the shipped weights and no prep report it can never
-// cover more than mechanics/(mechanics+utility+preparation) = 50%; counting it
-// in the night coverage pushed a dps assigned to off-tank under the 0.60
-// ranking minimum. The pull is neutral: it leaves the coverage denominator and
-// keeps its score weight (like a boss pull under min_coverage_pull_ms). A
+// or activity, and utility (no configured measures) leaves the denominator, so
+// with the shipped weights and no prep report only mechanics can cover it: 14
+// of 27.5 = 50.9% in these fixtures (mechanics 20 plus the 7.5 of preparation
+// left in the denominator), at most 20/27.5 = 72.7% with every mechanics
+// measure covered. Counting it in the night coverage pushed a dps assigned to
+// off-tank under the 0.60 ranking minimum. The pull is neutral: it leaves the
+// coverage denominator and keeps its score weight (like a boss pull under
+// min_coverage_pull_ms). A
 // night whose boss pulls were all off-tanked has no boss coverage to judge: it
 // is unranked as not enough measured data, never as coverage below the
 // ranking minimum.
@@ -48,9 +51,10 @@ func offTankDps(t *testing.T, fights []model.Fight, c cfg.Config) model.NightSco
 }
 
 // The red case: a dps who off-tanked three of four bosses. Before the rule his
-// night coverage is (84+50+50+50)/4 = 58 and he is unranked for low coverage;
-// with the rule it is the one boss he played as dps (84) and he ranks. His
-// night score is unchanged: the off-tank pulls keep their score weight.
+// night coverage is (84.57+3*50.91)/4 = 59.32 (shown as 59) and he is unranked
+// for low coverage; with the rule it is the one boss he played as dps (84) and
+// he ranks. His night score is unchanged: the off-tank pulls keep their score
+// weight.
 func TestOffTankCoverage_DpsNotPushedUnderMinimum(t *testing.T) {
 	c := config(t)
 	fights := offTankNight(t, 4, []int{1, 2, 3}, 0)
@@ -82,8 +86,8 @@ func TestOffTankCoverage_DpsNotPushedUnderMinimum(t *testing.T) {
 }
 
 // A dps who off-tanks one boss only: that pull leaves the coverage and the
-// other three bosses decide it (before the rule: (3*84+50)/4 = 76). The score
-// keeps the pull at its score weight.
+// other three bosses decide it (before the rule: (3*84.57+50.91)/4 = 76.16,
+// shown as 76). The score keeps the pull at its score weight.
 func TestOffTankCoverage_OneBossOnly(t *testing.T) {
 	c := config(t)
 	ns := offTankDps(t, offTankNight(t, 4, []int{2}, 0), c)
