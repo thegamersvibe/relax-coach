@@ -82,7 +82,8 @@ func TestTankSurvival_Refusals(t *testing.T) {
 		"renamed measure": func(p map[string]any) {
 			m := p["mechanics_weights"].(map[string]any)
 			delete(m, "boss_avoided")
-			m["boss_swings"] = 10.0
+			// The four the split reads still sum to 100: only the name check refuses it.
+			m["boss_swings"], m["boss_crit_crush"] = 0.0, 20.0
 		},
 		"negative weight": func(p map[string]any) {
 			m := p["mechanics_weights"].(map[string]any)
