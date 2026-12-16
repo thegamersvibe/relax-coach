@@ -110,3 +110,20 @@ func (p *survivalPool) add(t meleeTally, avoidedRate, critCrushRate *big.Rat) {
 	p.avoided.add(t.avoided, t.swings, avoidedRate)
 	p.critCrush.add(t.critCrush, t.landed, critCrushRate)
 }
+
+// survivalProfile is the profile of id's melee cell on f: none unless he
+// holds the tank role there (boss melee held, the raid role rule). A druid
+// tank, DRUID.feral or DRUID.bear, uses the bear cell whatever his form time:
+// the role comes from the boss melee he held, not from his spec label
+// (hermes 16 Dec, RESULT-T2 item 1 = a). Others use their own spec.
+func survivalProfile(f model.Fight, id, role string) string {
+	if role != "tank" {
+		return ""
+	}
+	switch p := f.Specs[id]; p {
+	case "DRUID.feral", "DRUID.bear":
+		return "DRUID.bear"
+	default:
+		return p
+	}
+}
