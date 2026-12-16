@@ -12,8 +12,8 @@ import (
 func TestScoringTankFamilyVersionAndProvenance(t *testing.T) {
 	t.Parallel()
 	s := load(t, seedDir).Scoring
-	if s.Version != "1.10.2" { // 1.9.12 bear lookup (1.9.0 -> 1.10.0), then off-tank coverage (1.10.2; 1.10.1 is the 1.9.11 merge)
-		t.Fatalf("scoring version = %s, want 1.10.2", s.Version)
+	if s.Version != "1.10.3" { // 1.9.12 bear lookup (1.9.0 -> 1.10.0), off-tank coverage (1.10.2; 1.10.1 is the 1.9.11 merge), 3489 melee unit (1.10.3)
+		t.Fatalf("scoring version = %s, want 1.10.3", s.Version)
 	}
 	for _, want := range []string{
 		"Scoring 1.9.0",
@@ -21,8 +21,10 @@ func TestScoringTankFamilyVersionAndProvenance(t *testing.T) {
 		"the lone-tank check counts every player who held a boss",
 		"Scoring 1.8.3",
 		"Scoring 1.10.1",
+		"Scoring 1.10.2",
 		"W3 tank survival",
-		"so the version stays 1.10.1",
+		"Scoring 1.10.3",
+		"271308",
 	} {
 		if !strings.Contains(s.Source, want) {
 			t.Errorf("scoring source lacks %q", want)
