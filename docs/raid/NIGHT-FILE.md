@@ -198,8 +198,11 @@ Scoring and local cards are not gated; old readers receive only accepted keys.
   lone-tank reason (one tank per dungeon by design); the run kind is the one
   segmentation assigned, not a fight's own admission.
 - Reason order: `role varies`; then `not enough measured data` (no night
-  score); then a core part missing all night; then the lone-tank reason; then
-  `coverage below ranking minimum`. The officer page's night-by-part table
+  score); then a core part missing all night; then `not enough measured data`
+  for a raid night role whose boss pulls were all off-tank pulls (scoring
+  1.10.2: an off-tank pull carries no coverage weight and keeps its score
+  weight, so such a night keeps its score but has no boss coverage); then the
+  lone-tank reason; then `coverage below ranking minimum`. The officer page's night-by-part table
   averages the same fights the score uses. It shows a part as not built only
   when no counted fight measured it; a part not built in one fight shows the
   value another fight measured.

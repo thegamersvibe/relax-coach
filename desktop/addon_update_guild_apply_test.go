@@ -26,7 +26,9 @@ func guildEntries() []addonZipEntry {
 		addonZipEntry{"Interface/AddOns/Journey/Main.xml", "<Ui/>\n", 0644},
 		addonZipEntry{"Interface/Content/Journey-Content/guides.html", "Synthetic guide bytes\x00\xff\r\n", 0644},
 	)
-	for i := 0; i < 300; i++ {
+	// A few nested library files keep the deep-tree install path covered; the
+	// count is not asserted anywhere and each file costs fsyncs on every apply.
+	for i := 0; i < 3; i++ {
 		entries = append(entries, addonZipEntry{fmt.Sprintf("Interface/AddOns/Journey/lib/sub/module%d.lua", i), "-- synthetic library\r\n", 0644})
 	}
 	for _, name := range []string{"RelaxCoach.exe", "README.md", "LICENSE-Coach", "Install-RelaxCoach.ps1", "Restore-RelaxCoach.ps1"} {

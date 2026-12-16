@@ -148,6 +148,15 @@ def saves():
     save("version-one", c, False)
     raw = literal(c.lua.globals().RelaxRaidDB)
     save("version-one-reloaded", boot({"RelaxRaidDB": raw}))
+    # Outgoing addon chat restricted: nothing is sent, yet the own copy and the
+    # persisted diagnostic ledger are written (prep-empty F1/F2).
+    blocked = boot()
+    blocked.restricted = True
+    blocked.fire("READY_CHECK")
+    blocked.advance(5)
+    assert blocked.send_attempts == []
+    save("diag", blocked)
+
     c.run("RelaxRaidDB.prep.version=3")
     newer = boot({"RelaxRaidDB": literal(c.lua.globals().RelaxRaidDB)})
     save("newer", newer, False)

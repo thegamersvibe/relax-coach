@@ -60,9 +60,7 @@ func TestPrepSweepKeepsCopiesOnUnparseableReceipt(t *testing.T) {
 				if err := c.record(rawSummary{RawHash: hash, Status: "started"}, nil); err == nil {
 					t.Fatal("record accepted an unreadable receipt")
 				}
-				if err := c.AbandonRaw(context.Background(), hash); err == nil {
-					t.Fatal("AbandonRaw accepted an unreadable receipt")
-				}
+				assertAbandonReadError(t, c, dir, hash, "an unreadable receipt")
 			}
 			// Once the receipt is whole again the sweep resumes as before.
 			if err := os.WriteFile(receipt, valid, 0600); err != nil {
@@ -76,6 +74,55 @@ func TestPrepSweepKeepsCopiesOnUnparseableReceipt(t *testing.T) {
 				t.Fatalf("unreferenced copy kept once the receipt parsed: %v", err)
 			}
 		})
+	}
+}
+
+// assertAbandonReadError: AbandonRaw refuses with the read error itself and
+// writes no abandoned- marker (it never got past the receipt). A failure later
+// on (the marker, or the request to the unreachable site) is not this refusal.
+func assertAbandonReadError(t *testing.T, c *Client, dir, hash, what string) {
+	t.Helper()
+	err := c.AbandonRaw(context.Background(), hash)
+	if err == nil || err.Error() != "Could not read upload state." {
+		t.Fatalf("AbandonRaw on %s: %v, want the read error", what, err)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "abandoned-"+hash)); !os.IsNotExist(err) {
+		t.Fatalf("AbandonRaw on %s left an abandoned- marker: %v", what, err)
+	}
+}
+
+// Control for assertAbandonReadError: a readable pending receipt that
+// records a prep (the same fixture, status started) gets past the receipt:
+// AbandonRaw writes its marker and fails only at the unreachable site.
+func TestAbandonRawPendingReceiptWithPrepGetsPastTheReceipt(t *testing.T) {
+	dir := t.TempDir()
+	receipt, _ := writeReceiptWithPrep(t, dir)
+	hash := strings.Repeat("b", 64)
+	var rec rawReceipt
+	data, err := os.ReadFile(receipt)
+	if err != nil || json.Unmarshal(data, &rec) != nil || rec.Prep == nil {
+		t.Fatalf("fixture: %v %+v", err, rec)
+	}
+	rec.Status = "started"
+	if data, err = json.Marshal(rec); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(receipt, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := readReceipt(dir, hash); err != nil || r == nil || r.Status != "started" || len(r.Prep) == 0 {
+		t.Fatalf("fixture: pending receipt with prep reads as %+v, %v", r, err)
+	}
+	c, err := NewClient("http://127.0.0.1:1", dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = c.AbandonRaw(context.Background(), hash)
+	if err == nil || err.Error() == "Could not read upload state." {
+		t.Fatalf("AbandonRaw on a pending receipt: %v, want the unreachable site's error", err)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "abandoned-"+hash)); err != nil {
+		t.Fatalf("AbandonRaw on a pending receipt wrote no abandoned- marker: %v", err)
 	}
 }
 
@@ -137,9 +184,7 @@ func TestPrepSweepParseableAndMissingReceiptUnchanged(t *testing.T) {
 			if err := c.record(rawSummary{RawHash: hash, Status: "started"}, nil); err == nil {
 				t.Fatal("record accepted a foreign receipt")
 			}
-			if err := c.AbandonRaw(context.Background(), hash); err == nil {
-				t.Fatal("AbandonRaw accepted a foreign receipt")
-			}
+			assertAbandonReadError(t, c, dir, hash, "a foreign receipt")
 			sweep(m)
 			if _, err := os.Stat(gz); !os.IsNotExist(err) {
 				t.Fatalf("copy held by a foreign receipt: %v", err)

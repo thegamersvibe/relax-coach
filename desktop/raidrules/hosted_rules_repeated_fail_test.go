@@ -44,11 +44,18 @@ type errCrash struct{}
 // committed rules (revision 4, Boiling Water 0.5) and their tag keep scoring
 // through both, and the next store that succeeds scores its revision.
 // B and C are revisions 5 and 6, so C's legacy file differs from B's.
+// Store B's failure is set up once; each case starts from a copy of the
+// folder it left (each store is two full rules loads, slow under -race).
 func TestHostedRulesRepeatedFailedStoresKeepTheCommittedRevision(t *testing.T) {
+	afterB := storedRevision4(t)
+	failCommitOnce(t, afterB, revision5(t, "with-avoidable.json"))
+	files, err := folderFiles(afterB)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, crash := range []bool{false, true} {
 		label := map[bool]string{false: "C's legacy rename fails", true: "C stops at its legacy rename"}[crash]
-		dir := storedRevision4(t)
-		failCommitOnce(t, dir, revision5(t, "with-avoidable.json"))
+		dir := copiedFolder(t, files)
 		// C is another revision (6), so its legacy file differs from B's.
 		c := bytes.Replace(revision5(t, "with-avoidable.json"), []byte(`"revision": 5,`), []byte(`"revision": 6,`), 1)
 		old, oldDelay := renameFile, renameRetryDelay

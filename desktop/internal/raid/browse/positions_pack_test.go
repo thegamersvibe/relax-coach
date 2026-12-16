@@ -13,6 +13,7 @@ import (
 )
 
 func TestPositionsFortyPlayerSizes(t *testing.T) {
+	t.Parallel() // reads no mutable package state, env, cwd or shared files
 	in := fortyPlayerNight(t)
 	empty, err := (Positions{}).Write(Night{Players: in.Result.Roster}, in.Result.Fights)
 	if err != nil || len(empty) != 0 {
@@ -132,6 +133,7 @@ func TestPositionsGoldenAndConcurrentReadOnlyWriter(t *testing.T) {
 }
 
 func TestPositionsRegistryKeepsBaseBytesWithoutCoordinates(t *testing.T) {
+	t.Parallel() // reads no mutable package state, env, cwd or shared files
 	in := fortyPlayerNight(t)
 	var r Registry
 	if err := r.Register(Positions{}); err != nil {
