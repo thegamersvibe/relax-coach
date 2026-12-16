@@ -1375,8 +1375,8 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "_, listed := p.InstanceKind(e.Enc.InstanceID.V, e.Enc.GroupSize)",
-    "new": "_, listed := p.InstanceKind(instance, e.Enc.GroupSize)",
+    "old": "_, listed := p.InstanceKind(e.Enc.InstanceID.V, 0)",
+    "new": "_, listed := p.InstanceKind(instance, 0)",
     "killed_by": "TestEncounterOnUnlistedMapOpensNoRun"
   },
   {
@@ -1501,8 +1501,8 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "_, listed := p.InstanceKind(e.Enc.InstanceID.V, e.Enc.GroupSize)\n",
-    "new": "_, listed := p.InstanceKind(e.Enc.InstanceID.V, e.Enc.GroupSize)\n\t\t\tresult.UnlistedInstancePulls++\n",
+    "old": "_, listed := p.InstanceKind(e.Enc.InstanceID.V, 0)\n",
+    "new": "_, listed := p.InstanceKind(e.Enc.InstanceID.V, 0)\n\t\t\tresult.UnlistedInstancePulls++\n",
     "killed_by": "TestUnlistedInstancePullsCounted"
   },
   {

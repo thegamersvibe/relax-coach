@@ -38,6 +38,7 @@ MUTANTS = [
     ('real-instance-priority', 'internal/raid/model/admission.go', 'if f.InstanceID != 0 {', 'if false && f.InstanceID != 0 {', '.', 'TestRaidListedInstanceFallback'),
     ('boss-required', 'internal/raid/fights/fights.go', 'r.Kind == model.RunRaid && !admittedBoss', 'false && r.Kind == model.RunRaid && !admittedBoss', '.', 'TestRaidLabelRequiresAdmittedBoss'),
     ('boss-must-be-admitted', 'internal/raid/fights/fights.go', 'admittedBoss = admittedBoss || kind != model.RunUnknown', 'admittedBoss = admittedBoss || true || kind != model.RunUnknown', '.', 'TestRaidLabelRequiresAdmittedBoss'),
+    ('entry-gate-listed-at-size-0', 'internal/raid/fights/fights.go', '_, listed := p.InstanceKind(e.Enc.InstanceID.V, 0)', '_, listed := p.InstanceKind(e.Enc.InstanceID.V, e.Enc.GroupSize)', './internal/raidworker', 'TestListedRaidPullReportingFiveOpensRun'),
     ('rank-boss-required', 'internal/raid/score/score.go', 'kind == model.RunRaid && !admittedBoss', 'false && kind == model.RunRaid && !admittedBoss', './internal/raid/score', 'TestRaidRankingRequiresAdmittedBoss'),
     ('listed-raid-run', 'internal/raid/model/admission.go', 'if listed && kind == RunRaid {', 'if false && listed && kind == RunRaid {', '.', 'TestRaidListedRunAdmitsEveryFight'),
     ('listed-dungeon-not-raid', 'internal/raid/model/admission.go', 'if listed && kind == RunRaid {', 'if listed {', '.', 'TestRaidListedRunAdmitsEveryFight'),
