@@ -9,7 +9,7 @@ import (
 )
 
 // W3 tank scoring (1.9.13): scoring.json "tank_survival"
-// holds the tank's mechanics split (B+1, Tarek 15 Dec: deaths 50, avoidable
+// holds the tank's mechanics split (B+1, ruled 15 Dec: deaths 50, avoidable
 // 30, boss swings avoided 10, crits and crushing blows 10) and the shrink
 // bar X (B+7: k = (1 - p) / X^2, X = 0.20). A bad value fails closed.
 
