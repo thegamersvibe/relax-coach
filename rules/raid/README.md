@@ -690,7 +690,14 @@ Wild Slash (avoidable for dps and healers), and Gharalis 3345 with both boss
 units (the Vehicle- boss 250075 and Kathris 254472) plus the Rotting Spit acid
 pool and Boiling Water (avoidable for every role). With both units listed, a
 Gharalis tank's 20% melee share is measured over both units' melee, so a
-Kathris tank below 20% of the combined melee reads as dps. Enabling a
+Kathris tank below 20% of the combined melee reads as dps. Encounters-enabled
+1.4.0 adds Khalith the Dreadspinner 3489 (The Barrow Deeps) with two boss units
+and no mechanic: the listed boss 259902, which casts and does no melee, and
+271308, the only unit that swings at the tanks. Without 271308 the
+highest-max-health rule picks 259902 alone and the pull has no boss melee, so
+no one holds the boss. The outside comparison's damage window still ends at
+the death of the snapshot's own boss unit; the second unit changes only who
+holds the boss and the swings he takes. Enabling a
 mechanic requires affected-player and valid-response descriptions plus
 `EvidenceSource SpellSource` with kind `real_log`; datamining alone is refused.
 Unknown-ability reports belong to the event consumers, not the loader.
