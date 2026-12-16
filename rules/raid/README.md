@@ -100,6 +100,33 @@ The full exported shapes and JSON tags are in
 
 All file structs embed `Metadata { Schema int; Version, Source string }`.
 
+### Tank survival (scoring 1.11.0, inert until melee cells ship)
+
+- `tank_survival` splits a raid tank's mechanics as deaths 50, avoidable 30,
+  boss swings avoided 10 and crits plus crushing blows 10 on a raid boss pull
+  where he held the tank role and took a boss swing. Avoided counts MISS,
+  DODGE, PARRY and full BLOCK over all boss-unit swings; crit plus crushing
+  counts landed boss hits with either flag (once) over landed boss hits. Adds
+  never count.
+- Both are pooled over the night as observed against expected: expected is
+  each pull's swings (or landed hits) times that boss's median rate for his
+  profile in the melee cells (a Feral druid holding boss melee uses the bear
+  cell). The value is shrunk toward expected, (O + k) / (E + k) with
+  k = (1 - p) / `shrink_x`^2 and p = E over the night's swings or hits, and
+  scored on `ratio_points`: avoided on O/E, crit plus crushing on E/O. The same
+  night value goes on every such pull.
+- A cell under `min_cell_kills` kills, or a zero median, is missing; a pull
+  whose boss has no cell leaves O and E; a measure with no expected event all
+  night drops out and its weight is spread over the others. With neither
+  measure scored a tank's pull is exactly the 1.10.1 pull (62.5 / 37.5).
+- The cells are `baseline-melee.json`, a file of their own beside
+  `baseline-forever.json` (schema 1: `version` dated by `source.fetchedUtc`,
+  `cells` of `encounterId`, `profile`, `metric` `avoided` or `crit_crush`,
+  `median` in [0, 1) and `kills`; unknown or missing keys refused). An app
+  that predates it never reads it. The app fetches it, and scoring uses it,
+  only when `score.MeleeCellsReady` is on; until then no night moves but its
+  `configVersion`.
+
 ### Merge of 1.8.3 and 1.10.0 (scoring 1.10.1)
 
 - The corpse state rules (1.8.3, below) and the bear lookup and tank roles
