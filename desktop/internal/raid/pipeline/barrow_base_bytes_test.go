@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"regexp"
 	"testing"
 	"time"
 
@@ -16,9 +17,11 @@ import (
 // The 3489 melee unit is tank exposure only (16 Dec ruling): it never joins
 // the boss damage target set, Output or aggro. An invented 3489 kill with no
 // tank-capable holder (a hunter takes the 20 melee-unit swings) must publish
-// the night files base 14646de6 publishes, byte for byte, both when every dps
-// hit goes to the caster and when one dps splits his damage onto the melee
-// unit. testdata/barrow-3489-nontank-*.json are those base files.
+// the night files main 81bb5e22 (scoring 1.10.2, no 3489 entry) publishes,
+// both when every dps hit goes to the caster and when one dps splits his
+// damage onto the melee unit: byte for byte once configVersion and
+// contentHash (the scoring version moves past main's) are masked, and
+// nothing else. testdata/barrow-3489-nontank-*.json are main's files.
 
 var (
 	baseHolder = model.Actor{ID: "Player-999-FB0B0001", Name: "SampleT-TestRealm", Flags: 0x511}
@@ -105,9 +108,28 @@ func TestBarrow3489NonTankNightIsBaseBytes(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !bytes.Equal(got, want) {
+		if !bytes.Equal(maskVersion(t, got), maskVersion(t, want)) {
 			g, w := sha256.Sum256(got), sha256.Sum256(want)
 			t.Errorf("split=%t: night file %s, want base %s (%s)", tc.split, hex.EncodeToString(g[:]), hex.EncodeToString(w[:]), tc.file)
 		}
 	}
+}
+
+// maskVersion blanks the night file's configVersion and contentHash values
+// (each exactly once) and nothing else.
+func maskVersion(t *testing.T, b []byte) []byte {
+	t.Helper()
+	for _, re := range []*regexp.Regexp{
+		regexp.MustCompile(`"configVersion":"[0-9]+\.[0-9]+\.[0-9]+"`),
+		regexp.MustCompile(`"contentHash":"[0-9a-f]{64}"`),
+	} {
+		if n := len(re.FindAllIndex(b, -1)); n != 1 {
+			t.Fatalf("%s occurs %d times, want 1", re, n)
+		}
+		b = re.ReplaceAllFunc(b, func(m []byte) []byte {
+			k := bytes.IndexByte(m, ':')
+			return append(append([]byte{}, m[:k+1]...), `"-"`...)
+		})
+	}
+	return b
 }
