@@ -211,3 +211,29 @@ func TestW3_NightPooling(t *testing.T) {
 		t.Fatalf("pooled %+v", p.critCrush)
 	}
 }
+
+// RESULT-T2 item 1 = (a), hermes 16 Dec: the melee cell follows the role he
+// got from holding boss melee, not his spec label or form. A DRUID.feral tank
+// row uses the bear cell whatever his form time; a DRUID.feral row that did
+// not hold boss melee (not tank) has no survival cell at all. Other tanks use
+// their own spec; no tank role, no cell.
+func TestW3_SurvivalProfileFollowsHeldMelee(t *testing.T) {
+	f := model.Fight{Specs: map[string]string{
+		"feral": "DRUID.feral", "bear": "DRUID.bear", "war": "WARRIOR.protection", "unknown": "",
+	}}
+	for _, tc := range []struct{ id, role, want string }{
+		{"feral", "tank", "DRUID.bear"},
+		{"feral", "dps", ""},
+		{"feral", "", ""},
+		{"bear", "tank", "DRUID.bear"},
+		{"bear", "dps", ""},
+		{"war", "tank", "WARRIOR.protection"},
+		{"war", "dps", ""},
+		{"unknown", "tank", ""},
+		{"absent", "tank", ""},
+	} {
+		if got := survivalProfile(f, tc.id, tc.role); got != tc.want {
+			t.Errorf("%s as %q: profile %q, want %q", tc.id, tc.role, got, tc.want)
+		}
+	}
+}
