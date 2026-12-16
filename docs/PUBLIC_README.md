@@ -2,7 +2,33 @@
 
 A leveling coach for **World of Warcraft: Forever**, with a Windows application for reports and addon updates.
 
-This is a **legacy Coach-only archive**, not the current combined guild download. For Coach, Journey and guide content together, use `RelaxCoach-RaidBundle-1.9.10.zip` on [release v1.9.10](https://github.com/thegamersvibe/relax-coach/releases/tag/v1.9.10). A current release need not contain a Coach-only ZIP.
+This is a **legacy Coach-only archive**, not the current combined guild download. For Coach, Journey and guide content together, use `RelaxCoach-RaidBundle-1.9.12.zip` on [release v1.9.12](https://github.com/thegamersvibe/relax-coach/releases/tag/v1.9.12). A current release need not contain a Coach-only ZIP.
+
+## What's new in v1.9.12
+
+- **Off-tanking no longer unranks a dps.** On a raid, a boss pull where a dps off-tanked adds no longer counts toward his night's coverage, up or down. It keeps its score weight, so night scores do not change, but a rank can. A night whose boss pulls were all off-tank pulls keeps its score and is unranked as not enough measured data, not as coverage below the ranking minimum. Real tanks and dungeons are unchanged.
+- **Bear or cat follows the log order.** When the log stamps a feral druid's form line earlier than the line before it, the change counts at that previous line's time, so the time between keeps the old form instead of being counted backwards.
+- **Uploads Off also stops an identity request already out.** Turning uploads **Off** now cancels an officer check the app already sent to the guild site, retries included, so no further identity request goes out for it.
+- **Relax Raid keeps your own preparation report when addon chat is blocked.** While the game blocks addon messages, a player logging the raid still saves his own preparation report when he is in a raid, out of combat and outside a boss encounter; nothing is sent while chat is blocked. Relax Raid also keeps a small daily count of why its last broadcasts stored or sent nothing. It holds no names, stays in your saved settings and is never uploaded.
+- **Scoring version 1.10.2.** The scoring rules move from **1.10.1** to **1.10.2**, so a night file shows which rules scored it. Raid nights change where the cases above occur. Nights already saved on this PC keep their scores until the combat log is scored again. Nights scored on the guild site use 1.10.2 once its scoring service is updated.
+- **Update from 1.9.11, 1.9.10, 1.9.9, 1.9.8, 1.9.7, 1.9.6, 1.9.5, 1.9.4, 1.9.3, 1.9.2, 1.9.1 or 1.8.x:** use **Updates → Update everything**, or **Check App Update → Update App** first, then **Updates → Check → Update**. On **1.9.0**, update the app first; it restores verified quarantined entries at startup. Close WoW and restart the app if saves are deferred, then update the bundle. Apps before 1.8.0 still need the app update first.
+- Coach and the Windows app are **1.9.12**; Coach changes only its version number. Relax Raid moves to **0.3.2**; its only change is the preparation report above. Restart WoW after updating so the game loads it. Relax Journey (`4.00.04`), guide content (`4.00.12`) and Relax Quest Planner (`0.4.0`) are unchanged.
+- **Not tested in game: alpha, owner's decision.** Offline checks do not establish native Windows or game acceptance.
+
+## What's new in v1.9.11
+
+- **A boss pull you tanked counts as tanking.** On a raid, a boss pull a player tanked counts in his night score at that pull's tank score, whatever his night role. A dps who picks up adds on a raid boss pull under a tank marker is scored as an off-tank for that pull, and an off-tank is not counted as a dps peer. The lone-tank check counts everyone who held a boss. Dungeons are unchanged.
+- **Fairer parts for tanks and lone roles.** Boss swings no longer count against a tank's mechanics. A part that is judged against others of the same role is not scored on a raid pull where the player has no same-role peer (a lone tank or lone healer) instead of being scored against nobody.
+- **Feral druids: bear or cat per pull.** On a boss kill a feral druid is compared with bears on a bear pull and with cats on a cat pull. When the form is unclear, that pull's output is not scored and the card says so; the rest of the pull still scores.
+- **Corpse state everywhere.** The wipe call, pulled aggro and the carrier rule read the same corpse state as avoidable damage: a hit, a boss swing or a carrier aura on a dead player counts for nothing, and he is up again only where the log shows him back.
+- **Officers can tune avoidable damage.** Officers on the linked guild site can switch a built-in avoidable ability off, give it a weight, or mark a boss as progress. Switches only ever lower a charge; a fight the built-in rules leave unmeasured stays unmeasured. An invalid officer entry drops only that entry. This takes effect once the guild site enables officer switches; until then the built-in rules apply unchanged.
+- **Raids tab for site officers.** The Raids tab also opens when the app is linked and the guild site says the account is an officer or admin, using a recent site answer only. With uploads **Off**, the app starts no identity request to the site.
+- **Uploads keep their preparation report.** A preparation upload that hits a conflict retries once without it, the receipt keeps the report that was sent, and a stopped or resumed upload keeps its own copy and its own choice.
+- **Trash pulls with many guardians load faster.** Naming a pull no longer slows down on logs with thousands of guardians.
+- **Scoring version 1.10.1.** The scoring rules move from **1.8.2** to **1.10.1**, so a night file shows which rules scored it. Raid nights change where the cases above occur. Nights already saved on this PC keep their scores until the combat log is scored again. Nights scored on the guild site use 1.10.1 once its scoring service is updated.
+- **Update from 1.9.10, 1.9.9, 1.9.8, 1.9.7, 1.9.6, 1.9.5, 1.9.4, 1.9.3, 1.9.2, 1.9.1 or 1.8.x:** use **Updates → Update everything**, or **Check App Update → Update App** first, then **Updates → Check → Update**. On **1.9.0**, update the app first; it restores verified quarantined entries at startup. Close WoW and restart the app if saves are deferred, then update the bundle. Apps before 1.8.0 still need the app update first.
+- Coach and the Windows app are **1.9.11**; Coach changes only its version number. Relax Raid stays **0.3.1**, byte-for-byte unchanged; Relax Journey (`4.00.04`), guide content (`4.00.12`) and Relax Quest Planner (`0.4.0`) are unchanged.
+- **Not tested in game: alpha, owner's decision.** Offline checks do not establish native Windows or game acceptance.
 
 ## What's new in v1.9.10
 

@@ -37,7 +37,8 @@ type application struct {
 // not after his death. Nothing is charged while the carrier or the victim is
 // movement-locked (LockAuras, held from an APPLY, a REFRESH or the pull-start
 // snapshot), nor for a hit on a victim who is a corpse (Corpses): such a hit
-// names no carrier and uses none of the cap.
+// names no carrier and uses none of the cap. An aura applied to a corpse
+// (the same Corpses state) makes no carrier.
 func CarrierHits(events []model.Event, m Mechanic, players map[string]bool, owners map[string]string, snapshot []model.Combatant) []CarrierHit {
 	if m.Charge != ChargeCarrier || m.CarrierAura <= 0 || len(m.CarrierSpellIDs) == 0 || m.GraceMs == nil || m.LingerMs == nil {
 		return nil
@@ -55,10 +56,11 @@ func CarrierHits(events []model.Event, m Mechanic, players map[string]bool, owne
 			continue
 		}
 		if e.SpellID == m.CarrierAura && players[e.Dst.ID] {
-			switch e.Kind {
-			case model.AuraApplied:
+			_, dead := corpses[i]
+			switch {
+			case e.Kind == model.AuraApplied && !dead: // an aura on a corpse makes no carrier
 				held[e.Dst.ID] = &application{appliedMs: e.TimeMs, removedMs: -1}
-			case model.AuraRemoved:
+			case e.Kind == model.AuraRemoved:
 				if a := held[e.Dst.ID]; a != nil && a.removedMs < 0 {
 					a.removedMs = e.TimeMs
 				}

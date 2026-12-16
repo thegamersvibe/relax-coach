@@ -5,15 +5,25 @@ import (
 	"os"
 	"strings"
 	"testing"
+	_ "unsafe" // go:linkname
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/upload"
 )
+
+// uploadManagerAs is upload.newManager: the queue loaded as a build with the
+// server-scoring switch on or off would load it. The flag-on build uses it to
+// reopen its queue as a release build (#188).
+//
+//go:linkname uploadManagerAs github.com/thegamersvibe/relax-coach/desktop/internal/raid/upload.newManager
+func uploadManagerAs(dir string, t upload.Transport, serverScoring bool) (*upload.Manager, error)
 
 // A queue a build with server scoring on wrote, reopened by this release (a
 // downgrade), drops the upload-only job and says so. The notice must reach
 // the Settings upload area, not only the Raids page, which an account without
 // a local Raids view never renders. The status written here is the one the UI
-// test shows with HasRaids false and true.
+// test shows with HasRaids false and true. Both builds write it (#188): the
+// flag-on build first checks it keeps its own job, then reopens the same queue
+// as a release build would.
 func TestUploadOnlyRemovedNoticeReachesSettings(t *testing.T) {
 	game, _, b := raidOpeningFixture(t)
 	path, raw := raidAutoLog(t, game)
@@ -30,17 +40,34 @@ func TestUploadOnlyRemovedNoticeReachesSettings(t *testing.T) {
 	}
 	t.Cleanup(again.Close)
 	b.services.uploads = again
-	v, err := b.Call("guildUploadStatus", nil)
-	if err != nil {
-		t.Fatal(err)
+	status := func() nativeUploadStatus {
+		t.Helper()
+		v, err := b.Call("guildUploadStatus", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s, _ := v.(nativeUploadStatus)
+		return s
 	}
-	s, _ := v.(nativeUploadStatus)
+	s := status()
 	if upload.ServerScoringLive {
 		// The flag-on build reopens its own queue: no downgrade, the job stays.
 		if s.Pending != 1 || s.PackMessage != "" || raidUploadOnlyJobs(t, dir) != 1 {
 			t.Fatalf("flag-on build dropped its own upload-only job: %+v", s)
 		}
-		return
+		// Then the same queue as a release build (switch off) opens it.
+		again.Close()
+		c, err := upload.NewClientWithVersions(f.server.URL, dir, Version, upload.NightSchemaVersion)
+		if err != nil {
+			t.Fatal(err)
+		}
+		release, err := uploadManagerAs(dir, c, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(release.Close)
+		b.services.uploads = release
+		s = status()
 	}
 	if s.Pending != 0 || s.PackMessage != upload.UploadOnlyRemoved || raidUploadOnlyJobs(t, dir) != 0 {
 		t.Fatalf("release build kept the upload-only job or lost its notice: %+v", s)

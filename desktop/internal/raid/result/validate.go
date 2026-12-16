@@ -119,6 +119,12 @@ func validate(in Input) error {
 				}
 			}
 		}
+		// An opted-in writer checks the per-part reasons it would publish (D4).
+		if in.IncludePartReasons {
+			if err := reasonsOf(model.Actor{ID: n.PlayerID}, n, in, keptFights(in.Kind, in.Fights)).validate(); err != nil {
+				return err
+			}
+		}
 	}
 	// 53-bit JSON integer ceiling, derived from the signed 63-bit integer limit.
 	const maxSourceBytes = math.MaxInt64 >> 10

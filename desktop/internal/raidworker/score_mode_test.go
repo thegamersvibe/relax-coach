@@ -259,7 +259,7 @@ func (f *fakeSite) serveScore(w http.ResponseWriter, r *http.Request) {
 			}
 			sources = append(sources, src)
 		}
-		json.NewEncoder(w).Encode(map[string]any{"job": map[string]any{"jobId": j.id, "nightId": j.night, "rawHash": j.raw, "reason": "upload", "rulesRevision": nil, "attempt": j.attempts, "leaseUntil": j.leaseUntil.Format(time.RFC3339Nano)}, "sources": sources, "sourceSnapshot": sum([]byte("snapshot")), "expiresIn": 60})
+		json.NewEncoder(w).Encode(map[string]any{"job": map[string]any{"jobId": j.id, "nightId": j.night, "rawHash": j.raw, "reason": "upload", "rulesRevision": nil, "attempt": j.attempts, "leaseUntil": j.leaseUntil.Format(time.RFC3339Nano)}, "sources": sources, "sourceSnapshot": fakeSourceSnapshot, "expiresIn": 60})
 	case "night":
 		if z.nightGone == j.id {
 			scoreError(w, 404, "not_found")
@@ -280,6 +280,13 @@ func (f *fakeSite) serveScore(w http.ResponseWriter, r *http.Request) {
 	case "publish":
 		if !z.publishEnabled {
 			scoreError(w, 403, "publish_disabled")
+			return
+		}
+		// sourceSnapshot must be the one score/source issued (CONTRACT.md,
+		// #177): missing or different is 409 sources_changed. Nothing is stored.
+		var snapshot string
+		if json.Unmarshal(body["sourceSnapshot"], &snapshot) != nil || snapshot != fakeSourceSnapshot {
+			scoreFixtureError(w, "sources_changed")
 			return
 		}
 		// sourceResults is required (CONTRACT.md, amended 0043): missing or
@@ -901,6 +908,10 @@ func checkSourceResults(raw json.RawMessage, issued []Source, covered []string) 
 
 // scoreFixtureError answers with the contract's refusal fixture for code, byte
 // for byte: 400 invalid_control or 409 <code>.
+// fakeSourceSnapshot is the sourceSnapshot the fake's score/source issues;
+// score/publish refuses any other (#177).
+var fakeSourceSnapshot = sum([]byte("snapshot"))
+
 func scoreFixtureError(w http.ResponseWriter, code string) {
 	status, name := 409, "response-409-"+strings.ReplaceAll(code, "_", "-")+".json"
 	if code == "invalid_control" {

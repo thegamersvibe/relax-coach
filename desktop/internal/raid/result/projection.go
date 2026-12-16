@@ -170,6 +170,19 @@ func playerObject(p model.Actor, in Input, fights []model.Fight) object {
 	if excluded := s.ExcludedParts(); in.IncludeCoverageDetail && len(excluded) > 0 {
 		player["excludedParts"] = stringsArray(excluded)
 	}
+	if in.IncludePartReasons {
+		r := reasonsOf(p, s, in, fights)
+		if len(r.entries) > 0 {
+			entries := make([]any, 0, len(r.entries))
+			for _, e := range r.entries {
+				entries = append(entries, e.object())
+			}
+			player["partReasons"] = entries
+		}
+		if r.noRankCause != "" {
+			total["noRankCause"] = r.noRankCause
+		}
+	}
 	return player
 }
 

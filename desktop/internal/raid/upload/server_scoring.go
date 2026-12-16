@@ -79,7 +79,7 @@ func (m *Manager) applyMeLocked(seq uint64, identity Identity, err error) bool {
 		return false
 	}
 	m.meApplied = seq
-	m.meIdentity, m.meErr = identity, err
+	m.meIdentity, m.meErr, m.meAt = identity, err, m.now()
 	return true
 }
 
@@ -97,7 +97,7 @@ func (m *Manager) linkLocked() uint64 {
 	gen := m.transportGen()
 	if gen != m.meGen {
 		m.meGen = gen
-		m.meIdentity, m.meErr = Identity{}, errLinkChanged
+		m.meIdentity, m.meErr, m.meAt = Identity{}, errLinkChanged, time.Time{}
 		m.site = siteUnknown
 		m.status.Role, m.status.IsOfficer = "", false
 		m.heldUntil = time.Time{}
@@ -469,19 +469,45 @@ func (m *Manager) SetServerScoring(on bool) {
 	m.noticeLocked()
 }
 
+// errUploadsOff: Officer refuses to ask the site while uploads are Off.
+var errUploadsOff = errors.New("Uploads are off in Settings.")
+
 // Officer asks the site for the linked device's role now: true only for an
 // officer or admin (isOfficer and the role both say so, as the pack and night
 // gates read it). The answer also refreshes Status.Role and IsOfficer.
+// Officer is the only /me outside the upload worker (which checks Off on each
+// pass): while uploads are Off it sends nothing and reports not-officer with
+// errUploadsOff, so no caller makes an identity request (docs/raid/UPLOAD.md).
+// Off also cancels an Officer /me already out, including its retries.
 func (m *Manager) Officer(ctx context.Context) (bool, error) {
 	if !m.transport.Linked() {
 		return false, errors.New("Link this app before uploading.")
 	}
 	m.mu.Lock()
+	if !m.enabledLocked() {
+		m.mu.Unlock()
+		return false, errUploadsOff
+	}
 	seq, gen := m.askMeLocked()
+	// Off cancels this /me (its transfer and any retry backoff), so turning
+	// uploads Off sends no further identity request for it.
+	epoch := m.epoch
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	if m.officerStops == nil {
+		m.officerStops = map[uint64]context.CancelFunc{}
+	}
+	m.officerStops[seq] = stop
 	m.mu.Unlock()
 	identity, err := m.transport.Me(ctx)
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	delete(m.officerStops, seq)
+	// Uploads went Off (or Off and On again) while this /me was out: its
+	// answer, or the cancel's error, is not applied and reports not-officer.
+	if !m.enabledLocked() || epoch != m.epoch {
+		return false, errUploadsOff
+	}
 	// The link changed while this /me was out: the answer is the old link's.
 	if gen != m.linkLocked() {
 		return false, errLinkChanged
@@ -508,6 +534,32 @@ func (m *Manager) Officer(ctx context.Context) (bool, error) {
 		m.stopUploadOnlyLocked()
 	}
 	return m.status.IsOfficer && (m.status.Role == "officer" || m.status.Role == "admin"), nil
+}
+
+// SiteOfficerNow reports whether the newest applied /me, for the current
+// device link, said officer or admin (isOfficer and the role both) and was
+// answered at most maxAge ago. It never asks the site (Officer does) and has
+// no last-good fallback, unlike Status.IsOfficer: a failed newest /me, a
+// relink (linkLocked forgets the old link's answer), an unlinked app, no
+// answer yet or an older answer never grant. While uploads are Off it never
+// grants either: an answer held from before Off does not open Raids.
+func (m *Manager) SiteOfficerNow(maxAge time.Duration) bool {
+	if maxAge <= 0 || !m.transport.Linked() {
+		return false
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.linkLocked()
+	if !m.enabledLocked() {
+		return false
+	}
+	if m.meErr != nil || m.meAt.IsZero() {
+		return false
+	}
+	if age := m.now().Sub(m.meAt); age < 0 || age > maxAge {
+		return false
+	}
+	return m.meIdentity.IsOfficer && (m.meIdentity.Role == "officer" || m.meIdentity.Role == "admin")
 }
 
 // refuseUploadOnlyLocked handles an upload-only job the send-time member

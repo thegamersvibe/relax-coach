@@ -6,6 +6,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "test/raid/_client"))
 from client import Client
 from prep_store import report_at
+from serialize import literal
 ADDON = ROOT / "addon/RelaxRaid"
 
 
@@ -733,6 +734,207 @@ class WireTests(unittest.TestCase):
         c.fire("CHAT_MSG_ADDON","RLXR1","P1|9|1|1|"+body,"RAID","Alia-Stone-PvP-EU")
         self.assertEqual(c.run("return RelaxRaid.modules.Wire.stats.received"),7)
         self.assertEqual(c.run("return RelaxRaid.modules.Wire.stats.expiredReceive"),1)
+
+
+# DIAG.md F1/F2 (1.9.11). Invented names only.
+OWN = "alia-stone-pvp-eu"
+GATES = {"blocked_prefix", "blocked_instance", "blocked_encounter", "blocked_raid", "blocked_combatLockdown",
+         "blocked_playerCombat", "blocked_chatLockdown", "blocked_outgoingRestricted"} | {
+         "blocked_restriction%d" % k for k in range(6)}
+DIAG_KEYS = {"day", "armed", "expired", "invalidLocal", "sent", "received",
+             "putRefused_logger", "putRefused_raid", "putRefused_invalid", "putRefused_forged"} | GATES
+
+
+def nights(c):
+    return c.run("return #RelaxRaidDB.prep.nights")
+
+
+def diag(c):
+    d = c.run("return RelaxRaidDB.prep.diag")
+    return None if d is None else dict(d.items())
+
+
+def count_builds(c):
+    c.run("local P=RelaxRaid.modules.Prep; local b=P.build; BUILDS=0; P.build=function(...) BUILDS=BUILDS+1; return b(...) end")
+
+
+class OwnCopyWithoutChatTests(unittest.TestCase):
+    """F1: chat gates and the prefix decide SENDING only; the own copy needs raid, no combat, no encounter."""
+
+    def assert_own_stored_nothing_sent(self, c, label):
+        self.assertEqual(c.send_attempts, [], label)
+        self.assertEqual(nights(c), 1, label)
+        r = report_at(c, OWN)
+        self.assertEqual((r["name"], r["reason"]), ("Alia-Stone-PvP-EU", "ready"), label)
+        self.assertIsNone(c.run("return next(RelaxRaid.errors)"), label)
+
+    def test_outgoing_addon_chat_restricted_still_stores_own_report(self):
+        c = boot()
+        c.in_raid = True
+        c.restricted = True
+        c.fire("READY_CHECK")
+        c.advance(5)
+        self.assert_own_stored_nothing_sent(c, "restricted")
+
+    def test_chat_restriction_state_still_stores_own_report(self):
+        for status in (1, 2):
+            c = boot()
+            c.in_raid = True
+            c.restrictions[5] = status
+            c.fire("READY_CHECK")
+            c.advance(5)
+            self.assert_own_stored_nothing_sent(c, status)
+
+    def test_unregistered_prefix_ready_check_still_stores_own_report(self):
+        for status in (2, 3, None, True):
+            c = Client()
+            c.prefix_result = status
+            c.guild = ("Fake Guild", "Rank F", 5)
+            c.load_addon(str(ADDON))
+            c.in_raid = True
+            c.fire("READY_CHECK")
+            c.advance(5)
+            self.assert_own_stored_nothing_sent(c, status)
+
+    def test_combat_or_encounter_stores_and_sends_nothing(self):
+        # Regression guard: the chat gate also blocks, so only the store gates decide.
+        def combat(c): c.combat = True
+        def lockdown(c): c.lockdown = True
+        def encounter(c): c.fire("ENCOUNTER_START")
+        def combat_state(c): c.restrictions[0] = 1
+        def encounter_state(c): c.restrictions[1] = 1
+        for setup in (combat, lockdown, encounter, combat_state, encounter_state):
+            c = boot()
+            c.in_raid = True
+            c.restricted = True
+            setup(c)
+            c.fire("READY_CHECK")
+            c.advance(30)
+            self.assertEqual((nights(c), c.send_attempts), (0, []), setup.__name__)
+
+    def test_own_copy_stored_once_combat_ends_while_chat_stays_blocked(self):
+        c = boot()
+        c.in_raid = True
+        c.restricted = True
+        c.combat = True
+        count_builds(c)
+        c.fire("READY_CHECK")
+        c.advance(20)
+        self.assertEqual((nights(c), c.run("return BUILDS")), (0, 0))
+        c.combat = False
+        c.advance(60)
+        self.assert_own_stored_nothing_sent(c, "after combat")
+        self.assertEqual(c.run("return BUILDS"), 1)  # once per request, not once per pump tick
+
+    def test_store_only_path_never_runs_outside_raid(self):
+        c = boot()
+        c.restricted = True
+        c.fire("READY_CHECK")
+        c.advance(5)
+        c.in_raid = True
+        c.advance(5)
+        self.assertEqual((nights(c), c.send_attempts), (0, []))
+
+
+class DiagLedgerTests(unittest.TestCase):
+    """F2: a bounded, persisted, name-free ledger in RelaxRaidDB.prep.diag."""
+
+    def assert_clean(self, d):
+        self.assertIsNotNone(d)
+        self.assertLessEqual(set(d), DIAG_KEYS)
+        for key, value in d.items():
+            self.assertIsInstance(value, int, key)
+            self.assertTrue(0 <= value <= 999999, key)
+        self.assertNotIn("alia", literal(d).lower())
+
+    def test_blocked_pump_names_its_gate_in_the_save(self):
+        def flag(name):
+            return lambda c: setattr(c, name, True)
+        def state(kind):
+            return lambda c: c.restrictions.__setitem__(kind, 1)
+        cases = [("blocked_outgoingRestricted", flag("restricted")), ("blocked_chatLockdown", flag("chat_lockdown")),
+                 ("blocked_playerCombat", flag("combat")), ("blocked_combatLockdown", flag("lockdown")),
+                 ("blocked_encounter", lambda c: c.fire("ENCOUNTER_START")),
+                 ("blocked_instance", lambda c: c.zone_change("pvp", 30))] + [
+                 ("blocked_restriction%d" % k, state(k)) for k in range(6)]
+        for key, setup in cases:
+            c = boot()
+            c.in_raid = True
+            setup(c)
+            c.fire("READY_CHECK")
+            c.advance(5)
+            d = diag(c)
+            self.assert_clean(d)
+            self.assertGreaterEqual(d.get(key, 0), 1, key)
+            self.assertEqual([k for k in d if k.startswith("blocked_")], [key], key)
+            self.assertEqual(d["armed"], 1, key)
+            self.assertEqual(d["day"], c.run("return math.floor(GetServerTime()/86400)"), key)
+        c = Client()
+        c.prefix_result = 2
+        c.load_addon(str(ADDON))
+        c.in_raid = True
+        c.fire("READY_CHECK")
+        c.advance(5)
+        self.assertGreaterEqual(diag(c).get("blocked_prefix", 0), 1)
+
+    def test_ledger_survives_reload_expires_resets_per_day_and_caps(self):
+        c = boot()
+        c.in_raid = True
+        c.restricted = True
+        c.fire("READY_CHECK")
+        c.advance(130)
+        d = diag(c)
+        self.assert_clean(d)
+        self.assertGreaterEqual(d["expired"], 1)
+        saved = literal(c.lua.globals().RelaxRaidDB)
+        again = boot({"RelaxRaidDB": saved})
+        self.assertEqual(diag(again), d)
+        c.run("RelaxRaidDB.prep.diag.armed=999999")
+        c.fire("READY_CHECK")
+        c.advance(2)
+        self.assertEqual(diag(c)["armed"], 999999)
+        c.advance(130)  # let that request expire, so the next ready check arms a new one
+        c.wall += 86400
+        c.fire("READY_CHECK")
+        c.advance(2)
+        d = diag(c)
+        self.assertEqual(d["day"], c.run("return math.floor(GetServerTime()/86400)"))
+        self.assertEqual(d["armed"], 1)
+        self.assertNotIn("expired", d)
+
+    def test_ledger_counts_sent_received_and_refused_puts(self):
+        sender = boot()
+        sender.in_raid = True
+        sender.fire("READY_CHECK")
+        sender.advance(5)
+        self.assertGreater(len(sender.sent), 0)
+        self.assertEqual(diag(sender)["sent"], len(sender.sent))
+        receiver = boot()
+        receiver.in_raid = True
+        for prefix, body, channel, _ in sender.sent:
+            receiver.fire("CHAT_MSG_ADDON", prefix, body, channel, "Alia-Stone-PvP-EU")
+        self.assertEqual(diag(receiver)["received"], 1)
+        quiet = boot()
+        quiet.guild = None
+        quiet.in_raid = True
+        quiet.fire("PLAYER_GUILD_UPDATE", "player")
+        quiet.fire("READY_CHECK")
+        quiet.advance(5)
+        d = diag(quiet)
+        self.assert_clean(d)
+        self.assertGreaterEqual(d["putRefused_logger"], 1)
+        self.assertEqual(nights(quiet), 0)
+
+    def test_ledger_never_touches_a_newer_save(self):
+        source = "{version=1,prep={version=3,nights={future='keep'}}}"
+        c = Client()
+        c.guild = ("Fake Guild", "Rank F", 5)
+        c.load_addon(str(ADDON), {"RelaxRaidDB": source})
+        c.in_raid = True
+        c.restricted = True
+        c.fire("READY_CHECK")
+        c.advance(5)
+        self.assertEqual(literal(c.lua.globals().RelaxRaidDB), literal(c.run("return " + source)))
 
 
 if __name__ == "__main__":

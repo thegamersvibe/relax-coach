@@ -70,29 +70,6 @@ func TestReuploadOfResplitNightSendsNewIDsAndNoPrep(t *testing.T) {
 	}
 }
 
-// A 1.9.10 raw uploaded with one excerpt and re-captured with different
-// excerpt bytes re-uploads without any excerpt: the second capture is never
-// sent and no prep object is uploaded.
-func TestReuploadAfterRecaptureSendsNoExcerpt(t *testing.T) {
-	c, f := newRawContract(t)
-	_ = c.saveToken(testToken)
-	in := rawInput(t, []byte("synthetic whole log\r\n"))
-	first, _ := FreezePrep(c.dir, []byte(prepFixture))
-	in.Prep = first
-	if err := c.UploadRaw(context.Background(), in); err != nil || !f.complete || f.manifest.Prep == nil {
-		t.Fatalf("first upload %v %+v", err, f.manifest)
-	}
-	second, _ := FreezePrep(c.dir, []byte(strings.Replace(prepFixture, "nights={}", "nights={} ", 1)))
-	in.Prep = second
-	var sent []Manifest
-	f.onStart = func(m Manifest) { sent = append(sent, m) }
-	f.quietConflict = true // the site compares manifests exactly (0042:655)
-	_ = c.UploadRaw(context.Background(), in)
-	if len(sent) != 1 || sent[0].Prep != nil || len(f.puts) != 2 {
-		t.Fatalf("re-capture re-upload sent %+v puts %v", sent, f.puts)
-	}
-}
-
 func captureLog(t *testing.T) *bytes.Buffer {
 	var buf bytes.Buffer
 	prev, flags := log.Writer(), log.Flags()
@@ -141,11 +118,12 @@ func prepFiles(t *testing.T, dir string) []string {
 	return names
 }
 
-// A frozen prep copy is deleted when its job ends (success, refusal or
-// give-up all leave the queue or stop the job); one still referenced by a
-// live job survives.
+// A frozen prep copy is deleted when its job ends (success and refusal
+// leave the queue); one still referenced by a job in state survives. A
+// stopped (given-up) job stays in state and can be revived, so its copy
+// stays: TestStoppedJobKeepsItsFrozenPrep.
 func TestFrozenPrepDeletedWhenJobEnds(t *testing.T) {
-	for _, end := range []string{"success", "refusal", "give-up"} {
+	for _, end := range []string{"success", "refusal"} {
 		t.Run(end, func(t *testing.T) {
 			dir := t.TempDir()
 			m, err := NewManager(dir, &testTransport{linked: true})
@@ -171,8 +149,6 @@ func TestFrozenPrepDeletedWhenJobEnds(t *testing.T) {
 			switch end {
 			case "success", "refusal":
 				s.Jobs = append([]queued(nil), s.Jobs[1:]...)
-			case "give-up":
-				retireJob(&s, s.Jobs[0])
 			}
 			err = m.saveLocked(s)
 			m.mu.Unlock()

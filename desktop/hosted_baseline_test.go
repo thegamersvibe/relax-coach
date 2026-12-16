@@ -101,6 +101,21 @@ func hostedClient(t *testing.T, base string, linked bool) *upload.Client {
 	return c
 }
 
+// unhurried is a linked client whose fetches ignore the refresh's deadline,
+// so a test about what an answer does waits for the answer itself instead of
+// racing the 1 s wall-clock budget against machine load (a slow CI runner
+// otherwise turns the answer into a timeout). The deadline's own behaviour is
+// TestHostedBaselineOfflineAndHangingSiteUseTheCache's job, with a real client.
+type unhurried struct{ *upload.Client }
+
+func (u unhurried) FetchBaseline(ctx context.Context, etag string) (upload.BaselineReply, error) {
+	return u.Client.FetchBaseline(context.WithoutCancel(ctx), etag)
+}
+
+func (u unhurried) FetchRaidRules(ctx context.Context, etag string) (upload.RaidRulesReply, error) {
+	return u.Client.FetchRaidRules(context.WithoutCancel(ctx), etag)
+}
+
 // captureLog collects every log line written during the test.
 func captureLog(t *testing.T) *bytes.Buffer {
 	t.Helper()
@@ -274,7 +289,7 @@ func TestHostedBaselineQuietOutcomesKeepTheCache(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			dir, good := goodCache(t)
 			site := newHostedSite(t, tc.handler)
-			status := refreshHostedBaseline(context.Background(), hostedClient(t, site.URL, true), dir, time.Second)
+			status := refreshHostedBaseline(context.Background(), unhurried{hostedClient(t, site.URL, true)}, dir, time.Second)
 			if status != "" || !bytes.Equal(cacheBytes(t, dir), good) || site.hits.Load() != 1 {
 				t.Fatalf("status %q, hits %d", status, site.hits.Load())
 			}
@@ -335,13 +350,20 @@ func TestHostedBaselineOfflineAndHangingSiteUseTheCache(t *testing.T) {
 	})
 	t.Cleanup(func() { close(release) }) // runs before the server closes
 	limit := 300 * time.Millisecond
+	before := logs.Len()
 	start := time.Now()
 	status := refreshHostedBaseline(context.Background(), hostedClient(t, hanging.URL, true), dir, limit)
 	if took := time.Since(start); took > limit+2*time.Second {
 		t.Fatalf("start-up waited %v past a %v limit", took, limit)
 	}
-	if status != "" || !bytes.Equal(cacheBytes(t, dir), good) || hanging.hits.Load() != 1 {
-		t.Fatalf("hanging: %q", status)
+	// One request at most: under load (-race) the limit can pass before the
+	// request reaches the site, so 0 hits is not a failure; a retry is. The
+	// timeout line shows the request was made and ran into the limit.
+	if hits := hanging.hits.Load(); status != "" || !bytes.Equal(cacheBytes(t, dir), good) || hits > 1 {
+		t.Fatalf("hanging: %q, hits %d", status, hits)
+	}
+	if got := logs.String()[before:]; !strings.Contains(got, "hosted baseline: kept the cached copy (timeout)") {
+		t.Fatalf("hanging: no timeout line: %q", got)
 	}
 	assertNoSecrets(t, hanging.URL, logs.String())
 }

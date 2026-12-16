@@ -15,6 +15,7 @@ on:
       - '.github/workflows/raid-result-mutants.yml'
       - 'desktop/internal/raid/**'
       - 'desktop/internal/raidworker/engine.go'
+      - 'desktop/internal/raidworker/score_mode.go'
       - 'desktop/internal/raidworker/*_test.go'
       - 'desktop/raid_*_test.go'
       - 'desktop/raid_opening.go'
