@@ -40,10 +40,10 @@ func raidListedTrashLogZone(t *testing.T, members int, named bool) []byte {
 }
 
 // The listing reads a listed raid at the run's largest group, as the fights
-// package does: at raid_group_size_above (5) or fewer the run reads as the
-// unlisted map (no configured title, no listed-raid no-boss notice); one
-// member more makes it the listed raid. A zone name in the log still names
-// the run whatever its size.
+// package does: at raid_group_size_above (5) or fewer the run gets no
+// listed-raid no-boss notice; one member more makes it the listed raid. The
+// configured label names a listed map whatever the run's size (a small run is
+// no raid, but the map is listed); a zone name in the log still names the run.
 func TestRaidPageListedSmallGroupReadsUnlisted(t *testing.T) {
 	accountConfigEnv(t)
 	c := raidPrepConfig(t)
@@ -57,7 +57,7 @@ func TestRaidPageListedSmallGroupReadsUnlisted(t *testing.T) {
 		title   string
 		notice  bool
 	}{
-		{5, false, "Unlisted instance 99", false},
+		{5, false, "Configured Training Label", false},
 		{6, false, "Configured Training Label", true},
 		{5, true, "Training Instance", false},
 		{6, true, "Training Instance", true},

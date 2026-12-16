@@ -161,7 +161,11 @@ func smallRaidLog(t *testing.T, instance int64, name string, group int64, how en
 
 // Listing a raid never makes a small group's run a raid night: a three-player
 // Molten Core or Onyxia farm reads exactly as with the map unlisted, entered
-// by zone line or by boss pull alone. A full raid there still opens a raid.
+// by zone line or by a boss pull in the open-world run. Entered by boss pull
+// alone after leaving another instance, a listed pull opens the run (the
+// unlisted map opened none): it is a non-raid page naming the listed map,
+// with no published night, no worker analysis and no scored fight. A full
+// raid there still opens a raid.
 func TestListedRaidSmallGroupReadsAsUnlisted(t *testing.T) {
 	for _, m := range []struct {
 		id   int64
@@ -176,6 +180,25 @@ func TestListedRaidSmallGroupReadsAsUnlisted(t *testing.T) {
 					if k == model.RunRaid {
 						t.Fatal("a three-player run of a listed raid became a raid night")
 					}
+				}
+				if how == pullAfterExit {
+					if len(was.pages) != 0 || len(was.nights) != 0 || string(was.runs) != "null" {
+						t.Fatalf("unlisted map: pages=%d nights=%d runs=%s, want none", len(was.pages), len(was.nights), was.runs)
+					}
+					if len(now.pages) != 1 || len(now.nights) != 1 || string(now.runs) != "null" {
+						t.Fatalf("listed pull: pages=%d nights=%d runs=%s, want one page, one night, no analysis", len(now.pages), len(now.nights), now.runs)
+					}
+					p, n := now.pages[0], now.nights[0]
+					if n.Kind != model.RunUnknown || n.Status != pipeline.StatusNotPublished || p.NightFile.Bytes != nil {
+						t.Fatalf("listed pull: night kind=%v status=%v file=%d bytes, want unknown, not published", n.Kind, n.Status, len(p.NightFile.Bytes))
+					}
+					if rows := fightRows(p); rows != 0 {
+						t.Fatalf("listed pull: player-fight score rows=%d want 0", rows)
+					}
+					if p.Title != m.name || p.NonRaidLabel != "Unlisted instance run" {
+						t.Fatalf("listed pull: title=%q label=%q want %q, %q", p.Title, p.NonRaidLabel, m.name, "Unlisted instance run")
+					}
+					return
 				}
 				if len(was.pages) != len(now.pages) {
 					t.Fatalf("pages=%d once listed, was %d", len(now.pages), len(was.pages))

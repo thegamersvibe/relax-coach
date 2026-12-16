@@ -237,14 +237,12 @@ func (b *Builder) Page(run fights.Run, parsed logfmt.ParseReport, officerPath st
 	}
 	// The listing names the run as its night file does (fights.runName via
 	// run.InstanceName); the configured label, then the id, only when the log
-	// names it nowhere (raid.name null). The configured label applies only when
-	// the run reads as listed at its largest group: a small group's run of a
-	// listed raid gets no configured label.
-	if _, listed := runListing(c, run); listed {
-		for _, i := range c.Instances.Instances {
-			if i.ID == run.InstanceID {
-				p.Title = i.Name
-			}
+	// names it nowhere (raid.name null). The configured label names a listed
+	// map whatever the run's size: a small group's run of a listed raid is no
+	// raid (its kind and NonRaidLabel say so), but its map is not unlisted.
+	for _, i := range c.Instances.Instances {
+		if i.ID == run.InstanceID {
+			p.Title = i.Name
 		}
 	}
 	if run.InstanceName != "" {
@@ -483,7 +481,7 @@ var errAmbiguousClock = errors.New("the run's clock is ambiguous (a boss pulled 
 
 // runListing is the run's instance kind at its largest group (the fights
 // package's run decision): a small group's run of a listed raid reads as
-// unlisted, so it keeps its unlisted title and gets no listed-raid notice.
+// unlisted, so it gets no listed-raid notice.
 func runListing(c cfg.Config, run fights.Run) (model.RunKind, bool) {
 	var size int64
 	for _, f := range run.Fights {
