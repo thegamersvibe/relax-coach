@@ -98,6 +98,8 @@ func TestSeedHyjalRules(t *testing.T) {
 	}{
 		{3337, nil, []mech{{"hyjal-bandalar-wild-slash", 1250494, "dps,healer", 0, 0, 0}}, 0},
 		{3345, []int64{250075, 254472}, []mech{{"hyjal-gharalis-rotting-spit-pool", 1263738, "", 2000, 0, 0}, {"hyjal-gharalis-boiling-water", 1328846, "", 0, 1298627, 1500}}, 1},
+		// T3: Khalith 3489, the caster 259902 and its melee unit 271308 (no melee from the caster).
+		{3489, []int64{259902, 271308}, nil, 0},
 	} {
 		e, ok := c.Encounter(want.id)
 		if !ok || len(e.BossUnits) != len(want.units) || len(e.Mechanics) != len(want.mechs)+want.carriers {
