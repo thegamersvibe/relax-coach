@@ -516,8 +516,11 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
     raid fight that has size evidence (reports or shows at least one
     member). One fight over the threshold admits every fight of the run,
     smaller boss kills included. A run a pull alone opened is that pull's
-    map: a later pull naming another listed map, with no zone line between
-    them, opens its own run. A run a zone line names is not split.
+    map (after the open world, or as the first pull after a header with no
+    zone line): a later pull naming another listed map, with no zone line
+    between them, opens its own run, ending where the run's own last line
+    ends. A run a zone line names, or later confirms (a zone line back into
+    its map, also after an exit and a timely return), is not split.
   - Page naming: a run of a listed map is titled with the listed name at any
     size. A run whose largest group is at most `RaidGroupSizeAbove` still
     reads as no raid: unknown kind, the "Unlisted instance run" label, no

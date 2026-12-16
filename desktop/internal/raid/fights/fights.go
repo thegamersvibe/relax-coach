@@ -506,6 +506,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			}
 			if pendingExit && next == instance && withinGap(exitMs, e.TimeMs) {
 				pendingExit, enabled = false, true
+				pullEntry = false // the return's zone line names the run's map
 				r.InstanceName = runName(r.InstanceName, e.Zone.Name)
 				r.LastOffset, r.LastLen = e.Offset, e.Len // the run goes on
 				lastMs, latestMs = e.TimeMs, max(latestMs, e.TimeMs)
@@ -513,6 +514,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 				return nil
 			}
 			if enabled && knownZone && next == instance {
+				pullEntry = false // this zone line names the run's map
 				r.InstanceName = runName(r.InstanceName, e.Zone.Name)
 				if initialized {
 					r.LastOffset, r.LastLen = e.Offset, e.Len
@@ -576,7 +578,12 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			// loses the raid after it).
 			next := e.Enc.InstanceID.V
 			if _, listed := p.InstanceKind(next, 0); listed {
-				flush(e.TimeMs, false)
+				// The run ends at its own last line, as the log would end
+				// there: only the other map's pull closes a trailing pull,
+				// and that line is not the run's, so the worker's trimmed
+				// copy reads it cut (partial) and the source must too.
+				runEnd := lastMs
+				flush(runEnd, true)
 				instance, difficulty = next, e.Enc.Difficulty
 				r.InstanceName = ""
 			}
@@ -590,6 +597,10 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			// outdoor-map run above and splits the run.
 			instance, difficulty = e.Enc.InstanceID.V, e.Enc.Difficulty
 			inferred = true
+			// With no zone line after a header, this listed pull names the
+			// run's map as the open-world gate's would: the same split
+			// applies. An unlisted first map keeps later maps in its run.
+			_, pullEntry = p.InstanceKind(instance, 0)
 		}
 		if !initialized {
 			r.StartMs, r.OffsetH, initialized, latestMs = e.TimeMs, e.OffsetH, true, e.TimeMs

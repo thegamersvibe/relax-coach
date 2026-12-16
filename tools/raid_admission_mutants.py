@@ -55,6 +55,11 @@ MUTANTS = [
     ('pull-run-split-reverse', 'internal/raid/fights/fights.go', '} else if enabled && pullEntry && e.Kind == model.EncounterStart', '} else if false && enabled && pullEntry && e.Kind == model.EncounterStart', './internal/raidworker', 'TestR162A_DungeonPullThenListedRaidKeepsTheRaid'),
     ('pull-run-split-zone-named', 'internal/raid/fights/fights.go', 'pullEntry = false // a zone line names this run', '_ = pullEntry // a zone line names this run', './internal/raidworker', 'TestR162A_ZoneNamedRunIsNotSplit'),
     ('pull-run-split-gate-only', 'internal/raid/fights/fights.go', '\t\t\t\tpullEntry = true\n', '\t\t\t\tpullEntry = false\n', './internal/raidworker', 'TestR162A_DungeonPullThenListedRaidKeepsTheRaid'),
+    ('pull-run-split-header-entry', 'internal/raid/fights/fights.go', '_, pullEntry = p.InstanceKind(instance, 0)', '_, _ = p.InstanceKind(instance, 0)', './internal/raidworker', 'TestR162A_HeaderEntryPullSplitsAtAnotherListedMap'),
+    ('pull-run-split-trimmed-end', 'internal/raid/fights/fights.go', 'flush(runEnd, true)', 'flush(runEnd, false)', './internal/raidworker', 'TestR162A_TrailingTrashBeforeSplitIsPublished'),
+    ('pull-run-split-trimmed-end-at', 'internal/raid/fights/fights.go', 'runEnd := lastMs', 'runEnd := e.TimeMs', './internal/raidworker', 'TestR162A_TrailingTrashBeforeSplitIsPublished'),
+    ('pull-run-split-same-zone', 'internal/raid/fights/fights.go', "pullEntry = false // this zone line names the run's map", "_ = pullEntry // this zone line names the run's map", './internal/raidworker', 'TestR162A_ConfirmedRunIsNotSplit'),
+    ('pull-run-split-return-zone', 'internal/raid/fights/fights.go', "pullEntry = false // the return's zone line names the run's map", "_ = pullEntry // the return's zone line names the run's map", './internal/raidworker', 'TestR162A_ConfirmedRunIsNotSplit'),
     ('boss-size-evidence', 'internal/raid/fights/fights.go', 'if f.Boss && f.AdmissionGroupSize() > 0 {', 'if f.Boss {', './internal/raidworker', 'TestR162B_BossWithoutSizeEvidenceAdmitsNoRaid'),
 ]
 

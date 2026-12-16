@@ -68,8 +68,10 @@ func TestClassifierGetsMaximumGroup(t *testing.T) {
 	build(t, append(instanceBoss(7, 1000, 99, 40), instanceBoss(8, 100000, 99, 10)...), p)
 	// Boss admission, run maximum, and per-fight detail admission are separate.
 	// The run is unlisted, so its fights carry no run instance and detail
-	// admission asks only for each fight's own size.
-	if !reflect.DeepEqual(sizes, []int64{0, 40, 0, 10, 40, 40, 10}) {
+	// admission asks only for each fight's own size. The first pull after a
+	// header with no zone line is probed once more for listing (#162 A's
+	// header entry path), before its own boss size.
+	if !reflect.DeepEqual(sizes, []int64{0, 0, 40, 0, 10, 40, 40, 10}) {
 		t.Fatalf("classifier sizes=%v; want listing probes, boss sizes 40,10, run maximum 40 and fights 40,10", sizes)
 	}
 }
