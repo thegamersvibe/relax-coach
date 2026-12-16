@@ -61,7 +61,7 @@ func activeTime(v *playerView, events []model.Event, c cfg.Config) (int64, bool)
 	}
 	return total, true
 }
-func activity(v *playerView, all map[string]*playerView, c cfg.Config) partResult {
+func activity(v *playerView, all map[string]*playerView, c cfg.Config, raid bool) partResult {
 	counts := map[string]int64{"active_ms": v.activeMs, "alive_ms": v.aliveMs, "fight_ms": v.fightMs}
 	value, n, base := roleRatio(v, all, func(p *playerView) *big.Rat {
 		if !p.activityKnown {
@@ -81,5 +81,5 @@ func activity(v *playerView, all map[string]*playerView, c cfg.Config) partResul
 		p.Baseline = "role"
 		p.Provisional = n < c.Scoring.Confidence.MinBaselinePlayers
 	}
-	return p
+	return withoutPeer(p, v, all, raid)
 }

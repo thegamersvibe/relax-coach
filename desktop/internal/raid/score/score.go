@@ -39,6 +39,12 @@ type Night struct {
 	out     []model.NightScore
 	sums    []nightTotals
 	roles   []map[string]*nightTotals
+	// bossTank holds each player's boss pulls with role tank on a raid run
+	// (1.9.11 R1): Result adds them to a night role other than tank.
+	bossTank []nightTotals
+	// offTank holds each player's raid boss pulls flagged offTank (1.9.11
+	// R2); Result merges them into a tank or healer night role.
+	offTank []nightTotals
 	boss    map[string]bool // judged boss fight IDs
 	// tankSeen marks players who tanked (observed and alive) in a judged boss fight.
 	tankSeen []bool
@@ -97,7 +103,7 @@ func NewNight(runKind model.RunKind, fights []model.Fight, reports []model.PrepR
 		}
 	}
 	sort.Strings(ids)
-	n := &Night{c: c, kind: kind, runKind: runKind, matched: matched, ids: ids, index: map[string]int{}, out: make([]model.NightScore, len(ids)), sums: make([]nightTotals, len(ids)), roles: make([]map[string]*nightTotals, len(ids)), boss: map[string]bool{}, tankSeen: make([]bool, len(ids)), farm: FarmWipes(runKind, fights, c)}
+	n := &Night{c: c, kind: kind, runKind: runKind, matched: matched, ids: ids, index: map[string]int{}, out: make([]model.NightScore, len(ids)), sums: make([]nightTotals, len(ids)), roles: make([]map[string]*nightTotals, len(ids)), bossTank: make([]nightTotals, len(ids)), offTank: make([]nightTotals, len(ids)), boss: map[string]bool{}, tankSeen: make([]bool, len(ids)), farm: FarmWipes(runKind, fights, c)}
 	for i, id := range ids {
 		n.index[id] = i
 		n.out[i].PlayerID = id
@@ -121,6 +127,11 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 		return
 	}
 	n.boss[f.ID] = f.Boss
+	if n.runKind == model.RunRaid && f.Boss {
+		for id, v := range all {
+			v.offTank = v.role == "dps" && f.OffTanks[id]
+		}
+	}
 	for _, id := range n.ids {
 		v := all[id]
 		if v == nil || (v.role != "tank" && v.role != "healer" && v.role != "dps") {
@@ -135,14 +146,24 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 		if f.Partial {
 			fs.Flags = append(fs.Flags, "partialFight")
 		}
+		// R2 (1.9.11): a dps who tanked adds on a raid boss pull has no
+		// output or activity there; the pull's core part is mechanics.
+		offTank := n.runKind == model.RunRaid && f.Boss && v.role == "dps" && f.OffTanks[id]
+		if offTank {
+			fs.Flags = append(fs.Flags, model.FlagOffTank)
+		}
 		specBaselineApplied := false
 		if !f.Partial && d.Present && d.V > 0 && v.observed {
-			parts := []partResult{output(f, v, all, deaths, c, n.absorbEvidence, n.warcraftLogs), activity(v, all, c), mechanics(f, v, deaths, c), utility(f, v, c), preparation(f, id, v.role, matched[v.actor.Name], c)}
+			parts := []partResult{output(f, v, all, deaths, c, n.absorbEvidence, n.warcraftLogs, n.runKind == model.RunRaid), activity(v, all, c, n.runKind == model.RunRaid), mechanics(f, v, deaths, c, n.runKind == model.RunRaid), utility(f, v, c), preparation(f, id, v.role, matched[v.actor.Name], c)}
 			for i := range parts {
 				if slices.Contains(c.Scoring.CoreParts[v.role], parts[i].Name) {
 					parts[i].NotBuilt = false
 				}
+				if offTank && (parts[i].Name == "output" || parts[i].Name == "activity") {
+					parts[i] = partResult{Part: model.Part{Name: parts[i].Name, NotBuilt: true}}
+				}
 			}
+			specBaselineApplied = offTank // no output, so no spec baseline is used
 			fs.Tenths, fs.Coverage, coverage = combine(parts, partWeights(v.role, c), c)
 			for _, p := range parts {
 				specBaselineApplied = specBaselineApplied || p.specBaselineApplied
@@ -150,7 +171,8 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 			}
 		} else {
 			for _, name := range []string{"output", "activity", "mechanics", "utility", "preparation"} {
-				notBuilt := len(c.Scoring.MeasureWeights[name]) == 0 && !slices.Contains(c.Scoring.CoreParts[v.role], name) && !(v.role == "healer" && name == "output")
+				notBuilt := len(c.Scoring.MeasureWeights[name]) == 0 && !slices.Contains(c.Scoring.CoreParts[v.role], name) && !(v.role == "healer" && name == "output") ||
+					offTank && (name == "output" || name == "activity")
 				fs.Parts = append(fs.Parts, model.Part{Name: name, NotBuilt: notBuilt})
 			}
 		}
@@ -171,6 +193,12 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 			roles[fs.Role] = &nightTotals{}
 		}
 		roles[fs.Role].include(f, fs, coverage, n.farm[f.ID], n.runKind, c)
+		if bossTankPull(n.runKind, f, fs) {
+			n.bossTank[i].include(f, fs, coverage, n.farm[f.ID], n.runKind, c)
+		}
+		if offTankPull(n.runKind, f, fs) {
+			n.offTank[i].include(f, fs, coverage, n.farm[f.ID], n.runKind, c)
+		}
 		for _, p := range fs.Parts {
 			if p.Tenths.Present && p.Baseline != "" {
 				out[i].Baseline = p.Baseline
@@ -234,7 +262,9 @@ func (n *Night) Result() []model.NightScore {
 	nightTanks := 0
 	for i := range out {
 		roles[i], varies[i] = electNightRole(out[i].Fights, func(id string) bool { return n.boss[id] })
-		if roles[i] == "tank" && n.tankSeen[i] {
+		// R3 (1.9.11): anyone who held a boss is a second tank, whatever
+		// his night role; the ranking group stays the night role.
+		if n.tankSeen[i] {
 			nightTanks++
 		}
 	}
@@ -242,6 +272,18 @@ func (n *Night) Result() []model.NightScore {
 		totals := &n.sums[i]
 		if roles[i] != "" {
 			totals = n.roles[i][roles[i]]
+			// R1 (1.9.11): boss pulls he tanked count in any night role,
+			// each at its own role's score, weights and core part.
+			if roles[i] != "tank" {
+				merged := totals.plus(&n.bossTank[i])
+				totals = &merged
+			}
+			// R2: off-tank pulls are tank-family work and count in any
+			// night role too (a dps night has them as its own rows).
+			if roles[i] != "dps" {
+				merged := totals.plus(&n.offTank[i])
+				totals = &merged
+			}
 		}
 		core := totals.rankReason(roles[i], n.c)
 		out[i].Tenths, out[i].Coverage, coverage[i] = totals.result(n.c, core != "")
@@ -255,7 +297,7 @@ func (n *Night) Result() []model.NightScore {
 		if varies[i] {
 			out[i].UnrankedReason = model.ReasonRoleVaries
 		} else if out[i].UnrankedReason == "" && out[i].Tenths.Present && roles[i] == "tank" && n.runKind == model.RunRaid {
-			// A lone tank is one with no OTHER night-role tank who tanked a boss.
+			// A lone tank is one with no OTHER player who tanked a boss.
 			// Dungeons and other non-raid runs have one tank by design.
 			others := nightTanks
 			if n.tankSeen[i] {

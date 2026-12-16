@@ -91,7 +91,41 @@ MUTANTS = [
     # sourceSnapshot (409 sources_changed), so a worker that drops the issued
     # snapshot no longer publishes through the fake.
     ("worker-publish-drops-snapshot", "internal/raidworker/score_mode.go", [("\"jobId\": j.JobID, \"attempt\": j.Attempt, \"sourceSnapshot\": src.SourceSnapshot,", "\"jobId\": j.JobID, \"attempt\": j.Attempt, \"sourceSnapshot\": \"\",")], "./internal/raidworker", "TestScorePublishPublishesThroughFinish"),
+    # A canceled pass (uploads Off, then On) must not save its start choice onto the resumed job.
+    ("upload-start-prep-save-ignores-cancel", "internal/raid/upload/pack_queue.go", [(" || (ctx != nil && ctx.Err() != nil)", "")], "./internal/raid/upload", "TestCanceledStartDoesNotSaveItsPrepChoice"),
+    # Uploads Off: Officer (the only /me outside the worker) sends nothing.
+    ("upload-officer-off-check-removed", "internal/raid/upload/server_scoring.go", [("\tif !m.enabledLocked() {\n\t\tm.mu.Unlock()\n\t\treturn false, errUploadsOff\n\t}\n", "")], "./internal/raid/upload", "TestOfficerOffSendsNoMeAndNeverGrants"),
     ('reader-header-renamed', 'internal/raid/upload/raidrules.go', [('RaidRulesReaderHeader = "X-Raid-Rules-Reader"', 'RaidRulesReaderHeader = "X-Raid-Rules-Readers"')], './internal/raid/upload', 'TestRaidRulesReaderMatchesSiteFixture'),
+    # 1.9.12 part reasons (SPEC-1.9.12-part-reasons.md, P7): the reader gate,
+    # the production switch and its two producers, the entry condition, the
+    # copied form times, the noRankCause condition and each D4 refusal.
+    ("part-reasons-switch-flipped", RESULT+"part_reasons.go", [("const PartReasonsReady = false", "const PartReasonsReady = true")], "./internal/raid/browse", "TestProductionReadinessGatesAreRecorded"),
+    ("part-reasons-gate-ignored", RESULT+"projection.go", [("\tif in.IncludePartReasons {\n", "\tif true {\n")], "./internal/raid/score", "TestPartReasons_GateOff"),
+    ("part-reasons-gate-never", RESULT+"projection.go", [("\tif in.IncludePartReasons {\n", "\tif false {\n")], "./internal/raid/score", "TestPartReasons_FormUnclearEntry"),
+    ("part-reasons-judged-gate-off", RESULT+"validate.go", [("\t\tif in.IncludePartReasons {\n", "\t\tif true {\n")], "./internal/raid/result", "TestPartReasons_EncodeRefusesBeforePublication"),
+    ("part-reasons-never-judged", RESULT+"validate.go", [("\t\tif in.IncludePartReasons {\n", "\t\tif false {\n")], "./internal/raid/result", "TestPartReasons_EncodeRefusesBeforePublication"),
+    ("part-reasons-page-hardwired", "internal/raid/pipeline/page.go", [("IncludePartReasons: result.PartReasonsReady", "IncludePartReasons: true")], ".", "TestRaidPagePartReasonsFollowReleaseSwitch"),
+    ("part-reasons-engine-hardwired", "internal/raidworker/engine.go", [("IncludePartReasons: result.PartReasonsReady", "IncludePartReasons: true")], "./internal/raidworker", "TestEnginePartReasonsFollowReleaseSwitch"),
+    ("part-reasons-entry-any-null-output", RESULT+"part_reasons.go", [("if part.OutputNotApplicable() {", "if !part.Tenths.Present {")], "./internal/raid/score", "TestPartReasons_AbsentWhenNotN3"),
+    ("part-reasons-entry-never", RESULT+"part_reasons.go", [("if part.OutputNotApplicable() {", "if false {")], "./internal/raid/score", "TestPartReasons_FormUnclearEntry"),
+    ("part-reasons-bear-cat-swapped", RESULT+"part_reasons.go", [("bearMs: c[\"druid_form_bear_ms\"], catMs: c[\"druid_form_cat_ms\"]", "bearMs: c[\"druid_form_cat_ms\"], catMs: c[\"druid_form_bear_ms\"]")], "./internal/raid/score", "TestPartReasons_FormUnclearEntry"),
+    ("part-reasons-unknown-dropped", RESULT+"part_reasons.go", [("unknownMs: c[\"druid_form_unknown_ms\"]})", "unknownMs: 0})")], "./internal/raid/score", "TestPartReasons_FormUnclearEntry"),
+    ("part-reasons-reason-renamed", RESULT+"part_reasons.go", [("PartReasonFormUnclear  = \"form_unclear\"", "PartReasonFormUnclear  = \"form-unclear\"")], "./internal/raid/score", "TestPartReasons_FormUnclearEntry"),
+    ("no-rank-cause-any-unranked", RESULT+"part_reasons.go", [("s.UnrankedReason != \"\" && s.OutputFormUnclearOnEveryPull()", "s.UnrankedReason != \"\"")], "./internal/raid/score", "TestNoRankCause_FormUnclear"),
+    ("no-rank-cause-never", RESULT+"part_reasons.go", [("s.UnrankedReason != \"\" && s.OutputFormUnclearOnEveryPull()", "false")], "./internal/raid/score", "TestNoRankCause_FormUnclear"),
+    ("no-rank-cause-dungeon", RESULT+"part_reasons.go", [("if in.Kind == model.RunRaid && in.IncludeCoverageDetail &&", "if in.IncludeCoverageDetail &&")], "./internal/raid/score", "TestNoRankCause_FormUnclear"),
+    ("no-rank-cause-detail-off", RESULT+"part_reasons.go", [("if in.Kind == model.RunRaid && in.IncludeCoverageDetail &&", "if in.Kind == model.RunRaid &&")], "./internal/raid/score", "TestNoRankCause_FormUnclear"),
+    ("part-reasons-refuse-part", RESULT+"part_reasons.go", [("!slices.Contains(PartReasonParts(), e.part) || ", "")], "./internal/raid/result", "TestPartReasons_ValidatorRefuses"),
+    ("part-reasons-refuse-reason", RESULT+"part_reasons.go", [(" || !slices.Contains(PartReasonReasons(), e.reason)", "")], "./internal/raid/result", "TestPartReasons_ValidatorRefuses"),
+    ("part-reasons-refuse-negative-bear", RESULT+"part_reasons.go", [("e.bearMs < 0 || ", "")], "./internal/raid/result", "TestPartReasons_ValidatorRefuses"),
+    ("part-reasons-refuse-negative-cat", RESULT+"part_reasons.go", [("e.catMs < 0 || ", "")], "./internal/raid/result", "TestPartReasons_ValidatorRefuses"),
+    ("part-reasons-refuse-negative-unknown", RESULT+"part_reasons.go", [(" || e.unknownMs < 0", "")], "./internal/raid/result", "TestPartReasons_ValidatorRefuses"),
+    ("part-reasons-refuse-duplicate", RESULT+"part_reasons.go", [("if seen[key] {", "if false {")], "./internal/raid/result", "TestPartReasons_ValidatorRefuses"),
+    ("part-reasons-refuse-no-row", RESULT+"part_reasons.go", [("; !ok || nonNull {", "; ok && nonNull {")], "./internal/raid/result", "TestPartReasons_ValidatorRefuses"),
+    ("part-reasons-refuse-non-null-output", RESULT+"part_reasons.go", [("; !ok || nonNull {", "; !ok || nonNull && false {")], "./internal/raid/result", "TestPartReasons_ValidatorRefuses"),
+    ("no-rank-cause-refuse-unknown", RESULT+"part_reasons.go", [("if !slices.Contains(NoRankCauses(), r.noRankCause) {", "if false {")], "./internal/raid/result", "TestPartReasons_ValidatorRefuses"),
+    ("no-rank-cause-refuse-other-reason", RESULT+"part_reasons.go", [("if r.unrankedReason != model.CorePartReason(\"output\") {", "if false {")], "./internal/raid/result", "TestPartReasons_ValidatorRefuses"),
+    ("no-rank-cause-refuse-scored-output", RESULT+"part_reasons.go", [("if !reasons[id] && nonNull {", "if false && !reasons[id] && nonNull {")], "./internal/raid/result", "TestPartReasons_ValidatorRefuses"),
 ]
 
 

@@ -132,6 +132,7 @@ func analyze(ctx context.Context, raw io.Reader, c cfg.Config, ceiling int64) ([
 			return out
 		},
 	}
+	params.TankStanceMarkers, params.BearSpans = score.TankMarkers(c) // 1.9.11 R2
 	params.SpecFor = fights.TalentSpecFor(params)
 	projections := map[int]*runProjection{}
 	parsed, e := fights.Stream(seeker, func(r io.Reader, emit func(model.Event)) error {
@@ -259,7 +260,7 @@ func analyze(ctx context.Context, raw io.Reader, c cfg.Config, ceiling int64) ([
 		if run.InstanceID != 0 {
 			instance = model.Some(run.InstanceID)
 		}
-		a.Night, e = result.Encode(result.Input{IncludeSpecs: result.SpecsReaderReady, IncludeCoverageDetail: result.CoverageDetailReady, Kind: run.Kind, ConfigVersion: c.ConfigVersion(), Build: run.Build, InstanceName: run.InstanceName, InstanceID: instance, OffsetH: run.OffsetH, Partial: run.Partial, Fights: run.Fights, Roster: run.Roster, Loggers: loggers, Scores: scores, Deaths: v.deaths, Wipes: v.wipes, Source: parsed.Source})
+		a.Night, e = result.Encode(result.Input{IncludeSpecs: result.SpecsReaderReady, IncludeCoverageDetail: result.CoverageDetailReady, IncludePartReasons: result.PartReasonsReady, Kind: run.Kind, ConfigVersion: c.ConfigVersion(), Build: run.Build, InstanceName: run.InstanceName, InstanceID: instance, OffsetH: run.OffsetH, Partial: run.Partial, Fights: run.Fights, Roster: run.Roster, Loggers: loggers, Scores: scores, Deaths: v.deaths, Wipes: v.wipes, Source: parsed.Source})
 		if e != nil {
 			return nil, ErrProtocol
 		}

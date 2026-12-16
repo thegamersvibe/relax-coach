@@ -80,7 +80,10 @@ func (m *Manager) startPrepContext(ctx context.Context, job *queued) context.Con
 			d := *prep
 			choice.Prep = &d
 		}
-		return m.updateJob(job, func(j *queued) { j.StartPrep = &choice })
+		// Only this pass may save its choice: a retire (Off) clears StartPrep
+		// and queues the abandon; a canceled pass must not write it back onto
+		// the resumed job.
+		return m.updatePassJob(ctx, job, false, func(j *queued) { j.StartPrep = &choice })
 	})
 }
 

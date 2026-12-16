@@ -45,13 +45,16 @@ func environmental(e model.Event) bool {
 		slices.Contains([]string{"FALLING", "DROWNING", "FATIGUE", "FIRE", "LAVA", "SLIME"}, e.SpellName)
 }
 
+// oneShot reads the victim's lines of the window (absolute positions) and
+// leaves out damage on his corpse (c.view.corpse, cfg.CorpseHits).
 func oneShot(c *context) bool {
 	var hpMax, amount int64
-	for _, e := range c.window {
+	for i := c.start; i <= c.end; i++ {
+		e := c.view.events[i]
 		if healthSample(e, c.victim.ID) {
 			hpMax = e.HPMax.V
 		}
-		if damage(e) && e.Dst.ID == c.victim.ID && e.TimeMs >= c.at-c.params.OneShotWindowMs {
+		if damage(e) && e.Dst.ID == c.victim.ID && !c.view.corpse[i] && e.TimeMs >= c.at-c.params.OneShotWindowMs {
 			amount += effective(e)
 		}
 	}
@@ -85,7 +88,10 @@ func raidwide(c *context, killing, spell model.Event) bool {
 		}
 	}
 	hit := map[string]bool{}
-	for _, e := range c.view.events {
+	for i, e := range c.view.events {
+		if c.view.corpse[i] {
+			continue // a hit on a corpse (cfg.CorpseHits) is no raid-wide evidence
+		}
 		if e.TimeMs < from {
 			continue
 		}

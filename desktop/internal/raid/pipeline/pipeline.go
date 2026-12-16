@@ -16,6 +16,7 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/fights"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/logfmt"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
 )
 
 // Options carries what the caller composes and the pipeline does not decide
@@ -152,6 +153,7 @@ func FightParams(c cfg.Config) fights.Params {
 		}
 		return out
 	}}
+	params.TankStanceMarkers, params.BearSpans = score.TankMarkers(c) // 1.9.11 R2
 	params.SpecFor = fights.TalentSpecFor(params)
 	return params
 }

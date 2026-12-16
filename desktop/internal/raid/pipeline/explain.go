@@ -310,8 +310,11 @@ type partEvidence struct {
 	peersMin int64
 	peersMax int64
 	external []string
-	measured map[string]bool
-	points   map[string][]int64
+	// formUnclear: the counted boss kills where a DRUID.feral player's form
+	// was unclear, so his output was not scored there (1.9.12 bear lookup, N3).
+	formUnclear []string
+	measured    map[string]bool
+	points      map[string][]int64
 	// driver is the avoidable counts of the pulls where avoidable damage
 	// cost points (points_tenths.avoidable below full): the only hits the
 	// fix choice reads. A pull that lost no avoidable points drives no fix;
@@ -343,6 +346,11 @@ func gather(in ExplainInput, name string) partEvidence {
 			continue // not in the score: never in the explanation
 		}
 		for _, p := range fs.Parts {
+			if p.Name == name && p.OutputNotApplicable() {
+				c := p.Evidence.Counts
+				e.formUnclear = append(e.formUnclear, in.Fights[fs.FightID].Name+": "+model.OutputFormUnclear+" (bear "+pct(c["druid_form_bear_ms"], druidFormMs(c))+", cat "+pct(c["druid_form_cat_ms"], druidFormMs(c))+")")
+				continue
+			}
 			if p.Name != name || !p.Tenths.Present {
 				continue
 			}
@@ -388,12 +396,20 @@ func gather(in ExplainInput, name string) partEvidence {
 				rate := big.NewRat(c["compared_total"]*time.Second.Milliseconds(), c["compared_ms"])
 				r := new(big.Rat).Quo(rate, big.NewRat(c["baseline_median_num"], c["baseline_median_den"]))
 				e.ratios = append(e.ratios, r)
-				line := ratio(r) + " the forever-logs median for " + f.Specs[fs.PlayerID] + " on " + f.Name
+				profile, bear := f.Specs[fs.PlayerID], druidBearPull(c)
+				if bear {
+					profile = "DRUID.bear"
+				}
+				line := ratio(r) + " the forever-logs median for " + profile + " on " + f.Name
 				entries := ""
 				if p.BaselineEntries.Present {
 					entries = "baseline n=" + strconv.FormatInt(p.BaselineEntries.V, 10) + ", "
 				}
-				e.external = append(e.external, line+" ("+entries+strings.TrimPrefix(p.Baseline, "external:forever-logs:")+")")
+				line += " (" + entries + strings.TrimPrefix(p.Baseline, "external:forever-logs:") + ")"
+				if bear {
+					line += ". Compared with bear tanks (Guardian) on this boss: in bear form " + pct(c["druid_form_bear_ms"], druidFormMs(c)) + " of the pull"
+				}
+				e.external = append(e.external, line)
 			case name == "output" && f.Boss && c["fight_ms"] > 0 && c["baseline_damage_num"] > 0 && c["baseline_damage_den"] > 0:
 				e.bossN++
 				e.bossOwn += c["boss_damage"]
@@ -752,7 +768,11 @@ func explainPlayer(in ExplainInput) (why, next, diag []string) {
 		if r.loss.Sign() <= 0 || l == "0.0" {
 			continue // no points lost: a full score restated is not a fact
 		}
-		r.driver, r.fixes = drive(in, name, gather(in, name))
+		e := gather(in, name)
+		r.driver, r.fixes = drive(in, name, e)
+		if len(e.formUnclear) > 0 {
+			r.driver = strings.TrimPrefix(strings.Join(append([]string{r.driver}, e.formUnclear...), "; "), "; ")
+		}
 		if r.driver == "" {
 			continue // points lost but no log fact names why
 		}
@@ -762,6 +782,8 @@ func explainPlayer(in ExplainInput) (why, next, diag []string) {
 	if line := wipesLine(in); line != "" {
 		why = append(why, line)
 	}
+	why = append(why, noPeerLines(in)...)
+	why = append(why, offTankLines(in)...)
 	// Next raid: only measured, player-controllable causes, ranked by the
 	// points their own cause lost (a measure's share of its part's loss).
 	type candidate struct {
@@ -798,6 +820,49 @@ func explainPlayer(in ExplainInput) (why, next, diag []string) {
 		next = append(next, c.text)
 	}
 	return why, next, diag // no fact, no line: there is no "nothing to explain" placeholder
+}
+
+// noPeerLines is the 1.9.11 C2 card fact: one line per counted pull where a
+// role-relative part was not applicable because no other player of the role
+// was on the pull, naming only the parts that were not applicable.
+func noPeerLines(in ExplainInput) []string {
+	counted, _ := countedFights(in)
+	var lines []string
+	for _, fs := range in.Night.Fights {
+		if counted[fs.FightID] == nil {
+			continue
+		}
+		var names []string
+		for _, p := range fs.Parts {
+			if (p.Name == "output" || p.Name == "activity") && p.Evidence.Counts[score.NoRolePeer] == 1 {
+				names = append(names, p.Name)
+			}
+		}
+		parts := ""
+		switch len(names) {
+		case 0:
+			continue
+		case 1:
+			parts = partTitle(names[0])
+		default:
+			parts = "Output and activity"
+		}
+		lines = append(lines, parts+" not scored: no other "+fs.Role+" on this pull to compare with")
+	}
+	return lines
+}
+
+// offTankLines is the 1.9.11 R2 card fact: one line per counted pull the
+// player off-tanked adds on.
+func offTankLines(in ExplainInput) []string {
+	counted, _ := countedFights(in)
+	var lines []string
+	for _, fs := range in.Night.Fights {
+		if counted[fs.FightID] != nil && slices.Contains(fs.Flags, model.FlagOffTank) {
+			lines = append(lines, "Off-tanking adds: Output and Activity not scored on this pull")
+		}
+	}
+	return lines
 }
 
 func wipesLine(in ExplainInput) string {
@@ -903,6 +968,19 @@ func wipeWeights(in ExplainInput, counted map[string]*big.Rat, kind func(model.F
 		parts = append(parts, label)
 	}
 	return strings.Join(parts, ", ")
+}
+
+// druidFormMs is the pull length behind a DRUID.feral player's form counts.
+func druidFormMs(c map[string]int64) int64 {
+	return c["druid_form_bear_ms"] + c["druid_form_cat_ms"] + c["druid_form_unknown_ms"]
+}
+
+// druidBearPull: the counts are a DRUID.feral player's on a pull judged bear,
+// so the outside cell used was DRUID.bear (1.9.12). Only a decided pull uses a
+// cell, and a decided pull's dominant form is the larger one.
+func druidBearPull(c map[string]int64) bool {
+	_, ok := c["druid_form_bear_ms"]
+	return ok && c["druid_form_unclear"] == 0 && c["druid_form_bear_ms"] > c["druid_form_cat_ms"]
 }
 
 // drive returns the part's driver text and its concrete fixes, from evidence.

@@ -124,5 +124,40 @@
     "new": "\t\t\t\tbetter = c > 0\n",
     "killed_by": "TestExplainAvoidableWeightedFullTieRanksByName",
     "rule": "r5 B1: a full weighted tie goes to the name"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "\t\t\t\tif bear {\n\t\t\t\t\tprofile = \"DRUID.bear\"\n",
+    "new": "\t\t\t\tif false && bear {\n\t\t\t\t\tprofile = \"DRUID.bear\"\n",
+    "killed_by": "TestDruidForm_ExplainAndCounts",
+    "rule": "1.9.12 bear lookup: a bear pull's Why line names the bear cell"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/evidence.go",
+    "old": "\t\t\tif part.OutputNotApplicable() {\n\t\t\t\tpv.Score, pv.Weight = model.OutputFormUnclear, \"excluded\"\n",
+    "new": "\t\t\tif false && part.OutputNotApplicable() {\n\t\t\t\tpv.Score, pv.Weight = model.OutputFormUnclear, \"excluded\"\n",
+    "killed_by": "TestDruidForm_CardLabelForUnclearOutput",
+    "rule": "1.9.12 N3: the card labels an unclear-form output and excludes its weight"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "if p.Name == name && p.OutputNotApplicable() {",
+    "new": "if false && p.Name == name && p.OutputNotApplicable() {",
+    "killed_by": "TestDruidForm_ExplainAndCounts",
+    "rule": "1.9.12 N3: the Why line names each unclear pull whose output was not scored"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/page.go",
+    "old": "\tif s.OutputFormUnclearOnEveryPull() {\n\t\treturn \"\", model.NoRankFormUnclear\n",
+    "new": "\tif false && s.OutputFormUnclearOnEveryPull() {\n\t\treturn \"\", model.NoRankFormUnclear\n",
+    "killed_by": "TestRankStatusFormUnclear",
+    "rule": "1.9.12 r3: the card's all-unclear no-rank sentence"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/page.go",
+    "old": "\tif kind != model.RunRaid {\n\t\treturn \"\", \"\"\n\t}\n\tif s.OutputFormUnclearOnEveryPull() {",
+    "new": "\tif s.OutputFormUnclearOnEveryPull() {",
+    "killed_by": "TestRankStatusFormUnclear",
+    "rule": "1.9.12 r3: a non-raid run shows no no-rank line"
   }
 ]

@@ -85,10 +85,11 @@
   },
   {
     "file": "desktop/internal/raid/score/view.go",
-    "old": "e.Kind == model.Resurrect && !live",
-    "new": "false && e.Kind == model.Resurrect && !live",
+    "old": "if !live && slices.Contains(revive[i], id) {",
+    "new": "if false && !live && slices.Contains(revive[i], id) {",
     "killed_by": "TestOutputAliveAndStreams",
-    "rule": "resurrection time alive"
+    "rule": "resurrection time alive",
+    "reanchored": "corpse-state rules (#202-#204): same mutation on the cfg.Revivals reader"
   },
   {
     "file": "desktop/internal/raid/score/view.go",
@@ -986,8 +987,8 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_output.go",
-    "old": "if p, ok := foreverOutput(f, v, c, absorbEvidence, warcraftLogs); ok {",
-    "new": "if p, ok := foreverOutput(f, v, c, absorbEvidence, warcraftLogs); false && ok {",
+    "old": "if p, ok := foreverOutput(f, v, c, absorbEvidence, warcraftLogs, profile); ok {",
+    "new": "if p, ok := foreverOutput(f, v, c, absorbEvidence, warcraftLogs, profile); false && ok {",
     "killed_by": "TestForeverOutputMedian"
   },
   {
@@ -1192,8 +1193,8 @@
   },
   {
     "file": "desktop/internal/raid/score/numbers.go",
-    "old": "if p.NotBuilt {",
-    "new": "if false && p.NotBuilt {",
+    "old": "if p.NotBuilt || p.notApplicable {",
+    "new": "if false && p.NotBuilt || p.notApplicable {",
     "killed_by": "TestNotBuiltExactMaxima",
     "rule": "unbuilt parts leave role denominator"
   },
@@ -1220,8 +1221,8 @@
   },
   {
     "file": "desktop/internal/raid/score/core_parts.go",
-    "old": "range c.Scoring.CoreParts[fs.Role]",
-    "new": "range []string{\"output\"}",
+    "old": "list := c.Scoring.CoreParts[fs.Role]",
+    "new": "list := []string{\"output\"}",
     "killed_by": "TestFightCoreFollowsConfiguredList",
     "rule": "per-fight core list is configured, not hard-coded"
   },
@@ -1248,17 +1249,17 @@
   },
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "if roles[i] == \"tank\" && n.tankSeen[i] {",
-    "new": "if n.tankSeen[i] {",
-    "killed_by": "TestLoneTankJudgedPerNightTrueLoneTank",
-    "rule": "S1: only night-role tanks count as peers"
+    "old": "if n.tankSeen[i] {\n\t\t\tnightTanks++",
+    "new": "if roles[i] == \"tank\" && n.tankSeen[i] {\n\t\t\tnightTanks++",
+    "killed_by": "TestLoneTank_CountsAnyBossHolder",
+    "rule": "R3 (1.9.11): anyone who held a boss is a second tank, whatever his night role"
   },
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "if roles[i] == \"tank\" && n.tankSeen[i] {",
-    "new": "if roles[i] == \"tank\" {",
+    "old": "if n.tankSeen[i] {\n\t\t\tnightTanks++",
+    "new": "if true {\n\t\t\tnightTanks++",
     "killed_by": "TestLoneTankJudgedPerNightTrueLoneTank",
-    "rule": "S1: a night-role tank must have tanked a boss"
+    "rule": "S1: a second tank must have tanked a boss"
   },
   {
     "file": "desktop/internal/raid/score/score.go",
@@ -1668,8 +1669,8 @@
   },
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "output(f, v, all, deaths, c, n.absorbEvidence, n.warcraftLogs)",
-    "new": "output(f, v, all, deaths, c, true, n.warcraftLogs)",
+    "old": "output(f, v, all, deaths, c, n.absorbEvidence, n.warcraftLogs, n.runKind == model.RunRaid)",
+    "new": "output(f, v, all, deaths, c, true, n.warcraftLogs, n.runKind == model.RunRaid)",
     "killed_by": "TestForeverAbsorbEvidenceOmittedWhenFlagOff",
     "rule": "12c r1: Night ignores its absorb evidence switch"
   },
@@ -2152,8 +2153,8 @@
   },
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "output(f, v, all, deaths, c, n.absorbEvidence, n.warcraftLogs)",
-    "new": "output(f, v, all, deaths, c, n.absorbEvidence, true)",
+    "old": "output(f, v, all, deaths, c, n.absorbEvidence, n.warcraftLogs, n.runKind == model.RunRaid)",
+    "new": "output(f, v, all, deaths, c, n.absorbEvidence, true, n.runKind == model.RunRaid)",
     "killed_by": "TestForeverWarcraftLogsCellBehindReaderSwitch",
     "rule": "L4b: Night ignores its warcraftlogs switch"
   },
@@ -2663,8 +2664,8 @@
   },
   {
     "file": "desktop/internal/raid/score/night.go",
-    "old": "\t\tif fs.Role != role {\n\t\t\tcontinue\n\t\t}\n\t\tf := byID[fs.FightID]",
-    "new": "\t\tif false && fs.Role != role {\n\t\t\tcontinue\n\t\t}\n\t\tf := byID[fs.FightID]",
+    "old": "return fs.Role == role || role != \"\"",
+    "new": "return true || role != \"\"",
     "killed_by": "TestNightRolePartsGroups"
   },
   {
@@ -2938,5 +2939,180 @@
     "new": "\tif false && allOut {\n\t\treturn nil\n\t}\n",
     "killed_by": "TestOfficerExclusionEvidenceNamesTheCarrier",
     "rule": "r3 NB6: scoring unchanged, the part stays unmeasured with every ability out"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "\tcase bearShare.Cmp(dominant) >= 0:\n",
+    "new": "\tcase bearShare.Cmp(dominant) > 0:\n",
+    "killed_by": "TestDruidForm_ThresholdEdges",
+    "rule": "1.9.12 bear lookup: bear share exactly dominant_share is a bear pull"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "\tcase bearShare.Cmp(sub(integer(1), dominant)) <= 0:\n",
+    "new": "\tcase bearShare.Cmp(sub(integer(1), dominant)) < 0:\n",
+    "killed_by": "TestDruidForm_ThresholdEdges",
+    "rule": "1.9.12 bear lookup: cat share exactly dominant_share is a cat pull"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": ".Cmp(decimal(policy.MinFormShare)) < 0 {",
+    "new": ".Cmp(decimal(policy.MinFormShare)) <= 0 {",
+    "killed_by": "TestDruidForm_ThresholdEdges",
+    "rule": "1.9.12 bear lookup: form share exactly min_form_share passes"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "\t\t\t\t\tif e.Kind == model.AuraRemoved {\n\t\t\t\t\t\tfill = x\n",
+    "new": "\t\t\t\t\tif false && e.Kind == model.AuraRemoved {\n\t\t\t\t\t\tfill = x\n",
+    "killed_by": "TestDruidForm_PrePullBearFromFirstRemoved",
+    "rule": "1.9.12 bear lookup: a first Removed X back-fills the pull start as X"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "\t\t\t\t\tmove(e.TimeMs, x)\n",
+    "new": "\t\t\t\t\tmove(e.TimeMs, formNone)\n",
+    "killed_by": "TestDruidForm_PrePullBearFromAbilitiesOnly",
+    "rule": "1.9.12 bear lookup: a form-only cast back-fills an unknown start as its form"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "\t\t\t\t} else if state != x {\n",
+    "new": "\t\t\t\t} else if false && state != x {\n",
+    "killed_by": "TestDruidForm_ConflictIsUnclear",
+    "rule": "1.9.12 bear lookup: a form-only cast against the aura state makes the pull unclear"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "e.Kind == model.CastSuccess && e.Src.ID == id:",
+    "new": "e.Kind == model.CastSuccess:",
+    "killed_by": "TestDruidForm_PetSameNameIgnored",
+    "rule": "1.9.12 bear lookup: only the druid's own casts count"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "e.Kind == model.AuraRemoved) && e.Dst.ID == id:",
+    "new": "e.Kind == model.AuraRemoved):",
+    "killed_by": "TestDruidForm_PetSameNameIgnored",
+    "rule": "1.9.12 bear lookup: only form auras on the druid count"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "\treturn form.profile\n",
+    "new": "\treturn f.Specs[id]\n",
+    "killed_by": "TestDruidForm_BearPullUsesBearCell",
+    "rule": "1.9.12 bear lookup: a DRUID.feral player's outside cell follows his form"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "f.Specs[id] != feralSpec || ",
+    "new": "",
+    "killed_by": "TestDruidForm_OtherSpecsUntouched",
+    "rule": "1.9.12 bear lookup: only DRUID.feral players get the form lookup and evidence"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": " || c.Forever == nil {",
+    "new": " {",
+    "killed_by": "TestDruidForm_EvidenceCounts",
+    "rule": "1.9.12 bear lookup: no snapshot: no form evidence, night files unchanged"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "\tif r.profile == \"\" {\n",
+    "new": "\tif false && r.profile == \"\" {\n",
+    "killed_by": "TestDruidForm_HalfAndHalfIsUnclear",
+    "rule": "1.9.12 bear lookup: an unclear pull is marked druid_form_unclear"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "\tcase slices.Contains(forms.Cat.Auras, id):\n\t\treturn formCat\n",
+    "new": "\tcase slices.Contains(forms.Cat.Auras, id):\n\t\treturn formBear\n",
+    "killed_by": "TestDruidForm_CatPullKeepsFeralCell",
+    "rule": "1.9.12 bear lookup: cat form time is cat"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_output.go",
+    "old": "\t\tform.counts(p.Evidence.Counts)\n",
+    "new": "",
+    "killed_by": "TestDruidForm_EvidenceCounts",
+    "rule": "1.9.12 bear lookup: the form time is written on the output part"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "c.ForeverCell(f.EncounterID, profile, metric)",
+    "new": "c.ForeverCell(f.EncounterID, f.Specs[v.actor.ID], metric)",
+    "killed_by": "TestDruidForm_BearPullUsesBearCell",
+    "rule": "1.9.12 bear lookup: the lookup uses the form profile, not f.Specs"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "if e.Kind == model.AuraRemoved && state != formUnknown && state != x {",
+    "new": "if false && e.Kind == model.AuraRemoved && state != formUnknown && state != x {",
+    "killed_by": "TestDruidForm_RemovedOtherFormKeepsCurrent",
+    "rule": "1.9.12 r2 F1: a Removed of a form he is not in keeps his current form"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "if e.Kind == model.AuraRemoved && state != formUnknown && state != x {",
+    "new": "if e.Kind == model.AuraRemoved && state != x {",
+    "killed_by": "TestDruidForm_RemovedWhileUnknownStillBackfills",
+    "rule": "1.9.12 r2 F1: a Removed while the form is unknown still back-fills"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "\t\t\t\tcontinue // log order, not time order: a later line can be in the window\n",
+    "new": "\t\t\t\tbreak\n",
+    "killed_by": "TestDruidForm_EventPastEndDoesNotStopTheWalk",
+    "rule": "1.9.12 r2 F2: an event past the pull end does not stop the walk"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_output.go",
+    "old": "\tif isDruid && form.profile == \"\" {\n",
+    "new": "\tif false && isDruid && form.profile == \"\" {\n",
+    "killed_by": "TestDruidForm_UnclearOutputNotApplicable",
+    "rule": "1.9.12 N3: an unclear-form druid's output is not applicable (no peer path)"
+  },
+  {
+    "file": "desktop/internal/raid/score/numbers.go",
+    "old": "if p.NotBuilt || p.notApplicable {",
+    "new": "if p.NotBuilt {",
+    "killed_by": "TestDruidForm_UnclearOutputNotApplicable",
+    "rule": "1.9.12 N3: a not-applicable output leaves the denominator like a not-built part"
+  },
+  {
+    "file": "desktop/internal/raid/score/core_parts.go",
+    "old": "(p.Tenths.Present || p.OutputNotApplicable())",
+    "new": "p.Tenths.Present",
+    "killed_by": "TestDruidForm_UnclearOutputNotApplicable",
+    "rule": "1.9.12 N3: a not-applicable output does not drop the pull by the core rule"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_output.go",
+    "old": "if p.role == v.role && p.aliveMs > 0 && p.observed && !p.offTank {",
+    "new": "if p.role == v.role && p.aliveMs > 0 && p.observed {",
+    "killed_by": "TestOffTank_LeavesDpsPeerMedian",
+    "rule": "1.9.11 R2: an off-tank is not in the dps peer median"
+  },
+  {
+    "file": "desktop/internal/raid/score/no_peer.go",
+    "old": "if p != v && p.role == v.role && p.aliveMs > 0 && p.observed && !p.offTank {",
+    "new": "if p != v && p.role == v.role && p.aliveMs > 0 && p.observed {",
+    "killed_by": "TestOffTank_OnlyDpsPeerOffTankIsNoRolePeer",
+    "rule": "1.9.11 R2: an off-tank is not a dps peer for the no-peer rule"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "!slices.Contains(f.BossUnits, e.Src.ID) || corpse[i] {",
+    "new": "!slices.Contains(f.BossUnits, e.Src.ID) || (false && corpse[i]) {",
+    "killed_by": "TestCorpseStateAggroEpisodeIgnoresCorpseSwing",
+    "rule": "AGGRO a boss swing on the corpse (cfg.CorpseHits) is no aggro episode, corpse audit"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": "if !live && slices.Contains(revive[i], id) {",
+    "new": "if !live && e.Dst.ID == id && e.Kind == model.Resurrect && len(slices.Clip(revive[i])) >= 0 {",
+    "killed_by": "TestCorpseStateTimeAliveEndsAtTheEffectiveRevival",
+    "rule": "ALIVE time alive restarts at the effective revival (cfg.Revivals), corpse audit"
   }
 ]

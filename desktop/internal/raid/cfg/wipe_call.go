@@ -10,7 +10,10 @@ import (
 // of the fight's players dead, or every tank or every healer dead, as
 // configured), absent when none does. Death (after-wipe deaths) and score
 // (no avoidable charge after the call) both read it, so the two paths share
-// one culpability cutoff. Events are read in the given (log) order.
+// one culpability cutoff. Events are read in the given (log) order. A dead
+// player counts as alive again where cfg.Revivals revives him, not at the
+// raw RESURRECT line: a resurrection his next health sample contradicts and
+// that is never accepted leaves him dead.
 func WipeCall(f model.Fight, p Death) model.Opt {
 	players := map[string]bool{}
 	var ids []string
@@ -34,12 +37,13 @@ func WipeCall(f model.Fight, p Death) model.Opt {
 		}
 		return count > 0
 	}
-	for _, e := range f.Events {
+	revive := Revivals(f.Events) // a resurrection his next sample contradicts waits for a positive one
+	for i, e := range f.Events {
+		for _, id := range revive[i] {
+			delete(dead, id)
+		}
 		if !players[e.Dst.ID] {
 			continue
-		}
-		if e.Kind == model.Resurrect {
-			delete(dead, e.Dst.ID)
 		}
 		if !e.IsDeath() {
 			continue

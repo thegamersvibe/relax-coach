@@ -28,7 +28,9 @@ const AbsorbsReaderReady = false
 // Flipping it is the release step, after that site reader is deployed.
 const WarcraftLogsReaderReady = false
 
-func foreverOutput(f model.Fight, v *playerView, c cfg.Config, absorbEvidence, warcraftLogs bool) (partResult, bool) {
+// profile is the outside-cell profile (lookupProfile): f.Specs for every spec
+// but DRUID.feral, whose cell follows his form ("" when unclear: no cell).
+func foreverOutput(f model.Fight, v *playerView, c cfg.Config, absorbEvidence, warcraftLogs bool, profile string) (partResult, bool) {
 	// The snapshot's population is kills, never wipes or unknown outcomes.
 	if !f.Boss || f.Success != model.Some(1) {
 		return partResult{}, false
@@ -37,7 +39,7 @@ func foreverOutput(f model.Fight, v *playerView, c cfg.Config, absorbEvidence, w
 	if v.role == "healer" {
 		metric = "hps"
 	}
-	cell, date, ok := c.ForeverCell(f.EncounterID, f.Specs[v.actor.ID], metric)
+	cell, date, ok := c.ForeverCell(f.EncounterID, profile, metric)
 	if !ok {
 		return partResult{}, false
 	}

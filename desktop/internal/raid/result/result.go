@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -33,7 +34,10 @@ type Input struct {
 	IncludeSpecs bool
 	// IncludeCoverageDetail is an explicit reader gate, off by default. It never
 	// changes scoring, coverage or ranking, only optional publication fields.
-	IncludeCoverageDetail              bool
+	IncludeCoverageDetail bool
+	// IncludePartReasons is the reader gate for partReasons and noRankCause
+	// (production: PartReasonsReady). Off by default; it never changes scores.
+	IncludePartReasons                 bool
 	Kind                               model.RunKind
 	ConfigVersion, Build, InstanceName string
 	InstanceID                         model.Opt
@@ -99,6 +103,7 @@ func nightIDOf(fights []model.Fight) (string, bool) {
 // nonempty names or source metadata and never writes to disk. With no complete boss fight
 // it returns an empty File and ErrNoBossFight, never the empty-set night identity.
 func Encode(in Input) (File, error) {
+	in = withoutInAppFlags(in)
 	if err := validate(in); err != nil {
 		return File{}, err
 	}
@@ -155,4 +160,23 @@ func Encode(in Input) (File, error) {
 	copy(raw[at:at+64], hex.EncodeToString(sum[:]))
 	date := time.UnixMilli(fights[0].StartMs).UTC().Format("20060102")
 	return File{Name: prefix + "-" + date + "-" + nightID[:8] + ".json", Bytes: raw}, nil
+}
+
+// withoutInAppFlags drops the fight flags that live only in the app (1.9.11
+// R2 offTank) before the night file is validated or built: the file keeps
+// its closed fight-flag list, and validate still refuses any other flag. The
+// caller's scores are not changed.
+func withoutInAppFlags(in Input) Input {
+	scores := slices.Clone(in.Scores)
+	for i := range scores {
+		fights := slices.Clone(scores[i].Fights)
+		for j := range fights {
+			if slices.Contains(fights[j].Flags, model.FlagOffTank) {
+				fights[j].Flags = slices.DeleteFunc(slices.Clone(fights[j].Flags), func(f string) bool { return f == model.FlagOffTank })
+			}
+		}
+		scores[i].Fights = fights
+	}
+	in.Scores = scores
+	return in
 }

@@ -103,6 +103,7 @@ func TestCoreWithoutActivityOrPeerPartsRanks(t *testing.T) {
 			if role == "healer" {
 				f = fixture(role) // no peer-based output half or activity
 				c.Scoring.Healer.TeamShare, c.Scoring.Healer.IndividualShare = 1, 0
+				wantCoverage = 100 // no other healer: activity leaves the total (1.9.11 C2)
 			}
 			if role == "tank" {
 				roleWeights(&c, role, cfg.PartWeights{Mechanics: 70, Output: 20, Activity: 10})

@@ -58,10 +58,16 @@ func TestLostBossContradictedResurrection(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		hp   int64
-	}{{"contradicted", 0}, {"confirmed", 900}} {
+		late bool // the live holder swing (7000) comes before his death (7500)
+	}{{"contradicted", 0, false}, {"confirmed", 900, false}, {"contradicted_after_live_swing", 0, true}, {"confirmed_after_live_swing", 900, true}} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := meleeDeath()
 			f.Events = append(f.Events, died(500, tank), res(600, tank), tankSample(700, tc.hp), swing(8000, boss, tank, 1))
+			if tc.late {
+				// A live swing is the holder; aliveBefore (cfg.Revivals) then
+				// decides whether he was still up at the turn.
+				f.Events = append(meleeDeath().Events, swing(7000, boss, tank, 1), died(7500, tank), res(7600, tank), tankSample(7700, tc.hp))
+			}
 			d := forChronologicalVictim(t, f, config())
 			if tc.hp == 0 {
 				wantDeath(t, d, model.CauseUnresolved, "low", model.OwnerUndecided, "")
