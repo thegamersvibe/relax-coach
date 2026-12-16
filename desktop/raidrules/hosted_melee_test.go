@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -31,8 +32,10 @@ func TestStoreHostedMeleeCachesAValidDownload(t *testing.T) {
 	if err != nil || !bytes.Equal(got, b) {
 		t.Fatalf("cache bytes: %v", err)
 	}
-	if st, _ := os.Stat(filepath.Join(dir, "baseline-melee.json")); st.Mode().Perm() != 0600 {
-		t.Fatalf("cache mode %v", st.Mode())
+	if runtime.GOOS != "windows" {
+		if st, _ := os.Stat(filepath.Join(dir, "baseline-melee.json")); st.Mode().Perm() != 0600 {
+			t.Fatalf("cache mode %v", st.Mode())
+		}
 	}
 	if HostedMeleeETag(dir) != quotedHash(b) {
 		t.Fatal("no tag for an accepted cache")
