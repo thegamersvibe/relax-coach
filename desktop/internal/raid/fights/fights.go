@@ -301,6 +301,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		admittedBoss := false
 		for _, f := range r.Fights {
 			f.RunInstanceID = instance
+			f.RunContext = true
 			if f.Boss {
 				kind, _ := f.AdmissionKind(p.InstanceKind)
 				admittedBoss = admittedBoss || kind == model.RunRaid

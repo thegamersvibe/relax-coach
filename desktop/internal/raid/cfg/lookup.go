@@ -19,7 +19,9 @@ func (s CreatureSelector) Matches(npcID int64) bool { return s.ID > 0 && s.ID ==
 // raid_group_size_above answers as the unlisted map would (unknown, not
 // listed), so a small farm of a listed raid stays what it was before the
 // listing. A group size of 0 carries no size evidence and keeps the listed
-// kind (a fight's run context asks that way).
+// kind: a fight's run context asks that way, and so does a fight read outside
+// any run. A fight inside a run the guard left unlisted never takes this
+// answer for itself (model.Fight.AdmissionKind).
 func (c *Config) InstanceKind(instanceID, groupSize int64) (kind model.RunKind, listed bool) {
 	c = c.readOnly()
 	for _, i := range c.Instances.Instances {

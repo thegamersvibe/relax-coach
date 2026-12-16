@@ -43,6 +43,11 @@ MUTANTS = [
     ('rank-boss-required', 'internal/raid/score/score.go', 'kind == model.RunRaid && !admittedBoss', 'false && kind == model.RunRaid && !admittedBoss', './internal/raid/score', 'TestRaidRankingRequiresAdmittedBoss'),
     ('listed-raid-run', 'internal/raid/model/admission.go', 'if listed && kind == RunRaid {', 'if false && listed && kind == RunRaid {', '.', 'TestRaidListedRunAdmitsEveryFight'),
     ('listed-dungeon-not-raid', 'internal/raid/model/admission.go', 'if listed && kind == RunRaid {', 'if listed {', '.', 'TestRaidListedRunAdmitsEveryFight'),
+    ('run-context-own-lookup', 'internal/raid/model/admission.go', 'if f.RunContext && f.RunInstanceID == 0 && size <= 0 && listed && kind == RunRaid {', 'if false && f.RunContext && f.RunInstanceID == 0 && size <= 0 && listed && kind == RunRaid {', './internal/raid/fights', 'TestListedRaidSmallGroupTrashNotAdmitted'),
+    ('run-context-required', 'internal/raid/model/admission.go', 'if f.RunContext && f.RunInstanceID == 0 && size <= 0 && listed && kind == RunRaid {', 'if f.RunInstanceID == 0 && size <= 0 && listed && kind == RunRaid {', './internal/raid/model', 'TestAdmissionKindSizeZeroListedOnlyWithoutRunContext'),
+    ('run-context-size-zero-only', 'internal/raid/model/admission.go', 'if f.RunContext && f.RunInstanceID == 0 && size <= 0 && listed && kind == RunRaid {', 'if f.RunContext && f.RunInstanceID == 0 && listed && kind == RunRaid {', './internal/raid/model', 'TestAdmissionKindSizeZeroListedOnlyWithoutRunContext'),
+    ('run-context-read', 'internal/raid/fights/actors.go', 'f.RunInstanceID = runInstance(r)\n\t\tf.RunContext = true', 'f.RunInstanceID = runInstance(r)', './internal/raid/fights', 'TestListedRaidSmallGroupTrashNotAdmitted'),
+    ('run-context-stream', 'internal/raid/fights/stream.go', 'f.RunContext = true\n\tf.RunInstanceID = runInstance(run)', 'f.RunInstanceID = runInstance(run)', './internal/raid/fights', 'TestListedRaidSmallGroupTrashNotAdmittedStream'),
 ]
 
 

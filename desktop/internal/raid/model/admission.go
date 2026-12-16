@@ -17,6 +17,10 @@ func (f Fight) AdmissionInstanceID() int64 {
 
 // AdmissionKind preserves cfg-listed raid admission for every fight in that run.
 // In dungeons and unlisted instances only this fight supplies membership evidence.
+// Only the run-context lookup and fights read outside any run (RunContext
+// false: score-only builders, JSON round trips) take the size-0 listed-raid
+// answer. Inside a run the guard left unlisted, a fight with no size evidence
+// reads as the unlisted map would (unknown).
 func (f Fight) AdmissionKind(classify func(int64, int64) (RunKind, bool)) (RunKind, bool) {
 	if f.RunInstanceID != 0 {
 		kind, listed := classify(f.RunInstanceID, 0)
@@ -24,5 +28,10 @@ func (f Fight) AdmissionKind(classify func(int64, int64) (RunKind, bool)) (RunKi
 			return kind, listed
 		}
 	}
-	return classify(f.AdmissionInstanceID(), f.AdmissionGroupSize())
+	size := f.AdmissionGroupSize()
+	kind, listed := classify(f.AdmissionInstanceID(), size)
+	if f.RunContext && f.RunInstanceID == 0 && size <= 0 && listed && kind == RunRaid {
+		return RunUnknown, false
+	}
+	return kind, listed
 }

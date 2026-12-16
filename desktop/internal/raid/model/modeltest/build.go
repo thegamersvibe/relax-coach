@@ -164,6 +164,12 @@ func (b *FightBuilder) RunInstance(id int64) *FightBuilder {
 	return b
 }
 
+// InRun marks the fight as read inside a run (model.Fight.RunContext).
+func (b *FightBuilder) InRun() *FightBuilder {
+	b.f.RunContext = true
+	return b
+}
+
 // ObservedGroupSize sets the per-fight membership evidence from segmentation.
 func (b *FightBuilder) ObservedGroupSize(n int) *FightBuilder {
 	b.f.ObservedGroupSize = n
