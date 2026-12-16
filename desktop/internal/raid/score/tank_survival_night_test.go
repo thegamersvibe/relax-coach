@@ -3,6 +3,7 @@ package score_test
 import (
 	"encoding/json"
 	"reflect"
+	"slices"
 	"sort"
 	"testing"
 
@@ -295,5 +296,37 @@ func TestW3Night_CorpseHitIsNoRoll(t *testing.T) {
 	}
 	if got := mech(pull(landed(124999, true))); got.Evidence.Counts["points_tenths.boss_crit_crush"] == today.Evidence.Counts["points_tenths.boss_crit_crush"] {
 		t.Errorf("the lethal crushing hit is not counted: %v", got.Evidence.Counts)
+	}
+}
+
+// A melee unit (encounter melee_units, 3489's 271308) is boss melee for W3;
+// an add listed nowhere is not. Moving the same swings from the boss unit to
+// a melee unit leaves the W3 values as they were.
+func TestW3Night_MeleeUnitSwingsCount(t *testing.T) {
+	onBoss := w3Pull("a", 10, 10, 2)
+	moved := func(listed bool) model.Fight {
+		f := w3Pull("a", 10, 10, 2)
+		claw := mt.Creature("Synthetic Claw", 271308)
+		f.Events = slices.Clone(f.Events)
+		for i, e := range f.Events {
+			if e.Src.ID == f.BossUnits[0] && e.Dst.ID == f.Players[0].ID {
+				f.Events[i].Src = claw
+			}
+		}
+		if listed {
+			f.MeleeUnits = []string{claw.ID}
+		}
+		return f
+	}
+	w3 := func(m model.Part) []int64 {
+		c := m.Evidence.Counts
+		return []int64{m.Tenths.V, int64(m.Coverage), c["points_tenths.boss_avoided"], c["points_tenths.boss_crit_crush"]}
+	}
+	want := w3(w3Mechanics(t, w3Night(t, w3Config(t), true, onBoss), onBoss.Players[0], 0))
+	if f := moved(true); !reflect.DeepEqual(w3(w3Mechanics(t, w3Night(t, w3Config(t), true, f), f.Players[0], 0)), want) {
+		t.Errorf("melee-unit swings are not W3 boss melee")
+	}
+	if f := moved(false); w3Mechanics(t, w3Night(t, w3Config(t), true, f), f.Players[0], 0).Evidence.Counts["measured.boss_avoided"] != 0 {
+		t.Errorf("an unlisted unit's swings count as boss melee")
 	}
 }

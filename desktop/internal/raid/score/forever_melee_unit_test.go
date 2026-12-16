@@ -11,7 +11,7 @@ import (
 // T3 lock (16 Dec ruling): a 3489-shaped kill lists a melee unit beside
 // the snapshot's boss. The dps window still ends at the death of the
 // baseline file's own bossId, never at an earlier death of the melee unit:
-// boss_units change tank exposure, not the outside-cell death line.
+// melee units change tank exposure, not the outside-cell death line.
 func TestForeverDeathLineIgnoresMeleeUnit(t *testing.T) {
 	c := foreverConfig(t)
 	f := fixture("dps")
@@ -20,7 +20,7 @@ func TestForeverDeathLineIgnoresMeleeUnit(t *testing.T) {
 	p := f.Players[0]
 	f.Specs = map[string]string{p.ID: "WARRIOR.fury"}
 	melee := mt.Creature("Synthetic Claw", 271308)
-	f.BossUnits = append(f.BossUnits, melee.ID)
+	f.MeleeUnits = []string{melee.ID}
 	f.Events = append(f.Events,
 		mt.At(120000).Dst(melee).Died(0).Build(),
 		mt.At(150000).Dst(mt.Creature("Training Colossus", 42)).Died(0).Build())

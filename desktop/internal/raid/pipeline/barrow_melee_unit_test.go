@@ -81,9 +81,9 @@ func barrowMeleeLog(t *testing.T) []byte {
 }
 
 // T3 (16 Dec ruling, the 3489 melee unit): encounter 3489 lists the melee
-// unit 271308 beside the caster 259902, so the tank's boss swings count even
-// though the caster has the highest max health. The caster stays a boss unit
-// (its damage is still boss damage for the dps rows).
+// unit 271308 as a melee unit only. The caster 259902 stays the one boss
+// unit (base's damage target set: the dps rows' boss damage, Output and
+// aggro read it alone), and the warrior who holds 271308 takes the tank role.
 func TestBarrow3489MeleeUnitCountsBossSwings(t *testing.T) {
 	c := testConfig(t)
 	raw := barrowMeleeLog(t)
@@ -97,19 +97,21 @@ func TestBarrow3489MeleeUnitCountsBossSwings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var units []string
+	var units, melee []string
 	found := 0
 	for _, run := range res.Runs {
 		for _, f := range run.Fights {
 			if f.Boss && f.EncounterID == 3489 {
 				found++
-				units = f.BossUnits
+				units, melee = f.BossUnits, f.MeleeUnits
 			}
 		}
 	}
-	want := []string{"Creature-0-0-0-0-259902-00000001", "Creature-0-0-0-0-271308-00000002"}
-	if found != 1 || !slices.Equal(units, want) {
+	if want := []string{"Creature-0-0-0-0-259902-00000001"}; found != 1 || !slices.Equal(units, want) {
 		t.Fatalf("3489 fights=%d boss units=%v, want %v", found, units, want)
+	}
+	if want := []string{"Creature-0-0-0-0-271308-00000002"}; !slices.Equal(melee, want) {
+		t.Fatalf("3489 melee units=%v, want %v", melee, want)
 	}
 
 	nights, err := Build(bytes.NewReader(raw), nil, c, Options{Engine: "test", PackFormats: []int{}})
@@ -155,8 +157,9 @@ func TestBarrow3489MeleeUnitCountsBossSwings(t *testing.T) {
 	if tank.Role != "tank" {
 		t.Fatalf("tank role=%q, want tank (he holds the melee unit)", tank.Role)
 	}
-	if tank.Parts.Mechanics == nil || tank.Parts.Mechanics.Evidence.Counts["boss_swings_taken"] != 20 {
-		t.Fatalf("tank mechanics: %+v, want boss_swings_taken 20 (from npc 271308)", tank.Parts.Mechanics)
+	// boss_swings_taken is the aggro path's count: boss units only.
+	if tank.Parts.Mechanics == nil || tank.Parts.Mechanics.Evidence.Counts["boss_swings_taken"] != 0 {
+		t.Fatalf("tank mechanics: %+v, want boss_swings_taken 0 (the melee unit is no boss unit)", tank.Parts.Mechanics)
 	}
 	dps := night.Players[barrowDps.Name].Fights[id]
 	if dps.Parts.Output == nil || dps.Parts.Output.Evidence.Counts["boss_damage"] != 4000 {
