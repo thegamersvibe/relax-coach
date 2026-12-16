@@ -79,6 +79,11 @@ func TestTankSurvival_Refusals(t *testing.T) {
 		"sum 110":         func(p map[string]any) { p["mechanics_weights"].(map[string]any)["deaths"] = 60.0 },
 		"missing measure": func(p map[string]any) { delete(p["mechanics_weights"].(map[string]any), "boss_avoided") },
 		"unknown measure": func(p map[string]any) { p["mechanics_weights"].(map[string]any)["boss_swings"] = 0.0 },
+		"renamed measure": func(p map[string]any) {
+			m := p["mechanics_weights"].(map[string]any)
+			delete(m, "boss_avoided")
+			m["boss_swings"] = 10.0
+		},
 		"negative weight": func(p map[string]any) {
 			m := p["mechanics_weights"].(map[string]any)
 			m["deaths"], m["avoidable"] = -10.0, 90.0

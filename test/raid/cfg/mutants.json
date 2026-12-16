@@ -2597,5 +2597,68 @@
     "new": "case e.Kind == model.AuraApplied && (true || !dead):",
     "killed_by": "TestCarrierAuraOnACorpseMakesNoCarrier",
     "rule": "CARRIER an aura applied to a corpse (cfg.Corpses) makes no carrier, #204"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/tank_survival.go",
+    "old": "if !(p.ShrinkX > 0 && p.ShrinkX <= 1) {",
+    "new": "if !(p.ShrinkX >= 0 && p.ShrinkX <= 1) {",
+    "killed_by": "TestTankSurvival_Refusals",
+    "rule": "W3 TW3-9 shrink_x 0 refused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/tank_survival.go",
+    "old": "if !(p.ShrinkX > 0 && p.ShrinkX <= 1) {",
+    "new": "if !(p.ShrinkX > 0) {",
+    "killed_by": "TestTankSurvival_Refusals",
+    "rule": "W3 shrink_x above 1 refused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/tank_survival.go",
+    "old": "if math.Abs(sum-100) > 1e-9 {",
+    "new": "if sum > 100+1e-9 {",
+    "killed_by": "TestTankSurvival_Refusals",
+    "rule": "W3 B+1 split sums to 100 (under refused)"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/tank_survival.go",
+    "old": "if math.Abs(sum-100) > 1e-9 {",
+    "new": "if sum < 100-1e-9 {",
+    "killed_by": "TestTankSurvival_Refusals",
+    "rule": "W3 B+1 split sums to 100 (over refused)"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/tank_survival.go",
+    "old": "if w < 0 { // with a sum of 100 none can exceed 100",
+    "new": "if w < -100 { // with a sum of 100 none can exceed 100",
+    "killed_by": "TestTankSurvival_Refusals",
+    "rule": "W3 a negative weight refused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/tank_survival.go",
+    "old": "if !slices.Equal(slices.Sorted(maps.Keys(p.MechanicsWeights)), slices.Sorted(slices.Values(want))) {",
+    "new": "if len(p.MechanicsWeights) != len(want) {",
+    "killed_by": "TestTankSurvival_Refusals",
+    "rule": "W3 exactly the four named measures"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/tank_survival.go",
+    "old": "out.MechanicsWeights = maps.Clone(p.MechanicsWeights)",
+    "new": "out.MechanicsWeights = p.MechanicsWeights",
+    "killed_by": "TestTankSurvival_Admitted",
+    "rule": "W3 Snapshot detaches tank_survival weights"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/copy.go",
+    "old": "\ts.TankSurvival = s.TankSurvival.clone()\n",
+    "new": "\n",
+    "killed_by": "TestTankSurvival_Admitted",
+    "rule": "W3 Snapshot detaches tank_survival"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "if err := s.TankSurvival.validate(); err != nil {",
+    "new": "if err := s.TankSurvival.validate(); err != nil && false {",
+    "killed_by": "TestTankSurvival_Refusals",
+    "rule": "W3 tank_survival validated on load"
   }
 ]

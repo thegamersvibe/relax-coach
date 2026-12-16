@@ -45,8 +45,8 @@ func (p *TankSurvivalPolicy) validate() error {
 	sum := 0.0
 	for _, name := range want {
 		w := p.MechanicsWeights[name]
-		if math.IsNaN(w) || w < 0 || w > 100 {
-			return fmt.Errorf("tank_survival.mechanics_weights.%s: must be 0 to 100", name)
+		if w < 0 { // with a sum of 100 none can exceed 100
+			return fmt.Errorf("tank_survival.mechanics_weights.%s: must not be negative", name)
 		}
 		sum += w
 	}
