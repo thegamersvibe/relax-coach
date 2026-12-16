@@ -195,13 +195,31 @@ func TestW3Night_OneMissingMeasureRescales(t *testing.T) {
 	}
 }
 
-// Result is stable: calling it twice gives the same night.
+// Result is stable: calling it twice gives the same night (a held row is
+// added to the totals once, beside a row that was final at Fight).
 func TestW3Night_ResultTwice(t *testing.T) {
-	f := w3Pull("a", 12, 8, 2)
-	n := score.NewNight(model.RunRaid, []model.Fight{f}, nil, w3Config(t))
+	fights := []model.Fight{w3Pull("a", 12, 8, 2), w3Pull("b", 0, 0, 0)}
+	n := score.NewNight(model.RunRaid, fights, nil, w3Config(t))
 	n.IncludeMeleeCells(true)
-	n.Fight(f, nil)
+	for _, f := range fights {
+		n.Fight(f, nil)
+	}
 	if first, second := n.Result(), n.Result(); !reflect.DeepEqual(first, second) {
 		t.Fatal("Result changed on a second call")
+	}
+}
+
+// W3 is a raid rule: a dungeon run with the switch on and cells present is
+// today's dungeon run.
+func TestW3Night_DungeonUnchanged(t *testing.T) {
+	f := w3Pull("a", 12, 8, 2)
+	run := func(c cfg.Config, on bool) []model.NightScore {
+		n := score.NewNight(model.RunDungeon, []model.Fight{f}, nil, c)
+		n.IncludeMeleeCells(on)
+		n.Fight(f, nil)
+		return n.Result()
+	}
+	if !reflect.DeepEqual(run(w3Config(t), true), run(config(t), false)) {
+		t.Fatal("dungeon night moved")
 	}
 }
