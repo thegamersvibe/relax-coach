@@ -21,6 +21,7 @@ func w3Rules(t *testing.T) map[string]map[string]any {
 	rules["scoring.json"]["tank_survival"] = map[string]any{
 		"mechanics_weights": map[string]any{"deaths": 50.0, "avoidable": 30.0, "boss_avoided": 10.0, "boss_crit_crush": 10.0},
 		"shrink_x":          0.2,
+		"min_cell_kills":    15.0,
 	}
 	return rules
 }
@@ -85,6 +86,8 @@ func TestTankSurvival_Refusals(t *testing.T) {
 			// The four the split reads still sum to 100: only the name check refuses it.
 			m["boss_swings"], m["boss_crit_crush"] = 0.0, 20.0
 		},
+		"min_cell_kills 0":    func(p map[string]any) { p["min_cell_kills"] = 0.0 },
+		"min_cell_kills gone": func(p map[string]any) { delete(p, "min_cell_kills") },
 		"negative weight": func(p map[string]any) {
 			m := p["mechanics_weights"].(map[string]any)
 			m["deaths"], m["avoidable"] = -10.0, 90.0
