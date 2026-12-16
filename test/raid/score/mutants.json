@@ -3275,5 +3275,110 @@
     "new": "if role == \"\" {",
     "killed_by": "TestW3_SurvivalProfileFollowsHeldMelee",
     "rule": "W3 RESULT-T2 1a no boss melee held, no melee cell"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "const MeleeCellsReady = false",
+    "new": "const MeleeCellsReady = true",
+    "killed_by": "TestW3Night_ReleaseSwitchOff",
+    "rule": "W3 release switch off until melee cells ship"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "if !n.melee || n.runKind != model.RunRaid ||",
+    "new": "if n.runKind != model.RunRaid ||",
+    "killed_by": "TestW3Night_NoCellIsToday",
+    "rule": "W3 nothing scored without IncludeMeleeCells"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "if !n.melee || n.runKind != model.RunRaid ||",
+    "new": "if !n.melee ||",
+    "killed_by": "TestW3Night_DungeonUnchanged",
+    "rule": "W3 raid runs only"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "if t.swings == 0 {\n\t\treturn nil\n\t}",
+    "new": "if t.swings < 0 {\n\t\treturn nil\n\t}",
+    "killed_by": "TestW3Night_SameNightValueOnEveryHeldPull",
+    "rule": "W3 B+3 a held pull without a boss swing keeps C1"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "avoided = ratioPoints(s, c)",
+    "new": "avoided = ratioPoints(div(integer(1), s), c)",
+    "killed_by": "TestW3Night_DirectionAndShrink",
+    "rule": "W3 TW3-14 avoided O/E above 1 scores better"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "critCrush = ratioPoints(div(integer(1), s), c)",
+    "new": "critCrush = ratioPoints(s, c)",
+    "killed_by": "TestW3Night_DirectionAndShrink",
+    "rule": "W3 TW3-14 crit+crush O/E above 1 scores worse (E/O)"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "x := decimal(c.Scoring.TankSurvival.ShrinkX)",
+    "new": "x := decimal(c.Scoring.TankSurvival.ShrinkX * 2)",
+    "killed_by": "TestW3Night_DirectionAndShrink",
+    "rule": "W3 TW3-8 shrink X read from the rule"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "if avoided != nil || critCrush != nil {",
+    "new": "if avoided != nil && critCrush != nil {",
+    "killed_by": "TestW3Night_OneMissingMeasureRescales",
+    "rule": "W3 B+3 one measure without a cell still scores the other"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "out[name] = div(mul(decimal(weights[name]), all), sum)",
+    "new": "out[name] = decimal(weights[name])",
+    "killed_by": "TestW3Night_OneMissingMeasureRescales",
+    "rule": "W3 B+3 a missing measure's weight is spread over the others"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "applicable := []string{\"deaths\", \"avoidable\"}",
+    "new": "applicable := []string{\"deaths\"}",
+    "killed_by": "TestW3Night_ScoresBothMeasures",
+    "rule": "W3 B+1 avoidable keeps its 30 in the split"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "if n.finalized {\n\t\treturn\n\t}",
+    "new": "if false {\n\t\treturn\n\t}",
+    "killed_by": "TestW3Night_ResultTwice",
+    "rule": "W3 held rows are added to the totals once"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "\t\t\tn.includeRow(h.i, h.f, fs, coverage)\n\t\t\tcontinue",
+    "new": "\t\t\tcontinue",
+    "killed_by": "TestW3Night_NoCellIsToday",
+    "rule": "W3 a scored held row counts in the night"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "\t\t_, _, coverage := combine(h.parts, partWeights(fs.Role, c), c)\n\t\tn.includeRow(h.i, h.f, fs, coverage)\n",
+    "new": "\t\t_, _, _ = combine(h.parts, partWeights(fs.Role, c), c)\n",
+    "killed_by": "TestW3Night_NoCellIsToday",
+    "rule": "W3 TW3-3 a held row with no cell counts as today"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "survivalProfile(f, id, role)\n\tn.survival",
+    "new": "f.Specs[id]\n\tn.survival",
+    "killed_by": "TestW3Night_FeralTankUsesBearCell",
+    "rule": "W3 the cell profile is the held-melee profile"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "held = n.holdSurvival(f, id, v.role, parts, mech)",
+    "new": "held = nil",
+    "killed_by": "TestW3Night_ScoresBothMeasures",
+    "rule": "W3 a held tank pull gets the night value"
   }
 ]

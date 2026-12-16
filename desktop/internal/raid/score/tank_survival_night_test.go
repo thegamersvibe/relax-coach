@@ -223,3 +223,15 @@ func TestW3Night_DungeonUnchanged(t *testing.T) {
 		t.Fatal("dungeon night moved")
 	}
 }
+
+// RESULT-T2 item 1 = a, in the night: a DRUID.feral tank holding boss melee
+// is scored against the bear cell.
+func TestW3Night_FeralTankUsesBearCell(t *testing.T) {
+	f := w3Pull("a", 10, 10, 2)
+	f.Specs[f.Players[0].ID] = "DRUID.feral"
+	c := w3Config(t, cfg.MeleeCell{EncounterID: 7, Profile: "DRUID.bear", Metric: "avoided", Median: .5, Kills: 20}, cfg.MeleeCell{EncounterID: 7, Profile: "DRUID.bear", Metric: "crit_crush", Median: .2, Kills: 20})
+	m := w3Mechanics(t, w3Night(t, c, true, f), f.Players[0], 0)
+	if m.Evidence.Counts["points_tenths.boss_avoided"] != 700 || m.Evidence.Counts["points_tenths.boss_crit_crush"] != 700 {
+		t.Fatalf("feral tank counts %v", m.Evidence.Counts)
+	}
+}
