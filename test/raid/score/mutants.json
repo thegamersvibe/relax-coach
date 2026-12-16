@@ -3465,5 +3465,19 @@
     "new": "if e.Dst.ID != player || corpse[i] || !slices.Contains(f.BossUnits, e.Src.ID) {",
     "killed_by": "TestW3Night_MeleeUnitSwingsCount",
     "rule": "W3 a melee unit's swings are boss melee"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_output.go",
+    "old": "if p.role == v.role && p.aliveMs > 0 && p.observed && !p.offTank {",
+    "new": "if (p.role == v.role || p.role == \"tank\" && v.role == \"dps\") && p.aliveMs > 0 && p.observed && !p.offTank {",
+    "killed_by": "TestHeld3489MeleeUnitTankIsNoDpsPeer",
+    "rule": "the 3489 holder (a tank) is not in the dps Output median"
+  },
+  {
+    "file": "desktop/internal/raid/score/no_peer.go",
+    "old": "if p != v && p.role == v.role && p.aliveMs > 0 && p.observed && !p.offTank {",
+    "new": "if p != v && (p.role == v.role || p.role == \"tank\") && p.aliveMs > 0 && p.observed && !p.offTank {",
+    "killed_by": "TestHeld3489MeleeUnitTankIsNoDpsPeer",
+    "rule": "with the 3489 holder a tank, a lone dps has no Output peer"
   }
 ]
