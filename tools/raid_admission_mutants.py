@@ -49,6 +49,11 @@ MUTANTS = [
     ('run-context-size-zero-only', 'internal/raid/model/admission.go', 'if f.RunContext && f.RunInstanceID == 0 && size <= 0 && listed && kind == RunRaid {', 'if f.RunContext && f.RunInstanceID == 0 && listed && kind == RunRaid {', './internal/raid/model', 'TestAdmissionKindSizeZeroListedOnlyWithoutRunContext'),
     ('run-context-read', 'internal/raid/fights/actors.go', 'f.RunInstanceID = runInstance(r)\n\t\tf.RunContext = true', 'f.RunInstanceID = runInstance(r)', './internal/raid/fights', 'TestListedRaidSmallGroupTrashNotAdmitted'),
     ('run-context-stream', 'internal/raid/fights/stream.go', 'f.RunContext = true\n\tf.RunInstanceID = runInstance(run)', 'f.RunInstanceID = runInstance(run)', './internal/raid/fights', 'TestListedRaidSmallGroupTrashNotAdmittedStream'),
+    ('pull-run-split', 'internal/raid/fights/fights.go', '} else if enabled && pullEntry && e.Kind == model.EncounterStart', '} else if false && enabled && pullEntry && e.Kind == model.EncounterStart', './internal/raidworker', 'TestR162A_SmallListedRaidThenDungeonPullDoNotMerge'),
+    ('pull-run-split-reverse', 'internal/raid/fights/fights.go', '} else if enabled && pullEntry && e.Kind == model.EncounterStart', '} else if false && enabled && pullEntry && e.Kind == model.EncounterStart', './internal/raidworker', 'TestR162A_DungeonPullThenListedRaidKeepsTheRaid'),
+    ('pull-run-split-zone-named', 'internal/raid/fights/fights.go', 'pullEntry = false // a zone line names this run', '_ = pullEntry // a zone line names this run', './internal/raidworker', 'TestR162A_ZoneNamedRunIsNotSplit'),
+    ('pull-run-split-gate-only', 'internal/raid/fights/fights.go', '\t\t\t\tpullEntry = true\n', '\t\t\t\tpullEntry = false\n', './internal/raidworker', 'TestR162A_DungeonPullThenListedRaidKeepsTheRaid'),
+    ('boss-size-evidence', 'internal/raid/fights/fights.go', 'if f.Boss && f.AdmissionGroupSize() > 0 {', 'if f.Boss {', './internal/raidworker', 'TestR162B_BossWithoutSizeEvidenceAdmitsNoRaid'),
 ]
 
 

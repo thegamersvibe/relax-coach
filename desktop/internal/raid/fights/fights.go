@@ -150,6 +150,9 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	var header []string
 	instance, difficulty := int64(0), int64(0)
 	enabled, knownZone, inferred := true, false, false
+	// pullEntry: the run was opened by a listed pull alone (the gate below),
+	// no zone line names its map.
+	pullEntry := false
 	pendingExit, headerPending := false, false // headerPending: see the header pause below
 	var exitMs, lastMs, lastCombat, encounterEndMs int64
 	// exitMap is the map id the pending zone exit named (0 for a legacy exit).
@@ -297,12 +300,14 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		r.AmbiguousClock = r.EndMs < unvouchedMs
 		var size int64
 		// Only a boss admitted as a raid fight keeps a raid the run's size
-		// inferred: a listed dungeon's boss (RunDungeon) admits no raid.
+		// inferred: a listed dungeon's boss (RunDungeon) admits no raid, and
+		// neither does a boss with no size evidence (reports 0, nobody
+		// acting): the run context alone would answer raid for it.
 		admittedBoss := false
 		for _, f := range r.Fights {
 			f.RunInstanceID = instance
 			f.RunContext = true
-			if f.Boss {
+			if f.Boss && f.AdmissionGroupSize() > 0 {
 				kind, _ := f.AdmissionKind(p.InstanceKind)
 				admittedBoss = admittedBoss || kind == model.RunRaid
 			}
@@ -383,7 +388,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		flush(exitMs, true) // while headerPending: the header's end, see flush
 		headerPending = false
 		r.InstanceName = ""
-		inferred = false
+		inferred, pullEntry = false, false
 		instance, difficulty, enabled, knownZone = 0, 0, true, false
 		replay := held
 		held = nil
@@ -487,7 +492,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			flush(e.TimeMs, true)
 			header = e.Raw
 			r.InstanceName = ""
-			inferred = false
+			inferred, pullEntry = false, false
 			instance, difficulty, enabled, knownZone = 0, 0, true, false
 			return nil
 		}
@@ -528,6 +533,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 				flush(e.TimeMs, false)
 				instance, difficulty = next, e.Zone.Difficulty
 				r.InstanceName = runName("", e.Zone.Name)
+				pullEntry = false // a zone line names this run's map
 			}
 			knownZone = true
 			enabled = !leaving
@@ -557,8 +563,22 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 				instance, difficulty = e.Enc.InstanceID.V, e.Enc.Difficulty
 				r.InstanceName = "" // no zone line names it
 				inferred, enabled = true, true
+				pullEntry = true
 			} else {
 				result.UnlistedInstancePulls++
+			}
+		} else if enabled && pullEntry && e.Kind == model.EncounterStart && e.Enc != nil && e.Enc.InstanceID.Present && e.Enc.InstanceID.V != 0 && e.Enc.InstanceID.V != instance && e.Enc.Difficulty != 0 {
+			// A run the gate opened is its pull's map: with no zone line
+			// between them, a pull naming another listed map is that other
+			// place and opens its own run, as the gate would after an exit.
+			// Merged, the first map's kind would admit every fight (a
+			// dungeon's ten become a raid night; a small dungeon pull first
+			// loses the raid after it).
+			next := e.Enc.InstanceID.V
+			if _, listed := p.InstanceKind(next, 0); listed {
+				flush(e.TimeMs, false)
+				instance, difficulty = next, e.Enc.Difficulty
+				r.InstanceName = ""
 			}
 		}
 		if !enabled {
