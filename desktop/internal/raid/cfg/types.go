@@ -19,6 +19,7 @@ type Config struct {
 	TalentNodes TalentNodes
 	ClassSpells ClassSpells
 	Forever     *ForeverBaseline
+	Melee       *MeleeBaseline // W3 melee cells (baseline-melee.json), optional
 	Support     Support
 	Candidates  Candidates
 	Encounters  Encounters

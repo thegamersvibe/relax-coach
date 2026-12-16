@@ -20,6 +20,9 @@ const TankSurvivalMeasures = "deaths,avoidable,boss_avoided,boss_crit_crush"
 type TankSurvivalPolicy struct {
 	MechanicsWeights map[string]float64 `json:"mechanics_weights"`
 	ShrinkX          float64            `json:"shrink_x"`
+	// MinCellKills is the fewest kills a melee cell needs to be used (B+3:
+	// n < 15 in the cell is a missing cell).
+	MinCellKills int `json:"min_cell_kills"`
 }
 
 func (p *TankSurvivalPolicy) clone() *TankSurvivalPolicy {
@@ -37,6 +40,9 @@ func (p *TankSurvivalPolicy) validate() error {
 	}
 	if !(p.ShrinkX > 0 && p.ShrinkX <= 1) {
 		return fmt.Errorf("tank_survival.shrink_x: must be above 0 and at most 1")
+	}
+	if p.MinCellKills < 1 {
+		return fmt.Errorf("tank_survival.min_cell_kills: must be at least 1")
 	}
 	want := strings.Split(TankSurvivalMeasures, ",")
 	if !slices.Equal(slices.Sorted(maps.Keys(p.MechanicsWeights)), slices.Sorted(slices.Values(want))) {

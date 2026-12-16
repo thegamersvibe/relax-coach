@@ -116,6 +116,7 @@ func (c *Config) clone() Config {
 	}
 	out.ClassSpells = out.ClassSpells.clone()
 	out.Forever = out.Forever.clone()
+	out.Melee = out.Melee.clone()
 	out.Support.Effects = slices.Clone(out.Support.Effects)
 	for i := range out.Support.Effects {
 		e := &out.Support.Effects[i]
