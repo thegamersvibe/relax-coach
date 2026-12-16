@@ -3,10 +3,12 @@ package score_test
 import (
 	"encoding/json"
 	"reflect"
+	"sort"
 	"testing"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+	mt "github.com/thegamersvibe/relax-coach/desktop/internal/raid/model/modeltest"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
 )
 
@@ -239,5 +241,59 @@ func TestW3Night_FeralTankUsesBearCell(t *testing.T) {
 	m := w3Mechanics(t, w3Night(t, c, true, f), f.Players[0], 0)
 	if m.Evidence.Counts["points_tenths.boss_avoided"] != 700 || m.Evidence.Counts["points_tenths.boss_crit_crush"] != 700 {
 		t.Fatalf("feral tank counts %v", m.Evidence.Counts)
+	}
+}
+
+// The corpse mask (README "corpse"; cfg.CorpseHits, as avoidable_hits and
+// measure_avoidable read it): a boss swing on the tank's corpse, landed or
+// missed, before the resurrection that ends it, is no W3 roll. The lethal hit
+// and a swing after the revival are. The tank dies at 125000 and is
+// resurrected at 128000.
+func TestW3Night_CorpseHitIsNoRoll(t *testing.T) {
+	pull := func(extra ...model.Event) model.Fight {
+		f := w3Pull("a", 10, 10, 2)
+		tank, boss := f.Players[0], model.Actor{ID: f.BossUnits[0]}
+		f.Events = append(f.Events, mt.At(125000).Dst(tank).Died(0).Build(), model.Event{TimeMs: 128000, Kind: model.Resurrect, Dst: tank})
+		for _, e := range extra {
+			e.Src, e.Dst = boss, tank
+			f.Events = append(f.Events, e)
+		}
+		sort.SliceStable(f.Events, func(i, j int) bool { return f.Events[i].TimeMs < f.Events[j].TimeMs })
+		return f
+	}
+	landed := func(ms int64, crushing bool) model.Event {
+		return model.Event{TimeMs: ms, Kind: model.Damage, Sub: model.SubSwingDamageLanded, Stream: model.SwingLanded, Amount: model.Some(100), Overkill: model.Some(100), Crushing: crushing}
+	}
+	dodge := func(ms int64) model.Event {
+		return model.Event{TimeMs: ms, Kind: model.Missed, Sub: model.SubSwingMissed, MissType: "DODGE"}
+	}
+	mech := func(f model.Fight) model.Part {
+		return w3Mechanics(t, w3Night(t, w3Config(t), true, f), f.Players[0], 0)
+	}
+	today := mech(pull())
+	corpse := pull(landed(125002, true), dodge(125003))
+	masked := 0
+	for i := range cfg.CorpseHits(corpse.Events) {
+		if corpse.Events[i].Src.ID == corpse.BossUnits[0] {
+			masked++
+		}
+	}
+	if masked != 2 {
+		t.Fatalf("the corpse mask holds %d boss swings, want the 2 corpse lines", masked)
+	}
+	// boss_swings_taken is the older raw count (every boss swing landed on
+	// him); W3 is what the mask governs: its points, the part and coverage.
+	w3 := func(m model.Part) []int64 {
+		c := m.Evidence.Counts
+		return []int64{m.Tenths.V, int64(m.Coverage), c["measured.boss_avoided"], c["points_tenths.boss_avoided"], c["measured.boss_crit_crush"], c["points_tenths.boss_crit_crush"]}
+	}
+	if got := mech(corpse); !reflect.DeepEqual(w3(got), w3(today)) {
+		t.Errorf("a confirmed corpse hit moved the tank's night: tenths, coverage, avoided, crit+crush %v, want %v", w3(got), w3(today))
+	}
+	if got := mech(pull(dodge(129000))); got.Evidence.Counts["points_tenths.boss_avoided"] == today.Evidence.Counts["points_tenths.boss_avoided"] {
+		t.Errorf("a dodge after the revival is not counted: %v", got.Evidence.Counts)
+	}
+	if got := mech(pull(landed(124999, true))); got.Evidence.Counts["points_tenths.boss_crit_crush"] == today.Evidence.Counts["points_tenths.boss_crit_crush"] {
+		t.Errorf("the lethal crushing hit is not counted: %v", got.Evidence.Counts)
 	}
 }
