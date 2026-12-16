@@ -8,7 +8,7 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
 )
 
-// T3 lock (hermes ruling 16 Dec): a 3489-shaped kill lists a melee unit beside
+// T3 lock (16 Dec ruling): a 3489-shaped kill lists a melee unit beside
 // the snapshot's boss. The dps window still ends at the death of the
 // baseline file's own bossId, never at an earlier death of the melee unit:
 // boss_units change tank exposure, not the outside-cell death line.
