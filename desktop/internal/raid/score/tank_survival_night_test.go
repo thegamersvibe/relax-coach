@@ -1,6 +1,7 @@
 package score_test
 
 import (
+	"encoding/json"
 	"reflect"
 	"testing"
 
@@ -204,7 +205,12 @@ func TestW3Night_ResultTwice(t *testing.T) {
 	for _, f := range fights {
 		n.Fight(f, nil)
 	}
-	if first, second := n.Result(), n.Result(); !reflect.DeepEqual(first, second) {
+	first, err := json.Marshal(n.Result())
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, _ := json.Marshal(n.Result())
+	if string(first) != string(second) {
 		t.Fatal("Result changed on a second call")
 	}
 }

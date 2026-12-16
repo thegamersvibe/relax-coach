@@ -3356,7 +3356,7 @@
   {
     "file": "desktop/internal/raid/score/tank_survival.go",
     "old": "\t\t\tn.includeRow(h.i, h.f, fs, coverage)\n\t\t\tcontinue",
-    "new": "\t\t\tcontinue",
+    "new": "\t\t\t_ = coverage\n\t\t\tcontinue",
     "killed_by": "TestW3Night_NoCellIsToday",
     "rule": "W3 a scored held row counts in the night"
   },

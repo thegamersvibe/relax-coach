@@ -2775,8 +2775,8 @@
   },
   {
     "file": "desktop/internal/raid/cfg/melee.go",
-    "old": "\tif err := uniqueKeys(d, raw, \"$\"); err != nil {\n\t\treturn nil, err\n\t}\n",
-    "new": "",
+    "old": "if err := uniqueKeys(d, raw, \"$\"); err != nil {",
+    "new": "if err := d.Decode(new(any)); err != nil {",
     "killed_by": "TestMelee_Refusals",
     "rule": "W3 no duplicate keys"
   },
@@ -2790,7 +2790,7 @@
   {
     "file": "desktop/internal/raid/cfg/melee.go",
     "old": "out.Cells = slices.Clone(b.Cells)",
-    "new": "out.Cells = b.Cells",
+    "new": "out.Cells = b.Cells\n\t_ = slices.Clone[[]MeleeCell]",
     "killed_by": "TestMelee_Admitted",
     "rule": "W3 Snapshot detaches the melee cells"
   },

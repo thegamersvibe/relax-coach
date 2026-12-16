@@ -159,7 +159,7 @@ func TestMelee_Refusals(t *testing.T) {
 	raw, _ := json.Marshal(meleeFixture(t))
 	for name, b := range map[string][]byte{
 		"two values":    append(append([]byte{}, raw...), []byte(" {}")...),
-		"duplicate key": []byte(strings.Replace(string(raw), `"schema":1`, `"schema":1,"schema":1`, 1)),
+		"duplicate key": []byte(strings.Replace(string(raw), `"schema":1`, `"schema":2,"schema":1`, 1)),
 		"not json":      []byte("nope"),
 	} {
 		if _, err := cfg.LoadFS(meleeFiles(t, w3Rules(t), b)); err == nil || !errors.Is(err, cfg.ErrMeleeBaseline) {
