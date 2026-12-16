@@ -63,9 +63,16 @@ func TestTankSurvival_Admitted(t *testing.T) {
 	if c.Scoring.TankSurvival.MechanicsWeights["deaths"] != 50 || c.Scoring.TankSurvival.ShrinkX != 0.2 {
 		t.Fatal("Snapshot shares tank_survival with the loaded config")
 	}
-	// The shipped rules have none yet: tanks keep the C1 split.
-	if load(t, seedDir).Scoring.TankSurvival != nil {
-		t.Fatal("shipped scoring.json already has tank_survival")
+	// Scoring 1.11.0 ships the ruled block (inert until melee cells are
+	// read: score.MeleeCellsReady).
+	shipped := load(t, seedDir).Scoring
+	if shipped.Version != "1.11.0" || shipped.TankSurvival == nil || shipped.TankSurvival.ShrinkX != 0.2 || shipped.TankSurvival.MinCellKills != 15 || len(shipped.TankSurvival.MechanicsWeights) != 4 {
+		t.Fatalf("shipped scoring %s tank_survival = %+v", shipped.Version, shipped.TankSurvival)
+	}
+	for k, v := range want {
+		if shipped.TankSurvival.MechanicsWeights[k] != v {
+			t.Fatalf("shipped mechanics_weights = %v, want %v", shipped.TankSurvival.MechanicsWeights, want)
+		}
 	}
 }
 
