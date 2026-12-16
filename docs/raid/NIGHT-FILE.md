@@ -242,8 +242,15 @@ whatever the fights say. A cfg-listed raid with only trash also saves its local
 officer page with this notice, while retaining the existing "Unlisted instance
 run" label and unknown-run admission (no raid ranking or history). This
 pre-first-use ruling keeps `formatVersion` at 1. A listed raid run whose
-largest group is at most `raid_group_size_above` reads as unlisted (no notice,
-no listed title, no admission): listing never makes a small farm a raid night.
+largest group is at most `raid_group_size_above` reads as unlisted for kind and
+admission (no notice, no admitted fight, no night file); its local page title
+still names the listed map. Listing never makes a small farm a raid night. The
+kind is decided for the whole run, not per fight: once the run's largest group
+is over the threshold and a boss with size evidence is admitted as a raid
+fight, every fight of the run is admitted, so a smaller boss kill in it is
+scored and ranked too (a zone-entered Molten Core run with a 5-player boss and
+6-player trash publishes a night with 5 ranks). A boss pull with no size
+evidence (reports 0, nobody acting) admits no raid.
 
 | Field | Type | Meaning |
 |---|---|---|

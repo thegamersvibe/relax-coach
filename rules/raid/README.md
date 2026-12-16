@@ -505,11 +505,25 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   the listed kind. The bool is **listed**, not confidence: callers must report
   unlisted IDs even when group size above `Instances.RaidGroupSizeAbove` (5)
   identifies a raid. An unlisted five-player encounter is unknown, not an
-  invented dungeon listing. A listed raid with a group of 1 to
-  `RaidGroupSizeAbove` answers as the unlisted map would (unknown, not
-  listed): listing never makes a small farm a raid night, its pull-only
-  entry opens no run, and its run keeps the unlisted title. Group 0 (no size
-  evidence) keeps the listed kind. Shipped (1.2.0): every party and raid map
+  invented dungeon listing. Three separate rules:
+  - Classification: a listed raid with a group of 1 to `RaidGroupSizeAbove`
+    answers as the unlisted map would (unknown, not listed). Group 0 (no
+    size evidence) keeps the listed kind.
+  - Run admission: the pull-only entry gate asks with group 0, so any pull
+    naming a listed map (with a difficulty) opens a run, whatever size it
+    reports. The run's kind is decided for the whole run by its largest
+    admission group, and a raid kind holds only with a boss admitted as a
+    raid fight that has size evidence (reports or shows at least one
+    member). One fight over the threshold admits every fight of the run,
+    smaller boss kills included. A run a pull alone opened is that pull's
+    map: a later pull naming another listed map, with no zone line between
+    them, opens its own run. A run a zone line names is not split.
+  - Page naming: a run of a listed map is titled with the listed name at any
+    size. A run whose largest group is at most `RaidGroupSizeAbove` still
+    reads as no raid: unknown kind, the "Unlisted instance run" label, no
+    notice and no published night. Listing never makes a small farm a raid
+    night.
+  Shipped (1.2.0): every party and raid map
   in the Forever client's Map table, 14 raids and 27 dungeons, kind from the
   map's instance type (party is dungeon); each `source` names the client
   build and the map's largest difficulty size. Left out: test and unused
