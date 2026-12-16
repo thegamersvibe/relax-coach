@@ -2880,8 +2880,8 @@
   },
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "\t\tsums[i].include(f, fs, coverage, n.farm[f.ID], n.runKind, c)",
-    "new": "\t\tsums[i].include(f, fs, coverage, n.farm[f.ID], model.RunRaid, c)",
+    "old": "\tn.sums[i].include(f, fs, coverage, n.farm[f.ID], n.runKind, c)",
+    "new": "\tn.sums[i].include(f, fs, coverage, n.farm[f.ID], model.RunRaid, c)",
     "killed_by": "TestE3NonRaidSplitRoleNightKeepsTheFlatWipeWeight",
     "rule": "E3 raid-only: the all-roles totals read the night's run kind"
   },
