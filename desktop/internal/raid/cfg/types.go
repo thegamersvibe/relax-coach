@@ -43,7 +43,10 @@ type Scoring struct {
 	ForeverBaseline *ForeverPolicy `json:"forever_baseline,omitempty"`
 	// DruidForm is the bear/cat decision on a pull's form time (1.9.12).
 	// Absent: every DRUID.feral pull is unclear (no outside cell).
-	DruidForm       *DruidFormPolicy    `json:"druid_form,omitempty"`
+	DruidForm *DruidFormPolicy `json:"druid_form,omitempty"`
+	// TankSurvival is the W3 tank mechanics split and shrink bar (1.9.13).
+	// Absent: an older rule set; tanks keep the C1 split.
+	TankSurvival    *TankSurvivalPolicy `json:"tank_survival,omitempty"`
 	CoreParts       map[string][]string `json:"core_parts"` // each role requires these measured parts to rank
 	Weights         RoleWeights         `json:"weights"`
 	Night           NightWeights        `json:"night"`

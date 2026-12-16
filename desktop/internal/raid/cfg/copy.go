@@ -75,6 +75,7 @@ func (c *Config) clone() Config {
 		s.ForeverBaseline.ExcludedEncounters = slices.Clone(s.ForeverBaseline.ExcludedEncounters)
 	}
 	s.DruidForm = copyPointer(s.DruidForm)
+	s.TankSurvival = s.TankSurvival.clone()
 	out.Specs.DruidForms = out.Specs.DruidForms.clone()
 	out.Specs.TankMarkers = slices.Clone(out.Specs.TankMarkers)
 	s.RatioPoints = slices.Clone(s.RatioPoints)

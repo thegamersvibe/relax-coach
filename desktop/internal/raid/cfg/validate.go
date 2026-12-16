@@ -52,6 +52,9 @@ func (s Scoring) validate() error {
 	if err := s.DruidForm.validate(); err != nil {
 		return err
 	}
+	if err := s.TankSurvival.validate(); err != nil {
+		return err
+	}
 	for _, role := range []string{"dps", "healer", "tank"} {
 		if len(s.CoreParts[role]) == 0 {
 			return fmt.Errorf("core_parts.%s: needs at least one part", role)
