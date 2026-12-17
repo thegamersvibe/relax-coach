@@ -8,7 +8,7 @@ import (
 // bundle (addon/RelaxRaid/RelaxRaid.toc; a test keeps the two equal). An
 // older installed build still sends and keeps prep reports, but lacks the
 // later status line and fixes, and nothing in game says so.
-const raidAddonVersion = "0.3.3"
+const raidAddonVersion = "0.3.4"
 
 // raidStatusLineVersion is the first Relax Raid whose /relaxraid status shows
 // its version and today's prep counts.
