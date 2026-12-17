@@ -183,10 +183,12 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 				}
 			}
 			if v.role == "healer" {
-				parts = withHealerUtility(f, v, all, parts, 3, partWeights(v.role, c), c)
+				// D1: mana joins first, so Utility's can-only-add check
+				// compares the complete part set that is published.
 				if mana, ok := manaPart(f, v, all, matched[v.actor.Name], c); ok {
 					parts = append(parts, mana)
 				}
+				parts = withHealerUtility(f, v, all, parts, 3, partWeights(v.role, c), c)
 			}
 			specBaselineApplied = offTank // no output, so no spec baseline is used
 			fs.Tenths, fs.Coverage, coverage = combine(parts, partWeights(v.role, c), c)
