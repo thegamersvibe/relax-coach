@@ -31,7 +31,7 @@ func TestActivityFactIntervalsAndClipping(t *testing.T) {
 		{TimeMs: 13000, Kind: model.CastSuccess, Src: p, SpellID: 1},
 		{TimeMs: 14000, Kind: model.Damage, Src: p, Stream: model.SwingLanded, Amount: model.Some(1)},
 		mt.At(15000).Dst(p).Died(0).Build(),
-		{TimeMs: 15500, Kind: model.CastSuccess, Src: p}, // dead
+		{TimeMs: 15500, Kind: model.CastSuccess, Src: p}, // dead, but proves life (scoring 1.10.4): +1500
 		{TimeMs: 17000, Kind: model.Resurrect, Dst: p},
 		{TimeMs: 17000, Kind: model.CastStart, Src: p, SpellID: 2},
 		{TimeMs: 17500, Kind: model.CastFailed, Src: p, SpellID: 2},
@@ -43,8 +43,8 @@ func TestActivityFactIntervalsAndClipping(t *testing.T) {
 	for _, version := range []int{1, 2} {
 		in.FormatVersion = version
 		_, slice := parsedFight(t, in)
-		if got := slice["players"].([]any)[0].(map[string]any)["activeMs"]; got != float64(5000) {
-			t.Fatalf("format %d activeMs = %v, want 5000", version, got)
+		if got := slice["players"].([]any)[0].(map[string]any)["activeMs"]; got != float64(6500) {
+			t.Fatalf("format %d activeMs = %v, want 6500", version, got)
 		}
 	}
 }

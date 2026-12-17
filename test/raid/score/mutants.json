@@ -85,8 +85,8 @@
   },
   {
     "file": "desktop/internal/raid/score/view.go",
-    "old": "if !live && slices.Contains(revive[i], id) {",
-    "new": "if false && !live && slices.Contains(revive[i], id) {",
+    "old": "if !live && (slices.Contains(revive[i], id) || provesLife(e, id)) {",
+    "new": "if false && !live && (slices.Contains(revive[i], id) || provesLife(e, id)) {",
     "killed_by": "TestOutputAliveAndStreams",
     "rule": "resurrection time alive",
     "reanchored": "corpse-state rules (#202-#204): same mutation on the cfg.Revivals reader"
@@ -3174,8 +3174,8 @@
   },
   {
     "file": "desktop/internal/raid/score/view.go",
-    "old": "if !live && slices.Contains(revive[i], id) {",
-    "new": "if !live && e.Dst.ID == id && e.Kind == model.Resurrect && len(slices.Clip(revive[i])) >= 0 {",
+    "old": "if !live && (slices.Contains(revive[i], id) || provesLife(e, id)) {",
+    "new": "if !live && (e.Dst.ID == id && e.Kind == model.Resurrect && len(slices.Clip(revive[i])) >= 0 || provesLife(e, id)) {",
     "killed_by": "TestCorpseStateTimeAliveEndsAtTheEffectiveRevival",
     "rule": "ALIVE time alive restarts at the effective revival (cfg.Revivals), corpse audit"
   },
@@ -3549,5 +3549,54 @@
     "new": "\t\t\tif true {\n\t\t\t\tmerged := totals.plus(&n.bossHealer[i])",
     "killed_by": "TestNightRole_HealerNightCountsHealerPullsOnce",
     "rule": "a healer night does not count its pulls twice"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": "if !live && (slices.Contains(revive[i], id) || provesLife(e, id)) {",
+    "new": "if !live && slices.Contains(revive[i], id) {",
+    "killed_by": "TestActivityReopensAtProofOfLife",
+    "rule": "1.10.4: life reopens at proof of life without a RESURRECT line"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": "\treturn e.Src.ID == id && activeAction(e) || e.InfoUnit == id && e.HP.Present && e.HP.V > 0",
+    "new": "\treturn e.Src.ID == id || e.InfoUnit == id && e.HP.Present && e.HP.V > 0",
+    "killed_by": "TestActivityReopensAtProofOfLife",
+    "rule": "1.10.4: a periodic tick proves no life"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": "\treturn e.Src.ID == id && activeAction(e) || e.InfoUnit == id && e.HP.Present && e.HP.V > 0",
+    "new": "\treturn activeAction(e) || e.InfoUnit == id && e.HP.Present && e.HP.V > 0",
+    "killed_by": "TestActivityReopensAtProofOfLife",
+    "rule": "1.10.4: another player's action proves no life"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": "\treturn e.Src.ID == id && activeAction(e) || e.InfoUnit == id && e.HP.Present && e.HP.V > 0",
+    "new": "\treturn e.Src.ID == id && activeAction(e) || e.HP.Present && e.HP.V > 0",
+    "killed_by": "TestActivityReopensAtProofOfLife",
+    "rule": "1.10.4: another unit's health sample proves no life"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": "\treturn e.Src.ID == id && activeAction(e) || e.InfoUnit == id && e.HP.Present && e.HP.V > 0",
+    "new": "\treturn e.Src.ID == id && activeAction(e) || e.InfoUnit == id && e.HP.Present && e.HP.V >= 0",
+    "killed_by": "TestActivityReopensAtProofOfLife",
+    "rule": "1.10.4: a 0 HP sample proves no life"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": "\treturn e.Src.ID == id && activeAction(e) || e.InfoUnit == id && e.HP.Present && e.HP.V > 0",
+    "new": "\treturn e.Src.ID == id && activeAction(e)",
+    "killed_by": "TestActivityReopensAtProofOfLife",
+    "rule": "1.10.4: an own health sample above 0 proves life"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": "if !live && (slices.Contains(revive[i], id) || provesLife(e, id)) {",
+    "new": "if !live && (false && slices.Contains(revive[i], id) || provesLife(e, id)) {",
+    "killed_by": "TestCorpseStateTimeAliveEndsAtTheEffectiveRevival",
+    "rule": "1.10.4: the effective revival still reopens life without an own line"
   }
 ]

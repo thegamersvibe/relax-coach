@@ -138,6 +138,13 @@ The same release adds three corrections found replaying a raid night.
   night whatever his night role, at the healer weights and core parts, like a
   boss pull he tanked (1.9.11 R1). The election still counts rows by role, and
   trash and dungeon pulls are unchanged.
+- Life after a death: for Activity and `alive_ms`, a player who died is alive
+  again from the first line proving life: his own action (a cast, an attack, a
+  direct heal, an interrupt or a dispel; never a periodic tick) or a health
+  sample of his above 0, with or without a RESURRECT line (an unlogged
+  soulstone or self-resurrection). Activity still divides by the whole pull.
+  The death rules' corpse state (avoidable, carrier, aggro, wipe call) still
+  reads the RESURRECT-based revival.
 
 ### 3489 melee unit (scoring 1.10.3)
 

@@ -8,6 +8,26 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
 )
 
+// corpseTicks turns player p's own lines into periodic ticks (a DoT or HoT
+// still running), which prove no life (scoring 1.10.4): fixtures where p is
+// dead from the pull keep him observed with no life after the death. A cast
+// becomes a periodic heal on himself with no amount.
+func corpseTicks(events []model.Event, p model.Actor) []model.Event {
+	out := make([]model.Event, 0, len(events))
+	for _, e := range events {
+		if e.Src.ID == p.ID {
+			switch e.Kind {
+			case model.Damage, model.Heal:
+				e.Periodic = true
+			default:
+				e = model.Event{TimeMs: e.TimeMs, Kind: model.Heal, Src: p, Dst: p, Periodic: true}
+			}
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
 // Scoring 1.10.4: after a death the player is alive again from the first
 // line proving life (his own action, or an HP sample of his above 0), with or
 // without a RESURRECT line; activity and alive_ms read that life. A periodic
