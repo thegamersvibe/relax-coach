@@ -311,3 +311,18 @@ func TestTankSwingWhyCritCellOnly(t *testing.T) {
 		t.Fatalf("why = %q\nwant %q", got, want)
 	}
 }
+
+// The W3 switch off (the producers' MeleeCellsReady, the input's zero value)
+// pools nothing even when melee cells are loaded, so the Why shows no swing
+// line.
+func TestTankSwingWhyHiddenWhileW3Off(t *testing.T) {
+	in := swingInput(t, "tank", "tank", map[string][]swing{"f1": concat(repeat(2, swing{src: swingBoss, dst: swingTank, miss: "DODGE"}), repeat(2, swing{src: swingBoss, dst: swingTank, amount: 100}))})
+	if _, ok := in.Config.MeleeCell(3062, "WARRIOR.protection", "avoided"); !ok {
+		t.Fatal("fixture: no melee cell")
+	}
+	off := ExplainInput{Night: in.Night, Summary: in.Summary, Fights: in.Fights, Config: in.Config, RunKind: in.RunKind}
+	why, _ := ExplainPlayer(off)
+	if got := tankLines(why); len(got) != 0 {
+		t.Fatalf("switch off with cells: why = %q", got)
+	}
+}
