@@ -151,7 +151,9 @@ func dispels(f model.Fight, events []model.Event, end int64, v *playerView, all 
 			if mine {
 				opportunity = add(opportunity, div(integer(1), integer(int64(eligible))))
 			}
-		case e.Kind == model.Dispel && e.AuraType == "DEBUFF" && e.ExtraSpellID.Present && owner(f, e.Src.ID) == v.actor.ID:
+		// Every roster member's removal claims the application (the first in
+		// log order owns it, D13); only this healer's claims are his credit.
+		case e.Kind == model.Dispel && e.AuraType == "DEBUFF" && e.ExtraSpellID.Present && all[owner(f, e.Src.ID)] != nil:
 			k := key{e.Dst.ID, e.ExtraSpellID.V}
 			app, ok := open[k]
 			if end, gone := closed[k]; !ok && gone && end.at == e.TimeMs {
@@ -159,7 +161,9 @@ func dispels(f model.Fight, events []model.Event, end int64, v *playerView, all 
 			}
 			if ok && !credited[app] {
 				credited[app] = true
-				done++
+				if owner(f, e.Src.ID) == v.actor.ID {
+					done++
+				}
 			}
 		case e.Kind == model.AuraRemoved && e.AuraType == "DEBUFF":
 			k := key{e.Dst.ID, e.SpellID}
