@@ -88,8 +88,9 @@ func swingInput(t *testing.T, nightRole, rowRole string, pulls map[string][]swin
 	}
 	in.Night.PlayerID, in.Night.Tenths, in.Night.Coverage = swingTank.ID, model.Some(1000), 100
 	in.Summary = score.NightSummary{Role: nightRole, Parts: map[string]*big.Rat{"mechanics": rat(1000)}}
-	// Both melee cells for the two encounters these tests pull, so W3 would
-	// pool every tank boss pull here.
+	// The switch on and both melee cells for the two encounters these tests
+	// pull, so W3 pools every tank boss pull here.
+	in.MeleeCells = true
 	return withCells(t, in, map[int64][]string{3062: {"avoided", "crit_crush"}, 3489: {"avoided", "crit_crush"}})
 }
 
@@ -309,5 +310,27 @@ func TestTankSwingWhyCritCellOnly(t *testing.T) {
 	}
 	if got := tankLines(why); !slices.Equal(got, want) {
 		t.Fatalf("why = %q\nwant %q", got, want)
+	}
+}
+
+// The W3 switch off (the producers' MeleeCellsReady, the input's zero value)
+// pools nothing even when melee cells are loaded, so the Why shows no swing
+// line.
+func TestTankSwingWhyHiddenWhileW3Off(t *testing.T) {
+	in := swingInput(t, "tank", "tank", map[string][]swing{"f1": concat(repeat(2, swing{src: swingBoss, dst: swingTank, miss: "DODGE"}), repeat(2, swing{src: swingBoss, dst: swingTank, amount: 100}))})
+	if _, ok := in.Config.MeleeCell(3062, "WARRIOR.protection", "avoided"); !ok {
+		t.Fatal("fixture: no melee cell")
+	}
+	off := ExplainInput{Night: in.Night, Summary: in.Summary, Fights: in.Fights, Config: in.Config, RunKind: in.RunKind}
+	why, _ := ExplainPlayer(off)
+	if got := tankLines(why); len(got) != 0 {
+		t.Fatalf("switch off with cells: why = %q", got)
+	}
+	// Switch on, same cells: W3 pools the pull, 2 of 4 swings and 2 hits.
+	off.MeleeCells = true
+	why, _ = ExplainPlayer(off)
+	want := []string{"Avoided 2 of 4 boss swings (50.0%): dodge 2", "0 crits and 0 crushing blows from 2 boss hits", "Boss hits averaged 100 damage before absorbs and blocks"}
+	if got := tankLines(why); !slices.Equal(got, want) {
+		t.Fatalf("switch on with cells: why = %q\nwant %q", got, want)
 	}
 }

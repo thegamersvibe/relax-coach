@@ -12,8 +12,9 @@ import (
 )
 
 // Tank judging B, facts only: boss melee at a tank, pooled over exactly the
-// pulls W3 pools (score.SurvivalPooled): his counted raid boss pulls on a
-// tank row with a melee cell for his profile, the avoided line over the
+// pulls W3 pools (score.SurvivalPooled): with the tank survival switch on
+// (in.MeleeCells), his counted raid boss pulls on a tank row with a melee
+// cell for his profile, the avoided line over the
 // avoided cells and the two hit lines over the crit+crush cells. No cell, no
 // line. These lines are Why text; they never score, never feed a Next fix
 // and never change a part's diagnostics. Boss melee is the W3 filter
@@ -45,8 +46,8 @@ func gatherSwings(in ExplainInput) swingFacts {
 		if !ok || counted[fs.FightID] == nil {
 			continue
 		}
-		swings := score.SurvivalPooled(in.Config, in.RunKind, f, id, fs.Role, cfg.MeleeMetricAvoided)
-		hits := score.SurvivalPooled(in.Config, in.RunKind, f, id, fs.Role, cfg.MeleeMetricCritCrush)
+		swings := score.SurvivalPooled(in.MeleeCells, in.Config, in.RunKind, f, id, fs.Role, cfg.MeleeMetricAvoided)
+		hits := score.SurvivalPooled(in.MeleeCells, in.Config, in.RunKind, f, id, fs.Role, cfg.MeleeMetricCritCrush)
 		if !swings && !hits {
 			continue
 		}

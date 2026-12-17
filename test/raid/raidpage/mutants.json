@@ -634,8 +634,8 @@
   },
   {
     "file": "desktop/internal/raid/pipeline/page.go",
-    "old": "Config: c, RunKind: run.Kind})",
-    "new": "Config: c})",
+    "old": "Config: c, RunKind: run.Kind, MeleeCells: score.MeleeCellsReady})",
+    "new": "Config: c, MeleeCells: score.MeleeCellsReady})",
     "killed_by": "TestRaidPageWipesLineFollowsTheRunKind",
     "rule": "EXPLAIN reads the run kind the night was scored with (#186)"
   },
@@ -708,5 +708,12 @@
     "new": "\treturn renderRaidScreen(view)",
     "killed_by": "TestRaidPageAddonWarningOnEveryRaidsScreen",
     "rule": "1.9.13: the Raids page warns about an installed Relax Raid older than the app ships"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/page.go",
+    "old": "MeleeCells: score.MeleeCellsReady})",
+    "new": "MeleeCells: true})",
+    "killed_by": "TestRaidPageSwingLinesFollowTheSwitch",
+    "rule": "the page Why reads the tank survival switch the night was scored with"
   }
 ]

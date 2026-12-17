@@ -3601,23 +3601,37 @@
   },
   {
     "file": "desktop/internal/raid/score/tank_survival.go",
-    "old": "return runKind == model.RunRaid && f.Boss && role == \"tank\" && c.Scoring.TankSurvival != nil && survivalRate(c, f, id, role, metric) != nil",
-    "new": "return f.Boss && role == \"tank\" && c.Scoring.TankSurvival != nil && survivalRate(c, f, id, role, metric) != nil",
+    "old": "return on && runKind == model.RunRaid && f.Boss && role == \"tank\" && c.Scoring.TankSurvival != nil && survivalRate(c, f, id, role, metric) != nil",
+    "new": "return on && f.Boss && role == \"tank\" && c.Scoring.TankSurvival != nil && survivalRate(c, f, id, role, metric) != nil",
     "killed_by": "TestSurvivalPooled",
     "rule": "W3 pull set: raid runs only"
   },
   {
     "file": "desktop/internal/raid/score/tank_survival.go",
-    "old": "return runKind == model.RunRaid && f.Boss && role == \"tank\" && c.Scoring.TankSurvival != nil && survivalRate(c, f, id, role, metric) != nil",
-    "new": "return runKind == model.RunRaid && role == \"tank\" && c.Scoring.TankSurvival != nil && survivalRate(c, f, id, role, metric) != nil",
+    "old": "return on && runKind == model.RunRaid && f.Boss && role == \"tank\" && c.Scoring.TankSurvival != nil && survivalRate(c, f, id, role, metric) != nil",
+    "new": "return on && runKind == model.RunRaid && role == \"tank\" && c.Scoring.TankSurvival != nil && survivalRate(c, f, id, role, metric) != nil",
     "killed_by": "TestSurvivalPooled",
     "rule": "W3 pull set: boss pulls only"
   },
   {
     "file": "desktop/internal/raid/score/tank_survival.go",
-    "old": "return runKind == model.RunRaid && f.Boss && role == \"tank\" && c.Scoring.TankSurvival != nil && survivalRate(c, f, id, role, metric) != nil",
-    "new": "return runKind == model.RunRaid && f.Boss && role == \"tank\" && c.Scoring.TankSurvival != nil",
+    "old": "return on && runKind == model.RunRaid && f.Boss && role == \"tank\" && c.Scoring.TankSurvival != nil && survivalRate(c, f, id, role, metric) != nil",
+    "new": "return on && runKind == model.RunRaid && f.Boss && role == \"tank\" && c.Scoring.TankSurvival != nil",
     "killed_by": "TestSurvivalPooled",
     "rule": "W3 pull set: a pull needs his cell for the metric"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if roles[i] != \"healer\" {",
+    "new": "if roles[i] == \"dps\" {",
+    "killed_by": "TestNightRole_HealerPullScoresInTankNight",
+    "rule": "1.10.4: a tank night counts his healer boss pulls"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "return on && runKind == model.RunRaid",
+    "new": "return runKind == model.RunRaid",
+    "killed_by": "TestSurvivalPooled",
+    "rule": "W3 pull set: nothing while the switch is off"
   }
 ]

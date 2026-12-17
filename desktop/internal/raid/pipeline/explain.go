@@ -37,6 +37,7 @@ type ExplainInput struct {
 	AvoidRoles  map[string][]string  // labelled spell -> roles its mechanic applies to (AvoidTally.Roles)
 	Config      cfg.Config
 	RunKind     model.RunKind // the run's label (fights.Run.Kind), as the night was scored with
+	MeleeCells  bool          // the tank survival switch the night was scored with (Night.IncludeMeleeCells)
 }
 
 // RaidSummaryView is the night's raid-wide summary.

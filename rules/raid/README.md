@@ -110,14 +110,19 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   the coverage gate decides, and a core part missing all night still wins.
   Wipes only, output from a dps row, or output against a trash peer never
   lift the reason.
-- His Why text states his boss swings over the W3 boss-melee filter (boss
-  units and the encounter's melee units, swings on his corpse left out):
+- His Why text states his boss swings over the boss-melee filter of W3 (tank
+  survival, inert until melee cells ship: how many boss swings a tank avoided
+  and how many crits and crushing blows he took, each against a per-encounter
+  median for his spec; boss units and the encounter's melee units, swings on
+  his corpse left out):
   avoided of all swings, crits and crushing blows of the landed hits, and the
-  average hit before absorbs and blocks, on exactly the pulls W3 pools: a
-  counted tank boss pull without his melee cell for that measure is left
-  out, so with no cells there is no line. These lines are not scored.
-- A night with no lone tank is unchanged but for its `configVersion` and
-  `contentHash`. The version moves past 1.10.3 so a night's `configVersion`
+  average hit before absorbs and blocks, on exactly the pulls W3 pools: none
+  while the tank survival switch (`score.MeleeCellsReady`) is off, and with
+  it on a counted tank boss pull without his melee cell for that measure is
+  left out. These lines are not scored.
+- The lone-tank rule leaves a night with no lone tank unchanged but for its
+  `configVersion` and `contentHash`; the three corrections below can change
+  such a night. The version moves past 1.10.3 so a night's `configVersion`
   tells these nights apart.
 
 ### Every boss unit, unit holds and healer switches (scoring 1.10.4)

@@ -142,3 +142,43 @@ func TestNightRole_HealerNightUnchanged(t *testing.T) {
 		t.Fatalf("healer: tenths=%v fights=%d", h.Tenths, len(h.Fights))
 	}
 }
+
+// A tank night's healer boss pull counts at its healer score: S tanks two
+// boss kills (rows 70.0 with an owned death and 100.0) and heals a third
+// (100.0). All weigh the same, so his tank night is (70 + 100 + 100) / 3 =
+// 90.0 at full coverage; without the healer pull it would be 85.0.
+func TestNightRole_HealerPullScoresInTankNight(t *testing.T) {
+	c := healerMechanicsConfig(t)
+	var fights []model.Fight
+	for i, role := range []string{"tank", "tank", "healer"} {
+		f := fixture("tank", role, "dps")
+		f.ID, f.Boss = fmt.Sprintf("healer-in-tank-night-%d", i), true
+		fights = append(fights, f)
+	}
+	p := fights[0].Players[1]
+	deaths := []model.Death{mt.DeathOf(p, fights[0].ID, 130000, model.CauseAvoidable).Owner(model.OwnerPlayer, p.Name).Build()}
+	s := playerScore(t, score.Score(fights, deaths, nil, c), p)
+	want := []struct {
+		role   string
+		tenths int64
+	}{{"tank", 700}, {"tank", 1000}, {"healer", 1000}}
+	if len(s.Fights) != len(want) {
+		t.Fatalf("S rows=%d, want 3", len(s.Fights))
+	}
+	for i, w := range want {
+		if fs := s.Fights[i]; fs.Role != w.role || fs.Tenths != model.Some(w.tenths) || fs.Coverage != 100 {
+			t.Fatalf("row %d: role=%s tenths=%v coverage=%d, want %s %d/100", i, fs.Role, fs.Tenths, fs.Coverage, w.role, w.tenths)
+		}
+	}
+	if s.Tenths != model.Some(900) || s.Coverage != 100 || s.UnrankedReason != "" {
+		t.Fatalf("S: tenths=%v coverage=%d reason=%q, want 900/100/\"\"", s.Tenths, s.Coverage, s.UnrankedReason)
+	}
+	sum, err := score.NightRoleParts(model.RunRaid, fights, s, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sum.Role != "tank" || sum.Split {
+		t.Fatalf("S's night: role=%q split=%v, want tank", sum.Role, sum.Split)
+	}
+	checkStream(t, model.RunRaid, fights, c)
+}
