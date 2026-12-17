@@ -16,9 +16,11 @@ type HostedHealer struct {
 	TeamCharge *bool           // nil: built-in (on)
 	Utility    map[string]bool // enabled, dispels, mana, battleRez; absent: on
 	DispelOff  []int64         // debuff spell ids switched off
+	Mana       map[string]bool // enabled, capacity, dryRecovery, wastedMana; absent: on
 }
 
 var hostedUtilityKeys = []string{"enabled", "dispels", "mana", "battleRez"}
+var hostedManaKeys = []string{"enabled", "capacity", "dryRecovery", "wastedMana"}
 
 // readHostedHealer reads the section. Raw problems the parser left in it
 // (a repeated key, a number out of range) drop the entry that holds them.
@@ -31,7 +33,7 @@ func readHostedHealer(n *hostedNode) (*HostedHealer, []HostedRefusal) {
 		}
 		return nil, capHealerDropped(append(hostedBad(n), HostedRefusal{reason, at}))
 	}
-	h := &HostedHealer{Utility: map[string]bool{}}
+	h := &HostedHealer{Utility: map[string]bool{}, Mana: map[string]bool{}}
 	dropped := slices.Clone(n.bad)
 	boolAt := func(v *hostedNode, path string) (bool, []HostedRefusal) {
 		if bad := hostedBad(v); len(bad) > 0 {
@@ -59,7 +61,11 @@ func readHostedHealer(n *hostedNode) (*HostedHealer, []HostedRefusal) {
 				continue
 			}
 			h.TeamCharge = &b
-		case "utility":
+		case "utility", "mana":
+			keys, into := hostedUtilityKeys, h.Utility
+			if key == "mana" {
+				keys, into = hostedManaKeys, h.Mana
+			}
 			if v.kind != 'o' {
 				dropped = append(dropped, append(hostedBad(v), HostedRefusal{"wrong_type", path})...)
 				continue
@@ -67,7 +73,7 @@ func readHostedHealer(n *hostedNode) (*HostedHealer, []HostedRefusal) {
 			dropped = append(dropped, v.bad...)
 			for j, sub := range v.keys {
 				subPath := path + "." + sub
-				if !slices.Contains(hostedUtilityKeys, sub) {
+				if !slices.Contains(keys, sub) {
 					dropped = append(dropped, HostedRefusal{"unknown_key", clipHostedPath(subPath)})
 					continue
 				}
@@ -76,7 +82,7 @@ func readHostedHealer(n *hostedNode) (*HostedHealer, []HostedRefusal) {
 					dropped = append(dropped, bad...)
 					continue
 				}
-				h.Utility[sub] = b
+				into[sub] = b
 			}
 		case "dispelAbilities":
 			if v.kind != 'a' {
@@ -162,6 +168,20 @@ func hostedHealerScoring(raw []byte, h *HostedHealer) ([]byte, error) {
 	}
 	slices.Sort(off)
 	if err := set("utility_off", off); err != nil {
+		return nil, err
+	}
+	var manaOff []string
+	if err := json.Unmarshal(healer["mana_off"], &manaOff); err != nil {
+		return nil, err
+	}
+	for key, signal := range map[string]string{"capacity": "capacity", "dryRecovery": "dry_recovery", "wastedMana": "wasted_mana"} {
+		on, set := h.Mana[key]
+		if (set && !on || h.Mana["enabled"] == false && hasKey(h.Mana, "enabled")) && !slices.Contains(manaOff, signal) {
+			manaOff = append(manaOff, signal)
+		}
+	}
+	slices.Sort(manaOff)
+	if err := set("mana_off", manaOff); err != nil {
 		return nil, err
 	}
 	var auras []int64

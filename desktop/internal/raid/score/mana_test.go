@@ -67,7 +67,7 @@ func TestManaDryNoRecovery(t *testing.T) {
 	if !m.Tenths.Present || m.Tenths.V != 0 || c["dry_episodes"] != 1 || c["dry_opportunities"] != 1 || c["dry_credited"] != 0 {
 		t.Fatalf("dry, nothing drunk: %+v", m)
 	}
-	if c["dry_ready_ms"] != 40000 || c["mana_min_pct"] != 1 || c["mana_last_pct"] != 1 || c["potions_used"] != 0 || c["runes_used"] != 0 || c["stock_known"] != 0 {
+	if c["dry_ready_ms"] != 40000 || c["mana_min_pct"] != 1 || c["mana_last_pct"] != 1 || c["used.mana_potion"] != 0 || c["used.dark_rune"] != 0 || c["stock_known"] != 0 {
 		t.Fatalf("mana evidence %v", c)
 	}
 	if bm := manaPart(t, score.Score([]model.Fight{f}, nil, nil, manaConfig(t)), b); bm.Tenths.Present {
@@ -78,9 +78,9 @@ func TestManaDryNoRecovery(t *testing.T) {
 // MN3: dry at 1% with a potion and a rune drunk in the episode: 100.
 func TestManaDryRecovered(t *testing.T) {
 	f, a, _, _ := manaFight()
-	f.Events = append(f.Events, manaAt(101000, a, 50), manaAt(120000, a, 1), castBy(121000, a, majorManaPotion), castBy(121500, a, darkRune), manaAt(122000, a, 30))
+	f.Events = append(f.Events, manaAt(101000, a, 50), manaAt(120000, a, 1), castBy(121000, a, majorManaPotion), castBy(121500, a, darkRune), manaAt(123000, a, 30))
 	m := manaPart(t, score.Score([]model.Fight{f}, nil, nil, manaConfig(t)), a)
-	if c := m.Evidence.Counts; !m.Tenths.Present || m.Tenths.V != 1000 || c["dry_credited"] != 1 || c["potions_used"] != 1 || c["runes_used"] != 1 {
+	if c := m.Evidence.Counts; !m.Tenths.Present || m.Tenths.V != 1000 || c["dry_credited"] != 1 || c["used.mana_potion"] != 1 || c["used.dark_rune"] != 1 {
 		t.Fatalf("recovered: %+v", m)
 	}
 	// A dip shorter than gcd_ms + rescue_reaction_ms (2.5 s) is no episode.
@@ -214,4 +214,11 @@ func TestManaHealerRowsOnly(t *testing.T) {
 			t.Fatal("a dps row has a mana part")
 		}
 	}
+}
+
+// activity1104 pins the 1.10.4 healer Activity (mana capacity switched off,
+// scoring 1.10.5 section 13.6) for tests whose subject is not Activity.
+func activity1104(c cfg.Config) cfg.Config {
+	c.Scoring.Healer.ManaOff = []string{"capacity"}
+	return c
 }

@@ -74,10 +74,10 @@ func (s Scoring) validate() error {
 		if err := checkFields("weights."+role+".",
 			fieldCheck{"output", !scoreValue(w.Output)}, fieldCheck{"activity", !scoreValue(w.Activity)},
 			fieldCheck{"mechanics", !scoreValue(w.Mechanics)}, fieldCheck{"utility", !scoreValue(w.Utility)},
-			fieldCheck{"preparation", !scoreValue(w.Preparation)}); err != nil {
+			fieldCheck{"preparation", !scoreValue(w.Preparation)}, fieldCheck{"mana", !scoreValue(w.Mana)}); err != nil {
 			return err
 		}
-		if !same(w.Output+w.Activity+w.Mechanics+w.Utility+w.Preparation, 100) {
+		if !same(w.Output+w.Activity+w.Mechanics+w.Utility+w.Preparation+w.Mana, 100) {
 			return fmt.Errorf("weights.%s: parts must sum to 100", role)
 		}
 	}
@@ -120,6 +120,8 @@ func (s Scoring) validate() error {
 		fieldCheck{"healer.utility_min_opportunities", h.UtilityMinOpportunities < 0},
 		fieldCheck{"healer.utility_off", !validUtilityOff(h.UtilityOff)},
 		fieldCheck{"healer.dispel_off_auras", !validAuraIDs(h.DispelOffAuras)},
+		fieldCheck{"healer.mana_dry_fraction", h.ManaDryFraction <= 0 || h.ManaDryFraction >= 1},
+		fieldCheck{"healer.mana_off", !validManaOff(h.ManaOff)},
 		fieldCheck{"death.full_health_fraction", d.FullHealthFraction <= 0 || !fraction(d.FullHealthFraction)},
 		fieldCheck{"death.min_health_samples", d.MinHealthSamples < 1},
 		fieldCheck{"death.raidwide_share", d.RaidwideShare <= 0 || !fraction(d.RaidwideShare)},
@@ -165,7 +167,7 @@ func (s Scoring) validate() error {
 		seen[normalized(a.Job)] = true
 	}
 	for part, weights := range s.MeasureWeights {
-		if !oneOf(part, "output", "activity", "mechanics", "utility", "preparation") || len(weights) == 0 {
+		if !oneOf(part, "output", "activity", "mechanics", "utility", "preparation", "mana") || len(weights) == 0 {
 			return fmt.Errorf("measure_weights.%s: invalid/empty part", part)
 		}
 		total := 0.0

@@ -13,21 +13,24 @@
       "activity": 25,
       "mechanics": 20,
       "utility": 10,
-      "preparation": 10
+      "preparation": 10,
+      "mana": 0
     },
     "healer": {
-      "output": 25,
-      "activity": 25,
-      "mechanics": 20,
-      "utility": 20,
-      "preparation": 10
+      "output": 22.5,
+      "activity": 22.5,
+      "mechanics": 18,
+      "utility": 18,
+      "preparation": 9,
+      "mana": 10
     },
     "tank": {
       "output": 10,
       "activity": 20,
       "mechanics": 35,
       "utility": 25,
-      "preparation": 10
+      "preparation": 10,
+      "mana": 0
     }
   },
   "night": {
@@ -99,7 +102,9 @@
     "utility_min_opportunities": 3,
     "team_charge_off": false,
     "utility_off": [],
-    "dispel_off_auras": []
+    "dispel_off_auras": [],
+    "mana_dry_fraction": 0.1,
+    "mana_off": []
   },
   "fights": {
     "pull_gap_ms": 10000,
@@ -203,6 +208,10 @@
       "bag_gear": 25,
       "used": 25,
       "enchants": 25
+    },
+    "mana": {
+      "dry_recovery": 70,
+      "wasted_mana": 30
     }
   },
   "count_penalties": {

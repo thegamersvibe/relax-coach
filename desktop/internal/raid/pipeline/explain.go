@@ -247,7 +247,7 @@ func nonneg(o model.Opt) int64 {
 	return max(int64(0), o.V)
 }
 
-var explainParts = []string{"output", "activity", "mechanics", "utility", "preparation"}
+var explainParts = []string{"output", "activity", "mechanics", "utility", "preparation", "mana"}
 
 func partTitle(name string) string { return strings.ToUpper(name[:1]) + name[1:] }
 
@@ -762,7 +762,7 @@ func explainPlayer(in ExplainInput) (why, next, diag []string) {
 	} else if s.Role == "healer" {
 		w = in.Config.Scoring.Weights.Healer
 	}
-	weights := map[string]float64{"output": w.Output, "activity": w.Activity, "mechanics": w.Mechanics, "utility": w.Utility, "preparation": w.Preparation}
+	weights := map[string]float64{"output": w.Output, "activity": w.Activity, "mechanics": w.Mechanics, "utility": w.Utility, "preparation": w.Preparation, "mana": w.Mana}
 	total := new(big.Rat)
 	for _, name := range explainParts {
 		// The engine's basis: measured parts only (a part with no points,

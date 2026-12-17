@@ -33,8 +33,11 @@ func NightParts(summary score.NightSummary, c cfg.Config) ([]NightPartView, stri
 		name   string
 		weight float64
 	}{
-		{"output", w.Output}, {"activity", w.Activity}, {"mechanics", w.Mechanics}, {"utility", w.Utility}, {"preparation", w.Preparation},
+		{"output", w.Output}, {"activity", w.Activity}, {"mechanics", w.Mechanics}, {"utility", w.Utility}, {"preparation", w.Preparation}, {"mana", w.Mana},
 	} {
+		if part.name == "mana" && (part.weight <= 0 || score.ManaAllOff(c)) {
+			continue // healer rows only (scoring 1.10.5 section 13)
+		}
 		value := "not measured"
 		if points := summary.Parts[part.name]; points != nil {
 			value = Decimal(points)

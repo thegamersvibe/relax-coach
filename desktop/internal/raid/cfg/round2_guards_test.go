@@ -14,7 +14,7 @@ func TestRound2PartRanges(t *testing.T) {
 				t.Run(fmt.Sprintf("%s/%s/%d", role, part, value), func(t *testing.T) {
 					dir := copyValidationData(t)
 					change(t, dir, "scoring.json", func(d map[string]any) {
-						w := map[string]any{"output": 0, "activity": 0, "mechanics": 0, "utility": 0, "preparation": 0}
+						w := map[string]any{"output": 0, "activity": 0, "mechanics": 0, "utility": 0, "preparation": 0, "mana": 0}
 						w[part] = value
 						if value == -1 {
 							// Sum remains 100 and every OTHER part is in range, so

@@ -21,6 +21,10 @@ type HealerSupport struct {
 	// (mana_spring_others), never as points.
 	ManaEvidenceSpellIDs []int64     `json:"mana_evidence_spell_ids"`
 	BattleRez            []BattleRez `json:"battle_rez"`
+	// ManaRecovery: the recoveries a dry healer can use (scoring 1.10.5
+	// section 13.3), each with its cooldown group: the spells that log a
+	// use and the bag items that are its stock.
+	ManaRecovery []ManaRecovery `json:"mana_recovery"`
 }
 
 type DispelSpell struct {
@@ -38,6 +42,14 @@ type ManaCooldown struct {
 	CooldownMs       int64   `json:"cooldown_ms"`
 	// OthersOnly: a cast on the caster himself is not a use.
 	OthersOnly bool `json:"others_only"`
+}
+
+type ManaRecovery struct {
+	ID         string  `json:"id"`
+	Name       string  `json:"name"`
+	SpellIDs   []int64 `json:"spell_ids"`
+	ItemIDs    []int64 `json:"item_ids"`
+	CooldownMs int64   `json:"cooldown_ms"`
 }
 
 type BattleRez struct {
@@ -76,6 +88,11 @@ func (h HealerSupport) clone() HealerSupport {
 	}
 	out.ManaEvidenceSpellIDs = slices.Clone(h.ManaEvidenceSpellIDs)
 	out.BattleRez = slices.Clone(h.BattleRez)
+	out.ManaRecovery = slices.Clone(h.ManaRecovery)
+	for i := range out.ManaRecovery {
+		out.ManaRecovery[i].SpellIDs = slices.Clone(out.ManaRecovery[i].SpellIDs)
+		out.ManaRecovery[i].ItemIDs = slices.Clone(out.ManaRecovery[i].ItemIDs)
+	}
 	return out
 }
 
@@ -137,6 +154,18 @@ func (h HealerSupport) validate() error {
 			return err
 		}
 	}
+	recovery := map[string]bool{}
+	for i, m := range h.ManaRecovery {
+		if err := checkFields(fmt.Sprintf("healer-support.json: mana_recovery[%d].", i),
+			fieldCheck{"id", !nonblank(m.ID) || recovery[m.ID]},
+			fieldCheck{"name", !nonblank(m.Name)},
+			fieldCheck{"spell_ids", len(m.SpellIDs) == 0 || !validAuraIDs(m.SpellIDs)},
+			fieldCheck{"item_ids", !validAuraIDs(m.ItemIDs)},
+			fieldCheck{"cooldown_ms", m.CooldownMs <= 0}); err != nil {
+			return err
+		}
+		recovery[m.ID] = true
+	}
 	return nil
 }
 
@@ -168,4 +197,9 @@ func validAuraIDs(ids []int64) bool {
 		seen[id] = true
 	}
 	return true
+}
+
+// validManaOff: mana signal names, each once.
+func validManaOff(off []string) bool {
+	return stringsUnique(off) && !slices.ContainsFunc(off, func(m string) bool { return m != "capacity" && m != "dry_recovery" && m != "wasted_mana" })
 }

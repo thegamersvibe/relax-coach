@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "version": "1.0.0",
-  "source": "Scoring 1.10.5 section 4 (healer Utility). Dispel spell types and class types are Classic Era client data: Dispel Magic (527, 988) magic; Cure Disease (528 priest, 2870 shaman) and Abolish Disease (552) disease; Purify (1152) disease and poison; Cleanse (4987) magic, disease and poison; Cure Poison (526 shaman, 8946 druid) and Abolish Poison (2893) poison; Remove Curse (2782 druid) and Remove Lesser Curse (475 mage) curse. Every id in this file that the 16 Dec Hyjal night cast was checked against its successful removals there (2782, 475, 4987, 2870, 528, 988, 552, 2893): no removal contradicts the listed types. Class types are the union of the class's healer dispels. Mana Tide Totem is this realm's cast 1325256 with energize 1325257 (from that night's cast lines), cooldown 300000 ms as the Classic spell; Innervate 29166, cooldown 360000 ms, counts only when cast on another player; Rebirth 20748, cooldown 1800000 ms. The cooldowns are client values, consistent with the night: the shortest gap between one player's casts was 504 s (Mana Tide), 498 s (Innervate) and 1967 s (Rebirth). Mana Spring 10494 is evidence only.",
+  "source": "Scoring 1.10.5 section 4 (healer Utility). Dispel spell types and class types are Classic Era client data: Dispel Magic (527, 988) magic; Cure Disease (528 priest, 2870 shaman) and Abolish Disease (552) disease; Purify (1152) disease and poison; Cleanse (4987) magic, disease and poison; Cure Poison (526 shaman, 8946 druid) and Abolish Poison (2893) poison; Remove Curse (2782 druid) and Remove Lesser Curse (475 mage) curse. Every id in this file that the 16 Dec Hyjal night cast was checked against its successful removals there (2782, 475, 4987, 2870, 528, 988, 552, 2893): no removal contradicts the listed types. Class types are the union of the class's healer dispels. Mana Tide Totem is this realm's cast 1325256 with energize 1325257 (from that night's cast lines), cooldown 300000 ms as the Classic spell; Innervate 29166, cooldown 360000 ms, counts only when cast on another player; Rebirth 20748, cooldown 1800000 ms. The cooldowns are client values, consistent with the night: the shortest gap between one player's casts was 504 s (Mana Tide), 498 s (Innervate) and 1967 s (Rebirth). Mana Spring 10494 is evidence only. Mana recovery (section 13.3): mana potions log Restore Mana 17531 (Major Mana Potion, item 13444) or 11903 (Greater Mana Potion, item 6149; Superior Mana Potion 13443 is stock of the same group), Dark Rune logs 27869 (item 20520); each group has a 120000 ms cooldown, the two groups apart. The 16 Dec night agrees: the shortest gap between one player's potions was 120.6 s and between his runes 120.9 s, while a potion and a rune came as close as 0.2 s; the night's energizes were 711-898 mana for 11903 (the Greater Mana Potion range), up to 2213 for 17531 and 904-1490 for 27869.",
   "dispel_spells": [
     {"spell_id": 527, "name": "Dispel Magic", "types": ["magic"]},
     {"spell_id": 988, "name": "Dispel Magic", "types": ["magic"]},
@@ -29,5 +29,9 @@
   "mana_evidence_spell_ids": [10494],
   "battle_rez": [
     {"spell_id": 20748, "class": "DRUID", "cooldown_ms": 1800000}
+  ],
+  "mana_recovery": [
+    {"id": "mana_potion", "name": "mana potion", "spell_ids": [17531, 11903], "item_ids": [13444, 13443, 6149], "cooldown_ms": 120000},
+    {"id": "dark_rune", "name": "Dark Rune", "spell_ids": [27869], "item_ids": [20520], "cooldown_ms": 120000}
   ]
 }

@@ -137,7 +137,7 @@ func partWeights(role string, c cfg.Config) map[string]float64 {
 	case "tank":
 		w = c.Scoring.Weights.Tank
 	}
-	return map[string]float64{"output": w.Output, "activity": w.Activity, "mechanics": w.Mechanics, "utility": w.Utility, "preparation": w.Preparation}
+	return map[string]float64{"output": w.Output, "activity": w.Activity, "mechanics": w.Mechanics, "utility": w.Utility, "preparation": w.Preparation, "mana": w.Mana}
 }
 
 func combine(parts []partResult, weights map[string]float64, c cfg.Config) (model.Opt, int, *big.Rat) {

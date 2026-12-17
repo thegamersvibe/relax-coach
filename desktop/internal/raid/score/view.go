@@ -33,6 +33,9 @@ type playerView struct {
 	// His output and activity are not scored here, so he is not a dps peer
 	// for anyone else's role median either.
 	offTank bool
+	// mana: a healer's need, dry and recovery read (scoring 1.10.5
+	// section 13); nil for other roles or with every mana signal off.
+	mana *healerMana
 }
 
 func duration(f model.Fight) model.Opt {

@@ -12,8 +12,23 @@ import (
 // logger, so it never supplies activity. RANGE events supply none either:
 // shots already have CastSuccess lines (PHASE1-BRIEF, shots in active time).
 func activeTime(v *playerView, events []model.Event, c cfg.Config) (int64, bool) {
-	if c.Scoring.GCDMs == nil || c.Scoring.GCDEnergyMs == nil {
+	union, known := activeSpans(v, events, c)
+	if !known {
 		return 0, false
+	}
+	total := int64(0)
+	for _, s := range union {
+		for _, a := range v.alive {
+			total += max(int64(0), min(s.end, a.end)-max(s.start, a.start))
+		}
+	}
+	return total, true
+}
+
+// activeSpans is the union of own cast and swing intervals (not clipped).
+func activeSpans(v *playerView, events []model.Event, c cfg.Config) ([]interval, bool) {
+	if c.Scoring.GCDMs == nil || c.Scoring.GCDEnergyMs == nil {
+		return nil, false
 	}
 	var spans []interval
 	starts := map[int64]int64{}
@@ -53,15 +68,12 @@ func activeTime(v *playerView, events []model.Event, c cfg.Config) (int64, bool)
 			union = append(union, s)
 		}
 	}
-	total := int64(0)
-	for _, s := range union {
-		for _, a := range v.alive {
-			total += max(int64(0), min(s.end, a.end)-max(s.start, a.start))
-		}
-	}
-	return total, true
+	return union, true
 }
 func activity(v *playerView, all map[string]*playerView, c cfg.Config, raid bool) partResult {
+	if v.role == "healer" && v.mana != nil && v.mana.hpKnown && !manaOff(c, manaCapacity) {
+		return healerActivity(v, all, c, raid)
+	}
 	counts := map[string]int64{"active_ms": v.activeMs, "alive_ms": v.aliveMs, "fight_ms": v.fightMs}
 	value, n, base := roleRatio(v, all, func(p *playerView) *big.Rat {
 		if !p.activityKnown {

@@ -16,7 +16,7 @@ func TestManaPartOnHealerRowsOnly(t *testing.T) {
 	dps := model.Actor{ID: "Player-fixture-dps", Name: "InventedDps-Example"}
 	kill.Players = []model.Actor{healer, dps}
 	kill.Roles = map[string]string{healer.ID: "healer", dps.ID: "dps"}
-	in := result.Input{Kind: model.RunRaid, ConfigVersion: "1.10.5", InstanceID: model.Some(99), Fights: []model.Fight{kill}}
+	in := result.Input{Kind: model.RunRaid, ConfigVersion: "1.10.5", InstanceID: model.Some(99), Fights: []model.Fight{kill}, Roster: kill.Players}
 	for _, p := range kill.Players {
 		in.Scores = append(in.Scores, model.NightScore{PlayerID: p.ID, Fights: []model.FightScore{{FightID: kill.ID, PlayerID: p.ID, Role: kill.Roles[p.ID], Parts: []model.Part{{Name: "output"}}}}})
 	}
@@ -26,9 +26,9 @@ func TestManaPartOnHealerRowsOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	if n := bytes.Count(out.Bytes, []byte(`"mana":`)); n != 1 {
-		t.Fatalf("mana keys %d, want the healer row's only", n)
+		t.Fatalf("mana keys %d, want the healer row's only: %s", n, out.Bytes)
 	}
-	if !bytes.Contains(out.Bytes, []byte(`"mana":{"score":50`)) {
+	if i := bytes.Index(out.Bytes, []byte(`"mana":{`)); i < 0 || !bytes.Contains(out.Bytes[i:], []byte(`"score":50`)) {
 		t.Fatal("the healer's mana part")
 	}
 }

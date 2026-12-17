@@ -143,6 +143,7 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 		return
 	}
 	n.boss[f.ID] = f.Boss
+	manaViews(f, all, c)
 	if n.runKind == model.RunRaid && f.Boss {
 		for id, v := range all {
 			v.offTank = v.role == "dps" && f.OffTanks[id]
@@ -183,6 +184,9 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 			}
 			if v.role == "healer" {
 				parts = withHealerUtility(f, v, all, parts, 3, partWeights(v.role, c), c)
+				if mana, ok := manaPart(f, v, all, matched[v.actor.Name], c); ok {
+					parts = append(parts, mana)
+				}
 			}
 			specBaselineApplied = offTank // no output, so no spec baseline is used
 			fs.Tenths, fs.Coverage, coverage = combine(parts, partWeights(v.role, c), c)
@@ -196,6 +200,9 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 				notBuilt := len(c.Scoring.MeasureWeights[name]) == 0 && !slices.Contains(c.Scoring.CoreParts[v.role], name) && !(v.role == "healer" && name == "output") ||
 					offTank && (name == "output" || name == "activity")
 				fs.Parts = append(fs.Parts, model.Part{Name: name, NotBuilt: notBuilt})
+			}
+			if v.role == "healer" && !manaAllOff(c) {
+				fs.Parts = append(fs.Parts, model.Part{Name: "mana"})
 			}
 		}
 		fs.UnrankedReason = coreReason(fs, c)

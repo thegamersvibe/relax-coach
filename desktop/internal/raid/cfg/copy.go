@@ -91,6 +91,7 @@ func (c *Config) clone() Config {
 	s.Healer.LowHealthFraction = copyPointer(s.Healer.LowHealthFraction)
 	s.Healer.UtilityWeights = maps.Clone(s.Healer.UtilityWeights)
 	s.Healer.UtilityOff = slices.Clone(s.Healer.UtilityOff)
+	s.Healer.ManaOff = slices.Clone(s.Healer.ManaOff)
 	s.Healer.DispelOffAuras = slices.Clone(s.Healer.DispelOffAuras)
 	s.Death.LostBossGapMs = copyPointer(s.Death.LostBossGapMs)
 	s.Death.SummaryWindowMs = copyPointer(s.Death.SummaryWindowMs)

@@ -89,6 +89,9 @@ type PartWeights struct {
 	Mechanics   float64 `json:"mechanics"`
 	Utility     float64 `json:"utility"`
 	Preparation float64 `json:"preparation"`
+	// Mana: the healer mana part (scoring 1.10.5 section 13); 0 for dps
+	// and tank.
+	Mana float64 `json:"mana"`
 }
 type NightWeights struct {
 	TrashShare    float64 `json:"trash_share"`
@@ -153,6 +156,11 @@ type Healer struct {
 	TeamChargeOff  bool     `json:"team_charge_off"`
 	UtilityOff     []string `json:"utility_off"`
 	DispelOffAuras []int64  `json:"dispel_off_auras"`
+	// Mana management (scoring 1.10.5 section 13). ManaDryFraction: own mana
+	// at or below this share of his maximum is dry. ManaOff: the officers'
+	// switched-off signals (capacity, dry_recovery, wasted_mana).
+	ManaDryFraction float64  `json:"mana_dry_fraction"`
+	ManaOff         []string `json:"mana_off"`
 }
 
 // The healer Output methods (Healer.OutputMethod).

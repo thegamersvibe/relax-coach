@@ -165,7 +165,7 @@ func validatePart(p model.Part) error {
 		return fmt.Errorf("result: not-built part has measured metadata")
 	}
 	switch p.Name {
-	case "output", "activity", "mechanics", "utility", "preparation":
+	case "output", "activity", "mechanics", "utility", "preparation", "mana":
 	default:
 		return fmt.Errorf("result: unknown part")
 	}

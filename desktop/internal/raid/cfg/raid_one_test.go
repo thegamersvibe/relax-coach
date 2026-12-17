@@ -184,6 +184,7 @@ func TestRaidOneScoringSeed(t *testing.T) {
 		"activity":    {"active_time": 100},
 		"mechanics":   {"deaths": 50, "avoidable": 30, "boss_swings": 20},
 		"preparation": {"stock": 25, "bag_gear": 25, "used": 25, "enchants": 25},
+		"mana":        {"dry_recovery": 70, "wasted_mana": 30}, // healer mana part (1.10.5 section 13)
 	}
 	if !reflect.DeepEqual(s.MeasureWeights, wantWeights) {
 		t.Errorf("measure_weights = %v, want %v", s.MeasureWeights, wantWeights)
