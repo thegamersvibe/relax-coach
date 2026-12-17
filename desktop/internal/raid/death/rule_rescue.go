@@ -93,11 +93,15 @@ func zeroHealth(c *context, id string, from int64) bool {
 	return false
 }
 
-// busy: a resurrection he cast from `from` to the death, or an effective
-// heal of his on another player whose latest health sample before it read
-// at most half his max health.
+// busy: a resurrection he cast from `from` to the death, or triage that
+// left him no free stretch of gcd_ms + rescue_reaction_ms in [from, death]:
+// triage is an effective heal of his on another player whose latest health
+// sample before it read at most half his max health. One triage heal in a
+// long window leaves him time to answer this death too.
 func busy(c *context, id string, from int64) bool {
+	need := c.gcdMs + *c.params.RescueReactionMs
 	last := map[string]model.Event{}
+	free, prev := false, from
 	for i := c.start; i <= c.end; i++ {
 		e := c.view.events[i]
 		if e.InfoUnit != "" && healthSample(e, e.InfoUnit) {
@@ -111,11 +115,12 @@ func busy(c *context, id string, from int64) bool {
 		}
 		if e.Kind == model.Heal && effective(e) > 0 && e.Dst.ID != c.victim.ID {
 			if s, ok := last[e.Dst.ID]; ok && s.HP.Present && 2*s.HP.V <= s.HPMax.V {
-				return true
+				free = free || e.TimeMs-prev >= need
+				prev = e.TimeMs
 			}
 		}
 	}
-	return false
+	return !free && c.at-prev < need
 }
 
 // position is the unit's latest X/Y in the rescue_position_ms before the
