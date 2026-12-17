@@ -133,6 +133,7 @@ type Fights struct {
 	PullGapMs                   int64   `json:"pull_gap_ms"`
 	TailMs                      int64   `json:"tail_ms"`
 	TankMinMeleeDamageShare     float64 `json:"tank_min_melee_damage_share"` // inclusive effective melee damage share (raid runs)
+	TankMinUnitHoldSwings       int64   `json:"tank_min_unit_hold_swings"`   // raid runs, two or more boss units: straight swings of one unit
 	TankMinBossSwingShare       float64 `json:"tank_min_boss_swing_share"`   // non-raid runs: at least this share of the landed swings
 	TankMinTopRatio             float64 `json:"tank_min_top_ratio"`          // non-raid runs: and at least this fraction of the top taker's count
 	ReentryGapMs                int64   `json:"reentry_gap_ms"`              // out and back into the same instance within this: one run

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "1.4.0",
+  "version": "1.5.0",
   "source": "DESIGN REQ-ENC-01/02; PHASE1-BRIEF R4. Default counts encounter boss units only; multi-boss overrides require sourced creature selectors. Mechanics are entered only for spells a real Forever log shows hitting players and whose Forever spell data shows they can be avoided; everything else stays out.",
   "default_target_rule": "boss_only",
   "encounters": [
@@ -58,6 +58,42 @@
       "mechanics": [],
       "threat_reset_spell_ids": [1306438],
       "threat_reset_ms": 3000
+    },
+    {
+      "id": 3339,
+      "name": "Time-Lost Battalion",
+      "source": "Hyjal Summit (instance 2981). One real log, 1 kill (16 Dec): three commanders are the encounter's boss units, each tanked and each killed (one UNIT_DIED line apiece); the max-health rule picked only 250080, so the other two commanders' damage and swings were read as adds. All three are listed by NPC id. The troops are not listed: they stay adds. No avoidable mechanic is entered.",
+      "boss_units": [
+        {
+          "id": 250080,
+          "source": "first commander; real log 16 Dec: Creature- unit, the most max health of the three (881,155), the only unit the max-health rule picked"
+        },
+        {
+          "id": 250081,
+          "source": "second commander; real log 16 Dec: Creature- unit, 809,710 max health, tanked and killed in the pull"
+        },
+        {
+          "id": 261790,
+          "source": "third commander; real log 16 Dec: Creature- unit, 714,450 max health, tanked and killed in the pull"
+        }
+      ],
+      "mechanics": []
+    },
+    {
+      "id": 3340,
+      "name": "Sylvestris and Stormwraith",
+      "source": "Hyjal Summit (instance 2981). One real log, 3 wipes and 1 kill (16-17 Dec): two boss units with the same max health (2,829,222); the max-health rule broke the tie by unit id and picked only the Creature- unit 257638, so the Vehicle- unit 250071 (about 60.9% of the damage dealers' boss damage, and most of the boss melee) was read as an add. Both are listed by NPC id. No avoidable mechanic is entered.",
+      "boss_units": [
+        {
+          "id": 250071,
+          "source": "English label Stormwraith; real log 16-17 Dec: Vehicle- unit, melee boss, 2,829,222 max health"
+        },
+        {
+          "id": 257638,
+          "source": "English label Sylvestris Dusksong; real log 16-17 Dec: Creature- unit, ranged boss (few melee swings), 2,829,222 max health"
+        }
+      ],
+      "mechanics": []
     },
     {
       "id": 3345,

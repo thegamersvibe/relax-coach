@@ -85,8 +85,8 @@
   },
   {
     "file": "desktop/internal/raid/score/view.go",
-    "old": "if !live && slices.Contains(revive[i], id) {",
-    "new": "if false && !live && slices.Contains(revive[i], id) {",
+    "old": "if !live && (slices.Contains(revive[i], id) || provesLife(e, id)) {",
+    "new": "if false && !live && (slices.Contains(revive[i], id) || provesLife(e, id)) {",
     "killed_by": "TestOutputAliveAndStreams",
     "rule": "resurrection time alive",
     "reanchored": "corpse-state rules (#202-#204): same mutation on the cfg.Revivals reader"
@@ -1277,10 +1277,10 @@
   },
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "if others == 0 {",
-    "new": "if false && others == 0 {",
+    "old": "if others == 0 && !n.tankCell[i] {",
+    "new": "if false && others == 0 && !n.tankCell[i] {",
     "killed_by": "TestLoneTankReasonEvenAboveCoverageCut",
-    "rule": "lone tank cannot rank at any coverage"
+    "rule": "lone tank without an outside cell cannot rank at any coverage"
   },
   {
     "file": "desktop/internal/raid/score/score.go",
@@ -3174,8 +3174,8 @@
   },
   {
     "file": "desktop/internal/raid/score/view.go",
-    "old": "if !live && slices.Contains(revive[i], id) {",
-    "new": "if !live && e.Dst.ID == id && e.Kind == model.Resurrect && len(slices.Clip(revive[i])) >= 0 {",
+    "old": "if !live && (slices.Contains(revive[i], id) || provesLife(e, id)) {",
+    "new": "if !live && (e.Dst.ID == id && e.Kind == model.Resurrect && len(slices.Clip(revive[i])) >= 0 || provesLife(e, id)) {",
     "killed_by": "TestCorpseStateTimeAliveEndsAtTheEffectiveRevival",
     "rule": "ALIVE time alive restarts at the effective revival (cfg.Revivals), corpse audit"
   },
@@ -3440,8 +3440,8 @@
   },
   {
     "file": "desktop/internal/raid/score/tank_survival.go",
-    "old": "survivalProfile(f, id, role)\n\tn.survival",
-    "new": "f.Specs[id]\n\tn.survival",
+    "old": "survivalProfile(f, id, role), metric)",
+    "new": "f.Specs[id], metric)",
     "killed_by": "TestW3Night_FeralTankUsesBearCell",
     "rule": "W3 the cell profile is the held-melee profile"
   },
@@ -3479,5 +3479,159 @@
     "new": "if p != v && (p.role == v.role || p.role == \"tank\") && p.aliveMs > 0 && p.observed && !p.offTank {",
     "killed_by": "TestHeld3489MeleeUnitTankIsNoDpsPeer",
     "rule": "with the 3489 holder a tank, a lone dps has no Output peer"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if others == 0 && !n.tankCell[i] {",
+    "new": "if others == 0 {",
+    "killed_by": "TestLoneTankCellTA1ScoredFromCellRanks",
+    "rule": "tank judging A: an outside cell on a tanked boss kill lifts the lone-tank reason"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if others == 0 && !n.tankCell[i] {",
+    "new": "if others == 0 && !n.tankCell[i] && false {",
+    "killed_by": "TestLoneTankCellTA2NoCellStaysLone",
+    "rule": "tank judging A: without a cell a lone tank keeps the reason"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "\t\tif fs.Role == \"tank\" {\n\t\t\tfor _, p := range fs.Parts {",
+    "new": "\t\tif true {\n\t\t\tfor _, p := range fs.Parts {",
+    "killed_by": "TestLoneTankCellDpsRowNeverLifts",
+    "rule": "tank judging A: only his tank rows can lift the reason"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "p.Name == \"output\" && p.Tenths.Present && model.IsExternalBaseline(p.Baseline)",
+    "new": "p.Name == \"output\" && p.Tenths.Present",
+    "killed_by": "TestLoneTankCellTrashOutputNeverLifts",
+    "rule": "tank judging A: output against a peer is not an outside cell"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\treturn runKind == model.RunRaid && f.Boss && fs.Role == \"healer\"",
+    "new": "\treturn f.Boss && fs.Role == \"healer\"",
+    "killed_by": "TestNightRole_HealerSwitchOnlyRaidBoss",
+    "rule": "a healer pull counts in any night role on a raid only"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\treturn runKind == model.RunRaid && f.Boss && fs.Role == \"healer\"",
+    "new": "\treturn runKind == model.RunRaid && fs.Role == \"healer\"",
+    "killed_by": "TestNightRole_HealerSwitchOnlyRaidBoss",
+    "rule": "a healer trash pull stays out of another night role"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": " || role != \"healer\" && bossHealerPull(runKind, f, fs))",
+    "new": ")",
+    "killed_by": "TestNightRole_HealerPullsCountForDpsNightRole",
+    "rule": "the night page and contributing set keep a healer boss pull"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "\t\tn.bossHealer[i].include(f, fs, coverage, n.farm[f.ID], n.runKind, c)",
+    "new": "",
+    "killed_by": "TestNightRole_HealerPullsCountForDpsNightRole",
+    "rule": "the night score keeps a healer boss pull"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "\t\t\tif roles[i] != \"healer\" {\n\t\t\t\tmerged := totals.plus(&n.bossHealer[i])",
+    "new": "\t\t\tif false {\n\t\t\t\tmerged := totals.plus(&n.bossHealer[i])",
+    "killed_by": "TestNightRole_HealerPullsCountForDpsNightRole",
+    "rule": "a dps night merges its healer boss pulls"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "\t\t\tif roles[i] != \"healer\" {\n\t\t\t\tmerged := totals.plus(&n.bossHealer[i])",
+    "new": "\t\t\tif true {\n\t\t\t\tmerged := totals.plus(&n.bossHealer[i])",
+    "killed_by": "TestNightRole_HealerNightCountsHealerPullsOnce",
+    "rule": "a healer night does not count its pulls twice"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": "if !live && (slices.Contains(revive[i], id) || provesLife(e, id)) {",
+    "new": "if !live && slices.Contains(revive[i], id) {",
+    "killed_by": "TestActivityReopensAtProofOfLife",
+    "rule": "1.10.4: life reopens at proof of life without a RESURRECT line"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": "if !live && (slices.Contains(revive[i], id) || provesLife(e, id)) {",
+    "new": "if !live && (false && slices.Contains(revive[i], id) || provesLife(e, id)) {",
+    "killed_by": "TestCorpseStateTimeAliveEndsAtTheEffectiveRevival",
+    "rule": "1.10.4: the effective revival still reopens life without an own line"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": "\treturn e.InfoUnit == id && e.HP.Present && e.HP.V > 0",
+    "new": "\treturn e.InfoUnit == id && e.HP.Present && e.HP.V >= 0",
+    "killed_by": "TestActivityReopensAtProofOfLife",
+    "rule": "1.10.4: a 0 HP sample proves no life"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": "\treturn e.InfoUnit == id && e.HP.Present && e.HP.V > 0",
+    "new": "\treturn e.HP.Present && e.HP.V > 0",
+    "killed_by": "TestActivityReopensAtProofOfLife",
+    "rule": "1.10.4: a sample of another unit proves no life"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": "\treturn e.InfoUnit == id && e.HP.Present && e.HP.V > 0",
+    "new": "\treturn e.Src.ID == id || e.InfoUnit == id && e.HP.Present && e.HP.V > 0",
+    "killed_by": "TestActivityReopensAtProofOfLife",
+    "rule": "1.10.4: a line of his without his own sample proves no life"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": "\treturn e.InfoUnit == id && e.HP.Present && e.HP.V > 0",
+    "new": "\treturn e.InfoUnit == id && e.HP.V > 0 || e.InfoUnit == id && !e.HP.Present",
+    "killed_by": "TestActivityReopensAtProofOfLife",
+    "rule": "1.10.4: a line describing him with no health value proves no life"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": "\treturn e.InfoUnit == id && e.HP.Present && e.HP.V > 0",
+    "new": "\treturn false",
+    "killed_by": "TestActivityReopensAtProofOfLife",
+    "rule": "1.10.4: his own sample above 0 proves life"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "return on && runKind == model.RunRaid && f.Boss && role == \"tank\" && c.Scoring.TankSurvival != nil && survivalRate(c, f, id, role, metric) != nil",
+    "new": "return on && f.Boss && role == \"tank\" && c.Scoring.TankSurvival != nil && survivalRate(c, f, id, role, metric) != nil",
+    "killed_by": "TestSurvivalPooled",
+    "rule": "W3 pull set: raid runs only"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "return on && runKind == model.RunRaid && f.Boss && role == \"tank\" && c.Scoring.TankSurvival != nil && survivalRate(c, f, id, role, metric) != nil",
+    "new": "return on && runKind == model.RunRaid && role == \"tank\" && c.Scoring.TankSurvival != nil && survivalRate(c, f, id, role, metric) != nil",
+    "killed_by": "TestSurvivalPooled",
+    "rule": "W3 pull set: boss pulls only"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "return on && runKind == model.RunRaid && f.Boss && role == \"tank\" && c.Scoring.TankSurvival != nil && survivalRate(c, f, id, role, metric) != nil",
+    "new": "return on && runKind == model.RunRaid && f.Boss && role == \"tank\" && c.Scoring.TankSurvival != nil",
+    "killed_by": "TestSurvivalPooled",
+    "rule": "W3 pull set: a pull needs his cell for the metric"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if roles[i] != \"healer\" {",
+    "new": "if roles[i] == \"dps\" {",
+    "killed_by": "TestNightRole_HealerPullScoresInTankNight",
+    "rule": "1.10.4: a tank night counts his healer boss pulls"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "return on && runKind == model.RunRaid",
+    "new": "return runKind == model.RunRaid",
+    "killed_by": "TestSurvivalPooled",
+    "rule": "W3 pull set: nothing while the switch is off"
   }
 ]

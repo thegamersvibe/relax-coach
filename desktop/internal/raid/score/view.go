@@ -89,7 +89,10 @@ func views(f model.Fight, c cfg.Config) map[string]*playerView {
 				v.alive = append(v.alive, interval{since, at})
 				live = false
 			}
-			if !live && slices.Contains(revive[i], id) {
+			// Alive again at the effective revival or (scoring 1.10.4)
+			// at the first line proving life, with or without a
+			// RESURRECT line.
+			if !live && (slices.Contains(revive[i], id) || provesLife(e, id)) {
 				since = at
 				live = true
 			}
@@ -120,6 +123,16 @@ func views(f model.Fight, c cfg.Config) map[string]*playerView {
 	}
 	lowHealthHealing(f, out, c)
 	return out
+}
+
+// provesLife reports a line showing player id alive after a death (scoring
+// 1.10.4): its advanced block describes him above 0 HP (his own cast or
+// swing, or a hit or heal he takes). A line of his without his own sample
+// proves nothing: a dead player's procs and bleeds still log him as the
+// source. Only the score view's life (activity, alive_ms) reads it; the
+// corpse state of the death rules stays on cfg.Revivals.
+func provesLife(e model.Event, id string) bool {
+	return e.InfoUnit == id && e.HP.Present && e.HP.V > 0
 }
 
 // activeAction reports an event that is the source doing something in the

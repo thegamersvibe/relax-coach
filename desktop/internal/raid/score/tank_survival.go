@@ -48,9 +48,22 @@ func (n *Night) holdSurvival(f model.Fight, id, role string, parts []partResult,
 	if t.swings == 0 {
 		return nil
 	}
-	profile := survivalProfile(f, id, role)
-	n.survival[n.index[id]].add(t, meleeRate(c, f.EncounterID, profile, cfg.MeleeMetricAvoided), meleeRate(c, f.EncounterID, profile, cfg.MeleeMetricCritCrush))
+	n.survival[n.index[id]].add(t, survivalRate(c, f, id, role, cfg.MeleeMetricAvoided), survivalRate(c, f, id, role, cfg.MeleeMetricCritCrush))
 	return &w3Pull{parts: slices.Clone(parts), mech: mech}
+}
+
+// survivalRate is the melee cell rate W3 pools id's boss melee on f against
+// for metric; nil leaves the pull out of that measure (B+7).
+func survivalRate(c cfg.Config, f model.Fight, id, role, metric string) *big.Rat {
+	return meleeRate(c, f.EncounterID, survivalProfile(f, id, role), metric)
+}
+
+// SurvivalPooled reports whether W3 pools id's boss melee on f for metric:
+// with the switch on (on is what the night passed to IncludeMeleeCells), a
+// raid boss pull on his tank row with a melee cell for his profile. The
+// tank's Why swing facts read the same pull set.
+func SurvivalPooled(on bool, c cfg.Config, runKind model.RunKind, f model.Fight, id, role, metric string) bool {
+	return on && runKind == model.RunRaid && f.Boss && role == "tank" && c.Scoring.TankSurvival != nil && survivalRate(c, f, id, role, metric) != nil
 }
 
 func meleeRate(c cfg.Config, encounter int64, profile, metric string) *big.Rat {

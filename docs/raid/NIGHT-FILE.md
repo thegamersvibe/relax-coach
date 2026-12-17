@@ -184,7 +184,10 @@ Scoring and local cards are not gated; old readers receive only accepted keys.
   the tank role in one of the night's boss fights, acted in it and was alive
   in it, whatever that other player's night role (scoring 1.9.0). Trash pulls
   never count. A lone tank is unranked with `no second tank to compare with`,
-  even above the coverage threshold. On a two-tank night that guard never
+  even above the coverage threshold, unless one of his tank rows had its
+  output scored against an outside baseline cell (scoring 1.10.4 and later;
+  such cells score boss kills only): he was measured against someone, so the
+  coverage gate decides. On a two-tank night that guard never
   unranks a tank, whether he solo-tanked a trash pull or a boss. A boss pull a
   player tanked counts in his night score and parts whatever his night role
   (raids only; the night-role election is unchanged). **The 0.60 coverage

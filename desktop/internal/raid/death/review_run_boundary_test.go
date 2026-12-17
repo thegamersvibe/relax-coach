@@ -20,7 +20,7 @@ func clockSpikeRun(t *testing.T, runEnd int64) fights.Run {
 	p := c.Scoring.Fights
 	params := fights.Params{PullGapMs: p.PullGapMs, TailMs: 100, ReentryGapMs: p.ReentryGapMs,
 		LowConfidenceFightMs:    c.Scoring.Confidence.LowConfidenceFightMs,
-		TankMinMeleeDamageShare: p.TankMinMeleeDamageShare, TankMinBossSwingShare: p.TankMinBossSwingShare, TankMinTopRatio: p.TankMinTopRatio, TankCapableClasses: c.TankCapableClasses(),
+		TankMinMeleeDamageShare: p.TankMinMeleeDamageShare, TankMinUnitHoldSwings: p.TankMinUnitHoldSwings, TankMinBossSwingShare: p.TankMinBossSwingShare, TankMinTopRatio: p.TankMinTopRatio, TankCapableClasses: c.TankCapableClasses(),
 		HealerRequiresNotTank: p.HealerRequiresNotTank, HealerMinHealingDamageRatio: p.HealerMinHealingDamageRatio,
 		HealerStrictlyGreater: p.HealerStrictlyGreater, BossUnitSelection: p.BossUnitSelection,
 		InstanceKind: c.InstanceKind, DetailsFor: func(model.Fight) bool { return true }}

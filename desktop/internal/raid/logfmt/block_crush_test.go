@@ -47,7 +47,7 @@ func TestDamageBlockedAndCrushing(t *testing.T) {
 		}
 	}
 	// A blocked value that is not a uint32 is unknown (0), never wrapped.
-	for _, bad := range []string{"-5", "x", "4294967296", "1.5", ""} {
+	for _, bad := range []string{"-5", "x", "4294967296", "4294967297", "1.5", ""} {
 		if e := decodeOne("SWING_DAMAGE_LANDED", true, suffix(bad, 0, 0)); e.Blocked != 0 {
 			t.Fatalf("blocked %q decoded as %d", bad, e.Blocked)
 		}

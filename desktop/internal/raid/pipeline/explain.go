@@ -37,6 +37,7 @@ type ExplainInput struct {
 	AvoidRoles  map[string][]string  // labelled spell -> roles its mechanic applies to (AvoidTally.Roles)
 	Config      cfg.Config
 	RunKind     model.RunKind // the run's label (fights.Run.Kind), as the night was scored with
+	MeleeCells  bool          // the tank survival switch the night was scored with (Night.IncludeMeleeCells)
 }
 
 // RaidSummaryView is the night's raid-wide summary.
@@ -796,6 +797,7 @@ func explainPlayer(in ExplainInput) (why, next, diag []string) {
 	}
 	why = append(why, noPeerLines(in)...)
 	why = append(why, offTankLines(in)...)
+	why = append(why, tankSwingLines(in)...)
 	// Next raid: only measured, player-controllable causes, ranked by the
 	// points their own cause lost (a measure's share of its part's loss).
 	type candidate struct {
