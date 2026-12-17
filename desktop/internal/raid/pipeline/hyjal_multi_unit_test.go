@@ -36,9 +36,9 @@ var (
 // 3340: both units have the same max health (the max-health rule alone picks
 // the Creature- unit by its id). The Vehicle swings 12 straight times at
 // SampleR (10 each: a short hold, 2.9% of its melee), then 40 straight at
-// SampleA (100 each). The Creature swings 3 straight at SampleB, then once at
-// SampleX (100 each): SampleX's one hit is 25% of that unit's melee and 2.3%
-// of both. SampleY deals 500 to the Vehicle and 100 to the Creature per tick.
+// SampleA (100 each). The Creature swings 6 straight at SampleB, then once at
+// SampleX (100 each): SampleB holds 12.4% of both units' melee, SampleX's one
+// hit is 1/7 of that unit's melee and 2.1% of both. SampleY deals 500 to the Vehicle and 100 to the Creature per tick.
 //
 // 3339: three commanders; the first has the most max health. Each swings 20
 // straight times (100 each): commander one at SampleB, two at SampleA, three
@@ -90,7 +90,7 @@ func hyjalMultiUnitLog(t *testing.T) []byte {
 		hit(ms, "SWING_DAMAGE_LANDED", duoStorm, multiTankA, duoStorm, duoMax, 100)
 		ms += 500
 	}
-	for i, dst := range []model.Actor{multiTankB, multiTankB, multiTankB, multiOneHit} {
+	for i, dst := range []model.Actor{multiTankB, multiTankB, multiTankB, multiTankB, multiTankB, multiTankB, multiOneHit} {
 		hit(3010+int64(i)*2000, "SWING_DAMAGE_LANDED", duoSyl, dst, duoSyl, duoMax, 100)
 	}
 	for tick := int64(2020); tick < 2020+28*2000; tick += 2000 {

@@ -24,6 +24,10 @@ type Params struct {
 	// TankMinMeleeDamageShare is the raid runs' inclusive share of effective
 	// hostile melee damage. Other runs keep the landed-swing rule below.
 	TankMinMeleeDamageShare float64
+	// TankMinUnitHoldSwings: on a raid pull with two or more boss or melee
+	// units, a player one unit swung at this many straight times is a tank
+	// whatever his share of the pull's melee.
+	TankMinUnitHoldSwings int64
 	// TankMinBossSwingShare and TankMinTopRatio are the non-raid runs' tank
 	// rule: at least this share of the landed swings and this fraction of the
 	// top taker's count.
@@ -810,6 +814,9 @@ func combat(e model.Event) bool {
 func validate(p Params) error {
 	if p.PullGapMs < 0 || p.TailMs < 0 || p.LowConfidenceFightMs < 0 || p.ReentryGapMs <= 0 || p.InstanceKind == nil || p.BossUnitSelection != "highest_max_health_damaged_creature" {
 		return errors.New("fights: invalid window, instance classifier or boss selection")
+	}
+	if p.TankMinUnitHoldSwings <= 0 {
+		return errors.New("fights: invalid unit hold")
 	}
 	for _, ratio := range []float64{p.TankMinMeleeDamageShare, p.TankMinBossSwingShare, p.TankMinTopRatio} {
 		if math.IsNaN(ratio) || math.IsInf(ratio, 0) || ratio <= 0 || ratio > 1 {

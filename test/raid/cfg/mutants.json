@@ -2835,5 +2835,12 @@
     "new": "return b.ID == -u.ID",
     "killed_by": "TestMeleeUnitsRefused",
     "rule": "a melee unit is never also a boss unit"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "f.TankMinUnitHoldSwings <= 0}",
+    "new": "f.TankMinUnitHoldSwings < 0}",
+    "killed_by": "TestReviewScoringFields",
+    "rule": "a unit hold of 0 swings is refused"
   }
 ]

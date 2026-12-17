@@ -102,6 +102,7 @@ func (s Scoring) validate() error {
 		fieldCheck{"fights.pull_gap_ms", f.PullGapMs <= 0},
 		fieldCheck{"fights.tail_ms", f.TailMs < 0 || f.TailMs > f.PullGapMs},
 		fieldCheck{"fights.tank_min_melee_damage_share", f.TankMinMeleeDamageShare <= 0 || !fraction(f.TankMinMeleeDamageShare)},
+		fieldCheck{"fights.tank_min_unit_hold_swings", f.TankMinUnitHoldSwings <= 0},
 		fieldCheck{"fights.tank_min_boss_swing_share", f.TankMinBossSwingShare <= 0 || !fraction(f.TankMinBossSwingShare)},
 		fieldCheck{"fights.tank_min_top_ratio", f.TankMinTopRatio <= 0 || !fraction(f.TankMinTopRatio)},
 		fieldCheck{"fights.reentry_gap_ms", f.ReentryGapMs <= 0},

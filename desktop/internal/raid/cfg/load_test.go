@@ -62,7 +62,7 @@ func TestLoadConfig(t *testing.T) {
 	if s.Fights.PullGapMs != 10000 || s.Fights.TailMs != 2500 || s.Confidence.LowConfidenceFightMs != 45000 {
 		t.Fatalf("fight defaults: %+v, %+v", s.Fights, s.Confidence)
 	}
-	if s.Fights.TankMinMeleeDamageShare != .20 || s.Fights.TankMinBossSwingShare != .15 || s.Fights.TankMinTopRatio != .5 || s.Fights.ReentryGapMs != 1800000 || !s.Fights.HealerRequiresNotTank || s.Fights.HealerMinHealingDamageRatio != 1 || !s.Fights.HealerStrictlyGreater {
+	if s.Fights.TankMinMeleeDamageShare != .20 || s.Fights.TankMinUnitHoldSwings != 5 || s.Fights.TankMinBossSwingShare != .15 || s.Fights.TankMinTopRatio != .5 || s.Fights.ReentryGapMs != 1800000 || !s.Fights.HealerRequiresNotTank || s.Fights.HealerMinHealingDamageRatio != 1 || !s.Fights.HealerStrictlyGreater {
 		t.Fatalf("role defaults: %+v", s.Fights)
 	}
 	if !reflect.DeepEqual(s.Weights.DPS, cfg.PartWeights{Output: 35, Activity: 25, Mechanics: 20, Utility: 10, Preparation: 10}) ||
@@ -91,7 +91,7 @@ func TestLoadConfig(t *testing.T) {
 	if len(s.Assignments) != 5 || s.Assignments[2].OutputToUtility != 15 {
 		t.Fatal("job table")
 	}
-	if len(c.Specs.Profiles) != 28 || len(c.SpecIDs.Classes) != 9 || len(c.Support.Effects) == 0 || len(c.Candidates.Encounters) != 22 || len(c.Encounters.Encounters) != 5 || c.Encounters.DefaultTargetRule != "boss_only" || len(c.Consumables.Categories) == 0 {
+	if len(c.Specs.Profiles) != 28 || len(c.SpecIDs.Classes) != 9 || len(c.Support.Effects) == 0 || len(c.Candidates.Encounters) != 22 || len(c.Encounters.Encounters) != 7 || c.Encounters.DefaultTargetRule != "boss_only" || len(c.Consumables.Categories) == 0 {
 		t.Fatal("missing catalogue")
 	}
 	if !reflect.DeepEqual(c.Realms.Labels, []string{"PvP-EU"}) || c.Instances.RaidGroupSizeAbove != 5 || len(c.Instances.Instances) != 3 || c.Instances.Instances[0].ID != 329 || c.Instances.Instances[0].Kind != "dungeon" {

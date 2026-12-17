@@ -13,11 +13,54 @@ type roleEvidence struct {
 	damage, healing map[string]int64
 	melee           map[[2]string]int64
 	friendlyMelee   map[[2]string]int64 // flagged-friendly recipients, even without a roster owner
+	runs            holdRuns
+}
+
+// holdRuns (1.10.4) keeps, per source unit and player, the longest run of the
+// unit's swings (landed or missed) at that player with no swing at another
+// player between them. Units are raw source IDs: the boss units are chosen
+// later (hold).
+type holdRuns struct {
+	best   map[[2]string]int64
+	holder map[string]string
+	run    map[string]int64
+}
+
+func newHoldRuns() holdRuns {
+	return holdRuns{best: map[[2]string]int64{}, holder: map[string]string{}, run: map[string]int64{}}
+}
+
+func (h holdRuns) add(e model.Event) {
+	if !player(e.Dst.ID) || !(e.Kind == model.Damage && e.Stream == model.SwingLanded || e.Kind == model.Missed && e.Sub == model.SubSwingMissed) {
+		return
+	}
+	if h.holder[e.Src.ID] != e.Dst.ID {
+		h.holder[e.Src.ID], h.run[e.Src.ID] = e.Dst.ID, 0
+	}
+	h.run[e.Src.ID]++
+	pair := [2]string{e.Src.ID, e.Dst.ID}
+	h.best[pair] = max(h.best[pair], h.run[e.Src.ID])
+}
+
+// hold is each player's best run over the boss pull's boss and melee units;
+// nil unless the pull has two or more of them (one unit: the share decides).
+func (h holdRuns) hold(f model.Fight) map[string]int64 {
+	if !f.Boss || len(f.BossUnits)+len(f.MeleeUnits) < 2 {
+		return nil
+	}
+	out := map[string]int64{}
+	for pair, n := range h.best {
+		if slices.Contains(f.BossUnits, pair[0]) || slices.Contains(f.MeleeUnits, pair[0]) {
+			out[pair[1]] = max(out[pair[1]], n)
+		}
+	}
+	return out
 }
 
 func collectRoleEvidence(events []model.Event) roleEvidence {
-	r := roleEvidence{damage: map[string]int64{}, healing: map[string]int64{}, melee: map[[2]string]int64{}, friendlyMelee: map[[2]string]int64{}}
+	r := roleEvidence{damage: map[string]int64{}, healing: map[string]int64{}, melee: map[[2]string]int64{}, friendlyMelee: map[[2]string]int64{}, runs: newHoldRuns()}
 	for _, e := range events {
+		r.runs.add(e)
 		if !e.Amount.Present {
 			continue
 		}
@@ -88,7 +131,7 @@ func (r roleEvidence) measured(f model.Fight, p Params) map[string]string {
 		}
 	}
 	f.Roles = map[string]string{}
-	refuseShareTanks(f, assignMeasuredRoles(f, p, timelines, melee, total), p)
+	refuseShareTanks(f, assignMeasuredRoles(f, p, timelines, melee, total, r.runs.hold(f)), p)
 	return f.Roles
 }
 

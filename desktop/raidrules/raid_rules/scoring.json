@@ -94,6 +94,7 @@
     "pull_gap_ms": 10000,
     "tail_ms": 2500,
     "tank_min_melee_damage_share": 0.20,
+    "tank_min_unit_hold_swings": 5,
     "tank_min_boss_swing_share": 0.15,
     "tank_min_top_ratio": 0.5,
     "reentry_gap_ms": 1800000,
