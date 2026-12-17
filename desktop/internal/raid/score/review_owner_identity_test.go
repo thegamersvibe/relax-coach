@@ -42,7 +42,7 @@ func TestHealerOwnerNameResolution(t *testing.T) {
 			// The fixture deliberately supplies a monotonic log, including the
 			// earlier healer death; this is an identity test, not a clock probe.
 			sort.SliceStable(f.Events, func(i, j int) bool { return f.Events[i].TimeMs < f.Events[j].TimeMs })
-			c := config(t)
+			c := lowHealthConfig(t)
 			ds, _, excluded, err := death.Review(f, f.EndMs, c)
 			if err != nil || excluded != 0 {
 				t.Fatalf("classifier error=%v excluded=%d", err, excluded)

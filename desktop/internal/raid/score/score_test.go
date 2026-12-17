@@ -15,6 +15,17 @@ var loadShippedRules = sync.OnceValues(func() (*cfg.Config, error) {
 	return cfg.Load("../../../../rules/raid")
 })
 
+// lowHealthConfig is the shipped rules with the healer Output method set to
+// low_health, the 1.10.4 individual measure: the tests that pin that
+// measure (cutoff, pets, absorbs, the team charge's Output values) run under
+// it, so it stays exactly what officers get by switching back to it.
+func lowHealthConfig(t *testing.T) cfg.Config {
+	t.Helper()
+	c := config(t)
+	c.Scoring.Healer.OutputMethod = cfg.OutputLowHealth
+	return c
+}
+
 func config(t *testing.T) cfg.Config {
 	t.Helper()
 	c, err := loadShippedRules()

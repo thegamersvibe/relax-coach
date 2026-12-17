@@ -160,7 +160,7 @@ func evidenceCheck(ns []model.NightScore, c cfg.Config) error {
 	return nil
 }
 func TestEvidenceRecomputationAndAuraEdge(t *testing.T) {
-	c := config(t)
+	c := lowHealthConfig(t)
 	for _, f := range []model.Fight{healingFixture(), fixture("dps", "dps", "tank", "tank"), fixture("healer"), fixture("tank")} {
 		var rs []model.PrepReport
 		for _, a := range f.Players {

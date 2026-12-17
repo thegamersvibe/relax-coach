@@ -37,11 +37,24 @@ func lowHealthHealing(f model.Fight, all map[string]*playerView, c cfg.Config) {
 	}
 }
 func healerOutput(f model.Fight, v *playerView, all map[string]*playerView, deaths []model.Death, c cfg.Config, raid bool) partResult {
-	n, total := 0, int64(0)
+	// The individual measure (scoring 1.10.5): answered healing (heals that
+	// answered damage debt plus consumed absorbs, answeredHealing), or the
+	// 1.10.4 low-health healing when the method is low_health. Both stay
+	// evidence either way.
+	lowHealth := c.Scoring.Healer.OutputMethod == cfg.OutputLowHealth
+	own := func(p *playerView) int64 {
+		if lowHealth {
+			return p.lowHealing
+		}
+		return p.answered + p.answeredAbsorb
+	}
+	n, total, lowTotal, answeredTotal := 0, int64(0), int64(0), int64(0)
 	for _, p := range all {
 		if p.role == "healer" && p.aliveMs > 0 && p.observed && !p.uncalibrated {
 			n++
-			total += p.lowHealing
+			total += own(p)
+			lowTotal += p.lowHealing
+			answeredTotal += p.answered + p.answeredAbsorb
 		}
 	}
 	// v is already a roster member. Exact owner names must identify only its
@@ -64,14 +77,15 @@ func healerOutput(f model.Fight, v *playerView, all map[string]*playerView, deat
 		team = decimal(c.Scoring.Healer.UnhealedTeamScore)
 	}
 	var individual *big.Rat
-	if n >= c.Scoring.Confidence.MinMeasurablePlayers && total > 0 && c.Scoring.Healer.LowHealthFraction != nil {
-		individual = ratioPoints(div(mul(integer(v.lowHealing), integer(int64(n))), integer(total)), c)
+	if n >= c.Scoring.Confidence.MinMeasurablePlayers && total > 0 && (!lowHealth || c.Scoring.Healer.LowHealthFraction != nil) {
+		individual = ratioPoints(div(mul(integer(own(v)), integer(int64(n))), integer(total)), c)
 	}
 	if v.aliveMs <= 0 || v.uncalibrated {
 		team = nil
 		individual = nil
 	}
-	counts := map[string]int64{"alive_ms": v.aliveMs, "low_health_effective": v.lowHealing, "team_low_health_effective": total, "baseline_players": int64(n), "unhealed_deaths": unhealed}
+	counts := map[string]int64{"alive_ms": v.aliveMs, "low_health_effective": v.lowHealing, "team_low_health_effective": lowTotal, "baseline_players": int64(n), "unhealed_deaths": unhealed,
+		"answered_effective": v.answered, "answered_absorb": v.answeredAbsorb, "team_answered": answeredTotal, "self_answered": v.selfAnswered}
 	weights := map[string]*big.Rat{"healer_team": mul(decimal(c.Scoring.Healer.TeamShare), integer(100)), "healer_individual": mul(decimal(c.Scoring.Healer.IndividualShare), integer(100))}
 	p := makePartExact("output", []measure{{"healer_team", team}, {"healer_individual", individual}}, weights, counts, c)
 	// 1.9.11 C2: with no other healer on a raid pull the individual measure

@@ -78,6 +78,9 @@ func TestSecondHealerDecimalScore(t *testing.T) {
 	c := decimalHealerConfig(t, .29, .71, 100)
 	f := fixture("healer", "healer", "tank")
 	a, b, target := f.Players[0], f.Players[1], f.Players[2]
+	// A damage debt larger than both heals: the same individual ratio under
+	// 1.10.5 answered healing and the 1.10.4 low-health measure.
+	f.Events = append(f.Events, mt.At(114000).Src(model.Actor{ID: f.BossUnits[0]}).Dst(target).Damage(5000, -1).Build())
 	f.Events = append(f.Events, model.Event{TimeMs: 115000, InfoUnit: target.ID, HP: model.Some(1), HPMax: model.Some(100)}, mt.At(116000).Src(a).Dst(target).Heal(1843, 0).Build(), mt.At(117000).Src(b).Dst(target).Heal(2133, 0).Build())
 	n := playerScore(t, score.Score([]model.Fight{f}, nil, nil, c), a)
 	p := part(t, n, "output")

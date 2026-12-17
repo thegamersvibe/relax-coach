@@ -31,7 +31,7 @@ func TestNotBuiltCoverageMaxima(t *testing.T) {
 					f.Events = append(f.Events, model.Event{TimeMs: 120000, InfoUnit: p.ID, HP: model.Some(40), HPMax: model.Some(100)}, mt.At(121000).Src(p).Dst(p).Heal(100, 0).Build())
 				}
 			}
-			c := config(t)
+			c := lowHealthConfig(t)
 			// A configured but unavailable measure retains the old denominator.
 			c.Scoring.MeasureWeights["utility"] = map[string]float64{"future": 100}
 			before := score.Score([]model.Fight{f}, nil, nil, c)[0]

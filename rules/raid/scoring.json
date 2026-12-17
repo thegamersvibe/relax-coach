@@ -88,7 +88,8 @@
     "individual_share": 0.5,
     "unhealed_team_score": 0,
     "unhealed_output_cap": 50,
-    "low_health_fraction": 0.5
+    "low_health_fraction": 0.5,
+    "output_method": "answered"
   },
   "fights": {
     "pull_gap_ms": 10000,

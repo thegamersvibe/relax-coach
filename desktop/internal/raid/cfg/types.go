@@ -123,7 +123,18 @@ type Healer struct {
 	UnhealedTeamScore float64  `json:"unhealed_team_score"`
 	UnhealedOutputCap float64  `json:"unhealed_output_cap"`
 	LowHealthFraction *float64 `json:"low_health_fraction"`
+	// OutputMethod picks the individual Output measure (scoring 1.10.5):
+	// "answered" (healing that answered damage the target took this pull)
+	// or "low_health" (the 1.10.4 measure: healing on players last seen at
+	// or below LowHealthFraction).
+	OutputMethod string `json:"output_method"`
 }
+
+// The healer Output methods (Healer.OutputMethod).
+const (
+	OutputAnswered  = "answered"
+	OutputLowHealth = "low_health"
+)
 
 // Fights supplies pull and role rules. On raid runs the tank share uses effective
 // hostile melee damage to participants (boss units only on bosses); other runs

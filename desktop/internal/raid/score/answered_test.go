@@ -1,6 +1,7 @@
 package score_test
 
 import (
+	"sort"
 	"testing"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
@@ -98,7 +99,7 @@ func TestAnsweredHealingAbsorbsInFull(t *testing.T) {
 // the warning hit is not admitted and is answered as usual.
 func TestAnsweredHealingSkipsAdmittedAvoidable(t *testing.T) {
 	f := fixture("healer", "healer", "dps")
-	f.EncounterID = 3345
+	f.InstanceID, f.EncounterID = 2981, 3345 // Hyjal Summit, Gharalis
 	a, b := f.Players[0], f.Players[1]
 	pool := mt.Creature("Spit Pool", 77)
 	f.Events = append(f.Events,
@@ -107,12 +108,17 @@ func TestAnsweredHealingSkipsAdmittedAvoidable(t *testing.T) {
 		mt.At(113000).Src(a).Dst(a).Heal(2000, 0).Build(),
 		mt.At(114000).Src(b).Dst(b).Heal(10, 0).Build(),
 	)
+	// A log in file order: admission refuses a backward clock step.
+	sort.SliceStable(f.Events, func(i, j int) bool { return f.Events[i].TimeMs < f.Events[j].TimeMs })
 	c := outputCounts(t, f, a)
 	if c["answered_effective"] != 1000 || c["self_answered"] != 1000 {
 		t.Fatalf("only the warning hit's 1000 is answered: %v", c)
 	}
-	f.Events[len(f.Events)-3].SpellID = 1263739 // not a mechanic: answered in full
-	f.Events[len(f.Events)-4].SpellID = 1263739
+	for i := range f.Events {
+		if f.Events[i].SpellID == 1263738 {
+			f.Events[i].SpellID = 1263739 // not a mechanic: answered in full
+		}
+	}
 	if c := outputCounts(t, f, a); c["answered_effective"] != 2000 {
 		t.Fatalf("unflagged damage is answered in full: %v", c)
 	}

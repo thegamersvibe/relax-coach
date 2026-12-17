@@ -15,6 +15,10 @@ type playerView struct {
 	role                                  string
 	alive                                 []interval
 	aliveMs, damage, activeMs, lowHealing int64
+	// answered healing (scoring 1.10.5, answeredHealing): heals that
+	// answered a roster target's damage debt, consumed absorbs he cast, and
+	// the part of the heals that answered his own debt.
+	answered, answeredAbsorb, selfAnswered int64
 	// fightMs is the whole pull (scoring 1.8.0): output and activity rates
 	// divide by it, never by time alive, so time dead counts as zero.
 	fightMs       int64
@@ -122,6 +126,7 @@ func views(f model.Fight, c cfg.Config) map[string]*playerView {
 		}
 	}
 	lowHealthHealing(f, out, c)
+	answeredHealing(f, out, c)
 	return out
 }
 
