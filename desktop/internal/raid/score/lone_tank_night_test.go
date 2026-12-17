@@ -101,8 +101,7 @@ func TestLoneTankJudgedPerNightTrueLoneTank(t *testing.T) {
 			edit: func(fights []model.Fight) {
 				for i := range fights {
 					p := fights[i].Players[1]
-					// His own lines are ticks (1.10.4: a cast would prove life).
-					fights[i].Events = append(corpseTicks(fights[i].Events, p), model.Event{TimeMs: fights[i].StartMs, Kind: model.UnitDied, DiedFlag: model.Some(0), Dst: p})
+					fights[i].Events = append(fights[i].Events, model.Event{TimeMs: fights[i].StartMs, Kind: model.UnitDied, DiedFlag: model.Some(0), Dst: p})
 				}
 			},
 		},

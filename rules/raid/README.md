@@ -139,10 +139,11 @@ The same release adds three corrections found replaying a raid night.
   boss pull he tanked (1.9.11 R1). The election still counts rows by role, and
   trash and dungeon pulls are unchanged.
 - Life after a death: for Activity and `alive_ms`, a player who died is alive
-  again from the first line proving life: his own action (a cast, an attack, a
-  direct heal, an interrupt or a dispel; never a periodic tick) or a health
-  sample of his above 0, with or without a RESURRECT line (an unlogged
-  soulstone or self-resurrection). Activity still divides by the whole pull.
+  again from the first line whose advanced block shows him above 0 HP (his
+  own cast or swing, or a hit or heal he takes), with or without a RESURRECT
+  line (an unlogged soulstone or self-resurrection). A line of his without
+  his own sample proves nothing: a dead player's procs and bleeds still log
+  him as the source. Activity still divides by the whole pull.
   The death rules' corpse state (avoidable, carrier, aggro, wipe call) still
   reads the RESURRECT-based revival.
 

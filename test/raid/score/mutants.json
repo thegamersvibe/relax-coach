@@ -3559,44 +3559,44 @@
   },
   {
     "file": "desktop/internal/raid/score/view.go",
-    "old": "\treturn e.Src.ID == id && activeAction(e) || e.InfoUnit == id && e.HP.Present && e.HP.V > 0",
-    "new": "\treturn e.Src.ID == id || e.InfoUnit == id && e.HP.Present && e.HP.V > 0",
-    "killed_by": "TestActivityReopensAtProofOfLife",
-    "rule": "1.10.4: a periodic tick proves no life"
+    "old": "if !live && (slices.Contains(revive[i], id) || provesLife(e, id)) {",
+    "new": "if !live && (false && slices.Contains(revive[i], id) || provesLife(e, id)) {",
+    "killed_by": "TestCorpseStateTimeAliveEndsAtTheEffectiveRevival",
+    "rule": "1.10.4: the effective revival still reopens life without an own line"
   },
   {
     "file": "desktop/internal/raid/score/view.go",
-    "old": "\treturn e.Src.ID == id && activeAction(e) || e.InfoUnit == id && e.HP.Present && e.HP.V > 0",
-    "new": "\treturn activeAction(e) || e.InfoUnit == id && e.HP.Present && e.HP.V > 0",
-    "killed_by": "TestActivityReopensAtProofOfLife",
-    "rule": "1.10.4: another player's action proves no life"
-  },
-  {
-    "file": "desktop/internal/raid/score/view.go",
-    "old": "\treturn e.Src.ID == id && activeAction(e) || e.InfoUnit == id && e.HP.Present && e.HP.V > 0",
-    "new": "\treturn e.Src.ID == id && activeAction(e) || e.HP.Present && e.HP.V > 0",
-    "killed_by": "TestActivityReopensAtProofOfLife",
-    "rule": "1.10.4: another unit's health sample proves no life"
-  },
-  {
-    "file": "desktop/internal/raid/score/view.go",
-    "old": "\treturn e.Src.ID == id && activeAction(e) || e.InfoUnit == id && e.HP.Present && e.HP.V > 0",
-    "new": "\treturn e.Src.ID == id && activeAction(e) || e.InfoUnit == id && e.HP.Present && e.HP.V >= 0",
+    "old": "\treturn e.InfoUnit == id && e.HP.Present && e.HP.V > 0",
+    "new": "\treturn e.InfoUnit == id && e.HP.Present && e.HP.V >= 0",
     "killed_by": "TestActivityReopensAtProofOfLife",
     "rule": "1.10.4: a 0 HP sample proves no life"
   },
   {
     "file": "desktop/internal/raid/score/view.go",
-    "old": "\treturn e.Src.ID == id && activeAction(e) || e.InfoUnit == id && e.HP.Present && e.HP.V > 0",
-    "new": "\treturn e.Src.ID == id && activeAction(e)",
+    "old": "\treturn e.InfoUnit == id && e.HP.Present && e.HP.V > 0",
+    "new": "\treturn e.HP.Present && e.HP.V > 0",
     "killed_by": "TestActivityReopensAtProofOfLife",
-    "rule": "1.10.4: an own health sample above 0 proves life"
+    "rule": "1.10.4: a sample of another unit proves no life"
   },
   {
     "file": "desktop/internal/raid/score/view.go",
-    "old": "if !live && (slices.Contains(revive[i], id) || provesLife(e, id)) {",
-    "new": "if !live && (false && slices.Contains(revive[i], id) || provesLife(e, id)) {",
-    "killed_by": "TestCorpseStateTimeAliveEndsAtTheEffectiveRevival",
-    "rule": "1.10.4: the effective revival still reopens life without an own line"
+    "old": "\treturn e.InfoUnit == id && e.HP.Present && e.HP.V > 0",
+    "new": "\treturn e.Src.ID == id || e.InfoUnit == id && e.HP.Present && e.HP.V > 0",
+    "killed_by": "TestActivityReopensAtProofOfLife",
+    "rule": "1.10.4: a line of his without his own sample proves no life"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": "\treturn e.InfoUnit == id && e.HP.Present && e.HP.V > 0",
+    "new": "\treturn e.InfoUnit == id && e.HP.V > 0 || e.InfoUnit == id && !e.HP.Present",
+    "killed_by": "TestActivityReopensAtProofOfLife",
+    "rule": "1.10.4: a line describing him with no health value proves no life"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": "\treturn e.InfoUnit == id && e.HP.Present && e.HP.V > 0",
+    "new": "\treturn false",
+    "killed_by": "TestActivityReopensAtProofOfLife",
+    "rule": "1.10.4: his own sample above 0 proves life"
   }
 ]

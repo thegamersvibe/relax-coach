@@ -25,8 +25,7 @@ func TestWholePullOutputPeersMustBeAlive(t *testing.T) {
 		}
 		events = append(events, e)
 	}
-	// His cast is a tick (1.10.4: a cast would prove life); he stays observed.
-	f.Events = append(corpseTicks(events, dead), model.Event{TimeMs: f.StartMs, Kind: model.UnitDied, DiedFlag: model.Some(0), Dst: dead})
+	f.Events = append(events, model.Event{TimeMs: f.StartMs, Kind: model.UnitDied, DiedFlag: model.Some(0), Dst: dead})
 	ns := score.Score([]model.Fight{f}, nil, nil, config(t))
 	for _, n := range ns {
 		if n.PlayerID != f.Players[0].ID {

@@ -32,8 +32,7 @@ func TestZeroAliveHasNoRelativeOrHealerOutput(t *testing.T) {
 	for _, role := range []string{"dps", "healer"} {
 		f := fixture(role, role, role)
 		a := f.Players[0]
-		// His own lines are ticks (1.10.4: a cast would prove life).
-		f.Events = append(corpseTicks(f.Events, a), mt.At(f.StartMs).Dst(a).Died(0).Build())
+		f.Events = append(f.Events, mt.At(f.StartMs).Dst(a).Died(0).Build())
 		n := playerScore(t, score.Score([]model.Fight{f}, nil, nil, config(t)), a)
 		for _, name := range []string{"output", "activity"} {
 			p := part(t, n, name)
