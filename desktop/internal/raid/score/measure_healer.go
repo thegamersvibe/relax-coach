@@ -73,7 +73,8 @@ func healerOutput(f model.Fight, v *playerView, all map[string]*playerView, deat
 		}
 	}
 	team := decimal(c.Scoring.CountStartScore)
-	if unhealed > 0 {
+	charged := unhealed > 0 && !c.Scoring.Healer.TeamChargeOff
+	if charged {
 		team = decimal(c.Scoring.Healer.UnhealedTeamScore)
 	}
 	var individual *big.Rat
@@ -105,9 +106,13 @@ func healerOutput(f model.Fight, v *playerView, all map[string]*playerView, deat
 	if p.Tenths.Present {
 		p.Baseline = "role"
 		p.Provisional = n < c.Scoring.Confidence.MinBaselinePlayers
-		if unhealed > 0 {
+		if charged {
 			p.Tenths.V = min(p.Tenths.V, points(decimal(c.Scoring.Healer.UnhealedOutputCap), c).V)
 		}
+	}
+	if c.Scoring.Healer.TeamChargeOff {
+		p.Evidence.Counts["team_charge_off"] = 1
+		p.Evidence.Text = "Team charge turned off by officers."
 	}
 	return p
 }

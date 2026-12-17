@@ -70,6 +70,7 @@ func (c *Config) clone() Config {
 	out.snapshot = nil
 	out.avoidable = cloneHostedAvoidable(c.avoidable)
 	out.avoidableDropped = slices.Clone(c.avoidableDropped)
+	out.healerDropped = slices.Clone(c.healerDropped)
 	out.Healers = c.Healers.clone()
 	s := &out.Scoring
 	s.ForeverBaseline = copyPointer(s.ForeverBaseline)
@@ -88,6 +89,8 @@ func (c *Config) clone() Config {
 	s.RoundingStep = copyPointer(s.RoundingStep)
 	s.Healer.LowHealthFraction = copyPointer(s.Healer.LowHealthFraction)
 	s.Healer.UtilityWeights = maps.Clone(s.Healer.UtilityWeights)
+	s.Healer.UtilityOff = slices.Clone(s.Healer.UtilityOff)
+	s.Healer.DispelOffAuras = slices.Clone(s.Healer.DispelOffAuras)
 	s.Death.LostBossGapMs = copyPointer(s.Death.LostBossGapMs)
 	s.Death.SummaryWindowMs = copyPointer(s.Death.SummaryWindowMs)
 	s.Death.RescueReactionMs = copyPointer(s.Death.RescueReactionMs)

@@ -117,6 +117,8 @@ func (s Scoring) validate() error {
 		fieldCheck{"healer.output_method", h.OutputMethod != OutputAnswered && h.OutputMethod != OutputLowHealth},
 		fieldCheck{"healer.utility_weights", !validUtilityWeights(h.UtilityWeights)},
 		fieldCheck{"healer.utility_min_opportunities", h.UtilityMinOpportunities < 0},
+		fieldCheck{"healer.utility_off", !validUtilityOff(h.UtilityOff)},
+		fieldCheck{"healer.dispel_off_auras", !validAuraIDs(h.DispelOffAuras)},
 		fieldCheck{"death.full_health_fraction", d.FullHealthFraction <= 0 || !fraction(d.FullHealthFraction)},
 		fieldCheck{"death.min_health_samples", d.MinHealthSamples < 1},
 		fieldCheck{"death.raidwide_share", d.RaidwideShare <= 0 || !fraction(d.RaidwideShare)},

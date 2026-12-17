@@ -95,7 +95,10 @@
       "mana": 30,
       "battle_rez": 20
     },
-    "utility_min_opportunities": 3
+    "utility_min_opportunities": 3,
+    "team_charge_off": false,
+    "utility_off": [],
+    "dispel_off_auras": []
   },
   "fights": {
     "pull_gap_ms": 10000,

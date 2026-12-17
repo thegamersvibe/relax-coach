@@ -4,6 +4,7 @@ import (
 	"maps"
 	"math/big"
 	"slices"
+	"strings"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
@@ -38,16 +39,49 @@ func healerUtility(f model.Fight, v *playerView, all map[string]*playerView, c c
 	end := f.StartMs + max(int64(0), duration(f).V)
 	me, class := v.actor.ID, f.Classes[v.actor.ID]
 	var out []measure
-	if m := dispels(f, events, end, v, all, c, counts); m != nil {
-		out = append(out, measure{"dispels", m})
+	off := c.Scoring.Healer.UtilityOff
+	for _, m := range off {
+		counts["utility_off."+m] = 1
 	}
-	if m := manaCooldowns(f, events, end, me, class, v, all, c, counts); m != nil {
-		out = append(out, measure{"mana", m})
-	}
-	if m := battleRez(f, events, end, me, class, v, all, c, counts); m != nil {
-		out = append(out, measure{"battle_rez", m})
+	// A measure switched off by officers is not read at all: excluded,
+	// never 0 or 100, and no evidence of it.
+	for _, m := range []struct {
+		name string
+		read func() *big.Rat
+	}{
+		{"dispels", func() *big.Rat { return dispels(f, events, end, v, all, c, counts) }},
+		{"mana", func() *big.Rat { return manaCooldowns(f, events, end, me, class, v, all, c, counts) }},
+		{"battle_rez", func() *big.Rat { return battleRez(f, events, end, me, class, v, all, c, counts) }},
+	} {
+		if slices.Contains(off, m.name) {
+			continue
+		}
+		if r := m.read(); r != nil {
+			out = append(out, measure{m.name, r})
+		}
 	}
 	return out, counts
+}
+
+// utilityOffText names the Utility measures officers switched off.
+func utilityOffText(off []string) string {
+	names := map[string]string{"dispels": "Dispels", "mana": "Mana cooldowns", "battle_rez": "Battle rez"}
+	var out []string
+	for _, m := range []string{"dispels", "mana", "battle_rez"} {
+		if slices.Contains(off, m) {
+			out = append(out, names[m])
+		}
+	}
+	if len(out) == 0 {
+		return ""
+	}
+	text := strings.Join(out, ", ")
+	if len(out) == 3 {
+		text = "Utility"
+	} else if len(out) > 1 {
+		text = strings.ToUpper(text[:1]) + strings.ToLower(text[1:])
+	}
+	return text + " turned off by officers."
 }
 
 func dispels(f model.Fight, events []model.Event, end int64, v *playerView, all map[string]*playerView, c cfg.Config, counts map[string]int64) *big.Rat {
@@ -82,6 +116,7 @@ func dispels(f model.Fight, events []model.Event, end int64, v *playerView, all 
 		at  int64
 	}
 	closed := map[key]ended{}
+	offSeen := map[int64]bool{} // debuffs officers switched off, seen this pull
 	credited := map[int]bool{}
 	opportunity, done, apps := integer(0), int64(0), 0
 	for _, e := range events {
@@ -93,6 +128,10 @@ func dispels(f model.Fight, events []model.Event, end int64, v *playerView, all 
 		// mechanic like a spreading disease is written source = target); a
 		// debuff one player puts on another is not an opportunity.
 		case e.Kind == model.AuraApplied && e.AuraType == "DEBUFF" && all[e.Dst.ID] != nil && (all[owner(f, e.Src.ID)] == nil || e.Src.ID == e.Dst.ID):
+			if slices.Contains(c.Scoring.Healer.DispelOffAuras, e.SpellID) {
+				offSeen[e.SpellID] = true
+				continue
+			}
 			k := key{e.Dst.ID, e.SpellID}
 			t := types[e.SpellID]
 			if len(t) != 1 {
@@ -130,6 +169,9 @@ func dispels(f model.Fight, events []model.Event, end int64, v *playerView, all 
 		}
 	}
 	counts["dispels_done"] = done
+	if len(offSeen) > 0 {
+		counts["dispel_auras_off"] = int64(len(offSeen))
+	}
 	counts["dispel_opportunity_hundredths"] = round(mul(opportunity, integer(100)))
 	if opportunity.Sign() == 0 || opportunity.Cmp(decimal(c.Scoring.Healer.UtilityMinOpportunities)) < 0 {
 		return nil
@@ -255,6 +297,17 @@ func battleRez(f model.Fight, events []model.Event, end int64, me, class string,
 // utility part (not built for healers before 1.10.5); a dropped Utility
 // keeps it, with its evidence and utility_not_counted.lowered.
 func withHealerUtility(f model.Fight, v *playerView, all map[string]*playerView, parts []partResult, i int, weights map[string]float64, c cfg.Config) []partResult {
+	parts = healerUtilityPart(f, v, all, parts, i, weights, c)
+	if text := utilityOffText(c.Scoring.Healer.UtilityOff); text != "" {
+		if parts[i].Evidence.Counts["utility_not_counted.lowered"] == 1 {
+			text = parts[i].Evidence.Text + " " + text
+		}
+		parts[i].Evidence.Text = text
+	}
+	return parts
+}
+
+func healerUtilityPart(f model.Fight, v *playerView, all map[string]*playerView, parts []partResult, i int, weights map[string]float64, c cfg.Config) []partResult {
 	measures, counts := healerUtility(f, v, all, c)
 	base := parts[i]
 	for k, n := range counts {

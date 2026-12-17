@@ -152,3 +152,20 @@ func validUtilityWeights(w map[string]float64) bool {
 	}
 	return len(w) > 0 && sum == 100
 }
+
+// validUtilityOff: Utility measure names, each once.
+func validUtilityOff(off []string) bool {
+	return stringsUnique(off) && !slices.ContainsFunc(off, func(m string) bool { return m != "dispels" && m != "mana" && m != "battle_rez" })
+}
+
+// validAuraIDs: positive ids, each once.
+func validAuraIDs(ids []int64) bool {
+	seen := map[int64]bool{}
+	for _, id := range ids {
+		if id <= 0 || seen[id] {
+			return false
+		}
+		seen[id] = true
+	}
+	return true
+}

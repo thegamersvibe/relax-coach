@@ -96,6 +96,9 @@ type HostedRules struct {
 	// avoidableDroppedEntries counts the entries left out, one per entry
 	// whatever its records (a section dropped whole: each entry it carried).
 	avoidableDroppedEntries int
+	// Healer: the optional officer healer section (nil: built-in policy).
+	Healer        *HostedHealer
+	HealerDropped []HostedRefusal
 
 	schema    int64
 	specOrder []string // the document's spec order, for the refusal order
@@ -349,7 +352,7 @@ func (p *hostedParser) value(path string, depth int) *hostedNode {
 			// The top-level avoidable value is read softly: a raw problem in it
 			// drops only the entry or section that holds it (readHostedAvoidable).
 			soft, mute := p.soft, p.mute
-			p.soft = soft || depth == 0 && key == "avoidable"
+			p.soft = soft || depth == 0 && (key == "avoidable" || key == "healer")
 			p.mute = mute || canMute && n.nbad > HostedRulesMaxRefusals
 			p.list = p.soft && depth == 1 && (key == "abilities" || key == "progressBosses")
 			v := p.value(field, depth+1)
@@ -553,6 +556,8 @@ var hostedDocumentShape = func() *hostedShapeSpec {
 		// Shape-checked on its own by readHostedAvoidable: its problems drop
 		// entries, never the document.
 		{"avoidable", &hostedShapeSpec{kind: hsAny}, true},
+		// Read on its own by readHostedHealer (scoring 1.10.5 section 5).
+		{"healer", &hostedShapeSpec{kind: hsAny}, true},
 	}}
 }()
 
@@ -705,6 +710,9 @@ func hostedDocument(root *hostedNode) *HostedRules {
 	}
 	if a, ok := root.get("avoidable"); ok {
 		doc.Avoidable, doc.AvoidableDropped, doc.avoidableDroppedEntries = readHostedAvoidable(a)
+	}
+	if h, ok := root.get("healer"); ok {
+		doc.Healer, doc.HealerDropped = readHostedHealer(h)
 	}
 	// Content checks need the schema and the documents' spec order.
 	doc.schema = root.field("schema").integer()

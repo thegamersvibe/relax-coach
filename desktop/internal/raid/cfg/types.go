@@ -38,6 +38,9 @@ type Config struct {
 	// avoidableDroppedEntries: how many entries those refusals left out
 	// (HostedAvoidableDroppedEntries).
 	avoidableDroppedEntries int
+	// healerDropped: officer healer-section entries not applied, one refusal
+	// each (HostedHealerDropped; scoring 1.10.5 section 5).
+	healerDropped []HostedRefusal
 }
 
 type Scoring struct {
@@ -136,6 +139,13 @@ type Healer struct {
 	// UtilityMinOpportunities: the dispel measure exists from this many
 	// (fractional) removal opportunities.
 	UtilityMinOpportunities float64 `json:"utility_min_opportunities"`
+	// Officer switches (scoring 1.10.5 section 5), all off-only: the zero
+	// value is the built-in policy. TeamChargeOff: an unhealed death costs
+	// healers no points (the verdict stays). UtilityOff: Utility measures
+	// left out. DispelOffAuras: debuffs that are no dispel opportunity.
+	TeamChargeOff  bool     `json:"team_charge_off"`
+	UtilityOff     []string `json:"utility_off"`
+	DispelOffAuras []int64  `json:"dispel_off_auras"`
 }
 
 // The healer Output methods (Healer.OutputMethod).
