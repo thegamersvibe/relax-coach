@@ -372,7 +372,7 @@ func (b *Builder) Page(run fights.Run, parsed logfmt.ParseReport, officerPath st
 					mine = append(mine, d)
 				}
 			}
-			row.Why, row.Next = ExplainPlayer(ExplainInput{Night: s, Summary: summary, Fights: fightsByID, Deaths: mine, Avoidable: countedAvoid.Player[a.ID], AvoidRoles: countedAvoid.Roles, DamageTaken: countedAvoid.Taken[a.ID], Config: c, RunKind: run.Kind, MeleeCells: meleeCellsReady})
+			row.Why, row.Next = ExplainPlayer(ExplainInput{Night: s, Summary: summary, Fights: fightsByID, Deaths: mine, Avoidable: countedAvoid.Player[a.ID], AvoidRoles: countedAvoid.Roles, DamageTaken: countedAvoid.Taken[a.ID], Config: c, RunKind: run.Kind, MeleeCells: meleeCellsReady, Swings: countedAvoid.Swings})
 		}
 		if !s.Tenths.Present {
 			p.Unscored = append(p.Unscored, row)

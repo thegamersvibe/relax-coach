@@ -634,10 +634,11 @@
   },
   {
     "file": "desktop/internal/raid/pipeline/page.go",
-    "old": "Config: c, RunKind: run.Kind, MeleeCells: score.MeleeCellsReady})",
-    "new": "Config: c, MeleeCells: score.MeleeCellsReady})",
+    "old": "Config: c, RunKind: run.Kind, MeleeCells: meleeCellsReady, Swings: countedAvoid.Swings})",
+    "new": "Config: c, MeleeCells: meleeCellsReady, Swings: countedAvoid.Swings})",
     "killed_by": "TestRaidPageWipesLineFollowsTheRunKind",
-    "rule": "EXPLAIN reads the run kind the night was scored with (#186)"
+    "rule": "EXPLAIN reads the run kind the night was scored with (#186)",
+    "reanchored": "FU-W3: page.go reads the switch through meleeCellsReady and hands the stored swing facts; same mutation"
   },
   {
     "file": "desktop/raid.html",
@@ -711,9 +712,17 @@
   },
   {
     "file": "desktop/internal/raid/pipeline/page.go",
-    "old": "MeleeCells: score.MeleeCellsReady})",
-    "new": "MeleeCells: true})",
+    "old": "MeleeCells: meleeCellsReady, Swings:",
+    "new": "MeleeCells: true, Swings:",
     "killed_by": "TestRaidPageSwingLinesFollowTheSwitch",
-    "rule": "the page Why reads the tank survival switch the night was scored with"
+    "rule": "the page Why reads the tank survival switch the night was scored with",
+    "reanchored": "FU-W3: page.go reads the switch through meleeCellsReady and hands the stored swing facts; same mutation"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/page.go",
+    "old": "var meleeCellsReady = score.MeleeCellsReady",
+    "new": "var meleeCellsReady = true",
+    "killed_by": "TestRaidPageSwingLinesFollowTheSwitch",
+    "rule": "FU-W3: the page's switch is the shipped constant; only a test turns it on"
   }
 ]
