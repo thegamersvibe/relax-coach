@@ -75,7 +75,7 @@ func TestHostedDispelDebuffs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []cfg.HostedRefusal{{"invalid_spell_id", "$.healer.dispelDebuffs[0].auraId"}, {"duplicate_dispel_debuff", "$.healer.dispelDebuffs[2].auraId"}, {"missing_key", "$.healer.dispelDebuffs[3].auraId"}, {"unknown_key", "$.healer.dispelDebuffs[3].spellId"}}
+	want := []cfg.HostedRefusal{{"invalid_spell_id", "$.healer.dispelDebuffs[0].auraId"}, {"duplicate_dispel_debuff", "$.healer.dispelDebuffs[2].auraId"}, {"unknown_key", "$.healer.dispelDebuffs[3].spellId"}, {"missing_key", "$.healer.dispelDebuffs[3].auraId"}}
 	if got := bad.HostedHealerDropped(); !slices.Equal(got, want) || !slices.Equal(bad.Scoring.Healer.DispelOffAuras, []int64{5}) {
 		t.Fatalf("dropped %+v (want %+v), auras %v", got, want, bad.Scoring.Healer.DispelOffAuras)
 	}

@@ -37,7 +37,7 @@ func TestHostedHealerOmittedIsBuiltIn(t *testing.T) {
 }
 
 func TestHostedHealerSwitches(t *testing.T) {
-	c, err := cfg.LoadHostedFS(shippedRules, healerDocument(t, `{"output":"low_health","teamCharge":false,"utility":{"enabled":true,"dispels":false,"mana":true,"battleRez":false},"dispelAbilities":[{"spellId":1258971,"enabled":false},{"spellId":1272973,"enabled":true}]}`))
+	c, err := cfg.LoadHostedFS(shippedRules, healerDocument(t, `{"output":"low_health","teamCharge":false,"utility":{"enabled":true,"dispels":false,"mana":true,"battleRez":false},"dispelDebuffs":[{"auraId":1258971,"enabled":false},{"auraId":1272973,"enabled":true}]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,8 +75,8 @@ func TestHostedHealerDropsOnlyBadEntries(t *testing.T) {
 		{"utility not an object", `{"utility":false,"teamCharge":false}`,
 			[]cfg.HostedRefusal{{"wrong_type", "$.healer.utility"}},
 			func(h cfg.Healer) bool { return len(h.UtilityOff) == 0 && h.TeamChargeOff }},
-		{"bad and repeated dispel entries", `{"dispelAbilities":[{"spellId":0,"enabled":false},{"spellId":5,"enabled":false},{"spellId":5,"enabled":false},{"spellId":6},{"spellId":7,"enabled":false,"x":1}]}`,
-			[]cfg.HostedRefusal{{"invalid_spell_id", "$.healer.dispelAbilities[0].spellId"}, {"duplicate_dispel_ability", "$.healer.dispelAbilities[2].spellId"}, {"missing_key", "$.healer.dispelAbilities[3].enabled"}, {"unknown_key", "$.healer.dispelAbilities[4].x"}},
+		{"bad and repeated dispel entries", `{"dispelDebuffs":[{"auraId":0,"enabled":false},{"auraId":5,"enabled":false},{"auraId":5,"enabled":false},{"auraId":6},{"auraId":7,"enabled":false,"x":1}]}`,
+			[]cfg.HostedRefusal{{"invalid_spell_id", "$.healer.dispelDebuffs[0].auraId"}, {"duplicate_dispel_debuff", "$.healer.dispelDebuffs[2].auraId"}, {"missing_key", "$.healer.dispelDebuffs[3].enabled"}, {"unknown_key", "$.healer.dispelDebuffs[4].x"}},
 			func(h cfg.Healer) bool { return slices.Equal(h.DispelOffAuras, []int64{5}) }},
 		{"section not an object", `[1]`,
 			[]cfg.HostedRefusal{{"wrong_type", "$.healer"}},

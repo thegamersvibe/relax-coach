@@ -15,7 +15,7 @@ type HostedHealer struct {
 	Output     string          // "" (built-in), "answered" or "low_health"
 	TeamCharge *bool           // nil: built-in (on)
 	Utility    map[string]bool // enabled, dispels, mana, battleRez; absent: on
-	DispelOff  []int64         // debuff spell ids switched off
+	DispelOff  []int64         // harmful aura ids (dispelDebuffs) switched off
 	Mana       map[string]bool // enabled, capacity, dryRecovery, wastedMana; absent: on
 }
 
@@ -84,7 +84,7 @@ func readHostedHealer(n *hostedNode) (*HostedHealer, []HostedRefusal) {
 				}
 				into[sub] = b
 			}
-		case "dispelAbilities":
+		case "dispelDebuffs":
 			if v.kind != 'a' {
 				dropped = append(dropped, append(hostedBad(v), HostedRefusal{"wrong_type", path})...)
 				continue
@@ -96,11 +96,11 @@ func readHostedHealer(n *hostedNode) (*HostedHealer, []HostedRefusal) {
 				bad := hostedBad(row)
 				bad = append(bad, collectHostedRefusals(func(no func(string, string)) { hostedShape(row, hostedDispelEntryShape, rowPath, no) })...)
 				if len(bad) == 0 {
-					id := row.field("spellId").integer()
+					id := row.field("auraId").integer()
 					if id <= 0 {
-						bad = append(bad, HostedRefusal{"invalid_spell_id", rowPath + ".spellId"})
+						bad = append(bad, HostedRefusal{"invalid_spell_id", rowPath + ".auraId"})
 					} else if seen[id] {
-						bad = append(bad, HostedRefusal{"duplicate_dispel_ability", rowPath + ".spellId"})
+						bad = append(bad, HostedRefusal{"duplicate_dispel_debuff", rowPath + ".auraId"})
 					}
 					seen[id] = true
 					if len(bad) == 0 && !row.field("enabled").b {
@@ -117,7 +117,7 @@ func readHostedHealer(n *hostedNode) (*HostedHealer, []HostedRefusal) {
 }
 
 var hostedDispelEntryShape = &hostedShapeSpec{kind: hsObj, fields: []hostedField{
-	{"spellId", hostedInt, false}, {"enabled", hostedBool, false},
+	{"auraId", hostedInt, false}, {"enabled", hostedBool, false},
 }}
 
 func capHealerDropped(dropped []HostedRefusal) []HostedRefusal {
