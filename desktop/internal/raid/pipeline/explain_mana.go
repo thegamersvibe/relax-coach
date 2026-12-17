@@ -3,6 +3,7 @@ package pipeline
 import (
 	"fmt"
 	"strings"
+	"time"
 )
 
 // manaLine is the healer's mana line (scoring 1.10.5 section 13.5): always
@@ -52,7 +53,7 @@ func manaLine(in ExplainInput) string {
 		line += fmt.Sprintf("; lowest %d%%, finished %d%%", minPct, lastPct)
 	}
 	if readyMs > 0 {
-		line += fmt.Sprintf("; dry for %d s with a recovery ready", readyMs/1000)
+		line += fmt.Sprintf("; dry for %d s with a recovery ready", readyMs/int64(time.Second/time.Millisecond))
 	}
 	if !stockKnown {
 		line += "; stock unknown"

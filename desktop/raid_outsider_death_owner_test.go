@@ -26,8 +26,14 @@ func TestRaidTrashDeathNeverBlamesOutsiderHealer(t *testing.T) {
 		for _, at := range []int64{101000, 103000} {
 			e := mt.At(at).Src(npc).Dst(member).Damage(10, -1).Build()
 			e.InfoUnit, e.HP, e.HPMax = member.ID, model.Some(30), model.Some(100)
+			e.X, e.Y = model.Some(int64(1000)), model.Some(int64(1000))
 			events = append(events, e)
 		}
+		// Scoring 1.10.5 rescue test: the healer's position near the death,
+		// 10 yards away (without one the verdict owns nobody, "range unknown").
+		near := mt.At(104000).Src(npc).Dst(healer).Damage(1, -1).Build()
+		near.InfoUnit, near.HP, near.HPMax, near.X, near.Y = healer.ID, model.Some(99), model.Some(100), model.Some(int64(2000)), model.Some(int64(1000))
+		events = append(events, near)
 		events = append(events, mt.At(106000).Dst(member).Died(0).Build())
 		p := raidFightParams(c)
 		p.DetailsFor = func(model.Fight) bool { return true }
@@ -51,7 +57,7 @@ func TestRaidTrashDeathNeverBlamesOutsiderHealer(t *testing.T) {
 		d := b.Deaths()[0]
 		if qualified {
 			if page.Players != 2 || d.Cause != model.CauseUnhealed || d.OwnerKind != model.OwnerHealers || len(d.Owners) != 1 || d.Owners[0] != healer.Name {
-				t.Fatal("qualified healer control lost attribution")
+				t.Fatalf("qualified healer control lost attribution: players=%d %+v", page.Players, d)
 			}
 		} else if page.Players != 1 || d.Cause != model.CauseUnresolved || d.OwnerKind != model.OwnerUndecided || len(d.Owners) != 0 {
 			t.Fatal("trash-only outsider healer received blame")

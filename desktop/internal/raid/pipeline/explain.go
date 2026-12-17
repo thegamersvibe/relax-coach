@@ -1069,7 +1069,7 @@ func drive(in ExplainInput, name string, e partEvidence) (string, []fixOption) {
 		if c["need_ms"] > 0 && c["need_ms"]-c["forced_idle_ms"] > 0 {
 			d := "active " + ratPct1(big.NewRat(c["need_active_ms"], c["need_ms"]-c["forced_idle_ms"])) + " of the time someone needed healing"
 			if c["forced_idle_ms"] > 0 {
-				d += fmt.Sprintf(" (%d s dry with every mana recovery on cooldown left out)", c["forced_idle_ms"]/1000)
+				d += fmt.Sprintf(" (%d s dry with every mana recovery on cooldown left out)", c["forced_idle_ms"]/int64(time.Second/time.Millisecond))
 			}
 			return d, nil
 		}
