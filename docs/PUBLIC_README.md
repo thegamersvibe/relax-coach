@@ -2,7 +2,19 @@
 
 A leveling coach for **World of Warcraft: Forever**, with a Windows application for reports and addon updates.
 
-This is a **legacy Coach-only archive**, not the current combined guild download. For Coach, Journey and guide content together, use `RelaxCoach-RaidBundle-1.9.13.zip` on [release v1.9.13](https://github.com/thegamersvibe/relax-coach/releases/tag/v1.9.13). A current release need not contain a Coach-only ZIP.
+This is a **legacy Coach-only archive**, not the current combined guild download. For Coach, Journey and guide content together, use `RelaxCoach-RaidBundle-1.9.14.zip` on [release v1.9.14](https://github.com/thegamersvibe/relax-coach/releases/tag/v1.9.14). A current release need not contain a Coach-only ZIP.
+
+## What's new in v1.9.14
+
+- **A lone tank can be ranked.** A tank with no second tank to compare against used to keep his score for the night but was never ranked. Now, when his output on a boss he tanked to a kill was compared with outside figures for that boss, he was measured against someone, so he is ranked like any other tank: the usual coverage rule decides. A lone tank who tanked only wipes, or only bosses without outside figures, stays unranked as before. Dungeons are not affected.
+- **Every boss counts on two Hyjal fights.** On Sylvestris and Stormwraith both bosses, and on the Time-Lost Battalion all three commanders, now count as the boss. Before, only one of them did, so damage on the others counted as damage on adds and their swings did not count as boss melee. Boss damage, output, boss melee and tank roles on these fights now read every one of them. The Battalion's troops still count as adds.
+- **The tank of each boss stays a tank.** On a raid boss fight with more than one boss, a player that one boss swung at 5 times in a row (hits and misses) is a tank for that fight, whatever his share of all the boss melee. So the tank who holds the smaller boss no longer shows up as a dps, as could happen with Kathris on Gharalis the Abyssal, and a dps who takes one stray hit stays a dps.
+- **Healing a boss pull counts.** When a dps or a tank healed a raid boss pull, that pull now counts in his night at the healer weights, the same way a boss pull he tanked already did. His role for the night is still the one he played in the most boss fights. Trash and dungeon pulls are unchanged.
+- **Coming back after a death.** After a death, a player counts as alive again from the first log line that shows him above 0 health, whether or not the log shows a resurrect, for example after a soulstone or self-resurrect the log did not record. Before, he stayed dead for the rest of the pull, which lowered his activity. A heal or bleed that the log credits to him at the moment of death does not bring him back on its own. Deaths, avoidable damage and aggro are judged as before.
+- **Scoring version 1.10.4.** The scoring rules move from **1.10.3** to **1.10.4**, so a night file shows which rules scored it. Raid nights change where the cases above occur. Nights already saved on this PC keep their scores until the combat log is scored again. Nights scored on the guild site use 1.10.4 once its scoring service is updated.
+- **Update from 1.9.13, 1.9.12, 1.9.11, 1.9.10, 1.9.9, 1.9.8, 1.9.7, 1.9.6, 1.9.5, 1.9.4, 1.9.3, 1.9.2, 1.9.1 or 1.8.x:** use **Updates → Update everything**, or **Check App Update → Update App** first, then **Updates → Check → Update**. On **1.9.0**, update the app first; it restores verified quarantined entries at startup. Close WoW and restart the app if saves are deferred, then update the bundle. Apps before 1.8.0 still need the app update first.
+- Coach and the Windows app are **1.9.14**; Coach changes only its version number. Relax Raid stays **0.3.4**, byte-for-byte unchanged; Relax Journey (`4.00.04`), guide content (`4.00.12`) and Relax Quest Planner (`0.4.0`) are unchanged.
+- **Not tested in game: alpha, owner's decision.** Offline checks do not establish native Windows or game acceptance.
 
 ## What's new in v1.9.13
 
