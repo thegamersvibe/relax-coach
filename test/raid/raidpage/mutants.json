@@ -465,8 +465,8 @@
   },
   {
     "file": "desktop/internal/raid/pipeline/page.go",
-    "old": "ConfigVersion: b.c.ConfigVersion(), Build",
-    "new": "ConfigVersion: b.c.Scoring.Version, Build",
+    "old": "ConfigVersion: b.c.ConfigVersion(), NightMode",
+    "new": "ConfigVersion: b.c.Scoring.Version, NightMode",
     "killed_by": "TestRaidPageRecordsTheRulesSource"
   },
   {

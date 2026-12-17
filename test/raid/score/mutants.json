@@ -64,8 +64,8 @@
   },
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "matched[v.actor.Name]",
-    "new": "matched[\"\"]",
+    "old": "preparation(f, id, v.role, matched[v.actor.Name], c)",
+    "new": "preparation(f, id, v.role, matched[\"\"], c)",
     "killed_by": "TestLoneTankCoverage",
     "rule": "matched reports reach scoring"
   },
