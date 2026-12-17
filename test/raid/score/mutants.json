@@ -3440,8 +3440,8 @@
   },
   {
     "file": "desktop/internal/raid/score/tank_survival.go",
-    "old": "survivalProfile(f, id, role)\n\tn.survival",
-    "new": "f.Specs[id]\n\tn.survival",
+    "old": "survivalProfile(f, id, role), metric)",
+    "new": "f.Specs[id], metric)",
     "killed_by": "TestW3Night_FeralTankUsesBearCell",
     "rule": "W3 the cell profile is the held-melee profile"
   },
@@ -3598,5 +3598,26 @@
     "new": "\treturn false",
     "killed_by": "TestActivityReopensAtProofOfLife",
     "rule": "1.10.4: his own sample above 0 proves life"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "return runKind == model.RunRaid && f.Boss && role == \"tank\" && c.Scoring.TankSurvival != nil && survivalRate(c, f, id, role, metric) != nil",
+    "new": "return f.Boss && role == \"tank\" && c.Scoring.TankSurvival != nil && survivalRate(c, f, id, role, metric) != nil",
+    "killed_by": "TestSurvivalPooled",
+    "rule": "W3 pull set: raid runs only"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "return runKind == model.RunRaid && f.Boss && role == \"tank\" && c.Scoring.TankSurvival != nil && survivalRate(c, f, id, role, metric) != nil",
+    "new": "return runKind == model.RunRaid && role == \"tank\" && c.Scoring.TankSurvival != nil && survivalRate(c, f, id, role, metric) != nil",
+    "killed_by": "TestSurvivalPooled",
+    "rule": "W3 pull set: boss pulls only"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "return runKind == model.RunRaid && f.Boss && role == \"tank\" && c.Scoring.TankSurvival != nil && survivalRate(c, f, id, role, metric) != nil",
+    "new": "return runKind == model.RunRaid && f.Boss && role == \"tank\" && c.Scoring.TankSurvival != nil",
+    "killed_by": "TestSurvivalPooled",
+    "rule": "W3 pull set: a pull needs his cell for the metric"
   }
 ]

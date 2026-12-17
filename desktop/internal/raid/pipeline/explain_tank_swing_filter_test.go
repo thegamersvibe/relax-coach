@@ -8,11 +8,11 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model/modeltest"
 )
 
-// The Why swing facts read the same boss melee as the scored W3 measures
-// (score/tank_survival.go bossMelee): swings from a boss unit or an
-// encounter melee unit (Fight.MeleeUnits), with the swings on his corpse
-// (cfg.CorpseHits) left out. So "Avoided X of Y boss swings" counts the
-// swings boss_avoided is scored on. Synthetic units only.
+// Per-swing filter only: within a pooled pull, the Why swing facts count
+// swings from a boss unit or an encounter melee unit (Fight.MeleeUnits) and
+// leave out the swings on his corpse (cfg.CorpseHits), the rule bossMelee
+// states. Which pulls are pooled is TestTankSwingWhyW3PullSet's. Synthetic
+// units only.
 
 var swingClaw = modeltest.Creature("Synthetic Claw", 271308) // 3489's melee unit
 

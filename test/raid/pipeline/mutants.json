@@ -226,15 +226,15 @@
   },
   {
     "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
-    "old": "if !ok || counted[fs.FightID] == nil || fs.Role != \"tank\" || !f.Boss {",
-    "new": "if !ok || counted[fs.FightID] == nil || !f.Boss {",
+    "old": "swings := score.SurvivalPooled(in.Config, in.RunKind, f, id, fs.Role, cfg.MeleeMetricAvoided)",
+    "new": "swings := score.SurvivalPooled(in.Config, in.RunKind, f, id, \"tank\", cfg.MeleeMetricAvoided)",
     "killed_by": "TestTankSwingWhyTankRowsOnly",
     "rule": "tank judging B: tank rows only"
   },
   {
     "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
-    "old": "if !ok || counted[fs.FightID] == nil || fs.Role != \"tank\" || !f.Boss {",
-    "new": "if !ok || counted[fs.FightID] == nil && false || fs.Role != \"tank\" || !f.Boss {",
+    "old": "if !ok || counted[fs.FightID] == nil {",
+    "new": "if !ok || counted[fs.FightID] == nil && false {",
     "killed_by": "TestTankSwingWhyCountedPullsOnly",
     "rule": "tank judging B: counted pulls only"
   },
@@ -247,8 +247,8 @@
   },
   {
     "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
-    "old": "\tif sf.swings == 0 {\n\t\treturn nil\n\t}",
-    "new": "\tif sf.swings < 0 {\n\t\treturn nil\n\t}",
+    "old": "\tif sf.swings > 0 {\n\t\tlines = append(lines, avoidedLine(sf))",
+    "new": "\tif sf.swings >= 0 {\n\t\tlines = append(lines, avoidedLine(sf))",
     "killed_by": "TestTankSwingWhyEdges",
     "rule": "tank judging B: no boss swing, no line"
   },
@@ -286,5 +286,40 @@
     "new": "if e.Dst.ID != id || corpse[i] || !slices.Contains(f.BossUnits, e.Src.ID) {",
     "killed_by": "TestTankSwingWhyMeleeUnitSwingsCount",
     "rule": "1.10.4 integration: an encounter melee unit's swings are boss swings in the Why facts (W3 filter)"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
+    "old": "if !swings {\n\t\t\t\t\tcontinue\n\t\t\t\t}",
+    "new": "if false {\n\t\t\t\t\tcontinue\n\t\t\t\t}",
+    "killed_by": "TestTankSwingWhyCritCellOnly",
+    "rule": "Why swings: a missed swing on a pull without his avoided cell is left out"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
+    "old": "if swings {\n\t\t\t\t\tsf.swings++",
+    "new": "if true {\n\t\t\t\t\tsf.swings++",
+    "killed_by": "TestTankSwingWhyCritCellOnly",
+    "rule": "Why swings: a landed swing on a pull without his avoided cell is no swing"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
+    "old": "if !hits {\n\t\t\t\t\tcontinue\n\t\t\t\t}",
+    "new": "if false {\n\t\t\t\t\tcontinue\n\t\t\t\t}",
+    "killed_by": "TestTankSwingWhyW3PullSet",
+    "rule": "Why hits: a hit on a pull without his crit+crush cell is left out"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
+    "old": "hits := score.SurvivalPooled(in.Config, in.RunKind, f, id, fs.Role, cfg.MeleeMetricCritCrush)",
+    "new": "hits := score.SurvivalPooled(in.Config, in.RunKind, f, id, fs.Role, cfg.MeleeMetricAvoided)",
+    "killed_by": "TestTankSwingWhyW3PullSet",
+    "rule": "Why hits: the hit lines read the crit+crush cells"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
+    "old": "swings := score.SurvivalPooled(in.Config, in.RunKind, f, id, fs.Role, cfg.MeleeMetricAvoided)",
+    "new": "swings := score.SurvivalPooled(in.Config, in.RunKind, f, id, fs.Role, cfg.MeleeMetricCritCrush)",
+    "killed_by": "TestTankSwingWhyW3PullSet",
+    "rule": "Why swings: the avoided line reads the avoided cells"
   }
 ]

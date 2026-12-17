@@ -288,3 +288,26 @@ func TestTankSwingWhyW3PullSet(t *testing.T) {
 		t.Fatalf("no cells: why = %q", got)
 	}
 }
+
+// A pull with only the crit+crush cell feeds the hit lines and not the
+// avoided line: f1 has both cells, f2 only crit+crush. Avoided: f1, 2 of 4;
+// hits: f1 + f2, 1 crit from 3 hits averaging (100 + 100 + 400) / 3 = 200.
+func TestTankSwingWhyCritCellOnly(t *testing.T) {
+	in := swingInput(t, "tank", "tank", map[string][]swing{
+		"f1": concat(repeat(2, swing{src: swingBoss, dst: swingTank, miss: "DODGE"}), repeat(2, swing{src: swingBoss, dst: swingTank, amount: 100})),
+		"f2": {{src: swingBoss, dst: swingTank, miss: "PARRY"}, {src: swingBoss, dst: swingTank, amount: 400, crit: true}},
+	})
+	f := in.Fights["f2"]
+	f.EncounterID = 3065
+	in.Fights["f2"] = f
+	in = withCells(t, in, map[int64][]string{3062: {"avoided", "crit_crush"}, 3065: {"crit_crush"}})
+	why, _ := ExplainPlayer(in)
+	want := []string{
+		"Avoided 2 of 4 boss swings (50.0%): dodge 2",
+		"1 crit and 0 crushing blows from 3 boss hits",
+		"Boss hits averaged 200 damage before absorbs and blocks",
+	}
+	if got := tankLines(why); !slices.Equal(got, want) {
+		t.Fatalf("why = %q\nwant %q", got, want)
+	}
+}

@@ -8,14 +8,18 @@ import (
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
 )
 
-// Tank judging B, facts only: boss melee at a tank, pooled over his counted
-// boss pulls on a tank row. These lines are Why text; they never score, never
-// feed a Next fix and never change a part's diagnostics. Boss melee is the
-// W3 filter (score/tank_survival.go bossMelee): swings from a boss unit or an
+// Tank judging B, facts only: boss melee at a tank, pooled over exactly the
+// pulls W3 pools (score.SurvivalPooled): his counted raid boss pulls on a
+// tank row with a melee cell for his profile, the avoided line over the
+// avoided cells and the two hit lines over the crit+crush cells. No cell, no
+// line. These lines are Why text; they never score, never feed a Next fix
+// and never change a part's diagnostics. Boss melee is the W3 filter
+// (score/tank_survival.go bossMelee): swings from a boss unit or an
 // encounter melee unit (f.MeleeUnits), without the swings on his corpse
-// (cfg.CorpseHits), so the avoided line counts the swings boss_avoided reads.
+// (cfg.CorpseHits).
 
 // avoidWords are the SWING_MISSED words that are an avoided swing, in the
 // order the line lists them. ABSORB (a fully absorbed swing), RESIST, IMMUNE,
@@ -35,12 +39,17 @@ func gatherSwings(in ExplainInput) swingFacts {
 	// The counted pulls are the night role's; a tank row among them is the
 	// tank's pull.
 	counted, _ := countedFights(in)
+	id := in.Night.PlayerID
 	for _, fs := range in.Night.Fights {
 		f, ok := in.Fights[fs.FightID]
-		if !ok || counted[fs.FightID] == nil || fs.Role != "tank" || !f.Boss {
+		if !ok || counted[fs.FightID] == nil {
 			continue
 		}
-		id := in.Night.PlayerID
+		swings := score.SurvivalPooled(in.Config, in.RunKind, f, id, fs.Role, cfg.MeleeMetricAvoided)
+		hits := score.SurvivalPooled(in.Config, in.RunKind, f, id, fs.Role, cfg.MeleeMetricCritCrush)
+		if !swings && !hits {
+			continue
+		}
 		corpse := cfg.CorpseHits(f.Events)
 		for i, e := range f.Events {
 			if e.Dst.ID != id || corpse[i] || !slices.Contains(f.BossUnits, e.Src.ID) && !slices.Contains(f.MeleeUnits, e.Src.ID) {
@@ -48,12 +57,20 @@ func gatherSwings(in ExplainInput) swingFacts {
 			}
 			switch {
 			case e.Kind == model.Missed && e.Sub == model.SubSwingMissed:
+				if !swings {
+					continue
+				}
 				sf.swings++
 				if slices.Contains(avoidWords, e.MissType) {
 					sf.avoided[e.MissType]++
 				}
 			case e.Kind == model.Damage && e.Stream == model.SwingLanded:
-				sf.swings++
+				if swings {
+					sf.swings++
+				}
+				if !hits {
+					continue
+				}
 				sf.landed++
 				if e.Crit {
 					sf.crits++
@@ -73,12 +90,28 @@ func gatherSwings(in ExplainInput) swingFacts {
 	return sf
 }
 
-// tankSwingLines renders the facts; no boss swing at him, no line.
+// tankSwingLines renders the facts; no pooled boss swing, no avoided line,
+// and no pooled landed hit, no hit lines.
 func tankSwingLines(in ExplainInput) []string {
 	sf := gatherSwings(in)
-	if sf.swings == 0 {
-		return nil
+	var lines []string
+	if sf.swings > 0 {
+		lines = append(lines, avoidedLine(sf))
 	}
+	if sf.landed == 0 {
+		return lines
+	}
+	hits := strconv.FormatInt(sf.landed, 10)
+	lines = append(lines, plural(sf.crits, "crit", "crits")+" and "+plural(sf.crushing, "crushing blow", "crushing blows")+" from "+hits+" boss hits")
+	avg := new(big.Rat).SetFrac(sf.hitTotal, big.NewInt(sf.landed))
+	line := "Boss hits averaged " + avg.FloatString(0) + " damage before absorbs and blocks"
+	if sf.partlyBlocked > 0 {
+		line += "; " + strconv.FormatInt(sf.partlyBlocked, 10) + " of " + hits + " partly blocked"
+	}
+	return append(lines, line)
+}
+
+func avoidedLine(sf swingFacts) string {
 	var avoided int64
 	var split []string
 	for _, w := range avoidWords {
@@ -91,16 +124,5 @@ func tankSwingLines(in ExplainInput) []string {
 	if len(split) > 0 {
 		line += ": " + strings.Join(split, ", ")
 	}
-	lines := []string{line}
-	if sf.landed == 0 {
-		return lines
-	}
-	hits := strconv.FormatInt(sf.landed, 10)
-	lines = append(lines, plural(sf.crits, "crit", "crits")+" and "+plural(sf.crushing, "crushing blow", "crushing blows")+" from "+hits+" boss hits")
-	avg := new(big.Rat).SetFrac(sf.hitTotal, big.NewInt(sf.landed))
-	line = "Boss hits averaged " + avg.FloatString(0) + " damage before absorbs and blocks"
-	if sf.partlyBlocked > 0 {
-		line += "; " + strconv.FormatInt(sf.partlyBlocked, 10) + " of " + hits + " partly blocked"
-	}
-	return append(lines, line)
+	return line
 }
