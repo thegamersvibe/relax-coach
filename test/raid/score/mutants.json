@@ -3633,5 +3633,47 @@
     "new": "return runKind == model.RunRaid",
     "killed_by": "TestSurvivalPooled",
     "rule": "W3 pull set: nothing while the switch is off"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "return div(integer(max(int64(0), m.needActiveMs)), integer(m.needMs-m.forcedMs))",
+    "new": "return div(integer(max(int64(0), m.needActiveMs)), integer(m.needMs))",
+    "killed_by": "TestManaActivityLeavesForcedIdleOut",
+    "rule": "1.10.5 review S5: forced idle leaves the need-aware Activity denominator"
+  },
+  {
+    "file": "desktop/internal/raid/score/answered.go",
+    "old": "case e.Kind == model.Damage && e.Stream != model.SwingSource:",
+    "new": "case e.Kind == model.Damage && true:",
+    "killed_by": "TestAnsweredHealingSkipsSwingSource",
+    "rule": "1.10.5 second opinion survivor 1: a swing-source duplicate adds no debt"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "if s.end-s.start >= least {",
+    "new": "if s.end-s.start > least {",
+    "killed_by": "TestManaEpisodeMinimumIsInclusive",
+    "rule": "1.10.5 second opinion survivor 2: the dry-episode minimum is inclusive"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "if !spent[r.ID][u] && u >= ep.start-reaction && u <= ep.end {",
+    "new": "if !spent[r.ID][u] && u >= ep.start && u <= ep.end {",
+    "killed_by": "TestManaRecoveryJustBeforeEpisodeCredits",
+    "rule": "1.10.5 second opinion survivor 3: a recovery within the reaction allowance before the episode answers it"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "spec != \"\" && f.Specs[id] == spec && p.mana != nil",
+    "new": "spec != \"\" && f.Specs[id] != \"\" && p.mana != nil",
+    "killed_by": "TestManaWastedSameSpecOnly",
+    "rule": "1.10.5 second opinion survivor 4: wasted mana compares same-spec healers only"
+  },
+  {
+    "file": "desktop/internal/raid/score/utility.go",
+    "old": "if end, gone := closed[k]; !ok && gone && end.at == e.TimeMs {",
+    "new": "if end, gone := closed[k]; !ok && gone && end.at <= e.TimeMs {",
+    "killed_by": "TestUtilityStaleRemovalNoCredit",
+    "rule": "1.10.5 second opinion survivor 5: only a same-millisecond removal is claimed after the aura ended"
   }
 ]
