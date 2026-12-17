@@ -90,6 +90,7 @@ func (c *Config) clone() Config {
 	s.Death.SummaryWindowMs = copyPointer(s.Death.SummaryWindowMs)
 	s.Death.RescueReactionMs = copyPointer(s.Death.RescueReactionMs)
 	s.Death.HealRangeYd = copyPointer(s.Death.HealRangeYd)
+	s.Death.RescuePositionMs = copyPointer(s.Death.RescuePositionMs)
 	s.CoreParts = maps.Clone(s.CoreParts)
 	for role, parts := range s.CoreParts {
 		s.CoreParts[role] = slices.Clone(parts)

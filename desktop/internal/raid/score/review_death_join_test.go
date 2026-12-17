@@ -21,7 +21,7 @@ func secondUnhealedFight() model.Fight {
 	return f
 }
 func TestSecondDeathJoinSameMillisecond(t *testing.T) {
-	c := lowHealthConfig(t)
+	c := everyHealerConfig(t)
 	for _, mode := range []string{"resurrect-after", "die-after"} {
 		t.Run(mode, func(t *testing.T) {
 			f := secondUnhealedFight()

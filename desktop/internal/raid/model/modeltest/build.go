@@ -364,6 +364,9 @@ func (b *DeathBuilder) Owner(kind string, names ...string) *DeathBuilder {
 // Suggest sets the suggested cause of an unresolved death.
 func (b *DeathBuilder) Suggest(cause string) *DeathBuilder { b.d.SuggestedCause = cause; return b }
 
+// Note sets why an unhealed death charged nobody (scoring 1.10.5).
+func (b *DeathBuilder) Note(note string) *DeathBuilder { b.d.Note = note; return b }
+
 // Build returns the death.
 func (b *DeathBuilder) Build() model.Death { return b.d }
 

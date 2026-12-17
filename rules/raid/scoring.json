@@ -118,7 +118,10 @@
     "one_shot_window_ms": 1500,
     "unhealed_min_ms": 4000,
     "lost_boss_gap_ms": 4000,
-    "summary_window_ms": 10000
+    "summary_window_ms": 10000,
+    "rescue_reaction_ms": 1000,
+    "heal_range_yd": 40,
+    "rescue_position_ms": 3000
   },
   "toggles": {
     "required_consumables": false,

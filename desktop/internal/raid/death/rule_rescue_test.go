@@ -16,6 +16,7 @@ func rescueConfig() cfg.Config {
 	c.Scoring.GCDMs = ptr(1500)
 	c.Scoring.Death.RescueReactionMs = ptr(1000)
 	c.Scoring.Death.HealRangeYd = ptr(40)
+	c.Scoring.Death.RescuePositionMs = ptr(3000)
 	half := .5
 	c.Scoring.Healer.LowHealthFraction = &half
 	return c
@@ -134,5 +135,5 @@ func TestOneShotReadsTheRawAmount(t *testing.T) {
 		hit(9750, boss, victim, 83, 4507),
 		modeltest.At(9999).Src(boss).Dst(victim).Spell(83, "Synthetic boulder").Damage(4508, 3015).Build(),
 		died(10000, victim)))
-	wantDeath(t, forVictim(t, f, config()), model.CauseUnavoidable, "high", model.OwnerNobody, "")
+	wantDeath(t, forVictim(t, f, config()), model.CauseUnavoidable, "medium" /* the unhealed run matches too */, model.OwnerNobody, "")
 }

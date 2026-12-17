@@ -177,6 +177,9 @@ type Death struct {
 	// (every healer alive at the death).
 	RescueReactionMs *int64 `json:"rescue_reaction_ms"`
 	HealRangeYd      *int64 `json:"heal_range_yd"`
+	// RescuePositionMs: how far before the death a position still counts
+	// for the range test (each unit's latest one in it).
+	RescuePositionMs *int64 `json:"rescue_position_ms"`
 }
 type Toggles struct {
 	RequiredConsumables bool `json:"required_consumables"`
