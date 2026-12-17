@@ -23,6 +23,14 @@ func TestRaidPageAddonVersionIsTheShippedTOC(t *testing.T) {
 	}
 }
 
+// 0.2.0 is the first Relax Raid with SendAddonMessage (Wire.lua, commit
+// fbcccc3e, shipped in v1.8.1); 0.1.0, shipped in v1.8.0, has none.
+func TestRaidPrepSenderVersion(t *testing.T) {
+	if raidPrepSenderVersion != "0.2.0" {
+		t.Fatalf("raidPrepSenderVersion=%q, want 0.2.0", raidPrepSenderVersion)
+	}
+}
+
 func writeRaidTOC(t *testing.T, game, title, version string) {
 	t.Helper()
 	dir := filepath.Join(game, "Interface", "AddOns", "RelaxRaid")
@@ -56,6 +64,9 @@ func TestRaidPageAddonWarning(t *testing.T) {
 		warn                 bool
 		lacks                string
 	}{
+		{"no_prep_sender", "Relax Raid", "0.1.0", true, ""},
+		{"no_prep_sender_late_patch", "Relax Raid", "0.1.9", true, ""},
+		{"first_prep_sender", "Relax Raid", raidPrepSenderVersion, true, statusLine},
 		{"older_patch", "Relax Raid", "0.3.1", true, statusLine},
 		{"older_minor", "Relax Raid", "0.2.9", true, statusLine},
 		{"older_prep_sender", "Relax Raid", "0.3.2", true, statusLine},
@@ -93,16 +104,36 @@ func TestRaidPageAddonWarning(t *testing.T) {
 						t.Fatalf("page lacks %q:\n%s", want, html)
 					}
 				}
-				// The older build still sends prep reports: name what it lacks, and the
-				// way in when the Updates page offers nothing.
-				for _, want := range []string{tc.version + " still sends raid prep reports but lacks " + tc.lacks + ".",
-					"If the Updates page shows no update, reinstall the bundled addon"} {
+				// A build from raidPrepSenderVersion on still sends prep reports: name
+				// what it lacks. One before it (0.1.x, shipped in v1.8.0) has no
+				// SendAddonMessage at all: say its prep does not reach the raid page.
+				// Either way, name the zip to download when the Updates page offers
+				// nothing: a player on the updater may never have had it.
+				zip := "RelaxCoach-RaidBundle-" + Version + ".zip"
+				if zip != addonAssetName(Version) {
+					t.Fatalf("app %s ships %q, not %q", Version, addonAssetName(Version), zip)
+				}
+				fallback := "If the Updates page shows no update, reinstall the bundled addon: download " + zip +
+					" from the GitHub Releases page and copy the RelaxRaid folder into Interface\\AddOns."
+				wants := []string{fallback}
+				if tc.lacks == "" {
+					wants = append(wants, tc.version+" does not send raid prep reports, so prep from this player won't reach the raid page until Relax Raid is updated.")
+					if strings.Contains(got, "still sends") {
+						t.Fatalf("warning says %s sends prep reports:\n%s", tc.version, got)
+					}
+				} else {
+					wants = append(wants, tc.version+" still sends raid prep reports but lacks "+tc.lacks+".")
+					if strings.Contains(got, "does not send") {
+						t.Fatalf("warning says %s cannot send:\n%s", tc.version, got)
+					}
+				}
+				for _, want := range wants {
 					if !strings.Contains(got, want) {
 						t.Fatalf("warning lacks %q:\n%s", want, got)
 					}
 				}
-				if strings.Contains(got, "need") {
-					t.Fatalf("warning says the older build cannot send:\n%s", got)
+				if strings.Contains(got, "need") || strings.Contains(got, "this release's bundle zip") {
+					t.Fatalf("warning keeps old wording:\n%s", got)
 				}
 			} else if html != plain {
 				t.Fatalf("page changed without a warning:\n%s", html)
