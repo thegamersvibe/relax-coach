@@ -300,6 +300,8 @@ type partEvidence struct {
 	medianMs *big.Rat   // sum of median share × pull length (activity)
 	medianW  int64      // sum of the pull lengths medianMs weighs
 	equal    *big.Rat   // sum of each pull's team amount / its team size (healer)
+	// equalAnswered is equal for answered healing (team_answered, 1.10.5).
+	equalAnswered *big.Rat
 	// Boss output, pooled over boss pulls only (factcheck rule 3): own boss
 	// damage, the role median rate times each pull's length, alive and pull
 	// time, and the peers behind those medians.
@@ -339,7 +341,7 @@ func avoidableKey(k string) bool {
 var bagSnapshot = map[string]bool{"potion_count": true, "food_count": true, "better_gear_slots": true}
 
 func gather(in ExplainInput, name string) partEvidence {
-	e := partEvidence{sum: map[string]int64{}, measured: map[string]bool{}, points: map[string][]int64{}, driver: map[string]int64{}, weighted: map[string]*big.Rat{}, medianMs: new(big.Rat), equal: new(big.Rat), bossRef: new(big.Rat)}
+	e := partEvidence{sum: map[string]int64{}, measured: map[string]bool{}, points: map[string][]int64{}, driver: map[string]int64{}, weighted: map[string]*big.Rat{}, medianMs: new(big.Rat), equal: new(big.Rat), equalAnswered: new(big.Rat), bossRef: new(big.Rat)}
 	counted, _ := countedFights(in)
 	for _, fs := range in.Night.Fights {
 		if counted[fs.FightID] == nil {
@@ -390,6 +392,9 @@ func gather(in ExplainInput, name string) partEvidence {
 			}
 			if n := c["baseline_players"]; n > 0 && c["team_low_health_effective"] > 0 {
 				e.equal.Add(e.equal, big.NewRat(c["team_low_health_effective"], n))
+			}
+			if n := c["baseline_players"]; n > 0 && c["team_answered"] > 0 {
+				e.equalAnswered.Add(e.equalAnswered, big.NewRat(c["team_answered"], n))
 			}
 			switch {
 			case strings.HasPrefix(p.Baseline, "external:forever-logs:") && c["compared_ms"] > 0 && c["baseline_median_num"] > 0 && c["baseline_median_den"] > 0:
@@ -1008,6 +1013,15 @@ func drive(in ExplainInput, name string, e partEvidence) (string, []fixOption) {
 		// A gap to an output reference is an outcome, not a fix: no advice.
 		if len(e.external) > 0 {
 			return strings.Join(e.external, "; "), nil
+		}
+		// Scoring 1.10.5: the measure officers set (healer.output_method)
+		// names the line; answered healing includes consumed absorbs.
+		if in.Config.Scoring.Healer.OutputMethod == cfg.OutputAnswered && c["team_answered"] > 0 {
+			d := ratPct1(big.NewRat(c["answered_effective"]+c["answered_absorb"], c["team_answered"])) + " of the healers' answered healing (heals that answered damage the player had taken this pull, absorbs included)"
+			if e.equalAnswered.Sign() > 0 {
+				d += ", against an equal share of " + ratPct1(new(big.Rat).Quo(e.equalAnswered, big.NewRat(c["team_answered"], 1))) + " matched per pull" + strings.Replace(peers(e, "healers"), ", ", " (", 1) + ")"
+			}
+			return d, nil
 		}
 		if c["team_low_health_effective"] > 0 {
 			d := ratPct1(big.NewRat(c["low_health_effective"], c["team_low_health_effective"])) + " of the healers' healing on players at or below " + lowHealth(in) + " health (absorbs included)"
