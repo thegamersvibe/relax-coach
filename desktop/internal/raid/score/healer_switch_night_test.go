@@ -6,6 +6,7 @@ import (
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+	mt "github.com/thegamersvibe/relax-coach/desktop/internal/raid/model/modeltest"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
 )
 
@@ -98,6 +99,37 @@ func TestNightRole_HealerSwitchOnlyRaidBoss(t *testing.T) {
 	s = playerScore(t, n.Result(), fights[0].Players[1])
 	if s.Tenths != model.Some(700) {
 		t.Fatalf("dungeon S: tenths=%v, want 700", s.Tenths)
+	}
+}
+
+// A healer night counts each healer pull once: player 0 heals three boss
+// kills (one with an owned death, so its mechanics is lower) and tanks a
+// fourth (R1). All weigh the same, so the night is the plain mean of the four
+// rows; counting the healer rows twice would move it by more than a tenth.
+func TestNightRole_HealerNightCountsHealerPullsOnce(t *testing.T) {
+	c := healerMechanicsConfig(t)
+	var fights []model.Fight
+	for i, role := range []string{"healer", "healer", "healer", "tank"} {
+		f := fixture(role, "tank", "dps")
+		if role == "tank" {
+			f = fixture(role, "dps", "dps")
+		}
+		f.ID, f.Boss = fmt.Sprintf("healer-night-%d", i), true
+		fights = append(fights, f)
+	}
+	p := fights[0].Players[0]
+	deaths := []model.Death{mt.DeathOf(p, fights[0].ID, 130000, model.CauseAvoidable).Owner(model.OwnerPlayer, p.Name).Build()}
+	h := playerScore(t, score.Score(fights, deaths, nil, c), p)
+	if len(h.Fights) != 4 {
+		t.Fatalf("healer rows=%d", len(h.Fights))
+	}
+	sum, low := int64(0), int64(1000)
+	for _, fs := range h.Fights {
+		sum += fs.Tenths.V
+		low = min(low, fs.Tenths.V)
+	}
+	if low > 900 || !h.Tenths.Present || h.Tenths.V*4 < sum-4 || h.Tenths.V*4 > sum+4 {
+		t.Fatalf("healer night tenths=%v, want the mean of %d/4 (lowest row %d)", h.Tenths, sum, low)
 	}
 }
 

@@ -3507,5 +3507,47 @@
     "new": "p.Name == \"output\" && p.Tenths.Present",
     "killed_by": "TestLoneTankCellTrashOutputNeverLifts",
     "rule": "tank judging A: output against a peer is not an outside cell"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\treturn runKind == model.RunRaid && f.Boss && fs.Role == \"healer\"",
+    "new": "\treturn f.Boss && fs.Role == \"healer\"",
+    "killed_by": "TestNightRole_HealerSwitchOnlyRaidBoss",
+    "rule": "a healer pull counts in any night role on a raid only"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\treturn runKind == model.RunRaid && f.Boss && fs.Role == \"healer\"",
+    "new": "\treturn runKind == model.RunRaid && fs.Role == \"healer\"",
+    "killed_by": "TestNightRole_HealerSwitchOnlyRaidBoss",
+    "rule": "a healer trash pull stays out of another night role"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": " || role != \"healer\" && bossHealerPull(runKind, f, fs))",
+    "new": ")",
+    "killed_by": "TestNightRole_HealerPullsCountForDpsNightRole",
+    "rule": "the night page and contributing set keep a healer boss pull"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "\t\tn.bossHealer[i].include(f, fs, coverage, n.farm[f.ID], n.runKind, c)",
+    "new": "",
+    "killed_by": "TestNightRole_HealerPullsCountForDpsNightRole",
+    "rule": "the night score keeps a healer boss pull"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "\t\t\tif roles[i] != \"healer\" {\n\t\t\t\tmerged := totals.plus(&n.bossHealer[i])",
+    "new": "\t\t\tif false {\n\t\t\t\tmerged := totals.plus(&n.bossHealer[i])",
+    "killed_by": "TestNightRole_HealerPullsCountForDpsNightRole",
+    "rule": "a dps night merges its healer boss pulls"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "\t\t\tif roles[i] != \"healer\" {\n\t\t\t\tmerged := totals.plus(&n.bossHealer[i])",
+    "new": "\t\t\tif true {\n\t\t\t\tmerged := totals.plus(&n.bossHealer[i])",
+    "killed_by": "TestNightRole_HealerNightCountsHealerPullsOnce",
+    "rule": "a healer night does not count its pulls twice"
   }
 ]

@@ -45,7 +45,10 @@ type Night struct {
 	// offTank holds each player's raid boss pulls flagged offTank (1.9.11
 	// R2); Result merges them into a tank or healer night role.
 	offTank []nightTotals
-	boss    map[string]bool // judged boss fight IDs
+	// bossHealer holds each player's raid boss pulls with role healer
+	// (1.10.4): they count in any night role.
+	bossHealer []nightTotals
+	boss       map[string]bool // judged boss fight IDs
 	// tankSeen marks players who tanked (observed and alive) in a judged boss fight.
 	tankSeen []bool
 	// tankCell marks players whose output, on a boss kill they tanked, was
@@ -113,7 +116,7 @@ func NewNight(runKind model.RunKind, fights []model.Fight, reports []model.PrepR
 		}
 	}
 	sort.Strings(ids)
-	n := &Night{c: c, kind: kind, runKind: runKind, matched: matched, ids: ids, index: map[string]int{}, out: make([]model.NightScore, len(ids)), sums: make([]nightTotals, len(ids)), roles: make([]map[string]*nightTotals, len(ids)), bossTank: make([]nightTotals, len(ids)), offTank: make([]nightTotals, len(ids)), boss: map[string]bool{}, tankSeen: make([]bool, len(ids)), tankCell: make([]bool, len(ids)), survival: make([]survivalPool, len(ids)), farm: FarmWipes(runKind, fights, c)}
+	n := &Night{c: c, kind: kind, runKind: runKind, matched: matched, ids: ids, index: map[string]int{}, out: make([]model.NightScore, len(ids)), sums: make([]nightTotals, len(ids)), roles: make([]map[string]*nightTotals, len(ids)), bossTank: make([]nightTotals, len(ids)), offTank: make([]nightTotals, len(ids)), bossHealer: make([]nightTotals, len(ids)), boss: map[string]bool{}, tankSeen: make([]bool, len(ids)), tankCell: make([]bool, len(ids)), survival: make([]survivalPool, len(ids)), farm: FarmWipes(runKind, fights, c)}
 	for i, id := range ids {
 		n.index[id] = i
 		n.out[i].PlayerID = id
@@ -287,6 +290,9 @@ func (n *Night) includeRow(i int, f model.Fight, fs model.FightScore, coverage *
 	if offTankPull(n.runKind, f, fs) {
 		n.offTank[i].include(f, fs, coverage, n.farm[f.ID], n.runKind, c)
 	}
+	if bossHealerPull(n.runKind, f, fs) {
+		n.bossHealer[i].include(f, fs, coverage, n.farm[f.ID], n.runKind, c)
+	}
 }
 
 func (n *Night) Result() []model.NightScore {
@@ -317,6 +323,12 @@ func (n *Night) Result() []model.NightScore {
 			// night role too (a dps night has them as its own rows).
 			if roles[i] != "dps" {
 				merged := totals.plus(&n.offTank[i])
+				totals = &merged
+			}
+			// 1.10.4: boss pulls he switched to healer count in any night
+			// role too, at the healer weights and core part.
+			if roles[i] != "healer" {
+				merged := totals.plus(&n.bossHealer[i])
 				totals = &merged
 			}
 		}

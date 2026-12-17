@@ -118,6 +118,27 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   `contentHash`. The version moves past 1.10.3 so a night's `configVersion`
   tells these nights apart.
 
+### Every boss unit, unit holds and healer switches (scoring 1.10.4)
+
+The same release adds three corrections found replaying a raid night.
+
+- Boss units: encounters-enabled 1.5.0 lists both units of 3340 (NPC 250071
+  and 257638, which share a max health, so the highest-max-health rule kept
+  only 257638) and the three commanders of 3339 (NPC 250080, 250081 and
+  261790; the rule kept only 250080). Damage to each now counts as boss
+  damage, and each unit's swings count as boss melee. Their troops stay adds.
+- Unit hold: on a raid boss pull with two or more boss or melee units, a
+  player one unit swung at `tank_min_unit_hold_swings` (5) straight times is a
+  tank whatever his share of the pull's melee. Landed and missed swings count;
+  a swing at another player breaks the run, a swing at a pet does not. With
+  one unit the 20% share alone decides. Without it, listing more units would
+  pool their melee and turn the tank who holds the smaller unit into a dps;
+  with it, a dps who takes one stray hit stays a dps.
+- Healer switch: a raid boss pull a player scored as healer counts in his
+  night whatever his night role, at the healer weights and core parts, like a
+  boss pull he tanked (1.9.11 R1). The election still counts rows by role, and
+  trash and dungeon pulls are unchanged.
+
 ### 3489 melee unit (scoring 1.10.3)
 
 - Encounter 3489 lists its melee unit 271308 in `melee_units` (below): the
@@ -521,7 +542,10 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   earlier landed-swing rule unchanged: `TankMinBossSwingShare float64` = 0.15
   of the landed swings (boss units on bosses, non-pet creatures on trash) and
   `TankMinTopRatio float64` = 0.5 of the top taker's count, both validated
-  `0 < x <= 1`; a boss with no landed swing on a player gives no roles. The run
+  `0 < x <= 1`; a boss with no landed swing on a player gives no roles.
+  Scoring 1.10.4 adds `TankMinUnitHoldSwings int64` = 5 (validated `> 0`):
+  on a raid boss pull with two or more boss or melee units, 5 straight swings
+  of one unit at a player make him a tank whatever his share. The run
   kind is the fights layer's `Run.Kind` (one check, `raidRoleRules`), decided
   at run end (the Stream emit uses the index pass's kind). A 5-player dungeon
   log showed second and third tanks beside the real one under the share rule.
@@ -806,8 +830,10 @@ encounters from one real log (encounters-enabled 1.2.0): Bandalar 3337 with
 Wild Slash (avoidable for dps and healers), and Gharalis 3345 with both boss
 units (the Vehicle- boss 250075 and Kathris 254472) plus the Rotting Spit acid
 pool and Boiling Water (avoidable for every role). With both units listed, a
-Gharalis tank's 20% melee share is measured over both units' melee, so a
-Kathris tank below 20% of the combined melee reads as dps. Encounters-enabled
+Gharalis tank's 20% melee share is measured over both units' melee; from
+scoring 1.10.4 a Kathris tank below 20% of the combined melee is still a tank
+when Kathris swung at him 5 straight times. Encounters-enabled 1.5.0 lists the
+two units of 3340 and the three commanders of 3339 (scoring 1.10.4, above). Encounters-enabled
 1.4.0 adds Khalith the Dreadspinner 3489 (The Barrow Deeps) with no boss unit,
 one melee unit and no mechanic. The highest-max-health rule still picks the
 boss 259902, which casts and does no melee, as the one damage target, as
