@@ -84,7 +84,7 @@ func TestSwitchDispelAbilityOff(t *testing.T) {
 	c.Scoring.Healer.UtilityMinOpportunities = 1
 	c.Scoring.Healer.DispelOffAuras = []int64{rotAura + 1}
 	u := utilityPart(t, score.Score([]model.Fight{f}, nil, nil, c), a)
-	if got := u.Evidence.Counts; got["dispels_done"] != 3 || got["dispel_opportunity_milli"] != 1500 || got["dispel_auras_off"] != 1 {
+	if got := u.Evidence.Counts; got["dispels_done"] != 3 || got["dispel_opportunity_hundredths"] != 150 || got["dispel_auras_off"] != 1 {
 		t.Fatalf("one debuff off: %v", got)
 	}
 }

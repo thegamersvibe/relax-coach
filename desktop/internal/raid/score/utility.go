@@ -130,7 +130,7 @@ func dispels(f model.Fight, events []model.Event, end int64, v *playerView, all 
 		}
 	}
 	counts["dispels_done"] = done
-	counts["dispel_opportunity_milli"] = round(mul(opportunity, integer(1000)))
+	counts["dispel_opportunity_hundredths"] = round(mul(opportunity, integer(100)))
 	if opportunity.Sign() == 0 || opportunity.Cmp(decimal(c.Scoring.Healer.UtilityMinOpportunities)) < 0 {
 		return nil
 	}

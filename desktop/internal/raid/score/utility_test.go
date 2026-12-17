@@ -64,8 +64,8 @@ func TestUtilityDispelsFairShare(t *testing.T) {
 	if !u.Tenths.Present || u.Evidence.Counts["dispels_done"] != 4 || u.Evidence.Counts["points_tenths.dispels"] != 1000 {
 		t.Fatalf("dispel measure %+v", u)
 	}
-	if u.Evidence.Counts["dispel_opportunity_milli"] != 3000 {
-		t.Fatalf("opportunity %v, want 3000 milli", u.Evidence.Counts)
+	if u.Evidence.Counts["dispel_opportunity_hundredths"] != 300 {
+		t.Fatalf("opportunity %v, want 300 hundredths", u.Evidence.Counts)
 	}
 }
 
@@ -81,7 +81,7 @@ func TestUtilityDispelsLogOrder(t *testing.T) {
 		f.Events = append(f.Events, debuffOn(at, dps, dps, rotAura), gone, curedBy(at+500, a, dps, 528, rotAura))
 	}
 	u := utilityPart(t, score.Score([]model.Fight{f}, nil, nil, config(t)), a)
-	if c := u.Evidence.Counts; c["dispels_done"] != 6 || c["dispel_opportunity_milli"] != 3000 || c["points_tenths.dispels"] != 1000 {
+	if c := u.Evidence.Counts; c["dispels_done"] != 6 || c["dispel_opportunity_hundredths"] != 300 || c["points_tenths.dispels"] != 1000 {
 		t.Fatalf("log order: %+v", u)
 	}
 }
