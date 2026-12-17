@@ -802,6 +802,9 @@ func explainPlayer(in ExplainInput) (why, next, diag []string) {
 	if line := killsOnlyLine(in); line != "" {
 		why = append(why, line)
 	}
+	if line := manaLine(in); line != "" {
+		why = append(why, line)
+	}
 	why = append(why, noPeerLines(in)...)
 	why = append(why, offTankLines(in)...)
 	why = append(why, tankSwingLines(in)...)
@@ -1061,6 +1064,14 @@ func drive(in ExplainInput, name string, e partEvidence) (string, []fixOption) {
 		}
 		return d, nil
 	case "activity":
+		// Scoring 1.10.5 section 13.2: a healer's Activity is need-aware.
+		if c["need_ms"] > 0 && c["need_ms"]-c["forced_idle_ms"] > 0 {
+			d := "active " + ratPct1(big.NewRat(c["need_active_ms"], c["need_ms"]-c["forced_idle_ms"])) + " of the time someone needed healing"
+			if c["forced_idle_ms"] > 0 {
+				d += fmt.Sprintf(" (%d s dry with every mana recovery on cooldown left out)", c["forced_idle_ms"]/1000)
+			}
+			return d, nil
+		}
 		if c["fight_ms"] <= 0 {
 			return "", nil
 		}
