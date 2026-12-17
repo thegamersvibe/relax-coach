@@ -182,6 +182,10 @@ func TestW3Night_NoCellIsToday(t *testing.T) {
 	if reflect.DeepEqual(playerScore(t, on, pulls[0].Players[0]), playerScore(t, today, pulls[0].Players[0])) {
 		t.Error("tank row did not move with cells")
 	}
+	// the held rows still count: with every row left out the night has no value, it did not move
+	if tank := playerScore(t, on, pulls[0].Players[0]); !tank.Tenths.Present || tank.Coverage == 0 {
+		t.Errorf("tank night with cells counts no row: %v coverage %d", tank.Tenths, tank.Coverage)
+	}
 }
 
 // One measure without a cell drops out and its weight is spread over the
