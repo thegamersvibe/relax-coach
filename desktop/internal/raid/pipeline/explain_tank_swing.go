@@ -6,13 +6,16 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 )
 
-// Tank judging B, facts only: boss-unit melee at a tank, pooled over his
-// counted boss pulls on a tank row. These lines are Why text; they never
-// score, never feed a Next fix and never change a part's diagnostics.
-// Boss units are f.BossUnits, the same filter as the boss_swings_taken count.
+// Tank judging B, facts only: boss melee at a tank, pooled over his counted
+// boss pulls on a tank row. These lines are Why text; they never score, never
+// feed a Next fix and never change a part's diagnostics. Boss melee is the
+// W3 filter (score/tank_survival.go bossMelee): swings from a boss unit or an
+// encounter melee unit (f.MeleeUnits), without the swings on his corpse
+// (cfg.CorpseHits), so the avoided line counts the swings boss_avoided reads.
 
 // avoidWords are the SWING_MISSED words that are an avoided swing, in the
 // order the line lists them. ABSORB (a fully absorbed swing), RESIST, IMMUNE,
@@ -38,8 +41,9 @@ func gatherSwings(in ExplainInput) swingFacts {
 			continue
 		}
 		id := in.Night.PlayerID
-		for _, e := range f.Events {
-			if e.Dst.ID != id || !slices.Contains(f.BossUnits, e.Src.ID) {
+		corpse := cfg.CorpseHits(f.Events)
+		for i, e := range f.Events {
+			if e.Dst.ID != id || corpse[i] || !slices.Contains(f.BossUnits, e.Src.ID) && !slices.Contains(f.MeleeUnits, e.Src.ID) {
 				continue
 			}
 			switch {
