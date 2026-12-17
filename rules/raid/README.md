@@ -107,11 +107,11 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   leaves the dps peer group. That is the chosen behavior: on a pull where a
   tank-capable player holds 271308, the other dps rows compare without him,
   so their Output peer baseline and provisional flag can move, and a lone dps
-  left has no Output at all. `melee_units` does not add to the existing
+  left has no peer-relative Output (an outside baseline still gives one). `melee_units` does not add to the existing
   damage-target set: boss selection runs before melee selection, so on a pull
   where the caster's max health is missing, 271308 can still be picked as the
   boss unit, as before 1.10.3. A night with no 271308 tank is unchanged but
-  for its `configVersion`. The version moves
+  for its `configVersion` and `contentHash`. The version moves
   past 1.10.2 so a night's `configVersion` tells these nights apart. W3
   (next section) stays inert.
 

@@ -368,7 +368,7 @@ func (b *nativeBridge) reportLocked() (nativeReport, error) {
 	raidHTML := ""
 	if v.HasRaids {
 		var rerr error
-		raidHTML, rerr = renderRaidShell()
+		raidHTML, rerr = renderRaidScreenFor(v.Game, raidScreen{})
 		if err == nil {
 			err = rerr
 		}

@@ -42,6 +42,13 @@ func renderRaidBody(p raidPageModel) (string, error) {
 	return out.String(), err
 }
 func renderRaidShell() (string, error) { return renderRaidScreen(raidScreen{}) }
+
+// renderRaidScreenFor is renderRaidScreen with the installed-addon warning of
+// the game folder the screen belongs to.
+func renderRaidScreenFor(game string, p raidScreen) (string, error) {
+	p.AddonWarning = raidAddonWarning(game)
+	return renderRaidScreen(p)
+}
 func renderRaidScreen(p raidScreen) (string, error) {
 	var out strings.Builder
 	err := raidTemplate.ExecuteTemplate(&out, "raid-screen", p)

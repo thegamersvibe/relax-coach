@@ -334,5 +334,19 @@
     "new": "    elseif true then",
     "killed_by": "test_status_shows_the_default_per_instance_type",
     "why": "status hides the raid default"
+  },
+  {
+    "file": "addon/RelaxRaid/Log.lua",
+    "old": "    RR.say(Log.prepLine())\n",
+    "new": "",
+    "killed_by": "test_status_names_the_toc_version_and_a_blocked_ready_check",
+    "why": "status names the installed build and today's prep ledger"
+  },
+  {
+    "file": "addon/RelaxRaid/Log.lua",
+    "old": "(value > most or value == most and gate and name < gate)",
+    "new": "(value >= most)",
+    "killed_by": "test_status_top_gate_and_its_tie_break",
+    "why": "the top blocked gate is the largest count, ties by name"
   }
 ]

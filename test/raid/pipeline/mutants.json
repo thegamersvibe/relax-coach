@@ -187,5 +187,12 @@
     "new": "for _, u := range rule.MeleeUnits {\n\t\t\tout = append(out, fights.CreatureSelector{ID: u.ID + 1, ",
     "killed_by": "TestBarrow3489HeldNightMovesTheDpsRows",
     "rule": "the held melee unit makes its holder the tank, so the dps rows compare without him"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/pack.go",
+    "old": "\t\tp.BrowseError = \"\"\n\t\tif err != nil {",
+    "new": "\t\tif err != nil {",
+    "killed_by": "TestBuildPackErrorOnlyWithoutPack",
+    "rule": "1.9.13: a format that builds clears an earlier format's browse error"
   }
 ]
