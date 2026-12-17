@@ -109,7 +109,19 @@ func readHealerMana(f model.Fight, events []model.Event, v *playerView, all map[
 	var need, dry []interval
 	needOn, dryOn := false, false
 	var needAt, dryAt int64
-	for _, e := range events {
+	// D10: a dead player is alive again at the effective revival or the
+	// first line proving life, as in the player views (views), never at a
+	// raw RESURRECT line.
+	revive := cfg.Revivals(events)
+	for i, e := range events {
+		for _, id := range revive[i] {
+			if u := units[id]; u != nil {
+				u.dead = false
+			}
+		}
+		if u := units[e.InfoUnit]; u != nil && u.dead && provesLife(e, e.InfoUnit) {
+			u.dead = false
+		}
 		if e.TimeMs < f.StartMs || e.TimeMs > end {
 			continue
 		}
@@ -141,12 +153,13 @@ func readHealerMana(f model.Fight, events []model.Event, v *playerView, all map[
 		if all[e.Dst.ID] != nil {
 			switch {
 			case e.IsDeath():
-				unit(e.Dst.ID).dead, unit(e.Dst.ID).low = true, false
-				m.harm = append(m.harm, t)
-			case e.Kind == model.Resurrect:
-				unit(e.Dst.ID).dead = false
-			case e.Kind == model.Damage && e.Amount.Present && e.Amount.V > 0 && inRange(unit(e.Dst.ID)):
-				m.harm = append(m.harm, t)
+				u := unit(e.Dst.ID)
+				if !u.dead && inRange(u) {
+					m.harm = append(m.harm, t) // a death in heal range
+				}
+				u.dead, u.low = true, false
+			case e.Kind == model.Damage && e.Stream != model.SwingSource && e.Amount.Present && e.Amount.V > 0 && !unit(e.Dst.ID).dead && inRange(unit(e.Dst.ID)):
+				m.harm = append(m.harm, t) // no swing-source duplicate, no corpse hit
 			}
 		}
 		if e.Src.ID == me {
@@ -194,11 +207,6 @@ func readHealerMana(f model.Fight, events []model.Event, v *playerView, all map[
 			cooldown = overlap(cooldown, on)
 		}
 	}
-	forced := overlap(dryNeed, cooldown)
-	m.needMs, m.forcedMs = span(need), span(forced)
-	if active, known := activeSpans(v, events, c); known {
-		m.needActiveMs = span(overlap(active, need)) - span(overlap(active, forced))
-	}
 	least := int64(0)
 	if c.Scoring.GCDMs != nil {
 		least += *c.Scoring.GCDMs
@@ -210,6 +218,12 @@ func readHealerMana(f model.Fight, events []model.Event, v *playerView, all map[
 		if s.end-s.start >= least {
 			m.episodes = append(m.episodes, s)
 		}
+	}
+	// D10: forced idle only inside qualifying dry episodes.
+	forced := overlap(m.episodes, cooldown)
+	m.needMs, m.forcedMs = span(need), span(forced)
+	if active, known := activeSpans(v, events, c); known {
+		m.needActiveMs = span(overlap(active, need)) - span(overlap(active, forced))
 	}
 	return m
 }
