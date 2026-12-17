@@ -51,7 +51,7 @@ func streamSwingLog(t *testing.T) []byte {
 	}
 	pair := func(src, dst model.Actor) []fixture.Field { return append(fixture.Actor(src), fixture.Actor(dst)...) }
 	caster := model.Actor{ID: "Creature-0-0-0-0-259902-00000001", Name: "Synthetic Spinner", Flags: 0xa48}
-	melee := model.Actor{ID: "Creature-0-0-0-0-271308-00000002", Name: "Synthetic Claw", Flags: 0xa48}
+	melee := model.Actor{ID: "Creature-0-0-0-0-271308-00000002", Name: "Synthetic Talon", Flags: 0xa48}
 	add := model.Actor{ID: "Creature-0-0-0-0-900777-00000003", Name: "Synthetic Whelp", Flags: 0xa48}
 	cast := func(ms int64, src model.Actor, id int64) {
 		line(ms, "SPELL_CAST_SUCCESS", append(append(fixture.Actor(src), fixture.Actor(model.Actor{})...), fixture.Number(id), fixture.Text("Invented Class Cast"), "0x1")...)
