@@ -83,7 +83,7 @@
      "Date": "3 Feb 2026",
      "Logger": "Nonraidmember-Example",
      "Duration": "4m39s",
-     "ConfigVersion": "1.10.4",
+     "ConfigVersion": "1.10.5",
      "LogStatus": "complete",
      "NonRaidLabel": "Dungeon run",
      "Dungeon": true,
@@ -1045,7 +1045,7 @@
        "Role": "healer",
        "Score": "not enough data",
        "Rank": "",
-       "Coverage": 1,
+       "Coverage": 2,
        "Fights": [
         {
          "Name": "trash",
@@ -1053,7 +1053,7 @@
          "Duration": "6.001s",
          "Role": "healer",
          "Score": "100.0",
-         "Coverage": 34,
+         "Coverage": 50,
          "Flags": [
           "lowConfidenceFight",
           "uncalibratedSpec"
@@ -1061,7 +1061,7 @@
          "Parts": [
           {
            "Name": "output",
-           "Weight": "25%",
+           "Weight": "22.5%",
            "Score": "100.0",
            "Against": "role median, this fight",
            "Coverage": 50,
@@ -1070,11 +1070,15 @@
             "Text": "Measured values only; unavailable measures are excluded.",
             "Counts": {
              "alive_ms": 6001,
+             "answered_absorb": 0,
+             "answered_effective": 0,
              "baseline_players": 1,
              "low_health_effective": 0,
              "measured.healer_individual": 0,
              "measured.healer_team": 1,
              "points_tenths.healer_team": 1000,
+             "self_answered": 0,
+             "team_answered": 0,
              "team_low_health_effective": 0,
              "unhealed_deaths": 0
             },
@@ -1094,7 +1098,7 @@
           },
           {
            "Name": "activity",
-           "Weight": "25%",
+           "Weight": "22.5%",
            "Score": "not measured",
            "Against": "no baseline",
            "Coverage": 0,
@@ -1104,11 +1108,13 @@
             "Counts": {
              "active_ms": 1500,
              "alive_ms": 6001,
-             "baseline_active_den": 6001,
-             "baseline_active_num": 1500,
-             "baseline_players": 1,
+             "baseline_players": 0,
              "fight_ms": 6001,
-             "measured.active_time": 0
+             "forced_idle_ms": 0,
+             "measured.active_time": 0,
+             "need_active_ms": 1500,
+             "need_ms": 6001,
+             "need_short": 1
             },
             "AtMs": null
            },
@@ -1122,7 +1128,7 @@
           },
           {
            "Name": "mechanics",
-           "Weight": "20%",
+           "Weight": "18%",
            "Score": "100.0",
            "Against": "no baseline",
            "Coverage": 70,
@@ -1169,8 +1175,17 @@
            "Evidence": {
             "Text": "Measured values only; unavailable measures are excluded.",
             "Counts": {
+             "battle_rez_accepted": 0,
+             "battle_rez_opportunities": 0,
+             "dispel_opportunity_hundredths": 0,
              "dispels": 0,
-             "interrupts": 0
+             "dispels_done": 0,
+             "interrupts": 0,
+             "mana_casts": 0,
+             "mana_opportunities": 0,
+             "mana_returned_others": 0,
+             "mana_spring_others": 0,
+             "mana_uses": 0
             },
             "AtMs": null
            },
@@ -1179,7 +1194,7 @@
           },
           {
            "Name": "preparation",
-           "Weight": "10%",
+           "Weight": "9%",
            "Score": "not measured",
            "Against": "no baseline",
            "Coverage": 0,
@@ -1213,6 +1228,41 @@
             }
            ],
            "Preparation": null
+          },
+          {
+           "Name": "mana",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "dry_credited": 0,
+             "dry_episodes": 0,
+             "dry_opportunities": 0,
+             "dry_ready_ms": 0,
+             "measured.dry_recovery": 0,
+             "measured.wasted_mana": 0,
+             "overheal_own_pct": 0,
+             "stock_known": 0,
+             "used.dark_rune": 0,
+             "used.mana_potion": 0
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "dry_recovery",
+             "Score": "not measured"
+            },
+            {
+             "Name": "wasted_mana",
+             "Score": "not measured"
+            }
+           ],
+           "Preparation": null
           }
          ]
         }
@@ -1220,17 +1270,17 @@
        "NightParts": [
         {
          "Name": "Output",
-         "Weight": "25%",
+         "Weight": "22.5%",
          "Score": "100.0"
         },
         {
          "Name": "Activity",
-         "Weight": "25%",
+         "Weight": "22.5%",
          "Score": "not measured"
         },
         {
          "Name": "Mechanics",
-         "Weight": "20%",
+         "Weight": "18%",
          "Score": "100.0"
         },
         {
@@ -1240,6 +1290,11 @@
         },
         {
          "Name": "Preparation",
+         "Weight": "9%",
+         "Score": "not measured"
+        },
+        {
+         "Name": "Mana",
          "Weight": "10%",
          "Score": "not measured"
         }
@@ -1255,8 +1310,8 @@
      ]
     },
     "NightFile": {
-     "configVersion": "1.10.4",
-     "contentHash": "7cb28eabf7ac59ed25f7b1feae1a4135eb5bc5b2a7583614db944c88b23ddca9",
+     "configVersion": "1.10.5",
+     "contentHash": "9aa489a89a4f681ad9464c973c38641a84daeaa8df6dde79456f08a3e875a40d",
      "fights": [
       {
        "durationMs": 60000,
@@ -1572,7 +1627,7 @@
        ],
        "fights": {
         "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1": {
-         "coverage": 0.34,
+         "coverage": 0.50,
          "excludedParts": [
           "utility"
          ],
@@ -1582,6 +1637,7 @@
          ],
          "parts": {
           "activity": null,
+          "mana": null,
           "mechanics": {
            "baseline": null,
            "coverage": 0.70,
@@ -1611,11 +1667,15 @@
             "atMs": [],
             "counts": {
              "alive_ms": 6001,
+             "answered_absorb": 0,
+             "answered_effective": 0,
              "baseline_players": 1,
              "low_health_effective": 0,
              "measured.healer_individual": 0,
              "measured.healer_team": 1,
              "points_tenths.healer_team": 1000,
+             "self_answered": 0,
+             "team_answered": 0,
              "team_low_health_effective": 0,
              "unhealed_deaths": 0
             },
@@ -1636,7 +1696,7 @@
         "uncalibratedSpec"
        ],
        "run": {
-        "coverage": 0.01,
+        "coverage": 0.02,
         "score": null
        }
       },
@@ -1807,7 +1867,7 @@
      "Date": "3 Feb 2026",
      "Logger": "Nonraidmember-Example",
      "Duration": "4m39s",
-     "ConfigVersion": "1.10.4",
+     "ConfigVersion": "1.10.5",
      "LogStatus": "complete",
      "NonRaidLabel": "Dungeon run",
      "Dungeon": true,
@@ -2769,7 +2829,7 @@
        "Role": "healer",
        "Score": "not enough data",
        "Rank": "",
-       "Coverage": 1,
+       "Coverage": 2,
        "Fights": [
         {
          "Name": "trash",
@@ -2777,7 +2837,7 @@
          "Duration": "6.001s",
          "Role": "healer",
          "Score": "100.0",
-         "Coverage": 34,
+         "Coverage": 50,
          "Flags": [
           "lowConfidenceFight",
           "uncalibratedSpec"
@@ -2785,7 +2845,7 @@
          "Parts": [
           {
            "Name": "output",
-           "Weight": "25%",
+           "Weight": "22.5%",
            "Score": "100.0",
            "Against": "role median, this fight",
            "Coverage": 50,
@@ -2794,11 +2854,15 @@
             "Text": "Measured values only; unavailable measures are excluded.",
             "Counts": {
              "alive_ms": 6001,
+             "answered_absorb": 0,
+             "answered_effective": 0,
              "baseline_players": 1,
              "low_health_effective": 0,
              "measured.healer_individual": 0,
              "measured.healer_team": 1,
              "points_tenths.healer_team": 1000,
+             "self_answered": 0,
+             "team_answered": 0,
              "team_low_health_effective": 0,
              "unhealed_deaths": 0
             },
@@ -2818,7 +2882,7 @@
           },
           {
            "Name": "activity",
-           "Weight": "25%",
+           "Weight": "22.5%",
            "Score": "not measured",
            "Against": "no baseline",
            "Coverage": 0,
@@ -2828,11 +2892,13 @@
             "Counts": {
              "active_ms": 1500,
              "alive_ms": 6001,
-             "baseline_active_den": 6001,
-             "baseline_active_num": 1500,
-             "baseline_players": 1,
+             "baseline_players": 0,
              "fight_ms": 6001,
-             "measured.active_time": 0
+             "forced_idle_ms": 0,
+             "measured.active_time": 0,
+             "need_active_ms": 1500,
+             "need_ms": 6001,
+             "need_short": 1
             },
             "AtMs": null
            },
@@ -2846,7 +2912,7 @@
           },
           {
            "Name": "mechanics",
-           "Weight": "20%",
+           "Weight": "18%",
            "Score": "100.0",
            "Against": "no baseline",
            "Coverage": 70,
@@ -2893,8 +2959,17 @@
            "Evidence": {
             "Text": "Measured values only; unavailable measures are excluded.",
             "Counts": {
+             "battle_rez_accepted": 0,
+             "battle_rez_opportunities": 0,
+             "dispel_opportunity_hundredths": 0,
              "dispels": 0,
-             "interrupts": 0
+             "dispels_done": 0,
+             "interrupts": 0,
+             "mana_casts": 0,
+             "mana_opportunities": 0,
+             "mana_returned_others": 0,
+             "mana_spring_others": 0,
+             "mana_uses": 0
             },
             "AtMs": null
            },
@@ -2903,7 +2978,7 @@
           },
           {
            "Name": "preparation",
-           "Weight": "10%",
+           "Weight": "9%",
            "Score": "not measured",
            "Against": "no baseline",
            "Coverage": 0,
@@ -2937,6 +3012,41 @@
             }
            ],
            "Preparation": null
+          },
+          {
+           "Name": "mana",
+           "Weight": "10%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "Measured values only; unavailable measures are excluded.",
+            "Counts": {
+             "dry_credited": 0,
+             "dry_episodes": 0,
+             "dry_opportunities": 0,
+             "dry_ready_ms": 0,
+             "measured.dry_recovery": 0,
+             "measured.wasted_mana": 0,
+             "overheal_own_pct": 0,
+             "stock_known": 0,
+             "used.dark_rune": 0,
+             "used.mana_potion": 0
+            },
+            "AtMs": null
+           },
+           "Measures": [
+            {
+             "Name": "dry_recovery",
+             "Score": "not measured"
+            },
+            {
+             "Name": "wasted_mana",
+             "Score": "not measured"
+            }
+           ],
+           "Preparation": null
           }
          ]
         }
@@ -2944,17 +3054,17 @@
        "NightParts": [
         {
          "Name": "Output",
-         "Weight": "25%",
+         "Weight": "22.5%",
          "Score": "100.0"
         },
         {
          "Name": "Activity",
-         "Weight": "25%",
+         "Weight": "22.5%",
          "Score": "not measured"
         },
         {
          "Name": "Mechanics",
-         "Weight": "20%",
+         "Weight": "18%",
          "Score": "100.0"
         },
         {
@@ -2964,6 +3074,11 @@
         },
         {
          "Name": "Preparation",
+         "Weight": "9%",
+         "Score": "not measured"
+        },
+        {
+         "Name": "Mana",
          "Weight": "10%",
          "Score": "not measured"
         }
@@ -2979,8 +3094,8 @@
      ]
     },
     "NightFile": {
-     "configVersion": "1.10.4",
-     "contentHash": "132017711fb026ebe0127371cefc79235ddc8a01cb6a35690918fd8bb1fbb6d5",
+     "configVersion": "1.10.5",
+     "contentHash": "4b2a5f865776c932f0a2747ef92b7ef6b70c34aba0325e9474971d10c1ca7506",
      "fights": [
       {
        "durationMs": 60000,
@@ -3296,7 +3411,7 @@
        ],
        "fights": {
         "fc4cd6ddc313c4acb96e7ba2bd015e13b0e2404d62bd52c75b109c791b7d7862:1": {
-         "coverage": 0.34,
+         "coverage": 0.50,
          "excludedParts": [
           "utility"
          ],
@@ -3306,6 +3421,7 @@
          ],
          "parts": {
           "activity": null,
+          "mana": null,
           "mechanics": {
            "baseline": null,
            "coverage": 0.70,
@@ -3335,11 +3451,15 @@
             "atMs": [],
             "counts": {
              "alive_ms": 6001,
+             "answered_absorb": 0,
+             "answered_effective": 0,
              "baseline_players": 1,
              "low_health_effective": 0,
              "measured.healer_individual": 0,
              "measured.healer_team": 1,
              "points_tenths.healer_team": 1000,
+             "self_answered": 0,
+             "team_answered": 0,
              "team_low_health_effective": 0,
              "unhealed_deaths": 0
             },
@@ -3360,7 +3480,7 @@
         "uncalibratedSpec"
        ],
        "run": {
-        "coverage": 0.01,
+        "coverage": 0.02,
         "score": null
        }
       },
@@ -3596,7 +3716,7 @@
      "Date": "3 Feb 2026",
      "Logger": "Nonraidmember-Example",
      "Duration": "3m20s",
-     "ConfigVersion": "1.10.4",
+     "ConfigVersion": "1.10.5",
      "LogStatus": "partial",
      "NonRaidLabel": "Dungeon run",
      "Dungeon": true,
@@ -4358,7 +4478,7 @@
          "Parts": [
           {
            "Name": "output",
-           "Weight": "25%",
+           "Weight": "22.5%",
            "Score": "not measured",
            "Against": "no baseline",
            "Coverage": 0,
@@ -4373,7 +4493,7 @@
           },
           {
            "Name": "activity",
-           "Weight": "25%",
+           "Weight": "22.5%",
            "Score": "not measured",
            "Against": "no baseline",
            "Coverage": 0,
@@ -4388,7 +4508,7 @@
           },
           {
            "Name": "mechanics",
-           "Weight": "20%",
+           "Weight": "18%",
            "Score": "not measured",
            "Against": "no baseline",
            "Coverage": 0,
@@ -4418,6 +4538,21 @@
           },
           {
            "Name": "preparation",
+           "Weight": "9%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "mana",
            "Weight": "10%",
            "Score": "not measured",
            "Against": "no baseline",
@@ -4437,17 +4572,17 @@
        "NightParts": [
         {
          "Name": "Output",
-         "Weight": "25%",
+         "Weight": "22.5%",
          "Score": "not measured"
         },
         {
          "Name": "Activity",
-         "Weight": "25%",
+         "Weight": "22.5%",
          "Score": "not measured"
         },
         {
          "Name": "Mechanics",
-         "Weight": "20%",
+         "Weight": "18%",
          "Score": "not measured"
         },
         {
@@ -4457,6 +4592,11 @@
         },
         {
          "Name": "Preparation",
+         "Weight": "9%",
+         "Score": "not measured"
+        },
+        {
+         "Name": "Mana",
          "Weight": "10%",
          "Score": "not measured"
         }
@@ -4473,8 +4613,8 @@
      ]
     },
     "NightFile": {
-     "configVersion": "1.10.4",
-     "contentHash": "45f329b13e40fb8071a0d9ba50014fc107748ad7be545961a12aec31de3d8c70",
+     "configVersion": "1.10.5",
+     "contentHash": "0f7f55c6eb6e43c937f90b65a32fc8880c6b14bffb40540f0a7c615cb74b942a",
      "fights": [
       {
        "durationMs": 6001,
@@ -4685,6 +4825,7 @@
          ],
          "parts": {
           "activity": null,
+          "mana": null,
           "mechanics": null,
           "output": null,
           "preparation": null,
@@ -4848,7 +4989,7 @@
      "Date": "3 Feb 2026",
      "Logger": "Nonraidmember-Example",
      "Duration": "3m20s",
-     "ConfigVersion": "1.10.4",
+     "ConfigVersion": "1.10.5",
      "LogStatus": "partial",
      "NonRaidLabel": "Dungeon run",
      "Dungeon": true,
@@ -5610,7 +5751,7 @@
          "Parts": [
           {
            "Name": "output",
-           "Weight": "25%",
+           "Weight": "22.5%",
            "Score": "not measured",
            "Against": "no baseline",
            "Coverage": 0,
@@ -5625,7 +5766,7 @@
           },
           {
            "Name": "activity",
-           "Weight": "25%",
+           "Weight": "22.5%",
            "Score": "not measured",
            "Against": "no baseline",
            "Coverage": 0,
@@ -5640,7 +5781,7 @@
           },
           {
            "Name": "mechanics",
-           "Weight": "20%",
+           "Weight": "18%",
            "Score": "not measured",
            "Against": "no baseline",
            "Coverage": 0,
@@ -5670,6 +5811,21 @@
           },
           {
            "Name": "preparation",
+           "Weight": "9%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "mana",
            "Weight": "10%",
            "Score": "not measured",
            "Against": "no baseline",
@@ -5689,17 +5845,17 @@
        "NightParts": [
         {
          "Name": "Output",
-         "Weight": "25%",
+         "Weight": "22.5%",
          "Score": "not measured"
         },
         {
          "Name": "Activity",
-         "Weight": "25%",
+         "Weight": "22.5%",
          "Score": "not measured"
         },
         {
          "Name": "Mechanics",
-         "Weight": "20%",
+         "Weight": "18%",
          "Score": "not measured"
         },
         {
@@ -5709,6 +5865,11 @@
         },
         {
          "Name": "Preparation",
+         "Weight": "9%",
+         "Score": "not measured"
+        },
+        {
+         "Name": "Mana",
          "Weight": "10%",
          "Score": "not measured"
         }
@@ -5725,8 +5886,8 @@
      ]
     },
     "NightFile": {
-     "configVersion": "1.10.4",
-     "contentHash": "a791450d0b64b5cf20b90fa05c8cdc766dac791488387efa143063971fd67d1c",
+     "configVersion": "1.10.5",
+     "contentHash": "b57fd6391ea04607bc8f644cb94283e32814feba2d6112fc1a6de907da7ffe32",
      "fights": [
       {
        "durationMs": 6001,
@@ -5937,6 +6098,7 @@
          ],
          "parts": {
           "activity": null,
+          "mana": null,
           "mechanics": null,
           "output": null,
           "preparation": null,
@@ -6163,7 +6325,7 @@
      "Date": "3 Feb 2026",
      "Logger": "Nonraidmember-Example",
      "Duration": "1m20s",
-     "ConfigVersion": "1.10.4",
+     "ConfigVersion": "1.10.5",
      "LogStatus": "partial",
      "NonRaidLabel": "Unlisted instance run",
      "Dungeon": false,
@@ -6604,7 +6766,7 @@
          "Parts": [
           {
            "Name": "output",
-           "Weight": "25%",
+           "Weight": "22.5%",
            "Score": "not measured",
            "Against": "no baseline",
            "Coverage": 0,
@@ -6619,7 +6781,7 @@
           },
           {
            "Name": "activity",
-           "Weight": "25%",
+           "Weight": "22.5%",
            "Score": "not measured",
            "Against": "no baseline",
            "Coverage": 0,
@@ -6634,7 +6796,7 @@
           },
           {
            "Name": "mechanics",
-           "Weight": "20%",
+           "Weight": "18%",
            "Score": "not measured",
            "Against": "no baseline",
            "Coverage": 0,
@@ -6664,6 +6826,21 @@
           },
           {
            "Name": "preparation",
+           "Weight": "9%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "mana",
            "Weight": "10%",
            "Score": "not measured",
            "Against": "no baseline",
@@ -6683,17 +6860,17 @@
        "NightParts": [
         {
          "Name": "Output",
-         "Weight": "25%",
+         "Weight": "22.5%",
          "Score": "not measured"
         },
         {
          "Name": "Activity",
-         "Weight": "25%",
+         "Weight": "22.5%",
          "Score": "not measured"
         },
         {
          "Name": "Mechanics",
-         "Weight": "20%",
+         "Weight": "18%",
          "Score": "not measured"
         },
         {
@@ -6703,6 +6880,11 @@
         },
         {
          "Name": "Preparation",
+         "Weight": "9%",
+         "Score": "not measured"
+        },
+        {
+         "Name": "Mana",
          "Weight": "10%",
          "Score": "not measured"
         }
@@ -7611,7 +7793,7 @@
      "Date": "3 Feb 2026",
      "Logger": "Nonraidmember-Example",
      "Duration": "1m20s",
-     "ConfigVersion": "1.10.4",
+     "ConfigVersion": "1.10.5",
      "LogStatus": "partial",
      "NonRaidLabel": "Unlisted instance run",
      "Dungeon": false,
@@ -8052,7 +8234,7 @@
          "Parts": [
           {
            "Name": "output",
-           "Weight": "25%",
+           "Weight": "22.5%",
            "Score": "not measured",
            "Against": "no baseline",
            "Coverage": 0,
@@ -8067,7 +8249,7 @@
           },
           {
            "Name": "activity",
-           "Weight": "25%",
+           "Weight": "22.5%",
            "Score": "not measured",
            "Against": "no baseline",
            "Coverage": 0,
@@ -8082,7 +8264,7 @@
           },
           {
            "Name": "mechanics",
-           "Weight": "20%",
+           "Weight": "18%",
            "Score": "not measured",
            "Against": "no baseline",
            "Coverage": 0,
@@ -8112,6 +8294,21 @@
           },
           {
            "Name": "preparation",
+           "Weight": "9%",
+           "Score": "not measured",
+           "Against": "no baseline",
+           "Coverage": 0,
+           "Provisional": false,
+           "Evidence": {
+            "Text": "",
+            "Counts": null,
+            "AtMs": null
+           },
+           "Measures": null,
+           "Preparation": null
+          },
+          {
+           "Name": "mana",
            "Weight": "10%",
            "Score": "not measured",
            "Against": "no baseline",
@@ -8131,17 +8328,17 @@
        "NightParts": [
         {
          "Name": "Output",
-         "Weight": "25%",
+         "Weight": "22.5%",
          "Score": "not measured"
         },
         {
          "Name": "Activity",
-         "Weight": "25%",
+         "Weight": "22.5%",
          "Score": "not measured"
         },
         {
          "Name": "Mechanics",
-         "Weight": "20%",
+         "Weight": "18%",
          "Score": "not measured"
         },
         {
@@ -8151,6 +8348,11 @@
         },
         {
          "Name": "Preparation",
+         "Weight": "9%",
+         "Score": "not measured"
+        },
+        {
+         "Name": "Mana",
          "Weight": "10%",
          "Score": "not measured"
         }

@@ -218,7 +218,7 @@ Scoring and local cards are not gated; old readers receive only accepted keys.
 | `players[name].fights[id]` | `excludedParts: string[]` | Sorted unique part names excluded from this fight's denominator. |
 | `players[name].night` | `unrankedReason: string` | Name-free reason when the raid night is not ranked. |
 
-Part names are `output`, `activity`, `mechanics`, `utility`, `preparation`.
+Part names are `output`, `activity`, `mechanics`, `utility`, `preparation`, and on healer rows from scoring 1.10.5 `mana`.
 Fields are omitted while the reader flag is off or their list/reason is empty. Parts themselves retain
 `null` for both unavailable and not-built values; `excludedParts` distinguishes
 those states without pretending a missing part has measured coverage.
@@ -307,6 +307,7 @@ and does not write `87.0`), so the writer is its own small one, with a test per 
 | `nightId` | string | yes | See above. |
 | `contentHash` | string | yes | See above. |
 | `configVersion` | string | yes | Version of the scoring configuration used (REQ-PAR-07, REQ-SCO-10). |
+| `nightMode` | string | no | Raid nights only, from scoring 1.10.5: `"killsOnly"` when officers score the night on boss kills alone (wipes and trash are not in the score). Absent otherwise. |
 | `dataVersion` | string | optional | Shared item database release tag, present only when a measure read it; otherwise absent (4A row 18). |
 | `sourceLog` | object | optional | `{sha256, bytes}` of the entire unchanged raw log, including lines outside runs. No path or PC identifier (4A row 19). |
 | `gameBuild` | string or null | yes | Game build from the log header, as written; `null` if the log has none. |
@@ -500,7 +501,7 @@ support-credit or readiness scoring is enabled by this phase-one scorer.
 | `score` | number or null | yes | Fight score: the weighted sum of the measurable parts for the role (REQ-SCO-01, 02). |
 | `coverage` | number | yes | Share of weight that was measurable; always a number (see "Not enough data"). |
 | `flags` | array of flag | yes | Flags for this fight. |
-| `parts` | object | yes | Exactly five keys: `output`, `activity`, `mechanics` (mechanics and survival), `utility` (utility and support), `preparation`. Each is a part, or `null` when the part could not be measured. |
+| `parts` | object | yes | Five keys: `output`, `activity`, `mechanics` (mechanics and survival), `utility` (utility and support), `preparation`; a healer row adds a sixth, `mana` (scoring 1.10.5, healer mana management), unless officers switched every mana signal off. Each is a part, or `null` when the part could not be measured. |
 
 ## Part
 

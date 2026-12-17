@@ -100,6 +100,47 @@ The full exported shapes and JSON tags are in
 
 All file structs embed `Metadata { Schema int; Version, Source string }`.
 
+### Healer scoring (scoring 1.10.5)
+
+Healer rows only; dps and tank rows are unchanged but for `configVersion`
+and `contentHash` (and the planned death-verdict changes below).
+
+- Output is answered healing (`healer.output_method: "answered"`): heals and
+  consumed absorbs that answered damage the player had taken this pull, as a
+  share of the healers' answered healing. `"low_health"` keeps the 1.10.4
+  measure.
+- An unhealed death charges the team only when a healer could have rescued
+  him: alive, within `death.heal_range_yd`, not busy, and with a global
+  cooldown plus `death.rescue_reaction_ms` inside the window
+  (`death.rescue_position_ms`; all three null give the 1.10.4 verdict).
+- Utility (`healer-support.json`): dispels 50, mana help 30, battle rez 20,
+  scored from 3 opportunities, capped at a fair share, and it can only add:
+  a Utility that would lower the row leaves it.
+- Mana is a sixth healer part (weight 10; the other healer weights are the
+  1.10.4 ones times 0.9). Dry is own mana at or below
+  `healer.mana_dry_fraction` (0.1) for at least a global cooldown plus the
+  rescue reaction while a roster player in heal range was at or below 90%
+  health. `dry_recovery` (70) credits a mana potion or Dark Rune used in a
+  dry episode where one was off cooldown (`mana_recovery`: two separate 120 s
+  groups); with a bag report each recovery in stock is an opportunity.
+  `wasted_mana` (30) compares overheal with same-spec healers on the pull,
+  only when a dry episode had a death or damage on a player in range. A mana
+  part with no measure leaves its weight.
+- Activity for a healer is need-aware: active time while someone needed
+  healing, less dry time with every recovery on cooldown. A pull with under
+  `confidence.low_confidence_fight_ms` of need time leaves Activity out; a
+  pull with no health samples keeps the 1.10.4 Activity.
+- Kills only (`night.kills_only`): the night score counts boss kills alone;
+  a night with no kill is unranked ("no boss kill counted tonight") and the
+  night file says `"nightMode": "killsOnly"`.
+- Officers switch every new signal off: `healer.team_charge_off`,
+  `utility_off`, `dispel_off_auras`, `mana_off` (`capacity`, `dry_recovery`,
+  `wasted_mana`), `night.kills_only`. A switched-off measure is excluded and
+  named in the Why text, never scored 0 or 100. The hosted rules document
+  carries the same switches under `healer` and `night`.
+- The Why text adds a mana line on healer nights (recoveries used, lowest
+  and last mana, dry time with a recovery ready, stock) and a Kills only line.
+
 ### Lone tank with an outside cell (scoring 1.10.4)
 
 - On a raid run, a tank with no second boss holder keeps the lone-tank reason
