@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"encoding/json"
 	"math/big"
 	"slices"
 	"strings"
@@ -12,8 +13,10 @@ import (
 )
 
 // Tank judging B (facts only, unscored): boss-unit melee at a tank becomes
-// three Why lines pooled over his counted tank boss pulls. Nothing here
-// changes a score, a Next fix or a part's diagnostics.
+// three Why lines pooled over the pulls W3 pools: his counted tank boss pulls
+// with a melee cell for the measure (the avoided line over the avoided cells,
+// the two hit lines over the crit+crush cells). Nothing here changes a score,
+// a Next fix or a part's diagnostics.
 
 var (
 	swingTank = modeltest.Player("Alia-Stone-PvP-EU")
@@ -85,6 +88,48 @@ func swingInput(t *testing.T, nightRole, rowRole string, pulls map[string][]swin
 	}
 	in.Night.PlayerID, in.Night.Tenths, in.Night.Coverage = swingTank.ID, model.Some(1000), 100
 	in.Summary = score.NightSummary{Role: nightRole, Parts: map[string]*big.Rat{"mechanics": rat(1000)}}
+	// Both melee cells for the two encounters these tests pull, so W3 would
+	// pool every tank boss pull here.
+	return withCells(t, in, map[int64][]string{3062: {"avoided", "crit_crush"}, 3489: {"avoided", "crit_crush"}})
+}
+
+// withCells lays synthetic melee cells (WARRIOR.protection, 20 kills) on the
+// input's rules: encounter -> metrics; nil cells is a config with none.
+func withCells(t *testing.T, in ExplainInput, cells map[int64][]string) ExplainInput {
+	t.Helper()
+	base := testConfig(t)
+	in.Config = base
+	if cells == nil {
+		return in
+	}
+	type cell struct {
+		EncounterID int64   `json:"encounterId"`
+		Profile     string  `json:"profile"`
+		Metric      string  `json:"metric"`
+		Median      float64 `json:"median"`
+		Kills       int64   `json:"kills"`
+	}
+	list := []cell{}
+	ids := make([]int64, 0, len(cells))
+	for id := range cells {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	for _, id := range ids {
+		for _, m := range cells[id] {
+			list = append(list, cell{id, "WARRIOR.protection", m, .3, 20})
+		}
+	}
+	raw, err := json.Marshal(map[string]any{"schema": 1, "version": "2026-01-01.1",
+		"source": map[string]string{"name": "Synthetic cells", "url": "https://example.invalid/melee", "fetchedUtc": "2026-01-01"}, "cells": list})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := base.WithMelee(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.Config = *c
 	return in
 }
 
@@ -204,5 +249,42 @@ func TestTankSwingWhyCountedPullsOnly(t *testing.T) {
 	why, _ := ExplainPlayer(in)
 	if got := tankLines(why); len(got) == 0 || got[0] != "Avoided 0 of 4 boss swings (0.0%)" {
 		t.Fatalf("why = %q", got)
+	}
+}
+
+// The lines pool exactly the pulls W3 pools: a counted tank boss pull with
+// no melee cell for his profile is left out, the avoided line reads the
+// avoided cells and the two hit lines the crit+crush cells. f1 has both
+// cells, f2 none, f3 only an avoided cell. W3 avoided: f1 + f3, 3 of 6
+// swings; W3 crit+crush: f1, 0 of 2 hits. Pooling every pull would say
+// 11 of 22 and 8 crits and 1 crushing blow from 11 hits.
+func TestTankSwingWhyW3PullSet(t *testing.T) {
+	in := swingInput(t, "tank", "tank", map[string][]swing{
+		"f1": concat(repeat(2, swing{src: swingBoss, dst: swingTank, miss: "DODGE"}), repeat(2, swing{src: swingBoss, dst: swingTank, amount: 100})),
+		"f2": concat(repeat(8, swing{src: swingBoss, dst: swingTank, miss: "DODGE"}), repeat(8, swing{src: swingBoss, dst: swingTank, amount: 200, crit: true})),
+		"f3": {{src: swingBoss, dst: swingTank, miss: "PARRY"}, {src: swingBoss, dst: swingTank, amount: 300, crushing: true}},
+	})
+	for id, enc := range map[string]int64{"f2": 3063, "f3": 3064} {
+		f := in.Fights[id]
+		f.EncounterID = enc
+		in.Fights[id] = f
+	}
+	in = withCells(t, in, map[int64][]string{3062: {"avoided", "crit_crush"}, 3064: {"avoided"}})
+	if counted, _ := countedFights(in); len(counted) != 3 {
+		t.Fatalf("fixture: counted = %v", counted)
+	}
+	why, _ := ExplainPlayer(in)
+	want := []string{
+		"Avoided 3 of 6 boss swings (50.0%): dodge 2, parry 1",
+		"0 crits and 0 crushing blows from 2 boss hits",
+		"Boss hits averaged 100 damage before absorbs and blocks",
+	}
+	if got := tankLines(why); !slices.Equal(got, want) {
+		t.Fatalf("why = %q\nwant %q", got, want)
+	}
+	// No cell at all: W3 pools nothing, so no line.
+	why, _ = ExplainPlayer(withCells(t, in, nil))
+	if got := tankLines(why); len(got) != 0 {
+		t.Fatalf("no cells: why = %q", got)
 	}
 }
