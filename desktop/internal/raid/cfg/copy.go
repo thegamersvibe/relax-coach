@@ -42,6 +42,7 @@ func copyProfile(p Profile) Profile {
 }
 func copyEncounter(e EncounterRule) EncounterRule {
 	e.BossUnits = slices.Clone(e.BossUnits)
+	e.MeleeUnits = slices.Clone(e.MeleeUnits)
 	e.TargetRule = copyPointer(e.TargetRule)
 	if e.TargetRule != nil {
 		e.TargetRule.Units = slices.Clone(e.TargetRule.Units)
@@ -75,6 +76,7 @@ func (c *Config) clone() Config {
 		s.ForeverBaseline.ExcludedEncounters = slices.Clone(s.ForeverBaseline.ExcludedEncounters)
 	}
 	s.DruidForm = copyPointer(s.DruidForm)
+	s.TankSurvival = s.TankSurvival.clone()
 	out.Specs.DruidForms = out.Specs.DruidForms.clone()
 	out.Specs.TankMarkers = slices.Clone(out.Specs.TankMarkers)
 	s.RatioPoints = slices.Clone(s.RatioPoints)
@@ -115,6 +117,7 @@ func (c *Config) clone() Config {
 	}
 	out.ClassSpells = out.ClassSpells.clone()
 	out.Forever = out.Forever.clone()
+	out.Melee = out.Melee.clone()
 	out.Support.Effects = slices.Clone(out.Support.Effects)
 	for i := range out.Support.Effects {
 		e := &out.Support.Effects[i]

@@ -52,6 +52,9 @@ func (s Scoring) validate() error {
 	if err := s.DruidForm.validate(); err != nil {
 		return err
 	}
+	if err := s.TankSurvival.validate(); err != nil {
+		return err
+	}
 	for _, role := range []string{"dps", "healer", "tank"} {
 		if len(s.CoreParts[role]) == 0 {
 			return fmt.Errorf("core_parts.%s: needs at least one part", role)
@@ -407,6 +410,14 @@ func (c *Config) validateEncounters() error {
 		}
 		if err := validateSelectors(e.BossUnits, path+"boss_units"); err != nil {
 			return err
+		}
+		if err := validateSelectors(e.MeleeUnits, path+"melee_units"); err != nil {
+			return err
+		}
+		for j, u := range e.MeleeUnits {
+			if slices.ContainsFunc(e.BossUnits, func(b CreatureSelector) bool { return b.ID == u.ID }) {
+				return fmt.Errorf("%smelee_units[%d].id: also a boss unit", path, j)
+			}
 		}
 		ids[e.ID] = true
 		if t := e.TargetRule; t != nil {

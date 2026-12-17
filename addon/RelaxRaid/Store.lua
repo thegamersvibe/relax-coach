@@ -261,6 +261,26 @@ function Store.diag(key)
     if type(d) ~= "table" or d.day ~= day then d = {day=day}; prep.diag = d end
     d[key] = math.min(Store.DIAG_CAP, (tonumber(d[key]) or 0) + 1)
 end
+-- The night a put files a report under: the receiver's UTC-noon boundary, not the app's nightId.
+function Store.nightDay(now)
+    return math.floor((now - 43200)/86400)
+end
+-- Read-only status view (/relaxraid status): today's ledger and the players stored for tonight.
+-- nil when the save is not this version's (a newer save, or not loaded yet).
+function Store.prepToday()
+    local P = RR.modules.Prep
+    local now = P and P.read(GetServerTime)
+    if not P or not P.number(now, 0, 9999999999) or not Store.writable() then return nil end
+    local prep, day = RelaxRaidDB.prep, Store.nightDay(now)
+    local d = type(prep.diag) == "table" and prep.diag.day == math.floor(now / 86400) and prep.diag or {}
+    local stored = 0
+    for _, n in ipairs(type(prep.nights) == "table" and prep.nights or {}) do
+        if type(n) == "table" and n.day == day and type(n.reports) == "table" then
+            for _ in pairs(n.reports) do stored = stored + 1 end
+        end
+    end
+    return d, stored
+end
 function Store.Init()
     local db = RelaxRaidDB
     if newer(db) or (type(db) == "table" and newer(db.prep, Store.VERSION)) or newer(RelaxRaidCharDB) then
@@ -327,7 +347,7 @@ function Store.put(sender, report)
     local now = P.read(GetServerTime)
     if not P.number(now, 0, 9999999999) then return false end
     local nights = RelaxRaidDB.prep.nights
-    local day = math.floor((now - 43200)/86400) -- receiver's UTC-noon boundary; not the app's nightId
+    local day = Store.nightDay(now)
     local night
     for _, n in ipairs(nights) do if n.day == day then night = n end end
     if not night then

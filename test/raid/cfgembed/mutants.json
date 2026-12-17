@@ -49,8 +49,8 @@
   },
   {
     "file": "desktop/raidrules/rules.go",
-    "old": "\t\treturn loadWithRules(root, rules)",
-    "new": "\t\treturn cfg.LoadFS(root)",
+    "old": "\t\tc, err := loadWithRules(root, rules)\n",
+    "new": "\t\tc, err := cfg.LoadFS(root)\n",
     "killed_by": "TestConfigLaysTheCachedRulesOverTheBuiltInFiles"
   },
   {

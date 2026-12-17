@@ -920,6 +920,17 @@ class StoreTests(unittest.TestCase):
             self.assertIsNone(c.run("return RelaxRaidDB.prep.diag"), bad)
             self.assertEqual(c.run("return RelaxRaidDB.prep.version"), 2, bad)
 
+    def test_prep_today_survives_missing_or_bad_nights(self):
+        for bad in ("nil", "'x'", "5"):
+            c = boot()
+            c.run("RelaxRaidDB.prep.nights=" + bad)
+            ok, d, stored = c.run("local r={pcall(RelaxRaid.modules.Store.prepToday)}; return r[1], r[2], r[3]")
+            self.assertTrue(ok, (bad, d))
+            self.assertIsNotNone(d, bad)
+            self.assertEqual(stored, 0, bad)
+            c.slash("/relaxraid status")
+            self.assertTrue(any("stored 0" in line for line in c.chat), (bad, c.chat))
+
 
 if __name__ == "__main__":
     from partition import main

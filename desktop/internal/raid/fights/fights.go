@@ -54,12 +54,15 @@ type Params struct {
 	InstanceKind                func(instanceID, groupSize int64) (model.RunKind, bool)
 	DetailsFor                  func(model.Fight) bool // nil keeps index only; explicitly select fights for detail
 	BossUnits                   func(encounterID int64) []CreatureSelector
-	TalentNode                  func(int64) (tree, class, spec string, maxRanks int64, ok bool)
-	TalentMinPoints             int64
-	ClassSpell                  func(int64) string
-	PrepClass                   func(name string) string // pre-matched readable prep class; optional
-	Profiles                    []SpecProfile
-	InferSpecs                  func(casts []model.Event, profiles []SpecProfile) map[string]string
+	// MeleeUnits are the encounter's melee units (cfg melee_units): selected
+	// into Fight.MeleeUnits, read by the tank-role rules only.
+	MeleeUnits      func(encounterID int64) []CreatureSelector
+	TalentNode      func(int64) (tree, class, spec string, maxRanks int64, ok bool)
+	TalentMinPoints int64
+	ClassSpell      func(int64) string
+	PrepClass       func(name string) string // pre-matched readable prep class; optional
+	Profiles        []SpecProfile
+	InferSpecs      func(casts []model.Event, profiles []SpecProfile) map[string]string
 	// PrepClassFor, when set, replaces PrepClass with the run's own prep class,
 	// asked once the run's fights (bounds, players, clock offsets) are final and
 	// before its classes settle measured roles and the night vote. Stream's

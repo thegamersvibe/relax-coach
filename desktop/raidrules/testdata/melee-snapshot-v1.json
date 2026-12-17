@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "version": "2026-12-20.1",
+  "source": {
+    "name": "Warcraft Logs",
+    "url": "https://example.invalid/synthetic",
+    "fetchedUtc": "2026-12-20"
+  },
+  "cells": [
+    {"encounterId": 3486, "profile": "WARRIOR.protection", "metric": "avoided", "median": 0.3, "kills": 20},
+    {"encounterId": 3486, "profile": "WARRIOR.protection", "metric": "crit_crush", "median": 0.08, "kills": 20},
+    {"encounterId": 3486, "profile": "DRUID.bear", "metric": "avoided", "median": 0.25, "kills": 14},
+    {"encounterId": 3486, "profile": "DRUID.bear", "metric": "crit_crush", "median": 0.2, "kills": 15},
+    {"encounterId": 3483, "profile": "WARRIOR.protection", "metric": "avoided", "median": 0, "kills": 30}
+  ]
+}

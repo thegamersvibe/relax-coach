@@ -280,7 +280,31 @@ local function word(v)
     return v == nil and "not decided yet" or v and "on" or "off"
 end
 
+-- The installed build and today's prep ledger, so a stale addon or a blocked send shows before and
+-- after a raid without reading the save file. Names no player; the top gate ties break by name.
+function Log.prepLine()
+    local P, S = RR.modules.Prep, RR.modules.Store
+    local version = P and P.read(C_AddOns and C_AddOns.GetAddOnMetadata, RR.name, "Version")
+    -- Only a plain ASCII version spelling is shown; anything else is "unreadable".
+    local plain = P and P.text(version, 24) and version:find("^[0-9A-Za-z%.%+%-]+$")
+    local line = "Relax Raid " .. (plain and version or "version unreadable")
+    local d, stored
+    if S and S.prepToday then d, stored = S.prepToday() end
+    if not d then return line .. "; prep today: unavailable (save not loaded or newer)." end
+    local gate, most = nil, 0
+    for key, value in pairs(d) do
+        local name = type(key) == "string" and key:match("^blocked_(.+)$")
+        if name and type(value) == "number" and (value > most or value == most and gate and name < gate) then
+            gate, most = name, value
+        end
+    end
+    local count = function(key) return type(d[key]) == "number" and d[key] or 0 end
+    return string.format("%s; prep today: armed %d, sent %d, stored %d, blocked: %s.", line, count("armed"),
+        count("sent"), stored, gate and gate .. " " .. most or "none")
+end
+
 function Log.status()
+    RR.say(Log.prepLine())
     local raid, dungeon = Log.default(state.rank, "raid"), Log.default(state.rank, "party")
     if Log.chosen() then
         RR.say("logger " .. word(Log.logger()) .. " for this character (your choice).")

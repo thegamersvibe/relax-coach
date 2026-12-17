@@ -2597,5 +2597,243 @@
     "new": "case e.Kind == model.AuraApplied && (true || !dead):",
     "killed_by": "TestCarrierAuraOnACorpseMakesNoCarrier",
     "rule": "CARRIER an aura applied to a corpse (cfg.Corpses) makes no carrier, #204"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/tank_survival.go",
+    "old": "if !(p.ShrinkX > 0 && p.ShrinkX <= 1) {",
+    "new": "if !(p.ShrinkX >= 0 && p.ShrinkX <= 1) {",
+    "killed_by": "TestTankSurvival_Refusals",
+    "rule": "W3 TW3-9 shrink_x 0 refused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/tank_survival.go",
+    "old": "if !(p.ShrinkX > 0 && p.ShrinkX <= 1) {",
+    "new": "if !(p.ShrinkX > 0) {",
+    "killed_by": "TestTankSurvival_Refusals",
+    "rule": "W3 shrink_x above 1 refused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/tank_survival.go",
+    "old": "if math.Abs(sum-100) > 1e-9 {",
+    "new": "if math.Abs(sum-100) > 1e-9 && sum > 100 {",
+    "killed_by": "TestTankSurvival_Refusals",
+    "rule": "W3 B+1 split sums to 100 (under refused)"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/tank_survival.go",
+    "old": "if math.Abs(sum-100) > 1e-9 {",
+    "new": "if math.Abs(sum-100) > 1e-9 && sum < 100 {",
+    "killed_by": "TestTankSurvival_Refusals",
+    "rule": "W3 B+1 split sums to 100 (over refused)"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/tank_survival.go",
+    "old": "if w < 0 { // with a sum of 100 none can exceed 100",
+    "new": "if w < -100 { // with a sum of 100 none can exceed 100",
+    "killed_by": "TestTankSurvival_Refusals",
+    "rule": "W3 a negative weight refused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/tank_survival.go",
+    "old": "if !slices.Equal(slices.Sorted(maps.Keys(p.MechanicsWeights)), slices.Sorted(slices.Values(want))) {",
+    "new": "if !slices.Equal(slices.Sorted(maps.Keys(p.MechanicsWeights)), slices.Sorted(slices.Values(want))) && len(p.MechanicsWeights) != len(want) {",
+    "killed_by": "TestTankSurvival_Refusals",
+    "rule": "W3 exactly the four named measures"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/tank_survival.go",
+    "old": "out.MechanicsWeights = maps.Clone(p.MechanicsWeights)",
+    "new": "out.MechanicsWeights = p.MechanicsWeights",
+    "killed_by": "TestTankSurvival_Admitted",
+    "rule": "W3 Snapshot detaches tank_survival weights"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/copy.go",
+    "old": "\ts.TankSurvival = s.TankSurvival.clone()\n",
+    "new": "\n",
+    "killed_by": "TestTankSurvival_Admitted",
+    "rule": "W3 Snapshot detaches tank_survival"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "if err := s.TankSurvival.validate(); err != nil {",
+    "new": "if err := s.TankSurvival.validate(); err != nil && false {",
+    "killed_by": "TestTankSurvival_Refusals",
+    "rule": "W3 tank_survival validated on load"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/melee.go",
+    "old": "v.Kills >= int64(c.Scoring.TankSurvival.MinCellKills)",
+    "new": "v.Kills > int64(c.Scoring.TankSurvival.MinCellKills)",
+    "killed_by": "TestMelee_Admitted",
+    "rule": "W3 B+3 a cell with min_cell_kills kills is used"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/melee.go",
+    "old": "v.Kills >= int64(c.Scoring.TankSurvival.MinCellKills)",
+    "new": "v.Kills >= 15",
+    "killed_by": "TestMelee_MinCellKillsFromRule",
+    "rule": "W3 min_cell_kills read from the rule"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/melee.go",
+    "old": " && v.Median > 0 {",
+    "new": " {",
+    "killed_by": "TestMelee_Admitted",
+    "rule": "W3 a zero median cannot calibrate"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/melee.go",
+    "old": "if v.Metric != MeleeMetricAvoided && v.Metric != MeleeMetricCritCrush {",
+    "new": "if v.Metric == \"\" {",
+    "killed_by": "TestMelee_Refusals",
+    "rule": "W3 melee metrics only"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/melee.go",
+    "old": "!(v.Median >= 0 && v.Median < 1)",
+    "new": "!(v.Median >= 0)",
+    "killed_by": "TestMelee_Refusals",
+    "rule": "W3 a rate below 1"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/melee.go",
+    "old": "!(v.Median >= 0 && v.Median < 1)",
+    "new": "!(v.Median < 1)",
+    "killed_by": "TestMelee_Refusals",
+    "rule": "W3 a rate from 0"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/melee.go",
+    "old": "if v.Kills < 0 {",
+    "new": "if v.Kills < -1 {",
+    "killed_by": "TestMelee_Refusals",
+    "rule": "W3 kills non-negative"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/melee.go",
+    "old": "if seen[key] {",
+    "new": "if seen[key] && key == \"\" {",
+    "killed_by": "TestMelee_Refusals",
+    "rule": "W3 a duplicate cell refused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/melee.go",
+    "old": "if b.Schema != 1 {",
+    "new": "if b.Schema > 2 {",
+    "killed_by": "TestMelee_Refusals",
+    "rule": "W3 melee schema 1 only"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/melee.go",
+    "old": "if strings.Split(b.Version, \".\")[0] != b.Source.FetchedUTC {",
+    "new": "if strings.Split(b.Version, \".\")[0] == \"\" {",
+    "killed_by": "TestMelee_Refusals",
+    "rule": "W3 version dated by the fetch day"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/melee.go",
+    "old": "!strings.HasPrefix(b.Source.URL, \"https://\")",
+    "new": "b.Source.URL == \"\"",
+    "killed_by": "TestMelee_Refusals",
+    "rule": "W3 an https source"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/melee.go",
+    "old": "strings.TrimSpace(b.Source.Name) == \"\" ||",
+    "new": "b.Source.Name == \"\" ||",
+    "killed_by": "TestMelee_Refusals",
+    "rule": "W3 a named source"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/melee.go",
+    "old": "if _, ok := c.Profile(v.Profile); !ok {",
+    "new": "if v.Profile == \"x\" {",
+    "killed_by": "TestMelee_Refusals",
+    "rule": "W3 a known profile"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/melee.go",
+    "old": "if v.EncounterID <= 0 {",
+    "new": "if v.EncounterID < 0 {",
+    "killed_by": "TestMelee_Refusals",
+    "rule": "W3 a positive encounter"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/melee.go",
+    "old": "\tif c.Scoring.TankSurvival == nil {\n\t\treturn nil, fmt.Errorf(\"tank_survival: policy not configured\")\n\t}\n",
+    "new": "",
+    "killed_by": "TestMelee_Refusals",
+    "rule": "W3 melee cells refused without tank_survival"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/melee.go",
+    "old": "\tif err := requiredShape(raw, reflect.TypeOf(MeleeBaseline{}), \"$\"); err != nil {\n\t\treturn nil, err\n\t}\n",
+    "new": "\t_ = reflect.TypeOf\n",
+    "killed_by": "TestMelee_Refusals",
+    "rule": "W3 every field present"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/melee.go",
+    "old": "if err := uniqueKeys(d, raw, \"$\"); err != nil {",
+    "new": "if err := d.Decode(new(any)); err != nil {",
+    "killed_by": "TestMelee_Refusals",
+    "rule": "W3 no duplicate keys"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/melee.go",
+    "old": "if errors.Is(err, fs.ErrNotExist) {\n\t\treturn nil\n\t}",
+    "new": "if errors.Is(err, fs.ErrNotExist) {\n\t\treturn err\n\t}",
+    "killed_by": "TestMelee_AbsentIsBenign",
+    "rule": "W3 no melee file is benign"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/melee.go",
+    "old": "out.Cells = slices.Clone(b.Cells)",
+    "new": "out.Cells = b.Cells\n\t_ = slices.Clone[[]MeleeCell]",
+    "killed_by": "TestMelee_Admitted",
+    "rule": "W3 Snapshot detaches the melee cells"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/melee.go",
+    "old": "\tinner.Melee = b\n\tview := inner.clone()",
+    "new": "\tview := inner.clone()\n\t_ = b",
+    "killed_by": "TestMelee_WithMeleeOnALoadedConfig",
+    "rule": "W3 WithMelee lays the cells on"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/melee.go",
+    "old": "\tc.Melee = b\n\treturn nil",
+    "new": "\t_ = b\n\treturn nil",
+    "killed_by": "TestMelee_Admitted",
+    "rule": "W3 the melee file is loaded"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/copy.go",
+    "old": "\tout.Melee = out.Melee.clone()\n",
+    "new": "",
+    "killed_by": "TestMelee_Admitted",
+    "rule": "W3 Snapshot detaches the melee snapshot"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/tank_survival.go",
+    "old": "if p.MinCellKills < 1 {",
+    "new": "if p.MinCellKills < 0 {",
+    "killed_by": "TestTankSurvival_Refusals",
+    "rule": "W3 min_cell_kills at least 1"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "validateSelectors(e.MeleeUnits, path+\"melee_units\")",
+    "new": "validateSelectors(nil, path+\"melee_units\")",
+    "killed_by": "TestMeleeUnitsRefused",
+    "rule": "melee_units are validated selectors"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "return b.ID == u.ID",
+    "new": "return b.ID == -u.ID",
+    "killed_by": "TestMeleeUnitsRefused",
+    "rule": "a melee unit is never also a boss unit"
   }
 ]

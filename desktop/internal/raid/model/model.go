@@ -181,7 +181,11 @@ type Fight struct {
 	Owners         map[string]string // pet or guardian id -> owner id
 	Unowned        []string          // pet or guardian ids whose owner is not known
 	BossUnits      []string          // unit ids
-	Roles          map[string]string // player id -> "tank", "healer" or "dps"
+	// MeleeUnits are the encounter's melee units seen in the pull (unit ids,
+	// sorted, none a boss unit): their swings are boss melee for the tank
+	// role and W3 only. Boss damage, Output, aggro and deaths read BossUnits.
+	MeleeUnits []string          `json:",omitempty"`
+	Roles      map[string]string // player id -> "tank", "healer" or "dps"
 	// OffTanks (1.9.11 R2): dps-role players who tanked adds on this raid boss
 	// pull under a tank marker; output and activity are not built for them.
 	OffTanks      map[string]bool   `json:",omitempty"`

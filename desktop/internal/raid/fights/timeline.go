@@ -44,6 +44,10 @@ func makeDetail(f model.Fight, p Params) Detail {
 	for _, id := range f.BossUnits {
 		boss[id] = true
 	}
+	meleeUnit := map[string]bool{} // melee units: boss melee for the role rules only
+	for _, id := range f.MeleeUnits {
+		meleeUnit[id] = true
+	}
 	melee, swings := map[string]int64{}, map[string]int64{}
 	var total, swingTotal int64
 	marked := newTankMarks(f, p)
@@ -101,7 +105,7 @@ func makeDetail(f model.Fight, p Params) Detail {
 			eligible := e.Stream == model.SwingLanded && (d.Timelines[dst] != nil || e.Dst.Flags&0x10 != 0) &&
 				creature(e.Src.ID) && e.Src.Flags&0x40 != 0 && !pet(e.Src) &&
 				f.Owners[e.Src.ID] == "" && !unowned[e.Src.ID]
-			if eligible && (!f.Boss || boss[e.Src.ID]) {
+			if eligible && (!f.Boss || boss[e.Src.ID] || meleeUnit[e.Src.ID]) {
 				total += amount
 				melee[e.Dst.ID] += amount
 			}
@@ -130,7 +134,7 @@ func makeDetail(f model.Fight, p Params) Detail {
 				tl.OverhealReceived += over
 			}
 		}
-		if e.Kind == model.Damage && e.Stream == model.SwingLanded && (boss[e.Src.ID] || !f.Boss && creature(e.Src.ID) && !pet(e.Src)) {
+		if e.Kind == model.Damage && e.Stream == model.SwingLanded && (boss[e.Src.ID] || meleeUnit[e.Src.ID] || !f.Boss && creature(e.Src.ID) && !pet(e.Src)) {
 			swingTotal++
 			swings[e.Dst.ID]++
 		}

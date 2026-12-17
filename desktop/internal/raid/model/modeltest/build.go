@@ -211,6 +211,14 @@ func (b *FightBuilder) BossUnits(a ...model.Actor) *FightBuilder {
 	return b
 }
 
+// MeleeUnits appends melee unit ids (the encounter's melee_units).
+func (b *FightBuilder) MeleeUnits(a ...model.Actor) *FightBuilder {
+	for _, u := range a {
+		b.f.MeleeUnits = append(b.f.MeleeUnits, u.ID)
+	}
+	return b
+}
+
 // Role sets a player's role: "tank", "healer" or "dps".
 func (b *FightBuilder) Role(p model.Actor, role string) *FightBuilder {
 	if b.f.Roles == nil {

@@ -619,7 +619,6 @@ func ownAvoidable(in ExplainInput) map[string]AvoidHits {
 }
 
 func causeShare(in ExplainInput, part, measure string) *big.Rat {
-	weights := in.Config.Scoring.MeasureWeights[part]
 	num, den := new(big.Rat), new(big.Rat)
 	counted, _ := countedFights(in)
 	for _, fs := range in.Night.Fights {
@@ -632,7 +631,7 @@ func causeShare(in ExplainInput, part, measure string) *big.Rat {
 			}
 			c := p.Evidence.Counts
 			total, lost := new(big.Rat), map[string]*big.Rat{}
-			for m, w := range weights {
+			for m, w := range rowWeights(in, part, c) {
 				if c["measured."+m] != 1 || w <= 0 {
 					continue
 				}
@@ -656,6 +655,19 @@ func causeShare(in ExplainInput, part, measure string) *big.Rat {
 		return nil
 	}
 	return num.Quo(num, den)
+}
+
+// rowWeights is the split the scorer combined this part row with. A W3 tank
+// row (score/tank_survival.go: a scored boss_avoided or boss_crit_crush
+// measure) uses scoring.tank_survival's mechanics weights; the measures the
+// row did not score drop out in causeShare, which spreads their weight as
+// survivalWeights does. Every other row uses measure_weights.
+func rowWeights(in ExplainInput, part string, c map[string]int64) map[string]float64 {
+	ts := in.Config.Scoring.TankSurvival
+	if part == "mechanics" && ts != nil && (c["measured.boss_avoided"] == 1 || c["measured.boss_crit_crush"] == 1) {
+		return ts.MechanicsWeights
+	}
+	return in.Config.Scoring.MeasureWeights[part]
 }
 
 // killers lists the player's killing abilities, most frequent first.
@@ -908,8 +920,12 @@ func wipesLine(in ExplainInput) string {
 }
 
 // weightText shows a weight exactly: an integer, a decimal of up to three
-// places, else a fraction (a capped farm wipe of 1/12).
+// places, else a fraction (a capped farm wipe of 1/12). A nil weight (a fight
+// the score did not count) reads "?" instead of dereferencing it.
 func weightText(r *big.Rat) string {
+	if r == nil {
+		return "?"
+	}
 	if r.IsInt() {
 		return r.Num().String()
 	}

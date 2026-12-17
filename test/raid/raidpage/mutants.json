@@ -659,5 +659,54 @@
     "new": "\tNoRank string\n",
     "killed_by": "TestRaidPageNonRaidRunsMatchMain",
     "rule": "1.9.12 r3: an empty NoRank leaves the page bytes as on main"
+  },
+  {
+    "file": "desktop/native_bridge.go",
+    "old": "raidHTML, rerr = renderRaidScreenFor(v.Game, raidScreen{})",
+    "new": "raidHTML, rerr = renderRaidShell()",
+    "killed_by": "TestRaidPageAddonWarningOnEveryRaidsScreen",
+    "rule": "1.9.13: the Raids page warns about an installed Relax Raid older than the app ships"
+  },
+  {
+    "file": "desktop/raid_render.go",
+    "old": "\tp.AddonWarning = raidAddonWarning(game)\n",
+    "new": "",
+    "killed_by": "TestRaidPageAddonWarning",
+    "rule": "1.9.13: the Raids page warns about an installed Relax Raid older than the app ships"
+  },
+  {
+    "file": "desktop/raid_addon_version.go",
+    "old": "!want.newerThan(installed)",
+    "new": "installed.newerThan(want)",
+    "killed_by": "TestRaidPageAddonWarning",
+    "rule": "1.9.13: the Raids page warns about an installed Relax Raid older than the app ships (same or newer: none)"
+  },
+  {
+    "file": "desktop/raid_addon_version.go",
+    "old": " || meta[\"title\"] != \"Relax Raid\"",
+    "new": " || meta[\"title\"] == \"\"",
+    "killed_by": "TestRaidPageAddonWarning",
+    "rule": "1.9.13: the Raids page warns about an installed Relax Raid older than the app ships (a foreign folder: none)"
+  },
+  {
+    "file": "desktop/raid.html",
+    "old": "{{if .AddonWarning}}<p id=\"raid-addon-warning\"",
+    "new": "{{if false}}<p id=\"raid-addon-warning\"",
+    "killed_by": "TestRaidPageAddonWarning",
+    "rule": "1.9.13: the Raids page warns about an installed Relax Raid older than the app ships"
+  },
+  {
+    "file": "desktop/raid_opening.go",
+    "old": "renderRaidScreenFor(game, raidScreen{Error: \"file chooser is unavailable",
+    "new": "renderRaidScreen(raidScreen{Error: \"file chooser is unavailable",
+    "killed_by": "TestRaidPageAddonWarningOnEveryRaidsScreen",
+    "rule": "1.9.13: the Raids page warns about an installed Relax Raid older than the app ships"
+  },
+  {
+    "file": "desktop/raid_opening.go",
+    "old": "\treturn renderRaidScreenFor(b.app.game, view)",
+    "new": "\treturn renderRaidScreen(view)",
+    "killed_by": "TestRaidPageAddonWarningOnEveryRaidsScreen",
+    "rule": "1.9.13: the Raids page warns about an installed Relax Raid older than the app ships"
   }
 ]

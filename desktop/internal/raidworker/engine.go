@@ -174,6 +174,7 @@ func analyze(ctx context.Context, raw io.Reader, c cfg.Config, ceiling int64) ([
 			v = &runProjection{night: score.NewNight(s.Run.Kind, s.Run.Fights, nil, c)}
 			v.night.IncludeAbsorbEvidence(score.AbsorbsReaderReady)
 			v.night.IncludeWarcraftLogsBaseline(score.WarcraftLogsReaderReady)
+			v.night.IncludeMeleeCells(score.MeleeCellsReady)
 			projections[s.RunIndex] = v
 		}
 		f := s.Fight
