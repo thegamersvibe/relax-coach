@@ -69,6 +69,23 @@ func TestUtilityDispelsFairShare(t *testing.T) {
 	}
 }
 
+// U1, as the log writes it: the disease is logged as the player's own aura
+// (source = target), and SPELL_AURA_REMOVED comes before SPELL_DISPEL at the
+// same millisecond.
+func TestUtilityDispelsLogOrder(t *testing.T) {
+	f := utilityFight("PRIEST", "PRIEST")
+	a, dps := f.Players[0], f.Players[2]
+	for i := int64(0); i < 6; i++ {
+		at := 112000 + i*2000
+		gone := mt.At(at+500).Src(dps).Dst(dps).Spell(rotAura, "Rot").Aura(model.AuraRemoved, "DEBUFF").Build()
+		f.Events = append(f.Events, debuffOn(at, dps, dps, rotAura), gone, curedBy(at+500, a, dps, 528, rotAura))
+	}
+	u := utilityPart(t, score.Score([]model.Fight{f}, nil, nil, config(t)), a)
+	if c := u.Evidence.Counts; c["dispels_done"] != 6 || c["dispel_opportunity_milli"] != 3000 || c["points_tenths.dispels"] != 1000 {
+		t.Fatalf("log order: %+v", u)
+	}
+}
+
 // U2: the priest who cured nothing has a dispel measure of 0; Utility would
 // lower his fight, so it is not counted and the evidence says so.
 func TestUtilityCanOnlyAdd(t *testing.T) {
