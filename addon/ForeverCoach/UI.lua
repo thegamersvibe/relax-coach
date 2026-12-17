@@ -205,6 +205,142 @@ ev:SetScript("OnEvent", function()
     end
 end)
 
+-- Relax Coach: /relax sim. A copy box with the character for the website's sim tab, as one line of plain text:
+--   RELAXSIM:1:<CLASS>:<raceToken>:<level>:<talents>:<gear>:<check>
+-- talents: three trees joined by "-", each one rank digit per talent in tier/column order, then "." and the check
+--   value of the talent names in that order ("|" between talents, "/" between trees); empty when unreadable.
+-- gear: equipped slots 1-18 joined by ";": "" empty, "?" unreadable, else itemID,enchantID,suffixID,gem1..gem4 from the
+--   item link with trailing zero fields dropped.
+-- check: (h * 31 + byte) mod 16777213 over every byte before the last ":", six hex digits; the site refuses a string
+--   whose check doesn't match (cut short or edited).
+-- Read-only: client reads only, nothing saved.
+local S = {}
+FC.SimExport = S
+S.PREFIX = "RELAXSIM:1:"
+
+function S.Check(text)
+    local h = 0
+    for i = 1, #text do h = (h * 31 + string.byte(text, i)) % 16777213 end
+    return string.format("%06x", h)
+end
+
+local function token(v) return (type(v) == "string" and v:gsub("[^%a]", "")) or "" end
+
+local function readTalents()
+    local num = FC.num
+    local tabs = num(FC.safe(GetNumTalentTabs))
+    if not tabs or tabs < 1 then return "" end
+    local digits, names = {}, {}
+    for tab = 1, tabs do
+        local n = num(FC.safe(GetNumTalents, tab))
+        if not n then return "" end
+        local list = {}
+        for i = 1, n do
+            local name, _, tier, column, rank = FC.safe(GetTalentInfo, tab, i)
+            name, tier, column, rank = FC.plain(name), num(tier), num(column), num(rank)
+            if type(name) ~= "string" or not tier or not column or not rank or rank < 0 or rank > 9 or rank % 1 ~= 0 then return "" end
+            list[#list + 1] = { name = name, tier = tier, column = column, rank = rank, i = i }
+        end
+        table.sort(list, function(a, b)
+            if a.tier ~= b.tier then return a.tier < b.tier end
+            if a.column ~= b.column then return a.column < b.column end
+            return a.i < b.i
+        end)
+        local d, nm = {}, {}
+        for k, t in ipairs(list) do d[k] = tostring(t.rank); nm[k] = t.name end
+        digits[tab], names[tab] = table.concat(d), table.concat(nm, "|")
+    end
+    return table.concat(digits, "-") .. "." .. S.Check(table.concat(names, "/"))
+end
+
+-- One slot from its item link: itemID,enchant,suffix,gem1..gem4 (link fields 1, 2, 7, 3-6), trailing zeros dropped.
+local function slotFields(link, id)
+    local f = {}
+    local body = link:match("item:([%-%d:]*)") or ""
+    for v in (body .. ":"):gmatch("([^:]*):") do f[#f + 1] = tonumber(v) or 0 end
+    local out = { id, f[2] or 0, f[7] or 0, f[3] or 0, f[4] or 0, f[5] or 0, f[6] or 0 }
+    while #out > 1 and out[#out] == 0 do out[#out] = nil end
+    for k = 1, #out do out[k] = string.format("%d", out[k]) end
+    return table.concat(out, ",")
+end
+
+-- The export string, or nil and why not.
+function S:Build()
+    local items, states = FC:Equipped()
+    local gear, loading = {}, 0
+    for slot = 1, 18 do
+        local it = items[slot]
+        if it and it.link then
+            gear[slot] = slotFields(it.link, it.id)
+        elseif it then
+            loading = loading + 1
+        else
+            gear[slot] = states[slot] == "empty" and "" or "?"
+        end
+    end
+    if loading > 0 then
+        return nil, "item details are still loading for " .. loading .. (loading == 1 and " slot" or " slots") .. "; try /relax sim again in a moment"
+    end
+    local _, class = FC.safe(UnitClass, "player")
+    local _, race = FC.safe(UnitRace, "player")
+    local level = FC.num(FC.safe(UnitLevel, "player")) or 0
+    local body = S.PREFIX .. token(FC.plain(class)):upper() .. ":" .. token(FC.plain(race)) .. ":" .. string.format("%d", level)
+        .. ":" .. readTalents() .. ":" .. table.concat(gear, ";")
+    return body .. ":" .. S.Check(body), nil
+end
+
+function S:Frame()
+    if self.frame then return self.frame end
+    local f = CreateFrame("Frame", "ForeverCoachSimFrame", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+    f:SetSize(480, 170); f:SetPoint("CENTER"); f:SetFrameStrata("DIALOG")
+    f:SetMovable(true); f:EnableMouse(true); f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", f.StartMoving); f:SetScript("OnDragStop", f.StopMovingOrSizing)
+    if f.SetBackdrop then
+        f:SetBackdrop({ bgFile = "Interface\\Tooltips\\UI-Tooltip-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 14,
+            insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+        f:SetBackdropColor(0.05, 0.06, 0.08, 0.94)
+    end
+    f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge"); f.title:SetPoint("TOPLEFT", 14, -12)
+    f.title:SetText("Relax Coach: sim export")
+    f.sub = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); f.sub:SetPoint("TOPLEFT", 14, -32)
+    f.sub:SetText("Press Ctrl+C, then paste it in the website's sim tab (Import, Relax Coach export).")
+    local close = CreateFrame("Button", nil, f, "UIPanelCloseButton"); close:SetPoint("TOPRIGHT", -2, -2)
+    local sf = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
+    sf:SetPoint("TOPLEFT", 12, -52); sf:SetPoint("BOTTOMRIGHT", -30, 12)
+    local eb = CreateFrame("EditBox", nil, sf)
+    eb:SetMultiLine(true); eb:SetMaxLetters(0); eb:SetAutoFocus(false); eb:SetFontObject("ChatFontNormal"); eb:SetWidth(420)
+    sf:SetScrollChild(eb)
+    -- read-only: any edit puts the export back, selected
+    eb:SetScript("OnTextChanged", function(box, user)
+        if user and S.text and box:GetText() ~= S.text then box:SetText(S.text); box:HighlightText() end
+    end)
+    eb:SetScript("OnEscapePressed", function() f:Hide() end)
+    eb:SetScript("OnEditFocusGained", function(box) box:HighlightText() end)
+    f.edit = eb
+    f:Hide()
+    tinsert(UISpecialFrames, "ForeverCoachSimFrame")
+    self.frame = f
+    return f
+end
+
+function S:Show()
+    local text, err = self:Build()
+    if not text then FC:Print(err) return false end
+    self.text = text
+    local f = self:Frame()
+    f:Show()
+    f.edit:SetText(text)
+    f.edit:SetFocus()
+    f.edit:HighlightText(0, -1)
+    return true
+end
+
+SLASH_RELAXCOACH1 = "/relax"
+SlashCmdList.RELAXCOACH = function(msg)
+    msg = (msg or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+    if msg == "sim" then S:Show() else FC:Print("/relax sim: copy your character for the website's sim tab") end
+end
+
 SLASH_FOREVERCOACH1 = "/coach"
 SlashCmdList.FOREVERCOACH = function(msg)
     msg = (msg or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
@@ -260,8 +396,10 @@ SlashCmdList.FOREVERCOACH = function(msg)
         else
             FC:Print("usage: /coach levelup [show|on|off]")
         end
+    elseif cmd == "sim" then
+        S:Show()
     elseif cmd == "help" then
-        FC:Print("/coach (window), /coach top (top 3 in chat), /coach spec <id|auto>, /coach macros, /coach fun <on|off|status>, /coach fun flight <on|off>, /coach levelup [show|on|off]")
+        FC:Print("/coach (window), /coach top (top 3 in chat), /coach spec <id|auto>, /coach macros, /coach fun <on|off|status>, /coach fun flight <on|off>, /coach levelup [show|on|off], /relax sim (copy for the website's sim)")
     else
         UI:Toggle()
     end
