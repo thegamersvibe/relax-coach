@@ -285,7 +285,9 @@ end
 function Log.prepLine()
     local P, S = RR.modules.Prep, RR.modules.Store
     local version = P and P.read(C_AddOns and C_AddOns.GetAddOnMetadata, RR.name, "Version")
-    local line = "Relax Raid " .. (P and P.text(version, 24) and version or "version unreadable")
+    -- Only a plain ASCII version spelling is shown; anything else is "unreadable".
+    local plain = P and P.text(version, 24) and version:find("^[0-9A-Za-z%.%+%-]+$")
+    local line = "Relax Raid " .. (plain and version or "version unreadable")
     local d, stored
     if S and S.prepToday then d, stored = S.prepToday() end
     if not d then return line .. "; prep today: unavailable (save not loaded or newer)." end
