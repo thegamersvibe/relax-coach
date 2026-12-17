@@ -161,6 +161,34 @@
     "rule": "1.9.12 r3: a non-raid run shows no no-rank line"
   },
   {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "return ts.MechanicsWeights",
+    "new": "return in.Config.Scoring.MeasureWeights[part]",
+    "killed_by": "TestExplainW3RowAttributesBySurvivalSplit",
+    "rule": "Next attributes a W3 row by the tank_survival split"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/pipeline.go",
+    "old": "for _, u := range rule.MeleeUnits {",
+    "new": "for _, u := range rule.MeleeUnits[:0] {",
+    "killed_by": "TestBarrow3489MeleeUnitCountsBossSwings",
+    "rule": "the melee unit reaches the fight (tank role on 3489)"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/pipeline.go",
+    "old": "for _, u := range rule.BossUnits {",
+    "new": "for _, u := range append(rule.BossUnits, rule.MeleeUnits...) {",
+    "killed_by": "TestBarrow3489NonTankNightIsBaseBytes",
+    "rule": "a melee unit is never a damage target (non-tank night is base bytes)"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/pipeline.go",
+    "old": "for _, u := range rule.MeleeUnits {\n\t\t\tout = append(out, fights.CreatureSelector{ID: u.ID, ",
+    "new": "for _, u := range rule.MeleeUnits {\n\t\t\tout = append(out, fights.CreatureSelector{ID: u.ID + 1, ",
+    "killed_by": "TestBarrow3489HeldNightMovesTheDpsRows",
+    "rule": "the held melee unit makes its holder the tank, so the dps rows compare without him"
+  },
+  {
     "file": "desktop/internal/raid/pipeline/pack.go",
     "old": "\t\tp.BrowseError = \"\"\n\t\tif err != nil {",
     "new": "\t\tif err != nil {",

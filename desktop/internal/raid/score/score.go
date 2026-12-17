@@ -58,6 +58,12 @@ type Night struct {
 	// warcraftLogs applies snapshot cells attributed to warcraftlogs.
 	// Off by default; see IncludeWarcraftLogsBaseline.
 	warcraftLogs bool
+	// melee turns on W3 tank survival (see IncludeMeleeCells); survival is
+	// each player's night pool and w3 the pulls whose rows wait for it.
+	melee     bool
+	survival  []survivalPool
+	w3        []w3Pull
+	finalized bool
 }
 
 // IncludeAbsorbEvidence turns on the external-HPS evidence count
@@ -103,7 +109,7 @@ func NewNight(runKind model.RunKind, fights []model.Fight, reports []model.PrepR
 		}
 	}
 	sort.Strings(ids)
-	n := &Night{c: c, kind: kind, runKind: runKind, matched: matched, ids: ids, index: map[string]int{}, out: make([]model.NightScore, len(ids)), sums: make([]nightTotals, len(ids)), roles: make([]map[string]*nightTotals, len(ids)), bossTank: make([]nightTotals, len(ids)), offTank: make([]nightTotals, len(ids)), boss: map[string]bool{}, tankSeen: make([]bool, len(ids)), farm: FarmWipes(runKind, fights, c)}
+	n := &Night{c: c, kind: kind, runKind: runKind, matched: matched, ids: ids, index: map[string]int{}, out: make([]model.NightScore, len(ids)), sums: make([]nightTotals, len(ids)), roles: make([]map[string]*nightTotals, len(ids)), bossTank: make([]nightTotals, len(ids)), offTank: make([]nightTotals, len(ids)), boss: map[string]bool{}, tankSeen: make([]bool, len(ids)), survival: make([]survivalPool, len(ids)), farm: FarmWipes(runKind, fights, c)}
 	for i, id := range ids {
 		n.index[id] = i
 		n.out[i].PlayerID = id
@@ -115,7 +121,7 @@ func NewNight(runKind model.RunKind, fights []model.Fight, reports []model.PrepR
 // Fight judges one fight. Deaths may be the run's or just this fight's: only
 // deaths with this fight's ID count.
 func (n *Night) Fight(f model.Fight, deaths []model.Death) {
-	c, matched, index, out, sums := n.c, n.matched, n.index, n.out, n.sums
+	c, matched, index, out := n.c, n.matched, n.index, n.out
 	// The run's label controls ranking, not another fight's admission.
 	fightKind, _ := f.AdmissionKind(c.InstanceKind)
 	if len(f.Events) == 0 || fightKind == model.RunUnknown {
@@ -153,8 +159,10 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 			fs.Flags = append(fs.Flags, model.FlagOffTank)
 		}
 		specBaselineApplied := false
+		var held *w3Pull
 		if !f.Partial && d.Present && d.V > 0 && v.observed {
-			parts := []partResult{output(f, v, all, deaths, c, n.absorbEvidence, n.warcraftLogs, n.runKind == model.RunRaid), activity(v, all, c, n.runKind == model.RunRaid), mechanics(f, v, deaths, c, n.runKind == model.RunRaid), utility(f, v, c), preparation(f, id, v.role, matched[v.actor.Name], c)}
+			mech := mechanicsInputs(f, v, deaths, c, n.runKind == model.RunRaid)
+			parts := []partResult{output(f, v, all, deaths, c, n.absorbEvidence, n.warcraftLogs, n.runKind == model.RunRaid), activity(v, all, c, n.runKind == model.RunRaid), mech.part(c), utility(f, v, c), preparation(f, id, v.role, matched[v.actor.Name], c)}
 			for i := range parts {
 				if slices.Contains(c.Scoring.CoreParts[v.role], parts[i].Name) {
 					parts[i].NotBuilt = false
@@ -169,6 +177,7 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 				specBaselineApplied = specBaselineApplied || p.specBaselineApplied
 				fs.Parts = append(fs.Parts, p.Part)
 			}
+			held = n.holdSurvival(f, id, v.role, parts, mech)
 		} else {
 			for _, name := range []string{"output", "activity", "mechanics", "utility", "preparation"} {
 				notBuilt := len(c.Scoring.MeasureWeights[name]) == 0 && !slices.Contains(c.Scoring.CoreParts[v.role], name) && !(v.role == "healer" && name == "output") ||
@@ -187,17 +196,13 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 			n.tankSeen[i] = true
 		}
 		out[i].Fights = append(out[i].Fights, fs)
-		sums[i].include(f, fs, coverage, n.farm[f.ID], n.runKind, c)
-		roles := n.roles[i]
-		if roles[fs.Role] == nil {
-			roles[fs.Role] = &nightTotals{}
-		}
-		roles[fs.Role].include(f, fs, coverage, n.farm[f.ID], n.runKind, c)
-		if bossTankPull(n.runKind, f, fs) {
-			n.bossTank[i].include(f, fs, coverage, n.farm[f.ID], n.runKind, c)
-		}
-		if offTankPull(n.runKind, f, fs) {
-			n.offTank[i].include(f, fs, coverage, n.farm[f.ID], n.runKind, c)
+		if held != nil {
+			// W3: the row's totals wait for the night's survival value.
+			held.i, held.row, held.f = i, len(out[i].Fights)-1, f
+			held.f.Events = nil
+			n.w3 = append(n.w3, *held)
+		} else {
+			n.includeRow(i, f, fs, coverage)
 		}
 		for _, p := range fs.Parts {
 			if p.Tenths.Present && p.Baseline != "" {
@@ -255,7 +260,25 @@ func admittedKind(fights []model.Fight, c cfg.Config) model.RunKind {
 	return kind
 }
 
+// includeRow adds player i's fight row to his night totals.
+func (n *Night) includeRow(i int, f model.Fight, fs model.FightScore, coverage *big.Rat) {
+	c := n.c
+	n.sums[i].include(f, fs, coverage, n.farm[f.ID], n.runKind, c)
+	roles := n.roles[i]
+	if roles[fs.Role] == nil {
+		roles[fs.Role] = &nightTotals{}
+	}
+	roles[fs.Role].include(f, fs, coverage, n.farm[f.ID], n.runKind, c)
+	if bossTankPull(n.runKind, f, fs) {
+		n.bossTank[i].include(f, fs, coverage, n.farm[f.ID], n.runKind, c)
+	}
+	if offTankPull(n.runKind, f, fs) {
+		n.offTank[i].include(f, fs, coverage, n.farm[f.ID], n.runKind, c)
+	}
+}
+
 func (n *Night) Result() []model.NightScore {
+	n.finishSurvival()
 	out := n.out
 	coverage := make([]*big.Rat, len(out))
 	roles, varies := make([]string, len(out)), make([]bool, len(out))

@@ -30,6 +30,16 @@ func number(s string) model.Opt {
 	return model.Some(v)
 }
 
+// blocked reads a damage line's blocked amount; a value that is not a
+// uint32 is unknown (0), never wrapped.
+func blocked(s string) uint32 {
+	v, err := strconv.ParseUint(s, 10, 32)
+	if err != nil {
+		return 0
+	}
+	return uint32(v)
+}
+
 // school reads a spell school mask ("0x1", "0x7f"); anything else is unknown (0).
 func school(s string) uint8 {
 	hex, ok := strings.CutPrefix(s, "0x")
@@ -145,6 +155,7 @@ func eventPower(f []string) (model.Event, SkipReason, bool, bool) {
 	case model.Damage:
 		e.Amount, e.Overkill, e.Absorbed = number(f[p]), number(f[p+2]), number(f[p+6])
 		e.Crit = f[p+7] == "1"
+		e.Blocked, e.Crushing = blocked(f[p+5]), f[p+9] == "1"
 	case model.Heal:
 		e.Amount, e.Overheal, e.Absorbed = number(f[p]), number(f[p+2]), number(f[p+3])
 		e.Crit = f[p+4] == "1"

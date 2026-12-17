@@ -487,8 +487,8 @@
   },
   {
     "file": "desktop/internal/raid/fights/timeline.go",
-    "old": "(!f.Boss || boss[e.Src.ID])",
-    "new": "boss[e.Src.ID]",
+    "old": "(!f.Boss || boss[e.Src.ID] || meleeUnit[e.Src.ID])",
+    "new": "(boss[e.Src.ID] || meleeUnit[e.Src.ID])",
     "killed_by": "TestTrashTankRequiresMeleeDamageShare"
   },
   {
@@ -661,7 +661,7 @@
   },
   {
     "file": "desktop/internal/raid/fights/timeline.go",
-    "old": "(!f.Boss || boss[e.Src.ID])",
+    "old": "(!f.Boss || boss[e.Src.ID] || meleeUnit[e.Src.ID])",
     "new": "true",
     "killed_by": "TestTankBossMeleeOnly"
   },
@@ -907,7 +907,7 @@
   },
   {
     "file": "desktop/internal/raid/fights/night_roles.go",
-    "old": "(!f.Boss || slices.Contains(f.BossUnits, pair[0]))",
+    "old": "(!f.Boss || slices.Contains(f.BossUnits, pair[0]) || slices.Contains(f.MeleeUnits, pair[0]))",
     "new": "true",
     "killed_by": "TestNightRoleEvidenceFilters"
   },

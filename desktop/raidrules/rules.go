@@ -22,7 +22,11 @@ var embedded embed.FS
 //
 // The officers' hosted raid rules, when cached and accepted, are laid over the
 // embedded files (loadWithRules); otherwise the embedded files score alone.
-var Config = cachedWithRules(embedded, baselinePath, hostedRulesPath)
+//
+// The cached W3 melee cells (baseline-melee.json), when accepted against the
+// loaded rules, are laid on last (withMelee); scoring reads them only behind
+// score.MeleeCellsReady.
+var Config = cachedWithMelee(embedded, baselinePath, hostedRulesPath, hostedMeleePath)
 
 func cached(files fs.FS) func() (cfg.Config, error) {
 	return cachedWithBaseline(files, nil)
@@ -31,6 +35,9 @@ func cachedWithBaseline(files fs.FS, path func() (string, error)) func() (cfg.Co
 	return cachedWithRules(files, path, nil)
 }
 func cachedWithRules(files fs.FS, path, rules func() (string, error)) func() (cfg.Config, error) {
+	return cachedWithMelee(files, path, rules, nil)
+}
+func cachedWithMelee(files fs.FS, path, rules func() (string, error), melee func() string) func() (cfg.Config, error) {
 	once := sync.OnceValues(func() (*cfg.Config, error) {
 		root, err := fs.Sub(files, "raid_rules")
 		if err != nil {
@@ -43,7 +50,11 @@ func cachedWithRules(files fs.FS, path, rules func() (string, error)) func() (cf
 			}
 			root = baselineFS{FS: root, path: name}
 		}
-		return loadWithRules(root, rules)
+		c, err := loadWithRules(root, rules)
+		if err == nil {
+			c = withMelee(c, melee)
+		}
+		return c, err
 	})
 	return func() (cfg.Config, error) {
 		c, err := once()

@@ -25,7 +25,7 @@ func allSet(t *testing.T, v any, optional ...string) {
 // lanes need no model edits. No field is set by hand.
 func TestFightWithEveryNewField(t *testing.T) {
 	tank, healer := modeltest.Player("Alia-Stone-PvP-EU"), modeltest.Player("Bram-Oak-Hill-PvP-EU")
-	boss := modeltest.Creature("Ash Warden", 42)
+	boss, claw := modeltest.Creature("Ash Warden", 42), modeltest.Creature("Ash Claw", 43)
 	pet := modeltest.Pet("Cinder", healer)
 	enc := model.Encounter{ID: 7, Name: "Ash Warden", Difficulty: 1, GroupSize: 5,
 		InstanceID: model.Some(329), Success: model.Some(1), FightMs: model.Some(61000)}
@@ -38,7 +38,7 @@ func TestFightWithEveryNewField(t *testing.T) {
 		modeltest.At(950).Info(combatant).Build(),
 		start,
 		modeltest.At(2000).Src(tank).Dst(boss).Spell(5, "Strike").Damage(100, -1).Sub(model.SubSpellDamage).Build(),
-		modeltest.At(2500).Src(boss).Dst(tank).Damage(30, -1).Landed().Build(),
+		modeltest.At(2500).Src(boss).Dst(tank).Damage(30, -1).Landed().Blocked(12).Crushing().Build(),
 		modeltest.At(3000).Src(healer).Dst(tank).Spell(6, "Mend").Heal(80, 20).Build(),
 		modeltest.At(4000).Src(boss).Dst(tank).Miss("DODGE").Build(),
 		modeltest.At(5000).Src(healer).Dst(tank).Spell(8, "Ward").Aura(model.AuraApplied, "BUFF").Build(),
@@ -50,14 +50,14 @@ func TestFightWithEveryNewField(t *testing.T) {
 		modeltest.At(62001).Pos(1000, 50).Build(), // the last line, ending at byte 1050
 	}
 	f := modeltest.NewFight("f1", enc, events...).RunInstance(329).Partial().Players(tank, healer).Combatants(combatant).ObservedGroupSize(2).
-		Owner(pet, healer).Unowned("Pet-0-unknown").BossUnits(boss).Role(tank, "tank").Role(healer, "healer").OffTank(healer).
+		Owner(pet, healer).Unowned("Pet-0-unknown").BossUnits(boss).MeleeUnits(claw).Role(tank, "tank").Role(healer, "healer").OffTank(healer).
 		Spec(tank, "WARRIOR.protection").Class(tank, "WARRIOR").Class(healer, "PRIEST").TalentClass(tank, "WARRIOR").Range().Build()
 	allSet(t, f)
 	if !f.Boss || f.InstanceID != 329 || f.DifficultyID != 1 || f.DurationMs != model.Some(61000) || f.StartMs != 800 || f.EndMs != 62001 {
 		t.Errorf("fight from the encounter: %+v", f)
 	}
 	if f.Offset != 5 || f.Len != 1045 || f.Owners[pet.ID] != healer.ID || f.Roles[healer.ID] != "healer" ||
-		f.Specs[tank.ID] != "WARRIOR.protection" || f.BossUnits[0] != boss.ID || len(f.Players) != 2 || f.Unowned[0] != "Pet-0-unknown" {
+		f.Specs[tank.ID] != "WARRIOR.protection" || f.BossUnits[0] != boss.ID || f.MeleeUnits[0] != claw.ID || len(f.Players) != 2 || f.Unowned[0] != "Pet-0-unknown" {
 		t.Errorf("derived fields: %+v", f)
 	}
 	// Every Event field is carried by at least one event of the fight: generic, so a new field needs a builder

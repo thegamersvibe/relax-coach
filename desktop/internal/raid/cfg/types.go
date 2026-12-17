@@ -19,6 +19,7 @@ type Config struct {
 	TalentNodes TalentNodes
 	ClassSpells ClassSpells
 	Forever     *ForeverBaseline
+	Melee       *MeleeBaseline // W3 melee cells (baseline-melee.json), optional
 	Support     Support
 	Candidates  Candidates
 	Encounters  Encounters
@@ -43,7 +44,10 @@ type Scoring struct {
 	ForeverBaseline *ForeverPolicy `json:"forever_baseline,omitempty"`
 	// DruidForm is the bear/cat decision on a pull's form time (1.9.12).
 	// Absent: every DRUID.feral pull is unclear (no outside cell).
-	DruidForm       *DruidFormPolicy    `json:"druid_form,omitempty"`
+	DruidForm *DruidFormPolicy `json:"druid_form,omitempty"`
+	// TankSurvival is the W3 tank mechanics split and shrink bar (1.9.13).
+	// Absent: an older rule set; tanks keep the C1 split.
+	TankSurvival    *TankSurvivalPolicy `json:"tank_survival,omitempty"`
 	CoreParts       map[string][]string `json:"core_parts"` // each role requires these measured parts to rank
 	Weights         RoleWeights         `json:"weights"`
 	Night           NightWeights        `json:"night"`
@@ -267,10 +271,15 @@ type Encounters struct {
 // identify NPC ids only, not names or per-pull GUIDs. TargetRule is a separate
 // output policy and MUST NOT change which units supply the tank swing denominator.
 type EncounterRule struct {
-	ID         int64              `json:"id"`
-	Name       string             `json:"name"`
-	Source     string             `json:"source"`
-	BossUnits  []CreatureSelector `json:"boss_units"`
+	ID        int64              `json:"id"`
+	Name      string             `json:"name"`
+	Source    string             `json:"source"`
+	BossUnits []CreatureSelector `json:"boss_units"`
+	// MeleeUnits are boss-side units whose swings are the tank's boss melee
+	// (melee exposure and the tank role) without being damage targets: boss
+	// damage, Output, aggro and the death rules read BossUnits alone. A unit
+	// is never in both lists.
+	MeleeUnits []CreatureSelector `json:"melee_units,omitempty"`
 	TargetRule *TargetRule        `json:"target_rule,omitempty"`
 	Mechanics  []Mechanic         `json:"mechanics"`
 	// ThreatResetSpellIDs drop the boss's threat: a boss swing on a non-tank

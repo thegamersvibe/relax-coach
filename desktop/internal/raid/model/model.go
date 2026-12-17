@@ -108,6 +108,8 @@ type Event struct {
 	Crit                       bool
 	Periodic                   bool       `json:"-"` // a SPELL_PERIODIC_* line; json:"-" keeps it out of raidworker criticalBytes (Safety hash, fight selection identical to main)
 	School                     uint8      `json:"-"` // the spell's school mask as logged; 0 when the line has no spell school; json:"-" as Periodic
+	Crushing                   bool       `json:"-"` // damage lines: the crushing flag (suffix field 10); json:"-" as Periodic, in Event padding
+	Blocked                    uint32     `json:"-"` // damage lines: the partly blocked amount (suffix field 6); 0 when none or not a uint32; json:"-" as Periodic, in Event padding
 	HP, HPMax                  Opt        // of InfoUnit
 	InfoUnit                   string     // the unit id the advanced block describes
 	X, Y                       Opt        // fixed point, 1/100 yard
@@ -179,7 +181,11 @@ type Fight struct {
 	Owners         map[string]string // pet or guardian id -> owner id
 	Unowned        []string          // pet or guardian ids whose owner is not known
 	BossUnits      []string          // unit ids
-	Roles          map[string]string // player id -> "tank", "healer" or "dps"
+	// MeleeUnits are the encounter's melee units seen in the pull (unit ids,
+	// sorted, none a boss unit): their swings are boss melee for the tank
+	// role and W3 only. Boss damage, Output, aggro and deaths read BossUnits.
+	MeleeUnits []string          `json:",omitempty"`
+	Roles      map[string]string // player id -> "tank", "healer" or "dps"
 	// OffTanks (1.9.11 R2): dps-role players who tanked adds on this raid boss
 	// pull under a tank marker; output and activity are not built for them.
 	OffTanks      map[string]bool   `json:",omitempty"`

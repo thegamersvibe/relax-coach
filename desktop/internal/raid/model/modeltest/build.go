@@ -56,6 +56,12 @@ func (b *EventBuilder) Damage(amount, overkill int64) *EventBuilder {
 // Landed marks a swing in the landed stream (the one totals read).
 func (b *EventBuilder) Landed() *EventBuilder { b.e.Stream = model.SwingLanded; return b }
 
+// Blocked sets a damage line's partly blocked amount.
+func (b *EventBuilder) Blocked(amount uint32) *EventBuilder { b.e.Blocked = amount; return b }
+
+// Crushing marks a damage line as a crushing blow.
+func (b *EventBuilder) Crushing() *EventBuilder { b.e.Crushing = true; return b }
+
 // Died makes a UNIT_DIED event with the given last field (0 is a death, 1 is feign death).
 func (b *EventBuilder) Died(flag int64) *EventBuilder {
 	b.e.Kind = model.UnitDied
@@ -201,6 +207,14 @@ func (b *FightBuilder) Unowned(ids ...string) *FightBuilder {
 func (b *FightBuilder) BossUnits(a ...model.Actor) *FightBuilder {
 	for _, u := range a {
 		b.f.BossUnits = append(b.f.BossUnits, u.ID)
+	}
+	return b
+}
+
+// MeleeUnits appends melee unit ids (the encounter's melee_units).
+func (b *FightBuilder) MeleeUnits(a ...model.Actor) *FightBuilder {
+	for _, u := range a {
+		b.f.MeleeUnits = append(b.f.MeleeUnits, u.ID)
 	}
 	return b
 }

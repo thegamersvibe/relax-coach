@@ -2880,8 +2880,8 @@
   },
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "\t\tsums[i].include(f, fs, coverage, n.farm[f.ID], n.runKind, c)",
-    "new": "\t\tsums[i].include(f, fs, coverage, n.farm[f.ID], model.RunRaid, c)",
+    "old": "\tn.sums[i].include(f, fs, coverage, n.farm[f.ID], n.runKind, c)",
+    "new": "\tn.sums[i].include(f, fs, coverage, n.farm[f.ID], model.RunRaid, c)",
     "killed_by": "TestE3NonRaidSplitRoleNightKeepsTheFlatWipeWeight",
     "rule": "E3 raid-only: the all-roles totals read the night's run kind"
   },
@@ -3185,5 +3185,299 @@
     "new": "\tfor _, e := range slices.SortedStableFunc(slices.Values(f.Events), func(a, b model.Event) int { return int(a.TimeMs - b.TimeMs) }) {\n",
     "killed_by": "TestDruidForm_BackwardStampCountsAtTheLastStamp",
     "rule": "1.9.12 bear FU1 (ruling a): form events are read in log order, never sorted by time"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "if slices.Contains(avoidedMiss, e.MissType) {",
+    "new": "if e.MissType != \"\" {",
+    "killed_by": "TestW3_OnlyBossMeleeAtHim",
+    "rule": "W3 B+3 ABSORB and other miss words are swings not avoided"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "var avoidedMiss = []string{\"MISS\", \"DODGE\", \"PARRY\", \"BLOCK\"}",
+    "new": "var avoidedMiss = []string{\"MISS\", \"DODGE\", \"PARRY\"}",
+    "killed_by": "TestW3_OnlyBossMeleeAtHim",
+    "rule": "W3 B+3 a full BLOCK is an avoided swing"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "case e.Kind == model.Missed && e.Sub == model.SubSwingMissed:",
+    "new": "case e.Kind == model.Missed:",
+    "killed_by": "TestW3_OnlyBossMeleeAtHim",
+    "rule": "W3 B+3 only swing misses are swings (spell misses excluded)"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "case e.Kind == model.Damage && e.Stream == model.SwingLanded:",
+    "new": "case e.Kind == model.Damage:",
+    "killed_by": "TestW3_OnlyBossMeleeAtHim",
+    "rule": "W3 B+3 the landed stream only, never the SWING_DAMAGE source copy"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "if e.Dst.ID != player || corpse[i] || !slices.Contains(f.BossUnits, e.Src.ID) && !slices.Contains(f.MeleeUnits, e.Src.ID) {",
+    "new": "if e.Dst.ID != player || corpse[i] {",
+    "killed_by": "TestW3_OnlyBossMeleeAtHim",
+    "rule": "W3 TW3-6 add melee excluded (boss units only)"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "if e.Dst.ID != player || corpse[i] || !slices.Contains(f.BossUnits, e.Src.ID) && !slices.Contains(f.MeleeUnits, e.Src.ID) {",
+    "new": "if corpse[i] || !slices.Contains(f.BossUnits, e.Src.ID) && !slices.Contains(f.MeleeUnits, e.Src.ID) {",
+    "killed_by": "TestW3_OnlyBossMeleeAtHim",
+    "rule": "W3 only boss melee at him, not at another player"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "if e.Crit || e.Crushing {",
+    "new": "if e.Crushing {",
+    "killed_by": "TestW3_NoDoubleCount",
+    "rule": "W3 TW3-5 a critical landed hit counts"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "if e.Crit || e.Crushing {",
+    "new": "if e.Crit {",
+    "killed_by": "TestW3_NoDoubleCount",
+    "rule": "W3 TW3-5 a crushing landed hit counts"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "if e.Crit || e.Crushing {\n\t\t\t\tt.critCrush++\n\t\t\t}",
+    "new": "if e.Crit {\n\t\t\t\tt.critCrush++\n\t\t\t}\n\t\t\tif e.Crushing {\n\t\t\t\tt.critCrush++\n\t\t\t}",
+    "killed_by": "TestW3_NoDoubleCount",
+    "rule": "W3 TW3-5 a hit with both flags counts once"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "t.swings++\n\t\t\tt.landed++",
+    "new": "t.landed++",
+    "killed_by": "TestW3_NoDoubleCount",
+    "rule": "W3 TW3-5 a landed hit is a swing (avoided denominator is all swings)"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "p.e = add(p.e, mul(integer(d), rate))",
+    "new": "p.e = add(p.e, rate)",
+    "killed_by": "TestW3_TwoBossesAtMedian",
+    "rule": "W3 TW3-10 E sums denominator times the boss cell median per pull"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "if rate == nil {\n\t\treturn // no cell",
+    "new": "if rate == nil {\n\t\trate = integer(0) // no cell",
+    "killed_by": "TestW3_MissingCellLeavesPull",
+    "rule": "W3 TW3-12 a pull with no cell leaves both O and E"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "k := div(sub(integer(1), div(p.e, integer(p.d))), mul(x, x))",
+    "new": "k := div(sub(integer(1), div(p.e, integer(p.d))), x)",
+    "killed_by": "TestW3_ShrinkInExpectedUnits",
+    "rule": "W3 TW3-13 k = (1 - p) / X^2"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "k := div(sub(integer(1), div(p.e, integer(p.d))), mul(x, x))",
+    "new": "k := div(integer(1), mul(x, x))",
+    "killed_by": "TestW3_ShrinkInExpectedUnits",
+    "rule": "W3 TW3-13 p in k is the night expected rate E / D"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "if k.Sign() <= 0 {",
+    "new": "if k.Sign() < 0 {",
+    "killed_by": "TestW3_ShrinkInExpectedUnits",
+    "rule": "W3 TW3-9 k = 0 (raw, no shrink) refused"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "x == nil || x.Sign() <= 0 {",
+    "new": "x == nil {",
+    "killed_by": "TestW3_ShrinkInExpectedUnits",
+    "rule": "W3 TW3-9 a negative X refused"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "return div(add(integer(p.o), k), add(p.e, k)), true",
+    "new": "return div(add(integer(p.o), sub(k, k)), add(p.e, sub(k, k))), true",
+    "killed_by": "TestW3_ShrinkInExpectedUnits",
+    "rule": "W3 option 3 value = (O + k) / (E + k)"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "return div(add(integer(p.o), k), add(p.e, k)), true",
+    "new": "return div(add(integer(p.o), k), add(integer(p.d), k)), true",
+    "killed_by": "TestW3_ShrinkInExpectedUnits",
+    "rule": "W3 B+7 shrink toward expected, not the raw share"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "p.avoided.add(t.avoided, t.swings, avoidedRate)",
+    "new": "p.avoided.add(t.avoided, t.landed, avoidedRate)",
+    "killed_by": "TestW3_MissingCellLeavesPull",
+    "rule": "W3 B+2 avoided uses all boss swings"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "p.critCrush.add(t.critCrush, t.landed, critCrushRate)",
+    "new": "p.critCrush.add(t.critCrush, t.swings, critCrushRate)",
+    "killed_by": "TestW3_MissingCellLeavesPull",
+    "rule": "W3 B+2 crit + crushing uses landed boss hits"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "p.critCrush.add(t.critCrush, t.landed, critCrushRate)",
+    "new": "p.critCrush.add(t.critCrush, t.landed, avoidedRate)",
+    "killed_by": "TestW3_MissingCellLeavesPull",
+    "rule": "W3 B+7 each measure has its own cell; one can be missing"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "case \"DRUID.feral\", \"DRUID.bear\":",
+    "new": "case \"DRUID.bear\":",
+    "killed_by": "TestW3_SurvivalProfileFollowsHeldMelee",
+    "rule": "W3 Feral ruling: a feral druid holding boss melee uses the bear cell"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "if role != \"tank\" {",
+    "new": "if role == \"\" {",
+    "killed_by": "TestW3_SurvivalProfileFollowsHeldMelee",
+    "rule": "W3 Feral ruling: no boss melee held, no melee cell"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "const MeleeCellsReady = false",
+    "new": "const MeleeCellsReady = true",
+    "killed_by": "TestW3Night_ReleaseSwitchOff",
+    "rule": "W3 release switch off until melee cells ship"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "if !n.melee || n.runKind != model.RunRaid ||",
+    "new": "if n.runKind != model.RunRaid ||",
+    "killed_by": "TestW3Night_NoCellIsToday",
+    "rule": "W3 nothing scored without IncludeMeleeCells"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "if !n.melee || n.runKind != model.RunRaid ||",
+    "new": "if !n.melee ||",
+    "killed_by": "TestW3Night_DungeonUnchanged",
+    "rule": "W3 raid runs only"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "if t.swings == 0 {\n\t\treturn nil\n\t}",
+    "new": "if t.swings < 0 {\n\t\treturn nil\n\t}",
+    "killed_by": "TestW3Night_SameNightValueOnEveryHeldPull",
+    "rule": "W3 B+3 a held pull without a boss swing keeps C1"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "avoided = ratioPoints(s, c)",
+    "new": "avoided = ratioPoints(div(integer(1), s), c)",
+    "killed_by": "TestW3Night_DirectionAndShrink",
+    "rule": "W3 TW3-14 avoided O/E above 1 scores better"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "critCrush = ratioPoints(div(integer(1), s), c)",
+    "new": "critCrush = ratioPoints(s, c)",
+    "killed_by": "TestW3Night_DirectionAndShrink",
+    "rule": "W3 TW3-14 crit+crush O/E above 1 scores worse (E/O)"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "x := decimal(c.Scoring.TankSurvival.ShrinkX)",
+    "new": "x := decimal(c.Scoring.TankSurvival.ShrinkX * 2)",
+    "killed_by": "TestW3Night_DirectionAndShrink",
+    "rule": "W3 TW3-8 shrink X read from the rule"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "if avoided != nil || critCrush != nil {",
+    "new": "if avoided != nil && critCrush != nil {",
+    "killed_by": "TestW3Night_OneMissingMeasureRescales",
+    "rule": "W3 B+3 one measure without a cell still scores the other"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "out[name] = div(mul(decimal(weights[name]), all), sum)",
+    "new": "out[name] = decimal(weights[name])",
+    "killed_by": "TestW3Night_OneMissingMeasureRescales",
+    "rule": "W3 B+3 a missing measure's weight is spread over the others"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "applicable := []string{\"deaths\", \"avoidable\"}",
+    "new": "applicable := []string{\"deaths\"}",
+    "killed_by": "TestW3Night_ScoresBothMeasures",
+    "rule": "W3 B+1 avoidable keeps its 30 in the split"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "if n.finalized {\n\t\treturn\n\t}",
+    "new": "if false {\n\t\treturn\n\t}",
+    "killed_by": "TestW3Night_ResultTwice",
+    "rule": "W3 held rows are added to the totals once"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "\t\t\tn.includeRow(h.i, h.f, fs, coverage)\n\t\t\tcontinue",
+    "new": "\t\t\t_ = coverage\n\t\t\tcontinue",
+    "killed_by": "TestW3Night_NoCellIsToday",
+    "rule": "W3 a scored held row counts in the night"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "\t\t_, _, coverage := combine(h.parts, partWeights(fs.Role, c), c)\n\t\tn.includeRow(h.i, h.f, fs, coverage)\n",
+    "new": "\t\t_, _, _ = combine(h.parts, partWeights(fs.Role, c), c)\n",
+    "killed_by": "TestW3Night_NoCellIsToday",
+    "rule": "W3 TW3-3 a held row with no cell counts as today"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "survivalProfile(f, id, role)\n\tn.survival",
+    "new": "f.Specs[id]\n\tn.survival",
+    "killed_by": "TestW3Night_FeralTankUsesBearCell",
+    "rule": "W3 the cell profile is the held-melee profile"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "held = n.holdSurvival(f, id, v.role, parts, mech)",
+    "new": "held = nil",
+    "killed_by": "TestW3Night_ScoresBothMeasures",
+    "rule": "W3 a held tank pull gets the night value"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "if e.Dst.ID != player || corpse[i] || !slices.Contains(f.BossUnits, e.Src.ID) && !slices.Contains(f.MeleeUnits, e.Src.ID) {",
+    "new": "if e.Dst.ID != player || corpse[i] && i < 0 || !slices.Contains(f.BossUnits, e.Src.ID) && !slices.Contains(f.MeleeUnits, e.Src.ID) {",
+    "killed_by": "TestW3Night_CorpseHitIsNoRoll",
+    "rule": "W3 a swing on the tank's corpse is no roll (cfg.CorpseHits)"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "if e.Dst.ID != player || corpse[i] || !slices.Contains(f.BossUnits, e.Src.ID) && !slices.Contains(f.MeleeUnits, e.Src.ID) {",
+    "new": "if e.Dst.ID != player || corpse[i] || !slices.Contains(f.BossUnits, e.Src.ID) {",
+    "killed_by": "TestW3Night_MeleeUnitSwingsCount",
+    "rule": "W3 a melee unit's swings are boss melee"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_output.go",
+    "old": "if p.role == v.role && p.aliveMs > 0 && p.observed && !p.offTank {",
+    "new": "if (p.role == v.role || p.role == \"tank\" && v.role == \"dps\") && p.aliveMs > 0 && p.observed && !p.offTank {",
+    "killed_by": "TestHeld3489MeleeUnitTankIsNoDpsPeer",
+    "rule": "the 3489 holder (a tank) is not in the dps Output median"
+  },
+  {
+    "file": "desktop/internal/raid/score/no_peer.go",
+    "old": "if p != v && p.role == v.role && p.aliveMs > 0 && p.observed && !p.offTank {",
+    "new": "if p != v && (p.role == v.role || p.role == \"tank\") && p.aliveMs > 0 && p.observed && !p.offTank {",
+    "killed_by": "TestHeld3489MeleeUnitTankIsNoDpsPeer",
+    "rule": "with the 3489 holder a tank, a lone dps has no Output peer"
   }
 ]

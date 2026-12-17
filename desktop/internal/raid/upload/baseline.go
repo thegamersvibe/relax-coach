@@ -44,6 +44,14 @@ func (c *Client) FetchBaseline(ctx context.Context, etag string) (BaselineReply,
 	return BaselineReply(r), err
 }
 
+// FetchMeleeBaseline is the optional W3 melee-cell download: its own route
+// and its own bytes (baseline-melee.json), never the snapshot route, so an
+// app that predates melee cells never sees them. Same rules as FetchBaseline.
+func (c *Client) FetchMeleeBaseline(ctx context.Context, etag string) (BaselineReply, error) {
+	r, err := c.fetchHashed(ctx, "/api/companion/baseline-melee", etag, BaselineMaxBytes, ErrBaselineNotLinked, ErrBaselineRefused)
+	return BaselineReply(r), err
+}
+
 // fetchHashed is one optional device-linked GET of bytes the site names by
 // their sha256 (the ETag), shared by the hosted baseline and the hosted raid
 // rules: at most max bytes, Accept-Encoding identity, a weak tag only when it

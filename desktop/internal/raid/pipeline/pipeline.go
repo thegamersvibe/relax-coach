@@ -153,6 +153,14 @@ func FightParams(c cfg.Config) fights.Params {
 		}
 		return out
 	}}
+	params.MeleeUnits = func(id int64) []fights.CreatureSelector {
+		rule, _ := c.Encounter(id)
+		out := []fights.CreatureSelector{}
+		for _, u := range rule.MeleeUnits {
+			out = append(out, fights.CreatureSelector{ID: u.ID, Name: u.Name, Source: u.Source})
+		}
+		return out
+	}
 	params.TankStanceMarkers, params.BearSpans = score.TankMarkers(c) // 1.9.11 R2
 	params.SpecFor = fights.TalentSpecFor(params)
 	return params

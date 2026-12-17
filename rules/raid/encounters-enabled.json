@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "1.3.0",
+  "version": "1.4.0",
   "source": "DESIGN REQ-ENC-01/02; PHASE1-BRIEF R4. Default counts encounter boss units only; multi-boss overrides require sourced creature selectors. Mechanics are entered only for spells a real Forever log shows hitting players and whose Forever spell data shows they can be avoided; everything else stays out.",
   "default_target_rule": "boss_only",
   "encounters": [
@@ -148,6 +148,19 @@
           "lock_after_ms": 1500
         }
       ]
+    },
+    {
+      "id": 3489,
+      "name": "Khalith the Dreadspinner",
+      "source": "The Barrow Deeps (instance 3052). The listed boss NPC 259902 casts and does no melee; all boss-side melee comes from NPC 271308 (Warcraft Logs melee damage-taken tables: 3 of 3 sampled kills on 16 Dec, then all 395 collected kills, with 271308 the only boss-side melee source). No boss unit is listed: the max-health rule picks 259902, the damage target set before this entry. 271308 is a melee unit only: the tank's boss swings and role, never boss damage, Output or aggro. No avoidable mechanic is entered.",
+      "boss_units": [],
+      "melee_units": [
+        {
+          "id": 271308,
+          "source": "the encounter's only boss-side melee unit (Warcraft Logs subType NPC), 16 Dec"
+        }
+      ],
+      "mechanics": []
     }
   ]
 }
