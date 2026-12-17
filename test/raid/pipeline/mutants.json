@@ -292,7 +292,7 @@
   {
     "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
     "old": "if swings {\n\t\t\tsf.swings += p.swings",
-    "new": "if true {\n\t\t\tsf.swings += p.swings",
+    "new": "if swings || true {\n\t\t\tsf.swings += p.swings",
     "killed_by": "TestTankSwingWhyCritCellOnly",
     "rule": "Why swings: a missed swing on a pull without his avoided cell is left out",
     "reanchored": "FU-W3: the swing facts are counted per pull and target at build time (pullSwings); same mutation there"
@@ -308,7 +308,7 @@
   {
     "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
     "old": "if hits {\n\t\t\tsf.landed += p.landed",
-    "new": "if true {\n\t\t\tsf.landed += p.landed",
+    "new": "if hits || true {\n\t\t\tsf.landed += p.landed",
     "killed_by": "TestTankSwingWhyW3PullSet",
     "rule": "Why hits: a hit on a pull without his crit+crush cell is left out",
     "reanchored": "FU-W3: the swing facts are counted per pull and target at build time (pullSwings); same mutation there"
