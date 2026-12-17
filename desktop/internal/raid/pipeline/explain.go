@@ -919,8 +919,12 @@ func wipesLine(in ExplainInput) string {
 }
 
 // weightText shows a weight exactly: an integer, a decimal of up to three
-// places, else a fraction (a capped farm wipe of 1/12).
+// places, else a fraction (a capped farm wipe of 1/12). A nil weight (a fight
+// the score did not count) reads "?" instead of dereferencing it.
 func weightText(r *big.Rat) string {
+	if r == nil {
+		return "?"
+	}
 	if r.IsInt() {
 		return r.Num().String()
 	}

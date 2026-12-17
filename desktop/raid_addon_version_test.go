@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -43,20 +44,36 @@ func TestRaidPageAddonWarning(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	bundled, err := parseAddonVersion(raidAddonVersion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// One patch above the bundled build, so the case stays newer after a bump.
+	newer := fmt.Sprintf("%d.%d.%d", bundled.nums[0], bundled.nums[1], bundled.nums[2]+1)
+	statusLine := "the /relaxraid status line with its version and today's prep counts"
 	for _, tc := range []struct {
 		name, title, version string
 		warn                 bool
+		lacks                string
 	}{
-		{"older_patch", "Relax Raid", "0.3.1", true},
-		{"older_minor", "Relax Raid", "0.2.9", true},
-		{"same", "Relax Raid", raidAddonVersion, false},
-		{"newer", "Relax Raid", "0.3.3", false},
-		{"newer_major", "Relax Raid", "1.0.0", false},
-		{"foreign_title", "Other Raid", "0.0.1", false},
-		{"unparsable_version", "Relax Raid", "0.3", false},
-		{"missing", "", "", false},
+		{"older_patch", "Relax Raid", "0.3.1", true, statusLine},
+		{"older_minor", "Relax Raid", "0.2.9", true, statusLine},
+		{"older_prep_sender", "Relax Raid", "0.3.2", true, statusLine},
+		{"status_line_build", "Relax Raid", raidStatusLineVersion, raidStatusLineVersion != raidAddonVersion, "the fixes in " + raidAddonVersion},
+		{"same", "Relax Raid", raidAddonVersion, false, ""},
+		{"newer", "Relax Raid", newer, false, ""},
+		{"newer_major", "Relax Raid", "1.0.0", false, ""},
+		{"foreign_title", "Other Raid", "0.0.1", false, ""},
+		{"unparsable_version", "Relax Raid", "0.3", false, ""},
+		{"missing", "", "", false, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			if strings.HasPrefix(tc.name, "newer") {
+				v, err := parseAddonVersion(tc.version)
+				if err != nil || !v.newerThan(bundled) {
+					t.Fatalf("case %q is not newer than the bundled %s", tc.version, raidAddonVersion)
+				}
+			}
 			game := t.TempDir()
 			if tc.title != "" {
 				writeRaidTOC(t, game, tc.title, tc.version)
@@ -75,6 +92,17 @@ func TestRaidPageAddonWarning(t *testing.T) {
 					if !strings.Contains(html, want) {
 						t.Fatalf("page lacks %q:\n%s", want, html)
 					}
+				}
+				// The older build still sends prep reports: name what it lacks, and the
+				// way in when the Updates page offers nothing.
+				for _, want := range []string{tc.version + " still sends raid prep reports but lacks " + tc.lacks + ".",
+					"If the Updates page shows no update, reinstall the bundled addon"} {
+					if !strings.Contains(got, want) {
+						t.Fatalf("warning lacks %q:\n%s", want, got)
+					}
+				}
+				if strings.Contains(got, "need") {
+					t.Fatalf("warning says the older build cannot send:\n%s", got)
 				}
 			} else if html != plain {
 				t.Fatalf("page changed without a warning:\n%s", html)

@@ -16,7 +16,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PUBLISHED = "acc906c1071297ac7358592feb85b19ea01af681"
-BASE = "a19051685053d4d5453eb39fb87fdea2982251f6"  # Relax Raid 0.3.3 (status line: addon version and prep counts)
+BASE = "19199b73ae7f47f3841afa83e665f5f611b291de"  # Relax Raid 0.3.4 (status guards: missing nights, odd version string)
 
 def run(args, cwd=ROOT, env=None):
     print("+", " ".join(map(str, args)), flush=True)
@@ -38,8 +38,8 @@ def main():
             expected = {"Interface/AddOns/RelaxRaid/"+m.name.removeprefix("addon/RelaxRaid/"): baseline.extractfile(m).read() for m in baseline if m.isfile()}
         actual = {n: bundle.read(n) for n in bundle.namelist() if n.startswith("Interface/AddOns/RelaxRaid/") and not n.endswith("/")}
         assert actual == expected, "RelaxRaid differs from the frozen base archive"
-        assert b"## Version: 0.3.3" in actual["Interface/AddOns/RelaxRaid/RelaxRaid.toc"]
-        print(f"RelaxRaid byte-identical to {BASE}: {len(actual)} files, TOC 0.3.3", flush=True)
+        assert b"## Version: 0.3.4" in actual["Interface/AddOns/RelaxRaid/RelaxRaid.toc"]
+        print(f"RelaxRaid byte-identical to {BASE}: {len(actual)} files, TOC 0.3.4", flush=True)
     with tempfile.TemporaryDirectory(prefix="restore-release-", dir=os.environ.get("GOTMPDIR")) as tmp:
         tmp = Path(tmp)
         with tarfile.open(fileobj=io.BytesIO(archive(PUBLISHED, "desktop"))) as donor:

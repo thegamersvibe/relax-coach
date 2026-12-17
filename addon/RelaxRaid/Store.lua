@@ -274,7 +274,7 @@ function Store.prepToday()
     local prep, day = RelaxRaidDB.prep, Store.nightDay(now)
     local d = type(prep.diag) == "table" and prep.diag.day == math.floor(now / 86400) and prep.diag or {}
     local stored = 0
-    for _, n in ipairs(prep.nights) do
+    for _, n in ipairs(type(prep.nights) == "table" and prep.nights or {}) do
         if type(n) == "table" and n.day == day and type(n.reports) == "table" then
             for _ in pairs(n.reports) do stored = stored + 1 end
         end

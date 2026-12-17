@@ -718,6 +718,16 @@ class StatusPrepLineTests(unittest.TestCase):
         self.assertIn("Relax Raid %s; prep today: unavailable (save not loaded or newer)." % version,
                       status_line(newer))
 
+    def test_status_with_an_odd_version_string(self):
+        for odd in ("0.3.4\u00e9", "0.3.4 beta", "\u200b0.3.4", "<0.3.4>", "0.3.4;x", "0" * 25):
+            c = boot(guild=MEMBER)
+            c.lua.globals().C_AddOns = c.lua.table_from({"GetAddOnMetadata": lambda name, key, v=odd: v})
+            self.assertIn("Relax Raid version unreadable; prep today: armed 0", status_line(c), odd)
+        for fine in ("0.3.4", "1.10.0-beta.2+b7"):
+            c = boot(guild=MEMBER)
+            c.lua.globals().C_AddOns = c.lua.table_from({"GetAddOnMetadata": lambda name, key, v=fine: v})
+            self.assertIn("Relax Raid %s; prep today: armed 0" % fine, status_line(c))
+
     def test_status_keeps_its_existing_lines_last(self):
         c = boot(guild=MEMBER)
         c.slash("/relaxraid status")
