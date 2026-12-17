@@ -56,7 +56,7 @@ func TestExplainNamesEverySwitch(t *testing.T) {
 	for _, want := range []string{
 		"Team charge turned off by officers.",
 		"Dispels turned off by officers.",
-		"Dispels of Withering Rot (1258971) and debuff 77 turned off by officers.",
+		"Dispels of debuff 77 and Withering Rot (1258971) turned off by officers.",
 		"Mana: every mana signal turned off by officers.",
 	} {
 		if !slices.Contains(why, want) {

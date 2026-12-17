@@ -92,6 +92,34 @@ func makePart(name string, measures []measure, weights map[string]float64, count
 	return makePartExact(name, measures, exactWeights(weights), counts, c)
 }
 
+// enabledWeights drops the sub-measures officers switched off from a part's
+// weight base and scales the rest to the same total (D8, second opinion
+// #8b), so the part keeps its full influence. An enabled measure with no
+// data still lowers the part's coverage, as before.
+func enabledWeights(weights map[string]float64, off func(string) bool) map[string]*big.Rat {
+	return enabledWeightsExact(exactWeights(weights), off)
+}
+
+func enabledWeightsExact(weights map[string]*big.Rat, off func(string) bool) map[string]*big.Rat {
+	total, on := integer(0), integer(0)
+	for k, w := range weights {
+		total = add(total, w)
+		if !off(k) {
+			on = add(on, w)
+		}
+	}
+	out := make(map[string]*big.Rat, len(weights))
+	if on.Sign() <= 0 {
+		return out
+	}
+	for k, w := range weights {
+		if !off(k) {
+			out[k] = div(mul(w, total), on)
+		}
+	}
+	return out
+}
+
 func exactWeights(weights map[string]float64) map[string]*big.Rat {
 	exact := make(map[string]*big.Rat, len(weights))
 	for key, value := range weights {

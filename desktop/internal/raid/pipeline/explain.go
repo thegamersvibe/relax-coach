@@ -795,6 +795,9 @@ func explainPlayer(in ExplainInput) (why, next, diag []string) {
 			continue // points lost but no log fact names why
 		}
 		diag = append(diag, partTitle(name)+" "+Decimal(points)+" (−"+l+"): "+r.driver)
+		if healerDriverShown(in, name, e) {
+			why = append(why, diag[len(diag)-1])
+		}
 		rows = append(rows, r)
 	}
 	if line := wipesLine(in); line != "" {
@@ -806,6 +809,7 @@ func explainPlayer(in ExplainInput) (why, next, diag []string) {
 	if line := manaLine(in); line != "" {
 		why = append(why, line)
 	}
+	why = append(why, switchLines(in)...)
 	why = append(why, noPeerLines(in)...)
 	why = append(why, offTankLines(in)...)
 	why = append(why, tankSwingLines(in)...)

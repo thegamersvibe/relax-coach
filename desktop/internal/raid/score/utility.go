@@ -1,6 +1,7 @@
 package score
 
 import (
+	"fmt"
 	"maps"
 	"math/big"
 	"slices"
@@ -169,6 +170,9 @@ func dispels(f model.Fight, events []model.Event, end int64, v *playerView, all 
 		}
 	}
 	counts["dispels_done"] = done
+	for aura := range offSeen {
+		counts[fmt.Sprintf("dispel_off_aura.%d", aura)] = 1 // named in the Why (D9)
+	}
 	if len(offSeen) > 0 {
 		counts["dispel_auras_off"] = int64(len(offSeen))
 	}
@@ -317,7 +321,7 @@ func healerUtilityPart(f model.Fight, v *playerView, all map[string]*playerView,
 	if len(measures) == 0 {
 		return parts
 	}
-	built := makePart("utility", measures, c.Scoring.Healer.UtilityWeights, maps.Clone(base.Evidence.Counts), c)
+	built := makePartExact("utility", measures, enabledWeights(c.Scoring.Healer.UtilityWeights, func(m string) bool { return slices.Contains(c.Scoring.Healer.UtilityOff, m) }), maps.Clone(base.Evidence.Counts), c)
 	if !built.Tenths.Present {
 		return parts
 	}

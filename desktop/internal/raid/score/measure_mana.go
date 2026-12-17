@@ -320,7 +320,7 @@ func manaPart(f model.Fight, v *playerView, all map[string]*playerView, reports 
 			off = append(off, s)
 		}
 	}
-	p := makePart("mana", measures, c.Scoring.MeasureWeights["mana"], counts, c)
+	p := makePartExact("mana", measures, enabledWeights(c.Scoring.MeasureWeights["mana"], func(m string) bool { return manaOff(c, m) }), counts, c)
 	if text := manaOffText(off); text != "" {
 		p.Evidence.Text = text
 	}

@@ -72,7 +72,12 @@ func healerOutput(f model.Fight, v *playerView, all map[string]*playerView, deat
 			unhealed++
 		}
 	}
+	// D7 (plan T7): team charge off excludes the team measure (absent,
+	// never 100); Output is then the individual measure (enabledWeights).
 	team := decimal(c.Scoring.CountStartScore)
+	if c.Scoring.Healer.TeamChargeOff {
+		team = nil
+	}
 	charged := unhealed > 0 && !c.Scoring.Healer.TeamChargeOff
 	if charged {
 		team = decimal(c.Scoring.Healer.UnhealedTeamScore)
@@ -88,6 +93,9 @@ func healerOutput(f model.Fight, v *playerView, all map[string]*playerView, deat
 	counts := map[string]int64{"alive_ms": v.aliveMs, "low_health_effective": v.lowHealing, "team_low_health_effective": lowTotal, "baseline_players": int64(n), "unhealed_deaths": unhealed,
 		"answered_effective": v.answered, "answered_absorb": v.answeredAbsorb, "team_answered": answeredTotal, "self_answered": v.selfAnswered}
 	weights := map[string]*big.Rat{"healer_team": mul(decimal(c.Scoring.Healer.TeamShare), integer(100)), "healer_individual": mul(decimal(c.Scoring.Healer.IndividualShare), integer(100))}
+	if c.Scoring.Healer.TeamChargeOff {
+		weights = enabledWeightsExact(weights, func(m string) bool { return m == "healer_team" })
+	}
 	p := makePartExact("output", []measure{{"healer_team", team}, {"healer_individual", individual}}, weights, counts, c)
 	// 1.9.11 C2: with no other healer on a raid pull the individual measure
 	// (low-health healing against the other healers) has no one to compare
