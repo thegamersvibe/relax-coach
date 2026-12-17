@@ -28,7 +28,7 @@ func TestUnrankedReasonsClosedList(t *testing.T) {
 	if model.UnrankedReasons()[0] != "role varies" || model.KnownUnrankedReason("changed") || model.KnownUnrankedReason("") {
 		t.Fatal("reason list is shared or open")
 	}
-	if model.CorePartReason("mechanics") != want[6] {
+	if model.CorePartReason("mechanics") != want[7] {
 		t.Fatal("core reason text")
 	}
 }
