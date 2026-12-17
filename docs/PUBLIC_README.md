@@ -2,7 +2,18 @@
 
 A leveling coach for **World of Warcraft: Forever**, with a Windows application for reports and addon updates.
 
-This is a **legacy Coach-only archive**, not the current combined guild download. For Coach, Journey and guide content together, use `RelaxCoach-RaidBundle-1.9.12.zip` on [release v1.9.12](https://github.com/thegamersvibe/relax-coach/releases/tag/v1.9.12). A current release need not contain a Coach-only ZIP.
+This is a **legacy Coach-only archive**, not the current combined guild download. For Coach, Journey and guide content together, use `RelaxCoach-RaidBundle-1.9.13.zip` on [release v1.9.13](https://github.com/thegamersvibe/relax-coach/releases/tag/v1.9.13). A current release need not contain a Coach-only ZIP.
+
+## What's new in v1.9.13
+
+- **Khalith the Dreadspinner has a real tank.** On Khalith the Dreadspinner in The Barrow Deeps the listed boss only casts; all of the boss-side melee comes from a second creature. Its swings now count as boss melee for the tank role, so the player who takes them holds the boss and scores as a tank instead of sitting in the dps group. That creature is never a damage target: boss damage, output, aggro and deaths still read the boss only. The other dps on such a pull are compared without the tank, so their output and activity can move. A Khalith pull where nobody took its swings scores as before.
+- **No false "pack not built" note.** The Raids page no longer says a night's browse pack was not built when the older pack format could not hold the night but the current format built the pack.
+- **/relaxraid status shows your Relax Raid version.** Its first line now names the installed Relax Raid version and today's preparation counts: reports started, sent and stored for tonight, and the most frequent reason a send was blocked. It names no player.
+- **The Raids page warns about an old Relax Raid.** When the Relax Raid in your game folder is older than the one this app ships, the Raids page says so and what that build misses: before 0.2.0 it sends no preparation reports at all; later builds still send them but lack the newer status line and fixes. Update the addons on the Updates page, then restart WoW before the raid. If the Updates page shows no update, download `RelaxCoach-RaidBundle-1.9.13.zip` from the Releases page and copy its RelaxRaid folder into `Interface\AddOns`. The warning only reads the addon's TOC file and never installs anything.
+- **Scoring version 1.10.3.** The scoring rules move from **1.10.2** to **1.10.3**, so a night file shows which rules scored it. Raid nights change only on Khalith pulls where a player took that creature's swings. Nights already saved on this PC keep their scores until the combat log is scored again. Nights scored on the guild site use 1.10.3 once its scoring service is updated.
+- **Update from 1.9.12, 1.9.11, 1.9.10, 1.9.9, 1.9.8, 1.9.7, 1.9.6, 1.9.5, 1.9.4, 1.9.3, 1.9.2, 1.9.1 or 1.8.x:** use **Updates → Update everything**, or **Check App Update → Update App** first, then **Updates → Check → Update**. On **1.9.0**, update the app first; it restores verified quarantined entries at startup. Close WoW and restart the app if saves are deferred, then update the bundle. Apps before 1.8.0 still need the app update first.
+- Coach and the Windows app are **1.9.13**; Coach changes only its version number. Relax Raid moves to **0.3.4**; its only change is the status line above. Restart WoW after updating so the game loads it. Relax Journey (`4.00.04`), guide content (`4.00.12`) and Relax Quest Planner (`0.4.0`) are unchanged.
+- **Not tested in game: alpha, owner's decision.** Offline checks do not establish native Windows or game acceptance.
 
 ## What's new in v1.9.12
 
