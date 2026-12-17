@@ -9,8 +9,9 @@ import (
 )
 
 // SurvivalPooled is the pull set W3 pools per measure (the tank's Why swing
-// facts read it): a raid boss pull on his tank row with a melee cell for his
-// profile and that metric. Each condition alone leaves the pull out.
+// facts read it): with the switch on, a raid boss pull on his tank row with a
+// melee cell for his profile and that metric. Each condition alone leaves
+// the pull out.
 func TestSurvivalPooled(t *testing.T) {
 	f := w3Pull("a", 1, 1, 0)
 	id := f.Players[0].ID
@@ -27,18 +28,20 @@ func TestSurvivalPooled(t *testing.T) {
 		role   string
 		metric string
 		want   bool
+		off    bool
 	}{
-		{"both cells, avoided", w3Config(t), model.RunRaid, f, "tank", cfg.MeleeMetricAvoided, true},
-		{"both cells, crit+crush", w3Config(t), model.RunRaid, f, "tank", cfg.MeleeMetricCritCrush, true},
-		{"avoided cell only, avoided", avoidedOnly, model.RunRaid, f, "tank", cfg.MeleeMetricAvoided, true},
-		{"avoided cell only, crit+crush", avoidedOnly, model.RunRaid, f, "tank", cfg.MeleeMetricCritCrush, false},
-		{"no cells", config(t), model.RunRaid, f, "tank", cfg.MeleeMetricAvoided, false},
-		{"no tank_survival", noPolicy, model.RunRaid, f, "tank", cfg.MeleeMetricAvoided, false},
-		{"dungeon", w3Config(t), model.RunDungeon, f, "tank", cfg.MeleeMetricAvoided, false},
-		{"trash", w3Config(t), model.RunRaid, trash, "tank", cfg.MeleeMetricAvoided, false},
-		{"dps row", w3Config(t), model.RunRaid, f, "dps", cfg.MeleeMetricAvoided, false},
+		{"both cells, avoided", w3Config(t), model.RunRaid, f, "tank", cfg.MeleeMetricAvoided, true, false},
+		{"both cells, crit+crush", w3Config(t), model.RunRaid, f, "tank", cfg.MeleeMetricCritCrush, true, false},
+		{"avoided cell only, avoided", avoidedOnly, model.RunRaid, f, "tank", cfg.MeleeMetricAvoided, true, false},
+		{"avoided cell only, crit+crush", avoidedOnly, model.RunRaid, f, "tank", cfg.MeleeMetricCritCrush, false, false},
+		{"no cells", config(t), model.RunRaid, f, "tank", cfg.MeleeMetricAvoided, false, false},
+		{"no tank_survival", noPolicy, model.RunRaid, f, "tank", cfg.MeleeMetricAvoided, false, false},
+		{"dungeon", w3Config(t), model.RunDungeon, f, "tank", cfg.MeleeMetricAvoided, false, false},
+		{"trash", w3Config(t), model.RunRaid, trash, "tank", cfg.MeleeMetricAvoided, false, false},
+		{"dps row", w3Config(t), model.RunRaid, f, "dps", cfg.MeleeMetricAvoided, false, false},
+		{"switch off, both cells", w3Config(t), model.RunRaid, f, "tank", cfg.MeleeMetricAvoided, false, true},
 	} {
-		if got := score.SurvivalPooled(c.c, c.run, c.f, id, c.role, c.metric); got != c.want {
+		if got := score.SurvivalPooled(!c.off, c.c, c.run, c.f, id, c.role, c.metric); got != c.want {
 			t.Errorf("%s: pooled = %v, want %v", c.name, got, c.want)
 		}
 	}

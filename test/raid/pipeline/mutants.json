@@ -226,8 +226,8 @@
   },
   {
     "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
-    "old": "swings := score.SurvivalPooled(in.Config, in.RunKind, f, id, fs.Role, cfg.MeleeMetricAvoided)",
-    "new": "swings := score.SurvivalPooled(in.Config, in.RunKind, f, id, \"tank\", cfg.MeleeMetricAvoided)",
+    "old": "swings := score.SurvivalPooled(in.MeleeCells, in.Config, in.RunKind, f, id, fs.Role, cfg.MeleeMetricAvoided)",
+    "new": "swings := score.SurvivalPooled(in.MeleeCells, in.Config, in.RunKind, f, id, \"tank\", cfg.MeleeMetricAvoided)",
     "killed_by": "TestTankSwingWhyTankRowsOnly",
     "rule": "tank judging B: tank rows only"
   },
@@ -310,16 +310,30 @@
   },
   {
     "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
-    "old": "hits := score.SurvivalPooled(in.Config, in.RunKind, f, id, fs.Role, cfg.MeleeMetricCritCrush)",
-    "new": "hits := score.SurvivalPooled(in.Config, in.RunKind, f, id, fs.Role, cfg.MeleeMetricAvoided)",
+    "old": "hits := score.SurvivalPooled(in.MeleeCells, in.Config, in.RunKind, f, id, fs.Role, cfg.MeleeMetricCritCrush)",
+    "new": "hits := score.SurvivalPooled(in.MeleeCells, in.Config, in.RunKind, f, id, fs.Role, cfg.MeleeMetricAvoided)",
     "killed_by": "TestTankSwingWhyW3PullSet",
     "rule": "Why hits: the hit lines read the crit+crush cells"
   },
   {
     "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
-    "old": "swings := score.SurvivalPooled(in.Config, in.RunKind, f, id, fs.Role, cfg.MeleeMetricAvoided)",
-    "new": "swings := score.SurvivalPooled(in.Config, in.RunKind, f, id, fs.Role, cfg.MeleeMetricCritCrush)",
+    "old": "swings := score.SurvivalPooled(in.MeleeCells, in.Config, in.RunKind, f, id, fs.Role, cfg.MeleeMetricAvoided)",
+    "new": "swings := score.SurvivalPooled(in.MeleeCells, in.Config, in.RunKind, f, id, fs.Role, cfg.MeleeMetricCritCrush)",
     "killed_by": "TestTankSwingWhyW3PullSet",
     "rule": "Why swings: the avoided line reads the avoided cells"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
+    "old": "swings := score.SurvivalPooled(in.MeleeCells,",
+    "new": "swings := score.SurvivalPooled(true,",
+    "killed_by": "TestTankSwingWhyHiddenWhileW3Off",
+    "rule": "Why swings: the avoided line reads the tank survival switch"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
+    "old": "hits := score.SurvivalPooled(in.MeleeCells,",
+    "new": "hits := score.SurvivalPooled(true,",
+    "killed_by": "TestTankSwingWhyHiddenWhileW3Off",
+    "rule": "Why hits: the hit lines read the tank survival switch"
   }
 ]

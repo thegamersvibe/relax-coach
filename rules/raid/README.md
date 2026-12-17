@@ -113,9 +113,10 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
 - His Why text states his boss swings over the W3 boss-melee filter (boss
   units and the encounter's melee units, swings on his corpse left out):
   avoided of all swings, crits and crushing blows of the landed hits, and the
-  average hit before absorbs and blocks, on exactly the pulls W3 pools: a
-  counted tank boss pull without his melee cell for that measure is left
-  out, so with no cells there is no line. These lines are not scored.
+  average hit before absorbs and blocks, on exactly the pulls W3 pools: none
+  while the tank survival switch (`score.MeleeCellsReady`) is off, and with
+  it on a counted tank boss pull without his melee cell for that measure is
+  left out. These lines are not scored.
 - A night with no lone tank is unchanged but for its `configVersion` and
   `contentHash`. The version moves past 1.10.3 so a night's `configVersion`
   tells these nights apart.
