@@ -1,6 +1,7 @@
 package score_test
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/death"
@@ -16,7 +17,10 @@ import (
 func TestSwitchTeamChargeOff(t *testing.T) {
 	boss := fbBoss(fbBandalar)
 	f := fbFight(fbBandalar, fbHit(3200, boss, fbP(1), fbOther, 2000), fbHPAt(3200, fbP(1), 3000), fbHit(5000, boss, fbP(1), fbOther, 2000), fbHPAt(5000, fbP(1), 1000),
-		fbHit(7500, boss, fbP(1), fbOther, 1000), fbDied(7510, fbP(1)))
+		fbHit(7500, boss, fbP(1), fbOther, 1000), fbDied(7510, fbP(1)),
+		fbHPAt(20000, fbP(2), 2000), model.Event{TimeMs: fbStart + 20100, Kind: model.Heal, Src: fbP(4), Dst: fbP(2), Amount: model.Some(1500), Overheal: model.Some(0)},
+		model.Event{TimeMs: fbStart + 20200, Kind: model.Heal, Src: fbP(5), Dst: fbP(2), Amount: model.Some(500), Overheal: model.Some(0)})
+	f.Roles[fbP(5).ID] = "healer" // a peer, so the individual measure is scored
 	c := everyHealerConfig(t)
 	ds, _, _, err := death.Review(f, f.EndMs+60000, c)
 	if err != nil {
@@ -31,8 +35,11 @@ func TestSwitchTeamChargeOff(t *testing.T) {
 	if off.Evidence.Counts["team_charge_off"] != 1 || off.Evidence.Text != "Team charge turned off by officers." {
 		t.Fatalf("switch not named: %+v", off.Evidence)
 	}
-	if !off.Tenths.Present || off.Tenths.V <= on.Tenths.V || off.Evidence.Counts["points_tenths.healer_team"] != 1000 {
-		t.Fatalf("charge still priced: on %v off %+v", on.Tenths, off)
+	// D7 (second opinion #8a, plan T7): the team measure is excluded
+	// (absent, never 100) and Output equals the individual measure.
+	oc := off.Evidence.Counts
+	if !off.Tenths.Present || oc["measured.healer_team"] != 0 || oc["measured.healer_individual"] != 1 || off.Tenths.V != oc["points_tenths.healer_individual"] || off.Coverage != 100 {
+		t.Fatalf("team charge off must leave Output = the individual measure: on %v off %+v", on.Tenths, off)
 	}
 }
 
@@ -84,7 +91,7 @@ func TestSwitchDispelAbilityOff(t *testing.T) {
 	c.Scoring.Healer.UtilityMinOpportunities = 1
 	c.Scoring.Healer.DispelOffAuras = []int64{rotAura + 1}
 	u := utilityPart(t, score.Score([]model.Fight{f}, nil, nil, c), a)
-	if got := u.Evidence.Counts; got["dispels_done"] != 3 || got["dispel_opportunity_hundredths"] != 150 || got["dispel_auras_off"] != 1 {
+	if got := u.Evidence.Counts; got["dispels_done"] != 3 || got["dispel_opportunity_hundredths"] != 150 || got["dispel_auras_off"] != 1 || got[fmt.Sprintf("dispel_off_aura.%d", rotAura+1)] != 1 {
 		t.Fatalf("one debuff off: %v", got)
 	}
 }
