@@ -219,7 +219,7 @@
   {
     "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
     "old": "if e.Dst.ID != id || corpse[i] || !slices.Contains(f.BossUnits, e.Src.ID) && !slices.Contains(f.MeleeUnits, e.Src.ID) {",
-    "new": "if e.Dst.ID != id {",
+    "new": "if e.Dst.ID != id || corpse[i] {",
     "killed_by": "TestTankSwingWhyLines",
     "rule": "tank judging B: boss units only, never add melee",
     "reanchored": "1.10.4 integration: same mutation on the W3 boss-melee filter"
@@ -276,7 +276,7 @@
   {
     "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
     "old": "if e.Dst.ID != id || corpse[i] || !slices.Contains(f.BossUnits, e.Src.ID) && !slices.Contains(f.MeleeUnits, e.Src.ID) {",
-    "new": "if e.Dst.ID != id || !slices.Contains(f.BossUnits, e.Src.ID) && !slices.Contains(f.MeleeUnits, e.Src.ID) {",
+    "new": "if e.Dst.ID != id || corpse[i] && i < 0 || !slices.Contains(f.BossUnits, e.Src.ID) && !slices.Contains(f.MeleeUnits, e.Src.ID) {",
     "killed_by": "TestTankSwingWhyCorpseSwingsDropped",
     "rule": "1.10.4 integration: a boss swing on his corpse is no swing in the Why facts (W3 corpse mask)"
   },
