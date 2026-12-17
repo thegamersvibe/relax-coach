@@ -57,16 +57,12 @@ func TestEnergyAndFailedCasts(t *testing.T) {
 		t.Fatalf("failed casts %+v", p)
 	}
 }
-
-// A dead player's cast proves life (scoring 1.10.4): the cast at 135000 opens
-// his second life before the RESURRECT line at 140000. Active 1500 (110000)
-// + 1000 (129000, clipped at the death) + 1500 + 1500; alive 30000 + 25000.
 func TestActivityAliveClipping(t *testing.T) {
 	f := fixture("dps", "dps")
 	a := f.Players[0]
 	f.Events = append(f.Events, model.Event{TimeMs: 129000, Kind: model.CastSuccess, Src: a}, mt.At(130000).Dst(a).Died(0).Build(), model.Event{TimeMs: 135000, Kind: model.CastSuccess, Src: a}, model.Event{TimeMs: 140000, Kind: model.Resurrect, Dst: a}, model.Event{TimeMs: 140000, Kind: model.CastSuccess, Src: a})
 	p := part(t, playerScore(t, score.Score([]model.Fight{f}, nil, nil, config(t)), a), "activity")
-	if p.Evidence.Counts["active_ms"] != 5500 || p.Evidence.Counts["alive_ms"] != 55000 {
+	if p.Evidence.Counts["active_ms"] != 4000 || p.Evidence.Counts["alive_ms"] != 50000 {
 		t.Fatalf("alive clip %+v", p)
 	}
 }

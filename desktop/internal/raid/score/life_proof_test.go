@@ -29,28 +29,46 @@ func corpseTicks(events []model.Event, p model.Actor) []model.Event {
 }
 
 // Scoring 1.10.4: after a death the player is alive again from the first
-// line proving life (his own action, or an HP sample of his above 0), with or
-// without a RESURRECT line; activity and alive_ms read that life. A periodic
-// tick of his, or a sample at 0 HP, proves nothing. The pull runs 100000 to
-// 160000; player 0 casts at 110000 (fixture, 1500 ms) and dies at 130000.
+// line whose advanced block shows him above 0 HP (his own cast or swing, or a
+// hit or heal he takes), with or without a RESURRECT line; activity and
+// alive_ms read that life. A line of his without his own sample proves
+// nothing: a dead player's procs and bleeds still log him as the source (a
+// heal, or a hit that is not marked periodic, describing its target). Nor do
+// a periodic tick or a sample at 0 HP. The pull runs 100000 to 160000;
+// player 0 casts at 110000 (fixture, 1500 ms) and dies at 130000.
 func TestActivityReopensAtProofOfLife(t *testing.T) {
 	cast := func(at int64, a model.Actor) model.Event {
 		return model.Event{TimeMs: at, Kind: model.CastSuccess, Src: a}
+	}
+	alive := func(e model.Event, hp int64) model.Event {
+		e.InfoUnit, e.HP = e.Src.ID, model.Some(hp)
+		return e
 	}
 	for _, tc := range []struct {
 		name          string
 		after         func(a, b model.Actor) []model.Event
 		active, alive int64
 	}{
-		{"own cast, no rez line", func(a, b model.Actor) []model.Event {
-			return []model.Event{cast(140000, a), cast(150000, a)}
+		{"own cast above 0 HP, no rez line", func(a, b model.Actor) []model.Event {
+			return []model.Event{alive(cast(140000, a), 1632), cast(150000, a)}
 		}, 1500 + 3000, 30000 + 20000},
-		{"own direct heal", func(a, b model.Actor) []model.Event {
-			return []model.Event{mt.At(145000).Src(a).Dst(b).Heal(500, 0).Build(), cast(150000, a)}
+		{"own melee swing above 0 HP", func(a, b model.Actor) []model.Event {
+			return []model.Event{alive(model.Event{TimeMs: 145000, Kind: model.Damage, Src: a, Dst: b, Stream: model.SwingLanded}, 900)}
 		}, 1500 + 1500, 30000 + 15000},
-		{"own melee swing", func(a, b model.Actor) []model.Event {
-			return []model.Event{{TimeMs: 145000, Kind: model.Damage, Src: a, Stream: model.SwingLanded}}
-		}, 1500 + 1500, 30000 + 15000},
+		{"own cast with no sample", func(a, b model.Actor) []model.Event {
+			return []model.Event{cast(140000, a), cast(150000, a)}
+		}, 1500, 30000},
+		{"own cast at 0 HP", func(a, b model.Actor) []model.Event {
+			return []model.Event{alive(cast(140000, a), 0)}
+		}, 1500, 30000},
+		{"own heal describing its target (a death proc)", func(a, b model.Actor) []model.Event {
+			h := mt.At(130002).Src(a).Dst(b).Heal(500, 0).Build()
+			h.InfoUnit, h.HP = b.ID, model.Some(5778)
+			return []model.Event{h}
+		}, 1500, 30000},
+		{"own hit not marked periodic, describing its target (a bleed)", func(a, b model.Actor) []model.Event {
+			return []model.Event{{TimeMs: 140000, Kind: model.Damage, Src: a, Dst: b, InfoUnit: b.ID, HP: model.Some(449274)}}
+		}, 1500, 30000},
 		{"damage taken with HP above 0", func(a, b model.Actor) []model.Event {
 			return []model.Event{{TimeMs: 140000, Kind: model.Damage, Src: b, Dst: a, InfoUnit: a.ID, HP: model.Some(2000)}, cast(150000, a)}
 		}, 1500 + 1500, 30000 + 20000},
@@ -67,7 +85,7 @@ func TestActivityReopensAtProofOfLife(t *testing.T) {
 			return []model.Event{cast(140000, b)}
 		}, 1500, 30000},
 		{"dies again", func(a, b model.Actor) []model.Event {
-			return []model.Event{cast(140000, a), mt.At(141000).Dst(a).Died(0).Build(), cast(150000, b)}
+			return []model.Event{alive(cast(140000, a), 1632), mt.At(141000).Dst(a).Died(0).Build(), cast(150000, a)}
 		}, 1500 + 1000, 30000 + 1000},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
