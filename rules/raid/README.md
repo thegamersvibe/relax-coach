@@ -114,32 +114,65 @@ and `contentHash` (and the planned death-verdict changes below).
   cooldown plus `death.rescue_reaction_ms` inside the window
   (`death.rescue_position_ms`; all three null give the 1.10.4 verdict).
 - Utility (`healer-support.json`): dispels 50, mana help 30, battle rez 20,
-  scored from 3 opportunities, capped at a fair share, and it can only add:
-  a Utility that would lower the row leaves it.
+  each capped at a fair share. Dispels are scored from 3 opportunities
+  (`healer.utility_min_opportunities`); mana help and battle rez count from
+  1 opportunity (a 30-minute battle rez would otherwise never count). One
+  debuff application gives at most one dispel credit across all healers: the
+  first removal in log order owns it. Utility can only add: it is compared
+  on the complete published row, mana part included, and a Utility that
+  would lower the row leaves it.
 - Mana is a sixth healer part (weight 10; the other healer weights are the
   1.10.4 ones times 0.9). Dry is own mana at or below
   `healer.mana_dry_fraction` (0.1) for at least a global cooldown plus the
   rescue reaction while a roster player in heal range was at or below 90%
   health. `dry_recovery` (70) credits a mana potion or Dark Rune used in a
   dry episode where one was off cooldown (`mana_recovery`: two separate 120 s
-  groups); with a bag report each recovery in stock is an opportunity.
+  groups). Without a bag report stock is unknown: one opportunity per
+  episode. With one, each recovery in stock and off cooldown is an
+  opportunity, and a known bag with none gives no opportunity. Episodes are
+  matched in order: a use answers at most one episode, only a use of an
+  eligible recovery counts, and each use keeps its real cooldown; the dry
+  time "with a recovery ready" is the part of the episode in which one was
+  off cooldown.
   `wasted_mana` (30) compares overheal with same-spec healers on the pull,
-  only when a dry episode had a death or damage on a player in range. A mana
-  part with no measure leaves its weight.
+  only when a dry episode had a death or damage on a living player in range
+  (no swing-source duplicate lines, no corpse hits). A mana part with no
+  measure leaves its weight.
 - Activity for a healer is need-aware: active time while someone needed
-  healing, less dry time with every recovery on cooldown. A pull with under
+  healing, less the dry episodes' time with every recovery on cooldown. Need,
+  life and range follow the player views: a dead player is alive again at the
+  effective revival or the first line proving life. A pull with under
   `confidence.low_confidence_fight_ms` of need time leaves Activity out; a
   pull with no health samples keeps the 1.10.4 Activity.
-- Kills only (`night.kills_only`): the night score counts boss kills alone;
-  a night with no kill is unranked ("no boss kill counted tonight") and the
-  night file says `"nightMode": "killsOnly"`.
+- Kills only (`night.kills_only`): the night score counts confirmed boss
+  kills alone (a boss pull whose outcome is unknown is not a kill). One
+  contributing set feeds every night walk: the night-role election, the page
+  summary, tank eligibility, W3 survival pooling, the night Baseline and the
+  player's own death and avoidable evidence. A night with no confirmed kill
+  is unranked ("no boss kill counted tonight"), the Why says how many pulls
+  had an unknown outcome, and the night file says `"nightMode": "killsOnly"`.
 - Officers switch every new signal off: `healer.team_charge_off`,
   `utility_off`, `dispel_off_auras`, `mana_off` (`capacity`, `dry_recovery`,
-  `wasted_mana`), `night.kills_only`. A switched-off measure is excluded and
-  named in the Why text, never scored 0 or 100. The hosted rules document
-  carries the same switches under `healer` and `night`.
+  `wasted_mana`), `night.kills_only`. A switched-off measure is excluded,
+  never scored 0 or 100, and leaves its part's weight base, so the part keeps
+  its full influence (an enabled measure with no data still lowers coverage).
+  Team charge off excludes the team measure: Output is the individual
+  measure. The Why names every switch that changed a score: team charge,
+  Utility measures, each switched-off debuff (by name when the log has it,
+  and aura id) and all mana signals off. The hosted rules document carries
+  the same switches under `healer` (`dispelDebuffs[{auraId, enabled}]`: the
+  harmful aura on the raid member) and `night`; a key repeated inside one
+  hosted object is dropped in every occurrence (`duplicate_key`), so the
+  built-in value applies, and its valid siblings still apply.
 - The Why text adds a mana line on healer nights (recoveries used, lowest
-  and last mana, dry time with a recovery ready, stock) and a Kills only line.
+  and last mana, dry time with a recovery ready, stock), a Kills only line,
+  and the healer drivers: the answered-Output share and the need-aware
+  Activity line.
+- Rollback: with every 1.10.5 switch off (output `low_health`, the three
+  rescue keys null, team charge, Utility and mana off, Kills only off) a
+  night scores as 1.10.4 except for two disclosed differences: the raw
+  one-shot rule (the death pre-check sums damage before overkill) stays, and
+  the new evidence fields stay in the night file.
 
 ### Lone tank with an outside cell (scoring 1.10.4)
 
