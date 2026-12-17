@@ -1228,22 +1228,22 @@
   },
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "if f.Boss && v.role == \"tank\" && v.observed && v.aliveMs > 0 {",
-    "new": "if v.role == \"tank\" && v.observed && v.aliveMs > 0 {",
+    "old": "if f.Boss && v.role == \"tank\" && v.observed && v.aliveMs > 0 && Counts(n.runKind, f, c) {",
+    "new": "if v.role == \"tank\" && v.observed && v.aliveMs > 0 && Counts(n.runKind, f, c) {",
     "killed_by": "TestLoneTankJudgedPerNightTrueLoneTank",
     "rule": "S1: only boss fights make a second tank"
   },
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "if f.Boss && v.role == \"tank\" && v.observed && v.aliveMs > 0 {",
-    "new": "if f.Boss && v.role == \"tank\" && v.aliveMs > 0 {",
+    "old": "if f.Boss && v.role == \"tank\" && v.observed && v.aliveMs > 0 && Counts(n.runKind, f, c) {",
+    "new": "if f.Boss && v.role == \"tank\" && v.aliveMs > 0 && Counts(n.runKind, f, c) {",
     "killed_by": "TestLoneTankJudgedPerNightTrueLoneTank",
     "rule": "S1: a second tank must act in the boss fight"
   },
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "if f.Boss && v.role == \"tank\" && v.observed && v.aliveMs > 0 {",
-    "new": "if f.Boss && v.role == \"tank\" && v.observed {",
+    "old": "if f.Boss && v.role == \"tank\" && v.observed && v.aliveMs > 0 && Counts(n.runKind, f, c) {",
+    "new": "if f.Boss && v.role == \"tank\" && v.observed && Counts(n.runKind, f, c) {",
     "killed_by": "TestLoneTankJudgedPerNightTrueLoneTank",
     "rule": "r1 survivor: a second tank must be alive in the boss fight"
   },
