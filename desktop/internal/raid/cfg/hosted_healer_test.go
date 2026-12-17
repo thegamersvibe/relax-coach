@@ -120,3 +120,45 @@ func TestHealerSwitchValidation(t *testing.T) {
 	})
 	load(t, dir)
 }
+
+// Scoring 1.10.5 section 13.6: "healer": {"mana": {"enabled", "capacity",
+// "dryRecovery", "wastedMana"}}; omitted is on.
+func TestHostedHealerManaSwitches(t *testing.T) {
+	for section, want := range map[string][]string{
+		`{"mana":{"enabled":false}}`:                       {"capacity", "dry_recovery", "wasted_mana"},
+		`{"mana":{"capacity":false}}`:                      {"capacity"},
+		`{"mana":{"dryRecovery":false,"wastedMana":true}}`: {"dry_recovery"},
+		`{"mana":{}}`: nil,
+	} {
+		c, err := cfg.LoadHostedFS(shippedRules, healerDocument(t, section))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := c.Scoring.Healer.ManaOff; !slices.Equal(got, want) || len(c.HostedHealerDropped()) != 0 {
+			t.Fatalf("%s: mana off %v, dropped %v", section, got, c.HostedHealerDropped())
+		}
+	}
+	c, err := cfg.LoadHostedFS(shippedRules, healerDocument(t, `{"mana":{"capacity":1,"rez":false}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.HostedHealerDropped(); !slices.Equal(got, []cfg.HostedRefusal{{"wrong_type", "$.healer.mana.capacity"}, {"unknown_key", "$.healer.mana.rez"}}) {
+		t.Fatalf("dropped %v", got)
+	}
+}
+
+func TestManaConfigValidation(t *testing.T) {
+	for _, tc := range []struct {
+		path  string
+		value any
+	}{
+		{"healer.mana_off", []any{"overheal"}},
+		{"healer.mana_off", []any{"capacity", "capacity"}},
+		{"healer.mana_dry_fraction", 0},
+		{"healer.mana_dry_fraction", 1},
+	} {
+		dir := copyValidationData(t)
+		change(t, dir, "scoring.json", func(d map[string]any) { setScoringValue(d, tc.path, tc.value) })
+		refusedField(t, dir, "scoring.json", tc.path)
+	}
+}
