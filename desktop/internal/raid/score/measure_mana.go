@@ -1,6 +1,7 @@
 package score
 
 import (
+	"cmp"
 	"math/big"
 	"slices"
 	"strings"
@@ -333,7 +334,11 @@ func manaPart(f model.Fight, v *playerView, all map[string]*playerView, reports 
 // an opportunity, credited by a use inside it or within
 // death.rescue_reaction_ms before. Without a bag report stock is unknown:
 // one opportunity, one use answers it. With one, each free recovery in
-// stock is an opportunity.
+// stock is an opportunity, and a known bag with none gives no opportunity.
+// Episodes are matched in order: a use answers at most one episode (it is
+// then spent), only a use of an eligible group credits, and every use keeps
+// its real cooldown. Ready time is the part of each episode in which an
+// eligible recovery was off cooldown (interval intersection).
 func dryRecovery(m *healerMana, reports []model.PrepReport, c cfg.Config, counts map[string]int64) *big.Rat {
 	stock, known := manaStock(reports, c)
 	counts["stock_known"] = 0
@@ -345,36 +350,106 @@ func dryRecovery(m *healerMana, reports []model.PrepReport, c cfg.Config, counts
 		reaction = *r
 	}
 	var opportunities, credited, readyMs int64
+	spent := map[string]map[int64]bool{}
 	for _, ep := range m.episodes {
-		var free, inStock, used int64
+		var eligible int64
+		var answers []struct {
+			id string
+			at int64
+		}
+		var ready []interval
 		for _, r := range c.Healers.ManaRecovery {
-			busy := slices.ContainsFunc(m.uses[r.ID], func(u int64) bool { return u < ep.start-reaction && ep.start < u+r.CooldownMs })
-			if !busy {
-				free++
-				if stock[r.ID] {
-					inStock++
+			if known && !stock[r.ID] {
+				continue // known not carried: no opportunity, no credit
+			}
+			uses := m.uses[r.ID]
+			// The answer: the first unspent use inside the episode or within
+			// the reaction allowance before it.
+			answer, found := int64(0), false
+			for _, u := range uses {
+				if !spent[r.ID][u] && u >= ep.start-reaction && u <= ep.end {
+					answer, found = u, true
+					break
 				}
 			}
-			if slices.ContainsFunc(m.uses[r.ID], func(u int64) bool { return u >= ep.start-reaction && u <= ep.end }) {
-				used++
+			busy := slices.ContainsFunc(uses, func(u int64) bool { return !(found && u == answer) && u <= ep.start && ep.start < u+r.CooldownMs })
+			ready = append(ready, readyWithin(ep, uses, r.CooldownMs)...)
+			if busy {
+				continue
+			}
+			eligible++
+			if found {
+				answers = append(answers, struct {
+					id string
+					at int64
+				}{r.ID, answer})
 			}
 		}
-		if free == 0 {
+		readyMs += unionMs(ready)
+		if eligible == 0 {
 			continue
 		}
-		opp := int64(1)
-		if known {
-			opp = max(1, inStock)
+		opp := eligible
+		if !known {
+			opp = 1
 		}
 		opportunities += opp
-		credited += min(opp, used)
-		readyMs += ep.end - ep.start
+		n := min(opp, int64(len(answers)))
+		credited += n
+		for _, a := range answers[:n] {
+			if spent[a.id] == nil {
+				spent[a.id] = map[int64]bool{}
+			}
+			spent[a.id][a.at] = true
+		}
 	}
 	counts["dry_opportunities"], counts["dry_credited"], counts["dry_ready_ms"] = opportunities, credited, readyMs
 	if opportunities == 0 {
 		return nil
 	}
 	return fairShare(integer(credited), integer(opportunities))
+}
+
+// readyWithin is the part of ep in which a recovery with these uses and
+// cooldown was off cooldown.
+func readyWithin(ep interval, uses []int64, cooldown int64) []interval {
+	out := []interval{ep}
+	for _, u := range uses {
+		var next []interval
+		for _, s := range out {
+			// remove [u, u+cooldown) from s
+			if u+cooldown <= s.start || u >= s.end {
+				next = append(next, s)
+				continue
+			}
+			if u > s.start {
+				next = append(next, interval{start: s.start, end: u})
+			}
+			if u+cooldown < s.end {
+				next = append(next, interval{start: u + cooldown, end: s.end})
+			}
+		}
+		out = next
+	}
+	return out
+}
+
+// unionMs is the length of the union of intervals.
+func unionMs(in []interval) int64 {
+	s := slices.Clone(in)
+	slices.SortFunc(s, func(a, b interval) int { return cmp.Compare(a.start, b.start) })
+	var total, end int64
+	have := false
+	for _, x := range s {
+		if !have || x.start > end {
+			total += x.end - x.start
+			end, have = x.end, true
+		} else if x.end > end {
+			total += x.end - end
+			end = x.end
+		}
+	}
+	return total
 }
 
 // manaStock reads the matched bag report: recovery id -> in stock.
