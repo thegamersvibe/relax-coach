@@ -1375,8 +1375,8 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "_, listed := p.InstanceKind(e.Enc.InstanceID.V, e.Enc.GroupSize)",
-    "new": "_, listed := p.InstanceKind(instance, e.Enc.GroupSize)",
+    "old": "_, listed := p.InstanceKind(e.Enc.InstanceID.V, 0)",
+    "new": "_, listed := p.InstanceKind(instance, 0)",
     "killed_by": "TestEncounterOnUnlistedMapOpensNoRun"
   },
   {
@@ -1446,6 +1446,24 @@
     "killed_by": "TestPlayerDeathsOutsideRuns"
   },
   {
+    "file": "desktop/internal/raid/fights/admission.go",
+    "old": "if r.Listed {\n\t\treturn r.InstanceID",
+    "new": "if true {\n\t\treturn r.InstanceID",
+    "killed_by": "TestListedRaidSmallGroupRunLendsNoAdmission"
+  },
+  {
+    "file": "desktop/internal/raid/fights/stream.go",
+    "old": "f.RunInstanceID = runInstance(run)",
+    "new": "f.RunInstanceID = run.InstanceID",
+    "killed_by": "TestListedRaidSmallGroupStreamLendsNoAdmission"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "f.RunInstanceID = runInstance(r)",
+    "new": "f.RunInstanceID = r.InstanceID",
+    "killed_by": "TestListedRaidSmallGroupRunLendsNoAdmission"
+  },
+  {
     "file": "desktop/internal/raid/fights/fights.go",
     "old": "if f != nil || death >= 0 { // a fight line or a player death",
     "new": "if f != nil { // a fight line or a player death",
@@ -1483,8 +1501,8 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "_, listed := p.InstanceKind(e.Enc.InstanceID.V, e.Enc.GroupSize)\n",
-    "new": "_, listed := p.InstanceKind(e.Enc.InstanceID.V, e.Enc.GroupSize)\n\t\t\tresult.UnlistedInstancePulls++\n",
+    "old": "_, listed := p.InstanceKind(e.Enc.InstanceID.V, 0)\n",
+    "new": "_, listed := p.InstanceKind(e.Enc.InstanceID.V, 0)\n\t\t\tresult.UnlistedInstancePulls++\n",
     "killed_by": "TestUnlistedInstancePullsCounted"
   },
   {

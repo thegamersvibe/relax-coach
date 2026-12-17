@@ -296,12 +296,15 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		r.InstanceID, r.EndMs = instance, max(r.StartMs, end)
 		r.AmbiguousClock = r.EndMs < unvouchedMs
 		var size int64
+		// Only a boss admitted as a raid fight keeps a raid the run's size
+		// inferred: a listed dungeon's boss (RunDungeon) admits no raid.
 		admittedBoss := false
 		for _, f := range r.Fights {
 			f.RunInstanceID = instance
+			f.RunContext = true
 			if f.Boss {
 				kind, _ := f.AdmissionKind(p.InstanceKind)
-				admittedBoss = admittedBoss || kind != model.RunUnknown
+				admittedBoss = admittedBoss || kind == model.RunRaid
 			}
 			if f.AdmissionGroupSize() > size {
 				size = f.AdmissionGroupSize()
@@ -539,10 +542,13 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		// never pending here: any pull ends it first.) Any other instance's
 		// pull opens a new run only when instances.json lists it: an outdoor
 		// boss can name a map id with a difficulty, and no zone line need
-		// show that map first.
+		// show that map first. The listing is asked at size 0: a pull's
+		// reported size is no group evidence (ten members acting on a pull
+		// reporting 5 are a raid), so any listed pull opens the run and the
+		// run guard in flush decides its kind from the largest admission group.
 		// Lines before the pull stay outside.
 		if !enabled && e.Kind == model.EncounterStart && e.Enc != nil && e.Enc.InstanceID.Present && e.Enc.InstanceID.V != 0 && e.Enc.Difficulty != 0 {
-			_, listed := p.InstanceKind(e.Enc.InstanceID.V, e.Enc.GroupSize)
+			_, listed := p.InstanceKind(e.Enc.InstanceID.V, 0)
 			if pendingExit && e.Enc.InstanceID.V == instance && exitMap != instance && withinGap(exitMs, e.TimeMs) {
 				chainMs = max(chainMs, e.TimeMs) // the return restarts the chain
 				pendingExit, enabled = false, true

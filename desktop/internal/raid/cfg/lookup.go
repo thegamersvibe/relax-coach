@@ -14,14 +14,25 @@ func (s CreatureSelector) Matches(npcID int64) bool { return s.ID > 0 && s.ID ==
 // size (max reported and observed members within any one fight). listed=false
 // MUST be reported, including for inferred raids; a five-player group does not
 // establish an unknown instance as dungeon.
+//
+// Listing never makes a small group a raid: a listed raid with a group of 1 to
+// raid_group_size_above answers as the unlisted map would (unknown, not
+// listed), so a small farm of a listed raid stays what it was before the
+// listing. A group size of 0 carries no size evidence and keeps the listed
+// kind: a fight's run context asks that way, and so does a fight read outside
+// any run. A fight inside a run the guard left unlisted never takes this
+// answer for itself (model.Fight.AdmissionKind).
 func (c *Config) InstanceKind(instanceID, groupSize int64) (kind model.RunKind, listed bool) {
 	c = c.readOnly()
 	for _, i := range c.Instances.Instances {
 		if i.ID == instanceID {
-			if i.Kind == "raid" {
+			if i.Kind != "raid" {
+				return model.RunDungeon, true
+			}
+			if groupSize <= 0 || groupSize > c.Instances.RaidGroupSizeAbove {
 				return model.RunRaid, true
 			}
-			return model.RunDungeon, true
+			break
 		}
 	}
 	if groupSize > c.Instances.RaidGroupSizeAbove {

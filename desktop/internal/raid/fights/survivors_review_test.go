@@ -67,7 +67,9 @@ func TestClassifierGetsMaximumGroup(t *testing.T) {
 	p.InstanceKind = func(_ int64, n int64) (model.RunKind, bool) { sizes = append(sizes, n); return model.RunRaid, false }
 	build(t, append(instanceBoss(7, 1000, 99, 40), instanceBoss(8, 100000, 99, 10)...), p)
 	// Boss admission, run maximum, and per-fight detail admission are separate.
-	if !reflect.DeepEqual(sizes, []int64{0, 40, 0, 10, 40, 0, 40, 0, 10}) {
+	// The run is unlisted, so its fights carry no run instance and detail
+	// admission asks only for each fight's own size.
+	if !reflect.DeepEqual(sizes, []int64{0, 40, 0, 10, 40, 40, 10}) {
 		t.Fatalf("classifier sizes=%v; want listing probes, boss sizes 40,10, run maximum 40 and fights 40,10", sizes)
 	}
 }
