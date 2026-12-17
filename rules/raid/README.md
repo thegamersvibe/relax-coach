@@ -100,6 +100,24 @@ The full exported shapes and JSON tags are in
 
 All file structs embed `Metadata { Schema int; Version, Source string }`.
 
+### Lone tank with an outside cell (scoring 1.10.4)
+
+- On a raid run, a tank with no second boss holder keeps the lone-tank reason
+  only when none of his tank rows had its output scored against an outside
+  baseline cell (`model.IsExternalBaseline`: a Forever or Warcraft Logs cell
+  with at least `min_entries` entries, set on boss kills only). With such a
+  row he was measured against someone, so he is ranked like any other tank:
+  the coverage gate decides, and a core part missing all night still wins.
+  Wipes only, output from a dps row, or output against a trash peer never
+  lift the reason.
+- His Why text states his boss swings over the W3 boss-melee filter (boss
+  units and the encounter's melee units, swings on his corpse left out):
+  avoided of all swings, crits and crushing blows of the landed hits, and the
+  average hit before absorbs and blocks. These lines are not scored.
+- A night with no lone tank is unchanged but for its `configVersion` and
+  `contentHash`. The version moves past 1.10.3 so a night's `configVersion`
+  tells these nights apart.
+
 ### 3489 melee unit (scoring 1.10.3)
 
 - Encounter 3489 lists its melee unit 271308 in `melee_units` (below): the
