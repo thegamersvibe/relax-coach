@@ -8,7 +8,7 @@ import (
 // bundle (addon/RelaxRaid/RelaxRaid.toc; a test keeps the two equal). A raid
 // run on an older installed build sends and keeps prep reports the old way,
 // and nothing in game says so.
-const raidAddonVersion = "0.3.2"
+const raidAddonVersion = "0.3.3"
 
 // raidAddonWarning reads <game>/Interface/AddOns/RelaxRaid/RelaxRaid.toc
 // (read-only, no links, a small regular file) and returns a Raids page warning
