@@ -129,8 +129,9 @@ type Builder struct {
 	avoid      AvoidTally // EXPLAIN display tally, raid nights only
 }
 
-// meleeCellsReady is the tank survival switch (W3) the page scores and
-// explains with: always score.MeleeCellsReady; only a test turns it on.
+// meleeCellsReady is the tank survival switch (W3) the page's Why reads:
+// always score.MeleeCellsReady, the switch the night is scored with; only a
+// test turns it on, to see the Why lines the switch would show.
 var meleeCellsReady = score.MeleeCellsReady
 
 // NewBuilder seeds a run's builder. offsetH reports fight i's clock offset.
@@ -144,7 +145,7 @@ func NewBuilder(run fights.Run, offsetH func(int) (int8, bool), save []byte, c c
 		b.night = score.NewNight(run.Kind, run.Fights, b.prep.Reports, c)
 		b.night.IncludeAbsorbEvidence(score.AbsorbsReaderReady)
 		b.night.IncludeWarcraftLogsBaseline(score.WarcraftLogsReaderReady)
-		b.night.IncludeMeleeCells(meleeCellsReady)
+		b.night.IncludeMeleeCells(score.MeleeCellsReady)
 	}
 	return b
 }
