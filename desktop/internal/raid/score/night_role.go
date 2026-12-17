@@ -27,10 +27,21 @@ func MajorityNightRole(bossCounts, allCounts map[string]int) (role string, varie
 
 // electNightRole is the one night-role election, shared by the night score
 // and the officer page: it counts the player's fight rows by role, boss fights
-// separately, and applies MajorityNightRole.
-func electNightRole(rows []model.FightScore, boss func(fightID string) bool) (role string, varies bool) {
-	bossCounts, allCounts := map[string]int{}, map[string]int{}
+// separately, and applies MajorityNightRole. Only rows in the night score
+// (counts: the Kills only filter) vote; a player with none left (no kill
+// counted, so no score) keeps the election over all his rows, for display.
+func electNightRole(rows []model.FightScore, boss, counts func(fightID string) bool) (role string, varies bool) {
+	voting := make([]model.FightScore, 0, len(rows))
 	for _, fs := range rows {
+		if counts(fs.FightID) {
+			voting = append(voting, fs)
+		}
+	}
+	if len(voting) == 0 {
+		voting = rows
+	}
+	bossCounts, allCounts := map[string]int{}, map[string]int{}
+	for _, fs := range voting {
 		allCounts[fs.Role]++
 		if boss(fs.FightID) {
 			bossCounts[fs.Role]++

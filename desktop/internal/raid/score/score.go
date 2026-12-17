@@ -52,6 +52,8 @@ type Night struct {
 	// (1.10.4): they count in any night role.
 	bossHealer []nightTotals
 	boss       map[string]bool // judged boss fight IDs
+	// counts marks the fights in the night score (Counts: Kills only).
+	counts map[string]bool
 	// tankSeen marks players who tanked (observed and alive) in a judged boss fight.
 	tankSeen []bool
 	// tankCell marks players whose output, on a boss kill they tanked, was
@@ -143,6 +145,10 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 		return
 	}
 	n.boss[f.ID] = f.Boss
+	if n.counts == nil {
+		n.counts = map[string]bool{}
+	}
+	n.counts[f.ID] = Counts(n.runKind, f, c)
 	manaViews(f, all, c)
 	if n.runKind == model.RunRaid && f.Boss {
 		for id, v := range all {
@@ -214,7 +220,7 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 		i := index[id]
 		// The lone-tank guard is judged per night: only boss fights where this
 		// player really tanked (acted and was alive) make him a second tank.
-		if f.Boss && v.role == "tank" && v.observed && v.aliveMs > 0 {
+		if f.Boss && v.role == "tank" && v.observed && v.aliveMs > 0 && Counts(n.runKind, f, c) {
 			n.tankSeen[i] = true
 		}
 		// An outside cell scores output on boss kills only (foreverOutput).
@@ -235,7 +241,7 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 			n.includeRow(i, f, fs, coverage)
 		}
 		for _, p := range fs.Parts {
-			if p.Tenths.Present && p.Baseline != "" {
+			if p.Tenths.Present && p.Baseline != "" && Counts(n.runKind, f, c) {
 				out[i].Baseline = p.Baseline
 			}
 		}
@@ -324,7 +330,7 @@ func (n *Night) Result() []model.NightScore {
 	roles, varies := make([]string, len(out)), make([]bool, len(out))
 	nightTanks := 0
 	for i := range out {
-		roles[i], varies[i] = electNightRole(out[i].Fights, func(id string) bool { return n.boss[id] })
+		roles[i], varies[i] = electNightRole(out[i].Fights, func(id string) bool { return n.boss[id] }, func(id string) bool { return n.counts[id] })
 		// R3 (1.9.11): anyone who held a boss is a second tank, whatever
 		// his night role; the ranking group stays the night role.
 		if n.tankSeen[i] {

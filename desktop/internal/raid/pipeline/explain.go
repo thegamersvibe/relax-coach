@@ -897,13 +897,21 @@ func killsOnlyLine(in ExplainInput) string {
 		return ""
 	}
 	counted, _ := countedFights(in)
-	var kills int64
+	var kills, unknown int64
 	for _, fs := range in.Night.Fights {
-		if counted[fs.FightID] != nil && in.Fights[fs.FightID].Boss {
+		f := in.Fights[fs.FightID]
+		if counted[fs.FightID] != nil && f.Boss {
 			kills++
 		}
+		if f.Boss && !f.Success.Present {
+			unknown++ // not a confirmed kill: not counted
+		}
 	}
-	return "Kills only (officer rule): " + plural(kills, "boss kill", "boss kills") + " counted; wipes and trash are not in this score."
+	line := "Kills only (officer rule): " + plural(kills, "boss kill", "boss kills") + " counted; wipes and trash are not in this score."
+	if unknown > 0 {
+		line += " " + plural(unknown, "boss pull with an unknown outcome was", "boss pulls with an unknown outcome were") + " not counted."
+	}
+	return line
 }
 
 func wipesLine(in ExplainInput) string {
