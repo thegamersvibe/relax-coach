@@ -799,6 +799,9 @@ func explainPlayer(in ExplainInput) (why, next, diag []string) {
 	if line := wipesLine(in); line != "" {
 		why = append(why, line)
 	}
+	if line := killsOnlyLine(in); line != "" {
+		why = append(why, line)
+	}
 	why = append(why, noPeerLines(in)...)
 	why = append(why, offTankLines(in)...)
 	why = append(why, tankSwingLines(in)...)
@@ -881,6 +884,22 @@ func offTankLines(in ExplainInput) []string {
 		}
 	}
 	return lines
+}
+
+// killsOnlyLine names the officers' Kills only rule (scoring 1.10.5 section
+// 12.5) and the boss kills the night score counted; "" with the rule off.
+func killsOnlyLine(in ExplainInput) string {
+	if !in.Config.Scoring.Night.KillsOnly || in.RunKind != model.RunRaid {
+		return ""
+	}
+	counted, _ := countedFights(in)
+	var kills int64
+	for _, fs := range in.Night.Fights {
+		if counted[fs.FightID] != nil && in.Fights[fs.FightID].Boss {
+			kills++
+		}
+	}
+	return "Kills only (officer rule): " + plural(kills, "boss kill", "boss kills") + " counted; wipes and trash are not in this score."
 }
 
 func wipesLine(in ExplainInput) string {
