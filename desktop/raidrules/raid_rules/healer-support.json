@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "version": "1.0.0",
+  "source": "Scoring 1.10.5 section 4 (healer Utility). Dispel spell types and class types are Classic Era client data: Dispel Magic (527, 988) magic; Cure Disease (528 priest, 2870 shaman) and Abolish Disease (552) disease; Purify (1152) disease and poison; Cleanse (4987) magic, disease and poison; Cure Poison (526 shaman, 8946 druid) and Abolish Poison (2893) poison; Remove Curse (2782 druid) and Remove Lesser Curse (475 mage) curse. Every id in this file that the 16 Dec Hyjal night cast was checked against its successful removals there (2782, 475, 4987, 2870, 528, 988, 552, 2893): no removal contradicts the listed types. Class types are the union of the class's healer dispels. Mana Tide Totem is this realm's cast 1325256 with energize 1325257 (from that night's cast lines), cooldown 300000 ms as the Classic spell; Innervate 29166, cooldown 360000 ms, counts only when cast on another player; Rebirth 20748, cooldown 1800000 ms. The cooldowns are client values, consistent with the night: the shortest gap between one player's casts was 504 s (Mana Tide), 498 s (Innervate) and 1967 s (Rebirth). Mana Spring 10494 is evidence only.",
+  "dispel_spells": [
+    {"spell_id": 527, "name": "Dispel Magic", "types": ["magic"]},
+    {"spell_id": 988, "name": "Dispel Magic", "types": ["magic"]},
+    {"spell_id": 528, "name": "Cure Disease", "types": ["disease"]},
+    {"spell_id": 552, "name": "Abolish Disease", "types": ["disease"]},
+    {"spell_id": 1152, "name": "Purify", "types": ["disease", "poison"]},
+    {"spell_id": 4987, "name": "Cleanse", "types": ["magic", "disease", "poison"]},
+    {"spell_id": 2870, "name": "Cure Disease", "types": ["disease"]},
+    {"spell_id": 526, "name": "Cure Poison", "types": ["poison"]},
+    {"spell_id": 8946, "name": "Cure Poison", "types": ["poison"]},
+    {"spell_id": 2893, "name": "Abolish Poison", "types": ["poison"]},
+    {"spell_id": 2782, "name": "Remove Curse", "types": ["curse"]},
+    {"spell_id": 475, "name": "Remove Lesser Curse", "types": ["curse"]}
+  ],
+  "class_types": {
+    "PRIEST": ["magic", "disease"],
+    "PALADIN": ["magic", "disease", "poison"],
+    "SHAMAN": ["disease", "poison"],
+    "DRUID": ["curse", "poison"]
+  },
+  "mana_cooldowns": [
+    {"id": "mana_tide", "class": "SHAMAN", "cast_spell_id": 1325256, "energize_spell_ids": [1325257], "cooldown_ms": 300000, "others_only": false},
+    {"id": "innervate", "class": "DRUID", "cast_spell_id": 29166, "energize_spell_ids": [29166], "cooldown_ms": 360000, "others_only": true}
+  ],
+  "mana_evidence_spell_ids": [10494],
+  "battle_rez": [
+    {"spell_id": 20748, "class": "DRUID", "cooldown_ms": 1800000}
+  ]
+}

@@ -115,6 +115,8 @@ func (s Scoring) validate() error {
 		fieldCheck{"healer.unhealed_output_cap", !scoreValue(h.UnhealedOutputCap)},
 		fieldCheck{"healer.low_health_fraction", h.LowHealthFraction != nil && (*h.LowHealthFraction <= 0 || !fraction(*h.LowHealthFraction))},
 		fieldCheck{"healer.output_method", h.OutputMethod != OutputAnswered && h.OutputMethod != OutputLowHealth},
+		fieldCheck{"healer.utility_weights", !validUtilityWeights(h.UtilityWeights)},
+		fieldCheck{"healer.utility_min_opportunities", h.UtilityMinOpportunities < 0},
 		fieldCheck{"death.full_health_fraction", d.FullHealthFraction <= 0 || !fraction(d.FullHealthFraction)},
 		fieldCheck{"death.min_health_samples", d.MinHealthSamples < 1},
 		fieldCheck{"death.raidwide_share", d.RaidwideShare <= 0 || !fraction(d.RaidwideShare)},
@@ -264,6 +266,9 @@ func (c *Config) validate() error {
 		return fmt.Errorf("spec-ids.json: classes: no ids")
 	}
 	if err := c.validateTalentNodes(expected); err != nil {
+		return err
+	}
+	if err := c.Healers.validate(); err != nil {
 		return err
 	}
 	if err := c.validateClassSpells(); err != nil {

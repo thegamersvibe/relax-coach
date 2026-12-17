@@ -178,6 +178,9 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 					parts[i] = partResult{Part: model.Part{Name: parts[i].Name, NotBuilt: true}}
 				}
 			}
+			if v.role == "healer" {
+				parts = withHealerUtility(f, v, all, parts, 3, partWeights(v.role, c), c)
+			}
 			specBaselineApplied = offTank // no output, so no spec baseline is used
 			fs.Tenths, fs.Coverage, coverage = combine(parts, partWeights(v.role, c), c)
 			for _, p := range parts {

@@ -1,0 +1,268 @@
+package score
+
+import (
+	"maps"
+	"math/big"
+	"slices"
+
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+)
+
+// Healer Utility (scoring 1.10.5 section 4): dispels, mana and battle_rez,
+// each opportunity based and capped at a fair share (100 x min(1, done /
+// opportunity)). A measure with no opportunity is absent, never 0 and never
+// a free 100. The part can only add: see withHealerUtility.
+
+func aliveAt(v *playerView, t int64) bool {
+	for _, s := range v.alive {
+		if t >= s.start && t <= s.end {
+			return true
+		}
+	}
+	return false
+}
+
+func fairShare(done, opportunity *big.Rat) *big.Rat {
+	r := div(done, opportunity)
+	if r.Cmp(integer(1)) > 0 {
+		r = integer(1)
+	}
+	return mul(r, integer(100))
+}
+
+// healerUtility returns the healer's Utility measures and their evidence.
+func healerUtility(f model.Fight, v *playerView, all map[string]*playerView, c cfg.Config) ([]measure, map[string]int64) {
+	counts := map[string]int64{}
+	events := ordered(f.Events)
+	end := f.StartMs + max(int64(0), duration(f).V)
+	me, class := v.actor.ID, f.Classes[v.actor.ID]
+	var out []measure
+	if m := dispels(f, events, end, v, all, c, counts); m != nil {
+		out = append(out, measure{"dispels", m})
+	}
+	if m := manaCooldowns(f, events, end, me, class, v, all, c, counts); m != nil {
+		out = append(out, measure{"mana", m})
+	}
+	if m := battleRez(f, events, end, me, class, v, all, c, counts); m != nil {
+		out = append(out, measure{"battle_rez", m})
+	}
+	return out, counts
+}
+
+func dispels(f model.Fight, events []model.Event, end int64, v *playerView, all map[string]*playerView, c cfg.Config, counts map[string]int64) *big.Rat {
+	h := c.Healers
+	// An aura's type is learned from removals in this pull, only when the
+	// removing spells pin it to a single type.
+	types := map[int64][]string{}
+	for _, e := range events {
+		if e.Kind != model.Dispel || e.AuraType != "DEBUFF" || !e.ExtraSpellID.Present {
+			continue
+		}
+		spell := h.DispelTypes(e.SpellID)
+		if spell == nil {
+			continue
+		}
+		aura := e.ExtraSpellID.V
+		if known, ok := types[aura]; ok {
+			types[aura] = slices.DeleteFunc(slices.Clone(known), func(t string) bool { return !slices.Contains(spell, t) })
+		} else {
+			types[aura] = slices.Clone(spell)
+		}
+	}
+	type key struct {
+		dst  string
+		aura int64
+	}
+	open := map[key]int{} // the open application of an aura on a player
+	credited := map[int]bool{}
+	opportunity, done, apps := integer(0), int64(0), 0
+	for _, e := range events {
+		if e.TimeMs < f.StartMs || e.TimeMs > end {
+			continue
+		}
+		switch {
+		case e.Kind == model.AuraApplied && e.AuraType == "DEBUFF" && all[e.Dst.ID] != nil && all[owner(f, e.Src.ID)] == nil:
+			k := key{e.Dst.ID, e.SpellID}
+			t := types[e.SpellID]
+			if len(t) != 1 {
+				delete(open, k)
+				continue
+			}
+			apps++
+			open[k] = apps
+			eligible, mine := 0, false
+			for id, p := range all {
+				if p.role == "healer" && slices.Contains(h.ClassTypes[f.Classes[id]], t[0]) && aliveAt(p, e.TimeMs) {
+					eligible++
+					mine = mine || p == v
+				}
+			}
+			if mine {
+				opportunity = add(opportunity, div(integer(1), integer(int64(eligible))))
+			}
+		case e.Kind == model.Dispel && e.AuraType == "DEBUFF" && e.ExtraSpellID.Present && owner(f, e.Src.ID) == v.actor.ID:
+			if app, ok := open[key{e.Dst.ID, e.ExtraSpellID.V}]; ok && !credited[app] {
+				credited[app] = true
+				done++
+			}
+		case e.Kind == model.AuraRemoved && e.AuraType == "DEBUFF":
+			delete(open, key{e.Dst.ID, e.SpellID})
+		}
+	}
+	counts["dispels_done"] = done
+	counts["dispel_opportunity_milli"] = round(mul(opportunity, integer(1000)))
+	if opportunity.Sign() == 0 || opportunity.Cmp(decimal(c.Scoring.Healer.UtilityMinOpportunities)) < 0 {
+		return nil
+	}
+	return fairShare(integer(done), opportunity)
+}
+
+// spans counts opportunities per cooldown: a trigger while the spell is
+// ready opens one; it stays open (no new one) for a cooldown's length, as he
+// could have used the spell at its start and had it back by then. A use
+// answers the open opportunity and puts the spell on cooldown.
+type spans struct {
+	cooldown, ready, openAt int64
+	opportunities, answered int64
+}
+
+func newSpans(start, cooldown int64) *spans {
+	return &spans{cooldown: cooldown, ready: start, openAt: -1}
+}
+
+func (s *spans) trigger(t int64) {
+	if t < s.ready {
+		return
+	}
+	if s.openAt < 0 || t-s.openAt >= s.cooldown {
+		s.opportunities++
+		s.openAt = t
+	}
+}
+
+func (s *spans) use(t int64) bool {
+	answered := s.openAt >= 0
+	if answered {
+		s.answered++
+	}
+	s.openAt, s.ready = -1, t+s.cooldown
+	return answered
+}
+
+func manaCooldowns(f model.Fight, events []model.Event, end int64, me, class string, v *playerView, all map[string]*playerView, c cfg.Config, counts map[string]int64) *big.Rat {
+	var opportunities, answered, casts, returned, spring int64
+	for _, cd := range c.Healers.ManaCooldowns {
+		if cd.Class != class {
+			continue
+		}
+		s := newSpans(f.StartMs, cd.CooldownMs)
+		for _, e := range events {
+			if e.TimeMs < f.StartMs || e.TimeMs > end {
+				continue
+			}
+			mine := owner(f, e.Src.ID) == me
+			switch {
+			case e.Kind == model.CastSuccess && e.SpellID == cd.CastSpellID && mine && (!cd.OthersOnly || e.Dst.ID != "" && e.Dst.ID != me):
+				casts++
+				s.use(e.TimeMs)
+			case e.Kind == model.Energize && mine && slices.Contains(cd.EnergizeSpellIDs, e.SpellID) && e.Dst.ID != me && all[e.Dst.ID] != nil:
+				returned += max(int64(0), e.Amount.V)
+			case e.InfoUnit != me && all[e.InfoUnit] != nil && all[e.InfoUnit].role == "healer" && e.PowerType == model.Some(0) && e.Power.Present && e.PowerMax.Present && e.PowerMax.V > 0 && 2*e.Power.V <= e.PowerMax.V && aliveAt(v, e.TimeMs):
+				s.trigger(e.TimeMs)
+			}
+		}
+		opportunities, answered = opportunities+s.opportunities, answered+s.answered
+	}
+	for _, e := range events {
+		if e.Kind == model.Energize && e.TimeMs >= f.StartMs && e.TimeMs <= end && owner(f, e.Src.ID) == me && slices.Contains(c.Healers.ManaEvidenceSpellIDs, e.SpellID) && e.Dst.ID != me && all[e.Dst.ID] != nil {
+			spring += max(int64(0), e.Amount.V)
+		}
+	}
+	counts["mana_opportunities"], counts["mana_uses"], counts["mana_casts"] = opportunities, answered, casts
+	counts["mana_returned_others"], counts["mana_spring_others"] = returned, spring
+	if opportunities == 0 {
+		return nil
+	}
+	return fairShare(integer(answered), integer(opportunities))
+}
+
+func battleRez(f model.Fight, events []model.Event, end int64, me, class string, v *playerView, all map[string]*playerView, c cfg.Config, counts map[string]int64) *big.Rat {
+	wipe := cfg.WipeCall(f, c.Scoring.Death)
+	revive := cfg.Revivals(events)
+	accepted := func(i int, id string) bool {
+		for j := i; j < len(events); j++ {
+			if slices.Contains(revive[j], id) {
+				return true
+			}
+			if j > i && events[j].Dst.ID == id && (events[j].IsDeath() || events[j].Kind == model.Resurrect) {
+				return false
+			}
+		}
+		return false
+	}
+	var opportunities, answered int64
+	for _, rez := range c.Healers.BattleRez {
+		if rez.Class != class {
+			continue
+		}
+		s := newSpans(f.StartMs, rez.CooldownMs)
+		for i, e := range events {
+			if e.TimeMs < f.StartMs || e.TimeMs > end {
+				continue
+			}
+			switch {
+			case e.IsDeath() && all[e.Dst.ID] != nil && e.Dst.ID != me && (!wipe.Present || e.TimeMs <= wipe.V) && aliveAt(v, e.TimeMs):
+				s.trigger(e.TimeMs)
+			case e.Kind == model.Resurrect && e.SpellID == rez.SpellID && owner(f, e.Src.ID) == me:
+				if accepted(i, e.Dst.ID) {
+					s.use(e.TimeMs)
+				} else {
+					s.ready = e.TimeMs + s.cooldown // on cooldown, not an answer
+				}
+			}
+		}
+		opportunities, answered = opportunities+s.opportunities, answered+s.answered
+	}
+	counts["battle_rez_opportunities"], counts["battle_rez_accepted"] = opportunities, answered
+	if opportunities == 0 {
+		return nil
+	}
+	return fairShare(integer(answered), integer(opportunities))
+}
+
+// withHealerUtility builds a healer's Utility part and keeps it only when it
+// does not lower the fight score (can only add). parts[i] is the built-in
+// utility part (not built for healers before 1.10.5); a dropped Utility
+// keeps it, with its evidence and utility_not_counted.lowered.
+func withHealerUtility(f model.Fight, v *playerView, all map[string]*playerView, parts []partResult, i int, weights map[string]float64, c cfg.Config) []partResult {
+	measures, counts := healerUtility(f, v, all, c)
+	base := parts[i]
+	for k, n := range counts {
+		base.Evidence.Counts[k] = n
+	}
+	parts[i] = base
+	if len(measures) == 0 {
+		return parts
+	}
+	built := makePart("utility", measures, c.Scoring.Healer.UtilityWeights, maps.Clone(base.Evidence.Counts), c)
+	if !built.Tenths.Present {
+		return parts
+	}
+	with := slices.Clone(parts)
+	with[i] = built
+	a, _, _ := combine(with, weights, c)
+	b, _, _ := combine(parts, weights, c)
+	if !b.Present || a.V >= b.V {
+		return with
+	}
+	dropped := base
+	dropped.Evidence.Counts = make(map[string]int64, len(built.Evidence.Counts)+1)
+	for k, n := range built.Evidence.Counts {
+		dropped.Evidence.Counts[k] = n
+	}
+	dropped.Evidence.Counts["utility_not_counted.lowered"] = 1
+	dropped.Evidence.Text = "Utility not counted: it would have lowered the fight score, and utility can only add."
+	parts[i] = dropped
+	return parts
+}

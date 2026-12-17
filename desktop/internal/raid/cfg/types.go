@@ -21,6 +21,7 @@ type Config struct {
 	Forever     *ForeverBaseline
 	Melee       *MeleeBaseline // W3 melee cells (baseline-melee.json), optional
 	Support     Support
+	Healers     HealerSupport // healer-support.json (scoring 1.10.5 healer Utility)
 	Candidates  Candidates
 	Encounters  Encounters
 	Consumables Consumables
@@ -128,6 +129,13 @@ type Healer struct {
 	// or "low_health" (the 1.10.4 measure: healing on players last seen at
 	// or below LowHealthFraction).
 	OutputMethod string `json:"output_method"`
+	// UtilityWeights: the healer Utility measures (dispels, mana,
+	// battle_rez; scoring 1.10.5). Kept here, not in measure_weights, so
+	// the utility part of other roles stays as it was.
+	UtilityWeights map[string]float64 `json:"utility_weights"`
+	// UtilityMinOpportunities: the dispel measure exists from this many
+	// (fractional) removal opportunities.
+	UtilityMinOpportunities float64 `json:"utility_min_opportunities"`
 }
 
 // The healer Output methods (Healer.OutputMethod).

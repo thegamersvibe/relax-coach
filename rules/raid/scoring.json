@@ -89,7 +89,13 @@
     "unhealed_team_score": 0,
     "unhealed_output_cap": 50,
     "low_health_fraction": 0.5,
-    "output_method": "answered"
+    "output_method": "answered",
+    "utility_weights": {
+      "dispels": 50,
+      "mana": 30,
+      "battle_rez": 20
+    },
+    "utility_min_opportunities": 3
   },
   "fights": {
     "pull_gap_ms": 10000,

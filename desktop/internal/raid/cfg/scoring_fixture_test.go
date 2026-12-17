@@ -64,7 +64,7 @@ var scoringFixture = sync.OnceValues(func() (map[string][]byte, error) {
 	c.TalentNodes.Trees, c.TalentNodes.MaxRanks = trees, ranks
 	docs := map[string]any{
 		"scoring.json": c.Scoring, "specs.json": c.Specs, "spec-ids.json": c.SpecIDs,
-		"support.json": c.Support, "encounters-candidate.json": c.Candidates,
+		"support.json": c.Support, "healer-support.json": c.Healers, "encounters-candidate.json": c.Candidates,
 		"encounters-enabled.json": c.Encounters, "consumables.json": c.Consumables,
 		"realm-labels.json": c.Realms, "instances.json": c.Instances, "talent-nodes.json": c.TalentNodes, "class-spells.json": c.ClassSpells,
 		"enchants.json": c.Enchants, "prep-rules.json": c.PrepRules,
