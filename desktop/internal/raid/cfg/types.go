@@ -41,6 +41,8 @@ type Config struct {
 	// healerDropped: officer healer-section entries not applied, one refusal
 	// each (HostedHealerDropped; scoring 1.10.5 section 5).
 	healerDropped []HostedRefusal
+	// nightDropped: officer night-section entries not applied (section 12).
+	nightDropped []HostedRefusal
 }
 
 type Scoring struct {
@@ -108,6 +110,11 @@ type NightWeights struct {
 	// MinCoveragePullMs: a boss pull shorter than this carries no coverage
 	// weight (its score weight stays); 0 switches it off.
 	MinCoveragePullMs int64 `json:"min_coverage_pull_ms"`
+	// KillsOnly: the officers' "Kills only" night score (scoring 1.10.5
+	// section 12): boss wipes and trash leave the night score of a raid run.
+	// It requires trash_share 0, wipe_weight 0, farm_wipe_weight 0 and
+	// progress_rule "off".
+	KillsOnly bool `json:"kills_only"`
 }
 type Confidence struct {
 	MinCoverage            float64 `json:"min_coverage"`

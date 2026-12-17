@@ -40,16 +40,20 @@ type Input struct {
 	IncludePartReasons                 bool
 	Kind                               model.RunKind
 	ConfigVersion, Build, InstanceName string
-	InstanceID                         model.Opt
-	OffsetH                            int8 // Run offset, also used for fights without retained events.
-	Partial                            bool
-	Fights                             []model.Fight
-	Roster                             []model.Actor
-	Loggers                            []string
-	Scores                             []model.NightScore
-	Deaths                             []model.Death
-	Wipes                              []model.Wipe
-	Source                             model.Source
+	// NightMode: "killsOnly" when the officers' Kills only night score is on
+	// (scoring 1.10.5 section 12), written on raid nights only; "" writes
+	// nothing.
+	NightMode  string
+	InstanceID model.Opt
+	OffsetH    int8 // Run offset, also used for fights without retained events.
+	Partial    bool
+	Fights     []model.Fight
+	Roster     []model.Actor
+	Loggers    []string
+	Scores     []model.NightScore
+	Deaths     []model.Death
+	Wipes      []model.Wipe
+	Source     model.Source
 }
 
 // File contains the canonical bytes and the contract's deterministic base name.
@@ -130,6 +134,9 @@ func Encode(in Input) (File, error) {
 	root := object{"formatVersion": 1, "nightId": nightID, "contentHash": strings.Repeat("0", 64), "configVersion": in.ConfigVersion, "gameBuild": text(in.Build), "start": timePair(fights[0], in.OffsetH), "loggers": stringsArray(in.Loggers), "fights": fightRows, "players": players}
 	if in.Kind == model.RunRaid {
 		root["raid"] = object{"name": text(in.InstanceName), "instanceId": optional(in.InstanceID)}
+		if in.NightMode != "" {
+			root["nightMode"] = in.NightMode
+		}
 		root["wipes"] = []any{}
 		root["assignments"] = []any{}
 	} else {

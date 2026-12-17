@@ -93,6 +93,7 @@ func (s Scoring) validate() error {
 		fieldCheck{"night.farm_wipe_weight", n.FarmWipeWeight < 0 || n.FarmWipeWeight >= n.KillWeight},
 		fieldCheck{"night.farm_wipe_cap", n.FarmWipeCap < 0 || n.FarmWipeCap >= 1},
 		fieldCheck{"night.min_coverage_pull_ms", n.MinCoveragePullMs < 0},
+		fieldCheck{"night.kills_only", n.KillsOnly && (n.TrashShare != 0 || n.WipeWeight != 0 || n.FarmWipeWeight != 0 || n.ProgressRule != "off")},
 		fieldCheck{"confidence.min_coverage", !fraction(c.MinCoverage)},
 		fieldCheck{"confidence.provisional_min_coverage", c.ProvisionalMinCoverage <= 0 || c.ProvisionalMinCoverage >= c.MinCoverage},
 		fieldCheck{"confidence.low_confidence_fight_ms", c.LowConfidenceFightMs <= 0},

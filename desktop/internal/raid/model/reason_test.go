@@ -10,7 +10,7 @@ import (
 // The closed list stays name-free, unique and within the site's 256 UTF-16
 // code-unit text cap; each core part has its own reason.
 func TestUnrankedReasonsClosedList(t *testing.T) {
-	want := []string{"role varies", "no second tank to compare with", "not enough measured data", "coverage below ranking minimum",
+	want := []string{"role varies", "no second tank to compare with", "not enough measured data", "coverage below ranking minimum", "no boss kill counted tonight",
 		"core part not measured: output", "core part not measured: activity", "core part not measured: mechanics",
 		"core part not measured: utility", "core part not measured: preparation"}
 	got := model.UnrankedReasons()

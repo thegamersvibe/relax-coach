@@ -33,6 +33,9 @@ type Night struct {
 	c       cfg.Config
 	kind    model.RunKind // main's ranking label, from fight admission
 	runKind model.RunKind // segmentation's run label (fights.Run.Kind)
+	// counted: rows each player had in the night score; read only under
+	// Kills only (scoring 1.10.5 section 12).
+	counted map[int]int
 	matched map[string][]model.PrepReport
 	ids     []string
 	index   map[string]int
@@ -281,6 +284,13 @@ func admittedKind(fights []model.Fight, c cfg.Config) model.RunKind {
 // includeRow adds player i's fight row to his night totals.
 func (n *Night) includeRow(i int, f model.Fight, fs model.FightScore, coverage *big.Rat) {
 	c := n.c
+	if !Counts(n.runKind, f, c) {
+		return // Kills only: the row stays, outside the night score
+	}
+	if n.counted == nil {
+		n.counted = map[int]int{}
+	}
+	n.counted[i]++
 	n.sums[i].include(f, fs, coverage, n.farm[f.ID], n.runKind, c)
 	roles := n.roles[i]
 	if roles[fs.Role] == nil {
@@ -316,6 +326,11 @@ func (n *Night) Result() []model.NightScore {
 		totals := &n.sums[i]
 		if roles[i] != "" {
 			totals = n.roles[i][roles[i]]
+			if totals == nil {
+				// Kills only: his night role's rows were all outside the
+				// night score (section 12).
+				totals = &nightTotals{measured: map[string]bool{}}
+			}
 			// R1 (1.9.11): boss pulls he tanked count in any night role,
 			// each at its own role's score, weights and core part.
 			if roles[i] != "tank" {
@@ -363,6 +378,15 @@ func (n *Night) Result() []model.NightScore {
 			// coverage gate in rank then decides.
 			if others == 0 && !n.tankCell[i] {
 				out[i].UnrankedReason = model.ReasonLoneTank
+			}
+		}
+	}
+	if n.c.Scoring.Night.KillsOnly && n.runKind == model.RunRaid {
+		for i := range out {
+			if n.counted[i] == 0 {
+				// No kill counted: no score, never 0 (section 12.3).
+				out[i].Tenths, out[i].Coverage, coverage[i] = model.Opt{}, 0, integer(0)
+				out[i].UnrankedReason = model.ReasonNoKills
 			}
 		}
 	}

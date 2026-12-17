@@ -40,7 +40,8 @@
     "progress_rule": "tonight",
     "farm_wipe_weight": 0.25,
     "farm_wipe_cap": 0.2,
-    "min_coverage_pull_ms": 10000
+    "min_coverage_pull_ms": 10000,
+    "kills_only": false
   },
   "confidence": {
     "min_coverage": 0.6,

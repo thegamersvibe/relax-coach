@@ -71,6 +71,7 @@ func (c *Config) clone() Config {
 	out.avoidable = cloneHostedAvoidable(c.avoidable)
 	out.avoidableDropped = slices.Clone(c.avoidableDropped)
 	out.healerDropped = slices.Clone(c.healerDropped)
+	out.nightDropped = slices.Clone(c.nightDropped)
 	out.Healers = c.Healers.clone()
 	s := &out.Scoring
 	s.ForeverBaseline = copyPointer(s.ForeverBaseline)

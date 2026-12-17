@@ -43,9 +43,9 @@ func TestHostedNightKillsOnly(t *testing.T) {
 
 func TestHostedNightDropsBadEntries(t *testing.T) {
 	for section, want := range map[string][]cfg.HostedRefusal{
-		`{"killsOnly":"yes"}`:              {{"wrong_type", "$.night.killsOnly"}},
+		`{"killsOnly":"yes"}`:             {{"wrong_type", "$.night.killsOnly"}},
 		`{"killsOnly":true,"bossOnly":1}`: {{"unknown_key", "$.night.bossOnly"}},
-		`true`:                             {{"wrong_type", "$.night"}},
+		`true`:                            {{"wrong_type", "$.night"}},
 	} {
 		c, err := cfg.LoadHostedFS(shippedRules, nightDocument(t, section))
 		if err != nil {

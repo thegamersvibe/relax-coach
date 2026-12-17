@@ -661,6 +661,9 @@ func logAvoidableDropped(c *cfg.Config) {
 	if h := c.HostedHealerDropped(); len(h) > 0 {
 		log.Printf("hosted raid rules revision %d: %d officer healer setting(s) not applied (first: %s at %s)", c.RulesSource().Revision, len(h), h[0].Reason, logText(h[0].Path))
 	}
+	if h := c.HostedNightDropped(); len(h) > 0 {
+		log.Printf("hosted raid rules revision %d: %d officer night setting(s) not applied (first: %s at %s)", c.RulesSource().Revision, len(h), h[0].Reason, logText(h[0].Path))
+	}
 	dropped, entries := c.HostedAvoidableDropped(), c.HostedAvoidableDroppedEntries()
 	if len(dropped) == 0 {
 		return

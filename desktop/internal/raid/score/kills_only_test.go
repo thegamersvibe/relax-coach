@@ -62,9 +62,15 @@ func TestKillsOnlyNoTrashFallback(t *testing.T) {
 	c := killsOnlyConfig(t)
 	measured, _, trash := killWipeTrash()
 	kill := coreless(measured, "boss-kill-coreless")
+	// The kill alone is a core-less night (its all-fights score, unranked);
+	// trash beside it must change nothing, where mode off hands it the score.
+	alone := playerScore(t, score.Score([]model.Fight{kill}, nil, nil, c), measured.Players[0])
 	n := playerScore(t, score.Score([]model.Fight{kill, trash}, nil, nil, c), measured.Players[0])
-	if n.Tenths.Present {
-		t.Fatalf("a core-less kill handed the night to trash: %v", n.Tenths)
+	if n.Tenths != alone.Tenths || n.Coverage != alone.Coverage || n.UnrankedReason != alone.UnrankedReason || n.Rank.Present {
+		t.Fatalf("a core-less kill handed the night to trash: %v@%d %q, alone %v@%d %q", n.Tenths, n.Coverage, n.UnrankedReason, alone.Tenths, alone.Coverage, alone.UnrankedReason)
+	}
+	if mix := playerScore(t, score.Score([]model.Fight{kill, trash}, nil, nil, config(t)), measured.Players[0]); mix.Tenths == alone.Tenths {
+		t.Fatal("fixture: mode off must differ (the trash fallback)")
 	}
 }
 
