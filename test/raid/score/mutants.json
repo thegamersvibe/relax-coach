@@ -3619,5 +3619,12 @@
     "new": "return runKind == model.RunRaid && f.Boss && role == \"tank\" && c.Scoring.TankSurvival != nil",
     "killed_by": "TestSurvivalPooled",
     "rule": "W3 pull set: a pull needs his cell for the metric"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if roles[i] != \"healer\" {",
+    "new": "if roles[i] == \"dps\" {",
+    "killed_by": "TestNightRole_HealerPullScoresInTankNight",
+    "rule": "1.10.4: a tank night counts his healer boss pulls"
   }
 ]
