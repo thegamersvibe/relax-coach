@@ -632,5 +632,99 @@ class LogTests(unittest.TestCase):
         self.assertEqual(says(c, "/relaxraid logger on | off | default | status"), 2)
 
 
+def toc_version():
+    with open(os.path.join(ADDON, "RelaxRaid.toc"), encoding="utf-8") as f:
+        for line in f:
+            if line.startswith("## Version:"):
+                return line.split(":", 1)[1].strip()
+    raise AssertionError("RelaxRaid.toc has no Version line")
+
+
+def real_metadata(c):
+    """GetAddOnMetadata answers from the shipped toc, as the client does."""
+    version = toc_version()
+    c.lua.globals().C_AddOns = c.lua.table_from(
+        {"GetAddOnMetadata": lambda name, key: version if (name, key) == ("RelaxRaid", "Version") else None})
+    return version
+
+
+def status_line(c):
+    c.slash("/relaxraid status")
+    lines = [line for line in c.chat if "prep today" in line]
+    return lines[-1]
+
+
+class StatusPrepLineTests(unittest.TestCase):
+    """/relaxraid status names the installed build and today's prep ledger (a stale build, a blocked send)."""
+
+    def test_status_names_the_toc_version_and_a_blocked_ready_check(self):
+        c = boot(guild=MEMBER)
+        version = real_metadata(c)
+        c.in_raid = True
+        c.restricted = True
+        c.fire("READY_CHECK")
+        c.advance(5)
+        blocked = c.run("return RelaxRaidDB.prep.diag.blocked_outgoingRestricted")
+        self.assertGreaterEqual(blocked, 1)
+        line = status_line(c)
+        self.assertIn("Relax Raid %s; prep today: armed 1, sent 0, stored 1, blocked: outgoingRestricted %d."
+                      % (version, blocked), line)
+        self.assertTrue(all(ord(ch) < 128 for ch in line), "ASCII only")
+        self.assertNotIn("alia", line.lower(), "names no player")
+
+    def test_status_counts_sent_parts_when_the_gates_are_open(self):
+        c = boot(guild=MEMBER)
+        version = real_metadata(c)
+        c.in_raid = True
+        c.fire("READY_CHECK")
+        c.advance(5)
+        self.assertGreater(len(c.sent), 0)
+        self.assertIn("Relax Raid %s; prep today: armed 1, sent %d, stored 1, blocked: none." % (version, len(c.sent)),
+                      status_line(c))
+
+    def test_status_before_any_request_and_on_a_later_day(self):
+        c = boot(guild=MEMBER)
+        real_metadata(c)
+        self.assertIn("prep today: armed 0, sent 0, stored 0, blocked: none.", status_line(c))
+        c.in_raid = True
+        c.restricted = True
+        c.fire("READY_CHECK")
+        c.advance(5)
+        c.wall += 86400 * 2
+        self.assertIn("prep today: armed 0, sent 0, stored 0, blocked: none.", status_line(c))
+
+    def test_status_top_gate_and_its_tie_break(self):
+        c = boot(guild=MEMBER)
+        real_metadata(c)
+        day = c.run("return math.floor(GetServerTime()/86400)")
+        c.run("RelaxRaidDB.prep.diag={day=%d,armed=2,blocked_raid=3,blocked_chatLockdown=5,blocked_prefix=5}" % day)
+        self.assertIn("armed 2, sent 0, stored 0, blocked: chatLockdown 5.", status_line(c))
+        c.run("RelaxRaidDB.prep.diag={day=%d,blocked_raid=3,blocked_prefix=1}" % day)
+        self.assertIn("blocked: raid 3.", status_line(c))
+        gates = ["prefix", "instance", "encounter", "raid", "combatLockdown", "playerCombat", "chatLockdown",
+                 "outgoingRestricted"] + ["restriction%d" % k for k in range(6)]
+        for order in (gates, gates[::-1]):  # every gate tied: the name decides, never the table order
+            c.run("RelaxRaidDB.prep.diag={day=%d}" % day)
+            for gate in order:
+                c.run("RelaxRaidDB.prep.diag.blocked_%s=4" % gate)
+            self.assertIn("blocked: chatLockdown 4.", status_line(c))
+
+    def test_status_with_unreadable_metadata_or_a_newer_save(self):
+        c = boot(guild=MEMBER)
+        c.run("C_AddOns={GetAddOnMetadata=function() error('no metadata') end}")
+        self.assertIn("Relax Raid version unreadable; prep today: armed 0", status_line(c))
+        newer = boot(guild=MEMBER, saved={"RelaxRaidDB": "{version=1,prep={version=3,nights={future='keep'}}}"})
+        version = real_metadata(newer)
+        self.assertIn("Relax Raid %s; prep today: unavailable (save not loaded or newer)." % version,
+                      status_line(newer))
+
+    def test_status_keeps_its_existing_lines_last(self):
+        c = boot(guild=MEMBER)
+        c.slash("/relaxraid status")
+        self.assertIn("prep today", c.chat[-3])
+        self.assertIn("logger for this character", c.chat[-2])
+        self.assertIn("combat logging: off.", c.chat[-1])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -159,5 +159,12 @@
     "new": "\tif s.OutputFormUnclearOnEveryPull() {",
     "killed_by": "TestRankStatusFormUnclear",
     "rule": "1.9.12 r3: a non-raid run shows no no-rank line"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/pack.go",
+    "old": "\t\tp.BrowseError = \"\"\n\t\tif err != nil {",
+    "new": "\t\tif err != nil {",
+    "killed_by": "TestBuildPackErrorOnlyWithoutPack",
+    "rule": "1.9.13: a format that builds clears an earlier format's browse error"
   }
 ]
