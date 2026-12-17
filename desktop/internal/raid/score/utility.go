@@ -75,6 +75,13 @@ func dispels(f model.Fight, events []model.Event, end int64, v *playerView, all 
 		aura int64
 	}
 	open := map[key]int{} // the open application of an aura on a player
+	// The log writes SPELL_AURA_REMOVED before SPELL_DISPEL, at the same
+	// millisecond: a dispel still claims an application removed then.
+	type ended struct {
+		app int
+		at  int64
+	}
+	closed := map[key]ended{}
 	credited := map[int]bool{}
 	opportunity, done, apps := integer(0), int64(0), 0
 	for _, e := range events {
@@ -82,7 +89,10 @@ func dispels(f model.Fight, events []model.Event, end int64, v *playerView, all 
 			continue
 		}
 		switch {
-		case e.Kind == model.AuraApplied && e.AuraType == "DEBUFF" && all[e.Dst.ID] != nil && all[owner(f, e.Src.ID)] == nil:
+		// From a hostile source, or logged as the player's own aura (a
+		// mechanic like a spreading disease is written source = target); a
+		// debuff one player puts on another is not an opportunity.
+		case e.Kind == model.AuraApplied && e.AuraType == "DEBUFF" && all[e.Dst.ID] != nil && (all[owner(f, e.Src.ID)] == nil || e.Src.ID == e.Dst.ID):
 			k := key{e.Dst.ID, e.SpellID}
 			t := types[e.SpellID]
 			if len(t) != 1 {
@@ -102,12 +112,21 @@ func dispels(f model.Fight, events []model.Event, end int64, v *playerView, all 
 				opportunity = add(opportunity, div(integer(1), integer(int64(eligible))))
 			}
 		case e.Kind == model.Dispel && e.AuraType == "DEBUFF" && e.ExtraSpellID.Present && owner(f, e.Src.ID) == v.actor.ID:
-			if app, ok := open[key{e.Dst.ID, e.ExtraSpellID.V}]; ok && !credited[app] {
+			k := key{e.Dst.ID, e.ExtraSpellID.V}
+			app, ok := open[k]
+			if end, gone := closed[k]; !ok && gone && end.at == e.TimeMs {
+				app, ok = end.app, true
+			}
+			if ok && !credited[app] {
 				credited[app] = true
 				done++
 			}
 		case e.Kind == model.AuraRemoved && e.AuraType == "DEBUFF":
-			delete(open, key{e.Dst.ID, e.SpellID})
+			k := key{e.Dst.ID, e.SpellID}
+			if app, ok := open[k]; ok {
+				closed[k] = ended{app, e.TimeMs}
+			}
+			delete(open, k)
 		}
 	}
 	counts["dispels_done"] = done
