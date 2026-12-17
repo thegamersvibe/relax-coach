@@ -86,8 +86,17 @@ func TestRescueRangeAndBusy(t *testing.T) {
 	rez := modeltest.At(7000).Src(healer2).Dst(tank).Build()
 	rez.Kind = model.Resurrect
 	wantDeath(t, forVictim(t, bleed(rez), rescueConfig()), model.CauseUnhealed, "high", model.OwnerHealers, "", healer.Name)
-	triage := []model.Event{unitSample(6900, other, 300, 1000), modeltest.At(7000).Src(healer2).Dst(other).Heal(400, 0).Build()}
+	// Triage that leaves no free stretch of gcd + reaction (2.5 s) in the
+	// window [3000, 9500]: heals on a player at 30% at 4500, 6500 and 8500.
+	var triage []model.Event
+	for _, ms := range []int64{4500, 6500, 8500} {
+		triage = append(triage, unitSample(ms-100, other, 300, 1000), modeltest.At(ms).Src(healer2).Dst(other).Heal(400, 0).Build())
+	}
 	wantDeath(t, forVictim(t, bleed(triage...), rescueConfig()), model.CauseUnhealed, "high", model.OwnerHealers, "", healer.Name)
+	// The A1 shape: one heal on a low tank 6.5 s before the death leaves him
+	// 6.5 s free: not busy, charged.
+	once := []model.Event{unitSample(2900, other, 300, 1000), modeltest.At(3000).Src(healer2).Dst(other).Heal(400, 0).Build()}
+	wantDeath(t, forVictim(t, bleed(once...), rescueConfig()), model.CauseUnhealed, "high", model.OwnerHealers, "", healer.Name, healer2.Name)
 	topUp := []model.Event{unitSample(6900, other, 900, 1000), modeltest.At(7000).Src(healer2).Dst(other).Heal(50, 0).Build()}
 	wantDeath(t, forVictim(t, bleed(topUp...), rescueConfig()), model.CauseUnhealed, "high", model.OwnerHealers, "", healer.Name, healer2.Name)
 }
