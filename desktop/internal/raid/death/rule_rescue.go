@@ -104,20 +104,22 @@ func busy(c *context, id string, from int64) bool {
 	free, prev := false, from
 	for i := c.start; i <= c.end; i++ {
 		e := c.view.events[i]
+		// The heal is tested against the sample before it; its own advanced
+		// block (the post-heal health) only updates the record afterwards,
+		// the ordering the low_health measure uses (D11).
+		if e.TimeMs >= from && e.Src.ID == id {
+			if e.Kind == model.Resurrect {
+				return true
+			}
+			if e.Kind == model.Heal && effective(e) > 0 && e.Dst.ID != c.victim.ID {
+				if s, ok := last[e.Dst.ID]; ok && s.HP.Present && 2*s.HP.V <= s.HPMax.V {
+					free = free || e.TimeMs-prev >= need
+					prev = e.TimeMs
+				}
+			}
+		}
 		if e.InfoUnit != "" && healthSample(e, e.InfoUnit) {
 			last[e.InfoUnit] = e
-		}
-		if e.TimeMs < from || e.Src.ID != id {
-			continue
-		}
-		if e.Kind == model.Resurrect {
-			return true
-		}
-		if e.Kind == model.Heal && effective(e) > 0 && e.Dst.ID != c.victim.ID {
-			if s, ok := last[e.Dst.ID]; ok && s.HP.Present && 2*s.HP.V <= s.HPMax.V {
-				free = free || e.TimeMs-prev >= need
-				prev = e.TimeMs
-			}
 		}
 	}
 	return !free && c.at-prev < need
