@@ -246,6 +246,9 @@ type Death struct {
 	// SuggestedCause: for Cause "unresolved", one of the six other causes or "" (written as null); for any
 	// other cause always "" (the field is absent from the file). 4A row 5.
 	SuggestedCause string
+	// Note: why an unhealed death charged nobody (scoring 1.10.5: "no rescue
+	// window", "range unknown", "no healer able to rescue"); "" otherwise.
+	Note string
 }
 
 // Wipe is R6's wipe summary for one fight (REQ-DTH-06).

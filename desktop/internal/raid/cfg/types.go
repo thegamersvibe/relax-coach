@@ -171,6 +171,12 @@ type Death struct {
 	UnhealedMinMs         int64   `json:"unhealed_min_ms"`
 	LostBossGapMs         *int64  `json:"lost_boss_gap_ms"`
 	SummaryWindowMs       *int64  `json:"summary_window_ms"`
+	// The unhealed charge's rescue test (scoring 1.10.5): a charge needs a
+	// rescue window of gcd_ms + RescueReactionMs, and a healer is charged
+	// only within HealRangeYd of the victim. Both null: the 1.10.4 charge
+	// (every healer alive at the death).
+	RescueReactionMs *int64 `json:"rescue_reaction_ms"`
+	HealRangeYd      *int64 `json:"heal_range_yd"`
 }
 type Toggles struct {
 	RequiredConsumables bool `json:"required_consumables"`
