@@ -37,6 +37,18 @@ func TestA09MissingPartWords(t *testing.T) {
 	}
 }
 
+// A configured zero carries no weight; leaving it on cannot enable Utility.
+func TestA09DisabledWeightedSignals(t *testing.T) {
+	c := testConfig(t)
+	c.Scoring.Healer.UtilityWeights = map[string]float64{"dispels": 100, "mana": 0}
+	c.Scoring.Healer.UtilityOff = []string{"dispels"}
+	summary := score.NightSummary{Role: "healer", ExcludedParts: []string{"utility"}}
+	parts, _ := NightParts(summary, c)
+	if parts[3].Score != "off" {
+		t.Fatalf("all positive weights disabled, got %+v", parts[3])
+	}
+}
+
 func TestA09RankStatusAndDecimal(t *testing.T) {
 	n := model.NightScore{UnrankedReason: model.CorePartReason("output"), MetadataSkipped: map[string]bool{"wipe": true}, Fights: []model.FightScore{
 		{FightID: "kill", Parts: []model.Part{{Name: "output", Evidence: model.Evidence{Text: model.OutputFormUnclear}}}},
