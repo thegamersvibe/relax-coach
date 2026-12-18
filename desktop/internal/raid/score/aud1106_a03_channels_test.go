@@ -54,6 +54,11 @@ func TestA03ChannelSpans(t *testing.T) {
 	hold[2].Src = p
 	hold[1].TimeMs += 3000
 	check("unrelated later aura", hold, 1500)
+	// The pairing window is one GCD, inclusive (COMPILED D24).
+	hold[1].TimeMs = hold[0].TimeMs + *c.Scoring.GCDMs
+	check("aura one GCD after the cast", hold, 5000)
+	hold[1].TimeMs++
+	check("aura past one GCD", hold, 1500)
 	first := a03Hold(p, p, 11684, 101000, 105000)
 	second := a03Hold(p, p, 11684, 105000, 108500)
 	second[1].Kind = model.AuraRefresh
