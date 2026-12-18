@@ -2842,5 +2842,12 @@
     "new": "f.TankMinUnitHoldSwings < 0}",
     "killed_by": "TestReviewScoringFields",
     "rule": "a unit hold of 0 swings is refused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/class_spells.go",
+    "old": "if id <= 0 || channels[id] {",
+    "new": "if id <= 0 {",
+    "killed_by": "TestA03ChannelCatalogue",
+    "rule": "D24 (1.10.6): a duplicate activity channel id is refused"
   }
 ]
