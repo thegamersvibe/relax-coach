@@ -768,6 +768,13 @@ func ExplainPlayer(in ExplainInput) (why []string, next []string) {
 func explainPlayer(in ExplainInput) (why, next, diag []string) {
 	s := in.Summary
 	if s.Role == "" {
+		// A tied election leaves no role to explain, but does not make
+		// an unconfirmed outcome a kill.
+		if s.Split {
+			if line := killsOnlyLine(in); line != "" {
+				return []string{line}, nil, nil
+			}
+		}
 		return nil, nil, nil // no scored role: the unranked reason says why
 	}
 	w := in.Config.Scoring.Weights.DPS
@@ -924,7 +931,16 @@ func killsOnlyLine(in ExplainInput) string {
 			unknown++ // not a confirmed kill: not counted
 		}
 	}
-	line := "Kills only (officer rule): " + plural(kills, "boss kill", "boss kills") + " counted; wipes and trash are not in this score."
+	// No fight contributes to a tied role. Don't imply a kill tally or
+	// a night score; only disclose the unknown pulls, when present.
+	line := "Kills only (officer rule):"
+	if in.Summary.Split {
+		if unknown == 0 {
+			return ""
+		}
+	} else {
+		line += " " + plural(kills, "boss kill", "boss kills") + " counted; wipes and trash are not in this score."
+	}
 	if unknown > 0 {
 		line += " " + plural(unknown, "boss pull with an unknown outcome was", "boss pulls with an unknown outcome were") + " not counted."
 	}
