@@ -190,3 +190,141 @@ func b1Prep(t *testing.T, b []byte) string {
 	slices.Sort(rows)
 	return strings.Join(rows, " | ")
 }
+
+// TestB1TrimEveryRunOfThreeRuns trims EVERY run of a three-run night (مانع's
+// K review): A (Hyjal), outside, B, outside, C. Only two raids are listed, so C
+// is Hyjal again after The Barrow Deeps, a different raid from B.
+//   - M1: the outside flask comes before B (another raid);
+//   - M2: the outside flask comes before C;
+//   - M3: as M1, but B is A re-entered after 31 min, and C is The Barrow Deeps.
+//
+// Bosses: A pulls 3337, B 3345, C 3338. B pulls 3345 in M3 too, as the
+// two-run outside-long-trip shape does: when B re-pulls A's 3337 after the
+// 31 min re-entry, the worker refuses B as "night identity changes when
+// trimmed" before and after R9 (reported in tail L2, not this guard).
+//
+// Each run's copy reads back as one run, equivalent to the source, and under
+// S2 (R9) source = app = trimmed with no flask credit. The middle run's copy
+// holds none of run C's lines.
+func TestB1TrimEveryRunOfThreeRuns(t *testing.T) {
+	c := d16gConfig(t)
+	// No run credits the flask (met 0). Without a flask this card scores
+	// Preparation 50.0 on encounters 3337 and 3338 and 25.0 on 3345, as in the
+	// two-run shapes above (the last run there pulls 3345).
+	const p50, p25 = "flask met 0 missing 1, Preparation 50.0", "flask met 0 missing 1, Preparation 25.0"
+	want := map[string][3]string{
+		"M1": {p50, p25, p50},
+		"M2": {p50, p25, p50},
+		"M3": {p50, p25, p50},
+	}
+	for _, k := range []string{"M1", "M2", "M3"} {
+		t.Run(k, func(t *testing.T) {
+			raw, cStart := b1Wire3(t, k)
+			ctx := context.Background()
+			runs, err := Analyze(ctx, bytes.NewReader(raw), c)
+			if err != nil || len(runs) != 3 {
+				t.Fatalf("source: %d runs, %v", len(runs), err)
+			}
+			pages, err := pipeline.ReadPages(bytes.NewReader(raw), nil, c, pipeline.Options{})
+			if err != nil || len(pages) != 3 {
+				t.Fatalf("app: %d pages, %v", len(pages), err)
+			}
+			dir := t.TempDir()
+			src := filepath.Join(dir, "source.log")
+			if err := os.WriteFile(src, raw, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			for i, run := range runs {
+				path, err := trimNight(ctx, t.TempDir(), src, run)
+				if err != nil {
+					t.Fatal(err)
+				}
+				b, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				trimmed, err := Analyze(ctx, bytes.NewReader(b), c)
+				if err != nil {
+					t.Fatalf("run %d trimmed: %v", i, err)
+				}
+				eq := trimmedNightEquivalent(run, trimmed)
+				tp := "none"
+				if len(trimmed) > 0 {
+					tp = b1Prep(t, trimmed[len(trimmed)-1].Night.Bytes)
+				}
+				sp, ap := b1Prep(t, run.Night.Bytes), b1Prep(t, pages[i].NightFile.Bytes)
+				t.Logf("B1x3 | %s | run %d | trimmed runs %d | source %s | app %s | trimmed %s | eq %v", k, i, len(trimmed), sp, ap, tp, eq)
+				if len(trimmed) != 1 {
+					t.Errorf("run %d: the trimmed copy reads back as %d runs, want 1", i, len(trimmed))
+				}
+				if eq != nil {
+					t.Errorf("run %d: worker would refuse the night: %v", i, eq)
+				}
+				for name, got := range map[string]string{"source": sp, "app": ap, "trimmed": tp} {
+					if got != want[k][i] {
+						t.Errorf("run %d %s: %s, want %s", i, name, got, want[k][i])
+					}
+				}
+				if i == 1 && k == "M1" && bytes.Contains(b, raw[cStart:]) {
+					t.Error("the middle run's copy holds run C's lines")
+				}
+				if i == 1 && bytes.Contains(b, []byte("ENCOUNTER_START,3338,")) {
+					t.Error("the middle run's copy holds run C's encounter")
+				}
+			}
+		})
+	}
+}
+
+// b1Wire3 builds the three-run shapes; cStart is the byte where run C's
+// zone-in starts.
+func b1Wire3(t *testing.T, k string) ([]byte, int) {
+	l := newClockLog(t)
+	p := l.p
+	aura := func(ms int64) {
+		a := append(fixture.Actor(p), fixture.Actor(p)...)
+		l.line(ms, "SPELL_AURA_APPLIED", append(a, "900101", fixture.Text("Synthetic Flask"), "0x1", "BUFF")...)
+	}
+	boss := func(ms, inst, id, diff int64) {
+		name := fixture.Text("Practice Keeper")
+		d := fixture.Number(diff)
+		l.line(ms, "ENCOUNTER_START", fixture.Number(id), name, d, "20", fixture.Number(inst))
+		l.line(ms+1, "COMBATANT_INFO", fixture.Combatant(model.Combatant{PlayerID: p.ID, Stats: make([]int64, 24), Auras: []model.Aura{{CasterID: p.ID, SpellID: 71, Stacks: 1}}})...)
+		hit := append(fixture.Actor(p), fixture.Actor(l.boss)...)
+		hit = append(hit, "20569", fixture.Text("Practice Attack"), "0x1")
+		l.line(ms+1000, "SPELL_CAST_SUCCESS", hit...)
+		hit = append(hit, fixture.Advanced(model.Event{InfoUnit: l.boss.ID, HP: model.Some(9000), HPMax: model.Some(10000)})...)
+		l.line(ms+1100, "SPELL_DAMAGE", append(hit, "87", "87", "-1", "1", "0", "0", "0", "0", "0", "0", "ST")...)
+		swing := append(fixture.Actor(l.boss), fixture.Actor(p)...)
+		l.line(ms+2000, "SWING_DAMAGE_LANDED", append(swing, "10", "10", "-1", "1", "0", "0", "0", "0", "0", "0")...)
+		l.line(ms+60000, "ENCOUNTER_END", fixture.Number(id), name, d, "20", "1", "60000")
+	}
+	l.header(0)
+	l.zone(1, 2981, "Summit", 242)
+	boss(1000, 2981, 3337, 242)
+	l.zone(70000, 1, "Town", 0)
+	// B: another raid after 20 s, or (M3) Hyjal re-entered after 31 min.
+	bAt, bInst, bName, bDiff, bID := int64(90000), int64(3052), "Practice B", int64(243), int64(3345)
+	if k == "M3" {
+		bAt, bInst, bName, bDiff, bID = 1930000, 2981, "Summit", 242, 3345
+	}
+	if k == "M1" || k == "M3" {
+		aura(bAt - 100)
+	}
+	l.zone(bAt, bInst, bName, bDiff)
+	boss(bAt+1000, bInst, bID, bDiff)
+	l.zone(bAt+70000, 1, "Town", 0)
+	// C: a raid other than B, 20 s later.
+	cAt, cInst, cName, cDiff, cID := bAt+90000, int64(2981), "Summit", int64(242), int64(3338)
+	if k == "M3" {
+		cInst, cName, cDiff, cID = 3052, "Practice B", 243, 3338
+	}
+	if k == "M2" {
+		aura(cAt - 100)
+	}
+	cStart := l.b.Len()
+	l.zone(cAt, cInst, cName, cDiff)
+	boss(cAt+1000, cInst, cID, cDiff)
+	l.zone(cAt+160000, 0, "Town", 0)
+	return l.b.Bytes(), cStart
+}
