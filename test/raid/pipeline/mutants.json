@@ -291,27 +291,27 @@
   },
   {
     "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
-    "old": "if swings {\n\t\t\tsf.swings += p.swings",
-    "new": "if swings || true {\n\t\t\tsf.swings += p.swings",
+    "old": "\t\tif p == nil {\n\t\t\tcontinue\n\t\t}\n\t\tif swings {\n\t\t\tsf.swings += p.swings\n",
+    "new": "\t\tif p == nil || !swings && !hits {\n\t\t\tcontinue\n\t\t}\n\t\tif swings || hits {\n\t\t\tsf.swings += p.swings\n\t\t\tif !swings {\n\t\t\t\tsf.swings -= p.landed\n\t\t\t}\n",
     "killed_by": "TestTankSwingWhyCritCellOnly",
     "rule": "Why swings: a missed swing on a pull without his avoided cell is left out",
-    "reanchored": "FU-W3: the swing facts are counted per pull and target at build time (pullSwings); same mutation there"
+    "reanchored": "FU-W3b: the swing facts are counted per pull at build time; same mutation at aggregation, keeping the original eligibility boundary (a pull with neither cell stays out)"
   },
   {
     "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
-    "old": "\t\tif swings {\n\t\t\tsf.swings += p.swings",
-    "new": "\t\tsf.swings += p.landed\n\t\tif swings {\n\t\t\tsf.swings += p.swings - p.landed",
+    "old": "\t\tif p == nil {\n\t\t\tcontinue\n\t\t}\n\t\tif swings {\n\t\t\tsf.swings += p.swings\n",
+    "new": "\t\tif p == nil || !swings && !hits {\n\t\t\tcontinue\n\t\t}\n\t\tsf.swings += p.landed\n\t\tif swings {\n\t\t\tsf.swings += p.swings - p.landed\n",
     "killed_by": "TestTankSwingWhyCritCellOnly",
     "rule": "Why swings: a landed swing on a pull without his avoided cell is no swing",
-    "reanchored": "FU-W3: the swing facts are counted per pull and target at build time (pullSwings); same mutation there"
+    "reanchored": "FU-W3b: the swing facts are counted per pull at build time; same mutation at aggregation, keeping the original eligibility boundary (a pull with neither cell stays out)"
   },
   {
     "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
-    "old": "if hits {\n\t\t\tsf.landed += p.landed",
-    "new": "if hits || true {\n\t\t\tsf.landed += p.landed",
+    "old": "\t\tif p == nil {\n\t\t\tcontinue\n\t\t}\n\t\tif swings {\n\t\t\tsf.swings += p.swings\n\t\t\tfor w, n := range p.avoided {\n\t\t\t\tsf.avoided[w] += n\n\t\t\t}\n\t\t}\n\t\tif hits {\n",
+    "new": "\t\tif p == nil || !swings && !hits {\n\t\t\tcontinue\n\t\t}\n\t\tif swings {\n\t\t\tsf.swings += p.swings\n\t\t\tfor w, n := range p.avoided {\n\t\t\t\tsf.avoided[w] += n\n\t\t\t}\n\t\t}\n\t\tif hits || swings {\n",
     "killed_by": "TestTankSwingWhyW3PullSet",
     "rule": "Why hits: a hit on a pull without his crit+crush cell is left out",
-    "reanchored": "FU-W3: the swing facts are counted per pull and target at build time (pullSwings); same mutation there"
+    "reanchored": "FU-W3b: the swing facts are counted per pull at build time; same mutation at aggregation, keeping the original eligibility boundary (a pull with neither cell stays out)"
   },
   {
     "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
