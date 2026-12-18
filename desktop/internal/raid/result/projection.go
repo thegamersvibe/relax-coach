@@ -88,9 +88,11 @@ func partObject(p model.Part, includeSpecs bool) any {
 	return out
 }
 
-// The reader also closes the vocabulary of both excludedParts arrays.
+// The reader also closes the vocabulary of both excludedParts arrays to the
+// five base parts, with or without the mana gate (COMPILED D21): a mana part
+// that is not built stays visible as parts.mana: null and in the Why line.
 func (in Input) publishedParts(parts []string) []string {
-	if !in.IncludeMana && in.Kind == model.RunRaid {
+	if in.Kind == model.RunRaid {
 		for i, name := range parts {
 			if name == "mana" {
 				return append(parts[:i], parts[i+1:]...)
