@@ -209,3 +209,17 @@ func TestNightExplainBreakdownTable(t *testing.T) {
 		}
 	}
 }
+
+func TestNightExplainRecoveryRanksWithLosses(t *testing.T) {
+	in := manaHealerInput(t)
+	in.Summary.Parts["activity"] = rat(990)
+	why, next := raiderCard(nil, in)
+	if len(why) < 2 || !strings.Contains(why[0], "41 s") || !strings.Contains(why[0], "weighted points") || len(next) != 1 || strings.Contains(next[0], "part of a ") {
+		t.Fatalf("recovery gap should lead %q %q", why, next)
+	}
+	// A switch removing the evidence removes the suggestion too.
+	in.Night.Fights[0].Parts[1].Evidence.Counts["measured.dry_recovery"] = 0
+	if _, next = raiderCard(nil, in); len(next) > 0 {
+		t.Fatal(next)
+	}
+}
