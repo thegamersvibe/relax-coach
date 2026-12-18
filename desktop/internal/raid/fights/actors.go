@@ -206,9 +206,12 @@ func (s *actorIndex) finish(r *Run, facts []fightFacts, p Params) {
 			// pull, in Build, Read and Stream alike.
 			f.Name = pullName(fact.names, f.Owners, f.Unowned)
 		}
-		// A late-identified unowned guardian changes only a detailed fight's
-		// melee evidence (makeDetail); index fights read f.Unowned at run end.
+		// Detail needs fresh melee evidence for any late guardian. The index
+		// reads f.Unowned at run end, but can also have picked one as a boss.
 		unownedMoved := fact.selected && !slices.Equal(oldUnowned, f.Unowned)
+		if !fact.selected && f.Boss {
+			unownedMoved = !slices.Equal(oldUnowned, f.Unowned)
+		}
 		if unownedMoved || !maps.Equal(old, f.Owners) || !slices.EqualFunc(oldPlayers, f.Players, func(a, b model.Actor) bool { return a.ID == b.ID }) {
 			f.BossUnits, f.MeleeUnits = nil, nil
 			if fact.selected && p.stream.streaming() {
@@ -268,12 +271,59 @@ func selectorActors(events []model.Event) map[string]model.Actor {
 			units[e.InfoUnit] = model.Actor{ID: e.InfoUnit}
 		}
 		for _, a := range [...]model.Actor{e.Src, e.Dst, e.Caster} {
-			if creature(a.ID) {
+			if !creature(a.ID) {
+				continue
+			}
+			old := units[a.ID]
+			if old.ID == "" || selectorStrength(a) > selectorStrength(old) {
+				if a.Name == "" {
+					a.Name = old.Name
+				}
 				units[a.ID] = a
+			} else if old.Name == "" && a.Name != "" {
+				old.Name = a.Name
+				units[a.ID] = old
 			}
 		}
 	}
 	return units
+}
+
+const (
+	selectorUnknown = iota
+	selectorExcluded
+	selectorHostile
+	selectorHostileNPC
+)
+
+// An ordinary hostile sighting keeps a listed boss identifiable through
+// a change of control. Friendly, player-controlled and pet sightings in
+// turn outweigh flagless references (including the advanced block).
+func selectorStrength(a model.Actor) int {
+	switch {
+	case pet(a) || a.Flags&0x10 != 0 || a.Flags&0x100 != 0:
+		return selectorExcluded
+	case a.Flags&0x40 != 0 && a.Flags&0x200 != 0:
+		return selectorHostileNPC
+	case a.Flags&0x40 != 0:
+		return selectorHostile
+	default:
+		return selectorUnknown
+	}
+}
+
+func encounterUnit(f *model.Fight, a model.Actor, listed bool) bool {
+	strength := selectorStrength(a)
+	if strength == selectorExcluded {
+		return false
+	}
+	// An owner link alone does not erase a hostile NPC (possession).
+	if f.Owners[a.ID] != "" && strength != selectorHostileNPC {
+		return false
+	}
+	// A known guardian never wins the heuristic. A listed unit seen
+	// acting as an ordinary hostile before a type change stays listed.
+	return !slices.Contains(f.Unowned, a.ID) || listed && strength >= selectorHostile
 }
 
 // Index-only fights need no timeline events. Retain one damage candidate per
@@ -331,12 +381,15 @@ func selectMeleeUnits(f *model.Fight, p Params) {
 	if len(rules) == 0 {
 		return
 	}
-	f.MeleeUnits = listedUnits(selectorActors(f.Events), rules)
+	f.MeleeUnits = listedUnits(f, rules)
 }
 
-func listedUnits(units map[string]model.Actor, rules []CreatureSelector) []string {
+func listedUnits(f *model.Fight, rules []CreatureSelector) []string {
 	var ids []string
-	for id, a := range units {
+	for id, a := range selectorActors(f.Events) {
+		if !encounterUnit(f, a, true) {
+			continue
+		}
 		for _, rule := range rules {
 			if matches(a, rule) {
 				ids = append(ids, id)
@@ -352,27 +405,13 @@ func selectBossUnits(f *model.Fight, p Params) {
 	if !f.Boss {
 		return
 	}
-	participants := map[string]bool{}
-	for _, a := range f.Players {
-		participants[a.ID] = true
-	}
-	candidates := map[string]model.Actor{}
-	hp := map[string]int64{}
-	for _, e := range f.Events {
-		if e.Kind == model.Damage && creature(e.Dst.ID) && (participants[e.Src.ID] || participants[f.Owners[e.Src.ID]]) {
-			candidates[e.Dst.ID] = e.Dst
-		}
-		if e.HPMax.Present && e.HPMax.V > hp[e.InfoUnit] {
-			hp[e.InfoUnit] = e.HPMax.V
-		}
-	}
 	var rules []CreatureSelector
 	if p.BossUnits != nil {
 		rules = p.BossUnits(f.EncounterID)
 	}
 	if len(rules) > 0 {
 		// An override can name a boss with no player damage (e.g. a separate phase).
-		f.BossUnits = listedUnits(selectorActors(f.Events), rules)
+		f.BossUnits = listedUnits(f, rules)
 		// Validated rules are disjoint; explicit bosses still take priority
 		// for callers supplying their own selectors.
 		f.MeleeUnits = slices.DeleteFunc(f.MeleeUnits, func(id string) bool { return slices.Contains(f.BossUnits, id) })
@@ -381,9 +420,23 @@ func selectBossUnits(f *model.Fight, p Params) {
 	if p.BossUnitSelection != "highest_max_health_damaged_creature" {
 		return
 	}
+	participants := map[string]bool{}
+	for _, a := range f.Players {
+		participants[a.ID] = true
+	}
+	candidates := map[string]bool{}
+	hp := map[string]int64{}
+	for _, e := range f.Events {
+		if e.Kind == model.Damage && creature(e.Dst.ID) && (participants[e.Src.ID] || participants[f.Owners[e.Src.ID]]) {
+			candidates[e.Dst.ID] = true
+		}
+		if e.HPMax.Present && e.HPMax.V > hp[e.InfoUnit] {
+			hp[e.InfoUnit] = e.HPMax.V
+		}
+	}
 	best := ""
-	for id := range candidates {
-		if slices.Contains(f.MeleeUnits, id) {
+	for id, a := range selectorActors(f.Events) {
+		if !candidates[id] || slices.Contains(f.MeleeUnits, id) || !encounterUnit(f, a, false) {
 			continue
 		}
 		if hp[id] > 0 && (best == "" || hp[id] > hp[best] || hp[id] == hp[best] && id < best) {
