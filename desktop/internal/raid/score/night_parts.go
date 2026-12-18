@@ -20,6 +20,8 @@ type NightSummary struct {
 	ExcludedParts []string
 	// UtilityRejected records an explicit add-only rejection on a counted pull.
 	UtilityRejected bool
+	// UnweightedParts were measured, but only on rows with no night weight.
+	UnweightedParts map[string]bool
 }
 
 // NightRoleParts summarizes one player's fight scores using the original fight
@@ -91,7 +93,17 @@ func NightRoleParts(runKind model.RunKind, fights []model.Fight, night model.Nig
 		}
 		if weight.Sign() > 0 {
 			out.Parts[name] = div(total, weight)
+		} else {
+			// There is no mean to publish, but a retained measurement
+			// still rules out a night-wide "not built" label.
+			if out.UnweightedParts == nil {
+				out.UnweightedParts = map[string]bool{}
+			}
+			out.UnweightedParts[name] = true
 		}
+	}
+	if len(out.UnweightedParts) > 0 {
+		out.ExcludedParts = slices.DeleteFunc(out.ExcludedParts, func(name string) bool { return out.UnweightedParts[name] })
 	}
 	// A part not built in one fight but measured in another shows its value.
 	out.ExcludedParts = slices.DeleteFunc(out.ExcludedParts, func(name string) bool { return out.Parts[name] != nil })

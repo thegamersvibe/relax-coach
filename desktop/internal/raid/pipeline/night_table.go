@@ -41,6 +41,8 @@ func NightParts(summary score.NightSummary, c cfg.Config) ([]NightPartView, stri
 		value := "not measured"
 		if points := summary.Parts[part.name]; points != nil {
 			value = Decimal(points)
+		} else if summary.UnweightedParts[part.name] {
+			value = "not counted"
 		}
 		weight := strconv.FormatFloat(part.weight, 'f', -1, 64) + "%"
 		if slices.Contains(summary.ExcludedParts, part.name) {
