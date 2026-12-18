@@ -99,7 +99,7 @@ func raiderCard(roster []model.Actor, in ExplainInput) ([]string, []string) {
 			if row.Score == "not built" {
 				line = row.Name + " was excluded: no measures were built for this role. It cost you 0 points."
 			}
-			if name == "utility" && in.Summary.Role == "healer" {
+			if name == "utility" {
 				switch utilityStatus(in, counted) {
 				case "notCounted":
 					line = "Utility didn't count: it would have lowered your score. It can only help."
@@ -138,9 +138,9 @@ func raiderCard(roster []model.Actor, in ExplainInput) ([]string, []string) {
 			}
 			continue
 		}
-		if name == "utility" && in.Summary.Role == "healer" {
+		if name == "utility" {
 			continue
-		} // never call a bonus a loss
+		} // never call a bonus a loss, for any role
 		line := fmt.Sprintf("%s %s/100 (−%s weighted points)", row.Name, row.Score, gap.FloatString(1))
 		// Preserve the live healer's specific explanation, rather than adding
 		// the same loss twice. Other roles get a concrete pull, not pooled ratios.
@@ -203,11 +203,12 @@ func roleWeights(role string, c cfg.Config) map[string]float64 {
 	return map[string]float64{"output": w.Output, "activity": w.Activity, "mechanics": w.Mechanics, "utility": w.Utility, "preparation": w.Preparation, "mana": w.Mana}
 }
 
-// Utility flags are meaningful only on contributing healer fights. Absence
-// alone never proves that officers disabled anything.
+// Utility flags are read on every contributing fight, for every role: Utility
+// can only add points (COMPILED D14). Absence alone never proves that officers
+// disabled anything.
 func utilityStatus(in ExplainInput, counted map[string]*big.Rat) string {
 	for _, fs := range in.Night.Fights {
-		if fs.Role != "healer" || counted[fs.FightID] == nil {
+		if counted[fs.FightID] == nil {
 			continue
 		}
 		for _, p := range fs.Parts {
