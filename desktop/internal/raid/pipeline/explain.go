@@ -38,6 +38,9 @@ type ExplainInput struct {
 	Config      cfg.Config
 	RunKind     model.RunKind // the run's label (fights.Run.Kind), as the night was scored with
 	MeleeCells  bool          // the tank survival switch the night was scored with (Night.IncludeMeleeCells)
+	// Swings is boss melee per boss pull and target, counted while each pull
+	// held its events (AvoidTally.Swings): fight id -> unit id -> counts.
+	Swings map[string]map[string]*swingFacts
 }
 
 // RaidSummaryView is the night's raid-wide summary.
@@ -110,6 +113,9 @@ type AvoidTally struct {
 	// Roles maps a labelled spell to the roles its mechanic applies to (nil:
 	// every role).
 	Roles map[string][]string
+	// Swings is each boss pull's boss melee per target (pullSwings), counted
+	// here because a streamed read drops the pull's events right after.
+	Swings map[string]map[string]*swingFacts
 	// perFight keeps each boss pull's own tally, so the counted-pulls tally
 	// (Without) leaves out a pull dropped after the fact.
 	perFight map[string]*AvoidTally
@@ -131,6 +137,12 @@ func (t *AvoidTally) Add(f model.Fight, c cfg.Config) {
 
 func (t *AvoidTally) merge(o *AvoidTally) {
 	t.Labelled = t.Labelled || o.Labelled
+	for id, s := range o.Swings {
+		if t.Swings == nil {
+			t.Swings = map[string]map[string]*swingFacts{}
+		}
+		t.Swings[id] = s
+	}
 	if t.Player == nil {
 		t.Player, t.Raid, t.Taken = map[string]map[string]AvoidHits{}, map[string]AvoidHits{}, map[string]int64{}
 	}
@@ -212,6 +224,7 @@ func (t *AvoidTally) add(f model.Fight, c cfg.Config) {
 		spells[id] = nil
 	}
 	t.Labelled = t.Labelled || len(spells) > 0
+	t.Swings = map[string]map[string]*swingFacts{f.ID: pullSwings(f)}
 	if t.Player == nil {
 		t.Player, t.Raid, t.Taken = map[string]map[string]AvoidHits{}, map[string]AvoidHits{}, map[string]int64{}
 	}

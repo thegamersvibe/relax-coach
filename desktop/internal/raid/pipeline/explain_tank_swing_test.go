@@ -134,6 +134,19 @@ func withCells(t *testing.T, in ExplainInput, cells map[int64][]string) ExplainI
 	return in
 }
 
+// explainStored explains the input as the page does: the swing facts are
+// counted per pull from each fight's events (AvoidTally.Add), as the builder
+// counts them while a pull still holds its events, and the Why reads only
+// those counts.
+func explainStored(in ExplainInput) (why, next []string) {
+	var tally AvoidTally
+	for _, f := range in.Fights {
+		tally.Add(f, in.Config)
+	}
+	in.Swings = tally.Swings
+	return ExplainPlayer(in)
+}
+
 func tankLines(why []string) []string {
 	var out []string
 	for _, l := range why {
@@ -186,7 +199,7 @@ func TestTankSwingWhyLines(t *testing.T) {
 		repeat(9, swing{src: swingAdd, dst: swingTank, miss: "PARRY"}),
 		repeat(9, swing{src: swingAdd, dst: swingTank, amount: 999, crit: true, crushing: true, blocked: 9}),
 	)
-	why, next := ExplainPlayer(swingInput(t, "tank", "tank", map[string][]swing{"f1": pull1, "f2": pull2}))
+	why, next := explainStored(swingInput(t, "tank", "tank", map[string][]swing{"f1": pull1, "f2": pull2}))
 	// swings: avoided 12 (dodge 6, parry 3, miss 2, block 1) + absorb 2 + landed 18 = 32
 	// landed: 15 x 100 + (150+30+20) + (80+40) + 120 = 1940 -> 107.8 -> 108
 	want := []string{
@@ -206,13 +219,13 @@ func TestTankSwingWhyLines(t *testing.T) {
 func TestTankSwingWhyTankRowsOnly(t *testing.T) {
 	pull := concat(repeat(3, swing{src: swingBoss, dst: swingTank, miss: "DODGE"}), repeat(3, swing{src: swingBoss, dst: swingTank, amount: 100}))
 	for _, c := range []struct{ night, row string }{{"dps", "dps"}, {"healer", "healer"}, {"tank", "dps"}} {
-		why, _ := ExplainPlayer(swingInput(t, c.night, c.row, map[string][]swing{"f1": pull}))
+		why, _ := explainStored(swingInput(t, c.night, c.row, map[string][]swing{"f1": pull}))
 		if got := tankLines(why); len(got) != 0 {
 			t.Fatalf("night %s row %s: why = %q", c.night, c.row, got)
 		}
 	}
 	// Control: the same pull on a tank row gives the lines.
-	why, _ := ExplainPlayer(swingInput(t, "tank", "tank", map[string][]swing{"f1": pull}))
+	why, _ := explainStored(swingInput(t, "tank", "tank", map[string][]swing{"f1": pull}))
 	if got := tankLines(why); len(got) != 3 {
 		t.Fatalf("control: why = %q", got)
 	}
@@ -221,16 +234,16 @@ func TestTankSwingWhyTankRowsOnly(t *testing.T) {
 // Zero facts render honestly; no landed hit leaves out the two hit lines,
 // and no boss swing at all leaves out every line (no placeholder).
 func TestTankSwingWhyEdges(t *testing.T) {
-	why, _ := ExplainPlayer(swingInput(t, "tank", "tank", map[string][]swing{"f1": repeat(4, swing{src: swingBoss, dst: swingTank, amount: 50})}))
+	why, _ := explainStored(swingInput(t, "tank", "tank", map[string][]swing{"f1": repeat(4, swing{src: swingBoss, dst: swingTank, amount: 50})}))
 	want := []string{"Avoided 0 of 4 boss swings (0.0%)", "0 crits and 0 crushing blows from 4 boss hits", "Boss hits averaged 50 damage before absorbs and blocks"}
 	if got := tankLines(why); !slices.Equal(got, want) {
 		t.Fatalf("all landed: why = %q", got)
 	}
-	why, _ = ExplainPlayer(swingInput(t, "tank", "tank", map[string][]swing{"f1": repeat(4, swing{src: swingBoss, dst: swingTank, miss: "PARRY"})}))
+	why, _ = explainStored(swingInput(t, "tank", "tank", map[string][]swing{"f1": repeat(4, swing{src: swingBoss, dst: swingTank, miss: "PARRY"})}))
 	if got := tankLines(why); !slices.Equal(got, []string{"Avoided 4 of 4 boss swings (100.0%): parry 4"}) {
 		t.Fatalf("all avoided: why = %q", got)
 	}
-	why, _ = ExplainPlayer(swingInput(t, "tank", "tank", map[string][]swing{"f1": repeat(4, swing{src: swingAdd, dst: swingTank, amount: 50})}))
+	why, _ = explainStored(swingInput(t, "tank", "tank", map[string][]swing{"f1": repeat(4, swing{src: swingAdd, dst: swingTank, amount: 50})}))
 	if got := tankLines(why); len(got) != 0 {
 		t.Fatalf("no boss swing: why = %q", got)
 	}
@@ -247,7 +260,7 @@ func TestTankSwingWhyCountedPullsOnly(t *testing.T) {
 	if counted, _ := countedFights(in); counted["f1"] == nil || counted["f2"] != nil {
 		t.Fatalf("fixture: counted = %v", counted)
 	}
-	why, _ := ExplainPlayer(in)
+	why, _ := explainStored(in)
 	if got := tankLines(why); len(got) == 0 || got[0] != "Avoided 0 of 4 boss swings (0.0%)" {
 		t.Fatalf("why = %q", got)
 	}
@@ -274,7 +287,7 @@ func TestTankSwingWhyW3PullSet(t *testing.T) {
 	if counted, _ := countedFights(in); len(counted) != 3 {
 		t.Fatalf("fixture: counted = %v", counted)
 	}
-	why, _ := ExplainPlayer(in)
+	why, _ := explainStored(in)
 	want := []string{
 		"Avoided 3 of 6 boss swings (50.0%): dodge 2, parry 1",
 		"0 crits and 0 crushing blows from 2 boss hits",
@@ -284,7 +297,7 @@ func TestTankSwingWhyW3PullSet(t *testing.T) {
 		t.Fatalf("why = %q\nwant %q", got, want)
 	}
 	// No cell at all: W3 pools nothing, so no line.
-	why, _ = ExplainPlayer(withCells(t, in, nil))
+	why, _ = explainStored(withCells(t, in, nil))
 	if got := tankLines(why); len(got) != 0 {
 		t.Fatalf("no cells: why = %q", got)
 	}
@@ -302,7 +315,7 @@ func TestTankSwingWhyCritCellOnly(t *testing.T) {
 	f.EncounterID = 3065
 	in.Fights["f2"] = f
 	in = withCells(t, in, map[int64][]string{3062: {"avoided", "crit_crush"}, 3065: {"crit_crush"}})
-	why, _ := ExplainPlayer(in)
+	why, _ := explainStored(in)
 	want := []string{
 		"Avoided 2 of 4 boss swings (50.0%): dodge 2",
 		"1 crit and 0 crushing blows from 3 boss hits",
@@ -322,13 +335,13 @@ func TestTankSwingWhyHiddenWhileW3Off(t *testing.T) {
 		t.Fatal("fixture: no melee cell")
 	}
 	off := ExplainInput{Night: in.Night, Summary: in.Summary, Fights: in.Fights, Config: in.Config, RunKind: in.RunKind}
-	why, _ := ExplainPlayer(off)
+	why, _ := explainStored(off)
 	if got := tankLines(why); len(got) != 0 {
 		t.Fatalf("switch off with cells: why = %q", got)
 	}
 	// Switch on, same cells: W3 pools the pull, 2 of 4 swings and 2 hits.
 	off.MeleeCells = true
-	why, _ = ExplainPlayer(off)
+	why, _ = explainStored(off)
 	want := []string{"Avoided 2 of 4 boss swings (50.0%): dodge 2", "0 crits and 0 crushing blows from 2 boss hits", "Boss hits averaged 100 damage before absorbs and blocks"}
 	if got := tankLines(why); !slices.Equal(got, want) {
 		t.Fatalf("switch on with cells: why = %q\nwant %q", got, want)
