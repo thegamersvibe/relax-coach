@@ -185,8 +185,8 @@ func enchants(f model.Fight, playerID string, counts map[string]int64, c cfg.Con
 
 // used scores the consumables the player's card requires at the pull: the spec's
 // own card, else the fight role's. Evidence is the player's first snapshot in
-// the fight (its aura list and the main hand's temporary enchant) plus auras
-// applied on him from the fight's start to its end; the events kept after the
+// the fight (its aura list and the main hand's temporary enchant), catalogue
+// buffs still open at pull, and applications through the end. Events after the
 // end do not count. Each unmet requirement costs
 // count_penalties.missing_prep_item. No card, a card with nothing ticked, no
 // snapshot or an empty aura list leaves it unmeasured; it is never zero.
@@ -203,7 +203,8 @@ func used(f model.Fight, playerID, role string, counts map[string]int64, c cfg.C
 		if snapshot.PlayerID != playerID {
 			continue
 		}
-		var applied []int64
+		// Keep prior evidence out of Events and the raw combatant snapshot.
+		applied := append([]int64(nil), f.PrepAuras[playerID]...)
 		for _, e := range f.Events {
 			if e.Kind == model.AuraApplied && e.Dst.ID == playerID && e.TimeMs >= f.StartMs && e.TimeMs <= f.EndMs {
 				applied = append(applied, e.SpellID)

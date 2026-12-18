@@ -181,6 +181,8 @@ type Fight struct {
 	Owners         map[string]string // pet or guardian id -> owner id
 	Unowned        []string          // pet or guardian ids whose owner is not known
 	BossUnits      []string          // unit ids
+	// PrepAuras is scoring-only evidence at pull, not a change to the log.
+	PrepAuras map[string][]int64 `json:"-"`
 	// MeleeUnits are the encounter's melee units seen in the pull (unit ids,
 	// sorted, none a boss unit): their swings are boss melee for the tank
 	// role and W3 only. Boss damage, Output, aggro and deaths read BossUnits.
