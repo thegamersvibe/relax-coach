@@ -60,9 +60,9 @@ func activeSpans(v *playerView, events []model.Event, c cfg.Config) ([]interval,
 				gcd = *c.Scoring.GCDEnergyMs
 			}
 			spans = append(spans, interval{start, e.TimeMs + gcd})
-			channels.observe(e, spans, c)
+			channels.observe(e, spans, &c)
 		case model.AuraApplied, model.AuraRefresh, model.AuraRemoved, model.AuraBroken:
-			channels.observe(e, spans, c)
+			channels.observe(e, spans, &c)
 		case model.Damage, model.Missed:
 			if e.Stream == model.SwingLanded || e.Kind == model.Missed && e.SpellID == 0 && e.SpellName == "" && e.Src.ID != e.Dst.ID {
 				spans = append(spans, interval{e.TimeMs, e.TimeMs + *c.Scoring.GCDMs})
@@ -90,22 +90,25 @@ type channelKey struct {
 }
 type channelHolds map[channelKey]channelHold
 type channelHold struct {
+	active  channelCast
+	pending channelCast // unmatched opening: success or aura, in either order
+}
+type channelCast struct {
 	at   int64
-	cast int // one-based index in spans; zero while waiting for success
-	aura bool
+	cast int // one-based span index, zero for none, -1 for an unmatched aura
 }
 
 // Replace, don't add to, the ordinary GCD: a cancellation can be shorter.
 // The cast-start cap guards stale starts, not observed aura lifetimes.
 func (h channelHold) finish(spans []interval, end int64) {
-	if h.cast != 0 && h.aura {
-		spans[h.cast-1] = interval{h.at, end}
+	if h.active.cast > 0 {
+		spans[h.active.cast-1] = interval{h.active.at, end}
 	}
 }
 
 // The opening lines can come in either order (even on refresh); require
 // both within one GCD. No matching close means no speculative extension.
-func (holds channelHolds) observe(e model.Event, spans []interval, c cfg.Config) {
+func (holds channelHolds) observe(e model.Event, spans []interval, c *cfg.Config) {
 	if !slices.Contains(c.ClassSpells.ActivityChannels, e.SpellID) {
 		return
 	}
@@ -114,21 +117,27 @@ func (holds channelHolds) observe(e model.Event, spans []interval, c cfg.Config)
 		key.target = e.Src.ID
 	}
 	h := holds[key]
-	near := e.TimeMs-h.at <= *c.Scoring.GCDMs
+	near := e.TimeMs-h.pending.at <= *c.Scoring.GCDMs
 	switch e.Kind {
 	case model.CastSuccess:
-		h.finish(spans, e.TimeMs)
-		holds[key] = channelHold{at: e.TimeMs, cast: len(spans), aura: near && h.cast == 0 && h.aura}
-	case model.AuraApplied, model.AuraRefresh:
-		if h.cast != 0 && !h.aura && near {
-			h.aura = true
+		cast := channelCast{e.TimeMs, len(spans)}
+		if h.pending.cast < 0 && near {
+			holds[key] = channelHold{active: cast}
+		} else {
+			h.pending = cast
 			holds[key] = h
-			return
 		}
+	case model.AuraApplied, model.AuraRefresh:
+		// A refresh closes the preceding hold. A fresh application
+		// means we lost its removal, not that it lasted until now.
 		if e.Kind == model.AuraRefresh {
 			h.finish(spans, e.TimeMs)
 		}
-		holds[key] = channelHold{at: e.TimeMs, aura: true}
+		if h.pending.cast > 0 && near {
+			holds[key] = channelHold{active: h.pending}
+		} else {
+			holds[key] = channelHold{pending: channelCast{e.TimeMs, -1}}
+		}
 	case model.AuraRemoved, model.AuraBroken:
 		h.finish(spans, e.TimeMs)
 		delete(holds, key)
