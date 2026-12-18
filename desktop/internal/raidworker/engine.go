@@ -133,6 +133,7 @@ func analyze(ctx context.Context, raw io.Reader, c cfg.Config, ceiling int64) ([
 		},
 	}
 	params.TankStanceMarkers, params.BearSpans = score.TankMarkers(c) // 1.9.11 R2
+	params.PrepAuraCategories = c.PrepAuraCategories()
 	params.SpecFor = fights.TalentSpecFor(params)
 	projections := map[int]*runProjection{}
 	parsed, e := fights.Stream(seeker, func(r io.Reader, emit func(model.Event)) error {
