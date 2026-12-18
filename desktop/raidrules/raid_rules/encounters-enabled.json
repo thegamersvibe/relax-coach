@@ -62,7 +62,7 @@
     {
       "id": 3339,
       "name": "Time-Lost Battalion",
-      "source": "Hyjal Summit (instance 2981). One real log, 1 kill (16 Dec): three commanders are the encounter's boss units, each tanked and each killed (one UNIT_DIED line apiece); the max-health rule picked only 250080, so the other two commanders' damage and swings were read as adds. All three are listed by NPC id. The troops are not listed: they stay adds. No avoidable mechanic is entered.",
+      "source": "Hyjal Summit (instance 2981). One real log, 1 kill (16 Dec): three commanders are the encounter's boss units, each tanked and each killed (one UNIT_DIED line apiece); the max-health rule picked only 250080, so the other two commanders' damage and swings were read as adds. All three are listed by NPC id. The troops are not listed: they stay adds. Two avoidable mechanics are entered from the same log: Boulder Toss (1291088) and Fel Fire (1313148).",
       "boss_units": [
         {
           "id": 250080,
