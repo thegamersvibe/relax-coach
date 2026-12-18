@@ -3704,5 +3704,12 @@
     "new": "\tif !b.Present {\n\t\treturn with\n\t}",
     "killed_by": "TestUtilityNotCountedWithoutAScore",
     "rule": "R1 (1.10.5 review r2): Utility counts only on a fight scored without it"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_healer.go",
+    "old": "\tif c.Scoring.Healer.TeamChargeOff {\n\t\tteam = nil\n\t}\n",
+    "new": "\tif false {\n\t\tteam = nil\n\t}\n",
+    "killed_by": "TestSwitchTeamChargeOffLoneHealer",
+    "rule": "F2 (1.10.5 review r2): team charge off excludes the team measure, also for a lone healer (no nil weight)"
   }
 ]
