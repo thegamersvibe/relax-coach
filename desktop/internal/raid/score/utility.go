@@ -147,7 +147,7 @@ func dispels(f model.Fight, events []model.Event, end int64, v *playerView, all 
 			open[k] = apps
 			eligible, mine := 0, false
 			for id, p := range all {
-				if p.role == "healer" && slices.Contains(h.ClassTypes[f.Classes[id]], t[0]) && aliveAt(p, e.TimeMs) {
+				if (p.role == "healer" || p == v) && slices.Contains(h.ClassTypes[f.Classes[id]], t[0]) && aliveAt(p, e.TimeMs) {
 					eligible++
 					mine = mine || p == v
 				}
@@ -200,6 +200,11 @@ func dispels(f model.Fight, events []model.Event, end int64, v *playerView, all 
 	counts["dispel_opportunity_hundredths"] = round(mul(opportunity, integer(100)))
 	if opportunity.Sign() == 0 || sample.Cmp(decimal(c.Scoring.Healer.UtilityMinOpportunities)) < 0 {
 		return nil
+	}
+	// A DPS or tank joins the eligible healers for their own fair share
+	// only. Other potential helpers do not dilute that share.
+	if v.role != "healer" {
+		return roleDispelPoints(done, opportunity, c.Scoring.Healer)
 	}
 	return fairShare(integer(done), opportunity)
 }
@@ -344,6 +349,11 @@ func healerUtilityPart(f model.Fight, v *playerView, all map[string]*playerView,
 		return parts
 	}
 	built := makePartExact("utility", measures, enabledWeights(c.Scoring.Healer.UtilityWeights, func(m string) bool { return slices.Contains(c.Scoring.Healer.UtilityOff, m) }), maps.Clone(base.Evidence.Counts), c)
+	return keepUtility(parts, i, built, weights, c)
+}
+
+func keepUtility(parts []partResult, i int, built partResult, weights map[string]float64, c cfg.Config) []partResult {
+	base := parts[i]
 	if !built.Tenths.Present {
 		return parts
 	}
