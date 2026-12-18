@@ -66,10 +66,14 @@ const (
 // the map line alone reads as an open-world run. The copy then leaves out the
 // range's first lines, which the source read outside and so into no run, up
 // to the first line the source reads again: a header, a zone line into an
-// instance, or the run's first fight line. The copy does the same whenever the
-// range starts outside: the source clears what it read outside (a flask) when
-// the later run starts, and the copy's parser cannot tell those lines from a
-// night-start prelude (B1, ruling R9). The copy is still the file header and
+// instance, or the run's first fight line. After a zone exit (context
+// restored) the copy skips the same way only where the source cleared what it
+// read outside (a flask) as the previous run ended: a cutting header in the
+// gap, or leaving an instance with a nonzero id and difficulty (fights.go
+// resetPrep, Run.PrepReset). The copy's parser cannot tell those lines from a
+// night-start prelude (B1, rulings R9 and R9c). After a difficulty-0 run the
+// source keeps them for the next pull, so the copy keeps the exit context and
+// the whole gap. Either way the copy is the file header, the zone context and
 // one contiguous span of the source's own bytes.
 // Re-encoding and scoring read this same bounded file.
 func trimNight(ctx context.Context, dir, source string, a Analysis) (string, error) {
@@ -138,7 +142,15 @@ func trimNight(ctx context.Context, dir, source string, a Analysis) (string, err
 		}
 	}
 	start, length := a.offset, a.length
-	if state == zoneOutsideInferred || state == zoneOutside {
+	// R9c: after a zone exit, skip the gap only where the source cleared
+	// preparation as the previous run ended. fights.go:349-358 computes
+	// resetPrep := cut || instance != 0 && difficulty != 0 for the instance
+	// being left (before pendingExit is normalized), and :374-383 clears only
+	// for an initialized run. fights.Build records that decision
+	// (Run.PrepReset); the engine passes it as a.gapReset. After a
+	// difficulty-0 run the source keeps a flask drunk outside for the next
+	// pull, so the copy keeps the exit context and the whole gap (K's layout).
+	if state == zoneOutsideInferred || state == zoneOutside && a.gapReset {
 		if a.first < a.offset || a.first >= a.offset+a.length {
 			return "", ErrIntegrity
 		}

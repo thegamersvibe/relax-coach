@@ -136,6 +136,13 @@ type Run struct {
 	// pull, as the source did. Never part of the night file, the pack or a
 	// fight's identity.
 	LastOffset, LastLen int64 `json:"-"`
+	// PrepReset: the boundary that ended this run cleared the preparation
+	// auras read so far (flush's resetPrep: a cutting header, or leaving an
+	// instance with a nonzero id and difficulty), so lines read outside after
+	// this run never reach the next run's pulls. The worker's trimmed copy of
+	// the next run skips that gap only then (R9c). Never part of the night
+	// file, the pack or a fight's identity.
+	PrepReset bool `json:"-"`
 }
 
 // Build consumes decoded events in file order. Wall time is used for windows,
@@ -381,6 +388,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		if resetPrep {
 			clear(prep)
 		}
+		r.PrepReset = resetPrep
 		r.InstanceID, r.EndMs = instance, max(r.StartMs, end)
 		r.AmbiguousClock = r.EndMs < unvouchedMs
 		var size int64
