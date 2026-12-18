@@ -259,6 +259,23 @@ func (s *actorIndex) finish(r *Run, facts []fightFacts, p Params) {
 	}
 }
 
+// A listed unit can appear only in a shield caster or advanced block.
+// Keep one sighting per GUID; a bare InfoUnit must not erase a named actor.
+func selectorActors(events []model.Event) map[string]model.Actor {
+	units := map[string]model.Actor{}
+	for _, e := range events {
+		if creature(e.InfoUnit) && units[e.InfoUnit].ID == "" {
+			units[e.InfoUnit] = model.Actor{ID: e.InfoUnit}
+		}
+		for _, a := range [...]model.Actor{e.Src, e.Dst, e.Caster} {
+			if creature(a.ID) {
+				units[a.ID] = a
+			}
+		}
+	}
+	return units
+}
+
 // Index-only fights need no timeline events. Retain one damage candidate per
 // source/creature pair, one actor per creature and one maximum per InfoUnit.
 func bossEvidence(f model.Fight) []model.Event {
@@ -266,14 +283,9 @@ func bossEvidence(f model.Fight) []model.Event {
 		return nil
 	}
 	pairs := map[[2]string]model.Event{}
-	units := map[string]model.Actor{}
+	units := selectorActors(f.Events)
 	hp := map[string]int64{}
 	for _, e := range f.Events {
-		for _, a := range []model.Actor{e.Src, e.Dst} {
-			if creature(a.ID) {
-				units[a.ID] = a
-			}
-		}
 		if e.Kind == model.Damage && creature(e.Dst.ID) {
 			pairs[[2]string{e.Src.ID, e.Dst.ID}] = model.Event{Kind: model.Damage, Src: e.Src, Dst: e.Dst}
 		}
@@ -319,22 +331,21 @@ func selectMeleeUnits(f *model.Fight, p Params) {
 	if len(rules) == 0 {
 		return
 	}
-	seen := map[string]bool{}
-	for _, e := range f.Events {
-		for _, a := range []model.Actor{e.Src, e.Dst} {
-			if !creature(a.ID) || seen[a.ID] || slices.Contains(f.BossUnits, a.ID) {
-				continue
-			}
-			seen[a.ID] = true
-			for _, rule := range rules {
-				if matches(a, rule) {
-					f.MeleeUnits = append(f.MeleeUnits, a.ID)
-					break
-				}
+	f.MeleeUnits = listedUnits(selectorActors(f.Events), rules)
+}
+
+func listedUnits(units map[string]model.Actor, rules []CreatureSelector) []string {
+	var ids []string
+	for id, a := range units {
+		for _, rule := range rules {
+			if matches(a, rule) {
+				ids = append(ids, id)
+				break
 			}
 		}
 	}
-	sort.Strings(f.MeleeUnits)
+	sort.Strings(ids)
+	return ids
 }
 
 func selectBossUnits(f *model.Fight, p Params) {
@@ -361,22 +372,7 @@ func selectBossUnits(f *model.Fight, p Params) {
 	}
 	if len(rules) > 0 {
 		// An override can name a boss with no player damage (e.g. a separate phase).
-		for _, e := range f.Events {
-			for _, a := range []model.Actor{e.Src, e.Dst} {
-				if creature(a.ID) {
-					candidates[a.ID] = a
-				}
-			}
-		}
-		for id, a := range candidates {
-			for _, rule := range rules {
-				if matches(a, rule) {
-					f.BossUnits = append(f.BossUnits, id)
-					break
-				}
-			}
-		}
-		sort.Strings(f.BossUnits)
+		f.BossUnits = listedUnits(selectorActors(f.Events), rules)
 		// Validated rules are disjoint; explicit bosses still take priority
 		// for callers supplying their own selectors.
 		f.MeleeUnits = slices.DeleteFunc(f.MeleeUnits, func(id string) bool { return slices.Contains(f.BossUnits, id) })
