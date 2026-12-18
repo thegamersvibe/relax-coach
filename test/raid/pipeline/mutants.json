@@ -357,10 +357,11 @@
   },
   {
     "file": "desktop/internal/raid/pipeline/page.go",
-    "old": "MeleeCells: meleeCellsReady, Swings: playerAvoid.Swings})",
-    "new": "MeleeCells: meleeCellsReady})",
+    "old": "MeleeCells: meleeCellsReady, Swings: playerAvoid.Swings, dropped: dropped})",
+    "new": "MeleeCells: meleeCellsReady, dropped: dropped})",
     "killed_by": "TestTankSwingWhyStreamMatchesOnePass",
-    "rule": "FU-W3 (a): the page hands the stored per-pull swing facts to the Why"
+    "rule": "FU-W3 (a): the page hands the stored per-pull swing facts to the Why",
+    "reanchored": "COMPILED D32: page.go also hands the dropped pulls; same mutation"
   },
   {
     "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
