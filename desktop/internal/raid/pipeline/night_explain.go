@@ -110,7 +110,9 @@ func raiderCard(roster []model.Actor, in ExplainInput) ([]string, []string) {
 			if name == "utility" {
 				switch utilityStatus(in, counted) {
 				case "notCounted":
-					line = "Utility didn't count: it would have lowered your score. It can only help."
+					// Only the pulls where Utility could be scored were
+					// compared; others had too few chances (COMPILED D30a).
+					line = "On the pulls where Utility could be scored, it would have lowered your score, so it didn't count. It can only help."
 				case "excluded":
 					continue // switchLines names the officer rule
 				default:

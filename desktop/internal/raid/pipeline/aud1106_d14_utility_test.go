@@ -11,7 +11,7 @@ import (
 // COMPILED D14 (REVIEW-A06 REQUIRED-2): Utility can only add points for every
 // role, so the card says so for every role and never shows it as a loss.
 func TestD14UtilityCanOnlyHelpEveryRole(t *testing.T) {
-	const notCounted = "Utility didn't count: it would have lowered your score. It can only help."
+	const notCounted = d30aUtilityScoped // the sentence since COMPILED D30a
 	for _, role := range []string{"dps", "tank", "healer"} {
 		// The 16 Dec fight-21 shape: a DPS's Utility was built, then dropped
 		// because it would have lowered the score.
