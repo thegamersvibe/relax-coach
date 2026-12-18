@@ -439,9 +439,10 @@
   },
   {
     "file": "desktop/internal/raid/pipeline/page.go",
-    "old": "score.NewNight(run.Kind, run.Fights, b.prep.Reports, c)",
-    "new": "score.NewNight(model.RunRaid, run.Fights, b.prep.Reports, c)",
-    "killed_by": "TestRaidPageNonRaidRunsMatchMain"
+    "old": "\t\tp.Trash++\n",
+    "new": "",
+    "killed_by": "TestRaidPageNonRaidRunsMatchMain",
+    "rule": "the page counts trash pulls; replaces the former duplicate of #73 (review r2 F-MUT52)"
   },
   {
     "file": "desktop/internal/raid/pipeline/page.go",

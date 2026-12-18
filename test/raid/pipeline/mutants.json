@@ -364,10 +364,10 @@
   },
   {
     "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
-    "old": "if corpse[i] || !slices.Contains(f.BossUnits, e.Src.ID) && !slices.Contains(f.MeleeUnits, e.Src.ID) {",
-    "new": "if corpse[i] {",
+    "old": "\t\t\tsf.hitTotal.Add(sf.hitTotal, big.NewInt(nonneg(e.Absorbed)))\n",
+    "new": "",
     "killed_by": "TestTankSwingWhyStreamMatchesOnePass",
-    "rule": "FU-W3 (c): the build-time count keeps boss and melee unit swings only; an unlisted add's swings never count"
+    "rule": "FU-W3 (c): a landed boss swing's hit size counts its absorbed part (the build-time count); replaces the former duplicate of #32 (review r2 F-MUT52)"
   },
   {
     "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
