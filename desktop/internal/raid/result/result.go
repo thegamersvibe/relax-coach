@@ -26,6 +26,11 @@ const CoverageDetailReady = true
 // On from 1.9.4, after the site reader for these fields shipped.
 const SpecsReaderReady = true
 
+// NightFileSchema at site 2e607f1 refuses either key, including a null
+// mana part. These gates control publication only, never score inputs.
+const ManaReaderReady = false
+const NightModeReaderReady = false
+
 // Explanation contains the exact live EXPLAIN lines, in display order.
 type Explanation struct {
 	Why  []string
@@ -48,6 +53,7 @@ type Input struct {
 	IncludePartReasons                 bool
 	Kind                               model.RunKind
 	ConfigVersion, Build, InstanceName string
+	IncludeMana, IncludeNightMode      bool
 	// NightMode: "killsOnly" when the officers' Kills only night score is on
 	// (scoring 1.10.5 section 12), written on raid nights only; "" writes
 	// nothing.
@@ -142,7 +148,7 @@ func Encode(in Input) (File, error) {
 	root := object{"formatVersion": 1, "nightId": nightID, "contentHash": strings.Repeat("0", 64), "configVersion": in.ConfigVersion, "gameBuild": text(in.Build), "start": timePair(fights[0], in.OffsetH), "loggers": stringsArray(in.Loggers), "fights": fightRows, "players": players}
 	if in.Kind == model.RunRaid {
 		root["raid"] = object{"name": text(in.InstanceName), "instanceId": optional(in.InstanceID)}
-		if in.NightMode != "" {
+		if in.IncludeNightMode && in.NightMode != "" {
 			root["nightMode"] = in.NightMode
 		}
 		root["wipes"] = []any{}

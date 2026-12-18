@@ -13,7 +13,7 @@ import (
 func TestNightModeField(t *testing.T) {
 	kill := model.Fight{ID: "kill", Boss: true, EncounterID: 42, StartMs: 1000, EndMs: 61000, DurationMs: model.Some(60000), Success: model.Some(1)}
 	kill.Players = []model.Actor{{ID: "Player-fixture-member", Name: "InventedMember-Example"}}
-	in := result.Input{Kind: model.RunRaid, ConfigVersion: "1.10.5", InstanceID: model.Some(99), Fights: []model.Fight{kill}}
+	in := result.Input{IncludeNightMode: true, Kind: model.RunRaid, ConfigVersion: "1.10.5", InstanceID: model.Some(99), Fights: []model.Fight{kill}}
 	off, err := result.Encode(in)
 	if err != nil {
 		t.Fatal(err)
