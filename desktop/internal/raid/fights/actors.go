@@ -303,8 +303,10 @@ func keys(m map[string]bool) []string {
 }
 
 func selectBosses(f *model.Fight, p Params) {
-	selectBossUnits(f, p)
+	// Reserve melee-only units before the health fallback. A hit on one
+	// must not turn it into an Output, aggro or death-rule target.
 	selectMeleeUnits(f, p)
+	selectBossUnits(f, p)
 }
 
 // selectMeleeUnits lists the pull's creatures that match the encounter's
@@ -375,6 +377,9 @@ func selectBossUnits(f *model.Fight, p Params) {
 			}
 		}
 		sort.Strings(f.BossUnits)
+		// Validated rules are disjoint; explicit bosses still take priority
+		// for callers supplying their own selectors.
+		f.MeleeUnits = slices.DeleteFunc(f.MeleeUnits, func(id string) bool { return slices.Contains(f.BossUnits, id) })
 		return
 	}
 	if p.BossUnitSelection != "highest_max_health_damaged_creature" {
@@ -382,6 +387,9 @@ func selectBossUnits(f *model.Fight, p Params) {
 	}
 	best := ""
 	for id := range candidates {
+		if slices.Contains(f.MeleeUnits, id) {
+			continue
+		}
 		if hp[id] > 0 && (best == "" || hp[id] > hp[best] || hp[id] == hp[best] && id < best) {
 			best = id
 		}
