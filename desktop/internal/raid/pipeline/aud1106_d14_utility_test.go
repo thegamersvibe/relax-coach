@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -35,10 +36,21 @@ func TestD14UtilityCanOnlyHelpEveryRole(t *testing.T) {
 		in.Summary.Parts["utility"] = rat(913)
 		in.Summary.ExcludedParts = nil
 		why, next = raiderCard(nil, in)
+		seen := false
 		for _, line := range append(why, next...) {
-			if strings.HasPrefix(line, "Utility ") && strings.Contains(line, "weighted points") {
+			// A10 prefixes a one-pull card's loss lines with "Pull N: " (COMPILED D14c).
+			if d14PartLine("Utility").MatchString(line) && strings.Contains(line, "weighted points") {
 				t.Errorf("%s: Utility shown as a loss: %q", role, line)
 			}
+			seen = seen || d14PartLine("Output").MatchString(line)
+		}
+		if !seen {
+			t.Errorf("%s: control: the matcher sees no Output loss line: %q", role, why)
 		}
 	}
+}
+
+// d14PartLine matches a card line about part, with or without A10's "Pull N: " prefix.
+func d14PartLine(part string) *regexp.Regexp {
+	return regexp.MustCompile(`^(Pull [0-9]+: )?` + regexp.QuoteMeta(part) + ` `)
 }
