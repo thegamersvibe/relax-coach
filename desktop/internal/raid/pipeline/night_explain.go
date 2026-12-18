@@ -3,6 +3,7 @@ package pipeline
 import (
 	"fmt"
 	"math/big"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -145,8 +146,9 @@ func raiderCard(roster []model.Actor, in ExplainInput) ([]string, []string) {
 			}
 			// Recovery is a conditional suggestion: cooldown ready is not proof
 			// that an item was in the player's bags.
+			// Insert by its gap so Next stays largest first (COMPILED D22b).
 			if advice := recoveryAction(in, counted, gap); advice != "" {
-				next = append(next, advice)
+				next = insertByGap(next, advice, gap)
 			}
 			continue
 		}
@@ -312,6 +314,23 @@ func recoveryAction(in ExplainInput, counted map[string]*big.Rat, gap *big.Rat) 
 		}
 	}
 	return best
+}
+
+var nextGap = regexp.MustCompile(`−([0-9]+(?:\.[0-9]+)?) points on `)
+
+// insertByGap puts line before the first action whose stated loss is smaller
+// than gap. An action without a stated loss keeps its place.
+func insertByGap(next []string, line string, gap *big.Rat) []string {
+	for i, l := range next {
+		m := nextGap.FindStringSubmatch(l)
+		if m == nil {
+			continue
+		}
+		if v, ok := new(big.Rat).SetString(m[1]); ok && v.Cmp(gap) < 0 {
+			return slices.Insert(next, i, line)
+		}
+	}
+	return append(next, line)
 }
 
 // Labels may come from the log. A first name alone, a possessive, or a

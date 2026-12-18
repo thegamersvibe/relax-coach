@@ -106,3 +106,20 @@ func TestD22CardCopy(t *testing.T) {
 		}
 	})
 }
+
+// COMPILED D22b (REVIEW-A10 finding 4, 14:36Z line): a healer's Next is
+// largest first; the recovery action goes in by its gap, not at the end.
+func TestD22bHealerNextLargestFirst(t *testing.T) {
+	in := d22HealerInput(t)
+	for i := range in.Night.Fights {
+		in.Night.Fights[i].Parts[4] = part("preparation", 0, counts("enchant_missing.back", 1, "measured.enchants", 1, "points_tenths.enchants", 0))
+	}
+	in.Summary.Parts["preparation"] = rat(0)
+	_, next, all := d22Lines(nil, in)
+	if len(next) < 2 {
+		t.Fatalf("want a prepare and a recovery action:\n%s", all)
+	}
+	if !strings.Contains(next[0], "use a mana recovery") {
+		t.Errorf("recovery (largest gap) is not first: %q", next)
+	}
+}
