@@ -37,7 +37,8 @@ func NightRoleParts(runKind model.RunKind, fights []model.Fight, night model.Nig
 		}
 	}
 	// The page shows the role the night was scored as, never a second election.
-	out.Role, out.Split = electNightRole(night.Fights, func(id string) bool { return byID[id].Boss })
+	counts := func(id string) bool { return Counts(runKind, byID[id], c) }
+	out.Role, out.Split = electNightRole(night.Fights, func(id string) bool { return byID[id].Boss }, counts)
 	if out.Role == "" {
 		return out, nil
 	}
@@ -46,7 +47,7 @@ func NightRoleParts(runKind model.RunKind, fights []model.Fight, night model.Nig
 	// measured that part, and farm wipes carry the score's cap factor.
 	set := countedRole(runKind, fights, byID, night, out.Role, c)
 	for _, fs := range night.Fights {
-		if inNightRole(runKind, byID[fs.FightID], fs, out.Role) {
+		if inNightRole(runKind, byID[fs.FightID], fs, out.Role) && counts(fs.FightID) {
 			out.ExcludedParts = append(out.ExcludedParts, fs.ExcludedParts()...)
 		}
 	}

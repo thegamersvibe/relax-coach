@@ -74,10 +74,10 @@ func (s Scoring) validate() error {
 		if err := checkFields("weights."+role+".",
 			fieldCheck{"output", !scoreValue(w.Output)}, fieldCheck{"activity", !scoreValue(w.Activity)},
 			fieldCheck{"mechanics", !scoreValue(w.Mechanics)}, fieldCheck{"utility", !scoreValue(w.Utility)},
-			fieldCheck{"preparation", !scoreValue(w.Preparation)}); err != nil {
+			fieldCheck{"preparation", !scoreValue(w.Preparation)}, fieldCheck{"mana", !scoreValue(w.Mana)}); err != nil {
 			return err
 		}
-		if !same(w.Output+w.Activity+w.Mechanics+w.Utility+w.Preparation, 100) {
+		if !same(w.Output+w.Activity+w.Mechanics+w.Utility+w.Preparation+w.Mana, 100) {
 			return fmt.Errorf("weights.%s: parts must sum to 100", role)
 		}
 	}
@@ -93,6 +93,7 @@ func (s Scoring) validate() error {
 		fieldCheck{"night.farm_wipe_weight", n.FarmWipeWeight < 0 || n.FarmWipeWeight >= n.KillWeight},
 		fieldCheck{"night.farm_wipe_cap", n.FarmWipeCap < 0 || n.FarmWipeCap >= 1},
 		fieldCheck{"night.min_coverage_pull_ms", n.MinCoveragePullMs < 0},
+		fieldCheck{"night.kills_only", n.KillsOnly && (n.TrashShare != 0 || n.WipeWeight != 0 || n.FarmWipeWeight != 0 || n.ProgressRule != "off")},
 		fieldCheck{"confidence.min_coverage", !fraction(c.MinCoverage)},
 		fieldCheck{"confidence.provisional_min_coverage", c.ProvisionalMinCoverage <= 0 || c.ProvisionalMinCoverage >= c.MinCoverage},
 		fieldCheck{"confidence.low_confidence_fight_ms", c.LowConfidenceFightMs <= 0},
@@ -114,6 +115,13 @@ func (s Scoring) validate() error {
 		fieldCheck{"healer.unhealed_team_score", !scoreValue(h.UnhealedTeamScore)},
 		fieldCheck{"healer.unhealed_output_cap", !scoreValue(h.UnhealedOutputCap)},
 		fieldCheck{"healer.low_health_fraction", h.LowHealthFraction != nil && (*h.LowHealthFraction <= 0 || !fraction(*h.LowHealthFraction))},
+		fieldCheck{"healer.output_method", h.OutputMethod != OutputAnswered && h.OutputMethod != OutputLowHealth},
+		fieldCheck{"healer.utility_weights", !validUtilityWeights(h.UtilityWeights)},
+		fieldCheck{"healer.utility_min_opportunities", h.UtilityMinOpportunities < 0},
+		fieldCheck{"healer.utility_off", !validUtilityOff(h.UtilityOff)},
+		fieldCheck{"healer.dispel_off_auras", !validAuraIDs(h.DispelOffAuras)},
+		fieldCheck{"healer.mana_dry_fraction", h.ManaDryFraction <= 0 || h.ManaDryFraction >= 1},
+		fieldCheck{"healer.mana_off", !validManaOff(h.ManaOff)},
 		fieldCheck{"death.full_health_fraction", d.FullHealthFraction <= 0 || !fraction(d.FullHealthFraction)},
 		fieldCheck{"death.min_health_samples", d.MinHealthSamples < 1},
 		fieldCheck{"death.raidwide_share", d.RaidwideShare <= 0 || !fraction(d.RaidwideShare)},
@@ -126,6 +134,10 @@ func (s Scoring) validate() error {
 		fieldCheck{"death.wipe_dead_share", d.WipeDeadShare <= 0 || !fraction(d.WipeDeadShare)},
 		fieldCheck{"death.lost_boss_gap_ms", !positiveOptional(d.LostBossGapMs)},
 		fieldCheck{"death.summary_window_ms", !positiveOptional(d.SummaryWindowMs)},
+		fieldCheck{"death.rescue_reaction_ms", d.RescueReactionMs != nil && *d.RescueReactionMs < 0},
+		fieldCheck{"death.heal_range_yd", !positiveOptional(d.HealRangeYd)},
+		fieldCheck{"death.rescue_position_ms", !positiveOptional(d.RescuePositionMs)},
+		fieldCheck{"death.rescue_reaction_ms", (d.RescueReactionMs == nil) != (d.HealRangeYd == nil) || (d.RescueReactionMs == nil) != (d.RescuePositionMs == nil)},
 		fieldCheck{"new_at_60_seconds", !positiveOptional(s.NewAt60Seconds)},
 		fieldCheck{"activity_cast_cap_ms", s.ActivityCastCapMs <= 0},
 		fieldCheck{"gcd_ms", !positiveOptional(s.GCDMs)},
@@ -155,7 +167,7 @@ func (s Scoring) validate() error {
 		seen[normalized(a.Job)] = true
 	}
 	for part, weights := range s.MeasureWeights {
-		if !oneOf(part, "output", "activity", "mechanics", "utility", "preparation") || len(weights) == 0 {
+		if !oneOf(part, "output", "activity", "mechanics", "utility", "preparation", "mana") || len(weights) == 0 {
 			return fmt.Errorf("measure_weights.%s: invalid/empty part", part)
 		}
 		total := 0.0
@@ -259,6 +271,9 @@ func (c *Config) validate() error {
 		return fmt.Errorf("spec-ids.json: classes: no ids")
 	}
 	if err := c.validateTalentNodes(expected); err != nil {
+		return err
+	}
+	if err := c.Healers.validate(); err != nil {
 		return err
 	}
 	if err := c.validateClassSpells(); err != nil {

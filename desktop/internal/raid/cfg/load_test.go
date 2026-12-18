@@ -66,7 +66,7 @@ func TestLoadConfig(t *testing.T) {
 		t.Fatalf("role defaults: %+v", s.Fights)
 	}
 	if !reflect.DeepEqual(s.Weights.DPS, cfg.PartWeights{Output: 35, Activity: 25, Mechanics: 20, Utility: 10, Preparation: 10}) ||
-		!reflect.DeepEqual(s.Weights.Healer, cfg.PartWeights{Output: 25, Activity: 25, Mechanics: 20, Utility: 20, Preparation: 10}) ||
+		!reflect.DeepEqual(s.Weights.Healer, cfg.PartWeights{Output: 22.5, Activity: 22.5, Mechanics: 18, Utility: 18, Preparation: 9, Mana: 10}) ||
 		!reflect.DeepEqual(s.Weights.Tank, cfg.PartWeights{Output: 10, Activity: 20, Mechanics: 35, Utility: 25, Preparation: 10}) {
 		t.Fatalf("weights: %+v", s.Weights)
 	}

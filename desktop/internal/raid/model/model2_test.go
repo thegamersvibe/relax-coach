@@ -121,7 +121,10 @@ func TestFightWithEveryNewField(t *testing.T) {
 	if d2.OwnerKind != "healers" || len(d2.Owners) != 2 || d2.Owners[1] != "Cato-PvP-EU" || d2.SuggestedCause != "" {
 		t.Errorf("charged death: %+v", d2)
 	}
-	if n := reflect.TypeOf(model.Death{}).NumField(); n != 9 {
+	if d3 := modeltest.DeathOf(healer, "f1", 6000, "unhealed").Owner("nobody").Note("range unknown").Build(); d3.Note != "range unknown" || d.Note != "" || d2.Note != "" {
+		t.Errorf("death note: %+v", d3)
+	}
+	if n := reflect.TypeOf(model.Death{}).NumField(); n != 10 {
 		t.Errorf("Death has %d fields; extend the death checks above for the new one", n)
 	}
 }

@@ -89,6 +89,8 @@ func LoadHostedFS(files fs.FS, raw []byte) (*Config, error) {
 	c.avoidable, c.snapshot.avoidable = cloneHostedAvoidable(avoidable), cloneHostedAvoidable(avoidable)
 	c.avoidableDropped, c.snapshot.avoidableDropped = slices.Clone(dropped), slices.Clone(dropped)
 	c.avoidableDroppedEntries, c.snapshot.avoidableDroppedEntries = entries, entries
+	c.healerDropped, c.snapshot.healerDropped = slices.Clone(doc.HealerDropped), slices.Clone(doc.HealerDropped)
+	c.nightDropped, c.snapshot.nightDropped = slices.Clone(doc.NightDropped), slices.Clone(doc.NightDropped)
 	unseen := unseenFlask(base.PrepRules.Catalogue)
 	c.unseenFlask, c.snapshot.unseenFlask = unseen, unseen
 	return c, nil
@@ -117,6 +119,12 @@ func (doc *HostedRules) overlay(files fs.FS, base *Config) (fs.FS, error) {
 	}
 	scoringRaw, err := hostedPenalty(scoring, doc.MissingPrepItem, note)
 	if err != nil {
+		return nil, err
+	}
+	if scoringRaw, err = hostedHealerScoring(scoringRaw, doc.Healer); err != nil {
+		return nil, err
+	}
+	if scoringRaw, err = hostedNightScoring(scoringRaw, doc.Night); err != nil {
 		return nil, err
 	}
 	return hostedFS{files, map[string][]byte{

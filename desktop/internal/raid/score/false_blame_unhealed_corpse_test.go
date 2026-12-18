@@ -16,7 +16,7 @@ import (
 // fbReview returns the reviewed deaths of P1 and player n's part by name.
 func fbReview(t *testing.T, f model.Fight, n int, part string) ([]model.Death, model.Part) {
 	t.Helper()
-	c := config(t)
+	c := everyHealerConfig(t)
 	ds, _, _, err := death.Review(f, f.EndMs+60000, c)
 	if err != nil {
 		t.Fatal(err)

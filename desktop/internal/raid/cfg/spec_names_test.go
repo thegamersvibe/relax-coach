@@ -82,8 +82,8 @@ func TestRulesNameNoGearingStyle(t *testing.T) {
 			t.Errorf("%s names a gearing style: %q", e.Name(), gearingStyleText.Find(b))
 		}
 	}
-	if files != 15 {
-		t.Fatalf("checked %d rules files, want 15", files)
+	if files != 16 { // 16: healer-support.json (scoring 1.10.5)
+		t.Fatalf("checked %d rules files, want 16", files)
 	}
 }
 

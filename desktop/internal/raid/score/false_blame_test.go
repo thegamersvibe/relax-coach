@@ -86,7 +86,7 @@ func fbFight(enc int64, ev ...model.Event) model.Fight {
 // player n's mechanics evidence counts.
 func fbCounts(t *testing.T, f model.Fight, n int, review bool) map[string]int64 {
 	t.Helper()
-	c := config(t)
+	c := noRescueConfig(t)
 	var ds []model.Death
 	if review {
 		var err error

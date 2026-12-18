@@ -64,8 +64,8 @@
   },
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "matched[v.actor.Name]",
-    "new": "matched[\"\"]",
+    "old": "preparation(f, id, v.role, matched[v.actor.Name], c)",
+    "new": "preparation(f, id, v.role, matched[\"\"], c)",
     "killed_by": "TestLoneTankCoverage",
     "rule": "matched reports reach scoring"
   },
@@ -1200,10 +1200,11 @@
   },
   {
     "file": "desktop/internal/raid/score/numbers.go",
-    "old": "mul(div(measured, available), integer(100))",
-    "new": "mul(div(measured, integer(100)), integer(100))",
+    "old": "mul(div(covered, available), integer(100))",
+    "new": "mul(div(covered, integer(100)), integer(100))",
     "killed_by": "TestNotBuiltCoverageMaxima",
-    "rule": "coverage normalized by available role weight"
+    "rule": "coverage normalized by available role weight",
+    "reanchored": "R1 (1.10.5): the coverage basis is covered (every part but an add-only Utility); same mutation"
   },
   {
     "file": "desktop/internal/raid/score/score.go",
@@ -1228,22 +1229,22 @@
   },
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "if f.Boss && v.role == \"tank\" && v.observed && v.aliveMs > 0 {",
-    "new": "if v.role == \"tank\" && v.observed && v.aliveMs > 0 {",
+    "old": "if f.Boss && v.role == \"tank\" && v.observed && v.aliveMs > 0 && Counts(n.runKind, f, c) {",
+    "new": "if v.role == \"tank\" && v.observed && v.aliveMs > 0 && Counts(n.runKind, f, c) {",
     "killed_by": "TestLoneTankJudgedPerNightTrueLoneTank",
     "rule": "S1: only boss fights make a second tank"
   },
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "if f.Boss && v.role == \"tank\" && v.observed && v.aliveMs > 0 {",
-    "new": "if f.Boss && v.role == \"tank\" && v.aliveMs > 0 {",
+    "old": "if f.Boss && v.role == \"tank\" && v.observed && v.aliveMs > 0 && Counts(n.runKind, f, c) {",
+    "new": "if f.Boss && v.role == \"tank\" && v.aliveMs > 0 && Counts(n.runKind, f, c) {",
     "killed_by": "TestLoneTankJudgedPerNightTrueLoneTank",
     "rule": "S1: a second tank must act in the boss fight"
   },
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "if f.Boss && v.role == \"tank\" && v.observed && v.aliveMs > 0 {",
-    "new": "if f.Boss && v.role == \"tank\" && v.observed {",
+    "old": "if f.Boss && v.role == \"tank\" && v.observed && v.aliveMs > 0 && Counts(n.runKind, f, c) {",
+    "new": "if f.Boss && v.role == \"tank\" && v.observed && Counts(n.runKind, f, c) {",
     "killed_by": "TestLoneTankJudgedPerNightTrueLoneTank",
     "rule": "r1 survivor: a second tank must be alive in the boss fight"
   },
@@ -3633,5 +3634,82 @@
     "new": "return runKind == model.RunRaid",
     "killed_by": "TestSurvivalPooled",
     "rule": "W3 pull set: nothing while the switch is off"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "return div(integer(max(int64(0), m.needActiveMs)), integer(m.needMs-m.forcedMs))",
+    "new": "return div(integer(max(int64(0), m.needActiveMs)), integer(m.needMs))",
+    "killed_by": "TestManaActivityLeavesForcedIdleOut",
+    "rule": "1.10.5 review S5: forced idle leaves the need-aware Activity denominator"
+  },
+  {
+    "file": "desktop/internal/raid/score/answered.go",
+    "old": "case e.Kind == model.Damage && e.Stream != model.SwingSource:",
+    "new": "case e.Kind == model.Damage && true:",
+    "killed_by": "TestAnsweredHealingSkipsSwingSource",
+    "rule": "1.10.5 second opinion survivor 1: a swing-source duplicate adds no debt"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "if s.end-s.start >= least {",
+    "new": "if s.end-s.start > least {",
+    "killed_by": "TestManaEpisodeMinimumIsInclusive",
+    "rule": "1.10.5 second opinion survivor 2: the dry-episode minimum is inclusive"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "if !spent[r.ID][u] && u >= ep.start-reaction && u <= ep.end {",
+    "new": "if !spent[r.ID][u] && u >= ep.start-0*reaction && u <= ep.end {",
+    "killed_by": "TestManaRecoveryJustBeforeEpisodeCredits",
+    "rule": "1.10.5 second opinion survivor 3: a recovery within the reaction allowance before the episode answers it"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "spec != \"\" && f.Specs[id] == spec && p.mana != nil",
+    "new": "spec != \"\" && f.Specs[id] != \"\" && p.mana != nil",
+    "killed_by": "TestManaWastedSameSpecOnly",
+    "rule": "1.10.5 second opinion survivor 4: wasted mana compares same-spec healers only"
+  },
+  {
+    "file": "desktop/internal/raid/score/utility.go",
+    "old": "if end, gone := closed[k]; !ok && gone && end.at == e.TimeMs {",
+    "new": "if end, gone := closed[k]; !ok && gone && end.at <= e.TimeMs {",
+    "killed_by": "TestUtilityStaleRemovalNoCredit",
+    "rule": "1.10.5 second opinion survivor 5: only a same-millisecond removal is claimed after the aura ended"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if mana, ok := manaPart(f, v, all, matched[v.actor.Name], c); ok {",
+    "new": "if mana, ok := manaPart(f, v, all, nil, c); ok {",
+    "killed_by": "TestManaStockRule",
+    "rule": "1.10.5 second opinion anchor audit: the mana part reads the player's own bag report (matched preparation binding)"
+  },
+  {
+    "file": "desktop/internal/raid/score/utility.go",
+    "old": "built.addOnly = true",
+    "new": "built.addOnly = false",
+    "killed_by": "TestUtilityNeverLowersNightScore",
+    "rule": "R1 (1.10.5 review r2): a kept Utility stays out of the coverage basis"
+  },
+  {
+    "file": "desktop/internal/raid/score/numbers.go",
+    "old": "\t\tif !p.addOnly {\n\t\t\tavailable = add(available, weight)\n\t\t}",
+    "new": "\t\tavailable = add(available, weight)",
+    "killed_by": "TestUtilityNeverCostsTheRank",
+    "rule": "R1 (1.10.5 review r2): an add-only part adds no available weight, so night coverage and the rank threshold never move"
+  },
+  {
+    "file": "desktop/internal/raid/score/utility.go",
+    "old": "\tif !b.Present {\n\t\treturn parts\n\t}",
+    "new": "\tif !b.Present {\n\t\treturn with\n\t}",
+    "killed_by": "TestUtilityNotCountedWithoutAScore",
+    "rule": "R1 (1.10.5 review r2): Utility counts only on a fight scored without it"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_healer.go",
+    "old": "\tif c.Scoring.Healer.TeamChargeOff {\n\t\tteam = nil\n\t}\n",
+    "new": "\tif false {\n\t\tteam = nil\n\t}\n",
+    "killed_by": "TestSwitchTeamChargeOffLoneHealer",
+    "rule": "F2 (1.10.5 review r2): team charge off excludes the team measure, also for a lone healer (no nil weight)"
   }
 ]

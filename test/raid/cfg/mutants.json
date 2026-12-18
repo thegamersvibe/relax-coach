@@ -1249,7 +1249,7 @@
   },
   {
     "file": "desktop/internal/raid/cfg/validate.go",
-    "old": "!oneOf(part, \"output\", \"activity\", \"mechanics\", \"utility\", \"preparation\") || len(weights) == 0",
+    "old": "!oneOf(part, \"output\", \"activity\", \"mechanics\", \"utility\", \"preparation\", \"mana\") || len(weights) == 0",
     "new": "false || len(weights) == 0",
     "killed_by": "TestReviewSurvivorCases",
     "reviewer_hand_index": 24
@@ -2264,8 +2264,8 @@
   },
   {
     "file": "desktop/internal/raid/cfg/hosted_rules.go",
-    "old": "p.soft = soft || depth == 0 && key == \"avoidable\"",
-    "new": "p.soft = soft || key == \"avoidable\"",
+    "old": "p.soft = soft || depth == 0 && (key == \"avoidable\" || key == \"healer\" || key == \"night\")",
+    "new": "p.soft = soft || (key == \"avoidable\" || key == \"healer\" || key == \"night\")",
     "killed_by": "TestHostedAvoidableNestedRawProblemsStayStrict",
     "rule": "leniency is the top-level avoidable section only"
   },

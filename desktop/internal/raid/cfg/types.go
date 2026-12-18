@@ -21,6 +21,7 @@ type Config struct {
 	Forever     *ForeverBaseline
 	Melee       *MeleeBaseline // W3 melee cells (baseline-melee.json), optional
 	Support     Support
+	Healers     HealerSupport // healer-support.json (scoring 1.10.5 healer Utility)
 	Candidates  Candidates
 	Encounters  Encounters
 	Consumables Consumables
@@ -37,6 +38,11 @@ type Config struct {
 	// avoidableDroppedEntries: how many entries those refusals left out
 	// (HostedAvoidableDroppedEntries).
 	avoidableDroppedEntries int
+	// healerDropped: officer healer-section entries not applied, one refusal
+	// each (HostedHealerDropped; scoring 1.10.5 section 5).
+	healerDropped []HostedRefusal
+	// nightDropped: officer night-section entries not applied (section 12).
+	nightDropped []HostedRefusal
 }
 
 type Scoring struct {
@@ -83,6 +89,9 @@ type PartWeights struct {
 	Mechanics   float64 `json:"mechanics"`
 	Utility     float64 `json:"utility"`
 	Preparation float64 `json:"preparation"`
+	// Mana: the healer mana part (scoring 1.10.5 section 13); 0 for dps
+	// and tank.
+	Mana float64 `json:"mana"`
 }
 type NightWeights struct {
 	TrashShare    float64 `json:"trash_share"`
@@ -104,6 +113,11 @@ type NightWeights struct {
 	// MinCoveragePullMs: a boss pull shorter than this carries no coverage
 	// weight (its score weight stays); 0 switches it off.
 	MinCoveragePullMs int64 `json:"min_coverage_pull_ms"`
+	// KillsOnly: the officers' "Kills only" night score (scoring 1.10.5
+	// section 12): boss wipes and trash leave the night score of a raid run.
+	// It requires trash_share 0, wipe_weight 0, farm_wipe_weight 0 and
+	// progress_rule "off".
+	KillsOnly bool `json:"kills_only"`
 }
 type Confidence struct {
 	MinCoverage            float64 `json:"min_coverage"`
@@ -123,7 +137,37 @@ type Healer struct {
 	UnhealedTeamScore float64  `json:"unhealed_team_score"`
 	UnhealedOutputCap float64  `json:"unhealed_output_cap"`
 	LowHealthFraction *float64 `json:"low_health_fraction"`
+	// OutputMethod picks the individual Output measure (scoring 1.10.5):
+	// "answered" (healing that answered damage the target took this pull)
+	// or "low_health" (the 1.10.4 measure: healing on players last seen at
+	// or below LowHealthFraction).
+	OutputMethod string `json:"output_method"`
+	// UtilityWeights: the healer Utility measures (dispels, mana,
+	// battle_rez; scoring 1.10.5). Kept here, not in measure_weights, so
+	// the utility part of other roles stays as it was.
+	UtilityWeights map[string]float64 `json:"utility_weights"`
+	// UtilityMinOpportunities: the dispel measure exists from this many
+	// (fractional) removal opportunities.
+	UtilityMinOpportunities float64 `json:"utility_min_opportunities"`
+	// Officer switches (scoring 1.10.5 section 5), all off-only: the zero
+	// value is the built-in policy. TeamChargeOff: an unhealed death costs
+	// healers no points (the verdict stays). UtilityOff: Utility measures
+	// left out. DispelOffAuras: debuffs that are no dispel opportunity.
+	TeamChargeOff  bool     `json:"team_charge_off"`
+	UtilityOff     []string `json:"utility_off"`
+	DispelOffAuras []int64  `json:"dispel_off_auras"`
+	// Mana management (scoring 1.10.5 section 13). ManaDryFraction: own mana
+	// at or below this share of his maximum is dry. ManaOff: the officers'
+	// switched-off signals (capacity, dry_recovery, wasted_mana).
+	ManaDryFraction float64  `json:"mana_dry_fraction"`
+	ManaOff         []string `json:"mana_off"`
 }
+
+// The healer Output methods (Healer.OutputMethod).
+const (
+	OutputAnswered  = "answered"
+	OutputLowHealth = "low_health"
+)
 
 // Fights supplies pull and role rules. On raid runs the tank share uses effective
 // hostile melee damage to participants (boss units only on bosses); other runs
@@ -160,6 +204,15 @@ type Death struct {
 	UnhealedMinMs         int64   `json:"unhealed_min_ms"`
 	LostBossGapMs         *int64  `json:"lost_boss_gap_ms"`
 	SummaryWindowMs       *int64  `json:"summary_window_ms"`
+	// The unhealed charge's rescue test (scoring 1.10.5): a charge needs a
+	// rescue window of gcd_ms + RescueReactionMs, and a healer is charged
+	// only within HealRangeYd of the victim. Both null: the 1.10.4 charge
+	// (every healer alive at the death).
+	RescueReactionMs *int64 `json:"rescue_reaction_ms"`
+	HealRangeYd      *int64 `json:"heal_range_yd"`
+	// RescuePositionMs: how far before the death a position still counts
+	// for the range test (each unit's latest one in it).
+	RescuePositionMs *int64 `json:"rescue_position_ms"`
 }
 type Toggles struct {
 	RequiredConsumables bool `json:"required_consumables"`

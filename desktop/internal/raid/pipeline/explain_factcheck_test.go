@@ -103,6 +103,23 @@ func TestFactcheckHealerShareMatchedPerPull(t *testing.T) {
 	}
 }
 
+// Scoring 1.10.5: under the answered-healing Output the healer line states
+// answered healing (heals answering damage taken, plus consumed absorbs)
+// against the equal share matched per pull, not the low-health healing that
+// no longer scores.
+func TestFactcheckHealerAnsweredShare(t *testing.T) {
+	in := dpsInput(t)
+	in.Summary.Role = "healer"
+	in.Night.Fights[0].Role = "healer"
+	in.Night.Fights[0].Parts[0] = part("output", 500, counts("low_health_effective", 900, "team_low_health_effective", 1000, "answered_effective", 1000, "answered_absorb", 500, "team_answered", 6000, "baseline_players", 4))
+	in.Summary.Parts["output"] = rat(500)
+	why, _ := explainShown(in)
+	want := "25.0% of the healers' answered healing (heals that answered damage the player had taken this pull, absorbs included), against an equal share of 25.0% matched per pull (4 healers)"
+	if !strings.HasPrefix(why[0], "Output 50.0 (") || !strings.HasSuffix(why[0], want) {
+		t.Fatalf("healer line %q", why[0])
+	}
+}
+
 // Rule 3: output names its scope: the pulls, boss versus trash, and that
 // it is a mean of per-pull ratios with each pull weighted equally.
 func TestFactcheckOutputNamesItsScope(t *testing.T) {

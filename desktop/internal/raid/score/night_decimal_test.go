@@ -13,7 +13,7 @@ func TestNightExactDecimalTrashCap(t *testing.T) {
 	c := tunedScoring(t, func(m map[string]any) {
 		n := m["night"].(map[string]any)
 		n["trash_share"], n["max_trash_share"], n["min_boss_share"] = .2, .2, .8
-		m["weights"].(map[string]any)["tank"] = map[string]any{"output": 0, "activity": 0, "mechanics": 100, "utility": 0, "preparation": 0}
+		m["weights"].(map[string]any)["tank"] = map[string]any{"output": 0, "activity": 0, "mechanics": 100, "utility": 0, "preparation": 0, "mana": 0}
 		m["measure_weights"].(map[string]any)["mechanics"] = map[string]any{"deaths": 75, "boss_swings": 0, "avoidable": 25}
 	})
 	f := fixture("tank")

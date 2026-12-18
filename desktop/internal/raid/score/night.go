@@ -259,7 +259,7 @@ func countedRole(runKind model.RunKind, fights []model.Fight, byID map[string]mo
 	var rows []row
 	for _, fs := range night.Fights {
 		f := byID[fs.FightID]
-		if !inNightRole(runKind, f, fs, role) {
+		if !inNightRole(runKind, f, fs, role) || !Counts(runKind, f, c) {
 			continue
 		}
 		w, kept := out.Totals.include(f, fs, integer(0), farm[f.ID], runKind, c)
@@ -447,4 +447,16 @@ func FarmWipes(runKind model.RunKind, fights []model.Fight, c cfg.Config) map[st
 		}
 	}
 	return out
+}
+
+// Counts reports whether a fight row is in the night score. Under the
+// officers' Kills only rule (scoring 1.10.5 section 12) a raid run's boss
+// wipes and trash rows are not: every walk that builds the night (its score,
+// coverage, core rule, dropped-boss fallback, farm cap and contributing set)
+// starts here, and so do the night-role election, tank eligibility, W3
+// survival pooling, the night Baseline and the page's player evidence. Only
+// a confirmed kill (Success == 1) counts: a boss pull with an unknown
+// outcome is not a kill under this rule.
+func Counts(runKind model.RunKind, f model.Fight, c cfg.Config) bool {
+	return !c.Scoring.Night.KillsOnly || runKind != model.RunRaid || f.Boss && f.Success == model.Some(1)
 }

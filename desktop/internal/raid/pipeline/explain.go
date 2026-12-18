@@ -261,7 +261,7 @@ func nonneg(o model.Opt) int64 {
 	return max(int64(0), o.V)
 }
 
-var explainParts = []string{"output", "activity", "mechanics", "utility", "preparation"}
+var explainParts = []string{"output", "activity", "mechanics", "utility", "preparation", "mana"}
 
 func partTitle(name string) string { return strings.ToUpper(name[:1]) + name[1:] }
 
@@ -314,6 +314,8 @@ type partEvidence struct {
 	medianMs *big.Rat   // sum of median share × pull length (activity)
 	medianW  int64      // sum of the pull lengths medianMs weighs
 	equal    *big.Rat   // sum of each pull's team amount / its team size (healer)
+	// equalAnswered is equal for answered healing (team_answered, 1.10.5).
+	equalAnswered *big.Rat
 	// Boss output, pooled over boss pulls only (factcheck rule 3): own boss
 	// damage, the role median rate times each pull's length, alive and pull
 	// time, and the peers behind those medians.
@@ -353,7 +355,7 @@ func avoidableKey(k string) bool {
 var bagSnapshot = map[string]bool{"potion_count": true, "food_count": true, "better_gear_slots": true}
 
 func gather(in ExplainInput, name string) partEvidence {
-	e := partEvidence{sum: map[string]int64{}, measured: map[string]bool{}, points: map[string][]int64{}, driver: map[string]int64{}, weighted: map[string]*big.Rat{}, medianMs: new(big.Rat), equal: new(big.Rat), bossRef: new(big.Rat)}
+	e := partEvidence{sum: map[string]int64{}, measured: map[string]bool{}, points: map[string][]int64{}, driver: map[string]int64{}, weighted: map[string]*big.Rat{}, medianMs: new(big.Rat), equal: new(big.Rat), equalAnswered: new(big.Rat), bossRef: new(big.Rat)}
 	counted, _ := countedFights(in)
 	for _, fs := range in.Night.Fights {
 		if counted[fs.FightID] == nil {
@@ -404,6 +406,9 @@ func gather(in ExplainInput, name string) partEvidence {
 			}
 			if n := c["baseline_players"]; n > 0 && c["team_low_health_effective"] > 0 {
 				e.equal.Add(e.equal, big.NewRat(c["team_low_health_effective"], n))
+			}
+			if n := c["baseline_players"]; n > 0 && c["team_answered"] > 0 {
+				e.equalAnswered.Add(e.equalAnswered, big.NewRat(c["team_answered"], n))
 			}
 			switch {
 			case strings.HasPrefix(p.Baseline, "external:forever-logs:") && c["compared_ms"] > 0 && c["baseline_median_num"] > 0 && c["baseline_median_den"] > 0:
@@ -771,7 +776,7 @@ func explainPlayer(in ExplainInput) (why, next, diag []string) {
 	} else if s.Role == "healer" {
 		w = in.Config.Scoring.Weights.Healer
 	}
-	weights := map[string]float64{"output": w.Output, "activity": w.Activity, "mechanics": w.Mechanics, "utility": w.Utility, "preparation": w.Preparation}
+	weights := map[string]float64{"output": w.Output, "activity": w.Activity, "mechanics": w.Mechanics, "utility": w.Utility, "preparation": w.Preparation, "mana": w.Mana}
 	total := new(big.Rat)
 	for _, name := range explainParts {
 		// The engine's basis: measured parts only (a part with no points,
@@ -803,11 +808,21 @@ func explainPlayer(in ExplainInput) (why, next, diag []string) {
 			continue // points lost but no log fact names why
 		}
 		diag = append(diag, partTitle(name)+" "+Decimal(points)+" (−"+l+"): "+r.driver)
+		if healerDriverShown(in, name, e) {
+			why = append(why, diag[len(diag)-1])
+		}
 		rows = append(rows, r)
 	}
 	if line := wipesLine(in); line != "" {
 		why = append(why, line)
 	}
+	if line := killsOnlyLine(in); line != "" {
+		why = append(why, line)
+	}
+	if line := manaLine(in); line != "" {
+		why = append(why, line)
+	}
+	why = append(why, switchLines(in)...)
 	why = append(why, noPeerLines(in)...)
 	why = append(why, offTankLines(in)...)
 	why = append(why, tankSwingLines(in)...)
@@ -890,6 +905,30 @@ func offTankLines(in ExplainInput) []string {
 		}
 	}
 	return lines
+}
+
+// killsOnlyLine names the officers' Kills only rule (scoring 1.10.5 section
+// 12.5) and the boss kills the night score counted; "" with the rule off.
+func killsOnlyLine(in ExplainInput) string {
+	if !in.Config.Scoring.Night.KillsOnly || in.RunKind != model.RunRaid {
+		return ""
+	}
+	counted, _ := countedFights(in)
+	var kills, unknown int64
+	for _, fs := range in.Night.Fights {
+		f := in.Fights[fs.FightID]
+		if counted[fs.FightID] != nil && f.Boss {
+			kills++
+		}
+		if f.Boss && !f.Success.Present {
+			unknown++ // not a confirmed kill: not counted
+		}
+	}
+	line := "Kills only (officer rule): " + plural(kills, "boss kill", "boss kills") + " counted; wipes and trash are not in this score."
+	if unknown > 0 {
+		line += " " + plural(unknown, "boss pull with an unknown outcome was", "boss pulls with an unknown outcome were") + " not counted."
+	}
+	return line
 }
 
 func wipesLine(in ExplainInput) string {
@@ -1023,6 +1062,15 @@ func drive(in ExplainInput, name string, e partEvidence) (string, []fixOption) {
 		if len(e.external) > 0 {
 			return strings.Join(e.external, "; "), nil
 		}
+		// Scoring 1.10.5: the measure officers set (healer.output_method)
+		// names the line; answered healing includes consumed absorbs.
+		if in.Config.Scoring.Healer.OutputMethod == cfg.OutputAnswered && c["team_answered"] > 0 {
+			d := ratPct1(big.NewRat(c["answered_effective"]+c["answered_absorb"], c["team_answered"])) + " of the healers' answered healing (heals that answered damage the player had taken this pull, absorbs included)"
+			if e.equalAnswered.Sign() > 0 {
+				d += ", against an equal share of " + ratPct1(new(big.Rat).Quo(e.equalAnswered, big.NewRat(c["team_answered"], 1))) + " matched per pull" + strings.Replace(peers(e, "healers"), ", ", " (", 1) + ")"
+			}
+			return d, nil
+		}
 		if c["team_low_health_effective"] > 0 {
 			d := ratPct1(big.NewRat(c["low_health_effective"], c["team_low_health_effective"])) + " of the healers' healing on players at or below " + lowHealth(in) + " health (absorbs included)"
 			if e.equal.Sign() > 0 {
@@ -1042,6 +1090,14 @@ func drive(in ExplainInput, name string, e partEvidence) (string, []fixOption) {
 		}
 		return d, nil
 	case "activity":
+		// Scoring 1.10.5 section 13.2: a healer's Activity is need-aware.
+		if c["need_ms"] > 0 && c["need_ms"]-c["forced_idle_ms"] > 0 {
+			d := "active " + ratPct1(big.NewRat(c["need_active_ms"], c["need_ms"]-c["forced_idle_ms"])) + " of the time someone needed healing"
+			if c["forced_idle_ms"] > 0 {
+				d += fmt.Sprintf(" (%d s dry with every mana recovery on cooldown left out)", c["forced_idle_ms"]/int64(time.Second/time.Millisecond))
+			}
+			return d, nil
+		}
 		if c["fight_ms"] <= 0 {
 			return "", nil
 		}

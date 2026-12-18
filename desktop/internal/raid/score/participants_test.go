@@ -12,7 +12,7 @@ import (
 )
 
 func TestOutsidersCannotChangeDamageHealingOrActivityBaselines(t *testing.T) {
-	c := config(t)
+	c := activity1104(config(t))
 	players := fixture("tank", "tank", "dps", "dps", "healer", "healer").Players
 	for i := range players {
 		players[i].Flags = 0x514

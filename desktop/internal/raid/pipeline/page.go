@@ -347,6 +347,10 @@ func (b *Builder) Page(run fights.Run, parsed logfmt.ParseReport, officerPath st
 	for _, s := range prep.Scores {
 		byID[s.PlayerID] = s
 	}
+	// The player's own evidence reads the night score's contributing set
+	// (Kills only leaves wipes and trash out of it too).
+	mineSkips := playerEvidenceSkips(run.Kind, run.Fights, dropped, c)
+	playerAvoid := b.avoid.Without(mineSkips)
 	for i, a := range roster {
 		s := byID[a.ID]
 		summary, err := score.NightRoleParts(run.Kind, run.Fights, s, c)
@@ -368,12 +372,12 @@ func (b *Builder) Page(run fights.Run, parsed logfmt.ParseReport, officerPath st
 		if explain {
 			var mine []DeathView
 			// His own deaths in counted boss pulls (no trash, no dropped pull).
-			for _, d := range countedDeaths(p.Deaths, dropped) {
+			for _, d := range countedDeaths(p.Deaths, mineSkips) {
 				if d.Player == a.Name && d.Fight != "trash" {
 					mine = append(mine, d)
 				}
 			}
-			row.Why, row.Next = ExplainPlayer(ExplainInput{Night: s, Summary: summary, Fights: fightsByID, Deaths: mine, Avoidable: countedAvoid.Player[a.ID], AvoidRoles: countedAvoid.Roles, DamageTaken: countedAvoid.Taken[a.ID], Config: c, RunKind: run.Kind, MeleeCells: meleeCellsReady, Swings: countedAvoid.Swings})
+			row.Why, row.Next = ExplainPlayer(ExplainInput{Night: s, Summary: summary, Fights: fightsByID, Deaths: mine, Avoidable: playerAvoid.Player[a.ID], AvoidRoles: playerAvoid.Roles, DamageTaken: playerAvoid.Taken[a.ID], Config: c, RunKind: run.Kind, MeleeCells: meleeCellsReady, Swings: playerAvoid.Swings})
 		}
 		if !s.Tenths.Present {
 			p.Unscored = append(p.Unscored, row)
@@ -439,7 +443,7 @@ func (b *Builder) ResultInput(run fights.Run) result.Input {
 	if run.InstanceID != 0 {
 		instance = model.Some(run.InstanceID)
 	}
-	return result.Input{IncludeSpecs: result.SpecsReaderReady, IncludeCoverageDetail: result.CoverageDetailReady, IncludePartReasons: result.PartReasonsReady, Kind: run.Kind, ConfigVersion: b.c.ConfigVersion(), Build: run.Build, InstanceID: instance, Partial: run.Partial, Fights: b.encodeFights(run.Fights), Roster: run.Roster, Loggers: loggers, Scores: b.night.Result(), Deaths: b.deaths, Wipes: b.nightWipes, Source: run.Source, InstanceName: run.InstanceName, OffsetH: run.OffsetH}
+	return result.Input{IncludeSpecs: result.SpecsReaderReady, IncludeCoverageDetail: result.CoverageDetailReady, IncludePartReasons: result.PartReasonsReady, Kind: run.Kind, ConfigVersion: b.c.ConfigVersion(), NightMode: b.c.NightMode(), Build: run.Build, InstanceID: instance, Partial: run.Partial, Fights: b.encodeFights(run.Fights), Roster: run.Roster, Loggers: loggers, Scores: b.night.Result(), Deaths: b.deaths, Wipes: b.nightWipes, Source: run.Source, InstanceName: run.InstanceName, OffsetH: run.OffsetH}
 }
 
 // encodeFights gives each fight its own clock offset for the night file. A

@@ -64,7 +64,7 @@ func PlayerEvidence(n model.NightScore, fights []model.Fight, c cfg.Config) ([]F
 		} else if s.Role == "healer" {
 			w = c.Scoring.Weights.Healer
 		}
-		weights := map[string]float64{"output": w.Output, "activity": w.Activity, "mechanics": w.Mechanics, "utility": w.Utility, "preparation": w.Preparation}
+		weights := map[string]float64{"output": w.Output, "activity": w.Activity, "mechanics": w.Mechanics, "utility": w.Utility, "preparation": w.Preparation, "mana": w.Mana}
 		for _, part := range s.Parts {
 			pv := PartView{Name: part.Name, Weight: strconv.FormatFloat(weights[part.Name], 'f', -1, 64) + "%", Score: Tenths(part.Tenths, "not measured"), Coverage: part.Coverage, Provisional: part.Provisional, Evidence: part.Evidence}
 			if part.NotBuilt {

@@ -41,7 +41,7 @@ type w3Pull struct {
 // swing; otherwise nil (the row is final now).
 func (n *Night) holdSurvival(f model.Fight, id, role string, parts []partResult, mech mechanicsInput) *w3Pull {
 	c := n.c
-	if !n.melee || n.runKind != model.RunRaid || !f.Boss || role != "tank" || c.Melee == nil || c.Scoring.TankSurvival == nil {
+	if !n.melee || n.runKind != model.RunRaid || !f.Boss || role != "tank" || c.Melee == nil || c.Scoring.TankSurvival == nil || !Counts(n.runKind, f, c) {
 		return nil
 	}
 	t := bossMelee(f, id)

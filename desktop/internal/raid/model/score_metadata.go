@@ -32,10 +32,13 @@ func (n NightScore) ExcludedParts() []string {
 const FlagOffTank = "offTank"
 
 const (
-	ReasonRoleVaries     = "role varies"
-	ReasonLoneTank       = "no second tank to compare with"
-	ReasonNotEnoughData  = "not enough measured data"
-	ReasonLowCoverage    = "coverage below ranking minimum"
+	ReasonRoleVaries    = "role varies"
+	ReasonLoneTank      = "no second tank to compare with"
+	ReasonNotEnoughData = "not enough measured data"
+	ReasonLowCoverage   = "coverage below ranking minimum"
+	// ReasonNoKills: the officers' Kills only night score (scoring 1.10.5
+	// section 12) and no boss kill of this player counted tonight.
+	ReasonNoKills        = "no boss kill counted tonight"
 	reasonCorePartPrefix = "core part not measured: "
 )
 
@@ -77,7 +80,7 @@ func (n NightScore) OutputFormUnclearOnEveryPull() bool {
 
 // UnrankedReasons returns every value the scorer may emit, in a fresh slice.
 func UnrankedReasons() []string {
-	out := []string{ReasonRoleVaries, ReasonLoneTank, ReasonNotEnoughData, ReasonLowCoverage}
+	out := []string{ReasonRoleVaries, ReasonLoneTank, ReasonNotEnoughData, ReasonLowCoverage, ReasonNoKills}
 	for _, part := range scoredParts {
 		out = append(out, CorePartReason(part))
 	}
