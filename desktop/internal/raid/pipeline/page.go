@@ -129,6 +129,11 @@ type Builder struct {
 	avoid      AvoidTally // EXPLAIN display tally, raid nights only
 }
 
+// meleeCellsReady is the tank survival switch (W3) the page's Why reads:
+// always score.MeleeCellsReady, the switch the night is scored with; only a
+// test turns it on, to see the Why lines the switch would show.
+var meleeCellsReady = score.MeleeCellsReady
+
 // NewBuilder seeds a run's builder. offsetH reports fight i's clock offset.
 func NewBuilder(run fights.Run, offsetH func(int) (int8, bool), save []byte, c cfg.Config, o Options) *Builder {
 	b := &Builder{c: c, o: o, kind: run.Kind, offsetH: offsetH}
@@ -368,7 +373,7 @@ func (b *Builder) Page(run fights.Run, parsed logfmt.ParseReport, officerPath st
 					mine = append(mine, d)
 				}
 			}
-			row.Why, row.Next = ExplainPlayer(ExplainInput{Night: s, Summary: summary, Fights: fightsByID, Deaths: mine, Avoidable: countedAvoid.Player[a.ID], AvoidRoles: countedAvoid.Roles, DamageTaken: countedAvoid.Taken[a.ID], Config: c, RunKind: run.Kind, MeleeCells: score.MeleeCellsReady})
+			row.Why, row.Next = ExplainPlayer(ExplainInput{Night: s, Summary: summary, Fights: fightsByID, Deaths: mine, Avoidable: countedAvoid.Player[a.ID], AvoidRoles: countedAvoid.Roles, DamageTaken: countedAvoid.Taken[a.ID], Config: c, RunKind: run.Kind, MeleeCells: meleeCellsReady, Swings: countedAvoid.Swings})
 		}
 		if !s.Tenths.Present {
 			p.Unscored = append(p.Unscored, row)

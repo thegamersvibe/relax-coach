@@ -39,7 +39,7 @@ func TestTankSwingWhyMeleeUnitSwingsCount(t *testing.T) {
 		repeat(2, swing{src: swingClaw, dst: swingTank, amount: 100}),
 		repeat(4, swing{src: swingAdd, dst: swingTank, amount: 999, crit: true}),
 	))
-	why, _ := ExplainPlayer(meleeUnitInput(t, events))
+	why, _ := explainStored(meleeUnitInput(t, events))
 	want := []string{
 		"Avoided 5 of 10 boss swings (50.0%): dodge 2, parry 3",
 		"0 crits and 1 crushing blow from 5 boss hits",
@@ -67,7 +67,7 @@ func TestTankSwingWhyCorpseSwingsDropped(t *testing.T) {
 	after := swingEvents([]swing{{src: swingBoss, dst: swingTank, miss: "PARRY"}})
 	after[0].TimeMs = 4001
 	events = append(append(append(append(events, died), corpse...), rez), after...)
-	why, _ := ExplainPlayer(meleeUnitInput(t, events))
+	why, _ := explainStored(meleeUnitInput(t, events))
 	want := []string{
 		"Avoided 3 of 5 boss swings (60.0%): dodge 2, parry 1",
 		"0 crits and 0 crushing blows from 2 boss hits",

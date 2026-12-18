@@ -218,11 +218,11 @@
   },
   {
     "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
-    "old": "if e.Dst.ID != id || corpse[i] || !slices.Contains(f.BossUnits, e.Src.ID) && !slices.Contains(f.MeleeUnits, e.Src.ID) {",
-    "new": "if e.Dst.ID != id || corpse[i] {",
+    "old": "if corpse[i] || !slices.Contains(f.BossUnits, e.Src.ID) && !slices.Contains(f.MeleeUnits, e.Src.ID) {",
+    "new": "if corpse[i] {",
     "killed_by": "TestTankSwingWhyLines",
     "rule": "tank judging B: boss units only, never add melee",
-    "reanchored": "1.10.4 integration: same mutation on the W3 boss-melee filter"
+    "reanchored": "FU-W3: the swing facts are counted per pull and target at build time (pullSwings); same mutation there"
   },
   {
     "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
@@ -275,38 +275,43 @@
   },
   {
     "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
-    "old": "if e.Dst.ID != id || corpse[i] || !slices.Contains(f.BossUnits, e.Src.ID) && !slices.Contains(f.MeleeUnits, e.Src.ID) {",
-    "new": "if e.Dst.ID != id || corpse[i] && i < 0 || !slices.Contains(f.BossUnits, e.Src.ID) && !slices.Contains(f.MeleeUnits, e.Src.ID) {",
+    "old": "if corpse[i] || !slices.Contains(f.BossUnits, e.Src.ID) && !slices.Contains(f.MeleeUnits, e.Src.ID) {",
+    "new": "if corpse[i] && i < 0 || !slices.Contains(f.BossUnits, e.Src.ID) && !slices.Contains(f.MeleeUnits, e.Src.ID) {",
     "killed_by": "TestTankSwingWhyCorpseSwingsDropped",
-    "rule": "1.10.4 integration: a boss swing on his corpse is no swing in the Why facts (W3 corpse mask)"
+    "rule": "1.10.4 integration: a boss swing on his corpse is no swing in the Why facts (W3 corpse mask)",
+    "reanchored": "FU-W3: the swing facts are counted per pull and target at build time (pullSwings); same mutation there"
   },
   {
     "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
-    "old": "if e.Dst.ID != id || corpse[i] || !slices.Contains(f.BossUnits, e.Src.ID) && !slices.Contains(f.MeleeUnits, e.Src.ID) {",
-    "new": "if e.Dst.ID != id || corpse[i] || !slices.Contains(f.BossUnits, e.Src.ID) {",
+    "old": "if corpse[i] || !slices.Contains(f.BossUnits, e.Src.ID) && !slices.Contains(f.MeleeUnits, e.Src.ID) {",
+    "new": "if corpse[i] || !slices.Contains(f.BossUnits, e.Src.ID) {",
     "killed_by": "TestTankSwingWhyMeleeUnitSwingsCount",
-    "rule": "1.10.4 integration: an encounter melee unit's swings are boss swings in the Why facts (W3 filter)"
+    "rule": "1.10.4 integration: an encounter melee unit's swings are boss swings in the Why facts (W3 filter)",
+    "reanchored": "FU-W3: the swing facts are counted per pull and target at build time (pullSwings); same mutation there"
   },
   {
     "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
-    "old": "if !swings {\n\t\t\t\t\tcontinue\n\t\t\t\t}",
-    "new": "if false {\n\t\t\t\t\tcontinue\n\t\t\t\t}",
+    "old": "\t\tif p == nil {\n\t\t\tcontinue\n\t\t}\n\t\tif swings {\n\t\t\tsf.swings += p.swings\n",
+    "new": "\t\tif p == nil || !swings && !hits {\n\t\t\tcontinue\n\t\t}\n\t\tif swings || hits {\n\t\t\tsf.swings += p.swings\n\t\t\tif !swings {\n\t\t\t\tsf.swings -= p.landed\n\t\t\t}\n",
     "killed_by": "TestTankSwingWhyCritCellOnly",
-    "rule": "Why swings: a missed swing on a pull without his avoided cell is left out"
+    "rule": "Why swings: a missed swing on a pull without his avoided cell is left out",
+    "reanchored": "FU-W3b: the swing facts are counted per pull at build time; same mutation at aggregation, keeping the original eligibility boundary (a pull with neither cell stays out)"
   },
   {
     "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
-    "old": "if swings {\n\t\t\t\t\tsf.swings++",
-    "new": "if true {\n\t\t\t\t\tsf.swings++",
+    "old": "\t\tif p == nil {\n\t\t\tcontinue\n\t\t}\n\t\tif swings {\n\t\t\tsf.swings += p.swings\n",
+    "new": "\t\tif p == nil || !swings && !hits {\n\t\t\tcontinue\n\t\t}\n\t\tsf.swings += p.landed\n\t\tif swings {\n\t\t\tsf.swings += p.swings - p.landed\n",
     "killed_by": "TestTankSwingWhyCritCellOnly",
-    "rule": "Why swings: a landed swing on a pull without his avoided cell is no swing"
+    "rule": "Why swings: a landed swing on a pull without his avoided cell is no swing",
+    "reanchored": "FU-W3b: the swing facts are counted per pull at build time; same mutation at aggregation, keeping the original eligibility boundary (a pull with neither cell stays out)"
   },
   {
     "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
-    "old": "if !hits {\n\t\t\t\t\tcontinue\n\t\t\t\t}",
-    "new": "if false {\n\t\t\t\t\tcontinue\n\t\t\t\t}",
+    "old": "\t\tif p == nil {\n\t\t\tcontinue\n\t\t}\n\t\tif swings {\n\t\t\tsf.swings += p.swings\n\t\t\tfor w, n := range p.avoided {\n\t\t\t\tsf.avoided[w] += n\n\t\t\t}\n\t\t}\n\t\tif hits {\n",
+    "new": "\t\tif p == nil || !swings && !hits {\n\t\t\tcontinue\n\t\t}\n\t\tif swings {\n\t\t\tsf.swings += p.swings\n\t\t\tfor w, n := range p.avoided {\n\t\t\t\tsf.avoided[w] += n\n\t\t\t}\n\t\t}\n\t\tif hits || swings {\n",
     "killed_by": "TestTankSwingWhyW3PullSet",
-    "rule": "Why hits: a hit on a pull without his crit+crush cell is left out"
+    "rule": "Why hits: a hit on a pull without his crit+crush cell is left out",
+    "reanchored": "FU-W3b: the swing facts are counted per pull at build time; same mutation at aggregation, keeping the original eligibility boundary (a pull with neither cell stays out)"
   },
   {
     "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
@@ -335,5 +340,54 @@
     "new": "hits := score.SurvivalPooled(true,",
     "killed_by": "TestTankSwingWhyHiddenWhileW3Off",
     "rule": "Why hits: the hit lines read the tank survival switch"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "\tt.Swings = map[string]map[string]*swingFacts{f.ID: pullSwings(f)}\n",
+    "new": "",
+    "killed_by": "TestTankSwingWhyStreamMatchesOnePass",
+    "rule": "FU-W3 (a): the per-pull swing facts are stored while the pull holds its events; none stored, no swing line in either read"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
+    "old": "p := in.Swings[fs.FightID][id]",
+    "new": "p := pullSwings(f)[id]",
+    "killed_by": "TestTankSwingWhyStreamMatchesOnePass",
+    "rule": "FU-W3 (a): the Why reads the stored facts, never the events; read from the events, the streamed read (events dropped) has no facts and loses the lines"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/page.go",
+    "old": "MeleeCells: meleeCellsReady, Swings: countedAvoid.Swings})",
+    "new": "MeleeCells: meleeCellsReady})",
+    "killed_by": "TestTankSwingWhyStreamMatchesOnePass",
+    "rule": "FU-W3 (a): the page hands the stored per-pull swing facts to the Why"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
+    "old": "if corpse[i] || !slices.Contains(f.BossUnits, e.Src.ID) && !slices.Contains(f.MeleeUnits, e.Src.ID) {",
+    "new": "if corpse[i] {",
+    "killed_by": "TestTankSwingWhyStreamMatchesOnePass",
+    "rule": "FU-W3 (c): the build-time count keeps boss and melee unit swings only; an unlisted add's swings never count"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
+    "old": "\t\tif out[id] == nil {",
+    "new": "\t\tfor _, prior := range out {\n\t\t\treturn prior\n\t\t}\n\t\tif out[id] == nil {",
+    "killed_by": "TestTankSwingFactsPerTarget",
+    "rule": "FU-W3b S1: the stored swing facts are kept per target; a tank swap never credits one tank's swings to the other"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "\t\t\tout.merge(one)\n",
+    "new": "\t\t\tout.merge(one)\n\t\t\tif len(dropped) > 0 {\n\t\t\t\tout.Swings = nil\n\t\t\t}\n",
+    "killed_by": "TestTankSwingFactsWithoutDroppedPull",
+    "rule": "FU-W3b S2: Without keeps the counted pulls' swing facts when a pull is dropped"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
+    "old": "\t\t\tsf.hitTotal.Add(sf.hitTotal, p.hitTotal)\n",
+    "new": "\t\t\tsf.hitTotal.Add(sf.hitTotal, p.hitTotal)\n\t\t\tp.hitTotal.SetInt64(0)\n",
+    "killed_by": "TestTankSwingWhyRepeatedGather",
+    "rule": "FU-W3b N1: the Why reads the shared stored facts without changing them; a second Why gives the same lines"
   }
 ]

@@ -20,7 +20,7 @@ import (
 // and never change a part's diagnostics. Boss melee is the W3 filter
 // (score/tank_survival.go bossMelee): swings from a boss unit or an
 // encounter melee unit (f.MeleeUnits), without the swings on his corpse
-// (cfg.CorpseHits).
+// (cfg.CorpseHits), counted per pull while its events exist (pullSwings).
 
 // avoidWords are the SWING_MISSED words that are an avoided swing, in the
 // order the line lists them. ABSORB (a fully absorbed swing), RESIST, IMMUNE,
@@ -35,6 +35,56 @@ type swingFacts struct {
 	hitTotal        *big.Int // amount + absorbed + blocked over landed hits
 }
 
+// pullSwings counts one boss pull's boss melee per target unit while the
+// pull still holds its events (AvoidTally.Add, in the streamed and the
+// one-pass read alike). The Why reads only these counts, never the events: a
+// streamed read drops a pull's events once it is scored. Size: one entry per
+// unit a boss or melee unit swung at in the pull, each a fixed set of
+// counters (at most len(avoidWords) avoided keys and one sum); no event is
+// kept.
+func pullSwings(f model.Fight) map[string]*swingFacts {
+	out := map[string]*swingFacts{}
+	at := func(id string) *swingFacts {
+		if out[id] == nil {
+			out[id] = &swingFacts{avoided: map[string]int64{}, hitTotal: new(big.Int)}
+		}
+		return out[id]
+	}
+	corpse := cfg.CorpseHits(f.Events)
+	for i, e := range f.Events {
+		if corpse[i] || !slices.Contains(f.BossUnits, e.Src.ID) && !slices.Contains(f.MeleeUnits, e.Src.ID) {
+			continue
+		}
+		switch {
+		case e.Kind == model.Missed && e.Sub == model.SubSwingMissed:
+			sf := at(e.Dst.ID)
+			sf.swings++
+			if slices.Contains(avoidWords, e.MissType) {
+				sf.avoided[e.MissType]++
+			}
+		case e.Kind == model.Damage && e.Stream == model.SwingLanded:
+			sf := at(e.Dst.ID)
+			sf.swings++
+			sf.landed++
+			if e.Crit {
+				sf.crits++
+			}
+			if e.Crushing {
+				sf.crushing++
+			}
+			if e.Blocked > 0 {
+				sf.partlyBlocked++
+			}
+			sf.hitTotal.Add(sf.hitTotal, big.NewInt(nonneg(e.Amount)))
+			sf.hitTotal.Add(sf.hitTotal, big.NewInt(nonneg(e.Absorbed)))
+			sf.hitTotal.Add(sf.hitTotal, big.NewInt(int64(e.Blocked)))
+		}
+	}
+	return out
+}
+
+// gatherSwings pools the stored per-pull counts (in.Swings) over the pulls
+// W3 pools, per measure. It never reads a pull's events.
 func gatherSwings(in ExplainInput) swingFacts {
 	sf := swingFacts{avoided: map[string]int64{}, hitTotal: new(big.Int)}
 	// The counted pulls are the night role's; a tank row among them is the
@@ -48,44 +98,22 @@ func gatherSwings(in ExplainInput) swingFacts {
 		}
 		swings := score.SurvivalPooled(in.MeleeCells, in.Config, in.RunKind, f, id, fs.Role, cfg.MeleeMetricAvoided)
 		hits := score.SurvivalPooled(in.MeleeCells, in.Config, in.RunKind, f, id, fs.Role, cfg.MeleeMetricCritCrush)
-		if !swings && !hits {
+		p := in.Swings[fs.FightID][id]
+		if p == nil {
 			continue
 		}
-		corpse := cfg.CorpseHits(f.Events)
-		for i, e := range f.Events {
-			if e.Dst.ID != id || corpse[i] || !slices.Contains(f.BossUnits, e.Src.ID) && !slices.Contains(f.MeleeUnits, e.Src.ID) {
-				continue
+		if swings {
+			sf.swings += p.swings
+			for w, n := range p.avoided {
+				sf.avoided[w] += n
 			}
-			switch {
-			case e.Kind == model.Missed && e.Sub == model.SubSwingMissed:
-				if !swings {
-					continue
-				}
-				sf.swings++
-				if slices.Contains(avoidWords, e.MissType) {
-					sf.avoided[e.MissType]++
-				}
-			case e.Kind == model.Damage && e.Stream == model.SwingLanded:
-				if swings {
-					sf.swings++
-				}
-				if !hits {
-					continue
-				}
-				sf.landed++
-				if e.Crit {
-					sf.crits++
-				}
-				if e.Crushing {
-					sf.crushing++
-				}
-				if e.Blocked > 0 {
-					sf.partlyBlocked++
-				}
-				sf.hitTotal.Add(sf.hitTotal, big.NewInt(nonneg(e.Amount)))
-				sf.hitTotal.Add(sf.hitTotal, big.NewInt(nonneg(e.Absorbed)))
-				sf.hitTotal.Add(sf.hitTotal, big.NewInt(int64(e.Blocked)))
-			}
+		}
+		if hits {
+			sf.landed += p.landed
+			sf.crits += p.crits
+			sf.crushing += p.crushing
+			sf.partlyBlocked += p.partlyBlocked
+			sf.hitTotal.Add(sf.hitTotal, p.hitTotal)
 		}
 	}
 	return sf
