@@ -781,7 +781,7 @@ func explainPlayer(in ExplainInput) (why, next, diag []string) {
 	weights := explainWeights(in.Config, s.Role)
 	total := new(big.Rat)
 	if losses == nil {
-		// Preserve the existing estimate outside scored healer contributions.
+		// No published tenths: the nominal estimate (COMPILED D27).
 		for _, name := range explainParts {
 			if !slices.Contains(s.ExcludedParts, name) && s.Parts[name] != nil {
 				total.Add(total, new(big.Rat).SetFloat64(weights[name]))

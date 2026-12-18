@@ -43,13 +43,14 @@ func twoPullGharalis(t *testing.T, c cfg.Config, spitDamage int) ExplainInput {
 }
 
 // baseTwoPullNext is the probe's Next-raid advice on the release base
-// (b7db30cd), built-in rules, byte for byte: the fix comes from the pull that
-// lost avoidable points.
-var baseTwoPullNext = []string{"Move out of Boiling Water: 2 hits (−3.3 points on Mechanics)"}
+// (b7db30cd), built-in rules, byte for byte apart from the figure: the fix
+// comes from the pull that lost avoidable points. The figure is the applied
+// loss since COMPILED D27 (the base's nominal −3.3).
+var baseTwoPullNext = []string{"Move out of Boiling Water: 2 hits (−1.3 points on Mechanics)"}
 
-// baseTwoPullMechanics is the probe's Mechanics Why line on the release base:
-// the factual tally counts every measured pull's hits.
-const baseTwoPullMechanics = "Mechanics 85.0 (−3.3): avoidable: 2 hits of Boiling Water, 6 hits of Rotting Spit (15% of max health taken)"
+// baseTwoPullMechanics is the probe's Mechanics Why line on the release base,
+// with D27's applied figure: the factual tally counts every measured pull's hits.
+const baseTwoPullMechanics = "Mechanics 85.0 (−1.3): avoidable: 2 hits of Boiling Water, 6 hits of Rotting Spit (15% of max health taken)"
 
 // Review round 3 blocker 1: a pull whose avoidable damage cost no points never
 // drives the fix. Built in, the advice is the release base's, byte for byte,

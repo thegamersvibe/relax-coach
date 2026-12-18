@@ -58,12 +58,14 @@ func measuredShare(p model.Part, role string, c cfg.Config) *big.Rat {
 }
 
 // healerLosses attributes the published shortfall, not a second estimate
-// of the score. In each pull the relative losses are measured weight times
-// missing points. Split only the remaining gap after Utility in that ratio:
-// a kept Utility at parity costs nothing, and a lift reduces the gap only
-// on that pull. A part with no driver still owns its share of the gap.
+// of the score, for every role (COMPILED D27; the name is historical). In
+// each pull the relative losses are measured weight times missing points.
+// Split only the remaining gap after Utility in that ratio: a kept Utility
+// at parity costs nothing, and a lift reduces the gap only on that pull. A
+// part with no driver still owns its share of the gap. It returns nil only
+// when the night publishes no tenths; callers then use the nominal estimate.
 func healerLosses(in ExplainInput) map[string]*big.Rat {
-	if !in.Night.Tenths.Present || !slices.ContainsFunc(in.Night.Fights, func(fs model.FightScore) bool { return fs.Role == "healer" }) {
+	if !in.Night.Tenths.Present {
 		return nil
 	}
 	counted, _ := countedFights(in)
@@ -72,13 +74,11 @@ func healerLosses(in ExplainInput) map[string]*big.Rat {
 		loss   map[string]*big.Rat
 	}
 	boss, trash := group{loss: map[string]*big.Rat{}}, group{loss: map[string]*big.Rat{}}
-	healer := false
 	for _, fs := range in.Night.Fights {
 		w := counted[fs.FightID]
 		if w == nil || w.Sign() == 0 || fs.Coverage == 0 {
 			continue
 		}
-		healer = healer || fs.Role == "healer"
 		g := &boss
 		if !in.Fights[fs.FightID].Boss {
 			g = &trash
@@ -109,9 +109,6 @@ func healerLosses(in ExplainInput) map[string]*big.Rat {
 			}
 			g.loss[name].Add(g.loss[name], l.Mul(l, scale))
 		}
-	}
-	if !healer {
-		return nil
 	}
 	n := in.Config.Scoring.Night
 	one := big.NewRat(1, 1)

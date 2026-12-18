@@ -91,9 +91,10 @@ func raiderCard(roster []model.Actor, in ExplainInput) ([]string, []string) {
 		}
 	}
 	counted, _ := countedFights(in)
-	// One basis for Why, the sort and Next (COMPILED D20): when the night has
-	// healer pulls, ExplainPlayer splits the published shortfall with
-	// healerLosses, so the card uses the same split; a missing entry is zero.
+	// One basis for Why, the sort and Next (COMPILED D20, D27): for every role
+	// ExplainPlayer splits the published shortfall with healerLosses, so the
+	// card uses the same split; a missing entry is zero. The nominal estimate
+	// below is only the fallback for a night without published tenths.
 	healer := healerLosses(in)
 	for _, row := range rows {
 		name := strings.ToLower(row.Name)
