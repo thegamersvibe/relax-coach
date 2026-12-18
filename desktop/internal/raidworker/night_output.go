@@ -66,8 +66,11 @@ const (
 // the map line alone reads as an open-world run. The copy then leaves out the
 // range's first lines, which the source read outside and so into no run, up
 // to the first line the source reads again: a header, a zone line into an
-// instance, or the run's first fight line. The copy is still the file header
-// and one contiguous span of the source's own bytes.
+// instance, or the run's first fight line. The copy does the same whenever the
+// range starts outside: the source clears what it read outside (a flask) when
+// the later run starts, and the copy's parser cannot tell those lines from a
+// night-start prelude (B1, ruling R9). The copy is still the file header and
+// one contiguous span of the source's own bytes.
 // Re-encoding and scoring read this same bounded file.
 func trimNight(ctx context.Context, dir, source string, a Analysis) (string, error) {
 	if a.offset < 0 || a.length <= 0 || a.length > maxRawBytes || a.offset > maxRawBytes-a.length {
@@ -135,7 +138,7 @@ func trimNight(ctx context.Context, dir, source string, a Analysis) (string, err
 		}
 	}
 	start, length := a.offset, a.length
-	if state == zoneOutsideInferred {
+	if state == zoneOutsideInferred || state == zoneOutside {
 		if a.first < a.offset || a.first >= a.offset+a.length {
 			return "", ErrIntegrity
 		}
