@@ -73,3 +73,36 @@ func TestD32ExampleNamesThePullAndTheDeath(t *testing.T) {
 		}
 	}
 }
+
+// COMPILED D32 (T2): the death sentence on the example uses only a death from
+// the example's own pull. Here the player lives through pull 1 (the wipe, the
+// example) and dies in pull 2 (the kill); pull 1 stays the example and gets
+// no death sentence.
+func TestD32ExampleDeathIsFromTheExamplePull(t *testing.T) {
+	in := d32TwoAttempts(t, false)
+	kill := in.Fights["f1"]
+	in.Deaths = []DeathView{{Fight: "Old Gloomlurker", Player: "P1", KilledBy: "Shadow Bolt", Cause: "unavoidable", fightID: "f1", timeMs: kill.StartMs + 50_000}}
+	l := d32OutputLine(t, in)
+	if !strings.Contains(l, "Example: pull 1, Old Gloomlurker (wipe), 0.0/100.") {
+		t.Errorf("pull 1 is no longer the example: %q", l)
+	}
+	if strings.Contains(l, "You died") {
+		t.Errorf("death from pull 2 told on pull 1's example: %q", l)
+	}
+}
+
+// COMPILED D32 (N7): "of m:ss" is the fight's published length, not end minus
+// start. The wipe publishes 4:18 but its end lies 5:00 after its start.
+func TestD32ExampleUsesThePublishedFightLength(t *testing.T) {
+	in := d32TwoAttempts(t, true)
+	wipe := in.Fights["w"]
+	wipe.EndMs = wipe.StartMs + 300_000
+	in.Fights["w"] = wipe
+	l := d32OutputLine(t, in)
+	if !strings.Contains(l, "You died at 0:34 of 4:18.") {
+		t.Errorf("want the published length 4:18: %q", l)
+	}
+	if strings.Contains(l, "of 5:00") {
+		t.Errorf("used end minus start: %q", l)
+	}
+}
