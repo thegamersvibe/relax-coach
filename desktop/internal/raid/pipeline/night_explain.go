@@ -14,8 +14,9 @@ func NightExplanations(run fights.Run, scores []model.NightScore, deaths []Death
 	if run.Kind != model.RunRaid {
 		return nil, nil
 	}
-	counted := avoid.Without(dropped)
-	deaths = countedDeaths(deaths, dropped)
+	skips := playerEvidenceSkips(run.Kind, run.Fights, dropped, c)
+	counted := avoid.Without(skips)
+	deaths = countedDeaths(deaths, skips)
 	fightsByID := map[string]model.Fight{}
 	for _, f := range run.Fights {
 		fightsByID[f.ID] = f
@@ -37,7 +38,7 @@ func NightExplanations(run fights.Run, scores []model.NightScore, deaths []Death
 				mine = append(mine, d)
 			}
 		}
-		why, next := ExplainPlayer(ExplainInput{Night: s, Summary: summary, Fights: fightsByID, Deaths: mine, Avoidable: counted.Player[a.ID], AvoidRoles: counted.Roles, DamageTaken: counted.Taken[a.ID], Config: c, RunKind: run.Kind})
+		why, next := ExplainPlayer(ExplainInput{Night: s, Summary: summary, Fights: fightsByID, Deaths: mine, Avoidable: counted.Player[a.ID], AvoidRoles: counted.Roles, DamageTaken: counted.Taken[a.ID], Config: c, RunKind: run.Kind, MeleeCells: meleeCellsReady, Swings: counted.Swings})
 		if len(why)+len(next) > 0 {
 			out[a.ID] = result.Explanation{Why: why, Next: next}
 		}
