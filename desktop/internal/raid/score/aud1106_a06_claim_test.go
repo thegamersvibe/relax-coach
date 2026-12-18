@@ -42,8 +42,8 @@ func TestA06HealerClaim(t *testing.T) {
 // Ten opportunities made the healer's sample large enough before the
 // helper's application was forgiven. Don't take that lift away at the edge.
 func TestA06HealerSampleFloor(t *testing.T) {
-	f := utilityFight("PRIEST")
-	h, d := f.Players[0], f.Players[1]
+	f := utilityFight("PRIEST", "DRUID")
+	h, d := f.Players[0], f.Players[2]
 	f.Classes[d.ID] = "PRIEST"
 	c := config(t)
 	c.Scoring.Healer.UtilityMinOpportunities = 10
