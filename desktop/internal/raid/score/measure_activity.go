@@ -140,7 +140,13 @@ func (holds channelHolds) observe(e model.Event, spans []interval, c *cfg.Config
 		}
 	case model.AuraRemoved, model.AuraBroken:
 		h.finish(spans, e.TimeMs)
-		delete(holds, key)
+		// A new success can precede the previous aura's removal in
+		// the same log batch. It still needs its own application.
+		if h.active.cast > 0 && h.pending.cast > 0 && near {
+			holds[key] = channelHold{pending: h.pending}
+		} else {
+			delete(holds, key)
+		}
 	}
 }
 
