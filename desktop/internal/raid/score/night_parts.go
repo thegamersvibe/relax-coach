@@ -18,6 +18,8 @@ type NightSummary struct {
 	Split         bool
 	Parts         map[string]*big.Rat
 	ExcludedParts []string
+	// UtilityRejected records an explicit add-only rejection on a counted pull.
+	UtilityRejected bool
 }
 
 // NightRoleParts summarizes one player's fight scores using the original fight
@@ -51,6 +53,9 @@ func NightRoleParts(runKind model.RunKind, fights []model.Fight, night model.Nig
 		f, fs, w := cf.Fight, cf.Score, cf.Weight
 		out.ExcludedParts = append(out.ExcludedParts, fs.ExcludedParts()...)
 		for _, p := range fs.Parts {
+			if p.Name == "utility" && p.Evidence.Counts["utility_not_counted.lowered"] == 1 {
+				out.UtilityRejected = true
+			}
 			if !p.Tenths.Present {
 				continue
 			}

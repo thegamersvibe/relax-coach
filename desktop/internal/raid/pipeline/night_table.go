@@ -45,10 +45,31 @@ func NightParts(summary score.NightSummary, c cfg.Config) ([]NightPartView, stri
 		weight := strconv.FormatFloat(part.weight, 'f', -1, 64) + "%"
 		if slices.Contains(summary.ExcludedParts, part.name) {
 			value, weight = "not built", "excluded"
+			if part.name == "utility" {
+				value = excludedUtilityLabel(summary, c)
+			}
 		}
 		rows = append(rows, NightPartView{Name: strings.ToUpper(part.name[:1]) + part.name[1:], Weight: weight, Score: value})
 	}
 	return rows, ""
+}
+
+// A configured add-only part can be absent for the entire night without
+// being unimplemented. Only claim a rejection when a counted row says so.
+func excludedUtilityLabel(summary score.NightSummary, c cfg.Config) string {
+	if summary.UtilityRejected {
+		return "not counted"
+	}
+	h := c.Scoring.Healer
+	if summary.Role != "healer" || len(h.UtilityWeights) == 0 {
+		return "not built"
+	}
+	for signal := range h.UtilityWeights {
+		if !slices.Contains(h.UtilityOff, signal) {
+			return "not measured"
+		}
+	}
+	return "off"
 }
 
 // Decimal formats a measured value to one decimal place for display.
