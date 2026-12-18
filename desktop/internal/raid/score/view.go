@@ -34,9 +34,6 @@ type playerView struct {
 	// His output and activity are not scored here, so he is not a dps peer
 	// for anyone else's role median either.
 	offTank bool
-	// Per-fight comparison shared by the player's own Output and the
-	// damage peer filter. Nil until checked, empty part for no usable cell.
-	outside *partResult
 	// mana: a healer's need, dry and recovery read (scoring 1.10.5
 	// section 13); nil for other roles or with every mana signal off.
 	mana *healerMana

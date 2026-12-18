@@ -32,15 +32,6 @@ const WarcraftLogsReaderReady = false
 // profile is the outside-cell profile (lookupProfile): f.Specs for every spec
 // but DRUID.feral, whose cell follows his form ("" when unclear: no cell).
 func foreverOutput(f model.Fight, v *playerView, c cfg.Config, absorbEvidence, warcraftLogs bool, profile string) (partResult, bool) {
-	if v.outside != nil {
-		return *v.outside, v.outside.Tenths.Present
-	}
-	p, ok := compareOutside(f, v, c, absorbEvidence, warcraftLogs, profile)
-	v.outside = &p
-	return p, ok
-}
-
-func compareOutside(f model.Fight, v *playerView, c cfg.Config, absorbEvidence, warcraftLogs bool, profile string) (partResult, bool) {
 	// The snapshot's population is kills, never wipes or unknown outcomes.
 	if !f.Boss || f.Success != model.Some(1) {
 		return partResult{}, false
