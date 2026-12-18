@@ -41,6 +41,9 @@ type ExplainInput struct {
 	// Swings is boss melee per boss pull and target, counted while each pull
 	// held its events (AvoidTally.Swings): fight id -> unit id -> counts.
 	Swings map[string]map[string]*swingFacts
+	// dropped is the night's dropped pulls (not serialized): the card's pull
+	// numbers count the night's boss pulls without them (COMPILED D32).
+	dropped []model.DroppedPull
 }
 
 // RaidSummaryView is the night's raid-wide summary.

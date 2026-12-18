@@ -57,7 +57,7 @@ func NightExplanations(run fights.Run, scores []model.NightScore, deaths []Death
 				mine = append(mine, d)
 			}
 		}
-		why, next := raiderCard(run.Roster, ExplainInput{Night: s, Summary: summary, Fights: fightsByID, Deaths: mine, Avoidable: counted.Player[a.ID], AvoidRoles: counted.Roles, DamageTaken: counted.Taken[a.ID], Config: c, RunKind: run.Kind, MeleeCells: meleeCellsReady, Swings: counted.Swings})
+		why, next := raiderCard(run.Roster, ExplainInput{Night: s, Summary: summary, Fights: fightsByID, Deaths: mine, Avoidable: counted.Player[a.ID], AvoidRoles: counted.Roles, DamageTaken: counted.Taken[a.ID], Config: c, RunKind: run.Kind, MeleeCells: meleeCellsReady, Swings: counted.Swings, dropped: dropped})
 		if len(why)+len(next) > 0 {
 			out[a.ID] = result.Explanation{Why: why, Next: next}
 		}
@@ -179,12 +179,18 @@ func raiderCard(roster []model.Actor, in ExplainInput) ([]string, []string) {
 		ordered = append(ordered, r.line)
 	}
 	// In a one-pull card, distinguish the pull's figures from night context.
+	// The prefix uses the night's pull number, as the example does
+	// (COMPILED D32), so "Pull 1: … Example: pull 2" never appears.
 	if len(in.Night.Fights) == 1 {
+		prefix := "Pull 1: "
+		if f, ok := in.Fights[in.Night.Fights[0].FightID]; ok && f.Boss {
+			prefix = fmt.Sprintf("Pull %d: ", pullNumber(in, f))
+		}
 		for i := range ordered {
-			ordered[i] = "Pull 1: " + ordered[i]
+			ordered[i] = prefix + ordered[i]
 		}
 		for i := range missing {
-			missing[i] = "Pull 1: " + missing[i]
+			missing[i] = prefix + missing[i]
 		}
 	}
 	for _, l := range why {
@@ -258,9 +264,12 @@ func utilityStatus(in ExplainInput, counted map[string]*big.Rat) string {
 }
 
 // pullExample names one low measured boss pull, not necessarily the fight
-// that moved the night most. Never use a skipped pull for an example.
+// that moved the night most. Never use a skipped pull for an example. The
+// bracketed points before it are the night-wide gap, so the example says
+// which attempt it was and, if the player died in it, when (COMPILED D32).
 func pullExample(in ExplainInput, counted map[string]*big.Rat, name string) string {
-	var example string
+	var best model.Fight
+	var score model.Opt
 	low := int64(fullTenths)
 	for _, fs := range in.Night.Fights {
 		f := in.Fights[fs.FightID]
@@ -269,12 +278,48 @@ func pullExample(in ExplainInput, counted map[string]*big.Rat, name string) stri
 		}
 		for _, p := range fs.Parts {
 			if p.Name == name && p.Tenths.Present && p.Tenths.V < low {
-				low = p.Tenths.V
-				example = ". On " + f.Name + ": " + Tenths(p.Tenths, "") + "/100."
+				low, best, score = p.Tenths.V, f, p.Tenths
 			}
 		}
 	}
+	if !score.Present {
+		return ""
+	}
+	number := pullNumber(in, best)
+	result := ""
+	if best.Success.Present {
+		result = map[bool]string{true: " (kill)", false: " (wipe)"}[best.Success.V == 1]
+	}
+	example := fmt.Sprintf(" across the night. Example: pull %d, %s%s, %s/100.", number, best.Name, result, Tenths(score, ""))
+	length := best.EndMs - best.StartMs
+	if best.DurationMs.Present {
+		length = best.DurationMs.V
+	}
+	for _, d := range in.Deaths {
+		if d.fightID == best.ID && d.timeMs >= best.StartMs && length > 0 {
+			example += " You died at " + fightClock(d.timeMs-best.StartMs) + " of " + fightClock(length) + "."
+			break
+		}
+	}
 	return example
+}
+
+// pullNumber counts the night's boss pulls in time order; a dropped pull is
+// not one of them, so it never shifts the number (COMPILED D32).
+func pullNumber(in ExplainInput, best model.Fight) int {
+	number := 1
+	for _, f := range in.Fights {
+		if f.Boss && (f.StartMs < best.StartMs || f.StartMs == best.StartMs && f.ID < best.ID) && !slices.ContainsFunc(in.dropped, func(d model.DroppedPull) bool { return d.FightID == f.ID }) {
+			number++
+		}
+	}
+	return number
+}
+
+// fightClock is a time into a fight as m:ss.
+func fightClock(ms int64) string {
+	s := ms / msPerSecond
+	return fmt.Sprintf("%d:%02d", s/60, s%60)
 }
 
 func mechanicMoment(in ExplainInput, counted map[string]*big.Rat, splash bool) string {
