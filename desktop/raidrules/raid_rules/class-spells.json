@@ -2,7 +2,7 @@
   "schema": 1,
   "version": "1.1.0",
   "source": "Conservative class-exclusive successful casts observed in permitted private logs; identity/class checked against public Wowhead Forever spell data. Separate activity_channels: 16 Dec combat log, successful cast with a held same-ID aura and tick train; IDs checked against SpellName 1.60.1.71427. Not class evidence or an exhaustive spell catalogue.",
-  "activity_channels": [9863, 11675, 11684, 11700, 14295, 17314, 17402, 18610, 1316697],
+  "activity_channels": [9863, 11675, 11684, 11700, 12051, 14295, 17314, 17402, 18610, 1316697],
   "spells": [
     {
       "id": 75,

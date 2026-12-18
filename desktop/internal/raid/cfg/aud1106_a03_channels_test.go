@@ -1,16 +1,34 @@
 package cfg_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 )
 
 func TestA03ChannelCatalogue(t *testing.T) {
+	// Evocation (12051, REVIEW-A03 REQUIRED-2, COMPILED D18): the mage's
+	// channel, cast with a same-ID aura on the caster and its removal. It is
+	// listed in the shipped file and in the app's embedded twin, which stay
+	// byte-identical.
+	shipped, err := os.ReadFile(filepath.Join(seedDir, "class-spells.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	twin, err := os.ReadFile("../../../raidrules/raid_rules/class-spells.json")
+	if err != nil || !bytes.Equal(shipped, twin) {
+		t.Fatalf("class-spells.json twin differs: %v", err)
+	}
+	loaded, err := cfg.Load(seedDir)
+	if err != nil || !slices.Contains(loaded.Snapshot().ClassSpells.ActivityChannels, 12051) {
+		t.Fatalf("Evocation (12051) is not an activity channel: %v", err)
+	}
 	dir := copyData(t)
 	path := filepath.Join(dir, "class-spells.json")
 	for _, tc := range []struct {

@@ -35,7 +35,7 @@ func TestA03ChannelSpans(t *testing.T) {
 		hold[2].TimeMs = 102350
 		check("early cancel: at least one GCD", hold, 1500)
 	}
-	for _, id := range []int64{9863, 11684, 14295, 17402, 18610} {
+	for _, id := range []int64{9863, 11684, 12051, 14295, 17402, 18610} {
 		hold := a03Hold(p, p, id, 102000, 116000)
 		hold[0].Dst = model.Actor{}
 		hold[1].TimeMs--
