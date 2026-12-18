@@ -266,11 +266,11 @@ func analyze(ctx context.Context, raw io.Reader, c cfg.Config, ceiling int64) ([
 		if run.InstanceID != 0 {
 			instance = model.Some(run.InstanceID)
 		}
-		explain, err := pipeline.NightExplanations(run, scores, v.deathViews, v.avoid, v.night.Dropped(), c)
+		explain, splits, err := pipeline.NightExplanations(run, scores, v.deathViews, v.avoid, v.night.Dropped(), c, result.BreakdownReady)
 		if err != nil {
 			return nil, ErrProtocol
 		}
-		a.Night, e = result.Encode(result.Input{Explain: explain, IncludeMana: result.ManaReaderReady, IncludeNightMode: result.NightModeReaderReady, IncludeSpecs: result.SpecsReaderReady, IncludeCoverageDetail: result.CoverageDetailReady, IncludePartReasons: result.PartReasonsReady, Kind: run.Kind, ConfigVersion: c.ConfigVersion(), NightMode: c.NightMode(), Build: run.Build, InstanceName: run.InstanceName, InstanceID: instance, OffsetH: run.OffsetH, Partial: run.Partial, Fights: run.Fights, Roster: run.Roster, Loggers: loggers, Scores: scores, Deaths: v.deaths, Wipes: v.wipes, Source: parsed.Source})
+		a.Night, e = result.Encode(result.Input{Explain: explain, IncludeBreakdown: result.BreakdownReady, Breakdowns: splits, IncludeMana: result.ManaReaderReady, IncludeNightMode: result.NightModeReaderReady, IncludeSpecs: result.SpecsReaderReady, IncludeCoverageDetail: result.CoverageDetailReady, IncludePartReasons: result.PartReasonsReady, Kind: run.Kind, ConfigVersion: c.ConfigVersion(), NightMode: c.NightMode(), Build: run.Build, InstanceName: run.InstanceName, InstanceID: instance, OffsetH: run.OffsetH, Partial: run.Partial, Fights: run.Fights, Roster: run.Roster, Loggers: loggers, Scores: scores, Deaths: v.deaths, Wipes: v.wipes, Source: parsed.Source})
 		if e != nil {
 			return nil, ErrProtocol
 		}

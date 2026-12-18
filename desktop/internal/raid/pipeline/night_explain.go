@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math/big"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -16,9 +17,9 @@ import (
 
 // NightExplanations projects the scored evidence, never re-scores it. Both
 // producers call this while the live death rows and avoidable tallies exist.
-func NightExplanations(run fights.Run, scores []model.NightScore, deaths []DeathView, avoid AvoidTally, dropped []model.DroppedPull, c cfg.Config) (map[string]result.Explanation, error) {
+func NightExplanations(run fights.Run, scores []model.NightScore, deaths []DeathView, avoid AvoidTally, dropped []model.DroppedPull, c cfg.Config, includeBreakdown bool) (map[string]result.Explanation, map[string]result.Breakdown, error) {
 	if run.Kind != model.RunRaid {
-		return nil, nil
+		return nil, nil, nil
 	}
 	skips := playerEvidenceSkips(run.Kind, run.Fights, dropped, c)
 	counted := avoid.Without(skips)
@@ -32,11 +33,21 @@ func NightExplanations(run fights.Run, scores []model.NightScore, deaths []Death
 		byID[s.PlayerID] = s
 	}
 	out := map[string]result.Explanation{}
+	var splits map[string]result.Breakdown
+	if includeBreakdown {
+		splits = map[string]result.Breakdown{}
+	}
 	for _, a := range (result.Input{Kind: run.Kind, Fights: run.Fights, Roster: run.Roster}).NightRoster() {
 		s := byID[a.ID]
 		summary, err := score.NightRoleParts(run.Kind, run.Fights, s, c)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
+		}
+		if includeBreakdown {
+			splits[a.ID], err = nightBreakdown(run.Fights, s, summary, c)
+			if err != nil {
+				return nil, nil, err
+			}
 		}
 		var mine []DeathView
 		for _, d := range deaths {
@@ -49,7 +60,7 @@ func NightExplanations(run fights.Run, scores []model.NightScore, deaths []Death
 			out[a.ID] = result.Explanation{Why: why, Next: next}
 		}
 	}
-	return out, nil
+	return out, splits, nil
 }
 
 // raiderCard is the last step of both display and publication. Rank by the
@@ -291,6 +302,69 @@ func personalLines(roster []model.Actor, own string, lines []string) []string {
 	return out
 }
 
-func nightBreakdown([]model.Fight, model.NightScore, score.NightSummary, cfg.Config) (result.Breakdown, error) {
-	return result.Breakdown{}, nil
+// nightBreakdown follows the app's night table, never the union of fight
+// exclusions. Use the same exact aggregation a second time for coverage:
+// change only the observed value on private copies, not presence, role,
+// fight totals or any input to the choice of contributing pulls.
+func nightBreakdown(fights []model.Fight, n model.NightScore, summary score.NightSummary, c cfg.Config) (result.Breakdown, error) {
+	b := result.Breakdown{Role: summary.Role}
+	if summary.Role == "" {
+		return b, nil
+	}
+	shadow := n
+	shadow.Fights = slices.Clone(n.Fights)
+	for i := range shadow.Fights {
+		fs := &shadow.Fights[i]
+		fs.Parts = slices.Clone(fs.Parts)
+		for j := range fs.Parts {
+			p := &fs.Parts[j]
+			if p.Tenths.Present {
+				p.Tenths = model.Some(int64(p.Coverage) * 10)
+			}
+		}
+	}
+	coverage, err := score.NightRoleParts(model.RunRaid, fights, shadow, c)
+	if err != nil {
+		return b, err
+	}
+	rows, _ := NightParts(summary, c)
+	weights := roleWeights(summary.Role, c)
+	for _, row := range rows {
+		k := strings.ToLower(row.Name)
+		w, _ := new(big.Rat).SetString(strconv.FormatFloat(weights[k], 'f', -1, 64))
+		if w == nil {
+			return b, fmt.Errorf("invalid part weight")
+		}
+		hundredths := new(big.Rat).Mul(w, big.NewRat(100, 1))
+		if !hundredths.IsInt() || !hundredths.Num().IsInt64() {
+			return b, fmt.Errorf("part weight exceeds reader precision")
+		}
+		r := result.BreakdownPart{Part: k, State: "notMeasured", Weight: hundredths.Num().Int64()}
+		if points := summary.Parts[k]; points != nil {
+			if coverage.Parts[k] == nil {
+				return b, fmt.Errorf("missing part coverage")
+			}
+			r.State = "measured"
+			r.Tenths = model.Some(roundedInteger(new(big.Rat).Mul(points, big.NewRat(10, 1))))
+			r.Coverage = int(roundedInteger(coverage.Parts[k]))
+		} else {
+			if slices.Contains(summary.ExcludedParts, k) {
+				r.State = "notBuilt"
+			}
+			if k == "utility" && summary.Role == "healer" {
+				counted, _ := score.NightContributing(model.RunRaid, fights, n, summary.Role, c)
+				if state := utilityStatus(ExplainInput{Night: n}, counted); state != "" {
+					r.State = state
+				}
+			}
+		}
+		b.Parts = append(b.Parts, r)
+	}
+	return b, nil
+}
+
+func roundedInteger(v *big.Rat) int64 {
+	// Same rounding as Decimal, one display unit at a time.
+	n, _ := strconv.ParseInt(v.FloatString(0), 10, 64)
+	return n
 }

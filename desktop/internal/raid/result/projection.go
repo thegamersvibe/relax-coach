@@ -199,6 +199,9 @@ func playerObject(p model.Actor, in Input, fights []model.Fight) object {
 			total["noRankCause"] = r.noRankCause
 		}
 	}
+	if in.Kind == model.RunRaid && in.IncludeBreakdown {
+		player["breakdown"] = in.Breakdowns[p.ID].object(s)
+	}
 	// Trimmed to the site reader's caps; omitted when no line is left.
 	if e := in.Explain[p.ID]; in.Kind == model.RunRaid {
 		why, next := capExplainLines(e.Why), capExplainLines(e.Next)

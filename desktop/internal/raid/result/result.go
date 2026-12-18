@@ -145,6 +145,15 @@ func Encode(in Input) (File, error) {
 	}
 	players := object{}
 	for _, p := range in.NightRoster() {
+		if in.Kind == model.RunRaid && in.IncludeBreakdown {
+			b, ok := in.Breakdowns[p.ID]
+			if !ok {
+				return File{}, fmt.Errorf("result: missing breakdown")
+			}
+			if err := b.validate(); err != nil {
+				return File{}, err
+			}
+		}
 		players[p.Name] = playerObject(p, in, fights)
 	}
 	kind, prefix := "raid", "night"
