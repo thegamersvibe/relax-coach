@@ -61,6 +61,19 @@ func TestA03ChannelSpans(t *testing.T) {
 	check("refresh after success", append(first[:2], second...), 7500)
 }
 
+func TestA03ChannelRecastStraddlesRemoval(t *testing.T) {
+	f := fixture("dps", "dps")
+	p, q := f.Players[0], f.Players[1]
+	first := a03Hold(p, q, 17314, 101000, 104000)
+	second := a03Hold(p, q, 17314, 104000, 107000)
+	// The old aura falls off between the new success and application.
+	f.Events = []model.Event{first[0], first[1], second[0], first[2], second[1], second[2]}
+	got, err := score.ActiveTimes(f, config(t))
+	if err != nil || got[p.ID] != model.Some(6000) {
+		t.Fatal(got, err)
+	}
+}
+
 func TestA03ChannelMissingCloseBeforeReapplication(t *testing.T) {
 	f := fixture("dps", "dps")
 	p, q := f.Players[0], f.Players[1]
