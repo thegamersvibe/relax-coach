@@ -15,11 +15,20 @@ func (f FightScore) ExcludedParts() []string {
 	return slices.Compact(out)
 }
 
+// ExcludedParts reports explicit exclusions only if no pull measured the
+// part. In particular, one missed opportunity cannot hide a measured zero.
 func (n NightScore) ExcludedParts() []string {
 	out := []string{}
+	measured := map[string]bool{}
 	for _, f := range n.Fights {
 		out = append(out, f.ExcludedParts()...)
+		for _, p := range f.Parts {
+			if p.Tenths.Present {
+				measured[p.Name] = true
+			}
+		}
 	}
+	out = slices.DeleteFunc(out, func(name string) bool { return measured[name] })
 	slices.Sort(out)
 	return slices.Compact(out)
 }
