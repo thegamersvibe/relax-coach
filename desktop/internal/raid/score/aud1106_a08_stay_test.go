@@ -42,7 +42,7 @@ func TestA08SeparateStays(t *testing.T) {
 				t.Errorf("%v off=%v counts=%v", kind, off, counts)
 			}
 			debt := int64(2000)
-			if want && !off {
+			if want {
 				debt = 1000
 			}
 			if got := part(t, row, "output").Evidence.Counts["answered_effective"]; got != debt {

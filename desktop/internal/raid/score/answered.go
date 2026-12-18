@@ -12,8 +12,11 @@ import (
 // healer Output). Each roster player carries a damage debt for the pull:
 // every landed damage line on him (never the swing-source stream) adds its
 // amount minus overkill, except an admitted hit of an avoidable per-spell
-// mechanic that applies to his role and that officers did not weight 0
-// (cfg.AvoidableHits), so repairing avoidable damage earns nothing. A heal on
+// mechanic that applies to his role (cfg.AvoidableHits), so repairing
+// avoidable damage earns nothing. Officer settings never change that: a
+// switched-off or weight-0 ability still earns no answered healing, so an
+// officer switch never raises one healer's share and lowers the others'
+// (COMPILED D29, owner ruling O1). A heal on
 // him credits min(effective, debt) to the heal's owner (a summon's healing is
 // its owner's) and lowers the debt; a consumed absorb credits its full
 // amount to the caster's owner and adds no debt (the shield took the damage
@@ -59,10 +62,9 @@ func answeredHealing(f model.Fight, all map[string]*playerView, c cfg.Config) {
 
 // admittedAvoidable is the set of event indices answeredHealing keeps out of
 // the debt: admitted hits (cfg.AvoidableHits) of the encounter's avoidable
-// per-spell mechanics on a player of a role the mechanic applies to, with
-// officers' weight-0 mechanics left out (they declared it not avoidable). A
-// fight with a backward clock step admits nothing (the avoidable part is
-// unmeasured there too).
+// per-spell mechanics on a player of a role the mechanic applies to,
+// whatever weight officers gave it (COMPILED D29). A fight with a backward
+// clock step admits nothing (the avoidable part is unmeasured there too).
 func admittedAvoidable(f model.Fight, all map[string]*playerView, c cfg.Config) map[int]bool {
 	out := map[int]bool{}
 	rule, ok := c.Encounter(f.EncounterID)
@@ -71,9 +73,6 @@ func admittedAvoidable(f model.Fight, all map[string]*playerView, c cfg.Config) 
 	}
 	for _, m := range rule.Mechanics {
 		if !m.Avoidable || m.Spell.ID <= 0 {
-			continue
-		}
-		if weight, _ := c.AvoidableAdjustment(f.EncounterID, m.Spell.ID); weight == 0 {
 			continue
 		}
 		for i := range cfg.AvoidableHits(f.Events, m, f.Combatants) {
