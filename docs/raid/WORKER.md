@@ -38,8 +38,8 @@ the worker must report the baseline as verified, not as an extra original root.
 
 Every publication writes only the selected night's segment, even when an
 unchanged reference/baseline or a composition equals one input. Cut at engine
-**night boundaries**: immediately after the previous run's last fight/tail line,
-or byte zero for the first run, through this run's last fight/tail line. The entire
+**night boundaries**: immediately after the previous run's last consumed line,
+or byte zero for the first run, through this run's last consumed line. The entire
 intervening gap belongs to the **later** night. Copy every byte in that range:
 zone changes, summons, advanced pet-owner evidence, aura/combatant rows, other
 pre-pull context, trash, partial fights, tails and between-fight bytes. Do not
@@ -47,9 +47,13 @@ select an event allowlist or use a calendar-day heuristic. For later segments,
 prepend the latest governing `COMBAT_LOG_VERSION` header before the boundary,
 recognized by the engine's decoder and copied verbatim. With one file header,
 this is the original opening header. Headers already inside the gap also remain
-verbatim. No engine changes or synthetic context lines are used.
+verbatim. Trimming changes no scoring, and no synthetic context lines are used.
 For a later run whose gap starts outside (after a zone exit), the copy also
-prepends the zone context line(s) that put the engine outside. Two exceptions
+prepends the zone context line(s) that put the engine outside. The prefix
+scanner makes the engine's inside/outside call for each zone line (ruling
+R9d): inside a known zone, a line naming the entered instance again stays
+inside whatever its difficulty, so the context is the real exit after it.
+Two exceptions
 to copying the whole gap; in both the copy starts at the first gap line the
 engine reads again (a header, a zone line into an instance, or the night's
 first fight line):
@@ -64,11 +68,12 @@ first fight line):
   Outside lines before that point (a flask) credit the later run nothing in
   the source, and a copy that kept them would credit them. After a
   difficulty-0 run the engine keeps them for the next pull, so the copy keeps
-  the context and the whole gap.
+  the context and the whole gap, unless a cutting header lies in the gap or
+  the left instance was inferred (the exception above).
 
-The engine read the skipped gap lines outside every run, so the night is
-unchanged; the copy stays the header, the zone context and one contiguous span
-of source bytes.
+The engine read the skipped gap lines outside every run. The copy stays the
+header, the zone context and one contiguous span of source bytes; the checks
+below still refuse any copy whose night differs from the source's.
 
 Reparse and score the exact published bytes before selecting their pack. Require
 exactly one matching night and compare the **whole canonical night** with the same

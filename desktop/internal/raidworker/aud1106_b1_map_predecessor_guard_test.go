@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -237,4 +238,143 @@ func b1MapWire(t *testing.T, k string) []byte {
 	boss(151000, 3052, 3345, 243)
 	l.zone(219000, 0, "Depart", 0)
 	return l.b.Bytes()
+}
+
+// Ruling R9d (Astra AST1106N Q0): the prefix takes the real exit. Inside a
+// known zone, a line naming the entered instance again (2981 at difficulty 0)
+// keeps fights.Build inside (fights.go:603-610); the real exit is the later ID
+// 0 line. A prefix of header + 2981/242 + 2981/0 left the copy's parser inside
+// 2981, so a later raid entered by its listed pull alone (3052) read as 2981
+// and the worker refused it (raid.instanceId). Shapes, A then B (3052, 3345):
+//   - small: trash in 2981/242, 2981/0, ID 0, ID 0 again (Astra's
+//     TestASTSmall/5; A is no worker night);
+//   - double: a Hyjal boss (3337) instead of the trash
+//     (TestASTExitPublish/double);
+//   - no-repeat: double without the second ID-0 line (refused on K and N);
+//
+// each with B entered by its pull alone and with an explicit 3052 zone-in.
+// B's copy reads back once, equivalent, as raid 3052, and publishes: one
+// merge, start/PUT/finish 1/4/1, the uploaded raw is the copy.
+func TestB1TrimPrefixTakesRealExit(t *testing.T) {
+	for _, k := range []string{"small", "double", "no-repeat"} {
+		for _, zoneIn := range []bool{false, true} {
+			name := k + "/pull-only"
+			if zoneIn {
+				name = k + "/zone-in"
+			}
+			t.Run(name, func(t *testing.T) {
+				b1PublishLaterRaid(t, b1SameIDExitWire(t, k, zoneIn), k != "small")
+			})
+		}
+	}
+}
+
+func b1SameIDExitWire(t *testing.T, k string, zoneIn bool) []byte {
+	t.Helper()
+	l := newClockLog(t)
+	l.header(0)
+	l.zone(1, 2981, "Summit", 242)
+	if k == "small" {
+		l.line(31000, "SWING_DAMAGE_LANDED", append(append(fixture.Actor(l.boss), fixture.Actor(l.p)...), "10", "10", "-1", "1", "0", "0", "0", "0", "0", "0")...)
+	} else {
+		l.hyjalPull(1000, 3337)
+	}
+	l.zone(70000, 2981, "Summit", 0)
+	l.zone(71000, 0, "Out", 0)
+	if k != "no-repeat" {
+		l.zone(72000, 0, "Town", 0)
+	}
+	tail := b1Wire(t, "other-raid-20s")
+	needle := "  ENCOUNTER_START,3345,"
+	if zoneIn {
+		needle = "  ZONE_CHANGE,3052,"
+	}
+	at := bytes.Index(tail, []byte(needle))
+	if at < 0 {
+		t.Fatal("fixture: no", needle)
+	}
+	l.b.Write(tail[lineStart(tail, at):])
+	raw := l.b.Bytes()
+	if !bytes.Contains(raw, []byte("  ZONE_CHANGE,2981,\"Summit\",0")) {
+		t.Fatal("fixture: no same-id difficulty-0 line")
+	}
+	if got := bytes.Contains(raw, []byte("  ZONE_CHANGE,3052,")); got != zoneIn {
+		t.Fatalf("fixture: B zone-in %v, want %v", got, zoneIn)
+	}
+	return raw
+}
+
+// b1PublishLaterRaid trims the last worker night of raw (raid B) and publishes
+// it through the fake site; with twoNights, A is a worker night as well.
+func b1PublishLaterRaid(t *testing.T, raw []byte, twoNights bool) {
+	t.Helper()
+	ctx := context.Background()
+	c := rules(t)
+	runs, err := Analyze(ctx, bytes.NewReader(raw), c)
+	want := 1
+	if twoNights {
+		want = 2
+	}
+	if err != nil || len(runs) != want {
+		t.Fatalf("source: %d runs, want %d, %v", len(runs), want, err)
+	}
+	pages, err := pipeline.ReadPages(bytes.NewReader(raw), nil, c, pipeline.Options{})
+	if err != nil || len(pages) != 2 || !bytes.Equal(pages[1].NightFile.Bytes, runs[len(runs)-1].Night.Bytes) {
+		t.Fatalf("app: %d pages, %v", len(pages), err)
+	}
+	dir := t.TempDir()
+	src := filepath.Join(dir, "raw")
+	if err := os.WriteFile(src, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var copyB []byte
+	for i, run := range runs {
+		path, err := trimNight(ctx, t.TempDir(), src, run)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		trimmed, err := Analyze(ctx, bytes.NewReader(b), c)
+		if err != nil || len(trimmed) != 1 {
+			t.Fatalf("run %d: the copy reads back as %d runs, %v", i, len(trimmed), err)
+		}
+		if eq := trimmedNightEquivalent(run, trimmed); eq != nil {
+			t.Fatalf("run %d: worker would refuse the night: %v", i, eq)
+		}
+		copyB = b
+	}
+	b := runs[len(runs)-1]
+	trimmed, _ := Analyze(ctx, bytes.NewReader(copyB), c)
+	for label, night := range map[string][]byte{"source": b.Night.Bytes, "copy": trimmed[0].Night.Bytes} {
+		var m struct {
+			Raid struct {
+				InstanceID int64 `json:"instanceId"`
+			} `json:"raid"`
+		}
+		if err := json.Unmarshal(night, &m); err != nil || m.Raid.InstanceID != 3052 {
+			t.Fatalf("%s raid.instanceId %d, want 3052 (%v)", label, m.Raid.InstanceID, err)
+		}
+	}
+	ids := make([]string, len(runs))
+	for i, run := range runs {
+		ids[i] = run.NightID
+	}
+	f := newFakeSite(t, copyB, withNextSession(t, raw))
+	f.night = b.NightID
+	sharedNightSource(t, f, raw, ids)
+	for i := range f.sources {
+		f.sources[i].Manifest.NightIDs = ids
+	}
+	z, err := Run(ctx, pipelineMergeConfig(t, f), io.Discard)
+	starts, puts, finishes := f.published()
+	t.Logf("B1exit | offset %d first %d len %d copy %d | merged %d start/PUT/finish %d/%d/%d | %v", b.offset, b.first, b.length, len(copyB), z.Merged, starts, puts, finishes, err)
+	if err != nil || z.Merged != 1 || starts != 1 || puts != 4 || finishes != 1 {
+		t.Fatalf("not published: merged %d start/PUT/finish %d/%d/%d failures %+v, %v", z.Merged, starts, puts, finishes, z.Failures, err)
+	}
+	if !bytes.Equal(copyB, f.uploadedRaw(t)) || f.manifest.RawHash != sum(copyB) {
+		t.Fatal("the uploaded raw is not the copy")
+	}
 }
