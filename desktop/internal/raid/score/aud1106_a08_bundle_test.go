@@ -70,10 +70,10 @@ func TestA08OfficerStates(t *testing.T) {
 		{"half", "0.5", 900, 970, "weight 0.5 set by officers; 40000 damage weighted.", 0},
 		{"other fraction", "0.4", 920, 976, "weight 0.4 set by officers; 40000 damage weighted.", 0},
 		{"quarter", "0.25", 950, 985, "weight 0.25 set by officers; 40000 damage weighted.", 0},
-		{"zero", "0", 0, 1000, "weight 0 set by officers; 40000 damage excluded.", 0},
-		{"disabled", `{"enabled":true,"abilities":[{"encounterId":3344,"spellId":1315458,"enabled":false}],"progressBosses":[]}`, 0, 1000, "turned off by officers; 40000 damage excluded.", 0},
-		{"progress", `{"enabled":true,"abilities":[],"progressBosses":[3344]}`, 0, 1000, "turned off by officers (progress boss); 40000 damage excluded.", 0},
-		{"global", `{"enabled":false,"abilities":[],"progressBosses":[]}`, 0, 1000, "turned off by officers (global); 40000 damage excluded.", 0},
+		{"zero", "0", 1000, 1000, "weight 0 set by officers; 40000 damage excluded.", 0},
+		{"disabled", `{"enabled":true,"abilities":[{"encounterId":3344,"spellId":1315458,"enabled":false}],"progressBosses":[]}`, 1000, 1000, "turned off by officers; 40000 damage excluded.", 0},
+		{"progress", `{"enabled":true,"abilities":[],"progressBosses":[3344]}`, 1000, 1000, "turned off by officers (progress boss); 40000 damage excluded.", 0},
+		{"global", `{"enabled":false,"abilities":[],"progressBosses":[]}`, 1000, 1000, "turned off by officers (global); 40000 damage excluded.", 0},
 	} {
 		doc := tc.doc
 		if doc != "" && doc[0] != '{' {
