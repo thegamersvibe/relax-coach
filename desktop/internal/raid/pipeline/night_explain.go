@@ -95,9 +95,11 @@ func raiderCard(roster []model.Actor, in ExplainInput) ([]string, []string) {
 		p := in.Summary.Parts[name]
 		if p == nil {
 			// A pull-specific reason takes precedence over a generic absence.
+			// The sentence follows the stored state (COMPILED D14b), not the
+			// table word: notMeasured, or notBuilt for an excluded part.
 			line := row.Name + ": not measured. No usable data on the counted pulls."
-			if row.Score == "not built" {
-				line = row.Name + " was excluded: no measures were built for this role. It cost you 0 points."
+			if slices.Contains(in.Summary.ExcludedParts, name) {
+				line = row.Name + ": not scored for you tonight. It cost you 0 points."
 			}
 			if name == "utility" {
 				switch utilityStatus(in, counted) {
@@ -363,7 +365,7 @@ func nightBreakdown(fights []model.Fight, n model.NightScore, summary score.Nigh
 			if slices.Contains(summary.ExcludedParts, k) {
 				r.State = "notBuilt"
 			}
-			if k == "utility" && summary.Role == "healer" {
+			if k == "utility" {
 				counted, _ := score.NightContributing(model.RunRaid, fights, n, summary.Role, c)
 				if state := utilityStatus(ExplainInput{Night: n}, counted); state != "" {
 					r.State = state
