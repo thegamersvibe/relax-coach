@@ -27,8 +27,10 @@ func splitFixture() Input {
 
 func TestBreakdownPlayerOnlyAndOff(t *testing.T) {
 	in := splitFixture()
-	if BreakdownReady || ManaReaderReady || NightModeReaderReady {
-		t.Fatal("update the pinned reader contract before enabling publication")
+	// 1.10.6 COMPILED D10: site main 1080824 accepts mana and nightMode (#127)
+	// and refuses breakdown, so mana and nightMode publish and breakdown waits.
+	if BreakdownReady || !ManaReaderReady || !NightModeReaderReady {
+		t.Fatal("the reader contract is breakdown off, mana and nightMode on (COMPILED D10)")
 	}
 	legacy, err := Encode(example())
 	if err != nil {

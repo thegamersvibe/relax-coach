@@ -26,10 +26,11 @@ const CoverageDetailReady = true
 // On from 1.9.4, after the site reader for these fields shipped.
 const SpecsReaderReady = true
 
-// NightFileSchema at site 2e607f1 refuses either key, including a null
-// mana part. These gates control publication only, never score inputs.
-const ManaReaderReady = false
-const NightModeReaderReady = false
+// NightFileSchema at site 2e607f1 refused either key, including a null mana
+// part; site main 1080824 (#127) accepts both, so 1.10.6 publishes them
+// (COMPILED D10). These gates control publication only, never score inputs.
+const ManaReaderReady = true
+const NightModeReaderReady = true
 
 // Explanation contains the exact live EXPLAIN lines, in display order.
 type Explanation struct {

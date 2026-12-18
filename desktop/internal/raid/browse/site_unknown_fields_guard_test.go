@@ -83,6 +83,7 @@ var writerReadinessGates = []writerGate{
 		name:          "IncludeMana",
 		set:           func(in *Input) { in.Result.IncludeMana = true },
 		production:    func() bool { return result.ManaReaderReady },
+		shipped:       true, // 1.10.6 COMPILED D10: site main 1080824 (#127) accepts it
 		nightFileOnly: true,
 	},
 	{
@@ -90,12 +91,15 @@ var writerReadinessGates = []writerGate{
 		name:          "IncludeNightMode",
 		set:           func(in *Input) { in.Result.IncludeNightMode = true },
 		production:    func() bool { return result.NightModeReaderReady },
+		shipped:       true, // 1.10.6 COMPILED D10: site main 1080824 (#127) accepts it
 		nightFileOnly: true,
 	},
 	{
 		// 1.10.6 A10: players[name].breakdown (per-part points) in the night file only.
-		name:          "IncludeBreakdown",
-		set:           func(in *Input) { in.Result.IncludeBreakdown, in.Result.Breakdowns = true, unmeasuredBreakdowns(in.Result) },
+		name: "IncludeBreakdown",
+		set: func(in *Input) {
+			in.Result.IncludeBreakdown, in.Result.Breakdowns = true, unmeasuredBreakdowns(in.Result)
+		},
 		production:    func() bool { return result.BreakdownReady },
 		nightFileOnly: true,
 	},
