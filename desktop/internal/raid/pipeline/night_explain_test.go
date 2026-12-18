@@ -3,10 +3,14 @@ package pipeline
 import (
 	"bytes"
 	"encoding/json"
-	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
 )
 
 // The fixture is produced by fixture.Write, never copied from a private log.
@@ -153,6 +157,54 @@ func TestNightExplainRosterPrivacy(t *testing.T) {
 		for _, line := range append(why, next...) {
 			if strings.Contains(line, form) {
 				t.Error("roster text in card", line)
+			}
+		}
+	}
+}
+
+func TestNightExplainBreakdownTable(t *testing.T) {
+	for _, tc := range []struct{ role, state string }{{"dps", "notBuilt"}, {"tank", "notMeasured"}, {"healer", "measured"}, {"healer", "notCounted"}, {"healer", "excluded"}} {
+		in := dpsInput(t)
+		fs := &in.Night.Fights[0]
+		fs.Role = tc.role
+		u := &fs.Parts[3]
+		u.NotBuilt = tc.state != "notMeasured"
+		switch tc.state {
+		case "measured":
+			*u = part("utility", 965, counts("dispels_done", 1))
+			u.Coverage = 73
+		case "notCounted":
+			u.Evidence.Counts = counts("utility_not_counted.lowered", 1)
+		case "excluded":
+			u.Evidence.Counts = counts("utility_off.dispels", 1, "utility_off.mana", 1, "utility_off.battle_rez", 1)
+		}
+		fights := []model.Fight{in.Fights[fs.FightID]}
+		c := in.Config
+		summary, e := score.NightRoleParts(in.RunKind, fights, in.Night, c)
+		if e != nil {
+			t.Fatal(e)
+		}
+		rows, _ := NightParts(summary, c)
+		b, e := nightBreakdown(fights, in.Night, summary, c)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if b.Role != tc.role || len(rows) != len(b.Parts) {
+			t.Errorf("%v role/rows: %+v vs %v", tc, b, rows)
+			continue
+		}
+		for i, p := range b.Parts {
+			if !strings.EqualFold(p.Part, rows[i].Name) {
+				t.Error("order")
+			}
+			if rows[i].Weight != "excluded" && strconv.FormatFloat(float64(p.Weight)/100, 'f', -1, 64)+"%" != rows[i].Weight {
+				t.Error("weight", p, rows[i])
+			}
+			if p.Tenths.Present != (p.State == "measured") || p.Tenths.Present && Tenths(p.Tenths, "") != rows[i].Score {
+				t.Error("points", p, rows[i])
+			}
+			if i == 3 && (p.State != tc.state || p.Tenths.Present && p.Coverage != 73) {
+				t.Errorf("%v: %+v", tc, p)
 			}
 		}
 	}

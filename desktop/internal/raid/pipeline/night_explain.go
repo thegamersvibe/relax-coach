@@ -290,3 +290,7 @@ func personalLines(roster []model.Actor, own string, lines []string) []string {
 	}
 	return out
 }
+
+func nightBreakdown([]model.Fight, model.NightScore, score.NightSummary, cfg.Config) (result.Breakdown, error) {
+	return result.Breakdown{}, nil
+}

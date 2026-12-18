@@ -42,6 +42,9 @@ type Explanation struct {
 type Input struct {
 	// Explain is keyed by actor ID, never a display-name lookup.
 	Explain map[string]Explanation
+	// IncludeBreakdown publishes the night table keyed by actor ID.
+	IncludeBreakdown bool
+	Breakdowns       map[string]Breakdown
 	// IncludeSpecs is the same reader-readiness gate as browse.Input.IncludeSpecs.
 	// Only the new optional baselineEntries field is gated; baseline already exists.
 	IncludeSpecs bool
