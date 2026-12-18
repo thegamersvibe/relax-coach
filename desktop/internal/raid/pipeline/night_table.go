@@ -46,7 +46,8 @@ func NightParts(summary score.NightSummary, c cfg.Config) ([]NightPartView, stri
 		}
 		weight := strconv.FormatFloat(part.weight, 'f', -1, 64) + "%"
 		if slices.Contains(summary.ExcludedParts, part.name) {
-			value, weight = "not built", "excluded"
+			// D14b's state words, never the internal "not built" (COMPILED D30b).
+			value, weight = "not measured", "excluded"
 			if part.name == "utility" {
 				value = excludedUtilityLabel(summary, c)
 			}
@@ -64,7 +65,7 @@ func excludedUtilityLabel(summary score.NightSummary, c cfg.Config) string {
 	}
 	h := c.Scoring.Healer
 	if summary.Role != "healer" || len(h.UtilityWeights) == 0 {
-		return "not built"
+		return "not measured" // no data for this role (COMPILED D30b)
 	}
 	for signal, weight := range h.UtilityWeights {
 		if weight > 0 && !slices.Contains(h.UtilityOff, signal) {

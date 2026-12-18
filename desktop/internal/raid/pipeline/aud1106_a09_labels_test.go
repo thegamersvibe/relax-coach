@@ -14,7 +14,7 @@ func TestA09MissingPartWords(t *testing.T) {
 		role, reason, want string
 		off                bool
 	}{
-		{"dps", "", "not built", false}, {"tank", "", "not built", false},
+		{"dps", "", "not measured", false}, {"tank", "", "not measured", false}, // COMPILED D30b
 		{"healer", "", "not measured", false}, {"healer", "lowered", "not counted", false}, {"healer", "", "off", true},
 	} {
 		c.Scoring.Healer.UtilityOff = nil
