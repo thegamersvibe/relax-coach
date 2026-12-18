@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+	mt "github.com/thegamersvibe/relax-coach/desktop/internal/raid/model/modeltest"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
 )
 
@@ -74,6 +75,62 @@ func checkA05Loss(t *testing.T, in ExplainInput, out, activity string) {
 	}
 }
 
+// Score a single pull through the page builder. Give weight only to Output
+// and add-only Utility: Output must own the entire remaining gap.
+func TestA05LossPage(t *testing.T) {
+	base := testConfig(t)
+	c := base.Snapshot()
+	w := &c.Scoring.Weights.Healer
+	w.Output, w.Activity, w.Mechanics, w.Preparation, w.Mana = 82, 0, 0, 0, 0
+	run, parsed := a05PageRun(t, c)
+	f := run.Fights[slices.IndexFunc(run.Fights, func(f model.Fight) bool { return f.Boss })]
+	a, b, d := hyjalWater, hyjalDps, hyjalTank
+	f.Roles[a.ID], f.Roles[b.ID] = "healer", "healer"
+	run.ClassCasts = map[string][]string{a.ID: {"PRIEST"}, b.ID: {"PRIEST"}}
+	boss := model.Actor{ID: f.BossUnits[0]}
+	for i := int64(0); i < 6; i++ {
+		at := f.StartMs + 1000 + i*2000
+		cure := mt.At(at+500).Src(a).Dst(d).Spell(528, "Cure").Build()
+		cure.Kind, cure.ExtraSpellID, cure.AuraType = model.Dispel, model.Some(900001), "DEBUFF"
+		f.Events = append(f.Events,
+			mt.At(at).Src(boss).Dst(d).Damage(1000, -1).Build(),
+			mt.At(at+50).Src(a).Dst(d).Heal(100, 0).Build(),
+			mt.At(at+100).Src(b).Dst(d).Heal(900, 0).Build(),
+			mt.At(at+200).Src(boss).Dst(d).Spell(900001, "Rot").Aura(model.AuraApplied, "DEBUFF").Build(), cure)
+	}
+	slices.SortStableFunc(f.Events, func(a, b model.Event) int { return int(a.TimeMs - b.TimeMs) })
+	run.Fights = []model.Fight{f}
+	page, err := BuildPage(run, parsed, nil, c, Options{Engine: "test", PackFormats: []int{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved Page
+	if err = json.Unmarshal(data, &saved); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []Page{page, saved} {
+		rows := append(slices.Clone(p.Ranked), p.Provisional...)
+		i := slices.IndexFunc(rows, func(v PlayerView) bool { return v.Name == a.Name })
+		if i < 0 {
+			t.Fatal("missing healer")
+		}
+		v := rows[i]
+		var whole, tenth int64
+		if _, err = fmt.Sscanf(v.Score, "%d.%d", &whole, &tenth); err != nil {
+			t.Fatal(err)
+		}
+		gap := fullTenths - whole*tenthsPerPoint - tenth
+		u := v.Fights[0].Parts[3]
+		if u.Name != "utility" || u.Score != "100.0" || u.Coverage != 50 || gap <= 0 || !strings.Contains(lineOf(v.Why, "Output"), fmt.Sprintf("(−%d.%d):", gap/10, gap%10)) {
+			t.Fatalf("score %s, utility %s/%s/%d, Why %v", v.Score, u.Name, u.Score, u.Coverage, v.Why)
+		}
+	}
+}
+
 func TestA05AppliedLoss(t *testing.T) {
 	t.Run("not counted", func(t *testing.T) { checkA05Loss(t, a05LossInput(t, false), "20.0", "10.0") })
 	t.Run("counted", func(t *testing.T) { checkA05Loss(t, a05LossInput(t, true), "16.7", "8.3") })
@@ -106,6 +163,27 @@ func TestA05AppliedLoss(t *testing.T) {
 		in.Night.Fights = append(in.Night.Fights, other)
 		in.Night.Tenths = model.Some(733)
 		checkA05Loss(t, in, "14.5", "12.2")
+	})
+	t.Run("team measure alone", func(t *testing.T) {
+		in := a05LossInput(t, false)
+		f := &in.Night.Fights[0]
+		// Team-only Output has full displayed coverage with no peer,
+		// but carries only the team's half of the weight.
+		f.Parts[0].Evidence.Counts["measured.healer_team"] = 1
+		f.Tenths = model.Some(733)
+		in.Night.Tenths = f.Tenths
+		checkA05Loss(t, in, "13.4", "13.3")
+	})
+	t.Run("trash share", func(t *testing.T) {
+		in := a05LossInput(t, true)
+		other := a05LossInput(t, false).Night.Fights[0]
+		other.FightID = "trash"
+		other.Parts[0].Tenths = model.Some(800)
+		other.Parts[1].Tenths = model.Some(600)
+		in.Fights["trash"] = model.Fight{ID: "trash", DurationMs: model.Some(60000)}
+		in.Night.Fights = append(in.Night.Fights, other)
+		in.Night.Tenths = model.Some(748)
+		checkA05Loss(t, in, "16.3", "8.9")
 	})
 	t.Run("rounding", func(t *testing.T) {
 		in := a05LossInput(t, true)

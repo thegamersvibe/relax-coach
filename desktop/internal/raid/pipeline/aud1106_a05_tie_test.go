@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/fights"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/logfmt"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
@@ -44,11 +45,8 @@ func TestA05SplitUnknown(t *testing.T) {
 	check()
 }
 
-// The page must carry the disclosure even though no night role was elected.
-func TestA05SplitPage(t *testing.T) {
-	base := testConfig(t)
-	c := base.Snapshot()
-	c.Scoring.Night = killsOnlyInput(t).Config.Scoring.Night
+func a05PageRun(t *testing.T, c cfg.Config) (fights.Run, logfmt.ParseReport) {
+	t.Helper()
 	params := FightParams(c)
 	params.DetailsFor = func(model.Fight) bool { return true }
 	var parsed logfmt.ParseReport
@@ -61,7 +59,15 @@ func TestA05SplitPage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	run := res.Runs[0]
+	return res.Runs[0], parsed
+}
+
+// The page must carry the disclosure even though no night role was elected.
+func TestA05SplitPage(t *testing.T) {
+	base := testConfig(t)
+	c := base.Snapshot()
+	c.Scoring.Night = killsOnlyInput(t).Config.Scoring.Night
+	run, parsed := a05PageRun(t, c)
 	var bosses []int
 	for i, f := range run.Fights {
 		if f.Boss {
