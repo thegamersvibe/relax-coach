@@ -30,7 +30,7 @@ func TestD21ManaNeverInExcludedParts(t *testing.T) {
 	}
 	c := loaded.Snapshot() // a loaded Config reads its frozen snapshot
 	c.Scoring.Healer.ManaOff = []string{"dry_recovery", "wasted_mana"}
-	healer := n.Roster[0].ID
+	healer, healerName := n.Roster[0].ID, n.Roster[0].Name
 	for i := range n.Fights {
 		n.Fights[i].Roles[healer] = "healer"
 	}
@@ -73,7 +73,18 @@ func TestD21ManaNeverInExcludedParts(t *testing.T) {
 	if err := json.Unmarshal(file.Bytes, &night); err != nil {
 		t.Fatal(err)
 	}
-	rows, fightRows, nullMana := 0, 0, 0
+	// The healer's state stays visible on every one of his fights: the mana
+	// key is present and literally null (COMPILED D21b).
+	hp, ok := night.Players[healerName]
+	if !ok || len(hp.Fights) != len(n.Fights) {
+		t.Fatalf("night file: healer row %v with %d of %d fights", ok, len(hp.Fights), len(n.Fights))
+	}
+	for id, f := range hp.Fights {
+		if m, ok := f.Parts["mana"]; !ok || string(m) != "null" {
+			t.Errorf("night file: healer fight %s parts.mana present %v = %q, want null", id, ok, string(m))
+		}
+	}
+	rows, fightRows := 0, 0
 	for _, p := range night.Players {
 		rows++
 		if slices.Contains(p.ExcludedParts, "mana") || slices.Contains(p.Night.ExcludedParts, "mana") {
@@ -84,13 +95,10 @@ func TestD21ManaNeverInExcludedParts(t *testing.T) {
 			if slices.Contains(f.ExcludedParts, "mana") {
 				t.Errorf("night file: mana in a fight row's excludedParts")
 			}
-			if m, ok := f.Parts["mana"]; ok && string(m) == "null" {
-				nullMana++
-			}
 		}
 	}
-	if rows == 0 || fightRows == 0 || nullMana == 0 {
-		t.Fatalf("night file shape: %d players, %d fight rows, %d parts.mana null", rows, fightRows, nullMana)
+	if rows == 0 || fightRows == 0 {
+		t.Fatalf("night file shape: %d players, %d fight rows", rows, fightRows)
 	}
 	for _, version := range []int{1, 2} {
 		pack, err := Encode(Input{Config: activityConfig(t), IncludeCoverageDetail: true, Result: n, NightFile: file, Engine: "test", AdvancedLogging: true, DeathWindowMs: 10000, FormatVersion: version})
@@ -98,15 +106,23 @@ func TestD21ManaNeverInExcludedParts(t *testing.T) {
 			t.Fatalf("pack format %d refused: %v", version, err)
 		}
 		var doc struct {
-			Players []struct{ ExcludedParts []string }
+			Players []struct {
+				Name          string
+				ExcludedParts []string
+			}
 		}
 		if err := json.Unmarshal(pack.Parts[0].JSON, &doc); err != nil {
 			t.Fatal(err)
 		}
+		visited := false
 		for _, p := range doc.Players {
+			visited = visited || p.Name == healerName
 			if slices.Contains(p.ExcludedParts, "mana") {
 				t.Errorf("pack format %d: mana in excludedParts", version)
 			}
+		}
+		if !visited {
+			t.Errorf("pack format %d: no row for the healer", version)
 		}
 	}
 }
