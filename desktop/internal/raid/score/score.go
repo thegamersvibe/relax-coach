@@ -369,6 +369,7 @@ func (n *Night) Result() []model.NightScore {
 			}
 		}
 		core := totals.rankReason(roles[i], n.c)
+		n.setNightMetadata(&out[i], roles[i], core != "")
 		out[i].Tenths, out[i].Coverage, coverage[i] = totals.result(n.c, core != "")
 		out[i].Rank = model.Opt{}
 		// Reason order: not enough measured data (no night score; set by
