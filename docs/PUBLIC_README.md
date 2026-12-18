@@ -2,7 +2,17 @@
 
 A leveling coach for **World of Warcraft: Forever**, with a Windows application for reports and addon updates.
 
-This is a **legacy Coach-only archive**, not the current combined guild download. For Coach, Journey and guide content together, use `RelaxCoach-RaidBundle-1.9.15.zip` on [release v1.9.15](https://github.com/thegamersvibe/relax-coach/releases/tag/v1.9.15). A current release need not contain a Coach-only ZIP.
+This is a **legacy Coach-only archive**, not the current combined guild download. For Coach, Journey and guide content **4.00.14** together, use `RelaxCoach-RaidBundle-1.9.16.zip` on [release v1.9.16](https://github.com/thegamersvibe/relax-coach/releases/tag/v1.9.16). A current release need not contain a Coach-only ZIP.
+
+## What's new in v1.9.16
+
+- **Guide content 4.00.14:** the 44 Alliance guides for levels 30 to 60 open again. In 4.00.12 the cutoff for opening them was 17:06 UTC on 18 December 2026. No guide in 4.00.14 has a validity date.
+- **Mount Hyjal, levels 56–59:** Alliance players get a new guide. The Horde listing is a placeholder. The catalog now lists 129 guides, up from 127.
+- This update changes 44 of the 201 guide files. Relax Journey code stays `4.00.04`.
+- **Update from 1.9.15, 1.9.14, 1.9.13, 1.9.12, 1.9.11, 1.9.10, 1.9.9, 1.9.8, 1.9.7, 1.9.6, 1.9.5, 1.9.4, 1.9.3, 1.9.2, 1.9.1 or 1.8.x:** use **Updates → Update everything**, or **Check App Update → Update App** first, then **Updates → Check → Update**. On **1.9.0**, update the app first; it restores verified quarantined entries at startup. Close WoW and restart the app if saves are deferred, then update the bundle. Apps before 1.8.0 still need the app update first.
+- The new guides come with the addon update. If WoW is open, follow the app's advice: type `/reload` in game if only existing files changed, or exit WoW completely and start it again if the update added a file or addon folder.
+- Coach and the Windows app are **1.9.16**. Coach changes only its version number. Relax Raid stays **0.3.4**, byte-for-byte unchanged. Relax Quest Planner stays **0.4.0**.
+- **Scoring stays at 1.10.5.** Scoring on the guild site is unchanged. Its scoring service needs no update for this release.
 
 ## What's new in v1.9.15
 
