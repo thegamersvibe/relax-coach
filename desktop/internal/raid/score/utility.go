@@ -91,7 +91,8 @@ func dispels(f model.Fight, events []model.Event, end int64, v *playerView, all 
 	// removing spells pin it to a single type.
 	types := map[int64][]string{}
 	for _, e := range events {
-		if e.Kind != model.Dispel || e.AuraType != "DEBUFF" || !e.ExtraSpellID.Present {
+		if e.Kind != model.Dispel || e.AuraType != "DEBUFF" || !e.ExtraSpellID.Present ||
+			e.TimeMs < f.StartMs || e.TimeMs > end || all[e.Dst.ID] == nil || all[owner(f, e.Src.ID)] == nil {
 			continue
 		}
 		spell := h.DispelTypes(e.SpellID)
@@ -119,7 +120,10 @@ func dispels(f model.Fight, events []model.Event, end int64, v *playerView, all 
 	closed := map[key]ended{}
 	offSeen := map[int64]bool{} // debuffs officers switched off, seen this pull
 	credited := map[int]bool{}
-	opportunity, done, apps := integer(0), int64(0), 0
+	// Keep the exact share at application time: eligibility may change
+	// between application and removal. Forgive that share only once.
+	shares := map[int]*big.Rat{}
+	opportunity, forgiven, done, apps := integer(0), integer(0), int64(0), 0
 	for _, e := range events {
 		if e.TimeMs < f.StartMs || e.TimeMs > end {
 			continue
@@ -149,7 +153,8 @@ func dispels(f model.Fight, events []model.Event, end int64, v *playerView, all 
 				}
 			}
 			if mine {
-				opportunity = add(opportunity, div(integer(1), integer(int64(eligible))))
+				shares[apps] = div(integer(1), integer(int64(eligible)))
+				opportunity = add(opportunity, shares[apps])
 			}
 		// Every roster member's removal claims the application (the first in
 		// log order owns it, D13); only this healer's claims are his credit.
@@ -161,8 +166,12 @@ func dispels(f model.Fight, events []model.Event, end int64, v *playerView, all 
 			}
 			if ok && !credited[app] {
 				credited[app] = true
-				if owner(f, e.Src.ID) == v.actor.ID {
+				claimant := all[owner(f, e.Src.ID)]
+				if claimant == v && shares[app] != nil {
 					done++
+				}
+				if v.role == "healer" && claimant.role != "healer" && shares[app] != nil {
+					forgiven = add(forgiven, shares[app])
 				}
 			}
 		case e.Kind == model.AuraRemoved && e.AuraType == "DEBUFF":
@@ -180,8 +189,16 @@ func dispels(f model.Fight, events []model.Event, end int64, v *playerView, all 
 	if len(offSeen) > 0 {
 		counts["dispel_auras_off"] = int64(len(offSeen))
 	}
+	// The minimum is a sample-size gate. Keep the original exposure for
+	// that gate so a helper cannot erase a qualified healer's lift. Only
+	// the remaining opportunities set the score, and zero never scores.
+	sample := opportunity
+	if forgiven.Sign() > 0 {
+		counts["dispel_forgiven_hundredths"] = round(mul(forgiven, integer(100)))
+		opportunity = sub(opportunity, forgiven)
+	}
 	counts["dispel_opportunity_hundredths"] = round(mul(opportunity, integer(100)))
-	if opportunity.Sign() == 0 || opportunity.Cmp(decimal(c.Scoring.Healer.UtilityMinOpportunities)) < 0 {
+	if opportunity.Sign() == 0 || sample.Cmp(decimal(c.Scoring.Healer.UtilityMinOpportunities)) < 0 {
 		return nil
 	}
 	return fairShare(integer(done), opportunity)
