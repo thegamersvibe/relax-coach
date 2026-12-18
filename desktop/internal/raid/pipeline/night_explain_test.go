@@ -213,6 +213,11 @@ func TestNightExplainBreakdownTable(t *testing.T) {
 func TestNightExplainRecoveryRanksWithLosses(t *testing.T) {
 	in := manaHealerInput(t)
 	in.Summary.Parts["activity"] = rat(990)
+	// The pull must agree with the night: since COMPILED D20 the card takes
+	// each loss from the published per-pull split (healerLosses).
+	act := &in.Night.Fights[0].Parts[0]
+	act.Tenths = model.Some(990)
+	act.Evidence.Counts["points_tenths.active_time"] = 990
 	why, next := raiderCard(nil, in)
 	if len(why) < 2 || !strings.Contains(why[0], "41 s") || !strings.Contains(why[0], "weighted points") || len(next) != 1 || strings.Contains(next[0], "part of a ") {
 		t.Fatalf("recovery gap should lead %q %q", why, next)

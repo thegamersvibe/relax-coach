@@ -60,6 +60,9 @@ func TestRaidCardGoldens(t *testing.T) {
 			if !strings.Contains(got, "enchant back") || strings.Contains(got, "Invented") {
 				t.Fatal(got)
 			}
+			for _, b := range cardOneBasis(row.Explain) {
+				t.Errorf("%s card, one basis (COMPILED D20): %s", role, b)
+			}
 			want, err := os.ReadFile("testdata/aud1106_a10_" + role + ".golden")
 			if err != nil {
 				t.Fatal(err)

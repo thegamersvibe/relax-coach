@@ -90,6 +90,10 @@ func raiderCard(roster []model.Actor, in ExplainInput) ([]string, []string) {
 		}
 	}
 	counted, _ := countedFights(in)
+	// One basis for Why, the sort and Next (COMPILED D20): when the night has
+	// healer pulls, ExplainPlayer splits the published shortfall with
+	// healerLosses, so the card uses the same split; a missing entry is zero.
+	healer := healerLosses(in)
 	for _, row := range rows {
 		name := strings.ToLower(row.Name)
 		p := in.Summary.Parts[name]
@@ -122,6 +126,12 @@ func raiderCard(roster []model.Actor, in ExplainInput) ([]string, []string) {
 		}
 		gap := new(big.Rat).Sub(big.NewRat(100, 1), p)
 		gap.Mul(gap, new(big.Rat).SetFloat64(weights[name])).Quo(gap, total)
+		if healer != nil {
+			gap = new(big.Rat)
+			if v := healer[name]; v != nil {
+				gap.Set(v)
+			}
+		}
 		if gap.Sign() <= 0 || gap.FloatString(1) == "0.0" {
 			continue
 		}
