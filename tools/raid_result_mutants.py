@@ -73,6 +73,11 @@ MUTANTS = [
     # the most weighted hits over every listed one; taking the first (most
     # damage) instead names the wrong ability.
     ("explain-avoid-pick-first-name-weighted", "internal/raid/pipeline/explain.go", [("\t\t\t\tbetter = c > 0 || c == 0 && n < pick\n", "\t\t\t\tbetter = false && (c > 0 || c == 0 && n < pick)\n")], "./internal/raid/pipeline", "TestExplainAvoidableFixRanksByDamage"),
+    # Stored EXPLAIN (optional players[name].explain): both producers write the
+    # live lines for every row, ranked or not, with Next kept, and an empty
+    # explanation leaves the legacy bytes.
+    ("explain-ranked-only", "internal/raid/pipeline/night_explain.go", [("if len(why)+len(next) > 0 {", "if len(why)+len(next) > 0 && s.Rank.Present {")], "./internal/raidworker", "TestNightExplainStoredNextUnrankedAndDroppedPull"),
+    ("explain-worker-omitted", "internal/raidworker/engine.go", [("result.Input{Explain: explain, ", "result.Input{Explain: func() map[string]result.Explanation { _ = explain; return nil }(), ")], "./internal/raidworker", "TestNightExplainStoredNextUnrankedAndDroppedPull"),
     # Review nit 2: a shield id outside the reader's spellId range joins the
     # Unknown absorb row; 2^53-1 keeps its own row.
     ("absorb-negative-shield-id-own-row", "internal/raid/browse/metrics.go", [("e.ExtraSpellID.V > 0 && e.ExtraSpellID.V <= maxSafe", "e.ExtraSpellID.V != 0 && e.ExtraSpellID.V <= maxSafe")], "./internal/raid/browse", "TestAbsorbsOutOfRangeShieldIDJoinsUnknownRow"),

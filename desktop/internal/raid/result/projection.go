@@ -183,6 +183,13 @@ func playerObject(p model.Actor, in Input, fights []model.Fight) object {
 			total["noRankCause"] = r.noRankCause
 		}
 	}
+	// Trimmed to the site reader's caps; omitted when no line is left.
+	if e := in.Explain[p.ID]; in.Kind == model.RunRaid {
+		why, next := capExplainLines(e.Why), capExplainLines(e.Next)
+		if len(why)+len(next) > 0 {
+			player["explain"] = object{"why": stringsArray(why), "next": stringsArray(next)}
+		}
+	}
 	return player
 }
 
