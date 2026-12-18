@@ -34,6 +34,7 @@ func TestA09CountedMetadata(t *testing.T) {
 			fs.UnrankedReason = coreReason(fs, c)
 			row.Fights = append(row.Fights, fs)
 		}
+		n.setNightMetadata(&row, "dps", true)
 		sum, err := NightRoleParts(n.runKind, fights, row, c)
 		if err != nil {
 			t.Fatal(err)
@@ -59,6 +60,8 @@ func TestA09DroppedMetadata(t *testing.T) {
 		{FightID: "k", Role: "dps", Parts: []model.Part{{Name: "output", Tenths: model.Some(700)}}},
 		{FightID: "drop", Role: "dps", UnrankedReason: model.CorePartReason("output"), Parts: []model.Part{{Name: "mechanics", Tenths: model.Some(700)}, {Name: "utility", NotBuilt: true}}},
 	}}
+	n := Night{runKind: model.RunRaid, boss: map[string]bool{"k": true, "drop": true}, counts: map[string]bool{"k": true, "drop": true}}
+	n.setNightMetadata(&row, "dps", false)
 	sum, err := NightRoleParts(model.RunRaid, fights, row, c)
 	if err != nil {
 		t.Fatal(err)

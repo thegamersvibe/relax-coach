@@ -21,6 +21,9 @@ func (n NightScore) ExcludedParts() []string {
 	out := []string{}
 	measured := map[string]bool{}
 	for _, f := range n.Fights {
+		if n.MetadataSkipped[f.FightID] {
+			continue
+		}
 		out = append(out, f.ExcludedParts()...)
 		for _, p := range f.Parts {
 			if p.Tenths.Present {
@@ -74,6 +77,9 @@ func (n NightScore) OutputFormUnclearOnEveryPull() bool {
 	}
 	unclear := 0
 	for _, f := range n.Fights {
+		if n.MetadataSkipped[f.FightID] {
+			continue
+		}
 		for _, p := range f.Parts {
 			if p.Name != "output" || p.Evidence.Text == "" {
 				continue

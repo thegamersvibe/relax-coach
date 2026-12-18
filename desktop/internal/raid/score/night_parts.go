@@ -46,14 +46,10 @@ func NightRoleParts(runKind model.RunKind, fights []model.Fight, night model.Nig
 	// a fight lacking a core part is left out unless no fight of the role
 	// measured that part, and farm wipes carry the score's cap factor.
 	set := countedRole(runKind, fights, byID, night, out.Role, c)
-	for _, fs := range night.Fights {
-		if inNightRole(runKind, byID[fs.FightID], fs, out.Role) && counts(fs.FightID) {
-			out.ExcludedParts = append(out.ExcludedParts, fs.ExcludedParts()...)
-		}
-	}
 	sums := map[string]*nightTotals{}
 	for _, cf := range set.Fights {
 		f, fs, w := cf.Fight, cf.Score, cf.Weight
+		out.ExcludedParts = append(out.ExcludedParts, fs.ExcludedParts()...)
 		for _, p := range fs.Parts {
 			if !p.Tenths.Present {
 				continue
