@@ -62,13 +62,13 @@ func TestHostedRulesValidDownloadIsCachedThenConditional(t *testing.T) {
 	})
 	dir := filepath.Join(t.TempDir(), "raid-rules")
 	c := hostedClient(t, site.URL, true)
-	if status := refreshHostedRules(context.Background(), c, dir, time.Second); status != "" {
+	if status := refreshHostedRules(context.Background(), c, dir, hostedTestBudget); status != "" {
 		t.Fatalf("status %q", status)
 	}
 	if !bytes.Equal(rulesCacheBytes(t, dir), body) {
 		t.Fatal("valid download not cached")
 	}
-	if status := refreshHostedRules(context.Background(), c, dir, time.Second); status != "" {
+	if status := refreshHostedRules(context.Background(), c, dir, hostedTestBudget); status != "" {
 		t.Fatalf("status %q", status)
 	}
 	if matches, _ := site.seen(); len(matches) != 2 || matches[0] != "" || matches[1] != hostedTag(body) {
@@ -86,7 +86,7 @@ func TestHostedRulesNoRulesClearsTheCache(t *testing.T) {
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = io.WriteString(w, `{"error":"no_rules"}`)
 	})
-	if status := refreshHostedRules(context.Background(), hostedClient(t, site.URL, true), dir, time.Second); status != "" {
+	if status := refreshHostedRules(context.Background(), hostedClient(t, site.URL, true), dir, hostedTestBudget); status != "" {
 		t.Fatalf("status %q", status)
 	}
 	if rulesCacheBytes(t, dir) != nil {
@@ -115,7 +115,7 @@ func TestHostedRulesRefusedDownloadKeepsTheCache(t *testing.T) {
 			logs := captureLog(t)
 			dir, good := goodRulesCache(t)
 			site := newHostedSite(t, serveSnapshot(tc.body, hostedTag(tc.body)))
-			status := refreshHostedRules(context.Background(), hostedClient(t, site.URL, true), dir, time.Second)
+			status := refreshHostedRules(context.Background(), hostedClient(t, site.URL, true), dir, hostedTestBudget)
 			if status != tc.want || !bytes.Equal(rulesCacheBytes(t, dir), good) {
 				t.Fatalf("status %q; cache kept=%v", status, bytes.Equal(rulesCacheBytes(t, dir), good))
 			}
@@ -125,7 +125,7 @@ func TestHostedRulesRefusedDownloadKeepsTheCache(t *testing.T) {
 	// A body the transport refuses (its tag names other bytes) is unknown.
 	dir, good := goodRulesCache(t)
 	site := newHostedSite(t, serveSnapshot(rulesFixture(t), hostedTag([]byte("{}"))))
-	if status := refreshHostedRules(context.Background(), hostedClient(t, site.URL, true), dir, time.Second); status != "raid rules (unknown revision) refused" || !bytes.Equal(rulesCacheBytes(t, dir), good) {
+	if status := refreshHostedRules(context.Background(), hostedClient(t, site.URL, true), dir, hostedTestBudget); status != "raid rules (unknown revision) refused" || !bytes.Equal(rulesCacheBytes(t, dir), good) {
 		t.Fatalf("transport refusal: %q", status)
 	}
 }
@@ -155,7 +155,7 @@ func TestHostedRulesQuietOutcomesKeepTheCacheAndTheLink(t *testing.T) {
 				_, _ = io.WriteString(w, tc.body)
 			})
 			c := hostedClient(t, site.URL, true)
-			if status := refreshHostedRules(context.Background(), c, dir, time.Second); status != "" || !bytes.Equal(rulesCacheBytes(t, dir), good) {
+			if status := refreshHostedRules(context.Background(), c, dir, hostedTestBudget); status != "" || !bytes.Equal(rulesCacheBytes(t, dir), good) {
 				t.Fatalf("status %q; cache kept=%v", status, bytes.Equal(rulesCacheBytes(t, dir), good))
 			}
 			if !c.Linked() {
@@ -175,7 +175,7 @@ func TestHostedRulesOfflineHangingAndUnlinked(t *testing.T) {
 	offline := newHostedSite(t, func(http.ResponseWriter, *http.Request) {})
 	url := offline.URL
 	offline.Close()
-	if status := refreshHostedRules(context.Background(), hostedClient(t, url, true), dir, time.Second); status != "" || !bytes.Equal(rulesCacheBytes(t, dir), good) {
+	if status := refreshHostedRules(context.Background(), hostedClient(t, url, true), dir, hostedTestBudget); status != "" || !bytes.Equal(rulesCacheBytes(t, dir), good) {
 		t.Fatalf("offline: %q", status)
 	}
 	release := make(chan struct{})
@@ -191,10 +191,10 @@ func TestHostedRulesOfflineHangingAndUnlinked(t *testing.T) {
 		t.Fatalf("hanging: %q after %v", status, time.Since(start))
 	}
 	site := newHostedSite(t, serveSnapshot(rulesFixture(t), hostedTag(rulesFixture(t))))
-	if status := refreshHostedRules(context.Background(), hostedClient(t, site.URL, false), dir, time.Second); status != "" || site.hits.Load() != 0 {
+	if status := refreshHostedRules(context.Background(), hostedClient(t, site.URL, false), dir, hostedTestBudget); status != "" || site.hits.Load() != 0 {
 		t.Fatalf("unlinked: %q, %d requests", status, site.hits.Load())
 	}
-	if refreshHostedRules(context.Background(), nil, dir, time.Second) != "" {
+	if refreshHostedRules(context.Background(), nil, dir, hostedTestBudget) != "" {
 		t.Fatal("nil source")
 	}
 }
@@ -257,7 +257,7 @@ func TestStartupStatusLineNamesTheRulesInUse(t *testing.T) {
 	refused := bytes.Replace(rulesRevision(t, "9"), []byte(`"schema": 1`), []byte(`"schema": 2`), 1)
 	site := newHostedSite(t, serveSnapshot(refused, hostedTag(refused)))
 	startupBaselineStatus = ""
-	startupRulesStatus = refreshHostedRules(context.Background(), unhurried{hostedClient(t, site.URL, true)}, dir, time.Second)
+	startupRulesStatus = refreshHostedRules(context.Background(), unhurried{hostedClient(t, site.URL, true)}, dir, hostedTestBudget)
 	// The cache is what the app then loads and scores with.
 	loaded, err := cfg.LoadHostedFS(os.DirFS(filepath.Join("..", "rules", "raid")), rulesCacheBytes(t, dir))
 	if err != nil {
@@ -431,7 +431,7 @@ func TestHostedRulesNoRulesNeverScoresAWithdrawnCache(t *testing.T) {
 			t.Fatal(err)
 		}
 		captureLog(t)
-		refreshHostedRules(context.Background(), hostedClient(t, site, true), dir, time.Second)
+		refreshHostedRules(context.Background(), hostedClient(t, site, true), dir, hostedTestBudget)
 		if os.Getenv(withdrawnReopenEnv) != "" {
 			if err := os.Chmod(filepath.Dir(dir), 0700); err != nil {
 				t.Fatal(err)
