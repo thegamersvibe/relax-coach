@@ -183,15 +183,29 @@ func raiderCard(roster []model.Actor, in ExplainInput) ([]string, []string) {
 		}
 	}
 	for _, l := range why {
-		if l != "" && !strings.HasPrefix(l, "Wipes: ") && !slices.Contains(ordered, l) {
+		// A night card has no mana line when the night role's mana weight
+		// is 0; the tank lines speak about the night (COMPILED D22).
+		if l == "" || strings.HasPrefix(l, "Wipes: ") || strings.HasPrefix(l, "Mana: ") && weights["mana"] == 0 {
+			continue
+		}
+		if strings.HasPrefix(l, "Off-tanking adds: ") || strings.Contains(l, " not scored: no other ") {
+			l = strings.Replace(l, " on this pull", " on some pulls", 1)
+		}
+		if !slices.Contains(ordered, l) {
 			ordered = append(ordered, l)
 		}
 	}
 	ordered = append(ordered, missing...)
 	for _, l := range why {
 		if strings.HasPrefix(l, "Wipes: ") {
+			if i := strings.Index(l, " ("); i >= 0 {
+				l = l[:i] // the weights and the coverage note are not player words
+			}
 			ordered = append(ordered, l)
 		}
+	}
+	for i, l := range ordered {
+		ordered[i] = strings.Replace(l, "; stock unknown", "", 1)
 	}
 	for i, l := range next {
 		switch {
@@ -281,6 +295,9 @@ func mechanicMoment(in ExplainInput, counted map[string]*big.Rat, splash bool) s
 const msPerSecond = int64(time.Second / time.Millisecond)
 
 func recoveryAction(in ExplainInput, counted map[string]*big.Rat, gap *big.Rat) string {
+	// Name the qualifying pull with the largest dry time (COMPILED D22); the
+	// first of equals wins.
+	best, bestMs := "", int64(0)
 	for _, fs := range in.Night.Fights {
 		f := in.Fights[fs.FightID]
 		if fs.Role != "healer" || !f.Boss || f.Name == "" || counted[f.ID] == nil || counted[f.ID].Sign() == 0 {
@@ -288,12 +305,13 @@ func recoveryAction(in ExplainInput, counted map[string]*big.Rat, gap *big.Rat) 
 		}
 		for _, p := range fs.Parts {
 			c := p.Evidence.Counts
-			if p.Name == "mana" && p.Tenths.Present && c["measured.dry_recovery"] == 1 && c["points_tenths.dry_recovery"] < fullTenths && c["dry_opportunities"] > c["dry_credited"] && c["dry_ready_ms"] >= msPerSecond {
-				return fmt.Sprintf("On %s, use a mana recovery if available when you run dry. You spent %d s dry with one off cooldown (overall gap: %s weighted points).", f.Name, c["dry_ready_ms"]/msPerSecond, gap.FloatString(1))
+			if p.Name == "mana" && p.Tenths.Present && c["measured.dry_recovery"] == 1 && c["points_tenths.dry_recovery"] < fullTenths && c["dry_opportunities"] > c["dry_credited"] && c["dry_ready_ms"] >= msPerSecond && c["dry_ready_ms"] > bestMs {
+				bestMs = c["dry_ready_ms"]
+				best = fmt.Sprintf("On %s, use a mana recovery if available when you run dry. You spent %d s dry with one off cooldown (overall gap: %s weighted points).", f.Name, c["dry_ready_ms"]/msPerSecond, gap.FloatString(1))
 			}
 		}
 	}
-	return ""
+	return best
 }
 
 // Labels may come from the log. A first name alone, a possessive, or a

@@ -49,9 +49,13 @@ func capsWant(lines []string) []string {
 
 // capsNightLog is an invented Hyjal Summit night on one boss (Bandalar 3337):
 // progress wipes of full and short length, a kill, then farm wipes of full
-// and short length, everyone engaged in every pull. With one progress pair
-// and twelve farm pairs each player's Wipes line names all four wipe groups,
-// the capped farm weights (5/144, 5/288) and the farm cap: 245 UTF-16 units.
+// and short length, everyone engaged in every pull. Since COMPILED D22 the
+// night card cuts the Wipes line before its weights, so the over-cap line
+// comes from the encounter name instead: the dps cards' "On <boss>: …" pull
+// example runs to 261 UTF-16 units with capsBossName.
+// capsBossName is an invented 206-character encounter name.
+var capsBossName = "Practice Summit Guardian" + strings.Repeat(" and Its Echo", 14)
+
 func capsNightLog(t *testing.T, progress, farm int) []byte {
 	t.Helper()
 	type row struct {
@@ -88,8 +92,8 @@ func capsNightLog(t *testing.T, progress, farm int) []byte {
 	at, pull := int64(1000), 0
 	encounter := func(lengthMs int64, kill bool) {
 		pull++
-		boss := model.Actor{ID: fmt.Sprintf("Creature-0-0-0-0-700031-%08X", pull), Name: "Practice Summit Guardian", Flags: 0xa48}
-		line(at, "ENCOUNTER_START", "3337", fixture.Text("Practice Summit Guardian"), "242", "20", "2981")
+		boss := model.Actor{ID: fmt.Sprintf("Creature-0-0-0-0-700031-%08X", pull), Name: capsBossName, Flags: 0xa48}
+		line(at, "ENCOUNTER_START", "3337", fixture.Text(capsBossName), "242", "20", "2981")
 		cast(at+500, explainTank, 20569)
 		for _, p := range []model.Actor{explainS, explainD, explainW} {
 			cast(at+600, p, 75)
@@ -101,7 +105,7 @@ func capsNightLog(t *testing.T, progress, farm int) []byte {
 				shot(ms+20, p, boss)
 			}
 		}
-		line(at+lengthMs, "ENCOUNTER_END", "3337", fixture.Text("Practice Summit Guardian"), "242", "20", fixture.Field(map[bool]string{true: "1", false: "0"}[kill]), fixture.Number(lengthMs))
+		line(at+lengthMs, "ENCOUNTER_END", "3337", fixture.Text(capsBossName), "242", "20", fixture.Field(map[bool]string{true: "1", false: "0"}[kill]), fixture.Number(lengthMs))
 		at += lengthMs + 30000
 	}
 	for range progress {
