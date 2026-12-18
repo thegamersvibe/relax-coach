@@ -357,7 +357,7 @@
   },
   {
     "file": "desktop/internal/raid/pipeline/page.go",
-    "old": "MeleeCells: meleeCellsReady, Swings: countedAvoid.Swings})",
+    "old": "MeleeCells: meleeCellsReady, Swings: playerAvoid.Swings})",
     "new": "MeleeCells: meleeCellsReady})",
     "killed_by": "TestTankSwingWhyStreamMatchesOnePass",
     "rule": "FU-W3 (a): the page hands the stored per-pull swing facts to the Why"
