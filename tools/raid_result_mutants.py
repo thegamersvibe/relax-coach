@@ -73,6 +73,12 @@ MUTANTS = [
     # the most weighted hits over every listed one; taking the first (most
     # damage) instead names the wrong ability.
     ("explain-avoid-pick-first-name-weighted", "internal/raid/pipeline/explain.go", [("\t\t\t\tbetter = c > 0 || c == 0 && n < pick\n", "\t\t\t\tbetter = false && (c > 0 || c == 0 && n < pick)\n")], "./internal/raid/pipeline", "TestExplainAvoidableFixRanksByDamage"),
+    ("explain-app-omitted", "internal/raid/pipeline/page.go", [("result.Input{Explain: b.explain, ", "result.Input{Explain: nil, ")], "./internal/raidworker", "TestNightExplainStoredNextUnrankedAndDroppedPull"),
+    ("explain-next-dropped", RESULT+"projection.go", [("\"next\": stringsArray(next)", "\"next\": stringsArray(nil)")], "./internal/raidworker", "TestNightExplainStoredNextUnrankedAndDroppedPull"),
+    ("explain-not-projected", RESULT+"projection.go", [("if len(why)+len(next) > 0 {", "if false {")], "./internal/raid/result", "TestNightExplainAdditiveAndEmpty"),
+    ("explain-empty-written", RESULT+"projection.go", [("if len(why)+len(next) > 0 {", "if len(in.Explain) > 0 {")], "./internal/raid/result", "TestNightExplainAdditiveAndEmpty"),
+    ("breakdown-never-written", RESULT+"projection.go", [("in.Kind == model.RunRaid && in.IncludeBreakdown", "false")], "./internal/raid/result", "TestBreakdownPlayerOnlyAndOff"),
+    ("breakdown-open-vocabulary", RESULT+"breakdown.go", [("!slices.Contains(BreakdownStates(), p.State)", "false")], "./internal/raid/result", "TestBreakdownPublicationGuard"),
     # Stored EXPLAIN (optional players[name].explain): both producers write the
     # live lines for every row, ranked or not, with Next kept, and an empty
     # explanation leaves the legacy bytes.

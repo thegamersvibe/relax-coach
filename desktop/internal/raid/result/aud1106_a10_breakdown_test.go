@@ -74,7 +74,20 @@ func TestBreakdownPlayerOnlyAndOff(t *testing.T) {
 }
 
 func TestBreakdownPublicationGuard(t *testing.T) {
-	for _, bad := range []func(*Breakdown){func(b *Breakdown) { b.Role = "InventedRoster" }, func(b *Breakdown) { b.Parts[0].Part = "InventedRoster" }, func(b *Breakdown) { b.Parts[1].State = "InventedRoster" }, func(b *Breakdown) { b.Parts[2].Weight = 10001 }, func(b *Breakdown) { b.Parts[2].Coverage = 101 }, func(b *Breakdown) { b.Parts[2].Coverage = 0 }, func(b *Breakdown) { b.Parts[2].Tenths = model.Some(1001) }, func(b *Breakdown) { b.Parts[2].Tenths = model.Opt{} }, func(b *Breakdown) { b.Parts[2].State = "notBuilt" }, func(b *Breakdown) { b.Parts = slices.Clone(b.Parts[:3]) }, func(b *Breakdown) { b.Parts = append(b.Parts, b.Parts[0]) }, func(b *Breakdown) { b.Parts[1], b.Parts[2] = b.Parts[2], b.Parts[1] }} {
+	for _, bad := range []func(*Breakdown){
+		func(b *Breakdown) { b.Role = "InventedRoster" },
+		func(b *Breakdown) { b.Parts[0].Part = "InventedRoster" },
+		func(b *Breakdown) { b.Parts[1] = BreakdownPart{Part: "activity", State: "InventedRoster"} },
+		func(b *Breakdown) { b.Parts[2].Weight = 10001 },
+		func(b *Breakdown) { b.Parts[2].Coverage = 101 },
+		func(b *Breakdown) { b.Parts[2].Coverage = 0 },
+		func(b *Breakdown) { b.Parts[2].Tenths = model.Some(1001) },
+		func(b *Breakdown) { b.Parts[2].Tenths = model.Opt{} },
+		func(b *Breakdown) { b.Parts[2].State = "notBuilt" },
+		func(b *Breakdown) { b.Parts = slices.Clone(b.Parts[:3]) },
+		func(b *Breakdown) { b.Parts = append(b.Parts, b.Parts[0]) },
+		func(b *Breakdown) { b.Parts[1], b.Parts[2] = b.Parts[2], b.Parts[1] },
+	} {
 		in := splitFixture()
 		id := in.Roster[0].ID
 		b := in.Breakdowns[id]
