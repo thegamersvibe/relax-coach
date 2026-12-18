@@ -375,5 +375,12 @@
     "new": "\t\tfor _, prior := range out {\n\t\t\treturn prior\n\t\t}\n\t\tif out[id] == nil {",
     "killed_by": "TestTankSwingFactsPerTarget",
     "rule": "FU-W3b S1: the stored swing facts are kept per target; a tank swap never credits one tank's swings to the other"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "\t\t\tout.merge(one)\n",
+    "new": "\t\t\tout.merge(one)\n\t\t\tif len(dropped) > 0 {\n\t\t\t\tout.Swings = nil\n\t\t\t}\n",
+    "killed_by": "TestTankSwingFactsWithoutDroppedPull",
+    "rule": "FU-W3b S2: Without keeps the counted pulls' swing facts when a pull is dropped"
   }
 ]

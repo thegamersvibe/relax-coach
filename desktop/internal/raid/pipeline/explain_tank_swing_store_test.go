@@ -3,6 +3,7 @@ package pipeline
 import (
 	"fmt"
 	"maps"
+	"slices"
 	"testing"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
@@ -69,3 +70,34 @@ func TestTankSwingFactsPerTarget(t *testing.T) {
 	}
 }
 
+// A pull dropped after the fact: Without keeps the counted pull's swing
+// facts, leaves out the dropped pull's, and leaves the source tally as it
+// was.
+func TestTankSwingFactsWithoutDroppedPull(t *testing.T) {
+	var tally AvoidTally
+	tally.Add(swingPull("f1", []swing{
+		{src: swingBoss, dst: swingTank, miss: "PARRY"},
+		{src: swingBoss, dst: swingTank, amount: 90},
+	}), testConfig(t))
+	tally.Add(swingPull("f2", []swing{
+		{src: swingBoss, dst: swingTank, miss: "DODGE"},
+		{src: swingBoss, dst: swingTank, amount: 70, crit: true},
+		{src: swingBoss, dst: swingTank, amount: 70, crit: true},
+	}), testConfig(t))
+	before := swingsText(tally.Swings)
+	if ids := slices.Sorted(maps.Keys(before)); !slices.Equal(ids, []string{"f1", "f2"}) {
+		t.Fatalf("fixture: stored pulls %q", ids)
+	}
+
+	out := tally.Without([]model.DroppedPull{{FightID: "f2"}})
+	got := swingsText(out.Swings)
+	want := map[string]map[string]string{"f1": {
+		swingTank.ID: "swings=2 landed=1 avoided=map[PARRY:1] crits=0 crushing=0 partlyBlocked=0 hitTotal=90",
+	}}
+	if !maps.EqualFunc(got, want, maps.Equal) {
+		t.Fatalf("counted facts = %v\nwant %v", got, want)
+	}
+	if after := swingsText(tally.Swings); !maps.EqualFunc(after, before, maps.Equal) {
+		t.Fatalf("source tally changed by Without:\n%v\nwas %v", after, before)
+	}
+}
