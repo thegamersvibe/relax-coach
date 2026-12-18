@@ -777,19 +777,15 @@ func explainPlayer(in ExplainInput) (why, next, diag []string) {
 		}
 		return nil, nil, nil // no scored role: the unranked reason says why
 	}
-	w := in.Config.Scoring.Weights.DPS
-	if s.Role == "tank" {
-		w = in.Config.Scoring.Weights.Tank
-	} else if s.Role == "healer" {
-		w = in.Config.Scoring.Weights.Healer
-	}
-	weights := map[string]float64{"output": w.Output, "activity": w.Activity, "mechanics": w.Mechanics, "utility": w.Utility, "preparation": w.Preparation, "mana": w.Mana}
+	losses := healerLosses(in)
+	weights := explainWeights(in.Config, s.Role)
 	total := new(big.Rat)
-	for _, name := range explainParts {
-		// The engine's basis: measured parts only (a part with no points,
-		// e.g. preparation without the addon, carries no weight).
-		if !slices.Contains(s.ExcludedParts, name) && s.Parts[name] != nil {
-			total.Add(total, new(big.Rat).SetFloat64(weights[name]))
+	if losses == nil {
+		// Preserve the existing estimate outside scored healer contributions.
+		for _, name := range explainParts {
+			if !slices.Contains(s.ExcludedParts, name) && s.Parts[name] != nil {
+				total.Add(total, new(big.Rat).SetFloat64(weights[name]))
+			}
 		}
 	}
 	var rows []explained
@@ -799,7 +795,9 @@ func explainPlayer(in ExplainInput) (why, next, diag []string) {
 			continue // not built or not measured: no fact to show
 		}
 		r := explained{name: name, loss: new(big.Rat)}
-		if total.Sign() > 0 {
+		if losses != nil {
+			r.loss = losses[name]
+		} else if total.Sign() > 0 {
 			r.loss.Mul(new(big.Rat).Quo(new(big.Rat).SetFloat64(weights[name]), total), new(big.Rat).Sub(big.NewRat(100, 1), points))
 		}
 		l := r.loss.FloatString(1)
