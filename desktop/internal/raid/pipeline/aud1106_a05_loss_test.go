@@ -125,10 +125,26 @@ func TestA05LossPage(t *testing.T) {
 		}
 		gap := fullTenths - whole*tenthsPerPoint - tenth
 		u := v.Fights[0].Parts[3]
-		if u.Name != "utility" || u.Score != "100.0" || u.Coverage != 50 || gap <= 0 || !strings.Contains(lineOf(v.Why, "Output"), fmt.Sprintf("(−%d.%d):", gap/10, gap%10)) {
+		if u.Name != "utility" || u.Score != "100.0" || u.Coverage != 50 || gap <= 0 || !strings.Contains(a05PartLine(v.Why, "Output"), fmt.Sprintf("(−%d.%d):", gap/10, gap%10)) {
 			t.Fatalf("score %s, utility %s/%s/%d, Why %v", v.Score, u.Name, u.Score, u.Coverage, v.Why)
 		}
 	}
+}
+
+// a05PartLine finds a part's Why line by its name, after an optional
+// "Pull N: " prefix (1.10.6 A10 names the pull when the night has one).
+func a05PartLine(why []string, part string) string {
+	for _, l := range why {
+		if rest, ok := strings.CutPrefix(l, "Pull "); ok {
+			if n, after, found := strings.Cut(rest, ": "); found && n != "" && strings.Trim(n, "0123456789") == "" {
+				l = after
+			}
+		}
+		if strings.HasPrefix(l, part+" ") {
+			return l
+		}
+	}
+	return ""
 }
 
 func TestA05AppliedLoss(t *testing.T) {
