@@ -117,6 +117,11 @@ func views(f model.Fight, c cfg.Config) map[string]*playerView {
 		bosses[id] = true
 	}
 	for _, e := range events {
+		// Retained events may extend beyond the server clock. Use the
+		// same inclusive interval as observation and the role rate.
+		if e.TimeMs < f.StartMs || e.TimeMs > end {
+			continue
+		}
 		// SPELL_ABSORBED names the attacker as Src. Its amount also appears
 		// on a partial hit or a full miss (and sometimes a zero landed
 		// swing); never add those absorbed fields a second time.
