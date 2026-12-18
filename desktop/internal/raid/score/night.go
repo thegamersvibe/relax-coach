@@ -156,6 +156,41 @@ func (g *groupTotal) add(w, coverage *big.Rat, fs model.FightScore) {
 	}
 }
 
+// recordParts tracks core evidence and reports whether this row survives
+// the per-fight core guard. The metadata walk uses the very same predicate.
+func (n *nightTotals) recordParts(fs model.FightScore) (kept bool) {
+	if n.measured == nil {
+		n.measured = map[string]bool{}
+	}
+	measuredAny := false
+	for _, p := range fs.Parts {
+		if p.Tenths.Present {
+			n.measured[p.Name] = true
+			measuredAny = true
+		}
+	}
+	kept = fs.UnrankedReason == "" || !measuredAny
+	return kept
+}
+
+// setNightMetadata scopes the two model labels without losing any fight
+// detail. Result already has the election, Counts decisions and core guard;
+// only the boss bit of a fight is needed for the role exceptions.
+func (n *Night) setNightMetadata(row *model.NightScore, role string, coreless bool) {
+	row.MetadataSkipped = nil
+	var seen nightTotals
+	for _, fs := range row.Fights {
+		f := model.Fight{Boss: n.boss[fs.FightID]}
+		if role != "" && n.counts[fs.FightID] && inNightRole(n.runKind, f, fs, role) && (coreless || seen.recordParts(fs)) {
+			continue
+		}
+		if row.MetadataSkipped == nil {
+			row.MetadataSkipped = map[string]bool{}
+		}
+		row.MetadataSkipped[fs.FightID] = true
+	}
+}
+
 // include adds one fight row and returns its weight (fightWeight, before
 // the farm cap) and whether the row carries the core-measured score (kept).
 // runKind is the run's label the night is scored with: E3's wipe weights
@@ -169,16 +204,7 @@ func (n *nightTotals) include(f model.Fight, fs model.FightScore, coverage *big.
 			g, cov, all, allCov = &n.farm, &n.covFarm, &n.allFarm, &n.allCovFarm
 		}
 	}
-	if n.measured == nil {
-		n.measured = map[string]bool{}
-	}
-	measuredAny := false
-	for _, p := range fs.Parts {
-		if p.Tenths.Present {
-			n.measured[p.Name] = true
-			measuredAny = true
-		}
-	}
+	kept = n.recordParts(fs)
 	w = fightWeight(f, fs, farm, runKind, c)
 	// A boss pull shorter than min_coverage_pull_ms carries no coverage
 	// weight: beside a counted boss pull, a very short pull cannot pull a
@@ -208,7 +234,6 @@ func (n *nightTotals) include(f model.Fight, fs model.FightScore, coverage *big.
 	// zero coverage, so the night shows how little of it was measured. A
 	// fight that measured nothing (partial, unobserved) keeps its weight at
 	// zero coverage in both, as before the core rule.
-	kept = fs.UnrankedReason == "" || !measuredAny
 	if kept {
 		g.add(w, coverage, fs)
 		cov.add(cw, coverage, fs)

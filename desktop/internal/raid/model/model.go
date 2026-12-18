@@ -317,6 +317,8 @@ type NightScore struct {
 	Baseline       string // which baseline was used (REQ-OFF-01)
 	Fights         []FightScore
 	UnrankedReason string // fixed, name-free explanation; empty for ranked nights
+	// MetadataSkipped leaves fight detail intact while scoping night labels to contributing rows.
+	MetadataSkipped map[string]bool `json:"-"`
 }
 
 // PrepReport is one member's prep report (PLAN contract 3, DESIGN 10.1): written by prep, read by score.
