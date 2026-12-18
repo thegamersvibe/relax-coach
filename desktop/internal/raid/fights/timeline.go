@@ -54,7 +54,8 @@ func makeDetail(f model.Fight, p Params) Detail {
 	marked := newTankMarks(f, p)
 	d.addMelee = map[string]int64{}
 	var casts []model.Event
-	for _, e := range f.Events {
+	copies := model.AbsorbedSwingCopies(f.Events, nil)
+	for i, e := range f.Events {
 		src, dst := owner(e.Src.ID), owner(e.Dst.ID)
 		if tl := d.Timelines[src]; tl != nil {
 			tl.Events = append(tl.Events, e)
@@ -134,6 +135,9 @@ func makeDetail(f model.Fight, p Params) Detail {
 				tl.HealingReceived += effective
 				tl.OverhealReceived += over
 			}
+		}
+		if copies[i] {
+			continue
 		}
 		runs.add(e)
 		if e.Kind == model.Damage && e.Stream == model.SwingLanded && (boss[e.Src.ID] || meleeUnit[e.Src.ID] || !f.Boss && creature(e.Src.ID) && !pet(e.Src)) {

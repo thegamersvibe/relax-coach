@@ -174,7 +174,11 @@ var avoidedMiss = []string{"MISS", "DODGE", "PARRY", "BLOCK"}
 func bossMelee(f model.Fight, player string) meleeTally {
 	var t meleeTally
 	corpse := cfg.CorpseHits(f.Events)
+	copies := model.AbsorbedSwingCopies(f.Events, corpse)
 	for i, e := range f.Events {
+		if copies[i] {
+			continue
+		}
 		if e.Dst.ID != player || corpse[i] || !slices.Contains(f.BossUnits, e.Src.ID) && !slices.Contains(f.MeleeUnits, e.Src.ID) {
 			continue
 		}

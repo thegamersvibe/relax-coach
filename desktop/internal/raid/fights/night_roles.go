@@ -108,7 +108,11 @@ func (h holdRuns) hold(f model.Fight) map[string]int64 {
 
 func collectRoleEvidence(events []model.Event) roleEvidence {
 	r := roleEvidence{damage: map[string]int64{}, healing: map[string]int64{}, melee: map[[2]string]int64{}, friendlyMelee: map[[2]string]int64{}, runs: newHoldRuns()}
-	for _, e := range events {
+	copies := model.AbsorbedSwingCopies(events, nil)
+	for i, e := range events {
+		if copies[i] {
+			continue
+		}
 		r.runs.add(e)
 		if !e.Amount.Present {
 			continue
