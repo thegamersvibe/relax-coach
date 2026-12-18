@@ -86,6 +86,13 @@ func utilityOffText(off []string) string {
 }
 
 func dispels(f model.Fight, events []model.Event, end int64, v *playerView, all map[string]*playerView, c cfg.Config, counts map[string]int64) *big.Rat {
+	return dispelMeasure(f, events, end, v, all, c, counts, false)
+}
+
+// healerProof restricts type inference and the sample gate to what the
+// healers faced without the helpers. First claims still belong to whoever
+// removed the debuff; a later dose never earns credit in either reading.
+func dispelMeasure(f model.Fight, events []model.Event, end int64, v *playerView, all map[string]*playerView, c cfg.Config, counts map[string]int64, healerProof bool) *big.Rat {
 	h := c.Healers
 	// An aura's type is learned from removals in this pull, only when the
 	// removing spells pin it to a single type.
@@ -93,6 +100,9 @@ func dispels(f model.Fight, events []model.Event, end int64, v *playerView, all 
 	for _, e := range events {
 		if e.Kind != model.Dispel || e.AuraType != "DEBUFF" || !e.ExtraSpellID.Present ||
 			e.TimeMs < f.StartMs || e.TimeMs > end || all[e.Dst.ID] == nil || all[owner(f, e.Src.ID)] == nil {
+			continue
+		}
+		if healerProof && all[owner(f, e.Src.ID)].role != "healer" {
 			continue
 		}
 		spell := h.DispelTypes(e.SpellID)
@@ -196,6 +206,9 @@ func dispels(f model.Fight, events []model.Event, end int64, v *playerView, all 
 	if forgiven.Sign() > 0 {
 		counts["dispel_forgiven_hundredths"] = round(mul(forgiven, integer(100)))
 		opportunity = sub(opportunity, forgiven)
+	}
+	if healerProof {
+		sample = opportunity
 	}
 	counts["dispel_opportunity_hundredths"] = round(mul(opportunity, integer(100)))
 	if opportunity.Sign() == 0 || sample.Cmp(decimal(c.Scoring.Healer.UtilityMinOpportunities)) < 0 {
@@ -348,7 +361,31 @@ func healerUtilityPart(f model.Fight, v *playerView, all map[string]*playerView,
 	if len(measures) == 0 {
 		return parts
 	}
-	built := makePartExact("utility", measures, enabledWeights(c.Scoring.Healer.UtilityWeights, func(m string) bool { return slices.Contains(c.Scoring.Healer.UtilityOff, m) }), maps.Clone(base.Evidence.Counts), c)
+	measureWeights := enabledWeights(c.Scoring.Healer.UtilityWeights, func(m string) bool { return slices.Contains(c.Scoring.Healer.UtilityOff, m) })
+	built := makePartExact("utility", measures, measureWeights, maps.Clone(base.Evidence.Counts), c)
+	if counts["dispel_forgiven_hundredths"] > 0 {
+		// A helper may be the only evidence of an aura's type, or push
+		// exposure over the minimum. Don't let that new information eat
+		// credit already earned from other dispels, mana or a battle rez.
+		evidence := maps.Clone(base.Evidence.Counts)
+		delete(evidence, "dispel_forgiven_hundredths")
+		alt := slices.DeleteFunc(slices.Clone(measures), func(m measure) bool { return m.name == "dispels" })
+		if r := dispelMeasure(f, roleDispelEvents(f, c), f.StartMs+duration(f).V, v, all, c, evidence, true); r != nil {
+			alt = append(alt, measure{"dispels", r})
+		}
+		prior := makePartExact("utility", alt, measureWeights, evidence, c)
+		if prior.Tenths.Present {
+			with := keepUtility(slices.Clone(parts), i, prior, weights, c)
+			now := keepUtility(parts, i, built, weights, c)
+			x, _, _ := combine(with, weights, c)
+			y, _, _ := combine(now, weights, c)
+			if x.V > y.V {
+				with[i].Evidence.Counts["dispel_healer_proof"] = 1
+				return with
+			}
+			return now
+		}
+	}
 	return keepUtility(parts, i, built, weights, c)
 }
 

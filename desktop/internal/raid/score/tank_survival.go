@@ -119,6 +119,8 @@ func (n *Night) finishSurvival() {
 					parts[k] = in.part(c)
 				}
 			}
+			// The final mechanics value can change the add-only decision.
+			parts = recheckTankUtility(parts, c)
 			fs.Parts = nil
 			var coverage *big.Rat
 			fs.Tenths, fs.Coverage, coverage = combine(parts, partWeights(fs.Role, c), c)

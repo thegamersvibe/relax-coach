@@ -76,3 +76,23 @@ func withRoleUtility(f model.Fight, events []model.Event, v *playerView, all map
 	built := makePart("utility", []measure{{"dispels", value}}, map[string]float64{"dispels": 100}, maps.Clone(base.Counts), c)
 	return keepUtility(parts, i, built, partWeights(v.role, c), c)
 }
+
+// Reuse the exact candidate retained on a W3 tank row. If it was dropped,
+// the sole measure's tenths are also the part's tenths. Do not retain any
+// events across the night just to rerun the add-only check.
+func recheckTankUtility(parts []partResult, c cfg.Config) []partResult {
+	for i, p := range parts {
+		if p.Name != "utility" || p.Evidence.Counts["measured.dispels"] != 1 {
+			continue
+		}
+		counts := maps.Clone(p.Evidence.Counts)
+		delete(counts, "utility_not_counted.lowered")
+		parts[i] = makePart("utility", nil, c.Scoring.MeasureWeights["utility"], counts, c)
+		if !p.Tenths.Present {
+			value := div(integer(counts["points_tenths.dispels"]), integer(10))
+			p = makePart("utility", []measure{{"dispels", value}}, map[string]float64{"dispels": 100}, maps.Clone(counts), c)
+		}
+		return keepUtility(parts, i, p, partWeights("tank", c), c)
+	}
+	return parts
+}
