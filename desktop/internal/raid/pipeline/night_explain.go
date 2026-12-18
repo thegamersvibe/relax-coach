@@ -123,6 +123,13 @@ func raiderCard(roster []model.Actor, in ExplainInput) ([]string, []string) {
 			continue
 		}
 		if name == "mana" {
+			for i, s := range why {
+				if strings.HasPrefix(s, "Mana: ") {
+					losses = append(losses, reason{gap, fmt.Sprintf("Managing mana (−%s weighted points): %s", gap.FloatString(1), strings.TrimPrefix(s, "Mana: "))})
+					why[i] = ""
+					break
+				}
+			}
 			// Recovery is a conditional suggestion: cooldown ready is not proof
 			// that an item was in the player's bags.
 			if advice := recoveryAction(in, counted, gap); advice != "" {
@@ -265,7 +272,7 @@ func recoveryAction(in ExplainInput, counted map[string]*big.Rat, gap *big.Rat) 
 		for _, p := range fs.Parts {
 			c := p.Evidence.Counts
 			if p.Name == "mana" && p.Tenths.Present && c["measured.dry_recovery"] == 1 && c["points_tenths.dry_recovery"] < 1000 && c["dry_opportunities"] > c["dry_credited"] && c["dry_ready_ms"] >= 1000 {
-				return fmt.Sprintf("On %s, use a mana recovery if available when you run dry. You spent %d s dry with one off cooldown (part of a %s-point gap).", f.Name, c["dry_ready_ms"]/1000, gap.FloatString(1))
+				return fmt.Sprintf("On %s, use a mana recovery if available when you run dry. You spent %d s dry with one off cooldown (overall gap: %s weighted points).", f.Name, c["dry_ready_ms"]/1000, gap.FloatString(1))
 			}
 		}
 	}
