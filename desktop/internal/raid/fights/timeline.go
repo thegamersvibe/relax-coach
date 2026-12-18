@@ -154,6 +154,7 @@ func makeDetail(f model.Fight, p Params) Detail {
 		}
 	}
 	// Both rules run here; settleMeasuredRoles picks by run kind once it is final.
+	runs.excludeIsolated(f, p, melee)
 	d.shareTanks = assignMeasuredRoles(f, p, d.Timelines, melee, total, runs.hold(f))
 	d.swingRoles = swingCountRoles(f, p, d.Timelines, swings, swingTotal)
 	if p.InferSpecs != nil && len(p.Profiles) > 0 {
