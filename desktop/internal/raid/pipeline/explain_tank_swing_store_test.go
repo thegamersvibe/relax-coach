@@ -101,3 +101,31 @@ func TestTankSwingFactsWithoutDroppedPull(t *testing.T) {
 		t.Fatalf("source tally changed by Without:\n%v\nwas %v", after, before)
 	}
 }
+
+// The facts are shared by every Why that reads them: explaining the same
+// input twice from the same stored facts gives the same lines.
+func TestTankSwingWhyRepeatedGather(t *testing.T) {
+	in := swingInput(t, "tank", "tank", map[string][]swing{"f1": {
+		{src: swingBoss, dst: swingTank, miss: "DODGE"},
+		{src: swingBoss, dst: swingTank, amount: 100, crit: true},
+		{src: swingBoss, dst: swingTank, amount: 60, blocked: 40},
+	}})
+	var tally AvoidTally
+	for _, f := range in.Fights {
+		tally.Add(f, in.Config)
+	}
+	in.Swings = tally.Swings
+	first, _ := ExplainPlayer(in)
+	second, _ := ExplainPlayer(in)
+	want := []string{
+		"Avoided 1 of 3 boss swings (33.3%): dodge 1",
+		"1 crit and 0 crushing blows from 2 boss hits",
+		"Boss hits averaged 100 damage before absorbs and blocks; 1 of 2 partly blocked",
+	}
+	if got := tankLines(first); !slices.Equal(got, want) {
+		t.Fatalf("first why = %q\nwant %q", got, want)
+	}
+	if got := tankLines(second); !slices.Equal(got, want) {
+		t.Fatalf("second why from the same facts = %q\nwant %q", got, want)
+	}
+}

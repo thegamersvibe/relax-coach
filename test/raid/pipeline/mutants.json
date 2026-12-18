@@ -382,5 +382,12 @@
     "new": "\t\t\tout.merge(one)\n\t\t\tif len(dropped) > 0 {\n\t\t\t\tout.Swings = nil\n\t\t\t}\n",
     "killed_by": "TestTankSwingFactsWithoutDroppedPull",
     "rule": "FU-W3b S2: Without keeps the counted pulls' swing facts when a pull is dropped"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
+    "old": "\t\t\tsf.hitTotal.Add(sf.hitTotal, p.hitTotal)\n",
+    "new": "\t\t\tsf.hitTotal.Add(sf.hitTotal, p.hitTotal)\n\t\t\tp.hitTotal.SetInt64(0)\n",
+    "killed_by": "TestTankSwingWhyRepeatedGather",
+    "rule": "FU-W3b N1: the Why reads the shared stored facts without changing them; a second Why gives the same lines"
   }
 ]
