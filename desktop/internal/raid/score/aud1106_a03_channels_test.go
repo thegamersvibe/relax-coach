@@ -61,6 +61,20 @@ func TestA03ChannelSpans(t *testing.T) {
 	check("refresh after success", append(first[:2], second...), 7500)
 }
 
+func TestA03ChannelMissingCloseBeforeReapplication(t *testing.T) {
+	f := fixture("dps", "dps")
+	p, q := f.Players[0], f.Players[1]
+	first := a03Hold(p, q, 1316697, 101000, 105000)
+	second := a03Hold(p, q, 1316697, 141000, 145000)
+	// No closing line for the first aura. An application (not refresh)
+	// much later is not evidence that the caster kept holding it.
+	f.Events = append(first[:2], second...)
+	got, err := score.ActiveTimes(f, config(t))
+	if err != nil || got[p.ID] != model.Some(5500) {
+		t.Fatal(got, err)
+	}
+}
+
 func TestA03ChannelUnionAndRevival(t *testing.T) {
 	f := fixture("dps", "dps")
 	p := f.Players[0]
