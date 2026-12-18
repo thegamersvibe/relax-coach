@@ -300,8 +300,9 @@ func battleRez(f model.Fight, events []model.Event, end int64, me, class string,
 	return fairShare(integer(answered), integer(opportunities))
 }
 
-// withHealerUtility builds a healer's Utility part and keeps it only when it
-// does not lower the fight score (can only add). parts[i] is the built-in
+// withHealerUtility builds a healer's Utility part and keeps it only when the
+// fight has a score without it and it does not lower that score (can only
+// add). A kept Utility never changes coverage (R1, see combine). parts[i] is the built-in
 // utility part (not built for healers before 1.10.5); a dropped Utility
 // keeps it, with its evidence and utility_not_counted.lowered.
 func withHealerUtility(f model.Fight, v *playerView, all map[string]*playerView, parts []partResult, i int, weights map[string]float64, c cfg.Config) []partResult {
@@ -329,11 +330,17 @@ func healerUtilityPart(f model.Fight, v *playerView, all map[string]*playerView,
 	if !built.Tenths.Present {
 		return parts
 	}
+	// R1: a kept Utility stays out of the coverage basis, and counts only
+	// on a fight that has a score without it and that it does not lower.
+	built.addOnly = true
 	with := slices.Clone(parts)
 	with[i] = built
-	a, _, _ := combine(with, weights, c)
 	b, _, _ := combine(parts, weights, c)
-	if !b.Present || a.V >= b.V {
+	if !b.Present {
+		return parts
+	}
+	a, _, _ := combine(with, weights, c)
+	if a.V >= b.V {
 		return with
 	}
 	dropped := base

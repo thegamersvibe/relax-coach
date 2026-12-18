@@ -77,6 +77,10 @@ type partResult struct {
 	// notApplicable: a DRUID.feral output on an unclear-form pull (N3). It
 	// leaves the denominator exactly like a not-built part.
 	notApplicable bool
+	// addOnly: a healer's kept Utility (R1). It joins the fight score but not
+	// the coverage basis, so it never changes the fight's coverage, scored
+	// state, night weight, provisional status or rank threshold.
+	addOnly bool
 }
 
 func floor(a *big.Rat) int {
@@ -170,6 +174,9 @@ func partWeights(role string, c cfg.Config) map[string]float64 {
 
 func combine(parts []partResult, weights map[string]float64, c cfg.Config) (model.Opt, int, *big.Rat) {
 	measured, weighted, available := integer(0), integer(0), integer(0)
+	// covered is the measured weight of the coverage basis: every part but
+	// an add-only Utility (R1).
+	covered := integer(0)
 	for _, p := range parts {
 		if p.NotBuilt || p.notApplicable {
 			continue
@@ -178,17 +185,22 @@ func combine(parts []partResult, weights map[string]float64, c cfg.Config) (mode
 		if p.share != nil {
 			weight = mul(weight, p.share)
 		}
-		available = add(available, weight)
+		if !p.addOnly {
+			available = add(available, weight)
+		}
 		if !p.Tenths.Present {
 			continue
 		}
 		w := mul(weight, div(p.coverage, integer(100)))
 		measured = add(measured, w)
 		weighted = add(weighted, mul(w, div(integer(p.Tenths.V), integer(10))))
+		if !p.addOnly {
+			covered = add(covered, w)
+		}
 	}
-	exact := mul(div(measured, available), integer(100))
+	exact := mul(div(covered, available), integer(100))
 	coverage := floor(exact)
-	if !enough(exact, c.Scoring.Confidence.ProvisionalMinCoverage) || measured.Sign() == 0 {
+	if !enough(exact, c.Scoring.Confidence.ProvisionalMinCoverage) || covered.Sign() == 0 {
 		return model.Opt{}, coverage, exact
 	}
 	return points(div(weighted, measured), c), coverage, exact

@@ -118,8 +118,9 @@ func TestUtilityNeverLowersNightScore(t *testing.T) {
 	if bad := utilityOnlyAdds(on, off, a, b); len(bad) > 0 {
 		t.Fatalf("Utility lowered what the healer is shown: %v", bad)
 	}
-	if x.Tenths != model.Some(749) || x.Coverage != y.Coverage {
-		t.Fatalf("night on %v at %d, want 74.9 at %d", x.Tenths, x.Coverage, y.Coverage)
+	// The lifted fight keeps its night weight, so the night rises with it.
+	if x.Tenths != model.Some(750) || x.Coverage != y.Coverage {
+		t.Fatalf("night on %v at %d, want 75.0 at %d", x.Tenths, x.Coverage, y.Coverage)
 	}
 }
 

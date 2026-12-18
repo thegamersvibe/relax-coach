@@ -120,7 +120,9 @@ and `contentHash` (and the planned death-verdict changes below).
   debuff application gives at most one dispel credit across all healers: the
   first removal in log order owns it. Utility can only add: it is compared
   on the complete published row, mana part included, and a Utility that
-  would lower the row leaves it.
+  would lower the row leaves it. Utility never changes coverage, so it
+  can't lower a night score or cost a rank; it counts only on a fight that
+  has a score without it.
 - Mana is a sixth healer part (weight 10; the other healer weights are the
   1.10.4 ones times 0.9). Dry is own mana at or below
   `healer.mana_dry_fraction` (0.1) for at least a global cooldown plus the
