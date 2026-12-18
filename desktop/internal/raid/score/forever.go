@@ -3,6 +3,7 @@ package score
 import (
 	"math"
 	"math/big"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -31,6 +32,15 @@ const WarcraftLogsReaderReady = false
 // profile is the outside-cell profile (lookupProfile): f.Specs for every spec
 // but DRUID.feral, whose cell follows his form ("" when unclear: no cell).
 func foreverOutput(f model.Fight, v *playerView, c cfg.Config, absorbEvidence, warcraftLogs bool, profile string) (partResult, bool) {
+	if v.outside != nil {
+		return *v.outside, v.outside.Tenths.Present
+	}
+	p, ok := compareOutside(f, v, c, absorbEvidence, warcraftLogs, profile)
+	v.outside = &p
+	return p, ok
+}
+
+func compareOutside(f model.Fight, v *playerView, c cfg.Config, absorbEvidence, warcraftLogs bool, profile string) (partResult, bool) {
 	// The snapshot's population is kills, never wipes or unknown outcomes.
 	if !f.Boss || f.Success != model.Some(1) {
 		return partResult{}, false
@@ -158,6 +168,9 @@ func foreverCompared(f model.Fight, id string, bossID int64, metric string) (int
 			if e.Kind == model.Heal {
 				add(effective(e.Amount, e.Overheal))
 			}
+		} else if e.Kind == model.Absorb && slices.Contains(f.BossUnits, e.Dst.ID) {
+			// Standard damage includes adds, but only boss barriers count.
+			add(effective(e.Amount, model.Opt{}))
 		} else if e.Kind == model.Damage && e.Stream != model.SwingSource && e.Dst.ID != "" && e.Dst.Flags&0x10 == 0 && !players[root(e.Dst.ID)] {
 			add(effective(e.Amount, e.Overkill))
 		}

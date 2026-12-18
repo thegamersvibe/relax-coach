@@ -50,7 +50,7 @@ func foreverConfig(t *testing.T) cfg.Config {
 }
 func TestForeverOutputMedian(t *testing.T) {
 	c := foreverConfig(t)
-	f := fixture("dps", "dps")
+	f := fixture("dps", "dps", "dps") // one external row, two role peers
 	f.EncounterID = 3062
 	f.Specs = map[string]string{f.Players[0].ID: "WARRIOR.fury"}
 	for i := range f.Events {

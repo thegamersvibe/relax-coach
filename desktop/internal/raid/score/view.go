@@ -1,6 +1,7 @@
 package score
 
 import (
+	"math"
 	"slices"
 	"sort"
 	"strings"
@@ -33,6 +34,9 @@ type playerView struct {
 	// His output and activity are not scored here, so he is not a dps peer
 	// for anyone else's role median either.
 	offTank bool
+	// Per-fight comparison shared by the player's own Output and the
+	// damage peer filter. Nil until checked, empty part for no usable cell.
+	outside *partResult
 	// mana: a healer's need, dry and recovery read (scoring 1.10.5
 	// section 13); nil for other roles or with every mana signal off.
 	mana *healerMana
@@ -65,6 +69,19 @@ func effective(amount, excess model.Opt) int64 {
 	}
 	return v
 }
+
+func (v *playerView) addDamage(e model.Event) {
+	if e.Kind == model.Absorb {
+		v.damage += effective(e.Amount, model.Opt{})
+	} else {
+		v.damage += effective(e.Amount, e.Overkill)
+	}
+	// Both operands are nonnegative, so a negative sum means overflow.
+	if v.damage < 0 {
+		v.damage = math.MaxInt64
+	}
+}
+
 func views(f model.Fight, c cfg.Config) map[string]*playerView {
 	out := map[string]*playerView{}
 	d := duration(f)
@@ -117,7 +134,16 @@ func views(f model.Fight, c cfg.Config) map[string]*playerView {
 		bosses[id] = true
 	}
 	for _, e := range events {
-		if e.Kind != model.Damage || e.Stream == model.SwingSource {
+		// Retained events may extend beyond the server clock. Use the
+		// same inclusive interval as observation and the role rate.
+		if e.TimeMs < f.StartMs || e.TimeMs > end {
+			continue
+		}
+		// SPELL_ABSORBED names the attacker as Src. Its amount also appears
+		// on a partial hit or a full miss (and sometimes a zero landed
+		// swing); never add those absorbed fields a second time.
+		barrier := f.Boss && e.Kind == model.Absorb
+		if !barrier && (e.Kind != model.Damage || e.Stream == model.SwingSource) {
 			continue
 		}
 		target := bosses[e.Dst.ID]
@@ -125,7 +151,7 @@ func views(f model.Fight, c cfg.Config) map[string]*playerView {
 			target = strings.HasPrefix(e.Dst.ID, "Creature-") && f.Owners[e.Dst.ID] == "" && e.Dst.Flags&0x10 == 0
 		}
 		if v := out[owner(f, e.Src.ID)]; v != nil && target {
-			v.damage += effective(e.Amount, e.Overkill)
+			v.addDamage(e)
 		}
 	}
 	lowHealthHealing(f, out, c)
