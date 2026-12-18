@@ -65,6 +65,10 @@ func (s Scoring) validate() error {
 			return fmt.Errorf("core_parts.%s: invalid role or duplicate parts", role)
 		}
 		for _, part := range parts {
+			// A missing add-only part must never drop a fight from the night.
+			if part == "utility" {
+				return fmt.Errorf("core_parts.%s: utility is add-only and cannot be a core part", role)
+			}
 			if !oneOf(part, "output", "activity", "mechanics", "utility", "preparation") {
 				return fmt.Errorf("core_parts.%s: unknown part", role)
 			}
@@ -167,6 +171,10 @@ func (s Scoring) validate() error {
 		seen[normalized(a.Job)] = true
 	}
 	for part, weights := range s.MeasureWeights {
+		// Generic measures put Utility back in the coverage denominator.
+		if part == "utility" {
+			return fmt.Errorf("measure_weights.utility: utility is add-only and cannot use generic weights")
+		}
 		if !oneOf(part, "output", "activity", "mechanics", "utility", "preparation", "mana") || len(weights) == 0 {
 			return fmt.Errorf("measure_weights.%s: invalid/empty part", part)
 		}

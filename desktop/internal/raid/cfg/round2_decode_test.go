@@ -107,13 +107,13 @@ func TestRound2ValidStringEscapes(t *testing.T) {
 			change(t, dir, "scoring.json", func(d map[string]any) {
 				d["source"] = "marker"
 				// A free-form key: count_penalties keys are an allowlist.
-				d["measure_weights"].(map[string]any)["utility"] = map[string]any{"marker": 100}
+				d["measure_weights"].(map[string]any)["activity"] = map[string]any{"marker": 100}
 			})
 			replaceJSONText(t, dir, "scoring.json", `"source":"marker"`, `"source":"prefix_`+tc.encoded+`"`)
-			replaceJSONText(t, dir, "scoring.json", `"utility":{"marker":100}`, `"utility":{"key_`+tc.encoded+`":100}`)
+			replaceJSONText(t, dir, "scoring.json", `"activity":{"marker":100}`, `"activity":{"key_`+tc.encoded+`":100}`)
 			c := load(t, dir)
-			if c.Scoring.Source != "prefix_"+tc.decoded || c.Scoring.MeasureWeights["utility"]["key_"+tc.decoded] != 100 {
-				t.Fatalf("string was repaired or lost: source=%q keys=%v", c.Scoring.Source, c.Scoring.MeasureWeights["utility"])
+			if c.Scoring.Source != "prefix_"+tc.decoded || c.Scoring.MeasureWeights["activity"]["key_"+tc.decoded] != 100 {
+				t.Fatalf("string was repaired or lost: source=%q keys=%v", c.Scoring.Source, c.Scoring.MeasureWeights["activity"])
 			}
 		})
 	}
