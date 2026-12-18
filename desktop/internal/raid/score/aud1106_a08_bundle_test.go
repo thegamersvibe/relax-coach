@@ -1,0 +1,101 @@
+package score_test
+
+import (
+	"fmt"
+	"sort"
+	"testing"
+
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+	mt "github.com/thegamersvibe/relax-coach/desktop/internal/raid/model/modeltest"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
+)
+
+func a08Fight(enc, spell int64, role string, n int) model.Fight {
+	f := fixture(role, "dps", "dps", "dps", "dps", "dps")
+	f.InstanceID, f.EncounterID = 2981, enc
+	for _, p := range f.Players {
+		f.Events = append(f.Events, maxHealth(p, 111000, 100000))
+	}
+	for i := 0; i < n; i++ {
+		f.Events = append(f.Events, mt.At(112000+int64(i)*1000).Src(mt.Creature("Training hazard", 81)).Dst(f.Players[0]).Spell(spell, "Synthetic hit").Damage(40000, 0).Build())
+	}
+	sort.SliceStable(f.Events, func(i, j int) bool { return f.Events[i].TimeMs < f.Events[j].TimeMs })
+	return f
+}
+
+func TestA08ListedRolesAndDamageOnly(t *testing.T) {
+	c := officerConfig(t, "")
+	for _, tc := range []struct {
+		enc, id int64
+		role    string
+		hits    int
+		want    int64
+	}{
+		{3344, 1315458, "dps", 1, 800}, {3344, 1315458, "tank", 1, 0}, {3344, 1315458, "healer", 1, 0},
+		{3339, 1291088, "dps", 1, 800}, {3339, 1291088, "healer", 1, 800}, {3339, 1291088, "tank", 1, 0},
+		{3339, 1291080, "dps", 1, 1000}, {3339, 1313148, "dps", 1, 1000}, {3339, 1313148, "dps", 2, 800}, {3339, 1313148, "healer", 2, 1000},
+		{3340, 1272606, "healer", 1, 1000}, {3340, 1272606, "healer", 2, 800}, {3340, 1272606, "dps", 2, 0}, {3340, 1323243, "healer", 2, 1000},
+		{3344, 1315458, "dps", 7, 0},
+	} {
+		f := a08Fight(tc.enc, tc.id, tc.role, tc.hits)
+		p := avoidableCounts(t, f, c, f.Players[0])
+		v, ok := p.Evidence.Counts["points_tenths.avoidable"]
+		wantMeasured := tc.want > 0 || tc.hits == 7
+		damage := int64(0)
+		if tc.want == 800 {
+			damage = 40000
+		}
+		if tc.hits == 7 {
+			damage = 280000
+		}
+		if v != tc.want || ok != wantMeasured || p.Evidence.Counts["avoidable_damage"] != damage {
+			t.Errorf("%+v: points %v measured %t damage %d", tc, v, ok, p.Evidence.Counts["avoidable_damage"])
+		}
+	}
+}
+
+func TestA08OfficerStates(t *testing.T) {
+	f := a08Fight(3344, 1315458, "dps", 1)
+	var last model.NightScore
+	for _, tc := range []struct {
+		label, doc        string
+		points, mechanics int64
+		note              string
+		dropped           int
+	}{
+		{"out of range", "1.5", 800, 940, "", 1},
+		{"default", "", 800, 940, "", 0},
+		{"full", "1", 800, 940, "", 0},
+		{"three quarters", "0.75", 850, 955, "weight 0.75 set by officers; 40000 damage weighted.", 0},
+		{"half", "0.5", 900, 970, "weight 0.5 set by officers; 40000 damage weighted.", 0},
+		{"other fraction", "0.4", 920, 976, "weight 0.4 set by officers; 40000 damage weighted.", 0},
+		{"quarter", "0.25", 950, 985, "weight 0.25 set by officers; 40000 damage weighted.", 0},
+		{"zero", "0", 0, 1000, "weight 0 set by officers; 40000 damage excluded.", 0},
+		{"disabled", `{"enabled":true,"abilities":[{"encounterId":3344,"spellId":1315458,"enabled":false}],"progressBosses":[]}`, 0, 1000, "turned off by officers; 40000 damage excluded.", 0},
+		{"progress", `{"enabled":true,"abilities":[],"progressBosses":[3344]}`, 0, 1000, "turned off by officers (progress boss); 40000 damage excluded.", 0},
+		{"global", `{"enabled":false,"abilities":[],"progressBosses":[]}`, 0, 1000, "turned off by officers (global); 40000 damage excluded.", 0},
+	} {
+		doc := tc.doc
+		if doc != "" && doc[0] != '{' {
+			doc = fmt.Sprintf(`{"enabled":true,"abilities":[{"encounterId":3344,"spellId":1315458,"enabled":true,"weight":%s}],"progressBosses":[]}`, doc)
+		}
+		c := officerConfig(t, doc)
+		n := playerScore(t, score.Score([]model.Fight{f}, nil, nil, c), f.Players[0])
+		p := part(t, n, "mechanics")
+		v, ok := p.Evidence.Counts["points_tenths.avoidable"]
+		if v != tc.points || ok != (tc.points != 0) || p.Tenths != model.Some(tc.mechanics) || c.HostedAvoidableDroppedEntries() != tc.dropped {
+			t.Errorf("%s got %v %t mechanics %v drops %d", tc.label, v, ok, p.Tenths, c.HostedAvoidableDroppedEntries())
+		}
+		lines := score.OfficerAvoidableExplanations(f.EncounterID, p.Evidence.Counts, c)
+		if tc.note == "" && len(lines) != 0 || tc.note != "" && (len(lines) != 1 || lines[0] != "Spore Explosion: "+tc.note || p.Evidence.Text != lines[0]) {
+			t.Errorf("%s: %v text %q", tc.label, lines, p.Evidence.Text)
+		}
+		if !n.Tenths.Present || !n.Fights[0].Tenths.Present || !n.Rank.Present {
+			t.Errorf("%s: missing score or rank: %v %v %v %s", tc.label, n.Tenths, n.Fights[0].Tenths, n.Rank, n.UnrankedReason)
+		}
+		if len(last.Fights) > 0 && (n.Tenths.V < last.Tenths.V || n.Fights[0].Tenths.V < last.Fights[0].Tenths.V || n.Rank.V > last.Rank.V) {
+			t.Errorf("%s: weaker charge hurt player: night %v->%v fight %v->%v rank %v->%v", tc.label, last.Tenths, n.Tenths, last.Fights[0].Tenths, n.Fights[0].Tenths, last.Rank, n.Rank)
+		}
+		last = n
+	}
+}
