@@ -696,8 +696,9 @@
   {
     "file": "desktop/internal/raid/death/rule_carrier.go",
     "old": "\t\tcase last.Own:\n\t\t\treturn verdict{cause: Unavoidable, owner: model.OwnerNobody}",
-    "new": "",
+    "new": "\t\tcase last.Own:\n\t\t\treturn verdict{cause: Unavoidable, owner: model.OwnerHealers}",
     "killed_by": "TestCarrierDeathOwnership",
+    "reanchored": "COMPILED D33: deleting the case left model unused, so the mutant did not build; the own-death case now returns the wrong owner",
     "rule": "E1b carrier own death unavoidable"
   },
   {
