@@ -351,6 +351,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		// A genuine run boundary must not seed a different raid either;
 		// retain the prelude before the first zone-in.
 		resetPrep := cut || instance != 0 && difficulty != 0
+		keepAfter, afterExit := exitMs, pendingExit && !cut
 		if pendingExit {
 			// Later outside lines (including headers/EOF) cannot move the exit.
 			end, cut = exitMs, false
@@ -378,7 +379,19 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			f.Partial = true
 		}
 		finish()
-		if resetPrep {
+		if resetPrep && afterExit {
+			// What was seen after the exit belongs to the next run.
+			for id, buffs := range prep {
+				for spell, at := range buffs {
+					if at <= keepAfter {
+						delete(buffs, spell)
+					}
+				}
+				if len(buffs) == 0 {
+					delete(prep, id)
+				}
+			}
+		} else if resetPrep {
 			clear(prep)
 		}
 		r.InstanceID, r.EndMs = instance, max(r.StartMs, end)
