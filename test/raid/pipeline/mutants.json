@@ -368,5 +368,12 @@
     "new": "if corpse[i] {",
     "killed_by": "TestTankSwingWhyStreamMatchesOnePass",
     "rule": "FU-W3 (c): the build-time count keeps boss and melee unit swings only; an unlisted add's swings never count"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain_tank_swing.go",
+    "old": "\t\tif out[id] == nil {",
+    "new": "\t\tfor _, prior := range out {\n\t\t\treturn prior\n\t\t}\n\t\tif out[id] == nil {",
+    "killed_by": "TestTankSwingFactsPerTarget",
+    "rule": "FU-W3b S1: the stored swing facts are kept per target; a tank swap never credits one tank's swings to the other"
   }
 ]
