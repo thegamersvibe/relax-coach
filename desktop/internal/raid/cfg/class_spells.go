@@ -8,6 +8,8 @@ import (
 type ClassSpells struct {
 	Metadata
 	Spells []ClassSpell `json:"spells"`
+	// ActivityChannels is independent of class inference: some holds are shared.
+	ActivityChannels []int64 `json:"activity_channels,omitempty"`
 }
 type ClassSpell struct {
 	ID     int64  `json:"id"`
@@ -26,6 +28,13 @@ func (c *Config) validateClassSpells() error {
 		}
 		seen[s.ID] = true
 	}
+	channels := map[int64]bool{}
+	for _, id := range c.ClassSpells.ActivityChannels {
+		if id <= 0 || channels[id] {
+			return fmt.Errorf("class-spells.json: invalid/duplicate activity channel id")
+		}
+		channels[id] = true
+	}
 	return nil
 }
 
@@ -37,4 +46,8 @@ func (c *Config) ClassSpellLookup() func(int64) string {
 	}
 	return func(id int64) string { return spells[id] }
 }
-func (s ClassSpells) clone() ClassSpells { s.Spells = slices.Clone(s.Spells); return s }
+func (s ClassSpells) clone() ClassSpells {
+	s.Spells = slices.Clone(s.Spells)
+	s.ActivityChannels = slices.Clone(s.ActivityChannels)
+	return s
+}
