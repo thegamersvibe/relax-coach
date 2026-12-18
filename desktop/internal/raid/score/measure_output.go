@@ -86,6 +86,7 @@ func outputFor(f model.Fight, v *playerView, all map[string]*playerView, deaths 
 	if v.role == "healer" {
 		return healerOutput(f, v, all, deaths, c, raid)
 	}
+	all = damagePeers(f, v, all, c, absorbEvidence, warcraftLogs)
 	counts := map[string]int64{"boss_damage": v.damage, "alive_ms": v.aliveMs, "fight_ms": v.fightMs}
 	value, n, base := roleRatio(v, all, func(p *playerView) *big.Rat {
 		if p.uncalibrated {
@@ -108,4 +109,29 @@ func outputFor(f model.Fight, v *playerView, all map[string]*playerView, deaths 
 		p.Provisional = n < c.Scoring.Confidence.MinBaselinePlayers
 	}
 	return withoutPeer(p, v, all, raid)
+}
+
+// An outside damage row compares standard damage, not boss damage. Leave
+// it out of both the role median and its no-peer check, never Activity.
+// Use the actual comparison, not cell presence: a disabled source or an
+// empty death window falls back to the role method. Don't depend on which
+// player is scored first.
+func damagePeers(f model.Fight, v *playerView, all map[string]*playerView, c cfg.Config, absorbEvidence, warcraftLogs bool) map[string]*playerView {
+	if !f.Boss || f.Success != model.Some(1) || c.Forever == nil {
+		return all
+	}
+	peers := make(map[string]*playerView)
+	for id, p := range all {
+		if p.role != v.role || p.offTank || !p.observed || p.aliveMs <= 0 {
+			continue
+		}
+		if p.outside == nil {
+			form, druid := druidForm(f, id, c)
+			foreverOutput(f, p, c, absorbEvidence, warcraftLogs, lookupProfile(f, id, form, druid))
+		}
+		if !p.outside.Tenths.Present {
+			peers[id] = p
+		}
+	}
+	return peers
 }
