@@ -84,6 +84,12 @@ func mechanicsInputs(f model.Fight, v *playerView, deaths []model.Death, c cfg.C
 		// Aggro is priced per episode, not per swing (aggroEpisodes).
 		m := measure{"boss_swings", nil}
 		episodes := aggroEpisodes(f, v, rule, deaths, c)
+		if episodes > 0 && raid && f.Boss && v.offTank && rule.ThreatResetMs != nil {
+			if relief, ok := reliefView(f, v.actor.ID, rule, deaths, c); ok {
+				// Removing a connecting swing must not split one episode into two charges.
+				episodes = min(episodes, aggroEpisodes(relief, v, rule, deaths, c))
+			}
+		}
 		if episodes > 0 { // emitted like boss_swings_taken: only when there is one
 			counts["aggro_episodes"] = episodes
 		}
@@ -97,6 +103,63 @@ func mechanicsInputs(f model.Fight, v *playerView, deaths []model.Death, c cfg.C
 		weights = tankMechanicsWeights(weights)
 	}
 	return mechanicsInput{measures: measures, weights: weights, counts: counts, at: at, encounter: f.EncounterID}
+}
+
+// reliefView gives the episode counter a private view of an off-tank's
+// relief hold. The unit must reset off a tank, swing at the off-tank inside
+// reset grace and keep swinging at that player. Changing targets, death or
+// an episode gap ends the hold. A stray hit never extends reset grace.
+func reliefView(f model.Fight, id string, rule cfg.EncounterRule, deaths []model.Death, c cfg.Config) (model.Fight, bool) {
+	// Preserve the original killer lookup for lost-boss verdicts on this player.
+	for _, d := range deaths {
+		if d.FightID == f.ID && d.Player.ID == id && d.Cause == model.CauseLostBoss {
+			return f, false
+		}
+	}
+	events := ordered(f.Events)
+	corpse := cfg.CorpseHits(events)
+	copies := model.AbsorbedSwingCopies(events, corpse)
+	changed := false
+	for _, unit := range f.BossUnits {
+		reset, last := model.Opt{}, model.Opt{}
+		var hold []int
+		for i, e := range events {
+			if e.IsDeath() && e.Dst.ID == id {
+				reset, hold = model.Opt{}, nil
+			}
+			if e.Src.ID != unit || corpse[i] || copies[i] {
+				continue
+			}
+			if f.Roles[e.Dst.ID] == "tank" && slices.Contains(rule.ThreatResetSpellIDs, e.SpellID) {
+				reset, hold = model.Some(e.TimeMs), nil
+				continue
+			}
+			if !reset.Present || !(e.Kind == model.Damage && e.Stream == model.SwingLanded || e.Kind == model.Missed && e.Sub == model.SubSwingMissed) {
+				continue
+			}
+			if e.Dst.ID != id || len(hold) == 0 && e.TimeMs-reset.V > *rule.ThreatResetMs || len(hold) > 0 && e.TimeMs-last.V >= c.Scoring.Death.PulledAggroMs {
+				reset, hold = model.Opt{}, nil
+				continue
+			}
+			last = model.Some(e.TimeMs)
+			hold = append(hold, i)
+			if int64(len(hold)) < c.Scoring.Fights.TankMinUnitHoldSwings {
+				continue
+			}
+			// Mask only the landed stream in this view. Keep all health,
+			// death, revive and reset evidence, and the public swing count.
+			if int64(len(hold)) == c.Scoring.Fights.TankMinUnitHoldSwings {
+				for _, j := range hold {
+					events[j].Stream = model.StreamNone
+				}
+			} else {
+				events[i].Stream = model.StreamNone
+			}
+			changed = true
+		}
+	}
+	f.Events = events
+	return f, changed
 }
 
 // part weights the measures into the mechanics part. It copies counts, so a

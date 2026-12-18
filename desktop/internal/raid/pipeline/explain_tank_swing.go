@@ -51,7 +51,11 @@ func pullSwings(f model.Fight) map[string]*swingFacts {
 		return out[id]
 	}
 	corpse := cfg.CorpseHits(f.Events)
+	copies := model.AbsorbedSwingCopies(f.Events, corpse)
 	for i, e := range f.Events {
+		if copies[i] {
+			continue
+		}
 		if corpse[i] || !slices.Contains(f.BossUnits, e.Src.ID) && !slices.Contains(f.MeleeUnits, e.Src.ID) {
 			continue
 		}

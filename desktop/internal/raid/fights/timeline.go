@@ -54,7 +54,8 @@ func makeDetail(f model.Fight, p Params) Detail {
 	marked := newTankMarks(f, p)
 	d.addMelee = map[string]int64{}
 	var casts []model.Event
-	for _, e := range f.Events {
+	copies := model.AbsorbedSwingCopies(f.Events, nil)
+	for i, e := range f.Events {
 		src, dst := owner(e.Src.ID), owner(e.Dst.ID)
 		if tl := d.Timelines[src]; tl != nil {
 			tl.Events = append(tl.Events, e)
@@ -135,6 +136,9 @@ func makeDetail(f model.Fight, p Params) Detail {
 				tl.OverhealReceived += over
 			}
 		}
+		if copies[i] {
+			continue
+		}
 		runs.add(e)
 		if e.Kind == model.Damage && e.Stream == model.SwingLanded && (boss[e.Src.ID] || meleeUnit[e.Src.ID] || !f.Boss && creature(e.Src.ID) && !pet(e.Src)) {
 			swingTotal++
@@ -154,6 +158,7 @@ func makeDetail(f model.Fight, p Params) Detail {
 		}
 	}
 	// Both rules run here; settleMeasuredRoles picks by run kind once it is final.
+	runs.excludeIsolated(f, p, melee)
 	d.shareTanks = assignMeasuredRoles(f, p, d.Timelines, melee, total, runs.hold(f))
 	d.swingRoles = swingCountRoles(f, p, d.Timelines, swings, swingTotal)
 	if p.InferSpecs != nil && len(p.Profiles) > 0 {
