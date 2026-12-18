@@ -78,7 +78,8 @@ func (c *Config) HostedAvoidableDroppedEntries() int {
 // AvoidableAdjustment returns the penalty multiplier and officer explanation.
 // The built-in policy is unchanged unless a hosted document explicitly reduces
 // it. Disabled measures are excluded, not awarded a perfect score. This is a
-// scoring policy only: death review still sees the original mechanic evidence.
+// scoring policy: death review retains the evidence but excuses a zero-weight
+// mechanic's otherwise avoidable death. Positive weights scale damage only.
 func (c *Config) AvoidableAdjustment(encounterID, spellID int64) (float64, string) {
 	a := c.readOnly().avoidable
 	if a == nil {

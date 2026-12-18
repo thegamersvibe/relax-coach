@@ -57,7 +57,7 @@ func carrier(c *context) verdict {
 			return verdict{cause: Unavoidable, owner: model.OwnerNobody}
 		case last.Carrier != "" && last.AfterGrace:
 			if p, ok := c.view.players[last.Carrier]; ok {
-				return verdict{cause: Avoidable, owner: model.OwnerPlayer, owners: []string{p.Name}}
+				return avoidableOwner(c, m, p.Name)
 			}
 		}
 	}
