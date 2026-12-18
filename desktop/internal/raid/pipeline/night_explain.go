@@ -45,3 +45,5 @@ func NightExplanations(run fights.Run, scores []model.NightScore, deaths []Death
 	}
 	return out, nil
 }
+
+func raiderCard(_ []model.Actor, in ExplainInput) ([]string, []string) { return ExplainPlayer(in) }

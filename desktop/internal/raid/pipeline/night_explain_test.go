@@ -3,6 +3,7 @@ package pipeline
 import (
 	"bytes"
 	"encoding/json"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 	"slices"
 	"strings"
 	"testing"
@@ -99,6 +100,60 @@ func TestNightExplainCurrentEvidence(t *testing.T) {
 		}
 		if !found {
 			t.Errorf("no stored evidence (swings=%v)", swings)
+		}
+	}
+}
+
+func TestNightExplainRaidCard(t *testing.T) {
+	for _, role := range []string{"dps", "healer", "tank"} {
+		in := dpsInput(t)
+		in.Summary.Role = role
+		in.Night.Fights[0].Role = role
+		if role == "healer" {
+			in = manaHealerInput(t)
+		}
+		if role == "tank" {
+			in.Summary.Parts["output"] = rat(1000)
+			in.Summary.Parts["activity"] = rat(1000)
+		}
+		why, next := raiderCard(nil, in)
+		first := map[string]string{"dps": "Output 0.0/100", "healer": "Activity 40.0", "tank": "Mechanics 60.0/100"}[role]
+		if len(why) == 0 || !strings.Contains(why[0], first) || len(next) > 3 {
+			t.Errorf("%s: %q %q", role, why, next)
+		}
+		if role == "healer" && (!strings.Contains(strings.Join(why, " "), "41 s") || len(next) == 0 || !strings.Contains(next[0], "41 s")) {
+			t.Error("missing measured recovery opportunity", why, next)
+		}
+	}
+	in := manaHealerInput(t)
+	in.Night.Fights[0].Parts = append(in.Night.Fights[0].Parts, model.Part{Name: "utility", NotBuilt: true, Evidence: model.Evidence{Counts: counts("utility_not_counted.lowered", 1)}})
+	in.Summary.ExcludedParts = []string{"utility"}
+	why, _ := raiderCard(nil, in)
+	if !strings.Contains(strings.Join(why, " "), "would have lowered") {
+		t.Error(why)
+	}
+	in.Summary.Role = ""
+	in.Night.UnrankedReason = model.ReasonNoKills
+	in.Config.Scoring.Night.KillsOnly = true
+	why, next := raiderCard(nil, in)
+	if len(why) != 1 || len(next) != 0 || !strings.Contains(why[0], "0 boss kills") {
+		t.Error(why, next)
+	}
+}
+
+func TestNightExplainRosterPrivacy(t *testing.T) {
+	roster := []model.Actor{{ID: "p", Name: "InventedSolo-PvP-EU"}, {ID: "q", Name: "Zêphyrus-Oak-PvP-EU"}}
+	for _, form := range []string{"Zêphyrus-Oak", "Zêphyrus-Oak-PvP-EU", "ZÊPHYRUS-Oak's", "Zêphyrus", "Zêphyrus-Oak’s", "zêph\u200byrus-Oak"} {
+		in := manaHealerInput(t)
+		in.Night.Fights[0].Parts = append(in.Night.Fights[0].Parts, model.Part{Name: "utility", Evidence: model.Evidence{Text: form + " turned off by officers."}})
+		why, next := raiderCard(roster, in)
+		if len(why) == 0 {
+			t.Fatal("vacuous card")
+		}
+		for _, line := range append(why, next...) {
+			if strings.Contains(line, form) {
+				t.Error("roster text in card", line)
+			}
 		}
 	}
 }
