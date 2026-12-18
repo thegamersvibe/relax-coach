@@ -35,6 +35,21 @@ func TestA05DryBoundaries(t *testing.T) {
 	}
 }
 
+// Ready intervals are half-open: an answer exactly at the end cannot
+// consume a millisecond or create a zero-width fragment.
+func TestA05ReadyFragments(t *testing.T) {
+	ep := interval{start: 10000, end: 12000}
+	for _, tc := range []struct{ use, start, end int64 }{
+		{4999, 10000, 12000}, {5000, 10000, 12000}, {5001, 10001, 12000},
+		{11999, 10000, 11999}, {12000, 10000, 12000}, {12001, 10000, 12000},
+	} {
+		got := readyWithin(ep, []int64{tc.use}, 5000)
+		if len(got) != 1 || got[0].start != tc.start || got[0].end != tc.end {
+			t.Errorf("use %d: ready %v, want [%d,%d)", tc.use, got, tc.start, tc.end)
+		}
+	}
+}
+
 func TestA05DeathInRangeOnce(t *testing.T) {
 	var c cfg.Config
 	reach := int64(40)
