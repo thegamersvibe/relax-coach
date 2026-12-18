@@ -66,8 +66,8 @@ func excludedUtilityLabel(summary score.NightSummary, c cfg.Config) string {
 	if summary.Role != "healer" || len(h.UtilityWeights) == 0 {
 		return "not built"
 	}
-	for signal := range h.UtilityWeights {
-		if !slices.Contains(h.UtilityOff, signal) {
+	for signal, weight := range h.UtilityWeights {
+		if weight > 0 && !slices.Contains(h.UtilityOff, signal) {
 			return "not measured"
 		}
 	}
