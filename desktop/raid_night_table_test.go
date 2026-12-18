@@ -69,7 +69,13 @@ func TestRaidPageNightTable(t *testing.T) {
 					}
 					want := fmt.Sprintf("<bdi>%s</bdi></td><td>%g%%</td><td>%s</td>", strings.ToUpper(part[:1])+part[1:], w, value)
 					if part == "utility" {
-						want = "<bdi>Utility</bdi></td><td>excluded</td><td>not built</td>"
+						// A healer's switched-on Utility with no value is "not measured"; dps and tank
+						// stay "not built" (pipeline/aud1106_a09_labels_test.go, ruling R1).
+						word := "not built"
+						if role == "healer" {
+							word = "not measured"
+						}
+						want = "<bdi>Utility</bdi></td><td>excluded</td><td>" + word + "</td>"
 					}
 					if !strings.Contains(html, want) {
 						t.Fatalf("missing engine night row %s", want)
