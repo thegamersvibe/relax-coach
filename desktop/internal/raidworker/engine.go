@@ -118,26 +118,12 @@ func analyze(ctx context.Context, raw io.Reader, c cfg.Config, ceiling int64) ([
 		}
 		seeker = f
 	}
-	p := c.Scoring.Fights
-	params := fights.Params{PullGapMs: p.PullGapMs, TailMs: p.TailMs, LowConfidenceFightMs: c.Scoring.Confidence.LowConfidenceFightMs, ReentryGapMs: p.ReentryGapMs, TankMinMeleeDamageShare: p.TankMinMeleeDamageShare, TankMinUnitHoldSwings: p.TankMinUnitHoldSwings, TankMinBossSwingShare: p.TankMinBossSwingShare, TankMinTopRatio: p.TankMinTopRatio, TankCapableSpecs: c.TankCapableSpecs(), TankCapableClasses: c.TankCapableClasses(), PrimaryTankSpecs: c.PrimaryTankSpecs(), HealerRequiresNotTank: p.HealerRequiresNotTank, HealerMinHealingDamageRatio: p.HealerMinHealingDamageRatio, HealerStrictlyGreater: p.HealerStrictlyGreater, BossUnitSelection: p.BossUnitSelection, InstanceKind: c.InstanceKind, ClassSpell: c.ClassSpellLookup(), TalentNode: c.TalentLookup(), TalentMinPoints: c.TalentNodes.MinimumPoints,
-		// A per-pull limit, not a whole-night byte/event cap. Leave room for copies
-		// used by timelines, death review and scoring inside the synchronous engine.
-		MaxFightBytes: memoryBytes(ceiling) / 32,
-		DetailsFor: func(f model.Fight) bool {
-			return m.check(uint64(len(f.Events))*uint64(unsafe.Sizeof(model.Event{}))*8) == nil
-		},
-		BossUnits: func(id int64) []fights.CreatureSelector {
-			rule, _ := c.Encounter(id)
-			out := []fights.CreatureSelector{}
-			for _, u := range rule.BossUnits {
-				out = append(out, fights.CreatureSelector{ID: u.ID, Name: u.Name, Source: u.Source})
-			}
-			return out
-		},
+	params := pipeline.FightParams(c)
+	// Bound the active pull, not the whole night. Keep the worker's memory checks.
+	params.MaxFightBytes = memoryBytes(ceiling) / 32
+	params.DetailsFor = func(f model.Fight) bool {
+		return m.check(uint64(len(f.Events))*uint64(unsafe.Sizeof(model.Event{}))*8) == nil
 	}
-	params.TankStanceMarkers, params.BearSpans = score.TankMarkers(c) // 1.9.11 R2
-	params.PrepAuraCategories = c.PrepAuraCategories()
-	params.SpecFor = fights.TalentSpecFor(params)
 	projections := map[int]*runProjection{}
 	parsed, e := fights.Stream(seeker, func(r io.Reader, emit func(model.Event)) error {
 		var report logfmt.ParseReport
