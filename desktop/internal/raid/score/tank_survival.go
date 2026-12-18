@@ -63,6 +63,9 @@ func survivalRate(c cfg.Config, f model.Fight, id, role, metric string) *big.Rat
 // raid boss pull on his tank row with a melee cell for his profile. The
 // tank's Why swing facts read the same pull set.
 func SurvivalPooled(on bool, c cfg.Config, runKind model.RunKind, f model.Fight, id, role, metric string) bool {
+	if !Counts(runKind, f, c) {
+		return false
+	}
 	return on && runKind == model.RunRaid && f.Boss && role == "tank" && c.Scoring.TankSurvival != nil && survivalRate(c, f, id, role, metric) != nil
 }
 
