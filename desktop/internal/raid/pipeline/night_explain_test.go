@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -49,5 +50,55 @@ func TestNightExplainStoredEqualsLive(t *testing.T) {
 	}
 	if checked == 0 {
 		t.Fatalf("vacuous fixture: players=%d lines=%d", checked, lines)
+	}
+}
+
+func TestNightExplainCurrentEvidence(t *testing.T) {
+	was := meleeCellsReady
+	meleeCellsReady = true
+	t.Cleanup(func() { meleeCellsReady = was })
+	for _, swings := range []bool{false, true} {
+		c := testConfig(t)
+		// Complete outcomes only: the strict file cannot publish an unknown outcome.
+		raw := bytes.ReplaceAll(killsOnlyPagesLog(t), []byte(",nil,59000"), []byte(",0,59000"))
+		if swings {
+			c = withCells(t, ExplainInput{}, map[int64][]string{3489: {"avoided", "crit_crush"}}).Config
+			raw = streamSwingLog(t)
+		} else {
+			n := &c.Scoring.Night
+			n.KillsOnly = true
+			n.ProgressRule = "off"
+			n.TrashShare, n.WipeWeight, n.FarmWipeWeight = 0, 0, 0
+		}
+		pages, err := ReadPages(bytes.NewReader(raw), nil, c, Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, p := range pages {
+			if len(p.NightFile.Bytes) == 0 {
+				continue
+			}
+			var file struct {
+				Players map[string]struct{ Explain struct{ Why, Next []string } }
+			}
+			if err := json.Unmarshal(p.NightFile.Bytes, &file); err != nil {
+				t.Fatal(err)
+			}
+			for _, r := range append(append(slices.Clone(p.Ranked), p.Provisional...), p.Unscored...) {
+				e := file.Players[r.Name].Explain
+				if !slices.Equal(e.Why, r.Why) || !slices.Equal(e.Next, r.Next) {
+					t.Errorf("swings=%v stored %q %q, shown %q %q", swings, e.Why, e.Next, r.Why, r.Next)
+				}
+				if swings {
+					found = found || len(tankLines(e.Why)) > 0
+				} else {
+					found = found || strings.Contains(strings.Join(e.Next, " "), "Wild Slash: 2 hits")
+				}
+			}
+		}
+		if !found {
+			t.Errorf("no stored evidence (swings=%v)", swings)
+		}
 	}
 }
