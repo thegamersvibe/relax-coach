@@ -8,7 +8,7 @@ import (
 func TestDeathPredicateSeed(t *testing.T) {
 	t.Parallel()
 	s := load(t, seedDir).Scoring
-	if s.Version != "1.10.5" {
+	if s.Version != "1.10.6" {
 		t.Errorf("scoring version = %s, want 1.10.5", s.Version)
 	}
 	got := scoringObject(t, s.Death)
