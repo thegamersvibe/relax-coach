@@ -3658,7 +3658,7 @@
   {
     "file": "desktop/internal/raid/score/measure_mana.go",
     "old": "if !spent[r.ID][u] && u >= ep.start-reaction && u <= ep.end {",
-    "new": "if !spent[r.ID][u] && u >= ep.start && u <= ep.end {",
+    "new": "if !spent[r.ID][u] && u >= ep.start-0*reaction && u <= ep.end {",
     "killed_by": "TestManaRecoveryJustBeforeEpisodeCredits",
     "rule": "1.10.5 second opinion survivor 3: a recovery within the reaction allowance before the episode answers it"
   },
@@ -3675,5 +3675,12 @@
     "new": "if end, gone := closed[k]; !ok && gone && end.at <= e.TimeMs {",
     "killed_by": "TestUtilityStaleRemovalNoCredit",
     "rule": "1.10.5 second opinion survivor 5: only a same-millisecond removal is claimed after the aura ended"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if mana, ok := manaPart(f, v, all, matched[v.actor.Name], c); ok {",
+    "new": "if mana, ok := manaPart(f, v, all, nil, c); ok {",
+    "killed_by": "TestManaStockRule",
+    "rule": "1.10.5 second opinion anchor audit: the mana part reads the player's own bag report (matched preparation binding)"
   }
 ]
