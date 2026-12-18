@@ -351,7 +351,7 @@
     "rule": "boss swings landed once"
   },
   {
-    "file": "desktop/internal/raid/score/measure_mechanics.go",
+    "file": "desktop/internal/raid/score/utility_role.go",
     "old": "counts[\"interrupts\"]++",
     "new": "counts[\"interrupts\"] += 0",
     "killed_by": "TestMechanicsOwnership",
@@ -2037,7 +2037,7 @@
     "file": "desktop/internal/raid/score/measure_avoidable.go",
     "old": "if weight == 0 {",
     "new": "if weight < 0 {",
-    "killed_by": "TestOfficerAvoidableGlobalAndProgress",
+    "killed_by": "TestOfficerZeroWeightKeepsEligibility",
     "rule": "disabled avoidable is unmeasured not a free perfect score"
   },
   {

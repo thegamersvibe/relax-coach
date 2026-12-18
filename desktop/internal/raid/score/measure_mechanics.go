@@ -181,17 +181,3 @@ func (in mechanicsInput) part(c cfg.Config) partResult {
 	}
 	return p
 }
-func utility(f model.Fight, v *playerView, c cfg.Config) partResult {
-	counts := map[string]int64{"interrupts": 0, "dispels": 0}
-	for _, e := range f.Events {
-		if owner(f, e.Src.ID) == v.actor.ID {
-			if e.Kind == model.Interrupt {
-				counts["interrupts"]++
-			}
-			if e.Kind == model.Dispel {
-				counts["dispels"]++
-			}
-		}
-	}
-	return makePart("utility", nil, c.Scoring.MeasureWeights["utility"], counts, c)
-}
