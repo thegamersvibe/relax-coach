@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
@@ -228,7 +229,7 @@ func utilityStatus(in ExplainInput, counted map[string]*big.Rat) string {
 // that moved the night most. Never use a skipped pull for an example.
 func pullExample(in ExplainInput, counted map[string]*big.Rat, name string) string {
 	var example string
-	low := int64(1000)
+	low := int64(fullTenths)
 	for _, fs := range in.Night.Fights {
 		f := in.Fights[fs.FightID]
 		if !f.Boss || f.Name == "" || counted[f.ID] == nil || counted[f.ID].Sign() == 0 {
@@ -255,13 +256,16 @@ func mechanicMoment(in ExplainInput, counted map[string]*big.Rat, splash bool) s
 				continue
 			}
 			c := p.Evidence.Counts
-			if splash && carrierHits(c) > 0 && c["measured.avoidable"] == 1 && c["points_tenths.avoidable"] < 1000 || !splash && c["aggro_episodes"] > 0 && c["measured.boss_swings"] == 1 && c["points_tenths.boss_swings"] < 1000 {
+			if splash && carrierHits(c) > 0 && c["measured.avoidable"] == 1 && c["points_tenths.avoidable"] < fullTenths || !splash && c["aggro_episodes"] > 0 && c["measured.boss_swings"] == 1 && c["points_tenths.boss_swings"] < fullTenths {
 				return ". For example: " + f.Name + "."
 			}
 		}
 	}
 	return ""
 }
+
+// msPerSecond converts the evidence's millisecond counts to whole seconds.
+const msPerSecond = int64(time.Second / time.Millisecond)
 
 func recoveryAction(in ExplainInput, counted map[string]*big.Rat, gap *big.Rat) string {
 	for _, fs := range in.Night.Fights {
@@ -271,8 +275,8 @@ func recoveryAction(in ExplainInput, counted map[string]*big.Rat, gap *big.Rat) 
 		}
 		for _, p := range fs.Parts {
 			c := p.Evidence.Counts
-			if p.Name == "mana" && p.Tenths.Present && c["measured.dry_recovery"] == 1 && c["points_tenths.dry_recovery"] < 1000 && c["dry_opportunities"] > c["dry_credited"] && c["dry_ready_ms"] >= 1000 {
-				return fmt.Sprintf("On %s, use a mana recovery if available when you run dry. You spent %d s dry with one off cooldown (overall gap: %s weighted points).", f.Name, c["dry_ready_ms"]/1000, gap.FloatString(1))
+			if p.Name == "mana" && p.Tenths.Present && c["measured.dry_recovery"] == 1 && c["points_tenths.dry_recovery"] < fullTenths && c["dry_opportunities"] > c["dry_credited"] && c["dry_ready_ms"] >= msPerSecond {
+				return fmt.Sprintf("On %s, use a mana recovery if available when you run dry. You spent %d s dry with one off cooldown (overall gap: %s weighted points).", f.Name, c["dry_ready_ms"]/msPerSecond, gap.FloatString(1))
 			}
 		}
 	}

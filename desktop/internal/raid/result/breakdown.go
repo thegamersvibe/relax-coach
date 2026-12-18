@@ -25,6 +25,12 @@ type BreakdownPart struct {
 	Coverage    int // hundredths
 }
 
+// maxWeightHundredths is a whole night's weight, 100%, in hundredths of a percentage point.
+const (
+	hundredthsPerPercent = 100
+	maxWeightHundredths  = 100 * hundredthsPerPercent
+)
+
 func BreakdownParts() []string {
 	return []string{"output", "activity", "mechanics", "utility", "preparation", "mana"}
 }
@@ -42,7 +48,7 @@ func (b Breakdown) validate() error {
 		return fmt.Errorf("result: invalid breakdown role or row count")
 	}
 	for i, p := range b.Parts {
-		if keys[i] != p.Part || !slices.Contains(BreakdownStates(), p.State) || p.Weight < 0 || p.Weight > 10000 {
+		if keys[i] != p.Part || !slices.Contains(BreakdownStates(), p.State) || p.Weight < 0 || p.Weight > maxWeightHundredths {
 			return fmt.Errorf("result: invalid breakdown row")
 		}
 		if (p.State == "measured") != p.Tenths.Present || p.Tenths.Present != (p.Coverage > 0) || validateTotal(p.Tenths, p.Coverage) != nil {
