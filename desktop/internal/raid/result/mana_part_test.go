@@ -16,7 +16,7 @@ func TestManaPartOnHealerRowsOnly(t *testing.T) {
 	dps := model.Actor{ID: "Player-fixture-dps", Name: "InventedDps-Example"}
 	kill.Players = []model.Actor{healer, dps}
 	kill.Roles = map[string]string{healer.ID: "healer", dps.ID: "dps"}
-	in := result.Input{Kind: model.RunRaid, ConfigVersion: "1.10.5", InstanceID: model.Some(99), Fights: []model.Fight{kill}, Roster: kill.Players}
+	in := result.Input{IncludeMana: true, Kind: model.RunRaid, ConfigVersion: "1.10.5", InstanceID: model.Some(99), Fights: []model.Fight{kill}, Roster: kill.Players}
 	for _, p := range kill.Players {
 		in.Scores = append(in.Scores, model.NightScore{PlayerID: p.ID, Fights: []model.FightScore{{FightID: kill.ID, PlayerID: p.ID, Role: kill.Roles[p.ID], Parts: []model.Part{{Name: "output"}}}}})
 	}
