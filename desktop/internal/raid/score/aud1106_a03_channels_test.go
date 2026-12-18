@@ -33,9 +33,9 @@ func TestA03ChannelSpans(t *testing.T) {
 		hold[1].TimeMs += 17
 		check("target", hold, 4250)
 		hold[2].TimeMs = 102350
-		check("early cancel", hold, 350)
+		check("early cancel: at least one GCD", hold, 1500)
 	}
-	for _, id := range []int64{9863, 11684, 14295, 17402, 18610} {
+	for _, id := range []int64{9863, 11684, 12051, 14295, 17402, 18610} {
 		hold := a03Hold(p, p, id, 102000, 116000)
 		hold[0].Dst = model.Actor{}
 		hold[1].TimeMs--
@@ -54,6 +54,11 @@ func TestA03ChannelSpans(t *testing.T) {
 	hold[2].Src = p
 	hold[1].TimeMs += 3000
 	check("unrelated later aura", hold, 1500)
+	// The pairing window is one GCD, inclusive (COMPILED D24).
+	hold[1].TimeMs = hold[0].TimeMs + *c.Scoring.GCDMs
+	check("aura one GCD after the cast", hold, 5000)
+	hold[1].TimeMs++
+	check("aura past one GCD", hold, 1500)
 	first := a03Hold(p, p, 11684, 101000, 105000)
 	second := a03Hold(p, p, 11684, 105000, 108500)
 	second[1].Kind = model.AuraRefresh

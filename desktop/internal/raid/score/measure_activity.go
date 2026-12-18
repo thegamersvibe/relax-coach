@@ -98,11 +98,12 @@ type channelCast struct {
 	cast int // one-based span index, zero for none, -1 for an unmatched aura
 }
 
-// Replace, don't add to, the ordinary GCD: a cancellation can be shorter.
+// Replace, don't add to, the ordinary GCD, but never end before it: a
+// channel cut short still spent the global cooldown (COMPILED D17).
 // The cast-start cap guards stale starts, not observed aura lifetimes.
 func (h channelHold) finish(spans []interval, end int64) {
 	if h.active.cast > 0 {
-		spans[h.active.cast-1] = interval{h.active.at, end}
+		spans[h.active.cast-1] = interval{h.active.at, max(spans[h.active.cast-1].end, end)}
 	}
 }
 
