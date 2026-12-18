@@ -507,7 +507,7 @@ support-credit or readiness scoring is enabled by this phase-one scorer.
 | `score` | number or null | yes | Fight score: the weighted sum of the measurable parts for the role (REQ-SCO-01, 02). |
 | `coverage` | number | yes | Share of weight that was measurable; always a number (see "Not enough data"). |
 | `flags` | array of flag | yes | Flags for this fight. |
-| `parts` | object | yes | Five keys: `output`, `activity`, `mechanics` (mechanics and survival), `utility` (utility and support), `preparation`; a healer row adds a sixth, `mana` (scoring 1.10.5, healer mana management), unless officers switched every mana signal off. Each is a part, or `null` when the part could not be measured. |
+| `parts` | object | yes | Five keys: `output`, `activity`, `mechanics` (mechanics and survival), `utility` (utility and support), `preparation`; a healer row adds a sixth, `mana` (scoring 1.10.5, healer mana management), which is always present and `null` when officers switched every mana signal off. Each is a part, or `null` when the part could not be measured. |
 
 ## Part
 
