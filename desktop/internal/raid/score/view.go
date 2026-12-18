@@ -117,6 +117,17 @@ func views(f model.Fight, c cfg.Config) map[string]*playerView {
 		bosses[id] = true
 	}
 	for _, e := range events {
+		// SPELL_ABSORBED names the attacker as Src. Its amount also appears
+		// on a partial hit or a full miss (and sometimes a zero landed
+		// swing); never add those absorbed fields a second time.
+		if e.Kind == model.Absorb {
+			if f.Boss && bosses[e.Dst.ID] {
+				if v := out[owner(f, e.Src.ID)]; v != nil {
+					v.damage += effective(e.Amount, model.Opt{})
+				}
+			}
+			continue
+		}
 		if e.Kind != model.Damage || e.Stream == model.SwingSource {
 			continue
 		}
