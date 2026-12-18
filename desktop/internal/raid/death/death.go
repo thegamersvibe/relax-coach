@@ -48,6 +48,7 @@ func Register(order int, apply func(*context) verdict) {
 }
 
 type context struct {
+	policy     *cfg.Config // review snapshot; nil in isolated rule tests means built-in
 	view       *fightView
 	params     cfg.Death
 	mechanics  []cfg.Mechanic
@@ -93,6 +94,7 @@ func Review(f model.Fight, runEndMs int64, config cfg.Config) ([]model.Death, []
 			continue
 		}
 		c := context{view: v, params: snapshot.Scoring.Death, victim: p, at: e.TimeMs, end: i, mechanics: encounter.Mechanics, wipeCall: call, threatReset: encounter.ThreatResetSpellIDs, threatResetMs: encounter.ThreatResetMs, gcdMs: gcd(snapshot.Scoring.GCDMs)}
+		c.policy = &snapshot
 		c.start, c.window = v.deathWindow(p.ID, c.at-c.params.WindowMs, i)
 		deaths = append(deaths, classify(&c))
 	}
