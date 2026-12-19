@@ -68,7 +68,12 @@ func PlayerEvidence(n model.NightScore, fights []model.Fight, c cfg.Config) ([]F
 		for _, part := range s.Parts {
 			pv := PartView{Name: part.Name, Weight: strconv.FormatFloat(weights[part.Name], 'f', -1, 64) + "%", Score: Tenths(part.Tenths, "not measured"), Coverage: part.Coverage, Provisional: part.Provisional, Evidence: part.Evidence}
 			if part.NotBuilt {
-				pv.Score, pv.Weight = "not built", "excluded"
+				// D14b's state words (COMPILED D30b): dropped because it
+				// would have lowered the score, or no data.
+				pv.Score, pv.Weight = "not measured", "excluded"
+				if part.Evidence.Counts["utility_not_counted.lowered"] == 1 {
+					pv.Score = "not counted"
+				}
 			}
 			if part.OutputNotApplicable() {
 				pv.Score, pv.Weight = model.OutputFormUnclear, "excluded"

@@ -53,9 +53,11 @@ func TestNotBuiltCoverageMaxima(t *testing.T) {
 func TestNotBuiltUtilityAutoReturn(t *testing.T) {
 	f := fixture("tank")
 	before := score.Score([]model.Fight{f}, nil, nil, config(t))[0]
-	c := tunedScoring(t, func(m map[string]any) {
-		m["measure_weights"].(map[string]any)["utility"] = map[string]any{"future": 100}
-	})
+	// Like the coverage maxima above, exercise the engine's generic
+	// mechanism on a detached snapshot. Loaders forbid this setting
+	// while Utility is add-only (TestA05UtilityLoader).
+	c := config(t)
+	c.Scoring.MeasureWeights["utility"] = map[string]float64{"future": 100}
 	after := score.Score([]model.Fight{f}, nil, nil, c)[0]
 	if !part(t, before, "utility").NotBuilt || before.Coverage != 51 || part(t, after, "utility").NotBuilt || after.Coverage != 32 || before.Tenths != after.Tenths {
 		t.Fatal("a configured utility measure must automatically rejoin the denominator, without inventing a score")

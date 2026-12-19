@@ -635,11 +635,11 @@
   },
   {
     "file": "desktop/internal/raid/pipeline/page.go",
-    "old": "Config: c, RunKind: run.Kind, MeleeCells: meleeCellsReady, Swings: playerAvoid.Swings})",
-    "new": "Config: c, MeleeCells: meleeCellsReady, Swings: playerAvoid.Swings})",
+    "old": "Config: c, RunKind: run.Kind, MeleeCells: meleeCellsReady, Swings: playerAvoid.Swings, dropped: dropped})",
+    "new": "Config: c, MeleeCells: meleeCellsReady, Swings: playerAvoid.Swings, dropped: dropped})",
     "killed_by": "TestRaidPageWipesLineFollowsTheRunKind",
     "rule": "EXPLAIN reads the run kind the night was scored with (#186)",
-    "reanchored": "FU-W3: page.go reads the switch through meleeCellsReady and hands the stored swing facts; same mutation"
+    "reanchored": "FU-W3: page.go reads the switch through meleeCellsReady and hands the stored swing facts; COMPILED D32 adds the dropped pulls; same mutation"
   },
   {
     "file": "desktop/raid.html",

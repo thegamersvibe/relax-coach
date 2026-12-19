@@ -21,13 +21,23 @@ type roleEvidence struct {
 // player between them. Units are raw source IDs: the boss units are chosen
 // later (hold).
 type holdRuns struct {
-	best   map[[2]string]int64
-	holder map[string]string
-	run    map[string]int64
+	best     map[[2]string]int64
+	holder   map[string]string
+	run      map[string]int64
+	attempts map[[2]string]int64
+	last     map[string]holdStamp
+}
+
+// One timestamp per unit, never the event list. A second target at this
+// timestamp invalidates any extension just credited to the first target.
+type holdStamp struct {
+	at, previousBest int64
+	target           string // empty for a mixed stamp
 }
 
 func newHoldRuns() holdRuns {
-	return holdRuns{best: map[[2]string]int64{}, holder: map[string]string{}, run: map[string]int64{}}
+	return holdRuns{best: map[[2]string]int64{}, holder: map[string]string{}, run: map[string]int64{},
+		attempts: map[[2]string]int64{}, last: map[string]holdStamp{}}
 }
 
 func (h holdRuns) add(e model.Event) {
@@ -37,9 +47,48 @@ func (h holdRuns) add(e model.Event) {
 	if h.holder[e.Src.ID] != e.Dst.ID {
 		h.holder[e.Src.ID], h.run[e.Src.ID] = e.Dst.ID, 0
 	}
-	h.run[e.Src.ID]++
 	pair := [2]string{e.Src.ID, e.Dst.ID}
+	h.attempts[pair]++
+	last, ok := h.last[e.Src.ID]
+	if !ok || last.at != e.TimeMs {
+		h.last[e.Src.ID] = holdStamp{at: e.TimeMs, target: e.Dst.ID, previousBest: h.best[pair]}
+	} else if last.target != e.Dst.ID {
+		// A mixed stamp breaks the run, irrespective of delivery order.
+		if last.target != "" {
+			h.best[[2]string{e.Src.ID, last.target}] = last.previousBest
+			h.last[e.Src.ID] = holdStamp{at: e.TimeMs}
+		}
+		delete(h.holder, e.Src.ID)
+		return
+	}
+	h.run[e.Src.ID]++
 	h.best[pair] = max(h.best[pair], h.run[e.Src.ID])
+}
+
+// On a raid boss with enough player attempts to observe two holds, one
+// isolated attempt is not evidence of tanking, even if it hit hard. Keep
+// the damage in the denominator and retain the share rule on sparse pulls.
+func (h holdRuns) excludeIsolated(f model.Fight, p Params, melee map[string]int64) {
+	if !f.Boss {
+		return
+	}
+	attempts := map[string]int64{}
+	var total int64
+	for pair, n := range h.attempts {
+		unit, playerID := pair[0], pair[1]
+		if slices.Contains(f.BossUnits, unit) || slices.Contains(f.MeleeUnits, unit) {
+			attempts[playerID] += n
+			total += n
+		}
+	}
+	if total/2 < p.TankMinUnitHoldSwings {
+		return
+	}
+	for id, n := range attempts {
+		if n == 1 {
+			delete(melee, id)
+		}
+	}
 }
 
 // hold is each player's best run over the boss pull's boss and melee units;
@@ -59,7 +108,11 @@ func (h holdRuns) hold(f model.Fight) map[string]int64 {
 
 func collectRoleEvidence(events []model.Event) roleEvidence {
 	r := roleEvidence{damage: map[string]int64{}, healing: map[string]int64{}, melee: map[[2]string]int64{}, friendlyMelee: map[[2]string]int64{}, runs: newHoldRuns()}
-	for _, e := range events {
+	copies := model.AbsorbedSwingCopies(events, nil)
+	for i, e := range events {
+		if copies[i] {
+			continue
+		}
 		r.runs.add(e)
 		if !e.Amount.Present {
 			continue
@@ -131,6 +184,7 @@ func (r roleEvidence) measured(f model.Fight, p Params) map[string]string {
 		}
 	}
 	f.Roles = map[string]string{}
+	r.runs.excludeIsolated(f, p, melee)
 	refuseShareTanks(f, assignMeasuredRoles(f, p, timelines, melee, total, r.runs.hold(f)), p)
 	return f.Roles
 }

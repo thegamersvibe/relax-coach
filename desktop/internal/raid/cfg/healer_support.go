@@ -155,6 +155,7 @@ func (h HealerSupport) validate() error {
 		}
 	}
 	recovery := map[string]bool{}
+	spellGroup := map[int64]string{}
 	for i, m := range h.ManaRecovery {
 		if err := checkFields(fmt.Sprintf("healer-support.json: mana_recovery[%d].", i),
 			fieldCheck{"id", !nonblank(m.ID) || recovery[m.ID]},
@@ -163,6 +164,12 @@ func (h HealerSupport) validate() error {
 			fieldCheck{"item_ids", !validAuraIDs(m.ItemIDs)},
 			fieldCheck{"cooldown_ms", m.CooldownMs <= 0}); err != nil {
 			return err
+		}
+		for _, id := range m.SpellIDs {
+			if group, ok := spellGroup[id]; ok {
+				return fmt.Errorf("healer-support.json: mana_recovery[%d].spell_ids: spell %d belongs to both %q and %q", i, id, group, m.ID)
+			}
+			spellGroup[id] = m.ID
 		}
 		recovery[m.ID] = true
 	}

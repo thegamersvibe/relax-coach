@@ -36,7 +36,7 @@ func TestHostedMeleeGateClosedMakesNoRequest(t *testing.T) {
 	site := newHostedSite(t, serveSnapshot(meleeFixtureBytes(t), hostedTag(meleeFixtureBytes(t))))
 	c := hostedClient(t, site.URL, true)
 	dir := filepath.Join(t.TempDir(), "raid-baseline")
-	refreshHostedMelee(context.Background(), score.MeleeCellsReady, c, dir, time.Second)
+	refreshHostedMelee(context.Background(), score.MeleeCellsReady, c, dir, hostedTestBudget)
 	if site.hits.Load() != 0 {
 		t.Fatalf("gate closed: %d requests", site.hits.Load())
 	}

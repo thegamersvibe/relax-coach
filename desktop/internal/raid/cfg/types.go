@@ -149,6 +149,9 @@ type Healer struct {
 	// UtilityMinOpportunities: the dispel measure exists from this many
 	// (fractional) removal opportunities.
 	UtilityMinOpportunities float64 `json:"utility_min_opportunities"`
+	// RoleDispelFactor and RoleDispelCap apply to DPS and tanks only.
+	RoleDispelFactor float64 `json:"role_dispel_factor,omitempty"`
+	RoleDispelCap    float64 `json:"role_dispel_cap,omitempty"`
 	// Officer switches (scoring 1.10.5 section 5), all off-only: the zero
 	// value is the built-in policy. TeamChargeOff: an unhealed death costs
 	// healers no points (the verdict stays). UtilityOff: Utility measures

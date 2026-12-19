@@ -218,10 +218,16 @@ Scoring and local cards are not gated; old readers receive only accepted keys.
 | `players[name].fights[id]` | `excludedParts: string[]` | Sorted unique part names excluded from this fight's denominator. |
 | `players[name].night` | `unrankedReason: string` | Name-free reason when the raid night is not ranked. |
 
-Part names are `output`, `activity`, `mechanics`, `utility`, `preparation`, and on healer rows from scoring 1.10.5 `mana`.
+On a raid night both `excludedParts` lists use only the five base part names:
+`output`, `activity`, `mechanics`, `utility`, `preparation`. `mana` is never
+listed there (scoring 1.10.6). It is a nullable part on healer rows (scoring
+1.10.5): `parts.mana` is `null` when it is not built, for example when the
+officers switched off both dry recovery and wasted mana, and the player's Why
+lines explain those switches.
 Fields are omitted while the reader flag is off or their list/reason is empty. Parts themselves retain
-`null` for both unavailable and not-built values; `excludedParts` distinguishes
-those states without pretending a missing part has measured coverage.
+`null` for both unavailable and not-built values; for the five base parts,
+`excludedParts` distinguishes those states without pretending a missing part
+has measured coverage.
 `unrankedReason` is `core part not measured: <part>`,
 `no second tank to compare with`, `role varies`, `coverage below ranking minimum`, or
 `not enough measured data`. Ranked rows have no reason. Both opted-in writers
@@ -501,7 +507,7 @@ support-credit or readiness scoring is enabled by this phase-one scorer.
 | `score` | number or null | yes | Fight score: the weighted sum of the measurable parts for the role (REQ-SCO-01, 02). |
 | `coverage` | number | yes | Share of weight that was measurable; always a number (see "Not enough data"). |
 | `flags` | array of flag | yes | Flags for this fight. |
-| `parts` | object | yes | Five keys: `output`, `activity`, `mechanics` (mechanics and survival), `utility` (utility and support), `preparation`; a healer row adds a sixth, `mana` (scoring 1.10.5, healer mana management), unless officers switched every mana signal off. Each is a part, or `null` when the part could not be measured. |
+| `parts` | object | yes | Five keys: `output`, `activity`, `mechanics` (mechanics and survival), `utility` (utility and support), `preparation`; a healer row adds a sixth, `mana` (scoring 1.10.5, healer mana management), which is always present and `null` when officers switched every mana signal off. Each is a part, or `null` when the part could not be measured. |
 
 ## Part
 

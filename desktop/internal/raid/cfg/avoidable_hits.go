@@ -46,6 +46,11 @@ func AvoidableHits(events []model.Event, m Mechanic, snapshot []model.Combatant)
 			delete(previous, e.Dst.ID) // a new life needs its own warning
 			continue
 		}
+		// A known exit or a fresh application starts a new stay, even
+		// when re-entry was within one tick. Refresh is not an exit.
+		if m.ReactionMs != nil && e.SpellID == m.Spell.ID && (e.Kind == model.AuraRemoved || e.Kind == model.AuraApplied) {
+			delete(previous, e.Dst.ID)
+		}
 		if exempt && e.SpellID == m.ExemptAura {
 			switch e.Kind {
 			case model.AuraApplied, model.AuraRefresh:

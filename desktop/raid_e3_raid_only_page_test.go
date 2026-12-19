@@ -25,7 +25,10 @@ func TestRaidPageWipesLineFollowsTheRunKind(t *testing.T) {
 		want     string
 	}{
 		{"dungeon", model.RunDungeon, 329, 5, ""},
-		{"raid", model.RunRaid, 99, 10, "Wipes: 1 of 2 counted boss fights were wipes (1 progress at 1 of a kill; before the coverage factor)"},
+		// The night card cuts the Wipes line at " (" (COMPILED D22). The progress
+		// and farm weights stay pinned on ExplainPlayer's line in the pipeline
+		// tests (explain_test.go, explain_facts_test.go).
+		{"raid", model.RunRaid, 99, 10, "Wipes: 1 of 2 counted boss fights were wipes"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := raidPageFixture()

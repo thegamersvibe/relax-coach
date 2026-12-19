@@ -102,7 +102,7 @@ func TestReview185NoPerCausePoints(t *testing.T) {
 		}
 		if strings.HasPrefix(l, "Move out of Boiling Water: 3 hits") {
 			found = true
-			if !strings.HasSuffix(l, "(a cause of the −8.1 points on Mechanics)") {
+			if !strings.HasSuffix(l, "(a cause of the −5.8 points on Mechanics)") {
 				t.Fatalf("cause fix %q", l)
 			}
 		}

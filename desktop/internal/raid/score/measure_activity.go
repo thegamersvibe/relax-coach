@@ -2,6 +2,7 @@ package score
 
 import (
 	"math/big"
+	"slices"
 	"sort"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
@@ -32,7 +33,14 @@ func activeSpans(v *playerView, events []model.Event, c cfg.Config) ([]interval,
 	}
 	var spans []interval
 	starts := map[int64]int64{}
+	channels := channelHolds{}
 	for _, e := range events {
+		if e.Dst.ID == v.actor.ID && e.IsDeath() {
+			for _, hold := range channels {
+				hold.finish(spans, e.TimeMs)
+			}
+			clear(channels)
+		}
 		if e.Src.ID != v.actor.ID {
 			continue
 		} // Pet uptime is a phase-two measure.
@@ -52,6 +60,9 @@ func activeSpans(v *playerView, events []model.Event, c cfg.Config) ([]interval,
 				gcd = *c.Scoring.GCDEnergyMs
 			}
 			spans = append(spans, interval{start, e.TimeMs + gcd})
+			channels.observe(e, spans, &c)
+		case model.AuraApplied, model.AuraRefresh, model.AuraRemoved, model.AuraBroken:
+			channels.observe(e, spans, &c)
 		case model.Damage, model.Missed:
 			if e.Stream == model.SwingLanded || e.Kind == model.Missed && e.SpellID == 0 && e.SpellName == "" && e.Src.ID != e.Dst.ID {
 				spans = append(spans, interval{e.TimeMs, e.TimeMs + *c.Scoring.GCDMs})
@@ -70,6 +81,76 @@ func activeSpans(v *playerView, events []model.Event, c cfg.Config) ([]interval,
 	}
 	return union, true
 }
+
+// A per-source pair. A cast without a target holds its own aura; never
+// extend it with copies applied to the recipients of a group heal.
+type channelKey struct {
+	spell  int64
+	target string
+}
+type channelHolds map[channelKey]channelHold
+type channelHold struct {
+	active  channelCast
+	pending channelCast // unmatched opening: success or aura, in either order
+}
+type channelCast struct {
+	at   int64
+	cast int // one-based span index, zero for none, -1 for an unmatched aura
+}
+
+// Replace, don't add to, the ordinary GCD, but never end before it: a
+// channel cut short still spent the global cooldown (COMPILED D17).
+// The cast-start cap guards stale starts, not observed aura lifetimes.
+func (h channelHold) finish(spans []interval, end int64) {
+	if h.active.cast > 0 {
+		spans[h.active.cast-1] = interval{h.active.at, max(spans[h.active.cast-1].end, end)}
+	}
+}
+
+// The opening lines can come in either order (even on refresh); require
+// both within one GCD. No matching close means no speculative extension.
+func (holds channelHolds) observe(e model.Event, spans []interval, c *cfg.Config) {
+	if !slices.Contains(c.ClassSpells.ActivityChannels, e.SpellID) {
+		return
+	}
+	key := channelKey{e.SpellID, e.Dst.ID}
+	if e.Kind == model.CastSuccess && key.target == "" {
+		key.target = e.Src.ID
+	}
+	h := holds[key]
+	near := e.TimeMs-h.pending.at <= *c.Scoring.GCDMs
+	switch e.Kind {
+	case model.CastSuccess:
+		cast := channelCast{e.TimeMs, len(spans)}
+		if h.pending.cast < 0 && near {
+			holds[key] = channelHold{active: cast}
+		} else {
+			h.pending = cast
+			holds[key] = h
+		}
+	case model.AuraApplied, model.AuraRefresh:
+		// A refresh closes the preceding hold. A fresh application
+		// means we lost its removal, not that it lasted until now.
+		if e.Kind == model.AuraRefresh {
+			h.finish(spans, e.TimeMs)
+		}
+		if h.pending.cast > 0 && near {
+			holds[key] = channelHold{active: h.pending}
+		} else {
+			holds[key] = channelHold{pending: channelCast{e.TimeMs, -1}}
+		}
+	case model.AuraRemoved, model.AuraBroken:
+		h.finish(spans, e.TimeMs)
+		// A new success can precede the previous aura's removal in
+		// the same log batch. It still needs its own application.
+		if h.active.cast > 0 && h.pending.cast > 0 && near {
+			holds[key] = channelHold{pending: h.pending}
+		} else {
+			delete(holds, key)
+		}
+	}
+}
+
 func activity(v *playerView, all map[string]*playerView, c cfg.Config, raid bool) partResult {
 	if v.role == "healer" && v.mana != nil && v.mana.hpKnown && !manaOff(c, manaCapacity) {
 		return healerActivity(v, all, c, raid)

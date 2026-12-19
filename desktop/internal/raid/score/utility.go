@@ -86,12 +86,23 @@ func utilityOffText(off []string) string {
 }
 
 func dispels(f model.Fight, events []model.Event, end int64, v *playerView, all map[string]*playerView, c cfg.Config, counts map[string]int64) *big.Rat {
+	return dispelMeasure(f, events, end, v, all, c, counts, false)
+}
+
+// healerProof restricts type inference and the sample gate to what the
+// healers faced without the helpers. First claims still belong to whoever
+// removed the debuff; a later dose never earns credit in either reading.
+func dispelMeasure(f model.Fight, events []model.Event, end int64, v *playerView, all map[string]*playerView, c cfg.Config, counts map[string]int64, healerProof bool) *big.Rat {
 	h := c.Healers
 	// An aura's type is learned from removals in this pull, only when the
 	// removing spells pin it to a single type.
 	types := map[int64][]string{}
 	for _, e := range events {
-		if e.Kind != model.Dispel || e.AuraType != "DEBUFF" || !e.ExtraSpellID.Present {
+		if e.Kind != model.Dispel || e.AuraType != "DEBUFF" || !e.ExtraSpellID.Present ||
+			e.TimeMs < f.StartMs || e.TimeMs > end || all[e.Dst.ID] == nil || all[owner(f, e.Src.ID)] == nil {
+			continue
+		}
+		if healerProof && all[owner(f, e.Src.ID)].role != "healer" {
 			continue
 		}
 		spell := h.DispelTypes(e.SpellID)
@@ -119,7 +130,10 @@ func dispels(f model.Fight, events []model.Event, end int64, v *playerView, all 
 	closed := map[key]ended{}
 	offSeen := map[int64]bool{} // debuffs officers switched off, seen this pull
 	credited := map[int]bool{}
-	opportunity, done, apps := integer(0), int64(0), 0
+	// Keep the exact share at application time: eligibility may change
+	// between application and removal. Forgive that share only once.
+	shares := map[int]*big.Rat{}
+	opportunity, forgiven, done, apps := integer(0), integer(0), int64(0), 0
 	for _, e := range events {
 		if e.TimeMs < f.StartMs || e.TimeMs > end {
 			continue
@@ -143,13 +157,14 @@ func dispels(f model.Fight, events []model.Event, end int64, v *playerView, all 
 			open[k] = apps
 			eligible, mine := 0, false
 			for id, p := range all {
-				if p.role == "healer" && slices.Contains(h.ClassTypes[f.Classes[id]], t[0]) && aliveAt(p, e.TimeMs) {
+				if (p.role == "healer" || p == v) && slices.Contains(h.ClassTypes[f.Classes[id]], t[0]) && aliveAt(p, e.TimeMs) {
 					eligible++
 					mine = mine || p == v
 				}
 			}
 			if mine {
-				opportunity = add(opportunity, div(integer(1), integer(int64(eligible))))
+				shares[apps] = div(integer(1), integer(int64(eligible)))
+				opportunity = add(opportunity, shares[apps])
 			}
 		// Every roster member's removal claims the application (the first in
 		// log order owns it, D13); only this healer's claims are his credit.
@@ -161,8 +176,12 @@ func dispels(f model.Fight, events []model.Event, end int64, v *playerView, all 
 			}
 			if ok && !credited[app] {
 				credited[app] = true
-				if owner(f, e.Src.ID) == v.actor.ID {
+				claimant := all[owner(f, e.Src.ID)]
+				if claimant == v && shares[app] != nil {
 					done++
+				}
+				if v.role == "healer" && claimant.role != "healer" && shares[app] != nil {
+					forgiven = add(forgiven, shares[app])
 				}
 			}
 		case e.Kind == model.AuraRemoved && e.AuraType == "DEBUFF":
@@ -180,9 +199,25 @@ func dispels(f model.Fight, events []model.Event, end int64, v *playerView, all 
 	if len(offSeen) > 0 {
 		counts["dispel_auras_off"] = int64(len(offSeen))
 	}
+	// The minimum is a sample-size gate. Keep the original exposure for
+	// that gate so a helper cannot erase a qualified healer's lift. Only
+	// the remaining opportunities set the score, and zero never scores.
+	sample := opportunity
+	if forgiven.Sign() > 0 {
+		counts["dispel_forgiven_hundredths"] = round(mul(forgiven, integer(100)))
+		opportunity = sub(opportunity, forgiven)
+	}
+	if healerProof {
+		sample = opportunity
+	}
 	counts["dispel_opportunity_hundredths"] = round(mul(opportunity, integer(100)))
-	if opportunity.Sign() == 0 || opportunity.Cmp(decimal(c.Scoring.Healer.UtilityMinOpportunities)) < 0 {
+	if opportunity.Sign() == 0 || sample.Cmp(decimal(c.Scoring.Healer.UtilityMinOpportunities)) < 0 {
 		return nil
+	}
+	// A DPS or tank joins the eligible healers for their own fair share
+	// only. Other potential helpers do not dilute that share.
+	if v.role != "healer" {
+		return roleDispelPoints(done, opportunity, c.Scoring.Healer)
 	}
 	return fairShare(integer(done), opportunity)
 }
@@ -326,7 +361,36 @@ func healerUtilityPart(f model.Fight, v *playerView, all map[string]*playerView,
 	if len(measures) == 0 {
 		return parts
 	}
-	built := makePartExact("utility", measures, enabledWeights(c.Scoring.Healer.UtilityWeights, func(m string) bool { return slices.Contains(c.Scoring.Healer.UtilityOff, m) }), maps.Clone(base.Evidence.Counts), c)
+	measureWeights := enabledWeights(c.Scoring.Healer.UtilityWeights, func(m string) bool { return slices.Contains(c.Scoring.Healer.UtilityOff, m) })
+	built := makePartExact("utility", measures, measureWeights, maps.Clone(base.Evidence.Counts), c)
+	if counts["dispel_forgiven_hundredths"] > 0 {
+		// A helper may be the only evidence of an aura's type, or push
+		// exposure over the minimum. Don't let that new information eat
+		// credit already earned from other dispels, mana or a battle rez.
+		evidence := maps.Clone(base.Evidence.Counts)
+		delete(evidence, "dispel_forgiven_hundredths")
+		alt := slices.DeleteFunc(slices.Clone(measures), func(m measure) bool { return m.name == "dispels" })
+		if r := dispelMeasure(f, roleDispelEvents(f, c), f.StartMs+duration(f).V, v, all, c, evidence, true); r != nil {
+			alt = append(alt, measure{"dispels", r})
+		}
+		prior := makePartExact("utility", alt, measureWeights, evidence, c)
+		if prior.Tenths.Present {
+			with := keepUtility(slices.Clone(parts), i, prior, weights, c)
+			now := keepUtility(parts, i, built, weights, c)
+			x, _, _ := combine(with, weights, c)
+			y, _, _ := combine(now, weights, c)
+			if x.V > y.V {
+				with[i].Evidence.Counts["dispel_healer_proof"] = 1
+				return with
+			}
+			return now
+		}
+	}
+	return keepUtility(parts, i, built, weights, c)
+}
+
+func keepUtility(parts []partResult, i int, built partResult, weights map[string]float64, c cfg.Config) []partResult {
+	base := parts[i]
 	if !built.Tenths.Present {
 		return parts
 	}

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "1.5.0",
+  "version": "1.6.0",
   "source": "DESIGN REQ-ENC-01/02; PHASE1-BRIEF R4. Default counts encounter boss units only; multi-boss overrides require sourced creature selectors. Mechanics are entered only for spells a real Forever log shows hitting players and whose Forever spell data shows they can be avoided; everything else stays out.",
   "default_target_rule": "boss_only",
   "encounters": [
@@ -62,7 +62,7 @@
     {
       "id": 3339,
       "name": "Time-Lost Battalion",
-      "source": "Hyjal Summit (instance 2981). One real log, 1 kill (16 Dec): three commanders are the encounter's boss units, each tanked and each killed (one UNIT_DIED line apiece); the max-health rule picked only 250080, so the other two commanders' damage and swings were read as adds. All three are listed by NPC id. The troops are not listed: they stay adds. No avoidable mechanic is entered.",
+      "source": "Hyjal Summit (instance 2981). One real log, 1 kill (16 Dec): three commanders are the encounter's boss units, each tanked and each killed (one UNIT_DIED line apiece); the max-health rule picked only 250080, so the other two commanders' damage and swings were read as adds. All three are listed by NPC id. The troops are not listed: they stay adds. Two avoidable mechanics are entered from the same log: Boulder Toss (1291088) and Fel Fire (1313148).",
       "boss_units": [
         {
           "id": 250080,
@@ -77,7 +77,53 @@
           "source": "third commander; real log 16 Dec: Creature- unit, 714,450 max health, tanked and killed in the pull"
         }
       ],
-      "mechanics": []
+      "mechanics": [
+        {
+          "id": "hyjal-battalion-boulder-toss",
+          "spell": {
+            "name": "Boulder Toss",
+            "id": 1291088,
+            "source": {
+              "kind": "real_log",
+              "note": "Private Hyjal log, 16 Dec: player damage ID, not a warning or summon."
+            }
+          },
+          "avoidable": true,
+          "roles": [
+            "dps",
+            "healer"
+          ],
+          "affected_players": "non-tanks in the path of a summoned boulder",
+          "valid_response": "move clear of the boulder path during the cast",
+          "evidence_source": {
+            "kind": "real_log",
+            "note": "Private Hyjal log, 16 Dec. Five untargeted casts of 1291080 (about 2 s) summon five distinct units of NPC 263934; two hit nobody. The others deal six 1291088 hits, including successive contacts about 250 ms apart. Other damage dealers and healers present throughout take none. Tank contact is not charged."
+          }
+        },
+        {
+          "id": "hyjal-battalion-fel-fire",
+          "spell": {
+            "name": "Fel Fire",
+            "id": 1313148,
+            "source": {
+              "kind": "real_log",
+              "note": "Private Hyjal log, 16 Dec: player damage ID, not a warning or summon."
+            }
+          },
+          "avoidable": true,
+          "roles": [
+            "dps"
+          ],
+          "affected_players": "damage dealers taking repeat ticks during the same stay",
+          "valid_response": "move out after the first tick",
+          "evidence_source": {
+            "kind": "real_log",
+            "note": "Private Hyjal log, 16 Dec. 47 applications, immediate damage and variable duration. Short stays with movement end after one hit, while stationary players take several. Count only a repeat around one second later (750\u20131300 ms); an exit resets the warning. No repeat observed on healers; both tanks hit."
+          },
+          "reaction_ms": 1300,
+          "min_reaction_ms": 750
+        }
+      ]
     },
     {
       "id": 3340,
@@ -93,7 +139,60 @@
           "source": "English label Sylvestris Dusksong; real log 16-17 Dec: Creature- unit, ranged boss (few melee swings), 2,829,222 max health"
         }
       ],
-      "mechanics": []
+      "mechanics": [
+        {
+          "id": "hyjal-sylvestris-rain-of-arrows",
+          "spell": {
+            "name": "Rain of Arrows",
+            "id": 1272606,
+            "source": {
+              "kind": "real_log",
+              "note": "Private Hyjal log, 16 Dec: player damage ID, not a warning or summon."
+            }
+          },
+          "avoidable": true,
+          "roles": [
+            "healer"
+          ],
+          "affected_players": "healers taking repeat ticks during the same stay",
+          "valid_response": "move out of the rain after the warning",
+          "evidence_source": {
+            "kind": "real_log",
+            "note": "Private Hyjal log, 16 Dec. 103 applications; some end in under a second with movement and no damage, others tick repeatedly at the same location. One healer present across pulls took no hit. No such comparison for damage dealers or tanks. First tick free, then only repeats around one second apart (750\u20131300 ms)."
+          },
+          "reaction_ms": 1300,
+          "min_reaction_ms": 750
+        }
+      ]
+    },
+    {
+      "id": 3344,
+      "name": "Ancient of Decay",
+      "source": "Hyjal Summit (instance 2981), private log 16 Dec: two encounter starts. Mechanic only; default boss selection.",
+      "boss_units": [],
+      "mechanics": [
+        {
+          "id": "hyjal-ancient-spore-explosion",
+          "spell": {
+            "name": "Spore Explosion",
+            "id": 1315458,
+            "source": {
+              "kind": "real_log",
+              "note": "Private Hyjal log, 16 Dec: player damage ID, not a warning or summon."
+            }
+          },
+          "avoidable": true,
+          "roles": [
+            "dps"
+          ],
+          "affected_players": "damage dealers near a fungus when its cast completes",
+          "valid_response": "leave the fungus before the cast ends",
+          "evidence_source": {
+            "kind": "real_log",
+            "note": "Private Hyjal log, 16 Dec. 518 completed casts with about five seconds of warning. All 44 player hits within five coordinate units of their caster; players also move out before release. Two damage dealers never hit, no equivalent control for healers or tanks."
+          }
+        }
+      ]
     },
     {
       "id": 3345,

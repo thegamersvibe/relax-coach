@@ -155,6 +155,7 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 			v.offTank = v.role == "dps" && f.OffTanks[id]
 		}
 	}
+	dispelEvents := roleDispelEvents(f, c)
 	for _, id := range n.ids {
 		v := all[id]
 		if v == nil || (v.role != "tank" && v.role != "healer" && v.role != "dps") {
@@ -179,7 +180,7 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 		var held *w3Pull
 		if !f.Partial && d.Present && d.V > 0 && v.observed {
 			mech := mechanicsInputs(f, v, deaths, c, n.runKind == model.RunRaid)
-			parts := []partResult{output(f, v, all, deaths, c, n.absorbEvidence, n.warcraftLogs, n.runKind == model.RunRaid), activity(v, all, c, n.runKind == model.RunRaid), mech.part(c), utility(f, v, c), preparation(f, id, v.role, matched[v.actor.Name], c)}
+			parts := []partResult{output(f, v, all, deaths, c, n.absorbEvidence, n.warcraftLogs, n.runKind == model.RunRaid), activity(v, all, c, n.runKind == model.RunRaid), mech.part(c), roleUtility(f, v, c), preparation(f, id, v.role, matched[v.actor.Name], c)}
 			for i := range parts {
 				if slices.Contains(c.Scoring.CoreParts[v.role], parts[i].Name) {
 					parts[i].NotBuilt = false
@@ -195,6 +196,8 @@ func (n *Night) Fight(f model.Fight, deaths []model.Death) {
 					parts = append(parts, mana)
 				}
 				parts = withHealerUtility(f, v, all, parts, 3, partWeights(v.role, c), c)
+			} else {
+				parts = withRoleUtility(f, dispelEvents, v, all, parts, 3, c)
 			}
 			specBaselineApplied = offTank // no output, so no spec baseline is used
 			fs.Tenths, fs.Coverage, coverage = combine(parts, partWeights(v.role, c), c)
@@ -366,6 +369,7 @@ func (n *Night) Result() []model.NightScore {
 			}
 		}
 		core := totals.rankReason(roles[i], n.c)
+		n.setNightMetadata(&out[i], roles[i], core != "")
 		out[i].Tenths, out[i].Coverage, coverage[i] = totals.result(n.c, core != "")
 		out[i].Rank = model.Opt{}
 		// Reason order: not enough measured data (no night score; set by

@@ -162,6 +162,7 @@ func FightParams(c cfg.Config) fights.Params {
 		return out
 	}
 	params.TankStanceMarkers, params.BearSpans = score.TankMarkers(c) // 1.9.11 R2
+	params.PrepAuraCategories = c.PrepAuraCategories()
 	params.SpecFor = fights.TalentSpecFor(params)
 	return params
 }

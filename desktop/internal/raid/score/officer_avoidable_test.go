@@ -83,11 +83,8 @@ func TestOfficerAvoidableGlobalAndProgress(t *testing.T) {
 		for _, success := range []int64{0, 1} {
 			f.Success = model.Some(success)
 			p := avoidableCounts(t, f, c, f.Players[0])
-			if p.Evidence.Counts["measured.avoidable"] != 0 {
-				t.Fatalf("off is unmeasured, never free 100: %+v", p)
-			}
-			if _, ok := p.Evidence.Counts["points_tenths.avoidable"]; ok {
-				t.Fatal("disabled measure has points")
+			if p.Evidence.Counts["measured.avoidable"] != 1 || p.Evidence.Counts["points_tenths.avoidable"] != 1000 || p.Evidence.Counts["avoidable_damage"] != 0 {
+				t.Fatalf("off must remove charges without removing measured weight: %+v", p)
 			}
 			if !strings.Contains(p.Evidence.Text, "turned off by officers") {
 				t.Fatalf("missing explanation: %q", p.Evidence.Text)

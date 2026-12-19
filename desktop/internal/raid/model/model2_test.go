@@ -51,13 +51,13 @@ func TestFightWithEveryNewField(t *testing.T) {
 	}
 	f := modeltest.NewFight("f1", enc, events...).RunInstance(329).Partial().Players(tank, healer).Combatants(combatant).ObservedGroupSize(2).
 		Owner(pet, healer).Unowned("Pet-0-unknown").BossUnits(boss).MeleeUnits(claw).Role(tank, "tank").Role(healer, "healer").OffTank(healer).
-		Spec(tank, "WARRIOR.protection").Class(tank, "WARRIOR").Class(healer, "PRIEST").TalentClass(tank, "WARRIOR").Range().Build()
+		Spec(tank, "WARRIOR.protection").Class(tank, "WARRIOR").Class(healer, "PRIEST").TalentClass(tank, "WARRIOR").PrepAura(tank, 17626).Range().Build()
 	allSet(t, f)
 	if !f.Boss || f.InstanceID != 329 || f.DifficultyID != 1 || f.DurationMs != model.Some(61000) || f.StartMs != 800 || f.EndMs != 62001 {
 		t.Errorf("fight from the encounter: %+v", f)
 	}
 	if f.Offset != 5 || f.Len != 1045 || f.Owners[pet.ID] != healer.ID || f.Roles[healer.ID] != "healer" ||
-		f.Specs[tank.ID] != "WARRIOR.protection" || f.BossUnits[0] != boss.ID || f.MeleeUnits[0] != claw.ID || len(f.Players) != 2 || f.Unowned[0] != "Pet-0-unknown" {
+		f.Specs[tank.ID] != "WARRIOR.protection" || f.BossUnits[0] != boss.ID || f.MeleeUnits[0] != claw.ID || len(f.Players) != 2 || f.Unowned[0] != "Pet-0-unknown" || f.PrepAuras[tank.ID][0] != 17626 {
 		t.Errorf("derived fields: %+v", f)
 	}
 	// Every Event field is carried by at least one event of the fight: generic, so a new field needs a builder
@@ -222,12 +222,12 @@ func TestResultTypesThroughBuilders(t *testing.T) {
 	if nd := modeltest.FightScore("f1", p, "dps").Coverage(0).Build(); nd.Tenths.Present {
 		t.Error("no Score means not enough data")
 	}
-	ns := modeltest.NightScore(p, "spec").Score(880).Coverage(90).Rank(1).Fights(fs).Build()
+	ns := modeltest.NightScore(p, "spec").Score(880).Coverage(90).Rank(1).Fights(fs).MetadataSkipped("f0").Build()
 	allSet(t, ns, "UnrankedReason")
 	if ns.UnrankedReason != "" {
 		t.Fatal("ranked builder invented an unranked reason")
 	}
-	if ns.Rank != model.Some(1) || ns.Baseline != "spec" || ns.Tenths != model.Some(880) || ns.Coverage != 90 || len(ns.Fights) != 1 {
+	if ns.Rank != model.Some(1) || ns.Baseline != "spec" || ns.Tenths != model.Some(880) || ns.Coverage != 90 || len(ns.Fights) != 1 || !ns.MetadataSkipped["f0"] || ns.MetadataSkipped["f1"] {
 		t.Errorf("night score: %+v", ns)
 	}
 	if modeltest.NightScore(p, "spec").Score(1).Build().Rank.Present {

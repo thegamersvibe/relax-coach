@@ -41,6 +41,9 @@ type ExplainInput struct {
 	// Swings is boss melee per boss pull and target, counted while each pull
 	// held its events (AvoidTally.Swings): fight id -> unit id -> counts.
 	Swings map[string]map[string]*swingFacts
+	// dropped is the night's dropped pulls (not serialized): the card's pull
+	// numbers count the night's boss pulls without them (COMPILED D32).
+	dropped []model.DroppedPull
 }
 
 // RaidSummaryView is the night's raid-wide summary.
@@ -768,21 +771,24 @@ func ExplainPlayer(in ExplainInput) (why []string, next []string) {
 func explainPlayer(in ExplainInput) (why, next, diag []string) {
 	s := in.Summary
 	if s.Role == "" {
+		// A tied election leaves no role to explain, but does not make
+		// an unconfirmed outcome a kill.
+		if s.Split {
+			if line := killsOnlyLine(in); line != "" {
+				return []string{line}, nil, nil
+			}
+		}
 		return nil, nil, nil // no scored role: the unranked reason says why
 	}
-	w := in.Config.Scoring.Weights.DPS
-	if s.Role == "tank" {
-		w = in.Config.Scoring.Weights.Tank
-	} else if s.Role == "healer" {
-		w = in.Config.Scoring.Weights.Healer
-	}
-	weights := map[string]float64{"output": w.Output, "activity": w.Activity, "mechanics": w.Mechanics, "utility": w.Utility, "preparation": w.Preparation, "mana": w.Mana}
+	losses := healerLosses(in)
+	weights := explainWeights(in.Config, s.Role)
 	total := new(big.Rat)
-	for _, name := range explainParts {
-		// The engine's basis: measured parts only (a part with no points,
-		// e.g. preparation without the addon, carries no weight).
-		if !slices.Contains(s.ExcludedParts, name) && s.Parts[name] != nil {
-			total.Add(total, new(big.Rat).SetFloat64(weights[name]))
+	if losses == nil {
+		// No published tenths: the nominal estimate (COMPILED D27).
+		for _, name := range explainParts {
+			if !slices.Contains(s.ExcludedParts, name) && s.Parts[name] != nil {
+				total.Add(total, new(big.Rat).SetFloat64(weights[name]))
+			}
 		}
 	}
 	var rows []explained
@@ -792,7 +798,9 @@ func explainPlayer(in ExplainInput) (why, next, diag []string) {
 			continue // not built or not measured: no fact to show
 		}
 		r := explained{name: name, loss: new(big.Rat)}
-		if total.Sign() > 0 {
+		if losses != nil {
+			r.loss = losses[name]
+		} else if total.Sign() > 0 {
 			r.loss.Mul(new(big.Rat).Quo(new(big.Rat).SetFloat64(weights[name]), total), new(big.Rat).Sub(big.NewRat(100, 1), points))
 		}
 		l := r.loss.FloatString(1)
@@ -924,7 +932,16 @@ func killsOnlyLine(in ExplainInput) string {
 			unknown++ // not a confirmed kill: not counted
 		}
 	}
-	line := "Kills only (officer rule): " + plural(kills, "boss kill", "boss kills") + " counted; wipes and trash are not in this score."
+	// No fight contributes to a tied role. Don't imply a kill tally or
+	// a night score; only disclose the unknown pulls, when present.
+	line := "Kills only (officer rule):"
+	if in.Summary.Split {
+		if unknown == 0 {
+			return ""
+		}
+	} else {
+		line += " " + plural(kills, "boss kill", "boss kills") + " counted; wipes and trash are not in this score."
+	}
 	if unknown > 0 {
 		line += " " + plural(unknown, "boss pull with an unknown outcome was", "boss pulls with an unknown outcome were") + " not counted."
 	}
