@@ -738,8 +738,8 @@
   },
   {
     "file": "desktop/internal/raid/death/rule_avoidable.go",
-    "old": "if m.ReactionMs == nil && m.ExemptAura == 0 && len(m.LockAuras) == 0 {\n\t\treturn true\n\t}",
-    "new": "if m.ReactionMs == nil && m.ExemptAura == 0 && len(m.LockAuras) == 0 {\n\t\treturn false\n\t}",
+    "old": "if m.ReactionMs == nil && m.ExemptAura == 0 && len(m.LockAuras) == 0 && !m.OnePerSource {\n\t\treturn true\n\t}",
+    "new": "if m.ReactionMs == nil && m.ExemptAura == 0 && len(m.LockAuras) == 0 && !m.OnePerSource {\n\t\treturn false\n\t}",
     "killed_by": "TestAvoidableMechanicRoles",
     "rule": "unfiltered mechanics unchanged"
   },
@@ -992,5 +992,12 @@
     "new": "e.TimeMs > c.at-*c.params.RescuePositionMs {",
     "killed_by": "TestRescuePositionFreshnessInclusive",
     "rule": "1.10.5 second opinion survivor 7: a position exactly rescue_position_ms old is fresh"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_avoidable.go",
+    "old": "len(m.LockAuras) == 0 && !m.OnePerSource {",
+    "new": "len(m.LockAuras) == 0 {",
+    "killed_by": "TestAvoidableDeathOnePerSource",
+    "rule": "1.10.7 B1: one_per_source is an admission field, so the killing blow is judged"
   }
 ]

@@ -500,7 +500,8 @@ func (m Mechanic) validateCharge(mp string) error {
 
 // validateAdmission: per-hit admission fields belong to avoidable per-spell
 // mechanics only; reaction_ms is positive; exempt_aura and exempt_after_ms
-// come together, with a positive aura id and a non-negative window.
+// come together, with a positive aura id and a non-negative window;
+// one_per_source is for avoidable per-spell mechanics only.
 func (m Mechanic) validateAdmission(mp string) error {
 	return checkFields(mp,
 		fieldCheck{"reaction_ms", m.ReactionMs != nil && (!m.Avoidable || *m.ReactionMs <= 0)},
@@ -508,7 +509,8 @@ func (m Mechanic) validateAdmission(mp string) error {
 		fieldCheck{"exempt_after_ms", m.ExemptAfterMs != nil && *m.ExemptAfterMs < 0},
 		fieldCheck{"min_reaction_ms", m.MinReactionMs != nil && (m.ReactionMs == nil || *m.MinReactionMs <= 0 || *m.MinReactionMs > *m.ReactionMs)},
 		fieldCheck{"lock_auras", (len(m.LockAuras) != 0 || m.LockAfterMs != nil) && (!(m.Avoidable || m.Charge == ChargeCarrier) || len(m.LockAuras) == 0 || !idsValid(m.LockAuras) || m.LockAfterMs == nil)},
-		fieldCheck{"lock_after_ms", m.LockAfterMs != nil && *m.LockAfterMs < 0})
+		fieldCheck{"lock_after_ms", m.LockAfterMs != nil && *m.LockAfterMs < 0},
+		fieldCheck{"one_per_source", m.OnePerSource && (!m.Avoidable || m.Charge == ChargeCarrier)})
 }
 
 func idsValid(ids []int64) bool {

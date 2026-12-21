@@ -2849,5 +2849,12 @@
     "new": "if id <= 0 {",
     "killed_by": "TestA03ChannelCatalogue",
     "rule": "D24 (1.10.6): a duplicate activity channel id is refused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "\t\t\tif charged[key] {\n\t\t\t\tcontinue\n\t\t\t}",
+    "new": "\t\t\tif false {\n\t\t\t\tcontinue\n\t\t\t}",
+    "killed_by": "TestAvoidableHitsOnePerSource",
+    "rule": "1.10.7 B1: one admitted hit per source unit per player"
   }
 ]

@@ -397,6 +397,10 @@ type Mechanic struct {
 	// Hits before the lock are judged as usual.
 	LockAuras   []int64 `json:"lock_auras,omitempty"`
 	LockAfterMs *int64  `json:"lock_after_ms,omitempty"`
+	// OnePerSource: one admitted hit per (spell, source unit, player) per
+	// fight. A second contact from the same unit (the same boulder rolling
+	// through a player twice) is not charged; another unit of the spell is.
+	OnePerSource bool `json:"one_per_source,omitempty"`
 }
 
 // ChargeCarrier is Mechanic.Charge for a carrier mechanic.
