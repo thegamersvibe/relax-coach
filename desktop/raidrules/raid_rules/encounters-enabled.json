@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "1.6.0",
+  "version": "1.7.0",
   "source": "DESIGN REQ-ENC-01/02; PHASE1-BRIEF R4. Default counts encounter boss units only; multi-boss overrides require sourced creature selectors. Mechanics are entered only for spells a real Forever log shows hitting players and whose Forever spell data shows they can be avoided; everything else stays out.",
   "default_target_rule": "boss_only",
   "encounters": [
@@ -53,7 +53,7 @@
     {
       "id": 3338,
       "name": "Old Gloomlurker",
-      "source": "Hyjal Summit (instance 2981). One real log, 11 pulls: the max-health rule picks the boss, so no boss-unit override. No avoidable mechanic is entered: Writhing Agony and Gruesome Wail are raid-wide (post-nerf sample of 30 kills and 30 long wipes, 12 Dec: top three victims 17-24%). Mournful Blow (1306438) drops the boss's threat, so boss melee on a non-tank within 3 s after it is not an aggro episode.",
+      "source": "Hyjal Summit (instance 2981). One real log, 11 pulls: the max-health rule picks the boss, so no boss-unit override. No avoidable mechanic is entered: Writhing Agony and Gruesome Wail are raid-wide (post-nerf sample of 30 kills and 30 long wipes, 12 Dec: top three victims 17-24%). Mournful Blow (1306438) does not drop threat (after 102 of 105 Blows in 12 cross-guild kills, 18\u201321 Dec, the next attack stayed on the same tank); it knocks the tank back, so boss melee on a non-tank within 3 s after it is still not an aggro episode.",
       "boss_units": [],
       "mechanics": [],
       "threat_reset_spell_ids": [1306438],
@@ -128,7 +128,7 @@
     {
       "id": 3340,
       "name": "Sylvestris and Stormwraith",
-      "source": "Hyjal Summit (instance 2981). One real log, 3 wipes and 1 kill (16-17 Dec): two boss units with the same max health (2,829,222); the max-health rule broke the tie by unit id and picked only the Creature- unit 257638, so the Vehicle- unit 250071 (about 60.9% of the damage dealers' boss damage, and most of the boss melee) was read as an add. Both are listed by NPC id. No avoidable mechanic is entered.",
+      "source": "Hyjal Summit (instance 2981). One real log, 3 wipes and 1 kill (16-17 Dec): two boss units with the same max health (2,829,222); the max-health rule broke the tie by unit id and picked only the Creature- unit 257638, so the Vehicle- unit 250071 (about 60.9% of the damage dealers' boss damage, and most of the boss melee) was read as an add. Both are listed by NPC id. One avoidable mechanic is entered: Rain of Arrows (1272606), healers only; its admission was replaced on 21 Dec from a public cross-guild sample (12 kills, 18\u201321 Dec).",
       "boss_units": [
         {
           "id": 250071,
@@ -147,21 +147,23 @@
             "id": 1272606,
             "source": {
               "kind": "real_log",
-              "note": "Private Hyjal log, 16 Dec: player damage ID, not a warning or summon."
+              "note": "Forever PC log 16 Dec and public WCL 20\u201321 Dec: 1272606 is the player damage and stay aura."
             }
           },
           "avoidable": true,
           "roles": [
             "healer"
           ],
-          "affected_players": "healers taking repeat ticks during the same stay",
-          "valid_response": "move out of the rain after the warning",
+          "affected_players": "Healers still in the same Rain of Arrows after two tick intervals, outside the Storm Leap slow and recovery.",
+          "valid_response": "Leave the rain after the first hit, then return to a clear spread position.",
           "evidence_source": {
             "kind": "real_log",
-            "note": "Private Hyjal log, 16 Dec. 103 applications; some end in under a second with movement and no damage, others tick repeatedly at the same location. One healer present across pulls took no hit. No such comparison for damage dealers or tanks. First tick free, then only repeats around one second apart (750\u20131300 ms)."
+            "note": "Public cross-guild Warcraft Logs sample 18\u201321 Dec: 12 kills/5 wipes, 14 reports; Rain landed in 11 kills from 11 reports. Reset for Storm Leap plus 1.5 s; 12/1 healer charges, 12 of 18 hit healer-pulls clean on kills. All 13 charges had an intervening tick, p10 1.987 s from the saved warning; seven kills had zero."
           },
-          "reaction_ms": 1300,
-          "min_reaction_ms": 750
+          "reaction_ms": 2300,
+          "min_reaction_ms": 1750,
+          "lock_auras": [1272962],
+          "lock_after_ms": 1500
         }
       ]
     },
@@ -197,7 +199,7 @@
     {
       "id": 3345,
       "name": "Gharalis the Abyssal",
-      "source": "Hyjal Summit (instance 2981). One real log, 5 pulls: the boss is a Vehicle- unit (npc 250075) that took about 4.08M of the players' damage, beside Kathris (npc 254472, about 0.76M); the max-health rule picked only Kathris, so both are listed by NPC id. Rotting Spit's impact (1263733), Boiling Scream, Piercing Wail and Vicious Bite are not entered: raid-wide, tank-only or not shown to be avoidable. Reeking Miasma is a carrier mechanic: the carrier pulses damage on nearby players and the log names the carrier as the pulse's source, so a splash hit after a 3 s grace is charged to that source while he holds the aura (at most 5 per application); the carrier's own hit is free and a pulse whose source does not hold the aura is charged to nobody. Piercing Wail (1287735) stuns the players: no Gharalis hit is charged while the player (or the carrier) is stunned or within 1.5 s after the stun fades.",
+      "source": "Hyjal Summit (instance 2981). One real log, 5 pulls: the boss is a Vehicle- unit (npc 250075) that took about 4.08M of the players' damage, beside Kathris (npc 254472, about 0.76M); the max-health rule picked only Kathris, so both are listed by NPC id. Rotting Spit's impact (1263733), Boiling Scream, Piercing Wail and Vicious Bite are not entered: raid-wide, tank-only or not shown to be avoidable. Reeking Miasma (carrier rule) and Rotting Spit (stay in the acid) were turned off on 21 Dec: in 12 cross-guild kills Miasma drew 654 charges and only 41 of 170 carriers stayed clean, and Rotting Spit fails the clean-kill bar. Boiling Water is the only mechanic entered. Piercing Wail (1287735) stuns the players: no Boiling Water hit is charged while the player is stunned or within 1.5 s after the stun fades.",
       "boss_units": [
         {
           "id": 250075,
@@ -209,29 +211,6 @@
         }
       ],
       "mechanics": [
-        {
-          "id": "hyjal-gharalis-rotting-spit-pool",
-          "spell": {
-            "name": "Rotting Spit",
-            "id": 1263738,
-            "source": {
-              "kind": "forever_source",
-              "note": "Forever spell data, spell 1263738, read 11 Dec"
-            }
-          },
-          "avoidable": true,
-          "roles": [],
-          "affected_players": "anyone standing in the acid left on the ground (62 applications in the log, median stay 0.9 s, longest 4.4 s)",
-          "valid_response": "step out of the acid at once",
-          "evidence_source": {
-            "kind": "real_log",
-            "note": "Hyjal night 10-11 Dec (private log, not in repo). Post-nerf sample of 30 kills and 30 long wipes (12 Dec, private): damage per player-minute 1.48x higher in wipes, but the interval includes no difference, so only staying is charged: a tick counts when the same player took one at most 2 s earlier (in the log, 25 of 41 ticks start a stay and are free, 12 of the 16 repeats are within 1.5 s). The earlier tick must be at least 0.5 s before (all 12 repeats in the log are 0.9-1.1 s apart, so a second pool landing within half a tick is one warning, not a stay)"
-          },
-          "reaction_ms": 2000,
-          "min_reaction_ms": 500,
-          "lock_auras": [1287735],
-          "lock_after_ms": 1500
-        },
         {
           "id": "hyjal-gharalis-boiling-water",
           "spell": {
@@ -252,33 +231,6 @@
           },
           "exempt_aura": 1298627,
           "exempt_after_ms": 1500,
-          "lock_auras": [1287735],
-          "lock_after_ms": 1500
-        },
-        {
-          "id": "hyjal-gharalis-reeking-miasma",
-          "spell": {
-            "name": "Reeking Miasma",
-            "id": 1298630,
-            "source": {
-              "kind": "real_log",
-              "note": "Hyjal night 10-11 Dec (private log, not in repo): the pulse's damage id, logged with the carrier as its source; carrier aura 1298627, 102 applications"
-            }
-          },
-          "avoidable": false,
-          "roles": [],
-          "affected_players": "the carrier and every player near the carrier, every 1.5 s while the aura lasts",
-          "valid_response": "the carrier leaves the group for the water at once; others keep away from the carrier",
-          "evidence_source": {
-            "kind": "real_log",
-            "note": "Hyjal night 10-11 Dec (private log, not in repo): 738 splash hits on others over 102 applications (median 4, 90th percentile 20 per application; 295 within 3 s); spread zero_share 0.01, so not avoidable per spell; carrier rule instead. Grace 3 s: the fastest tenth of carriers wash it off in 2.9 s (median 7.3 s, 100 applications). Post-nerf sample (12 Dec, private): broad damage (top three 30%), wipe/kill rate 1.08x, so no per-victim rule"
-          },
-          "charge": "carrier",
-          "carrier_aura": 1298627,
-          "carrier_spell_ids": [1298630],
-          "grace_ms": 3000,
-          "linger_ms": 0,
-          "max_charge_per_application": 5,
           "lock_auras": [1287735],
           "lock_after_ms": 1500
         }

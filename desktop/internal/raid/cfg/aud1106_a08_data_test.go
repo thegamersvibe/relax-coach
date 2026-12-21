@@ -29,7 +29,7 @@ func TestA08DamageIDsAndOfficerReaders(t *testing.T) {
 	if data.Version == "1.5.0" || data.Version == "" {
 		t.Errorf("missing encounter content bump: %q", data.Version)
 	}
-	ids := map[int64]int64{1250494: 3337, 1263738: 3345, 1328846: 3345, 1298630: 3345, 1315458: 3344, 1291088: 3339, 1313148: 3339, 1272606: 3340}
+	ids := map[int64]int64{1250494: 3337, 1328846: 3345, 1315458: 3344, 1291088: 3339, 1313148: 3339, 1272606: 3340}
 	for _, enc := range data.Encounters {
 		for _, m := range enc.Mechanics {
 			if ids[m.Spell.ID] != enc.ID {
