@@ -22,27 +22,31 @@ func withoutPenalty(c cfg.Config, key string) cfg.Config {
 // under any officer switch, weight 0 included: switching off the mechanic that
 // needs the missing penalty never lets the other one score alone.
 func TestOfficerAvoidableNeverScoresAPartMissingItsPenalty(t *testing.T) {
+	// The officer entries name the listed spell 1328846: the carrier there
+	// (Boiling Water moved to 1298630) in the first case, Boiling Water as the
+	// only damage ability (no pool) in the second.
 	for _, tc := range []struct {
 		name, penalty string
+		rules         gharalisVariant
 		sections      []string
 	}{
-		{"carrier_splash_hit missing, carrier off", "carrier_splash_hit", []string{
-			`{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1298630,"enabled":false}],"progressBosses":[]}`,
-			`{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1298630,"enabled":true,"weight":0}],"progressBosses":[]}`,
+		{"carrier_splash_hit missing, carrier off", "carrier_splash_hit", gharalisCarrierOnListed, []string{
+			`{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":false}],"progressBosses":[]}`,
+			`{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":true,"weight":0}],"progressBosses":[]}`,
 		}},
-		{"avoidable_per_maxhp missing, damage abilities off", "avoidable_per_maxhp", []string{
-			`{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1263738,"enabled":false},{"encounterId":3345,"spellId":1328846,"enabled":false}],"progressBosses":[]}`,
-			`{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1263738,"enabled":true,"weight":0},{"encounterId":3345,"spellId":1328846,"enabled":true,"weight":0}],"progressBosses":[]}`,
+		{"avoidable_per_maxhp missing, damage abilities off", "avoidable_per_maxhp", gharalisWithoutPool, []string{
+			`{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":false}],"progressBosses":[]}`,
+			`{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":true,"weight":0}],"progressBosses":[]}`,
 		}},
 	} {
-		builtIn := withoutPenalty(officerConfig(t, ""), tc.penalty)
+		builtIn := withoutPenalty(gharalisOfficerConfig(t, tc.rules, ""), tc.penalty)
 		f := officerCarrierFight(t, builtIn)
 		a := f.Players[0]
 		if p := avoidableCounts(t, f, builtIn, a); p.Evidence.Counts["measured.avoidable"] != 0 {
 			t.Fatalf("%s: control: the built-in policy leaves the part unmeasured: %+v", tc.name, p.Evidence.Counts)
 		}
 		for _, section := range tc.sections {
-			p := avoidableCounts(t, f, withoutPenalty(officerConfig(t, section), tc.penalty), a)
+			p := avoidableCounts(t, f, withoutPenalty(gharalisOfficerConfig(t, tc.rules, section), tc.penalty), a)
 			if p.Evidence.Counts["measured.avoidable"] != 0 {
 				t.Errorf("%s: %s scored a part the built-in policy leaves unmeasured: points_tenths.avoidable=%d", tc.name, section, p.Evidence.Counts["points_tenths.avoidable"])
 			}

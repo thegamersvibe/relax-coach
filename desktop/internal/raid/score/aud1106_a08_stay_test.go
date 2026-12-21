@@ -26,7 +26,8 @@ func TestA08SeparateStays(t *testing.T) {
 			if off {
 				section = `{"enabled":false,"abilities":[],"progressBosses":[]}`
 			}
-			c := officerConfig(t, section)
+			// The pool stay rule is the retired 3345 entry's (no officer entry names it).
+			c := gharalisOfficerConfig(t, retiredGharalis, section)
 			rule, _ := c.Encounter(3345)
 			want := kind == model.AuraRefresh
 			if a := cfg.AvoidableHits(f.Events, rule.Mechanics[0], nil); (len(a) == 1) != want || len(a) > 1 {

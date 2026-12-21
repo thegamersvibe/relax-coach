@@ -20,7 +20,8 @@ func TestOfficerExclusionEvidenceNamesTheCarrier(t *testing.T) {
 		"global off":    `{"enabled":false,"abilities":[],"progressBosses":[]}`,
 		"progress boss": `{"enabled":true,"abilities":[],"progressBosses":[3345]}`,
 	} {
-		c := officerConfig(t, section)
+		// The carrier is the retired 3345 entry's (no officer entry names it).
+		c := gharalisOfficerConfig(t, retiredGharalis, section)
 		f := officerCarrierFight(t, c)
 		a := f.Players[0]
 		rule, _ := c.Encounter(3345)

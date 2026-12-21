@@ -85,9 +85,11 @@ func probeNight() []model.Fight {
 	return out
 }
 
+// probeSummary runs the night on the retired Gharalis entry, whose Rotting
+// Spit stay rule the night exercises.
 func probeSummary(t *testing.T, section string) (map[string]AvoidHits, []string) {
 	t.Helper()
-	c := proxy198Config(t, section)
+	c := gharalisHosted(t, section, nil)
 	fights := probeNight()
 	byID := map[string]model.Fight{}
 	for _, f := range fights {

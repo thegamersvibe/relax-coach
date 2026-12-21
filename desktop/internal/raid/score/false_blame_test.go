@@ -86,7 +86,8 @@ func fbFight(enc int64, ev ...model.Event) model.Fight {
 // player n's mechanics evidence counts.
 func fbCounts(t *testing.T, f model.Fight, n int, review bool) map[string]int64 {
 	t.Helper()
-	c := noRescueConfig(t)
+	// The carrier and pool fixtures need the retired 3345 entry.
+	c := withRetiredGharalis(t, noRescueConfig(t))
 	var ds []model.Death
 	if review {
 		var err error

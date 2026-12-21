@@ -2,6 +2,8 @@ package score_test
 
 import (
 	"fmt"
+	"io/fs"
+	"os"
 	"sort"
 	"testing"
 
@@ -13,10 +15,20 @@ import (
 
 // Drive Review, not a preconstructed verdict: both producers pass its output
 // to the scorer. An exclusion must not transfer responsibility to healers.
+// The carrier is the retired Reeking Miasma rule moved onto the listed spell
+// 1328846, so the officer entries below can name it.
 func TestA08ReviewAndScoreAgree(t *testing.T) {
-	for _, spell := range []int64{1328846, 1298630} {
+	for _, mech := range []struct {
+		spell   int64
+		carrier bool
+	}{{1328846, false}, {listedGharalisSpell, true}} {
+		spell := mech.spell
+		rules := fs.FS(os.DirFS(rulesDir))
+		if mech.carrier {
+			rules = gharalisRules(t, gharalisCarrierOnListed)
+		}
 		for _, majority := range []bool{false, true} {
-			if spell == 1298630 && majority {
+			if mech.carrier && majority {
 				continue
 			} // carrier owns a killing blow only
 			f := fixture("dps", "dps", "healer", "tank")
@@ -27,7 +39,7 @@ func TestA08ReviewAndScoreAgree(t *testing.T) {
 				f.Events = append(f.Events, maxHealth(p, 111000, 100000))
 			}
 			key := "avoidable_spell_1328846_hits"
-			if spell == 1298630 {
+			if mech.carrier {
 				src, owner = f.Players[1], f.Players[1]
 				key = "carrier_aura_1298627_hits"
 				f.Events = append(f.Events, mt.At(112000).Dst(src).Spell(1298627, "Mark").Aura(model.AuraApplied, "DEBUFF").Build())
@@ -50,8 +62,9 @@ func TestA08ReviewAndScoreAgree(t *testing.T) {
 				{"zero", fmt.Sprintf(`{"enabled":true,"abilities":[{"encounterId":3345,"spellId":%d,"enabled":true,"weight":0}],"progressBosses":[]}`, spell), false},
 				{"scaled", fmt.Sprintf(`{"enabled":true,"abilities":[{"encounterId":3345,"spellId":%d,"enabled":true,"weight":0.25}],"progressBosses":[]}`, spell), true},
 			} {
-				t.Run(fmt.Sprintf("%d/majority=%t/%s", spell, majority, tc.label), func(t *testing.T) {
-					c := officerConfig(t, tc.section)
+				t.Run(fmt.Sprintf("%d/carrier=%t/majority=%t/%s", spell, mech.carrier, majority, tc.label), func(t *testing.T) {
+					c := hostedConfig(t, rules, tc.section)
+					requireNoDroppedEntry(t, c)
 					ds, _, _, err := death.Review(f, 160000, c)
 					if err != nil || len(ds) != 1 {
 						t.Fatalf("Review: %v %v", ds, err)

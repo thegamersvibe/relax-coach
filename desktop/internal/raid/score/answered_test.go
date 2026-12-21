@@ -110,6 +110,12 @@ func TestAnsweredHealingSkipsAdmittedAvoidable(t *testing.T) {
 	)
 	// A log in file order: admission refuses a backward clock step.
 	sort.SliceStable(f.Events, func(i, j int) bool { return f.Events[i].TimeMs < f.Events[j].TimeMs })
+	// The pool stay rule is the retired 3345 entry's.
+	rules := withRetiredGharalis(t, config(t))
+	outputCounts := func(t *testing.T, f model.Fight, p model.Actor) map[string]int64 {
+		t.Helper()
+		return part(t, playerScore(t, score.Score([]model.Fight{f}, nil, nil, rules), p), "output").Evidence.Counts
+	}
 	c := outputCounts(t, f, a)
 	if c["answered_effective"] != 1000 || c["self_answered"] != 1000 {
 		t.Fatalf("only the warning hit's 1000 is answered: %v", c)

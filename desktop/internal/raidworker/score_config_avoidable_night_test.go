@@ -110,8 +110,10 @@ func TestScoreConfigAvoidablePolicyChangesNightOnBothProducers(t *testing.T) {
 	}
 	withPolicy, builtIn := worker(off), worker(plain)
 	// A policy that touches only an ability nobody was hit by changes
-	// nothing: the night is byte-identical to the built-in one.
-	unhit := withAvoidable(t, `{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1263738,"enabled":false}],"progressBosses":[]}`)
+	// nothing: the night is byte-identical to the built-in one. Boiling
+	// Water is the only Gharalis ability in the officer vocabulary, so the
+	// unhit ability is a listed one of another boss.
+	unhit := withAvoidable(t, `{"enabled":true,"abilities":[{"encounterId":3340,"spellId":1272606,"enabled":false}],"progressBosses":[]}`)
 	if got := worker(unhit); !bytes.Equal(got, builtIn) {
 		t.Fatalf("a policy on an unhit ability changed the night:\n%.800s\nbuilt-in:\n%.800s", got, builtIn)
 	}

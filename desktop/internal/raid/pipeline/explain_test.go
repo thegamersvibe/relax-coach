@@ -170,9 +170,10 @@ func dmg(dst string, spell int64, name string, amount, overkill int64) model.Eve
 
 // Boiling Water is labelled avoidable (Hyjal evidence) on Gharalis; Rotting
 // Spit counts only on event-level evidence, so a flat tally never counts it,
-// even when a rule lists it. Labels never touch scores.
+// even when a rule lists it (the retired Gharalis entry lists it). Labels
+// never touch scores.
 func TestAvoidTallyLabelsBoilingWaterNotRottingSpit(t *testing.T) {
-	c := testConfig(t)
+	c := retiredConfig(t)
 	f := explainFight("g1", false)
 	f.EncounterID = 3345
 	f.Players = []model.Actor{{ID: "p"}, {ID: "q"}}
