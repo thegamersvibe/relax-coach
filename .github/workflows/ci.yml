@@ -38,7 +38,7 @@ jobs:
         run: env -u SV_OUT python -I -B test/harness.py
       - name: Farming item name cache
         run: python -I -B test/item_names_test.py
-      - name: Sim export (/relax sim)
+      - name: Website export (/relax export)
         run: python -I -B test/sim_export_test.py
       - name: Existing reaction tests
         run: python -I -B test/reactions_test.py
