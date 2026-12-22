@@ -79,3 +79,13 @@ func TestEncounterAndZonePayloadsReportedWipeAndRaid(t *testing.T) {
 		}
 	}
 }
+
+// The open world has no difficulty, also when the exit line still carries the
+// raid's. An instance keeps its own (TestZoneDifficultyDistinctFromInstance).
+func TestOpenWorldZoneHasNoDifficulty(t *testing.T) {
+	events, r := decode(line(t, "ZONE_CHANGE", "1", fixture.Text("Practice Forest"), "243"))
+	balanced(t, r)
+	if len(events) != 1 || events[0].Zone == nil || *events[0].Zone != (model.Zone{InstanceID: 1, Name: "Practice Forest"}) {
+		t.Fatal(events, r)
+	}
+}

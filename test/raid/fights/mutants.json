@@ -1213,9 +1213,9 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "outdoor := next == 0 || e.Zone.Difficulty == 0 || next == outside",
-    "new": "outdoor := next == 0 || next == outside",
-    "killed_by": "TestOutdoorExitBoundaries"
+    "old": "outdoor := next == 0 || e.Zone.Difficulty == 0",
+    "new": "outdoor := next == 0",
+    "killed_by": "TestOutdoorExitRejoinsSameInstance"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
@@ -2060,47 +2060,5 @@
     "new": "\t\tif slices.Contains(f.BossUnits, pair[0]) {",
     "killed_by": "TestTankUnitHoldBothPaths",
     "rule": "a melee unit's hold counts"
-  },
-  {
-    "file": "desktop/internal/raid/fights/fights.go",
-    "old": "exits = inside && !listed",
-    "new": "exits = false && inside && !listed",
-    "killed_by": "TestOutdoorExitRejoinsSameInstance",
-    "rule": "1.10.7 SPLIT-1107: an unlisted id with a difficulty is an exit"
-  },
-  {
-    "file": "desktop/internal/raid/fights/fights.go",
-    "old": "exits = inside && !listed",
-    "new": "exits = (inside || true) && !listed",
-    "killed_by": "TestStaleDifficultyExitControls",
-    "rule": "1.10.7 SPLIT-1107: only from a listed instance"
-  },
-  {
-    "file": "desktop/internal/raid/fights/fights.go",
-    "old": "exits = inside && !listed",
-    "new": "exits = inside && (!listed || true)",
-    "killed_by": "TestStaleDifficultyExitControls",
-    "rule": "1.10.7 SPLIT-1107: only to an unlisted id"
-  },
-  {
-    "file": "desktop/internal/raid/fights/fights.go",
-    "old": "e.Zone.Difficulty == 0 || next == outside",
-    "new": "e.Zone.Difficulty == 0 || next == outside && false",
-    "killed_by": "TestRepeatedStaleExitStaysOutside",
-    "rule": "1.10.7 SPLIT-1107: the exit id named again stays outside"
-  },
-  {
-    "file": "desktop/internal/raid/fights/fights.go",
-    "old": "e.Zone.Difficulty == 0 || next == outside",
-    "new": "e.Zone.Difficulty == 0 || outside != 0 && !enabled && next != instance",
-    "killed_by": "TestRepeatedStaleExitStaysOutside",
-    "rule": "1.10.7 SPLIT-1107: another unlisted id opens its own run"
-  },
-  {
-    "file": "desktop/internal/raid/fights/fights.go",
-    "old": "\t\t\toutside = 0\n",
-    "new": "",
-    "killed_by": "TestRepeatedStaleExitStaysOutside",
-    "rule": "1.10.7 SPLIT-1107: a header forgets the exit id"
   }
 ]

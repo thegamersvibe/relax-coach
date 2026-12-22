@@ -88,7 +88,7 @@ func TestStreamAnalysisMatchesFrozenSmallEngine(t *testing.T) {
 		if e != nil {
 			t.Fatal(e)
 		}
-		if !reflect.DeepEqual(withoutListed(got), want) {
+		if !reflect.DeepEqual(got, want) {
 			t.Fatal("streamed analysis differs from frozen engine")
 		}
 	}
@@ -102,17 +102,7 @@ func TestStreamAnalysisMatchesFrozenSmallEngine(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if !reflect.DeepEqual(withoutListed(got), want) {
+	if !reflect.DeepEqual(got, want) {
 		t.Fatal("40-player analysis differs from frozen engine")
 	}
-}
-
-// withoutListed drops the one field the frozen engine never had: listed holds
-// the configured instance ids for trimNight, not a result of the analysis.
-func withoutListed(runs []Analysis) []Analysis {
-	out := append([]Analysis(nil), runs...)
-	for i := range out {
-		out[i].listed = nil
-	}
-	return out
 }

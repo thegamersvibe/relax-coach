@@ -103,13 +103,6 @@ func trimNight(ctx context.Context, dir, source string, a Analysis) (string, err
 	var enteredID int64 // the instance id the entered zone line named
 	var zones [][2]int64
 	state := zoneUnknown
-	// current is the instance id fights.Build is inside (0: none). A pull can
-	// enter a listed instance from outside with no zone line; state and zones
-	// then stay as they are, only current follows.
-	var current int64
-	// outside is fights.Build's: the unlisted id the last exit from a listed
-	// instance named, outside whatever its difficulty until the next header.
-	var outside int64
 	inferred := false // the first pull after the header was read (fights.Build infers once)
 	if a.offset > 0 {
 		var report logfmt.ParseReport
@@ -117,37 +110,21 @@ func trimNight(ctx context.Context, dir, source string, a Analysis) (string, err
 			if event.Kind == model.Header {
 				// A header resets the parser to inside, zone unknown.
 				headerOffset, headerLength = event.Offset, event.Len
-				zones, state, inferred, enteredID, current, outside = nil, zoneUnknown, false, 0, 0, 0
+				zones, state, inferred, enteredID = nil, zoneUnknown, false, 0
 				continue
 			}
 			if event.Kind == model.EncounterStart && event.Enc != nil && event.Enc.InstanceID.Present && state == zoneUnknown && !inferred {
-				inferred, current = true, event.Enc.InstanceID.V
+				inferred = true
 				if event.Enc.InstanceID.V != 0 {
 					state = zoneInferred // instance 0 stays unknown: a map line is an open-world run
 				}
 				continue
 			}
-			if event.Kind == model.EncounterStart && event.Enc != nil && event.Enc.Difficulty != 0 && a.listed[event.Enc.InstanceID.V] && current == 0 && (state == zoneOutside || state == zoneOutsideInferred) {
-				current = event.Enc.InstanceID.V
-			}
 			if event.Kind != model.ZoneChange || event.Zone == nil {
 				continue
 			}
 			zone = [2]int64{event.Offset, event.Len}
-			next := event.Zone.InstanceID
-			// Inside a listed instance, an id instances.json does not list is
-			// outside even with a difficulty, as in fights.Build.
-			exits := a.listed[current] && !a.listed[next]
-			outdoor := next == 0 || event.Zone.Difficulty == 0 || next == outside || exits
-			if exits {
-				outside = next
-			}
-			if !outdoor {
-				current = next
-			} else if next != current || state != zoneInstance && state != zoneOutside {
-				current = 0 // left; the entered id named again stays inside
-			}
-			switch {
+			switch outdoor := event.Zone.InstanceID == 0 || event.Zone.Difficulty == 0; {
 			case !outdoor:
 				zones, entered, enteredID, state = nil, zone, event.Zone.InstanceID, zoneInstance // inside an instance again
 			case state == zoneOutside:
@@ -191,7 +168,7 @@ func trimNight(ctx context.Context, dir, source string, a Analysis) (string, err
 		start = a.first
 		var report logfmt.ParseReport
 		for event := range logfmt.Decode(contextReader{ctx, io.NewSectionReader(f, a.offset, a.first-a.offset)}, &report) {
-			inside := event.Kind == model.ZoneChange && event.Zone != nil && event.Zone.InstanceID != 0 && event.Zone.Difficulty != 0 && event.Zone.InstanceID != outside
+			inside := event.Kind == model.ZoneChange && event.Zone != nil && event.Zone.InstanceID != 0 && event.Zone.Difficulty != 0
 			if event.Kind == model.Header || inside {
 				start = a.offset + event.Offset
 				break

@@ -229,10 +229,6 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	var exitMs, lastMs, lastCombat, encounterEndMs int64
 	// exitMap is the map id the pending zone exit named (0 for a legacy exit).
 	var exitMap int64
-	// outside is the unlisted id the last exit from a listed instance named
-	// (0: none, or a legacy exit): until the next header a line naming it is
-	// outside whatever its difficulty.
-	var outside int64
 	// latestMs is the latest clock among the run's fight lines, its player
 	// deaths and its zone return (lastMs is the last line read, which can
 	// be earlier). However the run ends (EOF, a header or a header's pause,
@@ -567,7 +563,6 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			}
 		}
 		if e.Kind == model.Header {
-			outside = 0
 			// A header is a new session when it comes ReentryGapMs or more
 			// after the run's last line, or before it: that never continues
 			// the run. The last line is the last one the run read (lastMs),
@@ -593,18 +588,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			next := e.Zone.InstanceID
 			// The open world: instance 0 in older logs, its map id with
 			// difficulty 0 in newer ones. Instances always have a difficulty.
-			outdoor := next == 0 || e.Zone.Difficulty == 0 || next == outside
-			exits := false // from a listed instance to an unlisted id
-			if enabled && instance != 0 {
-				// An exit can keep the raid's difficulty on its open-world
-				// map: inside a listed instance, a line naming an id
-				// instances.json does not list is outside too. raidworker's
-				// trimNight makes the same call.
-				_, inside := p.InstanceKind(instance, 0)
-				_, listed := p.InstanceKind(next, 0)
-				exits = inside && !listed
-				outdoor = outdoor || exits
-			}
+			outdoor := next == 0 || e.Zone.Difficulty == 0
 			if !enabled && knownZone && outdoor {
 				return nil // repeated outside zones do not restart the re-entry clock
 			}
@@ -629,9 +613,6 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			// open-world map read from a header's unknown zone is collected
 			// as its own instance, as before.
 			leaving := next == 0 || outdoor && instance != 0 && !(knownZone && difficulty == 0)
-			if leaving && exits {
-				outside = next
-			}
 			if enabled && instance != 0 && leaving && initialized {
 				pendingExit, exitMs, exitMap = true, e.TimeMs, next
 				r.LastOffset, r.LastLen = e.Offset, e.Len

@@ -18,7 +18,9 @@ its first use; `formatVersion` stays 1. They change neither admission nor scores
   zone-out to zone-in is strictly under the configured re-entry gap (default 30 minutes) and no
   different instance was entered in between. The open world is outside: older logs write it as
   instance 0, newer ones as its map id with difficulty 0 (for example `ZONE_CHANGE,1,"<zone>",0`),
-  and both are exits. A header (a `/reload` or relog) inside an instance, with the run's log
+  and both are exits. Map 1 is outside at any difficulty: leaving a raid can write it with the
+  raid's difficulty still on it (`TestTrimStaleDifficultyExit`).
+  A header (a `/reload` or relog) inside an instance, with the run's log
   version, build and advanced-logging setting and within the gap of the run's last line, is an
   exit at the header: when the next zone line, within the gap, is the same instance, the run
   continues and the lines between the header and that zone line belong to no fight. It continues

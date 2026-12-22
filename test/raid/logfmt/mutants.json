@@ -386,5 +386,19 @@
     "new": "v, err := strconv.ParseUint(s, 10, 64)",
     "killed_by": "TestDamageBlockedAndCrushing",
     "rule": "tank judging B: a blocked value over uint32 is unknown, never wrapped"
+  },
+  {
+    "file": "desktop/internal/raid/logfmt/structure.go",
+    "old": "if id.V == 1 {",
+    "new": "if false && id.V == 1 {",
+    "killed_by": "TestOpenWorldZoneHasNoDifficulty",
+    "rule": "1.10.7 SPLIT-1107: open-world map 1 has no difficulty"
+  },
+  {
+    "file": "desktop/internal/raid/logfmt/structure.go",
+    "old": "if id.V == 1 {",
+    "new": "if true || id.V == 1 {",
+    "killed_by": "TestZoneDifficultyDistinctFromInstance",
+    "rule": "1.10.7 SPLIT-1107: an instance keeps its difficulty"
   }
 ]
