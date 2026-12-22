@@ -2,7 +2,7 @@
 ## Title: Relax Raid
 ## Notes: Raid preparation reports and automatic combat logging. /relaxraid
 ## Author: TheGamersVibe
-## Version: 0.3.5
+## Version: 0.3.6
 ## SavedVariables: RelaxRaidDB
 ## SavedVariablesPerCharacter: RelaxRaidCharDB
 

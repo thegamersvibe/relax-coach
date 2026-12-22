@@ -9,7 +9,7 @@ import (
 // older installed build from raidPrepSenderVersion on still sends and keeps
 // prep reports, but lacks the later status line and fixes; one before it sends
 // none. Nothing in game says so.
-const raidAddonVersion = "0.3.5"
+const raidAddonVersion = "0.3.6"
 
 // raidPrepSenderVersion is the first Relax Raid that sends raid prep reports
 // (SendAddonMessage in Wire.lua, shipped in v1.8.1). 0.1.0, shipped in v1.8.0,
