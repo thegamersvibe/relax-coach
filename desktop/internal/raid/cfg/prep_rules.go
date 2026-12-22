@@ -367,8 +367,24 @@ func (card PrepCard) groupsWanted() int {
 	return len(card.ElixirGroups)
 }
 
-// CheckPrep reads one player's pull snapshot (and the auras applied on him
-// during the fight) against a card. The second value of the main hand's
+// PrepAuraCategories limits cross-pull tracking to the effective catalogue.
+// Keep retired flasks as replacement evidence; CheckPrep still excludes
+// retired items, and applies each card's restrictions, at scoring time.
+func (c *Config) PrepAuraCategories() map[int64]string {
+	out := map[int64]string{}
+	for _, item := range c.readOnly().PrepRules.Catalogue {
+		switch item.Category {
+		case "flask", "elixir", "food":
+			for _, id := range item.AuraIDs {
+				out[id] = item.Category
+			}
+		}
+	}
+	return out
+}
+
+// CheckPrep reads one player's pull snapshot (and the auras active at pull
+// or applied during the fight) against a card. The second value of the main hand's
 // enchant triple is read as its temporary enchant: an inference from logs,
 // not a documented field.
 func (c *Config) CheckPrep(card PrepCard, snapshot model.Combatant, applied []int64) PrepCheck {

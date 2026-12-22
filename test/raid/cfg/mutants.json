@@ -1249,7 +1249,7 @@
   },
   {
     "file": "desktop/internal/raid/cfg/validate.go",
-    "old": "!oneOf(part, \"output\", \"activity\", \"mechanics\", \"utility\", \"preparation\") || len(weights) == 0",
+    "old": "!oneOf(part, \"output\", \"activity\", \"mechanics\", \"utility\", \"preparation\", \"mana\") || len(weights) == 0",
     "new": "false || len(weights) == 0",
     "killed_by": "TestReviewSurvivorCases",
     "reviewer_hand_index": 24
@@ -2264,8 +2264,8 @@
   },
   {
     "file": "desktop/internal/raid/cfg/hosted_rules.go",
-    "old": "p.soft = soft || depth == 0 && key == \"avoidable\"",
-    "new": "p.soft = soft || key == \"avoidable\"",
+    "old": "p.soft = soft || depth == 0 && (key == \"avoidable\" || key == \"healer\" || key == \"night\")",
+    "new": "p.soft = soft || (key == \"avoidable\" || key == \"healer\" || key == \"night\")",
     "killed_by": "TestHostedAvoidableNestedRawProblemsStayStrict",
     "rule": "leniency is the top-level avoidable section only"
   },
@@ -2835,5 +2835,40 @@
     "new": "return b.ID == -u.ID",
     "killed_by": "TestMeleeUnitsRefused",
     "rule": "a melee unit is never also a boss unit"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "f.TankMinUnitHoldSwings <= 0}",
+    "new": "f.TankMinUnitHoldSwings < 0}",
+    "killed_by": "TestReviewScoringFields",
+    "rule": "a unit hold of 0 swings is refused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/class_spells.go",
+    "old": "if id <= 0 || channels[id] {",
+    "new": "if id <= 0 {",
+    "killed_by": "TestA03ChannelCatalogue",
+    "rule": "D24 (1.10.6): a duplicate activity channel id is refused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "\t\t\tif charged[key] {\n\t\t\t\tcontinue\n\t\t\t}",
+    "new": "\t\t\tif false {\n\t\t\t\tcontinue\n\t\t\t}",
+    "killed_by": "TestAvoidableHitsOnePerSource",
+    "rule": "1.10.7 B1: one admitted hit per source unit per player"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/copy.go",
+    "old": "e.DispelCreditOff[i].Removers = slices.Clone(e.DispelCreditOff[i].Removers)",
+    "new": "_ = i",
+    "killed_by": "TestDispelCreditOffValidation",
+    "rule": "1.10.7 B2: the ban list is deep-copied"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "fieldCheck{\"removers\", len(d.Removers) == 0 || !idsValid(d.Removers)}",
+    "new": "fieldCheck{\"removers\", !idsValid(d.Removers)}",
+    "killed_by": "TestDispelCreditOffValidation",
+    "rule": "1.10.7 B2: a ban names at least one removing spell"
   }
 ]

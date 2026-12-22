@@ -22,6 +22,9 @@ func validateFrame(in Input) (map[string]bool, map[string]model.Fight, error) {
 	if strings.TrimSpace(in.ConfigVersion) == "" {
 		return nil, nil, fmt.Errorf("result: missing configVersion")
 	}
+	if in.NightMode != "" && in.NightMode != "killsOnly" {
+		return nil, nil, fmt.Errorf("result: unknown nightMode %q", in.NightMode)
+	}
 	names, ids := map[string]bool{}, map[string]bool{}
 	for _, p := range in.Roster {
 		if p.Name == "" || p.ID == "" || names[p.Name] || ids[p.ID] {
@@ -162,7 +165,7 @@ func validatePart(p model.Part) error {
 		return fmt.Errorf("result: not-built part has measured metadata")
 	}
 	switch p.Name {
-	case "output", "activity", "mechanics", "utility", "preparation":
+	case "output", "activity", "mechanics", "utility", "preparation", "mana":
 	default:
 		return fmt.Errorf("result: unknown part")
 	}

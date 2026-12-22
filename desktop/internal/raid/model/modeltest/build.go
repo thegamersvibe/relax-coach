@@ -264,6 +264,15 @@ func (b *FightBuilder) TalentClass(p model.Actor, class string) *FightBuilder {
 	return b
 }
 
+// PrepAura records the preparation auras a player had at pull (scoring-only evidence).
+func (b *FightBuilder) PrepAura(p model.Actor, spellIDs ...int64) *FightBuilder {
+	if b.f.PrepAuras == nil {
+		b.f.PrepAuras = map[string][]int64{}
+	}
+	b.f.PrepAuras[p.ID] = append(b.f.PrepAuras[p.ID], spellIDs...)
+	return b
+}
+
 // Range sets the fight's byte range from its first and last events (Offset to the last line's end).
 func (b *FightBuilder) Range() *FightBuilder {
 	if n := len(b.f.Events); n > 0 {
@@ -363,6 +372,9 @@ func (b *DeathBuilder) Owner(kind string, names ...string) *DeathBuilder {
 
 // Suggest sets the suggested cause of an unresolved death.
 func (b *DeathBuilder) Suggest(cause string) *DeathBuilder { b.d.SuggestedCause = cause; return b }
+
+// Note sets why an unhealed death charged nobody (scoring 1.10.5).
+func (b *DeathBuilder) Note(note string) *DeathBuilder { b.d.Note = note; return b }
 
 // Build returns the death.
 func (b *DeathBuilder) Build() model.Death { return b.d }
@@ -492,6 +504,17 @@ func (b *NightScoreBuilder) Rank(r int64) *NightScoreBuilder { b.s.Rank = model.
 // Fights appends the player's fight scores.
 func (b *NightScoreBuilder) Fights(f ...model.FightScore) *NightScoreBuilder {
 	b.s.Fights = append(b.s.Fights, f...)
+	return b
+}
+
+// MetadataSkipped marks fights whose detail stays but which do not label the night row.
+func (b *NightScoreBuilder) MetadataSkipped(fightIDs ...string) *NightScoreBuilder {
+	if b.s.MetadataSkipped == nil {
+		b.s.MetadataSkipped = map[string]bool{}
+	}
+	for _, id := range fightIDs {
+		b.s.MetadataSkipped[id] = true
+	}
 	return b
 }
 

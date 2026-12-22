@@ -78,6 +78,46 @@ var writerReadinessGates = []writerGate{
 		production:    func() bool { return result.PartReasonsReady },
 		nightFileOnly: true,
 	},
+	{
+		// 1.10.6 A10: players[name].mana (healer mana part) in the night file only.
+		name:          "IncludeMana",
+		set:           func(in *Input) { in.Result.IncludeMana = true },
+		production:    func() bool { return result.ManaReaderReady },
+		shipped:       true, // 1.10.6 COMPILED D10: site main 1080824 (#127) accepts it
+		nightFileOnly: true,
+	},
+	{
+		// 1.10.6 A10: the night file's top-level nightMode (Kills-only nights) only.
+		name:          "IncludeNightMode",
+		set:           func(in *Input) { in.Result.IncludeNightMode = true },
+		production:    func() bool { return result.NightModeReaderReady },
+		shipped:       true, // 1.10.6 COMPILED D10: site main 1080824 (#127) accepts it
+		nightFileOnly: true,
+	},
+	{
+		// 1.10.6 A10: players[name].breakdown (per-part points) in the night file only.
+		name: "IncludeBreakdown",
+		set: func(in *Input) {
+			in.Result.IncludeBreakdown, in.Result.Breakdowns = true, unmeasuredBreakdowns(in.Result)
+		},
+		production:    func() bool { return result.BreakdownReady },
+		nightFileOnly: true,
+	},
+}
+
+// unmeasuredBreakdowns gives every night-roster player a valid dps breakdown
+// (five rows, nothing measured): result.Encode refuses a roster player without
+// one when IncludeBreakdown is on.
+func unmeasuredBreakdowns(in result.Input) map[string]result.Breakdown {
+	out := map[string]result.Breakdown{}
+	for _, p := range in.NightRoster() {
+		b := result.Breakdown{Role: "dps"}
+		for _, part := range result.BreakdownParts()[:5] {
+			b.Parts = append(b.Parts, result.BreakdownPart{Part: part, State: "notMeasured"})
+		}
+		out[p.ID] = b
+	}
+	return out
 }
 
 const gatesOff, allGates = "off", "all"

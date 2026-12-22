@@ -24,10 +24,11 @@ func TestRaidPageExplainSections(t *testing.T) {
 	all := append(append(append([]pipeline.PlayerView{}, p.Ranked...), p.Provisional...), p.Unscored...)
 	// The fixture's only fight is a kill: no wipes line, and a part's night
 	// comparison is never a Why line (ruling on factcheck2). The only facts
-	// are the lone tank's no-peer line (1.9.11 C2).
+	// are the lone tank's no-peer line (1.9.11 C2), which the night card words
+	// as "on some pulls" (COMPILED D22).
 	for _, v := range all {
 		for _, l := range v.Why {
-			if !strings.HasPrefix(l, "Wipes: ") && !strings.HasPrefix(l, "Pull ") && l != "Output and activity not scored: no other tank on this pull to compare with" {
+			if !strings.HasPrefix(l, "Wipes: ") && !strings.HasPrefix(l, "Pull ") && l != "Output and activity not scored: no other tank on some pulls to compare with" {
 				t.Fatalf("%s: Why line %q", v.Name, l)
 			}
 		}

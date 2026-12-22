@@ -185,6 +185,13 @@ func applyScoreConfig(root fs.FS, rules, baseline *configDoc) (*cfg.Config, Scor
 			if n := c.HostedAvoidableDroppedEntries(); n > 0 {
 				note.Notes = append(note.Notes, "avoidable_dropped:"+strconv.Itoa(n))
 			}
+			// Officer healer-section refusals (scoring 1.10.5 section 5).
+			if n := len(c.HostedHealerDropped()); n > 0 {
+				note.Notes = append(note.Notes, "healer_dropped:"+strconv.Itoa(n))
+			}
+			if n := len(c.HostedNightDropped()); n > 0 {
+				note.Notes = append(note.Notes, "night_dropped:"+strconv.Itoa(n))
+			}
 			return c, note, nil
 		}
 		if e != nil && !errors.Is(e, cfg.ErrHostedRulesRefused) {

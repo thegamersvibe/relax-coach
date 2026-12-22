@@ -24,6 +24,10 @@ type Params struct {
 	// TankMinMeleeDamageShare is the raid runs' inclusive share of effective
 	// hostile melee damage. Other runs keep the landed-swing rule below.
 	TankMinMeleeDamageShare float64
+	// TankMinUnitHoldSwings: on a raid pull with two or more boss or melee
+	// units, a player one unit swung at this many straight times is a tank
+	// whatever his share of the pull's melee.
+	TankMinUnitHoldSwings int64
 	// TankMinBossSwingShare and TankMinTopRatio are the non-raid runs' tank
 	// rule: at least this share of the landed swings and this fraction of the
 	// top taker's count.
@@ -71,6 +75,10 @@ type Params struct {
 	// MaxFightBytes refuses a log when one fight spans more decoded log bytes;
 	// zero means no limit. It bounds the events one fight holds in memory.
 	MaxFightBytes int64
+
+	// PrepAuraCategories maps consumable spell ids to flask, elixir or food.
+	// Without a catalogue, no cross-pull evidence is collected.
+	PrepAuraCategories map[int64]string
 
 	stream *streamState // set only by Stream; nil keeps the one-pass behaviour
 }
@@ -128,6 +136,13 @@ type Run struct {
 	// pull, as the source did. Never part of the night file, the pack or a
 	// fight's identity.
 	LastOffset, LastLen int64 `json:"-"`
+	// PrepReset: the boundary that ended this run cleared the preparation
+	// auras read so far (flush's resetPrep: a cutting header, or leaving an
+	// instance with a nonzero id and difficulty), so lines read outside after
+	// this run never reach the next run's pulls. The worker's trimmed copy of
+	// the next run skips that gap only then (R9c). Never part of the night
+	// file, the pack or a fight's identity.
+	PrepReset bool `json:"-"`
 }
 
 // Build consumes decoded events in file order. Wall time is used for windows,
@@ -143,11 +158,68 @@ func Build(events []model.Event, p Params) (Result, error) {
 // buildObserver lets tests check every Build against Stream; nil in builds.
 var buildObserver func(events []model.Event, p Params, r Result, err error)
 
+// prepCarry retains only the last open catalogue buffs by player, never
+// events or inferred durations. A death is not a removal. A new flask
+// replaces the old one; elixirs can satisfy different groups together.
+type prepCarry map[string]map[int64]int64 // player -> spell -> observed ms
+
+func (open prepCarry) observe(e model.Event, categories map[int64]string) {
+	if open == nil || e.AuraType != "BUFF" || categories[e.SpellID] == "" || !player(e.Dst.ID) {
+		return
+	}
+	id, spell := e.Dst.ID, e.SpellID
+	buffs := open[id]
+	switch e.Kind {
+	case model.AuraRemoved, model.AuraBroken:
+		delete(buffs, spell)
+		if len(buffs) == 0 {
+			delete(open, id)
+		}
+	case model.AuraApplied, model.AuraRefresh:
+		if buffs == nil {
+			buffs = map[int64]int64{}
+			open[id] = buffs
+		}
+		if categories[spell] == "flask" {
+			for old := range buffs {
+				if categories[old] == "flask" {
+					delete(buffs, old)
+				}
+			}
+		}
+		buffs[spell] = e.TimeMs
+	}
+}
+
+// Take a detached, deterministic snapshot only for combatants of this
+// pull. Neither the role markers nor the browser sees synthetic events.
+func (open prepCarry) atPull(f *model.Fight) {
+	for _, c := range f.Combatants {
+		var ids []int64
+		for spell, at := range open[c.PlayerID] {
+			if at <= f.StartMs {
+				ids = append(ids, spell)
+			}
+		}
+		if len(ids) != 0 {
+			if f.PrepAuras == nil {
+				f.PrepAuras = map[string][]int64{}
+			}
+			slices.Sort(ids)
+			f.PrepAuras[c.PlayerID] = ids
+		}
+	}
+}
+
 func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	if err := validate(p); err != nil {
 		return Result{}, err
 	}
 	var result Result
+	var prep prepCarry
+	if p.DetailsFor != nil && len(p.PrepAuraCategories) > 0 {
+		prep = prepCarry{}
+	}
 	var playerDeaths []playerDeathPosition
 	repeats := map[string]int{}
 	var header []string
@@ -244,6 +316,19 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		selectBosses(f, p)
 		d := indexDetail(*f, p)
 		fact.selected = p.DetailsFor != nil && p.DetailsFor(*f)
+		// Inside a fight, defer transitions until we know its combatants.
+		// Snapshot first, then advance through this fight (including its
+		// tail) for the next pull, even if this fight wasn't selected.
+		if prep != nil {
+			if fact.selected && f.Boss {
+				prep.atPull(f)
+			}
+			for i := range f.Events {
+				if f.Events[i].AuraType == "BUFF" {
+					prep.observe(f.Events[i], p.PrepAuraCategories)
+				}
+			}
+		}
 		if fact.selected {
 			d = makeDetail(*f, p)
 		} else {
@@ -269,6 +354,10 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	// as its actor index does (TestAClosedRunsDoNotLeakPetJoinEvidence).
 	petOwners := map[string]string{}
 	flush := func(end int64, cut bool) {
+		// A split header starts a new session, unlike a confirmed reload.
+		// A genuine run boundary must not seed a different raid either;
+		// retain the prelude before the first zone-in.
+		resetPrep := cut || instance != 0 && difficulty != 0
 		if pendingExit {
 			// Later outside lines (including headers/EOF) cannot move the exit.
 			end, cut = exitMs, false
@@ -296,6 +385,10 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			f.Partial = true
 		}
 		finish()
+		if resetPrep {
+			clear(prep)
+		}
+		r.PrepReset = resetPrep
 		r.InstanceID, r.EndMs = instance, max(r.StartMs, end)
 		r.AmbiguousClock = r.EndMs < unvouchedMs
 		var size int64
@@ -559,6 +652,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			}
 		}
 		if !enabled {
+			prep.observe(e, p.PrepAuraCategories)
 			return nil
 		}
 		if !knownZone && !inferred && e.Kind == model.EncounterStart && e.Enc != nil && e.Enc.InstanceID.Present {
@@ -676,6 +770,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			chainMs = max(chainMs, e.TimeMs)
 		}
 		if f == nil {
+			prep.observe(e, p.PrepAuraCategories)
 			return nil
 		}
 		if p.MaxFightBytes > 0 && len(f.Events) > 0 && e.Offset+e.Len-f.Events[0].Offset > p.MaxFightBytes {
@@ -810,6 +905,9 @@ func combat(e model.Event) bool {
 func validate(p Params) error {
 	if p.PullGapMs < 0 || p.TailMs < 0 || p.LowConfidenceFightMs < 0 || p.ReentryGapMs <= 0 || p.InstanceKind == nil || p.BossUnitSelection != "highest_max_health_damaged_creature" {
 		return errors.New("fights: invalid window, instance classifier or boss selection")
+	}
+	if p.TankMinUnitHoldSwings <= 0 {
+		return errors.New("fights: invalid unit hold")
 	}
 	for _, ratio := range []float64{p.TankMinMeleeDamageShare, p.TankMinBossSwingShare, p.TankMinTopRatio} {
 		if math.IsNaN(ratio) || math.IsInf(ratio, 0) || ratio <= 0 || ratio > 1 {

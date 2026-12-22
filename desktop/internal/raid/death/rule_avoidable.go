@@ -52,6 +52,9 @@ func avoidable(c *context) verdict {
 	// A qualifying carrier killing blow on someone else is the carrier's,
 	// whatever spell holds the victim's majority.
 	held := carrier(c)
+	if held.terminal { // excused carrier kill: do not substitute a majority spell
+		return held
+	}
 	if held.owner == model.OwnerPlayer {
 		return held
 	}
@@ -62,11 +65,23 @@ func avoidable(c *context) verdict {
 		}
 		for _, m := range c.mechanics {
 			if m.Spell.ID == e.SpellID && m.Avoidable && (len(m.Roles) == 0 || slices.Contains(m.Roles, c.view.f.Roles[c.victim.ID])) && admitted(c, m, n == 0) {
-				return verdict{cause: Avoidable, owner: model.OwnerPlayer, owners: []string{c.victim.Name}}
+				return avoidableOwner(c, m, c.victim.Name)
 			}
 		}
 	}
 	return held
+}
+
+// Apply policy only to an otherwise established owner. An exemption is not
+// proof of an unavoidable death, nor grounds to blame a different player or
+// the healers. Keep the recap and stop attribution at the deciding mechanic.
+func avoidableOwner(c *context, m cfg.Mechanic, name string) verdict {
+	if c.policy != nil {
+		if w, _ := c.policy.AvoidableAdjustment(c.view.f.EncounterID, m.Spell.ID); w == 0 {
+			return verdict{cause: Unresolved, owner: model.OwnerUndecided, terminal: true}
+		}
+	}
+	return verdict{cause: Avoidable, owner: model.OwnerPlayer, owners: []string{name}}
 }
 
 // admitted judges the causal event itself (cfg.AvoidableHits, over the fight
@@ -76,8 +91,9 @@ func avoidable(c *context) verdict {
 // admission to an exempt one. The total leaves out the corpse lines, as in
 // candidates. Without admission fields every sourced hit is admitted, as
 // before: candidates already chose the spell from live damage only.
+// OnePerSource is an admission field too.
 func admitted(c *context, m cfg.Mechanic, killing bool) bool {
-	if m.ReactionMs == nil && m.ExemptAura == 0 && len(m.LockAuras) == 0 {
+	if m.ReactionMs == nil && m.ExemptAura == 0 && len(m.LockAuras) == 0 && !m.OnePerSource {
 		return true
 	}
 	hits := cfg.AvoidableHits(c.view.events[:c.end+1], m, c.view.f.Combatants)

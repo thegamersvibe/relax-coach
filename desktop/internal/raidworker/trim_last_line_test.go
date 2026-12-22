@@ -356,10 +356,10 @@ func TestTrimOtherInstanceRightAfterPullIsRefused(t *testing.T) {
 	}
 }
 
-// Town lines after a zone exit belong to no run in the source. In the next
-// night's trimmed copy they follow the restored zone exit (context), so they
-// are read outside and ignored, as in the source: they never enter either
-// night, and both nights equal the whole source's.
+// Town lines after a zone exit belong to no run in the source. Under S2 (R9)
+// the next night's copy starts at its zone-in, so it leaves them out, as the
+// source reads them: they never enter either night, and both nights equal the
+// whole source's.
 func TestTrimTownLinesAfterExitStayOutOfNights(t *testing.T) {
 	raw, lastLine, pullEnd := lastLineLog(t, exitThenTownThenSecondRun)
 	runs, err := Analyze(context.Background(), bytes.NewReader(raw), rules(t))
@@ -380,8 +380,11 @@ func TestTrimTownLinesAfterExitStayOutOfNights(t *testing.T) {
 		t.Fatal("run 0's range holds town lines after its exit")
 	}
 	trimmed, actual := trimAndAnalyze(t, raw, runs[1])
-	if !bytes.Contains(trimmed, []byte(dummyName)) {
+	if !bytes.Contains(raw[runs[1].offset:raid2ZoneIn(t, raw)], []byte(dummyName)) {
 		t.Fatal("fixture: the town lines must lie in the later night's gap")
+	}
+	if bytes.Contains(trimmed, []byte(dummyName)) {
+		t.Fatal("the S2 copy of the later night holds the town lines")
 	}
 	if err := trimmedNightEquivalent(runs[1], []Analysis{actual}); err != nil {
 		t.Fatalf("run 1: %v", err)

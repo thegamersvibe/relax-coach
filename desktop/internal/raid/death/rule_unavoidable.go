@@ -55,7 +55,7 @@ func oneShot(c *context) bool {
 			hpMax = e.HPMax.V
 		}
 		if damage(e) && e.Dst.ID == c.victim.ID && !c.view.corpse[i] && e.TimeMs >= c.at-c.params.OneShotWindowMs {
-			amount += effective(e)
+			amount += nonnegative(e.Amount) // raw, overkill included (scoring 1.10.5: a burst)
 		}
 	}
 	return hpMax > 0 && amount >= hpMax

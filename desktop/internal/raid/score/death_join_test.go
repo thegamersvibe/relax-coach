@@ -12,7 +12,7 @@ import (
 
 func TestDeathReviewUnhealedCapsHealerTeam(t *testing.T) {
 	f := healingFixture()
-	c := config(t)
+	c := everyHealerConfig(t)
 	victim := f.Players[2]
 	boss := model.Actor{ID: f.BossUnits[0]}
 	f.Events = append(f.Events,

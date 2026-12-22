@@ -160,7 +160,7 @@ func TestFalseBlameCarrierRoleAgreement(t *testing.T) {
 		want int64
 	}{{"carrier_role_not_listed", "dps", 0}, {"carrier_role_listed", "tank", 1}} {
 		t.Run(tc.name, func(t *testing.T) {
-			c := config(t)
+			c := withRetiredGharalis(t, config(t))
 			for i := range c.Encounters.Encounters {
 				if c.Encounters.Encounters[i].ID != fbGharalis {
 					continue

@@ -15,6 +15,38 @@ var loadShippedRules = sync.OnceValues(func() (*cfg.Config, error) {
 	return cfg.Load("../../../../rules/raid")
 })
 
+// lowHealthConfig is the shipped rules with the healer Output method set to
+// low_health, the 1.10.4 individual measure: the tests that pin that
+// measure (cutoff, pets, absorbs, the team charge's Output values) run under
+// it, so it stays exactly what officers get by switching back to it.
+func lowHealthConfig(t *testing.T) cfg.Config {
+	t.Helper()
+	c := config(t)
+	c.Scoring.Healer.OutputMethod = cfg.OutputLowHealth
+	return c
+}
+
+// everyHealerConfig is lowHealthConfig with the 1.10.4 unhealed charge
+// (every healer alive at the death; no rescue test): the tests of how the
+// score joins an unhealed charge pin it, as their fixtures carry no
+// positions. The rescue test has its own tests in package death.
+func everyHealerConfig(t *testing.T) cfg.Config {
+	t.Helper()
+	c := lowHealthConfig(t)
+	c.Scoring.Death.RescueReactionMs, c.Scoring.Death.HealRangeYd, c.Scoring.Death.RescuePositionMs = nil, nil, nil
+	return c
+}
+
+// noRescueConfig is the shipped rules with the 1.10.4 unhealed charge only
+// (the false-blame fixtures carry no positions; their owner lists are about
+// corpse state, not range).
+func noRescueConfig(t *testing.T) cfg.Config {
+	t.Helper()
+	c := config(t)
+	c.Scoring.Death.RescueReactionMs, c.Scoring.Death.HealRangeYd, c.Scoring.Death.RescuePositionMs = nil, nil, nil
+	return c
+}
+
 func config(t *testing.T) cfg.Config {
 	t.Helper()
 	c, err := loadShippedRules()

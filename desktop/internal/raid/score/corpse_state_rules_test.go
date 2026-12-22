@@ -28,7 +28,7 @@ func csAccepted(at int64, p model.Actor) []model.Event {
 // fbDeaths returns every death death.Review finds in f.
 func fbDeaths(t *testing.T, f model.Fight) []model.Death {
 	t.Helper()
-	ds, _, _, err := death.Review(f, f.EndMs+60000, config(t))
+	ds, _, _, err := death.Review(f, f.EndMs+60000, noRescueConfig(t))
 	if err != nil {
 		t.Fatal(err)
 	}

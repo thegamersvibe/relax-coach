@@ -35,11 +35,19 @@
   "penaltyMax": 100,
   "nameMaxUnits": 256,
   "maxDepth": 16,
-  "avoidableEncounters": [478, 3337, 3338, 3345],
+  "avoidableEncounters": [478, 3337, 3338, 3339, 3340, 3341, 3342, 3344, 3345, 3349, 3487, 3490, 3491],
   "avoidableAbilities": [
     {"encounterId": 3337, "spellId": 1250494},
-    {"encounterId": 3345, "spellId": 1263738},
+    {"encounterId": 3339, "spellId": 1291088},
+    {"encounterId": 3339, "spellId": 1313148},
+    {"encounterId": 3340, "spellId": 1272606},
+    {"encounterId": 3341, "spellId": 1271414},
+    {"encounterId": 3342, "spellId": 1306794},
+    {"encounterId": 3344, "spellId": 1315458},
     {"encounterId": 3345, "spellId": 1328846},
-    {"encounterId": 3345, "spellId": 1298630}
+    {"encounterId": 3349, "spellId": 1269877},
+    {"encounterId": 3487, "spellId": 1295641},
+    {"encounterId": 3490, "spellId": 1305053},
+    {"encounterId": 3491, "spellId": 1304936}
   ]
 }

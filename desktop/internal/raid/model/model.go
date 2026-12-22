@@ -181,6 +181,8 @@ type Fight struct {
 	Owners         map[string]string // pet or guardian id -> owner id
 	Unowned        []string          // pet or guardian ids whose owner is not known
 	BossUnits      []string          // unit ids
+	// PrepAuras is scoring-only evidence at pull, not a change to the log.
+	PrepAuras map[string][]int64 `json:"-"`
 	// MeleeUnits are the encounter's melee units seen in the pull (unit ids,
 	// sorted, none a boss unit): their swings are boss melee for the tank
 	// role and W3 only. Boss damage, Output, aggro and deaths read BossUnits.
@@ -246,6 +248,9 @@ type Death struct {
 	// SuggestedCause: for Cause "unresolved", one of the six other causes or "" (written as null); for any
 	// other cause always "" (the field is absent from the file). 4A row 5.
 	SuggestedCause string
+	// Note: why an unhealed death charged nobody (scoring 1.10.5: "no rescue
+	// window", "range unknown", "no healer able to rescue"); "" otherwise.
+	Note string
 }
 
 // Wipe is R6's wipe summary for one fight (REQ-DTH-06).
@@ -312,6 +317,8 @@ type NightScore struct {
 	Baseline       string // which baseline was used (REQ-OFF-01)
 	Fights         []FightScore
 	UnrankedReason string // fixed, name-free explanation; empty for ranked nights
+	// MetadataSkipped leaves fight detail intact while scoping night labels to contributing rows.
+	MetadataSkipped map[string]bool `json:"-"`
 }
 
 // PrepReport is one member's prep report (PLAN contract 3, DESIGN 10.1): written by prep, read by score.

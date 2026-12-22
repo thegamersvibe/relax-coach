@@ -18,6 +18,10 @@ type NightSummary struct {
 	Split         bool
 	Parts         map[string]*big.Rat
 	ExcludedParts []string
+	// UtilityRejected records an explicit add-only rejection on a counted pull.
+	UtilityRejected bool
+	// UnweightedParts were measured, but only on rows with no night weight.
+	UnweightedParts map[string]bool
 }
 
 // NightRoleParts summarizes one player's fight scores using the original fight
@@ -37,7 +41,8 @@ func NightRoleParts(runKind model.RunKind, fights []model.Fight, night model.Nig
 		}
 	}
 	// The page shows the role the night was scored as, never a second election.
-	out.Role, out.Split = electNightRole(night.Fights, func(id string) bool { return byID[id].Boss })
+	counts := func(id string) bool { return Counts(runKind, byID[id], c) }
+	out.Role, out.Split = electNightRole(night.Fights, func(id string) bool { return byID[id].Boss }, counts)
 	if out.Role == "" {
 		return out, nil
 	}
@@ -45,15 +50,14 @@ func NightRoleParts(runKind model.RunKind, fights []model.Fight, night model.Nig
 	// a fight lacking a core part is left out unless no fight of the role
 	// measured that part, and farm wipes carry the score's cap factor.
 	set := countedRole(runKind, fights, byID, night, out.Role, c)
-	for _, fs := range night.Fights {
-		if inNightRole(runKind, byID[fs.FightID], fs, out.Role) {
-			out.ExcludedParts = append(out.ExcludedParts, fs.ExcludedParts()...)
-		}
-	}
 	sums := map[string]*nightTotals{}
 	for _, cf := range set.Fights {
 		f, fs, w := cf.Fight, cf.Score, cf.Weight
+		out.ExcludedParts = append(out.ExcludedParts, fs.ExcludedParts()...)
 		for _, p := range fs.Parts {
+			if p.Name == "utility" && p.Evidence.Counts["utility_not_counted.lowered"] == 1 {
+				out.UtilityRejected = true
+			}
 			if !p.Tenths.Present {
 				continue
 			}
@@ -89,7 +93,17 @@ func NightRoleParts(runKind model.RunKind, fights []model.Fight, night model.Nig
 		}
 		if weight.Sign() > 0 {
 			out.Parts[name] = div(total, weight)
+		} else {
+			// There is no mean to publish, but a retained measurement
+			// still rules out a night-wide "not built" label.
+			if out.UnweightedParts == nil {
+				out.UnweightedParts = map[string]bool{}
+			}
+			out.UnweightedParts[name] = true
 		}
+	}
+	if len(out.UnweightedParts) > 0 {
+		out.ExcludedParts = slices.DeleteFunc(out.ExcludedParts, func(name string) bool { return out.UnweightedParts[name] })
 	}
 	// A part not built in one fight but measured in another shows its value.
 	out.ExcludedParts = slices.DeleteFunc(out.ExcludedParts, func(name string) bool { return out.Parts[name] != nil })

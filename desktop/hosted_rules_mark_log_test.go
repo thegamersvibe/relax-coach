@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 // A valid download that is saved while the site's earlier withdrawal cannot be
@@ -25,7 +24,7 @@ func TestHostedRulesLogsAWithdrawalItCannotLift(t *testing.T) {
 	}
 	body := rulesRevision(t, "4")
 	site := newHostedSite(t, serveSnapshot(body, hostedTag(body)))
-	if status := refreshHostedRules(context.Background(), hostedClient(t, site.URL, true), dir, time.Second); status != "" {
+	if status := refreshHostedRules(context.Background(), hostedClient(t, site.URL, true), dir, hostedTestBudget); status != "" {
 		t.Fatalf("status %q", status)
 	}
 	got := logs.String()

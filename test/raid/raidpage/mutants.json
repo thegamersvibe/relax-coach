@@ -439,9 +439,10 @@
   },
   {
     "file": "desktop/internal/raid/pipeline/page.go",
-    "old": "score.NewNight(run.Kind, run.Fights, b.prep.Reports, c)",
-    "new": "score.NewNight(model.RunRaid, run.Fights, b.prep.Reports, c)",
-    "killed_by": "TestRaidPageNonRaidRunsMatchMain"
+    "old": "\t\tp.Trash++\n",
+    "new": "",
+    "killed_by": "TestRaidPageNonRaidRunsMatchMain",
+    "rule": "the page counts trash pulls; replaces the former duplicate of #73 (review r2 F-MUT52)"
   },
   {
     "file": "desktop/internal/raid/pipeline/page.go",
@@ -465,8 +466,8 @@
   },
   {
     "file": "desktop/internal/raid/pipeline/page.go",
-    "old": "ConfigVersion: b.c.ConfigVersion(), Build",
-    "new": "ConfigVersion: b.c.Scoring.Version, Build",
+    "old": "ConfigVersion: b.c.ConfigVersion(), NightMode",
+    "new": "ConfigVersion: b.c.Scoring.Version, NightMode",
     "killed_by": "TestRaidPageRecordsTheRulesSource"
   },
   {
@@ -634,10 +635,11 @@
   },
   {
     "file": "desktop/internal/raid/pipeline/page.go",
-    "old": "Config: c, RunKind: run.Kind})",
-    "new": "Config: c})",
+    "old": "Config: c, RunKind: run.Kind, MeleeCells: meleeCellsReady, Swings: playerAvoid.Swings, dropped: dropped})",
+    "new": "Config: c, MeleeCells: meleeCellsReady, Swings: playerAvoid.Swings, dropped: dropped})",
     "killed_by": "TestRaidPageWipesLineFollowsTheRunKind",
-    "rule": "EXPLAIN reads the run kind the night was scored with (#186)"
+    "rule": "EXPLAIN reads the run kind the night was scored with (#186)",
+    "reanchored": "FU-W3: page.go reads the switch through meleeCellsReady and hands the stored swing facts; COMPILED D32 adds the dropped pulls; same mutation"
   },
   {
     "file": "desktop/raid.html",
@@ -708,5 +710,20 @@
     "new": "\treturn renderRaidScreen(view)",
     "killed_by": "TestRaidPageAddonWarningOnEveryRaidsScreen",
     "rule": "1.9.13: the Raids page warns about an installed Relax Raid older than the app ships"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/page.go",
+    "old": "MeleeCells: meleeCellsReady, Swings:",
+    "new": "MeleeCells: true, Swings:",
+    "killed_by": "TestRaidPageSwingLinesFollowTheSwitch",
+    "rule": "the page Why reads the tank survival switch the night was scored with",
+    "reanchored": "FU-W3: page.go reads the switch through meleeCellsReady and hands the stored swing facts; same mutation"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/page.go",
+    "old": "var meleeCellsReady = score.MeleeCellsReady",
+    "new": "var meleeCellsReady = true",
+    "killed_by": "TestRaidPageSwingLinesFollowTheSwitch",
+    "rule": "FU-W3: the page's switch is the shipped constant; only a test turns it on"
   }
 ]

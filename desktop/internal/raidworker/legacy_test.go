@@ -12,6 +12,7 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/fights"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/logfmt"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/pipeline"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/result"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
 )
@@ -20,7 +21,7 @@ import (
 // canonical writer. Prep evidence is absent, not invented or set to zero.
 func analyzeLegacy(ctx context.Context, raw io.Reader, c cfg.Config) ([]Analysis, error) {
 	p := c.Scoring.Fights
-	params := fights.Params{PullGapMs: p.PullGapMs, TailMs: p.TailMs, LowConfidenceFightMs: c.Scoring.Confidence.LowConfidenceFightMs, ReentryGapMs: p.ReentryGapMs, TankMinMeleeDamageShare: p.TankMinMeleeDamageShare, TankMinBossSwingShare: p.TankMinBossSwingShare, TankMinTopRatio: p.TankMinTopRatio, TankCapableClasses: c.TankCapableClasses(), HealerRequiresNotTank: p.HealerRequiresNotTank, HealerMinHealingDamageRatio: p.HealerMinHealingDamageRatio, HealerStrictlyGreater: p.HealerStrictlyGreater, BossUnitSelection: p.BossUnitSelection, InstanceKind: c.InstanceKind, DetailsFor: func(model.Fight) bool { return true }, BossUnits: func(id int64) []fights.CreatureSelector {
+	params := fights.Params{PullGapMs: p.PullGapMs, TailMs: p.TailMs, LowConfidenceFightMs: c.Scoring.Confidence.LowConfidenceFightMs, ReentryGapMs: p.ReentryGapMs, TankMinMeleeDamageShare: p.TankMinMeleeDamageShare, TankMinUnitHoldSwings: p.TankMinUnitHoldSwings, TankMinBossSwingShare: p.TankMinBossSwingShare, TankMinTopRatio: p.TankMinTopRatio, TankCapableClasses: c.TankCapableClasses(), HealerRequiresNotTank: p.HealerRequiresNotTank, HealerMinHealingDamageRatio: p.HealerMinHealingDamageRatio, HealerStrictlyGreater: p.HealerStrictlyGreater, BossUnitSelection: p.BossUnitSelection, InstanceKind: c.InstanceKind, DetailsFor: func(model.Fight) bool { return true }, BossUnits: func(id int64) []fights.CreatureSelector {
 		rule, _ := c.Encounter(id)
 		out := []fights.CreatureSelector{}
 		for _, u := range rule.BossUnits {
@@ -73,6 +74,8 @@ func analyzeLegacy(ctx context.Context, raw io.Reader, c cfg.Config) ([]Analysis
 		a.offset, a.length, a.first = start, end-start, first
 		var deaths []model.Death
 		var wipes []model.Wipe
+		var deathViews []pipeline.DeathView
+		var avoid pipeline.AvoidTally
 		for _, f := range run.Fights {
 			if f.Boss && !f.Partial {
 				a.Bosses++
@@ -83,6 +86,10 @@ func analyzeLegacy(ctx context.Context, raw io.Reader, c cfg.Config) ([]Analysis
 			}
 			deaths = append(deaths, d...)
 			wipes = append(wipes, w...)
+			if len(f.Players) > 0 { // as Analyze: a fight with no players adds no explain evidence
+				deathViews = append(deathViews, pipeline.DeathRows(f, d, c)...)
+				avoid.Add(f, c)
+			}
 		}
 		if a.Bosses == 0 {
 			continue
@@ -135,7 +142,17 @@ func analyzeLegacy(ctx context.Context, raw io.Reader, c cfg.Config) ([]Analysis
 		if run.InstanceID != 0 {
 			instance = model.Some(run.InstanceID)
 		}
-		a.Night, e = result.Encode(result.Input{IncludeSpecs: result.SpecsReaderReady, IncludeCoverageDetail: result.CoverageDetailReady, IncludePartReasons: result.PartReasonsReady, Kind: run.Kind, ConfigVersion: c.Scoring.Version, Build: run.Build, InstanceName: run.InstanceName, InstanceID: instance, OffsetH: run.OffsetH, Partial: run.Partial, Fights: run.Fights, Roster: run.Roster, Loggers: loggers, Scores: scores, Deaths: deaths, Wipes: wipes, Source: parsed.Source})
+		// explain and the breakdown come from the shared writer, as in Analyze and
+		// the app (COMPILED 1.10.6 D6); the scores stay this oracle's own batch run.
+		dropped := score.NewNight(run.Kind, run.Fights, nil, c)
+		for _, f := range run.Fights {
+			dropped.Fight(f, deaths)
+		}
+		explain, splits, err := pipeline.NightExplanations(run, scores, deathViews, avoid, dropped.Dropped(), c, result.BreakdownReady)
+		if err != nil {
+			return nil, ErrProtocol
+		}
+		a.Night, e = result.Encode(result.Input{Explain: explain, IncludeBreakdown: result.BreakdownReady, Breakdowns: splits, IncludeMana: result.ManaReaderReady, IncludeNightMode: result.NightModeReaderReady, NightMode: c.NightMode(), IncludeSpecs: result.SpecsReaderReady, IncludeCoverageDetail: result.CoverageDetailReady, IncludePartReasons: result.PartReasonsReady, Kind: run.Kind, ConfigVersion: c.Scoring.Version, Build: run.Build, InstanceName: run.InstanceName, InstanceID: instance, OffsetH: run.OffsetH, Partial: run.Partial, Fights: run.Fights, Roster: run.Roster, Loggers: loggers, Scores: scores, Deaths: deaths, Wipes: wipes, Source: parsed.Source})
 		if e != nil {
 			return nil, ErrProtocol
 		}

@@ -8,7 +8,6 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/thegamersvibe/relax-coach/desktop/raidrules"
 )
@@ -34,7 +33,7 @@ func TestRaidOfficerAvoidableHostedReaderPath(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if status := refreshHostedRules(context.Background(), hostedClient(t, site, true), dir, time.Second); status != "" {
+		if status := refreshHostedRules(context.Background(), hostedClient(t, site, true), dir, hostedTestBudget); status != "" {
 			t.Fatalf("refresh status %q", status)
 		}
 		c, err := raidConfig()

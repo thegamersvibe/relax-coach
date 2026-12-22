@@ -41,16 +41,32 @@ type w3Pull struct {
 // swing; otherwise nil (the row is final now).
 func (n *Night) holdSurvival(f model.Fight, id, role string, parts []partResult, mech mechanicsInput) *w3Pull {
 	c := n.c
-	if !n.melee || n.runKind != model.RunRaid || !f.Boss || role != "tank" || c.Melee == nil || c.Scoring.TankSurvival == nil {
+	if !n.melee || n.runKind != model.RunRaid || !f.Boss || role != "tank" || c.Melee == nil || c.Scoring.TankSurvival == nil || !Counts(n.runKind, f, c) {
 		return nil
 	}
 	t := bossMelee(f, id)
 	if t.swings == 0 {
 		return nil
 	}
-	profile := survivalProfile(f, id, role)
-	n.survival[n.index[id]].add(t, meleeRate(c, f.EncounterID, profile, cfg.MeleeMetricAvoided), meleeRate(c, f.EncounterID, profile, cfg.MeleeMetricCritCrush))
+	n.survival[n.index[id]].add(t, survivalRate(c, f, id, role, cfg.MeleeMetricAvoided), survivalRate(c, f, id, role, cfg.MeleeMetricCritCrush))
 	return &w3Pull{parts: slices.Clone(parts), mech: mech}
+}
+
+// survivalRate is the melee cell rate W3 pools id's boss melee on f against
+// for metric; nil leaves the pull out of that measure (B+7).
+func survivalRate(c cfg.Config, f model.Fight, id, role, metric string) *big.Rat {
+	return meleeRate(c, f.EncounterID, survivalProfile(f, id, role), metric)
+}
+
+// SurvivalPooled reports whether W3 pools id's boss melee on f for metric:
+// with the switch on (on is what the night passed to IncludeMeleeCells), a
+// raid boss pull on his tank row with a melee cell for his profile. The
+// tank's Why swing facts read the same pull set.
+func SurvivalPooled(on bool, c cfg.Config, runKind model.RunKind, f model.Fight, id, role, metric string) bool {
+	if !Counts(runKind, f, c) {
+		return false
+	}
+	return on && runKind == model.RunRaid && f.Boss && role == "tank" && c.Scoring.TankSurvival != nil && survivalRate(c, f, id, role, metric) != nil
 }
 
 func meleeRate(c cfg.Config, encounter int64, profile, metric string) *big.Rat {
@@ -106,6 +122,8 @@ func (n *Night) finishSurvival() {
 					parts[k] = in.part(c)
 				}
 			}
+			// The final mechanics value can change the add-only decision.
+			parts = recheckTankUtility(parts, c)
 			fs.Parts = nil
 			var coverage *big.Rat
 			fs.Tenths, fs.Coverage, coverage = combine(parts, partWeights(fs.Role, c), c)
@@ -161,7 +179,11 @@ var avoidedMiss = []string{"MISS", "DODGE", "PARRY", "BLOCK"}
 func bossMelee(f model.Fight, player string) meleeTally {
 	var t meleeTally
 	corpse := cfg.CorpseHits(f.Events)
+	copies := model.AbsorbedSwingCopies(f.Events, corpse)
 	for i, e := range f.Events {
+		if copies[i] {
+			continue
+		}
 		if e.Dst.ID != player || corpse[i] || !slices.Contains(f.BossUnits, e.Src.ID) && !slices.Contains(f.MeleeUnits, e.Src.ID) {
 			continue
 		}

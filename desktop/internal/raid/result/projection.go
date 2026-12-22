@@ -87,10 +87,28 @@ func partObject(p model.Part, includeSpecs bool) any {
 	}
 	return out
 }
-func playerFight(f model.Fight, p model.Actor, s model.FightScore, includeSpecs, includeCoverageDetail bool) object {
+
+// The reader also closes the vocabulary of both excludedParts arrays to the
+// five base parts, with or without the mana gate (COMPILED D21): a mana part
+// that is not built stays visible as parts.mana: null and in the Why line.
+func (in Input) publishedParts(parts []string) []string {
+	if in.Kind == model.RunRaid {
+		for i, name := range parts {
+			if name == "mana" {
+				return append(parts[:i], parts[i+1:]...)
+			}
+		}
+	}
+	return parts
+}
+
+func playerFight(f model.Fight, p model.Actor, s model.FightScore, in Input) object {
 	parts := object{"output": nil, "activity": nil, "mechanics": nil, "utility": nil, "preparation": nil}
 	for _, part := range s.Parts {
-		parts[part.Name] = partObject(part, includeSpecs)
+		if part.Name == "mana" && in.Kind == model.RunRaid && !in.IncludeMana {
+			continue
+		}
+		parts[part.Name] = partObject(part, in.IncludeSpecs)
 	}
 	role := s.Role
 	if role == "" {
@@ -109,7 +127,7 @@ func playerFight(f model.Fight, p model.Actor, s model.FightScore, includeSpecs,
 		}
 	}
 	row := object{"specId": text(f.Specs[p.ID]), "role": text(role), "score": points(s.Tenths), "coverage": decimal{int64(s.Coverage), 100}, "flags": stringsArray(flags), "parts": parts}
-	if excluded := s.ExcludedParts(); includeCoverageDetail && len(excluded) > 0 {
+	if excluded := in.publishedParts(s.ExcludedParts()); in.IncludeCoverageDetail && len(excluded) > 0 {
 		row["excludedParts"] = stringsArray(excluded)
 	}
 	return row
@@ -149,7 +167,7 @@ func playerObject(p model.Actor, in Input, fights []model.Fight) object {
 					break
 				}
 			}
-			rows[f.ID] = playerFight(f, p, fs, in.IncludeSpecs, in.IncludeCoverageDetail)
+			rows[f.ID] = playerFight(f, p, fs, in)
 			break
 		}
 	}
@@ -167,7 +185,7 @@ func playerObject(p model.Actor, in Input, fights []model.Fight) object {
 		key = "run"
 	}
 	player := object{"class": class, "flags": nightFlags(s), key: total, "fights": rows, "deaths": []any{}}
-	if excluded := s.ExcludedParts(); in.IncludeCoverageDetail && len(excluded) > 0 {
+	if excluded := in.publishedParts(s.ExcludedParts()); in.IncludeCoverageDetail && len(excluded) > 0 {
 		player["excludedParts"] = stringsArray(excluded)
 	}
 	if in.IncludePartReasons {
@@ -181,6 +199,16 @@ func playerObject(p model.Actor, in Input, fights []model.Fight) object {
 		}
 		if r.noRankCause != "" {
 			total["noRankCause"] = r.noRankCause
+		}
+	}
+	if in.Kind == model.RunRaid && in.IncludeBreakdown {
+		player["breakdown"] = in.Breakdowns[p.ID].object(s)
+	}
+	// Trimmed to the site reader's caps; omitted when no line is left.
+	if e := in.Explain[p.ID]; in.Kind == model.RunRaid {
+		why, next := capExplainLines(e.Why), capExplainLines(e.Next)
+		if len(why)+len(next) > 0 {
+			player["explain"] = object{"why": stringsArray(why), "next": stringsArray(next)}
 		}
 	}
 	return player

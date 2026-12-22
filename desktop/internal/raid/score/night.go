@@ -89,12 +89,19 @@ func bossTankPull(runKind model.RunKind, f model.Fight, fs model.FightScore) boo
 	return runKind == model.RunRaid && f.Boss && fs.Role == "tank"
 }
 
+// bossHealerPull is a raid boss pull the player healed (scoring 1.10.4): a
+// switch to healer counts in any night role, like a boss pull he tanked.
+func bossHealerPull(runKind model.RunKind, f model.Fight, fs model.FightScore) bool {
+	return runKind == model.RunRaid && f.Boss && fs.Role == "healer"
+}
+
 // inNightRole reports whether a fight row counts in a night role's totals:
 // the role's own rows and, on a raid run, every boss pull the player tanked
-// when the night role is not tank (1.9.11 R1) and every boss pull he
-// off-tanked when the night role is not dps (R2).
+// when the night role is not tank (1.9.11 R1), every boss pull he
+// off-tanked when the night role is not dps (R2) and every boss pull he
+// healed when the night role is not healer (1.10.4).
 func inNightRole(runKind model.RunKind, f model.Fight, fs model.FightScore, role string) bool {
-	return fs.Role == role || role != "" && (role != "tank" && bossTankPull(runKind, f, fs) || role != "dps" && offTankPull(runKind, f, fs))
+	return fs.Role == role || role != "" && (role != "tank" && bossTankPull(runKind, f, fs) || role != "dps" && offTankPull(runKind, f, fs) || role != "healer" && bossHealerPull(runKind, f, fs))
 }
 
 // offTankPull is a raid boss pull a dps-role player off-tanked (1.9.11 R2);
@@ -149,6 +156,41 @@ func (g *groupTotal) add(w, coverage *big.Rat, fs model.FightScore) {
 	}
 }
 
+// recordParts tracks core evidence and reports whether this row survives
+// the per-fight core guard. The metadata walk uses the very same predicate.
+func (n *nightTotals) recordParts(fs model.FightScore) (kept bool) {
+	if n.measured == nil {
+		n.measured = map[string]bool{}
+	}
+	measuredAny := false
+	for _, p := range fs.Parts {
+		if p.Tenths.Present {
+			n.measured[p.Name] = true
+			measuredAny = true
+		}
+	}
+	kept = fs.UnrankedReason == "" || !measuredAny
+	return kept
+}
+
+// setNightMetadata scopes the two model labels without losing any fight
+// detail. Result already has the election, Counts decisions and core guard;
+// only the boss bit of a fight is needed for the role exceptions.
+func (n *Night) setNightMetadata(row *model.NightScore, role string, coreless bool) {
+	row.MetadataSkipped = nil
+	var seen nightTotals
+	for _, fs := range row.Fights {
+		f := model.Fight{Boss: n.boss[fs.FightID]}
+		if role != "" && n.counts[fs.FightID] && inNightRole(n.runKind, f, fs, role) && (coreless || seen.recordParts(fs)) {
+			continue
+		}
+		if row.MetadataSkipped == nil {
+			row.MetadataSkipped = map[string]bool{}
+		}
+		row.MetadataSkipped[fs.FightID] = true
+	}
+}
+
 // include adds one fight row and returns its weight (fightWeight, before
 // the farm cap) and whether the row carries the core-measured score (kept).
 // runKind is the run's label the night is scored with: E3's wipe weights
@@ -162,16 +204,7 @@ func (n *nightTotals) include(f model.Fight, fs model.FightScore, coverage *big.
 			g, cov, all, allCov = &n.farm, &n.covFarm, &n.allFarm, &n.allCovFarm
 		}
 	}
-	if n.measured == nil {
-		n.measured = map[string]bool{}
-	}
-	measuredAny := false
-	for _, p := range fs.Parts {
-		if p.Tenths.Present {
-			n.measured[p.Name] = true
-			measuredAny = true
-		}
-	}
+	kept = n.recordParts(fs)
 	w = fightWeight(f, fs, farm, runKind, c)
 	// A boss pull shorter than min_coverage_pull_ms carries no coverage
 	// weight: beside a counted boss pull, a very short pull cannot pull a
@@ -201,7 +234,6 @@ func (n *nightTotals) include(f model.Fight, fs model.FightScore, coverage *big.
 	// zero coverage, so the night shows how little of it was measured. A
 	// fight that measured nothing (partial, unobserved) keeps its weight at
 	// zero coverage in both, as before the core rule.
-	kept = fs.UnrankedReason == "" || !measuredAny
 	if kept {
 		g.add(w, coverage, fs)
 		cov.add(cw, coverage, fs)
@@ -252,7 +284,7 @@ func countedRole(runKind model.RunKind, fights []model.Fight, byID map[string]mo
 	var rows []row
 	for _, fs := range night.Fights {
 		f := byID[fs.FightID]
-		if !inNightRole(runKind, f, fs, role) {
+		if !inNightRole(runKind, f, fs, role) || !Counts(runKind, f, c) {
 			continue
 		}
 		w, kept := out.Totals.include(f, fs, integer(0), farm[f.ID], runKind, c)
@@ -440,4 +472,16 @@ func FarmWipes(runKind model.RunKind, fights []model.Fight, c cfg.Config) map[st
 		}
 	}
 	return out
+}
+
+// Counts reports whether a fight row is in the night score. Under the
+// officers' Kills only rule (scoring 1.10.5 section 12) a raid run's boss
+// wipes and trash rows are not: every walk that builds the night (its score,
+// coverage, core rule, dropped-boss fallback, farm cap and contributing set)
+// starts here, and so do the night-role election, tank eligibility, W3
+// survival pooling, the night Baseline and the page's player evidence. Only
+// a confirmed kill (Success == 1) counts: a boss pull with an unknown
+// outcome is not a kill under this rule.
+func Counts(runKind model.RunKind, f model.Fight, c cfg.Config) bool {
+	return !c.Scoring.Night.KillsOnly || runKind != model.RunRaid || f.Boss && f.Success == model.Some(1)
 }

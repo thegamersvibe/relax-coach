@@ -299,8 +299,9 @@ func hyjalGharalisTanksLog(t *testing.T, vehicle, kathris int64) []byte {
 // tank kept 32.9% to 51.1% of that total (Kathris took 15.8% to 32.1% of the
 // boss melee, and its tank also took Vehicle swings), so both stay tank.
 // The threshold is inclusive: a Kathris tank holding exactly 20% of the boss
-// melee stays tank, and at 85:15 the engine reads him as dps by design of the
-// share rule (rules/raid/scoring.json tank_min_melee_damage_share).
+// melee stays tank. From scoring 1.10.4 a pull with two or more units measures
+// the share per unit, so at 85:15 he holds 100% of Kathris's melee (28
+// straight swings) and stays tank too (rules/raid/scoring.json fights).
 func TestHyjalGharalisTankShareOverBothUnits(t *testing.T) {
 	c := testConfig(t)
 	for _, tc := range []struct {
@@ -309,7 +310,7 @@ func TestHyjalGharalisTankShareOverBothUnits(t *testing.T) {
 	}{
 		{70, 30, "tank"}, // the real night's kill and its 4th pull: about 68:32 and 69:31
 		{80, 20, "tank"}, // exactly the threshold
-		{85, 15, "dps"},  // below it: pinned, not endorsed
+		{85, 15, "tank"}, // 15% of the pull, but all of Kathris's melee: the per-unit rule keeps him
 	} {
 		raw := hyjalGharalisTanksLog(t, tc.vehicle, tc.kathris)
 		nights, err := Build(bytes.NewReader(raw), nil, c, Options{Engine: "test", PackFormats: []int{}})
