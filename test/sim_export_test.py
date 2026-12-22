@@ -1,12 +1,18 @@
 #!/usr/bin/env python3
-"""/relax sim: the RELAXSIM:1 export for the website's sim tab. Real TOC modules, mocked client, synthetic data only.
+"""/relax export (and /relax sim): the RELAXSIM:2 export for the website: worn gear, talents, bags and the last bank read.
+Real TOC modules, mocked client, synthetic data only.
 
 The fixed inventory below is the addon test vector: the website's importer test pastes VECTOR verbatim
 (wow-forever-hub src/lib/bis/sim/import/simImportRelax.test.ts), so a change to the format breaks both sides.
 The Mage talent trees (names, tier, column) are the website's client talent table (1.60.1.71427) in tier/column order;
-the mock hands them out in reverse index order so the export's own sort is what puts them in order."""
+the mock hands them out in reverse index order so the export's own sort is what puts them in order.
+
+The bank mock is the tab kind (Blizzard's Forever 1.60.1.71619 interface code): container -1 is the keyring, 5 the reagent
+bag, character tabs 6-14, account tabs 15-23, and a tab has slots only while the bank is open. A mock can't prove when the
+real client fills the tabs or in which order it sends its events."""
 import ast
 from pathlib import Path
+import time
 import unittest
 import lupa.lua51 as lupa
 
@@ -15,6 +21,8 @@ ADDON = ROOT / 'addon' / 'ForeverCoach'
 TREE = ast.parse((ROOT / 'test' / 'harness.py').read_text())
 MOCK = next(ast.literal_eval(n.value) for n in TREE.body
             if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == 'MOCK' for t in n.targets))
+SERIALIZE = next(ast.literal_eval(n.value) for n in TREE.body
+                 if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == 'SERIALIZE' for t in n.targets))
 
 MAGE_TREES = r'''
 SIMTREES = {
@@ -127,13 +135,56 @@ function CreateFrame(kind, name, parent, template)
   return f
 end
 EDITBOXES = {}
+-- bags and bank: CONT[container] = { slots, { [slot] = item fields } }; a bank tab answers only while BANKOPEN
+CONT = {
+  [0] = { 16, { [1] = { 12930 }, [2] = { 2589 }, [3] = { 22339 }, [16] = { 12930 } } },
+  [1] = { 14, { [2] = { 22335, 2504 }, [5] = { 45 }, [6] = { 5976 }, [7] = { 4500 }, [8] = { 2515 }, [9] = { 2101 }, [14] = { 17045 } } },
+  [-1] = { 32, { [1] = { 18403 } } },
+  [5] = { 36, { [1] = { 18679 } } },
+  [6] = { 98, { [1] = { 12930 }, [2] = { 2589 }, [98] = { 18397 } } },
+  [7] = { 98, { [1] = { 18397 }, [40] = { 14558 } } },
+  [15] = { 98, { [3] = { 13001, 0, 5 } } },
+}
+for id, loc in pairs({ [12930] = "INVTYPE_TRINKET", [22339] = "INVTYPE_FINGER", [17045] = "INVTYPE_FINGER", [22335] = "INVTYPE_2HWEAPON",
+  [18403] = "INVTYPE_FINGER", [18679] = "INVTYPE_FINGER", [18397] = "INVTYPE_NECK", [14558] = "INVTYPE_NECK", [13001] = "INVTYPE_FINGER",
+  [45] = "INVTYPE_BODY", [5976] = "INVTYPE_TABARD", [4500] = "INVTYPE_BAG", [2515] = "INVTYPE_AMMO", [2101] = "INVTYPE_QUIVER",
+  [2589] = "" }) do LOCS[id] = loc end
+BANKOPEN, CHARTABS, ACCTABS, ACCVIEW = false, { 6, 7 }, { 15 }, true
+LATE, SLOTREADS, REQUESTS = {}, {}, {}
+Enum = { BankType = { Character = 0, Guild = 1, Account = 2 } }
+C_Bank = {
+  CanViewBank = function(kind) if kind == 2 then return BANKOPEN and ACCVIEW end; return BANKOPEN end,
+  FetchPurchasedBankTabIDs = function(kind) return kind == 2 and ACCTABS or CHARTABS end,
+}
+local function cont(bag) if bag >= 6 and not BANKOPEN then return nil end; return CONT[bag] end
+C_Container.GetContainerNumSlots = function(bag) SLOTREADS[bag] = (SLOTREADS[bag] or 0) + 1; local c = cont(bag); return c and c[1] or 0 end
+C_Container.GetContainerItemID = function(bag, slot) local c = cont(bag); local g = c and c[2][slot]; return g and g[1] or nil end
+C_Container.GetContainerItemLink = function(bag, slot)
+  local c = cont(bag); local g = c and c[2][slot]
+  if not g or LATE[g[1]] then return nil end
+  local f = { g[1], g[2] or "", g[4] or "", g[5] or "", g[6] or "", g[7] or "", g[3] or "", "", "60", "", "", "", "" }
+  for k = 1, #f do f[k] = tostring(f[k]) end
+  return "|cff1eff00|Hitem:" .. table.concat(f, ":") .. "|h[Item " .. g[1] .. "]|h|r"
+end
+C_Item.RequestLoadItemDataByID = function(id) REQUESTS[id] = (REQUESTS[id] or 0) + 1 end
+CLOCK = 1766440000
+function time() return CLOCK end
+function date(fmt, at) return DATEFMT and DATEFMT(fmt, at) or ("22 Dec 21:46<" .. at .. ">") end
+-- timers wait until RUN(), as in the client (a burst of events before it is one read)
+TIMERS = {}
+C_Timer.After = function(_, fn) TIMERS[#TIMERS + 1] = fn end
+function RUN() local due = TIMERS; TIMERS = {}; for _, fn in ipairs(due) do fn() end; return #due end
+function OPENBANK() BANKOPEN = true; FIRE("BANKFRAME_OPENED") end
+function CLOSEBANK() BANKOPEN = false; FIRE("BANKFRAME_CLOSED") end
 '''
 
 # The exact export of the fixed inventory above. Pasted verbatim into the website's importer test.
-VECTOR = ('RELAXSIM:1:MAGE:Gnome:60:'
+VECTOR = ('RELAXSIM:2:MAGE:Gnome:60:'
           '230025000000000000-50500231200000000-050000000000000000.afa15e:'
           '10024,1503;16335;16415,929;45;16413,1900;11662;16414,2543;22231,2588;19595,1888;14146;17045;17063;'
-          '17691;17744;16336,0,5;16890,2504;11262;10766:9cfd4d')
+          '17691;17744;16336,0,5;16890,2504;11262;10766:'
+          '12930;22339;22335,2504;17045:'
+          '1766440000.12930;18397;14558;13001,0,5:97d161')
 
 
 def check_hash(text):
@@ -161,6 +212,31 @@ def client(setup=''):
     return lua, g, ns
 
 
+def bank_read(g):
+    """The player opens the bank, the bundled read runs, the bank is closed."""
+    g.OPENBANK()
+    g.RUN()
+    g.CLOSEBANK()
+
+
+def build(ns):
+    text, err = ns.SimExport.Build(ns.SimExport)
+    assert text, err
+    return text
+
+
+def fields(text):
+    """The export's bags and bank fields."""
+    part = text.split(':')
+    assert len(part) == 10, text
+    return part[7], part[8]
+
+
+def saved_char(bank):
+    """A save whose character has this bank field (Lua text)."""
+    return f'ForeverCoachDB = {{ schema = 1, chars = {{ ["Testwarrior-TestRealm"] = {{ sessions = {{}}, bank = {bank} }} }} }}'
+
+
 def last_chat(g):
     return g.CHAT[len(g.CHAT)] if len(g.CHAT) else ''
 
@@ -184,6 +260,7 @@ class SimExportTests(unittest.TestCase):
 
     def test_fixed_inventory_encodes_to_the_vector(self):
         _, g, ns = client()
+        bank_read(g)
         text, err = ns.SimExport.Build(ns.SimExport)
         self.assertIsNone(err)
         self.assertEqual(text, VECTOR)
@@ -191,6 +268,7 @@ class SimExportTests(unittest.TestCase):
 
     def test_slash_relax_sim_opens_the_copy_box_selected(self):
         _, g, ns = client()
+        bank_read(g)
         self.assertEqual(g.SLASH_RELAXCOACH1, '/relax')
         g.SlashCmdList.RELAXCOACH('  SIM ')
         f = ns.SimExport.frame
@@ -217,10 +295,10 @@ class SimExportTests(unittest.TestCase):
     def test_relax_without_sim_prints_usage(self):
         _, g, ns = client()
         g.SlashCmdList.RELAXCOACH('')
-        self.assertIn('/relax sim', last_chat(g))
+        self.assertIn('/relax export', last_chat(g))
         self.assertIsNone(ns.SimExport.frame)
         g.SlashCmdList.FOREVERCOACH('help')
-        self.assertIn('/relax sim', last_chat(g))
+        self.assertIn('/relax export', last_chat(g))
 
     def test_empty_slots_and_an_unreadable_slot(self):
         _, g, ns = client('SIMGEAR[4] = nil; SIMGEAR[17] = nil; SIMGEAR[18] = nil; UNREADABLE = 2')
@@ -259,13 +337,243 @@ class SimExportTests(unittest.TestCase):
     def test_tokens_are_plain(self):
         _, g, ns = client('STATE.race = "Night Elf|r:x"; STATE.class = "ma:ge"')
         text, _ = ns.SimExport.Build(ns.SimExport)
-        self.assertTrue(text.startswith('RELAXSIM:1:MAGE:NightElfrx:60:'), text[:40])
+        self.assertTrue(text.startswith('RELAXSIM:2:MAGE:NightElfrx:60:'), text[:40])
 
-    def test_worst_case_stays_under_two_kilobytes(self):
+    def test_worn_gear_alone_stays_under_two_kilobytes(self):
         big = '; '.join(f'[{s}] = {{ 2147483647, 2147483647, -2147483647, 2147483647, 2147483647, 2147483647, 2147483647 }}' for s in range(1, 20))
-        _, g, ns = client('SIMGEAR = {' + big.replace('; ', ', ') + '}')
+        _, g, ns = client('CONT = {}; SIMGEAR = {' + big.replace('; ', ', ') + '}')
         text, _ = ns.SimExport.Build(ns.SimExport)
         self.assertLess(len(text), 2048, len(text))
+
+    # ---- bags and bank ------------------------------------------------------------------------------------------
+
+    def test_relax_export_opens_the_same_box_with_the_bank_line(self):
+        _, g, ns = client()
+        g.SlashCmdList.RELAXCOACH(' Export ')
+        f = ns.SimExport.frame
+        self.assertTrue(f is not None and f.IsShown(f))
+        self.assertEqual(f.title.GetText(f.title), 'Relax Coach: export for the website')
+        self.assertEqual(f.sub.GetText(f.sub), 'Bank: not read yet. Open your bank once, then run this again.')
+        self.assertEqual(fields(f.edit.GetText(f.edit)), ('12930;22339;22335,2504;17045', '-'), 'works with no bank read')
+        bank_read(g)
+        g.SlashCmdList.FOREVERCOACH('export')
+        self.assertEqual(f.sub.GetText(f.sub), 'Bank: read 22 Dec 21:46<1766440000>')
+        self.assertEqual(f.edit.GetText(f.edit), VECTOR)
+
+    def test_bank_line_date_has_no_leading_zero(self):
+        _, g, ns = client('DATEFMT = function(fmt) assert(fmt == "%d %b %H:%M"); return "02 Jan 09:05" end')
+        bank_read(g)
+        self.assertEqual(ns.SimExport.BankLine(ns.SimExport), 'Bank: read 2 Jan 09:05')
+
+    def test_keyring_and_reagent_bag_are_never_read(self):
+        _, g, ns = client()
+        bank_read(g)
+        text = build(ns)
+        self.assertNotIn('18403', text, 'container -1 is the keyring')
+        self.assertNotIn('18679', text, 'container 5 is the reagent bag')
+        self.assertIsNone(g.SLOTREADS[-1])
+
+    def test_tab_ids_come_from_the_client(self):
+        _, g, ns = client('CHARTABS = { 41 }; ACCTABS = {}; CONT[41] = CONT[7]')
+        bank_read(g)
+        self.assertEqual(fields(build(ns))[1], '1766440000.18397;14558')
+
+    def test_account_tabs_only_when_viewable(self):
+        _, g, ns = client('ACCVIEW = false')
+        bank_read(g)
+        self.assertEqual(fields(build(ns))[1], '1766440000.12930;18397;14558')
+        self.assertIsNone(g.SLOTREADS[15])
+
+    def test_an_account_only_bank_keeps_the_characters_snapshot(self):
+        lua, g, ns = client()
+        bank_read(g)
+        lua.execute('CLOCK = CLOCK + 60; C_Bank.CanViewBank = function(kind) return kind == 2 end')
+        bank_read(g)
+        self.assertEqual(build(ns), VECTOR)
+
+    def test_shirts_tabards_ammo_bags_and_quivers_are_left_out(self):
+        _, g, ns = client('for i, id in ipairs({ 45, 5976, 4500, 2515, 2101, 2589 }) do CONT[6][2][10 + i] = { id } end')
+        bank_read(g)
+        self.assertEqual(fields(build(ns)), fields(VECTOR))
+
+    def test_every_gear_slot_type_is_kept(self):
+        locs = ('HEAD NECK SHOULDER CLOAK CHEST ROBE WRIST HAND WAIST LEGS FEET FINGER TRINKET WEAPON 2HWEAPON WEAPONMAINHAND '
+                'WEAPONOFFHAND HOLDABLE SHIELD RANGED RANGEDRIGHT THROWN RELIC').split()
+        _, g, ns = client('CONT = { [0] = { 30, {} } }; ' + ' '.join(
+            f'CONT[0][2][{i + 1}] = {{ {900 + i} }}; LOCS[{900 + i}] = "INVTYPE_{loc}";' for i, loc in enumerate(locs)))
+        self.assertEqual(fields(build(ns))[0], ';'.join(str(900 + i) for i in range(len(locs))))
+
+    def test_a_burst_of_events_is_one_read(self):
+        lua, g, ns = client()
+        g.OPENBANK()
+        for e in ['BANK_TABS_CHANGED', 'PLAYERBANKSLOTS_CHANGED', 'BAG_UPDATE_DELAYED'] * 20:
+            g.FIRE(e)
+        self.assertIsNone(g.SLOTREADS[6], 'nothing is read inside the events')
+        g.RUN()
+        self.assertEqual(g.SLOTREADS[6], 1)
+        # a later change while open is read again
+        lua.execute('CLOCK = CLOCK + 5; CONT[7][2] = {}')
+        g.FIRE('BAG_UPDATE_DELAYED')
+        g.RUN()
+        self.assertEqual(fields(build(ns))[1], '1766440005.12930;18397;13001,0,5')
+
+    def test_events_with_the_bank_closed_read_nothing(self):
+        _, g, ns = client()
+        for e in ['BANK_TABS_CHANGED', 'PLAYERBANKSLOTS_CHANGED', 'BAG_UPDATE_DELAYED', 'BANKFRAME_CLOSED']:
+            g.FIRE(e)
+        g.RUN()
+        self.assertIsNone(g.SLOTREADS[6])
+        self.assertIsNone(ns.Char(ns).bank)
+
+    def test_closing_before_the_read_keeps_the_old_snapshot(self):
+        lua, g, ns = client()
+        bank_read(g)
+        lua.execute('CLOCK = CLOCK + 60; CONT[6][2], CONT[7][2], CONT[15][2] = {}, {}, {}')
+        g.OPENBANK()
+        g.CLOSEBANK()
+        g.BANKOPEN = True  # the slots still answer, but the bank window is closed
+        g.RUN()
+        self.assertEqual(build(ns), VECTOR)
+
+    def test_late_links_wait_and_a_bounded_timer_reads_again(self):
+        lua, g, ns = client()
+        bank_read(g)
+        while g.RUN():
+            pass
+        lua.execute('CLOCK = CLOCK + 60; LATE[14558] = true; CONT[6][2][5] = { 22339 }')
+        g.OPENBANK()
+        g.RUN()
+        self.assertEqual(ns.Char(ns).bank.at, 1766440000, 'a link that has not loaded keeps the old snapshot')
+        self.assertEqual(g.REQUESTS[14558], 1)
+        g.LATE[14558] = None
+        self.assertEqual(g.RUN(), 1, 'one timer is waiting')
+        self.assertEqual(fields(build(ns))[1], '1766440060.12930;22339;18397;14558;13001,0,5')
+        # never loading: the timer gives up, the snapshot stays
+        g.LATE[14558] = True
+        g.CLOSEBANK()
+        g.OPENBANK()
+        n = 0
+        while g.RUN() and n < 100:
+            n += 1
+        self.assertLess(n, 20, 'the timer is bounded')
+        self.assertEqual(ns.Char(ns).bank.at, 1766440060)
+        self.assertEqual(g.REQUESTS[14558], 1, 'asked for once')
+        # ... until the next event
+        g.LATE[14558] = None
+        g.CLOCK = g.CLOCK + 60
+        g.FIRE('PLAYERBANKSLOTS_CHANGED')
+        g.RUN()
+        self.assertEqual(ns.Char(ns).bank.at, 1766440120)
+
+    def test_a_bad_read_keeps_the_old_snapshot(self):
+        for bad in ['CHARTABS = {}; ACCTABS = {}', 'CONT[6][1], CONT[7][1], CONT[15][1] = 0, 0, 0', 'CONT[7][1] = 0',
+                    'C_Bank.FetchPurchasedBankTabIDs = function() return SECRET end',
+                    'C_Bank.FetchPurchasedBankTabIDs = function() error("x") end',
+                    'C_Container.GetContainerNumSlots = function() return SECRET end',
+                    'C_Container.GetContainerItemLink = function() return SECRET end',
+                    'time = function() return SECRET end']:
+            lua, g, ns = client()
+            bank_read(g)
+            lua.execute('CLOCK = CLOCK + 60; ' + bad)
+            bank_read(g)
+            bank = ns.Char(ns).bank
+            self.assertEqual((bank.at, len(bank['items'])), (1766440000, 4), bad)
+            self.assertIsNone(ns.Char(ns).lastError, bad)
+
+    def test_real_slots_with_no_gear_are_an_empty_bank(self):
+        _, g, ns = client('CONT[6][2], CONT[7][2], CONT[15][2] = { [1] = { 2589 } }, {}, {}')
+        bank_read(g)
+        self.assertEqual(fields(build(ns))[1], '1766440000.')
+
+    def test_a_client_without_the_bank_api(self):
+        for gone in ['C_Bank = nil', 'C_Bank = {}', 'Enum = nil', 'Enum.BankType = nil', 'C_Container = nil']:
+            _, g, ns = client(gone)
+            bank_read(g)
+            self.assertEqual(fields(build(ns))[1], '-', gone)
+            self.assertIsNone(ns.Char(ns).lastError, gone)
+
+    def test_each_character_has_its_own_bank(self):
+        lua, g, ns = client()
+        bank_read(g)
+        lua.execute('function UnitName() return "Testother" end')
+        self.assertEqual(fields(build(ns))[1], '-', 'another character starts with no bank read')
+        lua.execute('CLOCK = CLOCK + 60; CONT[6][2] = {}')
+        bank_read(g)
+        self.assertEqual(fields(build(ns))[1], '1766440060.18397;14558;13001,0,5')
+        lua.execute('function UnitName() return "Testwarrior" end')
+        self.assertEqual(build(ns), VECTOR)
+
+    def test_a_broken_save_is_no_bank_read(self):
+        for bad in ['true', '"x"', '{}', '{ at = 5 }', '{ at = "1766440000", items = {} }', '{ at = -1, items = {} }',
+                    '{ at = 0, items = {} }', '{ at = 1.5, items = {} }', '{ at = 0/0, items = {} }',
+                    '{ at = math.huge, items = {} }', '{ at = 1766440000, items = "x" }']:
+            _, g, ns = client(saved_char(bad))
+            self.assertEqual(fields(build(ns))[1], '-', bad)
+            self.assertIn('not read yet', ns.SimExport.BankLine(ns.SimExport), bad)
+            bank_read(g)
+            self.assertEqual(build(ns), VECTOR, 'the next read repairs it: ' + bad)
+
+    def test_junk_items_in_a_save_are_ignored(self):
+        _, g, ns = client(saved_char(
+            '{ at = 1766440000, items = { "12930", "x", "1:2", "", "0", "-5", "1,2,3,4,5,6,7,8", "18397,,1", 7, true, {}, "12930", '
+            '"13001,0,5", "99999999999999", ["k"] = "14558" } }'))
+        self.assertEqual(fields(build(ns))[1], '1766440000.12930;13001,0,5')
+
+    def test_a_bag_item_still_loading_is_not_dropped(self):
+        _, g, ns = client('LATE[22339] = true')
+        text, err = ns.SimExport.Build(ns.SimExport)
+        self.assertIsNone(text)
+        self.assertIn('still loading for 1 bag item', err)
+        self.assertEqual(g.REQUESTS[22339], 1)
+        g.SlashCmdList.RELAXCOACH('export')
+        self.assertIsNone(ns.SimExport.frame)
+        # the id is hidden, or only GetContainerItemInfo knows the item: still not an empty slot
+        for how in ['C_Container.GetContainerItemID = function(b, s) return CONT[b][2][s] and SECRET or nil end',
+                    'local ids = C_Container.GetContainerItemID; C_Container.GetContainerItemID = nil; '
+                    'C_Container.GetContainerItemInfo = function(b, s) local id = ids(b, s); return id and { itemID = id } or nil end']:
+            _, g, ns = client('LATE[22339] = true; ' + how)
+            self.assertIsNone(ns.SimExport.Build(ns.SimExport)[0], how)
+
+    def test_a_bag_item_with_no_readable_slot_type_is_named_in_the_box(self):
+        _, g, ns = client('LOCS[22339] = nil')
+        g.SlashCmdList.RELAXCOACH('export')
+        f = ns.SimExport.frame
+        self.assertEqual(fields(f.edit.GetText(f.edit))[0], '12930;22335,2504;17045')
+        self.assertIn('1 bag item could not be read and is left out', f.sub.GetText(f.sub))
+
+    def test_full_bags_and_nine_full_tabs(self):
+        big = '2147483647, -2147483647, 2147483647, 2147483647, 2147483647, 2147483647'
+        _, g, ns = client(f'''
+          CONT, CHARTABS, ACCTABS = {{}}, {{}}, {{}}
+          local id = 2147480000
+          local function fill(bag, n)
+            CONT[bag] = {{ n, {{}} }}
+            for s = 1, n do id = id + 1; CONT[bag][2][s] = {{ id, {big} }}; LOCS[id] = "INVTYPE_HEAD" end
+          end
+          for bag = 0, 4 do fill(bag, 36) end
+          for tab = 6, 14 do CHARTABS[#CHARTABS + 1] = tab; fill(tab, 98) end''')
+        t = time.perf_counter()
+        bank_read(g)
+        text = build(ns)
+        took = time.perf_counter() - t
+        bags, bank = fields(text)
+        self.assertEqual(len(bags.split(';')), 180)
+        self.assertEqual(len(bank.split(';')), 400, 'at most 400 bank items are kept')
+        self.assertIn('first 400', ns.SimExport.BankLine(ns.SimExport), 'and the box says so')
+        self.assertLess(len(text), 50000)
+        self.assertLess(took, 1.0)
+        body, _, tail = text.rpartition(':')
+        self.assertEqual(check_hash(body), tail)
+        self.assertTrue(text.isascii())
+
+    def test_the_save_survives_a_reload_and_is_additive(self):
+        lua, g, ns = client()
+        bank_read(g)
+        saved = lua.eval(SERIALIZE)(g.ForeverCoachDB)
+        _, g2, ns2 = client(saved)
+        self.assertEqual(build(ns2), VECTOR)
+        self.assertEqual(g2.ForeverCoachDB.schema, 1, 'an older addon reads the same schema')
+        self.assertEqual(sorted(ns2.Char(ns2).bank.keys()), ['at', 'items'])
 
 
 if __name__ == '__main__':
