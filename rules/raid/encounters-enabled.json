@@ -271,6 +271,18 @@
             "note": "Private Hyjal log, 16 Dec. 518 completed casts with about five seconds of warning. All 44 player hits within five coordinate units of their caster; players also move out before release. Two damage dealers never hit, no equivalent control for healers or tanks."
           }
         }
+      ],
+      "dispel_credit_off": [
+        {
+          "aura": 1258971,
+          "removers": [
+            552
+          ],
+          "source": {
+            "kind": "real_log",
+            "note": "Public cross-guild sample, 19\u201321 Dec, 12 kills and 4 wipes: 145 of 549 Mycosis removals and 133 of 479 first claims were Abolish Disease (552). It can remove Mycosis on a later pulse, and nearly every removal left a Spore-Scarred stack (1258753) on the cleansed player, all 145 by 552 included. Manual cures keep their credit."
+          }
+        }
       ]
     },
     {

@@ -2856,5 +2856,19 @@
     "new": "\t\t\tif false {\n\t\t\t\tcontinue\n\t\t\t}",
     "killed_by": "TestAvoidableHitsOnePerSource",
     "rule": "1.10.7 B1: one admitted hit per source unit per player"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/copy.go",
+    "old": "e.DispelCreditOff[i].Removers = slices.Clone(e.DispelCreditOff[i].Removers)",
+    "new": "_ = i",
+    "killed_by": "TestDispelCreditOffValidation",
+    "rule": "1.10.7 B2: the ban list is deep-copied"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "fieldCheck{\"removers\", len(d.Removers) == 0 || !idsValid(d.Removers)}",
+    "new": "fieldCheck{\"removers\", !idsValid(d.Removers)}",
+    "killed_by": "TestDispelCreditOffValidation",
+    "rule": "1.10.7 B2: a ban names at least one removing spell"
   }
 ]

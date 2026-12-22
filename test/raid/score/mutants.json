@@ -3767,5 +3767,40 @@
     "new": "episodes = aggroEpisodes(relief, v, rule, deaths, c)",
     "killed_by": "TestA07ReliefGuards",
     "rule": "D26 (1.10.6, REVIEW-A07): relief never splits one episode into two (I3)"
+  },
+  {
+    "file": "desktop/internal/raid/score/utility.go",
+    "old": "if claimant == v && shares[app] != nil && !dispelCreditOff(rule, e) {",
+    "new": "if claimant == v && shares[app] != nil && (true || !dispelCreditOff(rule, e)) {",
+    "killed_by": "TestDispelCreditOffClaimsWithoutCredit",
+    "rule": "1.10.7 B2: a banned removal earns no dispel credit"
+  },
+  {
+    "file": "desktop/internal/raid/score/utility.go",
+    "old": "if claimant == v && shares[app] != nil && !dispelCreditOff(rule, e) {",
+    "new": "if claimant == v && shares[app] != nil && (healerProof || !dispelCreditOff(rule, e)) {",
+    "killed_by": "TestDispelCreditOffHealerProofReplay",
+    "rule": "1.10.7 B2: the healer-proof replay gives no credit either"
+  },
+  {
+    "file": "desktop/internal/raid/score/utility.go",
+    "old": "if ok && !credited[app] {",
+    "new": "if ok && !credited[app] && !dispelCreditOff(rule, e) {",
+    "killed_by": "TestDispelCreditOffClaimsWithoutCredit",
+    "rule": "1.10.7 B2: a banned removal still claims the application"
+  },
+  {
+    "file": "desktop/internal/raid/score/utility.go",
+    "old": "return d.Aura == e.ExtraSpellID.V && slices.Contains(d.Removers, e.SpellID)",
+    "new": "return slices.Contains(d.Removers, e.SpellID)",
+    "killed_by": "TestDispelCreditOffOnlyThatEncounterAndAura",
+    "rule": "1.10.7 B2: the ban is for the listed aura only"
+  },
+  {
+    "file": "desktop/internal/raid/score/utility.go",
+    "old": "return d.Aura == e.ExtraSpellID.V && slices.Contains(d.Removers, e.SpellID)",
+    "new": "return d.Aura == e.ExtraSpellID.V",
+    "killed_by": "TestDispelCreditOffManualCuresKeepCredit",
+    "rule": "1.10.7 B2: other removers keep their credit"
   }
 ]

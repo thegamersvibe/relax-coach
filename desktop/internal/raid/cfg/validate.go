@@ -478,6 +478,24 @@ func (c *Config) validateEncounters() error {
 		if (len(e.ThreatResetSpellIDs) == 0) != (e.ThreatResetMs == nil) || (e.ThreatResetMs != nil && *e.ThreatResetMs <= 0) || !idsValid(e.ThreatResetSpellIDs) {
 			return fmt.Errorf("%sthreat_reset_spell_ids: positive unique ids with a positive threat_reset_ms, or neither", path)
 		}
+		if err := validateDispelCreditOff(e.DispelCreditOff, path); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// validateDispelCreditOff: each aura once, with at least one removing spell
+// and a real-log source.
+func validateDispelCreditOff(off []DispelCreditOff, path string) error {
+	auras := map[int64]bool{}
+	for i, d := range off {
+		if err := checkFields(fmt.Sprintf("%sdispel_credit_off[%d].", path, i),
+			fieldCheck{"aura", d.Aura <= 0 || auras[d.Aura]}, fieldCheck{"removers", len(d.Removers) == 0 || !idsValid(d.Removers)},
+			fieldCheck{"source.kind", d.Source.Kind != "real_log"}, fieldCheck{"source.note", !nonblank(d.Source.Note)}); err != nil {
+			return err
+		}
+		auras[d.Aura] = true
 	}
 	return nil
 }
