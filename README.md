@@ -10,15 +10,15 @@ Four **separate WoW Forever addons**, plus a native Windows report app:
 
 ## Download
 
-**[Download release v1.9.17](https://github.com/thegamersvibe/relax-coach/releases/tag/v1.9.17)**:
+**[Download release v1.9.18](https://github.com/thegamersvibe/relax-coach/releases/tag/v1.9.18)**:
 
-- `RelaxCoach-RaidBundle-1.9.17.zip` — the four independent addons (Coach, Journey, Relax Quest Planner 0.4.0, Relax Raid 0.3.5), Journey guide content **4.00.14**, the Windows app and optional installer/restore scripts. From v1.8.0 the combined download is named `RelaxCoach-RaidBundle-<version>.zip` because it adds the Relax Raid folder; v1.5.0 to v1.7.2 used `RelaxCoach-Bundle-<version>.zip`, and earlier releases `RelaxCoach-Guild-<version>.zip`.
+- `RelaxCoach-RaidBundle-1.9.18.zip` — the four independent addons (Coach, Journey, Relax Quest Planner 0.4.0, Relax Raid 0.3.6), Journey guide content **4.00.14**, the Windows app and optional installer/restore scripts. From v1.8.0 the combined download is named `RelaxCoach-RaidBundle-<version>.zip` because it adds the Relax Raid folder; v1.5.0 to v1.7.2 used `RelaxCoach-Bundle-<version>.zip`, and earlier releases `RelaxCoach-Guild-<version>.zip`.
 - `RelaxCoach.exe` — app-only download, for updating the application separately.
 - `SHA256SUMS.txt` — checksums for these release assets.
 
 **On app 1.9.0?** Use **Check App Update → Update App**; only the executable is updated by 1.9.0. The new app restores verified quarantined files at startup. Close WoW and restart the app if saved settings are deferred, then use **Updates → Check → Update** for the current bundle.
 
-**On app 1.9.16, 1.9.15, 1.9.14, 1.9.13, 1.9.12, 1.9.11, 1.9.10, 1.9.9, 1.9.8, 1.9.7, 1.9.6, 1.9.5, 1.9.4, 1.9.3, 1.9.2, 1.9.1 or 1.8.x?** Use **Updates → Update everything**, or **Check App Update → Update App** first and then **Updates → Check → Update**. Because this release includes a new app, the app updates itself before it installs the newer addons. Restart WoW after adding or restoring addon folders so the client discovers them.
+**On app 1.9.17, 1.9.16, 1.9.15, 1.9.14, 1.9.13, 1.9.12, 1.9.11, 1.9.10, 1.9.9, 1.9.8, 1.9.7, 1.9.6, 1.9.5, 1.9.4, 1.9.3, 1.9.2, 1.9.1 or 1.8.x?** Use **Updates → Update everything**, or **Check App Update → Update App** first and then **Updates → Check → Update**. Because this release includes a new app, the app updates itself before it installs the newer addons. Restart WoW after adding or restoring addon folders so the client discovers them.
 
 **On app 1.7.x?** Run **Check App Update → Update App** first, then **Updates → Check → Update** (or use **Updates → Update everything**). Apps before 1.8.0 do not know the new Relax Raid folder: they report this release as app-only and do not install it until the app has updated itself. After the addon update, exit WoW completely and start it again, because Relax Raid is a new addon folder.
 
@@ -28,7 +28,22 @@ Four **separate WoW Forever addons**, plus a native Windows report app:
 
 **On app 1.4.x?** Use **Check App Update → Update App** first, then close WoW and use **Check for updates → Update Addon**. Apps before 1.5.0 cannot install the bundle (from 1.5.0) and report it as an app-only release until the app is updated. App 1.4.0 needs one manual EXE replacement with Relax Coach closed before it can update itself.
 
-There is deliberately no Coach-only `RelaxCoach-1.9.17.zip`: older apps must not report a completed addon update while leaving the guide content behind. The previous app-only v1.4.1 release remains unchanged.
+There is deliberately no Coach-only `RelaxCoach-1.9.18.zip`: older apps must not report a completed addon update while leaving the guide content behind. The previous app-only v1.4.1 release remains unchanged.
+
+## What's new in v1.9.18
+
+- **Six more bosses have a measured mechanic.** Each now has one ability that counts as avoidable damage: Collapsing Star on Anara Chillwind, Lunar Rage on Elder Minderel, Savage Slam on The Wild King, Arcane Cascade on Del'lynar Songwood, Shadow Barrage on Sonya Darkhallow and Furious Smash on Chillhowl. On these bosses the Mechanics part is now measured for the roles the ability is charged to, instead of left empty. Lunar Rage and Savage Slam are charged only to damage dealers and healers; the other four are charged to every role. Collapsing Star and Arcane Cascade are charged only when you stay and get hit again, so the first hit is free. For five of the six, a hit isn't charged when another listed effect was holding you there, such as a root, a slow or a fear; Furious Smash has no such exception. A death to one of these abilities can now be put down to avoidable damage. The rules come from a sample of public logs from many guilds, 18 to 21 December.
+- **Two Gharalis abilities are switched off: Reeking Miasma and Rotting Spit.** In that sample most Reeking Miasma carriers could not keep clear of others, and Rotting Spit hit players too often even in clean kills, so neither is a fair test. Neither costs you Mechanics now, and Rotting Spit no longer decides a death review. Boiling Water is still charged. If your officers saved a setting for either ability, the app ignores it.
+- **Rain of Arrows on Sylvestris and Stormwraith is judged more fairly.** It is still charged only to healers, but only if you are still in the same rain about two seconds after an earlier hit; before, about one second was enough. You are also not charged while Storm Leap slows you, or for a second and a half after.
+- **One boulder is charged once.** On the Time-Lost Battalion the same Boulder Toss boulder could hit you twice within a moment and count as two mistakes. It now counts once per player. A different boulder still counts.
+- **Abolish Disease no longer earns credit for removing Mycosis on Ancient of Decay.** It often removes Mycosis on a later tick, not when the player chose to. Curing it directly, with Cure Disease or Cleanse for example, still counts. The credit isn't passed on to anyone else. Abolish Disease still counts everywhere else.
+- **A corpse run no longer splits a raid night in two.** Sometimes the game writes the raid's difficulty on the line that says you left the raid. The app then took the outside world for a new instance, and one Barrow Deeps raid appeared as two nights. Leaving is now recognised in that case too, so coming back in time continues the same night. Nights already saved or published as two halves stay that way until the log is scored again; the joined night then gets a new id.
+- **Scoring version 1.10.7.** The scoring rules move from **1.10.6** to **1.10.7**, so a night file shows which rules scored it. No part weight or penalty value changes. Nights already saved on this PC keep their scores until the combat log is scored again.
+- **What moves on real raids.** Scored again with the new rules, 15 of 20 night scores on the 16 December Hyjal raid end higher, by 0.1 to 1.4 points, mostly because the two Gharalis abilities are off. On the 13 December Barrow Deeps raid 10 of 11 end higher, by 0.1 to 0.4. Nobody ends lower and nobody changes rank on either night. The 20 December Barrow Deeps raid, which the app had split in two, now gives each player one score for the whole night.
+- **Guild site.** Its scoring service needs this update to score with 1.10.7, and to split nights the same way as the app. Nights already on the site keep their scores until the site scores them again with 1.10.7.
+- **Update from 1.9.17, 1.9.16, 1.9.15, 1.9.14, 1.9.13, 1.9.12, 1.9.11, 1.9.10, 1.9.9, 1.9.8, 1.9.7, 1.9.6, 1.9.5, 1.9.4, 1.9.3, 1.9.2, 1.9.1 or 1.8.x:** use **Updates → Update everything**, or **Check App Update → Update App** first, then **Updates → Check → Update**. On **1.9.0**, update the app first; it restores verified quarantined entries at startup. Close WoW and restart the app if saves are deferred, then update the bundle. Apps before 1.8.0 still need the app update first.
+- Coach and the Windows app are **1.9.18**; Coach changes only its version number. Relax Raid moves to **0.3.6**; its only change is the death recap's avoidable list, which gains the six abilities above and drops Rotting Spit. The recap marks them for every role, while the score charges only the roles listed. Restart WoW after updating so the game loads it. Relax Journey (`4.00.04`), guide content (`4.00.14`) and Relax Quest Planner (`0.4.0`) are unchanged.
+- **Not tested in game: alpha, owner's decision.** Offline checks do not establish native Windows or game acceptance.
 
 ## What's new in v1.9.17
 
@@ -539,10 +554,10 @@ logs are never changed or deleted. Settings can disable uploads. See the
 - A process running with your own Windows rights that swaps folders inside your game folder during the restore could redirect a move; existing links are refused. Hardening remains deferred; this release does not fix that race.
 
 - Optional installed providers: GearQuest Forever for comparable item scores, ForeverDungeonJournal for dungeon information. Unknown or incomparable gear is shown as unscored, not assigned an invented score.
-- Included Journey code: `4.00.04`; Relax package/Coach version: `1.9.17`; guide-content version: `4.00.14`. The original signed catalog and guide bytes are retained. No guide in 4.00.14 has a validity date. Journey still checks dates when a guide has one.
+- Included Journey code: `4.00.04`; Relax package/Coach version: `1.9.18`; guide-content version: `4.00.14`. The original signed catalog and guide bytes are retained. No guide in 4.00.14 has a validity date. Journey still checks dates when a guide has one.
 - This is not a claim of complete coverage for every custom Forever class/spec/item or every leveling route. Some route entries are stubs.
-- The 1.9.17 offline suites exercise night-file writing, automatic upload queues, browse-pack upload and format fallback, per-fight admission, future-dated local feed recovery and restore safety. Real-asset updater/bundle checks run separately after release assets are built. Native Windows restore/update behavior and in-game behavior remain untested.
-- An intermittent blank native window occurred during earlier development. That earlier candidate passed ten restart/Refresh cycles and a more-than-three-minute minimize/restore test, but the root cause was not conclusively identified. This is not native acceptance evidence for 1.9.17. If the window is blank, close and reopen it and report the issue.
+- The 1.9.18 offline suites exercise night-file writing, automatic upload queues, browse-pack upload and format fallback, per-fight admission, future-dated local feed recovery and restore safety. Real-asset updater/bundle checks run separately after release assets are built. Native Windows restore/update behavior and in-game behavior remain untested.
+- An intermittent blank native window occurred during earlier development. That earlier candidate passed ten restart/Refresh cycles and a more-than-three-minute minimize/restore test, but the root cause was not conclusively identified. This is not native acceptance evidence for 1.9.18. If the window is blank, close and reopen it and report the issue.
 
 ## Privacy and credits
 

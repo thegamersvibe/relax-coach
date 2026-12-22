@@ -9,10 +9,17 @@ import (
 )
 
 // officerCarrierFight is the Gharalis water fight plus one Reeking Miasma
-// splash charged to the first player as the carrier.
+// splash charged to the first player as the carrier. The water hit is on the
+// config's Boiling Water spell, and the splash on its carrier spell.
 func officerCarrierFight(t *testing.T, c cfg.Config) model.Fight {
 	t.Helper()
 	f := officerWaterFight()
+	water := gharalisWaterSpell(t, c)
+	for i := range f.Events {
+		if f.Events[i].SpellID == 1328846 {
+			f.Events[i].SpellID = water
+		}
+	}
 	a, b := f.Players[0], f.Players[1]
 	boss := model.Actor{ID: f.BossUnits[0]}
 	rule, _ := c.Encounter(3345)
@@ -53,8 +60,10 @@ func TestOfficerAvoidableKeepsClassificationCount(t *testing.T) {
 // in the log) stays unmeasured under any officer policy. Switching every
 // damage ability off or to weight 0 must never turn it into a measured
 // carrier penalty: dropping a line beats a wrong line.
+// The carrier is the retired 3345 entry's; the pool is left out, so Boiling
+// Water (the one listed 3345 pair) is every damage ability.
 func TestOfficerAvoidableNeverMeasuresAnUnmeasuredFight(t *testing.T) {
-	builtIn := officerConfig(t, "")
+	builtIn := gharalisOfficerConfig(t, gharalisWithoutPool, "")
 	f := officerCarrierFight(t, builtIn)
 	noHP := f
 	noHP.Events = append([]model.Event(nil), f.Events...)
@@ -66,10 +75,10 @@ func TestOfficerAvoidableNeverMeasuresAnUnmeasuredFight(t *testing.T) {
 		t.Fatalf("control: the built-in policy leaves the fight unmeasured: %+v", p.Evidence.Counts)
 	}
 	for _, section := range []string{
-		`{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1263738,"enabled":false},{"encounterId":3345,"spellId":1328846,"enabled":false}],"progressBosses":[]}`,
-		`{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1263738,"enabled":true,"weight":0},{"encounterId":3345,"spellId":1328846,"enabled":true,"weight":0}],"progressBosses":[]}`,
+		`{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":false}],"progressBosses":[]}`,
+		`{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":true,"weight":0}],"progressBosses":[]}`,
 	} {
-		c := officerConfig(t, section)
+		c := gharalisOfficerConfig(t, gharalisWithoutPool, section)
 		p := avoidableCounts(t, noHP, c, a)
 		if p.Evidence.Counts["measured.avoidable"] != 0 {
 			t.Errorf("%s turned an unmeasured fight into a measured penalty: %+v", section, p.Evidence.Counts)

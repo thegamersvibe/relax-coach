@@ -91,8 +91,9 @@ func avoidableOwner(c *context, m cfg.Mechanic, name string) verdict {
 // admission to an exempt one. The total leaves out the corpse lines, as in
 // candidates. Without admission fields every sourced hit is admitted, as
 // before: candidates already chose the spell from live damage only.
+// OnePerSource is an admission field too.
 func admitted(c *context, m cfg.Mechanic, killing bool) bool {
-	if m.ReactionMs == nil && m.ExemptAura == 0 && len(m.LockAuras) == 0 {
+	if m.ReactionMs == nil && m.ExemptAura == 0 && len(m.LockAuras) == 0 && !m.OnePerSource {
 		return true
 	}
 	hits := cfg.AvoidableHits(c.view.events[:c.end+1], m, c.view.f.Combatants)

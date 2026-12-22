@@ -9,15 +9,17 @@ import (
 
 // oneLosingPullGharalis is the review's single Gharalis pull under c: it loses
 // avoidable points (points_tenths.avoidable 700) to 6 Rotting Spit hits of
-// spitDamage and 2 Boiling Water hits of 60000.
+// spitDamage and 2 Boiling Water hits of 60000. The evidence keys follow c's
+// spell ids (c must carry the retired Rotting Spit).
 func oneLosingPullGharalis(t *testing.T, c cfg.Config, spitDamage int) ExplainInput {
 	t.Helper()
+	spit, water := gharalisSpell(t, c, "Rotting Spit"), gharalisSpell(t, c, "Boiling Water")
 	in := twoPullGharalis(t, c, spitDamage)
 	in.Night.Fights = in.Night.Fights[:1]
 	delete(in.Fights, "f2")
 	in.Night.Fights[0].Parts[2] = part("mechanics", 850, counts("measured.deaths", 1, "points_tenths.deaths", 1000, "measured.avoidable", 1, "points_tenths.avoidable", 700,
-		"avoidable_spell_1263738_hits", 6, "avoidable_spell_1263738_damage", spitDamage,
-		"avoidable_spell_1328846_hits", 2, "avoidable_spell_1328846_damage", 60000,
+		spellHits(spit), 6, spellDamage(spit), spitDamage,
+		spellHits(water), 2, spellDamage(water), 60000,
 		"avoidable_damage", 60000+spitDamage, "avoidable_max_health", 200000))
 	return in
 }
@@ -30,7 +32,7 @@ func oneLosingPullGharalis(t *testing.T, c cfg.Config, spitDamage int) ExplainIn
 func TestExplainAvoidableDamageFirstWithinALosingPull(t *testing.T) {
 	want := []string{"Move out of Boiling Water: 2 hits (−2.6 points on Mechanics)"}
 	for _, dmg := range []int{0, 60} {
-		_, next := explainShown(oneLosingPullGharalis(t, testConfig(t), dmg))
+		_, next := explainShown(oneLosingPullGharalis(t, retiredConfig(t), dmg))
 		if !slices.Equal(next, want) {
 			t.Errorf("built in, spit damage %d: next %q, want %q (the release base)", dmg, next, want)
 		}
@@ -39,9 +41,10 @@ func TestExplainAvoidableDamageFirstWithinALosingPull(t *testing.T) {
 
 // A zero-damage ability never drives the fix, under an officer policy either:
 // Boiling Water at weight 0.5 (2 hits weigh 1) still beats 6 Rotting Spit hits
-// that did no damage.
+// that did no damage. Boiling Water's pair is listed; the retired Gharalis
+// entry carries Rotting Spit.
 func TestExplainAvoidableZeroDamageNeverDrives(t *testing.T) {
-	c := proxy198Config(t, `{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":true,"weight":0.5}],"progressBosses":[]}`)
+	c := gharalisHosted(t, `{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":true,"weight":0.5}],"progressBosses":[]}`, nil)
 	if w, _ := c.AvoidableAdjustment(3345, 1328846); w != 0.5 {
 		t.Fatalf("control: Boiling Water weight %v, want 0.5", w)
 	}
@@ -50,7 +53,7 @@ func TestExplainAvoidableZeroDamageNeverDrives(t *testing.T) {
 		t.Errorf("officer policy: avoidable advice %q, want Move out of Boiling Water: 2 hits", avoid)
 	}
 	// Only zero-damage hits in the losing pull: no ability is named.
-	in := oneLosingPullGharalis(t, testConfig(t), 0)
+	in := oneLosingPullGharalis(t, retiredConfig(t), 0)
 	counts := in.Night.Fights[0].Parts[2].Evidence.Counts
 	delete(counts, "avoidable_spell_1328846_hits")
 	delete(counts, "avoidable_spell_1328846_damage")

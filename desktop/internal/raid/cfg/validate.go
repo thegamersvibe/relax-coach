@@ -478,6 +478,24 @@ func (c *Config) validateEncounters() error {
 		if (len(e.ThreatResetSpellIDs) == 0) != (e.ThreatResetMs == nil) || (e.ThreatResetMs != nil && *e.ThreatResetMs <= 0) || !idsValid(e.ThreatResetSpellIDs) {
 			return fmt.Errorf("%sthreat_reset_spell_ids: positive unique ids with a positive threat_reset_ms, or neither", path)
 		}
+		if err := validateDispelCreditOff(e.DispelCreditOff, path); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// validateDispelCreditOff: each aura once, with at least one removing spell
+// and a real-log source.
+func validateDispelCreditOff(off []DispelCreditOff, path string) error {
+	auras := map[int64]bool{}
+	for i, d := range off {
+		if err := checkFields(fmt.Sprintf("%sdispel_credit_off[%d].", path, i),
+			fieldCheck{"aura", d.Aura <= 0 || auras[d.Aura]}, fieldCheck{"removers", len(d.Removers) == 0 || !idsValid(d.Removers)},
+			fieldCheck{"source.kind", d.Source.Kind != "real_log"}, fieldCheck{"source.note", !nonblank(d.Source.Note)}); err != nil {
+			return err
+		}
+		auras[d.Aura] = true
 	}
 	return nil
 }
@@ -500,7 +518,8 @@ func (m Mechanic) validateCharge(mp string) error {
 
 // validateAdmission: per-hit admission fields belong to avoidable per-spell
 // mechanics only; reaction_ms is positive; exempt_aura and exempt_after_ms
-// come together, with a positive aura id and a non-negative window.
+// come together, with a positive aura id and a non-negative window;
+// one_per_source is for avoidable per-spell mechanics only.
 func (m Mechanic) validateAdmission(mp string) error {
 	return checkFields(mp,
 		fieldCheck{"reaction_ms", m.ReactionMs != nil && (!m.Avoidable || *m.ReactionMs <= 0)},
@@ -508,7 +527,8 @@ func (m Mechanic) validateAdmission(mp string) error {
 		fieldCheck{"exempt_after_ms", m.ExemptAfterMs != nil && *m.ExemptAfterMs < 0},
 		fieldCheck{"min_reaction_ms", m.MinReactionMs != nil && (m.ReactionMs == nil || *m.MinReactionMs <= 0 || *m.MinReactionMs > *m.ReactionMs)},
 		fieldCheck{"lock_auras", (len(m.LockAuras) != 0 || m.LockAfterMs != nil) && (!(m.Avoidable || m.Charge == ChargeCarrier) || len(m.LockAuras) == 0 || !idsValid(m.LockAuras) || m.LockAfterMs == nil)},
-		fieldCheck{"lock_after_ms", m.LockAfterMs != nil && *m.LockAfterMs < 0})
+		fieldCheck{"lock_after_ms", m.LockAfterMs != nil && *m.LockAfterMs < 0},
+		fieldCheck{"one_per_source", m.OnePerSource && (!m.Avoidable || m.Charge == ChargeCarrier)})
 }
 
 func idsValid(ids []int64) bool {

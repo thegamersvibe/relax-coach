@@ -39,9 +39,10 @@ func TestProxy198AvoidableDroppedCountsEntries(t *testing.T) {
 		entries       int
 	}{
 		// One ability entry, two problems (a raw duplicate key and an unknown key).
-		{"one entry two problems", `{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":false,"enabled":true,"note":"x"},{"encounterId":3345,"spellId":1263738,"enabled":false}],"progressBosses":[]}`, 1},
+		// The second entry is a clean pair from the officer vocabulary, so it is applied.
+		{"one entry two problems", `{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":false,"enabled":true,"note":"x"},{"encounterId":3340,"spellId":1272606,"enabled":false}],"progressBosses":[]}`, 1},
 		// Section dropped whole: every entry (2 abilities, 1 progress boss) is not applied.
-		{"section shape", `{"enabled":"yes","abilities":[{"encounterId":3345,"spellId":1328846,"enabled":false},{"encounterId":3345,"spellId":1263738,"enabled":false}],"progressBosses":[3338]}`, 3},
+		{"section shape", `{"enabled":"yes","abilities":[{"encounterId":3345,"spellId":1328846,"enabled":false},{"encounterId":3340,"spellId":1272606,"enabled":false}],"progressBosses":[3338]}`, 3},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			raw := proxy198Doc(t, tc.section)

@@ -63,6 +63,10 @@ func copyEncounter(e EncounterRule) EncounterRule {
 	}
 	e.ThreatResetSpellIDs = slices.Clone(e.ThreatResetSpellIDs)
 	e.ThreatResetMs = copyPointer(e.ThreatResetMs)
+	e.DispelCreditOff = slices.Clone(e.DispelCreditOff)
+	for i := range e.DispelCreditOff {
+		e.DispelCreditOff[i].Removers = slices.Clone(e.DispelCreditOff[i].Removers)
+	}
 	return e
 }
 func (c *Config) clone() Config {

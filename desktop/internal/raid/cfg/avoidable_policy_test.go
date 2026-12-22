@@ -206,20 +206,44 @@ func TestHostedAvoidableKeepsAdmissionFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := hostedConfig(t, avoidableDocument(t, `{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1263738,"enabled":true,"weight":0.5}],"progressBosses":[]}`))
+	c := hostedConfig(t, avoidableDocument(t, `{"enabled":true,"abilities":[{"encounterId":3340,"spellId":1272606,"enabled":true,"weight":0.5}],"progressBosses":[]}`))
 	for _, view := range []*cfg.Config{c, func() *cfg.Config { s := c.Snapshot(); return &s }()} {
-		got, ok := view.Encounter(3345)
-		want, _ := base.Encounter(3345)
+		got, ok := view.Encounter(3340)
+		want, _ := base.Encounter(3340)
 		if !ok || !reflect.DeepEqual(got.Mechanics, want.Mechanics) {
 			t.Fatal("officer policy changed the loaded mechanics")
 		}
-		i := slices.IndexFunc(got.Mechanics, func(m cfg.Mechanic) bool { return m.Spell.ID == 1263738 })
+		i := slices.IndexFunc(got.Mechanics, func(m cfg.Mechanic) bool { return m.Spell.ID == 1272606 })
 		if i < 0 {
-			t.Fatal("Rotting Spit missing")
+			t.Fatal("Rain of Arrows missing")
 		}
 		m := got.Mechanics[i]
 		if m.ReactionMs == nil || m.MinReactionMs == nil || len(m.LockAuras) == 0 || m.LockAfterMs == nil {
 			t.Fatalf("admission fields lost through the overlay: %+v", m)
+		}
+	}
+}
+
+// The officer document the site keeps after 21 Dec: both retired Gharalis
+// pairs stay stored (switched off), next to one live entry. The app drops the
+// two retired entries as unknown (one record each), keeps the document and
+// applies the live entry.
+func TestHostedAvoidableRetiredGharalisPairsDropped(t *testing.T) {
+	doc := avoidableDocument(t, `{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1263738,"enabled":false},{"encounterId":3345,"spellId":1298630,"enabled":false},{"encounterId":3345,"spellId":1328846,"enabled":true,"weight":0.5}],"progressBosses":[]}`)
+	c, err := cfg.LoadHostedFS(shippedRules, doc)
+	if err != nil || !c.RulesSource().Hosted {
+		t.Fatalf("document refused over retired entries: %v", err)
+	}
+	want := []cfg.HostedRefusal{{Reason: "unknown_avoidable_spell", Path: "$.avoidable.abilities[0].spellId"}, {Reason: "unknown_avoidable_spell", Path: "$.avoidable.abilities[1].spellId"}}
+	if got := c.HostedAvoidableDropped(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("dropped %+v, want %+v", got, want)
+	}
+	if w, n := c.AvoidableAdjustment(3345, 1328846); w != 0.5 || n != "weight 0.5 set by officers" {
+		t.Fatalf("live entry not applied: %v %q", w, n)
+	}
+	for _, id := range []int64{1263738, 1298630} {
+		if w, n := c.AvoidableAdjustment(3345, id); w != 1 || n != "" {
+			t.Fatalf("retired entry %d applied: %v %q", id, w, n)
 		}
 	}
 }

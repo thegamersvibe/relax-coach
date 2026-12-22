@@ -344,6 +344,17 @@ type EncounterRule struct {
 	// set together or both absent.
 	ThreatResetSpellIDs []int64 `json:"threat_reset_spell_ids,omitempty"`
 	ThreatResetMs       *int64  `json:"threat_reset_ms,omitempty"`
+	// DispelCreditOff: removals on this encounter that earn no dispel credit.
+	DispelCreditOff []DispelCreditOff `json:"dispel_credit_off,omitempty"`
+}
+
+// DispelCreditOff withholds dispel credit when one of the Removers (the
+// removing spell ids) takes Aura off a player. The removal still claims the
+// application, so nobody else is credited for it.
+type DispelCreditOff struct {
+	Aura     int64       `json:"aura"`
+	Removers []int64     `json:"removers"`
+	Source   SpellSource `json:"source"` // real Forever log evidence
 }
 type CreatureSelector struct {
 	ID     int64  `json:"id"`
@@ -397,6 +408,10 @@ type Mechanic struct {
 	// Hits before the lock are judged as usual.
 	LockAuras   []int64 `json:"lock_auras,omitempty"`
 	LockAfterMs *int64  `json:"lock_after_ms,omitempty"`
+	// OnePerSource: one admitted hit per (spell, source unit, player) per
+	// fight. A second contact from the same unit (the same boulder rolling
+	// through a player twice) is not charged; another unit of the spell is.
+	OnePerSource bool `json:"one_per_source,omitempty"`
 }
 
 // ChargeCarrier is Mechanic.Charge for a carrier mechanic.

@@ -11,13 +11,18 @@ import (
 )
 
 func a08Fight(enc, spell int64, role string, n int) model.Fight {
+	return a08FightGap(enc, spell, role, n, 1000)
+}
+
+// a08FightGap is a08Fight with the hits gapMs apart.
+func a08FightGap(enc, spell int64, role string, n int, gapMs int64) model.Fight {
 	f := fixture(role, "dps", "dps", "dps", "dps", "dps")
 	f.InstanceID, f.EncounterID = 2981, enc
 	for _, p := range f.Players {
 		f.Events = append(f.Events, maxHealth(p, 111000, 100000))
 	}
 	for i := 0; i < n; i++ {
-		f.Events = append(f.Events, mt.At(112000+int64(i)*1000).Src(mt.Creature("Training hazard", 81)).Dst(f.Players[0]).Spell(spell, "Synthetic hit").Damage(40000, 0).Build())
+		f.Events = append(f.Events, mt.At(112000+int64(i)*gapMs).Src(mt.Creature("Training hazard", 81)).Dst(f.Players[0]).Spell(spell, "Synthetic hit").Damage(40000, 0).Build())
 	}
 	sort.SliceStable(f.Events, func(i, j int) bool { return f.Events[i].TimeMs < f.Events[j].TimeMs })
 	return f
@@ -30,14 +35,19 @@ func TestA08ListedRolesAndDamageOnly(t *testing.T) {
 		role    string
 		hits    int
 		want    int64
+		gapMs   int64 // 0: 1000 ms apart
 	}{
-		{3344, 1315458, "dps", 1, 800}, {3344, 1315458, "tank", 1, 0}, {3344, 1315458, "healer", 1, 0},
-		{3339, 1291088, "dps", 1, 800}, {3339, 1291088, "healer", 1, 800}, {3339, 1291088, "tank", 1, 0},
-		{3339, 1291080, "dps", 1, 1000}, {3339, 1313148, "dps", 1, 1000}, {3339, 1313148, "dps", 2, 800}, {3339, 1313148, "healer", 2, 1000},
-		{3340, 1272606, "healer", 1, 1000}, {3340, 1272606, "healer", 2, 800}, {3340, 1272606, "dps", 2, 0}, {3340, 1323243, "healer", 2, 1000},
-		{3344, 1315458, "dps", 7, 0},
+		{3344, 1315458, "dps", 1, 800, 0}, {3344, 1315458, "tank", 1, 0, 0}, {3344, 1315458, "healer", 1, 0, 0},
+		{3339, 1291088, "dps", 1, 800, 0}, {3339, 1291088, "healer", 1, 800, 0}, {3339, 1291088, "tank", 1, 0, 0},
+		{3339, 1291080, "dps", 1, 1000, 0}, {3339, 1313148, "dps", 1, 1000, 0}, {3339, 1313148, "dps", 2, 800, 0}, {3339, 1313148, "healer", 2, 1000, 0},
+		{3340, 1272606, "healer", 1, 1000, 0}, {3340, 1272606, "healer", 2, 1000, 0}, {3340, 1272606, "healer", 2, 800, 2000}, {3340, 1272606, "dps", 2, 0, 0}, {3340, 1323243, "healer", 2, 1000, 0},
+		{3344, 1315458, "dps", 7, 0, 0},
 	} {
-		f := a08Fight(tc.enc, tc.id, tc.role, tc.hits)
+		gap := tc.gapMs
+		if gap == 0 {
+			gap = 1000
+		}
+		f := a08FightGap(tc.enc, tc.id, tc.role, tc.hits, gap)
 		p := avoidableCounts(t, f, c, f.Players[0])
 		v, ok := p.Evidence.Counts["points_tenths.avoidable"]
 		wantMeasured := tc.want > 0 || tc.hits == 7

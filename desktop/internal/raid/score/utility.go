@@ -94,6 +94,7 @@ func dispels(f model.Fight, events []model.Event, end int64, v *playerView, all 
 // removed the debuff; a later dose never earns credit in either reading.
 func dispelMeasure(f model.Fight, events []model.Event, end int64, v *playerView, all map[string]*playerView, c cfg.Config, counts map[string]int64, healerProof bool) *big.Rat {
 	h := c.Healers
+	rule, _ := c.Encounter(f.EncounterID)
 	// An aura's type is learned from removals in this pull, only when the
 	// removing spells pin it to a single type.
 	types := map[int64][]string{}
@@ -177,7 +178,8 @@ func dispelMeasure(f model.Fight, events []model.Event, end int64, v *playerView
 			if ok && !credited[app] {
 				credited[app] = true
 				claimant := all[owner(f, e.Src.ID)]
-				if claimant == v && shares[app] != nil {
+				// A removal the encounter gives no credit for still claims.
+				if claimant == v && shares[app] != nil && !dispelCreditOff(rule, e) {
 					done++
 				}
 				if v.role == "healer" && claimant.role != "healer" && shares[app] != nil {
@@ -220,6 +222,14 @@ func dispelMeasure(f model.Fight, events []model.Event, end int64, v *playerView
 		return roleDispelPoints(done, opportunity, c.Scoring.Healer)
 	}
 	return fairShare(integer(done), opportunity)
+}
+
+// dispelCreditOff: the encounter withholds credit for this removing spell on
+// this aura.
+func dispelCreditOff(rule cfg.EncounterRule, e model.Event) bool {
+	return slices.ContainsFunc(rule.DispelCreditOff, func(d cfg.DispelCreditOff) bool {
+		return d.Aura == e.ExtraSpellID.V && slices.Contains(d.Removers, e.SpellID)
+	})
 }
 
 // spans counts opportunities per cooldown: a trigger while the spell is

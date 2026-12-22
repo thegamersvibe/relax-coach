@@ -15,26 +15,7 @@ import (
 
 func officerConfig(t *testing.T, section string) cfg.Config {
 	t.Helper()
-	raw, err := os.ReadFile("../cfg/testdata/hosted-rules/raid-prep-rules-v1.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var doc map[string]json.RawMessage
-	if err = json.Unmarshal(raw, &doc); err != nil {
-		t.Fatal(err)
-	}
-	if section != "" {
-		doc["avoidable"] = json.RawMessage(section)
-	}
-	raw, err = json.Marshal(doc)
-	if err != nil {
-		t.Fatal(err)
-	}
-	c, err := cfg.LoadHostedFS(os.DirFS("../../../../rules/raid"), raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return c.Snapshot()
+	return hostedConfig(t, os.DirFS(rulesDir), section)
 }
 
 func officerWaterFight() model.Fight {
@@ -114,11 +95,17 @@ func TestOfficerAvoidableUnmeasuredExplanation(t *testing.T) {
 	}
 }
 
+// The officer vocabulary lists one 3345 spell (1328846), so the carrier and
+// the water are switched in two configs: the retired Reeking Miasma rule moved
+// onto 1328846 at weight 0.5 (the water, which the officers had switched off,
+// leaves the fight), and the retired entry with the water off.
 func TestOfficerAvoidableCarrierAndAdmission(t *testing.T) {
 	f := officerWaterFight()
+	f.Events = f.Events[:len(f.Events)-1] // the Boiling Water hit
 	a, b := f.Players[0], f.Players[1]
 	boss := model.Actor{ID: f.BossUnits[0]}
-	c := officerConfig(t, `{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":false},{"encounterId":3345,"spellId":1298630,"enabled":true,"weight":0.5}],"progressBosses":[]}`)
+	c := gharalisOfficerConfig(t, gharalisCarrierOnListed, `{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":true,"weight":0.5}],"progressBosses":[]}`)
+	waterOff := gharalisOfficerConfig(t, retiredGharalis, `{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":false}],"progressBosses":[]}`)
 	rule, _ := c.Encounter(3345)
 	var carrier cfg.Mechanic
 	var water cfg.Mechanic
@@ -126,9 +113,15 @@ func TestOfficerAvoidableCarrierAndAdmission(t *testing.T) {
 		if m.Charge == cfg.ChargeCarrier {
 			carrier = m
 		}
+	}
+	waterRule, _ := waterOff.Encounter(3345)
+	for _, m := range waterRule.Mechanics {
 		if m.Spell.ID == 1328846 {
 			water = m
 		}
+	}
+	if carrier.Spell.ID != listedGharalisSpell || water.ExemptAura == 0 {
+		t.Fatalf("setup: carrier %+v water %+v", carrier, water)
 	}
 	f.Events = append(f.Events,
 		mt.At(110000).Src(boss).Dst(a).Spell(carrier.CarrierAura, "Mark").Aura(model.AuraApplied, "DEBUFF").Build(),
@@ -152,20 +145,27 @@ func TestOfficerAvoidableCarrierAndAdmission(t *testing.T) {
 	exempt.Events = append(exempt.Events[:len(exempt.Events)-1],
 		mt.At(102000).Src(boss).Dst(a).Spell(water.ExemptAura, "Required wash").Aura(model.AuraApplied, "DEBUFF").Build(),
 		mt.At(103000).Src(boss).Dst(a).Spell(water.Spell.ID, "Boiling Water").Damage(30000, 0).Build())
-	p = avoidableCounts(t, exempt, c, a)
-	if len(score.OfficerAvoidableExplanations(3345, p.Evidence.Counts, c)) != 0 {
+	p = avoidableCounts(t, exempt, waterOff, a)
+	if len(score.OfficerAvoidableExplanations(3345, p.Evidence.Counts, waterOff)) != 0 {
 		t.Fatal("exempt hit was presented as an officer-forgiven mistake")
 	}
 }
 
+// Two listed abilities of one boss at different weights: the officer
+// vocabulary lists two spells of the Battalion (3339), Boulder Toss (every
+// hit admitted, like Boiling Water) and Fel Fire (a stay rule: a hit 750-1300
+// ms after his previous one is admitted, like Rotting Spit).
 func TestOfficerAvoidableScopeAndExactWeights(t *testing.T) {
-	c := officerConfig(t, `{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":true,"weight":0.5},{"encounterId":3345,"spellId":1263738,"enabled":true,"weight":0.25},{"encounterId":3337,"spellId":1250494,"enabled":false}],"progressBosses":[]}`)
+	c := officerConfig(t, `{"enabled":true,"abilities":[{"encounterId":3339,"spellId":1291088,"enabled":true,"weight":0.5},{"encounterId":3339,"spellId":1313148,"enabled":true,"weight":0.25},{"encounterId":3337,"spellId":1250494,"enabled":false}],"progressBosses":[]}`)
+	requireNoDroppedEntry(t, c)
 	f := officerWaterFight()
+	f.EncounterID = 3339
+	f.Events[len(f.Events)-1].SpellID = 1291088 // the 30000 hit: Boulder Toss
 	a := f.Players[0]
 	boss := model.Actor{ID: f.BossUnits[0]}
 	f.Events = append(f.Events,
-		mt.At(105000).Src(boss).Dst(a).Spell(1263738, "Rotting Spit").Damage(10000, 0).Build(),
-		mt.At(106000).Src(boss).Dst(a).Spell(1263738, "Rotting Spit").Damage(10000, 0).Build())
+		mt.At(105000).Src(boss).Dst(a).Spell(1313148, "Fel Fire").Damage(10000, 0).Build(),
+		mt.At(106000).Src(boss).Dst(a).Spell(1313148, "Fel Fire").Damage(10000, 0).Build())
 	p := avoidableCounts(t, f, c, a)
 	// Weight each ability before summing, preserve reaction admission, round once.
 	if p.Evidence.Counts["points_tenths.avoidable"] != 913 || p.Evidence.Counts["avoidable_damage"] != 40000 {
@@ -183,8 +183,9 @@ func TestOfficerAvoidableScopeAndExactWeights(t *testing.T) {
 func TestOfficerAvoidableSummaryBoundAndNoDeathReclassification(t *testing.T) {
 	f := officerWaterFight()
 	a := f.Players[0]
-	off := officerConfig(t, `{"enabled":false,"abilities":[],"progressBosses":[]}`)
-	baseline := officerConfig(t, "")
+	// The retired 3345 entry: three abilities (no officer entry names one).
+	off := gharalisOfficerConfig(t, retiredGharalis, `{"enabled":false,"abilities":[],"progressBosses":[]}`)
+	baseline := gharalisOfficerConfig(t, retiredGharalis, "")
 	ds := []model.Death{mt.DeathOf(a, f.ID, 104000, model.CauseAvoidable).Owner(model.OwnerPlayer, a.Name).Build()}
 	before := part(t, playerScore(t, score.Score([]model.Fight{f}, ds, nil, baseline), a), "mechanics")
 	after := part(t, playerScore(t, score.Score([]model.Fight{f}, ds, nil, off), a), "mechanics")
@@ -255,11 +256,12 @@ func TestOfficerAvoidableAfterWipeCall(t *testing.T) {
 		}
 	})
 	t.Run("miasma_weighted", func(t *testing.T) {
-		c := officerConfig(t, `{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1298630,"enabled":true,"weight":0.5}],"progressBosses":[]}`)
-		f := fbFight(fbGharalis, append(wipe, fbAura(1000, model.AuraApplied, fbP(1), fbMiasmaAura), fbHit(8000, fbP(1), fbP(6), fbMiasma, 361), fbHit(25000, fbP(1), fbP(6), fbMiasma, 361))...)
+		// The retired Reeking Miasma rule on the listed spell 1328846.
+		c := gharalisOfficerConfig(t, gharalisCarrierOnListed, `{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":true,"weight":0.5}],"progressBosses":[]}`)
+		f := fbFight(fbGharalis, append(wipe, fbAura(1000, model.AuraApplied, fbP(1), fbMiasmaAura), fbHit(8000, fbP(1), fbP(6), listedGharalisSpell, 361), fbHit(25000, fbP(1), fbP(6), listedGharalisSpell, 361))...)
 		f.Success = model.Some(0)
 		p := mechanics(f, c)
-		if got := p.Evidence.Counts["officer_carrier_hits.1298630"]; got != 1 {
+		if got := p.Evidence.Counts["officer_carrier_hits.1328846"]; got != 1 {
 			t.Fatalf("weighted carrier hits %d, want 1", got)
 		}
 		if got := p.Evidence.Counts["carrier_splash_hits"]; got != 1 {
