@@ -27,7 +27,9 @@ type Analysis struct {
 	// gapReset: the source cleared preparation where the previous parsed
 	// run ended (fights.Run.PrepReset), so the gap's outside lines credit
 	// this run nothing (trimNight, R9c). Not scored, published or hashed.
-	gapReset                           bool
+	gapReset bool
+	// listed: the ids instances.json lists, for trimNight's zone calls.
+	listed                             map[int64]bool
 	NightID, RawHash, Revision         string
 	Bosses, CoverageSum, CoverageCount int64
 	Advanced                           bool
@@ -209,6 +211,10 @@ func analyze(ctx context.Context, raw io.Reader, c cfg.Config, ceiling int64) ([
 	if len(parsed.Runs) > 100 {
 		return nil, ErrParseBudget
 	}
+	listed := map[int64]bool{}
+	for _, i := range c.Instances.Instances {
+		listed[i.ID] = true
+	}
 	var out []Analysis
 	var previousEnd int64
 	previousReset := false
@@ -233,7 +239,7 @@ func analyze(ctx context.Context, raw io.Reader, c cfg.Config, ceiling int64) ([
 		// refuses it too).
 		a := Analysis{RawHash: parsed.Source.SHA256, Advanced: run.Advanced, Ambiguous: run.AmbiguousClock, Bosses: int64(len(v.spans)), spans: v.spans}
 		// The gap belongs to the later run, including its zone-in and prelude.
-		a.offset, a.length, a.first, a.gapReset = start, end-start, first, gapReset
+		a.offset, a.length, a.first, a.gapReset, a.listed = start, end-start, first, gapReset, listed
 		scores := v.night.Result()
 		if score.Validate(scores) != nil {
 			return nil, ErrProtocol

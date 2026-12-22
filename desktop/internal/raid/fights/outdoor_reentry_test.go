@@ -9,7 +9,8 @@ import (
 )
 
 // Open-world zones in newer logs carry their map id (a non-zero instance id)
-// with difficulty 0; older logs write instance 0. Both are outside.
+// with difficulty 0; older logs write instance 0. An exit can also keep the
+// raid's difficulty on the map id. All are outside.
 var outdoorZones = []struct {
 	name       string
 	id         int64
@@ -18,6 +19,7 @@ var outdoorZones = []struct {
 	{"legacy-map-0", 0, 0},
 	{"map-1", 1, 0},
 	{"invented-map-9", 9, 0},
+	{"map-1-raid-difficulty", 1, 9},
 }
 
 func raidZone(ms int64) model.Event {
@@ -171,5 +173,74 @@ func TestOutdoorMixedExitsOneNight(t *testing.T) {
 		if r.Fights[i].Partial || !reflect.DeepEqual(r.Fights[i].Events, want) {
 			t.Fatalf("fight %d crossed an exit", i)
 		}
+	}
+}
+
+// Only a listed instance reads an unlisted id with a difficulty as its exit.
+// From an unlisted instance or an open-world map, to a listed one, or as the
+// first zone after a header, the line opens its own run as before.
+func TestStaleDifficultyExitControls(t *testing.T) {
+	for _, tc := range []struct {
+		name             string
+		from, difficulty int64
+		to               int64
+	}{
+		{"from-unlisted-instance", 98, 9, 1},
+		{"from-open-world-map", 43, 0, 1},
+		{"to-listed-instance", 43, 9, 42},
+		{"after-header", 0, 0, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			es, at, want := []model.Event{headerAt(0, headerRaw)}, int64(1000), 1
+			if tc.from != 0 {
+				first := instanceBoss(7, at, tc.from, 20)
+				es = append(append(es, outdoorZone(1, tc.from, tc.difficulty)), first...)
+				at, want = first[len(first)-1].TimeMs+100, 2
+			}
+			es = append(append(es, outdoorZone(at, tc.to, 9)), hit(at+1), hit(at+2))
+			r := build(t, es, params())
+			if len(r.Runs) != want || r.Runs[want-1].InstanceID != tc.to || len(r.Runs[want-1].Fights) != 1 {
+				t.Fatalf("runs=%d want=%d: %+v", len(r.Runs), want, r.Runs)
+			}
+		})
+	}
+}
+
+// Once an exit named an unlisted id, a later line naming that id is outside
+// too, whatever its difficulty, and does not restart the re-entry clock. A
+// header forgets it, and another unlisted id still opens its own run.
+func TestRepeatedStaleExitStaysOutside(t *testing.T) {
+	gap := params().ReentryGapMs
+	for _, tc := range []struct {
+		name            string
+		exit, id, after int64 // the exit's difficulty, the repeated id, the return after the exit
+		header          bool
+		runs            int
+	}{
+		{"stale-exit", 9, 1, 30000, false, 1},
+		{"plain-exit", 0, 1, 30000, false, 1},
+		{"below-gap", 9, 1, gap - 1, false, 1},
+		{"at-gap", 9, 1, gap, false, 2},
+		{"other-unlisted-id", 9, 98, 30000, false, 3},
+		{"after-header", 9, 1, 30000, true, 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			first := instanceBoss(7, 1000, 43, 20)
+			out := first[len(first)-1].TimeMs + 100
+			es := append([]model.Event{headerAt(0, headerRaw), raidZone(1)}, first...)
+			es = append(es, outdoorZone(out, 1, tc.exit))
+			if tc.header {
+				es = append(es, headerAt(out+1, headerRaw), outdoorZone(out+1, 98, 9)) // an empty visit
+			}
+			es = append(es, outdoorZone(out+2, tc.id, 9), hit(out+3), hit(out+4), raidZone(out+tc.after))
+			es = append(es, instanceBoss(8, out+tc.after+1, 43, 20)...)
+			r := build(t, es, params())
+			if len(r.Runs) != tc.runs {
+				t.Fatalf("runs=%d want=%d", len(r.Runs), tc.runs)
+			}
+			if tc.runs == 1 && len(r.Runs[0].Fights) != 2 || tc.runs == 3 && r.Runs[1].InstanceID != tc.id {
+				t.Fatalf("%+v", r.Runs)
+			}
+		})
 	}
 }
