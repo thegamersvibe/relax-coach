@@ -80,6 +80,8 @@ func TestExplainSpecActivity(t *testing.T) {
 			"active 40.0% of the time someone needed healing against 75.0% for the middle player of his spec on these bosses (Warcraft Logs)"},
 		"healer_mixed": {"healer", []actPull{{false, need(spec(36000, 3, 4), 50000, 20000)}, {true, need(role(36000, 1, 2), 50000, 20000)}},
 			"active 40.0% of the time someone needed healing against 62.5% weighted by that time: the middle player of his spec on 1 pull (Warcraft Logs, wipes adjusted to our raid), a role median of our raid on 1 pull"},
+		"healer_mixed_dry": {"healer", []actPull{{false, append(whole(36000, 3, 4, "spec_active_entries", 20), "need_ms", 300000, "need_active_ms", 80000, "forced_idle_ms", 100000)}, {true, need(role(36000, 1, 2), 50000, 20000)}},
+			"active 40.0% of the time someone needed healing (100 s dry left out) against 70.0%: the middle player of his spec on 1 pull (Warcraft Logs, wipes adjusted to our raid), a role median of our raid on 1 pull"},
 		"healer_role_only": {"healer", []actPull{{true, need(role(36000, 1, 2), 50000, 20000)}},
 			"active 40.0% of the time someone needed healing"},
 	} {
