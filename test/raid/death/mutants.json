@@ -766,6 +766,20 @@
   },
   {
     "file": "desktop/internal/raid/death/rule_avoidable.go",
+    "old": "\tif killing {\n\t\tm.OnePerSource = false",
+    "new": "\tif false {\n\t\tm.OnePerSource = false",
+    "killed_by": "TestAvoidableDeathOnePerSource",
+    "rule": "1.12.0 fix 4: a second contact of the same boulder can own the death"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_avoidable.go",
+    "old": "\tif killing {\n\t\tm.OnePerSource = false",
+    "new": "\tif true {\n\t\tm.OnePerSource = false",
+    "killed_by": "TestAvoidableDeathOnePerSource",
+    "rule": "1.12.0 fix 4: a majority still counts one hit per boulder"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_avoidable.go",
     "old": "for i := c.start; i <= c.end; i++ {",
     "new": "for i := 0; i <= c.end; i++ {",
     "killed_by": "TestAvoidableDeathNeedsAdmittedHit",
