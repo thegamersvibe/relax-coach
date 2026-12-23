@@ -247,8 +247,8 @@
   },
   {
     "file": "desktop/native_picker.go",
-    "old": "0x0040 | 0x0010 | 0x0200 | 0x4000",
-    "new": "0x0040 | 0x0010 | 0x0200 | 0x0000",
+    "old": "0x0800 | 0x1000",
+    "new": "0x0800",
     "killed_by": "TestRaidPageNativePickerSpec"
   },
   {
