@@ -113,8 +113,8 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   mode, is refused.
 - `WarcraftLogsReaderReady` is on: a warcraftlogs cell scores the boss kill
   output part like a foreverlogs cell and writes
-  `external:warcraft-logs:<date>`. With a Forever Logs file nights are
-  unchanged except `configVersion`.
+  `external:warcraft-logs:<date>`. The switch itself changes no night scored
+  with a Forever Logs file except `configVersion`.
 - An app up to 1.9.18 refuses a Warcraft Logs file and keeps its cached Forever
   Logs copy.
 
@@ -147,6 +147,21 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   outside label on output only. The evidence counts say what was used
   (`docs/raid/NIGHT-FILE.md`).
 - `activity_channels` lists every rank of the 15 player channel spells.
+
+### Three mistakes cost more (scoring 1.11.0)
+
+| `count_penalties` | Before | Now | Per |
+|---|---|---|---|
+| `owned_death` | 40 | 100 | own-fault death at the pull, half of it at the end |
+| `avoidable_per_maxhp` | 50 | 100 | full health bar of avoidable damage |
+| `aggro_episode` | 15 | 30 | aggro episode of a non-tank |
+
+Why: independent reviews of two raid nights ranked players by their mistakes
+far more than our score did. An own-fault death used to cost about 0.4 points
+of a night; it now costs about 1. What counts as a mistake does not change, and
+neither does any part or measure weight. Each measure still stops at 0. The
+officers' saved rules carry none of these three prices, so they apply with
+saved rules too; an officer's weight on an ability still scales its price.
 
 ### Healer scoring (scoring 1.10.5)
 
@@ -859,7 +874,9 @@ change. The JSON `source` distinguishes measured evidence, rulings and guesses.
 | `death.lost_boss_gap_ms` | 4000 | Starting guess |
 | `death.summary_window_ms` | 10000 | Same as the death window |
 | `confidence.provisional_min_coverage` | 0.15 | Raid-1 architect ruling, starting value |
-| `count_penalties.owned_death` | 40 | Starting guess |
+| `count_penalties.owned_death` | 100 | Owner decision 23 December (was 40) |
+| `count_penalties.avoidable_per_maxhp` | 100 | Owner decision 23 December (was 50) |
+| `count_penalties.aggro_episode` | 30 | Owner decision 23 December (was 15) |
 | `count_penalties.boss_swing_taken` | retired | Replaced by `aggro_episode`; the loader refuses a penalty key no measure reads |
 | `count_penalties.better_item_in_bags` | 25 | Raid-1 architect ruling, per better-gear slot |
 | `new_at_60_seconds` | null (unchanged) | Prep-report label, not scored |
