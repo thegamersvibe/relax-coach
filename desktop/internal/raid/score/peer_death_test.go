@@ -115,3 +115,58 @@ func TestPeerDeathOnlyForHealers(t *testing.T) {
 		t.Fatalf("only patient dead: need %d, compared with %d/%d, want 50000 and 9/25", n["need_ms"], n["baseline_active_num"], n["baseline_active_den"])
 	}
 }
+
+// The hit that kills a healer shows him at 0 health. He is no patient for the
+// rest of the pull: the same score as with the death line alone, or alive. A
+// wound from before that hit stays one, as it would had he lived with it.
+func TestKillingHitLeavesNoPatient(t *testing.T) {
+	c := shareConfig(t, shareCells)
+	for name, kill := range map[string]bool{"kill": true, "wipe": false} {
+		t.Run(name, func(t *testing.T) {
+			// The third player is hurt from 100 s to 147 s; B goes on casting
+			// after that, when everyone is healthy.
+			read := func(more func(f model.Fight, a model.Actor) []model.Event) (model.Part, model.NightScore) {
+				f, a, b := twoHealers(kill, false, 101000, 0)
+				f.Events = slices.DeleteFunc(f.Events, func(e model.Event) bool {
+					return e.TimeMs == 100000 && e.HP.Present && (e.InfoUnit == a.ID || e.InfoUnit == b.ID)
+				})
+				f.Events = append(f.Events, hurt(147000, f, f.Players[2], 10000))
+				for at := int64(147000); at < 158000; at += 1500 {
+					f.Events = append(f.Events, castBy(at, b, 0))
+				}
+				f.Events = append(f.Events, more(f, a)...)
+				p, _, n := peerParts(t, f, a, b, c)
+				return p, n
+			}
+			line := func(a model.Actor) model.Event { return mt.At(125001).Dst(a).Died(0).Build() }
+			same := func(what string, got, want model.Part) {
+				t.Helper()
+				g, w := got.Evidence.Counts, want.Evidence.Counts
+				if !want.Tenths.Present || got.Tenths != want.Tenths || g["baseline_active_num"] != w["baseline_active_num"] || g["baseline_active_den"] != w["baseline_active_den"] {
+					t.Errorf("%s: activity %v against %d/%d, want %v against %d/%d", what, got.Tenths, g["baseline_active_num"], g["baseline_active_den"], want.Tenths, w["baseline_active_num"], w["baseline_active_den"])
+				}
+			}
+			alive, _ := read(func(model.Fight, model.Actor) []model.Event { return nil })
+			bare, bareNight := read(func(_ model.Fight, a model.Actor) []model.Event { return []model.Event{line(a)} })
+			hit, hitNight := read(func(f model.Fight, a model.Actor) []model.Event {
+				return []model.Event{hurt(125000, f, a, 0), line(a)}
+			})
+			same("death line alone", bare, alive)
+			same("killed from full health", hit, bare)
+			if hitNight.Tenths != bareNight.Tenths {
+				t.Errorf("night %v, want %v as with the death line alone", hitNight.Tenths, bareNight.Tenths)
+			}
+
+			wounded, _ := read(func(f model.Fight, a model.Actor) []model.Event {
+				return []model.Event{hurt(124000, f, a, 6000)}
+			})
+			killed, _ := read(func(f model.Fight, a model.Actor) []model.Event {
+				return []model.Event{hurt(124000, f, a, 6000), hurt(125000, f, a, 0), line(a)}
+			})
+			same("wounded, then killed", killed, wounded)
+			if wounded.Tenths.V >= alive.Tenths.V {
+				t.Errorf("fixture: a lasting wound gives %v, unhurt %v", wounded.Tenths, alive.Tenths)
+			}
+		})
+	}
+}

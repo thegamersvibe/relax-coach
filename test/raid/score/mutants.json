@@ -3902,6 +3902,20 @@
     "rule": "only his own death is set aside"
   },
   {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "\t\tif e.InfoUnit == v.actor.ID && e.HP.V <= 0 {\n",
+    "new": "\t\tif false && e.InfoUnit == v.actor.ID {\n",
+    "killed_by": "TestKillingHitLeavesNoPatient",
+    "rule": "the killing hit leaves no patient behind"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "\t\tif e.InfoUnit == v.actor.ID && e.HP.V <= 0 {\n",
+    "new": "\t\tif e.InfoUnit == v.actor.ID {\n",
+    "killed_by": "TestKillingHitLeavesNoPatient",
+    "rule": "a wound from before the killing hit stays"
+  },
+  {
     "file": "desktop/internal/raid/score/spec_activity.go",
     "old": "if profile == \"DRUID.feral\" && v.role == \"tank\" {",
     "new": "if profile == \"DRUID.feral\" && v.role == \"tank\" && f.Success.V == 1 {",

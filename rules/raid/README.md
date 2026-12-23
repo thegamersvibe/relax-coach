@@ -121,7 +121,8 @@ Activity:
   held, up to the death at most; without one it counts its cooldown. Public
   numbers must be measured the same way.
 - A healer's own death never eases his comparison: the other healers' need is
-  also read as if he had lived, and the lower of the two scores stands.
+  also read as if he had lived, and the lower of the two scores stands. The
+  killing hit does not make him their patient; a wound from before it does.
 
 ### Warcraft Logs baseline (scoring 1.11.0)
 

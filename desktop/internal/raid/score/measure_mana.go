@@ -71,7 +71,10 @@ func manaViews(f model.Fight, all map[string]*playerView, c cfg.Config) {
 }
 
 // asIfHeLived is all with the other healers' need read as if healer v had not
-// died; nil when he did not die or is not judged over need time.
+// died; nil when he did not die or is not judged over need time. The killing
+// hit's 0 health goes with the death, or his corpse would be their patient to
+// the end of the pull. A wound from before it stays: without the death he
+// would have had it too.
 func asIfHeLived(f model.Fight, v *playerView, all map[string]*playerView, c cfg.Config) map[string]*playerView {
 	if !needAware(v, c) {
 		return nil
@@ -80,6 +83,11 @@ func asIfHeLived(f model.Fight, v *playerView, all map[string]*playerView, c cfg
 	lived := slices.DeleteFunc(slices.Clone(events), func(e model.Event) bool { return e.Dst.ID == v.actor.ID && e.IsDeath() })
 	if len(lived) == len(events) {
 		return nil
+	}
+	for i, e := range lived {
+		if e.InfoUnit == v.actor.ID && e.HP.V <= 0 {
+			lived[i].HP = model.Opt{}
+		}
 	}
 	out := maps.Clone(all)
 	for id, p := range all {
