@@ -661,6 +661,33 @@ class SimExportTests(unittest.TestCase):
         self.assertEqual(fields(build(ns))[1], '1766440000.12930;18397;14558')
         self.assertIsNone(g.SLOTREADS[15])
 
+    def test_the_box_says_when_only_the_account_bank_was_read(self):
+        _, g, ns = client('C_Bank.CanViewBank = function(kind) return BANKOPEN and kind == 2 end')
+        bank_read(g)
+        self.assertEqual(box(g, ns), 'Bank: left out, only the account bank was read. Open your bank for 5 seconds.')
+        self.assertEqual(fields(ns.SimExport.text)[1], '-', 'the format has no bank without the character bank')
+
+    def test_the_box_says_when_the_account_bank_was_not_read(self):
+        lua, g, ns = client('LATE[13001] = true')
+        g.OPENBANK()
+        while g.RUN():
+            pass
+        g.CLOSEBANK()
+        line = 'Bank: read 22 Dec 21:46<1766440000> (account bank not read)'
+        self.assertEqual(box(g, ns), line)
+        self.assertEqual(fields(ns.SimExport.text)[1], '1766440000.12930;18397;14558')
+        saved = lua.eval(SERIALIZE)(g.ForeverCoachDB)
+        _, g2, ns2 = client(saved)
+        self.assertEqual(box(g2, ns2), line, 'after a reload too')
+        bank_read(g2)
+        self.assertEqual(box(g2, ns2), 'Bank: read 22 Dec 21:46<1766440000>')
+        self.assertEqual(ns2.SimExport.text, VECTOR)
+        # no account tab, or no account bank at this banker: nothing is missing
+        for setup in ('ACCTABS = {}', 'ACCVIEW = false'):
+            _, g, ns = client(setup)
+            bank_read(g)
+            self.assertEqual(box(g, ns), 'Bank: read 22 Dec 21:46<1766440000>', setup)
+
     def test_an_account_only_bank_keeps_the_characters_snapshot(self):
         lua, g, ns = client()
         bank_read(g)
@@ -821,7 +848,7 @@ class SimExportTests(unittest.TestCase):
         g.WAIT(5)
         g.CLOSEBANK()
         self.assertEqual(g.REQUESTS[14558], 1, 'one request across all tries on the first visit')
-        self.assertEqual(bank_line(ns), NOT_READ)
+        self.assertEqual(bank_line(ns), 'Bank: left out, only the account bank was read. Open your bank for 5 seconds.')
         g.OPENBANK()
         g.WAIT(5)
         g.CLOSEBANK()

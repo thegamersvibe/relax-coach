@@ -435,6 +435,10 @@ function S:SaveBank()
         elseif read == nil then
             done = false
         end
+        local bank = FC:Char().bank
+        if key == "account" and read ~= false and type(bank) == "table" then
+            bank.accountMissed = not savedBank(key) or nil -- there is an account bank here and no read of it: the box says so
+        end
     end
     return done
 end
@@ -491,9 +495,11 @@ local function when(at) return (tostring(FC.plain(FC.safe(date, "%d %b %H:%M", a
 
 function S:BankLine()
     local at, items, accountAt = self:Bank()
+    if not at and savedBank("account") then return "Bank: left out, only the account bank was read. Open your bank for 5 seconds." end
     if not at then return "Bank: not read yet. Open your bank once, then run this again." end
     local line = "Bank: read " .. when(at)
     if accountAt and accountAt < at and when(accountAt) ~= when(at) then line = line .. " (account bank " .. when(accountAt) .. ")" end
+    if not accountAt and FC:Char().bank.accountMissed == true then line = line .. " (account bank not read)" end
     return line .. (#items >= S.BANK_MAX and " (first " .. S.BANK_MAX .. " items)" or "")
 end
 
