@@ -44,6 +44,9 @@ func TestRaidRebuiltLogIsNeverUploaded(t *testing.T) {
 		if !strings.Contains(html, `id="raid-ranked"`) || strings.Contains(html, `id="raid-rebuilt"`) != rebuilt {
 			t.Fatalf("rebuilt %v: page or its note is wrong", rebuilt)
 		}
+		if strings.Contains(html, "saved locally · queued for guild upload when eligible") == rebuilt || strings.Contains(html, "not saved or uploaded") != rebuilt {
+			t.Fatalf("rebuilt %v: the page header is wrong", rebuilt)
+		}
 		if queued := m.Status().Pending > 0; queued == rebuilt {
 			t.Fatalf("rebuilt %v: queued %v", rebuilt, queued)
 		}
@@ -130,6 +133,20 @@ func TestRaidImportKeepsTheOpenRebuiltLog(t *testing.T) {
 	during = func() {}
 	raidCallHTML(t, b, "raidImportReport", raidImportArg("next", ""))
 	left("next")
+}
+
+// A crash skips the clean-up at close, so the next start does it.
+func TestRaidRebuiltLogsGoAtTheNextStart(t *testing.T) {
+	_, a, _ := raidOpeningFixture(t)
+	dir := raidReports(nil).Dir
+	path := filepath.Join(dir, "WarcraftLogs-AbCdEfGh12345678.txt")
+	if err := errors.Join(os.MkdirAll(dir, 0700), os.WriteFile(path, nil, 0600)); err != nil {
+		t.Fatal(err)
+	}
+	newNativeBridge(a, false, nativeServices{})
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("a rebuilt log outlived the crash: %v", err)
+	}
 }
 
 func TestRaidRebuiltLogsGoWithTheApp(t *testing.T) {

@@ -277,8 +277,8 @@
   },
   {
     "file": "desktop/native_shell.js",
-    "old": "else if (generation===raidGeneration && context===reportGeneration) message(raidDisplayText(err.message));",
-    "new": "else if (generation===raidGeneration && context===reportGeneration) clearRaids();",
+    "old": "else if ((generation===raidGeneration || run && run===raidImports && $('nav-raids')) && context===reportGeneration) message(raidDisplayText(err.message));",
+    "new": "else if ((generation===raidGeneration || run && run===raidImports && $('nav-raids')) && context===reportGeneration) clearRaids();",
     "killed_by": "TestRaidPageRouteErrors"
   },
   {

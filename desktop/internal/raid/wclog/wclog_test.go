@@ -156,7 +156,8 @@ func TestImportRebuildsAReport(t *testing.T) {
 	if _, err = os.Stat(old); err != nil {
 		t.Fatalf("an import removed another rebuilt log: %v", err)
 	}
-	f.client.Clean(path)
+	// The kept log's path may be spelled another way than Clean finds it.
+	f.client.Clean(f.client.Dir + string(filepath.Separator) + "." + string(filepath.Separator) + filepath.Base(path))
 	if _, err = os.Stat(old); !os.IsNotExist(err) {
 		t.Fatalf("Clean kept an older rebuilt log: %v", err)
 	}
@@ -225,6 +226,28 @@ func TestImportRefusals(t *testing.T) {
 		if _, err := newFakeSite(t).client.Import(context.Background(), testCode, id, time.UTC); err == nil {
 			t.Errorf("client ID %q accepted", id)
 		}
+	}
+}
+
+// A redirect could carry the login off, so it is refused, not followed.
+func TestImportRefusesRedirects(t *testing.T) {
+	f, ctx := newFakeSite(t), context.Background()
+	if _, err := f.client.Import(ctx, testCode, testID, time.UTC); err != nil {
+		t.Fatal(err)
+	}
+	reached := 0
+	elsewhere := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reached++
+		io.WriteString(w, testHead)
+	}))
+	defer elsewhere.Close()
+	redirect := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, elsewhere.URL, http.StatusTemporaryRedirect)
+	}))
+	defer redirect.Close()
+	f.client.base = redirect.URL
+	if _, err := f.client.Import(ctx, testCode, "", time.UTC); err == nil || !strings.Contains(err.Error(), "error 307") || reached != 0 {
+		t.Fatalf("redirect: %v, followed %d times", err, reached)
 	}
 }
 

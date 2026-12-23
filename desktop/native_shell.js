@@ -519,7 +519,7 @@ $('wowhead-names').addEventListener('change',async()=>{
 $('farm-body').addEventListener('change',event=>{ if (event.target && event.target.id === 'farm-house') filterFarmHouse(); });
 // Raids are removed, not CSS-hidden, when admission changes. No retained
 // template/fragment contains a locked account's raid data.
-let raidGeneration = 0, raidVerdictGeneration = 0;
+let raidGeneration = 0, raidVerdictGeneration = 0, raidPagesShown = 0;
 const raidLocks = new Map();
 const raidContext = result => JSON.stringify([result && result.Game,result && result.Account]);
 const raidLocked = result => raidLocks.get(raidContext(result));
@@ -533,7 +533,7 @@ function lockRaids(error, key = raidContext(lastReport || renderedReport)) {
   if (key === raidContext(lastReport || renderedReport)) { clearRaids();message(text); }
 }
 function clearRaids() {
-  ++raidGeneration;
+  ++raidGeneration;++raidPagesShown;
   if ($('raids-view') && !$('raids-view').hidden) show('report');
   if ($('raids-view')) $('raids-view').remove();
   if ($('nav-raids')) $('nav-raids').remove();
@@ -580,22 +580,47 @@ document.addEventListener('click',event=>{
   }
 });
 let raidImports=0;
-async function requestRaid(action) {
+function replaceRaids(html) {
+  $('raids-view').outerHTML=html;++raidPagesShown;
+  syncRaidNavigation();
+}
+// Shows what Go has open now. It supersedes no request, so a file picker still
+// open keeps its reply, and it leaves the user on the page they went to.
+async function reloadRaids(context) {
+  let html,shown;
+  do {
+    shown=raidPagesShown;html=await rc.raidPage();
+    if (context!==reportGeneration || !$('nav-raids')) return;
+  } while (shown!==raidPagesShown); // another page came meanwhile: ask again
+  const visible=!$('raids-view').hidden;
+  replaceRaids(html);
+  if (visible) show('raids');
+}
+// run: the import's number, 0 for any other request. An import takes long
+// enough for the user to load the page again meanwhile. It has then still
+// changed the open log, so its outcome is never dropped within the account.
+async function requestRaid(action,run = 0) {
   if (switchingAccount || switchingFolder || !$('nav-raids')) return;
   const generation=++raidGeneration, context=reportGeneration;
   const key=raidContext(lastReport || renderedReport);
   try {
     const html=await action();
-    if (generation!==raidGeneration || context!==reportGeneration || !$('nav-raids')) return;
+    if (context!==reportGeneration || !$('nav-raids')) return;
+    if (generation!==raidGeneration) {
+      if (!run || typeof html!=='string') return;
+      const failed=new DOMParser().parseFromString(html,'text/html').querySelector('[data-raid-failed]');
+      if (failed) throw Error(failed.textContent.trim()); // not opened: the page on screen stays
+      await reloadRaids(context); // only Go knows what is open after both requests
+      return;
+    }
     if (typeof html!=='string') return; // Native picker cancellation leaves the current night intact.
-    $('raids-view').outerHTML=html;
-    syncRaidNavigation();
+    replaceRaids(html);
     userNavigated=true;show('raids');
     return true;
   } catch(err) {
     // A refusal owns its account's lock even when newer work superseded its HTML.
     if (isRaidRefusal(err)) lockRaids(err,key);
-    else if (generation===raidGeneration && context===reportGeneration) message(raidDisplayText(err.message));
+    else if ((generation===raidGeneration || run && run===raidImports && $('nav-raids')) && context===reportGeneration) message(raidDisplayText(err.message));
   }
 }
 document.addEventListener('click',event=>{
@@ -615,7 +640,7 @@ document.addEventListener('click',event=>{
     // Importing again ends the earlier call while its own line must stay.
     const run=++raidImports;
     message(progress);
-    requestRaid(()=>rc.raidImportReport({report,clientId})).then(()=>{ if (run===raidImports && $('global-status').textContent===progress) message(''); });
+    requestRaid(()=>rc.raidImportReport({report,clientId}),run).then(()=>{ if (run===raidImports && $('global-status').textContent===progress) message(''); });
   }
   else if (event.target.closest('[data-raid-officer]')) requestRaid(rc.raidChooseOfficer);
   else if (event.target.closest('[data-raid-officer-open]')) {

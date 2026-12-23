@@ -143,6 +143,91 @@ test('the import progress line ends even when newer work replaced its page',asyn
  $('nav-raids').click();await settle();finish();await settle();
  assert.equal($('global-status').textContent,'');
 });
+test('an import that ends after the Raids page was loaded again still shows its log',async t=>{
+ let finish,page=raid;
+ const {$,calls}=await setup(t,{reportRefresh:()=>report(true),raidPage:()=>page,raidImportReport:()=>new Promise(r=>{finish=()=>{page=opened;r(opened);};})});
+ $('nav-raids').click();await settle();$('raid-import').click();await settle();
+ $('nav-report').click();$('nav-raids').click();await settle();
+ assert.equal($('raid-ranked'),null);assert.match($('global-status').textContent,/Importing from Warcraft Logs/);
+ finish();await settle();
+ assert.ok($('raid-ranked'),'the page stayed on the old log');assert.equal($('raids-view').hidden,false);
+ assert.equal($('global-status').textContent,'');
+ assert.equal(calls.filter(r=>r.method==='raidPage').length,3);
+});
+test('an import error shows after the Raids page was loaded again, a replaced import stays silent',async t=>{
+ const fail=[];
+ const {$}=await setup(t,{reportRefresh:()=>report(true),raidPage:()=>raid,raidImportReport:()=>new Promise((_,r)=>fail.push(r))});
+ $('nav-raids').click();await settle();$('raid-import').click();await settle();$('raid-import').click();await settle();
+ fail[0](Error('replaced'));await settle();
+ assert.match($('global-status').textContent,/Importing from Warcraft Logs/);
+ $('nav-raids').click();await settle();fail[1](Error('no such report'));await settle();
+ assert.equal($('global-status').textContent,'no such report');
+});
+test('an imported log that cannot be scored says so after the Raids page was loaded again',async t=>{
+ let finish;
+ const failed=readFileSync(process.env.NATIVE_HTML_OUT+'.raid-open-error','utf8');
+ const {$,dom,calls}=await setup(t,{reportRefresh:()=>report(true),raidPage:()=>opened,raidImportReport:()=>new Promise(r=>finish=r)});
+ const why=new dom.window.DOMParser().parseFromString(failed,'text/html').querySelector('[data-raid-failed]').textContent.trim();
+ $('nav-raids').click();await settle();$('raid-import').click();await settle();$('nav-raids').click();await settle();
+ finish(failed);await settle();
+ assert.ok(why);assert.equal($('global-status').textContent,why);
+ assert.ok($('raid-ranked'),'the open log left the page');assert.equal(calls.filter(r=>r.method==='raidPage').length,2);
+});
+for(const picked of [true,false]) test('an import that ends while a file picker is open keeps the picker\'s reply, picked '+picked,async t=>{
+ let finish,pick,page=raid;
+ const chosen=opened.replace('id="raid-ranked"','id="raid-ranked" data-chosen');
+ const {$,dom}=await setup(t,{reportRefresh:()=>report(true),raidPage:()=>page,raidImportReport:()=>new Promise(r=>{finish=()=>{page=opened;r(opened);};}),raidChooseLog:()=>new Promise(r=>pick=r)});
+ $('nav-raids').click();await settle();$('raid-import').click();await settle();
+ dom.window.document.querySelector('[data-raid-log]').click();await settle();
+ finish();await settle();assert.ok($('raid-ranked'),'the import is not shown behind the picker');
+ pick(picked ? chosen : null);await settle();
+ assert.equal($('raid-ranked').hasAttribute('data-chosen'),picked);
+});
+test('a page that arrives while an ended import reloads cannot leave the old log on screen',async t=>{
+ let finish;const pages=[];
+ const {$}=await setup(t,{reportRefresh:()=>report(true),raidPage:()=>new Promise(r=>pages.push(r)),raidImportReport:()=>new Promise(r=>finish=r)});
+ $('nav-raids').click();await settle();pages[0](raid);await settle();
+ $('raid-import').click();await settle();$('nav-raids').click();await settle();
+ finish(opened);await settle();assert.equal(pages.length,3);
+ pages[1](raid);await settle();pages[2](opened);await settle();
+ assert.equal(pages.length,4);pages[3](opened);await settle();
+ assert.ok($('raid-ranked'));assert.equal($('global-status').textContent,'');
+});
+test('an import that ends after the user left the reloaded Raids page does not pull them back',async t=>{
+ let finish,page=raid;
+ const {$}=await setup(t,{reportRefresh:()=>report(true),raidPage:()=>page,raidImportReport:()=>new Promise(r=>{finish=()=>{page=opened;r(opened);};})});
+ $('nav-raids').click();await settle();$('raid-import').click();await settle();
+ $('nav-raids').click();await settle();$('nav-report').click();finish();await settle();
+ assert.equal($('raids-view').hidden,true);assert.equal($('report-view').hidden,false);assert.ok($('raid-ranked'));
+});
+test('a reload held across a lock and a new admission asks again',async t=>{
+ let finish,locked=false,held=null,page=raid;
+ const chosen=opened.replace('id="raid-ranked"','id="raid-ranked" data-chosen');
+ const {$}=await setup(t,{reportRefresh:()=>report(true),raidPage:()=>{if(locked)throw Error('Raids locked: ended');return held ? new Promise(r=>held.push(r)) : page},raidImportReport:()=>new Promise(r=>finish=r)});
+ $('nav-raids').click();await settle();$('raid-import').click();await settle();$('nav-raids').click();await settle();
+ const wait=held=[];finish(opened);await settle();assert.equal(wait.length,1);
+ held=null;locked=true;$('nav-raids').click();await settle();assert.equal($('nav-raids'),null);
+ locked=false;page=chosen;$('refresh').click();await settle();assert.ok($('raid-ranked').hasAttribute('data-chosen'));
+ wait[0](opened);await settle();
+ assert.ok($('raid-ranked').hasAttribute('data-chosen'),'the reply from before the lock replaced the page');
+});
+test('a late import error cannot replace a Raids lock message',async t=>{
+ let fail,locked=false;
+ const {$}=await setup(t,{reportRefresh:()=>report(true),raidPage:()=>{if(locked)throw Error('Raids locked: officer access ended');return raid},raidImportReport:()=>new Promise((_,r)=>fail=r)});
+ $('nav-raids').click();await settle();$('raid-import').click();await settle();
+ locked=true;$('nav-raids').click();await settle();
+ fail(Error('no such report'));await settle();
+ assert.equal($('nav-raids'),null);assert.match($('global-status').textContent,/Raids locked: officer access ended/);
+});
+test('an import that ends after an account switch shows nothing',async t=>{
+ let finish;
+ const {$,dom,calls}=await setup(t,{reportRefresh:()=>report(true),raidPage:()=>raid,raidImportReport:()=>new Promise(r=>finish=r),selectAccount:()=>report(true,'B#2')});
+ $('nav-raids').click();await settle();$('raid-import').click();await settle();
+ $('account-select').value='B#2';$('account-select').dispatchEvent(new dom.window.Event('change',{bubbles:true}));await settle();
+ const before=calls.filter(r=>r.method==='raidPage').length;
+ finish(opened);await settle();
+ assert.equal($('raid-ranked'),null);assert.equal(calls.filter(r=>r.method==='raidPage').length,before);
+});
 test('importing again keeps the progress line until the newer import ends',async t=>{
  const finish=[];
  const {$}=await setup(t,{reportRefresh:()=>report(true),raidPage:()=>raid,raidImportReport:()=>new Promise(r=>finish.push(r))});

@@ -139,12 +139,14 @@ func replaceFile(path string, write func(io.Writer) error) error {
 // copies, so the caller cleans after every import, keeping the log on screen,
 // and when the app ends. A file that is in use stays for the next Clean.
 func (c *Client) Clean(keep string) {
+	kept, keepErr := os.Stat(keep) // compared as a file: its path can be spelled another way
 	for _, pattern := range []string{"WarcraftLogs-*.txt", ".partial-*"} {
 		files, _ := filepath.Glob(filepath.Join(c.Dir, pattern))
 		for _, file := range files {
-			if file != keep {
-				os.Remove(file)
+			if info, err := os.Stat(file); file == keep || keepErr == nil && err == nil && os.SameFile(info, kept) {
+				continue
 			}
+			os.Remove(file)
 		}
 	}
 }
@@ -289,7 +291,7 @@ func (c *Client) query(ctx context.Context, token, query string, vars map[string
 	case status == http.StatusUnauthorized:
 		return errLogin
 	case status == http.StatusTooManyRequests:
-		return errors.New("your hourly Warcraft Logs limit is used up; try again in an hour")
+		return errors.New("the hourly Warcraft Logs limit is used up; try again in an hour")
 	case status != http.StatusOK:
 		return fmt.Errorf("Warcraft Logs answered with error %d; try again later", status)
 	}
