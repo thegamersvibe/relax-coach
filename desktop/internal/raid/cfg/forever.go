@@ -85,6 +85,50 @@ type ForeverCell struct {
 	Median  float64 `json:"median"`
 	P75     float64 `json:"p75"`
 	Entries int64   `json:"entries"`
+	// P90 and Pooled belong to the share metrics only (ShareMetric): the top
+	// tenth's share, and whether the numbers are the spec's over all bosses.
+	P90    *float64 `json:"p90,omitempty"`
+	Pooled *bool    `json:"pooled,omitempty"`
+}
+
+// The share metrics (scoring 1.11.0): the part of a kill a player of the spec
+// was active, over the whole pull, or for a healer over the time someone
+// needed healing. Values are shares of 1. Warcraft Logs files only.
+const (
+	MetricActivity     = "activity"
+	MetricActivityNeed = "activity_need"
+)
+
+// ShareMetric reports a metric whose cells hold shares, not rates.
+func ShareMetric(metric string) bool { return metric == MetricActivity || metric == MetricActivityNeed }
+
+func (v ForeverCell) clone() ForeverCell {
+	v.Profile, v.P90, v.Pooled = copyPointer(v.Profile), copyPointer(v.P90), copyPointer(v.Pooled)
+	return v
+}
+
+// checkShare is the extra shape of a share cell, and the refusal of its two
+// fields on any other metric. The caller has checked median and p75.
+func (v ForeverCell) checkShare(wcl bool) error {
+	if !ShareMetric(v.Metric) {
+		if v.P90 != nil {
+			return fmt.Errorf(".p90: only for activity metrics")
+		}
+		if v.Pooled != nil {
+			return fmt.Errorf(".pooled: only for activity metrics")
+		}
+		return nil
+	}
+	if !wcl {
+		return fmt.Errorf(".metric: %s needs a Warcraft Logs file", v.Metric)
+	}
+	if v.Median <= 0 {
+		return fmt.Errorf(".median: a share must be above 0")
+	}
+	if v.P90 == nil || *v.P90 < v.P75 || *v.P90 > 1 {
+		return fmt.Errorf(".p90: required, at least p75 and at most 1")
+	}
+	return nil
 }
 
 func (b *ForeverBaseline) clone() *ForeverBaseline {
@@ -99,7 +143,7 @@ func (b *ForeverBaseline) clone() *ForeverBaseline {
 	}
 	out.Cells = slices.Clone(b.Cells)
 	for i := range out.Cells {
-		out.Cells[i].Profile = copyPointer(out.Cells[i].Profile)
+		out.Cells[i] = out.Cells[i].clone()
 	}
 	return &out
 }
@@ -168,6 +212,18 @@ func decodeForever(raw []byte, c *Config) (*ForeverBaseline, error) {
 	for i, v := range rawBosses {
 		if s, ok := v["source"]; ok && bytes.Equal(s, []byte(`""`)) {
 			return nil, fmt.Errorf("bosses[%d].source: cannot be empty", i)
+		}
+	}
+	// An explicit null would read as absent: refuse it.
+	var rawCells []map[string]json.RawMessage
+	if err := json.Unmarshal(fields["cells"], &rawCells); err != nil {
+		return nil, err
+	}
+	for i, v := range rawCells {
+		for _, key := range []string{"p90", "pooled"} {
+			if s, ok := v[key]; ok && bytes.Equal(s, []byte("null")) {
+				return nil, fmt.Errorf("cells[%d].%s: cannot be null", i, key)
+			}
 		}
 	}
 	if c.Scoring.ForeverBaseline == nil {
@@ -264,7 +320,7 @@ func decodeForever(raw []byte, c *Config) (*ForeverBaseline, error) {
 		if !bosses[v.BossID] {
 			return nil, fmt.Errorf("cells[%d].bossId: unknown boss", i)
 		}
-		if v.Metric != "dps" && v.Metric != "hps" {
+		if v.Metric != "dps" && v.Metric != "hps" && !ShareMetric(v.Metric) {
 			return nil, fmt.Errorf("cells[%d].metric: unknown metric", i)
 		}
 		if math.IsNaN(v.Median) || math.IsInf(v.Median, 0) || v.Median < 0 {
@@ -272,6 +328,9 @@ func decodeForever(raw []byte, c *Config) (*ForeverBaseline, error) {
 		}
 		if math.IsNaN(v.P75) || math.IsInf(v.P75, 0) || v.P75 < v.Median {
 			return nil, fmt.Errorf("cells[%d].p75: must be finite and at least median", i)
+		}
+		if err := v.checkShare(wcl); err != nil {
+			return nil, fmt.Errorf("cells[%d]%w", i, err)
 		}
 		if v.Entries < 0 {
 			return nil, fmt.Errorf("cells[%d].entries: must be non-negative", i)
@@ -336,8 +395,7 @@ func (c *Config) ForeverCell(encounter int64, profile, metric string) (ForeverCe
 	}
 	for _, v := range b.Cells {
 		if v.BossID == boss && v.Metric == metric && v.Profile != nil && *v.Profile == profile && v.Entries >= int64(c.Scoring.ForeverBaseline.MinEntries) && v.Median > 0 {
-			v.Profile = copyPointer(v.Profile)
-			return v, b.Date, true
+			return v.clone(), b.Date, true
 		}
 	}
 	return ForeverCell{}, "", false
