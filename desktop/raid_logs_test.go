@@ -71,6 +71,9 @@ func TestRaidLogManualPathAndFailures(t *testing.T) {
 	if _, err := raidLogChoices(root); err == nil {
 		t.Fatal("missing Logs accepted")
 	}
+	if _, err := openRaidLog(root, ""); err == nil || err.Error() != raidNoLogText(root) {
+		t.Fatalf("missing Logs shows %v", err)
+	}
 	if err := os.Mkdir(filepath.Join(root, "Logs"), 0700); err != nil {
 		t.Fatal(err)
 	}

@@ -138,6 +138,7 @@ var meleeCellsReady = score.MeleeCellsReady
 
 // NewBuilder seeds a run's builder. offsetH reports fight i's clock offset.
 func NewBuilder(run fights.Run, offsetH func(int) (int8, bool), save []byte, c cfg.Config, o Options) *Builder {
+	c = c.ForRun(run.FirstPull())
 	b := &Builder{c: c, o: o, kind: run.Kind, offsetH: offsetH}
 	b.prep, b.prepErr = Prep(save, run.Fights, offsetH)
 	b.classCasts = run.ClassCasts

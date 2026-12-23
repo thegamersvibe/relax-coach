@@ -83,7 +83,7 @@
      "Date": "3 Feb 2026",
      "Logger": "Nonraidmember-Example",
      "Duration": "4m39s",
-     "ConfigVersion": "1.10.7",
+     "ConfigVersion": "1.11.0",
      "LogStatus": "complete",
      "NonRaidLabel": "Dungeon run",
      "Dungeon": true,
@@ -1310,8 +1310,8 @@
      ]
     },
     "NightFile": {
-     "configVersion": "1.10.7",
-     "contentHash": "8bb8a247f8ae5a75c35788ff3a95843050a2423ab23546583e507f0372f02b56",
+     "configVersion": "1.11.0",
+     "contentHash": "ec5e0f0cd76563f005c80cc5af313daa8177b951c1dcff29b8913b9b76803f06",
      "fights": [
       {
        "durationMs": 60000,
@@ -1867,7 +1867,7 @@
      "Date": "3 Feb 2026",
      "Logger": "Nonraidmember-Example",
      "Duration": "4m39s",
-     "ConfigVersion": "1.10.7",
+     "ConfigVersion": "1.11.0",
      "LogStatus": "complete",
      "NonRaidLabel": "Dungeon run",
      "Dungeon": true,
@@ -3094,8 +3094,8 @@
      ]
     },
     "NightFile": {
-     "configVersion": "1.10.7",
-     "contentHash": "5dc34648723c981a3338bfab1d85aec24ce1a2fbeba5680da34a70d1a0149a31",
+     "configVersion": "1.11.0",
+     "contentHash": "07a18e1f10a67e62dd1134c8bfe9c59d59bacb0233b3f21a0ab1eca260da3791",
      "fights": [
       {
        "durationMs": 60000,
@@ -3716,7 +3716,7 @@
      "Date": "3 Feb 2026",
      "Logger": "Nonraidmember-Example",
      "Duration": "3m20s",
-     "ConfigVersion": "1.10.7",
+     "ConfigVersion": "1.11.0",
      "LogStatus": "partial",
      "NonRaidLabel": "Dungeon run",
      "Dungeon": true,
@@ -4613,8 +4613,8 @@
      ]
     },
     "NightFile": {
-     "configVersion": "1.10.7",
-     "contentHash": "ebbc58a15d3f005aead8c1ce0524d71342fab22ca05b675cc8b92925a721f2c3",
+     "configVersion": "1.11.0",
+     "contentHash": "710b0d11e2c7ec73a260cab07acac7d8aab7b82c23cad7927e98bf711085fd34",
      "fights": [
       {
        "durationMs": 6001,
@@ -4989,7 +4989,7 @@
      "Date": "3 Feb 2026",
      "Logger": "Nonraidmember-Example",
      "Duration": "3m20s",
-     "ConfigVersion": "1.10.7",
+     "ConfigVersion": "1.11.0",
      "LogStatus": "partial",
      "NonRaidLabel": "Dungeon run",
      "Dungeon": true,
@@ -5886,8 +5886,8 @@
      ]
     },
     "NightFile": {
-     "configVersion": "1.10.7",
-     "contentHash": "7d1c6403612b83d3c7da7801f7ed054eae0c1a8f8046393aac6d2c97474dd430",
+     "configVersion": "1.11.0",
+     "contentHash": "32cea61497f8322437c71b06309af7377a67a72f9236654408e3b75f7e5a2bbd",
      "fights": [
       {
        "durationMs": 6001,
@@ -6325,7 +6325,7 @@
      "Date": "3 Feb 2026",
      "Logger": "Nonraidmember-Example",
      "Duration": "1m20s",
-     "ConfigVersion": "1.10.7",
+     "ConfigVersion": "1.11.0",
      "LogStatus": "partial",
      "NonRaidLabel": "Unlisted instance run",
      "Dungeon": false,
@@ -7793,7 +7793,7 @@
      "Date": "3 Feb 2026",
      "Logger": "Nonraidmember-Example",
      "Duration": "1m20s",
-     "ConfigVersion": "1.10.7",
+     "ConfigVersion": "1.11.0",
      "LogStatus": "partial",
      "NonRaidLabel": "Unlisted instance run",
      "Dungeon": false,

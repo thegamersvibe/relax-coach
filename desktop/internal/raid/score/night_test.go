@@ -137,15 +137,15 @@ func TestNightWeightsAndConfidence(t *testing.T) {
 	ds := []model.Death{mt.DeathOf(a, wipe.ID, wipe.StartMs, model.CauseAvoidable).Owner(model.OwnerPlayer, a.Name).Build()}
 	ns := score.Score([]model.Fight{kill, wipe}, ds, nil, c)
 	n := ns[0]
-	// 100 at weight 1, 60 at weight 0.5*0.5; both have coverage .625
+	// 100 at weight 1, 0 at weight 0.5*0.5; both have coverage .625
 	// (deaths 50 of the 80 that apply to a tank, 1.9.11 C1).
-	if n.Tenths != model.Some(920) || n.Coverage != 62 || !slices.Contains(n.Fights[1].Flags, "lowConfidenceFight") {
+	if n.Tenths != model.Some(800) || n.Coverage != 62 || !slices.Contains(n.Fights[1].Flags, "lowConfidenceFight") {
 		t.Fatalf("weighted %+v", n)
 	}
 	// Local span is 60s in both: the low-confidence flag must use server duration.
 	wipe.DurationMs = model.Some(45000)
 	n = score.Score([]model.Fight{kill, wipe}, ds, nil, c)[0]
-	if n.Tenths != model.Some(867) || slices.Contains(n.Fights[1].Flags, "lowConfidenceFight") {
+	if n.Tenths != model.Some(667) || slices.Contains(n.Fights[1].Flags, "lowConfidenceFight") {
 		t.Fatalf("duration boundary %+v", n)
 	}
 	trash := fixture("tank")
@@ -153,7 +153,7 @@ func TestNightWeightsAndConfidence(t *testing.T) {
 	trash.Boss = false
 	ds = []model.Death{mt.DeathOf(a, trash.ID, trash.StartMs, model.CauseAvoidable).Owner(model.OwnerPlayer, a.Name).Build()}
 	n = score.Score([]model.Fight{kill, trash, trash}, ds, nil, c)[0]
-	if n.Tenths != model.Some(980) {
+	if n.Tenths != model.Some(950) {
 		t.Fatalf("trash cap %+v", n)
 	}
 }

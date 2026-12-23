@@ -13,8 +13,9 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
 )
 
-// workerWarcraftLogsConfig is workerAbsorbConfig with the snapshot's only
-// mapped boss (42, encounter 3062) attributed to warcraftlogs.
+// workerWarcraftLogsConfig is workerAbsorbConfig with the synthetic
+// snapshot made a Warcraft Logs file, so its mapped boss (42, encounter 3062)
+// is attributed to warcraftlogs.
 func workerWarcraftLogsConfig(t *testing.T) cfg.Config {
 	t.Helper()
 	files := fstest.MapFS{}
@@ -37,7 +38,14 @@ func workerWarcraftLogsConfig(t *testing.T) cfg.Config {
 	if err := json.Unmarshal(raw, &v); err != nil {
 		t.Fatal(err)
 	}
-	v["bosses"].([]any)[0].(map[string]any)["source"] = "warcraftlogs"
+	// A Warcraft Logs file throughout: the loader refuses a warcraftlogs boss
+	// in a Forever Logs file.
+	src := v["source"].(map[string]any)
+	src["name"], src["url"] = "Warcraft Logs", "https://forever.warcraftlogs.com/"
+	src["filters"].(map[string]any)["damageMode"] = "all-enemies"
+	for _, b := range v["bosses"].([]any) {
+		b.(map[string]any)["source"] = "warcraftlogs"
+	}
 	if raw, err = json.Marshal(v); err != nil {
 		t.Fatal(err)
 	}

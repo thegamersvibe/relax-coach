@@ -101,7 +101,7 @@ func TestRaidPrepDiagnosticsDeathsAndPurity(t *testing.T) {
 		t.Fatal("diagnostics or scores discarded")
 	}
 	for _, p := range got.Scores[0].Fights[0].Parts {
-		if p.Name == "mechanics" && (p.Evidence.Counts["owned_deaths"] != 1 || p.Tenths != model.Some(600)) {
+		if p.Name == "mechanics" && (p.Evidence.Counts["owned_deaths"] != 1 || p.Tenths != model.Some(0)) {
 			t.Fatal("deaths did not reach score")
 		}
 		if p.Name == "preparation" && p.Tenths.Present {

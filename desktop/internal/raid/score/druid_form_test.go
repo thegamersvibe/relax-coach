@@ -76,6 +76,9 @@ func druidConfig(t *testing.T, source string) cfg.Config {
 	if source != "" {
 		v["bosses"].([]any)[0].(map[string]any)["source"] = source
 	}
+	if source == "warcraftlogs" {
+		wclAttribution(v)
+	}
 	cells := v["cells"].([]any)
 	for _, c := range []struct {
 		class, spec, profile string

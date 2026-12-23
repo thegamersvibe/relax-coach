@@ -148,6 +148,16 @@ func (b *nativeBridge) raidActionLockedFrom(method, arg string, save []byte, src
 	if len(pages) == 0 {
 		return renderRaidScreenFor(b.app.game, raidScreen{Error: "no nights found in this combat log"})
 	}
+	if method == "raidOpen" {
+		// A log often starts with a short visit without a boss: open on the
+		// first night that has a night file. The visit stays selectable.
+		for i := range pages {
+			if pages[i].NightFile.Name != "" {
+				selection.Night = i
+				break
+			}
+		}
+	}
 	if selection.Night >= len(pages) {
 		return renderRaidScreenFor(b.app.game, raidScreen{Error: "invalid night selection"})
 	}

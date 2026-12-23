@@ -102,6 +102,20 @@ func TestExplainExternalBaselineLine(t *testing.T) {
 	}
 }
 
+// A pull compared with a Warcraft Logs snapshot keeps the same line and names
+// that source.
+func TestExplainWarcraftLogsBaselineLine(t *testing.T) {
+	in := dpsInput(t)
+	p := part("output", 800, counts("compared_total", 120000, "compared_ms", 60000, "baseline_median_num", 1600, "baseline_median_den", 1, "measured.forever_dps", 1))
+	p.Baseline, p.BaselineEntries = "external:warcraft-logs:2026-12-16", model.Some(42)
+	in.Night.Fights[0].Parts[0] = p
+	in.Summary.Parts["output"] = rat(800)
+	why, _ := explainShown(in)
+	if !strings.HasSuffix(why[0], "1.25× the warcraft-logs median for ROGUE.combat on Old Gloomlurker (baseline n=42, 2026-12-16)") {
+		t.Fatalf("external line %q", why[0])
+	}
+}
+
 // With L2's avoidable measure present, the mechanics line and the fix name
 // the ability, its hits and its share of the player's damage taken.
 func TestExplainAvoidableFromL2Data(t *testing.T) {

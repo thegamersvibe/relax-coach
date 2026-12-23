@@ -20,8 +20,8 @@ import (
 // the night files main 81bb5e22 (scoring 1.10.2, no 3489 entry) publishes,
 // both when every dps hit goes to the caster and when one dps splits his
 // damage onto the melee unit: byte for byte once configVersion and
-// contentHash (the scoring version moves past main's) are masked, and
-// nothing else. testdata/barrow-3489-nontank-*.json are main's files.
+// contentHash (the scoring version moves past main's) are masked and the
+// card's later "Against our own raid." is taken out, and nothing else. testdata/barrow-3489-nontank-*.json are main's files.
 
 var (
 	baseHolder = model.Actor{ID: "Player-999-FB0B0001", Name: "SampleT-TestRealm", Flags: 0x511}
@@ -108,7 +108,13 @@ func TestBarrow3489NonTankNightIsBaseBytes(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !bytes.Equal(maskVersion(t, got), maskVersion(t, want)) {
+		// 1.11.0 adds one sentence to the card's example pulls; without it the
+		// night is still main's.
+		added := []byte(" Against our own raid.")
+		if !bytes.Contains(got, added) {
+			t.Fatalf("split=%t: no example names its comparison", tc.split)
+		}
+		if !bytes.Equal(maskVersion(t, bytes.ReplaceAll(got, added, nil)), maskVersion(t, want)) {
 			g, w := sha256.Sum256(got), sha256.Sum256(want)
 			t.Errorf("split=%t: night file %s, want base %s (%s)", tc.split, hex.EncodeToString(g[:]), hex.EncodeToString(w[:]), tc.file)
 		}

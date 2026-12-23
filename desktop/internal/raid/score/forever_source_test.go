@@ -39,6 +39,9 @@ func sourcedForeverConfig(t *testing.T, source string) cfg.Config {
 		t.Fatal(err)
 	}
 	v["bosses"].([]any)[0].(map[string]any)["source"] = source
+	if source == "warcraftlogs" {
+		wclAttribution(v)
+	}
 	raw, err = json.Marshal(v)
 	if err != nil {
 		t.Fatal(err)
@@ -49,6 +52,18 @@ func sourcedForeverConfig(t *testing.T, source string) cfg.Config {
 		t.Fatalf("snapshot with source %q refused: %v", source, err)
 	}
 	return c.Snapshot()
+}
+
+// wclAttribution makes the synthetic snapshot a Warcraft Logs file: the
+// loader refuses a warcraftlogs boss in a Forever Logs file, so a
+// warcraftlogs cell comes only from a file that is Warcraft Logs throughout.
+func wclAttribution(v map[string]any) {
+	src := v["source"].(map[string]any)
+	src["name"], src["url"] = "Warcraft Logs", "https://forever.warcraftlogs.com/"
+	src["filters"].(map[string]any)["damageMode"] = "all-enemies"
+	for _, b := range v["bosses"].([]any) {
+		b.(map[string]any)["source"] = "warcraftlogs"
+	}
 }
 
 func sourcedFight() model.Fight {
@@ -132,8 +147,12 @@ func TestForeverForeverLogsCellIgnoresWarcraftLogsSwitch(t *testing.T) {
 	}
 }
 
-func TestWarcraftLogsReaderSwitchOffUntilSiteReader(t *testing.T) {
-	if score.WarcraftLogsReaderReady {
-		t.Fatal("WarcraftLogsReaderReady is on: flip it only with the site night reader that accepts external:warcraft-logs:<date> and shows its attribution")
+// The site's night reader accepts external:warcraft-logs:<date> and dated nights
+// may use a Warcraft Logs file, so the producers apply warcraftlogs
+// cells. With the switch off a Warcraft Logs baseline would score every row by
+// the role method.
+func TestWarcraftLogsReaderSwitchOn(t *testing.T) {
+	if !score.WarcraftLogsReaderReady {
+		t.Fatal("WarcraftLogsReaderReady is off: a Warcraft Logs baseline would score every row by the role method")
 	}
 }
