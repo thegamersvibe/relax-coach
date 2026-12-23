@@ -122,13 +122,22 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
 
 - Why: specs are not equally busy by nature. One middle for the whole role
   took points from specs with slower attacks and gave them to fast casters.
+- `activity_by_spec` in `scoring.json` switches it on. Without the field (a
+  rules folder from 1.10.x) every player is compared with the role median as
+  in 1.10.7, even when the numbers file holds the metrics below.
 - A Warcraft Logs file may hold two more metrics per boss and spec.
   `activity` is active time over the whole pull. `activity_need` is a
   healer's active time over the time someone needed healing. Values are
   shares, with `0 < median <= p75 <= p90 <= 1`. `p90` is required. `pooled`
   true means the number is the spec's over all bosses. A Forever Logs file
   may not hold these metrics, and dps/hps cells may not hold the two fields.
-- How a player is measured does not change, and neither do the weights.
+- The weights do not change. How a player is measured changes in two places,
+  on every fight, trash, dungeons and fights without public numbers too:
+  `activity_channels` now lists all 70 ranks of the 15 player channel spells
+  (it held 10 ids and missed the other ranks, so a channel of such a rank
+  counted as one global cooldown), and a healer's need time runs on when he
+  dies (healer scoring, below). So activity can move without public numbers,
+  and one player's better measure can move the role median of the others.
 - Boss kill in a raid: half the middle is 0, the middle is 70, and the top is
   100, with straight lines between. The top is `p90`, but at least the
   middle + 0.05 and at most 1, so active the whole time is always 100.
@@ -139,14 +148,14 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
 - A `DRUID.feral` player who tanks the pull uses the `DRUID.bear` number, by
   role and not by form time.
 - No number with `forever_baseline.min_entries` entries, or too few players
-  on a wipe: the role median, as before. Trash, dungeons and files without
-  these metrics are unchanged.
+  on a wipe: compared with the role median, as before. Trash, dungeons and
+  files without these metrics are always compared that way; what is measured
+  there can still move (above).
 - A lone tank gets an activity score on a kill, still none on a wipe. An
   off-tank pull still has no activity.
 - The part keeps `baseline` `role` and no entries, because the site accepts an
   outside label on output only. The evidence counts say what was used
   (`docs/raid/NIGHT-FILE.md`).
-- `activity_channels` lists every rank of the 15 player channel spells.
 
 ### Three mistakes cost more (scoring 1.11.0)
 
@@ -205,9 +214,16 @@ and `contentHash` (and the planned death-verdict changes below).
   only when a dry episode had a death or damage on a living player in range
   (no swing-source duplicate lines, no corpse hits). A mana part with no
   measure leaves its weight.
-- Activity for a healer is need-aware: active time while someone needed
-  healing, less the dry episodes' time with every recovery on cooldown. Need,
-  life and range follow the player views: a dead player is alive again at the
+- Activity for a healer is need-aware: his active time while another living
+  player in reach needed healing, over all the time one did. Time dead counts
+  for a healer as it does for everyone: need time runs on through his own
+  death, with reach from his last known position, and his own wounds are no
+  need. His active time, his dry time and his forced idle (dry episodes' time
+  with every recovery on cooldown, taken out of both sides) count only while
+  he is alive. So the same casts never earn more Activity because he died.
+  From 1.10.5 until 1.11.0 need time stopped at his death; scores made in
+  between gave a healer who died too much Activity, or left it out. Life and
+  range follow the player views: a dead player is alive again at the
   effective revival or the first line proving life. A pull with under
   `confidence.low_confidence_fight_ms` of need time leaves Activity out; a
   pull with no health samples keeps the 1.10.4 Activity.

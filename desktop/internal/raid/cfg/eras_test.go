@@ -156,19 +156,20 @@ func (f erasDenied) Open(name string) (fs.File, error) {
 	return f.FS.Open(name)
 }
 
-// Without index.json the folder's other files are not read, and the config is
-// the one every app, test and public checkout has today.
+// Without the folder the config is the one every app, test and public checkout
+// has today.
 func TestErasAbsentIsToday(t *testing.T) {
 	t.Parallel()
 	files, _ := eraFiles(t)
-	delete(files, "eras/index.json")
-	files["eras/b.json"].Data = []byte("not json")
+	for _, name := range []string{"index.json", "a.json", "b.json"} {
+		delete(files, "eras/"+name)
+	}
 	got, err := cfg.LoadFS(files)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(got.Snapshot(), load(t, seedDir).Snapshot()) {
-		t.Fatal("a folder without index.json changed the config")
+		t.Fatal("no eras folder changed the config")
 	}
 }
 
@@ -197,7 +198,7 @@ func TestForRunPicksRow(t *testing.T) {
 			}
 		}
 	}
-	if c.Forever.Version != "2026-03-01.1" || c.Snapshot().Forever.Version != "2026-03-01.1" {
+	if c.Forever != nil || c.Snapshot().Forever != nil {
 		t.Fatal("ForRun changed the loaded config")
 	}
 }

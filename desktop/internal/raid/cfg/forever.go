@@ -176,6 +176,16 @@ var formerForeverProfiles = map[string]string{
 	"MAGE.battlemage_arcane":  "MAGE",
 }
 
+// maxSafeCount is the largest count the site reads exactly (2^53-1). A part's
+// evidence carries a cell's entries to it.
+const maxSafeCount = 1<<53 - 1
+
+// CheckForever reads a snapshot with this config's own loader, without
+// installing it.
+func (c *Config) CheckForever(raw []byte) (*ForeverBaseline, error) {
+	return decodeForever(raw, c.readOnly())
+}
+
 func decodeForever(raw []byte, c *Config) (*ForeverBaseline, error) {
 	d := json.NewDecoder(bytes.NewReader(raw))
 	if err := uniqueKeys(d, raw, "$"); err != nil {
@@ -290,6 +300,9 @@ func decodeForever(raw []byte, c *Config) (*ForeverBaseline, error) {
 		if v.BossID <= 0 || bosses[v.BossID] || v.Kills < 0 || strings.TrimSpace(v.Name) == "" {
 			return nil, fmt.Errorf("bosses[%d]: invalid or duplicate boss", i)
 		}
+		if v.Kills > maxSafeCount {
+			return nil, fmt.Errorf("bosses[%d].kills: above %d", i, int64(maxSafeCount))
+		}
 		bosses[v.BossID] = true
 		switch v.Source {
 		case "", ForeverSourceForeverLogs, ForeverSourceWarcraftLogs:
@@ -334,6 +347,9 @@ func decodeForever(raw []byte, c *Config) (*ForeverBaseline, error) {
 		}
 		if v.Entries < 0 {
 			return nil, fmt.Errorf("cells[%d].entries: must be non-negative", i)
+		}
+		if v.Entries > maxSafeCount {
+			return nil, fmt.Errorf("cells[%d].entries: above %d", i, int64(maxSafeCount))
 		}
 		if strings.TrimSpace(v.Class) == "" || strings.TrimSpace(v.Spec) == "" {
 			return nil, fmt.Errorf("cells[%d]: class and spec required", i)

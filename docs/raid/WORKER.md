@@ -474,10 +474,15 @@ the snapshots it names. Each row gives the UTC start times one snapshot covers:
 ]}
 ```
 
-* The run's first moment picks one row for the whole night: the log's local
-  time minus the UTC offset on its lines, never the server's zone. `from`
+* The start of the night's first complete boss pull picks one row for the whole
+  night: the log's local time minus the UTC offset on that line, never the
+  server's zone, and never what a logger recorded before the pull. `from`
   counts, `until` does not. A night past midnight, or across a change, keeps
-  the snapshot its start picked. Worker and page builder pick alike.
+  the snapshot that pull picked. Worker and page builder pick alike.
+* If the checked logs of one night still land on different rows (two clocks on
+  two sides of a change), the earliest of their first pulls decides for all.
+  Upload order and the reference log do not matter, the trimmed copy keeps the
+  row, and the night is not refused.
 * The picked snapshot is used whatever baseline the site sends (another file,
   a refused one or none); the officers' saved rules still apply. A boss the
   picked snapshot does not list is compared with our own raid, as before.
@@ -486,8 +491,13 @@ the snapshots it names. Each row gives the UTC start times one snapshot covers:
   summary's `score_config.baseline` still names the site's document.
 * The sha256 of `index.json` is part of the config identity, so a publication
   started under another table is restarted, never resumed.
-* No `index.json`: the folder is not read and nothing changes. That is every
-  app and this repository; the folder is git-ignored and never embedded.
+* No `eras` folder: no table, and nothing changes. That is every app and this
+  repository; the folder is git-ignored and never embedded.
+* A folder without a readable `index.json` (missing, or a broken link to the
+  file or to the folder) stops the run with `configuration_invalid`. To remove
+  the table, remove the whole folder.
+* With a valid table `baseline-forever.json` in the rules dir is not read, so a
+  broken one stops nothing.
 * A present table is checked whole at load: rows touch with no gap or overlap,
   only the first `from` and the last `until` are empty, every file exists with
   its sha256 and version and passes the normal loader. Anything else stops the

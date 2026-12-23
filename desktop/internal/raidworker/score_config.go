@@ -160,7 +160,8 @@ func appliedIdentity(note ScoreConfig, rules, baseline *configDoc, eras string) 
 
 // applyScoreConfig lays the site's documents over the built-in files with the
 // app's own loaders: the snapshot as baseline-forever.json (cfg.LoadFS, as the
-// app loads its hosted baseline cache), then the rules document from bytes
+// app loads its hosted baseline cache; a table of dated snapshots in the rules
+// dir goes before it), then the rules document from bytes
 // (cfg.LoadHostedFS, the app's hosted overlay). A document the loader refuses,
 // or one whose own revision/version is not the one the site named, is not
 // used: built-in rules, role baselines. Never a failure.
@@ -169,11 +170,17 @@ func applyScoreConfig(root fs.FS, rules, baseline *configDoc) (*cfg.Config, Scor
 	if baseline == nil {
 		note.Notes = append(note.Notes, "no_site_baseline")
 	} else {
-		with := replaceFile{root, foreverFileName, baseline.Body}
-		if c, e := cfg.LoadFS(with); e == nil && c.Forever != nil && c.Forever.Version == baseline.Version {
-			root, note.Baseline = with, "hosted:"+baseline.Version
+		without := replaceFile{root, foreverFileName, nil}
+		c, e := cfg.LoadFS(without)
+		if e != nil {
+			return nil, ScoreConfig{}, ErrConfig
+		}
+		// Checked by itself: with dated snapshots in the rules dir the config
+		// does not read this document, and the note still names it.
+		if b, e := c.CheckForever(baseline.Body); e == nil && b.Version == baseline.Version {
+			root, note.Baseline = replaceFile{root, foreverFileName, baseline.Body}, "hosted:"+baseline.Version
 		} else {
-			root, note.Baseline = replaceFile{root, foreverFileName, nil}, "role"
+			root, note.Baseline = without, "role"
 			note.Notes = append(note.Notes, "baseline_refused:"+baseline.Version)
 		}
 	}
