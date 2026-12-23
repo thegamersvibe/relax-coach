@@ -1267,6 +1267,166 @@ class SimExportTests(unittest.TestCase):
             g.WAIT(0.05)
         self.assertIn('22339', fields(build(ns))[1])
 
+    def test_steady_events_do_not_put_off_the_last_try(self):
+        # the character bank is empty; an event every 2 s for 20 s, closed 4 s after the last one
+        _, g, ns = client(TIMED + 'EMPTYTAB(6, 7)')
+        g.OPENBANK()
+        for _ in range(10):
+            g.WAIT(2)
+            g.FIRE('BAG_UPDATE_DELAYED')
+        g.WAIT(4)
+        g.CLOSEBANK()
+        self.assertEqual(bank_line(ns), 'Bank: read 22 Dec 21:46<1766440000>')
+        self.assertEqual(fields(build(ns))[1], '1766440000.13001,0,5')
+
+    def test_a_short_first_visit_with_events_is_a_read(self):
+        for events in (1, 3, 10):
+            for sec in (0.5, 1):
+                with self.subTest(events=events, closed_after=sec):
+                    _, g, ns = client(TIMED)
+                    g.OPENBANK()
+                    for _ in range(events):
+                        g.WAIT(0.9)
+                        g.FIRE('BAG_UPDATE_DELAYED')
+                    g.WAIT(sec)
+                    g.CLOSEBANK()
+                    self.assertEqual(build(ns), VECTOR)
+
+    def test_an_item_taken_out_leaves_the_list_during_steady_events(self):
+        for events in (3, 10):
+            for sec in (0.1, 1):
+                with self.subTest(events=events, closed_after=0.9 + sec):
+                    lua, g, ns = open_bank()
+                    lua.execute('CONT[7][2][40] = nil')
+                    for _ in range(events):
+                        g.FIRE('BAG_UPDATE_DELAYED')
+                        g.WAIT(0.9)
+                    g.WAIT(sec - 0.1)
+                    g.CLOSEBANK()
+                    self.assertEqual(fields(build(ns))[1].split('.')[1], '12930;18397;13001,0,5')
+
+    def test_events_in_step_with_the_retries_do_not_hold_them_back(self):
+        # the event is always just before the retry, or there is one all the time
+        for first, every, count in ((1.25, 1, 5), (0.05, 0.05, 100)):
+            with self.subTest(every=every):
+                _, g, ns = client(TIMED + 'EMPTYTAB(6, 7)')
+                g.OPENBANK()
+                g.WAIT(first)
+                for _ in range(count):
+                    g.FIRE('BAG_UPDATE_DELAYED')
+                    g.WAIT(every)
+                g.CLOSEBANK()
+                self.assertEqual(fields(build(ns))[1], '1766440000.13001,0,5')
+
+    def test_a_late_bank_is_not_trusted_sooner_because_of_events(self):
+        for every in (0.05, 0.3, 0.9, 1):
+            for blank, sec in (('6, 7, 15', 4.2), ('7', 4.2), ('6, 7, 15', 2), ('6, 7, 15', 1.2)):
+                with self.subTest(every=every, blank=blank, closed_after=sec):
+                    lua, g, ns = open_bank()
+                    before = fields(build(ns))[1].split('.')[1]
+                    g.CLOSEBANK()
+                    lua.execute(f'CLOCK = CLOCK + 60; EMPTYTAB({blank})')
+                    g.OPENBANK()
+                    opened = g.NOW
+                    while g.NOW - opened + every <= sec:
+                        g.WAIT(every)
+                        g.FIRE('BAG_UPDATE_DELAYED')
+                    g.WAIT(opened + sec - g.NOW)
+                    g.CLOSEBANK()
+                    g.WAIT(10)
+                    self.assertEqual(sorted(fields(build(ns))[1].split('.')[1].split(';')), sorted(before.split(';')))
+
+    def test_a_tab_that_arrives_starts_the_wait_for_the_others_again(self):
+        for sec, kept in ((3.9, True), (4.2, False)):
+            with self.subTest(closed_after=sec):
+                lua, g, ns = open_bank()
+                g.CLOSEBANK()
+                lua.execute('CLOCK = CLOCK + 60; tab = CONT[6]; EMPTYTAB(6, 7)')
+                g.OPENBANK()
+                g.WAIT(3.5)
+                lua.execute('CONT[6] = tab')
+                g.FIRE('BAG_UPDATE_DELAYED')
+                g.WAIT(sec)
+                g.CLOSEBANK()
+                self.assertEqual('14558' in build(ns), kept)
+
+    def test_a_read_that_changed_needs_a_whole_second_again(self):
+        # a first visit: tab 7 arrives with an event just before the retry
+        _, g, ns = client(TIMED + 'tab = CONT[7]; EMPTYTAB(7)')
+        g.OPENBANK()
+        g.WAIT(1.15)
+        g.CONT[7] = g.tab
+        g.FIRE('BAG_UPDATE_DELAYED')
+        g.WAIT(1)
+        self.assertEqual(bank_line(ns), 'Bank: left out, only the account bank was read. Open your bank for 5 seconds.')
+        g.WAIT(0.2)
+        self.assertEqual(build(ns), VECTOR)
+
+    def test_every_sign_of_a_tab_arriving_starts_the_wait_again(self):
+        # a first visit: what arrives without an event is first seen by the retry 1.3 s after opening
+        for late, arrives in (('tab = CONT[7]; EMPTYTAB(7)', 'CONT[7] = tab'),
+                              ('EMPTYTAB(7); CONT[7][1] = 0', 'CONT[7][1] = 98')):
+            with self.subTest(arrives=arrives):
+                lua, g, ns = client(TIMED + late)
+                g.OPENBANK()
+                g.WAIT(0.8)
+                lua.execute(arrives)
+                g.WAIT(1.4)
+                self.assertIsNone(ns.Char(ns).bank.char, 'seen once')
+                g.WAIT(0.2)
+                self.assertIsNotNone(ns.Char(ns).bank.char)
+        # only cloth arrives, with an event, after more than two seconds: the gear may be next
+        lua, g, ns = client(TIMED + 'EMPTYTAB(6, 7)')
+        g.OPENBANK()
+        g.WAIT(3)
+        lua.execute('CONT[6][2][2] = { 2589 }')
+        g.FIRE('BAG_UPDATE_DELAYED')
+        g.WAIT(0.9)
+        self.assertIsNone(ns.Char(ns).bank.char)
+        lua, g, ns = open_bank()
+        g.CLOSEBANK()
+        lua.execute('CLOCK = CLOCK + 60; EMPTYTAB(7)')
+        g.OPENBANK()
+        g.WAIT(3)
+        lua.execute('CONT[7][2][2] = { 2589 }')
+        g.FIRE('BAG_UPDATE_DELAYED')
+        g.WAIT(0.9)
+        self.assertIn('14558', build(ns))
+
+    def test_looks_of_different_visits_never_add_up(self):
+        lua, g, ns = open_bank()
+        g.CLOSEBANK()
+        lua.execute('CLOCK = CLOCK + 60; CONT[7] = { 98, { [1] = { 18397 } } }')
+        for _ in range(4):
+            g.OPENBANK()
+            g.WAIT(0.5)
+            g.CLOSEBANK()
+            g.WAIT(5)
+            self.assertIn('14558', build(ns))
+
+    def test_an_event_after_the_last_try_starts_all_tries_again(self):
+        lua, g, ns = open_bank()
+        g.CLOSEBANK()
+        lua.execute('CLOCK = CLOCK + 60; LATE[14558] = true')
+        g.OPENBANK()
+        g.WAIT(6)
+        g.FIRE('BAG_UPDATE_DELAYED')
+        g.WAIT(2.5)
+        lua.execute('LATE[14558] = nil')
+        g.WAIT(1)
+        self.assertEqual(ns.Char(ns).bank.char.at, g.CLOCK)
+
+    def test_an_event_at_the_last_try_does_not_end_the_wait(self):
+        # tab 7 arrives by itself and is first seen at 3.3 s; the event at 4.25 s takes the place of the last retry
+        lua, g, ns = client(TIMED + 'tab = CONT[7]; EMPTYTAB(6, 7)')
+        g.OPENBANK()
+        g.WAIT(3)
+        lua.execute('CONT[7] = tab')
+        g.WAIT(1.25)
+        g.FIRE('BAG_UPDATE_DELAYED')
+        g.WAIT(1.2)
+        self.assertEqual(fields(build(ns))[1], '1766440000.18397;14558;13001,0,5')
+
     def test_a_read_left_from_the_last_visit_does_not_run_in_the_next(self):
         lua, g, ns = open_bank()
         g.FIRE('BAG_UPDATE_DELAYED')

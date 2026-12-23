@@ -233,7 +233,7 @@ local S = {}
 FC.SimExport = S
 S.PREFIX = "RELAXSIM:2:"
 S.BANK_MAX = 400 -- items kept from one bank read
-S.BANK_TRIES = 5 -- reads after the last bank event while the client is still loading
+S.BANK_TRIES = 5 -- reads of a bank, a second apart, while the client may still be loading it
 
 function S.Check(text)
     local h = 0
@@ -384,7 +384,10 @@ local function holdsAll(read, items)
     return true
 end
 
-local function sameRead(a, b) return a.unknown == b.unknown and holdsAll(a, b.items) and holdsAll(b, a.items) end
+local function sameRead(a, b)
+    return a.unknown == b.unknown and a.partial == b.partial and a.blank == b.blank and a.any == b.any
+        and holdsAll(a, b.items) and holdsAll(b, a.items)
+end
 
 -- True when every saved item this read lacks is in the bags or worn now: moved out, not late.
 local function restIsCarried(read, items)
@@ -406,19 +409,24 @@ local function addNew(key, saved, read)
     FC:Char().bank[key] = saved
 end
 
--- One look at one bank; b is what this visit knows of it: look = the last whole read, tries = the retries so far.
+-- One look at one bank, by its own retry or for an event. b is what this visit knows of it: look = the last read,
+-- age = the retries due since the bank first looked like that, tries = those since its contents last changed with an event.
 -- True when there is nothing left to look at.
--- Saves the bank at once if all saved items are present or carried; otherwise requires two matching reads.
+-- Saves the bank at once if all saved items are present or carried; otherwise requires two matching reads a second apart
+-- (two seconds when an event asked for this one: something may be arriving right now).
 -- Waits for the last try if more equip slots are unreadable, all tabs are blank on a first visit, or a blank tab
 -- could explain missing items that aren't carried. Until then new items are added and none is removed.
-local function saveBank(key, b)
-    local at, before, done = FC.num(FC.safe(time)), b.look, false
+local function saveBank(key, b, retry)
+    local at, done = FC.num(FC.safe(time)), false
     local read = at and readBank(key)
-    b.look = nil
+    if not (read and b.look and sameRead(read, b.look)) then
+        b.look, b.age = read or nil, 0
+        if not retry then b.tries, b.wait = 0, nil end
+    end
     if read then
         local saved = savedBank(key)
         local kept = saved and (holdsAll(read, saved.items) or restIsCarried(read, saved.items))
-        local trusted = not read.partial and (kept or (before and sameRead(read, before)))
+        local trusted = not read.partial and (kept or b.age >= (retry and 1 or 2))
         local late = not kept and ((saved and read.blank) or not read.any)
         local lastTry = b.tries + 1 >= S.BANK_TRIES
         if trusted and (lastTry or (not late and read.unknown <= (saved and saved.unknown or 0))) then
@@ -430,7 +438,6 @@ local function saveBank(key, b)
             done = not saved or holdsAll(read, saved.items)
         else
             if saved then addNew(key, saved, read) end
-            b.look = not read.partial and read or nil
         end
     elseif read == false then
         done = true
@@ -443,19 +450,28 @@ local function saveBank(key, b)
 end
 
 -- One read of both banks for a burst of events. A bank that is still loading or needs a second look is then read a few
--- more times on its own timer; one that has its trusted read is left alone until the next event.
+-- more times on its own timer; one that has its trusted read is left alone until the next event. Events don't restart that
+-- timer unless the bank's contents changed. A retry due just before an event's read is left to that read.
 local banks, eventWaits, timers = {}, nil, 0
+local function newBank() return { age = 0, tries = 0 } end
 local function after(sec, fn)
     timers = timers + 1
     FC.later(sec, "bank" .. timers, fn)
 end
 
-local function look(key, b)
-    if not S.bankOpen or FC._loggingOut or saveBank(key, b) or b.tries + 1 >= S.BANK_TRIES then return end
+local function look(key, b, retry)
+    if not S.bankOpen or FC._loggingOut then return end
+    if saveBank(key, b, retry) or (retry and b.tries + 1 >= S.BANK_TRIES) then
+        banks[key] = newBank() -- read, or given up: the next event starts over
+        return
+    end
+    if b.wait then return end
+    local mine = {}
+    b.wait = mine
     after(1, function()
-        if banks[key] ~= b then return end -- an event started over
-        b.tries = b.tries + 1
-        look(key, b)
+        if banks[key] ~= b or b.wait ~= mine then return end -- another visit, or the contents changed
+        b.wait, b.age, b.tries = nil, b.age + 1, b.tries + 1
+        if not eventWaits then look(key, b, true) end
     end)
 end
 
@@ -479,8 +495,8 @@ bankEvents:SetScript("OnEvent", function(_, event)
     if opened or event == "BANKFRAME_CLOSED" then
         eventWaits = nil -- a read still in line belongs to the last visit
         S.bankOpen = opened -- closed: the contents may already be gone
+        banks = { char = newBank(), account = newBank() }
     end
-    banks = { char = { tries = 0 }, account = { tries = 0 } } -- something changed: the matching looks start again, a second apart
     if opened then FC._itemRequests = nil end
     if not S.bankOpen then return end
     readSoon(opened and 0.3 or 0.1) -- a change is read sooner: the bank may close right after it
