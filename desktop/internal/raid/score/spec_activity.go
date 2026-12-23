@@ -101,9 +101,10 @@ func specPoints(share, middle, top *big.Rat, c cfg.Config) *big.Rat {
 // wipe the pull's own level is taken out first: the median of share / middle
 // over the players of his role who have a public number, himself included.
 // ok is false when today's role rule has to judge him: no usable number, too
-// few such players on a wipe, or no raid boss pull with a known outcome.
+// few such players on a wipe, no raid boss pull with a known outcome, or
+// rules that do not ask for it (activity_by_spec).
 func specActivity(f model.Fight, v *playerView, all map[string]*playerView, c cfg.Config, warcraftLogs, raid bool) (partResult, bool) {
-	if !raid || !f.Boss || !f.Success.Present {
+	if !c.Scoring.ActivityBySpec || !raid || !f.Boss || !f.Success.Present {
 		return partResult{}, false
 	}
 	own, ok := standing(f, v, c, warcraftLogs)

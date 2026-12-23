@@ -122,6 +122,9 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
 
 - Why: specs are not equally busy by nature. One middle for the whole role
   took points from specs with slower attacks and gave them to fast casters.
+- `activity_by_spec` in `scoring.json` switches it on. Without the field (a
+  rules folder from 1.10.x) every player is compared with the role median as
+  in 1.10.7, even when the numbers file holds the metrics below.
 - A Warcraft Logs file may hold two more metrics per boss and spec.
   `activity` is active time over the whole pull. `activity_need` is a
   healer's active time over the time someone needed healing. Values are

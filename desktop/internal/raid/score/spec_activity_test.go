@@ -387,3 +387,21 @@ func TestSpecActivityEvidenceStaysSafe(t *testing.T) {
 		t.Fatalf("compared share %v", got)
 	}
 }
+
+// Rules without activity_by_spec keep the 1.10.7 comparison, whatever the
+// numbers file holds: a new worker over an older rules folder.
+func TestSpecActivityNeedsTheRulesField(t *testing.T) {
+	c, plain := shareConfig(t, shareCells), shareConfig(t, nil)
+	if !c.Scoring.ActivityBySpec {
+		t.Fatal("the shipped rules ask for the comparison by spec")
+	}
+	c.Scoring.ActivityBySpec = false
+	for _, kill := range []bool{true, false} {
+		f := shareFight(kill, shareRow{"dps", "WARRIOR.fury", 40000}, shareRow{"dps", "ROGUE.combat", 50000}, shareRow{"dps", "MAGE.fire", 30000}, shareRow{"healer", "PRIEST.holy", 26000})
+		f.Events = append(f.Events, hurt(101000, f, f.Players[0], 5000))
+		got, today := shareNight(model.RunRaid, f, c), shareNight(model.RunRaid, f, plain)
+		if !reflect.DeepEqual(got, today) {
+			t.Fatalf("kill=%v: %+v, want %+v", kill, got, today)
+		}
+	}
+}

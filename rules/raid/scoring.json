@@ -188,6 +188,7 @@
   ],
   "new_at_60_seconds": null,
   "activity_cast_cap_ms": 10000,
+  "activity_by_spec": true,
   "gcd_ms": 1500,
   "gcd_energy_ms": 1000,
   "rounding_step": 0.1,
