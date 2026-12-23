@@ -3022,5 +3022,35 @@
     "old": "at := startMs - int64(offsetH)*time.Hour.Milliseconds()",
     "new": "at := startMs",
     "killed_by": "TestForRunPicksRow"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "return fmt.Errorf(\".metric: %s needs a Warcraft Logs file\", v.Metric)",
+    "new": "return nil",
+    "killed_by": "TestActivityCellsRefused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if v.P90 == nil || *v.P90 < v.P75 || *v.P90 > 1 {",
+    "new": "if v.P90 == nil || *v.P90 > 1 {",
+    "killed_by": "TestActivityCellsRefused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if v.P90 == nil || *v.P90 < v.P75 || *v.P90 > 1 {",
+    "new": "if v.P90 == nil || *v.P90 < v.P75 {",
+    "killed_by": "TestActivityCellsRefused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "return fmt.Errorf(\".p90: only for activity metrics\")",
+    "new": "return nil",
+    "killed_by": "TestActivityCellsRefused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "return fmt.Errorf(\".pooled: only for activity metrics\")",
+    "new": "return nil",
+    "killed_by": "TestActivityCellsRefused"
   }
 ]
