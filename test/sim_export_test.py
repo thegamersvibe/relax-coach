@@ -105,11 +105,11 @@ SIMGEAR = {
 CLIENT = r'''
 STATE.class, STATE.race, STATE.level = "MAGE", "Gnome", 60
 function UnitRace() return "Gnome", STATE.race end
--- Forever has no such functions; the shared mock's are for the other suites
-GetNumTalentTabs, GetNumTalents, GetTalentTabInfo, GetTalentInfo = nil, nil, nil, nil
+-- Forever has no such functions
+UnitCharacterPoints, GetNumTalentTabs, GetNumTalents, GetTalentTabInfo, GetTalentInfo = nil, nil, nil, nil, nil
 -- Talents: node id = 1000 * tree + 100 - k, so the client's ascending ids are the reverse of the wanted order. Positions
 -- are the client's: 600 units between squares, the three trees next to each other, a few squares 10 units off.
-SPECGROUP, CONFIGS, RANKS, NODES, HEADERS, STAGED = 1, { [1] = 501 }, { [501] = {} }, {}, {}, false
+SPECGROUP, CONFIGS, RANKS, NODES, HEADERS, STAGED, UNSPENT = 1, { [1] = 501 }, { [501] = {} }, {}, {}, false, 0
 local LEFT = { 1020, 5020, 9080 }
 function TALENTS(trees)
   NODES, HEADERS = {}, {}
@@ -134,6 +134,11 @@ C_Traits = {
   ConfigHasStagedChanges = function() return STAGED end,
   GetConfigInfo = function(config) if RANKS[config] then return { ID = config, treeIDs = { 77 } } end end,
   GetGroupDisplayInfoByTreeID = function(tree) assert(tree == 77); return HEADERS end,
+  -- the points left to spend: the first currency, as in the client's talent window
+  GetTreeCurrencyInfo = function(config, tree, exclude)
+    assert(RANKS[config] and tree == 77 and type(exclude) == "boolean")
+    return { { traitCurrencyID = 1, quantity = UNSPENT, spent = 0 }, { traitCurrencyID = 2, quantity = 99, spent = 0 } }
+  end,
   GetTreeNodes = function(tree)
     assert(tree == 77)
     local ids = {}
@@ -1054,6 +1059,170 @@ class SimExportTests(unittest.TestCase):
             self.assertEqual(box(g, ns), 'Bank: read 22 Dec 21:46<1766440000>', bad)
             bank_read(g)
             self.assertEqual(build(ns), VECTOR, 'the next read repairs it: ' + bad)
+
+
+RULES = json.loads((ROOT / 'rules' / 'rules.json').read_text(encoding='utf-8'))
+SPECS = {'WARRIOR': 'arms fury protection', 'PALADIN': 'holy protection retribution', 'HUNTER': 'beast_mastery marksmanship survival',
+         'ROGUE': 'assassination combat subtlety', 'PRIEST': 'discipline holy shadow', 'SHAMAN': 'elemental enhancement restoration',
+         'MAGE': 'arcane fire frost', 'WARLOCK': 'affliction demonology destruction', 'DRUID': 'balance feral restoration'}
+
+
+def spend(cls, picks):
+    """Lua: this class's trees with one point in each talent named in picks."""
+    lua = [class_trees(cls), 'RANKS[501] = {}']
+    left = list(picks)
+    for tab, tree in enumerate(TALENT_TABLE[cls]['trees'], 1):
+        for k, t in enumerate(tree['talents'], 1):
+            if t[0] in left:
+                lua.append(f'RANKS[501][{1000 * tab + 100 - k}] = {left.count(t[0])}')
+                left = [n for n in left if n != t[0]]
+    assert not left, left
+    return '; '.join(lua)
+
+
+def coach(cls, level, setup):
+    """A client whose first refresh has run, with the /coach window open."""
+    lua, g, ns = client(f'STATE.class, STATE.level = "{cls}", {level}; {setup}')
+    g.RUN()
+    g.SlashCmdList.FOREVERCOACH('')
+    return lua, g, ns, ns.Char(ns)
+
+
+def window(ns):
+    f = ns.UI.frame
+    return f.sub.GetText(f.sub) + '\n' + f.text.GetText(f.text)
+
+
+def order(key, upto):
+    return [name for lvl, name in RULES['talentBuilds'][key]['order'] if lvl <= upto]
+
+
+class CoachTalentTests(unittest.TestCase):
+    """Coach's own talent advice on a client that offers only what Forever loads."""
+
+    def test_the_spec_and_the_trees_of_every_class(self):
+        for cls, c in TALENT_TABLE.items():
+            with self.subTest(cls=cls):
+                spent = [sum(t[3] for t in tree['talents']) for tree in c['trees']]
+                _, _, ns, char = coach(cls, 60, class_trees(cls))
+                self.assertIsNone(char.lastError)
+                tabs = char.snapshot.talents.tabs
+                self.assertEqual([(t.name, t.spent) for t in tabs.values()], list(zip([t['name'] for t in c['trees']], spent)))
+                spec = SPECS[cls].split()[spent.index(max(spent))]
+                self.assertIn(f'spec: {spec} (talents)', window(ns))
+
+    def test_every_guide_followed_to_the_letter_has_nothing_to_correct(self):
+        for key in RULES['talentBuilds']:
+            if key in ('DRUID:balance', 'DRUID:restoration'):
+                continue  # their guide names talents the client does not have, see below
+            for level in (10, 25, 60):
+                with self.subTest(key=key, level=level):
+                    cls, spec = key.split(':')
+                    lua, _, ns, char = coach(cls, level, spend(cls, order(key, level)))
+                    char.specOverride = spec
+                    ns.Refresh(ns, 'test')
+                    self.assertIsNone(char.lastError)
+                    self.assertIsNone(char.talentPlan.next)
+                    self.assertEqual(char.talentPlan.offPlan, 0)
+                    self.assertNotIn('guide', window(ns).replace('leveling', ''))
+
+    def test_unspent_points_name_the_next_talent_of_the_players_own_spec(self):
+        _, g, ns, _ = coach('WARRIOR', 20, spend('WARRIOR', order('WARRIOR:fury', 18)) + '; UNSPENT = 2')
+        step = [name for lvl, name in RULES['talentBuilds']['WARRIOR:fury']['order'] if lvl == 19][0]
+        text = window(ns)
+        self.assertIn('2 unspent talent points', text)
+        self.assertRegex(text, 'Next per guide: ' + step)
+        self.assertRegex(text, r'Talents next\|r  21: [^\n]+\n[^\n]*Fury')
+        g.SlashCmdList.FOREVERCOACH('levelup')
+        card = ns.LevelUp.frame.text.GetText(ns.LevelUp.frame.text)
+        self.assertRegex(card, r'^\|cffffd54fTalent\|r  2 unspent talent points\n[^\n]*Next per guide: ' + step)
+
+    def test_talents_off_the_guide_are_seen(self):
+        picks = order('MAGE:frost', 12) + ['Incineration'] * 5
+        _, _, ns, char = coach('MAGE', 17, spend('MAGE', picks))
+        char.specOverride = 'frost'
+        ns.Refresh(ns, 'test')
+        self.assertIn('Talents differ from the guide at level 13', window(ns))
+        self.assertIn("5 talent points outside the guide's plan", window(ns))
+
+    def test_talent_changes_not_applied_yet_give_no_advice(self):
+        lua, g, ns, char = coach('WARRIOR', 20, spend('WARRIOR', order('WARRIOR:fury', 18)) + '; UNSPENT = 2')
+        self.assertIn('Next per guide', window(ns))
+        # the player clicks ten points in another tree and does not apply them
+        lua.execute('STAGED, UNSPENT = true, 0; for id = 3090, 3099 do RANKS[501][id] = 1 end')
+        ns.Refresh(ns, 'test')
+        text = window(ns)
+        self.assertNotIn('unspent', text)
+        self.assertNotIn('Talents next', text)
+        self.assertNotIn('guide', text.replace('leveling', ''))
+        self.assertIn('spec: fury (talents)', text, 'gear is still scored for the talents that count')
+        self.assertIn('Talents could not be read (talent changes not applied yet)', text)
+        self.assertIsNone(char.talentPlan)
+        self.assertNotIn('Talent|r', str(ns.LevelUp.Text(ns.LevelUp, ns.LevelUp.Build(ns.LevelUp, char))))
+        # ten more refreshes keep the spec, and a reload does
+        for _ in range(10):
+            ns.Refresh(ns, 'test')
+        self.assertIn('spec: fury (talents)', window(ns))
+        # applied: the client says so and the advice is back without opening the window again
+        lua.execute('STAGED, UNSPENT = false, 2; for id = 3090, 3099 do RANKS[501][id] = nil end')
+        g.RUN()
+        g.FIRE('TRAIT_CONFIG_UPDATED', 501)
+        g.RUN()
+        self.assertIn('Next per guide', window(ns))
+        self.assertNotIn('could not be read', window(ns))
+
+    def test_switching_the_talent_group_refreshes_the_advice(self):
+        lua, g, ns, _ = coach('WARRIOR', 20, spend('WARRIOR', order('WARRIOR:fury', 20)) + '; CONFIGS[2] = 502; RANKS[502] = { [3099] = 5 }')
+        self.assertIn('spec: fury (talents)', window(ns))
+        lua.execute('SPECGROUP = 2')
+        g.FIRE('ACTIVE_COMBAT_CONFIG_CHANGED', 502)
+        g.RUN()
+        self.assertIn('spec: protection (talents)', window(ns))
+
+    def test_unreadable_talents_say_so_instead_of_guessing(self):
+        _, g, ns, char = coach('WARRIOR', 20, 'CONFIGS = {}')
+        text = window(ns)
+        self.assertIn('Talents could not be read (no talent setup)', text)
+        self.assertNotIn('Talents next', text)
+        self.assertIn('spec: arms (default)', text)
+        char.findings = None
+        ns.LevelUp.Show(ns.LevelUp, True)
+        self.assertNotIn('all set', last_chat(g))
+        self.assertIn('no talent setup', last_chat(g))
+
+    def test_before_the_first_talent_point_nothing_is_missing(self):
+        _, g, ns, char = coach('WARRIOR', 8, 'CONFIGS = {}')
+        self.assertNotIn('could not be read', window(ns))
+        self.assertIn('Talents next|r  10: ', window(ns))
+        char.findings = None
+        ns.LevelUp.Show(ns.LevelUp, True)
+        self.assertIn('all set', last_chat(g))
+
+    def test_unreadable_points_leave_the_talents_readable(self):
+        for broken in ('nil', 'function() error("x") end', 'function() return {} end', 'function() return { { quantity = SECRET } } end'):
+            with self.subTest(broken=broken):
+                _, _, ns, char = coach('WARRIOR', 20, spend('WARRIOR', order('WARRIOR:fury', 18)) + f'; C_Traits.GetTreeCurrencyInfo = {broken}')
+                self.assertIsNone(char.lastError)
+                self.assertIn('spec: fury (talents)', window(ns))
+                self.assertNotIn('unspent', window(ns))
+                self.assertEqual(talents(ns).count('-'), 2, 'the export does not need them')
+
+    def test_a_guide_step_the_client_has_no_talent_for_is_never_advised(self):
+        # the Balance and Restoration orders name talents that are not in the 1.60.1.71427 trees
+        have = {t[0] for tree in TALENT_TABLE['DRUID']['trees'] for t in tree['talents']}
+        self.assertNotIn('Improved Wrath', have)
+        for level, setup in [(10, 'UNSPENT = 1'), (16, 'UNSPENT = 7'), (30, 'UNSPENT = 0; RANKS[501][1099] = 5'), (58, 'UNSPENT = 0; RANKS[501][1099] = 5')]:
+            for spec in ('balance', 'restoration'):
+                with self.subTest(level=level, spec=spec):
+                    _, _, ns, char = coach('DRUID', level, spend('DRUID', []) + '; ' + setup)
+                    char.specOverride = spec
+                    ns.Refresh(ns, 'test')
+                    text = window(ns)
+                    for name in ('Improved Wrath', 'Improved Moonfire', 'Moonfury', 'Improved Starfire 3/5'):
+                        self.assertNotIn(name, text)
+                    self.assertNotIn("outside the guide's plan", text, 'the guide is for other trees')
+                    if level == 16:
+                        self.assertIn("Next per guide: Nature's Focus 1/5", text)
 
 
 if __name__ == '__main__':
