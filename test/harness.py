@@ -171,6 +171,10 @@ function GetNumTrainerServices() return #STATE.trainer end
 -- name, type, texture, required level, subtext, category (Blizzard_TrainerUI, 1.60.1.71619)
 function GetTrainerServiceInfo(i) local s = STATE.trainer[i]; if s then return s[1], s[2], 132090, 4, "Rank 1", "Arms" end end
 function IsTradeskillTrainer() return STATE.tradeTrainer end
+-- 1.60.1.71619: Enum.TrainerType is General 0, TalentsObsolete 1, Tradeskills 2, Pet 3
+Enum = Enum or {}
+Enum.TrainerType = { General = 0, TalentsObsolete = 1, Tradeskills = 2, Pet = 3 }
+C_Trainer = { GetTrainerType = function() return STATE.trainerType or (STATE.tradeTrainer and 2) or 0 end }
 C_QuestLog = { IsQuestFlaggedCompleted = function(id) return STATE.quests[id] == "done" end, IsOnQuest = function(id) return STATE.quests[id] == "log" end }
 C_Timer = { After = function(_, f) f() end }
 DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) CHAT[#CHAT + 1] = m end }
@@ -415,6 +419,20 @@ check(left() == one, f'trainer: recipes are no class skills when a profession tr
 G.STATE.trainer = L.table(L.table('Thunder Clap', 'used'))
 G.FIRE('TRAINER_UPDATE'); G.FIRE('TRAINER_CLOSED')
 check(left() == [], 'trainer: the last skill bought clears the reminder, also after closing')
+# a pet trainer teaches the pet: nothing there is a class skill
+G.STATE.trainerType = 3
+G.STATE.trainer = L.table(L.table('Growl', 'available'), L.table('Natural Armor', 'available'))
+G.FIRE('TRAINER_SHOW'); G.FIRE('TRAINER_UPDATE'); G.FIRE('TRAINER_CLOSED')
+check(left() == [] and c.trainer.available == 0, f"trainer: a pet trainer's skills are not class skills ({c.trainer.available})")
+G.STATE.trainerType = 0
+G.STATE.trainer = L.table(L.table('Thunder Clap', 'available'))
+G.FIRE('TRAINER_SHOW')
+check(left() == one, 'trainer: a class trainer still counts')
+api, G.C_Trainer = G.C_Trainer, None  # a client without the call: count as before
+G.STATE.trainer = L.table(L.table('Rend', 'available'))
+G.FIRE('TRAINER_SHOW')
+check(left() == ['1 skill(s) left to train at your last trainer visit: Rend'], 'trainer: works without C_Trainer')
+G.C_Trainer = api
 
 # Professions and reputation, read the way Forever offers them. Long pauses bring the First Aid tip only to who lacks it.
 print('== professions and reputation on the Forever client')
