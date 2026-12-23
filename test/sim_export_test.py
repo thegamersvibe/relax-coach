@@ -1038,6 +1038,41 @@ class SimExportTests(unittest.TestCase):
             self.assertEqual(fields(build(ns))[1], '1766440060.' + left)
             self.assertEqual(g.RUN(), 0)
 
+    def test_new_items_are_listed_before_missing_ones_leave(self):
+        # another character emptied account tab 16; this one puts a ring in tab 15 and closes the bank
+        for sec, date, left in [(1, 1766440000, True), (2, 1766440000, True), (5, 1766440060, False)]:
+            with self.subTest(closed_after=sec):
+                lua, g, ns = client(TIMED + 'ACCTABS = { 15, 16 }; CONT[16] = { 98, { [1] = { 18679 } } }')
+                g.OPENBANK()
+                g.WAIT(6)
+                g.CLOSEBANK()
+                lua.execute('CLOCK = CLOCK + 60; EMPTYTAB(16)')
+                g.OPENBANK()
+                g.WAIT(0.5)
+                lua.execute('CONT[15][2][9] = CONT[0][2][3]; CONT[0][2][3] = nil')
+                g.FIRE('BAG_UPDATE_DELAYED')
+                g.WAIT(sec)
+                g.CLOSEBANK()
+                g.WAIT(10)
+                bags, bank = fields(build(ns))
+                self.assertNotIn('22339', bags)
+                self.assertIn('22339', bank.split(';'), 'the ring is in the export')
+                self.assertEqual('18679' in bank.split(';'), left)
+                self.assertEqual(ns.Char(ns).bank.account.at, date, 'the date moves only with a whole trusted read')
+
+    def test_new_items_are_listed_while_another_link_is_loading(self):
+        lua, g, ns = open_bank()
+        change_and_close(lua, g, 'LATE[18397] = true; CONT[7][2][2] = { 22339 }; CONT[7][2][40] = nil', 2)
+        self.assertEqual(fields(build(ns))[1], '1766440120.12930;18397;14558;22339;13001,0,5', 'one added, none removed, old date')
+
+    def test_new_items_never_push_the_list_over_its_limit(self):
+        lua, g, ns = client('CHARTABS, ACCVIEW = { 6 }, false; CONT[6] = { 500, {} }; '
+                            'for i = 1, 400 do CONT[6][2][i] = { 50000 + i }; LOCS[50000 + i] = "INVTYPE_HEAD" end')
+        bank_read(g)
+        lua.execute('LATE[50001] = true; CONT[6][2][401] = { 22339 }')
+        short_visit(g)
+        self.assertEqual(len(ns.Char(ns).bank.char['items']), 400)
+
     def test_two_smaller_reads_that_differ_are_not_saved(self):
         lua, g, ns = client()
         bank_read(g)

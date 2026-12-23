@@ -355,7 +355,8 @@ local function savedBank(key)
     return { at = at, items = items, unknown = unknown and unknown >= 1 and unknown < 10000 and math.floor(unknown) or 0 }
 end
 
--- One open bank's gear. nil: a part of it can't be read right now. false: no account bank to read on this visit.
+-- One open bank's gear; partial: some of it can't be read right now. nil: none of it can. false: no account bank to read
+-- on this visit.
 local function readBank(key)
     local bank, kinds = C_Bank, Enum and Enum.BankType
     if type(bank) ~= "table" or type(kinds) ~= "table" then return nil end
@@ -364,15 +365,15 @@ local function readBank(key)
     if kind == nil or FC.plain(FC.safe(bank.CanViewBank, kind)) ~= true then return result end
     local tabs = FC.plain(FC.safe(bank.FetchPurchasedBankTabIDs, kind))
     if type(tabs) ~= "table" then return nil end
-    local read = { items = {}, seen = {}, unknown = 0, blank = false, any = false }
+    local read = { items = {}, seen = {}, unknown = 0, blank = false, any = false, partial = false }
     for _, raw in ipairs(tabs) do
         local tab = FC.num(raw)
-        if not tab then return nil end
-        local slots, loading, unknown, any = readContainer(tab, read.items, read.seen)
+        local slots, loading, unknown, any
+        if tab then slots, loading, unknown, any = readContainer(tab, read.items, read.seen) end
         -- a bought tab always has slots: none means its contents aren't here (yet)
-        if not slots or slots < 1 or loading > 0 then return nil end
+        if not slots or slots < 1 or loading > 0 then read.partial = true end
         if any then read.any = true else read.blank = true end
-        read.unknown = read.unknown + unknown
+        read.unknown = read.unknown + (unknown or 0)
         result = read
     end
     return result -- no tab in the list: tabs can't be sold, so that is no reason to forget saved items
@@ -394,9 +395,20 @@ local function restIsCarried(read, items)
     return true
 end
 
+-- Adds what a read saw to the saved items. Nothing is removed and the date stays: the read isn't trusted as a whole.
+local function addNew(key, saved, read)
+    local items, have = saved.items, {}
+    for _, v in ipairs(items) do have[v] = true end
+    for _, v in ipairs(read.items) do
+        if #items >= S.BANK_MAX then break end
+        if not have[v] then items[#items + 1] = v end
+    end
+    FC:Char().bank[key] = saved
+end
+
 -- Save each bank at once if all saved items are present or carried; otherwise require two matching reads.
 -- Wait for the last try if more equip slots are unreadable, all tabs are blank on a first visit, or a blank tab
--- could explain missing items that aren't carried.
+-- could explain missing items that aren't carried. Until then new items are added and none is removed.
 function S:SaveBank()
     if not self.bankOpen or FC._loggingOut then return true end
     local at, before, done = FC.num(FC.safe(time)), self.bankLook or {}, true
@@ -407,7 +419,7 @@ function S:SaveBank()
         if read then
             local saved = savedBank(key)
             local kept = saved and (holdsAll(read, saved.items) or restIsCarried(read, saved.items))
-            local trusted = kept or (before[key] and sameRead(read, before[key]))
+            local trusted = not read.partial and (kept or (before[key] and sameRead(read, before[key])))
             local late = not kept and ((saved and read.blank) or not read.any)
             if trusted and (lastTry or (not late and read.unknown <= (saved and saved.unknown or 0))) then
                 local c, items = FC:Char(), {}
@@ -415,7 +427,8 @@ function S:SaveBank()
                 if type(c.bank) ~= "table" then c.bank = {} end
                 c.bank[key] = { at = at, items = items, unknown = read.unknown }
             else
-                self.bankLook[key], done = read, false
+                if saved then addNew(key, saved, read) end
+                self.bankLook[key], done = not read.partial and read or nil, false
             end
         elseif read == nil then
             done = false
