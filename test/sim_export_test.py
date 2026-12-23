@@ -223,6 +223,16 @@ function CLOSEBANK() BANKOPEN = false; FIRE("BANKFRAME_CLOSED") end
 function EMPTYTAB(...) for _, bag in ipairs({ ... }) do CONT[bag] = { CONT[bag][1], {} } end end
 '''
 
+# The first request fails. The second makes the link available straight away.
+RETRY_LOAD = r'''
+local request = C_Item.RequestLoadItemDataByID
+C_Item.RequestLoadItemDataByID = function(id)
+  request(id)
+  if REQUESTS[id] == 2 then LATE[id] = nil end
+  FIRE("ITEM_DATA_LOAD_RESULT", id, not LATE[id])
+end
+'''
+
 # For tests about seconds: from here on every timer fires at its own time, as WAIT(seconds) passes.
 TIMED = r'''
 NOW, DUE = 0, {}
@@ -451,6 +461,21 @@ class SimExportTests(unittest.TestCase):
         self.assertIsNone(ns.SimExport.frame, 'no box with an export that would lose an enchant')
         self.assertIn('loading', last_chat(g))
 
+    def test_failed_export_hides_the_old_gear(self):
+        lua, g, ns = client()
+        g.SlashCmdList.RELAXCOACH('export')
+        f = ns.SimExport.frame
+        self.assertTrue(f.IsShown(f))
+        self.assertEqual(f.edit.GetText(f.edit).split(':')[6].split(';')[10], '17045')
+        lua.execute('SIMGEAR[11] = { 18403 }; LATE[22339] = true')
+        g.SlashCmdList.RELAXCOACH('export')
+        self.assertIn('still loading for 1 bag item', last_chat(g))
+        self.assertFalse(f.IsShown(f), 'the previous ring must not be ready to copy')
+        g.LATE[22339] = None
+        g.SlashCmdList.RELAXCOACH('export')
+        self.assertTrue(f.IsShown(f))
+        self.assertEqual(f.edit.GetText(f.edit).split(':')[6].split(';')[10], '18403')
+
     def test_tokens_are_plain(self):
         _, g, ns = client('STATE.race = "Night Elf|r:x"; STATE.class = "ma:ge"')
         text, _ = ns.SimExport.Build(ns.SimExport)
@@ -666,7 +691,9 @@ class SimExportTests(unittest.TestCase):
         # a later change while open is read again
         lua.execute('CLOCK = CLOCK + 5; CONT[7][2] = {}')
         g.FIRE('BAG_UPDATE_DELAYED')
-        g.RUN()
+        for _ in range(4):
+            g.RUN()
+            self.assertEqual(build(ns), VECTOR, 'tab 7 is blank and 14558 is not carried')
         g.RUN()
         self.assertEqual(fields(build(ns))[1], '1766440005.12930;18397;13001,0,5')
 
@@ -710,7 +737,7 @@ class SimExportTests(unittest.TestCase):
             n += 1
         self.assertLess(n, 20, 'the timer is bounded')
         self.assertEqual(bank_at(ns), 1766440060)
-        self.assertEqual(g.REQUESTS[14558], 1, 'asked for once')
+        self.assertEqual(g.REQUESTS[14558], 2, 'asked for once per visit, not once per timer')
         # ... until the next event
         g.LATE[14558] = None
         g.CLOCK = g.CLOCK + 60
@@ -771,6 +798,32 @@ class SimExportTests(unittest.TestCase):
             '{ char = { at = 1766440000, items = { "12930", "x", "1:2", "", "0", "-5", "1,2,3,4,5,6,7,8", "18397,,1", 7, true, {}, "12930", '
             '"13001,0,5", "99999999999999", ["k"] = "14558" } } }'))
         self.assertEqual(fields(build(ns))[1], '1766440000.12930;13001,0,5')
+
+    def test_next_export_retries_a_failed_bag_item(self):
+        _, g, ns = client(TIMED + RETRY_LOAD + 'LATE[22339] = true')
+        g.SlashCmdList.RELAXCOACH('export')
+        self.assertEqual(g.REQUESTS[22339], 1)
+        self.assertIsNone(ns.SimExport.frame)
+        self.assertIn('still loading for 1 bag item', last_chat(g))
+        g.WAIT(30)
+        g.SlashCmdList.RELAXCOACH('export')
+        self.assertEqual(g.REQUESTS[22339], 2)
+        f = ns.SimExport.frame
+        self.assertTrue(f is not None and f.IsShown(f))
+        self.assertEqual(fields(f.edit.GetText(f.edit))[0], fields(VECTOR)[0])
+
+    def test_next_bank_visit_retries_a_failed_bank_item(self):
+        _, g, ns = client(TIMED + RETRY_LOAD + 'LATE[14558] = true')
+        g.OPENBANK()
+        g.WAIT(5)
+        g.CLOSEBANK()
+        self.assertEqual(g.REQUESTS[14558], 1, 'one request across all tries on the first visit')
+        self.assertEqual(bank_line(ns), NOT_READ)
+        g.OPENBANK()
+        g.WAIT(5)
+        g.CLOSEBANK()
+        self.assertEqual(g.REQUESTS[14558], 2)
+        self.assertEqual(build(ns), VECTOR)
 
     def test_a_bag_item_still_loading_is_not_dropped(self):
         _, g, ns = client('LATE[22339] = true')
@@ -834,6 +887,79 @@ class SimExportTests(unittest.TestCase):
 
     # ---- a bank that loads late, and one odd item ---------------------------------------------------------------
 
+    def test_blank_bank_close_times_survive_reload(self):
+        for sec in (0.5, 1.2, 1.5, 2, 4.2, 4.4, 5):
+            with self.subTest(closed_after=sec):
+                lua, g, ns = client(TIMED)
+                g.OPENBANK()
+                g.WAIT(2)
+                g.CLOSEBANK()
+                self.assertEqual(build(ns), VECTOR)
+                lua.execute('CLOCK = CLOCK + 60; EMPTYTAB(6, 7, 15)')
+                g.OPENBANK()
+                g.WAIT(sec)
+                g.CLOSEBANK()
+                g.WAIT(5)
+                _, _, reloaded = client(lua.eval(SERIALIZE)(g.ForeverCoachDB))
+                expected = fields(VECTOR)[1] if sec < 4.3 else '1766440060.'
+                self.assertEqual((fields(build(ns))[1], fields(build(reloaded))[1]), (expected, expected))
+                self.assertEqual(ns.Char(ns).bank.account.at, 1766440000 if sec < 4.3 else 1766440060)
+
+    def test_one_blank_tab_fills_while_the_bank_is_open(self):
+        for sec in (2, 5):
+            with self.subTest(arrives_after=sec):
+                lua, g, ns = client()
+                bank_read(g)
+                lua.execute(TIMED + 'CLOCK = CLOCK + 60; tab = CONT[7]; EMPTYTAB(7)')
+                g.OPENBANK()
+                g.WAIT(sec)
+                expected = fields(VECTOR)[1] if sec == 2 else '1766440060.12930;18397;13001,0,5'
+                self.assertEqual(fields(build(ns))[1], expected)
+                lua.execute('CLOCK = CLOCK + 60; CONT[7] = tab')
+                g.FIRE('BAG_UPDATE_DELAYED')
+                g.WAIT(1)
+                self.assertEqual(fields(build(ns))[1], '1766440120.12930;18397;14558;13001,0,5')
+
+    def test_first_blank_bank_needs_the_last_try(self):
+        for sec in (2, 5):
+            with self.subTest(closed_after=sec):
+                _, g, ns = client(TIMED + 'EMPTYTAB(6, 7, 15)')
+                g.OPENBANK()
+                g.WAIT(sec)
+                g.CLOSEBANK()
+                g.WAIT(5)
+                self.assertEqual(box(g, ns), NOT_READ if sec == 2 else 'Bank: read 22 Dec 21:46<1766440000>')
+                self.assertEqual(fields(ns.SimExport.text)[1], '-' if sec == 2 else '1766440000.')
+
+    def test_first_visit_with_one_blank_tab_takes_two_looks(self):
+        _, g, ns = client('EMPTYTAB(7)')
+        g.OPENBANK()
+        g.RUN()
+        self.assertEqual(bank_line(ns), NOT_READ)
+        g.RUN()
+        self.assertEqual(fields(build(ns))[1], '1766440000.12930;18397;13001,0,5')
+        self.assertEqual(g.RUN(), 0)
+
+    def test_a_tab_with_only_cloth_is_not_blank(self):
+        lua, g, ns = client()
+        bank_read(g)
+        lua.execute('CLOCK = CLOCK + 60; EMPTYTAB(7); CONT[7][2][98] = { 2589 }')
+        g.OPENBANK()
+        g.RUN()
+        self.assertEqual(build(ns), VECTOR)
+        g.RUN()
+        self.assertEqual(fields(build(ns))[1], '1766440060.12930;18397;13001,0,5')
+
+    def test_emptied_tab_is_saved_at_once_if_its_item_is_carried(self):
+        for destination in ('CONT[0][2][5]', 'SIMGEAR[2]'):
+            with self.subTest(destination=destination):
+                lua, g, ns = client('CHARTABS = { 7 }; CONT[7][2][1] = nil; ACCVIEW = false')
+                bank_read(g)
+                self.assertEqual(fields(build(ns))[1], '1766440000.14558')
+                lua.execute(f'CLOCK = CLOCK + 60; {destination} = CONT[7][2][40]; EMPTYTAB(7)')
+                short_visit(g)
+                self.assertEqual(fields(build(ns))[1], '1766440060.')
+
     def test_all_tabs_late_and_closed_keeps_the_saved_items(self):
         lua, g, ns = client()
         bank_read(g)
@@ -891,7 +1017,7 @@ class SimExportTests(unittest.TestCase):
         bank_read(g)
         self.assertEqual(bank_line(ns), 'Bank: read 22 Dec 21:46<1766440120>')
 
-    def test_an_item_moved_out_is_saved_after_the_second_look(self):
+    def test_a_blank_tab_with_an_uncarried_item_waits_for_the_last_try(self):
         for tab, left in [(7, '12930;18397;13001,0,5'), (15, '12930;18397;14558')]:
             lua, g, ns = client()
             g.OPENBANK()
@@ -901,9 +1027,10 @@ class SimExportTests(unittest.TestCase):
             lua.execute(f'CLOCK = CLOCK + 60; CONT[{tab}][2] = {{}}')
             g.FIRE('BAG_UPDATE_DELAYED')
             self.assertEqual(g.LASTWAIT, 0.1)
-            g.RUN()
-            self.assertIn('.12930;18397;14558;13001,0,5:', build(ns), 'one look is not enough')
-            self.assertEqual(g.LASTWAIT, 1)
+            for _ in range(4):
+                g.RUN()
+                self.assertIn('.12930;18397;14558;13001,0,5:', build(ns), 'the tab may still be loading')
+                self.assertEqual(g.LASTWAIT, 1)
             g.RUN()
             self.assertEqual(fields(build(ns))[1], '1766440060.' + left)
             self.assertEqual(g.RUN(), 0)
@@ -917,8 +1044,11 @@ class SimExportTests(unittest.TestCase):
         lua.execute('CONT[6][2][1] = { 12930 }')
         g.RUN()
         self.assertIn('14558', build(ns), 'the second look found more than the first')
+        for _ in range(2):
+            g.RUN()
+            self.assertEqual(build(ns), VECTOR, 'the reads agree but tab 7 is still blank')
         g.RUN()
-        self.assertEqual(fields(build(ns))[1], '1766440060.12930;13001,0,5', 'the third look agrees with the second')
+        self.assertEqual(fields(build(ns))[1], '1766440060.12930;13001,0,5')
         # and the other way round: the second look finds less than the first
         lua, g, ns = client()
         bank_read(g)

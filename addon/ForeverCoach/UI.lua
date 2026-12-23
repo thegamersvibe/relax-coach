@@ -384,9 +384,9 @@ end
 
 -- Adds one container's gear to list (each different item once, seen = what is already in it).
 -- Returns its slot count (nil or 0: the client shows no such container now), how many items are still loading and how
--- many have no readable equip slot.
+-- many have no readable equip slot, and whether it holds anything (gear or not).
 local function readContainer(bag, list, seen)
-    local slots, loading, unknown = FC.num((container("GetContainerNumSlots", bag))), 0, 0
+    local slots, loading, unknown, any = FC.num((container("GetContainerNumSlots", bag))), 0, 0, false
     for slot = 1, slots or 0 do
         local link = FC.plain((container("GetContainerItemLink", bag, slot)))
         local id = FC.itemIdFromLink(link)
@@ -399,6 +399,7 @@ local function readContainer(bag, list, seen)
             filled = type(raw) ~= "nil" or type(info) ~= "nil"
         end
         if filled then
+            any = true
             local loc = id and FC.plain(FC:EquipLoc(id))
             if loc and not GEAR[loc] then
                 -- not gear, whether or not its link has loaded
@@ -413,7 +414,7 @@ local function readContainer(bag, list, seen)
             end
         end
     end
-    return slots, loading, unknown
+    return slots, loading, unknown, any
 end
 
 local function readBags()
@@ -461,13 +462,14 @@ local function readBank(key)
     if kind == nil or FC.plain(FC.safe(bank.CanViewBank, kind)) ~= true then return result end
     local tabs = FC.plain(FC.safe(bank.FetchPurchasedBankTabIDs, kind))
     if type(tabs) ~= "table" then return nil end
-    local read = { items = {}, seen = {}, unknown = 0 }
+    local read = { items = {}, seen = {}, unknown = 0, blank = false, any = false }
     for _, raw in ipairs(tabs) do
         local tab = FC.num(raw)
         if not tab then return nil end
-        local slots, loading, unknown = readContainer(tab, read.items, read.seen)
+        local slots, loading, unknown, any = readContainer(tab, read.items, read.seen)
         -- a bought tab always has slots: none means its contents aren't here (yet)
         if not slots or slots < 1 or loading > 0 then return nil end
+        if any then read.any = true else read.blank = true end
         read.unknown = read.unknown + unknown
         result = read
     end
@@ -490,10 +492,9 @@ local function restIsCarried(read, items)
     return true
 end
 
--- Saves what can be trusted, each bank on its own; true when nothing is left to look at again.
--- A tab whose contents are late looks empty, so a read is saved at once only when everything the saved one holds is in it,
--- in the bags or worn. Any other read, the first one too, needs a second look with the same items while the bank stays
--- open. A read with more items without a readable equip slot than the saved one waits for the last try.
+-- Save each bank at once if all saved items are present or carried; otherwise require two matching reads.
+-- Wait for the last try if more equip slots are unreadable, all tabs are blank on a first visit, or a blank tab
+-- could explain missing items that aren't carried.
 function S:SaveBank()
     if not self.bankOpen or FC._loggingOut then return true end
     local at, before, done = FC.num(FC.safe(time)), self.bankLook or {}, true
@@ -503,9 +504,10 @@ function S:SaveBank()
         local read = at and readBank(key)
         if read then
             local saved = savedBank(key)
-            local trusted = (saved and (holdsAll(read, saved.items) or restIsCarried(read, saved.items)))
-                or (before[key] and sameRead(read, before[key]))
-            if trusted and (read.unknown <= (saved and saved.unknown or 0) or lastTry) then
+            local kept = saved and (holdsAll(read, saved.items) or restIsCarried(read, saved.items))
+            local trusted = kept or (before[key] and sameRead(read, before[key]))
+            local late = not kept and ((saved and read.blank) or not read.any)
+            if trusted and (lastTry or (not late and read.unknown <= (saved and saved.unknown or 0))) then
                 local c, items = FC:Char(), {}
                 for i = 1, math.min(#read.items, S.BANK_MAX) do items[i] = read.items[i] end
                 if type(c.bank) ~= "table" then c.bank = {} end
@@ -535,7 +537,10 @@ for _, e in ipairs({ "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "BANK_TABS_CHANGED"
 end
 bankEvents:SetScript("OnEvent", function(_, event)
     if event == "BANKFRAME_CLOSED" then S.bankOpen, S.bankLook = false, nil return end -- the contents may already be gone
-    if event == "BANKFRAME_OPENED" then S.bankOpen, S.bankLook = true, nil end
+    if event == "BANKFRAME_OPENED" then
+        FC._itemRequests = nil
+        S.bankOpen, S.bankLook = true, nil
+    end
     if not S.bankOpen then return end
     S.bankTries = 0
     readSoon(event == "BANKFRAME_OPENED" and 0.3 or 0.1) -- a change is read sooner: the bank may close right after it
@@ -583,6 +588,10 @@ function S:Build()
         end
     end
     local bags, bagsLoading, unknown = readBags()
+    if bagsLoading > 0 and FC._itemRequests then
+        -- A request can fill in a missing link right away. Check again without requesting it twice.
+        bags, bagsLoading, unknown = readBags()
+    end
     if loading > 0 or bagsLoading > 0 then
         local what = {}
         if loading > 0 then what[1] = count(loading, "slot") end
@@ -640,8 +649,13 @@ function S:Frame()
 end
 
 function S:Show()
+    FC._itemRequests = nil
     local text, err = self:Build()
-    if not text then FC:Print(err) return false end
+    if not text then
+        if self.frame then self.frame:Hide() end
+        FC:Print(err)
+        return false
+    end
     self.text = text
     local f = self:Frame()
     local bags, _, _, _, bank = self.unknown, self:Bank()
