@@ -623,7 +623,9 @@ each completed cast (`gcd_energy_ms` for cast `PowerType` 3, else `gcd_ms`), plu
 a `gcd_ms` interval after each melee swing (landed stream or melee miss) by the
 player. Overlaps count once; intervals are clipped to time alive, with real
 deaths and resurrections but no feign deaths. From scoring 1.8.0 the active
-share divides by the whole pull, not by time alive, so time dead is idle time. Failed/incomplete casts, pet
+share divides by the whole pull, not by time alive, so time dead is idle time. A channel
+counts up to its aura's own removal, at most to the caster's death; a death without one
+is no end (scoring 1.12.0). Failed/incomplete casts, pet
 uptime, auras and RANGE damage/miss events provide no activity. Shots already
 have `SPELL_CAST_SUCCESS` lines. A zero role median is unmeasured, not a free 70.
 A start older than the known spell cast time must not pair with a success. The

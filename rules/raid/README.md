@@ -100,6 +100,29 @@ The full exported shapes and JSON tags are in
 
 All file structs embed `Metadata { Schema int; Version, Source string }`.
 
+### Deaths and activity (scoring 1.12.0)
+
+No price, role list or mechanic changes. Deaths:
+
+- Fresh start: a tank's gap without a swing on the boss restarts when he is
+  revived, and a hit from a player's earlier life is not his pull of the boss.
+- Last tick: a hit up to 50 ms after a ground effect's aura is removed still
+  belongs to that stay, because the log writes the removal just before it.
+- Same source: a mechanic that charges one hit per unit still charges the
+  damage once, but a killing blow from a later hit of that unit is judged.
+- Priests: the log writes a priest's death when Spirit of Redemption ends, 15 s
+  late. Causes, recap, killed-by and the lost-boss grace use the hit itself.
+
+Activity:
+
+- A player seen acting who dies on the pull's own millisecond keeps his zero
+  when his spec has a public number, as he would a millisecond later.
+- A death is no end of a channel. Only the aura's own removal shows that it was
+  held, up to the death at most; without one it counts its cooldown. Public
+  numbers must be measured the same way.
+- A healer's own death never eases his comparison: the other healers' need is
+  also read as if he had lived, and the lower of the two scores stands.
+
 ### Warcraft Logs baseline (scoring 1.11.0)
 
 - `baseline-forever.json` may come from Warcraft Logs: source name
