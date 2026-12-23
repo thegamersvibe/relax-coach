@@ -365,12 +365,13 @@ function FC:TalentTrees()
 end
 
 -- For the snapshot: tabs = points per tree, ranks and max by talent name (every talent of the class, 0 when not taken),
--- detailed = they were read; else why. Before level 10 there is nothing to read, so that needs no reason.
+-- detailed = they were read; else why. Before level 10 most players have no
+-- talents yet, so nothing to read needs no reason there.
 function FC:ReadTalents()
     local t = { tabs = {}, unspent = nil, ranks = {}, max = {}, detailed = false }
     local trees, more = self:TalentTrees()
     if not trees then
-        if (num(UnitLevel("player")) or 1) < 10 then return t end
+        if more ~= STAGED and (num(UnitLevel("player")) or 1) < 10 then return t end
         t.why = more
         if more == STAGED then
             -- the applied talents still count: gear stays scored for the tree split of the last whole read

@@ -1196,6 +1196,16 @@ class CoachTalentTests(unittest.TestCase):
         ns.LevelUp.Show(ns.LevelUp, True)
         self.assertIn('all set', last_chat(g))
 
+    def test_talents_unlocked_before_level_10_are_not_guessed_while_a_change_is_pending(self):
+        # ranks in the legacy tree unlock talents earlier (Camelot GetTalentUnlockLevel)
+        lua, _, ns, char = coach('WARRIOR', 8, 'RANKS[501] = { [3099] = 1 }')
+        self.assertIn('spec: protection (talents)', window(ns))
+        lua.execute('STAGED = true')
+        ns.Refresh(ns, 'test')
+        self.assertIn('spec: protection (talents)', window(ns))
+        self.assertIn('Talents could not be read (talent changes not applied yet)', window(ns))
+        self.assertIsNone(char.talentPlan)
+
     def test_unreadable_points_leave_the_talents_readable(self):
         for broken in ('nil', 'function() error("x") end', 'function() return {} end', 'function() return { { quantity = SECRET } } end'):
             with self.subTest(broken=broken):
