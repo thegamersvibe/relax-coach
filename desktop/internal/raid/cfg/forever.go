@@ -203,11 +203,30 @@ func decodeForever(raw []byte, c *Config) (*ForeverBaseline, error) {
 	if b.Build != "" && !regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$`).MatchString(b.Build) {
 		return nil, fmt.Errorf("build: expected client version.build")
 	}
-	if b.Source.Name != "Forever Logs" || (b.Source.URL != "https://foreverlogs.gg" && !strings.HasPrefix(b.Source.URL, "https://foreverlogs.gg/")) {
-		return nil, fmt.Errorf("source: expected Forever Logs attribution")
+	// The file names its provider by an exact pair: Forever Logs with a
+	// foreverlogs.gg URL (kept as the rollback path), or Warcraft Logs with
+	// a forever.warcraftlogs.com URL. Each provider states its own damage mode.
+	wcl := false
+	switch {
+	case attributed(b.Source, "Forever Logs", "https://foreverlogs.gg"):
+		if b.Source.Filters.DamageMode != "standard" {
+			return nil, fmt.Errorf("source.filters.damageMode: expected standard")
+		}
+	case attributed(b.Source, "Warcraft Logs", "https://forever.warcraftlogs.com"):
+		wcl = true
+		if b.Source.Filters.DamageMode != "all-enemies" {
+			return nil, fmt.Errorf("source.filters.damageMode: expected all-enemies")
+		}
+	default:
+		return nil, fmt.Errorf("source: expected Forever Logs or Warcraft Logs attribution")
 	}
-	if b.Source.Filters.DamageMode != "standard" {
-		return nil, fmt.Errorf("source.filters.damageMode: expected standard")
+	// An empty Warcraft Logs file would replace the cache and drop every
+	// outside comparison at once; refusing it keeps the file the app has.
+	if wcl && len(b.Bosses) == 0 {
+		return nil, fmt.Errorf("bosses: a Warcraft Logs file needs at least one boss")
+	}
+	if wcl && len(b.Cells) == 0 {
+		return nil, fmt.Errorf("cells: a Warcraft Logs file needs at least one cell")
 	}
 	bosses := map[int64]bool{}
 	encounters := map[int64]bool{}
@@ -220,6 +239,16 @@ func decodeForever(raw []byte, c *Config) (*ForeverBaseline, error) {
 		case "", ForeverSourceForeverLogs, ForeverSourceWarcraftLogs:
 		default:
 			return nil, fmt.Errorf("bosses[%d].source: expected %s or %s", i, ForeverSourceWarcraftLogs, ForeverSourceForeverLogs)
+		}
+		// An absent source reads as foreverlogs, so a Warcraft Logs file names
+		// warcraftlogs on every boss and never writes the forever-logs label.
+		if wcl && v.Source != ForeverSourceWarcraftLogs {
+			return nil, fmt.Errorf("bosses[%d].source: expected warcraftlogs in a Warcraft Logs file", i)
+		}
+		// A Forever Logs file holds standard-mode numbers, so it never labels
+		// a boss warcraftlogs: nights would credit Warcraft Logs with them.
+		if !wcl && v.Source == ForeverSourceWarcraftLogs {
+			return nil, fmt.Errorf("bosses[%d].source: expected foreverlogs in a Forever Logs file", i)
 		}
 		if v.EncounterID != nil {
 			id := *v.EncounterID
@@ -276,6 +305,12 @@ func decodeForever(raw []byte, c *Config) (*ForeverBaseline, error) {
 		}
 	}
 	return &b, nil
+}
+
+// attributed reports whether src is the exact name with host either bare or
+// followed by a "/" path.
+func attributed(src ForeverSource, name, host string) bool {
+	return src.Name == name && (src.URL == host || strings.HasPrefix(src.URL, host+"/"))
 }
 
 // ForeverCell returns only usable spec+boss cells. Thin, unmapped, split and

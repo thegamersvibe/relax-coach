@@ -1179,20 +1179,6 @@
   },
   {
     "file": "desktop/internal/raid/cfg/forever.go",
-    "old": "if b.Source.Name != \"Forever Logs\" || (",
-    "new": "if false && (",
-    "killed_by": "TestForeverLoaderRefusalGuards",
-    "rule": "Forever r1: source_any"
-  },
-  {
-    "file": "desktop/internal/raid/cfg/forever.go",
-    "old": "if b.Source.Filters.DamageMode != \"standard\" {",
-    "new": "if false {",
-    "killed_by": "TestForeverLoaderRefusalGuards",
-    "rule": "Forever r1: damage_mode_any"
-  },
-  {
-    "file": "desktop/internal/raid/cfg/forever.go",
     "old": "v.BossID <= 0 || bosses[v.BossID] ||",
     "new": "v.BossID <= 0 ||",
     "killed_by": "TestForeverLoaderRefusalGuards",
@@ -2599,6 +2585,97 @@
     "rule": "CARRIER an aura applied to a corpse (cfg.Corpses) makes no carrier, #204"
   },
   {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "\tcase attributed(b.Source, \"Forever Logs\", \"https://foreverlogs.gg\"):\n",
+    "new": "\tcase false:\n",
+    "killed_by": "TestForeverForeverLogsFileStillAccepted",
+    "rule": "1.11.0: Forever Logs file refused (rollback path lost)"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "\tcase attributed(b.Source, \"Warcraft Logs\", \"https://forever.warcraftlogs.com\"):\n",
+    "new": "\tcase false:\n",
+    "killed_by": "TestForeverWarcraftLogsFileAccepted",
+    "rule": "1.11.0: Warcraft Logs file refused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "\t\treturn nil, fmt.Errorf(\"source: expected Forever Logs or Warcraft Logs attribution\")\n",
+    "new": "",
+    "killed_by": "TestForeverWarcraftLogsFileWrongURLRefused",
+    "rule": "1.11.0: any file attribution admitted"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if b.Source.Filters.DamageMode != \"standard\" {",
+    "new": "if false {",
+    "killed_by": "TestForeverDamageModePairsWithSource",
+    "rule": "1.11.0: Forever Logs file without damageMode standard"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if b.Source.Filters.DamageMode != \"all-enemies\" {",
+    "new": "if false {",
+    "killed_by": "TestForeverDamageModePairsWithSource",
+    "rule": "1.11.0: Warcraft Logs file without damageMode all-enemies"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if b.Source.Filters.DamageMode != \"all-enemies\" {",
+    "new": "if b.Source.Filters.DamageMode != \"standard\" {",
+    "killed_by": "TestForeverWarcraftLogsFileAccepted",
+    "rule": "1.11.0: Warcraft Logs file held to the Forever Logs damage mode"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "\t\twcl = true\n",
+    "new": "",
+    "killed_by": "TestForeverWarcraftLogsFileBossSources",
+    "rule": "1.11.0: Warcraft Logs file boss check never armed"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if wcl && v.Source != ForeverSourceWarcraftLogs {",
+    "new": "if wcl && v.Source == ForeverSourceForeverLogs {",
+    "killed_by": "TestForeverWarcraftLogsFileBossSources",
+    "rule": "1.11.0: absent boss source admitted in a Warcraft Logs file"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if wcl && v.Source != ForeverSourceWarcraftLogs {",
+    "new": "if wcl && v.Source == \"\" {",
+    "killed_by": "TestForeverWarcraftLogsFileBossSources",
+    "rule": "1.11.0: foreverlogs boss admitted in a Warcraft Logs file"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if wcl && v.Source != ForeverSourceWarcraftLogs {",
+    "new": "if _ = wcl; v.Source != ForeverSourceWarcraftLogs {",
+    "killed_by": "TestForeverForeverLogsFileStillAccepted",
+    "rule": "1.11.0: boss check applied to a Forever Logs file"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "return src.Name == name && (src.URL == host || strings.HasPrefix(src.URL, host+\"/\"))",
+    "new": "return (src.URL == host || strings.HasPrefix(src.URL, host+\"/\"))",
+    "killed_by": "TestForeverWarcraftLogsFileWrongURLRefused",
+    "rule": "1.11.0: attribution name ignored (cross pair admitted)"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "return src.Name == name && (src.URL == host || strings.HasPrefix(src.URL, host+\"/\"))",
+    "new": "return src.Name == name && (strings.HasPrefix(src.URL, host+\"/\"))",
+    "killed_by": "TestForeverWarcraftLogsFileAccepted",
+    "rule": "1.11.0: bare host refused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "return src.Name == name && (src.URL == host || strings.HasPrefix(src.URL, host+\"/\"))",
+    "new": "return src.Name == name && (src.URL == host || strings.HasPrefix(src.URL, host))",
+    "killed_by": "TestForeverWarcraftLogsFileWrongURLRefused",
+    "rule": "1.11.0: look-alike host admitted"
+  },
+  {
     "file": "desktop/internal/raid/cfg/tank_survival.go",
     "old": "if !(p.ShrinkX > 0 && p.ShrinkX <= 1) {",
     "new": "if !(p.ShrinkX >= 0 && p.ShrinkX <= 1) {",
@@ -2870,5 +2947,26 @@
     "new": "fieldCheck{\"removers\", !idsValid(d.Removers)}",
     "killed_by": "TestDispelCreditOffValidation",
     "rule": "1.10.7 B2: a ban names at least one removing spell"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "\t\tif !wcl && v.Source == ForeverSourceWarcraftLogs {\n",
+    "new": "\t\tif false {\n",
+    "killed_by": "TestForeverForeverLogsFileRefusesWarcraftLogsBoss",
+    "rule": "1.11.0: Forever Logs file with a warcraftlogs boss admitted"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if wcl && len(b.Bosses) == 0 {",
+    "new": "if false {",
+    "killed_by": "TestForeverWarcraftLogsFileEmptyRefused",
+    "rule": "1.11.0: Warcraft Logs file with no bosses admitted"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if wcl && len(b.Cells) == 0 {",
+    "new": "if false {",
+    "killed_by": "TestForeverWarcraftLogsFileEmptyRefused",
+    "rule": "1.11.0: Warcraft Logs file with no cells admitted"
   }
 ]

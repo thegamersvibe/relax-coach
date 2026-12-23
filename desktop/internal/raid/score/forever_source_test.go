@@ -39,6 +39,9 @@ func sourcedForeverConfig(t *testing.T, source string) cfg.Config {
 		t.Fatal(err)
 	}
 	v["bosses"].([]any)[0].(map[string]any)["source"] = source
+	if source == "warcraftlogs" {
+		wclAttribution(v)
+	}
 	raw, err = json.Marshal(v)
 	if err != nil {
 		t.Fatal(err)
@@ -49,6 +52,18 @@ func sourcedForeverConfig(t *testing.T, source string) cfg.Config {
 		t.Fatalf("snapshot with source %q refused: %v", source, err)
 	}
 	return c.Snapshot()
+}
+
+// wclAttribution makes the synthetic snapshot a Warcraft Logs file: the
+// loader refuses a warcraftlogs boss in a Forever Logs file, so a
+// warcraftlogs cell comes only from a file that is Warcraft Logs throughout.
+func wclAttribution(v map[string]any) {
+	src := v["source"].(map[string]any)
+	src["name"], src["url"] = "Warcraft Logs", "https://forever.warcraftlogs.com/"
+	src["filters"].(map[string]any)["damageMode"] = "all-enemies"
+	for _, b := range v["bosses"].([]any) {
+		b.(map[string]any)["source"] = "warcraftlogs"
+	}
 }
 
 func sourcedFight() model.Fight {
