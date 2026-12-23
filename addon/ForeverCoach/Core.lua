@@ -410,20 +410,15 @@ function FC:Skills()
 end
 
 FC.STANDING = { "Hated", "Hostile", "Unfriendly", "Neutral", "Friendly", "Honored", "Revered", "Exalted" }
+-- C_Reputation on Forever; the global GetNumFactions and GetFactionInfo are not loaded there.
 function FC:Reputations()
-    local out = {}
-    local n = (GetNumFactions and num(safe(GetNumFactions))) or 0
-    for i = 1, n do
-        local name, standing
-        if C_Reputation and C_Reputation.GetFactionDataByIndex then
-            local d = safe(C_Reputation.GetFactionDataByIndex, i)
-            if type(d) == "table" then name, standing = d.name, num(d.reaction) end
+    local out, C = {}, C_Reputation or {}
+    for i = 1, num(safe(C.GetNumFactions)) or 0 do
+        local d = plain(safe(C.GetFactionDataByIndex, i))
+        if type(d) == "table" then
+            local name, standing = plain(d.name), num(d.reaction)
+            if type(name) == "string" and standing then out[name] = standing end
         end
-        if not name and GetFactionInfo then
-            local nm, _, st = safe(GetFactionInfo, i)
-            name, standing = nm, num(st)
-        end
-        if type(name) == "string" and standing then out[name] = standing end
     end
     return out
 end
