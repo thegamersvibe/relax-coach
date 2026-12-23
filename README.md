@@ -41,7 +41,7 @@ There is deliberately no Coach-only `RelaxCoach-1.9.20.zip`: older apps must not
 - **The weights did not change.** Each part counts for as much of the night's score as before.
 - **For officers: old nights keep their score until they are scored again.** That happens when an officer presses re-score, or when someone uploads another log of that night. The same night can show different scores on the site and in the app, because the app doesn't have the new public numbers.
 - **Where it runs.** The guild site already uses the new scoring for every night it scores. The app on your own PC uses it after this update.
-- **Known gap.** A healer who dies within 2.5 seconds of running dry can miss the deduction for an unused mana potion. The next scoring version will fix it.
+- **Known gap.** A healer who dies within 2.5 seconds of running out of mana can miss the deduction for an unused mana potion. We are working on a fix.
 - **Update from 1.9.19, 1.9.18, 1.9.17, 1.9.16, 1.9.15, 1.9.14, 1.9.13, 1.9.12, 1.9.11, 1.9.10, 1.9.9, 1.9.8, 1.9.7, 1.9.6, 1.9.5, 1.9.4, 1.9.3, 1.9.2, 1.9.1 or 1.8.x:** use **Updates → Update everything**, or **Check App Update → Update App** first, then **Updates → Check → Update**. On **1.9.0**, update the app first; it restores verified quarantined entries at startup. Close WoW and restart the app if saves are deferred, then update the bundle. Apps before 1.8.0 still need the app update first.
 - Coach and the Windows app are **1.9.20**. In Coach only the version number changes. Relax Raid (`0.3.6`), Relax Journey (`4.00.04`), guide content (`4.00.14`) and Relax Quest Planner (`0.4.0`) are unchanged.
 - **Not tested in game: alpha, owner's decision.** Offline checks do not establish native Windows or game acceptance.
