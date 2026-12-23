@@ -201,7 +201,7 @@ func newNativeBridge(a *App, disabled bool, s nativeServices) *nativeBridge {
 	if s.uploads != nil && rulesErr == nil {
 		s.uploads.SetPackBuilder(raidPackBuilder(rules))
 	}
-	cleanRaidReports() // what a crash left
+	cleanRaidReports("") // what a crash left
 	ctx, cancel := context.WithCancel(context.Background())
 	// A refused hosted baseline shows on the guild upload line, like other start-up upload problems.
 	b := &nativeBridge{app: a, services: s, ctx: ctx, cancel: cancel, disabled: disabled, raidRules: rules, raidRulesErr: rulesErr, uploadLinkMessage: s.baselineStatus()}
@@ -229,7 +229,7 @@ func (b *nativeBridge) Close() {
 		b.services.uploads.Close()
 	}
 	b.workers.Wait()
-	cleanRaidReports()
+	cleanRaidReports("")
 }
 
 func (b *nativeBridge) Call(method string, args []json.RawMessage) (any, error) {

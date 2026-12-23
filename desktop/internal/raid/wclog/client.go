@@ -123,8 +123,8 @@ func replaceFile(path string, write func(io.Writer) error) error {
 }
 
 // Clean removes the rebuilt logs except keep. The API's terms allow no lasting
-// copies, so a rebuilt log lives until the next import or the app's end. One
-// that is still open stays for the next Clean.
+// copies, so the caller cleans after every import, keeping the log on screen,
+// and when the app ends. A file that is in use stays for the next Clean.
 func (c *Client) Clean(keep string) {
 	for _, pattern := range []string{"WarcraftLogs-*.txt", ".partial-*"} {
 		files, _ := filepath.Glob(filepath.Join(c.Dir, pattern))
@@ -136,7 +136,8 @@ func (c *Client) Clean(keep string) {
 	}
 }
 
-// Import rebuilds a report's log and returns its path. id may be "" to use the
+// Import rebuilds a report's log and returns its path. Other rebuilt logs stay:
+// one may still be on screen (see Clean). id may be "" to use the
 // saved client. It logs in through the browser when there is no usable login.
 func (c *Client) Import(ctx context.Context, report, id string, zone *time.Location) (string, error) {
 	code, err := ReportCode(report)
@@ -231,7 +232,6 @@ func (c *Client) download(ctx context.Context, token, code string, zone *time.Lo
 	if err != nil {
 		return "", err
 	}
-	c.Clean(path)
 	return path, nil
 }
 

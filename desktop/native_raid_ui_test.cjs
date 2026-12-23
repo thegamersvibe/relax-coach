@@ -143,6 +143,15 @@ test('the import progress line ends even when newer work replaced its page',asyn
  $('nav-raids').click();await settle();finish();await settle();
  assert.equal($('global-status').textContent,'');
 });
+test('importing again keeps the progress line until the newer import ends',async t=>{
+ const finish=[];
+ const {$}=await setup(t,{reportRefresh:()=>report(true),raidPage:()=>raid,raidImportReport:()=>new Promise(r=>finish.push(r))});
+ $('nav-raids').click();await settle();$('raid-import').click();await settle();$('raid-import').click();await settle();
+ assert.equal(finish.length,2);finish[0](null);await settle();
+ assert.match($('global-status').textContent,/Importing from Warcraft Logs/,'the replaced import cleared the line');
+ finish[1](opened);await settle();
+ assert.equal($('global-status').textContent,'');assert.ok($('raid-ranked'),'newer import rendered');
+});
 test('a Warcraft Logs report link and client ID go through the native import',async t=>{
  const {$,calls}=await setup(t,{reportRefresh:()=>report(true),raidPage:()=>raid,raidImportReport:()=>opened});
  $('nav-raids').click();await settle();

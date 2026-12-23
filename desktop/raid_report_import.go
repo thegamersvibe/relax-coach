@@ -30,10 +30,23 @@ func raidReports(open func(string) error) *wclog.Client {
 		Seal: upload.SealSecret, Unseal: upload.OpenSecret, UserAgent: "RelaxCoach/" + Version}
 }
 
-func cleanRaidReports() {
+// cleanRaidReports removes the rebuilt logs except keep.
+func cleanRaidReports(keep string) {
 	if c := raidReports(nil); c != nil {
-		c.Clean("")
+		c.Clean(keep)
 	}
+}
+
+// cleanClosedRaidReports removes the rebuilt logs except the one on screen.
+// App.mu is held so no other night can open meanwhile.
+func (b *nativeBridge) cleanClosedRaidReports() {
+	b.app.mu.Lock()
+	defer b.app.mu.Unlock()
+	keep := ""
+	if s := b.app.raidSelection; s != nil {
+		keep = s.Path
+	}
+	cleanRaidReports(keep)
 }
 
 func raidReportClientID() string {
@@ -79,6 +92,9 @@ func (b *nativeBridge) importRaidReport(arg string) (any, error) {
 	// from the state this one is about to change.
 	ctx, done := b.reportImport.begin(b.ctx)
 	defer done()
+	// Only now is it known which log is on screen: the new one, or still the
+	// old one when the new one was refused or did not open.
+	defer b.cleanClosedRaidReports()
 	return b.chooseRaidFileWith("log", func(context.Context, string) (string, error) {
 		if ctx.Err() != nil {
 			return "", nil // replaced before it started

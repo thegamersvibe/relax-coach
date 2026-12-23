@@ -141,7 +141,8 @@ func TestImportRebuildsAReport(t *testing.T) {
 	if report.Parsed < 7 {
 		t.Errorf("the scorer's decoder read %d events: %s", report.Parsed, report.String())
 	}
-	// One rebuilt log at a time, and none after Clean; the login stays.
+	// An import leaves the other logs, as one may be on screen. Clean removes
+	// all but the one it is told to keep; the login stays.
 	old := filepath.Join(f.client.Dir, "WarcraftLogs-older.txt")
 	if err = os.WriteFile(old, nil, 0600); err != nil {
 		t.Fatal(err)
@@ -150,8 +151,15 @@ func TestImportRebuildsAReport(t *testing.T) {
 	if _, err = f.client.Import(ctx, testCode, "", time.UTC); err != nil || f.logins != 1 {
 		t.Fatalf("second import: %v, %d logins", err, f.logins)
 	}
+	if _, err = os.Stat(old); err != nil {
+		t.Fatalf("an import removed another rebuilt log: %v", err)
+	}
+	f.client.Clean(path)
 	if _, err = os.Stat(old); !os.IsNotExist(err) {
-		t.Fatalf("an older rebuilt log was kept: %v", err)
+		t.Fatalf("Clean kept an older rebuilt log: %v", err)
+	}
+	if _, err = os.Stat(path); err != nil {
+		t.Fatalf("Clean removed the log to keep: %v", err)
 	}
 	f.rejectOnce = true
 	if _, err = f.client.Import(ctx, testCode, "", time.UTC); err != nil || f.logins != 2 {

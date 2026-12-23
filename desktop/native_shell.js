@@ -579,6 +579,7 @@ document.addEventListener('click',event=>{
     for (const death of page.querySelectorAll('[data-death-kind]')) death.hidden=filter.dataset.deathFilter!=='all'&&death.dataset.deathKind!==filter.dataset.deathFilter;
   }
 });
+let raidImports=0;
 async function requestRaid(action) {
   if (switchingAccount || switchingFolder || !$('nav-raids')) return;
   const generation=++raidGeneration, context=reportGeneration;
@@ -611,8 +612,10 @@ document.addEventListener('click',event=>{
   else if (event.target.closest('#raid-import')) {
     const report=$('raid-report-link').value, clientId=$('raid-report-client').value;
     const progress='Importing from Warcraft Logs. If your browser opens, approve Relax Coach there. A long night can take a minute.';
+    // Importing again ends the earlier call while its own line must stay.
+    const run=++raidImports;
     message(progress);
-    requestRaid(()=>rc.raidImportReport({report,clientId})).then(()=>{ if ($('global-status').textContent===progress) message(''); });
+    requestRaid(()=>rc.raidImportReport({report,clientId})).then(()=>{ if (run===raidImports && $('global-status').textContent===progress) message(''); });
   }
   else if (event.target.closest('[data-raid-officer]')) requestRaid(rc.raidChooseOfficer);
   else if (event.target.closest('[data-raid-officer-open]')) {

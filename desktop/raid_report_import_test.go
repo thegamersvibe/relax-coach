@@ -91,6 +91,47 @@ func TestRaidImportReplacedAsItFinishes(t *testing.T) {
 	}
 }
 
+// The rebuilt log on screen outlives an import that is refused because another
+// night was picked meanwhile; the refused one goes. An import that opens
+// replaces it.
+func TestRaidImportKeepsTheOpenRebuiltLog(t *testing.T) {
+	game, _, b := raidOpeningFixture(t)
+	_, raw := raidAutoLog(t, game)
+	dir := raidReports(nil).Dir
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	during := func() {}
+	b.services.importReport = func(_ context.Context, report, _ string) (string, error) {
+		path := filepath.Join(dir, "WarcraftLogs-"+report+".txt")
+		if err := os.WriteFile(path, raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+		during()
+		return path, nil
+	}
+	left := func(want string) {
+		t.Helper()
+		files, _ := filepath.Glob(filepath.Join(dir, "WarcraftLogs-*.txt"))
+		if len(files) != 1 || filepath.Base(files[0]) != "WarcraftLogs-"+want+".txt" {
+			t.Fatalf("rebuilt logs %v, want only %s", files, want)
+		}
+	}
+	raidCallHTML(t, b, "raidImportReport", raidImportArg("open", ""))
+	left("open")
+	during = func() { raidCallHTML(t, b, "raidNight", "0") }
+	if _, err := b.Call("raidImportReport", nativeArgs(raidImportArg("late", ""))); !errors.Is(err, errRaidPickerStale) {
+		t.Fatalf("import after another night was picked: %v", err)
+	}
+	left("open")
+	if html := raidCallHTML(t, b, "raidNight", "0"); !strings.Contains(html, `id="raid-ranked"`) {
+		t.Fatal("the open rebuilt log no longer switches nights")
+	}
+	during = func() {}
+	raidCallHTML(t, b, "raidImportReport", raidImportArg("next", ""))
+	left("next")
+}
+
 func TestRaidRebuiltLogsGoWithTheApp(t *testing.T) {
 	_, _, b := raidOpeningFixture(t)
 	dir := raidReports(nil).Dir
