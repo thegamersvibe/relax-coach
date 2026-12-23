@@ -461,6 +461,21 @@ class SimExportTests(unittest.TestCase):
         self.assertIsNone(ns.SimExport.frame, 'no box with an export that would lose an enchant')
         self.assertIn('loading', last_chat(g))
 
+    def test_failed_export_hides_the_old_gear(self):
+        lua, g, ns = client()
+        g.SlashCmdList.RELAXCOACH('export')
+        f = ns.SimExport.frame
+        self.assertTrue(f.IsShown(f))
+        self.assertEqual(f.edit.GetText(f.edit).split(':')[6].split(';')[10], '17045')
+        lua.execute('SIMGEAR[11] = { 18403 }; LATE[22339] = true')
+        g.SlashCmdList.RELAXCOACH('export')
+        self.assertIn('still loading for 1 bag item', last_chat(g))
+        self.assertFalse(f.IsShown(f), 'the previous ring must not be ready to copy')
+        g.LATE[22339] = None
+        g.SlashCmdList.RELAXCOACH('export')
+        self.assertTrue(f.IsShown(f))
+        self.assertEqual(f.edit.GetText(f.edit).split(':')[6].split(';')[10], '18403')
+
     def test_tokens_are_plain(self):
         _, g, ns = client('STATE.race = "Night Elf|r:x"; STATE.class = "ma:ge"')
         text, _ = ns.SimExport.Build(ns.SimExport)

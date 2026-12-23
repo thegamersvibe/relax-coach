@@ -651,7 +651,11 @@ end
 function S:Show()
     FC._itemRequests = nil
     local text, err = self:Build()
-    if not text then FC:Print(err) return false end
+    if not text then
+        if self.frame then self.frame:Hide() end
+        FC:Print(err)
+        return false
+    end
     self.text = text
     local f = self:Frame()
     local bags, _, _, _, bank = self.unknown, self:Bank()
