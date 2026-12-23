@@ -172,6 +172,20 @@ func (holds channelHolds) observe(e model.Event, spans []interval, c *cfg.Config
 // activity is the activity part: against the public middle of the same spec on
 // the same boss where there is one (specActivity), else the role median here.
 func activity(f model.Fight, v *playerView, all map[string]*playerView, c cfg.Config, warcraftLogs, raid bool) partResult {
+	p := activityAgainst(f, v, all, c, warcraftLogs, raid)
+	// A healer's own death may not ease his comparison with our other healers
+	// (scoring 1.12.0): without him they have one patient less, so their need
+	// shrinks or falls short. The lower score of the two comparisons stands.
+	if others := asIfHeLived(f, v, all, c); others != nil {
+		if q := activityAgainst(f, v, others, c, warcraftLogs, raid); q.Tenths.Present && (!p.Tenths.Present || div(q.weighted, q.measured).Cmp(div(p.weighted, p.measured)) < 0) {
+			return q
+		}
+	}
+	return p
+}
+
+// activityAgainst is v's activity with all as the players he is compared with.
+func activityAgainst(f model.Fight, v *playerView, all map[string]*playerView, c cfg.Config, warcraftLogs, raid bool) partResult {
 	today := roleActivity(v, all, c, raid)
 	p, ok := specActivity(f, v, all, c, warcraftLogs, raid)
 	if !ok {

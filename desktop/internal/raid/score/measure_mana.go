@@ -2,6 +2,7 @@ package score
 
 import (
 	"cmp"
+	"maps"
 	"math/big"
 	"slices"
 	"strings"
@@ -67,6 +68,28 @@ func manaViews(f model.Fight, all map[string]*playerView, c cfg.Config) {
 		}
 		v.mana = readHealerMana(f, events, v, all, c)
 	}
+}
+
+// asIfHeLived is all with the other healers' need read as if healer v had not
+// died; nil when he did not die or is not judged over need time.
+func asIfHeLived(f model.Fight, v *playerView, all map[string]*playerView, c cfg.Config) map[string]*playerView {
+	if !needAware(v, c) {
+		return nil
+	}
+	events := ordered(f.Events)
+	lived := slices.DeleteFunc(slices.Clone(events), func(e model.Event) bool { return e.Dst.ID == v.actor.ID && e.IsDeath() })
+	if len(lived) == len(events) {
+		return nil
+	}
+	out := maps.Clone(all)
+	for id, p := range all {
+		if p != v && p.role == "healer" {
+			q := *p
+			q.mana = readHealerMana(f, lived, p, all, c)
+			out[id] = &q
+		}
+	}
+	return out
 }
 
 type manaUnit struct {

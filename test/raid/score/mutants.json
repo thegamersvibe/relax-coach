@@ -3874,6 +3874,34 @@
     "rule": "1.10.7 B2: other removers keep their credit"
   },
   {
+    "file": "desktop/internal/raid/score/measure_activity.go",
+    "old": "if others := asIfHeLived(f, v, all, c); others != nil {",
+    "new": "if others := asIfHeLived(f, v, all, c); false {\n\t\t_ = others",
+    "killed_by": "TestOwnDeathNeverEasesHealerComparison",
+    "rule": "own death never eases the comparison with our healers"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_activity.go",
+    "old": "q.Tenths.Present && (!p.Tenths.Present || ",
+    "new": "q.Tenths.Present && p.Tenths.Present && (",
+    "killed_by": "TestOwnDeathNeverEasesHealerComparison",
+    "rule": "own death never takes the comparison away"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_activity.go",
+    "old": "(!p.Tenths.Present || div(q.weighted, q.measured).Cmp(div(p.weighted, p.measured)) < 0)",
+    "new": "true",
+    "killed_by": "TestOwnDeathKeepsStricterHealerComparison",
+    "rule": "the stricter comparison stands"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "return e.Dst.ID == v.actor.ID && e.IsDeath() })",
+    "new": "return e.IsDeath() })",
+    "killed_by": "TestPeerDeathOnlyForHealers",
+    "rule": "only his own death is set aside"
+  },
+  {
     "file": "desktop/internal/raid/score/spec_activity.go",
     "old": "if profile == \"DRUID.feral\" && v.role == \"tank\" {",
     "new": "if profile == \"DRUID.feral\" && v.role == \"tank\" && f.Success.V == 1 {",
