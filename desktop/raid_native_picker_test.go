@@ -9,8 +9,8 @@ import (
 func TestRaidPageNativePickerSpec(t *testing.T) {
 	for _, kind := range []string{"log", "officer"} {
 		title, flags, filter := nativePickerSpec(kind)
-		// Existing files and paths only; the working directory stays put.
-		if flags&0x1808 != 0x1808 || len(filter) != 4 || filter[3] != "*.*" || !strings.Contains(strings.ToLower(title), kind) {
+		// Real, existing files and paths only; the working directory stays put.
+		if flags&0x1848 != 0x1848 || len(filter) != 4 || filter[3] != "*.*" || !strings.Contains(strings.ToLower(title), kind) {
 			t.Fatal("file picker hides files or has wrong purpose")
 		}
 	}

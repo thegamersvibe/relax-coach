@@ -45,6 +45,7 @@ func raidLogChoices(installation string) ([]raidLogFile, error) {
 		}
 		// Archiving resets the file's own time, so only the time in its name
 		// can place it. The archiver always writes one; skip a file without it.
+		// Its UTC time is when the log was last written, not when it was moved.
 		when, err := time.ParseInLocation("010206_150405", stamp[2], time.Local)
 		if err != nil {
 			when, err = time.Parse("20060102T150405", stamp[1])
@@ -140,7 +141,7 @@ func openRaidLog(installation, manual string) (*os.File, error) {
 	path := manual
 	if path == "" {
 		files, err := raidLogChoices(installation)
-		if err != nil {
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return nil, err
 		}
 		if len(files) == 0 {
