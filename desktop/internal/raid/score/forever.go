@@ -69,16 +69,9 @@ func foreverOutput(f model.Fight, v *playerView, c cfg.Config, absorbEvidence, w
 		// the night file and its content hash stay byte-identical to main.
 		counts["compared_absorbs_excluded"] = absorbs
 	}
-	// The positive median remains exact for scoring. Evidence is int64-only;
-	// saturate oversized components and mark them rather than silently wrapping.
-	for key, component := range map[string]*big.Int{"baseline_median_num": base.Num(), "baseline_median_den": base.Denom()} {
-		if component.IsInt64() {
-			counts[key] = component.Int64()
-		} else {
-			counts[key] = math.MaxInt64
-			counts[key+"_saturated"] = 1
-		}
-	}
+	// The score uses the exact median. The evidence copy stays inside the whole
+	// numbers the site reads: one larger count and it refuses the whole night.
+	counts["baseline_median_num"], counts["baseline_median_den"] = safeFraction(base)
 	p := makePartExact("output", []measure{{"forever_" + metric, value}}, map[string]*big.Rat{"forever_" + metric: integer(100)}, counts, c)
 	if !p.Tenths.Present {
 		return partResult{}, false

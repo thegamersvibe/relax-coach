@@ -155,14 +155,14 @@ differs from the npc that dies in the log (9816), so that encounter always
 falls back to the logged duration (about 42 ms in a 15.9 s kill). A per-boss npc
 id map is planned for 1.9.5.
 
-The score uses the exact rational median. If its numerator or denominator
-exceeds the int64 evidence representation, that component saturates at int64
-maximum and a corresponding `baseline_median_num_saturated` or
-`baseline_median_den_saturated` counter is set to 1. Unmarked components remain
-exact; a marked pair must not be interpreted as the exact scoring median.
+The score uses the exact rational median. The evidence holds a copy of it:
+`baseline_median_num` over `baseline_median_den`. The copy is exact while both
+are at most 2^53-1, the largest whole number the site reads. Past that it is
+rounded to millionths (`baseline_median_den` 1000000), because the site refuses
+a whole night over one larger count.
 
-`compared_total` (the player's compared damage or healing) saturates the same
-way: a sum past int64 maximum stays at int64 maximum, sets
+`compared_total` (the player's compared damage or healing) saturates: a sum
+past int64 maximum stays at int64 maximum, sets
 `compared_total_saturated` to 1, and scores from the saturated total instead of
 wrapping. Only a crafted log can reach it.
 

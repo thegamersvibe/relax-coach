@@ -1097,10 +1097,10 @@
   },
   {
     "file": "desktop/internal/raid/score/forever.go",
-    "old": "counts[key] = math.MaxInt64",
-    "new": "counts[key] = component.Int64() + 0*math.MaxInt64",
-    "killed_by": "TestForeverMedianEvidenceSaturates",
-    "rule": "Forever r1: median_evidence_wraps"
+    "old": "counts[\"baseline_median_num\"], counts[\"baseline_median_den\"] = safeFraction(base)",
+    "new": "counts[\"baseline_median_num\"], counts[\"baseline_median_den\"] = base.Num().Int64(), base.Denom().Int64()",
+    "killed_by": "TestForeverMedianEvidenceStaysSafe",
+    "rule": "1.11.0 output: the compared middle stays in whole numbers the site can read"
   },
   {
     "file": "desktop/internal/raid/score/forever.go",
@@ -3823,6 +3823,20 @@
     "new": "if floor := add(middle, specTopGap); false && top.Cmp(floor) < 0 {",
     "killed_by": "TestSpecActivityKillPoints",
     "rule": "1.11.0 activity: 100 is at least 0.05 above the middle"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "if whole := integer(1); top.Cmp(whole) > 0 {",
+    "new": "if whole := integer(1); false && top.Cmp(whole) > 0 {",
+    "killed_by": "TestSpecActivityKillPoints",
+    "rule": "1.11.0 activity: active the whole pull is always worth 100"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "if share.Cmp(top) >= 0 {",
+    "new": "if share.Cmp(top) > 0 {",
+    "killed_by": "TestSpecActivityKillPoints",
+    "rule": "1.11.0 activity: also when the middle player never stops"
   },
   {
     "file": "desktop/internal/raid/score/spec_activity.go",

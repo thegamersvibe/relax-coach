@@ -74,6 +74,9 @@ func standing(f model.Fight, v *playerView, c cfg.Config, warcraftLogs bool) (sp
 	if floor := add(middle, specTopGap); top.Cmp(floor) < 0 {
 		top = floor
 	}
+	if whole := integer(1); top.Cmp(whole) > 0 {
+		top = whole // nobody can be active for more than the whole pull
+	}
 	return specStanding{share, middle, top, cell}, true
 }
 
@@ -83,12 +86,12 @@ func specPoints(share, middle, top *big.Rat, c cfg.Config) *big.Rat {
 	if len(c.Scoring.RatioPoints) == 0 {
 		return nil
 	}
-	if share.Cmp(middle) <= 0 {
-		return ratioPoints(div(share, middle), c)
-	}
 	mid, best := ratioPoints(integer(1), c), decimal(c.Scoring.RatioPoints[len(c.Scoring.RatioPoints)-1].Score)
 	if share.Cmp(top) >= 0 {
 		return best
+	}
+	if share.Cmp(middle) <= 0 {
+		return ratioPoints(div(share, middle), c)
 	}
 	return add(mid, mul(div(sub(share, middle), sub(top, middle)), sub(best, mid)))
 }

@@ -30,6 +30,8 @@ var shareCells = []shareCell{
 	{"activity", "DRUID", "DRUID.feral", 0.9, 0.96, 30, false},
 	{"activity", "PRIEST", "PRIEST.holy", 0.9, 0.96, 30, false},
 	{"activity_need", "PRIEST", "PRIEST.holy", 0.5, 0.6, 30, false},
+	{"activity", "WARLOCK", "WARLOCK.destruction", 0.96, 0.99, 30, false},
+	{"activity", "PRIEST", "PRIEST.shadow", 1, 1, 20, false},
 }
 
 // shareConfig is the shipped rules with the synthetic Warcraft Logs file,
@@ -155,6 +157,11 @@ func TestSpecActivityKillPoints(t *testing.T) {
 		"top":              {"WARRIOR.fury", 42000, 1000, 3, 5, 700000, 15},
 		"above_the_top":    {"WARRIOR.fury", 48000, 1000, 3, 5, 700000, 15},
 		"floor_on_the_top": {"ROGUE.combat", 49500, 850, 4, 5, 850000, 40},
+		// Middle 0.96: middle + 0.05 would be more than the whole pull.
+		"busy_spec":             {"WARLOCK.destruction", 58800, 850, 24, 25, 1000000, 30},
+		"active_the_whole_pull": {"WARLOCK.destruction", 60000, 1000, 24, 25, 1000000, 30},
+		"middle_never_stops":    {"PRIEST.shadow", 60000, 1000, 1, 1, 1000000, 20},
+		"below_one_never_stops": {"PRIEST.shadow", 59400, 686, 1, 1, 1000000, 20},
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := shareParts(t, shareFight(true, shareRow{"dps", tc.spec, tc.ms}, shareRow{"dps", "", 30000}), c)[0]

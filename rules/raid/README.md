@@ -131,7 +131,7 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
 - How a player is measured does not change, and neither do the weights.
 - Boss kill in a raid: half the middle is 0, the middle is 70, and the top is
   100, with straight lines between. The top is `p90`, but at least the
-  middle + 0.05.
+  middle + 0.05 and at most 1, so active the whole time is always 100.
 - Boss wipe in a raid: public numbers come from kills only. So the pull's own
   level is taken out first: the median of share / middle over the players of
   the role who have a number. It needs `min_measurable_players` of them and

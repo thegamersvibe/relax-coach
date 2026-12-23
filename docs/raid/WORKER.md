@@ -503,6 +503,11 @@ the snapshots it names. Each row gives the UTC start times one snapshot covers:
 would not change, but every app downloads the site's file: an app up to 1.9.18
 refuses it and a newer one would change its comparison.
 
+**Re-score covered nights one at a time, never with the site's re-score-all.**
+That job counts a night as done only when its stored version equals the site's
+newest file. A night scored from the table stores the table's version, so
+every run would queue it again.
+
 A publication resumed from `pending.json` is rebuilt with the current run's
 config; the entry's `config` identity (below, "Switching worker binaries")
 lets the worker see that the config changed and restart the publication. The
