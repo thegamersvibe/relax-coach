@@ -43,7 +43,7 @@ func killingRun(c *context, bossID string) int {
 }
 
 // pulledAggroInRange is the sole rule-3 reach policy: first damage in this
-// fight, with the killing run at most the configured interval after it.
+// life, with the killing run at most the configured interval after it.
 func pulledAggroInRange(c *context, first, turn int64) bool {
 	return turn >= first && turn-first <= c.params.PulledAggroMs
 }
@@ -55,7 +55,12 @@ func pulledAggro(c *context) verdict {
 	}
 	turn := killingRun(c, killing.Src.ID)
 	var firstVictim, firstTank model.Opt
-	for _, e := range c.view.events[:c.end+1] {
+	for i, e := range c.view.events[:c.end+1] {
+		// A hit from an earlier life is not the pull of this one. The tanks'
+		// first damage stays the whole fight's.
+		if slices.Contains(c.view.revive[i], c.victim.ID) {
+			firstVictim = model.Opt{}
+		}
 		if e.TimeMs < c.view.f.StartMs || !damage(e) || e.Dst.ID != killing.Src.ID {
 			continue
 		}

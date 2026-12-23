@@ -52,7 +52,8 @@ func TestLostBossHolderAliveAtTurn(t *testing.T) {
 		{"dead_at_turn", []model.Event{died(8000, tank)}, false},
 		{"res_after_turn", []model.Event{died(8000, tank), res(9500, tank)}, false},
 		{"dies_after_turn", []model.Event{died(9500, tank)}, true},
-		{"res_before_turn", []model.Event{died(7000, tank), res(8000, tank)}, true},
+		{"res_before_turn", []model.Event{died(7000, tank), res(8000, tank)}, false}, // 1 s up: no 4 s gap yet (scoring 1.12.0)
+		{"res_long_before_turn", []model.Event{died(3000, tank), res(4000, tank)}, true},
 		{"dead_same_ms_before_turn", []model.Event{died(9000, tank)}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

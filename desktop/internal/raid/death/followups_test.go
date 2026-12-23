@@ -50,7 +50,8 @@ func TestCarrierDeathAfterCap(t *testing.T) {
 
 // A resurrection whose next health sample of the tank reads 0 does not make
 // him alive: he cannot have lost the boss. Confirmed by a positive sample,
-// the same death is his.
+// the same death is his, once he has been up without a hit for longer than the
+// gap (scoring 1.12.0: the gap starts at the revival).
 func TestLostBossContradictedResurrection(t *testing.T) {
 	tankSample := func(at, hp int64) model.Event {
 		return model.Event{TimeMs: at, InfoUnit: tank.ID, HP: model.Some(hp), HPMax: model.Some(1000)}
@@ -58,18 +59,20 @@ func TestLostBossContradictedResurrection(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		hp   int64
-		late bool // the live holder swing (7000) comes before his death (7500)
-	}{{"contradicted", 0, false}, {"confirmed", 900, false}, {"contradicted_after_live_swing", 0, true}, {"confirmed_after_live_swing", 900, true}} {
+		last int64 // the live holder swing, before his death 500 ms later (0: he died at 500, the swing is at 8000)
+		lost bool
+	}{{"contradicted", 0, 0, false}, {"confirmed", 900, 0, true}, {"contradicted_after_live_swing", 0, 7000, false}, {"confirmed_after_live_swing", 900, 7000, false},
+		{"contradicted_long_idle", 0, 3000, false}, {"confirmed_long_idle", 900, 3000, true}} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := meleeDeath()
 			f.Events = append(f.Events, died(500, tank), res(600, tank), tankSample(700, tc.hp), swing(8000, boss, tank, 1))
-			if tc.late {
+			if tc.last != 0 {
 				// A live swing is the holder; aliveBefore (cfg.Revivals) then
 				// decides whether he was still up at the turn.
-				f.Events = append(meleeDeath().Events, swing(7000, boss, tank, 1), died(7500, tank), res(7600, tank), tankSample(7700, tc.hp))
+				f.Events = append(meleeDeath().Events, swing(tc.last, boss, tank, 1), died(tc.last+500, tank), res(tc.last+600, tank), tankSample(tc.last+700, tc.hp))
 			}
 			d := forChronologicalVictim(t, f, config())
-			if tc.hp == 0 {
+			if !tc.lost {
 				wantDeath(t, d, model.CauseUnresolved, "low", model.OwnerUndecided, "")
 			} else {
 				wantDeath(t, d, model.CauseLostBoss, "high", model.OwnerPlayer, "", tank.Name)

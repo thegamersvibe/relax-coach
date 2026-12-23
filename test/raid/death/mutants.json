@@ -490,6 +490,41 @@
     "killed_by": "TestLostBossMissedSwingsAndNoHit"
   },
   {
+    "file": "desktop/internal/raid/death/rule_lost_boss.go",
+    "old": "slices.Contains(c.view.revive[i], holder)",
+    "new": "false",
+    "killed_by": "TestLostBossGapStartsAtTheRevival",
+    "rule": "1.12.0 fix 1: the lost-boss gap starts again at the tank's revival"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_lost_boss.go",
+    "old": "slices.Contains(c.view.revive[i], holder)",
+    "new": "len(c.view.revive[i]) > 0",
+    "killed_by": "TestLostBossGapStartsAtTheRevival",
+    "rule": "1.12.0 fix 1: only the holder's own revival restarts his gap"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_pulled_aggro.go",
+    "old": "slices.Contains(c.view.revive[i], c.victim.ID)",
+    "new": "false",
+    "killed_by": "TestPulledAggroStartsAtTheRevival",
+    "rule": "1.12.0 fix 1: a hit from an earlier life is no pull"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_pulled_aggro.go",
+    "old": "slices.Contains(c.view.revive[i], c.victim.ID)",
+    "new": "len(c.view.revive[i]) > 0",
+    "killed_by": "TestPulledAggroStartsAtTheRevival",
+    "rule": "1.12.0 fix 1: only the victim's own revival clears his opener"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_pulled_aggro.go",
+    "old": "\t\t\tfirstVictim = model.Opt{}\n",
+    "new": "\t\t\tfirstVictim, firstTank = model.Opt{}, model.Opt{}\n",
+    "killed_by": "TestPulledAggroDamageOnlyAndFightReach",
+    "rule": "1.12.0 fix 1: the tanks' first damage stays the whole fight's"
+  },
+  {
     "file": "desktop/internal/raid/death/rule_unavoidable.go",
     "old": "!environmental(*killing)",
     "new": "false && !environmental(*killing)",
