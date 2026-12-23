@@ -5,21 +5,25 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"math"
 	"path"
 	"reflect"
+	"slices"
 	"time"
 )
 
 // erasIndexName is the optional table of dated snapshots: which one a raid
 // night is compared with, by the UTC start of the night. The folder is private
 // like baseline-forever.json and is only installed with the worker. Without
-// this file the folder is not read and every night uses baseline-forever.json.
-const erasIndexName = "eras/index.json"
+// the folder every night uses baseline-forever.json; with it the index must be
+// readable, and baseline-forever.json is not read.
+const (
+	erasFolderName = "eras"
+	erasIndexName  = erasFolderName + "/index.json"
+)
 
 type erasIndex struct {
 	Schema int      `json:"schema"`
@@ -50,15 +54,21 @@ type era struct {
 }
 
 func (c *Config) loadEras(files fs.FS) error {
-	raw, err := fs.ReadFile(files, erasIndexName)
-	if errors.Is(err, fs.ErrNotExist) {
+	// The listing, not the read, says whether the folder is there: a broken
+	// link reads as "does not exist" but is listed.
+	names, err := fs.ReadDir(files, ".")
+	if err != nil {
+		return fmt.Errorf("%s: %w", erasIndexName, err)
+	}
+	if !slices.ContainsFunc(names, func(d fs.DirEntry) bool { return d.Name() == erasFolderName }) {
 		return nil
 	}
+	raw, err := fs.ReadFile(files, erasIndexName)
 	if err == nil {
 		c.eras, err = c.decodeEras(files, raw)
 	}
 	if err != nil {
-		return fmt.Errorf("%s: %w", erasIndexName, err)
+		return fmt.Errorf("%s: the eras folder needs a readable index: %w", erasIndexName, err)
 	}
 	return nil
 }

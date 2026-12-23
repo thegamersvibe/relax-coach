@@ -62,11 +62,13 @@ func LoadFS(fsys fs.FS) (*Config, error) {
 	if err := c.validate(); err != nil {
 		return nil, err
 	}
-	if err := c.loadForever(fsys); err != nil {
-		return nil, err
-	}
 	if err := c.loadEras(fsys); err != nil {
 		return nil, err
+	}
+	if c.eras == nil { // with a table no night uses baseline-forever.json
+		if err := c.loadForever(fsys); err != nil {
+			return nil, err
+		}
 	}
 	if err := c.loadMelee(fsys); err != nil {
 		return nil, err

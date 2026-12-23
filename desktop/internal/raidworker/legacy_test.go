@@ -144,6 +144,7 @@ func analyzeLegacy(ctx context.Context, raw io.Reader, c cfg.Config) ([]Analysis
 		}
 		// explain and the breakdown come from the shared writer, as in Analyze and
 		// the app (COMPILED 1.10.6 D6); the scores stay this oracle's own batch run.
+		a.pullMs = cfg.UTCMs(run.FirstPull())
 		dropped := score.NewNight(run.Kind, run.Fights, nil, c)
 		for _, f := range run.Fights {
 			dropped.Fight(f, deaths)
