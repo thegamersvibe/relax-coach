@@ -58,15 +58,15 @@ func TestAvoidableFractionOfMaxHealth(t *testing.T) {
 	)
 	c := withRule(config(t), perSpell(900))
 	p := avoidableCounts(t, f, c, a)
-	// avoidable 100 - 50*0.3 = 85; deaths 100; boss swings 100 (none):
-	// (100*50 + 85*30 + 100*20) / 100 = 95.5
-	if p.Evidence.Counts["avoidable_damage"] != 30000 || p.Evidence.Counts["avoidable_max_health"] != 100000 || p.Evidence.Counts["points_tenths.avoidable"] != 850 || p.Coverage != 100 || p.Tenths != model.Some(955) {
+	// avoidable 100 - 100*0.3 = 70; deaths 100; boss swings 100 (none):
+	// (100*50 + 70*30 + 100*20) / 100 = 91
+	if p.Evidence.Counts["avoidable_damage"] != 30000 || p.Evidence.Counts["avoidable_max_health"] != 100000 || p.Evidence.Counts["points_tenths.avoidable"] != 700 || p.Coverage != 100 || p.Tenths != model.Some(910) {
 		t.Fatalf("a %+v", p)
 	}
-	if q := avoidableCounts(t, f, c, b); q.Evidence.Counts["points_tenths.avoidable"] != 750 {
+	if q := avoidableCounts(t, f, c, b); q.Evidence.Counts["points_tenths.avoidable"] != 500 {
 		t.Fatalf("b %+v", q)
 	}
-	// More than two health bars floors at 0.
+	// More than one health bar floors at 0.
 	f.Events = append(f.Events, mt.At(108000).Src(boss).Dst(a).Spell(900, "Synthetic hit").Damage(180000, 0).Build())
 	if p := avoidableCounts(t, f, c, a); p.Evidence.Counts["points_tenths.avoidable"] != 0 || p.Evidence.Counts["measured.avoidable"] != 1 {
 		t.Fatalf("floor %+v", p)
@@ -104,7 +104,7 @@ func TestAvoidableUnmeasured(t *testing.T) {
 			}
 		})
 	}
-	if p := avoidableCounts(t, f, withRule(config(t), perSpell(900, "dps")), a); p.Evidence.Counts["points_tenths.avoidable"] != 900 {
+	if p := avoidableCounts(t, f, withRule(config(t), perSpell(900, "dps")), a); p.Evidence.Counts["points_tenths.avoidable"] != 800 {
 		t.Fatalf("role match %+v", p)
 	}
 }
@@ -187,7 +187,7 @@ func TestAvoidableAndCarrierCombine(t *testing.T) {
 		mt.At(105000).Src(a).Dst(b).Spell(502, "Synthetic splash").Damage(5000, 0).Build(),
 	)
 	got := avoidableCounts(t, f, withRule(config(t), perSpell(900), carrierMechanic(0, 0, nil)), a)
-	if got.Evidence.Counts["points_tenths.avoidable"] != 800 {
+	if got.Evidence.Counts["points_tenths.avoidable"] != 700 {
 		t.Fatalf("%+v", got)
 	}
 }
@@ -213,7 +213,7 @@ func TestAggroEpisodes(t *testing.T) {
 	c.Scoring.Death.PulledAggroMs = 10000
 	c.Encounters.Encounters = append(c.Encounters.Encounters, cfg.EncounterRule{ID: 7, Name: "Training", Source: "synthetic", ThreatResetSpellIDs: []int64{777}, ThreatResetMs: i64(3000)})
 	got := avoidableCounts(t, f, c, a)
-	if got.Evidence.Counts["aggro_episodes"] != 2 || got.Evidence.Counts["points_tenths.boss_swings"] != 700 || got.Evidence.Counts["boss_swings_taken"] != 7 {
+	if got.Evidence.Counts["aggro_episodes"] != 2 || got.Evidence.Counts["points_tenths.boss_swings"] != 400 || got.Evidence.Counts["boss_swings_taken"] != 7 {
 		t.Fatalf("%+v", got)
 	}
 	// Without the reset the 133 s swings are a third episode.
@@ -256,7 +256,7 @@ func TestAvoidableHitAdmission(t *testing.T) {
 	)
 	m := perSpell(900)
 	m.ReactionMs = i64(2000)
-	if p := avoidableCounts(t, f, withRule(config(t), m), a); p.Evidence.Counts["avoidable_damage"] != 10000 || p.Evidence.Counts["points_tenths.avoidable"] != 950 {
+	if p := avoidableCounts(t, f, withRule(config(t), m), a); p.Evidence.Counts["avoidable_damage"] != 10000 || p.Evidence.Counts["points_tenths.avoidable"] != 900 {
 		t.Fatalf("reaction %+v", p)
 	}
 	f.Events = append(f.Events,

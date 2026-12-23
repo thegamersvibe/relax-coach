@@ -46,12 +46,16 @@ func (f snapshotFS) ReadFile(name string) ([]byte, error) {
 	return fs.ReadFile(f.FS, name)
 }
 
+// loadSnapshotConfig is the loader every snapshot check runs. Tests replace it
+// only to stand in for a released app's loader; production never does.
+var loadSnapshotConfig = cfg.LoadFS
+
 func checkSnapshot(raw []byte) (*cfg.ForeverBaseline, error) {
 	root, err := fs.Sub(embedded, "raid_rules")
 	if err != nil {
 		return nil, err
 	}
-	c, err := cfg.LoadFS(snapshotFS{FS: root, raw: raw})
+	c, err := loadSnapshotConfig(snapshotFS{FS: root, raw: raw})
 	if err != nil {
 		return nil, err
 	}

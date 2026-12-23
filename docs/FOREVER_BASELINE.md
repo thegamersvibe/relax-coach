@@ -34,7 +34,8 @@ content refuse the configuration with `cfg.ErrForeverBaseline`, naming the file.
 The first success/error is cached; replace the file and restart to change it.
 The override cannot replace scoring, talent, encounter or other embedded rules.
 The plain `cfg.Load`/`cfg.LoadFS` API also reads the optional basename at the
-root of the selected rules directory/filesystem.
+root of the selected rules directory/filesystem, and the raid worker's optional
+private `eras/` folder there (`docs/raid/WORKER.md`, Dated baselines).
 
 ### Private guild bundle
 
@@ -154,14 +155,14 @@ differs from the npc that dies in the log (9816), so that encounter always
 falls back to the logged duration (about 42 ms in a 15.9 s kill). A per-boss npc
 id map is planned for 1.9.5.
 
-The score uses the exact rational median. If its numerator or denominator
-exceeds the int64 evidence representation, that component saturates at int64
-maximum and a corresponding `baseline_median_num_saturated` or
-`baseline_median_den_saturated` counter is set to 1. Unmarked components remain
-exact; a marked pair must not be interpreted as the exact scoring median.
+The score uses the exact rational median. The evidence holds a copy of it:
+`baseline_median_num` over `baseline_median_den`. The copy is exact while both
+are at most 2^53-1, the largest whole number the site reads. Past that it is
+rounded to millionths (`baseline_median_den` 1000000), because the site refuses
+a whole night over one larger count.
 
-`compared_total` (the player's compared damage or healing) saturates the same
-way: a sum past int64 maximum stays at int64 maximum, sets
+`compared_total` (the player's compared damage or healing) saturates: a sum
+past int64 maximum stays at int64 maximum, sets
 `compared_total_saturated` to 1, and scores from the saturated total instead of
 wrapping. Only a crafted log can reach it.
 
@@ -198,10 +199,10 @@ with no separate baseline flag.
 
 A `warcraftlogs` cell is applied only with the release switch
 `score.WarcraftLogsReaderReady` on (producers pass it to
-`Night.IncludeWarcraftLogsBaseline`; `score.Score` leaves it off). While it is
-off, the default until the site's night reader accepts
-`external:warcraft-logs:<date>` and shows that provider's attribution, such a
-cell is not used at all: the row keeps the role method and the night file is
+`Night.IncludeWarcraftLogsBaseline`; `score.Score` leaves it off). It is on
+from scoring 1.11.0, because the site's night reader accepts
+`external:warcraft-logs:<date>` and shows that provider's attribution. With it
+off, such a cell is not used at all: the row keeps the role method and the night file is
 byte-identical to one scored without that boss in the snapshot. It is never
 relabelled as foreverlogs.
 
@@ -210,6 +211,15 @@ count, then display **“Source: foreverlogs.gg, <date>”** with a visible link
 https://foreverlogs.gg and the entry count. Ship that reader before enabling the
 new fields or distributing an enabled private snapshot. This repository does
 not implement the site reader/UI.
+
+## Activity shares (scoring 1.11.0)
+
+A Warcraft Logs file may also hold cells with metric `activity` or
+`activity_need`. Their median, p75 and the required `p90` are shares above 0
+and at most 1, in rising order, and `pooled` is optional. They score the
+activity part of raid boss pulls (`rules/raid/README.md`). A Forever Logs file
+with such a cell is refused, and so is `p90` or `pooled` on a dps or hps cell.
+An app that does not know these metrics refuses the whole file.
 
 ## Regression evidence
 

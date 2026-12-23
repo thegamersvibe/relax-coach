@@ -98,8 +98,8 @@ func readHealerMana(f model.Fight, events []model.Event, v *playerView, all map[
 		return dx*dx+dy*dy <= reach*reach
 	}
 	needNow := func() bool {
-		for _, u := range units {
-			if u.low && !u.dead && inRange(u) {
+		for id, u := range units {
+			if id != me && u.low && !u.dead && inRange(u) {
 				return true
 			}
 		}
@@ -192,7 +192,10 @@ func readHealerMana(f model.Fight, events []model.Event, v *playerView, all map[
 	if dryOn {
 		dry = append(dry, interval{dryAt, end})
 	}
-	need = overlap(need, v.alive)
+	// Need is another player's, and it runs on through the healer's own death
+	// (reach from his last known position): time dead counts for him as it
+	// does for everyone. What he did, his dry time and his forced idle count
+	// only while he is alive.
 	dryNeed := overlap(dry, need)
 	var cooldown []interval
 	for i, r := range c.Healers.ManaRecovery {
@@ -214,16 +217,22 @@ func readHealerMana(f model.Fight, events []model.Event, v *playerView, all map[
 	if r := c.Scoring.Death.RescueReactionMs; r != nil {
 		least += *r
 	}
-	for _, s := range merged(dryNeed) {
-		if s.end-s.start >= least {
-			m.episodes = append(m.episodes, s)
+	qualify := func(in []interval) (out []interval) {
+		for _, s := range merged(in) {
+			if s.end-s.start >= least {
+				out = append(out, s)
+			}
 		}
+		return out
 	}
-	// D10: forced idle only inside qualifying dry episodes.
-	forced := overlap(m.episodes, cooldown)
+	m.episodes = qualify(overlap(dryNeed, v.alive))
+	// D10: forced idle only inside qualifying dry episodes. His death does
+	// not shorten the stretch that qualifies, else dying early in one would
+	// hand him back the casts made in it.
+	forced := overlap(overlap(qualify(dryNeed), v.alive), cooldown)
 	m.needMs, m.forcedMs = span(need), span(forced)
 	if active, known := activeSpans(v, events, c); known {
-		m.needActiveMs = span(overlap(active, need)) - span(overlap(active, forced))
+		m.needActiveMs = span(overlap(overlap(active, need), v.alive)) - span(overlap(active, forced))
 	}
 	return m
 }

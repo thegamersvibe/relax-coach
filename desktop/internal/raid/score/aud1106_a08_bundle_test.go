@@ -37,10 +37,10 @@ func TestA08ListedRolesAndDamageOnly(t *testing.T) {
 		want    int64
 		gapMs   int64 // 0: 1000 ms apart
 	}{
-		{3344, 1315458, "dps", 1, 800, 0}, {3344, 1315458, "tank", 1, 0, 0}, {3344, 1315458, "healer", 1, 0, 0},
-		{3339, 1291088, "dps", 1, 800, 0}, {3339, 1291088, "healer", 1, 800, 0}, {3339, 1291088, "tank", 1, 0, 0},
-		{3339, 1291080, "dps", 1, 1000, 0}, {3339, 1313148, "dps", 1, 1000, 0}, {3339, 1313148, "dps", 2, 800, 0}, {3339, 1313148, "healer", 2, 1000, 0},
-		{3340, 1272606, "healer", 1, 1000, 0}, {3340, 1272606, "healer", 2, 1000, 0}, {3340, 1272606, "healer", 2, 800, 2000}, {3340, 1272606, "dps", 2, 0, 0}, {3340, 1323243, "healer", 2, 1000, 0},
+		{3344, 1315458, "dps", 1, 600, 0}, {3344, 1315458, "tank", 1, 0, 0}, {3344, 1315458, "healer", 1, 0, 0},
+		{3339, 1291088, "dps", 1, 600, 0}, {3339, 1291088, "healer", 1, 600, 0}, {3339, 1291088, "tank", 1, 0, 0},
+		{3339, 1291080, "dps", 1, 1000, 0}, {3339, 1313148, "dps", 1, 1000, 0}, {3339, 1313148, "dps", 2, 600, 0}, {3339, 1313148, "healer", 2, 1000, 0},
+		{3340, 1272606, "healer", 1, 1000, 0}, {3340, 1272606, "healer", 2, 1000, 0}, {3340, 1272606, "healer", 2, 600, 2000}, {3340, 1272606, "dps", 2, 0, 0}, {3340, 1323243, "healer", 2, 1000, 0},
 		{3344, 1315458, "dps", 7, 0, 0},
 	} {
 		gap := tc.gapMs
@@ -52,7 +52,7 @@ func TestA08ListedRolesAndDamageOnly(t *testing.T) {
 		v, ok := p.Evidence.Counts["points_tenths.avoidable"]
 		wantMeasured := tc.want > 0 || tc.hits == 7
 		damage := int64(0)
-		if tc.want == 800 {
+		if tc.want == 600 {
 			damage = 40000
 		}
 		if tc.hits == 7 {
@@ -73,13 +73,13 @@ func TestA08OfficerStates(t *testing.T) {
 		note              string
 		dropped           int
 	}{
-		{"out of range", "1.5", 800, 940, "", 1},
-		{"default", "", 800, 940, "", 0},
-		{"full", "1", 800, 940, "", 0},
-		{"three quarters", "0.75", 850, 955, "weight 0.75 set by officers; 40000 damage weighted.", 0},
-		{"half", "0.5", 900, 970, "weight 0.5 set by officers; 40000 damage weighted.", 0},
-		{"other fraction", "0.4", 920, 976, "weight 0.4 set by officers; 40000 damage weighted.", 0},
-		{"quarter", "0.25", 950, 985, "weight 0.25 set by officers; 40000 damage weighted.", 0},
+		{"out of range", "1.5", 600, 880, "", 1},
+		{"default", "", 600, 880, "", 0},
+		{"full", "1", 600, 880, "", 0},
+		{"three quarters", "0.75", 700, 910, "weight 0.75 set by officers; 40000 damage weighted.", 0},
+		{"half", "0.5", 800, 940, "weight 0.5 set by officers; 40000 damage weighted.", 0},
+		{"other fraction", "0.4", 840, 952, "weight 0.4 set by officers; 40000 damage weighted.", 0},
+		{"quarter", "0.25", 900, 970, "weight 0.25 set by officers; 40000 damage weighted.", 0},
 		{"zero", "0", 1000, 1000, "weight 0 set by officers; 40000 damage excluded.", 0},
 		{"disabled", `{"enabled":true,"abilities":[{"encounterId":3344,"spellId":1315458,"enabled":false}],"progressBosses":[]}`, 1000, 1000, "turned off by officers; 40000 damage excluded.", 0},
 		{"progress", `{"enabled":true,"abilities":[],"progressBosses":[3344]}`, 1000, 1000, "turned off by officers (progress boss); 40000 damage excluded.", 0},

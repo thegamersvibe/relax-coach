@@ -10,15 +10,15 @@ Four **separate WoW Forever addons**, plus a native Windows report app:
 
 ## Download
 
-**[Download release v1.9.19](https://github.com/thegamersvibe/relax-coach/releases/tag/v1.9.19)**:
+**[Download release v1.9.20](https://github.com/thegamersvibe/relax-coach/releases/tag/v1.9.20)**:
 
-- `RelaxCoach-RaidBundle-1.9.19.zip` — the four independent addons (Coach, Journey, Relax Quest Planner 0.4.0, Relax Raid 0.3.6), Journey guide content **4.00.14**, the Windows app and optional installer/restore scripts. From v1.8.0 the combined download is named `RelaxCoach-RaidBundle-<version>.zip` because it adds the Relax Raid folder; v1.5.0 to v1.7.2 used `RelaxCoach-Bundle-<version>.zip`, and earlier releases `RelaxCoach-Guild-<version>.zip`.
+- `RelaxCoach-RaidBundle-1.9.20.zip` — the four independent addons (Coach, Journey, Relax Quest Planner 0.4.0, Relax Raid 0.3.6), Journey guide content **4.00.14**, the Windows app and optional installer/restore scripts. From v1.8.0 the combined download is named `RelaxCoach-RaidBundle-<version>.zip` because it adds the Relax Raid folder; v1.5.0 to v1.7.2 used `RelaxCoach-Bundle-<version>.zip`, and earlier releases `RelaxCoach-Guild-<version>.zip`.
 - `RelaxCoach.exe` — app-only download, for updating the application separately.
 - `SHA256SUMS.txt` — checksums for these release assets.
 
 **On app 1.9.0?** Use **Check App Update → Update App**; only the executable is updated by 1.9.0. The new app restores verified quarantined files at startup. Close WoW and restart the app if saved settings are deferred, then use **Updates → Check → Update** for the current bundle.
 
-**On app 1.9.18, 1.9.17, 1.9.16, 1.9.15, 1.9.14, 1.9.13, 1.9.12, 1.9.11, 1.9.10, 1.9.9, 1.9.8, 1.9.7, 1.9.6, 1.9.5, 1.9.4, 1.9.3, 1.9.2, 1.9.1 or 1.8.x?** Use **Updates → Update everything**, or **Check App Update → Update App** first and then **Updates → Check → Update**. Because this release includes a new app, the app updates itself before it installs the newer addons. Restart WoW after adding or restoring addon folders so the client discovers them.
+**On app 1.9.19, 1.9.18, 1.9.17, 1.9.16, 1.9.15, 1.9.14, 1.9.13, 1.9.12, 1.9.11, 1.9.10, 1.9.9, 1.9.8, 1.9.7, 1.9.6, 1.9.5, 1.9.4, 1.9.3, 1.9.2, 1.9.1 or 1.8.x?** Use **Updates → Update everything**, or **Check App Update → Update App** first and then **Updates → Check → Update**. Because this release includes a new app, the app updates itself before it installs the newer addons. Restart WoW after adding or restoring addon folders so the client discovers them.
 
 **On app 1.7.x?** Run **Check App Update → Update App** first, then **Updates → Check → Update** (or use **Updates → Update everything**). Apps before 1.8.0 do not know the new Relax Raid folder: they report this release as app-only and do not install it until the app has updated itself. After the addon update, exit WoW completely and start it again, because Relax Raid is a new addon folder.
 
@@ -28,7 +28,23 @@ Four **separate WoW Forever addons**, plus a native Windows report app:
 
 **On app 1.4.x?** Use **Check App Update → Update App** first, then close WoW and use **Check for updates → Update Addon**. Apps before 1.5.0 cannot install the bundle (from 1.5.0) and report it as an app-only release until the app is updated. App 1.4.0 needs one manual EXE replacement with Relax Coach closed before it can update itself.
 
-There is deliberately no Coach-only `RelaxCoach-1.9.19.zip`: older apps must not report a completed addon update while leaving the guide content behind. The previous app-only v1.4.1 release remains unchanged.
+There is deliberately no Coach-only `RelaxCoach-1.9.20.zip`: older apps must not report a completed addon update while leaving the guide content behind. The previous app-only v1.4.1 release remains unchanged.
+
+## What's new in v1.9.20
+
+- **Raid scoring is now 1.11.0: three changes.** The first two apply to nights the guild site scores, because the new public numbers are kept there. The third applies in the app on your own PC too. Two corrections to how Activity is measured come on top; they are listed after the three.
+- **1. Damage and healing on boss kills are compared on the same game version.** The guild site compares you with public players of the same class, spec and boss, now from the same version of the game as your raid night. A later game update no longer moves the comparison for an older night. Where too few public players are known, you are compared with your own raid, as before. Wipes are always compared with your own raid.
+- **2. Activity is compared with your own spec.** Some specs are busier than others by nature, so comparing everyone in a role with each other was unfair to the slower ones. Damage dealers, healers and tanks are now compared with the middle player of their own spec on that boss. On a boss kill, matching that player gives 70, and being active for the whole pull always gives 100. On a wipe, the score also allows for how busy that pull was for your role. Where there is no public number for your spec, the old comparison stays.
+- **3. Mistakes cost more in Mechanics.** A death by your own mistake costs up to 100 points instead of 40; as before, it costs less later in the pull. Losing a full health bar to avoidable damage costs 100 instead of 50. Pulling the boss off the tank costs 30 instead of 15 each time. These are points inside Mechanics, not points of the whole night: a death by your own mistake now takes about 1 point off a night's score, where it took about 0.4. What counts as a mistake hasn't changed.
+- **Channelled spells count at every rank.** The time you spend channelling now counts as active for every rank of the player channel spells, not only some of them. This applies everywhere, in the app and on fights without public numbers too, so Activity can move a little there.
+- **Healers: time spent dead now counts in Activity, as it does for everyone else.** A healer's Activity is the share of time they were active while someone in reach needed healing. Since scoring 1.10.5 that clock stopped when the healer died, so a healer who died could get too much Activity, or none at all. Now it keeps running. This applies in the app too.
+- **The weights did not change.** Each part counts for as much of the night's score as before.
+- **For officers: old nights keep their score until they are scored again.** That happens when an officer presses re-score, or when someone uploads another log of that night. The same night can show different scores on the site and in the app, because the app doesn't have the new public numbers.
+- **Where it runs.** The guild site already uses the new scoring for every night it scores. The app on your own PC uses it after this update.
+- **Known gap.** A healer who dies within 2.5 seconds of running out of mana can miss the deduction for an unused mana potion. We are working on a fix.
+- **Update from 1.9.19, 1.9.18, 1.9.17, 1.9.16, 1.9.15, 1.9.14, 1.9.13, 1.9.12, 1.9.11, 1.9.10, 1.9.9, 1.9.8, 1.9.7, 1.9.6, 1.9.5, 1.9.4, 1.9.3, 1.9.2, 1.9.1 or 1.8.x:** use **Updates → Update everything**, or **Check App Update → Update App** first, then **Updates → Check → Update**. On **1.9.0**, update the app first; it restores verified quarantined entries at startup. Close WoW and restart the app if saves are deferred, then update the bundle. Apps before 1.8.0 still need the app update first.
+- Coach and the Windows app are **1.9.20**. In Coach only the version number changes. Relax Raid (`0.3.6`), Relax Journey (`4.00.04`), guide content (`4.00.14`) and Relax Quest Planner (`0.4.0`) are unchanged.
+- **Not tested in game: alpha, owner's decision.** Offline checks do not establish native Windows or game acceptance.
 
 ## What's new in v1.9.19
 
@@ -566,10 +582,10 @@ logs are never changed or deleted. Settings can disable uploads. See the
 - A process running with your own Windows rights that swaps folders inside your game folder during the restore could redirect a move; existing links are refused. Hardening remains deferred; this release does not fix that race.
 
 - Optional installed providers: GearQuest Forever for comparable item scores, ForeverDungeonJournal for dungeon information. Unknown or incomparable gear is shown as unscored, not assigned an invented score.
-- Included Journey code: `4.00.04`; Relax package/Coach version: `1.9.19`; guide-content version: `4.00.14`. The original signed catalog and guide bytes are retained. No guide in 4.00.14 has a validity date. Journey still checks dates when a guide has one.
+- Included Journey code: `4.00.04`; Relax package/Coach version: `1.9.20`; guide-content version: `4.00.14`. The original signed catalog and guide bytes are retained. No guide in 4.00.14 has a validity date. Journey still checks dates when a guide has one.
 - This is not a claim of complete coverage for every custom Forever class/spec/item or every leveling route. Some route entries are stubs.
-- The 1.9.19 offline suites exercise night-file writing, automatic upload queues, browse-pack upload and format fallback, per-fight admission, future-dated local feed recovery and restore safety. Real-asset updater/bundle checks run separately after release assets are built. Native Windows restore/update behavior remains untested. In game, only `/relax export` was tried, on one character.
-- An intermittent blank native window occurred during earlier development. That earlier candidate passed ten restart/Refresh cycles and a more-than-three-minute minimize/restore test, but the root cause was not conclusively identified. This is not native acceptance evidence for 1.9.19. If the window is blank, close and reopen it and report the issue.
+- The 1.9.20 offline suites exercise night-file writing, automatic upload queues, browse-pack upload and format fallback, per-fight admission, future-dated local feed recovery and restore safety. Real-asset updater/bundle checks run separately after release assets are built. Native Windows restore/update behavior remains untested. In game, only `/relax export` was tried, on one character, before 1.9.20.
+- An intermittent blank native window occurred during earlier development. That earlier candidate passed ten restart/Refresh cycles and a more-than-three-minute minimize/restore test, but the root cause was not conclusively identified. This is not native acceptance evidence for 1.9.20. If the window is blank, close and reopen it and report the issue.
 
 ## Privacy and credits
 
