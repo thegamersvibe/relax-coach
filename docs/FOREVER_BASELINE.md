@@ -198,10 +198,10 @@ with no separate baseline flag.
 
 A `warcraftlogs` cell is applied only with the release switch
 `score.WarcraftLogsReaderReady` on (producers pass it to
-`Night.IncludeWarcraftLogsBaseline`; `score.Score` leaves it off). While it is
-off, the default until the site's night reader accepts
-`external:warcraft-logs:<date>` and shows that provider's attribution, such a
-cell is not used at all: the row keeps the role method and the night file is
+`Night.IncludeWarcraftLogsBaseline`; `score.Score` leaves it off). It is on
+from scoring 1.11.0, because the site's night reader accepts
+`external:warcraft-logs:<date>` and shows that provider's attribution. With it
+off, such a cell is not used at all: the row keeps the role method and the night file is
 byte-identical to one scored without that boss in the snapshot. It is never
 relabelled as foreverlogs.
 

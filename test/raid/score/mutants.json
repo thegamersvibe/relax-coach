@@ -2112,10 +2112,10 @@
   },
   {
     "file": "desktop/internal/raid/score/forever.go",
-    "old": "const WarcraftLogsReaderReady = false",
-    "new": "const WarcraftLogsReaderReady = true",
-    "killed_by": "TestWarcraftLogsReaderSwitchOffUntilSiteReader",
-    "rule": "L4b: warcraftlogs release switch flipped before the site reader"
+    "old": "const WarcraftLogsReaderReady = true",
+    "new": "const WarcraftLogsReaderReady = false",
+    "killed_by": "TestWarcraftLogsReaderSwitchOn",
+    "rule": "1.11.0: warcraftlogs release switch off"
   },
   {
     "file": "desktop/internal/raid/score/forever.go",

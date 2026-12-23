@@ -486,8 +486,8 @@ dropped whole counts each entry it carried, at least 1; see
 the same: its `configVersion` ends in `+rules.<revision>` under hosted rules,
 and parts compared with the hosted baseline say
 `external:forever-logs:<date>` (or `external:warcraft-logs:<date>` for a boss
-the snapshot attributes to warcraftlogs, once `score.WarcraftLogsReaderReady`
-is on; until then such a cell is not applied).
+the snapshot attributes to warcraftlogs; `score.WarcraftLogsReaderReady` is on
+from scoring 1.11.0, before that such a cell is not applied).
 
 Rollback (operator): this change adds two failure reasons, `app_version_kept`
 and `worker_version_kept` (above), two optional `pending.json` fields,

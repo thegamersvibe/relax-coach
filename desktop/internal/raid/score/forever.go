@@ -26,8 +26,8 @@ const AbsorbsReaderReady = false
 // external:warcraft-logs:<date>, which the site's night reader refuses until it
 // is taught it, so while this is false the cell is not applied at all and the
 // row keeps the role method, exactly as if the snapshot had no such boss.
-// Flipping it is the release step, after that site reader is deployed.
-const WarcraftLogsReaderReady = false
+// On since scoring 1.11.0: the site's night reader accepts the label.
+const WarcraftLogsReaderReady = true
 
 // profile is the outside-cell profile (lookupProfile): f.Specs for every spec
 // but DRUID.feral, whose cell follows his form ("" when unclear: no cell).

@@ -100,6 +100,24 @@ The full exported shapes and JSON tags are in
 
 All file structs embed `Metadata { Schema int; Version, Source string }`.
 
+### Warcraft Logs baseline (scoring 1.11.0)
+
+- `baseline-forever.json` may come from Warcraft Logs: source name
+  `Warcraft Logs` with a `https://forever.warcraftlogs.com` URL (bare or with a
+  `/` path) and `damageMode` `all-enemies`. In such a file every boss names
+  `source` `warcraftlogs`; an absent or `foreverlogs` boss is refused, so a
+  Warcraft Logs file never writes the forever-logs label.
+- The Forever Logs file (`Forever Logs`, `https://foreverlogs.gg`, `damageMode`
+  `standard`) is still accepted, unchanged. It may not name a warcraftlogs
+  boss. Any other name and URL pair, or a provider with the other's damage
+  mode, is refused.
+- `WarcraftLogsReaderReady` is on: a warcraftlogs cell scores the boss kill
+  output part like a foreverlogs cell and writes
+  `external:warcraft-logs:<date>`. With a Forever Logs file nights are
+  unchanged except `configVersion`.
+- An app up to 1.9.18 refuses a Warcraft Logs file and keeps its cached Forever
+  Logs copy.
+
 ### Healer scoring (scoring 1.10.5)
 
 Healer rows only; dps and tank rows are unchanged but for `configVersion`

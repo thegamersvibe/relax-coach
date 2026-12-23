@@ -147,8 +147,12 @@ func TestForeverForeverLogsCellIgnoresWarcraftLogsSwitch(t *testing.T) {
 	}
 }
 
-func TestWarcraftLogsReaderSwitchOffUntilSiteReader(t *testing.T) {
-	if score.WarcraftLogsReaderReady {
-		t.Fatal("WarcraftLogsReaderReady is on: flip it only with the site night reader that accepts external:warcraft-logs:<date> and shows its attribution")
+// The site's night reader accepts external:warcraft-logs:<date> and dated nights
+// may use a Warcraft Logs file, so the producers apply warcraftlogs
+// cells. With the switch off a Warcraft Logs baseline would score every row by
+// the role method.
+func TestWarcraftLogsReaderSwitchOn(t *testing.T) {
+	if !score.WarcraftLogsReaderReady {
+		t.Fatal("WarcraftLogsReaderReady is off: a Warcraft Logs baseline would score every row by the role method")
 	}
 }
