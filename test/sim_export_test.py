@@ -1268,6 +1268,15 @@ class CoachTalentTests(unittest.TestCase):
                 if later:
                     self.assertIn('Talents next|r  ' + later, text)
 
+    def test_nobody_is_sent_back_to_a_guide_with_a_gap(self):
+        gone = "for _, n in pairs(NODES) do if SPELLNAMES[n.spell] == 'Unbridled Wrath' then SPELLNAMES[n.spell] = 'Other' end end"
+        _, _, ns, char = coach('WARRIOR', 20, spend('WARRIOR', ['Cruelty'] * 4 + ['Enrage'] * 5 + ['Booming Voice'] * 2) + '; ' + gone)
+        char.specOverride = 'fury'
+        ns.Refresh(ns, 'test')
+        self.assertEqual(char.talentPlan.next.name, 'Cruelty 5/5')
+        self.assertNotIn('Talents differ', window(ns))
+        self.assertNotIn('outside the guide', window(ns))
+
     def test_points_that_came_early_are_on_the_guide(self):
         # the legacy perk Talented gives every talent point up to five levels early
         for level in (8, 20):
