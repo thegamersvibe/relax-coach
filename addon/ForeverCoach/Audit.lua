@@ -48,7 +48,7 @@ function A:Run(c)
         local fix = "Open talents (N) and spend them"
         if plan and plan.next then fix = "Next per guide: " .. plan.next.name .. " (" .. tostring(plan.source) .. ")" end
         add(F, 80 + math.min(unspent, 4) * 4, "Build", unspent .. " unspent talent point" .. (unspent > 1 and "s" or ""), fix, { kind = "talent" })
-    elseif plan and plan.next and plan.detailed then
+    elseif plan and plan.next and plan.detailed and not plan.gaps then
         add(F, 35, "Build", "Talents differ from the guide at level " .. plan.next.level, "Guide wants " .. plan.next.name .. " (" .. tostring(plan.source) .. "). Respec only if it's cheap.")
     end
     if plan and plan.detailed and (plan.offPlan or 0) >= 2 then

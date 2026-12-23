@@ -241,24 +241,155 @@ function FC:EquipLoc(id)
     end
 end
 
-function FC:ReadTalents()
-    local t = { tabs = {}, unspent = nil, ranks = {}, detailed = false }
-    if UnitCharacterPoints then t.unspent = num(safe(UnitCharacterPoints, "player")) end
-    local n = (GetNumTalentTabs and num(safe(GetNumTalentTabs))) or 0
-    for tab = 1, n do
-        local a, b, c, d = safe(GetTalentTabInfo, tab)
-        local spent
-        for _, v in ipairs({ c or false, d or false, b or false }) do if num(v) then spent = v break end end
-        local count = (GetNumTalents and num(safe(GetNumTalents, tab))) or 0
-        local sum = 0
-        for i = 1, count do
-            local name, _, _, _, rank = safe(GetTalentInfo, tab, i)
-            if type(name) == "string" and num(rank) then
-                t.ranks[name] = (t.ranks[name] or 0) + rank; sum = sum + rank; t.detailed = true
-            end
+-- The talents, read in one place for Coach's advice and /relax export. Forever keeps them in C_Traits (its talent window
+-- reads them the same way: Blizzard_PlayerSpells Camelot/ClassTalents); GetTalentInfo and the like are not loaded there.
+local GRID = 600 -- units between two talent squares; a few squares sit 10 units off, the website allows 30
+
+local function stop(why) error({ why = why }, 0) end
+
+-- v, unless the game hides it from addons
+local function shown(v)
+    if issecretvalue and issecretvalue(v) then stop("the game hides them") end
+    return v
+end
+
+local function ask(space, name, ...)
+    local f = type(space) == "table" and space[name]
+    if type(f) ~= "function" then stop(name .. " is missing") end
+    local ok, v = pcall(f, ...)
+    if not ok then stop(name .. " failed") end
+    return shown(v)
+end
+
+local function askTable(why, ...)
+    local v = ask(...)
+    if type(v) ~= "table" then stop(why) end
+    return v
+end
+
+local function field(t, key, kind, why)
+    local v = shown(t[key])
+    if type(v) ~= kind then stop(why) end
+    return v
+end
+
+local LAYOUT, STAGED = "unknown talent layout", "talent changes not applied yet"
+
+-- The square a position is on, counted from edge (0 = the first).
+local function square(pos, edge)
+    local n = math.floor((pos - edge) / GRID + 0.5)
+    if math.abs(pos - edge - n * GRID) > 30 then stop(LAYOUT) end
+    return n
+end
+
+local function talentName(config, node)
+    local entry = field(node.entryIDs, 1, "number", LAYOUT)
+    if #node.entryIDs ~= 1 then stop(LAYOUT) end
+    local def = field(askTable(LAYOUT, C_Traits, "GetEntryInfo", config, entry), "definitionID", "number", LAYOUT)
+    local info = askTable(LAYOUT, C_Traits, "GetDefinitionInfo", def)
+    local name, spell = shown(info.overrideName), shown(info.spellID)
+    if (type(name) ~= "string" or name == "") and type(spell) == "number" then name = plain((safe(FC.SpellName, FC, spell))) end
+    if type(name) ~= "string" or name == "" then stop("a talent has no name") end
+    return name
+end
+
+local function traitTalents()
+    local group = ask(C_SpecializationInfo, "GetActiveSpecGroup")
+    if type(group) ~= "number" then stop("no active talent group") end
+    local config = ask(C_SpecializationInfo, "GetCombatConfigIDForSpecGroup", group)
+    if type(config) ~= "number" then stop("no talent setup") end
+    if ask(C_Traits, "ConfigHasStagedChanges", config) then stop(STAGED) end
+    local treeIDs = field(askTable("no talent setup", C_Traits, "GetConfigInfo", config), "treeIDs", "table", "no talent tree")
+    local treeID = field(treeIDs, 1, "number", "no talent tree")
+
+    local tabs, byGroup = {}, {}
+    local headers = askTable(LAYOUT, C_Traits, "GetGroupDisplayInfoByTreeID", treeID)
+    for i = 1, #headers do
+        local header = field(headers, i, "table", LAYOUT)
+        tabs[i] = { list = {}, left = math.huge, name = plain(header.displayName) }
+        byGroup[field(header, "groupID", "number", LAYOUT)] = tabs[i]
+    end
+    if #tabs ~= 3 then stop(LAYOUT) end
+
+    local top = math.huge
+    local ids = askTable(LAYOUT, C_Traits, "GetTreeNodes", treeID)
+    for i = 1, #ids do
+        local node = askTable(LAYOUT, C_Traits, "GetNodeInfo", config, field(ids, i, "number", LAYOUT))
+        local groups, tab = field(node, "groupIDs", "table", LAYOUT), nil
+        for k = 1, #groups do
+            local t = byGroup[field(groups, k, "number", LAYOUT)]
+            if t and tab and t ~= tab then stop("a talent is in two trees") end
+            tab = t or tab
         end
-        if spent == nil then spent = sum end
-        t.tabs[tab] = { name = type(a) == "string" and a or ("Tree " .. tab), spent = spent or 0 }
+        if tab then
+            field(node, "entryIDs", "table", LAYOUT)
+            -- the points spent: currentRank also counts ranks from items
+            local rank = field(node, "ranksPurchased", "number", "a talent rank is wrong")
+            if rank < 0 or rank > 9 or rank % 1 ~= 0 then stop("a talent rank is wrong") end
+            local t = { x = field(node, "posX", "number", LAYOUT), y = field(node, "posY", "number", LAYOUT), rank = rank,
+                max = num(node.maxRanks), name = talentName(config, node) }
+            tab.list[#tab.list + 1] = t
+            tab.left, top = math.min(tab.left, t.x), math.min(top, t.y)
+        elseif shown(node.isVisible) then
+            stop("a talent is in no tree")
+        end
+    end
+
+    -- the website's order: trees from left to right, in a tree row by row
+    table.sort(tabs, function(a, b) return a.left < b.left end)
+    for _, tab in ipairs(tabs) do
+        if #tab.list == 0 then stop(LAYOUT) end
+        local taken = {}
+        for _, t in ipairs(tab.list) do
+            local row, column = square(t.y, top), square(t.x, tab.left)
+            t.at = row * 100 + column
+            if taken[t.at] then stop(LAYOUT) end
+            taken[t.at] = true
+        end
+        table.sort(tab.list, function(a, b) return a.at < b.at end)
+    end
+    return { trees = tabs, config = config, treeID = treeID }
+end
+
+-- The three trees from left to right, each { name, list = { { name, rank, max }, ... } } row by row, and the points left
+-- to spend (nil: unreadable). Or nil and why not: it is all of the applied talents or nothing.
+function FC:TalentTrees()
+    local ok, v = pcall(traitTalents)
+    if not ok then return nil, type(v) == "table" and v.why or "unexpected error" end
+    -- the client's talent window shows the first currency as the points left
+    local okPoints, points = pcall(function()
+        local list = askTable(LAYOUT, C_Traits, "GetTreeCurrencyInfo", v.config, v.treeID, true)
+        return field(field(list, 1, "table", LAYOUT), "quantity", "number", LAYOUT)
+    end)
+    return v.trees, okPoints and points or nil
+end
+
+-- For the snapshot: tabs = points per tree, ranks and max by talent name (every talent of the class, 0 when not taken),
+-- detailed = they were read; else why. Before level 10 there is nothing to read, so that needs no reason.
+function FC:ReadTalents()
+    local t = { tabs = {}, unspent = nil, ranks = {}, max = {}, detailed = false }
+    local trees, more = self:TalentTrees()
+    if not trees then
+        if (num(UnitLevel("player")) or 1) < 10 then return t end
+        t.why = more
+        if more == STAGED then
+            -- the applied talents still count: gear stays scored for the tree split of the last whole read
+            local old = self:Char().snapshot
+            old = type(old) == "table" and old.talents
+            if type(old) == "table" and type(old.tabs) == "table" then t.tabs = old.tabs end
+        end
+        return t
+    end
+    t.unspent, t.detailed = more, true
+    for i, tree in ipairs(trees) do
+        local spent = 0
+        for _, talent in ipairs(tree.list) do
+            local name = talent.name
+            spent = spent + talent.rank
+            t.ranks[name] = (t.ranks[name] or 0) + talent.rank
+            t.max[name] = talent.max
+        end
+        t.tabs[i] = { name = type(tree.name) == "string" and tree.name or ("Tree " .. i), spent = spent }
     end
     return t
 end
@@ -483,7 +614,8 @@ local f = CreateFrame("Frame")
 FC.frame = f
 for _, e in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "PLAYER_LEVEL_UP", "PLAYER_LOGOUT", "TRAINER_SHOW", "TRAINER_UPDATE",
     "TRAINER_CLOSED", "PLAYER_EQUIPMENT_CHANGED", "ZONE_CHANGED_NEW_AREA", "SPELLS_CHANGED", "BAG_UPDATE_DELAYED",
-    "QUEST_TURNED_IN", "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT", "PLAYER_ENTERING_WORLD" }) do
+    "QUEST_TURNED_IN", "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT", "PLAYER_ENTERING_WORLD",
+    "TRAIT_CONFIG_UPDATED", "ACTIVE_COMBAT_CONFIG_CHANGED" }) do -- talents applied, talent group switched
     f:RegisterEvent(e)
 end
 -- One shared handler: no closure is built per event (BAG_UPDATE_DELAYED and friends fire often).

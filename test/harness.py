@@ -39,11 +39,46 @@ function UnitXPMax() return STATE.xpMax end
 function GetXPExhaustion() return STATE.rested end
 function IsResting() return STATE.resting == true end
 function GetMoney() return 12345 end
-function UnitCharacterPoints() return STATE.unspent end
-function GetNumTalentTabs() return #STATE.talents end
-function GetTalentTabInfo(i) local n, t = STATE.talents[i][1], STATE.talents[i][2]; local s = 0; for _, r in pairs(t) do s = s + r end; return n, "icon", s, "bg" end
-function GetNumTalents(tab) local n = 0; for _ in pairs(STATE.talents[tab][2]) do n = n + 1 end; return n end
-function GetTalentInfo(tab, i) local k = 0; for name, r in pairs(STATE.talents[tab][2]) do k = k + 1; if k == i then return name, "icon", 1, 1, r, 5 end end end
+-- Talents as Forever has them (C_Traits; no GetTalentInfo and the like). STATE.talents = { {tree, {[talent] = rank}}, ... };
+-- the talents the class's guides name are there too, not taken.
+local talentNodes
+local function talentTrees()
+  local headers, has = {}, {}
+  talentNodes = {}
+  local function node(tab, k, name, rank)
+    local id = 1000 * tab + k
+    talentNodes[id] = { ID = id, posX = 100000 * tab + 600 * k, posY = 0, entryIDs = { id }, groupIDs = { tab }, isVisible = true,
+      maxRanks = 5, ranksPurchased = rank, currentRank = rank, name = name }
+  end
+  for tab, tree in ipairs(STATE.talents) do
+    headers[tab] = { groupID = tab, treeID = 1, displayName = tree[1] }
+    local names = {}
+    for name in pairs(tree[2]) do names[#names + 1] = name; has[name] = true end
+    table.sort(names)
+    for k, name in ipairs(names) do node(tab, k, name, tree[2][name]) end
+    node(tab, 0, "Untaken " .. tab, 0)
+  end
+  local k = 100
+  for key, build in pairs(ForeverCoach_Rules and ForeverCoach_Rules.talentBuilds or {}) do
+    if key:match("^%u+") == STATE.class then
+      for _, step in ipairs(build.order) do
+        if step[2] ~= "*" and not has[step[2]] then has[step[2]] = true; k = k + 1; node(1, k, step[2], 0) end
+      end
+    end
+  end
+  return headers
+end
+C_SpecializationInfo = { GetActiveSpecGroup = function() return 1 end, GetCombatConfigIDForSpecGroup = function() return 1 end }
+C_Traits = {
+  ConfigHasStagedChanges = function() return false end,
+  GetConfigInfo = function() return { ID = 1, treeIDs = { 1 } } end,
+  GetGroupDisplayInfoByTreeID = function() return talentTrees() end,
+  GetTreeCurrencyInfo = function() return { { traitCurrencyID = 1, quantity = STATE.unspent, spent = 0 } } end,
+  GetTreeNodes = function() local ids = {}; for id in pairs(talentNodes) do ids[#ids + 1] = id end; return ids end,
+  GetNodeInfo = function(_, id) return talentNodes[id] end,
+  GetEntryInfo = function(_, entry) return { definitionID = entry } end,
+  GetDefinitionInfo = function(def) return { overrideName = talentNodes[def].name } end,
+}
 function GetNumSkillLines() local n = 0; for _ in pairs(STATE.skills) do n = n + 1 end; return n end
 function GetSkillLineInfo(i) local k = 0; for name, r in pairs(STATE.skills) do k = k + 1; if k == i then return name, false, false, r, 0, 0, 300 end end end
 function GetNumFactions() local n = 0; for _ in pairs(STATE.reps) do n = n + 1 end; return n end
@@ -180,15 +215,12 @@ def client(state=None, gq=True, fdj=True, spec_hook=None, pre=None):
     L.execute(MOCK)
     if pre: L.execute(pre)  # extra client API before the addon loads
     G = L.globals()
+    def lua(v):  # nested too: a Python list left inside counts from 0 in Lua
+        if isinstance(v, dict): return L.table_from({k: lua(x) for k, x in v.items()})
+        if isinstance(v, (list, tuple)): return L.table(*[lua(x) for x in v])
+        return v
     for k, v in (state or {}).items():
-        if isinstance(v, dict):
-            t = L.table()
-            for kk, vv in v.items(): t[kk] = vv
-            G.STATE[k] = t
-        elif isinstance(v, list):
-            G.STATE[k] = L.table(*v)
-        else:
-            G.STATE[k] = v
+        G.STATE[k] = lua(v)
     if gq and GQ_SRC:
         L.execute('GearQuest = { Data = {} }')
         for src in GQ_SRC: L.execute(src)

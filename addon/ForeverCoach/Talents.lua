@@ -4,29 +4,35 @@ local _, FC = ...
 local T = {}
 FC.Talents = T
 
--- Returns nil when there's no build for this class/spec, else a plan:
--- { source, url, next = {level, name, points}, timeline = {...}, offPlan = n, unspent }
+-- Returns nil when there's no build for this class/spec or the talents can't be read, else a plan:
+-- { source, url, next = {level, name, points}, timeline = {...}, offPlan = n, unspent, gaps }
+-- gaps: the guide names talents (or ranks) this client doesn't have. Those steps are left out, and what the player took
+-- instead is not called a mistake.
 function T:Plan(snap, spec)
     if not spec then return nil end
     local key = tostring(snap.class) .. ":" .. tostring(spec)
     local b = (FC:Rules().talentBuilds or {})[key]
     if type(b) ~= "table" or type(b.order) ~= "table" then return nil end
     local t = snap.talents or {}
-    local ranks = t.ranks or {}
-    -- no talent detail but nothing spent anywhere: every step is simply not done yet
-    local detailed = t.detailed
-    if not detailed then
-        local any = false
-        for _, tab in ipairs(t.tabs or {}) do if (tab.spent or 0) > 0 then any = true end end
-        detailed = (#(t.tabs or {}) > 0) and not any
+    if t.why then return nil end
+    local ranks, detailed = t.ranks or {}, t.detailed
+    local order, asked, gaps = {}, {}, false
+    for _, step in ipairs(b.order) do
+        local name = step[2]
+        asked[name] = (asked[name] or 0) + 1
+        if detailed and name ~= "*" and (not ranks[name] or asked[name] > (t.max and t.max[name] or math.huge)) then
+            gaps = true
+        else
+            order[#order + 1] = step
+        end
     end
     local lvl = snap.level or 1
     -- expected ranks per talent at this level
     local want, wantAny = {}, 0
     local timeline = {}
     local totals, seen = {}, {}
-    for _, step in ipairs(b.order) do totals[step[2]] = (totals[step[2]] or 0) + 1 end
-    for _, step in ipairs(b.order) do
+    for _, step in ipairs(order) do totals[step[2]] = (totals[step[2]] or 0) + 1 end
+    for _, step in ipairs(order) do
         local L, name = step[1], step[2]
         local state = (L <= lvl) and "due" or "later"
         seen[name] = (seen[name] or 0) + 1
@@ -61,9 +67,9 @@ function T:Plan(snap, spec)
     end
     -- points in talents the guide doesn't list up to this level (only when talent detail is readable)
     local offPlan = 0
-    if detailed then
+    if detailed and not gaps then
         local guideNames = {}
-        for _, step in ipairs(b.order) do if step[2] ~= "*" then guideNames[step[2]] = true end end
+        for _, step in ipairs(order) do if step[2] ~= "*" then guideNames[step[2]] = true end end
         local anySlack = wantAny
         for name, r in pairs(ranks) do
             local extra = r - (want[name] or 0)
@@ -79,5 +85,5 @@ function T:Plan(snap, spec)
     local upcoming = {}
     for _, s in ipairs(timeline) do if s.state == "later" and #upcoming < 3 then upcoming[#upcoming + 1] = s end end
     return { source = b.source, url = b.url, note = b.note, next = nextStep, upcoming = upcoming, offPlan = offPlan,
-        detailed = detailed, unspent = t.unspent, timeline = timeline }
+        detailed = detailed, gaps = gaps, unspent = t.unspent, timeline = timeline }
 end

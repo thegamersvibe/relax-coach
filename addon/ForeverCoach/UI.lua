@@ -53,6 +53,8 @@ function UI:Update()
         out[#out + 1] = line(f)
     end
     if #out == 0 then out[1] = "Nothing found yet. Play a bit, then /reload or /coach." end
+    local why = s.talents and s.talents.why
+    if why then out[#out + 1] = "|cffffb454Talents could not be read (" .. tostring(why) .. ")|r" end
     local tp = c.talentPlan
     if tp and tp.upcoming and tp.upcoming[1] then
         local up = {}
@@ -180,6 +182,11 @@ function L:Show(force)
     c.levelUpShown = lvl
     local rows = self:Build(c)
     if #rows == 0 then
+        local why = c.snapshot.talents and c.snapshot.talents.why
+        if why then
+            FC:Print("Level " .. lvl .. ": your talents could not be read (" .. tostring(why) .. "). Nothing else to do right now.")
+            return false
+        end
         FC:Print("Level " .. lvl .. ": all set, nothing to do right now.")
         return false
     end
@@ -236,122 +243,17 @@ end
 
 local function token(v) return (type(v) == "string" and v:gsub("[^%a]", "")) or "" end
 
--- The active talent group's talents, or "" and why not. Forever keeps them in C_Traits (its talent window reads them the
--- same way: Blizzard_PlayerSpells Camelot/ClassTalents); GetTalentInfo is not loaded there.
-local GRID = 600 -- units between two talent squares; a few squares sit 10 units off, the website allows 30
-
-local function stop(why) error({ why = why }, 0) end
-
--- v, unless the game hides it from addons
-local function shown(v)
-    if issecretvalue and issecretvalue(v) then stop("the game hides them") end
-    return v
-end
-
-local function ask(space, name, ...)
-    local f = type(space) == "table" and space[name]
-    if type(f) ~= "function" then stop(name .. " is missing") end
-    local ok, v = pcall(f, ...)
-    if not ok then stop(name .. " failed") end
-    return shown(v)
-end
-
-local function askTable(why, ...)
-    local v = ask(...)
-    if type(v) ~= "table" then stop(why) end
-    return v
-end
-
-local function field(t, key, kind, why)
-    local v = shown(t[key])
-    if type(v) ~= kind then stop(why) end
-    return v
-end
-
-local LAYOUT = "unknown talent layout"
-
--- The square a position is on, counted from edge (0 = the first).
-local function square(pos, edge)
-    local n = math.floor((pos - edge) / GRID + 0.5)
-    if math.abs(pos - edge - n * GRID) > 30 then stop(LAYOUT) end
-    return n
-end
-
-local function talentName(config, node)
-    local entry = field(node.entryIDs, 1, "number", LAYOUT)
-    if #node.entryIDs ~= 1 then stop(LAYOUT) end
-    local def = field(askTable(LAYOUT, C_Traits, "GetEntryInfo", config, entry), "definitionID", "number", LAYOUT)
-    local info = askTable(LAYOUT, C_Traits, "GetDefinitionInfo", def)
-    local name, spell = shown(info.overrideName), shown(info.spellID)
-    if (type(name) ~= "string" or name == "") and type(spell) == "number" then name = FC.plain((FC.safe(FC.SpellName, FC, spell))) end
-    if type(name) ~= "string" or name == "" then stop("a talent has no name") end
-    return name
-end
-
-local function traitTalents()
-    local group = ask(C_SpecializationInfo, "GetActiveSpecGroup")
-    if type(group) ~= "number" then stop("no active talent group") end
-    local config = ask(C_SpecializationInfo, "GetCombatConfigIDForSpecGroup", group)
-    if type(config) ~= "number" then stop("no talent setup") end
-    if ask(C_Traits, "ConfigHasStagedChanges", config) then stop("talent changes not applied yet") end
-    local treeIDs = field(askTable("no talent setup", C_Traits, "GetConfigInfo", config), "treeIDs", "table", "no talent tree")
-    local treeID = field(treeIDs, 1, "number", "no talent tree")
-
-    local tabs, byGroup = {}, {}
-    local headers = askTable(LAYOUT, C_Traits, "GetGroupDisplayInfoByTreeID", treeID)
-    for i = 1, #headers do
-        tabs[i] = { list = {}, left = math.huge }
-        byGroup[field(field(headers, i, "table", LAYOUT), "groupID", "number", LAYOUT)] = tabs[i]
-    end
-    if #tabs ~= 3 then stop(LAYOUT) end
-
-    local top = math.huge
-    local ids = askTable(LAYOUT, C_Traits, "GetTreeNodes", treeID)
-    for i = 1, #ids do
-        local node = askTable(LAYOUT, C_Traits, "GetNodeInfo", config, field(ids, i, "number", LAYOUT))
-        local groups, tab = field(node, "groupIDs", "table", LAYOUT), nil
-        for k = 1, #groups do
-            local t = byGroup[field(groups, k, "number", LAYOUT)]
-            if t and tab and t ~= tab then stop("a talent is in two trees") end
-            tab = t or tab
-        end
-        if tab then
-            field(node, "entryIDs", "table", LAYOUT)
-            -- the points spent: currentRank also counts ranks from items
-            local rank = field(node, "ranksPurchased", "number", "a talent rank is wrong")
-            if rank < 0 or rank > 9 or rank % 1 ~= 0 then stop("a talent rank is wrong") end
-            local t = { x = field(node, "posX", "number", LAYOUT), y = field(node, "posY", "number", LAYOUT), rank = rank,
-                name = talentName(config, node) }
-            tab.list[#tab.list + 1] = t
-            tab.left, top = math.min(tab.left, t.x), math.min(top, t.y)
-        elseif shown(node.isVisible) then
-            stop("a talent is in no tree")
-        end
-    end
-
-    -- the website's order: trees from left to right, in a tree row by row
-    table.sort(tabs, function(a, b) return a.left < b.left end)
+-- The talent field, or "" and why not.
+local function talentField()
+    local trees, why = FC:TalentTrees()
+    if not trees then return "", why end
     local digits, names = {}, {}
-    for i, tab in ipairs(tabs) do
-        if #tab.list == 0 then stop(LAYOUT) end
-        local taken, d, n = {}, {}, {}
-        for _, t in ipairs(tab.list) do
-            local row, column = square(t.y, top), square(t.x, tab.left)
-            t.at = row * 100 + column
-            if taken[t.at] then stop(LAYOUT) end
-            taken[t.at] = true
-        end
-        table.sort(tab.list, function(a, b) return a.at < b.at end)
+    for i, tab in ipairs(trees) do
+        local d, n = {}, {}
         for k, t in ipairs(tab.list) do d[k], n[k] = string.format("%d", t.rank), t.name end
         digits[i], names[i] = table.concat(d), table.concat(n, "|")
     end
     return table.concat(digits, "-") .. "." .. S.Check(table.concat(names, "/"))
-end
-
-local function readTalents()
-    local ok, v = pcall(traitTalents)
-    if ok then return v, nil end
-    return "", type(v) == "table" and v.why or "unexpected error"
 end
 
 -- One slot from its item link: itemID,enchant,suffix,gem1..gem4 (link fields 1, 2, 7, 3-6), trailing zeros dropped.
@@ -593,7 +495,7 @@ function S:Build()
     local _, class = FC.safe(UnitClass, "player")
     local _, race = FC.safe(UnitRace, "player")
     local level = FC.num(FC.safe(UnitLevel, "player")) or 0
-    local talents, noTalents = readTalents()
+    local talents, noTalents = talentField()
     local body = S.PREFIX .. token(FC.plain(class)):upper() .. ":" .. token(FC.plain(race)) .. ":" .. string.format("%d", level)
         .. ":" .. talents .. ":" .. table.concat(gear, ";") .. ":" .. table.concat(bags, ";")
         .. ":" .. (at and string.format("%.0f", at) .. "." .. table.concat(items, ";") or "-")

@@ -105,8 +105,6 @@ SIMGEAR = {
 CLIENT = r'''
 STATE.class, STATE.race, STATE.level = "MAGE", "Gnome", 60
 function UnitRace() return "Gnome", STATE.race end
--- Forever has no such functions
-UnitCharacterPoints, GetNumTalentTabs, GetNumTalents, GetTalentTabInfo, GetTalentInfo = nil, nil, nil, nil, nil
 -- Talents: node id = 1000 * tree + 100 - k, so the client's ascending ids are the reverse of the wanted order. Positions
 -- are the client's: 600 units between squares, the three trees next to each other, a few squares 10 units off.
 SPECGROUP, CONFIGS, RANKS, NODES, HEADERS, STAGED, UNSPENT = 1, { [1] = 501 }, { [501] = {} }, {}, {}, false, 0
