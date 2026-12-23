@@ -3841,7 +3841,7 @@
   {
     "file": "desktop/internal/raid/score/spec_activity.go",
     "old": "return add(mid, mul(div(sub(share, middle), sub(top, middle)), sub(best, mid)))",
-    "new": "return ratioPoints(div(share, middle), c)",
+    "new": "return add(mid, sub(ratioPoints(div(share, middle), c), mid))",
     "killed_by": "TestSpecActivityKillPoints",
     "rule": "1.11.0 activity: a straight line from the middle to the top"
   },
