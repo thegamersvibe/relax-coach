@@ -288,6 +288,34 @@
     "rule": "unhealed team half"
   },
   {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "\tif !v.observed || v.offTank {\n",
+    "new": "\tif v.aliveMs <= 0 || !v.observed || v.offTank {\n",
+    "killed_by": "TestDeathOnThePullKeepsZero",
+    "rule": "dying on the pull keeps the own zero"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "\tif !v.observed || v.offTank {\n",
+    "new": "\tif v.offTank {\n",
+    "killed_by": "TestDeathOnThePullKeepsZero",
+    "rule": "no zero for a player nobody saw act"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "p.role != v.role || p != v && p.aliveMs <= 0 {",
+    "new": "p.role != v.role {",
+    "killed_by": "TestDeathOnThePullKeepsZero",
+    "rule": "a player dead on the pull is nobody's comparison"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "p.role != v.role || p != v && p.aliveMs <= 0 {",
+    "new": "p.role != v.role || p.aliveMs <= 0 {",
+    "killed_by": "TestDeathOnThePullKeepsZero",
+    "rule": "on a wipe his own share counts as it does a millisecond later"
+  },
+  {
     "file": "desktop/internal/raid/score/measure_healer.go",
     "old": "p.Tenths.V = min(p.Tenths.V, points(decimal(c.Scoring.Healer.UnhealedOutputCap), c).V)",
     "new": "p.Tenths.V = p.Tenths.V",
@@ -3819,8 +3847,8 @@
   },
   {
     "file": "desktop/internal/raid/score/spec_activity.go",
-    "old": "if v.aliveMs <= 0 || !v.observed || v.offTank {",
-    "new": "if v.aliveMs <= 0 || !v.observed {",
+    "old": "if !v.observed || v.offTank {",
+    "new": "if !v.observed {",
     "killed_by": "TestSpecActivityOffTank",
     "rule": "1.11.0 activity: an off-tank is nobody's peer"
   },
@@ -3882,8 +3910,8 @@
   },
   {
     "file": "desktop/internal/raid/score/spec_activity.go",
-    "old": "if p.role != v.role {",
-    "new": "if p.role == \"\" {",
+    "old": "if p.role != v.role || p != v && p.aliveMs <= 0 {",
+    "new": "if p.role == \"\" || p != v && p.aliveMs <= 0 {",
     "killed_by": "TestSpecActivityWipe",
     "rule": "1.11.0 activity: the pull's level comes from the same role"
   },

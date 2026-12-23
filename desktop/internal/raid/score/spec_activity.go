@@ -55,7 +55,7 @@ type specStanding struct {
 // standing finds v's public numbers on this boss. A feral druid with role
 // tank on the pull is a bear: by role, not by form time, so it holds on wipes.
 func standing(f model.Fight, v *playerView, c cfg.Config, warcraftLogs bool) (specStanding, bool) {
-	if v.aliveMs <= 0 || !v.observed || v.offTank {
+	if !v.observed || v.offTank {
 		return specStanding{}, false
 	}
 	share, metric := activityShare(v, c)
@@ -107,6 +107,8 @@ func specActivity(f model.Fight, v *playerView, all map[string]*playerView, c cf
 	if !c.Scoring.ActivityBySpec || !raid || !f.Boss || !f.Success.Present {
 		return partResult{}, false
 	}
+	// Seen acting and dead within the first millisecond, he keeps his own
+	// zero here; as a comparison for the others he does not count.
 	own, ok := standing(f, v, c, warcraftLogs)
 	if !ok {
 		return partResult{}, false
@@ -116,7 +118,7 @@ func specActivity(f model.Fight, v *playerView, all map[string]*playerView, c cf
 	if f.Success.V != 1 {
 		var levels []*big.Rat
 		for _, p := range all {
-			if p.role != v.role {
+			if p.role != v.role || p != v && p.aliveMs <= 0 {
 				continue
 			}
 			if s, ok := standing(f, p, c, warcraftLogs); ok {
