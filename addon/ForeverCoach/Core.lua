@@ -601,7 +601,7 @@ local function scanTrainer()
     if trade == true then return end -- profession trainers don't count as class training
     local avail, names = 0, {}
     for i = 1, ((GetNumTrainerServices and num(safe(GetNumTrainerServices))) or 0) do
-        local name, _, kind = safe(GetTrainerServiceInfo, i)
+        local name, kind = safe(GetTrainerServiceInfo, i) -- name, type, texture, required level, ...
         if plain(kind) == "available" then
             avail = avail + 1
             if type(name) == "string" and #names < 6 then names[#names + 1] = name end
