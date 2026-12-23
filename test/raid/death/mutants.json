@@ -248,6 +248,27 @@
     "killed_by": "TestRaidwideWindowEdgesAndSources"
   },
   {
+    "file": "desktop/internal/raid/death/death.go",
+    "old": "\t\tif i, ok = v.died(i); !ok {\n",
+    "new": "\t\tif _, ok = v.died(i); !ok {\n",
+    "killed_by": "TestSpiritDeathJudgedAtTheHit",
+    "rule": "1.12.0 fix 2: the death is judged at the hit"
+  },
+  {
+    "file": "desktop/internal/raid/death/recaps.go",
+    "old": "\t\ti, ok := v.died(i)\n",
+    "new": "\t\t_, ok := v.died(i)\n",
+    "killed_by": "TestSpiritDeathJudgedAtTheHit",
+    "rule": "1.12.0 fix 2: the recap ends at the hit"
+  },
+  {
+    "file": "desktop/internal/raid/death/view.go",
+    "old": "\t\treturn j, j >= 0\n",
+    "new": "\t\treturn max(j, 0), true\n",
+    "killed_by": "TestSpiritDeathJudgedAtTheHit",
+    "rule": "1.12.0 fix 2: the second line of one death is no row"
+  },
+  {
     "file": "desktop/internal/raid/death/rule_unavoidable.go",
     "old": "c.view.alive(id, from)",
     "new": "c.view.alive(id, c.at)",

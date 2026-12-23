@@ -2056,6 +2056,13 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "(e.IsDeath() || spirit[i]) && verdict",
+    "new": "e.IsDeath() && verdict",
+    "killed_by": "TestAggroLostBossSpiritDeath",
+    "rule": "1.12.0 fix 2: a spirit's lost-boss death frees the others"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
     "old": "officerAvoidableHits(f, v, officer, c, counts)",
     "new": "_ = officer",
     "killed_by": "TestOfficerAvoidableWeightAndOff",
@@ -2322,7 +2329,7 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "if e.IsDeath() && verdict[e.Dst.ID][e.TimeMs] && killer[e.Dst.ID] != \"\" {",
+    "old": "if (e.IsDeath() || spirit[i]) && verdict[e.Dst.ID][e.TimeMs] && killer[e.Dst.ID] != \"\" {",
     "new": "if false {",
     "killed_by": "TestAggroLostBossFreesSurvivors",
     "rule": "aggro: a lost-boss death marks its boss unit's window"

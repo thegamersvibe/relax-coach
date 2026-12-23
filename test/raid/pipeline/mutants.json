@@ -147,6 +147,13 @@
     "rule": "1.9.12 N3: the Why line names each unclear pull whose output was not scored"
   },
   {
+    "file": "desktop/internal/raid/pipeline/deaths.go",
+    "old": "ok && j >= 0 && events[j].TimeMs == d.TimeMs",
+    "new": "ok && j < 0",
+    "killed_by": "TestSpiritDeathRowKeepsKilledBy",
+    "rule": "1.12.0 fix 2: a spirit's death row keeps its killer"
+  },
+  {
     "file": "desktop/internal/raid/pipeline/page.go",
     "old": "\tif s.OutputFormUnclearOnEveryPull() {\n\t\treturn \"\", model.NoRankFormUnclear\n",
     "new": "\tif false && s.OutputFormUnclearOnEveryPull() {\n\t\treturn \"\", model.NoRankFormUnclear\n",
