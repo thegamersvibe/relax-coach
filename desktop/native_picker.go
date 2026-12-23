@@ -1,15 +1,19 @@
 package main
 
-// BROWSEINFOW flags (shlobj_core.h). Keep the existing folder-picker behavior;
-// file picks include files and do not restrict selection to directories. Both
-// paths run the same native modal picker on the existing STA UI thread.
-func nativePickerSpec(kind string) (string, uint32) {
-	if kind == "folder" {
-		return "Choose the WoW Forever game folder", 0x0041
+// nativePickerSpec is the caption, dialog flags and file-type filter of each
+// native picker. The folder picker keeps SHBrowseForFolderW (BROWSEINFOW flags,
+// shlobj_core.h). File picks use IFileOpenDialog (FILEOPENDIALOGOPTIONS,
+// shobjidl_core.h), which can start in a folder with a file already named; the
+// old folder tree could do neither.
+func nativePickerSpec(kind string) (title string, flags uint32, filter []string) {
+	// Real files only, existing path and file, keep the working directory, not
+	// added to recent documents.
+	const open = 0x40 | 0x0800 | 0x1000 | 0x0008 | 0x02000000
+	switch kind {
+	case "folder":
+		return "Choose the WoW Forever game folder", 0x0041, nil
+	case "officer":
+		return "Choose the officer ranking JSON file", open, []string{"Officer ranking (*.json)", "*.json", "All files", "*.*"}
 	}
-	title := "Choose a combat log file"
-	if kind == "officer" {
-		title = "Choose the officer ranking JSON file"
-	}
-	return title, 0x0040 | 0x0010 | 0x0200 | 0x4000 // new UI, edit box, no new-folder button, include files
+	return "Choose a combat log file", open, []string{"Combat logs (*WoWCombatLog*.txt)", "*WoWCombatLog*.txt", "All files", "*.*"}
 }

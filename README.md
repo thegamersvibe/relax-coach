@@ -534,7 +534,10 @@ can be edited or stale. Guild uploads separately require a linked device and the
 
 Admitted officers can open the newest combat log, choose a log file or paste a
 path, select a night, and inspect score groups, the five-part night table,
-per-fight evidence, wipes and deaths. Raid-1 rules are **embedded in the exe**:
+per-fight evidence, wipes and deaths. The page names
+the newest log in the game's `Logs` folder, including the `warcraftlogsarchive`
+folder the Warcraft Logs app moves logs into, and **Choose combat log** opens
+there with that log filled in. Raid-1 rules are **embedded in the exe**:
 one app version means one config, with no disk override or rule-update channel.
 A startup config error is shown on the page instead of a night. Officer ranking
 files are chosen by path, read afresh and validated before comparison; they are

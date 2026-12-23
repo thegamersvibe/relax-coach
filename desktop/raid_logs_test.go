@@ -4,6 +4,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 	"time"
 )
@@ -120,5 +122,84 @@ func TestRaidLogEqualTimesAreDeterministic(t *testing.T) {
 	}
 	if len(got) != 2 || filepath.Base(got[0].Path) != "WoWCombatLog-a.txt" {
 		t.Fatal("unstable tie")
+	}
+}
+
+// The Warcraft Logs app moves logs into Logs/warcraftlogsarchive, renames them
+// and resets their file time.
+func TestRaidLogArchiveDiscovery(t *testing.T) {
+	root := t.TempDir()
+	archive := filepath.Join(root, "Logs", "warcraftlogsarchive")
+	if err := os.MkdirAll(archive, 0700); err != nil {
+		t.Fatal(err)
+	}
+	write := func(folder, name string, stamp time.Time) {
+		p := filepath.Join(folder, name)
+		if err := os.WriteFile(p, []byte(name), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(p, stamp, stamp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	archived := time.Date(2026, 1, 9, 12, 0, 0, 0, time.Local)
+	write(archive, "Archive-WoWCombatLog-010226_200000.txt", archived)
+	write(archive, "Archive-WoWCombatLog-010426_200000.txt", archived)
+	write(archive, "Archive-20260101T000000Z-WoWCombatLog.txt", archived)
+	write(archive, "Archive-Other.txt", archived)
+	write(archive, "Archive-WoWCombatLog-023026_200000.txt", archived) // no such date
+	write(archive, "Archive-WoWCombatLog-undated.txt", archived)
+	check := func(want ...string) {
+		t.Helper()
+		got, err := raidLogChoices(root)
+		if err != nil || len(got) != len(want) {
+			t.Fatalf("choices=%v err=%v", got, err)
+		}
+		for i := range want {
+			if filepath.Base(got[i].Path) != want[i] {
+				t.Fatalf("choice %d = %s, want %s", i, got[i].Path, want[i])
+			}
+		}
+	}
+	check("Archive-WoWCombatLog-010426_200000.txt", "Archive-WoWCombatLog-010226_200000.txt", "Archive-20260101T000000Z-WoWCombatLog.txt")
+	if folder, file := raidPickerStart(root); folder != archive || file != "Archive-WoWCombatLog-010426_200000.txt" {
+		t.Fatalf("picker starts at %s, %s", folder, file)
+	}
+	// Archived later, but logged earlier than the live log.
+	write(filepath.Join(root, "Logs"), "WoWCombatLog-010526_200000.txt", time.Date(2026, 1, 5, 23, 0, 0, 0, time.Local))
+	check("WoWCombatLog-010526_200000.txt", "Archive-WoWCombatLog-010426_200000.txt", "Archive-WoWCombatLog-010226_200000.txt", "Archive-20260101T000000Z-WoWCombatLog.txt")
+	if text := raidLogFound(root); !strings.Contains(text, "WoWCombatLog-010526_200000.txt") || !strings.Contains(text, "5 Jan 2026 23:00") {
+		t.Fatal(text)
+	}
+}
+
+func TestRaidLogPickerStartWithoutLogs(t *testing.T) {
+	root := t.TempDir()
+	if folder, file := raidPickerStart(root); folder != root || file != "" {
+		t.Fatalf("no Logs folder: %s, %s", folder, file)
+	}
+	logs := filepath.Join(root, "Logs")
+	if err := os.Mkdir(logs, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if folder, file := raidPickerStart(root); folder != logs || file != "" {
+		t.Fatalf("empty Logs folder: %s, %s", folder, file)
+	}
+	if folder, file := raidPickerStart(filepath.Join(root, "absent")); folder != "" || file != "" {
+		t.Fatalf("absent game: %s, %s", folder, file)
+	}
+	unreadable := t.TempDir()
+	if err := os.WriteFile(filepath.Join(unreadable, "Logs"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if text := raidLogFound(unreadable); runtime.GOOS != "windows" && !strings.Contains(text, "could not be read") {
+		t.Fatal(text)
+	}
+	page, err := renderRaidScreenFor(root, raidScreen{})
+	if err != nil || !strings.Contains(page, "No combat log found in") {
+		t.Fatalf("page does not say the folder is empty: %v", err)
+	}
+	if page, err := renderRaidScreenFor("", raidScreen{}); err != nil || strings.Contains(page, `id="raid-log-found"`) {
+		t.Fatalf("no game folder, but the page reports a search: %v", err)
 	}
 }

@@ -28,6 +28,8 @@ type raidScreen struct {
 	Selected       int
 	LogPath, Error string
 	ConfigError    bool
+	// Found: what discovery sees while no night is open (raidLogFound).
+	Found string
 	// AddonWarning: the installed Relax Raid is older than this app ships (raidAddonWarning).
 	AddonWarning string
 }
