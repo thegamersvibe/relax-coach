@@ -8,24 +8,31 @@ package wclog
 
 import (
 	"bufio"
+	"bytes"
 	"io"
-	"strings"
 )
 
 // Marker is the event name of the line naming the source report. The decoder
 // counts it as an unknown event and scoring ignores it.
 const Marker = "RELAX_REBUILT_FROM_WARCRAFTLOGS"
 
-// IsRebuilt reports whether a log starts like one Writer wrote.
-func IsRebuilt(r io.Reader) bool {
-	b := bufio.NewReader(io.LimitReader(r, 4096))
-	for range 2 {
-		line, _ := b.ReadString('\n')
-		if _, body, ok := strings.Cut(line, "  "); ok && strings.HasPrefix(body, Marker+",") {
-			return true
+// IsRebuilt reports whether a log holds a line Writer marked, anywhere in it:
+// a rebuilt log pasted behind another one still counts.
+func IsRebuilt(r io.Reader) (bool, error) {
+	mark := []byte("  " + Marker + ",")
+	b := bufio.NewReader(r)
+	for {
+		line, err := b.ReadSlice('\n')
+		if bytes.Contains(line, mark) {
+			return true, nil
+		}
+		if err == io.EOF {
+			return false, nil
+		}
+		if err != nil && err != bufio.ErrBufferFull { // a longer line goes on; the mark starts one
+			return false, err
 		}
 	}
-	return false
 }
 
 type Actor struct {
@@ -49,6 +56,8 @@ type unitRef struct {
 
 type Fight struct {
 	ID        int64   `json:"id"`
+	Encounter int64   `json:"encounterID"`
+	Original  int64   `json:"originalEncounterID"` // set when Encounter is 0: a reset pull
 	StartTime float64 `json:"startTime"`
 	EndTime   float64 `json:"endTime"`
 	GameZone  *struct {

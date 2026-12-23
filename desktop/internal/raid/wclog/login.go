@@ -13,7 +13,8 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"strings"
+	"regexp"
+	"sync"
 	"time"
 )
 
@@ -38,7 +39,7 @@ func (c *Client) authorize(ctx context.Context, id string) (string, error) {
 	if err != nil {
 		return "", errors.New("another program is using port 31337, which the Warcraft Logs login needs; close it and try again")
 	}
-	type answer struct{ code, refusal string }
+	type answer struct{ code string }
 	answers := make(chan answer, 1)
 	verifier, state := secret(), secret()
 	server := &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -51,25 +52,24 @@ func (c *Client) authorize(ctx context.Context, id string) (string, error) {
 		}
 		io.WriteString(w, "Relax Coach has the answer. You can close this tab.")
 		select {
-		case answers <- answer{q.Get("code"), q.Get("error")}:
+		case answers <- answer{q.Get("code")}:
 		default:
 		}
 	})}
 	go server.Serve(port)
-	defer func() {
+	deadline := time.After(loginWait)
+	stop := sync.OnceFunc(func() {
 		// Let the last page reach the browser, then free the port.
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 		defer cancel()
 		if server.Shutdown(ctx) != nil {
 			server.Close()
 		}
-	}()
+	})
+	defer stop()
 
 	sum := sha256.Sum256([]byte(verifier))
-	err = c.Open(c.site() + "/oauth/authorize?" + url.Values{
-		"client_id": {id}, "redirect_uri": {Redirect}, "response_type": {"code"}, "state": {state},
-		"code_challenge": {base64.RawURLEncoding.EncodeToString(sum[:])}, "code_challenge_method": {"S256"},
-	}.Encode())
+	err = c.Open(c.site() + loginPath(id, state, base64.RawURLEncoding.EncodeToString(sum[:])))
 	if err != nil {
 		return "", fmt.Errorf("could not open the Warcraft Logs login: %w", err)
 	}
@@ -78,9 +78,10 @@ func (c *Client) authorize(ctx context.Context, id string) (string, error) {
 	case got = <-answers:
 	case <-ctx.Done():
 		return "", ctx.Err()
-	case <-time.After(loginWait):
+	case <-deadline:
 		return "", errors.New("the Warcraft Logs login was not approved in time; choose Import report to try again")
 	}
+	stop()
 	if got.code == "" {
 		return "", errors.New("Warcraft Logs access was not approved")
 	}
@@ -99,13 +100,26 @@ func (c *Client) authorize(ctx context.Context, id string) (string, error) {
 	return token.Access, nil
 }
 
+func loginPath(id, state, challenge string) string {
+	return "/oauth/authorize?" + url.Values{
+		"client_id": {id}, "redirect_uri": {Redirect}, "response_type": {"code"}, "state": {state},
+		"code_challenge": {challenge}, "code_challenge_method": {"S256"},
+	}.Encode()
+}
+
+var (
+	loginState     = regexp.MustCompile(`^[A-Za-z0-9_-]{64}$`) // secret()
+	loginChallenge = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`) // a SHA-256 sum
+)
+
 // IsLoginURL reports whether raw is exactly a login page authorize builds.
 func IsLoginURL(raw string) bool {
-	query, ok := strings.CutPrefix(raw, site+"/oauth/authorize?")
-	if !ok {
+	u, err := url.Parse(raw)
+	if err != nil {
 		return false
 	}
-	q, err := url.ParseQuery(query)
-	return err == nil && len(q) == 6 && q.Encode() == query && clientID.MatchString(q.Get("client_id")) && q.Get("redirect_uri") == Redirect &&
-		q.Get("response_type") == "code" && q.Get("code_challenge_method") == "S256" && q.Get("state") != "" && q.Get("code_challenge") != ""
+	q := u.Query()
+	id, state, challenge := q.Get("client_id"), q.Get("state"), q.Get("code_challenge")
+	return clientID.MatchString(id) && loginState.MatchString(state) && loginChallenge.MatchString(challenge) &&
+		raw == site+loginPath(id, state, challenge)
 }

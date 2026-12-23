@@ -136,7 +136,7 @@ func (b *nativeBridge) raidActionLockedFrom(method, arg string, save []byte, src
 		raidRemovedChecked(src.Path)
 	}
 	buildPacks := false
-	if m := b.services.uploads; m != nil {
+	if m := b.services.uploads; m != nil && !rebuilt { // a pack is a second copy, for upload
 		m.SetPackBuilder(raidPackBuilder(b.raidRules))
 		status := m.Status()
 		buildPacks = status.Linked && status.Enabled && status.IsOfficer && (status.Role == "officer" || status.Role == "admin")

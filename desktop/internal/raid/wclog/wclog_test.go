@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/logfmt"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 )
 
 const (
@@ -118,7 +119,11 @@ func TestImportRebuildsAReport(t *testing.T) {
 	}
 	raw, _ := os.ReadFile(path)
 	text := string(raw)
-	if !IsRebuilt(strings.NewReader(text)) || !strings.Contains(text, Marker+","+testCode) {
+	pasted := strings.Repeat(strings.Repeat("x", 9000)+"\n", 3) + text
+	if deep, err := IsRebuilt(strings.NewReader(pasted)); !deep || err != nil {
+		t.Fatalf("a mark behind other lines: %v %v", deep, err)
+	}
+	if marked, _ := IsRebuilt(strings.NewReader(text)); !marked || !strings.Contains(text, Marker+","+testCode) {
 		t.Fatal("the rebuilt log is not marked")
 	}
 	for _, want := range []string{
@@ -199,14 +204,45 @@ func TestReportCode(t *testing.T) {
 
 func TestLoginURL(t *testing.T) {
 	good := site + "/oauth/authorize?" + url.Values{"client_id": {testID}, "redirect_uri": {Redirect}, "response_type": {"code"},
-		"state": {"s"}, "code_challenge": {"c"}, "code_challenge_method": {"S256"}}.Encode()
+		"state": {strings.Repeat("s", 64)}, "code_challenge": {strings.Repeat("c", 43)}, "code_challenge_method": {"S256"}}.Encode()
 	if !IsLoginURL(good) {
 		t.Fatal("the app's own login page is refused")
 	}
-	for _, bad := range []string{good + "&x=1", strings.Replace(good, "localhost", "evil.example", 1), strings.Replace(good, "www.", "evil.", 1), site + "/oauth/authorize"} {
+	for _, bad := range []string{good + "&x=1", good + "&state=" + strings.Repeat("s", 64), strings.Replace(good, "sss", "s", 1), strings.Replace(good, "localhost", "evil.example", 1), strings.Replace(good, "www.", "evil.", 1), site + "/oauth/authorize"} {
 		if IsLoginURL(bad) {
 			t.Errorf("accepted %s", bad)
 		}
+	}
+}
+
+// Onyxia's Lair has no game zone in a report, and a pull's first event need not
+// be its start. Auto Shot misses have their own line.
+func TestZonelessEncounterAndRangedMiss(t *testing.T) {
+	for _, fight := range []Fight{{ID: 1, Encounter: 251084}, {ID: 1, Original: 1084}} {
+		testZoneless(t, fight)
+	}
+}
+
+func testZoneless(t *testing.T, fight Fight) {
+	var out strings.Builder
+	w := NewWriter(&out, Report{Fights: []Fight{fight}}, time.UTC)
+	err := w.Write([]Event{{Type: "combatantinfo", Fight: 1}, {Type: "encounterstart", Fight: 1, EncounterID: 1084, Name: "Onyxia"},
+		{Type: "damage", Fight: 1, Ability: autoShot}, {Type: "damage", Fight: 1, Ability: autoShot, HitType: 4, Blocked: 5}, {Type: "damage", Fight: 1, Ability: autoShot, Absorbed: 5}})
+	if err != nil || w.Close() != nil {
+		t.Fatal(err)
+	}
+	if zone := strings.Index(out.String(), `ZONE_CHANGE,249,"Onyxia's Lair",1`); zone < 0 || zone > strings.Index(out.String(), "COMBATANT_INFO") || !strings.Contains(out.String(), `"Onyxia",0,0,249`) {
+		t.Errorf("zone missing or late:\n%s", out.String())
+	}
+	var report logfmt.ParseReport
+	misses := 0
+	for e := range logfmt.Decode(strings.NewReader(out.String()), &report) {
+		if e.Kind == model.Missed {
+			misses++
+		}
+	}
+	if misses != 3 || strings.Count(out.String(), "RANGE_MISSED,") != 3 {
+		t.Errorf("the decoder read %d of 3 ranged misses:\n%s\n%s", misses, out.String(), report.String())
 	}
 }
 

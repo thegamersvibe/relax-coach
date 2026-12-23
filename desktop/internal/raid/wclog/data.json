@@ -1,0 +1,12 @@
+{
+  "maxResponseBytes": 134217728,
+  "encounterZones": {
+    "1084": {"id": 249, "name": "Onyxia's Lair"},
+    "251084": {"id": 249, "name": "Onyxia's Lair"}
+  },
+  "flags": {
+    "groupPlayer": "0x514", "otherPlayer": "0x518", "enemyPlayer": "0x548",
+    "groupPet": "0x1114", "otherPet": "0x1118", "enemyPet": "0x1148",
+    "friendlyNPC": "0xa18", "enemyNPC": "0xa48"
+  }
+}

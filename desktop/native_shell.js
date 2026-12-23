@@ -610,8 +610,9 @@ document.addEventListener('click',event=>{
   else if (event.target.closest('[data-raid-log]')) requestRaid(rc.raidChooseLog);
   else if (event.target.closest('#raid-import')) {
     const report=$('raid-report-link').value, clientId=$('raid-report-client').value;
-    message('Importing from Warcraft Logs. If your browser opens, approve Relax Coach there. A long night can take a minute.');
-    requestRaid(()=>rc.raidImportReport({report,clientId})).then(opened=>{ if (opened) message(''); });
+    const progress='Importing from Warcraft Logs. If your browser opens, approve Relax Coach there. A long night can take a minute.';
+    message(progress);
+    requestRaid(()=>rc.raidImportReport({report,clientId})).then(()=>{ if ($('global-status').textContent===progress) message(''); });
   }
   else if (event.target.closest('[data-raid-officer]')) requestRaid(rc.raidChooseOfficer);
   else if (event.target.closest('[data-raid-officer-open]')) {

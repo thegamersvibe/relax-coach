@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -74,15 +75,17 @@ func (b *nativeBridge) importRaidReport(arg string) (any, error) {
 	if dec.Decode(&in) != nil || dec.Decode(new(any)) != io.EOF {
 		return nil, errors.New("expected a report link and a client ID")
 	}
-	return b.chooseRaidFileWith("log", func(ctx context.Context, _ string) (string, error) {
-		ctx, done := b.reportImport.begin(ctx)
-		defer done()
+	// The turn lasts until the page is ready, so a newer import never starts
+	// from the state this one is about to change.
+	ctx, done := b.reportImport.begin(b.ctx)
+	defer done()
+	return b.chooseRaidFileWith("log", func(context.Context, string) (string, error) {
 		if ctx.Err() != nil {
 			return "", nil // replaced before it started
 		}
 		path, err := b.services.importReport(ctx, in.Report, in.ClientID)
-		if err != nil && ctx.Err() != nil {
-			return "", nil // replaced, or the app is closing
+		if ctx.Err() != nil {
+			return "", nil // replaced, even if just finished, or the app is closing
 		}
 		return path, err
 	})
@@ -97,18 +100,27 @@ func raidRebuilt(log io.ReadSeeker) (bool, error) {
 	if _, err = log.Seek(0, io.SeekStart); err != nil {
 		return false, err
 	}
-	rebuilt := wclog.IsRebuilt(log)
+	rebuilt, err := wclog.IsRebuilt(log)
+	if err != nil {
+		return false, err
+	}
 	_, err = log.Seek(at, io.SeekStart)
 	return rebuilt, err
 }
 
-// raidRebuiltPath is raidRebuilt for a path. A file that cannot be read is not
-// known to be rebuilt; the upload queue refuses it itself.
-func raidRebuiltPath(path string) bool {
+// raidUploadable refuses a rebuilt log, and one that cannot be checked.
+func raidUploadable(path string) error {
 	f, err := os.Open(path)
 	if err != nil {
-		return false
+		return fmt.Errorf("could not check the combat log: %w", err)
 	}
 	defer f.Close()
-	return wclog.IsRebuilt(f)
+	rebuilt, err := wclog.IsRebuilt(f)
+	if err != nil {
+		return fmt.Errorf("could not check the combat log: %w", err)
+	}
+	if rebuilt {
+		return errRaidRebuiltUpload
+	}
+	return nil
 }

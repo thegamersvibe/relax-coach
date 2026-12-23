@@ -2,6 +2,7 @@ package wclog
 
 import (
 	"bufio"
+	_ "embed"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -19,11 +20,25 @@ const (
 	noUnit   = noGUID + ",nil,0x80000000,0x80000000"
 )
 
-// Warcraft Logs gives Onyxia's Lair no game zone.
-var encounterZones = map[int64]struct {
-	id   int64
-	name string
-}{1084: {249, "Onyxia's Lair"}}
+//go:embed data.json
+var dataJSON []byte
+
+// data holds what the API leaves out and the unit flags the game writes.
+var data = func() (d struct {
+	MaxResponseBytes int64
+	// EncounterZones: Warcraft Logs gives these encounters no game zone. Its
+	// fight list numbers Onyxia 251084; her start event says 1084.
+	EncounterZones map[int64]struct {
+		ID   int64
+		Name string
+	}
+	Flags struct{ GroupPlayer, OtherPlayer, EnemyPlayer, GroupPet, OtherPet, EnemyPet, FriendlyNPC, EnemyNPC string }
+}) {
+	if err := json.Unmarshal(dataJSON, &d); err != nil {
+		panic("wclog data.json: " + err.Error())
+	}
+	return d
+}()
 
 var spellRank = regexp.MustCompile(` \(Rank \d+\)$`)
 
@@ -85,6 +100,8 @@ func NewWriter(w io.Writer, r Report, zone *time.Location) *Writer {
 		u := &fightUnits{Fight: f, group: set(f.FriendlyPlayers), enemyPlayers: set(f.EnemyPlayers), friendlyNPCs: refs(f.FriendlyNPCs), enemyPets: refs(f.EnemyPets)}
 		if f.GameZone != nil {
 			u.zone, u.zoneName = f.GameZone.ID, f.GameZone.Name
+		} else if z, ok := data.EncounterZones[max(f.Encounter, f.Original)]; ok {
+			u.zone, u.zoneName = z.ID, z.Name
 		}
 		c.fights[f.ID] = u
 	}
@@ -99,7 +116,7 @@ func quote(s string) string {
 func (c *Writer) line(parts ...any) {
 	at := time.UnixMilli(int64(c.report.StartTime + c.at)).In(c.zone)
 	_, offset := at.Zone()
-	fmt.Fprintf(c.w, "%s%d  ", at.Format("1/2/2006 15:04:05.000"), offset/3600)
+	fmt.Fprintf(c.w, "%s%d  ", at.Format("1/2/2006 15:04:05.000"), int((time.Duration(offset) * time.Second).Hours()))
 	for i, p := range parts {
 		if i > 0 {
 			c.w.WriteByte(',')
@@ -118,9 +135,9 @@ func (c *Writer) guid(id, instance int64) string {
 	case "Player":
 		return fmt.Sprintf("Player-0-%08X", a.GameID)
 	case "Pet":
-		return fmt.Sprintf("Pet-0-0-%d-0-%d-%010X", c.fight.zone, a.GameID, id<<16|instance&0xffff)
+		return fmt.Sprintf("Pet-0-0-%d-0-%d-%010X", c.fight.zone, a.GameID, id<<16|int64(uint16(instance)))
 	}
-	return fmt.Sprintf("Creature-0-0-%d-0-%d-%010X", c.fight.zone, a.GameID, id<<16|instance&0xffff)
+	return fmt.Sprintf("Creature-0-0-%d-0-%d-%010X", c.fight.zone, a.GameID, id<<16|int64(uint16(instance)))
 }
 
 func (c *Writer) unit(id, instance int64) string {
@@ -128,7 +145,7 @@ func (c *Writer) unit(id, instance int64) string {
 	if !ok || id <= 0 {
 		return noUnit
 	}
-	name, flags := a.Name, 0xa48 // a hostile creature
+	name, flags := a.Name, data.Flags.EnemyNPC
 	switch {
 	case a.Type == "Player":
 		// The game writes "First Last" of realm R in region E as First-Last-R-E.
@@ -139,23 +156,23 @@ func (c *Writer) unit(id, instance int64) string {
 				name += "-" + strings.ToUpper(c.report.Region.Slug)
 			}
 		}
-		flags = 0x518 // a friendly outsider
+		flags = data.Flags.OtherPlayer
 		if c.fight.group[id] {
-			flags = 0x514
+			flags = data.Flags.GroupPlayer
 		} else if c.fight.enemyPlayers[id] {
-			flags = 0x548
+			flags = data.Flags.EnemyPlayer
 		}
 	case a.Type == "Pet":
-		flags = 0x1118
+		flags = data.Flags.OtherPet
 		if c.fight.group[a.PetOwner] {
-			flags = 0x1114
+			flags = data.Flags.GroupPet
 		} else if c.fight.enemyPets[id] {
-			flags = 0x1148
+			flags = data.Flags.EnemyPet
 		}
 	case c.fight.friendlyNPCs[id]:
-		flags = 0xa18
+		flags = data.Flags.FriendlyNPC
 	}
-	return fmt.Sprintf("%s,%s,0x%x,0x80000000", c.guid(id, instance), quote(name), flags)
+	return fmt.Sprintf("%s,%s,%s,0x80000000", c.guid(id, instance), quote(name), flags)
 }
 
 func (c *Writer) school(id int64) int64 {
@@ -201,9 +218,6 @@ func (c *Writer) enter(e *Event) error {
 		return fmt.Errorf("the report has an event for pull %d, which it does not list", e.Fight)
 	}
 	c.fight = f
-	if z, ok := encounterZones[e.EncounterID]; ok && f.GameZone == nil && e.Type == "encounterstart" {
-		f.zone, f.zoneName = z.id, z.name
-	}
 	if f.zone != c.inZone {
 		c.inZone = f.zone
 		difficulty := 0
@@ -411,6 +425,11 @@ func (c *Writer) miss(e *Event, with func(string, ...any)) {
 		with("SWING_MISSED", tail...)
 	case e.Tick:
 		with("SPELL_PERIODIC_MISSED", append(append([]any{c.spell(e.Ability)}, tail...), reach(e.IsAoE))...)
+	case e.Ability == autoShot: // no reach field, and none for a blocked amount
+		if tail[0] == "BLOCK" {
+			tail = tail[:2]
+		}
+		with("RANGE_MISSED", append([]any{c.spell(e.Ability)}, tail...)...)
 	default:
 		with("SPELL_MISSED", append(append([]any{c.spell(e.Ability)}, tail...), reach(e.IsAoE))...)
 	}

@@ -136,6 +136,13 @@ test('a later refresh cannot unlock without a new guarded route verdict',async t
  assert.ok(calls.filter(r=>r.method==='raidPage').length>=3,'refresh alone fabricated admission');
 });
 const opened=readFileSync(process.env.NATIVE_HTML_OUT+'.raid-opened','utf8');
+test('the import progress line ends even when newer work replaced its page',async t=>{
+ let finish;
+ const {$}=await setup(t,{reportRefresh:()=>report(true),raidPage:()=>raid,raidImportReport:()=>new Promise(r=>{finish=()=>r(opened);})});
+ $('nav-raids').click();await settle();$('raid-import').click();await settle();
+ $('nav-raids').click();await settle();finish();await settle();
+ assert.equal($('global-status').textContent,'');
+});
 test('a Warcraft Logs report link and client ID go through the native import',async t=>{
  const {$,calls}=await setup(t,{reportRefresh:()=>report(true),raidPage:()=>raid,raidImportReport:()=>opened});
  $('nav-raids').click();await settle();

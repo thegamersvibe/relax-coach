@@ -61,6 +61,36 @@ func TestRaidRebuiltLogIsNeverUploaded(t *testing.T) {
 	}
 }
 
+// An import that finishes just as a newer one replaces it opens nothing, and
+// the newer one is not refused as stale.
+func TestRaidImportReplacedAsItFinishes(t *testing.T) {
+	game, _, b := raidOpeningFixture(t)
+	path, _ := raidAutoLog(t, game)
+	started := make(chan struct{})
+	b.services.importReport = func(ctx context.Context, report, _ string) (string, error) {
+		if report == "first" {
+			close(started)
+			<-ctx.Done()
+		}
+		return path, nil
+	}
+	first := make(chan any, 1)
+	go func() {
+		result, err := b.Call("raidImportReport", nativeArgs(raidImportArg("first", "")))
+		if err != nil {
+			result = err
+		}
+		first <- result
+	}()
+	<-started
+	if html := raidCallHTML(t, b, "raidImportReport", raidImportArg("second", "")); !strings.Contains(html, `id="raid-ranked"`) {
+		t.Fatal("the newer import did not open")
+	}
+	if result := <-first; result != nil {
+		t.Fatalf("the replaced import returned %v", result)
+	}
+}
+
 func TestRaidRebuiltLogsGoWithTheApp(t *testing.T) {
 	_, _, b := raidOpeningFixture(t)
 	dir := raidReports(nil).Dir

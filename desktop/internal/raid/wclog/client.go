@@ -24,8 +24,7 @@ const (
 	// ClientsPage is where they create it.
 	ClientsPage = site + "/api/clients/"
 
-	maxResponse = 128 << 20
-	loginFile   = "login"
+	loginFile = "login"
 )
 
 // Client reads reports for one user. Warcraft Logs forbids shipping a client
@@ -174,7 +173,7 @@ func (c *Client) Import(ctx context.Context, report, id string, zone *time.Locat
 
 const reportQuery = `query($code:String!){reportData{report(code:$code){code title startTime endTime region{slug}
 masterData{actors{id gameID name type petOwner server} abilities{gameID name type}}
-fights{id startTime endTime gameZone{id name} friendlyPlayers enemyPlayers friendlyNPCs{id} enemyPets{id}}}}}`
+fights{id encounterID originalEncounterID startTime endTime gameZone{id name} friendlyPlayers enemyPlayers friendlyNPCs{id} enemyPets{id}}}}}`
 
 const eventsQuery = `query($code:String!,$from:Float!,$to:Float!){reportData{report(code:$code){
 events(startTime:$from,endTime:$to,limit:10000,includeResources:true,useActorIDs:true,useAbilityIDs:true){data nextPageTimestamp}}}}`
@@ -255,14 +254,14 @@ func (c *Client) do(ctx context.Context, path, contentType, token string, body [
 		return 0, nil, fmt.Errorf("could not reach Warcraft Logs: %w", err)
 	}
 	defer res.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(res.Body, maxResponse+1))
+	raw, err := io.ReadAll(io.LimitReader(res.Body, data.MaxResponseBytes+1))
 	if err != nil {
 		return 0, nil, fmt.Errorf("could not read the answer from Warcraft Logs: %w", err)
 	}
-	if len(data) > maxResponse {
+	if int64(len(raw)) > data.MaxResponseBytes {
 		return 0, nil, errors.New("Warcraft Logs sent more data than this app accepts")
 	}
-	return res.StatusCode, data, nil
+	return res.StatusCode, raw, nil
 }
 
 func (c *Client) query(ctx context.Context, token, query string, vars map[string]any, into any) error {
