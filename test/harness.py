@@ -79,10 +79,33 @@ C_Traits = {
   GetEntryInfo = function(_, entry) return { definitionID = entry } end,
   GetDefinitionInfo = function(def) return { overrideName = talentNodes[def].name } end,
 }
-function GetNumSkillLines() local n = 0; for _ in pairs(STATE.skills) do n = n + 1 end; return n end
-function GetSkillLineInfo(i) local k = 0; for name, r in pairs(STATE.skills) do k = k + 1; if k == i then return name, false, false, r, 0, 0, 300 end end end
-function GetNumFactions() local n = 0; for _ in pairs(STATE.reps) do n = n + 1 end; return n end
-function GetFactionInfo(i) local k = 0; for name, st in pairs(STATE.reps) do k = k + 1; if k == i then return name, "", st end end end
+-- Skills and reputation as Forever has them (1.60.1.71619: C_SkillInfo and C_Reputation, one table per row, headers among
+-- the rows; the old globals GetNumSkillLines, GetSkillLineInfo, GetNumFactions and GetFactionInfo are not loaded).
+local function rows(header, values, row)
+  local names, out = {}, {}
+  for name in pairs(values) do names[#names + 1] = name end
+  table.sort(names)
+  if #names > 0 then out[1] = row(header, 0, true) end
+  for _, name in ipairs(names) do out[#out + 1] = row(name, values[name], false) end
+  return out
+end
+local function skillRows()
+  return rows("Secondary Skills", STATE.skills, function(name, rank, header)
+    return { skillID = 1, name = name, isHeader = header, isCollapsed = false, rank = rank, tempPoints = 0, modifier = 0,
+      maxRank = header and 0 or 300, isAbandonable = false, stepCost = 0, rankCost = 0, minLevel = 0, costType = 0,
+      parentSkillLineID = 0, skillLineCategoryID = 9, description = "" }
+  end)
+end
+local function factionRows()
+  return rows("Alliance", STATE.reps, function(name, reaction, header)
+    return { factionID = 1, name = name, description = "", reaction = header and 4 or reaction, currentReactionThreshold = 0,
+      nextReactionThreshold = 0, currentStanding = 0, atWarWith = false, canToggleAtWar = false, isChild = false,
+      isHeader = header, isHeaderWithRep = false, isCollapsed = false, isWatched = false, hasBonusRepGain = false,
+      canSetInactive = false, isAccountWide = false }
+  end)
+end
+C_SkillInfo = { GetNumSkillLines = function() return #skillRows() end, GetSkillLineInfo = function(i) return skillRows()[i] end }
+C_Reputation = { GetNumFactions = function() return #factionRows() end, GetFactionDataByIndex = function(i) return factionRows()[i] end }
 local function link(id) return "|cffffffff|Hitem:" .. id .. "::::|h[Item " .. id .. "]|h|r" end
 function GetInventoryItemLink(_, slot) local id = STATE.equipped[slot]; return id and link(id) or nil end
 function GetInventoryItemID(_, slot) return STATE.equipped[slot] end
@@ -140,7 +163,8 @@ function UnitPowerMax(_, t) if STATE.secretPower then return SECRET end; return 
 function GetRealZoneText() return STATE.zone end
 function GetSubZoneText() return "" end
 function GetNumTrainerServices() return #STATE.trainer end
-function GetTrainerServiceInfo(i) return STATE.trainer[i][1], "", STATE.trainer[i][2] end
+-- name, type, texture, required level, subtext, category (Blizzard_TrainerUI, 1.60.1.71619)
+function GetTrainerServiceInfo(i) local s = STATE.trainer[i]; if s then return s[1], s[2], 132090, 4, "Rank 1", "Arms" end end
 function IsTradeskillTrainer() return STATE.tradeTrainer end
 C_QuestLog = { IsQuestFlaggedCompleted = function(id) return STATE.quests[id] == "done" end, IsOnQuest = function(id) return STATE.quests[id] == "log" end }
 C_Timer = { After = function(_, f) f() end }
@@ -353,10 +377,39 @@ if GQ_SRC:
 # trainer: purchases clear the reminder; profession trainers ignored
 G.STATE.trainer = L.table(L.table('Rend', 'available'), L.table('Thunder Clap', 'available'))
 G.FIRE('TRAINER_SHOW'); refresh(FC)
-check(any('left to train' in f.text for f in findings(c)), 'trainer: available skills reported')
+check([f.text for f in findings(c) if 'left to train' in f.text] == ['2 skill(s) left to train at your last trainer visit: Rend, Thunder Clap'],
+      'trainer: available skills reported')
+G.STATE.trainer = L.table(L.table('Rend', 'used'), L.table('Thunder Clap', 'available'), L.table('Cleave', 'unavailable'))
+G.FIRE('TRAINER_UPDATE'); refresh(FC)
+check([f.text for f in findings(c) if 'left to train' in f.text] == ['1 skill(s) left to train at your last trainer visit: Thunder Clap'],
+      'trainer: known and not yet trainable skills are not counted')
+G.STATE.tradeTrainer = True
+G.STATE.trainer = L.table(L.table('Apprentice Cook', 'available'))
+G.FIRE('TRAINER_UPDATE'); refresh(FC)
+check(c.trainer.available == 1 and c.trainer.names[1] == 'Thunder Clap', 'trainer: a profession trainer changes nothing')
+G.STATE.tradeTrainer = False
 G.STATE.trainer = L.table(L.table('Rend', 'used'), L.table('Thunder Clap', 'used'))
 G.FIRE('TRAINER_UPDATE'); G.FIRE('TRAINER_CLOSED')
 check(not any('left to train' in f.text for f in findings(c)), 'trainer: reminder clears after buying')
+
+# Professions and reputation, read the way Forever offers them. Long pauses bring the First Aid tip only to who lacks it.
+print('== professions and reputation on the Forever client')
+check(all(G[old] is None for old in ('GetNumSkillLines', 'GetSkillLineInfo', 'GetNumFactions', 'GetFactionInfo')),
+      'the mock has none of the globals Forever does not load')
+def pauses(skills):
+    L, G, FC, c = client({'skills': skills}, gq=False, fdj=False)
+    c.sessions = L.table_from([L.table_from({'seconds': 1200, 'recovery': 700})])
+    refresh(FC)
+    return c, [f.fix for f in findings(c) if f.text.startswith('Standing still')]
+c2, tips = pauses({'First Aid': 40, 'Mining': 75})
+check(len(tips) == 1 and 'Learn First Aid' not in tips[0], f'First Aid known: no advice to learn it ({tips})')
+known = {name: (sk.rank, sk.max) for name, sk in c2.snapshot.skills.items()}
+check(known == {'First Aid': (40, 300), 'Mining': (75, 300)}, f'skills read with rank and maximum, headers left out ({known})')
+c2, tips = pauses({'Mining': 75})
+check(len(tips) == 1 and tips[0].startswith('Learn First Aid'), f'First Aid not known: advice to learn it ({tips})')
+_, _, _, c2 = client({'reps': {'Thorium Brotherhood': 6, 'Timbermaw Hold': 3}}, gq=False, fdj=False)
+reps = dict(c2.snapshot.reps.items())
+check(reps.get('Thorium Brotherhood') == 6 and reps.get('Timbermaw Hold') == 3, f'standings read by faction name ({reps})')
 
 # Session: secret health, procs via usability, AFK split, XP across level-up
 S = FC.Session

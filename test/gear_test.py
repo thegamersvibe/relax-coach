@@ -67,6 +67,12 @@ def packed(rows, malformed=0):
             % (','.join(lua_str(s) for s in PACKED_SLOTS), ','.join(lua_str(s) for s in SPECS), rows_lua))
 
 
+class Lua:
+    """A fact value given as Lua source."""
+    def __init__(self, src): self.src = src
+    def __str__(self): return self.src
+
+
 def array(rows):
     return '{' + ',\n'.join('{%d,%s,%d,%d,1,%s,%s,%g}' % (iid, lua_str(slot), lo, hi, lua_str(spec), lua_str(fac), score)
                             for (iid, slot, lo, hi, score, fac, spec) in rows) + '}'
@@ -85,12 +91,13 @@ def equipped_rows(level, fac='Alliance', spec='protection'):
 
 
 def client(level, rows, facts, layout='packed', zone="Un'Goro Crater", equipped=SNAPSHOT, malformed=0, fdj=None,
-           early=None, early_facts=None, early_malformed=0, early_old=None):
+           early=None, early_facts=None, early_malformed=0, early_old=None, reps=None):
     L = lupa.LuaRuntime(unpack_returned_tuples=True)
     L.execute(MOCK)
     G = L.globals()
     G.STATE.level = level
     G.STATE.zone = zone
+    G.STATE.reps = L.table_from(reps or {})
     G.STATE.talents = L.eval('{ {"Arms", {}}, {"Fury", {}}, {"Protection", {}} }')
     eq = L.table()
     for inv, iid in equipped.items():
@@ -570,6 +577,22 @@ _, _, _, c = client(5, low_rows, LOW_FACTS, zone='Elwynn Forest', equipped=LOW, 
 b = c.gear.slots[16].best
 check(b and b.id == EARLY_SWORD and c.gear.rows == len(LOW) + 1,
       f'both 1-9 names present: the packed picks win over the old array ({b and b.name}, {c.gear.rows})')
+
+# A reputation reward: blocked below the standing it asks for, a pick once the player has it.
+print('== reputation rewards')
+REP_GUN = 900700
+rep_facts = dict(FACTS)
+rep_facts[REP_GUN] = dict(name="Honored Rifle", reqLevel=45, sourceType="vendor", npc="Synthetic Quartermaster", zone="Un'Goro Crater",
+                          instructions="Bought from Synthetic Quartermaster.", reqRep=Lua('{{"Thorium Brotherhood","Honored"}}'))
+rows = equipped_rows(51) + [(REP_GUN, 'Ranged', 45, 60, 90.0, 'Alliance', 'protection')]
+for standing, name, why in ((6, 'Honored', None), (7, 'Revered', None),
+                            (5, 'Friendly', "needs Thorium Brotherhood Honored (you're Friendly)"),
+                            (None, 'faction not met', 'needs Thorium Brotherhood Honored')):
+    _, G, FC, c = client(51, rows, rep_facts, reps={'Thorium Brotherhood': standing} if standing else None)
+    got = FC.Gear.Eligibility(FC.Gear, G.GearQuest.Data.warriorItemFacts[REP_GUN], c.snapshot)
+    got = got[0] if isinstance(got, tuple) else got
+    b = ranged(c).best
+    check(got == why and bool(b and b.id == REP_GUN) == (why is None), f'{name}: {why or "the reward is a pick"} (got {got}, {b and b.name})')
 
 print()
 print(f'{len(fails)} failed' if fails else 'ALL PASS')
