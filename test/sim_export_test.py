@@ -1219,6 +1219,10 @@ class CoachTalentTests(unittest.TestCase):
                     for name in ('Improved Wrath', 'Improved Moonfire', 'Moonfury', 'Improved Starfire 3/5'):
                         self.assertNotIn(name, text)
                     self.assertNotIn("outside the guide's plan", text, 'the guide is for other trees')
+                    self.assertNotIn('Talents differ', text, 'the guide is for other trees')
+                    steps = [s.name for s in char.talentPlan.timeline.values() if s.raw == 'Improved Starfire']
+                    self.assertEqual(steps, ['Improved Starfire 1/2', 'Improved Starfire 2/2'] if spec == 'balance' else [],
+                                     'the guide asks for 5 ranks, the client has 2')
                     if level == 16:
                         self.assertIn("Next per guide: Nature's Focus 1/5", text)
 
