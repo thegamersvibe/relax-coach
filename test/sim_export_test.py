@@ -1410,6 +1410,37 @@ class SimExportTests(unittest.TestCase):
                 g.CLOSEBANK()
                 self.assertEqual(fields(build(ns))[1].split('.')[1], before if kept else '13001,0,5')
 
+    def test_a_change_first_seen_by_the_last_try_gets_a_second_look(self):
+        # a first visit: the last link is ready at 3.4 s without an event, the retry at 4.3 s is the first to see it
+        for event in (None, 2):
+            with self.subTest(event=event):
+                lua, g, ns = client(TIMED + 'LATE[14558] = true')
+                g.OPENBANK()
+                g.WAIT(2)
+                if event:
+                    g.FIRE('BAG_UPDATE_DELAYED')
+                g.WAIT(1.4)
+                lua.execute('LATE[14558] = nil')
+                g.WAIT(1.8)
+                self.assertIsNone(ns.Char(ns).bank.char, 'seen once')
+                g.WAIT(0.2)
+                g.CLOSEBANK()
+                self.assertEqual(build(ns), VECTOR)
+
+    def test_a_tab_first_seen_by_the_last_try_starts_the_wait_for_the_others_again(self):
+        # a later visit: tab 6 arrives without an event at 3.4 s and is first seen at 4.3 s, tab 7 is still blank
+        for sec, kept in ((5.5, True), (8.2, True), (8.4, False)):
+            with self.subTest(closed_after=sec):
+                lua, g, ns = open_bank()
+                g.CLOSEBANK()
+                lua.execute('CLOCK = CLOCK + 60; tab = CONT[6]; EMPTYTAB(6, 7)')
+                g.OPENBANK()
+                g.WAIT(3.4)
+                lua.execute('CONT[6] = tab')
+                g.WAIT(sec - 3.4)
+                g.CLOSEBANK()
+                self.assertEqual('14558' in build(ns), kept)
+
     def test_looks_of_different_visits_never_add_up(self):
         lua, g, ns = open_bank()
         g.CLOSEBANK()

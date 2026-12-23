@@ -410,7 +410,8 @@ local function addNew(key, saved, read)
 end
 
 -- One look at one bank, by its own retry or for an event. b is what this visit knows of it: look = the last read,
--- age = the retries due since the bank first looked like that, tries = those since its contents last changed with an event.
+-- age = the retries due since the bank first looked like that, tries = those since the wait (re)started: opened, or changed with
+-- an event or at the last try.
 -- True when there is nothing left to look at.
 -- Saves the bank at once if all saved items are present or carried; otherwise requires two matching reads a second apart
 -- (two seconds when an event asked for this one: something may be arriving right now).
@@ -461,7 +462,15 @@ end
 
 local function look(key, b, retry)
     if not S.bankOpen or FC._loggingOut then return end
-    if saveBank(key, b, retry) or (retry and b.tries + 1 >= S.BANK_TRIES) then
+    local done = saveBank(key, b, retry)
+    if not done and retry and b.tries + 1 >= S.BANK_TRIES then
+        if b.look and b.age == 0 then
+            b.tries = 0 -- the last try is the first to see this: still loading, so the wait starts again
+        else
+            done = true
+        end
+    end
+    if done then
         banks[key] = newBank() -- read, or given up: the next event starts over
         return
     end
