@@ -2039,6 +2039,41 @@
     "rule": "false blame: a held lock aura locks"
   },
   {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "ok && e.TimeMs-at > lastTickMs {",
+    "new": "ok && e.TimeMs-at < 0 {",
+    "killed_by": "TestAvoidableHitsLastTick",
+    "rule": "1.12.0 fix 3: a hit long after the exit is a new stay (the 50 ms limit)"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "e.TimeMs-at > lastTickMs {",
+    "new": "e.TimeMs-at >= lastTickMs {",
+    "killed_by": "TestAvoidableHitsLastTick",
+    "rule": "1.12.0 fix 3: 50 ms after the removal is still the last tick"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "e.TimeMs-at > lastTickMs {",
+    "new": "e.TimeMs-at > 0 {",
+    "killed_by": "TestAvoidableHitsLastTick",
+    "rule": "1.12.0 fix 3: the last tick may land after the removal"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "\t\t\t\tleft[e.Dst.ID] = e.TimeMs\n",
+    "new": "\t\t\t\tdelete(previous, e.Dst.ID)\n",
+    "killed_by": "TestAvoidableHitsLastTick",
+    "rule": "1.12.0 fix 3: the removal does not clear the warning at once"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "\t\t\t\tdelete(previous, e.Dst.ID)\n\t\t\t\tdelete(left, e.Dst.ID)\n",
+    "new": "\t\t\t\tdelete(left, e.Dst.ID)\n",
+    "killed_by": "TestAvoidableHitsLastTick",
+    "rule": "1.12.0 fix 3: a fresh application is a new stay at once"
+  },
+  {
     "file": "desktop/internal/raid/cfg/carrier.go",
     "old": "delete(held, e.Dst.ID) // a dead carrier pulses no more",
     "new": "",
