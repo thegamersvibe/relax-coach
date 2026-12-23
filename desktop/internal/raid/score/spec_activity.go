@@ -1,6 +1,7 @@
 package score
 
 import (
+	"math"
 	"math/big"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
@@ -25,7 +26,7 @@ var specTopGap = big.NewRat(5, 100)
 const (
 	ppm = 1_000_000
 	// maxSafeCount is the largest whole number the site reads exactly.
-	maxSafeCount = 1<<53 - 1
+	maxSafeCount = math.MaxInt64 >> 10 // 2^53-1
 )
 
 // needAware reports a healer judged over the time someone needed healing.
