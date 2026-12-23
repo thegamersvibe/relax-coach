@@ -397,30 +397,34 @@ end
 
 -- Forever keeps the skill lines in C_SkillInfo, one table per line (its skill window reads them the same way:
 -- Blizzard_UIPanels_Game Camelot/SkillsFrame); GetNumSkillLines and GetSkillLineInfo are not loaded there.
+-- Also returns true when the player closed a group: its rows may not be listed, so a missing skill is unknown.
 function FC:Skills()
-    local out, C = {}, C_SkillInfo or {}
+    local out, closed, C = {}, false, C_SkillInfo or {}
     for i = 1, num(safe(C.GetNumSkillLines)) or 0 do
         local d = plain(safe(C.GetSkillLineInfo, i))
         if type(d) == "table" then
+            if plain(d.isCollapsed) == true then closed = true end
             local name, rank = plain(d.name), num(d.rank)
             if type(name) == "string" and not plain(d.isHeader) and rank then out[name] = { rank = rank, max = num(d.maxRank) } end
         end
     end
-    return out
+    return out, closed
 end
 
 FC.STANDING = { "Hated", "Hostile", "Unfriendly", "Neutral", "Friendly", "Honored", "Revered", "Exalted" }
 -- C_Reputation on Forever; the global GetNumFactions and GetFactionInfo are not loaded there.
+-- Also returns true when the player closed a group, as Skills does.
 function FC:Reputations()
-    local out, C = {}, C_Reputation or {}
+    local out, closed, C = {}, false, C_Reputation or {}
     for i = 1, num(safe(C.GetNumFactions)) or 0 do
         local d = plain(safe(C.GetFactionDataByIndex, i))
         if type(d) == "table" then
+            if plain(d.isCollapsed) == true then closed = true end
             local name, standing = plain(d.name), num(d.reaction)
             if type(name) == "string" and standing then out[name] = standing end
         end
     end
-    return out
+    return out, closed
 end
 
 function FC:Equipped()
@@ -518,6 +522,8 @@ function FC:Snapshot()
     local faction = UnitFactionGroup("player")
     local bags, baginfo = self:Bags()
     local equipped, equipmentState = self:Equipped()
+    local skills, skillsClosed = self:Skills()
+    local reps, repsClosed = self:Reputations()
     local s = {
         time = time(), name = UnitName("player"), realm = GetRealmName and GetRealmName(),
         class = classFile, race = raceFile, faction = faction, level = num(UnitLevel("player")) or 1,
@@ -525,7 +531,7 @@ function FC:Snapshot()
         rested = (GetXPExhaustion and num(GetXPExhaustion())) or 0,
         resting = (IsResting and plain(safe(IsResting)) == true) or false,
         money = (GetMoney and num(GetMoney())) or 0,
-        talents = self:ReadTalents(), skills = self:Skills(), reps = self:Reputations(),
+        talents = self:ReadTalents(), skills = skills, skillsClosed = skillsClosed, reps = reps, repsClosed = repsClosed,
         equipped = equipped, equipmentState = equipmentState,
         bags = bags, baginfo = baginfo, zone = self:Zone(), journey = self:Journey(), spells = {},
     }

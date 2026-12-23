@@ -186,7 +186,7 @@ function A:Run(c)
         local down = stopped / active * 100
         if down >= (T.downtimePct or 30) then
             local fa = snap.skills and snap.skills["First Aid"]
-            local tip = (not fa) and "Learn First Aid and carry bandages; " or ""
+            local tip = (not fa and not snap.skillsClosed) and "Learn First Aid and carry bandages; " or ""
             local food = (cls == "WARRIOR" or cls == "ROGUE") and "keep food for your level" or "keep food and water for your level"
             add(F, 25 + math.min(down, 60) / 2, "Play", string.format("Standing still %d%% of active play (estimate)", math.floor(down)),
                 tip .. food .. ". Includes looting and vendors, so treat it as a rough signal.", { estimate = true })

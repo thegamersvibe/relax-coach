@@ -87,6 +87,8 @@ local function rows(header, values, row)
   table.sort(names)
   if #names > 0 then out[1] = row(header, 0, true) end
   for _, name in ipairs(names) do out[#out + 1] = row(name, values[name], false) end
+  -- STATE.folded: the player closed one more group; its rows are not in the list
+  if STATE.folded then out[#out + 1] = row("Closed Group", 0, true); out[#out].isCollapsed = true end
   return out
 end
 local function skillRows()
@@ -106,6 +108,9 @@ local function factionRows()
 end
 C_SkillInfo = { GetNumSkillLines = function() return #skillRows() end, GetSkillLineInfo = function(i) return skillRows()[i] end }
 C_Reputation = { GetNumFactions = function() return #factionRows() end, GetFactionDataByIndex = function(i) return factionRows()[i] end }
+EXPANDED = 0
+C_SkillInfo.ExpandSkillHeader = function() EXPANDED = EXPANDED + 1 end
+C_Reputation.ExpandFactionHeader = C_SkillInfo.ExpandSkillHeader
 local function link(id) return "|cffffffff|Hitem:" .. id .. "::::|h[Item " .. id .. "]|h|r" end
 function GetInventoryItemLink(_, slot) local id = STATE.equipped[slot]; return id and link(id) or nil end
 function GetInventoryItemID(_, slot) return STATE.equipped[slot] end
@@ -396,10 +401,11 @@ check(not any('left to train' in f.text for f in findings(c)), 'trainer: reminde
 print('== professions and reputation on the Forever client')
 check(all(G[old] is None for old in ('GetNumSkillLines', 'GetSkillLineInfo', 'GetNumFactions', 'GetFactionInfo')),
       'the mock has none of the globals Forever does not load')
-def pauses(skills):
-    L, G, FC, c = client({'skills': skills}, gq=False, fdj=False)
+def pauses(skills, folded=False):
+    L, G, FC, c = client({'skills': skills, 'folded': folded}, gq=False, fdj=False)
     c.sessions = L.table_from([L.table_from({'seconds': 1200, 'recovery': 700})])
     refresh(FC)
+    check(G.EXPANDED == 0, "the player's groups are left as they are")
     return c, [f.fix for f in findings(c) if f.text.startswith('Standing still')]
 c2, tips = pauses({'First Aid': 40, 'Mining': 75})
 check(len(tips) == 1 and 'Learn First Aid' not in tips[0], f'First Aid known: no advice to learn it ({tips})')
@@ -407,6 +413,8 @@ known = {name: (sk.rank, sk.max) for name, sk in c2.snapshot.skills.items()}
 check(known == {'First Aid': (40, 300), 'Mining': (75, 300)}, f'skills read with rank and maximum, headers left out ({known})')
 c2, tips = pauses({'Mining': 75})
 check(len(tips) == 1 and tips[0].startswith('Learn First Aid'), f'First Aid not known: advice to learn it ({tips})')
+c2, tips = pauses({'Mining': 75}, folded=True)
+check(len(tips) == 1 and 'First Aid' not in tips[0] and 'keep food' in tips[0], f'a skill group is closed: First Aid is unknown, no advice to learn it ({tips})')
 _, _, _, c2 = client({'reps': {'Thorium Brotherhood': 6, 'Timbermaw Hold': 3}}, gq=False, fdj=False)
 reps = dict(c2.snapshot.reps.items())
 check(reps.get('Thorium Brotherhood') == 6 and reps.get('Timbermaw Hold') == 3, f'standings read by faction name ({reps})')

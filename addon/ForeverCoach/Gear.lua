@@ -199,6 +199,8 @@ function G:Eligibility(f, snap)
             local have = snap.reps and snap.reps[name]
             if needIdx and have and have < needIdx then
                 return "needs " .. tostring(name) .. " " .. tostring(need) .. " (you're " .. (FC.STANDING[have] or "?") .. ")"
+            elseif needIdx and not have and snap.repsClosed then
+                notes[#notes + 1] = "asks for " .. tostring(name) .. " " .. tostring(need) .. "; check your standing"
             elseif needIdx and not have then
                 return "needs " .. tostring(name) .. " " .. tostring(need)
             end

@@ -91,13 +91,14 @@ def equipped_rows(level, fac='Alliance', spec='protection'):
 
 
 def client(level, rows, facts, layout='packed', zone="Un'Goro Crater", equipped=SNAPSHOT, malformed=0, fdj=None,
-           early=None, early_facts=None, early_malformed=0, early_old=None, reps=None):
+           early=None, early_facts=None, early_malformed=0, early_old=None, reps=None, folded=False):
     L = lupa.LuaRuntime(unpack_returned_tuples=True)
     L.execute(MOCK)
     G = L.globals()
     G.STATE.level = level
     G.STATE.zone = zone
     G.STATE.reps = L.table_from(reps or {})
+    G.STATE.folded = folded
     G.STATE.talents = L.eval('{ {"Arms", {}}, {"Fury", {}}, {"Protection", {}} }')
     eq = L.table()
     for inv, iid in equipped.items():
@@ -593,6 +594,16 @@ for standing, name, why in ((6, 'Honored', None), (7, 'Revered', None),
     got = got[0] if isinstance(got, tuple) else got
     b = ranged(c).best
     check(got == why and bool(b and b.id == REP_GUN) == (why is None), f'{name}: {why or "the reward is a pick"} (got {got}, {b and b.name})')
+# A closed reputation group: a standing that isn't in the list is unknown, not missing. One that is in the list still counts.
+for standing, why in ((None, None), (5, "needs Thorium Brotherhood Honored (you're Friendly)"), (6, None)):
+    _, G, FC, c = client(51, rows, rep_facts, reps={'Thorium Brotherhood': standing} if standing else None, folded=True)
+    got = FC.Gear.Eligibility(FC.Gear, G.GearQuest.Data.warriorItemFacts[REP_GUN], c.snapshot)
+    got, notes = got if isinstance(got, tuple) else (got, None)
+    notes = list(notes.values()) if notes else []
+    want = ['asks for Thorium Brotherhood Honored; check your standing'] if standing is None else []
+    b = ranged(c).best
+    check(got == why and notes == want and bool(b and b.id == REP_GUN) == (why is None) and G.EXPANDED == 0,
+          f'a group is closed, standing {standing}: {why or want or "the reward is a pick"} (got {got}, {notes}, {b and b.name})')
 
 print()
 print(f'{len(fails)} failed' if fails else 'ALL PASS')
