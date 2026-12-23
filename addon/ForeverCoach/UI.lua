@@ -389,10 +389,19 @@ end
 
 local function sameRead(a, b) return a.unknown == b.unknown and holdsAll(a, b.items) and holdsAll(b, a.items) end
 
+-- True when every saved item this read lacks is in the bags or worn now: moved out, not late.
+local function restIsCarried(read, items)
+    local have = {}
+    for _, v in ipairs((readBags())) do have[v] = true end
+    for _, it in pairs((FC:Equipped())) do if it.link then have[slotFields(it.link, it.id)] = true end end
+    for _, v in ipairs(items) do if not read.seen[v] and not have[v] then return false end end
+    return true
+end
+
 -- Saves what can be trusted, each bank on its own; true when nothing is left to look at again.
--- A tab whose contents are late looks empty, so a read is saved at once only when it holds everything the saved one holds.
--- Any other read, the first one too, needs a second look with the same items while the bank stays open. A read with an
--- item that has no readable equip slot waits for the last try.
+-- A tab whose contents are late looks empty, so a read is saved at once only when everything the saved one holds is in it,
+-- in the bags or worn. Any other read, the first one too, needs a second look with the same items while the bank stays
+-- open. A read with more items without a readable equip slot than the saved one waits for the last try.
 function S:SaveBank()
     if not self.bankOpen or FC._loggingOut then return true end
     local at, before, done = FC.num(FC.safe(time)), self.bankLook or {}, true
@@ -402,8 +411,9 @@ function S:SaveBank()
         local read = at and readBank(key)
         if read then
             local saved = savedBank(key)
-            local trusted = (saved and holdsAll(read, saved.items)) or (before[key] and sameRead(read, before[key]))
-            if trusted and (read.unknown == 0 or lastTry) then
+            local trusted = (saved and (holdsAll(read, saved.items) or restIsCarried(read, saved.items)))
+                or (before[key] and sameRead(read, before[key]))
+            if trusted and (read.unknown <= (saved and saved.unknown or 0) or lastTry) then
                 local c, items = FC:Char(), {}
                 for i = 1, math.min(#read.items, S.BANK_MAX) do items[i] = read.items[i] end
                 if type(c.bank) ~= "table" then c.bank = {} end
@@ -436,7 +446,7 @@ bankEvents:SetScript("OnEvent", function(_, event)
     if event == "BANKFRAME_OPENED" then S.bankOpen, S.bankLook = true, nil end
     if not S.bankOpen then return end
     S.bankTries = 0
-    readSoon(0.3)
+    readSoon(event == "BANKFRAME_OPENED" and 0.3 or 0.1) -- a change is read sooner: the bank may close right after it
 end)
 
 -- Both saved banks as one list: the character bank's time, the items, the account bank's time (nil when never read) and how
