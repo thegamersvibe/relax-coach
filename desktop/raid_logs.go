@@ -2,8 +2,10 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -15,12 +17,92 @@ type raidLogFile struct {
 	Bytes    int64
 }
 
-// raidLogChoices reads only the selected installation, never a global search.
-// The newest file is first; the remaining rotation/archive choices follow by
-// modification time. Equal timestamps use the path for deterministic ordering.
+// raidLogArchive is the folder inside Logs where the Warcraft Logs (Archon) app
+// moves combat logs, as Archive-[<UTC time>-]WoWCombatLog*.txt.
+const raidLogArchive = "warcraftlogsarchive"
+
+var raidArchivedLog = regexp.MustCompile(`^Archive-(?:(\d{8}T\d{6})Z-)?WoWCombatLog(?:-(\d{6}_\d{6}))?.*\.txt$`)
+
+// raidLogChoices reads only the selected installation, never a global search:
+// its Logs folder and the Warcraft Logs archive inside it. The newest file is
+// first. Equal timestamps use the path for deterministic ordering.
 func raidLogChoices(installation string) ([]raidLogFile, error) {
 	files, _, err := raidLogChoicesWithReadDir(installation, os.ReadDir)
-	return files, err
+	if err != nil {
+		return nil, err
+	}
+	// Most players have no archive; one that cannot be read hides no live log.
+	folder := filepath.Join(installation, "Logs", raidLogArchive)
+	entries, _ := os.ReadDir(folder)
+	for _, entry := range entries {
+		stamp := raidArchivedLog.FindStringSubmatch(entry.Name())
+		if stamp == nil {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		// Archiving resets the file's own time, so only the time in its name
+		// can place it. The archiver always writes one; skip a file without it.
+		// Its UTC time is when the log was last written, not when it was moved.
+		when, err := time.ParseInLocation("010206_150405", stamp[2], time.Local)
+		if err != nil {
+			when, err = time.Parse("20060102T150405", stamp[1])
+		}
+		if err != nil {
+			continue
+		}
+		files = append(files, raidLogFile{Path: filepath.Join(folder, entry.Name()), Modified: when, Bytes: info.Size()})
+	}
+	sortRaidLogs(files)
+	return files, nil
+}
+
+func sortRaidLogs(files []raidLogFile) {
+	sort.Slice(files, func(i, j int) bool {
+		if files[i].Modified.Equal(files[j].Modified) {
+			return files[i].Path < files[j].Path
+		}
+		return files[i].Modified.After(files[j].Modified)
+	})
+}
+
+// raidNoLogText says where the app looked and the usual reason nothing is there.
+func raidNoLogText(installation string) string {
+	return fmt.Sprintf("No combat log found in %s. The game writes one only while combat logging is on, and the Warcraft Logs (Archon) app can move old logs to %s and later delete them.", filepath.Join(installation, "Logs"), raidLogArchive)
+}
+
+// raidLogFound describes what Open newest log would open, or why it can't.
+func raidLogFound(installation string) string {
+	if installation == "" {
+		return ""
+	}
+	files, err := raidLogChoices(installation)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return "The game's Logs folder could not be read: " + err.Error()
+	}
+	if len(files) == 0 {
+		return raidNoLogText(installation)
+	}
+	return fmt.Sprintf("Newest combat log found: %s (%s, %.1f MB). Choose Open newest log to score it.", filepath.Base(files[0].Path), files[0].Modified.Local().Format("2 Jan 2006 15:04"), float64(files[0].Bytes)/1e6)
+}
+
+// raidPickerStart is where the combat-log picker opens: the folder and name of
+// the newest log, else the closest existing folder to where logs belong.
+func raidPickerStart(installation string) (folder, file string) {
+	if installation == "" {
+		return "", ""
+	}
+	if files, err := raidLogChoices(installation); err == nil && len(files) > 0 {
+		return filepath.Dir(files[0].Path), filepath.Base(files[0].Path)
+	}
+	for _, folder := range []string{filepath.Join(installation, "Logs"), installation} {
+		if info, err := os.Stat(folder); err == nil && info.IsDir() {
+			return folder, ""
+		}
+	}
+	return "", ""
 }
 
 // The report counts failed metadata reads separately from an unreadable folder.
@@ -48,12 +130,7 @@ func raidLogChoicesWithReadDir(installation string, readDir func(string) ([]os.D
 		}
 		files = append(files, raidLogFile{Path: filepath.Join(folder, name), Modified: info.ModTime(), Bytes: info.Size()})
 	}
-	sort.Slice(files, func(i, j int) bool {
-		if files[i].Modified.Equal(files[j].Modified) {
-			return files[i].Path < files[j].Path
-		}
-		return files[i].Modified.After(files[j].Modified)
-	})
+	sortRaidLogs(files)
 	return files, skipped, nil
 }
 
@@ -64,11 +141,11 @@ func openRaidLog(installation, manual string) (*os.File, error) {
 	path := manual
 	if path == "" {
 		files, err := raidLogChoices(installation)
-		if err != nil {
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return nil, err
 		}
 		if len(files) == 0 {
-			return nil, errors.New("no WoWCombatLog*.txt in the selected installation's Logs folder")
+			return nil, errors.New(raidNoLogText(installation))
 		}
 		path = files[0].Path
 	}
