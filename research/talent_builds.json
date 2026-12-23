@@ -2,104 +2,104 @@
  "DRUID:balance": {
   "source": "Icy Veins: Balance Druid leveling",
   "url": "https://www.icy-veins.com/wow-forever/balance-druid-leveling",
-  "guideVersion": "70755-6b631983",
+  "guideVersion": "71139-3690ff24",
   "tree": "Balance",
   "order": [
    [
     10,
-    "Improved Wrath"
+    "Starlight Wrath"
    ],
    [
     11,
-    "Improved Wrath"
+    "Starlight Wrath"
    ],
    [
     12,
-    "Improved Wrath"
+    "Starlight Wrath"
    ],
    [
     13,
-    "Improved Wrath"
+    "Starlight Wrath"
    ],
    [
     14,
-    "Improved Wrath"
+    "Starlight Wrath"
    ],
    [
     15,
-    "Nature's Focus"
+    "Nature's Reach"
    ],
    [
     16,
-    "Nature's Focus"
+    "Nature's Reach"
    ],
    [
     17,
-    "Nature's Focus"
+    "Moonglow"
    ],
    [
     18,
-    "Nature's Focus"
+    "Nature's Majesty"
    ],
    [
     19,
-    "Nature's Focus"
+    "Nature's Majesty"
    ],
    [
     20,
-    "Reflection"
-   ],
-   [
-    21,
-    "Reflection"
-   ],
-   [
-    22,
-    "Reflection"
-   ],
-   [
-    23,
-    "Nature's Reach"
-   ],
-   [
-    24,
-    "Nature's Reach"
-   ],
-   [
-    25,
-    "Nature's Majesty"
-   ],
-   [
-    26,
-    "Nature's Majesty"
-   ],
-   [
-    27,
-    "Moonglow"
-   ],
-   [
-    28,
     "Nature's Splendor"
    ],
    [
-    29,
+    21,
     "Moonglow"
+   ],
+   [
+    22,
+    "Moonglow"
+   ],
+   [
+    23,
+    "Genesis"
+   ],
+   [
+    24,
+    "Genesis"
+   ],
+   [
+    25,
+    "Insect Swarm"
+   ],
+   [
+    26,
+    "Nature's Focus"
+   ],
+   [
+    27,
+    "Nature's Focus"
+   ],
+   [
+    28,
+    "Nature's Focus"
+   ],
+   [
+    29,
+    "Nature's Focus"
    ],
    [
     30,
-    "Moonglow"
+    "Nature's Focus"
    ],
    [
     31,
-    "Improved Moonfire"
+    "Reflection"
    ],
    [
     32,
-    "Improved Moonfire"
+    "Reflection"
    ],
    [
     33,
-    "Insect Swarm"
+    "Reflection"
    ],
    [
     34,
@@ -115,7 +115,7 @@
    ],
    [
     37,
-    "Genesis"
+    "Moon and Stars"
    ],
    [
     38,
@@ -123,91 +123,91 @@
    ],
    [
     39,
-    "Genesis"
+    "Eclipse"
    ],
    [
     40,
-    "Naturalist"
+    "Eclipse"
    ],
    [
     41,
-    "Naturalist"
+    "Eclipse"
    ],
    [
     42,
-    "Naturalist"
+    "Moon and Stars"
    ],
    [
     43,
-    "Naturalist"
+    "Improved Starfire"
    ],
    [
     44,
-    "Naturalist"
+    "Improved Starfire"
    ],
    [
     45,
-    "Eclipse"
+    "Vengeance"
    ],
    [
     46,
-    "Eclipse"
+    "Vengeance"
    ],
    [
     47,
-    "Eclipse"
+    "Vengeance"
    ],
    [
     48,
-    "Moonfury"
-   ],
-   [
-    49,
-    "Moonfury"
-   ],
-   [
-    50,
-    "Moonfury"
-   ],
-   [
-    51,
-    "Moonfury"
-   ],
-   [
-    52,
-    "Moonfury"
-   ],
-   [
-    53,
     "Moonkin Form"
    ],
    [
+    49,
+    "Vengeance"
+   ],
+   [
+    50,
+    "Vengeance"
+   ],
+   [
+    51,
+    "Naturalist"
+   ],
+   [
+    52,
+    "Naturalist"
+   ],
+   [
+    53,
+    "Bloom"
+   ],
+   [
     54,
-    "Improved Starfire"
+    "Naturalist"
    ],
    [
     55,
-    "Improved Starfire"
+    "Naturalist"
    ],
    [
     56,
-    "Improved Starfire"
+    "Naturalist"
    ],
    [
     57,
-    "Improved Starfire"
+    "Heart of the Wild"
    ],
    [
     58,
-    "Improved Starfire"
+    "Heart of the Wild"
    ],
    [
     59,
-    "Vengeance"
+    "Heart of the Wild"
    ],
    [
     60,
-    "Vengeance"
+    "Heart of the Wild"
    ]
   ]
  },
@@ -643,23 +643,23 @@
   "order": [
    [
     10,
-    "Improved Wrath"
+    "Starlight Wrath"
    ],
    [
     11,
-    "Improved Wrath"
+    "Starlight Wrath"
    ],
    [
     12,
-    "Improved Wrath"
+    "Starlight Wrath"
    ],
    [
     13,
-    "Improved Wrath"
+    "Starlight Wrath"
    ],
    [
     14,
-    "Improved Wrath"
+    "Starlight Wrath"
    ],
    [
     15,
@@ -845,7 +845,8 @@
     60,
     "Genesis"
    ]
-  ]
+  ],
+  "note": "The guide still shows Starlight Wrath under its old name, Improved Wrath (same talent, spell 16814)."
  },
  "HUNTER:beast_mastery": {
   "source": "Icy Veins: Beast Mastery Hunter leveling",

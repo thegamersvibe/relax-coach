@@ -4833,99 +4833,99 @@ ForeverCoach_Rules = {
       ["order"] = {
         {
           10,
-          "Improved Wrath",
+          "Starlight Wrath",
         },
         {
           11,
-          "Improved Wrath",
+          "Starlight Wrath",
         },
         {
           12,
-          "Improved Wrath",
+          "Starlight Wrath",
         },
         {
           13,
-          "Improved Wrath",
+          "Starlight Wrath",
         },
         {
           14,
-          "Improved Wrath",
+          "Starlight Wrath",
         },
         {
           15,
-          "Nature's Focus",
+          "Nature's Reach",
         },
         {
           16,
-          "Nature's Focus",
+          "Nature's Reach",
         },
         {
           17,
-          "Nature's Focus",
+          "Moonglow",
         },
         {
           18,
-          "Nature's Focus",
+          "Nature's Majesty",
         },
         {
           19,
-          "Nature's Focus",
+          "Nature's Majesty",
         },
         {
           20,
-          "Reflection",
-        },
-        {
-          21,
-          "Reflection",
-        },
-        {
-          22,
-          "Reflection",
-        },
-        {
-          23,
-          "Nature's Reach",
-        },
-        {
-          24,
-          "Nature's Reach",
-        },
-        {
-          25,
-          "Nature's Majesty",
-        },
-        {
-          26,
-          "Nature's Majesty",
-        },
-        {
-          27,
-          "Moonglow",
-        },
-        {
-          28,
           "Nature's Splendor",
         },
         {
-          29,
+          21,
           "Moonglow",
+        },
+        {
+          22,
+          "Moonglow",
+        },
+        {
+          23,
+          "Genesis",
+        },
+        {
+          24,
+          "Genesis",
+        },
+        {
+          25,
+          "Insect Swarm",
+        },
+        {
+          26,
+          "Nature's Focus",
+        },
+        {
+          27,
+          "Nature's Focus",
+        },
+        {
+          28,
+          "Nature's Focus",
+        },
+        {
+          29,
+          "Nature's Focus",
         },
         {
           30,
-          "Moonglow",
+          "Nature's Focus",
         },
         {
           31,
-          "Improved Moonfire",
+          "Reflection",
         },
         {
           32,
-          "Improved Moonfire",
+          "Reflection",
         },
         {
           33,
-          "Insect Swarm",
+          "Reflection",
         },
         {
           34,
@@ -4941,7 +4941,7 @@ ForeverCoach_Rules = {
         },
         {
           37,
-          "Genesis",
+          "Moon and Stars",
         },
         {
           38,
@@ -4949,91 +4949,91 @@ ForeverCoach_Rules = {
         },
         {
           39,
-          "Genesis",
+          "Eclipse",
         },
         {
           40,
-          "Naturalist",
+          "Eclipse",
         },
         {
           41,
-          "Naturalist",
+          "Eclipse",
         },
         {
           42,
-          "Naturalist",
+          "Moon and Stars",
         },
         {
           43,
-          "Naturalist",
+          "Improved Starfire",
         },
         {
           44,
-          "Naturalist",
+          "Improved Starfire",
         },
         {
           45,
-          "Eclipse",
+          "Vengeance",
         },
         {
           46,
-          "Eclipse",
+          "Vengeance",
         },
         {
           47,
-          "Eclipse",
+          "Vengeance",
         },
         {
           48,
-          "Moonfury",
-        },
-        {
-          49,
-          "Moonfury",
-        },
-        {
-          50,
-          "Moonfury",
-        },
-        {
-          51,
-          "Moonfury",
-        },
-        {
-          52,
-          "Moonfury",
-        },
-        {
-          53,
           "Moonkin Form",
         },
         {
+          49,
+          "Vengeance",
+        },
+        {
+          50,
+          "Vengeance",
+        },
+        {
+          51,
+          "Naturalist",
+        },
+        {
+          52,
+          "Naturalist",
+        },
+        {
+          53,
+          "Bloom",
+        },
+        {
           54,
-          "Improved Starfire",
+          "Naturalist",
         },
         {
           55,
-          "Improved Starfire",
+          "Naturalist",
         },
         {
           56,
-          "Improved Starfire",
+          "Naturalist",
         },
         {
           57,
-          "Improved Starfire",
+          "Heart of the Wild",
         },
         {
           58,
-          "Improved Starfire",
+          "Heart of the Wild",
         },
         {
           59,
-          "Vengeance",
+          "Heart of the Wild",
         },
         {
           60,
-          "Vengeance",
+          "Heart of the Wild",
         },
       },
       ["source"] = "Icy Veins: Balance Druid leveling",
@@ -5465,27 +5465,27 @@ ForeverCoach_Rules = {
       ["url"] = "https://www.icy-veins.com/wow-forever/feral-druid-leveling",
     },
     ["DRUID:restoration"] = {
-      ["note"] = "Leveling order from the guide's talent calculator (level 10-60). Spec-specific, not end-game.",
+      ["note"] = "Leveling order from the guide's talent calculator (level 10-60). Spec-specific, not end-game. Levels 10-14 use the client's name for spell 16814, Starlight Wrath; the guide still shows its older name.",
       ["order"] = {
         {
           10,
-          "Improved Wrath",
+          "Starlight Wrath",
         },
         {
           11,
-          "Improved Wrath",
+          "Starlight Wrath",
         },
         {
           12,
-          "Improved Wrath",
+          "Starlight Wrath",
         },
         {
           13,
-          "Improved Wrath",
+          "Starlight Wrath",
         },
         {
           14,
-          "Improved Wrath",
+          "Starlight Wrath",
         },
         {
           15,
@@ -10779,7 +10779,7 @@ ForeverCoach_Rules = {
   ["unavailablePatterns"] = {
     "Old Hillsbrad",
   },
-  ["version"] = "1.3.0",
+  ["version"] = "1.3.1",
   ["zoneParents"] = {
     ["Alcaz Prison"] = "Dustwallow Marsh",
     ["Astranaar"] = "Ashenvale",
