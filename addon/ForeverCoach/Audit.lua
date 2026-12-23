@@ -44,12 +44,12 @@ function A:Run(c)
     -- Build: talent points and the guide's order
     local unspent = snap.talents and snap.talents.unspent
     local plan = c.talentPlan
-    if type(unspent) == "number" and unspent > 0 and lvl >= 10 then
+    if type(unspent) == "number" and unspent > 0 then -- below level 10 too: the legacy perk Talented gives points early
         local fix = "Open talents (N) and spend them"
         if plan and plan.next then fix = "Next per guide: " .. plan.next.name .. " (" .. tostring(plan.source) .. ")" end
         add(F, 80 + math.min(unspent, 4) * 4, "Build", unspent .. " unspent talent point" .. (unspent > 1 and "s" or ""), fix, { kind = "talent" })
-    elseif plan and plan.next and plan.detailed then
-        add(F, 35, "Build", "Talents differ from the guide at level " .. plan.next.level, "Guide wants " .. plan.next.name .. " (" .. tostring(plan.source) .. "). Respec only if it's cheap.")
+    elseif type(unspent) == "number" and plan and plan.next and plan.detailed and not plan.gaps then -- unreadable points may be unspent
+        add(F, 35, "Build", "Talents differ from the guide at level " .. (plan.next.level + (plan.early or 0)), "Guide wants " .. plan.next.name .. " (" .. tostring(plan.source) .. "). Respec only if it's cheap.")
     end
     if plan and plan.detailed and (plan.offPlan or 0) >= 2 then
         add(F, 20, "Build", plan.offPlan .. " talent points outside the guide's plan", "Fine if intentional; " .. tostring(plan.source) .. " for the reference order", { why = "low priority: respecs cost gold" })
