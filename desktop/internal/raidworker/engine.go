@@ -40,6 +40,8 @@ type Analysis struct {
 	// baseline is the version of the dated snapshot this night was compared
 	// with; "" without a table (cfg.Config.ErasSHA256).
 	baseline string
+	// pullMs is the UTC start of the night's first boss pull by this log.
+	pullMs int64
 }
 
 // unambiguous drops the runs with an ambiguous clock, as before they were
@@ -83,6 +85,7 @@ func (r contextReader) Read(p []byte) (int, error) {
 
 type runProjection struct {
 	c          cfg.Config // for this run (cfg.Config.ForRun)
+	pullMs     int64      // UTC start of the first boss pull, which picked c
 	avoid      pipeline.AvoidTally
 	deathViews []pipeline.DeathView
 	night      *score.Night
@@ -169,7 +172,8 @@ func analyze(ctx context.Context, raw io.Reader, c cfg.Config, ceiling int64) ([
 		}
 		v := projections[s.RunIndex]
 		if v == nil {
-			v = &runProjection{c: c.ForRun(s.Run.StartMs, s.Run.OffsetH)}
+			start, offset := s.Run.FirstPull()
+			v = &runProjection{c: c.ForRun(start, offset), pullMs: cfg.UTCMs(start, offset)}
 			v.night = score.NewNight(s.Run.Kind, s.Run.Fights, nil, v.c)
 			v.night.IncludeAbsorbEvidence(score.AbsorbsReaderReady)
 			v.night.IncludeWarcraftLogsBaseline(score.WarcraftLogsReaderReady)
@@ -237,7 +241,7 @@ func analyze(ctx context.Context, raw io.Reader, c cfg.Config, ceiling int64) ([
 		// An ambiguous clock is kept, marked, so a merge can refuse the
 		// night it names instead of dropping the source (the pipeline
 		// refuses it too).
-		a := Analysis{RawHash: parsed.Source.SHA256, Advanced: run.Advanced, Ambiguous: run.AmbiguousClock, Bosses: int64(len(v.spans)), spans: v.spans}
+		a := Analysis{RawHash: parsed.Source.SHA256, Advanced: run.Advanced, Ambiguous: run.AmbiguousClock, Bosses: int64(len(v.spans)), spans: v.spans, pullMs: v.pullMs}
 		// The gap belongs to the later run, including its zone-in and prelude.
 		a.offset, a.length, a.first, a.gapReset = start, end-start, first, gapReset
 		if c.ErasSHA256() != "" {

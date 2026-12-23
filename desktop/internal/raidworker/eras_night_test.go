@@ -55,9 +55,9 @@ func zonedLog(t *testing.T, raw []byte, offset string, hours int) []byte {
 	return []byte(strings.Join(lines, "\r\n"))
 }
 
-// The run's first moment in UTC picks the row: "from" counts, "until" does
-// not, and the logger's zone does not matter.
-func TestEraBoundaryIsUTCRunStart(t *testing.T) {
+// The first boss pull's start in UTC picks the row: "from" counts, "until"
+// does not, and the logger's zone does not matter.
+func TestEraBoundaryIsUTCFirstPull(t *testing.T) {
 	c := eraConfig(t, eraRows(t))
 	raw := workerAbsorbLog(t, c, 0)
 	for _, zone := range []struct {

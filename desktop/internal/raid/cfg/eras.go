@@ -140,8 +140,9 @@ func (c *Config) eraBaseline(files fs.FS, r eraRow) (*ForeverBaseline, error) {
 	return b, nil
 }
 
-// ForRun is the config for one run, by the run's first moment: StartMs is the
-// log's local clock, offsetH its UTC offset. With a table, Forever is a copy
+// ForRun is the config for one night, by the start of its first boss pull
+// (fights.Run.FirstPull): startMs is the log's local clock, offsetH its UTC
+// offset. With a table, Forever is a copy
 // of that row's snapshot, whatever baseline-forever.json holds; without one
 // the config is returned as it is.
 func (c *Config) ForRun(startMs int64, offsetH int8) Config {
@@ -150,12 +151,42 @@ func (c *Config) ForRun(startMs int64, offsetH int8) Config {
 		return *c
 	}
 	out := c.Snapshot() // detached: lookups read this copy, not c's
-	at := startMs - int64(offsetH)*time.Hour.Milliseconds()
-	for _, row := range table.rows {
-		if row.from <= at && at < row.until {
-			out.Forever = row.baseline.clone()
+	out.Forever = table.at(UTCMs(startMs, offsetH)).baseline.clone()
+	return out
+}
+
+// UTCMs is a log's local clock time in UTC.
+func UTCMs(localMs int64, offsetH int8) int64 {
+	return localMs - int64(offsetH)*time.Hour.Milliseconds()
+}
+
+// at is the row holding a UTC time; the checked rows cover all of them.
+func (t *eraTable) at(utcMs int64) era {
+	for _, row := range t.rows {
+		if utcMs < row.until {
+			return row
 		}
 	}
+	return t.rows[len(t.rows)-1]
+}
+
+// SameEra reports whether two UTC times fall in one row of the table; always
+// true without one.
+func (c *Config) SameEra(a, b int64) bool {
+	table := c.readOnly().eras
+	return table == nil || table.at(a).from == table.at(b).from
+}
+
+// Pin holds the config to the row of one UTC time: ForRun then gives that
+// row's snapshot for any start. The table's identity stays. It is for a night
+// whose sources' clocks fall on two sides of a change.
+func (c *Config) Pin(utcMs int64) Config {
+	table := c.readOnly().eras
+	if table == nil {
+		return *c
+	}
+	out := c.Snapshot()
+	out.eras = &eraTable{sha256: table.sha256, rows: []era{{math.MinInt64, math.MaxInt64, table.at(utcMs).baseline}}}
 	return out
 }
 
