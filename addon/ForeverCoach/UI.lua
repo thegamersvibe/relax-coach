@@ -426,6 +426,8 @@ function S:SaveBank()
                 for i = 1, math.min(#read.items, S.BANK_MAX) do items[i] = read.items[i] end
                 if type(c.bank) ~= "table" then c.bank = {} end
                 c.bank[key] = { at = at, items = items, unknown = read.unknown }
+                -- what is carried may be a twin of an item that is still loading: look once more
+                if saved and not holdsAll(read, saved.items) then done = false end
             else
                 if saved then addNew(key, saved, read) end
                 self.bankLook[key], done = not read.partial and read or nil, false

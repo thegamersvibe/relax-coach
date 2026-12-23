@@ -1191,6 +1191,22 @@ class SimExportTests(unittest.TestCase):
                     g.WAIT(10)
                     self.assertEqual(fields(build(ns))[1].split('.')[1], before)
 
+    def test_the_bank_copy_of_a_carried_twin_comes_back(self):
+        # one 14558 is worn, its exact twin is all the bank holds; the tab fills after the first look and no event says so
+        for twin in ('SIMGEAR[2] = { 14558 }', 'CONT[0][2][5] = { 14558 }'):
+            with self.subTest(twin=twin):
+                lua, g, ns = open_bank(twin + '; CHARTABS, ACCVIEW = { 7 }, false; CONT[7][2][1] = nil')
+                self.assertEqual(fields(build(ns))[1].split('.')[1], '14558')
+                g.CLOSEBANK()
+                lua.execute('tab = CONT[7]; EMPTYTAB(7)')
+                g.OPENBANK()
+                g.WAIT(0.8)
+                lua.execute('CONT[7] = tab')
+                g.WAIT(0.7)
+                g.CLOSEBANK()
+                g.WAIT(10)
+                self.assertEqual(fields(build(ns))[1].split('.')[1], '14558')
+
     def test_the_same_item_with_another_enchant_is_not_the_missing_one(self):
         lua, g, ns = open_bank()
         change_and_close(lua, g, 'CONT[7][2][40] = nil; CONT[0][2][5] = { 14558, 7 }', 0.5)
