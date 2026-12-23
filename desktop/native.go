@@ -115,7 +115,7 @@ func validateExternalURL(raw string) error {
 			return denied
 		}
 	case "www.warcraftlogs.com":
-		// The user's own API clients, and the login page the app builds itself.
+		// The user's API clients, and the login page the app builds itself.
 		if raw != wclog.ClientsPage && !wclog.IsLoginURL(raw) {
 			return denied
 		}

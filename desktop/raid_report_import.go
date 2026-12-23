@@ -17,6 +17,20 @@ import (
 
 const raidRebuiltNote = "This log was rebuilt from a Warcraft Logs report. It covers only the report's pulls, so scores can differ slightly from the original log's. Nothing from it is saved or uploaded to the guild, and the log is deleted when the app closes."
 
+// warcraftLogsClientID is the API client all users of a release share. It stays
+// empty here, because Warcraft Logs forbids a client ID in open source code. A
+// release build sets it with -ldflags "-X main.warcraftLogsClientID=<id>".
+var warcraftLogsClientID string
+
+// raidSharedClientID is the release's client ID, or "" when each user enters
+// their own. A malformed one counts as none, so the import stays usable.
+func raidSharedClientID() string {
+	if id := strings.TrimSpace(warcraftLogsClientID); wclog.ValidClientID(id) {
+		return id
+	}
+	return ""
+}
+
 var errRaidRebuiltUpload = errors.New("this log was rebuilt from a Warcraft Logs report; only original combat logs are uploaded to the guild")
 
 // raidReports is the Warcraft Logs client of this Windows user, nil without a
@@ -27,7 +41,8 @@ func raidReports(open func(string) error) *wclog.Client {
 		return nil
 	}
 	return &wclog.Client{Dir: filepath.Join(filepath.Dir(path), "warcraftlogs"), Open: open,
-		Seal: upload.SealSecret, Unseal: upload.OpenSecret, UserAgent: "RelaxCoach/" + Version}
+		Seal: upload.SealSecret, Unseal: upload.OpenSecret, UserAgent: "RelaxCoach/" + Version,
+		Shared: raidSharedClientID() != ""}
 }
 
 // cleanRaidReports removes the rebuilt logs except keep.
@@ -87,6 +102,9 @@ func (b *nativeBridge) importRaidReport(arg string) (any, error) {
 	dec.DisallowUnknownFields()
 	if dec.Decode(&in) != nil || dec.Decode(new(any)) != io.EOF {
 		return nil, errors.New("expected a report link and a client ID")
+	}
+	if id := raidSharedClientID(); id != "" {
+		in.ClientID = id
 	}
 	// The turn lasts until the page is ready, so a newer import never starts
 	// from the state this one is about to change.

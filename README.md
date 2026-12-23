@@ -564,7 +564,7 @@ logs are never changed or deleted. Settings can disable uploads. See the
 
 ## Privacy and credits
 
-Release bundles contain addon/program/guide files, **not player WTF saves, account credentials, local reports or private test evidence**. Reading and rendering your saves happens locally. Linking the app to the guild site enables queued raid-log uploads by default; officers can also publish scored nights and fight details. Only officers can read uploaded logs. Turn uploads off in Settings; an unlinked app makes no background guild-site requests. Original logs stay on your PC. Version checks and explicit updates contact GitHub. Raids → Import from Warcraft Logs contacts `www.warcraftlogs.com` only when you use it, with your own API client; that login stays on your PC, protected for your Windows user, and a log rebuilt this way is scored on screen only, never saved as a night or uploaded, and deleted when the app closes. When AH Profit is installed, the app also checks `alsubaie.io` hourly for AH Profit's price files; that request carries the feed time of your copy as `If-None-Match`, a User-Agent with the app version, and your IP address as any web request does.
+Release bundles contain addon/program/guide files, **not player WTF saves, account credentials, local reports or private test evidence**. Reading and rendering your saves happens locally. Linking the app to the guild site enables queued raid-log uploads by default; officers can also publish scored nights and fight details. Only officers can read uploaded logs. Turn uploads off in Settings; an unlinked app makes no background guild-site requests. Original logs stay on your PC. Version checks and explicit updates contact GitHub. Raids → Import from Warcraft Logs contacts `www.warcraftlogs.com` only when you use it. You log in there in your browser, through the API client the release was built with, or through your own when it has none; that login stays on your PC, protected for your Windows user, and a log rebuilt this way is scored on screen only, never saved as a night or uploaded, and deleted when the app closes. When AH Profit is installed, the app also checks `alsubaie.io` hourly for AH Profit's price files; that request carries the feed time of your copy as `If-None-Match`, a User-Agent with the app version, and your IP address as any web request does.
 
 Relax branding and Coach are maintained by **TheGamersVibe**. Coach is MIT-licensed (`LICENSE`). Journey and its guide content retain their original authorship, upstream credits and separate license; see [`addon/Journey/license.txt`](addon/Journey/license.txt) and [Journey](https://www.getjourney.gg/). The root MIT license does not relicense Journey or its content.
 
@@ -576,6 +576,7 @@ uv run --with lupa python test/harness.py
 (cd desktop && go test -race -timeout 20m ./... && go vet ./...)
 # Windows build; Go must support the version specified by desktop/go.mod.
 # 1.9.8+ releases build with -tags serverscoringlive (as scripts/release.sh does):
+# A release can carry a Warcraft Logs client ID: add -X main.warcraftLogsClientID=<id> inside -ldflags.
 (cd desktop && GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -tags serverscoringlive -trimpath -ldflags '-H windowsgui' -o ../dist/RelaxCoach.exe .)
 python3 scripts/build_guild_bundle.py --exe dist/RelaxCoach.exe
 python3 test/test_guild_bundle.py

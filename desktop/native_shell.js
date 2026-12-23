@@ -610,7 +610,7 @@ document.addEventListener('click',event=>{
   } else if (event.target.closest('[data-raid-newest]')) requestRaid(()=>rc.raidOpen(''));
   else if (event.target.closest('[data-raid-log]')) requestRaid(rc.raidChooseLog);
   else if (event.target.closest('#raid-import')) {
-    const report=$('raid-report-link').value, clientId=$('raid-report-client').value;
+    const report=$('raid-report-link').value, clientId=$('raid-report-client')?.value || ''; // no field when the build has an ID
     const progress='Importing from Warcraft Logs. If your browser opens, approve Relax Coach there. A long night can take a minute.';
     // Importing again ends the earlier call while its own line must stay.
     const run=++raidImports;

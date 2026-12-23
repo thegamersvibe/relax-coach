@@ -161,6 +161,16 @@ test('a Warcraft Logs report link and client ID go through the native import',as
  assert.deepEqual(JSON.parse(calls.find(r=>r.method==='raidImportReport').params[0]),{report:'https://www.warcraftlogs.com/reports/AbCdEfGh12345678',clientId:'my-id'});
  assert.ok($('raid-ranked'),'imported log rendered');assert.equal($('global-status').textContent,'');
 });
+test('a build with its own client ID asks only for the report link',async t=>{
+ const shared=readFileSync(process.env.NATIVE_HTML_OUT+'.raid-shared-client','utf8');
+ const {$,dom,calls}=await setup(t,{reportRefresh:()=>report(true),raidPage:()=>shared,raidImportReport:()=>opened});
+ $('nav-raids').click();await settle();
+ assert.equal($('raid-report-client'),null);
+ assert.deepEqual([...dom.window.document.querySelectorAll('#raid-report input, #raid-report button')].map(e=>e.id),['raid-report-link','raid-import']);
+ $('raid-report-link').value='AbCdEfGh12345678';$('raid-import').click();await settle();
+ assert.deepEqual(JSON.parse(calls.find(r=>r.method==='raidImportReport').params[0]),{report:'AbCdEfGh12345678',clientId:''});
+ assert.ok($('raid-ranked'),'imported log rendered');
+});
 test('night and officer controls send paths through the native routes',async t=>{
  const {$,dom,calls}=await setup(t,{reportRefresh:()=>report(true),raidPage:()=>raid,raidOpen:()=>opened,raidChooseLog:()=>opened,raidChooseOfficer:()=>opened,raidOfficerFile:()=>opened,raidNight:()=>opened});
  $('nav-raids').click();await settle();

@@ -95,7 +95,7 @@ func (c *Client) authorize(ctx context.Context, id string) (string, error) {
 		Access string `json:"access_token"`
 	}
 	if status != http.StatusOK || json.Unmarshal(data, &token) != nil || token.Access == "" {
-		return "", fmt.Errorf("Warcraft Logs refused the login (error %d); check that your client is a Public Client with the redirect URL %s", status, Redirect)
+		return "", fmt.Errorf("Warcraft Logs refused the login (error %d); the API client must be a Public Client with the redirect URL %s", status, Redirect)
 	}
 	return token.Access, nil
 }

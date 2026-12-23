@@ -173,6 +173,65 @@ func TestRaidImportReplacesTheRunningOne(t *testing.T) {
 	}
 }
 
+// With a client ID built in, the page asks only for the link and the import
+// uses that ID, even over one the page sends. Without one, or with a malformed
+// one, the page asks for the user's own and the import uses that.
+func TestRaidImportSharedClientID(t *testing.T) {
+	const shared, own = "01234567-89ab-cdef-0123-456789abcdef", "fedcba98-7654-3210-fedc-ba9876543210"
+	if warcraftLogsClientID != "" {
+		t.Fatal("the source has a client ID; only a release build may set one")
+	}
+	t.Cleanup(func() { warcraftLogsClientID = "" })
+	for _, tc := range []struct {
+		built, want string
+		asks        bool
+	}{{"", own, true}, {"not-an-id", own, true}, {shared, shared, false}, {" " + shared + "\n", shared, false}} {
+		warcraftLogsClientID = tc.built
+		_, _, b := raidOpeningFixture(t)
+		html := raidCallHTML(t, b, "raidPage")
+		shell, err := renderRaidShell() // the page before its first reply
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, field := range []string{`id="raid-report-client"`, "create a client", "http://localhost:31337/callback"} {
+			if strings.Contains(html, field) != tc.asks || strings.Contains(shell, field) != tc.asks {
+				t.Errorf("built with %q: page or shell has %s: %v", tc.built, field, !tc.asks)
+			}
+		}
+		for _, always := range []string{`id="raid-report-link"`, `id="raid-import"`} {
+			if !strings.Contains(html, always) {
+				t.Errorf("built with %q: page lacks %s", tc.built, always)
+			}
+		}
+		if strings.Contains(html, shared) || strings.Contains(html, "owner agrees") {
+			t.Errorf("built with %q: page shows the shared ID or the owner line", tc.built)
+		}
+		got := ""
+		b.services.importReport = func(_ context.Context, _, id string) (string, error) {
+			got = id
+			return "", errors.New("stop")
+		}
+		sent := own
+		if !tc.asks {
+			sent = "" // the page has no field to read
+		}
+		for _, id := range []string{sent, own} {
+			got = ""
+			if _, err := b.Call("raidImportReport", nativeArgs(raidImportArg("link", id))); err == nil || got != tc.want {
+				t.Errorf("built with %q, page sent %q: import used %q, want %q (%v)", tc.built, id, got, tc.want, err)
+			}
+		}
+		if raidReports(nil).Shared == tc.asks {
+			t.Errorf("built with %q: the login is not kept apart from the user's own", tc.built)
+		}
+		if out := os.Getenv("NATIVE_HTML_OUT"); out != "" && tc.built == shared {
+			if err := os.WriteFile(out+".raid-shared-client", []byte(html), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
 func TestRaidImportRefusesBadInput(t *testing.T) {
 	_, _, b := raidOpeningFixture(t)
 	b.services.open = func(string) error { t.Error("opened a browser"); return nil }

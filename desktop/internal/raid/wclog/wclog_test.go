@@ -22,6 +22,7 @@ import (
 
 const (
 	testID   = "01234567-89ab-cdef-0123-456789abcdef"
+	otherID  = "fedcba98-7654-3210-fedc-ba9876543210"
 	testCode = "AbCdEfGh12345678"
 	testHead = `{"data":{"reportData":{"report":{"title":"t","startTime":1796490000000,"endTime":1796490060000,"region":{"slug":"eu"},
 "masterData":{"actors":[{"id":1,"gameID":10,"name":"Ada Test","type":"Player","server":"PvP"},{"id":2,"gameID":77,"name":"Boss, \"Big\"\nx","type":"NPC"}],
@@ -39,6 +40,7 @@ type fakeSite struct {
 	*httptest.Server
 	client     *Client
 	challenge  string
+	asked      string // the client ID on the login page
 	logins     int
 	rejectOnce bool
 	forgeState bool
@@ -50,7 +52,7 @@ func newFakeSite(t *testing.T) *fakeSite {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/oauth/token", func(w http.ResponseWriter, r *http.Request) {
 		sum := sha256.Sum256([]byte(r.FormValue("code_verifier")))
-		if r.FormValue("code") != "good" || r.FormValue("client_id") != testID || base64.RawURLEncoding.EncodeToString(sum[:]) != f.challenge {
+		if r.FormValue("code") != "good" || r.FormValue("client_id") != f.asked || base64.RawURLEncoding.EncodeToString(sum[:]) != f.challenge {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
@@ -92,7 +94,7 @@ func newFakeSite(t *testing.T) *fakeSite {
 		},
 		Open: func(page string) error {
 			u, _ := url.Parse(page)
-			f.challenge = u.Query().Get("code_challenge")
+			f.challenge, f.asked = u.Query().Get("code_challenge"), u.Query().Get("client_id")
 			state := u.Query().Get("state")
 			if f.forgeState {
 				state = "forged"
@@ -165,10 +167,39 @@ func TestImportRebuildsAReport(t *testing.T) {
 	if _, err = f.client.Import(ctx, testCode, "", time.UTC); err != nil || f.logins != 2 {
 		t.Fatalf("after an expired login: %v, %d logins", err, f.logins)
 	}
+	// Another client ID needs its own login; the old client's token is not reused.
+	if _, err = f.client.Import(ctx, testCode, otherID, time.UTC); err != nil || f.logins != 3 || f.asked != otherID || f.client.ClientID() != otherID {
+		t.Fatalf("after a new client ID: %v, %d logins, asked for %q, saved %q", err, f.logins, f.asked, f.client.ClientID())
+	}
 	f.client.Clean("")
 	if files, _ := os.ReadDir(f.client.Dir); len(files) != 1 || files[0].Name() != loginFile {
 		t.Fatalf("after Clean: %v", files)
 	}
+}
+
+// A release's shared client has its own login, so a later build without one
+// offers the user's own client again and never the shared one.
+func TestSharedLoginIsKeptApart(t *testing.T) {
+	f, ctx := newFakeSite(t), context.Background()
+	use := func(shared bool, id, want string, logins int) {
+		t.Helper()
+		f.client.Shared = shared
+		if _, err := f.client.Import(ctx, testCode, id, time.UTC); err != nil || f.logins != logins || f.client.ClientID() != want {
+			t.Fatalf("shared %v, id %q: %v, %d logins, saved %q", shared, id, err, f.logins, f.client.ClientID())
+		}
+	}
+	use(true, otherID, otherID, 1)
+	f.client.Shared = false
+	if id := f.client.ClientID(); id != "" {
+		t.Fatalf("the shared ID %q is offered as the user's own", id)
+	}
+	if _, err := f.client.Import(ctx, testCode, "", time.UTC); err == nil {
+		t.Fatal("the shared login was used without a shared client")
+	}
+	use(false, testID, testID, 2)
+	f.client.Clean("")
+	use(true, otherID, otherID, 2) // both logins are still there
+	use(false, "", testID, 2)
 }
 
 func TestImportRefusals(t *testing.T) {

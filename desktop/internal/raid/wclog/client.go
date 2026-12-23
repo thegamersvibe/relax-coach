@@ -19,22 +19,25 @@ import (
 
 const (
 	site = "https://www.warcraftlogs.com"
-	// Redirect is the URL each user registers for their own API client.
+	// Redirect is the URL registered for the API client, shared or a user's own.
 	Redirect = "http://localhost:31337/callback"
-	// ClientsPage is where they create it.
+	// ClientsPage is where users create their own client.
 	ClientsPage = site + "/api/clients/"
 
-	loginFile = "login"
+	loginFile       = "login"
+	sharedLoginFile = "login-shared"
 )
 
-// Client reads reports for one user. Warcraft Logs forbids shipping a client
-// id in an open source app, so every user brings their own public client.
+// Client reads reports for one user. Warcraft Logs forbids putting a client id
+// in open source code, so this package has none: the caller passes the one its
+// release was built with, or the user's own.
 type Client struct {
 	Dir       string                       // holds the login and the rebuilt logs
 	Open      func(url string) error       // shows a page in the user's browser
 	Seal      func([]byte) ([]byte, error) // protects the login at rest
 	Unseal    func([]byte) ([]byte, error)
 	UserAgent string
+	Shared    bool // the caller's client ID is the release's; its login is kept apart from the user's own
 
 	base   string // tests only
 	listen func() (net.Listener, error)
@@ -50,6 +53,9 @@ var (
 	clientID   = regexp.MustCompile(`^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$`)
 	errLogin   = errors.New("Warcraft Logs refused the saved login")
 )
+
+// ValidClientID reports whether id has the form of a Warcraft Logs client ID.
+func ValidClientID(id string) bool { return clientID.MatchString(id) }
 
 // ReportCode reads a report link or a bare report code.
 func ReportCode(input string) (string, error) {
@@ -75,9 +81,16 @@ func (c *Client) site() string {
 	return site
 }
 
+func (c *Client) loginPath() string {
+	if c.Shared {
+		return filepath.Join(c.Dir, sharedLoginFile)
+	}
+	return filepath.Join(c.Dir, loginFile)
+}
+
 func (c *Client) readLogin() login {
 	var l login
-	sealed, err := os.ReadFile(filepath.Join(c.Dir, loginFile))
+	sealed, err := os.ReadFile(c.loginPath())
 	if err != nil {
 		return l
 	}
@@ -96,7 +109,7 @@ func (c *Client) writeLogin(l login) error {
 	if data, err = c.Seal(data); err != nil {
 		return err
 	}
-	return replaceFile(filepath.Join(c.Dir, loginFile), func(w io.Writer) error { _, err := w.Write(data); return err })
+	return replaceFile(c.loginPath(), func(w io.Writer) error { _, err := w.Write(data); return err })
 }
 
 // ClientID is the saved client id, or "".
