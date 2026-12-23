@@ -365,14 +365,14 @@ local function readBank(key)
     if kind == nil or FC.plain(FC.safe(bank.CanViewBank, kind)) ~= true then return result end
     local tabs = FC.plain(FC.safe(bank.FetchPurchasedBankTabIDs, kind))
     if type(tabs) ~= "table" then return nil end
-    local read = { items = {}, seen = {}, unknown = 0, blank = false, any = false, partial = false }
+    local read = { items = {}, seen = {}, unknown = 0, blank = 0, any = false, partial = false }
     for _, raw in ipairs(tabs) do
         local tab = FC.num(raw)
         local slots, loading, unknown, any
         if tab then slots, loading, unknown, any = readContainer(tab, read.items, read.seen) end
         -- a bought tab always has slots: none means its contents aren't here (yet)
         if not slots or slots < 1 or loading > 0 then read.partial = true end
-        if any then read.any = true else read.blank = true end
+        if any then read.any = true else read.blank = read.blank + 1 end
         read.unknown = read.unknown + (unknown or 0)
         result = read
     end
@@ -427,7 +427,7 @@ local function saveBank(key, b, retry)
         local saved = savedBank(key)
         local kept = saved and (holdsAll(read, saved.items) or restIsCarried(read, saved.items))
         local trusted = not read.partial and (kept or b.age >= (retry and 1 or 2))
-        local late = not kept and ((saved and read.blank) or not read.any)
+        local late = not kept and ((saved and read.blank > 0) or not read.any)
         local lastTry = b.tries + 1 >= S.BANK_TRIES
         if trusted and (lastTry or (not late and read.unknown <= (saved and saved.unknown or 0))) then
             local c, items = FC:Char(), {}

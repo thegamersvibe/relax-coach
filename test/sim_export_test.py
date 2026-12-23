@@ -1393,6 +1393,23 @@ class SimExportTests(unittest.TestCase):
         g.WAIT(0.9)
         self.assertIn('14558', build(ns))
 
+    def test_a_tab_without_gear_that_arrives_starts_the_wait_again(self):
+        # the saved gear is in tabs 6 and 7; tabs 8 and 9 hold only cloth and arrive first, with an event each
+        for sec, kept in ((3.5, True), (3.9, True), (4.2, False)):
+            with self.subTest(closed_after=sec):
+                lua, g, ns = open_bank('CHARTABS = { 6, 7, 8, 9 }; for b = 8, 9 do CONT[b] = { 98, { [1] = { 2589 } } } end')
+                before = fields(build(ns))[1].split('.')[1]
+                g.CLOSEBANK()
+                lua.execute('CLOCK = CLOCK + 60; tabs = { [8] = CONT[8], [9] = CONT[9] }; EMPTYTAB(6, 7, 8, 9)')
+                g.OPENBANK()
+                for tab in (8, 9):
+                    g.WAIT(2)
+                    lua.execute(f'CONT[{tab}] = tabs[{tab}]')
+                    g.FIRE('BAG_UPDATE_DELAYED')
+                g.WAIT(sec)
+                g.CLOSEBANK()
+                self.assertEqual(fields(build(ns))[1].split('.')[1], before if kept else '13001,0,5')
+
     def test_looks_of_different_visits_never_add_up(self):
         lua, g, ns = open_bank()
         g.CLOSEBANK()
