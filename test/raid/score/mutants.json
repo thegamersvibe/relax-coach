@@ -177,8 +177,8 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_activity.go",
-    "old": "\t\tif h.active.cast <= 0 {\n",
-    "new": "\t\tif false {\n",
+    "old": "\t\tif h.active.cast <= 0 {\n\t\t\tdelete(holds, key)\n",
+    "new": "\t\tif h.active.cast <= 0 {\n",
     "killed_by": "TestDeathIsNoChannelEnd",
     "rule": "an opening cut by death opens nothing"
   },
