@@ -172,6 +172,12 @@ func (f *raidUploadServer) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		reply(map[string]any{"rawHash": hash, "status": status, "confirmed": []int{0}})
 	default:
+		// The pack exchange has its own test (raid_pack_upload_test.go).
+		if strings.HasPrefix(r.URL.Path, "/api/raid-nights/") && strings.HasSuffix(r.URL.Path, "/pack/start") && len(f.nights) > 0 {
+			w.WriteHeader(409)
+			reply(map[string]any{"error": "revision_mismatch"})
+			return
+		}
 		f.t.Error("unexpected route", r.URL.Path)
 		w.WriteHeader(404)
 	}
