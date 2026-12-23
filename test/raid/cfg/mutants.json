@@ -3007,20 +3007,20 @@
   },
   {
     "file": "desktop/internal/raid/cfg/eras.go",
-    "old": "if errors.Is(err, fs.ErrNotExist) {",
-    "new": "if errors.Is(err, fs.ErrNotExist) || err != nil {",
-    "killed_by": "TestErasRefused"
+    "old": "if !slices.ContainsFunc(names, func(d fs.DirEntry) bool { return d.Name() == erasFolderName }) {",
+    "new": "if _, e := fs.Stat(files, erasIndexName); e != nil || !slices.ContainsFunc(names, func(d fs.DirEntry) bool { return d.Name() == erasFolderName }) {",
+    "killed_by": "TestErasFolderNeedsIndex"
   },
   {
     "file": "desktop/internal/raid/cfg/eras.go",
-    "old": "if row.from <= at && at < row.until {",
-    "new": "if row.from < at && at <= row.until {",
+    "old": "if utcMs < row.until {",
+    "new": "if utcMs <= row.until {",
     "killed_by": "TestForRunPicksRow"
   },
   {
     "file": "desktop/internal/raid/cfg/eras.go",
-    "old": "at := startMs - int64(offsetH)*time.Hour.Milliseconds()",
-    "new": "at := startMs",
+    "old": "return localMs - int64(offsetH)*time.Hour.Milliseconds()",
+    "new": "return localMs",
     "killed_by": "TestForRunPicksRow"
   },
   {
@@ -3052,5 +3052,29 @@
     "old": "return fmt.Errorf(\".pooled: only for activity metrics\")",
     "new": "return nil",
     "killed_by": "TestActivityCellsRefused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/load.go",
+    "old": "if c.eras == nil { // with a table",
+    "new": "if true { // with a table",
+    "killed_by": "TestErasLeaveBaselineUnread"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/eras.go",
+    "old": "rows: []era{{math.MinInt64, math.MaxInt64, table.at(utcMs).baseline}}",
+    "new": "rows: table.rows",
+    "killed_by": "TestPinHoldsOneRow"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if v.Kills > maxSafeCount {",
+    "new": "if false {",
+    "killed_by": "TestForeverRefusesUnsafeCounts"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if v.Entries > maxSafeCount {",
+    "new": "if v.Entries > maxSafeCount+1 {",
+    "killed_by": "TestForeverRefusesUnsafeCounts"
   }
 ]

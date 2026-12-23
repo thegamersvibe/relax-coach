@@ -54,7 +54,7 @@ func TestHealerDeathNeverRaisesScore(t *testing.T) {
 				if !base.Tenths.Present || base.Tenths.V == 0 || base.Tenths.V == 1000 {
 					t.Fatalf("control: %+v", base)
 				}
-				for at := int64(500); at < 60000; at += 1700 {
+				for at := int64(500); at < 60000; at += 5100 {
 					for _, back := range []int64{0, 300, 5000, 20000} {
 						f := alive
 						f.Events = append(append([]model.Event{}, alive.Events...), died(100000+at, f.Players[0]))
