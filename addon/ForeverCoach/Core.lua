@@ -395,12 +395,16 @@ function FC:ReadTalents()
     return t
 end
 
+-- Forever keeps the skill lines in C_SkillInfo, one table per line (its skill window reads them the same way:
+-- Blizzard_UIPanels_Game Camelot/SkillsFrame); GetNumSkillLines and GetSkillLineInfo are not loaded there.
 function FC:Skills()
-    local out = {}
-    local n = (GetNumSkillLines and num(safe(GetNumSkillLines))) or 0
-    for i = 1, n do
-        local name, header, _, rank, _, _, maxRank = safe(GetSkillLineInfo, i)
-        if type(name) == "string" and not header and num(rank) then out[name] = { rank = rank, max = num(maxRank) } end
+    local out, C = {}, C_SkillInfo or {}
+    for i = 1, num(safe(C.GetNumSkillLines)) or 0 do
+        local d = plain(safe(C.GetSkillLineInfo, i))
+        if type(d) == "table" then
+            local name, rank = plain(d.name), num(d.rank)
+            if type(name) == "string" and not plain(d.isHeader) and rank then out[name] = { rank = rank, max = num(d.maxRank) } end
+        end
     end
     return out
 end
