@@ -56,6 +56,12 @@ func TestDeathOnThePullKeepsZero(t *testing.T) {
 			if p := shareParts(t, onPull(f, p, false, f.StartMs), c)[0]; p.Tenths.Present {
 				t.Fatalf("never acted, still scored: %+v", p)
 			}
+			// Nor does a buff of his that falls off show him acting.
+			fades := onPull(f, p, false, f.StartMs)
+			fades.Events = append([]model.Event{mt.At(f.StartMs).Src(p).Dst(p).Spell(900100, "Buff").Aura(model.AuraRemoved, "BUFF").Build()}, fades.Events...)
+			if p := shareParts(t, fades, c)[0]; p.Tenths.Present {
+				t.Fatalf("only a buff fell off, still scored: %+v", p)
+			}
 		})
 	}
 	// He is nobody's comparison: the others' level leaves him out.

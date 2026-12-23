@@ -324,17 +324,24 @@
   },
   {
     "file": "desktop/internal/raid/score/spec_activity.go",
-    "old": "\tif !v.observed || v.offTank {\n",
+    "old": "\tif !v.observed || v.aliveMs <= 0 && !v.engaged || v.offTank {\n",
     "new": "\tif v.aliveMs <= 0 || !v.observed || v.offTank {\n",
     "killed_by": "TestDeathOnThePullKeepsZero",
     "rule": "dying on the pull keeps the own zero"
   },
   {
     "file": "desktop/internal/raid/score/spec_activity.go",
-    "old": "\tif !v.observed || v.offTank {\n",
-    "new": "\tif v.offTank {\n",
+    "old": "\tif !v.observed || v.aliveMs <= 0 && !v.engaged || v.offTank {\n",
+    "new": "\tif v.aliveMs <= 0 && !v.engaged || v.offTank {\n",
     "killed_by": "TestDeathOnThePullKeepsZero",
     "rule": "a player nobody saw act is nobody's comparison"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "\tif !v.observed || v.aliveMs <= 0 && !v.engaged || v.offTank {\n",
+    "new": "\tif !v.observed || v.offTank {\n",
+    "killed_by": "TestDeathOnThePullKeepsZero",
+    "rule": "dead on the pull, only an own action earns the zero"
   },
   {
     "file": "desktop/internal/raid/score/spec_activity.go",

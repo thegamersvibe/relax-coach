@@ -116,7 +116,8 @@ No price, role list or mechanic changes. Deaths:
 Activity:
 
 - A player seen acting who dies on the pull's own millisecond keeps his zero
-  when his spec has a public number, as he would a millisecond later.
+  when his spec has a public number, as he would a millisecond later. A buff
+  falling off is no action.
 - A death is no end of a channel. Only the aura's own removal shows that it was
   held, up to the death at most; without one it counts its cooldown. Public
   numbers must be measured the same way.

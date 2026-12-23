@@ -54,8 +54,9 @@ type specStanding struct {
 
 // standing finds v's public numbers on this boss. A feral druid with role
 // tank on the pull is a bear: by role, not by form time, so it holds on wipes.
+// With no time alive only an own action counts, not a buff that falls off.
 func standing(f model.Fight, v *playerView, c cfg.Config, warcraftLogs bool) (specStanding, bool) {
-	if !v.observed || v.offTank {
+	if !v.observed || v.aliveMs <= 0 && !v.engaged || v.offTank {
 		return specStanding{}, false
 	}
 	share, metric := activityShare(v, c)
