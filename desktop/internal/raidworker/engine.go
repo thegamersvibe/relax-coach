@@ -37,6 +37,9 @@ type Analysis struct {
 	// gets unambiguous(runs) and never sees it.
 	Ambiguous bool
 	Night     result.File
+	// baseline is the version of the dated snapshot this night was compared
+	// with; "" without a table (cfg.Config.ErasSHA256).
+	baseline string
 }
 
 // unambiguous drops the runs with an ambiguous clock, as before they were
@@ -79,6 +82,7 @@ func (r contextReader) Read(p []byte) (int, error) {
 }
 
 type runProjection struct {
+	c          cfg.Config // for this run (cfg.Config.ForRun)
 	avoid      pipeline.AvoidTally
 	deathViews []pipeline.DeathView
 	night      *score.Night
@@ -165,13 +169,14 @@ func analyze(ctx context.Context, raw io.Reader, c cfg.Config, ceiling int64) ([
 		}
 		v := projections[s.RunIndex]
 		if v == nil {
-			v = &runProjection{night: score.NewNight(s.Run.Kind, s.Run.Fights, nil, c)}
+			v = &runProjection{c: c.ForRun(s.Run.StartMs, s.Run.OffsetH)}
+			v.night = score.NewNight(s.Run.Kind, s.Run.Fights, nil, v.c)
 			v.night.IncludeAbsorbEvidence(score.AbsorbsReaderReady)
 			v.night.IncludeWarcraftLogsBaseline(score.WarcraftLogsReaderReady)
 			v.night.IncludeMeleeCells(score.MeleeCellsReady)
 			projections[s.RunIndex] = v
 		}
-		f := s.Fight
+		f, c := s.Fight, v.c
 		if len(f.Players) == 0 {
 			return nil
 		}
@@ -228,12 +233,16 @@ func analyze(ctx context.Context, raw io.Reader, c cfg.Config, ceiling int64) ([
 		if v == nil || len(v.spans) == 0 {
 			continue
 		}
+		c := v.c
 		// An ambiguous clock is kept, marked, so a merge can refuse the
 		// night it names instead of dropping the source (the pipeline
 		// refuses it too).
 		a := Analysis{RawHash: parsed.Source.SHA256, Advanced: run.Advanced, Ambiguous: run.AmbiguousClock, Bosses: int64(len(v.spans)), spans: v.spans}
 		// The gap belongs to the later run, including its zone-in and prelude.
 		a.offset, a.length, a.first, a.gapReset = start, end-start, first, gapReset
+		if c.ErasSHA256() != "" {
+			a.baseline = c.Forever.Version
+		}
 		scores := v.night.Result()
 		if score.Validate(scores) != nil {
 			return nil, ErrProtocol

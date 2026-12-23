@@ -115,7 +115,7 @@ func (c *client) readScoreConfig(ctx context.Context, conf Config, st *state) (*
 			return nil, ScoreConfig{}, "", ErrConfig
 		}
 		note := ScoreConfig{Rules: "built_in", Baseline: "rules_dir", Notes: []string{errNoScoreConfig.Error()}}
-		return builtIn, note, appliedIdentity(note, nil, nil), nil
+		return builtIn, note, appliedIdentity(note, nil, nil, builtIn.ErasSHA256()), nil
 	}
 	if e != nil {
 		return nil, ScoreConfig{}, "", e
@@ -134,7 +134,7 @@ func (c *client) readScoreConfig(ctx context.Context, conf Config, st *state) (*
 	if e != nil {
 		return nil, ScoreConfig{}, "", e
 	}
-	id := appliedIdentity(note, rules, baseline)
+	id := appliedIdentity(note, rules, baseline, scored.ErasSHA256())
 	note.Notes = append(note.Notes, cacheNotes...)
 	return scored, note, id, nil
 }
@@ -142,7 +142,8 @@ func (c *client) readScoreConfig(ctx context.Context, conf Config, st *state) (*
 // appliedIdentity is configIdentity from the applied note and the documents
 // this run holds in memory: a hosted document adds the sha256 the site named,
 // which decodeConfigDoc and readConfigCache checked against its body bytes.
-func appliedIdentity(note ScoreConfig, rules, baseline *configDoc) string {
+// eras is the sha256 of the rules dir's table of dated snapshots, "" without one.
+func appliedIdentity(note ScoreConfig, rules, baseline *configDoc, eras string) string {
 	r := "rules=" + note.Rules
 	if strings.HasPrefix(note.Rules, "hosted:") && rules != nil {
 		r += "@" + rules.SHA256
@@ -150,6 +151,9 @@ func appliedIdentity(note ScoreConfig, rules, baseline *configDoc) string {
 	b := "baseline=" + note.Baseline
 	if strings.HasPrefix(note.Baseline, "hosted:") && baseline != nil {
 		b += "@" + baseline.SHA256
+	}
+	if eras != "" {
+		b += ";eras=" + eras
 	}
 	return r + ";" + b
 }

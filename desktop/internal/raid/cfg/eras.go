@@ -140,6 +140,34 @@ func (c *Config) eraBaseline(files fs.FS, r eraRow) (*ForeverBaseline, error) {
 	return b, nil
 }
 
+// ForRun is the config for one run, by the run's first moment: StartMs is the
+// log's local clock, offsetH its UTC offset. With a table, Forever is a copy
+// of that row's snapshot, whatever baseline-forever.json holds; without one
+// the config is returned as it is.
+func (c *Config) ForRun(startMs int64, offsetH int8) Config {
+	table := c.readOnly().eras
+	if table == nil {
+		return *c
+	}
+	out := c.Snapshot() // detached: lookups read this copy, not c's
+	at := startMs - int64(offsetH)*time.Hour.Milliseconds()
+	for _, row := range table.rows {
+		if row.from <= at && at < row.until {
+			out.Forever = row.baseline.clone()
+		}
+	}
+	return out
+}
+
+// ErasSHA256 identifies the loaded table by its index, which names every
+// snapshot's own sha256; "" without a table.
+func (c *Config) ErasSHA256() string {
+	if table := c.readOnly().eras; table != nil {
+		return table.sha256
+	}
+	return ""
+}
+
 func eraTime(s string) (int64, error) {
 	const layout = "2006-01-02T15:04:05Z"
 	t, err := time.Parse(layout, s)

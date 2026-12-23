@@ -78,7 +78,7 @@ func eraRulesDir(t *testing.T, rows []eraFile) string {
 }
 
 // eraRows is three made-up versions around the fixture night, whose run starts
-// at 2026-01-02T16:00:00.001Z.
+// at 2026-01-02T16:00:01Z, its first line after the zone-in.
 func eraRows(t *testing.T) []eraFile {
 	t.Helper()
 	return []eraFile{

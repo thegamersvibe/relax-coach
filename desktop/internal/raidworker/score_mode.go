@@ -495,7 +495,7 @@ func (c *client) scoreJob(ctx context.Context, conf Config, st *state, s *Summar
 		note, e := c.shadowJob(ctx, st, j, src, prep != nil, pack, night)
 		return "shadow", note, e
 	}
-	outcome, e := c.publishJob(ctx, work, j, src, b.reports, s.ScoreConfig, pack, night)
+	outcome, e := c.publishJob(ctx, work, j, src, b.reports, s.ScoreConfig, b.best.baseline, pack, night)
 	return outcome, "", e
 }
 
@@ -755,9 +755,14 @@ func flatten(v any, key, path []string, names map[string]bool, out map[string]di
 }
 
 // provenance is score_publish's scored block from the run's score_config
-// note: hosted rules revision and baseline version, or null (built-in).
-func provenance(note *ScoreConfig) map[string]any {
+// note: hosted rules revision and baseline version, or null (built-in). picked
+// is the night's own dated snapshot (Analysis.baseline); it was used instead of
+// the site's, so it is the version sent.
+func provenance(note *ScoreConfig, picked string) map[string]any {
 	out := map[string]any{"engine": Version, "rulesRevision": nil, "baselineVersion": nil}
+	if picked != "" {
+		out["baselineVersion"] = picked
+	}
 	if note == nil {
 		return out
 	}
@@ -766,7 +771,7 @@ func provenance(note *ScoreConfig) map[string]any {
 			out["rulesRevision"] = n
 		}
 	}
-	if b, ok := strings.CutPrefix(note.Baseline, "hosted:"); ok && baselineVersionShape.MatchString(b) {
+	if b, ok := strings.CutPrefix(note.Baseline, "hosted:"); ok && picked == "" && baselineVersionShape.MatchString(b) {
 		out["baselineVersion"] = b
 	}
 	return out
@@ -782,7 +787,7 @@ type scorePublished struct {
 
 // publishJob is S-C's score_publish, the uploads, then score_finish. Nothing
 // is published before finish, and finish settles the job.
-func (c *client) publishJob(ctx context.Context, work string, j *ScoreJob, src scoreSource, reports []SourceResult, note *ScoreConfig, pack Pack, night []byte) (string, error) {
+func (c *client) publishJob(ctx context.Context, work string, j *ScoreJob, src scoreSource, reports []SourceResult, note *ScoreConfig, picked string, pack Pack, night []byte) (string, error) {
 	draft := filepath.Join(work, "score-night.json.gz")
 	gz := gzipBytes(night)
 	if os.WriteFile(draft, gz, 0600) != nil {
@@ -794,7 +799,7 @@ func (c *client) publishJob(ctx context.Context, work string, j *ScoreJob, src s
 		"sourceResults": reports,
 		"night":         map[string]any{"sha256": digest(gz), "bytes": len(gz), "rawBytes": len(night)},
 		"pack":          pack.Manifest,
-		"scored":        provenance(note),
+		"scored":        provenance(note, picked),
 	}
 	var r scorePublished
 	// Acted from the moment score_publish is sent, not when its reply

@@ -67,7 +67,10 @@ func TestEraBoundaryIsUTCRunStart(t *testing.T) {
 		for _, at := range []struct {
 			shift time.Duration
 			want  string
-		}{{-2 * time.Millisecond, eraFirst}, {-time.Millisecond, eraSecond}, {0, eraSecond}, {20*time.Hour - 2*time.Millisecond, eraSecond}, {20*time.Hour - time.Millisecond, eraThird}} {
+		}{
+			{-1001 * time.Millisecond, eraFirst}, {-1000 * time.Millisecond, eraSecond}, {-999 * time.Millisecond, eraSecond},
+			{20*time.Hour - 1001*time.Millisecond, eraSecond}, {20*time.Hour - 1000*time.Millisecond, eraThird}, {20*time.Hour - 999*time.Millisecond, eraThird},
+		} {
 			t.Run(zone.offset+"/"+at.shift.String(), func(t *testing.T) {
 				runs, err := Analyze(context.Background(), bytes.NewReader(zonedLog(t, shiftedLog(t, raw, at.shift), zone.offset, zone.hours)), c)
 				if err != nil || len(runs) != 1 {
