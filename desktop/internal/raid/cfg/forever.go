@@ -178,7 +178,7 @@ var formerForeverProfiles = map[string]string{
 
 // maxSafeCount is the largest count the site reads exactly (2^53-1). A part's
 // evidence carries a cell's entries to it.
-const maxSafeCount = 1<<53 - 1
+const maxSafeCount = math.MaxInt64 >> 10
 
 // CheckForever reads a snapshot with this config's own loader, without
 // installing it.
