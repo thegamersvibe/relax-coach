@@ -1248,8 +1248,6 @@ class CoachTalentTests(unittest.TestCase):
 
     def test_every_guide_followed_to_the_letter_has_nothing_to_correct(self):
         for key in RULES['talentBuilds']:
-            if key in ('DRUID:balance', 'DRUID:restoration'):
-                continue  # their guide names talents the client does not have, see below
             for level in (10, 25, 60):
                 with self.subTest(key=key, level=level):
                     cls, spec = key.split(':')
@@ -1360,14 +1358,13 @@ class CoachTalentTests(unittest.TestCase):
         self.assertIn('Talents next|r  21: ' + step_label('WARRIOR:fury', 26), window(ns))
 
     def test_a_guide_is_silent_from_the_first_step_the_client_lacks(self):
-        # the Balance and Restoration orders start with a talent that is not in the 1.60.1.71427 trees
-        have = {t[0] for tree in TALENT_TABLE['DRUID']['trees'] for t in tree['talents']}
-        self.assertNotIn('Improved Wrath', have)
+        # a client without the first talent of the Balance and Restoration orders
+        gone = "for _, n in pairs(NODES) do if SPELLNAMES[n.spell] == 'Starlight Wrath' then SPELLNAMES[n.spell] = 'Other' end end"
         for spec in ('balance', 'restoration'):
-            self.assertEqual(order('DRUID:' + spec, 10), ['Improved Wrath'])
+            self.assertEqual(order('DRUID:' + spec, 10), ['Starlight Wrath'])
             for level, unspent in [(8, 0), (10, 1), (16, 7), (23, 6), (27, 1), (30, 0), (58, 0)]:
                 with self.subTest(level=level, spec=spec):
-                    lua, g, ns, char = coach('DRUID', level, spend('DRUID', []) + f'; RANKS[501][1099] = {5 if level > 20 else 0}; UNSPENT = {unspent}')
+                    lua, g, ns, char = coach('DRUID', level, spend('DRUID', []) + f'; RANKS[501][1099] = {5 if level > 20 else 0}; UNSPENT = {unspent}; ' + gone)
                     char.specOverride = spec
                     ns.Refresh(ns, 'test')
                     text = window(ns)
@@ -1378,6 +1375,48 @@ class CoachTalentTests(unittest.TestCase):
                     self.assertNotIn('Talents differ', text, 'the guide is for other trees')
                     if unspent:
                         self.assertIn('Open talents (N) and spend them', text)
+
+    def test_a_druid_without_a_talent_setup_sees_only_talents_of_the_trees(self):
+        # the mock's empty setup; what the game returns below level 10 is not known
+        most = {t[0]: t[4] for tree in TALENT_TABLE['DRUID']['trees'] for t in tree['talents']}
+        self.assertNotIn('Improved Wrath', most)
+        for level in (5, 9):
+            for spec in (None, 'balance', 'feral', 'restoration'):
+                with self.subTest(level=level, spec=spec):
+                    _, g, ns, char = coach('DRUID', level, class_trees('DRUID') + '; CONFIGS = {}')
+                    char.specOverride = spec
+                    ns.Refresh(ns, 'test')
+                    self.assertIsNone(char.lastError)
+                    self.assertEqual(char.gear.spec, spec or 'balance', 'Balance is the default')
+                    key = 'DRUID:' + char.gear.spec
+                    text = window(ns)
+                    self.assertIn('Talents next|r  ' + ', '.join(f'{n}: {step_label(key, n)}' for n in (10, 11, 12)) + '\n', text)
+                    # the whole plan is saved, and the desktop app shows it
+                    names = [step.raw for step in char.talentPlan.timeline.values()]
+                    self.assertEqual(len(names), 51)
+                    for name in set(names):
+                        self.assertIn(name, most)
+                        self.assertLessEqual(names.count(name), most[name], name)
+                    g.SlashCmdList.FOREVERCOACH('levelup')
+                    card = str(ns.LevelUp.Text(ns.LevelUp, ns.LevelUp.Build(ns.LevelUp, char)))
+                    self.assertNotIn('Improved Wrath', '\n'.join([text, card, *g.CHAT.values()]))
+
+    def test_balance_and_restoration_druids_get_named_advice_at_every_level(self):
+        for spec in ('balance', 'restoration'):
+            key = 'DRUID:' + spec
+            for level in range(10, 61):
+                with self.subTest(spec=spec, level=level):
+                    _, _, ns, char = coach('DRUID', level, spend('DRUID', order(key, level - 1)) + '; UNSPENT = 1')
+                    char.specOverride = spec
+                    ns.Refresh(ns, 'test')
+                    text = window(ns)
+                    self.assertIsNone(char.lastError)
+                    self.assertFalse(char.talentPlan.gaps)
+                    self.assertIn(f'Next per guide: {step_label(key, level)} (Icy Veins: {spec.capitalize()} Druid leveling)', text)
+                    later = ', '.join(f'{n}: {step_label(key, n)}' for n in range(level + 1, min(level + 3, 60) + 1))
+                    self.assertEqual('Talents next' in text, level < 60)
+                    if later:
+                        self.assertIn('Talents next|r  ' + later + '\n', text)
 
     def test_the_steps_before_a_gap_are_still_advised(self):
         # Fury: Cruelty 5, then Unbridled Wrath 5 (levels 15-19), then Furious Precision

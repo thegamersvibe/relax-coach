@@ -1,0 +1,110 @@
+{
+ "clientBuild": "1.60.1.71427",
+ "origin": "The client's own tables as CSV from https://wago.tools/db2/<table>/csv?build=1.60.1.71427, fetched 2026-12-16. Talents are matched to forever_talents.json by TraitDefinition.SpellID within the class's TraitTree.",
+ "sha256": {
+  "TraitCond": "a31a62336d785cc8a5b4bf98a5bc27c62917ecbdcdc26a1a8e87188f70cc894a",
+  "TraitDefinition": "2f5ed7e34ff6b2d648efeb7560c12feb08d29aa4a98e093000d26eb536d5f991",
+  "TraitEdge": "f9ca4c42cfa671c7e8b7bb80f12854a1a62a8a78d86e18b4205b3015219c2d85",
+  "TraitNode": "b464b5ce83bee1abc213445d9ff141df6721f2111e1efecc1558f491e21621fb",
+  "TraitNodeEntry": "b8af8d51dcee7f47d302ac292f65315d8b957fd0dcac060b229f71f84226b4cc",
+  "TraitNodeGroupXTraitCond": "14e3713a9108330a52cb03c2780a465cc4fa4f1c5787dc8299a3f2804c46b9c9",
+  "TraitNodeGroupXTraitNode": "8f3c52a658fef99616d495b42041afc8d0119833fa805e3bf04ed1d0837dc3d4",
+  "TraitNodeXTraitNodeEntry": "707904b63bcf5908b7c10552cb692e22daf4c30b6779a9b02bbdb091fb4cfd7c"
+ },
+ "about": {
+  "prerequisites": "talent -> the talent a TraitEdge leads from; two edges that come from a lower row (to Nature's Majesty and Intimidation) are left out. The needed talent must be at full ranks.",
+  "rows": "Not listed: every row opens at 5 points per row above it (TraitCond.SpentAmountRequired), as the test counts them. Some conditions also count talents of the row itself, which changes nothing: those need the same points first."
+ },
+ "prerequisites": {
+  "DRUID": {
+   "Nature's Splendor": "Nature's Majesty",
+   "Vengeance": "Moon and Stars",
+   "Lacerate": "Savage Fury",
+   "Blood Frenzy": "Sharpened Claws",
+   "Rend and Tear": "Predatory Strikes",
+   "Primal Bite": "Leader of the Pack",
+   "Shifting Power": "Predatory Discipline",
+   "Nature's Swiftness": "Naturalist",
+   "Improved Regrowth": "Improved Rejuvenation",
+   "Wild Growth": "Living Spirit"
+  },
+  "HUNTER": {
+   "Intimidation": "Bestial Swiftness",
+   "Frenzy": "Ferocity",
+   "Bestial Wrath": "Intimidation",
+   "Mortal Shots": "Careful Aim",
+   "Rapid Recuperation": "Rapid Killing",
+   "Sniper Shot": "Trueshot Aura",
+   "Counterattack": "Deterrence",
+   "Lacerating Strikes": "Expose Prey"
+  },
+  "MAGE": {
+   "Arcane Meditation": "Arcane Concentration",
+   "Arcane Wrath": "Arcane Blast",
+   "Arcane Power": "Presence of Mind",
+   "Heating Up": "Pyroblast",
+   "Combustion": "Critical Mass",
+   "Fingers of Frost": "Ice Lance",
+   "Ice Barrier": "Cold Snap"
+  },
+  "PALADIN": {
+   "Illumination": "Reverence",
+   "Boundless Light": "Holy Shock",
+   "Light's Vigil": "Holy Shock",
+   "Shield Specialization": "Redoubt",
+   "Swift Judgement": "Templar's Bulwark",
+   "Shieldsworn": "Holy Shield",
+   "Vengeance": "Seal of Command",
+   "Unsealed Wrath": "Repentance"
+  },
+  "PRIEST": {
+   "Soul Warding": "Improved Power Word: Shield",
+   "Renewed Hope": "Soul Warding",
+   "Power Infusion": "Penance",
+   "Searing Light": "Divine Fury",
+   "Prayer of Mending": "Spirit of Redemption",
+   "Improved Psychic Scream": "Blackout",
+   "Improved Mind Flay": "Mind Flay",
+   "Shadowform": "Vampiric Embrace"
+  },
+  "ROGUE": {
+   "Lethality": "Malice",
+   "Mutilate": "Venom",
+   "Riposte": "Deflection",
+   "Weapon Expertise": "Precision",
+   "Adrenaline Rush": "Blade Flurry",
+   "Quick Getaway": "Dirty Tricks",
+   "Hemorrhage": "Serrated Blades",
+   "Death Mark": "Preparation"
+  },
+  "SHAMAN": {
+   "Lightning Overload": "Elemental Alacrity",
+   "Elemental Fury": "Lightning Overload",
+   "Lightning Mastery": "Call of Thunder",
+   "Flurry": "Mental Dexterity",
+   "Improved Stormstrike": "Stormstrike",
+   "Rage of the Farseer": "Mental Quickness",
+   "Riptide": "Healing Way"
+  },
+  "WARLOCK": {
+   "Curse of Exhaustion": "Amplify Curse",
+   "Wrack": "Siphon Life",
+   "Fel Domination": "Master Summoner",
+   "Soul Link": "Demonic Sacrifice",
+   "Demonic Pact": "Soul Link",
+   "Pyroclasm": "Intensity",
+   "Fire and Brimstone": "Conflagrate",
+   "Incinerate": "Bane of Havoc"
+  },
+  "WARRIOR": {
+   "Anger Management": "Improved Tactical Mastery",
+   "Deep Wounds": "Improved Rend",
+   "Impale": "Deep Wounds",
+   "Mortal Strike": "Sweeping Strikes",
+   "Gore Drinker": "Blood Craze",
+   "Bloodthirst": "Death Wish",
+   "Master of Defense": "Shield Specialization",
+   "Shield Slam": "Concussion Blow"
+  }
+ }
+}
