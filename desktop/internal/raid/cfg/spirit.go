@@ -2,6 +2,7 @@ package cfg
 
 import (
 	"strings"
+	"time"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 )
@@ -10,8 +11,8 @@ import (
 // writes his UNIT_DIED only when the spirit ends. The spirit itself is never
 // named, but the killing hit shows him at 0 health.
 const (
-	spiritMinMs = 14500
-	spiritMaxMs = 15500
+	spiritMinMs = int64((14*time.Second + 500*time.Millisecond) / time.Millisecond)
+	spiritMaxMs = int64((15*time.Second + 500*time.Millisecond) / time.Millisecond)
 )
 
 // SpiritDeaths maps the index of a priest's death line that only ends his

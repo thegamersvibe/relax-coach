@@ -943,29 +943,29 @@
   },
   {
     "file": "desktop/internal/raid/cfg/spirit.go",
-    "old": "spiritMinMs = 14500",
-    "new": "spiritMinMs = 14501",
+    "old": "(14*time.Second + 500*time.Millisecond)",
+    "new": "(14*time.Second + 501*time.Millisecond)",
     "killed_by": "TestSpiritDeaths",
     "rule": "1.12.0 fix 2: the spirit range starts at 14,500 ms"
   },
   {
     "file": "desktop/internal/raid/cfg/spirit.go",
-    "old": "spiritMinMs = 14500",
-    "new": "spiritMinMs = 14499",
+    "old": "(14*time.Second + 500*time.Millisecond)",
+    "new": "(14*time.Second + 499*time.Millisecond)",
     "killed_by": "TestSpiritDeaths",
     "rule": "1.12.0 fix 2: 14,499 ms is no spirit"
   },
   {
     "file": "desktop/internal/raid/cfg/spirit.go",
-    "old": "spiritMaxMs = 15500",
-    "new": "spiritMaxMs = 15499",
+    "old": "(15*time.Second + 500*time.Millisecond)",
+    "new": "(15*time.Second + 499*time.Millisecond)",
     "killed_by": "TestSpiritDeaths",
     "rule": "1.12.0 fix 2: the spirit range ends at 15,500 ms"
   },
   {
     "file": "desktop/internal/raid/cfg/spirit.go",
-    "old": "spiritMaxMs = 15500",
-    "new": "spiritMaxMs = 15501",
+    "old": "(15*time.Second + 500*time.Millisecond)",
+    "new": "(15*time.Second + 501*time.Millisecond)",
     "killed_by": "TestSpiritDeaths",
     "rule": "1.12.0 fix 2: 15,501 ms is no spirit"
   },
