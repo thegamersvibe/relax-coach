@@ -535,7 +535,10 @@ for _, e in ipairs({ "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "BANK_TABS_CHANGED"
 end
 bankEvents:SetScript("OnEvent", function(_, event)
     if event == "BANKFRAME_CLOSED" then S.bankOpen, S.bankLook = false, nil return end -- the contents may already be gone
-    if event == "BANKFRAME_OPENED" then S.bankOpen, S.bankLook = true, nil end
+    if event == "BANKFRAME_OPENED" then
+        FC._itemRequests = nil
+        S.bankOpen, S.bankLook = true, nil
+    end
     if not S.bankOpen then return end
     S.bankTries = 0
     readSoon(event == "BANKFRAME_OPENED" and 0.3 or 0.1) -- a change is read sooner: the bank may close right after it
@@ -583,6 +586,10 @@ function S:Build()
         end
     end
     local bags, bagsLoading, unknown = readBags()
+    if bagsLoading > 0 and FC._itemRequests then
+        -- A request can fill in a missing link right away. Check again without requesting it twice.
+        bags, bagsLoading, unknown = readBags()
+    end
     if loading > 0 or bagsLoading > 0 then
         local what = {}
         if loading > 0 then what[1] = count(loading, "slot") end
@@ -640,6 +647,7 @@ function S:Frame()
 end
 
 function S:Show()
+    FC._itemRequests = nil
     local text, err = self:Build()
     if not text then FC:Print(err) return false end
     self.text = text

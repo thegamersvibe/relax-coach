@@ -223,6 +223,16 @@ function CLOSEBANK() BANKOPEN = false; FIRE("BANKFRAME_CLOSED") end
 function EMPTYTAB(...) for _, bag in ipairs({ ... }) do CONT[bag] = { CONT[bag][1], {} } end end
 '''
 
+# The first request fails. The second makes the link available straight away.
+RETRY_LOAD = r'''
+local request = C_Item.RequestLoadItemDataByID
+C_Item.RequestLoadItemDataByID = function(id)
+  request(id)
+  if REQUESTS[id] == 2 then LATE[id] = nil end
+  FIRE("ITEM_DATA_LOAD_RESULT", id, not LATE[id])
+end
+'''
+
 # For tests about seconds: from here on every timer fires at its own time, as WAIT(seconds) passes.
 TIMED = r'''
 NOW, DUE = 0, {}
@@ -710,7 +720,7 @@ class SimExportTests(unittest.TestCase):
             n += 1
         self.assertLess(n, 20, 'the timer is bounded')
         self.assertEqual(bank_at(ns), 1766440060)
-        self.assertEqual(g.REQUESTS[14558], 1, 'asked for once')
+        self.assertEqual(g.REQUESTS[14558], 2, 'asked for once per visit, not once per timer')
         # ... until the next event
         g.LATE[14558] = None
         g.CLOCK = g.CLOCK + 60
@@ -771,6 +781,32 @@ class SimExportTests(unittest.TestCase):
             '{ char = { at = 1766440000, items = { "12930", "x", "1:2", "", "0", "-5", "1,2,3,4,5,6,7,8", "18397,,1", 7, true, {}, "12930", '
             '"13001,0,5", "99999999999999", ["k"] = "14558" } } }'))
         self.assertEqual(fields(build(ns))[1], '1766440000.12930;13001,0,5')
+
+    def test_next_export_retries_a_failed_bag_item(self):
+        _, g, ns = client(TIMED + RETRY_LOAD + 'LATE[22339] = true')
+        g.SlashCmdList.RELAXCOACH('export')
+        self.assertEqual(g.REQUESTS[22339], 1)
+        self.assertIsNone(ns.SimExport.frame)
+        self.assertIn('still loading for 1 bag item', last_chat(g))
+        g.WAIT(30)
+        g.SlashCmdList.RELAXCOACH('export')
+        self.assertEqual(g.REQUESTS[22339], 2)
+        f = ns.SimExport.frame
+        self.assertTrue(f is not None and f.IsShown(f))
+        self.assertEqual(fields(f.edit.GetText(f.edit))[0], fields(VECTOR)[0])
+
+    def test_next_bank_visit_retries_a_failed_bank_item(self):
+        _, g, ns = client(TIMED + RETRY_LOAD + 'LATE[14558] = true')
+        g.OPENBANK()
+        g.WAIT(5)
+        g.CLOSEBANK()
+        self.assertEqual(g.REQUESTS[14558], 1, 'one request across all tries on the first visit')
+        self.assertEqual(bank_line(ns), NOT_READ)
+        g.OPENBANK()
+        g.WAIT(5)
+        g.CLOSEBANK()
+        self.assertEqual(g.REQUESTS[14558], 2)
+        self.assertEqual(build(ns), VECTOR)
 
     def test_a_bag_item_still_loading_is_not_dropped(self):
         _, g, ns = client('LATE[22339] = true')
