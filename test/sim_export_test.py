@@ -180,6 +180,24 @@ function CLOSEBANK() BANKOPEN = false; FIRE("BANKFRAME_CLOSED") end
 function EMPTYTAB(...) for _, bag in ipairs({ ... }) do CONT[bag] = { CONT[bag][1], {} } end end
 '''
 
+# For tests about seconds: from here on every timer fires at its own time, as WAIT(seconds) passes.
+TIMED = r'''
+NOW, DUE = 0, {}
+C_Timer.After = function(sec, fn) DUE[#DUE + 1] = { NOW + sec, fn } end
+function WAIT(sec)
+  local stop = NOW + sec
+  while true do
+    local k
+    for i, t in ipairs(DUE) do if t[1] <= stop and (not k or t[1] < DUE[k][1]) then k = i end end
+    if not k then break end
+    local t = table.remove(DUE, k)
+    NOW = t[1]
+    t[2]()
+  end
+  NOW = stop
+end
+'''
+
 # The exact export of the fixed inventory above. Pasted verbatim into the website's importer test.
 VECTOR = ('RELAXSIM:2:MAGE:Gnome:60:'
           '230025000000000000-50500231200000000-050000000000000000.afa15e:'
@@ -228,6 +246,29 @@ def short_visit(g):
     g.RUN()
     g.CLOSEBANK()
     g.RUN()
+
+
+def open_bank(setup=''):
+    """A client whose bank was read in full on an earlier visit and is open again, with nothing left to look at."""
+    lua, g, ns = client(setup)
+    g.RUN()
+    lua.execute(TIMED)
+    for _ in range(2):
+        g.CLOCK = g.CLOCK + 60
+        g.CLOSEBANK()
+        g.OPENBANK()
+        g.WAIT(10)
+    return lua, g, ns
+
+
+def change_and_close(lua, g, change, sec):
+    """One change in the open bank, which is closed that many seconds later."""
+    lua.execute('CLOCK = CLOCK + 60; ' + change)
+    g.FIRE('PLAYERBANKSLOTS_CHANGED')
+    g.FIRE('BAG_UPDATE_DELAYED')
+    g.WAIT(sec)
+    g.CLOSEBANK()
+    g.WAIT(10)
 
 
 def bank_at(ns):
@@ -677,7 +718,7 @@ class SimExportTests(unittest.TestCase):
             self.assertEqual(build(ns), VECTOR)
             lua.execute(f'CLOCK = CLOCK + 60; CONT[{tab}][2] = {{}}')
             g.FIRE('BAG_UPDATE_DELAYED')
-            self.assertEqual(g.LASTWAIT, 0.3)
+            self.assertEqual(g.LASTWAIT, 0.1)
             g.RUN()
             self.assertIn('.12930;18397;14558;13001,0,5:', build(ns), 'one look is not enough')
             self.assertEqual(g.LASTWAIT, 1)
@@ -752,6 +793,70 @@ class SimExportTests(unittest.TestCase):
             pass
         self.assertEqual(box(g, ns), 'Bank: read 22 Dec 21:46<1766440000>\n'
                                      '1 bag item and 2 bank items could not be read and are left out.')
+
+    # ---- a change, and the bank closed at once -------------------------------------------------------------------
+
+    def test_an_item_taken_into_the_bags_is_never_in_both_lists(self):
+        for sec in (0.2, 1.2):
+            for change, item, left in [('CONT[7][2][40] = nil; CONT[0][2][5] = { 14558 }', '14558', '12930;18397;13001,0,5'),
+                                       ('CONT[15][2][3] = nil; CONT[0][2][5] = { 13001, 0, 5 }', '13001,0,5', '12930;18397;14558')]:
+                with self.subTest(item=item, closed_after=sec):
+                    lua, g, ns = open_bank()
+                    change_and_close(lua, g, change, sec)
+                    bags, bank = fields(build(ns))
+                    self.assertIn(item, bags.split(';'))
+                    self.assertEqual(bank.split('.')[1], left)
+
+    def test_an_item_taken_out_and_worn_is_not_in_the_bank_too(self):
+        for sec in (0.2, 1.2):
+            for slot, change, item, left in [(2, 'CONT[7][2][40] = nil; SIMGEAR[2] = { 14558 }', '14558', '12930;18397;13001,0,5'),
+                                             (11, 'CONT[15][2][3] = nil; SIMGEAR[11] = { 13001, 0, 5 }', '13001,0,5', '12930;18397;14558')]:
+                with self.subTest(item=item, closed_after=sec):
+                    lua, g, ns = open_bank('SIMGEAR[2], SIMGEAR[11] = nil, nil')
+                    change_and_close(lua, g, change, sec)
+                    text = build(ns)
+                    self.assertEqual(text.split(':')[6].split(';')[slot - 1], item)
+                    self.assertEqual(fields(text)[1].split('.')[1], left)
+
+    def test_one_item_put_in_and_one_taken_out(self):
+        lua, g, ns = open_bank()
+        change_and_close(lua, g, 'CONT[7][2][40] = { 22339 }; CONT[0][2][3] = { 14558 }', 0.5)
+        bags, bank = fields(build(ns))
+        self.assertEqual(bags, '12930;14558;22335,2504;17045')
+        self.assertEqual(bank.split('.')[1], '12930;18397;22339;13001,0,5')
+
+    def test_a_late_bank_keeps_its_items_whatever_is_carried(self):
+        # 12930 is in the bags too and 14558 is worn too; both copies of 18397 are only in the bank
+        for late in ('6, 7, 15', '6', '7'):
+            for sec in (0.2, 0.5, 1.2):
+                with self.subTest(late=late, closed_after=sec):
+                    lua, g, ns = open_bank('SIMGEAR[2] = { 14558 }; CONT[7][2][1] = { 18397, 7 }')
+                    before = '12930;18397;18397,7;14558;13001,0,5'
+                    self.assertEqual(fields(build(ns))[1].split('.')[1], before)
+                    g.CLOSEBANK()
+                    lua.execute(f'CLOCK = CLOCK + 60; EMPTYTAB({late})')
+                    g.OPENBANK()
+                    g.WAIT(sec)
+                    g.CLOSEBANK()
+                    g.WAIT(10)
+                    self.assertEqual(fields(build(ns))[1].split('.')[1], before)
+
+    def test_the_same_item_with_another_enchant_is_not_the_missing_one(self):
+        lua, g, ns = open_bank()
+        change_and_close(lua, g, 'CONT[7][2][40] = nil; CONT[0][2][5] = { 14558, 7 }', 0.5)
+        self.assertEqual(fields(build(ns))[1].split('.')[1], '12930;18397;14558;13001,0,5')
+
+    def test_a_deposit_next_to_a_known_odd_item_is_saved_at_once(self):
+        lua, g, ns = open_bank('LOCS[14558] = nil')
+        change_and_close(lua, g, 'CONT[1][2][2] = nil; CONT[6][2][9] = { 22335, 2504 }', 0.5)
+        self.assertEqual(fields(build(ns))[1].split('.')[1], '12930;22335,2504;18397;13001,0,5')
+        self.assertIn('1 bank item could not be read and is left out.', box(g, ns))
+
+    def test_one_more_odd_item_waits_for_the_last_try(self):
+        for sec, left_out in [(3.5, '1 bank item could not be read and is'), (5, '2 bank items could not be read and are')]:
+            lua, g, ns = open_bank('LOCS[14558] = nil')
+            change_and_close(lua, g, 'CONT[6][2][9] = { 99001 }', sec)
+            self.assertIn(left_out + ' left out.', box(g, ns))
 
     def test_the_old_save_shape_is_never_read(self):
         _, g, ns = client(saved_char('{ at = 1766440000, items = { "12930" } }'))
