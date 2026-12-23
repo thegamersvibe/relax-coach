@@ -19,6 +19,7 @@ type Config struct {
 	TalentNodes TalentNodes
 	ClassSpells ClassSpells
 	Forever     *ForeverBaseline
+	eras        *eraTable      // dated snapshots by night start (eras/index.json), optional
 	Melee       *MeleeBaseline // W3 melee cells (baseline-melee.json), optional
 	Support     Support
 	Healers     HealerSupport // healer-support.json (scoring 1.10.5 healer Utility)
