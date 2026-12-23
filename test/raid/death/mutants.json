@@ -513,7 +513,7 @@
   {
     "file": "desktop/internal/raid/death/rule_lost_boss.go",
     "old": "slices.Contains(c.view.revive[i], holder)",
-    "new": "false",
+    "new": "i < 0",
     "killed_by": "TestLostBossGapStartsAtTheRevival",
     "rule": "1.12.0 fix 1: the lost-boss gap starts again at the tank's revival"
   },
@@ -527,7 +527,7 @@
   {
     "file": "desktop/internal/raid/death/rule_pulled_aggro.go",
     "old": "slices.Contains(c.view.revive[i], c.victim.ID)",
-    "new": "false",
+    "new": "i < 0",
     "killed_by": "TestPulledAggroStartsAtTheRevival",
     "rule": "1.12.0 fix 1: a hit from an earlier life is no pull"
   },
