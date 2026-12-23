@@ -147,6 +147,7 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 	// override when set, else the app pipeline's format-2 pack (no extras) for the trimmed
 	// log, whose night must equal best.Night. Any failure stops here, before start.
 	pack, e := publicationPack(ctx, conf, b.rules, work, output, best)
+	s.notePack(id, pack, e)
 	if e != nil {
 		return e
 	}

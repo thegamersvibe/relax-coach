@@ -329,7 +329,10 @@ Precedence:
      outside the contract shape (unknown field, wrong revision/night, bad fight
      id, duplicate fight id, digest, path or total bytes): `pack_build_failed`.
      A run-budget or memory-ceiling stop during the build keeps its own reason
-     (`budget_exhausted`, `memory_ceiling_exceeded`).
+     (`budget_exhausted`, `memory_ceiling_exceeded`). The run summary's
+     `packNotes` gives the refusal's text (`refused`) per night, on the merge
+     and the score path; a text that could hold a name says `text withheld`.
+     Log only: never a state-file field or a site call.
    * Contract limits, the app's format-2 limits for base objects
      (`internal/raid/upload/pack-limits.json` `slice` and `base`): each object at
      most 1 MiB gzip and 1 MiB decompressed; the whole pack (all base objects)
