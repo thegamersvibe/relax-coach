@@ -212,6 +212,15 @@ https://foreverlogs.gg and the entry count. Ship that reader before enabling the
 new fields or distributing an enabled private snapshot. This repository does
 not implement the site reader/UI.
 
+## Activity shares (scoring 1.11.0)
+
+A Warcraft Logs file may also hold cells with metric `activity` or
+`activity_need`. Their median, p75 and the required `p90` are shares above 0
+and at most 1, in rising order, and `pooled` is optional. They score the
+activity part of raid boss pulls (`rules/raid/README.md`). A Forever Logs file
+with such a cell is refused, and so is `p90` or `pooled` on a dps or hps cell.
+An app that does not know these metrics refuses the whole file.
+
 ## Regression evidence
 
 Tests cover the 15/14 boundary, configurable threshold, unknown/null specs,

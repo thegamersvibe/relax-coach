@@ -118,6 +118,36 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
 - An app up to 1.9.18 refuses a Warcraft Logs file and keeps its cached Forever
   Logs copy.
 
+### Activity against the same spec (scoring 1.11.0)
+
+- Why: specs are not equally busy by nature. One middle for the whole role
+  took points from specs with slower attacks and gave them to fast casters.
+- A Warcraft Logs file may hold two more metrics per boss and spec.
+  `activity` is active time over the whole pull. `activity_need` is a
+  healer's active time over the time someone needed healing. Values are
+  shares, with `0 < median <= p75 <= p90 <= 1`. `p90` is required. `pooled`
+  true means the number is the spec's over all bosses. A Forever Logs file
+  may not hold these metrics, and dps/hps cells may not hold the two fields.
+- How a player is measured does not change, and neither do the weights.
+- Boss kill in a raid: half the middle is 0, the middle is 70, and the top is
+  100, with straight lines between. The top is `p90`, but at least the
+  middle + 0.05.
+- Boss wipe in a raid: public numbers come from kills only. So the pull's own
+  level is taken out first: the median of share / middle over the players of
+  the role who have a number. It needs `min_measurable_players` of them and
+  is provisional under `min_baseline_players`.
+- A `DRUID.feral` player who tanks the pull uses the `DRUID.bear` number, by
+  role and not by form time.
+- No number with `forever_baseline.min_entries` entries, or too few players
+  on a wipe: the role median, as before. Trash, dungeons and files without
+  these metrics are unchanged.
+- A lone tank gets an activity score on a kill, still none on a wipe. An
+  off-tank pull still has no activity.
+- The part keeps `baseline` `role` and no entries, because the site accepts an
+  outside label on output only. The evidence counts say what was used
+  (`docs/raid/NIGHT-FILE.md`).
+- `activity_channels` lists every rank of the 15 player channel spells.
+
 ### Healer scoring (scoring 1.10.5)
 
 Healer rows only; dps and tank rows are unchanged but for `configVersion`
