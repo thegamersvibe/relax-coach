@@ -102,4 +102,16 @@ func TestPeerDeathOnlyForHealers(t *testing.T) {
 	f.Events = append(f.Events, mt.At(140000).Dst(f.Players[2]).Died(0).Build())
 	got, _, _ := peerParts(t, f, a, b, c)
 	wantToday(t, got, alive)
+
+	// Nor when he was the only patient: his death ends the need of both, and
+	// the comparison is over the need they had. A and B 18 of 50 s each.
+	f, a, b = twoHealers(true, false, 132000, 0)
+	f.Events = slices.DeleteFunc(f.Events, func(e model.Event) bool {
+		return e.TimeMs == 100000 && e.HP.Present && (e.InfoUnit == a.ID || e.InfoUnit == b.ID)
+	})
+	f.Events = append(f.Events, mt.At(150000).Dst(f.Players[2]).Died(0).Build())
+	got, _, _ = peerParts(t, f, a, b, c)
+	if n := got.Evidence.Counts; n["need_ms"] != 50000 || n["baseline_active_num"] != 9 || n["baseline_active_den"] != 25 {
+		t.Fatalf("only patient dead: need %d, compared with %d/%d, want 50000 and 9/25", n["need_ms"], n["baseline_active_num"], n["baseline_active_den"])
+	}
 }
