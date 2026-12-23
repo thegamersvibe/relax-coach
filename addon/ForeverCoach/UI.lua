@@ -505,8 +505,8 @@ end
 
 local function count(n, what) return n .. " " .. what .. (n == 1 and "" or "s") end
 
--- The export string, or nil and why not.
-function S:Build()
+-- The worn gear, slots 1-18, and how many of them are still loading.
+local function readWorn()
     local items, states = FC:Equipped()
     local gear, loading = {}, 0
     for slot = 1, 18 do
@@ -519,9 +519,16 @@ function S:Build()
             gear[slot] = states[slot] == "empty" and "" or "?"
         end
     end
+    return gear, loading
+end
+
+-- The export string, or nil and why not.
+function S:Build()
+    local gear, loading = readWorn()
     local bags, bagsLoading, unknown = readBags()
-    if bagsLoading > 0 and FC._itemRequests then
+    if (loading > 0 or bagsLoading > 0) and FC._itemRequests then
         -- A request can fill in a missing link right away. Check again without requesting it twice.
+        gear, loading = readWorn()
         bags, bagsLoading, unknown = readBags()
     end
     if loading > 0 or bagsLoading > 0 then

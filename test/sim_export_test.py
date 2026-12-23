@@ -842,6 +842,27 @@ class SimExportTests(unittest.TestCase):
         self.assertTrue(f is not None and f.IsShown(f))
         self.assertEqual(fields(f.edit.GetText(f.edit))[0], fields(VECTOR)[0])
 
+    def test_a_worn_item_that_loads_during_the_request_is_in_the_same_export(self):
+        arrives = ('local ask = C_Item.RequestLoadItemDataByID; '
+                   'C_Item.RequestLoadItemDataByID = function(id) ask(id); LATE[id] = nil end; ')
+        # worn links in this mock don't know LATE: make them wait like the bag links
+        worn = 'local link = GetInventoryItemLink; GetInventoryItemLink = function(u, s) ' \
+               'local g = SIMGEAR[s]; if g and LATE[g[1]] then return nil end; return link(u, s) end; '
+        for late in ('LATE[10024] = true', 'LATE[10024] = true; LATE[22339] = true'):
+            with self.subTest(late=late):
+                lua, g, ns = client(arrives + worn)
+                lua.execute('REQUESTS = {}; ' + late)
+                g.SlashCmdList.RELAXCOACH('export')
+                f = ns.SimExport.frame
+                self.assertTrue(f is not None and f.IsShown(f), last_chat(g))
+                self.assertEqual(f.edit.GetText(f.edit).split(':')[6], VECTOR.split(':')[6])
+                self.assertEqual(g.REQUESTS[10024], 1, 'asked for once')
+        # still missing after the request: no partial export
+        _, g, ns = client(worn + 'LATE[10024] = true')
+        g.SlashCmdList.RELAXCOACH('export')
+        self.assertIsNone(ns.SimExport.frame)
+        self.assertIn('still loading for 1 slot', last_chat(g))
+
     def test_next_bank_visit_retries_a_failed_bank_item(self):
         _, g, ns = client(TIMED + RETRY_LOAD + 'LATE[14558] = true')
         g.OPENBANK()
