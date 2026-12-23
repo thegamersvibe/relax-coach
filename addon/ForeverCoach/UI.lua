@@ -406,56 +406,67 @@ local function addNew(key, saved, read)
     FC:Char().bank[key] = saved
 end
 
--- Save each bank at once if all saved items are present or carried; otherwise require two matching reads.
--- Wait for the last try if more equip slots are unreadable, all tabs are blank on a first visit, or a blank tab
+-- One look at one bank; b is what this visit knows of it: look = the last whole read, tries = the retries so far.
+-- True when there is nothing left to look at.
+-- Saves the bank at once if all saved items are present or carried; otherwise requires two matching reads.
+-- Waits for the last try if more equip slots are unreadable, all tabs are blank on a first visit, or a blank tab
 -- could explain missing items that aren't carried. Until then new items are added and none is removed.
-function S:SaveBank()
-    if not self.bankOpen or FC._loggingOut then return true end
-    local at, before, done = FC.num(FC.safe(time)), self.bankLook or {}, true
-    local lastTry = self.bankTries + 1 >= self.BANK_TRIES
-    self.bankLook = {}
-    for _, key in ipairs({ "char", "account" }) do
-        local read = at and readBank(key)
-        if read then
-            local saved = savedBank(key)
-            local kept = saved and (holdsAll(read, saved.items) or restIsCarried(read, saved.items))
-            local trusted = not read.partial and (kept or (before[key] and sameRead(read, before[key])))
-            local late = not kept and ((saved and read.blank) or not read.any)
-            if trusted and (lastTry or (not late and read.unknown <= (saved and saved.unknown or 0))) then
-                local c, items = FC:Char(), {}
-                for i = 1, math.min(#read.items, S.BANK_MAX) do items[i] = read.items[i] end
-                if type(c.bank) ~= "table" then c.bank = {} end
-                c.bank[key] = { at = at, items = items, unknown = read.unknown }
-                -- what is carried may be a twin of an item that is still loading: look once more
-                if saved and not holdsAll(read, saved.items) then done = false end
-            else
-                if saved then addNew(key, saved, read) end
-                self.bankLook[key], done = not read.partial and read or nil, false
-            end
-        elseif read == nil then
-            done = false
+local function saveBank(key, b)
+    local at, before, done = FC.num(FC.safe(time)), b.look, false
+    local read = at and readBank(key)
+    b.look = nil
+    if read then
+        local saved = savedBank(key)
+        local kept = saved and (holdsAll(read, saved.items) or restIsCarried(read, saved.items))
+        local trusted = not read.partial and (kept or (before and sameRead(read, before)))
+        local late = not kept and ((saved and read.blank) or not read.any)
+        local lastTry = b.tries + 1 >= S.BANK_TRIES
+        if trusted and (lastTry or (not late and read.unknown <= (saved and saved.unknown or 0))) then
+            local c, items = FC:Char(), {}
+            for i = 1, math.min(#read.items, S.BANK_MAX) do items[i] = read.items[i] end
+            if type(c.bank) ~= "table" then c.bank = {} end
+            c.bank[key] = { at = at, items = items, unknown = read.unknown }
+            -- what is carried may be a twin of an item that is still loading: look once more
+            done = not saved or holdsAll(read, saved.items)
+        else
+            if saved then addNew(key, saved, read) end
+            b.look = not read.partial and read or nil
         end
-        local bank = FC:Char().bank
-        if key == "account" and read ~= false and type(bank) == "table" then
-            bank.accountMissed = not savedBank(key) or nil -- there is an account bank here and no read of it: the box says so
-        end
+    elseif read == false then
+        done = true
+    end
+    local bank = FC:Char().bank
+    if key == "account" and read ~= false and type(bank) == "table" then
+        bank.accountMissed = not savedBank(key) or nil -- there is an account bank here and no read of it: the box says so
     end
     return done
 end
 
--- One read for a burst of events; while a bank is still loading or needs a second look, a few more on a timer.
--- Only the newest read in line runs: an event's read replaces a waiting retry, and nothing replaces an event's read.
-local turn, eventWaits = 0, false
-local function readSoon(sec, forEvent)
-    if eventWaits then return end
-    eventWaits, turn = forEvent, turn + 1
-    local mine = turn
-    FC.later(sec, "bank" .. mine, function()
-        if mine ~= turn then return end
-        eventWaits = false
-        if S:SaveBank() then return end
-        S.bankTries = S.bankTries + 1
-        if S.bankTries < S.BANK_TRIES then readSoon(1, false) else S.bankLook = nil end
+-- One read of both banks for a burst of events. A bank that is still loading or needs a second look is then read a few
+-- more times on its own timer; one that has its trusted read is left alone until the next event.
+local banks, eventWaits, timers = {}, nil, 0
+local function after(sec, fn)
+    timers = timers + 1
+    FC.later(sec, "bank" .. timers, fn)
+end
+
+local function look(key, b)
+    if not S.bankOpen or FC._loggingOut or saveBank(key, b) or b.tries + 1 >= S.BANK_TRIES then return end
+    after(1, function()
+        if banks[key] ~= b then return end -- an event started over
+        b.tries = b.tries + 1
+        look(key, b)
+    end)
+end
+
+local function readSoon(sec)
+    if eventWaits then return end -- nothing replaces an event's read
+    local mine = {}
+    eventWaits = mine
+    after(sec, function()
+        if eventWaits ~= mine then return end
+        eventWaits = nil
+        for _, key in ipairs({ "char", "account" }) do look(key, banks[key]) end
     end)
 end
 
@@ -466,14 +477,13 @@ end
 bankEvents:SetScript("OnEvent", function(_, event)
     local opened = event == "BANKFRAME_OPENED"
     if opened or event == "BANKFRAME_CLOSED" then
-        turn, eventWaits = turn + 1, false -- a read still in line belongs to the last visit
+        eventWaits = nil -- a read still in line belongs to the last visit
         S.bankOpen = opened -- closed: the contents may already be gone
     end
-    S.bankLook = nil -- something changed: the two matching looks start again, a second apart
+    banks = { char = { tries = 0 }, account = { tries = 0 } } -- something changed: the matching looks start again, a second apart
     if opened then FC._itemRequests = nil end
     if not S.bankOpen then return end
-    S.bankTries = 0
-    readSoon(opened and 0.3 or 0.1, true) -- a change is read sooner: the bank may close right after it
+    readSoon(opened and 0.3 or 0.1) -- a change is read sooner: the bank may close right after it
 end)
 
 -- Both saved banks as one list: the character bank's time, the items, the account bank's time (nil when never read) and how

@@ -1231,6 +1231,34 @@ class SimExportTests(unittest.TestCase):
         g.CLOSEBANK()
         self.assertIn('14558', build(ns))
 
+    def test_a_bank_with_its_trusted_read_is_not_read_again_for_the_other_one(self):
+        # the character bank keeps retrying because of a blank tab; meanwhile the account ring is hidden for 1.2 s, no event
+        for blank in ('7', '6, 7'):
+            with self.subTest(blank=blank):
+                if blank == '7':
+                    lua, g, ns = open_bank('CONT[15][2][9] = { 2589 }')
+                    g.CLOSEBANK()
+                else:  # a first visit
+                    lua, g, ns = client(TIMED + 'CONT[15][2][9] = { 2589 }')
+                lua.execute(f'CLOCK = CLOCK + 60; EMPTYTAB({blank})')
+                g.OPENBANK()
+                g.WAIT(1.4)
+                account = ns.Char(ns).bank.account
+                self.assertEqual(list(account['items'].values()), ['13001,0,5'])
+                reads = g.SLOTREADS[15]
+                g.WAIT(0.8)
+                lua.execute('ring = CONT[15][2][3]; CONT[15][2][3] = nil')
+                g.WAIT(1.2)
+                lua.execute('CONT[15][2][3] = ring')
+                g.CLOSEBANK()
+                self.assertEqual(list(ns.Char(ns).bank.account['items'].values()), ['13001,0,5'])
+                self.assertEqual(g.SLOTREADS[15], reads)
+                # a change is still seen: the ring is taken out
+                g.OPENBANK()
+                g.WAIT(2)
+                change_and_close(lua, g, 'CONT[15][2][3] = nil; CONT[0][2][5] = ring', 0.5)
+                self.assertEqual(len(ns.Char(ns).bank.account['items']), 0)
+
     def test_a_steady_run_of_events_is_still_read(self):
         lua, g, ns = open_bank()
         lua.execute('CONT[7][2][2] = { 22339 }')
