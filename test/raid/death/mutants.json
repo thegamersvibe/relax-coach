@@ -419,8 +419,8 @@
   },
   {
     "file": "desktop/internal/raid/death/rule_pulled_aggro.go",
-    "old": "for _, e := range c.view.events[:c.end+1] {",
-    "new": "for _, e := range c.view.events[c.start:c.end+1] {",
+    "old": "e := range c.view.events[:c.end+1] {",
+    "new": "e := range c.view.events[c.start:c.end+1] {",
     "killed_by": "TestPulledAggroDamageOnlyAndFightReach"
   },
   {
@@ -562,14 +562,14 @@
   },
   {
     "file": "desktop/internal/raid/death/rule_pulled_aggro.go",
-    "old": "for _, e := range c.view.events[:c.end+1] {",
-    "new": "for _, e := range c.view.events {",
+    "old": "e := range c.view.events[:c.end+1] {",
+    "new": "e := range c.view.events {",
     "killed_by": "TestAggroActionsAfterDeathExcluded"
   },
   {
     "file": "desktop/internal/raid/death/rule_lost_boss.go",
-    "old": "for _, e := range c.view.events[:c.end+1] {",
-    "new": "for _, e := range c.view.events {",
+    "old": "e := range c.view.events[:c.end+1] {",
+    "new": "e := range c.view.events {",
     "killed_by": "TestAggroActionsAfterDeathExcluded"
   },
   {
