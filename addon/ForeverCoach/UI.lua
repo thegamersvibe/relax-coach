@@ -208,7 +208,8 @@ end)
 -- Relax Coach: /relax export (/relax sim is the same). A copy box with the character for the website, as one line of plain text:
 --   RELAXSIM:2:<CLASS>:<raceToken>:<level>:<talents>:<gear>:<bags>:<bank>:<check>
 -- talents: three trees joined by "-", each one rank digit per talent in tier/column order, then "." and the check
---   value of the talent names in that order ("|" between talents, "/" between trees); empty when unreadable.
+--   value of the talent names in that order ("|" between talents, "/" between trees); empty when unreadable, and the box
+--   says why.
 -- gear: equipped slots 1-18 joined by ";": "" empty, "?" unreadable, else itemID,enchantID,suffixID,gem1..gem4 from the
 --   item link with trailing zero fields dropped.
 -- bags: the gear in the bags, same item fields, joined by ";", each different item once.
@@ -235,31 +236,122 @@ end
 
 local function token(v) return (type(v) == "string" and v:gsub("[^%a]", "")) or "" end
 
-local function readTalents()
-    local num = FC.num
-    local tabs = num(FC.safe(GetNumTalentTabs))
-    if not tabs or tabs < 1 then return "" end
-    local digits, names = {}, {}
-    for tab = 1, tabs do
-        local n = num(FC.safe(GetNumTalents, tab))
-        if not n then return "" end
-        local list = {}
-        for i = 1, n do
-            local name, _, tier, column, rank = FC.safe(GetTalentInfo, tab, i)
-            name, tier, column, rank = FC.plain(name), num(tier), num(column), num(rank)
-            if type(name) ~= "string" or not tier or not column or not rank or rank < 0 or rank > 9 or rank % 1 ~= 0 then return "" end
-            list[#list + 1] = { name = name, tier = tier, column = column, rank = rank, i = i }
+-- The active talent group's talents, or "" and why not. Forever keeps them in C_Traits (its talent window reads them the
+-- same way: Blizzard_PlayerSpells Camelot/ClassTalents); GetTalentInfo is not loaded there.
+local GRID = 600 -- units between two talent squares; a few squares sit 10 units off, the website allows 30
+
+local function stop(why) error({ why = why }, 0) end
+
+-- v, unless the game hides it from addons
+local function shown(v)
+    if issecretvalue and issecretvalue(v) then stop("the game hides them") end
+    return v
+end
+
+local function ask(space, name, ...)
+    local f = type(space) == "table" and space[name]
+    if type(f) ~= "function" then stop(name .. " is missing") end
+    local ok, v = pcall(f, ...)
+    if not ok then stop(name .. " failed") end
+    return shown(v)
+end
+
+local function askTable(why, ...)
+    local v = ask(...)
+    if type(v) ~= "table" then stop(why) end
+    return v
+end
+
+local function field(t, key, kind, why)
+    local v = shown(t[key])
+    if type(v) ~= kind then stop(why) end
+    return v
+end
+
+local LAYOUT = "unknown talent layout"
+
+-- The square a position is on, counted from edge (0 = the first).
+local function square(pos, edge)
+    local n = math.floor((pos - edge) / GRID + 0.5)
+    if math.abs(pos - edge - n * GRID) > 30 then stop(LAYOUT) end
+    return n
+end
+
+local function talentName(config, node)
+    local entry = field(node.entryIDs, 1, "number", LAYOUT)
+    if #node.entryIDs ~= 1 then stop(LAYOUT) end
+    local def = field(askTable(LAYOUT, C_Traits, "GetEntryInfo", config, entry), "definitionID", "number", LAYOUT)
+    local info = askTable(LAYOUT, C_Traits, "GetDefinitionInfo", def)
+    local name, spell = shown(info.overrideName), shown(info.spellID)
+    if (type(name) ~= "string" or name == "") and type(spell) == "number" then name = FC.plain((FC.safe(FC.SpellName, FC, spell))) end
+    if type(name) ~= "string" or name == "" then stop("a talent has no name") end
+    return name
+end
+
+local function traitTalents()
+    local group = ask(C_SpecializationInfo, "GetActiveSpecGroup")
+    if type(group) ~= "number" then stop("no active talent group") end
+    local config = ask(C_SpecializationInfo, "GetCombatConfigIDForSpecGroup", group)
+    if type(config) ~= "number" then stop("no talent setup") end
+    if ask(C_Traits, "ConfigHasStagedChanges", config) then stop("talent changes not applied yet") end
+    local treeIDs = field(askTable("no talent setup", C_Traits, "GetConfigInfo", config), "treeIDs", "table", "no talent tree")
+    local treeID = field(treeIDs, 1, "number", "no talent tree")
+
+    local tabs, byGroup = {}, {}
+    local headers = askTable(LAYOUT, C_Traits, "GetGroupDisplayInfoByTreeID", treeID)
+    for i = 1, #headers do
+        tabs[i] = { list = {}, left = math.huge }
+        byGroup[field(field(headers, i, "table", LAYOUT), "groupID", "number", LAYOUT)] = tabs[i]
+    end
+    if #tabs ~= 3 then stop(LAYOUT) end
+
+    local top = math.huge
+    local ids = askTable(LAYOUT, C_Traits, "GetTreeNodes", treeID)
+    for i = 1, #ids do
+        local node = askTable(LAYOUT, C_Traits, "GetNodeInfo", config, field(ids, i, "number", LAYOUT))
+        local groups, tab = field(node, "groupIDs", "table", LAYOUT), nil
+        for k = 1, #groups do
+            local t = byGroup[field(groups, k, "number", LAYOUT)]
+            if t and tab and t ~= tab then stop("a talent is in two trees") end
+            tab = t or tab
         end
-        table.sort(list, function(a, b)
-            if a.tier ~= b.tier then return a.tier < b.tier end
-            if a.column ~= b.column then return a.column < b.column end
-            return a.i < b.i
-        end)
-        local d, nm = {}, {}
-        for k, t in ipairs(list) do d[k] = tostring(t.rank); nm[k] = t.name end
-        digits[tab], names[tab] = table.concat(d), table.concat(nm, "|")
+        if tab then
+            field(node, "entryIDs", "table", LAYOUT)
+            -- the points spent: currentRank also counts ranks from items
+            local rank = field(node, "ranksPurchased", "number", "a talent rank is wrong")
+            if rank < 0 or rank > 9 or rank % 1 ~= 0 then stop("a talent rank is wrong") end
+            local t = { x = field(node, "posX", "number", LAYOUT), y = field(node, "posY", "number", LAYOUT), rank = rank,
+                name = talentName(config, node) }
+            tab.list[#tab.list + 1] = t
+            tab.left, top = math.min(tab.left, t.x), math.min(top, t.y)
+        elseif shown(node.isVisible) then
+            stop("a talent is in no tree")
+        end
+    end
+
+    -- the website's order: trees from left to right, in a tree row by row
+    table.sort(tabs, function(a, b) return a.left < b.left end)
+    local digits, names = {}, {}
+    for i, tab in ipairs(tabs) do
+        if #tab.list == 0 then stop(LAYOUT) end
+        local taken, d, n = {}, {}, {}
+        for _, t in ipairs(tab.list) do
+            local row, column = square(t.y, top), square(t.x, tab.left)
+            t.at = row * 100 + column
+            if taken[t.at] then stop(LAYOUT) end
+            taken[t.at] = true
+        end
+        table.sort(tab.list, function(a, b) return a.at < b.at end)
+        for k, t in ipairs(tab.list) do d[k], n[k] = string.format("%d", t.rank), t.name end
+        digits[i], names[i] = table.concat(d), table.concat(n, "|")
     end
     return table.concat(digits, "-") .. "." .. S.Check(table.concat(names, "/"))
+end
+
+local function readTalents()
+    local ok, v = pcall(traitTalents)
+    if ok then return v, nil end
+    return "", type(v) == "table" and v.why or "unexpected error"
 end
 
 -- One slot from its item link: itemID,enchant,suffix,gem1..gem4 (link fields 1, 2, 7, 3-6), trailing zeros dropped.
@@ -501,10 +593,12 @@ function S:Build()
     local _, class = FC.safe(UnitClass, "player")
     local _, race = FC.safe(UnitRace, "player")
     local level = FC.num(FC.safe(UnitLevel, "player")) or 0
+    local talents, noTalents = readTalents()
     local body = S.PREFIX .. token(FC.plain(class)):upper() .. ":" .. token(FC.plain(race)) .. ":" .. string.format("%d", level)
-        .. ":" .. readTalents() .. ":" .. table.concat(gear, ";") .. ":" .. table.concat(bags, ";")
+        .. ":" .. talents .. ":" .. table.concat(gear, ";") .. ":" .. table.concat(bags, ";")
         .. ":" .. (at and string.format("%.0f", at) .. "." .. table.concat(items, ";") or "-")
     self.unknown = unknown -- bag items the client gives no equip slot for; the box says so
+    self.noTalents = noTalents -- why there are no talents, or nil; the box says so
     return body .. ":" .. S.Check(body), nil
 end
 
@@ -522,12 +616,13 @@ function S:Frame()
     f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge"); f.title:SetPoint("TOPLEFT", 14, -12)
     f.title:SetText("Relax Coach: export for the website")
     f.sub = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); f.sub:SetPoint("TOPLEFT", 14, -32)
-    f.sub:SetJustifyH("LEFT") -- two lines when something was left out
+    f.sub:SetJustifyH("LEFT") -- a line more for items left out, and for unread talents
     f.hint = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); f.hint:SetPoint("BOTTOMLEFT", 14, 12)
     f.hint:SetText("Press Ctrl+C, then paste it on the website: My BiS, Import from addon.")
     local close = CreateFrame("Button", nil, f, "UIPanelCloseButton"); close:SetPoint("TOPRIGHT", -2, -2)
     local sf = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
     sf:SetPoint("TOPLEFT", 12, -64); sf:SetPoint("BOTTOMRIGHT", -30, 30)
+    f.scroll = sf
     local eb = CreateFrame("EditBox", nil, sf)
     eb:SetMultiLine(true); eb:SetMaxLetters(0); eb:SetAutoFocus(false); eb:SetFontObject("ChatFontNormal"); eb:SetWidth(420)
     sf:SetScrollChild(eb)
@@ -554,8 +649,15 @@ function S:Show()
     local out = {}
     if bags > 0 then out[1] = count(bags, "bag item") end
     if bank > 0 then out[#out + 1] = count(bank, "bank item") end
-    f.sub:SetText(self:BankLine() .. (#out > 0 and "\n" .. table.concat(out, " and ") .. " could not be read and "
-        .. (bags + bank == 1 and "is" or "are") .. " left out." or ""))
+    local lines = { self:BankLine() }
+    if #out > 0 then
+        lines[2] = table.concat(out, " and ") .. " could not be read and " .. (bags + bank == 1 and "is" or "are") .. " left out."
+    end
+    if self.noTalents then lines[#lines + 1] = "Talents could not be read (" .. self.noTalents .. ")" end
+    f.sub:SetText(table.concat(lines, "\n"))
+    local more = #lines > 2 and 14 or 0 -- a third line pushes the text box down
+    f:SetSize(480, 202 + more)
+    f.scroll:SetPoint("TOPLEFT", 12, -64 - more)
     f:Show()
     f.edit:SetText(text)
     f.edit:SetFocus()
