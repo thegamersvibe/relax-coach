@@ -1000,7 +1000,7 @@
   {
     "file": "desktop/internal/raid/cfg/spirit.go",
     "old": "\t\tif line {\n",
-    "new": "\t\tif false {\n",
+    "new": "\t\tif line && hit < 0 {\n",
     "killed_by": "TestSpiritDeaths",
     "rule": "1.12.0 fix 2: the second line of one death is dropped"
   },

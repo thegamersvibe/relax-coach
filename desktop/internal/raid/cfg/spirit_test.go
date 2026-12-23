@@ -58,7 +58,7 @@ func TestSpiritDeaths(t *testing.T) {
 		{"not_his_health", priest, "", []model.Event{other, died(25000)}, nil},
 		{"swing_source_copy", priest, "", []model.Event{source, died(25000)}, nil},
 		{"feign", priest, "", []model.Event{hit(10000, 0), feign}, nil},
-		{"clock_steps_back", priest, "", []model.Event{hit(10000, 0), hit(9000, 500), died(25000)}, nil},
+		{"clock_steps_back", priest, "", []model.Event{hit(10000, 0), hit(10200, 500), hit(10100, 500), died(25000)}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := model.Fight{Events: tc.events, Classes: map[string]string{"a": tc.class}, Specs: map[string]string{"a": tc.spec}}
