@@ -253,8 +253,8 @@
   },
   {
     "file": "desktop/raid_opening.go",
-    "old": "path, pickErr := b.services.chooseFile(b.ctx, kind)",
-    "new": "path, pickErr := b.services.chooseFile(b.ctx, kind)\n\tif pickErr == nil && path == \"\" { return nil, nil }",
+    "old": "path, pickErr := choose(b.ctx, kind)",
+    "new": "path, pickErr := choose(b.ctx, kind)\n\tif pickErr == nil && path == \"\" { return nil, nil }",
     "killed_by": "TestRaidPageCancelledPickerRechecksAdmission"
   },
   {
@@ -409,8 +409,8 @@
   },
   {
     "file": "desktop/raid_opening.go",
-    "old": "path, pickErr := b.services.chooseFile(b.ctx, kind)",
-    "new": "path, pickErr := b.services.chooseFile(b.ctx, kind)\n\tif pickErr != nil { return nil, pickErr }",
+    "old": "path, pickErr := choose(b.ctx, kind)",
+    "new": "path, pickErr := choose(b.ctx, kind)\n\tif pickErr != nil { return nil, pickErr }",
     "killed_by": "TestRaidPagePickerOutcomeBinding"
   },
   {

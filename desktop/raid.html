@@ -87,6 +87,12 @@
 <label>Combat log path <input id="raid-log-path" type="text" autocomplete="off" value="{{if .LogPath}}{{raidName .LogPath}}{{end}}" data-raid-original-path="{{.LogPath}}"></label>
 <button id="raid-open" class="secondary" type="button">Open path</button><button data-raid-log class="secondary" type="button">Choose combat log…</button><button data-raid-newest class="secondary" type="button">Open newest log</button>
 {{if .Nights}}<label>Night <select id="raid-night-select">{{range .Nights}}<option value="{{.Index}}"{{if eq $.Selected .Index}} selected{{end}}>{{raidName .Label}}</option>{{end}}</select></label>{{end}}
-</div>{{end}}
-<div id="raids-body" class="pane">{{if .Error}}<p class="note" role="alert"{{if not .Page}} data-raid-failed="{{if .ConfigError}}config{{else}}log{{end}}"{{end}}>{{template "raid-name" .Error}}</p>{{end}}{{if .Page}}{{template "raid-body" .Page}}{{else if not .Error}}{{if .Found}}<p id="raid-log-found" class="note">{{raidName .Found}}</p>{{end}}<p>Open a combat log from this installation, or choose a file by path. Scoring saves a night file and officer page locally, and queues eligible raids for guild upload. The source log is never changed.</p>{{end}}</div></section>
+</div>
+<details id="raid-report"><summary>Import from Warcraft Logs</summary>
+<p>No log file? Rebuild one from its Warcraft Logs report. It is scored here only: nothing is saved or uploaded to the guild, and the log is deleted when the app closes. Use your own reports, or ones whose owner agrees.</p>
+<div class="actions"><label>Report link <input id="raid-report-link" type="text" autocomplete="off"></label>
+<label>Your client ID <input id="raid-report-client" type="text" autocomplete="off" value="{{.ReportClientID}}"></label>
+<button id="raid-import" class="secondary" type="button">Import report</button></div>
+<p class="subtle">First time: log in to Warcraft Logs in your browser, <a href="https://www.warcraftlogs.com/api/clients/">create a client</a> with the redirect URL <code>http://localhost:31337/callback</code> and Public Client ticked, then paste its ID here (never a secret).</p></details>{{end}}
+<div id="raids-body" class="pane">{{if .Rebuilt}}<p id="raid-rebuilt" class="note">{{.Rebuilt}}</p>{{end}}{{if .Error}}<p class="note" role="alert"{{if not .Page}} data-raid-failed="{{if .ConfigError}}config{{else}}log{{end}}"{{end}}>{{template "raid-name" .Error}}</p>{{end}}{{if .Page}}{{template "raid-body" .Page}}{{else if not .Error}}{{if .Found}}<p id="raid-log-found" class="note">{{raidName .Found}}</p>{{end}}<p>Open a combat log from this installation, or choose a file by path. Scoring saves a night file and officer page locally, and queues eligible raids for guild upload. The source log is never changed.</p>{{end}}</div></section>
 {{end}}

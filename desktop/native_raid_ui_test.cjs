@@ -136,6 +136,15 @@ test('a later refresh cannot unlock without a new guarded route verdict',async t
  assert.ok(calls.filter(r=>r.method==='raidPage').length>=3,'refresh alone fabricated admission');
 });
 const opened=readFileSync(process.env.NATIVE_HTML_OUT+'.raid-opened','utf8');
+test('a Warcraft Logs report link and client ID go through the native import',async t=>{
+ const {$,calls}=await setup(t,{reportRefresh:()=>report(true),raidPage:()=>raid,raidImportReport:()=>opened});
+ $('nav-raids').click();await settle();
+ $('raid-report-link').value='https://www.warcraftlogs.com/reports/AbCdEfGh12345678';$('raid-report-client').value='my-id';
+ $('raid-import').click();
+ assert.match($('global-status').textContent,/approve Relax Coach/);await settle();
+ assert.deepEqual(JSON.parse(calls.find(r=>r.method==='raidImportReport').params[0]),{report:'https://www.warcraftlogs.com/reports/AbCdEfGh12345678',clientId:'my-id'});
+ assert.ok($('raid-ranked'),'imported log rendered');assert.equal($('global-status').textContent,'');
+});
 test('night and officer controls send paths through the native routes',async t=>{
  const {$,dom,calls}=await setup(t,{reportRefresh:()=>report(true),raidPage:()=>raid,raidOpen:()=>opened,raidChooseLog:()=>opened,raidChooseOfficer:()=>opened,raidOfficerFile:()=>opened,raidNight:()=>opened});
  $('nav-raids').click();await settle();

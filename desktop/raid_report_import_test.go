@@ -1,0 +1,118 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/upload"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/wclog"
+)
+
+func raidImportArg(report, id string) string {
+	arg, _ := json.Marshal(map[string]string{"report": report, "clientId": id})
+	return string(arg)
+}
+
+// A rebuilt log scores like any other but reaches no upload path, with uploads
+// linked and on. The same bytes without the marker do queue (the control).
+func TestRaidRebuiltLogIsNeverUploaded(t *testing.T) {
+	for _, rebuilt := range []bool{false, true} {
+		game, _, b := raidOpeningFixture(t)
+		path, raw := raidAutoLog(t, game)
+		if rebuilt {
+			stamp, _, _ := bytes.Cut(raw, []byte("  "))
+			raw = append([]byte(string(stamp)+"  "+wclog.Marker+",AbCdEfGh12345678\r\n"), raw...)
+			if err := os.WriteFile(path, raw, 0600); err != nil {
+				t.Fatal(err)
+			}
+			raidAutoQuiet(t, path)
+		}
+		m, _, _ := raidAutoUploads(t, b, true, true)
+		b.services.importReport = func(_ context.Context, report, id string) (string, error) {
+			if report != "link" || id != "id" {
+				t.Errorf("import got %q, %q", report, id)
+			}
+			return path, nil
+		}
+		html := raidCallHTML(t, b, "raidImportReport", raidImportArg("link", "id"))
+		if !strings.Contains(html, `id="raid-ranked"`) || strings.Contains(html, `id="raid-rebuilt"`) != rebuilt {
+			t.Fatalf("rebuilt %v: page or its note is wrong", rebuilt)
+		}
+		if queued := m.Status().Pending > 0; queued == rebuilt {
+			t.Fatalf("rebuilt %v: queued %v", rebuilt, queued)
+		}
+		if saved := strings.Contains(html, "Night file saved:"); saved == rebuilt {
+			t.Fatalf("rebuilt %v: night saved %v", rebuilt, saved)
+		}
+		if rebuilt {
+			if strings.Contains(html, "Guild upload not queued") {
+				t.Fatal("a rebuilt log was offered to the upload queue")
+			}
+			if err := b.queueRaidUpload(upload.RawInput{Path: path}); !errors.Is(err, errRaidRebuiltUpload) {
+				t.Fatalf("the upload queue took a rebuilt log: %v", err)
+			}
+		}
+	}
+}
+
+func TestRaidRebuiltLogsGoWithTheApp(t *testing.T) {
+	_, _, b := raidOpeningFixture(t)
+	dir := raidReports(nil).Dir
+	path := filepath.Join(dir, "WarcraftLogs-AbCdEfGh12345678.txt")
+	if err := errors.Join(os.MkdirAll(dir, 0700), os.WriteFile(path, nil, 0600)); err != nil {
+		t.Fatal(err)
+	}
+	b.Close()
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("the rebuilt log outlived the app: %v", err)
+	}
+}
+
+func TestRaidImportReplacesTheRunningOne(t *testing.T) {
+	_, _, b := raidOpeningFixture(t)
+	started := make(chan struct{})
+	b.services.importReport = func(ctx context.Context, report, _ string) (string, error) {
+		if report == "second" {
+			return "", errors.New("second ran")
+		}
+		close(started)
+		<-ctx.Done()
+		return "", ctx.Err()
+	}
+	first := make(chan error, 1)
+	go func() {
+		result, err := b.Call("raidImportReport", nativeArgs(raidImportArg("first", "")))
+		if result != nil {
+			err = errors.New("a replaced import returned a page")
+		}
+		first <- err
+	}()
+	<-started
+	if _, err := b.Call("raidImportReport", nativeArgs(raidImportArg("second", ""))); err == nil || err.Error() != "second ran" {
+		t.Fatalf("second import: %v", err)
+	}
+	if err := <-first; err != nil {
+		t.Fatalf("replaced import: %v", err)
+	}
+}
+
+func TestRaidImportRefusesBadInput(t *testing.T) {
+	_, _, b := raidOpeningFixture(t)
+	b.services.open = func(string) error { t.Error("opened a browser"); return nil }
+	for _, arg := range []string{"", "{}", `{"report":"x","extra":1}`, raidImportArg("https://evil.example/reports/AbCdEfGh12345678", "")} {
+		if _, err := b.Call("raidImportReport", nativeArgs(arg)); err == nil {
+			t.Errorf("accepted %s", arg)
+		}
+	}
+	for url, want := range map[string]bool{wclog.ClientsPage: true, "https://www.warcraftlogs.com/": false, wclog.ClientsPage + "?x": false, "https://www.warcraftlogs.com/oauth/authorize?redirect_uri=x": false} {
+		if got := validateExternalURL(url) == nil; got != want {
+			t.Errorf("%s allowed %v", url, got)
+		}
+	}
+}

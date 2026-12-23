@@ -35,6 +35,7 @@ const rc = Object.freeze({
   raidNight: index => call('raidNight', index),
   raidOfficerFile: path => call('raidOfficerFile', path),
   raidChooseLog: () => call('raidChooseLog'),
+  raidImportReport: report => call('raidImportReport',JSON.stringify(report)),
   raidChooseOfficer: () => call('raidChooseOfficer'),
   setGame: path => call('setGame',path),
   selectAccount: id => call('selectAccount',id),
@@ -607,6 +608,11 @@ document.addEventListener('click',event=>{
     requestRaid(()=>rc.raidOpen(path));
   } else if (event.target.closest('[data-raid-newest]')) requestRaid(()=>rc.raidOpen(''));
   else if (event.target.closest('[data-raid-log]')) requestRaid(rc.raidChooseLog);
+  else if (event.target.closest('#raid-import')) {
+    const report=$('raid-report-link').value, clientId=$('raid-report-client').value;
+    message('Importing from Warcraft Logs. If your browser opens, approve Relax Coach there. A long night can take a minute.');
+    requestRaid(()=>rc.raidImportReport({report,clientId})).then(opened=>{ if (opened) message(''); });
+  }
   else if (event.target.closest('[data-raid-officer]')) requestRaid(rc.raidChooseOfficer);
   else if (event.target.closest('[data-raid-officer-open]')) {
     const path=$('raid-officer-path').value;requestRaid(()=>rc.raidOfficerFile(path));

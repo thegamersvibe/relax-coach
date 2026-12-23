@@ -1,0 +1,230 @@
+package wclog
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/logfmt"
+)
+
+const (
+	testID   = "01234567-89ab-cdef-0123-456789abcdef"
+	testCode = "AbCdEfGh12345678"
+	testHead = `{"data":{"reportData":{"report":{"title":"t","startTime":1796490000000,"endTime":1796490060000,"region":{"slug":"eu"},
+"masterData":{"actors":[{"id":1,"gameID":10,"name":"Ada Test","type":"Player","server":"PvP"},{"id":2,"gameID":77,"name":"Boss, \"Big\"\nx","type":"NPC"}],
+"abilities":[{"gameID":1,"name":"Melee","type":"1"},{"gameID":133,"name":"Fireball (Rank 3)","type":"4"}]},
+"fights":[{"id":1,"startTime":0,"endTime":60000,"gameZone":{"id":2981,"name":"Hyjal"},"friendlyPlayers":[1]}]}}}}`
+	page1 = `[{"timestamp":0,"type":"encounterstart","fight":1,"encounterID":5,"name":"Boss","difficulty":3,"size":10},
+{"timestamp":10,"type":"damage","fight":1,"sourceID":1,"targetID":2,"abilityGameID":133,"hitType":2,"amount":90,"overkill":10,"unmitigatedAmount":120},
+{"timestamp":20,"type":"damage","fight":1,"sourceID":2,"targetID":1,"abilityGameID":1,"hitType":7,"amount":0}]`
+	page2 = `[{"timestamp":30,"type":"heal","fight":1,"sourceID":1,"targetID":1,"abilityGameID":133,"hitType":1,"amount":40,"overheal":60},
+{"timestamp":40,"type":"death","fight":1,"targetID":2},
+{"timestamp":50,"type":"encounterend","fight":1,"encounterID":5,"name":"Boss","difficulty":3,"size":10,"kill":true}]`
+)
+
+type fakeSite struct {
+	*httptest.Server
+	client     *Client
+	challenge  string
+	logins     int
+	rejectOnce bool
+	forgeState bool
+	repeatPage bool
+}
+
+func newFakeSite(t *testing.T) *fakeSite {
+	f := &fakeSite{}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/oauth/token", func(w http.ResponseWriter, r *http.Request) {
+		sum := sha256.Sum256([]byte(r.FormValue("code_verifier")))
+		if r.FormValue("code") != "good" || r.FormValue("client_id") != testID || base64.RawURLEncoding.EncodeToString(sum[:]) != f.challenge {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		f.logins++
+		io.WriteString(w, `{"access_token":"tok"}`)
+	})
+	mux.HandleFunc("/api/v2/user", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer tok" || f.rejectOnce {
+			f.rejectOnce = false
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		var q struct {
+			Query     string
+			Variables map[string]any
+		}
+		json.NewDecoder(r.Body).Decode(&q)
+		if !strings.Contains(q.Query, "events(") {
+			io.WriteString(w, testHead)
+			return
+		}
+		data, next := page1, "30"
+		if q.Variables["from"].(float64) == 30 && !f.repeatPage {
+			data, next = page2, "null"
+		}
+		io.WriteString(w, `{"data":{"reportData":{"report":{"events":{"data":`+data+`,"nextPageTimestamp":`+next+`}}}}}`)
+	})
+	f.Server = httptest.NewServer(mux)
+	t.Cleanup(f.Close)
+	var addr string
+	same := func(b []byte) ([]byte, error) { return b, nil }
+	f.client = &Client{Dir: t.TempDir(), Seal: same, Unseal: same, base: f.URL,
+		listen: func() (net.Listener, error) {
+			l, err := net.Listen("tcp", "127.0.0.1:0")
+			if err == nil {
+				addr = l.Addr().String()
+			}
+			return l, err
+		},
+		Open: func(page string) error {
+			u, _ := url.Parse(page)
+			f.challenge = u.Query().Get("code_challenge")
+			state := u.Query().Get("state")
+			if f.forgeState {
+				state = "forged"
+			}
+			res, err := http.Get("http://" + addr + "/callback?code=good&state=" + url.QueryEscape(state))
+			if err != nil {
+				return err
+			}
+			res.Body.Close()
+			if (res.StatusCode == http.StatusOK) == f.forgeState {
+				t.Errorf("callback answered %d, forged state %v", res.StatusCode, f.forgeState)
+			}
+			return nil
+		}}
+	return f
+}
+
+func TestImportRebuildsAReport(t *testing.T) {
+	f := newFakeSite(t)
+	ctx := context.Background()
+	path, err := f.client.Import(ctx, "https://www.warcraftlogs.com/reports/"+testCode+"?fight=1", testID, time.FixedZone("", 3*3600))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(path)
+	text := string(raw)
+	if !IsRebuilt(strings.NewReader(text)) || !strings.Contains(text, Marker+","+testCode) {
+		t.Fatal("the rebuilt log is not marked")
+	}
+	for _, want := range []string{
+		`ZONE_CHANGE,2981,"Hyjal",1`, `ENCOUNTER_START,5,"Boss",3,10,2981`, `"Ada-Test-PvP-EU",0x514`, `"Boss, \"Big\" x",0xa48`,
+		`133,"Fireball",0x4,100,120,10,4,`, // the amount includes the overkill
+		`,DODGE,nil`, `133,"Fireball",0x4,100,100,60,0,nil`, `UNIT_DIED,`, `ENCOUNTER_END,5,"Boss",3,10,1,50`,
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %s in\n%s", want, text)
+		}
+	}
+	var report logfmt.ParseReport
+	for range logfmt.Decode(strings.NewReader(text), &report) {
+	}
+	if report.Parsed < 7 {
+		t.Errorf("the scorer's decoder read %d events: %s", report.Parsed, report.String())
+	}
+	// One rebuilt log at a time, and none after Clean; the login stays.
+	old := filepath.Join(f.client.Dir, "WarcraftLogs-older.txt")
+	if err = os.WriteFile(old, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	// The login is reused, and renewed once when the site refuses it.
+	if _, err = f.client.Import(ctx, testCode, "", time.UTC); err != nil || f.logins != 1 {
+		t.Fatalf("second import: %v, %d logins", err, f.logins)
+	}
+	if _, err = os.Stat(old); !os.IsNotExist(err) {
+		t.Fatalf("an older rebuilt log was kept: %v", err)
+	}
+	f.rejectOnce = true
+	if _, err = f.client.Import(ctx, testCode, "", time.UTC); err != nil || f.logins != 2 {
+		t.Fatalf("after an expired login: %v, %d logins", err, f.logins)
+	}
+	f.client.Clean("")
+	if files, _ := os.ReadDir(f.client.Dir); len(files) != 1 || files[0].Name() != loginFile {
+		t.Fatalf("after Clean: %v", files)
+	}
+}
+
+func TestImportRefusals(t *testing.T) {
+	f := newFakeSite(t)
+	f.forgeState = true
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	if _, err := f.client.Import(ctx, testCode, testID, time.UTC); err == nil || f.logins != 0 {
+		t.Fatalf("a forged login answer was accepted: %v", err)
+	}
+	f = newFakeSite(t)
+	f.repeatPage = true
+	if _, err := f.client.Import(context.Background(), testCode, testID, time.UTC); err == nil || !strings.Contains(err.Error(), "repeated a page") {
+		t.Fatalf("a repeating page: %v", err)
+	}
+	files, _ := os.ReadDir(f.client.Dir)
+	for _, file := range files {
+		if file.Name() != loginFile {
+			t.Errorf("a failed import left %s", file.Name())
+		}
+	}
+	for _, id := range []string{"", "secret"} {
+		if _, err := newFakeSite(t).client.Import(context.Background(), testCode, id, time.UTC); err == nil {
+			t.Errorf("client ID %q accepted", id)
+		}
+	}
+}
+
+func TestReportCode(t *testing.T) {
+	for _, in := range []string{testCode, " https://www.warcraftlogs.com/reports/" + testCode + "#fight=3 ", "https://forever.warcraftlogs.com/reports/" + testCode} {
+		if got, err := ReportCode(in); err != nil || got != testCode {
+			t.Errorf("%q: %q %v", in, got, err)
+		}
+	}
+	for _, in := range []string{"", "short", "https://evil.example/reports/" + testCode, "https://evilwarcraftlogs.com/reports/" + testCode, "https://www.warcraftlogs.com/guild/" + testCode, "../../" + testCode} {
+		if got, err := ReportCode(in); err == nil {
+			t.Errorf("%q accepted as %q", in, got)
+		}
+	}
+}
+
+func TestLoginURL(t *testing.T) {
+	good := site + "/oauth/authorize?" + url.Values{"client_id": {testID}, "redirect_uri": {Redirect}, "response_type": {"code"},
+		"state": {"s"}, "code_challenge": {"c"}, "code_challenge_method": {"S256"}}.Encode()
+	if !IsLoginURL(good) {
+		t.Fatal("the app's own login page is refused")
+	}
+	for _, bad := range []string{good + "&x=1", strings.Replace(good, "localhost", "evil.example", 1), strings.Replace(good, "www.", "evil.", 1), site + "/oauth/authorize"} {
+		if IsLoginURL(bad) {
+			t.Errorf("accepted %s", bad)
+		}
+	}
+}
+
+// TestLive imports a real report. WCL_LIVE is a directory with a login file.
+func TestLive(t *testing.T) {
+	dir := os.Getenv("WCL_LIVE")
+	if dir == "" {
+		t.Skip("needs WCL_LIVE and WCL_REPORT")
+	}
+	same := func(b []byte) ([]byte, error) { return b, nil }
+	c := &Client{Dir: dir, Seal: same, Unseal: same, UserAgent: "RelaxCoach/dev", Open: func(string) error {
+		t.Fatal("asked to log in")
+		return nil
+	}}
+	start := time.Now()
+	path, err := c.Import(context.Background(), os.Getenv("WCL_REPORT"), "", time.Local)
+	t.Log(path, err, time.Since(start))
+	if err != nil {
+		t.Fatal(err)
+	}
+}
