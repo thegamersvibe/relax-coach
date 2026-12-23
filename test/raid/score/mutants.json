@@ -3931,8 +3931,8 @@
   },
   {
     "file": "desktop/internal/raid/score/spec_activity.go",
-    "old": "if !v.observed || v.offTank {",
-    "new": "if !v.observed {",
+    "old": " || v.offTank {",
+    "new": " {",
     "killed_by": "TestSpecActivityOffTank",
     "rule": "1.11.0 activity: an off-tank is nobody's peer"
   },
