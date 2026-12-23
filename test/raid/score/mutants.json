@@ -334,7 +334,7 @@
     "old": "\tif !v.observed || v.offTank {\n",
     "new": "\tif v.offTank {\n",
     "killed_by": "TestDeathOnThePullKeepsZero",
-    "rule": "no zero for a player nobody saw act"
+    "rule": "a player nobody saw act is nobody's comparison"
   },
   {
     "file": "desktop/internal/raid/score/spec_activity.go",

@@ -64,4 +64,9 @@ func TestDeathOnThePullKeepsZero(t *testing.T) {
 	if n := parts[1].Evidence.Counts["baseline_players"]; n != 3 {
 		t.Fatalf("level over %d players, want the 3 who lived", n)
 	}
+	// Nor is a living player nobody saw act.
+	parts = shareParts(t, onPull(wipe, wipe.Players[0], false, 0), c)
+	if n := parts[1].Evidence.Counts["baseline_players"]; n != 3 {
+		t.Fatalf("level over %d players, want the 3 who acted", n)
+	}
 }
