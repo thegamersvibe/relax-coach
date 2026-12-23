@@ -1118,21 +1118,18 @@ func drive(in ExplainInput, name string, e partEvidence) (string, []fixOption) {
 	case "activity":
 		// Scoring 1.10.5 section 13.2: a healer's Activity is need-aware.
 		if c["need_ms"] > 0 && c["need_ms"]-c["forced_idle_ms"] > 0 {
-			own := ratPct1(big.NewRat(c["need_active_ms"], c["need_ms"]-c["forced_idle_ms"]))
-			d := "active " + own + " of the time someone needed healing"
-			against := ""
-			if e.need.spec > 0 && ratPct1(e.need.mean()) != own {
-				against = " against " + e.need.text("that time")
-			}
+			d := "active " + ratPct1(big.NewRat(c["need_active_ms"], c["need_ms"]-c["forced_idle_ms"])) + " of the time someone needed healing"
 			if c["forced_idle_ms"] > 0 {
-				dry := c["forced_idle_ms"] / int64(time.Second/time.Millisecond)
-				if against != "" && e.need.role > 0 {
-					// Both comparisons and the full note pass the line limit.
-					return d + fmt.Sprintf(" (%d s dry left out) against ", dry) + e.need.text(""), nil
+				why := " with every mana recovery on cooldown"
+				if e.need.wipes > 0 || e.need.kinds() > 1 {
+					why = "" // with a long comparison the full note passes the line limit
 				}
-				d += fmt.Sprintf(" (%d s dry with every mana recovery on cooldown left out)", dry)
+				d += fmt.Sprintf(" (%d s dry%s left out)", c["forced_idle_ms"]/msPerSecond, why)
 			}
-			return d + against, nil
+			if e.need.weight > 0 {
+				d += " against " + e.need.text()
+			}
+			return d, nil
 		}
 		if c["fight_ms"] <= 0 {
 			return "", nil
@@ -1145,8 +1142,8 @@ func drive(in ExplainInput, name string, e partEvidence) (string, []fixOption) {
 			if o == r {
 				return "", nil // pooled time equals the median: no fact explains the per-pull loss
 			}
-			if e.whole.spec > 0 {
-				return d + " against " + e.whole.text("pull length"), nil
+			if e.whole.boss+e.whole.pooled > 0 {
+				return d + " against " + e.whole.text(), nil
 			}
 			d = "active " + o + " of the pull (casts, global cooldowns and melee) against a role median of " + r + " weighted by pull length"
 		}

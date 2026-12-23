@@ -2,6 +2,8 @@ package pipeline
 
 import (
 	"math/big"
+	"strconv"
+	"strings"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
@@ -10,9 +12,11 @@ import (
 // sharePool pools the shares a player's activity was compared with, each
 // weighted by the time it was judged over, and where they came from.
 type sharePool struct {
-	sum               *big.Rat
-	weight            int64
-	spec, wipes, role int64 // pulls by the public spec number, wipes among them, pulls by our role median
+	sum    *big.Rat
+	weight int64
+	// Pulls by the public number of his spec on that boss, by his spec over
+	// all bosses, the wipes among both, and by our own role median.
+	boss, pooled, wipes, role int64
 }
 
 func (s *sharePool) add(share *big.Rat, ms int64, c map[string]int64, f model.Fight) {
@@ -25,7 +29,11 @@ func (s *sharePool) add(share *big.Rat, ms int64, c map[string]int64, f model.Fi
 		s.role++
 		return
 	}
-	s.spec++
+	if c[score.SpecActivePooled] == 1 {
+		s.pooled++
+	} else {
+		s.boss++
+	}
 	if f.Success != model.Some(1) {
 		s.wipes++
 	}
@@ -33,23 +41,74 @@ func (s *sharePool) add(share *big.Rat, ms int64, c map[string]int64, f model.Fi
 
 func (s *sharePool) mean() *big.Rat { return new(big.Rat).Quo(s.sum, big.NewRat(s.weight, 1)) }
 
-// text names the pooled share and what it is. Only for a pool with a pull
-// judged by the public number; by is the weight, left out when empty.
-func (s *sharePool) text(by string) string {
-	d := ratPct1(s.mean())
-	if s.role == 0 {
-		d += " for the middle player of his spec on these bosses (Warcraft Logs)"
-		if s.wipes > 0 {
-			d += ", wipes adjusted to our raid"
+// kinds is how many different comparisons the pool holds.
+func (s *sharePool) kinds() int {
+	n := 0
+	for _, pulls := range []int64{s.boss, s.pooled, s.role} {
+		if pulls > 0 {
+			n++
 		}
-		return d
 	}
-	if by != "" {
-		d += " weighted by " + by
+	return n
+}
+
+// Who a player was compared with, as his card names it.
+const (
+	againstSpec   = "public players of your spec"
+	againstPooled = "over all bosses"
+	againstRaid   = "our own raid"
+	levelTakenOut = "the pull's own level taken out"
+)
+
+// text names the pooled share and whose it is, with the pulls behind each
+// comparison when there is more than one.
+func (s *sharePool) text() string {
+	var from []string
+	add := func(pulls int64, name string) {
+		if pulls == 0 {
+			return
+		}
+		if s.kinds() > 1 && len(from) == 0 {
+			name += " (" + plural(pulls, "pull", "pulls") + ")"
+		} else if s.kinds() > 1 {
+			name += " (" + strconv.FormatInt(pulls, 10) + ")" // short: the line has a limit
+		}
+		from = append(from, name)
 	}
-	source := "Warcraft Logs"
+	add(s.boss, againstSpec+" on the boss")
+	if s.boss > 0 {
+		add(s.pooled, againstPooled)
+	} else {
+		add(s.pooled, againstSpec+" "+againstPooled)
+	}
+	add(s.role, againstRaid)
+	d := ratPct1(s.mean()) + " for " + strings.Join(from, ", ")
 	if s.wipes > 0 {
-		source += ", wipes adjusted to our raid"
+		d += "; wipes: " + levelTakenOut
 	}
-	return d + ": the middle player of his spec on " + plural(s.spec, "pull", "pulls") + " (" + source + "), a role median of our raid on " + plural(s.role, "pull", "pulls")
+	return d
+}
+
+// comparedWith is the sentence naming what one pull's part was compared with,
+// "" for a part that is no comparison with other players.
+func comparedWith(p model.Part, f model.Fight) string {
+	c := p.Evidence.Counts
+	who := ""
+	switch {
+	case strings.HasPrefix(p.Baseline, "external:"):
+		who = againstSpec + " on this boss"
+	case p.Name == "activity" && c[score.SpecActiveEntries] > 0:
+		who = againstSpec + " on this boss"
+		if c[score.SpecActivePooled] == 1 {
+			who = againstSpec + " " + againstPooled
+		}
+		if f.Success != model.Some(1) {
+			who += ", with " + levelTakenOut
+		}
+	case p.Name == "activity" && c["baseline_active_num"] > 0, p.Name == "output" && c["baseline_damage_num"] > 0:
+		who = againstRaid
+	default:
+		return ""
+	}
+	return " Against " + who + "."
 }

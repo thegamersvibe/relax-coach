@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -95,7 +97,46 @@ func TestEraSpecActivityNight(t *testing.T) {
 			t.Fatalf("activity part %v", a)
 		}
 	}
+	for i, want := range []string{"against our own raid", "against public players of your spec over all bosses"} {
+		stored := strings.ToLower(strings.Join(storedWhy(t, runs[i].Night.Bytes), "\n"))
+		stored = strings.ReplaceAll(stored, "% for ", " ") // the healer line puts the number between
+		if !strings.Contains(regexp.MustCompile(`against [0-9.]+ `).ReplaceAllString(stored, "against "), want) {
+			t.Errorf("night %d: stored why does not say %q: %q", i, want, stored)
+		}
+	}
 	if judged != 1 || bytes.Contains(old[1].Night.Bytes, []byte("spec_active_")) {
 		t.Fatalf("judged %d", judged)
 	}
+}
+
+// storedWhy is every activity line of explain.why in a night file.
+func storedWhy(t *testing.T, night []byte) []string {
+	t.Helper()
+	var v any
+	if err := json.Unmarshal(night, &v); err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	var walk func(any)
+	walk = func(v any) {
+		switch v := v.(type) {
+		case map[string]any:
+			if e, ok := v["explain"].(map[string]any); ok {
+				for _, l := range e["why"].([]any) {
+					if strings.Contains(l.(string), "Activity ") {
+						out = append(out, l.(string))
+					}
+				}
+			}
+			for _, x := range v {
+				walk(x)
+			}
+		case []any:
+			for _, x := range v {
+				walk(x)
+			}
+		}
+	}
+	walk(v)
+	return out
 }
