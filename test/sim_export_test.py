@@ -4,13 +4,17 @@ Real TOC modules, mocked client, synthetic data only.
 
 The fixed inventory below is the addon test vector: the website's importer test pastes VECTOR verbatim
 (wow-forever-hub src/lib/bis/sim/import/simImportRelax.test.ts), so a change to the format breaks both sides.
-The Mage talent trees (names, tier, column) are the website's client talent table (1.60.1.71427) in tier/column order;
-the mock hands them out in reverse index order so the export's own sort is what puts them in order.
+The Mage talent trees (names, tier, column) are the website's client talent table (1.60.1.71427) in tier/column order.
+forever_talents.json is that table for all nine classes, written by the website's own code: per talent the name, row, column,
+ranks in a level 60 build, highest rank and spell, and per class the talent field the website expects for that build.
+The talent mock offers what the Forever client offers (Blizzard's 1.60.1.71619 interface code): C_SpecializationInfo and
+C_Traits, no GetTalentInfo. It hands trees and talents out in reverse, so the export's own sort is what puts them in order.
 
 The bank mock is the tab kind (Blizzard's Forever 1.60.1.71619 interface code): container -1 is the keyring, 5 the reagent
 bag, character tabs 6-14, account tabs 15-23, and a tab has slots only while the bank is open. A mock can't prove when the
 real client fills the tabs or in which order it sends its events."""
 import ast
+import json
 from pathlib import Path
 import time
 import unittest
@@ -101,16 +105,55 @@ SIMGEAR = {
 CLIENT = r'''
 STATE.class, STATE.race, STATE.level = "MAGE", "Gnome", 60
 function UnitRace() return "Gnome", STATE.race end
-function GetNumTalentTabs() return SIMTREES and #SIMTREES or 0 end
-function GetTalentTabInfo(tab) return SIMTREES[tab][1], "icon", 0, "bg" end
-function GetNumTalents(tab) return #SIMTREES[tab][2] end
--- reverse index order: the export must sort by tier and column itself
-function GetTalentInfo(tab, i)
-  local list = SIMTREES[tab][2]
-  local t = list[#list + 1 - i]
-  if SIMTALENTSECRET then return t[1], "icon", t[2], t[3], SECRET, t[5] end
-  return t[1], "icon", t[2], t[3], t[4], t[5]
+-- Forever has no such functions; the shared mock's are for the other suites
+GetNumTalentTabs, GetNumTalents, GetTalentTabInfo, GetTalentInfo = nil, nil, nil, nil
+-- Talents: node id = 1000 * tree + 100 - k, so the client's ascending ids are the reverse of the wanted order. Positions
+-- are the client's: 600 units between squares, the three trees next to each other, a few squares 10 units off.
+SPECGROUP, CONFIGS, RANKS, NODES, HEADERS, STAGED = 1, { [1] = 501 }, { [501] = {} }, {}, {}, false
+local LEFT = { 1020, 5020, 9080 }
+function TALENTS(trees)
+  NODES, HEADERS = {}, {}
+  for tab, tree in ipairs(trees) do
+    table.insert(HEADERS, 1, { groupID = 10 + tab, treeID = 77, skillLineID = 0, orderIndex = tab - 1, displayName = tree[1], icon = 1 })
+    for k, t in ipairs(tree[2]) do
+      local id = 1000 * tab + 100 - k
+      local spell = 900000 + id
+      SPELLNAMES[spell] = t[1]
+      NODES[id] = { ID = id, posX = LEFT[tab] + (t[3] - 1) * 600, posY = 2130 + (t[2] - 1) * 600 - (k % 7 == 3 and 10 or 0),
+        entryIDs = { 20000 + id }, groupIDs = { 30 + t[2], 10 + tab }, isVisible = true, maxRanks = t[5], spell = spell }
+      RANKS[501][id] = t[4]
+    end
+  end
 end
+TALENTS(SIMTREES)
+C_SpecializationInfo = {
+  GetActiveSpecGroup = function() return SPECGROUP end,
+  GetCombatConfigIDForSpecGroup = function(group) return CONFIGS[group] end,
+}
+C_Traits = {
+  ConfigHasStagedChanges = function() return STAGED end,
+  GetConfigInfo = function(config) if RANKS[config] then return { ID = config, treeIDs = { 77 } } end end,
+  GetGroupDisplayInfoByTreeID = function(tree) assert(tree == 77); return HEADERS end,
+  GetTreeNodes = function(tree)
+    assert(tree == 77)
+    local ids = {}
+    for id in pairs(NODES) do ids[#ids + 1] = id end
+    table.sort(ids)
+    return ids
+  end,
+  GetNodeInfo = function(config, id)
+    local n = {}
+    for k, v in pairs(NODES[id]) do n[k] = v end
+    n.spell, n.ranksPurchased = nil, RANKS[config][id] or 0
+    -- a rank from an item counts here, and is no talent point
+    n.ranksIncreased = 1
+    n.currentRank = n.ranksPurchased == SECRET and SECRET or n.ranksPurchased + 1
+    n.activeRank = n.currentRank
+    return n
+  end,
+  GetEntryInfo = function(config, entry) assert(RANKS[config]); return { definitionID = 30000 + entry, maxRanks = 5 } end,
+  GetDefinitionInfo = function(def) local n = NODES[def - 50000]; return { spellID = n.spell, overrideName = n.name } end,
+}
 LINKLESS = {}
 function GetInventoryItemID(_, slot)
   if UNREADABLE == slot then return SECRET end
@@ -205,6 +248,10 @@ VECTOR = ('RELAXSIM:2:MAGE:Gnome:60:'
           '17691;17744;16336,0,5;16890,2504;11262;10766:'
           '12930;22339;22335,2504;17045:'
           '1766440000.12930;18397;14558;13001,0,5:97d161')
+
+MAGE_FIELD = VECTOR.split(':')[5]
+NOT_READ = 'Bank: not read yet. Open your bank once, then run this again.'
+TALENT_TABLE = json.loads((ROOT / 'test' / 'forever_talents.json').read_text(encoding='utf-8'))
 
 
 def check_hash(text):
@@ -304,6 +351,18 @@ def saved_char(bank):
     return f'ForeverCoachDB = {{ schema = 1, chars = {{ ["Testwarrior-TestRealm"] = {{ sessions = {{}}, bank = {bank} }} }} }}'
 
 
+def talents(ns):
+    return build(ns).split(':')[5]
+
+
+def class_trees(cls):
+    """Lua that gives the client this class's trees and build from the website's table."""
+    trees = ', '.join('{ %s, { %s } }' % (json.dumps(t['name']), ', '.join(
+        '{ %s, %d, %d, %d, %d }' % (json.dumps(name), row + 1, col + 1, rank, most) for name, row, col, rank, most, _ in t['talents']))
+        for t in TALENT_TABLE[cls]['trees'])
+    return f'RANKS[501] = {{}}; TALENTS({{ {trees} }})'
+
+
 def last_chat(g):
     return g.CHAT[len(g.CHAT)] if len(g.CHAT) else ''
 
@@ -392,15 +451,6 @@ class SimExportTests(unittest.TestCase):
         self.assertIsNone(ns.SimExport.frame, 'no box with an export that would lose an enchant')
         self.assertIn('loading', last_chat(g))
 
-    def test_unreadable_talents_export_no_talents(self):
-        _, g, ns = client('SIMTALENTSECRET = true')
-        text, err = ns.SimExport.Build(ns.SimExport)
-        self.assertIsNone(err)
-        self.assertEqual(text.split(':')[5], '')
-        _, g, ns = client('SIMTREES = nil')
-        text, _ = ns.SimExport.Build(ns.SimExport)
-        self.assertEqual(text.split(':')[5], '')
-
     def test_tokens_are_plain(self):
         _, g, ns = client('STATE.race = "Night Elf|r:x"; STATE.class = "ma:ge"')
         text, _ = ns.SimExport.Build(ns.SimExport)
@@ -411,6 +461,138 @@ class SimExportTests(unittest.TestCase):
         _, g, ns = client('CONT = {}; SIMGEAR = {' + big.replace('; ', ', ') + '}')
         text, _ = ns.SimExport.Build(ns.SimExport)
         self.assertLess(len(text), 2048, len(text))
+
+    # ---- talents ------------------------------------------------------------------------------------------------
+
+    def unread(self, setup, why):
+        """No talents, one line that says why, and the rest of the export unchanged."""
+        with self.subTest(setup=setup):
+            _, g, ns = client(setup)
+            bank_read(g)
+            self.assertEqual(box(g, ns), f'Bank: read 22 Dec 21:46<1766440000>\nTalents could not be read ({why})')
+            text = ns.SimExport.frame.edit.GetText(ns.SimExport.frame.edit)
+            body, _, tail = text.rpartition(':')
+            self.assertEqual(body, VECTOR.rpartition(':')[0].replace(MAGE_FIELD, ''))
+            self.assertEqual(check_hash(body), tail)
+
+    def test_every_class_gives_the_talent_field_the_website_expects(self):
+        self.assertEqual(len(TALENT_TABLE), 9)
+        for cls, c in TALENT_TABLE.items():
+            with self.subTest(cls=cls):
+                _, g, ns = client(f'STATE.class = "{cls}"; {class_trees(cls)}')
+                self.assertEqual(talents(ns), c['field'])
+                self.assertEqual(box(g, ns), NOT_READ, 'nothing to say about the talents')
+
+    def test_the_second_talent_group_is_exported_when_it_is_active(self):
+        second = 'CONFIGS[2] = 502; RANKS[502] = { [3099] = 2, [3098] = 5 }'
+        _, _, ns = client(second + '; SPECGROUP = 2')
+        self.assertEqual(talents(ns), '000000000000000000-00000000000000000-250000000000000000.afa15e')
+        _, _, ns = client(second)
+        self.assertEqual(talents(ns), MAGE_FIELD)
+
+    def test_no_points_spent_is_a_row_of_zeros(self):
+        _, g, ns = client('RANKS[501] = {}')
+        self.assertEqual(talents(ns), '000000000000000000-00000000000000000-000000000000000000.afa15e')
+        self.assertEqual(box(g, ns), NOT_READ)
+
+    def test_ranks_are_the_points_the_player_spent(self):
+        # the mock adds one rank from an item to every talent's current rank
+        for rank in range(6):
+            _, _, ns = client(f'RANKS[501][1098] = {rank}')
+            self.assertEqual(talents(ns)[1], str(rank))
+
+    def test_trees_go_left_to_right_whatever_the_header_order(self):
+        _, _, ns = client('HEADERS = { HEADERS[2], HEADERS[1], HEADERS[3] }; for i, h in ipairs(HEADERS) do h.orderIndex = i end')
+        self.assertEqual(talents(ns), MAGE_FIELD)
+
+    def test_an_override_name_is_the_talent_name(self):
+        _, _, ns = client('NODES[1099].name = "Wand Specialization"; SPELLNAMES[901099] = "Another name"')
+        self.assertEqual(talents(ns), MAGE_FIELD)
+        _, _, ns = client('NODES[1099].name = ""')
+        self.assertEqual(talents(ns), MAGE_FIELD, 'an empty override is none')
+
+    def test_a_hidden_talent_of_a_tree_counts_and_one_outside_does_not(self):
+        _, _, ns = client('NODES[1099].isVisible = false')
+        self.assertEqual(talents(ns), MAGE_FIELD, 'the website lists every talent of a tree')
+        extra = 'NODES[4000] = { ID = 4000, posX = 0, posY = 0, entryIDs = {}, groupIDs = { 99 }, isVisible = %s }'
+        _, _, ns = client(extra % 'false')
+        self.assertEqual(talents(ns), MAGE_FIELD)
+        self.unread(extra % 'true', 'a talent is in no tree')
+
+    def test_talents_that_cannot_be_read_say_why(self):
+        self.unread('CONFIGS = {}', 'no talent setup')
+        self.unread('SPECGROUP = nil', 'no active talent group')
+        self.unread('RANKS = {}', 'no talent setup')
+        self.unread('C_Traits.GetConfigInfo = function() return { treeIDs = {} } end', 'no talent tree')
+        self.unread('STAGED = true', 'talent changes not applied yet')
+        self.unread('HEADERS = { HEADERS[2] }; for id in pairs(NODES) do if id < 2000 or id > 3000 then NODES[id] = nil end end',
+                    'unknown talent layout')
+        self.unread('NODES[1099].groupIDs = { 11, 12 }', 'a talent is in two trees')
+        # 30 units off a square is still that square, as on the website; more is not
+        for axis in ('posX', 'posY'):
+            _, _, ns = client(f'NODES[2090].{axis} = NODES[2090].{axis} + 30')
+            self.assertEqual(talents(ns), MAGE_FIELD)
+            self.unread(f'NODES[2090].{axis} = NODES[2090].{axis} + 40', 'unknown talent layout')
+        self.unread('for id, n in pairs(NODES) do if id > 3000 then n.groupIDs, n.isVisible = {}, false end end', 'unknown talent layout')
+        self.unread('NODES[1099].posX = NODES[1098].posX', 'unknown talent layout')
+        self.unread('NODES[1099].entryIDs = { 21099, 21098 }', 'unknown talent layout')
+        self.unread('NODES[1099].entryIDs = {}', 'unknown talent layout')
+        self.unread('SPELLNAMES[901099] = nil', 'a talent has no name')
+        self.unread('SPELLNAMES[901099] = ""', 'a talent has no name')
+        for rank in ('10', '-1', '1.5'):
+            self.unread(f'RANKS[501][1099] = {rank}', 'a talent rank is wrong')
+
+    def test_a_missing_or_failing_function_is_named(self):
+        self.unread('C_Traits, C_SpecializationInfo = nil, nil', 'GetActiveSpecGroup is missing')
+        for space, names in [('C_SpecializationInfo', ['GetActiveSpecGroup', 'GetCombatConfigIDForSpecGroup']),
+                             ('C_Traits', ['ConfigHasStagedChanges', 'GetConfigInfo', 'GetGroupDisplayInfoByTreeID', 'GetTreeNodes',
+                                           'GetNodeInfo', 'GetEntryInfo', 'GetDefinitionInfo'])]:
+            for name in names:
+                self.unread(f'{space}.{name} = nil', f'{name} is missing')
+                self.unread(f'{space}.{name} = function() error("x") end', f'{name} failed')
+
+    def test_a_value_the_game_hides_is_never_used(self):
+        hidden = 'the game hides them'
+        for name in ['GetActiveSpecGroup', 'GetCombatConfigIDForSpecGroup']:
+            self.unread(f'C_SpecializationInfo.{name} = function() return SECRET end', hidden)
+        for name in ['ConfigHasStagedChanges', 'GetConfigInfo', 'GetGroupDisplayInfoByTreeID', 'GetTreeNodes', 'GetNodeInfo',
+                     'GetEntryInfo', 'GetDefinitionInfo']:
+            self.unread(f'C_Traits.{name} = function() return SECRET end', hidden)
+        self.unread('RANKS[501][1099] = SECRET', hidden)
+        for field in ['posX', 'posY', 'entryIDs', 'groupIDs', 'name', 'spell']:
+            self.unread(f'NODES[1099].{field} = SECRET', hidden)
+        self.unread('NODES[1099].groupIDs = { 99 }; NODES[1099].isVisible = SECRET', hidden)
+        self.unread('NODES[1099].groupIDs = { SECRET, 11 }', hidden)
+        self.unread('NODES[1099].entryIDs = { SECRET }', hidden)
+        self.unread('C_Spell.GetSpellInfo = function() return SECRET end', 'a talent has no name')
+        self.unread('HEADERS[1].groupID = SECRET', hidden)
+        self.unread('C_Traits.GetTreeNodes = function() return { SECRET } end', hidden)
+        self.unread('C_Traits.GetConfigInfo = function() return { treeIDs = { SECRET } } end', hidden)
+        self.unread('C_Traits.GetEntryInfo = function() return { definitionID = SECRET } end', hidden)
+
+    def test_a_third_line_gets_its_own_room(self):
+        lua, _, ns = client('CONFIGS = {}; LOCS[22339] = nil')
+        # the shared mock keeps no sizes: record the last size and corner of the window and its scroll frame
+        ns.SimExport.Frame(ns.SimExport)
+        spy = lua.eval("""function(f)
+          f.SetSize = function(_, w, h) f.size = w .. "x" .. h end
+          f.scroll.SetPoint = function(_, corner, x, y) f.corner = corner .. " " .. x .. " " .. y end
+        end""")
+        f = ns.SimExport.frame
+        spy(f)
+        ns.SimExport.Show(ns.SimExport)
+        self.assertEqual((f.size, f.corner), ('480x216', 'TOPLEFT 12 -78'))
+        lua.execute('CONFIGS = { 501 }')
+        ns.SimExport.Show(ns.SimExport)
+        self.assertEqual((f.size, f.corner), ('480x202', 'TOPLEFT 12 -64'))
+
+    def test_the_talent_line_joins_the_other_lines_and_goes_away(self):
+        lua, g, ns = client('CONFIGS = {}; LOCS[22339] = nil')
+        left_out = NOT_READ + '\n1 bag item could not be read and is left out.'
+        self.assertEqual(box(g, ns), left_out + '\nTalents could not be read (no talent setup)')
+        lua.execute('CONFIGS = { 501 }')
+        self.assertEqual(box(g, ns), left_out)
+        self.assertEqual(talents(ns), MAGE_FIELD)
 
     # ---- bags and bank ------------------------------------------------------------------------------------------
 
