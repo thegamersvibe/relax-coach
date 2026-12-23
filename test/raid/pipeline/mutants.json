@@ -363,6 +363,34 @@
     "rule": "FU-W3 (a): the Why reads the stored facts, never the events; read from the events, the streamed read (events dropped) has no facts and loses the lines"
   },
   {
+    "file": "desktop/internal/raid/pipeline/night_explain.go",
+    "old": "result.CutUnits(best.Name, max(1, room-result.LineUnits(before+after)))",
+    "new": "best.Name",
+    "killed_by": "TestExplainLineLimitKeepsComparison",
+    "rule": "a long boss name gives way to the comparison"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/night_explain.go",
+    "old": "if result.LineUnits(example+note) <= room {",
+    "new": "if true {",
+    "killed_by": "TestExplainLineLimitKeepsComparison",
+    "rule": "the death note only where it fits whole"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/night_explain.go",
+    "old": "-len(\"Pull 999: \"))",
+    "new": "+0*len(\"Pull 999: \"))",
+    "killed_by": "TestExplainLineLimitKeepsComparison",
+    "rule": "room for the pull prefix"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain_activity.go",
+    "old": "\t\tif len(from) == 3 {\n",
+    "new": "\t\tif len(from) == 4 {\n",
+    "killed_by": "TestExplainLineLimitMixedNight",
+    "rule": "the three-way comparison keeps its end"
+  },
+  {
     "file": "desktop/internal/raid/pipeline/page.go",
     "old": "MeleeCells: meleeCellsReady, Swings: playerAvoid.Swings, dropped: dropped})",
     "new": "MeleeCells: meleeCellsReady, dropped: dropped})",

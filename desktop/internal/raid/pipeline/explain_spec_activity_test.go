@@ -95,7 +95,7 @@ func TestExplainSpecActivity(t *testing.T) {
 		"healer_mixed": {"healer", []actPull{{false, need(spec(36000, 3, 4), 50000, 20000, 0)}, {true, need(role(36000, 1, 2), 50000, 20000, 0)}},
 			healing + " against 62.5% for public players of your spec on the boss (1 pull), our own raid (1); wipes: the pull's own level taken out"},
 		"healer_all_dry": {"healer", []actPull{{false, need(spec(36000, 3, 4), 300000, 80000, 100000)}, {true, pooled(need(spec(36000, 3, 4), 50000, 20000, 0))}, {true, need(role(36000, 1, 2), 50000, 20000, 0)}},
-			healing + " (100 s dry left out) against 70.8% for public players of your spec on the boss (1 pull), over all bosses (1), our own raid (1); wipes: the pull's own level taken out"},
+			healing + " (100 s dry left out) against 70.8% for public players of your spec on the boss (1 pull), over all bosses (1), our own raid (1); wipes: own level taken out"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := cardLine(t, actInput(t, tc.role, tc.pulls...)); !strings.HasSuffix(got, tc.want) {
