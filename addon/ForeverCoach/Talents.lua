@@ -5,9 +5,11 @@ local T = {}
 FC.Talents = T
 
 -- Returns nil when there's no build for this class/spec or the talents can't be read, else a plan:
--- { source, url, next = {level, name, points}, timeline = {...}, offPlan = n, unspent, gaps }
--- gaps: the guide names talents (or ranks) this client doesn't have. Those steps are left out, and what the player took
--- instead is not called a mistake.
+-- { source, url, next = {level, name}, upcoming = { {level, name}, ... }, timeline = {...}, offPlan = n, unspent, gaps, early }
+-- gaps: the guide names a talent (or rank) this client doesn't have. The plan ends before that step, since the later ones
+-- can need its points, and what the player took instead is not called a mistake.
+-- The place in the guide is the number of talent points, not the level: the legacy perk Talented gives points early.
+-- early: by how many levels. A step's level is the one this player reaches it at; the guide's own is level + early.
 function T:Plan(snap, spec)
     if not spec then return nil end
     local key = tostring(snap.class) .. ":" .. tostring(spec)
@@ -16,30 +18,35 @@ function T:Plan(snap, spec)
     local t = snap.talents or {}
     if t.why then return nil end
     local ranks, detailed = t.ranks or {}, t.detailed
-    local order, asked, gaps = {}, {}, false
+    local order, asked, gaps = {}, {}, false -- one step per talent point
     for _, step in ipairs(b.order) do
         local name = step[2]
         asked[name] = (asked[name] or 0) + 1
         if detailed and name ~= "*" and (not ranks[name] or asked[name] > (t.max and t.max[name] or math.huge)) then
             gaps = true
-        else
-            order[#order + 1] = step
+            break
         end
+        order[#order + 1] = step
     end
-    local lvl = snap.level or 1
-    -- expected ranks per talent at this level
+    local byLevel = math.max(0, (snap.level or 1) - 9) -- the points a level gives without the perk
+    local points = 0
+    for _, tab in ipairs(t.tabs or {}) do points = points + (tab.spent or 0) end
+    if detailed and type(t.unspent) == "number" then points = points + t.unspent else points = math.max(points, byLevel) end
+    -- how many levels ahead of the guide the points come; a point that is late after a level-up moves nothing
+    local early = points > 0 and math.max(0, points - ((snap.level or 1) - 9)) or 0
+    -- expected ranks per talent with these points
     local want, wantAny = {}, 0
     local timeline = {}
     local totals, seen = {}, {}
     for _, step in ipairs(order) do totals[step[2]] = (totals[step[2]] or 0) + 1 end
-    for _, step in ipairs(order) do
+    for i, step in ipairs(order) do
         local L, name = step[1], step[2]
-        local state = (L <= lvl) and "due" or "later"
+        local state = (i <= points) and "due" or "later"
         seen[name] = (seen[name] or 0) + 1
         local label = name == "*" and ("any " .. (b.tree or "") .. " talent")
             or (totals[name] > 1 and (name .. " " .. seen[name] .. "/" .. totals[name]) or name)
-        timeline[#timeline + 1] = { level = L, name = label, raw = name, state = state }
-        if L <= lvl then
+        timeline[#timeline + 1] = { level = L - early, name = label, raw = name, state = state }
+        if i <= points then
             if name == "*" then wantAny = wantAny + 1 else want[name] = (want[name] or 0) + 1 end
         end
     end
@@ -65,7 +72,7 @@ function T:Plan(snap, spec)
             if s.state == "todo" and not nextStep then nextStep = s end
         end
     end
-    -- points in talents the guide doesn't list up to this level (only when talent detail is readable)
+    -- points in talents the guide doesn't list up to this point (only when talent detail is readable)
     local offPlan = 0
     if detailed and not gaps then
         local guideNames = {}
@@ -81,9 +88,9 @@ function T:Plan(snap, spec)
             end
         end
     end
-    -- what's next after the current level
+    -- what's next after the current points
     local upcoming = {}
     for _, s in ipairs(timeline) do if s.state == "later" and #upcoming < 3 then upcoming[#upcoming + 1] = s end end
     return { source = b.source, url = b.url, note = b.note, next = nextStep, upcoming = upcoming, offPlan = offPlan,
-        detailed = detailed, gaps = gaps, unspent = t.unspent, timeline = timeline }
+        detailed = detailed, gaps = gaps, early = early, unspent = t.unspent, timeline = timeline }
 end

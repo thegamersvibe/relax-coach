@@ -1287,6 +1287,10 @@ class CoachTalentTests(unittest.TestCase):
                         self.assertNotIn('Talents differ', text)
                         # the next point comes at the next level
                         self.assertIn('Talents next|r  ' + ', '.join(f'{level + n}: {step_label(key, 9 + points + n)}' for n in (1, 2, 3)) + '\n', text)
+                        # the desktop app shows the saved timeline around the player's level
+                        steps = list(char.talentPlan.timeline.values())
+                        self.assertEqual([s.level for s in steps if s.state == 'later'][:3], [level + n for n in (1, 2, 3)])
+                        self.assertEqual([s.level for s in steps if s.state != 'later'][-1], level)
                         self.assertEqual('unspent' in text, unspent > 0)
                         if unspent:
                             self.assertIn(f'{unspent} unspent talent point', text)
@@ -1300,6 +1304,14 @@ class CoachTalentTests(unittest.TestCase):
         ns.Refresh(ns, 'test')
         self.assertIn('Talents differ from the guide at level 13', window(ns))
         self.assertIn("5 talent points outside the guide's plan", window(ns))
+
+    def test_a_plan_saved_by_an_older_version_is_still_worded_at_logout(self):
+        _, _, ns, char = coach('MAGE', 17, spend('MAGE', order('MAGE:frost', 12) + ['Incineration'] * 5))
+        char.specOverride = 'frost'
+        ns.Refresh(ns, 'test')
+        char.talentPlan.early = None
+        findings = ns.Audit.Run(ns.Audit, char)
+        self.assertIn('Talents differ from the guide at level 13', [f.text for f in findings.values()])
 
     def test_a_level_up_whose_point_is_not_there_yet_corrects_nothing(self):
         _, _, ns, _ = coach('WARRIOR', 21, spend('WARRIOR', order('WARRIOR:fury', 20)))
