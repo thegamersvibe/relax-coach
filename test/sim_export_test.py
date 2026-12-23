@@ -1441,6 +1441,29 @@ class SimExportTests(unittest.TestCase):
                 g.CLOSEBANK()
                 self.assertEqual('14558' in build(ns), kept)
 
+    def test_a_tab_that_joins_the_list_starts_the_wait_again(self):
+        # a first visit: tab 6 is blank, tab 7 is only listed after 3 s and holds cloth
+        _, g, ns = client(TIMED + 'CHARTABS = { 6 }; EMPTYTAB(6); CONT[7] = { 98, { [1] = { 2589 } } }')
+        g.OPENBANK()
+        g.WAIT(3)
+        g.CHARTABS[2] = 7
+        g.FIRE('BANK_TABS_CHANGED')
+        g.WAIT(0.9)
+        self.assertIsNone(ns.Char(ns).bank.char)
+        g.WAIT(0.3)
+        self.assertIsNotNone(ns.Char(ns).bank.char)
+
+    def test_a_bank_that_can_not_be_read_is_given_up_after_the_last_try(self):
+        lua, g, ns = client(TIMED + 'view = C_Bank.CanViewBank; C_Bank.CanViewBank = function(kind) return kind == 2 end')
+        g.OPENBANK()
+        g.WAIT(6)
+        lua.execute('C_Bank.CanViewBank = view')
+        g.WAIT(6)
+        self.assertIsNone(ns.Char(ns).bank.char)
+        g.FIRE('BAG_UPDATE_DELAYED')
+        g.WAIT(1.2)
+        self.assertEqual(build(ns), VECTOR)
+
     def test_looks_of_different_visits_never_add_up(self):
         lua, g, ns = open_bank()
         g.CLOSEBANK()
