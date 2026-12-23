@@ -148,6 +148,41 @@
     "rule": "role not total raid or spec"
   },
   {
+    "file": "desktop/internal/raid/score/measure_activity.go",
+    "old": "\t\t\tchannels.died(e.TimeMs)\n",
+    "new": "\t\t\tfor _, h := range channels {\n\t\t\t\th.finish(spans, e.TimeMs)\n\t\t\t}\n\t\t\tclear(channels)\n",
+    "killed_by": "TestDeathIsNoChannelEnd",
+    "rule": "a death is no end of a channel"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_activity.go",
+    "old": "\t\t\tchannels.died(e.TimeMs)\n",
+    "new": "\t\t\tclear(channels)\n",
+    "killed_by": "TestDeathIsNoChannelEnd",
+    "rule": "a removal logged after the death line still ends the channel"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_activity.go",
+    "old": "\t\tend = min(end, h.active.died.V)\n",
+    "new": "\t\tend = min(end, h.active.died.V+1_000_000)\n",
+    "killed_by": "TestDeathIsNoChannelEnd",
+    "rule": "a removal in the next life ends the hold at the death"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_activity.go",
+    "old": "\t\tif !h.active.died.Present {\n",
+    "new": "\t\tif true {\n",
+    "killed_by": "TestDeathIsNoChannelEnd",
+    "rule": "the first death after the opening ends the hold"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_activity.go",
+    "old": "\t\tif h.active.cast <= 0 {\n",
+    "new": "\t\tif false {\n",
+    "killed_by": "TestDeathIsNoChannelEnd",
+    "rule": "an opening cut by death opens nothing"
+  },
+  {
     "file": "desktop/internal/raid/score/measure_output.go",
     "old": "n < c.Scoring.Confidence.MinMeasurablePlayers",
     "new": "n < 1",
