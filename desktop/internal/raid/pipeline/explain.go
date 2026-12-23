@@ -316,6 +316,8 @@ type partEvidence struct {
 	medians  []*big.Rat // per-fight role median share (activity)
 	medianMs *big.Rat   // sum of median share × pull length (activity)
 	medianW  int64      // sum of the pull lengths medianMs weighs
+	whole    sharePool  // what whole-pull activity was compared with
+	need     sharePool  // what need-aware healer activity was compared with
 	equal    *big.Rat   // sum of each pull's team amount / its team size (healer)
 	// equalAnswered is equal for answered healing (team_answered, 1.10.5).
 	equalAnswered *big.Rat
@@ -413,8 +415,10 @@ func gather(in ExplainInput, name string) partEvidence {
 			if n := c["baseline_players"]; n > 0 && c["team_answered"] > 0 {
 				e.equalAnswered.Add(e.equalAnswered, big.NewRat(c["team_answered"], n))
 			}
+			// "external:<source>:<date>" (score/forever.go); anything else is our own raid.
+			source, date, _ := strings.Cut(strings.TrimPrefix(p.Baseline, "external:"), ":")
 			switch {
-			case strings.HasPrefix(p.Baseline, "external:forever-logs:") && c["compared_ms"] > 0 && c["baseline_median_num"] > 0 && c["baseline_median_den"] > 0:
+			case strings.HasPrefix(p.Baseline, "external:") && c["compared_ms"] > 0 && c["baseline_median_num"] > 0 && c["baseline_median_den"] > 0:
 				rate := big.NewRat(c["compared_total"]*time.Second.Milliseconds(), c["compared_ms"])
 				r := new(big.Rat).Quo(rate, big.NewRat(c["baseline_median_num"], c["baseline_median_den"]))
 				e.ratios = append(e.ratios, r)
@@ -422,12 +426,12 @@ func gather(in ExplainInput, name string) partEvidence {
 				if bear {
 					profile = "DRUID.bear"
 				}
-				line := ratio(r) + " the forever-logs median for " + profile + " on " + f.Name
+				line := ratio(r) + " the " + source + " median for " + profile + " on " + f.Name
 				entries := ""
 				if p.BaselineEntries.Present {
 					entries = "baseline n=" + strconv.FormatInt(p.BaselineEntries.V, 10) + ", "
 				}
-				line += " (" + entries + strings.TrimPrefix(p.Baseline, "external:forever-logs:") + ")"
+				line += " (" + entries + date + ")"
 				if bear {
 					line += ". Compared with bear tanks (Guardian) on this boss: in bear form " + pct(c["druid_form_bear_ms"], druidFormMs(c)) + " of the pull"
 				}
@@ -447,6 +451,11 @@ func gather(in ExplainInput, name string) partEvidence {
 			case name == "activity" && c["baseline_active_num"] > 0 && c["baseline_active_den"] > 0:
 				m := big.NewRat(c["baseline_active_num"], c["baseline_active_den"])
 				e.medians = append(e.medians, m)
+				if n := c["need_ms"] - c["forced_idle_ms"]; c["need_ms"] > 0 && n > 0 {
+					e.need.add(m, n, c, f)
+				} else if c["need_ms"] == 0 && c["fight_ms"] > 0 {
+					e.whole.add(m, c["fight_ms"], c, f)
+				}
 				if c["fight_ms"] > 0 {
 					e.medianMs.Add(e.medianMs, new(big.Rat).Mul(m, big.NewRat(c["fight_ms"], 1)))
 					e.medianW += c["fight_ms"]
@@ -1111,7 +1120,14 @@ func drive(in ExplainInput, name string, e partEvidence) (string, []fixOption) {
 		if c["need_ms"] > 0 && c["need_ms"]-c["forced_idle_ms"] > 0 {
 			d := "active " + ratPct1(big.NewRat(c["need_active_ms"], c["need_ms"]-c["forced_idle_ms"])) + " of the time someone needed healing"
 			if c["forced_idle_ms"] > 0 {
-				d += fmt.Sprintf(" (%d s dry with every mana recovery on cooldown left out)", c["forced_idle_ms"]/int64(time.Second/time.Millisecond))
+				why := " with every mana recovery on cooldown"
+				if e.need.wipes > 0 || e.need.kinds() > 1 {
+					why = "" // with a long comparison the full note passes the line limit
+				}
+				d += fmt.Sprintf(" (%d s dry%s left out)", c["forced_idle_ms"]/msPerSecond, why)
+			}
+			if e.need.weight > 0 {
+				d += " against " + e.need.text()
 			}
 			return d, nil
 		}
@@ -1125,6 +1141,9 @@ func drive(in ExplainInput, name string, e partEvidence) (string, []fixOption) {
 			o, r := ratPct1(own), ratPct1(m)
 			if o == r {
 				return "", nil // pooled time equals the median: no fact explains the per-pull loss
+			}
+			if e.whole.boss+e.whole.pooled > 0 {
+				return d + " against " + e.whole.text(), nil
 			}
 			d = "active " + o + " of the pull (casts, global cooldowns and melee) against a role median of " + r + " weighted by pull length"
 		}

@@ -90,7 +90,7 @@ func TestStockSingleTankedBossLowersCoverage(t *testing.T) {
 }
 
 // A core-less fight adds no points: here it scores 100.0 on its measured part
-// while the measured fights score 70.0, so a points leak would move the night
+// while the measured fights score 47.5, so a points leak would move the night
 // score. 50% output (core), 50% mechanics, deaths the only mechanics measure.
 func TestCorelessFightAddsNoPoints(t *testing.T) {
 	c := config(t)
@@ -106,7 +106,7 @@ func TestCorelessFightAddsNoPoints(t *testing.T) {
 	}
 	p := measured[0].Players[0]
 	control := playerScore(t, score.Score(measured, deaths, nil, c), p)
-	if control.Tenths != model.Some(700) || control.Coverage != 100 || !control.Rank.Present {
+	if control.Tenths != model.Some(475) || control.Coverage != 100 || !control.Rank.Present {
 		t.Fatalf("control: score=%v coverage=%d rank=%v", control.Tenths, control.Coverage, control.Rank)
 	}
 	missing := coreless(measured[0], "boss-coreless")
@@ -121,7 +121,7 @@ func TestCorelessFightAddsNoPoints(t *testing.T) {
 		if row.Tenths != model.Some(1000) || row.Coverage != 50 || row.UnrankedReason != model.CorePartReason("output") {
 			t.Fatalf("core-less row: score=%v coverage=%d reason=%q", row.Tenths, row.Coverage, row.UnrankedReason)
 		}
-		// Its points would give 4*70*1 + 100*0.5 over 4.5 = 73.3.
+		// Its points would give 4*47.5*1 + 100*0.5 over 4.5 = 53.3.
 		if n.Tenths != control.Tenths || n.Coverage != 80 || !n.Rank.Present || n.UnrankedReason != "" {
 			t.Fatalf("night with a core-less fight: score=%v (want %v) coverage=%d rank=%v reason=%q", n.Tenths, control.Tenths, n.Coverage, n.Rank, n.UnrankedReason)
 		}

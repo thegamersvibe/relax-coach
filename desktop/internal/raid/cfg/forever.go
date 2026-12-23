@@ -85,6 +85,50 @@ type ForeverCell struct {
 	Median  float64 `json:"median"`
 	P75     float64 `json:"p75"`
 	Entries int64   `json:"entries"`
+	// P90 and Pooled belong to the share metrics only (ShareMetric): the top
+	// tenth's share, and whether the numbers are the spec's over all bosses.
+	P90    *float64 `json:"p90,omitempty"`
+	Pooled *bool    `json:"pooled,omitempty"`
+}
+
+// The share metrics (scoring 1.11.0): the part of a kill a player of the spec
+// was active, over the whole pull, or for a healer over the time someone
+// needed healing. Values are shares of 1. Warcraft Logs files only.
+const (
+	MetricActivity     = "activity"
+	MetricActivityNeed = "activity_need"
+)
+
+// ShareMetric reports a metric whose cells hold shares, not rates.
+func ShareMetric(metric string) bool { return metric == MetricActivity || metric == MetricActivityNeed }
+
+func (v ForeverCell) clone() ForeverCell {
+	v.Profile, v.P90, v.Pooled = copyPointer(v.Profile), copyPointer(v.P90), copyPointer(v.Pooled)
+	return v
+}
+
+// checkShare is the extra shape of a share cell, and the refusal of its two
+// fields on any other metric. The caller has checked median and p75.
+func (v ForeverCell) checkShare(wcl bool) error {
+	if !ShareMetric(v.Metric) {
+		if v.P90 != nil {
+			return fmt.Errorf(".p90: only for activity metrics")
+		}
+		if v.Pooled != nil {
+			return fmt.Errorf(".pooled: only for activity metrics")
+		}
+		return nil
+	}
+	if !wcl {
+		return fmt.Errorf(".metric: %s needs a Warcraft Logs file", v.Metric)
+	}
+	if v.Median <= 0 {
+		return fmt.Errorf(".median: a share must be above 0")
+	}
+	if v.P90 == nil || *v.P90 < v.P75 || *v.P90 > 1 {
+		return fmt.Errorf(".p90: required, at least p75 and at most 1")
+	}
+	return nil
 }
 
 func (b *ForeverBaseline) clone() *ForeverBaseline {
@@ -99,7 +143,7 @@ func (b *ForeverBaseline) clone() *ForeverBaseline {
 	}
 	out.Cells = slices.Clone(b.Cells)
 	for i := range out.Cells {
-		out.Cells[i].Profile = copyPointer(out.Cells[i].Profile)
+		out.Cells[i] = out.Cells[i].clone()
 	}
 	return &out
 }
@@ -130,6 +174,16 @@ var formerForeverProfiles = map[string]string{
 	"MAGE.battlemage_frost":   "MAGE",
 	"MAGE.battlemage_fire":    "MAGE",
 	"MAGE.battlemage_arcane":  "MAGE",
+}
+
+// maxSafeCount is the largest count the site reads exactly (2^53-1). A part's
+// evidence carries a cell's entries to it.
+const maxSafeCount = math.MaxInt64 >> 10
+
+// CheckForever reads a snapshot with this config's own loader, without
+// installing it.
+func (c *Config) CheckForever(raw []byte) (*ForeverBaseline, error) {
+	return decodeForever(raw, c.readOnly())
 }
 
 func decodeForever(raw []byte, c *Config) (*ForeverBaseline, error) {
@@ -170,6 +224,18 @@ func decodeForever(raw []byte, c *Config) (*ForeverBaseline, error) {
 			return nil, fmt.Errorf("bosses[%d].source: cannot be empty", i)
 		}
 	}
+	// An explicit null would read as absent: refuse it.
+	var rawCells []map[string]json.RawMessage
+	if err := json.Unmarshal(fields["cells"], &rawCells); err != nil {
+		return nil, err
+	}
+	for i, v := range rawCells {
+		for _, key := range []string{"p90", "pooled"} {
+			if s, ok := v[key]; ok && bytes.Equal(s, []byte("null")) {
+				return nil, fmt.Errorf("cells[%d].%s: cannot be null", i, key)
+			}
+		}
+	}
 	if c.Scoring.ForeverBaseline == nil {
 		return nil, fmt.Errorf("forever_baseline: policy not configured")
 	}
@@ -203,11 +269,30 @@ func decodeForever(raw []byte, c *Config) (*ForeverBaseline, error) {
 	if b.Build != "" && !regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$`).MatchString(b.Build) {
 		return nil, fmt.Errorf("build: expected client version.build")
 	}
-	if b.Source.Name != "Forever Logs" || (b.Source.URL != "https://foreverlogs.gg" && !strings.HasPrefix(b.Source.URL, "https://foreverlogs.gg/")) {
-		return nil, fmt.Errorf("source: expected Forever Logs attribution")
+	// The file names its provider by an exact pair: Forever Logs with a
+	// foreverlogs.gg URL (kept as the rollback path), or Warcraft Logs with
+	// a forever.warcraftlogs.com URL. Each provider states its own damage mode.
+	wcl := false
+	switch {
+	case attributed(b.Source, "Forever Logs", "https://foreverlogs.gg"):
+		if b.Source.Filters.DamageMode != "standard" {
+			return nil, fmt.Errorf("source.filters.damageMode: expected standard")
+		}
+	case attributed(b.Source, "Warcraft Logs", "https://forever.warcraftlogs.com"):
+		wcl = true
+		if b.Source.Filters.DamageMode != "all-enemies" {
+			return nil, fmt.Errorf("source.filters.damageMode: expected all-enemies")
+		}
+	default:
+		return nil, fmt.Errorf("source: expected Forever Logs or Warcraft Logs attribution")
 	}
-	if b.Source.Filters.DamageMode != "standard" {
-		return nil, fmt.Errorf("source.filters.damageMode: expected standard")
+	// An empty Warcraft Logs file would replace the cache and drop every
+	// outside comparison at once; refusing it keeps the file the app has.
+	if wcl && len(b.Bosses) == 0 {
+		return nil, fmt.Errorf("bosses: a Warcraft Logs file needs at least one boss")
+	}
+	if wcl && len(b.Cells) == 0 {
+		return nil, fmt.Errorf("cells: a Warcraft Logs file needs at least one cell")
 	}
 	bosses := map[int64]bool{}
 	encounters := map[int64]bool{}
@@ -215,11 +300,24 @@ func decodeForever(raw []byte, c *Config) (*ForeverBaseline, error) {
 		if v.BossID <= 0 || bosses[v.BossID] || v.Kills < 0 || strings.TrimSpace(v.Name) == "" {
 			return nil, fmt.Errorf("bosses[%d]: invalid or duplicate boss", i)
 		}
+		if v.Kills > maxSafeCount {
+			return nil, fmt.Errorf("bosses[%d].kills: above %d", i, int64(maxSafeCount))
+		}
 		bosses[v.BossID] = true
 		switch v.Source {
 		case "", ForeverSourceForeverLogs, ForeverSourceWarcraftLogs:
 		default:
 			return nil, fmt.Errorf("bosses[%d].source: expected %s or %s", i, ForeverSourceWarcraftLogs, ForeverSourceForeverLogs)
+		}
+		// An absent source reads as foreverlogs, so a Warcraft Logs file names
+		// warcraftlogs on every boss and never writes the forever-logs label.
+		if wcl && v.Source != ForeverSourceWarcraftLogs {
+			return nil, fmt.Errorf("bosses[%d].source: expected warcraftlogs in a Warcraft Logs file", i)
+		}
+		// A Forever Logs file holds standard-mode numbers, so it never labels
+		// a boss warcraftlogs: nights would credit Warcraft Logs with them.
+		if !wcl && v.Source == ForeverSourceWarcraftLogs {
+			return nil, fmt.Errorf("bosses[%d].source: expected foreverlogs in a Forever Logs file", i)
 		}
 		if v.EncounterID != nil {
 			id := *v.EncounterID
@@ -235,7 +333,7 @@ func decodeForever(raw []byte, c *Config) (*ForeverBaseline, error) {
 		if !bosses[v.BossID] {
 			return nil, fmt.Errorf("cells[%d].bossId: unknown boss", i)
 		}
-		if v.Metric != "dps" && v.Metric != "hps" {
+		if v.Metric != "dps" && v.Metric != "hps" && !ShareMetric(v.Metric) {
 			return nil, fmt.Errorf("cells[%d].metric: unknown metric", i)
 		}
 		if math.IsNaN(v.Median) || math.IsInf(v.Median, 0) || v.Median < 0 {
@@ -244,8 +342,14 @@ func decodeForever(raw []byte, c *Config) (*ForeverBaseline, error) {
 		if math.IsNaN(v.P75) || math.IsInf(v.P75, 0) || v.P75 < v.Median {
 			return nil, fmt.Errorf("cells[%d].p75: must be finite and at least median", i)
 		}
+		if err := v.checkShare(wcl); err != nil {
+			return nil, fmt.Errorf("cells[%d]%w", i, err)
+		}
 		if v.Entries < 0 {
 			return nil, fmt.Errorf("cells[%d].entries: must be non-negative", i)
+		}
+		if v.Entries > maxSafeCount {
+			return nil, fmt.Errorf("cells[%d].entries: above %d", i, int64(maxSafeCount))
 		}
 		if strings.TrimSpace(v.Class) == "" || strings.TrimSpace(v.Spec) == "" {
 			return nil, fmt.Errorf("cells[%d]: class and spec required", i)
@@ -278,6 +382,12 @@ func decodeForever(raw []byte, c *Config) (*ForeverBaseline, error) {
 	return &b, nil
 }
 
+// attributed reports whether src is the exact name with host either bare or
+// followed by a "/" path.
+func attributed(src ForeverSource, name, host string) bool {
+	return src.Name == name && (src.URL == host || strings.HasPrefix(src.URL, host+"/"))
+}
+
 // ForeverCell returns only usable spec+boss cells. Thin, unmapped, split and
 // zero-median cells retain role scoring; a zero denominator cannot calibrate.
 func (c *Config) ForeverCell(encounter int64, profile, metric string) (ForeverCell, string, bool) {
@@ -301,8 +411,7 @@ func (c *Config) ForeverCell(encounter int64, profile, metric string) (ForeverCe
 	}
 	for _, v := range b.Cells {
 		if v.BossID == boss && v.Metric == metric && v.Profile != nil && *v.Profile == profile && v.Entries >= int64(c.Scoring.ForeverBaseline.MinEntries) && v.Median > 0 {
-			v.Profile = copyPointer(v.Profile)
-			return v, b.Date, true
+			return v.clone(), b.Date, true
 		}
 	}
 	return ForeverCell{}, "", false

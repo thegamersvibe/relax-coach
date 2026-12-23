@@ -8,20 +8,21 @@ import (
 
 func TestRaidPageNativePickerSpec(t *testing.T) {
 	for _, kind := range []string{"log", "officer"} {
-		title, flags := nativePickerSpec(kind)
-		if flags&0x4000 == 0 || flags&0x40 == 0 || flags&0x1 != 0 || !strings.Contains(strings.ToLower(title), kind) {
+		title, flags, filter := nativePickerSpec(kind)
+		// Real, existing files and paths only; the working directory stays put.
+		if flags&0x1848 != 0x1848 || len(filter) != 4 || filter[3] != "*.*" || !strings.Contains(strings.ToLower(title), kind) {
 			t.Fatal("file picker hides files or has wrong purpose")
 		}
 	}
-	title, flags := nativePickerSpec("folder")
-	if flags != 0x41 || !strings.Contains(title, "game folder") {
+	title, flags, filter := nativePickerSpec("folder")
+	if flags != 0x41 || filter != nil || !strings.Contains(title, "game folder") {
 		t.Fatal("folder picker changed")
 	}
 	source, err := os.ReadFile("native_windows.go")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"chooseFile: w.chooseFile", "nativePickerSpec(kind)", "w.dispatch(func()"} {
+	for _, want := range []string{"chooseFile: w.chooseFile", "nativePickerSpec(kind)", "raidPickerStart(game)", "w.dispatch(func()"} {
 		if !strings.Contains(string(source), want) {
 			t.Fatalf("native picker not wired: %s", want)
 		}

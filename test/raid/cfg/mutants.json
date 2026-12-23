@@ -1179,20 +1179,6 @@
   },
   {
     "file": "desktop/internal/raid/cfg/forever.go",
-    "old": "if b.Source.Name != \"Forever Logs\" || (",
-    "new": "if false && (",
-    "killed_by": "TestForeverLoaderRefusalGuards",
-    "rule": "Forever r1: source_any"
-  },
-  {
-    "file": "desktop/internal/raid/cfg/forever.go",
-    "old": "if b.Source.Filters.DamageMode != \"standard\" {",
-    "new": "if false {",
-    "killed_by": "TestForeverLoaderRefusalGuards",
-    "rule": "Forever r1: damage_mode_any"
-  },
-  {
-    "file": "desktop/internal/raid/cfg/forever.go",
     "old": "v.BossID <= 0 || bosses[v.BossID] ||",
     "new": "v.BossID <= 0 ||",
     "killed_by": "TestForeverLoaderRefusalGuards",
@@ -2599,6 +2585,97 @@
     "rule": "CARRIER an aura applied to a corpse (cfg.Corpses) makes no carrier, #204"
   },
   {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "\tcase attributed(b.Source, \"Forever Logs\", \"https://foreverlogs.gg\"):\n",
+    "new": "\tcase false:\n",
+    "killed_by": "TestForeverForeverLogsFileStillAccepted",
+    "rule": "1.11.0: Forever Logs file refused (rollback path lost)"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "\tcase attributed(b.Source, \"Warcraft Logs\", \"https://forever.warcraftlogs.com\"):\n",
+    "new": "\tcase false:\n",
+    "killed_by": "TestForeverWarcraftLogsFileAccepted",
+    "rule": "1.11.0: Warcraft Logs file refused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "\t\treturn nil, fmt.Errorf(\"source: expected Forever Logs or Warcraft Logs attribution\")\n",
+    "new": "",
+    "killed_by": "TestForeverWarcraftLogsFileWrongURLRefused",
+    "rule": "1.11.0: any file attribution admitted"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if b.Source.Filters.DamageMode != \"standard\" {",
+    "new": "if false {",
+    "killed_by": "TestForeverDamageModePairsWithSource",
+    "rule": "1.11.0: Forever Logs file without damageMode standard"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if b.Source.Filters.DamageMode != \"all-enemies\" {",
+    "new": "if false {",
+    "killed_by": "TestForeverDamageModePairsWithSource",
+    "rule": "1.11.0: Warcraft Logs file without damageMode all-enemies"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if b.Source.Filters.DamageMode != \"all-enemies\" {",
+    "new": "if b.Source.Filters.DamageMode != \"standard\" {",
+    "killed_by": "TestForeverWarcraftLogsFileAccepted",
+    "rule": "1.11.0: Warcraft Logs file held to the Forever Logs damage mode"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "\t\twcl = true\n",
+    "new": "",
+    "killed_by": "TestForeverWarcraftLogsFileBossSources",
+    "rule": "1.11.0: Warcraft Logs file boss check never armed"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if wcl && v.Source != ForeverSourceWarcraftLogs {",
+    "new": "if wcl && v.Source == ForeverSourceForeverLogs {",
+    "killed_by": "TestForeverWarcraftLogsFileBossSources",
+    "rule": "1.11.0: absent boss source admitted in a Warcraft Logs file"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if wcl && v.Source != ForeverSourceWarcraftLogs {",
+    "new": "if wcl && v.Source == \"\" {",
+    "killed_by": "TestForeverWarcraftLogsFileBossSources",
+    "rule": "1.11.0: foreverlogs boss admitted in a Warcraft Logs file"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if wcl && v.Source != ForeverSourceWarcraftLogs {",
+    "new": "if _ = wcl; v.Source != ForeverSourceWarcraftLogs {",
+    "killed_by": "TestForeverForeverLogsFileStillAccepted",
+    "rule": "1.11.0: boss check applied to a Forever Logs file"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "return src.Name == name && (src.URL == host || strings.HasPrefix(src.URL, host+\"/\"))",
+    "new": "return (src.URL == host || strings.HasPrefix(src.URL, host+\"/\"))",
+    "killed_by": "TestForeverWarcraftLogsFileWrongURLRefused",
+    "rule": "1.11.0: attribution name ignored (cross pair admitted)"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "return src.Name == name && (src.URL == host || strings.HasPrefix(src.URL, host+\"/\"))",
+    "new": "return src.Name == name && (strings.HasPrefix(src.URL, host+\"/\"))",
+    "killed_by": "TestForeverWarcraftLogsFileAccepted",
+    "rule": "1.11.0: bare host refused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "return src.Name == name && (src.URL == host || strings.HasPrefix(src.URL, host+\"/\"))",
+    "new": "return src.Name == name && (src.URL == host || strings.HasPrefix(src.URL, host))",
+    "killed_by": "TestForeverWarcraftLogsFileWrongURLRefused",
+    "rule": "1.11.0: look-alike host admitted"
+  },
+  {
     "file": "desktop/internal/raid/cfg/tank_survival.go",
     "old": "if !(p.ShrinkX > 0 && p.ShrinkX <= 1) {",
     "new": "if !(p.ShrinkX >= 0 && p.ShrinkX <= 1) {",
@@ -2870,5 +2947,134 @@
     "new": "fieldCheck{\"removers\", !idsValid(d.Removers)}",
     "killed_by": "TestDispelCreditOffValidation",
     "rule": "1.10.7 B2: a ban names at least one removing spell"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "\t\tif !wcl && v.Source == ForeverSourceWarcraftLogs {\n",
+    "new": "\t\tif false {\n",
+    "killed_by": "TestForeverForeverLogsFileRefusesWarcraftLogsBoss",
+    "rule": "1.11.0: Forever Logs file with a warcraftlogs boss admitted"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if wcl && len(b.Bosses) == 0 {",
+    "new": "if false {",
+    "killed_by": "TestForeverWarcraftLogsFileEmptyRefused",
+    "rule": "1.11.0: Warcraft Logs file with no bosses admitted"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if wcl && len(b.Cells) == 0 {",
+    "new": "if false {",
+    "killed_by": "TestForeverWarcraftLogsFileEmptyRefused",
+    "rule": "1.11.0: Warcraft Logs file with no cells admitted"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/eras.go",
+    "old": "if r.From != index.Eras[i-1].Until {",
+    "new": "if false {",
+    "killed_by": "TestErasRefused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/eras.go",
+    "old": "if row.until <= row.from {",
+    "new": "if false {",
+    "killed_by": "TestErasRefused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/eras.go",
+    "old": "if (r.From == \"\") != (i == 0) || (r.Until == \"\") != (i == last) {",
+    "new": "if (r.From == \"\") != (i == 0) {",
+    "killed_by": "TestErasRefused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/eras.go",
+    "old": "if r.File != path.Base(r.File) {",
+    "new": "if false {",
+    "killed_by": "TestErasRefused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/eras.go",
+    "old": "if hexSHA256(raw) != r.SHA256 {",
+    "new": "if false {",
+    "killed_by": "TestErasRefused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/eras.go",
+    "old": "if b.Version != r.Version {",
+    "new": "if false {",
+    "killed_by": "TestErasRefused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/eras.go",
+    "old": "if !slices.ContainsFunc(names, func(d fs.DirEntry) bool { return d.Name() == erasFolderName }) {",
+    "new": "if _, e := fs.Stat(files, erasIndexName); e != nil || !slices.ContainsFunc(names, func(d fs.DirEntry) bool { return d.Name() == erasFolderName }) {",
+    "killed_by": "TestErasFolderNeedsIndex"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/eras.go",
+    "old": "if utcMs < row.until {",
+    "new": "if utcMs <= row.until {",
+    "killed_by": "TestForRunPicksRow"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/eras.go",
+    "old": "return localMs - int64(offsetH)*time.Hour.Milliseconds()",
+    "new": "return localMs",
+    "killed_by": "TestForRunPicksRow"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "return fmt.Errorf(\".metric: %s needs a Warcraft Logs file\", v.Metric)",
+    "new": "return nil",
+    "killed_by": "TestActivityCellsRefused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if v.P90 == nil || *v.P90 < v.P75 || *v.P90 > 1 {",
+    "new": "if v.P90 == nil || *v.P90 > 1 {",
+    "killed_by": "TestActivityCellsRefused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if v.P90 == nil || *v.P90 < v.P75 || *v.P90 > 1 {",
+    "new": "if v.P90 == nil || *v.P90 < v.P75 {",
+    "killed_by": "TestActivityCellsRefused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "return fmt.Errorf(\".p90: only for activity metrics\")",
+    "new": "return nil",
+    "killed_by": "TestActivityCellsRefused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "return fmt.Errorf(\".pooled: only for activity metrics\")",
+    "new": "return nil",
+    "killed_by": "TestActivityCellsRefused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/load.go",
+    "old": "if c.eras == nil { // with a table",
+    "new": "if true { // with a table",
+    "killed_by": "TestErasLeaveBaselineUnread"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/eras.go",
+    "old": "rows: []era{{math.MinInt64, math.MaxInt64, table.at(utcMs).baseline}}",
+    "new": "rows: table.rows",
+    "killed_by": "TestPinHoldsOneRow"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if v.Kills > maxSafeCount {",
+    "new": "if false {",
+    "killed_by": "TestForeverRefusesUnsafeCounts"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if v.Entries > maxSafeCount {",
+    "new": "if v.Entries > maxSafeCount+1 {",
+    "killed_by": "TestForeverRefusesUnsafeCounts"
   }
 ]

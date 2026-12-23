@@ -122,7 +122,7 @@ func TestKillsOnlyPageShowsOnlyTheKillsEvidence(t *testing.T) {
 	ko.Scoring.Night.TrashShare, ko.Scoring.Night.WipeWeight, ko.Scoring.Night.FarmWipeWeight = 0, 0, 0
 
 	every := sampleSRow(t, all, raw)
-	if !slices.Contains(every.Next, "Move out of Wild Slash: 6 hits (a cause of the −8.2 points on Mechanics)") {
+	if !slices.Contains(every.Next, "Move out of Wild Slash: 6 hits (a cause of the −15.8 points on Mechanics)") {
 		t.Fatalf("fixture: every pull counted should name 6 hits, got %q", every.Next)
 	}
 	kills := sampleSRow(t, ko, raw)

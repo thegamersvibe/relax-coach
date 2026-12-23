@@ -26,8 +26,8 @@ const AbsorbsReaderReady = false
 // external:warcraft-logs:<date>, which the site's night reader refuses until it
 // is taught it, so while this is false the cell is not applied at all and the
 // row keeps the role method, exactly as if the snapshot had no such boss.
-// Flipping it is the release step, after that site reader is deployed.
-const WarcraftLogsReaderReady = false
+// On since scoring 1.11.0: the site's night reader accepts the label.
+const WarcraftLogsReaderReady = true
 
 // profile is the outside-cell profile (lookupProfile): f.Specs for every spec
 // but DRUID.feral, whose cell follows his form ("" when unclear: no cell).
@@ -69,16 +69,9 @@ func foreverOutput(f model.Fight, v *playerView, c cfg.Config, absorbEvidence, w
 		// the night file and its content hash stay byte-identical to main.
 		counts["compared_absorbs_excluded"] = absorbs
 	}
-	// The positive median remains exact for scoring. Evidence is int64-only;
-	// saturate oversized components and mark them rather than silently wrapping.
-	for key, component := range map[string]*big.Int{"baseline_median_num": base.Num(), "baseline_median_den": base.Denom()} {
-		if component.IsInt64() {
-			counts[key] = component.Int64()
-		} else {
-			counts[key] = math.MaxInt64
-			counts[key+"_saturated"] = 1
-		}
-	}
+	// The score uses the exact median. The evidence copy stays inside the whole
+	// numbers the site reads: one larger count and it refuses the whole night.
+	counts["baseline_median_num"], counts["baseline_median_den"] = safeFraction(base)
 	p := makePartExact("output", []measure{{"forever_" + metric, value}}, map[string]*big.Rat{"forever_" + metric: integer(100)}, counts, c)
 	if !p.Tenths.Present {
 		return partResult{}, false

@@ -151,8 +151,25 @@ func (holds channelHolds) observe(e model.Event, spans []interval, c *cfg.Config
 	}
 }
 
-func activity(v *playerView, all map[string]*playerView, c cfg.Config, raid bool) partResult {
-	if v.role == "healer" && v.mana != nil && v.mana.hpKnown && !manaOff(c, manaCapacity) {
+// activity is the activity part: against the public middle of the same spec on
+// the same boss where there is one (specActivity), else the role median here.
+func activity(f model.Fight, v *playerView, all map[string]*playerView, c cfg.Config, warcraftLogs, raid bool) partResult {
+	today := roleActivity(v, all, c, raid)
+	p, ok := specActivity(f, v, all, c, warcraftLogs, raid)
+	if !ok {
+		return today
+	}
+	// What he did stays as measured; only what it is compared with differs.
+	for _, key := range []string{"active_ms", "alive_ms", "fight_ms", "need_ms", "need_active_ms", "forced_idle_ms"} {
+		if n, ok := today.Evidence.Counts[key]; ok {
+			p.Evidence.Counts[key] = n
+		}
+	}
+	return p
+}
+
+func roleActivity(v *playerView, all map[string]*playerView, c cfg.Config, raid bool) partResult {
+	if needAware(v, c) {
 		return healerActivity(v, all, c, raid)
 	}
 	counts := map[string]int64{"active_ms": v.activeMs, "alive_ms": v.aliveMs, "fight_ms": v.fightMs}
