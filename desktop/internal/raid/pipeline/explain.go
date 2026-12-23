@@ -413,8 +413,10 @@ func gather(in ExplainInput, name string) partEvidence {
 			if n := c["baseline_players"]; n > 0 && c["team_answered"] > 0 {
 				e.equalAnswered.Add(e.equalAnswered, big.NewRat(c["team_answered"], n))
 			}
+			// "external:<source>:<date>" (score/forever.go); anything else is our own raid.
+			source, date, _ := strings.Cut(strings.TrimPrefix(p.Baseline, "external:"), ":")
 			switch {
-			case strings.HasPrefix(p.Baseline, "external:forever-logs:") && c["compared_ms"] > 0 && c["baseline_median_num"] > 0 && c["baseline_median_den"] > 0:
+			case strings.HasPrefix(p.Baseline, "external:") && c["compared_ms"] > 0 && c["baseline_median_num"] > 0 && c["baseline_median_den"] > 0:
 				rate := big.NewRat(c["compared_total"]*time.Second.Milliseconds(), c["compared_ms"])
 				r := new(big.Rat).Quo(rate, big.NewRat(c["baseline_median_num"], c["baseline_median_den"]))
 				e.ratios = append(e.ratios, r)
@@ -422,12 +424,12 @@ func gather(in ExplainInput, name string) partEvidence {
 				if bear {
 					profile = "DRUID.bear"
 				}
-				line := ratio(r) + " the forever-logs median for " + profile + " on " + f.Name
+				line := ratio(r) + " the " + source + " median for " + profile + " on " + f.Name
 				entries := ""
 				if p.BaselineEntries.Present {
 					entries = "baseline n=" + strconv.FormatInt(p.BaselineEntries.V, 10) + ", "
 				}
-				line += " (" + entries + strings.TrimPrefix(p.Baseline, "external:forever-logs:") + ")"
+				line += " (" + entries + date + ")"
 				if bear {
 					line += ". Compared with bear tanks (Guardian) on this boss: in bear form " + pct(c["druid_form_bear_ms"], druidFormMs(c)) + " of the pull"
 				}

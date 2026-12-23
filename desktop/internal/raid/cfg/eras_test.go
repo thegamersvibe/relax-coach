@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 )
@@ -168,5 +169,35 @@ func TestErasAbsentIsToday(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got.Snapshot(), load(t, seedDir).Snapshot()) {
 		t.Fatal("a folder without index.json changed the config")
+	}
+}
+
+// ForRun turns the log's local clock into UTC and takes the row holding it:
+// from counts, until does not. The copy's lookups read the picked snapshot.
+func TestForRunPicksRow(t *testing.T) {
+	t.Parallel()
+	files, _ := eraFiles(t)
+	files["baseline-forever.json"] = &fstest.MapFile{Data: eraSnapshot(t, "2026-03-01.1", 900)}
+	c, err := cfg.LoadFS(files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.ErasSHA256() != hexSum(files["eras/index.json"].Data) {
+		t.Fatalf("table identity %q", c.ErasSHA256())
+	}
+	first, second := time.Date(2026, 2, 3, 20, 0, 0, 0, time.UTC).UnixMilli(), time.Date(2026, 2, 10, 0, 0, 0, 0, time.UTC).UnixMilli()
+	for _, tc := range []struct {
+		utc  int64
+		want string
+	}{{0, "2026-02-01.1"}, {first - 1, "2026-02-01.1"}, {first, "2026-02-09.2"}, {first + 1, "2026-02-09.2"}, {second - 1, "2026-02-09.2"}, {second, "2026-02-01.1"}, {second + 1<<40, "2026-02-01.1"}} {
+		for _, offset := range []int8{4, 0, -5} {
+			got := c.ForRun(tc.utc+int64(offset)*3_600_000, offset)
+			if got.Forever == nil || got.Forever.Version != tc.want || got.Snapshot().Forever.Version != tc.want {
+				t.Fatalf("%d in UTC%+d: %+v, want %s", tc.utc, offset, got.Forever, tc.want)
+			}
+		}
+	}
+	if c.Forever.Version != "2026-03-01.1" || c.Snapshot().Forever.Version != "2026-03-01.1" {
+		t.Fatal("ForRun changed the loaded config")
 	}
 }

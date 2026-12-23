@@ -34,7 +34,8 @@ content refuse the configuration with `cfg.ErrForeverBaseline`, naming the file.
 The first success/error is cached; replace the file and restart to change it.
 The override cannot replace scoring, talent, encounter or other embedded rules.
 The plain `cfg.Load`/`cfg.LoadFS` API also reads the optional basename at the
-root of the selected rules directory/filesystem.
+root of the selected rules directory/filesystem, and the raid worker's optional
+private `eras/` folder there (`docs/raid/WORKER.md`, Dated baselines).
 
 ### Private guild bundle
 

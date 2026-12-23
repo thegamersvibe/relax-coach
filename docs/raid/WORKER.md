@@ -459,6 +459,50 @@ score jobs later).
   later nights of that run are deferred with the same reason, without
   another call.
 
+### Dated baselines (`eras/`)
+
+A raid night is only comparable with public kills from the same game version.
+The rules dir may therefore hold a private folder `eras/`: `index.json` and
+the snapshots it names. Each row gives the UTC start times one snapshot covers:
+
+```json
+{"schema": 1, "eras": [
+  {"from": "", "until": "2026-02-03T20:00:00Z", "file": "a.json",
+   "version": "2026-02-01.1", "sha256": "<64 hex>", "kills_through": "2026-02-01T00:00:00Z"},
+  {"from": "2026-02-03T20:00:00Z", "until": "", "file": "b.json",
+   "version": "2026-02-09.1", "sha256": "<64 hex>", "kills_through": "2026-02-09T00:00:00Z"}
+]}
+```
+
+* The run's first moment picks one row for the whole night: the log's local
+  time minus the UTC offset on its lines, never the server's zone. `from`
+  counts, `until` does not. A night past midnight, or across a change, keeps
+  the snapshot its start picked. Worker and page builder pick alike.
+* The picked snapshot is used whatever baseline the site sends (another file,
+  a refused one or none); the officers' saved rules still apply. A boss the
+  picked snapshot does not list is compared with our own raid, as before.
+  Wipes are never compared with public kills.
+* `score_publish` sends the picked version as `scored.baselineVersion`. The
+  summary's `score_config.baseline` still names the site's document.
+* The sha256 of `index.json` is part of the config identity, so a publication
+  started under another table is restarted, never resumed.
+* No `index.json`: the folder is not read and nothing changes. That is every
+  app and this repository; the folder is git-ignored and never embedded.
+* A present table is checked whole at load: rows touch with no gap or overlap,
+  only the first `from` and the last `until` are empty, every file exists with
+  its sha256 and version and passes the normal loader. Anything else stops the
+  run with `configuration_invalid`. No other numbers are used instead.
+* Never edit a shipped snapshot or move a closed row: a re-score must find the
+  same file. For a new game version close the open row and add one.
+* `kills_through` is the last kill in the file. It is a note for the operator
+  and changes no score.
+* Install and roll back the folder together with the binary. An older binary
+  ignores it.
+
+**Do not upload a Warcraft Logs file to the site.** Nights the table covers
+would not change, but every app downloads the site's file: an app up to 1.9.18
+refuses it and a newer one would change its comparison.
+
 A publication resumed from `pending.json` is rebuilt with the current run's
 config; the entry's `config` identity (below, "Switching worker binaries")
 lets the worker see that the config changed and restart the publication. The

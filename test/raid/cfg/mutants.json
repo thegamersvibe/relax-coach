@@ -2968,5 +2968,59 @@
     "new": "if false {",
     "killed_by": "TestForeverWarcraftLogsFileEmptyRefused",
     "rule": "1.11.0: Warcraft Logs file with no cells admitted"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/eras.go",
+    "old": "if r.From != index.Eras[i-1].Until {",
+    "new": "if false {",
+    "killed_by": "TestErasRefused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/eras.go",
+    "old": "if row.until <= row.from {",
+    "new": "if false {",
+    "killed_by": "TestErasRefused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/eras.go",
+    "old": "if (r.From == \"\") != (i == 0) || (r.Until == \"\") != (i == last) {",
+    "new": "if (r.From == \"\") != (i == 0) {",
+    "killed_by": "TestErasRefused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/eras.go",
+    "old": "if r.File != path.Base(r.File) {",
+    "new": "if false {",
+    "killed_by": "TestErasRefused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/eras.go",
+    "old": "if hexSHA256(raw) != r.SHA256 {",
+    "new": "if false {",
+    "killed_by": "TestErasRefused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/eras.go",
+    "old": "if b.Version != r.Version {",
+    "new": "if false {",
+    "killed_by": "TestErasRefused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/eras.go",
+    "old": "if errors.Is(err, fs.ErrNotExist) {",
+    "new": "if err != nil {",
+    "killed_by": "TestErasRefused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/eras.go",
+    "old": "if row.from <= at && at < row.until {",
+    "new": "if row.from < at && at <= row.until {",
+    "killed_by": "TestForRunPicksRow"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/eras.go",
+    "old": "at := startMs - int64(offsetH)*time.Hour.Milliseconds()",
+    "new": "at := startMs",
+    "killed_by": "TestForRunPicksRow"
   }
 ]
