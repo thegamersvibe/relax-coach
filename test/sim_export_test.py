@@ -589,6 +589,7 @@ class SimExportTests(unittest.TestCase):
         bags, bank = fields(text)
         self.assertEqual(len(bags.split(';')), 180)
         self.assertEqual(len(bank.split(';')), 400, 'at most 400 bank items are kept')
+        self.assertEqual(len(ns.Char(ns).bank.char['items']), 400, 'and saved')
         self.assertIn('first 400', ns.SimExport.BankLine(ns.SimExport), 'and the box says so')
         self.assertLess(len(text), 50000)
         self.assertLess(took, 1.0)
@@ -695,6 +696,16 @@ class SimExportTests(unittest.TestCase):
         self.assertIn('14558', build(ns), 'the second look found more than the first')
         g.RUN()
         self.assertEqual(fields(build(ns))[1], '1766440060.12930;13001,0,5', 'the third look agrees with the second')
+        # and the other way round: the second look finds less than the first
+        lua, g, ns = client()
+        bank_read(g)
+        lua.execute('CLOCK = CLOCK + 60; EMPTYTAB(7)')
+        g.OPENBANK()
+        g.RUN()
+        lua.execute('EMPTYTAB(6)')
+        g.RUN()
+        g.CLOSEBANK()
+        self.assertIn('14558', build(ns))
 
     def test_a_first_visit_closed_after_half_a_second_is_no_read(self):
         _, g, ns = client('EMPTYTAB(7)')

@@ -212,12 +212,13 @@ end)
 -- gear: equipped slots 1-18 joined by ";": "" empty, "?" unreadable, else itemID,enchantID,suffixID,gem1..gem4 from the
 --   item link with trailing zero fields dropped.
 -- bags: the gear in the bags, same item fields, joined by ";", each different item once.
--- bank: "-" when this character's bank has never been read, else <unix seconds of the read>.<items as in bags>.
+-- bank: "-" when this character's bank has never been read, else <unix seconds of that read>.<items as in bags>, with the
+--   account bank's items after the character bank's.
 -- check: (h * 31 + byte) mod 16777213 over every byte before the last ":", six hex digits; the site refuses a string
 --   whose check doesn't match (cut short or edited).
--- Client reads only: nothing is moved, used or bought. One thing is saved: the last bank read, per character, in
---   FC:Char().bank = { at = <unix seconds>, items = { "<item fields>", ... } }, because the client only shows the bank
---   while it is open.
+-- Client reads only: nothing is moved, used or bought. One thing is saved: the last bank read, per character, because the
+--   client only shows the bank while it is open. FC:Char().bank = { char = <read>, account = <read> }, each
+--   { at = <unix seconds>, items = { "<item fields>", ... }, unknown = <items with no readable equip slot> }.
 -- Forever 1.60.1.71619 has the tab bank: container -1 is the keyring and 5 the reagent bag, so the tab ids are always
 --   asked for (C_Bank), never written here (Blizzard_UIPanels_Game BankFrame.lua, GetNumPagesForBankType).
 local S = {}
@@ -332,60 +333,6 @@ local function readBags()
     return list, loading, unknown
 end
 
--- The open bank's gear, or nil when any part of it can't be read right now.
-local function readBank()
-    local bank, kinds = C_Bank, Enum and Enum.BankType
-    if type(bank) ~= "table" or type(kinds) ~= "table" then return nil end
-    local function viewable(kind) return kind ~= nil and FC.plain(FC.safe(bank.CanViewBank, kind)) == true end
-    if not viewable(kinds.Character) then return nil end
-    local list, seen, total = {}, {}, 0
-    for _, kind in ipairs(viewable(kinds.Account) and { kinds.Character, kinds.Account } or { kinds.Character }) do
-        local tabs = FC.plain(FC.safe(bank.FetchPurchasedBankTabIDs, kind))
-        if type(tabs) ~= "table" then return nil end
-        for _, raw in ipairs(tabs) do
-            local tab = FC.num(raw)
-            if not tab then return nil end
-            local slots, loading, unknown = readContainer(tab, list, seen)
-            -- a bought tab always has slots: none means its contents aren't here (yet)
-            if not slots or slots < 1 or loading > 0 or unknown > 0 then return nil end
-            total = total + slots
-        end
-    end
-    if total < 1 then return nil end
-    for i = #list, S.BANK_MAX + 1, -1 do list[i] = nil end
-    return list
-end
-
-function S:SaveBank()
-    if not self.bankOpen or FC._loggingOut then return true end
-    local items, at = readBank(), FC.num(FC.safe(time))
-    if not items or not at then return false end
-    FC:Char().bank = { at = at, items = items }
-    return true
-end
-
--- One read for a burst of events; while the client is still loading, a few more on a timer. A read that can't be
--- trusted never replaces the saved one.
-local function readSoon(sec)
-    FC.later(sec, "bank", function()
-        if S:SaveBank() then return end
-        S.bankTries = S.bankTries + 1
-        if S.bankTries < S.BANK_TRIES then readSoon(1) end
-    end)
-end
-
-local bankEvents = CreateFrame("Frame")
-for _, e in ipairs({ "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "BANK_TABS_CHANGED", "PLAYERBANKSLOTS_CHANGED", "BAG_UPDATE_DELAYED" }) do
-    pcall(bankEvents.RegisterEvent, bankEvents, e) -- a client without one of them keeps the others
-end
-bankEvents:SetScript("OnEvent", function(_, event)
-    if event == "BANKFRAME_CLOSED" then S.bankOpen = false return end -- the contents may already be gone
-    if event == "BANKFRAME_OPENED" then S.bankOpen = true end
-    if not S.bankOpen then return end
-    S.bankTries = 0
-    readSoon(0.3)
-end)
-
 -- One saved item: 1-7 whole numbers as slotFields writes them.
 local function validItem(v)
     if type(v) ~= "string" or #v > 90 then return false end
@@ -398,9 +345,10 @@ local function validItem(v)
     return n <= 7 and (n == 1 or not v:match(",0$"))
 end
 
--- The saved bank read (seconds, items), or nil when there is none this version can use.
-function S:Bank()
+-- The saved read of one bank ("char" or "account"), or nil when there is none this version can use.
+local function savedBank(key)
     local b = FC:Char().bank
+    b = type(b) == "table" and b[key]
     local at = type(b) == "table" and FC.num(b.at)
     if not at or at <= 0 or at % 1 ~= 0 or at > 99999999999 or type(b.items) ~= "table" then return nil end
     local items, seen = {}, {}
@@ -408,14 +356,112 @@ function S:Bank()
         if #items >= S.BANK_MAX then break end
         if validItem(v) and not seen[v] then seen[v] = true; items[#items + 1] = v end
     end
-    return at, items
+    local unknown = FC.num(b.unknown)
+    return { at = at, items = items, unknown = unknown and unknown >= 1 and unknown < 10000 and math.floor(unknown) or 0 }
 end
 
+-- One open bank's gear. nil: a part of it can't be read right now. false: no account bank to read on this visit.
+local function readBank(key)
+    local bank, kinds = C_Bank, Enum and Enum.BankType
+    if type(bank) ~= "table" or type(kinds) ~= "table" then return nil end
+    local kind, result = kinds.Character, nil
+    if key == "account" then kind, result = kinds.Account, false end
+    if kind == nil or FC.plain(FC.safe(bank.CanViewBank, kind)) ~= true then return result end
+    local tabs = FC.plain(FC.safe(bank.FetchPurchasedBankTabIDs, kind))
+    if type(tabs) ~= "table" then return nil end
+    local read = { items = {}, seen = {}, unknown = 0 }
+    for _, raw in ipairs(tabs) do
+        local tab = FC.num(raw)
+        if not tab then return nil end
+        local slots, loading, unknown = readContainer(tab, read.items, read.seen)
+        -- a bought tab always has slots: none means its contents aren't here (yet)
+        if not slots or slots < 1 or loading > 0 then return nil end
+        read.unknown = read.unknown + unknown
+        result = read
+    end
+    return result -- no tab in the list: tabs can't be sold, so that is no reason to forget saved items
+end
+
+local function holdsAll(read, items)
+    for _, v in ipairs(items) do if not read.seen[v] then return false end end
+    return true
+end
+
+local function sameRead(a, b) return a.unknown == b.unknown and holdsAll(a, b.items) and holdsAll(b, a.items) end
+
+-- Saves what can be trusted, each bank on its own; true when nothing is left to look at again.
+-- A tab whose contents are late looks empty, so a read is saved at once only when it holds everything the saved one holds.
+-- Any other read, the first one too, needs a second look with the same items while the bank stays open. A read with an
+-- item that has no readable equip slot waits for the last try.
+function S:SaveBank()
+    if not self.bankOpen or FC._loggingOut then return true end
+    local at, before, done = FC.num(FC.safe(time)), self.bankLook or {}, true
+    local lastTry = self.bankTries + 1 >= self.BANK_TRIES
+    self.bankLook = {}
+    for _, key in ipairs({ "char", "account" }) do
+        local read = at and readBank(key)
+        if read then
+            local saved = savedBank(key)
+            local trusted = (saved and holdsAll(read, saved.items)) or (before[key] and sameRead(read, before[key]))
+            if trusted and (read.unknown == 0 or lastTry) then
+                local c, items = FC:Char(), {}
+                for i = 1, math.min(#read.items, S.BANK_MAX) do items[i] = read.items[i] end
+                if type(c.bank) ~= "table" then c.bank = {} end
+                c.bank[key] = { at = at, items = items, unknown = read.unknown }
+            else
+                self.bankLook[key], done = read, false
+            end
+        elseif read == nil then
+            done = false
+        end
+    end
+    return done
+end
+
+-- One read for a burst of events; while a bank is still loading or needs a second look, a few more on a timer.
+local function readSoon(sec)
+    FC.later(sec, "bank", function()
+        if S:SaveBank() then return end
+        S.bankTries = S.bankTries + 1
+        if S.bankTries < S.BANK_TRIES then readSoon(1) else S.bankLook = nil end
+    end)
+end
+
+local bankEvents = CreateFrame("Frame")
+for _, e in ipairs({ "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "BANK_TABS_CHANGED", "PLAYERBANKSLOTS_CHANGED", "BAG_UPDATE_DELAYED" }) do
+    pcall(bankEvents.RegisterEvent, bankEvents, e) -- a client without one of them keeps the others
+end
+bankEvents:SetScript("OnEvent", function(_, event)
+    if event == "BANKFRAME_CLOSED" then S.bankOpen, S.bankLook = false, nil return end -- the contents may already be gone
+    if event == "BANKFRAME_OPENED" then S.bankOpen, S.bankLook = true, nil end
+    if not S.bankOpen then return end
+    S.bankTries = 0
+    readSoon(0.3)
+end)
+
+-- Both saved banks as one list: the character bank's time, the items, the account bank's time (nil when never read) and how
+-- many items were left out. nil when this character's bank was never read.
+function S:Bank()
+    local char, account = savedBank("char"), savedBank("account")
+    if not char then return nil end
+    local items, seen = {}, {}
+    for _, b in ipairs({ char, account }) do
+        for _, v in ipairs(b.items) do
+            if #items >= S.BANK_MAX then break end
+            if not seen[v] then seen[v] = true; items[#items + 1] = v end
+        end
+    end
+    return char.at, items, account and account.at, char.unknown + (account and account.unknown or 0)
+end
+
+local function when(at) return (tostring(FC.plain(FC.safe(date, "%d %b %H:%M", at)) or "?"):gsub("^0", "")) end
+
 function S:BankLine()
-    local at, items = self:Bank()
+    local at, items, accountAt = self:Bank()
     if not at then return "Bank: not read yet. Open your bank once, then run this again." end
-    local when = tostring(FC.plain(FC.safe(date, "%d %b %H:%M", at)) or "?"):gsub("^0", "")
-    return "Bank: read " .. when .. (#items >= S.BANK_MAX and " (first " .. S.BANK_MAX .. " items)" or "")
+    local line = "Bank: read " .. when(at)
+    if accountAt and accountAt < at and when(accountAt) ~= when(at) then line = line .. " (account bank " .. when(accountAt) .. ")" end
+    return line .. (#items >= S.BANK_MAX and " (first " .. S.BANK_MAX .. " items)" or "")
 end
 
 local function count(n, what) return n .. " " .. what .. (n == 1 and "" or "s") end
@@ -455,7 +501,7 @@ end
 function S:Frame()
     if self.frame then return self.frame end
     local f = CreateFrame("Frame", "ForeverCoachSimFrame", UIParent, BackdropTemplateMixin and "BackdropTemplate" or nil)
-    f:SetSize(480, 190); f:SetPoint("CENTER"); f:SetFrameStrata("DIALOG")
+    f:SetSize(480, 202); f:SetPoint("CENTER"); f:SetFrameStrata("DIALOG")
     f:SetMovable(true); f:EnableMouse(true); f:RegisterForDrag("LeftButton")
     f:SetScript("OnDragStart", f.StartMoving); f:SetScript("OnDragStop", f.StopMovingOrSizing)
     if f.SetBackdrop then
@@ -466,11 +512,12 @@ function S:Frame()
     f.title = f:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge"); f.title:SetPoint("TOPLEFT", 14, -12)
     f.title:SetText("Relax Coach: export for the website")
     f.sub = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); f.sub:SetPoint("TOPLEFT", 14, -32)
+    f.sub:SetJustifyH("LEFT") -- two lines when something was left out
     f.hint = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall"); f.hint:SetPoint("BOTTOMLEFT", 14, 12)
     f.hint:SetText("Press Ctrl+C, then paste it on the website: My BiS, Import from addon.")
     local close = CreateFrame("Button", nil, f, "UIPanelCloseButton"); close:SetPoint("TOPRIGHT", -2, -2)
     local sf = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
-    sf:SetPoint("TOPLEFT", 12, -52); sf:SetPoint("BOTTOMRIGHT", -30, 30)
+    sf:SetPoint("TOPLEFT", 12, -64); sf:SetPoint("BOTTOMRIGHT", -30, 30)
     local eb = CreateFrame("EditBox", nil, sf)
     eb:SetMultiLine(true); eb:SetMaxLetters(0); eb:SetAutoFocus(false); eb:SetFontObject("ChatFontNormal"); eb:SetWidth(420)
     sf:SetScrollChild(eb)
@@ -492,9 +539,13 @@ function S:Show()
     if not text then FC:Print(err) return false end
     self.text = text
     local f = self:Frame()
-    local unknown = self.unknown
-    f.sub:SetText(self:BankLine() .. (unknown > 0 and " " .. count(unknown, "bag item") .. " could not be read and "
-        .. (unknown == 1 and "is" or "are") .. " left out." or ""))
+    local bags, _, _, _, bank = self.unknown, self:Bank()
+    bank = bank or 0
+    local out = {}
+    if bags > 0 then out[1] = count(bags, "bag item") end
+    if bank > 0 then out[#out + 1] = count(bank, "bank item") end
+    f.sub:SetText(self:BankLine() .. (#out > 0 and "\n" .. table.concat(out, " and ") .. " could not be read and "
+        .. (bags + bank == 1 and "is" or "are") .. " left out." or ""))
     f:Show()
     f.edit:SetText(text)
     f.edit:SetFocus()
