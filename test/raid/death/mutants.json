@@ -696,8 +696,9 @@
   {
     "file": "desktop/internal/raid/death/rule_carrier.go",
     "old": "\t\tcase last.Own:\n\t\t\treturn verdict{cause: Unavoidable, owner: model.OwnerNobody}",
-    "new": "",
+    "new": "\t\tcase last.Own:\n\t\t\treturn verdict{cause: Unavoidable, owner: model.OwnerHealers}",
     "killed_by": "TestCarrierDeathOwnership",
+    "reanchored": "COMPILED D33: deleting the case left model unused, so the mutant did not build; the own-death case now returns the wrong owner",
     "rule": "E1b carrier own death unavoidable"
   },
   {
@@ -737,8 +738,8 @@
   },
   {
     "file": "desktop/internal/raid/death/rule_avoidable.go",
-    "old": "if m.ReactionMs == nil && m.ExemptAura == 0 && len(m.LockAuras) == 0 {\n\t\treturn true\n\t}",
-    "new": "if m.ReactionMs == nil && m.ExemptAura == 0 && len(m.LockAuras) == 0 {\n\t\treturn false\n\t}",
+    "old": "if m.ReactionMs == nil && m.ExemptAura == 0 && len(m.LockAuras) == 0 && !m.OnePerSource {\n\t\treturn true\n\t}",
+    "new": "if m.ReactionMs == nil && m.ExemptAura == 0 && len(m.LockAuras) == 0 && !m.OnePerSource {\n\t\treturn false\n\t}",
     "killed_by": "TestAvoidableMechanicRoles",
     "rule": "unfiltered mechanics unchanged"
   },
@@ -970,5 +971,33 @@
     "new": "for _, e := range v.events[start : end+1] { if e.TimeMs >= v.events[end].TimeMs { continue }",
     "killed_by": "TestDeathWindowKeepsTheDeathMillisecond",
     "rule": "WINDOW deathWindow keeps the victim lines at the death millisecond (recap evidence); was row #10 before r2"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_rescue.go",
+    "old": "if s, ok := last[e.Dst.ID]; ok && s.HP.Present && 2*s.HP.V <= s.HPMax.V {",
+    "new": "if s, ok := last[e.Dst.ID]; ok && s.HP.Present && true {",
+    "killed_by": "TestRescueTopUpsAreNotTriage",
+    "rule": "1.10.5 review S5: triage is a heal on a player at or below half health"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_rescue.go",
+    "old": "if dx*dx+dy*dy <= reach*reach {",
+    "new": "if dx*dx+dy*dy < reach*reach {",
+    "killed_by": "TestRescueRangeBoundaryInclusive",
+    "rule": "1.10.5 second opinion survivor 6: heal range is inclusive at 40 yards"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_rescue.go",
+    "old": "e.TimeMs >= c.at-*c.params.RescuePositionMs {",
+    "new": "e.TimeMs > c.at-*c.params.RescuePositionMs {",
+    "killed_by": "TestRescuePositionFreshnessInclusive",
+    "rule": "1.10.5 second opinion survivor 7: a position exactly rescue_position_ms old is fresh"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_avoidable.go",
+    "old": "len(m.LockAuras) == 0 && !m.OnePerSource {",
+    "new": "len(m.LockAuras) == 0 {",
+    "killed_by": "TestAvoidableDeathOnePerSource",
+    "rule": "1.10.7 B1: one_per_source is an admission field, so the killing blow is judged"
   }
 ]

@@ -83,21 +83,25 @@ func TestUnlistedOutdoorBossOpensNoNight(t *testing.T) {
 }
 
 // Review repro (c): the same log with one map-1 difficulty-0 line before raid
-// 1. Raid 2's trimmed copy (header, raid 1's exit, its range with the outdoor
-// pull) reads as raid 2 alone, so the worker publishes it.
+// 1. Raid 2's trimmed copy reads as raid 2 alone, so the worker publishes it.
+// Under S2 (R9) it is header + raid 1's exit + its range from raid 2's
+// zone-in, without the outdoor pull.
 func TestLaterRaidAfterUnlistedOutdoorBossPublishes(t *testing.T) {
 	raw := unlistedBossLog(t, true)
 	runs, err := Analyze(context.Background(), bytes.NewReader(raw), rules(t))
 	if err != nil || len(runs) != 2 {
 		t.Fatalf("fixture: runs=%d err=%v", len(runs), err)
 	}
-	_, reparsed := trimAndReparse(t, raw, runs[1])
+	trimmed, reparsed := trimAndReparse(t, raw, runs[1])
 	if err := trimmedNightEquivalent(runs[1], reparsed); err != nil {
 		t.Fatalf("raid 2: %v (trimmed copy parses as %d runs)", err, len(reparsed))
 	}
 	exit := zoneExitLine(t, raw, firstExit)
 	header := raw[:bytes.IndexByte(raw, '\n')+1]
-	want := bytes.Join([][]byte{header, exit, raw[runs[1].offset : runs[1].offset+runs[1].length]}, nil)
+	want := s2Layout(t, raw, exit, runs[1])
+	if !bytes.Contains(raw[runs[1].offset:raid2ZoneIn(t, raw)], []byte(outdoorBoss)) || bytes.Contains(trimmed, []byte(outdoorBoss)) {
+		t.Fatal("fixture: the outdoor pull must lie in raid 2's gap and outside its S2 copy")
+	}
 	alone := append(append([]byte{}, header...), raw[lineStart(raw, bytes.LastIndex(raw, []byte(`ZONE_CHANGE,555,`))):]...)
 	f := newFakeSite(t, alone, withNextSession(t, raw))
 	if f.night != runs[1].NightID {

@@ -51,8 +51,10 @@ func TestFakeSiteRequiresSourceResults(t *testing.T) {
 	}
 	j := jobs.Jobs[0]
 	h0, h1 := f.sources[0].Manifest.RawHash, f.sources[1].Manifest.RawHash
+	// The issued snapshot, so sourceResults is the only reason to refuse (#177).
+	snapshot := issuedSnapshot(t, c, j)
 	body := func(results any) map[string]any {
-		b := map[string]any{"jobId": j.JobID, "attempt": j.Attempt, "sourceSnapshot": digest([]byte("s")), "night": map[string]any{}, "pack": map[string]any{}, "scored": map[string]any{}}
+		b := map[string]any{"jobId": j.JobID, "attempt": j.Attempt, "sourceSnapshot": snapshot, "night": map[string]any{}, "pack": map[string]any{}, "scored": map[string]any{}}
 		if results != nil {
 			b["sourceResults"] = results
 		}

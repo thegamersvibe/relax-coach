@@ -56,7 +56,7 @@
 {{define "raid-player-detail"}}
 {{range .}}<section class="card raid-player-detail" id="raid-player-{{.Key}}" hidden tabindex="-1">
 <h3>{{template "raid-name" .Name}} · {{.Role}} · {{.Score}}{{if .Rank}} · rank {{.Rank}}{{end}} · {{.Coverage}}% measured</h3>
-{{if .ExcludedParts}}<p>not built: {{.ExcludedParts}}</p>{{end}}
+{{if .ExcludedParts}}<p>Not included in the night score: {{.ExcludedParts}}</p>{{end}}
 {{if .NoRank}}<p>{{.NoRank}}</p>{{else if .UnrankedReason}}<p>Unranked: {{.UnrankedReason}}</p>{{end}}
 <button class="secondary" type="button" data-raid-close>Close player</button>
 {{if .Next}}<h4>Next raid: fix this</h4><p class="raid-why-note">Points in brackets: the part's weighted points lost against 100, before coverage and fight weights</p><ol class="raid-next">{{range .Next}}<li>{{raidName .}}</li>{{end}}</ol>{{end}}
@@ -78,11 +78,11 @@
 </details></td></tr>{{end}}</tbody></table>{{else}}<p>No scored fights.</p>{{end}}</section>{{end}}
 {{end}}
 {{define "raid-players"}}<table class="farm-table"><thead><tr><th>#</th><th>Player</th><th>Role</th><th>Score</th><th>Measured</th><th>Flags</th></tr></thead><tbody>
-{{range .}}<tr data-raid-player="{{.Key}}"><td>{{.Rank}}</td><td><button class="secondary" type="button" aria-controls="raid-player-{{.Key}}">{{template "raid-name" .Name}}</button></td><td>{{.Role}}</td><td>{{.Score}}{{if .ExcludedParts}}<br>not built: {{.ExcludedParts}}{{end}}{{if .NoRank}}<br>{{.NoRank}}{{else if .UnrankedReason}}<br>Unranked: {{.UnrankedReason}}{{end}}</td><td>{{.Coverage}}% measured</td><td>{{range .Flags}}{{.}} {{end}}</td></tr>{{else}}<tr><td colspan="5">None</td></tr>{{end}}</tbody></table>{{end}}
+{{range .}}<tr data-raid-player="{{.Key}}"><td>{{.Rank}}</td><td><button class="secondary" type="button" aria-controls="raid-player-{{.Key}}">{{template "raid-name" .Name}}</button></td><td>{{.Role}}</td><td>{{.Score}}{{if .ExcludedParts}}<br>Not included in the night score: {{.ExcludedParts}}{{end}}{{if .NoRank}}<br>{{.NoRank}}{{else if .UnrankedReason}}<br>Unranked: {{.UnrankedReason}}{{end}}</td><td>{{.Coverage}}% measured</td><td>{{range .Flags}}{{.}} {{end}}</td></tr>{{else}}<tr><td colspan="5">None</td></tr>{{end}}</tbody></table>{{end}}
 {{define "raid-shell"}}{{template "raid-screen"}}{{end}}
 {{define "raid-screen"}}
 <section id="raids-view" hidden><header class="pagehead"><div><h2>{{if and .Page .Page.NonRaidLabel}}{{.Page.NonRaidLabel}}{{else}}Raids{{end}}</h2><p class="subtle">Officer tool · saved locally · queued for guild upload when eligible · selected account</p></div></header>
-<p id="raid-pack-status" class="note status" role="status" aria-live="polite" hidden></p><button id="raid-score-removed" class="secondary" type="button" hidden>Score on this PC</button>
+{{if .AddonWarning}}<p id="raid-addon-warning" class="note" role="alert">{{.AddonWarning}}</p>{{end}}<p id="raid-pack-status" class="note status" role="status" aria-live="polite" hidden></p><button id="raid-score-removed" class="secondary" type="button" hidden>Score on this PC</button>
 {{if not .ConfigError}}<div class="actions">
 <label>Combat log path <input id="raid-log-path" type="text" autocomplete="off" value="{{if .LogPath}}{{raidName .LogPath}}{{end}}" data-raid-original-path="{{.LogPath}}"></label>
 <button id="raid-open" class="secondary" type="button">Open path</button><button data-raid-log class="secondary" type="button">Choose combat log…</button><button data-raid-newest class="secondary" type="button">Open newest log</button>

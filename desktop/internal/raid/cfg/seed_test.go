@@ -14,7 +14,7 @@ import (
 const seedDir = "../../../../rules/raid"
 
 var dataFiles = []string{
-	"scoring.json", "specs.json", "spec-ids.json", "support.json",
+	"scoring.json", "specs.json", "spec-ids.json", "support.json", "healer-support.json",
 	"encounters-candidate.json", "encounters-enabled.json", "consumables.json",
 	"realm-labels.json", "instances.json", "talent-nodes.json", "class-spells.json", "enchants.json", "prep-rules.json",
 }
@@ -76,10 +76,11 @@ func TestSeedBalnazzarBossUnits(t *testing.T) {
 // Seeded Hyjal Summit rules (one real log, 10-11 Dec): Gharalis 3345 lists its
 // Vehicle- boss (250075) and Kathris (254472) by NPC id, with no name (a
 // localized client logs other names); three mechanics are avoidable per
-// spell, Wild Slash for non-tanks only, the other two for every role.
-// Reeking Miasma (3345) is a carrier mechanic, never avoidable per spell;
-// Heaven's Wrath (3337) is off (its carrier cannot be proven from the log). Old Gloomlurker 3338 has no mechanic, only its threat
-// reset (Mournful Blow, 3 s).
+// spell, Wild Slash for non-tanks only, Boiling Water for every role.
+// Reeking Miasma and Rotting Spit (3345) are off since 21 Dec, so no mechanic
+// in the file is a carrier mechanic; Heaven's Wrath (3337) is off (its carrier
+// cannot be proven from the log). Old Gloomlurker 3338 has no mechanic, only
+// its threat reset (Mournful Blow, 3 s).
 func TestSeedHyjalRules(t *testing.T) {
 	t.Parallel()
 	c := load(t, seedDir)
@@ -97,7 +98,11 @@ func TestSeedHyjalRules(t *testing.T) {
 		carriers int
 	}{
 		{3337, nil, []mech{{"hyjal-bandalar-wild-slash", 1250494, "dps,healer", 0, 0, 0}}, 0},
-		{3345, []int64{250075, 254472}, []mech{{"hyjal-gharalis-rotting-spit-pool", 1263738, "", 2000, 0, 0}, {"hyjal-gharalis-boiling-water", 1328846, "", 0, 1298627, 1500}}, 1},
+		{3345, []int64{250075, 254472}, []mech{{"hyjal-gharalis-boiling-water", 1328846, "", 0, 1298627, 1500}}, 0},
+		// T3: Khalith 3489 keeps base's damage targets (no boss units: the
+		// max-health rule picks the caster); its melee unit is a melee_units
+		// entry (TestMeleeUnits3489).
+		{3489, nil, nil, 0},
 	} {
 		e, ok := c.Encounter(want.id)
 		if !ok || len(e.BossUnits) != len(want.units) || len(e.Mechanics) != len(want.mechs)+want.carriers {
@@ -123,33 +128,45 @@ func TestSeedHyjalRules(t *testing.T) {
 			t.Errorf("encounter %d has a threat reset: %+v", want.id, e)
 		}
 	}
-	for _, want := range []struct {
-		encounter            int64
-		id                   string
-		aura, spell          int64
-		grace, linger, capAt int64 // capAt 0: no cap
-	}{
-		{3345, "hyjal-gharalis-reeking-miasma", 1298627, 1298630, 3000, 0, 5},
-	} {
-		e, _ := c.Encounter(want.encounter)
-		got := e.Mechanics[len(e.Mechanics)-1]
-		capOK := (want.capAt == 0 && got.MaxChargePerApplication == nil) || (got.MaxChargePerApplication != nil && *got.MaxChargePerApplication == want.capAt)
-		if got.ID != want.id || got.Avoidable || got.Charge != "carrier" || got.CarrierAura != want.aura || len(got.CarrierSpellIDs) != 1 || got.CarrierSpellIDs[0] != want.spell ||
-			got.Spell.ID != want.spell || *got.GraceMs != want.grace || *got.LingerMs != want.linger || !capOK || len(got.Roles) != 0 || got.EvidenceSource.Kind != "real_log" {
-			t.Errorf("carrier mechanic %s: %+v", want.id, got)
+	// No mechanic in the file is a carrier mechanic any more: the carrier
+	// code paths stay but have nothing to charge.
+	raw, err := os.ReadFile(filepath.Join(seedDir, "encounters-enabled.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var enabled cfg.Encounters
+	if err := json.Unmarshal(raw, &enabled); err != nil {
+		t.Fatal(err)
+	}
+	for _, enc := range enabled.Encounters {
+		for _, m := range enc.Mechanics {
+			if m.Charge != "" || m.CarrierAura != 0 || len(m.CarrierSpellIDs) != 0 {
+				t.Errorf("encounter %d mechanic %s is a carrier mechanic: %+v", enc.ID, m.ID, m)
+			}
 		}
 	}
-	// Movement locks and the pool's minimum reaction: every Gharalis mechanic
-	// is not charged during Piercing Wail (1287735) or 1.5 s after it; the
-	// pool's repeat must be at least 0.5 s after the earlier tick.
+	// Movement locks: Boiling Water is not charged during Piercing Wail
+	// (1287735) or 1.5 s after it, and has no minimum reaction.
 	g, _ := c.Encounter(3345)
 	for _, m := range g.Mechanics {
 		if len(m.LockAuras) != 1 || m.LockAuras[0] != 1287735 || m.LockAfterMs == nil || *m.LockAfterMs != 1500 {
 			t.Errorf("Gharalis %s locks: %+v", m.ID, m)
 		}
-		if minOK := (m.Spell.ID == 1263738) == (m.MinReactionMs != nil && *m.MinReactionMs == 500); !minOK {
+		if m.MinReactionMs != nil {
 			t.Errorf("Gharalis %s min_reaction_ms: %+v", m.ID, m)
 		}
+	}
+	// Sylvestris Rain of Arrows (21 Dec): healers only, a repeat counts from
+	// 1.75 s to 2.3 s after the earlier tick, never during Storm Leap
+	// (1272962) or 1.5 s after it.
+	s, _ := c.Encounter(3340)
+	if len(s.Mechanics) != 1 {
+		t.Fatalf("Sylvestris 3340: %+v", s)
+	}
+	if r := s.Mechanics[0]; r.ID != "hyjal-sylvestris-rain-of-arrows" || r.Spell.ID != 1272606 || !r.Avoidable || strings.Join(r.Roles, ",") != "healer" ||
+		r.ReactionMs == nil || *r.ReactionMs != 2300 || r.MinReactionMs == nil || *r.MinReactionMs != 1750 ||
+		len(r.LockAuras) != 1 || r.LockAuras[0] != 1272962 || r.LockAfterMs == nil || *r.LockAfterMs != 1500 {
+		t.Errorf("Sylvestris Rain of Arrows: %+v", r)
 	}
 	e, ok := c.Encounter(3338)
 	if !ok || len(e.Mechanics) != 0 || len(e.BossUnits) != 0 || len(e.ThreatResetSpellIDs) != 1 || e.ThreatResetSpellIDs[0] != 1306438 || e.ThreatResetMs == nil || *e.ThreatResetMs != 3000 {

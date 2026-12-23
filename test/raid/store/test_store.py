@@ -907,6 +907,31 @@ class StoreTests(unittest.TestCase):
         c = boot({"RelaxRaidDB": saved})
         self.assertEqual(c.run("local n=0; for _ in pairs(RelaxRaidDB.prep.nights[1].windows[1].reports) do n=n+1 end; return n"), 40)
 
+    def test_tampered_diag_loads_clean_with_unknown_and_bad_fields_dropped(self):
+        tampered = ("{version=1,prep={version=2,nights={},diag={day=20833,armed=3,blocked_restriction5=4,"
+                    "sent='7',received=1.5,blocked_prefix=-1,putRefused_raid=1000000,bogus=5,[1]=2,"
+                    "expired=true,invalidLocal={1},Alia=1}}}")
+        c = boot({"RelaxRaidDB": tampered})
+        d = c.run("return RelaxRaidDB.prep.diag")
+        self.assertIsNotNone(d)
+        self.assertEqual(dict(d.items()), {"day": 20833, "armed": 3, "blocked_restriction5": 4})
+        for bad in ("'x'", "{armed=1}", "{day='x',armed=1}", "{day=1.5,armed=1}", "{day=-1,armed=1}"):
+            c = boot({"RelaxRaidDB": "{version=1,prep={version=2,nights={},diag=" + bad + "}}"})
+            self.assertIsNone(c.run("return RelaxRaidDB.prep.diag"), bad)
+            self.assertEqual(c.run("return RelaxRaidDB.prep.version"), 2, bad)
+
+    def test_prep_today_survives_missing_or_bad_nights(self):
+        for bad in ("nil", "'x'", "5"):
+            c = boot()
+            c.run("RelaxRaidDB.prep.nights=" + bad)
+            ok, d, stored = c.run("local r={pcall(RelaxRaid.modules.Store.prepToday)}; return r[1], r[2], r[3]")
+            self.assertTrue(ok, (bad, d))
+            self.assertIsNotNone(d, bad)
+            self.assertEqual(stored, 0, bad)
+            c.slash("/relaxraid status")
+            self.assertTrue(any("stored 0" in line for line in c.chat), (bad, c.chat))
+
+
 if __name__ == "__main__":
     from partition import main
     main(sys.modules[__name__], {

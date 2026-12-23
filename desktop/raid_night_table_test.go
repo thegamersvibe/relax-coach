@@ -32,7 +32,11 @@ func TestRaidPageNightTable(t *testing.T) {
 			}
 			end := strings.Index(html[start:], "</table>") + start
 			table := html[start:end]
-			if strings.Count(table, "<tr>") != 6 || strings.Contains(table, "Coverage") || strings.Contains(table, "Against") || strings.Contains(table, "Baseline") {
+			rows := 6
+			if role == "healer" {
+				rows = 7 // the mana part (scoring 1.10.5 section 13)
+			}
+			if strings.Count(table, "<tr>") != rows || strings.Contains(table, "Coverage") || strings.Contains(table, "Against") || strings.Contains(table, "Baseline") {
 				t.Fatal("night table shape")
 			}
 			if strings.Index(html[start:], "Training Colossus") < end-start {
@@ -54,14 +58,21 @@ func TestRaidPageNightTable(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				for part, w := range map[string]float64{"output": weights.Output, "activity": weights.Activity, "mechanics": weights.Mechanics, "utility": weights.Utility, "preparation": weights.Preparation} {
+				parts := map[string]float64{"output": weights.Output, "activity": weights.Activity, "mechanics": weights.Mechanics, "utility": weights.Utility, "preparation": weights.Preparation}
+				if role == "healer" {
+					parts["mana"] = weights.Mana
+				}
+				for part, w := range parts {
 					value := "not measured"
 					if points := summary.Parts[part]; points != nil {
 						value = points.FloatString(1)
 					}
 					want := fmt.Sprintf("<bdi>%s</bdi></td><td>%g%%</td><td>%s</td>", strings.ToUpper(part[:1])+part[1:], w, value)
 					if part == "utility" {
-						want = "<bdi>Utility</bdi></td><td>excluded</td><td>not built</td>"
+						// Utility with no value is "not measured" for every role: ruling R1
+						// for healers, COMPILED D30b for dps and tank.
+						word := "not measured"
+						want = "<bdi>Utility</bdi></td><td>excluded</td><td>" + word + "</td>"
 					}
 					if !strings.Contains(html, want) {
 						t.Fatalf("missing engine night row %s", want)

@@ -33,19 +33,46 @@ func NightParts(summary score.NightSummary, c cfg.Config) ([]NightPartView, stri
 		name   string
 		weight float64
 	}{
-		{"output", w.Output}, {"activity", w.Activity}, {"mechanics", w.Mechanics}, {"utility", w.Utility}, {"preparation", w.Preparation},
+		{"output", w.Output}, {"activity", w.Activity}, {"mechanics", w.Mechanics}, {"utility", w.Utility}, {"preparation", w.Preparation}, {"mana", w.Mana},
 	} {
+		if part.name == "mana" && (part.weight <= 0 || score.ManaAllOff(c)) {
+			continue // healer rows only (scoring 1.10.5 section 13)
+		}
 		value := "not measured"
 		if points := summary.Parts[part.name]; points != nil {
 			value = Decimal(points)
+		} else if summary.UnweightedParts[part.name] {
+			value = "not counted"
 		}
 		weight := strconv.FormatFloat(part.weight, 'f', -1, 64) + "%"
 		if slices.Contains(summary.ExcludedParts, part.name) {
-			value, weight = "not built", "excluded"
+			// D14b's state words, never the internal "not built" (COMPILED D30b).
+			value, weight = "not measured", "excluded"
+			if part.name == "utility" {
+				value = excludedUtilityLabel(summary, c)
+			}
 		}
 		rows = append(rows, NightPartView{Name: strings.ToUpper(part.name[:1]) + part.name[1:], Weight: weight, Score: value})
 	}
 	return rows, ""
+}
+
+// A configured add-only part can be absent for the entire night without
+// being unimplemented. Only claim a rejection when a counted row says so.
+func excludedUtilityLabel(summary score.NightSummary, c cfg.Config) string {
+	if summary.UtilityRejected {
+		return "not counted"
+	}
+	h := c.Scoring.Healer
+	if summary.Role != "healer" || len(h.UtilityWeights) == 0 {
+		return "not measured" // no data for this role (COMPILED D30b)
+	}
+	for signal, weight := range h.UtilityWeights {
+		if weight > 0 && !slices.Contains(h.UtilityOff, signal) {
+			return "not measured"
+		}
+	}
+	return "off"
 }
 
 // Decimal formats a measured value to one decimal place for display.

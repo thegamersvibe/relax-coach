@@ -18,7 +18,9 @@ its first use; `formatVersion` stays 1. They change neither admission nor scores
   zone-out to zone-in is strictly under the configured re-entry gap (default 30 minutes) and no
   different instance was entered in between. The open world is outside: older logs write it as
   instance 0, newer ones as its map id with difficulty 0 (for example `ZONE_CHANGE,1,"<zone>",0`),
-  and both are exits. A header (a `/reload` or relog) inside an instance, with the run's log
+  and both are exits. Map 1 is outside at any difficulty: leaving a raid can write it with the
+  raid's difficulty still on it (`TestTrimStaleDifficultyExit`).
+  A header (a `/reload` or relog) inside an instance, with the run's log
   version, build and advanced-logging setting and within the gap of the run's last line, is an
   exit at the header: when the next zone line, within the gap, is the same instance, the run
   continues and the lines between the header and that zone line belong to no fight. It continues
@@ -184,7 +186,10 @@ Scoring and local cards are not gated; old readers receive only accepted keys.
   the tank role in one of the night's boss fights, acted in it and was alive
   in it, whatever that other player's night role (scoring 1.9.0). Trash pulls
   never count. A lone tank is unranked with `no second tank to compare with`,
-  even above the coverage threshold. On a two-tank night that guard never
+  even above the coverage threshold, unless one of his tank rows had its
+  output scored against an outside baseline cell (scoring 1.10.4 and later;
+  such cells score boss kills only): he was measured against someone, so the
+  coverage gate decides. On a two-tank night that guard never
   unranks a tank, whether he solo-tanked a trash pull or a boss. A boss pull a
   player tanked counts in his night score and parts whatever his night role
   (raids only; the night-role election is unchanged). **The 0.60 coverage
@@ -198,8 +203,11 @@ Scoring and local cards are not gated; old readers receive only accepted keys.
   lone-tank reason (one tank per dungeon by design); the run kind is the one
   segmentation assigned, not a fight's own admission.
 - Reason order: `role varies`; then `not enough measured data` (no night
-  score); then a core part missing all night; then the lone-tank reason; then
-  `coverage below ranking minimum`. The officer page's night-by-part table
+  score); then a core part missing all night; then `not enough measured data`
+  for a raid night role whose boss pulls were all off-tank pulls (scoring
+  1.10.2 and later: an off-tank pull carries no coverage weight and keeps its
+  score weight, so such a night keeps its score but has no boss coverage); then the
+  lone-tank reason; then `coverage below ranking minimum`. The officer page's night-by-part table
   averages the same fights the score uses. It shows a part as not built only
   when no counted fight measured it; a part not built in one fight shows the
   value another fight measured.
@@ -212,10 +220,16 @@ Scoring and local cards are not gated; old readers receive only accepted keys.
 | `players[name].fights[id]` | `excludedParts: string[]` | Sorted unique part names excluded from this fight's denominator. |
 | `players[name].night` | `unrankedReason: string` | Name-free reason when the raid night is not ranked. |
 
-Part names are `output`, `activity`, `mechanics`, `utility`, `preparation`.
+On a raid night both `excludedParts` lists use only the five base part names:
+`output`, `activity`, `mechanics`, `utility`, `preparation`. `mana` is never
+listed there (scoring 1.10.6). It is a nullable part on healer rows (scoring
+1.10.5): `parts.mana` is `null` when it is not built, for example when the
+officers switched off both dry recovery and wasted mana, and the player's Why
+lines explain those switches.
 Fields are omitted while the reader flag is off or their list/reason is empty. Parts themselves retain
-`null` for both unavailable and not-built values; `excludedParts` distinguishes
-those states without pretending a missing part has measured coverage.
+`null` for both unavailable and not-built values; for the five base parts,
+`excludedParts` distinguishes those states without pretending a missing part
+has measured coverage.
 `unrankedReason` is `core part not measured: <part>`,
 `no second tank to compare with`, `role varies`, `coverage below ranking minimum`, or
 `not enough measured data`. Ranked rows have no reason. Both opted-in writers
@@ -310,6 +324,7 @@ and does not write `87.0`), so the writer is its own small one, with a test per 
 | `nightId` | string | yes | See above. |
 | `contentHash` | string | yes | See above. |
 | `configVersion` | string | yes | Version of the scoring configuration used (REQ-PAR-07, REQ-SCO-10). |
+| `nightMode` | string | no | Raid nights only, from scoring 1.10.5: `"killsOnly"` when officers score the night on boss kills alone (wipes and trash are not in the score). Absent otherwise. |
 | `dataVersion` | string | optional | Shared item database release tag, present only when a measure read it; otherwise absent (4A row 18). |
 | `sourceLog` | object | optional | `{sha256, bytes}` of the entire unchanged raw log, including lines outside runs. No path or PC identifier (4A row 19). |
 | `gameBuild` | string or null | yes | Game build from the log header, as written; `null` if the log has none. |
@@ -503,7 +518,7 @@ support-credit or readiness scoring is enabled by this phase-one scorer.
 | `score` | number or null | yes | Fight score: the weighted sum of the measurable parts for the role (REQ-SCO-01, 02). |
 | `coverage` | number | yes | Share of weight that was measurable; always a number (see "Not enough data"). |
 | `flags` | array of flag | yes | Flags for this fight. |
-| `parts` | object | yes | Exactly five keys: `output`, `activity`, `mechanics` (mechanics and survival), `utility` (utility and support), `preparation`. Each is a part, or `null` when the part could not be measured. |
+| `parts` | object | yes | Five keys: `output`, `activity`, `mechanics` (mechanics and survival), `utility` (utility and support), `preparation`; a healer row adds a sixth, `mana` (scoring 1.10.5, healer mana management), which is always present and `null` when officers switched every mana signal off. Each is a part, or `null` when the part could not be measured. |
 
 ## Part
 
@@ -567,6 +582,15 @@ cell that scores the output (a kill) makes it applicable again. The card
 shows one line per such pull, naming only those parts, for example `Output
 and activity not scored: no other tank on this pull to compare with`.
 Dungeons keep the earlier rule.
+Encounter 3489 (scoring 1.10.3): the player who holds its melee unit 271308
+scores as a tank, so he is not a dps peer. The other dps rows on that pull
+compare without him: their output and activity peer count drops by one, which
+can move the baseline and set the provisional flag, and a lone dps left gets
+no relative output or activity (not applicable, as above). A pull where nobody
+tanks 271308 keeps the 1.10.2 rows. `melee_units` adds nothing to the damage
+target set, which is chosen first as before; on a pull where the caster's max
+health is missing from the log, that unchanged rule can still pick 271308 as
+the boss unit.
 REQ-SCO-13 excludes profiles explicitly flagged `uncalibrated` from all Output
 measures and output-peer baselines (including healer halves), not merely their
 label. Other parts remain measurable. An unknown spec retains the phase-one

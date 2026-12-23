@@ -108,6 +108,8 @@ type Event struct {
 	Crit                       bool
 	Periodic                   bool       `json:"-"` // a SPELL_PERIODIC_* line; json:"-" keeps it out of raidworker criticalBytes (Safety hash, fight selection identical to main)
 	School                     uint8      `json:"-"` // the spell's school mask as logged; 0 when the line has no spell school; json:"-" as Periodic
+	Crushing                   bool       `json:"-"` // damage lines: the crushing flag (suffix field 10); json:"-" as Periodic, in Event padding
+	Blocked                    uint32     `json:"-"` // damage lines: the partly blocked amount (suffix field 6); 0 when none or not a uint32; json:"-" as Periodic, in Event padding
 	HP, HPMax                  Opt        // of InfoUnit
 	InfoUnit                   string     // the unit id the advanced block describes
 	X, Y                       Opt        // fixed point, 1/100 yard
@@ -180,7 +182,13 @@ type Fight struct {
 	Owners         map[string]string // pet or guardian id -> owner id
 	Unowned        []string          // pet or guardian ids whose owner is not known
 	BossUnits      []string          // unit ids
-	Roles          map[string]string // player id -> "tank", "healer" or "dps"
+	// PrepAuras is scoring-only evidence at pull, not a change to the log.
+	PrepAuras map[string][]int64 `json:"-"`
+	// MeleeUnits are the encounter's melee units seen in the pull (unit ids,
+	// sorted, none a boss unit): their swings are boss melee for the tank
+	// role and W3 only. Boss damage, Output, aggro and deaths read BossUnits.
+	MeleeUnits []string          `json:",omitempty"`
+	Roles      map[string]string // player id -> "tank", "healer" or "dps"
 	// OffTanks (1.9.11 R2): dps-role players who tanked adds on this raid boss
 	// pull under a tank marker; output and activity are not built for them.
 	OffTanks      map[string]bool   `json:",omitempty"`
@@ -241,6 +249,9 @@ type Death struct {
 	// SuggestedCause: for Cause "unresolved", one of the six other causes or "" (written as null); for any
 	// other cause always "" (the field is absent from the file). 4A row 5.
 	SuggestedCause string
+	// Note: why an unhealed death charged nobody (scoring 1.10.5: "no rescue
+	// window", "range unknown", "no healer able to rescue"); "" otherwise.
+	Note string
 }
 
 // Wipe is R6's wipe summary for one fight (REQ-DTH-06).
@@ -307,6 +318,8 @@ type NightScore struct {
 	Baseline       string // which baseline was used (REQ-OFF-01)
 	Fights         []FightScore
 	UnrankedReason string // fixed, name-free explanation; empty for ranked nights
+	// MetadataSkipped leaves fight detail intact while scoping night labels to contributing rows.
+	MetadataSkipped map[string]bool `json:"-"`
 }
 
 // PrepReport is one member's prep report (PLAN contract 3, DESIGN 10.1): written by prep, read by score.

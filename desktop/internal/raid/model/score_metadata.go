@@ -15,11 +15,23 @@ func (f FightScore) ExcludedParts() []string {
 	return slices.Compact(out)
 }
 
+// ExcludedParts reports explicit exclusions only if no pull measured the
+// part. In particular, one missed opportunity cannot hide a measured zero.
 func (n NightScore) ExcludedParts() []string {
 	out := []string{}
+	measured := map[string]bool{}
 	for _, f := range n.Fights {
+		if n.MetadataSkipped[f.FightID] {
+			continue
+		}
 		out = append(out, f.ExcludedParts()...)
+		for _, p := range f.Parts {
+			if p.Tenths.Present {
+				measured[p.Name] = true
+			}
+		}
 	}
+	out = slices.DeleteFunc(out, func(name string) bool { return measured[name] })
 	slices.Sort(out)
 	return slices.Compact(out)
 }
@@ -32,10 +44,13 @@ func (n NightScore) ExcludedParts() []string {
 const FlagOffTank = "offTank"
 
 const (
-	ReasonRoleVaries     = "role varies"
-	ReasonLoneTank       = "no second tank to compare with"
-	ReasonNotEnoughData  = "not enough measured data"
-	ReasonLowCoverage    = "coverage below ranking minimum"
+	ReasonRoleVaries    = "role varies"
+	ReasonLoneTank      = "no second tank to compare with"
+	ReasonNotEnoughData = "not enough measured data"
+	ReasonLowCoverage   = "coverage below ranking minimum"
+	// ReasonNoKills: the officers' Kills only night score (scoring 1.10.5
+	// section 12) and no boss kill of this player counted tonight.
+	ReasonNoKills        = "no boss kill counted tonight"
 	reasonCorePartPrefix = "core part not measured: "
 )
 
@@ -62,6 +77,9 @@ func (n NightScore) OutputFormUnclearOnEveryPull() bool {
 	}
 	unclear := 0
 	for _, f := range n.Fights {
+		if n.MetadataSkipped[f.FightID] {
+			continue
+		}
 		for _, p := range f.Parts {
 			if p.Name != "output" || p.Evidence.Text == "" {
 				continue
@@ -77,7 +95,7 @@ func (n NightScore) OutputFormUnclearOnEveryPull() bool {
 
 // UnrankedReasons returns every value the scorer may emit, in a fresh slice.
 func UnrankedReasons() []string {
-	out := []string{ReasonRoleVaries, ReasonLoneTank, ReasonNotEnoughData, ReasonLowCoverage}
+	out := []string{ReasonRoleVaries, ReasonLoneTank, ReasonNotEnoughData, ReasonLowCoverage, ReasonNoKills}
 	for _, part := range scoredParts {
 		out = append(out, CorePartReason(part))
 	}

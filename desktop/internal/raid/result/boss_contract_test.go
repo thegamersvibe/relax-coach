@@ -27,7 +27,7 @@ func TestPartialBossWithoutEndIsExcludedFromNightID(t *testing.T) {
 	p := c.Scoring.Fights
 	member := mt.Player("InventedMember-Example")
 	member.Flags = 0x514
-	built, err := fights.Build([]model.Event{start, {TimeMs: 1001, Kind: model.CastSuccess, Src: member}, end, cut, {TimeMs: 121001, Kind: model.CastSuccess, Src: member}}, fights.Params{PullGapMs: p.PullGapMs, TailMs: p.TailMs, LowConfidenceFightMs: c.Scoring.Confidence.LowConfidenceFightMs, ReentryGapMs: p.ReentryGapMs, TankMinMeleeDamageShare: p.TankMinMeleeDamageShare, TankMinBossSwingShare: p.TankMinBossSwingShare, TankMinTopRatio: p.TankMinTopRatio, TankCapableClasses: c.TankCapableClasses(), HealerRequiresNotTank: p.HealerRequiresNotTank, HealerMinHealingDamageRatio: p.HealerMinHealingDamageRatio, HealerStrictlyGreater: p.HealerStrictlyGreater, BossUnitSelection: p.BossUnitSelection, InstanceKind: c.InstanceKind})
+	built, err := fights.Build([]model.Event{start, {TimeMs: 1001, Kind: model.CastSuccess, Src: member}, end, cut, {TimeMs: 121001, Kind: model.CastSuccess, Src: member}}, fights.Params{PullGapMs: p.PullGapMs, TailMs: p.TailMs, LowConfidenceFightMs: c.Scoring.Confidence.LowConfidenceFightMs, ReentryGapMs: p.ReentryGapMs, TankMinMeleeDamageShare: p.TankMinMeleeDamageShare, TankMinUnitHoldSwings: p.TankMinUnitHoldSwings, TankMinBossSwingShare: p.TankMinBossSwingShare, TankMinTopRatio: p.TankMinTopRatio, TankCapableClasses: c.TankCapableClasses(), HealerRequiresNotTank: p.HealerRequiresNotTank, HealerMinHealingDamageRatio: p.HealerMinHealingDamageRatio, HealerStrictlyGreater: p.HealerStrictlyGreater, BossUnitSelection: p.BossUnitSelection, InstanceKind: c.InstanceKind})
 	if err != nil || len(built.Runs) != 1 || len(built.Runs[0].Fights) != 2 {
 		t.Fatalf("missing-end fixture: %v, runs=%d", err, len(built.Runs))
 	}
@@ -72,7 +72,7 @@ func TestCompleteBossFieldsPresentInGoldenAndWipeOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := fmt.Sprintf("%x", sha256.Sum256(golden)); got != "f0ce3fdac00ee601e5ffabcb73f5a92a4ea8104fef8cee9a095397c7b245cdeb" {
+	if got := fmt.Sprintf("%x", sha256.Sum256(golden)); got != "ee7c64bc99cc38b0cdd7e3ef432623ac6e40765ddc1ef26c89c40586aa7ed266" {
 		t.Fatalf("reviewed golden bytes changed: %s", got)
 	}
 	wipe, err := result.Encode(result.Input{Kind: model.RunRaid, ConfigVersion: "1.5.0", Fights: []model.Fight{{ID: strings.Repeat("c", 64), Boss: true, EncounterID: 42, StartMs: 1000, EndMs: 61000, DurationMs: model.Some(60000), Success: model.Some(0), Players: []model.Actor{mt.Player("InventedMember-Example")}}}})

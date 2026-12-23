@@ -68,6 +68,7 @@ func TestTailDeathUsesRetainedSpanInsteadOfDuration(t *testing.T) {
 	}
 }
 func TestActualTwentyMiBRefusal(t *testing.T) {
+	t.Parallel() // reads no mutable package state, env, cwd or shared files
 	in := fortyPlayerNight(t)
 	base := in.Result.Fights[0]
 	original := append([]model.Death{}, in.Result.Deaths[:40]...)

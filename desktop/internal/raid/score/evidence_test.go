@@ -42,7 +42,7 @@ func evidenceCheck(ns []model.NightScore, c cfg.Config) error {
 			case "tank":
 				fw = c.Scoring.Weights.Tank
 			}
-			weights := map[string]float64{"output": fw.Output, "activity": fw.Activity, "mechanics": fw.Mechanics, "utility": fw.Utility, "preparation": fw.Preparation}
+			weights := map[string]float64{"output": fw.Output, "activity": fw.Activity, "mechanics": fw.Mechanics, "utility": fw.Utility, "preparation": fw.Preparation, "mana": fw.Mana}
 			fightSum, fightWeight, available := 0.0, 0.0, 0.0
 			for _, p := range f.Parts {
 				x := p.Evidence.Counts
@@ -115,6 +115,11 @@ func evidenceCheck(ns []model.NightScore, c cfg.Config) error {
 				if x["no_role_peer"] == 1 {
 					share = 0
 				}
+				// 1.10.5 section 13: need time under the low-confidence length
+				// leaves healer Activity out; an unscored mana part leaves too.
+				if x["need_short"] == 1 || p.Name == "mana" && !p.Tenths.Present {
+					share = 0
+				}
 				if p.Name == "output" && f.Role == "healer" && x["baseline_players"] <= 1 && x["measured.healer_team"] == 1 {
 					share = inner["healer_team"] / (inner["healer_team"] + inner["healer_individual"])
 				}
@@ -160,7 +165,7 @@ func evidenceCheck(ns []model.NightScore, c cfg.Config) error {
 	return nil
 }
 func TestEvidenceRecomputationAndAuraEdge(t *testing.T) {
-	c := config(t)
+	c := lowHealthConfig(t)
 	for _, f := range []model.Fight{healingFixture(), fixture("dps", "dps", "tank", "tank"), fixture("healer"), fixture("tank")} {
 		var rs []model.PrepReport
 		for _, a := range f.Players {

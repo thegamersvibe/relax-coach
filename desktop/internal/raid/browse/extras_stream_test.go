@@ -238,6 +238,7 @@ func replayed(in Input) Input {
 // the raid tank rule's role). Regenerate only with
 // BROWSE_EXTRAS_STREAM_UPDATE=1 and a reviewed reason.
 func TestExtrasPackBytesPinned(t *testing.T) {
+	t.Parallel() // reads no mutable package state, env, cwd or shared files
 	r10, night := goldenInput(t), streamNight(t, 0)
 	got := map[string][]string{}
 	for _, c := range extrasConfigs(t) {

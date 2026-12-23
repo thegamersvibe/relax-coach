@@ -10,6 +10,7 @@ Store.stats = {}
 local newWindow = false
 function Store.count(key)
     Store.stats[key] = math.min(999999, (Store.stats[key] or 0) + 1)
+    if key == "invalid" or key == "forged" then Store.refusal = key end -- only put counts these
 end
 local readOnly = false
 local function newer(t, version)
@@ -230,6 +231,56 @@ local function cleanRanks(ranks)
     for i = 1, #names - Store.MAX_RANKS do ranks[names[i]] = nil end
     return ranks
 end
+-- Persisted prep diagnostics: why the last broadcast attempts stored or sent
+-- nothing. Fixed keys, integer counts capped at DIAG_CAP, one UTC day, no names.
+-- The app's prep reader and excerpt read only prep.nights, never this.
+Store.DIAG_CAP = 999999
+local diagKeys = {armed=true, expired=true, invalidLocal=true, sent=true, received=true}
+for _, gate in ipairs({"prefix", "instance", "restriction0", "restriction1", "restriction2", "restriction3",
+    "restriction4", "restriction5", "encounter", "raid", "combatLockdown", "playerCombat", "chatLockdown",
+    "outgoingRestricted"}) do diagKeys["blocked_" .. gate] = true end
+for _, cond in ipairs({"logger", "raid", "invalid", "forged"}) do diagKeys["putRefused_" .. cond] = true end
+local function cleanDiag(source)
+    local P = RR.modules.Prep
+    if not P or not P.plain(source) or type(source) ~= "table" or not P.number(source.day, 0, 999999) then return nil end
+    local out = {day=source.day}
+    for key, value in pairs(source) do
+        if P.plain(key) and type(key) == "string" and diagKeys[key] and P.number(value, 0, Store.DIAG_CAP) then
+            out[key] = value
+        end
+    end
+    return out
+end
+function Store.diag(key)
+    if not diagKeys[key] or not Store.writable() then return end
+    local P = RR.modules.Prep
+    local now = P and P.read(GetServerTime)
+    if not P or not P.number(now, 0, 9999999999) then return end
+    local day, prep = math.floor(now / 86400), RelaxRaidDB.prep
+    local d = prep.diag
+    if type(d) ~= "table" or d.day ~= day then d = {day=day}; prep.diag = d end
+    d[key] = math.min(Store.DIAG_CAP, (tonumber(d[key]) or 0) + 1)
+end
+-- The night a put files a report under: the receiver's UTC-noon boundary, not the app's nightId.
+function Store.nightDay(now)
+    return math.floor((now - 43200)/86400)
+end
+-- Read-only status view (/relaxraid status): today's ledger and the players stored for tonight.
+-- nil when the save is not this version's (a newer save, or not loaded yet).
+function Store.prepToday()
+    local P = RR.modules.Prep
+    local now = P and P.read(GetServerTime)
+    if not P or not P.number(now, 0, 9999999999) or not Store.writable() then return nil end
+    local prep, day = RelaxRaidDB.prep, Store.nightDay(now)
+    local d = type(prep.diag) == "table" and prep.diag.day == math.floor(now / 86400) and prep.diag or {}
+    local stored = 0
+    for _, n in ipairs(type(prep.nights) == "table" and prep.nights or {}) do
+        if type(n) == "table" and n.day == day and type(n.reports) == "table" then
+            for _ in pairs(n.reports) do stored = stored + 1 end
+        end
+    end
+    return d, stored
+end
 function Store.Init()
     local db = RelaxRaidDB
     if newer(db) or (type(db) == "table" and newer(db.prep, Store.VERSION)) or newer(RelaxRaidCharDB) then
@@ -239,7 +290,9 @@ function Store.Init()
     if type(db) ~= "table" then db = {}; RelaxRaidDB = db end
     db.version = 1
     local nights = type(db.prep) == "table" and db.prep.version == Store.VERSION and db.prep.nights
-    db.prep = {version=Store.VERSION, nights=cleanNights(nights)}
+    local old = db.prep
+    local diag = type(old) == "table" and old.version == Store.VERSION and cleanDiag(old.diag) or nil
+    db.prep = {version=Store.VERSION, nights=cleanNights(nights), diag=diag}
     db.ranks = cleanRanks(db.ranks)
     Store.saveRank()
 end
@@ -274,10 +327,16 @@ end
 RR.on("PLAYER_GUILD_UPDATE", "Rank", rankEvent)
 RR.on("GUILD_ROSTER_UPDATE", "Rank", function() rankEvent() end)
 RR.on("PLAYER_ENTERING_WORLD", "Rank", function() rankEvent() end)
+-- Store.refusal names why the last put returned false (logger, raid, invalid,
+-- forged), session-only: a refused put never changes the save. The Wire
+-- callers copy it into the diag ledger.
 function Store.put(sender, report)
+    Store.refusal = nil
     if not Store.writable() then return false end
     local P, L = RR.modules.Prep, RR.modules.Log
-    if not P or not L or L.logger("raid") ~= true or P.read(IsInRaid) ~= true then return false end
+    if not P or not L then return false end
+    if L.logger("raid") ~= true then Store.refusal = "logger"; return false end
+    if P.read(IsInRaid) ~= true then Store.refusal = "raid"; return false end
     local r = P.validate(report)
     local key = P.nameKey(P.fullName(sender))
     if not r or not key then Store.count("invalid"); return false end
@@ -288,7 +347,7 @@ function Store.put(sender, report)
     local now = P.read(GetServerTime)
     if not P.number(now, 0, 9999999999) then return false end
     local nights = RelaxRaidDB.prep.nights
-    local day = math.floor((now - 43200)/86400) -- receiver's UTC-noon boundary; not the app's nightId
+    local day = Store.nightDay(now)
     local night
     for _, n in ipairs(nights) do if n.day == day then night = n end end
     if not night then

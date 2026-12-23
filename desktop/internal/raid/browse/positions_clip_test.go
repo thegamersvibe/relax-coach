@@ -88,6 +88,7 @@ func TestPositionsDeathAfterLastKeptStep(t *testing.T) {
 }
 
 func TestPositionsPointAndWireClipping(t *testing.T) {
+	t.Parallel() // reads no mutable package state, env, cwd or shared files
 	p, q := mt.Player("Synthetic Scout"), mt.Player("Synthetic Medic")
 	f := model.Fight{ID: "start:1", Players: []model.Actor{p, q}, Events: []model.Event{
 		positionEvent(0, p, p, p.ID, 100, 100), positionEvent(500, q, q, q.ID, 200, 200),
@@ -120,6 +121,7 @@ func TestPositionsPointAndWireClipping(t *testing.T) {
 }
 
 func TestPositionsCompressedWireClipping(t *testing.T) {
+	t.Parallel() // reads no mutable package state, env, cwd or shared files
 	const steps = 6000
 	f := model.Fight{ID: "start:1"}
 	units := []*positionUnit{}

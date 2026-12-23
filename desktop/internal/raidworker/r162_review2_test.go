@@ -151,7 +151,8 @@ func TestR162A_ConfirmedRunIsNotSplit(t *testing.T) {
 // B, discriminating: an unlisted zone (99), an empty MC boss, a three-player
 // MC boss and six-player trash publish no raid (base: a zero-rank draft).
 // And on a run a zone line names Molten Core, the empty boss changes no
-// player's published score, rank or reason (byte-equal player rows).
+// player's published score, rank or reason (byte-equal player rows, but for
+// the number of the example pull).
 func TestR162B_EmptyBossPublishesNothingAndChangesNoRow(t *testing.T) {
 	pl := tenPlayers()
 	l := newClockLog(t)
@@ -191,7 +192,13 @@ func TestR162B_EmptyBossPublishesNothingAndChangesNoRow(t *testing.T) {
 		return b
 	}
 	with, without := rows(true), rows(false)
-	if !bytes.Equal(with, without) {
+	// The empty boss is still an attempt of the night, so the example names the
+	// same kill as pull 2 instead of pull 1. Nothing else may differ.
+	second, first := []byte("Example: pull 2, "), []byte("Example: pull 1, ")
+	if bytes.Contains(with, first) || !bytes.Contains(with, second) || bytes.Contains(without, second) {
+		t.Fatalf("example pull numbers:\n%s\n%s", with, without)
+	}
+	if !bytes.Equal(bytes.ReplaceAll(with, second, first), without) {
 		t.Fatalf("empty boss changed the player rows:\n%s\n%s", with, without)
 	}
 	if !bytes.Contains(without, []byte(`"Rank":"1"`)) {

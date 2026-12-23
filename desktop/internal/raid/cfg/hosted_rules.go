@@ -96,6 +96,12 @@ type HostedRules struct {
 	// avoidableDroppedEntries counts the entries left out, one per entry
 	// whatever its records (a section dropped whole: each entry it carried).
 	avoidableDroppedEntries int
+	// Healer: the optional officer healer section (nil: built-in policy).
+	Healer        *HostedHealer
+	HealerDropped []HostedRefusal
+	// Night: the optional officer night section (nil: built-in mix).
+	Night        *HostedNight
+	NightDropped []HostedRefusal
 
 	schema    int64
 	specOrder []string // the document's spec order, for the refusal order
@@ -224,6 +230,10 @@ type hostedNode struct {
 	dupItems int
 	// nbad: the refusals stored in bad here and below (see hostedParser.mute).
 	nbad int
+	// repeated: keys of this soft object given more than once. Every
+	// occurrence is dropped (dropRepeated); duplicate_key already names
+	// them, so the shape check does not call them missing too.
+	repeated map[string]bool
 }
 
 type hostedSyntax struct{}
@@ -322,7 +332,7 @@ func (p *hostedParser) value(path string, depth int) *hostedNode {
 		// Below the section's entries a node's own count may mute the rest.
 		canMute := p.soft && depth >= 2
 		p.list = false
-		seen := map[string]bool{}
+		seen, repeated := map[string]bool{}, map[string]bool{}
 		p.ws()
 		if p.peek() == '}' {
 			p.i++
@@ -342,6 +352,9 @@ func (p *hostedParser) value(path string, depth int) *hostedNode {
 				panic(refuseHosted("duplicate_key", field))
 			}
 			seen[normalized(key)] = true
+			if duplicate {
+				repeated[normalized(key)] = true
+			}
 			p.ws()
 			if p.next() != ':' {
 				panic(hostedSyntax{})
@@ -349,7 +362,7 @@ func (p *hostedParser) value(path string, depth int) *hostedNode {
 			// The top-level avoidable value is read softly: a raw problem in it
 			// drops only the entry or section that holds it (readHostedAvoidable).
 			soft, mute := p.soft, p.mute
-			p.soft = soft || depth == 0 && key == "avoidable"
+			p.soft = soft || depth == 0 && (key == "avoidable" || key == "healer" || key == "night")
 			p.mute = mute || canMute && n.nbad > HostedRulesMaxRefusals
 			p.list = p.soft && depth == 1 && (key == "abilities" || key == "progressBosses")
 			v := p.value(field, depth+1)
@@ -370,6 +383,10 @@ func (p *hostedParser) value(path string, depth int) *hostedNode {
 			p.ws()
 			switch p.next() {
 			case '}':
+				// A repeated key in a soft section is ambiguous: every
+				// occurrence is dropped (the duplicate_key refusal names
+				// it), so the built-in value applies; siblings stay.
+				dropRepeated(n, repeated, p.soft, depth)
 				return n
 			case ',':
 			default:
@@ -553,6 +570,10 @@ var hostedDocumentShape = func() *hostedShapeSpec {
 		// Shape-checked on its own by readHostedAvoidable: its problems drop
 		// entries, never the document.
 		{"avoidable", &hostedShapeSpec{kind: hsAny}, true},
+		// Read on its own by readHostedHealer (scoring 1.10.5 section 5).
+		{"healer", &hostedShapeSpec{kind: hsAny}, true},
+		// Read on its own by readHostedNight (scoring 1.10.5 section 12).
+		{"night", &hostedShapeSpec{kind: hsAny}, true},
 	}}
 }()
 
@@ -626,7 +647,7 @@ func hostedShape(n *hostedNode, s *hostedShapeSpec, path string, no func(reason,
 		for _, f := range s.fields {
 			at := slices.Index(n.keys, f.name)
 			if at < 0 {
-				if !f.optional {
+				if !f.optional && !n.repeated[normalized(f.name)] {
 					no("missing_key", path+"."+f.name)
 				}
 				continue
@@ -705,6 +726,12 @@ func hostedDocument(root *hostedNode) *HostedRules {
 	}
 	if a, ok := root.get("avoidable"); ok {
 		doc.Avoidable, doc.AvoidableDropped, doc.avoidableDroppedEntries = readHostedAvoidable(a)
+	}
+	if h, ok := root.get("healer"); ok {
+		doc.Healer, doc.HealerDropped = readHostedHealer(h)
+	}
+	if n, ok := root.get("night"); ok {
+		doc.Night, doc.NightDropped = readHostedNight(n)
 	}
 	// Content checks need the schema and the documents' spec order.
 	doc.schema = root.field("schema").integer()
@@ -846,4 +873,26 @@ func hostedContent(doc *HostedRules, no func(reason, path string)) {
 	if p := doc.MissingPrepItem; p < 0 || p > hostedVocab.PenaltyMax || p%hostedVocab.PenaltyStep != 0 {
 		no("penalty", "$.penalties.missingPrepItem")
 	}
+}
+
+// dropRepeated removes every occurrence of a key repeated in one soft object
+// (scoring 1.10.5 review: a refused duplicate must not apply). The repeated
+// items of an avoidable abilities/progressBosses array still count as
+// entries not applied.
+func dropRepeated(n *hostedNode, repeated map[string]bool, soft bool, depth int) {
+	if len(repeated) == 0 {
+		return
+	}
+	keys, vals := n.keys[:0:0], n.vals[:0:0]
+	for k, key := range n.keys {
+		v := n.vals[k]
+		if !repeated[normalized(key)] {
+			keys, vals = append(keys, key), append(vals, v)
+			continue
+		}
+		if soft && depth == 1 && (key == "abilities" || key == "progressBosses") && v.kind == 'a' {
+			n.dupItems += len(v.items)
+		}
+	}
+	n.keys, n.vals, n.repeated = keys, vals, repeated
 }

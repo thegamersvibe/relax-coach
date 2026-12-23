@@ -66,8 +66,20 @@ const (
 // the map line alone reads as an open-world run. The copy then leaves out the
 // range's first lines, which the source read outside and so into no run, up
 // to the first line the source reads again: a header, a zone line into an
-// instance, or the run's first fight line. The copy is still the file header
-// and one contiguous span of the source's own bytes.
+// instance, or the run's first fight line. After a zone exit the copy skips
+// the same way only where the source cleared what it read outside (a flask) as
+// the previous run ended: a cutting header in the gap, or leaving an instance
+// with a nonzero id and difficulty (fights.go resetPrep, Run.PrepReset). The
+// copy's parser cannot tell those lines from a night-start prelude (B1,
+// rulings R9 and R9c). After a difficulty-0 run the source keeps them for the
+// next pull, so the copy keeps the exit context and the whole gap, unless a
+// cutting header lies in the gap or the left instance was inferred (above).
+// The scanner makes the source's inside/outside call for each zone line
+// (R9d): inside a known zone, a line naming the entered instance again stays
+// inside whatever its difficulty, so the context is the real exit after it.
+// Either way the copy is the file header, the zone context and one contiguous
+// span of the source's own bytes; the worker still reparses it and refuses a
+// night that differs from the source's.
 // Re-encoding and scoring read this same bounded file.
 func trimNight(ctx context.Context, dir, source string, a Analysis) (string, error) {
 	if a.offset < 0 || a.length <= 0 || a.length > maxRawBytes || a.offset > maxRawBytes-a.length {
@@ -88,6 +100,7 @@ func trimNight(ctx context.Context, dir, source string, a Analysis) (string, err
 	// (difficulty 0) that left it; read alone, a map line after a header is
 	// an outdoor instance, so the zone-in it left comes first.
 	var zone, entered [2]int64
+	var enteredID int64 // the instance id the entered zone line named
 	var zones [][2]int64
 	state := zoneUnknown
 	inferred := false // the first pull after the header was read (fights.Build infers once)
@@ -97,7 +110,7 @@ func trimNight(ctx context.Context, dir, source string, a Analysis) (string, err
 			if event.Kind == model.Header {
 				// A header resets the parser to inside, zone unknown.
 				headerOffset, headerLength = event.Offset, event.Len
-				zones, state, inferred = nil, zoneUnknown, false
+				zones, state, inferred, enteredID = nil, zoneUnknown, false, 0
 				continue
 			}
 			if event.Kind == model.EncounterStart && event.Enc != nil && event.Enc.InstanceID.Present && state == zoneUnknown && !inferred {
@@ -113,10 +126,15 @@ func trimNight(ctx context.Context, dir, source string, a Analysis) (string, err
 			zone = [2]int64{event.Offset, event.Len}
 			switch outdoor := event.Zone.InstanceID == 0 || event.Zone.Difficulty == 0; {
 			case !outdoor:
-				zones, entered, state = nil, zone, zoneInstance // inside an instance again
+				zones, entered, enteredID, state = nil, zone, event.Zone.InstanceID, zoneInstance // inside an instance again
 			case state == zoneOutside:
 				// Repeated outside zones leave the line that set the
 				// outside state as it is, as fights.Build does.
+			case state == zoneInstance && event.Zone.InstanceID == enteredID:
+				// R9d: inside a known zone, a line naming the entered
+				// instance again (difficulty 0 included) stays inside, as
+				// fights.Build does (fights.go:603-610), so the line that
+				// entered stays the context; the real exit comes later.
 			case event.Zone.InstanceID == 0:
 				zones, state = [][2]int64{zone}, zoneOutside
 			case state == zoneInstance:
@@ -135,7 +153,15 @@ func trimNight(ctx context.Context, dir, source string, a Analysis) (string, err
 		}
 	}
 	start, length := a.offset, a.length
-	if state == zoneOutsideInferred {
+	// R9c: after a zone exit, skip the gap only where the source cleared
+	// preparation as the previous run ended. fights.go:360 computes
+	// resetPrep := cut || instance != 0 && difficulty != 0 for the instance
+	// being left (before pendingExit is normalized); :381-391 return early for
+	// an uninitialized run, then clear and record that decision
+	// (Run.PrepReset); the engine passes it as a.gapReset. After a
+	// difficulty-0 run the source keeps a flask drunk outside for the next
+	// pull, so the copy keeps the exit context and the whole gap (K's layout).
+	if state == zoneOutsideInferred || state == zoneOutside && a.gapReset {
 		if a.first < a.offset || a.first >= a.offset+a.length {
 			return "", ErrIntegrity
 		}

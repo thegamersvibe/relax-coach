@@ -62,11 +62,11 @@ func TestLoadConfig(t *testing.T) {
 	if s.Fights.PullGapMs != 10000 || s.Fights.TailMs != 2500 || s.Confidence.LowConfidenceFightMs != 45000 {
 		t.Fatalf("fight defaults: %+v, %+v", s.Fights, s.Confidence)
 	}
-	if s.Fights.TankMinMeleeDamageShare != .20 || s.Fights.TankMinBossSwingShare != .15 || s.Fights.TankMinTopRatio != .5 || s.Fights.ReentryGapMs != 1800000 || !s.Fights.HealerRequiresNotTank || s.Fights.HealerMinHealingDamageRatio != 1 || !s.Fights.HealerStrictlyGreater {
+	if s.Fights.TankMinMeleeDamageShare != .20 || s.Fights.TankMinUnitHoldSwings != 5 || s.Fights.TankMinBossSwingShare != .15 || s.Fights.TankMinTopRatio != .5 || s.Fights.ReentryGapMs != 1800000 || !s.Fights.HealerRequiresNotTank || s.Fights.HealerMinHealingDamageRatio != 1 || !s.Fights.HealerStrictlyGreater {
 		t.Fatalf("role defaults: %+v", s.Fights)
 	}
 	if !reflect.DeepEqual(s.Weights.DPS, cfg.PartWeights{Output: 35, Activity: 25, Mechanics: 20, Utility: 10, Preparation: 10}) ||
-		!reflect.DeepEqual(s.Weights.Healer, cfg.PartWeights{Output: 25, Activity: 25, Mechanics: 20, Utility: 20, Preparation: 10}) ||
+		!reflect.DeepEqual(s.Weights.Healer, cfg.PartWeights{Output: 22.5, Activity: 22.5, Mechanics: 18, Utility: 18, Preparation: 9, Mana: 10}) ||
 		!reflect.DeepEqual(s.Weights.Tank, cfg.PartWeights{Output: 10, Activity: 20, Mechanics: 35, Utility: 25, Preparation: 10}) {
 		t.Fatalf("weights: %+v", s.Weights)
 	}
@@ -91,7 +91,7 @@ func TestLoadConfig(t *testing.T) {
 	if len(s.Assignments) != 5 || s.Assignments[2].OutputToUtility != 15 {
 		t.Fatal("job table")
 	}
-	if len(c.Specs.Profiles) != 28 || len(c.SpecIDs.Classes) != 9 || len(c.Support.Effects) == 0 || len(c.Candidates.Encounters) != 22 || len(c.Encounters.Encounters) != 4 || c.Encounters.DefaultTargetRule != "boss_only" || len(c.Consumables.Categories) == 0 {
+	if len(c.Specs.Profiles) != 28 || len(c.SpecIDs.Classes) != 9 || len(c.Support.Effects) == 0 || len(c.Candidates.Encounters) != 22 || len(c.Encounters.Encounters) != 14 || c.Encounters.DefaultTargetRule != "boss_only" || len(c.Consumables.Categories) == 0 {
 		t.Fatal("missing catalogue")
 	}
 	if !reflect.DeepEqual(c.Realms.Labels, []string{"PvP-EU"}) || c.Instances.RaidGroupSizeAbove != 5 || len(c.Instances.Instances) != 41 || c.Instances.Instances[17].ID != 329 || c.Instances.Instances[17].Kind != "dungeon" {

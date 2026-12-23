@@ -62,21 +62,26 @@ func TestPrepSweepKeepsReceiptHeldCopy(t *testing.T) {
 }
 
 // A receipt that exists but cannot be read must not count as "no receipt":
-// the sweep keeps every copy and tries again at the next save.
+// the sweep keeps every copy and tries again at the next save. An unrelated
+// orphan that was there before the locked sweep survives it too: the whole
+// sweep stops, not only the copy the receipt may name.
 func TestPrepSweepFailsClosedOnUnreadableReceipt(t *testing.T) {
 	m, dir := newSweepManager(t)
 	receipt, gz := writeReceiptWithPrep(t, dir)
+	orphan := filepath.Join(dir, prepDir, strings.Repeat("d", 64)+".gz")
+	if err := os.WriteFile(orphan, []byte("x"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	release := holdUnreadable(t, receipt)
 	sweep(m)
 	release()
 	if _, err := os.Stat(gz); err != nil {
 		t.Fatalf("frozen copy deleted while its complete receipt was unreadable: %v", err)
 	}
-	// Once readable again, an unrelated orphan still goes and the held copy stays.
-	orphan := filepath.Join(dir, prepDir, strings.Repeat("d", 64)+".gz")
-	if err := os.WriteFile(orphan, []byte("x"), 0600); err != nil {
-		t.Fatal(err)
+	if _, err := os.Stat(orphan); err != nil {
+		t.Fatalf("unrelated copy deleted while a receipt was unreadable: %v", err)
 	}
+	// Once readable again, the same orphan goes and the held copy stays.
 	sweep(m)
 	if _, err := os.Stat(gz); err != nil {
 		t.Fatalf("receipt-held copy deleted after the lock cleared: %v", err)

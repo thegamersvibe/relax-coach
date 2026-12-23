@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "1.3.0",
+  "version": "1.7.0",
   "source": "DESIGN REQ-ENC-01/02; PHASE1-BRIEF R4. Default counts encounter boss units only; multi-boss overrides require sourced creature selectors. Mechanics are entered only for spells a real Forever log shows hitting players and whose Forever spell data shows they can be avoided; everything else stays out.",
   "default_target_rule": "boss_only",
   "encounters": [
@@ -53,16 +53,242 @@
     {
       "id": 3338,
       "name": "Old Gloomlurker",
-      "source": "Hyjal Summit (instance 2981). One real log, 11 pulls: the max-health rule picks the boss, so no boss-unit override. No avoidable mechanic is entered: Writhing Agony and Gruesome Wail are raid-wide (post-nerf sample of 30 kills and 30 long wipes, 12 Dec: top three victims 17-24%). Mournful Blow (1306438) drops the boss's threat, so boss melee on a non-tank within 3 s after it is not an aggro episode.",
+      "source": "Hyjal Summit (instance 2981). One real log, 11 pulls: the max-health rule picks the boss, so no boss-unit override. No avoidable mechanic is entered: Writhing Agony and Gruesome Wail are raid-wide (post-nerf sample of 30 kills and 30 long wipes, 12 Dec: top three victims 17-24%). Mournful Blow (1306438) does not drop threat (after 102 of 105 Blows in 12 cross-guild kills, 18\u201321 Dec, the next attack stayed on the same tank); it knocks the tank back, so boss melee on a non-tank within 3 s after it is still not an aggro episode.",
       "boss_units": [],
       "mechanics": [],
       "threat_reset_spell_ids": [1306438],
       "threat_reset_ms": 3000
     },
     {
+      "id": 3339,
+      "name": "Time-Lost Battalion",
+      "source": "Hyjal Summit (instance 2981). One real log, 1 kill (16 Dec): three commanders are the encounter's boss units, each tanked and each killed (one UNIT_DIED line apiece); the max-health rule picked only 250080, so the other two commanders' damage and swings were read as adds. All three are listed by NPC id. The troops are not listed: they stay adds. Two avoidable mechanics are entered from the same log: Boulder Toss (1291088) and Fel Fire (1313148).",
+      "boss_units": [
+        {
+          "id": 250080,
+          "source": "first commander; real log 16 Dec: Creature- unit, the most max health of the three (881,155), the only unit the max-health rule picked"
+        },
+        {
+          "id": 250081,
+          "source": "second commander; real log 16 Dec: Creature- unit, 809,710 max health, tanked and killed in the pull"
+        },
+        {
+          "id": 261790,
+          "source": "third commander; real log 16 Dec: Creature- unit, 714,450 max health, tanked and killed in the pull"
+        }
+      ],
+      "mechanics": [
+        {
+          "id": "hyjal-battalion-boulder-toss",
+          "spell": {
+            "name": "Boulder Toss",
+            "id": 1291088,
+            "source": {
+              "kind": "real_log",
+              "note": "Private Hyjal log, 16 Dec: player damage ID, not a warning or summon."
+            }
+          },
+          "avoidable": true,
+          "roles": [
+            "dps",
+            "healer"
+          ],
+          "affected_players": "non-tanks in the path of a summoned boulder",
+          "valid_response": "move clear of the boulder path during the cast",
+          "evidence_source": {
+            "kind": "real_log",
+            "note": "Private Hyjal log, 16 Dec. Five untargeted casts of 1291080 (about 2 s) summon five distinct units of NPC 263934; two hit nobody. The others deal six 1291088 hits, including successive contacts about 250 ms apart. Other damage dealers and healers present throughout take none. Tank contact is not charged. One charge per boulder per player: 52 of 175 cross-guild charges were the same boulder 223\u2013282 ms later (public cross-guild sample, 18\u201321 Dec)."
+          },
+          "one_per_source": true
+        },
+        {
+          "id": "hyjal-battalion-fel-fire",
+          "spell": {
+            "name": "Fel Fire",
+            "id": 1313148,
+            "source": {
+              "kind": "real_log",
+              "note": "Private Hyjal log, 16 Dec: player damage ID, not a warning or summon."
+            }
+          },
+          "avoidable": true,
+          "roles": [
+            "dps"
+          ],
+          "affected_players": "damage dealers taking repeat ticks during the same stay",
+          "valid_response": "move out after the first tick",
+          "evidence_source": {
+            "kind": "real_log",
+            "note": "Private Hyjal log, 16 Dec. 47 applications, immediate damage and variable duration. Short stays with movement end after one hit, while stationary players take several. Count only a repeat around one second later (750\u20131300 ms); an exit resets the warning. No repeat observed on healers; both tanks hit."
+          },
+          "reaction_ms": 1300,
+          "min_reaction_ms": 750
+        }
+      ]
+    },
+    {
+      "id": 3340,
+      "name": "Sylvestris and Stormwraith",
+      "source": "Hyjal Summit (instance 2981). One real log, 3 wipes and 1 kill (16-17 Dec): two boss units with the same max health (2,829,222); the max-health rule broke the tie by unit id and picked only the Creature- unit 257638, so the Vehicle- unit 250071 (about 60.9% of the damage dealers' boss damage, and most of the boss melee) was read as an add. Both are listed by NPC id. One avoidable mechanic is entered: Rain of Arrows (1272606), healers only; its admission was replaced on 21 Dec from a public cross-guild sample (12 kills, 18\u201321 Dec).",
+      "boss_units": [
+        {
+          "id": 250071,
+          "source": "English label Stormwraith; real log 16-17 Dec: Vehicle- unit, melee boss, 2,829,222 max health"
+        },
+        {
+          "id": 257638,
+          "source": "English label Sylvestris Dusksong; real log 16-17 Dec: Creature- unit, ranged boss (few melee swings), 2,829,222 max health"
+        }
+      ],
+      "mechanics": [
+        {
+          "id": "hyjal-sylvestris-rain-of-arrows",
+          "spell": {
+            "name": "Rain of Arrows",
+            "id": 1272606,
+            "source": {
+              "kind": "real_log",
+              "note": "Forever PC log 16 Dec and public WCL 20\u201321 Dec: 1272606 is the player damage and stay aura."
+            }
+          },
+          "avoidable": true,
+          "roles": [
+            "healer"
+          ],
+          "affected_players": "Healers still in the same Rain of Arrows after two tick intervals, outside the Storm Leap slow and recovery.",
+          "valid_response": "Leave the rain after the first hit, then return to a clear spread position.",
+          "evidence_source": {
+            "kind": "real_log",
+            "note": "Public cross-guild Warcraft Logs sample 18\u201321 Dec: 12 kills/5 wipes, 14 reports; Rain landed in 11 kills from 11 reports. Reset for Storm Leap plus 1.5 s; 12/1 healer charges, 12 of 18 hit healer-pulls clean on kills. All 13 charges had an intervening tick, p10 1.987 s from the saved warning; seven kills had zero."
+          },
+          "reaction_ms": 2300,
+          "min_reaction_ms": 1750,
+          "lock_auras": [1272962],
+          "lock_after_ms": 1500
+        }
+      ]
+    },
+    {
+      "id": 3341,
+      "name": "Anara Chillwind",
+      "source": "Hyjal Summit (instance 2981). Boss unit by the max-health rule, no override. Mechanic from a public cross-guild Warcraft Logs sample, 18\u201321 Dec, 12 kills.",
+      "boss_units": [],
+      "mechanics": [
+        {
+          "id": "hyjal-anara-collapsing-star",
+          "spell": {
+            "id": 1271414,
+            "name": "Collapsing Star",
+            "source": {
+              "kind": "real_log",
+              "note": "Forever public WCL 20\u201321 Dec: NPC 265464 uses 1271357 at spawn, 1271414 for player debuff and damage."
+            }
+          },
+          "avoidable": true,
+          "roles": [],
+          "affected_players": "Anyone still taking Collapsing Star ticks in the same stay, outside Mark drops, Fire assignments and forced pulls.",
+          "valid_response": "Step out of the star on first contact and keep clear of earlier drops.",
+          "reaction_ms": 4500,
+          "min_reaction_ms": 3500,
+          "exempt_aura": 1271351,
+          "exempt_after_ms": 4000,
+          "lock_auras": [
+            1293991,
+            1294914,
+            1271352,
+            1270650,
+            1270651
+          ],
+          "lock_after_ms": 1500,
+          "evidence_source": {
+            "kind": "real_log",
+            "note": "Public cross-guild Warcraft Logs sample 18\u201321 Dec: 12 kills/12 wipes, 23 reports; 12 kill reports with landed damage. 44/21 charges, 53 of 70 hit player-pulls clean on kills, five clean kills. All 65 charges had an intervening tick and unchanged cast centre, p10 3.990 s from saved warning. Reset for pulls and other assignments; exempt Lunar Mark plus 4 s."
+          }
+        }
+      ]
+    },
+    {
+      "id": 3342,
+      "name": "Elder Minderel",
+      "source": "Hyjal Summit (instance 2981). Boss unit by the max-health rule, no override. Mechanic from a public cross-guild Warcraft Logs sample, 18\u201321 Dec, 12 kills.",
+      "boss_units": [],
+      "mechanics": [
+        {
+          "id": "hyjal-elder-minderel-lunar-rage-impact",
+          "spell": {
+            "id": 1306794,
+            "name": "Lunar Rage",
+            "source": {
+              "kind": "real_log",
+              "note": "Public Forever WCL, eid 3342: Huntresses 254160 and 254161 cast and hit with 1306794. Excludes 1306811 pulses."
+            }
+          },
+          "avoidable": true,
+          "roles": [
+            "dps",
+            "healer"
+          ],
+          "affected_players": "DPS and healers near the casting Huntress at the initial impact, excluding recent movement constraints.",
+          "valid_response": "On Lunar Rage, leave the casting Huntress and switch targets. Be clear of her circle before the cast ends.",
+          "lock_auras": [
+            1289941,
+            1288560,
+            1604,
+            15571
+          ],
+          "lock_after_ms": 5000,
+          "evidence_source": {
+            "kind": "real_log",
+            "note": "Public cross-guild Warcraft Logs sample 18-21 Dec: 12 kills/12 wipes, 23 reports; 9 kills with landed player impact, 13/42 charges, p10 4.993 s from same Huntress start; 201/212 exposed kill player-pulls clean, best three kills zero. Initial impact only."
+          }
+        }
+      ]
+    },
+    {
+      "id": 3344,
+      "name": "Ancient of Decay",
+      "source": "Hyjal Summit (instance 2981), private log 16 Dec: two encounter starts. Mechanic only; default boss selection.",
+      "boss_units": [],
+      "mechanics": [
+        {
+          "id": "hyjal-ancient-spore-explosion",
+          "spell": {
+            "name": "Spore Explosion",
+            "id": 1315458,
+            "source": {
+              "kind": "real_log",
+              "note": "Private Hyjal log, 16 Dec: player damage ID, not a warning or summon."
+            }
+          },
+          "avoidable": true,
+          "roles": [
+            "dps"
+          ],
+          "affected_players": "damage dealers near a fungus when its cast completes",
+          "valid_response": "leave the fungus before the cast ends",
+          "evidence_source": {
+            "kind": "real_log",
+            "note": "Private Hyjal log, 16 Dec. 518 completed casts with about five seconds of warning. All 44 player hits within five coordinate units of their caster; players also move out before release. Two damage dealers never hit, no equivalent control for healers or tanks."
+          }
+        }
+      ],
+      "dispel_credit_off": [
+        {
+          "aura": 1258971,
+          "removers": [
+            552
+          ],
+          "source": {
+            "kind": "real_log",
+            "note": "Public cross-guild sample, 19\u201321 Dec, 12 kills and 4 wipes: 145 of 549 Mycosis removals and 133 of 479 first claims were Abolish Disease (552). It can remove Mycosis on a later pulse, and nearly every removal left a Spore-Scarred stack (1258753) on the cleansed player, all 145 by 552 included. Manual cures keep their credit."
+          }
+        }
+      ]
+    },
+    {
       "id": 3345,
       "name": "Gharalis the Abyssal",
-      "source": "Hyjal Summit (instance 2981). One real log, 5 pulls: the boss is a Vehicle- unit (npc 250075) that took about 4.08M of the players' damage, beside Kathris (npc 254472, about 0.76M); the max-health rule picked only Kathris, so both are listed by NPC id. Rotting Spit's impact (1263733), Boiling Scream, Piercing Wail and Vicious Bite are not entered: raid-wide, tank-only or not shown to be avoidable. Reeking Miasma is a carrier mechanic: the carrier pulses damage on nearby players and the log names the carrier as the pulse's source, so a splash hit after a 3 s grace is charged to that source while he holds the aura (at most 5 per application); the carrier's own hit is free and a pulse whose source does not hold the aura is charged to nobody. Piercing Wail (1287735) stuns the players: no Gharalis hit is charged while the player (or the carrier) is stunned or within 1.5 s after the stun fades.",
+      "source": "Hyjal Summit (instance 2981). One real log, 5 pulls: the boss is a Vehicle- unit (npc 250075) that took about 4.08M of the players' damage, beside Kathris (npc 254472, about 0.76M); the max-health rule picked only Kathris, so both are listed by NPC id. Rotting Spit's impact (1263733), Boiling Scream, Piercing Wail and Vicious Bite are not entered: raid-wide, tank-only or not shown to be avoidable. Reeking Miasma (carrier rule) and Rotting Spit (stay in the acid) were turned off on 21 Dec: in 12 cross-guild kills Miasma drew 654 charges and only 41 of 170 carriers stayed clean, and Rotting Spit fails the clean-kill bar. Boiling Water is the only mechanic entered. Piercing Wail (1287735) stuns the players: no Boiling Water hit is charged while the player is stunned or within 1.5 s after the stun fades.",
       "boss_units": [
         {
           "id": 250075,
@@ -74,29 +300,6 @@
         }
       ],
       "mechanics": [
-        {
-          "id": "hyjal-gharalis-rotting-spit-pool",
-          "spell": {
-            "name": "Rotting Spit",
-            "id": 1263738,
-            "source": {
-              "kind": "forever_source",
-              "note": "Forever spell data, spell 1263738, read 11 Dec"
-            }
-          },
-          "avoidable": true,
-          "roles": [],
-          "affected_players": "anyone standing in the acid left on the ground (62 applications in the log, median stay 0.9 s, longest 4.4 s)",
-          "valid_response": "step out of the acid at once",
-          "evidence_source": {
-            "kind": "real_log",
-            "note": "Hyjal night 10-11 Dec (private log, not in repo). Post-nerf sample of 30 kills and 30 long wipes (12 Dec, private): damage per player-minute 1.48x higher in wipes, but the interval includes no difference, so only staying is charged: a tick counts when the same player took one at most 2 s earlier (in the log, 25 of 41 ticks start a stay and are free, 12 of the 16 repeats are within 1.5 s). The earlier tick must be at least 0.5 s before (all 12 repeats in the log are 0.9-1.1 s apart, so a second pool landing within half a tick is one warning, not a stay)"
-          },
-          "reaction_ms": 2000,
-          "min_reaction_ms": 500,
-          "lock_auras": [1287735],
-          "lock_after_ms": 1500
-        },
         {
           "id": "hyjal-gharalis-boiling-water",
           "spell": {
@@ -119,33 +322,148 @@
           "exempt_after_ms": 1500,
           "lock_auras": [1287735],
           "lock_after_ms": 1500
-        },
+        }
+      ]
+    },
+    {
+      "id": 3349,
+      "name": "The Wild King",
+      "source": "Hyjal Summit (instance 2981). Boss unit by the max-health rule, no override. Mechanic from a public cross-guild Warcraft Logs sample, 18\u201321 Dec, 12 kills.",
+      "boss_units": [],
+      "mechanics": [
         {
-          "id": "hyjal-gharalis-reeking-miasma",
+          "id": "hyjal-the-wild-king-savage-slam",
           "spell": {
-            "name": "Reeking Miasma",
-            "id": 1298630,
+            "id": 1269877,
+            "name": "Savage Slam",
             "source": {
               "kind": "real_log",
-              "note": "Hyjal night 10-11 Dec (private log, not in repo): the pulse's damage id, logged with the carrier as its source; carrier aura 1298627, 102 applications"
+              "note": "Public Forever WCL, eid 3349: NPC 250079 casts 1269868; its landed impact and the resulting stun are 1269877."
             }
           },
-          "avoidable": false,
-          "roles": [],
-          "affected_players": "the carrier and every player near the carrier, every 1.5 s while the aura lasts",
-          "valid_response": "the carrier leaves the group for the water at once; others keep away from the carrier",
+          "avoidable": true,
+          "roles": [
+            "dps",
+            "healer"
+          ],
+          "affected_players": "DPS and healers inside the landing area, except feared players and spirit runners during the escape window.",
+          "valid_response": "Leave the landing circle during the cast. Do not chase the leap; wait outside 15 yards until impact.",
+          "exempt_aura": 1327369,
+          "exempt_after_ms": 3000,
+          "lock_auras": [
+            1269585
+          ],
+          "lock_after_ms": 3000,
           "evidence_source": {
             "kind": "real_log",
-            "note": "Hyjal night 10-11 Dec (private log, not in repo): 738 splash hits on others over 102 applications (median 4, 90th percentile 20 per application; 295 within 3 s); spread zero_share 0.01, so not avoidable per spell; carrier rule instead. Grace 3 s: the fastest tenth of carriers wash it off in 2.9 s (median 7.3 s, 100 applications). Post-nerf sample (12 Dec, private): broad damage (top three 30%), wipe/kill rate 1.08x, so no per-victim rule"
+            "note": "Public cross-guild Warcraft Logs sample 18-21 Dec: 12 kills/12 wipes, 21 reports; 9 kills with landed damage, 66/112 charges, all warned (p10 3.010 s); 127/177 exposed kill player-pulls clean, best three exposed kills 0/0/1."
+          }
+        }
+      ]
+    },
+    {
+      "id": 3487,
+      "name": "Del'lynar Songwood",
+      "source": "The Barrow Deeps (instance 3052). Boss unit by the max-health rule, no override. Mechanic from a public cross-guild Warcraft Logs sample, 18\u201321 Dec, 12 kills.",
+      "boss_units": [],
+      "mechanics": [
+        {
+          "id": "barrow-dellynar-arcane-cascade",
+          "spell": {
+            "id": 1295641,
+            "name": "Arcane Cascade",
+            "source": {
+              "kind": "real_log",
+              "note": "Forever image NPC 265728 deals player damage with 1295641, not the setup cast 1297871 or the image buff 1295636."
+            }
           },
-          "charge": "carrier",
-          "carrier_aura": 1298627,
-          "carrier_spell_ids": [1298630],
-          "grace_ms": 3000,
-          "linger_ms": 0,
-          "max_charge_per_application": 5,
-          "lock_auras": [1287735],
-          "lock_after_ms": 1500
+          "avoidable": true,
+          "roles": [],
+          "affected_players": "Anyone hit on consecutive Arcane Cascade pulses, including tanks. The next pulse can come from a different image.",
+          "valid_response": "Move clear of all nearby images, about 8 yards from each. The first pulse and simultaneous hits are free. Stay clear for the next pulse.",
+          "reaction_ms": 2500,
+          "min_reaction_ms": 1500,
+          "lock_auras": [
+            1297966
+          ],
+          "lock_after_ms": 1500,
+          "evidence_source": {
+            "kind": "real_log",
+            "note": "Public cross-guild Warcraft Logs sample 18-21 Dec: 12 kills/12 wipes, 24 reports; 465 landed hits, 300 warnings, 120 simultaneous extras, 19/26 K/W repeats 1978-2016 ms apart, 19/19 through call. Six clean kills and 106/120 clean kill player-pulls. Six repeat pairs shared no image. Time Stop 1297966 is a raid lock."
+          }
+        }
+      ]
+    },
+    {
+      "id": 3489,
+      "name": "Khalith the Dreadspinner",
+      "source": "The Barrow Deeps (instance 3052). The listed boss NPC 259902 casts and does no melee; all boss-side melee comes from NPC 271308 (Warcraft Logs melee damage-taken tables: 3 of 3 sampled kills on 16 Dec, then all 395 collected kills, with 271308 the only boss-side melee source). No boss unit is listed: the max-health rule picks 259902, the damage target set before this entry. 271308 is a melee unit only: the tank's boss swings and role, never boss damage, Output or aggro. No avoidable mechanic is entered.",
+      "boss_units": [],
+      "melee_units": [
+        {
+          "id": 271308,
+          "source": "the encounter's only boss-side melee unit (Warcraft Logs subType NPC), 16 Dec"
+        }
+      ],
+      "mechanics": []
+    },
+    {
+      "id": 3490,
+      "name": "Sonya Darkhallow",
+      "source": "The Barrow Deeps (instance 3052). Boss unit by the max-health rule, no override. Mechanic from a public cross-guild Warcraft Logs sample, 18\u201321 Dec, 12 kills.",
+      "boss_units": [],
+      "mechanics": [
+        {
+          "id": "barrow-sonya-darkhallow-shadow-barrage",
+          "spell": {
+            "id": 1305053,
+            "name": "Shadow Barrage",
+            "source": {
+              "kind": "real_log",
+              "note": "Forever encounter 3490: Sonya 259912 casts and damages players with 1305053 in public Warcraft Logs and the December PC sample."
+            }
+          },
+          "avoidable": true,
+          "roles": [],
+          "affected_players": "Players within about 10 yards of Sonya at release, except those rooted by Trap of Night or slowed by Shadow Strike during the warning.",
+          "valid_response": "Move more than 10 yards together on cast start, avoid traps, then regroup beside the pool.",
+          "lock_auras": [
+            1305350
+          ],
+          "lock_after_ms": 3200,
+          "exempt_aura": 1292387,
+          "exempt_after_ms": 3200,
+          "evidence_source": {
+            "kind": "real_log",
+            "note": "Public cross-guild Warcraft Logs sample 18-21 Dec: 12 kills/12 wipes, 23 reports; 190 releases. With both guards, 9 kill charges, 110/119 clean player-pulls and 5 clean kills; 40 wipe charges through estimated cutoff. Direct starts on 47/49 charges (p10 2.995 s); two shared a second release after a 6.026 s repeat warning."
+          }
+        }
+      ]
+    },
+    {
+      "id": 3491,
+      "name": "Chillhowl",
+      "source": "The Barrow Deeps (instance 3052). Boss unit by the max-health rule, no override. Mechanic from a public cross-guild Warcraft Logs sample, 18\u201321 Dec, 12 kills.",
+      "boss_units": [],
+      "mechanics": [
+        {
+          "id": "barrow-chillhowl-furious-smash",
+          "spell": {
+            "id": 1304936,
+            "name": "Furious Smash",
+            "source": {
+              "kind": "real_log",
+              "note": "Forever NPC 259867 casts 1304936 and deals 15 landed player hits with that ID, 0-16 ms after completion. Not Blizzard or Snowdrift."
+            }
+          },
+          "avoidable": true,
+          "roles": [],
+          "affected_players": "Players inside 20 yards of Chillhowl when Furious Smash lands, including tanks.",
+          "valid_response": "Walk out against Frigid Squall from its start. Get beyond 20 yards and stay out until Smash lands, then reposition the boss.",
+          "evidence_source": {
+            "kind": "real_log",
+            "note": "Public cross-guild Warcraft Logs sample 18-21 Dec: 12 kills/11 wipes, 16 reports; 27 completions in all 12 kill reports, 6 landed hits in 4 kills, 9 in wipes. 114/120 kill player-pulls clean. All 15 victims within 20 yards, at least 10.984 s after Squall began. One wipe hit after call."
+          }
         }
       ]
     }

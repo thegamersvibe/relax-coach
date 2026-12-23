@@ -64,7 +64,9 @@ func twoRaidSource(t *testing.T, ending zoneExitEnding) (raw []byte, runs []Anal
 // the whole source's parser outside, so it ignored the encounter. Raid 2's
 // trimmed copy is re-read with that zone state restored, as the file header
 // is: one run, the source's night and score. The control (no outdoor
-// encounter) reads the same before and after the restore.
+// encounter) reads the same before and after the restore. Under S2 (R9) the
+// copy skips the gap and starts at raid 2's zone-in; the gap must hold the
+// outdoor encounter in the source, and the copy must not.
 func TestTrimLaterRaidAfterOutdoorBossKeepsSourceNight(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
@@ -95,8 +97,19 @@ func TestTrimLaterRaidAfterOutdoorBossKeepsSourceNight(t *testing.T) {
 			if bytes.Contains(actual.Night.Bytes, []byte(outdoorBoss)) {
 				t.Fatal("the outdoor encounter entered raid 2's night")
 			}
-			if !bytes.HasSuffix(trimmed, raw[runs[1].offset:runs[1].offset+runs[1].length]) {
-				t.Fatal("run 1: trimmed copy does not end with its whole range")
+			zoneIn := raid2ZoneIn(t, raw)
+			if !bytes.HasSuffix(trimmed, raw[zoneIn:runs[1].offset+runs[1].length]) {
+				t.Fatal("run 1: trimmed copy does not end with its range from raid 2's zone-in")
+			}
+			if tc.ending == exitThenOutdoorBossThenSecondRun {
+				if !bytes.Contains(raw[runs[1].offset:zoneIn], []byte(outdoorBoss)) {
+					t.Fatal("fixture: the outdoor encounter must lie in raid 2's gap")
+				}
+				if bytes.Contains(trimmed, []byte(outdoorBoss)) {
+					t.Fatal("run 1: the S2 copy holds the outdoor encounter")
+				}
+			} else if int64(zoneIn) != runs[1].offset {
+				t.Fatal("fixture: the control has no gap lines")
 			}
 		})
 	}
@@ -106,14 +119,21 @@ func TestTrimLaterRaidAfterOutdoorBossKeepsSourceNight(t *testing.T) {
 // the outside state before the night's range is copied, unchanged, ahead of the
 // range as context. It is not part of the range (run 0 owns it as its last
 // line), so the published copy is header + exit + range, in that order.
+// Under S2 (R9) the range part starts at raid 2's zone-in: header + exit +
+// raw[zoneIn : range end]. The control has no gap lines, so it is unchanged.
 func TestTrimPrependsZoneExitContextAfterHeader(t *testing.T) {
 	for _, ending := range []zoneExitEnding{exitThenSecondRun, exitThenOutdoorBossThenSecondRun} {
 		raw, runs, exit := twoRaidSource(t, ending)
-		header := raw[:bytes.IndexByte(raw, '\n')+1]
-		want := bytes.Join([][]byte{header, exit, raw[runs[1].offset : runs[1].offset+runs[1].length]}, nil)
+		want := s2Layout(t, raw, exit, runs[1])
+		if ending == exitThenSecondRun {
+			header := raw[:bytes.IndexByte(raw, '\n')+1]
+			if !bytes.Equal(want, bytes.Join([][]byte{header, exit, raw[runs[1].offset : runs[1].offset+runs[1].length]}, nil)) {
+				t.Fatal("fixture: the control's S2 layout must be its old header + exit + range")
+			}
+		}
 		trimmed, _ := trimAndReparse(t, raw, runs[1])
 		if !bytes.Equal(trimmed, want) {
-			t.Fatalf("ending %d: trimmed copy is not header + zone exit + range", ending)
+			t.Fatalf("ending %d: trimmed copy is not header + zone exit + range from raid 2's zone-in", ending)
 		}
 		// Run 0 (range from byte 0) needs no context: its bytes are its range.
 		first, _ := trimAndReparse(t, raw, runs[0])
@@ -125,6 +145,29 @@ func TestTrimPrependsZoneExitContextAfterHeader(t *testing.T) {
 
 // The start of the line holding raw[i].
 func lineStart(raw []byte, i int) int { return bytes.LastIndexByte(raw[:i], '\n') + 1 }
+
+// The start of raid 2's instance zone-in (instance 555), read from the raw
+// bytes, not from trimNight: under S2 (R9) the copy's range starts here.
+func raid2ZoneIn(t *testing.T, raw []byte) int {
+	t.Helper()
+	i := bytes.LastIndex(raw, []byte(`ZONE_CHANGE,555,`))
+	if i < 0 {
+		t.Fatal("fixture: no zone-in to raid 2")
+	}
+	return lineStart(raw, i)
+}
+
+// The S2 copy of a later run (R9): header + the zone-exit context + the raw
+// bytes from raid 2's zone-in to the range's end.
+func s2Layout(t *testing.T, raw, exit []byte, run Analysis) []byte {
+	t.Helper()
+	zoneIn := int64(raid2ZoneIn(t, raw))
+	if zoneIn < run.offset || zoneIn >= run.offset+run.length {
+		t.Fatal("fixture: raid 2's zone-in must lie in its range")
+	}
+	header := raw[:bytes.IndexByte(raw, '\n')+1]
+	return bytes.Join([][]byte{header, exit, raw[zoneIn : run.offset+run.length]}, nil)
+}
 
 // Only an outside state is restored, and only the state at the range's start:
 // a re-entry that cancelled the exit (inside again), or a later file header
@@ -180,11 +223,14 @@ func TestTrimRestoresOnlyAnOutsideState(t *testing.T) {
 
 // Through the worker: raid 2 of the two-raid source publishes (as it did before
 // the trim ended raid 1 at its exit), with the source's night, and its
-// published bytes are header + exit + its range.
+// published bytes are header + exit + its range from raid 2's zone-in (S2, R9).
 func TestLaterRaidAfterOutdoorBossPublishes(t *testing.T) {
 	raw, runs, exit := twoRaidSource(t, exitThenOutdoorBossThenSecondRun)
 	header := raw[:bytes.IndexByte(raw, '\n')+1]
-	want := bytes.Join([][]byte{header, exit, raw[runs[1].offset : runs[1].offset+runs[1].length]}, nil)
+	want := s2Layout(t, raw, exit, runs[1])
+	if !bytes.Contains(raw[runs[1].offset:raid2ZoneIn(t, raw)], []byte(outdoorBoss)) || bytes.Contains(want, []byte(outdoorBoss)) {
+		t.Fatal("fixture: the outdoor encounter must lie in the gap and outside the S2 copy")
+	}
 	// Raid 2 on its own (header, zone-in, boss, exit): the night the site asks for.
 	alone := append(append([]byte{}, header...), raw[lineStart(raw, bytes.LastIndex(raw, []byte(`ZONE_CHANGE,555,`))):]...)
 	f := newFakeSite(t, alone, withNextSession(t, raw))

@@ -52,6 +52,9 @@ func (s Scoring) validate() error {
 	if err := s.DruidForm.validate(); err != nil {
 		return err
 	}
+	if err := s.TankSurvival.validate(); err != nil {
+		return err
+	}
 	for _, role := range []string{"dps", "healer", "tank"} {
 		if len(s.CoreParts[role]) == 0 {
 			return fmt.Errorf("core_parts.%s: needs at least one part", role)
@@ -62,6 +65,10 @@ func (s Scoring) validate() error {
 			return fmt.Errorf("core_parts.%s: invalid role or duplicate parts", role)
 		}
 		for _, part := range parts {
+			// A missing add-only part must never drop a fight from the night.
+			if part == "utility" {
+				return fmt.Errorf("core_parts.%s: utility is add-only and cannot be a core part", role)
+			}
 			if !oneOf(part, "output", "activity", "mechanics", "utility", "preparation") {
 				return fmt.Errorf("core_parts.%s: unknown part", role)
 			}
@@ -71,10 +78,10 @@ func (s Scoring) validate() error {
 		if err := checkFields("weights."+role+".",
 			fieldCheck{"output", !scoreValue(w.Output)}, fieldCheck{"activity", !scoreValue(w.Activity)},
 			fieldCheck{"mechanics", !scoreValue(w.Mechanics)}, fieldCheck{"utility", !scoreValue(w.Utility)},
-			fieldCheck{"preparation", !scoreValue(w.Preparation)}); err != nil {
+			fieldCheck{"preparation", !scoreValue(w.Preparation)}, fieldCheck{"mana", !scoreValue(w.Mana)}); err != nil {
 			return err
 		}
-		if !same(w.Output+w.Activity+w.Mechanics+w.Utility+w.Preparation, 100) {
+		if !same(w.Output+w.Activity+w.Mechanics+w.Utility+w.Preparation+w.Mana, 100) {
 			return fmt.Errorf("weights.%s: parts must sum to 100", role)
 		}
 	}
@@ -90,6 +97,7 @@ func (s Scoring) validate() error {
 		fieldCheck{"night.farm_wipe_weight", n.FarmWipeWeight < 0 || n.FarmWipeWeight >= n.KillWeight},
 		fieldCheck{"night.farm_wipe_cap", n.FarmWipeCap < 0 || n.FarmWipeCap >= 1},
 		fieldCheck{"night.min_coverage_pull_ms", n.MinCoveragePullMs < 0},
+		fieldCheck{"night.kills_only", n.KillsOnly && (n.TrashShare != 0 || n.WipeWeight != 0 || n.FarmWipeWeight != 0 || n.ProgressRule != "off")},
 		fieldCheck{"confidence.min_coverage", !fraction(c.MinCoverage)},
 		fieldCheck{"confidence.provisional_min_coverage", c.ProvisionalMinCoverage <= 0 || c.ProvisionalMinCoverage >= c.MinCoverage},
 		fieldCheck{"confidence.low_confidence_fight_ms", c.LowConfidenceFightMs <= 0},
@@ -99,6 +107,7 @@ func (s Scoring) validate() error {
 		fieldCheck{"fights.pull_gap_ms", f.PullGapMs <= 0},
 		fieldCheck{"fights.tail_ms", f.TailMs < 0 || f.TailMs > f.PullGapMs},
 		fieldCheck{"fights.tank_min_melee_damage_share", f.TankMinMeleeDamageShare <= 0 || !fraction(f.TankMinMeleeDamageShare)},
+		fieldCheck{"fights.tank_min_unit_hold_swings", f.TankMinUnitHoldSwings <= 0},
 		fieldCheck{"fights.tank_min_boss_swing_share", f.TankMinBossSwingShare <= 0 || !fraction(f.TankMinBossSwingShare)},
 		fieldCheck{"fights.tank_min_top_ratio", f.TankMinTopRatio <= 0 || !fraction(f.TankMinTopRatio)},
 		fieldCheck{"fights.reentry_gap_ms", f.ReentryGapMs <= 0},
@@ -110,6 +119,13 @@ func (s Scoring) validate() error {
 		fieldCheck{"healer.unhealed_team_score", !scoreValue(h.UnhealedTeamScore)},
 		fieldCheck{"healer.unhealed_output_cap", !scoreValue(h.UnhealedOutputCap)},
 		fieldCheck{"healer.low_health_fraction", h.LowHealthFraction != nil && (*h.LowHealthFraction <= 0 || !fraction(*h.LowHealthFraction))},
+		fieldCheck{"healer.output_method", h.OutputMethod != OutputAnswered && h.OutputMethod != OutputLowHealth},
+		fieldCheck{"healer.utility_weights", !validUtilityWeights(h.UtilityWeights)},
+		fieldCheck{"healer.utility_min_opportunities", h.UtilityMinOpportunities < 0},
+		fieldCheck{"healer.utility_off", !validUtilityOff(h.UtilityOff)},
+		fieldCheck{"healer.dispel_off_auras", !validAuraIDs(h.DispelOffAuras)},
+		fieldCheck{"healer.mana_dry_fraction", h.ManaDryFraction <= 0 || h.ManaDryFraction >= 1},
+		fieldCheck{"healer.mana_off", !validManaOff(h.ManaOff)},
 		fieldCheck{"death.full_health_fraction", d.FullHealthFraction <= 0 || !fraction(d.FullHealthFraction)},
 		fieldCheck{"death.min_health_samples", d.MinHealthSamples < 1},
 		fieldCheck{"death.raidwide_share", d.RaidwideShare <= 0 || !fraction(d.RaidwideShare)},
@@ -122,6 +138,10 @@ func (s Scoring) validate() error {
 		fieldCheck{"death.wipe_dead_share", d.WipeDeadShare <= 0 || !fraction(d.WipeDeadShare)},
 		fieldCheck{"death.lost_boss_gap_ms", !positiveOptional(d.LostBossGapMs)},
 		fieldCheck{"death.summary_window_ms", !positiveOptional(d.SummaryWindowMs)},
+		fieldCheck{"death.rescue_reaction_ms", d.RescueReactionMs != nil && *d.RescueReactionMs < 0},
+		fieldCheck{"death.heal_range_yd", !positiveOptional(d.HealRangeYd)},
+		fieldCheck{"death.rescue_position_ms", !positiveOptional(d.RescuePositionMs)},
+		fieldCheck{"death.rescue_reaction_ms", (d.RescueReactionMs == nil) != (d.HealRangeYd == nil) || (d.RescueReactionMs == nil) != (d.RescuePositionMs == nil)},
 		fieldCheck{"new_at_60_seconds", !positiveOptional(s.NewAt60Seconds)},
 		fieldCheck{"activity_cast_cap_ms", s.ActivityCastCapMs <= 0},
 		fieldCheck{"gcd_ms", !positiveOptional(s.GCDMs)},
@@ -151,7 +171,11 @@ func (s Scoring) validate() error {
 		seen[normalized(a.Job)] = true
 	}
 	for part, weights := range s.MeasureWeights {
-		if !oneOf(part, "output", "activity", "mechanics", "utility", "preparation") || len(weights) == 0 {
+		// Generic measures put Utility back in the coverage denominator.
+		if part == "utility" {
+			return fmt.Errorf("measure_weights.utility: utility is add-only and cannot use generic weights")
+		}
+		if !oneOf(part, "output", "activity", "mechanics", "utility", "preparation", "mana") || len(weights) == 0 {
 			return fmt.Errorf("measure_weights.%s: invalid/empty part", part)
 		}
 		total := 0.0
@@ -255,6 +279,9 @@ func (c *Config) validate() error {
 		return fmt.Errorf("spec-ids.json: classes: no ids")
 	}
 	if err := c.validateTalentNodes(expected); err != nil {
+		return err
+	}
+	if err := c.Healers.validate(); err != nil {
 		return err
 	}
 	if err := c.validateClassSpells(); err != nil {
@@ -408,6 +435,14 @@ func (c *Config) validateEncounters() error {
 		if err := validateSelectors(e.BossUnits, path+"boss_units"); err != nil {
 			return err
 		}
+		if err := validateSelectors(e.MeleeUnits, path+"melee_units"); err != nil {
+			return err
+		}
+		for j, u := range e.MeleeUnits {
+			if slices.ContainsFunc(e.BossUnits, func(b CreatureSelector) bool { return b.ID == u.ID }) {
+				return fmt.Errorf("%smelee_units[%d].id: also a boss unit", path, j)
+			}
+		}
 		ids[e.ID] = true
 		if t := e.TargetRule; t != nil {
 			if !oneOf(t.Mode, "boss_only", "boss_and_units") {
@@ -443,6 +478,24 @@ func (c *Config) validateEncounters() error {
 		if (len(e.ThreatResetSpellIDs) == 0) != (e.ThreatResetMs == nil) || (e.ThreatResetMs != nil && *e.ThreatResetMs <= 0) || !idsValid(e.ThreatResetSpellIDs) {
 			return fmt.Errorf("%sthreat_reset_spell_ids: positive unique ids with a positive threat_reset_ms, or neither", path)
 		}
+		if err := validateDispelCreditOff(e.DispelCreditOff, path); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// validateDispelCreditOff: each aura once, with at least one removing spell
+// and a real-log source.
+func validateDispelCreditOff(off []DispelCreditOff, path string) error {
+	auras := map[int64]bool{}
+	for i, d := range off {
+		if err := checkFields(fmt.Sprintf("%sdispel_credit_off[%d].", path, i),
+			fieldCheck{"aura", d.Aura <= 0 || auras[d.Aura]}, fieldCheck{"removers", len(d.Removers) == 0 || !idsValid(d.Removers)},
+			fieldCheck{"source.kind", d.Source.Kind != "real_log"}, fieldCheck{"source.note", !nonblank(d.Source.Note)}); err != nil {
+			return err
+		}
+		auras[d.Aura] = true
 	}
 	return nil
 }
@@ -465,7 +518,8 @@ func (m Mechanic) validateCharge(mp string) error {
 
 // validateAdmission: per-hit admission fields belong to avoidable per-spell
 // mechanics only; reaction_ms is positive; exempt_aura and exempt_after_ms
-// come together, with a positive aura id and a non-negative window.
+// come together, with a positive aura id and a non-negative window;
+// one_per_source is for avoidable per-spell mechanics only.
 func (m Mechanic) validateAdmission(mp string) error {
 	return checkFields(mp,
 		fieldCheck{"reaction_ms", m.ReactionMs != nil && (!m.Avoidable || *m.ReactionMs <= 0)},
@@ -473,7 +527,8 @@ func (m Mechanic) validateAdmission(mp string) error {
 		fieldCheck{"exempt_after_ms", m.ExemptAfterMs != nil && *m.ExemptAfterMs < 0},
 		fieldCheck{"min_reaction_ms", m.MinReactionMs != nil && (m.ReactionMs == nil || *m.MinReactionMs <= 0 || *m.MinReactionMs > *m.ReactionMs)},
 		fieldCheck{"lock_auras", (len(m.LockAuras) != 0 || m.LockAfterMs != nil) && (!(m.Avoidable || m.Charge == ChargeCarrier) || len(m.LockAuras) == 0 || !idsValid(m.LockAuras) || m.LockAfterMs == nil)},
-		fieldCheck{"lock_after_ms", m.LockAfterMs != nil && *m.LockAfterMs < 0})
+		fieldCheck{"lock_after_ms", m.LockAfterMs != nil && *m.LockAfterMs < 0},
+		fieldCheck{"one_per_source", m.OnePerSource && (!m.Avoidable || m.Charge == ChargeCarrier)})
 }
 
 func idsValid(ids []int64) bool {

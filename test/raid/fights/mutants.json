@@ -487,8 +487,8 @@
   },
   {
     "file": "desktop/internal/raid/fights/timeline.go",
-    "old": "(!f.Boss || boss[e.Src.ID])",
-    "new": "boss[e.Src.ID]",
+    "old": "(!f.Boss || boss[e.Src.ID] || meleeUnit[e.Src.ID])",
+    "new": "(boss[e.Src.ID] || meleeUnit[e.Src.ID])",
     "killed_by": "TestTrashTankRequiresMeleeDamageShare"
   },
   {
@@ -661,7 +661,7 @@
   },
   {
     "file": "desktop/internal/raid/fights/timeline.go",
-    "old": "(!f.Boss || boss[e.Src.ID])",
+    "old": "(!f.Boss || boss[e.Src.ID] || meleeUnit[e.Src.ID])",
     "new": "true",
     "killed_by": "TestTankBossMeleeOnly"
   },
@@ -907,7 +907,7 @@
   },
   {
     "file": "desktop/internal/raid/fights/night_roles.go",
-    "old": "(!f.Boss || slices.Contains(f.BossUnits, pair[0]))",
+    "old": "(!f.Boss || slices.Contains(f.BossUnits, pair[0]) || slices.Contains(f.MeleeUnits, pair[0]))",
     "new": "true",
     "killed_by": "TestNightRoleEvidenceFilters"
   },
@@ -1165,8 +1165,8 @@
   },
   {
     "file": "desktop/internal/raid/fights/night_roles.go",
-    "old": "refuseShareTanks(f, assignMeasuredRoles(f, p, timelines, melee, total), p)",
-    "new": "assignMeasuredRoles(f, p, timelines, melee, total)",
+    "old": "refuseShareTanks(f, assignMeasuredRoles(f, p, timelines, melee, total, r.runs.hold(f)), p)",
+    "new": "assignMeasuredRoles(f, p, timelines, melee, total, r.runs.hold(f))",
     "killed_by": "TestNightRoleVoteUnknownSpecNeedsTankClass"
   },
   {
@@ -1966,5 +1966,117 @@
     "old": "\t\tfor seen := map[string]bool{}; id != \"\" && !player(id) && !seen[id]; {",
     "new": "\t\tfor seen := map[string]bool{}; id != \"\" && !player(id) && !seen[id] && false; {",
     "killed_by": "TestReloadConfirmedByRunPlayersPet"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\tif p.TankMinUnitHoldSwings <= 0 {",
+    "new": "\tif p.TankMinUnitHoldSwings < 0 {",
+    "killed_by": "TestInvalidParamsRejected",
+    "rule": "a unit hold of 0 swings is refused"
+  },
+  {
+    "file": "desktop/internal/raid/fights/timeline.go",
+    "old": "hold[a.ID] >= p.TankMinUnitHoldSwings",
+    "new": "hold[a.ID] > p.TankMinUnitHoldSwings",
+    "killed_by": "TestTankUnitHoldBothPaths",
+    "rule": "the unit hold is inclusive"
+  },
+  {
+    "file": "desktop/internal/raid/fights/timeline.go",
+    "old": "\t\truns.add(e)\n",
+    "new": "",
+    "killed_by": "TestTankUnitHoldBothPaths",
+    "rule": "the detailed fight counts unit holds"
+  },
+  {
+    "file": "desktop/internal/raid/fights/timeline.go",
+    "old": "d.Timelines, melee, total, runs.hold(f))",
+    "new": "d.Timelines, melee, total, nil)",
+    "killed_by": "TestTankUnitHoldBothPaths",
+    "rule": "the detailed fight applies unit holds"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "\t\tr.runs.add(e)\n",
+    "new": "",
+    "killed_by": "TestTankUnitHoldBothPaths",
+    "rule": "the compact night vote counts unit holds"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "timelines, melee, total, r.runs.hold(f)), p)",
+    "new": "timelines, melee, total, nil), p)",
+    "killed_by": "TestTankUnitHoldBothPaths",
+    "rule": "the compact night vote applies unit holds"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": " || e.Kind == model.Missed && e.Sub == model.SubSwingMissed) {\n\t\treturn\n\t}\n\tif h.holder",
+    "new": ") {\n\t\treturn\n\t}\n\tif h.holder",
+    "killed_by": "TestTankUnitHoldBothPaths",
+    "rule": "a missed swing extends the hold"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "\tif h.holder[e.Src.ID] != e.Dst.ID {",
+    "new": "\tif h.holder[e.Src.ID] == \"\" {",
+    "killed_by": "TestTankUnitHoldBothPaths",
+    "rule": "a swing at another player breaks the hold"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "\tif !player(e.Dst.ID) || !(",
+    "new": "\tif !(",
+    "killed_by": "TestTankUnitHoldBothPaths",
+    "rule": "a swing at a pet neither extends nor breaks the hold"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "\th.run[e.Src.ID]++",
+    "new": "\th.run[e.Src.ID] += 2",
+    "killed_by": "TestTankUnitHoldBothPaths",
+    "rule": "one swing is one step of the hold"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "h.best[pair] = max(h.best[pair], h.run[e.Src.ID])",
+    "new": "h.best[pair] = h.run[e.Src.ID]",
+    "killed_by": "TestTankUnitHoldBothPaths",
+    "rule": "the longest hold counts, not the last"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "\tif !f.Boss || len(f.BossUnits)+len(f.MeleeUnits) < 2 {",
+    "new": "\tif len(f.BossUnits)+len(f.MeleeUnits) < 2 {",
+    "killed_by": "TestTankUnitHoldNotOnTrash",
+    "rule": "the unit hold is a boss-pull rule"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "\tif !f.Boss || len(f.BossUnits)+len(f.MeleeUnits) < 2 {",
+    "new": "\tif !f.Boss || len(f.BossUnits) < 2 {",
+    "killed_by": "TestTankUnitHoldBothPaths",
+    "rule": "melee units count toward two or more units"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "\tif !f.Boss || len(f.BossUnits)+len(f.MeleeUnits) < 2 {",
+    "new": "\tif !f.Boss || len(f.BossUnits)+len(f.MeleeUnits) < 1 {",
+    "killed_by": "TestTankUnitHoldBothPaths",
+    "rule": "one unit: the share alone decides"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "\t\tif slices.Contains(f.BossUnits, pair[0]) || slices.Contains(f.MeleeUnits, pair[0]) {",
+    "new": "\t\tif true {",
+    "killed_by": "TestTankUnitHoldBothPaths",
+    "rule": "only boss and melee units hold"
+  },
+  {
+    "file": "desktop/internal/raid/fights/night_roles.go",
+    "old": "\t\tif slices.Contains(f.BossUnits, pair[0]) || slices.Contains(f.MeleeUnits, pair[0]) {",
+    "new": "\t\tif slices.Contains(f.BossUnits, pair[0]) {",
+    "killed_by": "TestTankUnitHoldBothPaths",
+    "rule": "a melee unit's hold counts"
   }
 ]

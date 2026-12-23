@@ -80,11 +80,14 @@ func TestReviewS2LossBasisIsMeasuredPartsOnly(t *testing.T) {
 	delete(in.Summary.Parts, "preparation")
 	in.Night.Fights[0].Parts[4] = model.Part{Name: "preparation", Evidence: model.Evidence{Counts: counts("potion_count", 3)}}
 	w := in.Config.Scoring.Weights.DPS
+	// The applied loss (COMPILED D27): the published gap (100 − 60) split by
+	// weight × missing points over the measured parts only (Output 0, Activity
+	// 70, Mechanics 60); the unmeasured Preparation is not in the basis.
 	total := new(big.Rat)
-	for _, x := range []float64{w.Output, w.Activity, w.Mechanics} {
-		total.Add(total, new(big.Rat).SetFloat64(x))
+	for _, x := range []struct{ w, missing float64 }{{w.Output, 100}, {w.Activity, 30}, {w.Mechanics, 40}} {
+		total.Add(total, new(big.Rat).SetFloat64(x.w*x.missing))
 	}
-	want := new(big.Rat).Mul(new(big.Rat).Quo(new(big.Rat).SetFloat64(w.Output), total), big.NewRat(100, 1)).FloatString(1)
+	want := new(big.Rat).Mul(new(big.Rat).Quo(new(big.Rat).SetFloat64(w.Output*100), total), big.NewRat(40, 1)).FloatString(1)
 	_, _, diag := explainPlayer(in)
 	if l := lineOf(diag, "Output"); !strings.HasPrefix(l, "Output 0.0 (−"+want+"): ") {
 		t.Fatalf("output %q, want loss %s", l, want)

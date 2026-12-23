@@ -11,7 +11,6 @@ import (
 	"go/token"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/upload"
 )
@@ -37,7 +36,7 @@ func TestHostedBaselineUnknownErrorLogsNoRawText(t *testing.T) {
 	}
 	logs := captureLog(t)
 	dir, good := goodCache(t)
-	status := refreshHostedBaseline(context.Background(), rawErrorSource{raw}, dir, time.Second)
+	status := refreshHostedBaseline(context.Background(), rawErrorSource{raw}, dir, hostedTestBudget)
 	if status != "" || !bytes.Equal(cacheBytes(t, dir), good) {
 		t.Fatalf("status %q; cache kept=%v", status, bytes.Equal(cacheBytes(t, dir), good))
 	}

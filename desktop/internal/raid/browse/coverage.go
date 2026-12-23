@@ -16,11 +16,15 @@ func appendCoverageDetail(value object, scores []model.NightScore, roster []mode
 	for i, a := range roster {
 		s := byID[a.ID]
 		player := value["players"].([]any)[i].(object)
-		if excluded := s.ExcludedParts(); len(excluded) > 0 {
-			parts := []any{}
-			for _, p := range excluded {
+		parts := []any{}
+		for _, p := range s.ExcludedParts() {
+			// As the night file (COMPILED D21): mana is never listed; its
+			// state stays visible as parts.mana: null.
+			if p != "mana" {
 				parts = append(parts, p)
 			}
+		}
+		if len(parts) > 0 {
 			max := int64(5)
 			rule := wireRule{Kind: "array", Max: &max, Items: &wireRule{Kind: "string", Enum: []string{"output", "activity", "mechanics", "utility", "preparation"}}}
 			if err := validateRule(rule, parts, "browse.players.excludedParts"); err != nil {

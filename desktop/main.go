@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-var Version = "1.9.11" // May be overridden with -X main.Version for private verification builds.
+var Version = "1.9.18" // May be overridden with -X main.Version for private verification builds.
 const Repo = "thegamersvibe/relax-coach"
 const RulesSchema = 1
 
@@ -172,6 +172,7 @@ func main() {
 		// The officers' raid rules are read beside it, under the same limit.
 		rulesDone := startHostedRulesRefresh()
 		refreshHostedBaselineAtStart()
+		refreshHostedMeleeAtStart() // W3 melee cells: nothing sent until score.MeleeCellsReady
 		rulesDone()
 	}
 	_, _ = raidConfig() // Retain the startup error for the Raids page, not a process exit.

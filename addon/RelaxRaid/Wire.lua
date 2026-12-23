@@ -6,6 +6,8 @@ Wire.PREFIX, Wire.MAX_BODY, Wire.CHUNK, Wire.MAX_PARTS = "RLXR1", 4096, 200, 21
 Wire.stats = {}
 function Wire.count(key)
     Wire.stats[key] = math.min(999999, (Wire.stats[key] or 0) + 1)
+    local S = RR.modules.Store -- persisted ledger keeps only its fixed keys
+    if S and S.diag then S.diag(key) end
 end
 
 local function split(s, sep, cap)
@@ -104,7 +106,32 @@ function Wire.allowed()
         P.read(C_ChatInfo and C_ChatInfo.InChatMessagingLockdown) == false and
         P.read(C_ChatInfo and C_ChatInfo.AreOutgoingAddonChatMessagesRestricted) == false
 end
+-- Diagnostics only, never a send decision: the first gate, in allowed()'s
+-- order, that keeps allowed() false.
+local function blockedGate(P)
+    local ok, inside, instanceType = pcall(IsInInstance)
+    if not ok or not P.plain(inside) or type(inside) ~= "boolean" or not P.text(instanceType, 16)
+        or not (instanceType == "none" or instanceType == "raid" or instanceType == "party") then return "instance" end
+    for state = 0, 5 do
+        if P.read(C_RestrictedActions and C_RestrictedActions.GetAddOnRestrictionState, state) ~= 0 then
+            return "restriction" .. state
+        end
+    end
+    if encounter then return "encounter" end
+    if P.read(IsInRaid) ~= true then return "raid" end
+    if P.read(InCombatLockdown) ~= false then return "combatLockdown" end
+    if P.read(UnitAffectingCombat, "player") ~= false then return "playerCombat" end
+    if P.read(C_ChatInfo and C_ChatInfo.InChatMessagingLockdown) ~= false then return "chatLockdown" end
+    return "outgoingRestricted"
+end
+-- Store.put that copies a refusal reason into the diag ledger.
+local function put(S, sender, r)
+    if S.put(sender, r) then return true end
+    if S.refusal then Wire.count("putRefused_" .. S.refusal) end
+    return false
+end
 local pending, active, scheduled, generation = {}, nil, false, 0
+local storedOwn, armedAt = {}, {} -- reason -> pending time already stored / already counted
 local lastReason, lastReport, lastPart, attempts = {}, -math.huge, -math.huge, {}
 local ORDER = {"join", "ready", "encounter"}
 local pump
@@ -119,18 +146,44 @@ local function wake(delay)
     end)
 end
 function Wire.cancel()
-    pending, active, scheduled = {}, nil, false
+    pending, active, scheduled, storedOwn, armedAt = {}, nil, false, {}, {}
     generation = generation + 1
+end
+-- Store the own copy while SENDING is blocked. It needs raid membership, no
+-- combat and no encounter; the chat gates and the prefix decide sending only.
+-- At most once per pending request. Sending later still stores what it sends.
+local function storeOwn(P)
+    if encounter or P.read(IsInRaid) ~= true or P.read(InCombatLockdown) ~= false
+        or P.read(UnitAffectingCombat, "player") ~= false then return end
+    for state = 0, 1 do -- Combat, Encounter: a readable active state also blocks the local build
+        local v = P.read(C_RestrictedActions and C_RestrictedActions.GetAddOnRestrictionState, state)
+        if type(v) == "number" and v ~= 0 then return end
+    end
+    for _, reason in ipairs(ORDER) do
+        local at = pending[reason]
+        if at and storedOwn[reason] ~= at then
+            storedOwn[reason] = at
+            local body = Wire.encode(P.build(reason))
+            local S, r = RR.modules.Store, body and Wire.decode(body)
+            if not body then Wire.count("invalidLocal")
+            elseif S and r then put(S, r.name, r) end
+        end
+    end
 end
 pump = function()
     local P, now = RR.modules.Prep, RR.now()
     if not P or not P.plain(now) or type(now) ~= "number" or now < 0 or now > 9999999999 then return end
     for reason, at in pairs(pending) do
-        if now < at or now - at >= 120 then pending[reason] = nil; Wire.count("expired") end
+        if now < at or now - at >= 120 then pending[reason] = nil; Wire.count("expired")
+        elseif armedAt[reason] ~= at then armedAt[reason] = at; Wire.count("armed") end -- first pump of a request
     end
     if active and (now < active.at or now - active.at >= 120) then active = nil; Wire.count("expired") end
     if not active and next(pending) == nil then return end
-    if not Wire.allowed() then wake(1); return end
+    if not registered or not Wire.allowed() then
+        Wire.count("blocked_" .. (registered and blockedGate(P) or "prefix"))
+        storeOwn(P)
+        wake(1); return
+    end
     if not active then
         for _, reason in ipairs(ORDER) do
             if pending[reason] and now - (lastReason[reason] or -math.huge) >= 30 and now - lastReport >= 10 then
@@ -139,7 +192,7 @@ pump = function()
                 pending[reason] = nil
                 if body then
                     local S, r = RR.modules.Store, Wire.decode(body)
-                    if S and r then S.put(r.name, r) end -- own copy needs no client self-echo
+                    if S and r then put(S, r.name, r) end -- own copy needs no client self-echo
                     nextID = nextID % 999999999 + 1
                     active = {body=body, id=nextID, part=1, total=math.ceil(#body/Wire.CHUNK), at=at, reason=reason}
                 else Wire.count("invalidLocal") end
@@ -168,7 +221,8 @@ pump = function()
 end
 function Wire.request(reason)
     local P = RR.modules.Prep
-    if not RR.loaded or not registered or not P or not P.reasons[reason] or P.read(IsInRaid) ~= true then return end
+    -- An unregistered prefix still arms the request: the own copy is stored; the pump never sends.
+    if not RR.loaded or not P or not P.reasons[reason] or P.read(IsInRaid) ~= true then return end
     if active and active.reason == reason then return end
     local now = P.clock()
     if not now then return end
@@ -257,7 +311,7 @@ function Wire.receive(prefix, text, channel, sender)
     local r, why = Wire.decode(table.concat(a.chunks))
     if not r then Wire.count(why or "invalid"); return end
     if P.nameKey(r.name) ~= key then Wire.count("forged"); return end
-    if S.put(sender, r) then Wire.count("received") end
+    if put(S, sender, r) then Wire.count("received") end
 end
 RR.on("CHAT_MSG_ADDON", "Wire", function(_, prefix, text, channel, sender) Wire.receive(prefix,text,channel,sender) end)
 RR.on("PLAYER_LOGOUT", "Wire", function() Wire.cancel(); Wire.clearReceive() end)

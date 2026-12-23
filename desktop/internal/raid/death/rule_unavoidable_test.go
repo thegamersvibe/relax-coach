@@ -141,7 +141,7 @@ func TestOneShotThresholdsAndWindow(t *testing.T) {
 	for _, tc := range []struct {
 		at, amount, over int64
 		match            bool
-	}{{8500, 1000, -1, true}, {8500, 999, -1, false}, {8500, 1001, 2, false}, {8499, 1000, -1, false}} {
+	}{{8500, 1000, -1, true}, {8500, 999, -1, false}, {8500, 1001, 2, true /* raw amount, 1.10.5 */}, {8500, 999, 2, false}, {8499, 1000, -1, false}} {
 		f := quickDeath()
 		f.Events[2] = hit(tc.at, boss, victim, 81, tc.amount)
 		f.Events[2].Overkill = model.Some(tc.over)

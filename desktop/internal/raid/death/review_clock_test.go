@@ -60,7 +60,7 @@ func secConfigs(t *testing.T) []struct {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if loaded.Scoring.Version != "1.10.1" || loaded.Scoring.Death.PulledAggroMs != 10000 {
+	if loaded.Scoring.Version != "1.10.7" || loaded.Scoring.Death.PulledAggroMs != 10000 {
 		t.Fatal("wrong shipped cfg")
 	}
 	gap, summary := int64(4000), int64(10000)
@@ -129,7 +129,7 @@ func TestSecondHolderLogOrderClockRollback(t *testing.T) {
 func TestSecondHolderRollbackThroughFights(t *testing.T) {
 	c := secConfigs(t)[0].c
 	p := c.Scoring.Fights
-	params := fights.Params{PullGapMs: p.PullGapMs, TailMs: p.TailMs, ReentryGapMs: p.ReentryGapMs, LowConfidenceFightMs: c.Scoring.Confidence.LowConfidenceFightMs, TankMinMeleeDamageShare: p.TankMinMeleeDamageShare, TankMinBossSwingShare: p.TankMinBossSwingShare, TankMinTopRatio: p.TankMinTopRatio, TankCapableClasses: c.TankCapableClasses(), HealerRequiresNotTank: p.HealerRequiresNotTank, HealerMinHealingDamageRatio: p.HealerMinHealingDamageRatio, HealerStrictlyGreater: p.HealerStrictlyGreater, BossUnitSelection: p.BossUnitSelection, InstanceKind: c.InstanceKind, DetailsFor: func(model.Fight) bool { return true },
+	params := fights.Params{PullGapMs: p.PullGapMs, TailMs: p.TailMs, ReentryGapMs: p.ReentryGapMs, LowConfidenceFightMs: c.Scoring.Confidence.LowConfidenceFightMs, TankMinMeleeDamageShare: p.TankMinMeleeDamageShare, TankMinUnitHoldSwings: p.TankMinUnitHoldSwings, TankMinBossSwingShare: p.TankMinBossSwingShare, TankMinTopRatio: p.TankMinTopRatio, TankCapableClasses: c.TankCapableClasses(), HealerRequiresNotTank: p.HealerRequiresNotTank, HealerMinHealingDamageRatio: p.HealerMinHealingDamageRatio, HealerStrictlyGreater: p.HealerStrictlyGreater, BossUnitSelection: p.BossUnitSelection, InstanceKind: c.InstanceKind, DetailsFor: func(model.Fight) bool { return true },
 		PrepClass: func(string) string { return "WARRIOR" }} // a tank-capable class: the melee share decides the tanks
 	for _, rollback := range []bool{false, true} {
 		t.Run(fmt.Sprintf("rollback_%v", rollback), func(t *testing.T) {

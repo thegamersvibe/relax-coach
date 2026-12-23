@@ -30,7 +30,7 @@ func TestFactcheckNoGenericCoaching(t *testing.T) {
 	in.Night.Fights[0].Parts[4] = part("preparation", 0, counts("enchant_missing.back", 1, "measured.enchants", 1, "points_tenths.enchants", 0))
 	in.Summary.Parts["preparation"] = rat(0)
 	_, next := explainShown(in)
-	if !reflect.DeepEqual(next, []string{"Prepare: enchant back (−11.1 points on Preparation)"}) {
+	if !reflect.DeepEqual(next, []string{"Prepare: enchant back (−1.9 points on Preparation)"}) {
 		t.Fatalf("next %q", next)
 	}
 }
@@ -65,7 +65,7 @@ func TestFactcheckActivityDurationMatched(t *testing.T) {
 	fs2.Parts[1] = part("activity", 700, counts("active_ms", 78000, "fight_ms", 120000, "baseline_active_num", 3, "baseline_active_den", 4, "baseline_players", 4))
 	in.Night.Fights = append(in.Night.Fights, fs2)
 	why, next := explainShown(in)
-	if why[1] != "Activity 70.0 (−8.3): active 60.0% of the pull (casts, global cooldowns and melee) against a role median of 66.7% weighted by pull length" {
+	if why[1] != "Activity 70.0 (−6.0): active 60.0% of the pull (casts, global cooldowns and melee) against a role median of 66.7% weighted by pull length" {
 		t.Fatalf("activity line %q", why[1])
 	}
 	for _, l := range next {
@@ -103,6 +103,23 @@ func TestFactcheckHealerShareMatchedPerPull(t *testing.T) {
 	}
 }
 
+// Scoring 1.10.5: under the answered-healing Output the healer line states
+// answered healing (heals answering damage taken, plus consumed absorbs)
+// against the equal share matched per pull, not the low-health healing that
+// no longer scores.
+func TestFactcheckHealerAnsweredShare(t *testing.T) {
+	in := dpsInput(t)
+	in.Summary.Role = "healer"
+	in.Night.Fights[0].Role = "healer"
+	in.Night.Fights[0].Parts[0] = part("output", 500, counts("low_health_effective", 900, "team_low_health_effective", 1000, "answered_effective", 1000, "answered_absorb", 500, "team_answered", 6000, "baseline_players", 4))
+	in.Summary.Parts["output"] = rat(500)
+	why, _ := explainShown(in)
+	want := "25.0% of the healers' answered healing (heals that answered damage the player had taken this pull, absorbs included), against an equal share of 25.0% matched per pull (4 healers)"
+	if !strings.HasPrefix(why[0], "Output 50.0 (") || !strings.HasSuffix(why[0], want) {
+		t.Fatalf("healer line %q", why[0])
+	}
+}
+
 // Rule 3: output names its scope: the pulls, boss versus trash, and that
 // it is a mean of per-pull ratios with each pull weighted equally.
 func TestFactcheckOutputNamesItsScope(t *testing.T) {
@@ -126,7 +143,7 @@ func TestFactcheckChargedDeathsAndKillersSeparate(t *testing.T) {
 	in := dpsInput(t)
 	in.Deaths = []DeathView{{KilledBy: "Shadow Bolt"}, {KilledBy: "melee"}}
 	why, _ := explainShown(in)
-	if !slices.Contains(why, "Mechanics 60.0 (−8.9): 1 death charged to you (your own deaths in counted boss pulls: 2; killing blows: Shadow Bolt (1), melee (1))") {
+	if !slices.Contains(why, "Mechanics 60.0 (−6.3): 1 death charged to you (your own deaths in counted boss pulls: 2; killing blows: Shadow Bolt (1), melee (1))") {
 		t.Fatalf("mechanics line missing: %q", why)
 	}
 }

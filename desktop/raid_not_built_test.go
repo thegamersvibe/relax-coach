@@ -15,7 +15,7 @@ func TestRaidCardListsNotBuiltAndLoneTankReason(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, text := range []string{"not built: utility", "no second tank to compare with", "not measured"} {
+	for _, text := range []string{"Not included in the night score: utility", "no second tank to compare with", "not measured"} {
 		if !strings.Contains(html, text) {
 			t.Fatalf("card missing %q", text)
 		}
@@ -24,7 +24,7 @@ func TestRaidCardListsNotBuiltAndLoneTankReason(t *testing.T) {
 		for _, row := range rows {
 			for _, f := range row.Fights {
 				for _, part := range f.Parts {
-					if part.Name == "utility" && (part.Score != "not built" || part.Weight != "excluded") {
+					if part.Name == "utility" && (part.Score != "not measured" || part.Weight != "excluded") { // COMPILED D30b
 						t.Fatal("fight table silently retains excluded utility weight")
 					}
 					if part.Name == "preparation" && part.Score != "not measured" {
@@ -33,7 +33,7 @@ func TestRaidCardListsNotBuiltAndLoneTankReason(t *testing.T) {
 				}
 			}
 			for _, part := range row.NightParts {
-				if part.Name == "Utility" && (part.Score != "not built" || part.Weight != "excluded") {
+				if part.Name == "Utility" && (part.Score != "not measured" || part.Weight != "excluded") { // COMPILED D30b
 					t.Fatal("night table omitted not-built state")
 				}
 			}

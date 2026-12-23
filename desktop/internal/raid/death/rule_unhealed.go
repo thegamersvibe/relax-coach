@@ -97,5 +97,14 @@ func unhealed(c *context) verdict {
 	if !whole {
 		return verdict{}
 	}
-	return verdict{cause: Unhealed, owner: model.OwnerHealers, owners: owners, low: samples < c.params.MinHealthSamples}
+	v := verdict{cause: Unhealed, owner: model.OwnerHealers, owners: owners, low: samples < c.params.MinHealthSamples}
+	// Scoring 1.10.5: the rescue test (rescuers) picks the owners; none
+	// eligible makes a team incident (owner nobody, a note, no points).
+	if c.params.RescueReactionMs != nil && c.params.HealRangeYd != nil && c.params.RescuePositionMs != nil {
+		v.owners, v.note = rescuers(c, start)
+		if len(v.owners) == 0 {
+			v.owner, v.owners = model.OwnerNobody, nil
+		}
+	}
+	return v
 }

@@ -93,5 +93,9 @@ func roleWeights(c cfg.Config, role string) map[string]*big.Rat {
 			out[name] = r
 		}
 	}
+	// The healer mana part (scoring 1.10.5 section 13); other roles have none.
+	if r, ok := new(big.Rat).SetString(strconv.FormatFloat(w.Mana, 'f', -1, 64)); ok && w.Mana > 0 {
+		out["mana"] = r
+	}
 	return out
 }

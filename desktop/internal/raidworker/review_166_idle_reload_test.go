@@ -78,18 +78,21 @@ func idleReloadLog(t *testing.T, before int, deathAt int64) []byte {
 		fight(start, keeper, dieAt, victim)
 		line(start+62000, "ENCOUNTER_END", fixture.Number(id), fixture.Text("Practice Keeper"), "242", "20", "1", "62000")
 	}
+	// Hyjal encounters whose boss the max-health rule picks: no boss-unit list
+	// names an NPC id the practice keeper lacks.
+	practiceIDs := []int64{3337, 3338, 3343, 3344}
 	header(0)
 	zone(1)
 	if before == 0 {
 		fight(10000, model.Actor{ID: "Creature-0-0-0-0-17895-00000001", Name: "Practice Ghoul", Flags: 0xa48}, 20000, players[4])
 	}
 	for i := 0; i < before; i++ {
-		boss(10000+int64(i)*90000, 3337+int64(i), 20000, players[4+i])
+		boss(10000+int64(i)*90000, practiceIDs[i], 20000, players[4+i])
 	}
 	header(300000)
 	zone(300001)
 	zone(301000)
-	boss(360000, 3337+int64(before), deathAt, players[1])
+	boss(360000, practiceIDs[before], deathAt, players[1])
 	line(500000, "ZONE_CHANGE", "0", fixture.Text("Synthetic Town"), "0")
 	return b.Bytes()
 }

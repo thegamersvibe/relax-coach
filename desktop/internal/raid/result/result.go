@@ -26,27 +26,52 @@ const CoverageDetailReady = true
 // On from 1.9.4, after the site reader for these fields shipped.
 const SpecsReaderReady = true
 
+// NightFileSchema at site 2e607f1 refused either key, including a null mana
+// part; site main 1080824 (#127) accepts both, so 1.10.6 publishes them
+// (COMPILED D10). These gates control publication only, never score inputs.
+const ManaReaderReady = true
+const NightModeReaderReady = true
+
+// Explanation contains the exact live EXPLAIN lines, in display order.
+type Explanation struct {
+	Why  []string
+	Next []string
+}
+
 // Input is the scored run plus logged metadata. The caller retains score.Validate
 // before publication; result imports model only and does not run scoring.
 type Input struct {
+	// Explain is keyed by actor ID, never a display-name lookup.
+	Explain map[string]Explanation
+	// IncludeBreakdown publishes the night table keyed by actor ID.
+	IncludeBreakdown bool
+	Breakdowns       map[string]Breakdown
 	// IncludeSpecs is the same reader-readiness gate as browse.Input.IncludeSpecs.
 	// Only the new optional baselineEntries field is gated; baseline already exists.
 	IncludeSpecs bool
 	// IncludeCoverageDetail is an explicit reader gate, off by default. It never
 	// changes scoring, coverage or ranking, only optional publication fields.
-	IncludeCoverageDetail              bool
+	IncludeCoverageDetail bool
+	// IncludePartReasons is the reader gate for partReasons and noRankCause
+	// (production: PartReasonsReady). Off by default; it never changes scores.
+	IncludePartReasons                 bool
 	Kind                               model.RunKind
 	ConfigVersion, Build, InstanceName string
-	InstanceID                         model.Opt
-	OffsetH                            int8 // Run offset, also used for fights without retained events.
-	Partial                            bool
-	Fights                             []model.Fight
-	Roster                             []model.Actor
-	Loggers                            []string
-	Scores                             []model.NightScore
-	Deaths                             []model.Death
-	Wipes                              []model.Wipe
-	Source                             model.Source
+	IncludeMana, IncludeNightMode      bool
+	// NightMode: "killsOnly" when the officers' Kills only night score is on
+	// (scoring 1.10.5 section 12), written on raid nights only; "" writes
+	// nothing.
+	NightMode  string
+	InstanceID model.Opt
+	OffsetH    int8 // Run offset, also used for fights without retained events.
+	Partial    bool
+	Fights     []model.Fight
+	Roster     []model.Actor
+	Loggers    []string
+	Scores     []model.NightScore
+	Deaths     []model.Death
+	Wipes      []model.Wipe
+	Source     model.Source
 }
 
 // File contains the canonical bytes and the contract's deterministic base name.
@@ -121,12 +146,24 @@ func Encode(in Input) (File, error) {
 	}
 	players := object{}
 	for _, p := range in.NightRoster() {
+		if in.Kind == model.RunRaid && in.IncludeBreakdown {
+			b, ok := in.Breakdowns[p.ID]
+			if !ok {
+				return File{}, fmt.Errorf("result: missing breakdown")
+			}
+			if err := b.validate(); err != nil {
+				return File{}, err
+			}
+		}
 		players[p.Name] = playerObject(p, in, fights)
 	}
 	kind, prefix := "raid", "night"
 	root := object{"formatVersion": 1, "nightId": nightID, "contentHash": strings.Repeat("0", 64), "configVersion": in.ConfigVersion, "gameBuild": text(in.Build), "start": timePair(fights[0], in.OffsetH), "loggers": stringsArray(in.Loggers), "fights": fightRows, "players": players}
 	if in.Kind == model.RunRaid {
 		root["raid"] = object{"name": text(in.InstanceName), "instanceId": optional(in.InstanceID)}
+		if in.IncludeNightMode && in.NightMode != "" {
+			root["nightMode"] = in.NightMode
+		}
 		root["wipes"] = []any{}
 		root["assignments"] = []any{}
 	} else {

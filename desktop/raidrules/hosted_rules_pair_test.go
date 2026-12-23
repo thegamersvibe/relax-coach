@@ -3,9 +3,11 @@ package raidrules
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -58,20 +60,102 @@ func loaded(t *testing.T, dir string) cfg.Config {
 	return c
 }
 
-// storedRevision4 is dir holding revision 4 with the section (Boiling Water
-// at weight 0.5), checked as the control.
+// storedRevision4 is a new dir holding revision 4 with the section (Boiling
+// Water at weight 0.5), checked as the control. The store and its control run
+// once per test binary (each is a full rules load, slow under -race); every
+// caller gets its own folder with a byte-for-byte copy of the files that store
+// left, so no test sees another's changes.
 func storedRevision4(t *testing.T) string {
 	t.Helper()
-	dir := t.TempDir()
-	if _, err := StoreHostedRules(dir, readerFixture(t, "with-avoidable.json")); err != nil {
+	files, err := revision4Files()
+	if err != nil {
 		t.Fatal(err)
 	}
-	c := loaded(t, dir)
-	if w, _ := c.AvoidableAdjustment(3345, 1328846); c.RulesSource().Revision != 4 || w != 0.5 {
-		t.Fatalf("control: revision %d weight %v, want 4 and 0.5", c.RulesSource().Revision, w)
+	return copiedFolder(t, files)
+}
+
+// copiedFolder is a new dir holding files.
+func copiedFolder(t *testing.T, files []storedFile) string {
+	t.Helper()
+	dir := t.TempDir()
+	for _, f := range files {
+		if err := os.WriteFile(filepath.Join(dir, f.name), f.data, f.perm); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return dir
 }
+
+// folderFiles is dir's files (regular files only).
+func folderFiles(dir string) ([]storedFile, error) {
+	es, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	var files []storedFile
+	for _, e := range es {
+		st, err := os.Lstat(filepath.Join(dir, e.Name()))
+		if err != nil {
+			return nil, err
+		}
+		if !st.Mode().IsRegular() {
+			return nil, fmt.Errorf("%s is not a regular file", e.Name())
+		}
+		b, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, storedFile{e.Name(), b, st.Mode().Perm()})
+	}
+	if len(files) == 0 {
+		return nil, errors.New("no files")
+	}
+	return files, nil
+}
+
+type storedFile struct {
+	name string
+	data []byte
+	perm os.FileMode
+}
+
+// revision4Files stores revision 4 once in a folder of its own, checks it as
+// the control, and keeps that folder's files (regular files only). It runs
+// with the real file seams, whatever the calling test has swapped in.
+var revision4Files = sync.OnceValues(func() ([]storedFile, error) {
+	rename, remove, write := renameFile, removeFile, writeSnapshot
+	renameFile, removeFile = os.Rename, os.Remove
+	writeSnapshot = func(f *os.File, raw []byte) error { _, err := f.Write(raw); return err }
+	defer func() { renameFile, removeFile, writeSnapshot = rename, remove, write }()
+	parent, err := os.MkdirTemp("", "raidrules-rev4-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(parent)
+	dir := filepath.Join(parent, "raid-rules")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		return nil, err
+	}
+	raw, err := os.ReadFile(filepath.Join("..", "internal", "raid", "cfg", "testdata", "hosted-rules", "raid-rules-reader", "with-avoidable.json"))
+	if err != nil {
+		return nil, err
+	}
+	if _, err := StoreHostedRules(dir, raw); err != nil {
+		return nil, err
+	}
+	c, err := cachedWithRules(embedded, nil, rulesAt(filepath.Join(dir, hostedRulesName)))()
+	if err != nil {
+		return nil, err
+	}
+	if w, _ := c.AvoidableAdjustment(3345, 1328846); c.RulesSource().Revision != 4 || w != 0.5 {
+		return nil, fmt.Errorf("control: revision %d weight %v, want 4 and 0.5", c.RulesSource().Revision, w)
+	}
+	files, err := folderFiles(dir)
+	if err != nil {
+		return nil, fmt.Errorf("control: the stored folder: %w", err)
+	}
+	return files, nil
+})
 
 // Review round 4 blocker 3: the legacy file's rename fails (a reader holds it
 // open on Windows). The store fails and the last committed rules keep

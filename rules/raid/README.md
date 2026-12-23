@@ -100,6 +100,228 @@ The full exported shapes and JSON tags are in
 
 All file structs embed `Metadata { Schema int; Version, Source string }`.
 
+### Healer scoring (scoring 1.10.5)
+
+Healer rows only; dps and tank rows are unchanged but for `configVersion`
+and `contentHash` (and the planned death-verdict changes below).
+
+- Output is answered healing (`healer.output_method: "answered"`): heals and
+  consumed absorbs that answered damage the player had taken this pull, as a
+  share of the healers' answered healing. `"low_health"` keeps the 1.10.4
+  measure.
+- An unhealed death charges the team only when a healer could have rescued
+  him: alive, within `death.heal_range_yd`, not busy, and with a global
+  cooldown plus `death.rescue_reaction_ms` inside the window
+  (`death.rescue_position_ms`; all three null give the 1.10.4 verdict).
+- Utility (`healer-support.json`): dispels 50, mana help 30, battle rez 20,
+  each capped at a fair share. Dispels are scored from 3 opportunities
+  (`healer.utility_min_opportunities`); mana help and battle rez count from
+  1 opportunity (a 30-minute battle rez would otherwise never count). One
+  debuff application gives at most one dispel credit across all healers: the
+  first removal in log order owns it. Utility can only add: it is compared
+  on the complete published row, mana part included, and a Utility that
+  would lower the row leaves it. Utility never changes coverage, so a
+  healer's own Utility can't lower his night score, change his scored or
+  provisional state, or leave him unranked; it counts only on a fight that
+  has a score without it. His place in the ranking can still move when
+  another healer's Utility lifts that healer.
+- Mana is a sixth healer part (weight 10; the other healer weights are the
+  1.10.4 ones times 0.9). Dry is own mana at or below
+  `healer.mana_dry_fraction` (0.1) for at least a global cooldown plus the
+  rescue reaction while a roster player in heal range was at or below 90%
+  health. `dry_recovery` (70) credits a mana potion or Dark Rune used in a
+  dry episode where one was off cooldown (`mana_recovery`: two separate 120 s
+  groups). Without a bag report stock is unknown: one opportunity per
+  episode. With one, each recovery in stock and off cooldown is an
+  opportunity, and a known bag with none gives no opportunity. Episodes are
+  matched in order: a use answers at most one episode, only a use of an
+  eligible recovery counts, and each use keeps its real cooldown; the dry
+  time "with a recovery ready" is the part of the episode in which one was
+  off cooldown.
+  `wasted_mana` (30) compares overheal with same-spec healers on the pull,
+  only when a dry episode had a death or damage on a living player in range
+  (no swing-source duplicate lines, no corpse hits). A mana part with no
+  measure leaves its weight.
+- Activity for a healer is need-aware: active time while someone needed
+  healing, less the dry episodes' time with every recovery on cooldown. Need,
+  life and range follow the player views: a dead player is alive again at the
+  effective revival or the first line proving life. A pull with under
+  `confidence.low_confidence_fight_ms` of need time leaves Activity out; a
+  pull with no health samples keeps the 1.10.4 Activity.
+- Kills only (`night.kills_only`): the night score counts confirmed boss
+  kills alone (a boss pull whose outcome is unknown is not a kill). One
+  contributing set feeds every night walk: the night-role election, the page
+  summary, tank eligibility, W3 survival pooling, the night Baseline and the
+  player's own death and avoidable evidence. A night with no confirmed kill
+  is unranked ("no boss kill counted tonight"), the Why says how many pulls
+  had an unknown outcome, and the night file says `"nightMode": "killsOnly"`.
+- Officers switch every new signal off: `healer.team_charge_off`,
+  `utility_off`, `dispel_off_auras`, `mana_off` (`capacity`, `dry_recovery`,
+  `wasted_mana`), `night.kills_only`. A switched-off measure is excluded,
+  never scored 0 or 100, and leaves its part's weight base, so the part keeps
+  its full influence (an enabled measure with no data still lowers coverage).
+  Team charge off excludes the team measure: Output is the individual
+  measure. The Why names every switch that changed a score: team charge,
+  Utility measures, each switched-off debuff (by name when the log has it,
+  and aura id) and all mana signals off. The hosted rules document carries
+  the same switches under `healer` (`dispelDebuffs[{auraId, enabled}]`: the
+  harmful aura on the raid member) and `night`; a key repeated inside one
+  hosted object is dropped in every occurrence (`duplicate_key`), so the
+  built-in value applies, and its valid siblings still apply.
+- The Why text adds a mana line on healer nights (recoveries used, lowest
+  and last mana, dry time with a recovery ready, stock), a Kills only line,
+  and the healer drivers: the answered-Output share and the need-aware
+  Activity line.
+- Rollback: with every 1.10.5 switch off (output `low_health`, the three
+  rescue keys null, team charge, Utility and mana off, Kills only off) a
+  night scores as 1.10.4 except for two disclosed differences: the raw
+  one-shot rule (the death pre-check sums damage before overkill) stays, and
+  the new evidence fields stay in the night file.
+
+### Lone tank with an outside cell (scoring 1.10.4)
+
+- On a raid run, a tank with no second boss holder keeps the lone-tank reason
+  only when none of his tank rows had its output scored against an outside
+  baseline cell (`model.IsExternalBaseline`: a Forever or Warcraft Logs cell
+  with at least `min_entries` entries, set on boss kills only). With such a
+  row he was measured against someone, so he is ranked like any other tank:
+  the coverage gate decides, and a core part missing all night still wins.
+  Wipes only, output from a dps row, or output against a trash peer never
+  lift the reason.
+- His Why text states his boss swings over the boss-melee filter of W3 (tank
+  survival, inert until melee cells ship: how many boss swings a tank avoided
+  and how many crits and crushing blows he took, each against a per-encounter
+  median for his spec; boss units and the encounter's melee units, swings on
+  his corpse left out):
+  avoided of all swings, crits and crushing blows of the landed hits, and the
+  average hit before absorbs and blocks, on exactly the pulls W3 pools: none
+  while the tank survival switch (`score.MeleeCellsReady`) is off, and with
+  it on a counted tank boss pull without his melee cell for that measure is
+  left out. These lines are not scored.
+- The lone-tank rule leaves a night with no lone tank unchanged but for its
+  `configVersion` and `contentHash`; the three corrections below can change
+  such a night. The version moves past 1.10.3 so a night's `configVersion`
+  tells these nights apart.
+
+### Every boss unit, unit holds and healer switches (scoring 1.10.4)
+
+The same release adds three corrections found replaying a raid night.
+
+- Boss units: encounters-enabled 1.5.0 lists both units of 3340 (NPC 250071
+  and 257638, which share a max health, so the highest-max-health rule kept
+  only 257638) and the three commanders of 3339 (NPC 250080, 250081 and
+  261790; the rule kept only 250080). Damage to each now counts as boss
+  damage, and each unit's swings count as boss melee. Their troops stay adds.
+- Unit hold: on a raid boss pull with two or more boss or melee units, a
+  player one unit swung at `tank_min_unit_hold_swings` (5) straight times is a
+  tank whatever his share of the pull's melee. Landed and missed swings count;
+  a swing at another player breaks the run, a swing at a pet does not. With
+  one unit the 20% share alone decides. Without it, listing more units would
+  pool their melee and turn the tank who holds the smaller unit into a dps;
+  with it, a dps who takes one stray hit stays a dps.
+- Healer switch: a raid boss pull a player scored as healer counts in his
+  night whatever his night role, at the healer weights and core parts, like a
+  boss pull he tanked (1.9.11 R1). The election still counts rows by role, and
+  trash and dungeon pulls are unchanged.
+- Life after a death: for Activity and `alive_ms`, a player who died is alive
+  again from the first line whose advanced block shows him above 0 HP (his
+  own cast or swing, or a hit or heal he takes), with or without a RESURRECT
+  line (an unlogged soulstone or self-resurrection). A line of his without
+  his own sample proves nothing: a dead player's procs and bleeds still log
+  him as the source. Activity still divides by the whole pull.
+  The death rules' corpse state (avoidable, carrier, aggro, wipe call) still
+  reads the RESURRECT-based revival.
+
+### 3489 melee unit (scoring 1.10.3)
+
+- Encounter 3489 lists its melee unit 271308 in `melee_units` (below): the
+  player who takes its swings can hold the boss and score as a tank, and he
+  leaves the dps peer group. That is the chosen behavior: on a pull where a
+  tank-capable player holds 271308, the other dps rows compare without him,
+  so their Output peer baseline and provisional flag can move, and a lone dps
+  left has no peer-relative Output (an outside baseline still gives one). `melee_units` does not add to the existing
+  damage-target set: boss selection runs before melee selection, so on a pull
+  where the caster's max health is missing, 271308 can still be picked as the
+  boss unit, as before 1.10.3. A night with no 271308 tank is unchanged but
+  for its `configVersion` and `contentHash`. The version moves
+  past 1.10.2 so a night's `configVersion` tells these nights apart. W3
+  (next section) stays inert.
+
+### Tank survival (W3, inert until melee cells ship)
+
+- `tank_survival` splits a raid tank's mechanics as deaths 50, avoidable 30,
+  boss swings avoided 10 and crits plus crushing blows 10 on a raid boss pull
+  where he held the tank role and took a boss swing. Avoided counts MISS,
+  DODGE, PARRY and full BLOCK over all swings from boss units and the
+  encounter's melee units; crit plus crushing counts landed hits with either
+  flag (once) over those landed hits. Adds never count, nor a swing on his
+  corpse (`cfg.CorpseHits`, the mask of avoidable damage and aggro).
+- Both are pooled over the night as observed against expected: expected is
+  each pull's swings (or landed hits) times that boss's median rate for his
+  profile in the melee cells (a Feral druid holding boss melee uses the bear
+  cell). The value is shrunk toward expected, (O + k) / (E + k) with
+  k = (1 - p) / `shrink_x`^2 and p = E over the night's swings or hits, and
+  scored on `ratio_points`: avoided on O/E, crit plus crushing on E/O. The same
+  night value goes on every such pull.
+- A cell under `min_cell_kills` kills, or a zero median, is missing; a pull
+  whose boss has no cell leaves O and E; a measure with no expected event all
+  night drops out and its weight is spread over the others. With neither
+  measure scored a tank's pull is exactly the pull before W3 (62.5 / 37.5).
+- The cells are `baseline-melee.json`, a file of their own beside
+  `baseline-forever.json` (schema 1: `version` dated by `source.fetchedUtc`,
+  `cells` of `encounterId`, `profile`, `metric` `avoided` or `crit_crush`,
+  `median` in [0, 1) and `kills`; unknown or missing keys refused). An app
+  that predates it never reads it. The app fetches it, and scoring uses it,
+  only when `score.MeleeCellsReady` is on; until then it moves no published
+  byte, and switching the cells on moves the scoring version again.
+- Before `score.MeleeCellsReady` is switched on (each with a failing test
+  first):
+  - M1: the worker reads the same validated melee cells as the app, their
+    digest is part of the worker's applied and rebuild identity, the app and
+    the worker publish the same night bytes for the same input, and a resume
+    after a cells change is shown. Both rules trees ship the file.
+  - L1: decide whether the dormant reads stay. With the flag off the app
+    still loads a valid cached cells file, and a malformed local
+    `baseline-melee.json` still fails the worker's config load.
+  - H4: the worker's higher-coverage replacement of a log must not accept an
+    incoming log that loses W3 evidence the kept log has. Today the compared
+    projection carries no crushing flag and no swing misses, so a replacement
+    that drops a crushing blow or a PARRY (or another missed swing) on a boss
+    swing passes and moves the tank's avoided or crit-plus-crushing value. The
+    check must compare, per boss swing at the tank, the count of swings, the
+    landed hits with crit or crushing, and each missed swing's outcome; keep
+    the old log when they disagree, and verify again after composing. The
+    off-state bytes stay as they are; a flag flip or a same-file parity test
+    does not satisfy it.
+
+### Off-tank coverage (scoring 1.10.2, 1.9.12)
+
+- On a raid run, an off-tank pull (a boss pull where a dps-role player is
+  flagged off-tank, 1.9.11 R2) carries no coverage weight in whichever night
+  role it counts. It builds no output or activity, and utility (no configured
+  measures) leaves the denominator, so with the stock weights and no prep
+  report only mechanics can cover it: about 51% in the tests (14 of 27.5,
+  mechanics 20 plus the 7.5 of preparation left in the denominator), at most
+  about 73% (20 of 27.5) with every mechanics measure covered. Counting it
+  pushed a dps who off-tanked several bosses under the 0.60 ranking minimum.
+  It keeps its score weight, the same way a boss pull under
+  `min_coverage_pull_ms` does, so night scores do not move; a night's
+  coverage, and so its rank, can.
+  The rule is neutral both ways: an off-tank pull can neither lower nor raise
+  the coverage.
+- A night role whose boss pulls were all off-tank pulls has no boss coverage
+  to judge. It keeps its score and is unranked as `not enough measured data`,
+  never as `coverage below ranking minimum`. A core part missing all night
+  keeps its precedence (a dps who off-tanked every boss and played no trash
+  never measured output).
+- Tank rows are never off-tank pulls, so a real tank's coverage is unchanged;
+  an off-tank pull merged into a tank or healer night is neutral there too.
+  An unknown-role player is never flagged. Dungeons and other non-raid runs
+  are unchanged.
+- The version moves to 1.10.2, past the 1.10.1 merge (corpse state with tank
+  roles and the bear lookup) that ships in 1.9.11, so a night's
+  `configVersion` tells these nights apart.
+
 ### Merge of 1.8.3 and 1.10.0 (scoring 1.10.1)
 
 - The corpse state rules (1.8.3, below) and the bear lookup and tank roles
@@ -107,7 +329,7 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   moves past both so a night's `configVersion` tells these nights from
   1.8.3 and 1.10.0 nights.
 
-### Bear lookup (scoring 1.10.0, 1.9.12)
+### Bear lookup (scoring 1.10.0, 1.9.11)
 
 - The feral talent tree has one spec id, so a bear tank and a cat are both
   `DRUID.feral`. On a boss kill such a player's outside cell follows his form
@@ -123,9 +345,11 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   rank and the card says "No rank: output couldn't be scored on any pull (form
   unclear)". Every other spec is unchanged.
 - Form time is read from the form auras and form-only casts in log order. A
-  removal of a form he is not in leaves his current form. Deaths are not
-  modelled: a form with no logged removal counts to the end of the pull, which
-  can only inflate that form's share and cannot flip the cell.
+  removal of a form he is not in leaves his current form. A line stamped
+  before the previous one counts at the previous stamp; events are never
+  sorted by time. Deaths are not modelled: a form with no logged removal
+  counts to the end of the pull, which can only inflate that form's share and
+  cannot flip the cell.
 - `specs.json` `druid_forms` lists the bear and cat form auras and form-only
   abilities; `scoring.json` `druid_form` holds `min_form_share` (0.5) and
   `dominant_share` (0.8). Both are optional; when either is absent a feral
@@ -411,7 +635,10 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   earlier landed-swing rule unchanged: `TankMinBossSwingShare float64` = 0.15
   of the landed swings (boss units on bosses, non-pet creatures on trash) and
   `TankMinTopRatio float64` = 0.5 of the top taker's count, both validated
-  `0 < x <= 1`; a boss with no landed swing on a player gives no roles. The run
+  `0 < x <= 1`; a boss with no landed swing on a player gives no roles.
+  Scoring 1.10.4 adds `TankMinUnitHoldSwings int64` = 5 (validated `> 0`):
+  on a raid boss pull with two or more boss or melee units, 5 straight swings
+  of one unit at a player make him a tank whatever his share. The run
   kind is the fights layer's `Run.Kind` (one check, `raidRoleRules`), decided
   at run end (the Stream emit uses the index pass's kind). A 5-player dungeon
   log showed second and third tanks beside the real one under the share rule.
@@ -498,6 +725,13 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   enabled `boss_units` leave `name` out and keep the English label in
   `source`.
   Repeating an NPC id within an encounter's boss selectors is refused.
+- `EncounterRule.MeleeUnits []CreatureSelector` (`melee_units`, optional, the
+  same selector rules) are boss-side units that swing at the tanks. They do
+  not add to the damage-target set (boss selection runs first, unchanged, and
+  a unit it picked is no melee unit). The fight lists them in `Fight.MeleeUnits`; only the
+  tank role (melee share, boss-swing night roles) and W3 read them. Boss
+  damage, Output, aggro and the death rules read `BossUnits` alone. A melee
+  unit that is also a boss unit is refused.
 - Output policy is separate: `c.OutputTargets(encounterID) TargetRule` defaults
   to `boss_only`; `boss_and_units` adds explicitly listed units. Do not count
   those added output targets in the tank's boss-swing denominator.
@@ -717,8 +951,21 @@ encounters from one real log (encounters-enabled 1.2.0): Bandalar 3337 with
 Wild Slash (avoidable for dps and healers), and Gharalis 3345 with both boss
 units (the Vehicle- boss 250075 and Kathris 254472) plus the Rotting Spit acid
 pool and Boiling Water (avoidable for every role). With both units listed, a
-Gharalis tank's 20% melee share is measured over both units' melee, so a
-Kathris tank below 20% of the combined melee reads as dps. Enabling a
+Gharalis tank's 20% melee share is measured over both units' melee; from
+scoring 1.10.4 a Kathris tank below 20% of the combined melee is still a tank
+when Kathris swung at him 5 straight times. Encounters-enabled 1.5.0 lists the
+two units of 3340 and the three commanders of 3339 (scoring 1.10.4, above). Encounters-enabled
+1.4.0 adds Khalith the Dreadspinner 3489 (The Barrow Deeps) with no boss unit,
+one melee unit and no mechanic. The highest-max-health rule still picks the
+boss 259902, which casts and does no melee, as the one damage target, as
+before the entry (when the caster's max health is missing from the log, the
+same unchanged rule can pick 271308 instead). 271308, the only unit that
+swings at the tanks, is a melee unit: without it the pull has no boss melee
+and no one holds the boss. It changes who holds the boss and the swings he
+takes (tank role, W3), and so the dps peer group, which the holder leaves:
+the other dps rows' Output baseline and provisional flag can move, and a lone
+dps left has no Output. A night where nobody tanks 271308 is byte for byte
+what it was but for its `configVersion` (scoring 1.10.3). Enabling a
 mechanic requires affected-player and valid-response descriptions plus
 `EvidenceSource SpellSource` with kind `real_log`; datamining alone is refused.
 Unknown-ability reports belong to the event consumers, not the loader.

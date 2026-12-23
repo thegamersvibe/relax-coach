@@ -10,6 +10,7 @@ package pipeline
 
 import (
 	"encoding/json"
+	"io/fs"
 	"os"
 	"sort"
 	"strings"
@@ -22,6 +23,13 @@ import (
 )
 
 func proxy198Config(t *testing.T, section string) cfg.Config {
+	t.Helper()
+	return hostedConfigFS(t, os.DirFS("../../../../rules/raid"), section)
+}
+
+// hostedConfigFS loads the officer test document, its avoidable section
+// replaced by section (kept when empty), over the rules in files.
+func hostedConfigFS(t *testing.T, files fs.FS, section string) cfg.Config {
 	t.Helper()
 	raw, err := os.ReadFile("../cfg/testdata/hosted-rules/raid-prep-rules-v1.json")
 	if err != nil {
@@ -37,7 +45,7 @@ func proxy198Config(t *testing.T, section string) cfg.Config {
 	if raw, err = json.Marshal(doc); err != nil {
 		t.Fatal(err)
 	}
-	c, err := cfg.LoadHostedFS(os.DirFS("../../../../rules/raid"), raw)
+	c, err := cfg.LoadHostedFS(files, raw)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -103,7 +103,7 @@ func hostedClient(t *testing.T, base string, linked bool) *upload.Client {
 
 // unhurried is a linked client whose fetches ignore the refresh's deadline,
 // so a test about what an answer does waits for the answer itself instead of
-// racing the 1 s wall-clock budget against machine load (a slow CI runner
+// racing a wall-clock budget against machine load (a slow CI runner
 // otherwise turns the answer into a timeout). The deadline's own behaviour is
 // TestHostedBaselineOfflineAndHangingSiteUseTheCache's job, with a real client.
 type unhurried struct{ *upload.Client }
@@ -169,13 +169,13 @@ func TestHostedBaselineValidDownloadIsCachedThenConditional(t *testing.T) {
 	site := newHostedSite(t, serveSnapshot(b, hostedTag(b)))
 	c := hostedClient(t, site.URL, true)
 	dir := filepath.Join(t.TempDir(), "raid-baseline")
-	if status := refreshHostedBaseline(context.Background(), c, dir, time.Second); status != "" {
+	if status := refreshHostedBaseline(context.Background(), c, dir, hostedTestBudget); status != "" {
 		t.Fatalf("status %q", status)
 	}
 	if !bytes.Equal(cacheBytes(t, dir), b) || raidrules.HostedETag(dir) != hostedTag(b) {
 		t.Fatal("valid download not cached")
 	}
-	if status := refreshHostedBaseline(context.Background(), c, dir, time.Second); status != "" {
+	if status := refreshHostedBaseline(context.Background(), c, dir, hostedTestBudget); status != "" {
 		t.Fatalf("status %q", status)
 	}
 	matches, tokens := site.seen()
@@ -192,7 +192,7 @@ func TestHostedBaselineNotModifiedKeepsTheCache(t *testing.T) {
 		w.WriteHeader(http.StatusNotModified)
 	})
 	before, _ := os.Stat(filepath.Join(dir, "baseline-forever.json"))
-	if status := refreshHostedBaseline(context.Background(), hostedClient(t, site.URL, true), dir, time.Second); status != "" {
+	if status := refreshHostedBaseline(context.Background(), hostedClient(t, site.URL, true), dir, hostedTestBudget); status != "" {
 		t.Fatalf("status %q", status)
 	}
 	after, _ := os.Stat(filepath.Join(dir, "baseline-forever.json"))
@@ -208,7 +208,7 @@ func TestHostedBaselineInvalidDownloadRefusedWithOneStatusLine(t *testing.T) {
 	bad := bytes.Replace(good, []byte(`"2026-12-01.1"`), []byte(`"2026-12-08.1"`), 1)
 	bad = bytes.Replace(bad, []byte(`"schema": 1,`), []byte(`"schema": 1, "min_entries": 1,`), 1)
 	site := newHostedSite(t, serveSnapshot(bad, hostedTag(bad)))
-	status := refreshHostedBaseline(context.Background(), hostedClient(t, site.URL, true), dir, time.Second)
+	status := refreshHostedBaseline(context.Background(), hostedClient(t, site.URL, true), dir, hostedTestBudget)
 	if status != "baseline 2026-12-08.1 refused" {
 		t.Fatalf("status %q", status)
 	}
@@ -255,7 +255,7 @@ func TestHostedBaselineRefusedTransportBodiesKeepTheCache(t *testing.T) {
 				w.Header().Set("ETag", tag)
 				_, _ = w.Write(body)
 			})
-			status := refreshHostedBaseline(context.Background(), hostedClient(t, site.URL, true), dir, time.Second)
+			status := refreshHostedBaseline(context.Background(), hostedClient(t, site.URL, true), dir, hostedTestBudget)
 			if status != tc.status || !bytes.Equal(cacheBytes(t, dir), good) {
 				t.Fatalf("status %q; cache kept=%v", status, bytes.Equal(cacheBytes(t, dir), good))
 			}
@@ -289,7 +289,7 @@ func TestHostedBaselineQuietOutcomesKeepTheCache(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			dir, good := goodCache(t)
 			site := newHostedSite(t, tc.handler)
-			status := refreshHostedBaseline(context.Background(), unhurried{hostedClient(t, site.URL, true)}, dir, time.Second)
+			status := refreshHostedBaseline(context.Background(), unhurried{hostedClient(t, site.URL, true)}, dir, hostedTestBudget)
 			if status != "" || !bytes.Equal(cacheBytes(t, dir), good) || site.hits.Load() != 1 {
 				t.Fatalf("status %q, hits %d", status, site.hits.Load())
 			}
@@ -314,7 +314,7 @@ func TestHostedBaselineAuthRefusalKeepsTheLinkAndTheCache(t *testing.T) {
 				_, _ = w.Write([]byte(`{"error":"` + code + `"}`))
 			})
 			client := hostedClient(t, site.URL, true)
-			status := refreshHostedBaseline(context.Background(), client, dir, time.Second)
+			status := refreshHostedBaseline(context.Background(), client, dir, hostedTestBudget)
 			if !client.Linked() {
 				t.Fatal("a 401 on the baseline read unlinked the app")
 			}
@@ -336,7 +336,7 @@ func TestHostedBaselineOfflineAndHangingSiteUseTheCache(t *testing.T) {
 	base := offline.URL
 	c := hostedClient(t, base, true)
 	offline.Close()
-	if status := refreshHostedBaseline(context.Background(), c, dir, time.Second); status != "" || !bytes.Equal(cacheBytes(t, dir), good) {
+	if status := refreshHostedBaseline(context.Background(), c, dir, hostedTestBudget); status != "" || !bytes.Equal(cacheBytes(t, dir), good) {
 		t.Fatalf("offline: %q", status)
 	}
 	assertNoSecrets(t, base, logs.String())
@@ -350,13 +350,20 @@ func TestHostedBaselineOfflineAndHangingSiteUseTheCache(t *testing.T) {
 	})
 	t.Cleanup(func() { close(release) }) // runs before the server closes
 	limit := 300 * time.Millisecond
+	before := logs.Len()
 	start := time.Now()
 	status := refreshHostedBaseline(context.Background(), hostedClient(t, hanging.URL, true), dir, limit)
 	if took := time.Since(start); took > limit+2*time.Second {
 		t.Fatalf("start-up waited %v past a %v limit", took, limit)
 	}
-	if status != "" || !bytes.Equal(cacheBytes(t, dir), good) || hanging.hits.Load() != 1 {
-		t.Fatalf("hanging: %q", status)
+	// One request at most: under load (-race) the limit can pass before the
+	// request reaches the site, so 0 hits is not a failure; a retry is. The
+	// timeout line shows the request was made and ran into the limit.
+	if hits := hanging.hits.Load(); status != "" || !bytes.Equal(cacheBytes(t, dir), good) || hits > 1 {
+		t.Fatalf("hanging: %q, hits %d", status, hits)
+	}
+	if got := logs.String()[before:]; !strings.Contains(got, "hosted baseline: kept the cached copy (timeout)") {
+		t.Fatalf("hanging: no timeout line: %q", got)
 	}
 	assertNoSecrets(t, hanging.URL, logs.String())
 }
@@ -365,7 +372,7 @@ func TestHostedBaselineNotLinkedMakesNoRequest(t *testing.T) {
 	logs := captureLog(t)
 	dir, good := goodCache(t)
 	site := newHostedSite(t, serveSnapshot(good, hostedTag(good)))
-	if status := refreshHostedBaseline(context.Background(), hostedClient(t, site.URL, false), dir, time.Second); status != "" {
+	if status := refreshHostedBaseline(context.Background(), hostedClient(t, site.URL, false), dir, hostedTestBudget); status != "" {
 		t.Fatalf("status %q", status)
 	}
 	if site.hits.Load() != 0 {
@@ -412,14 +419,14 @@ func TestHostedBaselineWeakTagDownloadIsCachedThenConditional(t *testing.T) {
 	})
 	c := hostedClient(t, site.URL, true)
 	dir := filepath.Join(t.TempDir(), "raid-baseline")
-	if status := refreshHostedBaseline(context.Background(), c, dir, time.Second); status != "" {
+	if status := refreshHostedBaseline(context.Background(), c, dir, hostedTestBudget); status != "" {
 		t.Fatalf("status %q", status)
 	}
 	if !bytes.Equal(cacheBytes(t, dir), b) || raidrules.HostedETag(dir) != strong {
 		t.Fatal("weak-tagged download not cached under the strong tag")
 	}
 	before, _ := os.Stat(filepath.Join(dir, "baseline-forever.json"))
-	if status := refreshHostedBaseline(context.Background(), c, dir, time.Second); status != "" {
+	if status := refreshHostedBaseline(context.Background(), c, dir, hostedTestBudget); status != "" {
 		t.Fatalf("status %q", status)
 	}
 	after, _ := os.Stat(filepath.Join(dir, "baseline-forever.json"))
