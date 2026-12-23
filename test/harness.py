@@ -396,6 +396,25 @@ G.STATE.tradeTrainer = False
 G.STATE.trainer = L.table(L.table('Rend', 'used'), L.table('Thunder Clap', 'used'))
 G.FIRE('TRAINER_UPDATE'); G.FIRE('TRAINER_CLOSED')
 check(not any('left to train' in f.text for f in findings(c)), 'trainer: reminder clears after buying')
+# closing the window counts nothing: the list, or what kind of trainer it is, may be gone by then
+def left():
+    refresh(FC)
+    return [f.text for f in findings(c) if 'left to train' in f.text]
+G.STATE.trainer = L.table(L.table('Thunder Clap', 'available'))
+G.FIRE('TRAINER_SHOW')
+G.STATE.trainer = L.table()
+G.FIRE('TRAINER_CLOSED')
+one = ['1 skill(s) left to train at your last trainer visit: Thunder Clap']
+check(left() == one, f'trainer: a list emptied before the window closes keeps the count ({c.trainer.available})')
+G.STATE.tradeTrainer = True
+G.STATE.trainer = L.table(L.table('Apprentice Cook', 'available'))
+G.FIRE('TRAINER_SHOW')
+G.STATE.tradeTrainer = False
+G.FIRE('TRAINER_CLOSED')
+check(left() == one, f'trainer: recipes are no class skills when a profession trainer closes ({c.trainer.names[1]})')
+G.STATE.trainer = L.table(L.table('Thunder Clap', 'used'))
+G.FIRE('TRAINER_UPDATE'); G.FIRE('TRAINER_CLOSED')
+check(left() == [], 'trainer: the last skill bought clears the reminder, also after closing')
 
 # Professions and reputation, read the way Forever offers them. Long pauses bring the First Aid tip only to who lacks it.
 print('== professions and reputation on the Forever client')

@@ -87,7 +87,7 @@ function A:Run(c)
             "Visit your class trainer", { kind = "train" })
     end
 
-    -- Build: trainer (class trainers only; cleared by TRAINER_UPDATE/CLOSED after buying)
+    -- Build: trainer (class trainers only; cleared by TRAINER_UPDATE after buying)
     local tr = c.trainer
     if tr and (tr.available or 0) > 0 and tr.level == lvl then
         local names = (tr.names and #tr.names > 0) and (": " .. table.concat(tr.names, ", ")) or ""

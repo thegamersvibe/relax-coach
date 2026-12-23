@@ -645,7 +645,8 @@ local function onEvent(event, arg1)
         elseif event == "TRAINER_SHOW" or event == "TRAINER_UPDATE" then
             scanTrainer()
         elseif event == "TRAINER_CLOSED" then
-            scanTrainer(); later(1, "refresh", function() FC:Refresh("trainer") end)
+            -- no scan: the list and the kind of trainer may already be gone; SHOW and UPDATE have read them
+            later(1, "refresh", function() FC:Refresh("trainer") end)
         elseif event == "SPELLS_CHANGED" then
             if FC.Session then FC.Session:SyncSpells(true) end -- read the current book, not a cached one
             later(3, "refresh", function() FC:Refresh("spells") end)
