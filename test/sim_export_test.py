@@ -1095,6 +1095,13 @@ def order(key, upto):
     return [name for lvl, name in RULES['talentBuilds'][key]['order'] if lvl <= upto]
 
 
+def step_label(key, level):
+    """The guide's step at this level as Coach words it: 'Cruelty 2/5'."""
+    names = [name for _, name in RULES['talentBuilds'][key]['order']]
+    name, total = names[level - 10], names.count(names[level - 10])
+    return f'{name} {names[:level - 9].count(name)}/{total}' if total > 1 else name
+
+
 class CoachTalentTests(unittest.TestCase):
     """Coach's own talent advice on a client that offers only what Forever loads."""
 
@@ -1213,28 +1220,91 @@ class CoachTalentTests(unittest.TestCase):
                 self.assertIsNone(char.lastError)
                 self.assertIn('spec: fury (talents)', window(ns))
                 self.assertNotIn('unspent', window(ns))
+                self.assertNotIn('Talents differ', window(ns), 'two points may simply be unspent')
+                self.assertNotIn('Respec', window(ns))
+                self.assertRegex(window(ns), r'Talents next\|r  21: ')
                 self.assertEqual(talents(ns).count('-'), 2, 'the export does not need them')
+        # further than the level allows: at least the points spent count
+        _, _, ns, char = coach('WARRIOR', 20, spend('WARRIOR', order('WARRIOR:fury', 25)) + '; C_Traits.GetTreeCurrencyInfo = nil')
+        self.assertNotIn('outside the guide', window(ns))
+        self.assertIn('Talents next|r  21: ' + step_label('WARRIOR:fury', 26), window(ns))
 
-    def test_a_guide_step_the_client_has_no_talent_for_is_never_advised(self):
-        # the Balance and Restoration orders name talents that are not in the 1.60.1.71427 trees
+    def test_a_guide_is_silent_from_the_first_step_the_client_lacks(self):
+        # the Balance and Restoration orders start with a talent that is not in the 1.60.1.71427 trees
         have = {t[0] for tree in TALENT_TABLE['DRUID']['trees'] for t in tree['talents']}
         self.assertNotIn('Improved Wrath', have)
-        for level, setup in [(10, 'UNSPENT = 1'), (16, 'UNSPENT = 7'), (30, 'UNSPENT = 0; RANKS[501][1099] = 5'), (58, 'UNSPENT = 0; RANKS[501][1099] = 5')]:
-            for spec in ('balance', 'restoration'):
+        for spec in ('balance', 'restoration'):
+            self.assertEqual(order('DRUID:' + spec, 10), ['Improved Wrath'])
+            for level, unspent in [(8, 0), (10, 1), (16, 7), (23, 6), (27, 1), (30, 0), (58, 0)]:
                 with self.subTest(level=level, spec=spec):
-                    _, _, ns, char = coach('DRUID', level, spend('DRUID', []) + '; ' + setup)
+                    lua, g, ns, char = coach('DRUID', level, spend('DRUID', []) + f'; RANKS[501][1099] = {5 if level > 20 else 0}; UNSPENT = {unspent}')
                     char.specOverride = spec
                     ns.Refresh(ns, 'test')
                     text = window(ns)
-                    for name in ('Improved Wrath', 'Improved Moonfire', 'Moonfury', 'Improved Starfire 3/5'):
-                        self.assertNotIn(name, text)
+                    self.assertIsNone(char.lastError)
+                    self.assertNotIn('Next per guide', text)
+                    self.assertNotIn('Talents next', text)
                     self.assertNotIn("outside the guide's plan", text, 'the guide is for other trees')
                     self.assertNotIn('Talents differ', text, 'the guide is for other trees')
-                    steps = [s.name for s in char.talentPlan.timeline.values() if s.raw == 'Improved Starfire']
-                    self.assertEqual(steps, ['Improved Starfire 1/2', 'Improved Starfire 2/2'] if spec == 'balance' else [],
-                                     'the guide asks for 5 ranks, the client has 2')
-                    if level == 16:
-                        self.assertIn("Next per guide: Nature's Focus 1/5", text)
+                    if unspent:
+                        self.assertIn('Open talents (N) and spend them', text)
+
+    def test_the_steps_before_a_gap_are_still_advised(self):
+        # Fury: Cruelty 5, then Unbridled Wrath 5 (levels 15-19), then Furious Precision
+        self.assertEqual(order('WARRIOR:fury', 20)[5:], ['Unbridled Wrath'] * 5 + ['Furious Precision'])
+        gone = "for _, n in pairs(NODES) do if SPELLNAMES[n.spell] == 'Unbridled Wrath' then SPELLNAMES[n.spell] = 'Other' end end"
+        fewer = "for _, n in pairs(NODES) do if SPELLNAMES[n.spell] == 'Unbridled Wrath' then n.maxRanks = 3 end end"
+        for gap, level, spent, unspent, now, later in [
+                (gone, 13, 3, 1, 'Cruelty 4/5', '14: Cruelty 5/5\n'), (gone, 14, 5, 0, None, None), (gone, 16, 5, 2, None, None),
+                (fewer, 15, 5, 1, 'Unbridled Wrath 1/3', '16: Unbridled Wrath 2/3, 17: Unbridled Wrath 3/3\n'),
+                (fewer, 18, 8, 1, None, None), (fewer, 25, 8, 8, None, None)]:
+            with self.subTest(gap=gap[-30:], level=level):
+                _, _, ns, char = coach('WARRIOR', level, spend('WARRIOR', order('WARRIOR:fury', 9 + spent)) + f'; UNSPENT = {unspent}; ' + gap)
+                self.assertEqual(char.gear.spec, 'fury')
+                text = window(ns)
+                self.assertEqual('Next per guide: ' + str(now) in text, now is not None)
+                self.assertEqual('Next per guide' in text, now is not None)
+                self.assertEqual('Talents next' in text, later is not None)
+                if later:
+                    self.assertIn('Talents next|r  ' + later, text)
+
+    def test_points_that_came_early_are_on_the_guide(self):
+        # the legacy perk Talented gives every talent point up to five levels early
+        for level in (8, 20):
+            for ahead in (1, 5):
+                points = level - 9 + ahead
+                for unspent in {0, min(2, points)}:
+                    if points == 0:
+                        continue
+                    with self.subTest(level=level, ahead=ahead, unspent=unspent):
+                        key = 'WARRIOR:fury'
+                        _, g, ns, char = coach('WARRIOR', level, spend('WARRIOR', order(key, 9 + points - unspent)) + f'; UNSPENT = {unspent}')
+                        char.specOverride = 'fury'
+                        ns.Refresh(ns, 'test')
+                        text = window(ns)
+                        self.assertIsNone(char.lastError)
+                        self.assertNotIn('outside the guide', text)
+                        self.assertNotIn('Talents differ', text)
+                        # the next point comes at the next level
+                        self.assertIn('Talents next|r  ' + ', '.join(f'{level + n}: {step_label(key, 9 + points + n)}' for n in (1, 2, 3)) + '\n', text)
+                        self.assertEqual('unspent' in text, unspent > 0)
+                        if unspent:
+                            self.assertIn(f'{unspent} unspent talent point', text)
+                            self.assertIn('Next per guide: ' + step_label(key, 10 + points - unspent), text)
+                            g.SlashCmdList.FOREVERCOACH('levelup')
+                            self.assertIn('unspent talent point', ns.LevelUp.frame.text.GetText(ns.LevelUp.frame.text))
+
+    def test_early_points_off_the_guide_are_still_seen(self):
+        _, _, ns, char = coach('MAGE', 12, spend('MAGE', order('MAGE:frost', 12) + ['Incineration'] * 5))
+        char.specOverride = 'frost'
+        ns.Refresh(ns, 'test')
+        self.assertIn('Talents differ from the guide at level 13', window(ns))
+        self.assertIn("5 talent points outside the guide's plan", window(ns))
+
+    def test_a_level_up_whose_point_is_not_there_yet_corrects_nothing(self):
+        _, _, ns, _ = coach('WARRIOR', 21, spend('WARRIOR', order('WARRIOR:fury', 20)))
+        self.assertNotIn('Talents differ', window(ns))
+        self.assertIn('Talents next|r  21: ' + step_label('WARRIOR:fury', 21), window(ns))
 
 
 if __name__ == '__main__':
