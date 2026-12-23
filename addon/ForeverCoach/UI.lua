@@ -440,11 +440,18 @@ function S:SaveBank()
 end
 
 -- One read for a burst of events; while a bank is still loading or needs a second look, a few more on a timer.
-local function readSoon(sec)
-    FC.later(sec, "bank", function()
+-- Only the newest read in line runs: an event's read replaces a waiting retry, and nothing replaces an event's read.
+local turn, eventWaits = 0, false
+local function readSoon(sec, forEvent)
+    if eventWaits then return end
+    eventWaits, turn = forEvent, turn + 1
+    local mine = turn
+    FC.later(sec, "bank" .. mine, function()
+        if mine ~= turn then return end
+        eventWaits = false
         if S:SaveBank() then return end
         S.bankTries = S.bankTries + 1
-        if S.bankTries < S.BANK_TRIES then readSoon(1) else S.bankLook = nil end
+        if S.bankTries < S.BANK_TRIES then readSoon(1, false) else S.bankLook = nil end
     end)
 end
 
@@ -453,14 +460,16 @@ for _, e in ipairs({ "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "BANK_TABS_CHANGED"
     pcall(bankEvents.RegisterEvent, bankEvents, e) -- a client without one of them keeps the others
 end
 bankEvents:SetScript("OnEvent", function(_, event)
-    if event == "BANKFRAME_CLOSED" then S.bankOpen, S.bankLook = false, nil return end -- the contents may already be gone
-    if event == "BANKFRAME_OPENED" then
-        FC._itemRequests = nil
-        S.bankOpen, S.bankLook = true, nil
+    local opened = event == "BANKFRAME_OPENED"
+    if opened or event == "BANKFRAME_CLOSED" then
+        turn, eventWaits = turn + 1, false -- a read still in line belongs to the last visit
+        S.bankOpen = opened -- closed: the contents may already be gone
     end
+    S.bankLook = nil -- something changed: the two matching looks start again, a second apart
+    if opened then FC._itemRequests = nil end
     if not S.bankOpen then return end
     S.bankTries = 0
-    readSoon(event == "BANKFRAME_OPENED" and 0.3 or 0.1) -- a change is read sooner: the bank may close right after it
+    readSoon(opened and 0.3 or 0.1, true) -- a change is read sooner: the bank may close right after it
 end)
 
 -- Both saved banks as one list: the character bank's time, the items, the account bank's time (nil when never read) and how

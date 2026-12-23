@@ -1040,7 +1040,7 @@ class SimExportTests(unittest.TestCase):
 
     def test_new_items_are_listed_before_missing_ones_leave(self):
         # another character emptied account tab 16; this one puts a ring in tab 15 and closes the bank
-        for sec, date, left in [(1, 1766440000, True), (2, 1766440000, True), (5, 1766440060, False)]:
+        for sec, date, left in [(0.2, 1766440000, True), (2, 1766440000, True), (5, 1766440060, False)]:
             with self.subTest(closed_after=sec):
                 lua, g, ns = client(TIMED + 'ACCTABS = { 15, 16 }; CONT[16] = { 98, { [1] = { 18679 } } }')
                 g.OPENBANK()
@@ -1156,6 +1156,51 @@ class SimExportTests(unittest.TestCase):
                     bags, bank = fields(build(ns))
                     self.assertIn(item, bags.split(';'))
                     self.assertEqual(bank.split('.')[1], left)
+
+    def test_a_waiting_retry_does_not_swallow_the_fast_read(self):
+        # an account item is still loading, so a read a second later is waiting when 14558 is taken out; closed right after
+        for sec in (0.2, 0.5):
+            with self.subTest(closed_after=sec):
+                lua, g, ns = open_bank()
+                g.CLOSEBANK()
+                lua.execute('LATE[13001] = true')
+                g.OPENBANK()
+                g.WAIT(0.4)
+                change_and_close(lua, g, 'CONT[7][2][40] = nil; CONT[0][2][5] = { 14558 }', sec)
+                bags, bank = fields(build(ns))
+                self.assertIn('14558', bags.split(';'))
+                self.assertEqual(bank.split('.')[1], '12930;18397;13001,0,5')
+
+    def test_a_change_never_makes_two_looks_count_a_moment_apart(self):
+        # 14558 is missing at the first look; an event just before the next one must not bring two looks close together
+        lua, g, ns = open_bank()
+        g.CLOSEBANK()
+        lua.execute('CLOCK = CLOCK + 60; CONT[7] = { 98, { [1] = { 18397 } } }')
+        g.OPENBANK()
+        g.WAIT(1.25)
+        g.FIRE('BAG_UPDATE_DELAYED')
+        g.WAIT(0.5)
+        g.CLOSEBANK()
+        self.assertIn('14558', build(ns))
+
+    def test_a_steady_run_of_events_is_still_read(self):
+        lua, g, ns = open_bank()
+        lua.execute('CONT[7][2][2] = { 22339 }')
+        for _ in range(10):
+            g.FIRE('BAG_UPDATE_DELAYED')
+            g.WAIT(0.05)
+        self.assertIn('22339', fields(build(ns))[1])
+
+    def test_a_read_left_from_the_last_visit_does_not_run_in_the_next(self):
+        lua, g, ns = open_bank()
+        g.FIRE('BAG_UPDATE_DELAYED')
+        g.CLOSEBANK()
+        g.OPENBANK()
+        reads = g.SLOTREADS[6]
+        g.WAIT(0.2)
+        self.assertEqual(g.SLOTREADS[6], reads, 'the first look comes 0.3 s after opening')
+        g.WAIT(0.2)
+        self.assertEqual(g.SLOTREADS[6], reads + 1)
 
     def test_an_item_taken_out_and_worn_is_not_in_the_bank_too(self):
         for sec in (0.2, 1.2):
