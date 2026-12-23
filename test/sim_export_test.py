@@ -676,7 +676,9 @@ class SimExportTests(unittest.TestCase):
         # a later change while open is read again
         lua.execute('CLOCK = CLOCK + 5; CONT[7][2] = {}')
         g.FIRE('BAG_UPDATE_DELAYED')
-        g.RUN()
+        for _ in range(4):
+            g.RUN()
+            self.assertEqual(build(ns), VECTOR, 'tab 7 is blank and 14558 is not carried')
         g.RUN()
         self.assertEqual(fields(build(ns))[1], '1766440005.12930;18397;13001,0,5')
 
@@ -870,6 +872,79 @@ class SimExportTests(unittest.TestCase):
 
     # ---- a bank that loads late, and one odd item ---------------------------------------------------------------
 
+    def test_blank_bank_close_times_survive_reload(self):
+        for sec in (0.5, 1.2, 1.5, 2, 4.2, 4.4, 5):
+            with self.subTest(closed_after=sec):
+                lua, g, ns = client(TIMED)
+                g.OPENBANK()
+                g.WAIT(2)
+                g.CLOSEBANK()
+                self.assertEqual(build(ns), VECTOR)
+                lua.execute('CLOCK = CLOCK + 60; EMPTYTAB(6, 7, 15)')
+                g.OPENBANK()
+                g.WAIT(sec)
+                g.CLOSEBANK()
+                g.WAIT(5)
+                _, _, reloaded = client(lua.eval(SERIALIZE)(g.ForeverCoachDB))
+                expected = fields(VECTOR)[1] if sec < 4.3 else '1766440060.'
+                self.assertEqual((fields(build(ns))[1], fields(build(reloaded))[1]), (expected, expected))
+                self.assertEqual(ns.Char(ns).bank.account.at, 1766440000 if sec < 4.3 else 1766440060)
+
+    def test_one_blank_tab_fills_while_the_bank_is_open(self):
+        for sec in (2, 5):
+            with self.subTest(arrives_after=sec):
+                lua, g, ns = client()
+                bank_read(g)
+                lua.execute(TIMED + 'CLOCK = CLOCK + 60; tab = CONT[7]; EMPTYTAB(7)')
+                g.OPENBANK()
+                g.WAIT(sec)
+                expected = fields(VECTOR)[1] if sec == 2 else '1766440060.12930;18397;13001,0,5'
+                self.assertEqual(fields(build(ns))[1], expected)
+                lua.execute('CLOCK = CLOCK + 60; CONT[7] = tab')
+                g.FIRE('BAG_UPDATE_DELAYED')
+                g.WAIT(1)
+                self.assertEqual(fields(build(ns))[1], '1766440120.12930;18397;14558;13001,0,5')
+
+    def test_first_blank_bank_needs_the_last_try(self):
+        for sec in (2, 5):
+            with self.subTest(closed_after=sec):
+                _, g, ns = client(TIMED + 'EMPTYTAB(6, 7, 15)')
+                g.OPENBANK()
+                g.WAIT(sec)
+                g.CLOSEBANK()
+                g.WAIT(5)
+                self.assertEqual(box(g, ns), NOT_READ if sec == 2 else 'Bank: read 22 Dec 21:46<1766440000>')
+                self.assertEqual(fields(ns.SimExport.text)[1], '-' if sec == 2 else '1766440000.')
+
+    def test_first_visit_with_one_blank_tab_takes_two_looks(self):
+        _, g, ns = client('EMPTYTAB(7)')
+        g.OPENBANK()
+        g.RUN()
+        self.assertEqual(bank_line(ns), NOT_READ)
+        g.RUN()
+        self.assertEqual(fields(build(ns))[1], '1766440000.12930;18397;13001,0,5')
+        self.assertEqual(g.RUN(), 0)
+
+    def test_a_tab_with_only_cloth_is_not_blank(self):
+        lua, g, ns = client()
+        bank_read(g)
+        lua.execute('CLOCK = CLOCK + 60; EMPTYTAB(7); CONT[7][2][98] = { 2589 }')
+        g.OPENBANK()
+        g.RUN()
+        self.assertEqual(build(ns), VECTOR)
+        g.RUN()
+        self.assertEqual(fields(build(ns))[1], '1766440060.12930;18397;13001,0,5')
+
+    def test_emptied_tab_is_saved_at_once_if_its_item_is_carried(self):
+        for destination in ('CONT[0][2][5]', 'SIMGEAR[2]'):
+            with self.subTest(destination=destination):
+                lua, g, ns = client('CHARTABS = { 7 }; CONT[7][2][1] = nil; ACCVIEW = false')
+                bank_read(g)
+                self.assertEqual(fields(build(ns))[1], '1766440000.14558')
+                lua.execute(f'CLOCK = CLOCK + 60; {destination} = CONT[7][2][40]; EMPTYTAB(7)')
+                short_visit(g)
+                self.assertEqual(fields(build(ns))[1], '1766440060.')
+
     def test_all_tabs_late_and_closed_keeps_the_saved_items(self):
         lua, g, ns = client()
         bank_read(g)
@@ -927,7 +1002,7 @@ class SimExportTests(unittest.TestCase):
         bank_read(g)
         self.assertEqual(bank_line(ns), 'Bank: read 22 Dec 21:46<1766440120>')
 
-    def test_an_item_moved_out_is_saved_after_the_second_look(self):
+    def test_a_blank_tab_with_an_uncarried_item_waits_for_the_last_try(self):
         for tab, left in [(7, '12930;18397;13001,0,5'), (15, '12930;18397;14558')]:
             lua, g, ns = client()
             g.OPENBANK()
@@ -937,9 +1012,10 @@ class SimExportTests(unittest.TestCase):
             lua.execute(f'CLOCK = CLOCK + 60; CONT[{tab}][2] = {{}}')
             g.FIRE('BAG_UPDATE_DELAYED')
             self.assertEqual(g.LASTWAIT, 0.1)
-            g.RUN()
-            self.assertIn('.12930;18397;14558;13001,0,5:', build(ns), 'one look is not enough')
-            self.assertEqual(g.LASTWAIT, 1)
+            for _ in range(4):
+                g.RUN()
+                self.assertIn('.12930;18397;14558;13001,0,5:', build(ns), 'the tab may still be loading')
+                self.assertEqual(g.LASTWAIT, 1)
             g.RUN()
             self.assertEqual(fields(build(ns))[1], '1766440060.' + left)
             self.assertEqual(g.RUN(), 0)
@@ -953,8 +1029,11 @@ class SimExportTests(unittest.TestCase):
         lua.execute('CONT[6][2][1] = { 12930 }')
         g.RUN()
         self.assertIn('14558', build(ns), 'the second look found more than the first')
+        for _ in range(2):
+            g.RUN()
+            self.assertEqual(build(ns), VECTOR, 'the reads agree but tab 7 is still blank')
         g.RUN()
-        self.assertEqual(fields(build(ns))[1], '1766440060.12930;13001,0,5', 'the third look agrees with the second')
+        self.assertEqual(fields(build(ns))[1], '1766440060.12930;13001,0,5')
         # and the other way round: the second look finds less than the first
         lua, g, ns = client()
         bank_read(g)
