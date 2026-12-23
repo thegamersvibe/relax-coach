@@ -147,6 +147,30 @@ func TestRaidPageOpensOnFirstNightWithABoss(t *testing.T) {
 	}
 }
 
+// A first boss night whose file was refused is not a bossless visit: the log
+// opens on it, so its reason is on screen.
+func TestRaidPageOpensOnRefusedBossNight(t *testing.T) {
+	game, _, b := raidOpeningFixture(t)
+	path := filepath.Join(game, "Logs", "WoWCombatLog-fixture.txt")
+	raidOpeningLog(t, path, 99, 88)
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw = withDuplicateName(t, raw)
+	if err := os.WriteFile(path, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	pages, err := readRaidPages(bytes.NewReader(raw), nil, b.raidRules)
+	if err != nil || len(pages) != 2 || pages[0].NightFileError == "" || pages[1].NightFile.Name == "" {
+		t.Fatalf("control: want a refused night, then a saved one: %d pages, %v", len(pages), err)
+	}
+	html := raidCallHTML(t, b, "raidOpen", path)
+	if !strings.Contains(html, `<option value="0" selected>`) || !strings.Contains(html, "Night file not saved: ") {
+		t.Fatal("the log opened past the refused boss night")
+	}
+}
+
 func TestRaidPageConfigFailure(t *testing.T) {
 	_, a, old := raidOpeningFixture(t)
 	old.Close()
