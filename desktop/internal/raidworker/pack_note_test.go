@@ -3,9 +3,13 @@ package raidworker
 import (
 	"bytes"
 	"context"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -91,18 +95,63 @@ func TestPackRefusalReasonIsLogged(t *testing.T) {
 	})
 }
 
-// Only the pack writer's plain wording is logged: a text that could hold a
-// name, a path or a quoted value is withheld.
+// Every fixed text the pack writer can refuse with is logged as it is, so a new
+// one that is missing from packReasons fails here.
+func TestPackRefusalKnowsThePackWritersTexts(t *testing.T) {
+	const dir = "../raid/browse"
+	files, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Activity's own error, which the pack writer wraps.
+	written := map[string]bool{"browse: activity timing configuration is unavailable": true}
+	for _, file := range files {
+		if !strings.HasSuffix(file.Name(), ".go") || strings.HasSuffix(file.Name(), "_test.go") {
+			continue
+		}
+		tree, err := parser.ParseFile(token.NewFileSet(), filepath.Join(dir, file.Name()), nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ast.Inspect(tree, func(n ast.Node) bool {
+			if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+				if text, err := strconv.Unquote(lit.Value); err == nil && strings.HasPrefix(text, "browse: ") && !strings.Contains(text, "%") {
+					written[text] = true
+				}
+			}
+			return true
+		})
+	}
+	if len(written) < 30 {
+		t.Fatalf("only %d texts found", len(written))
+	}
+	for text := range written {
+		if got := packRefusal("Browse pack not built: " + text + ". Night and raw uploads are kept."); got != text {
+			t.Errorf("%q: %q", text, got)
+		}
+	}
+	for text := range packReasons {
+		if !written[text] {
+			t.Errorf("%q is no longer written", text)
+		}
+	}
+}
+
+// Only the pack writer's known texts are logged: any other could hold a name,
+// a path or a quoted value and is withheld.
 func TestPackRefusalTextHoldsNoNames(t *testing.T) {
 	wrap := func(s string) string { return "Browse pack not built: " + s + ". Night and raw uploads are kept." }
 	for in, want := range map[string]string{
-		wrap("browse: measured event outside usable fight clock"): "browse: measured event outside usable fight clock",
-		wrap("browse: tail deaths require site pack format 2"):    "browse: tail deaths require site pack format 2",
-		wrap("browse: bad row for SampleA-TestRealm"):             packTextWithheld,
-		wrap("browse: bad row for \u0633\u0627\u0631\u0629"):      packTextWithheld,
-		wrap("browse: \"practice\""):                              packTextWithheld,
-		wrap("open /opt/x: permission denied"):                    packTextWithheld,
-		wrap("browse: " + strings.Repeat("a", 200)):               packTextWithheld,
+		wrap("browse: measured event outside usable fight clock"):                "browse: measured event outside usable fight clock",
+		wrap("browse: tail deaths require site pack format 2"):                   "browse: tail deaths require site pack format 2",
+		wrap("browse: bad row for SampleA-TestRealm"):                            packTextWithheld,
+		wrap("browse: bad row for \u0633\u0627\u0631\u0629"):                     packTextWithheld,
+		wrap("browse: player thrall-Area52 absent"):                              packTextWithheld,
+		wrap("browse: invalid player name thrall-Area52"):                        packTextWithheld,
+		wrap("browse: site schema violation: auras.thrall-Area52 has no schema"): "browse: site schema violation",
+		wrap("browse: \"practice\""):                                             packTextWithheld,
+		wrap("open /opt/x: permission denied"):                                   packTextWithheld,
+		wrap("browse: " + strings.Repeat("a", 200)):                              packTextWithheld,
 		"": packTextWithheld,
 	} {
 		if got := packRefusal(in); got != want {

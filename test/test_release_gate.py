@@ -49,9 +49,11 @@ exit "$GATE_RC"
 class ReleaseGateTests(unittest.TestCase):
     def run_release(self, version, *, old_app=None, gate_rc=0, stale_asset=False, stale_sum=False,
                     npm="exit 0\n", bare_path=False, goflags=None, client_file=CLIENT_ID + "\n",
-                    settings=None, source=None, page_rc=0, build_rc=0, trace=False, script=None):
+                    settings=None, source=None, page_rc=0, build_rc=0, trace=False, allexport=False, empty_after_read=False,
+                    script=None):
         """client_file is the private file's text (None: no such file); settings
-        are extra environment variables, None removing one."""
+        are extra environment variables, None removing one. allexport starts it
+        with bash -a; empty_after_read empties the private file after one read."""
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root / "scripts").mkdir()
@@ -80,6 +82,9 @@ class ReleaseGateTests(unittest.TestCase):
                 "scripts/check_old_app_refuses_bundle.sh":
                     'printf "refuse|%s|%s|%s\\n" "$1" "$2" "$3" >> "$GATE_LOG"\n' + GATE_ENV,
             }
+            if empty_after_read:
+                stubs["bin/python3"] = ('if [[ "$1 $2" == "-B -I" ]]; then rc=0; "$REAL_PYTHON" "$@" || rc=$?\n'
+                                        ': > "$RELAX_WCL_CLIENT_ID_FILE"; exit "$rc"; fi\n' + stubs["bin/python3"])
             if npm is None:
                 del stubs["bin/npm"]
             for name, body in stubs.items():
@@ -117,8 +122,8 @@ class ReleaseGateTests(unittest.TestCase):
             if env.get("RELAX_WCL_CLIENT_ID_FILE") == "unreadable":
                 private.chmod(0)
                 env["RELAX_WCL_CLIENT_ID_FILE"] = str(private)
-            result = subprocess.run(["bash", *(["-x"] if trace else []), "scripts/release.sh", version], cwd=root,
-                                    env=env, text=True, capture_output=True)
+            result = subprocess.run(["bash", *(["-x"] if trace else []), *(["-a"] if allexport else []),
+                                     "scripts/release.sh", version], cwd=root, env=env, text=True, capture_output=True)
             # Whatever a test is about, the ID stays out of the output.
             self.assertNotIn(CLIENT_ID.lower(), (result.stdout + result.stderr).lower())
             log = (root / "gate.log").read_text().splitlines() if (root / "gate.log").exists() else []
@@ -321,6 +326,20 @@ class ReleaseGateTests(unittest.TestCase):
         result, _ = self.run_release("1.9.8", trace=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("+ RAID=yes", result.stderr, "the trace was not on")
+
+    def test_client_id_file_is_read_once(self):
+        # A file emptied after the check gave a finished build without the ID.
+        result, _ = self.run_release("1.9.8", empty_after_read=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        build = [line for line in self.order if line.startswith("go|build ")]
+        self.assertEqual(len(build), 1)
+        self.assertIn(f" -X main.warcraftLogsClientID={CLIENT_ID} ", build[0])
+
+    def test_client_id_is_not_exported_by_bash_a(self):
+        # The go stub refuses to run with CLIENT_ID in its environment.
+        result, log = self.run_release("1.9.8", allexport=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(log), 1)
 
     def test_client_id_form_is_the_one_the_app_accepts(self):
         client = (ROOT / "desktop/internal/raid/wclog/client.go").read_text()
