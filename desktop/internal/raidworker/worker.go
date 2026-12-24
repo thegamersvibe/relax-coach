@@ -36,6 +36,7 @@ type Summary struct {
 	Retired        []RetiredPublication `json:"retired,omitempty"`
 	Failures       []NightFailure       `json:"failures,omitempty"`
 	DroppedSources []DroppedSource      `json:"droppedSources,omitempty"`
+	PackNotes      []PackNote           `json:"packNotes,omitempty"`
 	Pending        []PendingIssue       `json:"pending,omitempty"`
 	SourceLimited  int                  `json:"source_limit,omitempty"`
 	Fallbacks      int                  `json:"fallbacks,omitempty"`
