@@ -68,13 +68,24 @@ func (f *testTransport) seen() string {
 	defer f.mu.Unlock()
 	return strings.Join(f.calls, ",")
 }
+
+// waitStatus waits for a status that passes check. Many checks also look at the
+// calls made so far. A pass that starts between reading the status and looking
+// at the calls would pair an old idle status with a new call, so the status is
+// read once more: the newer one is returned, and a pass that is running now is
+// waited for.
 func waitStatus(t *testing.T, m *Manager, check func(Status) bool) Status {
 	t.Helper()
 	deadline := time.Now().Add(3 * time.Second)
 	for time.Now().Before(deadline) {
-		s := m.Status()
-		if check(s) {
-			return s
+		if s := m.Status(); check(s) {
+			now := m.Status()
+			if check(now) {
+				return now
+			}
+			if s.Busy || !now.Busy {
+				return s
+			}
 		}
 		time.Sleep(5 * time.Millisecond)
 	}

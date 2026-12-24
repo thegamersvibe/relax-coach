@@ -2,7 +2,7 @@
 # Build release artifacts only. Never commits, tags, pushes or publishes.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-V=${1:-1.9.18}
+V=${1:-1.9.20}
 [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { printf 'Invalid version\n' >&2; exit 1; }
 # Reuse the builder's app-owned floor; a missing/unparseable floor is fatal.
 RAID=$(python3 -B -c 'import runpy,sys; print("yes" if runpy.run_path("scripts/build_guild_bundle.py")["raid_release"](sys.argv[1]) else "no")' "$V")
@@ -21,7 +21,10 @@ npm ci --prefix .github --ignore-scripts
 # here, never taken from the caller: an inherited GOFLAGS environment variable
 # is cleared. A persistent `go env -w GOFLAGS` is still read, but the -tags
 # given on the command line below override it.
-(cd desktop && GOFLAGS= go test -tags serverscoringlive -timeout 20m ./... && GOFLAGS= GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -tags serverscoringlive -trimpath -ldflags "-H windowsgui" -o ../dist/RelaxCoach.exe .)
+# The tests run in two passes, as in CI: -timeout is per package and pass, and
+# -skip and -run take the same pattern, so every test runs in exactly one pass.
+HALF='^Test(Raid|Night|Hosted)'
+(cd desktop && GOFLAGS= go test -tags serverscoringlive -timeout 20m -skip "$HALF" ./... && GOFLAGS= go test -tags serverscoringlive -timeout 20m -run "$HALF" ./... && GOFLAGS= GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -tags serverscoringlive -trimpath -ldflags "-H windowsgui" -o ../dist/RelaxCoach.exe .)
 python3 scripts/build_guild_bundle.py --exe dist/RelaxCoach.exe --version "$V"
 if [[ "$RAID" == yes ]]; then
     [[ -f dist/SHA256SUMS.txt ]] || { printf 'Missing release checksums\n' >&2; exit 1; }

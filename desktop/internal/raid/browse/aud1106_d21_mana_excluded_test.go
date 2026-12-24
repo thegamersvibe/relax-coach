@@ -6,7 +6,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/result"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
 )
@@ -24,7 +23,7 @@ func TestD21ManaNeverInExcludedParts(t *testing.T) {
 		t.Fatal("fixture: D10 switched the mana gate on")
 	}
 	n := r10Night(t)
-	loaded, err := cfg.Load("../../../../rules/raid")
+	loaded, err := shippedRules()
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -35,7 +35,7 @@ func TestOfficerAvoidableWeightAndOff(t *testing.T) {
 		note    string
 	}{
 		{`{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":false}],"progressBosses":[]}`, 1000, "Boiling Water: turned off by officers"},
-		{`{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":true,"weight":0.5}],"progressBosses":[]}`, 925, "Boiling Water: weight 0.5 set by officers"},
+		{`{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":true,"weight":0.5}],"progressBosses":[]}`, 850, "Boiling Water: weight 0.5 set by officers"},
 		{`{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":true,"weight":0}],"progressBosses":[]}`, 1000, "Boiling Water: weight 0 set by officers"},
 	} {
 		t.Run(tc.note, func(t *testing.T) {
@@ -74,7 +74,7 @@ func TestOfficerAvoidableGlobalAndProgress(t *testing.T) {
 	}
 	// Another boss's progress designation must not disable this boss.
 	c := officerConfig(t, `{"enabled":true,"abilities":[],"progressBosses":[3337]}`)
-	if p := avoidableCounts(t, f, c, f.Players[0]); p.Evidence.Counts["points_tenths.avoidable"] != 850 {
+	if p := avoidableCounts(t, f, c, f.Players[0]); p.Evidence.Counts["points_tenths.avoidable"] != 700 {
 		t.Fatalf("other boss disabled: %+v", p)
 	}
 }
@@ -158,6 +158,7 @@ func TestOfficerAvoidableCarrierAndAdmission(t *testing.T) {
 func TestOfficerAvoidableScopeAndExactWeights(t *testing.T) {
 	c := officerConfig(t, `{"enabled":true,"abilities":[{"encounterId":3339,"spellId":1291088,"enabled":true,"weight":0.5},{"encounterId":3339,"spellId":1313148,"enabled":true,"weight":0.25},{"encounterId":3337,"spellId":1250494,"enabled":false}],"progressBosses":[]}`)
 	requireNoDroppedEntry(t, c)
+	c.Scoring.CountPenalties["avoidable_per_maxhp"] = 50 // keeps a half tenth to round (91.25)
 	f := officerWaterFight()
 	f.EncounterID = 3339
 	f.Events[len(f.Events)-1].SpellID = 1291088 // the 30000 hit: Boulder Toss

@@ -1097,10 +1097,10 @@
   },
   {
     "file": "desktop/internal/raid/score/forever.go",
-    "old": "counts[key] = math.MaxInt64",
-    "new": "counts[key] = component.Int64() + 0*math.MaxInt64",
-    "killed_by": "TestForeverMedianEvidenceSaturates",
-    "rule": "Forever r1: median_evidence_wraps"
+    "old": "counts[\"baseline_median_num\"], counts[\"baseline_median_den\"] = safeFraction(base)",
+    "new": "counts[\"baseline_median_num\"], counts[\"baseline_median_den\"] = base.Num().Int64(), base.Denom().Int64()",
+    "killed_by": "TestForeverMedianEvidenceStaysSafe",
+    "rule": "1.11.0 output: the compared middle stays in whole numbers the site can read"
   },
   {
     "file": "desktop/internal/raid/score/forever.go",
@@ -2112,10 +2112,10 @@
   },
   {
     "file": "desktop/internal/raid/score/forever.go",
-    "old": "const WarcraftLogsReaderReady = false",
-    "new": "const WarcraftLogsReaderReady = true",
-    "killed_by": "TestWarcraftLogsReaderSwitchOffUntilSiteReader",
-    "rule": "L4b: warcraftlogs release switch flipped before the site reader"
+    "old": "const WarcraftLogsReaderReady = true",
+    "new": "const WarcraftLogsReaderReady = false",
+    "killed_by": "TestWarcraftLogsReaderSwitchOn",
+    "rule": "1.11.0: warcraftlogs release switch off"
   },
   {
     "file": "desktop/internal/raid/score/forever.go",
@@ -3837,5 +3837,166 @@
     "new": "return d.Aura == e.ExtraSpellID.V",
     "killed_by": "TestDispelCreditOffManualCuresKeepCredit",
     "rule": "1.10.7 B2: other removers keep their credit"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "if profile == \"DRUID.feral\" && v.role == \"tank\" {",
+    "new": "if profile == \"DRUID.feral\" && v.role == \"tank\" && f.Success.V == 1 {",
+    "killed_by": "TestSpecActivityTanks",
+    "rule": "1.11.0 activity: a feral tank is a bear by role, also on a wipe"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "if v.aliveMs <= 0 || !v.observed || v.offTank {",
+    "new": "if v.aliveMs <= 0 || !v.observed {",
+    "killed_by": "TestSpecActivityOffTank",
+    "rule": "1.11.0 activity: an off-tank is nobody's peer"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "if floor := add(middle, specTopGap); top.Cmp(floor) < 0 {",
+    "new": "if floor := add(middle, specTopGap); false && top.Cmp(floor) < 0 {",
+    "killed_by": "TestSpecActivityKillPoints",
+    "rule": "1.11.0 activity: 100 is at least 0.05 above the middle"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "if whole := integer(1); top.Cmp(whole) > 0 {",
+    "new": "if whole := integer(1); false && top.Cmp(whole) > 0 {",
+    "killed_by": "TestSpecActivityKillPoints",
+    "rule": "1.11.0 activity: active the whole pull is always worth 100"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "if share.Cmp(top) >= 0 {",
+    "new": "if share.Cmp(top) > 0 {",
+    "killed_by": "TestSpecActivityKillPoints",
+    "rule": "1.11.0 activity: also when the middle player never stops"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "return add(mid, mul(div(sub(share, middle), sub(top, middle)), sub(best, mid)))",
+    "new": "return add(mid, sub(ratioPoints(div(share, middle), c), mid))",
+    "killed_by": "TestSpecActivityKillPoints",
+    "rule": "1.11.0 activity: a straight line from the middle to the top"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "if !c.Scoring.ActivityBySpec || !raid || !f.Boss || !f.Success.Present {",
+    "new": "if !c.Scoring.ActivityBySpec || !f.Boss || !f.Success.Present {",
+    "killed_by": "TestSpecActivityRaidBossesOnly",
+    "rule": "1.11.0 activity: dungeons keep the role median"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "if !c.Scoring.ActivityBySpec || !raid || !f.Boss || !f.Success.Present {",
+    "new": "if !c.Scoring.ActivityBySpec || !raid || f.Boss && !f.Success.Present {",
+    "killed_by": "TestSpecActivityRaidBossesOnly",
+    "rule": "1.11.0 activity: trash keeps the role median"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "if !c.Scoring.ActivityBySpec || !raid || !f.Boss || !f.Success.Present {",
+    "new": "if !c.Scoring.ActivityBySpec || !raid || !f.Boss {",
+    "killed_by": "TestSpecActivityFallsBackToToday",
+    "rule": "1.11.0 activity: an unknown outcome keeps the role median"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "if f.Success.V != 1 {",
+    "new": "if f.Success.V > 1 {",
+    "killed_by": "TestSpecActivityWipe",
+    "rule": "1.11.0 activity: a wipe takes the pull's own level out"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "if p.role != v.role {",
+    "new": "if p.role == \"\" {",
+    "killed_by": "TestSpecActivityWipe",
+    "rule": "1.11.0 activity: the pull's level comes from the same role"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "if len(levels) < c.Scoring.Confidence.MinMeasurablePlayers {",
+    "new": "if len(levels) < 1 {",
+    "killed_by": "TestSpecActivityWipe",
+    "rule": "1.11.0 activity: one player with a number is too few on a wipe"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "if level = median(levels); level.Sign() <= 0 {",
+    "new": "if level = median(levels); level.Sign() < 0 {",
+    "killed_by": "TestSpecActivityWipe",
+    "rule": "1.11.0 activity: a pull without activity has no level"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "provisional = len(levels) < c.Scoring.Confidence.MinBaselinePlayers",
+    "new": "provisional = len(levels) < c.Scoring.Confidence.MinMeasurablePlayers",
+    "killed_by": "TestSpecActivityWipe",
+    "rule": "1.11.0 activity: two players with a number are provisional"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "counts[SpecActiveTopPPM] = inPPM(mul(own.top, level))",
+    "new": "counts[SpecActiveTopPPM] = inPPM(own.top)",
+    "killed_by": "TestSpecActivityWipe",
+    "rule": "1.11.0 activity: the evidence names the share worth 100 on this pull"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "!warcraftLogs && c.ForeverSource(cell.BossID) == cfg.ForeverSourceWarcraftLogs {",
+    "new": "!warcraftLogs && c.ForeverSource(cell.BossID) != cfg.ForeverSourceWarcraftLogs {",
+    "killed_by": "TestSpecActivityFallsBackToToday",
+    "rule": "1.11.0 activity: the reader switch covers the shares too"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "return v.mana.capacity(v.activityKnown, c), cfg.MetricActivityNeed",
+    "new": "return v.mana.capacity(v.activityKnown, c), cfg.MetricActivity",
+    "killed_by": "TestSpecActivityHealer",
+    "rule": "1.11.0 activity: the need-aware share has its own number"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "if r.Num().Cmp(limit) <= 0 && r.Denom().Cmp(limit) <= 0 {",
+    "new": "if r.Num().Cmp(limit) <= 0 || r.Denom().Cmp(limit) <= 0 {",
+    "killed_by": "TestSpecActivityEvidenceStaysSafe",
+    "rule": "1.11.0 activity: evidence stays whole numbers the site can read"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "if !c.Scoring.ActivityBySpec || !raid",
+    "new": "if !raid",
+    "killed_by": "TestSpecActivityNeedsTheRulesField",
+    "rule": "1.11.0 activity: only when the rules ask for it"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "return div(integer(v.activeMs), integer(v.fightMs)), cfg.MetricActivity",
+    "new": "return div(integer(v.activeMs), integer(v.aliveMs)), cfg.MetricActivity",
+    "killed_by": "TestActivityCountsTimeDead",
+    "rule": "activity divides by the whole pull, not time alive"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "if id != me && u.low && !u.dead && inRange(u) {",
+    "new": "if id != \"\" && u.low && !u.dead && inRange(u) {",
+    "killed_by": "TestHealerNeedIsAnotherPlayer",
+    "rule": "healer need is another player's"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "\tdryNeed := overlap(dry, need)\n",
+    "new": "\tneed = overlap(need, v.alive)\n\tdryNeed := overlap(dry, need)\n",
+    "killed_by": "TestHealerDeathNeverRaisesScore",
+    "rule": "need time runs on through the healer's own death"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "overlap(overlap(qualify(dryNeed), v.alive), cooldown)",
+    "new": "overlap(m.episodes, cooldown)",
+    "killed_by": "TestDyingWhileDryNeverRaisesActivity",
+    "rule": "dying in a dry episode hands no casts back"
   }
 ]

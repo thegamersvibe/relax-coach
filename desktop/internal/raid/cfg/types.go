@@ -19,6 +19,7 @@ type Config struct {
 	TalentNodes TalentNodes
 	ClassSpells ClassSpells
 	Forever     *ForeverBaseline
+	eras        *eraTable      // dated snapshots by night start (eras/index.json), optional
 	Melee       *MeleeBaseline // W3 melee cells (baseline-melee.json), optional
 	Support     Support
 	Healers     HealerSupport // healer-support.json (scoring 1.10.5 healer Utility)
@@ -67,11 +68,15 @@ type Scoring struct {
 	Assignments     []Assignment        `json:"assignments"`
 	// Null means not specified, NOT zero or a compiled-in fallback. Leave the
 	// affected measure unmeasured until a sourced/tuned value is supplied.
-	NewAt60Seconds    *int64   `json:"new_at_60_seconds"`
-	ActivityCastCapMs int64    `json:"activity_cast_cap_ms"` // positive bound for completed cast-start intervals
-	GCDMs             *int64   `json:"gcd_ms"`
-	GCDEnergyMs       *int64   `json:"gcd_energy_ms"` // cast PowerType 3; other casts use GCDMs
-	RoundingStep      *float64 `json:"rounding_step"`
+	NewAt60Seconds    *int64 `json:"new_at_60_seconds"`
+	ActivityCastCapMs int64  `json:"activity_cast_cap_ms"` // positive bound for completed cast-start intervals
+	// ActivityBySpec judges activity on a raid boss pull against the public
+	// numbers of the player's spec (1.11.0). Absent: an older rule set; the
+	// role median, as in 1.10.7, whatever the numbers file holds.
+	ActivityBySpec bool     `json:"activity_by_spec,omitempty"`
+	GCDMs          *int64   `json:"gcd_ms"`
+	GCDEnergyMs    *int64   `json:"gcd_energy_ms"` // cast PowerType 3; other casts use GCDMs
+	RoundingStep   *float64 `json:"rounding_step"`
 	// Inner measure ids belong to the score registry, not to cfg. Empty maps
 	// do not authorize guessed equal weights or guessed death charges.
 	MeasureWeights map[string]map[string]float64 `json:"measure_weights"`

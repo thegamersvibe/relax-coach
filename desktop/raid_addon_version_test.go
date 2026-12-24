@@ -45,13 +45,9 @@ func writeRaidTOC(t *testing.T, game, title, version string) {
 
 // An installed Relax Raid older than the app's shows a warning on the Raids
 // page; the same or a newer build, a foreign or unreadable folder and a missing
-// one show nothing, and the page is then byte-identical to the page without a
-// game folder. The folder is only read.
+// one show nothing, and the page is then byte-identical to a page without the
+// warning that has the same line about the newest log. The folder is only read.
 func TestRaidPageAddonWarning(t *testing.T) {
-	plain, err := renderRaidScreen(raidScreen{})
-	if err != nil {
-		t.Fatal(err)
-	}
 	bundled, err := parseAddonVersion(raidAddonVersion)
 	if err != nil {
 		t.Fatal(err)
@@ -135,7 +131,7 @@ func TestRaidPageAddonWarning(t *testing.T) {
 				if strings.Contains(got, "need") || strings.Contains(got, "this release's bundle zip") {
 					t.Fatalf("warning keeps old wording:\n%s", got)
 				}
-			} else if html != plain {
+			} else if plain, err := renderRaidScreen(raidScreen{Found: raidLogFound(game)}); err != nil || html != plain {
 				t.Fatalf("page changed without a warning:\n%s", html)
 			}
 			if after := snapshotTree(t, game); after != before {

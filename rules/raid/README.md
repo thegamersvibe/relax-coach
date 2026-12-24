@@ -100,6 +100,78 @@ The full exported shapes and JSON tags are in
 
 All file structs embed `Metadata { Schema int; Version, Source string }`.
 
+### Warcraft Logs baseline (scoring 1.11.0)
+
+- `baseline-forever.json` may come from Warcraft Logs: source name
+  `Warcraft Logs` with a `https://forever.warcraftlogs.com` URL (bare or with a
+  `/` path) and `damageMode` `all-enemies`. In such a file every boss names
+  `source` `warcraftlogs`; an absent or `foreverlogs` boss is refused, so a
+  Warcraft Logs file never writes the forever-logs label.
+- The Forever Logs file (`Forever Logs`, `https://foreverlogs.gg`, `damageMode`
+  `standard`) is still accepted, unchanged. It may not name a warcraftlogs
+  boss. Any other name and URL pair, or a provider with the other's damage
+  mode, is refused.
+- `WarcraftLogsReaderReady` is on: a warcraftlogs cell scores the boss kill
+  output part like a foreverlogs cell and writes
+  `external:warcraft-logs:<date>`. The switch itself changes no night scored
+  with a Forever Logs file except `configVersion`.
+- An app up to 1.9.18 refuses a Warcraft Logs file and keeps its cached Forever
+  Logs copy.
+
+### Activity against the same spec (scoring 1.11.0)
+
+- Why: specs are not equally busy by nature. One middle for the whole role
+  took points from specs with slower attacks and gave them to fast casters.
+- `activity_by_spec` in `scoring.json` switches it on. Without the field (a
+  rules folder from 1.10.x) every player is compared with the role median as
+  in 1.10.7, even when the numbers file holds the metrics below.
+- A Warcraft Logs file may hold two more metrics per boss and spec.
+  `activity` is active time over the whole pull. `activity_need` is a
+  healer's active time over the time someone needed healing. Values are
+  shares, with `0 < median <= p75 <= p90 <= 1`. `p90` is required. `pooled`
+  true means the number is the spec's over all bosses. A Forever Logs file
+  may not hold these metrics, and dps/hps cells may not hold the two fields.
+- The weights do not change. How a player is measured changes in two places,
+  on every fight, trash, dungeons and fights without public numbers too:
+  `activity_channels` now lists all 70 ranks of the 15 player channel spells
+  (it held 10 ids and missed the other ranks, so a channel of such a rank
+  counted as one global cooldown), and a healer's need time runs on when he
+  dies (healer scoring, below). So activity can move without public numbers,
+  and one player's better measure can move the role median of the others.
+- Boss kill in a raid: half the middle is 0, the middle is 70, and the top is
+  100, with straight lines between. The top is `p90`, but at least the
+  middle + 0.05 and at most 1, so active the whole time is always 100.
+- Boss wipe in a raid: public numbers come from kills only. So the pull's own
+  level is taken out first: the median of share / middle over the players of
+  the role who have a number. It needs `min_measurable_players` of them and
+  is provisional under `min_baseline_players`.
+- A `DRUID.feral` player who tanks the pull uses the `DRUID.bear` number, by
+  role and not by form time.
+- No number with `forever_baseline.min_entries` entries, or too few players
+  on a wipe: compared with the role median, as before. Trash, dungeons and
+  files without these metrics are always compared that way; what is measured
+  there can still move (above).
+- A lone tank gets an activity score on a kill, still none on a wipe. An
+  off-tank pull still has no activity.
+- The part keeps `baseline` `role` and no entries, because the site accepts an
+  outside label on output only. The evidence counts say what was used
+  (`docs/raid/NIGHT-FILE.md`).
+
+### Three mistakes cost more (scoring 1.11.0)
+
+| `count_penalties` | Before | Now | Per |
+|---|---|---|---|
+| `owned_death` | 40 | 100 | own-fault death at the pull, half of it at the end |
+| `avoidable_per_maxhp` | 50 | 100 | full health bar of avoidable damage |
+| `aggro_episode` | 15 | 30 | aggro episode of a non-tank |
+
+Why: independent reviews of two raid nights ranked players by their mistakes
+far more than our score did. An own-fault death used to cost about 0.4 points
+of a night; it now costs about 1. What counts as a mistake does not change, and
+neither does any part or measure weight. Each measure still stops at 0. The
+officers' saved rules carry none of these three prices, so they apply with
+saved rules too; an officer's weight on an ability still scales its price.
+
 ### Healer scoring (scoring 1.10.5)
 
 Healer rows only; dps and tank rows are unchanged but for `configVersion`
@@ -142,9 +214,16 @@ and `contentHash` (and the planned death-verdict changes below).
   only when a dry episode had a death or damage on a living player in range
   (no swing-source duplicate lines, no corpse hits). A mana part with no
   measure leaves its weight.
-- Activity for a healer is need-aware: active time while someone needed
-  healing, less the dry episodes' time with every recovery on cooldown. Need,
-  life and range follow the player views: a dead player is alive again at the
+- Activity for a healer is need-aware: his active time while another living
+  player in reach needed healing, over all the time one did. Time dead counts
+  for a healer as it does for everyone: need time runs on through his own
+  death, with reach from his last known position, and his own wounds are no
+  need. His active time, his dry time and his forced idle (dry episodes' time
+  with every recovery on cooldown, taken out of both sides) count only while
+  he is alive. So the same casts never earn more Activity because he died.
+  From 1.10.5 until 1.11.0 need time stopped at his death; scores made in
+  between gave a healer who died too much Activity, or left it out. Life and
+  range follow the player views: a dead player is alive again at the
   effective revival or the first line proving life. A pull with under
   `confidence.low_confidence_fight_ms` of need time leaves Activity out; a
   pull with no health samples keeps the 1.10.4 Activity.
@@ -839,7 +918,9 @@ change. The JSON `source` distinguishes measured evidence, rulings and guesses.
 | `death.lost_boss_gap_ms` | 4000 | Starting guess |
 | `death.summary_window_ms` | 10000 | Same as the death window |
 | `confidence.provisional_min_coverage` | 0.15 | Raid-1 architect ruling, starting value |
-| `count_penalties.owned_death` | 40 | Starting guess |
+| `count_penalties.owned_death` | 100 | Owner decision 23 December (was 40) |
+| `count_penalties.avoidable_per_maxhp` | 100 | Owner decision 23 December (was 50) |
+| `count_penalties.aggro_episode` | 30 | Owner decision 23 December (was 15) |
 | `count_penalties.boss_swing_taken` | retired | Replaced by `aggro_episode`; the loader refuses a penalty key no measure reads |
 | `count_penalties.better_item_in_bags` | 25 | Raid-1 architect ruling, per better-gear slot |
 | `new_at_60_seconds` | null (unchanged) | Prep-report label, not scored |

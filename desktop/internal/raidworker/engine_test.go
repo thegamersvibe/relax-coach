@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -63,13 +64,21 @@ func boolInt(b bool) int64 {
 	}
 	return 0
 }
+
+// Parse the unchanged shipped rules once per test binary: under -race that
+// load took about half of this package's attributed CPU time. Every caller still
+// owns a detached Snapshot, so test-local edits cannot leak into another case.
+var loadShippedRules = sync.OnceValues(func() (*cfg.Config, error) {
+	return cfg.Load("../../../rules/raid")
+})
+
 func rules(t *testing.T) cfg.Config {
 	t.Helper()
-	c, e := cfg.Load("../../../rules/raid")
+	c, e := loadShippedRules()
 	if e != nil {
 		t.Fatal(e)
 	}
-	return *c
+	return c.Snapshot()
 }
 func TestEngineUsesRealNightWriterAndExactMembership(t *testing.T) {
 	raw := syntheticLog(t, true, false)

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -28,6 +29,12 @@ type raidScreen struct {
 	Selected       int
 	LogPath, Error string
 	ConfigError    bool
+	// Rebuilt: the open log came from a Warcraft Logs report (raidRebuiltNote).
+	Rebuilt string
+	// ReportClientID is the user's saved Warcraft Logs client ID.
+	ReportClientID string
+	// Found: what discovery sees while no night is open (raidLogFound).
+	Found string
 	// AddonWarning: the installed Relax Raid is older than this app ships (raidAddonWarning).
 	AddonWarning string
 }
@@ -116,6 +123,10 @@ func (b *nativeBridge) raidActionLockedFrom(method, arg string, save []byte, src
 		return renderRaidScreenFor(b.app.game, raidScreen{Error: err.Error()})
 	}
 	defer file.Close()
+	rebuilt, err := raidRebuilt(file)
+	if err != nil {
+		return renderRaidScreenFor(b.app.game, raidScreen{Error: err.Error()})
+	}
 	var scored io.ReadSeeker = file
 	if src != nil {
 		if err := src.Check(file); err != nil {
@@ -125,7 +136,7 @@ func (b *nativeBridge) raidActionLockedFrom(method, arg string, save []byte, src
 		raidRemovedChecked(src.Path)
 	}
 	buildPacks := false
-	if m := b.services.uploads; m != nil {
+	if m := b.services.uploads; m != nil && !rebuilt { // a pack is a second copy, for upload
 		m.SetPackBuilder(raidPackBuilder(b.raidRules))
 		status := m.Status()
 		buildPacks = status.Linked && status.Enabled && status.IsOfficer && (status.Role == "officer" || status.Role == "admin")
@@ -136,6 +147,17 @@ func (b *nativeBridge) raidActionLockedFrom(method, arg string, save []byte, src
 	}
 	if len(pages) == 0 {
 		return renderRaidScreenFor(b.app.game, raidScreen{Error: "no nights found in this combat log"})
+	}
+	if method == "raidOpen" {
+		// A log often starts with a short visit without a boss: open on the
+		// first night that has a night file, or a boss night whose file was
+		// refused, so the reason is seen. The visit stays selectable.
+		for i := range pages {
+			if pages[i].NightFile.Name != "" || pages[i].RefusedBossNight {
+				selection.Night = i
+				break
+			}
+		}
 	}
 	if selection.Night >= len(pages) {
 		return renderRaidScreenFor(b.app.game, raidScreen{Error: "invalid night selection"})
@@ -155,14 +177,21 @@ func (b *nativeBridge) raidActionLockedFrom(method, arg string, save []byte, src
 			}
 		}
 	}
-	saveErr := saveRaidPages(pages, file)
-	uploadNotices, uploadErr := b.queueSavedRaidPages(pages, file, save)
+	var uploadNotices []string
+	var saveErr, uploadErr error
+	if !rebuilt { // else shown only: neither kept nor published
+		saveErr = saveRaidPages(pages, file)
+		uploadNotices, uploadErr = b.queueSavedRaidPages(pages, file, save)
+	}
 	selection.Path = file.Name()
 	if method == "raidOpen" || method == "raidNight" {
 		a.raidSelection = &selection
 		a.raidRevision++
 	}
 	view := raidScreen{Page: &pages[selection.Night], Selected: selection.Night, LogPath: selection.Path}
+	if rebuilt {
+		view.Rebuilt = raidRebuiltNote
+	}
 	if saveErr != nil && view.Page.SaveError == "" {
 		view.Error = "could not save raid results: " + saveErr.Error()
 	}
@@ -188,6 +217,11 @@ func (b *nativeBridge) raidActionLockedFrom(method, arg string, save []byte, src
 // Do not hold App.mu across it; re-admit afterwards and reject stale choices,
 // including an account switch away and back or a different night opened meanwhile.
 func (b *nativeBridge) chooseRaidFile(kind string) (any, error) {
+	return b.chooseRaidFileWith(kind, b.services.chooseFile)
+}
+
+// chooseRaidFileWith is chooseRaidFile with another way to come by the file.
+func (b *nativeBridge) chooseRaidFileWith(kind string, choose func(context.Context, string) (string, error)) (any, error) {
 	a := b.app
 	a.mu.Lock()
 	a.rescanAccountsLocked()
@@ -212,10 +246,10 @@ func (b *nativeBridge) chooseRaidFile(kind string) (any, error) {
 		return renderRaidScreenFor(game, raidScreen{Error: "open a night before choosing an officer file"})
 	}
 	a.mu.Unlock()
-	if b.services.chooseFile == nil {
+	if choose == nil {
 		return renderRaidScreenFor(game, raidScreen{Error: "file chooser is unavailable; paste the file path instead"})
 	}
-	path, pickErr := b.services.chooseFile(b.ctx, kind)
+	path, pickErr := choose(b.ctx, kind)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if err := b.ctx.Err(); err != nil {

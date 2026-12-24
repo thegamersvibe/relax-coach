@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/death"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/fights"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
@@ -27,7 +26,7 @@ var updateBrowse = flag.Bool("update-browse-goldens", false, "regenerate synthet
 // Comparing its output to result/testdata/night-golden-v1.json catches drift.
 func r10Night(t *testing.T) result.Input {
 	t.Helper()
-	c, err := cfg.Load("../../../../rules/raid")
+	c, err := shippedRules()
 	if err != nil {
 		t.Fatal(err)
 	}

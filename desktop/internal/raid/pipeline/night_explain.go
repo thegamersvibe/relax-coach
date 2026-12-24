@@ -266,10 +266,12 @@ func utilityStatus(in ExplainInput, counted map[string]*big.Rat) string {
 // pullExample names one low measured boss pull, not necessarily the fight
 // that moved the night most. Never use a skipped pull for an example. The
 // bracketed points before it are the night-wide gap, so the example says
-// which attempt it was and, if the player died in it, when (COMPILED D32).
+// which attempt it was, whom that pull was compared with and, if the player
+// died in it, when (COMPILED D32).
 func pullExample(in ExplainInput, counted map[string]*big.Rat, name string) string {
 	var best model.Fight
 	var score model.Opt
+	against := ""
 	low := int64(fullTenths)
 	for _, fs := range in.Night.Fights {
 		f := in.Fights[fs.FightID]
@@ -278,7 +280,7 @@ func pullExample(in ExplainInput, counted map[string]*big.Rat, name string) stri
 		}
 		for _, p := range fs.Parts {
 			if p.Name == name && p.Tenths.Present && p.Tenths.V < low {
-				low, best, score = p.Tenths.V, f, p.Tenths
+				low, best, score, against = p.Tenths.V, f, p.Tenths, comparedWith(p, f)
 			}
 		}
 	}
@@ -291,6 +293,8 @@ func pullExample(in ExplainInput, counted map[string]*big.Rat, name string) stri
 		result = map[bool]string{true: " (kill)", false: " (wipe)"}[best.Success.V == 1]
 	}
 	example := fmt.Sprintf(" across the night. Example: pull %d, %s%s, %s/100.", number, best.Name, result, Tenths(score, ""))
+	// Before the death note: a line over the limit is cut from the end.
+	example += against
 	length := best.EndMs - best.StartMs
 	if best.DurationMs.Present {
 		length = best.DurationMs.V

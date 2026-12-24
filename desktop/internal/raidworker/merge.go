@@ -146,7 +146,7 @@ func (c *client) mergePublication(ctx context.Context, conf Config, st *state, i
 	// The pack for exactly these night bytes: the operator's RAID_WORKER_PACK_DIR
 	// override when set, else the app pipeline's format-2 pack (no extras) for the trimmed
 	// log, whose night must equal best.Night. Any failure stops here, before start.
-	pack, e := publicationPack(ctx, conf, *rules, work, output, best)
+	pack, e := publicationPack(ctx, conf, b.rules, work, output, best)
 	if e != nil {
 		return e
 	}
@@ -452,6 +452,9 @@ type builtNight struct {
 	output   string
 	dropped  []string
 	mismatch bool
+	// rules are the job's rules held to the night's one dated snapshot
+	// (cfg.Config.Pin); the pack must be built with them.
+	rules cfg.Config
 }
 
 // buildNight composes the issued sources as a merge does (a baseline keeps its
@@ -469,6 +472,7 @@ func (c *client) buildNight(ctx context.Context, conf Config, rules cfg.Config, 
 	var assembler *fightAssembler
 	verified := 0
 	mismatch := false
+	var firstPull, lastPull int64 // the verified sources' first boss pulls, UTC
 	for i, source := range issued.Sources {
 		// Refresh expiring capabilities before each source, but never cross attempts.
 		fresh, e := refresh()
@@ -535,6 +539,10 @@ func (c *client) buildNight(ctx context.Context, conf Config, rules cfg.Config, 
 		status := "dropped"
 		if candidate != nil {
 			status = "verified"
+			if verified == 0 {
+				firstPull, lastPull = candidate.pullMs, candidate.pullMs
+			}
+			firstPull, lastPull = min(firstPull, candidate.pullMs), max(lastPull, candidate.pullMs)
 			verified++
 			if source.Role == "baseline" {
 				assembler, e = newFightAssembler(work, path, *candidate)
@@ -575,6 +583,15 @@ func (c *client) buildNight(ctx context.Context, conf Config, rules cfg.Config, 
 	}
 	if verified < minVerified {
 		return builtNight{}, ErrMembership
+	}
+	// One night, one dated snapshot. Sources whose clocks fall on two sides of
+	// a change are read again with the earliest first pull's row for all, so
+	// neither the order nor the reference decides. Held rules have one row, so
+	// this happens once; the drops are already reported.
+	split := !rules.SameEra(firstPull, lastPull)
+	rules = rules.Pin(firstPull)
+	if split {
+		return c.buildNight(ctx, conf, rules, work, id, issued, refresh, minVerified, s, nil)
 	}
 	if assembler != nil {
 		path, changed, ce := assembler.compose(ctx)
@@ -621,7 +638,7 @@ func (c *client) buildNight(ctx context.Context, conf Config, rules cfg.Config, 
 		return builtNight{}, e
 	}
 	best = unambiguous(runs)[0] // the run the check accepted, never an ambiguous one
-	return builtNight{reports: reports, best: best, chosen: chosen, output: output, dropped: dropped}, nil
+	return builtNight{reports: reports, best: best, chosen: chosen, output: output, dropped: dropped, rules: rules}, nil
 }
 
 // firstMatch is the first run for night id whose clock is not ambiguous

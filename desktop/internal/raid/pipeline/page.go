@@ -51,7 +51,11 @@ type Page struct {
 	// Source is the digest and length of the bytes this page was scored from
 	// (ReadPagesSelected: every byte both passes read, which must match).
 	Source model.Source `json:"-"`
-	kind   model.RunKind
+	// RefusedBossNight: the night file was refused and the run has a complete
+	// boss pull. A visit without one can be refused too: Encode checks the
+	// roster before it looks for a boss.
+	RefusedBossNight bool `json:"-"`
+	kind             model.RunKind
 }
 
 // NotEngagedView is a boss wipe left out of the scores because fewer than
@@ -138,6 +142,7 @@ var meleeCellsReady = score.MeleeCellsReady
 
 // NewBuilder seeds a run's builder. offsetH reports fight i's clock offset.
 func NewBuilder(run fights.Run, offsetH func(int) (int8, bool), save []byte, c cfg.Config, o Options) *Builder {
+	c = c.ForRun(run.FirstPull())
 	b := &Builder{c: c, o: o, kind: run.Kind, offsetH: offsetH}
 	b.prep, b.prepErr = Prep(save, run.Fights, offsetH)
 	b.classCasts = run.ClassCasts
@@ -290,6 +295,7 @@ func (b *Builder) Page(run fights.Run, parsed logfmt.ParseReport, officerPath st
 			// scored page, but neither publish nor clean up a night file.
 			p.LocalPageName = NoBossNightName(run)
 			p.NightFileError = "Night file not saved: " + err.Error()
+			_, p.RefusedBossNight = result.NightID(run.Kind, run.Fights)
 		}
 	} else if kind, listed := runListing(c, run); listed && kind == model.RunRaid {
 		// A listed raid without an admitted boss stays unknown in 1.9.2.

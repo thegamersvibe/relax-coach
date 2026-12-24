@@ -591,6 +591,18 @@ tanks 271308 keeps the 1.10.2 rows. `melee_units` adds nothing to the damage
 target set, which is chosen first as before; on a pull where the caster's max
 health is missing from the log, that unchanged rule can still pick 271308 as
 the boss unit.
+Activity against the same spec (scoring 1.11.0): with a Warcraft Logs file
+that holds activity shares, a raid boss pull compares activity with the middle
+player of the same spec on that boss. The part still says `baseline` `role`
+with no `baselineEntries`; readers accept an outside label on output only. Its
+evidence counts hold `spec_active_entries` (players behind the number),
+`spec_active_pooled` (1 when it is the spec's number over all bosses, else
+absent) and `spec_active_top_ppm` (the share worth 100 on this pull, in
+millionths). `baseline_active_num` / `baseline_active_den` stay the share he
+was compared with: the middle on a kill, the middle times the pull's level on
+a wipe. `baseline_players` is absent on such a kill, because nobody of the raid
+was used; on a wipe it counts the players the level came from. A part without
+`spec_active_entries` was compared with the role median.
 REQ-SCO-13 excludes profiles explicitly flagged `uncalibrated` from all Output
 measures and output-peer baselines (including healer halves), not merely their
 label. Other parts remain measurable. An unknown spec retains the phase-one

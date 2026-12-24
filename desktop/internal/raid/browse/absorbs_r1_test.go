@@ -240,3 +240,25 @@ func TestAbsorbsOutOfRangeShieldIDJoinsUnknownRow(t *testing.T) {
 		t.Fatal("gate off wrote absorb keys")
 	}
 }
+
+// A trash pull of a single hit has no length, so no clock to place the hit on.
+// It is skipped like an absorb there; it must not refuse the whole night's pack.
+func TestOneHitPullKeepsThePack(t *testing.T) {
+	in := sample(t)
+	boss := in.Result.Fights[0]
+	pull := boss
+	pull.ID, pull.Boss, pull.Name, pull.EncounterID = boss.ID+":1", false, "Practice Straggler", 0
+	pull.StartMs, pull.EndMs, pull.DurationMs, pull.Success = 9000, 9000, model.Opt{}, model.Opt{}
+	straggler := mt.Creature("Practice Straggler", 43)
+	pull.Events = []model.Event{mt.At(9000).Src(boss.Players[0]).Dst(straggler).Damage(5, -1).Build()}
+	in.Result.Fights = []model.Fight{pull, boss}
+	rebind(t, &in)
+	p, err := Encode(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fights := obj(t, p.Parts[0].JSON)["fights"].([]any)
+	if len(fights) != 2 || fights[0].(map[string]any)["damage"] != float64(0) || fights[1].(map[string]any)["damage"] != float64(100) {
+		t.Fatalf("fights %v", fights)
+	}
+}

@@ -7,6 +7,8 @@ import (
 	"html/template"
 	"net/url"
 	"strings"
+
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/wclog"
 )
 
 var reportTemplate = template.Must(template.New("report.html").Funcs(funcs).ParseFS(assets, "report.html"))
@@ -110,6 +112,11 @@ func validateExternalURL(raw string) error {
 		const prefix = "https://www.wowhead.com/forever/item="
 		id, ok := strings.CutPrefix(raw, prefix)
 		if !ok || id == "" || strings.IndexFunc(id, func(r rune) bool { return r < '0' || r > '9' }) >= 0 {
+			return denied
+		}
+	case "www.warcraftlogs.com":
+		// The user's API clients, and the login page the app builds itself.
+		if raw != wclog.ClientsPage && !wclog.IsLoginURL(raw) {
 			return denied
 		}
 	case "www.icy-veins.com", "icy-veins.com":

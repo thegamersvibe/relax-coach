@@ -157,6 +157,9 @@ func fightParts(in Input, doc document, p publishedFight, f model.Fight, roster 
 		}
 		amount := effective(e)
 		at := e.TimeMs - f.StartMs
+		if at == 0 && duration == 0 {
+			continue // the start of a pull with no length: no clock to place the event on; absorbs skip there too
+		}
 		if at < 0 || buckets == 0 || playerBuckets == 0 {
 			return nil, nil, nil, fmt.Errorf("browse: measured event outside usable fight clock")
 		}
