@@ -71,3 +71,36 @@ func TestSpiritIsNoPatientAndHealsCount(t *testing.T) {
 		}
 	}
 }
+
+// deathPair is the reviewer's pull: two priests heal, and the first may die at
+// 120 s (back at 130 s) and at 150 s.
+func deathPair(t *testing.T, first, second bool) model.Part {
+	t.Helper()
+	f, a, b, _ := manaFight()
+	f.Events = []model.Event{hurt(100000, f, a, 5000), hurt(100000, f, b, 5000), hurt(130001, f, a, 5000)}
+	for at := int64(101000); at < 116000; at += 1500 {
+		f.Events = append(f.Events, castBy(at, a, flashHeal))
+	}
+	for at := int64(133000); at < 158500; at += 1500 {
+		f.Events = append(f.Events, castBy(at, b, flashHeal))
+	}
+	if first {
+		f.Events = append(f.Events, hurt(119999, f, a, 0), died(120000, a), model.Event{TimeMs: 130000, Dst: a, Kind: model.Resurrect})
+	}
+	if second {
+		f.Events = append(f.Events, hurt(149999, f, a, 0), died(150000, a))
+	}
+	f.Events = inTime(f.Events)
+	return part(t, playerScore(t, shareNight(model.RunRaid, f, manaConfig(t)), a), "activity")
+}
+
+// Case 3: a second death does not raise his Activity again.
+func TestSecondDeathNeverEasesActivity(t *testing.T) {
+	alive, one, two, late := deathPair(t, false, false), deathPair(t, true, false), deathPair(t, true, true), deathPair(t, false, true)
+	if alive.Tenths != model.Some(337) || one.Tenths != model.Some(221) {
+		t.Fatalf("fixture: alive %v, one death %v, want 33.7 and 22.1", alive.Tenths, one.Tenths)
+	}
+	if two.Tenths != one.Tenths || late.Tenths.V > alive.Tenths.V {
+		t.Errorf("two deaths %v, one %v; only the second %v, alive %v", two.Tenths, one.Tenths, late.Tenths, alive.Tenths)
+	}
+}

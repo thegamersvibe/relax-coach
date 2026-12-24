@@ -71,10 +71,12 @@ func manaViews(f model.Fight, all map[string]*playerView, c cfg.Config) {
 }
 
 // asIfHeLived is all with the other healers' need read as if healer v had not
-// died; empty when he did not die or is not judged over need time. The killing
-// hit's 0 health goes with the death, or his corpse would be their patient to
-// the end of the pull. A wound from before it stays: without the death he
-// would have had it too.
+// died, once for each of his deaths: as if he had lived through all of them,
+// from his second on, and so on, so that no further death can ease his
+// comparison (scoring 1.14.0). It is empty when he did not die or is not
+// judged over need time. The killing hit's 0 health goes with the death, or
+// his corpse would be their patient to the end of the pull. A wound from
+// before it stays: without the death he would have had it too.
 func asIfHeLived(f model.Fight, v *playerView, all map[string]*playerView, c cfg.Config) (outs []map[string]*playerView) {
 	if !needAware(v, c) {
 		return nil
@@ -83,19 +85,21 @@ func asIfHeLived(f model.Fight, v *playerView, all map[string]*playerView, c cfg
 	inOrder.Events = ordered(f.Events)
 	late, open := cfg.PriestDeaths(inOrder)
 	mine := func(i int, e model.Event) bool { return e.Dst.ID == v.actor.ID && (e.IsDeath() || open[i]) }
+	from := -1 // the last death he keeps
 	for k, e := range inOrder.Events {
 		if !mine(k, e) {
 			continue
 		}
 		if hit, ok := late[k]; ok && hit < 0 {
-			continue // the second line of the same death
+			from = k // the second line of the same death
+			continue
 		}
 		var lived []model.Event
-		for _, e := range inOrder.Events {
-			if e.Dst.ID == v.actor.ID && e.IsDeath() {
+		for i, e := range inOrder.Events {
+			if i > from && e.Dst.ID == v.actor.ID && e.IsDeath() {
 				continue
 			}
-			if e.InfoUnit == v.actor.ID && e.HP.V <= 0 {
+			if i > from && e.InfoUnit == v.actor.ID && e.HP.V <= 0 {
 				e.HP = model.Opt{}
 			}
 			lived = append(lived, e)
@@ -108,7 +112,8 @@ func asIfHeLived(f model.Fight, v *playerView, all map[string]*playerView, c cfg
 				out[id] = &q
 			}
 		}
-		return append(outs, out)
+		outs = append(outs, out)
+		from = k
 	}
 	return outs
 }
