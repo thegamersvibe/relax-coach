@@ -332,6 +332,40 @@
       ]
     },
     {
+      "id": 3347,
+      "name": "Council of Thorns",
+      "source": "our 23 Dec log, Hyjal Summit (2981), both pulls: four bosses fought together",
+      "boss_units": [
+        {
+          "id": 250082,
+          "source": "Elder Sendariel, one of the four bosses fought together: our 23 Dec log, both pulls"
+        },
+        {
+          "id": 250083,
+          "source": "Lady Starsong, one of the four bosses fought together: our 23 Dec log, both pulls"
+        },
+        {
+          "id": 250084,
+          "source": "Baelin Ashleaf, one of the four bosses fought together: our 23 Dec log, both pulls"
+        },
+        {
+          "id": 250085,
+          "source": "Mave Whisperwind, one of the four bosses fought together: our 23 Dec log, both pulls"
+        }
+      ],
+      "mechanics": [],
+      "target_rule": {
+        "mode": "boss_and_units",
+        "units": [
+          {
+            "id": 275929,
+            "name": "Treant",
+            "source": "our 23 Dec log: hits players until it dies, 13.6% of the damage taken on the wipe and 9.8% on the kill; 29 of 36 killed on the kill, the other seven were alive when the bosses died"
+          }
+        ]
+      }
+    },
+    {
       "id": 3349,
       "name": "The Wild King",
       "source": "Hyjal Summit (instance 2981). Boss unit by the max-health rule, no override. Mechanic from a public cross-guild Warcraft Logs sample, 18\u201321 Dec, 12 kills.",

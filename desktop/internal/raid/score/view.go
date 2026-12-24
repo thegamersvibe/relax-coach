@@ -2,8 +2,10 @@ package score
 
 import (
 	"math"
+	"math/big"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
@@ -16,6 +18,10 @@ type playerView struct {
 	role                                  string
 	alive                                 []interval
 	aliveMs, damage, activeMs, lowHealing int64
+	// addDamage: damage to the encounter's listed adds, in full; damage holds
+	// the boss alone. addWeight is nil on a pull without a list.
+	addDamage int64
+	addWeight *big.Rat
 	// answered healing (scoring 1.10.5, answeredHealing): heals that
 	// answered a roster target's damage debt, consumed absorbs he cast, and
 	// the part of the heals that answered his own debt.
@@ -82,6 +88,34 @@ func addDamage(sum *int64, e model.Event) {
 	}
 }
 
+// worth is what his damage counts in our own comparison: boss damage in full
+// plus listed adds at their weight, exact.
+func (v *playerView) worth() *big.Rat {
+	if v.addWeight == nil {
+		return integer(v.damage)
+	}
+	return add(integer(v.damage), mul(integer(v.addDamage), v.addWeight))
+}
+
+func (v *playerView) addCounts(counts map[string]int64) {
+	if v.addWeight != nil {
+		counts["add_damage"] = v.addDamage
+		counts["add_weight_num"], counts["add_weight_den"] = v.addWeight.Num().Int64(), v.addWeight.Denom().Int64()
+	}
+}
+
+// listedAdd reports a hit on a unit of the encounter's target_rule. The log
+// names the player held by a bubble, tomb or bramble as its owner, so only the
+// NPC id and the friendly flag decide, never ownership.
+func listedAdd(units []cfg.CreatureSelector, e model.Event) bool {
+	p := strings.Split(e.Dst.ID, "-")
+	if e.Kind != model.Damage || e.Dst.Flags&0x10 != 0 || len(p) < 6 || p[0] != "Creature" && p[0] != "Vehicle" {
+		return false
+	}
+	npc, err := strconv.ParseInt(p[5], 10, 64)
+	return err == nil && slices.ContainsFunc(units, func(u cfg.CreatureSelector) bool { return u.Matches(npc) })
+}
+
 func views(f model.Fight, c cfg.Config) map[string]*playerView {
 	out := map[string]*playerView{}
 	d := duration(f)
@@ -129,6 +163,15 @@ func views(f model.Fight, c cfg.Config) map[string]*playerView {
 		}
 		v.activeMs, v.activityKnown = activeTime(v, events, c)
 	}
+	var adds []cfg.CreatureSelector
+	if f.Boss {
+		adds = c.OutputTargets(f.EncounterID).Units
+	}
+	if len(adds) != 0 {
+		for _, v := range out {
+			v.addWeight = decimal(*c.Scoring.AddDamageWeight) // the loader requires it with a list
+		}
+	}
 	bosses := map[string]bool{}
 	for _, id := range f.BossUnits {
 		bosses[id] = true
@@ -157,6 +200,8 @@ func views(f model.Fight, c cfg.Config) map[string]*playerView {
 		}
 		if target {
 			addDamage(&v.damage, e)
+		} else if listedAdd(adds, e) {
+			addDamage(&v.addDamage, e)
 		}
 		if target || unfriendly {
 			addDamage(&v.allDamage, e)

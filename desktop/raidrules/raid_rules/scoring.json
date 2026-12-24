@@ -215,6 +215,7 @@
       "wasted_mana": 30
     }
   },
+  "add_damage_weight": 0.5,
   "count_penalties": {
     "owned_death": 100,
     "aggro_episode": 30,

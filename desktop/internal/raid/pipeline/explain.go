@@ -324,9 +324,9 @@ type partEvidence struct {
 	// Boss output, pooled over boss pulls only (factcheck rule 3): own boss
 	// damage, the role median rate times each pull's length, alive and pull
 	// time, and the peers behind those medians.
-	bossN, bossOwn, bossMs, bossAlive int64
-	bossRef                           *big.Rat
-	bossPeersMin, bossPeersMax        int64
+	bossN, bossMs, bossAlive   int64
+	bossOwn, bossRef           *big.Rat
+	bossPeersMin, bossPeersMax int64
 
 	peersMin int64
 	peersMax int64
@@ -360,7 +360,7 @@ func avoidableKey(k string) bool {
 var bagSnapshot = map[string]bool{"potion_count": true, "food_count": true, "better_gear_slots": true}
 
 func gather(in ExplainInput, name string) partEvidence {
-	e := partEvidence{sum: map[string]int64{}, measured: map[string]bool{}, points: map[string][]int64{}, driver: map[string]int64{}, weighted: map[string]*big.Rat{}, medianMs: new(big.Rat), equal: new(big.Rat), equalAnswered: new(big.Rat), bossRef: new(big.Rat)}
+	e := partEvidence{sum: map[string]int64{}, measured: map[string]bool{}, points: map[string][]int64{}, driver: map[string]int64{}, weighted: map[string]*big.Rat{}, medianMs: new(big.Rat), bossOwn: new(big.Rat), equal: new(big.Rat), equalAnswered: new(big.Rat), bossRef: new(big.Rat)}
 	counted, _ := countedFights(in)
 	for _, fs := range in.Night.Fights {
 		if counted[fs.FightID] == nil {
@@ -438,7 +438,7 @@ func gather(in ExplainInput, name string) partEvidence {
 				e.external = append(e.external, line)
 			case name == "output" && f.Boss && c["fight_ms"] > 0 && c["baseline_damage_num"] > 0 && c["baseline_damage_den"] > 0:
 				e.bossN++
-				e.bossOwn += c["boss_damage"]
+				e.bossOwn.Add(e.bossOwn, outputWorth(c))
 				e.bossMs += c["fight_ms"]
 				e.bossAlive += c["alive_ms"]
 				e.bossRef.Add(e.bossRef, new(big.Rat).Mul(big.NewRat(c["baseline_damage_num"], c["baseline_damage_den"]), big.NewRat(c["fight_ms"], 1)))
@@ -1149,7 +1149,7 @@ func drive(in ExplainInput, name string, e partEvidence) (string, []fixOption) {
 		if e.bossN == 0 || e.bossRef.Sign() <= 0 {
 			return "", nil
 		}
-		r := new(big.Rat).Quo(big.NewRat(e.bossOwn, 1), e.bossRef)
+		r := new(big.Rat).Quo(e.bossOwn, e.bossRef)
 		d := ratio(r) + " the same-role median boss damage, pooled over " + plural(e.bossN, "boss pull", "boss pulls") + " (own boss damage ÷ role median rate × pull length; trash excluded" + strings.Replace(peerRange(e.bossPeersMin, e.bossPeersMax, "same-role peers"), ", ", "; ", 1) + ")"
 		if e.bossMs > 0 && e.bossAlive < e.bossMs {
 			d += "; alive " + pct(e.bossAlive, e.bossMs) + " of those pulls, time dead counts as zero"
