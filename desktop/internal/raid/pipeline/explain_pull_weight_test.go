@@ -97,6 +97,23 @@ func TestZeroWeightPullDoesNotPickTheAdvice(t *testing.T) {
 	}
 }
 
+// The kill lost its avoidable points to hits that did no damage (absorbed), so
+// only the wipe has a damaging ability. A wipe of weight 0 still gives no
+// advice; at its normal weight it does.
+func TestZeroWeightPullGivesNoAdvice(t *testing.T) {
+	absorbed := part("mechanics", 500, counts("measured.deaths", 1, "points_tenths.deaths", 1000,
+		"measured.avoidable", 1, "points_tenths.avoidable", 0, "avoidable_spell_1328846_hits", 2, "avoidable_spell_1328846_damage", 0))
+	other := part("mechanics", 500, counts("measured.avoidable", 1, "points_tenths.avoidable", 0, "avoidable_spell_900402_hits", 9, "avoidable_spell_900402_damage", 90000))
+	in := pullWeightInput(t, []model.Fight{pullAt("kill", true, true, 0), pullAt("wipe", false, true, 300000)}, []model.Part{absorbed, other})
+	if _, next := explainShown(in); len(next) != 1 || !strings.HasPrefix(next[0], "Move out of spell 900402: 9 hits") {
+		t.Errorf("wipe at its normal weight: next %q, want its ability", next)
+	}
+	in.Config.Scoring.Night.FarmWipeWeight = 0
+	if _, next := explainShown(in); len(next) != 0 {
+		t.Errorf("wipe at weight 0: next %q, want no advice", next)
+	}
+}
+
 // The carrier splash and the ability compare at their pulls' weights too, and
 // the line still names every hit of the night.
 func TestFarmWipeSplashDoesNotReplaceTheAbility(t *testing.T) {

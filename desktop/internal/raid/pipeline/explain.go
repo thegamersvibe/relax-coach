@@ -381,7 +381,8 @@ func gather(in ExplainInput, name string) partEvidence {
 			c := p.Evidence.Counts
 			f := in.Fights[fs.FightID]
 			avoidMeasured := c["measured.avoidable"] == 1
-			avoidLost := avoidMeasured && c["points_tenths.avoidable"] < fullTenths
+			// a pull of weight 0 cost the night nothing: it never picks the advice
+			avoidLost := avoidMeasured && c["points_tenths.avoidable"] < fullTenths && counted[fs.FightID].Sign() > 0
 			if share := shares[fs.FightID]; avoidLost && share != nil {
 				pull := map[string]*big.Rat{}
 				weighAvoidable(in, f.EncounterID, c, pull)
