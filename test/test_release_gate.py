@@ -19,7 +19,7 @@ CLIENT_SOURCE = "desktop/raid_report_import.go"
 # Stands in for go. Like the real linker, a build writes an -X value into the exe
 # only when the source declares that variable, and says nothing when it does not.
 GO_STUB = r'''printf "go|%s\n" "$*" >> "$ORDER_LOG"
-printf "goflags|%s\n" "${GOFLAGS-unset}" >> "$ORDER_LOG.env"
+printf "GOFLAGS=%s GOENV=%s\n" "${GOFLAGS-unset}" "${GOENV-unset}" >> "$ORDER_LOG.env"
 [[ -z "${CLIENT_ID+set}" ]] || { echo 'the client ID variable is exported' >&2; exit 9; }
 if [[ "$1" == build ]]; then
   [[ "$STUB_BUILD_RC" == 0 ]] || { printf 'link failed: %s\n' "$*" >&2; exit "$STUB_BUILD_RC"; }
@@ -32,10 +32,17 @@ elif [[ "$*" == *TestReleaseExeRaidPage* ]]; then
   [[ -f "$RELAX_RELEASE_EXE" ]] || exit 1
   case "$STUB_PAGE_RC" in
     0) printf -- '--- PASS: TestReleaseExeRaidPage (0.01s)\n' ;;
+    late) printf -- '--- PASS: TestReleaseExeRaidPage (0.01s)\nFAIL\n'; exit 1 ;;
     none) printf 'testing: warning: no tests to run\nPASS\n' ;;
     *) printf -- '--- FAIL: TestReleaseExeRaidPage (0.01s) %s\n' "$(<"$RELAX_RELEASE_EXE")"; exit 1 ;;
   esac
 fi
+'''
+
+
+# The old-app check runs go as well, so it needs the same settings.
+GATE_ENV = r'''printf "GOFLAGS=%s GOENV=%s\n" "${GOFLAGS-unset}" "${GOENV-unset}" >> "$ORDER_LOG.env"
+exit "$GATE_RC"
 '''
 
 
@@ -69,9 +76,9 @@ class ReleaseGateTests(unittest.TestCase):
                 "bin/python3": 'if [[ "$1" == "-B" ]]; then exec "$REAL_PYTHON" "$@"; fi\nexit 0\n',
                 "bin/git": "printf 'v1.7.1\\n'\n",
                 "scripts/check_old_app_accepts_bundle.sh":
-                    'printf "accept|%s|%s|%s\\n" "$1" "$2" "$3" >> "$GATE_LOG"\nexit "$GATE_RC"\n',
+                    'printf "accept|%s|%s|%s\\n" "$1" "$2" "$3" >> "$GATE_LOG"\n' + GATE_ENV,
                 "scripts/check_old_app_refuses_bundle.sh":
-                    'printf "refuse|%s|%s|%s\\n" "$1" "$2" "$3" >> "$GATE_LOG"\nexit "$GATE_RC"\n',
+                    'printf "refuse|%s|%s|%s\\n" "$1" "$2" "$3" >> "$GATE_LOG"\n' + GATE_ENV,
             }
             if npm is None:
                 del stubs["bin/npm"]
@@ -117,7 +124,7 @@ class ReleaseGateTests(unittest.TestCase):
             log = (root / "gate.log").read_text().splitlines() if (root / "gate.log").exists() else []
             self.order = (root / "order.log").read_text().splitlines() if (root / "order.log").exists() else []
             envlog = root / "order.log.env"
-            self.goflags = envlog.read_text().splitlines() if envlog.exists() else []
+            self.go_env = envlog.read_text().splitlines() if envlog.exists() else []
             return result, log
 
     def test_ui_test_dependencies_install_before_go_tests(self):
@@ -138,7 +145,32 @@ class ReleaseGateTests(unittest.TestCase):
                 self.assertEqual([line.split()[0] for line in go], ["go|test", "go|test", "go|build", "go|test"], go)
                 for line in go:
                     self.assertIn(" -tags serverscoringlive ", line + " ", line)
-                self.assertEqual(self.goflags, ["goflags|"] * 4, "inherited GOFLAGS reached go")
+                # four go commands and the old-app check
+                self.assertEqual(self.go_env, ["GOFLAGS= GOENV=off"] * 5, "the caller's Go settings reached go")
+
+    @unittest.skipUnless(shutil.which("go"), "go not found")
+    def test_saved_go_settings_cannot_hide_a_failing_test(self):
+        # A real go and the script's own lines up to the build, with flags the
+        # caller once saved with `go env -w GOFLAGS=...`.
+        script = (ROOT / "scripts/release.sh").read_text()
+        exports = re.findall(r"(?m)^export GO.*$", script)
+        passes = re.search(r"(?m)^HALF=.*\n\(cd desktop .*$", script)
+        assert passes is not None, "test passes not found"
+        for red, flags in ((None, "-run=^TestNothing"), ("TestOrdinary", "-run=^TestRaid"), ("TestRaidCanary", "-skip=^TestRaid")):
+            with self.subTest(red=red, flags=flags), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                (root / "desktop").mkdir()
+                (root / "desktop/go.mod").write_text("module fixture.local/canary\n\ngo 1.23\n")
+                (root / "desktop/canary_test.go").write_text("package canary\n\nimport \"testing\"\n" + "".join(
+                    f"\nfunc {name}(t *testing.T) {{\n\tif {str(name == red).lower()} {{\n\t\tt.Fatal(\"red\")\n\t}}\n}}\n"
+                    for name in ("TestOrdinary", "TestRaidCanary")))
+                (root / "goenv").write_text(f"GOFLAGS={flags}\n")
+                env = dict(os.environ, GOENV=str(root / "goenv"), GOTOOLCHAIN="local", GOPROXY="off")
+                env.pop("GOFLAGS", None)
+                result = subprocess.run(["bash", "-euo", "pipefail", "-c", "\n".join([*exports, passes[0], "echo BUILD"])],
+                                        cwd=root, env=env, text=True, capture_output=True)
+                self.assertEqual("BUILD" in result.stdout, red is None, result.stdout + result.stderr)
+                self.assertEqual(f"--- FAIL: {red} " in result.stdout, red is not None, result.stdout + result.stderr)
 
     def check_test_passes(self, script, workflow):
         result, _ = self.run_release("1.9.8", script=script)
@@ -228,6 +260,12 @@ class ReleaseGateTests(unittest.TestCase):
             "quoted": ({"client_file": f'"{CLIENT_ID}"'}, malformed),
             "another -X behind it": ({"client_file": CLIENT_ID + " -X main.Version=0"}, malformed),
             "a second line": ({"client_file": f"{CLIENT_ID}\n{CLIENT_ID}\n"}, malformed),
+            "a zero byte inside": ({"client_file": CLIENT_ID[:9].encode() + b"\0" + CLIENT_ID[9:].encode()}, malformed),
+            "a zero byte at the end": ({"client_file": CLIENT_ID.encode() + b"\0"}, malformed),
+            "UTF-16": ({"client_file": CLIENT_ID.encode("utf-16-le")}, malformed),
+            "UTF-16 with a byte order mark": ({"client_file": CLIENT_ID.encode("utf-16")}, malformed),
+            "two line endings": ({"client_file": CLIENT_ID + "\n\n"}, malformed),
+            "a bare carriage return": ({"client_file": CLIENT_ID + "\r"}, malformed),
             "a Windows byte order mark": ({"client_file": b"\xef\xbb\xbf" + CLIENT_ID.encode()}, malformed),
         }
         if os.geteuid() != 0:  # root reads any file
@@ -240,12 +278,18 @@ class ReleaseGateTests(unittest.TestCase):
                 self.assertEqual(len(result.stderr.splitlines()), 1, result.stderr)
                 self.assertEqual((self.order, log), ([], []), "a long step ran")
 
-    def test_package_without_client_id_says_so_last(self):
+    def test_package_without_client_id_says_so_first_and_last(self):
         result, _ = self.run_release("1.9.8", settings={"RELAX_WCL_CLIENT_ID_FILE": None, "RELAX_NO_WCL_CLIENT_ID": "1"})
         self.assertEqual(result.returncode, 0, result.stderr)
         last = result.stdout.splitlines()[-1]
         self.assertIn("TEST PACKAGE, do not publish", last)
         self.assertIn("without the Warcraft Logs client ID", last)
+        # A release that stops half way has said it too, before any long step.
+        for stop in ({"npm": "exit 3\n"}, {"gate_rc": 23}):
+            stopped, _ = self.run_release("1.9.8", settings={"RELAX_WCL_CLIENT_ID_FILE": None, "RELAX_NO_WCL_CLIENT_ID": "1"}, **stop)
+            self.assertNotEqual(stopped.returncode, 0)
+            self.assertEqual(stopped.stdout.count("TEST PACKAGE, do not publish"), 1, stopped.stdout)
+        result, _ = self.run_release("1.9.8", settings={"RELAX_WCL_CLIENT_ID_FILE": None, "RELAX_NO_WCL_CLIENT_ID": "1"})
         self.assertEqual([line.split()[0] for line in self.order], ["npm|ci", "go|test", "go|test", "go|build"])
         self.assertNotIn("-X", self.order[-1])
 
@@ -258,7 +302,8 @@ class ReleaseGateTests(unittest.TestCase):
         self.assertEqual(log, [])
 
     def test_raid_page_that_asks_for_an_id_stops_the_release(self):
-        for page_rc in (1, "none"):  # "none": the test is gone, and go test exits 0
+        # "none": the test is gone, and go test exits 0; "late": it passed, and go test still failed
+        for page_rc in (1, "none", "late"):
             with self.subTest(page_rc=page_rc):
                 result, log = self.run_release("1.9.8", page_rc=page_rc)
                 self.assertEqual(result.returncode, 1, result.stdout)
@@ -281,7 +326,9 @@ class ReleaseGateTests(unittest.TestCase):
         client = (ROOT / "desktop/internal/raid/wclog/client.go").read_text()
         match = re.search(r"clientID\s+= regexp\.MustCompile\(`([^`]+)`\)", client)
         assert match is not None, "wclog's client ID pattern not found"
-        self.assertIn(f'"$CLIENT_ID" =~ {match.group(1)} ]]', (ROOT / "scripts/release.sh").read_text())
+        form = match.group(1)
+        self.assertEqual((form[0], form[-1]), ("^", "$"))
+        self.assertIn(f'rb"{form[1:-1]}(\\r?\\n)?"', (ROOT / "scripts/release.sh").read_text())
 
     def test_failed_npm_install_stops_before_go(self):
         result, log = self.run_release("1.8.2", npm="exit 3\n")

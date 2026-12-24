@@ -19,17 +19,24 @@ set +x
 unset CLIENT_ID # an exported one would pass the ID on to every command below
 CLIENT_ID=
 client_id_error() { printf 'Warcraft Logs client ID: %s\n' "$1" >&2; exit 1; }
-# The same form as wclog.ValidClientID; the app ignores any other ID.
-client_id_valid() { local LC_ALL=C; [[ "$CLIENT_ID" =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]]; }
+# The same form as wclog.ValidClientID; the app ignores any other ID. This reads
+# the file's raw bytes, at most one line ending behind the ID: Bash drops zero
+# bytes, so it would take a broken or UTF-16 file for a good one.
+client_id_file_valid() {
+    python3 -B -I -c 'import re, sys
+sys.exit(not re.fullmatch(rb"[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}(\r?\n)?", open(sys.argv[1], "rb").read(64)))' "$1"
+}
+no_client_id_warning() { printf 'TEST PACKAGE, do not publish: built without the Warcraft Logs client ID (RELAX_NO_WCL_CLIENT_ID=1).\n'; }
 if [[ "${RELAX_NO_WCL_CLIENT_ID:-}" == 1 ]]; then
     [[ -z "${RELAX_WCL_CLIENT_ID_FILE:-}" ]] || client_id_error 'RELAX_WCL_CLIENT_ID_FILE and RELAX_NO_WCL_CLIENT_ID=1 are both set; keep one'
+    no_client_id_warning
 else
     [[ -n "${RELAX_WCL_CLIENT_ID_FILE:-}" ]] || client_id_error 'set RELAX_WCL_CLIENT_ID_FILE to the file that holds it, or RELAX_NO_WCL_CLIENT_ID=1 for a test package without it'
     [[ -f "$RELAX_WCL_CLIENT_ID_FILE" ]] || client_id_error 'the file named in RELAX_WCL_CLIENT_ID_FILE does not exist'
     [[ -r "$RELAX_WCL_CLIENT_ID_FILE" ]] || client_id_error 'the file named in RELAX_WCL_CLIENT_ID_FILE cannot be read'
+    client_id_file_valid "$RELAX_WCL_CLIENT_ID_FILE" || client_id_error 'the file named in RELAX_WCL_CLIENT_ID_FILE does not hold one well-formed client ID'
     CLIENT_ID=$(<"$RELAX_WCL_CLIENT_ID_FILE")
     CLIENT_ID=${CLIENT_ID%$'\r'}
-    client_id_valid || client_id_error 'the file named in RELAX_WCL_CLIENT_ID_FILE does not hold one well-formed client ID'
     printf 'Warcraft Logs client ID set.\n'
 fi
 mkdir -p dist
@@ -39,17 +46,21 @@ command -v npm >/dev/null 2>&1 || { printf 'npm not found: install Node.js, then
 npm ci --prefix .github --ignore-scripts
 # 1.9.8+: the app is built (and tested) with serverscoringlive, so upload-only
 # is built in and still waits for the site's /me serverScoring. The tag is set
-# here, never taken from the caller: an inherited GOFLAGS environment variable
-# is cleared. A persistent `go env -w GOFLAGS` is still read, but the -tags
-# given on the command line below override it.
+# here, never taken from the caller.
+# No go command here or in the scripts below gets the caller's flags, neither
+# inherited nor saved with `go env -w`: a saved -run or -skip can hide a failing
+# test, and a saved -debug-actiongraph writes the client ID into a file. With an
+# empty GOFLAGS go still reads the saved one, so GOENV=off is needed too. It
+# also ignores saved proxy or cache settings; set those as environment variables.
+export GOENV=off GOFLAGS=
 # The tests run in two passes, as in CI: -timeout is per package and pass, and
 # -skip and -run take the same pattern, so every test runs in exactly one pass.
 # -count=1: no result is reused from an earlier run.
 HALF='^Test(Raid|Night|Hosted)'
-(cd desktop && GOFLAGS= go test -tags serverscoringlive -count=1 -timeout 20m -skip "$HALF" ./... && GOFLAGS= go test -tags serverscoringlive -count=1 -timeout 20m -run "$HALF" ./...)
+(cd desktop && go test -tags serverscoringlive -count=1 -timeout 20m -skip "$HALF" ./... && go test -tags serverscoringlive -count=1 -timeout 20m -run "$HALF" ./...)
 # Only the app build gets the client ID. Its output is shown with the ID removed.
 BUILD_RC=0
-BUILD_OUT=$(cd desktop && GOFLAGS= GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -tags serverscoringlive -trimpath -ldflags "-H windowsgui${CLIENT_ID:+ -X main.warcraftLogsClientID=$CLIENT_ID}" -o ../dist/RelaxCoach.exe . 2>&1) || BUILD_RC=$?
+BUILD_OUT=$(cd desktop && GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -tags serverscoringlive -trimpath -ldflags "-H windowsgui${CLIENT_ID:+ -X main.warcraftLogsClientID=$CLIENT_ID}" -o ../dist/RelaxCoach.exe . 2>&1) || BUILD_RC=$?
 [[ -z "$BUILD_OUT" ]] || printf '%s\n' "${BUILD_OUT//"$CLIENT_ID"/[client ID]}" >&2
 [[ "$BUILD_RC" == 0 ]] || exit "$BUILD_RC"
 if [[ -n "$CLIENT_ID" ]]; then
@@ -57,8 +68,9 @@ if [[ -n "$CLIENT_ID" ]]; then
     # needs -trimpath: without it Go also records the -ldflags text in the exe.
     LC_ALL=C grep -qaF -f <(printf '%s\n' "$CLIENT_ID") dist/RelaxCoach.exe || client_id_error 'the built app does not contain it; was main.warcraftLogsClientID renamed?'
     # The app takes a bad ID for none, so render the raid page with the exe's own.
-    PAGE_OUT=$(cd desktop && RELAX_RELEASE_EXE="$PWD/../dist/RelaxCoach.exe" GOFLAGS= go test -tags serverscoringlive -count=1 -v -run '^TestReleaseExeRaidPage$' . 2>&1) || true
-    if ! grep -q '^--- PASS: TestReleaseExeRaidPage ' <<<"$PAGE_OUT"; then
+    PAGE_RC=0
+    PAGE_OUT=$(cd desktop && RELAX_RELEASE_EXE="$PWD/../dist/RelaxCoach.exe" go test -tags serverscoringlive -count=1 -v -run '^TestReleaseExeRaidPage$' . 2>&1) || PAGE_RC=$?
+    if [[ "$PAGE_RC" != 0 ]] || ! grep -q '^--- PASS: TestReleaseExeRaidPage ' <<<"$PAGE_OUT"; then
         printf '%s\n' "${PAGE_OUT//"$CLIENT_ID"/[client ID]}" >&2
         client_id_error 'the raid page of the built app still asks for one, or could not be checked'
     fi
@@ -86,5 +98,5 @@ else
 fi
 printf 'Local release assets built. Review dist/SHA256SUMS.txt before publishing.\n'
 if [[ -z "$CLIENT_ID" ]]; then
-    printf 'TEST PACKAGE, do not publish: built without the Warcraft Logs client ID (RELAX_NO_WCL_CLIENT_ID=1).\n'
+    no_client_id_warning
 fi
