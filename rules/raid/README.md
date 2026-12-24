@@ -358,10 +358,11 @@ The same release adds three corrections found replaying a raid night.
 
 ### Two bosses on 3338 and 3485 (scoring 1.12.0)
 
-- 3338 lists Foglurker (265113) in `melee_units`, 3485 lists Ravus (259905)
-  and Darlissa (259906) in `boss_units`. The player who holds the second boss
-  scores as a tank, not as a dps off-tanking adds. On 3338 the damage target
-  stays Old Gloomlurker alone; on 3485 damage to either boss is boss damage.
+- Encounters-enabled 1.8.0: 3338 lists Foglurker (265113) in `melee_units`,
+  3485 lists Ravus (259905) and Darlissa (259906) in `boss_units`. The player
+  who holds the second boss scores as a tank, not as a dps off-tanking adds.
+  On 3338 the damage target stays Old Gloomlurker alone; on 3485 damage to
+  either boss is boss damage.
   A tank who holds both bosses stays the only tank.
 
 ### Tank survival (W3, inert until melee cells ship)
