@@ -4082,5 +4082,26 @@
     "new": "overlap(m.episodes, cooldown)",
     "killed_by": "TestDyingWhileDryNeverRaisesActivity",
     "rule": "dying in a dry episode hands no casts back"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "!(e.HP.Present && e.HP.V <= 0) && e.PowerType",
+    "new": "e.PowerType",
+    "killed_by": "TestManaAtZeroHealthIsNotDry",
+    "rule": "mana at 0 health is the death, not a dry healer"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "episodes = living[:1]",
+    "new": "episodes = nil",
+    "killed_by": "TestDeathNeverRemovesMissedPotion",
+    "rule": "a death does not remove a missed recovery"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "len(living) > 0 && living[0].start == s.start",
+    "new": "len(living) > 0",
+    "killed_by": "TestShortDryPieces",
+    "rule": "a stretch that began while he was dead is no short episode"
   }
 ]

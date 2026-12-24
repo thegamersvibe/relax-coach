@@ -166,7 +166,9 @@ func readHealerMana(f model.Fight, events []model.Event, v *playerView, all map[
 			if e.X.Present && e.Y.Present {
 				u.x, u.y = e.X, e.Y
 			}
-			if e.InfoUnit == me && e.PowerType == model.Some(0) && e.Power.Present && e.PowerMax.Present && e.PowerMax.V > 0 {
+			// At 0 health the log writes 0 mana whatever he had left: that is
+			// the death, not a dry healer.
+			if e.InfoUnit == me && !(e.HP.Present && e.HP.V <= 0) && e.PowerType == model.Some(0) && e.Power.Present && e.PowerMax.Present && e.PowerMax.V > 0 {
 				pct := e.Power.V * 100 / e.PowerMax.V
 				if !m.samples || pct < m.minPct {
 					m.minPct = pct
@@ -256,7 +258,16 @@ func readHealerMana(f model.Fight, events []model.Event, v *playerView, all map[
 		}
 		return out
 	}
-	m.episodes = qualify(overlap(dryNeed, v.alive))
+	for _, s := range qualify(dryNeed) {
+		living := overlap([]interval{s}, v.alive)
+		episodes := qualify(living)
+		if len(episodes) == 0 && len(living) > 0 && living[0].start == s.start {
+			// He ran dry alive and died too soon for the least length: the
+			// missed recovery stays missed.
+			episodes = living[:1]
+		}
+		m.episodes = append(m.episodes, episodes...)
+	}
 	// D10: forced idle only inside qualifying dry episodes. His death does
 	// not shorten the stretch that qualifies, else dying early in one would
 	// hand him back the casts made in it.

@@ -226,7 +226,10 @@ and `contentHash` (and the planned death-verdict changes below).
   1.10.4 ones times 0.9). Dry is own mana at or below
   `healer.mana_dry_fraction` (0.1) for at least a global cooldown plus the
   rescue reaction while a roster player in heal range was at or below 90%
-  health. `dry_recovery` (70) credits a mana potion or Dark Rune used in a
+  health. A healer who ran dry and died before that time was up still has the
+  episode (scoring 1.12.0): his death does not remove a missed recovery. Mana
+  read at 0 health is left out: the log writes 0 there whatever he had left.
+  `dry_recovery` (70) credits a mana potion or Dark Rune used in a
   dry episode where one was off cooldown (`mana_recovery`: two separate 120 s
   groups). Without a bag report stock is unknown: one opportunity per
   episode. With one, each recovery in stock and off cooldown is an
