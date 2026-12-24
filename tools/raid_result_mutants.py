@@ -38,7 +38,7 @@ MUTANTS = [
     ("reason-on-ranked-row", RESULT+"validate.go", [("if n.Rank.Present {\n\t\t\t\treturn fmt.Errorf(\"result: unranked reason on a ranked row\")", "if false {\n\t\t\t\treturn fmt.Errorf(\"result: unranked reason on a ranked row\")")], "./internal/raid/result", "TestUnrankedReasonRefusedOnRankedRowAtWriter"),
     ("browse-unknown-reason", "internal/raid/browse/coverage.go", [("if !model.KnownUnrankedReason(s.UnrankedReason) {", "if false {")], "./internal/raid/browse", "TestCoverageDetailReasonClosedListAndUnranked"),
     ("browse-reason-on-ranked-row", "internal/raid/browse/coverage.go", [("if s.Rank.Present {", "if false {")], "./internal/raid/browse", "TestCoverageDetailReasonClosedListAndUnranked"),
-    ("promote-listed-trash", "internal/raid/fights/fights.go", [("r.Kind == model.RunRaid && !admittedBoss", "false && r.Kind == model.RunRaid && !admittedBoss")], ".", "TestRaidNoBossListedTrashSavesLocalPage"),
+    ("promote-listed-trash", "internal/raid/fights/fights.go", [("r.Kind == model.RunRaid && !model.RaidAdmitted(fights, p.InstanceKind)", "false && r.Kind == model.RunRaid && !model.RaidAdmitted(fights, p.InstanceKind)")], ".", "TestRaidNoBossListedTrashSavesLocalPage"),
     # Night-file producers must pass the absorb release switch, never a fixed
     # value. Negating it (rather than hard-wiring true) stays a live mutant
     # after score.AbsorbsReaderReady is flipped for release.
