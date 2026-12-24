@@ -410,6 +410,8 @@ local function addNew(key, saved, read)
     FC:Char().bank[key] = saved
 end
 
+local accountHere -- this visit's last look at the account bank found one, readable or not
+
 -- One look at one bank, by its own retry or for an event. b is what this visit knows of it: look = the last read,
 -- age = the retries due since the bank first looked like that, tries = those since the wait (re)started: opened, or changed with
 -- an event or at the last try.
@@ -444,9 +446,11 @@ local function saveBank(key, b, retry)
     elseif read == false then
         done = true
     end
+    if key == "account" then accountHere = read ~= false end
     local bank = FC:Char().bank
-    if key == "account" and read ~= false and type(bank) == "table" then
-        bank.accountMissed = not savedBank(key) or nil -- there is an account bank here and no read of it: the box says so
+    -- after a look at the character bank too: its first save may come when the account bank is already given up
+    if accountHere and type(bank) == "table" then
+        bank.accountMissed = not savedBank("account") or nil -- there is an account bank here and no read of it: the box says so
     end
     return done
 end
@@ -506,6 +510,7 @@ bankEvents:SetScript("OnEvent", function(_, event)
         eventWaits = nil -- a read still in line belongs to the last visit
         S.bankOpen = opened -- closed: the contents may already be gone
         banks = { char = newBank(), account = newBank() }
+        accountHere = nil
     end
     if opened then FC._itemRequests = nil end
     if not S.bankOpen then return end

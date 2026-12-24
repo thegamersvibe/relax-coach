@@ -1481,6 +1481,30 @@ class SimExportTests(unittest.TestCase):
         g.WAIT(1.2)
         self.assertEqual(build(ns), VECTOR)
 
+    def test_an_account_bank_given_up_before_the_first_save_is_named(self):
+        # a first visit: the account item never loads, the last link of the character bank is ready at 3.5 s
+        lua, g, ns = client(TIMED + 'LATE[13001] = true; LATE[14558] = true')
+        g.OPENBANK()
+        g.WAIT(3.5)
+        lua.execute('LATE[14558] = nil')
+        g.FIRE('BAG_UPDATE_DELAYED')
+        g.WAIT(8)
+        g.CLOSEBANK()
+        self.assertEqual(bank_line(ns), 'Bank: read 22 Dec 21:46<1766440000> (account bank not read)')
+
+    def test_an_account_bank_of_the_last_visit_is_not_named_in_the_next(self):
+        # nothing is saved on the first visit, and the second one shows no account bank
+        lua, g, ns = client(TIMED + 'LATE[13001] = true')
+        g.OPENBANK()
+        g.WAIT(0.5)
+        g.CLOSEBANK()
+        self.assertIsNone(ns.Char(ns).bank)
+        lua.execute('ACCVIEW = false')
+        g.OPENBANK()
+        g.WAIT(8)
+        g.CLOSEBANK()
+        self.assertEqual(bank_line(ns), 'Bank: read 22 Dec 21:46<1766440000>')
+
     def test_looks_of_different_visits_never_add_up(self):
         lua, g, ns = open_bank()
         g.CLOSEBANK()
