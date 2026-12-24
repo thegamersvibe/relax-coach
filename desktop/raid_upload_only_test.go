@@ -82,6 +82,9 @@ func TestUploadOnlyOffKeepsTodaysUpload(t *testing.T) {
 	if msg := m.Status().Message; msg == upload.UploadOnlyDone || !strings.Contains(msg, "Raw combat log uploaded") {
 		t.Fatalf("scored upload ended on %q", msg)
 	}
+	if raidUploadOnlyCalls(f, "/pack/start") != 1 {
+		t.Fatalf("the night's pack was not offered: %q", m.Status().PackMessage)
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if len(f.nights) != 1 {

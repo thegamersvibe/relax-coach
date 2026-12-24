@@ -47,6 +47,9 @@ func renderRaidShell() (string, error) { return renderRaidScreen(raidScreen{}) }
 // the game folder the screen belongs to.
 func renderRaidScreenFor(game string, p raidScreen) (string, error) {
 	p.AddonWarning = raidAddonWarning(game)
+	if p.Page == nil && p.Error == "" {
+		p.Found = raidLogFound(game)
+	}
 	return renderRaidScreen(p)
 }
 func renderRaidScreen(p raidScreen) (string, error) {

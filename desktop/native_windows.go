@@ -433,12 +433,88 @@ func (w *nativeWindow) openExternal(url string) error {
 }
 
 func (w *nativeWindow) chooseFolder(ctx context.Context) (string, error) {
-	return w.choosePath(ctx, "folder")
+	return w.choosePath(ctx, "folder", "", "")
 }
 func (w *nativeWindow) chooseFile(ctx context.Context, kind string) (string, error) {
-	return w.choosePath(ctx, kind)
+	folder, file := "", ""
+	if kind == "log" {
+		w.bridge.app.mu.Lock()
+		game := w.bridge.app.game
+		w.bridge.app.mu.Unlock()
+		folder, file = raidPickerStart(game)
+	}
+	return w.choosePath(ctx, kind, folder, file)
 }
-func (w *nativeWindow) choosePath(ctx context.Context, kind string) (string, error) {
+
+// IFileOpenDialog and IShellItem (shobjidl_core.h).
+var (
+	nativeFileOpenClass = windows.GUID{Data1: 0xdc1c5a9c, Data2: 0xe88a, Data3: 0x4dde, Data4: [8]byte{0xa5, 0xa1, 0x60, 0xf8, 0x2a, 0x20, 0xae, 0xf7}}
+	nativeFileOpenIID   = windows.GUID{Data1: 0xd57c7288, Data2: 0xd4ad, Data3: 0x4768, Data4: [8]byte{0xbe, 0x02, 0x9d, 0x96, 0x95, 0x32, 0xd9, 0x60}}
+	nativeShellItemIID  = windows.GUID{Data1: 0x43826d1e, Data2: 0xe718, Data3: 0x42ee, Data4: [8]byte{0xbc, 0x55, 0xa1, 0xe2, 0x61, 0xc3, 0x7b, 0xfe}}
+)
+
+// nativeOpenFile runs the standard Open dialog, starting in folder with file
+// already named. "" means the user cancelled. A folder the shell cannot open
+// leaves the dialog at its own default rather than failing the pick.
+func nativeOpenFile(owner uintptr, title string, flags uint32, filter []string, folder, file string) (string, error) {
+	const cancelled = 0x800704c7
+	failed := func(step string, err error) error {
+		return fmt.Errorf("file picker failed (%s: %v); paste the file path instead", step, err)
+	}
+	var texts []*uint16
+	for _, text := range append([]string{title, folder, file}, filter...) {
+		p, err := windows.UTF16PtrFromString(text)
+		if err != nil {
+			return "", err
+		}
+		texts = append(texts, p)
+	}
+	var dialog *nativeCOM
+	if hr, _, _ := windows.NewLazySystemDLL("ole32.dll").NewProc("CoCreateInstance").Call(uintptr(unsafe.Pointer(&nativeFileOpenClass)), 0, 1, uintptr(unsafe.Pointer(&nativeFileOpenIID)), uintptr(unsafe.Pointer(&dialog))); int32(hr) < 0 || dialog == nil {
+		return "", failed("create", fmt.Errorf("HRESULT 0x%08x", uint32(hr)))
+	}
+	defer dialog.call(2) // Release
+	var options uint32
+	if _, err := dialog.call(10, uintptr(unsafe.Pointer(&options))); err != nil { // GetOptions
+		return "", failed("options", err)
+	}
+	if _, err := dialog.call(9, uintptr(options|flags)); err != nil { // SetOptions
+		return "", failed("options", err)
+	}
+	_, _ = dialog.call(17, uintptr(unsafe.Pointer(texts[0]))) // SetTitle
+	// COMDLG_FILTERSPEC is two string pointers: name, pattern.
+	types := texts[3:]
+	if _, err := dialog.call(4, uintptr(len(types)/2), uintptr(unsafe.Pointer(&types[0]))); err != nil { // SetFileTypes
+		return "", failed("file types", err)
+	}
+	if folder != "" {
+		var item *nativeCOM
+		if hr, _, _ := nativeShell32.NewProc("SHCreateItemFromParsingName").Call(uintptr(unsafe.Pointer(texts[1])), 0, uintptr(unsafe.Pointer(&nativeShellItemIID)), uintptr(unsafe.Pointer(&item))); int32(hr) >= 0 && item != nil {
+			_, _ = dialog.call(12, uintptr(unsafe.Pointer(item))) // SetFolder
+			_, _ = item.call(2)
+		}
+	}
+	if file != "" {
+		_, _ = dialog.call(15, uintptr(unsafe.Pointer(texts[2]))) // SetFileName
+	}
+	if hr, err := dialog.call(3, owner); uint32(hr) == cancelled { // Show
+		return "", nil
+	} else if err != nil {
+		return "", failed("show", err)
+	}
+	var item *nativeCOM
+	if _, err := dialog.call(20, uintptr(unsafe.Pointer(&item))); err != nil || item == nil { // GetResult
+		return "", errors.New("path picker could not read this path; paste it instead")
+	}
+	defer item.call(2)
+	var name *uint16
+	if _, err := item.call(5, 0x80058000, uintptr(unsafe.Pointer(&name))); err != nil || name == nil { // GetDisplayName(SIGDN_FILESYSPATH)
+		return "", errors.New("path picker could not read this path; paste it instead")
+	}
+	defer windows.CoTaskMemFree(unsafe.Pointer(name))
+	return windows.UTF16PtrToString(name), nil
+}
+func (w *nativeWindow) choosePath(ctx context.Context, kind, folder, file string) (string, error) {
 	type result struct {
 		path string
 		err  error
@@ -449,8 +525,13 @@ func (w *nativeWindow) choosePath(ctx context.Context, kind string) (string, err
 			done <- result{err: ctx.Err()}
 			return
 		}
-		// SHBrowseForFolderW runs a native modal picker on the existing STA UI thread.
-		caption, flags := nativePickerSpec(kind)
+		// Both pickers run modally on the existing STA UI thread.
+		caption, flags, filter := nativePickerSpec(kind)
+		if filter != nil {
+			path, err := nativeOpenFile(w.hwnd, caption, flags, filter, folder, file)
+			done <- result{path, err}
+			return
+		}
 		title, _ := windows.UTF16PtrFromString(caption)
 		var display [260]uint16
 		type browseInfo struct {
