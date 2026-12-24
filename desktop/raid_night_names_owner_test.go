@@ -221,12 +221,8 @@ func TestRaidNightNameNilZoneIsAbsent(t *testing.T) {
 			if got := namesRaidName(nights[0]); got != tc.want {
 				t.Errorf("raid.name=%#v want %#v", got, tc.want)
 			}
-			wantTitle := "Configured Barrow Label"
-			if tc.want != nil {
-				wantTitle = tc.want.(string)
-			}
-			if pages[0].Title != wantTitle {
-				t.Errorf("listing title=%q want %q", pages[0].Title, wantTitle)
+			if pages[0].Title != "Configured Barrow Label" {
+				t.Errorf("listing title=%q want the configured name", pages[0].Title)
 			}
 		})
 	}

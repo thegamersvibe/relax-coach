@@ -42,7 +42,7 @@ func TestRestoreReleaseBundleAllowlist(t *testing.T) {
 	if dir == "" {
 		t.Skip("run test/test_restore_release.py against the real archive")
 	}
-	payload, e := os.ReadFile(filepath.Join(dir, "RelaxCoach-RaidBundle-1.9.20.zip"))
+	payload, e := os.ReadFile(filepath.Join(dir, "RelaxCoach-RaidBundle-2.0.0.zip"))
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -50,10 +50,10 @@ func TestRestoreReleaseBundleAllowlist(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	roots := addonGuildRootsFor("1.9.20")
+	roots := addonGuildRootsFor("2.0.0")
 	found := map[string]bool{}
 	for _, f := range z.File {
-		if !addonGuildPath(f.Name, f.FileInfo().IsDir(), addonPublicFilesForVersion("1.9.20"), roots) {
+		if !addonGuildPath(f.Name, f.FileInfo().IsDir(), addonPublicFilesForVersion("2.0.0"), roots) {
 			t.Fatalf("real bundle outside allowlist: %s", f.Name)
 		}
 		if root := addonGuildRoot(f.Name, roots); root != "" {
@@ -69,9 +69,9 @@ func TestRestoreReleaseBundleAllowlist(t *testing.T) {
 		t.Fatal("RelaxRaid omitted")
 	}
 	game := guildGame(t)
-	result, e := guildUpdaterForVersion(t, payload, "1.9.20").apply(context.Background(), game, guildInfoForVersion("1.9.20"))
-	if e != nil || result.Version != "1.9.20" {
-		t.Fatalf("actual 1.9.20 bundle refused: %+v %v", result, e)
+	result, e := guildUpdaterForVersion(t, payload, "2.0.0").apply(context.Background(), game, guildInfoForVersion("2.0.0"))
+	if e != nil || result.Version != "2.0.0" {
+		t.Fatalf("actual 2.0.0 bundle refused: %+v %v", result, e)
 	}
 	t.Logf("all %d runtime roots admitted, including RelaxRaid; actual installer wrote %d runtime files", len(found), result.UpdatedFiles)
 }
