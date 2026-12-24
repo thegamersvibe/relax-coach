@@ -100,6 +100,64 @@ The full exported shapes and JSON tags are in
 
 All file structs embed `Metadata { Schema int; Version, Source string }`.
 
+### Tanks, adds that have to die and spirit priests (scoring 1.14.0)
+
+Who is a tank on a raid boss pull:
+
+- A player who is set up as a tank is a tank on that pull, even if he holds
+  only adds, one of several bosses, or a boss that only casts. Set up as a tank
+  means tank talents (`c.PrimaryTankSpecs()`), or known talents of a
+  `tank_capable` spec and at least 80% of the pull, up to his first death, in
+  tank stance, bear form or Righteous Fury.
+- A player whose talents are not in the log stays on the older rules. Healers
+  never change, and whoever was a tank by the older rules stays one.
+- A set-up player is also an add tank when he takes the minimum tank share of
+  the add swings, landed or avoided, not only of the health lost. An add tank
+  has no Output or Activity on that pull, whether his role there is tank or
+  dps, and the pull counts once in his night.
+- A tank is compared with tanks only. Without tank talents he has no public
+  number, so he is compared with our other tanks. If there is none, Output and
+  Activity are left out.
+
+Adds that have to die:
+
+- An encounter's `target_rule` lists the adds the raid has to kill. Both must be
+  true in our own logs: the add hurts the raid or helps the boss until it is
+  dead (it does not leave by itself or go when something else dies), and on our
+  kills the raid killed it as a rule. With no kill yet the first decides alone.
+  Packs outside the fight are never listed. All other adds count for nothing.
+- `add_damage_weight` in `scoring.json` is what damage to a listed add is worth
+  next to boss damage: 0.5, the same for every listed add on every boss.
+  Allowed is above 0 up to 1. Rules that list an add without it are refused:
+  there is no default. Without any list the key may be missing.
+- It changes only Output against our own raid, for the player and for the group's
+  middle. Output against a public number stays as it is. Roles, boss swings,
+  aggro and deaths never read the list.
+- Some listed units hold a player (a bubble, a tomb, a bramble), and the log names
+  that player as the owner. They count all the same: the NPC id decides.
+- Council of Thorns (3347) is entered with its four bosses and their Treants, so
+  it has Output for the first time. Encounters-enabled 1.9.0 lists adds on nine
+  bosses; each entry names its evidence.
+- The guard: our own comparison gives no Output on a boss pull where less than
+  10% of the damage dealers' damage hit the boss or a listed add. Listed adds
+  count in full here, not half: the guard asks whether the raid was fighting,
+  not what the damage is worth.
+
+Priests and healers:
+
+- A priest dies at the hit that kills him, whenever his spirit's death line
+  comes: up to 15.5 s later, after the pull, or never because he was revived
+  first. A line less than 1 s after the hit is an ordinary one and stands. A hit
+  that shows 0 of 0 health says nothing about his health.
+- As a spirit he is nobody's patient, and its full mana is not his: it does not
+  end his dry stretch. What he heals as a spirit still counts as Activity.
+- The wipe call keeps the death line, because the spirit still heals and the
+  raid has not lost him yet.
+- A healer's second death no longer raises his Activity: he is also compared as
+  if he had lived from each of his deaths on, and the lowest score stands.
+- Dry, then dead too soon for a missed recovery to count by itself: the miss
+  stays, also when he uses a recovery item after his revival.
+
 ### A flask between two raids (scoring 1.13.0)
 
 A flask drunk between two raids in the same log now counts at the second raid.
@@ -131,8 +189,8 @@ No price, role list or mechanic changes. Deaths:
   belongs to that stay, because the log writes the removal just before it.
 - Same source: a mechanic that charges one hit per unit still charges the
   damage once, but a killing blow from a later hit of that unit is judged.
-- Priests: the log writes a priest's death when Spirit of Redemption ends, 15 s
-  late. Causes, recap, killed-by and the lost-boss grace use the hit itself.
+- Priests: the log writes a priest's death when Spirit of Redemption ends, up to
+  15 s late (every case since 1.14.0, above). Causes, recap, killed-by and the lost-boss grace use the hit itself.
 
 Activity:
 
@@ -143,7 +201,8 @@ Activity:
   held, up to the death at most; without one it counts its cooldown. Public
   numbers must be measured the same way.
 - A healer's own death never eases his comparison: the other healers' need is
-  also read as if he had lived, and the lower of the two scores stands. The
+  also read as if he had lived, and the lower of the two scores stands (since
+  1.14.0 once for each of his deaths, and the lowest stands). The
   killing hit does not make him their patient; a wound from before it does.
 
 ### Warcraft Logs baseline (scoring 1.11.0)
@@ -435,8 +494,8 @@ The same release adds three corrections found replaying a raid night.
 
 ### Off-tank coverage (scoring 1.10.2, 1.9.12)
 
-- On a raid run, an off-tank pull (a boss pull where a dps-role player is
-  flagged off-tank, 1.9.11 R2) carries no coverage weight in whichever night
+- On a raid run, an off-tank pull (a boss pull where a dps-role player, or since
+  1.14.0 one set up as a tank, is flagged off-tank, 1.9.11 R2) carries no coverage weight in whichever night
   role it counts. It builds no output or activity, and utility (no configured
   measures) leaves the denominator, so with the stock weights and no prep
   report only mechanics can cover it: about 51% in the tests (14 of 27.5,
@@ -453,7 +512,8 @@ The same release adds three corrections found replaying a raid night.
   never as `coverage below ranking minimum`. A core part missing all night
   keeps its precedence (a dps who off-tanked every boss and played no trash
   never measured output).
-- Tank rows are never off-tank pulls, so a real tank's coverage is unchanged;
+- Before 1.14.0 tank rows were never off-tank pulls. Since then the row of a
+  player set up as a tank who tanked the adds is one, and counts once;
   an off-tank pull merged into a tank or healer night is neutral there too.
   An unknown-role player is never flagged. Dungeons and other non-raid runs
   are unchanged.
@@ -873,7 +933,8 @@ The same release adds three corrections found replaying a raid night.
   unit that is also a boss unit is refused.
 - Output policy is separate: `c.OutputTargets(encounterID) TargetRule` defaults
   to `boss_only`; `boss_and_units` adds explicitly listed units. Do not count
-  those added output targets in the tank's boss-swing denominator.
+  those added output targets in the tank's boss-swing denominator. Since
+  scoring 1.14.0 the scorer counts them at `add_damage_weight` (above).
 - `c.InstanceKind(instanceID, groupSize int64) (model.RunKind, bool)` prioritizes
   the listed kind. The bool is **listed**, not confidence: callers must report
   unlisted IDs even when group size above `Instances.RaidGroupSizeAbove` (5)
@@ -993,7 +1054,7 @@ the newer architect ruling; none are calibrated):
 
 | Part | Measure weights | Phase-1 consumer meaning |
 |---|---|---|
-| `output` | `boss_damage: 100` | DPS **and tanks**, each against their own role's median; two tanks are provisional, one is unmeasured |
+| `output` | `boss_damage: 100` | DPS **and tanks**, boss damage plus listed adds at `add_damage_weight`, each against their own role's median; two tanks are provisional, one is unmeasured |
 | `activity` | `active_time: 100` | Cast/swing activity against the spec's public median per boss (since 1.11.0), else the role median |
 | `mechanics` | `deaths: 50`, `avoidable: 30`, `boss_swings: 20` | Avoidable is unmeasured until mechanics are enabled; tanks have no boss-swings measure |
 | `preparation` | `stock: 30`, `bag_gear: 30`, `used: 40` | Prep-report stock and better gear; used is unmeasured until a consumable aura map exists |

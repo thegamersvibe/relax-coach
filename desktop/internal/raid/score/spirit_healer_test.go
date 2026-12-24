@@ -72,6 +72,20 @@ func TestSpiritIsNoPatientAndHealsCount(t *testing.T) {
 	}
 }
 
+// A priest's death is one harm, at the hit that killed him. The health his
+// spirit shows does not make him alive again, so the late death line is no
+// second harm to the other healer's dry stretch from 120 s on.
+func TestSpiritDeathIsOneHarm(t *testing.T) {
+	for at, want := range map[int64]int64{118000: 0, 122000: 1} {
+		f, a, _ := wastedFight()
+		b := f.Players[1]
+		g := with(f, killingHit(at, f, b), hurt(at+500, f, b, 10000), died(at+15000, b))
+		if got := wastedMeasured(t, g, a); got != want {
+			t.Errorf("killed at %d: wasted mana measured %d, want %d", at, got, want)
+		}
+	}
+}
+
 // deathPair is the reviewer's pull: two priests heal, and the first may die at
 // 120 s (back at 130 s) and at 150 s.
 func deathPair(t *testing.T, first, second bool) model.Part {

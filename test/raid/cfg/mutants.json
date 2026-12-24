@@ -1042,29 +1042,29 @@
   },
   {
     "file": "desktop/internal/raid/cfg/spirit.go",
-    "old": " && x.HP == model.Some(0) {",
-    "new": " {",
+    "old": " && e.HP == model.Some(0) && e.HPMax.Present",
+    "new": " && e.HPMax.Present",
     "killed_by": "TestSpiritDeaths",
     "rule": "1.12.0 fix 2: the killing hit shows him at 0 health"
   },
   {
     "file": "desktop/internal/raid/cfg/spirit.go",
-    "old": " && x.InfoUnit == id && ",
+    "old": " && e.InfoUnit == e.Dst.ID && ",
     "new": " && ",
     "killed_by": "TestSpiritDeaths",
     "rule": "1.12.0 fix 2: the health shown must be his own"
   },
   {
     "file": "desktop/internal/raid/cfg/spirit.go",
-    "old": "x.Stream != model.SwingSource && ",
+    "old": "e.Stream != model.SwingSource && ",
     "new": "",
     "killed_by": "TestSpiritDeaths",
     "rule": "1.12.0 fix 2: the attacker's copy of a swing is not the hit"
   },
   {
     "file": "desktop/internal/raid/cfg/spirit.go",
-    "old": "\tif !Monotonic(f.Events) {\n",
-    "new": "\tif false {\n",
+    "old": "\tif !Monotonic(f.Events) {\n\t\treturn nil\n",
+    "new": "\tif false {\n\t\treturn nil\n",
     "killed_by": "TestSpiritDeaths",
     "rule": "1.12.0 fix 2: nothing is moved in a log whose clock steps back"
   },
@@ -3238,5 +3238,54 @@
     "old": "if v.Entries > maxSafeCount {",
     "new": "if v.Entries > maxSafeCount+1 {",
     "killed_by": "TestForeverRefusesUnsafeCounts"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "(*weight <= 0 || *weight > 1)",
+    "new": "(*weight < 0 || *weight > 1)",
+    "killed_by": "TestAddDamageWeight",
+    "rule": "1.14.0: weight 0 is refused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "(*weight <= 0 || *weight > 1)",
+    "new": "(*weight <= 0 || *weight >= 1)",
+    "killed_by": "TestAddDamageWeight",
+    "rule": "1.14.0: weight 1 is allowed"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "if len(t.Units) != 0 && weight == nil {",
+    "new": "if false {",
+    "killed_by": "TestAddDamageWeight",
+    "rule": "1.14.0: a list needs a weight"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/copy.go",
+    "old": "\ts.AddDamageWeight = copyPointer(s.AddDamageWeight)\n",
+    "new": "",
+    "killed_by": "TestAddDamageWeight",
+    "rule": "1.14.0: snapshots do not share the weight"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": " && e.HPMax.Present && e.HPMax.V > 0",
+    "new": "",
+    "killed_by": "TestPriestDeaths",
+    "rule": "1.14.0: 0 of 0 health is no killing hit"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "\t\t\tif dying {\n\t\t\t\topen[j] = true",
+    "new": "\t\t\tif false {\n\t\t\t\topen[j] = true",
+    "killed_by": "TestPriestDeaths",
+    "rule": "1.14.0: revived first: the hit is the death"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "e.TimeMs-f.Events[j].TimeMs >= spiritLineMs",
+    "new": "true",
+    "killed_by": "TestPriestDeaths",
+    "rule": "1.14.0: an ordinary death line stands"
   }
 ]

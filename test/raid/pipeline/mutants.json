@@ -446,5 +446,26 @@
     "new": "case output == activity:",
     "killed_by": "TestExplain_TankUnscoredLine",
     "rule": "one phrase only when both parts miss the same pulls"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain_adds.go",
+    "old": "own.Add(own, new(big.Rat).Mul(big.NewRat(c[\"add_damage\"], 1), big.NewRat(c[\"add_weight_num\"], c[\"add_weight_den\"])))",
+    "new": "own.Add(own, big.NewRat(c[\"add_damage\"], 1))",
+    "killed_by": "TestAddsInThePooledRatio",
+    "rule": "1.14.0: the pooled ratio weighs the adds"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain_adds.go",
+    "old": "if c[\"baseline_players\"]-1 < minTypicalPeers {",
+    "new": "if c[\"baseline_players\"] < minTypicalPeers {",
+    "killed_by": "TestAddsLineOnTheCard",
+    "rule": "1.14.0: he is no peer of himself"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/night_explain.go",
+    "old": "slices.Insert(ordered, i+1, losses[i].adds)",
+    "new": "slices.Insert(ordered, i, losses[i].adds)",
+    "killed_by": "TestAddsLineOnAFullCard",
+    "rule": "1.14.0: the adds line follows its Output line"
   }
 ]

@@ -116,6 +116,21 @@ func TestPeerDeathOnlyForHealers(t *testing.T) {
 	}
 }
 
+// Both die: only his own death is set aside. The third player was the only
+// patient, and his death still ends the need of both healers at 50 s.
+func TestOwnDeathKeepsTheOthersDeaths(t *testing.T) {
+	c := shareConfig(t, nil)
+	f, a, b := twoHealers(true, false, 132000, 155000)
+	f.Events = slices.DeleteFunc(f.Events, func(e model.Event) bool {
+		return e.TimeMs == 100000 && e.HP.Present && (e.InfoUnit == a.ID || e.InfoUnit == b.ID)
+	})
+	f.Events = append(f.Events, mt.At(150000).Dst(f.Players[2]).Died(0).Build())
+	got, _, _ := peerParts(t, f, a, b, c)
+	if n := got.Evidence.Counts; n["need_ms"] != 50000 || n["baseline_active_num"] != 9 || n["baseline_active_den"] != 25 {
+		t.Fatalf("need %d, compared with %d/%d, want 50000 and 9/25", n["need_ms"], n["baseline_active_num"], n["baseline_active_den"])
+	}
+}
+
 // The hit that kills a healer shows him at 0 health. He is no patient for the
 // rest of the pull: the same score as with the death line alone, or alive. A
 // wound from before that hit stays one, as it would had he lived with it.
