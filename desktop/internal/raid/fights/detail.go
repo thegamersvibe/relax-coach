@@ -43,6 +43,13 @@ type Detail struct {
 	// boss pull, addTotal all eligible add melee on it (1.9.11 R2).
 	addMelee map[string]int64
 	addTotal int64
+	// setUp holds the boss pull's players set up as a tank (scoring 1.14.0):
+	// true once markOffTanks made one a tank who held no boss.
+	// addSwings is each set-up player's add swings, addSwingTotal all of them,
+	// landed or avoided.
+	setUp         map[string]bool
+	addSwings     map[string]int64
+	addSwingTotal int64
 }
 type Sample struct {
 	Power, PowerMax, PowerType model.Opt

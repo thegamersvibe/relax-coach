@@ -104,10 +104,11 @@ func inNightRole(runKind model.RunKind, f model.Fight, fs model.FightScore, role
 	return fs.Role == role || role != "" && (role != "tank" && bossTankPull(runKind, f, fs) || role != "dps" && offTankPull(runKind, f, fs) || role != "healer" && bossHealerPull(runKind, f, fs))
 }
 
-// offTankPull is a raid boss pull a dps-role player off-tanked (1.9.11 R2);
-// like a boss tank pull it counts in any night role.
+// offTankPull is a raid boss pull a dps-role player, or since scoring 1.14.0
+// one set up as a tank, tanked adds on (1.9.11 R2); like a boss tank pull it
+// counts in any night role.
 func offTankPull(runKind model.RunKind, f model.Fight, fs model.FightScore) bool {
-	return runKind == model.RunRaid && f.Boss && fs.Role == "dps" && slices.Contains(fs.Flags, model.FlagOffTank)
+	return runKind == model.RunRaid && f.Boss && fs.Role != "healer" && slices.Contains(fs.Flags, model.FlagOffTank)
 }
 
 // farmScale is the factor that caps farm weight f at the configured share of

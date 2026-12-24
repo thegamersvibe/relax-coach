@@ -30,8 +30,11 @@ type playerView struct {
 	// activeAction. Source presence alone (an aura falling off, a resource
 	// tick) is observed, not engaged.
 	engaged bool
-	// offTank: a dps flagged off-tank on this raid boss pull (1.9.11 R2).
-	// His output and activity are not scored here, so he is not a dps peer
+	// allDamage: his damage to every unfriendly creature, for the Output guard
+	// (scoring 1.14.0).
+	allDamage int64
+	// offTank: a player flagged off-tank on this raid boss pull (1.9.11 R2).
+	// His output and activity are not scored here, so he is no peer
 	// for anyone else's role median either.
 	offTank bool
 	// mana: a healer's need, dry and recovery read (scoring 1.10.5
@@ -67,15 +70,15 @@ func effective(amount, excess model.Opt) int64 {
 	return v
 }
 
-func (v *playerView) addDamage(e model.Event) {
+func addDamage(sum *int64, e model.Event) {
 	if e.Kind == model.Absorb {
-		v.damage += effective(e.Amount, model.Opt{})
+		*sum += effective(e.Amount, model.Opt{})
 	} else {
-		v.damage += effective(e.Amount, e.Overkill)
+		*sum += effective(e.Amount, e.Overkill)
 	}
 	// Both operands are nonnegative, so a negative sum means overflow.
-	if v.damage < 0 {
-		v.damage = math.MaxInt64
+	if *sum < 0 {
+		*sum = math.MaxInt64
 	}
 }
 
@@ -143,12 +146,20 @@ func views(f model.Fight, c cfg.Config) map[string]*playerView {
 		if !barrier && (e.Kind != model.Damage || e.Stream == model.SwingSource) {
 			continue
 		}
+		v := out[owner(f, e.Src.ID)]
+		if v == nil {
+			continue
+		}
+		unfriendly := strings.HasPrefix(e.Dst.ID, "Creature-") && e.Dst.Flags&0x10 == 0
 		target := bosses[e.Dst.ID]
 		if !f.Boss {
-			target = strings.HasPrefix(e.Dst.ID, "Creature-") && f.Owners[e.Dst.ID] == "" && e.Dst.Flags&0x10 == 0
+			target = unfriendly && f.Owners[e.Dst.ID] == ""
 		}
-		if v := out[owner(f, e.Src.ID)]; v != nil && target {
-			v.addDamage(e)
+		if target {
+			addDamage(&v.damage, e)
+		}
+		if target || unfriendly {
+			addDamage(&v.allDamage, e)
 		}
 	}
 	lowHealthHealing(f, out, c)

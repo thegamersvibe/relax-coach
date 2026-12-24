@@ -17,12 +17,12 @@ func TestA04Barrier(t *testing.T) {
 				key = "compared_total"
 			}
 			t.Run(role+"/"+key, func(t *testing.T) {
-				c := foreverConfig(t)
+				c := tankCellConfig(t)
 				f := fixture(role, role, role, "healer", "healer")
 				p, h := f.Players[1], f.Players[3]
 				if external {
 					f.EncounterID = 3062
-					f.Specs = map[string]string{p.ID: "WARRIOR.fury"}
+					f.Specs = map[string]string{p.ID: map[string]string{"dps": "WARRIOR.fury", "tank": "WARRIOR.protection"}[role]}
 				}
 				boss := mt.Creature("Training Colossus", 42)
 				pet := mt.Pet("Ember", p)
