@@ -226,16 +226,18 @@ local function raceKey(r) return (type(r) == "string" and r or ""):gsub("%s", ""
 local KNOWN_SOURCE = { world_drop = true, quest_reward = true, vendor = true, boss_drop = true, profession = true,
     unsourced = true, rare_npc = true, raid_trash = true, object_drop = true, container = true, fishing = true }
 -- The skill rank an item asks for before it can be worn (reqSkills), however the player gets the item.
--- Returns the reason he can't wear it, or nil plus a note when that skill could not be read.
+-- Returns the reason he can't wear it, or nil plus a note when that skill could not be read. On a client in another language
+-- a skill that isn't found proves nothing: GearQuest doesn't translate every name (Mining, for one).
 local function wearSkill(f, snap)
     local note
+    local unread = snap.skillsUnknown or not tostring(safe(GetLocale) or "en"):find("^en")
     for _, rs in ipairs(f and type(f.reqSkills) == "table" and f.reqSkills or {}) do
         local name, need = type(rs) == "table" and rs[1], type(rs) == "table" and tonumber(rs[2])
         if type(name) == "string" and need then
-            local have = snap.skills and snap.skills[name]
+            local have = FC.Route:Skill(snap.skills, name)
             local text = "needs " .. name .. " " .. need .. " to wear it"
             if have and have.rank < need then return text end
-            if not have and not snap.skillsUnknown then return text end
+            if not have and not unread then return text end
             if not have then note = text .. "; check your rank" end
         end
     end

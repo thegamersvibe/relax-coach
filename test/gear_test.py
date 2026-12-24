@@ -91,7 +91,7 @@ def equipped_rows(level, fac='Alliance', spec='protection'):
 
 
 def client(level, rows, facts, layout='packed', zone="Un'Goro Crater", equipped=SNAPSHOT, malformed=0, fdj=None,
-           early=None, early_facts=None, early_malformed=0, early_old=None, reps=None, folded=False, skills=None, crafts=None):
+           early=None, early_facts=None, early_malformed=0, early_old=None, reps=None, folded=False, skills=None, crafts=None, locale=None):
     L = lupa.LuaRuntime(unpack_returned_tuples=True)
     L.execute(MOCK)
     G = L.globals()
@@ -120,6 +120,10 @@ def client(level, rows, facts, layout='packed', zone="Un'Goro Crater", equipped=
     L.execute('GearQuest = { Data = { %s, warriorItemFacts = %s } }' % (data, facts_lua(facts)))
     if crafts is not None:  # GearQuest's own table: item id -> profession and the rank that crafts it
         L.execute('GearQuest.CraftSkills = %s' % crafts)
+    if locale:  # a client in another language, and GearQuest's own translation of profession names (it has none for Mining)
+        L.execute('GetLocale = function() return "%s" end' % locale)
+        L.execute('GearQuest.Log = { EnglishProfession = function(_, name)'
+                  ' return ({ Ingenieurskunst = "Engineering", Schmiedekunst = "Blacksmithing" })[name] or name end }')
     L.execute('SPEC_GQ = "protection"; GearQuest.Spec = { GetDisplaySpec = function() return SPEC_GQ end,'
               ' GetDefaultSpec = function() return "arms" end,'
               ' GetOptions = function() return {{id="arms"},{id="fury"},{id="protection"}} end }')
@@ -675,14 +679,14 @@ def craft_table(profession, skill):
     return '{ [%d] = { profession = "%s", skill = %s, spellId = 1 } }' % (HELM, profession, skill)
 
 
-def helm(skills, crafts, folded=False, **fact):
+def helm(skills, crafts, folded=False, locale=None, **fact):
     facts = dict(FACTS)
     facts[HELM] = dict(name='Crafted Helm', reqLevel=55, sourceType='profession', profession='Blacksmithing',
                        instructions='Crafted with Blacksmithing (requires skill 1).')
     facts[HELM].update(fact)
     facts[PLAIN_HELM] = dict(name='Plain Helm', reqLevel=55, sourceType='vendor', npc='Synthetic Smith', zone="Un'Goro Crater",
                              instructions='Bought from Synthetic Smith.')
-    _, G, FC, c = client(60, helm_rows, facts, skills=skills, folded=folded, crafts=crafts)
+    _, G, FC, c = client(60, helm_rows, facts, skills=skills, folded=folded, crafts=crafts, locale=locale)
     if not (c.gear and c.gear.slots and c.gear.slots[1]):
         return f'no gear advice: {c.lastError}'
     s = c.gear.slots[1]
@@ -753,6 +757,21 @@ for title, skills, crafts, folded, fact, want in (
          ('Crafted Helm', *HERE, None, []))):
     got = helm(skills, crafts, folded=folded, **fact)
     check(got == want, f'{title}: {want[0]}, {want[3] or want[4] or "no remark"} (got {got})')
+
+# Coach reads the names the client shows; GearQuest's data has the English ones.
+UNREAD = 'needs %s to wear it; check your rank'
+MINER = dict(QUEST, reqSkills=Lua('{{"Mining",175}}'))
+for title, skills, crafts, fact, want in (
+        ('crafting rank reached', {'Schmiedekunst': 300}, SMITH, {}, ('Crafted Helm', *CAN, None, [])),
+        ('crafting rank too low', {'Schmiedekunst': 299}, SMITH, {}, ('Plain Helm', *ASK, None, LOW)),
+        ('rank to wear it reached', {'Ingenieurskunst': 225}, '{}', BOOTS, ('Plain Helm', *ASK, None, [])),
+        ('rank to wear it too low', {'Ingenieurskunst': 224}, '{}', BOOTS, ('Plain Helm', *ASK, 'needs Engineering 225 to wear it', [])),
+        ('a skill GearQuest has no translation for', {'Bergbau': 300}, None, MINER, ('Plain Helm', *HERE, None, [UNREAD % 'Mining 175'])),
+        ('no such skill in the list', {'Erste Hilfe': 40}, '{}', BOOTS, ('Plain Helm', *ASK, None, [UNREAD % 'Engineering 225']))):
+    got = helm(skills, crafts, locale='deDE', **fact)
+    check(got == want, f'German client, {title}: {want[0]}, {want[3] or want[4] or "no remark"} (got {got})')
+got = helm({'First Aid': 40}, '{}', locale='enGB', **BOOTS)
+check(got == ('Plain Helm', *ASK, 'needs Engineering 225 to wear it', []), f'British client, skill missing: left out (got {got})')
 
 # The same rank for an upgrade that is already in the bags.
 bag_facts = dict(FACTS)

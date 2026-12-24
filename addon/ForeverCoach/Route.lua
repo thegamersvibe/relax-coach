@@ -148,6 +148,17 @@ function R:RaidOpen(raid)
     return false
 end
 
+-- The player's entry for a skill by its English name, which GearQuest's data uses. The skill list has the names the client
+-- shows, so on another client GearQuest's own translation decides.
+function R:Skill(skills, name)
+    if not skills or skills[name] then return skills and skills[name] end
+    local log = _G.GearQuest and _G.GearQuest.Log
+    if type(log) ~= "table" then return nil end
+    for shown, have in pairs(skills) do
+        if FC.safe(log.EnglishProfession, log, shown) == name then return have end
+    end
+end
+
 -- Is the player's rank high enough to craft this item? Returns true or false, plus the profession and the rank it needs
 -- when he has the profession at too low a rank. Both come from GearQuest's own CraftSkills table. Without a rank there the
 -- answer is no: the item's text says "requires skill 1" where the rank is unknown, and reqSkills is the rank to wear it.
@@ -155,7 +166,7 @@ function R:CanCraft(id, skills)
     local all = _G.GearQuest and _G.GearQuest.CraftSkills
     local craft = type(all) == "table" and all[id]
     local need = type(craft) == "table" and tonumber(craft.skill)
-    local have = need and skills and skills[craft.profession]
+    local have = need and self:Skill(skills, craft.profession)
     if not have then return false end
     if have.rank >= need then return true end
     return false, craft.profession, need
