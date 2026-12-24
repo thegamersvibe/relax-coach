@@ -13,7 +13,9 @@ import (
 // one culpability cutoff. Events are read in the given (log) order. A dead
 // player counts as alive again where cfg.Revivals revives him, not at the
 // raw RESURRECT line: a resurrection his next health sample contradicts and
-// that is never accepted leaves him dead.
+// that is never accepted leaves him dead. A priest counts as dead at his death
+// line, not at the killing hit: his spirit still heals, so the raid has not
+// lost him yet.
 func WipeCall(f model.Fight, p Death) model.Opt {
 	players := map[string]bool{}
 	var ids []string

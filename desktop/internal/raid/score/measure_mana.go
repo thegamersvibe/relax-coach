@@ -71,33 +71,63 @@ func manaViews(f model.Fight, all map[string]*playerView, c cfg.Config) {
 }
 
 // asIfHeLived is all with the other healers' need read as if healer v had not
-// died; nil when he did not die or is not judged over need time. The killing
+// died; empty when he did not die or is not judged over need time. The killing
 // hit's 0 health goes with the death, or his corpse would be their patient to
 // the end of the pull. A wound from before it stays: without the death he
 // would have had it too.
-func asIfHeLived(f model.Fight, v *playerView, all map[string]*playerView, c cfg.Config) map[string]*playerView {
+func asIfHeLived(f model.Fight, v *playerView, all map[string]*playerView, c cfg.Config) (outs []map[string]*playerView) {
 	if !needAware(v, c) {
 		return nil
 	}
-	events := ordered(f.Events)
-	lived := slices.DeleteFunc(slices.Clone(events), func(e model.Event) bool { return e.Dst.ID == v.actor.ID && e.IsDeath() })
-	if len(lived) == len(events) {
-		return nil
-	}
-	for i, e := range lived {
-		if e.InfoUnit == v.actor.ID && e.HP.V <= 0 {
-			lived[i].HP = model.Opt{}
+	inOrder := f
+	inOrder.Events = ordered(f.Events)
+	late, open := cfg.PriestDeaths(inOrder)
+	mine := func(i int, e model.Event) bool { return e.Dst.ID == v.actor.ID && (e.IsDeath() || open[i]) }
+	for k, e := range inOrder.Events {
+		if !mine(k, e) {
+			continue
 		}
-	}
-	out := maps.Clone(all)
-	for id, p := range all {
-		if p != v && p.role == "healer" {
-			q := *p
-			q.mana = readHealerMana(f, lived, p, all, c)
-			out[id] = &q
+		if hit, ok := late[k]; ok && hit < 0 {
+			continue // the second line of the same death
 		}
+		var lived []model.Event
+		for _, e := range inOrder.Events {
+			if e.Dst.ID == v.actor.ID && e.IsDeath() {
+				continue
+			}
+			if e.InfoUnit == v.actor.ID && e.HP.V <= 0 {
+				e.HP = model.Opt{}
+			}
+			lived = append(lived, e)
+		}
+		out := maps.Clone(all)
+		for id, p := range all {
+			if p != v && p.role == "healer" {
+				q := *p
+				q.mana = readHealerMana(f, lived, p, all, c)
+				out[id] = &q
+			}
+		}
+		return append(outs, out)
 	}
-	return out
+	return outs
+}
+
+// spiritStarts holds the lines at which a priest becomes a spirit: the hit
+// that killed him, or his first death line when the log wrote two.
+func spiritStarts(f model.Fight, events []model.Event) map[int]bool {
+	f.Events = events
+	late, starts := cfg.PriestDeaths(f)
+	for i, hit := range late {
+		if hit < 0 {
+			hit = i - 1
+			for hit >= 0 && !(events[hit].IsDeath() && events[hit].Dst.ID == events[i].Dst.ID) {
+				hit--
+			}
+		}
+		starts[hit] = true
+	}
+	return starts
 }
 
 type manaUnit struct {
@@ -144,20 +174,36 @@ func readHealerMana(f model.Fight, events []model.Event, v *playerView, all map[
 	// first line proving life, as in the player views (views), never at a
 	// raw RESURRECT line.
 	revive := cfg.Revivals(events)
+	// A Spirit of Redemption is dead: nobody's patient, and its health and its
+	// full mana are not his (scoring 1.14.0). What he casts as one still counts
+	// as activity (v.alive).
+	starts, spirit := spiritStarts(f, events), map[string]bool{}
+	var asSpirit []interval // the healer's own time as one
+	mySpirit := func(t int64, on bool) {
+		if on && !spirit[me] {
+			asSpirit = append(asSpirit, interval{t, end})
+		} else if !on && spirit[me] {
+			asSpirit[len(asSpirit)-1].end = min(t, end)
+		}
+	}
 	for i, e := range events {
 		for _, id := range revive[i] {
+			if id == me {
+				mySpirit(e.TimeMs, false)
+			}
+			delete(spirit, id)
 			if u := units[id]; u != nil {
 				u.dead = false
 			}
 		}
-		if u := units[e.InfoUnit]; u != nil && u.dead && provesLife(e, e.InfoUnit) {
+		if u := units[e.InfoUnit]; u != nil && u.dead && !spirit[e.InfoUnit] && provesLife(e, e.InfoUnit) {
 			u.dead = false
 		}
 		if e.TimeMs < f.StartMs || e.TimeMs > end {
 			continue
 		}
 		t := e.TimeMs
-		if all[e.InfoUnit] != nil {
+		if all[e.InfoUnit] != nil && !spirit[e.InfoUnit] {
 			u := unit(e.InfoUnit)
 			if e.HP.Present && e.HPMax.Present && e.HPMax.V > 0 {
 				m.hpKnown = true
@@ -185,8 +231,12 @@ func readHealerMana(f model.Fight, events []model.Event, v *playerView, all map[
 		}
 		if all[e.Dst.ID] != nil {
 			switch {
-			case e.IsDeath():
+			case e.IsDeath() || starts[i]:
 				u := unit(e.Dst.ID)
+				if e.Dst.ID == me {
+					mySpirit(t, starts[i])
+				}
+				spirit[e.Dst.ID] = starts[i]
 				if !u.dead && inRange(u) {
 					m.harm = append(m.harm, t) // a death in heal range
 				}
@@ -230,6 +280,7 @@ func readHealerMana(f model.Fight, events []model.Event, v *playerView, all map[
 	// does for everyone. What he did, his dry time and his forced idle count
 	// only while he is alive.
 	dryNeed := overlap(dry, need)
+	living := without(v.alive, asSpirit)
 	var cooldown []interval
 	for i, r := range c.Healers.ManaRecovery {
 		var on []interval
@@ -262,7 +313,7 @@ func readHealerMana(f model.Fight, events []model.Event, v *playerView, all map[
 	// pieces his death left under the least length.
 	var forced, cut []interval
 	for _, s := range qualify(dryNeed) {
-		living := overlap([]interval{s}, v.alive)
+		living := overlap([]interval{s}, living)
 		episodes := qualify(living)
 		if len(episodes) == 0 && len(living) > 0 && living[0].start == s.start {
 			// He ran dry alive and died too soon for the least length: the
@@ -290,6 +341,23 @@ func readHealerMana(f model.Fight, events []model.Event, v *playerView, all map[
 		}
 	}
 	return m
+}
+
+// without cuts the intervals in b, sorted and disjoint, out of a.
+func without(a, b []interval) []interval {
+	for _, g := range b {
+		var out []interval
+		for _, s := range a {
+			if s.start < min(s.end, g.start) {
+				out = append(out, interval{s.start, min(s.end, g.start)})
+			}
+			if max(s.start, g.end) < s.end {
+				out = append(out, interval{max(s.start, g.end), s.end})
+			}
+		}
+		a = out
+	}
+	return a
 }
 
 // overlap intersects two sorted lists of disjoint intervals.
