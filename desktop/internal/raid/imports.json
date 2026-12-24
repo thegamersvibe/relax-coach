@@ -15,5 +15,6 @@
   "browse": ["model", "result", "death", "cfg", "score"],
   "sr": ["model", "cfg"],
   "upload": ["result"],
+  "wclog": [],
   "pipeline": ["model", "cfg", "compare", "death", "fights", "logfmt", "prepread", "result", "score", "upload", "browse"]
 }
