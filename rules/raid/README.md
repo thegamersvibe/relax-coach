@@ -100,6 +100,20 @@ The full exported shapes and JSON tags are in
 
 All file structs embed `Metadata { Schema int; Version, Source string }`.
 
+### A flask between two raids (scoring 1.13.0)
+
+A flask drunk between two raids in the same log now counts at the second raid.
+No price, role list or mechanic changes. It holds for every buff of the
+catalogue's `flask`, `elixir` and `food` items:
+
+- A buff counts at a pull if its "applied" line comes, in file order, after the
+  last point that cleared preparation, and no removal line follows.
+- Two things clear it: leaving an instance that has a difficulty without
+  rejoining it within 30 minutes, and a log header that ends a run. A buff
+  gained outside after such an exit is kept for the next run.
+- So a flask drunk inside the first raid, or before a new log header, still
+  counts as missing at the second raid when its pull snapshot does not list it.
+
 ### Deaths and activity (scoring 1.12.0)
 
 No price, role list or mechanic changes. Deaths:
