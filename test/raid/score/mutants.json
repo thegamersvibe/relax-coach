@@ -4078,13 +4078,6 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_mana.go",
-    "old": "overlap(overlap(qualify(dryNeed), v.alive), cooldown)",
-    "new": "overlap(m.episodes, cooldown)",
-    "killed_by": "TestDyingWhileDryNeverRaisesActivity",
-    "rule": "dying in a dry episode hands no casts back"
-  },
-  {
-    "file": "desktop/internal/raid/score/measure_mana.go",
     "old": "!(e.HP.Present && e.HP.V <= 0) && e.PowerType",
     "new": "e.PowerType",
     "killed_by": "TestManaAtZeroHealthIsNotDry",
@@ -4103,5 +4096,26 @@
     "new": "len(living) > 0",
     "killed_by": "TestShortDryPieces",
     "rule": "a stretch that began while he was dead is no short episode"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "if casts*(m.needMs-m.forcedMs) > m.needActiveMs*idle {",
+    "new": "if true {",
+    "killed_by": "TestDeathInShortForcedIdleNeverRaisesActivity",
+    "rule": "a stretch cut short by death raises no share"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "if casts*(m.needMs-m.forcedMs) > m.needActiveMs*idle {",
+    "new": "if false {",
+    "killed_by": "TestDyingWhileDryNeverRaisesActivity",
+    "rule": "dying in a dry episode hands no casts back"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "if span(living) >= least {",
+    "new": "if span(living) > least {",
+    "killed_by": "TestDeathInShortForcedIdleNeverRaisesActivity",
+    "rule": "the least length alive is forced idle"
   }
 ]

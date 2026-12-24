@@ -258,6 +258,9 @@ func readHealerMana(f model.Fight, events []model.Event, v *playerView, all map[
 		}
 		return out
 	}
+	// D10: forced idle only inside qualifying dry episodes. cut holds the
+	// pieces his death left under the least length.
+	var forced, cut []interval
 	for _, s := range qualify(dryNeed) {
 		living := overlap([]interval{s}, v.alive)
 		episodes := qualify(living)
@@ -267,14 +270,24 @@ func readHealerMana(f model.Fight, events []model.Event, v *playerView, all map[
 			episodes = living[:1]
 		}
 		m.episodes = append(m.episodes, episodes...)
+		if span(living) >= least {
+			forced = append(forced, overlap(living, cooldown)...)
+		} else {
+			cut = append(cut, overlap(living, cooldown)...)
+		}
 	}
-	// D10: forced idle only inside qualifying dry episodes. His death does
-	// not shorten the stretch that qualifies, else dying early in one would
-	// hand him back the casts made in it.
-	forced := overlap(overlap(qualify(dryNeed), v.alive), cooldown)
 	m.needMs, m.forcedMs = span(need), span(forced)
 	if active, known := activeSpans(v, events, c); known {
 		m.needActiveMs = span(overlap(overlap(active, need), v.alive)) - span(overlap(active, forced))
+		// Nobody knows whether a cut piece would have lasted, so the lower
+		// reading stands: it is forced idle only where that raises nothing.
+		for _, s := range cut {
+			idle, casts := span([]interval{s}), span(overlap(active, []interval{s}))
+			if casts*(m.needMs-m.forcedMs) > m.needActiveMs*idle {
+				m.forcedMs += idle
+				m.needActiveMs -= casts
+			}
+		}
 	}
 	return m
 }

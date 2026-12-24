@@ -249,6 +249,8 @@ and `contentHash` (and the planned death-verdict changes below).
   need. His active time, his dry time and his forced idle (dry episodes' time
   with every recovery on cooldown, taken out of both sides) count only while
   he is alive. So the same casts never earn more Activity because he died.
+  A dry stretch his death cut under the least length is forced idle only
+  where that does not raise his share (scoring 1.12.0).
   From 1.10.5 until 1.11.0 need time stopped at his death; scores made in
   between gave a healer who died too much Activity, or left it out. Life and
   range follow the player views: a dead player is alive again at the
@@ -939,7 +941,7 @@ the newer architect ruling; none are calibrated):
 | Part | Measure weights | Phase-1 consumer meaning |
 |---|---|---|
 | `output` | `boss_damage: 100` | DPS **and tanks**, each against their own role's median; two tanks are provisional, one is unmeasured |
-| `activity` | `active_time: 100` | Cast/swing activity against the role median |
+| `activity` | `active_time: 100` | Cast/swing activity against the spec's public median per boss (since 1.11.0), else the role median |
 | `mechanics` | `deaths: 50`, `avoidable: 30`, `boss_swings: 20` | Avoidable is unmeasured until mechanics are enabled; tanks have no boss-swings measure |
 | `preparation` | `stock: 30`, `bag_gear: 30`, `used: 40` | Prep-report stock and better gear; used is unmeasured until a consumable aura map exists |
 

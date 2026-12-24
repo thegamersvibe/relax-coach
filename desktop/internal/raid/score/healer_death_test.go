@@ -105,6 +105,36 @@ func TestDyingWhileDryNeverRaisesActivity(t *testing.T) {
 	}
 }
 
+// Dry with every recovery on cooldown and dead within the least length:
+// nobody knows whether the stretch would have lasted, so it must not shorten
+// his need time and raise the share (reviewer's case: 50.0 became 52.7).
+func TestDeathInShortForcedIdleNeverRaisesActivity(t *testing.T) {
+	c := shareConfig(t, nil)
+	alive := shareFight(true, shareRow{"healer", "PRIEST.holy", 20000}, shareRow{"dps", "WARRIOR.fury", 60000}, shareRow{"healer", "PRIEST.holy", 40000})
+	me := alive.Players[0]
+	alive.Events = append(alive.Events, hurt(100001, alive, alive.Players[1], 5000), manaAt(100002, me, 50),
+		castBy(100003, me, majorManaPotion), castBy(100003, me, darkRune), manaAt(150000, me, 5))
+	short := alive
+	short.Events = append(append([]model.Event{}, alive.Events...), manaAt(152000, me, 50))
+	was := part(t, playerScore(t, shareNight(model.RunRaid, short, c), me), "activity")
+	if !was.Tenths.Present || was.Evidence.Counts["forced_idle_ms"] != 0 {
+		t.Fatalf("control: %+v", was)
+	}
+	for _, at := range []int64{150500, 152000, 152499} {
+		f := alive
+		f.Events = append(append([]model.Event{}, alive.Events...), died(at, me))
+		got := part(t, playerScore(t, shareNight(model.RunRaid, f, c), me), "activity")
+		if got.Tenths.V > was.Tenths.V || got.Evidence.Counts["forced_idle_ms"] != 0 {
+			t.Errorf("death at %d: %+v, short stretch alive %+v", at, got, was)
+		}
+	}
+	f := alive
+	f.Events = append(append([]model.Event{}, alive.Events...), died(152500, me))
+	if got := part(t, playerScore(t, shareNight(model.RunRaid, f, c), me), "activity"); got.Evidence.Counts["forced_idle_ms"] != 2500 {
+		t.Errorf("a full least length before the death is forced idle: %+v", got)
+	}
+}
+
 // Need is another player's: a healer hurt alone has nobody to heal but
 // himself, and his death must not be able to end it.
 func TestHealerNeedIsAnotherPlayer(t *testing.T) {
