@@ -42,7 +42,7 @@ fi
 class ReleaseGateTests(unittest.TestCase):
     def run_release(self, version, *, old_app=None, gate_rc=0, stale_asset=False, stale_sum=False,
                     npm="exit 0\n", bare_path=False, goflags=None, client_file=CLIENT_ID + "\n",
-                    settings=None, source=None, page_rc=0, build_rc=0, trace=False):
+                    settings=None, source=None, page_rc=0, build_rc=0, trace=False, script=None):
         """client_file is the private file's text (None: no such file); settings
         are extra environment variables, None removing one."""
         with tempfile.TemporaryDirectory() as temp:
@@ -50,7 +50,7 @@ class ReleaseGateTests(unittest.TestCase):
             (root / "scripts").mkdir()
             (root / "desktop").mkdir()
             (root / "bin").mkdir()
-            shutil.copyfile(ROOT / "scripts/release.sh", root / "scripts/release.sh")
+            (root / "scripts/release.sh").write_text(script or (ROOT / "scripts/release.sh").read_text())
             shutil.copyfile(ROOT / "scripts/build_guild_bundle.py", root / "scripts/build_guild_bundle.py")
             shutil.copyfile(ROOT / "desktop/addon_update.go", root / "desktop/addon_update.go")
             (root / CLIENT_SOURCE).write_text(source or (ROOT / CLIENT_SOURCE).read_text())
@@ -140,21 +140,41 @@ class ReleaseGateTests(unittest.TestCase):
                     self.assertIn(" -tags serverscoringlive ", line + " ", line)
                 self.assertEqual(self.goflags, ["goflags|"] * 4, "inherited GOFLAGS reached go")
 
-    def test_both_test_passes_split_on_one_pattern(self):
-        # Different patterns in the two passes would silently drop tests.
-        result, _ = self.run_release("1.9.8")
+    def check_test_passes(self, script, workflow):
+        result, _ = self.run_release("1.9.8", script=script)
         self.assertEqual(result.returncode, 0, result.stderr)
-        # The exe's raid page test comes after the build and is not a pass.
-        tests = [line for line in self.order if line.startswith("go|test ") and line.endswith(" ./...")]
-        release = [re.fullmatch(r"go\|test .* -(skip|run) (\S+) \./\.\.\.", line) for line in tests]
-        self.assertTrue(all(release), tests)
-        workflow = (ROOT / ".github/workflows/ci.yml").read_text()
+        # Whole commands, so an extra -run or -skip, an added -short or a
+        # dropped -race can't hide tests. The exe's raid page test comes after
+        # the build and is not a pass.
         step = re.search(r"(?m)^ +half='(\S+)'\n((?: +go test .*\n)+)", workflow)
         self.assertIsNotNone(step)
-        ci = re.findall(r'(?m)^ +go test .* -(skip|run) "\$half" \./\.\.\.$', step[2])
-        self.assertEqual([m[1] for m in release], ["skip", "run"])
-        self.assertEqual(ci, ["skip", "run"])
-        self.assertEqual({m[2] for m in release}, {step[1]})
+        self.assertEqual([line.strip() for line in step[2].splitlines()],
+                         [f'go test -race -count=1 -timeout 20m {flag} "$half" ./...' for flag in ("-skip", "-run")],
+                         "ci.yml: test passes changed")
+        tests = [line for line in self.order if line.startswith("go|test ")]
+        self.assertEqual(tests, [f"go|test -tags serverscoringlive -timeout 20m {flag} {step[1]} ./..." for flag in ("-skip", "-run")]
+                         + ["go|test -tags serverscoringlive -count=1 -v -run ^TestReleaseExeRaidPage$ ."],
+                         "release.sh: test passes changed")
+
+    def test_both_test_passes_split_on_one_pattern(self):
+        # Different patterns in the two passes would silently drop tests.
+        self.check_test_passes((ROOT / "scripts/release.sh").read_text(),
+                               (ROOT / ".github/workflows/ci.yml").read_text())
+
+    def test_weakened_test_passes_are_refused(self):
+        texts = {"release.sh": (ROOT / "scripts/release.sh").read_text(),
+                 "ci.yml": (ROOT / ".github/workflows/ci.yml").read_text()}
+        changes = [(file, f'{flag} "${half}"', f'{extra} {flag} "${half}"')
+                   for file, half in (("ci.yml", "half"), ("release.sh", "HALF")) for flag in ("-skip", "-run")
+                   for extra in ("-run ^TestOnlyThis", "-skip=^TestNotThis", "-short")]
+        changes += [("ci.yml", f'-race -count=1 -timeout 20m {flag} "$half"', f'-count=1 -timeout 20m {flag} "$half"')
+                    for flag in ("-skip", "-run")]
+        for file, old, new in changes:
+            with self.subTest(file=file, new=new):
+                self.assertEqual(texts[file].count(old), 1)
+                changed = dict(texts, **{file: texts[file].replace(old, new)})
+                with self.assertRaisesRegex(AssertionError, "test passes changed"):
+                    self.check_test_passes(changed["release.sh"], changed["ci.yml"])
 
     def test_server_scoring_constant_follows_the_release_tag(self):
         live = (ROOT / "desktop/internal/raid/upload/server_scoring_live.go").read_text()
