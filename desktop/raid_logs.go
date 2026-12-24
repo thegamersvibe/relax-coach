@@ -141,9 +141,10 @@ func raidLogChoicesWithReadDir(installation string, readDir func(string) ([]os.D
 		}
 		file := raidLogFile{Path: filepath.Join(folder, name), Modified: info.ModTime(), Bytes: info.Size()}
 		// A log moved back from the archive has a reset file time, so the
-		// start in the name goes first.
+		// start in the name goes first. A start still to come was written by a
+		// PC with a wrong clock, so the last write counts.
 		if stamp := raidLiveLog.FindStringSubmatch(name); stamp != nil {
-			if when, ok := raidLogStart(stamp[1]); ok {
+			if when, ok := raidLogStart(stamp[1]); ok && !when.After(time.Now()) {
 				file.Modified, file.Started = when, true
 			}
 		}

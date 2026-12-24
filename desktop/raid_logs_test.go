@@ -176,6 +176,46 @@ func TestRaidLogNameDatePlacesLog(t *testing.T) {
 	}
 }
 
+// A PC whose clock was wrong can write a start that is still to come. That log
+// is placed by its last write, not first until the date has passed.
+func TestRaidLogFutureNameDateUsesLastWrite(t *testing.T) {
+	root := t.TempDir()
+	logs := filepath.Join(root, "Logs")
+	if err := os.MkdirAll(logs, 0700); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().Truncate(time.Second)
+	name := func(start time.Time) string {
+		return "WoWCombatLog-" + start.Format("010206_150405") + ".txt"
+	}
+	future, recent := name(now.AddDate(1, 0, 0)), name(now.Add(-24*time.Hour))
+	check := func(written time.Time, want ...string) {
+		t.Helper()
+		if err := os.Chtimes(filepath.Join(logs, future), written, written); err != nil {
+			t.Fatal(err)
+		}
+		got, err := raidLogChoices(root)
+		if err != nil || len(got) != 2 || filepath.Base(got[0].Path) != want[0] || filepath.Base(got[1].Path) != want[1] {
+			t.Fatalf("choices=%v err=%v, want %v", got, err, want)
+		}
+		for _, file := range got {
+			if filepath.Base(file.Path) == future && (file.Started || !file.Modified.Equal(written)) {
+				t.Fatalf("%+v, want last written %s", file, written)
+			}
+		}
+	}
+	for _, file := range []string{future, recent} {
+		if err := os.WriteFile(filepath.Join(logs, file), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check(now.Add(-48*time.Hour), recent, future)
+	check(now.Add(-time.Hour), future, recent)
+	if found := raidLogFound(root); !strings.Contains(found, future+" (last written ") {
+		t.Fatal(found)
+	}
+}
+
 // The Warcraft Logs app moves logs into Logs/warcraftlogsarchive, renames them
 // and resets their file time.
 func TestRaidLogArchiveDiscovery(t *testing.T) {
