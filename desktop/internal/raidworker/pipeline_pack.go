@@ -107,7 +107,7 @@ func pipelineBuild(ctx context.Context, conf Config, rules cfg.Config, work, out
 		if m.err != nil {
 			return Pack{}, nil, m.err
 		}
-		return Pack{}, nil, ErrPackBuild
+		return Pack{refused: packRefusal(e.Error())}, nil, ErrPackBuild
 	}
 	// guardedFile covers only the reads. Fight replay and pack encoding run
 	// after the last one, so the run budget and memory ceiling are checked
@@ -142,7 +142,7 @@ func pipelineBuild(ctx context.Context, conf Config, rules cfg.Config, work, out
 		if night.PackError == upload.ErrPackLimit.Error() {
 			return Pack{}, nil, ErrPackLimit
 		}
-		return Pack{}, nil, ErrPackBuild
+		return Pack{refused: packRefusal(night.PackError)}, nil, ErrPackBuild
 	}
 	var formatTwo []upload.PackInput
 	for _, p := range night.Packs {

@@ -2,6 +2,7 @@ package score
 
 import (
 	"cmp"
+	"maps"
 	"math/big"
 	"slices"
 	"strings"
@@ -67,6 +68,36 @@ func manaViews(f model.Fight, all map[string]*playerView, c cfg.Config) {
 		}
 		v.mana = readHealerMana(f, events, v, all, c)
 	}
+}
+
+// asIfHeLived is all with the other healers' need read as if healer v had not
+// died; nil when he did not die or is not judged over need time. The killing
+// hit's 0 health goes with the death, or his corpse would be their patient to
+// the end of the pull. A wound from before it stays: without the death he
+// would have had it too.
+func asIfHeLived(f model.Fight, v *playerView, all map[string]*playerView, c cfg.Config) map[string]*playerView {
+	if !needAware(v, c) {
+		return nil
+	}
+	events := ordered(f.Events)
+	lived := slices.DeleteFunc(slices.Clone(events), func(e model.Event) bool { return e.Dst.ID == v.actor.ID && e.IsDeath() })
+	if len(lived) == len(events) {
+		return nil
+	}
+	for i, e := range lived {
+		if e.InfoUnit == v.actor.ID && e.HP.V <= 0 {
+			lived[i].HP = model.Opt{}
+		}
+	}
+	out := maps.Clone(all)
+	for id, p := range all {
+		if p != v && p.role == "healer" {
+			q := *p
+			q.mana = readHealerMana(f, lived, p, all, c)
+			out[id] = &q
+		}
+	}
+	return out
 }
 
 type manaUnit struct {
@@ -135,7 +166,9 @@ func readHealerMana(f model.Fight, events []model.Event, v *playerView, all map[
 			if e.X.Present && e.Y.Present {
 				u.x, u.y = e.X, e.Y
 			}
-			if e.InfoUnit == me && e.PowerType == model.Some(0) && e.Power.Present && e.PowerMax.Present && e.PowerMax.V > 0 {
+			// At 0 health the log writes 0 mana whatever he had left: that is
+			// the death, not a dry healer.
+			if e.InfoUnit == me && !(e.HP.Present && e.HP.V <= 0) && e.PowerType == model.Some(0) && e.Power.Present && e.PowerMax.Present && e.PowerMax.V > 0 {
 				pct := e.Power.V * 100 / e.PowerMax.V
 				if !m.samples || pct < m.minPct {
 					m.minPct = pct
@@ -225,14 +258,36 @@ func readHealerMana(f model.Fight, events []model.Event, v *playerView, all map[
 		}
 		return out
 	}
-	m.episodes = qualify(overlap(dryNeed, v.alive))
-	// D10: forced idle only inside qualifying dry episodes. His death does
-	// not shorten the stretch that qualifies, else dying early in one would
-	// hand him back the casts made in it.
-	forced := overlap(overlap(qualify(dryNeed), v.alive), cooldown)
+	// D10: forced idle only inside qualifying dry episodes. cut holds the
+	// pieces his death left under the least length.
+	var forced, cut []interval
+	for _, s := range qualify(dryNeed) {
+		living := overlap([]interval{s}, v.alive)
+		episodes := qualify(living)
+		if len(episodes) == 0 && len(living) > 0 && living[0].start == s.start {
+			// He ran dry alive and died too soon for the least length: the
+			// missed recovery stays missed.
+			episodes = living[:1]
+		}
+		m.episodes = append(m.episodes, episodes...)
+		if span(living) >= least {
+			forced = append(forced, overlap(living, cooldown)...)
+		} else {
+			cut = append(cut, overlap(living, cooldown)...)
+		}
+	}
 	m.needMs, m.forcedMs = span(need), span(forced)
 	if active, known := activeSpans(v, events, c); known {
 		m.needActiveMs = span(overlap(overlap(active, need), v.alive)) - span(overlap(active, forced))
+		// Nobody knows whether a cut piece would have lasted, so the lower
+		// reading stands: it is forced idle only where that raises nothing.
+		for _, s := range cut {
+			idle, casts := span([]interval{s}), span(overlap(active, []interval{s}))
+			if casts*(m.needMs-m.forcedMs) > m.needActiveMs*idle {
+				m.forcedMs += idle
+				m.needActiveMs -= casts
+			}
+		}
 	}
 	return m
 }

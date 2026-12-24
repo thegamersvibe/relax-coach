@@ -248,6 +248,27 @@
     "killed_by": "TestRaidwideWindowEdgesAndSources"
   },
   {
+    "file": "desktop/internal/raid/death/death.go",
+    "old": "\t\tif i, ok = v.died(i); !ok {\n",
+    "new": "\t\tif _, ok = v.died(i); !ok {\n",
+    "killed_by": "TestSpiritDeathJudgedAtTheHit",
+    "rule": "1.12.0 fix 2: the death is judged at the hit"
+  },
+  {
+    "file": "desktop/internal/raid/death/recaps.go",
+    "old": "\t\ti, ok := v.died(i)\n",
+    "new": "\t\t_, ok := v.died(i)\n",
+    "killed_by": "TestSpiritDeathJudgedAtTheHit",
+    "rule": "1.12.0 fix 2: the recap ends at the hit"
+  },
+  {
+    "file": "desktop/internal/raid/death/view.go",
+    "old": "\t\treturn j, j >= 0\n",
+    "new": "\t\treturn max(j, 0), true\n",
+    "killed_by": "TestSpiritDeathJudgedAtTheHit",
+    "rule": "1.12.0 fix 2: the second line of one death is no row"
+  },
+  {
     "file": "desktop/internal/raid/death/rule_unavoidable.go",
     "old": "c.view.alive(id, from)",
     "new": "c.view.alive(id, c.at)",
@@ -419,8 +440,8 @@
   },
   {
     "file": "desktop/internal/raid/death/rule_pulled_aggro.go",
-    "old": "for _, e := range c.view.events[:c.end+1] {",
-    "new": "for _, e := range c.view.events[c.start:c.end+1] {",
+    "old": "e := range c.view.events[:c.end+1] {",
+    "new": "e := range c.view.events[c.start:c.end+1] {",
     "killed_by": "TestPulledAggroDamageOnlyAndFightReach"
   },
   {
@@ -490,6 +511,41 @@
     "killed_by": "TestLostBossMissedSwingsAndNoHit"
   },
   {
+    "file": "desktop/internal/raid/death/rule_lost_boss.go",
+    "old": "slices.Contains(c.view.revive[i], holder)",
+    "new": "i < 0",
+    "killed_by": "TestLostBossGapStartsAtTheRevival",
+    "rule": "1.12.0 fix 1: the lost-boss gap starts again at the tank's revival"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_lost_boss.go",
+    "old": "slices.Contains(c.view.revive[i], holder)",
+    "new": "len(c.view.revive[i]) > 0",
+    "killed_by": "TestLostBossGapStartsAtTheRevival",
+    "rule": "1.12.0 fix 1: only the holder's own revival restarts his gap"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_pulled_aggro.go",
+    "old": "slices.Contains(c.view.revive[i], c.victim.ID)",
+    "new": "i < 0",
+    "killed_by": "TestPulledAggroStartsAtTheRevival",
+    "rule": "1.12.0 fix 1: a hit from an earlier life is no pull"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_pulled_aggro.go",
+    "old": "slices.Contains(c.view.revive[i], c.victim.ID)",
+    "new": "len(c.view.revive[i]) > 0",
+    "killed_by": "TestPulledAggroStartsAtTheRevival",
+    "rule": "1.12.0 fix 1: only the victim's own revival clears his opener"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_pulled_aggro.go",
+    "old": "\t\t\tfirstVictim = model.Opt{}\n",
+    "new": "\t\t\tfirstVictim, firstTank = model.Opt{}, model.Opt{}\n",
+    "killed_by": "TestPulledAggroDamageOnlyAndFightReach",
+    "rule": "1.12.0 fix 1: the tanks' first damage stays the whole fight's"
+  },
+  {
     "file": "desktop/internal/raid/death/rule_unavoidable.go",
     "old": "!environmental(*killing)",
     "new": "false && !environmental(*killing)",
@@ -527,14 +583,14 @@
   },
   {
     "file": "desktop/internal/raid/death/rule_pulled_aggro.go",
-    "old": "for _, e := range c.view.events[:c.end+1] {",
-    "new": "for _, e := range c.view.events {",
+    "old": "e := range c.view.events[:c.end+1] {",
+    "new": "e := range c.view.events {",
     "killed_by": "TestAggroActionsAfterDeathExcluded"
   },
   {
     "file": "desktop/internal/raid/death/rule_lost_boss.go",
-    "old": "for _, e := range c.view.events[:c.end+1] {",
-    "new": "for _, e := range c.view.events {",
+    "old": "e := range c.view.events[:c.end+1] {",
+    "new": "e := range c.view.events {",
     "killed_by": "TestAggroActionsAfterDeathExcluded"
   },
   {
@@ -728,6 +784,20 @@
     "new": "c.view.f.Roles[c.victim.ID])) && (n >= 0 || admitted(c, m, n == 0)) {",
     "killed_by": "TestAvoidableDeathNeedsAdmittedHit",
     "rule": "E7 death needs admitted hit"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_avoidable.go",
+    "old": "\tif killing {\n\t\tm.OnePerSource = false",
+    "new": "\tif false {\n\t\tm.OnePerSource = false",
+    "killed_by": "TestAvoidableDeathOnePerSource",
+    "rule": "1.12.0 fix 4: a second contact of the same boulder can own the death"
+  },
+  {
+    "file": "desktop/internal/raid/death/rule_avoidable.go",
+    "old": "\tif killing {\n\t\tm.OnePerSource = false",
+    "new": "\tif true {\n\t\tm.OnePerSource = false",
+    "killed_by": "TestAvoidableDeathOnePerSource",
+    "rule": "1.12.0 fix 4: a majority still counts one hit per boulder"
   },
   {
     "file": "desktop/internal/raid/death/rule_avoidable.go",

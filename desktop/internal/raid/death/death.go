@@ -54,7 +54,7 @@ type context struct {
 	mechanics  []cfg.Mechanic
 	victim     model.Actor
 	at         int64
-	start, end int // absolute event indices; end identifies this UNIT_DIED line
+	start, end int // absolute event indices; end identifies this death (fightView.died)
 	window     []model.Event
 	wipeCall   model.Opt
 	// The encounter's threat reset (threat_reset_spell_ids within
@@ -89,6 +89,10 @@ func Review(f model.Fight, runEndMs int64, config cfg.Config) ([]model.Death, []
 		if !e.IsDeath() || !ok {
 			continue
 		}
+		if i, ok = v.died(i); !ok {
+			continue
+		}
+		e = v.events[i]
 		if e.TimeMs > runEndMs {
 			excluded++
 			continue

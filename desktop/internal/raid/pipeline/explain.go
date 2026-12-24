@@ -898,7 +898,9 @@ func explainPlayer(in ExplainInput) (why, next, diag []string) {
 	}
 	why = append(why, switchLines(in)...)
 	why = append(why, noPeerLines(in)...)
-	why = append(why, offTankLines(in)...)
+	if line := tankUnscoredLine(in); line != "" {
+		why = append(why, line)
+	}
 	why = append(why, tankSwingLines(in)...)
 	// Next raid: only measured, player-controllable causes, ranked by the
 	// points their own cause lost (a measure's share of its part's loss).
@@ -940,12 +942,13 @@ func explainPlayer(in ExplainInput) (why, next, diag []string) {
 
 // noPeerLines is the 1.9.11 C2 card fact: one line per counted pull where a
 // role-relative part was not applicable because no other player of the role
-// was on the pull, naming only the parts that were not applicable.
+// was on the pull, naming only the parts that were not applicable. A tank's
+// pulls are in tankUnscoredLine.
 func noPeerLines(in ExplainInput) []string {
 	counted, _ := countedFights(in)
 	var lines []string
 	for _, fs := range in.Night.Fights {
-		if counted[fs.FightID] == nil {
+		if counted[fs.FightID] == nil || fs.Role == "tank" {
 			continue
 		}
 		var names []string
@@ -968,17 +971,54 @@ func noPeerLines(in ExplainInput) []string {
 	return lines
 }
 
-// offTankLines is the 1.9.11 R2 card fact: one line per counted pull the
-// player off-tanked adds on.
-func offTankLines(in ExplainInput) []string {
+// tankUnscoredLine is one line for the counted boss pulls whose Output or
+// Activity had no fair tank number (scoring 1.12.0): the only tank on the
+// pull, or a damage dealer who off-tanked adds. "" without such a pull.
+func tankUnscoredLine(in ExplainInput) string {
 	counted, _ := countedFights(in)
-	var lines []string
+	var output, activity, both int
 	for _, fs := range in.Night.Fights {
-		if counted[fs.FightID] != nil && slices.Contains(fs.Flags, model.FlagOffTank) {
-			lines = append(lines, "Off-tanking adds: Output and Activity not scored on this pull")
+		if counted[fs.FightID] == nil || !in.Fights[fs.FightID].Boss {
+			continue
+		}
+		offTank := slices.Contains(fs.Flags, model.FlagOffTank)
+		noOutput, noActivity := offTank, offTank
+		for _, p := range fs.Parts {
+			if fs.Role == "tank" && p.Evidence.Counts[score.NoRolePeer] == 1 {
+				noOutput = noOutput || p.Name == "output"
+				noActivity = noActivity || p.Name == "activity"
+			}
+		}
+		if noOutput {
+			output++
+		}
+		if noActivity {
+			activity++
+		}
+		if noOutput && noActivity {
+			both++
 		}
 	}
-	return lines
+	pulls := func(n int) string {
+		if n == 1 {
+			return "1 boss pull"
+		}
+		return strconv.Itoa(n) + " boss pulls"
+	}
+	text := ""
+	switch {
+	case output == 0 && activity == 0:
+		return ""
+	case output == both && activity == both:
+		text = "Output and Activity not scored on " + pulls(both)
+	case activity == 0:
+		text = "Output not scored on " + pulls(output)
+	case output == 0:
+		text = "Activity not scored on " + pulls(activity)
+	default:
+		text = "Output not scored on " + pulls(output) + ", Activity on " + strconv.Itoa(activity)
+	}
+	return text + ": no fair tank number to compare with"
 }
 
 // killsOnlyLine names the officers' Kills only rule (scoring 1.10.5 section

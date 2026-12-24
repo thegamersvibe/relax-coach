@@ -171,6 +171,7 @@ func raidPrepScores(data []byte, fights []model.Fight, deaths []model.Death, c c
 // written at clock offset +3 with deaths; the prep report sits inside the UTC
 // window only when the offset is applied.
 func TestRaidPrepStreamedDeathsOffsetAndSave(t *testing.T) {
+	t.Parallel() // only reads package state; the tests that swap it are serial and restore it first
 	path, _ := syntheticNightFile(t, 6<<20, 60, 0)
 	c, err := raidConfig()
 	if err != nil {

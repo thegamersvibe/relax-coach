@@ -39,6 +39,9 @@ type WipeView struct {
 func DeathRows(f model.Fight, deaths []model.Death, c cfg.Config) []DeathView {
 	events := append([]model.Event{}, f.Events...)
 	sort.SliceStable(events, func(i, j int) bool { return events[i].TimeMs < events[j].TimeMs })
+	ordered := f
+	ordered.Events = events
+	spirit := cfg.SpiritDeaths(ordered)
 	used := map[int]bool{}
 	out := []DeathView{}
 	for _, d := range deaths {
@@ -55,11 +58,18 @@ func DeathRows(f model.Fight, deaths []model.Death, c cfg.Config) []DeathView {
 		}
 		end := -1
 		for i, e := range events {
-			if !used[i] && e.IsDeath() && e.Dst.ID == d.Player.ID && e.TimeMs == d.TimeMs {
-				end = i
-				used[i] = true
-				break
+			if used[i] || !e.IsDeath() || e.Dst.ID != d.Player.ID {
+				continue
 			}
+			if e.TimeMs == d.TimeMs {
+				end = i
+			} else if j, ok := spirit[i]; ok && j >= 0 && events[j].TimeMs == d.TimeMs {
+				end = j + 1 // his death stands at the hit that killed him
+			} else {
+				continue
+			}
+			used[i] = true
+			break
 		}
 		for i := end - 1; i >= 0; i-- {
 			e := events[i]

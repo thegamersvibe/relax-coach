@@ -5,8 +5,6 @@ import (
 	"reflect"
 	"sort"
 	"testing"
-
-	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 )
 
 // The wire "spec" enum mirrors the site reader (pinned by the site-schema
@@ -15,7 +13,7 @@ import (
 // stay in the enum until the site narrows its reader and the snapshot is
 // repinned together with schema.json; the app never emits them meanwhile.
 func TestWireSpecEnumCoversRuleSpecs(t *testing.T) {
-	c, err := cfg.Load("../../../../rules/raid")
+	c, err := shippedRules()
 	if err != nil {
 		t.Fatal(err)
 	}

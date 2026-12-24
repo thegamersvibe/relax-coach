@@ -147,6 +147,13 @@
     "rule": "1.9.12 N3: the Why line names each unclear pull whose output was not scored"
   },
   {
+    "file": "desktop/internal/raid/pipeline/deaths.go",
+    "old": "ok && j >= 0 && events[j].TimeMs == d.TimeMs",
+    "new": "ok && j < 0",
+    "killed_by": "TestSpiritDeathRowKeepsKilledBy",
+    "rule": "1.12.0 fix 2: a spirit's death row keeps its killer"
+  },
+  {
     "file": "desktop/internal/raid/pipeline/page.go",
     "old": "\tif s.OutputFormUnclearOnEveryPull() {\n\t\treturn \"\", model.NoRankFormUnclear\n",
     "new": "\tif false && s.OutputFormUnclearOnEveryPull() {\n\t\treturn \"\", model.NoRankFormUnclear\n",
@@ -356,6 +363,34 @@
     "rule": "FU-W3 (a): the Why reads the stored facts, never the events; read from the events, the streamed read (events dropped) has no facts and loses the lines"
   },
   {
+    "file": "desktop/internal/raid/pipeline/night_explain.go",
+    "old": "result.CutUnits(best.Name, max(1, room-result.LineUnits(before+after)))",
+    "new": "best.Name",
+    "killed_by": "TestExplainLineLimitKeepsComparison",
+    "rule": "a long boss name gives way to the comparison"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/night_explain.go",
+    "old": "if result.LineUnits(example+note) <= room {",
+    "new": "if true {",
+    "killed_by": "TestExplainLineLimitKeepsComparison",
+    "rule": "the death note only where it fits whole"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/night_explain.go",
+    "old": "-len(\"Pull 999: \"))",
+    "new": "+0*len(\"Pull 999: \"))",
+    "killed_by": "TestExplainLineLimitKeepsComparison",
+    "rule": "room for the pull prefix"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain_activity.go",
+    "old": "\t\tif len(from) == 3 {\n",
+    "new": "\t\tif len(from) == 4 {\n",
+    "killed_by": "TestExplainLineLimitMixedNight",
+    "rule": "the three-way comparison keeps its end"
+  },
+  {
     "file": "desktop/internal/raid/pipeline/page.go",
     "old": "MeleeCells: meleeCellsReady, Swings: playerAvoid.Swings, dropped: dropped})",
     "new": "MeleeCells: meleeCellsReady, dropped: dropped})",
@@ -432,5 +467,26 @@
     "new": "_ = share\n\t\t\tw.Quo(w, group)",
     "killed_by": "TestTrashDamageDoesNotReplaceTheBossAbility",
     "rule": "issue 191: damage on trash counts at the trash share"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "if counted[fs.FightID] == nil || fs.Role == \"tank\" {",
+    "new": "if counted[fs.FightID] == nil {",
+    "killed_by": "TestExplain_TankUnscoredLine",
+    "rule": "a tank has one line, not one per pull"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "if counted[fs.FightID] == nil || !in.Fights[fs.FightID].Boss {",
+    "new": "if counted[fs.FightID] == nil {",
+    "killed_by": "TestExplain_TankUnscoredLine",
+    "rule": "boss pulls only"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "case output == both && activity == both:",
+    "new": "case output == activity:",
+    "killed_by": "TestExplain_TankUnscoredLine",
+    "rule": "one phrase only when both parts miss the same pulls"
   }
 ]

@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-var Version = "1.9.20" // May be overridden with -X main.Version for private verification builds.
+var Version = "2.0.0" // May be overridden with -X main.Version for private verification builds.
 const Repo = "thegamersvibe/relax-coach"
 const RulesSchema = 1
 

@@ -151,3 +151,17 @@ func TestGearViewPercentClampAndHiddenBagPercent(t *testing.T) {
 		t.Fatal("report shows an unclamped or hidden percentage")
 	}
 }
+
+// While several talent guides fit, the addon saves the source "unclear": the report must not show the spec as certain.
+func TestReportSaysSpecNotSureYet(t *testing.T) {
+	for source, want := range map[string]string{"unclear": " · not sure yet</span>", "default": " · default</span>", "talents": "</span>", "manual": "</span>"} {
+		c := gearTestChar(t, `snapshot={name="Probe",level=22,class="PALADIN",xpMax=10000}, gear={status="ok",spec="holy",specSource="`+source+`",slots={}}`)
+		html, err := renderReportBody(View{Chars: []CharView{c}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(html, `Where the spec came from: `+source+`">Spec <b>Holy</b>`+want) {
+			t.Errorf("%s: spec chip should end in %q", source, want)
+		}
+	}
+}
