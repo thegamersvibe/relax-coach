@@ -92,10 +92,25 @@ class ReleaseGateTests(unittest.TestCase):
                 result, _ = self.run_release("1.9.8", goflags=goflags)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 go = [line for line in self.order if line.startswith("go|")]
-                self.assertEqual([line.split()[0] for line in go], ["go|test", "go|build"], go)
+                self.assertEqual([line.split()[0] for line in go], ["go|test", "go|test", "go|build"], go)
                 for line in go:
                     self.assertIn(" -tags serverscoringlive ", line + " ", line)
-                self.assertEqual(self.goflags, ["goflags|", "goflags|"], "inherited GOFLAGS reached go")
+                self.assertEqual(self.goflags, ["goflags|"] * 3, "inherited GOFLAGS reached go")
+
+    def test_both_test_passes_split_on_one_pattern(self):
+        # Different patterns in the two passes would silently drop tests.
+        result, _ = self.run_release("1.9.8")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        tests = [line for line in self.order if line.startswith("go|test ")]
+        release = [re.fullmatch(r"go\|test .* -(skip|run) (\S+) \./\.\.\.", line) for line in tests]
+        self.assertTrue(all(release), tests)
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text()
+        step = re.search(r"(?m)^ +half='(\S+)'\n((?: +go test .*\n)+)", workflow)
+        self.assertIsNotNone(step)
+        ci = re.findall(r'(?m)^ +go test .* -(skip|run) "\$half" \./\.\.\.$', step[2])
+        self.assertEqual([m[1] for m in release], ["skip", "run"])
+        self.assertEqual(ci, ["skip", "run"])
+        self.assertEqual({m[2] for m in release}, {step[1]})
 
     def test_server_scoring_constant_follows_the_release_tag(self):
         live = (ROOT / "desktop/internal/raid/upload/server_scoring_live.go").read_text()
@@ -105,7 +120,7 @@ class ReleaseGateTests(unittest.TestCase):
         self.assertRegex(live, r"(?m)^const ServerScoringLive = true$")
         self.assertRegex(off, r"(?m)^const ServerScoringLive = false$")
         tagged = re.findall(r"(?<![-\w])-tags (\S+)", (ROOT / "scripts/release.sh").read_text())
-        self.assertEqual(tagged, ["serverscoringlive", "serverscoringlive"], tagged)
+        self.assertEqual(tagged, ["serverscoringlive"] * 3, tagged)
         # CI's private Windows build is the same binary the release builds.
         workflow = (ROOT / ".github/workflows/ci.yml").read_text()
         builds = re.findall(r"(?m)^\s*go build .*RelaxCoach\.exe.*$", workflow)
