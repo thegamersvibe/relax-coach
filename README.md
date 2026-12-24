@@ -604,7 +604,7 @@ uv run --with lupa python test/harness.py
 (cd desktop && go test -race -timeout 20m ./... && go vet ./...)
 # Windows build; Go must support the version specified by desktop/go.mod.
 # 1.9.8+ releases build with -tags serverscoringlive (as scripts/release.sh does):
-# A release can carry a Warcraft Logs client ID: add -X main.warcraftLogsClientID=<id> inside -ldflags.
+# scripts/release.sh builds the shared Warcraft Logs client ID in: RELAX_WCL_CLIENT_ID_FILE names the private file that holds it; RELAX_NO_WCL_CLIENT_ID=1 makes a test package without it.
 (cd desktop && GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -tags serverscoringlive -trimpath -ldflags '-H windowsgui' -o ../dist/RelaxCoach.exe .)
 python3 scripts/build_guild_bundle.py --exe dist/RelaxCoach.exe
 python3 test/test_guild_bundle.py
