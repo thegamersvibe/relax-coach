@@ -7,13 +7,15 @@ import (
 	"testing"
 )
 
+// A run no zone line names keeps its first pull's map; a pull on another map
+// opens its own run (#162).
 func TestRunKeepsFirstInferredInstance(t *testing.T) {
 	es := boss(7, 1000)
 	next := boss(8, 100000)
 	next[0].Enc.InstanceID = model.Some(99)
-	r := only(t, build(t, append(es, next...), params()))
-	if r.InstanceID != 42 || r.Kind != model.RunDungeon {
-		t.Fatal("later start replaced run's first inferred instance")
+	runs := build(t, append(es, next...), params()).Runs
+	if len(runs) != 2 || runs[0].InstanceID != 42 || runs[0].Kind != model.RunDungeon || runs[1].InstanceID != 99 || len(runs[0].Fights) != 1 || len(runs[1].Fights) != 1 {
+		t.Fatalf("runs=%+v; want map 42's boss, then map 99's", runs)
 	}
 }
 func TestOwnerIncomingIsNotPlayerIncoming(t *testing.T) {

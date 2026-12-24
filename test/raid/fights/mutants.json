@@ -361,8 +361,8 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "flush(lastMs, true)",
-    "new": "flush(lastMs, false)",
+    "old": "flush(lastMs, true)\n\tif err := p.stream.failed()",
+    "new": "flush(lastMs, false)\n\tif err := p.stream.failed()",
     "killed_by": "TestCutPullGapEquality"
   },
   {

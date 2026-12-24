@@ -140,10 +140,11 @@ type Run struct {
 	LastOffset, LastLen int64 `json:"-"`
 	// PrepSeed locates, in line order, the lines of the preparation buffs
 	// still open when this run read its first line. What an ending run leaves
-	// open for the next one (see flush): nothing when a header ends it;
-	// otherwise, after an instance with a nonzero id and difficulty, only
-	// buffs read outside since its exit; after any other run, every open
-	// buff. The end of the file ends a run the same way, with no run after it.
+	// open for the next one (see flush): nothing when a header or the end of
+	// the file ends it; every open buff when another map's pull ends it with no
+	// zone line between; otherwise, after an instance with a nonzero id and
+	// difficulty, only buffs read outside since its exit; after any other run,
+	// every open buff.
 	// The worker's trimmed copy puts these lines before the run's own. Never
 	// part of the night file, the pack or a fight's identity.
 	PrepSeed [][2]int64 `json:"-"` // offset, length
@@ -246,9 +247,11 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	var header []string
 	instance, difficulty := int64(0), int64(0)
 	enabled, knownZone, inferred := true, false, false
-	// pullEntry: the run was opened by a listed pull alone (the gate below),
-	// no zone line names its map.
-	pullEntry := false
+	// pullEntry: a pull alone opened the run (after an open-world zone line
+	// the gate below, else the first pull after a header); no zone line names
+	// its map. keepPrep: this flush ends such a run at another map's pull, so
+	// it clears no preparation.
+	pullEntry, keepPrep := false, false
 	pendingExit, headerPending := false, false // headerPending: see the header pause below
 	var exitMs, lastMs, lastCombat, encounterEndMs int64
 	// exitMap is the map id the pending zone exit named (0 for a legacy exit).
@@ -382,7 +385,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		// A buff read inside a raid does not reach the next one either; one
 		// read outside after the exit does. Retain the prelude before the
 		// first zone-in.
-		newSession, resetPrep := cut, cut || instance != 0 && difficulty != 0
+		newSession, resetPrep := cut, !keepPrep && (cut || instance != 0 && difficulty != 0)
 		if pendingExit {
 			// Later outside lines (including headers/EOF) cannot move the exit.
 			end, cut = exitMs, false
@@ -421,23 +424,19 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		r.AmbiguousClock = r.EndMs < unvouchedMs
 		var size int64
 		// Only a boss admitted as a raid fight keeps a raid the run's size
-		// inferred: a listed dungeon's boss (RunDungeon) admits no raid, and
-		// neither does a boss with no size evidence (reports 0, nobody
-		// acting): the run context alone would answer raid for it.
-		admittedBoss := false
-		for _, f := range r.Fights {
+		// inferred (model.RaidAdmitted). Asked on copies: the run's own fights
+		// get their context from its final listing (actors.finish).
+		fights := slices.Clone(r.Fights)
+		for i := range fights {
+			f := &fights[i]
 			f.RunInstanceID = instance
 			f.RunContext = true
-			if f.Boss && f.AdmissionGroupSize() > 0 {
-				kind, _ := f.AdmissionKind(p.InstanceKind)
-				admittedBoss = admittedBoss || kind == model.RunRaid
-			}
 			if f.AdmissionGroupSize() > size {
 				size = f.AdmissionGroupSize()
 			}
 		}
 		r.Kind, r.Listed = p.InstanceKind(instance, size)
-		if r.Kind == model.RunRaid && !admittedBoss {
+		if r.Kind == model.RunRaid && !model.RaidAdmitted(fights, p.InstanceKind) {
 			r.Kind = model.RunUnknown
 		}
 		r.NightID = nightID(r.Fights)
@@ -677,6 +676,22 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		// reporting 5 are a raid), so any listed pull opens the run and the
 		// run guard in flush decides its kind from the largest admission group.
 		// Lines before the pull stay outside.
+		if enabled && pullEntry && e.Kind == model.EncounterStart && e.Enc != nil && e.Enc.InstanceID.Present && e.Enc.InstanceID.V != instance {
+			// A run no zone line names has one map, its first pull's. A pull
+			// on any other map (listed or not, map 0 included) ends it, and is
+			// then read below as if the run were not in the log: outside after
+			// an open-world zone line, else as the first pull after a header.
+			// The run ends at its own last line, as the log would end there:
+			// the worker's trimmed copy reads a trailing trash pull cut
+			// (partial), and the source must too. No exit was read, so every
+			// buff seen stays seen.
+			keepPrep = true
+			flush(lastMs, true)
+			keepPrep = false
+			r.InstanceName = ""
+			instance, difficulty, inferred, pullEntry = 0, 0, false, false
+			enabled = !knownZone
+		}
 		if !enabled && e.Kind == model.EncounterStart && e.Enc != nil && e.Enc.InstanceID.Present && e.Enc.InstanceID.V != 0 && e.Enc.Difficulty != 0 {
 			_, listed := p.InstanceKind(e.Enc.InstanceID.V, 0)
 			if pendingExit && e.Enc.InstanceID.V == instance && exitMap != instance && withinGap(exitMs, e.TimeMs) {
@@ -692,24 +707,6 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			} else {
 				result.UnlistedInstancePulls++
 			}
-		} else if enabled && pullEntry && e.Kind == model.EncounterStart && e.Enc != nil && e.Enc.InstanceID.Present && e.Enc.InstanceID.V != 0 && e.Enc.InstanceID.V != instance && e.Enc.Difficulty != 0 {
-			// A run the gate opened is its pull's map: with no zone line
-			// between them, a pull naming another listed map is that other
-			// place and opens its own run, as the gate would after an exit.
-			// Merged, the first map's kind would admit every fight (a
-			// dungeon's ten become a raid night; a small dungeon pull first
-			// loses the raid after it).
-			next := e.Enc.InstanceID.V
-			if _, listed := p.InstanceKind(next, 0); listed {
-				// The run ends at its own last line, as the log would end
-				// there: only the other map's pull closes a trailing pull,
-				// and that line is not the run's, so the worker's trimmed
-				// copy reads it cut (partial) and the source must too.
-				runEnd := lastMs
-				flush(runEnd, true)
-				instance, difficulty = next, e.Enc.Difficulty
-				r.InstanceName = ""
-			}
 		}
 		if !enabled {
 			prep.observe(e, p.PrepAuraCategories)
@@ -724,10 +721,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			// outdoor-map run above and splits the run.
 			instance, difficulty = e.Enc.InstanceID.V, e.Enc.Difficulty
 			inferred = true
-			// With no zone line after a header, this listed pull names the
-			// run's map as the open-world gate's would: the same split
-			// applies. An unlisted first map keeps later maps in its run.
-			_, pullEntry = p.InstanceKind(instance, 0)
+			pullEntry = true // no zone line names this run, listed map or not
 		}
 		if !initialized {
 			r.StartMs, r.OffsetH, initialized, latestMs = e.TimeMs, e.OffsetH, true, e.TimeMs

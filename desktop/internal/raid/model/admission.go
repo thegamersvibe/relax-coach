@@ -35,3 +35,19 @@ func (f Fight) AdmissionKind(classify func(int64, int64) (RunKind, bool)) (RunKi
 	}
 	return kind, listed
 }
+
+// RaidAdmitted reports whether a boss is itself admitted as a raid fight, the
+// one condition for a raid run whose kind only the size inferred. A listed
+// dungeon's boss admits no raid, trash supplies none, and neither does a boss
+// with no size evidence (reports 0, nobody acting): the run context alone
+// would answer raid for it.
+func RaidAdmitted(fights []Fight, classify func(int64, int64) (RunKind, bool)) bool {
+	for _, f := range fights {
+		if f.Boss && f.AdmissionGroupSize() > 0 {
+			if kind, _ := f.AdmissionKind(classify); kind == RunRaid {
+				return true
+			}
+		}
+	}
+	return false
+}

@@ -113,6 +113,13 @@ catalogue's `flask`, `elixir` and `food` items:
   gained outside after such an exit is kept for the next run.
 - So a flask drunk inside the first raid, or before a new log header, still
   counts as missing at the second raid when its pull snapshot does not list it.
+- A dungeon visit between the two raids clears too, with or without a fight:
+  any line read inside it other than a zone line, a buff line included, opens
+  a run there, and leaving that run clears. Only a visit with no such line
+  clears nothing.
+- Two pulls on two maps with no zone line between them are two runs (see "Run
+  admission" below), but no exit was read, so nothing is cleared: every buff
+  still open counts at the second.
 
 ### Deaths and activity (scoring 1.12.0)
 
@@ -871,7 +878,7 @@ The same release adds three corrections found replaying a raid night.
   the listed kind. The bool is **listed**, not confidence: callers must report
   unlisted IDs even when group size above `Instances.RaidGroupSizeAbove` (5)
   identifies a raid. An unlisted five-player encounter is unknown, not an
-  invented dungeon listing. Three separate rules:
+  invented dungeon listing. Four separate rules:
   - Classification: a listed raid with a group of 1 to `RaidGroupSizeAbove`
     answers as the unlisted map would (unknown, not listed). Group 0 (no
     size evidence) keeps the listed kind.
@@ -881,17 +888,20 @@ The same release adds three corrections found replaying a raid night.
     admission group, and a raid kind holds only with a boss admitted as a
     raid fight that has size evidence (reports or shows at least one
     member). One fight over the threshold admits every fight of the run,
-    smaller boss kills included. A run a pull alone opened is that pull's
-    map (after the open world, or as the first pull after a header with no
-    zone line): a later pull naming another listed map, with no zone line
-    between them, opens its own run, ending where the run's own last line
-    ends. A run a zone line names, or later confirms (a zone line back into
-    its map, also after an exit and a timely return), is not split.
+    smaller boss kills included.
+  - One map per run: a run that no zone line names has one map, the map of
+    its first pull. A pull on any other map, listed or not, ends it at the
+    run's own last line. That pull is then read as if the earlier run were
+    not in the log: after an open-world zone line it opens a run only on a
+    listed map with a difficulty, and after a header alone on any map. A run
+    a zone line names, or later confirms (a zone line back into its map, also
+    after an exit and a timely return), keeps every later pull, whatever map
+    the pull names.
   - Page naming: a run of a listed map is titled with the listed name at any
-    size. A run whose largest group is at most `RaidGroupSizeAbove` still
+    size. A run whose largest group is 1 to `RaidGroupSizeAbove` still
     reads as no raid: unknown kind, the "Unlisted instance run" label, no
-    notice and no published night. Listing never makes a small farm a raid
-    night.
+    notice and no published night. Trash with no size evidence (group 0)
+    keeps the listed reading. Listing never makes a small farm a raid night.
   Shipped (1.2.0): every party and raid map
   in the Forever client's Map table, 14 raids and 27 dungeons, kind from the
   map's instance type (party is dungeon); each `source` names the client

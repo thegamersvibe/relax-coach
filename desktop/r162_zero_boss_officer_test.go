@@ -37,6 +37,10 @@ func TestR162ZeroBossInDungeonNeverRanksTheComparison(t *testing.T) {
 		{"pureDungeon", 329, []int64{329, 329}, 0},
 		{"raidZone", 99, []int64{99, 329}, 10},
 		{"realRaidFightInDungeon", 329, []int64{99, 329}, 9},
+		// -1 is ten players on trash: trash never supplies the raid label to
+		// a dungeon boss (buiden's re-review of 0b3bcb3f, point 4).
+		{"dungeonBossThenRaidTrash", 1, []int64{33, -1}, 0},
+		{"raidTrashThenDungeonBoss", 1, []int64{-1, 33}, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			game, _, b := raidOpeningFixture(t)
@@ -69,6 +73,16 @@ func TestR162ZeroBossInDungeonNeverRanksTheComparison(t *testing.T) {
 					n = 0
 				case 329, 33:
 					n = 5
+				}
+				if id == -1 {
+					add := model.Actor{ID: "Creature-0-0-0-0-700100-00000002", Name: "Practice Add", Flags: 0xa48}
+					for j, a := range pl {
+						when := ms + 1000 + int64(j)*1000
+						swing(when, a, add)
+						swing(when+1, add, a)
+						write(when+2, "SPELL_CAST_SUCCESS", append(append(fixture.Actor(a), fixture.Actor(add)...), "900001", fixture.Text("Practice Bolt"), "0x4")...)
+					}
+					continue
 				}
 				enc := fixture.Number(int64(710000 + i))
 				write(ms, "ENCOUNTER_START", enc, fixture.Text(boss.Name), "1", fixture.Number(n), fixture.Number(id))

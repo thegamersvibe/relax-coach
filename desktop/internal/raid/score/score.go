@@ -281,35 +281,20 @@ func (n *Night) Dropped() []model.DroppedPull {
 	return append([]model.DroppedPull(nil), n.dropped...)
 }
 
-// admittedKind is the ranking label from fight admission: raid when any
-// admitted boss fight is a raid fight (R11, 1.9.13: a mixed night whose last
-// boss reports a dungeon still ranks its raid boss pulls); otherwise the last
-// admitted fight's kind, and unknown for a raid label without an admitted
-// boss fight.
+// admittedKind is the ranking label from fight admission: raid when any boss
+// is itself admitted as a raid fight (model.RaidAdmitted, the run's own rule;
+// R11, 1.9.13: a mixed night whose last boss reports a dungeon still ranks its
+// raid boss pulls); otherwise the last admitted fight's kind other than raid,
+// so trash never supplies the raid label, and unknown without one.
 func admittedKind(fights []model.Fight, c cfg.Config) model.RunKind {
-	kind := model.RunUnknown
-	admittedBoss, raidBoss := false, false
-	for _, f := range fights {
-		k, _ := f.AdmissionKind(c.InstanceKind)
-		// A raid boss with no size evidence (reports 0, nobody acting)
-		// decides nothing: inside a listed dungeon's run an empty pull of a
-		// listed raid map still reads raid (AdmissionKind's run shortcut)
-		// and, first or last, would rank the dungeon (#162 B, Astra's R11
-		// case).
-		if k == model.RunRaid && f.Boss && f.AdmissionGroupSize() <= 0 {
-			continue
-		}
-		if k != model.RunUnknown {
-			kind = k
-			admittedBoss = admittedBoss || f.Boss
-			raidBoss = raidBoss || k == model.RunRaid && f.Boss
-		}
-	}
-	if raidBoss {
+	if model.RaidAdmitted(fights, c.InstanceKind) {
 		return model.RunRaid
 	}
-	if kind == model.RunRaid && !admittedBoss {
-		return model.RunUnknown
+	kind := model.RunUnknown
+	for _, f := range fights {
+		if k, _ := f.AdmissionKind(c.InstanceKind); k != model.RunUnknown && k != model.RunRaid {
+			kind = k
+		}
 	}
 	return kind
 }

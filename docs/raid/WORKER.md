@@ -66,7 +66,9 @@ Preparation buffs that were open when the run began count for it (scoring
 run. The engine records the lines that opened them (`Run.PrepSeed`). The copy
 puts those that lie before its span, and no other skipped line, after the zone
 context, verbatim. A flask drunk inside the previous raid, or before a header
-that ended it, is not among them.
+that ended it, is not among them. When another map's pull ended the previous
+run with no zone line between them, every buff still open is, one drunk during
+that run included.
 
 The engine read the other skipped gap lines outside every run. The copy stays
 the header, the zone context, those buff lines and one contiguous span of
