@@ -3,6 +3,7 @@ package score_test
 import (
 	"math/big"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
@@ -131,6 +132,56 @@ func TestCouncilTreants(t *testing.T) {
 	for _, u := range e.BossUnits {
 		if u.Matches(275929) {
 			t.Error("the Treant is a boss unit")
+		}
+	}
+}
+
+// The guard counts the boss and the listed adds, both in full.
+func TestOutputGuardWithListedAdds(t *testing.T) {
+	for _, tc := range []struct {
+		name                 string
+		boss, listed, others int64
+		scored               bool
+	}{
+		{"only listed adds", 0, 10000, 0, true},
+		{"listed 12%, no boss", 0, 1200, 8800, true}, // half of it would be 6%
+		{"boss 4%, listed 6%", 400, 600, 9000, true},
+		{"boss 5%, no listed adds", 500, 0, 9500, false},
+	} {
+		for _, prefix := range []string{"Creature", "Vehicle"} {
+			f := fixture("dps", "dps", "dps")
+			var kept []model.Event
+			for _, e := range f.Events {
+				if e.Kind != model.Damage {
+					kept = append(kept, e)
+				}
+			}
+			boss, add := model.Actor{ID: f.BossUnits[0]}, listedMob
+			add.ID = prefix + strings.TrimPrefix(add.ID, "Creature")
+			f.Events = kept
+			for i := range f.Players {
+				hits(&f, i, boss, tc.boss)
+				hits(&f, i, add, tc.listed)
+				hits(&f, i, otherMob, tc.others)
+			}
+			if p := outputOf(t, f, 0, listed(config(t), 7, 0.5)); p.Tenths.Present != tc.scored {
+				t.Errorf("%s (%s): %v, want a score: %v", tc.name, prefix, p.Tenths, tc.scored)
+			}
+		}
+	}
+}
+
+// Everybody hits only listed adds: half value for all is the same as full.
+func TestOnlyListedAdds(t *testing.T) {
+	f := fixture("dps", "dps", "dps")
+	f.Events = slices.DeleteFunc(f.Events, func(e model.Event) bool { return e.Kind == model.Damage })
+	for i, n := range []int64{5001, 8003, 9007} {
+		hits(&f, i, listedMob, n)
+	}
+	for i := range f.Players {
+		half, full := outputOf(t, f, i, listed(config(t), 7, 0.5)), outputOf(t, f, i, listed(config(t), 7, 1))
+		if !half.Tenths.Present || half.Tenths != full.Tenths {
+			t.Errorf("%d: half %v, full %v", i, half.Tenths, full.Tenths)
 		}
 	}
 }

@@ -202,6 +202,7 @@ func views(f model.Fight, c cfg.Config) map[string]*playerView {
 			addDamage(&v.damage, e)
 		} else if listedAdd(adds, e) {
 			addDamage(&v.addDamage, e)
+			target = true // in allDamage too, also as a Vehicle
 		}
 		if target || unfriendly {
 			addDamage(&v.allDamage, e)

@@ -25,6 +25,16 @@
       "name": "Bandalar, Summit Guardian",
       "source": "Hyjal Summit (instance 2981). One real log, 4 pulls: the max-health rule picks the boss, so no boss-unit override. Only Wild Slash is entered. Heaven's Wrath (explosion 1250396, mark 1250387) stays off: the log does not prove which marked player caused a splash (none of its 30 splash hits on unmarked players could be charged), and Entangling Roots can hold the marked player in place. Thorns Aura reflects melee, and Entangling Roots does no damage.",
       "boss_units": [],
+      "target_rule": {
+        "mode": "boss_and_units",
+        "units": [
+          {
+            "id": 249823,
+            "name": "Treant",
+            "source": "our 16 and 23 Dec kills: hits players until it dies, 20% of the damage taken on both; 28 of 35 killed, the other seven came in the last seconds"
+          }
+        ]
+      },
       "mechanics": [
         {
           "id": "hyjal-bandalar-wild-slash",
@@ -61,6 +71,16 @@
           "source": "Foglurker, the second boss, held by the second tank: our 16 Dec kill"
         }
       ],
+      "target_rule": {
+        "mode": "boss_and_units",
+        "units": [
+          {
+            "id": 257495,
+            "name": "Mist-Forgotten Horror",
+            "source": "our 16 and 23 Dec kills: Writhing Agony hits the raid every few seconds until it dies, 49% and 19% of the damage taken"
+          }
+        ]
+      },
       "mechanics": [],
       "threat_reset_spell_ids": [1306438],
       "threat_reset_ms": 3000
@@ -218,6 +238,36 @@
       "name": "Elder Minderel",
       "source": "Hyjal Summit (instance 2981). Boss unit by the max-health rule, no override. Mechanic from a public cross-guild Warcraft Logs sample, 18\u201321 Dec, 12 kills.",
       "boss_units": [],
+      "target_rule": {
+        "mode": "boss_and_units",
+        "units": [
+          {
+            "id": 254160,
+            "name": "Huntress Aelandra",
+            "source": "our 23 Dec log: her Lunar Rage killed three players within two seconds on the wipe, 25% of that pull's damage taken; she hits players until she dies (58 s on the kill)"
+          },
+          {
+            "id": 254161,
+            "name": "Huntress Sylandris",
+            "source": "our 23 Dec log: the wipe never killed her and she landed 8 of its 20 killing blows, 39% of the damage taken; on the kill she died at 98 s"
+          },
+          {
+            "id": 270764,
+            "name": "Druid of the Talon",
+            "source": "our 23 Dec log: her Debilitate (1307882) takes about 1,500 health from Ala'ro every 3 seconds until she dies, and Elder Minderel takes almost no damage until Ala'ro is nearly full; with more and more of them left alive on the wipe (seven at the end) Ala'ro fell from 125,000 to 12,000 health"
+          },
+          {
+            "id": 270765,
+            "name": "Druid of the Claw",
+            "source": "our 23 Dec log: Berserk (1331089), single melee hits up to 34,289; six killing blows on the wipe and the kill together"
+          },
+          {
+            "id": 270731,
+            "name": "Blackthorne Sentinel",
+            "source": "our 23 Dec log: hits players until it dies, 8% of the damage taken on the kill and two killing blows on the wipe; 28 of 30 killed on the kill, the other two came in the last 22 seconds"
+          }
+        ]
+      },
       "mechanics": [
         {
           "id": "hyjal-elder-minderel-lunar-rage-impact",
@@ -366,10 +416,42 @@
       }
     },
     {
+      "id": 3348,
+      "name": "Nythus the Dreambound",
+      "source": "our 23 Dec log; the boss is picked by the max-health rule",
+      "boss_units": [],
+      "target_rule": {
+        "mode": "boss_and_units",
+        "units": [
+          {
+            "id": 257210,
+            "name": "Crushing Bramble",
+            "source": "our 23 Dec log, 2 pulls: holds a player and damages him (Crushing Brambles 1271000); all 30 holds ended when the bramble was destroyed (19) or the player died (11); 16 of 20 destroyed on the kill"
+          }
+        ]
+      },
+      "mechanics": []
+    },
+    {
       "id": 3349,
       "name": "The Wild King",
       "source": "Hyjal Summit (instance 2981). Boss unit by the max-health rule, no override. Mechanic from a public cross-guild Warcraft Logs sample, 18\u201321 Dec, 12 kills.",
       "boss_units": [],
+      "target_rule": {
+        "mode": "boss_and_units",
+        "units": [
+          {
+            "id": 256654,
+            "name": "Wild Spirit",
+            "source": "our 23 Dec kill: a Spirit that reaches its target explodes (Detonate 1269508) and that is how it leaves; 25 of 33 were killed, five exploded, two were left at the end and the log does not show how one ended; four players died to two explosions at 334.5 s"
+          },
+          {
+            "id": 256746,
+            "name": "Silken Tomb",
+            "source": "our 23 Dec kill: the log names the player inside as the owner of each of the nine tombs, and until it breaks he does nothing but a few instant casts on himself; eight of nine were destroyed"
+          }
+        ]
+      },
       "mechanics": [
         {
           "id": "hyjal-the-wild-king-savage-slam",
@@ -402,6 +484,23 @@
       ]
     },
     {
+      "id": 3483,
+      "name": "Well of Sorrow",
+      "source": "our 13 and 20 Dec logs; the boss is picked by the max-health rule",
+      "boss_units": [],
+      "mechanics": [],
+      "target_rule": {
+        "mode": "boss_and_units",
+        "units": [
+          {
+            "id": 264891,
+            "name": "Corrupted Tear",
+            "source": "our 13 and 20 Dec logs, 3 pulls: nobody lost his Power Overwhelming stacks alive before the first Tear was dead, and never more players than Tears had died; the stacks did 33 to 41% of the damage taken"
+          }
+        ]
+      }
+    },
+    {
       "id": 3485,
       "name": "Torment of the Sayaad",
       "source": "The Barrow Deeps (instance 3052). Two bosses with the same max health, Ravus (NPC 259905) and Darlissa (NPC 259906), each held by its own tank (our 20 Dec kill: 582,991 each). Both are boss units: damage to either is boss damage, and the holder of either is a tank. No avoidable mechanic is entered.",
@@ -416,6 +515,43 @@
         }
       ],
       "mechanics": []
+    },
+    {
+      "id": 3486,
+      "name": "Elder Tangleclaw",
+      "source": "our 13 and 20 Dec logs; the boss is picked by the max-health rule",
+      "boss_units": [],
+      "mechanics": [],
+      "target_rule": {
+        "mode": "boss_and_units",
+        "units": [
+          {
+            "id": 267484,
+            "name": "Earth Totem",
+            "source": "our 13 and 20 Dec logs, 5 pulls: Raging Rumblers (267629) appear only while it stands and those still alive vanish in the second it dies; they are therefore not listed themselves"
+          },
+          {
+            "id": 267487,
+            "name": "Fire Totem",
+            "source": "our 13 and 20 Dec logs, 5 pulls: Flame Nova grows while it stands, from 498 to about 1,100 over seven pulses on the pull where it was left alive; five killing blows there"
+          },
+          {
+            "id": 267488,
+            "name": "Water Totem",
+            "source": "our 13 and 20 Dec logs, 5 pulls: all 41 Crushing Waters bubbles started while it stood"
+          },
+          {
+            "id": 268428,
+            "name": "Crushing Waters",
+            "source": "our 13 and 20 Dec logs, 5 pulls: the bubble around a player, whom the log names as its owner; it damages him until it is destroyed or he dies; 14 of 15 destroyed on the two kills, the last one still up at the end"
+          },
+          {
+            "id": 267489,
+            "name": "Wind Totem",
+            "source": "our 13 and 20 Dec logs, 5 pulls: Furious Assault (1298962) on the boss, up to 22 stacks, ends in the same tenth of a second as the totem"
+          }
+        ]
+      }
     },
     {
       "id": 3487,
@@ -468,6 +604,16 @@
       "name": "Sonya Darkhallow",
       "source": "The Barrow Deeps (instance 3052). Boss unit by the max-health rule, no override. Mechanic from a public cross-guild Warcraft Logs sample, 18\u201321 Dec, 12 kills.",
       "boss_units": [],
+      "target_rule": {
+        "mode": "boss_and_units",
+        "units": [
+          {
+            "id": 261108,
+            "name": "Avatar of Vengeance",
+            "source": "our 20 Dec log: the boss takes 98 to 99% less damage from the moment it appears (aura 1292836) until 0.2 seconds after it dies, and the Spirits of Vengeance keep coming while it lives"
+          }
+        ]
+      },
       "mechanics": [
         {
           "id": "barrow-sonya-darkhallow-shadow-barrage",

@@ -79,14 +79,16 @@ func output(f model.Fight, v *playerView, all map[string]*playerView, deaths []m
 	return p
 }
 
-// barelyFought: less than 10% of the damage dealers' damage hit the boss
-// (scoring 1.14.0). Our own comparison would then set a few stray hits against
-// each other and give everyone 0 or 100, so the pull has no Output from it.
+// barelyFought: less than 10% of the damage dealers' damage hit the boss or a
+// listed add, both in full (scoring 1.14.0): the question is whether the raid
+// was fighting, not what the damage is worth. Our own comparison would then
+// set a few stray hits against each other and give everyone 0 or 100, so the
+// pull has no Output from it.
 func barelyFought(all map[string]*playerView) bool {
 	useful, total := new(big.Int), new(big.Int)
 	for _, p := range all {
 		if p.role == "dps" {
-			useful.Add(useful, big.NewInt(p.damage))
+			useful.Add(useful, big.NewInt(p.damage)).Add(useful, big.NewInt(p.addDamage))
 			total.Add(total, big.NewInt(p.allDamage))
 		}
 	}
