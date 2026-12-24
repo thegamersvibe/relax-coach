@@ -1550,6 +1550,19 @@ class SimExportTests(unittest.TestCase):
         g.WAIT(0.2)
         self.assertEqual(g.SLOTREADS[6], reads + 1)
 
+    def test_a_retry_left_from_the_last_visit_does_not_run_in_the_next(self):
+        # read at 0.3 s and closed: that visit's retry is due at 1.3 s, in the next visit, which first looks at 0.8 s
+        _, g, ns = client(TIMED)
+        g.OPENBANK()
+        g.WAIT(0.5)
+        g.CLOSEBANK()
+        g.OPENBANK()
+        g.WAIT(1.2)
+        self.assertIsNone(ns.Char(ns).bank, 'only one look in this visit')
+        g.WAIT(0.2)
+        g.CLOSEBANK()
+        self.assertEqual(build(ns), VECTOR)
+
     def test_an_item_taken_out_and_worn_is_not_in_the_bank_too(self):
         for sec in (0.2, 1.2):
             for slot, change, item, left in [(2, 'CONT[7][2][40] = nil; SIMGEAR[2] = { 14558 }', '14558', '12930;18397;13001,0,5'),
