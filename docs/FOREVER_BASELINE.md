@@ -134,8 +134,9 @@ snapshot is absent; they refuse a supplied external snapshot until configured.
 - Use the fight's resolved `Specs[playerID]`, never a night-wide consensus.
 - Map encounter ID through `bosses`, then profile through `cells`.
 - DPS and tank roles use `dps`; healers use `hps`.
-- External cells apply only to confirmed boss kills. Wipes and unknown outcomes
-  keep the role baseline, including short wipes.
+- Output cells (`dps`, `hps`) apply only to confirmed boss kills. On wipes and
+  unknown outcomes the output part keeps the role baseline, including short
+  wipes. Activity cells also apply to raid boss wipes (Activity shares, below).
 - A usable cell at the configured entry threshold replaces the **entire output
   part** with compared-per-second / cell median through the existing
   `ratio_points` curve and rounding. Healer output on this path is HPS, not the
