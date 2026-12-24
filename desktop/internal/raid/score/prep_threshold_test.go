@@ -39,7 +39,7 @@ func prepWeightsConfig(t *testing.T, weights map[string]float64) cfg.Config {
 		t.Fatal(err)
 	}
 	files["scoring.json"] = &fstest.MapFile{Data: b}
-	c, err := cfg.LoadFS(files)
+	c, err := loadRules(t, files, nil)
 	if err != nil {
 		t.Fatalf("the loader refuses the weights %v: %v", weights, err)
 	}

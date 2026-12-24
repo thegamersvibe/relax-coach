@@ -70,7 +70,7 @@ func shareConfig(t *testing.T, cells []shareCell) cfg.Config {
 		t.Fatal(err)
 	}
 	files["baseline-forever.json"] = &fstest.MapFile{Data: raw}
-	c, err := cfg.LoadFS(files)
+	c, err := loadRules(t, files, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -357,6 +357,7 @@ func TestSpecActivityRaidBossesOnly(t *testing.T) {
 // Evidence numbers stay whole numbers the site can read, whatever the cells'
 // decimals multiply to; the score itself stays exact.
 func TestSpecActivityEvidenceStaysSafe(t *testing.T) {
+	t.Parallel()
 	cells := []shareCell{
 		{"activity", "WARRIOR", "WARRIOR.fury", 0.61234567890123, 0.7123456789012345, 15, false},
 		{"activity", "ROGUE", "ROGUE.combat", 0.81234567890123, 0.9123456789012345, 15, false},

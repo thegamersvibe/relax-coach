@@ -232,7 +232,7 @@ func hostedConfig(t *testing.T, files fs.FS, section string) cfg.Config {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := cfg.LoadHostedFS(files, raw)
+	c, err := loadRules(t, files, raw)
 	if err != nil {
 		t.Fatal(err)
 	}

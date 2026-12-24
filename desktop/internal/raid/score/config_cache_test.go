@@ -1,6 +1,7 @@
 package score_test
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -48,6 +49,54 @@ func freshForeverRules(t *testing.T) cfg.Config {
 		t.Fatal(err)
 	}
 	return c.Snapshot()
+}
+
+func freshHostedRules(t *testing.T) cfg.Config {
+	t.Helper()
+	raw, err := os.ReadFile("../cfg/testdata/hosted-rules/raid-prep-rules-v1.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := cfg.LoadHostedFS(os.DirFS(rulesDir), raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c.Snapshot()
+}
+
+// Rules that differ in one value are two loads, with or without a hosted
+// document, and the same rules are one.
+func TestLoadRulesKeysOnContent(t *testing.T) {
+	t.Parallel()
+	files := shippedRulesFS(t)
+	get := func(hosted []byte) *cfg.Config {
+		t.Helper()
+		c, err := loadRules(t, files, hosted)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	first := get(nil)
+	if get(nil) != first {
+		t.Fatal("the same rules were loaded twice")
+	}
+	raw, err := os.ReadFile("../cfg/testdata/hosted-rules/raid-prep-rules-v1.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := get(raw); c == first || !c.RulesSource().Hosted || first.RulesSource().Hosted {
+		t.Fatal("the hosted document is not part of the key")
+	}
+	old := files["scoring.json"].Data
+	edited := bytes.Replace(old, []byte(`"tail_ms": 2500`), []byte(`"tail_ms": 2501`), 1)
+	if bytes.Equal(old, edited) {
+		t.Fatal("missing test anchor")
+	}
+	files["scoring.json"] = &fstest.MapFile{Data: edited}
+	if c := get(nil); c.Scoring.Fights.TailMs != 2501 || first.Scoring.Fights.TailMs != 2500 {
+		t.Fatal("an edited file returned the unedited rules")
+	}
 }
 
 // sharedMemory returns the path of the first map, non-empty slice backing
@@ -112,6 +161,7 @@ func sharedMemory(a, b reflect.Value, path string) string {
 }
 
 func TestCachedConfigsMatchFreshLoadAndShareNothing(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		cached func(*testing.T) cfg.Config
@@ -119,6 +169,7 @@ func TestCachedConfigsMatchFreshLoadAndShareNothing(t *testing.T) {
 	}{
 		{"config", config, freshShippedRules},
 		{"foreverConfig", foreverConfig, freshForeverRules},
+		{"hostedConfig", func(t *testing.T) cfg.Config { return hostedConfig(t, os.DirFS(rulesDir), "") }, freshHostedRules},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a, b := tc.cached(t), tc.cached(t)
@@ -136,6 +187,7 @@ func TestCachedConfigsMatchFreshLoadAndShareNothing(t *testing.T) {
 }
 
 func TestCachedConfigEditsStayLocal(t *testing.T) {
+	t.Parallel()
 	a := config(t)
 	a.Scoring.MeasureWeights["output"]["boss_damage"] = 101
 	a.Scoring.CoreParts["dps"][0] = "edited"

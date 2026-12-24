@@ -14,6 +14,7 @@ import (
 // retired flask never counts, so once the only such flask is retired, "any
 // flask" with none seen is charged.
 func TestHostedAnyFlaskIgnoresARetiredUnseenFlask(t *testing.T) {
+	t.Parallel()
 	const unseen = `{"itemId": 13506, "name": "Flask of Petrification", "category": "flask"}`
 	files := mapConfig(t)
 	prep := files["prep-rules.json"].Data

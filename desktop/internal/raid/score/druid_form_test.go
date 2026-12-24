@@ -98,7 +98,7 @@ func druidConfig(t *testing.T, source string) cfg.Config {
 		t.Fatal(err)
 	}
 	files["baseline-forever.json"] = &fstest.MapFile{Data: raw}
-	c, err := cfg.LoadFS(files)
+	c, err := loadRules(t, files, nil)
 	if err != nil {
 		t.Fatalf("druid snapshot refused: %v", err)
 	}
