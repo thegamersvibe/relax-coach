@@ -186,7 +186,9 @@ storage paths built from it.
   line of a zero-length fight) is
   skipped: it is credited nowhere (no player `absorbs`, `abilities.absorbs` or
   `unattributedAbsorbs`) and never refuses the fight. Fight `skippedAbsorbs` is
-  the integer count of such lines (0 when none). Heals keep their refusal.
+  the integer count of such lines (0 when none). Damage and heals in a
+  fight with no length are skipped too, without a count: that fight's totals
+  stay 0. Before the start of any fight they still refuse the pack.
   Skipped lines still count in the event amount sum guard, so that normal
   guard can still refuse the pack for a pre-start line whose amount overflows
   the sum (`TestAbsorbsPreStartAmountStillGuarded`).
