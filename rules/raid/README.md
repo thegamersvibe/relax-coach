@@ -115,7 +115,7 @@ All file structs embed `Metadata { Schema int; Version, Source string }`.
   output part like a foreverlogs cell and writes
   `external:warcraft-logs:<date>`. The switch itself changes no night scored
   with a Forever Logs file except `configVersion`.
-- An app up to 1.9.18 refuses a Warcraft Logs file and keeps its cached Forever
+- An app up to 1.9.19 refuses a Warcraft Logs file and keeps its cached Forever
   Logs copy.
 
 ### Activity against the same spec (scoring 1.11.0)
