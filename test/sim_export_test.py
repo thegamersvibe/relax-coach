@@ -1113,6 +1113,135 @@ class SimExportTests(unittest.TestCase):
         change_and_close(lua, g, 'LATE[18397] = true; CONT[7][2][2] = { 22339 }; CONT[7][2][40] = nil', 2)
         self.assertEqual(fields(build(ns))[1], '1766440120.12930;18397;14558;22339;13001,0,5', 'one added, none removed, old date')
 
+    def undo_client(self, late, slot='CONT[15][2][9]'):
+        """A bank read in full, then a visit in which part of the account bank is late. The ring 22339 is only in the bags."""
+        lua, g, ns = client(TIMED + 'ACCTABS = { 15, 16 }; CONT[16] = { 98, { [1] = { 18679 } } }')
+        g.WAIT(10)
+        g.OPENBANK()
+        g.WAIT(5)
+        g.CLOSEBANK()
+        lua.execute('CLOCK = CLOCK + 60; TAB = CONT[16]; ' + late)
+        g.OPENBANK()
+        g.WAIT(0.5)
+
+        def move():
+            lua.execute(f'{slot}, CONT[0][2][3] = CONT[0][2][3], {slot}')
+            g.FIRE('BAG_UPDATE_DELAYED')
+            g.WAIT(0.4)
+        return lua, g, ns, move
+
+    def where(self, ns, item='22339'):
+        bags, bank = fields(build(ns))
+        return item in bags.split(';'), item in bank.split('.')[1].split(';')
+
+    def test_a_deposit_taken_back_while_the_bank_is_loading_leaves_the_list(self):
+        for late in ('', 'LATE[18679] = true', 'EMPTYTAB(16)', 'CONT[16] = nil', 'CONT[15][2] = {}; LATE[18679] = true'):
+            with self.subTest(late=late):
+                lua, g, ns, move = self.undo_client(late)
+                move()
+                self.assertEqual(self.where(ns), (False, True), 'put in: listed at once')
+                move()
+                self.assertEqual(self.where(ns), (True, False), 'taken back: only in the bags')
+                self.assertTrue(self.where(ns, '18679')[1], 'the late tab keeps its item')
+                g.WAIT(1)
+                g.CLOSEBANK()
+                g.WAIT(10)
+                self.assertEqual(self.where(ns), (True, False))
+                g.FIRE('PLAYER_LOGOUT')
+                _, g, ns = client(lua.eval(SERIALIZE)(g.ForeverCoachDB))
+                g.RUN()
+                self.assertEqual(self.where(ns), (True, False), 'after a reload')
+                self.assertTrue(self.where(ns, '18679')[1])
+
+    def test_a_deposit_seen_while_loading_can_be_taken_back_on_a_later_visit(self):
+        lua, g, ns, move = self.undo_client('LATE[18679] = true')
+        move()
+        g.CLOSEBANK()
+        g.FIRE('PLAYER_LOGOUT')
+        lua, g, ns = client(TIMED + lua.eval(SERIALIZE)(g.ForeverCoachDB) + '; ACCTABS = { 15, 16 }; CONT[16] = { 98, { [1] = { 18679 } } }; '
+                            'LATE[18679] = true; CONT[15][2][9] = CONT[0][2][3]; CONT[0][2][3] = nil')
+        g.WAIT(10)
+        self.assertEqual(self.where(ns), (False, True), 'saved over a reload')
+        g.OPENBANK()
+        g.WAIT(0.5)
+        lua.execute('CONT[0][2][3] = CONT[15][2][9]; CONT[15][2][9] = nil')
+        g.FIRE('BAG_UPDATE_DELAYED')
+        g.WAIT(0.4)
+        g.CLOSEBANK()
+        self.assertEqual(self.where(ns), (True, False))
+        self.assertTrue(self.where(ns, '18679')[1])
+
+    def test_a_deposit_seen_while_loading_stays_while_its_own_tab_is_late(self):
+        # the next visit: everything of the last whole read is there, only the tab with the new ring is not
+        for late in ('EMPTYTAB(17)', 'CONT[17] = nil', 'CONT[17] = { 98, { [2] = { 2589 } } }', 'LATE[22339] = true', 'ACCTABS = { 15, 16 }'):
+            # a list or tab that stays short is trusted at the second look, like any other
+            for sec in (0.5,) if '2589' in late or 'ACCTABS' in late else (0.5, 1.5):
+                with self.subTest(late=late, closed_after=sec):
+                    lua, g, ns = client(TIMED + 'ACCTABS = { 15, 16, 17 }; CONT[16] = { 98, { [1] = { 18679 } } }; CONT[17] = { 98, {} }')
+                    g.WAIT(10)
+                    g.OPENBANK()
+                    g.WAIT(6)
+                    lua.execute('LATE[18679] = true; CONT[17][2][9] = CONT[0][2][3]; CONT[0][2][3] = nil')
+                    g.FIRE('BAG_UPDATE_DELAYED')
+                    g.WAIT(0.4)
+                    g.CLOSEBANK()
+                    self.assertEqual(self.where(ns), (False, True))
+                    lua.execute('LATE = {}; ' + late)
+                    g.OPENBANK()
+                    g.WAIT(sec)
+                    g.CLOSEBANK()
+                    g.WAIT(10)
+                    self.assertEqual(self.where(ns), (False, True))
+
+    def test_a_deposit_moved_or_swapped_while_loading_follows_its_slot(self):
+        lua, g, ns, move = self.undo_client('LATE[18679] = true')
+        move()
+        for change, ring, neck in [('CONT[15][2][10] = CONT[15][2][9]; CONT[15][2][9] = nil', True, False),
+                                   ('CONT[7][2][5] = CONT[15][2][10]; CONT[15][2][10] = nil', True, False),
+                                   ('CONT[15][2][10], CONT[0][2][3], CONT[7][2][5] = { 17045, 9 }, CONT[7][2][5], nil', False, True),
+                                   ('CONT[15][2][10] = { 2589 }', False, False)]:
+            lua.execute(change)
+            g.FIRE('BAG_UPDATE_DELAYED')
+            g.WAIT(0.4)
+            self.assertEqual(self.where(ns)[1], ring, change)
+            self.assertEqual(self.where(ns, '17045,9')[1], neck, change)
+        g.CLOSEBANK()
+
+    def test_a_slot_that_holds_something_else_on_the_next_visit_ends_the_deposit(self):
+        for other in ('{ 17045, 9 }', '{ 2589 }'):
+            with self.subTest(other=other):
+                lua, g, ns, move = self.undo_client('LATE[18679] = true')
+                move()
+                g.CLOSEBANK()
+                lua.execute(f'CONT[15][2][9] = {other}')
+                g.OPENBANK()
+                g.WAIT(0.5)
+                g.CLOSEBANK()
+                self.assertEqual(self.where(ns), (False, False))
+                self.assertTrue(self.where(ns, '18679')[1])
+
+    def test_a_tab_that_cannot_be_read_for_a_moment_keeps_the_deposit(self):
+        lua, g, ns, move = self.undo_client('LATE[18679] = true')
+        move()
+        lua.execute('CONT[15] = nil')
+        g.FIRE('BAG_UPDATE_DELAYED')
+        g.WAIT(0.4)
+        g.CLOSEBANK()
+        self.assertEqual(self.where(ns), (False, True))
+
+    def test_a_deposit_is_saved_once_however_often_it_is_seen(self):
+        lua, g, ns, move = self.undo_client('LATE[18679] = true')
+        move()
+        for _ in range(5):
+            g.FIRE('BAG_UPDATE_DELAYED')
+            g.WAIT(0.4)
+        self.assertEqual([(a.tab, a.slot, a.item) for a in ns.Char(ns).bank.account.added.values()], [(15, 9, '22339')])
+
+    def test_broken_additions_in_a_save_are_ignored(self):
+        for bad in ('true', '"x"', '{ true, 5, {} }', '{ { tab = 15, slot = 9 } }', '{ { tab = "x", slot = 9, item = "22339" } }', '{ { tab = 15, slot = 9, item = "bad" } }'):
+            _, g, ns = client(saved_char(f'{{ char = {{ at = 1766440000, items = {{ "12930" }}, added = {bad} }} }}'))
+            self.assertEqual(fields(build(ns))[1], '1766440000.12930', bad)
+
     def test_new_items_never_push_the_list_over_its_limit(self):
         lua, g, ns = client('CHARTABS, ACCVIEW = { 6 }, false; CONT[6] = { 500, {} }; '
                             'for i = 1, 400 do CONT[6][2][i] = { 50000 + i }; LOCS[50000 + i] = "INVTYPE_HEAD" end')
@@ -1687,6 +1816,66 @@ def step_label(key, level):
     names = [name for _, name in RULES['talentBuilds'][key]['order']]
     name, total = names[level - 10], names.count(names[level - 10])
     return f'{name} {names[:level - 9].count(name)}/{total}' if total > 1 else name
+
+
+class CoachSkillTests(unittest.TestCase):
+    """Advice to learn First Aid needs a whole read of the skill list."""
+    MOCK = """STATE.skills = { ['First Aid'] = 40 }; MODE = 'ready'; READS = 0
+        local C = C_SkillInfo
+        local count, get = C.GetNumSkillLines, C.GetSkillLineInfo
+        C.GetNumSkillLines = function()
+          READS = READS + 1
+          if MODE == 'zero' then return 0 elseif MODE == 'count' then error('not ready') elseif MODE == 'nocount' then return nil end
+          return count()
+        end
+        C.GetSkillLineInfo = function(i)
+          if i == 2 and MODE == 'throw' then error('not ready') elseif i == 2 and MODE == 'nilrow' then return nil end
+          local row = get(i)
+          if i == 2 and MODE == 'noname' then row.name = nil elseif i == 2 and MODE == 'norank' then row.rank = SECRET end
+          return row
+        end"""
+
+    def start(self, mode, extra=''):
+        lua, g, ns = client(TIMED + self.MOCK + f"; MODE = '{mode}'; " + extra)
+        ns.Char(ns).sessions = lua.table(lua.table(seconds=1200, recovery=700))
+        return lua, g, ns
+
+    def advice(self, g, ns):
+        g.SlashCmdList.FOREVERCOACH('')
+        text = window(ns)
+        g.SlashCmdList.FOREVERCOACH('')
+        self.assertIn('Standing still', text)
+        self.assertIsNone(ns.Char(ns).lastError)
+        return 'Learn First Aid' in text
+
+    def test_an_unfinished_skill_list_gives_no_advice_and_is_read_again(self):
+        for mode in ('zero', 'count', 'nocount', 'nilrow', 'throw', 'noname', 'norank'):
+            for known in (True, False):
+                with self.subTest(mode=mode, known=known):
+                    _, g, ns = self.start(mode, '' if known else "STATE.skills = { Mining = 75 }")
+                    g.WAIT(6)
+                    self.assertFalse(self.advice(g, ns))
+                    g.MODE = 'ready'
+                    g.WAIT(6)  # no event and no click: Coach looks again by itself
+                    self.assertEqual(self.advice(g, ns), not known)
+
+    def test_a_skill_list_that_never_comes_is_not_read_forever(self):
+        _, g, ns = self.start('zero')
+        g.WAIT(120)
+        reads = g.READS
+        self.assertGreater(reads, 2)
+        g.WAIT(600)
+        self.assertEqual(g.READS, reads)
+        self.assertFalse(self.advice(g, ns))
+
+    def test_a_whole_skill_list_is_read_once(self):
+        for extra in ('', 'STATE.folded = true'):
+            _, g, ns = self.start('ready', extra)
+            g.WAIT(6)
+            reads = g.READS
+            g.WAIT(120)
+            self.assertEqual(g.READS, reads)
+            self.assertFalse(self.advice(g, ns))
 
 
 class CoachTalentTests(unittest.TestCase):

@@ -400,18 +400,26 @@ end
 
 -- Forever keeps the skill lines in C_SkillInfo, one table per line (its skill window reads them the same way:
 -- Blizzard_UIPanels_Game Camelot/SkillsFrame); GetNumSkillLines and GetSkillLineInfo are not loaded there.
--- Also returns true when the player closed a group: its rows may not be listed, so a missing skill is unknown.
+-- Also returns two flags. unknown: a missing skill proves nothing, because the player closed a group (its rows may not be
+-- listed) or the read is unfinished. unfinished: the list is empty or a row can't be read, so it is worth another look.
 function FC:Skills()
     local out, closed, C = {}, false, C_SkillInfo or {}
-    for i = 1, num(safe(C.GetNumSkillLines)) or 0 do
-        local d = plain(safe(C.GetSkillLineInfo, i))
-        if type(d) == "table" then
+    local count = num((safe(C.GetNumSkillLines))) or 0
+    local unfinished = count < 1 -- every character has skills
+    for i = 1, count do
+        local d = plain((safe(C.GetSkillLineInfo, i)))
+        local name = type(d) == "table" and plain(d.name)
+        if type(name) ~= "string" then
+            unfinished = true
+        else
             if plain(d.isCollapsed) == true then closed = true end
-            local name, rank = plain(d.name), num(d.rank)
-            if type(name) == "string" and not plain(d.isHeader) and rank then out[name] = { rank = rank, max = num(d.maxRank) } end
+            if not plain(d.isHeader) then
+                local rank = num(d.rank)
+                if rank then out[name] = { rank = rank, max = num(d.maxRank) } else unfinished = true end
+            end
         end
     end
-    return out, closed
+    return out, closed or unfinished, unfinished
 end
 
 FC.STANDING = { "Hated", "Hostile", "Unfriendly", "Neutral", "Friendly", "Honored", "Revered", "Exalted" }
@@ -525,7 +533,7 @@ function FC:Snapshot()
     local faction = UnitFactionGroup("player")
     local bags, baginfo = self:Bags()
     local equipped, equipmentState = self:Equipped()
-    local skills, skillsClosed = self:Skills()
+    local skills, skillsUnknown, skillsUnfinished = self:Skills()
     local reps, repsClosed = self:Reputations()
     local s = {
         time = time(), name = UnitName("player"), realm = GetRealmName and GetRealmName(),
@@ -534,7 +542,7 @@ function FC:Snapshot()
         rested = (GetXPExhaustion and num(GetXPExhaustion())) or 0,
         resting = (IsResting and plain(safe(IsResting)) == true) or false,
         money = (GetMoney and num(GetMoney())) or 0,
-        talents = self:ReadTalents(), skills = skills, skillsClosed = skillsClosed, reps = reps, repsClosed = repsClosed,
+        talents = self:ReadTalents(), skills = skills, skillsUnknown = skillsUnknown, reps = reps, repsClosed = repsClosed,
         equipped = equipped, equipmentState = equipmentState,
         bags = bags, baginfo = baginfo, zone = self:Zone(), journey = self:Journey(), spells = {},
     }
@@ -551,7 +559,7 @@ function FC:Snapshot()
             end
         end
     end
-    return s
+    return s, skillsUnfinished
 end
 
 -- Each section is computed on its own; a failing section keeps its last good result and is marked stale.
@@ -564,6 +572,7 @@ local function section(c, key, fn, ...)
     return false
 end
 
+local skillTries = 0 -- refreshes in a row that found the skill list unfinished
 function FC:RefreshUnsafe(reason)
     if self._loggingOut then return end -- late timers must not sample torn-down client APIs
     local c = self:Char()
@@ -572,13 +581,15 @@ function FC:RefreshUnsafe(reason)
         c.stale.snapshot = true
         return
     end
-    local okSnap, snap = pcall(self.Snapshot, self)
+    local okSnap, snap, skillsUnfinished = pcall(self.Snapshot, self)
     if not okSnap then
         c.lastError = { where = "snapshot", err = tostring(snap), time = time(), version = FC.VERSION }
         return
     end
     c.snapshot = snap
     c.stale.snapshot = nil
+    skillTries = skillsUnfinished and skillTries + 1 or 0
+    if skillsUnfinished and skillTries <= 5 then FC.later(5, "skills", function() FC:Refresh("skills") end) end
     if FC.Gear then section(c, "gear", FC.Gear.Audit, FC.Gear, snap) end
     if FC.Talents then section(c, "talentPlan", FC.Talents.Plan, FC.Talents, snap, c.gear and c.gear.spec, c.gear and c.gear.fits) end
     if FC.Dungeons then section(c, "dungeons", FC.Dungeons.Plan, FC.Dungeons, snap) end
