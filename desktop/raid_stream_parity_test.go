@@ -96,6 +96,7 @@ func readFile(t testing.TB, path string) []byte {
 }
 
 func TestRaidStreamMatchesOnePassOnSyntheticNight(t *testing.T) {
+	t.Parallel() // only reads package state; the tests that swap it are serial and restore it first
 	path, n := syntheticNightFile(t, 12<<20, 60, 0)
 	raw := readFile(t, path)
 	c, err := raidConfig()

@@ -2,12 +2,14 @@ package browse
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
+	"sync"
 	"testing"
 
-	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 	mt "github.com/thegamersvibe/relax-coach/desktop/internal/raid/model/modeltest"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/result"
@@ -17,11 +19,32 @@ import (
 // 40 invented players; 12 bosses, one kill and one wipe each (24 five-minute
 // fights), 60 thirty-second pulls; 40 deaths per boss fight. This is an intentionally
 // broad JSON-shape workload, not a raw-log throughput/compression forecast.
+//
+// The night is built and scored once per test binary. Every caller owns its
+// config, roster, fights, events, maps and deaths, so it may append to, sort or
+// replace them; the scores and the night file are only ever replaced whole.
 func fortyPlayerNight(t *testing.T) Input {
 	t.Helper()
-	c, err := cfg.Load("../../../../rules/raid")
+	in, err := buildFortyPlayerNight()
 	if err != nil {
 		t.Fatal(err)
+	}
+	in.Config = in.Config.Snapshot()
+	in.Result.Roster = slices.Clone(in.Result.Roster)
+	in.Result.Deaths = slices.Clone(in.Result.Deaths)
+	in.Result.Fights = slices.Clone(in.Result.Fights)
+	for i := range in.Result.Fights {
+		f := &in.Result.Fights[i]
+		f.Players, f.Events, f.BossUnits = slices.Clone(f.Players), slices.Clone(f.Events), slices.Clone(f.BossUnits)
+		f.Classes, f.Roles, f.Specs = maps.Clone(f.Classes), maps.Clone(f.Roles), maps.Clone(f.Specs)
+	}
+	return in
+}
+
+var buildFortyPlayerNight = sync.OnceValues(func() (Input, error) {
+	c, err := shippedRules()
+	if err != nil {
+		return Input{}, err
 	}
 	in := Input{Config: *c, Result: result.Input{Kind: model.RunRaid, ConfigVersion: c.Scoring.Version, InstanceName: "Synthetic Practice Citadel", InstanceID: model.Some(99)}, Engine: "1.9.3", AdvancedLogging: true, DeathWindowMs: c.Scoring.Death.WindowMs}
 	for i := 0; i < 40; i++ {
@@ -76,11 +99,12 @@ func fortyPlayerNight(t *testing.T) Input {
 	}
 	in.Result.Scores = score.Score(in.Result.Fights, in.Result.Deaths, nil, *c)
 	if err := score.Validate(in.Result.Scores); err != nil {
-		t.Fatal(err)
+		return Input{}, err
 	}
-	rebind(t, &in)
-	return in
-}
+	in.NightFile, err = result.Encode(in.Result)
+	return in, err
+})
+
 func TestFortyPlayerSizes(t *testing.T) {
 	in := fortyPlayerNight(t)
 	p, err := Encode(in)

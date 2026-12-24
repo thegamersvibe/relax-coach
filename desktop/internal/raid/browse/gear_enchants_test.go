@@ -11,7 +11,7 @@ import (
 
 func enchantRulesForTest(t *testing.T, edit func(*cfg.Config)) func() cfg.EnchantRules {
 	t.Helper()
-	c, err := cfg.Load("../../../../rules/raid")
+	c, err := shippedRules()
 	if err != nil {
 		t.Fatal(err)
 	}

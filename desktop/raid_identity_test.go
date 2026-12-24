@@ -11,11 +11,7 @@ import (
 
 func identityConfig(t *testing.T) cfg.Config {
 	t.Helper()
-	c, err := cfg.Load("../rules/raid")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return c.Snapshot()
+	return raidPrepConfig(t)
 }
 func identityEvents(talents ...[][3]int64) []model.Event {
 	p := model.Actor{ID: "Player-0-00000001", Name: "SyntheticIdentity-Example", Flags: 0x514}
