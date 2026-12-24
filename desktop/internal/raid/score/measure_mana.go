@@ -320,10 +320,12 @@ func readHealerMana(f model.Fight, events []model.Event, v *playerView, all map[
 	for _, s := range qualify(dryNeed) {
 		living := overlap([]interval{s}, living)
 		episodes := qualify(living)
-		if len(episodes) == 0 && len(living) > 0 && living[0].start == s.start {
+		if len(living) > 0 && living[0].start == s.start && living[0].end-living[0].start < least && (len(episodes) == 0 || usedIn(m.uses, living[1:])) {
 			// He ran dry alive and died too soon for the least length: the
-			// missed recovery stays missed.
-			episodes = living[:1]
+			// missed recovery stays missed, also when he used one after his
+			// revival (scoring 1.14.0). Still dry then without one, the later
+			// piece is that same miss.
+			episodes = append([]interval{living[0]}, episodes...)
 		}
 		m.episodes = append(m.episodes, episodes...)
 		if span(living) >= least {
@@ -346,6 +348,18 @@ func readHealerMana(f model.Fight, events []model.Event, v *playerView, all map[
 		}
 	}
 	return m
+}
+
+// usedIn reports a recovery used inside one of the pieces.
+func usedIn(uses map[string][]int64, pieces []interval) bool {
+	for _, us := range uses {
+		for _, u := range us {
+			if slices.ContainsFunc(pieces, func(s interval) bool { return s.start <= u && u <= s.end }) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // without cuts the intervals in b, sorted and disjoint, out of a.

@@ -104,3 +104,34 @@ func TestSecondDeathNeverEasesActivity(t *testing.T) {
 		t.Errorf("two deaths %v, one %v; only the second %v, alive %v", two.Tenths, one.Tenths, late.Tenths, alive.Tenths)
 	}
 }
+
+// Case 4: dry, dead within the least length, and a potion only after the
+// revival: the chance before the death stays missed.
+func TestLaterPotionKeepsTheMiss(t *testing.T) {
+	c := manaConfig(t)
+	for _, tc := range []struct {
+		name            string
+		dead            int64 // his death, after 120 s dry
+		potion          int64 // 0 for none
+		missed, credits int64
+		tenths          int64
+	}{
+		{"back for 1 s, then a potion", 1000, 126500, 1, 0, 0},
+		{"back for 4 s, then a potion", 1000, 129600, 2, 1, 500},
+		{"no potion at all", 1000, 0, 1, 0, 0},
+		{"a full least length, then a potion", 2500, 129600, 2, 1, 500},
+	} {
+		f, a, b, _ := manaFight()
+		es := []model.Event{manaAt(101000, a, 50), manaAt(101000, b, 60), manaAt(120000, a, 5), killingHit(120000+tc.dead-20, f, a), died(120000+tc.dead, a),
+			{Kind: model.Resurrect, TimeMs: 125000, Dst: a}, hurt(126000, f, a, 8000)}
+		if tc.potion > 0 {
+			es = append(es, castBy(tc.potion, a, majorManaPotion), manaAt(tc.potion+100, a, 56))
+		}
+		m := manaPart(t, score.Score([]model.Fight{with(f, es...)}, nil, nil, c), a)
+		k := m.Evidence.Counts
+		t.Logf("%s: %v %v", tc.name, m.Tenths, k)
+		if k["dry_opportunities"] != tc.missed || k["dry_credited"] != tc.credits || m.Tenths != model.Some(tc.tenths) {
+			t.Errorf("%s: %v of %d chances with %d taken, want %d of %d/%d", tc.name, m.Tenths, k["dry_opportunities"], k["dry_credited"], tc.tenths, tc.missed, tc.credits)
+		}
+	}
+}
