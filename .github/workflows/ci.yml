@@ -42,6 +42,8 @@ jobs:
         run: python -I -B test/sim_export_test.py
       - name: Talent guides against the client's trees
         run: python -I -B test/talent_guides_test.py
+      - name: Spec read from the talents, every guide and level
+        run: python -I -B test/spec_guess_test.py
       - name: Existing reaction tests
         run: python -I -B test/reactions_test.py
       - name: Gear advice, both GearQuest layouts

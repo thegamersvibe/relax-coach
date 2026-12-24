@@ -10,7 +10,8 @@ FC.Talents = T
 -- can need its points, and what the player took instead is not called a mistake.
 -- The place in the guide is the number of talent points, not the level: the legacy perk Talented gives points early.
 -- early: by how many levels. A step's level is the one this player reaches it at; the guide's own is level + early.
-function T:Plan(snap, spec)
+function T:Plan(snap, spec, fits)
+    if type(fits) == "table" and #fits > 1 then return self:Shared(snap, fits) end
     if not spec then return nil end
     local key = tostring(snap.class) .. ":" .. tostring(spec)
     local b = (FC:Rules().talentBuilds or {})[key]
@@ -93,4 +94,40 @@ function T:Plan(snap, spec)
     for _, s in ipairs(timeline) do if s.state == "later" and #upcoming < 3 then upcoming[#upcoming + 1] = s end end
     return { source = b.source, url = b.url, note = b.note, next = nextStep, upcoming = upcoming, offPlan = offPlan,
         detailed = detailed, gaps = gaps, early = early, unspent = t.unspent, timeline = timeline }
+end
+
+-- Several guides fit: a plan with only the coming steps they all agree on. unclear = the specs that fit; forks: the
+-- guides part before the third coming step. No timeline (the app then shows no talent plan) and nothing to correct.
+function T:Shared(snap, fits)
+    local plans, open = {}, {}
+    for i, s in ipairs(fits) do
+        local p = self:Plan(snap, s)
+        if not p then return nil end
+        plans[i], open[i] = p, {}
+        for _, step in ipairs(p.timeline) do
+            if step.state == "todo" or step.state == "later" then open[i][#open[i] + 1] = step end
+        end
+    end
+    local first = plans[1]
+    local out = { source = first.source, url = first.url, unclear = fits, upcoming = {}, timeline = {}, offPlan = 0,
+        detailed = first.detailed, gaps = false, early = first.early, unspent = first.unspent, forks = false }
+    for _, p in ipairs(plans) do out.gaps = out.gaps or p.gaps end
+    local names = {}
+    for i = 2, #fits do names[#names + 1] = FC.Gear.SpecName(fits[i]) end
+    out.source = first.source .. "; the " .. table.concat(names, " and ") .. (#names > 1 and " guides say" or " guide says") .. " the same"
+    local n = 1
+    while #out.upcoming < 3 do
+        local a, same, label = open[1][n], true, nil
+        for i = 2, #open do
+            local b = open[i][n]
+            if (a and a.raw) ~= (b and b.raw) or (a and a.state) ~= (b and b.state) then same = false break end
+            if a and a.name ~= b.name then label = a.raw end -- the same talent, but the guides want a different number of ranks
+        end
+        if not same then out.forks = true break end
+        if not a then break end
+        local step = { level = a.level, name = label or a.name, raw = a.raw, state = a.state }
+        if a.state == "later" then out.upcoming[#out.upcoming + 1] = step elseif not out.next then out.next = step end
+        n = n + 1
+    end
+    return out
 end

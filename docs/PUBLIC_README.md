@@ -313,7 +313,7 @@ The Windows executable is unsigned. Follow your usual antivirus review process; 
 
 - `/coach` — open/close the advice window.
 - `/coach top` — show the top three findings.
-- `/coach spec <id|auto>` — select your intended specialization.
+- `/coach spec <id|auto>` — select your intended specialization. With `auto`, Coach reads the spec from your talents and asks when several fit.
 - `/coach macros` — create/update matching `FC ` macro templates for your class, out of combat. Ctrl is the primary modifier. Matching template names may be overwritten: rename customized macros first. Drag new macros to your own action bars.
 
 Coach provides gear, build, training, class-quest and leveling advice plus session estimates. Current talent data contains 28 standard plans; specialty/hybrid gaps remain. Usability and movement-derived metrics are estimates, not a combat log.

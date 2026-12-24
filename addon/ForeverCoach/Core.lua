@@ -377,7 +377,10 @@ function FC:ReadTalents()
             -- the applied talents still count: gear stays scored for the tree split of the last whole read
             local old = self:Char().snapshot
             old = type(old) == "table" and old.talents
-            if type(old) == "table" and type(old.tabs) == "table" then t.tabs = old.tabs end
+            if type(old) == "table" and type(old.tabs) == "table" then
+                t.tabs = old.tabs
+                if type(old.ranks) == "table" then t.ranks = old.ranks end -- for the spec only: with why set there is no plan
+            end
         end
         return t
     end
@@ -577,7 +580,7 @@ function FC:RefreshUnsafe(reason)
     c.snapshot = snap
     c.stale.snapshot = nil
     if FC.Gear then section(c, "gear", FC.Gear.Audit, FC.Gear, snap) end
-    if FC.Talents then section(c, "talentPlan", FC.Talents.Plan, FC.Talents, snap, c.gear and c.gear.spec) end
+    if FC.Talents then section(c, "talentPlan", FC.Talents.Plan, FC.Talents, snap, c.gear and c.gear.spec, c.gear and c.gear.fits) end
     if FC.Dungeons then section(c, "dungeons", FC.Dungeons.Plan, FC.Dungeons, snap) end
     if FC.Audit then section(c, "findings", FC.Audit.Run, FC.Audit, c) end
     c.updated = time()

@@ -56,10 +56,14 @@ function UI:Update()
     local why = s.talents and s.talents.why
     if why then out[#out + 1] = "|cffffb454Talents could not be read (" .. tostring(why) .. ")|r" end
     local tp = c.talentPlan
+    local ask = tp and tp.unclear and tp.forks and FC.Gear:AskSpec(s.class, tp.unclear)
     if tp and tp.upcoming and tp.upcoming[1] then
         local up = {}
         for _, u in ipairs(tp.upcoming) do up[#up + 1] = u.level .. ": " .. u.name end
         out[#out + 1] = "|cffffd54fTalents next|r  " .. table.concat(up, ", ") .. "\n      |cff888888" .. tostring(tp.source) .. "|r"
+            .. (ask and ("\n      After that it depends on your spec. " .. ask) or "")
+    elseif ask then
+        out[#out + 1] = "|cffffd54fTalents next|r  Coach can't tell your spec yet. " .. ask
     end
     if c.stale and next(c.stale) then
         local keys = {}
@@ -681,6 +685,10 @@ SlashCmdList.FOREVERCOACH = function(msg)
             return
         end
         FC:Refresh("spec")
+        if c.gear and c.gear.fits then
+            FC:Print("Coach can't tell your spec yet; gear is scored for " .. FC.Gear.SpecName(c.gear.spec) .. ". " .. FC.Gear:AskSpec(cls, c.gear.fits))
+            return
+        end
         FC:Print("gear spec: " .. tostring(c.gear and c.gear.spec) .. (c.specOverride and " (manual)" or " (auto)"))
     elseif cmd == "top" then
         FC:Refresh("top")

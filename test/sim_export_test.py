@@ -1783,7 +1783,7 @@ class CoachTalentTests(unittest.TestCase):
     def test_before_the_first_talent_point_nothing_is_missing(self):
         _, g, ns, char = coach('WARRIOR', 8, 'CONFIGS = {}')
         self.assertNotIn('could not be read', window(ns))
-        self.assertIn('Talents next|r  10: ', window(ns))
+        self.assertIn("Talents next|r  Coach can't tell your spec yet. Type /coach spec followed by one of: arms, fury, protection", window(ns))
         char.findings = None
         ns.LevelUp.Show(ns.LevelUp, True)
         self.assertIn('all set', last_chat(g))
@@ -1847,6 +1847,11 @@ class CoachTalentTests(unittest.TestCase):
                     self.assertEqual(char.gear.spec, spec or 'balance', 'Balance is the default')
                     key = 'DRUID:' + char.gear.spec
                     text = window(ns)
+                    if spec is None: # no points yet: the guides differ, so no talent is named
+                        self.assertIn("Talents next|r  Coach can't tell your spec yet. Type /coach spec followed by one of: balance, feral, restoration", text)
+                        self.assertEqual(len(char.talentPlan.timeline), 0)
+                        self.assertNotIn('Improved Wrath', text)
+                        continue
                     self.assertIn('Talents next|r  ' + ', '.join(f'{n}: {step_label(key, n)}' for n in (10, 11, 12)) + '\n', text)
                     # the whole plan is saved, and the desktop app shows it
                     names = [step.raw for step in char.talentPlan.timeline.values()]
