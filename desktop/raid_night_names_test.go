@@ -129,9 +129,9 @@ func namesRaidName(n namesNight) any {
 
 // The game writes a placeholder zone name for an instance id and corrects it
 // 0.15 s later with the same id (13 Dec 10-man: "Mount Hyjal", then "The
-// Barrow Deeps", both 3052). The night file's raid.name and the night listing
-// (Page.Title, which the picker and the upload listing print) follow one rule:
-// the last zone name the log wrote for the run's instance id.
+// Barrow Deeps", both 3052). The night file's raid.name is the last zone name
+// the log wrote for the run's instance id; the night listing (Page.Title, which
+// the picker prints) shows it only for an id that is not configured.
 func TestRaidNightNameIsLastZoneNameForRunInstance(t *testing.T) {
 	for _, label := range []string{"The Barrow Deeps", "Configured Barrow Label"} {
 		t.Run("listed-as-"+strings.ReplaceAll(label, " ", "-"), func(t *testing.T) {
@@ -147,8 +147,8 @@ func TestRaidNightNameIsLastZoneNameForRunInstance(t *testing.T) {
 			if got := namesRaidName(nights[0]); got != "The Barrow Deeps" {
 				t.Errorf("night file raid.name=%#v want \"The Barrow Deeps\"", got)
 			}
-			if pages[0].Title != "The Barrow Deeps" {
-				t.Errorf("listing title=%q want \"The Barrow Deeps\"", pages[0].Title)
+			if pages[0].Title != label {
+				t.Errorf("listing title=%q want the configured %q", pages[0].Title, label)
 			}
 			if bytes.Contains(pages[0].NightFile.Bytes, []byte("Mount Hyjal")) {
 				t.Error("night file still carries the replaced zone name")

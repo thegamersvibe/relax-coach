@@ -10,9 +10,9 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/fixture"
 )
 
-// The night file and the listing name the run by the last zone name the log
-// wrote for its instance id (fights.runName); the configured label only titles
-// a run the log names nowhere and never enters the night file.
+// The night file names the run by the last zone name the log wrote for its
+// instance id (fights.runName). The configured label titles the listing and
+// never enters the night file.
 func TestRaidNightFileNamesRunByLastZoneLine(t *testing.T) {
 	c := raidPrepConfig(t)
 	const configured = "Configured Label Must Not Leak"
@@ -85,25 +85,24 @@ func TestRaidNightFileNamesRunByLastZoneLine(t *testing.T) {
 				if err := json.Unmarshal(page.NightFile.Bytes, &v); err != nil {
 					t.Fatal(err)
 				}
-				if name := v["raid"].(map[string]any)["name"]; name != tc.want[i] {
+				raid := v["raid"].(map[string]any)
+				if name := raid["name"]; name != tc.want[i] {
 					t.Errorf("run %d name=%#v want=%#v", i, name, tc.want[i])
+				}
+				// The listing title is the configured label; an id that is
+				// not configured keeps the night file's name.
+				want := configured
+				if raid["instanceId"] != float64(instance) {
+					want = tc.want[i].(string)
+				}
+				if page.Title != want {
+					t.Errorf("run %d listing title=%q want %q", i, page.Title, want)
 				}
 				if bytes.Contains(page.NightFile.Bytes, []byte(configured)) {
 					t.Error("configured display label substituted for logged name")
 				}
 				if !bytes.Equal(page.NightFile.Bytes, again[i].NightFile.Bytes) {
 					t.Error("repeated read changed canonical bytes")
-				}
-			}
-			for i, page := range pages {
-				// The listing title is the night file's name; the configured
-				// label only when the night file has none.
-				want := configured
-				if name, ok := tc.want[i].(string); ok {
-					want = name
-				}
-				if page.Title != want {
-					t.Errorf("run %d listing title=%q want %q", i, page.Title, want)
 				}
 			}
 		})
