@@ -210,6 +210,8 @@ end
 function G.Short(s)
     s = tostring(s or "")
     s = s:gsub("&nbsp;", " "):gsub("&lt;", "<"):gsub("&gt;", ">"):gsub("&amp;", "&"):gsub("&#39;", "'"):gsub("&quot;", '"')
+    -- GearQuest writes "requires skill 1" where it doesn't know the crafting rank; the notes name the real one
+    s = s:gsub("%s*%(requires skill %d+%)", "")
     s = s:gsub("%s*Objective:.*$", ""):gsub("%s+", " ")
     if #s > 170 then s = s:sub(1, 167) .. "..." end
     return s
@@ -223,8 +225,25 @@ local function raceKey(r) return (type(r) == "string" and r or ""):gsub("%s", ""
 
 local KNOWN_SOURCE = { world_drop = true, quest_reward = true, vendor = true, boss_drop = true, profession = true,
     unsourced = true, rare_npc = true, raid_trash = true, object_drop = true, container = true, fishing = true }
--- Hard blocks: the player can't get this item (now). Returns reason or nil, plus soft notes.
-function G:Eligibility(f, snap)
+-- The skill rank an item asks for before it can be worn (reqSkills), however the player gets the item.
+-- Returns the reason he can't wear it, or nil plus a note when that skill could not be read.
+local function wearSkill(f, snap)
+    local note
+    for _, rs in ipairs(f and type(f.reqSkills) == "table" and f.reqSkills or {}) do
+        local name, need = type(rs) == "table" and rs[1], type(rs) == "table" and tonumber(rs[2])
+        if type(name) == "string" and need then
+            local have = snap.skills and snap.skills[name]
+            local text = "needs " .. name .. " " .. need .. " to wear it"
+            if have and have.rank < need then return text end
+            if not have and not snap.skillsUnknown then return text end
+            if not have then note = text .. "; check your rank" end
+        end
+    end
+    return nil, note
+end
+
+-- Hard blocks: the player can't get or wear this item (now). Returns reason or nil, plus soft notes.
+function G:Eligibility(f, snap, id)
     if not f then return "unknown item" end
     local rules = FC:Rules()
     local ins = (f.instructions or "") .. " " .. (f.zone or "")
@@ -276,14 +295,19 @@ function G:Eligibility(f, snap)
         end
     end
     if f.sourceType == "profession" and f.profession then
-        local _, short, need = FC.Route:CanCraft(f, snap.skills)
-        if short then notes[#notes + 1] = short .. " " .. need .. " needed" end
+        local _, short, need = FC.Route:CanCraft(id, snap.skills)
+        if short then notes[#notes + 1] = short .. " " .. need .. " needed to craft it" end
     end
+    local cantWear, unread = wearSkill(f, snap)
+    if cantWear then return cantWear end
+    notes[#notes + 1] = unread
     return nil, notes
 end
 
--- A reputation group is closed and a faction the reward asks for isn't in the list: the player may not be able to get it.
-local function standingUnread(f, snap)
+-- A reputation group is closed and a faction the reward asks for isn't in the list, or the skill to wear it could not be
+-- read: the player may not be able to get or wear it.
+local function unreadNeed(f, snap)
+    if select(2, wearSkill(f, snap)) then return true end
     if not snap.repsClosed or type(f.reqRep) ~= "table" then return false end
     for _, rr in ipairs(f.reqRep) do if not (snap.reps and snap.reps[rr[1]]) then return true end end
     return false
@@ -352,8 +376,8 @@ function G:Audit(snap)
             local f = fact(factTables, id)
             local req = minLevel(f, id) or 0
             if req <= lvl then
-                local blocked, notes = self:Eligibility(f, snap)
-                local kind, factor, label, deny = FC.Route:Place(f, snap, route)
+                local blocked, notes = self:Eligibility(f, snap, id)
+                local kind, factor, label, deny = FC.Route:Place(f, snap, route, id)
                 if not blocked and not deny then
                     -- the bar's kind: an off-route dungeon is still a dungeon, a crafted item is still crafted
                     local barKind = kind
@@ -362,7 +386,7 @@ function G:Audit(snap)
                     list[#list + 1] = {
                         id = id, score = cnd.score, rank = cnd.rank, practical = cnd.score * factor, kind = kind, where = label, barKind = barKind,
                         name = f and f.name, source = f and f.sourceType, how = G.Short(f and f.instructions), notes = notes,
-                        unread = standingUnread(f, snap) or nil,
+                        unread = unreadNeed(f, snap) or nil,
                         loc = FC:EquipLoc(id),
                     }
                 end
@@ -406,7 +430,7 @@ function G:Audit(snap)
         return clears(c.score - (have or 0), bar)
     end
     local taken = {}
-    -- An item the player can surely get goes before a reward whose standing can't be read, however good that is.
+    -- An item the player can surely get goes before one whose standing or skill can't be read, however good that is.
     local function pick(slot, exclude, have, eqId)
         local unsure
         for _, c in ipairs(ranked[slot] or {}) do
@@ -481,7 +505,7 @@ function G:Audit(snap)
         if s and targets then
             local f = fact(factTables, it.id)
             local req = minLevel(f, it.id)
-            if req and req <= lvl then
+            if req and req <= lvl and not wearSkill(f, snap) then
                 local worst, worstScore
                 for _, inv in ipairs(targets) do
                     local e = out.slots[inv]
