@@ -276,10 +276,8 @@ function G:Eligibility(f, snap)
         end
     end
     if f.sourceType == "profession" and f.profession then
-        local sk = snap.skills and snap.skills[f.profession]
-        local need = 1
-        if type(f.reqSkills) == "table" and type(f.reqSkills[1]) == "table" then need = tonumber(f.reqSkills[1][2]) or 1 end
-        if sk and sk.rank < need then notes[#notes + 1] = f.profession .. " " .. need .. " needed" end
+        local _, short, need = FC.Route:CanCraft(f, snap.skills)
+        if short then notes[#notes + 1] = short .. " " .. need .. " needed" end
     end
     return nil, notes
 end

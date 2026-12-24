@@ -91,14 +91,17 @@ def equipped_rows(level, fac='Alliance', spec='protection'):
 
 
 def client(level, rows, facts, layout='packed', zone="Un'Goro Crater", equipped=SNAPSHOT, malformed=0, fdj=None,
-           early=None, early_facts=None, early_malformed=0, early_old=None, reps=None, folded=False):
+           early=None, early_facts=None, early_malformed=0, early_old=None, reps=None, folded=False, skills=None):
     L = lupa.LuaRuntime(unpack_returned_tuples=True)
     L.execute(MOCK)
     G = L.globals()
     G.STATE.level = level
     G.STATE.zone = zone
+    G.EMPTY_ROUTE = L.table()
     G.STATE.reps = L.table_from(reps or {})
     G.STATE.folded = folded
+    if skills is not None:
+        G.STATE.skills = L.table_from(skills)
     G.STATE.talents = L.eval('{ {"Arms", {}}, {"Fury", {}}, {"Protection", {}} }')
     eq = L.table()
     for inv, iid in equipped.items():
@@ -657,6 +660,54 @@ for title, kw, worn_2h, want in (('unread two-hander', dict(folded=True), False,
     mh, oh = c.gear.slots[16].best, c.gear.slots[17].best
     check(mh.id == STAFF and mh.loc == 'INVTYPE_2HWEAPON' and (oh and oh.id) == want,
           f'{title}: {"the off-hand is still advised" if want else "no off-hand"} (got {mh.name}, {oh and oh.name})')
+
+# "You can craft it" needs a known rank that the player has. A lower rank counts like no profession.
+print('== crafted items and the profession rank')
+HELM, PLAIN_HELM = 900710, 900711
+helm_rows = equipped_rows(60) + [(HELM, 'Head', 55, 60, 100.0, 'Alliance', 'protection'),
+                                 (PLAIN_HELM, 'Head', 55, 60, 90.0, 'Alliance', 'protection')]
+
+
+def helm(skills, folded=False, **fact):
+    craft = dict(name='Crafted Helm', reqLevel=55, sourceType='profession', profession='Blacksmithing',
+                 instructions='Crafted with Blacksmithing (requires skill 1).')
+    craft.update(fact)
+    facts = dict(FACTS)
+    facts[HELM] = craft
+    facts[PLAIN_HELM] = dict(name='Plain Helm', reqLevel=55, sourceType='vendor', npc='Synthetic Smith', zone="Un'Goro Crater",
+                             instructions='Bought from Synthetic Smith.')
+    _, G, FC, c = client(60, helm_rows, facts, skills=skills, folded=folded)
+    s = c.gear.slots[1]
+    f = G.GearQuest.Data.warriorItemFacts[HELM]
+    kind, factor, label, _ = FC.Route.Place(FC.Route, f, c.snapshot, G.EMPTY_ROUTE)
+    got = FC.Gear.Eligibility(FC.Gear, f, c.snapshot)
+    notes = list(got[1].values()) if isinstance(got, tuple) and got[1] else []
+    return s.best.name, s.gapPct, factor, label, notes
+
+
+CAN, ASK = (1, 'you can craft it'), (0.8, 'crafted (buy it or ask a crafter)')
+SMITH = Lua('{{"Blacksmithing",300}}')
+BOTH = Lua('{{"Engineering",100},{"Blacksmithing",300}}')
+for title, skills, need, best, place, notes in (
+        ('no profession', {}, SMITH, ('Plain Helm', 50), ASK, []),
+        ('rank 1 of 300', {'Blacksmithing': 1}, SMITH, ('Plain Helm', 50), ASK, ['Blacksmithing 300 needed']),
+        ('rank 150 of 300', {'Blacksmithing': 150}, SMITH, ('Plain Helm', 50), ASK, ['Blacksmithing 300 needed']),
+        ('rank 299 of 300', {'Blacksmithing': 299}, SMITH, ('Plain Helm', 50), ASK, ['Blacksmithing 300 needed']),
+        ('rank 300 of 300', {'Blacksmithing': 300}, SMITH, ('Crafted Helm', 67), CAN, []),
+        ('another profession at 300', {'Tailoring': 300}, SMITH, ('Plain Helm', 50), ASK, []),
+        # most crafted items in GearQuest have no reqSkills, and its text says "requires skill 1" for items that need 300
+        ('no reqSkills, rank 1', {'Blacksmithing': 1}, None, ('Plain Helm', 50), ASK, []),
+        ('no reqSkills, rank 300', {'Blacksmithing': 300}, None, ('Plain Helm', 50), ASK, []),
+        ('reqSkills names only another skill', {'Blacksmithing': 300, 'Engineering': 300}, Lua('{{"Engineering",100}}'), ('Plain Helm', 50), ASK, []),
+        ('reqSkills without a number', {'Blacksmithing': 300}, Lua('{{"Blacksmithing"}}'), ('Plain Helm', 50), ASK, []),
+        ('two skills, both high enough', {'Blacksmithing': 300, 'Engineering': 100}, BOTH, ('Crafted Helm', 67), CAN, []),
+        ('two skills, the first too low', {'Blacksmithing': 300, 'Engineering': 99}, BOTH, ('Plain Helm', 50), ASK, ['Engineering 100 needed']),
+        ('two skills, the second too low', {'Blacksmithing': 299, 'Engineering': 100}, BOTH, ('Plain Helm', 50), ASK, ['Blacksmithing 300 needed']),
+        ('two skills, one missing', {'Blacksmithing': 300}, BOTH, ('Plain Helm', 50), ASK, [])):
+    got = helm(skills, **({'reqSkills': need} if need else {}))
+    check(got == (*best, *place, notes), f'{title}: {best[0]}, {best[1]}% better, "{place[1]}" (got {got})')
+got = helm({}, folded=True, reqSkills=SMITH)
+check(got == ('Plain Helm', 50, *ASK, []), f'profession in a closed group: nothing is claimed (got {got})')
 
 print()
 print(f'{len(fails)} failed' if fails else 'ALL PASS')

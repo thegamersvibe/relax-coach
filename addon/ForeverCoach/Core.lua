@@ -619,8 +619,9 @@ FC.later = later
 local function scanTrainer()
     local trade = IsTradeskillTrainer and plain(safe(IsTradeskillTrainer))
     if trade == true then return end -- profession trainers don't count as class training
-    local pet = Enum and Enum.TrainerType and Enum.TrainerType.Pet
-    if pet and C_Trainer and num(safe(C_Trainer.GetTrainerType)) == pet then return end -- nor do pet trainers
+    local types = Enum and Enum.TrainerType or {}
+    local trainer = C_Trainer and num(safe(C_Trainer.GetTrainerType))
+    if trainer and (trainer == types.Tradeskills or trainer == types.Pet) then return end -- the same by type; nor do pet trainers
     local avail, names = 0, {}
     for i = 1, ((GetNumTrainerServices and num(safe(GetNumTrainerServices))) or 0) do
         local name, kind = safe(GetTrainerServiceInfo, i) -- name, type, texture, required level, ...

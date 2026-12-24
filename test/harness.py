@@ -419,6 +419,18 @@ check(left() == one, f'trainer: recipes are no class skills when a profession tr
 G.STATE.trainer = L.table(L.table('Thunder Clap', 'used'))
 G.FIRE('TRAINER_UPDATE'); G.FIRE('TRAINER_CLOSED')
 check(left() == [], 'trainer: the last skill bought clears the reminder, also after closing')
+# a client without the old IsTradeskillTrainer: the trainer's type alone tells
+old, G.IsTradeskillTrainer = G.IsTradeskillTrainer, None
+G.STATE.trainerType = 2
+G.STATE.trainer = L.table(L.table('Apprentice Cook', 'available'))
+G.FIRE('TRAINER_SHOW'); G.FIRE('TRAINER_UPDATE'); G.FIRE('TRAINER_CLOSED')
+check(left() == [] and c.trainer.available == 0, f'trainer: a profession trainer is known by its type alone ({c.trainer.available})')
+G.IsTradeskillTrainer = old
+# and the old call alone is enough where the type says nothing
+G.STATE.tradeTrainer, G.STATE.trainerType = True, 0
+G.FIRE('TRAINER_SHOW')
+check(c.trainer.available == 0, f'trainer: the old call still counts ({c.trainer.available})')
+G.STATE.tradeTrainer = False
 # a pet trainer teaches the pet: nothing there is a class skill
 G.STATE.trainerType = 3
 G.STATE.trainer = L.table(L.table('Growl', 'available'), L.table('Natural Armor', 'available'))
