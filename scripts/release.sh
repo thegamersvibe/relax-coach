@@ -44,8 +44,9 @@ npm ci --prefix .github --ignore-scripts
 # given on the command line below override it.
 # The tests run in two passes, as in CI: -timeout is per package and pass, and
 # -skip and -run take the same pattern, so every test runs in exactly one pass.
+# -count=1: no result is reused from an earlier run.
 HALF='^Test(Raid|Night|Hosted)'
-(cd desktop && GOFLAGS= go test -tags serverscoringlive -timeout 20m -skip "$HALF" ./... && GOFLAGS= go test -tags serverscoringlive -timeout 20m -run "$HALF" ./...)
+(cd desktop && GOFLAGS= go test -tags serverscoringlive -count=1 -timeout 20m -skip "$HALF" ./... && GOFLAGS= go test -tags serverscoringlive -count=1 -timeout 20m -run "$HALF" ./...)
 # Only the app build gets the client ID. Its output is shown with the ID removed.
 BUILD_RC=0
 BUILD_OUT=$(cd desktop && GOFLAGS= GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -tags serverscoringlive -trimpath -ldflags "-H windowsgui${CLIENT_ID:+ -X main.warcraftLogsClientID=$CLIENT_ID}" -o ../dist/RelaxCoach.exe . 2>&1) || BUILD_RC=$?

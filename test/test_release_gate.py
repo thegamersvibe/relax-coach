@@ -144,15 +144,16 @@ class ReleaseGateTests(unittest.TestCase):
         result, _ = self.run_release("1.9.8", script=script)
         self.assertEqual(result.returncode, 0, result.stderr)
         # Whole commands, so an extra -run or -skip, an added -short or a
-        # dropped -race can't hide tests. The exe's raid page test comes after
-        # the build and is not a pass.
+        # dropped -race can't hide tests, and a dropped -count=1 can't reuse
+        # old results. The exe's raid page test comes after the build and is
+        # not a pass.
         step = re.search(r"(?m)^ +half='(\S+)'\n((?: +go test .*\n)+)", workflow)
         self.assertIsNotNone(step)
         self.assertEqual([line.strip() for line in step[2].splitlines()],
                          [f'go test -race -count=1 -timeout 20m {flag} "$half" ./...' for flag in ("-skip", "-run")],
                          "ci.yml: test passes changed")
         tests = [line for line in self.order if line.startswith("go|test ")]
-        self.assertEqual(tests, [f"go|test -tags serverscoringlive -timeout 20m {flag} {step[1]} ./..." for flag in ("-skip", "-run")]
+        self.assertEqual(tests, [f"go|test -tags serverscoringlive -count=1 -timeout 20m {flag} {step[1]} ./..." for flag in ("-skip", "-run")]
                          + ["go|test -tags serverscoringlive -count=1 -v -run ^TestReleaseExeRaidPage$ ."],
                          "release.sh: test passes changed")
 
@@ -168,6 +169,8 @@ class ReleaseGateTests(unittest.TestCase):
                    for file, half in (("ci.yml", "half"), ("release.sh", "HALF")) for flag in ("-skip", "-run")
                    for extra in ("-run ^TestOnlyThis", "-skip=^TestNotThis", "-short")]
         changes += [("ci.yml", f'-race -count=1 -timeout 20m {flag} "$half"', f'-count=1 -timeout 20m {flag} "$half"')
+                    for flag in ("-skip", "-run")]
+        changes += [("release.sh", f'-count=1 -timeout 20m {flag} "$HALF"', f'-timeout 20m {flag} "$HALF"')
                     for flag in ("-skip", "-run")]
         for file, old, new in changes:
             with self.subTest(file=file, new=new):
