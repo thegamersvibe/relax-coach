@@ -286,9 +286,9 @@ end
 
 -- Adds one container's gear to list (each different item once, seen = what is already in it).
 -- Returns its slot count (nil or 0: the client shows no such container now), how many items are still loading and how
--- many have no readable equip slot, and whether it holds anything (gear or not).
+-- many have no readable equip slot, and how many slots are filled (gear or not).
 local function readContainer(bag, list, seen)
-    local slots, loading, unknown, any = FC.num((container("GetContainerNumSlots", bag))), 0, 0, false
+    local slots, loading, unknown, held = FC.num((container("GetContainerNumSlots", bag))), 0, 0, 0
     for slot = 1, slots or 0 do
         local link = FC.plain((container("GetContainerItemLink", bag, slot)))
         local id = FC.itemIdFromLink(link)
@@ -301,7 +301,7 @@ local function readContainer(bag, list, seen)
             filled = type(raw) ~= "nil" or type(info) ~= "nil"
         end
         if filled then
-            any = true
+            held = held + 1
             local loc = id and FC.plain(FC:EquipLoc(id))
             if loc and not GEAR[loc] then
                 -- not gear, whether or not its link has loaded
@@ -316,7 +316,7 @@ local function readContainer(bag, list, seen)
             end
         end
     end
-    return slots, loading, unknown, any
+    return slots, loading, unknown, held
 end
 
 local function readBags()
@@ -365,14 +365,15 @@ local function readBank(key)
     if kind == nil or FC.plain(FC.safe(bank.CanViewBank, kind)) ~= true then return result end
     local tabs = FC.plain(FC.safe(bank.FetchPurchasedBankTabIDs, kind))
     if type(tabs) ~= "table" then return nil end
-    local read = { items = {}, seen = {}, unknown = 0, blank = 0, any = false, partial = false }
+    local read = { items = {}, seen = {}, unknown = 0, blank = 0, held = 0, partial = false }
     for _, raw in ipairs(tabs) do
         local tab = FC.num(raw)
-        local slots, loading, unknown, any
-        if tab then slots, loading, unknown, any = readContainer(tab, read.items, read.seen) end
+        local slots, loading, unknown, held
+        if tab then slots, loading, unknown, held = readContainer(tab, read.items, read.seen) end
         -- a bought tab always has slots: none means its contents aren't here (yet)
         if not slots or slots < 1 or loading > 0 then read.partial = true end
-        if any then read.any = true else read.blank = read.blank + 1 end
+        if (held or 0) < 1 then read.blank = read.blank + 1 end
+        read.held = read.held + (held or 0)
         read.unknown = read.unknown + (unknown or 0)
         result = read
     end
@@ -385,7 +386,7 @@ local function holdsAll(read, items)
 end
 
 local function sameRead(a, b)
-    return a.unknown == b.unknown and a.partial == b.partial and a.blank == b.blank and a.any == b.any
+    return a.unknown == b.unknown and a.partial == b.partial and a.blank == b.blank and a.held == b.held
         and holdsAll(a, b.items) and holdsAll(b, a.items)
 end
 
@@ -428,7 +429,7 @@ local function saveBank(key, b, retry)
         local saved = savedBank(key)
         local kept = saved and (holdsAll(read, saved.items) or restIsCarried(read, saved.items))
         local trusted = not read.partial and (kept or b.age >= (retry and 1 or 2))
-        local late = not kept and ((saved and read.blank > 0) or not read.any)
+        local late = not kept and ((saved and read.blank > 0) or read.held < 1)
         local lastTry = b.tries + 1 >= S.BANK_TRIES
         if trusted and (lastTry or (not late and read.unknown <= (saved and saved.unknown or 0))) then
             local c, items = FC:Char(), {}

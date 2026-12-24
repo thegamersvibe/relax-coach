@@ -1410,6 +1410,23 @@ class SimExportTests(unittest.TestCase):
                 g.CLOSEBANK()
                 self.assertEqual(fields(build(ns))[1].split('.')[1], before if kept else '13001,0,5')
 
+    def test_more_cloth_in_the_same_tab_starts_the_wait_again(self):
+        # the saved gear is in tabs 6 and 7; tab 8 gets one stack of cloth and then a second one, with an event each
+        for sec, kept in ((2.3, True), (3.9, True), (4.2, False)):
+            with self.subTest(closed_after=sec):
+                lua, g, ns = open_bank('CHARTABS = { 6, 7, 8 }; CONT[8] = { 98, { [1] = { 2589 } } }')
+                before = fields(build(ns))[1].split('.')[1]
+                g.CLOSEBANK()
+                lua.execute('CLOCK = CLOCK + 60; EMPTYTAB(6, 7, 8)')
+                g.OPENBANK()
+                for slot in (1, 2):
+                    g.WAIT(2)
+                    lua.execute(f'CONT[8][2][{slot}] = {{ 2589 }}')
+                    g.FIRE('BAG_UPDATE_DELAYED')
+                g.WAIT(sec)
+                g.CLOSEBANK()
+                self.assertEqual(fields(build(ns))[1].split('.')[1], before if kept else '13001,0,5')
+
     def test_a_change_first_seen_by_the_last_try_gets_a_second_look(self):
         # a first visit: the last link is ready at 3.4 s without an event, the retry at 4.3 s is the first to see it
         for event in (None, 2):
