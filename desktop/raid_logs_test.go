@@ -128,6 +128,54 @@ func TestRaidLogEqualTimesAreDeterministic(t *testing.T) {
 	}
 }
 
+// The date in a log's name is local time and says when the log started. It
+// places the log even when its file time was reset, live or archived.
+func TestRaidLogNameDatePlacesLog(t *testing.T) {
+	zone := time.Local
+	time.Local = time.FixedZone("test", 4*3600+1800) // CI may run in UTC
+	t.Cleanup(func() { time.Local = zone })
+	root := t.TempDir()
+	logs := filepath.Join(root, "Logs")
+	archive := filepath.Join(logs, "warcraftlogsarchive")
+	if err := os.MkdirAll(archive, 0700); err != nil {
+		t.Fatal(err)
+	}
+	reset := time.Date(2026, 1, 20, 12, 0, 0, 0, time.UTC)
+	write := func(folder, name string, stamp time.Time) {
+		t.Helper()
+		p := filepath.Join(folder, name)
+		if err := os.WriteFile(p, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(p, stamp, stamp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first := func(name string, when time.Time, text string) {
+		t.Helper()
+		got, err := raidLogChoices(root)
+		if err != nil || len(got) == 0 || filepath.Base(got[0].Path) != name || !got[0].Modified.Equal(when) {
+			t.Fatalf("choices=%v err=%v, want %s at %s first", got, err, name, when)
+		}
+		if found := raidLogFound(root); !strings.Contains(found, name+" ("+text+", ") {
+			t.Fatal(found)
+		}
+	}
+	write(archive, "Archive-20260104T203000Z-WoWCombatLog-010426_200000.txt", reset)
+	first("Archive-20260104T203000Z-WoWCombatLog-010426_200000.txt", time.Date(2026, 1, 4, 15, 30, 0, 0, time.UTC), "started 4 Jan 2026 20:00")
+	// An older log moved back by hand, with the file time archiving gave it.
+	write(logs, "WoWCombatLog-010226_200000.txt", reset)
+	first("Archive-20260104T203000Z-WoWCombatLog-010426_200000.txt", time.Date(2026, 1, 4, 15, 30, 0, 0, time.UTC), "started 4 Jan 2026 20:00")
+	// Without a usable date in the name, the last write counts.
+	write(archive, "Archive-20260105T203000Z-WoWCombatLog.txt", reset)
+	first("Archive-20260105T203000Z-WoWCombatLog.txt", time.Date(2026, 1, 5, 20, 30, 0, 0, time.UTC), "last written 6 Jan 2026 01:00")
+	for i, name := range []string{"WoWCombatLog.txt", "WoWCombatLog-023026_200000.txt"} {
+		written := time.Date(2026, 1, 6+i, 18, 0, 0, 0, time.UTC)
+		write(logs, name, written)
+		first(name, written, "last written "+written.In(time.Local).Format("2 Jan 2006 15:04"))
+	}
+}
+
 // The Warcraft Logs app moves logs into Logs/warcraftlogsarchive, renames them
 // and resets their file time.
 func TestRaidLogArchiveDiscovery(t *testing.T) {
@@ -171,7 +219,7 @@ func TestRaidLogArchiveDiscovery(t *testing.T) {
 	// Archived later, but logged earlier than the live log.
 	write(filepath.Join(root, "Logs"), "WoWCombatLog-010526_200000.txt", time.Date(2026, 1, 5, 23, 0, 0, 0, time.Local))
 	check("WoWCombatLog-010526_200000.txt", "Archive-WoWCombatLog-010426_200000.txt", "Archive-WoWCombatLog-010226_200000.txt", "Archive-20260101T000000Z-WoWCombatLog.txt")
-	if text := raidLogFound(root); !strings.Contains(text, "WoWCombatLog-010526_200000.txt") || !strings.Contains(text, "5 Jan 2026 23:00") {
+	if text := raidLogFound(root); !strings.Contains(text, "WoWCombatLog-010526_200000.txt") || !strings.Contains(text, "started 5 Jan 2026 20:00") {
 		t.Fatal(text)
 	}
 }
