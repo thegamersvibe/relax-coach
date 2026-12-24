@@ -615,18 +615,27 @@ func admittedAvoidable(in ExplainInput, sum map[string]int64) (map[string]AvoidH
 }
 
 // avoidName is an ability's name from the night's encounter rules, or
-// "spell <id>".
+// "spell <id>". One id has one name: when two encounters spell it differently,
+// the lowest encounter id's.
 func avoidName(in ExplainInput, id int64, idText string) string {
+	name, from := "", int64(0)
 	for _, f := range in.Fights {
+		if name != "" && f.EncounterID >= from {
+			continue
+		}
 		if rule, ok := in.Config.Encounter(f.EncounterID); ok {
 			for _, m := range rule.Mechanics {
 				if m.Spell.ID == id && m.Spell.Name != "" {
-					return m.Spell.Name
+					name, from = m.Spell.Name, f.EncounterID
+					break
 				}
 			}
 		}
 	}
-	return "spell " + idText
+	if name == "" {
+		return "spell " + idText
+	}
+	return name
 }
 
 // carrierHits is the charged carrier splash total, or the sum of the

@@ -495,5 +495,12 @@
     "new": " < fullTenths && counted[fs.FightID].Sign() >= 0\n",
     "killed_by": "TestZeroWeightPullGivesNoAdvice",
     "rule": "issue 191: a pull of weight 0 does not pick the advice"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "if name != \"\" && f.EncounterID >= from {",
+    "new": "if name != \"\" && f.EncounterID != from {",
+    "killed_by": "TestOneSpellIDHasOneName",
+    "rule": "one spell id has one name, however the encounters spell it"
   }
 ]

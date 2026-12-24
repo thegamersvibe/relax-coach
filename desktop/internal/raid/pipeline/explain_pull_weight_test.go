@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 )
 
@@ -111,6 +112,29 @@ func TestZeroWeightPullGivesNoAdvice(t *testing.T) {
 	in.Config.Scoring.Night.FarmWipeWeight = 0
 	if _, next := explainShown(in); len(next) != 0 {
 		t.Errorf("wipe at weight 0: next %q, want no advice", next)
+	}
+}
+
+// Two encounters of the rules spell one ability differently: every reading of
+// the night uses one name, the lowest encounter id's, with all its hits.
+func TestOneSpellIDHasOneName(t *testing.T) {
+	both := part("mechanics", 500, counts("measured.deaths", 1, "points_tenths.deaths", 1000, "measured.avoidable", 1, "points_tenths.avoidable", 0,
+		"avoidable_spell_1328846_hits", 2, "avoidable_spell_1328846_damage", 1000, "avoidable_spell_900402_hits", 1, "avoidable_spell_900402_damage", 100))
+	in := pullWeightInput(t, []model.Fight{pullAt("one", true, true, 0), pullAt("two", true, true, 300000)}, []model.Part{both, both})
+	in.Config = in.Config.Snapshot()
+	in.Config.Encounters.Encounters = append(in.Config.Encounters.Encounters, cfg.EncounterRule{ID: 9999, Name: "Training", Source: "synthetic",
+		Mechanics: []cfg.Mechanic{{ID: "synthetic-water", Spell: cfg.Spell{Name: "boiling water", ID: 1328846}, Avoidable: true}}})
+	two := in.Fights["two"]
+	two.EncounterID = 9999
+	in.Fights["two"] = two
+	for i := 0; i < 200; i++ { // map order differs from run to run
+		if _, next := explainShown(in); len(next) != 1 || !strings.HasPrefix(next[0], "Move out of Boiling Water: 4 hits") {
+			t.Fatalf("run %d: next %q, want Boiling Water with its 4 hits", i, next)
+		}
+		raid, _ := AdmittedRaidAvoidable([]model.NightScore{in.Night}, in.Fights, in.Config)
+		if h := raid["Boiling Water"]; h != (AvoidHits{Hits: 4, Damage: 2000}) || len(raid) != 2 {
+			t.Fatalf("run %d: raid list %v, want one Boiling Water row", i, raid)
+		}
 	}
 }
 
