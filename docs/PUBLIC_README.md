@@ -2,7 +2,30 @@
 
 A leveling coach for **World of Warcraft: Forever**, with a Windows application for reports and addon updates.
 
-This is a **legacy Coach-only archive**, not the current combined guild download. For Coach, Journey and guide content **4.00.14** together, use `RelaxCoach-RaidBundle-1.9.20.zip` on [release v1.9.20](https://github.com/thegamersvibe/relax-coach/releases/tag/v1.9.20). A current release need not contain a Coach-only ZIP.
+This is a **legacy Coach-only archive**, not the current combined guild download. For Coach, Journey and guide content **4.00.14** together, use `RelaxCoach-RaidBundle-2.0.0.zip` on [release v2.0.0](https://github.com/thegamersvibe/relax-coach/releases/tag/v2.0.0). A current release need not contain a Coach-only ZIP.
+
+## What's new in v2.0.0
+
+- **For officers: open a raid from a Warcraft Logs report.** No combat log on your PC? On the **Raids** page, open **Import from Warcraft Logs**, paste the report link and press **Import report**. The first time, your browser opens so you can log in to Warcraft Logs and allow it. The app rebuilds a combat log from the report and scores it.
+- **An imported report is only for looking.** Nothing from it is saved or uploaded to the guild, and the rebuilt log is deleted when the app closes. It covers only the report's pulls, so scores can differ slightly from the original log's. If the report holds more than one raid, the page says how many: choose one under **Night**.
+- **The Raids page finds your log.** It names the newest combat log, also when the Warcraft Logs app has moved it to its `warcraftlogsarchive` folder, and **Choose combat log** opens there with that log filled in. A log that starts with a visit without a boss now opens on the first raid with a finished boss pull. If that raid can't be scored, you see the reason.
+- **Raids and dungeons the app knows have their English name in the night list, on every game client.** For example Hyjal Summit instead of The Rootspire. Since 1.9.10 the list showed the last zone name in the log.
+- **Coach finds your spec from your talents.** It compares them with every guide for your class. While several guides fit, it only names a talent they agree on; otherwise it asks for your spec. `/coach spec <id>` sets it yourself, `/coach spec auto` goes back to your talents.
+- **Coach reads more of your character.** Professions, reputation and trainer skills were not read on Forever before. Now they are, and what Coach can't read, for example in a closed group on the Skills or Reputation page, counts as unknown instead of missing.
+- **Druids: new Balance and Restoration talent guides.** They match the game's current talents, with advice at every level from 10 to 60.
+- **`/relax export` lists new bank items sooner.** Gear you put in the bank could be missing after a short visit, because the rest of the bank was still loading. Now it is added right away. The box also says which bank was not read.
+- **Raid scoring is now 1.12.0. Four things change in how deaths are judged:**
+  - Time spent dead no longer counts against a tank who loses the boss, or a player who pulls aggro.
+  - Healing priests are judged at the hit that killed them, not 15 seconds later when their spirit ends.
+  - The last, deadly tick of a ground effect counts if the player had the full warning.
+  - A death to the second hit of the same boulder counts as the player's mistake.
+- **Two fights have a second boss.** The tank who holds Foglurker (Old Gloomlurker) or Darlissa (Torment of the Sayaad) is now scored as a tank there, not as a player on adds.
+- **Activity and mana, for players who die.** Acting and dying right at the pull now gives 0 Activity instead of leaving it out. An open channel no longer counts up to the player's death. A healer's own death no longer makes his comparison easier. A healer who runs dry and dies within 2.5 seconds is now charged for an unused mana potion, the gap we named in 1.9.20.
+- **The weights and prices did not change.** Old nights keep their score until they are scored again, so the same night can differ between the site and the app. The guild site gets the new scoring with its own update; the app on your own PC uses it after this one.
+- **A one-hit pull no longer costs the night its fight details.** A trash pull that was over in a single hit could stop the details of all fights that night from being uploaded.
+- **Update from 1.9.20, 1.9.19, 1.9.18, 1.9.17, 1.9.16, 1.9.15, 1.9.14, 1.9.13, 1.9.12, 1.9.11, 1.9.10, 1.9.9, 1.9.8, 1.9.7, 1.9.6, 1.9.5, 1.9.4, 1.9.3, 1.9.2, 1.9.1 or 1.8.x:** use **Updates → Update everything**, or **Check App Update → Update App** first, then **Updates → Check → Update**. On **1.9.0**, update the app first; it restores verified quarantined entries at startup. Close WoW and restart the app if saves are deferred, then update the bundle. Apps before 1.8.0 still need the app update first.
+- Coach and the Windows app are **2.0.0**. Relax Raid (`0.3.6`), Relax Journey (`4.00.04`), guide content (`4.00.14`) and Relax Quest Planner (`0.4.0`) are unchanged.
+- **The new Coach parts are not tested in game: alpha, owner's decision.** The Warcraft Logs import was tried with one real report. Offline checks do not establish native Windows or game acceptance.
 
 ## What's new in v1.9.20
 
