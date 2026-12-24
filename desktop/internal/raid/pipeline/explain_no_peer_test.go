@@ -88,6 +88,15 @@ func TestExplain_TankUnscoredLine(t *testing.T) {
 			fs.Parts[i].Tenths = model.Opt{}
 		}
 	}
+	measured := func(name string) func(*model.Fight, *model.FightScore) {
+		return func(f *model.Fight, fs *model.FightScore) {
+			for i := range fs.Parts {
+				if fs.Parts[i].Name == name {
+					fs.Parts[i] = part(name, 1000, counts("baseline_players", 2))
+				}
+			}
+		}
+	}
 	both := func() ExplainInput { return noPeerInput(t, "tank", "output", "activity") }
 	for _, tc := range []struct {
 		name string
@@ -101,6 +110,7 @@ func TestExplain_TankUnscoredLine(t *testing.T) {
 		{"a pull with nothing measured is not counted", change(both(), "f3", unmeasured), []string{"Output and Activity not scored on 1 boss pull" + tail}},
 		{"one part", noPeerInput(t, "tank", "activity"), []string{"Activity not scored on 2 boss pulls" + tail}},
 		{"parts on different pulls", change(noPeerInput(t, "tank", "activity"), "f2", offTank), []string{"Output not scored on 1 boss pull, Activity on 3" + tail}},
+		{"one pull each, not the same one", change(change(both(), "f1", measured("activity")), "f3", measured("output")), []string{"Output not scored on 1 boss pull, Activity on 1" + tail}},
 		{"nothing missing", noPeerInput(t, "tank"), nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

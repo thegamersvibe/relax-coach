@@ -23,7 +23,8 @@ type secondBossRow struct {
 // secondBossPull is an invented kill of an encounter with two bosses. The
 // first has the most max health (or as much). tankA holds the first and
 // holder the second, 20 swings each; the dps deals 500 to the first and 100
-// to the second on each of 28 ticks.
+// to the second on each of 28 ticks. A second dps on the first gives him the
+// role peer his Output needs once both holders are tanks.
 func secondBossPull(t *testing.T, encounter, instance, difficulty string, first, second model.Actor, firstMax, secondMax int64, holder model.Actor) map[string]secondBossRow {
 	t.Helper()
 	var b bytes.Buffer
@@ -53,6 +54,7 @@ func secondBossPull(t *testing.T, encounter, instance, difficulty string, first,
 	cast(multiTankA, 20569) // a warrior cast: both can tank
 	cast(multiTankB, 20569)
 	cast(multiDps, 75)
+	cast(multiOneHit, 75)
 	for i := int64(0); i < 20; i++ {
 		hit(2000+i*2000, "SWING_DAMAGE_LANDED", first, multiTankA, first, firstMax, 1000)
 		hit(2005+i*2000, "SWING_DAMAGE_LANDED", second, holder, second, secondMax, 100)
@@ -60,6 +62,7 @@ func secondBossPull(t *testing.T, encounter, instance, difficulty string, first,
 	for tick := int64(2020); tick < 2020+28*2000; tick += 2000 {
 		hit(tick, "SPELL_DAMAGE", multiDps, first, first, firstMax, 500, shot...)
 		hit(tick+10, "SPELL_DAMAGE", multiDps, second, second, secondMax, 100, shot...)
+		hit(tick+15, "SPELL_DAMAGE", multiOneHit, first, first, firstMax, 400, shot...)
 		hit(tick+20, "SWING_DAMAGE_LANDED", multiTankA, first, multiTankA, 10000, 50)
 		hit(tick+30, "SWING_DAMAGE_LANDED", multiTankB, second, multiTankB, 10000, 50)
 	}
