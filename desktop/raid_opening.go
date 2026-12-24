@@ -191,6 +191,9 @@ func (b *nativeBridge) raidActionLockedFrom(method, arg string, save []byte, src
 	view := raidScreen{Page: &pages[selection.Night], Selected: selection.Night, LogPath: selection.Path}
 	if rebuilt {
 		view.Rebuilt = raidRebuiltNote
+		if n := len(pages); n > 1 {
+			view.Rebuilt = fmt.Sprintf("This report has %d raids. Choose one under Night. ", n) + raidRebuiltNote
+		}
 	}
 	if saveErr != nil && view.Page.SaveError == "" {
 		view.Error = "could not save raid results: " + saveErr.Error()

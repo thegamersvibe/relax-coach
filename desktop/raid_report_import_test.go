@@ -64,6 +64,49 @@ func TestRaidRebuiltLogIsNeverUploaded(t *testing.T) {
 	}
 }
 
+// A report with several raids opens on one of them, so the note says how many
+// there are, on every one. One raid needs no choice, and a game log no note.
+func TestRaidRebuiltNoteCountsTheRaids(t *testing.T) {
+	for _, tc := range []struct {
+		rebuilt   bool
+		instances []int64
+		want      string
+	}{
+		{true, []int64{99, 88}, "This report has 2 raids. Choose one under Night."},
+		{true, []int64{99, 88, 77}, "This report has 3 raids. Choose one under Night."},
+		{true, []int64{99}, ""},
+		{false, []int64{99, 88}, ""},
+	} {
+		game, _, b := raidOpeningFixture(t)
+		path := filepath.Join(game, "Logs", "WoWCombatLog-fixture.txt")
+		raidOpeningLog(t, path, tc.instances...)
+		if tc.rebuilt {
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			stamp, _, _ := bytes.Cut(raw, []byte("  "))
+			raw = append([]byte(string(stamp)+"  "+wclog.Marker+",AbCdEfGh12345678\r\n"), raw...)
+			if err := os.WriteFile(path, raw, 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, html := range []string{raidCallHTML(t, b, "raidOpen", path), raidCallHTML(t, b, "raidNight", "0")} {
+			_, picker, _ := strings.Cut(html, `id="raid-night-select"`)
+			picker, _, _ = strings.Cut(picker, "</select>")
+			if n := strings.Count(picker, "<option"); n != len(tc.instances) {
+				t.Fatalf("%+v: %d raids under Night", tc, n)
+			}
+			if strings.Contains(html, `id="raid-rebuilt"`) != tc.rebuilt {
+				t.Fatalf("%+v: the note is wrong", tc)
+			}
+			if tc.want == "" && strings.Contains(html, "This report has") || !strings.Contains(html, tc.want) {
+				t.Errorf("%+v: the number of raids is wrong", tc)
+			}
+		}
+	}
+}
+
 // An import that finishes just as a newer one replaces it opens nothing, and
 // the newer one is not refused as stale.
 func TestRaidImportReplacedAsItFinishes(t *testing.T) {
