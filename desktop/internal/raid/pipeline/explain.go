@@ -379,7 +379,7 @@ func gather(in ExplainInput, name string) partEvidence {
 			c := p.Evidence.Counts
 			f := in.Fights[fs.FightID]
 			avoidMeasured := c["measured.avoidable"] == 1
-			avoidLost := avoidMeasured && c["points_tenths.avoidable"] < fullTenths
+			avoidLost := avoidMeasured && c["points_tenths.avoidable"] < fullTenths && counted[fs.FightID].Sign() > 0
 			if avoidLost {
 				weighAvoidable(in, f.EncounterID, c, e.weighted)
 			}
@@ -578,7 +578,9 @@ func admittedRules(c cfg.Config) bool {
 // causeShare is one measure's share of a part's lost points over the night
 // role's counted fights: per fight, each measured measure loses its weight
 // times its missing tenths, over the fight's measured weight (the score's
-// makePart rule). nil when the part lost nothing.
+// makePart rule). Fights join as in the night's part table: each at its weight
+// as scored (farm cap included) within the bosses or the trash, and the two
+// groups at the night's shares. nil when the part lost nothing.
 // admittedAvoidable reads the avoidable PR's admitted hits per ability
 // (avoidable_spell_<id>_hits and _damage, summed over the player's same-role
 // pulls), named from the night's encounter rules. ok is false only when the
@@ -650,11 +652,17 @@ func ownAvoidable(in ExplainInput) map[string]AvoidHits {
 }
 
 func causeShare(in ExplainInput, part, measure string) *big.Rat {
-	num, den := new(big.Rat), new(big.Rat)
+	type group struct{ weight, num, den big.Rat }
+	var boss, trash group
 	counted, _ := countedFights(in)
 	for _, fs := range in.Night.Fights {
-		if counted[fs.FightID] == nil {
+		pull := counted[fs.FightID]
+		if pull == nil {
 			continue
+		}
+		g := &boss
+		if !in.Fights[fs.FightID].Boss {
+			g = &trash
 		}
 		for _, p := range fs.Parts {
 			if p.Name != part || !p.Tenths.Present {
@@ -673,14 +681,28 @@ func causeShare(in ExplainInput, part, measure string) *big.Rat {
 			if total.Sign() == 0 {
 				continue
 			}
+			g.weight.Add(&g.weight, pull)
 			for m, l := range lost {
-				l.Quo(l, total)
-				den.Add(den, l)
+				l.Quo(l, total).Mul(l, pull)
+				g.den.Add(&g.den, l)
 				if m == measure {
-					num.Add(num, l)
+					g.num.Add(&g.num, l)
 				}
 			}
 		}
+	}
+	num, den := new(big.Rat), new(big.Rat)
+	bossShare, trashShare := groupShares(boss.weight.Sign() > 0, trash.weight.Sign() > 0, in.Config)
+	for _, row := range []struct {
+		g *group
+		s *big.Rat
+	}{{&boss, bossShare}, {&trash, trashShare}} {
+		if row.g.weight.Sign() == 0 {
+			continue
+		}
+		k := new(big.Rat).Quo(row.s, &row.g.weight)
+		num.Add(num, row.g.num.Mul(&row.g.num, k))
+		den.Add(den, row.g.den.Mul(&row.g.den, k))
 	}
 	if den.Sign() == 0 {
 		return nil
@@ -861,8 +883,8 @@ func explainPlayer(in ExplainInput) (why, next, diag []string) {
 				}
 				c.loss = new(big.Rat).Mul(r.loss, share)
 				if share.Cmp(big.NewRat(1, 1)) < 0 {
-					// No per-cause figure: the share is taken across fights
-					// without their weights, the part's loss with them.
+					// No per-cause figure: the share ranks the causes, it is
+					// not a published split of the part's loss.
 					c.text = f.text + " (a cause of the −" + l + " points on " + partTitle(r.name) + ")"
 				}
 			}
