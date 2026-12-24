@@ -89,20 +89,14 @@ func TestD22CardCopy(t *testing.T) {
 			t.Errorf("mana line missing or says stock unknown:\n%s", all)
 		}
 	})
-	t.Run("tank night lines say on some pulls", func(t *testing.T) {
+	t.Run("a healer's night line says on some pulls", func(t *testing.T) {
 		in := dpsInput(t)
-		in.Night.Fights[0].Role = "tank"
-		in.Night.Fights[0].Flags = []string{model.FlagOffTank}
+		in.Night.Fights[0].Role = "healer"
 		in.Night.Fights[0].Parts[0].Evidence.Counts[score.NoRolePeer] = 1
-		in.Summary.Role = "tank"
+		in.Summary.Role = "healer"
 		_, _, all := d22Lines(nil, in)
-		if strings.Contains(all, "on this pull") {
-			t.Errorf("night card says on this pull:\n%s", all)
-		}
-		for _, want := range []string{"Off-tanking adds: Output and Activity not scored on some pulls", "no other tank on some pulls to compare with"} {
-			if !strings.Contains(all, want) {
-				t.Errorf("missing %q:\n%s", want, all)
-			}
+		if strings.Contains(all, "on this pull") || !strings.Contains(all, "no other healer on some pulls to compare with") {
+			t.Errorf("night card line:\n%s", all)
 		}
 	})
 }

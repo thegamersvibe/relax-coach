@@ -2078,5 +2078,47 @@
     "new": "\t\tif slices.Contains(f.BossUnits, pair[0]) {",
     "killed_by": "TestTankUnitHoldBothPaths",
     "rule": "a melee unit's hold counts"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\tr.PrepSeed = prep.lines()\n",
+    "new": "",
+    "killed_by": "TestPrepSeedAcrossRuns",
+    "rule": "1.13.0: a run records the buff lines it inherits"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\tclear(prep)\n\t\t\tif !newSession {",
+    "new": "\t\t\tif !newSession {",
+    "killed_by": "TestPrepSeedAcrossRuns",
+    "rule": "1.13.0: leaving a raid clears the buffs read inside"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\t\tmaps.Copy(prep, outside)\n",
+    "new": "\t\t\t\tmaps.Copy(prep, prepCarry{})\n",
+    "killed_by": "TestPrepSeedAcrossRuns",
+    "rule": "1.13.0: buffs read outside since the exit reach the next run"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\tif !newSession {\n\t\t\t\tmaps.Copy",
+    "new": "\t\t\tif !newSession || true {\n\t\t\t\tmaps.Copy",
+    "killed_by": "TestPrepSeedAcrossRuns",
+    "rule": "1.13.0: a header that ends the run clears the outside buffs too"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\t\tclear(outside)\n\t\t\t\tr.InstanceName",
+    "new": "\t\t\t\tr.InstanceName",
+    "killed_by": "TestPrepSeedAcrossRuns",
+    "rule": "1.13.0: a zone return drops the outside list"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\t\tclear(outside)\n\t\t\t\tchainMs",
+    "new": "\t\t\t\tchainMs",
+    "killed_by": "TestPrepSeedAcrossRuns",
+    "rule": "1.13.0: a return by a pull drops the outside list"
   }
 ]

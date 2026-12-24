@@ -111,12 +111,15 @@ func TestEraSourcesDisagreeEarliestDecides(t *testing.T) {
 	raw := workerAbsorbLog(t, c, 0)
 	first := shiftedLog(t, raw, -1500*time.Millisecond) // pull 15:59:59.5Z
 	second := shiftedLog(t, raw, -500*time.Millisecond) // pull 16:00:00.5Z
+	third := shiftedLog(t, raw, -400*time.Millisecond)  // pull 16:00:00.6Z
 	for name, tc := range map[string]struct {
 		baseline []byte
 		inputs   [][]byte
 	}{
 		"first_second":          {nil, [][]byte{first, second}},
 		"second_first":          {nil, [][]byte{second, first}},
+		"third_is_earliest":     {nil, [][]byte{second, third, first}},
+		"earliest_in_between":   {nil, [][]byte{second, first, third}},
 		"over_a_later_merge":    {second, [][]byte{first}},
 		"over_an_earlier_merge": {first, [][]byte{second}},
 	} {

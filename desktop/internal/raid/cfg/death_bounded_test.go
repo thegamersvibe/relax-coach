@@ -45,7 +45,7 @@ func TestPulledAggroConfig(t *testing.T) {
 func TestPulledAggroSeedAndCopies(t *testing.T) {
 	t.Parallel()
 	c := load(t, seedDir)
-	if c.Scoring.Version != "1.11.0" || scoringObject(t, c.Scoring.Death)["pulled_aggro_ms"] != float64(10000) {
+	if c.Scoring.Version != "1.13.0" || scoringObject(t, c.Scoring.Death)["pulled_aggro_ms"] != float64(10000) {
 		t.Fatalf("missing scoring 1.10.5 pulled-aggro seed: %+v", c.Scoring.Death)
 	}
 	if !strings.Contains(c.Scoring.Source, "R6: rules 3 and 4 bounded") || !strings.Contains(c.Scoring.Source, "death.pulled_aggro_ms=10000: architect guess") {

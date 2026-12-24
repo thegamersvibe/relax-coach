@@ -67,13 +67,11 @@ const (
 // range's first lines, which the source read outside and so into no run, up
 // to the first line the source reads again: a header, a zone line into an
 // instance, or the run's first fight line. After a zone exit the copy skips
-// the same way only where the source cleared what it read outside (a flask) as
-// the previous run ended: a cutting header in the gap, or leaving an instance
-// with a nonzero id and difficulty (fights.go resetPrep, Run.PrepReset). The
-// copy's parser cannot tell those lines from a night-start prelude (B1,
-// rulings R9 and R9c). After a difficulty-0 run the source keeps them for the
-// next pull, so the copy keeps the exit context and the whole gap, unless a
-// cutting header lies in the gap or the left instance was inferred (above).
+// the same way: its parser cannot tell the gap's lines from a night-start
+// prelude (B1). The buffs the source had open as the run began (a flask drunk
+// in town, or during an outdoor run) count for it, so their lines, and only
+// those, follow the zone context when they lie before the span
+// (fights.Run.PrepSeed).
 // The scanner makes the source's inside/outside call for each zone line
 // (R9d): inside a known zone, a line naming the entered instance again stays
 // inside whatever its difficulty, so the context is the real exit after it.
@@ -153,15 +151,8 @@ func trimNight(ctx context.Context, dir, source string, a Analysis) (string, err
 		}
 	}
 	start, length := a.offset, a.length
-	// R9c: after a zone exit, skip the gap only where the source cleared
-	// preparation as the previous run ended. fights.go:360 computes
-	// resetPrep := cut || instance != 0 && difficulty != 0 for the instance
-	// being left (before pendingExit is normalized); :381-391 return early for
-	// an uninitialized run, then clear and record that decision
-	// (Run.PrepReset); the engine passes it as a.gapReset. After a
-	// difficulty-0 run the source keeps a flask drunk outside for the next
-	// pull, so the copy keeps the exit context and the whole gap (K's layout).
-	if state == zoneOutsideInferred || state == zoneOutside && a.gapReset {
+	// Outside, skip the gap: what the source kept of it is in a.prepSeed.
+	if state == zoneOutsideInferred || state == zoneOutside {
 		if a.first < a.offset || a.first >= a.offset+a.length {
 			return "", ErrIntegrity
 		}
@@ -184,6 +175,11 @@ func trimNight(ctx context.Context, dir, source string, a Analysis) (string, err
 	}
 	prefix := [][2]int64{{headerOffset, headerLength}}
 	prefix = append(prefix, zones...)
+	for _, line := range a.prepSeed {
+		if line[0] < start { // the span holds the others
+			prefix = append(prefix, line)
+		}
+	}
 	var prefixLength int64
 	for _, part := range prefix {
 		prefixLength += part[1]

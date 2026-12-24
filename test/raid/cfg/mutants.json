@@ -978,6 +978,97 @@
     "killed_by": "TestDataRound2MeasureTotals"
   },
   {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "(14*time.Second + 500*time.Millisecond)",
+    "new": "(14*time.Second + 501*time.Millisecond)",
+    "killed_by": "TestSpiritDeaths",
+    "rule": "1.12.0 fix 2: the spirit range starts at 14,500 ms"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "(14*time.Second + 500*time.Millisecond)",
+    "new": "(14*time.Second + 499*time.Millisecond)",
+    "killed_by": "TestSpiritDeaths",
+    "rule": "1.12.0 fix 2: 14,499 ms is no spirit"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "(15*time.Second + 500*time.Millisecond)",
+    "new": "(15*time.Second + 499*time.Millisecond)",
+    "killed_by": "TestSpiritDeaths",
+    "rule": "1.12.0 fix 2: the spirit range ends at 15,500 ms"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "(15*time.Second + 500*time.Millisecond)",
+    "new": "(15*time.Second + 501*time.Millisecond)",
+    "killed_by": "TestSpiritDeaths",
+    "rule": "1.12.0 fix 2: 15,501 ms is no spirit"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "|| f.Classes[id] != \"PRIEST\" && !strings.HasPrefix(f.Specs[id], \"PRIEST.\") {",
+    "new": "|| strings.HasPrefix(id, \"PRIEST.\") {",
+    "killed_by": "TestSpiritDeaths",
+    "rule": "1.12.0 fix 2: only priests become a spirit"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "x.Kind == model.Resurrect || x.IsDeath() && !early",
+    "new": "x.IsDeath() && !early",
+    "killed_by": "TestSpiritDeaths",
+    "rule": "1.12.0 fix 2: a resurrection in between is another life"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "x.Kind == model.Resurrect || x.IsDeath() && !early",
+    "new": "x.Kind == model.Resurrect",
+    "killed_by": "TestSpiritDeaths",
+    "rule": "1.12.0 fix 2: a later death line of his is another life"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "\t\t\t\tif early {\n\t\t\t\t\thit = j\n\t\t\t\t}\n\t\t\t\tbreak // the last hit at 0 health decides\n",
+    "new": "\t\t\t\tif early {\n\t\t\t\t\thit = j\n\t\t\t\t\tbreak\n\t\t\t\t}\n",
+    "killed_by": "TestSpiritDeaths",
+    "rule": "1.12.0 fix 2: a later hit at 0 health is another death"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "\t\tif line {\n",
+    "new": "\t\tif line && hit < 0 {\n",
+    "killed_by": "TestSpiritDeaths",
+    "rule": "1.12.0 fix 2: the second line of one death is dropped"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": " && x.HP == model.Some(0) {",
+    "new": " {",
+    "killed_by": "TestSpiritDeaths",
+    "rule": "1.12.0 fix 2: the killing hit shows him at 0 health"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": " && x.InfoUnit == id && ",
+    "new": " && ",
+    "killed_by": "TestSpiritDeaths",
+    "rule": "1.12.0 fix 2: the health shown must be his own"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "x.Stream != model.SwingSource && ",
+    "new": "",
+    "killed_by": "TestSpiritDeaths",
+    "rule": "1.12.0 fix 2: the attacker's copy of a swing is not the hit"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "\tif !Monotonic(f.Events) {\n",
+    "new": "\tif false {\n",
+    "killed_by": "TestSpiritDeaths",
+    "rule": "1.12.0 fix 2: nothing is moved in a log whose clock steps back"
+  },
+  {
     "file": "desktop/internal/raid/cfg/decode.go",
     "old": "if _, scoring := dst.(*Scoring); scoring {",
     "new": "if _, scoring := dst.(*Scoring); false && scoring {",
@@ -2073,6 +2164,41 @@
     "new": "\tcase model.AuraApplied, model.AuraRefresh:",
     "killed_by": "TestAvoidableHits",
     "rule": "false blame: a held lock aura locks"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "ok && e.TimeMs-at > lastTickMs {",
+    "new": "ok && e.TimeMs-at < 0 {",
+    "killed_by": "TestAvoidableHitsLastTick",
+    "rule": "1.12.0 fix 3: a hit long after the exit is a new stay (the 50 ms limit)"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "e.TimeMs-at > lastTickMs {",
+    "new": "e.TimeMs-at >= lastTickMs {",
+    "killed_by": "TestAvoidableHitsLastTick",
+    "rule": "1.12.0 fix 3: 50 ms after the removal is still the last tick"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "e.TimeMs-at > lastTickMs {",
+    "new": "e.TimeMs-at > 0 {",
+    "killed_by": "TestAvoidableHitsLastTick",
+    "rule": "1.12.0 fix 3: the last tick may land after the removal"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "\t\t\t\tleft[e.Dst.ID] = e.TimeMs\n",
+    "new": "\t\t\t\tdelete(previous, e.Dst.ID)\n",
+    "killed_by": "TestAvoidableHitsLastTick",
+    "rule": "1.12.0 fix 3: the removal does not clear the warning at once"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "\t\t\t\tdelete(previous, e.Dst.ID)\n\t\t\t\tdelete(left, e.Dst.ID)\n",
+    "new": "\t\t\t\tdelete(left, e.Dst.ID)\n",
+    "killed_by": "TestAvoidableHitsLastTick",
+    "rule": "1.12.0 fix 3: a fresh application is a new stay at once"
   },
   {
     "file": "desktop/internal/raid/cfg/carrier.go",
