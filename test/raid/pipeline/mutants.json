@@ -106,7 +106,7 @@
   },
   {
     "file": "desktop/internal/raid/pipeline/explain.go",
-    "old": "\t\t\t\td.Mul(d, new(big.Rat).Quo(wh, w))\n",
+    "old": "\t\t\t\td = weightedAvoidable(in, e, n, \"_damage\")\n",
     "new": "",
     "killed_by": "TestExplainAvoidableFixRanksByDamage",
     "rule": "r4 B1: an officer weight scales the ability's damage"
@@ -393,24 +393,17 @@
   },
   {
     "file": "desktop/internal/raid/pipeline/explain.go",
-    "old": "l.Quo(l, total).Mul(l, pull)",
+    "old": "l.Quo(l, total).Mul(l, share)",
     "new": "l.Quo(l, total)",
     "killed_by": "TestAdviceOrderFollowsFightWeights",
     "rule": "issue 191: a cause weighs what its pulls weigh in the score"
   },
   {
     "file": "desktop/internal/raid/pipeline/explain.go",
-    "old": "}{{&boss, bossShare}, {&trash, trashShare}} {\n\t\tif row.g",
-    "new": "}{{&boss, trashShare}, {&trash, bossShare}} {\n\t\tif row.g",
+    "old": "group, share = &boss, bossShare\n",
+    "new": "group, share = &boss, trashShare\n",
     "killed_by": "TestCauseShareRespectsTheTrashShare",
     "rule": "issue 191: trash pulls carry the trash share, however many"
-  },
-  {
-    "file": "desktop/internal/raid/pipeline/explain.go",
-    "old": " < fullTenths && counted[fs.FightID].Sign() > 0\n",
-    "new": " < fullTenths && counted[fs.FightID].Sign() >= 0\n",
-    "killed_by": "TestZeroWeightPullDoesNotPickTheAdvice",
-    "rule": "issue 191: a pull of weight 0 does not pick the advice"
   },
   {
     "file": "desktop/internal/raid/pipeline/pipeline.go",
@@ -425,5 +418,19 @@
     "new": "for _, u := range rule.MeleeUnits {\n\t\t\tout = append(out, fights.CreatureSelector{ID: u.ID, Name: u.Name, ",
     "killed_by": "TestNamedRuleUnitsMatchByIDOnly",
     "rule": "issue 165: a melee unit is matched by id only"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "e.weighted[k].Add(e.weighted[k], w.Mul(w, share))",
+    "new": "e.weighted[k].Add(e.weighted[k], w)",
+    "killed_by": "TestFarmWipeSplashDoesNotReplaceTheAbility",
+    "rule": "issue 191: an ability and the carrier splash weigh what their pulls weigh in the score"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "w.Mul(w, share).Quo(w, group)",
+    "new": "w.Quo(w, group)",
+    "killed_by": "TestTrashDamageDoesNotReplaceTheBossAbility",
+    "rule": "issue 191: damage on trash counts at the trash share"
   }
 ]

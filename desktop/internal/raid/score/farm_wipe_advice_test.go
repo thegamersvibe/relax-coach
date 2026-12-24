@@ -107,3 +107,45 @@ func TestZeroWeightFarmWipeGivesNoAdvice(t *testing.T) {
 		t.Errorf("hits only on a zero-weight wipe: next %q, want no avoidable advice", next)
 	}
 }
+
+// adviceBattalion is an adviceFight on encounter 3339: on the kill one Boulder
+// Toss hits the first player for 7000, on a wipe two Fel Fire hits do 3000 each.
+func adviceBattalion(id string, off, success int64) model.Fight {
+	boss := model.Actor{ID: "Creature-0-0-0-0-250080-00000001", Name: "Commander", Flags: 0xa48}
+	boulder := model.Actor{ID: "Creature-0-0-0-0-263934-00000002", Name: "Boulder", Flags: 0xa48}
+	ev := []model.Event{fbHit(20000, boulder, fbP(1), 1291088, 7000)}
+	if success == 0 {
+		ev = []model.Event{fbHit(20000, boss, fbP(1), 1313148, 3000), fbHit(21000, boss, fbP(1), 1313148, 3000)}
+	}
+	f := adviceFight(id, off, success, ev...)
+	f.Name, f.EncounterID, f.BossUnits = "Time-Lost Battalion", 3339, []string{boss.ID}
+	for i := range f.Events {
+		if f.Events[i].Dst.ID == fbBoss(fbGharalis).ID {
+			f.Events[i].Dst = boss
+		}
+	}
+	return f
+}
+
+// Issue 191, two abilities: the farm wipes' own mistake adds up to more raw
+// damage than the kill's, but past the cap it costs no more points, so the
+// advice keeps naming the kill's ability.
+func TestFarmWipesPastTheCapKeepTheAbility(t *testing.T) {
+	c := config(t)
+	fs := []model.Fight{adviceBattalion("kill", 0, 1)}
+	var wantNight model.Opt
+	var wantMechanics string
+	for wipes := 1; wipes <= 6; wipes++ {
+		fs = append(fs, adviceBattalion(fmt.Sprintf("wipe%d", wipes), int64(wipes)*300000, 0))
+		night, mechanics, next := adviceFor(t, c, fs, nil)
+		if wipes == 1 {
+			wantNight, wantMechanics = night, mechanics
+		}
+		if night != wantNight || mechanics != wantMechanics {
+			t.Fatalf("%d farm wipes: night %v mechanics %s, want %v and %s (the cap holds their weight)", wipes, night, mechanics, wantNight, wantMechanics)
+		}
+		if len(next) != 1 || !strings.HasPrefix(next[0], "Move out of Boulder Toss: 1 hit ") {
+			t.Errorf("%d farm wipes: next %q, want the Boulder Toss advice", wipes, next)
+		}
+	}
+}
