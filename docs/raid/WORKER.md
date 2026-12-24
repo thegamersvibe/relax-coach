@@ -53,26 +53,24 @@ prepends the zone context line(s) that put the engine outside. The prefix
 scanner makes the engine's inside/outside call for each zone line (ruling
 R9d): inside a known zone, a line naming the entered instance again stays
 inside whatever its difficulty, so the context is the real exit after it.
-Two exceptions
-to copying the whole gap; in both the copy starts at the first gap line the
-engine reads again (a header, a zone line into an instance, or the night's
-first fight line):
+Such a
+copy does not hold the whole gap. It starts at the first gap line the engine
+reads again (a header, a zone line into an instance, or the night's first
+fight line). When the previous run's instance was inferred from its first boss
+pull (no zone line after the header) and the group left it by an open-world map
+line, no source line can put the copy's parser outside again (that pull would
+open a boss fight in the copy), so that copy has no zone context.
 
-- When the previous run's instance was inferred from its first boss pull (no
-  zone line after the header) and the group left it by an open-world map line,
-  no source line can put the copy's parser outside again (that pull would open
-  a boss fight in the copy).
-- When the engine cleared preparation as the previous run ended (ruling R9c):
-  a cutting header in the gap, or leaving an instance with a nonzero id and a
-  nonzero difficulty (fights.go `resetPrep`, recorded as `Run.PrepReset`).
-  Outside lines before that point (a flask) credit the later run nothing in
-  the source, and a copy that kept them would credit them. After a
-  difficulty-0 run the engine keeps them for the next pull, so the copy keeps
-  the context and the whole gap, unless a cutting header lies in the gap or
-  the left instance was inferred (the exception above).
+Preparation buffs that were open when the run began count for it (scoring
+1.13.0): a flask drunk in town after the previous raid, or during an outdoor
+run. The engine records the lines that opened them (`Run.PrepSeed`). The copy
+puts those that lie before its span, and no other skipped line, after the zone
+context, verbatim. A flask drunk inside the previous raid, or before a header
+that ended it, is not among them.
 
-The engine read the skipped gap lines outside every run. The copy stays the
-header, the zone context and one contiguous span of source bytes; the checks
+The engine read the other skipped gap lines outside every run. The copy stays
+the header, the zone context, those buff lines and one contiguous span of
+source bytes; the checks
 below still refuse any copy whose night differs from the source's.
 
 Reparse and score the exact published bytes before selecting their pack. Require

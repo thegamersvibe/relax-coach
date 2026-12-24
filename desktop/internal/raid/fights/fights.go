@@ -3,10 +3,12 @@
 package fights
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"errors"
 	"fmt"
 	"iter"
+	"maps"
 	"math"
 	"slices"
 	"sort"
@@ -136,13 +138,15 @@ type Run struct {
 	// pull, as the source did. Never part of the night file, the pack or a
 	// fight's identity.
 	LastOffset, LastLen int64 `json:"-"`
-	// PrepReset: the boundary that ended this run cleared the preparation
-	// auras read so far (flush's resetPrep: a cutting header, or leaving an
-	// instance with a nonzero id and difficulty), so lines read outside after
-	// this run never reach the next run's pulls. The worker's trimmed copy of
-	// the next run skips that gap only then (R9c). Never part of the night
-	// file, the pack or a fight's identity.
-	PrepReset bool `json:"-"`
+	// PrepSeed locates, in line order, the lines of the preparation buffs
+	// still open when this run read its first line. What an ending run leaves
+	// open for the next one (see flush): nothing when a header ends it;
+	// otherwise, after an instance with a nonzero id and difficulty, only
+	// buffs read outside since its exit; after any other run, every open
+	// buff. The end of the file ends a run the same way, with no run after it.
+	// The worker's trimmed copy puts these lines before the run's own. Never
+	// part of the night file, the pack or a fight's identity.
+	PrepSeed [][2]int64 `json:"-"` // offset, length
 }
 
 // Build consumes decoded events in file order. Wall time is used for windows,
@@ -161,7 +165,10 @@ var buildObserver func(events []model.Event, p Params, r Result, err error)
 // prepCarry retains only the last open catalogue buffs by player, never
 // events or inferred durations. A death is not a removal. A new flask
 // replaces the old one; elixirs can satisfy different groups together.
-type prepCarry map[string]map[int64]int64 // player -> spell -> observed ms
+type prepCarry map[string]map[int64]prepLine // player -> spell -> line
+
+// prepLine is the line that opened a buff: its clock and place in the log.
+type prepLine struct{ ms, offset, length int64 }
 
 func (open prepCarry) observe(e model.Event, categories map[int64]string) {
 	if open == nil || e.AuraType != "BUFF" || categories[e.SpellID] == "" || !player(e.Dst.ID) {
@@ -177,7 +184,7 @@ func (open prepCarry) observe(e model.Event, categories map[int64]string) {
 		}
 	case model.AuraApplied, model.AuraRefresh:
 		if buffs == nil {
-			buffs = map[int64]int64{}
+			buffs = map[int64]prepLine{}
 			open[id] = buffs
 		}
 		if categories[spell] == "flask" {
@@ -187,8 +194,20 @@ func (open prepCarry) observe(e model.Event, categories map[int64]string) {
 				}
 			}
 		}
-		buffs[spell] = e.TimeMs
+		buffs[spell] = prepLine{e.TimeMs, e.Offset, e.Len}
 	}
+}
+
+// lines locates the lines of every open buff, in line order.
+func (open prepCarry) lines() [][2]int64 {
+	var out [][2]int64
+	for _, buffs := range open {
+		for _, l := range buffs {
+			out = append(out, [2]int64{l.offset, l.length})
+		}
+	}
+	slices.SortFunc(out, func(a, b [2]int64) int { return cmp.Compare(a[0], b[0]) })
+	return out
 }
 
 // Take a detached, deterministic snapshot only for combatants of this
@@ -196,8 +215,8 @@ func (open prepCarry) observe(e model.Event, categories map[int64]string) {
 func (open prepCarry) atPull(f *model.Fight) {
 	for _, c := range f.Combatants {
 		var ids []int64
-		for spell, at := range open[c.PlayerID] {
-			if at <= f.StartMs {
+		for spell, l := range open[c.PlayerID] {
+			if l.ms <= f.StartMs {
 				ids = append(ids, spell)
 			}
 		}
@@ -216,9 +235,11 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		return Result{}, err
 	}
 	var result Result
-	var prep prepCarry
+	// outside holds the buffs read since the pending exit. They are in prep
+	// too, for a return to the run; flush hands them to the next run.
+	var prep, outside prepCarry
 	if p.DetailsFor != nil && len(p.PrepAuraCategories) > 0 {
-		prep = prepCarry{}
+		prep, outside = prepCarry{}, prepCarry{}
 	}
 	var playerDeaths []playerDeathPosition
 	repeats := map[string]int{}
@@ -355,9 +376,10 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	petOwners := map[string]string{}
 	flush := func(end int64, cut bool) {
 		// A split header starts a new session, unlike a confirmed reload.
-		// A genuine run boundary must not seed a different raid either;
-		// retain the prelude before the first zone-in.
-		resetPrep := cut || instance != 0 && difficulty != 0
+		// A buff read inside a raid does not reach the next one either; one
+		// read outside after the exit does. Retain the prelude before the
+		// first zone-in.
+		newSession, resetPrep := cut, cut || instance != 0 && difficulty != 0
 		if pendingExit {
 			// Later outside lines (including headers/EOF) cannot move the exit.
 			end, cut = exitMs, false
@@ -387,8 +409,11 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		finish()
 		if resetPrep {
 			clear(prep)
+			if !newSession {
+				maps.Copy(prep, outside)
+			}
 		}
-		r.PrepReset = resetPrep
+		clear(outside)
 		r.InstanceID, r.EndMs = instance, max(r.StartMs, end)
 		r.AmbiguousClock = r.EndMs < unvouchedMs
 		var size int64
@@ -594,6 +619,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			}
 			if pendingExit && next == instance && withinGap(exitMs, e.TimeMs) {
 				pendingExit, enabled = false, true
+				clear(outside)
 				r.InstanceName = runName(r.InstanceName, e.Zone.Name)
 				r.LastOffset, r.LastLen = e.Offset, e.Len // the run goes on
 				lastMs, latestMs = e.TimeMs, max(latestMs, e.TimeMs)
@@ -640,6 +666,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		if !enabled && e.Kind == model.EncounterStart && e.Enc != nil && e.Enc.InstanceID.Present && e.Enc.InstanceID.V != 0 && e.Enc.Difficulty != 0 {
 			_, listed := p.InstanceKind(e.Enc.InstanceID.V, e.Enc.GroupSize)
 			if pendingExit && e.Enc.InstanceID.V == instance && exitMap != instance && withinGap(exitMs, e.TimeMs) {
+				clear(outside)
 				chainMs = max(chainMs, e.TimeMs) // the return restarts the chain
 				pendingExit, enabled = false, true
 			} else if listed {
@@ -653,6 +680,9 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		}
 		if !enabled {
 			prep.observe(e, p.PrepAuraCategories)
+			if pendingExit {
+				outside.observe(e, p.PrepAuraCategories)
+			}
 			return nil
 		}
 		if !knownZone && !inferred && e.Kind == model.EncounterStart && e.Enc != nil && e.Enc.InstanceID.Present {
@@ -664,6 +694,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		}
 		if !initialized {
 			r.StartMs, r.OffsetH, initialized, latestMs = e.TimeMs, e.OffsetH, true, e.TimeMs
+			r.PrepSeed = prep.lines()
 			trustedMs, chainMs, unvouchedMs = e.TimeMs, e.TimeMs, 0
 			roster = map[string]bool{}
 		}
