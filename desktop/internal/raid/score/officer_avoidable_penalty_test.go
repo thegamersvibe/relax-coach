@@ -22,6 +22,7 @@ func withoutPenalty(c cfg.Config, key string) cfg.Config {
 // under any officer switch, weight 0 included: switching off the mechanic that
 // needs the missing penalty never lets the other one score alone.
 func TestOfficerAvoidableNeverScoresAPartMissingItsPenalty(t *testing.T) {
+	t.Parallel()
 	// The officer entries name the listed spell 1328846: the carrier there
 	// (Boiling Water moved to 1298630) in the first case, Boiling Water as the
 	// only damage ability (no pool) in the second.

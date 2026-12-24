@@ -16,6 +16,7 @@ import (
 // the built-in policy leaves unmeasured (here: no max health of his in the
 // log) writes no officer carrier count.
 func TestOfficerExclusionEvidenceNamesTheCarrier(t *testing.T) {
+	t.Parallel()
 	for name, section := range map[string]string{
 		"global off":    `{"enabled":false,"abilities":[],"progressBosses":[]}`,
 		"progress boss": `{"enabled":true,"abilities":[],"progressBosses":[3345]}`,

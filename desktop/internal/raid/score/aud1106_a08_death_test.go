@@ -18,6 +18,7 @@ import (
 // The carrier is the retired Reeking Miasma rule moved onto the listed spell
 // 1328846, so the officer entries below can name it.
 func TestA08ReviewAndScoreAgree(t *testing.T) {
+	t.Parallel()
 	for _, mech := range []struct {
 		spell   int64
 		carrier bool

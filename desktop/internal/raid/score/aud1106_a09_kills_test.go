@@ -12,6 +12,7 @@ import (
 
 // A kill with every subset of three non-kill types, in either order.
 func TestA09KillsGenerated(t *testing.T) {
+	t.Parallel()
 	c := killsOnlyConfig(t)
 	for _, role := range []string{"tank", "dps", "healer"} {
 		kill := fixture(role, role, "dps", "dps")

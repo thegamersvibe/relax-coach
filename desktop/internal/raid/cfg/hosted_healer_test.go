@@ -19,6 +19,7 @@ func healerDocument(t *testing.T, section string) []byte {
 }
 
 func TestHostedHealerOmittedIsBuiltIn(t *testing.T) {
+	t.Parallel()
 	base, err := cfg.LoadHostedFS(shippedRules, editedGolden(t, func(map[string]any) {}))
 	if err != nil {
 		t.Fatal(err)
@@ -37,6 +38,7 @@ func TestHostedHealerOmittedIsBuiltIn(t *testing.T) {
 }
 
 func TestHostedHealerSwitches(t *testing.T) {
+	t.Parallel()
 	c, err := cfg.LoadHostedFS(shippedRules, healerDocument(t, `{"output":"low_health","teamCharge":false,"utility":{"enabled":true,"dispels":false,"mana":true,"battleRez":false},"dispelDebuffs":[{"auraId":1258971,"enabled":false},{"auraId":1272973,"enabled":true}]}`))
 	if err != nil {
 		t.Fatal(err)
@@ -58,6 +60,7 @@ func TestHostedHealerSwitches(t *testing.T) {
 }
 
 func TestHostedHealerDropsOnlyBadEntries(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, section string
 		want          []cfg.HostedRefusal
@@ -99,6 +102,7 @@ func TestHostedHealerDropsOnlyBadEntries(t *testing.T) {
 
 // The built-in file can name the same switches; the validator checks them.
 func TestHealerSwitchValidation(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		path  string
 		value any
@@ -124,6 +128,7 @@ func TestHealerSwitchValidation(t *testing.T) {
 // Scoring 1.10.5 section 13.6: "healer": {"mana": {"enabled", "capacity",
 // "dryRecovery", "wastedMana"}}; omitted is on.
 func TestHostedHealerManaSwitches(t *testing.T) {
+	t.Parallel()
 	for section, want := range map[string][]string{
 		`{"mana":{"enabled":false}}`:                       {"capacity", "dry_recovery", "wasted_mana"},
 		`{"mana":{"capacity":false}}`:                      {"capacity"},

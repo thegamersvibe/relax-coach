@@ -11,6 +11,7 @@ import (
 )
 
 func TestA08SeparateStays(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []model.Kind{model.AuraRemoved, model.AuraApplied, model.AuraRefresh} {
 		for _, off := range []bool{false, true} {
 			f := fixture("healer", "healer", "dps")

@@ -47,6 +47,7 @@ func TestUsedElixirGroupsAtLeast(t *testing.T) {
 // (it cannot be seen in a log). A player with no flask aura may be on it, so
 // the flask requirement is left out for him (unmeasured), never charged.
 func TestUsedAnyFlaskWithAnUnprovableFlask(t *testing.T) {
+	t.Parallel()
 	doc := usedRules()
 	doc["catalogue"] = append(doc["catalogue"].([]any), map[string]any{"itemId": 9109, "name": "Synthetic Stone Flask", "category": "flask"})
 	c := usedConfig(t, doc)

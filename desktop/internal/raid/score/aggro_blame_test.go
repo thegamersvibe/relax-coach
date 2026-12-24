@@ -22,6 +22,7 @@ func fbSwing(at int64, src, dst model.Actor) model.Event {
 // millisecond is still before it, as a death there is not after the call).
 // P4, the only healer, dies at 2000: the wipe is called there.
 func TestAggroNotChargedAfterWipeCall(t *testing.T) {
+	t.Parallel()
 	boss := fbBoss(fbGharalis)
 	for _, tc := range []struct {
 		name string
