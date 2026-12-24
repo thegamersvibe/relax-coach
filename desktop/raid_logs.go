@@ -13,7 +13,8 @@ import (
 
 type raidLogFile struct {
 	Path     string
-	Modified time.Time
+	Modified time.Time // the start in the log's name, else its last write
+	Started  bool      // Modified is that start
 	Bytes    int64
 }
 
@@ -22,6 +23,13 @@ type raidLogFile struct {
 const raidLogArchive = "warcraftlogsarchive"
 
 var raidArchivedLog = regexp.MustCompile(`^Archive-(?:(\d{8}T\d{6})Z-)?WoWCombatLog(?:-(\d{6}_\d{6}))?.*\.txt$`)
+var raidLiveLog = regexp.MustCompile(`^WoWCombatLog-(\d{6}_\d{6}).*\.txt$`)
+
+// raidLogStart reads the local start time the game writes in a log's name.
+func raidLogStart(stamp string) (time.Time, bool) {
+	when, err := time.ParseInLocation("010206_150405", stamp, time.Local)
+	return when, err == nil
+}
 
 // raidLogChoices reads only the selected installation, never a global search:
 // its Logs folder and the Warcraft Logs archive inside it. The newest file is
@@ -46,14 +54,13 @@ func raidLogChoices(installation string) ([]raidLogFile, error) {
 		// Archiving resets the file's own time, so only the time in its name
 		// can place it. The archiver always writes one; skip a file without it.
 		// Its UTC time is when the log was last written, not when it was moved.
-		when, err := time.ParseInLocation("010206_150405", stamp[2], time.Local)
-		if err != nil {
-			when, err = time.Parse("20060102T150405", stamp[1])
+		when, started := raidLogStart(stamp[2])
+		if !started {
+			if when, err = time.Parse("20060102T150405", stamp[1]); err != nil {
+				continue
+			}
 		}
-		if err != nil {
-			continue
-		}
-		files = append(files, raidLogFile{Path: filepath.Join(folder, entry.Name()), Modified: when, Bytes: info.Size()})
+		files = append(files, raidLogFile{Path: filepath.Join(folder, entry.Name()), Modified: when, Started: started, Bytes: info.Size()})
 	}
 	sortRaidLogs(files)
 	return files, nil
@@ -85,7 +92,11 @@ func raidLogFound(installation string) string {
 	if len(files) == 0 {
 		return raidNoLogText(installation)
 	}
-	return fmt.Sprintf("Newest combat log found: %s (%s, %.1f MB). Choose Open newest log to score it.", filepath.Base(files[0].Path), files[0].Modified.Local().Format("2 Jan 2006 15:04"), float64(files[0].Bytes)/1e6)
+	when := "last written"
+	if files[0].Started {
+		when = "started"
+	}
+	return fmt.Sprintf("Newest combat log found: %s (%s %s, %.1f MB). Choose Open newest log to score it.", filepath.Base(files[0].Path), when, files[0].Modified.Local().Format("2 Jan 2006 15:04"), float64(files[0].Bytes)/1e6)
 }
 
 // raidPickerStart is where the combat-log picker opens: the folder and name of
@@ -128,7 +139,16 @@ func raidLogChoicesWithReadDir(installation string, readDir func(string) ([]os.D
 		if !info.Mode().IsRegular() {
 			continue
 		}
-		files = append(files, raidLogFile{Path: filepath.Join(folder, name), Modified: info.ModTime(), Bytes: info.Size()})
+		file := raidLogFile{Path: filepath.Join(folder, name), Modified: info.ModTime(), Bytes: info.Size()}
+		// A log moved back from the archive has a reset file time, so the
+		// start in the name goes first. A start still to come was written by a
+		// PC with a wrong clock, so the last write counts.
+		if stamp := raidLiveLog.FindStringSubmatch(name); stamp != nil {
+			if when, ok := raidLogStart(stamp[1]); ok && !when.After(time.Now()) {
+				file.Modified, file.Started = when, true
+			}
+		}
+		files = append(files, file)
 	}
 	sortRaidLogs(files)
 	return files, skipped, nil

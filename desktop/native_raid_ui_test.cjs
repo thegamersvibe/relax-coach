@@ -200,6 +200,25 @@ test('an import that ends after the user left the reloaded Raids page does not p
  $('nav-raids').click();await settle();$('nav-report').click();finish();await settle();
  assert.equal($('raids-view').hidden,true);assert.equal($('report-view').hidden,false);assert.ok($('raid-ranked'));
 });
+test('an import that ends after the user went to another tab leaves them there',async t=>{
+ let finish,page=raid;
+ const {$,calls}=await setup(t,{reportRefresh:()=>report(true),raidPage:()=>page,raidImportReport:()=>new Promise(r=>{finish=()=>{page=opened;r(opened);};})});
+ $('nav-raids').click();await settle();$('raid-import').click();await settle();
+ $('nav-report').click();finish();await settle();
+ assert.equal($('report-view').hidden,false);assert.equal($('raids-view').hidden,true);
+ assert.ok($('raid-ranked'));assert.equal($('global-status').textContent,'');
+ assert.equal(calls.filter(r=>r.method==='raidPage').length,1);
+});
+test('an import that could not be scored says so on the tab the user went to',async t=>{
+ let finish;
+ const failed=readFileSync(process.env.NATIVE_HTML_OUT+'.raid-open-error','utf8');
+ const {$,dom}=await setup(t,{reportRefresh:()=>report(true),raidPage:()=>opened,raidImportReport:()=>new Promise(r=>finish=r)});
+ const why=new dom.window.DOMParser().parseFromString(failed,'text/html').querySelector('[data-raid-failed]').textContent.trim();
+ $('nav-raids').click();await settle();$('raid-import').click();await settle();$('nav-report').click();
+ finish(failed);await settle();
+ assert.equal($('report-view').hidden,false);assert.ok(why);assert.equal($('global-status').textContent,why);
+ assert.ok($('raid-ranked'),'the open log left the page');
+});
 test('a reload held across a lock and a new admission asks again',async t=>{
  let finish,locked=false,held=null,page=raid;
  const chosen=opened.replace('id="raid-ranked"','id="raid-ranked" data-chosen');

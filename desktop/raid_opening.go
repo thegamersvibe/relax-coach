@@ -150,10 +150,10 @@ func (b *nativeBridge) raidActionLockedFrom(method, arg string, save []byte, src
 	}
 	if method == "raidOpen" {
 		// A log often starts with a short visit without a boss: open on the
-		// first night that has a night file, or whose file was refused, so
-		// the reason is seen. The visit stays selectable.
+		// first night that has a night file, or a boss night whose file was
+		// refused, so the reason is seen. The visit stays selectable.
 		for i := range pages {
-			if pages[i].NightFile.Name != "" || pages[i].NightFileError != "" {
+			if pages[i].NightFile.Name != "" || pages[i].RefusedBossNight {
 				selection.Night = i
 				break
 			}

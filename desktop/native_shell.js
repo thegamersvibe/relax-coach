@@ -614,6 +614,12 @@ async function requestRaid(action,run = 0) {
       return;
     }
     if (typeof html!=='string') return; // Native picker cancellation leaves the current night intact.
+    if (run && $('raids-view').hidden) { // the user left Raids meanwhile: they stay on their tab
+      const failed=new DOMParser().parseFromString(html,'text/html').querySelector('[data-raid-failed]');
+      if (failed) throw Error(failed.textContent.trim());
+      replaceRaids(html);
+      return;
+    }
     replaceRaids(html);
     userNavigated=true;show('raids');
     return true;
