@@ -390,5 +390,40 @@
     "new": "\t\t\tsf.hitTotal.Add(sf.hitTotal, p.hitTotal)\n\t\t\tp.hitTotal.SetInt64(0)\n",
     "killed_by": "TestTankSwingWhyRepeatedGather",
     "rule": "FU-W3b N1: the Why reads the shared stored facts without changing them; a second Why gives the same lines"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "l.Quo(l, total).Mul(l, pull)",
+    "new": "l.Quo(l, total)",
+    "killed_by": "TestAdviceOrderFollowsFightWeights",
+    "rule": "issue 191: a cause weighs what its pulls weigh in the score"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "}{{&boss, bossShare}, {&trash, trashShare}} {\n\t\tif row.g",
+    "new": "}{{&boss, trashShare}, {&trash, bossShare}} {\n\t\tif row.g",
+    "killed_by": "TestCauseShareRespectsTheTrashShare",
+    "rule": "issue 191: trash pulls carry the trash share, however many"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": " < fullTenths && counted[fs.FightID].Sign() > 0\n",
+    "new": " < fullTenths && counted[fs.FightID].Sign() >= 0\n",
+    "killed_by": "TestZeroWeightPullDoesNotPickTheAdvice",
+    "rule": "issue 191: a pull of weight 0 does not pick the advice"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/pipeline.go",
+    "old": "for _, u := range rule.BossUnits {\n\t\t\tout = append(out, fights.CreatureSelector{ID: u.ID, ",
+    "new": "for _, u := range rule.BossUnits {\n\t\t\tout = append(out, fights.CreatureSelector{ID: u.ID, Name: u.Name, ",
+    "killed_by": "TestNamedRuleUnitsMatchByIDOnly",
+    "rule": "issue 165: a boss unit is matched by id only"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/pipeline.go",
+    "old": "for _, u := range rule.MeleeUnits {\n\t\t\tout = append(out, fights.CreatureSelector{ID: u.ID, ",
+    "new": "for _, u := range rule.MeleeUnits {\n\t\t\tout = append(out, fights.CreatureSelector{ID: u.ID, Name: u.Name, ",
+    "killed_by": "TestNamedRuleUnitsMatchByIDOnly",
+    "rule": "issue 165: a melee unit is matched by id only"
   }
 ]
