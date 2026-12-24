@@ -425,5 +425,26 @@
     "new": "\t\t\tsf.hitTotal.Add(sf.hitTotal, p.hitTotal)\n\t\t\tp.hitTotal.SetInt64(0)\n",
     "killed_by": "TestTankSwingWhyRepeatedGather",
     "rule": "FU-W3b N1: the Why reads the shared stored facts without changing them; a second Why gives the same lines"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "if counted[fs.FightID] == nil || fs.Role == \"tank\" {",
+    "new": "if counted[fs.FightID] == nil {",
+    "killed_by": "TestExplain_TankUnscoredLine",
+    "rule": "a tank has one line, not one per pull"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "if counted[fs.FightID] == nil || !in.Fights[fs.FightID].Boss {",
+    "new": "if counted[fs.FightID] == nil {",
+    "killed_by": "TestExplain_TankUnscoredLine",
+    "rule": "boss pulls only"
+  },
+  {
+    "file": "desktop/internal/raid/pipeline/explain.go",
+    "old": "case output == both && activity == both:",
+    "new": "case output == activity:",
+    "killed_by": "TestExplain_TankUnscoredLine",
+    "rule": "one phrase only when both parts miss the same pulls"
   }
 ]

@@ -571,7 +571,10 @@ is not a zero and not missing. A lone healer's output keeps its team half
 (not peer-relative) and only the individual half leaves. An outside baseline
 cell that scores the output (a kill) makes it applicable again. The card
 shows one line per such pull, naming only those parts, for example `Output
-and activity not scored: no other tank on this pull to compare with`.
+and activity not scored: no other healer on this pull to compare with`. A
+tank's card shows one line for all such boss pulls and the pulls he
+off-tanked adds on (scoring 1.12.0): `Output and Activity not scored on 2
+boss pulls: no fair tank number to compare with`.
 Dungeons keep the earlier rule.
 Encounter 3489 (scoring 1.10.3): the player who holds its melee unit 271308
 scores as a tank, so he is not a dps peer. The other dps rows on that pull

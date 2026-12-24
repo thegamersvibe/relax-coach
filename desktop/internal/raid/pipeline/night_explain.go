@@ -195,11 +195,11 @@ func raiderCard(roster []model.Actor, in ExplainInput) ([]string, []string) {
 	}
 	for _, l := range why {
 		// A night card has no mana line when the night role's mana weight
-		// is 0; the tank lines speak about the night (COMPILED D22).
+		// is 0; a no-peer line speaks about the night (COMPILED D22).
 		if l == "" || strings.HasPrefix(l, "Wipes: ") || strings.HasPrefix(l, "Mana: ") && weights["mana"] == 0 {
 			continue
 		}
-		if strings.HasPrefix(l, "Off-tanking adds: ") || strings.Contains(l, " not scored: no other ") {
+		if strings.Contains(l, " not scored: no other ") {
 			l = strings.Replace(l, " on this pull", " on some pulls", 1)
 		}
 		if !slices.Contains(ordered, l) {
