@@ -284,6 +284,13 @@ function G:Eligibility(f, snap)
     return nil, notes
 end
 
+-- A reputation group is closed and a faction the reward asks for isn't in the list: the player may not be able to get it.
+local function standingUnread(f, snap)
+    if not snap.repsClosed or type(f.reqRep) ~= "table" then return false end
+    for _, rr in ipairs(f.reqRep) do if not (snap.reps and snap.reps[rr[1]]) then return true end end
+    return false
+end
+
 local function rowFields(r) -- generated rows: {id, slot, lo, hi, rank, spec, faction, score}
     if type(r[5]) == "number" then return r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8] end
     return r[1], r[2], r[3], r[4], r.rank or 4, r[5], r[6], r[8]
@@ -357,6 +364,7 @@ function G:Audit(snap)
                     list[#list + 1] = {
                         id = id, score = cnd.score, rank = cnd.rank, practical = cnd.score * factor, kind = kind, where = label, barKind = barKind,
                         name = f and f.name, source = f and f.sourceType, how = G.Short(f and f.instructions), notes = notes,
+                        unread = standingUnread(f, snap) or nil,
                         loc = FC:EquipLoc(id),
                     }
                 end
@@ -400,10 +408,17 @@ function G:Audit(snap)
         return clears(c.score - (have or 0), bar)
     end
     local taken = {}
+    -- An item the player can surely get goes before a reward whose standing can't be read, however good that is.
     local function pick(slot, exclude, have, eqId)
+        local unsure
         for _, c in ipairs(ranked[slot] or {}) do
-            if not (exclude and exclude[c.id]) and worthIt(c, have, eqId) then return c end
+            if not (exclude and exclude[c.id]) and worthIt(c, have, eqId) then
+                if c.id == eqId then return unsure or c end
+                if not c.unread then return c end
+                unsure = unsure or c
+            end
         end
+        return unsure
     end
 
     -- weapons as a set: a two-hander main hand means no off-hand recommendation
