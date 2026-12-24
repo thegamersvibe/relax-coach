@@ -453,6 +453,8 @@ function G:Audit(snap)
         if inv == 17 then
             local mhLoc = (snap.equipped[16] and snap.equipped[16].loc)
             local planned2H = mhBest and mhBest.loc == "INVTYPE_2HWEAPON"
+            -- one the player may not be able to get doesn't hide an off-hand he can
+            if planned2H and mhBest.unread and best and not best.unread and mhLoc ~= "INVTYPE_2HWEAPON" then planned2H = false end
             if planned2H or (not mhBest and mhLoc == "INVTYPE_2HWEAPON") then best = nil; entry.note = "two-hander in main hand" end
         end
         entry.best = best

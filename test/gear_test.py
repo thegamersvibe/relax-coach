@@ -641,6 +641,22 @@ slots = client(51, bands, ring_facts, folded=True)[3].gear.slots
 notes = list(slots[12].best.notes.values()) if slots[12].best and slots[12].best.notes else []
 check(slots[11].best.id == RING and slots[12].best.id == REP_RING and notes == ['asks for Thorium Brotherhood Honored; check your standing'],
       f'two rings: the known one first, the unread one second with its note (got {slots[11].best.name}, {slots[12].best.name}, {notes})')
+# A two-hander with an unread standing doesn't hide the off-hand the player can get; one worn, or surely available, does.
+STAFF, SHIELD = 900707, 900708
+hand_facts = dict(order_facts)
+hand_facts[STAFF] = dict(rep_facts[REP_GUN], name='Honored Greatsword')
+hand_facts[SHIELD] = dict(order_facts[KNOWN_GUN], name='Plain Shield')
+hands = equipped_rows(51) + [(STAFF, 'MainHand', 45, 60, 160.0, 'Alliance', 'protection'), (SHIELD, 'SecondaryHand', 45, 60, 150.0, 'Alliance', 'protection')]
+for title, kw, worn_2h, want in (('unread two-hander', dict(folded=True), False, SHIELD),
+                                 ('unread two-hander, a two-hander worn', dict(folded=True), True, None),
+                                 ('two-hander, standing read and high enough', dict(reps={'Thorium Brotherhood': 6}), False, None)):
+    _, G, FC, c = client(51, hands, hand_facts, **kw)
+    G.LOCS[STAFF] = 'INVTYPE_2HWEAPON'
+    if worn_2h: G.LOCS[SNAPSHOT[16]] = 'INVTYPE_2HWEAPON'
+    FC.Refresh(FC, 'test')
+    mh, oh = c.gear.slots[16].best, c.gear.slots[17].best
+    check(mh.id == STAFF and mh.loc == 'INVTYPE_2HWEAPON' and (oh and oh.id) == want,
+          f'{title}: {"the off-hand is still advised" if want else "no off-hand"} (got {mh.name}, {oh and oh.name})')
 
 print()
 print(f'{len(fails)} failed' if fails else 'ALL PASS')

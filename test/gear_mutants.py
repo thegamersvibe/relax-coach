@@ -93,6 +93,12 @@ MUTANTS = [
      'unsure = unsure or c\n', 'unsure = c\n'),
     ('unread reward dropped', 'addon/ForeverCoach/Gear.lua',
      '        return unsure\n', '        return nil\n'),
+    ('unread two-hander hides a known off-hand', 'addon/ForeverCoach/Gear.lua',
+     'if planned2H and mhBest.unread and best', 'if false and best'),
+    ('off-hand advised beside a worn two-hander', 'addon/ForeverCoach/Gear.lua',
+     ' and mhLoc ~= "INVTYPE_2HWEAPON" then planned2H = false', ' then planned2H = false'),
+    ('off-hand advised beside a two-hander that is available', 'addon/ForeverCoach/Gear.lua',
+     'if planned2H and mhBest.unread and best', 'if planned2H and best'),
     ("Forever's dungeons missing", 'addon/ForeverCoach/Rules.lua',
      '      "Alcaz Prison",\n', ''),
 ]
