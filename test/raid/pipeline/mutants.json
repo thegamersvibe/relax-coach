@@ -400,8 +400,8 @@
   },
   {
     "file": "desktop/internal/raid/pipeline/explain.go",
-    "old": "group, share = &boss, bossShare\n",
-    "new": "group, share = &boss, trashShare\n",
+    "old": "bossShare, trashShare := groupShares(",
+    "new": "trashShare, bossShare := groupShares(",
     "killed_by": "TestCauseShareRespectsTheTrashShare",
     "rule": "issue 191: trash pulls carry the trash share, however many"
   },
@@ -429,7 +429,7 @@
   {
     "file": "desktop/internal/raid/pipeline/explain.go",
     "old": "w.Mul(w, share).Quo(w, group)",
-    "new": "w.Quo(w, group)",
+    "new": "_ = share\n\t\t\tw.Quo(w, group)",
     "killed_by": "TestTrashDamageDoesNotReplaceTheBossAbility",
     "rule": "issue 191: damage on trash counts at the trash share"
   }
