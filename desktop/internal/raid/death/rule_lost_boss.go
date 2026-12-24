@@ -42,11 +42,15 @@ func lostBoss(c *context) verdict {
 		return unknown
 	}
 	var last model.Opt
-	for _, e := range c.view.events[:c.end+1] {
+	for i, e := range c.view.events[:c.end+1] {
 		// The holder's damage at the turn millisecond counts as engagement;
 		// no later timestamp (or line after this death) repairs the gap.
 		if e.TimeMs > at {
 			continue
+		}
+		// The time he was dead is no gap: it starts again at his revival.
+		if slices.Contains(c.view.revive[i], holder) {
+			last = model.Some(e.TimeMs)
 		}
 		if damage(e) && e.Dst.ID == killing.Src.ID && c.view.owner(e.Src.ID) == holder {
 			last = model.Some(e.TimeMs)

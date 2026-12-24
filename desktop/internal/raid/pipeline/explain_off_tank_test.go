@@ -3,13 +3,14 @@ package pipeline
 import (
 	"math/big"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
 )
 
-const offTankWhy = "Off-tanking adds: Output and Activity not scored on this pull"
+const offTankWhy = "Output and Activity not scored on 1 boss pull: no fair tank number to compare with"
 
 // offTankInput is a dps night of three counted boss kills; the pulls in
 // offTank carry the offTank flag with output and activity not built.
@@ -36,15 +37,16 @@ func offTankInput(t *testing.T, offTank ...string) ExplainInput {
 	return in
 }
 
-// 17 (1.9.11 R2): one Why line per off-tank pull, and none for the others.
+// 17 (1.9.11 R2, one line since scoring 1.12.0): the off-tank pulls of a
+// damage dealer's night, and no line without one.
 func TestExplain_OffTankWhyLine(t *testing.T) {
-	if why, _ := ExplainPlayer(offTankInput(t, "f1", "f3")); !slices.Equal(why, []string{offTankWhy, offTankWhy}) {
-		t.Fatalf("why = %q, want the off-tank line once for each of the 2 off-tank pulls", why)
+	if why, _ := ExplainPlayer(offTankInput(t, "f1", "f3")); !slices.Equal(why, []string{strings.Replace(offTankWhy, "1 boss pull", "2 boss pulls", 1)}) {
+		t.Fatalf("why = %q, want one line for the 2 off-tank pulls", why)
 	}
 	if why, _ := ExplainPlayer(offTankInput(t, "f2")); !slices.Equal(why, []string{offTankWhy}) {
 		t.Fatalf("why = %q, want one off-tank line", why)
 	}
-	if why, _ := ExplainPlayer(offTankInput(t)); slices.Contains(why, offTankWhy) {
+	if why, _ := ExplainPlayer(offTankInput(t)); len(why) != 0 {
 		t.Fatalf("no off-tank pull: why = %q", why)
 	}
 }

@@ -20,6 +20,7 @@ type fightView struct {
 	clock  bool
 	revive map[int][]string // cfg.Revivals: who comes alive at each log line
 	corpse map[int]bool     // cfg.CorpseHits: lines on a corpse, left out of avoidable attribution
+	spirit map[int]int      // cfg.SpiritDeaths: a priest's late death line -> the hit that killed him
 	life   map[string][]lifeTurn
 }
 
@@ -36,6 +37,7 @@ func newView(f model.Fight) *fightView {
 	v.clock = cfg.Monotonic(v.events)
 	v.revive = cfg.Revivals(v.events)
 	v.corpse = cfg.CorpseHits(v.events)
+	v.spirit = cfg.SpiritDeaths(f)
 	// Each player's deaths and revivals, indexed once: fightView.alive is
 	// asked per player per raid-wide candidate.
 	v.life = map[string][]lifeTurn{}
@@ -66,6 +68,16 @@ func newView(f model.Fight) *fightView {
 		}
 	}
 	return v
+}
+
+// died returns the log line at which death line i is judged: the line itself,
+// or for a priest who became a spirit the hit that killed him. ok is false
+// for the second line of one death (cfg.SpiritDeaths).
+func (v *fightView) died(i int) (at int, ok bool) {
+	if j, late := v.spirit[i]; late {
+		return j, j >= 0
+	}
+	return i, true
 }
 
 // deathWindow is bounded by event identity, not just its millisecond. A

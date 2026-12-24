@@ -50,9 +50,10 @@ func capsWant(lines []string) []string {
 // capsNightLog is an invented Hyjal Summit night on one boss (Bandalar 3337):
 // progress wipes of full and short length, a kill, then farm wipes of full
 // and short length, everyone engaged in every pull. Since COMPILED D22 the
-// night card cuts the Wipes line before its weights, so the over-cap line
-// comes from the encounter name instead: the dps cards' "On <boss>: …" pull
-// example runs to 261 UTF-16 units with capsBossName.
+// night card cuts the Wipes line before its weights, so the pressure on the cap
+// comes from the encounter name instead: with capsBossName whole, the dps
+// cards' pull example would pass 240 UTF-16 units. Since scoring 1.12.0 the
+// card shortens the name, so the live line fits already.
 // capsBossName is an invented 206-character encounter name.
 var capsBossName = "Practice Summit Guardian" + strings.Repeat(" and Its Echo", 14)
 
@@ -135,11 +136,14 @@ func capsNightLog(t *testing.T, progress, farm int) []byte {
 // bytes are equal (explainNight).
 func TestNightExplainWriterCapsAppAndWorker(t *testing.T) {
 	page, stored := explainNight(t, capsNightLog(t, 1, 12))
-	over := 0
+	shortened := 0
 	for _, row := range explainRows(page) {
 		for _, l := range append(slices.Clone(row.Why), row.Next...) {
 			if capsJSLen(l) > 240 {
-				over++
+				t.Errorf("row %d: live line of %d UTF-16 units, its end would be cut", row.Key, capsJSLen(l))
+			}
+			if strings.Contains(l, capsBossName[:24]) && strings.Contains(l, "… (") && !strings.Contains(l, capsBossName) {
+				shortened++
 			}
 		}
 		want := struct{ why, next []string }{capsWant(row.Why), capsWant(row.Next)}
@@ -168,7 +172,7 @@ func TestNightExplainWriterCapsAppAndWorker(t *testing.T) {
 			}
 		}
 	}
-	if over == 0 {
-		t.Fatal("fixture lost coverage: no live line runs past 240 units")
+	if shortened == 0 {
+		t.Fatal("fixture lost coverage: no live line had to shorten the boss name")
 	}
 }

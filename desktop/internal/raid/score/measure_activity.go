@@ -36,10 +36,7 @@ func activeSpans(v *playerView, events []model.Event, c cfg.Config) ([]interval,
 	channels := channelHolds{}
 	for _, e := range events {
 		if e.Dst.ID == v.actor.ID && e.IsDeath() {
-			for _, hold := range channels {
-				hold.finish(spans, e.TimeMs)
-			}
-			clear(channels)
+			channels.died(e.TimeMs)
 		}
 		if e.Src.ID != v.actor.ID {
 			continue
@@ -95,15 +92,36 @@ type channelHold struct {
 }
 type channelCast struct {
 	at   int64
-	cast int // one-based span index, zero for none, -1 for an unmatched aura
+	cast int       // one-based span index, zero for none, -1 for an unmatched aura
+	died model.Opt // the caster's first death since
 }
 
 // Replace, don't add to, the ordinary GCD, but never end before it: a
 // channel cut short still spent the global cooldown (COMPILED D17).
 // The cast-start cap guards stale starts, not observed aura lifetimes.
 func (h channelHold) finish(spans []interval, end int64) {
+	if h.active.died.Present {
+		end = min(end, h.active.died.V)
+	}
 	if h.active.cast > 0 {
 		spans[h.active.cast-1] = interval{h.active.at, max(spans[h.active.cast-1].end, end)}
+	}
+}
+
+// died: a death shows no channel's length (scoring 1.12.0). The log writes
+// the aura's removal with the death or up to a second after it; that line
+// ends the hold, at the death. Without one the hold stays the cast's own
+// cooldown, as for any channel with no end in the log.
+func (holds channelHolds) died(at int64) {
+	for key, h := range holds {
+		if h.active.cast <= 0 {
+			delete(holds, key)
+			continue
+		}
+		if !h.active.died.Present {
+			h.active.died = model.Some(at)
+		}
+		holds[key] = channelHold{active: h.active}
 	}
 }
 
@@ -121,7 +139,7 @@ func (holds channelHolds) observe(e model.Event, spans []interval, c *cfg.Config
 	near := e.TimeMs-h.pending.at <= *c.Scoring.GCDMs
 	switch e.Kind {
 	case model.CastSuccess:
-		cast := channelCast{e.TimeMs, len(spans)}
+		cast := channelCast{at: e.TimeMs, cast: len(spans)}
 		if h.pending.cast < 0 && near {
 			holds[key] = channelHold{active: cast}
 		} else {
@@ -137,7 +155,7 @@ func (holds channelHolds) observe(e model.Event, spans []interval, c *cfg.Config
 		if h.pending.cast > 0 && near {
 			holds[key] = channelHold{active: h.pending}
 		} else {
-			holds[key] = channelHold{pending: channelCast{e.TimeMs, -1}}
+			holds[key] = channelHold{pending: channelCast{at: e.TimeMs, cast: -1}}
 		}
 	case model.AuraRemoved, model.AuraBroken:
 		h.finish(spans, e.TimeMs)
@@ -154,6 +172,20 @@ func (holds channelHolds) observe(e model.Event, spans []interval, c *cfg.Config
 // activity is the activity part: against the public middle of the same spec on
 // the same boss where there is one (specActivity), else the role median here.
 func activity(f model.Fight, v *playerView, all map[string]*playerView, c cfg.Config, warcraftLogs, raid bool) partResult {
+	p := activityAgainst(f, v, all, c, warcraftLogs, raid)
+	// A healer's own death may not ease his comparison with our other healers
+	// (scoring 1.12.0): without him they have one patient less, so their need
+	// shrinks or falls short. The lower score of the two comparisons stands.
+	if others := asIfHeLived(f, v, all, c); others != nil {
+		if q := activityAgainst(f, v, others, c, warcraftLogs, raid); q.Tenths.Present && (!p.Tenths.Present || div(q.weighted, q.measured).Cmp(div(p.weighted, p.measured)) < 0) {
+			return q
+		}
+	}
+	return p
+}
+
+// activityAgainst is v's activity with all as the players he is compared with.
+func activityAgainst(f model.Fight, v *playerView, all map[string]*playerView, c cfg.Config, warcraftLogs, raid bool) partResult {
 	today := roleActivity(v, all, c, raid)
 	p, ok := specActivity(f, v, all, c, warcraftLogs, raid)
 	if !ok {

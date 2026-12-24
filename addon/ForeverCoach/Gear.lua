@@ -53,25 +53,94 @@ function G:ValidSpec(class, spec)
     return false
 end
 
--- spec, source: manual | gearquest (player's own pick) | talents | default
+-- The spec the player picked in GearQuest, or nil. GearQuest keeps it per character; what it shows without a pick is
+-- its own guess or default. Its preview mode is not the player's spec.
+local function gearQuestPick(class, tree)
+    local GQ = _G.GearQuest
+    if not (GQ and GQ.Spec and GQ.Spec.GetDisplaySpec) then return end
+    if GQ.IsPreviewEnabled and safe(GQ.IsPreviewEnabled, GQ) then return end
+    local s = safe(GQ.Spec.GetDisplaySpec, GQ.Spec, class)
+    if type(s) ~= "string" then return end
+    local db = _G.GearQuestForeverCharDB
+    local picks = type(db) == "table" and db.specPick
+    if type(picks) == "table" and picks[class] == s then return s end
+    -- no stored pick found: only a spec that is neither its default nor the tree with the most points can be one
+    local def = GQ.Spec.GetDefaultSpec and safe(GQ.Spec.GetDefaultSpec, GQ.Spec, class)
+    if s ~= def and s ~= tree then return s end
+end
+
+-- How many of the player's points are not in the guide's first steps (as many steps as points).
+local function pointsOff(order, ranks, points)
+    local want, off = {}, points
+    for i = 1, math.min(points, #order) do
+        local name = order[i][2]
+        want[name] = (want[name] or 0) + 1
+        if (ranks[name] or 0) >= want[name] then off = off - 1 end
+    end
+    return off
+end
+
+-- From the talents: the specs that fit (in tree order), and "talents" or, without points, "default".
+-- The nearest guide counts while at most a quarter of the points are off it; past that, the tree with the most points.
+-- Bear and Feral have the same guide, so talents only ever say feral.
+local function specsFromTalents(snap, tree)
+    local t, specs = snap.talents, TAB_SPEC[snap.class] or {}
+    local ranks, points = type(t.ranks) == "table" and t.ranks or {}, 0
+    for _, r in pairs(ranks) do points = points + r end
+    if points == 0 then
+        if tree then return { tree }, "talents" end -- only the points per tree are known
+        if t.why then return { specs[1] }, "default" end
+        return specs, "default"
+    end
+    local builds, off, least = FC:Rules().talentBuilds or {}, {}, math.huge
+    for _, s in ipairs(specs) do
+        local b = builds[snap.class .. ":" .. s]
+        off[s] = type(b) == "table" and type(b.order) == "table" and pointsOff(b.order, ranks, points) or math.huge
+        least = math.min(least, off[s])
+    end
+    local fits = {}
+    if least <= math.floor(points / 4) then
+        for _, s in ipairs(specs) do if off[s] == least then fits[#fits + 1] = s end end
+        return fits, "talents"
+    end
+    local most, best = 0, nil
+    for i, s in ipairs(specs) do
+        local spent = snap.talents.tabs[i] and snap.talents.tabs[i].spent or 0
+        if spent > most or (spent == most and best and off[s] < off[best]) then most, best = spent, s end
+    end
+    return { best or specs[1] }, best and "talents" or "default"
+end
+
+-- spec, source, fits. source: manual | gearquest (player's own pick) | talents | unclear (several guides fit) | default
+-- fits: only when Coach can't tell, the specs it can be; spec is then the one gear is scored for meanwhile.
 function G:Spec(snap)
     local c = FC:Char()
     if c.specOverride and self:ValidSpec(snap.class, c.specOverride) then return c.specOverride, "manual" end
-    local fromTalents
-    local best, bi = 0, nil
-    for i, t in ipairs(snap.talents.tabs) do if (t.spent or 0) > best then best, bi = t.spent, i end end
-    if bi and TAB_SPEC[snap.class] then fromTalents = TAB_SPEC[snap.class][bi] end
-    local GQ = _G.GearQuest
-    if GQ and GQ.Spec and GQ.Spec.GetDisplaySpec then
-        local preview = GQ.IsPreviewEnabled and safe(GQ.IsPreviewEnabled, GQ)
-        local s = not preview and safe(GQ.Spec.GetDisplaySpec, GQ.Spec, snap.class)
-        local def = GQ.Spec.GetDefaultSpec and safe(GQ.Spec.GetDefaultSpec, GQ.Spec, snap.class)
-        if type(s) == "string" then
-            if s ~= def or s == fromTalents then return s, (s == fromTalents and best > 0) and "talents" or "gearquest" end
-        end
+    local most, tree = 0, nil
+    for i, t in ipairs(snap.talents.tabs) do
+        if (t.spent or 0) > most then most, tree = t.spent, (TAB_SPEC[snap.class] or {})[i] end
     end
-    if fromTalents and best > 0 then return fromTalents, "talents" end
-    return TAB_SPEC[snap.class] and TAB_SPEC[snap.class][1], "default"
+    local pick = gearQuestPick(snap.class, tree)
+    if pick then return pick, "gearquest" end
+    local fits, source = specsFromTalents(snap, tree)
+    if #fits < 2 then return fits[1], source end
+    local spec = fits[1]
+    for _, s in ipairs(fits) do if s == tree then spec = s end end
+    return spec, source == "default" and "default" or "unclear", fits
+end
+
+function G.SpecName(id)
+    return (tostring(id):gsub("_", " "):gsub("(%a)(%a*)", function(a, b) return a:upper() .. b end))
+end
+
+-- "Type /coach spec ...": no "|" between the names, the game reads "|r" and the like as codes.
+function G:AskSpec(class, fits)
+    local ids = {}
+    for _, s in ipairs(fits or self:SpecOptions(class)) do
+        ids[#ids + 1] = s
+        if fits and s == "feral" and self:ValidSpec(class, "bear") then ids[#ids + 1] = "bear" end
+    end
+    return "Type /coach spec followed by one of: " .. table.concat(ids, ", ")
 end
 
 -- GearQuest's packed pick list: slots, specs, and rows[faction] = one text line per pick,
@@ -141,6 +210,8 @@ end
 function G.Short(s)
     s = tostring(s or "")
     s = s:gsub("&nbsp;", " "):gsub("&lt;", "<"):gsub("&gt;", ">"):gsub("&amp;", "&"):gsub("&#39;", "'"):gsub("&quot;", '"')
+    -- GearQuest writes "requires skill 1" where it doesn't know the crafting rank; the notes name the real one
+    s = s:gsub("%s*%(requires skill %d+%)", "")
     s = s:gsub("%s*Objective:.*$", ""):gsub("%s+", " ")
     if #s > 170 then s = s:sub(1, 167) .. "..." end
     return s
@@ -154,8 +225,27 @@ local function raceKey(r) return (type(r) == "string" and r or ""):gsub("%s", ""
 
 local KNOWN_SOURCE = { world_drop = true, quest_reward = true, vendor = true, boss_drop = true, profession = true,
     unsourced = true, rare_npc = true, raid_trash = true, object_drop = true, container = true, fishing = true }
--- Hard blocks: the player can't get this item (now). Returns reason or nil, plus soft notes.
-function G:Eligibility(f, snap)
+-- The skill rank an item asks for before it can be worn (reqSkills), however the player gets the item.
+-- Returns the reason he can't wear it, or nil plus a note when that skill could not be read. On a client in another language
+-- a skill that isn't found proves nothing: GearQuest doesn't translate every name (Mining, for one).
+local function wearSkill(f, snap)
+    local note
+    local unread = snap.skillsUnknown or not tostring(safe(GetLocale) or "en"):find("^en")
+    for _, rs in ipairs(f and type(f.reqSkills) == "table" and f.reqSkills or {}) do
+        local name, need = type(rs) == "table" and rs[1], type(rs) == "table" and tonumber(rs[2])
+        if type(name) == "string" and need then
+            local have = FC.Route:Skill(snap.skills, name)
+            local text = "needs " .. name .. " " .. need .. " to wear it"
+            if have and have.rank < need then return text end
+            if not have and not unread then return text end
+            if not have then note = text .. "; check your rank" end
+        end
+    end
+    return nil, note
+end
+
+-- Hard blocks: the player can't get or wear this item (now). Returns reason or nil, plus soft notes.
+function G:Eligibility(f, snap, id)
     if not f then return "unknown item" end
     local rules = FC:Rules()
     local ins = (f.instructions or "") .. " " .. (f.zone or "")
@@ -199,18 +289,30 @@ function G:Eligibility(f, snap)
             local have = snap.reps and snap.reps[name]
             if needIdx and have and have < needIdx then
                 return "needs " .. tostring(name) .. " " .. tostring(need) .. " (you're " .. (FC.STANDING[have] or "?") .. ")"
+            elseif needIdx and not have and snap.repsClosed then
+                notes[#notes + 1] = "asks for " .. tostring(name) .. " " .. tostring(need) .. "; check your standing"
             elseif needIdx and not have then
                 return "needs " .. tostring(name) .. " " .. tostring(need)
             end
         end
     end
     if f.sourceType == "profession" and f.profession then
-        local sk = snap.skills and snap.skills[f.profession]
-        local need = 1
-        if type(f.reqSkills) == "table" and type(f.reqSkills[1]) == "table" then need = tonumber(f.reqSkills[1][2]) or 1 end
-        if sk and sk.rank < need then notes[#notes + 1] = f.profession .. " " .. need .. " needed" end
+        local _, short, need = FC.Route:CanCraft(id, snap.skills)
+        if short then notes[#notes + 1] = short .. " " .. need .. " needed to craft it" end
     end
+    local cantWear, unread = wearSkill(f, snap)
+    if cantWear then return cantWear end
+    notes[#notes + 1] = unread
     return nil, notes
+end
+
+-- A reputation group is closed and a faction the reward asks for isn't in the list, or the skill to wear it could not be
+-- read: the player may not be able to get or wear it.
+local function unreadNeed(f, snap)
+    if select(2, wearSkill(f, snap)) then return true end
+    if not snap.repsClosed or type(f.reqRep) ~= "table" then return false end
+    for _, rr in ipairs(f.reqRep) do if not (snap.reps and snap.reps[rr[1]]) then return true end end
+    return false
 end
 
 local function rowFields(r) -- generated rows: {id, slot, lo, hi, rank, spec, faction, score}
@@ -232,8 +334,8 @@ end
 
 function G:Audit(snap)
     local out = { status = self:Status(), slots = {}, owned = {}, assessed = 0, unknown = 0 }
-    local spec, specSource = self:Spec(snap)
-    out.spec, out.specSource = spec, specSource
+    local spec, specSource, fits = self:Spec(snap)
+    out.spec, out.specSource, out.fits = spec, specSource, fits
     if out.status ~= "ok" then return out end
     local lvl, fac = snap.level, snap.faction and snap.faction:sub(1, 1) == "H" and "Horde" or "Alliance"
     local pickTables, factTables, layout, malformed = self:Tables(snap.class, fac, spec)
@@ -276,8 +378,8 @@ function G:Audit(snap)
             local f = fact(factTables, id)
             local req = minLevel(f, id) or 0
             if req <= lvl then
-                local blocked, notes = self:Eligibility(f, snap)
-                local kind, factor, label, deny = FC.Route:Place(f, snap, route)
+                local blocked, notes = self:Eligibility(f, snap, id)
+                local kind, factor, label, deny = FC.Route:Place(f, snap, route, id)
                 if not blocked and not deny then
                     -- the bar's kind: an off-route dungeon is still a dungeon, a crafted item is still crafted
                     local barKind = kind
@@ -286,6 +388,7 @@ function G:Audit(snap)
                     list[#list + 1] = {
                         id = id, score = cnd.score, rank = cnd.rank, practical = cnd.score * factor, kind = kind, where = label, barKind = barKind,
                         name = f and f.name, source = f and f.sourceType, how = G.Short(f and f.instructions), notes = notes,
+                        unread = unreadNeed(f, snap) or nil,
                         loc = FC:EquipLoc(id),
                     }
                 end
@@ -329,10 +432,17 @@ function G:Audit(snap)
         return clears(c.score - (have or 0), bar)
     end
     local taken = {}
+    -- An item the player can surely get goes before one whose standing or skill can't be read, however good that is.
     local function pick(slot, exclude, have, eqId)
+        local unsure
         for _, c in ipairs(ranked[slot] or {}) do
-            if not (exclude and exclude[c.id]) and worthIt(c, have, eqId) then return c end
+            if not (exclude and exclude[c.id]) and worthIt(c, have, eqId) then
+                if c.id == eqId then return unsure or c end
+                if not c.unread then return c end
+                unsure = unsure or c
+            end
         end
+        return unsure
     end
 
     -- weapons as a set: a two-hander main hand means no off-hand recommendation
@@ -367,6 +477,8 @@ function G:Audit(snap)
         if inv == 17 then
             local mhLoc = (snap.equipped[16] and snap.equipped[16].loc)
             local planned2H = mhBest and mhBest.loc == "INVTYPE_2HWEAPON"
+            -- one the player may not be able to get doesn't hide an off-hand he can
+            if planned2H and mhBest.unread and best and not best.unread and mhLoc ~= "INVTYPE_2HWEAPON" then planned2H = false end
             if planned2H or (not mhBest and mhLoc == "INVTYPE_2HWEAPON") then best = nil; entry.note = "two-hander in main hand" end
         end
         entry.best = best
@@ -395,7 +507,7 @@ function G:Audit(snap)
         if s and targets then
             local f = fact(factTables, it.id)
             local req = minLevel(f, it.id)
-            if req and req <= lvl then
+            if req and req <= lvl and not wearSkill(f, snap) then
                 local worst, worstScore
                 for _, inv in ipairs(targets) do
                     local e = out.slots[inv]
