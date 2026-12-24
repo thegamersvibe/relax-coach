@@ -36,15 +36,24 @@ func capExplainLines(lines []string) []string {
 	return out
 }
 
-func capExplainLine(l string) string {
+func capExplainLine(l string) string { return CutUnits(l, ExplainMaxLineUnits) }
+
+// LineUnits is the length of s as the site counts it.
+func LineUnits(s string) int {
 	units := 0
-	for _, r := range l {
+	for _, r := range s {
 		units += utf16.RuneLen(r)
 	}
-	if units <= ExplainMaxLineUnits {
+	return units
+}
+
+// CutUnits is l when it fits in limit units (at least one), else its start on
+// a rune boundary with an ellipsis that still fits.
+func CutUnits(l string, limit int) string {
+	if LineUnits(l) <= limit {
 		return l
 	}
-	budget := ExplainMaxLineUnits - utf16.RuneLen([]rune(explainEllipsis)[0])
+	budget := limit - utf16.RuneLen([]rune(explainEllipsis)[0])
 	units, end := 0, 0
 	for end < len(l) {
 		r, size := utf8.DecodeRuneInString(l[end:])

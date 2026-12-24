@@ -27,6 +27,11 @@ func Recaps(f model.Fight, windowMs int64) []Recap {
 		if _, ok := v.players[e.Dst.ID]; !ok {
 			continue
 		}
+		i, ok := v.died(i)
+		if !ok {
+			continue
+		}
+		e = v.events[i]
 		_, window := v.deathWindow(e.Dst.ID, e.TimeMs-windowMs, i)
 		out = append(out, Recap{PlayerID: e.Dst.ID, TimeMs: e.TimeMs, Events: recapEvents(window, e.Dst.ID)})
 	}

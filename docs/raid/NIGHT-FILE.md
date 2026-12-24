@@ -571,7 +571,10 @@ is not a zero and not missing. A lone healer's output keeps its team half
 (not peer-relative) and only the individual half leaves. An outside baseline
 cell that scores the output (a kill) makes it applicable again. The card
 shows one line per such pull, naming only those parts, for example `Output
-and activity not scored: no other tank on this pull to compare with`.
+and activity not scored: no other healer on this pull to compare with`. A
+tank's card shows one line for all such boss pulls and the pulls he
+off-tanked adds on (scoring 1.12.0): `Output and Activity not scored on 2
+boss pulls: no fair tank number to compare with`.
 Dungeons keep the earlier rule.
 Encounter 3489 (scoring 1.10.3): the player who holds its melee unit 271308
 scores as a tank, so he is not a dps peer. The other dps rows on that pull
@@ -623,7 +626,9 @@ each completed cast (`gcd_energy_ms` for cast `PowerType` 3, else `gcd_ms`), plu
 a `gcd_ms` interval after each melee swing (landed stream or melee miss) by the
 player. Overlaps count once; intervals are clipped to time alive, with real
 deaths and resurrections but no feign deaths. From scoring 1.8.0 the active
-share divides by the whole pull, not by time alive, so time dead is idle time. Failed/incomplete casts, pet
+share divides by the whole pull, not by time alive, so time dead is idle time. A channel
+counts up to its aura's own removal, at most to the caster's death; a death without one
+is no end (scoring 1.12.0). Failed/incomplete casts, pet
 uptime, auras and RANGE damage/miss events provide no activity. Shots already
 have `SPELL_CAST_SUCCESS` lines. A zero role median is unmeasured, not a free 70.
 A start older than the known spell cast time must not pair with a success. The

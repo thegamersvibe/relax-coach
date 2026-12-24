@@ -169,7 +169,7 @@ func raiderCard(roster []model.Actor, in ExplainInput) ([]string, []string) {
 			}
 		}
 		if strings.HasSuffix(line, "weighted points)") {
-			line += pullExample(in, counted, name)
+			line += pullExample(in, counted, name, result.ExplainMaxLineUnits-result.LineUnits(line)-len("Pull 999: "))
 		}
 		losses = append(losses, reason{gap, line})
 	}
@@ -195,11 +195,11 @@ func raiderCard(roster []model.Actor, in ExplainInput) ([]string, []string) {
 	}
 	for _, l := range why {
 		// A night card has no mana line when the night role's mana weight
-		// is 0; the tank lines speak about the night (COMPILED D22).
+		// is 0; a no-peer line speaks about the night (COMPILED D22).
 		if l == "" || strings.HasPrefix(l, "Wipes: ") || strings.HasPrefix(l, "Mana: ") && weights["mana"] == 0 {
 			continue
 		}
-		if strings.HasPrefix(l, "Off-tanking adds: ") || strings.Contains(l, " not scored: no other ") {
+		if strings.Contains(l, " not scored: no other ") {
 			l = strings.Replace(l, " on this pull", " on some pulls", 1)
 		}
 		if !slices.Contains(ordered, l) {
@@ -268,7 +268,10 @@ func utilityStatus(in ExplainInput, counted map[string]*big.Rat) string {
 // bracketed points before it are the night-wide gap, so the example says
 // which attempt it was, whom that pull was compared with and, if the player
 // died in it, when (COMPILED D32).
-func pullExample(in ExplainInput, counted map[string]*big.Rat, name string) string {
+//
+// It fits in room units of the line: the boss name gives way first, then the
+// note on the death, never whom the player was compared with.
+func pullExample(in ExplainInput, counted map[string]*big.Rat, name string, room int) string {
 	var best model.Fight
 	var score model.Opt
 	against := ""
@@ -288,20 +291,22 @@ func pullExample(in ExplainInput, counted map[string]*big.Rat, name string) stri
 		return ""
 	}
 	number := pullNumber(in, best)
-	result := ""
+	outcome := ""
 	if best.Success.Present {
-		result = map[bool]string{true: " (kill)", false: " (wipe)"}[best.Success.V == 1]
+		outcome = map[bool]string{true: " (kill)", false: " (wipe)"}[best.Success.V == 1]
 	}
-	example := fmt.Sprintf(" across the night. Example: pull %d, %s%s, %s/100.", number, best.Name, result, Tenths(score, ""))
-	// Before the death note: a line over the limit is cut from the end.
-	example += against
+	before, after := fmt.Sprintf(" across the night. Example: pull %d, ", number), fmt.Sprintf("%s, %s/100.", outcome, Tenths(score, ""))+against
+	example := before + result.CutUnits(best.Name, max(1, room-result.LineUnits(before+after))) + after
 	length := best.EndMs - best.StartMs
 	if best.DurationMs.Present {
 		length = best.DurationMs.V
 	}
 	for _, d := range in.Deaths {
 		if d.fightID == best.ID && d.timeMs >= best.StartMs && length > 0 {
-			example += " You died at " + fightClock(d.timeMs-best.StartMs) + " of " + fightClock(length) + "."
+			note := " You died at " + fightClock(d.timeMs-best.StartMs) + " of " + fightClock(length) + "."
+			if result.LineUnits(example+note) <= room {
+				example += note
+			}
 			break
 		}
 	}

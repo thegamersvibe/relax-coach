@@ -84,7 +84,11 @@ func (s *sharePool) text() string {
 	add(s.role, againstRaid)
 	d := ratPct1(s.mean()) + " for " + strings.Join(from, ", ")
 	if s.wipes > 0 {
-		d += "; wipes: " + levelTakenOut
+		level := levelTakenOut
+		if len(from) == 3 {
+			level = strings.TrimPrefix(level, "the pull's ") // the longest text passes the line limit
+		}
+		d += "; wipes: " + level
 	}
 	return d
 }

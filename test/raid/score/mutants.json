@@ -148,6 +148,41 @@
     "rule": "role not total raid or spec"
   },
   {
+    "file": "desktop/internal/raid/score/measure_activity.go",
+    "old": "\t\t\tchannels.died(e.TimeMs)\n",
+    "new": "\t\t\tfor _, h := range channels {\n\t\t\t\th.finish(spans, e.TimeMs)\n\t\t\t}\n\t\t\tclear(channels)\n",
+    "killed_by": "TestDeathIsNoChannelEnd",
+    "rule": "a death is no end of a channel"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_activity.go",
+    "old": "\t\t\tchannels.died(e.TimeMs)\n",
+    "new": "\t\t\tclear(channels)\n",
+    "killed_by": "TestDeathIsNoChannelEnd",
+    "rule": "a removal logged after the death line still ends the channel"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_activity.go",
+    "old": "\t\tend = min(end, h.active.died.V)\n",
+    "new": "\t\tend = min(end, h.active.died.V+1_000_000)\n",
+    "killed_by": "TestDeathIsNoChannelEnd",
+    "rule": "a removal in the next life ends the hold at the death"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_activity.go",
+    "old": "\t\tif !h.active.died.Present {\n",
+    "new": "\t\tif true {\n",
+    "killed_by": "TestDeathIsNoChannelEnd",
+    "rule": "the first death after the opening ends the hold"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_activity.go",
+    "old": "\t\tif h.active.cast <= 0 {\n\t\t\tdelete(holds, key)\n",
+    "new": "\t\tif h.active.cast <= 0 {\n",
+    "killed_by": "TestDeathIsNoChannelEnd",
+    "rule": "an opening cut by death opens nothing"
+  },
+  {
     "file": "desktop/internal/raid/score/measure_output.go",
     "old": "n < c.Scoring.Confidence.MinMeasurablePlayers",
     "new": "n < 1",
@@ -286,6 +321,41 @@
     "new": "team = decimal(c.Scoring.CountStartScore)",
     "killed_by": "TestHealerHalvesAndAbsorbs",
     "rule": "unhealed team half"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "\tif !v.observed || v.aliveMs <= 0 && !v.engaged || v.offTank {\n",
+    "new": "\tif v.aliveMs <= 0 || !v.observed || v.offTank {\n",
+    "killed_by": "TestDeathOnThePullKeepsZero",
+    "rule": "dying on the pull keeps the own zero"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "\tif !v.observed || v.aliveMs <= 0 && !v.engaged || v.offTank {\n",
+    "new": "\tif v.aliveMs <= 0 && !v.engaged || v.offTank {\n",
+    "killed_by": "TestDeathOnThePullKeepsZero",
+    "rule": "a player nobody saw act is nobody's comparison"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "\tif !v.observed || v.aliveMs <= 0 && !v.engaged || v.offTank {\n",
+    "new": "\tif !v.observed || v.offTank {\n",
+    "killed_by": "TestDeathOnThePullKeepsZero",
+    "rule": "dead on the pull, only an own action earns the zero"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "p.role != v.role || p != v && p.aliveMs <= 0 {",
+    "new": "p.role != v.role {",
+    "killed_by": "TestDeathOnThePullKeepsZero",
+    "rule": "a player dead on the pull is nobody's comparison"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "p.role != v.role || p != v && p.aliveMs <= 0 {",
+    "new": "p.role != v.role || p.aliveMs <= 0 {",
+    "killed_by": "TestDeathOnThePullKeepsZero",
+    "rule": "on a wipe his own share counts as it does a millisecond later"
   },
   {
     "file": "desktop/internal/raid/score/measure_healer.go",
@@ -2056,6 +2126,13 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "(e.IsDeath() || spirit[i]) && verdict",
+    "new": "e.IsDeath() && verdict",
+    "killed_by": "TestAggroLostBossSpiritDeath",
+    "rule": "1.12.0 fix 2: a spirit's lost-boss death frees the others"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
     "old": "officerAvoidableHits(f, v, officer, c, counts)",
     "new": "_ = officer",
     "killed_by": "TestOfficerAvoidableWeightAndOff",
@@ -2322,7 +2399,7 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "if e.IsDeath() && verdict[e.Dst.ID][e.TimeMs] && killer[e.Dst.ID] != \"\" {",
+    "old": "if (e.IsDeath() || spirit[i]) && verdict[e.Dst.ID][e.TimeMs] && killer[e.Dst.ID] != \"\" {",
     "new": "if false {",
     "killed_by": "TestAggroLostBossFreesSurvivors",
     "rule": "aggro: a lost-boss death marks its boss unit's window"
@@ -3804,6 +3881,48 @@
     "rule": "1.10.7 B2: other removers keep their credit"
   },
   {
+    "file": "desktop/internal/raid/score/measure_activity.go",
+    "old": "if others := asIfHeLived(f, v, all, c); others != nil {",
+    "new": "if others := asIfHeLived(f, v, all, c); false {\n\t\t_ = others",
+    "killed_by": "TestOwnDeathNeverEasesHealerComparison",
+    "rule": "own death never eases the comparison with our healers"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_activity.go",
+    "old": "q.Tenths.Present && (!p.Tenths.Present || ",
+    "new": "q.Tenths.Present && p.Tenths.Present && (",
+    "killed_by": "TestOwnDeathNeverEasesHealerComparison",
+    "rule": "own death never takes the comparison away"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_activity.go",
+    "old": "(!p.Tenths.Present || div(q.weighted, q.measured).Cmp(div(p.weighted, p.measured)) < 0)",
+    "new": "true",
+    "killed_by": "TestOwnDeathKeepsStricterHealerComparison",
+    "rule": "the stricter comparison stands"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "return e.Dst.ID == v.actor.ID && e.IsDeath() })",
+    "new": "return e.IsDeath() })",
+    "killed_by": "TestPeerDeathOnlyForHealers",
+    "rule": "only his own death is set aside"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "\t\tif e.InfoUnit == v.actor.ID && e.HP.V <= 0 {\n",
+    "new": "\t\tif false && e.InfoUnit == v.actor.ID {\n",
+    "killed_by": "TestKillingHitLeavesNoPatient",
+    "rule": "the killing hit leaves no patient behind"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "\t\tif e.InfoUnit == v.actor.ID && e.HP.V <= 0 {\n",
+    "new": "\t\tif e.InfoUnit == v.actor.ID {\n",
+    "killed_by": "TestKillingHitLeavesNoPatient",
+    "rule": "a wound from before the killing hit stays"
+  },
+  {
     "file": "desktop/internal/raid/score/spec_activity.go",
     "old": "if profile == \"DRUID.feral\" && v.role == \"tank\" {",
     "new": "if profile == \"DRUID.feral\" && v.role == \"tank\" && f.Success.V == 1 {",
@@ -3812,8 +3931,8 @@
   },
   {
     "file": "desktop/internal/raid/score/spec_activity.go",
-    "old": "if v.aliveMs <= 0 || !v.observed || v.offTank {",
-    "new": "if v.aliveMs <= 0 || !v.observed {",
+    "old": " || v.offTank {",
+    "new": " {",
     "killed_by": "TestSpecActivityOffTank",
     "rule": "1.11.0 activity: an off-tank is nobody's peer"
   },
@@ -3875,8 +3994,8 @@
   },
   {
     "file": "desktop/internal/raid/score/spec_activity.go",
-    "old": "if p.role != v.role {",
-    "new": "if p.role == \"\" {",
+    "old": "if p.role != v.role || p != v && p.aliveMs <= 0 {",
+    "new": "if p.role == \"\" || p != v && p.aliveMs <= 0 {",
     "killed_by": "TestSpecActivityWipe",
     "rule": "1.11.0 activity: the pull's level comes from the same role"
   },
@@ -3959,9 +4078,44 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_mana.go",
-    "old": "overlap(overlap(qualify(dryNeed), v.alive), cooldown)",
-    "new": "overlap(m.episodes, cooldown)",
+    "old": "!(e.HP.Present && e.HP.V <= 0) && e.PowerType",
+    "new": "e.PowerType",
+    "killed_by": "TestManaAtZeroHealthIsNotDry",
+    "rule": "mana at 0 health is the death, not a dry healer"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "episodes = living[:1]",
+    "new": "episodes = nil",
+    "killed_by": "TestDeathNeverRemovesMissedPotion",
+    "rule": "a death does not remove a missed recovery"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "len(living) > 0 && living[0].start == s.start",
+    "new": "len(living) > 0",
+    "killed_by": "TestShortDryPieces",
+    "rule": "a stretch that began while he was dead is no short episode"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "if casts*(m.needMs-m.forcedMs) > m.needActiveMs*idle {",
+    "new": "if true {",
+    "killed_by": "TestDeathInShortForcedIdleNeverRaisesActivity",
+    "rule": "a stretch cut short by death raises no share"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "if casts*(m.needMs-m.forcedMs) > m.needActiveMs*idle {",
+    "new": "if false {",
     "killed_by": "TestDyingWhileDryNeverRaisesActivity",
     "rule": "dying in a dry episode hands no casts back"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "if span(living) >= least {",
+    "new": "if span(living) > least {",
+    "killed_by": "TestDeathInShortForcedIdleNeverRaisesActivity",
+    "rule": "the least length alive is forced idle"
   }
 ]

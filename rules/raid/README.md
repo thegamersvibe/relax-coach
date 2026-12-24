@@ -100,6 +100,31 @@ The full exported shapes and JSON tags are in
 
 All file structs embed `Metadata { Schema int; Version, Source string }`.
 
+### Deaths and activity (scoring 1.12.0)
+
+No price, role list or mechanic changes. Deaths:
+
+- Fresh start: a tank's gap without a swing on the boss restarts when he is
+  revived, and a hit from a player's earlier life is not his pull of the boss.
+- Last tick: a hit up to 50 ms after a ground effect's aura is removed still
+  belongs to that stay, because the log writes the removal just before it.
+- Same source: a mechanic that charges one hit per unit still charges the
+  damage once, but a killing blow from a later hit of that unit is judged.
+- Priests: the log writes a priest's death when Spirit of Redemption ends, 15 s
+  late. Causes, recap, killed-by and the lost-boss grace use the hit itself.
+
+Activity:
+
+- A player seen acting who dies on the pull's own millisecond keeps his zero
+  when his spec has a public number, as he would a millisecond later. A buff
+  falling off is no action.
+- A death is no end of a channel. Only the aura's own removal shows that it was
+  held, up to the death at most; without one it counts its cooldown. Public
+  numbers must be measured the same way.
+- A healer's own death never eases his comparison: the other healers' need is
+  also read as if he had lived, and the lower of the two scores stands. The
+  killing hit does not make him their patient; a wound from before it does.
+
 ### Warcraft Logs baseline (scoring 1.11.0)
 
 - `baseline-forever.json` may come from Warcraft Logs: source name
@@ -201,7 +226,10 @@ and `contentHash` (and the planned death-verdict changes below).
   1.10.4 ones times 0.9). Dry is own mana at or below
   `healer.mana_dry_fraction` (0.1) for at least a global cooldown plus the
   rescue reaction while a roster player in heal range was at or below 90%
-  health. `dry_recovery` (70) credits a mana potion or Dark Rune used in a
+  health. A healer who ran dry and died before that time was up still has the
+  episode (scoring 1.12.0): his death does not remove a missed recovery. Mana
+  read at 0 health is left out: the log writes 0 there whatever he had left.
+  `dry_recovery` (70) credits a mana potion or Dark Rune used in a
   dry episode where one was off cooldown (`mana_recovery`: two separate 120 s
   groups). Without a bag report stock is unknown: one opportunity per
   episode. With one, each recovery in stock and off cooldown is an
@@ -221,6 +249,8 @@ and `contentHash` (and the planned death-verdict changes below).
   need. His active time, his dry time and his forced idle (dry episodes' time
   with every recovery on cooldown, taken out of both sides) count only while
   he is alive. So the same casts never earn more Activity because he died.
+  A dry stretch his death cut under the least length is forced idle only
+  where that does not raise his share (scoring 1.12.0).
   From 1.10.5 until 1.11.0 need time stopped at his death; scores made in
   between gave a healer who died too much Activity, or left it out. Life and
   range follow the player views: a dead player is alive again at the
@@ -325,6 +355,15 @@ The same release adds three corrections found replaying a raid night.
   for its `configVersion` and `contentHash`. The version moves
   past 1.10.2 so a night's `configVersion` tells these nights apart. W3
   (next section) stays inert.
+
+### Two bosses on 3338 and 3485 (scoring 1.12.0)
+
+- Encounters-enabled 1.8.0: 3338 lists Foglurker (265113) in `melee_units`,
+  3485 lists Ravus (259905) and Darlissa (259906) in `boss_units`. The player
+  who holds the second boss scores as a tank, not as a dps off-tanking adds.
+  On 3338 the damage target stays Old Gloomlurker alone; on 3485 damage to
+  either boss is boss damage.
+  A tank who holds both bosses stays the only tank.
 
 ### Tank survival (W3, inert until melee cells ship)
 
@@ -903,7 +942,7 @@ the newer architect ruling; none are calibrated):
 | Part | Measure weights | Phase-1 consumer meaning |
 |---|---|---|
 | `output` | `boss_damage: 100` | DPS **and tanks**, each against their own role's median; two tanks are provisional, one is unmeasured |
-| `activity` | `active_time: 100` | Cast/swing activity against the role median |
+| `activity` | `active_time: 100` | Cast/swing activity against the spec's public median per boss (since 1.11.0), else the role median |
 | `mechanics` | `deaths: 50`, `avoidable: 30`, `boss_swings: 20` | Avoidable is unmeasured until mechanics are enabled; tanks have no boss-swings measure |
 | `preparation` | `stock: 30`, `bag_gear: 30`, `used: 40` | Prep-report stock and better gear; used is unmeasured until a consumable aura map exists |
 

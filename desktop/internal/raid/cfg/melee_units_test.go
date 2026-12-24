@@ -16,9 +16,23 @@ func TestMeleeUnits3489(t *testing.T) {
 		t.Fatalf("3489: boss units %+v melee units %+v", e.BossUnits, e.MeleeUnits)
 	}
 	for _, other := range c.Encounters.Encounters {
-		if other.ID != 3489 && len(other.MeleeUnits) != 0 {
+		if other.ID != 3489 && other.ID != 3338 && len(other.MeleeUnits) != 0 {
 			t.Errorf("encounter %d lists melee units %+v", other.ID, other.MeleeUnits)
 		}
+	}
+}
+
+// Two bosses (scoring 1.12.0): Foglurker on 3338 is a melee unit only, so the
+// damage target stays the max-health boss; on 3485 both are boss units.
+func TestSecondBossUnits(t *testing.T) {
+	c := load(t, seedDir)
+	e, ok := c.Encounter(3338)
+	if !ok || len(e.BossUnits) != 0 || len(e.MeleeUnits) != 1 || e.MeleeUnits[0].ID != 265113 {
+		t.Errorf("3338: boss units %+v melee units %+v", e.BossUnits, e.MeleeUnits)
+	}
+	e, ok = c.Encounter(3485)
+	if !ok || len(e.MeleeUnits) != 0 || len(e.BossUnits) != 2 || e.BossUnits[0].ID != 259905 || e.BossUnits[1].ID != 259906 {
+		t.Errorf("3485: boss units %+v melee units %+v", e.BossUnits, e.MeleeUnits)
 	}
 }
 
