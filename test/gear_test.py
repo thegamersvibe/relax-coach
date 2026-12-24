@@ -67,6 +67,12 @@ def packed(rows, malformed=0):
             % (','.join(lua_str(s) for s in PACKED_SLOTS), ','.join(lua_str(s) for s in SPECS), rows_lua))
 
 
+class Lua:
+    """A fact value given as Lua source."""
+    def __init__(self, src): self.src = src
+    def __str__(self): return self.src
+
+
 def array(rows):
     return '{' + ',\n'.join('{%d,%s,%d,%d,1,%s,%s,%g}' % (iid, lua_str(slot), lo, hi, lua_str(spec), lua_str(fac), score)
                             for (iid, slot, lo, hi, score, fac, spec) in rows) + '}'
@@ -85,12 +91,14 @@ def equipped_rows(level, fac='Alliance', spec='protection'):
 
 
 def client(level, rows, facts, layout='packed', zone="Un'Goro Crater", equipped=SNAPSHOT, malformed=0, fdj=None,
-           early=None, early_facts=None, early_malformed=0, early_old=None):
+           early=None, early_facts=None, early_malformed=0, early_old=None, reps=None, folded=False):
     L = lupa.LuaRuntime(unpack_returned_tuples=True)
     L.execute(MOCK)
     G = L.globals()
     G.STATE.level = level
     G.STATE.zone = zone
+    G.STATE.reps = L.table_from(reps or {})
+    G.STATE.folded = folded
     G.STATE.talents = L.eval('{ {"Arms", {}}, {"Fury", {}}, {"Protection", {}} }')
     eq = L.table()
     for inv, iid in equipped.items():
@@ -570,6 +578,85 @@ _, _, _, c = client(5, low_rows, LOW_FACTS, zone='Elwynn Forest', equipped=LOW, 
 b = c.gear.slots[16].best
 check(b and b.id == EARLY_SWORD and c.gear.rows == len(LOW) + 1,
       f'both 1-9 names present: the packed picks win over the old array ({b and b.name}, {c.gear.rows})')
+
+# A reputation reward: blocked below the standing it asks for, a pick once the player has it.
+print('== reputation rewards')
+REP_GUN = 900700
+rep_facts = dict(FACTS)
+rep_facts[REP_GUN] = dict(name="Honored Rifle", reqLevel=45, sourceType="vendor", npc="Synthetic Quartermaster", zone="Un'Goro Crater",
+                          instructions="Bought from Synthetic Quartermaster.", reqRep=Lua('{{"Thorium Brotherhood","Honored"}}'))
+rows = equipped_rows(51) + [(REP_GUN, 'Ranged', 45, 60, 90.0, 'Alliance', 'protection')]
+for standing, name, why in ((6, 'Honored', None), (7, 'Revered', None),
+                            (5, 'Friendly', "needs Thorium Brotherhood Honored (you're Friendly)"),
+                            (None, 'faction not met', 'needs Thorium Brotherhood Honored')):
+    _, G, FC, c = client(51, rows, rep_facts, reps={'Thorium Brotherhood': standing} if standing else None)
+    got = FC.Gear.Eligibility(FC.Gear, G.GearQuest.Data.warriorItemFacts[REP_GUN], c.snapshot)
+    got = got[0] if isinstance(got, tuple) else got
+    b = ranged(c).best
+    check(got == why and bool(b and b.id == REP_GUN) == (why is None), f'{name}: {why or "the reward is a pick"} (got {got}, {b and b.name})')
+# A closed reputation group: a standing that isn't in the list is unknown, not missing. One that is in the list still counts.
+for standing, why in ((None, None), (5, "needs Thorium Brotherhood Honored (you're Friendly)"), (6, None)):
+    _, G, FC, c = client(51, rows, rep_facts, reps={'Thorium Brotherhood': standing} if standing else None, folded=True)
+    got = FC.Gear.Eligibility(FC.Gear, G.GearQuest.Data.warriorItemFacts[REP_GUN], c.snapshot)
+    got, notes = got if isinstance(got, tuple) else (got, None)
+    notes = list(notes.values()) if notes else []
+    want = ['asks for Thorium Brotherhood Honored; check your standing'] if standing is None else []
+    b = ranged(c).best
+    check(got == why and notes == want and bool(b and b.id == REP_GUN) == (why is None) and G.EXPANDED == 0,
+          f'a group is closed, standing {standing}: {why or want or "the reward is a pick"} (got {got}, {notes}, {b and b.name})')
+# A reward whose standing can't be read comes after every item the player can get, however good it is. It stays in the
+# list, so it is still the pick when nothing else is worth the trip, or for the second ring. Worn: the player has it.
+KNOWN_GUN, WEAK_GUN = 900701, 900702
+order_facts = dict(rep_facts)
+for iid, name in ((KNOWN_GUN, 'Plain Rifle'), (WEAK_GUN, 'Weak Rifle')):
+    order_facts[iid] = dict(name=name, reqLevel=45, sourceType='vendor', npc='Synthetic Smith', zone="Un'Goro Crater",
+                            instructions='Bought from Synthetic Smith.')
+known = rows + [(KNOWN_GUN, 'Ranged', 45, 60, 80.0, 'Alliance', 'protection')]
+weak = rows + [(WEAK_GUN, 'Ranged', 45, 60, 14.0, 'Alliance', 'protection')]
+FAR_GUN = 900705  # 270 points, but off the route it counts for 0.65 of that: less than the 200 of the reward worn
+order_facts[FAR_GUN] = dict(order_facts[KNOWN_GUN], name='Far Rifle', zone='Elwynn Forest')
+far = equipped_rows(51) + [(REP_GUN, 'Ranged', 45, 60, 200.0, 'Alliance', 'protection'),
+                           (FAR_GUN, 'Ranged', 45, 60, 270.0, 'Alliance', 'protection')]
+worn = dict(SNAPSHOT)
+worn[18] = REP_GUN
+for title, table, kw, want in (
+        ('unread standing, a known item is worth it: the known item', known, dict(folded=True), KNOWN_GUN),
+        ('standing read and high enough: the better reward', known, dict(folded=True, reps={'Thorium Brotherhood': 6}), REP_GUN),
+        ('unread standing, the known item is not worth a trip: the reward', weak, dict(folded=True), REP_GUN),
+        ('unread standing, but the player wears it: still not sent on a long trip', far, dict(folded=True, equipped=worn), REP_GUN)):
+    b = ranged(client(51, table, order_facts, **kw)[3]).best
+    check(bool(b) and b.id == want, f'{title} (got {b and b.name})')
+REP_GUN2 = 900706
+order_facts[REP_GUN2] = dict(rep_facts[REP_GUN], name='Second Honored Rifle')
+bare = {k: v for k, v in SNAPSHOT.items() if k != 18}
+only_unread = [r for r in rows if r[0] != SNAPSHOT[18]] + [(REP_GUN2, 'Ranged', 45, 60, 85.0, 'Alliance', 'protection')]
+b = ranged(client(51, only_unread, order_facts, folded=True, equipped=bare)[3]).best
+check(bool(b) and b.id == REP_GUN, f'empty slot, only unread rewards: the better one (got {b and b.name})')
+RING, REP_RING = 900703, 900704
+ring_facts = dict(order_facts)
+ring_facts[RING] = dict(order_facts[KNOWN_GUN], name='Plain Band')
+ring_facts[REP_RING] = dict(rep_facts[REP_GUN], name='Honored Band')
+bands = equipped_rows(51) + [(RING, 'Finger', 45, 60, 150.0, 'Alliance', 'protection'), (REP_RING, 'Finger', 45, 60, 160.0, 'Alliance', 'protection')]
+slots = client(51, bands, ring_facts, folded=True)[3].gear.slots
+notes = list(slots[12].best.notes.values()) if slots[12].best and slots[12].best.notes else []
+check(slots[11].best.id == RING and slots[12].best.id == REP_RING and notes == ['asks for Thorium Brotherhood Honored; check your standing'],
+      f'two rings: the known one first, the unread one second with its note (got {slots[11].best.name}, {slots[12].best.name}, {notes})')
+# A two-hander with an unread standing doesn't hide the off-hand the player can get; one worn, or surely available, does.
+STAFF, SHIELD = 900707, 900708
+hand_facts = dict(order_facts)
+hand_facts[STAFF] = dict(rep_facts[REP_GUN], name='Honored Greatsword')
+hand_facts[SHIELD] = dict(order_facts[KNOWN_GUN], name='Plain Shield')
+hands = equipped_rows(51) + [(STAFF, 'MainHand', 45, 60, 160.0, 'Alliance', 'protection'), (SHIELD, 'SecondaryHand', 45, 60, 150.0, 'Alliance', 'protection')]
+for title, kw, worn_2h, want in (('unread two-hander', dict(folded=True), False, SHIELD),
+                                 ('unread two-hander, a two-hander worn', dict(folded=True), True, None),
+                                 ('two-hander, standing read and high enough', dict(reps={'Thorium Brotherhood': 6}), False, None)):
+    _, G, FC, c = client(51, hands, hand_facts, **kw)
+    G.LOCS[STAFF] = 'INVTYPE_2HWEAPON'
+    if worn_2h: G.LOCS[SNAPSHOT[16]] = 'INVTYPE_2HWEAPON'
+    FC.Refresh(FC, 'test')
+    mh, oh = c.gear.slots[16].best, c.gear.slots[17].best
+    check(mh.id == STAFF and mh.loc == 'INVTYPE_2HWEAPON' and (oh and oh.id) == want,
+          f'{title}: {"the off-hand is still advised" if want else "no off-hand"} (got {mh.name}, {oh and oh.name})')
 
 print()
 print(f'{len(fails)} failed' if fails else 'ALL PASS')

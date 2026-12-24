@@ -23,7 +23,7 @@ This is a **legacy Coach-only archive**, not the current combined guild download
 ## What's new in v1.9.19
 
 - **Copy your character to the guild site: `/relax export`.** Type it in game and Relax Coach opens a box with one line of text: your class, race, level and talents, the gear you wear, and the gear in your bags and bank. The text is already selected: press Ctrl+C. Then open a My BiS page on the guild site, choose **Import from addon** and paste it. `/relax sim` opens the same box. If items are still loading, the chat says so; try again in a moment. If your talents can't be read, for example because a talent change isn't applied yet, the box says so and the rest is still exported.
-- **The bank needs one visit.** It is included only after you have opened it once in game with this version, on that character, and kept it open for about two seconds. If the box still says the bank was not read, keep the bank open for five seconds and export again. The export then shows the bank as it was when Coach last read it, and the box gives the date and time, with a second date when the account bank was last read on an earlier visit. Only gear is listed, from bags and bank alike: no shirts, tabards, ammo, bags or materials.
+- **The bank needs one visit.** It is included only after you have opened it once in game with this version, on that character, and kept it open for about two seconds. If the box still says the bank was not read, keep the bank open for five seconds and export again. A later visit can need the five seconds too, if one of your bank tabs is empty. The export then shows the bank as it was when Coach last read it, and the box gives the date and time, with a second date when the account bank was last read on an earlier visit. Only gear is listed, from bags and bank alike: no shirts, tabards, ammo, bags or materials.
 - **The addon sends nothing anywhere.** You paste the text yourself. The last bank read is kept in Coach's own saved settings on your PC.
 - **Guild site.** It offers the **Import from addon** button once its own update is live. Until then there is nowhere to paste the text.
 - Correction to the 1.9.17 and 1.9.18 notes: Mechanics wasn't empty on those bosses before. Deaths and boss swings already counted; those versions added avoidable damage, for eligible roles, when max health is known.
@@ -329,7 +329,7 @@ The Windows executable is unsigned. Follow your usual antivirus review process; 
 
 - `/coach` — open/close the advice window.
 - `/coach top` — show the top three findings.
-- `/coach spec <id|auto>` — select your intended specialization.
+- `/coach spec <id|auto>` — select your intended specialization. With `auto`, Coach reads the spec from your talents and asks when several fit.
 - `/coach macros` — create/update matching `FC ` macro templates for your class, out of combat. Ctrl is the primary modifier. Matching template names may be overwritten: rename customized macros first. Drag new macros to your own action bars.
 
 Coach provides gear, build, training, class-quest and leveling advice plus session estimates. Current talent data contains 28 standard plans; specialty/hybrid gaps remain. Usability and movement-derived metrics are estimates, not a combat log.

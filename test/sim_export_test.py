@@ -105,11 +105,9 @@ SIMGEAR = {
 CLIENT = r'''
 STATE.class, STATE.race, STATE.level = "MAGE", "Gnome", 60
 function UnitRace() return "Gnome", STATE.race end
--- Forever has no such functions; the shared mock's are for the other suites
-GetNumTalentTabs, GetNumTalents, GetTalentTabInfo, GetTalentInfo = nil, nil, nil, nil
 -- Talents: node id = 1000 * tree + 100 - k, so the client's ascending ids are the reverse of the wanted order. Positions
 -- are the client's: 600 units between squares, the three trees next to each other, a few squares 10 units off.
-SPECGROUP, CONFIGS, RANKS, NODES, HEADERS, STAGED = 1, { [1] = 501 }, { [501] = {} }, {}, {}, false
+SPECGROUP, CONFIGS, RANKS, NODES, HEADERS, STAGED, UNSPENT = 1, { [1] = 501 }, { [501] = {} }, {}, {}, false, 0
 local LEFT = { 1020, 5020, 9080 }
 function TALENTS(trees)
   NODES, HEADERS = {}, {}
@@ -134,6 +132,11 @@ C_Traits = {
   ConfigHasStagedChanges = function() return STAGED end,
   GetConfigInfo = function(config) if RANKS[config] then return { ID = config, treeIDs = { 77 } } end end,
   GetGroupDisplayInfoByTreeID = function(tree) assert(tree == 77); return HEADERS end,
+  -- the points left to spend: the first currency, as in the client's talent window
+  GetTreeCurrencyInfo = function(config, tree, exclude)
+    assert(RANKS[config] and tree == 77 and type(exclude) == "boolean")
+    return { { traitCurrencyID = 1, quantity = UNSPENT, spent = 0 }, { traitCurrencyID = 2, quantity = 99, spent = 0 } }
+  end,
   GetTreeNodes = function(tree)
     assert(tree == 77)
     local ids = {}
@@ -658,6 +661,33 @@ class SimExportTests(unittest.TestCase):
         self.assertEqual(fields(build(ns))[1], '1766440000.12930;18397;14558')
         self.assertIsNone(g.SLOTREADS[15])
 
+    def test_the_box_says_when_only_the_account_bank_was_read(self):
+        _, g, ns = client('C_Bank.CanViewBank = function(kind) return BANKOPEN and kind == 2 end')
+        bank_read(g)
+        self.assertEqual(box(g, ns), 'Bank: left out, only the account bank was read. Open your bank for 5 seconds.')
+        self.assertEqual(fields(ns.SimExport.text)[1], '-', 'the format has no bank without the character bank')
+
+    def test_the_box_says_when_the_account_bank_was_not_read(self):
+        lua, g, ns = client('LATE[13001] = true')
+        g.OPENBANK()
+        while g.RUN():
+            pass
+        g.CLOSEBANK()
+        line = 'Bank: read 22 Dec 21:46<1766440000> (account bank not read)'
+        self.assertEqual(box(g, ns), line)
+        self.assertEqual(fields(ns.SimExport.text)[1], '1766440000.12930;18397;14558')
+        saved = lua.eval(SERIALIZE)(g.ForeverCoachDB)
+        _, g2, ns2 = client(saved)
+        self.assertEqual(box(g2, ns2), line, 'after a reload too')
+        bank_read(g2)
+        self.assertEqual(box(g2, ns2), 'Bank: read 22 Dec 21:46<1766440000>')
+        self.assertEqual(ns2.SimExport.text, VECTOR)
+        # no account tab, or no account bank at this banker: nothing is missing
+        for setup in ('ACCTABS = {}', 'ACCVIEW = false'):
+            _, g, ns = client(setup)
+            bank_read(g)
+            self.assertEqual(box(g, ns), 'Bank: read 22 Dec 21:46<1766440000>', setup)
+
     def test_an_account_only_bank_keeps_the_characters_snapshot(self):
         lua, g, ns = client()
         bank_read(g)
@@ -812,13 +842,34 @@ class SimExportTests(unittest.TestCase):
         self.assertTrue(f is not None and f.IsShown(f))
         self.assertEqual(fields(f.edit.GetText(f.edit))[0], fields(VECTOR)[0])
 
+    def test_a_worn_item_that_loads_during_the_request_is_in_the_same_export(self):
+        arrives = ('local ask = C_Item.RequestLoadItemDataByID; '
+                   'C_Item.RequestLoadItemDataByID = function(id) ask(id); LATE[id] = nil end; ')
+        # worn links in this mock don't know LATE: make them wait like the bag links
+        worn = 'local link = GetInventoryItemLink; GetInventoryItemLink = function(u, s) ' \
+               'local g = SIMGEAR[s]; if g and LATE[g[1]] then return nil end; return link(u, s) end; '
+        for late in ('LATE[10024] = true', 'LATE[10024] = true; LATE[22339] = true'):
+            with self.subTest(late=late):
+                lua, g, ns = client(arrives + worn)
+                lua.execute('REQUESTS = {}; ' + late)
+                g.SlashCmdList.RELAXCOACH('export')
+                f = ns.SimExport.frame
+                self.assertTrue(f is not None and f.IsShown(f), last_chat(g))
+                self.assertEqual(f.edit.GetText(f.edit).split(':')[6], VECTOR.split(':')[6])
+                self.assertEqual(g.REQUESTS[10024], 1, 'asked for once')
+        # still missing after the request: no partial export
+        _, g, ns = client(worn + 'LATE[10024] = true')
+        g.SlashCmdList.RELAXCOACH('export')
+        self.assertIsNone(ns.SimExport.frame)
+        self.assertIn('still loading for 1 slot', last_chat(g))
+
     def test_next_bank_visit_retries_a_failed_bank_item(self):
         _, g, ns = client(TIMED + RETRY_LOAD + 'LATE[14558] = true')
         g.OPENBANK()
         g.WAIT(5)
         g.CLOSEBANK()
         self.assertEqual(g.REQUESTS[14558], 1, 'one request across all tries on the first visit')
-        self.assertEqual(bank_line(ns), NOT_READ)
+        self.assertEqual(bank_line(ns), 'Bank: left out, only the account bank was read. Open your bank for 5 seconds.')
         g.OPENBANK()
         g.WAIT(5)
         g.CLOSEBANK()
@@ -1035,6 +1086,41 @@ class SimExportTests(unittest.TestCase):
             self.assertEqual(fields(build(ns))[1], '1766440060.' + left)
             self.assertEqual(g.RUN(), 0)
 
+    def test_new_items_are_listed_before_missing_ones_leave(self):
+        # another character emptied account tab 16; this one puts a ring in tab 15 and closes the bank
+        for sec, date, left in [(0.2, 1766440000, True), (2, 1766440000, True), (5, 1766440060, False)]:
+            with self.subTest(closed_after=sec):
+                lua, g, ns = client(TIMED + 'ACCTABS = { 15, 16 }; CONT[16] = { 98, { [1] = { 18679 } } }')
+                g.OPENBANK()
+                g.WAIT(6)
+                g.CLOSEBANK()
+                lua.execute('CLOCK = CLOCK + 60; EMPTYTAB(16)')
+                g.OPENBANK()
+                g.WAIT(0.5)
+                lua.execute('CONT[15][2][9] = CONT[0][2][3]; CONT[0][2][3] = nil')
+                g.FIRE('BAG_UPDATE_DELAYED')
+                g.WAIT(sec)
+                g.CLOSEBANK()
+                g.WAIT(10)
+                bags, bank = fields(build(ns))
+                self.assertNotIn('22339', bags)
+                self.assertIn('22339', bank.split(';'), 'the ring is in the export')
+                self.assertEqual('18679' in bank.split(';'), left)
+                self.assertEqual(ns.Char(ns).bank.account.at, date, 'the date moves only with a whole trusted read')
+
+    def test_new_items_are_listed_while_another_link_is_loading(self):
+        lua, g, ns = open_bank()
+        change_and_close(lua, g, 'LATE[18397] = true; CONT[7][2][2] = { 22339 }; CONT[7][2][40] = nil', 2)
+        self.assertEqual(fields(build(ns))[1], '1766440120.12930;18397;14558;22339;13001,0,5', 'one added, none removed, old date')
+
+    def test_new_items_never_push_the_list_over_its_limit(self):
+        lua, g, ns = client('CHARTABS, ACCVIEW = { 6 }, false; CONT[6] = { 500, {} }; '
+                            'for i = 1, 400 do CONT[6][2][i] = { 50000 + i }; LOCS[50000 + i] = "INVTYPE_HEAD" end')
+        bank_read(g)
+        lua.execute('LATE[50001] = true; CONT[6][2][401] = { 22339 }')
+        short_visit(g)
+        self.assertEqual(len(ns.Char(ns).bank.char['items']), 400)
+
     def test_two_smaller_reads_that_differ_are_not_saved(self):
         lua, g, ns = client()
         bank_read(g)
@@ -1119,6 +1205,364 @@ class SimExportTests(unittest.TestCase):
                     self.assertIn(item, bags.split(';'))
                     self.assertEqual(bank.split('.')[1], left)
 
+    def test_a_waiting_retry_does_not_swallow_the_fast_read(self):
+        # an account item is still loading, so a read a second later is waiting when 14558 is taken out; closed right after
+        for sec in (0.2, 0.5):
+            with self.subTest(closed_after=sec):
+                lua, g, ns = open_bank()
+                g.CLOSEBANK()
+                lua.execute('LATE[13001] = true')
+                g.OPENBANK()
+                g.WAIT(0.4)
+                change_and_close(lua, g, 'CONT[7][2][40] = nil; CONT[0][2][5] = { 14558 }', sec)
+                bags, bank = fields(build(ns))
+                self.assertIn('14558', bags.split(';'))
+                self.assertEqual(bank.split('.')[1], '12930;18397;13001,0,5')
+
+    def test_a_change_never_makes_two_looks_count_a_moment_apart(self):
+        # 14558 is missing at the first look; an event just before the next one must not bring two looks close together
+        lua, g, ns = open_bank()
+        g.CLOSEBANK()
+        lua.execute('CLOCK = CLOCK + 60; CONT[7] = { 98, { [1] = { 18397 } } }')
+        g.OPENBANK()
+        g.WAIT(1.25)
+        g.FIRE('BAG_UPDATE_DELAYED')
+        g.WAIT(0.5)
+        g.CLOSEBANK()
+        self.assertIn('14558', build(ns))
+
+    def test_a_bank_with_its_trusted_read_is_not_read_again_for_the_other_one(self):
+        # the character bank keeps retrying because of a blank tab; meanwhile the account ring is hidden for 1.2 s, no event
+        for blank in ('7', '6, 7'):
+            with self.subTest(blank=blank):
+                if blank == '7':
+                    lua, g, ns = open_bank('CONT[15][2][9] = { 2589 }')
+                    g.CLOSEBANK()
+                else:  # a first visit
+                    lua, g, ns = client(TIMED + 'CONT[15][2][9] = { 2589 }')
+                lua.execute(f'CLOCK = CLOCK + 60; EMPTYTAB({blank})')
+                g.OPENBANK()
+                g.WAIT(1.4)
+                account = ns.Char(ns).bank.account
+                self.assertEqual(list(account['items'].values()), ['13001,0,5'])
+                reads = g.SLOTREADS[15]
+                g.WAIT(0.8)
+                lua.execute('ring = CONT[15][2][3]; CONT[15][2][3] = nil')
+                g.WAIT(1.2)
+                lua.execute('CONT[15][2][3] = ring')
+                g.CLOSEBANK()
+                self.assertEqual(list(ns.Char(ns).bank.account['items'].values()), ['13001,0,5'])
+                self.assertEqual(g.SLOTREADS[15], reads)
+                # a change is still seen: the ring is taken out
+                g.OPENBANK()
+                g.WAIT(2)
+                change_and_close(lua, g, 'CONT[15][2][3] = nil; CONT[0][2][5] = ring', 0.5)
+                self.assertEqual(len(ns.Char(ns).bank.account['items']), 0)
+
+    def test_a_steady_run_of_events_is_still_read(self):
+        lua, g, ns = open_bank()
+        lua.execute('CONT[7][2][2] = { 22339 }')
+        for _ in range(10):
+            g.FIRE('BAG_UPDATE_DELAYED')
+            g.WAIT(0.05)
+        self.assertIn('22339', fields(build(ns))[1])
+
+    def test_steady_events_do_not_put_off_the_last_try(self):
+        # the character bank is empty; an event every 2 s for 20 s, closed 4 s after the last one
+        _, g, ns = client(TIMED + 'EMPTYTAB(6, 7)')
+        g.OPENBANK()
+        for _ in range(10):
+            g.WAIT(2)
+            g.FIRE('BAG_UPDATE_DELAYED')
+        g.WAIT(4)
+        g.CLOSEBANK()
+        self.assertEqual(bank_line(ns), 'Bank: read 22 Dec 21:46<1766440000>')
+        self.assertEqual(fields(build(ns))[1], '1766440000.13001,0,5')
+
+    def test_a_short_first_visit_with_events_is_a_read(self):
+        for events in (1, 3, 10):
+            for sec in (0.5, 1):
+                with self.subTest(events=events, closed_after=sec):
+                    _, g, ns = client(TIMED)
+                    g.OPENBANK()
+                    for _ in range(events):
+                        g.WAIT(0.9)
+                        g.FIRE('BAG_UPDATE_DELAYED')
+                    g.WAIT(sec)
+                    g.CLOSEBANK()
+                    self.assertEqual(build(ns), VECTOR)
+
+    def test_an_item_taken_out_leaves_the_list_during_steady_events(self):
+        for events in (3, 10):
+            for sec in (0.1, 1):
+                with self.subTest(events=events, closed_after=0.9 + sec):
+                    lua, g, ns = open_bank()
+                    lua.execute('CONT[7][2][40] = nil')
+                    for _ in range(events):
+                        g.FIRE('BAG_UPDATE_DELAYED')
+                        g.WAIT(0.9)
+                    g.WAIT(sec - 0.1)
+                    g.CLOSEBANK()
+                    self.assertEqual(fields(build(ns))[1].split('.')[1], '12930;18397;13001,0,5')
+
+    def test_events_in_step_with_the_retries_do_not_hold_them_back(self):
+        # the event is always just before the retry, or there is one all the time
+        for first, every, count in ((1.25, 1, 5), (0.05, 0.05, 100)):
+            with self.subTest(every=every):
+                _, g, ns = client(TIMED + 'EMPTYTAB(6, 7)')
+                g.OPENBANK()
+                g.WAIT(first)
+                for _ in range(count):
+                    g.FIRE('BAG_UPDATE_DELAYED')
+                    g.WAIT(every)
+                g.CLOSEBANK()
+                self.assertEqual(fields(build(ns))[1], '1766440000.13001,0,5')
+
+    def test_a_late_bank_is_not_trusted_sooner_because_of_events(self):
+        for every in (0.05, 0.3, 0.9, 1):
+            for blank, sec in (('6, 7, 15', 4.2), ('7', 4.2), ('6, 7, 15', 2), ('6, 7, 15', 1.2)):
+                with self.subTest(every=every, blank=blank, closed_after=sec):
+                    lua, g, ns = open_bank()
+                    before = fields(build(ns))[1].split('.')[1]
+                    g.CLOSEBANK()
+                    lua.execute(f'CLOCK = CLOCK + 60; EMPTYTAB({blank})')
+                    g.OPENBANK()
+                    opened = g.NOW
+                    while g.NOW - opened + every <= sec:
+                        g.WAIT(every)
+                        g.FIRE('BAG_UPDATE_DELAYED')
+                    g.WAIT(opened + sec - g.NOW)
+                    g.CLOSEBANK()
+                    g.WAIT(10)
+                    self.assertEqual(sorted(fields(build(ns))[1].split('.')[1].split(';')), sorted(before.split(';')))
+
+    def test_a_tab_that_arrives_starts_the_wait_for_the_others_again(self):
+        for sec, kept in ((3.9, True), (4.2, False)):
+            with self.subTest(closed_after=sec):
+                lua, g, ns = open_bank()
+                g.CLOSEBANK()
+                lua.execute('CLOCK = CLOCK + 60; tab = CONT[6]; EMPTYTAB(6, 7)')
+                g.OPENBANK()
+                g.WAIT(3.5)
+                lua.execute('CONT[6] = tab')
+                g.FIRE('BAG_UPDATE_DELAYED')
+                g.WAIT(sec)
+                g.CLOSEBANK()
+                self.assertEqual('14558' in build(ns), kept)
+
+    def test_a_read_that_changed_needs_a_whole_second_again(self):
+        # a first visit: tab 7 arrives with an event just before the retry
+        _, g, ns = client(TIMED + 'tab = CONT[7]; EMPTYTAB(7)')
+        g.OPENBANK()
+        g.WAIT(1.15)
+        g.CONT[7] = g.tab
+        g.FIRE('BAG_UPDATE_DELAYED')
+        g.WAIT(1)
+        self.assertEqual(bank_line(ns), 'Bank: left out, only the account bank was read. Open your bank for 5 seconds.')
+        g.WAIT(0.2)
+        self.assertEqual(build(ns), VECTOR)
+
+    def test_every_sign_of_a_tab_arriving_starts_the_wait_again(self):
+        # a first visit: what arrives without an event is first seen by the retry 1.3 s after opening
+        for late, arrives in (('tab = CONT[7]; EMPTYTAB(7)', 'CONT[7] = tab'),
+                              ('EMPTYTAB(7); CONT[7][1] = 0', 'CONT[7][1] = 98')):
+            with self.subTest(arrives=arrives):
+                lua, g, ns = client(TIMED + late)
+                g.OPENBANK()
+                g.WAIT(0.8)
+                lua.execute(arrives)
+                g.WAIT(1.4)
+                self.assertIsNone(ns.Char(ns).bank.char, 'seen once')
+                g.WAIT(0.2)
+                self.assertIsNotNone(ns.Char(ns).bank.char)
+        # only cloth arrives, with an event, after more than two seconds: the gear may be next
+        lua, g, ns = client(TIMED + 'EMPTYTAB(6, 7)')
+        g.OPENBANK()
+        g.WAIT(3)
+        lua.execute('CONT[6][2][2] = { 2589 }')
+        g.FIRE('BAG_UPDATE_DELAYED')
+        g.WAIT(0.9)
+        self.assertIsNone(ns.Char(ns).bank.char)
+        lua, g, ns = open_bank()
+        g.CLOSEBANK()
+        lua.execute('CLOCK = CLOCK + 60; EMPTYTAB(7)')
+        g.OPENBANK()
+        g.WAIT(3)
+        lua.execute('CONT[7][2][2] = { 2589 }')
+        g.FIRE('BAG_UPDATE_DELAYED')
+        g.WAIT(0.9)
+        self.assertIn('14558', build(ns))
+
+    def test_a_tab_without_gear_that_arrives_starts_the_wait_again(self):
+        # the saved gear is in tabs 6 and 7; tabs 8 and 9 hold only cloth and arrive first, with an event each
+        for sec, kept in ((3.5, True), (3.9, True), (4.2, False)):
+            with self.subTest(closed_after=sec):
+                lua, g, ns = open_bank('CHARTABS = { 6, 7, 8, 9 }; for b = 8, 9 do CONT[b] = { 98, { [1] = { 2589 } } } end')
+                before = fields(build(ns))[1].split('.')[1]
+                g.CLOSEBANK()
+                lua.execute('CLOCK = CLOCK + 60; tabs = { [8] = CONT[8], [9] = CONT[9] }; EMPTYTAB(6, 7, 8, 9)')
+                g.OPENBANK()
+                for tab in (8, 9):
+                    g.WAIT(2)
+                    lua.execute(f'CONT[{tab}] = tabs[{tab}]')
+                    g.FIRE('BAG_UPDATE_DELAYED')
+                g.WAIT(sec)
+                g.CLOSEBANK()
+                self.assertEqual(fields(build(ns))[1].split('.')[1], before if kept else '13001,0,5')
+
+    def test_more_cloth_in_the_same_tab_starts_the_wait_again(self):
+        # the saved gear is in tabs 6 and 7; tab 8 gets one stack of cloth and then a second one, with an event each
+        for sec, kept in ((2.3, True), (3.9, True), (4.2, False)):
+            with self.subTest(closed_after=sec):
+                lua, g, ns = open_bank('CHARTABS = { 6, 7, 8 }; CONT[8] = { 98, { [1] = { 2589 } } }')
+                before = fields(build(ns))[1].split('.')[1]
+                g.CLOSEBANK()
+                lua.execute('CLOCK = CLOCK + 60; EMPTYTAB(6, 7, 8)')
+                g.OPENBANK()
+                for slot in (1, 2):
+                    g.WAIT(2)
+                    lua.execute(f'CONT[8][2][{slot}] = {{ 2589 }}')
+                    g.FIRE('BAG_UPDATE_DELAYED')
+                g.WAIT(sec)
+                g.CLOSEBANK()
+                self.assertEqual(fields(build(ns))[1].split('.')[1], before if kept else '13001,0,5')
+
+    def test_a_change_first_seen_by_the_last_try_gets_a_second_look(self):
+        # a first visit: the last link is ready at 3.4 s without an event, the retry at 4.3 s is the first to see it
+        for event in (None, 2):
+            with self.subTest(event=event):
+                lua, g, ns = client(TIMED + 'LATE[14558] = true')
+                g.OPENBANK()
+                g.WAIT(2)
+                if event:
+                    g.FIRE('BAG_UPDATE_DELAYED')
+                g.WAIT(1.4)
+                lua.execute('LATE[14558] = nil')
+                g.WAIT(1.8)
+                self.assertIsNone(ns.Char(ns).bank.char, 'seen once')
+                g.WAIT(0.2)
+                g.CLOSEBANK()
+                self.assertEqual(build(ns), VECTOR)
+
+    def test_a_tab_first_seen_by_the_last_try_starts_the_wait_for_the_others_again(self):
+        # a later visit: tab 6 arrives without an event at 3.4 s and is first seen at 4.3 s, tab 7 is still blank
+        for sec, kept in ((5.5, True), (8.2, True), (8.4, False)):
+            with self.subTest(closed_after=sec):
+                lua, g, ns = open_bank()
+                g.CLOSEBANK()
+                lua.execute('CLOCK = CLOCK + 60; tab = CONT[6]; EMPTYTAB(6, 7)')
+                g.OPENBANK()
+                g.WAIT(3.4)
+                lua.execute('CONT[6] = tab')
+                g.WAIT(sec - 3.4)
+                g.CLOSEBANK()
+                self.assertEqual('14558' in build(ns), kept)
+
+    def test_a_tab_that_joins_the_list_starts_the_wait_again(self):
+        # a first visit: tab 6 is blank, tab 7 is only listed after 3 s and holds cloth
+        _, g, ns = client(TIMED + 'CHARTABS = { 6 }; EMPTYTAB(6); CONT[7] = { 98, { [1] = { 2589 } } }')
+        g.OPENBANK()
+        g.WAIT(3)
+        g.CHARTABS[2] = 7
+        g.FIRE('BANK_TABS_CHANGED')
+        g.WAIT(0.9)
+        self.assertIsNone(ns.Char(ns).bank.char)
+        g.WAIT(0.3)
+        self.assertIsNotNone(ns.Char(ns).bank.char)
+
+    def test_a_bank_that_can_not_be_read_is_given_up_after_the_last_try(self):
+        lua, g, ns = client(TIMED + 'view = C_Bank.CanViewBank; C_Bank.CanViewBank = function(kind) return kind == 2 end')
+        g.OPENBANK()
+        g.WAIT(6)
+        lua.execute('C_Bank.CanViewBank = view')
+        g.WAIT(6)
+        self.assertIsNone(ns.Char(ns).bank.char)
+        g.FIRE('BAG_UPDATE_DELAYED')
+        g.WAIT(1.2)
+        self.assertEqual(build(ns), VECTOR)
+
+    def test_an_account_bank_given_up_before_the_first_save_is_named(self):
+        # a first visit: the account item never loads, the last link of the character bank is ready at 3.5 s
+        lua, g, ns = client(TIMED + 'LATE[13001] = true; LATE[14558] = true')
+        g.OPENBANK()
+        g.WAIT(3.5)
+        lua.execute('LATE[14558] = nil')
+        g.FIRE('BAG_UPDATE_DELAYED')
+        g.WAIT(8)
+        g.CLOSEBANK()
+        self.assertEqual(bank_line(ns), 'Bank: read 22 Dec 21:46<1766440000> (account bank not read)')
+
+    def test_an_account_bank_of_the_last_visit_is_not_named_in_the_next(self):
+        # nothing is saved on the first visit, and the second one shows no account bank
+        lua, g, ns = client(TIMED + 'LATE[13001] = true')
+        g.OPENBANK()
+        g.WAIT(0.5)
+        g.CLOSEBANK()
+        self.assertIsNone(ns.Char(ns).bank)
+        lua.execute('ACCVIEW = false')
+        g.OPENBANK()
+        g.WAIT(8)
+        g.CLOSEBANK()
+        self.assertEqual(bank_line(ns), 'Bank: read 22 Dec 21:46<1766440000>')
+
+    def test_looks_of_different_visits_never_add_up(self):
+        lua, g, ns = open_bank()
+        g.CLOSEBANK()
+        lua.execute('CLOCK = CLOCK + 60; CONT[7] = { 98, { [1] = { 18397 } } }')
+        for _ in range(4):
+            g.OPENBANK()
+            g.WAIT(0.5)
+            g.CLOSEBANK()
+            g.WAIT(5)
+            self.assertIn('14558', build(ns))
+
+    def test_an_event_after_the_last_try_starts_all_tries_again(self):
+        lua, g, ns = open_bank()
+        g.CLOSEBANK()
+        lua.execute('CLOCK = CLOCK + 60; LATE[14558] = true')
+        g.OPENBANK()
+        g.WAIT(6)
+        g.FIRE('BAG_UPDATE_DELAYED')
+        g.WAIT(2.5)
+        lua.execute('LATE[14558] = nil')
+        g.WAIT(1)
+        self.assertEqual(ns.Char(ns).bank.char.at, g.CLOCK)
+
+    def test_an_event_at_the_last_try_does_not_end_the_wait(self):
+        # tab 7 arrives by itself and is first seen at 3.3 s; the event at 4.25 s takes the place of the last retry
+        lua, g, ns = client(TIMED + 'tab = CONT[7]; EMPTYTAB(6, 7)')
+        g.OPENBANK()
+        g.WAIT(3)
+        lua.execute('CONT[7] = tab')
+        g.WAIT(1.25)
+        g.FIRE('BAG_UPDATE_DELAYED')
+        g.WAIT(1.2)
+        self.assertEqual(fields(build(ns))[1], '1766440000.18397;14558;13001,0,5')
+
+    def test_a_read_left_from_the_last_visit_does_not_run_in_the_next(self):
+        lua, g, ns = open_bank()
+        g.FIRE('BAG_UPDATE_DELAYED')
+        g.CLOSEBANK()
+        g.OPENBANK()
+        reads = g.SLOTREADS[6]
+        g.WAIT(0.2)
+        self.assertEqual(g.SLOTREADS[6], reads, 'the first look comes 0.3 s after opening')
+        g.WAIT(0.2)
+        self.assertEqual(g.SLOTREADS[6], reads + 1)
+
+    def test_a_retry_left_from_the_last_visit_does_not_run_in_the_next(self):
+        # read at 0.3 s and closed: that visit's retry is due at 1.3 s, in the next visit, which first looks at 0.8 s
+        _, g, ns = client(TIMED)
+        g.OPENBANK()
+        g.WAIT(0.5)
+        g.CLOSEBANK()
+        g.OPENBANK()
+        g.WAIT(1.2)
+        self.assertIsNone(ns.Char(ns).bank, 'only one look in this visit')
+        g.WAIT(0.2)
+        g.CLOSEBANK()
+        self.assertEqual(build(ns), VECTOR)
+
     def test_an_item_taken_out_and_worn_is_not_in_the_bank_too(self):
         for sec in (0.2, 1.2):
             for slot, change, item, left in [(2, 'CONT[7][2][40] = nil; SIMGEAR[2] = { 14558 }', '14558', '12930;18397;13001,0,5'),
@@ -1153,6 +1597,22 @@ class SimExportTests(unittest.TestCase):
                     g.WAIT(10)
                     self.assertEqual(fields(build(ns))[1].split('.')[1], before)
 
+    def test_the_bank_copy_of_a_carried_twin_comes_back(self):
+        # one 14558 is worn, its exact twin is all the bank holds; the tab fills after the first look and no event says so
+        for twin in ('SIMGEAR[2] = { 14558 }', 'CONT[0][2][5] = { 14558 }'):
+            with self.subTest(twin=twin):
+                lua, g, ns = open_bank(twin + '; CHARTABS, ACCVIEW = { 7 }, false; CONT[7][2][1] = nil')
+                self.assertEqual(fields(build(ns))[1].split('.')[1], '14558')
+                g.CLOSEBANK()
+                lua.execute('tab = CONT[7]; EMPTYTAB(7)')
+                g.OPENBANK()
+                g.WAIT(0.8)
+                lua.execute('CONT[7] = tab')
+                g.WAIT(0.7)
+                g.CLOSEBANK()
+                g.WAIT(10)
+                self.assertEqual(fields(build(ns))[1].split('.')[1], '14558')
+
     def test_the_same_item_with_another_enchant_is_not_the_missing_one(self):
         lua, g, ns = open_bank()
         change_and_close(lua, g, 'CONT[7][2][40] = nil; CONT[0][2][5] = { 14558, 7 }', 0.5)
@@ -1184,6 +1644,319 @@ class SimExportTests(unittest.TestCase):
             self.assertEqual(box(g, ns), 'Bank: read 22 Dec 21:46<1766440000>', bad)
             bank_read(g)
             self.assertEqual(build(ns), VECTOR, 'the next read repairs it: ' + bad)
+
+
+RULES = json.loads((ROOT / 'rules' / 'rules.json').read_text(encoding='utf-8'))
+SPECS = {'WARRIOR': 'arms fury protection', 'PALADIN': 'holy protection retribution', 'HUNTER': 'beast_mastery marksmanship survival',
+         'ROGUE': 'assassination combat subtlety', 'PRIEST': 'discipline holy shadow', 'SHAMAN': 'elemental enhancement restoration',
+         'MAGE': 'arcane fire frost', 'WARLOCK': 'affliction demonology destruction', 'DRUID': 'balance feral restoration'}
+
+
+def spend(cls, picks):
+    """Lua: this class's trees with one point in each talent named in picks."""
+    lua = [class_trees(cls), 'RANKS[501] = {}']
+    left = list(picks)
+    for tab, tree in enumerate(TALENT_TABLE[cls]['trees'], 1):
+        for k, t in enumerate(tree['talents'], 1):
+            if t[0] in left:
+                lua.append(f'RANKS[501][{1000 * tab + 100 - k}] = {left.count(t[0])}')
+                left = [n for n in left if n != t[0]]
+    assert not left, left
+    return '; '.join(lua)
+
+
+def coach(cls, level, setup):
+    """A client whose first refresh has run, with the /coach window open."""
+    lua, g, ns = client(f'STATE.class, STATE.level = "{cls}", {level}; {setup}')
+    g.RUN()
+    g.SlashCmdList.FOREVERCOACH('')
+    return lua, g, ns, ns.Char(ns)
+
+
+def window(ns):
+    f = ns.UI.frame
+    return f.sub.GetText(f.sub) + '\n' + f.text.GetText(f.text)
+
+
+def order(key, upto):
+    return [name for lvl, name in RULES['talentBuilds'][key]['order'] if lvl <= upto]
+
+
+def step_label(key, level):
+    """The guide's step at this level as Coach words it: 'Cruelty 2/5'."""
+    names = [name for _, name in RULES['talentBuilds'][key]['order']]
+    name, total = names[level - 10], names.count(names[level - 10])
+    return f'{name} {names[:level - 9].count(name)}/{total}' if total > 1 else name
+
+
+class CoachTalentTests(unittest.TestCase):
+    """Coach's own talent advice on a client that offers only what Forever loads."""
+
+    def test_the_spec_and_the_trees_of_every_class(self):
+        for cls, c in TALENT_TABLE.items():
+            with self.subTest(cls=cls):
+                spent = [sum(t[3] for t in tree['talents']) for tree in c['trees']]
+                _, _, ns, char = coach(cls, 60, class_trees(cls))
+                self.assertIsNone(char.lastError)
+                tabs = char.snapshot.talents.tabs
+                self.assertEqual([(t.name, t.spent) for t in tabs.values()], list(zip([t['name'] for t in c['trees']], spent)))
+                spec = SPECS[cls].split()[spent.index(max(spent))]
+                self.assertIn(f'spec: {spec} (talents)', window(ns))
+
+    def test_every_guide_followed_to_the_letter_has_nothing_to_correct(self):
+        for key in RULES['talentBuilds']:
+            for level in (10, 25, 60):
+                with self.subTest(key=key, level=level):
+                    cls, spec = key.split(':')
+                    lua, _, ns, char = coach(cls, level, spend(cls, order(key, level)))
+                    char.specOverride = spec
+                    ns.Refresh(ns, 'test')
+                    self.assertIsNone(char.lastError)
+                    self.assertIsNone(char.talentPlan.next)
+                    self.assertEqual(char.talentPlan.offPlan, 0)
+                    self.assertNotIn('guide', window(ns).replace('leveling', ''))
+
+    def test_unspent_points_name_the_next_talent_of_the_players_own_spec(self):
+        _, g, ns, _ = coach('WARRIOR', 20, spend('WARRIOR', order('WARRIOR:fury', 18)) + '; UNSPENT = 2')
+        step = [name for lvl, name in RULES['talentBuilds']['WARRIOR:fury']['order'] if lvl == 19][0]
+        text = window(ns)
+        self.assertIn('2 unspent talent points', text)
+        self.assertRegex(text, 'Next per guide: ' + step)
+        self.assertRegex(text, r'Talents next\|r  21: [^\n]+\n[^\n]*Fury')
+        g.SlashCmdList.FOREVERCOACH('levelup')
+        card = ns.LevelUp.frame.text.GetText(ns.LevelUp.frame.text)
+        self.assertRegex(card, r'^\|cffffd54fTalent\|r  2 unspent talent points\n[^\n]*Next per guide: ' + step)
+
+    def test_talents_off_the_guide_are_seen(self):
+        picks = order('MAGE:frost', 12) + ['Incineration'] * 5
+        _, _, ns, char = coach('MAGE', 17, spend('MAGE', picks))
+        char.specOverride = 'frost'
+        ns.Refresh(ns, 'test')
+        self.assertIn('Talents differ from the guide at level 13', window(ns))
+        self.assertIn("5 talent points outside the guide's plan", window(ns))
+
+    def test_talent_changes_not_applied_yet_give_no_advice(self):
+        lua, g, ns, char = coach('WARRIOR', 20, spend('WARRIOR', order('WARRIOR:fury', 18)) + '; UNSPENT = 2')
+        self.assertIn('Next per guide', window(ns))
+        # the player clicks ten points in another tree and does not apply them
+        lua.execute('STAGED, UNSPENT = true, 0; for id = 3090, 3099 do RANKS[501][id] = 1 end')
+        ns.Refresh(ns, 'test')
+        text = window(ns)
+        self.assertNotIn('unspent', text)
+        self.assertNotIn('Talents next', text)
+        self.assertNotIn('guide', text.replace('leveling', ''))
+        self.assertIn('spec: fury (talents)', text, 'gear is still scored for the talents that count')
+        self.assertIn('Talents could not be read (talent changes not applied yet)', text)
+        self.assertIsNone(char.talentPlan)
+        self.assertNotIn('Talent|r', str(ns.LevelUp.Text(ns.LevelUp, ns.LevelUp.Build(ns.LevelUp, char))))
+        # ten more refreshes keep the spec, and a reload does
+        for _ in range(10):
+            ns.Refresh(ns, 'test')
+        self.assertIn('spec: fury (talents)', window(ns))
+        # applied: the client says so and the advice is back without opening the window again
+        lua.execute('STAGED, UNSPENT = false, 2; for id = 3090, 3099 do RANKS[501][id] = nil end')
+        g.RUN()
+        g.FIRE('TRAIT_CONFIG_UPDATED', 501)
+        g.RUN()
+        self.assertIn('Next per guide', window(ns))
+        self.assertNotIn('could not be read', window(ns))
+
+    def test_switching_the_talent_group_refreshes_the_advice(self):
+        lua, g, ns, _ = coach('WARRIOR', 20, spend('WARRIOR', order('WARRIOR:fury', 20)) + '; CONFIGS[2] = 502; RANKS[502] = { [3099] = 5 }')
+        self.assertIn('spec: fury (talents)', window(ns))
+        lua.execute('SPECGROUP = 2')
+        g.FIRE('ACTIVE_COMBAT_CONFIG_CHANGED', 502)
+        g.RUN()
+        self.assertIn('spec: protection (talents)', window(ns))
+
+    def test_unreadable_talents_say_so_instead_of_guessing(self):
+        _, g, ns, char = coach('WARRIOR', 20, 'CONFIGS = {}')
+        text = window(ns)
+        self.assertIn('Talents could not be read (no talent setup)', text)
+        self.assertNotIn('Talents next', text)
+        self.assertIn('spec: arms (default)', text)
+        char.findings = None
+        ns.LevelUp.Show(ns.LevelUp, True)
+        self.assertNotIn('all set', last_chat(g))
+        self.assertIn('no talent setup', last_chat(g))
+
+    def test_before_the_first_talent_point_nothing_is_missing(self):
+        _, g, ns, char = coach('WARRIOR', 8, 'CONFIGS = {}')
+        self.assertNotIn('could not be read', window(ns))
+        self.assertIn("Talents next|r  Coach can't tell your spec yet. Type /coach spec followed by one of: arms, fury, protection", window(ns))
+        char.findings = None
+        ns.LevelUp.Show(ns.LevelUp, True)
+        self.assertIn('all set', last_chat(g))
+
+    def test_talents_unlocked_before_level_10_are_not_guessed_while_a_change_is_pending(self):
+        # ranks in the legacy tree unlock talents earlier (Camelot GetTalentUnlockLevel)
+        lua, _, ns, char = coach('WARRIOR', 8, 'RANKS[501] = { [3099] = 1 }')
+        self.assertIn('spec: protection (talents)', window(ns))
+        lua.execute('STAGED = true')
+        ns.Refresh(ns, 'test')
+        self.assertIn('spec: protection (talents)', window(ns))
+        self.assertIn('Talents could not be read (talent changes not applied yet)', window(ns))
+        self.assertIsNone(char.talentPlan)
+
+    def test_unreadable_points_leave_the_talents_readable(self):
+        for broken in ('nil', 'function() error("x") end', 'function() return {} end', 'function() return { { quantity = SECRET } } end'):
+            with self.subTest(broken=broken):
+                _, _, ns, char = coach('WARRIOR', 20, spend('WARRIOR', order('WARRIOR:fury', 18)) + f'; C_Traits.GetTreeCurrencyInfo = {broken}')
+                self.assertIsNone(char.lastError)
+                self.assertIn('spec: fury (talents)', window(ns))
+                self.assertNotIn('unspent', window(ns))
+                self.assertNotIn('Talents differ', window(ns), 'two points may simply be unspent')
+                self.assertNotIn('Respec', window(ns))
+                self.assertRegex(window(ns), r'Talents next\|r  21: ')
+                self.assertEqual(talents(ns).count('-'), 2, 'the export does not need them')
+        # further than the level allows: at least the points spent count
+        _, _, ns, char = coach('WARRIOR', 20, spend('WARRIOR', order('WARRIOR:fury', 25)) + '; C_Traits.GetTreeCurrencyInfo = nil')
+        self.assertNotIn('outside the guide', window(ns))
+        self.assertIn('Talents next|r  21: ' + step_label('WARRIOR:fury', 26), window(ns))
+
+    def test_a_guide_is_silent_from_the_first_step_the_client_lacks(self):
+        # a client without the first talent of the Balance and Restoration orders
+        gone = "for _, n in pairs(NODES) do if SPELLNAMES[n.spell] == 'Starlight Wrath' then SPELLNAMES[n.spell] = 'Other' end end"
+        for spec in ('balance', 'restoration'):
+            self.assertEqual(order('DRUID:' + spec, 10), ['Starlight Wrath'])
+            for level, unspent in [(8, 0), (10, 1), (16, 7), (23, 6), (27, 1), (30, 0), (58, 0)]:
+                with self.subTest(level=level, spec=spec):
+                    lua, g, ns, char = coach('DRUID', level, spend('DRUID', []) + f'; RANKS[501][1099] = {5 if level > 20 else 0}; UNSPENT = {unspent}; ' + gone)
+                    char.specOverride = spec
+                    ns.Refresh(ns, 'test')
+                    text = window(ns)
+                    self.assertIsNone(char.lastError)
+                    self.assertNotIn('Next per guide', text)
+                    self.assertNotIn('Talents next', text)
+                    self.assertNotIn("outside the guide's plan", text, 'the guide is for other trees')
+                    self.assertNotIn('Talents differ', text, 'the guide is for other trees')
+                    if unspent:
+                        self.assertIn('Open talents (N) and spend them', text)
+
+    def test_a_druid_without_a_talent_setup_sees_only_talents_of_the_trees(self):
+        # the mock's empty setup; what the game returns below level 10 is not known
+        most = {t[0]: t[4] for tree in TALENT_TABLE['DRUID']['trees'] for t in tree['talents']}
+        self.assertNotIn('Improved Wrath', most)
+        for level in (5, 9):
+            for spec in (None, 'balance', 'feral', 'restoration'):
+                with self.subTest(level=level, spec=spec):
+                    _, g, ns, char = coach('DRUID', level, class_trees('DRUID') + '; CONFIGS = {}')
+                    char.specOverride = spec
+                    ns.Refresh(ns, 'test')
+                    self.assertIsNone(char.lastError)
+                    self.assertEqual(char.gear.spec, spec or 'balance', 'Balance is the default')
+                    key = 'DRUID:' + char.gear.spec
+                    text = window(ns)
+                    if spec is None: # no points yet: the guides differ, so no talent is named
+                        self.assertIn("Talents next|r  Coach can't tell your spec yet. Type /coach spec followed by one of: balance, feral, restoration", text)
+                        self.assertEqual(len(char.talentPlan.timeline), 0)
+                        self.assertNotIn('Improved Wrath', text)
+                        continue
+                    self.assertIn('Talents next|r  ' + ', '.join(f'{n}: {step_label(key, n)}' for n in (10, 11, 12)) + '\n', text)
+                    # the whole plan is saved, and the desktop app shows it
+                    names = [step.raw for step in char.talentPlan.timeline.values()]
+                    self.assertEqual(len(names), 51)
+                    for name in set(names):
+                        self.assertIn(name, most)
+                        self.assertLessEqual(names.count(name), most[name], name)
+                    g.SlashCmdList.FOREVERCOACH('levelup')
+                    card = str(ns.LevelUp.Text(ns.LevelUp, ns.LevelUp.Build(ns.LevelUp, char)))
+                    self.assertNotIn('Improved Wrath', '\n'.join([text, card, *g.CHAT.values()]))
+
+    def test_balance_and_restoration_druids_get_named_advice_at_every_level(self):
+        for spec in ('balance', 'restoration'):
+            key = 'DRUID:' + spec
+            for level in range(10, 61):
+                with self.subTest(spec=spec, level=level):
+                    _, _, ns, char = coach('DRUID', level, spend('DRUID', order(key, level - 1)) + '; UNSPENT = 1')
+                    char.specOverride = spec
+                    ns.Refresh(ns, 'test')
+                    text = window(ns)
+                    self.assertIsNone(char.lastError)
+                    self.assertFalse(char.talentPlan.gaps)
+                    self.assertIn(f'Next per guide: {step_label(key, level)} (Icy Veins: {spec.capitalize()} Druid leveling)', text)
+                    later = ', '.join(f'{n}: {step_label(key, n)}' for n in range(level + 1, min(level + 3, 60) + 1))
+                    self.assertEqual('Talents next' in text, level < 60)
+                    if later:
+                        self.assertIn('Talents next|r  ' + later + '\n', text)
+
+    def test_the_steps_before_a_gap_are_still_advised(self):
+        # Fury: Cruelty 5, then Unbridled Wrath 5 (levels 15-19), then Furious Precision
+        self.assertEqual(order('WARRIOR:fury', 20)[5:], ['Unbridled Wrath'] * 5 + ['Furious Precision'])
+        gone = "for _, n in pairs(NODES) do if SPELLNAMES[n.spell] == 'Unbridled Wrath' then SPELLNAMES[n.spell] = 'Other' end end"
+        fewer = "for _, n in pairs(NODES) do if SPELLNAMES[n.spell] == 'Unbridled Wrath' then n.maxRanks = 3 end end"
+        for gap, level, spent, unspent, now, later in [
+                (gone, 13, 3, 1, 'Cruelty 4/5', '14: Cruelty 5/5\n'), (gone, 14, 5, 0, None, None), (gone, 16, 5, 2, None, None),
+                (fewer, 15, 5, 1, 'Unbridled Wrath 1/3', '16: Unbridled Wrath 2/3, 17: Unbridled Wrath 3/3\n'),
+                (fewer, 18, 8, 1, None, None), (fewer, 25, 8, 8, None, None)]:
+            with self.subTest(gap=gap[-30:], level=level):
+                _, _, ns, char = coach('WARRIOR', level, spend('WARRIOR', order('WARRIOR:fury', 9 + spent)) + f'; UNSPENT = {unspent}; ' + gap)
+                self.assertEqual(char.gear.spec, 'fury')
+                text = window(ns)
+                self.assertEqual('Next per guide: ' + str(now) in text, now is not None)
+                self.assertEqual('Next per guide' in text, now is not None)
+                self.assertEqual('Talents next' in text, later is not None)
+                if later:
+                    self.assertIn('Talents next|r  ' + later, text)
+
+    def test_nobody_is_sent_back_to_a_guide_with_a_gap(self):
+        gone = "for _, n in pairs(NODES) do if SPELLNAMES[n.spell] == 'Unbridled Wrath' then SPELLNAMES[n.spell] = 'Other' end end"
+        _, _, ns, char = coach('WARRIOR', 20, spend('WARRIOR', ['Cruelty'] * 4 + ['Enrage'] * 5 + ['Booming Voice'] * 2) + '; ' + gone)
+        char.specOverride = 'fury'
+        ns.Refresh(ns, 'test')
+        self.assertEqual(char.talentPlan.next.name, 'Cruelty 5/5')
+        self.assertNotIn('Talents differ', window(ns))
+        self.assertNotIn('outside the guide', window(ns))
+
+    def test_points_that_came_early_are_on_the_guide(self):
+        # the legacy perk Talented gives every talent point up to five levels early
+        for level in (8, 20):
+            for ahead in (1, 5):
+                points = level - 9 + ahead
+                for unspent in {0, min(2, points)}:
+                    if points == 0:
+                        continue
+                    with self.subTest(level=level, ahead=ahead, unspent=unspent):
+                        key = 'WARRIOR:fury'
+                        _, g, ns, char = coach('WARRIOR', level, spend('WARRIOR', order(key, 9 + points - unspent)) + f'; UNSPENT = {unspent}')
+                        char.specOverride = 'fury'
+                        ns.Refresh(ns, 'test')
+                        text = window(ns)
+                        self.assertIsNone(char.lastError)
+                        self.assertNotIn('outside the guide', text)
+                        self.assertNotIn('Talents differ', text)
+                        # the next point comes at the next level
+                        self.assertIn('Talents next|r  ' + ', '.join(f'{level + n}: {step_label(key, 9 + points + n)}' for n in (1, 2, 3)) + '\n', text)
+                        # the desktop app shows the saved timeline around the player's level
+                        steps = list(char.talentPlan.timeline.values())
+                        self.assertEqual([s.level for s in steps if s.state == 'later'][:3], [level + n for n in (1, 2, 3)])
+                        self.assertEqual([s.level for s in steps if s.state != 'later'][-1], level)
+                        self.assertEqual('unspent' in text, unspent > 0)
+                        if unspent:
+                            self.assertIn(f'{unspent} unspent talent point', text)
+                            self.assertIn('Next per guide: ' + step_label(key, 10 + points - unspent), text)
+                            g.SlashCmdList.FOREVERCOACH('levelup')
+                            self.assertIn('unspent talent point', ns.LevelUp.frame.text.GetText(ns.LevelUp.frame.text))
+
+    def test_early_points_off_the_guide_are_still_seen(self):
+        _, _, ns, char = coach('MAGE', 12, spend('MAGE', order('MAGE:frost', 12) + ['Incineration'] * 5))
+        char.specOverride = 'frost'
+        ns.Refresh(ns, 'test')
+        self.assertIn('Talents differ from the guide at level 13', window(ns))
+        self.assertIn("5 talent points outside the guide's plan", window(ns))
+
+    def test_a_plan_saved_by_an_older_version_is_still_worded_at_logout(self):
+        _, _, ns, char = coach('MAGE', 17, spend('MAGE', order('MAGE:frost', 12) + ['Incineration'] * 5))
+        char.specOverride = 'frost'
+        ns.Refresh(ns, 'test')
+        char.talentPlan.early = None
+        findings = ns.Audit.Run(ns.Audit, char)
+        self.assertIn('Talents differ from the guide at level 13', [f.text for f in findings.values()])
+
+    def test_a_level_up_whose_point_is_not_there_yet_corrects_nothing(self):
+        _, _, ns, _ = coach('WARRIOR', 21, spend('WARRIOR', order('WARRIOR:fury', 20)))
+        self.assertNotIn('Talents differ', window(ns))
+        self.assertIn('Talents next|r  21: ' + step_label('WARRIOR:fury', 21), window(ns))
 
 
 if __name__ == '__main__':
