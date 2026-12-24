@@ -192,7 +192,7 @@ func (b *nativeBridge) raidActionLockedFrom(method, arg string, save []byte, src
 	if rebuilt {
 		view.Rebuilt = raidRebuiltNote
 		if n := len(pages); n > 1 {
-			view.Rebuilt = fmt.Sprintf("This report has %d raids. Choose one under Night. ", n) + raidRebuiltNote
+			view.Rebuilt = fmt.Sprintf("This report has %d runs. Choose one under Night. ", n) + raidRebuiltNote
 		}
 	}
 	if saveErr != nil && view.Page.SaveError == "" {

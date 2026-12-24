@@ -64,16 +64,17 @@ func TestRaidRebuiltLogIsNeverUploaded(t *testing.T) {
 	}
 }
 
-// A report with several raids opens on one of them, so the note says how many
-// there are, on every one. One raid needs no choice, and a game log no note.
+// A report with several runs (raids or dungeons) opens on one of them, so the
+// note says how many there are, on every one. One run needs no choice, and a
+// game log no note.
 func TestRaidRebuiltNoteCountsTheRaids(t *testing.T) {
 	for _, tc := range []struct {
 		rebuilt   bool
 		instances []int64
 		want      string
 	}{
-		{true, []int64{99, 88}, "This report has 2 raids. Choose one under Night."},
-		{true, []int64{99, 88, 77}, "This report has 3 raids. Choose one under Night."},
+		{true, []int64{99, 88}, "This report has 2 runs. Choose one under Night."},
+		{true, []int64{99, 88, 77}, "This report has 3 runs. Choose one under Night."},
 		{true, []int64{99}, ""},
 		{false, []int64{99, 88}, ""},
 	} {

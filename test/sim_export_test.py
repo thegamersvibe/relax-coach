@@ -1193,13 +1193,13 @@ class SimExportTests(unittest.TestCase):
                     g.WAIT(10)
                     self.assertEqual(self.where(ns), (False, True))
 
-    def test_a_deposit_moved_or_swapped_while_loading_follows_its_slot(self):
+    def test_a_deposit_moved_or_swapped_while_loading_stays_until_it_is_carried(self):
         lua, g, ns, move = self.undo_client('LATE[18679] = true')
         move()
         for change, ring, neck in [('CONT[15][2][10] = CONT[15][2][9]; CONT[15][2][9] = nil', True, False),
                                    ('CONT[7][2][5] = CONT[15][2][10]; CONT[15][2][10] = nil', True, False),
                                    ('CONT[15][2][10], CONT[0][2][3], CONT[7][2][5] = { 17045, 9 }, CONT[7][2][5], nil', False, True),
-                                   ('CONT[15][2][10] = { 2589 }', False, False)]:
+                                   ('CONT[15][2][10] = { 2589 }', False, True)]:  # the neck is nowhere: no proof that it left
             lua.execute(change)
             g.FIRE('BAG_UPDATE_DELAYED')
             g.WAIT(0.4)
@@ -1207,7 +1207,7 @@ class SimExportTests(unittest.TestCase):
             self.assertEqual(self.where(ns, '17045,9')[1], neck, change)
         g.CLOSEBANK()
 
-    def test_a_slot_that_holds_something_else_on_the_next_visit_ends_the_deposit(self):
+    def test_a_deposit_another_character_took_leaves_with_the_next_whole_read(self):
         for other in ('{ 17045, 9 }', '{ 2589 }'):
             with self.subTest(other=other):
                 lua, g, ns, move = self.undo_client('LATE[18679] = true')
@@ -1216,9 +1216,77 @@ class SimExportTests(unittest.TestCase):
                 lua.execute(f'CONT[15][2][9] = {other}')
                 g.OPENBANK()
                 g.WAIT(0.5)
+                self.assertEqual(self.where(ns), (False, True), 'the other tab is still late: nothing leaves yet')
+                lua.execute('LATE = {}')
+                g.WAIT(6)
                 g.CLOSEBANK()
                 self.assertEqual(self.where(ns), (False, False))
                 self.assertTrue(self.where(ns, '18679')[1])
+
+    def reloaded(self, lua, g, setup=''):
+        g.FIRE('PLAYER_LOGOUT')
+        return client(lua.eval(SERIALIZE)(g.ForeverCoachDB) + setup)[2]
+
+    def test_a_deposit_moved_to_a_slot_whose_link_is_late_stays(self):
+        lua, g, ns, move = self.undo_client('LATE[18679] = true')
+        move()
+        lua.execute('CONT[15][2][10], CONT[15][2][9] = CONT[15][2][9], nil; LATE[22339] = true')
+        g.FIRE('BAG_UPDATE_DELAYED')
+        g.WAIT(1.5)
+        self.assertEqual(g.C_Container.GetContainerItemID(15, 10), 22339)
+        self.assertIsNone(g.C_Container.GetContainerItemLink(15, 10))
+        g.CLOSEBANK()
+        self.assertEqual(self.where(ns), (False, True))
+        self.assertEqual(self.where(self.reloaded(lua, g, '; CONT[0][2][3] = nil')), (False, True))
+
+    def test_a_deposit_swapped_back_for_an_item_whose_link_is_late_leaves(self):
+        lua, g, ns, move = self.undo_client('LATE[18679] = true; CONT[0][2][4] = { 18403 }')
+        move()
+        lua.execute('CONT[0][2][3], CONT[15][2][9], CONT[0][2][4] = CONT[15][2][9], CONT[0][2][4], nil; LATE[18403] = true')
+        g.FIRE('BAG_UPDATE_DELAYED')
+        g.WAIT(0.4)
+        self.assertEqual(g.C_Container.GetContainerItemID(15, 9), 18403)
+        self.assertIsNone(g.C_Container.GetContainerItemLink(15, 9))
+        g.CLOSEBANK()
+        self.assertEqual(self.where(ns), (True, False))
+        self.assertEqual(self.where(self.reloaded(lua, g)), (True, False))
+
+    def test_a_deposit_moved_to_a_tab_that_is_late_on_the_next_visit_is_waited_for(self):
+        lua, g, ns = client(TIMED + 'ACCTABS = { 15, 16, 17 }; CONT[16] = { 98, { [1] = { 18679 } } }; CONT[17] = { 98, {} }')
+        g.WAIT(10)
+        g.OPENBANK()
+        g.WAIT(6)
+        g.CLOSEBANK()
+        lua.execute('CLOCK = CLOCK + 60; LATE[18679] = true')
+        g.OPENBANK()
+        g.WAIT(0.5)
+        lua.execute('CONT[15][2][9], CONT[0][2][3] = CONT[0][2][3], nil')
+        g.FIRE('BAG_UPDATE_DELAYED')
+        g.WAIT(0.4)
+        g.CLOSEBANK()
+        lua.execute('CLOCK = CLOCK + 60; LATE = {}; CONT[17][2][1], CONT[15][2][9] = CONT[15][2][9], { 2589 }; tab = CONT[17]; EMPTYTAB(17)')
+        g.OPENBANK()
+        g.WAIT(2.5)
+        self.assertEqual(self.where(ns), (False, True))
+        self.assertEqual(ns.Char(ns).bank.account.at, 1766440000, 'not a whole read yet')
+        lua.execute('CONT[17] = tab')  # no event says so
+        g.WAIT(3)
+        g.CLOSEBANK()
+        self.assertEqual(self.where(ns), (False, True))
+        self.assertEqual(ns.Char(ns).bank.account.at, 1766440120, 'the Coach looked again by itself')
+
+    def test_a_deposit_whose_twin_is_carried_comes_back_with_its_tab(self):
+        lua, g, ns, move = self.undo_client('LATE[18679] = true; CONT[0][2][4] = { 22339 }')
+        move()
+        self.assertEqual(self.where(ns), (True, True))
+        g.CLOSEBANK()
+        lua.execute('LATE = {}; tab = CONT[15]; EMPTYTAB(15)')
+        g.OPENBANK()
+        g.WAIT(0.8)
+        lua.execute('CONT[15] = tab')
+        g.WAIT(6)
+        g.CLOSEBANK()
+        self.assertEqual(self.where(ns), (True, True))
 
     def test_a_tab_that_cannot_be_read_for_a_moment_keeps_the_deposit(self):
         lua, g, ns, move = self.undo_client('LATE[18679] = true')
@@ -1235,10 +1303,10 @@ class SimExportTests(unittest.TestCase):
         for _ in range(5):
             g.FIRE('BAG_UPDATE_DELAYED')
             g.WAIT(0.4)
-        self.assertEqual([(a.tab, a.slot, a.item) for a in ns.Char(ns).bank.account.added.values()], [(15, 9, '22339')])
+        self.assertEqual(list(ns.Char(ns).bank.account.added.values()), ['22339'])
 
     def test_broken_additions_in_a_save_are_ignored(self):
-        for bad in ('true', '"x"', '{ true, 5, {} }', '{ { tab = 15, slot = 9 } }', '{ { tab = "x", slot = 9, item = "22339" } }', '{ { tab = 15, slot = 9, item = "bad" } }'):
+        for bad in ('true', '"x"', '{ true, 5, {} }', '{ "bad", "12930" }', '{ { tab = 15, slot = 9, item = "22339" } }'):
             _, g, ns = client(saved_char(f'{{ char = {{ at = 1766440000, items = {{ "12930" }}, added = {bad} }} }}'))
             self.assertEqual(fields(build(ns))[1], '1766440000.12930', bad)
 
@@ -1249,6 +1317,18 @@ class SimExportTests(unittest.TestCase):
         lua.execute('LATE[50001] = true; CONT[6][2][401] = { 22339 }')
         short_visit(g)
         self.assertEqual(len(ns.Char(ns).bank.char['items']), 400)
+        self.assertEqual(len(ns.Char(ns).bank.char.added), 0)
+
+    def test_the_limit_counts_different_items(self):
+        # 398 saved; an unfinished read adds two identical rings and one ring of another kind
+        lua, g, ns = client('CHARTABS, ACCVIEW = { 6 }, false; CONT[6] = { 500, {} }; '
+                            'for i = 1, 398 do CONT[6][2][i] = { 50000 + i }; LOCS[50000 + i] = "INVTYPE_HEAD" end')
+        bank_read(g)
+        lua.execute('LATE[50001] = true; CONT[6][2][401], CONT[6][2][402], CONT[6][2][403] = { 22339 }, { 22339 }, { 18679 }')
+        short_visit(g)
+        bank = fields(build(ns))[1].split('.')[1].split(';')
+        self.assertEqual((len(bank), len(set(bank))), (400, 400))
+        self.assertIn('18679', bank)
 
     def test_two_smaller_reads_that_differ_are_not_saved(self):
         lua, g, ns = client()
@@ -1825,13 +1905,13 @@ class CoachSkillTests(unittest.TestCase):
         local count, get = C.GetNumSkillLines, C.GetSkillLineInfo
         C.GetNumSkillLines = function()
           READS = READS + 1
-          if MODE == 'zero' then return 0 elseif MODE == 'count' then error('not ready') elseif MODE == 'nocount' then return nil end
+          if MODE == 'zero' then return 0 elseif MODE == 'headers' then return 1 elseif MODE == 'count' then error('not ready') elseif MODE == 'nocount' then return nil end
           return count()
         end
         C.GetSkillLineInfo = function(i)
           if i == 2 and MODE == 'throw' then error('not ready') elseif i == 2 and MODE == 'nilrow' then return nil end
           local row = get(i)
-          if i == 2 and MODE == 'noname' then row.name = nil elseif i == 2 and MODE == 'norank' then row.rank = SECRET end
+          if i == 2 and MODE == 'noname' then row.name = nil elseif i == 2 and MODE == 'blankname' then row.name = '' elseif i == 2 and MODE == 'norank' then row.rank = SECRET end
           return row
         end"""
 
@@ -1849,7 +1929,7 @@ class CoachSkillTests(unittest.TestCase):
         return 'Learn First Aid' in text
 
     def test_an_unfinished_skill_list_gives_no_advice_and_is_read_again(self):
-        for mode in ('zero', 'count', 'nocount', 'nilrow', 'throw', 'noname', 'norank'):
+        for mode in ('zero', 'count', 'nocount', 'nilrow', 'throw', 'noname', 'blankname', 'norank', 'headers'):
             for known in (True, False):
                 with self.subTest(mode=mode, known=known):
                     _, g, ns = self.start(mode, '' if known else "STATE.skills = { Mining = 75 }")
@@ -1869,7 +1949,7 @@ class CoachSkillTests(unittest.TestCase):
         self.assertFalse(self.advice(g, ns))
 
     def test_a_whole_skill_list_is_read_once(self):
-        for extra in ('', 'STATE.folded = true'):
+        for extra in ('', 'STATE.folded = true', 'STATE.skills = {}; STATE.folded = true'):
             _, g, ns = self.start('ready', extra)
             g.WAIT(6)
             reads = g.READS

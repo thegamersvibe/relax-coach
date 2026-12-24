@@ -231,8 +231,8 @@ end)
 -- Client reads only: nothing is moved, used or bought. One thing is saved: the last bank read, per character, because the
 --   client only shows the bank while it is open. FC:Char().bank = { char = <read>, account = <read> }, each
 --   { at = <unix seconds>, items = { "<item fields>", ... }, unknown = <items with no readable equip slot>,
---     added = { { tab = <id>, slot = <n>, item = "<item fields>" }, ... } }: added is what later, unfinished reads saw on top
---   of items, each with its slot; it is part of the bank until a trusted read replaces both, or the item leaves its slot.
+--     added = { "<item fields>", ... } }: added is what later, unfinished reads saw on top of items. It is part of the bank
+--   until a trusted read replaces both, or a read doesn't show the item and the character carries it.
 -- Forever 1.60.1.71619 has the tab bank: container -1 is the keyring and 5 the reagent bag, so the tab ids are always
 --   asked for (C_Bank), never written here (Blizzard_UIPanels_Game BankFrame.lua, GetNumPagesForBankType).
 local S = {}
@@ -293,8 +293,7 @@ end
 -- Adds one container's gear to list (each different item once, seen = what is already in it).
 -- Returns its slot count (nil or 0: the client shows no such container now), how many items are still loading and how
 -- many have no readable equip slot, and how many slots are filled (gear or not).
--- where, when given, gets every filled slot: its item fields, true when they can't be read now, false when it isn't gear.
-local function readContainer(bag, list, seen, where)
+local function readContainer(bag, list, seen)
     local slots, loading, unknown, held = FC.num((container("GetContainerNumSlots", bag))), 0, 0, 0
     for slot = 1, slots or 0 do
         local link = FC.plain((container("GetContainerItemLink", bag, slot)))
@@ -309,10 +308,9 @@ local function readContainer(bag, list, seen, where)
         end
         if filled then
             held = held + 1
-            local now = true
             local loc = id and FC.plain(FC:EquipLoc(id))
             if loc and not GEAR[loc] then
-                now = false -- not gear, whether or not its link has loaded
+                -- not gear, whether or not its link has loaded
             elseif not FC.itemIdFromLink(link) then
                 loading = loading + 1
                 if id then requestItem(id) end
@@ -321,9 +319,7 @@ local function readContainer(bag, list, seen, where)
             else
                 local fields = slotFields(link, id)
                 if not seen[fields] then seen[fields] = true; list[#list + 1] = fields end
-                now = fields
             end
-            if where then where[slot] = now end
         end
     end
     return slots, loading, unknown, held
@@ -362,11 +358,9 @@ local function savedBank(key)
         if validItem(v) and not seen[v] then seen[v] = true; items[#items + 1] = v end
     end
     local added = {}
-    for _, a in ipairs(type(b.added) == "table" and b.added or {}) do
+    for _, v in ipairs(type(b.added) == "table" and b.added or {}) do
         if #items + #added >= S.BANK_MAX then break end
-        if type(a) == "table" and FC.num(a.tab) and FC.num(a.slot) and validItem(a.item) and not seen[a.item] then
-            added[#added + 1] = { tab = a.tab, slot = a.slot, item = a.item }
-        end
+        if validItem(v) and not seen[v] then seen[v] = true; added[#added + 1] = v end
     end
     local unknown = FC.num(b.unknown)
     return { at = at, items = items, added = added, unknown = unknown and unknown >= 1 and unknown < 10000 and math.floor(unknown) or 0 }
@@ -374,11 +368,9 @@ end
 
 -- Everything a saved bank holds, each different item once: the last trusted read, then what was added since.
 local function savedItems(saved)
-    local out, seen = {}, {}
-    for _, v in ipairs(saved.items) do seen[v] = true; out[#out + 1] = v end
-    for _, a in ipairs(saved.added) do
-        if not seen[a.item] then seen[a.item] = true; out[#out + 1] = a.item end
-    end
+    local out = {}
+    for _, v in ipairs(saved.items) do out[#out + 1] = v end
+    for _, v in ipairs(saved.added) do out[#out + 1] = v end
     return out
 end
 
@@ -392,13 +384,11 @@ local function readBank(key)
     if kind == nil or FC.plain(FC.safe(bank.CanViewBank, kind)) ~= true then return result end
     local tabs = FC.plain(FC.safe(bank.FetchPurchasedBankTabIDs, kind))
     if type(tabs) ~= "table" then return nil end
-    local read = { items = {}, seen = {}, unknown = 0, blank = 0, held = 0, partial = false, tabs = {} }
+    local read = { items = {}, seen = {}, unknown = 0, blank = 0, held = 0, partial = false }
     for _, raw in ipairs(tabs) do
         local tab = FC.num(raw)
         local slots, loading, unknown, held
-        local where = {}
-        if tab then slots, loading, unknown, held = readContainer(tab, read.items, read.seen, where) end
-        if slots and slots > 0 then read.tabs[#read.tabs + 1] = { id = tab, slots = slots, where = where } end
+        if tab then slots, loading, unknown, held = readContainer(tab, read.items, read.seen) end
         -- a bought tab always has slots: none means its contents aren't here (yet)
         if not slots or slots < 1 or loading > 0 then read.partial = true end
         if (held or 0) < 1 then read.blank = read.blank + 1 end
@@ -419,51 +409,25 @@ local function sameRead(a, b)
         and holdsAll(a, b.items) and holdsAll(b, a.items)
 end
 
--- True when every saved item this read lacks is in the bags or worn now: moved out, not late.
-local function restIsCarried(read, items)
-    local have = {}
+-- The items this read lacks that aren't in the bags or worn now either: late, or taken by another character.
+local function notFound(read, items)
+    local have, out = {}, {}
     for _, v in ipairs((readBags())) do have[v] = true end
     for _, it in pairs((FC:Equipped())) do if it.link then have[slotFields(it.link, it.id)] = true end end
-    for _, v in ipairs(items) do if not read.seen[v] and not have[v] then return false end end
-    return true
+    for _, v in ipairs(items) do if not read.seen[v] and not have[v] then out[#out + 1] = v end end
+    return out
 end
 
-local placed = {} -- the last item seen in each bank slot on this visit
-
--- Brings the added items in line with a read. One leaves when its slot shows something else, or is empty after the item was
--- seen there on this visit. An empty slot alone proves nothing: its tab may be late.
-local function dropMoved(saved, read)
-    local tabs, kept = {}, {}
-    for _, t in ipairs(read.tabs) do tabs[t.id] = t.where end
-    for _, a in ipairs(saved.added) do
-        local where = tabs[a.tab]
-        local now = where and where[a.slot]
-        local gone = where and now ~= a.item and now ~= true and (now ~= nil or placed[a.tab .. ":" .. a.slot] == a.item)
-        if not gone then kept[#kept + 1] = a end
-    end
-    saved.added = kept
-end
-
-local function remember(read)
-    for _, t in ipairs(read.tabs) do
-        for slot, v in pairs(t.where) do if v ~= true then placed[t.id .. ":" .. slot] = v end end
-    end
-end
-
--- Adds what a read saw on top of the last trusted items, which stay as they are, like their date: the read isn't trusted as
--- a whole.
+-- For a read that isn't trusted as a whole. added becomes what this read saw on top of the last trusted items, and the
+-- earlier additions it can't find anywhere. The trusted items stay as they are, like their date.
 local function addNew(key, saved, read)
-    local have, added = {}, saved.added
+    local have, added = {}, notFound(read, saved.added)
     for _, v in ipairs(saved.items) do have[v] = true end
-    for _, a in ipairs(added) do have[a.tab .. ":" .. a.slot] = true end
-    for _, t in ipairs(read.tabs) do
-        for slot = 1, t.slots do
-            local v, at = t.where[slot], t.id .. ":" .. slot
-            if type(v) == "string" and not have[v] and not have[at] and #saved.items + #added < S.BANK_MAX then
-                added[#added + 1] = { tab = t.id, slot = slot, item = v }
-            end
-        end
+    for _, v in ipairs(read.items) do
+        if #saved.items + #added >= S.BANK_MAX then break end
+        if not have[v] then added[#added + 1] = v end
     end
+    saved.added = added
     FC:Char().bank[key] = saved
 end
 
@@ -486,10 +450,8 @@ local function saveBank(key, b, retry)
     end
     if read then
         local saved = savedBank(key)
-        if saved then dropMoved(saved, read) end
-        remember(read)
         local known = saved and savedItems(saved)
-        local kept = known and (holdsAll(read, known) or restIsCarried(read, known))
+        local kept = known and (holdsAll(read, known) or #notFound(read, known) < 1)
         local trusted = not read.partial and (kept or b.age >= (retry and 1 or 2))
         local late = not kept and ((saved and read.blank > 0) or read.held < 1)
         local lastTry = b.tries + 1 >= S.BANK_TRIES
@@ -570,7 +532,7 @@ bankEvents:SetScript("OnEvent", function(_, event)
         eventWaits = nil -- a read still in line belongs to the last visit
         S.bankOpen = opened -- closed: the contents may already be gone
         banks = { char = newBank(), account = newBank() }
-        accountHere, placed = nil, {}
+        accountHere = nil
     end
     if opened then FC._itemRequests = nil end
     if not S.bankOpen then return end

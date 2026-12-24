@@ -401,15 +401,14 @@ end
 -- Forever keeps the skill lines in C_SkillInfo, one table per line (its skill window reads them the same way:
 -- Blizzard_UIPanels_Game Camelot/SkillsFrame); GetNumSkillLines and GetSkillLineInfo are not loaded there.
 -- Also returns two flags. unknown: a missing skill proves nothing, because the player closed a group (its rows may not be
--- listed) or the read is unfinished. unfinished: the list is empty or a row can't be read, so it is worth another look.
+-- listed) or the read is unfinished. unfinished: a row can't be read, or there is no skill at all and no closed group that
+-- could hide one, so it is worth another look.
 function FC:Skills()
-    local out, closed, C = {}, false, C_SkillInfo or {}
-    local count = num((safe(C.GetNumSkillLines))) or 0
-    local unfinished = count < 1 -- every character has skills
-    for i = 1, count do
+    local out, closed, unfinished, C = {}, false, false, C_SkillInfo or {}
+    for i = 1, num((safe(C.GetNumSkillLines))) or 0 do
         local d = plain((safe(C.GetSkillLineInfo, i)))
         local name = type(d) == "table" and plain(d.name)
-        if type(name) ~= "string" then
+        if type(name) ~= "string" or name == "" then
             unfinished = true
         else
             if plain(d.isCollapsed) == true then closed = true end
@@ -419,6 +418,7 @@ function FC:Skills()
             end
         end
     end
+    if not closed and not next(out) then unfinished = true end -- every character has skills
     return out, closed or unfinished, unfinished
 end
 
