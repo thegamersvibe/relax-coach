@@ -12,6 +12,7 @@ import (
 // pipeline.Build is the worker/server entry. With the app's options it must
 // publish exactly the night file and packs the app's own read builds.
 func TestRaidPipelineBuildIsTheAppRead(t *testing.T) {
+	t.Parallel() // only reads package state; the tests that swap it are serial and restore it first
 	path, _ := syntheticNightFile(t, 6<<20, 60, 0)
 	raw := readFile(t, path)
 	c, err := raidConfig()
@@ -91,6 +92,7 @@ func raidStockMeasured(t *testing.T, page raidPageModel) map[string]bool {
 // scored as missing (0), and must publish the same night as no save at all.
 // The control variant shows the check sees a measured stock when a report matches.
 func TestRaidPipelineBuildEmptyPrepIsUnmeasured(t *testing.T) {
+	t.Parallel() // only reads package state; the tests that swap it are serial and restore it first
 	path, _ := syntheticNightFile(t, 6<<20, 60, 0)
 	raw := readFile(t, path)
 	c, err := raidConfig()

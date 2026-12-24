@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/fights"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 	mt "github.com/thegamersvibe/relax-coach/desktop/internal/raid/model/modeltest"
@@ -19,7 +18,7 @@ import (
 
 func sideInput(fights ...model.Fight) Input {
 	// The pack writer needs the shipped activity timing.
-	c, err := cfg.Load("../../../../rules/raid")
+	c, err := shippedRules()
 	if err != nil {
 		panic(err)
 	}
@@ -423,7 +422,7 @@ func equalTotals(got, want map[string]int64) bool {
 // fights.Build, one run; each list's event times are offset by i*100000.
 func runInput(t *testing.T, encounters ...[]model.Event) Input {
 	t.Helper()
-	c, err := cfg.Load("../../../../rules/raid")
+	c, err := shippedRules()
 	if err != nil {
 		t.Fatal(err)
 	}
