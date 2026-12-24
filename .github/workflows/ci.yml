@@ -40,6 +40,10 @@ jobs:
         run: python -I -B test/item_names_test.py
       - name: Website export (/relax export)
         run: python -I -B test/sim_export_test.py
+      - name: Talent guides against the client's trees
+        run: python -I -B test/talent_guides_test.py
+      - name: Spec read from the talents, every guide and level
+        run: python -I -B test/spec_guess_test.py
       - name: Existing reaction tests
         run: python -I -B test/reactions_test.py
       - name: Gear advice, both GearQuest layouts
@@ -96,7 +100,13 @@ jobs:
           NATIVE_HTML_OUT: ${{ runner.temp }}/relax-coach-native.html
           FARM_HTML_OUT: ${{ runner.temp }}/relax-coach-farm.html
         working-directory: desktop
-        run: go test -race -count=1 -timeout 20m ./...
+        # Two passes over the same packages: -timeout is per package and pass,
+        # and package desktop alone took 1001 s of it. -skip and -run take the
+        # same pattern, so every test runs in exactly one pass (release.sh too).
+        run: |
+          half='^Test(Raid|Night|Hosted)'
+          go test -race -count=1 -timeout 20m -skip "$half" ./...
+          go test -race -count=1 -timeout 20m -run "$half" ./...
       # The flag-on build of upload-only (#163); 1.9.8+ releases build and test with this tag (release.sh).
       - name: Upload-only flag-on build tests
         working-directory: desktop

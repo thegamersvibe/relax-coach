@@ -13,7 +13,7 @@ import (
 
 func activityConfig(t *testing.T) cfg.Config {
 	t.Helper()
-	c, err := cfg.Load("../../../../rules/raid")
+	c, err := shippedRules()
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -488,6 +488,7 @@ func (c *client) scoreJob(ctx context.Context, conf Config, st *state, s *Summar
 		return "", "", e
 	}
 	pack, night, e := pipelineBuild(ctx, conf, b.rules, work, b.output, b.best, prep)
+	s.notePack(j.NightID, pack, e)
 	if e != nil {
 		return "", "", e
 	}

@@ -16,7 +16,7 @@ import (
 // Owners/Unowned maps would conceal an NPC summon misclassified upstream.
 func summonInput(t *testing.T, events []model.Event) (Input, cfg.Config) {
 	t.Helper()
-	c, err := cfg.Load("../../../../rules/raid")
+	c, err := shippedRules()
 	if err != nil {
 		t.Fatal(err)
 	}

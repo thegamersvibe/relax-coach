@@ -253,8 +253,8 @@
   },
   {
     "file": "desktop/raid_opening.go",
-    "old": "path, pickErr := b.services.chooseFile(b.ctx, kind)",
-    "new": "path, pickErr := b.services.chooseFile(b.ctx, kind)\n\tif pickErr == nil && path == \"\" { return nil, nil }",
+    "old": "path, pickErr := choose(b.ctx, kind)",
+    "new": "path, pickErr := choose(b.ctx, kind)\n\tif pickErr == nil && path == \"\" { return nil, nil }",
     "killed_by": "TestRaidPageCancelledPickerRechecksAdmission"
   },
   {
@@ -277,8 +277,8 @@
   },
   {
     "file": "desktop/native_shell.js",
-    "old": "else if (generation===raidGeneration && context===reportGeneration) message(raidDisplayText(err.message));",
-    "new": "else if (generation===raidGeneration && context===reportGeneration) clearRaids();",
+    "old": "else if ((generation===raidGeneration || run && run===raidImports && $('nav-raids')) && context===reportGeneration) message(raidDisplayText(err.message));",
+    "new": "else if ((generation===raidGeneration || run && run===raidImports && $('nav-raids')) && context===reportGeneration) clearRaids();",
     "killed_by": "TestRaidPageRouteErrors"
   },
   {
@@ -409,8 +409,8 @@
   },
   {
     "file": "desktop/raid_opening.go",
-    "old": "path, pickErr := b.services.chooseFile(b.ctx, kind)",
-    "new": "path, pickErr := b.services.chooseFile(b.ctx, kind)\n\tif pickErr != nil { return nil, pickErr }",
+    "old": "path, pickErr := choose(b.ctx, kind)",
+    "new": "path, pickErr := choose(b.ctx, kind)\n\tif pickErr != nil { return nil, pickErr }",
     "killed_by": "TestRaidPagePickerOutcomeBinding"
   },
   {

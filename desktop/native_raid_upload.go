@@ -175,6 +175,9 @@ func (b *nativeBridge) queueRaidUpload(in upload.RawInput) error {
 	if b.services.uploads == nil {
 		return errors.New("Guild uploads are unavailable in this session.")
 	}
+	if err := raidUploadable(in.Path); err != nil {
+		return err
+	}
 	return b.services.uploads.Enqueue(in)
 }
 func (b *nativeBridge) linkCompanion() error {
