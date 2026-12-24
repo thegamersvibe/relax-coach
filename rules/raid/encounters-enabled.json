@@ -53,8 +53,14 @@
     {
       "id": 3338,
       "name": "Old Gloomlurker",
-      "source": "Hyjal Summit (instance 2981). One real log, 11 pulls: the max-health rule picks the boss, so no boss-unit override. No avoidable mechanic is entered: Writhing Agony and Gruesome Wail are raid-wide (post-nerf sample of 30 kills and 30 long wipes, 12 Dec: top three victims 17-24%). Mournful Blow (1306438) does not drop threat (after 102 of 105 Blows in 12 cross-guild kills, 18\u201321 Dec, the next attack stayed on the same tank); it knocks the tank back, so boss melee on a non-tank within 3 s after it is still not an aggro episode.",
+      "source": "Hyjal Summit (instance 2981). One real log, 11 pulls: the max-health rule picks the boss, NPC 250070, the damage target set before this entry. Foglurker, NPC 265113, is a second boss held by a second tank (our 16 Dec kill: 1,203,540 max health against 1,428,900). It is a melee unit only: the tank's boss swings and role, never boss damage, Output or aggro. No avoidable mechanic is entered: Writhing Agony and Gruesome Wail are raid-wide (post-nerf sample of 30 kills and 30 long wipes, 12 Dec: top three victims 17-24%). Mournful Blow (1306438) does not drop threat (after 102 of 105 Blows in 12 cross-guild kills, 18\u201321 Dec, the next attack stayed on the same tank); it knocks the tank back, so boss melee on a non-tank within 3 s after it is still not an aggro episode.",
       "boss_units": [],
+      "melee_units": [
+        {
+          "id": 265113,
+          "source": "Foglurker, the second boss, held by the second tank: our 16 Dec kill"
+        }
+      ],
       "mechanics": [],
       "threat_reset_spell_ids": [1306438],
       "threat_reset_ms": 3000
@@ -360,6 +366,22 @@
           }
         }
       ]
+    },
+    {
+      "id": 3485,
+      "name": "Torment of the Sayaad",
+      "source": "The Barrow Deeps (instance 3052). Two bosses with the same max health, Ravus (NPC 259905) and Darlissa (NPC 259906), each held by its own tank (our 20 Dec kill: 582,991 each). Both are boss units: damage to either is boss damage, and the holder of either is a tank. No avoidable mechanic is entered.",
+      "boss_units": [
+        {
+          "id": 259905,
+          "source": "Ravus: our 20 Dec kill"
+        },
+        {
+          "id": 259906,
+          "source": "Darlissa, same max health, held by the second tank: our 20 Dec kill"
+        }
+      ],
+      "mechanics": []
     },
     {
       "id": 3487,
