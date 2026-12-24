@@ -682,6 +682,12 @@ func measuredTotal(in ExplainInput, part string, c map[string]int64) *big.Rat {
 // the night, joined as in the night's part table: its weight as scored (farm
 // cap included) within the bosses or the trash, and the two groups at the
 // night's shares.
+//
+// Known limit: on a pull where fewer parts apply (an off-tank pull has no
+// output or activity), mechanics is a larger share of the pull's score, so a
+// mistake there costs the night more than this weight says. Multiplying by
+// the pull's coverage would not fix that: the measured parts cancel out in the
+// night's sum, and the advice can then name the cheaper mistake.
 func pullShares(in ExplainInput, part string, counted map[string]*big.Rat) map[string]*big.Rat {
 	shares := map[string]*big.Rat{}
 	var boss, trash big.Rat // the groups' summed weights
