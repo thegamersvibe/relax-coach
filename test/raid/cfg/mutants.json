@@ -942,6 +942,97 @@
     "killed_by": "TestDataRound2MeasureTotals"
   },
   {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "(14*time.Second + 500*time.Millisecond)",
+    "new": "(14*time.Second + 501*time.Millisecond)",
+    "killed_by": "TestSpiritDeaths",
+    "rule": "1.12.0 fix 2: the spirit range starts at 14,500 ms"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "(14*time.Second + 500*time.Millisecond)",
+    "new": "(14*time.Second + 499*time.Millisecond)",
+    "killed_by": "TestSpiritDeaths",
+    "rule": "1.12.0 fix 2: 14,499 ms is no spirit"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "(15*time.Second + 500*time.Millisecond)",
+    "new": "(15*time.Second + 499*time.Millisecond)",
+    "killed_by": "TestSpiritDeaths",
+    "rule": "1.12.0 fix 2: the spirit range ends at 15,500 ms"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "(15*time.Second + 500*time.Millisecond)",
+    "new": "(15*time.Second + 501*time.Millisecond)",
+    "killed_by": "TestSpiritDeaths",
+    "rule": "1.12.0 fix 2: 15,501 ms is no spirit"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "|| f.Classes[id] != \"PRIEST\" && !strings.HasPrefix(f.Specs[id], \"PRIEST.\") {",
+    "new": "|| strings.HasPrefix(id, \"PRIEST.\") {",
+    "killed_by": "TestSpiritDeaths",
+    "rule": "1.12.0 fix 2: only priests become a spirit"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "x.Kind == model.Resurrect || x.IsDeath() && !early",
+    "new": "x.IsDeath() && !early",
+    "killed_by": "TestSpiritDeaths",
+    "rule": "1.12.0 fix 2: a resurrection in between is another life"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "x.Kind == model.Resurrect || x.IsDeath() && !early",
+    "new": "x.Kind == model.Resurrect",
+    "killed_by": "TestSpiritDeaths",
+    "rule": "1.12.0 fix 2: a later death line of his is another life"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "\t\t\t\tif early {\n\t\t\t\t\thit = j\n\t\t\t\t}\n\t\t\t\tbreak // the last hit at 0 health decides\n",
+    "new": "\t\t\t\tif early {\n\t\t\t\t\thit = j\n\t\t\t\t\tbreak\n\t\t\t\t}\n",
+    "killed_by": "TestSpiritDeaths",
+    "rule": "1.12.0 fix 2: a later hit at 0 health is another death"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "\t\tif line {\n",
+    "new": "\t\tif line && hit < 0 {\n",
+    "killed_by": "TestSpiritDeaths",
+    "rule": "1.12.0 fix 2: the second line of one death is dropped"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": " && x.HP == model.Some(0) {",
+    "new": " {",
+    "killed_by": "TestSpiritDeaths",
+    "rule": "1.12.0 fix 2: the killing hit shows him at 0 health"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": " && x.InfoUnit == id && ",
+    "new": " && ",
+    "killed_by": "TestSpiritDeaths",
+    "rule": "1.12.0 fix 2: the health shown must be his own"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "x.Stream != model.SwingSource && ",
+    "new": "",
+    "killed_by": "TestSpiritDeaths",
+    "rule": "1.12.0 fix 2: the attacker's copy of a swing is not the hit"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/spirit.go",
+    "old": "\tif !Monotonic(f.Events) {\n",
+    "new": "\tif false {\n",
+    "killed_by": "TestSpiritDeaths",
+    "rule": "1.12.0 fix 2: nothing is moved in a log whose clock steps back"
+  },
+  {
     "file": "desktop/internal/raid/cfg/decode.go",
     "old": "if _, scoring := dst.(*Scoring); scoring {",
     "new": "if _, scoring := dst.(*Scoring); false && scoring {",
@@ -1179,20 +1270,6 @@
   },
   {
     "file": "desktop/internal/raid/cfg/forever.go",
-    "old": "if b.Source.Name != \"Forever Logs\" || (",
-    "new": "if false && (",
-    "killed_by": "TestForeverLoaderRefusalGuards",
-    "rule": "Forever r1: source_any"
-  },
-  {
-    "file": "desktop/internal/raid/cfg/forever.go",
-    "old": "if b.Source.Filters.DamageMode != \"standard\" {",
-    "new": "if false {",
-    "killed_by": "TestForeverLoaderRefusalGuards",
-    "rule": "Forever r1: damage_mode_any"
-  },
-  {
-    "file": "desktop/internal/raid/cfg/forever.go",
     "old": "v.BossID <= 0 || bosses[v.BossID] ||",
     "new": "v.BossID <= 0 ||",
     "killed_by": "TestForeverLoaderRefusalGuards",
@@ -1249,7 +1326,7 @@
   },
   {
     "file": "desktop/internal/raid/cfg/validate.go",
-    "old": "!oneOf(part, \"output\", \"activity\", \"mechanics\", \"utility\", \"preparation\") || len(weights) == 0",
+    "old": "!oneOf(part, \"output\", \"activity\", \"mechanics\", \"utility\", \"preparation\", \"mana\") || len(weights) == 0",
     "new": "false || len(weights) == 0",
     "killed_by": "TestReviewSurvivorCases",
     "reviewer_hand_index": 24
@@ -2053,6 +2130,41 @@
     "rule": "false blame: a held lock aura locks"
   },
   {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "ok && e.TimeMs-at > lastTickMs {",
+    "new": "ok && e.TimeMs-at < 0 {",
+    "killed_by": "TestAvoidableHitsLastTick",
+    "rule": "1.12.0 fix 3: a hit long after the exit is a new stay (the 50 ms limit)"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "e.TimeMs-at > lastTickMs {",
+    "new": "e.TimeMs-at >= lastTickMs {",
+    "killed_by": "TestAvoidableHitsLastTick",
+    "rule": "1.12.0 fix 3: 50 ms after the removal is still the last tick"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "e.TimeMs-at > lastTickMs {",
+    "new": "e.TimeMs-at > 0 {",
+    "killed_by": "TestAvoidableHitsLastTick",
+    "rule": "1.12.0 fix 3: the last tick may land after the removal"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "\t\t\t\tleft[e.Dst.ID] = e.TimeMs\n",
+    "new": "\t\t\t\tdelete(previous, e.Dst.ID)\n",
+    "killed_by": "TestAvoidableHitsLastTick",
+    "rule": "1.12.0 fix 3: the removal does not clear the warning at once"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "\t\t\t\tdelete(previous, e.Dst.ID)\n\t\t\t\tdelete(left, e.Dst.ID)\n",
+    "new": "\t\t\t\tdelete(left, e.Dst.ID)\n",
+    "killed_by": "TestAvoidableHitsLastTick",
+    "rule": "1.12.0 fix 3: a fresh application is a new stay at once"
+  },
+  {
     "file": "desktop/internal/raid/cfg/carrier.go",
     "old": "delete(held, e.Dst.ID) // a dead carrier pulses no more",
     "new": "",
@@ -2264,8 +2376,8 @@
   },
   {
     "file": "desktop/internal/raid/cfg/hosted_rules.go",
-    "old": "p.soft = soft || depth == 0 && key == \"avoidable\"",
-    "new": "p.soft = soft || key == \"avoidable\"",
+    "old": "p.soft = soft || depth == 0 && (key == \"avoidable\" || key == \"healer\" || key == \"night\")",
+    "new": "p.soft = soft || (key == \"avoidable\" || key == \"healer\" || key == \"night\")",
     "killed_by": "TestHostedAvoidableNestedRawProblemsStayStrict",
     "rule": "leniency is the top-level avoidable section only"
   },
@@ -2543,6 +2655,48 @@
     "rule": "a reader at the floor applies the officers' weights from the site's fixture"
   },
   {
+    "file": "desktop/internal/raid/cfg/druid_form.go",
+    "old": "if !(p.MinFormShare > 0 && p.MinFormShare <= 1) {",
+    "new": "if !(p.MinFormShare >= 0 && p.MinFormShare <= 1) {",
+    "killed_by": "TestDruidForm_RulesValidate",
+    "rule": "1.9.12 bear lookup: min_form_share 0 fails closed"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/druid_form.go",
+    "old": "if !(p.DominantShare > 0.5 && p.DominantShare <= 1) {",
+    "new": "if !(p.DominantShare >= 0.5 && p.DominantShare <= 1) {",
+    "killed_by": "TestDruidForm_RulesValidate",
+    "rule": "1.9.12 bear lookup: dominant_share 0.5 fails closed"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/druid_form.go",
+    "old": "if o, seen := owner[id]; seen {",
+    "new": "if o, seen := owner[id]; seen && o == \"\" {",
+    "killed_by": "TestDruidForm_RulesValidate",
+    "rule": "1.9.12 bear lookup: an id in both forms or twice fails closed"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/druid_form.go",
+    "old": "\t\t\tif len(list.ids) == 0 {\n",
+    "new": "\t\t\tif false && len(list.ids) == 0 {\n",
+    "killed_by": "TestDruidForm_RulesValidate",
+    "rule": "1.9.12 bear lookup: an empty list fails closed"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "\tif err := c.Specs.DruidForms.validate(); err != nil {\n",
+    "new": "\tif err := error(nil); err != nil {\n",
+    "killed_by": "TestDruidForm_RulesValidate",
+    "rule": "1.9.12 bear lookup: specs.json druid_forms is validated on load"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "\tif err := s.DruidForm.validate(); err != nil {\n",
+    "new": "\tif err := error(nil); err != nil {\n",
+    "killed_by": "TestDruidForm_RulesValidate",
+    "rule": "1.9.12 bear lookup: scoring.json druid_form is validated on load"
+  },
+  {
     "file": "desktop/internal/raid/cfg/wipe_call.go",
     "old": "\t\tfor _, id := range revive[i] {\n\t\t\tdelete(dead, id)\n\t\t}",
     "new": "\t\tif e.Kind == model.Resurrect && len(revive[i]) >= 0 {\n\t\t\tdelete(dead, e.Dst.ID)\n\t\t}",
@@ -2555,5 +2709,504 @@
     "new": "case e.Kind == model.AuraApplied && (true || !dead):",
     "killed_by": "TestCarrierAuraOnACorpseMakesNoCarrier",
     "rule": "CARRIER an aura applied to a corpse (cfg.Corpses) makes no carrier, #204"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "\tcase attributed(b.Source, \"Forever Logs\", \"https://foreverlogs.gg\"):\n",
+    "new": "\tcase false:\n",
+    "killed_by": "TestForeverForeverLogsFileStillAccepted",
+    "rule": "1.11.0: Forever Logs file refused (rollback path lost)"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "\tcase attributed(b.Source, \"Warcraft Logs\", \"https://forever.warcraftlogs.com\"):\n",
+    "new": "\tcase false:\n",
+    "killed_by": "TestForeverWarcraftLogsFileAccepted",
+    "rule": "1.11.0: Warcraft Logs file refused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "\t\treturn nil, fmt.Errorf(\"source: expected Forever Logs or Warcraft Logs attribution\")\n",
+    "new": "",
+    "killed_by": "TestForeverWarcraftLogsFileWrongURLRefused",
+    "rule": "1.11.0: any file attribution admitted"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if b.Source.Filters.DamageMode != \"standard\" {",
+    "new": "if false {",
+    "killed_by": "TestForeverDamageModePairsWithSource",
+    "rule": "1.11.0: Forever Logs file without damageMode standard"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if b.Source.Filters.DamageMode != \"all-enemies\" {",
+    "new": "if false {",
+    "killed_by": "TestForeverDamageModePairsWithSource",
+    "rule": "1.11.0: Warcraft Logs file without damageMode all-enemies"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if b.Source.Filters.DamageMode != \"all-enemies\" {",
+    "new": "if b.Source.Filters.DamageMode != \"standard\" {",
+    "killed_by": "TestForeverWarcraftLogsFileAccepted",
+    "rule": "1.11.0: Warcraft Logs file held to the Forever Logs damage mode"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "\t\twcl = true\n",
+    "new": "",
+    "killed_by": "TestForeverWarcraftLogsFileBossSources",
+    "rule": "1.11.0: Warcraft Logs file boss check never armed"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if wcl && v.Source != ForeverSourceWarcraftLogs {",
+    "new": "if wcl && v.Source == ForeverSourceForeverLogs {",
+    "killed_by": "TestForeverWarcraftLogsFileBossSources",
+    "rule": "1.11.0: absent boss source admitted in a Warcraft Logs file"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if wcl && v.Source != ForeverSourceWarcraftLogs {",
+    "new": "if wcl && v.Source == \"\" {",
+    "killed_by": "TestForeverWarcraftLogsFileBossSources",
+    "rule": "1.11.0: foreverlogs boss admitted in a Warcraft Logs file"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if wcl && v.Source != ForeverSourceWarcraftLogs {",
+    "new": "if _ = wcl; v.Source != ForeverSourceWarcraftLogs {",
+    "killed_by": "TestForeverForeverLogsFileStillAccepted",
+    "rule": "1.11.0: boss check applied to a Forever Logs file"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "return src.Name == name && (src.URL == host || strings.HasPrefix(src.URL, host+\"/\"))",
+    "new": "return (src.URL == host || strings.HasPrefix(src.URL, host+\"/\"))",
+    "killed_by": "TestForeverWarcraftLogsFileWrongURLRefused",
+    "rule": "1.11.0: attribution name ignored (cross pair admitted)"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "return src.Name == name && (src.URL == host || strings.HasPrefix(src.URL, host+\"/\"))",
+    "new": "return src.Name == name && (strings.HasPrefix(src.URL, host+\"/\"))",
+    "killed_by": "TestForeverWarcraftLogsFileAccepted",
+    "rule": "1.11.0: bare host refused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "return src.Name == name && (src.URL == host || strings.HasPrefix(src.URL, host+\"/\"))",
+    "new": "return src.Name == name && (src.URL == host || strings.HasPrefix(src.URL, host))",
+    "killed_by": "TestForeverWarcraftLogsFileWrongURLRefused",
+    "rule": "1.11.0: look-alike host admitted"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/tank_survival.go",
+    "old": "if !(p.ShrinkX > 0 && p.ShrinkX <= 1) {",
+    "new": "if !(p.ShrinkX >= 0 && p.ShrinkX <= 1) {",
+    "killed_by": "TestTankSurvival_Refusals",
+    "rule": "W3 TW3-9 shrink_x 0 refused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/tank_survival.go",
+    "old": "if !(p.ShrinkX > 0 && p.ShrinkX <= 1) {",
+    "new": "if !(p.ShrinkX > 0) {",
+    "killed_by": "TestTankSurvival_Refusals",
+    "rule": "W3 shrink_x above 1 refused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/tank_survival.go",
+    "old": "if math.Abs(sum-100) > 1e-9 {",
+    "new": "if math.Abs(sum-100) > 1e-9 && sum > 100 {",
+    "killed_by": "TestTankSurvival_Refusals",
+    "rule": "W3 B+1 split sums to 100 (under refused)"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/tank_survival.go",
+    "old": "if math.Abs(sum-100) > 1e-9 {",
+    "new": "if math.Abs(sum-100) > 1e-9 && sum < 100 {",
+    "killed_by": "TestTankSurvival_Refusals",
+    "rule": "W3 B+1 split sums to 100 (over refused)"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/tank_survival.go",
+    "old": "if w < 0 { // with a sum of 100 none can exceed 100",
+    "new": "if w < -100 { // with a sum of 100 none can exceed 100",
+    "killed_by": "TestTankSurvival_Refusals",
+    "rule": "W3 a negative weight refused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/tank_survival.go",
+    "old": "if !slices.Equal(slices.Sorted(maps.Keys(p.MechanicsWeights)), slices.Sorted(slices.Values(want))) {",
+    "new": "if !slices.Equal(slices.Sorted(maps.Keys(p.MechanicsWeights)), slices.Sorted(slices.Values(want))) && len(p.MechanicsWeights) != len(want) {",
+    "killed_by": "TestTankSurvival_Refusals",
+    "rule": "W3 exactly the four named measures"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/tank_survival.go",
+    "old": "out.MechanicsWeights = maps.Clone(p.MechanicsWeights)",
+    "new": "out.MechanicsWeights = p.MechanicsWeights",
+    "killed_by": "TestTankSurvival_Admitted",
+    "rule": "W3 Snapshot detaches tank_survival weights"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/copy.go",
+    "old": "\ts.TankSurvival = s.TankSurvival.clone()\n",
+    "new": "\n",
+    "killed_by": "TestTankSurvival_Admitted",
+    "rule": "W3 Snapshot detaches tank_survival"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "if err := s.TankSurvival.validate(); err != nil {",
+    "new": "if err := s.TankSurvival.validate(); err != nil && false {",
+    "killed_by": "TestTankSurvival_Refusals",
+    "rule": "W3 tank_survival validated on load"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/melee.go",
+    "old": "v.Kills >= int64(c.Scoring.TankSurvival.MinCellKills)",
+    "new": "v.Kills > int64(c.Scoring.TankSurvival.MinCellKills)",
+    "killed_by": "TestMelee_Admitted",
+    "rule": "W3 B+3 a cell with min_cell_kills kills is used"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/melee.go",
+    "old": "v.Kills >= int64(c.Scoring.TankSurvival.MinCellKills)",
+    "new": "v.Kills >= 15",
+    "killed_by": "TestMelee_MinCellKillsFromRule",
+    "rule": "W3 min_cell_kills read from the rule"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/melee.go",
+    "old": " && v.Median > 0 {",
+    "new": " {",
+    "killed_by": "TestMelee_Admitted",
+    "rule": "W3 a zero median cannot calibrate"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/melee.go",
+    "old": "if v.Metric != MeleeMetricAvoided && v.Metric != MeleeMetricCritCrush {",
+    "new": "if v.Metric == \"\" {",
+    "killed_by": "TestMelee_Refusals",
+    "rule": "W3 melee metrics only"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/melee.go",
+    "old": "!(v.Median >= 0 && v.Median < 1)",
+    "new": "!(v.Median >= 0)",
+    "killed_by": "TestMelee_Refusals",
+    "rule": "W3 a rate below 1"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/melee.go",
+    "old": "!(v.Median >= 0 && v.Median < 1)",
+    "new": "!(v.Median < 1)",
+    "killed_by": "TestMelee_Refusals",
+    "rule": "W3 a rate from 0"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/melee.go",
+    "old": "if v.Kills < 0 {",
+    "new": "if v.Kills < -1 {",
+    "killed_by": "TestMelee_Refusals",
+    "rule": "W3 kills non-negative"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/melee.go",
+    "old": "if seen[key] {",
+    "new": "if seen[key] && key == \"\" {",
+    "killed_by": "TestMelee_Refusals",
+    "rule": "W3 a duplicate cell refused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/melee.go",
+    "old": "if b.Schema != 1 {",
+    "new": "if b.Schema > 2 {",
+    "killed_by": "TestMelee_Refusals",
+    "rule": "W3 melee schema 1 only"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/melee.go",
+    "old": "if strings.Split(b.Version, \".\")[0] != b.Source.FetchedUTC {",
+    "new": "if strings.Split(b.Version, \".\")[0] == \"\" {",
+    "killed_by": "TestMelee_Refusals",
+    "rule": "W3 version dated by the fetch day"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/melee.go",
+    "old": "!strings.HasPrefix(b.Source.URL, \"https://\")",
+    "new": "b.Source.URL == \"\"",
+    "killed_by": "TestMelee_Refusals",
+    "rule": "W3 an https source"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/melee.go",
+    "old": "strings.TrimSpace(b.Source.Name) == \"\" ||",
+    "new": "b.Source.Name == \"\" ||",
+    "killed_by": "TestMelee_Refusals",
+    "rule": "W3 a named source"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/melee.go",
+    "old": "if _, ok := c.Profile(v.Profile); !ok {",
+    "new": "if v.Profile == \"x\" {",
+    "killed_by": "TestMelee_Refusals",
+    "rule": "W3 a known profile"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/melee.go",
+    "old": "if v.EncounterID <= 0 {",
+    "new": "if v.EncounterID < 0 {",
+    "killed_by": "TestMelee_Refusals",
+    "rule": "W3 a positive encounter"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/melee.go",
+    "old": "\tif c.Scoring.TankSurvival == nil {\n\t\treturn nil, fmt.Errorf(\"tank_survival: policy not configured\")\n\t}\n",
+    "new": "",
+    "killed_by": "TestMelee_Refusals",
+    "rule": "W3 melee cells refused without tank_survival"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/melee.go",
+    "old": "\tif err := requiredShape(raw, reflect.TypeOf(MeleeBaseline{}), \"$\"); err != nil {\n\t\treturn nil, err\n\t}\n",
+    "new": "\t_ = reflect.TypeOf\n",
+    "killed_by": "TestMelee_Refusals",
+    "rule": "W3 every field present"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/melee.go",
+    "old": "if err := uniqueKeys(d, raw, \"$\"); err != nil {",
+    "new": "if err := d.Decode(new(any)); err != nil {",
+    "killed_by": "TestMelee_Refusals",
+    "rule": "W3 no duplicate keys"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/melee.go",
+    "old": "if errors.Is(err, fs.ErrNotExist) {\n\t\treturn nil\n\t}",
+    "new": "if errors.Is(err, fs.ErrNotExist) {\n\t\treturn err\n\t}",
+    "killed_by": "TestMelee_AbsentIsBenign",
+    "rule": "W3 no melee file is benign"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/melee.go",
+    "old": "out.Cells = slices.Clone(b.Cells)",
+    "new": "out.Cells = b.Cells\n\t_ = slices.Clone[[]MeleeCell]",
+    "killed_by": "TestMelee_Admitted",
+    "rule": "W3 Snapshot detaches the melee cells"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/melee.go",
+    "old": "\tinner.Melee = b\n\tview := inner.clone()",
+    "new": "\tview := inner.clone()\n\t_ = b",
+    "killed_by": "TestMelee_WithMeleeOnALoadedConfig",
+    "rule": "W3 WithMelee lays the cells on"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/melee.go",
+    "old": "\tc.Melee = b\n\treturn nil",
+    "new": "\t_ = b\n\treturn nil",
+    "killed_by": "TestMelee_Admitted",
+    "rule": "W3 the melee file is loaded"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/copy.go",
+    "old": "\tout.Melee = out.Melee.clone()\n",
+    "new": "",
+    "killed_by": "TestMelee_Admitted",
+    "rule": "W3 Snapshot detaches the melee snapshot"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/tank_survival.go",
+    "old": "if p.MinCellKills < 1 {",
+    "new": "if p.MinCellKills < 0 {",
+    "killed_by": "TestTankSurvival_Refusals",
+    "rule": "W3 min_cell_kills at least 1"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "validateSelectors(e.MeleeUnits, path+\"melee_units\")",
+    "new": "validateSelectors(nil, path+\"melee_units\")",
+    "killed_by": "TestMeleeUnitsRefused",
+    "rule": "melee_units are validated selectors"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "return b.ID == u.ID",
+    "new": "return b.ID == -u.ID",
+    "killed_by": "TestMeleeUnitsRefused",
+    "rule": "a melee unit is never also a boss unit"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "f.TankMinUnitHoldSwings <= 0}",
+    "new": "f.TankMinUnitHoldSwings < 0}",
+    "killed_by": "TestReviewScoringFields",
+    "rule": "a unit hold of 0 swings is refused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/class_spells.go",
+    "old": "if id <= 0 || channels[id] {",
+    "new": "if id <= 0 {",
+    "killed_by": "TestA03ChannelCatalogue",
+    "rule": "D24 (1.10.6): a duplicate activity channel id is refused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/avoidable_hits.go",
+    "old": "\t\t\tif charged[key] {\n\t\t\t\tcontinue\n\t\t\t}",
+    "new": "\t\t\tif false {\n\t\t\t\tcontinue\n\t\t\t}",
+    "killed_by": "TestAvoidableHitsOnePerSource",
+    "rule": "1.10.7 B1: one admitted hit per source unit per player"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/copy.go",
+    "old": "e.DispelCreditOff[i].Removers = slices.Clone(e.DispelCreditOff[i].Removers)",
+    "new": "_ = i",
+    "killed_by": "TestDispelCreditOffValidation",
+    "rule": "1.10.7 B2: the ban list is deep-copied"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/validate.go",
+    "old": "fieldCheck{\"removers\", len(d.Removers) == 0 || !idsValid(d.Removers)}",
+    "new": "fieldCheck{\"removers\", !idsValid(d.Removers)}",
+    "killed_by": "TestDispelCreditOffValidation",
+    "rule": "1.10.7 B2: a ban names at least one removing spell"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "\t\tif !wcl && v.Source == ForeverSourceWarcraftLogs {\n",
+    "new": "\t\tif false {\n",
+    "killed_by": "TestForeverForeverLogsFileRefusesWarcraftLogsBoss",
+    "rule": "1.11.0: Forever Logs file with a warcraftlogs boss admitted"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if wcl && len(b.Bosses) == 0 {",
+    "new": "if false {",
+    "killed_by": "TestForeverWarcraftLogsFileEmptyRefused",
+    "rule": "1.11.0: Warcraft Logs file with no bosses admitted"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if wcl && len(b.Cells) == 0 {",
+    "new": "if false {",
+    "killed_by": "TestForeverWarcraftLogsFileEmptyRefused",
+    "rule": "1.11.0: Warcraft Logs file with no cells admitted"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/eras.go",
+    "old": "if r.From != index.Eras[i-1].Until {",
+    "new": "if false {",
+    "killed_by": "TestErasRefused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/eras.go",
+    "old": "if row.until <= row.from {",
+    "new": "if false {",
+    "killed_by": "TestErasRefused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/eras.go",
+    "old": "if (r.From == \"\") != (i == 0) || (r.Until == \"\") != (i == last) {",
+    "new": "if (r.From == \"\") != (i == 0) {",
+    "killed_by": "TestErasRefused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/eras.go",
+    "old": "if r.File != path.Base(r.File) {",
+    "new": "if false {",
+    "killed_by": "TestErasRefused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/eras.go",
+    "old": "if hexSHA256(raw) != r.SHA256 {",
+    "new": "if false {",
+    "killed_by": "TestErasRefused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/eras.go",
+    "old": "if b.Version != r.Version {",
+    "new": "if false {",
+    "killed_by": "TestErasRefused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/eras.go",
+    "old": "if !slices.ContainsFunc(names, func(d fs.DirEntry) bool { return d.Name() == erasFolderName }) {",
+    "new": "if _, e := fs.Stat(files, erasIndexName); e != nil || !slices.ContainsFunc(names, func(d fs.DirEntry) bool { return d.Name() == erasFolderName }) {",
+    "killed_by": "TestErasFolderNeedsIndex"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/eras.go",
+    "old": "if utcMs < row.until {",
+    "new": "if utcMs <= row.until {",
+    "killed_by": "TestForRunPicksRow"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/eras.go",
+    "old": "return localMs - int64(offsetH)*time.Hour.Milliseconds()",
+    "new": "return localMs",
+    "killed_by": "TestForRunPicksRow"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "return fmt.Errorf(\".metric: %s needs a Warcraft Logs file\", v.Metric)",
+    "new": "return nil",
+    "killed_by": "TestActivityCellsRefused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if v.P90 == nil || *v.P90 < v.P75 || *v.P90 > 1 {",
+    "new": "if v.P90 == nil || *v.P90 > 1 {",
+    "killed_by": "TestActivityCellsRefused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if v.P90 == nil || *v.P90 < v.P75 || *v.P90 > 1 {",
+    "new": "if v.P90 == nil || *v.P90 < v.P75 {",
+    "killed_by": "TestActivityCellsRefused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "return fmt.Errorf(\".p90: only for activity metrics\")",
+    "new": "return nil",
+    "killed_by": "TestActivityCellsRefused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "return fmt.Errorf(\".pooled: only for activity metrics\")",
+    "new": "return nil",
+    "killed_by": "TestActivityCellsRefused"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/load.go",
+    "old": "if c.eras == nil { // with a table",
+    "new": "if true { // with a table",
+    "killed_by": "TestErasLeaveBaselineUnread"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/eras.go",
+    "old": "rows: []era{{math.MinInt64, math.MaxInt64, table.at(utcMs).baseline}}",
+    "new": "rows: table.rows",
+    "killed_by": "TestPinHoldsOneRow"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if v.Kills > maxSafeCount {",
+    "new": "if false {",
+    "killed_by": "TestForeverRefusesUnsafeCounts"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/forever.go",
+    "old": "if v.Entries > maxSafeCount {",
+    "new": "if v.Entries > maxSafeCount+1 {",
+    "killed_by": "TestForeverRefusesUnsafeCounts"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/prep_rules.go",
+    "old": "if p.ID == id {",
+    "new": "if len(id) >= len(p.ID) && id[:len(p.ID)] == p.ID {",
+    "killed_by": "TestLoadersRefuseGearingStyleIDs"
   }
 ]

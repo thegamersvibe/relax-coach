@@ -24,6 +24,7 @@ const (
 type verdict struct {
 	cause, owner  string
 	owners        []string
+	note          string
 	evidence      []int64
 	low, terminal bool
 }
@@ -47,18 +48,20 @@ func Register(order int, apply func(*context) verdict) {
 }
 
 type context struct {
+	policy     *cfg.Config // review snapshot; nil in isolated rule tests means built-in
 	view       *fightView
 	params     cfg.Death
 	mechanics  []cfg.Mechanic
 	victim     model.Actor
 	at         int64
-	start, end int // absolute event indices; end identifies this UNIT_DIED line
+	start, end int // absolute event indices; end identifies this death (fightView.died)
 	window     []model.Event
 	wipeCall   model.Opt
 	// The encounter's threat reset (threat_reset_spell_ids within
 	// threat_reset_ms): the boss turning then is not the tank's loss.
 	threatReset   []int64
 	threatResetMs *int64
+	gcdMs         int64 // scoring gcd_ms (0 when null): the rescue window's cast
 }
 
 // Review returns deaths in stable time order, summaries of wiped boss fights,
@@ -86,11 +89,16 @@ func Review(f model.Fight, runEndMs int64, config cfg.Config) ([]model.Death, []
 		if !e.IsDeath() || !ok {
 			continue
 		}
+		if i, ok = v.died(i); !ok {
+			continue
+		}
+		e = v.events[i]
 		if e.TimeMs > runEndMs {
 			excluded++
 			continue
 		}
-		c := context{view: v, params: snapshot.Scoring.Death, victim: p, at: e.TimeMs, end: i, mechanics: encounter.Mechanics, wipeCall: call, threatReset: encounter.ThreatResetSpellIDs, threatResetMs: encounter.ThreatResetMs}
+		c := context{view: v, params: snapshot.Scoring.Death, victim: p, at: e.TimeMs, end: i, mechanics: encounter.Mechanics, wipeCall: call, threatReset: encounter.ThreatResetSpellIDs, threatResetMs: encounter.ThreatResetMs, gcdMs: gcd(snapshot.Scoring.GCDMs)}
+		c.policy = &snapshot
 		c.start, c.window = v.deathWindow(p.ID, c.at-c.params.WindowMs, i)
 		deaths = append(deaths, classify(&c))
 	}
@@ -134,7 +142,7 @@ func classify(c *context) model.Death {
 		}
 	}
 	if best.cause != "" {
-		d.Cause, d.OwnerKind, d.Owners = best.cause, best.owner, best.owners
+		d.Cause, d.OwnerKind, d.Owners, d.Note = best.cause, best.owner, best.owners, best.note
 		d.SuggestedCause = ""
 		d.Confidence = "high"
 		if matches > 1 {

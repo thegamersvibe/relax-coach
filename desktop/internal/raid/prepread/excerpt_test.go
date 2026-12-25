@@ -200,6 +200,32 @@ func TestExcerptGolden(t *testing.T) {
 	}
 }
 
+// The addon's persisted diagnostic ledger (RelaxRaidDB.prep.diag) is real
+// addon output next to the nights, and it never travels: the excerpt is the
+// allowlisted tree only, and the reports read back equal the full store's.
+func TestExcerptDropsAddonDiagnostics(t *testing.T) {
+	src := fixture(t, "diag")
+	if !bytes.Contains(src, []byte(`["diag"]=`)) || !bytes.Contains(src, []byte(`["blocked_outgoingRestricted"]=`)) {
+		t.Fatalf("fixture lacks the addon's diag ledger:\n%s", src)
+	}
+	run := xRun(epoch, epoch+3600, "Alia-Stone-PvP-EU")
+	out, rep := Excerpt(src, []ExcerptRun{run})
+	if out == nil {
+		t.Fatalf("no excerpt: %+v", rep)
+	}
+	for _, canary := range []string{"diag", "blocked_", "armed", "putRefused_", "expired"} {
+		if bytes.Contains(out, []byte(canary)) {
+			t.Fatalf("diagnostic %q in excerpt:\n%s", canary, out)
+		}
+	}
+	assertAllowlist(t, out)
+	full, _ := Parse(src, run.FirstS, run.LastS)
+	got, d := Parse(out, run.FirstS, run.LastS)
+	if len(full) != 1 || !reflect.DeepEqual(got, full) {
+		t.Fatalf("round trip differs (%+v):\n got %+v\nfull %+v", d, got, full)
+	}
+}
+
 // The excerpt read back by the unchanged reader gives the very reports the
 // full store gives for the run's roster, stamps and fields included.
 func TestExcerptRoundTripMatchesFullStore(t *testing.T) {

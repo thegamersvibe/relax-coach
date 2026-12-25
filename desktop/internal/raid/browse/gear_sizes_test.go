@@ -9,6 +9,7 @@ import (
 // Invented 19-entry gear and 21 opaque talent triples are repeated in every fight.
 // Each player changes one item at fight 10 and talents at fight 20.
 func TestGearFortyPlayerSizes(t *testing.T) {
+	t.Parallel() // reads no mutable package state, env, cwd or shared files
 	in := fortyPlayerNight(t)
 	for fi := range in.Result.Fights {
 		for pi, p := range in.Result.Roster {

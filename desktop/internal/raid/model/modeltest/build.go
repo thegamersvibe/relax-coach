@@ -56,6 +56,12 @@ func (b *EventBuilder) Damage(amount, overkill int64) *EventBuilder {
 // Landed marks a swing in the landed stream (the one totals read).
 func (b *EventBuilder) Landed() *EventBuilder { b.e.Stream = model.SwingLanded; return b }
 
+// Blocked sets a damage line's partly blocked amount.
+func (b *EventBuilder) Blocked(amount uint32) *EventBuilder { b.e.Blocked = amount; return b }
+
+// Crushing marks a damage line as a crushing blow.
+func (b *EventBuilder) Crushing() *EventBuilder { b.e.Crushing = true; return b }
+
 // Died makes a UNIT_DIED event with the given last field (0 is a death, 1 is feign death).
 func (b *EventBuilder) Died(flag int64) *EventBuilder {
 	b.e.Kind = model.UnitDied
@@ -205,12 +211,29 @@ func (b *FightBuilder) BossUnits(a ...model.Actor) *FightBuilder {
 	return b
 }
 
+// MeleeUnits appends melee unit ids (the encounter's melee_units).
+func (b *FightBuilder) MeleeUnits(a ...model.Actor) *FightBuilder {
+	for _, u := range a {
+		b.f.MeleeUnits = append(b.f.MeleeUnits, u.ID)
+	}
+	return b
+}
+
 // Role sets a player's role: "tank", "healer" or "dps".
 func (b *FightBuilder) Role(p model.Actor, role string) *FightBuilder {
 	if b.f.Roles == nil {
 		b.f.Roles = map[string]string{}
 	}
 	b.f.Roles[p.ID] = role
+	return b
+}
+
+// OffTank marks a dps player as an off-tank of the pull (1.9.11 R2).
+func (b *FightBuilder) OffTank(p model.Actor) *FightBuilder {
+	if b.f.OffTanks == nil {
+		b.f.OffTanks = map[string]bool{}
+	}
+	b.f.OffTanks[p.ID] = true
 	return b
 }
 
@@ -238,6 +261,15 @@ func (b *FightBuilder) TalentClass(p model.Actor, class string) *FightBuilder {
 		b.f.TalentClasses = map[string]string{}
 	}
 	b.f.TalentClasses[p.ID] = class
+	return b
+}
+
+// PrepAura records the preparation auras a player had at pull (scoring-only evidence).
+func (b *FightBuilder) PrepAura(p model.Actor, spellIDs ...int64) *FightBuilder {
+	if b.f.PrepAuras == nil {
+		b.f.PrepAuras = map[string][]int64{}
+	}
+	b.f.PrepAuras[p.ID] = append(b.f.PrepAuras[p.ID], spellIDs...)
 	return b
 }
 
@@ -340,6 +372,9 @@ func (b *DeathBuilder) Owner(kind string, names ...string) *DeathBuilder {
 
 // Suggest sets the suggested cause of an unresolved death.
 func (b *DeathBuilder) Suggest(cause string) *DeathBuilder { b.d.SuggestedCause = cause; return b }
+
+// Note sets why an unhealed death charged nobody (scoring 1.10.5).
+func (b *DeathBuilder) Note(note string) *DeathBuilder { b.d.Note = note; return b }
 
 // Build returns the death.
 func (b *DeathBuilder) Build() model.Death { return b.d }
@@ -469,6 +504,17 @@ func (b *NightScoreBuilder) Rank(r int64) *NightScoreBuilder { b.s.Rank = model.
 // Fights appends the player's fight scores.
 func (b *NightScoreBuilder) Fights(f ...model.FightScore) *NightScoreBuilder {
 	b.s.Fights = append(b.s.Fights, f...)
+	return b
+}
+
+// MetadataSkipped marks fights whose detail stays but which do not label the night row.
+func (b *NightScoreBuilder) MetadataSkipped(fightIDs ...string) *NightScoreBuilder {
+	if b.s.MetadataSkipped == nil {
+		b.s.MetadataSkipped = map[string]bool{}
+	}
+	for _, id := range fightIDs {
+		b.s.MetadataSkipped[id] = true
+	}
 	return b
 }
 

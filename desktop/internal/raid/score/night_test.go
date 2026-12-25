@@ -20,7 +20,7 @@ func TestCorrectedCoverageTable(t *testing.T) {
 		label         string
 		roles         []string
 		with, without int
-	}{{"Two or more DPS", []string{"dps", "dps"}, 90, 84}, {"Two or more healers", []string{"healer", "healer"}, 89, 82}, {"Lone healer", []string{"healer"}, 40, 34}, {"Two or more tanks", []string{"tank", "tank"}, 72, 65}, {"Lone tank", []string{"tank"}, 31, 24}}
+	}{{"Two or more DPS", []string{"dps", "dps"}, 90, 84}, {"Two or more healers", []string{"healer", "healer"}, 89, 82}, {"Lone healer", []string{"healer"}, 78, 66}, {"Two or more tanks", []string{"tank", "tank"}, 78, 71}, {"Lone tank", []string{"tank"}, 63, 51}}
 	raw, err := os.ReadFile("../../../../docs/raid/NIGHT-FILE.md")
 	if err != nil {
 		t.Fatal(err)
@@ -59,8 +59,8 @@ func TestCorrectedCoverageTable(t *testing.T) {
 				rs = nil
 				want = tc.without
 			}
-			for _, n := range score.Score([]model.Fight{f}, nil, rs, config(t)) {
-				if n.Coverage != want || !n.Tenths.Present || n.Rank.Present != (want >= 60) {
+			for _, n := range score.Score([]model.Fight{f}, nil, rs, activity1104(lowHealthConfig(t))) {
+				if n.Coverage != want || !n.Tenths.Present || n.Rank.Present != (want >= 60 && tc.label != "Lone tank") { // a lone tank stays unranked by the lone-tank guard (R3)
 					t.Fatalf("roles=%v prep=%v want=%d got=%+v", tc.roles, prep, want, n)
 				}
 			}
@@ -81,7 +81,7 @@ func TestRanksAndThresholds(t *testing.T) {
 	for i, a := range f.Players {
 		n := playerScore(t, ns, a)
 		if i < 2 {
-			if n.Coverage != 52 || !n.Tenths.Present || n.Rank.Present {
+			if n.Coverage != 56 || !n.Tenths.Present || n.Rank.Present {
 				t.Fatalf("provisional tank %+v", n)
 			}
 		} else {
@@ -94,22 +94,25 @@ func TestRanksAndThresholds(t *testing.T) {
 			}
 		}
 	}
-	c.Scoring.Weights.Tank.Mechanics = 28
-	c.Scoring.Weights.Tank.Utility = 32
+	// A lone tank measures deaths only: mechanics coverage .625 (1.9.11
+	// C1) over a denominator without output and activity (C2, 100-30), so
+	// 16*.625/70 sits under .15 and 16.8*.625/70 = .15 on it.
+	c.Scoring.Weights.Tank.Mechanics = 16
+	c.Scoring.Weights.Tank.Utility = 44
 	lone := fixture("tank")
 	n := score.Score([]model.Fight{lone}, nil, nil, c)[0]
 	if n.Coverage != 14 || n.Tenths.Present || n.Rank.Present {
 		t.Fatalf("under .15 %+v", n)
 	}
-	c.Scoring.Weights.Tank.Mechanics = 30
-	c.Scoring.Weights.Tank.Utility = 30
+	c.Scoring.Weights.Tank.Mechanics = 16.8
+	c.Scoring.Weights.Tank.Utility = 43.2
 	n = score.Score([]model.Fight{lone}, nil, nil, c)[0]
 	if n.Coverage != 15 || !n.Tenths.Present || n.Rank.Present {
 		t.Fatalf("at .15 %+v", n)
 	}
 	c = enchantWeightOnUsed(config(t))
 	c.Scoring.MeasureWeights["utility"] = map[string]float64{"future": 100}
-	c.Scoring.Confidence.MinCoverage = .525
+	c.Scoring.Confidence.MinCoverage = .56875 // 10+20+35*.625+5 of 100 (1.9.11 C1)
 	ns = score.Score([]model.Fight{f}, nil, reports, c)
 	if !playerScore(t, ns, f.Players[0]).Rank.Present {
 		t.Fatal("normal boundary excluded")
@@ -134,14 +137,15 @@ func TestNightWeightsAndConfidence(t *testing.T) {
 	ds := []model.Death{mt.DeathOf(a, wipe.ID, wipe.StartMs, model.CauseAvoidable).Owner(model.OwnerPlayer, a.Name).Build()}
 	ns := score.Score([]model.Fight{kill, wipe}, ds, nil, c)
 	n := ns[0]
-	// 100 at weight 1, 60 at weight 0.5*0.5; both have coverage .5.
-	if n.Tenths != model.Some(920) || n.Coverage != 50 || !slices.Contains(n.Fights[1].Flags, "lowConfidenceFight") {
+	// 100 at weight 1, 0 at weight 0.5*0.5; both have coverage .625
+	// (deaths 50 of the 80 that apply to a tank, 1.9.11 C1).
+	if n.Tenths != model.Some(800) || n.Coverage != 62 || !slices.Contains(n.Fights[1].Flags, "lowConfidenceFight") {
 		t.Fatalf("weighted %+v", n)
 	}
 	// Local span is 60s in both: the low-confidence flag must use server duration.
 	wipe.DurationMs = model.Some(45000)
 	n = score.Score([]model.Fight{kill, wipe}, ds, nil, c)[0]
-	if n.Tenths != model.Some(867) || slices.Contains(n.Fights[1].Flags, "lowConfidenceFight") {
+	if n.Tenths != model.Some(667) || slices.Contains(n.Fights[1].Flags, "lowConfidenceFight") {
 		t.Fatalf("duration boundary %+v", n)
 	}
 	trash := fixture("tank")
@@ -149,15 +153,15 @@ func TestNightWeightsAndConfidence(t *testing.T) {
 	trash.Boss = false
 	ds = []model.Death{mt.DeathOf(a, trash.ID, trash.StartMs, model.CauseAvoidable).Owner(model.OwnerPlayer, a.Name).Build()}
 	n = score.Score([]model.Fight{kill, trash, trash}, ds, nil, c)[0]
-	if n.Tenths != model.Some(980) {
+	if n.Tenths != model.Some(950) {
 		t.Fatalf("trash cap %+v", n)
 	}
 }
 func TestFractionalCoverageThreshold(t *testing.T) {
 	c := enchantWeightOnUsed(config(t))
 	c.Scoring.MeasureWeights["utility"] = map[string]float64{"future": 100}
-	c.Scoring.Weights.Tank.Mechanics = 30
-	c.Scoring.Weights.Tank.Utility = 30
+	c.Scoring.Weights.Tank.Mechanics = 16.8 // 16.8*.625/70 = .15 (1.9.11 C1, C2)
+	c.Scoring.Weights.Tank.Utility = 43.2
 	c.Scoring.Confidence.ProvisionalMinCoverage = .151
 	n := score.Score([]model.Fight{fixture("tank")}, nil, nil, c)[0]
 	if n.Tenths.Present || n.Fights[0].Tenths.Present || n.Coverage != 15 {

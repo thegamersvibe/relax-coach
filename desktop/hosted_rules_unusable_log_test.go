@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/thegamersvibe/relax-coach/desktop/raidrules"
 )
@@ -51,7 +50,7 @@ func TestHostedRulesNeverSaysKeptForAnUnusableCache(t *testing.T) {
 		offline := newHostedSite(t, func(_ http.ResponseWriter, _ *http.Request) {})
 		url := offline.URL
 		offline.Close()
-		if status := refreshHostedRules(context.Background(), hostedClient(t, url, true), dir, time.Second); status != "" {
+		if status := refreshHostedRules(context.Background(), hostedClient(t, url, true), dir, hostedTestBudget); status != "" {
 			t.Fatalf("status %q", status)
 		}
 		check(t, logs.String())
@@ -64,7 +63,7 @@ func TestHostedRulesNeverSaysKeptForAnUnusableCache(t *testing.T) {
 		t.Cleanup(func() { storeHostedRules = old })
 		body := rulesRevision(t, "4")
 		site := newHostedSite(t, serveSnapshot(body, hostedTag(body)))
-		if status := refreshHostedRules(context.Background(), hostedClient(t, site.URL, true), dir, time.Second); status != "" {
+		if status := refreshHostedRules(context.Background(), hostedClient(t, site.URL, true), dir, hostedTestBudget); status != "" {
 			t.Fatalf("status %q", status)
 		}
 		check(t, logs.String())
@@ -82,7 +81,7 @@ func TestHostedRulesSaysKeptForAUsableCacheAfterAFailedSave(t *testing.T) {
 	t.Cleanup(func() { storeHostedRules = old })
 	body := rulesRevision(t, "4")
 	site := newHostedSite(t, serveSnapshot(body, hostedTag(body)))
-	if status := refreshHostedRules(context.Background(), hostedClient(t, site.URL, true), dir, time.Second); status != "" {
+	if status := refreshHostedRules(context.Background(), hostedClient(t, site.URL, true), dir, hostedTestBudget); status != "" {
 		t.Fatalf("status %q", status)
 	}
 	if want := "hosted raid rules: could not save the download; kept the cached copy"; !strings.Contains(logs.String(), want) {

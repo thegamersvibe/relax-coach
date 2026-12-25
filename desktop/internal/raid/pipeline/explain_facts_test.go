@@ -51,6 +51,7 @@ func explainVariants(t *testing.T) map[string]ExplainInput {
 	in.Avoidable = map[string]AvoidHits{"Boiling Water": {Hits: 3, Damage: 9000}}
 	in.DamageTaken = 50000
 	v["avoidable"] = in
+	v["lone tank (1.9.11 C2)"] = noPeerInput(t, "tank", "output", "activity")
 	return v
 }
 
@@ -85,7 +86,7 @@ func TestExplainEveryLineHasAFactAndAConsequence(t *testing.T) {
 	for name, in := range explainVariants(t) {
 		why, next := explainShown(in)
 		for _, l := range why {
-			if !partLine.MatchString(l) && !wipesFact.MatchString(l) {
+			if !partLine.MatchString(l) && !wipesFact.MatchString(l) && !noPeerLine.MatchString(l) {
 				t.Errorf("%s: why line without a fact and its points: %q", name, l)
 			}
 		}
@@ -102,8 +103,8 @@ func TestExplainEveryLineHasAFactAndAConsequence(t *testing.T) {
 func TestExplainShowsOnlyPartsThatLostPoints(t *testing.T) {
 	why, next := explainShown(dpsInput(t))
 	want := []string{
-		"Output 0.0 (−38.9): 0.50× the same-role median boss damage, pooled over 1 boss pull (own boss damage ÷ role median rate × pull length; trash excluded; 4 same-role peers); alive 50% of those pulls, time dead counts as zero",
-		"Mechanics 60.0 (−8.9): 1 death charged to you (your own deaths in counted boss pulls: 1; killing blows: Shadow Bolt (1))",
+		"Output 0.0 (−27.7): 0.50× the same-role median boss damage, pooled over 1 boss pull (own boss damage ÷ role median rate × pull length; trash excluded; 4 same-role peers); alive 50% of those pulls, time dead counts as zero",
+		"Mechanics 60.0 (−6.3): 1 death charged to you (your own deaths in counted boss pulls: 1; killing blows: Shadow Bolt (1))",
 	}
 	if !reflect.DeepEqual(why, want) {
 		t.Fatalf("why:\n%s", strings.Join(why, "\n"))
@@ -123,6 +124,7 @@ func TestExplainNoFactNoLine(t *testing.T) {
 	for k := range in.Summary.Parts {
 		in.Summary.Parts[k] = big.NewRat(100, 1)
 	}
+	perfectNight(&in) // the night and pulls agree with the summary (COMPILED D27)
 	why, next := explainShown(in)
 	if why != nil || next != nil {
 		t.Fatalf("nothing to explain: %q / %q", why, next)

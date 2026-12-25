@@ -358,5 +358,47 @@
     "old": "strconv.ParseUint(f[2][2:], 16, 32)",
     "new": "strconv.ParseUint(f[2], 0, 32)",
     "killed_by": "TestInvalidActorFlagsSkipped"
+  },
+  {
+    "file": "desktop/internal/raid/logfmt/event.go",
+    "old": "e.Blocked, e.Crushing = blocked(f[p+5]), f[p+9] == \"1\"",
+    "new": "e.Blocked, e.Crushing = blocked(f[p+4]), f[p+9] == \"1\"",
+    "killed_by": "TestDamageBlockedAndCrushing",
+    "rule": "tank judging B: blocked is suffix field 6"
+  },
+  {
+    "file": "desktop/internal/raid/logfmt/event.go",
+    "old": "e.Blocked, e.Crushing = blocked(f[p+5]), f[p+9] == \"1\"",
+    "new": "e.Blocked, e.Crushing = blocked(f[p+5]), f[p+8] == \"1\"",
+    "killed_by": "TestDamageBlockedAndCrushing",
+    "rule": "tank judging B: crushing is suffix field 10"
+  },
+  {
+    "file": "desktop/internal/raid/logfmt/event.go",
+    "old": "e.Blocked, e.Crushing = blocked(f[p+5]), f[p+9] == \"1\"",
+    "new": "e.Blocked, e.Crushing = blocked(f[p+5]), f[p+9] != \"0\"",
+    "killed_by": "TestDamageBlockedAndCrushing",
+    "rule": "tank judging B: only 1 is crushing"
+  },
+  {
+    "file": "desktop/internal/raid/logfmt/event.go",
+    "old": "v, err := strconv.ParseUint(s, 10, 32)",
+    "new": "v, err := strconv.ParseUint(s, 10, 64)",
+    "killed_by": "TestDamageBlockedAndCrushing",
+    "rule": "tank judging B: a blocked value over uint32 is unknown, never wrapped"
+  },
+  {
+    "file": "desktop/internal/raid/logfmt/structure.go",
+    "old": "if id.V == 1 {",
+    "new": "if false && id.V == 1 {",
+    "killed_by": "TestOpenWorldZoneHasNoDifficulty",
+    "rule": "1.10.7 SPLIT-1107: open-world map 1 has no difficulty"
+  },
+  {
+    "file": "desktop/internal/raid/logfmt/structure.go",
+    "old": "if id.V == 1 {",
+    "new": "if true || id.V == 1 {",
+    "killed_by": "TestZoneDifficultyDistinctFromInstance",
+    "rule": "1.10.7 SPLIT-1107: an instance keeps its difficulty"
   }
 ]

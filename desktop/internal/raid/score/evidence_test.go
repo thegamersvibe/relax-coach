@@ -42,7 +42,7 @@ func evidenceCheck(ns []model.NightScore, c cfg.Config) error {
 			case "tank":
 				fw = c.Scoring.Weights.Tank
 			}
-			weights := map[string]float64{"output": fw.Output, "activity": fw.Activity, "mechanics": fw.Mechanics, "utility": fw.Utility, "preparation": fw.Preparation}
+			weights := map[string]float64{"output": fw.Output, "activity": fw.Activity, "mechanics": fw.Mechanics, "utility": fw.Utility, "preparation": fw.Preparation, "mana": fw.Mana}
 			fightSum, fightWeight, available := 0.0, 0.0, 0.0
 			for _, p := range f.Parts {
 				x := p.Evidence.Counts
@@ -82,6 +82,24 @@ func evidenceCheck(ns []model.NightScore, c cfg.Config) error {
 					raw["bag_gear"] = c.Scoring.CountStartScore - c.Scoring.CountPenalties["better_item_in_bags"]*value("better_gear_slots")
 				}
 				inner := c.Scoring.MeasureWeights[p.Name]
+				if p.Name == "mechanics" && f.Role == "tank" && inner["boss_swings"] > 0 {
+					// 1.9.11 C1: boss_swings never applies to a tank; the
+					// other measures are scaled back to the full weight.
+					all, applicable := 0.0, 0.0
+					for key, v := range inner {
+						all += v
+						if key != "boss_swings" {
+							applicable += v
+						}
+					}
+					scaled := map[string]float64{}
+					for key, v := range inner {
+						if key != "boss_swings" {
+							scaled[key] = v * all / applicable
+						}
+					}
+					inner = scaled
+				}
 				if p.Name == "output" && f.Role == "healer" {
 					inner = map[string]float64{"healer_team": c.Scoring.Healer.TeamShare * 100, "healer_individual": c.Scoring.Healer.IndividualShare * 100}
 				}
@@ -91,6 +109,19 @@ func evidenceCheck(ns []model.NightScore, c cfg.Config) error {
 				share := 1.0
 				if _, ok := c.Scoring.CountPenalties["missing_prep_item"]; ok && p.Name == "preparation" && x["measured.enchants"] == 0 {
 					share = (100 - inner["enchants"]) / 100
+				}
+				// 1.9.11 C2: a part with no role peer on the pull leaves the
+				// denominator; a lone healer's output keeps its team half.
+				if x["no_role_peer"] == 1 {
+					share = 0
+				}
+				// 1.10.5 section 13: need time under the low-confidence length
+				// leaves healer Activity out; an unscored mana part leaves too.
+				if x["need_short"] == 1 || p.Name == "mana" && !p.Tenths.Present {
+					share = 0
+				}
+				if p.Name == "output" && f.Role == "healer" && x["baseline_players"] <= 1 && x["measured.healer_team"] == 1 {
+					share = inner["healer_team"] / (inner["healer_team"] + inner["healer_individual"])
 				}
 				if len(inner) > 0 || slices.Contains(c.Scoring.CoreParts[f.Role], p.Name) {
 					available += weights[p.Name] * share
@@ -134,7 +165,7 @@ func evidenceCheck(ns []model.NightScore, c cfg.Config) error {
 	return nil
 }
 func TestEvidenceRecomputationAndAuraEdge(t *testing.T) {
-	c := config(t)
+	c := lowHealthConfig(t)
 	for _, f := range []model.Fight{healingFixture(), fixture("dps", "dps", "tank", "tank"), fixture("healer"), fixture("tank")} {
 		var rs []model.PrepReport
 		for _, a := range f.Players {
@@ -180,11 +211,14 @@ func TestCoverageWeightedNight(t *testing.T) {
 			b.ID = "low"
 			ns := score.Score([]model.Fight{a, b}, nil, nil, c)
 			n := playerScore(t, ns, a.Players[0])
-			// Exact coverage is 47.5/75 and 17.5/75; the denominator cancels.
+			// Exact coverage is 51.875/75 and 21.875/45 (tank mechanics at
+			// .625, 1.9.11 C1; the lone tank's output and activity leave his
+			// denominator, C2).
 			x, y := n.Fights[0], n.Fights[1]
-			want := int64(math.Round((float64(x.Tenths.V)*47.5 + float64(y.Tenths.V)*17.5) / 65))
-			if n.Tenths != model.Some(want) || n.Coverage != 43 {
-				t.Fatalf("night coverage weighting got %v/%d want %d/43", n.Tenths, n.Coverage, want)
+			wx, wy := 51.875/75, 21.875/45
+			want := int64(math.Round((float64(x.Tenths.V)*wx + float64(y.Tenths.V)*wy) / (wx + wy)))
+			if n.Tenths != model.Some(want) || n.Coverage != 58 {
+				t.Fatalf("night coverage weighting got %v/%d want %d/58", n.Tenths, n.Coverage, want)
 			}
 		})
 	}

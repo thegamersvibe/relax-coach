@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-var Version = "1.9.10" // May be overridden with -X main.Version for private verification builds.
+var Version = "2.0.0" // May be overridden with -X main.Version for private verification builds.
 const Repo = "thegamersvibe/relax-coach"
 const RulesSchema = 1
 
@@ -31,6 +31,7 @@ type Finding struct {
 	Fix      string
 	Where    string
 	Estimate bool
+	Better   string // a better reward whose standing the addon couldn't read, in its words; mostly empty
 }
 
 type CharView struct {
@@ -67,6 +68,8 @@ type SlotView struct {
 	Equipped, Weapon                          bool
 	GapPct                                    int
 	GapText                                   string // shown gain: "45%", ">100%" (pctText)
+	Better                                    string // as in Finding
+	BestNote                                  string // why the player may not get or wear the best item, in the addon's words; mostly empty
 }
 
 type TalentView struct {
@@ -172,6 +175,7 @@ func main() {
 		// The officers' raid rules are read beside it, under the same limit.
 		rulesDone := startHostedRulesRefresh()
 		refreshHostedBaselineAtStart()
+		refreshHostedMeleeAtStart() // W3 melee cells: nothing sent until score.MeleeCellsReady
 		rulesDone()
 	}
 	_, _ = raidConfig() // Retain the startup error for the Raids page, not a process exit.
@@ -325,7 +329,7 @@ func buildChars(db map[string]any) []CharView {
 		}
 		for _, f := range List(c["findings"]) {
 			fm := M(f)
-			cv.Findings = append(cv.Findings, Finding{N(fm["impact"]), S(fm["area"]), S(fm["text"]), S(fm["fix"]), S(fm["where"]), fm["estimate"] == true})
+			cv.Findings = append(cv.Findings, Finding{N(fm["impact"]), S(fm["area"]), S(fm["text"]), S(fm["fix"]), S(fm["where"]), fm["estimate"] == true, S(fm["better"])})
 		}
 		sess := List(c["sessions"])
 		cv.Sessions = len(sess)

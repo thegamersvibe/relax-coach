@@ -74,6 +74,13 @@ type partResult struct {
 	// Set only when this row used an external spec+boss baseline cell
 	// with at least 15 entries; a profile or role-peer baseline is not one.
 	specBaselineApplied bool
+	// notApplicable: a DRUID.feral output on an unclear-form pull (N3). It
+	// leaves the denominator exactly like a not-built part.
+	notApplicable bool
+	// addOnly: a healer's kept Utility (R1). It joins the fight score but not
+	// the coverage basis, so it never changes the fight's coverage, scored
+	// state, night weight, provisional status or rank threshold.
+	addOnly bool
 }
 
 func floor(a *big.Rat) int {
@@ -86,11 +93,43 @@ type measure struct {
 }
 
 func makePart(name string, measures []measure, weights map[string]float64, counts map[string]int64, c cfg.Config) partResult {
+	return makePartExact(name, measures, exactWeights(weights), counts, c)
+}
+
+// enabledWeights drops the sub-measures officers switched off from a part's
+// weight base and scales the rest to the same total (D8, second opinion
+// #8b), so the part keeps its full influence. An enabled measure with no
+// data still lowers the part's coverage, as before.
+func enabledWeights(weights map[string]float64, off func(string) bool) map[string]*big.Rat {
+	return enabledWeightsExact(exactWeights(weights), off)
+}
+
+func enabledWeightsExact(weights map[string]*big.Rat, off func(string) bool) map[string]*big.Rat {
+	total, on := integer(0), integer(0)
+	for k, w := range weights {
+		total = add(total, w)
+		if !off(k) {
+			on = add(on, w)
+		}
+	}
+	out := make(map[string]*big.Rat, len(weights))
+	if on.Sign() <= 0 {
+		return out
+	}
+	for k, w := range weights {
+		if !off(k) {
+			out[k] = div(mul(w, total), on)
+		}
+	}
+	return out
+}
+
+func exactWeights(weights map[string]float64) map[string]*big.Rat {
 	exact := make(map[string]*big.Rat, len(weights))
 	for key, value := range weights {
 		exact[key] = decimal(value)
 	}
-	return makePartExact(name, measures, exact, counts, c)
+	return exact
 }
 
 // Decimal shares must cross into integer rationals before scaling by 100.
@@ -130,30 +169,38 @@ func partWeights(role string, c cfg.Config) map[string]float64 {
 	case "tank":
 		w = c.Scoring.Weights.Tank
 	}
-	return map[string]float64{"output": w.Output, "activity": w.Activity, "mechanics": w.Mechanics, "utility": w.Utility, "preparation": w.Preparation}
+	return map[string]float64{"output": w.Output, "activity": w.Activity, "mechanics": w.Mechanics, "utility": w.Utility, "preparation": w.Preparation, "mana": w.Mana}
 }
 
 func combine(parts []partResult, weights map[string]float64, c cfg.Config) (model.Opt, int, *big.Rat) {
 	measured, weighted, available := integer(0), integer(0), integer(0)
+	// covered is the measured weight of the coverage basis: every part but
+	// an add-only Utility (R1).
+	covered := integer(0)
 	for _, p := range parts {
-		if p.NotBuilt {
+		if p.NotBuilt || p.notApplicable {
 			continue
 		}
 		weight := decimal(weights[p.Name])
 		if p.share != nil {
 			weight = mul(weight, p.share)
 		}
-		available = add(available, weight)
+		if !p.addOnly {
+			available = add(available, weight)
+		}
 		if !p.Tenths.Present {
 			continue
 		}
 		w := mul(weight, div(p.coverage, integer(100)))
 		measured = add(measured, w)
 		weighted = add(weighted, mul(w, div(integer(p.Tenths.V), integer(10))))
+		if !p.addOnly {
+			covered = add(covered, w)
+		}
 	}
-	exact := mul(div(measured, available), integer(100))
+	exact := mul(div(covered, available), integer(100))
 	coverage := floor(exact)
-	if !enough(exact, c.Scoring.Confidence.ProvisionalMinCoverage) || measured.Sign() == 0 {
+	if !enough(exact, c.Scoring.Confidence.ProvisionalMinCoverage) || covered.Sign() == 0 {
 		return model.Opt{}, coverage, exact
 	}
 	return points(div(weighted, measured), c), coverage, exact

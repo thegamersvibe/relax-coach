@@ -274,6 +274,7 @@ func retentionLoads() []retentionLoad {
 // equal the head's non-snapshot rows exactly; only snapshot-only rows of the
 // wider id set are added, in the room each cap leaves, and in a fixed order.
 func TestRetentionBaseRowsKeptAtEveryCap(t *testing.T) {
+	t.Parallel() // reads no mutable package state, env, cwd or shared files
 	for _, l := range retentionLoads() {
 		t.Run(l.name, func(t *testing.T) {
 			head, base := retentionWriters(t, l.snapshot)

@@ -67,6 +67,12 @@ def packed(rows, malformed=0):
             % (','.join(lua_str(s) for s in PACKED_SLOTS), ','.join(lua_str(s) for s in SPECS), rows_lua))
 
 
+class Lua:
+    """A fact value given as Lua source."""
+    def __init__(self, src): self.src = src
+    def __str__(self): return self.src
+
+
 def array(rows):
     return '{' + ',\n'.join('{%d,%s,%d,%d,1,%s,%s,%g}' % (iid, lua_str(slot), lo, hi, lua_str(spec), lua_str(fac), score)
                             for (iid, slot, lo, hi, score, fac, spec) in rows) + '}'
@@ -85,12 +91,17 @@ def equipped_rows(level, fac='Alliance', spec='protection'):
 
 
 def client(level, rows, facts, layout='packed', zone="Un'Goro Crater", equipped=SNAPSHOT, malformed=0, fdj=None,
-           early=None, early_facts=None, early_malformed=0, early_old=None):
+           early=None, early_facts=None, early_malformed=0, early_old=None, reps=None, folded=False, skills=None, crafts=None, locale=None):
     L = lupa.LuaRuntime(unpack_returned_tuples=True)
     L.execute(MOCK)
     G = L.globals()
     G.STATE.level = level
     G.STATE.zone = zone
+    G.EMPTY_ROUTE = L.table()
+    G.STATE.reps = L.table_from(reps or {})
+    G.STATE.folded = folded
+    if skills is not None:
+        G.STATE.skills = L.table_from(skills)
     G.STATE.talents = L.eval('{ {"Arms", {}}, {"Fury", {}}, {"Protection", {}} }')
     eq = L.table()
     for inv, iid in equipped.items():
@@ -107,6 +118,13 @@ def client(level, rows, facts, layout='packed', zone="Un'Goro Crater", equipped=
     if early_old:  # rows for an old warriorEarly1to9 array beside the packed 1-9 table (both names present)
         data += ', warriorEarly1to9 = %s' % array(early_old)
     L.execute('GearQuest = { Data = { %s, warriorItemFacts = %s } }' % (data, facts_lua(facts)))
+    if crafts is not None:  # GearQuest's own table: item id -> profession and the rank that crafts it
+        L.execute('GearQuest.CraftSkills = %s' % crafts)
+    if locale:  # a client in another language, and GearQuest's own translation of profession names (it has none for Mining)
+        L.execute('GetLocale = function() return "%s" end' % locale)
+        L.execute('GearQuest.Log = { EnglishProfession = function(_, name)'
+                  ' return ({ Ingenieurskunst = "Engineering", Schmiedekunst = "Blacksmithing",'
+                  ' Lederverarbeitung = "Leatherworking", Drachenlederverarbeitung = "Leatherworking" })[name] or name end }')
     L.execute('SPEC_GQ = "protection"; GearQuest.Spec = { GetDisplaySpec = function() return SPEC_GQ end,'
               ' GetDefaultSpec = function() return "arms" end,'
               ' GetOptions = function() return {{id="arms"},{id="fury"},{id="protection"}} end }')
@@ -570,6 +588,457 @@ _, _, _, c = client(5, low_rows, LOW_FACTS, zone='Elwynn Forest', equipped=LOW, 
 b = c.gear.slots[16].best
 check(b and b.id == EARLY_SWORD and c.gear.rows == len(LOW) + 1,
       f'both 1-9 names present: the packed picks win over the old array ({b and b.name}, {c.gear.rows})')
+
+# A reputation reward: blocked below the standing it asks for, a pick once the player has it.
+print('== reputation rewards')
+REP_GUN = 900700
+rep_facts = dict(FACTS)
+rep_facts[REP_GUN] = dict(name="Honored Rifle", reqLevel=45, sourceType="vendor", npc="Synthetic Quartermaster", zone="Un'Goro Crater",
+                          instructions="Bought from Synthetic Quartermaster.", reqRep=Lua('{{"Thorium Brotherhood","Honored"}}'))
+rows = equipped_rows(51) + [(REP_GUN, 'Ranged', 45, 60, 90.0, 'Alliance', 'protection')]
+for standing, name, why in ((6, 'Honored', None), (7, 'Revered', None),
+                            (5, 'Friendly', "needs Thorium Brotherhood Honored (you're Friendly)"),
+                            (None, 'faction not met', 'needs Thorium Brotherhood Honored')):
+    _, G, FC, c = client(51, rows, rep_facts, reps={'Thorium Brotherhood': standing} if standing else None)
+    got = FC.Gear.Eligibility(FC.Gear, G.GearQuest.Data.warriorItemFacts[REP_GUN], c.snapshot)
+    got = got[0] if isinstance(got, tuple) else got
+    b = ranged(c).best
+    check(got == why and bool(b and b.id == REP_GUN) == (why is None), f'{name}: {why or "the reward is a pick"} (got {got}, {b and b.name})')
+# A closed reputation group: a standing that isn't in the list is unknown, not missing. One that is in the list still counts.
+for standing, why in ((None, None), (5, "needs Thorium Brotherhood Honored (you're Friendly)"), (6, None)):
+    _, G, FC, c = client(51, rows, rep_facts, reps={'Thorium Brotherhood': standing} if standing else None, folded=True)
+    got = FC.Gear.Eligibility(FC.Gear, G.GearQuest.Data.warriorItemFacts[REP_GUN], c.snapshot)
+    got, notes = got if isinstance(got, tuple) else (got, None)
+    notes = list(notes.values()) if notes else []
+    want = ['asks for Thorium Brotherhood Honored; check your standing'] if standing is None else []
+    b = ranged(c).best
+    check(got == why and notes == want and bool(b and b.id == REP_GUN) == (why is None) and G.EXPANDED == 0,
+          f'a group is closed, standing {standing}: {why or want or "the reward is a pick"} (got {got}, {notes}, {b and b.name})')
+# A reward whose standing can't be read comes after every item the player can get, however good it is. It stays in the
+# list, so it is still the pick when nothing else is worth the trip, or for the second ring. Worn: the player has it.
+KNOWN_GUN, WEAK_GUN = 900701, 900702
+order_facts = dict(rep_facts)
+for iid, name in ((KNOWN_GUN, 'Plain Rifle'), (WEAK_GUN, 'Weak Rifle')):
+    order_facts[iid] = dict(name=name, reqLevel=45, sourceType='vendor', npc='Synthetic Smith', zone="Un'Goro Crater",
+                            instructions='Bought from Synthetic Smith.')
+known = rows + [(KNOWN_GUN, 'Ranged', 45, 60, 80.0, 'Alliance', 'protection')]
+weak = rows + [(WEAK_GUN, 'Ranged', 45, 60, 14.0, 'Alliance', 'protection')]
+FAR_GUN = 900705  # 270 points, but off the route it counts for 0.65 of that: less than the 200 of the reward worn
+order_facts[FAR_GUN] = dict(order_facts[KNOWN_GUN], name='Far Rifle', zone='Elwynn Forest')
+far = equipped_rows(51) + [(REP_GUN, 'Ranged', 45, 60, 200.0, 'Alliance', 'protection'),
+                           (FAR_GUN, 'Ranged', 45, 60, 270.0, 'Alliance', 'protection')]
+worn = dict(SNAPSHOT)
+worn[18] = REP_GUN
+for title, table, kw, want in (
+        ('unread standing, a known item is worth it: the known item', known, dict(folded=True), KNOWN_GUN),
+        ('standing read and high enough: the better reward', known, dict(folded=True, reps={'Thorium Brotherhood': 6}), REP_GUN),
+        ('unread standing, the known item is not worth a trip: the reward', weak, dict(folded=True), REP_GUN),
+        ('unread standing, but the player wears it: still not sent on a long trip', far, dict(folded=True, equipped=worn), REP_GUN)):
+    b = ranged(client(51, table, order_facts, **kw)[3]).best
+    check(bool(b) and b.id == want, f'{title} (got {b and b.name})')
+REP_GUN2 = 900706
+order_facts[REP_GUN2] = dict(rep_facts[REP_GUN], name='Second Honored Rifle')
+bare = {k: v for k, v in SNAPSHOT.items() if k != 18}
+only_unread = [r for r in rows if r[0] != SNAPSHOT[18]] + [(REP_GUN2, 'Ranged', 45, 60, 85.0, 'Alliance', 'protection')]
+b = ranged(client(51, only_unread, order_facts, folded=True, equipped=bare)[3]).best
+check(bool(b) and b.id == REP_GUN, f'empty slot, only unread rewards: the better one (got {b and b.name})')
+RING, REP_RING = 900703, 900704
+ring_facts = dict(order_facts)
+ring_facts[RING] = dict(order_facts[KNOWN_GUN], name='Plain Band')
+ring_facts[REP_RING] = dict(rep_facts[REP_GUN], name='Honored Band')
+bands = equipped_rows(51) + [(RING, 'Finger', 45, 60, 150.0, 'Alliance', 'protection'), (REP_RING, 'Finger', 45, 60, 160.0, 'Alliance', 'protection')]
+slots = client(51, bands, ring_facts, folded=True)[3].gear.slots
+notes = list(slots[12].best.notes.values()) if slots[12].best and slots[12].best.notes else []
+check(slots[11].best.id == RING and slots[12].best.id == REP_RING and notes == ['asks for Thorium Brotherhood Honored; check your standing'],
+      f'two rings: the known one first, the unread one second with its note (got {slots[11].best.name}, {slots[12].best.name}, {notes})')
+# The known item stays on top. A better reward whose standing can't be read is named in one line below it, once.
+LINE = '%s scores higher: asks for Thorium Brotherhood Honored; check your standing'
+RUNNER, SKILL_GUN, BAND2, FAR_REP = 900714, 900715, 900716, 900717
+better_facts = dict(ring_facts)
+better_facts[RUNNER] = dict(rep_facts[REP_GUN], name='Second Honored Rifle')
+better_facts[SKILL_GUN] = dict(order_facts[KNOWN_GUN], name='Smith Rifle', reqSkills=Lua('{{"Blacksmithing",225}}'))
+better_facts[BAND2] = dict(order_facts[KNOWN_GUN], name='Second Band')
+better_facts[FAR_REP] = dict(rep_facts[REP_GUN], name='Far Honored Rifle', zone='Elwynn Forest')
+
+
+def item(iid, score, slot='Ranged'):
+    return (iid, slot, 45, 60, score, 'Alliance', 'protection')
+
+
+SHUT, READ = dict(folded=True), dict(folded=True, reps={'Thorium Brotherhood': 6})
+TOO_LOW, NO_SKILL = dict(folded=True, reps={'Thorium Brotherhood': 5}), dict(folded=True, skills={})
+BOTH = [item(REP_GUN, 90.0), item(KNOWN_GUN, 80.0)]
+for title, extra, kw, top, want in (
+        ('reward 90, known gun 80', BOTH, SHUT, KNOWN_GUN, {18: LINE % 'Honored Rifle'}),
+        ('reward 80, known gun 90', [item(REP_GUN, 80.0), item(KNOWN_GUN, 90.0)], SHUT, KNOWN_GUN, {}),
+        ('the same score', [item(REP_GUN, 90.0), item(KNOWN_GUN, 90.0)], SHUT, KNOWN_GUN, {}),
+        ('standing read and high enough: the reward is the pick', BOTH, READ, REP_GUN, {}),
+        ('standing read and too low', BOTH, TOO_LOW, KNOWN_GUN, {}),
+        ('whole list read, faction not met', BOTH, {}, KNOWN_GUN, {}),
+        ('no known item: the reward is the pick, with its note', [item(REP_GUN, 90.0)], SHUT, REP_GUN, {}),
+        ('two rewards: only the better one', [item(RUNNER, 85.0)] + BOTH, SHUT, KNOWN_GUN, {18: LINE % 'Honored Rifle'}),
+        ('only a skill is unread', [item(SKILL_GUN, 90.0), item(KNOWN_GUN, 80.0)], NO_SKILL, KNOWN_GUN, {}),
+        ('an unread skill first, then the reward', [item(SKILL_GUN, 95.0)] + BOTH, NO_SKILL, KNOWN_GUN, {18: LINE % 'Honored Rifle'}),
+        ('a reward so far away that the known gun wins anyway', [item(FAR_REP, 90.0), item(KNOWN_GUN, 80.0)], SHUT, KNOWN_GUN, {}),
+        ('a nearer reward with a lower score', [item(REP_GUN, 80.0), item(FAR_GUN, 90.0)], SHUT, FAR_GUN, {}),
+        ('the reward is the pick for the second ring', [item(RING, 150.0, 'Finger'), item(REP_RING, 160.0, 'Finger')], SHUT, SNAPSHOT[18], {}),
+        ('two known rings: the better reward is named once',
+         [item(RING, 150.0, 'Finger'), item(BAND2, 140.0, 'Finger'), item(REP_RING, 160.0, 'Finger')], SHUT, SNAPSHOT[18], {11: LINE % 'Honored Band'})):
+    c = client(51, equipped_rows(51) + extra, better_facts, **kw)[3]
+    got = {inv: e.better.text for inv, e in c.gear.slots.items() if e.better}
+    check(c.lastError is None and got == want and ranged(c).best.id == top, f'{title}: {want or "no line"} (got {got}, {ranged(c).best.name})')
+# Two rewards and one known ring or trinket: the second slot picks the better reward, the first slot names the other one.
+NEXT, THIRD = 900718, 900719
+next_facts = dict(better_facts)
+next_facts[NEXT] = dict(rep_facts[REP_GUN], name='Next Band')
+next_facts[THIRD] = dict(rep_facts[REP_GUN], name='Third Band')
+
+
+def named_next(slot, extra=(), bags=()):
+    rows = [item(RING, 150.0, slot), item(NEXT, 170.0, slot), item(REP_RING, 190.0, slot)] + [item(i, s, slot) for i, s in extra]
+    L, G, FC, c = client(51, equipped_rows(51) + rows, next_facts, **SHUT)
+    if bags:
+        for iid in bags: G.LOCS[iid] = 'INVTYPE_FINGER' if slot == 'Finger' else 'INVTYPE_TRINKET'
+        G.STATE.bags = L.table_from(list(bags))
+        FC.Refresh(FC, 'test')
+    first = 11 if slot == 'Finger' else 13
+    return c.lastError, [(e.best.id, e.better and e.better.text) for e in (c.gear.slots[first], c.gear.slots[first + 1])] if c.gear.slots else None
+
+
+for slot in ('Finger', 'Trinket'):
+    for title, args, want in (
+            ('the first slot names the next reward', {}, [(RING, LINE % 'Next Band'), (REP_RING, None)]),
+            ('of three rewards the second one', dict(extra=[(THIRD, 160.0)]), [(RING, LINE % 'Next Band'), (REP_RING, None)]),
+            ('a next reward that scores lower than the pick', dict(extra=[(BAND2, 180.0)]), [(BAND2, LINE % 'Honored Band'), (RING, LINE % 'Next Band')]),
+            ('the next one is in the bags: no line for the third', dict(extra=[(THIRD, 160.0)], bags=[NEXT]), [(RING, None), (REP_RING, None)])):
+        got = named_next(slot, **args)
+        check(got == (None, want), f'{slot}, {title} (got {got})')
+# Two one-handers: the main hand picks the better reward. The other one is in the bags, but not listed there, because it is weaker
+# than the worn main hand. The off-hand must not send the player to check his standing for it.
+for bags, want in (([], LINE % 'Next Band'), ([NEXT], None)):
+    hands = [r for r in equipped_rows(51) if r[0] not in (SNAPSHOT[16], SNAPSHOT[17])] + [
+        item(SNAPSHOT[16], 180.0, 'MainHand'), item(SNAPSHOT[17], 60.0, 'SecondaryHand'), item(RING, 150.0, 'SecondaryHand')] + [
+        item(i, s, hand) for i, s in ((REP_RING, 210.0), (NEXT, 170.0)) for hand in ('MainHand', 'SecondaryHand')]
+    L, G, FC, c = client(51, hands, next_facts, **SHUT)
+    for iid in (RING, REP_RING, NEXT): G.LOCS[iid] = 'INVTYPE_WEAPON'
+    G.STATE.bags = L.table_from(bags)
+    FC.Refresh(FC, 'test')
+    mh, oh = c.gear.slots[16], c.gear.slots[17]
+    got = (mh.best.id, oh.best.id, oh.better and oh.better.text, len(c.gear.owned))
+    check(c.lastError is None and got == (REP_RING, RING, want, 0), f'off-hand, bags {bags}: {want or "no line"} (got {got})')
+# A name that isn't text counts as none: the item number is shown, and the gear section goes on.
+for bad in (Lua('{}'), Lua('true'), 7):
+    broken = dict(better_facts)
+    broken[REP_GUN] = dict(rep_facts[REP_GUN], name=bad)
+    c = client(51, equipped_rows(51) + BOTH, broken, **SHUT)[3]
+    e = c.gear and c.gear.slots and c.gear.slots[18]
+    got = e and e.better and e.better.text
+    check(c.lastError is None and got == LINE % f'item {REP_GUN}', f'a reward whose name is {bad}: its item number (got {c.lastError}, {got})')
+# A worn ring without a score gives no tip and the app shows "Not scored" there: the line goes to the ring that has a tip.
+RINGS = [item(RING, 150.0, 'Finger'), item(BAND2, 140.0, 'Finger'), item(REP_RING, 160.0, 'Finger')]
+for unscored, inv, top in ((11, 12, 'Second Band'), (12, 11, 'Plain Band')):
+    c = client(51, [r for r in equipped_rows(51) if r[0] != SNAPSHOT[unscored]] + RINGS, better_facts, **SHUT)[3]
+    got = {i: e.better.text for i, e in c.gear.slots.items() if e.better}
+    tips = [(top in f.text, f.better) for f in c.findings.values() if f.area == 'Gear' and 'Band' in f.text]
+    check(c.gear.slots[unscored].scoreStatus == 'unknown' and got == {inv: LINE % 'Honored Band'} and tips == [(True, LINE % 'Honored Band')],
+          f'ring {unscored - 10} has no score: the line is at ring {inv - 10} and in its tip (got {got}, {tips})')
+L, G, FC, c = client(51, equipped_rows(51) + BOTH, better_facts, folded=True)
+found = [f for f in c.findings.values() if f.area == 'Gear' and 'Ranged' in f.text]
+check(len(found) == 1 and 'Plain Rifle' in found[0].text and found[0].better == LINE % 'Honored Rifle' and 'Honored' not in found[0].fix,
+      f'one gear tip for the slot, the reward in its own line (got {[(f.text, f.fix, f.better) for f in found]})')
+bare_c = client(51, [r for r in equipped_rows(51) if r[0] != SNAPSHOT[18]] + BOTH, better_facts, folded=True, equipped=bare)[3]
+empty = [f.better for f in bare_c.findings.values() if f.text == 'Empty Ranged slot']
+check(empty == [LINE % 'Honored Rifle'], f'an empty slot has the line too (got {empty})')
+# A reward that is already in the bags or worn elsewhere needs no such line.
+for title, change in (('in the bags', 'bags'), ('worn in another slot', 'equipped')):
+    c2 = client(51, equipped_rows(51) + BOTH, better_facts, folded=True)
+    snap = c2[3].snapshot
+    if change == 'bags': snap.bags = c2[0].eval('{ { id = %d, loc = "INVTYPE_RANGEDRIGHT" } }' % REP_GUN)
+    else: snap.equipped[17] = c2[0].eval('{ id = %d }' % REP_GUN)
+    e = c2[2].Gear.Audit(c2[2].Gear, snap).slots[18]
+    check(e.best.id == KNOWN_GUN and not e.better, f'a reward {title}: no line (got {e.best.name}, {e.better and e.better.text})')
+FC.UI.Toggle(FC.UI)
+window = FC.UI.frame.text.GetText(FC.UI.frame.text)
+levelup = FC.LevelUp.Text(FC.LevelUp, FC.LevelUp.Build(FC.LevelUp, c))
+# /coach top prints three tips: leave only this one
+FC.Refresh = L.eval('function() end')
+c.findings = L.table_from(found)
+said = len(G.CHAT)
+G.SlashCmdList.FOREVERCOACH('top')
+chat = '\n'.join(str(G.CHAT[i]) for i in range(said + 1, len(G.CHAT) + 1))
+for place, text in (('window', window), ('level-up list', levelup), ('/coach top', chat)):
+    at = text.find('Plain Rifle')
+    check(text.count(LINE % 'Honored Rifle') == 1 and 0 <= at < text.find(LINE % 'Honored Rifle'), f'{place}: the known gun, then the line (got {text!r})')
+
+# A two-hander with an unread standing doesn't hide the off-hand the player can get; one worn, or surely available, does.
+STAFF, SHIELD = 900707, 900708
+hand_facts = dict(order_facts)
+hand_facts[STAFF] = dict(rep_facts[REP_GUN], name='Honored Greatsword')
+hand_facts[SHIELD] = dict(order_facts[KNOWN_GUN], name='Plain Shield')
+hands = equipped_rows(51) + [(STAFF, 'MainHand', 45, 60, 160.0, 'Alliance', 'protection'), (SHIELD, 'SecondaryHand', 45, 60, 150.0, 'Alliance', 'protection')]
+for title, kw, worn_2h, want in (('unread two-hander', dict(folded=True), False, SHIELD),
+                                 ('unread two-hander, a two-hander worn', dict(folded=True), True, None),
+                                 ('two-hander, standing read and high enough', dict(reps={'Thorium Brotherhood': 6}), False, None)):
+    _, G, FC, c = client(51, hands, hand_facts, **kw)
+    G.LOCS[STAFF] = 'INVTYPE_2HWEAPON'
+    if worn_2h: G.LOCS[SNAPSHOT[16]] = 'INVTYPE_2HWEAPON'
+    FC.Refresh(FC, 'test')
+    mh, oh = c.gear.slots[16].best, c.gear.slots[17].best
+    check(mh.id == STAFF and mh.loc == 'INVTYPE_2HWEAPON' and (oh and oh.id) == want,
+          f'{title}: {"the off-hand is still advised" if want else "no off-hand"} (got {mh.name}, {oh and oh.name})')
+
+# "You can craft it" needs the rank in GearQuest's CraftSkills table. A lower rank counts like no profession.
+# reqSkills is another rank: the one to wear the item, whoever made it and wherever it comes from.
+print('== crafted items and the profession rank')
+HELM, PLAIN_HELM = 900710, 900711
+helm_rows = equipped_rows(60) + [(HELM, 'Head', 55, 60, 100.0, 'Alliance', 'protection'),
+                                 (PLAIN_HELM, 'Head', 55, 60, 90.0, 'Alliance', 'protection')]
+
+
+def craft_table(profession, skill):
+    return '{ [%d] = { profession = "%s", skill = %s, spellId = 1 } }' % (HELM, profession, skill)
+
+
+def helm(skills, crafts, folded=False, locale=None, **fact):
+    facts = dict(FACTS)
+    facts[HELM] = dict(name='Crafted Helm', reqLevel=55, sourceType='profession', profession='Blacksmithing',
+                       instructions='Crafted with Blacksmithing (requires skill 1).')
+    facts[HELM].update(fact)
+    facts[PLAIN_HELM] = dict(name='Plain Helm', reqLevel=55, sourceType='vendor', npc='Synthetic Smith', zone="Un'Goro Crater",
+                             instructions='Bought from Synthetic Smith.')
+    _, G, FC, c = client(60, helm_rows, facts, skills=skills, folded=folded, crafts=crafts, locale=locale)
+    if not (c.gear and c.gear.slots and c.gear.slots[1]):
+        return f'no gear advice: {c.lastError}'
+    s = c.gear.slots[1]
+    f = G.GearQuest.Data.warriorItemFacts[HELM]
+    try:
+        _, factor, label, _ = FC.Route.Place(FC.Route, f, c.snapshot, G.EMPTY_ROUTE, HELM)
+        got = FC.Gear.Eligibility(FC.Gear, f, c.snapshot, HELM)
+    except lupa.LuaError as e:
+        return f'Lua error: {e}'
+    why, notes = got if isinstance(got, tuple) else (got, None)
+    return s.best.name, factor, label, why, list(notes.values()) if notes else []
+
+
+CAN, ASK = (1, 'you can craft it if you know the recipe'), (0.8, 'crafted (buy it or ask a crafter)')
+SMITH = craft_table('Blacksmithing', 300)
+LOW = ['Blacksmithing 300 needed to craft it']
+for title, skills, crafts, best, place, notes in (
+        ('no profession', {'First Aid': 40}, SMITH, 'Plain Helm', ASK, []),
+        ('rank 1 of 300', {'Blacksmithing': 1}, SMITH, 'Plain Helm', ASK, LOW),
+        ('rank 150 of 300', {'Blacksmithing': 150}, SMITH, 'Plain Helm', ASK, LOW),
+        ('rank 299 of 300', {'Blacksmithing': 299}, SMITH, 'Plain Helm', ASK, LOW),
+        ('rank 300 of 300', {'Blacksmithing': 300}, SMITH, 'Crafted Helm', CAN, []),
+        ('another profession at 300', {'Tailoring': 300}, SMITH, 'Plain Helm', ASK, []),
+        ('the profession is the one in the table', {'Blacksmithing': 300}, craft_table('Tailoring', 300), 'Plain Helm', ASK, []),
+        ('no entry for the item', {'Blacksmithing': 300}, '{}', 'Plain Helm', ASK, []),
+        ('an entry without a rank', {'Blacksmithing': 300}, craft_table('Blacksmithing', 'nil'), 'Plain Helm', ASK, []),
+        ('an entry that is no table', {'Blacksmithing': 300}, '{ [%d] = 300 }' % HELM, 'Plain Helm', ASK, []),
+        ('a GearQuest without the table', {'Blacksmithing': 300}, None, 'Plain Helm', ASK, [])):
+    got = helm(skills, crafts)
+    check(got == (best, *place, None, notes), f'{title}: {best}, "{place[1]}" (got {got})')
+got = helm({}, SMITH, folded=True)
+check(got == ('Plain Helm', *ASK, None, []), f'profession in a closed group: nothing is claimed (got {got})')
+
+# Two items of one profession: each has its own rank in the table (the two are real entries).
+_, G, FC, c = client(60, helm_rows, FACTS, skills={'Blacksmithing': 150}, crafts='{ [2852] = { profession = "Blacksmithing", skill = 15 },'
+                     ' [7928] = { profession = "Blacksmithing", skill = 225 } }')
+got = [FC.Route.CanCraft(FC.Route, i, c.snapshot.skills) for i in (2852, 7928)]
+check(got == [True, (False, 'Blacksmithing', 225)], f'Blacksmithing 150 crafts the item of rank 15, not the one of rank 225 (got {got})')
+
+# An entry without a profession says nothing, also when GearQuest can't translate a name.
+for entry in ('{ skill = 75 }', '{ skill = 75, profession = 7 }'):
+    for log in ('nil', '{}', '{ EnglishProfession = function() end }', '{ EnglishProfession = function() return 7 end }'):
+        L, G, FC, c = client(60, helm_rows, FACTS, skills={'First Aid': 300}, crafts='{ [%d] = %s }' % (HELM, entry))
+        L.execute('GearQuest.Log = ' + log)
+        got = FC.Route.CanCraft(FC.Route, HELM, c.snapshot.skills)
+        check(got is False, f'entry {entry}, Log {log}: nothing is claimed (got {got})')
+
+# GearQuest gives a specialisation the name of its profession. If the client lists both, the higher rank counts.
+for names in (('Lederverarbeitung', 'Drachenlederverarbeitung'), ('Leatherworking', 'Drachenlederverarbeitung')):
+    for ranks in ((300, 1), (1, 300)):
+        skills = dict(zip(names, ranks))
+        got = helm(skills, craft_table('Leatherworking', 300), locale='deDE', profession='Leatherworking')
+        check(got == ('Crafted Helm', *CAN, None, []), f'two skills with one English name, {skills}: the higher rank counts (got {got})')
+
+print('== the rank to wear an item')
+STONE = dict(profession='Alchemy', instructions='Crafted with Alchemy (requires skill 1).', reqSkills=Lua('{{"Alchemy",275}}'))
+XTREME = dict(profession='Engineering', instructions='Crafted with Engineering (requires skill 1).', reqSkills=Lua('{{"Engineering",215}}'))
+BOOTS = dict(XTREME, reqSkills=Lua('{{"Engineering",225}}'))
+QUEST = dict(sourceType='quest_reward', zone="Un'Goro Crater", instructions="Reward from quest 'A Near Test'.", profession=Lua('nil'),
+             reqSkills=Lua('{{"Blacksmithing",225}}'))
+HERE = (1, "here (Un'Goro Crater)")
+TWO = Lua('{{"Engineering",100},{"Mining",175}}')
+for title, skills, crafts, folded, fact, want in (
+        # the two items whose wear rank is below their crafting rank
+        ("Alchemist's Stone at 274", {'Alchemy': 274}, craft_table('Alchemy', 300), False, STONE,
+         ('Plain Helm', *ASK, 'needs Alchemy 275 to wear it', [])),
+        ("Alchemist's Stone at 275", {'Alchemy': 275}, craft_table('Alchemy', 300), False, STONE,
+         ('Plain Helm', *ASK, None, ['Alchemy 300 needed to craft it'])),
+        ("Alchemist's Stone at 300", {'Alchemy': 300}, craft_table('Alchemy', 300), False, STONE, ('Crafted Helm', *CAN, None, [])),
+        ('Spellpower Goggles Xtreme at 220', {'Engineering': 220}, craft_table('Engineering', 225), False, XTREME,
+         ('Plain Helm', *ASK, None, ['Engineering 225 needed to craft it'])),
+        # the older fault: Goblin Rocket Boots offered to someone without Engineering
+        ('skill missing', {'First Aid': 40}, '{}', False, BOOTS, ('Plain Helm', *ASK, 'needs Engineering 225 to wear it', [])),
+        ('skills not read', {}, '{}', True, BOOTS, ('Plain Helm', *ASK, None, ['needs Engineering 225 to wear it; check your rank'])),
+        ('a group closed, but the rank is known and too low', {'Engineering': 224}, '{}', True, BOOTS,
+         ('Plain Helm', *ASK, 'needs Engineering 225 to wear it', [])),
+        ('quest reward, skill missing', {'First Aid': 40}, None, False, QUEST, ('Plain Helm', *HERE, 'needs Blacksmithing 225 to wear it', [])),
+        ('quest reward, one rank too low', {'Blacksmithing': 224}, None, False, QUEST,
+         ('Plain Helm', *HERE, 'needs Blacksmithing 225 to wear it', [])),
+        ('quest reward, rank high enough', {'Blacksmithing': 225}, None, False, QUEST, ('Crafted Helm', *HERE, None, [])),
+        # like a reputation that can't be read: what the player can surely wear goes first
+        ('quest reward, skills not read', {}, None, True, QUEST,
+         ('Plain Helm', *HERE, None, ['needs Blacksmithing 225 to wear it; check your rank'])),
+        ('entries that can\'t be read say nothing', {'First Aid': 40}, None, False, dict(QUEST, reqSkills=Lua('{7,{"Mining"},{nil,5}}')),
+         ('Crafted Helm', *HERE, None, [])),
+        ('two skills, the second missing', {'Engineering': 100}, None, False, dict(QUEST, reqSkills=TWO),
+         ('Plain Helm', *HERE, 'needs Mining 175 to wear it', [])),
+        ('two skills, both high enough', {'Engineering': 100, 'Mining': 175}, None, False, dict(QUEST, reqSkills=TWO),
+         ('Crafted Helm', *HERE, None, []))):
+    got = helm(skills, crafts, folded=folded, **fact)
+    check(got == want, f'{title}: {want[0]}, {want[3] or want[4] or "no remark"} (got {got})')
+
+# Coach reads the names the client shows; GearQuest's data has the English ones.
+UNREAD = 'needs %s to wear it; check your rank'
+MINER = dict(QUEST, reqSkills=Lua('{{"Mining",175}}'))
+for title, skills, crafts, fact, want in (
+        ('crafting rank reached', {'Schmiedekunst': 300}, SMITH, {}, ('Crafted Helm', *CAN, None, [])),
+        ('crafting rank too low', {'Schmiedekunst': 299}, SMITH, {}, ('Plain Helm', *ASK, None, LOW)),
+        ('rank to wear it reached', {'Ingenieurskunst': 225}, '{}', BOOTS, ('Plain Helm', *ASK, None, [])),
+        ('rank to wear it too low', {'Ingenieurskunst': 224}, '{}', BOOTS, ('Plain Helm', *ASK, 'needs Engineering 225 to wear it', [])),
+        ('a skill GearQuest has no translation for', {'Bergbau': 300}, None, MINER, ('Plain Helm', *HERE, None, [UNREAD % 'Mining 175'])),
+        ('no such skill in the list', {'Erste Hilfe': 40}, '{}', BOOTS, ('Plain Helm', *ASK, None, [UNREAD % 'Engineering 225']))):
+    got = helm(skills, crafts, locale='deDE', **fact)
+    check(got == want, f'German client, {title}: {want[0]}, {want[3] or want[4] or "no remark"} (got {got})')
+got = helm({'First Aid': 40}, '{}', locale='enGB', **BOOTS)
+check(got == ('Plain Helm', *ASK, 'needs Engineering 225 to wear it', []), f'British client, skill missing: left out (got {got})')
+
+# The same rank for an upgrade that is already in the bags.
+bag_facts = dict(FACTS)
+bag_facts[HELM] = dict(QUEST, name='Bag Helm', reqLevel=55)
+del bag_facts[HELM]['profession']
+bag_rows = equipped_rows(60) + [(HELM, 'Head', 55, 60, 100.0, 'Alliance', 'protection')]
+for title, skills, folded, want in (('skill missing', {'First Aid': 40}, False, []), ('rank too low', {'Blacksmithing': 224}, False, []),
+                                    ('rank high enough', {'Blacksmithing': 225}, False, [HELM]), ('skills not read', {}, True, [HELM])):
+    L, G, FC, c = client(60, bag_rows, bag_facts, skills=skills, folded=folded)
+    c.snapshot.bags = L.eval('{ { id = %d, loc = "INVTYPE_HEAD" } }' % HELM)
+    got = [o.id for o in FC.Gear.Audit(FC.Gear, c.snapshot).owned.values()]
+    check(got == want, f'helm in the bags, {title}: {"offered" if want else "not offered"} (got {got})')
+
+# An unread skill: the bag item is listed with the note, behind what the player can surely wear, and hides no other advice.
+NECK, CLOAK = 900712, 900713
+two_rows = bag_rows + [(PLAIN_HELM, 'Head', 55, 60, 90.0, 'Alliance', 'protection'), (NECK, 'Neck', 55, 60, 90.0, 'Alliance', 'protection')]
+four_rows = two_rows + [(CLOAK, 'Back', 55, 60, 90.0, 'Alliance', 'protection')]
+two_facts = dict(bag_facts)
+two_facts[PLAIN_HELM] = dict(name='Plain Helm', reqLevel=55, sourceType='vendor', npc='Synthetic Smith', zone="Un'Goro Crater",
+                             instructions='Bought from Synthetic Smith.')
+two_facts[NECK] = dict(two_facts[PLAIN_HELM], name='Plain Neck')
+two_facts[CLOAK] = dict(two_facts[PLAIN_HELM], name='Plain Cloak')
+NOTE = 'needs Blacksmithing 225 to wear it; check your rank'
+
+
+def bag_lines(bags, rows=two_rows, **kw):
+    """Coach's gear lines with these items in the bags, best first: (the line, what to do)."""
+    L, _, FC, c = client(60, rows, two_facts, **kw)
+    c.snapshot.bags = L.table_from([L.table_from(dict(id=i, loc=loc)) for i, loc in bags])
+    c.gear = FC.Gear.Audit(FC.Gear, c.snapshot)
+    return [(f.text, f.fix) for f in FC.Audit.Run(FC.Audit, c).values() if f.area == 'Gear']
+
+
+BAG_HELM, BAG_PLAIN, BAG_NECK = (HELM, 'INVTYPE_HEAD'), (PLAIN_HELM, 'INVTYPE_HEAD'), (NECK, 'INVTYPE_NECK')
+for title, kw in (('skills closed', dict(skills={}, folded=True)), ('German client', dict(skills={'Bergbau': 1}, locale='deDE'))):
+    got = bag_lines([BAG_HELM], **kw)
+    head = [(t, f) for t, f in got if 'Head' in t]
+    check(len(head) == 2 and 'Plain Helm' in head[0][0] and 'Bag Helm' in head[1][0] and NOTE in head[1][1] and NOTE not in head[0][1],
+          f'{title}: the vendor helm first, then the bag helm with the note (got {got})')
+    got = [t for t, _ in bag_lines([BAG_HELM, BAG_PLAIN, BAG_NECK], **kw) if 'in your bags' in t]
+    check(len(got) == 3 and 'Bag Helm' in got[2], f'{title}: what he can surely wear goes first in the bags (got {got})')
+got = [t for t, _ in bag_lines([BAG_HELM, BAG_PLAIN, BAG_NECK, (CLOAK, 'INVTYPE_CLOAK')], four_rows, skills={}, folded=True) if 'in your bags' in t]
+check(len(got) == 3 and not any('Bag Helm' in t for t in got), f'only three bag lines: the three he can surely wear (got {got})')
+got = [(t, f) for t, f in bag_lines([BAG_HELM], bag_rows, skills={}, folded=True) if 'Bag Helm' in t + f]
+check(len(got) == 1 and 'in your bags' in got[0][0] and NOTE in got[0][1], f'no trip for the item that is in the bags (got {got})')
+got = [(t, f) for t, f in bag_lines([BAG_HELM], skills={'Blacksmithing': 225}) if 'Head' in t]
+check(len(got) == 1 and 'Bag Helm' in got[0][0] and 'needs' not in got[0][1], f'rank read and high enough: one line, no note (got {got})')
+
+# The desktop app reads gear.owned from the save. test/gear_owned_save.lua is what Gear.lua saves for two bag upgrades, one with
+# the note; desktop/gear_view_test.go reads the same file. After a wanted change: python -I -B test/gear_test.py --write-save
+SAVE = os.path.join(ROOT, 'test', 'gear_owned_save.lua')
+
+
+def lua_text(v, ind=''):
+    if lupa.lua_type(v) == 'table' or isinstance(v, dict):
+        rows = [(f'[{k}]' if isinstance(k, int) else k, x) for k, x in sorted(v.items(), key=lambda kv: str(kv[0]))]
+        return '{\n' + ''.join(f'{ind}  {k} = {lua_text(x, ind + "  ")},\n' for k, x in rows) + ind + '}'
+    return lua_str(v) if isinstance(v, str) else {True: 'true', False: 'false'}[v] if isinstance(v, bool) else '%g' % v
+
+
+L, G, FC, c = client(60, two_rows, two_facts, skills={}, folded=True)
+G.STATE.bags = L.table_from([HELM, NECK])
+FC.Refresh(FC, 'test')
+(saved,) = G.ForeverCoachDB.chars.values()
+got = 'ForeverCoachDB = ' + lua_text(dict(schema=G.ForeverCoachDB.schema, chars=dict(Probe=dict(
+    snapshot=dict(name='Probe', level=saved.snapshot.level, equipped={i: dict(id=saved.snapshot.equipped[i].id) for i in (1, 2)},
+                  equipmentState={i: saved.snapshot.equipmentState[i] for i in (1, 2)}),
+    gear=dict(status=saved.gear.status, slots={i: dict(scoreStatus=saved.gear.slots[i].scoreStatus) for i in (1, 2)},
+              owned=saved.gear.owned))))) + '\n'
+if '--write-save' in sys.argv:
+    open(SAVE, 'w', encoding='utf-8', newline='\n').write(got)
+want = open(SAVE, encoding='utf-8').read() if os.path.exists(SAVE) else ''
+check(got == want, f'the bag upgrades are saved as the desktop app reads them (test/gear_owned_save.lua){"" if got == want else ", got:" + chr(10) + got}')
+
+# The same for test/gear_better_save.lua: a known gun with a better reward below it, and Coach's tip for that slot.
+BETTER_SAVE = os.path.join(ROOT, 'test', 'gear_better_save.lua')
+_, G, _, _ = client(51, equipped_rows(51) + BOTH, better_facts, folded=True)
+(saved,) = G.ForeverCoachDB.chars.values()
+got = 'ForeverCoachDB = ' + lua_text(dict(schema=G.ForeverCoachDB.schema, chars=dict(Probe=dict(
+    snapshot=dict(name='Probe', level=saved.snapshot.level, equipped={18: dict(id=saved.snapshot.equipped[18].id)},
+                  equipmentState={18: saved.snapshot.equipmentState[18]}),
+    gear=dict(status=saved.gear.status, slots={18: saved.gear.slots[18]}),
+    findings={1: next(f for f in saved.findings.values() if 'Plain Rifle' in f.text)})))) + '\n'
+if '--write-save' in sys.argv:
+    open(BETTER_SAVE, 'w', encoding='utf-8', newline='\n').write(got)
+want = open(BETTER_SAVE, encoding='utf-8').read() if os.path.exists(BETTER_SAVE) else ''
+check(got == want, f'the better reward is saved as the desktop app reads it (test/gear_better_save.lua){"" if got == want else ", got:" + chr(10) + got}')
+
+# The same for test/gear_slot_note_save.lua: the best head item is in the bags, and its profession rank can't be read.
+SLOT_NOTE_SAVE = os.path.join(ROOT, 'test', 'gear_slot_note_save.lua')
+L, G, FC, c = client(60, bag_rows, bag_facts, skills={}, folded=True)
+G.STATE.bags = L.table_from([HELM])
+FC.Refresh(FC, 'test')
+(saved,) = G.ForeverCoachDB.chars.values()
+got = 'ForeverCoachDB = ' + lua_text(dict(schema=G.ForeverCoachDB.schema, chars=dict(Probe=dict(
+    snapshot=dict(name='Probe', level=saved.snapshot.level, equipped={1: dict(id=saved.snapshot.equipped[1].id)},
+                  equipmentState={1: saved.snapshot.equipmentState[1]}),
+    gear=dict(status=saved.gear.status, slots={1: saved.gear.slots[1]}, owned=saved.gear.owned))))) + '\n'
+if '--write-save' in sys.argv:
+    open(SLOT_NOTE_SAVE, 'w', encoding='utf-8', newline='\n').write(got)
+want = open(SLOT_NOTE_SAVE, encoding='utf-8').read() if os.path.exists(SLOT_NOTE_SAVE) else ''
+check(got == want, f'the note of the best item is saved as the desktop app reads it (test/gear_slot_note_save.lua){"" if got == want else ", got:" + chr(10) + got}')
+
+# One crafting rank in the line, never GearQuest's "(requires skill 1)" beside it.
+line_rows = equipped_rows(60) + [(HELM, 'Head', 55, 60, 400.0, 'Alliance', 'protection')]
+line_facts = dict(FACTS)
+line_facts[HELM] = dict(name='Crafted Helm', reqLevel=55, sourceType='profession', profession='Blacksmithing',
+                        instructions='Crafted with Blacksmithing (requires skill 1).')
+_, _, _, c = client(60, line_rows, line_facts, skills={'Blacksmithing': 299}, crafts=SMITH)
+line = [str(t.fix) for t in c.findings.values() if 'Crafted Helm' in str(t.fix)]
+check(len(line) == 1 and line[0].endswith('Crafted with Blacksmithing. (Blacksmithing 300 needed to craft it)') and 'requires skill' not in line[0],
+      f'the line for a crafted helm names one rank (got {line})')
+
+# A one-hand weapon that is best for both hands: the copy in the bags goes in one, a second copy for the other is still advised.
+SWORD = 900714
+two_facts[SWORD] = dict(two_facts[PLAIN_HELM], name='Plain Sword')
+sword_rows = equipped_rows(60) + [(iid, slot, 55, 60, score, 'Alliance', 'protection') for iid, slot, score in (
+    (SWORD, 'MainHand', 200.0), (SWORD, 'SecondaryHand', 200.0), (PLAIN_HELM, 'Head', 400.0), (NECK, 'Neck', 400.0), (CLOAK, 'Back', 400.0))]
+for title, bags in (('alone', []), ('beside three better upgrades', [BAG_PLAIN, BAG_NECK, (CLOAK, 'INVTYPE_CLOAK')])):
+    got = [t for t, _ in bag_lines([(SWORD, 'INVTYPE_WEAPON')] + bags, sword_rows) if 'Plain Sword' in t]
+    want = ([] if bags else ['Upgrade in your bags: Plain Sword for Main Hand']) + ['Off Hand: Plain Sword is >100% better']
+    check(got == want, f'a sword in the bags {title}: the other hand keeps its advice (got {got})')
+for inv, loc in ((11, 'INVTYPE_FINGER'), (13, 'INVTYPE_TRINKET')):  # never the same ring or trinket twice
+    pair_rows = [r if r[0] != SNAPSHOT[inv + 1] else r[:4] + (30.0,) + r[5:] for r in equipped_rows(60)]
+    got = [t for t, _ in bag_lines([(NECK, loc)], pair_rows + [(NECK, GQ_SLOT[inv], 55, 60, 200.0, 'Alliance', 'protection')]) if 'Plain Neck' in t]
+    check(len(got) == 1 and 'in your bags' in got[0], f'a {GQ_SLOT[inv].lower()} in the bags: no trip for a second one (got {got})')
 
 print()
 print(f'{len(fails)} failed' if fails else 'ALL PASS')

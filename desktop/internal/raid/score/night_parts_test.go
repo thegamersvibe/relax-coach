@@ -22,11 +22,20 @@ func TestNightRolePartsUsesElectedRole(t *testing.T) {
 	fights := []model.Fight{{ID: "kill", Boss: true, Success: model.Some(1)}, {ID: "wipe", Boss: true, Success: model.Some(0)}, {ID: "trash"}, {ID: "unscored", Boss: true, Success: model.Some(1)}}
 	n := model.NightScore{PlayerID: "a", Fights: []model.FightScore{nightPartFight("kill", "tank", 700), nightPartFight("wipe", "healer", 400), nightPartFight("trash", "dps", 800), nightPartFight("unscored", "dps", 800)}}
 	n.Fights[3].Tenths = model.Opt{}
-	for _, flags := range [][]string{nil, {"lowConfidenceFight"}} {
-		n.Fights[0].Flags = flags
+	// 1.9.11 R1: the boss pull he tanked (kill, 70) counts in his dps night
+	// at its weight beside the dps boss pull (80), and from 1.10.4 so does
+	// the boss pull he healed (wipe, 40; a progress wipe weighs as a kill);
+	// trash keeps its 0.05 share: .95*(2*70+2*40+2*80)/6 + .05*80 = 385/6,
+	// or with the tank kill's short weight (2*.25)
+	// .95*(.5*70+2*40+2*80)/4.5 + .05*80 = 1117/18.
+	for _, tc := range []struct {
+		flags []string
+		want  *big.Rat
+	}{{nil, big.NewRat(385, 6)}, {[]string{"lowConfidenceFight"}, big.NewRat(1117, 18)}} {
+		n.Fights[0].Flags = tc.flags
 		got, err := score.NightRoleParts(model.RunRaid, fights, n, c)
 		// Bosses tie 1/1/1; dps wins on all fights (2), whatever the weights.
-		if err != nil || got.Role != "dps" || got.Split || got.Parts["output"].Cmp(big.NewRat(80, 1)) != 0 {
+		if err != nil || got.Role != "dps" || got.Split || got.Parts["output"].Cmp(tc.want) != 0 {
 			t.Fatalf("elected role %+v %v", got, err)
 		}
 	}

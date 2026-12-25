@@ -13,7 +13,6 @@ import (
 	"reflect"
 	"sort"
 	"testing"
-	"testing/fstest"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
@@ -21,45 +20,24 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
 )
 
+// dupSpellRules is the retired Gharalis entry with Rotting Spit on the listed
+// pair {3345,1328846} (spitOnWater, so the officer entries below reach it),
+// plus a tank-only copy of the Rotting Spit pool mechanic on the same spell.
 func dupSpellRules(t *testing.T) fs.FS {
 	t.Helper()
-	root := os.DirFS("../../../../rules/raid")
-	m := fstest.MapFS{}
-	entries, err := fs.ReadDir(root, ".")
-	if err != nil {
-		t.Fatal(err)
+	enc := retiredGharalis(t, spitOnWater)
+	mechs := enc["mechanics"].([]any)
+	spit := mechs[0].(map[string]any)
+	tank := map[string]any{}
+	for k, v := range spit {
+		tank[k] = v
 	}
-	for _, e := range entries {
-		b, err := fs.ReadFile(root, e.Name())
-		if err != nil {
-			t.Fatal(err)
-		}
-		m[e.Name()] = &fstest.MapFile{Data: b}
-	}
-	var doc map[string]any
-	if err := json.Unmarshal(m["encounters-enabled.json"].Data, &doc); err != nil {
-		t.Fatal(err)
-	}
-	for _, e := range doc["encounters"].([]any) {
-		enc := e.(map[string]any)
-		if enc["id"].(float64) != 3345 {
-			continue
-		}
-		mechs := enc["mechanics"].([]any)
-		spit := mechs[0].(map[string]any)
-		tank := map[string]any{}
-		for k, v := range spit {
-			tank[k] = v
-		}
-		tank["id"] = "hyjal-gharalis-rotting-spit-tank"
-		tank["roles"] = []any{"tank"}
-		delete(tank, "reaction_ms")
-		delete(tank, "min_reaction_ms")
-		enc["mechanics"] = append([]any{tank}, mechs...)
-	}
-	b, _ := json.Marshal(doc)
-	m["encounters-enabled.json"] = &fstest.MapFile{Data: b}
-	return m
+	tank["id"] = "hyjal-gharalis-rotting-spit-tank"
+	tank["roles"] = []any{"tank"}
+	delete(tank, "reaction_ms")
+	delete(tank, "min_reaction_ms")
+	enc["mechanics"] = append([]any{tank}, mechs...)
+	return gharalisRules(t, enc)
 }
 
 func dupSpellConfig(t *testing.T, section string) cfg.Config {
@@ -99,8 +77,9 @@ func dupSpellFight() model.Fight {
 	}
 	// Three spit hits on the tank, two of them a stay: the role-wide
 	// mechanic (stay within 2 s) admits one, the tank mechanic all three.
+	// Rotting Spit is spell 1328846 in dupSpellRules (spitOnWater).
 	for _, ms := range []int64{105000, 106000, 125000} {
-		f.Events = append(f.Events, mt.At(ms).Src(boss).Dst(tk).Spell(1263738, "Rotting Spit").Damage(5000, 0).Build())
+		f.Events = append(f.Events, mt.At(ms).Src(boss).Dst(tk).Spell(listedWater, "Rotting Spit").Damage(5000, 0).Build())
 	}
 	// Lines in log (time) order, as a real log writes them: an earlier stamp
 	// after a later one is a backward clock step (cfg.Monotonic), which leaves
@@ -123,9 +102,10 @@ func TestProxy198hDuplicateSpellMechanicSummaryMatchesBuiltIn(t *testing.T) {
 	if want["Rotting Spit"].Hits != 3 {
 		t.Fatalf("control: built-in admits the 3 tank hits, got %v", want)
 	}
+	// Rotting Spit is spell 1328846 here (spitOnWater).
 	for _, s := range []string{
-		`{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1263738,"enabled":true,"weight":0.5}],"progressBosses":[]}`,
-		`{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1263738,"enabled":false}],"progressBosses":[]}`,
+		`{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":true,"weight":0.5}],"progressBosses":[]}`,
+		`{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":false}],"progressBosses":[]}`,
 		`{"enabled":true,"abilities":[],"progressBosses":[3345]}`,
 	} {
 		if got := dupSpellAvoid(t, s); !reflect.DeepEqual(got, want) {

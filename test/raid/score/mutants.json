@@ -64,8 +64,8 @@
   },
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "matched[v.actor.Name]",
-    "new": "matched[\"\"]",
+    "old": "preparation(f, id, v.role, matched[v.actor.Name], c)",
+    "new": "preparation(f, id, v.role, matched[\"\"], c)",
     "killed_by": "TestLoneTankCoverage",
     "rule": "matched reports reach scoring"
   },
@@ -85,8 +85,8 @@
   },
   {
     "file": "desktop/internal/raid/score/view.go",
-    "old": "if !live && slices.Contains(revive[i], id) {",
-    "new": "if false && !live && slices.Contains(revive[i], id) {",
+    "old": "if !live && (slices.Contains(revive[i], id) || provesLife(e, id)) {",
+    "new": "if false && !live && (slices.Contains(revive[i], id) || provesLife(e, id)) {",
     "killed_by": "TestOutputAliveAndStreams",
     "rule": "resurrection time alive",
     "reanchored": "corpse-state rules (#202-#204): same mutation on the cfg.Revivals reader"
@@ -146,6 +146,41 @@
     "new": "p.aliveMs > 0",
     "killed_by": "TestOutputRoleMedian",
     "rule": "role not total raid or spec"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_activity.go",
+    "old": "\t\t\tchannels.died(e.TimeMs)\n",
+    "new": "\t\t\tfor _, h := range channels {\n\t\t\t\th.finish(spans, e.TimeMs)\n\t\t\t}\n\t\t\tclear(channels)\n",
+    "killed_by": "TestDeathIsNoChannelEnd",
+    "rule": "a death is no end of a channel"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_activity.go",
+    "old": "\t\t\tchannels.died(e.TimeMs)\n",
+    "new": "\t\t\tclear(channels)\n",
+    "killed_by": "TestDeathIsNoChannelEnd",
+    "rule": "a removal logged after the death line still ends the channel"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_activity.go",
+    "old": "\t\tend = min(end, h.active.died.V)\n",
+    "new": "\t\tend = min(end, h.active.died.V+1_000_000)\n",
+    "killed_by": "TestDeathIsNoChannelEnd",
+    "rule": "a removal in the next life ends the hold at the death"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_activity.go",
+    "old": "\t\tif !h.active.died.Present {\n",
+    "new": "\t\tif true {\n",
+    "killed_by": "TestDeathIsNoChannelEnd",
+    "rule": "the first death after the opening ends the hold"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_activity.go",
+    "old": "\t\tif h.active.cast <= 0 {\n\t\t\tdelete(holds, key)\n",
+    "new": "\t\tif h.active.cast <= 0 {\n",
+    "killed_by": "TestDeathIsNoChannelEnd",
+    "rule": "an opening cut by death opens nothing"
   },
   {
     "file": "desktop/internal/raid/score/measure_output.go",
@@ -288,6 +323,41 @@
     "rule": "unhealed team half"
   },
   {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "\tif !v.observed || v.aliveMs <= 0 && !v.engaged || v.offTank {\n",
+    "new": "\tif v.aliveMs <= 0 || !v.observed || v.offTank {\n",
+    "killed_by": "TestDeathOnThePullKeepsZero",
+    "rule": "dying on the pull keeps the own zero"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "\tif !v.observed || v.aliveMs <= 0 && !v.engaged || v.offTank {\n",
+    "new": "\tif v.aliveMs <= 0 && !v.engaged || v.offTank {\n",
+    "killed_by": "TestDeathOnThePullKeepsZero",
+    "rule": "a player nobody saw act is nobody's comparison"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "\tif !v.observed || v.aliveMs <= 0 && !v.engaged || v.offTank {\n",
+    "new": "\tif !v.observed || v.offTank {\n",
+    "killed_by": "TestDeathOnThePullKeepsZero",
+    "rule": "dead on the pull, only an own action earns the zero"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "p.role != v.role || p != v && p.aliveMs <= 0 {",
+    "new": "p.role != v.role {",
+    "killed_by": "TestDeathOnThePullKeepsZero",
+    "rule": "a player dead on the pull is nobody's comparison"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "p.role != v.role || p != v && p.aliveMs <= 0 {",
+    "new": "p.role != v.role || p.aliveMs <= 0 {",
+    "killed_by": "TestDeathOnThePullKeepsZero",
+    "rule": "on a wipe his own share counts as it does a millisecond later"
+  },
+  {
     "file": "desktop/internal/raid/score/measure_healer.go",
     "old": "p.Tenths.V = min(p.Tenths.V, points(decimal(c.Scoring.Healer.UnhealedOutputCap), c).V)",
     "new": "p.Tenths.V = p.Tenths.V",
@@ -351,7 +421,7 @@
     "rule": "boss swings landed once"
   },
   {
-    "file": "desktop/internal/raid/score/measure_mechanics.go",
+    "file": "desktop/internal/raid/score/utility_role.go",
     "old": "counts[\"interrupts\"]++",
     "new": "counts[\"interrupts\"] += 0",
     "killed_by": "TestMechanicsOwnership",
@@ -987,8 +1057,8 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_output.go",
-    "old": "if p, ok := foreverOutput(f, v, c, absorbEvidence, warcraftLogs); ok {",
-    "new": "if p, ok := foreverOutput(f, v, c, absorbEvidence, warcraftLogs); false && ok {",
+    "old": "if p, ok := foreverOutput(f, v, c, absorbEvidence, warcraftLogs, profile); ok {",
+    "new": "if p, ok := foreverOutput(f, v, c, absorbEvidence, warcraftLogs, profile); false && ok {",
     "killed_by": "TestForeverOutputMedian"
   },
   {
@@ -1097,10 +1167,10 @@
   },
   {
     "file": "desktop/internal/raid/score/forever.go",
-    "old": "counts[key] = math.MaxInt64",
-    "new": "counts[key] = component.Int64() + 0*math.MaxInt64",
-    "killed_by": "TestForeverMedianEvidenceSaturates",
-    "rule": "Forever r1: median_evidence_wraps"
+    "old": "counts[\"baseline_median_num\"], counts[\"baseline_median_den\"] = safeFraction(base)",
+    "new": "counts[\"baseline_median_num\"], counts[\"baseline_median_den\"] = base.Num().Int64(), base.Denom().Int64()",
+    "killed_by": "TestForeverMedianEvidenceStaysSafe",
+    "rule": "1.11.0 output: the compared middle stays in whole numbers the site can read"
   },
   {
     "file": "desktop/internal/raid/score/forever.go",
@@ -1193,17 +1263,18 @@
   },
   {
     "file": "desktop/internal/raid/score/numbers.go",
-    "old": "if p.NotBuilt {",
-    "new": "if false && p.NotBuilt {",
+    "old": "if p.NotBuilt || p.notApplicable {",
+    "new": "if false && p.NotBuilt || p.notApplicable {",
     "killed_by": "TestNotBuiltExactMaxima",
     "rule": "unbuilt parts leave role denominator"
   },
   {
     "file": "desktop/internal/raid/score/numbers.go",
-    "old": "mul(div(measured, available), integer(100))",
-    "new": "mul(div(measured, integer(100)), integer(100))",
+    "old": "mul(div(covered, available), integer(100))",
+    "new": "mul(div(covered, integer(100)), integer(100))",
     "killed_by": "TestNotBuiltCoverageMaxima",
-    "rule": "coverage normalized by available role weight"
+    "rule": "coverage normalized by available role weight",
+    "reanchored": "R1 (1.10.5): the coverage basis is covered (every part but an add-only Utility); same mutation"
   },
   {
     "file": "desktop/internal/raid/score/score.go",
@@ -1221,45 +1292,45 @@
   },
   {
     "file": "desktop/internal/raid/score/core_parts.go",
-    "old": "range c.Scoring.CoreParts[fs.Role]",
-    "new": "range []string{\"output\"}",
+    "old": "list := c.Scoring.CoreParts[fs.Role]",
+    "new": "list := []string{\"output\"}",
     "killed_by": "TestFightCoreFollowsConfiguredList",
     "rule": "per-fight core list is configured, not hard-coded"
   },
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "if f.Boss && v.role == \"tank\" && v.observed && v.aliveMs > 0 {",
-    "new": "if v.role == \"tank\" && v.observed && v.aliveMs > 0 {",
+    "old": "if f.Boss && v.role == \"tank\" && v.observed && v.aliveMs > 0 && Counts(n.runKind, f, c) {",
+    "new": "if v.role == \"tank\" && v.observed && v.aliveMs > 0 && Counts(n.runKind, f, c) {",
     "killed_by": "TestLoneTankJudgedPerNightTrueLoneTank",
     "rule": "S1: only boss fights make a second tank"
   },
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "if f.Boss && v.role == \"tank\" && v.observed && v.aliveMs > 0 {",
-    "new": "if f.Boss && v.role == \"tank\" && v.aliveMs > 0 {",
+    "old": "if f.Boss && v.role == \"tank\" && v.observed && v.aliveMs > 0 && Counts(n.runKind, f, c) {",
+    "new": "if f.Boss && v.role == \"tank\" && v.aliveMs > 0 && Counts(n.runKind, f, c) {",
     "killed_by": "TestLoneTankJudgedPerNightTrueLoneTank",
     "rule": "S1: a second tank must act in the boss fight"
   },
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "if f.Boss && v.role == \"tank\" && v.observed && v.aliveMs > 0 {",
-    "new": "if f.Boss && v.role == \"tank\" && v.observed {",
+    "old": "if f.Boss && v.role == \"tank\" && v.observed && v.aliveMs > 0 && Counts(n.runKind, f, c) {",
+    "new": "if f.Boss && v.role == \"tank\" && v.observed && Counts(n.runKind, f, c) {",
     "killed_by": "TestLoneTankJudgedPerNightTrueLoneTank",
     "rule": "r1 survivor: a second tank must be alive in the boss fight"
   },
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "if roles[i] == \"tank\" && n.tankSeen[i] {",
-    "new": "if n.tankSeen[i] {",
-    "killed_by": "TestLoneTankJudgedPerNightTrueLoneTank",
-    "rule": "S1: only night-role tanks count as peers"
+    "old": "if n.tankSeen[i] {\n\t\t\tnightTanks++",
+    "new": "if roles[i] == \"tank\" && n.tankSeen[i] {\n\t\t\tnightTanks++",
+    "killed_by": "TestLoneTank_CountsAnyBossHolder",
+    "rule": "R3 (1.9.11): anyone who held a boss is a second tank, whatever his night role"
   },
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "if roles[i] == \"tank\" && n.tankSeen[i] {",
-    "new": "if roles[i] == \"tank\" {",
+    "old": "if n.tankSeen[i] {\n\t\t\tnightTanks++",
+    "new": "if true {\n\t\t\tnightTanks++",
     "killed_by": "TestLoneTankJudgedPerNightTrueLoneTank",
-    "rule": "S1: a night-role tank must have tanked a boss"
+    "rule": "S1: a second tank must have tanked a boss"
   },
   {
     "file": "desktop/internal/raid/score/score.go",
@@ -1277,10 +1348,10 @@
   },
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "if others == 0 {",
-    "new": "if false && others == 0 {",
+    "old": "if others == 0 && !n.tankCell[i] {",
+    "new": "if false && others == 0 && !n.tankCell[i] {",
     "killed_by": "TestLoneTankReasonEvenAboveCoverageCut",
-    "rule": "lone tank cannot rank at any coverage"
+    "rule": "lone tank without an outside cell cannot rank at any coverage"
   },
   {
     "file": "desktop/internal/raid/score/score.go",
@@ -1669,8 +1740,8 @@
   },
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "output(f, v, all, deaths, c, n.absorbEvidence, n.warcraftLogs)",
-    "new": "output(f, v, all, deaths, c, true, n.warcraftLogs)",
+    "old": "output(f, v, all, deaths, c, n.absorbEvidence, n.warcraftLogs, n.runKind == model.RunRaid)",
+    "new": "output(f, v, all, deaths, c, true, n.warcraftLogs, n.runKind == model.RunRaid)",
     "killed_by": "TestForeverAbsorbEvidenceOmittedWhenFlagOff",
     "rule": "12c r1: Night ignores its absorb evidence switch"
   },
@@ -2036,7 +2107,7 @@
     "file": "desktop/internal/raid/score/measure_avoidable.go",
     "old": "if weight == 0 {",
     "new": "if weight < 0 {",
-    "killed_by": "TestOfficerAvoidableGlobalAndProgress",
+    "killed_by": "TestOfficerZeroWeightKeepsEligibility",
     "rule": "disabled avoidable is unmeasured not a free perfect score"
   },
   {
@@ -2052,6 +2123,13 @@
     "new": "weightedHits = add(weightedHits, decimal(weight*0+1))",
     "killed_by": "TestOfficerAvoidableCarrierAndAdmission",
     "rule": "officer carrier weight applies"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_avoidable.go",
+    "old": "(e.IsDeath() || spirit[i]) && verdict",
+    "new": "e.IsDeath() && verdict",
+    "killed_by": "TestAggroLostBossSpiritDeath",
+    "rule": "1.12.0 fix 2: a spirit's lost-boss death frees the others"
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
@@ -2111,10 +2189,10 @@
   },
   {
     "file": "desktop/internal/raid/score/forever.go",
-    "old": "const WarcraftLogsReaderReady = false",
-    "new": "const WarcraftLogsReaderReady = true",
-    "killed_by": "TestWarcraftLogsReaderSwitchOffUntilSiteReader",
-    "rule": "L4b: warcraftlogs release switch flipped before the site reader"
+    "old": "const WarcraftLogsReaderReady = true",
+    "new": "const WarcraftLogsReaderReady = false",
+    "killed_by": "TestWarcraftLogsReaderSwitchOn",
+    "rule": "1.11.0: warcraftlogs release switch off"
   },
   {
     "file": "desktop/internal/raid/score/forever.go",
@@ -2153,8 +2231,8 @@
   },
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "output(f, v, all, deaths, c, n.absorbEvidence, n.warcraftLogs)",
-    "new": "output(f, v, all, deaths, c, n.absorbEvidence, true)",
+    "old": "output(f, v, all, deaths, c, n.absorbEvidence, n.warcraftLogs, n.runKind == model.RunRaid)",
+    "new": "output(f, v, all, deaths, c, n.absorbEvidence, true, n.runKind == model.RunRaid)",
     "killed_by": "TestForeverWarcraftLogsCellBehindReaderSwitch",
     "rule": "L4b: Night ignores its warcraftlogs switch"
   },
@@ -2321,7 +2399,7 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
-    "old": "if e.IsDeath() && verdict[e.Dst.ID][e.TimeMs] && killer[e.Dst.ID] != \"\" {",
+    "old": "if (e.IsDeath() || spirit[i]) && verdict[e.Dst.ID][e.TimeMs] && killer[e.Dst.ID] != \"\" {",
     "new": "if false {",
     "killed_by": "TestAggroLostBossFreesSurvivors",
     "rule": "aggro: a lost-boss death marks its boss unit's window"
@@ -2482,10 +2560,11 @@
   },
   {
     "file": "desktop/internal/raid/score/night.go",
-    "old": "\t\tcw = integer(0)\n",
-    "new": "",
+    "old": "MinCoveragePullMs {\n\t\tcw = integer(0)\n",
+    "new": "MinCoveragePullMs {\n",
     "killed_by": "TestE3ShortPullCarriesNoCoverageWeight",
-    "rule": "E3 a pull under min_coverage_pull_ms carries no coverage weight"
+    "rule": "E3 a pull under min_coverage_pull_ms carries no coverage weight",
+    "reanchored_from": 180
   },
   {
     "file": "desktop/internal/raid/score/night.go",
@@ -2664,8 +2743,8 @@
   },
   {
     "file": "desktop/internal/raid/score/night.go",
-    "old": "\t\tif fs.Role != role {\n\t\t\tcontinue\n\t\t}\n\t\tf := byID[fs.FightID]",
-    "new": "\t\tif false && fs.Role != role {\n\t\t\tcontinue\n\t\t}\n\t\tf := byID[fs.FightID]",
+    "old": "return fs.Role == role || role != \"\"",
+    "new": "return true || role != \"\"",
     "killed_by": "TestNightRolePartsGroups"
   },
   {
@@ -2879,8 +2958,8 @@
   },
   {
     "file": "desktop/internal/raid/score/score.go",
-    "old": "\t\tsums[i].include(f, fs, coverage, n.farm[f.ID], n.runKind, c)",
-    "new": "\t\tsums[i].include(f, fs, coverage, n.farm[f.ID], model.RunRaid, c)",
+    "old": "\tn.sums[i].include(f, fs, coverage, n.farm[f.ID], n.runKind, c)",
+    "new": "\tn.sums[i].include(f, fs, coverage, n.farm[f.ID], model.RunRaid, c)",
     "killed_by": "TestE3NonRaidSplitRoleNightKeepsTheFlatWipeWeight",
     "rule": "E3 raid-only: the all-roles totals read the night's run kind"
   },
@@ -2941,6 +3020,230 @@
     "rule": "r3 NB6: scoring unchanged, the part stays unmeasured with every ability out"
   },
   {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "\tcase bearShare.Cmp(dominant) >= 0:\n",
+    "new": "\tcase bearShare.Cmp(dominant) > 0:\n",
+    "killed_by": "TestDruidForm_ThresholdEdges",
+    "rule": "1.9.12 bear lookup: bear share exactly dominant_share is a bear pull"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "\tcase bearShare.Cmp(sub(integer(1), dominant)) <= 0:\n",
+    "new": "\tcase bearShare.Cmp(sub(integer(1), dominant)) < 0:\n",
+    "killed_by": "TestDruidForm_ThresholdEdges",
+    "rule": "1.9.12 bear lookup: cat share exactly dominant_share is a cat pull"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": ".Cmp(decimal(policy.MinFormShare)) < 0 {",
+    "new": ".Cmp(decimal(policy.MinFormShare)) <= 0 {",
+    "killed_by": "TestDruidForm_ThresholdEdges",
+    "rule": "1.9.12 bear lookup: form share exactly min_form_share passes"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "\t\t\t\t\tif e.Kind == model.AuraRemoved {\n\t\t\t\t\t\tfill = x\n",
+    "new": "\t\t\t\t\tif false && e.Kind == model.AuraRemoved {\n\t\t\t\t\t\tfill = x\n",
+    "killed_by": "TestDruidForm_PrePullBearFromFirstRemoved",
+    "rule": "1.9.12 bear lookup: a first Removed X back-fills the pull start as X"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "\t\t\t\t\tmove(e.TimeMs, x)\n",
+    "new": "\t\t\t\t\tmove(e.TimeMs, formNone)\n",
+    "killed_by": "TestDruidForm_PrePullBearFromAbilitiesOnly",
+    "rule": "1.9.12 bear lookup: a form-only cast back-fills an unknown start as its form"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "\t\t\t\t} else if state != x {\n",
+    "new": "\t\t\t\t} else if false && state != x {\n",
+    "killed_by": "TestDruidForm_ConflictIsUnclear",
+    "rule": "1.9.12 bear lookup: a form-only cast against the aura state makes the pull unclear"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "e.Kind == model.CastSuccess && e.Src.ID == id:",
+    "new": "e.Kind == model.CastSuccess:",
+    "killed_by": "TestDruidForm_PetSameNameIgnored",
+    "rule": "1.9.12 bear lookup: only the druid's own casts count"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "e.Kind == model.AuraRemoved) && e.Dst.ID == id:",
+    "new": "e.Kind == model.AuraRemoved):",
+    "killed_by": "TestDruidForm_PetSameNameIgnored",
+    "rule": "1.9.12 bear lookup: only form auras on the druid count"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "\treturn form.profile\n",
+    "new": "\treturn f.Specs[id]\n",
+    "killed_by": "TestDruidForm_BearPullUsesBearCell",
+    "rule": "1.9.12 bear lookup: a DRUID.feral player's outside cell follows his form"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "f.Specs[id] != feralSpec || ",
+    "new": "",
+    "killed_by": "TestDruidForm_OtherSpecsUntouched",
+    "rule": "1.9.12 bear lookup: only DRUID.feral players get the form lookup and evidence"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": " || c.Forever == nil {",
+    "new": " {",
+    "killed_by": "TestDruidForm_EvidenceCounts",
+    "rule": "1.9.12 bear lookup: no snapshot: no form evidence, night files unchanged"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "\tif r.profile == \"\" {\n",
+    "new": "\tif false && r.profile == \"\" {\n",
+    "killed_by": "TestDruidForm_HalfAndHalfIsUnclear",
+    "rule": "1.9.12 bear lookup: an unclear pull is marked druid_form_unclear"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "\tcase slices.Contains(forms.Cat.Auras, id):\n\t\treturn formCat\n",
+    "new": "\tcase slices.Contains(forms.Cat.Auras, id):\n\t\treturn formBear\n",
+    "killed_by": "TestDruidForm_CatPullKeepsFeralCell",
+    "rule": "1.9.12 bear lookup: cat form time is cat"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_output.go",
+    "old": "\t\tform.counts(p.Evidence.Counts)\n",
+    "new": "",
+    "killed_by": "TestDruidForm_EvidenceCounts",
+    "rule": "1.9.12 bear lookup: the form time is written on the output part"
+  },
+  {
+    "file": "desktop/internal/raid/score/forever.go",
+    "old": "c.ForeverCell(f.EncounterID, profile, metric)",
+    "new": "c.ForeverCell(f.EncounterID, f.Specs[v.actor.ID], metric)",
+    "killed_by": "TestDruidForm_BearPullUsesBearCell",
+    "rule": "1.9.12 bear lookup: the lookup uses the form profile, not f.Specs"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "if e.Kind == model.AuraRemoved && state != formUnknown && state != x {",
+    "new": "if false && e.Kind == model.AuraRemoved && state != formUnknown && state != x {",
+    "killed_by": "TestDruidForm_RemovedOtherFormKeepsCurrent",
+    "rule": "1.9.12 r2 F1: a Removed of a form he is not in keeps his current form"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "if e.Kind == model.AuraRemoved && state != formUnknown && state != x {",
+    "new": "if e.Kind == model.AuraRemoved && state != x {",
+    "killed_by": "TestDruidForm_RemovedWhileUnknownStillBackfills",
+    "rule": "1.9.12 r2 F1: a Removed while the form is unknown still back-fills"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "\t\t\t\tcontinue // log order, not time order: a later line can be in the window\n",
+    "new": "\t\t\t\tbreak\n",
+    "killed_by": "TestDruidForm_EventPastEndDoesNotStopTheWalk",
+    "rule": "1.9.12 r2 F2: an event past the pull end does not stop the walk"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_output.go",
+    "old": "\tif isDruid && form.profile == \"\" {\n",
+    "new": "\tif false && isDruid && form.profile == \"\" {\n",
+    "killed_by": "TestDruidForm_UnclearOutputNotApplicable",
+    "rule": "1.9.12 N3: an unclear-form druid's output is not applicable (no peer path)"
+  },
+  {
+    "file": "desktop/internal/raid/score/numbers.go",
+    "old": "if p.NotBuilt || p.notApplicable {",
+    "new": "if p.NotBuilt {",
+    "killed_by": "TestDruidForm_UnclearOutputNotApplicable",
+    "rule": "1.9.12 N3: a not-applicable output leaves the denominator like a not-built part"
+  },
+  {
+    "file": "desktop/internal/raid/score/core_parts.go",
+    "old": "(p.Tenths.Present || p.OutputNotApplicable())",
+    "new": "p.Tenths.Present",
+    "killed_by": "TestDruidForm_UnclearOutputNotApplicable",
+    "rule": "1.9.12 N3: a not-applicable output does not drop the pull by the core rule"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_output.go",
+    "old": "if p.role == v.role && p.aliveMs > 0 && p.observed && !p.offTank {",
+    "new": "if p.role == v.role && p.aliveMs > 0 && p.observed {",
+    "killed_by": "TestOffTank_LeavesDpsPeerMedian",
+    "rule": "1.9.11 R2: an off-tank is not in the dps peer median"
+  },
+  {
+    "file": "desktop/internal/raid/score/no_peer.go",
+    "old": "if p != v && p.role == v.role && p.aliveMs > 0 && p.observed && !p.offTank {",
+    "new": "if p != v && p.role == v.role && p.aliveMs > 0 && p.observed {",
+    "killed_by": "TestOffTank_OnlyDpsPeerOffTankIsNoRolePeer",
+    "rule": "1.9.11 R2: an off-tank is not a dps peer for the no-peer rule"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\t\tn.offTankPulls++\n\t\tcw = integer(0)",
+    "new": "\t\tn.offTankPulls++\n\t\t_ = cw",
+    "killed_by": "TestOffTankCoverage_DpsNotPushedUnderMinimum",
+    "rule": "1.9.12 off-tank coverage: an off-tank pull carries no coverage weight"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\t\tn.offTankPulls++\n\t\tcw = integer(0)",
+    "new": "\t\tn.offTankPulls++\n\t\t_ = cw",
+    "killed_by": "TestOffTankCoverage_RealTank",
+    "rule": "1.9.12 off-tank coverage: an off-tank pull merged into a tank night is neutral too"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "return n.offTankPulls > 0 && n.offTankPulls == n.bossPulls",
+    "new": "return n.offTankPulls > 0",
+    "killed_by": "TestOffTankCoverage_OneBossOnly",
+    "rule": "1.9.12 off-tank coverage: only a night whose boss pulls were ALL off-tanked is not measured"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "return n.offTankPulls > 0 && n.offTankPulls == n.bossPulls",
+    "new": "return n.offTankPulls == n.bossPulls",
+    "killed_by": "TestOffTankCoverage_NoBossRowKeepsCoverageReason",
+    "rule": "1.9.12 off-tank coverage: a night with no boss row is not an off-tank-only night"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "if f.Boss {\n\t\tn.bossPulls++",
+    "new": "if true {\n\t\tn.bossPulls++",
+    "killed_by": "TestOffTankCoverage_AllBossPullsOffTank",
+    "rule": "1.9.12 off-tank coverage: bossPulls counts boss rows only, not trash"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "} else if out[i].UnrankedReason == \"\" && out[i].Tenths.Present && totals.offTankOnly() {",
+    "new": "} else if out[i].UnrankedReason == \"\" && out[i].Tenths.Present && totals.offTankOnly() && false {",
+    "killed_by": "TestOffTankCoverage_AllBossPullsOffTank",
+    "rule": "1.9.12 off-tank coverage: an off-tank-only night is not enough measured data, never low coverage"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "bossPulls: n.bossPulls + o.bossPulls",
+    "new": "bossPulls: n.bossPulls + 0*o.bossPulls",
+    "killed_by": "TestOffTankCoverage_HealerNightMergesOffTankPulls",
+    "rule": "1.9.12 off-tank coverage: merged totals count the boss pulls of both sides, so a healer or tank night with its own boss pulls is not off-tank-only"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if roles[i] != \"dps\" {",
+    "new": "if false {",
+    "killed_by": "TestOffTankCoverage_HealerNightMergesOffTankPulls",
+    "rule": "1.9.11 R2 / 1.9.12: off-tank pulls merge into a healer or tank night at their score weight"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "if f.Boss {\n\t\tn.bossPulls++",
+    "new": "if f.Boss && cw.Sign() != 0 {\n\t\tn.bossPulls++",
+    "killed_by": "TestOffTankCoverage_ShortOrdinaryBossKeepsCoverageReason",
+    "rule": "1.9.12 off-tank coverage: a short ordinary boss pull still counts as a boss pull, so the night is not off-tank-only"
+  },
+  {
     "file": "desktop/internal/raid/score/measure_avoidable.go",
     "old": "!slices.Contains(f.BossUnits, e.Src.ID) || corpse[i] {",
     "new": "!slices.Contains(f.BossUnits, e.Src.ID) || (false && corpse[i]) {",
@@ -2949,9 +3252,870 @@
   },
   {
     "file": "desktop/internal/raid/score/view.go",
-    "old": "if !live && slices.Contains(revive[i], id) {",
-    "new": "if !live && e.Dst.ID == id && e.Kind == model.Resurrect && len(slices.Clip(revive[i])) >= 0 {",
+    "old": "if !live && (slices.Contains(revive[i], id) || provesLife(e, id)) {",
+    "new": "if !live && (e.Dst.ID == id && e.Kind == model.Resurrect && len(slices.Clip(revive[i])) >= 0 || provesLife(e, id)) {",
     "killed_by": "TestCorpseStateTimeAliveEndsAtTheEffectiveRevival",
     "rule": "ALIVE time alive restarts at the effective revival (cfg.Revivals), corpse audit"
+  },
+  {
+    "file": "desktop/internal/raid/score/druid_form.go",
+    "old": "\tfor _, e := range f.Events {\n",
+    "new": "\tfor _, e := range slices.SortedStableFunc(slices.Values(f.Events), func(a, b model.Event) int { return int(a.TimeMs - b.TimeMs) }) {\n",
+    "killed_by": "TestDruidForm_BackwardStampCountsAtTheLastStamp",
+    "rule": "1.9.12 bear FU1 (ruling a): form events are read in log order, never sorted by time"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "if slices.Contains(avoidedMiss, e.MissType) {",
+    "new": "if e.MissType != \"\" {",
+    "killed_by": "TestW3_OnlyBossMeleeAtHim",
+    "rule": "W3 B+3 ABSORB and other miss words are swings not avoided"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "var avoidedMiss = []string{\"MISS\", \"DODGE\", \"PARRY\", \"BLOCK\"}",
+    "new": "var avoidedMiss = []string{\"MISS\", \"DODGE\", \"PARRY\"}",
+    "killed_by": "TestW3_OnlyBossMeleeAtHim",
+    "rule": "W3 B+3 a full BLOCK is an avoided swing"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "case e.Kind == model.Missed && e.Sub == model.SubSwingMissed:",
+    "new": "case e.Kind == model.Missed:",
+    "killed_by": "TestW3_OnlyBossMeleeAtHim",
+    "rule": "W3 B+3 only swing misses are swings (spell misses excluded)"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "case e.Kind == model.Damage && e.Stream == model.SwingLanded:",
+    "new": "case e.Kind == model.Damage:",
+    "killed_by": "TestW3_OnlyBossMeleeAtHim",
+    "rule": "W3 B+3 the landed stream only, never the SWING_DAMAGE source copy"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "if e.Dst.ID != player || corpse[i] || !slices.Contains(f.BossUnits, e.Src.ID) && !slices.Contains(f.MeleeUnits, e.Src.ID) {",
+    "new": "if e.Dst.ID != player || corpse[i] {",
+    "killed_by": "TestW3_OnlyBossMeleeAtHim",
+    "rule": "W3 TW3-6 add melee excluded (boss units only)"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "if e.Dst.ID != player || corpse[i] || !slices.Contains(f.BossUnits, e.Src.ID) && !slices.Contains(f.MeleeUnits, e.Src.ID) {",
+    "new": "if corpse[i] || !slices.Contains(f.BossUnits, e.Src.ID) && !slices.Contains(f.MeleeUnits, e.Src.ID) {",
+    "killed_by": "TestW3_OnlyBossMeleeAtHim",
+    "rule": "W3 only boss melee at him, not at another player"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "if e.Crit || e.Crushing {",
+    "new": "if e.Crushing {",
+    "killed_by": "TestW3_NoDoubleCount",
+    "rule": "W3 TW3-5 a critical landed hit counts"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "if e.Crit || e.Crushing {",
+    "new": "if e.Crit {",
+    "killed_by": "TestW3_NoDoubleCount",
+    "rule": "W3 TW3-5 a crushing landed hit counts"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "if e.Crit || e.Crushing {\n\t\t\t\tt.critCrush++\n\t\t\t}",
+    "new": "if e.Crit {\n\t\t\t\tt.critCrush++\n\t\t\t}\n\t\t\tif e.Crushing {\n\t\t\t\tt.critCrush++\n\t\t\t}",
+    "killed_by": "TestW3_NoDoubleCount",
+    "rule": "W3 TW3-5 a hit with both flags counts once"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "t.swings++\n\t\t\tt.landed++",
+    "new": "t.landed++",
+    "killed_by": "TestW3_NoDoubleCount",
+    "rule": "W3 TW3-5 a landed hit is a swing (avoided denominator is all swings)"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "p.e = add(p.e, mul(integer(d), rate))",
+    "new": "p.e = add(p.e, rate)",
+    "killed_by": "TestW3_TwoBossesAtMedian",
+    "rule": "W3 TW3-10 E sums denominator times the boss cell median per pull"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "if rate == nil {\n\t\treturn // no cell",
+    "new": "if rate == nil {\n\t\trate = integer(0) // no cell",
+    "killed_by": "TestW3_MissingCellLeavesPull",
+    "rule": "W3 TW3-12 a pull with no cell leaves both O and E"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "k := div(sub(integer(1), div(p.e, integer(p.d))), mul(x, x))",
+    "new": "k := div(sub(integer(1), div(p.e, integer(p.d))), x)",
+    "killed_by": "TestW3_ShrinkInExpectedUnits",
+    "rule": "W3 TW3-13 k = (1 - p) / X^2"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "k := div(sub(integer(1), div(p.e, integer(p.d))), mul(x, x))",
+    "new": "k := div(integer(1), mul(x, x))",
+    "killed_by": "TestW3_ShrinkInExpectedUnits",
+    "rule": "W3 TW3-13 p in k is the night expected rate E / D"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "if k.Sign() <= 0 {",
+    "new": "if k.Sign() < 0 {",
+    "killed_by": "TestW3_ShrinkInExpectedUnits",
+    "rule": "W3 TW3-9 k = 0 (raw, no shrink) refused"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "x == nil || x.Sign() <= 0 {",
+    "new": "x == nil {",
+    "killed_by": "TestW3_ShrinkInExpectedUnits",
+    "rule": "W3 TW3-9 a negative X refused"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "return div(add(integer(p.o), k), add(p.e, k)), true",
+    "new": "return div(add(integer(p.o), sub(k, k)), add(p.e, sub(k, k))), true",
+    "killed_by": "TestW3_ShrinkInExpectedUnits",
+    "rule": "W3 option 3 value = (O + k) / (E + k)"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "return div(add(integer(p.o), k), add(p.e, k)), true",
+    "new": "return div(add(integer(p.o), k), add(integer(p.d), k)), true",
+    "killed_by": "TestW3_ShrinkInExpectedUnits",
+    "rule": "W3 B+7 shrink toward expected, not the raw share"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "p.avoided.add(t.avoided, t.swings, avoidedRate)",
+    "new": "p.avoided.add(t.avoided, t.landed, avoidedRate)",
+    "killed_by": "TestW3_MissingCellLeavesPull",
+    "rule": "W3 B+2 avoided uses all boss swings"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "p.critCrush.add(t.critCrush, t.landed, critCrushRate)",
+    "new": "p.critCrush.add(t.critCrush, t.swings, critCrushRate)",
+    "killed_by": "TestW3_MissingCellLeavesPull",
+    "rule": "W3 B+2 crit + crushing uses landed boss hits"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "p.critCrush.add(t.critCrush, t.landed, critCrushRate)",
+    "new": "p.critCrush.add(t.critCrush, t.landed, avoidedRate)",
+    "killed_by": "TestW3_MissingCellLeavesPull",
+    "rule": "W3 B+7 each measure has its own cell; one can be missing"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "case \"DRUID.feral\", \"DRUID.bear\":",
+    "new": "case \"DRUID.bear\":",
+    "killed_by": "TestW3_SurvivalProfileFollowsHeldMelee",
+    "rule": "W3 Feral ruling: a feral druid holding boss melee uses the bear cell"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "if role != \"tank\" {",
+    "new": "if role == \"\" {",
+    "killed_by": "TestW3_SurvivalProfileFollowsHeldMelee",
+    "rule": "W3 Feral ruling: no boss melee held, no melee cell"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "const MeleeCellsReady = false",
+    "new": "const MeleeCellsReady = true",
+    "killed_by": "TestW3Night_ReleaseSwitchOff",
+    "rule": "W3 release switch off until melee cells ship"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "if !n.melee || n.runKind != model.RunRaid ||",
+    "new": "if n.runKind != model.RunRaid ||",
+    "killed_by": "TestW3Night_NoCellIsToday",
+    "rule": "W3 nothing scored without IncludeMeleeCells"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "if !n.melee || n.runKind != model.RunRaid ||",
+    "new": "if !n.melee ||",
+    "killed_by": "TestW3Night_DungeonUnchanged",
+    "rule": "W3 raid runs only"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "if t.swings == 0 {\n\t\treturn nil\n\t}",
+    "new": "if t.swings < 0 {\n\t\treturn nil\n\t}",
+    "killed_by": "TestW3Night_SameNightValueOnEveryHeldPull",
+    "rule": "W3 B+3 a held pull without a boss swing keeps C1"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "avoided = ratioPoints(s, c)",
+    "new": "avoided = ratioPoints(div(integer(1), s), c)",
+    "killed_by": "TestW3Night_DirectionAndShrink",
+    "rule": "W3 TW3-14 avoided O/E above 1 scores better"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "critCrush = ratioPoints(div(integer(1), s), c)",
+    "new": "critCrush = ratioPoints(s, c)",
+    "killed_by": "TestW3Night_DirectionAndShrink",
+    "rule": "W3 TW3-14 crit+crush O/E above 1 scores worse (E/O)"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "x := decimal(c.Scoring.TankSurvival.ShrinkX)",
+    "new": "x := decimal(c.Scoring.TankSurvival.ShrinkX * 2)",
+    "killed_by": "TestW3Night_DirectionAndShrink",
+    "rule": "W3 TW3-8 shrink X read from the rule"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "if avoided != nil || critCrush != nil {",
+    "new": "if avoided != nil && critCrush != nil {",
+    "killed_by": "TestW3Night_OneMissingMeasureRescales",
+    "rule": "W3 B+3 one measure without a cell still scores the other"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "out[name] = div(mul(decimal(weights[name]), all), sum)",
+    "new": "out[name] = decimal(weights[name])",
+    "killed_by": "TestW3Night_OneMissingMeasureRescales",
+    "rule": "W3 B+3 a missing measure's weight is spread over the others"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "applicable := []string{\"deaths\", \"avoidable\"}",
+    "new": "applicable := []string{\"deaths\"}",
+    "killed_by": "TestW3Night_ScoresBothMeasures",
+    "rule": "W3 B+1 avoidable keeps its 30 in the split"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "if n.finalized {\n\t\treturn\n\t}",
+    "new": "if false {\n\t\treturn\n\t}",
+    "killed_by": "TestW3Night_ResultTwice",
+    "rule": "W3 held rows are added to the totals once"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "\t\t\tn.includeRow(h.i, h.f, fs, coverage)\n\t\t\tcontinue",
+    "new": "\t\t\t_ = coverage\n\t\t\tcontinue",
+    "killed_by": "TestW3Night_NoCellIsToday",
+    "rule": "W3 a scored held row counts in the night"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "\t\t_, _, coverage := combine(h.parts, partWeights(fs.Role, c), c)\n\t\tn.includeRow(h.i, h.f, fs, coverage)\n",
+    "new": "\t\t_, _, _ = combine(h.parts, partWeights(fs.Role, c), c)\n",
+    "killed_by": "TestW3Night_NoCellIsToday",
+    "rule": "W3 TW3-3 a held row with no cell counts as today"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "survivalProfile(f, id, role), metric)",
+    "new": "f.Specs[id], metric)",
+    "killed_by": "TestW3Night_FeralTankUsesBearCell",
+    "rule": "W3 the cell profile is the held-melee profile"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "held = n.holdSurvival(f, id, v.role, parts, mech)",
+    "new": "held = nil",
+    "killed_by": "TestW3Night_ScoresBothMeasures",
+    "rule": "W3 a held tank pull gets the night value"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "if e.Dst.ID != player || corpse[i] || !slices.Contains(f.BossUnits, e.Src.ID) && !slices.Contains(f.MeleeUnits, e.Src.ID) {",
+    "new": "if e.Dst.ID != player || corpse[i] && i < 0 || !slices.Contains(f.BossUnits, e.Src.ID) && !slices.Contains(f.MeleeUnits, e.Src.ID) {",
+    "killed_by": "TestW3Night_CorpseHitIsNoRoll",
+    "rule": "W3 a swing on the tank's corpse is no roll (cfg.CorpseHits)"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "if e.Dst.ID != player || corpse[i] || !slices.Contains(f.BossUnits, e.Src.ID) && !slices.Contains(f.MeleeUnits, e.Src.ID) {",
+    "new": "if e.Dst.ID != player || corpse[i] || !slices.Contains(f.BossUnits, e.Src.ID) {",
+    "killed_by": "TestW3Night_MeleeUnitSwingsCount",
+    "rule": "W3 a melee unit's swings are boss melee"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_output.go",
+    "old": "if p.role == v.role && p.aliveMs > 0 && p.observed && !p.offTank {",
+    "new": "if (p.role == v.role || p.role == \"tank\" && v.role == \"dps\") && p.aliveMs > 0 && p.observed && !p.offTank {",
+    "killed_by": "TestHeld3489MeleeUnitTankIsNoDpsPeer",
+    "rule": "the 3489 holder (a tank) is not in the dps Output median"
+  },
+  {
+    "file": "desktop/internal/raid/score/no_peer.go",
+    "old": "if p != v && p.role == v.role && p.aliveMs > 0 && p.observed && !p.offTank {",
+    "new": "if p != v && (p.role == v.role || p.role == \"tank\") && p.aliveMs > 0 && p.observed && !p.offTank {",
+    "killed_by": "TestHeld3489MeleeUnitTankIsNoDpsPeer",
+    "rule": "with the 3489 holder a tank, a lone dps has no Output peer"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if others == 0 && !n.tankCell[i] {",
+    "new": "if others == 0 {",
+    "killed_by": "TestLoneTankCellTA1ScoredFromCellRanks",
+    "rule": "tank judging A: an outside cell on a tanked boss kill lifts the lone-tank reason"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if others == 0 && !n.tankCell[i] {",
+    "new": "if others == 0 && !n.tankCell[i] && false {",
+    "killed_by": "TestLoneTankCellTA2NoCellStaysLone",
+    "rule": "tank judging A: without a cell a lone tank keeps the reason"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "\t\tif fs.Role == \"tank\" {\n\t\t\tfor _, p := range fs.Parts {",
+    "new": "\t\tif true {\n\t\t\tfor _, p := range fs.Parts {",
+    "killed_by": "TestLoneTankCellDpsRowNeverLifts",
+    "rule": "tank judging A: only his tank rows can lift the reason"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "p.Name == \"output\" && p.Tenths.Present && model.IsExternalBaseline(p.Baseline)",
+    "new": "p.Name == \"output\" && p.Tenths.Present",
+    "killed_by": "TestLoneTankCellTrashOutputNeverLifts",
+    "rule": "tank judging A: output against a peer is not an outside cell"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\treturn runKind == model.RunRaid && f.Boss && fs.Role == \"healer\"",
+    "new": "\treturn f.Boss && fs.Role == \"healer\"",
+    "killed_by": "TestNightRole_HealerSwitchOnlyRaidBoss",
+    "rule": "a healer pull counts in any night role on a raid only"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": "\treturn runKind == model.RunRaid && f.Boss && fs.Role == \"healer\"",
+    "new": "\treturn runKind == model.RunRaid && fs.Role == \"healer\"",
+    "killed_by": "TestNightRole_HealerSwitchOnlyRaidBoss",
+    "rule": "a healer trash pull stays out of another night role"
+  },
+  {
+    "file": "desktop/internal/raid/score/night.go",
+    "old": " || role != \"healer\" && bossHealerPull(runKind, f, fs))",
+    "new": ")",
+    "killed_by": "TestNightRole_HealerPullsCountForDpsNightRole",
+    "rule": "the night page and contributing set keep a healer boss pull"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "\t\tn.bossHealer[i].include(f, fs, coverage, n.farm[f.ID], n.runKind, c)",
+    "new": "",
+    "killed_by": "TestNightRole_HealerPullsCountForDpsNightRole",
+    "rule": "the night score keeps a healer boss pull"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "\t\t\tif roles[i] != \"healer\" {\n\t\t\t\tmerged := totals.plus(&n.bossHealer[i])",
+    "new": "\t\t\tif false {\n\t\t\t\tmerged := totals.plus(&n.bossHealer[i])",
+    "killed_by": "TestNightRole_HealerPullsCountForDpsNightRole",
+    "rule": "a dps night merges its healer boss pulls"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "\t\t\tif roles[i] != \"healer\" {\n\t\t\t\tmerged := totals.plus(&n.bossHealer[i])",
+    "new": "\t\t\tif true {\n\t\t\t\tmerged := totals.plus(&n.bossHealer[i])",
+    "killed_by": "TestNightRole_HealerNightCountsHealerPullsOnce",
+    "rule": "a healer night does not count its pulls twice"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": "if !live && (slices.Contains(revive[i], id) || provesLife(e, id)) {",
+    "new": "if !live && slices.Contains(revive[i], id) {",
+    "killed_by": "TestActivityReopensAtProofOfLife",
+    "rule": "1.10.4: life reopens at proof of life without a RESURRECT line"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": "if !live && (slices.Contains(revive[i], id) || provesLife(e, id)) {",
+    "new": "if !live && (false && slices.Contains(revive[i], id) || provesLife(e, id)) {",
+    "killed_by": "TestCorpseStateTimeAliveEndsAtTheEffectiveRevival",
+    "rule": "1.10.4: the effective revival still reopens life without an own line"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": "\treturn e.InfoUnit == id && e.HP.Present && e.HP.V > 0",
+    "new": "\treturn e.InfoUnit == id && e.HP.Present && e.HP.V >= 0",
+    "killed_by": "TestActivityReopensAtProofOfLife",
+    "rule": "1.10.4: a 0 HP sample proves no life"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": "\treturn e.InfoUnit == id && e.HP.Present && e.HP.V > 0",
+    "new": "\treturn e.HP.Present && e.HP.V > 0",
+    "killed_by": "TestActivityReopensAtProofOfLife",
+    "rule": "1.10.4: a sample of another unit proves no life"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": "\treturn e.InfoUnit == id && e.HP.Present && e.HP.V > 0",
+    "new": "\treturn e.Src.ID == id || e.InfoUnit == id && e.HP.Present && e.HP.V > 0",
+    "killed_by": "TestActivityReopensAtProofOfLife",
+    "rule": "1.10.4: a line of his without his own sample proves no life"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": "\treturn e.InfoUnit == id && e.HP.Present && e.HP.V > 0",
+    "new": "\treturn e.InfoUnit == id && e.HP.V > 0 || e.InfoUnit == id && !e.HP.Present",
+    "killed_by": "TestActivityReopensAtProofOfLife",
+    "rule": "1.10.4: a line describing him with no health value proves no life"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": "\treturn e.InfoUnit == id && e.HP.Present && e.HP.V > 0",
+    "new": "\treturn false",
+    "killed_by": "TestActivityReopensAtProofOfLife",
+    "rule": "1.10.4: his own sample above 0 proves life"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "return on && runKind == model.RunRaid && f.Boss && role == \"tank\" && c.Scoring.TankSurvival != nil && survivalRate(c, f, id, role, metric) != nil",
+    "new": "return on && f.Boss && role == \"tank\" && c.Scoring.TankSurvival != nil && survivalRate(c, f, id, role, metric) != nil",
+    "killed_by": "TestSurvivalPooled",
+    "rule": "W3 pull set: raid runs only"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "return on && runKind == model.RunRaid && f.Boss && role == \"tank\" && c.Scoring.TankSurvival != nil && survivalRate(c, f, id, role, metric) != nil",
+    "new": "return on && runKind == model.RunRaid && role == \"tank\" && c.Scoring.TankSurvival != nil && survivalRate(c, f, id, role, metric) != nil",
+    "killed_by": "TestSurvivalPooled",
+    "rule": "W3 pull set: boss pulls only"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "return on && runKind == model.RunRaid && f.Boss && role == \"tank\" && c.Scoring.TankSurvival != nil && survivalRate(c, f, id, role, metric) != nil",
+    "new": "return on && runKind == model.RunRaid && f.Boss && role == \"tank\" && c.Scoring.TankSurvival != nil",
+    "killed_by": "TestSurvivalPooled",
+    "rule": "W3 pull set: a pull needs his cell for the metric"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if roles[i] != \"healer\" {",
+    "new": "if roles[i] == \"dps\" {",
+    "killed_by": "TestNightRole_HealerPullScoresInTankNight",
+    "rule": "1.10.4: a tank night counts his healer boss pulls"
+  },
+  {
+    "file": "desktop/internal/raid/score/tank_survival.go",
+    "old": "return on && runKind == model.RunRaid",
+    "new": "return runKind == model.RunRaid",
+    "killed_by": "TestSurvivalPooled",
+    "rule": "W3 pull set: nothing while the switch is off"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "return div(integer(max(int64(0), m.needActiveMs)), integer(m.needMs-m.forcedMs))",
+    "new": "return div(integer(max(int64(0), m.needActiveMs)), integer(m.needMs))",
+    "killed_by": "TestManaActivityLeavesForcedIdleOut",
+    "rule": "1.10.5 review S5: forced idle leaves the need-aware Activity denominator"
+  },
+  {
+    "file": "desktop/internal/raid/score/answered.go",
+    "old": "case e.Kind == model.Damage && e.Stream != model.SwingSource:",
+    "new": "case e.Kind == model.Damage && true:",
+    "killed_by": "TestAnsweredHealingSkipsSwingSource",
+    "rule": "1.10.5 second opinion survivor 1: a swing-source duplicate adds no debt"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "if s.end-s.start >= least {",
+    "new": "if s.end-s.start > least {",
+    "killed_by": "TestManaEpisodeMinimumIsInclusive",
+    "rule": "1.10.5 second opinion survivor 2: the dry-episode minimum is inclusive"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "if !spent[r.ID][u] && u >= ep.start-reaction && u <= ep.end {",
+    "new": "if !spent[r.ID][u] && u >= ep.start-0*reaction && u <= ep.end {",
+    "killed_by": "TestManaRecoveryJustBeforeEpisodeCredits",
+    "rule": "1.10.5 second opinion survivor 3: a recovery within the reaction allowance before the episode answers it"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "spec != \"\" && f.Specs[id] == spec && p.mana != nil",
+    "new": "spec != \"\" && f.Specs[id] != \"\" && p.mana != nil",
+    "killed_by": "TestManaWastedSameSpecOnly",
+    "rule": "1.10.5 second opinion survivor 4: wasted mana compares same-spec healers only"
+  },
+  {
+    "file": "desktop/internal/raid/score/utility.go",
+    "old": "if end, gone := closed[k]; !ok && gone && end.at == e.TimeMs {",
+    "new": "if end, gone := closed[k]; !ok && gone && end.at <= e.TimeMs {",
+    "killed_by": "TestUtilityStaleRemovalNoCredit",
+    "rule": "1.10.5 second opinion survivor 5: only a same-millisecond removal is claimed after the aura ended"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if mana, ok := manaPart(f, v, all, matched[v.actor.Name], c); ok {",
+    "new": "if mana, ok := manaPart(f, v, all, nil, c); ok {",
+    "killed_by": "TestManaStockRule",
+    "rule": "1.10.5 second opinion anchor audit: the mana part reads the player's own bag report (matched preparation binding)"
+  },
+  {
+    "file": "desktop/internal/raid/score/utility.go",
+    "old": "built.addOnly = true",
+    "new": "built.addOnly = false",
+    "killed_by": "TestUtilityNeverLowersNightScore",
+    "rule": "R1 (1.10.5 review r2): a kept Utility stays out of the coverage basis"
+  },
+  {
+    "file": "desktop/internal/raid/score/numbers.go",
+    "old": "\t\tif !p.addOnly {\n\t\t\tavailable = add(available, weight)\n\t\t}",
+    "new": "\t\tavailable = add(available, weight)",
+    "killed_by": "TestUtilityNeverCostsTheRank",
+    "rule": "R1 (1.10.5 review r2): an add-only part adds no available weight, so night coverage and the rank threshold never move"
+  },
+  {
+    "file": "desktop/internal/raid/score/utility.go",
+    "old": "\tif !b.Present {\n\t\treturn parts\n\t}",
+    "new": "\tif !b.Present {\n\t\treturn with\n\t}",
+    "killed_by": "TestUtilityNotCountedWithoutAScore",
+    "rule": "R1 (1.10.5 review r2): Utility counts only on a fight scored without it"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_healer.go",
+    "old": "\tif c.Scoring.Healer.TeamChargeOff {\n\t\tteam = nil\n\t}\n",
+    "new": "\tif false {\n\t\tteam = nil\n\t}\n",
+    "killed_by": "TestSwitchTeamChargeOffLoneHealer",
+    "rule": "F2 (1.10.5 review r2): team charge off excludes the team measure, also for a lone healer (no nil weight)"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_activity.go",
+    "old": "near := e.TimeMs-h.pending.at <= *c.Scoring.GCDMs",
+    "new": "near := e.TimeMs-h.pending.at < *c.Scoring.GCDMs",
+    "killed_by": "TestA03ChannelSpans",
+    "rule": "D24 (1.10.6): a channel's cast and aura pair within one GCD, inclusive"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_activity.go",
+    "old": "spans[h.active.cast-1] = interval{h.active.at, max(spans[h.active.cast-1].end, end)}",
+    "new": "spans[h.active.cast-1] = interval{h.active.at, end}",
+    "killed_by": "TestA03ChannelSpans",
+    "rule": "D17/D24 (1.10.6): a channel cut short still counts as at least one GCD"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_activity.go",
+    "old": "if e.Dst.ID == v.actor.ID && e.IsDeath() {",
+    "new": "if e.Dst.ID == v.actor.ID && e.IsDeath() && len(channels) < 0 {",
+    "killed_by": "TestA03ChannelUnionAndRevival",
+    "rule": "D24 (1.10.6): a death ends and resets every open channel hold"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mechanics.go",
+    "old": "if f.Roles[e.Dst.ID] == \"tank\" && slices.Contains(rule.ThreatResetSpellIDs, e.SpellID) {",
+    "new": "if slices.Contains(rule.ThreatResetSpellIDs, e.SpellID) {",
+    "killed_by": "TestA07ReliefGuards",
+    "rule": "D26 (1.10.6, REVIEW-A07): the relief reset must land on a tank"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mechanics.go",
+    "old": "if e.Src.ID != unit || corpse[i] || copies[i] {",
+    "new": "if e.Src.ID != unit || corpse[i] || copies[i] && len(copies) < 0 {",
+    "killed_by": "TestA07ReliefGuards",
+    "rule": "D26 (1.10.6, REVIEW-A07): a fully absorbed swing is one roll of the hold"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mechanics.go",
+    "old": "d.Player.ID == id && d.Cause == model.CauseLostBoss",
+    "new": "d.Player.ID == id && d.Cause == model.CauseLostBoss && len(id) == 0",
+    "killed_by": "TestA07ReliefGuards",
+    "rule": "D26 (1.10.6, REVIEW-A07): a lost-boss death keeps the charge"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mechanics.go",
+    "old": "if e.IsDeath() && e.Dst.ID == id {",
+    "new": "if e.IsDeath() && e.Dst.ID == id && len(id) == 0 {",
+    "killed_by": "TestA07ReliefGuards",
+    "rule": "D26 (1.10.6, REVIEW-A07): a death ends the hold"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mechanics.go",
+    "old": "episodes = min(episodes, aggroEpisodes(relief, v, rule, deaths, c))",
+    "new": "episodes = aggroEpisodes(relief, v, rule, deaths, c)",
+    "killed_by": "TestA07ReliefGuards",
+    "rule": "D26 (1.10.6, REVIEW-A07): relief never splits one episode into two (I3)"
+  },
+  {
+    "file": "desktop/internal/raid/score/utility.go",
+    "old": "if claimant == v && shares[app] != nil && !dispelCreditOff(rule, e) {",
+    "new": "if claimant == v && shares[app] != nil && (true || !dispelCreditOff(rule, e)) {",
+    "killed_by": "TestDispelCreditOffClaimsWithoutCredit",
+    "rule": "1.10.7 B2: a banned removal earns no dispel credit"
+  },
+  {
+    "file": "desktop/internal/raid/score/utility.go",
+    "old": "if claimant == v && shares[app] != nil && !dispelCreditOff(rule, e) {",
+    "new": "if claimant == v && shares[app] != nil && (healerProof || !dispelCreditOff(rule, e)) {",
+    "killed_by": "TestDispelCreditOffHealerProofReplay",
+    "rule": "1.10.7 B2: the healer-proof replay gives no credit either"
+  },
+  {
+    "file": "desktop/internal/raid/score/utility.go",
+    "old": "if ok && !credited[app] {",
+    "new": "if ok && !credited[app] && !dispelCreditOff(rule, e) {",
+    "killed_by": "TestDispelCreditOffClaimsWithoutCredit",
+    "rule": "1.10.7 B2: a banned removal still claims the application"
+  },
+  {
+    "file": "desktop/internal/raid/score/utility.go",
+    "old": "return d.Aura == e.ExtraSpellID.V && slices.Contains(d.Removers, e.SpellID)",
+    "new": "return slices.Contains(d.Removers, e.SpellID)",
+    "killed_by": "TestDispelCreditOffOnlyThatEncounterAndAura",
+    "rule": "1.10.7 B2: the ban is for the listed aura only"
+  },
+  {
+    "file": "desktop/internal/raid/score/utility.go",
+    "old": "return d.Aura == e.ExtraSpellID.V && slices.Contains(d.Removers, e.SpellID)",
+    "new": "return d.Aura == e.ExtraSpellID.V",
+    "killed_by": "TestDispelCreditOffManualCuresKeepCredit",
+    "rule": "1.10.7 B2: other removers keep their credit"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_activity.go",
+    "old": "if others := asIfHeLived(f, v, all, c); others != nil {",
+    "new": "if others := asIfHeLived(f, v, all, c); false {\n\t\t_ = others",
+    "killed_by": "TestOwnDeathNeverEasesHealerComparison",
+    "rule": "own death never eases the comparison with our healers"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_activity.go",
+    "old": "q.Tenths.Present && (!p.Tenths.Present || ",
+    "new": "q.Tenths.Present && p.Tenths.Present && (",
+    "killed_by": "TestOwnDeathNeverEasesHealerComparison",
+    "rule": "own death never takes the comparison away"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_activity.go",
+    "old": "(!p.Tenths.Present || div(q.weighted, q.measured).Cmp(div(p.weighted, p.measured)) < 0)",
+    "new": "true",
+    "killed_by": "TestOwnDeathKeepsStricterHealerComparison",
+    "rule": "the stricter comparison stands"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "return e.Dst.ID == v.actor.ID && e.IsDeath() })",
+    "new": "return e.IsDeath() })",
+    "killed_by": "TestPeerDeathOnlyForHealers",
+    "rule": "only his own death is set aside"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "\t\tif e.InfoUnit == v.actor.ID && e.HP.V <= 0 {\n",
+    "new": "\t\tif false && e.InfoUnit == v.actor.ID {\n",
+    "killed_by": "TestKillingHitLeavesNoPatient",
+    "rule": "the killing hit leaves no patient behind"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "\t\tif e.InfoUnit == v.actor.ID && e.HP.V <= 0 {\n",
+    "new": "\t\tif e.InfoUnit == v.actor.ID {\n",
+    "killed_by": "TestKillingHitLeavesNoPatient",
+    "rule": "a wound from before the killing hit stays"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "if profile == \"DRUID.feral\" && v.role == \"tank\" {",
+    "new": "if profile == \"DRUID.feral\" && v.role == \"tank\" && f.Success.V == 1 {",
+    "killed_by": "TestSpecActivityTanks",
+    "rule": "1.11.0 activity: a feral tank is a bear by role, also on a wipe"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": " || v.offTank {",
+    "new": " {",
+    "killed_by": "TestSpecActivityOffTank",
+    "rule": "1.11.0 activity: an off-tank is nobody's peer"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "if floor := add(middle, specTopGap); top.Cmp(floor) < 0 {",
+    "new": "if floor := add(middle, specTopGap); false && top.Cmp(floor) < 0 {",
+    "killed_by": "TestSpecActivityKillPoints",
+    "rule": "1.11.0 activity: 100 is at least 0.05 above the middle"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "if whole := integer(1); top.Cmp(whole) > 0 {",
+    "new": "if whole := integer(1); false && top.Cmp(whole) > 0 {",
+    "killed_by": "TestSpecActivityKillPoints",
+    "rule": "1.11.0 activity: active the whole pull is always worth 100"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "if share.Cmp(top) >= 0 {",
+    "new": "if share.Cmp(top) > 0 {",
+    "killed_by": "TestSpecActivityKillPoints",
+    "rule": "1.11.0 activity: also when the middle player never stops"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "return add(mid, mul(div(sub(share, middle), sub(top, middle)), sub(best, mid)))",
+    "new": "return add(mid, sub(ratioPoints(div(share, middle), c), mid))",
+    "killed_by": "TestSpecActivityKillPoints",
+    "rule": "1.11.0 activity: a straight line from the middle to the top"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "if !c.Scoring.ActivityBySpec || !raid || !f.Boss || !f.Success.Present {",
+    "new": "if !c.Scoring.ActivityBySpec || !f.Boss || !f.Success.Present {",
+    "killed_by": "TestSpecActivityRaidBossesOnly",
+    "rule": "1.11.0 activity: dungeons keep the role median"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "if !c.Scoring.ActivityBySpec || !raid || !f.Boss || !f.Success.Present {",
+    "new": "if !c.Scoring.ActivityBySpec || !raid || f.Boss && !f.Success.Present {",
+    "killed_by": "TestSpecActivityRaidBossesOnly",
+    "rule": "1.11.0 activity: trash keeps the role median"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "if !c.Scoring.ActivityBySpec || !raid || !f.Boss || !f.Success.Present {",
+    "new": "if !c.Scoring.ActivityBySpec || !raid || !f.Boss {",
+    "killed_by": "TestSpecActivityFallsBackToToday",
+    "rule": "1.11.0 activity: an unknown outcome keeps the role median"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "if f.Success.V != 1 {",
+    "new": "if f.Success.V > 1 {",
+    "killed_by": "TestSpecActivityWipe",
+    "rule": "1.11.0 activity: a wipe takes the pull's own level out"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "if p.role != v.role || p != v && p.aliveMs <= 0 {",
+    "new": "if p.role == \"\" || p != v && p.aliveMs <= 0 {",
+    "killed_by": "TestSpecActivityWipe",
+    "rule": "1.11.0 activity: the pull's level comes from the same role"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "if len(levels) < c.Scoring.Confidence.MinMeasurablePlayers {",
+    "new": "if len(levels) < 1 {",
+    "killed_by": "TestSpecActivityWipe",
+    "rule": "1.11.0 activity: one player with a number is too few on a wipe"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "if level = median(levels); level.Sign() <= 0 {",
+    "new": "if level = median(levels); level.Sign() < 0 {",
+    "killed_by": "TestSpecActivityWipe",
+    "rule": "1.11.0 activity: a pull without activity has no level"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "provisional = len(levels) < c.Scoring.Confidence.MinBaselinePlayers",
+    "new": "provisional = len(levels) < c.Scoring.Confidence.MinMeasurablePlayers",
+    "killed_by": "TestSpecActivityWipe",
+    "rule": "1.11.0 activity: two players with a number are provisional"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "counts[SpecActiveTopPPM] = inPPM(mul(own.top, level))",
+    "new": "counts[SpecActiveTopPPM] = inPPM(own.top)",
+    "killed_by": "TestSpecActivityWipe",
+    "rule": "1.11.0 activity: the evidence names the share worth 100 on this pull"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "!warcraftLogs && c.ForeverSource(cell.BossID) == cfg.ForeverSourceWarcraftLogs {",
+    "new": "!warcraftLogs && c.ForeverSource(cell.BossID) != cfg.ForeverSourceWarcraftLogs {",
+    "killed_by": "TestSpecActivityFallsBackToToday",
+    "rule": "1.11.0 activity: the reader switch covers the shares too"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "return v.mana.capacity(v.activityKnown, c), cfg.MetricActivityNeed",
+    "new": "return v.mana.capacity(v.activityKnown, c), cfg.MetricActivity",
+    "killed_by": "TestSpecActivityHealer",
+    "rule": "1.11.0 activity: the need-aware share has its own number"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "if r.Num().Cmp(limit) <= 0 && r.Denom().Cmp(limit) <= 0 {",
+    "new": "if r.Num().Cmp(limit) <= 0 || r.Denom().Cmp(limit) <= 0 {",
+    "killed_by": "TestSpecActivityEvidenceStaysSafe",
+    "rule": "1.11.0 activity: evidence stays whole numbers the site can read"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "if !c.Scoring.ActivityBySpec || !raid",
+    "new": "if !raid",
+    "killed_by": "TestSpecActivityNeedsTheRulesField",
+    "rule": "1.11.0 activity: only when the rules ask for it"
+  },
+  {
+    "file": "desktop/internal/raid/score/spec_activity.go",
+    "old": "return div(integer(v.activeMs), integer(v.fightMs)), cfg.MetricActivity",
+    "new": "return div(integer(v.activeMs), integer(v.aliveMs)), cfg.MetricActivity",
+    "killed_by": "TestActivityCountsTimeDead",
+    "rule": "activity divides by the whole pull, not time alive"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "if id != me && u.low && !u.dead && inRange(u) {",
+    "new": "if id != \"\" && u.low && !u.dead && inRange(u) {",
+    "killed_by": "TestHealerNeedIsAnotherPlayer",
+    "rule": "healer need is another player's"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "\tdryNeed := overlap(dry, need)\n",
+    "new": "\tneed = overlap(need, v.alive)\n\tdryNeed := overlap(dry, need)\n",
+    "killed_by": "TestHealerDeathNeverRaisesScore",
+    "rule": "need time runs on through the healer's own death"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "!(e.HP.Present && e.HP.V <= 0) && e.PowerType",
+    "new": "e.PowerType",
+    "killed_by": "TestManaAtZeroHealthIsNotDry",
+    "rule": "mana at 0 health is the death, not a dry healer"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "episodes = living[:1]",
+    "new": "episodes = nil",
+    "killed_by": "TestDeathNeverRemovesMissedPotion",
+    "rule": "a death does not remove a missed recovery"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "len(living) > 0 && living[0].start == s.start",
+    "new": "len(living) > 0",
+    "killed_by": "TestShortDryPieces",
+    "rule": "a stretch that began while he was dead is no short episode"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "if casts*(m.needMs-m.forcedMs) > m.needActiveMs*idle {",
+    "new": "if true {",
+    "killed_by": "TestDeathInShortForcedIdleNeverRaisesActivity",
+    "rule": "a stretch cut short by death raises no share"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "if casts*(m.needMs-m.forcedMs) > m.needActiveMs*idle {",
+    "new": "if false {",
+    "killed_by": "TestDyingWhileDryNeverRaisesActivity",
+    "rule": "dying in a dry episode hands no casts back"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "if span(living) >= least {",
+    "new": "if span(living) > least {",
+    "killed_by": "TestDeathInShortForcedIdleNeverRaisesActivity",
+    "rule": "the least length alive is forced idle"
   }
 ]

@@ -102,6 +102,20 @@ func TestExplainExternalBaselineLine(t *testing.T) {
 	}
 }
 
+// A pull compared with a Warcraft Logs snapshot keeps the same line and names
+// that source.
+func TestExplainWarcraftLogsBaselineLine(t *testing.T) {
+	in := dpsInput(t)
+	p := part("output", 800, counts("compared_total", 120000, "compared_ms", 60000, "baseline_median_num", 1600, "baseline_median_den", 1, "measured.forever_dps", 1))
+	p.Baseline, p.BaselineEntries = "external:warcraft-logs:2026-12-16", model.Some(42)
+	in.Night.Fights[0].Parts[0] = p
+	in.Summary.Parts["output"] = rat(800)
+	why, _ := explainShown(in)
+	if !strings.HasSuffix(why[0], "1.25× the warcraft-logs median for ROGUE.combat on Old Gloomlurker (baseline n=42, 2026-12-16)") {
+		t.Fatalf("external line %q", why[0])
+	}
+}
+
 // With L2's avoidable measure present, the mechanics line and the fix name
 // the ability, its hits and its share of the player's damage taken.
 func TestExplainAvoidableFromL2Data(t *testing.T) {
@@ -118,10 +132,10 @@ func TestExplainAvoidableFromL2Data(t *testing.T) {
 	in.DamageTaken = 50000
 	why, next := explainShown(in)
 	// Admitted hits only (the scorer's keys), not the raw tally (#185 B5).
-	if l := lineOf(why, "Mechanics"); l != "Mechanics 30.0 (−15.6): avoidable: 3 hits of Boiling Water (90% of max health taken)" {
+	if l := lineOf(why, "Mechanics"); l != "Mechanics 30.0 (−9.9): avoidable: 3 hits of Boiling Water (90% of max health taken)" {
 		t.Fatalf("mechanics line %q", l)
 	}
-	if next[0] != "Move out of Boiling Water: 3 hits (−15.6 points on Mechanics)" {
+	if next[0] != "Move out of Boiling Water: 3 hits (−9.9 points on Mechanics)" {
 		t.Fatalf("next raid %q", next)
 	}
 }
@@ -131,6 +145,7 @@ func TestExplainNothingToFix(t *testing.T) {
 	for k := range in.Summary.Parts {
 		in.Summary.Parts[k] = rat(1000)
 	}
+	perfectNight(&in) // the night and pulls agree with the summary (COMPILED D27)
 	why, next := explainShown(in)
 	if why != nil || next != nil {
 		t.Fatalf("why %q next %q", why, next)
@@ -169,9 +184,10 @@ func dmg(dst string, spell int64, name string, amount, overkill int64) model.Eve
 
 // Boiling Water is labelled avoidable (Hyjal evidence) on Gharalis; Rotting
 // Spit counts only on event-level evidence, so a flat tally never counts it,
-// even when a rule lists it. Labels never touch scores.
+// even when a rule lists it (the retired Gharalis entry lists it). Labels
+// never touch scores.
 func TestAvoidTallyLabelsBoilingWaterNotRottingSpit(t *testing.T) {
-	c := testConfig(t)
+	c := retiredConfig(t)
 	f := explainFight("g1", false)
 	f.EncounterID = 3345
 	f.Players = []model.Actor{{ID: "p"}, {ID: "q"}}
@@ -215,6 +231,9 @@ func TestExplainActivityMedianManyFightsAndTinyLoss(t *testing.T) {
 		fs := base
 		fs.Parts = append([]model.Part(nil), base.Parts...)
 		fs.Parts[1] = part("activity", 700, counts("active_ms", 25000, "fight_ms", 60000, "baseline_active_num", 1000003*(i+1), "baseline_active_den", 2000006*(i+1)+1, "baseline_players", 4))
+		// Each pull's Mechanics agrees with the night's 99.9 (COMPILED D27: the
+		// card attributes the published shortfall from the pulls).
+		fs.Parts[2] = part("mechanics", 999, counts("owned_deaths", 1, "measured.deaths", 1, "points_tenths.deaths", 999, "measured.avoidable", 0))
 		in.Night.Fights = append(in.Night.Fights, fs)
 	}
 	in.Summary.Parts["mechanics"] = big.NewRat(4997, 50)

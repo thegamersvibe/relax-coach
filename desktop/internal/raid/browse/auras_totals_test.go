@@ -40,6 +40,7 @@ func auraBudgetFight(playerCounts, enemyCounts []int, spans int) (Night, model.F
 }
 
 func TestAurasWriterTotalIntervals(t *testing.T) {
+	t.Parallel() // reads no mutable package state, env, cwd or shared files
 	for _, tc := range []struct {
 		name             string
 		players, enemies []int

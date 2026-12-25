@@ -15,6 +15,7 @@ import (
 // The card form the officers' document uses for elixirs: at least N of the
 // listed groups. Absent, every listed group is required (the earlier form).
 func TestPrepRulesElixirGroupsAtLeast(t *testing.T) {
+	t.Parallel()
 	melee := func(d map[string]any) map[string]any { return d["roles"].(map[string]any)["melee"].(map[string]any) }
 	doc := syntheticPrep()
 	melee(doc)["elixirGroups"] = []any{"agility", "family"} // family has no elixir: listed, never meetable

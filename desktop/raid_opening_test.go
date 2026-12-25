@@ -116,6 +116,108 @@ func TestRaidPageOpenEmbedded(t *testing.T) {
 	}
 }
 
+// A log often starts with a short visit without a boss. Opening it shows the
+// first night that has a night file, and the visit stays selectable.
+func TestRaidPageOpensOnFirstNightWithABoss(t *testing.T) {
+	game, _, b := raidOpeningFixture(t)
+	path := filepath.Join(game, "Logs", "WoWCombatLog-fixture.txt")
+	raidOpeningLog(t, path, 99)
+	night, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var raw bytes.Buffer
+	at := time.Date(2026, 12, 9, 19, 0, 0, 0, time.UTC)
+	fixture.Write(&raw, at, 3, "ZONE_CHANGE", fixture.Number(88), fixture.Text("Training Instance 88"), fixture.Number(1))
+	member := model.Actor{ID: "Player-999-FA001ABC", Name: "Alia-PvP-EU", Flags: 0x514}
+	mob := model.Actor{ID: "Creature-0-1-88-1-7-0000000001", Name: "Training Straggler", Flags: 0xa48}
+	for i := range 3 {
+		hit := append(append(fixture.Actor(member), fixture.Actor(mob)...), "123", fixture.Text("Invented Hit"), "0x1")
+		fixture.Write(&raw, at.Add(time.Duration(i+1)*time.Second), 3, "SPELL_DAMAGE", append(hit, "50", "50", "-1", "1", "0", "0", "0", fixture.Nil, fixture.Nil, fixture.Nil, "ST")...)
+	}
+	if err := os.WriteFile(path, append(raw.Bytes(), night...), 0600); err != nil {
+		t.Fatal(err)
+	}
+	html := raidCallHTML(t, b, "raidOpen", path)
+	if !strings.Contains(html, "Raids &gt; <bdi>Training Instance 99") || !strings.Contains(html, `<option value="1" selected>`) {
+		t.Fatal("the log opened on the visit without a boss")
+	}
+	if html = raidCallHTML(t, b, "raidNight", "0"); !strings.Contains(html, `<option value="0" selected>`) || !strings.Contains(html, "0 boss pulls") {
+		t.Fatal("the visit can no longer be selected")
+	}
+}
+
+// A first boss night whose file was refused is not a bossless visit: the log
+// opens on it, so its reason is on screen.
+func TestRaidPageOpensOnRefusedBossNight(t *testing.T) {
+	game, _, b := raidOpeningFixture(t)
+	path := filepath.Join(game, "Logs", "WoWCombatLog-fixture.txt")
+	raidOpeningLog(t, path, 99, 88)
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw = withDuplicateName(t, raw)
+	if err := os.WriteFile(path, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	pages, err := readRaidPages(bytes.NewReader(raw), nil, b.raidRules)
+	if err != nil || len(pages) != 2 || pages[0].NightFileError == "" || pages[1].NightFile.Name == "" {
+		t.Fatalf("control: want a refused night, then a saved one: %d pages, %v", len(pages), err)
+	}
+	html := raidCallHTML(t, b, "raidOpen", path)
+	if !strings.Contains(html, `<option value="0" selected>`) || !strings.Contains(html, "Night file not saved: ") {
+		t.Fatal("the log opened past the refused boss night")
+	}
+}
+
+// A visit without a complete boss pull can have its file refused too. It is
+// still passed over for the first good night.
+func TestRaidPageOpensPastRefusedVisitWithoutABoss(t *testing.T) {
+	member := model.Actor{ID: "Player-999-FA001ABC", Name: "Alia-PvP-EU", Flags: 0x514}
+	at := time.Date(2026, 12, 9, 19, 0, 0, 0, time.UTC)
+	visits := map[string]func(*bytes.Buffer){
+		"dungeon trash": func(raw *bytes.Buffer) {
+			fixture.Write(raw, at, 3, "ZONE_CHANGE", fixture.Number(329), fixture.Text("Training Dungeon"), fixture.Number(1))
+			mob := model.Actor{ID: "Creature-0-1-329-1-7-0000000001", Name: "Training Straggler", Flags: 0xa48}
+			for i := range 3 {
+				hit := append(append(fixture.Actor(member), fixture.Actor(mob)...), "123", fixture.Text("Invented Hit"), "0x1")
+				fixture.Write(raw, at.Add(time.Duration(i+1)*time.Second), 3, "SPELL_DAMAGE", append(hit, "50", "50", "-1", "1", "0", "0", "0", fixture.Nil, fixture.Nil, fixture.Nil, "ST")...)
+			}
+			fixture.Write(raw, at.Add(4*time.Second), 3, "SPELL_CAST_SUCCESS", raidFixtureMemberCast()...)
+		},
+		"boss pull without an end": func(raw *bytes.Buffer) {
+			fixture.Write(raw, at, 3, "ZONE_CHANGE", fixture.Number(88), fixture.Text("Training Instance 88"), fixture.Number(1))
+			fixture.Write(raw, at, 3, "ENCOUNTER_START", fixture.Number(42), fixture.Text("Training Colossus"), fixture.Number(1), fixture.Number(10), fixture.Number(88))
+			fixture.Write(raw, at.Add(time.Second), 3, "SPELL_CAST_SUCCESS", raidFixtureMemberCast()...)
+		},
+	}
+	for name, write := range visits {
+		t.Run(name, func(t *testing.T) {
+			game, _, b := raidOpeningFixture(t)
+			path := filepath.Join(game, "Logs", "WoWCombatLog-fixture.txt")
+			raidOpeningLog(t, path, 99)
+			night, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var visit bytes.Buffer
+			write(&visit)
+			raw := append(withDuplicateName(t, visit.Bytes()), night...)
+			if err := os.WriteFile(path, raw, 0600); err != nil {
+				t.Fatal(err)
+			}
+			pages, err := readRaidPages(bytes.NewReader(raw), nil, b.raidRules)
+			if err != nil || len(pages) != 2 || pages[0].NightFileError == "" || pages[1].NightFile.Name == "" {
+				t.Fatalf("control: want a refused visit, then a saved night: %d pages, %v", len(pages), err)
+			}
+			if html := raidCallHTML(t, b, "raidOpen", path); !strings.Contains(html, `<option value="1" selected>`) {
+				t.Fatal("the log opened on the refused visit without a boss")
+			}
+		})
+	}
+}
+
 func TestRaidPageConfigFailure(t *testing.T) {
 	_, a, old := raidOpeningFixture(t)
 	old.Close()

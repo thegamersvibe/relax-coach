@@ -115,7 +115,7 @@ func (c *client) readScoreConfig(ctx context.Context, conf Config, st *state) (*
 			return nil, ScoreConfig{}, "", ErrConfig
 		}
 		note := ScoreConfig{Rules: "built_in", Baseline: "rules_dir", Notes: []string{errNoScoreConfig.Error()}}
-		return builtIn, note, appliedIdentity(note, nil, nil), nil
+		return builtIn, note, appliedIdentity(note, nil, nil, builtIn.ErasSHA256()), nil
 	}
 	if e != nil {
 		return nil, ScoreConfig{}, "", e
@@ -134,7 +134,7 @@ func (c *client) readScoreConfig(ctx context.Context, conf Config, st *state) (*
 	if e != nil {
 		return nil, ScoreConfig{}, "", e
 	}
-	id := appliedIdentity(note, rules, baseline)
+	id := appliedIdentity(note, rules, baseline, scored.ErasSHA256())
 	note.Notes = append(note.Notes, cacheNotes...)
 	return scored, note, id, nil
 }
@@ -142,7 +142,8 @@ func (c *client) readScoreConfig(ctx context.Context, conf Config, st *state) (*
 // appliedIdentity is configIdentity from the applied note and the documents
 // this run holds in memory: a hosted document adds the sha256 the site named,
 // which decodeConfigDoc and readConfigCache checked against its body bytes.
-func appliedIdentity(note ScoreConfig, rules, baseline *configDoc) string {
+// eras is the sha256 of the rules dir's table of dated snapshots, "" without one.
+func appliedIdentity(note ScoreConfig, rules, baseline *configDoc, eras string) string {
 	r := "rules=" + note.Rules
 	if strings.HasPrefix(note.Rules, "hosted:") && rules != nil {
 		r += "@" + rules.SHA256
@@ -151,12 +152,16 @@ func appliedIdentity(note ScoreConfig, rules, baseline *configDoc) string {
 	if strings.HasPrefix(note.Baseline, "hosted:") && baseline != nil {
 		b += "@" + baseline.SHA256
 	}
+	if eras != "" {
+		b += ";eras=" + eras
+	}
 	return r + ";" + b
 }
 
 // applyScoreConfig lays the site's documents over the built-in files with the
 // app's own loaders: the snapshot as baseline-forever.json (cfg.LoadFS, as the
-// app loads its hosted baseline cache), then the rules document from bytes
+// app loads its hosted baseline cache; a table of dated snapshots in the rules
+// dir goes before it), then the rules document from bytes
 // (cfg.LoadHostedFS, the app's hosted overlay). A document the loader refuses,
 // or one whose own revision/version is not the one the site named, is not
 // used: built-in rules, role baselines. Never a failure.
@@ -165,11 +170,17 @@ func applyScoreConfig(root fs.FS, rules, baseline *configDoc) (*cfg.Config, Scor
 	if baseline == nil {
 		note.Notes = append(note.Notes, "no_site_baseline")
 	} else {
-		with := replaceFile{root, foreverFileName, baseline.Body}
-		if c, e := cfg.LoadFS(with); e == nil && c.Forever != nil && c.Forever.Version == baseline.Version {
-			root, note.Baseline = with, "hosted:"+baseline.Version
+		without := replaceFile{root, foreverFileName, nil}
+		c, e := cfg.LoadFS(without)
+		if e != nil {
+			return nil, ScoreConfig{}, ErrConfig
+		}
+		// Checked by itself: with dated snapshots in the rules dir the config
+		// does not read this document, and the note still names it.
+		if b, e := c.CheckForever(baseline.Body); e == nil && b.Version == baseline.Version {
+			root, note.Baseline = replaceFile{root, foreverFileName, baseline.Body}, "hosted:"+baseline.Version
 		} else {
-			root, note.Baseline = replaceFile{root, foreverFileName, nil}, "role"
+			root, note.Baseline = without, "role"
 			note.Notes = append(note.Notes, "baseline_refused:"+baseline.Version)
 		}
 	}
@@ -184,6 +195,13 @@ func applyScoreConfig(root fs.FS, rules, baseline *configDoc) (*cfg.Config, Scor
 			// recorded (a section dropped whole: each entry it carried).
 			if n := c.HostedAvoidableDroppedEntries(); n > 0 {
 				note.Notes = append(note.Notes, "avoidable_dropped:"+strconv.Itoa(n))
+			}
+			// Officer healer-section refusals (scoring 1.10.5 section 5).
+			if n := len(c.HostedHealerDropped()); n > 0 {
+				note.Notes = append(note.Notes, "healer_dropped:"+strconv.Itoa(n))
+			}
+			if n := len(c.HostedNightDropped()); n > 0 {
+				note.Notes = append(note.Notes, "night_dropped:"+strconv.Itoa(n))
 			}
 			return c, note, nil
 		}

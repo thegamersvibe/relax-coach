@@ -18,8 +18,8 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/upload"
 )
 
-// Page projection plus separately encoded canonical bytes. Display values never
-// become night-file fields or score input.
+// Page projection plus separately encoded canonical bytes. EXPLAIN lines are
+// also published as optional text; display values never become score input.
 type Page struct {
 	BrowsePacks                                             []upload.PackInput `json:"-"`
 	BrowseError                                             string
@@ -51,7 +51,11 @@ type Page struct {
 	// Source is the digest and length of the bytes this page was scored from
 	// (ReadPagesSelected: every byte both passes read, which must match).
 	Source model.Source `json:"-"`
-	kind   model.RunKind
+	// RefusedBossNight: the night file was refused and the run has a complete
+	// boss pull. A visit without one can be refused too: Encode checks the
+	// roster before it looks for a boss.
+	RefusedBossNight bool `json:"-"`
+	kind             model.RunKind
 }
 
 // NotEngagedView is a boss wipe left out of the scores because fewer than
@@ -69,7 +73,10 @@ type PlayerView struct {
 	NightParts                    []NightPartView
 	NightReason                   string
 	ExcludedParts, UnrankedReason string
-	Flags                         []string
+	// NoRank replaces the Unranked line with a whole no-rank sentence
+	// (RankStatus); empty for every other night.
+	NoRank string `json:",omitempty"`
+	Flags  []string
 	// EXPLAIN (raid nights, display only): one line per part and the top
 	// next-raid fixes, from the engine's parts, evidence and death rows.
 	Why  []string `json:",omitempty"`
@@ -109,6 +116,8 @@ func BuildPageWithOfficer(run fights.Run, parsed logfmt.ParseReport, save []byte
 // seeded with the run's final fight metadata; Fight must then see each fight
 // with its events in run order, and Page takes the run's final Result.
 type Builder struct {
+	breakdowns     map[string]result.Breakdown
+	explain        map[string]result.Explanation // scoring-time lines shared by night and browse validation
 	pack           *PackCapture
 	p              Page
 	c              cfg.Config
@@ -126,8 +135,14 @@ type Builder struct {
 	avoid      AvoidTally // EXPLAIN display tally, raid nights only
 }
 
+// meleeCellsReady is the tank survival switch (W3) the page's Why reads:
+// always score.MeleeCellsReady, the switch the night is scored with; only a
+// test turns it on, to see the Why lines the switch would show.
+var meleeCellsReady = score.MeleeCellsReady
+
 // NewBuilder seeds a run's builder. offsetH reports fight i's clock offset.
 func NewBuilder(run fights.Run, offsetH func(int) (int8, bool), save []byte, c cfg.Config, o Options) *Builder {
+	c = c.ForRun(run.FirstPull())
 	b := &Builder{c: c, o: o, kind: run.Kind, offsetH: offsetH}
 	b.prep, b.prepErr = Prep(save, run.Fights, offsetH)
 	b.classCasts = run.ClassCasts
@@ -137,6 +152,7 @@ func NewBuilder(run fights.Run, offsetH func(int) (int8, bool), save []byte, c c
 		b.night = score.NewNight(run.Kind, run.Fights, b.prep.Reports, c)
 		b.night.IncludeAbsorbEvidence(score.AbsorbsReaderReady)
 		b.night.IncludeWarcraftLogsBaseline(score.WarcraftLogsReaderReady)
+		b.night.IncludeMeleeCells(score.MeleeCellsReady)
 	}
 	return b
 }
@@ -232,16 +248,16 @@ func (b *Builder) Page(run fights.Run, parsed logfmt.ParseReport, officerPath st
 	} else if run.Kind != model.RunRaid {
 		p.NonRaidLabel = "Unlisted instance run"
 	}
-	// The listing names the run as its night file does (fights.runName via
-	// run.InstanceName); the configured label, then the id, only when the log
-	// names it nowhere (raid.name null).
+	// The listing shows the configured name of the instance id. An id that is
+	// not configured keeps the log's text (run.InstanceName, the last area it
+	// named), then the id. Display only: the night file keeps the log's text.
+	if run.InstanceName != "" {
+		p.Title = run.InstanceName
+	}
 	for _, i := range c.Instances.Instances {
 		if i.ID == run.InstanceID {
 			p.Title = i.Name
 		}
-	}
-	if run.InstanceName != "" {
-		p.Title = run.InstanceName
 	}
 	if run.Partial {
 		p.LogStatus = "partial"
@@ -260,6 +276,10 @@ func (b *Builder) Page(run fights.Run, parsed logfmt.ParseReport, officerPath st
 		if err := score.Validate(prep.Scores); err != nil {
 			return Page{}, err
 		}
+		b.explain, b.breakdowns, err = NightExplanations(run, prep.Scores, p.Deaths, b.avoid, b.night.Dropped(), c, result.BreakdownReady)
+		if err != nil {
+			return Page{}, err
+		}
 		p.NightFile, err = result.Encode(b.ResultInput(run))
 		if err == nil && run.AmbiguousClock {
 			// A boss pulled after a quiet stretch and a clock spike read the
@@ -273,6 +293,7 @@ func (b *Builder) Page(run fights.Run, parsed logfmt.ParseReport, officerPath st
 			// scored page, but neither publish nor clean up a night file.
 			p.LocalPageName = NoBossNightName(run)
 			p.NightFileError = "Night file not saved: " + err.Error()
+			_, p.RefusedBossNight = result.NightID(run.Kind, run.Fights)
 		}
 	} else if kind, listed := c.InstanceKind(run.InstanceID, 0); listed && kind == model.RunRaid {
 		// A listed raid without an admitted boss stays unknown in 1.9.2.
@@ -338,6 +359,10 @@ func (b *Builder) Page(run fights.Run, parsed logfmt.ParseReport, officerPath st
 	for _, s := range prep.Scores {
 		byID[s.PlayerID] = s
 	}
+	// The player's own evidence reads the night score's contributing set
+	// (Kills only leaves wipes and trash out of it too).
+	mineSkips := playerEvidenceSkips(run.Kind, run.Fights, dropped, c)
+	playerAvoid := b.avoid.Without(mineSkips)
 	for i, a := range roster {
 		s := byID[a.ID]
 		summary, err := score.NightRoleParts(run.Kind, run.Fights, s, c)
@@ -352,22 +377,19 @@ func (b *Builder) Page(run fights.Run, parsed logfmt.ParseReport, officerPath st
 			role = "split evenly"
 		}
 		row := PlayerView{Key: i, Name: a.Name, Role: role, Score: Tenths(s.Tenths, "not enough data"), Coverage: s.Coverage}
-		row.ExcludedParts, row.UnrankedReason = strings.Join(s.ExcludedParts(), ", "), s.UnrankedReason
-		// Only a raid ranks; a dungeon or unlisted run has no "Unranked" line.
-		if run.Kind != model.RunRaid {
-			row.UnrankedReason = ""
-		}
+		row.ExcludedParts = strings.Join(s.ExcludedParts(), ", ")
+		row.UnrankedReason, row.NoRank = RankStatus(s, run.Kind)
 		row.NightParts, row.NightReason = NightParts(summary, c)
 		row.Fights, row.Flags = PlayerEvidence(s, run.Fights, c)
 		if explain {
 			var mine []DeathView
 			// His own deaths in counted boss pulls (no trash, no dropped pull).
-			for _, d := range countedDeaths(p.Deaths, dropped) {
+			for _, d := range countedDeaths(p.Deaths, mineSkips) {
 				if d.Player == a.Name && d.Fight != "trash" {
 					mine = append(mine, d)
 				}
 			}
-			row.Why, row.Next = ExplainPlayer(ExplainInput{Night: s, Summary: summary, Fights: fightsByID, Deaths: mine, Avoidable: countedAvoid.Player[a.ID], AvoidRoles: countedAvoid.Roles, DamageTaken: countedAvoid.Taken[a.ID], Config: c, RunKind: run.Kind})
+			row.Why, row.Next = raiderCard(run.Roster, ExplainInput{Night: s, Summary: summary, Fights: fightsByID, Deaths: mine, Avoidable: playerAvoid.Player[a.ID], AvoidRoles: playerAvoid.Roles, DamageTaken: playerAvoid.Taken[a.ID], Config: c, RunKind: run.Kind, MeleeCells: meleeCellsReady, Swings: playerAvoid.Swings, dropped: dropped})
 		}
 		if !s.Tenths.Present {
 			p.Unscored = append(p.Unscored, row)
@@ -393,6 +415,20 @@ func (b *Builder) Page(run fights.Run, parsed logfmt.ParseReport, officerPath st
 }
 
 // ResultInput is the night-file input of the run this builder has seen.
+// RankStatus is a night's no-rank display: the Unranked reason, or for a dps
+// or healer night whose every candidate pull was form-unclear the whole
+// sentence model.NoRankFormUnclear instead. Only a raid ranks; a dungeon or
+// unlisted run shows neither.
+func RankStatus(s model.NightScore, kind model.RunKind) (unranked, noRank string) {
+	if kind != model.RunRaid {
+		return "", ""
+	}
+	if s.OutputFormUnclearOnEveryPull() {
+		return "", model.NoRankFormUnclear
+	}
+	return s.UnrankedReason, ""
+}
+
 // notEngagedViews names the dropped pulls in run order.
 func notEngagedViews(all []model.Fight, dropped []model.DroppedPull) []NotEngagedView {
 	names := map[string]string{}
@@ -419,7 +455,7 @@ func (b *Builder) ResultInput(run fights.Run) result.Input {
 	if run.InstanceID != 0 {
 		instance = model.Some(run.InstanceID)
 	}
-	return result.Input{IncludeSpecs: result.SpecsReaderReady, IncludeCoverageDetail: result.CoverageDetailReady, Kind: run.Kind, ConfigVersion: b.c.ConfigVersion(), Build: run.Build, InstanceID: instance, Partial: run.Partial, Fights: b.encodeFights(run.Fights), Roster: run.Roster, Loggers: loggers, Scores: b.night.Result(), Deaths: b.deaths, Wipes: b.nightWipes, Source: run.Source, InstanceName: run.InstanceName, OffsetH: run.OffsetH}
+	return result.Input{Explain: b.explain, IncludeBreakdown: result.BreakdownReady, Breakdowns: b.breakdowns, IncludeMana: result.ManaReaderReady, IncludeNightMode: result.NightModeReaderReady, IncludeSpecs: result.SpecsReaderReady, IncludeCoverageDetail: result.CoverageDetailReady, IncludePartReasons: result.PartReasonsReady, Kind: run.Kind, ConfigVersion: b.c.ConfigVersion(), NightMode: b.c.NightMode(), Build: run.Build, InstanceID: instance, Partial: run.Partial, Fights: b.encodeFights(run.Fights), Roster: run.Roster, Loggers: loggers, Scores: b.night.Result(), Deaths: b.deaths, Wipes: b.nightWipes, Source: run.Source, InstanceName: run.InstanceName, OffsetH: run.OffsetH}
 }
 
 // encodeFights gives each fight its own clock offset for the night file. A

@@ -24,6 +24,7 @@ func TestCastStartExpiresAtFallbackCap(t *testing.T) {
 }
 
 func TestCastStartUsesConfiguredCap(t *testing.T) {
+	t.Parallel()
 	for _, cap := range []int64{1250, 15000} {
 		c := tunedScoring(t, func(m map[string]any) { m["activity_cast_cap_ms"] = cap })
 		for _, gap := range []int64{cap - 1, cap, cap + 1} {

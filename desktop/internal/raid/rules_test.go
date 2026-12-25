@@ -106,6 +106,8 @@ var literalExemptions = map[string]string{
 	// Combat-log unit flag bit fields, fixed by the log format: they are masks, not tunable numbers.
 	"browse/auras.go:150": "unit type mask 0xfc00",
 	"browse/auras.go:151": "unit type NPC 0x0800",
+	// The unit of the evidence count spec_active_top_ppm, fixed by its name: parts per million, not a tunable number.
+	"score/spec_activity.go:27": "parts per million",
 }
 
 // literal evaluates an expression built only from number literals (1e3, 1000.0, 999+1, -(2*600)); ok is false

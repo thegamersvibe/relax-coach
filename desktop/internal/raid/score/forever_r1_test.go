@@ -180,20 +180,23 @@ func TestForeverScoreValidation(t *testing.T) {
 	}
 }
 
-func TestForeverMedianEvidenceSaturates(t *testing.T) {
+// The site refuses a whole night over one count past 2^53-1. The score still
+// uses the exact median.
+func TestForeverMedianEvidenceStaysSafe(t *testing.T) {
+	const limit = int64(1)<<53 - 1
 	for _, tc := range []struct {
 		name             string
 		median           float64
 		num, den, points int64
-		saturated        string
 	}{
-		{"ordinary", 200, 200, 1, 0, ""},
-		{"fraction", .125, 1, 8, 1000, ""},
-		{"near int64 max", 9e18, 9000000000000000000, 1, 0, ""},
-		{"above int64", 1e20, math.MaxInt64, 1, 0, "baseline_median_num"},
-		{"tiny", 1e-30, 1, math.MaxInt64, 1000, "baseline_median_den"},
-		{"largest float", math.MaxFloat64, math.MaxInt64, 1, 0, "baseline_median_num"},
-		{"smallest float", math.SmallestNonzeroFloat64, 1, math.MaxInt64, 1000, "baseline_median_den"},
+		{"ordinary", 200, 200, 1, 0},
+		{"fraction", .125, 1, 8, 1000},
+		{"long decimals", 123.45678901234567, 123456789, 1000000, 434},
+		{"largest exact", float64(limit), limit, 1, 0},
+		{"past the limit", 9e18, limit, 1000000, 0},
+		{"tiny", 1e-30, 1, 1000000, 1000},
+		{"largest float", math.MaxFloat64, limit, 1000000, 0},
+		{"smallest float", math.SmallestNonzeroFloat64, 1, 1000000, 1000},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := foreverConfig(t)
@@ -208,12 +211,13 @@ func TestForeverMedianEvidenceSaturates(t *testing.T) {
 			out := part(t, got[0], "output")
 			counts := out.Evidence.Counts
 			if counts["baseline_median_num"] != tc.num || counts["baseline_median_den"] != tc.den || out.Tenths != model.Some(tc.points) {
-				t.Fatalf("overflowed evidence or changed exact scoring: %+v", out)
+				t.Fatalf("unsafe evidence or changed exact scoring: %+v", out)
 			}
-			for _, key := range []string{"baseline_median_num", "baseline_median_den"} {
-				v, ok := counts[key+"_saturated"]
-				if ok != (key == tc.saturated) || ok && v != 1 {
-					t.Fatalf("missing or false saturation marker: %+v", counts)
+			for _, p := range got[0].Fights[0].Parts {
+				for key, v := range p.Evidence.Counts {
+					if v > limit {
+						t.Errorf("%s: %s = %d", p.Name, key, v)
+					}
 				}
 			}
 		})

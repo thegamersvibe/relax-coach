@@ -10,6 +10,9 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 )
 
+// The officer section names no ability (global off); the per-ability lines
+// need the retired Gharalis entry, which carries Rotting Spit and Reeking
+// Miasma.
 func TestOfficerAvoidableEvidenceView(t *testing.T) {
 	raw, err := os.ReadFile("../cfg/testdata/hosted-rules/raid-prep-rules-v1.json")
 	if err != nil {
@@ -24,7 +27,7 @@ func TestOfficerAvoidableEvidenceView(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := cfg.LoadHostedFS(os.DirFS("../../../../rules/raid"), raw)
+	c, err := cfg.LoadHostedFS(gharalisRules(t, retiredGharalis(t, nil)), raw)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -64,7 +64,7 @@ var scoringFixture = sync.OnceValues(func() (map[string][]byte, error) {
 	c.TalentNodes.Trees, c.TalentNodes.MaxRanks = trees, ranks
 	docs := map[string]any{
 		"scoring.json": c.Scoring, "specs.json": c.Specs, "spec-ids.json": c.SpecIDs,
-		"support.json": c.Support, "encounters-candidate.json": c.Candidates,
+		"support.json": c.Support, "healer-support.json": c.Healers, "encounters-candidate.json": c.Candidates,
 		"encounters-enabled.json": c.Encounters, "consumables.json": c.Consumables,
 		"realm-labels.json": c.Realms, "instances.json": c.Instances, "talent-nodes.json": c.TalentNodes, "class-spells.json": c.ClassSpells,
 		"enchants.json": c.Enchants, "prep-rules.json": c.PrepRules,
@@ -74,6 +74,17 @@ var scoringFixture = sync.OnceValues(func() (map[string][]byte, error) {
 		b, err := json.Marshal(doc)
 		if err != nil {
 			return nil, err
+		}
+		switch name {
+		case "encounters-enabled.json", "enchants.json", "prep-rules.json":
+			var d map[string]any
+			if err := json.Unmarshal(b, &d); err != nil {
+				return nil, err
+			}
+			trimLongLists(name, d)
+			if b, err = json.Marshal(d); err != nil {
+				return nil, err
+			}
 		}
 		files[name] = b
 	}
@@ -158,6 +169,7 @@ func TestScoringFixture(t *testing.T) {
 	full.SpecIDs.Classes = small.SpecIDs.Classes
 	full.Support.Effects = small.Support.Effects
 	full.TalentNodes = small.TalentNodes
+	requireTrimmedLists(t, &full, &small)
 	if !reflect.DeepEqual(full, small) {
 		t.Fatal("compact fixture changed unrelated configuration")
 	}

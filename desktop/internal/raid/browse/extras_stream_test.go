@@ -15,7 +15,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 	mt "github.com/thegamersvibe/relax-coach/desktop/internal/raid/model/modeltest"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/result"
@@ -30,7 +29,7 @@ import (
 // lines per fight to give each fight a measurable footprint. Synthetic only.
 func streamNight(t *testing.T, pad int) Input {
 	t.Helper()
-	c, err := cfg.Load("../../../../rules/raid")
+	c, err := shippedRules()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -238,6 +237,7 @@ func replayed(in Input) Input {
 // the raid tank rule's role). Regenerate only with
 // BROWSE_EXTRAS_STREAM_UPDATE=1 and a reviewed reason.
 func TestExtrasPackBytesPinned(t *testing.T) {
+	t.Parallel() // reads no mutable package state, env, cwd or shared files
 	r10, night := goldenInput(t), streamNight(t, 0)
 	got := map[string][]string{}
 	for _, c := range extrasConfigs(t) {

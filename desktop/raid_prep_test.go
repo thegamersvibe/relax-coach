@@ -101,7 +101,7 @@ func TestRaidPrepDiagnosticsDeathsAndPurity(t *testing.T) {
 		t.Fatal("diagnostics or scores discarded")
 	}
 	for _, p := range got.Scores[0].Fights[0].Parts {
-		if p.Name == "mechanics" && (p.Evidence.Counts["owned_deaths"] != 1 || p.Tenths != model.Some(600)) {
+		if p.Name == "mechanics" && (p.Evidence.Counts["owned_deaths"] != 1 || p.Tenths != model.Some(0)) {
 			t.Fatal("deaths did not reach score")
 		}
 		if p.Name == "preparation" && p.Tenths.Present {
@@ -171,6 +171,7 @@ func raidPrepScores(data []byte, fights []model.Fight, deaths []model.Death, c c
 // written at clock offset +3 with deaths; the prep report sits inside the UTC
 // window only when the offset is applied.
 func TestRaidPrepStreamedDeathsOffsetAndSave(t *testing.T) {
+	t.Parallel() // only reads package state; the tests that swap it are serial and restore it first
 	path, _ := syntheticNightFile(t, 6<<20, 60, 0)
 	c, err := raidConfig()
 	if err != nil {

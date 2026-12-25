@@ -131,8 +131,14 @@ func TestPulledAggroDamageOnlyAndFightReach(t *testing.T) {
 	}
 	f := fight(hit(-1, victim, boss, 91, 1), hit(1000, tank, boss, 92, 1), swing(9000, boss, victim, 1), died(10000, victim))
 	wantDeath(t, forChronologicalVictim(t, f, config()), death.Unresolved, "low", model.OwnerUndecided, "")
-	// A new life does not reset rule 3's explicitly fight-wide first damage.
+	// A new life starts the victim's first damage again (scoring 1.12.0); the
+	// tanks' first damage stays the whole fight's. No tank had hit the boss
+	// before the revived victim did: he pulled it.
 	f = fight(hit(1000, victim, boss, 91, 1), died(2000, victim), res(59000, victim), hit(59500, victim, boss, 91, 1), hit(59501, tank, boss, 92, 1), swing(60000, boss, victim, 1), died(60001, victim))
 	ds, _, _ := review(t, f, 100000, config())
+	wantDeath(t, ds[len(ds)-1], death.PulledAggro, "high", model.OwnerPlayer, "", victim.Name)
+	// The same with a tank hit in the victim's first life: not his pull.
+	f = fight(hit(1000, victim, boss, 91, 1), hit(1500, tank, boss, 92, 1), died(2000, victim), res(59000, victim), hit(59500, victim, boss, 91, 1), hit(59501, tank, boss, 92, 1), swing(60000, boss, victim, 1), died(60001, victim))
+	ds, _, _ = review(t, f, 100000, config())
 	wantDeath(t, ds[len(ds)-1], death.Unresolved, "low", model.OwnerUndecided, "")
 }

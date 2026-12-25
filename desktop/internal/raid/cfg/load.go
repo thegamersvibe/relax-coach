@@ -41,6 +41,7 @@ func LoadFS(fsys fs.FS) (*Config, error) {
 		{"talent-nodes.json", &c.TalentNodes},
 		{"class-spells.json", &c.ClassSpells},
 		{"support.json", &c.Support},
+		{"healer-support.json", &c.Healers},
 		{"encounters-candidate.json", &c.Candidates},
 		{"encounters-enabled.json", &c.Encounters},
 		{"consumables.json", &c.Consumables},
@@ -61,7 +62,15 @@ func LoadFS(fsys fs.FS) (*Config, error) {
 	if err := c.validate(); err != nil {
 		return nil, err
 	}
-	if err := c.loadForever(fsys); err != nil {
+	if err := c.loadEras(fsys); err != nil {
+		return nil, err
+	}
+	if c.eras == nil { // with a table no night uses baseline-forever.json
+		if err := c.loadForever(fsys); err != nil {
+			return nil, err
+		}
+	}
+	if err := c.loadMelee(fsys); err != nil {
 		return nil, err
 	}
 	view := c.clone()

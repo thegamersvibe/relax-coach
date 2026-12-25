@@ -15,14 +15,18 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/fights"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/logfmt"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/pipeline"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/result"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/score"
 )
 
 type Analysis struct {
-	spans                              []fightSpan
-	offset, length                     int64 // previous run's end through this run's last consumed line
-	first                              int64 // this run's first fight line (nightRange)
+	spans          []fightSpan
+	offset, length int64 // previous run's end through this run's last consumed line
+	first          int64 // this run's first fight line (nightRange)
+	// prepSeed locates the buff lines this run inherited (fights.Run
+	// PrepSeed), for trimNight. Not scored, published or hashed.
+	prepSeed                           [][2]int64
 	NightID, RawHash, Revision         string
 	Bosses, CoverageSum, CoverageCount int64
 	Advanced                           bool
@@ -32,6 +36,11 @@ type Analysis struct {
 	// gets unambiguous(runs) and never sees it.
 	Ambiguous bool
 	Night     result.File
+	// baseline is the version of the dated snapshot this night was compared
+	// with; "" without a table (cfg.Config.ErasSHA256).
+	baseline string
+	// pullMs is the UTC start of the night's first boss pull by this log.
+	pullMs int64
 }
 
 // unambiguous drops the runs with an ambiguous clock, as before they were
@@ -74,10 +83,14 @@ func (r contextReader) Read(p []byte) (int, error) {
 }
 
 type runProjection struct {
-	night  *score.Night
-	deaths []model.Death
-	wipes  []model.Wipe
-	spans  []fightSpan
+	c          cfg.Config // for this run (cfg.Config.ForRun)
+	pullMs     int64      // UTC start of the first boss pull, which picked c
+	avoid      pipeline.AvoidTally
+	deathViews []pipeline.DeathView
+	night      *score.Night
+	deaths     []model.Death
+	wipes      []model.Wipe
+	spans      []fightSpan
 }
 
 // Analyze uses PR79's two-pass fights.Stream and exact score.Night accumulator.
@@ -115,24 +128,12 @@ func analyze(ctx context.Context, raw io.Reader, c cfg.Config, ceiling int64) ([
 		}
 		seeker = f
 	}
-	p := c.Scoring.Fights
-	params := fights.Params{PullGapMs: p.PullGapMs, TailMs: p.TailMs, LowConfidenceFightMs: c.Scoring.Confidence.LowConfidenceFightMs, ReentryGapMs: p.ReentryGapMs, TankMinMeleeDamageShare: p.TankMinMeleeDamageShare, TankMinBossSwingShare: p.TankMinBossSwingShare, TankMinTopRatio: p.TankMinTopRatio, TankCapableSpecs: c.TankCapableSpecs(), TankCapableClasses: c.TankCapableClasses(), PrimaryTankSpecs: c.PrimaryTankSpecs(), HealerRequiresNotTank: p.HealerRequiresNotTank, HealerMinHealingDamageRatio: p.HealerMinHealingDamageRatio, HealerStrictlyGreater: p.HealerStrictlyGreater, BossUnitSelection: p.BossUnitSelection, InstanceKind: c.InstanceKind, ClassSpell: c.ClassSpellLookup(), TalentNode: c.TalentLookup(), TalentMinPoints: c.TalentNodes.MinimumPoints,
-		// A per-pull limit, not a whole-night byte/event cap. Leave room for copies
-		// used by timelines, death review and scoring inside the synchronous engine.
-		MaxFightBytes: memoryBytes(ceiling) / 32,
-		DetailsFor: func(f model.Fight) bool {
-			return m.check(uint64(len(f.Events))*uint64(unsafe.Sizeof(model.Event{}))*8) == nil
-		},
-		BossUnits: func(id int64) []fights.CreatureSelector {
-			rule, _ := c.Encounter(id)
-			out := []fights.CreatureSelector{}
-			for _, u := range rule.BossUnits {
-				out = append(out, fights.CreatureSelector{ID: u.ID, Name: u.Name, Source: u.Source})
-			}
-			return out
-		},
+	params := pipeline.FightParams(c)
+	// Bound the active pull, not the whole night. Keep the worker's memory checks.
+	params.MaxFightBytes = memoryBytes(ceiling) / 32
+	params.DetailsFor = func(f model.Fight) bool {
+		return m.check(uint64(len(f.Events))*uint64(unsafe.Sizeof(model.Event{}))*8) == nil
 	}
-	params.SpecFor = fights.TalentSpecFor(params)
 	projections := map[int]*runProjection{}
 	parsed, e := fights.Stream(seeker, func(r io.Reader, emit func(model.Event)) error {
 		var report logfmt.ParseReport
@@ -170,12 +171,15 @@ func analyze(ctx context.Context, raw io.Reader, c cfg.Config, ceiling int64) ([
 		}
 		v := projections[s.RunIndex]
 		if v == nil {
-			v = &runProjection{night: score.NewNight(s.Run.Kind, s.Run.Fights, nil, c)}
+			start, offset := s.Run.FirstPull()
+			v = &runProjection{c: c.ForRun(start, offset), pullMs: cfg.UTCMs(start, offset)}
+			v.night = score.NewNight(s.Run.Kind, s.Run.Fights, nil, v.c)
 			v.night.IncludeAbsorbEvidence(score.AbsorbsReaderReady)
 			v.night.IncludeWarcraftLogsBaseline(score.WarcraftLogsReaderReady)
+			v.night.IncludeMeleeCells(score.MeleeCellsReady)
 			projections[s.RunIndex] = v
 		}
-		f := s.Fight
+		f, c := s.Fight, v.c
 		if len(f.Players) == 0 {
 			return nil
 		}
@@ -183,6 +187,8 @@ func analyze(ctx context.Context, raw io.Reader, c cfg.Config, ceiling int64) ([
 		if err != nil {
 			return ErrProtocol
 		}
+		v.deathViews = append(v.deathViews, pipeline.DeathRows(f, d, c)...)
+		v.avoid.Add(f, c)
 		v.deaths = append(v.deaths, d...)
 		v.wipes = append(v.wipes, w...)
 		v.night.Fight(f, d)
@@ -227,12 +233,16 @@ func analyze(ctx context.Context, raw io.Reader, c cfg.Config, ceiling int64) ([
 		if v == nil || len(v.spans) == 0 {
 			continue
 		}
+		c := v.c
 		// An ambiguous clock is kept, marked, so a merge can refuse the
 		// night it names instead of dropping the source (the pipeline
 		// refuses it too).
-		a := Analysis{RawHash: parsed.Source.SHA256, Advanced: run.Advanced, Ambiguous: run.AmbiguousClock, Bosses: int64(len(v.spans)), spans: v.spans}
+		a := Analysis{RawHash: parsed.Source.SHA256, Advanced: run.Advanced, Ambiguous: run.AmbiguousClock, Bosses: int64(len(v.spans)), spans: v.spans, pullMs: v.pullMs}
 		// The gap belongs to the later run, including its zone-in and prelude.
-		a.offset, a.length, a.first = start, end-start, first
+		a.offset, a.length, a.first, a.prepSeed = start, end-start, first, run.PrepSeed
+		if c.ErasSHA256() != "" {
+			a.baseline = c.Forever.Version
+		}
 		scores := v.night.Result()
 		if score.Validate(scores) != nil {
 			return nil, ErrProtocol
@@ -259,7 +269,11 @@ func analyze(ctx context.Context, raw io.Reader, c cfg.Config, ceiling int64) ([
 		if run.InstanceID != 0 {
 			instance = model.Some(run.InstanceID)
 		}
-		a.Night, e = result.Encode(result.Input{IncludeSpecs: result.SpecsReaderReady, IncludeCoverageDetail: result.CoverageDetailReady, Kind: run.Kind, ConfigVersion: c.ConfigVersion(), Build: run.Build, InstanceName: run.InstanceName, InstanceID: instance, OffsetH: run.OffsetH, Partial: run.Partial, Fights: run.Fights, Roster: run.Roster, Loggers: loggers, Scores: scores, Deaths: v.deaths, Wipes: v.wipes, Source: parsed.Source})
+		explain, splits, err := pipeline.NightExplanations(run, scores, v.deathViews, v.avoid, v.night.Dropped(), c, result.BreakdownReady)
+		if err != nil {
+			return nil, ErrProtocol
+		}
+		a.Night, e = result.Encode(result.Input{Explain: explain, IncludeBreakdown: result.BreakdownReady, Breakdowns: splits, IncludeMana: result.ManaReaderReady, IncludeNightMode: result.NightModeReaderReady, IncludeSpecs: result.SpecsReaderReady, IncludeCoverageDetail: result.CoverageDetailReady, IncludePartReasons: result.PartReasonsReady, Kind: run.Kind, ConfigVersion: c.ConfigVersion(), NightMode: c.NightMode(), Build: run.Build, InstanceName: run.InstanceName, InstanceID: instance, OffsetH: run.OffsetH, Partial: run.Partial, Fights: run.Fights, Roster: run.Roster, Loggers: loggers, Scores: scores, Deaths: v.deaths, Wipes: v.wipes, Source: parsed.Source})
 		if e != nil {
 			return nil, ErrProtocol
 		}

@@ -26,6 +26,10 @@ type writerGate struct {
 	adds       []string
 	production func() bool
 	shipped    bool
+	// nightFileOnly marks a gate whose keys live only in the night file
+	// (result.Encode), never in a browse pack: gate-on pack output must add no
+	// key path at all.
+	nightFileOnly bool
 }
 
 // writerReadinessGates lists every reader-readiness gate on this branch; the
@@ -65,6 +69,55 @@ var writerReadinessGates = []writerGate{
 		// The desktop pack builder sets it from score.AbsorbsReaderReady.
 		production: func() bool { return score.AbsorbsReaderReady },
 	},
+	{
+		// 1.9.12 part reasons (D1/D2): players[name].partReasons and
+		// players[name].night.noRankCause in the night file only; browse packs
+		// carry neither (spec SPEC-1.9.12-part-reasons.md, REJECTED: browse packs).
+		name:          "IncludePartReasons",
+		set:           func(in *Input) { in.Result.IncludePartReasons = true },
+		production:    func() bool { return result.PartReasonsReady },
+		nightFileOnly: true,
+	},
+	{
+		// 1.10.6 A10: players[name].mana (healer mana part) in the night file only.
+		name:          "IncludeMana",
+		set:           func(in *Input) { in.Result.IncludeMana = true },
+		production:    func() bool { return result.ManaReaderReady },
+		shipped:       true, // 1.10.6 COMPILED D10: site main 1080824 (#127) accepts it
+		nightFileOnly: true,
+	},
+	{
+		// 1.10.6 A10: the night file's top-level nightMode (Kills-only nights) only.
+		name:          "IncludeNightMode",
+		set:           func(in *Input) { in.Result.IncludeNightMode = true },
+		production:    func() bool { return result.NightModeReaderReady },
+		shipped:       true, // 1.10.6 COMPILED D10: site main 1080824 (#127) accepts it
+		nightFileOnly: true,
+	},
+	{
+		// 1.10.6 A10: players[name].breakdown (per-part points) in the night file only.
+		name: "IncludeBreakdown",
+		set: func(in *Input) {
+			in.Result.IncludeBreakdown, in.Result.Breakdowns = true, unmeasuredBreakdowns(in.Result)
+		},
+		production:    func() bool { return result.BreakdownReady },
+		nightFileOnly: true,
+	},
+}
+
+// unmeasuredBreakdowns gives every night-roster player a valid dps breakdown
+// (five rows, nothing measured): result.Encode refuses a roster player without
+// one when IncludeBreakdown is on.
+func unmeasuredBreakdowns(in result.Input) map[string]result.Breakdown {
+	out := map[string]result.Breakdown{}
+	for _, p := range in.NightRoster() {
+		b := result.Breakdown{Role: "dps"}
+		for _, part := range result.BreakdownParts()[:5] {
+			b.Parts = append(b.Parts, result.BreakdownPart{Part: part, State: "notMeasured"})
+		}
+		out[p.ID] = b
+	}
+	return out
 }
 
 const gatesOff, allGates = "off", "all"
@@ -266,6 +319,12 @@ func TestReadinessGatesAddWalkedKeys(t *testing.T) {
 		sort.Strings(want)
 		union = append(union, want...)
 		added := addedKeys(c.config["f2/"+g.name], c.config["f2/"+gatesOff])
+		if g.nightFileOnly {
+			if len(added) != 0 || len(g.adds) != 0 {
+				t.Errorf("%s: night-file-only gate adds pack key paths %q (row %q)", g.name, added, g.adds)
+			}
+			continue
+		}
 		if len(added) == 0 {
 			t.Errorf("%s: gate-on encode adds zero key paths versus gate off; the guard corpus no longer exercises this gate", g.name)
 			continue

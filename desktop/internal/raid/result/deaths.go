@@ -76,7 +76,13 @@ func deathObject(d model.Death, f model.Fight) (object, error) {
 	}
 	// Phase one retains R6's timestamp references, writes no composed sentence,
 	// and has no summary counts. The required counts object is empty, not null.
-	row := object{"fightId": d.FightID, "atMs": d.TimeMs - f.StartMs, "cause": cause, "confidence": d.Confidence, "ownerKind": d.OwnerKind, "owners": stringsArray(d.Owners), "evidence": object{"text": nil, "counts": object{}, "atMs": times}}
+	// Scoring 1.10.5: an unhealed death that charged nobody carries its
+	// reason (model.Death.Note) as the evidence text; every other death null.
+	var text any
+	if d.Note != "" {
+		text = d.Note
+	}
+	row := object{"fightId": d.FightID, "atMs": d.TimeMs - f.StartMs, "cause": cause, "confidence": d.Confidence, "ownerKind": d.OwnerKind, "owners": stringsArray(d.Owners), "evidence": object{"text": text, "counts": object{}, "atMs": times}}
 	if d.Cause == model.CauseUnresolved {
 		row["suggestedCause"] = nil
 		if d.SuggestedCause != "" {

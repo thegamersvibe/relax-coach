@@ -74,11 +74,8 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 		}
 	}
 	officerAvoidableHits(f, v, officer, c, counts)
-	// Officers took every applying mechanic out of the charge (switched off
-	// globally, a progress boss, or each one off or at weight 0): the part
-	// is unmeasured, but it still passes the built-in gates below, so the
-	// evidence names each excluded ability, the carrier included, exactly
-	// when the built-in policy would have measured the part.
+	// Even with every charge off, run the built-in gates before deciding
+	// whether this was a measurable observation. Keep officer evidence.
 	allOut := len(spells) == 0 && len(carriers) == 0
 	value := decimal(c.Scoring.CountStartScore)
 	// After the wipe call nothing is charged, as for the deaths there
@@ -141,6 +138,12 @@ func avoidable(f model.Fight, v *playerView, rule cfg.EncounterRule, c cfg.Confi
 	}
 	for _, m := range officerCarriers {
 		officerCarrierCounts(f, v, m, c, counts)
+	}
+	// Excluding the last charge must be continuous with reducing its
+	// weight to zero. Removing the denominator here can cost points or
+	// rank even on a clean pull. No applicable mechanic still means nil.
+	if allOut && (needsMaxHP || needsSplash) {
+		return clamp(value)
 	}
 	if allOut {
 		return nil
@@ -245,11 +248,17 @@ func aggroEpisodes(f model.Fight, v *playerView, rule cfg.EncounterRule, deaths 
 	lostBoss := map[string][]int64{} // boss unit -> lost-boss deaths it killed
 	killer := map[string]string{}    // player -> the boss unit that last swung at him
 	opens := map[int]string{}        // event index of a lost-boss death -> its killing unit
+	spirit := map[int]bool{}         // hits at which a priest's death is judged (cfg.SpiritDeaths)
+	inOrder := f
+	inOrder.Events = events
+	for _, hit := range cfg.SpiritDeaths(inOrder) {
+		spirit[hit] = true
+	}
 	for i, e := range events {
 		if e.Kind == model.Damage && e.Stream == model.SwingLanded && slices.Contains(f.BossUnits, e.Src.ID) {
 			killer[e.Dst.ID] = e.Src.ID
 		}
-		if e.IsDeath() && verdict[e.Dst.ID][e.TimeMs] && killer[e.Dst.ID] != "" {
+		if (e.IsDeath() || spirit[i]) && verdict[e.Dst.ID][e.TimeMs] && killer[e.Dst.ID] != "" {
 			lostBoss[killer[e.Dst.ID]] = append(lostBoss[killer[e.Dst.ID]], e.TimeMs)
 			opens[i] = killer[e.Dst.ID]
 		}

@@ -12,7 +12,8 @@ import (
 // people; avoidable damage is amount-based, so only a no-amount avoidable hit
 // leaves that part unmeasured.
 func TestCarrierSplashWithoutAmountStillCounts(t *testing.T) {
-	c := officerConfig(t, "")
+	// The carrier is the retired 3345 entry's.
+	c := gharalisOfficerConfig(t, retiredGharalis, "")
 	f := officerCarrierFight(t, c)
 	a := f.Players[0]
 	want := avoidableCounts(t, f, c, a)
@@ -45,15 +46,18 @@ func TestCarrierSplashWithoutAmountStillCounts(t *testing.T) {
 // neither carrier_splash_hits nor officer_carrier_hits.<id>; nothing else
 // changes.
 func TestOfficerCarrierCountOnlyWithBuiltInCarrierCount(t *testing.T) {
-	section := `{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1298630,"enabled":true,"weight":0.5}],"progressBosses":[]}`
-	c := officerConfig(t, section)
+	t.Parallel()
+	// The carrier is the retired Reeking Miasma rule on the listed spell
+	// 1328846 (Boiling Water moved to 1298630), so the officer entry names it.
+	section := `{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":true,"weight":0.5}],"progressBosses":[]}`
+	c := gharalisOfficerConfig(t, gharalisCarrierOnListed, section)
 	f := officerCarrierFight(t, c)
 	a := f.Players[0]
 	boss := model.Actor{ID: f.BossUnits[0]}
-	if p := avoidableCounts(t, f, c, a); p.Evidence.Counts["officer_carrier_hits.1298630"] != 1 || p.Evidence.Counts["carrier_splash_hits"] != 1 {
+	if p := avoidableCounts(t, f, c, a); p.Evidence.Counts["officer_carrier_hits.1328846"] != 1 || p.Evidence.Counts["carrier_splash_hits"] != 1 {
 		t.Fatalf("control: both carrier counts written: %+v", p.Evidence.Counts)
 	}
-	noAmount := mt.At(104000).Src(boss).Dst(a).Spell(1328846, "Boiling Water").Damage(30000, 0).Build()
+	noAmount := mt.At(104000).Src(boss).Dst(a).Spell(gharalisWaterSpell(t, c), "Boiling Water").Damage(30000, 0).Build()
 	noAmount.Amount, noAmount.Overkill = model.Opt{}, model.Opt{}
 	missing := f
 	missing.Events = append(append([]model.Event(nil), f.Events...), noAmount)
@@ -72,8 +76,8 @@ func TestOfficerCarrierCountOnlyWithBuiltInCarrierCount(t *testing.T) {
 		if _, ok := p.Evidence.Counts["carrier_splash_hits"]; ok {
 			t.Fatalf("%s: control: no built-in carrier count: %+v", name, p.Evidence.Counts)
 		}
-		if got, ok := p.Evidence.Counts["officer_carrier_hits.1298630"]; ok {
-			t.Errorf("%s: officer_carrier_hits.1298630 = %d on a part with no built-in carrier count", name, got)
+		if got, ok := p.Evidence.Counts["officer_carrier_hits.1328846"]; ok {
+			t.Errorf("%s: officer_carrier_hits.1328846 = %d on a part with no built-in carrier count", name, got)
 		}
 	}
 }

@@ -29,6 +29,8 @@ type nativeServices struct {
 	checkExtra func(context.Context, string, string) (ExtraAddonInfo, error)
 	applyExtra func(context.Context, string, ExtraAddonInfo) (AddonUpdateResult, error)
 	open       func(string) error
+	// importReport rebuilds a Warcraft Logs report's log and returns its path.
+	importReport func(ctx context.Context, report, clientID string) (string, error)
 	// place describes where this executable runs and how to copy it to the
 	// usual folder (first run). nil: nothing is offered.
 	place func() appPlacementEnv
@@ -72,6 +74,8 @@ type nativeBridge struct {
 	// AH Profit price sync (native_prices.go): last outcome and the wake-up channel.
 	prices     ahpSyncStatus
 	pricesKick chan struct{}
+	// reportImport: the running Warcraft Logs import (raid_report_import.go).
+	reportImport raidImport
 	// Background /me for the Raids tab (kickSiteOfficerLocked); under mu.
 	siteAsking  bool
 	siteAskedAt time.Time
@@ -177,6 +181,16 @@ func newNativeBridge(a *App, disabled bool, s nativeServices) *nativeBridge {
 	if s.selfUpdate == nil {
 		s.selfUpdate = appSelfUpdateAvailable
 	}
+	if s.importReport == nil {
+		open := s.open
+		s.importReport = func(ctx context.Context, report, clientID string) (string, error) {
+			client := raidReports(open)
+			if client == nil || open == nil {
+				return "", errors.New("Warcraft Logs reports cannot be imported in this session")
+			}
+			return client.Import(ctx, report, clientID, time.Local)
+		}
+	}
 	if s.raidConfig == nil {
 		s.raidConfig = raidConfig
 	}
@@ -187,6 +201,7 @@ func newNativeBridge(a *App, disabled bool, s nativeServices) *nativeBridge {
 	if s.uploads != nil && rulesErr == nil {
 		s.uploads.SetPackBuilder(raidPackBuilder(rules))
 	}
+	cleanRaidReports("") // what a crash left
 	ctx, cancel := context.WithCancel(context.Background())
 	// A refused hosted baseline shows on the guild upload line, like other start-up upload problems.
 	b := &nativeBridge{app: a, services: s, ctx: ctx, cancel: cancel, disabled: disabled, raidRules: rules, raidRulesErr: rulesErr, uploadLinkMessage: s.baselineStatus()}
@@ -214,6 +229,7 @@ func (b *nativeBridge) Close() {
 		b.services.uploads.Close()
 	}
 	b.workers.Wait()
+	cleanRaidReports("")
 }
 
 func (b *nativeBridge) Call(method string, args []json.RawMessage) (any, error) {
@@ -232,7 +248,7 @@ func (b *nativeBridge) Call(method string, args []json.RawMessage) (any, error) 
 	switch method {
 	case "uploadRaidLog": // one text argument, as below
 		fallthrough
-	case "setRaidUpload", "queueRaidUpload", "raidOpen", "raidNight", "raidOfficerFile", "setWowheadNames", "setGame", "selectAccount", "applyAddon", "applyApp", "openExternal", "checkExtra", "applyExtra", "repairAppLinks":
+	case "setRaidUpload", "queueRaidUpload", "raidImportReport", "raidOpen", "raidNight", "raidOfficerFile", "setWowheadNames", "setGame", "selectAccount", "applyAddon", "applyApp", "openExternal", "checkExtra", "applyExtra", "repairAppLinks":
 		// A JSON string only: null would decode as "" (for repairAppLinks, "all").
 		if len(args) != 1 || !strings.HasPrefix(strings.TrimSpace(string(args[0])), `"`) || json.Unmarshal(args[0], &arg) != nil || len(arg) > 4096 || strings.IndexByte(arg, 0) >= 0 {
 			return nil, errors.New("expected one text argument")
@@ -253,6 +269,8 @@ func (b *nativeBridge) Call(method string, args []json.RawMessage) (any, error) 
 		return b.raidPage()
 	case "raidOpen", "raidNight", "raidOfficerFile":
 		return b.raidAction(method, arg)
+	case "raidImportReport":
+		return b.importRaidReport(arg)
 	case "raidChooseLog":
 		return b.chooseRaidFile("log")
 	case "raidChooseOfficer":
@@ -368,7 +386,7 @@ func (b *nativeBridge) reportLocked() (nativeReport, error) {
 	raidHTML := ""
 	if v.HasRaids {
 		var rerr error
-		raidHTML, rerr = renderRaidShell()
+		raidHTML, rerr = renderRaidScreenFor(v.Game, raidScreen{})
 		if err == nil {
 			err = rerr
 		}

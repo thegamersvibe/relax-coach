@@ -15,6 +15,38 @@ var loadShippedRules = sync.OnceValues(func() (*cfg.Config, error) {
 	return cfg.Load("../../../../rules/raid")
 })
 
+// lowHealthConfig is the shipped rules with the healer Output method set to
+// low_health, the 1.10.4 individual measure: the tests that pin that
+// measure (cutoff, pets, absorbs, the team charge's Output values) run under
+// it, so it stays exactly what officers get by switching back to it.
+func lowHealthConfig(t *testing.T) cfg.Config {
+	t.Helper()
+	c := config(t)
+	c.Scoring.Healer.OutputMethod = cfg.OutputLowHealth
+	return c
+}
+
+// everyHealerConfig is lowHealthConfig with the 1.10.4 unhealed charge
+// (every healer alive at the death; no rescue test): the tests of how the
+// score joins an unhealed charge pin it, as their fixtures carry no
+// positions. The rescue test has its own tests in package death.
+func everyHealerConfig(t *testing.T) cfg.Config {
+	t.Helper()
+	c := lowHealthConfig(t)
+	c.Scoring.Death.RescueReactionMs, c.Scoring.Death.HealRangeYd, c.Scoring.Death.RescuePositionMs = nil, nil, nil
+	return c
+}
+
+// noRescueConfig is the shipped rules with the 1.10.4 unhealed charge only
+// (the false-blame fixtures carry no positions; their owner lists are about
+// corpse state, not range).
+func noRescueConfig(t *testing.T) cfg.Config {
+	t.Helper()
+	c := config(t)
+	c.Scoring.Death.RescueReactionMs, c.Scoring.Death.HealRangeYd, c.Scoring.Death.RescuePositionMs = nil, nil, nil
+	return c
+}
+
 func config(t *testing.T) cfg.Config {
 	t.Helper()
 	c, err := loadShippedRules()
@@ -57,7 +89,7 @@ func TestLoneTankCoverage(t *testing.T) {
 	for _, tc := range []struct {
 		reports []model.PrepReport
 		cov     int
-	}{{nil, 24}, {[]model.PrepReport{stock(f.Players[0])}, 31}} {
+	}{{nil, 51}, {[]model.PrepReport{stock(f.Players[0])}, 63}} { // 21.875/42.5 and 26.875/42.5: output and activity leave (1.9.11 C2)
 		got := score.Score([]model.Fight{f}, nil, tc.reports, c)
 		if len(got) != 1 || got[0].Coverage != tc.cov || !got[0].Tenths.Present || got[0].Rank.Present {
 			t.Fatalf("want provisional %d got %+v", tc.cov, got)
@@ -72,8 +104,14 @@ func TestLoneTankCoverage(t *testing.T) {
 			t.Fatalf("prep %+v", p)
 		}
 	}
-	c.Scoring.Confidence.ProvisionalMinCoverage = .25
-	if got := score.Score([]model.Fight{f}, nil, nil, c)[0]; got.Tenths.Present || got.Coverage != 24 {
+	// A tank has no boss swings measure. Since 1.9.11 C1 its weight is out of
+	// a raid tank's mechanics, so only a dungeon run (C1 is raid only) still
+	// shows a built one: deaths alone measured is 50/100 of mechanics.
+	if m := partOf(t, fightOf(t, model.RunDungeon, f, 0, c), "mechanics"); m.Coverage != 50 || m.Evidence.Counts["measured.boss_swings"] != 0 {
+		t.Fatalf("dungeon tank mechanics %d %+v", m.Coverage, m.Evidence.Counts)
+	}
+	c.Scoring.Confidence.ProvisionalMinCoverage = .52
+	if got := score.Score([]model.Fight{f}, nil, nil, c)[0]; got.Tenths.Present || got.Coverage != 51 {
 		t.Fatalf("below threshold %+v", got)
 	}
 	f.Events = nil

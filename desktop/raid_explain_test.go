@@ -23,11 +23,11 @@ func TestRaidPageExplainSections(t *testing.T) {
 	}
 	all := append(append(append([]pipeline.PlayerView{}, p.Ranked...), p.Provisional...), p.Unscored...)
 	// The fixture's only fight is a kill: no wipes line, and a part's night
-	// comparison is never a Why line (ruling on factcheck2), so no player
-	// has a Why line here.
+	// comparison is never a Why line (ruling on factcheck2). The only facts
+	// are the lone tank's unscored boss pull (one line since scoring 1.12.0).
 	for _, v := range all {
 		for _, l := range v.Why {
-			if !strings.HasPrefix(l, "Wipes: ") && !strings.HasPrefix(l, "Pull ") {
+			if !strings.HasPrefix(l, "Wipes: ") && !strings.HasPrefix(l, "Pull ") && l != "Output and Activity not scored on 1 boss pull: no fair tank number to compare with" {
 				t.Fatalf("%s: Why line %q", v.Name, l)
 			}
 		}

@@ -1,6 +1,7 @@
 dist/
 # Private optional statistics; fixtures use a different synthetic filename.
 baseline-forever.json
+rules/raid/eras/
 *.zip
 __pycache__/
 *.pyc

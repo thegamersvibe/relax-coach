@@ -2,9 +2,9 @@
   "about": "Schema 1 optional avoidable extension. Each section is raw JSON inserted as the top-level avoidable value in the unchanged legacy golden fixture. Empty refusals means accepted. Kept separate from the pinned legacy fixtures; shared with the app reader.",
   "cases": [
     {"name":"neutral","section":"{\"enabled\":true,\"abilities\":[],\"progressBosses\":[]}","refusals":[]},
-    {"name":"fraction and carrier","section":"{\"enabled\":false,\"abilities\":[{\"encounterId\":3345,\"spellId\":1328846,\"enabled\":false,\"weight\":0.5},{\"encounterId\":3345,\"spellId\":1298630,\"enabled\":true,\"weight\":1e0}],\"progressBosses\":[478,3337,3338,3345]}","refusals":[]},
-    {"name":"zero weight","section":"{\"enabled\":true,\"abilities\":[{\"encounterId\":3345,\"spellId\":1298630,\"enabled\":true,\"weight\":0}],\"progressBosses\":[]}","refusals":[]},
-    {"name":"weight underflow","section":"{\"enabled\":true,\"abilities\":[{\"encounterId\":3345,\"spellId\":1263738,\"enabled\":true,\"weight\":1e-9999}],\"progressBosses\":[]}","refusals":[]},
+    {"name":"fraction and exponent","section":"{\"enabled\":false,\"abilities\":[{\"encounterId\":3345,\"spellId\":1328846,\"enabled\":false,\"weight\":0.5},{\"encounterId\":3337,\"spellId\":1250494,\"enabled\":true,\"weight\":1e0}],\"progressBosses\":[478,3337,3338,3345]}","refusals":[]},
+    {"name":"zero weight","section":"{\"enabled\":true,\"abilities\":[{\"encounterId\":3345,\"spellId\":1328846,\"enabled\":true,\"weight\":0}],\"progressBosses\":[]}","refusals":[]},
+    {"name":"weight underflow","section":"{\"enabled\":true,\"abilities\":[{\"encounterId\":3345,\"spellId\":1328846,\"enabled\":true,\"weight\":1e-9999}],\"progressBosses\":[]}","refusals":[]},
     {"name":"null extension","section":"null","refusals":[{"reason":"null_value","path":"$.avoidable"}]},
     {"name":"array extension","section":"[]","refusals":[{"reason":"wrong_type","path":"$.avoidable"}]},
     {"name":"all required keys","section":"{}","refusals":[{"reason":"missing_key","path":"$.avoidable.enabled"},{"reason":"missing_key","path":"$.avoidable.abilities"},{"reason":"missing_key","path":"$.avoidable.progressBosses"}]},

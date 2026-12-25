@@ -57,7 +57,7 @@ func TestReviewScoringFields(t *testing.T) {
 		{"confidence", "low_confidence_fight_ms", 0}, {"confidence", "short_fight_weight", 1.1},
 		{"death", "one_shot_window_ms", 10001}, {"death", "unhealed_min_ms", 10001}, {"death", "lost_boss_gap_ms", 0},
 		{"fights", "pull_gap_ms", 0}, {"fights", "tail_ms", -1}, {"fights", "tank_min_top_ratio", 0},
-		{"fights", "tank_min_melee_damage_share", 0}, {"fights", "tank_min_boss_swing_share", 0}, {"fights", "tank_min_boss_swing_share", 1.5}, {"fights", "tank_min_top_ratio", 1.5}, {"fights", "reentry_gap_ms", 0}, {"fights", "healer_min_healing_damage_ratio", 0},
+		{"fights", "tank_min_melee_damage_share", 0}, {"fights", "tank_min_unit_hold_swings", 0}, {"fights", "tank_min_boss_swing_share", 0}, {"fights", "tank_min_boss_swing_share", 1.5}, {"fights", "tank_min_top_ratio", 1.5}, {"fights", "reentry_gap_ms", 0}, {"fights", "healer_min_healing_damage_ratio", 0},
 		{"fights", "boss_unit_selection", "guess"}, {"night", "trash_share", .1}, {"night", "max_trash_share", 2}, {"night", "min_boss_share", 1},
 		{"confidence", "min_coverage", 2}, {"confidence", "min_measurable_players", 1}, {"confidence", "min_baseline_players", 1},
 		{"healer", "team_share", 2}, {"healer", "individual_share", 2}, {"healer", "unhealed_team_score", -1}, {"healer", "unhealed_output_cap", 101}, {"healer", "low_health_fraction", 0},
@@ -101,7 +101,12 @@ func TestReviewSurvivorCases(t *testing.T) {
 		{"null_map_value", "scoring.json", "count_penalties", func(d map[string]any) { d["count_penalties"] = map[string]any{"owned_death": nil} }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dir := copyValidationData(t)
+			copyRules := copyValidationData
+			if tc.name == "encounter_append" {
+				// The full list: the repeated boss must be found behind every shipped one.
+				copyRules = copyData
+			}
+			dir := copyRules(t)
 			change(t, dir, tc.file, tc.edit)
 			refusedField(t, dir, tc.file, tc.field)
 		})

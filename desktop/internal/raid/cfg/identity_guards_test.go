@@ -71,7 +71,7 @@ func TestIdentityConfigGuards(t *testing.T) {
 		{"spell_zero", "class-spells.json", func(d map[string]any) { d["spells"].([]any)[0].(map[string]any)["id"] = 0 }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dir := copyData(t)
+			dir := copyValidationData(t)
 			if _, err := cfg.Load(dir); err != nil {
 				t.Fatalf("valid control: %v", err)
 			}

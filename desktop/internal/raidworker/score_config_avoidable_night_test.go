@@ -110,13 +110,15 @@ func TestScoreConfigAvoidablePolicyChangesNightOnBothProducers(t *testing.T) {
 	}
 	withPolicy, builtIn := worker(off), worker(plain)
 	// A policy that touches only an ability nobody was hit by changes
-	// nothing: the night is byte-identical to the built-in one.
-	unhit := withAvoidable(t, `{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1263738,"enabled":false}],"progressBosses":[]}`)
+	// nothing: the night is byte-identical to the built-in one. Boiling
+	// Water is the only Gharalis ability in the officer vocabulary, so the
+	// unhit ability is a listed one of another boss.
+	unhit := withAvoidable(t, `{"enabled":true,"abilities":[{"encounterId":3340,"spellId":1272606,"enabled":false}],"progressBosses":[]}`)
 	if got := worker(unhit); !bytes.Equal(got, builtIn) {
 		t.Fatalf("a policy on an unhit ability changed the night:\n%.800s\nbuilt-in:\n%.800s", got, builtIn)
 	}
-	// The built-in policy charges the 30% hit: 15 points off 100.
-	if got := victimMechanics(t, builtIn); got.Counts["points_tenths.avoidable"] != 850 || got.Counts["avoidable_spell_1328846_hits"] != 1 || strings.Contains(got.Text, "officers") {
+	// The built-in policy charges the 30% hit: 30 points off 100.
+	if got := victimMechanics(t, builtIn); got.Counts["points_tenths.avoidable"] != 700 || got.Counts["avoidable_spell_1328846_hits"] != 1 || strings.Contains(got.Text, "officers") {
 		t.Fatalf("built-in night: %+v", got)
 	}
 	// Turned off by officers: the hit is no longer charged, and the night says why.

@@ -38,8 +38,8 @@ the worker must report the baseline as verified, not as an extra original root.
 
 Every publication writes only the selected night's segment, even when an
 unchanged reference/baseline or a composition equals one input. Cut at engine
-**night boundaries**: immediately after the previous run's last fight/tail line,
-or byte zero for the first run, through this run's last fight/tail line. The entire
+**night boundaries**: immediately after the previous run's last consumed line,
+or byte zero for the first run, through this run's last consumed line. The entire
 intervening gap belongs to the **later** night. Copy every byte in that range:
 zone changes, summons, advanced pet-owner evidence, aura/combatant rows, other
 pre-pull context, trash, partial fights, tails and between-fight bytes. Do not
@@ -47,15 +47,35 @@ select an event allowlist or use a calendar-day heuristic. For later segments,
 prepend the latest governing `COMBAT_LOG_VERSION` header before the boundary,
 recognized by the engine's decoder and copied verbatim. With one file header,
 this is the original opening header. Headers already inside the gap also remain
-verbatim. No engine changes or synthetic context lines are used.
-One exception to copying the whole gap: when the previous run's instance was
-inferred from its first boss pull (no zone line after the header) and the group
-left it by an open-world map line, no source line can put the copy's parser
-outside again (that pull would open a boss fight in the copy). The copy then
-starts at the first gap line the engine reads again (a header, a zone line into
-an instance, or the night's first fight line). The engine read the gap lines
-before it outside every run, so the night is unchanged; the copy stays the
-header plus one contiguous span of source bytes.
+verbatim. Trimming changes no scoring, and no synthetic context lines are used.
+For a later run whose gap starts outside (after a zone exit), the copy also
+prepends the zone context line(s) that put the engine outside. The prefix
+scanner makes the engine's inside/outside call for each zone line (ruling
+R9d): inside a known zone, a line naming the entered instance again stays
+inside whatever its difficulty, so the context is the real exit after it.
+Such a
+copy does not hold the whole gap. It starts at the first gap line the engine
+reads again (a header, a zone line into an instance, or the night's first
+fight line). When the previous run's instance was inferred from its first boss
+pull (no zone line after the header) and the group left it by an open-world map
+line, no source line can put the copy's parser outside again (that pull would
+open a boss fight in the copy), so that copy has no zone context.
+
+Preparation buffs that were open when the run began count for it (scoring
+1.13.0): a flask drunk in town after the previous raid, or during an outdoor
+run. The engine records the lines that opened them (`Run.PrepSeed`). The copy
+puts those that lie before its span, and no other skipped line, after the zone
+context, verbatim. A flask drunk inside the previous raid, or before a header
+that ended it, is not among them.
+
+The engine read the other skipped gap lines outside every run. The copy stays
+the header, the zone context, those buff lines and one contiguous span of
+source bytes; the checks
+below still refuse any copy whose night differs from the source's.
+
+Two kinds of buff lines are never put before the span: those of a player who
+is in none of the run's pulls, and those read after the previous raid when a
+log header follows before the run's first line.
 
 Reparse and score the exact published bytes before selecting their pack. Require
 exactly one matching night and compare the **whole canonical night** with the same
@@ -311,7 +331,11 @@ Precedence:
      outside the contract shape (unknown field, wrong revision/night, bad fight
      id, duplicate fight id, digest, path or total bytes): `pack_build_failed`.
      A run-budget or memory-ceiling stop during the build keeps its own reason
-     (`budget_exhausted`, `memory_ceiling_exceeded`).
+     (`budget_exhausted`, `memory_ceiling_exceeded`). The run summary's
+     `packNotes` gives the refusal's text (`refused`) per night, on the merge
+     and the score path. Only the pack writer's fixed texts are shown (a schema
+     violation without its field path); any other says `text withheld`.
+     Log only: never a state-file field or a site call.
    * Contract limits, the app's format-2 limits for base objects
      (`internal/raid/upload/pack-limits.json` `slice` and `base`): each object at
      most 1 MiB gzip and 1 MiB decompressed; the whole pack (all base objects)
@@ -441,6 +465,68 @@ score jobs later).
   later nights of that run are deferred with the same reason, without
   another call.
 
+### Dated baselines (`eras/`)
+
+A raid night is only comparable with public kills from the same game version.
+The rules dir may therefore hold a private folder `eras/`: `index.json` and
+the snapshots it names. Each row gives the UTC start times one snapshot covers:
+
+```json
+{"schema": 1, "eras": [
+  {"from": "", "until": "2026-02-03T20:00:00Z", "file": "a.json",
+   "version": "2026-02-01.1", "sha256": "<64 hex>", "kills_through": "2026-02-01T00:00:00Z"},
+  {"from": "2026-02-03T20:00:00Z", "until": "", "file": "b.json",
+   "version": "2026-02-09.1", "sha256": "<64 hex>", "kills_through": "2026-02-09T00:00:00Z"}
+]}
+```
+
+* The start of the night's first complete boss pull picks one row for the whole
+  night: the log's local time minus the UTC offset on that line, never the
+  server's zone, and never what a logger recorded before the pull. `from`
+  counts, `until` does not. A night past midnight, or across a change, keeps
+  the snapshot that pull picked. Worker and page builder pick alike.
+* If the checked logs of one night still land on different rows (two clocks on
+  two sides of a change), the earliest of their first pulls decides for all.
+  Upload order and the reference log do not matter, the trimmed copy keeps the
+  row, and the night is not refused.
+* The picked snapshot is used whatever baseline the site sends (another file,
+  a refused one or none); the officers' saved rules still apply. A boss the
+  picked snapshot does not list is compared with our own raid, as before.
+  Output on a wipe is never compared with public kills. Activity on a raid boss
+  wipe is, when the snapshot holds activity shares: the public number of the
+  player's spec is used with the pull's own level taken out. With too few
+  players to find that level, he is compared with his role as before.
+* `score_publish` sends the picked version as `scored.baselineVersion`. The
+  summary's `score_config.baseline` still names the site's document.
+* The sha256 of `index.json` is part of the config identity, so a publication
+  started under another table is restarted, never resumed.
+* No `eras` folder: no table, and nothing changes. That is every app and this
+  repository; the folder is git-ignored and never embedded.
+* A folder without a readable `index.json` (missing, or a broken link to the
+  file or to the folder) stops the run with `configuration_invalid`. To remove
+  the table, remove the whole folder.
+* With a valid table `baseline-forever.json` in the rules dir is not read, so a
+  broken one stops nothing.
+* A present table is checked whole at load: rows touch with no gap or overlap,
+  only the first `from` and the last `until` are empty, every file exists with
+  its sha256 and version and passes the normal loader. Anything else stops the
+  run with `configuration_invalid`. No other numbers are used instead.
+* Never edit a shipped snapshot or move a closed row: a re-score must find the
+  same file. For a new game version close the open row and add one.
+* `kills_through` is the last kill in the file. It is a note for the operator
+  and changes no score.
+* Install and roll back the folder together with the binary. An older binary
+  ignores it.
+
+**Do not upload a Warcraft Logs file to the site.** Nights the table covers
+would not change, but every app downloads the site's file: an app up to 1.9.18
+refuses it and a newer one would change its comparison.
+
+**Re-score covered nights one at a time, never with the site's re-score-all.**
+That job counts a night as done only when its stored version equals the site's
+newest file. A night scored from the table stores the table's version, so
+every run would queue it again.
+
 A publication resumed from `pending.json` is rebuilt with the current run's
 config; the entry's `config` identity (below, "Switching worker binaries")
 lets the worker see that the config changed and restart the publication. The
@@ -468,8 +554,8 @@ dropped whole counts each entry it carried, at least 1; see
 the same: its `configVersion` ends in `+rules.<revision>` under hosted rules,
 and parts compared with the hosted baseline say
 `external:forever-logs:<date>` (or `external:warcraft-logs:<date>` for a boss
-the snapshot attributes to warcraftlogs, once `score.WarcraftLogsReaderReady`
-is on; until then such a cell is not applied).
+the snapshot attributes to warcraftlogs; `score.WarcraftLogsReaderReady` is on
+from scoring 1.11.0, before that such a cell is not applied).
 
 Rollback (operator): this change adds two failure reasons, `app_version_kept`
 and `worker_version_kept` (above), two optional `pending.json` fields,

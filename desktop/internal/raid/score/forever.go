@@ -3,6 +3,7 @@ package score
 import (
 	"math"
 	"math/big"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -25,10 +26,12 @@ const AbsorbsReaderReady = false
 // external:warcraft-logs:<date>, which the site's night reader refuses until it
 // is taught it, so while this is false the cell is not applied at all and the
 // row keeps the role method, exactly as if the snapshot had no such boss.
-// Flipping it is the release step, after that site reader is deployed.
-const WarcraftLogsReaderReady = false
+// On since scoring 1.11.0: the site's night reader accepts the label.
+const WarcraftLogsReaderReady = true
 
-func foreverOutput(f model.Fight, v *playerView, c cfg.Config, absorbEvidence, warcraftLogs bool) (partResult, bool) {
+// profile is the outside-cell profile (lookupProfile): f.Specs for every spec
+// but DRUID.feral, whose cell follows his form ("" when unclear: no cell).
+func foreverOutput(f model.Fight, v *playerView, c cfg.Config, absorbEvidence, warcraftLogs bool, profile string) (partResult, bool) {
 	// The snapshot's population is kills, never wipes or unknown outcomes.
 	if !f.Boss || f.Success != model.Some(1) {
 		return partResult{}, false
@@ -37,7 +40,7 @@ func foreverOutput(f model.Fight, v *playerView, c cfg.Config, absorbEvidence, w
 	if v.role == "healer" {
 		metric = "hps"
 	}
-	cell, date, ok := c.ForeverCell(f.EncounterID, f.Specs[v.actor.ID], metric)
+	cell, date, ok := c.ForeverCell(f.EncounterID, profile, metric)
 	if !ok {
 		return partResult{}, false
 	}
@@ -66,16 +69,9 @@ func foreverOutput(f model.Fight, v *playerView, c cfg.Config, absorbEvidence, w
 		// the night file and its content hash stay byte-identical to main.
 		counts["compared_absorbs_excluded"] = absorbs
 	}
-	// The positive median remains exact for scoring. Evidence is int64-only;
-	// saturate oversized components and mark them rather than silently wrapping.
-	for key, component := range map[string]*big.Int{"baseline_median_num": base.Num(), "baseline_median_den": base.Denom()} {
-		if component.IsInt64() {
-			counts[key] = component.Int64()
-		} else {
-			counts[key] = math.MaxInt64
-			counts[key+"_saturated"] = 1
-		}
-	}
+	// The score uses the exact median. The evidence copy stays inside the whole
+	// numbers the site reads: one larger count and it refuses the whole night.
+	counts["baseline_median_num"], counts["baseline_median_den"] = safeFraction(base)
 	p := makePartExact("output", []measure{{"forever_" + metric, value}}, map[string]*big.Rat{"forever_" + metric: integer(100)}, counts, c)
 	if !p.Tenths.Present {
 		return partResult{}, false
@@ -156,6 +152,9 @@ func foreverCompared(f model.Fight, id string, bossID int64, metric string) (int
 			if e.Kind == model.Heal {
 				add(effective(e.Amount, e.Overheal))
 			}
+		} else if e.Kind == model.Absorb && slices.Contains(f.BossUnits, e.Dst.ID) {
+			// Standard damage includes adds, but only boss barriers count.
+			add(effective(e.Amount, model.Opt{}))
 		} else if e.Kind == model.Damage && e.Stream != model.SwingSource && e.Dst.ID != "" && e.Dst.Flags&0x10 == 0 && !players[root(e.Dst.ID)] {
 			add(effective(e.Amount, e.Overkill))
 		}

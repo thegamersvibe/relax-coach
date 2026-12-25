@@ -1,6 +1,7 @@
 package score
 
 import (
+	"math"
 	"slices"
 	"sort"
 	"strings"
@@ -15,6 +16,10 @@ type playerView struct {
 	role                                  string
 	alive                                 []interval
 	aliveMs, damage, activeMs, lowHealing int64
+	// answered healing (scoring 1.10.5, answeredHealing): heals that
+	// answered a roster target's damage debt, consumed absorbs he cast, and
+	// the part of the heals that answered his own debt.
+	answered, answeredAbsorb, selfAnswered int64
 	// fightMs is the whole pull (scoring 1.8.0): output and activity rates
 	// divide by it, never by time alive, so time dead counts as zero.
 	fightMs       int64
@@ -25,6 +30,13 @@ type playerView struct {
 	// activeAction. Source presence alone (an aura falling off, a resource
 	// tick) is observed, not engaged.
 	engaged bool
+	// offTank: a dps flagged off-tank on this raid boss pull (1.9.11 R2).
+	// His output and activity are not scored here, so he is not a dps peer
+	// for anyone else's role median either.
+	offTank bool
+	// mana: a healer's need, dry and recovery read (scoring 1.10.5
+	// section 13); nil for other roles or with every mana signal off.
+	mana *healerMana
 }
 
 func duration(f model.Fight) model.Opt {
@@ -54,6 +66,19 @@ func effective(amount, excess model.Opt) int64 {
 	}
 	return v
 }
+
+func (v *playerView) addDamage(e model.Event) {
+	if e.Kind == model.Absorb {
+		v.damage += effective(e.Amount, model.Opt{})
+	} else {
+		v.damage += effective(e.Amount, e.Overkill)
+	}
+	// Both operands are nonnegative, so a negative sum means overflow.
+	if v.damage < 0 {
+		v.damage = math.MaxInt64
+	}
+}
+
 func views(f model.Fight, c cfg.Config) map[string]*playerView {
 	out := map[string]*playerView{}
 	d := duration(f)
@@ -85,7 +110,10 @@ func views(f model.Fight, c cfg.Config) map[string]*playerView {
 				v.alive = append(v.alive, interval{since, at})
 				live = false
 			}
-			if !live && slices.Contains(revive[i], id) {
+			// Alive again at the effective revival or (scoring 1.10.4)
+			// at the first line proving life, with or without a
+			// RESURRECT line.
+			if !live && (slices.Contains(revive[i], id) || provesLife(e, id)) {
 				since = at
 				live = true
 			}
@@ -103,7 +131,16 @@ func views(f model.Fight, c cfg.Config) map[string]*playerView {
 		bosses[id] = true
 	}
 	for _, e := range events {
-		if e.Kind != model.Damage || e.Stream == model.SwingSource {
+		// Retained events may extend beyond the server clock. Use the
+		// same inclusive interval as observation and the role rate.
+		if e.TimeMs < f.StartMs || e.TimeMs > end {
+			continue
+		}
+		// SPELL_ABSORBED names the attacker as Src. Its amount also appears
+		// on a partial hit or a full miss (and sometimes a zero landed
+		// swing); never add those absorbed fields a second time.
+		barrier := f.Boss && e.Kind == model.Absorb
+		if !barrier && (e.Kind != model.Damage || e.Stream == model.SwingSource) {
 			continue
 		}
 		target := bosses[e.Dst.ID]
@@ -111,11 +148,22 @@ func views(f model.Fight, c cfg.Config) map[string]*playerView {
 			target = strings.HasPrefix(e.Dst.ID, "Creature-") && f.Owners[e.Dst.ID] == "" && e.Dst.Flags&0x10 == 0
 		}
 		if v := out[owner(f, e.Src.ID)]; v != nil && target {
-			v.damage += effective(e.Amount, e.Overkill)
+			v.addDamage(e)
 		}
 	}
 	lowHealthHealing(f, out, c)
+	answeredHealing(f, out, c)
 	return out
+}
+
+// provesLife reports a line showing player id alive after a death (scoring
+// 1.10.4): its advanced block describes him above 0 HP (his own cast or
+// swing, or a hit or heal he takes). A line of his without his own sample
+// proves nothing: a dead player's procs and bleeds still log him as the
+// source. Only the score view's life (activity, alive_ms) reads it; the
+// corpse state of the death rules stays on cfg.Revivals.
+func provesLife(e model.Event, id string) bool {
+	return e.InfoUnit == id && e.HP.Present && e.HP.V > 0
 }
 
 // activeAction reports an event that is the source doing something in the

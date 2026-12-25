@@ -24,6 +24,12 @@ func structural(kind model.Kind, f []string) (model.Event, SkipReason) {
 		if !id.Present || !difficulty.Present {
 			return model.Event{}, InvalidValue
 		}
+		if id.V == 1 {
+			// Kalimdor, the open world. Leaving a raid can write it with the
+			// raid's difficulty still on it; every reader takes a zone with
+			// a difficulty for an instance. (Map 0 is outside at any.)
+			difficulty.V = 0
+		}
 		e.Zone = &model.Zone{InstanceID: id.V, Name: strings.Clone(f[2]), Difficulty: difficulty.V}
 	case model.CombatantInfo:
 		info, ok := combatant(f)

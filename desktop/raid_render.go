@@ -31,7 +31,9 @@ func raidPercent(v *big.Rat) string {
 	return strconv.FormatFloat(value, 'f', -1, 64) + "%"
 }
 func raidTemplateFuncs() map[string]any {
-	return map[string]any{"raidName": raidDisplayName, "raidDecimal": raidDecimal, "raidPercent": raidPercent}
+	return map[string]any{"raidName": raidDisplayName, "raidDecimal": raidDecimal, "raidPercent": raidPercent,
+		// A build with its own client ID asks for none, on every render of the page.
+		"raidSharedClient": func() bool { return raidSharedClientID() != "" }}
 }
 
 var raidTemplate = template.Must(template.New("raid.html").Funcs(raidTemplateFuncs()).ParseFS(assets, "raid.html"))
@@ -42,6 +44,17 @@ func renderRaidBody(p raidPageModel) (string, error) {
 	return out.String(), err
 }
 func renderRaidShell() (string, error) { return renderRaidScreen(raidScreen{}) }
+
+// renderRaidScreenFor is renderRaidScreen with the installed-addon warning of
+// the game folder the screen belongs to.
+func renderRaidScreenFor(game string, p raidScreen) (string, error) {
+	p.AddonWarning = raidAddonWarning(game)
+	p.ReportClientID = raidReportClientID()
+	if p.Page == nil && p.Error == "" {
+		p.Found = raidLogFound(game)
+	}
+	return renderRaidScreen(p)
+}
 func renderRaidScreen(p raidScreen) (string, error) {
 	var out strings.Builder
 	err := raidTemplate.ExecuteTemplate(&out, "raid-screen", p)

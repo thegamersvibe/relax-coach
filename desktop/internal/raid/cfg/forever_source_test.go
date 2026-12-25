@@ -3,6 +3,7 @@ package cfg_test
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
@@ -31,6 +32,9 @@ func foreverBoss(v map[string]any, i int) map[string]any {
 
 // A boss may name where its cells come from: foreverlogs (the default when the
 // key is absent) or warcraftlogs. Nothing else, in any spelling, is accepted.
+// A warcraftlogs boss loads only in a Warcraft Logs file, where every boss
+// names it (a Forever Logs file with one is refused:
+// TestForeverForeverLogsFileRefusesWarcraftLogsBoss).
 func TestForeverBossSourceAttribution(t *testing.T) {
 	t.Parallel()
 	for _, test := range []struct {
@@ -38,13 +42,17 @@ func TestForeverBossSourceAttribution(t *testing.T) {
 		value  any
 		absent bool
 		want   string
+		others string
 	}{
-		{name: "absent", absent: true, want: "foreverlogs"},
-		{name: "foreverlogs", value: "foreverlogs", want: "foreverlogs"},
-		{name: "warcraftlogs", value: "warcraftlogs", want: "warcraftlogs"},
+		{name: "absent", absent: true, want: "foreverlogs", others: "foreverlogs"},
+		{name: "foreverlogs", value: "foreverlogs", want: "foreverlogs", others: "foreverlogs"},
+		{name: "warcraftlogs", value: "warcraftlogs", want: "warcraftlogs", others: "warcraftlogs"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			c, err := foreverEdit(t, func(v map[string]any) {
+				if test.value == "warcraftlogs" {
+					wclFile(v)
+				}
 				if !test.absent {
 					foreverBoss(v, 0)["source"] = test.value
 				}
@@ -59,8 +67,8 @@ func TestForeverBossSourceAttribution(t *testing.T) {
 			if !ok || cell.BossID != 42 || cell.Median != 200 || date != "2026-01-02" {
 				t.Fatalf("cell=%+v date=%q ok=%v", cell, date, ok)
 			}
-			// The other bosses keep the default.
-			if got := c.ForeverSource(43); got != "foreverlogs" {
+			// The other bosses keep the file's own source.
+			if got := c.ForeverSource(43); got != test.others {
 				t.Fatalf("ForeverSource(43) = %q", got)
 			}
 			if got := c.ForeverSource(999); got != "" {
@@ -116,15 +124,11 @@ func TestForeverBossSourceAttribution(t *testing.T) {
 // warcraftlogs boss.
 func TestForeverBossSourceKeepsEveryCheck(t *testing.T) {
 	t.Parallel()
-	wcl := func(v map[string]any) {
-		for i := range v["bosses"].([]any) {
-			foreverBoss(v, i)["source"] = "warcraftlogs"
-		}
-	}
+	wcl := wclFile
 	refusals := map[string]func(map[string]any){
 		"cell source key":     func(v map[string]any) { v["cells"].([]any)[0].(map[string]any)["source"] = "warcraftlogs" },
 		"root source string":  func(v map[string]any) { v["source"] = "warcraftlogs" },
-		"file source name":    func(v map[string]any) { v["source"].(map[string]any)["name"] = "Warcraft Logs" },
+		"file source name":    func(v map[string]any) { v["source"].(map[string]any)["name"] = "Forever Logs" },
 		"file source url":     func(v map[string]any) { v["source"].(map[string]any)["url"] = "https://www.warcraftlogs.com/" },
 		"snapshot threshold":  func(v map[string]any) { v["min_entries"] = 15 },
 		"damage mode":         func(v map[string]any) { v["source"].(map[string]any)["filters"].(map[string]any)["damageMode"] = "all" },
@@ -166,13 +170,13 @@ func TestForeverBossSourceKeepsEveryCheck(t *testing.T) {
 	})
 }
 
-// A merged file: one boss from each provider, both usable, each keeping its own
-// attribution. Encounter 3344 stands for a Hyjal boss (Ancient of Decay) whose
-// encounter id came from the provider's encounter catalogue.
+// A merged file (one boss from each provider) is refused: a Forever Logs file
+// that adds a warcraftlogs boss fails at that boss. A Warcraft Logs file with
+// an added Hyjal boss (Ancient of Decay, encounter 3344 from the provider's
+// encounter catalogue) loads, and each boss is looked up by its own id.
 func TestForeverMergedProviders(t *testing.T) {
 	t.Parallel()
-	c, err := foreverEdit(t, func(v map[string]any) {
-		foreverBoss(v, 0)["source"] = "foreverlogs"
+	hyjal := func(v map[string]any) {
 		v["bosses"] = append(v["bosses"].([]any), map[string]any{
 			"bossId": 250076, "name": "Ancient of Decay", "kills": 420, "encounterId": 3344, "source": "warcraftlogs",
 		})
@@ -180,21 +184,29 @@ func TestForeverMergedProviders(t *testing.T) {
 			"bossId": 250076, "metric": "dps", "class": "WARRIOR", "spec": "Fury", "profile": "WARRIOR.fury",
 			"median": 400, "p75": 450, "entries": 25,
 		})
+	}
+	got, err := foreverEdit(t, func(v map[string]any) {
+		foreverBoss(v, 0)["source"] = "foreverlogs"
+		hyjal(v)
 	})
+	if got != nil || !errors.Is(err, cfg.ErrForeverBaseline) || err == nil || !strings.Contains(err.Error(), "bosses[3].source: expected foreverlogs in a Forever Logs file") {
+		t.Fatalf("merged Forever Logs file admitted: %v", err)
+	}
+	c, err := foreverEdit(t, func(v map[string]any) { wclFile(v); hyjal(v) })
 	if err != nil {
 		t.Fatal(err)
-	}
-	if got := c.ForeverSource(42); got != "foreverlogs" {
-		t.Fatalf("ForeverSource(42) = %q", got)
 	}
 	if got := c.ForeverSource(250076); got != "warcraftlogs" {
 		t.Fatalf("ForeverSource(250076) = %q", got)
 	}
+	if got := c.ForeverSource(999); got != "" {
+		t.Fatalf("unknown boss source = %q", got)
+	}
 	if cell, _, ok := c.ForeverCell(3062, "WARRIOR.fury", "dps"); !ok || cell.BossID != 42 || cell.Median != 200 {
-		t.Fatalf("foreverlogs cell %+v ok=%v", cell, ok)
+		t.Fatalf("boss 42 cell %+v ok=%v", cell, ok)
 	}
 	if cell, _, ok := c.ForeverCell(3344, "WARRIOR.fury", "dps"); !ok || cell.BossID != 250076 || cell.Median != 400 {
-		t.Fatalf("warcraftlogs cell %+v ok=%v", cell, ok)
+		t.Fatalf("Hyjal cell %+v ok=%v", cell, ok)
 	}
 	// Detached: editing a snapshot copy never changes the loaded attribution.
 	view := c.Snapshot()

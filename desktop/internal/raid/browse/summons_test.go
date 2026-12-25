@@ -16,7 +16,7 @@ import (
 // Owners/Unowned maps would conceal an NPC summon misclassified upstream.
 func summonInput(t *testing.T, events []model.Event) (Input, cfg.Config) {
 	t.Helper()
-	c, err := cfg.Load("../../../../rules/raid")
+	c, err := shippedRules()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -24,7 +24,7 @@ func summonInput(t *testing.T, events []model.Event) (Input, cfg.Config) {
 	es := append([]model.Event{start}, events...)
 	es = append(es, end)
 	p := c.Scoring.Fights
-	r, err := fights.Build(es, fights.Params{PullGapMs: p.PullGapMs, TailMs: p.TailMs, ReentryGapMs: p.ReentryGapMs, LowConfidenceFightMs: c.Scoring.Confidence.LowConfidenceFightMs, TankMinMeleeDamageShare: p.TankMinMeleeDamageShare, TankMinBossSwingShare: p.TankMinBossSwingShare, TankMinTopRatio: p.TankMinTopRatio, TankCapableClasses: c.TankCapableClasses(), HealerRequiresNotTank: p.HealerRequiresNotTank, HealerMinHealingDamageRatio: p.HealerMinHealingDamageRatio, HealerStrictlyGreater: p.HealerStrictlyGreater, BossUnitSelection: p.BossUnitSelection, InstanceKind: c.InstanceKind, ClassSpell: c.ClassSpellLookup(), DetailsFor: func(model.Fight) bool { return true }})
+	r, err := fights.Build(es, fights.Params{PullGapMs: p.PullGapMs, TailMs: p.TailMs, ReentryGapMs: p.ReentryGapMs, LowConfidenceFightMs: c.Scoring.Confidence.LowConfidenceFightMs, TankMinMeleeDamageShare: p.TankMinMeleeDamageShare, TankMinUnitHoldSwings: p.TankMinUnitHoldSwings, TankMinBossSwingShare: p.TankMinBossSwingShare, TankMinTopRatio: p.TankMinTopRatio, TankCapableClasses: c.TankCapableClasses(), HealerRequiresNotTank: p.HealerRequiresNotTank, HealerMinHealingDamageRatio: p.HealerMinHealingDamageRatio, HealerStrictlyGreater: p.HealerStrictlyGreater, BossUnitSelection: p.BossUnitSelection, InstanceKind: c.InstanceKind, ClassSpell: c.ClassSpellLookup(), DetailsFor: func(model.Fight) bool { return true }})
 	if err != nil || len(r.Runs) != 1 || len(r.Runs[0].Fights) != 1 {
 		t.Fatalf("synthetic segmentation: %v", err)
 	}

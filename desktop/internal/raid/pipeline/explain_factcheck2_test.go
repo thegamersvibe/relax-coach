@@ -131,10 +131,12 @@ func TestFactcheckFixesRankedByCauseLoss(t *testing.T) {
 	in.Night.Fights[0].Parts[4] = part("preparation", 500, counts("enchant_missing.back", 1, "measured.enchants", 1, "points_tenths.enchants", 500))
 	in.Summary.Parts["preparation"] = rat(500)
 	_, next := explainShown(in)
-	// Mechanics loses 8.1, of which avoidable (30 × 300 of 50 × 400 + 30 ×
-	// 300) is 2.5; preparation's 5.6 ranks first. The avoidable share ranks
+	// Applied losses (COMPILED D27): the published gap of 40.0 split by weight
+	// × missing points on the pull. Mechanics loses 5.7 and Preparation 1.0,
+	// so Mechanics' cause ranks first (nominal, before D27: Preparation 5.6
+	// over Mechanics 8.1's avoidable share of 2.5). The avoidable share ranks
 	// but is not shown as points (#185 B6).
-	want := []string{"Prepare: enchant back (−5.6 points on Preparation)", "Move out of Boiling Water: 3 hits (a cause of the −8.1 points on Mechanics)"}
+	want := []string{"Move out of Boiling Water: 3 hits (a cause of the −5.7 points on Mechanics)", "Prepare: enchant back (−1.0 points on Preparation)"}
 	if !reflect.DeepEqual(next, want) {
 		t.Fatalf("next %q", next)
 	}
@@ -176,6 +178,7 @@ func TestFactcheckNoPlaceholderAndActiveEngagement(t *testing.T) {
 	for k := range in.Summary.Parts {
 		in.Summary.Parts[k] = rat(1000)
 	}
+	perfectNight(&in) // the night and pulls agree with the summary (COMPILED D27)
 	if why, next := explainShown(in); why != nil || next != nil {
 		t.Fatalf("why %q next %q", why, next)
 	}

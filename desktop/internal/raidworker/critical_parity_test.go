@@ -162,6 +162,26 @@ func TestCriticalBytesIgnorePeriodicAndSchool(t *testing.T) {
 	}
 }
 
+// Blocked and Crushing (tank judging B) are json:"-" in Event padding: the
+// critical identity and fight selection stay main's.
+func TestCriticalBytesIgnoreBlockedAndCrushing(t *testing.T) {
+	base := model.Event{Kind: model.Damage, Stream: model.SwingLanded, Amount: model.Some(100)}
+	for _, mut := range []func(*model.Event){
+		func(e *model.Event) { e.Blocked = 312 },
+		func(e *model.Event) { e.Crushing = true },
+		func(e *model.Event) { e.Blocked, e.Crushing = 4294967295, true },
+	} {
+		e := base
+		mut(&e)
+		if !bytes.Equal(criticalBytes(e), criticalBytes(base)) {
+			t.Fatalf("Blocked/Crushing changed criticalBytes: %s vs %s", criticalBytes(e), criticalBytes(base))
+		}
+	}
+	if strings.Contains(string(criticalBytes(base)), "Blocked") || strings.Contains(string(criticalBytes(base)), "Crushing") {
+		t.Fatalf("criticalBytes names the new fields: %s", criticalBytes(base))
+	}
+}
+
 // Sub (the exact log subevent) sits in Event's padding with json:"-", so the
 // critical identity and fight selection stay main's.
 func TestCriticalBytesIgnoreSub(t *testing.T) {

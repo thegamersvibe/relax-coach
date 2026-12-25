@@ -21,8 +21,8 @@ func TestNotBuiltCoverageMaxima(t *testing.T) {
 		{"dps", []string{"dps", "dps"}, false, 75, 84, true},
 		{"healer_full", []string{"healer", "healer"}, true, 65, 82, true},
 		{"healer_no_low_health", []string{"healer", "healer"}, false, 52, 66, true},
-		{"tank_peers", []string{"tank", "tank"}, false, 48, 65, true},
-		{"lone_tank", []string{"tank"}, false, 17, 24, false},
+		{"tank_peers", []string{"tank", "tank"}, false, 53, 71, true},
+		{"lone_tank", []string{"tank"}, false, 32, 51, false}, // output and activity leave (1.9.11 C2)
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := fixture(tc.roles...)
@@ -31,7 +31,7 @@ func TestNotBuiltCoverageMaxima(t *testing.T) {
 					f.Events = append(f.Events, model.Event{TimeMs: 120000, InfoUnit: p.ID, HP: model.Some(40), HPMax: model.Some(100)}, mt.At(121000).Src(p).Dst(p).Heal(100, 0).Build())
 				}
 			}
-			c := config(t)
+			c := activity1104(lowHealthConfig(t))
 			// A configured but unavailable measure retains the old denominator.
 			c.Scoring.MeasureWeights["utility"] = map[string]float64{"future": 100}
 			before := score.Score([]model.Fight{f}, nil, nil, c)[0]
@@ -53,11 +53,13 @@ func TestNotBuiltCoverageMaxima(t *testing.T) {
 func TestNotBuiltUtilityAutoReturn(t *testing.T) {
 	f := fixture("tank")
 	before := score.Score([]model.Fight{f}, nil, nil, config(t))[0]
-	c := tunedScoring(t, func(m map[string]any) {
-		m["measure_weights"].(map[string]any)["utility"] = map[string]any{"future": 100}
-	})
+	// Like the coverage maxima above, exercise the engine's generic
+	// mechanism on a detached snapshot. Loaders forbid this setting
+	// while Utility is add-only (TestA05UtilityLoader).
+	c := config(t)
+	c.Scoring.MeasureWeights["utility"] = map[string]float64{"future": 100}
 	after := score.Score([]model.Fight{f}, nil, nil, c)[0]
-	if !part(t, before, "utility").NotBuilt || before.Coverage != 24 || part(t, after, "utility").NotBuilt || after.Coverage != 17 || before.Tenths != after.Tenths {
+	if !part(t, before, "utility").NotBuilt || before.Coverage != 51 || part(t, after, "utility").NotBuilt || after.Coverage != 32 || before.Tenths != after.Tenths {
 		t.Fatal("a configured utility measure must automatically rejoin the denominator, without inventing a score")
 	}
 	delete(c.Scoring.MeasureWeights, "utility")

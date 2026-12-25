@@ -51,8 +51,8 @@
   },
   {
     "file": "addon/RelaxRaid/Store.lua",
-    "old": "if not P or not L or L.logger(\"raid\") ~= true or P.read(IsInRaid) ~= true then return false end",
-    "new": "if not P or not L or L.logger(\"raid\") ~= true then return false end",
+    "old": "if P.read(IsInRaid) ~= true then Store.refusal = \"raid\"; return false end",
+    "new": "if false then Store.refusal = \"raid\"; return false end",
     "killed_by": "test_store_outside_raid_is_unchanged",
     "id": "H27",
     "note": "store: stores outside raid"
@@ -384,5 +384,29 @@
     "new": "while current.bytes > Store.MAX_NIGHT_BYTES + 1 do",
     "killed_by": "test_night_budget_plus_one_put_and_reload",
     "note": "first invalid night byte on put and reload"
+  },
+  {
+    "file": "addon/RelaxRaid/Store.lua",
+    "id": "PE11",
+    "old": "diagKeys[key] and P.number(value, 0, Store.DIAG_CAP)",
+    "new": "true",
+    "killed_by": "test_tampered_diag_loads_clean_with_unknown_and_bad_fields_dropped",
+    "note": "prep-empty F2: load keeps unknown keys and non-numbers"
+  },
+  {
+    "file": "addon/RelaxRaid/Store.lua",
+    "id": "PE12",
+    "old": "or not P.number(source.day, 0, 999999) then return nil end",
+    "new": "then return nil end",
+    "killed_by": "test_tampered_diag_loads_clean_with_unknown_and_bad_fields_dropped",
+    "note": "prep-empty F2: load keeps a ledger without a valid day"
+  },
+  {
+    "file": "addon/RelaxRaid/Store.lua",
+    "id": "PE13",
+    "old": "db.prep = {version=Store.VERSION, nights=cleanNights(nights), diag=diag}",
+    "new": "db.prep = {version=Store.VERSION, nights=cleanNights(nights)}",
+    "killed_by": "test_tampered_diag_loads_clean_with_unknown_and_bad_fields_dropped",
+    "note": "prep-empty F2: ledger dropped on every load"
   }
 ]

@@ -3,10 +3,12 @@
 package fights
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"errors"
 	"fmt"
 	"iter"
+	"maps"
 	"math"
 	"slices"
 	"sort"
@@ -24,6 +26,10 @@ type Params struct {
 	// TankMinMeleeDamageShare is the raid runs' inclusive share of effective
 	// hostile melee damage. Other runs keep the landed-swing rule below.
 	TankMinMeleeDamageShare float64
+	// TankMinUnitHoldSwings: on a raid pull with two or more boss or melee
+	// units, a player one unit swung at this many straight times is a tank
+	// whatever his share of the pull's melee.
+	TankMinUnitHoldSwings int64
 	// TankMinBossSwingShare and TankMinTopRatio are the non-raid runs' tank
 	// rule: at least this share of the landed swings and this fraction of the
 	// top taker's count.
@@ -40,7 +46,13 @@ type Params struct {
 	// TankCapableClasses (classes with a tank_capable spec): on raid runs an
 	// unknown spec lets the melee share make a tank only for these classes; an
 	// unknown class never.
-	TankCapableClasses          []string
+	TankCapableClasses []string
+	// TankStanceMarkers and BearSpans (1.9.11 R2) mark the add melee a player
+	// takes as tank work: a stance aura seeded from COMBATANT_INFO and moved by
+	// aura applied/removed, or his bear time from the druid form timeline
+	// ([from, to) ms). Both empty: no player is ever an off-tank.
+	TankStanceMarkers           []int64
+	BearSpans                   func(f model.Fight, playerID string) [][2]int64
 	HealerRequiresNotTank       bool
 	HealerMinHealingDamageRatio float64
 	HealerStrictlyGreater       bool
@@ -48,12 +60,15 @@ type Params struct {
 	InstanceKind                func(instanceID, groupSize int64) (model.RunKind, bool)
 	DetailsFor                  func(model.Fight) bool // nil keeps index only; explicitly select fights for detail
 	BossUnits                   func(encounterID int64) []CreatureSelector
-	TalentNode                  func(int64) (tree, class, spec string, maxRanks int64, ok bool)
-	TalentMinPoints             int64
-	ClassSpell                  func(int64) string
-	PrepClass                   func(name string) string // pre-matched readable prep class; optional
-	Profiles                    []SpecProfile
-	InferSpecs                  func(casts []model.Event, profiles []SpecProfile) map[string]string
+	// MeleeUnits are the encounter's melee units (cfg melee_units): selected
+	// into Fight.MeleeUnits, read by the tank-role rules only.
+	MeleeUnits      func(encounterID int64) []CreatureSelector
+	TalentNode      func(int64) (tree, class, spec string, maxRanks int64, ok bool)
+	TalentMinPoints int64
+	ClassSpell      func(int64) string
+	PrepClass       func(name string) string // pre-matched readable prep class; optional
+	Profiles        []SpecProfile
+	InferSpecs      func(casts []model.Event, profiles []SpecProfile) map[string]string
 	// PrepClassFor, when set, replaces PrepClass with the run's own prep class,
 	// asked once the run's fights (bounds, players, clock offsets) are final and
 	// before its classes settle measured roles and the night vote. Stream's
@@ -62,6 +77,10 @@ type Params struct {
 	// MaxFightBytes refuses a log when one fight spans more decoded log bytes;
 	// zero means no limit. It bounds the events one fight holds in memory.
 	MaxFightBytes int64
+
+	// PrepAuraCategories maps consumable spell ids to flask, elixir or food.
+	// Without a catalogue, no cross-pull evidence is collected.
+	PrepAuraCategories map[int64]string
 
 	stream *streamState // set only by Stream; nil keeps the one-pass behaviour
 }
@@ -119,6 +138,18 @@ type Run struct {
 	// pull, as the source did. Never part of the night file, the pack or a
 	// fight's identity.
 	LastOffset, LastLen int64 `json:"-"`
+	// PrepSeed locates, in line order, the lines of the preparation buffs
+	// still open when this run read its first line. What an ending run leaves
+	// open for the next one (see flush): nothing when a header ends it;
+	// otherwise, after an instance with a nonzero id and difficulty, only
+	// buffs read outside since its exit; after any other run, every open
+	// buff. The end of the file ends a run the same way, with no run after it.
+	// The worker's trimmed copy puts these lines before the run's own. Never
+	// part of the night file, the pack or a fight's identity.
+	// Only the lines of players in the run's pulls are kept (ofPulls). A
+	// header before the run's first line drops the buffs read outside since
+	// that exit too (dropHanded).
+	PrepSeed [][2]int64 `json:"-"` // offset, length
 }
 
 // Build consumes decoded events in file order. Wall time is used for windows,
@@ -134,11 +165,134 @@ func Build(events []model.Event, p Params) (Result, error) {
 // buildObserver lets tests check every Build against Stream; nil in builds.
 var buildObserver func(events []model.Event, p Params, r Result, err error)
 
+// prepCarry retains only the last open catalogue buffs by player, never
+// events or inferred durations. A death is not a removal. A new flask
+// replaces the old one; elixirs can satisfy different groups together.
+type prepCarry map[string]map[int64]prepLine // player -> spell -> line
+
+// prepLine is the line that opened a buff: its clock and place in the log.
+// handed marks one that an ended run handed to the next.
+type prepLine struct {
+	ms, offset, length int64
+	handed             bool
+}
+
+func (open prepCarry) observe(e model.Event, categories map[int64]string) {
+	if open == nil || e.AuraType != "BUFF" || categories[e.SpellID] == "" || !player(e.Dst.ID) {
+		return
+	}
+	id, spell := e.Dst.ID, e.SpellID
+	buffs := open[id]
+	switch e.Kind {
+	case model.AuraRemoved, model.AuraBroken:
+		delete(buffs, spell)
+		if len(buffs) == 0 {
+			delete(open, id)
+		}
+	case model.AuraApplied, model.AuraRefresh:
+		if buffs == nil {
+			buffs = map[int64]prepLine{}
+			open[id] = buffs
+		}
+		if categories[spell] == "flask" {
+			for old := range buffs {
+				if categories[old] == "flask" {
+					delete(buffs, old)
+				}
+			}
+		}
+		buffs[spell] = prepLine{ms: e.TimeMs, offset: e.Offset, length: e.Len}
+	}
+}
+
+// lines locates the lines of every open buff, in line order.
+func (open prepCarry) lines() [][2]int64 {
+	var out [][2]int64
+	for _, buffs := range open {
+		for _, l := range buffs {
+			out = append(out, [2]int64{l.offset, l.length})
+		}
+	}
+	slices.SortFunc(out, func(a, b [2]int64) int { return cmp.Compare(a[0], b[0]) })
+	return out
+}
+
+// owners names the player of each of those lines, by the line's offset.
+func (open prepCarry) owners() map[int64]string {
+	out := map[int64]string{}
+	for id, buffs := range open {
+		for _, l := range buffs {
+			out[l.offset] = id
+		}
+	}
+	return out
+}
+
+// hand marks every open buff as handed over by the run that ended.
+func (open prepCarry) hand() {
+	for _, buffs := range open {
+		for spell, l := range buffs {
+			l.handed = true
+			buffs[spell] = l
+		}
+	}
+}
+
+// dropHanded forgets the buffs an ended run handed over and no line opened
+// again since.
+func (open prepCarry) dropHanded() {
+	for id, buffs := range open {
+		maps.DeleteFunc(buffs, func(_ int64, l prepLine) bool { return l.handed })
+		if len(buffs) == 0 {
+			delete(open, id)
+		}
+	}
+}
+
+// ofPulls keeps the lines of the players in the run's pulls. atPull reads no
+// other player, and the worker's copy must not name one.
+func ofPulls(lines [][2]int64, owner map[int64]string, pulls []model.Fight) [][2]int64 {
+	in := map[string]bool{}
+	for i := range pulls {
+		for _, c := range pulls[i].Combatants {
+			in[c.PlayerID] = true
+		}
+	}
+	return slices.DeleteFunc(lines, func(l [2]int64) bool { return !in[owner[l[0]]] })
+}
+
+// Take a detached, deterministic snapshot only for combatants of this
+// pull. Neither the role markers nor the browser sees synthetic events.
+func (open prepCarry) atPull(f *model.Fight) {
+	for _, c := range f.Combatants {
+		var ids []int64
+		for spell, l := range open[c.PlayerID] {
+			if l.ms <= f.StartMs {
+				ids = append(ids, spell)
+			}
+		}
+		if len(ids) != 0 {
+			if f.PrepAuras == nil {
+				f.PrepAuras = map[string][]int64{}
+			}
+			slices.Sort(ids)
+			f.PrepAuras[c.PlayerID] = ids
+		}
+	}
+}
+
 func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	if err := validate(p); err != nil {
 		return Result{}, err
 	}
 	var result Result
+	// outside holds the buffs read since the pending exit. They are in prep
+	// too, for a return to the run; flush hands them to the next run.
+	var prep, outside prepCarry
+	if p.DetailsFor != nil && len(p.PrepAuraCategories) > 0 {
+		prep, outside = prepCarry{}, prepCarry{}
+	}
+	var seedOwner map[int64]string // the player of each line in r.PrepSeed
 	var playerDeaths []playerDeathPosition
 	repeats := map[string]int{}
 	var header []string
@@ -235,6 +389,19 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		selectBosses(f, p)
 		d := indexDetail(*f, p)
 		fact.selected = p.DetailsFor != nil && p.DetailsFor(*f)
+		// Inside a fight, defer transitions until we know its combatants.
+		// Snapshot first, then advance through this fight (including its
+		// tail) for the next pull, even if this fight wasn't selected.
+		if prep != nil {
+			if fact.selected && f.Boss {
+				prep.atPull(f)
+			}
+			for i := range f.Events {
+				if f.Events[i].AuraType == "BUFF" {
+					prep.observe(f.Events[i], p.PrepAuraCategories)
+				}
+			}
+		}
 		if fact.selected {
 			d = makeDetail(*f, p)
 		} else {
@@ -260,6 +427,11 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	// as its actor index does (TestAClosedRunsDoNotLeakPetJoinEvidence).
 	petOwners := map[string]string{}
 	flush := func(end int64, cut bool) {
+		// A split header starts a new session, unlike a confirmed reload.
+		// A buff read inside a raid does not reach the next one either; one
+		// read outside after the exit does. Retain the prelude before the
+		// first zone-in.
+		newSession, resetPrep := cut, cut || instance != 0 && difficulty != 0
 		if pendingExit {
 			// Later outside lines (including headers/EOF) cannot move the exit.
 			end, cut = exitMs, false
@@ -287,6 +459,15 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			f.Partial = true
 		}
 		finish()
+		if resetPrep {
+			clear(prep)
+			if !newSession {
+				maps.Copy(prep, outside)
+				prep.hand()
+			}
+		}
+		clear(outside)
+		r.PrepSeed = ofPulls(r.PrepSeed, seedOwner, r.Fights)
 		r.InstanceID, r.EndMs = instance, max(r.StartMs, end)
 		r.AmbiguousClock = r.EndMs < unvouchedMs
 		var size int64
@@ -475,6 +656,12 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 				header = e.Raw
 				return nil
 			}
+			if !initialized {
+				// The next run read no line yet, so flush has no run to end
+				// and clears nothing. (A run that did needs them for its last
+				// pull; flush clears them after it.)
+				prep.dropHanded()
+			}
 			flush(e.TimeMs, true)
 			header = e.Raw
 			r.InstanceName = ""
@@ -492,6 +679,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			}
 			if pendingExit && next == instance && withinGap(exitMs, e.TimeMs) {
 				pendingExit, enabled = false, true
+				clear(outside)
 				r.InstanceName = runName(r.InstanceName, e.Zone.Name)
 				r.LastOffset, r.LastLen = e.Offset, e.Len // the run goes on
 				lastMs, latestMs = e.TimeMs, max(latestMs, e.TimeMs)
@@ -538,6 +726,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		if !enabled && e.Kind == model.EncounterStart && e.Enc != nil && e.Enc.InstanceID.Present && e.Enc.InstanceID.V != 0 && e.Enc.Difficulty != 0 {
 			_, listed := p.InstanceKind(e.Enc.InstanceID.V, e.Enc.GroupSize)
 			if pendingExit && e.Enc.InstanceID.V == instance && exitMap != instance && withinGap(exitMs, e.TimeMs) {
+				clear(outside)
 				chainMs = max(chainMs, e.TimeMs) // the return restarts the chain
 				pendingExit, enabled = false, true
 			} else if listed {
@@ -550,6 +739,10 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			}
 		}
 		if !enabled {
+			prep.observe(e, p.PrepAuraCategories)
+			if pendingExit {
+				outside.observe(e, p.PrepAuraCategories)
+			}
 			return nil
 		}
 		if !knownZone && !inferred && e.Kind == model.EncounterStart && e.Enc != nil && e.Enc.InstanceID.Present {
@@ -561,6 +754,8 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		}
 		if !initialized {
 			r.StartMs, r.OffsetH, initialized, latestMs = e.TimeMs, e.OffsetH, true, e.TimeMs
+			r.PrepSeed = prep.lines()
+			seedOwner = prep.owners()
 			trustedMs, chainMs, unvouchedMs = e.TimeMs, e.TimeMs, 0
 			roster = map[string]bool{}
 		}
@@ -667,6 +862,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			chainMs = max(chainMs, e.TimeMs)
 		}
 		if f == nil {
+			prep.observe(e, p.PrepAuraCategories)
 			return nil
 		}
 		if p.MaxFightBytes > 0 && len(f.Events) > 0 && e.Offset+e.Len-f.Events[0].Offset > p.MaxFightBytes {
@@ -735,8 +931,8 @@ func infoPlayer(e model.Event) string {
 	return e.Info.PlayerID
 }
 
-// runName is the run's name rule, the one the night file's raid.name and the
-// night listing (pipeline Page.Title) both read through Run.InstanceName: the
+// runName is the night file's raid.name rule (Run.InstanceName; the night
+// listing, pipeline Page.Title, reads it only for an id not configured): the
 // last zone name the log wrote for the run's instance id. The game can write a
 // placeholder name and correct it a moment later with the same id; a line
 // back into the instance (a repeat or an accepted return) carries the newer
@@ -801,6 +997,9 @@ func combat(e model.Event) bool {
 func validate(p Params) error {
 	if p.PullGapMs < 0 || p.TailMs < 0 || p.LowConfidenceFightMs < 0 || p.ReentryGapMs <= 0 || p.InstanceKind == nil || p.BossUnitSelection != "highest_max_health_damaged_creature" {
 		return errors.New("fights: invalid window, instance classifier or boss selection")
+	}
+	if p.TankMinUnitHoldSwings <= 0 {
+		return errors.New("fights: invalid unit hold")
 	}
 	for _, ratio := range []float64{p.TankMinMeleeDamageShare, p.TankMinBossSwingShare, p.TankMinTopRatio} {
 		if math.IsNaN(ratio) || math.IsInf(ratio, 0) || ratio <= 0 || ratio > 1 {

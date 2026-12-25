@@ -19,6 +19,7 @@ type PackProvider interface{ Load(Analysis) (Pack, error) }
 type Pack struct {
 	Manifest PackManifest
 	Files    []string
+	refused  string // the refusal's text for Summary.PackNotes; never uploaded
 }
 type DirectoryPacks struct{ Dir string }
 

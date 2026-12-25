@@ -34,7 +34,8 @@ content refuse the configuration with `cfg.ErrForeverBaseline`, naming the file.
 The first success/error is cached; replace the file and restart to change it.
 The override cannot replace scoring, talent, encounter or other embedded rules.
 The plain `cfg.Load`/`cfg.LoadFS` API also reads the optional basename at the
-root of the selected rules directory/filesystem.
+root of the selected rules directory/filesystem, and the raid worker's optional
+private `eras/` folder there (`docs/raid/WORKER.md`, Dated baselines).
 
 ### Private guild bundle
 
@@ -79,23 +80,41 @@ divisor and fall back to role scoring.
 The schema-1 manual export has `version` (`YYYY-MM-DD.N`), a `source` object,
 `bosses`, and `cells`. Source records `name`, `url`, `fetchedUtc`, `how`, `filters`,
 `terms`, and `unknown`; filters record phase, phaseName, location, difficulty,
-bracket and damageMode. Only standard damage mode is supported. Boss records
+bracket and damageMode. Boss records
 hold bossId, name, kills and nullable encounterId. Cells hold bossId, metric,
 class, spec, nullable profile, median, p75 and entries. The fixture is the exact
-machine-readable example.
+machine-readable example of a Forever Logs file.
 
-**Per-boss provider (1.9.8).** A boss record may also carry `source`, the
-provider its cells come from: `foreverlogs` or `warcraftlogs`. An absent key
-means `foreverlogs`, so every earlier file keeps loading unchanged. Any other
-value is refused, in any letter case or spelling, and so is an empty string or
-null. There is no per-cell `source`: one boss has one provider. The key
-loosens nothing else: the file-level `source` must still be the Forever Logs
-attribution, standard damage mode, the configured `min_entries` (a snapshot
-threshold is still refused), encounter exclusions and every boss and cell check
-apply to a `warcraftlogs` boss exactly as to any other. A merged file is
-therefore a Forever Logs snapshot in which some bosses are marked as coming
-from the other provider. A file using the key is refused by an app or worker
-older than 1.9.8, and by the site's snapshot reader until it learns the key.
+**File provider (scoring 1.11.0).** The file-level `source` names one of two
+providers, by exact name, URL and damage mode. The URL is the host alone or the
+host followed by a `/` path. Any other combination is refused.
+
+| `name` | `url` host | `damageMode` |
+|---|---|---|
+| `Forever Logs` | `https://foreverlogs.gg` | `standard` |
+| `Warcraft Logs` | `https://forever.warcraftlogs.com` | `all-enemies` |
+
+A Warcraft Logs file also needs at least one boss and one cell. Apps up to
+1.9.19 accept only the Forever Logs row.
+
+**Per-boss provider (1.9.8, stricter from scoring 1.11.0).** A boss record may
+also carry `source`, the provider its cells come from: `foreverlogs` or
+`warcraftlogs`. An absent key means `foreverlogs`. Any other value is refused,
+in any letter case or spelling, and so is an empty string or null. There is no
+per-cell `source`. The boss must match the file:
+
+- In a Forever Logs file every boss is `foreverlogs` or has no `source`. A
+  `warcraftlogs` boss is refused, because its numbers would be credited to the
+  wrong provider.
+- In a Warcraft Logs file every boss says `warcraftlogs`. A `foreverlogs` boss,
+  or one without the key, is refused.
+
+So one file never mixes providers. From 1.9.8 to 1.9.19 a Forever Logs file
+could mark some bosses `warcraftlogs`; such a merged file is now refused. The
+configured `min_entries` (a snapshot threshold is still refused), encounter
+exclusions and the other boss and cell checks are the same for both providers;
+only the activity shares below need a Warcraft Logs file. An app or worker older
+than 1.9.8 refuses any file that uses the key.
 
 **Raw export discrepancy:** the supplied manual export's `source.fetchedUtc`
 is a date, not a timestamp, and it has no build. Optional top-level `date` must
@@ -115,8 +134,9 @@ snapshot is absent; they refuse a supplied external snapshot until configured.
 - Use the fight's resolved `Specs[playerID]`, never a night-wide consensus.
 - Map encounter ID through `bosses`, then profile through `cells`.
 - DPS and tank roles use `dps`; healers use `hps`.
-- External cells apply only to confirmed boss kills. Wipes and unknown outcomes
-  keep the role baseline, including short wipes.
+- Output cells (`dps`, `hps`) apply only to confirmed boss kills. On wipes and
+  unknown outcomes the output part keeps the role baseline, including short
+  wipes. Activity cells also apply to raid boss wipes (Activity shares, below).
 - A usable cell at the configured entry threshold replaces the **entire output
   part** with compared-per-second / cell median through the existing
   `ratio_points` curve and rounding. Healer output on this path is HPS, not the
@@ -154,14 +174,14 @@ differs from the npc that dies in the log (9816), so that encounter always
 falls back to the logged duration (about 42 ms in a 15.9 s kill). A per-boss npc
 id map is planned for 1.9.5.
 
-The score uses the exact rational median. If its numerator or denominator
-exceeds the int64 evidence representation, that component saturates at int64
-maximum and a corresponding `baseline_median_num_saturated` or
-`baseline_median_den_saturated` counter is set to 1. Unmarked components remain
-exact; a marked pair must not be interpreted as the exact scoring median.
+The score uses the exact rational median. The evidence holds a copy of it:
+`baseline_median_num` over `baseline_median_den`. The copy is exact while both
+are at most 2^53-1, the largest whole number the site reads. Past that it is
+rounded to millionths (`baseline_median_den` 1000000), because the site refuses
+a whole night over one larger count.
 
-`compared_total` (the player's compared damage or healing) saturates the same
-way: a sum past int64 maximum stays at int64 maximum, sets
+`compared_total` (the player's compared damage or healing) saturates: a sum
+past int64 maximum stays at int64 maximum, sets
 `compared_total_saturated` to 1, and scores from the saturated total instead of
 wrapping. Only a crafted log can reach it.
 
@@ -198,10 +218,10 @@ with no separate baseline flag.
 
 A `warcraftlogs` cell is applied only with the release switch
 `score.WarcraftLogsReaderReady` on (producers pass it to
-`Night.IncludeWarcraftLogsBaseline`; `score.Score` leaves it off). While it is
-off, the default until the site's night reader accepts
-`external:warcraft-logs:<date>` and shows that provider's attribution, such a
-cell is not used at all: the row keeps the role method and the night file is
+`Night.IncludeWarcraftLogsBaseline`; `score.Score` leaves it off). It is on
+from scoring 1.11.0, because the site's night reader accepts
+`external:warcraft-logs:<date>` and shows that provider's attribution. With it
+off, such a cell is not used at all: the row keeps the role method and the night file is
 byte-identical to one scored without that boss in the snapshot. It is never
 relabelled as foreverlogs.
 
@@ -210,6 +230,15 @@ count, then display **“Source: foreverlogs.gg, <date>”** with a visible link
 https://foreverlogs.gg and the entry count. Ship that reader before enabling the
 new fields or distributing an enabled private snapshot. This repository does
 not implement the site reader/UI.
+
+## Activity shares (scoring 1.11.0)
+
+A Warcraft Logs file may also hold cells with metric `activity` or
+`activity_need`. Their median, p75 and the required `p90` are shares above 0
+and at most 1, in rising order, and `pooled` is optional. They score the
+activity part of raid boss pulls (`rules/raid/README.md`). A Forever Logs file
+with such a cell is refused, and so is `p90` or `pooled` on a dps or hps cell.
+An app that does not know these metrics refuses the whole file.
 
 ## Regression evidence
 

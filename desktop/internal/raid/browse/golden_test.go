@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/death"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/fights"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
@@ -27,7 +26,7 @@ var updateBrowse = flag.Bool("update-browse-goldens", false, "regenerate synthet
 // Comparing its output to result/testdata/night-golden-v1.json catches drift.
 func r10Night(t *testing.T) result.Input {
 	t.Helper()
-	c, err := cfg.Load("../../../../rules/raid")
+	c, err := shippedRules()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +65,7 @@ func r10Night(t *testing.T) result.Input {
 		events[i].OffsetH = 3
 	}
 	p := c.Scoring.Fights
-	r, err := fights.Build(events, fights.Params{PullGapMs: p.PullGapMs, TailMs: p.TailMs, LowConfidenceFightMs: c.Scoring.Confidence.LowConfidenceFightMs, ReentryGapMs: p.ReentryGapMs, TankMinMeleeDamageShare: p.TankMinMeleeDamageShare, TankMinBossSwingShare: p.TankMinBossSwingShare, TankMinTopRatio: p.TankMinTopRatio, TankCapableClasses: c.TankCapableClasses(), HealerRequiresNotTank: p.HealerRequiresNotTank, HealerMinHealingDamageRatio: p.HealerMinHealingDamageRatio, HealerStrictlyGreater: p.HealerStrictlyGreater, BossUnitSelection: p.BossUnitSelection, InstanceKind: c.InstanceKind, TalentNode: c.TalentLookup(), TalentMinPoints: c.TalentNodes.MinimumPoints, ClassSpell: c.ClassSpellLookup(), DetailsFor: func(model.Fight) bool { return true }})
+	r, err := fights.Build(events, fights.Params{PullGapMs: p.PullGapMs, TailMs: p.TailMs, LowConfidenceFightMs: c.Scoring.Confidence.LowConfidenceFightMs, ReentryGapMs: p.ReentryGapMs, TankMinMeleeDamageShare: p.TankMinMeleeDamageShare, TankMinUnitHoldSwings: p.TankMinUnitHoldSwings, TankMinBossSwingShare: p.TankMinBossSwingShare, TankMinTopRatio: p.TankMinTopRatio, TankCapableClasses: c.TankCapableClasses(), HealerRequiresNotTank: p.HealerRequiresNotTank, HealerMinHealingDamageRatio: p.HealerMinHealingDamageRatio, HealerStrictlyGreater: p.HealerStrictlyGreater, BossUnitSelection: p.BossUnitSelection, InstanceKind: c.InstanceKind, TalentNode: c.TalentLookup(), TalentMinPoints: c.TalentNodes.MinimumPoints, ClassSpell: c.ClassSpellLookup(), DetailsFor: func(model.Fight) bool { return true }})
 	if err != nil || len(r.Runs) != 1 {
 		t.Fatalf("synthetic segmentation: %v, runs %d", err, len(r.Runs))
 	}

@@ -42,6 +42,7 @@ func copyProfile(p Profile) Profile {
 }
 func copyEncounter(e EncounterRule) EncounterRule {
 	e.BossUnits = slices.Clone(e.BossUnits)
+	e.MeleeUnits = slices.Clone(e.MeleeUnits)
 	e.TargetRule = copyPointer(e.TargetRule)
 	if e.TargetRule != nil {
 		e.TargetRule.Units = slices.Clone(e.TargetRule.Units)
@@ -62,6 +63,10 @@ func copyEncounter(e EncounterRule) EncounterRule {
 	}
 	e.ThreatResetSpellIDs = slices.Clone(e.ThreatResetSpellIDs)
 	e.ThreatResetMs = copyPointer(e.ThreatResetMs)
+	e.DispelCreditOff = slices.Clone(e.DispelCreditOff)
+	for i := range e.DispelCreditOff {
+		e.DispelCreditOff[i].Removers = slices.Clone(e.DispelCreditOff[i].Removers)
+	}
 	return e
 }
 func (c *Config) clone() Config {
@@ -69,11 +74,18 @@ func (c *Config) clone() Config {
 	out.snapshot = nil
 	out.avoidable = cloneHostedAvoidable(c.avoidable)
 	out.avoidableDropped = slices.Clone(c.avoidableDropped)
+	out.healerDropped = slices.Clone(c.healerDropped)
+	out.nightDropped = slices.Clone(c.nightDropped)
+	out.Healers = c.Healers.clone()
 	s := &out.Scoring
 	s.ForeverBaseline = copyPointer(s.ForeverBaseline)
 	if s.ForeverBaseline != nil {
 		s.ForeverBaseline.ExcludedEncounters = slices.Clone(s.ForeverBaseline.ExcludedEncounters)
 	}
+	s.DruidForm = copyPointer(s.DruidForm)
+	s.TankSurvival = s.TankSurvival.clone()
+	out.Specs.DruidForms = out.Specs.DruidForms.clone()
+	out.Specs.TankMarkers = slices.Clone(out.Specs.TankMarkers)
 	s.RatioPoints = slices.Clone(s.RatioPoints)
 	s.Assignments = slices.Clone(s.Assignments)
 	s.NewAt60Seconds = copyPointer(s.NewAt60Seconds)
@@ -81,8 +93,15 @@ func (c *Config) clone() Config {
 	s.GCDEnergyMs = copyPointer(s.GCDEnergyMs)
 	s.RoundingStep = copyPointer(s.RoundingStep)
 	s.Healer.LowHealthFraction = copyPointer(s.Healer.LowHealthFraction)
+	s.Healer.UtilityWeights = maps.Clone(s.Healer.UtilityWeights)
+	s.Healer.UtilityOff = slices.Clone(s.Healer.UtilityOff)
+	s.Healer.ManaOff = slices.Clone(s.Healer.ManaOff)
+	s.Healer.DispelOffAuras = slices.Clone(s.Healer.DispelOffAuras)
 	s.Death.LostBossGapMs = copyPointer(s.Death.LostBossGapMs)
 	s.Death.SummaryWindowMs = copyPointer(s.Death.SummaryWindowMs)
+	s.Death.RescueReactionMs = copyPointer(s.Death.RescueReactionMs)
+	s.Death.HealRangeYd = copyPointer(s.Death.HealRangeYd)
+	s.Death.RescuePositionMs = copyPointer(s.Death.RescuePositionMs)
 	s.CoreParts = maps.Clone(s.CoreParts)
 	for role, parts := range s.CoreParts {
 		s.CoreParts[role] = slices.Clone(parts)
@@ -112,6 +131,7 @@ func (c *Config) clone() Config {
 	}
 	out.ClassSpells = out.ClassSpells.clone()
 	out.Forever = out.Forever.clone()
+	out.Melee = out.Melee.clone()
 	out.Support.Effects = slices.Clone(out.Support.Effects)
 	for i := range out.Support.Effects {
 		e := &out.Support.Effects[i]

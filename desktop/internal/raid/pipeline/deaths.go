@@ -20,6 +20,9 @@ type DeathView struct {
 	// fightID is the death's fight (not serialized): a death in a pull left
 	// out of the scores is not counted.
 	fightID string
+	// timeMs is the death's log time (not serialized): the card's death
+	// sentence (COMPILED D32).
+	timeMs int64
 }
 
 // WipeView is one wipe of the page.
@@ -36,10 +39,13 @@ type WipeView struct {
 func DeathRows(f model.Fight, deaths []model.Death, c cfg.Config) []DeathView {
 	events := append([]model.Event{}, f.Events...)
 	sort.SliceStable(events, func(i, j int) bool { return events[i].TimeMs < events[j].TimeMs })
+	ordered := f
+	ordered.Events = events
+	spirit := cfg.SpiritDeaths(ordered)
 	used := map[int]bool{}
 	out := []DeathView{}
 	for _, d := range deaths {
-		v := DeathView{fightID: f.ID, Time: time.UnixMilli(d.TimeMs).UTC().Format("15:04:05.000"), Fight: f.Name, Player: d.Player.Name, KilledBy: "unknown", Cause: d.Cause, Filter: "other", Confidence: d.Confidence, Suggestion: d.SuggestedCause, OwnerKind: d.OwnerKind, Owners: d.Owners, Evidence: d.Evidence}
+		v := DeathView{fightID: f.ID, Time: time.UnixMilli(d.TimeMs).UTC().Format("15:04:05.000"), Fight: f.Name, Player: d.Player.Name, KilledBy: "unknown", Cause: d.Cause, Filter: "other", Confidence: d.Confidence, Suggestion: d.SuggestedCause, OwnerKind: d.OwnerKind, Owners: d.Owners, Evidence: d.Evidence, timeMs: d.TimeMs}
 		if !f.Boss {
 			v.Fight = "trash"
 		}
@@ -52,11 +58,18 @@ func DeathRows(f model.Fight, deaths []model.Death, c cfg.Config) []DeathView {
 		}
 		end := -1
 		for i, e := range events {
-			if !used[i] && e.IsDeath() && e.Dst.ID == d.Player.ID && e.TimeMs == d.TimeMs {
-				end = i
-				used[i] = true
-				break
+			if used[i] || !e.IsDeath() || e.Dst.ID != d.Player.ID {
+				continue
 			}
+			if e.TimeMs == d.TimeMs {
+				end = i
+			} else if j, ok := spirit[i]; ok && j >= 0 && events[j].TimeMs == d.TimeMs {
+				end = j + 1 // his death stands at the hit that killed him
+			} else {
+				continue
+			}
+			used[i] = true
+			break
 		}
 		for i := end - 1; i >= 0; i-- {
 			e := events[i]

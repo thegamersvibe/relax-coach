@@ -50,12 +50,13 @@ async function playerDetail(t,page,filled){
  assert.equal(/Why this score/.test(d.textContent),why.length>0,'the why heading only with a line');
  assert.doesNotMatch(d.textContent,/Night diagnostic|pooled over/);
  for(const l of why)assert.doesNotMatch(l,/Night diagnostic|pooled over/,l);
- for(const l of why)assert.match(l,/^Pull \d+ \((kill|wipe)\): .*\d.* against .*\d.*, −\d+\.\d$|^Wipes: \d+ of \d+ counted boss fights were wipes \(\d+ (\w+ )?(short )?at [0-9./]+ of a kill.*; before the coverage factor\)$/,l);
+ for(const l of why)assert.match(l,/^(Pull \d+: )?(Output|Activity|Mechanics|Preparation) \d+\.\d\/100 \(−\d+\.\d weighted points\) across the night\. Example: pull \d+, .+ \((kill|wipe)\), \d+\.\d\/100\.( Against (our own raid|public players of your spec (on this boss|over all bosses)(, with the pull's own level taken out)?)\.)?( You died at \d+:\d\d of \d+:\d\d\.)?$|^(Pull \d+: )?Utility: no bonus measured on the counted pulls\. It can only help\.$|^Wipes: \d+ of \d+ counted boss fights were wipes \(\d+ (\w+ )?(short )?at [0-9./]+ of a kill.*; before the coverage factor\)$/,l);
  const next=[...d.querySelectorAll('.raid-next li')].map(li=>li.textContent);
  assert.ok(next.length<=2);
  assert.equal(/Next raid: fix this/.test(d.textContent),next.length>0,'the fix heading only with a fix');
  for(const l of next)assert.match(l,/\d.* \((a cause of the )?−\d+\.\d points on (Output|Activity|Mechanics|Preparation)\)$/,l);
- assert.equal(/weighted points lost against 100, before coverage and fight weights/.test(d.textContent),next.length>0,'the bracket note with the fixes');
+ assert.equal(/weighted points lost against 100/.test(d.textContent),next.length>0,'the bracket note with the fixes');
+ assert.doesNotMatch(d.textContent,/before coverage and fight weights/,'the bracket points already count both');
  assert.doesNotMatch(why.join(' ')+next.join(' '),/not built|not measured|No concrete fix|\(unknown\)/);
  if(filled){assert.ok(why.length>0,'a Why line');assert.ok(next.length>0,'a fix')}
 }

@@ -28,7 +28,10 @@ func sampleOf(at int64, who model.Actor, hp int64) model.Event {
 // and the boss swings at his corpse at 9800, inside the 10000 ms opener. His
 // resurrection at 10000 is accepted; swings at 12000 and 12500 kill him. The
 // corpse swing starts no killing run: no pulled aggro. Control: the same
-// swing on a living victim starts it (pulled aggro).
+// swing on a living victim starts it (pulled aggro). Since 1.12.0 the revival
+// clears the opener of the first life, so two more cases need the check: the
+// revived victim's own pull starts at the live swing, and a tank who was idle
+// at the corpse swing but hit the boss before the live one lost nothing.
 func TestPulledAggroCorpseSwingStartsNoRun(t *testing.T) {
 	opener := []model.Event{hit(50, victim, boss, cmOther, 100), hit(100, tank, boss, cmOther, 100)}
 	kill := []model.Event{swing(12000, boss, victim, 900), swing(12500, boss, victim, 900), died(12510, victim)}
@@ -40,6 +43,18 @@ func TestPulledAggroCorpseSwingStartsNoRun(t *testing.T) {
 	if d := lastDeath(t, fight(live...), 12510); d.Cause != model.CausePulledAggro {
 		t.Fatalf("live control: cause=%q, want %q", d.Cause, model.CausePulledAggro)
 	}
+	dead := func(es ...model.Event) model.Fight {
+		return fight(sorted(append(append([]model.Event{died(2000, victim), swing(9800, boss, victim, 900), rezAt(10000), sample(10100, 5000, 10000)}, es...), kill...)...)...)
+	}
+	pull := dead(hit(10500, victim, boss, cmOther, 100), hit(10600, tank, boss, cmOther, 100))
+	wantDeath(t, lastDeath(t, pull, 12510), model.CausePulledAggro, "high", model.OwnerPlayer, "", victim.Name)
+	idle := func(back int64) model.Fight {
+		return dead(hit(1000, tank, boss, cmOther, 100), swing(9000, boss, tank, 1), hit(back, tank, boss, cmOther, 100))
+	}
+	if d := lastDeath(t, idle(11000), 12510); d.Cause != model.CauseUnresolved || len(d.Owners) != 0 {
+		t.Fatalf("tank hit 1 s before the live turn: cause=%q owners=%v, want nobody", d.Cause, d.Owners)
+	}
+	wantDeath(t, lastDeath(t, idle(7000), 12510), model.CauseLostBoss, "high", model.OwnerPlayer, "", tank.Name)
 }
 
 // Raid-wide, the living (fightView.alive): `other` died at 500 and a
@@ -183,13 +198,17 @@ func TestUnhealedCorpseHealDoesNotClearTheLiveRun(t *testing.T) {
 // Lost boss, holder (r2 F1): the tank died at 7000; the boss's last swing
 // before its turn to the victim lands on his corpse at 8000; he is revived at
 // 8500 (accepted, alive before the turn). A swing on a corpse holds no boss,
-// so no tank lost it. Control: the same swing on the living tank (no death,
-// no rez) is the tank's lost boss.
+// so no tank lost it. The same when he has been up and idle for longer than
+// the gap (revived at 4000, scoring 1.12.0): the boss was never his in this
+// life. Control: the same swing on the living tank (no death, no rez) is the
+// tank's lost boss.
 func TestLostBossHolderIgnoresCorpseSwing(t *testing.T) {
 	tail := []model.Event{swing(9000, boss, victim, 1), died(10000, victim)}
-	corpse := reviewFight(append([]model.Event{hit(1000, tank, boss, 91, 1), died(7000, tank), swing(8000, boss, tank, 1), res(8500, tank)}, tail...)...)
-	if d := forVictim(t, corpse, config()); d.Cause == death.TankLostBoss || len(d.Owners) != 0 {
-		t.Fatalf("corpse swing: cause=%s owners=%v, want no lost boss", d.Cause, d.Owners)
+	for _, at := range []int64{7000, 2500} {
+		corpse := reviewFight(append([]model.Event{hit(1000, tank, boss, 91, 1), died(at, tank), swing(at+1000, boss, tank, 1), res(at+1500, tank)}, tail...)...)
+		if d := forVictim(t, corpse, config()); d.Cause == death.TankLostBoss || len(d.Owners) != 0 {
+			t.Fatalf("dead at %d, corpse swing: cause=%s owners=%v, want no lost boss", at, d.Cause, d.Owners)
+		}
 	}
 	live := reviewFight(append([]model.Event{hit(1000, tank, boss, 91, 1), swing(8000, boss, tank, 1)}, tail...)...)
 	wantDeath(t, forVictim(t, live, config()), death.TankLostBoss, "high", model.OwnerPlayer, "", tank.Name)

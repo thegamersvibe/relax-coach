@@ -147,7 +147,7 @@ func TestHealingCreditMissingEncounterEndUsesFightEnd(t *testing.T) {
 	c := config(t)
 	fp := c.Scoring.Fights
 	p := fights.Params{PullGapMs: fp.PullGapMs, TailMs: fp.TailMs, ReentryGapMs: fp.ReentryGapMs,
-		TankMinMeleeDamageShare: fp.TankMinMeleeDamageShare, TankMinBossSwingShare: fp.TankMinBossSwingShare, TankMinTopRatio: fp.TankMinTopRatio, TankCapableClasses: c.TankCapableClasses(), HealerRequiresNotTank: fp.HealerRequiresNotTank,
+		TankMinMeleeDamageShare: fp.TankMinMeleeDamageShare, TankMinUnitHoldSwings: fp.TankMinUnitHoldSwings, TankMinBossSwingShare: fp.TankMinBossSwingShare, TankMinTopRatio: fp.TankMinTopRatio, TankCapableClasses: c.TankCapableClasses(), HealerRequiresNotTank: fp.HealerRequiresNotTank,
 		HealerMinHealingDamageRatio: fp.HealerMinHealingDamageRatio, HealerStrictlyGreater: fp.HealerStrictlyGreater,
 		BossUnitSelection: fp.BossUnitSelection, InstanceKind: c.InstanceKind, DetailsFor: func(model.Fight) bool { return true }}
 	a, b := mt.Player("Invented Mender"), mt.Player("Invented Striker")
@@ -253,7 +253,7 @@ func TestHealingCreditOldTailNoLongerCredits(t *testing.T) {
 		t.Fatalf("premise: the shipped tail is 2500 ms, got %d", fp.TailMs)
 	}
 	params := fights.Params{PullGapMs: fp.PullGapMs, TailMs: fp.TailMs, ReentryGapMs: fp.ReentryGapMs,
-		TankMinMeleeDamageShare: fp.TankMinMeleeDamageShare, TankMinBossSwingShare: fp.TankMinBossSwingShare, TankMinTopRatio: fp.TankMinTopRatio, TankCapableClasses: c.TankCapableClasses(), HealerRequiresNotTank: fp.HealerRequiresNotTank,
+		TankMinMeleeDamageShare: fp.TankMinMeleeDamageShare, TankMinUnitHoldSwings: fp.TankMinUnitHoldSwings, TankMinBossSwingShare: fp.TankMinBossSwingShare, TankMinTopRatio: fp.TankMinTopRatio, TankCapableClasses: c.TankCapableClasses(), HealerRequiresNotTank: fp.HealerRequiresNotTank,
 		HealerMinHealingDamageRatio: fp.HealerMinHealingDamageRatio, HealerStrictlyGreater: fp.HealerStrictlyGreater,
 		BossUnitSelection: fp.BossUnitSelection, InstanceKind: c.InstanceKind, DetailsFor: func(model.Fight) bool { return true }}
 	h1, h2, d := mt.Player("Invented Mender"), mt.Player("Invented Binder"), mt.Player("Invented Striker")

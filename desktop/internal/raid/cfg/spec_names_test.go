@@ -64,6 +64,7 @@ func TestSpecIDsAreTalentTreeNames(t *testing.T) {
 // No shipped rules file names a removed id or label; the embedded copy is
 // byte-compared with these files by raidrules.TestRaidEmbeddedBytes.
 func TestRulesNameNoGearingStyle(t *testing.T) {
+	t.Parallel()
 	entries, err := os.ReadDir(seedDir)
 	if err != nil {
 		t.Fatal(err)
@@ -82,8 +83,8 @@ func TestRulesNameNoGearingStyle(t *testing.T) {
 			t.Errorf("%s names a gearing style: %q", e.Name(), gearingStyleText.Find(b))
 		}
 	}
-	if files != 15 {
-		t.Fatalf("checked %d rules files, want 15", files)
+	if files != 16 { // 16: healer-support.json (scoring 1.10.5)
+		t.Fatalf("checked %d rules files, want 16", files)
 	}
 }
 
@@ -107,6 +108,7 @@ func editForever(t *testing.T, files fstest.MapFS, edit func(map[string]any)) {
 // never applies, because no player resolves to it. A baseline cell's profile
 // is the exception: it loads as an unmapped cell (see the end of the test).
 func TestLoadersRefuseGearingStyleIDs(t *testing.T) {
+	t.Parallel()
 	for _, id := range gearingStyles {
 		class, spec, _ := strings.Cut(id, ".")
 		t.Run(id, func(t *testing.T) {
@@ -134,15 +136,17 @@ func TestLoadersRefuseGearingStyleIDs(t *testing.T) {
 
 			doc := syntheticPrep()
 			doc["specs"].(map[string]any)[id] = doc["specs"].(map[string]any)["WARRIOR.fury"]
-			refusedField(t, writePrep(t, doc), "prep-rules.json", "unknown spec")
+			// The full profile list: the sample has no Shaman, Paladin or Mage,
+			// so it would refuse these ids whatever the comparison does.
+			refusedField(t, writePrepIn(t, copyData(t), doc), "prep-rules.json", "unknown spec")
 
 			doc = syntheticPrep()
 			doc["dpsCards"].(map[string]any)[id] = "melee"
-			if _, ok := load(t, writePrep(t, doc)).Profile(id); ok {
+			if _, ok := load(t, writePrepIn(t, copyData(t), doc)).Profile(id); ok {
 				t.Fatal("a dpsCards key made a profile")
 			}
 
-			files := foreverFiles(t)
+			files := shippedForeverFiles(t)
 			editForever(t, files, func(v map[string]any) {
 				cell := v["cells"].([]any)[0].(map[string]any)
 				cell["class"], cell["profile"] = class[:1]+strings.ToLower(class[1:]), id

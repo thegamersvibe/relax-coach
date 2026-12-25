@@ -1,0 +1,13 @@
+{
+  "root": "formatVersion kind nightId contentHash configVersion dataVersion sourceLog gameBuild raid start loggers fights players wipes assignments",
+  "time": "timeMs offsetH",
+  "raid": "name instanceId",
+  "fight": "id type name encounterId start durationMs outcome partial",
+  "player": "class flags excludedParts night fights deaths explain",
+  "night": "score coverage rank unrankedReason",
+  "row": "specId role score coverage flags parts excludedParts",
+  "parts": "output activity mechanics utility preparation",
+  "part": "score coverage baseline baselineEntries provisional evidence",
+  "evidence": "text counts atMs",
+  "explain": "why next"
+}

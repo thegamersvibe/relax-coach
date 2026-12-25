@@ -148,16 +148,42 @@ function R:RaidOpen(raid)
     return false
 end
 
+-- The player's entry for a skill by its English name, which GearQuest's data uses. The skill list has the names the client
+-- shows, so on another client GearQuest's own translation decides. It gives a specialisation the name of its profession;
+-- the highest rank counts, as in GearQuest.
+function R:Skill(skills, name)
+    if not skills or type(name) ~= "string" then return nil end
+    local best = skills[name]
+    local log = _G.GearQuest and _G.GearQuest.Log
+    if type(log) ~= "table" then return best end
+    for shown, have in pairs(skills) do
+        if FC.safe(log.EnglishProfession, log, shown) == name and (not best or have.rank > best.rank) then best = have end
+    end
+    return best
+end
+
+-- Is the player's rank high enough to craft this item? Returns true or false, plus the profession and the rank it needs
+-- when he has the profession at too low a rank. Both come from GearQuest's own CraftSkills table. Without a rank there the
+-- answer is no: the item's text says "requires skill 1" where the rank is unknown, and reqSkills is the rank to wear it.
+function R:CanCraft(id, skills)
+    local all = _G.GearQuest and _G.GearQuest.CraftSkills
+    local craft = type(all) == "table" and all[id]
+    local need = type(craft) == "table" and tonumber(craft.skill)
+    local have = need and self:Skill(skills, craft.profession)
+    if not have then return false end
+    if have.rank >= need then return true end
+    return false, craft.profession, need
+end
+
 -- Classify a GearQuest item fact for this player.
 -- Returns kind, factor (0..1 practicality multiplier), label (human text), blockedReason (or nil)
-function R:Place(f, snap, route)
+function R:Place(f, snap, route, id)
     local P = FC:Rules().practicality or {}
     local zone = f and f.zone
     local generic = f and f.sourceType == "world_drop" and (not f.npc or f.npc == "")
         and type(f.instructions) == "string" and f.instructions:sub(1, 10) == "World drop"
     if f and f.sourceType == "profession" and (not zone or zone == "") then
-        local sk = f.profession and snap.skills and snap.skills[f.profession]
-        if sk then return "craft", 1, "you can craft it", nil end
+        if self:CanCraft(id, snap.skills) then return "craft", 1, "you can craft it if you know the recipe", nil end
         return "craft", P.craftNoProfession or 0.8, "crafted (buy it or ask a crafter)", nil
     end
     if generic then return "world", P.worldDrop or 0.55, "random world drop", nil end

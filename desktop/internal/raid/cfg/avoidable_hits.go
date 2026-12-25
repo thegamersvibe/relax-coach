@@ -6,6 +6,10 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/model"
 )
 
+// lastTickMs: the log writes an effect's removal up to 1 ms before the damage
+// of its last tick. A hit this close after the removal is still that tick.
+const lastTickMs = 50
+
 // AvoidableHits returns the indices of the events that are admitted hits of
 // one avoidable per-spell mechanic: landed, sourced (never environmental),
 // non-melee damage of its spell id that passes ReactionMs (and
@@ -18,7 +22,8 @@ import (
 // him a corpse to his next death or the fight end) is neither admitted nor
 // warning history: a death ends a stay. A hit after a death with no later
 // resurrection line keeps the earlier reading (the log may omit a
-// self-resurrection).
+// self-resurrection). OnePerSource admits one hit per (spell, source unit,
+// player) per fight; a corpse hit never uses up that key.
 func AvoidableHits(events []model.Event, m Mechanic, snapshot []model.Combatant) map[int]bool {
 	out := map[int]bool{}
 	if !m.Avoidable || m.Spell.ID <= 0 {
@@ -26,6 +31,7 @@ func AvoidableHits(events []model.Event, m Mechanic, snapshot []model.Combatant)
 	}
 	exempt := m.ExemptAura > 0 && m.ExemptAfterMs != nil
 	previous := map[string]int64{} // player -> last hit of the spell in this stay
+	left := map[string]int64{}     // player -> removal of the spell's own aura, his stay's end
 	held := map[string]bool{}
 	removed := map[string]int64{}
 	corpse := CorpseHits(events)
@@ -37,6 +43,7 @@ func AvoidableHits(events []model.Event, m Mechanic, snapshot []model.Combatant)
 		}
 	}
 	locks := newLocks(m, snapshot)
+	charged := map[[2]string]bool{} // OnePerSource: (source unit, player) already charged
 	for i, e := range events {
 		if locks.observe(e) {
 			delete(previous, e.Dst.ID) // a lock ends the stay either way
@@ -45,6 +52,18 @@ func AvoidableHits(events []model.Event, m Mechanic, snapshot []model.Combatant)
 		if e.IsDeath() {
 			delete(previous, e.Dst.ID) // a new life needs its own warning
 			continue
+		}
+		// A known exit or a fresh application starts a new stay, even
+		// when re-entry was within one tick. Refresh is not an exit. The
+		// exit waits for the stay's last tick (lastTickMs, below).
+		if m.ReactionMs != nil && e.SpellID == m.Spell.ID {
+			switch e.Kind {
+			case model.AuraRemoved:
+				left[e.Dst.ID] = e.TimeMs
+			case model.AuraApplied:
+				delete(previous, e.Dst.ID)
+				delete(left, e.Dst.ID)
+			}
 		}
 		if exempt && e.SpellID == m.ExemptAura {
 			switch e.Kind {
@@ -62,6 +81,10 @@ func AvoidableHits(events []model.Event, m Mechanic, snapshot []model.Combatant)
 		if locks.locked(e.Dst.ID, e.TimeMs) || corpse[i] {
 			continue
 		}
+		if at, ok := left[e.Dst.ID]; ok && e.TimeMs-at > lastTickMs {
+			delete(previous, e.Dst.ID)
+			delete(left, e.Dst.ID)
+		}
 		last, seen := previous[e.Dst.ID]
 		previous[e.Dst.ID] = e.TimeMs
 		if m.ReactionMs != nil && (!seen || e.TimeMs-last > *m.ReactionMs) {
@@ -78,6 +101,13 @@ func AvoidableHits(events []model.Event, m Mechanic, snapshot []model.Combatant)
 			if at, ok := removed[e.Dst.ID]; ok && e.TimeMs-at <= *m.ExemptAfterMs {
 				continue
 			}
+		}
+		if m.OnePerSource {
+			key := [2]string{e.Src.ID, e.Dst.ID}
+			if charged[key] {
+				continue
+			}
+			charged[key] = true
 		}
 		out[i] = true
 	}

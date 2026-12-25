@@ -41,7 +41,7 @@ func TestRejectInvalidUTF8(t *testing.T) {
 			}
 		})
 	}
-	dir := copyData(t)
+	dir := copyValidationData(t)
 	change(t, dir, "realm-labels.json", func(d map[string]any) { d["labels"] = []any{"العربية", "日本語", "valid �"} })
 	load(t, dir)
 }
@@ -50,7 +50,7 @@ func TestTrailingJSON(t *testing.T) {
 	t.Parallel()
 	for _, tail := range []string{" {}", " []", " null", " garbage"} {
 		t.Run(tail, func(t *testing.T) {
-			dir := copyData(t)
+			dir := copyValidationData(t)
 			path := filepath.Join(dir, "instances.json")
 			b, err := os.ReadFile(path)
 			if err != nil {

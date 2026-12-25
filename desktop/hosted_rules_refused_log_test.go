@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 // Follow-up to review round 4: a refused download logs "kept the cached copy"
@@ -28,7 +27,7 @@ func TestHostedRulesRefusalLogSaysWhatScores(t *testing.T) {
 			logs := captureLog(t)
 			dir := tc.dir(t)
 			site := newHostedSite(t, serveSnapshot(refused, hostedTag(refused)))
-			if status := refreshHostedRules(context.Background(), hostedClient(t, site.URL, true), dir, time.Second); status != "raid rules revision 4 refused" {
+			if status := refreshHostedRules(context.Background(), hostedClient(t, site.URL, true), dir, hostedTestBudget); status != "raid rules revision 4 refused" {
 				t.Fatalf("status %q", status)
 			}
 			if got := logs.String(); !strings.Contains(got, tc.want) || strings.Contains(got, tc.not) {

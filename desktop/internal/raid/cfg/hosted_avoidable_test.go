@@ -18,11 +18,12 @@ func avoidableDocument(t *testing.T, section string) []byte {
 }
 
 func TestHostedAvoidableSharedSiteFixture(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile("testdata/hosted-rules/raid-rules-avoidable-cases.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := fmt.Sprintf("%x", sha256.Sum256(raw)); got != "71a606849c5f65caa509bc46ce7d8e885cd48e8ae11935208e41687580e970f8" {
+	if got := fmt.Sprintf("%x", sha256.Sum256(raw)); got != "441396ec5ed5e035701f93086bebed70d0ea505bb097bbf83c5f12aa442c0b50" {
 		t.Fatal("shared site fixture bytes changed")
 	}
 	var fixture struct {
