@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/fights"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/fixture"
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/logfmt"
@@ -99,7 +100,11 @@ type labelResult struct {
 
 func labelRun(t *testing.T, raw []byte, encounter int64) labelResult {
 	t.Helper()
-	c := testConfig(t)
+	return labelRunWith(t, testConfig(t), raw, encounter)
+}
+
+func labelRunWith(t *testing.T, c cfg.Config, raw []byte, encounter int64) labelResult {
+	t.Helper()
 	res, err := fights.Read(bytes.NewReader(raw), func(r io.Reader, emit func(model.Event)) error {
 		var rep logfmt.ParseReport
 		for e := range logfmt.Decode(r, &rep) {

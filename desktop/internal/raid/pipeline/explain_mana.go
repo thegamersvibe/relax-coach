@@ -57,6 +57,23 @@ func measuredShare(p model.Part, role string, c cfg.Config) *big.Rat {
 	return big.NewRat(int64(p.Coverage), fullPoints)
 }
 
+// groupShares are the night's shares of the boss pulls and the trash, as the
+// score reads them; a group with no weight leaves the whole night to the other.
+func groupShares(hasBoss, hasTrash bool, c cfg.Config) (boss, trash *big.Rat) {
+	n := c.Scoring.Night
+	one := big.NewRat(1, 1)
+	trash = lossWeight(min(n.TrashShare, n.MaxTrashShare))
+	if cap := new(big.Rat).Sub(one, lossWeight(n.MinBossShare)); cap.Cmp(trash) < 0 {
+		trash = cap
+	}
+	if !hasBoss {
+		trash = one
+	} else if !hasTrash {
+		trash = new(big.Rat)
+	}
+	return new(big.Rat).Sub(one, trash), trash
+}
+
 // healerLosses attributes the published shortfall, not a second estimate
 // of the score, for every role (COMPILED D27; the name is historical). In
 // each pull the relative losses are measured weight times missing points.
@@ -110,17 +127,7 @@ func healerLosses(in ExplainInput) map[string]*big.Rat {
 			g.loss[name].Add(g.loss[name], l.Mul(l, scale))
 		}
 	}
-	n := in.Config.Scoring.Night
-	one := big.NewRat(1, 1)
-	share := lossWeight(min(n.TrashShare, n.MaxTrashShare))
-	if cap := new(big.Rat).Sub(one, lossWeight(n.MinBossShare)); cap.Cmp(share) < 0 {
-		share = cap
-	}
-	if boss.weight.Sign() == 0 {
-		share = one
-	} else if trash.weight.Sign() == 0 {
-		share = new(big.Rat)
-	}
+	bossShare, trashShare := groupShares(boss.weight.Sign() > 0, trash.weight.Sign() > 0, in.Config)
 	loss := map[string]*big.Rat{}
 	for _, name := range explainParts {
 		loss[name] = new(big.Rat)
@@ -128,7 +135,7 @@ func healerLosses(in ExplainInput) map[string]*big.Rat {
 	for _, row := range []struct {
 		g *group
 		s *big.Rat
-	}{{&boss, new(big.Rat).Sub(one, share)}, {&trash, share}} {
+	}{{&boss, bossShare}, {&trash, trashShare}} {
 		g := row.g
 		if g.weight.Sign() == 0 {
 			continue

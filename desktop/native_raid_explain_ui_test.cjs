@@ -55,7 +55,8 @@ async function playerDetail(t,page,filled){
  assert.ok(next.length<=2);
  assert.equal(/Next raid: fix this/.test(d.textContent),next.length>0,'the fix heading only with a fix');
  for(const l of next)assert.match(l,/\d.* \((a cause of the )?−\d+\.\d points on (Output|Activity|Mechanics|Preparation)\)$/,l);
- assert.equal(/weighted points lost against 100, before coverage and fight weights/.test(d.textContent),next.length>0,'the bracket note with the fixes');
+ assert.equal(/weighted points lost against 100/.test(d.textContent),next.length>0,'the bracket note with the fixes');
+ assert.doesNotMatch(d.textContent,/before coverage and fight weights/,'the bracket points already count both');
  assert.doesNotMatch(why.join(' ')+next.join(' '),/not built|not measured|No concrete fix|\(unknown\)/);
  if(filled){assert.ok(why.length>0,'a Why line');assert.ok(next.length>0,'a fix')}
 }
