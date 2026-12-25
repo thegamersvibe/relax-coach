@@ -110,32 +110,41 @@ func TestFlaskBetweenRaids(t *testing.T) {
 
 // No copy names a player who is only in the gap before its raid.
 func TestCopyLeavesStrangersOut(t *testing.T) {
-	raw := flaskWire(t, "A 0 s g f B")
-	runs, err := Analyze(context.Background(), bytes.NewReader(raw), d16gConfig(t))
-	if err != nil || len(runs) != 2 {
-		t.Fatalf("runs=%d %v", len(runs), err)
-	}
-	src := filepath.Join(t.TempDir(), "source.log")
-	if err := os.WriteFile(src, raw, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Contains(raw, []byte(flaskStranger.ID)) {
-		t.Fatal("fixture: no stranger")
-	}
-	for i, run := range runs {
-		path, err := trimNight(context.Background(), t.TempDir(), src, run)
-		if err != nil {
+	for _, tc := range []struct {
+		steps  string
+		from   int // the first run whose copy is checked
+		flasks int // flask lines in raid B's copy
+	}{
+		{"A 0 s g f B", 0, 1},
+		{"P1 s g PB", 1, 0}, // the first run holds the gap
+	} {
+		raw := flaskWire(t, tc.steps)
+		runs, err := Analyze(context.Background(), bytes.NewReader(raw), d16gConfig(t))
+		if err != nil || len(runs) != 2 {
+			t.Fatalf("%s: runs=%d %v", tc.steps, len(runs), err)
+		}
+		src := filepath.Join(t.TempDir(), "source.log")
+		if err := os.WriteFile(src, raw, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		b, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
+		if !bytes.Contains(raw, []byte(flaskStranger.ID)) {
+			t.Fatal("fixture: no stranger")
 		}
-		if n := bytes.Count(b, []byte(flaskStranger.ID)); n != 0 {
-			t.Errorf("run %d: the copy names the stranger %d times", i, n)
-		}
-		if n := bytes.Count(b, []byte(",900101,")); n != i {
-			t.Errorf("run %d: the copy holds %d flask lines, want %d", i, n, i)
+		for i := tc.from; i < len(runs); i++ {
+			path, err := trimNight(context.Background(), t.TempDir(), src, runs[i])
+			if err != nil {
+				t.Fatal(err)
+			}
+			b, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if n := bytes.Count(b, []byte(flaskStranger.ID)); n != 0 {
+				t.Errorf("%s run %d: the copy names the stranger %d times", tc.steps, i, n)
+			}
+			if n, want := bytes.Count(b, []byte(",900101,")), i*tc.flasks; n != want {
+				t.Errorf("%s run %d: the copy holds %d flask lines, want %d", tc.steps, i, n, want)
+			}
 		}
 	}
 }

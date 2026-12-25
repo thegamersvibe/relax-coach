@@ -121,9 +121,9 @@ catalogue's `flask`, `elixir` and `food` items:
   any line read inside it other than a zone line, a buff line included, opens
   a run there, and leaving that run clears. Only a visit with no such line
   clears nothing.
-- Two pulls on two maps with no zone line between them are two runs (see "Run
-  admission" below), but no exit was read: every open buff counts at the
-  second, except one that another player gave him last.
+- When a pull on another map ends a run that no zone line names (see "Run
+  admission" below), no exit was read: every open buff counts at that pull,
+  except one that another player gave him last.
 
 ### Deaths and activity (scoring 1.12.0)
 
