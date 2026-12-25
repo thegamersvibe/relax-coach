@@ -2,8 +2,10 @@
 
   python -I -B test/raid/_runner/test_raidtest.py
 """
+import contextlib
 import hashlib
 import importlib.util
+import io
 import json
 import os
 import shutil
@@ -443,6 +445,92 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(rc, 1, out)
         self.assertIn("does not compile", out)
         self.assertNotIn("KILLED", out)
+
+
+# Tests that note each run in runs.txt: "clean" or "mutant" is what the run read in lib/a/x.py. A mutant run with WAIT
+# in it passes only when another one is running at the same time.
+SIDE_BY_SIDE = r'''import pathlib, time, unittest
+LOG = pathlib.Path({log!r})
+class T(unittest.TestCase):
+    def check(self, good):
+        src = pathlib.Path("lib/a/x.py").read_text()
+        kind = "clean" if src == "ONE = 1\nTWO = 1\nRED = 1\n" else "wait" if "WAIT" in src else "mutant"
+        with open(LOG, "a") as f:
+            f.write(self._testMethodName + " " + kind + "\n")
+        end = time.monotonic() + 15
+        while kind == "wait" and LOG.read_text().count(" wait") < 2:
+            self.assertLess(time.monotonic(), end, "no other mutant ran at the same time")
+            time.sleep(0.02)
+        self.assertIn(good, src)
+    def test_one(self):
+        self.check("ONE = 1")
+    def test_two(self):
+        self.check("TWO = 1")
+    def test_red(self):
+        self.check("RED = 9")
+unittest.main()
+'''
+
+
+class SideBySideTests(unittest.TestCase):
+    def mutants(self, *rows):
+        """The runner's own main() with four cores on these (old, new, killed_by) rows: exit code, output, runs."""
+        tmp = tempfile.TemporaryDirectory(prefix="raidtest-tree-")
+        self.addCleanup(tmp.cleanup)
+        t, log = Tree(tmp.name), os.path.join(tmp.name, "runs.txt")
+        t.write("lib/a/x.py", "ONE = 1\nTWO = 1\nRED = 1\n")
+        t.write("test/raid/a/t.py", SIDE_BY_SIDE.replace("{log!r}", repr(log)))
+        t.module("a", "lib/a/", mutants=[{"file": "lib/a/x.py", "old": old, "new": new, "killed_by": name}
+                                         for old, new, name in rows])
+        runner, out = runner_module(), io.StringIO()
+        with mock.patch.object(runner.os, "process_cpu_count", return_value=4, create=True), \
+             contextlib.redirect_stdout(out):
+            rc = runner.main(["--root", t.root, "--mutants", "a"])
+        with open(log, encoding="utf-8") as f:
+            return rc, out.getvalue(), f.read().splitlines()
+
+    def test_side_by_side_reports_every_answer_in_list_order(self):
+        rc, out, _ = self.mutants(
+            ("ONE = 1", "ONE = 2", "test_one"),
+            ("ONE = 1", "ONE = 1  # same", "test_one"),
+            ("no such text", "", "test_one"),
+            ("RED = 1", "RED = 2", "test_red"),
+            ("TWO = 1", "TWO = 2", "test_two"),
+            ("RED = 1", "RED = 3", "test_red"),
+            ("TWO = 1", "TWO = 2", "test_missing"),
+            ("TWO = 1", "TWO = (", "test_two"),
+            ("TWO = 1", "TWO = 3", "test_two"))
+        self.assertEqual(rc, 1, out)
+        lines = [l for l in out.splitlines() if l.startswith(("KILLED", "SURVIVED", "REFUSED"))]
+        self.assertEqual([" ".join(l.split()[:3]) for l in lines], [
+            "KILLED a #1", "SURVIVED a #2", "REFUSED a #3", "REFUSED a #4", "KILLED a #5", "REFUSED a #6",
+            "REFUSED a #7", "REFUSED a #8", "KILLED a #9"], out)
+        self.assertIn("occurs 0 times", lines[2])
+        self.assertIn("baseline: test_red fails on clean code", lines[3])
+        self.assertIn("baseline: test_red fails on clean code", lines[5])
+        self.assertIn("test_missing did not run", lines[6])
+        self.assertIn("does not compile", lines[7])
+        self.assertEqual(out.splitlines()[-1], "RESULT: 3/9 mutants killed")
+
+    def test_named_test_runs_once_on_clean_code(self):
+        rc, out, runs = self.mutants(
+            *[("ONE = 1", "ONE = %d" % n, "test_one") for n in range(2, 6)],
+            *[("TWO = 1", "TWO = %d" % n, "test_two") for n in range(2, 6)],
+            *[("RED = 1", "RED = %d" % n, "test_red") for n in range(2, 5)])
+        self.assertEqual(rc, 1, out)
+        self.assertIn("RESULT: 8/11 mutants killed", out)
+        self.assertEqual({r: runs.count(r) for r in runs}, {
+            "test_one clean": 1, "test_one mutant": 4, "test_two clean": 1, "test_two mutant": 4, "test_red clean": 1})
+
+    def test_mutants_run_side_by_side_after_the_first(self):
+        rc, out, runs = self.mutants(
+            ("ONE = 1", "ONE = 2", "test_one"),
+            ("ONE = 1", "ONE = 1  # WAIT", "test_one"),
+            ("TWO = 1", "TWO = 1  # WAIT", "test_two"))
+        # one after the other, the second would find no other run and fail: KILLED
+        self.assertEqual([l.split()[0] for l in out.splitlines() if " a #" in l], ["KILLED", "SURVIVED", "SURVIVED"], out)
+        self.assertEqual(rc, 1, out)
+        self.assertEqual(runs[:2], ["test_one clean", "test_one mutant"], "the first mutant runs alone")
 
 
 RULES = os.path.join(os.path.dirname(RUNNER), "..", "desktop", "internal", "raid")
