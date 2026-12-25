@@ -842,6 +842,32 @@ check(len(got) == 1 and 'in your bags' in got[0][0] and NOTE in got[0][1], f'no 
 got = [(t, f) for t, f in bag_lines([BAG_HELM], skills={'Blacksmithing': 225}) if 'Head' in t]
 check(len(got) == 1 and 'Bag Helm' in got[0][0] and 'needs' not in got[0][1], f'rank read and high enough: one line, no note (got {got})')
 
+# The desktop app reads gear.owned from the save. test/gear_owned_save.lua is what Gear.lua saves for two bag upgrades, one with
+# the note; desktop/gear_view_test.go reads the same file. After a wanted change: python -I -B test/gear_test.py --write-save
+SAVE = os.path.join(ROOT, 'test', 'gear_owned_save.lua')
+
+
+def lua_text(v, ind=''):
+    if lupa.lua_type(v) == 'table' or isinstance(v, dict):
+        rows = [(f'[{k}]' if isinstance(k, int) else k, x) for k, x in sorted(v.items(), key=lambda kv: str(kv[0]))]
+        return '{\n' + ''.join(f'{ind}  {k} = {lua_text(x, ind + "  ")},\n' for k, x in rows) + ind + '}'
+    return lua_str(v) if isinstance(v, str) else {True: 'true', False: 'false'}[v] if isinstance(v, bool) else '%g' % v
+
+
+L, G, FC, c = client(60, two_rows, two_facts, skills={}, folded=True)
+G.STATE.bags = L.table_from([HELM, NECK])
+FC.Refresh(FC, 'test')
+(saved,) = G.ForeverCoachDB.chars.values()
+got = 'ForeverCoachDB = ' + lua_text(dict(schema=G.ForeverCoachDB.schema, chars=dict(Probe=dict(
+    snapshot=dict(name='Probe', level=saved.snapshot.level, equipped={i: dict(id=saved.snapshot.equipped[i].id) for i in (1, 2)},
+                  equipmentState={i: saved.snapshot.equipmentState[i] for i in (1, 2)}),
+    gear=dict(status=saved.gear.status, slots={i: dict(scoreStatus=saved.gear.slots[i].scoreStatus) for i in (1, 2)},
+              owned=saved.gear.owned))))) + '\n'
+if '--write-save' in sys.argv:
+    open(SAVE, 'w', encoding='utf-8', newline='\n').write(got)
+want = open(SAVE, encoding='utf-8').read() if os.path.exists(SAVE) else ''
+check(got == want, f'the bag upgrades are saved as the desktop app reads them (test/gear_owned_save.lua){"" if got == want else ", got:" + chr(10) + got}')
+
 # One crafting rank in the line, never GearQuest's "(requires skill 1)" beside it.
 line_rows = equipped_rows(60) + [(HELM, 'Head', 55, 60, 400.0, 'Alliance', 'protection')]
 line_facts = dict(FACTS)
