@@ -20,13 +20,13 @@ import (
 // order, or that the worker's trim cannot reproduce, breaks the night:
 //   - implicit: no zone line before the first raid; the flask is applied
 //     outside, just before re-entering the same raid ~30 min later. The
-//     worker trims an inferred instance from the zone line, so the trimmed
-//     copy has no flask line.
+//     worker trims an inferred instance from the zone line; the copy carries
+//     the flask line before it, and the flask counts (scoring 1.13.0).
 //   - reverse: the flask is applied inside the first raid, stamped 1 ms
 //     after the exit line that follows it; the next run is another raid.
 //
 // For both, the app, the worker source and the trimmed copy must give the
-// same Preparation (1.10.6: no flask credit on the second raid) and the
+// same Preparation (reverse: no flask credit on the second raid) and the
 // trimmed night must equal the source, or the worker refuses to publish.
 func TestD16gCarryGuard(t *testing.T) {
 	c := d16gConfig(t)
@@ -62,7 +62,10 @@ func TestD16gCarryGuard(t *testing.T) {
 				t.Fatal(err)
 			}
 			trimmed := read(b, 1) // the trimmed copy of the second run
-			const want = "1 row, flask met 0 missing 1, Preparation 25.0"
+			want := map[string]string{
+				"implicit": "1 row, flask met 1 missing 0, Preparation 50.0",
+				"reverse":  "1 row, flask met 0 missing 1, Preparation 25.0",
+			}[k]
 			for name, night := range map[string][]byte{
 				"app":     pages[len(pages)-1].NightFile.Bytes,
 				"source":  source.Night.Bytes,

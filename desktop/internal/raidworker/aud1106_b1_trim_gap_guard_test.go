@@ -19,9 +19,9 @@ import (
 // B1 (MANI-VERDICTS PART 2b): with the hosted card requiring a flask, a flask
 // taken between two raid runs must not make the worker's trimmed copy of the
 // last run differ from the source night, or the worker refuses to publish.
-// Ruling R9 (S2): the copy reads a later run as the source does, so lines read
-// outside before that run's zone-in credit nothing. The app, the worker source
-// and the trimmed copy must give the same Preparation, pinned per shape, and
+// Since scoring 1.13.0 a flask drunk outside after the first raid credits the
+// later run, in the source and in the copy. The app, the worker source and
+// the trimmed copy must give the same Preparation, pinned per shape, and
 // the trimmed copy must be equivalent to the source and read back as one run.
 //
 // Shapes (synthetic flask 900101, d16gConfig):
@@ -38,19 +38,19 @@ import (
 //     raid: after a header the flask is the new night's prelude, on both sides.
 func TestB1TrimEquivalentAcrossRunGaps(t *testing.T) {
 	c := d16gConfig(t)
-	const none = "flask met 0 missing 1, Preparation 25.0"
+	const none, met = "flask met 0 missing 1, Preparation 25.0", "flask met 1 missing 0, Preparation 50.0"
 	want := map[string]string{
 		// controls, as at e96fcd9d; the same raid within the re-entry gap is one run (two pulls)
 		"inside-before-first": "flask met 1 missing 0, Preparation 50.0 | flask met 1 missing 0, Preparation 75.0",
 		"outside-short-trip":  "flask met 0 missing 1, Preparation 50.0 | flask met 1 missing 0, Preparation 50.0",
 		"other-raid-no-flask": none,
-		// R9 (S2): nothing read outside before a later run's zone-in is credited
-		"other-raid-20s":         none,
-		"outside-long-trip":      none,
+		// scoring 1.13.0: read outside since the exit, and still on
+		"other-raid-20s":         met,
+		"outside-long-trip":      met,
 		"gap-flask-then-removed": none,
 		"inside-after-last-boss": none, // inside run 1's range, cleared at the boundary
 		"header-in-gap":          none,
-		"header-then-flask":      "flask met 1 missing 0, Preparation 50.0",
+		"header-then-flask":      met,
 	}
 	for _, k := range []string{"inside-before-first", "outside-short-trip", "other-raid-no-flask", "other-raid-20s", "outside-long-trip", "inside-after-last-boss", "gap-flask-then-removed", "header-in-gap", "header-then-flask"} {
 		t.Run(k, func(t *testing.T) {
@@ -203,19 +203,20 @@ func b1Prep(t *testing.T, b []byte) string {
 // 31 min re-entry, the worker refuses B as "night identity changes when
 // trimmed" before and after R9 (reported in tail L2, not this guard).
 //
-// Each run's copy reads back as one run, equivalent to the source, and under
-// S2 (R9) source = app = trimmed with no flask credit. The middle run's copy
-// holds none of run C's lines.
+// Each run's copy reads back as one run, equivalent to the source, and source =
+// app = trimmed: the flask credits the run it was drunk before (scoring
+// 1.13.0), and no other. The middle run's copy holds none of run C's lines.
 func TestB1TrimEveryRunOfThreeRuns(t *testing.T) {
 	c := d16gConfig(t)
-	// No run credits the flask (met 0). Without a flask this card scores
-	// Preparation 50.0 on encounters 3337 and 3338 and 25.0 on 3345, as in the
-	// two-run shapes above (the last run there pulls 3345).
+	// Without a flask this card scores Preparation 50.0 on encounters 3337 and
+	// 3338 and 25.0 on 3345, as in the two-run shapes above (the last run there
+	// pulls 3345); the flask adds 25.
 	const p50, p25 = "flask met 0 missing 1, Preparation 50.0", "flask met 0 missing 1, Preparation 25.0"
+	const met75, met50 = "flask met 1 missing 0, Preparation 75.0", "flask met 1 missing 0, Preparation 50.0"
 	want := map[string][3]string{
-		"M1": {p50, p25, p50},
-		"M2": {p50, p25, p50},
-		"M3": {p50, p25, p50},
+		"M1": {p50, met50, p50},
+		"M2": {p50, p25, met75},
+		"M3": {p50, met50, p50},
 	}
 	for _, k := range []string{"M1", "M2", "M3"} {
 		t.Run(k, func(t *testing.T) {

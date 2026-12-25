@@ -24,10 +24,9 @@ type Analysis struct {
 	spans          []fightSpan
 	offset, length int64 // previous run's end through this run's last consumed line
 	first          int64 // this run's first fight line (nightRange)
-	// gapReset: the source cleared preparation where the previous parsed
-	// run ended (fights.Run.PrepReset), so the gap's outside lines credit
-	// this run nothing (trimNight, R9c). Not scored, published or hashed.
-	gapReset                           bool
+	// prepSeed locates the buff lines this run inherited (fights.Run
+	// PrepSeed), for trimNight. Not scored, published or hashed.
+	prepSeed                           [][2]int64
 	NightID, RawHash, Revision         string
 	Bosses, CoverageSum, CoverageCount int64
 	Advanced                           bool
@@ -220,13 +219,10 @@ func analyze(ctx context.Context, raw io.Reader, c cfg.Config, ceiling int64) ([
 	}
 	var out []Analysis
 	var previousEnd int64
-	previousReset := false
 	for i, run := range parsed.Runs {
 		first, length := nightRange(run)
 		start, end := previousEnd, first+length
 		previousEnd = end
-		gapReset := previousReset
-		previousReset = run.PrepReset
 		if ctx.Err() != nil {
 			return nil, ErrBudget
 		}
@@ -243,7 +239,7 @@ func analyze(ctx context.Context, raw io.Reader, c cfg.Config, ceiling int64) ([
 		// refuses it too).
 		a := Analysis{RawHash: parsed.Source.SHA256, Advanced: run.Advanced, Ambiguous: run.AmbiguousClock, Bosses: int64(len(v.spans)), spans: v.spans, pullMs: v.pullMs}
 		// The gap belongs to the later run, including its zone-in and prelude.
-		a.offset, a.length, a.first, a.gapReset = start, end-start, first, gapReset
+		a.offset, a.length, a.first, a.prepSeed = start, end-start, first, run.PrepSeed
 		if c.ErasSHA256() != "" {
 			a.baseline = c.Forever.Version
 		}

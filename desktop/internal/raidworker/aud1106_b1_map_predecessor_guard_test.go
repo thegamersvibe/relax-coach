@@ -15,12 +15,10 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/pipeline"
 )
 
-// Ruling R9c (Astra AST1106L Q0): the copy of a later run skips the gap only
-// where the source cleared preparation as the previous run ended (a cutting
-// header, or leaving an instance with a nonzero id and difficulty). After a
-// difficulty-0 run (an open-world map run, a zone or inferred difficulty 0)
-// the source keeps a flask drunk outside for the raid's pull, so the copy
-// must keep it too: met 1, Preparation 50.0 on source, app and copy.
+// After a difficulty-0 run (an open-world map run, a zone or inferred
+// difficulty 0) the source keeps a flask drunk outside for the raid's pull, so
+// the copy must carry it too (Astra AST1106L Q0): met 1, Preparation 50.0 on
+// source, app and copy. Since scoring 1.13.0 the same holds after a raid.
 //
 // Shapes (Astra's shapes.go.txt), then the raid B pull (3052, 3345):
 //   - map-trash: map 1 (difficulty 0) trash, ID-0 exit, flask, B;
@@ -32,8 +30,8 @@ import (
 //   - map-pull: map-trash without B's zone-in (B's listed pull enters);
 //   - map-header (control): map-trash with a header after the flask; the
 //     header cuts and clears, so nothing is credited (met 0);
-//   - trash / pull (controls): Hyjal (2981, 242) trash, or a Hyjal boss and
-//     B's pull without a zone-in; leaving Hyjal clears, met 0.
+//   - trash / pull: Hyjal (2981, 242) trash, or a Hyjal boss and B's pull
+//     without a zone-in; the flask comes after leaving Hyjal, met 1.
 func TestB1TrimKeepsGapAfterDifficultyZeroRun(t *testing.T) {
 	const met1, met0 = "flask met 1 missing 0, Preparation 50.0", "flask met 0 missing 1, Preparation 25.0"
 	// The first, open-world run is a worker night when its pull is admitted:
@@ -49,8 +47,8 @@ func TestB1TrimKeepsGapAfterDifficultyZeroRun(t *testing.T) {
 		"map-double":   {met1},
 		"map-pull":     {met1},
 		"map-header":   {met0},
-		"trash":        {met0},
-		"pull":         {hyjal, met0},
+		"trash":        {met1},
+		"pull":         {hyjal, met1},
 	}
 	for _, k := range []string{"map-trash", "map-boss", "map-listed", "map-inferred", "map-double", "map-pull", "map-header", "trash", "pull"} {
 		t.Run(k, func(t *testing.T) {
@@ -86,7 +84,7 @@ func TestB1TrimKeepsGapAfterDifficultyZeroRunHosted(t *testing.T) {
 	want := map[string][]string{
 		"map-trash":  {"flask met 1 missing 0, Preparation 50.0"},
 		"map-header": {"flask met 0 missing 1, Preparation 25.0"},
-		"trash":      {"flask met 0 missing 1, Preparation 25.0"},
+		"trash":      {"flask met 1 missing 0, Preparation 50.0"},
 	}
 	for _, k := range []string{"map-trash", "map-header", "trash"} {
 		t.Run(k, func(t *testing.T) {
@@ -153,6 +151,9 @@ func b1TrimEveryRun(t *testing.T, raw []byte, c cfg.Config, k string, want []str
 		trimmed, err := Analyze(ctx, bytes.NewReader(b), c)
 		if err != nil {
 			t.Fatalf("run %d trimmed: %v", i, err)
+		}
+		if n, m := bytes.Count(b, []byte(",900101,")), bytes.Count(raw, []byte(",900101,")); n > m {
+			t.Errorf("run %d: the copy holds %d flask lines, the source %d", i, n, m)
 		}
 		eq := trimmedNightEquivalent(run, trimmed)
 		tp := "none"
