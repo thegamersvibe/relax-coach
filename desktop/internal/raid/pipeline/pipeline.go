@@ -142,14 +142,16 @@ func fightLabel(e *fights.FightTooLargeError) string {
 	return fmt.Sprintf("%q starting %s", e.Name, at)
 }
 
-// FightParams are the fights.Params the rules config gives one read.
+// FightParams are the fights.Params the rules config gives one read. A unit
+// is matched by id only: its name in the rules is a comment, and a log in
+// another language has another name.
 func FightParams(c cfg.Config) fights.Params {
 	p := c.Scoring.Fights
 	params := fights.Params{PullGapMs: p.PullGapMs, TailMs: p.TailMs, LowConfidenceFightMs: c.Scoring.Confidence.LowConfidenceFightMs, ReentryGapMs: p.ReentryGapMs, TankMinMeleeDamageShare: p.TankMinMeleeDamageShare, TankMinUnitHoldSwings: p.TankMinUnitHoldSwings, TankMinBossSwingShare: p.TankMinBossSwingShare, TankMinTopRatio: p.TankMinTopRatio, TankCapableSpecs: c.TankCapableSpecs(), TankCapableClasses: c.TankCapableClasses(), PrimaryTankSpecs: c.PrimaryTankSpecs(), HealerRequiresNotTank: p.HealerRequiresNotTank, HealerMinHealingDamageRatio: p.HealerMinHealingDamageRatio, HealerStrictlyGreater: p.HealerStrictlyGreater, BossUnitSelection: p.BossUnitSelection, InstanceKind: c.InstanceKind, ClassSpell: c.ClassSpellLookup(), TalentNode: c.TalentLookup(), TalentMinPoints: c.TalentNodes.MinimumPoints, BossUnits: func(id int64) []fights.CreatureSelector {
 		rule, _ := c.Encounter(id)
 		out := []fights.CreatureSelector{}
 		for _, u := range rule.BossUnits {
-			out = append(out, fights.CreatureSelector{ID: u.ID, Name: u.Name, Source: u.Source})
+			out = append(out, fights.CreatureSelector{ID: u.ID, Source: u.Source})
 		}
 		return out
 	}}
@@ -157,7 +159,7 @@ func FightParams(c cfg.Config) fights.Params {
 		rule, _ := c.Encounter(id)
 		out := []fights.CreatureSelector{}
 		for _, u := range rule.MeleeUnits {
-			out = append(out, fights.CreatureSelector{ID: u.ID, Name: u.Name, Source: u.Source})
+			out = append(out, fights.CreatureSelector{ID: u.ID, Source: u.Source})
 		}
 		return out
 	}
