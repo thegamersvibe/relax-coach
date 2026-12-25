@@ -95,6 +95,8 @@ MUTANTS = [
      'if standingUnread(c.notes) and not named[c.id]', 'if not named[c.id]'),
     ('the same reward named for both rings', 'addon/ForeverCoach/Gear.lua',
      'if standingUnread(c.notes) and not named[c.id]', 'if standingUnread(c.notes)'),
+    ('a slot without a score takes the line', 'addon/ForeverCoach/Gear.lua',
+     'if best and reward and entry.scoreStatus ~= "unknown" then', 'if best and reward then'),
     ('a line for a reward that is worn', 'addon/ForeverCoach/Gear.lua',
      '    for _, eq in pairs(snap.equipped) do shown[eq.id] = true end\n', ''),
     ('a line for a reward listed from the bags', 'addon/ForeverCoach/Gear.lua',

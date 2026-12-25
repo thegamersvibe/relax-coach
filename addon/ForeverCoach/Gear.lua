@@ -494,7 +494,7 @@ function G:Audit(snap)
             if planned2H or (not mhBest and mhLoc == "INVTYPE_2HWEAPON") then best = nil; entry.note = "two-hander in main hand" end
         end
         entry.best = best
-        if best and reward then
+        if best and reward and entry.scoreStatus ~= "unknown" then -- without a score the slot has no tip to put it in
             named[reward.id] = true
             entry.better = { id = reward.id, text = (reward.name or ("item " .. reward.id)) .. " scores higher: " .. table.concat(reward.notes, "; ") }
         end

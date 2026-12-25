@@ -687,6 +687,14 @@ for title, extra, kw, top, want in (
     c = client(51, equipped_rows(51) + extra, better_facts, **kw)[3]
     got = {inv: e.better.text for inv, e in c.gear.slots.items() if e.better}
     check(c.lastError is None and got == want and ranged(c).best.id == top, f'{title}: {want or "no line"} (got {got}, {ranged(c).best.name})')
+# A worn ring without a score gives no tip and the app shows "Not scored" there: the line goes to the ring that has a tip.
+RINGS = [item(RING, 150.0, 'Finger'), item(BAND2, 140.0, 'Finger'), item(REP_RING, 160.0, 'Finger')]
+for unscored, inv, top in ((11, 12, 'Second Band'), (12, 11, 'Plain Band')):
+    c = client(51, [r for r in equipped_rows(51) if r[0] != SNAPSHOT[unscored]] + RINGS, better_facts, **SHUT)[3]
+    got = {i: e.better.text for i, e in c.gear.slots.items() if e.better}
+    tips = [(top in f.text, f.better) for f in c.findings.values() if f.area == 'Gear' and 'Band' in f.text]
+    check(c.gear.slots[unscored].scoreStatus == 'unknown' and got == {inv: LINE % 'Honored Band'} and tips == [(True, LINE % 'Honored Band')],
+          f'ring {unscored - 10} has no score: the line is at ring {inv - 10} and in its tip (got {got}, {tips})')
 L, G, FC, c = client(51, equipped_rows(51) + BOTH, better_facts, folded=True)
 found = [f for f in c.findings.values() if f.area == 'Gear' and 'Ranged' in f.text]
 check(len(found) == 1 and 'Plain Rifle' in found[0].text and found[0].better == LINE % 'Honored Rifle' and 'Honored' not in found[0].fix,
