@@ -355,7 +355,7 @@ func TestOffTank_MarkerRemovedMidPull(t *testing.T) {
 // 22: Righteous Fury 25780 and Bear Form 5487 each qualify.
 func TestOffTank_RighteousFuryAndBearForm(t *testing.T) {
 	c := identityConfig(t)
-	wantOffTank(t, offTankCase{talents: tankSpecTalents(t, c, "1100", 0, 31, 0), seed: []int64{righteousFury}, hits: addHits(6000), addAll: 10000}, true)
+	wantOffTank(t, offTankCase{talents: tankSpecTalents(t, c, "1100", 0, 0, 30), seed: []int64{righteousFury}, hits: addHits(6000), addAll: 10000}, true)
 	wantOffTankRole(t, offTankCase{talents: tankSpecTalents(t, c, "1089", 0, 31, 0), auras: []offTankAura{{5, bearForm, true}}, hits: addHits(6000), addAll: 10000}, "tank", true)
 }
 
