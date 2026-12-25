@@ -72,6 +72,7 @@ MUTANTS = [
     ('pull-run-split-trimmed-end', 'internal/raid/fights/fights.go', 'flush(lastMs, true)\n\t\t\tkeepPrep = false', 'flush(lastMs, false)\n\t\t\tkeepPrep = false', './internal/raidworker', 'TestR162A_TrailingTrashBeforeSplitIsPublished'),
     ('pull-run-split-trimmed-end-at', 'internal/raid/fights/fights.go', 'flush(lastMs, true)\n\t\t\tkeepPrep = false', 'flush(e.TimeMs, true)\n\t\t\tkeepPrep = false', './internal/raidworker', 'TestR162A_TrailingTrashBeforeSplitIsPublished'),
     ('pull-run-split-keeps-buffs', 'internal/raid/fights/fights.go', 'keepPrep = true\n', 'keepPrep = false\n', './internal/raidworker', 'TestFlaskBetweenRaids'),
+    ('pull-run-split-drops-given', 'internal/raid/fights/fights.go', '\t\t\tprep.dropGiven()\n', '', './internal/raidworker', 'TestFlaskBetweenRaids'),
     ('pull-run-split-inherited-lines', 'internal/raid/fights/fights.go', 'r.PrepSeed = prep.lines()', '_ = prep.lines()', './internal/raidworker', 'TestFlaskBetweenRaids'),
     ('copy-follows-every-pull', 'internal/raidworker/night_output.go', '(state == zoneUnknown || state == zoneInferred) {', 'state == zoneUnknown {', './internal/raidworker', 'TestR162CopyFollowsTheLastPullsMap'),
     ('map-one-outside-at-any-difficulty', 'internal/raid/logfmt/structure.go', 'if id.V == 1 {', 'if false {', './internal/raidworker', 'TestR162OpenWorldMapWithRaidDifficulty'),

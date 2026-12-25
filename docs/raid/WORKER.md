@@ -67,17 +67,19 @@ run. The engine records the lines that opened them (`Run.PrepSeed`). The copy
 puts those that lie before its span, and no other skipped line, after the zone
 context, verbatim. A flask drunk inside the previous raid, or before a header
 that ended it, is not among them. When another map's pull ended the previous
-run with no zone line between them, every buff still open is, one drunk during
-that run included.
+run with no zone line between them, every open buff that a player put on
+himself is, one drunk during that run included.
 
 The engine read the other skipped gap lines outside every run. The copy stays
 the header, the zone context, those buff lines and one contiguous span of
 source bytes; the checks
 below still refuse any copy whose night differs from the source's.
 
-Two kinds of buff lines are never put before the span: those of a player who
-is in none of the run's pulls, and those read after the previous raid when a
-log header follows before the run's first line.
+Three kinds of buff lines are never put before the span: those of a player who
+is in none of the run's pulls, those read after the previous raid when a log
+header follows before the run's first line, and those that don't
+name the player himself as the caster, when they were read after leaving the
+previous raid or another map's pull ended the previous run.
 
 Reparse and score the exact published bytes before selecting their pack. Require
 exactly one matching night and compare the **whole canonical night** with the same
