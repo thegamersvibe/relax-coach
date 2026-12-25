@@ -174,6 +174,7 @@ type Fight struct {
 	Boss           bool
 	InstanceID     int64 // from ENCOUNTER_START; 0 means open world or no start line
 	RunInstanceID  int64 `json:"-"` // segmentation context; never part of fight identity
+	RunContext     bool  `json:"-"` // set with RunInstanceID: the fight was read inside a run (AdmissionKind)
 	DifficultyID   int64
 	DurationMs     Opt // the server's fight length; never EndMs minus StartMs
 	Players        []Actor

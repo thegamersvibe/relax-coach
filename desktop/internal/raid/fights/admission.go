@@ -25,3 +25,16 @@ func observedMembers(f model.Fight) map[string]bool {
 	}
 	return members
 }
+
+// runInstance is a fight's run context (model.Fight.RunInstanceID): the run's
+// instance when the run is listed, else 0. An unlisted run, including a small
+// group's run of a listed raid (cfg's group-size guard), lends no listed-raid
+// admission to its fights; each fight's own instance and group decide, as
+// before the listing. Trash in an unlisted run asks for instance 0, which no
+// list holds, so it reads as before.
+func runInstance(r *Run) int64 {
+	if r.Listed {
+		return r.InstanceID
+	}
+	return 0
+}

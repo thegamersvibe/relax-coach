@@ -251,6 +251,9 @@ func (b *Builder) Page(run fights.Run, parsed logfmt.ParseReport, officerPath st
 	// The listing shows the configured name of the instance id. An id that is
 	// not configured keeps the log's text (run.InstanceName, the last area it
 	// named), then the id. Display only: the night file keeps the log's text.
+	// A listed map keeps its name whatever the run's size: a small group's run
+	// of a listed raid is no raid (its kind and NonRaidLabel say so), but its
+	// map is not unlisted.
 	if run.InstanceName != "" {
 		p.Title = run.InstanceName
 	}
@@ -295,7 +298,7 @@ func (b *Builder) Page(run fights.Run, parsed logfmt.ParseReport, officerPath st
 			p.NightFileError = "Night file not saved: " + err.Error()
 			_, p.RefusedBossNight = result.NightID(run.Kind, run.Fights)
 		}
-	} else if kind, listed := c.InstanceKind(run.InstanceID, 0); listed && kind == model.RunRaid {
+	} else if kind, listed := runListing(c, run); listed && kind == model.RunRaid {
 		// A listed raid without an admitted boss stays unknown in 1.9.2.
 		// Saving its local notice must not change that admission or its scores.
 		complete := false
@@ -498,3 +501,14 @@ func (p Page) Kind() model.RunKind { return p.kind }
 // errAmbiguousClock refuses a run whose clock cannot be trusted (fights.Run
 // AmbiguousClock).
 var errAmbiguousClock = errors.New("the run's clock is ambiguous (a boss pulled after a quiet stretch reads like a clock spike), so a death could be lost or counted twice")
+
+// runListing is the run's instance kind at its largest group (the fights
+// package's run decision): a small group's run of a listed raid reads as
+// unlisted, so it gets no listed-raid notice.
+func runListing(c cfg.Config, run fights.Run) (model.RunKind, bool) {
+	var size int64
+	for _, f := range run.Fights {
+		size = max(size, f.AdmissionGroupSize())
+	}
+	return c.InstanceKind(run.InstanceID, size)
+}

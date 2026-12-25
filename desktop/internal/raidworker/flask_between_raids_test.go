@@ -53,6 +53,22 @@ func TestFlaskBetweenRaids(t *testing.T) {
 		{"flask before B does not reach a third raid", "A 0 f B 0 A2", []string{a0, b1, a0}},
 		{"flask before a dungeon without fights", "A 0 f D 0 B", []string{a0, b1}},
 		{"raid B entered by its pull alone", "A 0 f PB", []string{a0, b1}},
+		// Any line read inside the dungeon opens a run there, so leaving clears.
+		{"flask runs out in a dungeon without fights", "A 0 f D r 0 B", []string{a0, b0}},
+		{"another buff in a dungeon without fights", "A 0 f D u 0 B", []string{a0, b0}},
+		{"combatant line in a dungeon without fights", "A 0 f D c 0 B", []string{a0, b0}},
+		// No zone line between two pulls on two maps: two runs, but no exit, so
+		// every buff a player put on himself stays open (#162).
+		{"dungeon pull, flask, raid pull", "0 S f P2", []string{a1}},
+		{"header, dungeon pull, flask, raid pull", "S f P2", []string{a1}},
+		{"raid pull, flask, other raid's pull", "0 P1 f PB", []string{a0, b1}},
+		{"header, raid pull, flask, other raid's pull", "P1 f PB", []string{a0, b1}},
+		{"flask before both pulls", "0 f P1 PB", []string{a1, b1}},
+		{"flask between pulls runs out", "0 P1 f r PB", []string{a0, b0}},
+		{"flask between pulls, then an exit", "0 P1 f PB 0 A2", []string{a0, b1, a0}},
+		{"stranger's buff between pulls", "P1 g PB", []string{a0, b0}},
+		{"stranger's buff between pulls, then the own flask", "P1 g f PB", []string{a0, b1}},
+		{"logger's buff on a raider between pulls, then a pull without the logger", "P1 u o i PB", []string{a0, b0}},
 		// Refused before this rule: the source counted the flask, the copy
 		// lost it (AST-N).
 		{"map-noexit", "m h 0- f B", []string{b1}},
@@ -67,6 +83,13 @@ func TestFlaskBetweenRaids(t *testing.T) {
 		// stranger's, and from "o" on the raid is another player's.
 		{"stranger's flask in town", "A 0 s B", []string{a0, b0}},
 		{"logger's flask, then a raid without the logger", "PA m f o PB", []string{a0, b0}},
+		{"raid B's second pull with another player", "A 0 f o B me PB", []string{a0, b0 + " | " + b1}},
+		// Not a buff that another player gave last: the caster's name must not
+		// reach the copy, nor make him its logger.
+		{"stranger's buff on a raider", "A 0 g B", []string{a0, b0}},
+		{"stranger's buff, then the own flask", "A 0 g f B", []string{a0, b1}},
+		{"stranger's buff on top of the own flask", "A 0 f g B", []string{a0, b0}},
+		{"logger's buff on a raider, then a raid without the logger", "PA m o i PB", []string{a0, b0}},
 		// A header drops what a run handed over, also when nothing was read
 		// between the zone line and the header.
 		{"zone line into raid B, header", "A 0 f Z H B", []string{a0, b0}},
@@ -87,32 +110,41 @@ func TestFlaskBetweenRaids(t *testing.T) {
 
 // No copy names a player who is only in the gap before its raid.
 func TestCopyLeavesStrangersOut(t *testing.T) {
-	raw := flaskWire(t, "A 0 s f B")
-	runs, err := Analyze(context.Background(), bytes.NewReader(raw), d16gConfig(t))
-	if err != nil || len(runs) != 2 {
-		t.Fatalf("runs=%d %v", len(runs), err)
-	}
-	src := filepath.Join(t.TempDir(), "source.log")
-	if err := os.WriteFile(src, raw, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Contains(raw, []byte(flaskStranger.ID)) {
-		t.Fatal("fixture: no stranger")
-	}
-	for i, run := range runs {
-		path, err := trimNight(context.Background(), t.TempDir(), src, run)
-		if err != nil {
+	for _, tc := range []struct {
+		steps  string
+		from   int // the first run whose copy is checked
+		flasks int // flask lines in raid B's copy
+	}{
+		{"A 0 s g f B", 0, 1},
+		{"P1 s g PB", 1, 0}, // the first run holds the gap
+	} {
+		raw := flaskWire(t, tc.steps)
+		runs, err := Analyze(context.Background(), bytes.NewReader(raw), d16gConfig(t))
+		if err != nil || len(runs) != 2 {
+			t.Fatalf("%s: runs=%d %v", tc.steps, len(runs), err)
+		}
+		src := filepath.Join(t.TempDir(), "source.log")
+		if err := os.WriteFile(src, raw, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		b, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
+		if !bytes.Contains(raw, []byte(flaskStranger.ID)) {
+			t.Fatal("fixture: no stranger")
 		}
-		if n := bytes.Count(b, []byte(flaskStranger.ID)); n != 0 {
-			t.Errorf("run %d: the copy names the stranger %d times", i, n)
-		}
-		if n := bytes.Count(b, []byte(",900101,")); n != i {
-			t.Errorf("run %d: the copy holds %d flask lines, want %d", i, n, i)
+		for i := tc.from; i < len(runs); i++ {
+			path, err := trimNight(context.Background(), t.TempDir(), src, runs[i])
+			if err != nil {
+				t.Fatal(err)
+			}
+			b, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if n := bytes.Count(b, []byte(flaskStranger.ID)); n != 0 {
+				t.Errorf("%s run %d: the copy names the stranger %d times", tc.steps, i, n)
+			}
+			if n, want := bytes.Count(b, []byte(",900101,")), i*tc.flasks; n != want {
+				t.Errorf("%s run %d: the copy holds %d flask lines, want %d", tc.steps, i, n, want)
+			}
 		}
 	}
 }
@@ -153,9 +185,11 @@ func flaskWire(t *testing.T, steps string) []byte {
 		l.zone(ms, id, "Zone", diff)
 		ms += 1000
 	}
-	flask := func(event string) {
-		l.line(ms, event, append(append(fixture.Actor(l.p), fixture.Actor(l.p)...), "900101", fixture.Text("Synthetic Flask"), "0x1", "BUFF")...)
+	logger := l.p
+	cast := func(event string, by model.Actor) {
+		l.line(ms, event, append(append(fixture.Actor(by), fixture.Actor(l.p)...), "900101", fixture.Text("Synthetic Flask"), "0x1", "BUFF")...)
 	}
+	flask := func(event string) { cast(event, l.p) }
 	for _, s := range strings.Fields(steps) {
 		switch s {
 		case "A": // raid A with one boss
@@ -166,6 +200,14 @@ func flaskWire(t *testing.T, steps string) []byte {
 		case "A2": // raid A again
 			zone(2981, 242)
 			boss(2981, 3338, 242)
+		case "A0": // back in raid A, nothing pulled
+			zone(2981, 242)
+		case "P1": // raid A's first boss, no zone line
+			boss(2981, 3337, 242)
+		case "S": // a listed dungeon's boss, no zone line
+			boss(33, 700001, 1)
+		case "z": // an open-world map with a raid's difficulty
+			zone(1, 243)
 		case "P2": // raid A again, no zone line
 			boss(2981, 3338, 242)
 		case "B": // raid B with one boss
@@ -177,6 +219,8 @@ func flaskWire(t *testing.T, steps string) []byte {
 			boss(3052, 3345, 243)
 		case "o": // the raid goes on without the logger
 			l.p = flaskOther
+		case "me": // the logger is back
+			l.p = logger
 		case "Q": // a pull on map 1 without difficulty: inferred instance
 			boss(1, 700009, 0)
 		case "W": // the outdoor boss (map 1, difficulty 1)
@@ -204,10 +248,16 @@ func flaskWire(t *testing.T, steps string) []byte {
 			l.p = flaskStranger
 			flask("SPELL_AURA_APPLIED")
 			l.p = p
+		case "g": // a stranger puts it on the raider
+			cast("SPELL_AURA_APPLIED", flaskStranger)
+		case "i": // the logger puts it on the raider
+			cast("SPELL_AURA_APPLIED", logger)
 		case "F":
 			flask("SPELL_AURA_REFRESH")
 		case "r":
 			flask("SPELL_AURA_REMOVED")
+		case "u": // a buff outside the catalogue
+			l.line(ms, "SPELL_AURA_APPLIED", append(append(fixture.Actor(l.p), fixture.Actor(l.p)...), "900199", fixture.Text("Synthetic Blessing"), "0x1", "BUFF")...)
 		case "H":
 			l.header(ms)
 		case "long":

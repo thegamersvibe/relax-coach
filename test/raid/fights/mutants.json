@@ -361,8 +361,8 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "flush(lastMs, true)",
-    "new": "flush(lastMs, false)",
+    "old": "flush(lastMs, true)\n\tif err := p.stream.failed()",
+    "new": "flush(lastMs, false)\n\tif err := p.stream.failed()",
     "killed_by": "TestCutPullGapEquality"
   },
   {
@@ -1375,8 +1375,8 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "_, listed := p.InstanceKind(e.Enc.InstanceID.V, e.Enc.GroupSize)",
-    "new": "_, listed := p.InstanceKind(instance, e.Enc.GroupSize)",
+    "old": "_, listed := p.InstanceKind(e.Enc.InstanceID.V, 0)",
+    "new": "_, listed := p.InstanceKind(instance, 0)",
     "killed_by": "TestEncounterOnUnlistedMapOpensNoRun"
   },
   {
@@ -1446,6 +1446,24 @@
     "killed_by": "TestPlayerDeathsOutsideRuns"
   },
   {
+    "file": "desktop/internal/raid/fights/admission.go",
+    "old": "if r.Listed {\n\t\treturn r.InstanceID",
+    "new": "if true {\n\t\treturn r.InstanceID",
+    "killed_by": "TestListedRaidSmallGroupRunLendsNoAdmission"
+  },
+  {
+    "file": "desktop/internal/raid/fights/stream.go",
+    "old": "f.RunInstanceID = runInstance(run)",
+    "new": "f.RunInstanceID = run.InstanceID",
+    "killed_by": "TestListedRaidSmallGroupStreamLendsNoAdmission"
+  },
+  {
+    "file": "desktop/internal/raid/fights/actors.go",
+    "old": "f.RunInstanceID = runInstance(r)",
+    "new": "f.RunInstanceID = r.InstanceID",
+    "killed_by": "TestListedRaidSmallGroupRunLendsNoAdmission"
+  },
+  {
     "file": "desktop/internal/raid/fights/fights.go",
     "old": "if f != nil || death >= 0 { // a fight line or a player death",
     "new": "if f != nil { // a fight line or a player death",
@@ -1483,8 +1501,8 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "_, listed := p.InstanceKind(e.Enc.InstanceID.V, e.Enc.GroupSize)\n",
-    "new": "_, listed := p.InstanceKind(e.Enc.InstanceID.V, e.Enc.GroupSize)\n\t\t\tresult.UnlistedInstancePulls++\n",
+    "old": "_, listed := p.InstanceKind(e.Enc.InstanceID.V, 0)\n",
+    "new": "_, listed := p.InstanceKind(e.Enc.InstanceID.V, 0)\n\t\t\tresult.UnlistedInstancePulls++\n",
     "killed_by": "TestUnlistedInstancePullsCounted"
   },
   {
@@ -2137,5 +2155,19 @@
     "new": "\t\t\t\tchainMs",
     "killed_by": "TestPrepSeedAcrossRuns",
     "rule": "1.13.0: a return by a pull drops the outside list"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "{ return l.given })\n",
+    "new": "{ return l.given && false })\n",
+    "killed_by": "TestPrepSeedAcrossRuns",
+    "rule": "1.13.0: a buff another player gave is not handed over"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\tfor i := range pulls {\n\t\tfor _, c := range pulls[i].Combatants {",
+    "new": "\tfor i := range pulls[:min(1, len(pulls))] {\n\t\tfor _, c := range pulls[i].Combatants {",
+    "killed_by": "TestPrepSeedAcrossRuns",
+    "rule": "1.13.0: a player of any pull keeps his buff lines"
   }
 ]

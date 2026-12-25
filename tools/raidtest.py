@@ -19,16 +19,20 @@ A mutant is checked like this, and anything that is not a clear kill or survival
   - its file, resolved (symlinks and "..") must lie inside the module's source; its old text must occur exactly
     once and differ from the new text;
   - the killed_by test must exist and pass on clean code (the baseline), in the same setting the mutant runs in;
+    each named test runs on clean code once per run of this tool, and its answer counts for all its mutants;
   - with the mutation, the killed_by test must actually run: a build error, a selector that matches nothing or
     a timeout is a refusal, not a kill;
   - KILLED only when that named test's FAIL line is there AND the command exited non-zero; SURVIVED when its PASS
     line is there AND the exit is zero; the baseline needs PASS and exit zero; anything else is refused;
   - a Python mutant must compile, or it is refused (a syntax error is not a kill).
+The first mutant runs alone, so a cold Go build cache is filled once; the rest run side by side, one per core, and
+are reported in the order of the list.
 Product files are never written: a Go mutant is swapped in with go test -overlay; a Lua or Python mutant runs in a
 temporary copy of the module's files, its declared dependencies' files and the shared support code, with -v -k.
 Exit 1 when a module fails, a mutant survives or is refused, or a module runs longer than the limit.
 """
 import argparse
+import concurrent.futures
 import json
 import math
 import os
@@ -37,6 +41,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 KINDS = ("go", "lua", "py")
@@ -195,7 +200,27 @@ def go_package(spec):
     return "./" + src[len("desktop/"):]
 
 
-def run_mutant(root, spec, mods, m, limit):
+class Baselines:
+    """Each named test's answer on clean code: run once, by the first mutant that needs it; the others wait for it."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.answers = {}
+
+    def state(self, name, run):
+        """What run() returned for this name, or the exception it raised."""
+        with self.lock:
+            first = name not in self.answers
+            answer = self.answers.setdefault(name, concurrent.futures.Future())
+        if first:
+            try:
+                answer.set_result(run())
+            except BaseException as e:  # handed to every mutant of this test, so none waits forever
+                answer.set_exception(e)
+        return answer.result()
+
+
+def run_mutant(root, spec, mods, m, limit, baselines):
     """(killed, detail). Raises Refused for anything that is neither a clear kill nor a clear survival."""
     if not all(isinstance(m.get(k), str) for k in ("file", "old", "new", "killed_by")) or not (m["file"] and m["old"] and m["killed_by"]):
         raise Refused("mutant needs file, old, new (may be empty) and killed_by")
@@ -214,7 +239,7 @@ def run_mutant(root, spec, mods, m, limit):
     with tempfile.TemporaryDirectory(prefix="raidtest-") as tmp:
         if spec["kind"] == "go":
             base = ["go", "-C", "desktop", "test", "-count=1", "-v", "-run", "^(" + name + ")$", go_package(spec)]
-            state, _ = run_named(base, root, "go", name, limit)
+            state, _ = baselines.state(name, lambda: run_named(base, root, "go", name, limit))
             if state != "pass":
                 raise Refused("baseline: %s fails on clean code" % name)
             swap = os.path.join(tmp, os.path.basename(target))
@@ -245,7 +270,7 @@ def run_mutant(root, spec, mods, m, limit):
                     os.makedirs(os.path.dirname(dst), exist_ok=True)
                     shutil.copy2(src, dst)
             cmd = list(spec["test"]) + ["-v", "-k", name]
-            state, _ = run_named(cmd, tmp, spec["kind"], name, limit)
+            state, _ = baselines.state(name, lambda: run_named(cmd, tmp, spec["kind"], name, limit))
             if state != "pass":
                 raise Refused("baseline: %s fails on clean code (in the mutant copy)" % name)
             if m["file"].endswith(".py"):
@@ -257,6 +282,33 @@ def run_mutant(root, spec, mods, m, limit):
                 f.write(mutated)
             state, out = run_named(cmd, tmp, spec["kind"], name, limit)
     return state == "fail", out[-400:]
+
+
+def try_mutant(root, spec, mods, m, limit, baselines):
+    """(killed, detail, seconds); killed is None for a refusal."""
+    start = time.monotonic()
+    try:
+        killed, detail = run_mutant(root, spec, mods, m, limit, baselines)
+    except (Refused, OSError) as e:
+        killed, detail = None, str(e)
+    return killed, detail, time.monotonic() - start
+
+
+def try_mutants(root, spec, mods, mutants, limit):
+    """try_mutant's answer for each mutant, in the order of the list."""
+    baselines = Baselines()
+
+    def run(m):
+        return try_mutant(root, spec, mods, m, limit, baselines)
+
+    # Alone: side by side on a cold build cache, every go command would compile the same packages.
+    yield from map(run, mutants[:1])
+    cores = getattr(os, "process_cpu_count", os.cpu_count)() or 1
+    pool = concurrent.futures.ThreadPoolExecutor(cores)
+    try:
+        yield from pool.map(run, mutants[1:])
+    finally:
+        pool.shutdown(cancel_futures=True)  # after a stop, start no more mutants
 
 
 def main(argv=None):
@@ -282,16 +334,14 @@ def main(argv=None):
         with open(path, encoding="utf-8") as f:
             mutants = json.load(f)
         failed = 0
-        for i, m in enumerate(mutants, 1):
+        answers = try_mutants(root, spec, mods, mutants, args.limit)
+        for i, (m, (killed, detail, seconds)) in enumerate(zip(mutants, answers), 1):
             label = "%s #%d (%s)" % (args.mutants, i, m.get("killed_by"))
-            try:
-                start = time.monotonic()
-                killed, detail = run_mutant(root, spec, mods, m, args.limit)
-            except (Refused, OSError) as e:
-                print("REFUSED %s: %s" % (label, e))
+            if killed is None:
+                print("REFUSED %s: %s" % (label, detail))
                 failed += 1
                 continue
-            print("%s %s %.1fs" % ("KILLED" if killed else "SURVIVED", label, time.monotonic() - start))
+            print("%s %s %.1fs" % ("KILLED" if killed else "SURVIVED", label, seconds))
             if not killed:
                 failed += 1
                 print(detail)
