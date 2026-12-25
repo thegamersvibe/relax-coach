@@ -861,6 +861,10 @@ for title, bags in (('alone', []), ('beside three better upgrades', [BAG_PLAIN, 
     got = [t for t, _ in bag_lines([(SWORD, 'INVTYPE_WEAPON')] + bags, sword_rows) if 'Plain Sword' in t]
     want = ([] if bags else ['Upgrade in your bags: Plain Sword for Main Hand']) + ['Off Hand: Plain Sword is >100% better']
     check(got == want, f'a sword in the bags {title}: the other hand keeps its advice (got {got})')
+for inv, loc in ((11, 'INVTYPE_FINGER'), (13, 'INVTYPE_TRINKET')):  # never the same ring or trinket twice
+    pair_rows = [r if r[0] != SNAPSHOT[inv + 1] else r[:4] + (30.0,) + r[5:] for r in equipped_rows(60)]
+    got = [t for t, _ in bag_lines([(NECK, loc)], pair_rows + [(NECK, GQ_SLOT[inv], 55, 60, 200.0, 'Alliance', 'protection')]) if 'Plain Neck' in t]
+    check(len(got) == 1 and 'in your bags' in got[0], f'a {GQ_SLOT[inv].lower()} in the bags: no trip for a second one (got {got})')
 
 print()
 print(f'{len(fails)} failed' if fails else 'ALL PASS')
