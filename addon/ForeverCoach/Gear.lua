@@ -221,6 +221,12 @@ local function fact(factTables, id)
     for _, t in ipairs(factTables) do if type(t) == "table" and t[id] then return t[id] end end
 end
 
+-- The item's name, or nil when the entry has none that is text.
+local function factName(f)
+    local name = f and f.name
+    return type(name) == "string" and name or nil
+end
+
 local function raceKey(r) return (type(r) == "string" and r or ""):gsub("%s", ""):gsub("Undead", "Scourge") end
 
 local KNOWN_SOURCE = { world_drop = true, quest_reward = true, vendor = true, boss_drop = true, profession = true,
@@ -315,6 +321,12 @@ local function unreadNeed(f, snap)
     return false
 end
 
+-- One of Eligibility's notes says that a standing could not be read.
+local function standingUnread(notes)
+    for _, n in ipairs(notes or {}) do if n:find("^asks for ") then return true end end
+    return false
+end
+
 local function rowFields(r) -- generated rows: {id, slot, lo, hi, rank, spec, faction, score}
     if type(r[5]) == "number" then return r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8] end
     return r[1], r[2], r[3], r[4], r.rank or 4, r[5], r[6], r[8]
@@ -387,7 +399,7 @@ function G:Audit(snap)
                     elseif f and f.sourceType == "profession" then barKind = "craft" end
                     list[#list + 1] = {
                         id = id, score = cnd.score, rank = cnd.rank, practical = cnd.score * factor, kind = kind, where = label, barKind = barKind,
-                        name = f and f.name, source = f and f.sourceType, how = G.Short(f and f.instructions), notes = notes,
+                        name = factName(f), source = f and f.sourceType, how = G.Short(f and f.instructions), notes = notes,
                         unread = unreadNeed(f, snap) or nil,
                         loc = FC:EquipLoc(id),
                     }
@@ -431,18 +443,31 @@ function G:Audit(snap)
         local bar = (GA.tripPct or {})[c.barKind or c.kind] or GA.tripDefault or 5
         return clears(c.score - (have or 0), bar)
     end
-    local taken = {}
+    local taken, named = {}, {}
     -- An item the player can surely get goes before one whose standing or skill can't be read, however good that is.
+    -- Second value: the rewards that would go before the pick and score higher, if only their standing could be read.
     local function pick(slot, exclude, have, eqId)
         local unsure
+        local rewards = {}
         for _, c in ipairs(ranked[slot] or {}) do
             if not (exclude and exclude[c.id]) and worthIt(c, have, eqId) then
                 if c.id == eqId then return unsure or c end
-                if not c.unread then return c end
+                if not c.unread then
+                    local better = {}
+                    for _, r in ipairs(rewards) do if r.score > c.score then better[#better + 1] = r end end
+                    return c, better
+                end
                 unsure = unsure or c
+                if standingUnread(c.notes) and not named[c.id] then rewards[#rewards + 1] = c end
             end
         end
         return unsure
+    end
+
+    local rewardsFor = {} -- slot -> pick's second value
+    local function nameReward(entry, r)
+        named[r.id] = true
+        entry.better = { id = r.id, text = (r.name or ("item " .. r.id)) .. " scores higher: " .. table.concat(r.notes, "; ") }
     end
 
     -- weapons as a set: a two-hander main hand means no off-hand recommendation
@@ -472,7 +497,7 @@ function G:Audit(snap)
         local have = entry.score or (entry.scoreStatus == "empty" and 0) or nil
         -- an equipped item without a score is unknown, not nothing: count it as an average scored slot
         if have == nil and entry.scoreStatus == "unknown" then have = average end
-        local best = pick(slot, exclude, have, eq and eq.id)
+        local best, rewards = pick(slot, exclude, have, eq and eq.id)
         if inv == 16 then mhBest = best end
         if inv == 17 then
             local mhLoc = (snap.equipped[16] and snap.equipped[16].loc)
@@ -482,6 +507,10 @@ function G:Audit(snap)
             if planned2H or (not mhBest and mhLoc == "INVTYPE_2HWEAPON") then best = nil; entry.note = "two-hander in main hand" end
         end
         entry.best = best
+        rewardsFor[inv] = rewards
+        if best and rewards and rewards[1] and entry.scoreStatus ~= "unknown" then -- without a score the slot has no tip to put it in
+            nameReward(entry, rewards[1])
+        end
         if best then taken[inv] = best.id end
         if best and eq and eq.id == best.id then
             entry.gapPct = 0
@@ -520,7 +549,7 @@ function G:Audit(snap)
                 if worst and worstScore and s > worstScore * 1.03 and worth and not (out.slots[worst].id == it.id) then
                     local gain = worstScore > 0 and math.floor((s - worstScore) / worstScore * 100 + 0.5) or 100
                     out.owned[#out.owned + 1] = { id = it.id, link = it.link, inv = worst, label = self.LABELS[worst], gain = gain, note = unread,
-                        pctHidden = pctHidden or nil, name = (f and f.name) or (it.link and it.link:match("%[(.-)%]")) }
+                        pctHidden = pctHidden or nil, name = factName(f) or (it.link and it.link:match("%[(.-)%]")) }
                 end
             end
         end
@@ -529,5 +558,22 @@ function G:Audit(snap)
         if not a.note ~= not b.note then return not a.note end -- what he can surely wear first
         return a.gain > b.gain
     end)
+    -- no line for a reward that is worn, listed from the bags, or the pick for another slot
+    local has, inBags, picked = {}, {}, {}
+    for _, eq in pairs(snap.equipped) do has[eq.id] = true end
+    for _, o in ipairs(out.owned) do has[o.id] = true end
+    for _, it in ipairs(snap.bags or {}) do inBags[it.id] = true end -- listed or not
+    for _, e in pairs(out.slots) do if e.best then picked[e.best.id] = true end end
+    for _, inv in ipairs(order) do
+        local e = out.slots[inv]
+        if e.better and (has[e.better.id] or picked[e.better.id]) then
+            e.better = nil
+            for _, r in ipairs(rewardsFor[inv]) do
+                if has[r.id] or inBags[r.id] then break end -- he owns a better one than the rest
+                -- the pick for another slot (the second ring): the next reward takes the line
+                if not picked[r.id] then nameReward(e, r); break end
+            end
+        end
+    end
     return out
 end

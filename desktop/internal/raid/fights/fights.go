@@ -144,12 +144,15 @@ type Run struct {
 	// PrepSeed locates, in line order, the lines of the preparation buffs
 	// still open when this run read its first line. What an ending run leaves
 	// open for the next one (see flush): nothing when a header or the end of
-	// the file ends it; every open buff when another map's pull ends it with no
-	// zone line between; otherwise, after an instance with a nonzero id and
-	// difficulty, only buffs read outside since its exit; after any other run,
-	// every open buff.
+	// the file ends it; every open buff players put on themselves when another
+	// map's pull ends it with no zone line between (dropGiven); otherwise,
+	// after an instance with a nonzero id and difficulty, only such buffs read
+	// outside since its exit (hand); after any other run, every open buff.
 	// The worker's trimmed copy puts these lines before the run's own. Never
 	// part of the night file, the pack or a fight's identity.
+	// Only the lines of players in the run's pulls are kept (ofPulls). A
+	// header before the run's first line drops the buffs read outside since
+	// that exit too (dropHanded).
 	PrepSeed [][2]int64 `json:"-"` // offset, length
 }
 
@@ -172,7 +175,12 @@ var buildObserver func(events []model.Event, p Params, r Result, err error)
 type prepCarry map[string]map[int64]prepLine // player -> spell -> line
 
 // prepLine is the line that opened a buff: its clock and place in the log.
-type prepLine struct{ ms, offset, length int64 }
+// given marks one whose caster is another unit or not named, handed one that
+// an ended run handed to the next.
+type prepLine struct {
+	ms, offset, length int64
+	given, handed      bool
+}
 
 func (open prepCarry) observe(e model.Event, categories map[int64]string) {
 	if open == nil || e.AuraType != "BUFF" || categories[e.SpellID] == "" || !player(e.Dst.ID) {
@@ -198,7 +206,7 @@ func (open prepCarry) observe(e model.Event, categories map[int64]string) {
 				}
 			}
 		}
-		buffs[spell] = prepLine{e.TimeMs, e.Offset, e.Len}
+		buffs[spell] = prepLine{ms: e.TimeMs, offset: e.Offset, length: e.Len, given: e.Src.ID != e.Dst.ID}
 	}
 }
 
@@ -212,6 +220,60 @@ func (open prepCarry) lines() [][2]int64 {
 	}
 	slices.SortFunc(out, func(a, b [2]int64) int { return cmp.Compare(a[0], b[0]) })
 	return out
+}
+
+// owners names the player of each of those lines, by the line's offset.
+func (open prepCarry) owners() map[int64]string {
+	out := map[int64]string{}
+	for id, buffs := range open {
+		for _, l := range buffs {
+			out[l.offset] = id
+		}
+	}
+	return out
+}
+
+// dropGiven forgets the given buffs when a run ends: their lines would carry
+// the caster into the worker's copy.
+func (open prepCarry) dropGiven() {
+	for _, buffs := range open {
+		maps.DeleteFunc(buffs, func(_ int64, l prepLine) bool { return l.given })
+	}
+}
+
+// hand marks every open buff as handed over by the run that ended. A given one
+// is not.
+func (open prepCarry) hand() {
+	open.dropGiven()
+	for _, buffs := range open {
+		for spell, l := range buffs {
+			l.handed = true
+			buffs[spell] = l
+		}
+	}
+}
+
+// dropHanded forgets the buffs an ended run handed over and no line opened
+// again since.
+func (open prepCarry) dropHanded() {
+	for id, buffs := range open {
+		maps.DeleteFunc(buffs, func(_ int64, l prepLine) bool { return l.handed })
+		if len(buffs) == 0 {
+			delete(open, id)
+		}
+	}
+}
+
+// ofPulls keeps the lines of the players in the run's pulls. atPull reads no
+// other player, and the worker's copy must not name one.
+func ofPulls(lines [][2]int64, owner map[int64]string, pulls []model.Fight) [][2]int64 {
+	in := map[string]bool{}
+	for i := range pulls {
+		for _, c := range pulls[i].Combatants {
+			in[c.PlayerID] = true
+		}
+	}
+	return slices.DeleteFunc(lines, func(l [2]int64) bool { return !in[owner[l[0]]] })
 }
 
 // Take a detached, deterministic snapshot only for combatants of this
@@ -245,6 +307,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	if p.DetailsFor != nil && len(p.PrepAuraCategories) > 0 {
 		prep, outside = prepCarry{}, prepCarry{}
 	}
+	var seedOwner map[int64]string // the player of each line in r.PrepSeed
 	var playerDeaths []playerDeathPosition
 	repeats := map[string]int{}
 	var header []string
@@ -253,7 +316,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	// pullEntry: a pull alone opened the run (after an open-world zone line
 	// the gate below, else the first pull after a header); no zone line names
 	// its map. keepPrep: this flush ends such a run at another map's pull, so
-	// it clears no preparation.
+	// it clears no preparation but the given buffs.
 	pullEntry, keepPrep := false, false
 	pendingExit, headerPending := false, false // headerPending: see the header pause below
 	var exitMs, lastMs, lastCombat, encounterEndMs int64
@@ -386,8 +449,8 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	flush := func(end int64, cut bool) {
 		// A split header starts a new session, unlike a confirmed reload.
 		// A buff read inside a raid does not reach the next one either; one
-		// read outside after the exit does. Retain the prelude before the
-		// first zone-in.
+		// read outside after the exit does, unless it is given (hand). Retain
+		// the prelude before the first zone-in.
 		newSession, resetPrep := cut, !keepPrep && (cut || instance != 0 && difficulty != 0)
 		if pendingExit {
 			// Later outside lines (including headers/EOF) cannot move the exit.
@@ -420,9 +483,13 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			clear(prep)
 			if !newSession {
 				maps.Copy(prep, outside)
+				prep.hand()
 			}
+		} else if keepPrep {
+			prep.dropGiven()
 		}
 		clear(outside)
+		r.PrepSeed = ofPulls(r.PrepSeed, seedOwner, r.Fights)
 		r.InstanceID, r.EndMs = instance, max(r.StartMs, end)
 		r.AmbiguousClock = r.EndMs < unvouchedMs
 		var size int64
@@ -612,6 +679,12 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 				header = e.Raw
 				return nil
 			}
+			if !initialized {
+				// The next run read no line yet, so flush has no run to end
+				// and clears nothing. (A run that did needs them for its last
+				// pull; flush clears them after it.)
+				prep.dropHanded()
+			}
 			flush(e.TimeMs, true)
 			header = e.Raw
 			r.InstanceName = ""
@@ -687,7 +760,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			// The run ends at its own last line, as the log would end there:
 			// the worker's trimmed copy reads a trailing trash pull cut
 			// (partial), and the source must too. No exit was read, so every
-			// buff seen stays seen.
+			// buff a player put on himself stays seen.
 			keepPrep = true
 			flush(lastMs, true)
 			keepPrep = false
@@ -729,6 +802,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		if !initialized {
 			r.StartMs, r.OffsetH, initialized, latestMs = e.TimeMs, e.OffsetH, true, e.TimeMs
 			r.PrepSeed = prep.lines()
+			seedOwner = prep.owners()
 			trustedMs, chainMs, unvouchedMs = e.TimeMs, e.TimeMs, 0
 			roster = map[string]bool{}
 		}
