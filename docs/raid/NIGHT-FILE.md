@@ -575,7 +575,8 @@ Only same-role-in-this-fight baselines are available, never spec or history.
 Output and activity need at least two eligible role peers and a positive
 baseline. On a boss pull where less than 10% of the damage dealers' damage hit
 the boss or a listed add (in full), nobody has an Output from this comparison
-(scoring 1.14.0). A tank without tank talents has no public number and is
+(scoring 1.14.0); hostile `Creature-` and `Vehicle-` units both count in the
+total. A tank without tank talents has no public number and is
 compared with our other tanks. Two peers give a provisional part; one gives no relative measure.
 On a raid pull where the player is alive and no other player of his role is
 alive and observed (scoring 1.9.0), an unmeasured output or activity part is
@@ -945,7 +946,8 @@ The default wipe call is the first observed moment the configured dead share
 is reached, or all members of a nonempty tank/healer role are dead when that
 role toggle is enabled. A priest counts as dead here at his death line, not at
 the hit that killed him: his spirit still heals, so the raid has not lost him
-yet. His death itself is listed at the hit (scoring 1.14.0). Deaths strictly later than the call have no owner;
+yet. His death itself is listed at the hit (scoring 1.14.0), once: a further hit
+on him while he is dead adds none. Deaths strictly later than the call have no owner;
 deaths at the call time are still reviewed normally. Resurrections before
 that first moment affect the count; they do not retract an established call.
 A summary is returned only for a boss with explicit failure (`Success = 0`),

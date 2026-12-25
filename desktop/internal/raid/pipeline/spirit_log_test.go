@@ -138,3 +138,23 @@ func TestSpiritDeathsFromTheLog(t *testing.T) {
 		})
 	}
 }
+
+// One death stays one: a hit on the dead priest adds none, and a line after
+// the pull takes none away.
+func TestOneSpiritDeathFromTheLog(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		lines []spiritLine
+		want  int64
+	}{
+		{"hit when dead, then revived", []spiritLine{{10000, 0, 5000, "hit"}, {at: 10001, kind: "died"}, {11000, 0, 5000, "hit"}, {at: 13000, kind: "rez"}, {13100, 5000, 5000, "hit"}}, 10001},
+		{"hit when dead, pull ends", []spiritLine{{50000, 0, 5000, "hit"}, {at: 50001, kind: "died"}, {51000, 0, 5000, "hit"}}, 50001},
+		{"line after the pull", []spiritLine{{45000, 0, 5000, "hit"}, {45500, 5000, 5000, "hit"}, {60900, 5000, 5000, "hit"}}, 45000},
+	} {
+		_, night := listedNight(t, spiritLog(t, true, tc.lines), testConfig(t))
+		deaths := night["players"].(map[string]any)[multiRelief.Name].(map[string]any)["deaths"].([]any)
+		if len(deaths) != 1 || int64(deaths[0].(map[string]any)["atMs"].(float64)) != tc.want {
+			t.Errorf("%s: %v, want one death at %d", tc.name, deaths, tc.want)
+		}
+	}
+}

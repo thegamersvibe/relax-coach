@@ -185,3 +185,48 @@ func TestOnlyListedAdds(t *testing.T) {
 		}
 	}
 }
+
+// The guard's total holds every hostile unit, also one the log calls a
+// Vehicle; a friendly one is no enemy.
+func TestOutputGuardCountsVehicles(t *testing.T) {
+	for _, tc := range []struct {
+		name, prefix string
+		flags        uint32
+		boss         int64
+		scored       bool
+	}{
+		{"creature, 9.99%", "Creature", 0xa48, 999, false},
+		{"vehicle, 9.99%", "Vehicle", 0xa48, 999, false},
+		{"vehicle, 10%", "Vehicle", 0xa48, 1000, true},
+		{"friendly vehicle", "Vehicle", 0xa18, 999, true},
+	} {
+		f := fixture("dps", "dps", "dps")
+		f.Events = slices.DeleteFunc(f.Events, func(e model.Event) bool { return e.Kind == model.Damage })
+		other := otherMob
+		other.ID, other.Flags = tc.prefix+strings.TrimPrefix(other.ID, "Creature"), tc.flags
+		for i := range f.Players {
+			hits(&f, i, model.Actor{ID: f.BossUnits[0]}, tc.boss)
+			hits(&f, i, other, 10000-tc.boss)
+		}
+		if p := outputOf(t, f, 0, config(t)); p.Tenths.Present != tc.scored || p.Evidence.Counts["boss_damage"] != tc.boss {
+			t.Errorf("%s: %v %v, want a score: %v", tc.name, p.Tenths, p.Evidence.Counts, tc.scored)
+		}
+	}
+}
+
+// On trash a Vehicle counts for nothing, as before.
+func TestTrashOutputLeavesVehiclesOut(t *testing.T) {
+	f := fixture("dps", "dps", "dps")
+	f.Boss, f.EncounterID, f.BossUnits, f.EndMs = false, 0, nil, f.StartMs+f.DurationMs.V
+	f.Events = slices.DeleteFunc(f.Events, func(e model.Event) bool { return e.Kind == model.Damage })
+	mob, vehicle := otherMob, otherMob
+	mob.Flags, vehicle.Flags = 0xa48, 0xa48
+	vehicle.ID = "Vehicle" + strings.TrimPrefix(vehicle.ID, "Creature")
+	for i := range f.Players {
+		hits(&f, i, mob, 1000)
+		hits(&f, i, vehicle, 5000)
+	}
+	if p := partOf(t, fightOf(t, model.RunDungeon, f, 0, config(t)), "output"); p.Evidence.Counts["boss_damage"] != 1000 {
+		t.Errorf("%v", p.Evidence.Counts)
+	}
+}

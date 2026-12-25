@@ -75,7 +75,8 @@ func manaViews(f model.Fight, all map[string]*playerView, c cfg.Config) {
 // from his second on, and so on, so that no further death can ease his
 // comparison (scoring 1.14.0). It is empty when he did not die or is not
 // judged over need time. The killing hit's 0 health goes with the death, or
-// his corpse would be their patient to the end of the pull. A wound from
+// his corpse would be their patient to the end of the pull. So does his
+// spirit's health, or it would heal his wound (cfg.SpiritHealth). A wound from
 // before it stays: without the death he would have had it too.
 func asIfHeLived(f model.Fight, v *playerView, all map[string]*playerView, c cfg.Config) (outs []map[string]*playerView) {
 	if !needAware(v, c) {
@@ -84,6 +85,7 @@ func asIfHeLived(f model.Fight, v *playerView, all map[string]*playerView, c cfg
 	inOrder := f
 	inOrder.Events = ordered(f.Events)
 	late, open := cfg.PriestDeaths(inOrder)
+	spirit := cfg.SpiritHealth(inOrder, v.actor.ID)
 	mine := func(i int, e model.Event) bool { return e.Dst.ID == v.actor.ID && (e.IsDeath() || open[i]) }
 	from := -1 // the last death he keeps
 	for k, e := range inOrder.Events {
@@ -99,7 +101,7 @@ func asIfHeLived(f model.Fight, v *playerView, all map[string]*playerView, c cfg
 			if i > from && e.Dst.ID == v.actor.ID && e.IsDeath() {
 				continue
 			}
-			if i > from && e.InfoUnit == v.actor.ID && e.HP.V <= 0 {
+			if i > from && e.InfoUnit == v.actor.ID && (e.HP.V <= 0 || spirit[i]) {
 				e.HP = model.Opt{}
 			}
 			lived = append(lived, e)

@@ -170,8 +170,8 @@ func TestShippedAddLists(t *testing.T) {
 // Mechanics as without it.
 func TestAddListsTouchOnlyOutput(t *testing.T) {
 	for _, tc := range []struct{ encounter, add int64 }{{3348, 257210}, {3483, 264891}, {3486, 267484}, {3347, 275929}} {
-		c, without := testConfig(t), testConfig(t)
-		without.Encounters.Encounters = slices.Clone(without.Encounters.Encounters)
+		c := testConfig(t)
+		without := c.Snapshot() // detached: the lookups of a loaded config never see an edit
 		for i := range without.Encounters.Encounters {
 			without.Encounters.Encounters[i].TargetRule = nil
 		}
@@ -187,6 +187,11 @@ func TestAddListsTouchOnlyOutput(t *testing.T) {
 		plain, b := listedNight(t, raw, without)
 		if out[listedDpsB.Name]["add_damage"] != 5000 || out[listedDpsB.Name]["boss_damage"] != 1000 || plain[listedDpsB.Name]["boss_damage"] != 1000 {
 			t.Errorf("%d: %v and %v", tc.encounter, out[listedDpsB.Name], plain[listedDpsB.Name])
+		}
+		for name, counts := range plain {
+			if n, ok := counts["add_damage"]; ok {
+				t.Errorf("%d: %s has add_damage %d without a list", tc.encounter, name, n)
+			}
 		}
 		for _, night := range []map[string]any{a, b} {
 			for _, p := range night["players"].(map[string]any) {

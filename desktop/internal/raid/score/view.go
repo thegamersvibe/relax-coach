@@ -193,7 +193,8 @@ func views(f model.Fight, c cfg.Config) map[string]*playerView {
 		if v == nil {
 			continue
 		}
-		unfriendly := strings.HasPrefix(e.Dst.ID, "Creature-") && e.Dst.Flags&0x10 == 0
+		// On a boss pull a Vehicle- is an enemy like any other (scoring 1.14.0).
+		unfriendly := (strings.HasPrefix(e.Dst.ID, "Creature-") || f.Boss && strings.HasPrefix(e.Dst.ID, "Vehicle-")) && e.Dst.Flags&0x10 == 0
 		target := bosses[e.Dst.ID]
 		if !f.Boss {
 			target = unfriendly && f.Owners[e.Dst.ID] == ""
@@ -202,7 +203,7 @@ func views(f model.Fight, c cfg.Config) map[string]*playerView {
 			addDamage(&v.damage, e)
 		} else if listedAdd(adds, e) {
 			addDamage(&v.addDamage, e)
-			target = true // in allDamage too, also as a Vehicle
+			target = true // in allDamage too
 		}
 		if target || unfriendly {
 			addDamage(&v.allDamage, e)

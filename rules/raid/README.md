@@ -141,7 +141,8 @@ Adds that have to die:
 - The guard: our own comparison gives no Output on a boss pull where less than
   10% of the damage dealers' damage hit the boss or a listed add. Listed adds
   count in full here, not half: the guard asks whether the raid was fighting,
-  not what the damage is worth.
+  not what the damage is worth. The total is all their damage to hostile units,
+  whether the log calls them `Creature-` or `Vehicle-`.
 
 Priests and healers:
 
@@ -149,12 +150,16 @@ Priests and healers:
   comes: up to 15.5 s later, after the pull, or never because he was revived
   first. A line less than 1 s after the hit is an ordinary one and stands. A hit
   that shows 0 of 0 health says nothing about his health.
+- With no death line, the hit is his death when the pull ends at most 15.5 s
+  later. Lines logged after the pull do not take it away. A hit on a priest who is
+  already dead is no second death.
 - As a spirit he is nobody's patient, and its full mana is not his: it does not
   end his dry stretch. What he heals as a spirit still counts as Activity.
 - The wipe call keeps the death line, because the spirit still heals and the
   raid has not lost him yet.
 - A healer's second death no longer raises his Activity: he is also compared as
-  if he had lived from each of his deaths on, and the lowest score stands.
+  if he had lived from each of his deaths on, and the lowest score stands. The
+  spirit's own health does not count as his wound being healed there.
 - Dry, then dead too soon for a missed recovery to count by itself: the miss
   stays, also when he uses a recovery item after his revival.
 

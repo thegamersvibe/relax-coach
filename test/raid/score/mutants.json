@@ -3945,15 +3945,15 @@
   },
   {
     "file": "desktop/internal/raid/score/measure_mana.go",
-    "old": "if i > from && e.InfoUnit == v.actor.ID && e.HP.V <= 0 {",
-    "new": "if false && e.InfoUnit == v.actor.ID {",
+    "old": "if i > from && e.InfoUnit == v.actor.ID && (e.HP.V <= 0 || spirit[i]) {",
+    "new": "if i > from && e.InfoUnit == v.actor.ID && spirit[i] {",
     "killed_by": "TestKillingHitLeavesNoPatient",
     "rule": "the killing hit leaves no patient behind"
   },
   {
     "file": "desktop/internal/raid/score/measure_mana.go",
-    "old": "if i > from && e.InfoUnit == v.actor.ID && e.HP.V <= 0 {",
-    "new": "if i > from && e.InfoUnit == v.actor.ID {",
+    "old": "if i > from && e.InfoUnit == v.actor.ID && (e.HP.V <= 0 || spirit[i]) {",
+    "new": "if i > from && e.InfoUnit == v.actor.ID && (true || spirit[i]) {",
     "killed_by": "TestKillingHitLeavesNoPatient",
     "rule": "a wound from before the killing hit stays"
   },
@@ -4271,5 +4271,33 @@
     "new": "true",
     "killed_by": "TestLaterPotionKeepsTheMiss",
     "rule": "1.14.0: still dry without a potion is one miss, not two"
+  },
+  {
+    "file": "desktop/internal/raid/score/measure_mana.go",
+    "old": "(e.HP.V <= 0 || spirit[i])",
+    "new": "(e.HP.V <= 0 || spirit[i] && false)",
+    "killed_by": "TestSpiritHealthNeverEasesActivity",
+    "rule": "1.14.0: the spirit's health does not heal his wound"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": " || f.Boss && strings.HasPrefix(e.Dst.ID, \"Vehicle-\")",
+    "new": "",
+    "killed_by": "TestOutputGuardCountsVehicles",
+    "rule": "1.14.0: a hostile Vehicle counts in the guard"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": "\"Vehicle-\")) && e.Dst.Flags&0x10 == 0",
+    "new": "\"Vehicle-\"))",
+    "killed_by": "TestOutputGuardCountsVehicles",
+    "rule": "1.14.0: a friendly Vehicle does not"
+  },
+  {
+    "file": "desktop/internal/raid/score/view.go",
+    "old": "|| f.Boss && strings.HasPrefix(e.Dst.ID, \"Vehicle-\")",
+    "new": "|| strings.HasPrefix(e.Dst.ID, \"Vehicle-\")",
+    "killed_by": "TestTrashOutputLeavesVehiclesOut",
+    "rule": "1.14.0: a Vehicle on trash counts for nothing, as before"
   }
 ]

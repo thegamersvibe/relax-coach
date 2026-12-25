@@ -149,3 +149,67 @@ func TestLaterPotionKeepsTheMiss(t *testing.T) {
 		}
 	}
 }
+
+// woundedPair is a 60 s pull in which two priests are each other's only
+// patient. The first may die at 21 s (back at 30 s) and be killed at 51 s; more
+// are further lines.
+func woundedPair(t *testing.T, first, second bool, more func(f model.Fight, a model.Actor) []model.Event) model.Part {
+	t.Helper()
+	f, a, b, _ := manaFight()
+	f.Events = []model.Event{hurt(100000, f, a, 5000), hurt(100000, f, b, 5000), hurt(130001, f, a, 5000)}
+	for at := int64(101000); at < 116000; at += 1500 {
+		f.Events = append(f.Events, castBy(at, a, flashHeal))
+	}
+	for at := int64(133000); at < 158500; at += 1500 {
+		f.Events = append(f.Events, castBy(at, b, flashHeal))
+	}
+	if first {
+		f.Events = append(f.Events, hurt(120999, f, a, 0), died(121000, a), model.Event{TimeMs: 130000, Dst: a, Kind: model.Resurrect})
+	}
+	if second {
+		f.Events = append(f.Events, hurt(151000, f, a, 0))
+	}
+	if more != nil {
+		f.Events = append(f.Events, more(f, a)...)
+	}
+	f.Events = inTime(f.Events)
+	return part(t, playerScore(t, shareNight(model.RunRaid, f, manaConfig(t)), a), "activity")
+}
+
+// The spirit's full health does not heal the priest's wound in the comparison
+// as if he had lived, however the log ends the spirit.
+func TestSpiritHealthNeverEasesActivity(t *testing.T) {
+	type lines = func(f model.Fight, a model.Actor) []model.Event
+	ends := map[string]lines{
+		"death line":   func(f model.Fight, a model.Actor) []model.Event { return []model.Event{died(154000, a)} },
+		"line at once": func(f model.Fight, a model.Actor) []model.Event { return []model.Event{died(151001, a)} },
+		"pull ends":    func(f model.Fight, a model.Actor) []model.Event { return nil },
+		"logged twice": func(f model.Fight, a model.Actor) []model.Event {
+			return []model.Event{died(151001, a), died(166000, a)}
+		},
+	}
+	for _, first := range []bool{false, true} {
+		control := woundedPair(t, first, false, nil)
+		if want := map[bool]int64{false: 337, true: 233}[first]; control.Tenths != model.Some(want) {
+			t.Fatalf("fixture, first death %v: %v, want %d", first, control.Tenths, want)
+		}
+		for name, end := range ends {
+			got := woundedPair(t, first, true, func(f model.Fight, a model.Actor) []model.Event {
+				return append(end(f, a), hurt(151500, f, a, 10000))
+			})
+			if got.Tenths != control.Tenths {
+				t.Errorf("%s, first death %v: %v, alive %v", name, first, got.Tenths, control.Tenths)
+			}
+		}
+	}
+	// His own health after the revival is no spirit's: healed there, he is no
+	// patient any more in either comparison.
+	revived := func(hp int64) model.Part {
+		return woundedPair(t, false, true, func(f model.Fight, a model.Actor) []model.Event {
+			return []model.Event{hurt(151500, f, a, 10000), {TimeMs: 152000, Dst: a, Kind: model.Resurrect}, hurt(152001, f, a, hp)}
+		})
+	}
+	if hurtStill, healed := revived(5000), revived(10000); hurtStill.Tenths.V >= healed.Tenths.V {
+		t.Errorf("revived hurt %v, revived healed %v: his own health must count", hurtStill.Tenths, healed.Tenths)
+	}
+}
