@@ -329,7 +329,8 @@ Precedence:
      A run-budget or memory-ceiling stop during the build keeps its own reason
      (`budget_exhausted`, `memory_ceiling_exceeded`). The run summary's
      `packNotes` gives the refusal's text (`refused`) per night, on the merge
-     and the score path; a text that could hold a name says `text withheld`.
+     and the score path. Only the pack writer's fixed texts are shown (a schema
+     violation without its field path); any other says `text withheld`.
      Log only: never a state-file field or a site call.
    * Contract limits, the app's format-2 limits for base objects
      (`internal/raid/upload/pack-limits.json` `slice` and `base`): each object at

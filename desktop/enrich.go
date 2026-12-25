@@ -41,6 +41,7 @@ type OwnedView struct {
 	Gain       int
 	// GainText is the shown percentage ("+12%", ">100%"), empty when too few slots are scored to state one.
 	GainText string
+	Note     string // why the player may not be able to wear it, in the addon's words; mostly empty
 }
 
 // pctText is the addon's one display rule for a gain percentage (Gear.lua G.PctText): above 100 it reads ">100%".
@@ -201,12 +202,14 @@ func enrich(cv *CharView, c, s, g map[string]any, sess []any) {
 		if unassessed[S(om["label"])] {
 			continue
 		}
-		ov := OwnedView{Name: S(om["name"]), Slot: S(om["label"]), Gain: int(N(om["gain"]))}
+		ov := OwnedView{Name: S(om["name"]), Slot: S(om["label"]), Gain: int(N(om["gain"])), Note: S(om["note"])}
 		if om["pctHidden"] != true {
 			ov.GainText = "+" + pctText(ov.Gain)
 		}
 		cv.Owned = append(cv.Owned, ov)
 	}
+	// what the player can surely wear first, as in the game
+	sort.SliceStable(cv.Owned, func(i, j int) bool { return cv.Owned[i].Note == "" && cv.Owned[j].Note != "" })
 
 	// Talents: tree split vs points actually available (spent + unspent)
 	t := M(s["talents"])

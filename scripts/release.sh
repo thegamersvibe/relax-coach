@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Build release artifacts only. Never commits, tags, pushes or publishes.
 set -euo pipefail
+set +a # bash -a would export every variable below, the client ID too
 cd "$(dirname "$0")/.."
 V=${1:-2.0.0}
 [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { printf 'Invalid version\n' >&2; exit 1; }
@@ -21,10 +22,12 @@ CLIENT_ID=
 client_id_error() { printf 'Warcraft Logs client ID: %s\n' "$1" >&2; exit 1; }
 # The same form as wclog.ValidClientID; the app ignores any other ID. This reads
 # the file's raw bytes, at most one line ending behind the ID: Bash drops zero
-# bytes, so it would take a broken or UTF-16 file for a good one.
-client_id_file_valid() {
+# bytes, so it would take a broken or UTF-16 file for a good one. The file is
+# read once: what was checked is what gets built in.
+read_client_id() {
     python3 -B -I -c 'import re, sys
-sys.exit(not re.fullmatch(rb"[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}(\r?\n)?", open(sys.argv[1], "rb").read(64)))' "$1"
+m = re.fullmatch(rb"[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}(\r?\n)?", open(sys.argv[1], "rb").read(64))
+sys.exit(1) if not m else sys.stdout.write(m[0].decode().strip())' "$1"
 }
 no_client_id_warning() { printf 'TEST PACKAGE, do not publish: built without the Warcraft Logs client ID (RELAX_NO_WCL_CLIENT_ID=1).\n'; }
 if [[ "${RELAX_NO_WCL_CLIENT_ID:-}" == 1 ]]; then
@@ -34,9 +37,7 @@ else
     [[ -n "${RELAX_WCL_CLIENT_ID_FILE:-}" ]] || client_id_error 'set RELAX_WCL_CLIENT_ID_FILE to the file that holds it, or RELAX_NO_WCL_CLIENT_ID=1 for a test package without it'
     [[ -f "$RELAX_WCL_CLIENT_ID_FILE" ]] || client_id_error 'the file named in RELAX_WCL_CLIENT_ID_FILE does not exist'
     [[ -r "$RELAX_WCL_CLIENT_ID_FILE" ]] || client_id_error 'the file named in RELAX_WCL_CLIENT_ID_FILE cannot be read'
-    client_id_file_valid "$RELAX_WCL_CLIENT_ID_FILE" || client_id_error 'the file named in RELAX_WCL_CLIENT_ID_FILE does not hold one well-formed client ID'
-    CLIENT_ID=$(<"$RELAX_WCL_CLIENT_ID_FILE")
-    CLIENT_ID=${CLIENT_ID%$'\r'}
+    CLIENT_ID=$(read_client_id "$RELAX_WCL_CLIENT_ID_FILE") || client_id_error 'the file named in RELAX_WCL_CLIENT_ID_FILE does not hold one well-formed client ID'
     printf 'Warcraft Logs client ID set.\n'
 fi
 mkdir -p dist

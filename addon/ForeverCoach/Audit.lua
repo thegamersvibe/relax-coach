@@ -120,13 +120,20 @@ function A:Run(c)
         -- owned upgrades first: free and instant
         for i, o in ipairs(gear.owned or {}) do
             if i > 3 then break end
-            add(F, 88, "Gear", "Upgrade in your bags: " .. tostring(o.name) .. " for " .. tostring(o.label), o.pctHidden and "Equip it" or ("Equip it (about +" .. FC.Gear.PctText(o.gain) .. " for that slot)"), { where = "in your bags", kind = "gear" })
+            local fix = o.pctHidden and "Equip it" or ("Equip it (about +" .. FC.Gear.PctText(o.gain) .. " for that slot)")
+            -- with a note he may not be able to wear it: below all other gear advice
+            add(F, o.note and 20 or 88, "Gear", "Upgrade in your bags: " .. tostring(o.name) .. " for " .. tostring(o.label),
+                o.note and fix .. " (" .. o.note .. ")" or fix, { where = "in your bags", kind = "gear" })
         end
-        local ownedSlot = {}
-        for _, o in ipairs(gear.owned or {}) do ownedSlot[o.inv] = true end
+        local ownedSlot, ownedItem = {}, {}
+        for _, o in ipairs(gear.owned or {}) do
+            -- a second copy of a weapon may still be worth a trip for the other hand; a ring or trinket is never advised twice
+            if not o.note then ownedSlot[o.inv] = true end
+            if o.note or (o.inv >= 11 and o.inv <= 14) then ownedItem[o.id] = true end
+        end
         for inv, e in pairs(gear.slots) do
             local b = e.best
-            if b and not ownedSlot[inv] then
+            if b and not ownedSlot[inv] and not ownedItem[b.id] then
                 local gap = e.gapPct
                 local w = KIND_WEIGHT[b.kind] or 0.5
                 -- Gear fills name from an optional fact record; a missing one must not abort the whole audit.
