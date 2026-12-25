@@ -178,16 +178,20 @@ catalogue's `flask`, `elixir` and `food` items:
   last point that cleared preparation, and no removal line follows.
 - Two things clear it: leaving an instance that has a difficulty without
   rejoining it within 30 minutes, and a log header that ends a run. A buff
-  gained outside after such an exit is kept for the next run.
+  gained outside after such an exit is kept for the next run, if its last
+  "applied" or "refresh" line names the player himself as the caster. One that
+  another player gave him last (a Juju, for example) is not kept.
+- A log header that comes before the next run has begun (only zone lines since
+  its zone line) drops what was kept for that run. It drops nothing else.
 - So a flask drunk inside the first raid, or before a new log header, still
   counts as missing at the second raid when its pull snapshot does not list it.
 - A dungeon visit between the two raids clears too, with or without a fight:
   any line read inside it other than a zone line, a buff line included, opens
   a run there, and leaving that run clears. Only a visit with no such line
   clears nothing.
-- Two pulls on two maps with no zone line between them are two runs (see "Run
-  admission" below), but no exit was read, so nothing is cleared: every buff
-  still open counts at the second.
+- When a pull on another map ends a run that no zone line names (see "Run
+  admission" below), no exit was read: every open buff counts at that pull,
+  except one that another player gave him last.
 
 ### Deaths and activity (scoring 1.12.0)
 

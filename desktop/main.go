@@ -31,6 +31,7 @@ type Finding struct {
 	Fix      string
 	Where    string
 	Estimate bool
+	Better   string // a better reward whose standing the addon couldn't read, in its words; mostly empty
 }
 
 type CharView struct {
@@ -67,6 +68,8 @@ type SlotView struct {
 	Equipped, Weapon                          bool
 	GapPct                                    int
 	GapText                                   string // shown gain: "45%", ">100%" (pctText)
+	Better                                    string // as in Finding
+	BestNote                                  string // why the player may not get or wear the best item, in the addon's words; mostly empty
 }
 
 type TalentView struct {
@@ -326,7 +329,7 @@ func buildChars(db map[string]any) []CharView {
 		}
 		for _, f := range List(c["findings"]) {
 			fm := M(f)
-			cv.Findings = append(cv.Findings, Finding{N(fm["impact"]), S(fm["area"]), S(fm["text"]), S(fm["fix"]), S(fm["where"]), fm["estimate"] == true})
+			cv.Findings = append(cv.Findings, Finding{N(fm["impact"]), S(fm["area"]), S(fm["text"]), S(fm["fix"]), S(fm["where"]), fm["estimate"] == true, S(fm["better"])})
 		}
 		sess := List(c["sessions"])
 		cv.Sessions = len(sess)

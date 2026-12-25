@@ -2088,6 +2088,41 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\t\tprep.dropHanded()\n",
+    "new": "",
+    "killed_by": "TestPrepSeedAcrossRuns",
+    "rule": "1.13.0: a header drops what a run handed over, even before the next run read a line"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\t\tprep.dropHanded()\n",
+    "new": "\t\t\t\tclear(prep)\n",
+    "killed_by": "TestPrepSeedAcrossRuns",
+    "rule": "1.13.0: that header keeps the buffs read after the hand-over"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\t\tprep.hand()\n",
+    "new": "",
+    "killed_by": "TestPrepSeedAcrossRuns",
+    "rule": "1.13.0: the ending run marks what it hands over"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "{ return !in[owner[l[0]]] }",
+    "new": "{ return false }",
+    "killed_by": "TestPrepSeedAcrossRuns",
+    "rule": "1.13.0: a run records only the lines of players in its pulls"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\tif !initialized {\n\t\t\t\t// The next run",
+    "new": "\t\t\tif true {\n\t\t\t\t// The next run",
+    "killed_by": "TestPrepSeedAcrossRuns",
+    "rule": "1.13.0: a header that ends a run leaves its last pull the inherited buffs"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
     "old": "\t\t\tclear(prep)\n\t\t\tif !newSession {",
     "new": "\t\t\tif !newSession {",
     "killed_by": "TestPrepSeedAcrossRuns",
@@ -2183,5 +2218,19 @@
     "new": "slices.Contains(adds[:0], id) || ",
     "killed_by": "TestListedAddIsNeverTheBoss",
     "rule": "1.14.0: a listed add is never the boss unit"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "{ return l.given })\n",
+    "new": "{ return l.given && false })\n",
+    "killed_by": "TestPrepSeedAcrossRuns",
+    "rule": "1.13.0: a buff another player gave is not handed over"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\tfor i := range pulls {\n\t\tfor _, c := range pulls[i].Combatants {",
+    "new": "\tfor i := range pulls[:min(1, len(pulls))] {\n\t\tfor _, c := range pulls[i].Combatants {",
+    "killed_by": "TestPrepSeedAcrossRuns",
+    "rule": "1.13.0: a player of any pull keeps his buff lines"
   }
 ]
