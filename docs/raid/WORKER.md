@@ -73,6 +73,10 @@ the header, the zone context, those buff lines and one contiguous span of
 source bytes; the checks
 below still refuse any copy whose night differs from the source's.
 
+Two kinds of buff lines are never put before the span: those of a player who
+is in none of the run's pulls, and those read after the previous raid when a
+log header follows before the run's first line.
+
 Reparse and score the exact published bytes before selecting their pack. Require
 exactly one matching night and compare the **whole canonical night** with the same
 night scored from the whole reference/composed source. Ignore only top-level

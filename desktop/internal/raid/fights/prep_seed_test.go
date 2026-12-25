@@ -10,7 +10,9 @@ import (
 
 // What the second run starts with after leaving the first: the buffs read
 // outside since the exit, never those read inside. PrepSeed names the lines
-// that opened them, so the worker's copy can carry them.
+// that opened them, so the worker's copy can carry them: only those of players
+// in the run's own pulls. A header drops what an earlier run handed over, even
+// when the run it was handed to never read a line.
 func TestPrepSeedAcrossRuns(t *testing.T) {
 	const flask, elixir = 900101, 900102
 	p := params()
@@ -26,6 +28,8 @@ func TestPrepSeedAcrossRuns(t *testing.T) {
 	}
 	on, off := aura(model.AuraApplied, flask), aura(model.AuraRemoved, flask)
 	drink := aura(model.AuraApplied, elixir)
+	stranger := on
+	stranger.Src, stranger.Dst = bram, bram // in no pull
 	for _, tc := range []struct {
 		name string
 		gap  []model.Event // between the first pull of 42 and the zone-in to 43
@@ -37,6 +41,11 @@ func TestPrepSeedAcrossRuns(t *testing.T) {
 		{"inside and outside", []model.Event{on, zone(0, 0), drink}, []int{2}, []int64{elixir}},
 		{"removed outside", []model.Event{zone(0, 0), on, off}, nil, nil},
 		{"header", []model.Event{zone(0, 0), on, header}, nil, nil},
+		{"a stranger outside", []model.Event{zone(0, 0), stranger, on}, []int{2}, []int64{flask}},
+		{"zone line in, header", []model.Event{zone(0, 0), on, zone(43, 2), header}, nil, nil},
+		{"zone line in, exit, header", []model.Event{zone(0, 0), on, zone(43, 2), zone(0, 0), header}, nil, nil},
+		// The header keeps what was read after the hand-over: it ends no run.
+		{"zone line in, exit, flask, header", []model.Event{zone(0, 0), drink, zone(43, 2), zone(0, 0), on, header}, []int{4}, []int64{flask}},
 		{"back by zone", []model.Event{zone(0, 0), on, zone(42, 2), zone(0, 0)}, nil, nil},
 		{"back by pull", append(append([]model.Event{zone(0, 0), on}, pull(8, 42)...), zone(0, 0)), nil, nil},
 	} {
@@ -44,12 +53,12 @@ func TestPrepSeedAcrossRuns(t *testing.T) {
 			es := append([]model.Event{zone(42, 2)}, pull(7, 42)...)
 			first := len(es)
 			es = append(append(es, tc.gap...), zone(43, 2))
-			es = append(es, pull(9, 43)...)
+			es = append(append(es, pull(9, 43)...), pull(10, 43)...) // two pulls, one seed
 			for i := range es {
 				es[i].TimeMs, es[i].Offset, es[i].Len = int64(1000*(i+1)), int64(100*i), 100
 			}
 			runs := build(t, es, p).Runs
-			if len(runs) != 2 || len(runs[1].Fights) != 1 {
+			if len(runs) != 2 || len(runs[1].Fights) != 2 {
 				t.Fatalf("runs=%d", len(runs))
 			}
 			var seed [][2]int64
@@ -66,5 +75,20 @@ func TestPrepSeedAcrossRuns(t *testing.T) {
 				t.Errorf("the first run inherits %v", runs[0].PrepSeed)
 			}
 		})
+	}
+	// A header that ends the second run does so after its last pull.
+	es := append(append([]model.Event{zone(42, 2)}, pull(7, 42)...), zone(0, 0), on, zone(43, 2))
+	es = append(es, pull(9, 43)[:3]...)
+	es = append(es, header)
+	for i := range es {
+		es[i].TimeMs, es[i].Offset, es[i].Len = int64(1000*(i+1)), int64(100*i), 100
+	}
+	es[len(es)-1].TimeMs += p.ReentryGapMs
+	runs := build(t, es, p).Runs
+	if len(runs) != 2 || len(runs[1].Fights) != 1 {
+		t.Fatalf("open pull: runs=%d", len(runs))
+	}
+	if got := runs[1].Fights[0].PrepAuras[alia.ID]; !reflect.DeepEqual(got, []int64{flask}) {
+		t.Errorf("open pull: buffs %v, want the flask", got)
 	}
 }

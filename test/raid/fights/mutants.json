@@ -2070,6 +2070,41 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\t\tprep.dropHanded()\n",
+    "new": "",
+    "killed_by": "TestPrepSeedAcrossRuns",
+    "rule": "1.13.0: a header drops what a run handed over, even before the next run read a line"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\t\tprep.dropHanded()\n",
+    "new": "\t\t\t\tclear(prep)\n",
+    "killed_by": "TestPrepSeedAcrossRuns",
+    "rule": "1.13.0: that header keeps the buffs read after the hand-over"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\t\tprep.hand()\n",
+    "new": "",
+    "killed_by": "TestPrepSeedAcrossRuns",
+    "rule": "1.13.0: the ending run marks what it hands over"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "{ return !in[owner[l[0]]] }",
+    "new": "{ return false }",
+    "killed_by": "TestPrepSeedAcrossRuns",
+    "rule": "1.13.0: a run records only the lines of players in its pulls"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "\t\t\tif !initialized {\n\t\t\t\t// The next run",
+    "new": "\t\t\tif true {\n\t\t\t\t// The next run",
+    "killed_by": "TestPrepSeedAcrossRuns",
+    "rule": "1.13.0: a header that ends a run leaves its last pull the inherited buffs"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
     "old": "\t\t\tclear(prep)\n\t\t\tif !newSession {",
     "new": "\t\t\tif !newSession {",
     "killed_by": "TestPrepSeedAcrossRuns",
