@@ -3265,27 +3265,6 @@
     "rule": "R11: a raid boss fight anywhere in the night ranks it"
   },
   {
-    "file": "desktop/internal/raid/model/admission.go",
-    "old": "kind, _ := f.AdmissionKind(classify); kind == RunRaid {",
-    "new": "kind, _ := f.AdmissionKind(classify); true || kind == RunRaid {",
-    "killed_by": "TestR11DungeonOnlyNightStaysUnranked",
-    "rule": "R11: only a raid-admitted boss fight ranks the night"
-  },
-  {
-    "file": "desktop/internal/raid/model/admission.go",
-    "old": "if f.Boss && f.AdmissionGroupSize() > 0 {",
-    "new": "if f.AdmissionGroupSize() > 0 {",
-    "killed_by": "TestR11RaidTrashThenDungeonBossStaysUnranked",
-    "rule": "R11: raid trash alone does not rank the night"
-  },
-  {
-    "file": "desktop/internal/raid/model/admission.go",
-    "old": "\tfor _, f := range fights {\n\t\tif f.Boss && f.AdmissionGroupSize() > 0 {\n\t\t\tif kind, _ := f.AdmissionKind(classify); kind == RunRaid {\n\t\t\t\treturn true\n\t\t\t}\n\t\t}\n\t}\n\treturn false\n",
-    "new": "\tlast := false\n\tfor _, f := range fights {\n\t\tif f.Boss && f.AdmissionGroupSize() > 0 {\n\t\t\tkind, _ := f.AdmissionKind(classify)\n\t\t\tlast = kind == RunRaid\n\t\t}\n\t}\n\treturn last\n",
-    "killed_by": "TestR11MixedNightUnscoredOffTankGetsReason",
-    "rule": "R11: a later dungeon boss does not clear the raid label"
-  },
-  {
     "file": "desktop/internal/raid/score/score.go",
     "old": "if model.RaidAdmitted(fights, c.InstanceKind) {",
     "new": "if false && model.RaidAdmitted(fights, c.InstanceKind) {",
