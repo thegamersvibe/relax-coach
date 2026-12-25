@@ -251,7 +251,7 @@ h3:has(.filters){display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;whi
 
    {{if .Owned}}<div class="card">
     <h3>Already in your bags</h3>
-    <ul class="owned">{{range .Owned}}<li><b>{{.Name}}</b> → {{.Slot}} {{if .GainText}}<span class="gscore">about {{.GainText}}</span>{{end}}</li>{{end}}</ul>
+    <ul class="owned">{{range .Owned}}<li><b>{{.Name}}</b> → {{.Slot}} {{if .GainText}}<span class="gscore">about {{.GainText}}</span>{{end}}{{if .Note}} <span class="gscore">({{.Note}})</span>{{end}}</li>{{end}}</ul>
    </div>{{end}}
 
    {{if gt (len .Findings) 3}}
