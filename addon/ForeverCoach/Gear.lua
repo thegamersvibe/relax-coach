@@ -507,7 +507,8 @@ function G:Audit(snap)
         if s and targets then
             local f = fact(factTables, it.id)
             local req = minLevel(f, it.id)
-            if req and req <= lvl and not wearSkill(f, snap) then
+            local cantWear, unread = wearSkill(f, snap)
+            if req and req <= lvl and not cantWear then
                 local worst, worstScore
                 for _, inv in ipairs(targets) do
                     local e = out.slots[inv]
@@ -518,12 +519,15 @@ function G:Audit(snap)
                 local worth = not barOn or clears(s - (worstScore or 0), (GA.tripPct or {}).bags or 1)
                 if worst and worstScore and s > worstScore * 1.03 and worth and not (out.slots[worst].id == it.id) then
                     local gain = worstScore > 0 and math.floor((s - worstScore) / worstScore * 100 + 0.5) or 100
-                    out.owned[#out.owned + 1] = { id = it.id, link = it.link, inv = worst, label = self.LABELS[worst], gain = gain,
+                    out.owned[#out.owned + 1] = { id = it.id, link = it.link, inv = worst, label = self.LABELS[worst], gain = gain, note = unread,
                         pctHidden = pctHidden or nil, name = (f and f.name) or (it.link and it.link:match("%[(.-)%]")) }
                 end
             end
         end
     end
-    table.sort(out.owned, function(a, b) return a.gain > b.gain end)
+    table.sort(out.owned, function(a, b)
+        if not a.note ~= not b.note then return not a.note end -- what he can surely wear first
+        return a.gain > b.gain
+    end)
     return out
 end

@@ -134,13 +134,33 @@ MUTANTS = [
     ('an unread skill ranked like a known one', 'addon/ForeverCoach/Gear.lua',
      '    if select(2, wearSkill(f, snap)) then return true end\n', ''),
     ("upgrade in the bags that he can't wear", 'addon/ForeverCoach/Gear.lua',
-     ' and not wearSkill(f, snap) then', ' then'),
+     ' and not cantWear then', ' then'),
+    ('note for a bag item lost', 'addon/ForeverCoach/Gear.lua',
+     ' note = unread,', ''),
+    ('bag items he may not wear are not sorted back', 'addon/ForeverCoach/Gear.lua',
+     '        if not a.note ~= not b.note then return not a.note end -- what he can surely wear first\n', ''),
+    ('a bag item he may not wear ranks like a sure one', 'addon/ForeverCoach/Audit.lua',
+     'o.note and 20 or 88', '88'),
+    ('a bag item he may not wear hides the advice for its slot', 'addon/ForeverCoach/Audit.lua',
+     'if not o.note then ownedSlot[o.inv] = true end', 'ownedSlot[o.inv] = true'),
+    ('a trip for an item that is in the bags', 'addon/ForeverCoach/Audit.lua',
+     ' and not ownedItem[b.id] then', ' then'),
     ('an unreadable reqSkills entry is read', 'addon/ForeverCoach/Gear.lua',
      'if type(name) == "string" and need then', 'if true then'),
     ('skill names are not translated', 'addon/ForeverCoach/Route.lua',
-     'if FC.safe(log.EnglishProfession, log, shown) == name then return have end', ''),
+     'if FC.safe(log.EnglishProfession, log, shown) == name and (not best or have.rank > best.rank) then best = have end', ''),
+    ('the first of two skills with one English name counts', 'addon/ForeverCoach/Route.lua',
+     ' and (not best or have.rank > best.rank) then', ' and not best then'),
+    ('the lowest of two skills with one English name counts', 'addon/ForeverCoach/Route.lua',
+     'have.rank > best.rank', 'have.rank < best.rank'),
+    ('an entry without a profession is read', 'addon/ForeverCoach/Route.lua',
+     'if not skills or type(name) ~= "string" then return nil end', 'if not skills then return nil end'),
+    ('only the exact rank can craft', 'addon/ForeverCoach/Route.lua',
+     'if have.rank >= need then', 'if have.rank == need then'),
+    ('every item takes the rank of the first entry', 'addon/ForeverCoach/Route.lua',
+     'type(all) == "table" and all[id]', 'type(all) == "table" and select(2, next(all))'),
     ('a GearQuest without translations is not expected', 'addon/ForeverCoach/Route.lua',
-     'if type(log) ~= "table" then return nil end', ''),
+     'if type(log) ~= "table" then return best end', ''),
     ('a skill missing under its English name counts as missing on every client', 'addon/ForeverCoach/Gear.lua',
      'local unread = snap.skillsUnknown or not tostring(safe(GetLocale) or "en"):find("^en")', 'local unread = snap.skillsUnknown'),
     ('a closed group is forgotten on an English client', 'addon/ForeverCoach/Gear.lua',
@@ -162,8 +182,8 @@ def main():
                 print(f'BROKEN {name}: anchor found {src.count(old)} times')
                 return 1
             open(target, 'w', encoding='utf-8').write(src.replace(old, new))
-            r = subprocess.run([sys.executable, '-I', '-B', os.path.join(d, 'test', 'gear_test.py')],
-                               capture_output=True, text=True, timeout=300)
+            r = subprocess.run([sys.executable, '-I', '-B', '-X', 'utf8', os.path.join(d, 'test', 'gear_test.py')],
+                               capture_output=True, text=True, encoding='utf-8', timeout=300)
             ok = r.returncode != 0 and 'FAIL ' in r.stdout
             killed += ok
             print(('KILLED ' if ok else 'SURVIVED ') + name)

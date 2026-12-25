@@ -375,7 +375,7 @@ local function savedItems(saved)
 end
 
 -- One open bank's gear; partial: some of it can't be read right now. nil: none of it can. false: no account bank to read
--- on this visit.
+-- (yet: it may show up a moment after the bank opens).
 local function readBank(key)
     local bank, kinds = C_Bank, Enum and Enum.BankType
     if type(bank) ~= "table" or type(kinds) ~= "table" then return nil end
@@ -434,8 +434,8 @@ end
 local accountHere -- this visit's last look at the account bank found one, readable or not
 
 -- One look at one bank, by its own retry or for an event. b is what this visit knows of it: look = the last read,
--- age = the retries due since the bank first looked like that, tries = those since the wait (re)started: opened, or changed with
--- an event or at the last try.
+-- age = the retries due since the bank first looked like that, tries = those since the wait (re)started. It starts again
+-- whenever a look finds the bank changed, by a retry or for an event: while tabs still arrive, more may follow.
 -- True when there is nothing left to look at.
 -- Saves the bank at once if all saved items are present or carried; otherwise requires two matching reads a second apart
 -- (two seconds when an event asked for this one: something may be arriving right now).
@@ -446,7 +446,7 @@ local function saveBank(key, b, retry)
     local read = at and readBank(key)
     if not (read and b.look and sameRead(read, b.look)) then
         b.look, b.age = read or nil, 0
-        if not retry then b.tries, b.wait = 0, nil end
+        if read or not retry then b.tries, b.wait = 0, nil end -- a retry that finds nothing to read counts on
     end
     if read then
         local saved = savedBank(key)
@@ -462,11 +462,9 @@ local function saveBank(key, b, retry)
             c.bank[key] = { at = at, items = items, unknown = read.unknown }
             -- what is carried may be a twin of an item that is still loading: look once more
             done = not known or holdsAll(read, known)
-        else
-            if saved then addNew(key, saved, read) end
+        elseif saved then
+            addNew(key, saved, read)
         end
-    elseif read == false then
-        done = true
     end
     if key == "account" then accountHere = read ~= false end
     local bank = FC:Char().bank
@@ -489,15 +487,7 @@ end
 
 local function look(key, b, retry)
     if not S.bankOpen or FC._loggingOut then return end
-    local done = saveBank(key, b, retry)
-    if not done and retry and b.tries + 1 >= S.BANK_TRIES then
-        if b.look and b.age == 0 then
-            b.tries = 0 -- the last try is the first to see this: still loading, so the wait starts again
-        else
-            done = true
-        end
-    end
-    if done then
+    if saveBank(key, b, retry) or (retry and b.tries + 1 >= S.BANK_TRIES) then
         banks[key] = newBank() -- read, or given up: the next event starts over
         return
     end
