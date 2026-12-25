@@ -260,7 +260,7 @@ func TestSpecActivityWipe(t *testing.T) {
 	wantToday(t, mixed[2], shareParts(t, f, plain)[2])
 	wantSpec(t, mixed[1], 655, 31, 50, 658750, 40)
 	// Another role is nobody's peer.
-	other := shareParts(t, shareFight(false, warrior, rogue, shareRow{"tank", "MAGE.fire", 43200}), c)
+	other := shareParts(t, shareFight(false, warrior, rogue, shareRow{"tank", "WARRIOR.protection", 43200}), c)
 	wantSpec(t, other[1], 655, 31, 50, 658750, 40)
 	// Nobody active: no level to take out, and no division by zero.
 	f = shareFight(false, warrior, rogue)
