@@ -13,6 +13,7 @@ import (
 // version dated another day than source.fetchedUtc is refused, as the site's
 // reader refuses it.
 func TestForeverVersionDateMustBeTheFetchedDate(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct {
 		version, fetched string
 		ok               bool

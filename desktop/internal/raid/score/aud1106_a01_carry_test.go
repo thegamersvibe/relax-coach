@@ -63,6 +63,7 @@ func a01Buff(p model.Actor, k model.Kind, at, id int64) model.Event {
 }
 
 func TestA01CarryAcrossPulls(t *testing.T) {
+	t.Parallel()
 	c := usedConfig(t, usedRules())
 	p := fixture("dps").Players[0]
 	first := a01Buff(p, model.AuraApplied, 99000, auraFlask)

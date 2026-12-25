@@ -92,6 +92,7 @@ func TestActivityCellsRefused(t *testing.T) {
 // Every rank of the 15 player channel spells is held, not only the ranks one
 // log happened to show.
 func TestActivityChannelsEveryRank(t *testing.T) {
+	t.Parallel()
 	c, err := cfg.Load(seedDir)
 	if err != nil {
 		t.Fatal(err)

@@ -101,7 +101,12 @@ func TestReviewSurvivorCases(t *testing.T) {
 		{"null_map_value", "scoring.json", "count_penalties", func(d map[string]any) { d["count_penalties"] = map[string]any{"owned_death": nil} }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			dir := copyValidationData(t)
+			copyRules := copyValidationData
+			if tc.name == "encounter_append" {
+				// The full list: the repeated boss must be found behind every shipped one.
+				copyRules = copyData
+			}
+			dir := copyRules(t)
 			change(t, dir, tc.file, tc.edit)
 			refusedField(t, dir, tc.file, tc.field)
 		})

@@ -15,7 +15,7 @@ import (
 func TestLoadDirCleaning(t *testing.T) {
 	for _, kind := range []string{"symlink", "missing", "empty"} {
 		t.Run(kind, func(t *testing.T) {
-			dir := copyData(t)
+			dir := copyValidationData(t)
 			want := load(t, dir).Snapshot()
 			path := dir + string(os.PathSeparator) + "missing" + string(os.PathSeparator) + ".."
 			switch kind {
@@ -50,7 +50,7 @@ func TestLoadDirReadError(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{"scoring.json", "instances.json"} {
 		t.Run(name, func(t *testing.T) {
-			dir := copyData(t)
+			dir := copyValidationData(t)
 			if err := os.Remove(filepath.Join(dir, name)); err != nil {
 				t.Fatal(err)
 			}

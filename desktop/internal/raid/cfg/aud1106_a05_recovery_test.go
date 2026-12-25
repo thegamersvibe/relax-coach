@@ -3,6 +3,7 @@ package cfg_test
 import "testing"
 
 func TestA05RecoveryLoader(t *testing.T) {
+	t.Parallel()
 	dir := copyData(t)
 	change(t, dir, "healer-support.json", func(d map[string]any) {
 		d["mana_recovery"] = []any{

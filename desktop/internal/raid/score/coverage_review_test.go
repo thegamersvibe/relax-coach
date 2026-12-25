@@ -39,6 +39,7 @@ func withoutPlayer(f model.Fight, p model.Actor) model.Fight {
 // single-tanked boss lowers his coverage (his peer parts are unmeasured there).
 // Two tanks and three DPS; the second tank is absent from the last boss.
 func TestStockSingleTankedBossLowersCoverage(t *testing.T) {
+	t.Parallel()
 	c := config(t)
 	for _, tc := range []struct {
 		name         string

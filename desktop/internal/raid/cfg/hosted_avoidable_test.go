@@ -18,6 +18,7 @@ func avoidableDocument(t *testing.T, section string) []byte {
 }
 
 func TestHostedAvoidableSharedSiteFixture(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile("testdata/hosted-rules/raid-rules-avoidable-cases.json")
 	if err != nil {
 		t.Fatal(err)

@@ -47,7 +47,7 @@ func sourcedForeverConfig(t *testing.T, source string) cfg.Config {
 		t.Fatal(err)
 	}
 	files["baseline-forever.json"] = &fstest.MapFile{Data: raw}
-	c, err := cfg.LoadFS(files)
+	c, err := loadRules(t, files, nil)
 	if err != nil {
 		t.Fatalf("snapshot with source %q refused: %v", source, err)
 	}
@@ -130,6 +130,7 @@ func TestForeverWarcraftLogsCellBehindReaderSwitch(t *testing.T) {
 
 // The switch never touches a foreverlogs boss, named or by default.
 func TestForeverForeverLogsCellIgnoresWarcraftLogsSwitch(t *testing.T) {
+	t.Parallel()
 	f := sourcedFight()
 	want := score.Score([]model.Fight{f}, nil, nil, foreverConfig(t)) // no source key
 	for _, c := range []cfg.Config{foreverConfig(t), sourcedForeverConfig(t, "foreverlogs")} {

@@ -15,7 +15,8 @@ class CleanupUsesTests(unittest.TestCase):
 
     def test_pinned_archive_regenerates_byte_identical_data_and_counts(self):
         g=self.module()
-        self.assertIn('CLEANUP_USES_ZIP',os.environ,'set the pinned archive path (no silent skip)')
+        if 'CLEANUP_USES_ZIP' not in os.environ:
+            self.fail('set CLEANUP_USES_ZIP to the pinned archive path (no silent skip)')
         archive=Path(os.environ['CLEANUP_USES_ZIP'])
         text=g.generate(archive)
         self.assertEqual(text,(ROOT/'addon/RelaxQuestPlanner/Core/CleanupUses.lua').read_text())

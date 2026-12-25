@@ -32,6 +32,7 @@ var a1Encounters = []struct {
 
 // T1.1: the six load and validate, on the disk tree and the embedded tree.
 func TestA1NewEncountersLoadAndValidate(t *testing.T) {
+	t.Parallel()
 	for _, dir := range []string{"../../../../rules/raid", "../../../raidrules/raid_rules"} {
 		c, err := cfg.Load(dir)
 		if err != nil {
@@ -62,6 +63,7 @@ func TestA1NewEncountersLoadAndValidate(t *testing.T) {
 // Anara Chillwind is in both files; changing her candidate entry (and
 // dropping every other candidate) leaves Encounter(3341) as enabled says.
 func TestA1CandidateFileNeverRead(t *testing.T) {
+	t.Parallel()
 	base, err := cfg.LoadFS(shippedRules)
 	if err != nil {
 		t.Fatal(err)
@@ -104,6 +106,7 @@ func TestA1CandidateFileNeverRead(t *testing.T) {
 // an unknown spell (not an unknown encounter), and a new encounter is a
 // valid progress boss (its mechanic is then off).
 func TestA1HostedOfficerEntriesForNewEncounters(t *testing.T) {
+	t.Parallel()
 	var parts []string
 	for _, e := range a1Encounters {
 		parts = append(parts, `{"encounterId":`+itoa(e.id)+`,"spellId":`+itoa(e.spell)+`,"enabled":true,"weight":0.5}`)
