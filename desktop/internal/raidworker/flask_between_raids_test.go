@@ -67,6 +67,12 @@ func TestFlaskBetweenRaids(t *testing.T) {
 		// stranger's, and from "o" on the raid is another player's.
 		{"stranger's flask in town", "A 0 s B", []string{a0, b0}},
 		{"logger's flask, then a raid without the logger", "PA m f o PB", []string{a0, b0}},
+		{"raid B's second pull with another player", "A 0 f o B me PB", []string{a0, b0 + " | " + b1}},
+		// Only a buff the player put on himself: another caster's name must
+		// not reach the copy, nor make him its logger.
+		{"stranger's buff on a raider", "A 0 g B", []string{a0, b0}},
+		{"stranger's buff on top of the own flask", "A 0 f g B", []string{a0, b1}},
+		{"logger's buff on a raider, then a raid without the logger", "PA m o i PB", []string{a0, b0}},
 		// A header drops what a run handed over, also when nothing was read
 		// between the zone line and the header.
 		{"zone line into raid B, header", "A 0 f Z H B", []string{a0, b0}},
@@ -87,7 +93,7 @@ func TestFlaskBetweenRaids(t *testing.T) {
 
 // No copy names a player who is only in the gap before its raid.
 func TestCopyLeavesStrangersOut(t *testing.T) {
-	raw := flaskWire(t, "A 0 s f B")
+	raw := flaskWire(t, "A 0 s f g B")
 	runs, err := Analyze(context.Background(), bytes.NewReader(raw), d16gConfig(t))
 	if err != nil || len(runs) != 2 {
 		t.Fatalf("runs=%d %v", len(runs), err)
@@ -153,9 +159,11 @@ func flaskWire(t *testing.T, steps string) []byte {
 		l.zone(ms, id, "Zone", diff)
 		ms += 1000
 	}
-	flask := func(event string) {
-		l.line(ms, event, append(append(fixture.Actor(l.p), fixture.Actor(l.p)...), "900101", fixture.Text("Synthetic Flask"), "0x1", "BUFF")...)
+	logger := l.p
+	cast := func(event string, by model.Actor) {
+		l.line(ms, event, append(append(fixture.Actor(by), fixture.Actor(l.p)...), "900101", fixture.Text("Synthetic Flask"), "0x1", "BUFF")...)
 	}
+	flask := func(event string) { cast(event, l.p) }
 	for _, s := range strings.Fields(steps) {
 		switch s {
 		case "A": // raid A with one boss
@@ -177,6 +185,8 @@ func flaskWire(t *testing.T, steps string) []byte {
 			boss(3052, 3345, 243)
 		case "o": // the raid goes on without the logger
 			l.p = flaskOther
+		case "me": // the logger is back
+			l.p = logger
 		case "Q": // a pull on map 1 without difficulty: inferred instance
 			boss(1, 700009, 0)
 		case "W": // the outdoor boss (map 1, difficulty 1)
@@ -204,6 +214,10 @@ func flaskWire(t *testing.T, steps string) []byte {
 			l.p = flaskStranger
 			flask("SPELL_AURA_APPLIED")
 			l.p = p
+		case "g": // a stranger puts it on the raider
+			cast("SPELL_AURA_APPLIED", flaskStranger)
+		case "i": // the logger puts it on the raider
+			cast("SPELL_AURA_APPLIED", logger)
 		case "F":
 			flask("SPELL_AURA_REFRESH")
 		case "r":

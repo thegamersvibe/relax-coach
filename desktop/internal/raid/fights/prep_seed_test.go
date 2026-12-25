@@ -30,6 +30,8 @@ func TestPrepSeedAcrossRuns(t *testing.T) {
 	drink := aura(model.AuraApplied, elixir)
 	stranger := on
 	stranger.Src, stranger.Dst = bram, bram // in no pull
+	given, taken := on, off                 // Alia's buff, by Bram
+	given.Src, taken.Src = bram, bram
 	for _, tc := range []struct {
 		name string
 		gap  []model.Event // between the first pull of 42 and the zone-in to 43
@@ -42,6 +44,9 @@ func TestPrepSeedAcrossRuns(t *testing.T) {
 		{"removed outside", []model.Event{zone(0, 0), on, off}, nil, nil},
 		{"header", []model.Event{zone(0, 0), on, header}, nil, nil},
 		{"a stranger outside", []model.Event{zone(0, 0), stranger, on}, []int{2}, []int64{flask}},
+		{"given by another player", []model.Event{zone(0, 0), given}, nil, nil},
+		{"her own, then given again", []model.Event{zone(0, 0), on, given}, []int{1}, []int64{flask}},
+		{"her own, removed by another", []model.Event{zone(0, 0), on, taken}, nil, nil},
 		{"zone line in, header", []model.Event{zone(0, 0), on, zone(43, 2), header}, nil, nil},
 		{"zone line in, exit, header", []model.Event{zone(0, 0), on, zone(43, 2), zone(0, 0), header}, nil, nil},
 		// The header keeps what was read after the hand-over: it ends no run.
@@ -90,5 +95,20 @@ func TestPrepSeedAcrossRuns(t *testing.T) {
 	}
 	if got := runs[1].Fights[0].PrepAuras[alia.ID]; !reflect.DeepEqual(got, []int64{flask}) {
 		t.Errorf("open pull: buffs %v, want the flask", got)
+	}
+	// Bram pulls first, Alia only later: her line is kept too.
+	first := pull(9, 43)
+	first[1].Info.PlayerID, first[2].Src = bram.ID, bram
+	es = append(append([]model.Event{zone(42, 2)}, pull(7, 42)...), zone(0, 0), on, zone(43, 2))
+	es = append(append(es, first...), pull(10, 43)...)
+	for i := range es {
+		es[i].TimeMs, es[i].Offset, es[i].Len = int64(1000*(i+1)), int64(100*i), 100
+	}
+	runs = build(t, es, p).Runs
+	if len(runs) != 2 || len(runs[1].Fights) != 2 {
+		t.Fatalf("later pull: runs=%d", len(runs))
+	}
+	if got, want := runs[1].PrepSeed, [][2]int64{{600, 100}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("later pull: seed lines %v, want %v", got, want)
 	}
 }

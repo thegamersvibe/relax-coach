@@ -142,8 +142,8 @@ type Run struct {
 	// still open when this run read its first line. What an ending run leaves
 	// open for the next one (see flush): nothing when a header ends it;
 	// otherwise, after an instance with a nonzero id and difficulty, only
-	// buffs read outside since its exit; after any other run, every open
-	// buff. The end of the file ends a run the same way, with no run after it.
+	// buffs players put on themselves outside since its exit; after any other
+	// run, every open buff. The end of the file ends a run the same way, with no run after it.
 	// The worker's trimmed copy puts these lines before the run's own. Never
 	// part of the night file, the pack or a fight's identity.
 	// Only the lines of players in the run's pulls are kept (ofPulls). A
@@ -286,8 +286,9 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		return Result{}, err
 	}
 	var result Result
-	// outside holds the buffs read since the pending exit. They are in prep
-	// too, for a return to the run; flush hands them to the next run.
+	// outside holds the buffs players put on themselves since the pending
+	// exit. They are in prep too, for a return to the run; flush hands them
+	// to the next run.
 	var prep, outside prepCarry
 	if p.DetailsFor != nil && len(p.PrepAuraCategories) > 0 {
 		prep, outside = prepCarry{}, prepCarry{}
@@ -740,7 +741,9 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		}
 		if !enabled {
 			prep.observe(e, p.PrepAuraCategories)
-			if pendingExit {
+			// Only a buff the player put on himself is handed over: another's
+			// line would carry that caster into the worker's copy.
+			if pendingExit && (e.Kind == model.AuraRemoved || e.Src.ID == e.Dst.ID) {
 				outside.observe(e, p.PrepAuraCategories)
 			}
 			return nil
