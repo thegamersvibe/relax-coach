@@ -78,6 +78,7 @@ func TestActiveTimesRejectsNegativeBossDuration(t *testing.T) {
 }
 
 func TestActiveTimesUsesValidatedSnapshot(t *testing.T) {
+	t.Parallel()
 	c, err := cfg.Load("../../../../rules/raid")
 	if err != nil {
 		t.Fatal(err)

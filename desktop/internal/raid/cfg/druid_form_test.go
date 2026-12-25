@@ -41,6 +41,20 @@ func druidRules(t *testing.T) map[string]map[string]any {
 	return out
 }
 
+// sampleRules is the class sample in the same form.
+func sampleRules(t *testing.T) map[string]map[string]any {
+	t.Helper()
+	out := map[string]map[string]any{}
+	for name, f := range sampleConfig(t) {
+		var v map[string]any
+		if err := json.Unmarshal(f.Data, &v); err != nil {
+			t.Fatal(err)
+		}
+		out[name] = v
+	}
+	return out
+}
+
 func loadDruidRules(t *testing.T, rules map[string]map[string]any) error {
 	t.Helper()
 	files := fstest.MapFS{}
@@ -64,6 +78,7 @@ func ids(v any) []int64 {
 }
 
 func TestDruidForm_RulesValidate(t *testing.T) {
+	t.Parallel()
 	rules := druidRules(t)
 	forms, ok := rules["specs.json"]["druid_forms"].(map[string]any)
 	if !ok {
@@ -142,7 +157,7 @@ func TestDruidForm_RulesValidate(t *testing.T) {
 			r["scoring.json"]["druid_form"].(map[string]any)["dominant_share"] = 1.01
 		}, "druid_form"},
 	} {
-		r := druidRules(t)
+		r := sampleRules(t)
 		tc.mutate(r)
 		err := loadDruidRules(t, r)
 		if err == nil || !strings.Contains(err.Error(), tc.err) {
@@ -151,7 +166,7 @@ func TestDruidForm_RulesValidate(t *testing.T) {
 	}
 
 	// The edges themselves load: min_form_share 1, dominant_share 1.
-	r := druidRules(t)
+	r := sampleRules(t)
 	r["scoring.json"]["druid_form"] = map[string]any{"min_form_share": 1, "dominant_share": 1}
 	if err := loadDruidRules(t, r); err != nil {
 		t.Fatalf("edge values refused: %v", err)

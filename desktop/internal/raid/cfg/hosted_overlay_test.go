@@ -43,6 +43,7 @@ func groupsOf(card cfg.PrepCard) ([]string, int64) {
 // The shared golden laid over the built-in files: every card field, the
 // penalty, the slots and the rules source come from the document.
 func TestHostedOverlayGolden(t *testing.T) {
+	t.Parallel()
 	c := hostedConfig(t, hostedFixture(t, "raid-prep-rules-v1.json"))
 	builtIn, err := cfg.LoadFS(shippedRules)
 	if err != nil {
@@ -132,6 +133,7 @@ func editedGolden(t *testing.T, edit func(map[string]any)) []byte {
 }
 
 func TestHostedOverlayPenaltyAndSlots(t *testing.T) {
+	t.Parallel()
 	c := hostedConfig(t, editedGolden(t, func(d map[string]any) {
 		d["penalties"] = map[string]any{"missingPrepItem": 40}
 		d["enchants"] = map[string]any{"slots": []any{"chest", "head"}}
@@ -156,6 +158,7 @@ func TestHostedOverlayPenaltyAndSlots(t *testing.T) {
 }
 
 func TestHostedOverlayBuiltInSource(t *testing.T) {
+	t.Parallel()
 	c, err := cfg.LoadFS(shippedRules)
 	if err != nil {
 		t.Fatal(err)
@@ -174,6 +177,7 @@ func TestHostedOverlayBuiltInSource(t *testing.T) {
 // The app refuses on top of the site only what its loader refuses: a ticked
 // requirement no pull can meet (owner ruling), and a blank name.
 func TestHostedOverlayAppRefusals(t *testing.T) {
+	t.Parallel()
 	for name, edit := range map[string]func(map[string]any){
 		"food ticked, every food retired": func(d map[string]any) {
 			for _, e := range d["catalogue"].([]any) {
@@ -214,6 +218,7 @@ func TestHostedOverlayAppRefusals(t *testing.T) {
 // prep-rules group, every app spec profile may carry a card, and the alcohol
 // ids are the auras policy's.
 func TestHostedVocabularyFitsTheApp(t *testing.T) {
+	t.Parallel()
 	c, err := cfg.LoadFS(shippedRules)
 	if err != nil {
 		t.Fatal(err)
@@ -251,6 +256,7 @@ func TestHostedVocabularyFitsTheApp(t *testing.T) {
 // app's loader after translation: the app is not stricter than the site. Each
 // spec card keyed by an app profile is kept; any other id is left out.
 func TestHostedOverlayAtLimitsDocumentLoads(t *testing.T) {
+	t.Parallel()
 	c := hostedConfig(t, hostedFixture(t, "raid-prep-rules-at-limits.json"))
 	if c.ConfigVersion() != c.Scoring.Version+"+rules.3" {
 		t.Fatalf("config version %q", c.ConfigVersion())
@@ -270,6 +276,7 @@ func TestHostedOverlayAtLimitsDocumentLoads(t *testing.T) {
 // with no aura id (Flask of Petrification, itemId 13506) keeps the officers'
 // rules, and that flask never stands in for the listed spell.
 func TestHostedSpellIDMayEqualABuiltInItemID(t *testing.T) {
+	t.Parallel()
 	raw := editedGolden(t, func(d map[string]any) {
 		d["catalogue"] = append(d["catalogue"].([]any), map[string]any{"spellId": 13506, "name": "Synthetic Stoneskin Flask", "category": "flask"})
 		d["roles"].(map[string]any)["tank"].(map[string]any)["flask"] = map[string]any{"required": true, "only": []any{13506}}
