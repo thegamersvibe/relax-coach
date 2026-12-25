@@ -85,7 +85,8 @@ func (l *clockLog) genPull(start, id int64, p genPull, players []model.Actor, du
 // (TestR162MapZeroTwoPullsClockIsRefused).
 func knownMapZero(t *testing.T, err error, trash bool, source Analysis, copied []Analysis) bool {
 	t.Helper()
-	if trash != errors.Is(err, ErrTrimDifference) || trash != (len(copied) == 1) || !trash && source.Bosses != 2 {
+	if trash && (!errors.Is(err, ErrTrimDifference) || len(copied) != 1) ||
+		!trash && (!errors.Is(err, ErrNightIdentity) || len(copied) != 0 || source.Bosses != 2) {
 		return false
 	}
 	if !trash {

@@ -442,6 +442,7 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		r.Details = append(r.Details, d)
 		facts = append(facts, fact)
 		f, ended = nil, false
+		afterBuffs, buffsBound = false, 0
 	}
 	// petOwners links a unit to its owner as the run's lines show it (an
 	// advanced block's owner field, a summon's source), player or not, so
@@ -809,10 +810,6 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		}
 		r.LastOffset, r.LastLen = e.Offset, e.Len
 		start := e.Kind == model.EncounterStart && e.Enc != nil
-		if start {
-			afterBuffs, buffsBound = buffsOnly, 0
-		}
-		buffsOnly = buffsOnly && opensBuff(e, p.PrepAuraCategories)
 		stop := e.Kind == model.EncounterEnd && e.Enc != nil
 		if start {
 			delete(seenEnds, e.Enc.ID)
@@ -846,7 +843,9 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 		}
 		if start {
 			f = &model.Fight{Boss: true, EncounterID: e.Enc.ID, Name: e.Enc.Name, InstanceID: e.Enc.InstanceID.V, DifficultyID: e.Enc.Difficulty, GroupSize: int(e.Enc.GroupSize), StartMs: e.TimeMs}
+			afterBuffs = buffsOnly
 		}
+		buffsOnly = buffsOnly && opensBuff(e, p.PrepAuraCategories)
 		if stop && f != nil && f.Boss && f.EncounterID == e.Enc.ID && e.Enc.FightMs.Present {
 			clock = max(clock, f.StartMs+e.Enc.FightMs.V) // the END carries its fight's length
 			// It corroborates the END only from a START that vouches for

@@ -1930,10 +1930,17 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "afterBuffs, buffsBound = buffsOnly, 0",
-    "new": "afterBuffs, buffsBound = afterBuffs || buffsOnly, 0",
+    "old": "\t\t\tafterBuffs = buffsOnly\n",
+    "new": "\t\t\tafterBuffs = true\n",
     "killed_by": "TestBuffLinesBeforeTheFirstBoss",
     "rule": "only the run's first boss follows its buff lines"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "afterBuffs, buffsBound = false, 0",
+    "new": "afterBuffs = false",
+    "killed_by": "TestBuffsBoundEndsWithItsBoss",
+    "rule": "the bound of a boss after buff lines ends with that boss"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",

@@ -81,3 +81,32 @@ func TestBuffLinesBeforeTheFirstBoss(t *testing.T) {
 		})
 	}
 }
+
+// The bound belongs to that boss alone: a later run that opens with an END of
+// no pull, then a line of its tail, reads as it does without the flask run.
+func TestBuffsBoundEndsWithItsBoss(t *testing.T) {
+	const flask = 900101
+	info := func(ms int64) model.Event {
+		return modeltest.At(ms).Info(model.Combatant{PlayerID: alia.ID}).Build()
+	}
+	lone := instanceBoss(11, 0, 43, 20)
+	stray := lone[len(lone)-1]
+	stray.TimeMs = 121000
+	second := []model.Event{headerAt(0, headerRaw), raidZone(1), info(100), stray, info(121250)}
+	second = append(second, instanceBoss(12, 2000, 43, 20)...)
+	second = append(second, outdoorZone(60000, 0, 0))
+	first := []model.Event{headerAt(0, headerRaw), raidZone(1), {Kind: model.AuraApplied, TimeMs: 90000, Src: alia, Dst: alia, SpellID: flask, AuraType: "BUFF"}}
+	first = append(first, instanceBoss(10, 120000, 43, 20)...)
+	end := &first[len(first)-1]
+	end.Enc.FightMs = model.Some(end.TimeMs - 120000 + 500)
+	first = append(first, outdoorZone(end.TimeMs+1000, 0, 0))
+	p := params()
+	p.PrepAuraCategories = map[int64]string{flask: "flask"}
+	alone, both := build(t, second, p).Runs, build(t, append(first, second...), p).Runs
+	if len(alone) != 1 || len(both) != 2 {
+		t.Fatalf("%d and %d runs, want 1 and 2", len(alone), len(both))
+	}
+	if alone[0].AmbiguousClock || both[0].AmbiguousClock || both[1].AmbiguousClock || both[1].EndMs != alone[0].EndMs {
+		t.Fatalf("ambiguous alone=%v both=%v,%v, ends %d and %d", alone[0].AmbiguousClock, both[0].AmbiguousClock, both[1].AmbiguousClock, alone[0].EndMs, both[1].EndMs)
+	}
+}
