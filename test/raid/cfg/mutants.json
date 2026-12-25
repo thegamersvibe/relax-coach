@@ -73,8 +73,8 @@
   },
   {
     "file": "desktop/internal/raid/cfg/lookup.go",
-    "old": "groupSize > c.Instances.RaidGroupSizeAbove",
-    "new": "groupSize >= c.Instances.RaidGroupSizeAbove",
+    "old": "if groupSize > c.Instances.RaidGroupSizeAbove {\n\t\treturn model.RunRaid, false",
+    "new": "if groupSize >= c.Instances.RaidGroupSizeAbove {\n\t\treturn model.RunRaid, false",
     "killed_by": "TestInstanceClassification"
   },
   {
@@ -82,6 +82,42 @@
     "old": "return model.RunRaid, false",
     "new": "return model.RunRaid, true",
     "killed_by": "TestInstanceClassification"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/lookup.go",
+    "old": "if i.Kind != \"raid\" {",
+    "new": "if i.Kind == \"raid\" {",
+    "killed_by": "TestInstanceKindFullList"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/lookup.go",
+    "old": "if groupSize <= 0 || groupSize > c.Instances.RaidGroupSizeAbove {",
+    "new": "if true {",
+    "killed_by": "TestInstanceKindFullList"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/lookup.go",
+    "old": "if groupSize <= 0 || groupSize > c.Instances.RaidGroupSizeAbove {",
+    "new": "if groupSize < 0 || groupSize > c.Instances.RaidGroupSizeAbove {",
+    "killed_by": "TestInstanceClassification"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/lookup.go",
+    "old": "if groupSize <= 0 || groupSize > c.Instances.RaidGroupSizeAbove {",
+    "new": "if groupSize <= 0 || groupSize >= c.Instances.RaidGroupSizeAbove {",
+    "killed_by": "TestSeedRaidInstances"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/lookup.go",
+    "old": "if groupSize <= 0 || groupSize > c.Instances.RaidGroupSizeAbove {",
+    "new": "if groupSize <= 0 || groupSize > 5 {",
+    "killed_by": "TestInstanceClassification"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/lookup.go",
+    "old": "\t\t\tbreak\n",
+    "new": "\t\t\treturn model.RunUnknown, true\n",
+    "killed_by": "TestInstanceKindFullList"
   },
   {
     "file": "desktop/internal/raid/cfg/lookup.go",

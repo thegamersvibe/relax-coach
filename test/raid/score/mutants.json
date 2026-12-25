@@ -3258,6 +3258,20 @@
     "rule": "ALIVE time alive restarts at the effective revival (cfg.Revivals), corpse audit"
   },
   {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if model.RaidAdmitted(fights, c.InstanceKind) {",
+    "new": "if false && model.RaidAdmitted(fights, c.InstanceKind) {",
+    "killed_by": "TestR11MixedNightUnscoredOffTankGetsReason",
+    "rule": "R11: a raid boss fight anywhere in the night ranks it"
+  },
+  {
+    "file": "desktop/internal/raid/score/score.go",
+    "old": "if model.RaidAdmitted(fights, c.InstanceKind) {",
+    "new": "if false && model.RaidAdmitted(fights, c.InstanceKind) {",
+    "killed_by": "TestR11SegmentedMixedNightNeverSilent",
+    "rule": "R11: segmented mixed night is ranked (producer path)"
+  },
+  {
     "file": "desktop/internal/raid/score/druid_form.go",
     "old": "\tfor _, e := range f.Events {\n",
     "new": "\tfor _, e := range slices.SortedStableFunc(slices.Values(f.Events), func(a, b model.Event) int { return int(a.TimeMs - b.TimeMs) }) {\n",

@@ -21,7 +21,14 @@ func TestRaidListedRunAdmitsEveryFight(t *testing.T) {
 				t.Run(fmt.Sprintf("%s/fight-instance=%d/detail=%v", listedKind, fightInstance, detail), func(t *testing.T) {
 					c := loaded.Snapshot()
 					c.Instances.Instances = append(c.Instances.Instances, cfg.Instance{ID: 8888, Kind: listedKind, Name: "Synthetic Listed Instance"})
-					start, end := modeltest.Encounter(model.Encounter{ID: 424242, GroupSize: 5, InstanceID: model.Some(8888), Success: model.Some(1), FightMs: model.Some(60000)}, 200000, 260000)
+					// A listed raid needs a group above five to read as listed (at
+					// five or fewer it reads as unlisted); a listed dungeon is listed
+					// at five, where an unlisted fight instance is still unknown.
+					group := int64(5)
+					if listedKind == "raid" {
+						group = 6
+					}
+					start, end := modeltest.Encounter(model.Encounter{ID: 424242, GroupSize: group, InstanceID: model.Some(8888), Success: model.Some(1), FightMs: model.Some(60000)}, 200000, 260000)
 					es := []model.Event{{Kind: model.ZoneChange, Zone: &model.Zone{InstanceID: 8888}}, {Kind: model.Other, TimeMs: 1000}}
 					es = append(es, admissionReviewDamage(100000, 1)...)
 					es = append(es, start)

@@ -7,13 +7,24 @@ import (
 	"testing"
 )
 
+// A run no zone line names keeps its first pull's map; a pull on another map
+// opens its own run (#162).
 func TestRunKeepsFirstInferredInstance(t *testing.T) {
 	es := boss(7, 1000)
 	next := boss(8, 100000)
 	next[0].Enc.InstanceID = model.Some(99)
-	r := only(t, build(t, append(es, next...), params()))
-	if r.InstanceID != 42 || r.Kind != model.RunDungeon {
-		t.Fatal("later start replaced run's first inferred instance")
+	runs := build(t, append(es, next...), params()).Runs
+	if len(runs) != 2 || runs[0].InstanceID != 42 || runs[0].Kind != model.RunDungeon || runs[1].InstanceID != 99 || len(runs[0].Fights) != 1 || len(runs[1].Fights) != 1 {
+		t.Fatalf("runs=%+v; want map 42's boss, then map 99's", runs)
+	}
+	// A later pull on the same map stays in the run and doesn't change its
+	// difficulty: trash after it still carries the first pull's.
+	again := boss(8, 100000)
+	again[0].Enc.Difficulty = 0
+	trash := modeltest.At(200000).Src(giant).Dst(bram).Damage(10, -1).Landed().Build()
+	run := only(t, build(t, append(append(boss(7, 1000), again...), trash), params()))
+	if n := len(run.Fights); n != 3 || run.Fights[2].Boss || run.Fights[2].DifficultyID != 2 {
+		t.Fatalf("fights=%+v; want two bosses, then trash at the first pull's difficulty 2", run.Fights)
 	}
 }
 func TestOwnerIncomingIsNotPlayerIncoming(t *testing.T) {

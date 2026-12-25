@@ -15,7 +15,7 @@ import (
 // Unknown runs and index-only fights are not judged; dungeon scores have no rank.
 //
 // Score has no segmented run, so it labels the run from the fights' own
-// admission (the last admitted fight); producers holding a fights.Run use
+// admission (see admittedKind); producers holding a fights.Run use
 // NewNight with the kind segmentation assigned.
 func Score(fights []model.Fight, deaths []model.Death, reports []model.PrepReport, c cfg.Config) []model.NightScore {
 	n := NewNight(admittedKind(fights, c), fights, reports, c)
@@ -31,7 +31,7 @@ func Score(fights []model.Fight, deaths []model.Death, reports []model.PrepRepor
 // Fight must then see every fight with its events, in run order.
 type Night struct {
 	c       cfg.Config
-	kind    model.RunKind // main's ranking label, from fight admission
+	kind    model.RunKind // ranking label, from fight admission (admittedKind)
 	runKind model.RunKind // segmentation's run label (fights.Run.Kind)
 	// counted: rows each player had in the night score; read only under
 	// Kills only (scoring 1.10.5 section 12).
@@ -281,20 +281,20 @@ func (n *Night) Dropped() []model.DroppedPull {
 	return append([]model.DroppedPull(nil), n.dropped...)
 }
 
-// admittedKind is main's ranking label: the last admitted fight's kind, and
-// unknown for a raid label without an admitted boss fight.
+// admittedKind is the ranking label from fight admission: raid when any boss
+// is itself admitted as a raid fight (model.RaidAdmitted, the run's own rule;
+// R11, 1.9.13: a mixed night whose last boss reports a dungeon still ranks its
+// raid boss pulls); otherwise the last admitted fight's kind other than raid,
+// so trash never supplies the raid label, and unknown without one.
 func admittedKind(fights []model.Fight, c cfg.Config) model.RunKind {
-	kind := model.RunUnknown
-	admittedBoss := false
-	for _, f := range fights {
-		k, _ := f.AdmissionKind(c.InstanceKind)
-		if k != model.RunUnknown {
-			kind = k
-			admittedBoss = admittedBoss || f.Boss
-		}
+	if model.RaidAdmitted(fights, c.InstanceKind) {
+		return model.RunRaid
 	}
-	if kind == model.RunRaid && !admittedBoss {
-		return model.RunUnknown
+	kind := model.RunUnknown
+	for _, f := range fights {
+		if k, _ := f.AdmissionKind(c.InstanceKind); k != model.RunUnknown && k != model.RunRaid {
+			kind = k
+		}
 	}
 	return kind
 }
