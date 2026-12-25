@@ -66,9 +66,9 @@ func addsLine(pull int, p model.Part, role string) string {
 	case t >= fullTenths:
 		fmt.Fprintf(&l, "That's at least 30%% more than our typical %s, who did %s.", who, typical)
 	case t < typicalTenths:
-		fmt.Fprintf(&l, "That's %s our typical %s, who did %s.", percentOff(big.NewRat(typicalTenths-t, 1400), "less"), who, typical)
+		fmt.Fprintf(&l, "That's %s our typical %s, who did %s.", percentOff(big.NewRat(typicalTenths-t, 2*typicalTenths), "less"), who, typical)
 	default:
-		fmt.Fprintf(&l, "That's %s our typical %s, who did %s.", percentOff(big.NewRat(t-typicalTenths, 1000), "more"), who, typical)
+		fmt.Fprintf(&l, "That's %s our typical %s, who did %s.", percentOff(big.NewRat(3*(t-typicalTenths), 10*(fullTenths-typicalTenths)), "more"), who, typical)
 	}
 	return l.String()
 }
