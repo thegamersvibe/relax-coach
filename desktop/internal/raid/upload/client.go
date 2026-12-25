@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"log"
 	"mime"
 	"net"
 	"net/http"
@@ -230,6 +232,27 @@ func validToken(s string) bool {
 	return len(s) > 0 && len(s) <= 128 && strings.IndexFunc(s, func(r rune) bool { return r <= 32 || r >= 127 }) < 0
 }
 func (c *Client) Linked() bool { c.mu.RLock(); defer c.mu.RUnlock(); return c.token != "" }
+
+// linkSaveError is a failed save of the site link. Settings shows its text, so
+// that stays one plain sentence: the cause can hold file paths, and with them
+// the Windows user name. errors.Is and errors.As still reach the cause.
+type linkSaveError struct{ cause error }
+
+func (e *linkSaveError) Error() string { return "could not save private site link" }
+func (e *linkSaveError) Unwrap() error { return e.cause }
+
+// saveCause names the step that failed and the system's reason, without paths.
+func saveCause(err error) string {
+	var link *os.LinkError
+	if errors.As(err, &link) {
+		return link.Op + ": " + link.Err.Error()
+	}
+	var path *fs.PathError
+	if errors.As(err, &path) {
+		return path.Op + ": " + path.Err.Error()
+	}
+	return err.Error()
+}
 func (c *Client) saveToken(token string) error {
 	if !validToken(token) {
 		return errors.New("invalid private site link")
@@ -237,7 +260,8 @@ func (c *Client) saveToken(token string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if err := c.writeTokenFile(token); err != nil {
-		return errors.New("could not save private site link")
+		log.Printf("Guild upload could not save private site link: %s", saveCause(err))
+		return &linkSaveError{err}
 	}
 	c.token = token
 	c.linkGen++

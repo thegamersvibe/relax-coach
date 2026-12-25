@@ -3,6 +3,8 @@
 package upload
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -85,4 +87,24 @@ func TestPrivateWriteDoesNotRetryOtherErrors(t *testing.T) {
 	if err == nil || transientRename(err) || time.Since(start) > 100*time.Millisecond {
 		t.Fatalf("non-transient error retried or misread: %v after %s", err, time.Since(start))
 	}
+}
+
+// The case from the field, end to end: another program keeps the link file open
+// past the retry time, so the rename fails for good.
+func TestFailedLinkSaveKeepsTheWindowsRenameError(t *testing.T) {
+	c, link := approvedLinkClient(t)
+	target := filepath.Join(c.dir, "device-token")
+	if err := os.WriteFile(target, []byte("x"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	h := holdOpen(t, target)
+	defer windows.CloseHandle(h)
+	logs := captureLog(t)
+	done, err := c.PollLink(context.Background(), link)
+	var cause *os.LinkError
+	if done || !errors.As(err, &cause) || cause.Op != "rename" || !transientRename(err) {
+		t.Fatalf("cause lost: done=%v %#v", done, err)
+	}
+	checkFailedSave(t, c, err, logs.String(), "rename")
+	t.Logf("logged: %s", logs.String())
 }
