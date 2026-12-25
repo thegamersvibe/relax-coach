@@ -110,9 +110,9 @@ catalogue's `flask`, `elixir` and `food` items:
   last point that cleared preparation, and no removal line follows.
 - Two things clear it: leaving an instance that has a difficulty without
   rejoining it within 30 minutes, and a log header that ends a run. A buff
-  gained outside after such an exit is kept for the next run, if the player put
-  it on himself. One that another player gave him last (a Juju, for example) is
-  not.
+  gained outside after such an exit is kept for the next run, if its last
+  "applied" or "refresh" line names the player himself as the caster. One that
+  another player gave him last (a Juju, for example) is not kept.
 - A log header that comes before the next run has begun (only zone lines since
   its zone line) drops what was kept for that run. It drops nothing else.
 - So a flask drunk inside the first raid, or before a new log header, still

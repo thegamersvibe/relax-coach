@@ -75,8 +75,8 @@ below still refuse any copy whose night differs from the source's.
 
 Three kinds of buff lines are never put before the span: those of a player who
 is in none of the run's pulls, those read after the previous raid when a log
-header follows before the run's first line, and those that show another caster
-and were read after leaving the previous raid.
+header follows before the run's first line, and those read after leaving the
+previous raid that don't name the player himself as the caster.
 
 Reparse and score the exact published bytes before selecting their pack. Require
 exactly one matching night and compare the **whole canonical night** with the same

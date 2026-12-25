@@ -172,8 +172,8 @@ var buildObserver func(events []model.Event, p Params, r Result, err error)
 type prepCarry map[string]map[int64]prepLine // player -> spell -> line
 
 // prepLine is the line that opened a buff: its clock and place in the log.
-// given marks one that another unit put on the player, handed one that an
-// ended run handed to the next.
+// given marks one whose caster is another unit or not named, handed one that
+// an ended run handed to the next.
 type prepLine struct {
 	ms, offset, length int64
 	given, handed      bool
@@ -433,8 +433,8 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	flush := func(end int64, cut bool) {
 		// A split header starts a new session, unlike a confirmed reload.
 		// A buff read inside a raid does not reach the next one either; one
-		// read outside after the exit does. Retain the prelude before the
-		// first zone-in.
+		// read outside after the exit does, unless it is given (hand). Retain
+		// the prelude before the first zone-in.
 		newSession, resetPrep := cut, cut || instance != 0 && difficulty != 0
 		if pendingExit {
 			// Later outside lines (including headers/EOF) cannot move the exit.
