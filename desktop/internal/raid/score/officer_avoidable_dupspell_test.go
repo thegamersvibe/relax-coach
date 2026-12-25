@@ -41,6 +41,7 @@ func spitStayFight() model.Fight {
 // count is the union, equal to the built-in per-spell count (3 hits, 15000),
 // not the last mechanic's set (1 hit) and not one count per mechanic (4).
 func TestOfficerAvoidableDuplicateSpellCountsTheUnion(t *testing.T) {
+	t.Parallel()
 	f := spitStayFight()
 	tk := f.Players[0]
 	builtIn := avoidableCounts(t, f, twinMechanicConfig(t, "", true), tk).Evidence.Counts
@@ -129,6 +130,7 @@ func twinMechanicConfig(t *testing.T, section string, tankFirst bool) cfg.Config
 // count holds that hit once, equal to the built-in per-spell count (the union
 // of admitted hits), never once per mechanic and never only the last one's.
 func TestOfficerAvoidableDuplicateSpellCountsAHitOnce(t *testing.T) {
+	t.Parallel()
 	f := officerWaterFight()
 	a := f.Players[0]
 	builtIn := avoidableCounts(t, f, twinMechanicConfig(t, "", false), a).Evidence.Counts

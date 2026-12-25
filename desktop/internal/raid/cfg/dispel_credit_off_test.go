@@ -60,6 +60,7 @@ func TestDispelCreditOffValidation(t *testing.T) {
 
 // Shipped: Abolish Disease on Mycosis at Ancient of Decay, and nothing else.
 func TestShippedDispelCreditOff(t *testing.T) {
+	t.Parallel()
 	c, err := cfg.LoadFS(shippedRules)
 	if err != nil {
 		t.Fatal(err)

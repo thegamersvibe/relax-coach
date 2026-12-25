@@ -145,6 +145,9 @@ Activity:
 - A healer's own death never eases his comparison: the other healers' need is
   also read as if he had lived, and the lower of the two scores stands. The
   killing hit does not make him their patient; a wound from before it does.
+  Known gap: a priest with Spirit of Redemption is read from his late death
+  line, not from the hit. On our three December nights that moved Activity by
+  at most 0.2.
 
 ### Warcraft Logs baseline (scoring 1.11.0)
 
@@ -161,7 +164,7 @@ Activity:
   output part like a foreverlogs cell and writes
   `external:warcraft-logs:<date>`. The switch itself changes no night scored
   with a Forever Logs file except `configVersion`.
-- An app up to 1.9.18 refuses a Warcraft Logs file and keeps its cached Forever
+- An app up to 1.9.19 refuses a Warcraft Logs file and keeps its cached Forever
   Logs copy.
 
 ### Activity against the same spec (scoring 1.11.0)
@@ -898,7 +901,9 @@ The same release adds three corrections found replaying a raid night.
     after an exit and a timely return), keeps every later pull, whatever map
     the pull names.
   - Page naming: a run of a listed map is titled with the listed name at any
-    size. A run whose largest group is 1 to `RaidGroupSizeAbove` still
+    size, whatever zone name the log wrote. A map that is not listed keeps
+    the log's name, then its id. The night file always keeps the log's name.
+    A run whose largest group is 1 to `RaidGroupSizeAbove` still
     reads as no raid: unknown kind, the "Unlisted instance run" label, no
     notice and no published night. Trash with no size evidence (group 0)
     keeps the listed reading. Listing never makes a small farm a raid night.

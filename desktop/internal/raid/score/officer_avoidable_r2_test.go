@@ -46,6 +46,7 @@ func TestCarrierSplashWithoutAmountStillCounts(t *testing.T) {
 // neither carrier_splash_hits nor officer_carrier_hits.<id>; nothing else
 // changes.
 func TestOfficerCarrierCountOnlyWithBuiltInCarrierCount(t *testing.T) {
+	t.Parallel()
 	// The carrier is the retired Reeking Miasma rule on the listed spell
 	// 1328846 (Boiling Water moved to 1298630), so the officer entry names it.
 	section := `{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":true,"weight":0.5}],"progressBosses":[]}`

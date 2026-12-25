@@ -3238,5 +3238,11 @@
     "old": "if v.Entries > maxSafeCount {",
     "new": "if v.Entries > maxSafeCount+1 {",
     "killed_by": "TestForeverRefusesUnsafeCounts"
+  },
+  {
+    "file": "desktop/internal/raid/cfg/prep_rules.go",
+    "old": "if p.ID == id {",
+    "new": "if len(id) >= len(p.ID) && id[:len(p.ID)] == p.ID {",
+    "killed_by": "TestLoadersRefuseGearingStyleIDs"
   }
 ]

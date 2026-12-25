@@ -53,11 +53,17 @@ function UI:Update()
         out[#out + 1] = line(f)
     end
     if #out == 0 then out[1] = "Nothing found yet. Play a bit, then /reload or /coach." end
+    local why = s.talents and s.talents.why
+    if why then out[#out + 1] = "|cffffb454Talents could not be read (" .. tostring(why) .. ")|r" end
     local tp = c.talentPlan
+    local ask = tp and tp.unclear and tp.forks and FC.Gear:AskSpec(s.class, tp.unclear)
     if tp and tp.upcoming and tp.upcoming[1] then
         local up = {}
         for _, u in ipairs(tp.upcoming) do up[#up + 1] = u.level .. ": " .. u.name end
         out[#out + 1] = "|cffffd54fTalents next|r  " .. table.concat(up, ", ") .. "\n      |cff888888" .. tostring(tp.source) .. "|r"
+            .. (ask and ("\n      After that it depends on your spec. " .. ask) or "")
+    elseif ask then
+        out[#out + 1] = "|cffffd54fTalents next|r  Coach can't tell your spec yet. " .. ask
     end
     if c.stale and next(c.stale) then
         local keys = {}
@@ -180,6 +186,11 @@ function L:Show(force)
     c.levelUpShown = lvl
     local rows = self:Build(c)
     if #rows == 0 then
+        local why = c.snapshot.talents and c.snapshot.talents.why
+        if why then
+            FC:Print("Level " .. lvl .. ": your talents could not be read (" .. tostring(why) .. "). Nothing else to do right now.")
+            return false
+        end
         FC:Print("Level " .. lvl .. ": all set, nothing to do right now.")
         return false
     end
@@ -219,14 +230,16 @@ end)
 --   whose check doesn't match (cut short or edited).
 -- Client reads only: nothing is moved, used or bought. One thing is saved: the last bank read, per character, because the
 --   client only shows the bank while it is open. FC:Char().bank = { char = <read>, account = <read> }, each
---   { at = <unix seconds>, items = { "<item fields>", ... }, unknown = <items with no readable equip slot> }.
+--   { at = <unix seconds>, items = { "<item fields>", ... }, unknown = <items with no readable equip slot>,
+--     added = { "<item fields>", ... } }: added is what later, unfinished reads saw on top of items. It is part of the bank
+--   until a trusted read replaces both, or a read doesn't show the item and the character carries it.
 -- Forever 1.60.1.71619 has the tab bank: container -1 is the keyring and 5 the reagent bag, so the tab ids are always
 --   asked for (C_Bank), never written here (Blizzard_UIPanels_Game BankFrame.lua, GetNumPagesForBankType).
 local S = {}
 FC.SimExport = S
 S.PREFIX = "RELAXSIM:2:"
 S.BANK_MAX = 400 -- items kept from one bank read
-S.BANK_TRIES = 5 -- reads after the last bank event while the client is still loading
+S.BANK_TRIES = 5 -- reads of a bank, a second apart, while the client may still be loading it
 
 function S.Check(text)
     local h = 0
@@ -236,122 +249,17 @@ end
 
 local function token(v) return (type(v) == "string" and v:gsub("[^%a]", "")) or "" end
 
--- The active talent group's talents, or "" and why not. Forever keeps them in C_Traits (its talent window reads them the
--- same way: Blizzard_PlayerSpells Camelot/ClassTalents); GetTalentInfo is not loaded there.
-local GRID = 600 -- units between two talent squares; a few squares sit 10 units off, the website allows 30
-
-local function stop(why) error({ why = why }, 0) end
-
--- v, unless the game hides it from addons
-local function shown(v)
-    if issecretvalue and issecretvalue(v) then stop("the game hides them") end
-    return v
-end
-
-local function ask(space, name, ...)
-    local f = type(space) == "table" and space[name]
-    if type(f) ~= "function" then stop(name .. " is missing") end
-    local ok, v = pcall(f, ...)
-    if not ok then stop(name .. " failed") end
-    return shown(v)
-end
-
-local function askTable(why, ...)
-    local v = ask(...)
-    if type(v) ~= "table" then stop(why) end
-    return v
-end
-
-local function field(t, key, kind, why)
-    local v = shown(t[key])
-    if type(v) ~= kind then stop(why) end
-    return v
-end
-
-local LAYOUT = "unknown talent layout"
-
--- The square a position is on, counted from edge (0 = the first).
-local function square(pos, edge)
-    local n = math.floor((pos - edge) / GRID + 0.5)
-    if math.abs(pos - edge - n * GRID) > 30 then stop(LAYOUT) end
-    return n
-end
-
-local function talentName(config, node)
-    local entry = field(node.entryIDs, 1, "number", LAYOUT)
-    if #node.entryIDs ~= 1 then stop(LAYOUT) end
-    local def = field(askTable(LAYOUT, C_Traits, "GetEntryInfo", config, entry), "definitionID", "number", LAYOUT)
-    local info = askTable(LAYOUT, C_Traits, "GetDefinitionInfo", def)
-    local name, spell = shown(info.overrideName), shown(info.spellID)
-    if (type(name) ~= "string" or name == "") and type(spell) == "number" then name = FC.plain((FC.safe(FC.SpellName, FC, spell))) end
-    if type(name) ~= "string" or name == "" then stop("a talent has no name") end
-    return name
-end
-
-local function traitTalents()
-    local group = ask(C_SpecializationInfo, "GetActiveSpecGroup")
-    if type(group) ~= "number" then stop("no active talent group") end
-    local config = ask(C_SpecializationInfo, "GetCombatConfigIDForSpecGroup", group)
-    if type(config) ~= "number" then stop("no talent setup") end
-    if ask(C_Traits, "ConfigHasStagedChanges", config) then stop("talent changes not applied yet") end
-    local treeIDs = field(askTable("no talent setup", C_Traits, "GetConfigInfo", config), "treeIDs", "table", "no talent tree")
-    local treeID = field(treeIDs, 1, "number", "no talent tree")
-
-    local tabs, byGroup = {}, {}
-    local headers = askTable(LAYOUT, C_Traits, "GetGroupDisplayInfoByTreeID", treeID)
-    for i = 1, #headers do
-        tabs[i] = { list = {}, left = math.huge }
-        byGroup[field(field(headers, i, "table", LAYOUT), "groupID", "number", LAYOUT)] = tabs[i]
-    end
-    if #tabs ~= 3 then stop(LAYOUT) end
-
-    local top = math.huge
-    local ids = askTable(LAYOUT, C_Traits, "GetTreeNodes", treeID)
-    for i = 1, #ids do
-        local node = askTable(LAYOUT, C_Traits, "GetNodeInfo", config, field(ids, i, "number", LAYOUT))
-        local groups, tab = field(node, "groupIDs", "table", LAYOUT), nil
-        for k = 1, #groups do
-            local t = byGroup[field(groups, k, "number", LAYOUT)]
-            if t and tab and t ~= tab then stop("a talent is in two trees") end
-            tab = t or tab
-        end
-        if tab then
-            field(node, "entryIDs", "table", LAYOUT)
-            -- the points spent: currentRank also counts ranks from items
-            local rank = field(node, "ranksPurchased", "number", "a talent rank is wrong")
-            if rank < 0 or rank > 9 or rank % 1 ~= 0 then stop("a talent rank is wrong") end
-            local t = { x = field(node, "posX", "number", LAYOUT), y = field(node, "posY", "number", LAYOUT), rank = rank,
-                name = talentName(config, node) }
-            tab.list[#tab.list + 1] = t
-            tab.left, top = math.min(tab.left, t.x), math.min(top, t.y)
-        elseif shown(node.isVisible) then
-            stop("a talent is in no tree")
-        end
-    end
-
-    -- the website's order: trees from left to right, in a tree row by row
-    table.sort(tabs, function(a, b) return a.left < b.left end)
+-- The talent field, or "" and why not.
+local function talentField()
+    local trees, why = FC:TalentTrees()
+    if not trees then return "", why end
     local digits, names = {}, {}
-    for i, tab in ipairs(tabs) do
-        if #tab.list == 0 then stop(LAYOUT) end
-        local taken, d, n = {}, {}, {}
-        for _, t in ipairs(tab.list) do
-            local row, column = square(t.y, top), square(t.x, tab.left)
-            t.at = row * 100 + column
-            if taken[t.at] then stop(LAYOUT) end
-            taken[t.at] = true
-        end
-        table.sort(tab.list, function(a, b) return a.at < b.at end)
+    for i, tab in ipairs(trees) do
+        local d, n = {}, {}
         for k, t in ipairs(tab.list) do d[k], n[k] = string.format("%d", t.rank), t.name end
         digits[i], names[i] = table.concat(d), table.concat(n, "|")
     end
     return table.concat(digits, "-") .. "." .. S.Check(table.concat(names, "/"))
-end
-
-local function readTalents()
-    local ok, v = pcall(traitTalents)
-    if ok then return v, nil end
-    return "", type(v) == "table" and v.why or "unexpected error"
 end
 
 -- One slot from its item link: itemID,enchant,suffix,gem1..gem4 (link fields 1, 2, 7, 3-6), trailing zeros dropped.
@@ -384,9 +292,9 @@ end
 
 -- Adds one container's gear to list (each different item once, seen = what is already in it).
 -- Returns its slot count (nil or 0: the client shows no such container now), how many items are still loading and how
--- many have no readable equip slot, and whether it holds anything (gear or not).
+-- many have no readable equip slot, and how many slots are filled (gear or not).
 local function readContainer(bag, list, seen)
-    local slots, loading, unknown, any = FC.num((container("GetContainerNumSlots", bag))), 0, 0, false
+    local slots, loading, unknown, held = FC.num((container("GetContainerNumSlots", bag))), 0, 0, 0
     for slot = 1, slots or 0 do
         local link = FC.plain((container("GetContainerItemLink", bag, slot)))
         local id = FC.itemIdFromLink(link)
@@ -399,7 +307,7 @@ local function readContainer(bag, list, seen)
             filled = type(raw) ~= "nil" or type(info) ~= "nil"
         end
         if filled then
-            any = true
+            held = held + 1
             local loc = id and FC.plain(FC:EquipLoc(id))
             if loc and not GEAR[loc] then
                 -- not gear, whether or not its link has loaded
@@ -414,7 +322,7 @@ local function readContainer(bag, list, seen)
             end
         end
     end
-    return slots, loading, unknown, any
+    return slots, loading, unknown, held
 end
 
 local function readBags()
@@ -449,11 +357,25 @@ local function savedBank(key)
         if #items >= S.BANK_MAX then break end
         if validItem(v) and not seen[v] then seen[v] = true; items[#items + 1] = v end
     end
+    local added = {}
+    for _, v in ipairs(type(b.added) == "table" and b.added or {}) do
+        if #items + #added >= S.BANK_MAX then break end
+        if validItem(v) and not seen[v] then seen[v] = true; added[#added + 1] = v end
+    end
     local unknown = FC.num(b.unknown)
-    return { at = at, items = items, unknown = unknown and unknown >= 1 and unknown < 10000 and math.floor(unknown) or 0 }
+    return { at = at, items = items, added = added, unknown = unknown and unknown >= 1 and unknown < 10000 and math.floor(unknown) or 0 }
 end
 
--- One open bank's gear. nil: a part of it can't be read right now. false: no account bank to read on this visit.
+-- Everything a saved bank holds, each different item once: the last trusted read, then what was added since.
+local function savedItems(saved)
+    local out = {}
+    for _, v in ipairs(saved.items) do out[#out + 1] = v end
+    for _, v in ipairs(saved.added) do out[#out + 1] = v end
+    return out
+end
+
+-- One open bank's gear; partial: some of it can't be read right now. nil: none of it can. false: no account bank to read
+-- on this visit.
 local function readBank(key)
     local bank, kinds = C_Bank, Enum and Enum.BankType
     if type(bank) ~= "table" or type(kinds) ~= "table" then return nil end
@@ -462,15 +384,16 @@ local function readBank(key)
     if kind == nil or FC.plain(FC.safe(bank.CanViewBank, kind)) ~= true then return result end
     local tabs = FC.plain(FC.safe(bank.FetchPurchasedBankTabIDs, kind))
     if type(tabs) ~= "table" then return nil end
-    local read = { items = {}, seen = {}, unknown = 0, blank = false, any = false }
+    local read = { items = {}, seen = {}, unknown = 0, blank = 0, held = 0, partial = false }
     for _, raw in ipairs(tabs) do
         local tab = FC.num(raw)
-        if not tab then return nil end
-        local slots, loading, unknown, any = readContainer(tab, read.items, read.seen)
+        local slots, loading, unknown, held
+        if tab then slots, loading, unknown, held = readContainer(tab, read.items, read.seen) end
         -- a bought tab always has slots: none means its contents aren't here (yet)
-        if not slots or slots < 1 or loading > 0 then return nil end
-        if any then read.any = true else read.blank = true end
-        read.unknown = read.unknown + unknown
+        if not slots or slots < 1 or loading > 0 then read.partial = true end
+        if (held or 0) < 1 then read.blank = read.blank + 1 end
+        read.held = read.held + (held or 0)
+        read.unknown = read.unknown + (unknown or 0)
         result = read
     end
     return result -- no tab in the list: tabs can't be sold, so that is no reason to forget saved items
@@ -481,53 +404,121 @@ local function holdsAll(read, items)
     return true
 end
 
-local function sameRead(a, b) return a.unknown == b.unknown and holdsAll(a, b.items) and holdsAll(b, a.items) end
-
--- True when every saved item this read lacks is in the bags or worn now: moved out, not late.
-local function restIsCarried(read, items)
-    local have = {}
-    for _, v in ipairs((readBags())) do have[v] = true end
-    for _, it in pairs((FC:Equipped())) do if it.link then have[slotFields(it.link, it.id)] = true end end
-    for _, v in ipairs(items) do if not read.seen[v] and not have[v] then return false end end
-    return true
+local function sameRead(a, b)
+    return a.unknown == b.unknown and a.partial == b.partial and a.blank == b.blank and a.held == b.held
+        and holdsAll(a, b.items) and holdsAll(b, a.items)
 end
 
--- Save each bank at once if all saved items are present or carried; otherwise require two matching reads.
--- Wait for the last try if more equip slots are unreadable, all tabs are blank on a first visit, or a blank tab
--- could explain missing items that aren't carried.
-function S:SaveBank()
-    if not self.bankOpen or FC._loggingOut then return true end
-    local at, before, done = FC.num(FC.safe(time)), self.bankLook or {}, true
-    local lastTry = self.bankTries + 1 >= self.BANK_TRIES
-    self.bankLook = {}
-    for _, key in ipairs({ "char", "account" }) do
-        local read = at and readBank(key)
-        if read then
-            local saved = savedBank(key)
-            local kept = saved and (holdsAll(read, saved.items) or restIsCarried(read, saved.items))
-            local trusted = kept or (before[key] and sameRead(read, before[key]))
-            local late = not kept and ((saved and read.blank) or not read.any)
-            if trusted and (lastTry or (not late and read.unknown <= (saved and saved.unknown or 0))) then
-                local c, items = FC:Char(), {}
-                for i = 1, math.min(#read.items, S.BANK_MAX) do items[i] = read.items[i] end
-                if type(c.bank) ~= "table" then c.bank = {} end
-                c.bank[key] = { at = at, items = items, unknown = read.unknown }
-            else
-                self.bankLook[key], done = read, false
-            end
-        elseif read == nil then
-            done = false
+-- The items this read lacks that aren't in the bags or worn now either: late, or taken by another character.
+local function notFound(read, items)
+    local have, out = {}, {}
+    for _, v in ipairs((readBags())) do have[v] = true end
+    for _, it in pairs((FC:Equipped())) do if it.link then have[slotFields(it.link, it.id)] = true end end
+    for _, v in ipairs(items) do if not read.seen[v] and not have[v] then out[#out + 1] = v end end
+    return out
+end
+
+-- For a read that isn't trusted as a whole. added becomes what this read saw on top of the last trusted items, and the
+-- earlier additions it can't find anywhere. The trusted items stay as they are, like their date.
+local function addNew(key, saved, read)
+    local have, added = {}, notFound(read, saved.added)
+    for _, v in ipairs(saved.items) do have[v] = true end
+    for _, v in ipairs(read.items) do
+        if #saved.items + #added >= S.BANK_MAX then break end
+        if not have[v] then added[#added + 1] = v end
+    end
+    saved.added = added
+    FC:Char().bank[key] = saved
+end
+
+local accountHere -- this visit's last look at the account bank found one, readable or not
+
+-- One look at one bank, by its own retry or for an event. b is what this visit knows of it: look = the last read,
+-- age = the retries due since the bank first looked like that, tries = those since the wait (re)started: opened, or changed with
+-- an event or at the last try.
+-- True when there is nothing left to look at.
+-- Saves the bank at once if all saved items are present or carried; otherwise requires two matching reads a second apart
+-- (two seconds when an event asked for this one: something may be arriving right now).
+-- Waits for the last try if more equip slots are unreadable, all tabs are blank on a first visit, or a blank tab
+-- could explain missing items that aren't carried. Until then new items are kept apart and none of the trusted ones leaves.
+local function saveBank(key, b, retry)
+    local at, done = FC.num(FC.safe(time)), false
+    local read = at and readBank(key)
+    if not (read and b.look and sameRead(read, b.look)) then
+        b.look, b.age = read or nil, 0
+        if not retry then b.tries, b.wait = 0, nil end
+    end
+    if read then
+        local saved = savedBank(key)
+        local known = saved and savedItems(saved)
+        local kept = known and (holdsAll(read, known) or #notFound(read, known) < 1)
+        local trusted = not read.partial and (kept or b.age >= (retry and 1 or 2))
+        local late = not kept and ((saved and read.blank > 0) or read.held < 1)
+        local lastTry = b.tries + 1 >= S.BANK_TRIES
+        if trusted and (lastTry or (not late and read.unknown <= (saved and saved.unknown or 0))) then
+            local c, items = FC:Char(), {}
+            for i = 1, math.min(#read.items, S.BANK_MAX) do items[i] = read.items[i] end
+            if type(c.bank) ~= "table" then c.bank = {} end
+            c.bank[key] = { at = at, items = items, unknown = read.unknown }
+            -- what is carried may be a twin of an item that is still loading: look once more
+            done = not known or holdsAll(read, known)
+        else
+            if saved then addNew(key, saved, read) end
         end
+    elseif read == false then
+        done = true
+    end
+    if key == "account" then accountHere = read ~= false end
+    local bank = FC:Char().bank
+    -- after a look at the character bank too: its first save may come when the account bank is already given up
+    if accountHere and type(bank) == "table" then
+        bank.accountMissed = not savedBank("account") or nil -- there is an account bank here and no read of it: the box says so
     end
     return done
 end
 
--- One read for a burst of events; while a bank is still loading or needs a second look, a few more on a timer.
+-- One read of both banks for a burst of events. A bank that is still loading or needs a second look is then read a few
+-- more times on its own timer; one that has its trusted read is left alone until the next event. Events don't restart that
+-- timer unless the bank's contents changed. A retry due just before an event's read is left to that read.
+local banks, eventWaits, timers = {}, nil, 0
+local function newBank() return { age = 0, tries = 0 } end
+local function after(sec, fn)
+    timers = timers + 1
+    FC.later(sec, "bank" .. timers, fn)
+end
+
+local function look(key, b, retry)
+    if not S.bankOpen or FC._loggingOut then return end
+    local done = saveBank(key, b, retry)
+    if not done and retry and b.tries + 1 >= S.BANK_TRIES then
+        if b.look and b.age == 0 then
+            b.tries = 0 -- the last try is the first to see this: still loading, so the wait starts again
+        else
+            done = true
+        end
+    end
+    if done then
+        banks[key] = newBank() -- read, or given up: the next event starts over
+        return
+    end
+    if b.wait then return end
+    local mine = {}
+    b.wait = mine
+    after(1, function()
+        if banks[key] ~= b or b.wait ~= mine then return end -- another visit, or the contents changed
+        b.wait, b.age, b.tries = nil, b.age + 1, b.tries + 1
+        if not eventWaits then look(key, b, true) end
+    end)
+end
+
 local function readSoon(sec)
-    FC.later(sec, "bank", function()
-        if S:SaveBank() then return end
-        S.bankTries = S.bankTries + 1
-        if S.bankTries < S.BANK_TRIES then readSoon(1) else S.bankLook = nil end
+    if eventWaits then return end -- nothing replaces an event's read
+    local mine = {}
+    eventWaits = mine
+    after(sec, function()
+        if eventWaits ~= mine then return end
+        eventWaits = nil
+        for _, key in ipairs({ "char", "account" }) do look(key, banks[key]) end
     end)
 end
 
@@ -536,14 +527,16 @@ for _, e in ipairs({ "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "BANK_TABS_CHANGED"
     pcall(bankEvents.RegisterEvent, bankEvents, e) -- a client without one of them keeps the others
 end
 bankEvents:SetScript("OnEvent", function(_, event)
-    if event == "BANKFRAME_CLOSED" then S.bankOpen, S.bankLook = false, nil return end -- the contents may already be gone
-    if event == "BANKFRAME_OPENED" then
-        FC._itemRequests = nil
-        S.bankOpen, S.bankLook = true, nil
+    local opened = event == "BANKFRAME_OPENED"
+    if opened or event == "BANKFRAME_CLOSED" then
+        eventWaits = nil -- a read still in line belongs to the last visit
+        S.bankOpen = opened -- closed: the contents may already be gone
+        banks = { char = newBank(), account = newBank() }
+        accountHere = nil
     end
+    if opened then FC._itemRequests = nil end
     if not S.bankOpen then return end
-    S.bankTries = 0
-    readSoon(event == "BANKFRAME_OPENED" and 0.3 or 0.1) -- a change is read sooner: the bank may close right after it
+    readSoon(opened and 0.3 or 0.1) -- a change is read sooner: the bank may close right after it
 end)
 
 -- Both saved banks as one list: the character bank's time, the items, the account bank's time (nil when never read) and how
@@ -553,7 +546,7 @@ function S:Bank()
     if not char then return nil end
     local items, seen = {}, {}
     for _, b in ipairs({ char, account }) do
-        for _, v in ipairs(b.items) do
+        for _, v in ipairs(savedItems(b)) do
             if #items >= S.BANK_MAX then break end
             if not seen[v] then seen[v] = true; items[#items + 1] = v end
         end
@@ -565,16 +558,18 @@ local function when(at) return (tostring(FC.plain(FC.safe(date, "%d %b %H:%M", a
 
 function S:BankLine()
     local at, items, accountAt = self:Bank()
+    if not at and savedBank("account") then return "Bank: left out, only the account bank was read. Open your bank for 5 seconds." end
     if not at then return "Bank: not read yet. Open your bank once, then run this again." end
     local line = "Bank: read " .. when(at)
     if accountAt and accountAt < at and when(accountAt) ~= when(at) then line = line .. " (account bank " .. when(accountAt) .. ")" end
+    if not accountAt and FC:Char().bank.accountMissed == true then line = line .. " (account bank not read)" end
     return line .. (#items >= S.BANK_MAX and " (first " .. S.BANK_MAX .. " items)" or "")
 end
 
 local function count(n, what) return n .. " " .. what .. (n == 1 and "" or "s") end
 
--- The export string, or nil and why not.
-function S:Build()
+-- The worn gear, slots 1-18, and how many of them are still loading.
+local function readWorn()
     local items, states = FC:Equipped()
     local gear, loading = {}, 0
     for slot = 1, 18 do
@@ -587,9 +582,16 @@ function S:Build()
             gear[slot] = states[slot] == "empty" and "" or "?"
         end
     end
+    return gear, loading
+end
+
+-- The export string, or nil and why not.
+function S:Build()
+    local gear, loading = readWorn()
     local bags, bagsLoading, unknown = readBags()
-    if bagsLoading > 0 and FC._itemRequests then
+    if (loading > 0 or bagsLoading > 0) and FC._itemRequests then
         -- A request can fill in a missing link right away. Check again without requesting it twice.
+        gear, loading = readWorn()
         bags, bagsLoading, unknown = readBags()
     end
     if loading > 0 or bagsLoading > 0 then
@@ -602,7 +604,7 @@ function S:Build()
     local _, class = FC.safe(UnitClass, "player")
     local _, race = FC.safe(UnitRace, "player")
     local level = FC.num(FC.safe(UnitLevel, "player")) or 0
-    local talents, noTalents = readTalents()
+    local talents, noTalents = talentField()
     local body = S.PREFIX .. token(FC.plain(class)):upper() .. ":" .. token(FC.plain(race)) .. ":" .. string.format("%d", level)
         .. ":" .. talents .. ":" .. table.concat(gear, ";") .. ":" .. table.concat(bags, ";")
         .. ":" .. (at and string.format("%.0f", at) .. "." .. table.concat(items, ";") or "-")
@@ -701,6 +703,10 @@ SlashCmdList.FOREVERCOACH = function(msg)
             return
         end
         FC:Refresh("spec")
+        if c.gear and c.gear.fits then
+            FC:Print("Coach can't tell your spec yet; gear is scored for " .. FC.Gear.SpecName(c.gear.spec) .. ". " .. FC.Gear:AskSpec(cls, c.gear.fits))
+            return
+        end
         FC:Print("gear spec: " .. tostring(c.gear and c.gear.spec) .. (c.specOverride and " (manual)" or " (auto)"))
     elseif cmd == "top" then
         FC:Refresh("top")

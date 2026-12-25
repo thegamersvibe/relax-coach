@@ -345,9 +345,9 @@ an accepted re-entry carrying a name replaces the earlier one; a zone line
 without a name keeps it. A zone line for another instance id opens another run
 and never renames this one. It is `null` only when no such line carries a name
 (for example, the log begins inside the instance). Never substitute the
-configured instance label. The app's night listing shows the same name; only
-when it is `null` does the listing fall back to the configured label, then
-`Unlisted instance <id>`. The engine retains this metadata without changing
+configured instance label. The app's night listing shows the configured label
+instead; only for an instance id that is not configured does it show this name,
+then `Unlisted instance <id>`. The engine retains this metadata without changing
 run or fight admission.
 
 `dataVersion` and `sourceLog` are optional additive fields: `formatVersion` remains 1.

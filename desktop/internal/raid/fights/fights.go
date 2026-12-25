@@ -901,8 +901,8 @@ func infoPlayer(e model.Event) string {
 	return e.Info.PlayerID
 }
 
-// runName is the run's name rule, the one the night file's raid.name and the
-// night listing (pipeline Page.Title) both read through Run.InstanceName: the
+// runName is the night file's raid.name rule (Run.InstanceName; the night
+// listing, pipeline Page.Title, reads it only for an id not configured): the
 // last zone name the log wrote for the run's instance id. The game can write a
 // placeholder name and correct it a moment later with the same id; a line
 // back into the instance (a repeat or an accepted return) carries the newer

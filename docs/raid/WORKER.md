@@ -329,7 +329,10 @@ Precedence:
      outside the contract shape (unknown field, wrong revision/night, bad fight
      id, duplicate fight id, digest, path or total bytes): `pack_build_failed`.
      A run-budget or memory-ceiling stop during the build keeps its own reason
-     (`budget_exhausted`, `memory_ceiling_exceeded`).
+     (`budget_exhausted`, `memory_ceiling_exceeded`). The run summary's
+     `packNotes` gives the refusal's text (`refused`) per night, on the merge
+     and the score path; a text that could hold a name says `text withheld`.
+     Log only: never a state-file field or a site call.
    * Contract limits, the app's format-2 limits for base objects
      (`internal/raid/upload/pack-limits.json` `slice` and `base`): each object at
      most 1 MiB gzip and 1 MiB decompressed; the whole pack (all base objects)
@@ -486,7 +489,10 @@ the snapshots it names. Each row gives the UTC start times one snapshot covers:
 * The picked snapshot is used whatever baseline the site sends (another file,
   a refused one or none); the officers' saved rules still apply. A boss the
   picked snapshot does not list is compared with our own raid, as before.
-  Wipes are never compared with public kills.
+  Output on a wipe is never compared with public kills. Activity on a raid boss
+  wipe is, when the snapshot holds activity shares: the public number of the
+  player's spec is used with the pull's own level taken out. With too few
+  players to find that level, he is compared with his role as before.
 * `score_publish` sends the picked version as `scored.baselineVersion`. The
   summary's `score_config.baseline` still names the site's document.
 * The sha256 of `index.json` is part of the config identity, so a publication
