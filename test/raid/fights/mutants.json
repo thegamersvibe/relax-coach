@@ -2180,7 +2180,7 @@
   {
     "file": "desktop/internal/raid/fights/actors.go",
     "old": "slices.Contains(adds, id) || ",
-    "new": "",
+    "new": "slices.Contains(adds[:0], id) || ",
     "killed_by": "TestListedAddIsNeverTheBoss",
     "rule": "1.14.0: a listed add is never the boss unit"
   }
