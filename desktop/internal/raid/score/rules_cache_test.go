@@ -26,8 +26,12 @@ func loadRules(t *testing.T, files fs.FS, hosted []byte) (*cfg.Config, error) {
 	t.Helper()
 	h := sha256.New()
 	err := fs.WalkDir(files, ".", func(name string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
+		if err != nil {
 			return err
+		}
+		if d.IsDir() { // the loader refuses an eras folder without an index
+			fmt.Fprintf(h, "%q dir;", name)
+			return nil
 		}
 		b, err := fs.ReadFile(files, name)
 		if err != nil {
