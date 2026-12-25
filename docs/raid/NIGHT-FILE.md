@@ -97,9 +97,10 @@ its first use; `formatVersion` stays 1. They change neither admission nor scores
   more than `pull_gap_ms` before the chain too may be the spiked one itself: it shows nothing
   either way (`TestBClockRetainsOrRefuses`). When nothing vouches for an
   off-chain START that is not shown spiked, its END agrees with it, and the run ends before that
-  END's own stamp (or before a fight line stamped past it), a quiet stretch before a real pull and a
-  clock spike read the same: the run is not
-  published (the pipeline refuses the night, the worker builds none), so a death is never dropped
+  END, a quiet stretch before a real pull and a clock spike read the same: the run is not
+  published (the pipeline refuses the night, the worker builds none). When only lines that open a
+  consumable buff came before the run's first boss, that END counts no later than the fight's own
+  latest line (`TestBuffLinesBeforeTheFirstBoss`). So a death is never dropped
   from a published night or counted in it twice (`TestOffChainStartBoundaries`,
   `TestQuietStretchBossClockIsAmbiguous`, `TestQuietStretchBossNightIsRefused`,
   `TestSpikedNeighbourDoesNotVouchForStart`).

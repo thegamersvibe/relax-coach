@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -76,13 +77,19 @@ func (l *clockLog) genPull(start, id int64, p genPull, players []model.Actor, du
 	l.line(start+60000, "ENCOUNTER_END", fixture.Number(id), name, d, n, "1", fixture.Number(durationMs))
 }
 
-// mapZeroTailCut: the copy differs from its map 0 night only in reading the
-// last pull as cut: its partial flag, and the partialFight flag its players
-// get for that pull.
-func mapZeroTailCut(t *testing.T, source Analysis, copied []Analysis) bool {
+// knownMapZero: err is one of the two known refusals of a header-only map 0
+// night. After trash the copy differs only in reading the last pull as cut:
+// its partial flag, and one partialFight flag for each player with a row for
+// that pull (TestR162MapZeroRunEndingInTrashIsRefused). Without trash the copy
+// of two bosses has no trusted clock and gives no night
+// (TestR162MapZeroTwoPullsClockIsRefused).
+func knownMapZero(t *testing.T, err error, trash bool, source Analysis, copied []Analysis) bool {
 	t.Helper()
-	if len(copied) != 1 {
+	if trash != errors.Is(err, ErrTrimDifference) || trash != (len(copied) == 1) || !trash && source.Bosses != 2 {
 		return false
+	}
+	if !trash {
+		copied = []Analysis{source}
 	}
 	var nights [2]map[string]any
 	for i, a := range []Analysis{source, copied[0]} {
@@ -96,6 +103,9 @@ func mapZeroTailCut(t *testing.T, source Analysis, copied []Analysis) bool {
 	if id, ok := nights[0]["raid"].(map[string]any)["instanceId"]; !ok || id != nil {
 		return false
 	}
+	if !trash {
+		return len(source.spans) == 2
+	}
 	pulls := nights[1]["fights"].([]any)
 	last := pulls[len(pulls)-1].(map[string]any)
 	if last["partial"] != true {
@@ -104,7 +114,10 @@ func mapZeroTailCut(t *testing.T, source Analysis, copied []Analysis) bool {
 	last["partial"] = false
 	for _, p := range nights[1]["players"].(map[string]any) {
 		if f, ok := p.(map[string]any)["fights"].(map[string]any)[last["id"].(string)].(map[string]any); ok {
-			f["flags"] = slices.DeleteFunc(f["flags"].([]any), func(flag any) bool { return flag == "partialFight" })
+			flags := f["flags"].([]any)
+			if f["flags"] = slices.DeleteFunc(slices.Clone(flags), func(flag any) bool { return flag == "partialFight" }); len(flags) != len(f["flags"].([]any))+1 {
+				return false
+			}
 		}
 	}
 	return reflect.DeepEqual(nights[0], nights[1])
@@ -202,7 +215,7 @@ func TestR162OneRuleGenerated(t *testing.T) {
 							// Without trash, a map 0 night of both pulls has no
 							// trusted clock in the copy
 							// (TestR162MapZeroTwoPullsClockIsRefused).
-							if err := trimmedNightEquivalent(run, again); err != nil && opening == "header" && trash && mapZeroTailCut(t, run, again) {
+							if err := trimmedNightEquivalent(run, again); err != nil && opening == "header" && knownMapZero(t, err, trash, run, again) {
 								known++
 							} else if err != nil {
 								t.Errorf("%s run %d: the worker refuses it: %v", id, i, err)

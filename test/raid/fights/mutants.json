@@ -1903,23 +1903,51 @@
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "\t\t\t\t\tunvouchedMs = max(unvouchedMs, min(bound, max(f.EndMs, e.TimeMs)))\n",
+    "old": "\t\t\t\t\tunvouchedMs = max(unvouchedMs, bound)\n",
     "new": "",
     "killed_by": "TestQuietStretchBossClockIsAmbiguous"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "unvouchedMs = max(unvouchedMs, min(bound, max(f.EndMs, e.TimeMs)))",
-    "new": "unvouchedMs = max(unvouchedMs, bound)",
-    "killed_by": "TestFightLengthPastTheLastLineIsNotAmbiguous",
+    "old": "bound = min(bound, max(f.EndMs, e.TimeMs))\n",
+    "new": "_ = bound\n",
+    "killed_by": "TestBuffLinesBeforeTheFirstBoss",
     "rule": "a fight length past the fight's latest line is no lost line"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",
-    "old": "unvouchedMs = max(unvouchedMs, min(bound, max(f.EndMs, e.TimeMs)))",
-    "new": "unvouchedMs = max(unvouchedMs, min(bound, e.TimeMs))",
-    "killed_by": "TestFightLengthPastTheLastLineIsNotAmbiguous",
-    "rule": "a line stamped past the END but read before it still counts"
+    "old": "bound = min(bound, max(f.EndMs, e.TimeMs))",
+    "new": "bound = min(bound, e.TimeMs)",
+    "killed_by": "TestBuffLinesBeforeTheFirstBoss",
+    "rule": "a line stamped past the END but read before it counts"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "unvouchedMs = max(unvouchedMs, min(buffsBound, e.TimeMs))",
+    "new": "_ = buffsBound",
+    "killed_by": "TestBuffLinesBeforeTheFirstBoss",
+    "rule": "a line of the tail counts"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "afterBuffs, buffsBound = buffsOnly, 0",
+    "new": "afterBuffs, buffsBound = afterBuffs || buffsOnly, 0",
+    "killed_by": "TestBuffLinesBeforeTheFirstBoss",
+    "rule": "only the run's first boss follows its buff lines"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "buffsOnly = buffsOnly && opensBuff(e, p.PrepAuraCategories)",
+    "new": "_ = opensBuff(e, p.PrepAuraCategories)",
+    "killed_by": "TestBuffLinesBeforeTheFirstBoss",
+    "rule": "any other line before the boss ends it"
+  },
+  {
+    "file": "desktop/internal/raid/fights/fights.go",
+    "old": "buffsOnly = buffsOnly && opensBuff(",
+    "new": "buffsOnly = opensBuff(",
+    "killed_by": "TestBuffLinesBeforeTheFirstBoss",
+    "rule": "another line first, then a flask, is no buffs-only opening"
   },
   {
     "file": "desktop/internal/raid/fights/fights.go",

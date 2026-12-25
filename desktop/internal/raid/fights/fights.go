@@ -178,6 +178,11 @@ type prepLine struct {
 	handed             bool
 }
 
+// opensBuff reports whether e opens a catalogue buff on a player.
+func opensBuff(e model.Event, categories map[int64]string) bool {
+	return (e.Kind == model.AuraApplied || e.Kind == model.AuraRefresh) && e.AuraType == "BUFF" && categories[e.SpellID] != "" && player(e.Dst.ID)
+}
+
 func (open prepCarry) observe(e model.Event, categories map[int64]string) {
 	if open == nil || e.AuraType != "BUFF" || categories[e.SpellID] == "" || !player(e.Dst.ID) {
 		return
@@ -352,13 +357,23 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 	// (startSpiked: the clock came
 	// back past the START, so the START was spiked). An off-chain START
 	// nothing vouches for, not shown spiked, whose END agrees with it, is
-	// unvouchedMs (its latest line, at most START plus the fight length): a
-	// run ending before it is AmbiguousClock (a quiet stretch and a clock
-	// spike read the same there). See
+	// unvouchedMs: a run ending before it is AmbiguousClock (a quiet
+	// stretch and a clock spike read the same there). See
 	// TestQuietStretchBossClockIsAmbiguous, TestOffChainStartBoundaries and
 	// TestSpikedStartEndPairCorroboratesNothing.
 	startChained, startSeen, startSpiked := false, false, false
 	var unvouchedMs int64
+	// buffsOnly: the run read only lines that open a catalogue buff. The
+	// worker's copy of a run that another map's pull ended starts with those
+	// it was handed (Run.PrepSeed), and they put its first START off the
+	// chain, though it is the first line of the source's run. For that boss
+	// (afterBuffs) unvouchedMs is the latest stamp of its lines, at most
+	// START plus the fight length (buffsBound): a run ending there leaves
+	// none of them out, however far past it the length reaches. See
+	// TestBuffLinesBeforeTheFirstBoss and, in raidworker,
+	// TestR162FlaskBeforeSplitKeepsTheBossClock.
+	buffsOnly, afterBuffs := false, false
+	var buffsBound int64
 	var r Run
 	var f *model.Fight
 	var facts []fightFacts
@@ -790,9 +805,14 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			seedOwner = prep.owners()
 			trustedMs, chainMs, unvouchedMs = e.TimeMs, e.TimeMs, 0
 			roster = map[string]bool{}
+			buffsOnly = true
 		}
 		r.LastOffset, r.LastLen = e.Offset, e.Len
 		start := e.Kind == model.EncounterStart && e.Enc != nil
+		if start {
+			afterBuffs, buffsBound = buffsOnly, 0
+		}
+		buffsOnly = buffsOnly && opensBuff(e, p.PrepAuraCategories)
 		stop := e.Kind == model.EncounterEnd && e.Enc != nil
 		if start {
 			delete(seenEnds, e.Enc.ID)
@@ -839,11 +859,11 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 				if startChained || startSeen && !startSpiked {
 					corroborated = max(corroborated, bound)
 				} else if !startSpiked {
-					// No further than the fight's latest line: a run ending
-					// there drops none of them, however far past it the
-					// fight length reaches
-					// (TestFightLengthPastTheLastLineIsNotAmbiguous).
-					unvouchedMs = max(unvouchedMs, min(bound, max(f.EndMs, e.TimeMs)))
+					if afterBuffs {
+						buffsBound = bound
+						bound = min(bound, max(f.EndMs, e.TimeMs))
+					}
+					unvouchedMs = max(unvouchedMs, bound)
 				}
 			}
 		}
@@ -905,6 +925,9 @@ func collect(events iter.Seq[model.Event], p Params) (Result, error) {
 			return &FightTooLargeError{StartMs: f.StartMs, Name: f.Name, Limit: p.MaxFightBytes}
 		}
 		f.Events = append(f.Events, e)
+		if ended && buffsBound > 0 { // a line of the boss's tail
+			unvouchedMs = max(unvouchedMs, min(buffsBound, e.TimeMs))
+		}
 		if death >= 0 {
 			playerDeaths[death].inFight = true
 		}
