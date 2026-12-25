@@ -1,5 +1,5 @@
 -- Forever Coach: turns snapshot + gear + talents + dungeons + sessions into ranked findings.
--- Finding: { impact = 1..100, area = "Build|Gear|Play|Next", text, fix, where?, why?, estimate? }
+-- Finding: { impact = 1..100, area = "Build|Gear|Play|Next", text, fix, better?, where?, why?, estimate? }
 -- Ranking rule: verified + cheap + nearby beats theoretical and far away.
 local _, FC = ...
 local A = {}
@@ -139,13 +139,14 @@ function A:Run(c)
                 local bestName = b.name or ("item " .. tostring(b.id))
                 local how = bestName .. " — " .. (b.how ~= "" and b.how or tostring(b.source))
                 if b.notes and #b.notes > 0 then how = how .. " (" .. table.concat(b.notes, "; ") .. ")" end
+                local reward = e.better and e.better.text -- a reward whose standing can't be read, in its own line below the tip
                 local early = lvl < 10 and e.jewelry
                 if e.scoreStatus == "empty" and lvl >= 5 and not early then
-                    add(F, 30 + 40 * w, "Gear", "Empty " .. e.label .. " slot", how, { where = b.where, kind = "gear" })
+                    add(F, 30 + 40 * w, "Gear", "Empty " .. e.label .. " slot", how, { where = b.where, kind = "gear", better = reward })
                 elseif e.scoreStatus ~= "empty" and e.scoreStatus ~= "unknown" and gap and gap >= (T.gearUpgradePct or 12) then
                     local better = e.pctHidden and " is better" or (" is " .. FC.Gear.PctText(gap) .. " better")
                     add(F, (25 + math.min(gap, 60) / 2) * (0.5 + w / 2) + 10 * w, "Gear", e.label .. ": " .. bestName .. better, how,
-                        { where = b.where, estimate = e.scoreStatus == "estimated" or nil, kind = "gear" })
+                        { where = b.where, estimate = e.scoreStatus == "estimated" or nil, kind = "gear", better = reward })
                 end
             end
         end

@@ -132,6 +132,7 @@ func enrich(cv *CharView, c, s, g map[string]any, sess []any) {
 		}
 		if b := M(e["best"]); b != nil {
 			sv.BestName, sv.BestHow, sv.BestSource, sv.BestWhere = S(b["name"]), S(b["how"]), S(b["source"]), S(b["where"])
+			sv.Better = S(M(e["better"])["text"])
 			_, hasGap := e["gapPct"]
 			gap := max(0, int(N(e["gapPct"])))
 			// pctHidden: too few slots are scored to state a number; the pick still counts as an upgrade.

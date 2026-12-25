@@ -315,6 +315,12 @@ local function unreadNeed(f, snap)
     return false
 end
 
+-- One of Eligibility's notes says that a standing could not be read.
+local function standingUnread(notes)
+    for _, n in ipairs(notes or {}) do if n:find("^asks for ") then return true end end
+    return false
+end
+
 local function rowFields(r) -- generated rows: {id, slot, lo, hi, rank, spec, faction, score}
     if type(r[5]) == "number" then return r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8] end
     return r[1], r[2], r[3], r[4], r.rank or 4, r[5], r[6], r[8]
@@ -431,15 +437,21 @@ function G:Audit(snap)
         local bar = (GA.tripPct or {})[c.barKind or c.kind] or GA.tripDefault or 5
         return clears(c.score - (have or 0), bar)
     end
-    local taken = {}
+    local taken, named = {}, {}
     -- An item the player can surely get goes before one whose standing or skill can't be read, however good that is.
+    -- Second value: the reward that would be the pick and scores higher, if only its standing could be read.
     local function pick(slot, exclude, have, eqId)
         local unsure
+        local rewards = {}
         for _, c in ipairs(ranked[slot] or {}) do
             if not (exclude and exclude[c.id]) and worthIt(c, have, eqId) then
                 if c.id == eqId then return unsure or c end
-                if not c.unread then return c end
+                if not c.unread then
+                    for _, r in ipairs(rewards) do if r.score > c.score then return c, r end end
+                    return c
+                end
                 unsure = unsure or c
+                if standingUnread(c.notes) and not named[c.id] then rewards[#rewards + 1] = c end
             end
         end
         return unsure
@@ -472,7 +484,7 @@ function G:Audit(snap)
         local have = entry.score or (entry.scoreStatus == "empty" and 0) or nil
         -- an equipped item without a score is unknown, not nothing: count it as an average scored slot
         if have == nil and entry.scoreStatus == "unknown" then have = average end
-        local best = pick(slot, exclude, have, eq and eq.id)
+        local best, reward = pick(slot, exclude, have, eq and eq.id)
         if inv == 16 then mhBest = best end
         if inv == 17 then
             local mhLoc = (snap.equipped[16] and snap.equipped[16].loc)
@@ -482,6 +494,10 @@ function G:Audit(snap)
             if planned2H or (not mhBest and mhLoc == "INVTYPE_2HWEAPON") then best = nil; entry.note = "two-hander in main hand" end
         end
         entry.best = best
+        if best and reward then
+            named[reward.id] = true
+            entry.better = { id = reward.id, text = (reward.name or ("item " .. reward.id)) .. " scores higher: " .. table.concat(reward.notes, "; ") }
+        end
         if best then taken[inv] = best.id end
         if best and eq and eq.id == best.id then
             entry.gapPct = 0
@@ -529,5 +545,11 @@ function G:Audit(snap)
         if not a.note ~= not b.note then return not a.note end -- what he can surely wear first
         return a.gain > b.gain
     end)
+    -- no line for a reward that is worn, listed from the bags, or the pick for another slot
+    local shown = {}
+    for _, eq in pairs(snap.equipped) do shown[eq.id] = true end
+    for _, o in ipairs(out.owned) do shown[o.id] = true end
+    for _, e in pairs(out.slots) do if e.best then shown[e.best.id] = true end end
+    for _, e in pairs(out.slots) do if e.better and shown[e.better.id] then e.better = nil end end
     return out
 end
