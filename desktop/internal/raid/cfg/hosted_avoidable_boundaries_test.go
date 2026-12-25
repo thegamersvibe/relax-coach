@@ -10,6 +10,7 @@ import (
 )
 
 func TestHostedAvoidableDropRecordCap(t *testing.T) {
+	t.Parallel()
 	bosses := strings.TrimSuffix(strings.Repeat("999,", cfg.HostedRulesMaxRefusals+2), ",")
 	raw := avoidableDocument(t, `{"enabled":true,"abilities":[],"progressBosses":[`+bosses+`]}`)
 	c := hostedConfig(t, raw)

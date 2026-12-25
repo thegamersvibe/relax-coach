@@ -90,6 +90,7 @@ func TestHostedRulesGoldenIsAccepted(t *testing.T) {
 // reason and path, so both readers agree on what a document is. A case with a
 // count is a list of that length whose last entry is the reason and path.
 func TestHostedRulesSharedBadCases(t *testing.T) {
+	t.Parallel()
 	golden := hostedFixture(t, "raid-prep-rules-v1.json")
 	var file struct {
 		Cases []struct {
@@ -213,6 +214,7 @@ func TestHostedRulesFiftyOneRefusalsEndInTheMarker(t *testing.T) {
 // The review's floods: 61,456 items under the byte cap list 50 refusals and
 // the marker, never 61,456.
 func TestHostedRulesFloodsListFiftyOne(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		list, reason string
 		item         any

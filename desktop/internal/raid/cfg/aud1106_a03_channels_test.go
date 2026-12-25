@@ -13,6 +13,7 @@ import (
 )
 
 func TestA03ChannelCatalogue(t *testing.T) {
+	t.Parallel()
 	// Evocation (12051, REVIEW-A03 REQUIRED-2, COMPILED D18): the mage's
 	// channel, cast with a same-ID aura on the caster and its removal. It is
 	// listed in the shipped file and in the app's embedded twin, which stay

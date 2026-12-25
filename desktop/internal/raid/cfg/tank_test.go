@@ -110,7 +110,7 @@ func TestTankMeleeShareConfig(t *testing.T) {
 		t.Fatalf("tank melee damage share = %v, want 0.20", got)
 	}
 	for _, value := range []any{nil, 0, -0.1, 1.01, .20, 1} {
-		dir := copyData(t)
+		dir := copyValidationData(t)
 		change(t, dir, "scoring.json", func(d map[string]any) { d["fights"].(map[string]any)["tank_min_melee_damage_share"] = value })
 		_, err := cfg.Load(dir)
 		valid := value == .20 || value == 1
@@ -118,7 +118,7 @@ func TestTankMeleeShareConfig(t *testing.T) {
 			t.Errorf("share=%v: error=%v", value, err)
 		}
 	}
-	dir := copyData(t)
+	dir := copyValidationData(t)
 	change(t, dir, "scoring.json", func(d map[string]any) { delete(d["fights"].(map[string]any), "tank_min_melee_damage_share") })
 	if _, err := cfg.Load(dir); err == nil {
 		t.Fatal("missing melee share accepted")

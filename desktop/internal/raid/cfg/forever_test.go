@@ -13,9 +13,20 @@ import (
 	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 )
 
+// foreverFiles is the class sample plus the synthetic snapshot.
 func foreverFiles(t *testing.T) fstest.MapFS {
 	t.Helper()
-	files := mapConfig(t)
+	return withForeverFile(t, sampleConfig(t))
+}
+
+// shippedForeverFiles is the whole shipped rule set plus the same snapshot.
+func shippedForeverFiles(t *testing.T) fstest.MapFS {
+	t.Helper()
+	return withForeverFile(t, mapConfig(t))
+}
+
+func withForeverFile(t *testing.T, files fstest.MapFS) fstest.MapFS {
+	t.Helper()
 	b, err := os.ReadFile("testdata/baseline-forever-synthetic.json")
 	if err != nil {
 		t.Fatal(err)
@@ -23,9 +34,10 @@ func foreverFiles(t *testing.T) fstest.MapFS {
 	files["baseline-forever.json"] = &fstest.MapFile{Data: b}
 	return files
 }
+
 func TestForeverLoadAndMissing(t *testing.T) {
 	t.Parallel()
-	files := foreverFiles(t)
+	files := shippedForeverFiles(t)
 	c, err := cfg.LoadFS(files)
 	if err != nil {
 		t.Fatal(err)

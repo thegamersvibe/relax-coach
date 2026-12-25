@@ -13,6 +13,7 @@ import (
 // that entry, keeps every other entry and the rest of the document, and
 // records why (reason and path, as the site's save would name it).
 func TestHostedAvoidableKeepsValidEntries(t *testing.T) {
+	t.Parallel()
 	section := `{"enabled":true,"abilities":[{"encounterId":3337,"spellId":1250396,"enabled":false},{"encounterId":3345,"spellId":1328846,"enabled":true,"weight":0.5}],"progressBosses":[999,3338]}`
 	raw := avoidableDocument(t, section)
 	doc, refused := readHosted(raw)
@@ -57,6 +58,7 @@ func TestHostedAvoidableKeepsValidEntries(t *testing.T) {
 // A section whose own shape is wrong is dropped whole: the built-in policy
 // scores and the officers' other rules still apply.
 func TestHostedAvoidableSectionDropKeepsBuiltInPolicy(t *testing.T) {
+	t.Parallel()
 	plain := hostedConfig(t, hostedFixture(t, "raid-prep-rules-v1.json"))
 	for section, want := range map[string]cfg.HostedRefusal{
 		`{"enabled":"no","abilities":[],"progressBosses":[]}`: {Reason: "wrong_type", Path: "$.avoidable.enabled"},
@@ -134,6 +136,7 @@ func TestHostedAvoidableLeniencyIsSectionOnly(t *testing.T) {
 // dropped it from its vocabulary) loads: that entry is dropped and recorded,
 // the officers' rules apply.
 func TestHostedAvoidableSiteWrittenHeavenOffLoads(t *testing.T) {
+	t.Parallel()
 	raw := avoidableDocument(t, `{"enabled":true,"abilities":[{"encounterId":3337,"spellId":1250396,"enabled":false}],"progressBosses":[]}`)
 	c, err := cfg.LoadHostedFS(shippedRules, raw)
 	if err != nil {

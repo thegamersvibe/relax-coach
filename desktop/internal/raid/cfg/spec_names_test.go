@@ -64,6 +64,7 @@ func TestSpecIDsAreTalentTreeNames(t *testing.T) {
 // No shipped rules file names a removed id or label; the embedded copy is
 // byte-compared with these files by raidrules.TestRaidEmbeddedBytes.
 func TestRulesNameNoGearingStyle(t *testing.T) {
+	t.Parallel()
 	entries, err := os.ReadDir(seedDir)
 	if err != nil {
 		t.Fatal(err)
@@ -107,6 +108,7 @@ func editForever(t *testing.T, files fstest.MapFS, edit func(map[string]any)) {
 // never applies, because no player resolves to it. A baseline cell's profile
 // is the exception: it loads as an unmapped cell (see the end of the test).
 func TestLoadersRefuseGearingStyleIDs(t *testing.T) {
+	t.Parallel()
 	for _, id := range gearingStyles {
 		class, spec, _ := strings.Cut(id, ".")
 		t.Run(id, func(t *testing.T) {
@@ -142,7 +144,7 @@ func TestLoadersRefuseGearingStyleIDs(t *testing.T) {
 				t.Fatal("a dpsCards key made a profile")
 			}
 
-			files := foreverFiles(t)
+			files := shippedForeverFiles(t)
 			editForever(t, files, func(v map[string]any) {
 				cell := v["cells"].([]any)[0].(map[string]any)
 				cell["class"], cell["profile"] = class[:1]+strings.ToLower(class[1:]), id

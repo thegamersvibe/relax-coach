@@ -14,6 +14,7 @@ import (
 )
 
 func TestHostedAvoidableLoadedPolicy(t *testing.T) {
+	t.Parallel()
 	section := `{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1328846,"enabled":true,"weight":0.5},{"encounterId":3337,"spellId":1250494,"enabled":false,"weight":0.75}],"progressBosses":[3337]}`
 	c := hostedConfig(t, avoidableDocument(t, section))
 	for _, tc := range []struct {
@@ -47,6 +48,7 @@ func TestHostedAvoidableLoadedPolicy(t *testing.T) {
 // A pair the loaded bundle does not have drops that entry, never the document:
 // the officers' other rules and the rest of the policy still apply.
 func TestHostedAvoidableStaleBundleDropsEntry(t *testing.T) {
+	t.Parallel()
 	files := fstest.MapFS{}
 	entries, err := fs.ReadDir(shippedRules, ".")
 	if err != nil {
@@ -202,6 +204,7 @@ func TestHostedAvoidableVocabularyIsExactlyEnabledMechanics(t *testing.T) {
 // fields (reaction_ms, min_reaction_ms, exempt_aura, lock_auras,
 // lock_after_ms) are not officer-editable and reach the scorer unchanged.
 func TestHostedAvoidableKeepsAdmissionFields(t *testing.T) {
+	t.Parallel()
 	base, err := cfg.LoadFS(shippedRules)
 	if err != nil {
 		t.Fatal(err)
@@ -229,6 +232,7 @@ func TestHostedAvoidableKeepsAdmissionFields(t *testing.T) {
 // two retired entries as unknown (one record each), keeps the document and
 // applies the live entry.
 func TestHostedAvoidableRetiredGharalisPairsDropped(t *testing.T) {
+	t.Parallel()
 	doc := avoidableDocument(t, `{"enabled":true,"abilities":[{"encounterId":3345,"spellId":1263738,"enabled":false},{"encounterId":3345,"spellId":1298630,"enabled":false},{"encounterId":3345,"spellId":1328846,"enabled":true,"weight":0.5}],"progressBosses":[]}`)
 	c, err := cfg.LoadHostedFS(shippedRules, doc)
 	if err != nil || !c.RulesSource().Hosted {

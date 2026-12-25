@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/thegamersvibe/relax-coach/desktop/internal/raid/cfg"
 )
 
 // Validation cases edit the first records, not the seed's catalogue sizes.
@@ -24,7 +26,8 @@ var validationSample = sync.OnceValues(func() (map[string][]byte, error) {
 			return nil, err
 		}
 		switch name {
-		case "specs.json", "spec-ids.json", "support.json", "encounters-candidate.json", "talent-nodes.json":
+		case "specs.json", "spec-ids.json", "support.json", "encounters-candidate.json", "talent-nodes.json",
+			"encounters-enabled.json", "enchants.json", "prep-rules.json":
 			var d map[string]any
 			if err := json.Unmarshal(b, &d); err != nil {
 				return nil, err
@@ -47,6 +50,8 @@ var validationSample = sync.OnceValues(func() (map[string][]byte, error) {
 				d["effects"] = d["effects"].([]any)[:4]
 			case "encounters-candidate.json":
 				d["encounters"] = d["encounters"].([]any)[:2]
+			default:
+				trimLongLists(name, d)
 			}
 			b, err = json.Marshal(d)
 			if err != nil {
@@ -57,6 +62,53 @@ var validationSample = sync.OnceValues(func() (map[string][]byte, error) {
 	}
 	return files, nil
 })
+
+// trimLongLists cuts the three long lists no refusal case reads past the
+// start: two boss rules, three enchant names and one item of each category.
+func trimLongLists(name string, d map[string]any) {
+	switch name {
+	case "encounters-enabled.json":
+		d["encounters"] = d["encounters"].([]any)[:2]
+	case "enchants.json":
+		d["known_enchants"] = d["known_enchants"].([]any)[:3]
+	case "prep-rules.json":
+		var items []any
+		seen := map[any]bool{}
+		for _, v := range d["catalogue"].([]any) {
+			if category := v.(map[string]any)["category"]; !seen[category] {
+				seen[category] = true
+				items = append(items, v)
+			}
+		}
+		d["catalogue"] = items
+	}
+}
+
+// requireTrimmedLists checks that small holds full's records of the three
+// trimmed lists unchanged, then gives full the same lists for a whole compare.
+func requireTrimmedLists(t *testing.T, full, small *cfg.Config) {
+	t.Helper()
+	if len(small.Encounters.Encounters) != 2 || !reflect.DeepEqual(full.Encounters.Encounters[:2], small.Encounters.Encounters) {
+		t.Fatal("the trimmed boss rules are not the first two shipped ones")
+	}
+	if len(small.Enchants.KnownEnchants) != 3 || !reflect.DeepEqual(full.Enchants.KnownEnchants[:3], small.Enchants.KnownEnchants) {
+		t.Fatal("the trimmed enchants are not the first three shipped ones")
+	}
+	var items []cfg.PrepItem
+	seen := map[string]bool{}
+	for _, it := range full.PrepRules.Catalogue {
+		if !seen[it.Category] {
+			seen[it.Category] = true
+			items = append(items, it)
+		}
+	}
+	if len(items) < 2 || !reflect.DeepEqual(items, small.PrepRules.Catalogue) {
+		t.Fatal("the trimmed catalogue is not the first shipped item of each category")
+	}
+	full.Encounters.Encounters = small.Encounters.Encounters
+	full.Enchants.KnownEnchants = small.Enchants.KnownEnchants
+	full.PrepRules.Catalogue = small.PrepRules.Catalogue
+}
 
 func copyValidationData(t *testing.T) string {
 	t.Helper()
@@ -88,6 +140,11 @@ func TestRound2ValidationSample(t *testing.T) {
 		!reflect.DeepEqual(full.Support.Effects[:4], small.Support.Effects) ||
 		!reflect.DeepEqual(full.Candidates.Encounters[:2], small.Candidates.Encounters) {
 		t.Fatal("sampling changed a retained record")
+	}
+	requireTrimmedLists(t, full, small)
+	if !reflect.DeepEqual(full.Enchants, small.Enchants) || !reflect.DeepEqual(full.PrepRules, small.PrepRules) ||
+		!reflect.DeepEqual(full.Healers, small.Healers) || !reflect.DeepEqual(full.ClassSpells, small.ClassSpells) {
+		t.Fatal("sampling changed the rest of a trimmed or an unrelated file")
 	}
 	if !reflect.DeepEqual(full.Scoring, small.Scoring) || !reflect.DeepEqual(full.Encounters, small.Encounters) ||
 		!reflect.DeepEqual(full.Consumables, small.Consumables) || !reflect.DeepEqual(full.Realms, small.Realms) ||
